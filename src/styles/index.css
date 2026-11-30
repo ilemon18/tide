@@ -239,7 +239,9 @@
   font-display: swap;
 }
 
-@custom-variant dark (&:where([data-theme='dark'], [data-theme='dark'] *));
+/* data-theme always holds the painted palette id (tide, dracula, …), so `dark:` keys off the colour
+   scheme the apply step writes into data-scheme, not a literal "dark" theme id. */
+@custom-variant dark (&:where([data-scheme='dark'], [data-scheme='dark'] *));
 
 /* Recent projects follow their pane width, including split editors and narrow windows. */
 .welcome-projects {

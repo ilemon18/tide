@@ -75,7 +75,7 @@ fn create_window(
 
     // Pass the current theme at build time so the native title bar never flashes the default look
     let settings = commands::theme::read_settings(app);
-    if let Some(theme) = commands::theme::native_theme(&settings.theme) {
+    if let Some(theme) = commands::theme::native_theme(&settings) {
         builder = builder.theme(Some(theme));
     }
 
@@ -500,7 +500,7 @@ fn main() {
             // Sync native appearance from the persisted theme at startup (title bar / lights /
             // scrollbars)
             let settings = commands::theme::read_settings(&app.handle());
-            let theme = commands::theme::native_theme(&settings.theme);
+            let theme = commands::theme::native_theme(&settings);
             if let Some(window) = app.get_webview_window("main") {
                 let _ = window.set_theme(theme);
                 window_cursor::install(app.handle(), window.label());

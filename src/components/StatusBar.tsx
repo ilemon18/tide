@@ -18,7 +18,8 @@ import { useT } from '../i18n'
 export function StatusBar() {
   const t = useT()
   const projectTip = useShortcutTip('view.projects', 'status.switchProjectTip')
-  const themeTip = useShortcutTip('theme.cycle', 'status.themeTip')
+  const themeTip = useShortcutTip('appearance.menu', 'status.themeTip')
+  const appearanceTip = useShortcutTip('appearance.toggle', 'status.appearanceToggleTip')
   const roots = useWorkspace((s) => s.roots)
   const activeRootId = useWorkspace((s) => s.activeRootId)
   const statuses = useGit((s) => s.statuses)
@@ -30,6 +31,7 @@ export function StatusBar() {
   const cursors = useTabs((s) => s.cursors)
   const settings = useSettings()
   const openThemeMenu = useUi((s) => s.openThemeMenu)
+  const toggleAppearance = useSettings((s) => s.toggleAppearance)
   const openBranchMenu = useUi((s) => s.openBranchMenu)
   const setOverlay = useUi((s) => s.setOverlay)
 
@@ -223,6 +225,16 @@ export function StatusBar() {
       <GoLive />
 
       <button
+        onClick={() => toggleAppearance()}
+        className="flex items-center justify-center rounded-[var(--r-row)] px-1.5 py-0.5 transition-colors duration-fast hover:bg-hover hover:text-fg"
+        data-tip={appearanceTip.tip}
+        aria-label={appearanceTip.tip}
+        aria-pressed={settings.appearance !== 'system'}
+      >
+        <Icon name={settings.palette.dark ? 'moon' : 'sun'} size={13} />
+      </button>
+
+      <button
         onClick={(e) => {
           const rect = e.currentTarget.getBoundingClientRect()
           // Opens upward from the status bar's top edge: no menu height measurement, so it can never leave the window
@@ -239,7 +251,7 @@ export function StatusBar() {
           className="h-2.5 w-2.5 rounded-full border border-black/20"
           style={{ background: settings.palette.ui.accent }}
         />
-        {settings.theme === 'system' ? t('status.themeSystem') : themeLabel(settings.palette, t)}
+        {settings.appearance === 'system' ? t('status.themeSystem') : themeLabel(settings.palette, t)}
       </button>
     </div>
   )

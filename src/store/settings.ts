@@ -7,17 +7,24 @@ import {
   applyMonoFont,
   applyTheme,
   applyUiFontSize,
-  applyUiFontStyle,
+applyUiFontStyle,
   applyCodeFontStyle,
+  systemPrefersDark,
   watchSystemTheme,
 } from '../theme/apply'
 import {
-  palettes,
-  CYCLE_ORDER,
+  APPEARANCE_MODES,
+  DEFAULT_APPEARANCE,
+  DEFAULT_DARK_THEME,
   DEFAULT_THEME,
+  isAppearanceMode,
+  normalizeThemeSlot,
+  palettes,
   paletteFor,
+  themeSide,
+  type AppearanceMode,
   type Palette,
-  type ThemeMode,
+  type ThemeSelection,
 } from '../theme/palettes'
 import { monoStack, setEditorLook } from '../editor/stateCache'
 import { DEFAULT_ICON_THEME } from '../lib/iconTheme'
@@ -25,7 +32,7 @@ import { DEFAULT_MONO_FONT, normalizedFontWeight } from '../lib/fonts'
 import { applyLocale, DEFAULT_LOCALE, isLocale } from '../i18n'
 import { applyMemoryProfileChange, setMemoryProfile } from '../lib/memoryBudget'
 
-export const SETTINGS_SCHEMA_VERSION = 20
+export const SETTINGS_SCHEMA_VERSION = 21
 export const AGENT_COMPOSER_MIN_HEIGHT = 90
 export const AGENT_COMPOSER_MAX_HEIGHT = 480
 
@@ -33,7 +40,9 @@ export const DEFAULT_SETTINGS: Settings = {
   shortcutOverrides: {},
   schemaVersion: SETTINGS_SCHEMA_VERSION,
   locale: DEFAULT_LOCALE,
-  theme: DEFAULT_THEME,
+  appearance: DEFAULT_APPEARANCE,
+  themeLight: DEFAULT_THEME,
+  themeDark: DEFAULT_DARK_THEME,
   iconTheme: DEFAULT_ICON_THEME,
   fontFamily: DEFAULT_MONO_FONT,
   fontWeight: 400,
@@ -95,8 +104,14 @@ type SettingsStore = Settings & {
   palette: Palette
   load: () => Promise<void>
   patch: (patch: Partial<Settings>) => void
-  setTheme: (theme: string) => void
-  cycleTheme: () => void
+  /** Set the appearance mode, keeping both palettes */
+  setAppearance: (mode: AppearanceMode) => void
+  /** Assign a palette to the day or night slot; selecting it also pins that side */
+  setThemeFor: (side: 'light' | 'dark', id: string) => void
+  /** Flip between day and night and pin the result */
+  toggleAppearance: () => void
+  /** Step through system -> light -> dark */
+  cycleAppearance: () => void
   /** Another window changed settings: apply locally, do not write back to disk */
   applyExternal: (next: Settings) => void
   /** Write to disk now (window hide / quit), dropping the pending debounced save */
@@ -111,7 +126,9 @@ const SHARED_KEYS = [
   'schemaVersion',
   'shortcutOverrides',
   'locale',
-  'theme',
+  'appearance',
+  'themeLight',
+  'themeDark',
   'iconTheme',
   'fontFamily',
   'fontWeight',
@@ -178,7 +195,7 @@ function settingsEqual(a: Settings, b: Settings): boolean {
 let unknownFields: Record<string, unknown> = {}
 
 /** Retired settings: unknown and no longer written back. Without this list old keys stay "unknown" forever. */
-const RETIRED_KEYS = new Set(['breadcrumbs', 'activityBarTasksVisible'])
+const RETIRED_KEYS = new Set(['breadcrumbs', 'activityBarTasksVisible', 'theme'])
 
 /** Pick the keys this version does not know from the loaded config */
 function pickUnknownFields(raw: Settings): Record<string, unknown> {
@@ -256,19 +273,23 @@ export function migrateSettings(raw: Settings): Settings {
   for (const key of RETIRED_KEYS) delete (next as unknown as Record<string, unknown>)[key]
   const version = typeof raw.schemaVersion === 'number' && Number.isFinite(raw.schemaVersion) ? raw.schemaVersion : 0
 
+  // The single `theme` field was retired in v18 in favour of appearance + two palette slots. Older
+  // migrations rewrite this legacy value, then it is folded into the slots at the end.
+  let legacyTheme = typeof raw.theme === 'string' ? raw.theme : ''
+
   // v1 → v2: the old default theme was 'system' (really light); unify onto the new default Dracula.
   // Only for v1, otherwise it would override "follow system" chosen by the user in v2.
   if (version < 2) {
-    if (!raw.theme || raw.theme === 'system') next.theme = DEFAULT_THEME
-    if (raw.theme === 'dark') next.theme = 'dracula'
+    if (!legacyTheme || legacyTheme === 'system') legacyTheme = DEFAULT_THEME
+    if (legacyTheme === 'dark') legacyTheme = 'dracula'
   }
 
   // v2→v3 adds iconTheme (DEFAULT_SETTINGS covers it); v3→v4 changes the default theme to Dark Modern: only
   // migrate configs still on the old default Dracula, leave explicit choices alone.
-  if (version < 4 && next.theme === 'dracula') next.theme = DEFAULT_THEME
+  if (version < 4 && legacyTheme === 'dracula') legacyTheme = DEFAULT_THEME
 
   // v4 → v5: default theme becomes grey-white Tide. Only migrate configs still on the previous default Dark Modern.
-  if (version < 5 && next.theme === 'dark-modern') next.theme = DEFAULT_THEME
+  if (version < 5 && legacyTheme === 'dark-modern') legacyTheme = DEFAULT_THEME
 
   // v5 → v6: default sidebar width narrows from 260 to 220.
   // Saved values dragged very wide (>320) converge once, otherwise every start needs a manual shrink.
@@ -302,9 +323,26 @@ export function migrateSettings(raw: Settings): Settings {
   }
 
   // Theme / icon set / font: only check the type, keep unknown-but-valid strings so an older version does not
-  // erase values from a newer config; the render side already falls back (paletteFor → tide, FileIcon → material,
-  // font → default).
-  if (typeof next.theme !== 'string' || !next.theme) next.theme = DEFAULT_THEME
+  // erase values from a newer config; the render side already falls back (paletteFor → side default, FileIcon →
+  // material, font → default).
+  // v17 → v18 splits the single `theme` into appearance + a day slot + a night slot: a saved light palette
+  // pins Light, a saved dark palette pins Dark, and `system` keeps following the OS. Configs that already
+  // carry the new fields are left alone, so upgrading never overwrites a newer choice.
+  if (raw.appearance === undefined) {
+    if (isAppearanceMode(legacyTheme)) {
+      next.appearance = legacyTheme
+    } else if (legacyTheme) {
+      const side = themeSide(legacyTheme)
+      if (side) {
+        next.appearance = side
+        if (side === 'dark') next.themeDark = normalizeThemeSlot(legacyTheme, 'dark')
+        else next.themeLight = normalizeThemeSlot(legacyTheme, 'light')
+      }
+    }
+  }
+  if (!isAppearanceMode(next.appearance)) next.appearance = DEFAULT_APPEARANCE
+  next.themeLight = normalizeThemeSlot(next.themeLight, 'light')
+  next.themeDark = normalizeThemeSlot(next.themeDark, 'dark')
   if (typeof next.iconTheme !== 'string' || !next.iconTheme) next.iconTheme = DEFAULT_ICON_THEME
   if (typeof next.fontFamily !== 'string' || !next.fontFamily) next.fontFamily = DEFAULT_MONO_FONT
 
@@ -347,6 +385,32 @@ export function migrateSettings(raw: Settings): Settings {
   return next
 }
 
+/** Appearance fields the theme resolver needs: read from state at apply time, never cached */
+function selectionOf(state: Pick<Settings, 'appearance' | 'themeLight' | 'themeDark'>): ThemeSelection {
+  return {
+    mode: isAppearanceMode(state.appearance) ? state.appearance : DEFAULT_APPEARANCE,
+    light: state.themeLight,
+    dark: state.themeDark,
+  }
+}
+
+/** True when a patch touches anything that repaints: mode or either palette slot */
+function touchesAppearance(patch: Partial<Settings>): boolean {
+  return (
+    patch.appearance !== undefined ||
+    patch.themeLight !== undefined ||
+    patch.themeDark !== undefined
+  )
+}
+
+/** Repaint after an appearance change and hand the new palette to the editor */
+function repaint(set: (value: Partial<SettingsStore>) => void, get: () => SettingsStore) {
+  const palette = applyTheme(selectionOf(get()))
+  // Carry the font weight/italic through: a theme switch must not reset the code font look
+  setEditorLook(palette, get().fontSize, get().fontFamily, get().fontWeight, get().fontItalic)
+  set({ palette })
+}
+
 export const useSettings = create<SettingsStore>((set, get) => ({
   ...DEFAULT_SETTINGS,
   exportSettings: () => snapshot(get()),
@@ -375,7 +439,7 @@ export const useSettings = create<SettingsStore>((set, get) => ({
     } catch (e) {
       console.error('读取设置失败，使用默认值', errorText(e))
     }
-    const palette = applyTheme(settings.theme as ThemeMode)
+    const palette = applyTheme(selectionOf(settings))
     applyLocale(settings.locale)
     applyUiFontSize(settings.uiFontSize)
     applyUiFontStyle(settings.uiFontWeight, settings.uiFontItalic)
@@ -387,7 +451,7 @@ export const useSettings = create<SettingsStore>((set, get) => ({
     set({ ...settings, palette, loaded: true })
 
     watchSystemTheme(
-      () => get().theme as ThemeMode,
+      () => selectionOf(get()),
       (p) => {
         setEditorLook(p, get().fontSize, get().fontFamily, get().fontWeight, get().fontItalic)
         set({ palette: p })
@@ -407,10 +471,8 @@ export const useSettings = create<SettingsStore>((set, get) => ({
       // Free right away what the smaller budget excludes (see lib/memory.ts)
       if (patch.lightweightMode) applyMemoryProfileChange()
     }
-    if (patch.theme) {
-      const palette = applyTheme(patch.theme as ThemeMode)
-      setEditorLook(palette, get().fontSize, get().fontFamily, get().fontWeight, get().fontItalic)
-      set({ palette })
+    if (touchesAppearance(patch)) {
+      repaint(set, get)
     } else if (patch.fontSize !== undefined || patch.fontFamily !== undefined || patch.fontWeight !== undefined || patch.fontItalic !== undefined) {
       setEditorLook(get().palette, get().fontSize, get().fontFamily, get().fontWeight, get().fontItalic)
     }
@@ -423,7 +485,7 @@ export const useSettings = create<SettingsStore>((set, get) => ({
     const immediate =
       patch.shortcutOverrides !== undefined ||
       patch.locale !== undefined ||
-      patch.theme !== undefined ||
+      touchesAppearance(patch) ||
       patch.iconTheme !== undefined ||
       patch.fontFamily !== undefined ||
       patch.fontWeight !== undefined ||
@@ -448,13 +510,21 @@ export const useSettings = create<SettingsStore>((set, get) => ({
     persist(get, immediate ? 0 : 400)
   },
 
-  setTheme: (theme) => get().patch({ theme }),
+  setAppearance: (mode) => get().patch({ appearance: mode }),
 
-  cycleTheme: () => {
-    const current = get().theme
-    const index = CYCLE_ORDER.indexOf(current as never)
-    const next = CYCLE_ORDER[(index + 1) % CYCLE_ORDER.length]
-    get().patch({ theme: next as string })
+  setThemeFor: (side, id) =>
+    get().patch(side === 'dark' ? { themeDark: id, appearance: 'dark' } : { themeLight: id, appearance: 'light' }),
+
+  toggleAppearance: () => {
+    // Resolve the side actually on screen, so a click from 'system' lands on the opposite one
+    const p = get().palette
+    get().patch({ appearance: p.dark ? 'light' : 'dark' })
+  },
+
+  cycleAppearance: () => {
+    const index = APPEARANCE_MODES.indexOf(get().appearance as AppearanceMode)
+    const next = APPEARANCE_MODES[(index + 1) % APPEARANCE_MODES.length]
+    get().patch({ appearance: next })
   },
 
   applyExternal: (next) => {
@@ -477,10 +547,8 @@ export const useSettings = create<SettingsStore>((set, get) => ({
     }
     set(patch)
     if (patch.locale) applyLocale(patch.locale)
-    if (patch.theme) {
-      const palette = applyTheme(patch.theme as ThemeMode)
-      setEditorLook(palette, get().fontSize, get().fontFamily, get().fontWeight, get().fontItalic)
-      set({ palette })
+    if (touchesAppearance(patch)) {
+      repaint(set, get)
     } else if (patch.fontSize !== undefined || patch.fontFamily !== undefined || patch.fontWeight !== undefined || patch.fontItalic !== undefined) {
       setEditorLook(get().palette, get().fontSize, get().fontFamily, get().fontWeight, get().fontItalic)
     }
@@ -507,7 +575,7 @@ export const useSettings = create<SettingsStore>((set, get) => ({
   },
 }))
 
-export function resolvePalette(theme: string): Palette {
-  const systemDark = window.matchMedia?.('(prefers-color-scheme: dark)').matches ?? true
-  return paletteFor(theme as never, systemDark)
+/** Resolve a selection without touching the DOM (standalone callers and tests) */
+export function resolvePalette(selection: ThemeSelection): Palette {
+  return paletteFor(selection, systemPrefersDark())
 }

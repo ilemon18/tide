@@ -7,7 +7,7 @@ import type { SettingsSectionId } from '../lib/settingsSections'
 vi.mock('../store/settings', async () => {
   const { create } = await import('zustand')
   return { useSettings: create(() => ({
-    lightweightMode: false, locale: 'en', theme: 'tide', fontFamily: 'default', uiFontSize: 13,
+lightweightMode: false, locale: 'en', appearance: 'light', themeLight: 'tide', themeDark: 'dark-modern', fontFamily: 'default', uiFontSize: 13,
     fontWeight: 400, fontItalic: false, uiFontWeight: 400, uiFontItalic: false, rainbowBrackets: true,
     fontSize: 14, ligatures: false, autoSave: false, wordWrap: true, tabSize: 4, formatMode: 'off',
     formatTool: 'auto', inlineBlame: false, indentGuides: false, trimTrailingWhitespace: false,
@@ -18,7 +18,7 @@ vi.mock('../store/settings', async () => {
     agentDefaultPermissionMode: 'workspace-write', agentHistoryEnabled: true, autoUpdate: false,
     configBackupEnabled: false, configBackupFolder: '', configBackupInterval: 'daily', configBackupMode: 'dated', configBackupLastAt: 0,
     activityBarWelcomeVisible: true, activityBarGitVisible: true, activityBarStructureVisible: true,
-    patch: vi.fn(),
+    patch: vi.fn(), setThemeFor: vi.fn(),
   })) }
 })
 vi.mock('../store/ui', async () => {
@@ -149,6 +149,32 @@ it('exposes the Go Live switch under General', () => {
   expect(toggle.getAttribute('aria-pressed')).toBe('true')
   fireEvent.click(toggle)
   expect(useSettings.getState().patch).toHaveBeenCalledExactlyOnceWith({ goLiveEnabled: false })
+})
+
+it('exposes the appearance mode and both palette slots under Appearance', () => {
+  render(<SettingsView />)
+  selectSection('appearance')
+
+  const labels = {
+    system: t('settings.appearance.system'),
+    light: t('settings.appearance.light'),
+    dark: t('settings.appearance.dark'),
+  }
+  // Three modes, with the current one pressed
+  for (const label of Object.values(labels)) {
+    expect(screen.getByRole('button', { name: label })).toBeTruthy()
+  }
+  expect(screen.getByRole('button', { name: labels.light }).getAttribute('aria-pressed')).toBe('true')
+
+  fireEvent.click(screen.getByRole('button', { name: labels.dark }))
+  expect(useSettings.getState().patch).toHaveBeenCalledWith({ appearance: 'dark' })
+
+  // Picking a palette assigns it to that side and pins the side
+  fireEvent.click(screen.getByRole('button', { name: 'Dracula' }))
+  expect(useSettings.getState().setThemeFor).toHaveBeenCalledWith('dark', 'dracula')
+
+  // The day slot holds Tide, so that chip is pressed
+  expect(screen.getByRole('button', { name: 'Tide' }).getAttribute('aria-pressed')).toBe('true')
 })
 
 it('places the history preference under Agent and patches it when toggled', () => {

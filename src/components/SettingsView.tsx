@@ -9,7 +9,14 @@ import { useUpdate } from '../store/update'
 import { updateAction, updateDetail, runUpdateAction, type UpdateView } from '../lib/updateView'
 import { updateApi } from '../lib/update'
 import { api, errorText, type Settings } from '../lib/ipc'
-import { THEME_GROUPS, palettes, themeLabel } from '../theme/palettes'
+import {
+  APPEARANCE_MODES,
+  THEME_GROUPS,
+  palettes,
+  themeGroupSide,
+  themeLabel,
+  type AppearanceMode,
+} from '../theme/palettes'
 import { FORMAT_MODES, FORMAT_TOOLS } from '../lib/formatters'
 import {
   displayToolVersion,
@@ -29,6 +36,7 @@ import { FONT_WEIGHTS, MONO_FONT_OPTIONS, monoStack, terminalStack } from '../li
 import { SETTINGS_SECTIONS, type SettingsSectionId } from '../lib/settingsSections'
 import { ACTIVITY_BAR_ITEMS } from '../lib/activityBar'
 import { Icon } from './Icon'
+import type { IconName } from './Icon'
 import { TideMark } from './TideMark'
 import { formatVersion } from '../lib/version'
 import {
@@ -74,6 +82,18 @@ function pill(active: boolean) {
   }`
 }
 
+const APPEARANCE_ICONS: Record<AppearanceMode, IconName> = {
+  system: 'monitor',
+  light: 'sun',
+  dark: 'moon',
+}
+
+const APPEARANCE_LABELS: Record<AppearanceMode, MessageKey> = {
+  system: 'settings.appearance.system',
+  light: 'settings.appearance.light',
+  dark: 'settings.appearance.dark',
+}
+
 /** Project home; opened through the update module's allowlisted opener (https + github.com only) */
 const REPOSITORY_URL = 'https://github.com/ilemon18/tide'
 
@@ -84,6 +104,7 @@ export function SettingsView() {
   const setSection = useUi((s) => s.setSettingsSection)
   const settings = useSettings()
   const patch = useSettings((s) => s.patch)
+  const setThemeFor = useSettings((s) => s.setThemeFor)
   const contentRef = useRef<HTMLDivElement>(null)
   const [showAllAgents, setShowAllAgents] = useState(false)
   const roots = useWorkspace((s) => s.roots)
@@ -264,39 +285,82 @@ export function SettingsView() {
 
     appearance: (
       <>
-        <Card title={t('settings.appearance.theme')}>
-          <div className="px-4 py-3">
-            {THEME_GROUPS.map((group) => (
-              <div key={group.group} className="mb-2.5 last:mb-0">
-                <div className="mb-1 text-2xs text-muted/70">{t(group.titleKey)}</div>
-                <div className="flex flex-wrap gap-1.5">
-                  {group.ids.map((id) => {
-                    const p = palettes[id]
-                    const active = settings.theme === id
-                    return (
-                      <button
-                        key={id}
-                        onClick={() => set('theme', id)}
-                        className={`flex items-center gap-1.5 rounded-[var(--r-control)] border px-2 py-1 text-xs ${
-                          active
-                            ? 'border-accent bg-accent/12 text-accent'
-                            : 'border-line text-muted hover:bg-hover hover:text-fg'
-                        }`}
-                      >
-                        <span className="flex overflow-hidden rounded-[3px] border border-black/20">
-                          {[p.ui.bg, p.ui.accent, p.syntax.string, p.syntax.keyword].map(
-                            (color, i) => (
-                              <span key={i} style={{ background: color, width: 5, height: 11 }} />
-                            ),
-                          )}
-                        </span>
-                        {themeLabel(p, t)}
-                      </button>
-                    )
-                  })}
+        <Card title={t('settings.appearance.mode')}>
+          <Row label={t('settings.appearance.mode')} hint={t('settings.appearance.modeHint')}>
+            <div className="flex flex-wrap justify-end gap-1">
+              {APPEARANCE_MODES.map((mode) => (
+                <button
+                  key={mode}
+                  onClick={() => set('appearance', mode)}
+                  aria-pressed={settings.appearance === mode}
+                  className={`flex items-center gap-1 ${pill(settings.appearance === mode)}`}
+                >
+                  {settings.appearance === mode ? <Icon name="check" size={10} /> : null}
+                  <Icon name={APPEARANCE_ICONS[mode]} size={12} />
+                  {t(APPEARANCE_LABELS[mode])}
+                </button>
+              ))}
+            </div>
+          </Row>
+        </Card>
+
+        <Card title={t('settings.appearance.colors')}>
+          <div className="px-4 pt-3">
+            {/* Slots are named up front so the groups below only describe palette families */}
+            <div className="mb-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-2xs text-muted">
+              <span>
+                {t('settings.appearance.daySlot')}
+                <span className="ml-1 text-fg/80">{themeLabel(palettes[settings.themeLight], t)}</span>
+              </span>
+              <span>
+                {t('settings.appearance.nightSlot')}
+                <span className="ml-1 text-fg/80">{themeLabel(palettes[settings.themeDark], t)}</span>
+              </span>
+            </div>
+            {THEME_GROUPS.map((group) => {
+              const side = themeGroupSide(group.group)
+              const slot = side === 'dark' ? settings.themeDark : settings.themeLight
+              return (
+                <div key={group.group} className="mb-2.5 last:mb-0">
+                  <div className="mb-1 flex items-baseline gap-1.5 text-2xs text-muted/70">
+                    <span>{t(group.titleKey)}</span>
+                    <span className="text-muted/50">
+                      {side === 'dark'
+                        ? t('settings.appearance.nightSlot')
+                        : t('settings.appearance.daySlot')}
+                    </span>
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {group.ids.map((id) => {
+                      const p = palettes[id]
+                      const active = slot === id
+                      return (
+                        <button
+                          key={id}
+                          onClick={() => setThemeFor(side, id)}
+                          aria-pressed={active}
+                          className={`flex items-center gap-1.5 rounded-[var(--r-control)] border px-2 py-1 text-xs ${
+                            active
+                              ? 'border-accent bg-accent/12 text-accent'
+                              : 'border-line text-muted hover:bg-hover hover:text-fg'
+                          }`}
+                        >
+                          <span className="flex overflow-hidden rounded-[3px] border border-black/20">
+                            {[p.ui.bg, p.ui.accent, p.syntax.string, p.syntax.keyword].map(
+                              (color, i) => (
+                                <span key={i} style={{ background: color, width: 5, height: 11 }} />
+                              ),
+                            )}
+                          </span>
+                          {themeLabel(p, t)}
+                        </button>
+                      )
+                    })}
+                  </div>
                 </div>
-              </div>
-            ))}
+              )
+            })}
+            <div className="pb-3 text-2xs text-muted/70">{t('settings.appearance.slotHint')}</div>
           </div>
         </Card>
 

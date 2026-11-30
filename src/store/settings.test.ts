@@ -10,9 +10,11 @@ vi.mock('../lib/ipc', () => ({
   errorText: (error: unknown) => String(error),
 }))
 vi.mock('../theme/apply', async () => {
-  const { palettes } = await import('../theme/palettes')
-  return { applyTheme: vi.fn(() => palettes.tide), applyLigatures: vi.fn(), applyMonoFont: vi.fn(),
-    applyUiFontSize: vi.fn(), applyCodeFontStyle: vi.fn(), applyUiFontStyle: vi.fn(), watchSystemTheme: vi.fn() }
+  const { paletteFor } = await import('../theme/palettes')
+  // Resolve through the real resolver so assertions can check which palette the store handed the editor
+  return { applyTheme: vi.fn((selection: never) => paletteFor(selection, false)), applyLigatures: vi.fn(),
+    applyMonoFont: vi.fn(), applyUiFontSize: vi.fn(), applyCodeFontStyle: vi.fn(), applyUiFontStyle: vi.fn(),
+    watchSystemTheme: vi.fn(), systemPrefersDark: () => false }
 })
 vi.mock('../editor/stateCache', () => ({ monoStack: () => 'monospace', setEditorLook: vi.fn() }))
 
@@ -277,6 +279,94 @@ describe('Agent preference persistence', () => {
     useSettings.getState().applyExternal(older)
     expect(useSettings.getState().agentDefaultPermissionMode).toBe('full-access')
     expect(api.saveSettings).toHaveBeenCalledTimes(2)
+  })
+})
+
+describe('Appearance mode and palette slots', () => {
+  it('follows the system by default with Tide by day and Dark Modern by night', () => {
+    expect(useSettings.getState()).toMatchObject({
+      appearance: 'system',
+      themeLight: 'tide',
+      themeDark: 'dark-modern',
+    })
+  })
+
+  it('migrates a legacy light theme into the day slot and pins the light side', async () => {
+    const { appearance: _a, themeLight: _l, themeDark: _d, ...legacy } = DEFAULT_SETTINGS
+    vi.mocked(api.loadSettings).mockResolvedValue({ ...legacy, theme: 'solarized-light', schemaVersion: 17 } as unknown as Settings)
+    await useSettings.getState().load()
+    expect(useSettings.getState()).toMatchObject({
+      appearance: 'light',
+      themeLight: 'solarized-light',
+      themeDark: 'dark-modern',
+    })
+  })
+
+  it('migrates a legacy dark theme into the night slot and pins the dark side', async () => {
+    const { appearance: _a, themeLight: _l, themeDark: _d, ...legacy } = DEFAULT_SETTINGS
+    vi.mocked(api.loadSettings).mockResolvedValue({ ...legacy, theme: 'nord', schemaVersion: 17 } as unknown as Settings)
+    await useSettings.getState().load()
+    expect(useSettings.getState()).toMatchObject({ appearance: 'dark', themeDark: 'nord', themeLight: 'tide' })
+  })
+
+  it('keeps following the system when the saved legacy theme was system', async () => {
+    const { appearance: _a, themeLight: _l, themeDark: _d, ...legacy } = DEFAULT_SETTINGS
+    vi.mocked(api.loadSettings).mockResolvedValue({ ...legacy, theme: 'system', schemaVersion: 17 } as unknown as Settings)
+    await useSettings.getState().load()
+    expect(useSettings.getState()).toMatchObject({ appearance: 'system', themeLight: 'tide', themeDark: 'dark-modern' })
+  })
+
+  it('sends a palette added by a newer build on the wrong side back to that side default', async () => {
+    vi.mocked(api.loadSettings).mockResolvedValue({
+      ...DEFAULT_SETTINGS, themeLight: 'dracula', themeDark: 'tide',
+    } as Settings)
+    await useSettings.getState().load()
+    expect(useSettings.getState()).toMatchObject({ themeLight: 'tide', themeDark: 'dark-modern' })
+  })
+
+  it('writes the appearance immediately and syncs it across windows', async () => {
+    useSettings.getState().setAppearance('dark')
+    await vi.advanceTimersByTimeAsync(0)
+    expect(api.saveSettings).toHaveBeenLastCalledWith(expect.objectContaining({ appearance: 'dark' }))
+
+    useSettings.setState({ sidebarWidth: 345 })
+    useSettings.getState().applyExternal({ ...DEFAULT_SETTINGS, appearance: 'light', themeLight: 'nord' })
+    expect(useSettings.getState()).toMatchObject({ appearance: 'light', themeLight: 'nord', sidebarWidth: 345 })
+  })
+
+  it('pins the matching side when a palette is picked for a slot', () => {
+    useSettings.getState().setThemeFor('dark', 'monokai')
+    expect(useSettings.getState()).toMatchObject({ appearance: 'dark', themeDark: 'monokai' })
+    useSettings.getState().setThemeFor('light', 'github-light')
+    expect(useSettings.getState()).toMatchObject({ appearance: 'light', themeLight: 'github-light', themeDark: 'monokai' })
+  })
+
+  it('toggles to the opposite of what is on screen and never repeats the current side', () => {
+    useSettings.getState().setAppearance('system')
+    // The mocked resolver always reports the light side, so a toggle from system pins light
+    useSettings.getState().toggleAppearance()
+    expect(useSettings.getState().appearance).toBe('light')
+    useSettings.getState().toggleAppearance()
+    expect(useSettings.getState().appearance).toBe('dark')
+  })
+
+  it('cycles system -> light -> dark -> system', () => {
+    useSettings.getState().setAppearance('system')
+    useSettings.getState().cycleAppearance()
+    expect(useSettings.getState().appearance).toBe('light')
+    useSettings.getState().cycleAppearance()
+    expect(useSettings.getState().appearance).toBe('dark')
+    useSettings.getState().cycleAppearance()
+    expect(useSettings.getState().appearance).toBe('system')
+  })
+
+  it('repaints with the selected slot and stops persisting the retired theme key', async () => {
+    useSettings.getState().setThemeFor('dark', 'gruvbox-dark')
+    await vi.advanceTimersByTimeAsync(0)
+    const saved = vi.mocked(api.saveSettings).mock.calls.at(-1)?.[0] as Record<string, unknown>
+    expect(saved).toMatchObject({ appearance: 'dark', themeDark: 'gruvbox-dark' })
+    expect(saved).not.toHaveProperty('theme')
+    expect(useSettings.getState().palette.id).toBe('gruvbox-dark')
   })
 })
 

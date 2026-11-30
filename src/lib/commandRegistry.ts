@@ -55,6 +55,8 @@ export const COMMANDS: readonly CommandDefinition[] = [
   {id: 'terminal.new', groupKey: 'commands.group.terminal', titleKey: 'commands.terminal.new', scope: 'app', defaults: []},
   {id: 'search.clear', groupKey: 'commands.group.search', titleKey: 'commands.search.clear', scope: 'app', defaults: []},
   {id: 'theme.cycle', groupKey: 'commands.group.appearance', titleKey: 'commands.theme.cycle', scope: 'app', defaults: ['Mod+Shift+k']},
+  {id: 'appearance.toggle', groupKey: 'commands.group.appearance', titleKey: 'commands.appearance.toggle', scope: 'app', defaults: ['Mod+Shift+l']},
+  {id: 'appearance.menu', groupKey: 'commands.group.appearance', titleKey: 'commands.appearance.menu', scope: 'app', defaults: []},
   {id: 'theme.eyecare', groupKey: 'commands.group.appearance', titleKey: 'commands.theme.eyecare', scope: 'app', defaults: []},
   {id: 'theme.dracula', groupKey: 'commands.group.appearance', titleKey: 'commands.theme.dracula', scope: 'app', defaults: []},
   {id: 'blame.toggle', groupKey: 'commands.group.appearance', titleKey: 'commands.blame.toggle', scope: 'app', defaults: []},

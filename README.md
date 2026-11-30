@@ -44,4 +44,5 @@ Performance and resource use vary with the project, settings, installed tools, a
 - **Fast by design**: On-demand indexing and bounded caches.
 - **Familiar editing**: VS Code shortcuts, command palette, split view, and find & replace.
 - **Integrated workflow**: Git, global search, outline, and a multi-tab terminal.
-- **Personalized workspace**: Session restore, 21 themes, and six languages.
+- **Personalized workspace**: Session restore, 21 themes with system day/night switching and separately
+  customizable day and night palettes, and six languages.

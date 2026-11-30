@@ -80,6 +80,86 @@ fn in_path(name: &str) -> bool {
     std::env::split_paths(&path).any(|dir| dir.join(name).is_file())
 }
 
+/// UTF-8 locale for the shell.
+///
+/// A GUI app launched from Finder/Dock does not inherit the login shell's environment, so the PTY
+/// child would run under the C locale. zsh's line editor (ZLE) then classifies every byte as its own
+/// character and echoes multibyte text as `<00e4><00b8><00ad>…`, which looks like garbled pasting
+/// even though the bytes the shell receives are correct. Set a UTF-8 locale so width, IME input and
+/// echo all agree with what the frontend renders.
+///
+/// Windows shells keep their native encoding, so this is Unix-only.
+#[cfg(not(windows))]
+fn utf8_locale() -> &'static str {
+    static LOCALE: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    LOCALE.get_or_init(resolve_utf8_locale).as_str()
+}
+
+#[cfg(not(windows))]
+fn resolve_utf8_locale() -> String {
+    // The user's own language first: macOS keeps it in AppleLocale and it is always available, even
+    // when Tide was launched from Finder with an empty environment.
+    #[cfg(target_os = "macos")]
+    if let Some(locale) = macos_apple_locale().and_then(|value| normalize_locale(&value)) {
+        return locale;
+    }
+
+    // Otherwise reuse an inherited UTF-8 setting (launching from a terminal via `pnpm tauri dev`).
+    for key in ["LC_ALL", "LC_CTYPE", "LANG"] {
+        let Ok(value) = std::env::var(key) else { continue };
+        if !has_utf8(&value) {
+            continue;
+        }
+        if let Some(locale) = normalize_locale(&value) {
+            // macOS ships no C.UTF-8: passing it makes zsh fall back to C, which is the bug itself.
+            #[cfg(target_os = "macos")]
+            {
+                if locale == "C.UTF-8" || locale == "POSIX.UTF-8" {
+                    continue;
+                }
+            }
+            return locale;
+        }
+    }
+
+    "en_US.UTF-8".to_string()
+}
+
+/// macOS stores the user's language in `AppleLocale` (e.g. `zh_CN`, `en_US@rg=uszzzz`).
+#[cfg(target_os = "macos")]
+fn macos_apple_locale() -> Option<String> {
+    let output = std::process::Command::new("defaults")
+        .args(["read", "-g", "AppleLocale"])
+        .output()
+        .ok()?;
+    if !output.status.success() {
+        return None;
+    }
+    Some(String::from_utf8_lossy(&output.stdout).trim().to_string())
+}
+
+/// `zh_CN` / `zh_CN.UTF-8` / `zh-Hans-CN` → `<tag>.UTF-8`; never invent a tag for empty input.
+#[cfg(not(windows))]
+fn normalize_locale(value: &str) -> Option<String> {
+    // `en_US@currency=USD` carries region preferences after `@`; keep only the locale tag.
+    let tag = value.trim().split('@').next().unwrap_or_default().trim();
+    if tag.is_empty() {
+        return None;
+    }
+    let base = tag.split('.').next().unwrap_or(tag).trim();
+    let base = base.replace('-', "_");
+    if base.is_empty() {
+        return None;
+    }
+    Some(format!("{base}.UTF-8"))
+}
+
+#[cfg(not(windows))]
+fn has_utf8(value: &str) -> bool {
+    let lower = value.to_ascii_lowercase();
+    lower.contains("utf-8") || lower.contains("utf8")
+}
+
 /// The Rust side owns the whole PTY session: master, writer, child
 pub struct PtySession {
     master: Mutex<Box<dyn MasterPty + Send>>,
@@ -215,6 +295,14 @@ pub fn pty_open(
     // Tell starship / zsh plugins they are inside an IDE terminal, like VSCode does
     cmd.env("TERM_PROGRAM", "vscode");
     cmd.env("TERM_PROGRAM_VERSION", env!("CARGO_PKG_VERSION"));
+    // Without a UTF-8 locale zsh's line editor echoes multibyte input byte by byte (see utf8_locale).
+    // Windows shells keep their native encoding, so this stays Unix-only.
+    #[cfg(not(windows))]
+    {
+        let locale = utf8_locale();
+        cmd.env("LANG", locale);
+        cmd.env("LC_CTYPE", locale);
+    }
     // Without a project context fall back to the home dir: never inherit the app process cwd (e.g. build output/)
     if let Some(dir) = cwd.or_else(crate::paths::home_dir) {
         cmd.cwd(dir);
@@ -371,4 +459,46 @@ pub fn pty_close(state: State<'_, AppState>, id: String) -> AppResult<()> {
         session.kill();
     }
     Ok(())
+}
+#[cfg(all(test, not(windows)))]
+mod locale_tests {
+    use super::{has_utf8, normalize_locale, utf8_locale};
+
+    #[test]
+    fn normalizes_macos_language_tags_to_a_utf8_codeset() {
+        // `defaults read -g AppleLocale` returns a bare tag; it must never reach the shell as-is
+        assert_eq!(normalize_locale("zh_CN").as_deref(), Some("zh_CN.UTF-8"));
+        assert_eq!(normalize_locale("en_US").as_deref(), Some("en_US.UTF-8"));
+        // An encoding already present is replaced, not doubled
+        assert_eq!(normalize_locale("zh_CN.UTF-8").as_deref(), Some("zh_CN.UTF-8"));
+        assert_eq!(normalize_locale("en_US.ISO8859-1").as_deref(), Some("en_US.UTF-8"));
+        // BCP-47 style script subtags become the POSIX underscore form
+        assert_eq!(normalize_locale("zh-Hans-CN").as_deref(), Some("zh_Hans_CN.UTF-8"));
+        assert_eq!(normalize_locale("  ja_JP  ").as_deref(), Some("ja_JP.UTF-8"));
+        // Region preferences after `@` are not part of the codeset
+        assert_eq!(normalize_locale("en_US@currency=USD").as_deref(), Some("en_US.UTF-8"));
+        assert_eq!(normalize_locale(""), None);
+        assert_eq!(normalize_locale("   "), None);
+        assert_eq!(normalize_locale("."), None);
+        assert_eq!(normalize_locale("@currency=USD"), None);
+    }
+
+    #[test]
+    fn detects_an_inherited_utf8_locale() {
+        assert!(has_utf8("en_US.UTF-8"));
+        assert!(has_utf8("zh_CN.utf8"));
+        assert!(has_utf8("UTF-8"));
+        // A bare tag or a latin-1 setting must not be reused: zsh would still split multibyte input
+        assert!(!has_utf8("zh_CN"));
+        assert!(!has_utf8("C"));
+        assert!(!has_utf8("en_US.ISO8859-1"));
+    }
+
+    #[test]
+    fn always_resolves_to_utf8() {
+        // Whatever the launching environment, the shell never starts without a UTF-8 codeset
+        assert!(has_utf8(utf8_locale()));
+        // Resolved once per process so spawning a terminal never shells out again
+        assert!(std::ptr::eq(utf8_locale(), utf8_locale()));
+    }
 }

@@ -17,7 +17,7 @@ vi.mock('../store/settings', async () => {
   const { create } = await import('zustand')
   return {
     useSettings: create(() => ({
-      lightweightMode: false, locale: 'en', theme: 'tide', fontFamily: 'default', uiFontSize: 13,
+      lightweightMode: false, locale: 'en', appearance: 'light', themeLight: 'tide', themeDark: 'dark-modern', fontFamily: 'default', uiFontSize: 13,
       fontSize: 14, ligatures: false, autoSave: false, wordWrap: true, tabSize: 4, formatMode: 'off',
       formatTool: 'auto', inlineBlame: false, indentGuides: false, trimTrailingWhitespace: false,
       insertFinalNewline: true, iconTheme: 'default', showHidden: false, compactFolders: false,
@@ -25,7 +25,7 @@ vi.mock('../store/settings', async () => {
       tasksEnabled: true, goLiveEnabled: true, agentDefaultProvider: '', agentDefaultModel: '', agentDefaultEffort: '',
       agentDefaultPermissionMode: 'workspace-write', agentHistoryEnabled: true, autoUpdate: false,
       activityBarWelcomeVisible: true, activityBarGitVisible: true, activityBarStructureVisible: true,
-      patch,
+      patch, setThemeFor: vi.fn(),
     })),
   }
 })

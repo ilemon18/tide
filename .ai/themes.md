@@ -3,6 +3,7 @@ summary: Theme palettes, fonts and first paint
 scope:
   - .ai/themes.md
   - src/components/ThemeMenu.tsx
+  - src/components/ThemeMenu.test.tsx
   - src/theme/**
   - src/lib/fonts.ts
   - src/lib/fonts.test.ts
@@ -17,12 +18,16 @@ keywords:
   - theme
   - palette
   - color
+  - appearance
   - font
   - icon
   - 主题
   - 调色板
-  - 字体
   - 颜色
+  - 外观
+  - 日间
+  - 夜间
+  - 字体
 ---
 # Themes, palettes and fonts
 
@@ -31,13 +36,29 @@ keywords:
 `src/theme` owns token generation and application; `ThemeMenu` selects themes; `fonts.ts` owns mono stacks;
 `iconTheme.ts` maps file icons. Settings persistence: [settings.md](./settings.md).
 
+## Appearance mode and palette slots
+
+- Three settings own the look: `appearance` (`system` | `light` | `dark`), `themeLight` and `themeDark`
+  (palette ids). `system` follows the OS day/night switch through `matchMedia`; pinned modes ignore it.
+  `paletteFor(selection, systemDark)` is the only resolver — never read a palette id directly from state.
+- Defaults: `system` + `tide` by day + `dark-modern` by night. Picking a palette also pins that side
+  (`setThemeFor`), so a click always takes effect; `toggleAppearance` flips the side actually on screen and
+  `cycleAppearance` walks system → light → dark.
+- Slots stay side-typed: `normalizeThemeSlot` sends a known palette on the wrong side back to that side's
+  default (a dark palette in the day slot would darken day mode), keeps unknown ids for forward
+  compatibility, and `paletteFor` falls back to the side default when the id is not in `palettes`. Eye care
+  is a light theme.
+- `apply.ts` writes `data-theme` (palette id), `data-scheme` (light/dark) and `color-scheme`; Tailwind's
+  `dark:` variant keys off `data-scheme`, never the palette id. `theme-boot.js` restores the same fields for
+  the first paint. Theme menu, settings page and status bar share these store actions.
+
 ## Tokens and themes
 
 - `apply.ts` writes CSS variables consumed by `index.css`; `cmTheme.ts`, `xtermTheme.ts` and `syntax.ts`
   project the same palette into CodeMirror, the terminal and syntax highlighting.
 - Built-ins follow VS Code's bundled theme JSON, third-party themes their official VS Code extension, and
   `tide`/`eyecare` remain custom. Keep activity/title/tab/status surface tokens explicit;
-  `src/theme/palettes.test.ts` pins upstream projections.
+  `src/theme/palettes.test.ts` pins upstream projections plus the slot/side mapping.
 - `public/theme-boot.js` reads the last appearance from localStorage and paints before React to avoid a
   first-frame flash; `data-theme` and the CSS variables are the shared contract.
 
@@ -54,4 +75,5 @@ keywords:
 ## Change map
 
 Theme changes coordinate UI/CodeMirror/xterm tokens and fonts; keep palette projections pinned.
+`src/theme/themeApply.test.ts` covers painting, the colour-scheme marker and native window appearance.
 Gate: [checks.md](./checks.md).

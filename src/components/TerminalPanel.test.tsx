@@ -17,6 +17,7 @@ vi.mock('./TerminalView', () => ({ TerminalView: function View() {
 } }))
 import TerminalPanel from './TerminalPanel'
 import { useTerminal } from '../store/terminal'
+import { api } from '../lib/ipc'
 beforeEach(() => {
   mounts.mockClear()
   lock.mockClear()
@@ -46,6 +47,23 @@ it('leaves maximize mode when hidden or when the last terminal closes', () => {
   useTerminal.getState().close('t')
   expect(useTerminal.getState().maximized).toBe(false)
   expect(useTerminal.getState().visible).toBe(false)
+})
+
+it('hides the panel without ending the shell or unmounting xterm', () => {
+  render(<TerminalPanel height={240} />)
+  fireEvent.click(screen.getByLabelText('terminal.hideTip'))
+  // Collapsing is not closing: the tab, its PTY id and the resident view all survive
+  expect(useTerminal.getState().visible).toBe(false)
+  expect(useTerminal.getState().tabs).toHaveLength(1)
+  expect(useTerminal.getState().tabs[0].ptyId).toBe('pty')
+  expect(mounts).toHaveBeenCalledOnce()
+  expect(api.ptyClose).not.toHaveBeenCalled()
+
+  // Toggling again shows the same terminal instead of creating one
+  act(() => useTerminal.getState().toggle())
+  expect(useTerminal.getState().visible).toBe(true)
+  expect(useTerminal.getState().tabs).toHaveLength(1)
+  expect(mounts).toHaveBeenCalledOnce()
 })
 
 it('creates a terminal only when blank tab-strip space is double-clicked', () => {

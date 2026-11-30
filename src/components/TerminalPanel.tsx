@@ -322,6 +322,15 @@ export default function TerminalPanel({ height }: { height: number }) {
         >
           <Icon name={maximized ? 'window-restore' : 'window-maximize'} size={14} />
         </button>
+        {/* Collapse only: the shells keep running and the xterm instances stay mounted */}
+        <button
+          aria-label={t('terminal.hideTip')}
+          data-tip={t('terminal.hideTip')}
+          onClick={() => useTerminal.getState().toggle()}
+          className="flex h-6 w-6 shrink-0 items-center justify-center rounded-[var(--r-control)] text-muted transition-colors duration-fast hover:bg-hover hover:text-fg"
+        >
+          <Icon name="chevron-down" size={14} />
+        </button>
         <span className="mx-0.5 h-4 w-px shrink-0 bg-line" />
         <button
           data-tip={t('terminal.killTip')}

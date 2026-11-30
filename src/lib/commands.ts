@@ -9,6 +9,7 @@ import {
   newWindow,
   openFileDialog,
   openFolderDialog,
+  openAppearanceMenu,
   openSettings,
   openTerminalHere,
   removeRoot,
@@ -180,9 +181,11 @@ export function buildCommands(includeUnavailable = false, captureSources = true)
     { id: 'terminal.new', run: () => openTerminalHere() },
     { id: 'search.clear', run: () => useSearch.getState().clear() },
 
-    { id: 'theme.cycle', run: () => useSettings.getState().cycleTheme() },
-    { id: 'theme.eyecare', run: () => useSettings.getState().setTheme('eyecare') },
-    { id: 'theme.dracula', run: () => useSettings.getState().setTheme('dracula') },
+    { id: 'theme.cycle', run: () => useSettings.getState().cycleAppearance() },
+    { id: 'appearance.toggle', run: () => useSettings.getState().toggleAppearance() },
+    { id: 'appearance.menu', run: () => openAppearanceMenu() },
+    { id: 'theme.eyecare', run: () => useSettings.getState().setThemeFor('light', 'eyecare') },
+    { id: 'theme.dracula', run: () => useSettings.getState().setThemeFor('dark', 'dracula') },
     {
       id: 'blame.toggle',
       run: () => {

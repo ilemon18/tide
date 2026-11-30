@@ -33,6 +33,21 @@ keywords:
   never `term.write` while hidden. Visible writes use bounded animation frames and activation replays the
   tail without recreating xterm. Trimming never splits UTF-16 surrogate pairs; limits come from
   memoryBudget/settings at use time.
+- Panel header controls: new terminal, maximize/restore, hide panel (chevron) and kill current. Hide calls the
+  same `toggle` as `view.panel` — it only collapses, so shells, PTY ids and resident xterm views survive; use a
+  tab's × or the trash button to end a process. Maximize mode exits when the panel hides.
+
+## Locale and multibyte echo
+
+- PTY children need a UTF-8 locale: zsh's ZLE classifies bytes individually under C and echoes `中文` as
+  `<00e4><00b8><00ad>…` (pasted `git commit -m "…"` is the usual report). Bytes reaching the shell are
+  correct, so never "fix" this by transcoding input.
+- `utf8_locale()` (`OnceLock`-cached) always yields `<tag>.UTF-8`: macOS `AppleLocale` first (a GUI launch
+  inherits no shell env), then an inherited UTF-8 `LC_ALL`/`LC_CTYPE`/`LANG`, then `en_US.UTF-8`.
+  `normalize_locale` strips `@region`, folds `zh-Hans-CN` to the POSIX form and replaces any codeset. Never
+  pass bare `zh_CN` or macOS-absent `C.UTF-8` — both degrade to C.
+- Set both `LANG` and `LC_CTYPE`, Unix only. The `LC_ALL=C` used for git/blame parsing is unrelated: that
+  one keeps machine-readable output stable.
 
 ## Font styling
 

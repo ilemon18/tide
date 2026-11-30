@@ -307,6 +307,7 @@ export const en = {
   'status.formatUnavailableTip': '{rule} → {tool}: no formatter available',
   'status.formatUnavailable': 'unavailable',
   'status.plainText': 'Plain Text',
+  'status.appearanceToggleTip': 'Switch between light and dark',
   'status.themeTip': 'Change theme',
   'status.themeSystem': 'System',
 
@@ -331,6 +332,15 @@ export const en = {
   'settings.about.autoUpdate': 'Automatic updates',
 
   // ---------------------------------------------------------------- Settings: appearance
+  'settings.appearance.mode': 'Appearance',
+  'settings.appearance.modeHint': 'Follow the system day/night switch, or pin one side',
+  'settings.appearance.system': 'System',
+  'settings.appearance.light': 'Day',
+  'settings.appearance.dark': 'Night',
+  'settings.appearance.colors': 'Colors',
+  'settings.appearance.daySlot': 'Day',
+  'settings.appearance.nightSlot': 'Night',
+  'settings.appearance.slotHint': 'Picking a palette also switches to that side.',
   'settings.appearance.theme': 'Theme',
   'settings.appearance.fonts': 'Font & Size',
   'settings.appearance.codeFont': 'Code font',
@@ -786,7 +796,9 @@ export const en = {
   'commands.terminal.new': 'Open terminal in this folder',
   'commands.search.focus': 'Search in files',
   'commands.search.clear': 'Clear search',
-  'commands.theme.cycle': 'Next theme',
+  'commands.theme.cycle': 'Switch appearance (system / day / night)',
+  'commands.appearance.menu': 'Appearance menu',
+  'commands.appearance.toggle': 'Switch day/night',
   'commands.theme.eyecare': 'Use the eye-care theme',
   'commands.theme.dracula': 'Use Dracula',
   'commands.blame.toggle': 'Toggle inline Git blame',
@@ -871,6 +883,7 @@ export const en = {
   'terminal.restart': 'Restart',
   'terminal.closeTip': 'Close terminal',
   'terminal.newTip': 'New terminal',
+  'terminal.hideTip': 'Hide panel',
   'terminal.killTip': 'Kill the current terminal',
 
   // ---------------------------------------------------------------- Diff view

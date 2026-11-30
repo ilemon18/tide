@@ -23,7 +23,14 @@ export type ThemeId =
   | 'eyecare'
   | 'tide'
 
-export type ThemeMode = ThemeId | 'system'
+/** Appearance mode: follow the OS day/night switch, or pin one side */
+export type AppearanceMode = 'system' | 'light' | 'dark'
+
+export const APPEARANCE_MODES = ['system', 'light', 'dark'] as const satisfies readonly AppearanceMode[]
+
+export function isAppearanceMode(value: unknown): value is AppearanceMode {
+  return typeof value === 'string' && (APPEARANCE_MODES as readonly string[]).includes(value)
+}
 
 export type SyntaxColors = {
   keyword: string
@@ -1602,7 +1609,60 @@ export function themeLabel(p: Palette, t: (key: MessageKey) => string): string {
   return p.labelKey ? t(p.labelKey) : p.label
 }
 
-export const DEFAULT_THEME: ThemeMode = 'tide'
+/** Default day palette: the first light theme */
+export const DEFAULT_THEME: ThemeId = 'tide'
+/** Default night palette: the first dark theme */
+export const DEFAULT_DARK_THEME: ThemeId = 'dark-modern'
+/** Follow the OS day/night switch out of the box */
+export const DEFAULT_APPEARANCE: AppearanceMode = 'system'
+
+export type ThemeSide = 'light' | 'dark'
+
+export type ThemeSelection = { mode: AppearanceMode; light: string; dark: string }
+
+/** Which slot a palette group feeds: the eye-care palette is a light theme */
+export function themeGroupSide(group: Palette['group']): ThemeSide {
+  return group === 'dark' ? 'dark' : 'light'
+}
+
+export function defaultThemeFor(side: ThemeSide): ThemeId {
+  return side === 'dark' ? DEFAULT_DARK_THEME : DEFAULT_THEME
+}
+
+/** Slot ids offered for one side (day includes the eye-care palette) */
+export function themeIdsFor(side: ThemeSide): ThemeId[] {
+  return THEME_GROUPS.filter((group) => themeGroupSide(group.group) === side).flatMap(
+    (group) => group.ids,
+  )
+}
+
+/**
+ * Normalize one slot: a missing/empty value uses that side's default. An unknown id is kept (a newer
+ * build may add it), but a known palette on the wrong side would paint the opposite brightness, so it
+ * falls back instead of turning the day slot dark.
+ */
+export function normalizeThemeSlot(value: unknown, side: ThemeSide): string {
+  if (typeof value !== 'string' || !value) return defaultThemeFor(side)
+  const known = palettes[value as ThemeId] as Palette | undefined
+  if (known && themeGroupSide(known.group) !== side) return defaultThemeFor(side)
+  return value
+}
+
+/** Which side a stored theme id paints (system has none of its own) */
+export function themeSide(id: string): ThemeSide | undefined {
+  const known = palettes[id as ThemeId] as Palette | undefined
+  return known ? themeGroupSide(known.group) : undefined
+}
+
+/**
+ * Resolve the painted palette: `system` follows the OS, otherwise the matching slot wins.
+ * An unknown slot value (a palette added by a newer build) falls back to that side's default.
+ */
+export function paletteFor(selection: ThemeSelection, systemDark: boolean): Palette {
+  const side: ThemeSide = selection.mode === 'system' ? (systemDark ? 'dark' : 'light') : selection.mode
+  const id = side === 'dark' ? selection.dark : selection.light
+  return palettes[id as ThemeId] ?? palettes[defaultThemeFor(side)]
+}
 
 /** Theme menu order and grouping (titles live in the catalog) */
 export const THEME_GROUPS: { group: Palette['group']; titleKey: MessageKey; ids: ThemeId[] }[] = [
@@ -1640,37 +1700,6 @@ export const THEME_GROUPS: { group: Palette['group']; titleKey: MessageKey; ids:
   },
   { group: 'eyecare', titleKey: 'theme.group.eyecare', ids: ['eyecare'] },
 ]
-
-export const CYCLE_ORDER: ThemeMode[] = [
-  'tide',
-  'light-modern',
-  'light',
-  'github-light',
-  'solarized-light',
-  'one-light',
-  'catppuccin-latte',
-  'rose-pine-dawn',
-  'xcode-light',
-  'dark-modern',
-  'dracula',
-  'one-dark',
-  'monokai',
-  'github-dark',
-  'nord',
-  'solarized-dark',
-  'tokyo-night',
-  'catppuccin-mocha',
-  'gruvbox-dark',
-  'rose-pine',
-  'eyecare',
-  'system',
-]
-
-
-export function paletteFor(mode: ThemeMode, systemDark: boolean): Palette {
-  if (mode === 'system') return systemDark ? darkModern : lightModern
-  return palettes[mode] ?? tide
-}
 
 /** Flatten a palette into CSS variables for Tailwind semantic class names */
 export function cssVars(p: Palette): Record<string, string> {

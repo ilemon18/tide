@@ -404,6 +404,17 @@ export function openSettings(section?: SettingsSectionId): void {
   useTabs.getState().openSettings()
 }
 
+/** Open the appearance menu anchored to the window's bottom-right corner (command palette / shortcut) */
+export function openAppearanceMenu(): void {
+  const width = 188
+  const margin = 8
+  useUi.getState().openThemeMenu({
+    left: Math.max(margin, window.innerWidth - width - margin),
+    bottom: 40,
+    maxHeight: Math.max(200, window.innerHeight - 60),
+  })
+}
+
 export function toggleTerminal(): void {
   useTerminal.getState().toggle()
 }

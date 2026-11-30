@@ -1,8 +1,28 @@
 import { getCurrentWindow } from '@tauri-apps/api/window'
-import { paletteFor, cssVars, type Palette, type ThemeMode } from './palettes'
+import {
+  cssVars,
+  DEFAULT_APPEARANCE,
+  DEFAULT_DARK_THEME,
+  DEFAULT_THEME,
+  paletteFor,
+  type Palette,
+  type ThemeSelection,
+} from './palettes'
 
-let systemDark = window.matchMedia?.('(prefers-color-scheme: dark)').matches ?? true
-let currentPalette: Palette = paletteFor('tide', true)
+export function systemPrefersDark(): boolean {
+  return window.matchMedia?.('(prefers-color-scheme: dark)').matches ?? true
+}
+
+let systemDark = systemPrefersDark()
+
+/** Out-of-the-box appearance: follow the OS, Tide by day and Dark Modern by night */
+export const DEFAULT_SELECTION: ThemeSelection = {
+  mode: DEFAULT_APPEARANCE,
+  light: DEFAULT_THEME,
+  dark: DEFAULT_DARK_THEME,
+}
+
+let currentPalette: Palette = paletteFor(DEFAULT_SELECTION, systemDark)
 
 export function activePalette(): Palette {
   return currentPalette
@@ -11,34 +31,38 @@ export function activePalette(): Palette {
 /** First-paint fallback: public/theme-boot.js reads this cache synchronously before the bundle */
 const APPEARANCE_KEY = 'tide:appearance'
 
-function rememberAppearance(p: Palette) {
+function rememberAppearance(p: Palette, mode: ThemeSelection['mode']) {
   try {
     localStorage.setItem(
       APPEARANCE_KEY,
-      JSON.stringify({ theme: p.id, bg: p.ui.bg, fg: p.ui.fg, dark: p.dark }),
+      JSON.stringify({ theme: p.id, mode, bg: p.ui.bg, fg: p.ui.fg, dark: p.dark }),
     )
   } catch {
     /* Cannot write in private mode; only the first-paint fallback is affected */
   }
 }
 
-function paint(p: Palette) {
+function paint(p: Palette, mode: ThemeSelection['mode']) {
   const root = document.documentElement
   const vars = cssVars(p)
   for (const [k, v] of Object.entries(vars)) root.style.setProperty(k, v)
   root.dataset.theme = p.id
+  // Tailwind's `dark:` variant keys off this: the palette id alone never says light/dark
+  root.dataset.scheme = p.dark ? 'dark' : 'light'
   root.style.colorScheme = p.dark ? 'dark' : 'light'
   currentPalette = p
-  rememberAppearance(p)
+  rememberAppearance(p, mode)
 }
 
 /** Apply a theme: CSS variables + native window appearance + editor/terminal colors (handled by subscribers) */
-export function applyTheme(mode: ThemeMode): Palette {
-  const p = paletteFor(mode, systemDark)
-  paint(p)
-  // Make the macOS native title bar, scrollbars and traffic lights follow the theme
+export function applyTheme(selection: ThemeSelection): Palette {
+  systemDark = systemPrefersDark()
+  const p = paletteFor(selection, systemDark)
+  paint(p, selection.mode)
+  // Make the macOS native title bar, scrollbars and traffic lights follow the theme.
+  // In system mode the OS owns that appearance, so hand it back instead of pinning one side.
   getCurrentWindow()
-    .setTheme(p.dark ? 'dark' : 'light')
+    .setTheme(selection.mode === 'system' ? null : p.dark ? 'dark' : 'light')
     .catch(() => {})
   return p
 }
@@ -73,14 +97,17 @@ export function applyLigatures(enabled: boolean) {
   else delete root.dataset.ligatures
 }
 
-/** Watch system appearance changes (only effective when mode === 'system') */
-export function watchSystemTheme(getMode: () => ThemeMode, onChange: (p: Palette) => void) {
+/** Watch system appearance changes (only re-paints while the selection follows the OS) */
+export function watchSystemTheme(
+  getSelection: () => ThemeSelection,
+  onChange: (p: Palette) => void,
+) {
   const mq = window.matchMedia?.('(prefers-color-scheme: dark)')
   if (!mq) return () => {}
   const handler = (e: MediaQueryListEvent) => {
     systemDark = e.matches
-    if (getMode() === 'system') {
-      const p = applyTheme('system')
+    if (getSelection().mode === 'system') {
+      const p = applyTheme(getSelection())
       onChange(p)
     }
   }

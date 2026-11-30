@@ -13,15 +13,16 @@ vi.mock('./ipc', () => ({
 }))
 vi.mock('./update', () => ({ updateApi: { appVersion: vi.fn().mockResolvedValue('0.0.18') } }))
 vi.mock('../theme/apply', async () => {
-  const { palettes } = await import('../theme/palettes')
+  const { paletteFor } = await import('../theme/palettes')
   return {
-    applyTheme: () => palettes.tide,
+    applyTheme: (selection: never) => paletteFor(selection, false),
     applyLigatures: vi.fn(),
     applyMonoFont: vi.fn(),
     applyUiFontSize: vi.fn(),
     applyUiFontStyle: vi.fn(),
     applyCodeFontStyle: vi.fn(),
     watchSystemTheme: vi.fn(),
+    systemPrefersDark: () => false,
   }
 })
 vi.mock('../editor/stateCache', () => ({ monoStack: () => 'monospace', setEditorLook: vi.fn() }))

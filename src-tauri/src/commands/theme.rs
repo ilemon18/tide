@@ -26,10 +26,12 @@ pub struct Settings {
     pub shortcut_overrides: serde_json::Map<String, serde_json::Value>,
     /// UI language (en / zh-CN / ja / es): native text such as the Dock menu follows it.
     pub locale: String,
-    /// tide | dark-modern | dracula | one-dark | monokai | github-dark | nord
-    /// | solarized-dark | light | github-light | xcode-light | solarized-light
-    /// | one-light | catppuccin-latte | rose-pine-dawn | eyecare | system
-    pub theme: String,
+    /// Appearance mode: system (follow the OS) | light | dark
+    pub appearance: String,
+    /// Day palette id, painted while the light side is active
+    pub theme_light: String,
+    /// Night palette id, painted while the dark side is active
+    pub theme_dark: String,
     /// File icon set: material | minimal | none
     pub icon_theme: String,
     /// Code font id, owned by src/lib/fonts.ts.
@@ -229,7 +231,9 @@ impl Default for Settings {
             schema_version: 0,
             shortcut_overrides: serde_json::Map::new(),
             locale: "en".into(),
-            theme: "tide".into(),
+            appearance: "system".into(),
+            theme_light: "tide".into(),
+            theme_dark: "dark-modern".into(),
             icon_theme: "material".into(),
             font_family: "jetbrains".into(),
             font_weight: 400,
@@ -353,11 +357,16 @@ fn write_json<T: Serialize>(path: &Path, value: &T) -> AppResult<()> {
     Ok(())
 }
 
+/// Retired keys are dropped from `extra` on load as well, so a broadcast never carries them
 pub fn read_settings(app: &AppHandle) -> Settings {
     let path = config_dir(app)
         .map(|d| d.join("settings.json"))
         .unwrap_or_else(|_| PathBuf::from("settings.json"));
-    read_json(&path)
+    let mut settings: Settings = read_json(&path);
+    for key in RETIRED_SETTING_KEYS {
+        settings.extra.remove(*key);
+    }
+    settings
 }
 
 pub fn read_session(app: &AppHandle) -> Session {
@@ -389,8 +398,13 @@ fn backup_before_schema_change(path: &Path, next_version: u32) {
 }
 
 #[tauri::command(async)]
-pub fn save_settings(app: AppHandle, settings: Settings) -> AppResult<()> {
-    // Serialize writes: IPC commands run concurrently on the thread pool, so theme (immediate)
+pub fn save_settings(app: AppHandle, mut settings: Settings) -> AppResult<()> {
+    // Retired keys must not come back: they arrive through the flatten fallback, and writing them
+    // out again would resurrect a value no version reads any more.
+    for key in RETIRED_SETTING_KEYS {
+        settings.extra.remove(*key);
+    }
+    // Serialize writes: IPC commands run concurrently on the thread pool, so appearance (immediate)
     // and layout (debounced) saves may arrive together; last wins, but the file must be complete.
     {
         let _guard = SETTINGS_LOCK.lock();
@@ -399,22 +413,47 @@ pub fn save_settings(app: AppHandle, settings: Settings) -> AppResult<()> {
         backup_before_schema_change(&path, settings.schema_version);
         write_json(&path, &settings)?;
     }
-    // Broadcast to other windows: appearance settings like theme / icon set must stay global;
-    // windows only apply them and never write back, so they cannot overwrite each other (outside the lock so others can write now).
+    // Broadcast to other windows: appearance settings like appearance / palette slots / icon set must
+    // stay global; windows only apply them and never write back, so they cannot overwrite each other
+    // (outside the lock so others can write now).
     let _ = app.emit("settings:changed", &settings);
     Ok(())
 }
 
-/// Theme id -> native window appearance (titlebar / scrollbars / traffic lights); 'system' returns None to follow the OS.
-pub fn native_theme(theme: &str) -> Option<tauri::Theme> {
-    match theme {
-        "tide" | "light-modern" | "light" | "github-light" | "xcode-light" | "solarized-light"
-        | "one-light" | "catppuccin-latte" | "rose-pine-dawn" | "eyecare" => {
-            Some(tauri::Theme::Light)
-        }
+/// Settings this version dropped; mirrors `RETIRED_KEYS` in src/store/settings.ts
+const RETIRED_SETTING_KEYS: &[&str] = &["breadcrumbs", "activityBarTasksVisible", "theme"];
+
+/// Appearance mode -> native window appearance (titlebar / scrollbars / traffic lights).
+/// `system` returns None so macOS keeps following the OS instead of pinning one side.
+pub fn native_theme(settings: &Settings) -> Option<tauri::Theme> {
+    match settings.appearance.as_str() {
         "system" => None,
-        _ => Some(tauri::Theme::Dark),
+        "light" => Some(tauri::Theme::Light),
+        "dark" => Some(tauri::Theme::Dark),
+        // Unknown mode (config written by a newer build): fall back to the side of the day palette.
+        _ => Some(if is_light_theme(&settings.theme_light) {
+            tauri::Theme::Light
+        } else {
+            tauri::Theme::Dark
+        }),
     }
+}
+
+/// Light palettes, kept in sync with `Palette.group` in src/theme/palettes.ts
+fn is_light_theme(theme: &str) -> bool {
+    matches!(
+        theme,
+        "tide"
+            | "light-modern"
+            | "light"
+            | "github-light"
+            | "xcode-light"
+            | "solarized-light"
+            | "one-light"
+            | "catppuccin-latte"
+            | "rose-pine-dawn"
+            | "eyecare"
+    )
 }
 
 #[tauri::command(async)]
@@ -540,11 +579,18 @@ mod compat {
             "futureNested": { "a": 1 }
         }"#;
         let mut settings: Settings = serde_json::from_str(raw).expect("parse");
-        settings.theme = "nord".into();
+        // The retired single `theme` key survives as an unknown field until save_settings drops it
+        assert_eq!(settings.extra.get("theme").and_then(|v| v.as_str()), Some("dracula"));
+        for key in super::RETIRED_SETTING_KEYS {
+            settings.extra.remove(*key);
+        }
+        settings.theme_dark = "nord".into();
         let out = serde_json::to_value(&settings).expect("serialize");
-        assert_eq!(out["theme"], "nord");
+        assert_eq!(out["themeDark"], "nord");
+        assert_eq!(out["appearance"], "system");
         assert_eq!(out["futureFeatureFlag"], true);
         assert_eq!(out["futureNested"]["a"], 1);
+assert!(out.get("theme").is_none(), "a retired key must not be written back");
         assert!(
             out.get("extra").is_none(),
             "flatten must not add an extra key"
@@ -554,8 +600,10 @@ mod compat {
     /// Fields missing from an old config fall back to defaults; existing values stay untouched
     #[test]
     fn missing_settings_fields_fall_back_to_defaults() {
-        let settings: Settings = serde_json::from_str(r#"{"theme":"nord"}"#).expect("parse");
-        assert_eq!(settings.theme, "nord");
+        let settings: Settings = serde_json::from_str(r#"{"themeDark":"nord"}"#).expect("parse");
+        assert_eq!(settings.theme_dark, "nord");
+        assert_eq!(settings.appearance, "system");
+        assert_eq!(settings.theme_light, "tide");
         assert_eq!(settings.format_mode, "off");
         assert_eq!(settings.format_tool, "auto");
         assert_eq!(settings.tab_size, 2);
@@ -608,6 +656,23 @@ mod compat {
             assert!(!value.ui_font_italic);
             assert!(value.rainbow_brackets);
         }
+    }
+
+    #[test]
+    fn appearance_mode_drives_the_native_window_theme() {
+        // `matches!` keeps this independent of whether tauri::Theme derives PartialEq in this version
+        let dark = Settings::default();
+        assert!(super::native_theme(&dark).is_none(), "system follows the OS");
+
+        let light = Settings { appearance: "light".into(), ..Settings::default() };
+        assert!(matches!(super::native_theme(&light), Some(tauri::Theme::Light)));
+
+        let night = Settings { appearance: "dark".into(), ..Settings::default() };
+        assert!(matches!(super::native_theme(&night), Some(tauri::Theme::Dark)));
+
+        // A mode this build does not know falls back to the day palette's side instead of pinning dark
+        let unknown = Settings { appearance: "sepia".into(), ..Settings::default() };
+        assert!(matches!(super::native_theme(&unknown), Some(tauri::Theme::Light)));
     }
 
     #[test]

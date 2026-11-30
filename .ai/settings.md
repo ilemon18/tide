@@ -50,6 +50,10 @@ and Rust `commands/theme.rs` own defaults, migration and writes. Configuration t
 - Schema 20 includes terminal styling and bounded global commit templates; missing fields use defaults.
   Code/UI/terminal weights are independent (100–900 by 100, default 400), italic defaults off and rainbow
   brackets on. `commitMessageLimits.json` owns template/history limits; `SHARED_KEYS` includes templates.
+- Schema 21 replaces the single `theme` key with `appearance` + `themeLight` + `themeDark`. A legacy light
+  palette fills the day slot and pins `light`, a dark one fills the night slot and pins `dark`, and `system`
+  keeps following the OS; `theme` joins `RETIRED_KEYS` and is dropped on both the TS and Rust sides. Palette
+  and slot rules: [themes.md](./themes.md).
 - Tests: `settings.test.ts` covers recovery and unknown-field retention; `SettingsView.test.tsx` covers the page.
 
 ## Change map

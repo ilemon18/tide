@@ -144,7 +144,12 @@ export type Settings = {
   schemaVersion: number
   /** UI language: en (default) | zh-CN | ja | es */
   locale: Locale
-  theme: string
+  /** Appearance mode: system (follow the OS) | light | dark */
+  appearance: string
+  /** Day palette id, painted in light mode */
+  themeLight: string
+  /** Night palette id, painted in dark mode */
+  themeDark: string
   /** File icon set: material | minimal | none */
   iconTheme: string
   /** Code/terminal font */

@@ -17,6 +17,7 @@
     }
     if (appearance.fg) root.style.setProperty('--c-fg', appearance.fg)
     root.style.colorScheme = appearance.dark ? 'dark' : 'light'
+    root.setAttribute('data-scheme', appearance.dark ? 'dark' : 'light')
   } catch (e) {
     /* Fall back to the stylesheet's default palette if the cache is corrupt */
   }

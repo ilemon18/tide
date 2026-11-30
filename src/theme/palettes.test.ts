@@ -1,5 +1,16 @@
 import { describe, expect, it } from 'vitest'
-import { DEFAULT_THEME, palettes, type Palette, type ThemeId } from './palettes'
+import {
+  DEFAULT_APPEARANCE,
+  DEFAULT_DARK_THEME,
+  DEFAULT_THEME,
+  normalizeThemeSlot,
+  paletteFor,
+  palettes,
+  themeIdsFor,
+  themeSide,
+  type Palette,
+  type ThemeId,
+} from './palettes'
 
 /**
  * These are the values Tide consumes from each upstream theme. Keep the source/version list in
@@ -271,7 +282,48 @@ const expected: Partial<
 describe('theme palettes', () => {
   it('keeps all theme ids and the default theme stable', () => {
     expect(DEFAULT_THEME).toBe('tide')
+    expect(DEFAULT_DARK_THEME).toBe('dark-modern')
+    expect(DEFAULT_APPEARANCE).toBe('system')
     expect(Object.keys(palettes)).toHaveLength(21)
+  })
+
+  it('offers every palette through the slot it belongs to', () => {
+    const lightSlots = themeIdsFor('light')
+    const darkSlots = themeIdsFor('dark')
+    expect(lightSlots).toContain('tide')
+    // Eye care is a light theme, so it must be selectable as the day palette
+    expect(lightSlots).toContain('eyecare')
+    expect(darkSlots).toContain('dark-modern')
+    expect([...lightSlots, ...darkSlots].sort()).toEqual(Object.keys(palettes).sort())
+    for (const id of lightSlots) expect(palettes[id].dark).toBe(false)
+    for (const id of darkSlots) expect(palettes[id].dark).toBe(true)
+  })
+
+  it('resolves the painted palette from the mode and the matching slot', () => {
+    const selection = { mode: 'system' as const, light: 'github-light', dark: 'nord' }
+    expect(paletteFor(selection, false).id).toBe('github-light')
+    expect(paletteFor(selection, true).id).toBe('nord')
+    // A pinned mode ignores the system side
+    expect(paletteFor({ ...selection, mode: 'light' }, true).id).toBe('github-light')
+    expect(paletteFor({ ...selection, mode: 'dark' }, false).id).toBe('nord')
+  })
+
+  it('falls back to the side default for unknown and misfiled slot ids', () => {
+    // Unknown id from a newer build: still paint something of the right brightness
+    expect(paletteFor({ mode: 'light', light: 'future-theme', dark: 'nord' }, false).id).toBe('tide')
+    expect(paletteFor({ mode: 'dark', light: 'tide', dark: 'future-theme' }, true).id).toBe('dark-modern')
+    // A dark palette in the day slot would turn day mode dark, so it normalizes away
+    expect(normalizeThemeSlot('dracula', 'light')).toBe('tide')
+    expect(normalizeThemeSlot('tide', 'dark')).toBe('dark-modern')
+    expect(normalizeThemeSlot('', 'light')).toBe('tide')
+    expect(normalizeThemeSlot(undefined, 'dark')).toBe('dark-modern')
+  })
+
+  it('knows which side a stored palette paints', () => {
+    expect(themeSide('tide')).toBe('light')
+    expect(themeSide('eyecare')).toBe('light')
+    expect(themeSide('nord')).toBe('dark')
+    expect(themeSide('future-theme')).toBeUndefined()
   })
 
   it('keeps custom themes visually self-contained', () => {
