@@ -1,0 +1,76 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1440" height="900" viewBox="0 0 1440 900" role="img" aria-labelledby="title desc">
+  <title id="title">Tide Git history preview</title>
+  <desc id="desc">Illustrative Git graph with fictional branches, commits, filters, and selected commit details.</desc>
+  <defs>
+    <linearGradient id="bg" x2="0" y2="1"><stop stop-color="#fbfcfe"/><stop offset="1" stop-color="#f4f6fa"/></linearGradient>
+    <filter id="shadow" x="-10%" y="-10%" width="120%" height="130%"><feDropShadow dx="0" dy="5" stdDeviation="14" flood-color="#24324a" flood-opacity=".10"/></filter>
+    <style>
+      text{font-family:Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;fill:#243044}
+      .muted{fill:#788396}.small{font-size:12px}.tiny{font-size:10px}.label{font-size:13px;font-weight:600}.mono{font-family:"SFMono-Regular",Consolas,monospace}
+    </style>
+  </defs>
+  <rect width="1440" height="900" rx="24" fill="url(#bg)"/>
+  <rect x="22" y="20" width="1396" height="860" rx="18" fill="#fff" stroke="#dfe4ec" filter="url(#shadow)"/>
+  <path d="M40 20h1360a18 18 0 0 1 18 18v40H22V38a18 18 0 0 1 18-18Z" fill="#f7f8fb"/>
+  <circle cx="50" cy="48" r="6" fill="#ff6159"/><circle cx="70" cy="48" r="6" fill="#ffbe2f"/><circle cx="90" cy="48" r="6" fill="#28c840"/>
+  <rect x="118" y="34" width="28" height="28" rx="8" fill="#147f78"/><path d="M125 42h14v3h-5.3v11h-3.3V45H125z" fill="#fff"/>
+  <text x="158" y="53" font-size="15" font-weight="650">northstar</text><text x="236" y="53" class="small muted">›</text><text x="256" y="53" class="small muted">Git history</text>
+  <rect x="1234" y="34" width="146" height="28" rx="14" fill="#eef3ff"/><circle cx="1251" cy="48" r="4" fill="#5077d8"/><text x="1262" y="52" class="tiny" fill="#4568b7">SAMPLE DATA</text>
+  <rect x="22" y="78" width="60" height="802" fill="#fafbfc"/>
+  <path d="M42 108h20v20H42z M47 103h20v20" fill="none" stroke="#687486" stroke-width="2"/>
+  <circle cx="52" cy="164" r="12" fill="none" stroke="#687486" stroke-width="2"/><path d="m61 173 8 8" stroke="#687486" stroke-width="2"/>
+  <path d="M47 221h22v17H47z M52 216h22v17" fill="none" stroke="#147f78" stroke-width="2"/>
+  <rect x="22" y="195" width="3" height="52" rx="1.5" fill="#147f78"/>
+  <path d="M45 824h24v18H45z M52 830h10" fill="none" stroke="#687486" stroke-width="2"/>
+  <rect x="82" y="78" width="258" height="802" fill="#fbfcfd" stroke="#e7eaf0"/>
+  <text x="108" y="116" font-size="16" font-weight="650">SOURCE CONTROL</text>
+  <rect x="108" y="137" width="206" height="34" rx="8" fill="#fff" stroke="#dce2eb"/>
+  <circle cx="126" cy="154" r="5" fill="#2f9e74"/><text x="141" y="158" class="small">northstar</text><path d="m294 151 5 5 5-5" fill="none" stroke="#8490a1" stroke-width="1.5"/>
+  <text x="108" y="207" class="small muted">CHANGES</text><text x="108" y="245" class="small">▾  Staged Changes</text><rect x="281" y="230" width="24" height="20" rx="10" fill="#e8f5ef"/><text x="289" y="244" class="tiny" fill="#287951">2</text>
+  <text x="126" y="276" class="small">✓  src/search.ts</text><text x="126" y="302" class="small">✓  src/index.ts</text>
+  <text x="108" y="348" class="small">▾  Changes</text><rect x="281" y="333" width="24" height="20" rx="10" fill="#edf0f4"/><text x="289" y="347" class="tiny muted">1</text><text x="126" y="379" class="small">□  tests/search.test.ts</text>
+  <rect x="106" y="409" width="210" height="36" rx="8" fill="#147f78"/><text x="178" y="432" font-size="13" font-weight="650" fill="#fff">Commit</text>
+  <text x="108" y="497" class="small muted">CURRENT BRANCH</text><circle cx="117" cy="523" r="5" fill="#198c6a"/><text x="132" y="527" class="small">main</text><text x="286" y="527" class="tiny muted">⌄</text>
+  <text x="108" y="585" class="small muted">RECENT COMMITS</text><text x="108" y="615" class="small">feat: improve search</text><text x="108" y="637" class="tiny muted">Alex Morgan · Today</text>
+  <text x="108" y="681" class="small">fix: keep filters stable</text><text x="108" y="703" class="tiny muted">Riley Chen · Yesterday</text>
+  <rect x="340" y="78" width="1078" height="802" fill="#fff"/>
+  <text x="372" y="119" font-size="19" font-weight="650">Git history</text><text x="472" y="119" class="small muted">northstar</text>
+  <rect x="1252" y="96" width="36" height="32" rx="8" fill="#fff" stroke="#dce2eb"/><path d="M1262 112a8 8 0 1 1 2 5m-2-12v6h6" fill="none" stroke="#677386" stroke-width="1.5"/>
+  <rect x="1298" y="96" width="36" height="32" rx="8" fill="#fff" stroke="#dce2eb"/><path d="M1309 105h14v14h-14z M1312 102h14v14" fill="none" stroke="#677386" stroke-width="1.5"/>
+  <rect x="1344" y="96" width="36" height="32" rx="8" fill="#fff" stroke="#dce2eb"/><circle cx="1353" cy="112" r="1.5" fill="#677386"/><circle cx="1362" cy="112" r="1.5" fill="#677386"/><circle cx="1371" cy="112" r="1.5" fill="#677386"/>
+  <rect x="372" y="148" width="88" height="32" rx="8" fill="#edf8f5"/><text x="390" y="169" class="small" fill="#117d70">Commit</text>
+  <rect x="468" y="148" width="68" height="32" rx="8" fill="#fff" stroke="#dce2eb"/><text x="486" y="169" class="small">Pull</text>
+  <rect x="544" y="148" width="68" height="32" rx="8" fill="#fff" stroke="#dce2eb"/><text x="562" y="169" class="small">Push</text>
+  <rect x="620" y="148" width="72" height="32" rx="8" fill="#fff" stroke="#dce2eb"/><text x="635" y="169" class="small">Fetch</text>
+  <rect x="700" y="148" width="86" height="32" rx="8" fill="#fff" stroke="#dce2eb"/><text x="716" y="169" class="small">Branch</text>
+  <rect x="794" y="148" width="80" height="32" rx="8" fill="#fff" stroke="#dce2eb"/><text x="811" y="169" class="small">Reset</text>
+  <rect x="884" y="148" width="78" height="32" rx="8" fill="#fff" stroke="#dce2eb"/><text x="901" y="169" class="small">Stash</text>
+  <rect x="972" y="148" width="64" height="32" rx="8" fill="#fff" stroke="#dce2eb"/><text x="988" y="169" class="small">Tag</text>
+  <rect x="1046" y="148" width="88" height="32" rx="8" fill="#fff" stroke="#dce2eb"/><text x="1063" y="169" class="small">Actions</text>
+  <rect x="1150" y="148" width="36" height="32" rx="8" fill="#fff" stroke="#dce2eb"/><path d="M1160 164a7 7 0 1 1 2 5m-2-10v5h5" fill="none" stroke="#677386" stroke-width="1.5"/>
+  <rect x="1194" y="148" width="36" height="32" rx="8" fill="#fff" stroke="#dce2eb"/><circle cx="1204" cy="164" r="1.5" fill="#677386"/><circle cx="1212" cy="164" r="1.5" fill="#677386"/><circle cx="1220" cy="164" r="1.5" fill="#677386"/>
+  <rect x="372" y="194" width="300" height="34" rx="8" fill="#fff" stroke="#dce2eb"/><text x="388" y="216" class="small muted">Commit message, ID, author, or email</text>
+  <rect x="684" y="194" width="174" height="34" rx="8" fill="#fff" stroke="#dce2eb"/><text x="700" y="216" class="small">All branches</text><path d="m834 207 5 5 5-5" fill="none" stroke="#8490a1" stroke-width="1.5"/>
+  <rect x="870" y="194" width="144" height="34" rx="8" fill="#fff" stroke="#dce2eb"/><text x="886" y="216" class="small">Newest first</text><path d="m990 207 5 5 5-5" fill="none" stroke="#8490a1" stroke-width="1.5"/>
+  <rect x="1028" y="194" width="16" height="16" rx="4" fill="#fff" stroke="#aeb8c5"/><text x="1052" y="208" class="small">Remote</text>
+  <rect x="1127" y="194" width="16" height="16" rx="4" fill="#147f78"/><path d="m1131 202 3 3 6-7" fill="none" stroke="#fff" stroke-width="1.6"/><text x="1151" y="208" class="small">Tags</text>
+  <rect x="372" y="246" width="1008" height="38" fill="#f7f9fb"/><text x="424" y="270" class="tiny muted" font-weight="650">COMMIT ID</text><text x="664" y="270" class="tiny muted" font-weight="650">MESSAGE</text><text x="1076" y="270" class="tiny muted" font-weight="650">AUTHOR</text><text x="1280" y="270" class="tiny muted" font-weight="650">DATE</text>
+  <rect x="372" y="284" width="1008" height="306" fill="#fff"/>
+  <path d="M395 301v245" stroke="#8f78d9" stroke-width="2"/><path d="M395 350c0 25 28 18 28 44v42c0 27-28 19-28 46" fill="none" stroke="#41a98c" stroke-width="2"/>
+  <circle cx="395" cy="306" r="6" fill="#fff" stroke="#8f78d9" stroke-width="3"/><circle cx="395" cy="354" r="6" fill="#fff" stroke="#8f78d9" stroke-width="3"/><circle cx="395" cy="402" r="6" fill="#fff" stroke="#41a98c" stroke-width="3"/><circle cx="395" cy="450" r="6" fill="#fff" stroke="#41a98c" stroke-width="3"/><circle cx="395" cy="498" r="6" fill="#fff" stroke="#41a98c" stroke-width="3"/><circle cx="395" cy="546" r="6" fill="#fff" stroke="#8f78d9" stroke-width="3"/>
+  <rect x="414" y="291" width="62" height="20" rx="6" fill="#e8f5ef"/><text x="424" y="305" class="tiny" fill="#287951">main</text><rect x="482" y="291" width="82" height="20" rx="6" fill="#f0ebff"/><text x="492" y="305" class="tiny" fill="#6b52b6">v1.4.0</text>
+  <text x="424" y="358" class="small mono" fill="#147f78">a91c7e2</text><text x="664" y="358" class="small" font-weight="600">feat: improve search results</text><text x="1076" y="358" class="small">Alex Morgan</text><text x="1280" y="358" class="small muted">Today</text>
+  <rect x="414" y="366" width="92" height="20" rx="6" fill="#f0ebff"/><text x="424" y="380" class="tiny" fill="#6b52b6">feature/search</text>
+  <text x="424" y="406" class="small mono" fill="#147f78">4c18d95</text><text x="664" y="406" class="small">fix: preserve filter state</text><text x="1076" y="406" class="small">Riley Chen</text><text x="1280" y="406" class="small muted">Yesterday</text>
+  <text x="424" y="454" class="small mono" fill="#147f78">2f0b61a</text><text x="664" y="454" class="small">refactor: split search index</text><text x="1076" y="454" class="small">Alex Morgan</text><text x="1280" y="454" class="small muted">Nov 27</text>
+  <text x="424" y="502" class="small mono" fill="#147f78">85d231c</text><text x="664" y="502" class="small">test: cover empty query</text><text x="1076" y="502" class="small">Sam Patel</text><text x="1280" y="502" class="small muted">Nov 26</text>
+  <text x="424" y="550" class="small mono" fill="#147f78">8e73ab1</text><text x="664" y="550" class="small">docs: update search guide</text><text x="1076" y="550" class="small">Riley Chen</text><text x="1280" y="550" class="small muted">Nov 25</text>
+  <path d="M372 590h1008" stroke="#e5e9ef"/>
+  <text x="392" y="624" class="label">feat: improve search results</text><text x="392" y="649" class="small muted">Commit Id</text><text x="454" y="649" class="small mono" fill="#147f78">a91c7e2d05f6…</text><text x="628" y="649" class="small muted">·</text><text x="644" y="649" class="small">Alex Morgan</text><text x="741" y="649" class="small muted">alex@example.test</text><text x="927" y="649" class="small muted">·</text><text x="943" y="649" class="small">Today, 10:42</text>
+  <text x="392" y="690" class="small">Ranks exact and partial matches consistently across project search.</text>
+  <rect x="392" y="714" width="969" height="132" rx="8" fill="#fafbfc" stroke="#e5e9ef"/>
+  <text x="412" y="740" class="small" font-weight="650">Changed files</text><text x="1310" y="740" class="tiny muted">2 files</text>
+  <path d="M412 754h928" stroke="#e5e9ef"/><text x="414" y="780" class="small mono">src/search.ts</text><text x="1298" y="780" class="tiny" fill="#18835c">+18</text><text x="1324" y="780" class="tiny" fill="#b94b56">−4</text>
+  <text x="414" y="814" class="small mono">tests/search.test.ts</text><text x="1298" y="814" class="tiny" fill="#18835c">+12</text><text x="1324" y="814" class="tiny" fill="#b94b56">−0</text>
+  <text x="104" y="858" class="tiny muted">Example content · all names and commits are fictional</text>
+</svg>
