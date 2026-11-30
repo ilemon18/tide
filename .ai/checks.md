@@ -92,6 +92,7 @@ keywords:
   `GitRepositoryDialog.test.tsx` guards push mapping and current-branch deletion protection. Native selected-push/batch-delete tests guard source snapshots, leases and partial completion. Native recovery/branch/merge/submodule/store-inventory tests protect snapshots, untracked files and global credential independence. Native graph/line/rebase tests use isolated repositories to guard history scopes, streamed pages, excessive
   refs, process-group cancellation, partial index/worktree edits, CRLF/EOF and merge-preserving reword.
   `Picker.test.tsx` guards bounded long menus and modal focus/escape. `gitUiLimits.json` is the shared numeric owner; Git global config tests guard changed-only safe key writes.
+- `ChatPaneHost.test.tsx` guards on-demand AgentChat mounting, unmounting inactive chats and suppressing the UI when Agent is disabled; transcript and turn state remains in the shared store.
 - `rainbowBrackets.test.ts` bounds syntax scans; `blame.test.ts` guards idle cancellation. Font/settings tests
   guard weights, oblique face integrity, migration, export and cross-window keys; limits retain code owners.
 

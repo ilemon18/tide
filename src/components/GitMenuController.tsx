@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { lazy, Suspense, useEffect, useState } from 'react'
 import { listen } from '@tauri-apps/api/event'
 import { api } from '../lib/ipc'
 import { useT } from '../i18n'
@@ -6,9 +6,11 @@ import { useGit, branchMutation } from '../store/git'
 import { useTabs } from '../store/tabs'
 import { useWorkspace } from '../store/workspace'
 import { useUi } from '../store/ui'
-import { GitSettings } from './GitSettings'
-import { GitDialogs, type GitDialog } from './GitDialogs'
-import { GitRepairDialog } from './GitRepairDialog'
+import type { GitDialog } from './GitDialogs'
+
+const GitSettings = lazy(() => import('./GitSettings').then(({ GitSettings }) => ({ default: GitSettings })))
+const GitDialogs = lazy(() => import('./GitDialogs').then(({ GitDialogs }) => ({ default: GitDialogs })))
+const GitRepairDialog = lazy(() => import('./GitRepairDialog').then(({ GitRepairDialog }) => ({ default: GitRepairDialog })))
 
 export function GitMenuController() {
   const t = useT(), roots = useWorkspace(s => s.roots), active = useWorkspace(s => s.activeRootId)
@@ -50,5 +52,5 @@ export function GitMenuController() {
     }).then(unlisten => { if (disposed) unlisten(); else stop = unlisten }).catch(() => {})
     return () => { disposed = true; stop?.() }
   }, [t])
-  return <>{settings !== undefined ? <GitSettings root={settings} onClose={() => setSettings(undefined)} /> : null}{repair ? <GitRepairDialog root={repair} onClose={() => setRepair(null)} /> : null}{dialog ? <GitDialogs dialog={dialog} onClose={() => setDialog(null)} /> : null}</>
+  return <Suspense fallback={null}>{settings !== undefined ? <GitSettings root={settings} onClose={() => setSettings(undefined)} /> : null}{repair ? <GitRepairDialog root={repair} onClose={() => setRepair(null)} /> : null}{dialog ? <GitDialogs dialog={dialog} onClose={() => setDialog(null)} /> : null}</Suspense>
 }

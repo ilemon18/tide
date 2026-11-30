@@ -57,6 +57,10 @@ themes: [themes.md](./themes.md); updates: [updates.md](./updates.md).
   other-window focus; menus: new-window/remove.
 - Explorer/Search always show; hidden views retain commands. Disabling the current view opens Explorer;
   `tasksEnabled` controls Tasks.
+- Git, Structure and Tasks panels load their UI chunks only when selected; the Git background/menu
+  controllers remain app-level for configured fetch and global command handling. The shared Git store stays
+  available to editor diff, blame and conflict handling. Agent chat UI mounts only for the active chat,
+  while the app-level event bridge and saved session store continue handling background turns.
 - Mod+Shift+A opens Agent from any surface; Mod+A stays native and dialogs/overlays block app shortcuts.
 - `useUi.page` keeps workspace mounted/inert behind history. Workspace edit/tab/terminal/context commands
   are unavailable there; Find targets history; hidden Agent handlers consume no input ([agent-storage.md](./agent-storage.md)).

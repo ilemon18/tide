@@ -9,6 +9,8 @@ scope:
   - src/lib/agentUsage*.ts
   - src/lib/agentDuration.ts
   - src/lib/agentLinks*.ts
+  - src/components/AgentHistoryPage*.tsx
+  - src/components/ChatPaneHost*.tsx
   - src/components/AgentChat*.tsx
   - src/components/AgentMessage*.tsx
   - src/components/AgentMarkdown*.tsx
@@ -79,9 +81,9 @@ store/agent.ts 同时承载 turns、history、composer 状态，改动前按小�
   contained owning-root file links (`:line:col`/`#LlineCcol`). Entries respect `agentEnabled`; items keep
   source order and expansion. Output folds show the provider; user bubbles show `agent.you`; copies omit
   speaker labels.
-- Each pane keeps the active chat plus one previous chat mounted through React `Activity`; the limit lives
-  in `ChatPaneHost.tsx`. Hidden chats retain DOM/state, release effects and follow observers, and resume at
-  the latest message when shown again, so switching through files must not rebuild a transcript.
+- `ChatPaneHost` lazy-loads AgentChat only when the Agent feature is enabled and that chat tab is active.
+  Switching to another chat or file unmounts the pane to release transcript/rendering memory; messages,
+  drafts, queues and running turns remain owned by the store/event bridge and restore when reopened.
 - Following pauses on upward gestures or scrollbar presses and resumes on send/completion. The tail owns its
   one-second clock; the context ring uses the current snapshot while token rows show native session
   cumulative usage. Zero is valid; invalid is unavailable.

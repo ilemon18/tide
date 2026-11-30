@@ -1,51 +1,27 @@
-import { Activity, useEffect, useState } from 'react'
-import { AgentChat } from './AgentChat'
+import { lazy, Suspense } from 'react'
+import { useSettings } from '../store/settings'
 
-/** Keep the active chat plus one previously used chat hot in this pane. */
-const MAX_RETAINED_CHATS = 2
+const AgentChat = lazy(() => import('./AgentChat').then(({ AgentChat }) => ({ default: AgentChat })))
 
-/**
- * Keeps recently used chat panes mounted across tab switches. Activity preserves their DOM and
- * component state while hidden, so returning to a long transcript only shows it again instead of
- * rebuilding every message and tool card.
- */
+/** Keep only the visible chat pane mounted; transcript and execution state belong to the agent store. */
 export function ChatPaneHost({
   activeTabId,
   openChatTabIds,
 }: {
   activeTabId: string | null
-  /** Chat tabs in this pane, in tab order. Everything else is unmounted. */
+  /** Chat tabs in this pane, in tab order. */
   openChatTabIds: string[]
 }) {
-  const [recentChatTabIds, setRecentChatTabIds] = useState<string[]>([])
-  const visibleChatTabId = activeTabId && openChatTabIds.includes(activeTabId) ? activeTabId : null
+  const enabled = useSettings((s) => s.agentEnabled)
+  const activeChatTabId = enabled && activeTabId && openChatTabIds.includes(activeTabId)
+    ? activeTabId
+    : null
 
-  useEffect(() => {
-    if (!visibleChatTabId) return
-    setRecentChatTabIds((previous) => {
-      const next = [visibleChatTabId, ...previous.filter(id => id !== visibleChatTabId)]
-        .filter(id => openChatTabIds.includes(id))
-        .slice(0, MAX_RETAINED_CHATS)
-      return next.length === previous.length && next.every((id, index) => id === previous[index])
-        ? previous
-        : next
-    })
-  }, [visibleChatTabId, openChatTabIds])
+  if (!activeChatTabId) return null
 
-  const shown = [visibleChatTabId, ...recentChatTabIds]
-    .filter((id): id is string => id !== null && openChatTabIds.includes(id))
-    .filter((id, index, all) => all.indexOf(id) === index)
-    .slice(0, MAX_RETAINED_CHATS)
-
-  return <>
-    {shown.map((tabId) => (
-      <Activity
-        key={tabId}
-        mode={tabId === visibleChatTabId ? 'visible' : 'hidden'}
-        name={`agent-chat:${tabId.slice('chat:'.length)}`}
-      >
-        <AgentChat chatId={tabId.slice('chat:'.length)} visible={tabId === visibleChatTabId} />
-      </Activity>
-    ))}
-  </>
+  return (
+    <Suspense fallback={null}>
+      <AgentChat chatId={activeChatTabId.slice('chat:'.length)} visible />
+    </Suspense>
+  )
 }

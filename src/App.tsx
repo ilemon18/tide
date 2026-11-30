@@ -9,15 +9,10 @@ import { TitleBar } from './components/TitleBar'
 import { ActivityBar } from './components/ActivityBar'
 import { FileTree, ExplorerHeader } from './components/FileTree'
 import { SearchPanel } from './components/SearchPanel'
-import { GitPanel } from './components/GitPanel'
-import { GitHeaderSettings, GitHeaderRemote, GitHeaderGraph } from './components/GitSettings'
 import { GitBackground } from './components/GitBackground'
-import { GitErrorDialog } from './components/GitErrorDialog'
 import { GitMenuController } from './components/GitMenuController'
-import { StructurePanel } from './components/StructurePanel'
-import { TasksPanel } from './components/TasksPanel'
+import { GitErrorDialog } from './components/GitErrorDialog'
 import { EditorArea } from './components/EditorArea'
-import { AgentHistoryPage } from './components/AgentHistoryPage'
 import { StatusBar } from './components/StatusBar'
 import { Splitter } from './components/Splitter'
 import { Overlays } from './components/Overlays'
@@ -66,6 +61,13 @@ import { forgetGitGraph } from './lib/gitGraphState'
 
 // The terminal is heavy (xterm + webgl): load on demand so the first screen does not carry it
 const TerminalPanel = lazy(() => import('./components/TerminalPanel'))
+const GitPanel = lazy(() => import('./components/GitPanel').then(({ GitPanel }) => ({ default: GitPanel })))
+const GitHeaderSettings = lazy(() => import('./components/GitSettings').then(({ GitHeaderSettings }) => ({ default: GitHeaderSettings })))
+const GitHeaderRemote = lazy(() => import('./components/GitSettings').then(({ GitHeaderRemote }) => ({ default: GitHeaderRemote })))
+const GitHeaderGraph = lazy(() => import('./components/GitSettings').then(({ GitHeaderGraph }) => ({ default: GitHeaderGraph })))
+const StructurePanel = lazy(() => import('./components/StructurePanel').then(({ StructurePanel }) => ({ default: StructurePanel })))
+const TasksPanel = lazy(() => import('./components/TasksPanel').then(({ TasksPanel }) => ({ default: TasksPanel })))
+const AgentHistoryPage = lazy(() => import('./components/AgentHistoryPage').then(({ AgentHistoryPage }) => ({ default: AgentHistoryPage })))
 
 const clamp = (v: number, min: number, max: number) => Math.min(max, Math.max(min, v))
 
@@ -519,23 +521,29 @@ export function App() {
                       {sidebarTitle}
                     </span>
                   )}
-                  {activityView === 'git' ? <GitHeaderGraph /> : null}
-                  {activityView === 'git' ? <GitHeaderRemote /> : null}
-                  {activityView === 'git' ? <GitHeaderSettings /> : null}
+                  {activityView === 'git' ? (
+                    <Suspense fallback={null}>
+                      <GitHeaderGraph />
+                      <GitHeaderRemote />
+                      <GitHeaderSettings />
+                    </Suspense>
+                  ) : null}
                 </header>
                 <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
                   <ErrorBoundary label={sidebarTitle}>
-                    {activityView === 'explorer' ? (
-                      <FileTree />
-                    ) : activityView === 'search' ? (
-                      <SearchPanel focusSeq={panelSearchFocus} />
-                    ) : activityView === 'git' ? (
-                      <GitPanel />
-                    ) : activityView === 'tasks' ? (
-                      <TasksPanel />
-                    ) : (
-                      <StructurePanel />
-                    )}
+                    <Suspense fallback={null}>
+                      {activityView === 'explorer' ? (
+                        <FileTree />
+                      ) : activityView === 'search' ? (
+                        <SearchPanel focusSeq={panelSearchFocus} />
+                      ) : activityView === 'git' ? (
+                        <GitPanel />
+                      ) : activityView === 'tasks' ? (
+                        <TasksPanel />
+                      ) : (
+                        <StructurePanel />
+                      )}
+                    </Suspense>
                   </ErrorBoundary>
                 </div>
               </aside>
@@ -594,7 +602,9 @@ export function App() {
                 className="flex min-h-0 shrink-0 overflow-hidden"
               >
                 <ErrorBoundary label={t('agent.history.title')}>
-                  <AgentHistoryPage />
+                  <Suspense fallback={null}>
+                    <AgentHistoryPage />
+                  </Suspense>
                 </ErrorBoundary>
               </div>
             </>

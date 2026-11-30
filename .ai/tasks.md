@@ -55,7 +55,8 @@ definitions, live output, execution state and parsed Problems; `problemParser.ts
 
 `tasksEnabled` defaults to true, migrates in settings schema 15 and is shared across windows. Settings and
 the checklist write this one switch; there is no separate visibility setting. Disabling stops live runs.
-Keep Rust/frontend defaults and locales synchronized; shared settings: [settings.md](./settings.md).
+The Tasks panel chunk is lazy-loaded only while the view is selected; task process/output state stays in
+the store. Keep Rust/frontend defaults and locales synchronized; shared settings: [settings.md](./settings.md).
 
 ## Change map
 
