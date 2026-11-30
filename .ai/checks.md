@@ -71,6 +71,12 @@ keywords:
 
 ## Feature guards
 
+- `Picker.test.tsx` guards outside-click dismissal inside event-blocking modals, trigger toggles and virtual
+  lists. `gitPreview.test.ts` guards UTF-8/line limits and developer defaults. Native `git_actions`/`git_tags`
+  guard bounded atomic action storage, stale tag deletion and local tag retention after push failure.
+  `tasks.test.ts` guards native-exit acknowledgement before releasing action locks.
+- `gitLocale.test.ts`/`GitSettings.test.tsx` guard the independent English-default Git language selector and lazy Russian/French catalogs; settings migration tests preserve or repair the stored locale. `ActivityBar.test.tsx`/`tabs.test.ts` guard graph opening and restoration of the latest ordinary project file while skipping comparison tabs.
+
 - `GitPanel.test.tsx`: range selection, staging checkboxes, skip-check feedback, whole-group operations, busy/conflict guards and
   disabled multi-file path copies. `GitDialogs`/`GitSettings` tests cover selected stash, window identity and
   changed-only project preferences; `GitBackground` tests cover project opt-outs, scheduling and teardown.
@@ -79,6 +85,13 @@ keywords:
 - Native `git.rs`/`git_ui`/`git_config` tests guard branch protections, leases, inherited identity/config
   and unrelated-record preservation. Preference guards pin the shared default baseline, preserve saved
   overrides and ignore other apps' configuration. `stateCache.test.ts` protects undo and worktree edit locks.
+- `gitLineSelection.test.ts`/`gitGraphLayout.test.ts` guard modifier selection, node endpoints and merge lanes; gitGraphFiles tests guard bounded folder derivation and local-day labels;
+  `gitGraphState.test.ts` bounds aggregate caches. `GitHistoryDialogs.test.tsx` guards full-message editing, SHA targeting and dismissal;
+  `GitEnvironmentSettings.test.tsx` guards saved/draft states and unsaved connection tests;
+  `GitSshSettings.test.tsx` guards file selection and global-only SSH; `GitPatchPreview.test.tsx` guards batched diff/blame scrolling.
+  `GitRepositoryDialog.test.tsx` guards push mapping and current-branch deletion protection. Native selected-push/batch-delete tests guard source snapshots, leases and partial completion. Native recovery/branch/merge/submodule/store-inventory tests protect snapshots, untracked files and global credential independence. Native graph/line/rebase tests use isolated repositories to guard history scopes, streamed pages, excessive
+  refs, process-group cancellation, partial index/worktree edits, CRLF/EOF and merge-preserving reword.
+  `Picker.test.tsx` guards bounded long menus and modal focus/escape. `gitUiLimits.json` is the shared numeric owner; Git global config tests guard changed-only safe key writes.
 - `rainbowBrackets.test.ts` bounds syntax scans; `blame.test.ts` guards idle cancellation. Font/settings tests
   guard weights, oblique face integrity, migration, export and cross-window keys; limits retain code owners.
 
@@ -93,5 +106,7 @@ keywords:
   `.ai` ≤80KB. Token counts are rough bytes/4; metadata reads cap at 16KB.
 - Skill wrappers need a directory-matching name, description and canonical skill link. CLAUDE.md imports
   AGENTS.md; preserve gate names, triggers and release behavior.
+- Repository history integration policy is owned by `AGENTS.md`; keep the pull/rebase rule there instead of
+  maintaining a second copy here.
 
 Release history and delivery: [release.md](./release.md).

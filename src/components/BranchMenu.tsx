@@ -8,6 +8,7 @@ import { ContextMenu, type MenuItem } from './ContextMenu'
 import { GitDialogs, type GitDialog } from './GitDialogs'
 import type { GitBranch } from '../lib/ipc'
 import { useT } from '../i18n'
+import { copyText } from '../lib/clipboard'
 
 /** Default limit per group; search always uses the complete cached branch list. */
 const RECENT_LIMIT = 10
@@ -140,9 +141,11 @@ export function BranchMenu() {
 
   const branchItems = (branch: GitBranch): MenuItem[] => {
     const disabled = busy !== null
-    const form = (kind: 'rename' | 'delete' | 'merge' | 'rebase', force = false) => setDialog({ kind, root, current: data?.current ?? '', branch, force })
+    const form = (kind: 'rename' | 'delete' | 'merge' | 'rebase' | 'checkoutAs', force = false) => setDialog({ kind, root, current: data?.current ?? '', branch, force })
     return [
       { label: t('git.checkoutBranch'), disabled: disabled || branch.current, onClick: () => pick(branch) },
+      { label: t('git.checkoutAs'), disabled, onClick: () => form('checkoutAs') },
+      { label: t('git.copyBranchName'), onClick: () => void copyText(branch.name, t('git.copyBranchName')) },
       { label: t('git.fetchBranch'), disabled, onClick: () => void useGit.getState().fetchBranch(root, { name: branch.name, kind: branch.kind }) },
       { label: t('git.renameBranch'), disabled, onClick: () => form('rename') },
       { type: 'separator' },
@@ -156,7 +159,7 @@ export function BranchMenu() {
   return (
     <div
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/25 p-4"
-      onMouseDown={() => { if (!dialog && !context && busy === null) close() }}
+      onMouseDown={() => { if (!dialog) { setContext(null); close() } }}
     >
       <div
         role="dialog"

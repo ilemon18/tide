@@ -1,3 +1,4 @@
+import { Checkbox } from './Checkbox'
 import { useShortcut } from '../lib/useShortcut'
 import {
   createContext,
@@ -122,15 +123,7 @@ function ActionButton({
   )
 }
 
-function StagingCheckbox({ checked, label, disabled = false, showTip = false, onChange }: {
-  checked: boolean; label: string; disabled?: boolean; showTip?: boolean; onChange: (checked: boolean) => void
-}) {
-  return <span className="relative flex h-[14px] w-[14px] shrink-0 items-center justify-center" onPointerDown={event => event.stopPropagation()} onClick={event => event.stopPropagation()} onDoubleClick={event => event.stopPropagation()}>
-    <input type="checkbox" checked={checked} aria-checked={checked} aria-label={label} data-tip={showTip ? label : undefined} disabled={disabled}
-      onChange={event => { if (!disabled) onChange(event.target.checked) }} className="absolute inset-0 h-full w-full cursor-pointer appearance-none rounded-[3px] border border-line bg-bg outline-none checked:border-accent checked:bg-accent focus-visible:ring-1 focus-visible:ring-accent disabled:cursor-not-allowed disabled:opacity-40" />
-    {checked ? <Icon name="check" size={10} className="pointer-events-none relative text-accent-fg" /> : null}
-  </span>
-}
+const StagingCheckbox = Checkbox
 
 type GitFileRowProps = {
   index: number
@@ -229,7 +222,7 @@ const GitFileRow = memo(function GitFileRow({
       role="option"
       aria-selected={selected}
       data-active={active}
-      className={`group absolute left-0 right-0 top-0 flex h-7 cursor-pointer items-center gap-1.5 overflow-hidden pl-2 pr-2 text-sm text-fg/90 row-hover ${
+      className={`group absolute left-0 right-0 top-0 flex h-7 cursor-pointer items-center gap-1.5 overflow-hidden pl-3 pr-2 text-sm text-fg/90 row-hover ${
         selected ? 'git-file-row-selected' : active ? 'git-file-row-active' : ''
       }`}
       style={{ transform: `translateY(${index * FILE_ROW_H}px)` }}

@@ -1,3 +1,6 @@
+import previewLimits from './gitPreviewLimits.json'
+import { normalizeGitPreview } from './gitPreview'
+import gitLimits from './gitUiLimits.json'
 /**
  * Memory budgets in one place.
  *
@@ -5,7 +8,7 @@
  * limit that costs memory reads through here instead of hard-coding its own constant, so the switch has
  * one owner and a single place to see what it actually changes.
  *
- * This module imports nothing: the editor state cache, the stores and the settings store all depend on
+ * This module imports only static limits: the editor state cache, the stores and the settings store all depend on
  * it, and pulling the settings store in would create a cycle (settings → stateCache → settings).
  */
 
@@ -30,7 +33,12 @@ export function lightMemory(): boolean {
  * Limits, read at use time (never captured at module load, so toggling the setting takes effect without
  * a restart). Byte / char limits describe resident documents; count limits describe cached entries.
  */
+let preview = previewLimits.defaults
+export function setGitPreviewLimits(bytes: number, lines: number) { preview = normalizeGitPreview(bytes, lines) }
+
 export const budget = {
+  gitPreviewBytes: () => Math.floor(preview.bytes / (lightMemory() ? previewLimits.lightDivisor : 1)),
+  gitPreviewLines: () => Math.floor(preview.lines / (lightMemory() ? previewLimits.lightDivisor : 1)),
   /** Project task output characters, completed runs and parsed diagnostics per workspace. */
   taskOutputChars: () => (lightMemory() ? 64 * 1024 : 256 * 1024),
   taskHistory: () => (lightMemory() ? 3 : 8),
@@ -63,6 +71,17 @@ export const budget = {
   /** Fallback git status poll (the file watcher is the main path) */
   gitFetchInterval: () => (lightMemory() ? 900_000 : 300_000),
   gitPollInterval: () => (lightMemory() ? 60_000 : 10_000),
+  /** Commit graph: bounded pages, visible rows and one selected file diff. Native request caps mirror these. */
+  gitGraphPage: () => (lightMemory() ? gitLimits.light.page : gitLimits.normal.page),
+  gitGraphPages: () => gitLimits.pages,
+  gitBlameMetaWidth: () => gitLimits.blameMetaWidth,
+  gitGraphRefBadges: () => gitLimits.refBadges,
+  gitGraphRefs: () => (lightMemory() ? gitLimits.light.refs : gitLimits.normal.refs),
+  gitGraphOutputBytes: () => (lightMemory() ? gitLimits.light.outputBytes : gitLimits.normal.outputBytes),
+  gitRebaseMessageBytes: () => gitLimits.rebaseMessageBytes,
+  gitRebasePlanBytes: () => gitLimits.rebasePlanBytes,
+  gitRebaseCommits: () => (lightMemory() ? gitLimits.light.rebaseCommits : gitLimits.normal.rebaseCommits),
+  gitErrorChars: () => (lightMemory() ? 32 * 1024 : 64 * 1024),
   /** Above this size the editor drops syntax highlighting extras (see editor/largeFile.ts) */
   largeFileBytes: () => (lightMemory() ? 512 * 1024 : 1024 * 1024),
   /** Above this size a file opens read-only in the plain preview */

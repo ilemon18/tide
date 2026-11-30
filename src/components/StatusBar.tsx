@@ -134,6 +134,8 @@ export function StatusBar() {
               className={busy === 'fetch' ? 'animate-spin' : ''}
             />
           </button>
+          <button onClick={() => useTabs.getState().openGitGraph(activeRoot.id)} aria-label={t('git.graph.title')} data-tip={t('git.graph.title')}
+            className="flex h-[20px] w-[20px] items-center justify-center rounded-[var(--r-row)] bg-accent/10 text-accent hover:bg-accent/20"><Icon name="git-graph" size={13} /></button>
         </div>
       ) : null}
 
@@ -150,6 +152,7 @@ export function StatusBar() {
       {active?.kind === 'image' ||
       active?.kind === 'welcome' ||
       active?.kind === 'settings' ||
+      active?.kind === 'git-graph' ||
       active?.kind === 'chat' ? null : (
         <span>UTF-8</span>
       )}

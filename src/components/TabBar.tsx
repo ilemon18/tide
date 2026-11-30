@@ -105,6 +105,8 @@ const TabItem = memo(function TabItem({
         <Icon name="home" size={14} className="shrink-0 text-muted" />
       ) : tab.kind === 'settings' ? (
         <Icon name="settings" size={14} className="shrink-0 text-muted" />
+      ) : tab.kind === 'git-graph' ? (
+        <Icon name="git-graph" size={14} className="shrink-0 text-accent" />
       ) : tab.kind === 'untitled' ? (
         <Icon name="pen" size={14} className="shrink-0 text-muted" />
       ) : (

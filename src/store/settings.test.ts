@@ -58,6 +58,28 @@ describe('Project task preferences', () => {
   })
 })
 
+describe('Git interface language', () => {
+  it('defaults missing or invalid Git language settings to English and preserves supported values', async () => {
+    const { gitLocale: _missing, ...legacy } = DEFAULT_SETTINGS
+    vi.mocked(api.loadSettings).mockResolvedValue({ ...legacy, schemaVersion: 21 } as Settings)
+    await useSettings.getState().load()
+    expect(useSettings.getState().gitLocale).toBe('en')
+
+    vi.mocked(api.loadSettings).mockResolvedValue({ ...DEFAULT_SETTINGS, gitLocale: 'de' } as unknown as Settings)
+    await useSettings.getState().load()
+    expect(useSettings.getState().gitLocale).toBe('en')
+
+    vi.mocked(api.loadSettings).mockResolvedValue({ ...DEFAULT_SETTINGS, gitLocale: 'fr' })
+    await useSettings.getState().load()
+    expect(useSettings.getState().gitLocale).toBe('fr')
+  })
+
+  it('syncs the Git language preference across windows', () => {
+    useSettings.getState().applyExternal({ ...DEFAULT_SETTINGS, gitLocale: 'ru' })
+    expect(useSettings.getState().gitLocale).toBe('ru')
+  })
+})
+
 describe('Font styling and rainbow preferences', () => {
   it('adds normal styling to legacy settings without resetting other fields', async () => {
     const raw = { ...DEFAULT_SETTINGS, schemaVersion: 17, fontFamily: 'fira', fontSize: 19 } as Partial<Settings>

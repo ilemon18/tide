@@ -32,6 +32,8 @@ When paths, guards or behavior contracts change, update the owning routed doc an
 ## Development standards
 
 - Minimize memory; explain and confirm exceptions with the developer.
+- Keep feature history linear. When upstream changes exist, pull with `--rebase` before committing; avoid merge
+  commits unless explicitly requested.
 - Avoid hardcoded choices; prefer configuration. Ask the developer about unresolved decisions.
 - After UI edits follow [polish-ui-copy](./.agents/skills/polish-ui-copy/SKILL.md).
 - Before commit/release require changelog; backfill missing notes from relevant history.

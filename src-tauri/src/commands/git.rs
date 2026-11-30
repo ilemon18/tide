@@ -164,7 +164,9 @@ fn run_bytes_with_deadline(
     });
     let stderr_reader = std::thread::spawn(move || {
         let mut bytes = Vec::new();
-        stderr_pipe.read_to_end(&mut bytes).map(|_| bytes)
+        (&mut stderr_pipe).take(64 * 1024).read_to_end(&mut bytes)?;
+        std::io::copy(&mut stderr_pipe, &mut std::io::sink())?;
+        Ok::<_, std::io::Error>(bytes)
     });
 
     let deadline = Instant::now() + timeout;
@@ -475,8 +477,10 @@ pub(super) fn read_status(root_path: &Path) -> AppResult<GitStatus> {
     )?;
 
     if !ok {
+        let is_repo = run_text_with_timeout(&root_str, &["rev-parse", "--is-inside-work-tree"])
+            .is_ok_and(|(ok, value)| ok && value.trim() == "true");
         return Ok(GitStatus::empty(
-            true,
+            is_repo,
             if stderr.trim().is_empty() {
                 None
             } else {
@@ -687,6 +691,136 @@ pub struct GitDiffFull {
     pub truncated: bool,
 }
 
+#[derive(serde::Deserialize)]
+pub(super) struct PreviewValues {
+    pub bytes: usize,
+    pub lines: usize,
+}
+#[derive(serde::Deserialize)]
+pub(super) struct PreviewRange {
+    pub min: usize,
+    pub max: usize,
+}
+#[derive(serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(super) struct PreviewDefaults {
+    pub defaults: PreviewValues,
+    pub bytes: PreviewRange,
+    pub lines: PreviewRange,
+    light_divisor: usize,
+}
+pub(super) fn preview_defaults() -> &'static PreviewDefaults {
+    static DATA: std::sync::OnceLock<PreviewDefaults> = std::sync::OnceLock::new();
+    DATA.get_or_init(|| {
+        serde_json::from_str(include_str!("../../../src/lib/gitPreviewLimits.json"))
+            .expect("bundled Git preview limits")
+    })
+}
+pub(super) fn preview_limits(app: &AppHandle) -> PreviewValues {
+    let settings = super::theme::read_settings(app);
+    let defaults = preview_defaults();
+    let divisor = if settings.lightweight_mode {
+        defaults.light_divisor
+    } else {
+        1
+    };
+    PreviewValues {
+        bytes: (settings.git_diff_preview_bytes as usize)
+            .clamp(defaults.bytes.min, defaults.bytes.max)
+            / divisor,
+        lines: (settings.git_diff_preview_lines as usize)
+            .clamp(defaults.lines.min, defaults.lines.max)
+            / divisor,
+    }
+}
+pub(super) fn preview_too_large(patch: &str, limits: &PreviewValues) -> bool {
+    patch.len() > limits.bytes || patch.lines().take(limits.lines + 1).count() > limits.lines
+}
+#[cfg(test)]
+mod preview_memory_tests {
+    use super::*;
+    #[test]
+    fn oversized_previews_are_empty_before_hunk_parsing() {
+        let repo = super::super::git_test_repo::TestRepo::new();
+        repo.write("a", "base\n");
+        repo.commit("base");
+        repo.write("a", &"line\n".repeat(2001));
+        let diff = read_diff_full_with_mode(
+            &repo.root,
+            "a",
+            false,
+            false,
+            Some(PreviewValues {
+                bytes: 204800,
+                lines: 2000,
+            }),
+        )
+        .unwrap();
+        assert!(diff.truncated);
+        assert!(diff.patch.is_empty());
+        repo.write("a", &"x".repeat(204801));
+        let diff = read_diff_full_with_mode(
+            &repo.root,
+            "a",
+            false,
+            false,
+            Some(PreviewValues {
+                bytes: 204800,
+                lines: 2000,
+            }),
+        )
+        .unwrap();
+        assert!(diff.truncated);
+        assert!(diff.patch.is_empty());
+        let parsed = parse_file_diff_with_limits(
+            &"x".repeat(204801),
+            "a",
+            None,
+            &preview_defaults().defaults,
+        );
+        assert!(parsed.truncated);
+        assert!(parsed.hunks.is_empty());
+    }
+    #[test]
+    fn working_repository_boundary_accepts_unborn_and_linked_worktrees() {
+        let repo = super::super::git_test_repo::TestRepo::new();
+        assert!(require_work_repo(repo.path()).is_ok());
+        repo.write("a", "base");
+        repo.commit("base");
+        let linked = repo.root.join("linked");
+        repo.git(&["worktree", "add", "-b", "review", linked.to_str().unwrap()]);
+        assert!(require_work_repo(linked.to_str().unwrap()).is_ok());
+        let bare = repo.root.join("bare");
+        repo.git(&["init", "--bare", bare.to_str().unwrap()]);
+        assert!(require_work_repo(bare.to_str().unwrap()).is_err());
+        std::fs::remove_dir_all(repo.root.join(".git")).unwrap();
+        std::fs::create_dir(repo.root.join(".git")).unwrap();
+        assert!(!read_status(&repo.root).unwrap().is_repo);
+        assert!(require_work_repo(repo.path()).is_err());
+    }
+    #[test]
+    fn stash_actions_find_the_selected_sha_after_list_changes() {
+        let repo = super::super::git_test_repo::TestRepo::new();
+        repo.write("a", "base");
+        repo.commit("base");
+        repo.write("a", "older");
+        repo.git(&["stash", "push", "-m", "older"]);
+        let older = repo.git(&["rev-parse", "refs/stash"]).trim().to_owned();
+        repo.write("a", "newer");
+        repo.git(&["stash", "push", "-m", "newer"]);
+        stash_action(repo.path(), &older, "apply").unwrap();
+        assert_eq!(
+            std::fs::read_to_string(repo.root.join("a")).unwrap(),
+            "older"
+        );
+        assert_eq!(repo.git(&["stash", "list"]).lines().count(), 2);
+        repo.git(&["reset", "--hard", "HEAD"]);
+        stash_action(repo.path(), &older, "delete").unwrap();
+        assert_eq!(repo.git(&["stash", "list"]).lines().count(), 1);
+        assert!(stash_action(repo.path(), &older, "delete").is_err());
+    }
+}
+
 /// Above this byte count, stop rendering the whole file and fall back to a 3-line-context patch
 const MAX_FULL_DIFF_BYTES: usize = 1024 * 1024;
 /// Never ship a larger patch to the webview: a giant string crosses IPC and blocks the UI thread
@@ -699,7 +833,16 @@ const MAX_FULL_CONTEXT_FILE_BYTES: u64 = 1024 * 1024;
 /// This is the only way to tell "untracked": `git diff` outputs nothing both for a tracked file
 /// with no changes and for a new untracked file, and the difference shows up only here.
 fn is_tracked(root: &str, rel: &str) -> AppResult<bool> {
-    let (ok, _, _) = run_bytes(root, &["ls-files", "--error-unmatch", "--", rel])?;
+    let (ok, _, _) = run_bytes(
+        root,
+        &[
+            "--literal-pathspecs",
+            "ls-files",
+            "--error-unmatch",
+            "--",
+            rel,
+        ],
+    )?;
     Ok(ok)
 }
 
@@ -764,20 +907,75 @@ fn truncate_patch(patch: &str, max_bytes: usize) -> String {
 
 #[tauri::command(async)]
 pub fn git_diff_full(
+    app: AppHandle,
     state: State<'_, AppState>,
     root: String,
     rel: String,
     staged: bool,
+    against_head: Option<bool>,
+    preview: Option<bool>,
 ) -> AppResult<GitDiffFull> {
     let root_path = state.authorize(&root)?;
+    read_diff_full_with_mode(
+        &root_path,
+        &rel,
+        staged,
+        against_head.unwrap_or(false) && !staged,
+        preview.unwrap_or(false).then(|| preview_limits(&app)),
+    )
+}
+
+pub(super) fn read_diff_full(root_path: &Path, rel: &str, staged: bool) -> AppResult<GitDiffFull> {
+    read_diff_full_with_base(root_path, rel, staged, false)
+}
+fn read_diff_full_with_base(
+    root_path: &Path,
+    rel: &str,
+    staged: bool,
+    against_head: bool,
+) -> AppResult<GitDiffFull> {
+    read_diff_full_with_mode(root_path, rel, staged, against_head, None)
+}
+fn read_diff_full_with_mode(
+    root_path: &Path,
+    rel: &str,
+    staged: bool,
+    against_head: bool,
+    preview: Option<PreviewValues>,
+) -> AppResult<GitDiffFull> {
+    let abs = crate::state::resolve_in_root(root_path, rel)?;
+    crate::state::assert_inside(root_path, &abs)?;
     let root_str = root_path.to_string_lossy().to_string();
-    let rel_owned = rel.clone();
+    let rel_owned = rel.to_owned();
+    let has_head =
+        !against_head || run_text_with_timeout(&root_str, &["rev-parse", "--verify", "HEAD"])?.0;
 
     let collect = |context: &str| -> AppResult<String> {
         let mut args = diff_args(context, staged);
+        args.insert(0, "--literal-pathspecs");
+        if against_head && has_head {
+            args.push("HEAD");
+        }
+        if against_head && !has_head {
+            args.push("--no-index");
+        }
         args.push("--");
+        if against_head && !has_head {
+            args.push("/dev/null");
+        }
         args.push(&rel_owned);
-        let (_, stdout, stderr) = run_bytes(&root_str, &args)?;
+        let (_, stdout, stderr) = run_bytes_with_deadline(
+            &root_str,
+            &args,
+            READ_TIMEOUT,
+            "git.readTimeout",
+            Some(
+                preview
+                    .as_ref()
+                    .map_or(MAX_FULL_DIFF_BYTES, |limits| limits.bytes)
+                    + 1,
+            ),
+        )?;
         let text = String::from_utf8_lossy(&stdout).to_string();
         if !text.trim().is_empty() {
             return Ok(text);
@@ -786,7 +984,7 @@ pub fn git_diff_full(
         // Empty diff != whole file added: an unchanged tracked file also gives an empty `git diff`,
         // so diffing /dev/null again would treat the whole file as added (a full-height green bar).
         // Only untracked files take the fallback.
-        if staged || is_tracked(&root_str, &rel_owned)? {
+        if staged || has_head && is_tracked(&root_str, &rel_owned)? {
             if !stderr.trim().is_empty() {
                 return Err(AppError::new(stderr.trim().to_string()));
             }
@@ -795,15 +993,29 @@ pub fn git_diff_full(
 
         // Untracked file: diff against /dev/null, which equals "whole file added"
         let args = [
+            "--literal-pathspecs",
             "diff",
             "--no-color",
+            "--no-ext-diff",
+            "--no-textconv",
             "--no-index",
             context,
             "--",
             "/dev/null",
             &rel_owned,
         ];
-        let (_, raw, _) = run_bytes(&root_str, &args)?;
+        let (_, raw, _) = run_bytes_with_deadline(
+            &root_str,
+            &args,
+            READ_TIMEOUT,
+            "git.readTimeout",
+            Some(
+                preview
+                    .as_ref()
+                    .map_or(MAX_FULL_DIFF_BYTES, |limits| limits.bytes)
+                    + 1,
+            ),
+        )?;
         let fallback = String::from_utf8_lossy(&raw).to_string();
         if fallback.trim().is_empty() {
             if !stderr.trim().is_empty() {
@@ -814,9 +1026,20 @@ pub fn git_diff_full(
         Ok(fallback)
     };
 
-    let full_context = !needs_context_fallback(&root_str, &root_path, &rel_owned, staged);
+    let full_context =
+        preview.is_none() && !needs_context_fallback(&root_str, &root_path, &rel_owned, staged);
     let mut patch = collect(if full_context { "-U100000" } else { "-U3" })?;
-    let mut truncated = !full_context;
+    if preview
+        .as_ref()
+        .is_some_and(|limits| preview_too_large(&patch, limits))
+    {
+        return Ok(GitDiffFull {
+            patch: String::new(),
+            binary: false,
+            truncated: true,
+        });
+    }
+    let mut truncated = preview.is_none() && !full_context;
     if full_context && patch.len() > MAX_FULL_DIFF_BYTES {
         patch = collect("-U3")?;
         truncated = true;
@@ -2082,6 +2305,56 @@ pub fn git_commit(
     ))
 }
 
+fn check_submodules_enabled(root: &str) -> AppResult<bool> {
+    let (ok, value) =
+        run_text_with_timeout(root, &["config", "--bool", "--get", "tide.checkSubmodules"])?;
+    Ok(ok && value.trim() == "true")
+}
+pub(super) fn submodule_push_prefix(root: &str) -> AppResult<Vec<String>> {
+    Ok(if check_submodules_enabled(root)? {
+        vec!["-c".into(), "push.recurseSubmodules=check".into()]
+    } else {
+        vec![]
+    })
+}
+fn check_submodule_worktrees(root: &str) -> AppResult<()> {
+    use super::git_graph::{bounded, strings};
+    let status = bounded(
+        root,
+        &strings(&["submodule", "status", "--recursive"]),
+        64 * 1024,
+        None,
+    )?;
+    let mut paths: Vec<String> = String::from_utf8_lossy(&status)
+        .lines()
+        .filter(|line| line.starts_with('-'))
+        .filter_map(|line| line.split_once(' ').map(|(_, path)| path.to_owned()))
+        .collect();
+    if paths.is_empty() {
+        // Each probe emits only its module path. The untracked-file probe reads one byte, never a full list into the shell.
+        let script = r#"if ! git diff --quiet || ! git diff --cached --quiet || test -n "$(git ls-files --others --exclude-standard | head -c 1)"; then printf '%s\n' "$displaypath"; fi"#;
+        let dirty = bounded(
+            root,
+            &strings(&["submodule", "foreach", "--quiet", "--recursive", script]),
+            64 * 1024,
+            None,
+        )?;
+        paths.extend(
+            String::from_utf8_lossy(&dirty)
+                .lines()
+                .filter(|line| !line.is_empty())
+                .map(String::from),
+        );
+    }
+    if !paths.is_empty() {
+        return Err(AppError::p(
+            "git.submoduleChanges",
+            [("paths", paths.join(", "))],
+        ));
+    }
+    Ok(())
+}
+
 pub(super) fn commit_with_options(
     root_path: &Path,
     message: &str,
@@ -2090,6 +2363,9 @@ pub(super) fn commit_with_options(
     let root_str = root_path.to_string_lossy().to_string();
     if message.trim().is_empty() {
         return Err(AppError::c("git.emptyMessage"));
+    }
+    if check_submodules_enabled(&root_str)? {
+        check_submodule_worktrees(&root_str)?;
     }
 
     // git_cmd() sends stdin to /dev/null by default, but commit -F - reads the message from stdin:
@@ -2250,10 +2526,11 @@ pub fn git_stash(
     root: String,
     message: Option<String>,
     identity: Option<super::git_ui::GitIdentity>,
+    keep_index: Option<bool>,
 ) -> AppResult<String> {
     let _guard = STASH_LOCK.lock();
     let root_path = state.authorize(&root)?;
-    if message.is_none() && identity.is_none() {
+    if message.is_none() && identity.is_none() && !keep_index.unwrap_or(false) {
         return stash_push(&root_path);
     }
     ensure_no_operation(&root_path.to_string_lossy())?;
@@ -2268,6 +2545,9 @@ pub fn git_stash(
         ]);
     }
     args.extend(["stash".into(), "push".into()]);
+    if keep_index.unwrap_or(false) {
+        args.push("--keep-index".into());
+    }
     if let Some(message) = message.filter(|value| !value.trim().is_empty()) {
         if message.contains('\0') || message.len() > 4000 {
             return Err(AppError::c("git.invalidStashMessage"));
@@ -2340,6 +2620,56 @@ pub(super) fn stash_pop_selected(root: &Path, sha: &str) -> AppResult<String> {
         }
     }
     Ok(applied)
+}
+
+fn stash_selector(root: &str, sha: &str) -> AppResult<String> {
+    super::git_graph::valid_sha(sha)?;
+    let bytes = super::git_graph::bounded(
+        root,
+        &super::git_graph::strings(&["stash", "list", "--format=%gd%x00%H"]),
+        512 * 1024,
+        None,
+    )?;
+    String::from_utf8_lossy(&bytes)
+        .lines()
+        .find_map(|line| {
+            line.split_once('\0')
+                .filter(|(_, id)| *id == sha)
+                .map(|(selector, _)| selector.to_owned())
+        })
+        .ok_or_else(|| AppError::c("git.stashMissing"))
+}
+pub(super) fn require_work_repo(root: &str) -> AppResult<()> {
+    let (ok, value) = run_text_with_timeout(root, &["rev-parse", "--is-inside-work-tree"])?;
+    if !ok || value.trim() != "true" {
+        return Err(AppError::c("git.notRepo"));
+    }
+    Ok(())
+}
+#[tauri::command(async)]
+pub fn git_stash_action(
+    state: State<'_, AppState>,
+    root: String,
+    sha: String,
+    action: String,
+) -> AppResult<String> {
+    let _guard = STASH_LOCK.lock();
+    stash_action(&state.authorize(&root)?.to_string_lossy(), &sha, &action)
+}
+fn stash_action(root: &str, sha: &str, action: &str) -> AppResult<String> {
+    require_work_repo(&root)?;
+    ensure_no_operation(&root)?;
+    let selector = stash_selector(&root, &sha)?;
+    let args = match action {
+        "apply" => vec!["stash", "apply", &sha],
+        "delete" => vec!["stash", "drop", &selector],
+        _ => return Err(AppError::c("git.invalidQuery")),
+    };
+    let (ok, output) = run_with_timeout(&root, &args, NET_TIMEOUT)?;
+    if !ok {
+        return Err(AppError::new(output));
+    }
+    Ok(output)
 }
 
 /// Pop the latest stash. A conflict makes git exit non-zero after partially applying the stash;
@@ -2438,7 +2768,10 @@ pub fn git_pull(
 pub fn git_push(state: State<'_, AppState>, root: String) -> AppResult<String> {
     let root_path = state.authorize(&root)?;
     let root_str = root_path.to_string_lossy().to_string();
-    let (ok, text) = run_with_timeout(&root_str, &["push"], NET_TIMEOUT)?;
+    let mut args = submodule_push_prefix(&root_str)?;
+    args.push("push".into());
+    let borrowed: Vec<_> = args.iter().map(String::as_str).collect();
+    let (ok, text) = run_with_timeout(&root_str, &borrowed, NET_TIMEOUT)?;
     if !ok {
         return Err(AppError::new(text.trim().to_string()));
     }
@@ -2560,7 +2893,26 @@ fn hunk_contains(hunk: &DiffHunk, target: u32) -> bool {
 
 /// Structure a single-file unified patch. `target_line` filters to the exact hunk that contains
 /// that new-side line; a miss returns no hunks (there is deliberately no nearest-hunk fallback).
+#[cfg(test)]
 fn parse_file_diff(patch: &str, path: &str, target_line: Option<u32>) -> CommitFileDiff {
+    parse_file_diff_with_limits(patch, path, target_line, &preview_defaults().defaults)
+}
+fn parse_file_diff_with_limits(
+    patch: &str,
+    path: &str,
+    target_line: Option<u32>,
+    limits: &PreviewValues,
+) -> CommitFileDiff {
+    if preview_too_large(patch, limits) {
+        return CommitFileDiff {
+            path: path.into(),
+            renamed_from: None,
+            additions: 0,
+            deletions: 0,
+            hunks: vec![],
+            truncated: true,
+        };
+    }
     let mut renamed_from = None;
     let mut additions = 0i32;
     let mut deletions = 0i32;
@@ -2783,12 +3135,14 @@ pub fn git_commit_detail(
 /// correct; `target_line` (new side) narrows the result to the exact hunk containing that line.
 #[tauri::command(async)]
 pub fn git_commit_file_diff(
+    app: AppHandle,
     state: State<'_, AppState>,
     root: String,
     sha: String,
     path: String,
     target_line: Option<u32>,
 ) -> AppResult<CommitFileDiff> {
+    let preview = preview_limits(&app);
     let root_path = state.authorize(&root)?;
     let root_str = root_path.to_string_lossy().to_string();
     let sha = sha.trim();
@@ -2807,7 +3161,7 @@ pub fn git_commit_file_diff(
     let merge = commit_is_merge(&root_str, sha)?;
     let parent_sha = format!("{sha}^1");
     let result = if merge {
-        run_bytes_with_timeout(
+        run_bytes_with_deadline(
             &root_str,
             &[
                 "diff",
@@ -2821,9 +3175,12 @@ pub fn git_commit_file_diff(
                 "--",
                 path,
             ],
+            READ_TIMEOUT,
+            "git.readTimeout",
+            Some(preview.bytes + 1),
         )?
     } else {
-        run_bytes_with_timeout(
+        run_bytes_with_deadline(
             &root_str,
             &[
                 "show",
@@ -2838,16 +3195,20 @@ pub fn git_commit_file_diff(
                 "--",
                 path,
             ],
+            READ_TIMEOUT,
+            "git.readTimeout",
+            Some(preview.bytes + 1),
         )?
     };
     let (ok, stdout, stderr) = result;
     if !ok {
         return Err(AppError::new(stderr.trim().to_string()));
     }
-    Ok(parse_file_diff(
+    Ok(parse_file_diff_with_limits(
         &String::from_utf8_lossy(&stdout),
         path,
         target_line,
+        &preview,
     ))
 }
 
@@ -2855,10 +3216,12 @@ pub fn git_commit_file_diff(
 /// (an unborn branch), where `git diff HEAD` cannot run and the card shows an explanation.
 #[tauri::command(async)]
 pub fn git_working_tree_diff(
+    app: AppHandle,
     state: State<'_, AppState>,
     root: String,
     rel: String,
 ) -> AppResult<Option<CommitFileDiff>> {
+    let preview = preview_limits(&app);
     let root_path = state.authorize(&root)?;
     let root_str = root_path.to_string_lossy().to_string();
     let abs = crate::state::resolve_in_root(&root_path, &rel)?;
@@ -2868,7 +3231,7 @@ pub fn git_working_tree_diff(
     if !head_ok {
         return Ok(None);
     }
-    let (ok, stdout, stderr) = run_bytes_with_timeout(
+    let (ok, stdout, stderr) = run_bytes_with_deadline(
         &root_str,
         &[
             "diff",
@@ -2880,14 +3243,18 @@ pub fn git_working_tree_diff(
             "--",
             &rel,
         ],
+        READ_TIMEOUT,
+        "git.readTimeout",
+        Some(preview.bytes + 1),
     )?;
     if !ok {
         return Err(AppError::new(stderr.trim().to_string()));
     }
-    Ok(Some(parse_file_diff(
+    Ok(Some(parse_file_diff_with_limits(
         &String::from_utf8_lossy(&stdout),
         &rel,
         None,
+        &preview,
     )))
 }
 
@@ -3129,11 +3496,22 @@ pub fn git_continue(
         ]);
     }
     owned.extend(args.into_iter().map(str::to_owned));
-    let refs: Vec<_> = owned.iter().map(String::as_str).collect();
-    let (ok, text) = run_with_timeout(&root_str, &refs, Duration::from_secs(120))?;
-    if !ok {
-        return Err(AppError::new(text.trim().to_string()));
+    let mut command = git_cmd(&root_str);
+    if op.kind == "rebase" {
+        super::git_graph_actions::configure_rebase_editor(&mut command, &paths.gitdir)?;
     }
+    command.args(&owned);
+    let result = super::git_graph::run_command_timeout(
+        &mut command,
+        &root_str,
+        &owned,
+        64 * 1024,
+        None,
+        None,
+        120,
+    );
+    super::git_graph_actions::cleanup_rebase_plan(&paths.gitdir);
+    let text = String::from_utf8_lossy(&result?).into_owned();
     Ok(super::git_history::committed(
         &app,
         &root_path,
@@ -3153,6 +3531,7 @@ pub fn git_abort(state: State<'_, AppState>, root: String) -> AppResult<String> 
     if !ok {
         return Err(AppError::new(text.trim().to_string()));
     }
+    super::git_graph_actions::cleanup_rebase_plan(&paths.gitdir);
     Ok(text.trim().to_string())
 }
 
@@ -3170,6 +3549,7 @@ pub fn git_skip(state: State<'_, AppState>, root: String) -> AppResult<String> {
     if !ok {
         return Err(AppError::new(text.trim().to_string()));
     }
+    super::git_graph_actions::cleanup_rebase_plan(&paths.gitdir);
     Ok(text.trim().to_string())
 }
 
@@ -3190,6 +3570,64 @@ pub fn git_conflict_reset(state: State<'_, AppState>, root: String, rel: String)
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn working_graph_diff_includes_staged_and_unstaged_changes_and_unborn_files() {
+        let repo = super::super::git_test_repo::TestRepo::new();
+        repo.write("a", "base\n");
+        repo.commit("base");
+        repo.write("a", "staged\n");
+        repo.git(&["add", "a"]);
+        let diff = super::read_diff_full_with_base(&repo.root, "a", false, true).unwrap();
+        assert!(diff.patch.contains("-base") && diff.patch.contains("+staged"));
+        repo.write("a", "working\n");
+        let diff = super::read_diff_full_with_base(&repo.root, "a", false, true).unwrap();
+        assert!(diff.patch.contains("-base") && diff.patch.contains("+working"));
+        let unborn = super::super::git_test_repo::TestRepo::new();
+        unborn.write("a", "new\n");
+        unborn.git(&["add", "a"]);
+        assert!(
+            super::read_diff_full_with_base(&unborn.root, "a", false, true)
+                .unwrap()
+                .patch
+                .contains("+new")
+        );
+    }
+
+    #[test]
+    fn submodule_preflight_rejects_dirty_modules_and_enables_push_check() {
+        let parent = super::super::git_test_repo::TestRepo::new();
+        let child = super::super::git_test_repo::TestRepo::new();
+        child.write("a", "base");
+        child.commit("base");
+        parent.write("base", "base");
+        parent.commit("base");
+        parent.git(&[
+            "-c",
+            "protocol.file.allow=always",
+            "submodule",
+            "add",
+            child.path(),
+            "module",
+        ]);
+        parent.commit("module");
+        assert!(super::check_submodule_worktrees(parent.path()).is_ok());
+        std::fs::write(parent.root.join("module/a"), "changed").unwrap();
+        assert_eq!(
+            super::check_submodule_worktrees(parent.path())
+                .unwrap_err()
+                .code,
+            "git.submoduleChanges"
+        );
+        parent.git(&["config", "tide.checkSubmodules", "true"]);
+        assert_eq!(
+            super::submodule_push_prefix(parent.path()).unwrap(),
+            ["-c", "push.recurseSubmodules=check"]
+        );
+        parent.git(&["config", "tide.checkSubmodules", "false"]);
+        assert!(super::submodule_push_prefix(parent.path())
+            .unwrap()
+            .is_empty());
+    }
     use super::{
         apply_discard_change, commit_is_merge, discard_changes, discard_changes_with,
         discard_paths, git_cmd, local_repo_paths, parse_file_diff, parse_hunk_header, read_status,

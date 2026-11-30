@@ -25,6 +25,7 @@ const { api, workspace, ui, tabs } = vi.hoisted(() => ({
   ui: {
     confirm: vi.fn(),
     toast: vi.fn(),
+    showGitFailure: vi.fn(),
     confirmReq: null,
   },
   tabs: {
@@ -165,7 +166,7 @@ it('restores authoritative rows after a failed optimistic mutation', async () =>
 
   await useGit.getState().stage('/repo', ['a.ts'])
   await vi.waitFor(() => expect(api.gitStatus).toHaveBeenCalledTimes(1))
-  expect(ui.toast).toHaveBeenCalledOnce()
+  expect(ui.showGitFailure).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ message: 'Error: index locked', root: '/repo' }))
   expect(useGit.getState().statuses['/repo'].changes).toEqual([{ path: 'a.ts', status: 'M' }])
   expect(useGit.getState().statuses['/repo'].staged).toEqual([])
 })
@@ -222,7 +223,7 @@ it('refreshes the worktree after a conflicted stash pop and still reports the er
 
   await useGit.getState().popStash('/repo')
 
-  expect(ui.toast).toHaveBeenCalledWith('Error: conflict', 'error')
+  expect(ui.showGitFailure).toHaveBeenCalledWith(expect.objectContaining({ message: 'Error: conflict', root: '/repo' }))
   expect(api.gitStatus).toHaveBeenCalled()
   expect(tabs.refreshFromDisk).toHaveBeenCalledWith('/repo', { force: true, paths: ['a.ts'] })
   expect(useGit.getState().busy).toBeNull()
@@ -296,7 +297,7 @@ it('suspends saves of both sides of a rename', async () => {
   expect(tabs.suspend).toHaveBeenCalledWith('/repo', ['new.ts', 'old.ts'])
 })
 
-it('keeps the files and toasts when the backend reports a partial revert', async () => {
+it('keeps the files and shows a copyable dialog when the backend reports a partial revert', async () => {
   const changes = {
     snapshot: { worktree: 'tree-start' },
     files: [{ path: 'a.ts', status: 'M' as const, additions: 1, deletions: 0, binary: false }],
@@ -308,7 +309,7 @@ it('keeps the files and toasts when the backend reports a partial revert', async
     restored: [], deleted: [], skipped: [], error: { code: 'git.turnRevertBlocked', params: { path: 'a.ts' } },
   })
   expect(await useGit.getState().revertTurnChanges('/repo', changes)).toBe('error')
-  expect(ui.toast).toHaveBeenCalled()
+  expect(ui.showGitFailure).toHaveBeenCalledWith(expect.objectContaining({ root: '/repo' }))
   expect(tabs.refreshFromDisk).not.toHaveBeenCalled()
 })
 

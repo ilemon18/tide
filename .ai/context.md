@@ -1,11 +1,9 @@
 # Tide — AI Context
 
-Follow AGENTS.md; route paths and load applicable docs.
+Follow AGENTS.md.
 
-## Map
-
-`src/`: UI/state/editor; Rust: commands/IPC, agents/storage. IPC: `src/lib/ipc.ts`;
-limits: `src/lib/memoryBudget.ts`; generators own output.
+UI `src/`; Rust `src-tauri/`; IPC `src/lib/ipc.ts`; limits `src/lib/memoryBudget.ts`.
+Generators own output.
 
 <!-- BEGIN GENERATED ROUTES -->
 | Doc | Summary |
@@ -17,6 +15,8 @@ limits: `src/lib/memoryBudget.ts`; generators own output.
 | [configuration.md](./configuration.md) | Configuration transfer and scheduled backups |
 | [editor.md](./editor.md) | Tabs, files, CodeMirror and formatting |
 | [file-tree.md](./file-tree.md) | Workspace tree, folder chains and watchers |
+| [git-extensions.md](./git-extensions.md) | Git graph and environment tools |
+| [git-tools.md](./git-tools.md) | Git actions, tags and previews |
 | [git-ui.md](./git-ui.md) | Git workflow dialogs and configuration |
 | [git.md](./git.md) | Git actions, diffs and conflicts |
 | [i18n.md](./i18n.md) | Locales, UI copy and coded errors |
@@ -33,11 +33,11 @@ limits: `src/lib/memoryBudget.ts`; generators own output.
 
 ## Shared contracts
 
-- IPC: UI/stores use `api.*`, never `invoke`; Rust DTOs match TypeScript.
+- IPC: use `api.*`, never `invoke`; DTOs match.
 - Paths: `(root, rel)`; authorize/canonicalize roots, prefix-check, reject traversal/symlink escapes;
-  keep Windows verbatim paths.
-- Writes: flush/rename a temporary sibling atomically.
+  preserve Windows verbatim paths.
+- Writes: flush/rename sibling temps atomically.
 - Errors: `AppResult<T>` with `AppError::c` / `p`; never `unwrap()` user input.
 - Rust reaps PTYs, turns, process groups, grants and watchers.
 
-- UI cursors: actions=pointer, text=text, unavailable=not-allowed; retain hints and center row icons/text.
+- Cursors: actions=pointer, text=text, disabled=not-allowed; retain hints; center icons/text.

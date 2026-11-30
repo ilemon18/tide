@@ -12,6 +12,9 @@ import { useUi } from './ui'
 import { useWorkspace } from './workspace'
 import { t } from '../i18n'
 import gitPreferenceDefaults from '../lib/gitPreferenceDefaults.json'
+import { forgetGitGraph } from '../lib/gitGraphState'
+import { reportGitError } from '../lib/gitErrors'
+import type { GitLineSelection } from '../lib/gitLineSelection'
 
 export const DEFAULT_GIT_PREFERENCES: GitPreferences = gitPreferenceDefaults
 let preferencesLoaded = false
@@ -60,6 +63,7 @@ type GitStore = {
    */
   forget: (root: string) => void
   stage: (root: string, paths: string[]) => Promise<void>
+  applyLines: (root: string, rel: string, staged: boolean, action: 'stage' | 'unstage' | 'discard', patch: string, selected: GitLineSelection[]) => Promise<boolean>
   unstage: (root: string, paths: string[]) => Promise<void>
   discard: (root: string, paths: string[]) => Promise<void>
   discardAllChanges: (root: string, selectedPaths?: string[]) => Promise<void>
@@ -75,9 +79,9 @@ type GitStore = {
   /** Undo the last commit (soft reset): changes stay staged, returns the previous commit message */
   undoLastCommit: (root: string) => Promise<string | null>
   /** Stash tracked index + worktree changes; untracked files stay in place */
-  stashChanges: (root: string, message?: string) => Promise<boolean>
+  stashChanges: (root: string, message?: string, keepIndex?: boolean) => Promise<boolean>
   /** Pop the latest stash; a conflicted partial apply still refreshes the worktree */
-  popStash: (root: string, sha?: string) => Promise<void>
+  popStash: (root: string, sha?: string) => Promise<boolean>
   /** `git reset --hard HEAD`: staged + unstaged tracked changes, untracked files kept */
   resetAll: (root: string) => Promise<void>
   /** Continue an in-progress merge / cherry-pick / revert / rebase */
@@ -132,7 +136,7 @@ async function suspendRootEdits(root: string): Promise<() => void> {
   return () => apply(false)
 }
 
-async function branchMutation(root: string, action: string, run: () => Promise<unknown>, worktree = false): Promise<boolean> {
+export async function branchMutation(root: string, action: string, run: () => Promise<unknown>, worktree = false): Promise<boolean> {
   const git = useGit.getState()
   if (git.busy) return false
   git.setBusy(action)
@@ -158,7 +162,7 @@ async function branchMutation(root: string, action: string, run: () => Promise<u
     changed = worktree
     await run()
     return true
-  } catch (error) { useUi.getState().toast(errorText(error), 'error'); return false }
+  } catch (error) { reportGitError(error, root, action); return false }
   finally {
     try {
       if (useWorkspace.getState().roots.some(node => node.id === root)) {
@@ -183,7 +187,7 @@ function signatureOf(s: GitStatus): string {
   // Operation state and the pending message must be compared too, else conflict resolution / cherry-pick
   // progress is swallowed by the "no change" short circuit
   const op = s.operation ? `${s.operation.kind}:${s.pendingMessage}` : ''
-  return `${s.branch}|${s.ahead}|${s.behind}|${part(s.staged)}|${part(s.changes)}|${part(s.untracked)}|${part(s.conflicts)}|${op}|${s.error ?? ''}`
+  return `${s.head}|${s.branch}|${s.ahead}|${s.behind}|${part(s.staged)}|${part(s.changes)}|${part(s.untracked)}|${part(s.conflicts)}|${op}|${s.error ?? ''}`
 }
 
 function sortFiles(files: GitFile[]): GitFile[] {
@@ -298,25 +302,25 @@ export const useGit = create<GitStore>((set, get) => ({
   loadProjectPreferences: async (root, force = false) => {
     if (!force && get().projectPreferences[root]) return
     try { const preferences = await api.gitProjectPreferences(root); if (useWorkspace.getState().roots.some(node => node.id === root)) set({ projectPreferences: { ...get().projectPreferences, [root]: preferences } }) }
-    catch (error) { if (force) useUi.getState().toast(errorText(error), 'error') }
+    catch (error) { if (force) reportGitError(error, root) }
   },
   setProjectPreferences: async (root, patch) => {
     try { const preferences = await api.gitSetProjectPreferences(root, patch); if (useWorkspace.getState().roots.some(node => node.id === root)) set({ projectPreferences: { ...get().projectPreferences, [root]: preferences } }) }
-    catch (error) { useUi.getState().toast(errorText(error), 'error'); await get().loadProjectPreferences(root, true) }
+    catch (error) { reportGitError(error, root); await get().loadProjectPreferences(root, true) }
   },
   loadPreferences: async (force = false) => {
     if (preferencesPromise) { await preferencesPromise; if (!force) return }
     if (preferencesLoaded && !force) return
     preferencesPromise = (async () => {
       try { const preferences = await api.gitPreferences(); set({ preferences }); preferencesLoaded = true }
-      catch (error) { if (force) useUi.getState().toast(errorText(error), 'error') }
+      catch (error) { if (force) reportGitError(error) }
       finally { preferencesPromise = null }
     })()
     await preferencesPromise
   },
   setPreferences: async patch => {
     try { set({ preferences: await api.gitSetPreferences(patch) }) }
-    catch (error) { useUi.getState().toast(errorText(error), 'error'); await get().loadPreferences(true) }
+    catch (error) { reportGitError(error); await get().loadPreferences(true) }
   },
   setTemporaryIdentity: temporaryIdentity => set({ temporaryIdentity }),
   loadIdentity: async (root, force = false) => {
@@ -324,7 +328,7 @@ export const useGit = create<GitStore>((set, get) => ({
     try {
       const info = await api.gitIdentity(root)
       if (useWorkspace.getState().roots.some(node => node.id === root)) set({ identities: { ...get().identities, [root]: info } })
-    } catch (error) { useUi.getState().toast(errorText(error), 'error') }
+    } catch (error) { reportGitError(error, root) }
   },
   forcePush: root => branchMutation(root, 'force-push', () => api.gitForcePush(root)),
   clearStash: root => branchMutation(root, 'clear-stash', () => api.gitClearStash(root)),
@@ -357,7 +361,7 @@ export const useGit = create<GitStore>((set, get) => ({
       })
     } catch (e) {
       set({ branchesLoading: { ...get().branchesLoading, [root]: false } })
-      useUi.getState().toast(errorText(e), 'error')
+      reportGitError(e, root)
     } finally {
       if (pendingForceBranches.delete(root) && useWorkspace.getState().roots.some(node => node.id === root)) void get().loadBranches(root, true)
     }
@@ -434,7 +438,7 @@ export const useGit = create<GitStore>((set, get) => ({
         // git reported an error itself (concurrent index write, lock conflict): keep the last good state.
         // Must not flip the repo flag with isRepo=false, nor treat an empty list as a stale diff tab
         if (status.error) {
-          if (force) useUi.getState().toast(status.error, 'error')
+          if (force) reportGitError(status.error, root)
           continue
         }
 
@@ -470,7 +474,7 @@ export const useGit = create<GitStore>((set, get) => ({
         }
         set({ loading: { ...get().loading, [target]: false } })
         if (optimisticDiscards.has(target)) continue
-        if (force) useUi.getState().toast(errorText(e), 'error')
+        if (force) reportGitError(e, root)
       } finally {
         statusRefreshes.delete(target)
         finishRefresh()
@@ -481,6 +485,7 @@ export const useGit = create<GitStore>((set, get) => ({
   isIndexPending: (root) => (get().indexPending[root] ?? 0) > 0,
 
   forget: (root) => {
+    forgetGitGraph(root);
     const timer = timers.get(root)
     if (timer) {
       clearTimeout(timer)
@@ -535,6 +540,28 @@ export const useGit = create<GitStore>((set, get) => ({
     )
   },
 
+  applyLines: async (root, rel, staged, action, patch, selected) => {
+    if (get().busy || !selected.length) return false
+    beginIndex(root)
+    let resume: ((reschedule?: boolean | readonly string[]) => void) | undefined
+    let resumeEdits: (() => void) | undefined
+    try {
+      const { useTabs, suspendFileSaves } = await import('./tabs')
+      if (useTabs.getState().tabs.some(tab => tab.root === root && tab.rel === rel && tab.dirty)) {
+        reportGitError({ code: 'git.linesChanged' }, root, action); return false
+      }
+      if (action === 'discard') { resumeEdits = await suspendRootEdits(root); resume = await suspendFileSaves(root, [rel]) }
+      await enqueueIndex(root, () => {
+        if (action === 'discard' && useTabs.getState().tabs.some(tab => tab.root === root && tab.rel === rel && tab.dirty)) throw { code: 'git.linesChanged' };
+        return api.gitApplyLines(root, rel, staged, action, patch, selected)
+      })
+      if (action === 'discard') await useTabs.getState().refreshFromDisk(root, { force: true, paths: [rel] })
+      useTabs.setState(state => ({ diffEpoch: { ...state.diffEpoch, [root]: (state.diffEpoch[root] ?? 0) + 1 } }))
+      return true
+    } catch (error) { reportGitError(error, root, action); return false }
+    finally { resume?.(false); resumeEdits?.(); finishIndex(root) }
+  },
+
   stage: async (root, paths) => {
     if (get().busy || paths.length === 0) return
     const targets = [...new Set(paths)]
@@ -545,7 +572,7 @@ export const useGit = create<GitStore>((set, get) => ({
         await api.gitStage(root, targets)
       })
     } catch (e) {
-      useUi.getState().toast(errorText(e), 'error')
+      reportGitError(e, root)
     } finally {
       finishIndex(root)
     }
@@ -561,7 +588,7 @@ export const useGit = create<GitStore>((set, get) => ({
         await api.gitUnstage(root, targets)
       })
     } catch (e) {
-      useUi.getState().toast(errorText(e), 'error')
+      reportGitError(e, root)
     } finally {
       finishIndex(root)
     }
@@ -584,7 +611,7 @@ export const useGit = create<GitStore>((set, get) => ({
         await api.gitDiscard(root, targets)
       })
     } catch (e) {
-      useUi.getState().toast(errorText(e), 'error')
+      reportGitError(e, root)
     } finally {
       finishIndex(root)
     }
@@ -681,13 +708,13 @@ export const useGit = create<GitStore>((set, get) => ({
             },
           })
         }
-        useUi.getState().toast(errorText(result.error), 'error')
+        reportGitError(result.error, root)
       }
     } catch (error) {
       if (!receivedResult && useWorkspace.getState().roots.some((node) => node.id === root)) {
         set({ statuses: { ...get().statuses, [root]: snapshot } })
       }
-      useUi.getState().toast(errorText(error), 'error')
+      reportGitError(error, root)
     } finally {
       // Never reschedule a successful discard's old buffer, even if disk reload failed.
       resumeSaves?.(targets.filter((path) => !completed.has(path)))
@@ -723,8 +750,8 @@ export const useGit = create<GitStore>((set, get) => ({
         const { dirname } = await import('../lib/paths')
         for (const dir of new Set(result.deleted.map(dirname))) await useWorkspace.getState().refreshDir(root, dir)
       }
-      if (result.error) useUi.getState().toast(errorText(result.error), 'error')
-    } catch (error) { useUi.getState().toast(errorText(error), 'error') }
+      if (result.error) reportGitError(result.error, root)
+    } catch (error) { reportGitError(error, root) }
     finally {
       resume?.(targets.filter(path => !deleted.has(path)))
       signatures.delete(root)
@@ -753,7 +780,7 @@ export const useGit = create<GitStore>((set, get) => ({
       const { useFileIndex } = await import('./fileIndex')
       useFileIndex.getState().invalidate(root)
       await useWorkspace.getState().refreshDir(root, '')
-    } catch (error) { useUi.getState().toast(errorText(error), 'error') }
+    } catch (error) { reportGitError(error, root) }
     finally {
       resume?.()
       signatures.delete(root)
@@ -785,7 +812,7 @@ export const useGit = create<GitStore>((set, get) => ({
       }
       completed = result.error === null
       if (result.error) {
-        useUi.getState().toast(errorText(result.error), 'error')
+        reportGitError(result.error, root)
       } else if (result.skipped.length > 0) {
         useUi.getState().toast(t('toast.agentChangesSkipped', { count: result.skipped.length }), 'error')
       }
@@ -793,7 +820,7 @@ export const useGit = create<GitStore>((set, get) => ({
     } catch (error) {
       // The baseline tree is gone: the card hides the action instead of offering a dead one
       if ((error as { code?: unknown } | null)?.code === 'git.turnSnapshotMissing') return 'stale'
-      useUi.getState().toast(errorText(error), 'error')
+      reportGitError(error, root)
       return 'error'
     } finally {
       // Never reschedule a successfully reverted buffer, even if the disk reload failed
@@ -821,7 +848,7 @@ export const useGit = create<GitStore>((set, get) => ({
       await get().refresh(root, true)
       return true
     } catch (e) {
-      useUi.getState().toast(errorText(e), 'error')
+      reportGitError(e, root)
       return false
     } finally {
       set({ busy: null })
@@ -852,14 +879,14 @@ export const useGit = create<GitStore>((set, get) => ({
       }
       return result.message
     } catch (e) {
-      useUi.getState().toast(errorText(e), 'error')
+      reportGitError(e, root)
       return null
     } finally {
       set({ busy: null })
     }
   },
 
-  stashChanges: async (root, message) => {
+  stashChanges: async (root, message, keepIndex = false) => {
     if (get().busy || useUi.getState().confirmReq) return false
     set({ busy: 'stash' })
     let resume: ((reschedule?: boolean | readonly string[]) => void) | undefined
@@ -878,7 +905,7 @@ export const useGit = create<GitStore>((set, get) => ({
       // A staged added/copied/renamed destination is removed from the worktree by `git stash push`;
       // its tab must close instead of being force-reloaded as a missing file.
       const removed = new Set(
-        (snapshot?.staged ?? [])
+        (keepIndex ? [] : snapshot?.staged ?? [])
           .filter((file) => /^[ARC]/.test(file.status.trim()))
           .map((file) => file.path),
       )
@@ -891,7 +918,8 @@ export const useGit = create<GitStore>((set, get) => ({
       if (paths.length) resume = await suspendFileSaves(root, paths)
 
       const identity = commitIdentity(root)
-      if (message !== undefined || identity) await api.gitStash(root, message, identity)
+      if (keepIndex) await api.gitStash(root, message, identity, true)
+      else if (message !== undefined || identity) await api.gitStash(root, message, identity)
       else await api.gitStash(root)
       signatures.delete(root)
       await get().refresh(root, true)
@@ -905,7 +933,7 @@ export const useGit = create<GitStore>((set, get) => ({
       useUi.getState().toast(t('toast.gitStashed'), 'success')
       return true
     } catch (e) {
-      useUi.getState().toast(errorText(e), 'error')
+      reportGitError(e, root)
       return false
     } finally {
       resume?.()
@@ -914,7 +942,7 @@ export const useGit = create<GitStore>((set, get) => ({
   },
 
   popStash: async (root, sha) => {
-    if (get().busy || useUi.getState().confirmReq) return
+    if (get().busy || useUi.getState().confirmReq) return false
     set({ busy: 'stash-pop' })
     let resume: ((reschedule?: boolean | readonly string[]) => void) | undefined
     try {
@@ -923,7 +951,7 @@ export const useGit = create<GitStore>((set, get) => ({
 
       for (const tab of useTabs.getState().tabs) {
         if (tab.root !== root || tab.kind !== 'file' || tab.external || !tab.dirty) continue
-        if (!(await useTabs.getState().save(tab.id))) return
+        if (!(await useTabs.getState().save(tab.id))) return false
       }
 
       const live = useTabs.getState()
@@ -934,17 +962,18 @@ export const useGit = create<GitStore>((set, get) => ({
       )]
       if (paths.length) resume = await suspendFileSaves(root, paths)
 
+      let succeeded = false
       let applied = false
       try {
       if (sha) await api.gitStashPop(root, sha)
       else await api.gitStashPop(root)
-        applied = true
+        applied = true; succeeded = true
         useUi.getState().toast(t('toast.gitStashPopped'), 'success')
       } catch (e) {
         // A conflict exits non-zero after partially writing conflict markers. Refresh regardless,
         // then surface git's own message; the stash entry is kept by git.
         applied = true
-        useUi.getState().toast(errorText(e), 'error')
+        reportGitError(e, root)
       }
 
       signatures.delete(root)
@@ -954,8 +983,10 @@ export const useGit = create<GitStore>((set, get) => ({
       }
       resume?.(false)
       resume = undefined
+      return succeeded
     } catch (e) {
-      useUi.getState().toast(errorText(e), 'error')
+      reportGitError(e, root)
+      return false
     } finally {
       resume?.()
       set({ busy: null })
@@ -1006,7 +1037,7 @@ export const useGit = create<GitStore>((set, get) => ({
       resume = undefined
       useUi.getState().toast(t('toast.gitResetAll'), 'success')
     } catch (e) {
-      useUi.getState().toast(errorText(e), 'error')
+      reportGitError(e, root)
     } finally {
       resume?.()
       set({ busy: null })
@@ -1024,7 +1055,7 @@ export const useGit = create<GitStore>((set, get) => ({
       await get().refresh(root, true)
       return true
     } catch (e) {
-      useUi.getState().toast(errorText(e), 'error')
+      reportGitError(e, root)
       return false
     } finally {
       set({ busy: null })
@@ -1047,7 +1078,7 @@ export const useGit = create<GitStore>((set, get) => ({
       await get().refresh(root, true)
       return true
     } catch (e) {
-      useUi.getState().toast(errorText(e), 'error')
+      reportGitError(e, root)
       return false
     } finally {
       set({ busy: null })
@@ -1071,7 +1102,7 @@ export const useGit = create<GitStore>((set, get) => ({
       useUi.getState().toast(t('toast.gitSkipped'), 'success')
       return true
     } catch (e) {
-      useUi.getState().toast(errorText(e), 'error')
+      reportGitError(e, root)
       return false
     } finally {
       set({ busy: null })
@@ -1086,7 +1117,7 @@ export const useGit = create<GitStore>((set, get) => ({
       signatures.delete(root)
       await get().refresh(root, true)
     } catch (e) {
-      useUi.getState().toast(errorText(e), 'error')
+      reportGitError(e, root)
     } finally {
       set({ busy: null })
     }
@@ -1097,7 +1128,7 @@ export const useGit = create<GitStore>((set, get) => ({
     // Keep the editor available during network I/O, then guard only the worktree phase.
     set({ busy: 'pull' })
     try { await api.gitFetch(root) }
-    catch (error) { useUi.getState().toast(errorText(error), 'error'); return }
+    catch (error) { reportGitError(error, root); return }
     finally { set({ busy: null }) }
     await branchMutation(root, 'pull', async () => {
       const out = await api.gitPull(root, commitIdentity(root))
@@ -1114,7 +1145,7 @@ export const useGit = create<GitStore>((set, get) => ({
       if (out.trim()) useUi.getState().toast(out, 'success')
       await get().refresh(root, true)
     } catch (e) {
-      useUi.getState().toast(errorText(e), 'error')
+      reportGitError(e, root)
     } finally {
       set({ busy: null })
     }
@@ -1131,7 +1162,7 @@ export const useGit = create<GitStore>((set, get) => ({
       await get().loadBranches(root, true)
       await get().refresh(root, true)
     } catch (e) {
-      if (!quiet) useUi.getState().toast(errorText(e), 'error')
+      if (!quiet) reportGitError(e, root)
     } finally {
       set({ busy: null })
     }

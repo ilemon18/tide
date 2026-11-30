@@ -45,7 +45,7 @@ vi.mock('./workspace', () => ({
   activeRoot: () => null,
 }))
 vi.mock('./git', () => ({ useGit: { getState: () => ({}) } }))
-vi.mock('./blame', () => ({ useBlame: { getState: () => ({ invalidate: vi.fn() }) } }))
+vi.mock('./blame', () => ({ useBlame: { getState: () => ({ invalidate: vi.fn(), scheduleFetch: vi.fn() }) } }))
 vi.mock('./fileIndex', () => ({ useFileIndex: { getState: () => ({}) } }))
 vi.mock('./ui', () => ({ useUi: { getState: () => ({ confirm, toast }) } }))
 vi.mock('../lib/agentBridge', () => ({ agentBridge: { onTabClosed, isChatRunning } }))
@@ -87,6 +87,26 @@ beforeEach(() => {
   isChatRunning.mockReset().mockReturnValue(false)
   confirm.mockResolvedValue(true)
   split()
+})
+
+describe('recent project file', () => {
+  it('activates the most recently opened file and skips comparison tabs', () => {
+    const earlier = tab('file:earlier')
+    const recent = tab('file:recent')
+    const blameComparison = tab('diff:/repo::w:source.ts', 'diff')
+    split([earlier, recent, blameComparison], [chat])
+
+    expect(useTabs.getState().openRecentFile('/repo')).toBe(true)
+    expect(useTabs.getState().activeId).toBe(recent.id)
+  })
+
+  it('does nothing when the project has no ordinary file tab', () => {
+    split([tab('diff:/repo::w:source.ts', 'diff')], [chat])
+    const activeId = useTabs.getState().activeId
+
+    expect(useTabs.getState().openRecentFile('/repo')).toBe(false)
+    expect(useTabs.getState().activeId).toBe(activeId)
+  })
 })
 
 describe('collapse empty panes', () => {

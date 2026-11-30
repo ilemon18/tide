@@ -1,0 +1,76 @@
+---
+summary: Git actions, tags and previews
+scope:
+  - .ai/git-tools.md
+  - src/components/GitGraphView*.tsx
+  - src/components/GitActionsDialog*.tsx
+  - src/components/GitTagsDialog*.tsx
+  - src/components/GitCommitPicker*.tsx
+  - src/components/GitStashBrowser*.tsx
+  - src/components/GitPreviewSettings*.tsx
+  - src/lib/gitActions*.ts
+  - src/lib/gitActionDefaults.json
+  - src/lib/gitPreview*.ts
+  - src/lib/gitPreviewLimits.json
+  - src-tauri/src/commands/git_actions.rs
+  - src-tauri/src/commands/git_tags.rs
+keywords:
+  - actions
+  - tags
+  - stash-preview
+  - preview-limit
+---
+# Git tools
+
+Graph/history and shared controls: [git-extensions.md](./git-extensions.md). Git mutations and serialization:
+[git.md](./git.md); process lifecycle: [tasks.md](./tasks.md).
+
+## Repository boundary and toolbar
+
+Git extensions require the active project's valid working repository; never fall back to another project.
+Ordinary directories, bare repositories and invalid `.git` placeholders hide entries. Linked worktrees and
+unborn repositories remain supported. Native graph reads/history/tag/stash/custom action execution validate
+the working repository. An invalidated graph closes and releases reads. Native Git menu appears before Help
+only for the focused repository window.
+
+Toolbar groups: Commit; Pull/Push/Fetch; Branch/Stash/Reset/Refresh/Tag, with extra spacing between groups.
+Toolbar labels stay English: Commit, Pull, Push, Fetch, Branch, Stash, Reset, Refresh, Tag. Commit toggles the
+source-control sidebar; right controls are Actions, Tags and More. More owns remote browsing/settings/gitdir/
+native terminal/recovery. Search stays fixed-width left; other filters align right. Graph entrances use accent.
+Commit Id is the eight-character displayed identifier; Copy SHA copies the full hash, Copy Commit Id the
+displayed prefix. Branch lists and the history branch filter offer name copying.
+
+## Actions
+
+`gitActionDefaults.json` owns preset scripts and numeric bounds (16 actions, 128-byte names, 8192-byte scripts,
+64KB storage). Actions are independent global `git-actions.json`, atomic and revision-guarded; empty lists
+stay empty. Names and multiline commands are editable. Presets: Reset Previous Commit, Async Tags, Apply
+Previous Stash. First-use presets select Windows/macOS/Linux scripts automatically. Existing saved actions (including edited
+presets and empty lists) always win; no defaults overwrite them. Windows uses a temporary batch file supporting
+`%%i`; macOS/Linux use shell equivalents.
+Running confirms the complete script, targets the selected repository and uses managed task output/Stop.
+The Git worktree/index lock remains held until native exit, including stopping. No output persistence.
+
+## Tags and stash
+
+Tag Add/Remove share fixed geometry. Add takes name and selected/typed SHA, bounded commit picker, optional
+push and remote. No advanced controls. Resolve the commit and validate HEAD/ref/remote before creation;
+push failures report separately and retain the created tag. Local tag browsing streams paged refs, retains
+at most three pages, and resolves annotated commit targets. Context actions: copy name, checkout, push,
+delete. Delete validates OIDs and uses one atomic update-ref transaction. Push pins OID without force.
+
+Stash selection previews files and one bounded diff, including an optional untracked third parent. File and
+stash lists retain at most three pages. Cancel reads on selection/close. Apply keeps the stash; Delete confirms
+and resolves the current selector from its immutable SHA. Pop drops only after successful application.
+
+Checkout as creates and switches a user-named branch from the selected branch/ref/commit; remote defaults
+strip the remote prefix. Fresh HEAD and source OID protect stale dialogs. Cherry-pick offers immediate commit
+and source ID (`-x`); `--no-commit` disables source-ID inclusion. Merge commits retain mainline selection.
+
+## Preview memory
+
+`gitPreviewLimits.json` owns developer-requested defaults: 200KB (204800 bytes), 2000 lines. Global settings
+schema 21 shares byte/line limits across windows; lightweight mode halves them. Git settings owns a separate
+preview tab. Native output caps and frontend UTF-8/line scans precede hunk parsing. Over-limit previews return
+empty content with `truncated`; never render partial giant patches. Full editor diffs retain existing bounds.
+Tests and verification inventory: [checks.md](./checks.md).

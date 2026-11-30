@@ -16,6 +16,17 @@ pub struct AppError {
 }
 
 impl AppError {
+    pub fn git(root: &str, args: &[String], exit: Option<i32>, message: impl Into<String>) -> Self {
+        let mut error = Self::new(message);
+        error.params.insert("root", root.into());
+        error
+            .params
+            .insert("command", format!("git {}", args.join(" ")));
+        if let Some(exit) = exit {
+            error.params.insert("exitCode", exit.to_string());
+        }
+        error
+    }
     /// Raw text (external tool output, user-provided content): the frontend does not translate it
     pub fn new(message: impl Into<String>) -> Self {
         let mut params = BTreeMap::new();

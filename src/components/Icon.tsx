@@ -1,6 +1,14 @@
 import type { ReactNode, SVGProps } from 'react'
 
 export type IconName =
+  | 'git-pull'
+  | 'git-push'
+  | 'git-fetch'
+  | 'git-stash'
+  | 'git-tag'
+  | 'chevron-left'
+  | 'sidebar-left'
+  | 'git-graph'
   | 'files'
   | 'structure'
   | 'git'
@@ -67,6 +75,13 @@ export type IconName =
   | 'stop'
 
 const shapes: Record<IconName, ReactNode> = {
+  'git-tag': <><path d="m3 3 8 .5L21 14l-7 7L3.5 11Z" /><circle cx="8" cy="8" r="1.2" /></>,
+  'chevron-left': <path d="m15 5-7 7 7 7" />,
+  'git-pull': <><circle cx="12" cy="12" r="9" /><path d="M12 6v12m-4-4 4 4 4-4" /></>,
+  'git-push': <><circle cx="12" cy="12" r="9" /><path d="M12 18V6m-4 4 4-4 4 4" /></>,
+  'git-fetch': <><circle cx="12" cy="12" r="9" strokeDasharray="3 3" /><path d="M12 6v12m-4-4 4 4 4-4" /></>,
+  'git-stash': <><path d="M4 9h16v11H4zM4 14h4l2 3h4l2-3h4" /><circle cx="8" cy="5" r="1.4" /><circle cx="12" cy="5" r="1.4" /><circle cx="16" cy="5" r="1.4" /></>,
+  'sidebar-left': <><rect x="3" y="4" width="18" height="16" rx="2" /><path d="M9 4v16" /></>,
   user: <><circle cx="12" cy="8" r="3.5" /><path d="M5 20v-2a7 7 0 0 1 14 0v2" /></>,
   // Sparkle: the agent entry (large four-point star with a small companion)
   agent: (
@@ -180,8 +195,15 @@ const shapes: Record<IconName, ReactNode> = {
   ),
   refresh: (
     <>
-      <path d="M20 12a8 8 0 1 1-2.6-5.9" />
-      <path d="M20.5 4v5h-5" />
+      <path d="M3.5 11a8.5 8.5 0 0 1 14.4-5.7L21 8" />
+      <path d="M21 3v5h-5M20.5 13a8.5 8.5 0 0 1-14.4 5.7L3 16" />
+      <path d="M3 21v-5h5" />
+    </>
+  ),
+  'git-graph': (
+    <>
+      <path d="M7 5v14M17 7v3c0 4-10 2-10 6" />
+      <circle cx="7" cy="4" r="2" /><circle cx="17" cy="5" r="2" /><circle cx="7" cy="20" r="2" />
     </>
   ),
   collapse: (

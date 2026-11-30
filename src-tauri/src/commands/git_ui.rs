@@ -7,6 +7,336 @@ use serde::{Deserialize, Serialize};
 use std::path::Path;
 use tauri::State;
 
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RepositoryRef {
+    name: String,
+    kind: String,
+    sha: String,
+    upstream: String,
+}
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RepositoryRefs {
+    head: String,
+    current: String,
+    refs: Vec<RepositoryRef>,
+    remotes: Vec<super::git_config::GitRemote>,
+    tag_snapshot: String,
+}
+fn repository_refs(
+    root: &str,
+    cancel: Option<&std::sync::atomic::AtomicBool>,
+) -> AppResult<RepositoryRefs> {
+    use super::git_graph::{bounded, limits, strings};
+    use sha2::{Digest, Sha256};
+    let bytes = bounded(
+        root,
+        &strings(&[
+            "for-each-ref",
+            "--format=%(refname)%00%(objectname)%00%(upstream:short)%00%(symref)",
+            "refs/heads/",
+            "refs/remotes/",
+            "refs/tags/",
+        ]),
+        limits().normal.output_bytes,
+        cancel,
+    )?;
+    let mut refs = Vec::new();
+    let mut tags = Sha256::new();
+    for line in String::from_utf8_lossy(&bytes).lines() {
+        let fields: Vec<_> = line.split('\0').collect();
+        if fields.len() != 4 || !fields[3].is_empty() {
+            continue;
+        }
+        if fields[0].starts_with("refs/tags/") {
+            tags.update(line.as_bytes());
+            tags.update([0]);
+            continue;
+        }
+        let (name, kind) = if let Some(name) = fields[0].strip_prefix("refs/heads/") {
+            (name, "local")
+        } else if let Some(name) = fields[0].strip_prefix("refs/remotes/") {
+            (name, "remote")
+        } else {
+            continue;
+        };
+        refs.push(RepositoryRef {
+            name: name.into(),
+            kind: kind.into(),
+            sha: fields[1].into(),
+            upstream: fields[2].into(),
+        });
+        if refs.len() > limits().normal.refs {
+            return Err(AppError::c("git.outputLimit"));
+        }
+    }
+    let (ok, head) = run_text_with_timeout(root, &["rev-parse", "--verify", "HEAD"])?;
+    Ok(RepositoryRefs {
+        head: if ok {
+            head.trim().into()
+        } else {
+            String::new()
+        },
+        current: current(root).unwrap_or_default(),
+        refs,
+        remotes: super::git_config::remotes(root)?,
+        tag_snapshot: format!("{:x}", tags.finalize()),
+    })
+}
+#[tauri::command(async)]
+pub fn git_repository_refs(
+    state: State<'_, AppState>,
+    window: tauri::Window,
+    root: String,
+    request_id: String,
+) -> AppResult<RepositoryRefs> {
+    let root = state.authorize(&root)?.to_string_lossy().into_owned();
+    let guard = super::git_graph::read_job(&state, &window, &root, &request_id)?;
+    repository_refs(&root, Some(&guard.job.cancel))
+}
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PushBranch {
+    local: String,
+    remote: String,
+    sha: String,
+    remote_sha: Option<String>,
+    track: bool,
+}
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PushSelection {
+    remote: String,
+    expected_url: String,
+    branches: Vec<PushBranch>,
+    tags: bool,
+    tag_snapshot: String,
+    force: bool,
+}
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PushSelectionResult {
+    output: String,
+    tracking_error: Option<AppError>,
+}
+fn push_selection(root: &str, request: &PushSelection) -> AppResult<PushSelectionResult> {
+    use super::git_graph::{bounded, strings, valid_sha};
+    let snapshot = repository_refs(root, None)?;
+    if !snapshot
+        .remotes
+        .iter()
+        .any(|remote| remote.name == request.remote && remote.url == request.expected_url)
+    {
+        return Err(AppError::c("git.graphChanged"));
+    }
+    if request.branches.is_empty() && !request.tags
+        || request.branches.len() > super::git_graph::limits().normal.refs
+    {
+        return Err(AppError::c("git.invalidQuery"));
+    }
+    if request.tags && snapshot.tag_snapshot != request.tag_snapshot {
+        return Err(AppError::c("git.graphChanged"));
+    }
+    let mut args = super::git::submodule_push_prefix(root)?;
+    args.extend(strings(&[
+        "-c",
+        "push.followTags=false",
+        "push",
+        "--atomic",
+        "--porcelain",
+    ]));
+    let mut destinations = std::collections::HashSet::new();
+    for item in &request.branches {
+        validate_name(root, &item.local)?;
+        validate_name(root, &item.remote)?;
+        valid_sha(&item.sha)?;
+        if !snapshot.refs.iter().any(|reference| {
+            reference.kind == "local" && reference.name == item.local && reference.sha == item.sha
+        }) || !destinations.insert(item.remote.clone())
+        {
+            return Err(AppError::c("git.graphChanged"));
+        }
+        if request.force {
+            let reference = format!("{}/{}", request.remote, item.remote);
+            let expected = snapshot
+                .refs
+                .iter()
+                .find(|reference_item| {
+                    reference_item.kind == "remote" && reference_item.name == reference
+                })
+                .map(|reference| reference.sha.as_str());
+            if expected != item.remote_sha.as_deref() {
+                return Err(AppError::c("git.graphChanged"));
+            }
+            if let Some(sha) = expected {
+                valid_sha(sha)?;
+            }
+            args.push(format!(
+                "--force-with-lease=refs/heads/{}:{}",
+                item.remote,
+                expected.unwrap_or("")
+            ));
+        }
+    }
+    args.extend(["--".into(), request.remote.clone()]);
+    args.extend(
+        request
+            .branches
+            .iter()
+            .map(|item| format!("{}:refs/heads/{}", item.sha, item.remote)),
+    );
+    let mut tag_count = 0;
+    if request.tags {
+        let bytes = bounded(
+            root,
+            &strings(&[
+                "for-each-ref",
+                "--format=%(objectname):%(refname)",
+                "refs/tags/",
+            ]),
+            super::git_graph::limits().normal.output_bytes,
+            None,
+        )?;
+        let tags: Vec<_> = String::from_utf8_lossy(&bytes)
+            .lines()
+            .map(String::from)
+            .collect();
+        tag_count = tags.len();
+        args.extend(tags);
+    }
+    if request.branches.is_empty() && tag_count == 0 {
+        return Err(AppError::c("git.invalidQuery"));
+    }
+    let output = run(root, args)?;
+    let mut tracking_error = None;
+    for item in request.branches.iter().filter(|item| item.track) {
+        let tracked = (|| -> AppResult<()> {
+            if oid(root, &format!("refs/heads/{}", item.local))? != item.sha {
+                return Err(AppError::c("git.graphChanged"));
+            }
+            run(
+                root,
+                strings(&[
+                    "config",
+                    "--local",
+                    &format!("branch.{}.remote", item.local),
+                    &request.remote,
+                ]),
+            )?;
+            run(
+                root,
+                strings(&[
+                    "config",
+                    "--local",
+                    &format!("branch.{}.merge", item.local),
+                    &format!("refs/heads/{}", item.remote),
+                ]),
+            )?;
+            Ok(())
+        })();
+        if let Err(error) = tracked {
+            tracking_error = Some(error);
+            break;
+        }
+    }
+    Ok(PushSelectionResult {
+        output,
+        tracking_error,
+    })
+}
+#[tauri::command(async)]
+pub fn git_push_selection(
+    state: State<'_, AppState>,
+    root: String,
+    request: PushSelection,
+) -> AppResult<PushSelectionResult> {
+    push_selection(&state.authorize(&root)?.to_string_lossy(), &request)
+}
+
+#[derive(Deserialize)]
+pub struct DeleteRef {
+    name: String,
+    kind: String,
+    sha: String,
+}
+#[derive(Serialize)]
+pub struct DeleteSelectionResult {
+    completed: Vec<String>,
+    error: Option<AppError>,
+}
+fn delete_selection(
+    root: &str,
+    targets: &[DeleteRef],
+    force: bool,
+) -> AppResult<DeleteSelectionResult> {
+    if let Some(operation) = read_status(Path::new(root))?.operation {
+        return Err(AppError::p(
+            "git.operationInProgress",
+            [("operation", operation.kind)],
+        ));
+    }
+    if targets.is_empty() || targets.len() > super::git_graph::limits().normal.refs {
+        return Err(AppError::c("git.invalidQuery"));
+    }
+    let mut seen = std::collections::HashSet::new();
+    for target in targets {
+        let full = full_ref(
+            root,
+            &BranchTarget {
+                name: target.name.clone(),
+                kind: target.kind.clone(),
+            },
+        )?;
+        if !seen.insert(full.clone()) || oid(root, &full)? != target.sha {
+            return Err(AppError::c("git.graphChanged"));
+        }
+        if target.kind == "local" && current(root).ok().as_deref() == Some(&target.name) {
+            return Err(AppError::c("git.currentBranchCannotDelete"));
+        }
+        if run_text_with_timeout(root, &["symbolic-ref", "--quiet", &full])?.0 {
+            return Err(AppError::c("git.invalidBranch"));
+        }
+    }
+    let mut result = DeleteSelectionResult {
+        completed: vec![],
+        error: None,
+    };
+    for target in targets {
+        match delete_branch(
+            root,
+            &BranchTarget {
+                name: target.name.clone(),
+                kind: target.kind.clone(),
+            },
+            false,
+            force,
+        ) {
+            Ok(deleted) if deleted.error.is_none() => result
+                .completed
+                .push(format!("{}:{}", target.kind, target.name)),
+            Ok(deleted) => {
+                result.error = deleted.error;
+                break;
+            }
+            Err(error) => {
+                result.error = Some(error);
+                break;
+            }
+        }
+    }
+    Ok(result)
+}
+#[tauri::command(async)]
+pub fn git_delete_selection(
+    state: State<'_, AppState>,
+    root: String,
+    targets: Vec<DeleteRef>,
+    force: bool,
+) -> AppResult<DeleteSelectionResult> {
+    delete_selection(&state.authorize(&root)?.to_string_lossy(), &targets, force)
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct GitIdentity {
     pub name: String,
@@ -155,7 +485,7 @@ fn validate_name(root: &str, name: &str) -> AppResult<()> {
     }
     Ok(())
 }
-fn full_ref(root: &str, target: &BranchTarget) -> AppResult<String> {
+pub(super) fn full_ref(root: &str, target: &BranchTarget) -> AppResult<String> {
     validate_name(root, &target.name)?;
     let prefix = match target.kind.as_str() {
         "local" => "refs/heads",
@@ -254,15 +584,14 @@ pub(super) fn force_push(root: &str) -> AppResult<String> {
     let name = current(root)?;
     let (remote, dest, expected) = remote_ref(root, &upstream(root, &name)?)?;
     let source = oid(root, "HEAD")?;
-    run(
-        root,
-        vec![
-            "push".into(),
-            format!("--force-with-lease={dest}:{expected}"),
-            remote,
-            format!("{source}:{dest}"),
-        ],
-    )
+    let mut args = super::git::submodule_push_prefix(root)?;
+    args.extend(vec![
+        "push".into(),
+        format!("--force-with-lease={dest}:{expected}"),
+        remote,
+        format!("{source}:{dest}"),
+    ]);
+    run(root, args)
 }
 #[tauri::command(async)]
 pub fn git_force_push(state: State<'_, AppState>, root: String) -> AppResult<String> {
@@ -517,4 +846,146 @@ pub fn git_integrate_branch(
 ) -> AppResult<String> {
     let root = state.authorize(&root)?;
     integrate_branch(&root, &target, rebase, identity.as_ref())
+}
+
+#[cfg(test)]
+mod selection_tests {
+    use super::super::git_test_repo::TestRepo;
+    use super::*;
+    #[test]
+    fn push_pins_refs_sets_tracking_and_protects_remote_updates() {
+        let local = TestRepo::new();
+        let remote = TestRepo::new();
+        remote.git(&["config", "core.bare", "true"]);
+        local.git(&[
+            "remote",
+            "add",
+            "origin",
+            remote.root.join(".git").to_str().unwrap(),
+        ]);
+        local.write("a", "base");
+        let base = local.commit("base");
+        local.git(&["tag", "v1"]);
+        local.git(&["switch", "-c", "feature"]);
+        local.write("feature", "new");
+        let feature = local.commit("feature");
+        let snapshot = repository_refs(local.path(), None).unwrap();
+        let request = PushSelection {
+            remote: "origin".into(),
+            expected_url: snapshot.remotes[0].url.clone(),
+            branches: vec![
+                PushBranch {
+                    local: "main".into(),
+                    remote: "main".into(),
+                    sha: base.clone(),
+                    remote_sha: None,
+                    track: true,
+                },
+                PushBranch {
+                    local: "feature".into(),
+                    remote: "review".into(),
+                    sha: feature.clone(),
+                    remote_sha: None,
+                    track: false,
+                },
+            ],
+            tags: true,
+            tag_snapshot: snapshot.tag_snapshot,
+            force: false,
+        };
+        assert!(push_selection(local.path(), &request)
+            .unwrap()
+            .tracking_error
+            .is_none());
+        assert_eq!(
+            remote.git(&["rev-parse", "refs/heads/review"]).trim(),
+            feature
+        );
+        assert_eq!(remote.git(&["rev-parse", "refs/tags/v1"]).trim(), base);
+        assert_eq!(
+            local.git(&["config", "--get", "branch.main.merge"]).trim(),
+            "refs/heads/main"
+        );
+        assert!(
+            !run_text_with_timeout(local.path(), &["config", "--get", "branch.feature.remote"])
+                .unwrap()
+                .0
+        );
+        local.write("feature", "later");
+        let later = local.commit("later");
+        let force = PushSelection {
+            branches: vec![PushBranch {
+                local: "feature".into(),
+                remote: "review".into(),
+                sha: later,
+                remote_sha: Some(feature),
+                track: false,
+            }],
+            force: true,
+            tags: false,
+            ..request
+        };
+        remote.git(&["update-ref", "refs/heads/review", &base]);
+        assert!(push_selection(local.path(), &force).is_err());
+        assert_eq!(remote.git(&["rev-parse", "refs/heads/review"]).trim(), base);
+        assert!(push_selection(
+            local.path(),
+            &PushSelection {
+                branches: vec![],
+                tags: false,
+                ..force
+            }
+        )
+        .is_err());
+    }
+    #[test]
+    fn batch_delete_preflights_current_refs_and_reports_partial_completion() {
+        let repo = TestRepo::new();
+        repo.write("a", "base");
+        let base = repo.commit("base");
+        repo.git(&["branch", "merged"]);
+        repo.git(&["switch", "-c", "unmerged"]);
+        repo.write("feature", "new");
+        let feature = repo.commit("feature");
+        repo.git(&["switch", "main"]);
+        let targets = [
+            DeleteRef {
+                name: "merged".into(),
+                kind: "local".into(),
+                sha: base.clone(),
+            },
+            DeleteRef {
+                name: "main".into(),
+                kind: "local".into(),
+                sha: base.clone(),
+            },
+        ];
+        assert!(delete_selection(repo.path(), &targets, true).is_err());
+        assert!(
+            run_text_with_timeout(repo.path(), &["show-ref", "--verify", "refs/heads/merged"])
+                .unwrap()
+                .0
+        );
+        let targets = [
+            DeleteRef {
+                name: "merged".into(),
+                kind: "local".into(),
+                sha: base,
+            },
+            DeleteRef {
+                name: "unmerged".into(),
+                kind: "local".into(),
+                sha: feature,
+            },
+        ];
+        let result = delete_selection(repo.path(), &targets, false).unwrap();
+        assert_eq!(result.completed, ["local:merged"]);
+        assert!(result.error.is_some());
+        assert_eq!(
+            delete_selection(repo.path(), &targets[1..], true)
+                .unwrap()
+                .completed,
+            ["local:unmerged"]
+        );
+    }
 }

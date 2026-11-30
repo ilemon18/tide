@@ -43,7 +43,15 @@ struct TaskFileEntry {
     cwd: Option<String>,
 }
 
+struct TaskScript(PathBuf);
+impl Drop for TaskScript {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_file(&self.0);
+    }
+}
+
 pub struct TaskProcess {
+    _script: Option<TaskScript>,
     child: Mutex<Child>,
     stopped: AtomicBool,
     pub owner: String,
@@ -161,6 +169,39 @@ fn emit_reader(
             );
         });
     })
+}
+
+fn prepare_shell_command(command: &str, cwd: &Path) -> AppResult<(Command, Option<TaskScript>)> {
+    #[cfg(windows)]
+    if command.contains(['\n', '\r']) {
+        use std::io::Write;
+        use std::os::windows::process::CommandExt;
+        let path = std::env::temp_dir().join(format!("tide-task-{}.cmd", uuid::Uuid::new_v4()));
+        let script = TaskScript(path.clone());
+        let mut file = std::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&path)?;
+        file.write_all(
+            format!(
+                "@echo off\r\nchcp 65001 >nul\r\n{}\r\n",
+                command.replace("\r\n", "\n").replace('\n', "\r\n")
+            )
+            .as_bytes(),
+        )?;
+        file.sync_all()?;
+        // The command is data in a batch file, so %% loop variables and multiple lines retain CMD semantics.
+        let mut cmd = proc::command("cmd.exe");
+        cmd.args(["/D", "/S", "/C"])
+            .raw_arg("\"\"%TIDE_TASK_SCRIPT%\"\"")
+            .env("TIDE_TASK_SCRIPT", &path)
+            .current_dir(cwd);
+        if let Some(path) = crate::agent::providers::augmented_path() {
+            cmd.env("PATH", path);
+        }
+        return Ok((cmd, Some(script)));
+    }
+    Ok((shell_command(command, cwd), None))
 }
 
 fn shell_command(command: &str, cwd: &Path) -> Command {
@@ -430,10 +471,14 @@ pub fn task_run(
     id: String,
     command: String,
     cwd: String,
+    git_action: Option<bool>,
 ) -> AppResult<()> {
     // Close/release takes this same lock after revoking the grant, so a concurrent start is also reaped.
     let mut running = state.tasks.lock();
     let root_path = state.authorize(&root)?;
+    if git_action.unwrap_or(false) {
+        super::git::require_work_repo(&root_path.to_string_lossy())?;
+    }
     if state.owner_window_of(&root_path).as_deref() != Some(window.label()) {
         return Err(AppError::c("workspace.notAuthorized"));
     }
@@ -465,7 +510,7 @@ pub fn task_run(
         return Err(AppError::c("task.emptyCommand"));
     }
     let cwd = task_cwd(&root_path, &cwd)?;
-    let mut process = shell_command(command, &cwd);
+    let (mut process, script) = prepare_shell_command(command, &cwd)?;
     process
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
@@ -477,6 +522,7 @@ pub fn task_run(
     let stderr = child.stderr.take();
     let owner = window.label().to_owned();
     let task = Arc::new(TaskProcess {
+        _script: script,
         child: Mutex::new(child),
         stopped: AtomicBool::new(false),
         owner: owner.clone(),
@@ -678,6 +724,7 @@ mod tests {
             .spawn()
             .unwrap();
         Arc::new(TaskProcess {
+            _script: None,
             child: Mutex::new(child),
             stopped: AtomicBool::new(false),
             owner: owner.into(),
@@ -716,6 +763,7 @@ mod tests {
             .unwrap();
         let mut stdout = child.stdout.take().unwrap();
         let process = TaskProcess {
+            _script: None,
             child: Mutex::new(child),
             stopped: AtomicBool::new(false),
             owner: "main".into(),

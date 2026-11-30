@@ -3,6 +3,7 @@ import { DEFAULT_SETTINGS_SECTION, type SettingsSectionId } from '../lib/setting
 
 export type ToastKind = 'info' | 'error' | 'success'
 export type Toast = { id: number; text: string; kind: ToastKind }
+export type GitFailure = { message: string; root: string; operation: string; command: string; exitCode: string; truncated: boolean }
 export type OverlayKind = 'quickopen' | 'commands' | 'projects' | null
 
 export type ConfirmRequest = {
@@ -39,6 +40,9 @@ type UiStore = {
   toasts: Toast[]
   toast: (text: string, kind?: ToastKind) => void
   dismissToast: (id: number) => void
+  gitFailure: GitFailure | null
+  showGitFailure: (failure: GitFailure) => void
+  closeGitFailure: () => void
 
   overlay: OverlayKind
   setOverlay: (o: OverlayKind) => void
@@ -96,6 +100,9 @@ export const useUi = create<UiStore>((set, get) => ({
     setTimeout(() => get().dismissToast(id), kind === 'error' ? 6000 : 3000)
   },
   dismissToast: (id) => set({ toasts: get().toasts.filter((t) => t.id !== id) }),
+  gitFailure: null,
+  showGitFailure: (gitFailure) => set({ gitFailure }),
+  closeGitFailure: () => set({ gitFailure: null }),
 
   overlay: null,
   setOverlay: (overlay) => set({ overlay }),

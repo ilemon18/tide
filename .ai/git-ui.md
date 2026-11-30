@@ -29,7 +29,7 @@ keywords:
 # Git workflow UI
 
 `git.rs`/store status and mutation queues: [git.md](./git.md). These dialogs reuse ContextMenu,
-SettingsControls and theme tokens; backgrounds stay blocked while destructive calls run. Scope labels
+SettingsControls and theme tokens; new dropdowns/checkboxes share Picker/Checkbox ([extensions](./git-extensions.md)); backgrounds stay blocked while destructive calls run. Scope labels
 distinguish global preferences, repository remotes and window-only identity. New captions need six locales.
 
 ## Commit and identity
@@ -100,7 +100,7 @@ directory. `project_tools.rs` intentionally creates a visible Windows console fo
 
 ## Stash
 
-Stash prompts for a message. Pop pages the newest-first list (`git_ui.rs` owns page size), applies the chosen
+Stash prompts for a message and offers keep-staged (`--keep-index`), initially off; preserved staged-added file tabs remain open. Pop pages the newest-first list (`git_ui.rs` owns page size), applies the chosen
 immutable SHA, and drops only after success; conflicts retain the entry. App stash mutations serialize.
 Clear stash is red and requires explicit confirmation. File-save suspension/refresh stays in the Git store.
 

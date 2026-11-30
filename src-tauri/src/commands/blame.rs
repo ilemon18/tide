@@ -69,7 +69,11 @@ fn disabled(reason: &str, root: &str, rel: &str, version: u64) -> BlameResult {
 
 /// `author-mail <foo@bar>` → `foo@bar`: the angle brackets are porcelain decoration, not the address.
 fn clean_email(value: &str) -> String {
-    value.trim().trim_start_matches('<').trim_end_matches('>').to_string()
+    value
+        .trim()
+        .trim_start_matches('<')
+        .trim_end_matches('>')
+        .to_string()
 }
 
 fn is_zero_sha(sha: &str) -> bool {
@@ -482,7 +486,10 @@ mod tests {
 
     impl TestRepo {
         fn new() -> Self {
-            let timestamp = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos();
+            let timestamp = SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .unwrap()
+                .as_nanos();
             let ordinal = NEXT_REPO.fetch_add(1, Ordering::Relaxed);
             let root = std::env::temp_dir().join(format!(
                 "tide-blame-{}-{timestamp}-{ordinal}",

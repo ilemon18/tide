@@ -198,7 +198,7 @@ export const QUERY_FIXTURES = Object.freeze([
   { query: ' COMPOSER ', expected: ['agent-composer.md'] },
   { query: 'settings', expected: ['settings.md'] },
   { query: '诊断', expected: ['tasks.md'] },
-  { query: 'Git watcher', expected: ['git.md', 'file-tree.md', 'git-ui.md'] },
+  { query: 'Git watcher', expected: ['git.md', 'file-tree.md', 'git-extensions.md', 'git-tools.md', 'git-ui.md'] },
   { query: 'quantumzebra', expected: [] },
 ])
 

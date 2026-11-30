@@ -32,6 +32,9 @@ pub struct Settings {
     pub theme_light: String,
     /// Night palette id, painted while the dark side is active
     pub theme_dark: String,
+    /// Git interface language, independent of the application language; defaults to English.
+    #[serde(default = "default_git_locale", deserialize_with = "deserialize_git_locale")]
+    pub git_locale: String,
     /// File icon set: material | minimal | none
     pub icon_theme: String,
     /// Code font id, owned by src/lib/fonts.ts.
@@ -47,6 +50,16 @@ pub struct Settings {
     /// UI font size
     pub ui_font_size: u32,
     pub font_size: u32,
+    #[serde(
+        default = "default_git_preview_bytes",
+        deserialize_with = "deserialize_git_preview_bytes"
+    )]
+    pub git_diff_preview_bytes: u32,
+    #[serde(
+        default = "default_git_preview_lines",
+        deserialize_with = "deserialize_git_preview_lines"
+    )]
+    pub git_diff_preview_lines: u32,
     #[serde(deserialize_with = "deserialize_commit_templates")]
     pub commit_message_templates: Vec<String>,
     pub terminal_font_size: u32,
@@ -141,6 +154,32 @@ where
     Ok(value.as_bool().unwrap_or(true))
 }
 
+fn default_git_preview_bytes() -> u32 {
+    super::git::preview_defaults().defaults.bytes as u32
+}
+fn default_git_preview_lines() -> u32 {
+    super::git::preview_defaults().defaults.lines as u32
+}
+fn deserialize_git_preview_bytes<'de, D: serde::Deserializer<'de>>(
+    deserializer: D,
+) -> Result<u32, D::Error> {
+    let value = serde_json::Value::deserialize(deserializer)?;
+    let limits = &super::git::preview_defaults().bytes;
+    Ok(value
+        .as_u64()
+        .map(|value| value.clamp(limits.min as u64, limits.max as u64) as u32)
+        .unwrap_or_else(default_git_preview_bytes))
+}
+fn deserialize_git_preview_lines<'de, D: serde::Deserializer<'de>>(
+    deserializer: D,
+) -> Result<u32, D::Error> {
+    let value = serde_json::Value::deserialize(deserializer)?;
+    let limits = &super::git::preview_defaults().lines;
+    Ok(value
+        .as_u64()
+        .map(|value| value.clamp(limits.min as u64, limits.max as u64) as u32)
+        .unwrap_or_else(default_git_preview_lines))
+}
 fn deserialize_commit_templates<'de, D: serde::Deserializer<'de>>(
     deserializer: D,
 ) -> Result<Vec<String>, D::Error> {
@@ -167,6 +206,21 @@ where
         .filter(|weight| (100..=900).contains(weight) && weight % 100 == 0)
         .map(|weight| weight as u32)
         .unwrap_or(400))
+}
+
+fn default_git_locale() -> String {
+    "en".into()
+}
+
+fn deserialize_git_locale<'de, D>(deserializer: D) -> Result<String, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    let value = serde_json::Value::deserialize(deserializer)?;
+    Ok(match value.as_str() {
+        Some(locale @ ("en" | "zh-CN" | "ru" | "fr")) => locale.to_owned(),
+        _ => default_git_locale(),
+    })
 }
 
 fn deserialize_font_italic<'de, D>(deserializer: D) -> Result<bool, D::Error>
@@ -234,6 +288,7 @@ impl Default for Settings {
             appearance: "system".into(),
             theme_light: "tide".into(),
             theme_dark: "dark-modern".into(),
+            git_locale: "en".into(),
             icon_theme: "material".into(),
             font_family: "jetbrains".into(),
             font_weight: 400,
@@ -243,6 +298,8 @@ impl Default for Settings {
             ui_font_size: 13,
             font_size: 13,
             commit_message_templates: Vec::new(),
+            git_diff_preview_bytes: default_git_preview_bytes(),
+            git_diff_preview_lines: default_git_preview_lines(),
             terminal_font_size: 12,
             terminal_font_weight: 400,
             terminal_font_italic: false,
@@ -604,6 +661,7 @@ assert!(out.get("theme").is_none(), "a retired key must not be written back");
         assert_eq!(settings.theme_dark, "nord");
         assert_eq!(settings.appearance, "system");
         assert_eq!(settings.theme_light, "tide");
+        assert_eq!(settings.git_locale, "en");
         assert_eq!(settings.format_mode, "off");
         assert_eq!(settings.format_tool, "auto");
         assert_eq!(settings.tab_size, 2);
@@ -673,6 +731,21 @@ assert!(out.get("theme").is_none(), "a retired key must not be written back");
         // A mode this build does not know falls back to the day palette's side instead of pinning dark
         let unknown = Settings { appearance: "sepia".into(), ..Settings::default() };
         assert!(matches!(super::native_theme(&unknown), Some(tauri::Theme::Light)));
+    }
+
+    #[test]
+    fn git_locale_defaults_and_invalid_values_do_not_reset_other_settings() {
+        let missing: Settings = serde_json::from_str(r#"{"themeDark":"nord"}"#).unwrap();
+        assert_eq!(missing.git_locale, "en");
+        assert_eq!(missing.theme_dark, "nord");
+
+        for raw in [r#"{"gitLocale":"de","themeDark":"nord"}"#, r#"{"gitLocale":null,"themeDark":"nord"}"#] {
+            let settings: Settings = serde_json::from_str(raw).unwrap();
+            assert_eq!(settings.git_locale, "en");
+            assert_eq!(settings.theme_dark, "nord");
+        }
+        let supported: Settings = serde_json::from_str(r#"{"gitLocale":"ru"}"#).unwrap();
+        assert_eq!(supported.git_locale, "ru");
     }
 
     #[test]

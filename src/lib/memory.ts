@@ -13,6 +13,9 @@ import { useWorkspace } from '../store/workspace'
 import { useTaskStore } from '../store/tasks'
 import { budget, onMemoryProfileChange } from './memoryBudget'
 
+const reclaimListeners = new Set<() => void>();
+export function onMemoryReclaim(listener: () => void) { reclaimListeners.add(listener); return () => { reclaimListeners.delete(listener) }; }
+
 /**
  * Memory reclamation. WKWebView does not hand pages back to the system just because nothing
  * references them; the JS heap counts as process usage until collected. So besides capping sizes,
@@ -24,6 +27,7 @@ import { budget, onMemoryProfileChange } from './memoryBudget'
  * app switch); hidden drops documents too, keeping the active tab and any dirty ones.
  */
 export function reclaimMemory(level: 'idle' | 'hidden' = 'idle') {
+  for (const listener of reclaimListeners) listener();
   useTaskStore.getState().trim()
   const { activeId } = useTabs.getState()
   if (level === 'hidden') {

@@ -1,4 +1,7 @@
 import type { ReactNode } from 'react'
+
+export const settingsInput = 'h-8 w-full rounded-[var(--r-control)] border border-line bg-bg px-2 text-sm text-fg outline-none focus:border-accent disabled:cursor-not-allowed disabled:opacity-40'
+export const settingsPicker = 'flex h-8 min-w-0 items-center justify-between gap-2 rounded-[var(--r-control)] border border-line bg-bg px-2 text-sm text-fg outline-none hover:bg-hover focus-visible:border-accent disabled:cursor-not-allowed disabled:opacity-40'
 export function Row({ label, hint, children }: { label: ReactNode; hint?: string; children: ReactNode }) {
   return (
     <div className="flex items-center justify-between gap-8 border-b border-line/60 px-4 py-3 last:border-b-0">
@@ -65,10 +68,10 @@ export function Toggle({
 
 export const settingsButton = 'flex h-7 items-center justify-center rounded-[var(--r-control)] border border-line px-3 text-sm leading-none hover:bg-hover disabled:cursor-not-allowed disabled:opacity-40'
 
-export function SettingsChoices<T extends string>({ value, options, onChange, disabled, label }: {
-  value: T; options: { value: T; label: string }[]; onChange: (value: T) => void; disabled?: boolean; label: string
+export function SettingsChoices<T extends string>({ value, options, onChange, disabled, label, className }: {
+  value: T; options: { value: T; label: string }[]; onChange: (value: T) => void; disabled?: boolean; label: string; className?: string
 }) {
-  return <div role="group" aria-label={label} className="flex max-w-[300px] flex-wrap justify-end gap-1">
+  return <div role="group" aria-label={label} className={`flex gap-1 ${className ?? 'max-w-[300px] flex-wrap justify-end'}`}>
     {options.map(option => <button type="button" key={option.value} aria-pressed={value === option.value} disabled={disabled}
       className={`cursor-pointer rounded-[var(--r-control)] px-2 py-[3px] text-xs disabled:cursor-not-allowed disabled:opacity-40 ${value === option.value ? 'bg-accent/20 text-accent' : 'text-muted hover:bg-hover hover:text-fg'}`}
       onClick={() => onChange(option.value)}>{option.label}</button>)}

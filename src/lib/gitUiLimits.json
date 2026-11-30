@@ -1,0 +1,50 @@
+{
+  "normal": {
+    "page": 200,
+    "refs": 5000,
+    "outputBytes": 1048576,
+    "rebaseCommits": 200
+  },
+  "light": {
+    "page": 100,
+    "refs": 2000,
+    "outputBytes": 524288,
+    "rebaseCommits": 100
+  },
+  "pages": 3,
+  "readJobs": 8,
+  "readTimeoutSeconds": 30,
+  "operationTimeoutSeconds": 120,
+  "stderrBytes": 65536,
+  "refBadges": 4,
+  "rebaseMessageBytes": 65536,
+  "rebasePlanBytes": 2097152,
+  "graphColumns": {
+    "minWidths": [
+      48,
+      160,
+      64,
+      100,
+      110
+    ],
+    "maxWidth": 1600
+  },
+  "graphPanes": {
+    "history": {
+      "initial": 0.56,
+      "min": 0.25,
+      "max": 0.8
+    },
+    "detailsWidth": {
+      "initial": 0.3,
+      "min": 0.18,
+      "max": 0.65
+    },
+    "filesHeight": {
+      "initial": 0.4,
+      "min": 0.12,
+      "max": 0.85
+    }
+  },
+  "blameMetaWidth": 160
+}

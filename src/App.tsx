@@ -10,8 +10,10 @@ import { ActivityBar } from './components/ActivityBar'
 import { FileTree, ExplorerHeader } from './components/FileTree'
 import { SearchPanel } from './components/SearchPanel'
 import { GitPanel } from './components/GitPanel'
-import { GitHeaderSettings, GitHeaderRemote } from './components/GitSettings'
+import { GitHeaderSettings, GitHeaderRemote, GitHeaderGraph } from './components/GitSettings'
 import { GitBackground } from './components/GitBackground'
+import { GitErrorDialog } from './components/GitErrorDialog'
+import { GitMenuController } from './components/GitMenuController'
 import { StructurePanel } from './components/StructurePanel'
 import { TasksPanel } from './components/TasksPanel'
 import { EditorArea } from './components/EditorArea'
@@ -60,6 +62,7 @@ import { useAgent } from './store/agent'
 import { installAgentEvents } from './lib/agentEvents'
 import { flushAgentTabs, installAgentBridge, restoreAgentChats } from './lib/agentSession'
 import { useTaskStore } from './store/tasks'
+import { forgetGitGraph } from './lib/gitGraphState'
 
 // The terminal is heavy (xterm + webgl): load on demand so the first screen does not carry it
 const TerminalPanel = lazy(() => import('./components/TerminalPanel'))
@@ -329,7 +332,10 @@ export function App() {
       const next = state.roots.map((r) => r.id)
       if (next.length === ids.length && next.every((id, i) => id === ids[i])) return
       const git = useGit.getState()
-      for (const id of ids) if (!next.includes(id)) git.forget(id)
+      for (const id of ids) if (!next.includes(id)) {
+        git.forget(id); forgetGitGraph(id)
+        for (const tab of useTabs.getState().tabs) if (tab.kind === 'git-graph' && tab.root === id) void useTabs.getState().close(tab.id)
+      }
       const added = next.filter((id) => !ids.includes(id))
       ids = next
       for (const id of added) void git.refresh(id, true)
@@ -475,7 +481,7 @@ export function App() {
   return (
     <div className="flex h-full w-full flex-col overflow-hidden bg-bg text-fg">
       <FileIconSprite />
-      <GitBackground /><TitleBar />
+      <GitBackground /><GitMenuController /><TitleBar /><GitErrorDialog />
 
       <div className="flex min-h-0 flex-1">
         <ActivityBar
@@ -513,6 +519,7 @@ export function App() {
                       {sidebarTitle}
                     </span>
                   )}
+                  {activityView === 'git' ? <GitHeaderGraph /> : null}
                   {activityView === 'git' ? <GitHeaderRemote /> : null}
                   {activityView === 'git' ? <GitHeaderSettings /> : null}
                 </header>

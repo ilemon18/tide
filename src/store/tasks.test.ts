@@ -37,6 +37,14 @@ describe('task events', () => {
 })
 
 describe('task store', () => {
+  it('keeps stopped executions resident until native exit and passes the Git repository guard', async () => {
+    const id = await state().run('/repo', { ...build, source: 'Git' })
+    expect(api.taskRun).toHaveBeenCalledWith('/repo', id, 'pnpm build', '', true)
+    await state().stop(id)
+    expect(state().executions[id]).toMatchObject({ status: 'stopped', reaped: false })
+    state().finish(id, null, false)
+    expect(state().executions[id]).toMatchObject({ status: 'stopped', reaped: true })
+  })
   it('loads once, runs and parses output with one based coordinates', async () => {
     await Promise.all([state().load('/repo'), state().load('/repo')])
     expect(api.taskList).toHaveBeenCalledTimes(1)
@@ -115,6 +123,7 @@ describe('task store', () => {
     await state().run('/repo', build)
     const first = currentId()
     await state().stop(first)
+    state().finish(first, null, false)
     await state().run('/repo', build)
     state().append(currentId(), 'src/new.ts:1:1: error new\n')
     state().append(first, 'src/old.ts:1:1: error old\n')

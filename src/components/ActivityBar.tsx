@@ -107,6 +107,8 @@ export function ActivityBar({
     return {
       label: t(item.labelKey),
       checked: visible,
+      checkOnly: true,
+      icon: ({ welcome: 'home', git: 'git', structure: 'structure', tasks: 'list-check' } as const)[item.id],
       keepOpen: true,
       onClick: () => {
         useSettings.getState().patch({ [item.settingKey]: !visible })
@@ -139,7 +141,10 @@ export function ActivityBar({
           icon="files"
           label={explorerTip}
           active={view === 'explorer'}
-          onClick={() => onChange('explorer')}
+          onClick={() => {
+            if (activeRootId) useTabs.getState().openRecentFile(activeRootId)
+            onChange('explorer')
+          }}
         />
         <Item
           icon="search"
@@ -147,13 +152,16 @@ export function ActivityBar({
           active={view === 'search'}
           onClick={() => onChange('search')}
         />
-        {visibility.git ? (
+        {visibility.git && roots.some(root => root.id === activeRootId && root.isGitRepo && statuses[root.id]?.isRepo) ? (
           <Item
             icon="git"
             label={gitTip}
             active={view === 'git'}
             badge={changeCount}
-            onClick={() => onChange('git')}
+            onClick={() => {
+              onChange('git')
+              if (activeRootId) useTabs.getState().openGitGraph(activeRootId)
+            }}
           />
         ) : null}
         {visibility.structure ? (

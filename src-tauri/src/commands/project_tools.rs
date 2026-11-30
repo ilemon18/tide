@@ -10,6 +10,9 @@ use tauri::State;
 #[tauri::command(async)]
 pub fn project_open_directory(state: State<'_, AppState>, root: String) -> AppResult<()> {
     let root = state.authorize(&root)?;
+    open_directory(&root)
+}
+fn open_directory(root: &Path) -> AppResult<()> {
     #[cfg(target_os = "macos")]
     let status = proc::command("open").arg(&root).status();
     #[cfg(windows)]
@@ -21,6 +24,54 @@ pub fn project_open_directory(state: State<'_, AppState>, root: String) -> AppRe
         return Err(AppError::c("fs.revealStatus"));
     }
     Ok(())
+}
+fn git_directory(root: &Path) -> AppResult<PathBuf> {
+    let (ok, text) = super::git::run_text_with_timeout(
+        &root.to_string_lossy(),
+        &["rev-parse", "--absolute-git-dir"],
+    )?;
+    if !ok {
+        return Err(AppError::new(text));
+    }
+    let path = paths::canon(&PathBuf::from(text.trim()))?;
+    if !path.is_dir() {
+        return Err(AppError::c("git.notRepo"));
+    }
+    Ok(path)
+}
+#[tauri::command(async)]
+pub fn git_open_directory(state: State<'_, AppState>, root: String) -> AppResult<()> {
+    open_directory(&git_directory(&state.authorize(&root)?)?)
+}
+#[tauri::command(async)]
+pub fn git_open_terminal(state: State<'_, AppState>, root: String) -> AppResult<()> {
+    let root = state.authorize(&root)?;
+    #[cfg(windows)]
+    {
+        // Prefer Git for Windows' native Git Bash, including non-default installations found on PATH.
+        let mut candidates = Vec::new();
+        if let Ok(output) = proc::command("where.exe").arg("git.exe").output() {
+            for path in String::from_utf8_lossy(&output.stdout).lines() {
+                let git = PathBuf::from(path.trim());
+                for parent in git.ancestors().skip(1).take(3) {
+                    candidates.push(parent.join("git-bash.exe"));
+                }
+            }
+        }
+        for key in ["ProgramFiles", "ProgramFiles(x86)", "LOCALAPPDATA"] {
+            if let Some(base) = std::env::var_os(key) {
+                candidates.push(PathBuf::from(base).join("Git/git-bash.exe"));
+            }
+        }
+        if let Some(program) = candidates.into_iter().find(|path| path.is_file()) {
+            proc::command(program)
+                .current_dir(&root)
+                .arg(format!("--cd={}", root.to_string_lossy()))
+                .spawn()?;
+            return Ok(());
+        }
+    }
+    open_terminal(&root)
 }
 #[tauri::command(async)]
 pub fn project_open_terminal(state: State<'_, AppState>, root: String) -> AppResult<()> {
@@ -208,6 +259,18 @@ pub fn git_prepare_config(
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn git_folder_resolves_linked_worktrees() {
+        let repo = super::super::git_test_repo::TestRepo::new();
+        repo.write("a", "base");
+        repo.commit("base");
+        let linked = repo.root.join("linked");
+        repo.git(&["worktree", "add", "-b", "linked", linked.to_str().unwrap()]);
+        let resolved = super::git_directory(&linked).unwrap();
+        assert!(resolved.is_dir());
+        assert_ne!(resolved, linked.join(".git"));
+        assert!(resolved.ends_with("worktrees/linked"));
+    }
     use super::remote_web_url;
     #[test]
     fn remote_web_urls_convert_ssh_and_remove_credentials() {

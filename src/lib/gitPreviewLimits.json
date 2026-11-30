@@ -1,0 +1,6 @@
+{
+  "defaults": { "bytes": 204800, "lines": 2000 },
+  "bytes": { "min": 16384, "max": 524288 },
+  "lines": { "min": 100, "max": 3000 },
+  "lightDivisor": 2
+}

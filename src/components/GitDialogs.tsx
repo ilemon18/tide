@@ -1,12 +1,15 @@
 import { useEffect, useRef, useState } from 'react'
-import { useGit } from '../store/git'
+import { useGit, branchMutation } from '../store/git'
 import { createBranch } from '../lib/actions'
 import { api, errorText, type GitBranch, type GitStashEntry } from '../lib/ipc'
 import { useUi } from '../store/ui'
 import { relativeTime } from '../lib/format'
 import { useT } from '../i18n'
 import { Icon } from './Icon'
-import { SettingsChoices } from './SettingsControls'
+import { Checkbox } from './Checkbox'
+import { reportGitError } from '../lib/gitErrors'
+import { SettingsChoices, settingsInput as field } from './SettingsControls'
+import { GitStashBrowser } from './GitStashBrowser'
 
 export type GitDialog =
   | {
@@ -16,18 +19,21 @@ export type GitDialog =
     }
   | { kind: 'identity'; root: string }
   | {
-      kind: 'rename' | 'delete' | 'merge' | 'rebase'
+      kind: 'rename' | 'delete' | 'merge' | 'rebase' | 'checkoutAs'
       root: string
       current: string
       branch: GitBranch
       force?: boolean
     }
 
-const field =
-  'h-8 w-full rounded-[var(--r-control)] border border-line bg-bg px-2 text-sm outline-none focus:border-accent disabled:opacity-50'
 
 /** Git-specific forms retain the backdrop until mutations finish, keeping background edits out. */
 export function GitDialogs({ dialog, onClose }: { dialog: GitDialog; onClose: () => void }) {
+  if (dialog.kind === 'popStash') return <GitStashBrowser root={dialog.root} onClose={onClose} />
+  return <GitDialogForm dialog={dialog} onClose={onClose} />
+}
+function GitDialogForm({ dialog, onClose }: { dialog: GitDialog; onClose: () => void }) {
+  const [keepIndex, setKeepIndex] = useState(false)
   const t = useT()
   const busy = useGit((s) => s.busy) !== null
   const info = useGit((s) => s.identities[dialog.root])
@@ -38,7 +44,7 @@ export function GitDialogs({ dialog, onClose }: { dialog: GitDialog; onClose: ()
   const [name, setName] = useState(
     dialog.kind === 'identity'
       ? (temporary?.name ?? defaultIdentity?.name ?? '')
-      : dialog.kind === 'rename' && branch
+      : ['rename', 'checkoutAs'].includes(dialog.kind) && branch
         ? branch.kind === 'remote'
           ? branch.name.slice(branch.name.indexOf('/') + 1)
           : branch.name
@@ -66,6 +72,7 @@ export function GitDialogs({ dialog, onClose }: { dialog: GitDialog; onClose: ()
   useEffect(() => {
     const keydown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
+        if (document.querySelector('[data-context-menu]') || useUi.getState().confirmReq) return
         event.preventDefault()
         event.stopPropagation()
         if (!locked) onClose()
@@ -97,6 +104,7 @@ export function GitDialogs({ dialog, onClose }: { dialog: GitDialog; onClose: ()
     create: 'git.createBranch',
     identity: 'git.commitIdentity',
     rename: 'git.renameBranch',
+    checkoutAs: 'git.checkoutAs',
     delete: 'git.deleteBranch',
     merge: 'git.mergeBranch',
     rebase: 'git.rebaseBranch',
@@ -108,7 +116,7 @@ export function GitDialogs({ dialog, onClose }: { dialog: GitDialog; onClose: ()
   const current = 'current' in dialog ? dialog.current : ''
   const danger =
     ['delete', 'forcePush', 'rebase', 'clearStash'].includes(dialog.kind) ||
-    (dialog.kind === 'rename' && branch?.kind === 'remote')
+    (['rename', 'checkoutAs'].includes(dialog.kind) && branch?.kind === 'remote')
   const identityValid = Boolean(
     name.trim() && /^[^\s<>@]+@[^\s<>@]+$/.test(email.trim()) && !/[<>]/.test(name),
   )
@@ -116,8 +124,8 @@ export function GitDialogs({ dialog, onClose }: { dialog: GitDialog; onClose: ()
     !locked &&
     (dialog.kind === 'identity'
       ? mode === 'default' || identityValid
-      : ['create', 'rename'].includes(dialog.kind)
-        ? Boolean(name.trim()) && name.trim() !== branch?.name
+      : ['create', 'rename', 'checkoutAs'].includes(dialog.kind)
+        ? Boolean(name.trim()) && (dialog.kind === 'checkoutAs' || name.trim() !== branch?.name)
         : dialog.kind === 'popStash'
           ? Boolean(selected) && !loading
           : dialog.kind !== 'delete' || !branch?.current)
@@ -151,7 +159,7 @@ export function GitDialogs({ dialog, onClose }: { dialog: GitDialog; onClose: ()
       setEntries((previous) => [...previous, ...page.entries])
       setHasMore(page.hasMore)
     } catch (error) {
-      useUi.getState().toast(errorText(error), 'error')
+      reportGitError(error, dialog.root)
     } finally {
       setLoading(false)
     }
@@ -162,6 +170,11 @@ export function GitDialogs({ dialog, onClose }: { dialog: GitDialog; onClose: ()
     try {
       const git = useGit.getState()
       const target = branch ? { name: branch.name, kind: branch.kind } : null
+      if (dialog.kind === 'checkoutAs' && branch && target) {
+        const head = (await api.gitStatus(dialog.root)).head
+        if (await branchMutation(dialog.root, t('git.checkoutAs'), () => api.gitHistoryAction(dialog.root, { action: 'checkout-as', sha: branch.sha, expectedHead: head, name: name.trim(), source: target }), true)) onClose()
+        return
+      }
       if (dialog.kind === 'identity') {
         git.setTemporaryIdentity(
           mode === 'temporary' ? { name: name.trim(), email: email.trim() } : null,
@@ -190,10 +203,12 @@ export function GitDialogs({ dialog, onClose }: { dialog: GitDialog; onClose: ()
       )
         return
       if (dialog.kind === 'forcePush' && !(await git.forcePush(dialog.root))) return
-      if (dialog.kind === 'stash' && !(await git.stashChanges(dialog.root, name.trim()))) return
+      if (dialog.kind === 'stash' && !(await (keepIndex ? git.stashChanges(dialog.root, name.trim(), true) : git.stashChanges(dialog.root, name.trim())))) return
       if (dialog.kind === 'popStash') await git.popStash(dialog.root, selected)
       if (dialog.kind === 'clearStash' && !(await git.clearStash(dialog.root))) return
       onClose()
+    } catch (error) {
+      reportGitError(error, dialog.root)
     } finally {
       setRunning(false)
     }
@@ -209,14 +224,14 @@ export function GitDialogs({ dialog, onClose }: { dialog: GitDialog; onClose: ()
         aria-modal="true"
         data-shortcut-dialog
         aria-label={t(titles[dialog.kind])}
-        className="w-[420px] max-w-full overflow-hidden rounded-dialog border border-line-soft bg-panel shadow-dialog"
+        className={`${dialog.kind === 'identity' ? 'flex h-[480px] w-[760px] max-h-[88vh] flex-col' : 'w-[420px]'} max-w-full overflow-hidden rounded-dialog border border-line-soft bg-panel shadow-dialog`}
         onMouseDown={(event) => event.stopPropagation()}
         onSubmit={(event) => {
           event.preventDefault()
           void submit()
         }}
       >
-        <div className="space-y-3 px-4 pb-4 pt-4">
+        <div className={`space-y-3 px-4 pb-4 pt-4 ${dialog.kind === 'identity' ? 'min-h-0 flex-1 overflow-auto' : ''}`}>
           <h2 className="text-md font-semibold text-fg">{t(titles[dialog.kind])}</h2>
           {dialog.kind === 'identity' ? (
             <>
@@ -276,7 +291,7 @@ export function GitDialogs({ dialog, onClose }: { dialog: GitDialog; onClose: ()
                   className={`${field} mt-1`}
                 />
               </label>
-              <p className="text-xs leading-relaxed text-muted">{t('git.temporaryIdentityHint')}</p>
+              <p className="text-2xs leading-relaxed text-accent">{t('git.temporaryIdentityHint')}</p>
             </>
           ) : (
             <>
@@ -286,9 +301,9 @@ export function GitDialogs({ dialog, onClose }: { dialog: GitDialog; onClose: ()
               >
                 {t('git.currentBranchLabel')} <span className="text-fg">{current}</span>
               </div>
-              {dialog.kind === 'create' || dialog.kind === 'rename' ? (
+              {['create', 'rename', 'checkoutAs'].includes(dialog.kind) ? (
                 <>
-                  {dialog.kind === 'rename' && branch ? (
+                  {['rename', 'checkoutAs'].includes(dialog.kind) && branch ? (
                     <p className="truncate text-xs text-muted" title={branch.name}>
                       {branch.name}
                     </p>
@@ -306,16 +321,10 @@ export function GitDialogs({ dialog, onClose }: { dialog: GitDialog; onClose: ()
                   </label>
                   {dialog.kind === 'create' ? (
                     <label className="flex cursor-pointer items-center gap-2 text-sm">
-                      <input
-                        type="checkbox"
-                        checked={checkout}
-                        disabled={locked}
-                        onChange={(event) => setCheckout(event.target.checked)}
-                        className="cursor-pointer accent-accent"
-                      />
+                      <Checkbox label={t('git.checkoutNewBranch')} checked={checkout} disabled={locked} onChange={setCheckout} />
                       {t('git.checkoutNewBranch')}
                     </label>
-                  ) : branch?.kind === 'remote' ? (
+                  ) : dialog.kind === 'rename' && branch?.kind === 'remote' ? (
                     <p className="text-xs leading-relaxed text-warning">
                       {t('git.remoteRenameHint')}
                     </p>
@@ -328,24 +337,12 @@ export function GitDialogs({ dialog, onClose }: { dialog: GitDialog; onClose: ()
                     {t('git.deleteBranchConfirm', { name: branch.name })}
                   </p>
                   <label className="flex cursor-pointer items-center gap-2 text-sm">
-                    <input
-                      type="checkbox"
-                      checked={deleteRemote}
-                      disabled={locked || branch.kind === 'remote' || !branch.upstream}
-                      onChange={(event) => setDeleteRemote(event.target.checked)}
-                      className="cursor-pointer accent-accent"
-                    />
+                    <Checkbox label={t('git.deleteRemoteBranch')} checked={deleteRemote} disabled={locked || branch.kind === 'remote' || !branch.upstream} onChange={setDeleteRemote} />
                     {t('git.deleteRemoteBranch')}
                   </label>
                   {branch.kind === 'local' ? (
                     <label className="flex cursor-pointer items-center gap-2 text-sm text-danger">
-                      <input
-                        type="checkbox"
-                        checked={force}
-                        disabled={locked}
-                        onChange={(event) => setForce(event.target.checked)}
-                        className="cursor-pointer accent-danger"
-                      />
+                      <Checkbox label={t('git.forceDeleteBranch')} checked={force} disabled={locked} onChange={setForce} />
                       {t('git.forceDeleteBranch')}
                     </label>
                   ) : null}
@@ -373,6 +370,7 @@ export function GitDialogs({ dialog, onClose }: { dialog: GitDialog; onClose: ()
                   />
                 </label>
               ) : null}
+              {dialog.kind === 'stash' ? <label className="flex cursor-pointer items-center gap-2 text-sm text-fg"><Checkbox label={t('git.stash.keepIndex')} checked={keepIndex} disabled={locked} onChange={setKeepIndex} />{t('git.stash.keepIndex')}</label> : null}
               {dialog.kind === 'clearStash' ? (
                 <p className="text-sm leading-relaxed text-warning">{t('git.clearStashConfirm')}</p>
               ) : null}

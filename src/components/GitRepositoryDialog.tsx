@@ -1,0 +1,106 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { api, errorCode, type GitRepositoryRef, type GitRepositoryRefs } from '../lib/ipc'
+import { useT } from '../i18n'
+import { branchMutation, useGit } from '../store/git'
+import { useUi } from '../store/ui'
+import { reportGitError } from '../lib/gitErrors'
+import { copyText } from '../lib/clipboard'
+import { ContextMenu } from './ContextMenu'
+import { Checkbox } from './Checkbox'
+import { Picker } from './Picker'
+import { Icon } from './Icon'
+import { SettingsChoices, settingsButton, settingsInput } from './SettingsControls'
+
+type Draft = { selected: boolean; remote: string; track: boolean }
+const id = (ref: GitRepositoryRef) => `${ref.kind}:${ref.name}`
+export function GitRepositoryDialog({ root, mode, onClose, onChanged }: { root: string; mode: 'push' | 'branches'; onClose: () => void; onChanged: () => void }) {
+  const t = useT(), busy = useGit(state => Boolean(state.busy))
+  const [snapshot, setSnapshot] = useState<GitRepositoryRefs | null>(null), [remote, setRemote] = useState(''), [loading, setLoading] = useState(true), [running, setRunning] = useState(false)
+  const [tab, setTab] = useState<'create' | 'delete'>('create'), [name, setName] = useState(''), [checkout, setCheckout] = useState(true)
+  const [drafts, setDrafts] = useState<Record<string, Draft>>({}), [selected, setSelected] = useState<Set<string>>(new Set()), [tags, setTags] = useState(false), [force, setForce] = useState(false)
+  const [search, setSearch] = useState(''), [viewport, setViewport] = useState({ top: 0, height: 240 })
+  const [menu, setMenu] = useState<{ x: number; y: number; branch: GitRepositoryRef } | null>(null)
+  const request = useRef(''), list = useRef<HTMLDivElement>(null)
+  const title = t(mode === 'push' ? 'git.push' : 'git.graph.branchLabel'), locked = running || busy
+  const load = useCallback(async () => {
+    if (request.current) void api.gitCancelRead(request.current).catch(() => {})
+    const token = `repo-refs:${crypto.randomUUID()}`; request.current = token; setLoading(true)
+    try { const value = await api.gitRepositoryRefs(root, token); if (request.current === token) { setSnapshot(value); setRemote(current => value.remotes.some(item => item.name === current) ? current : value.remotes.find(item => item.name === 'origin')?.name ?? value.remotes[0]?.name ?? '') } }
+    catch (error) { if (request.current === token && errorCode(error) !== 'git.readCancelled') reportGitError(error, root, title) }
+    finally { if (request.current === token) { request.current = ''; setLoading(false) } }
+  }, [root, title])
+  useEffect(() => { void load(); return () => { if (request.current) { void api.gitCancelRead(request.current).catch(() => {}); request.current = '' } } }, [load])
+  useEffect(() => {
+    if (!snapshot) return
+    const next: Record<string, Draft> = {}
+    for (const ref of snapshot.refs.filter(ref => ref.kind === 'local')) {
+      const upstream = ref.upstream.startsWith(`${remote}/`) ? ref.upstream.slice(remote.length + 1) : ''
+      next[ref.name] = { selected: ref.name === snapshot.current, remote: upstream || ref.name, track: Boolean(upstream) }
+    }
+    setDrafts(next)
+    setSelected(current => new Set([...current].filter(key => snapshot.refs.some(ref => id(ref) === key))))
+  }, [snapshot, remote])
+  useEffect(() => { const node = list.current; if (!node) return; const observer = new ResizeObserver(() => setViewport(current => ({ ...current, height: node.clientHeight }))); observer.observe(node); return () => observer.disconnect() }, [mode, tab, loading])
+  useEffect(() => { if (list.current) list.current.scrollTop = 0; setViewport(current => ({ ...current, top: 0 })) }, [search, tab])
+  useEffect(() => { const key = (event: KeyboardEvent) => { if (event.key === 'Escape' && !locked && !useUi.getState().confirmReq && !document.querySelector('[data-context-menu]')) { event.preventDefault(); event.stopImmediatePropagation(); onClose() } }; window.addEventListener('keydown', key, true); return () => window.removeEventListener('keydown', key, true) }, [locked, onClose])
+  const refs = useMemo(() => (snapshot?.refs ?? []).filter(ref => (mode !== 'push' || ref.kind === 'local') && ref.name.toLowerCase().includes(search.toLowerCase())), [snapshot, mode, search])
+  const eligible = (ref: GitRepositoryRef) => !(ref.kind === 'local' && ref.name === snapshot?.current)
+  const all = refs.length > 0 && refs.every(ref => mode === 'push' ? drafts[ref.name]?.selected : !eligible(ref) || selected.has(id(ref)))
+  const update = (ref: GitRepositoryRef, change: Partial<Draft>) => setDrafts(current => ({ ...current, [ref.name]: { ...current[ref.name], ...change } }))
+  const selection = snapshot?.refs.filter(ref => mode === 'push' ? drafts[ref.name]?.selected : selected.has(id(ref))) ?? []
+  const submit = async () => {
+    if (!snapshot || locked || loading) return
+    if (mode === 'push') {
+      if (force && !await useUi.getState().confirm({ title: t('git.forcePush'), message: t('git.repo.forcePushConfirm'), danger: true })) return
+      setRunning(true)
+      const ok = await branchMutation(root, 'push', async () => {
+        const result = await api.gitPushSelection(root, { remote, expectedUrl: snapshot.remotes.find(item => item.name === remote)?.url ?? '', branches: selection.map(ref => ({ local: ref.name, remote: drafts[ref.name].remote.trim(), sha: ref.sha, remoteSha: snapshot.refs.find(other => other.kind === 'remote' && other.name === `${remote}/${drafts[ref.name].remote.trim()}`)?.sha ?? null, track: drafts[ref.name].track })), tags, force, tagSnapshot: snapshot.tagSnapshot })
+        if (result.trackingError) reportGitError(result.trackingError, root, t('git.repo.trackingFailed'))
+        else if (result.output.trim()) useUi.getState().toast(result.output, 'success')
+      })
+      setRunning(false); onChanged(); if (ok) onClose()
+    } else if (tab === 'create') {
+      setRunning(true)
+      const ok = await branchMutation(root, 'branch', () => api.gitHistoryAction(root, { action: 'branch', sha: snapshot.head, expectedHead: snapshot.head, name: name.trim(), checkout }), checkout)
+      setRunning(false); onChanged(); if (ok) onClose()
+    } else {
+      if (!await useUi.getState().confirm({ title: t('git.repo.deleteBranches'), message: t('git.repo.deleteConfirm', { count: selection.length, names: selection.slice(0, 20).map(ref => ref.name).join('\n') }), danger: true })) return
+      setRunning(true)
+      let failure = false
+      const ok = await branchMutation(root, 'delete-branches', async () => {
+        const result = await api.gitDeleteSelection(root, selection, force)
+        setSelected(current => new Set([...current].filter(key => !result.completed.includes(key))))
+        if (result.error) { failure = true; reportGitError(result.error, root, title) }
+      })
+      setRunning(false); onChanged(); if (ok && !failure) onClose(); else void load()
+    }
+  }
+  const start = Math.max(0, Math.floor(viewport.top / 28) - 6), end = Math.min(refs.length, Math.ceil((viewport.top + viewport.height) / 28) + 6)
+  const url = snapshot?.remotes.find(item => item.name === remote)?.url.replace(/(https?:\/\/)[^/]*@/, '$1') ?? ''
+  return <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/35 p-5" data-shortcut-dialog>
+    <div role="dialog" aria-modal="true" aria-label={title} className="flex h-[580px] max-h-[88vh] w-[760px] max-w-full flex-col overflow-hidden rounded-popup border border-line bg-panel shadow-popup">
+      <div className="flex shrink-0 items-center border-b border-line px-4 py-3"><h2 className="flex-1 font-semibold">{title}</h2><button className="rounded p-1 hover:bg-hover" disabled={locked} onClick={onClose} aria-label={t('common.close')}><Icon name="close" size={14} /></button></div>
+      {mode === 'branches' ? <div className="flex justify-center border-b border-line px-4 py-2"><SettingsChoices value={tab} options={[{ value: 'create', label: t('git.repo.newBranch') }, { value: 'delete', label: t('git.repo.deleteBranches') }]} onChange={value => { setTab(value); setForce(false) }} label={t('git.graph.branchLabel')} disabled={locked} /></div> : null}
+      {loading ? <p className="p-4 text-xs text-muted">{t('diff.loading')}</p> : mode === 'branches' && tab === 'create' ? <div className="flex-1 space-y-4 overflow-auto p-4 text-sm">
+        <label className="block text-xs text-muted">{t('git.repo.currentBranch')}<p className="mt-1 rounded border border-line bg-bg px-2 py-2 text-fg">{snapshot?.current || snapshot?.head.slice(0, 8)}</p></label>
+        <label className="block text-xs text-muted">{t('git.graph.branchName')}<input autoFocus value={name} disabled={locked} onChange={event => setName(event.target.value)} className={`${settingsInput} mt-1`} /></label>
+        <label className="flex items-center gap-2"><Checkbox label={t('git.checkoutNewBranch')} checked={checkout} disabled={locked} onChange={setCheckout} />{t('git.checkoutNewBranch')}</label>
+      </div> : <div className="flex min-h-0 flex-1 flex-col gap-3 p-4">
+        {mode === 'push' ? <div className="flex shrink-0 items-center gap-2"><Picker label={t('git.repo.pushTo')} value={remote} onPick={setRemote} disabled={locked} options={(snapshot?.remotes ?? []).map(item => ({ id: item.name, label: item.name }))} /><span className="min-w-0 flex-1 truncate text-xs text-muted" title={url}>{url}</span></div> : null}
+        {mode === 'push' && !snapshot?.remotes.length ? <p className="text-xs text-muted">{t('error.git.noRemote')}</p> : null}
+        <input className={settingsInput} value={search} aria-label={t('branch.searchPlaceholder')} placeholder={t('branch.searchPlaceholder')} disabled={locked} onChange={event => setSearch(event.target.value)} />
+        <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded border border-line">
+          <div className={`grid h-8 shrink-0 items-center gap-2 border-b border-line bg-panel-alt px-2 text-xs font-semibold text-muted ${mode === 'push' ? 'grid-cols-[22px_minmax(0,1fr)_minmax(0,1fr)_48px]' : 'grid-cols-[22px_minmax(0,1fr)_80px]'}`}><Checkbox label={t('git.repo.selectAll')} checked={all} disabled={locked || !refs.length} onChange={checked => mode === 'push' ? setDrafts(current => { const next = { ...current }; for (const ref of refs) next[ref.name] = { ...next[ref.name], selected: checked }; return next }) : setSelected(current => { const next = new Set(current); for (const ref of refs.filter(eligible)) { if (checked) next.add(id(ref)); else next.delete(id(ref)) }; return next })} /><span>{t(mode === 'push' ? 'git.repo.localBranch' : 'git.graph.branchName')}</span><span>{t(mode === 'push' ? 'git.repo.remoteBranch' : 'git.repo.type')}</span>{mode === 'push' ? <span>{t('git.repo.track')}</span> : null}</div>
+          <div ref={list} className="min-h-0 flex-1 overflow-auto" onScroll={event => { const top = event.currentTarget.scrollTop; setViewport(current => ({ ...current, top })) }}><div className="relative" style={{ height: refs.length * 28 }}><div className="absolute inset-x-0" style={{ top: start * 28 }}>{refs.slice(start, end).map(ref => <div key={id(ref)} onContextMenu={event => { event.preventDefault(); setMenu({ x: event.clientX, y: event.clientY, branch: ref }) }} className={`grid h-7 items-center gap-2 px-2 text-xs hover:bg-hover ${mode === 'push' ? 'grid-cols-[22px_minmax(0,1fr)_minmax(0,1fr)_48px]' : 'grid-cols-[22px_minmax(0,1fr)_80px]'}`}>
+            <Checkbox label={ref.name} checked={mode === 'push' ? drafts[ref.name]?.selected ?? false : selected.has(id(ref))} disabled={locked || mode === 'branches' && !eligible(ref)} onChange={checked => mode === 'push' ? update(ref, { selected: checked }) : setSelected(current => { const next = new Set(current); if (checked) next.add(id(ref)); else next.delete(id(ref)); return next })} />
+            <span className="truncate" title={ref.name}>{ref.name}</span>{mode === 'push' ? <><input className={settingsInput.replace('h-8', 'h-6').replace('text-sm', 'text-xs')} value={drafts[ref.name]?.remote ?? ref.name} aria-label={t('git.repo.destination', { branch: ref.name })} disabled={locked} onChange={event => update(ref, { remote: event.target.value })} /><Checkbox label={t('git.repo.trackBranch', { branch: ref.name })} checked={drafts[ref.name]?.track ?? false} disabled={locked} onChange={checked => update(ref, { track: checked })} /></> : <span className="text-muted">{t(ref.kind === 'local' ? 'branch.local' : 'branch.remote')}</span>}
+          </div>)}</div></div></div>
+        </div>
+        {mode === 'push' ? <label className="flex items-center gap-2 text-xs"><Checkbox checked={tags} disabled={locked} label={t('git.repo.pushTags')} onChange={setTags} />{t('git.repo.pushTags')}</label> : null}
+        <label className="flex items-center gap-2 text-xs"><Checkbox checked={force} disabled={locked} label={t(mode === 'push' ? 'git.forcePush' : 'git.repo.forceDelete')} onChange={setForce} />{t(mode === 'push' ? 'git.forcePush' : 'git.repo.forceDelete')}</label>
+      </div>}
+      <div className="flex shrink-0 justify-end gap-2 border-t border-line px-4 py-3"><button className={settingsButton} disabled={locked} onClick={onClose}>{t('common.cancel')}</button><button className={`${settingsButton} ${tab === 'delete' && mode === 'branches' ? 'text-danger' : 'bg-accent text-accent-fg'}`} disabled={locked || loading || !snapshot || (mode === 'push' ? !remote || !selection.length && !tags || selection.some(ref => !drafts[ref.name]?.remote.trim()) : tab === 'create' ? !name.trim() || !snapshot.head : !selection.length)} onClick={() => void submit()}>{t(mode === 'push' ? 'git.push' : tab === 'create' ? 'git.repo.newBranch' : 'git.repo.deleteBranches')}</button></div>
+    </div>
+    {menu ? <ContextMenu {...menu} items={[{ label: t('git.copyBranchName'), onClick: () => void copyText(menu.branch.name, t('git.copyBranchName')) }]} onClose={() => setMenu(null)} /> : null}
+  </div>
+}

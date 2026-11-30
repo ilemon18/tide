@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react'
 import type { EditorState } from '@codemirror/state'
 import { EditorView } from '@codemirror/view'
 import {
@@ -14,6 +14,7 @@ import { useWorkspace } from '../store/workspace'
 import { errorText } from '../lib/ipc'
 import { useBlame } from '../store/blame'
 import { useCommitHover } from '../store/commitHover'
+const GitGraphView = lazy(() => import('./GitGraphView'))
 import {
   applyBlameToView,
   getEditorState,
@@ -631,6 +632,7 @@ export function EditorHost({ groupId }: { groupId: TabGroupId }) {
           <ImageView tab={activeTab} svgText={svgText} />
         ) : null}
         {activeTab?.kind === 'diff' ? <DiffView tab={activeTab} /> : null}
+        {activeTab?.kind === 'git-graph' ? <Suspense fallback={null}><GitGraphView root={activeTab.root} /></Suspense> : null}
         {editorMenu && activeTab?.kind === 'file' && !activeTab.preview ? (
           <EditorContextMenu
             x={editorMenu.x}

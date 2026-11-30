@@ -1,6 +1,6 @@
 import type { ShortcutOverrides } from './shortcuts'
 import { invoke } from '@tauri-apps/api/core'
-import type { Locale } from '../i18n/types'
+import type { GitLocale, Locale } from '../i18n/types'
 import { hasMessage, t } from '../i18n'
 
 export type WorkspaceInfo = { root: string; name: string; isGitRepo: boolean }
@@ -104,6 +104,35 @@ export type GitCommitResult = { output: string; historyError: CodedError | null 
 export type GitCommitHistory = { messages: string[]; usedTemplates?: string[]; limit: number }
 export type GitCommitOptions = { amend?: boolean; skipHooks?: boolean; identity?: GitIdentity | null; resetAuthor?: boolean }
 export type GitBranchTarget = { name: string; kind: 'local' | 'remote' }
+export type GitGraphRef = { name: string; kind: 'local' | 'remote' | 'tag'; sha: string }
+export type GitGraphCommit = { sha: string; parents: string[]; subject: string; author: string; email: string; time: number }
+export type GitGraphQuery = { scope: 'all' | 'local' | 'current' | 'branch'; branch?: string | null; total?: number | null; remote: boolean; ascending: boolean; search: string;
+  offset: number; limit: number; snapshot: string | null; light: boolean }
+export type GitGraphPage = { commits: GitGraphCommit[]; refs: GitGraphRef[]; head: string; branch: string;
+  snapshot: string; offset: number; hasMore: boolean; branches: string[]; total: number | null }
+export type GitGraphDetail = GitGraphCommit & { body: string; authorTime: number }
+export type GitGraphFiles = { files: GitFile[]; hasMore: boolean }
+export type GitFileBlame = { lines: string[]; ranges: BlameRange[]; truncated: boolean }
+export type GitHistoryAction = { action: 'checkout' | 'checkout-as' | 'return' | 'tag' | 'reset' | 'recover' | 'rebase' | 'revert' | 'cherry-pick' | 'merge' | 'branch';
+  sha: string; expectedHead: string; name?: string; checkout?: boolean; source?: { name: string; kind: 'local' | 'remote' }; noCommit?: boolean; includeSource?: boolean; mode?: 'soft' | 'mixed' | 'hard'; mainline?: number; identity?: GitIdentity | null }
+export type GitResetReturnPreview = { branch: string; head: string; target: string; fingerprint: string }
+export type GitRepositoryRef = { name: string; kind: 'local' | 'remote'; sha: string; upstream: string }
+export type GitTag = { name: string; sha: string; commit: string }
+export type GitAction = { id: string; name: string; command: string }
+export type GitActions = { revision: string; actions: GitAction[] }
+export type GitRepositoryRefs = { head: string; current: string; refs: GitRepositoryRef[]; remotes: GitRemote[]; tagSnapshot: string }
+export type GitPushSelection = { remote: string; expectedUrl: string; branches: { local: string; remote: string; sha: string; remoteSha: string | null; track: boolean }[]; tags: boolean; tagSnapshot: string; force: boolean }
+export type GitRebaseEntry = { sha: string; subject: string; parents: string[]; time: number;
+  action: 'pick' | 'edit' | 'reword' | 'squash' | 'drop'; message: string | null; segment: number }
+export type GitRebasePlan = { root: string; gitdir: string; head: string; branch: string; base: string; entries: GitRebaseEntry[]; order: string[] }
+export type GitLock = { path: string; fingerprint: string; ageSeconds: number; eligible: boolean }
+export type GitConfigEntry = { key: string; value: string }
+export type GitGlobalConfiguration = { options: Record<string, string>; aliases: GitConfigEntry[]; rewrites: GitConfigEntry[];
+  helpers: string[]; systemLongpaths: string }
+export type GitAuthentication = { discoveryLimited?: boolean; helpers: string[]; globalHelpers: string[]; accounts: { url: string; host: string; username: string; stored: boolean; status: 'saved' | 'missing' | 'unavailable' }[] }
+export type GitSshPaths = { keyPath: string; configPath: string }
+export type GitSshCommand = { command: string; paths: GitSshPaths | null }
+export type GitSshInfo = { global: GitSshCommand; effectiveCommand: string; environmentOverride: boolean; configPath: string; keys: string[]; hosts: Record<string, string>[] }
 export type GitBranchDeleteResult = { localDeleted: boolean; remoteDeleted: boolean; error: CodedError | null }
 
 export type GitUndoResult = {
@@ -150,6 +179,8 @@ export type Settings = {
   themeLight: string
   /** Night palette id, painted in dark mode */
   themeDark: string
+  /** Git interface language; independent of the rest of the app and English by default. */
+  gitLocale: GitLocale
   /** File icon set: material | minimal | none */
   iconTheme: string
   /** Code/terminal font */
@@ -162,6 +193,8 @@ export type Settings = {
   /** UI font size; sidebar, panels and status bar scale with it */
   uiFontSize: number
   fontSize: number
+  gitDiffPreviewBytes: number
+  gitDiffPreviewLines: number
   commitMessageTemplates: string[]
   terminalFontSize: number
   terminalFontWeight: number
@@ -645,6 +678,45 @@ export type AgentChatListPage = {
 export type LiveInfo = { id: string; root: string; rel: string; port: number; url: string }
 
 export const api = {
+  gitGlobalConfiguration: (requestId: string) => invoke<GitGlobalConfiguration>('git_global_configuration', { requestId }),
+  gitEditGlobalEntry: (key: string, value: string, remove = false) => invoke<void>('git_edit_global_entry', { key, value, remove }),
+  gitGlobalOptions: () => invoke<Record<string, string>>('git_global_options'),
+  gitGlobalIdentity: () => invoke<GitIdentity>('git_global_identity'),
+  gitSetGlobalOption: (key: string, value: string, scope: 'global' | 'system' = 'global') => invoke<void>('git_set_global_option', { key, value, scope }),
+  gitAuthentication: (root: string | null, requestId: string) => invoke<GitAuthentication>('git_authentication', { root, requestId }),
+  gitSaveCredential: (root: string | null, change: { url: string; username: string; password: string | null; remove: boolean }) => invoke<void>('git_save_credential', { root, change }),
+  gitTestCredential: (root: string | null, requestId: string, change: { url: string; username: string; password: string | null; remove: boolean }) => invoke<void>('git_test_credential', { root, requestId, change }),
+  gitSshInfo: (root: string | null, requestId: string) => invoke<GitSshInfo>('git_ssh_info', { root, requestId }),
+  gitSetSshPaths: (paths: GitSshPaths, expectedCommand: string) => invoke<void>('git_set_ssh_paths', { paths, expectedCommand }),
+  gitDiagnose: (root: string) => invoke<GitLock[]>('git_diagnose', { root }),
+  gitRemoveStaleLocks: (root: string, selected: GitLock[], confirmed: boolean) => invoke<string[]>('git_remove_stale_locks', { root, selected, confirmed }),
+  gitMenuUpdate: (state: { hasRoot: boolean; busy: boolean; operation: boolean; canSkip: boolean; conflicts: number; labels: Record<string, string> }) => invoke<void>('git_menu_update', { state }),
+  gitApplyLines: (root: string, rel: string, staged: boolean, action: 'stage' | 'unstage' | 'discard', expectedPatch: string, selected: { oldLine: number | null; newLine: number | null }[]) => invoke<void>('git_apply_lines', { root, rel, staged, action, expectedPatch, selected }),
+  gitGraphPage: (root: string, requestId: string, query: GitGraphQuery) => invoke<GitGraphPage>('git_graph_page', { root, requestId, query }),
+  gitGraphDetail: (root: string, requestId: string, sha: string) => invoke<GitGraphDetail>('git_graph_detail', { root, requestId, sha }),
+  gitGraphFiles: (root: string, requestId: string, sha: string, parent: string | null, offset: number, limit: number) => invoke<GitGraphFiles>('git_graph_files', { root, requestId, sha, parent, offset, limit }),
+  gitGraphDiff: (root: string, requestId: string, sha: string, parent: string | null, rel: string) => invoke<{ patch: string; binary: boolean; truncated: boolean }>('git_graph_diff', { root, requestId, sha, parent, rel }),
+  gitGraphBlame: (root: string, requestId: string, sha: string | null, rel: string, light: boolean, staged = false) => invoke<GitFileBlame>('git_graph_blame', { root, requestId, sha, rel, light, staged }),
+  gitCancelRead: (requestId: string) => invoke<void>('git_cancel_read', { requestId }),
+  gitHistoryAction: (root: string, request: GitHistoryAction) => invoke<string>('git_history_action', { root, request }),
+  gitCheckoutBranches: (root: string, sha: string) => invoke<string[]>('git_checkout_branches', { root, sha }),
+  gitReturnPreview: (root: string, returnBranch: string | null) => invoke<GitResetReturnPreview>('git_return_preview', { root, returnBranch }),
+  gitResetReturn: (root: string, preview: GitResetReturnPreview) => invoke<string>('git_reset_return', { root, preview }),
+  gitRepositoryRefs: (root: string, requestId: string) => invoke<GitRepositoryRefs>('git_repository_refs', { root, requestId }),
+  gitActions: () => invoke<GitActions>('git_actions'),
+  gitSaveActions: (actions: GitAction[], revision: string) => invoke<GitActions>('git_save_actions', { actions, revision }),
+  gitTagPage: (root: string, requestId: string, offset: number, limit: number, search: string, light: boolean) => invoke<{ tags: GitTag[]; hasMore: boolean }>('git_tag_page', { root, requestId, offset, limit, search, light }),
+  gitCreateTag: (root: string, name: string, target: string, remote: string | null, expectedHead: string) => invoke<{ tag: GitTag; pushError: CodedError | null }>('git_create_tag', { root, name, target, remote, expectedHead }),
+  gitDeleteTags: (root: string, tags: GitTag[]) => invoke<void>('git_delete_tags', { root, tags }),
+  gitTagAction: (root: string, tag: GitTag, action: 'checkout' | 'push', remote: string | null, expectedHead: string) => invoke<string>('git_tag_action', { root, tag, action, remote, expectedHead }),
+  gitStashAction: (root: string, sha: string, action: 'apply' | 'delete') => invoke<string>('git_stash_action', { root, sha, action }),
+  gitPushSelection: (root: string, request: GitPushSelection) => invoke<{ output: string; trackingError: CodedError | null }>('git_push_selection', { root, request }),
+  gitDeleteSelection: (root: string, targets: GitRepositoryRef[], force: boolean) => invoke<{ completed: string[]; error: CodedError | null }>('git_delete_selection', { root, targets, force }),
+  gitOpenDirectory: (root: string) => invoke<void>('git_open_directory', { root }),
+  gitOpenTerminal: (root: string) => invoke<void>('git_open_terminal', { root }),
+  gitRebaseMessage: (root: string, requestId: string, sha: string) => invoke<string>('git_rebase_message', { root, requestId, sha }),
+  gitRebasePlan: (root: string, sha: string, limit: number) => invoke<GitRebasePlan>('git_rebase_plan', { root, sha, limit }),
+  gitExecuteRebase: (root: string, plan: GitRebasePlan) => invoke<string>('git_execute_rebase', { root, plan }),
   liveStart: (root: string, rel: string) => invoke<LiveInfo>('live_start', { root, rel }),
   liveList: () => invoke<LiveInfo[]>('live_list'),
   liveStop: (id: string) => invoke<void>('live_stop', { id }),
@@ -684,11 +756,13 @@ export const api = {
   gitDiff: (root: string, rel: string, staged: boolean) =>
     invoke<string>('git_diff', { root, rel, staged }),
   /** For side-by-side diff: patch with the whole file as context */
-  gitDiffFull: (root: string, rel: string, staged: boolean) =>
+  gitDiffFull: (root: string, rel: string, staged: boolean, againstHead = false, preview = false) =>
     invoke<{ patch: string; binary: boolean; truncated: boolean }>('git_diff_full', {
       root,
       rel,
       staged,
+      againstHead,
+      preview,
     }),
   gitStage: (root: string, paths: string[]) => invoke<void>('git_stage', { root, paths }),
   gitUnstage: (root: string, paths: string[]) => invoke<void>('git_unstage', { root, paths }),
@@ -724,7 +798,7 @@ export const api = {
   /** Undo the last commit (soft reset); returns that commit's message and, when available, fresh status */
   gitUndoCommit: (root: string) => invoke<GitUndoResult>('git_undo_commit', { root }),
   /** Stash tracked index + worktree changes; untracked files stay in place */
-  gitStash: (root: string, message?: string, identity?: GitIdentity | null) => invoke<string>('git_stash', { root, message, identity }),
+  gitStash: (root: string, message?: string, identity?: GitIdentity | null, keepIndex = false) => invoke<string>('git_stash', { root, message, identity, keepIndex }),
   /** Pop the latest stash; a conflict returns raw git output after partially applying it */
   gitStashPop: (root: string, sha?: string) => invoke<string>('git_stash_pop', { root, sha }),
   /** Number of stash entries, asked only when the more-actions menu opens */
@@ -814,7 +888,7 @@ export const api = {
 
   // ---- Project tasks ----
   taskList: (root: string) => invoke<TaskDefinition[]>('task_list', { root }),
-  taskRun: (root: string, id: string, command: string, cwd = '') => invoke<void>('task_run', { root, id, command, cwd }),
+  taskRun: (root: string, id: string, command: string, cwd = '', gitAction = false) => invoke<void>('task_run', { root, id, command, cwd, gitAction }),
   taskStop: (id: string) => invoke<void>('task_stop', { id }),
 
   // ---- Settings ----

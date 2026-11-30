@@ -4,7 +4,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-libra
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { useGit, DEFAULT_GIT_PREFERENCES } from '../store/git'
 
-const { api, workspace, ui, tabs } = vi.hoisted(() => ({
+const { api, workspace, ui, tabs, settings } = vi.hoisted(() => ({
   api: {
     gitPreferences: vi.fn(),
     gitSetPreferences: vi.fn(), gitProjectPreferences: vi.fn(), gitSetProjectPreferences: vi.fn(),
@@ -19,6 +19,7 @@ const { api, workspace, ui, tabs } = vi.hoisted(() => ({
   workspace: { roots: [{ id: '/repo', name: 'Repo', isGitRepo: true }], activeRootId: '/repo' },
   ui: { toast: vi.fn(), confirm: vi.fn(), confirmReq: null },
   tabs: { openExternalFile: vi.fn() },
+  settings: { gitLocale: 'en' as string, patch: vi.fn() },
 }))
 vi.mock('../lib/ipc', () => ({ api, errorText: (error: unknown) => String(error) }))
 vi.mock('../store/workspace', () => ({
@@ -28,13 +29,25 @@ vi.mock('../store/workspace', () => ({
 }))
 vi.mock('../store/ui', () => ({ useUi: { getState: () => ui } }))
 vi.mock('../store/tabs', () => ({ useTabs: { getState: () => tabs } }))
+vi.mock('../store/settings', () => ({
+  useSettings: Object.assign((select: (state: typeof settings) => unknown) => select(settings), {
+    getState: () => settings,
+  }),
+}))
 vi.mock('../lib/actions', () => ({ openRemoteRepository: vi.fn() }))
-vi.mock('../i18n', () => ({ useT: () => (key: string) => key, englishText: (key: string) => 'English ' + key, t: (key: string) => key }))
+vi.mock('../i18n', () => ({
+  GIT_LOCALES: ['en', 'zh-CN', 'ru', 'fr'],
+  GIT_LOCALE_LABELS: { en: 'English', 'zh-CN': 'Chinese', ru: 'Russian', fr: 'French' },
+  useT: () => (key: string) => key,
+  t: (key: string) => key,
+}))
 vi.mock('./Icon', () => ({ Icon: () => null }))
+vi.mock('./GitPreviewSettings', () => ({ GitPreviewSettings: () => null }))
 import { GitSettings } from './GitSettings'
 
 beforeEach(() => {
   vi.clearAllMocks()
+  settings.gitLocale = 'en'
   useGit.getState().reset()
   useGit.setState({ preferences: DEFAULT_GIT_PREFERENCES, temporaryIdentity: null })
   api.gitPreferences.mockResolvedValue({ ...DEFAULT_GIT_PREFERENCES, mergeLog: false })
@@ -86,6 +99,15 @@ it('edits the actual project config path through the file editor', async () => {
   fireEvent.click(screen.getAllByRole('button', { name: 'common.edit' })[1])
   await waitFor(() => expect(tabs.openExternalFile).toHaveBeenCalledWith('/repo/.git/config'))
   expect(close).toHaveBeenCalled()
+})
+
+it('keeps the Git interface language independent and defaults it to English', () => {
+  render(<GitSettings root="/repo" onClose={vi.fn()} />)
+  const language = screen.getByRole('combobox', { name: 'git.language.label' }) as HTMLSelectElement
+  expect(language.value).toBe('en')
+  expect([...language.options].map(option => option.value)).toEqual(['en', 'zh-CN', 'ru', 'fr'])
+  fireEvent.change(language, { target: { value: 'fr' } })
+  expect(settings.patch).toHaveBeenCalledExactlyOnceWith({ gitLocale: 'fr' })
 })
 
 it('keeps an edited identity draft when a background configuration refresh arrives', async () => {

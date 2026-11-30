@@ -61,7 +61,8 @@ excludes it.
 
 ## Tabs and panes
 
-- Kinds: file/diff/image/welcome/settings/untitled/chat; `external` flags file/image. Diff/image have no
+- Activity-bar Project activates the newest ordinary file tab in the active project; comparison/diff tabs are skipped. Activity-bar Source Control opens or activates that project's single lazy Git graph tab.
+- Kinds: file/diff/image/welcome/settings/untitled/chat/git-graph; `external` flags file/image. Diff/image/git-graph have no
   EditorState; welcome/settings are rootless. Chat history: [agent-storage.md](./agent-storage.md).
 - Each pane has one clean, unpinned temporary tab; edits/pin/drag/split/preserve promote it. Replacement skips
   `closedTabs`; caches release only without pane references. Final-tab close collapses its split; close all

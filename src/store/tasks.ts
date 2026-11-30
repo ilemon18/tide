@@ -16,6 +16,8 @@ export type TaskExecution = {
   output: string
   status: 'starting' | 'running' | 'success' | 'failed' | 'stopped'
   code: number | null
+  /** Set only after native completion; stopping the UI must not release a Git lock early. */
+  reaped?: boolean
 }
 
 type TaskStore = {
@@ -25,7 +27,7 @@ type TaskStore = {
   activeId: string | null
   problems: Record<string, Problem[]>
   load: (root: string, force?: boolean) => Promise<void>
-  run: (root: string, task: TaskDefinition) => Promise<void>
+  run: (root: string, task: TaskDefinition) => Promise<string>
   stop: (id: string) => Promise<void>
   select: (id: string) => void
   clearProblems: (root: string) => void
@@ -57,7 +59,7 @@ export function setupTaskEvents(): Promise<void> {
 }
 
 function active(execution: TaskExecution): boolean {
-  return execution.status === 'starting' || execution.status === 'running'
+  return execution.reaped === false || execution.status === 'starting' || execution.status === 'running'
 }
 
 function trimHistory(executions: Record<string, TaskExecution>): Record<string, TaskExecution> {
@@ -87,19 +89,21 @@ export const useTaskStore = create<TaskStore>((set, get) => ({
   },
   run: async (root, task) => {
     const existing = Object.values(get().executions).find(execution => execution.root === root && execution.taskId === task.id && active(execution))
-    if (existing) { set({ activeId: existing.id }); return }
+    if (existing) { set({ activeId: existing.id }); return existing.id }
     const id = crypto.randomUUID()
-    const execution: TaskExecution = { id, root, taskId: task.id, label: task.label, command: task.command, cwd: task.cwd ?? '', output: '', status: 'starting', code: null }
+    const execution: TaskExecution = { id, root, taskId: task.id, label: task.label, command: task.command, cwd: task.cwd ?? '', output: '', status: 'starting', code: null, reaped: false }
     set(state => ({ executions: trimHistory({ ...state.executions, [id]: execution }), activeId: id, problems: { ...state.problems, [root]: (state.problems[root] ?? []).filter(problem => problem.taskId !== task.id) } }))
     try {
       await setupTaskEvents()
-      if (!get().executions[id] || get().executions[id].status === 'stopped') return
+      if (!get().executions[id] || get().executions[id].status === 'stopped') { get().finish(id, null, false); return id }
       // The client id and execution exist before native output/exit can arrive, even for instant tasks.
-      await api.taskRun(root, id, task.command, task.cwd ?? '')
+      if (task.source === 'Git') await api.taskRun(root, id, task.command, task.cwd ?? '', true)
+      else await api.taskRun(root, id, task.command, task.cwd ?? '')
       const current = get().executions[id]
-      if (!current) { await api.taskStop(id); return }
-      if (current.status === 'stopped') { await api.taskStop(id); return }
+      if (!current) { await api.taskStop(id); return id }
+      if (current.status === 'stopped') { await api.taskStop(id); return id }
       if (current.status === 'starting') set(state => ({ executions: { ...state.executions, [id]: { ...current, status: 'running' } } }))
+      return id
     } catch (error) {
       get().finish(id, null, false)
       throw error
@@ -107,7 +111,7 @@ export const useTaskStore = create<TaskStore>((set, get) => ({
   },
   stop: async (id) => {
     const execution = get().executions[id]
-    if (!execution || !active(execution)) return
+    if (!execution || !active(execution) || execution.status === 'stopped') return
     // Reserve the stopped state before native exit arrives. A failed stop restores the live state.
     set(state => ({ executions: { ...state.executions, [id]: { ...execution, status: 'stopped' } } }))
     if (execution.status === 'starting') return
@@ -137,7 +141,7 @@ export const useTaskStore = create<TaskStore>((set, get) => ({
     const execution = get().executions[id]
     if (!execution) return
     const status = execution.status === 'stopped' ? 'stopped' : success ? 'success' : 'failed'
-    set(state => ({ executions: trimHistory({ ...state.executions, [id]: { ...execution, code, status } }) }))
+    set(state => ({ executions: trimHistory({ ...state.executions, [id]: { ...execution, code, status, reaped: true } }) }))
   },
   clearRoot: (root) => {
     loadRequests.delete(root)

@@ -1,10 +1,19 @@
 import { create } from 'zustand'
 import { en } from './messages/en'
 import type { Messages } from './types'
-import { DEFAULT_LOCALE, isLocale, type Locale, type MessageKey } from './types'
+import {
+  DEFAULT_GIT_LOCALE,
+  DEFAULT_LOCALE,
+  isGitLocale,
+  isLocale,
+  type GitLocale,
+  type GitMessages,
+  type Locale,
+  type MessageKey,
+} from './types'
 
-export { DEFAULT_LOCALE, LOCALES, LOCALE_ENGLISH_NAMES, LOCALE_LABELS, isLocale } from './types'
-export type { Locale, MessageKey } from './types'
+export { DEFAULT_GIT_LOCALE, GIT_LOCALE_LABELS, GIT_LOCALES, DEFAULT_LOCALE, LOCALES, LOCALE_ENGLISH_NAMES, LOCALE_LABELS, isGitLocale, isLocale } from './types'
+export type { GitLocale, Locale, MessageKey } from './types'
 
 export type TranslateParams = Record<string, string | number>
 export type TFunction = (key: MessageKey, params?: TranslateParams) => string
@@ -25,6 +34,12 @@ const CATALOG_LOADERS: Record<Exclude<Locale, 'en'>, () => Promise<{ default: Me
 }
 
 const pendingCatalogs = new Set<Locale>()
+const GIT_CATALOGS: Partial<Record<Exclude<GitLocale, 'en' | 'zh-CN'>, GitMessages>> = {}
+const pendingGitCatalogs = new Set<GitLocale>()
+const GIT_CATALOG_LOADERS: Record<Exclude<GitLocale, 'en' | 'zh-CN'>, () => Promise<GitMessages>> = {
+  ru: () => import('./git-messages/ru').then((m) => m.gitRu),
+  fr: () => import('./git-messages/fr').then((m) => m.gitFr),
+}
 
 /**
  * Fetch a catalog in the background. Until it lands, t() falls back to English; the notify re-renders
@@ -54,8 +69,9 @@ let nextVersion = 1
  * circular import (i18n is used by the settings store, the store layer and editor extensions).
  * The settings store pushes the locale in (applyLocale); this module only records and notifies.
  */
-const localeStore = create<{ locale: Locale; version: number }>(() => ({
+const localeStore = create<{ locale: Locale; gitLocale: GitLocale; version: number }>(() => ({
   locale: DEFAULT_LOCALE,
+  gitLocale: DEFAULT_GIT_LOCALE,
   version: 0,
 }))
 
@@ -63,6 +79,33 @@ const listeners = new Set<() => void>()
 
 export function currentLocale(): Locale {
   return localeStore.getState().locale
+}
+
+export function currentGitLocale(): GitLocale {
+  return localeStore.getState().gitLocale
+}
+
+function gitCatalog(locale: GitLocale): Partial<Record<MessageKey, string>> {
+  if (locale === 'en') return en
+  if (locale === 'zh-CN') return CATALOGS[locale] ?? en
+  return GIT_CATALOGS[locale] ?? en
+}
+
+function loadGitCatalog(locale: GitLocale) {
+  if (locale === 'en') return
+  if (locale === 'zh-CN') {
+    loadCatalog(locale)
+    return
+  }
+  if (GIT_CATALOGS[locale] || pendingGitCatalogs.has(locale)) return
+  pendingGitCatalogs.add(locale)
+  void GIT_CATALOG_LOADERS[locale]().then(catalog => {
+    GIT_CATALOGS[locale] = catalog
+    localeStore.setState({ version: nextVersion++ })
+    for (const listener of [...listeners]) listener()
+  }).catch(() => {
+    /* Keep English if a Git-only locale chunk is unavailable. */
+  }).finally(() => pendingGitCatalogs.delete(locale))
 }
 
 /** Apply a locale: store the value, sync `<html lang>` (affects line breaking, font fallback and screen readers), notify non-React subscribers. */
@@ -74,6 +117,16 @@ export function applyLocale(next: Locale): void {
   // Start fetching the catalog even when the locale did not change: a window restored into a stored
   // locale must not wait for a settings change before its strings exist.
   loadCatalog(normalized)
+  if (!changed) return
+  for (const listener of [...listeners]) listener()
+}
+
+/** Apply the Git-only language preference without changing the app language or document lang. */
+export function applyGitLocale(next: GitLocale): void {
+  const normalized = isGitLocale(next) ? next : DEFAULT_GIT_LOCALE
+  const changed = normalized !== currentGitLocale()
+  if (changed) localeStore.setState({ gitLocale: normalized, version: nextVersion++ })
+  loadGitCatalog(normalized)
   if (!changed) return
   for (const listener of [...listeners]) listener()
 }
@@ -108,13 +161,12 @@ const PLURAL_SEPARATOR = ' | '
 
 const pluralRules = new Map<string, Intl.PluralRules>()
 
-function pluralForm(forms: string[], count: number): string {
+function pluralForm(forms: string[], count: number, language: string = currentLocale()): string {
   if (forms.length === 1) return forms[0]
-  const locale = currentLocale()
-  let rules = pluralRules.get(locale)
+  let rules = pluralRules.get(language)
   if (!rules) {
-    rules = new Intl.PluralRules(locale)
-    pluralRules.set(locale, rules)
+    rules = new Intl.PluralRules(language)
+    pluralRules.set(language, rules)
   }
   // one / two / few / many: everything except singular falls back to the last form (enough for en/es/zh/ja)
   return rules.select(count) === 'one' ? forms[0] : forms[forms.length - 1]
@@ -134,12 +186,14 @@ function interpolate(template: string, params?: TranslateParams): string {
  * rules, otherwise the last form is used (usually the plural/generic one).
  */
 export function t(key: MessageKey, params?: TranslateParams): string {
-  const raw = (CATALOGS[currentLocale()] ?? en)[key] ?? en[key]
+  const gitKey = key.startsWith('git.')
+  const language = gitKey ? currentGitLocale() : currentLocale()
+  const raw = gitKey ? gitCatalog(currentGitLocale())[key] ?? en[key] : (CATALOGS[currentLocale()] ?? en)[key] ?? en[key]
   if (raw === undefined) return key
   if (!raw.includes(PLURAL_SEPARATOR)) return interpolate(raw, params)
   const forms = raw.split(PLURAL_SEPARATOR)
   const template =
-    typeof params?.count === 'number' ? pluralForm(forms, params.count) : forms[forms.length - 1]
+    typeof params?.count === 'number' ? pluralForm(forms, params.count, language) : forms[forms.length - 1]
   return interpolate(template, params)
 }
 
@@ -148,8 +202,10 @@ export function englishText(key: MessageKey): string { return en[key] }
 
 /** Explicit plural choice: `tp('status.unsaved', 3)`, clearer than relying on count being implicit */
 export function tp(key: MessageKey, count: number, params?: TranslateParams): string {
-  const raw = (CATALOGS[currentLocale()] ?? en)[key] ?? en[key] ?? key
-  return interpolate(pluralForm(raw.split(PLURAL_SEPARATOR), count), { count, ...params })
+  const gitKey = key.startsWith('git.')
+  const language = gitKey ? currentGitLocale() : currentLocale()
+  const raw = (gitKey ? gitCatalog(currentGitLocale()) : CATALOGS[currentLocale()] ?? en)[key] ?? en[key] ?? key
+  return interpolate(pluralForm(raw.split(PLURAL_SEPARATOR), count, language), { count, ...params })
 }
 
 /** Can an external string (e.g. a backend error code) be translated? If not, don't force it into t() */

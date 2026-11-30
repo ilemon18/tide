@@ -6,6 +6,7 @@ mod window_cursor;
 mod agent;
 mod commands;
 mod error;
+mod git_menu;
 mod i18n;
 mod paths;
 mod proc;
@@ -302,6 +303,12 @@ fn handle_second_instance(app: &tauri::AppHandle, argv: Vec<String>) {
 }
 
 fn main() {
+    if let Some(code) = commands::git_environment::credential_askpass() {
+        std::process::exit(code);
+    }
+    if let Some(code) = commands::git_graph_actions::editor_helper() {
+        std::process::exit(code);
+    }
     tauri::Builder::default()
         // Single instance must register first: a second launch (icon / CLI / file association)
         // is handed to the running process. Otherwise two processes keep separate grant and window
@@ -361,6 +368,33 @@ fn main() {
             commands::blame::git_blame,
             // Git
             commands::git::git_status,
+            commands::git_graph::git_graph_page,
+            commands::git_graph::git_graph_detail,
+            commands::git_graph::git_graph_files,
+            commands::git_graph::git_graph_diff,
+            commands::git_graph::git_graph_blame,
+            commands::git_graph::git_cancel_read,
+            commands::git_graph_actions::git_history_action,
+            commands::git_graph_actions::git_checkout_branches,
+            commands::git_graph_actions::git_return_preview,
+            commands::git_graph_actions::git_reset_return,
+            commands::git_graph_actions::git_rebase_plan,
+            commands::git_graph_actions::git_rebase_message,
+            commands::git_graph_actions::git_execute_rebase,
+            commands::git_lines::git_apply_lines,
+            commands::git_environment::git_global_options,
+            commands::git_environment::git_global_configuration,
+            commands::git_environment::git_edit_global_entry,
+            commands::git_environment::git_global_identity,
+            commands::git_environment::git_set_global_option,
+            commands::git_environment::git_authentication,
+            commands::git_environment::git_save_credential,
+            commands::git_environment::git_test_credential,
+            commands::git_environment::git_ssh_info,
+            commands::git_environment::git_set_ssh_paths,
+            commands::git_repair::git_diagnose,
+            commands::git_repair::git_remove_stale_locks,
+            git_menu::git_menu_update,
             commands::git::git_diff,
             commands::git::git_diff_full,
             commands::git::git_stage,
@@ -373,6 +407,15 @@ fn main() {
             commands::git_ui::git_last_message,
             commands::git_history::git_commit_history,
             commands::git_ui::git_force_push,
+            commands::git_ui::git_repository_refs,
+            commands::git_actions::git_actions,
+            commands::git_actions::git_save_actions,
+            commands::git_tags::git_tag_page,
+            commands::git_tags::git_create_tag,
+            commands::git_tags::git_delete_tags,
+            commands::git_tags::git_tag_action,
+            commands::git_ui::git_push_selection,
+            commands::git_ui::git_delete_selection,
             commands::git_ui::git_fetch_branch,
             commands::git_ui::git_rename_branch,
             commands::git_ui::git_delete_branch,
@@ -388,6 +431,8 @@ fn main() {
             commands::git_config::git_remove_remote,
             commands::git_config::git_set_identity,
             commands::project_tools::git_open_remote,
+            commands::project_tools::git_open_directory,
+            commands::project_tools::git_open_terminal,
             commands::project_tools::git_prepare_config,
             commands::project_tools::project_open_directory,
             commands::project_tools::project_open_terminal,
@@ -395,6 +440,7 @@ fn main() {
             commands::git::git_undo_commit,
             commands::git::git_stash,
             commands::git::git_stash_pop,
+            commands::git::git_stash_action,
             commands::git::git_stash_count,
             commands::git::git_reset_all,
             commands::git::git_pull,
@@ -492,6 +538,7 @@ fn main() {
                 state.live.stop_matching(Some(label), None);
                 state.kill_window_ptys(label);
                 state.kill_window_tasks(label);
+                commands::git_graph::cancel_matching(&state, label, None);
                 state.kill_window_agent_turns(label);
                 state.release_window(label);
             }
@@ -513,6 +560,7 @@ fn main() {
             }
             // Dock context menu (recent projects); setup runs on the main thread, right for AppKit
             dock_menu::install(app.handle());
+            git_menu::install(app.handle())?;
             Ok(())
         })
         .build(tauri::generate_context!())

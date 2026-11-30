@@ -196,7 +196,7 @@ export function CommitHoverCard() {
       ) : null}
 
       {showNoChange ? (
-        <div className="px-1 text-2xs text-muted">{t('commit.noChangeOnLine')}</div>
+        <div className="px-1 text-2xs text-muted">{t(source?.truncated ? 'diff.previewTooLarge' : 'commit.noChangeOnLine')}</div>
       ) : null}
     </div>
   )

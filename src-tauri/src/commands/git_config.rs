@@ -184,7 +184,10 @@ fn read_preferences(file: Option<&Path>) -> AppResult<GitPreferences> {
     Ok(from_values(&values, &GitPreferences::default()))
 }
 pub(super) fn load_project(root: &str) -> AppResult<GitPreferences> {
-    let value = from_values(&config_values(None, Some(root))?, &GitPreferences::default());
+    let value = from_values(
+        &config_values(None, Some(root))?,
+        &GitPreferences::default(),
+    );
     store_project(root, &value);
     Ok(value)
 }
@@ -507,10 +510,14 @@ mod tests {
             ("tide.disablesubmodulerecursion".into(), "true".into()),
         ]);
         let preferences = from_values(&values, &GitPreferences::default());
-        assert!(!preferences.merge_auto_commit && !preferences.merge_log && !preferences.pull_rebase);
+        assert!(
+            !preferences.merge_auto_commit && !preferences.merge_log && !preferences.pull_rebase
+        );
         assert!(!preferences.background_fetch);
         assert!(
-            preferences.merge_no_ff && preferences.auto_refresh && preferences.disable_submodule_recursion
+            preferences.merge_no_ff
+                && preferences.auto_refresh
+                && preferences.disable_submodule_recursion
         );
     }
 }

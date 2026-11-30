@@ -5,8 +5,8 @@ use std::sync::Arc;
 use parking_lot::Mutex;
 
 use crate::commands::agent::{kill_turns, AgentTurn};
-use crate::commands::terminal::PtySession;
 use crate::commands::tasks::TaskProcess;
+use crate::commands::terminal::PtySession;
 use crate::error::{AppError, AppResult};
 use crate::paths;
 use crate::watcher::WatchHandle;
@@ -51,6 +51,7 @@ pub struct AppState {
     pub ptys: Mutex<HashMap<String, Arc<PtySession>>>,
     /// Running project tasks, keyed by task id.
     pub tasks: Mutex<HashMap<String, Arc<TaskProcess>>>,
+    pub git_reads: Mutex<HashMap<String, Arc<crate::commands::git_graph::GitReadJob>>>,
     /// Running agent CLIs, keyed by chat id (one turn per chat)
     pub agent_turns: Mutex<HashMap<String, Arc<AgentTurn>>>,
     /// One file watcher per workspace root (removed when its refcount hits zero).
@@ -93,8 +94,12 @@ impl AppState {
     /// Register a window's hold on a directory. Returns (canonical path, refcount, newly held).
     /// Reopening the same directory in the same window does not count twice.
     pub fn register_root(&self, owner: &str, path: &Path) -> AppResult<(PathBuf, usize, bool)> {
-        let canon = paths::canon(path)
-            .map_err(|_| AppError::p("workspace.openFailed", [("path", path.display().to_string())]))?;
+        let canon = paths::canon(path).map_err(|_| {
+            AppError::p(
+                "workspace.openFailed",
+                [("path", path.display().to_string())],
+            )
+        })?;
         if !canon.is_dir() {
             return Err(AppError::c("fs.notAFolder"));
         }
@@ -165,6 +170,7 @@ impl AppState {
         drop(grants);
         self.live.stop_matching(Some(owner), Some(&path));
         self.kill_root_tasks(owner, &path);
+        crate::commands::git_graph::cancel_matching(self, owner, Some(&path.to_string_lossy()));
         released
     }
 
@@ -205,6 +211,7 @@ impl AppState {
 
     /// Window destroyed: release every directory it held and stop the watchers nobody uses.
     pub fn release_window(&self, owner: &str) {
+        crate::commands::git_graph::cancel_matching(self, owner, None);
         self.live.stop_matching(Some(owner), None);
         // Also clear reservations without a grant, or a dead window keeps holding projects
         self.pending.lock().retain(|_, value| value != owner);
@@ -259,7 +266,12 @@ impl AppState {
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
                 let target = paths::normalize_file_target(requested)
                     .map_err(|e| file_target_error(requested, e))?;
-                if self.file_grants.lock().values().any(|paths| paths.contains(&target)) {
+                if self
+                    .file_grants
+                    .lock()
+                    .values()
+                    .any(|paths| paths.contains(&target))
+                {
                     return Ok(target);
                 }
                 return Err(AppError::c("workspace.notAuthorized"));
@@ -267,7 +279,11 @@ impl AppState {
             Err(_) => return Err(AppError::c("workspace.inaccessible")),
         };
         if self.grants.lock().counts.contains_key(&canon)
-            || self.file_grants.lock().values().any(|paths| paths.contains(&canon))
+            || self
+                .file_grants
+                .lock()
+                .values()
+                .any(|paths| paths.contains(&canon))
         {
             return Ok(canon);
         }
@@ -276,8 +292,18 @@ impl AppState {
 
     pub fn authorize_window(&self, owner: &str, root: &str) -> AppResult<PathBuf> {
         let path = self.authorize(root)?;
-        if self.grants.lock().owners.get(owner).is_some_and(|roots| roots.contains(&path))
-            || self.file_grants.lock().get(owner).is_some_and(|files| files.contains(&path)) {
+        if self
+            .grants
+            .lock()
+            .owners
+            .get(owner)
+            .is_some_and(|roots| roots.contains(&path))
+            || self
+                .file_grants
+                .lock()
+                .get(owner)
+                .is_some_and(|files| files.contains(&path))
+        {
             return Ok(path);
         }
         Err(AppError::c("workspace.notAuthorized"))
@@ -298,24 +324,39 @@ impl AppState {
     }
 
     pub fn kill_all_tasks(&self) {
-        let tasks: Vec<Arc<TaskProcess>> = self.tasks.lock().drain().map(|(_, task)| task).collect();
-        for task in tasks { task.stop(); }
+        let tasks: Vec<Arc<TaskProcess>> =
+            self.tasks.lock().drain().map(|(_, task)| task).collect();
+        for task in tasks {
+            task.stop();
+        }
     }
 
     pub fn kill_window_tasks(&self, owner: &str) {
         let mut running = self.tasks.lock();
-        let ids: Vec<String> = running.iter().filter(|(_, task)| task.owner == owner).map(|(id, _)| id.clone()).collect();
+        let ids: Vec<String> = running
+            .iter()
+            .filter(|(_, task)| task.owner == owner)
+            .map(|(id, _)| id.clone())
+            .collect();
         let tasks: Vec<Arc<TaskProcess>> = ids.iter().filter_map(|id| running.remove(id)).collect();
         drop(running);
-        for task in tasks { task.stop(); }
+        for task in tasks {
+            task.stop();
+        }
     }
 
     fn kill_root_tasks(&self, owner: &str, root: &Path) {
         let mut running = self.tasks.lock();
-        let ids: Vec<String> = running.iter().filter(|(_, task)| task.owner == owner && task.root.as_path() == root).map(|(id, _)| id.clone()).collect();
+        let ids: Vec<String> = running
+            .iter()
+            .filter(|(_, task)| task.owner == owner && task.root.as_path() == root)
+            .map(|(id, _)| id.clone())
+            .collect();
         let tasks: Vec<Arc<TaskProcess>> = ids.iter().filter_map(|id| running.remove(id)).collect();
         drop(running);
-        for task in tasks { task.stop(); }
+        for task in tasks {
+            task.stop();
+        }
     }
 
     /// Stop every agent CLI (app exit).
@@ -423,7 +464,10 @@ mod tests {
         let missing = root.join("tide-file-grant-test-not-created.txt");
         let _ = std::fs::remove_file(&missing);
         let granted = state.register_file("w1", &missing).unwrap();
-        assert_eq!(state.authorize(granted.to_string_lossy().as_ref()).unwrap(), granted);
+        assert_eq!(
+            state.authorize(granted.to_string_lossy().as_ref()).unwrap(),
+            granted
+        );
         let sibling = root.join("tide-file-grant-test-sibling.txt");
         assert!(state.authorize(sibling.to_string_lossy().as_ref()).is_err());
         state.release_window("w1");

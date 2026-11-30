@@ -1,0 +1,334 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { api, errorCode, errorText, type GitGraphCommit, type GitGraphDetail, type GitGraphPage, type GitGraphRef, type GitFile, type GitActions } from '../lib/ipc'
+import { useT, currentLocale } from '../i18n'
+import { useGit } from '../store/git'
+import { useTabs } from '../store/tabs'
+import { useUi } from '../store/ui'
+import { useWorkspace } from '../store/workspace'
+import { gitGraphNavigation as navigation, trimGitGraphPages, prioritizeGitRefs, resizeGitGraphColumn, gitGraphColumnBounds, gitGraphPaneSize, gitGraphPaneBounds, type GitGraphNavigation as ViewState } from '../lib/gitGraphState'
+import { budget, lightMemory } from '../lib/memoryBudget'
+import { layoutGitGraph } from '../lib/gitGraphLayout'
+import { copyText } from '../lib/clipboard'
+import { reportGitError } from '../lib/gitErrors'
+import { Icon } from './Icon'
+import { GitGraphFiles } from './GitGraphFiles'
+import { useSettings } from '../store/settings'
+import { GitRepositoryDialog } from './GitRepositoryDialog'
+import { GitActionsDialog } from './GitActionsDialog'
+import { GitTagsDialog } from './GitTagsDialog'
+import { GitDialogs, type GitDialog } from './GitDialogs'
+import { GitSettings } from './GitSettings'
+import { GitAvatar } from './GitAvatar'
+import { gitCommitDay } from '../lib/gitGraphFiles'
+import { type GraphLayoutRow } from '../lib/gitGraphLayout'
+import { branchMutation } from '../store/git'
+import { Splitter } from './Splitter'
+import { ContextMenu, type MenuItem } from './ContextMenu'
+import { GitPatchPreview } from './GitPatchPreview'
+import { GitBlameView } from './GitBlameView'
+import { GitHistoryDialogs, type GitHistoryDialog } from './GitHistoryDialogs'
+import { Checkbox } from './Checkbox'
+import { Picker } from './Picker'
+import { settingsInput, settingsPicker } from './SettingsControls'
+import { onMemoryReclaim } from '../lib/memory'
+import { listen } from '@tauri-apps/api/event'
+
+const ROW_HEIGHT = 28
+const control = `${settingsInput} h-7 shrink-0 text-xs`
+const dropdown = `${settingsPicker} h-7 shrink-0 text-xs`
+const iconButton = 'flex h-7 w-7 shrink-0 items-center justify-center rounded text-muted hover:bg-hover hover:text-fg disabled:opacity-40'
+
+const graphColors = ['var(--c-accent)', 'var(--c-success)', 'var(--c-warning)', 'var(--c-fg)']
+function GraphNode({ row, width, ascending, head, working = false }: { row: GraphLayoutRow; width: number; ascending: boolean; head: string; working?: boolean }) {
+  const color = working ? 'var(--c-muted)' : graphColors[row.lane % graphColors.length]
+  return <svg width={width} height={ROW_HEIGHT} aria-hidden="true" className="overflow-hidden"><g transform={ascending ? `translate(0 ${ROW_HEIGHT}) scale(1 -1)` : undefined}>
+    {row.incoming ? <path d={`M ${12 + row.lane * 14} 0 V 14`} stroke={color} strokeWidth="1.5" /> : null}
+    {row.edges.map((edge, index) => <path key={index} d={`M ${12 + edge.from * 14} ${edge.fromNode ? 14 : 0} L ${12 + edge.from * 14} 14 C ${12 + edge.from * 14} 21 ${12 + edge.to * 14} 21 ${12 + edge.to * 14} 28`} fill="none" stroke={working ? color : graphColors[edge.from % graphColors.length]} strokeWidth="1.5" strokeDasharray={edge.dashed ? '3 2' : undefined} />)}
+    <circle cx={12 + row.lane * 14} cy="14" r={working || row.commit.sha === head ? 4 : 3} fill={working || row.commit.sha === head ? 'var(--c-bg)' : color} stroke={color} strokeWidth="2" />
+  </g></svg>
+}
+
+export function GitGraphView({ root }: { root: string }) {
+  const t = useT()
+  const saved = navigation.get(root)
+  const [scope, setScope] = useState<ViewState['scope']>(saved?.scope === 'local' ? 'all' : saved?.scope ?? 'all'), [remote, setRemote] = useState(saved?.remote ?? false)
+  const [tags, setTags] = useState(saved?.tags ?? true), [columnWidths, setColumnWidths] = useState<number[] | null>(saved?.columns?.length === 5 ? resizeGitGraphColumn(saved.columns, 0, 0) : null)
+  const header = useRef<HTMLDivElement>(null)
+  const [branch, setBranch] = useState(saved?.branch ?? ''), [suspended, setSuspended] = useState(false)
+  const [info, setInfo] = useState<GitGraphPage | null>(null)
+  const [ascending, setAscending] = useState(saved?.ascending ?? false), [search, setSearch] = useState(saved?.search ?? '')
+  const [selected, setSelected] = useState(saved?.selected ?? ''), [pages, setPages] = useState<GitGraphPage[]>([])
+  const [loading, setLoading] = useState(false), [error, setError] = useState(''), [reload, setReload] = useState(0)
+  const [detail, setDetail] = useState<GitGraphDetail | null>(null), [files, setFiles] = useState<GitFile[]>([]), [moreFiles, setMoreFiles] = useState(false)
+  const [file, setFile] = useState(''), [parent, setParent] = useState<string | null>(null), [patch, setPatch] = useState(''), [diffError, setDiffError] = useState('')
+  const [view, setView] = useState<'unified' | 'split' | 'blame'>('unified'), [height, setHeight] = useState(gitGraphPaneSize('history', saved?.history)), [width, setWidth] = useState(gitGraphPaneSize('detailsWidth', saved?.detailsWidth)), [filesHeight, setFilesHeight] = useState(gitGraphPaneSize('filesHeight', saved?.filesHeight))
+  const [viewport, setViewport] = useState({ top: 0, height: 300 }), [menu, setMenu] = useState<{ x: number; y: number; commit: GitGraphCommit } | null>(null)
+  const [repositoryDialog, setRepositoryDialog] = useState<'push' | 'branches' | null>(null)
+  const [workflowDialog, setWorkflowDialog] = useState<GitDialog | null>(null)
+  const [settingsOpen, setSettingsOpen] = useState(false)
+  const [actions, setActions] = useState<GitActions | null>(null), [actionsMenu, setActionsMenu] = useState<{ x: number; y: number } | null>(null), [actionsDialog, setActionsDialog] = useState<{ initial?: string; autoRun?: boolean } | null>(null), [tagsDialog, setTagsDialog] = useState<{ browse: boolean; target?: string } | null>(null)
+  const [fileMode, setFileMode] = useState<'list' | 'tree'>(saved?.fileMode ?? 'list')
+  const [toolsMenu, setToolsMenu] = useState<{ x: number; y: number } | null>(null)
+  const [extraRefs, setExtraRefs] = useState<{ x: number; y: number; sha: string } | null>(null)
+  const [dialog, setDialog] = useState<GitHistoryDialog | null>(null), [returnBranch, setReturnBranch] = useState(saved?.returnBranch ?? '')
+  const fileDetails = useRef<HTMLDivElement>(null)
+  const table = useRef<HTMLDivElement>(null), container = useRef<HTMLDivElement>(null), copyId = useRef(''), queryId = useRef(''), generation = useRef(0), filesOffset = useRef(0), filesId = useRef(''), filesVersion = useRef(0), stateRef = useRef<ViewState>(saved ?? { scope: 'all', branch: '', returnBranch: '', remote: false, ascending: false, search: '', selected: '', offset: 0 })
+  const sidebarVisible = useSettings(s => s.sidebarVisible), activityView = useUi(s => s.activityView), activeRoot = useWorkspace(s => s.activeRootId)
+  const commitOpen = sidebarVisible && activityView === 'git' && activeRoot === root
+  const busy = useGit(s => s.busy)
+  const status = useGit(s => s.statuses[root])
+  const validRoot = useWorkspace(state => state.roots.some(item => item.id === root && item.isGitRepo)) && status?.isRepo !== false
+  useEffect(() => { if (!validRoot) { const tabs = useTabs.getState(); const id = tabs.tabs.find(tab => tab.root === root && tab.kind === 'git-graph')?.id; if (id) void tabs.close(id, true) } }, [root, validRoot])
+  const epoch = useTabs(s => s.diffEpoch[root] ?? 0)
+  const pageSize = budget.gitGraphPage()
+  const hasWorking = Boolean(status && status.changes.length + status.staged.length + status.untracked.length + status.conflicts.length > 0)
+  const workingCommit: GitGraphCommit = { sha: '*', parents: info?.head ? [info.head] : [], subject: t('git.graph.working'), author: '', email: '', time: 0 }
+  const layout = useMemo(() => {
+    const commits = pages.flatMap(page => page.commits)
+    const connectWorking = hasWorking && !search.trim() && !ascending && pages[0]?.offset === 0 && commits.some(commit => commit.sha === info?.head)
+    return layoutGitGraph(connectWorking ? [workingCommit, ...commits] : commits, ascending, Boolean(search.trim()), ascending ? Boolean(pages.at(-1)?.hasMore) : (pages[0]?.offset ?? 0) > 0)
+  }, [pages, ascending, search, hasWorking, info?.head])
+  const rows = layout.filter(row => row.commit.sha !== '*')
+  const workingRow = layout.find(row => row.commit.sha === '*') ?? { commit: workingCommit, lane: 0, incoming: false, edges: [], width: 1 }
+  const metadata = info
+  const refs = useMemo(() => { const refs = new Map<string, GitGraphRef[]>(); for (const ref of prioritizeGitRefs(pages.flatMap(page => page.refs), remote, tags)) { const list = refs.get(ref.sha) ?? []; list.push(ref); refs.set(ref.sha, list)
+  } return refs }, [pages, remote, tags])
+  stateRef.current = { history: height, detailsWidth: width, filesHeight, fileMode, tags, columns: columnWidths ?? undefined, scope, branch, returnBranch, remote, ascending, search, selected, offset: pages[0]?.offset ?? saved?.offset ?? 0 }
+  const load = useCallback(async (offset: number, append = false) => {
+    if (suspended) return
+    const version = ++generation.current
+    if (queryId.current) void api.gitCancelRead(queryId.current).catch(() => {})
+    const id = `graph:${crypto.randomUUID()}`; queryId.current = id
+    setLoading(true); setError('')
+    try {
+      const page = await api.gitGraphPage(root, id, { scope, branch: scope === 'branch' ? branch : null, total: append ? info?.total : null, remote, ascending, search: search.trim(), offset, limit: pageSize,
+        snapshot: append ? info?.snapshot ?? null : null, light: lightMemory() })
+      if (version !== generation.current) return
+      if (!append) setInfo({ ...page, commits: [], refs: [] })
+      setPages(current => trimGitGraphPages(append ? [...current, page] : [page]))
+      setSelected(current => current || page.commits.find(commit => commit.sha === page.head)?.sha || page.commits[0]?.sha || '')
+      if (append && pages.length >= budget.gitGraphPages() && table.current) table.current.scrollTop = Math.max(0, table.current.scrollTop - pages[0].commits.length * ROW_HEIGHT)
+      else if (!append && table.current) table.current.scrollTop = 0
+      if (page.branch) setReturnBranch(current => current || page.branch)
+    } catch (error) { if (version === generation.current && errorCode(error) !== 'git.readCancelled') setError(errorText(error)) }
+    finally { if (version === generation.current) setLoading(false) }
+  }, [root, scope, branch, remote, ascending, search, pageSize, pages, info, suspended])
+  useEffect(() => {
+    if (suspended) return
+    const timer = setTimeout(() => { setPages([]); void load(0) }, search ? 250 : 0)
+    return () => { clearTimeout(timer); generation.current++; if (queryId.current) void api.gitCancelRead(queryId.current).catch(() => {}) }
+    // Pages are owned by this query; loading a page must not start a new query.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [root, scope, branch, remote, ascending, search, reload, epoch, suspended])
+  useEffect(() => () => { if (useWorkspace.getState().roots.some(item => item.id === root)) navigation.set(root, stateRef.current); else navigation.delete(root); if (copyId.current) { void api.gitCancelRead(copyId.current).catch(() => {}); copyId.current = '' }; generation.current++; if (queryId.current) void api.gitCancelRead(queryId.current).catch(() => {}) }, [root])
+  useEffect(() => {
+    const jump = (event: Event) => {
+      const target = (event as CustomEvent<{ root: string; sha: string }>).detail;
+      if (target.root !== root) return;
+      setScope('all'); setBranch(''); setRemote(true); setAscending(false); setSearch(target.sha === '*' ? '' : target.sha); setSelected(target.sha); setReload(value => value + 1);
+    };
+    window.addEventListener('git:graph-jump', jump);
+    return () => window.removeEventListener('git:graph-jump', jump);
+  }, [root]);
+  useEffect(() => {
+    const release = onMemoryReclaim(() => {
+      generation.current++; filesVersion.current++; if (copyId.current) { void api.gitCancelRead(copyId.current).catch(() => {}); copyId.current = '' }
+      if (queryId.current) void api.gitCancelRead(queryId.current).catch(() => {})
+      if (filesId.current) void api.gitCancelRead(filesId.current).catch(() => {})
+      setSuspended(document.visibilityState === 'hidden' || !document.hasFocus());
+      setPages([]); setExtraRefs(null); setMenu(null); setInfo(null); setDetail(null); setFiles([]); setPatch(''); setMoreFiles(false); setLoading(false);
+      if (document.hasFocus()) setReload(value => value + 1);
+    });
+    const wake = () => { if (document.visibilityState !== 'hidden') setSuspended(false) };
+    wake();
+    window.addEventListener('focus', wake);
+    document.addEventListener('visibilitychange', wake);
+    window.addEventListener('pointerdown', wake, true);
+    const unlisten = listen('app:shown', wake);
+    return () => { release(); window.removeEventListener('focus', wake); document.removeEventListener('visibilitychange', wake); window.removeEventListener('pointerdown', wake, true); void unlisten.then(fn => fn()) };
+  }, [root])
+  useEffect(() => {
+    const node = table.current; if (!node) return
+    const observer = new ResizeObserver(() => setViewport(current => ({ ...current, height: node.clientHeight })))
+    observer.observe(node); return () => observer.disconnect()
+  }, [])
+  useEffect(() => {
+    if (suspended || !selected || selected === '*') {
+      setDetail(null)
+      const files = !suspended && selected === '*' && status ? [...status.staged, ...status.changes, ...status.untracked].filter((file, index, files) => files.findIndex(other => other.path === file.path) === index) : []
+      setFiles(files); setFile(files[0]?.path ?? ''); return
+    }
+    let alive = true; const id = `detail:${crypto.randomUUID()}`
+    setDetail(null); setFiles([]); setFile(''); setParent(null)
+    const timer = setTimeout(() => void api.gitGraphDetail(root, id, selected).then(detail => {
+      if (!alive) return; setDetail(detail); setParent(detail.parents[0] ?? null)
+    }).catch(error => { if (alive && errorCode(error) !== 'git.readCancelled') reportGitError(error, root, t('git.graph.title')) }), 100)
+    return () => { alive = false; clearTimeout(timer); void api.gitCancelRead(id).catch(() => {}) }
+  }, [root, selected, suspended])
+  const loadFiles = useCallback(async (append = false) => {
+    if (!detail || suspended) return;
+    const version = ++filesVersion.current;
+    if (filesId.current) void api.gitCancelRead(filesId.current).catch(() => {});
+    const id = `files:${crypto.randomUUID()}`; filesId.current = id;
+    const offset = append ? filesOffset.current : 0;
+    try {
+      const page = await api.gitGraphFiles(root, id, detail.sha, parent, offset, pageSize);
+      if (version !== filesVersion.current) return;
+      filesOffset.current = offset + page.files.length;
+      setFiles(current => append ? [...current, ...page.files].slice(-pageSize * budget.gitGraphPages()) : page.files);
+      setMoreFiles(page.hasMore); setFile(current => current || page.files[0]?.path || '');
+    } catch (error) { if (version === filesVersion.current && errorCode(error) !== 'git.readCancelled') reportGitError(error, root, t('git.graph.title')) }
+  }, [root, detail, parent, pageSize, suspended, t]);
+  useEffect(() => {
+    setFiles([]); setFile(''); setMoreFiles(false); filesOffset.current = 0;
+    void loadFiles();
+    return () => { filesVersion.current++; if (filesId.current) void api.gitCancelRead(filesId.current).catch(() => {}) };
+  }, [loadFiles]);
+  useEffect(() => {
+    setPatch(''); setDiffError('')
+    if (suspended || !file || !selected || view === 'blame') return
+    let alive = true; const id = `diff:${crypto.randomUUID()}`
+    const read = selected === '*' ? api.gitDiffFull(root, file, false, true, true) : api.gitGraphDiff(root, id, selected, parent, file)
+    void read.then(diff => { if (alive) { setPatch(diff.patch); if (diff.truncated) setDiffError(t('diff.previewTooLarge')); else if (diff.binary) setDiffError(t('diff.binary')) } })
+      .catch(error => { if (alive && errorCode(error) !== 'git.readCancelled') setDiffError(errorText(error)) })
+    return () => { alive = false; void api.gitCancelRead(id).catch(() => {}) }
+  }, [root, selected, parent, file, view === 'blame', epoch, suspended])
+  const openAction = (commit: GitGraphCommit, action: GitHistoryDialog['action']) => {
+    if (!metadata || busy) return; if (metadata.branch && action !== 'return') setReturnBranch(metadata.branch);
+    if (action === 'tag') { setTagsDialog({ browse: false, target: commit.sha }); setMenu(null); return }
+    const ref = refs.get(commit.sha)?.find(ref => ref.kind === 'local') ?? refs.get(commit.sha)?.find(ref => ref.kind === 'remote')
+    setDialog({ root, commit, action, head: metadata.head, branch: action === 'return' ? returnBranch : metadata.branch || status?.branch || '', initialName: action === 'checkout-as' && ref ? ref.kind === 'remote' ? ref.name.slice(ref.name.indexOf('/') + 1) : ref.name : '', source: action === 'checkout-as' && ref && ref.kind !== 'tag' ? { name: ref.name, kind: ref.kind } : undefined }); setMenu(null)
+  }
+  const date = (time: number) => new Date(time * 1000).toLocaleString(currentLocale(), { year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })
+  const shortDate = (time: number) => { const day = gitCommitDay(time); return day ? t(`git.graph.${day}`, { time: new Date(time * 1000).toLocaleTimeString(currentLocale(), { hour: '2-digit', minute: '2-digit' }) }) : date(time) }
+  const projectTool = async (action: 'remote' | 'folder' | 'terminal') => { try { if (action === 'remote') await api.gitOpenRemote(root); else if (action === 'folder') await api.gitOpenDirectory(root); else await api.gitOpenTerminal(root) } catch (error) { reportGitError(error, root, t('git.graph.title')) } }
+  const resetPrimary = async () => {
+    try { const preview = await api.gitReturnPreview(root, returnBranch || metadata?.branch || null); if (!await useUi.getState().confirm({ title: t('git.graph.resetPrimary'), message: t('git.graph.resetPrimaryConfirm', { branch: preview.branch }), danger: true })) return
+      await branchMutation(root, 'reset-primary', () => api.gitResetReturn(root, preview), true); setReload(value => value + 1)
+    } catch (error) { reportGitError(error, root, t('git.graph.resetPrimary')) }
+  }
+  const copyMessage = async (commit: GitGraphCommit) => {
+    if (copyId.current) void api.gitCancelRead(copyId.current).catch(() => {})
+    const id = `copy-message:${crypto.randomUUID()}`; copyId.current = id
+    try { const message = await api.gitRebaseMessage(root, id, commit.sha); if (copyId.current === id) await copyText(message, t('git.graph.copyMessage')) }
+    catch (error) { if (copyId.current === id && errorCode(error) !== 'git.readCancelled') reportGitError(error, root, t('git.graph.copyMessage')) }
+    finally { if (copyId.current === id) copyId.current = '' }
+  }
+  const menuItems: MenuItem[] = menu ? [
+    { label: t('git.graph.checkout'), disabled: Boolean(busy), onClick: () => openAction(menu.commit, 'checkout') },
+    { label: t('git.checkoutAs'), disabled: Boolean(busy), onClick: () => openAction(menu.commit, 'checkout-as') },
+    { label: t('git.graph.merge'), disabled: Boolean(busy) || !metadata?.branch, onClick: () => openAction(menu.commit, 'merge') },
+    { label: t('git.graph.rebase'), disabled: Boolean(busy) || !metadata?.branch, onClick: () => openAction(menu.commit, 'rebase') },
+    { label: t('git.graph.interactive'), disabled: Boolean(busy) || !metadata?.branch, onClick: () => openAction(menu.commit, 'interactive') },
+    { type: 'separator' },
+    { label: t('git.graph.tag'), disabled: Boolean(busy), onClick: () => openAction(menu.commit, 'tag') },
+    { label: t('git.graph.branch'), disabled: Boolean(busy), onClick: () => openAction(menu.commit, 'branch') },
+    { label: t('git.graph.reset'), danger: true, disabled: Boolean(busy) || !metadata?.branch, onClick: () => openAction(menu.commit, 'reset') },
+    { label: t('git.graph.revert'), disabled: Boolean(busy), onClick: () => openAction(menu.commit, 'revert') },
+    { label: t('git.graph.pick'), disabled: Boolean(busy), onClick: () => openAction(menu.commit, 'cherry-pick') },
+    ...(status?.operation ? [{ type: 'separator' } as MenuItem, { label: t('git.menu.continue'), disabled: Boolean(busy), onClick: () => void useGit.getState().continueOperation(root, status.pendingMessage) }, { label: t('git.menu.abort'), danger: true, disabled: Boolean(busy), onClick: () => void useGit.getState().abortOperation(root) }] : []),
+    { type: 'separator' },
+    { label: t('git.graph.copy'), onClick: () => void copyText([menu.commit.subject, menu.commit.sha, `${menu.commit.author} <${menu.commit.email}>`, date(menu.commit.time)].join('\n'), t('git.graph.copy')) },
+    { label: t('git.graph.copyMessage'), onClick: () => void copyMessage(menu.commit) },
+    { label: t('git.graph.copySha'), onClick: () => void copyText(menu.commit.sha, t('git.graph.copySha')) },
+    { label: t('git.graph.copyCommitId'), onClick: () => void copyText(menu.commit.sha.slice(0, 8), t('git.graph.copyCommitId')) },
+  ] : []
+  const start = Math.max(0, Math.floor(viewport.top / ROW_HEIGHT) - 12), end = Math.min(rows.length, Math.ceil((viewport.top + viewport.height) / ROW_HEIGHT) + 12)
+  const graphWidth = Math.max(76, Math.min(240, Math.max(1, ...rows.map(row => row.width)) * 14 + 20))
+  const columns = columnWidths ? columnWidths.map((width, index) => index === 4 ? `minmax(${width}px,1fr)` : `${width}px`).join(' ') : `${graphWidth}px minmax(260px,1fr) 90px 180px 170px`
+  const resizeColumn = (index: number, delta: number) => setColumnWidths(current => {
+    const widths = current ?? Array.from(header.current?.children ?? []).map(cell => cell.getBoundingClientRect().width)
+    return resizeGitGraphColumn(widths, index, delta)
+  })
+  const closeDialog = useCallback(() => setDialog(null), [])
+  if (!validRoot) return null
+  return <div ref={container} className="absolute inset-0 flex min-h-0 flex-col bg-bg" data-git-graph>
+    <div className="flex h-14 shrink-0 items-center overflow-x-auto gap-1 border-b border-line-soft bg-panel px-1">
+      {[
+        { label: t('git.graph.commitLabel'), icon: 'sidebar-left' as const, disabled: false, run: () => { useWorkspace.getState().setActiveRoot(root); useUi.getState().setActivityView('git'); useSettings.getState().patch({ sidebarVisible: !commitOpen }) } },
+        { label: t('git.graph.pullLabel'), icon: 'git-pull' as const, disabled: Boolean(busy || status?.operation), run: () => void useGit.getState().pull(root) },
+        { label: t('git.graph.pushLabel'), icon: 'git-push' as const, disabled: Boolean(busy || status?.operation), run: () => setRepositoryDialog('push') },
+        { label: t('git.graph.fetchLabel'), icon: 'git-fetch' as const, disabled: Boolean(busy), run: () => void useGit.getState().fetch(root) },
+        { label: t('git.graph.branchLabel'), icon: 'git' as const, disabled: Boolean(busy || status?.operation || !metadata?.head), run: () => setRepositoryDialog('branches') },
+        { label: t('git.graph.stashLabel'), icon: 'git-stash' as const, disabled: Boolean(busy || status?.operation) || !hasWorking, run: () => setWorkflowDialog({ kind: 'stash', root, current: metadata?.branch ?? '' }) },
+        { label: t('git.graph.resetLabel'), icon: 'rotate-ccw' as const, disabled: Boolean(busy || !metadata?.head), run: () => void resetPrimary() },
+        { label: t('git.graph.refreshLabel'), icon: 'refresh' as const, disabled: loading, run: () => { setReload(value => value + 1); void useGit.getState().refresh(root, true) } },
+        { label: t('git.graph.tagLabel'), icon: 'git-tag' as const, disabled: Boolean(busy || !metadata?.head), run: () => setTagsDialog({ browse: false }) },
+      ].map((action, index) => <button key={action.label} className={`flex h-11 min-w-12 shrink-0 flex-col items-center justify-center gap-1 rounded px-1 hover:bg-hover hover:text-fg disabled:opacity-40 ${index === 1 || index === 4 ? 'ml-4' : ''} ${index === 0 && commitOpen ? 'bg-row-selected text-fg' : 'text-muted'}`} aria-pressed={index === 0 ? commitOpen : undefined} aria-label={action.label} data-tip={action.label} disabled={action.disabled} onClick={action.run}><Icon name={action.icon} size={22} /><span className="text-2xs leading-none">{action.label}</span></button>)}
+      <div className="ml-auto flex shrink-0 items-center gap-0.5">
+        <button className="flex h-7 shrink-0 items-center gap-1 rounded px-2 text-xs text-muted hover:bg-hover hover:text-fg" aria-label={t('git.actions.title')} onClick={event => { const rect = event.currentTarget.getBoundingClientRect(); void (actions ? Promise.resolve(actions) : api.gitActions()).then(config => { setActions(config); setActionsMenu({ x: rect.left, y: rect.bottom + 4 }) }).catch(error => reportGitError(error, root)) }}><Icon name="play" size={13} />{t('git.actions.title')}<Icon name="chevron-down" size={10} /></button>
+        <button className={iconButton} aria-label={t('git.tags.title')} data-tip={t('git.tags.title')} onClick={() => setTagsDialog({ browse: true })}><Icon name="git-tag" size={15} /></button>
+        <button className={iconButton} aria-label={t('git.graph.tools')} data-tip={t('git.graph.tools')} onClick={event => { const rect = event.currentTarget.getBoundingClientRect(); setToolsMenu({ x: rect.right, y: rect.bottom + 4 }) }}><Icon name="more" size={14} /></button>
+      </div>
+    </div>
+    <div className="flex h-10 shrink-0 items-center gap-2 overflow-x-auto border-b border-line-soft bg-panel px-1">
+      <input value={search} onChange={event => { setSelected(''); setSearch(event.target.value) }} placeholder={t('git.graph.search')} aria-label={t('git.graph.search')} className={`${control.replace('w-full', '')} w-[240px] flex-none`} />
+      <div className="ml-auto flex shrink-0 items-center gap-2">
+      <Picker label={t('git.graph.graph')} hideLabel className={`${dropdown} max-w-[240px]`} value={scope === 'branch' ? `branch:${branch}` : scope}
+        onPick={value => { if (value.startsWith('branch:')) { setSelected(''); setBranch(value.slice(7)); setScope('branch') } else { setSelected(''); setBranch(''); setScope(value as typeof scope) } }}
+        options={[{ id: 'all', label: t('git.graph.all') }, { id: 'current', label: t('git.graph.current') },
+          ...(metadata?.branches ?? (branch ? [branch] : [])).map(name => ({ id: `branch:${name}`, label: name, contextItems: [{ label: t('git.copyBranchName'), onClick: () => void copyText(name, t('git.copyBranchName')) }] }))]} />
+      <Picker label={t('git.graph.date')} className={dropdown} hideLabel value={ascending ? 'old' : 'new'} onPick={value => setAscending(value === 'old')} options={[{ id: 'new', label: t('git.graph.newest') }, { id: 'old', label: t('git.graph.oldest') }]} />
+      <label className="flex shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap text-xs text-muted"><Checkbox label={t('git.graph.remote')} checked={remote} onChange={setRemote} />{t('git.graph.remote')}</label>
+      <label className="flex shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap text-xs text-muted"><Checkbox label={t('git.graph.tags')} checked={tags} onChange={setTags} />{t('git.graph.tags')}</label>
+      {!metadata?.branch && returnBranch && metadata?.head ? <button className={control} onClick={() => openAction({ sha: metadata.head, parents: [], subject: returnBranch, author: '', email: '', time: 0 }, 'return')}>{t('git.graph.return', { branch: returnBranch })}</button> : null}
+      </div>
+    </div>
+    <div className="flex min-h-[150px] flex-col" style={{ height: `${height * 100}%` }}>
+      <div ref={table} className="min-h-0 flex-1 overflow-auto" onScroll={event => {
+        const node = event.currentTarget; setViewport(current => ({ ...current, top: node.scrollTop }));
+        const last = pages.at(-1);
+        if (!loading && last?.hasMore && node.scrollTop + node.clientHeight >= node.scrollHeight - ROW_HEIGHT * 6) void load(last.offset + last.commits.length, true);
+      }}>
+        <div className="min-w-[820px]" style={columnWidths ? { minWidth: Math.max(820, columnWidths.reduce((sum, width) => sum + width, 0)) } : undefined}>
+          <div ref={header} className="sticky top-0 z-10 grid h-7 items-center border-b border-line-soft bg-panel text-2xs font-semibold text-muted" style={{ gridTemplateColumns: columns }}>{[t('git.graph.graph'), t('git.graph.message'), t('git.graph.commitId'), t('git.graph.author'), t('git.graph.date')].map((label, index) => <span key={label} className="relative min-w-0 px-2"><span className="block truncate">{label}</span>{index < 4 ? <div role="separator" aria-orientation="vertical" aria-label={t('git.graph.resizeColumn', { column: label })} aria-valuenow={columnWidths?.[index]} aria-valuemin={gitGraphColumnBounds.minWidths[index]} aria-valuemax={gitGraphColumnBounds.maxWidth} tabIndex={0} className="absolute inset-y-0 -right-1 z-20 flex w-2 justify-center outline-none focus-visible:bg-accent/30" onPointerDownCapture={event => event.currentTarget.focus()} onDoubleClick={() => setColumnWidths(null)} onKeyDown={event => { if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') { event.preventDefault(); resizeColumn(index, (event.key === 'ArrowRight' ? 1 : -1) * (event.shiftKey ? 50 : 10)) } }}><Splitter direction="v" tone="editor" onDrag={delta => resizeColumn(index, delta)} /></div> : null}</span>)}</div>
+          {hasWorking && !search ? <div className={`grid h-7 cursor-pointer items-center text-xs ${selected === '*' ? 'bg-row-selected' : 'hover:bg-hover'}`} style={{ gridTemplateColumns: columns }} onClick={() => { setSelected('*'); setFiles([...status!.staged, ...status!.changes, ...status!.untracked].filter((file, index, files) => files.findIndex(other => other.path === file.path) === index)); setFile(status?.changes[0]?.path ?? status?.staged[0]?.path ?? status?.untracked[0]?.path ?? '') }}><GraphNode row={workingRow} width={columnWidths?.[0] ?? graphWidth} ascending={false} head={metadata?.head ?? ''} working /><span className="font-semibold">{workingCommit.subject}</span></div> : null}
+          <div className="relative" style={{ height: rows.length * ROW_HEIGHT }}><div className="absolute inset-x-0" style={{ top: start * ROW_HEIGHT }}>
+            {rows.slice(start, end).map(row => <div key={row.commit.sha} role="row" aria-selected={selected === row.commit.sha} tabIndex={0}
+              className={`grid h-7 cursor-pointer items-center text-xs ${selected === row.commit.sha ? 'bg-row-selected text-fg' : 'text-fg/90 hover:bg-hover'} ${row.commit.sha === metadata?.head ? 'font-semibold' : ''}`} style={{ gridTemplateColumns: columns }}
+              onClick={() => setSelected(row.commit.sha)} onDoubleClick={() => openAction(row.commit, 'checkout')}
+              onKeyDown={event => { if (event.key === 'Enter') setSelected(row.commit.sha) }}
+              onContextMenu={event => { event.preventDefault(); setSelected(row.commit.sha); setMenu({ x: event.clientX, y: event.clientY, commit: row.commit }) }}>
+              <GraphNode row={row} width={columnWidths?.[0] ?? graphWidth} ascending={ascending} head={metadata?.head ?? ''} />
+              <div className="flex min-w-0 items-center gap-1 overflow-hidden pr-2"><div className="flex max-w-[45%] shrink-0 items-center gap-1 overflow-hidden">{refs.get(row.commit.sha)?.slice(0, budget.gitGraphRefBadges()).map((ref, index) => <span key={`${ref.kind}:${ref.name}`} title={ref.name} style={{ maxWidth: index === 0 ? 'min(170px, 100%)' : 170 }} className={`min-w-0 ${index === 0 || ref.kind !== 'tag' ? 'shrink-0' : ''} truncate rounded border px-1 py-px text-2xs ${ref.kind === 'tag' ? 'border-warning/30 bg-warning/10 text-warning' : ref.kind === 'remote' ? 'border-line bg-panel-alt text-muted' : 'border-accent/30 bg-accent/10 text-accent'}`}>{ref.name}</span>)}{(refs.get(row.commit.sha)?.length ?? 0) > budget.gitGraphRefBadges() ? <button className="shrink-0 rounded bg-hover px-1 text-2xs text-muted hover:text-fg" aria-label={t('git.graph.moreRefs', { count: refs.get(row.commit.sha)!.length })} data-tip={t('git.graph.moreRefs', { count: refs.get(row.commit.sha)!.length })} onClick={event => { event.stopPropagation(); const rect = event.currentTarget.getBoundingClientRect(); setExtraRefs({ x: rect.left, y: rect.bottom + 4, sha: row.commit.sha }) }}>+{refs.get(row.commit.sha)!.length - budget.gitGraphRefBadges()}</button> : null}</div><span className="min-w-0 truncate" title={row.commit.subject}>{row.commit.subject}</span></div>
+              <span className="truncate px-2 font-mono text-muted">{row.commit.sha.slice(0, 8)}</span><span className="truncate px-2" title={`${row.commit.author} <${row.commit.email}>`}>{row.commit.author} <span className="text-muted">&lt;{row.commit.email}&gt;</span></span><span className="truncate px-2 text-muted" title={date(row.commit.time)}>{shortDate(row.commit.time)}</span>
+            </div>)}
+          </div></div>
+          {error ? <div className="p-4 text-xs text-danger">{error}</div> : !loading && !rows.length ? <div className="p-4 text-xs text-muted">{t('git.graph.empty')}</div> : null}
+        </div>
+      </div>
+      <div className="flex h-7 shrink-0 items-center gap-2 border-t border-line-soft px-3 text-2xs text-muted"><span className="tabular-nums">{pages[0]?.offset ?? 0}–{(pages[0]?.offset ?? 0) + rows.length}</span>
+        {(pages[0]?.offset ?? 0) > 0 ? <button className="hover:text-fg" disabled={loading} onClick={() => void load(Math.max(0, pages[0].offset - pageSize))}>{t('git.graph.previous')}</button> : null}
+        {pages.at(-1)?.hasMore ? <button className="ml-auto hover:text-fg" disabled={loading} onClick={() => void load((pages.at(-1)?.offset ?? 0) + (pages.at(-1)?.commits.length ?? 0), true)}>{loading ? t('diff.loading') : t('git.graph.more')}</button> : loading ? <span className="ml-auto">{t('diff.loading')}</span> : null}
+      </div>
+    </div>
+    <Splitter direction="h" tone="editor" onDrag={delta => setHeight(value => gitGraphPaneSize('history', value + delta / (container.current?.clientHeight || 1)))} />
+    <div className="flex min-h-0 flex-1">
+      <div ref={fileDetails} className="flex min-h-0 min-w-[180px] flex-col border-r border-line-soft" style={{ width: `${width * 100}%` }}>
+        <div className="flex min-h-[60px] shrink-0 flex-col" style={{ height: `${filesHeight * 100}%` }}>
+          <div className="flex h-7 shrink-0 items-center border-b border-line-soft bg-panel px-2"><Picker label={t('git.graph.fileView')} hideLabel value={fileMode} onPick={value => setFileMode(value as typeof fileMode)} options={[{ id: 'list', label: t('git.graph.fileList') }, { id: 'tree', label: t('git.graph.fileTree') }]} /></div>
+          <GitGraphFiles files={files} tree={fileMode === 'tree'} selected={file} onSelect={setFile} />
+          {moreFiles ? <button className="shrink-0 px-3 py-1 text-left text-xs text-muted hover:text-fg" onClick={() => void loadFiles(true)}>{t('git.graph.more')}</button> : null}
+        </div>
+        <div role="separator" aria-orientation="horizontal" aria-label={t('git.graph.resizeFileDetails')} aria-valuenow={Math.round(filesHeight * 100)} aria-valuemin={gitGraphPaneBounds.filesHeight.min * 100} aria-valuemax={gitGraphPaneBounds.filesHeight.max * 100} tabIndex={0} className="shrink-0 outline-none focus-visible:bg-accent/30" onPointerDownCapture={event => event.currentTarget.focus()} onDoubleClick={() => setFilesHeight(gitGraphPaneSize('filesHeight'))} onKeyDown={event => { if (event.key === 'ArrowUp' || event.key === 'ArrowDown') { event.preventDefault(); setFilesHeight(value => gitGraphPaneSize('filesHeight', value + (event.key === 'ArrowDown' ? 0.03 : -0.03))) } }}><Splitter direction="h" tone="editor" onDrag={delta => setFilesHeight(value => gitGraphPaneSize('filesHeight', value + delta / (fileDetails.current?.clientHeight || 1)))} /></div>
+        <div className="min-h-[40px] flex-1 select-text overflow-auto p-3 text-xs">{detail ? <><div className="mb-3 flex items-start gap-3"><GitAvatar email={detail.email} name={detail.author} /><p className="min-w-0 flex-1 break-words font-semibold">{detail.subject}</p></div><p className="break-all font-mono text-muted"><span className="text-fg">{detail.sha.slice(0, 8)}</span>{detail.sha.slice(8)}</p><p className="mt-2 break-words">{detail.author} &lt;{detail.email}&gt;</p><p className="mt-1 text-muted">{date(detail.time)}</p><div className="mt-2 flex flex-wrap items-center gap-1"><span className="text-muted">{t('git.graph.parent')}:</span>{detail.parents.map(sha => <button key={sha} className="font-mono text-accent hover:underline" onClick={() => { setSearch(sha); setSelected(sha) }}>{sha.slice(0, 8)}</button>)}</div><pre className="mt-3 whitespace-pre-wrap break-words font-sans">{detail.body}</pre></> : <p className="text-muted">{selected === '*' ? t('git.graph.working') : t('git.graph.select')}</p>}</div>
+      </div>
+      <Splitter direction="v" onDrag={delta => setWidth(value => gitGraphPaneSize('detailsWidth', value + delta / (container.current?.clientWidth || 1)))} />
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col"><div className="flex h-7 shrink-0 items-center gap-2 border-b border-line-soft bg-panel px-3 text-xs"><span className="min-w-0 flex-1 truncate text-muted" title={file}>{file}</span>
+        {detail && detail.parents.length > 1 ? <Picker label={t('git.graph.parent')} hideLabel className={dropdown} value={parent ?? ''} onPick={setParent} options={detail.parents.map((sha, index) => ({ id: sha, label: `${index + 1}: ${sha.slice(0, 8)}` }))} /> : null}
+        <Picker label={t('diff.view')} hideLabel value={view} onPick={value => setView(value as typeof view)} options={[{ id: 'unified', label: t('diff.unified') }, { id: 'split', label: t('diff.split') }, { id: 'blame', label: t('diff.blame') }]} />
+      </div>{!suspended && file && view === 'blame' ? <GitBlameView root={root} rel={file} sha={selected === '*' ? null : files.find(item => item.path === file)?.status === 'D' ? parent : selected} /> : diffError ? <div className="p-4 text-xs text-danger">{diffError}</div> : <GitPatchPreview patch={patch} split={view === 'split'} />}</div>
+    </div>
+    {extraRefs && refs.has(extraRefs.sha) ? <ContextMenu x={extraRefs.x} y={extraRefs.y} maxHeight={300} items={refs.get(extraRefs.sha)!.map(ref => ({ label: t('git.graph.copyRef', { name: ref.name }), onClick: () => void copyText(ref.name, ref.name) }))} onClose={() => setExtraRefs(null)} /> : null}
+    {toolsMenu ? <ContextMenu x={toolsMenu.x} y={toolsMenu.y} items={[{ label: t('git.openRemote'), onClick: () => void projectTool('remote') }, { label: t('git.settings.title'), onClick: () => setSettingsOpen(true) }, { type: 'separator' }, { label: t('git.graph.openGitFolder'), onClick: () => void projectTool('folder') }, { label: t('git.graph.openGitTerminal'), onClick: () => void projectTool('terminal') }, { type: 'separator' }, { label: t('git.graph.resetPrimary'), danger: true, disabled: Boolean(busy), onClick: () => void resetPrimary() }]} onClose={() => setToolsMenu(null)} /> : null}
+    {menu ? <ContextMenu x={menu.x} y={menu.y} items={menuItems} onClose={() => setMenu(null)} /> : null}
+    {actionsMenu && actions ? <ContextMenu {...actionsMenu} items={[...actions.actions.map(action => ({ label: action.name, disabled: Boolean(busy), onClick: () => setActionsDialog({ initial: action.id, autoRun: true }) })), { type: 'separator' }, { label: t('git.actions.edit'), onClick: () => setActionsDialog({}) }]} onClose={() => setActionsMenu(null)} /> : null}
+    {actionsDialog && actions ? <GitActionsDialog root={root} config={actions} {...actionsDialog} onSaved={setActions} onClose={() => setActionsDialog(null)} /> : null}
+    {tagsDialog && metadata ? <GitTagsDialog root={root} head={metadata.head} initialTarget={tagsDialog.target} browse={tagsDialog.browse} onClose={() => setTagsDialog(null)} onChanged={() => setReload(value => value + 1)} /> : null}
+    {repositoryDialog ? <GitRepositoryDialog root={root} mode={repositoryDialog} onClose={() => setRepositoryDialog(null)} onChanged={() => setReload(value => value + 1)} /> : null}
+    {workflowDialog ? <GitDialogs dialog={workflowDialog} onClose={() => setWorkflowDialog(null)} /> : null}
+    {settingsOpen ? <GitSettings root={root} onClose={() => setSettingsOpen(false)} /> : null}
+    {dialog ? <GitHistoryDialogs dialog={dialog} onClose={closeDialog} onChanged={() => setReload(value => value + 1)} /> : null}
+  </div>
+}
+export default GitGraphView

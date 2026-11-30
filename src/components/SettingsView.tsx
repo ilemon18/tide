@@ -365,8 +365,8 @@ export function SettingsView() {
           </div>
         </Card>
 
-        <Card title={t('settings.appearance.fonts')}>
-          <Row label={t('settings.appearance.codeFont')} hint={settings.fontFamily === 'consolas' ? t('fonts.consolasHint') : settings.fontFamily === 'smiley-sans' ? t('fonts.smileyHint') : undefined}>
+        <Card>
+          <Row label={t('settings.appearance.fontFamily')} hint={settings.fontFamily === 'consolas' ? t('fonts.consolasHint') : settings.fontFamily === 'smiley-sans' ? t('fonts.smileyHint') : undefined}>
             <div className="flex max-w-[320px] flex-wrap justify-end gap-1">
               {MONO_FONT_OPTIONS.map((option) => (
                 <button
@@ -379,6 +379,11 @@ export function SettingsView() {
               ))}
             </div>
           </Row>
+        </Card>
+        <Card title={t('settings.appearance.codeFont')}>
+          <Row label={t('settings.appearance.editorFontSize')}>
+            <Stepper value={settings.fontSize} min={10} max={24} onChange={(v) => set('fontSize', v)} />
+          </Row>
           <Row label={t('settings.appearance.codeFontWeight')}>
             <Picker label={t('settings.appearance.codeFontWeight')} hideLabel value={String(settings.fontWeight)}
               options={FONT_WEIGHTS.map(weight => ({ id: String(weight), label: String(weight) }))}
@@ -387,14 +392,19 @@ export function SettingsView() {
           <Row label={t('settings.appearance.codeFontItalic')}>
             <Toggle role="switch" ariaLabel={t('settings.appearance.codeFontItalic')} value={settings.fontItalic} onChange={value => set('fontItalic', value)} />
           </Row>
+          <Row label={t('settings.appearance.ligatures')}>
+            <Toggle role="switch" ariaLabel={t('settings.appearance.ligatures')} value={settings.ligatures} onChange={(v) => set('ligatures', v)} />
+          </Row>
           <div className="border-b border-line/60 px-4 py-3">
             <div
               className="code-font-preview truncate rounded-[var(--r-control)] border border-line/70 bg-bg/60 px-3 py-2 text-xs text-fg/80"
-              style={{ fontFamily: monoStack(settings.fontFamily), fontWeight: settings.fontWeight, fontStyle: settings.fontItalic ? 'italic' : 'normal' }}
+              style={{ fontFamily: monoStack(settings.fontFamily), fontSize: settings.fontSize, fontWeight: settings.fontWeight, fontStyle: settings.fontItalic ? 'italic' : 'normal' }}
             >
               {t('fonts.preview')}
             </div>
           </div>
+        </Card>
+        <Card title={t('settings.appearance.uiFont')}>
           <Row label={t('settings.appearance.uiFontSize')}>
             <Stepper
               value={settings.uiFontSize}
@@ -414,14 +424,7 @@ export function SettingsView() {
           <div className="border-b border-line/60 px-4 py-3">
             <div className="ui-font-preview truncate rounded-[var(--r-control)] border border-line/70 bg-bg/60 px-3 py-2 text-sm text-fg/80"
               style={{ fontWeight: settings.uiFontWeight, fontStyle: settings.uiFontItalic ? 'italic' : 'normal' }}>{t('fonts.uiPreview')}</div>
-            <p className="mt-2 text-xs text-muted">{t('fonts.styleHint')}</p>
           </div>
-          <Row label={t('settings.appearance.editorFontSize')}>
-            <Stepper value={settings.fontSize} min={10} max={24} onChange={(v) => set('fontSize', v)} />
-          </Row>
-          <Row label={t('settings.appearance.ligatures')}>
-            <Toggle value={settings.ligatures} onChange={(v) => set('ligatures', v)} />
-          </Row>
         </Card>
       </>
     ),
@@ -574,7 +577,7 @@ export function SettingsView() {
             options={FONT_WEIGHTS.map(weight => ({ id: String(weight), label: String(weight) }))}
             onPick={weight => set('terminalFontWeight', Number(weight))} />
         </Row>
-        <Row label={t('settings.terminal.fontItalic')} hint={settings.fontFamily === 'smiley-sans' ? t('fonts.smileyHint') : t('fonts.styleHint')}>
+        <Row label={t('settings.terminal.fontItalic')}>
           <Toggle role="switch" ariaLabel={t('settings.terminal.fontItalic')} value={settings.terminalFontItalic} onChange={value => set('terminalFontItalic', value)} />
         </Row>
         <div className="border-b border-line/60 px-4 py-3">

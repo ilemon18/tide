@@ -40,7 +40,7 @@ keywords:
 
 ## Ownership
 
-Git store owns status/actions; Rust owns mutations, paths and processes. DiffView/diffScroll position views;
+Git store owns status/actions; Rust owns mutations, paths and processes. Small previews enforce configured limits before parsing ([Git tools](./git-tools.md)). DiffView/diffScroll position views;
 `editor/conflicts` resolves edits.
 
 ## Status and actions
@@ -92,8 +92,8 @@ Git store owns status/actions; Rust owns mutations, paths and processes. DiffVie
 
 ## Diff, conflict and process rules
 
-- Compare against `/dev/null` only for untracked files; empty worktree=index or index=HEAD becomes a normal
-  tab with scroll preserved. `memoryBudget.diffRows` and `git_diff_full` bound large diffs. Synchronize input per axis/frame and detect echoes from actual
+- Graph working previews compare HEAD to worktree, including staged changes; unborn files compare against `/dev/null`. Other views compare against `/dev/null` only for untracked files; empty worktree=index or index=HEAD becomes a normal
+  tab with scroll preserved. `memoryBudget.diffRows` and `git_diff_full` bound large diffs; cap full-context stdout and stderr while draining, before allocation. Synchronize input per axis/frame and detect echoes from actual
   offsets. Conflicts skip IPC without markers, then use loaded status unless stale. Block conflict actions
   use `StateField` decorations, never a `ViewPlugin` decoration set.
 - Use `git -C root`, `GIT_TERMINAL_PROMPT=0`, `GIT_OPTIONAL_LOCKS=0`, disabled editors/pager, `LC_ALL=C` and
@@ -103,7 +103,7 @@ Git store owns status/actions; Rust owns mutations, paths and processes. DiffVie
 ## Workflow UI
 
 [git-ui.md](./git-ui.md) owns branch dialogs/config/identity/stash selection. File groups support Shift range
-and Ctrl/Cmd additive selection; highlighting never changes staging. Row checkboxes stage/unstage only that
+and Ctrl/Cmd additive selection; highlighting never changes staging. File-row checkboxes sit 4px inside the group checkbox. Row checkboxes stage/unstage only that
 file; group checkboxes are the sole bulk stage/unstage control and operate on all real files in that group,
 excluding directory placeholders. Group headings share semibold type, a subtle neutral background and count
 badges; staged uses the checkbox's theme accent, changes uses foreground, and conflicts keeps danger.
@@ -112,6 +112,8 @@ primary action plus the shared file menu; secondary file actions stay in that me
 stays disabled. Context actions snapshot only their group; multi-selection disables path/name copying. Discard restores from index;
 Remove deletes worktree files preserving index; Ignore adds escaped untracked paths atomically. Preflight
 all targets; partial deletion closes only completed tabs, resumes saves only for unprocessed paths.
+
+Graph, line operations, native menu and environment settings: [git-extensions.md](./git-extensions.md).
 
 ## Change map
 

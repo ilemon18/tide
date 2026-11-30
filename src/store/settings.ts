@@ -7,7 +7,7 @@ import {
   applyMonoFont,
   applyTheme,
   applyUiFontSize,
-applyUiFontStyle,
+  applyUiFontStyle,
   applyCodeFontStyle,
   systemPrefersDark,
   watchSystemTheme,
@@ -29,10 +29,12 @@ import {
 import { monoStack, setEditorLook } from '../editor/stateCache'
 import { DEFAULT_ICON_THEME } from '../lib/iconTheme'
 import { DEFAULT_MONO_FONT, normalizedFontWeight } from '../lib/fonts'
-import { applyLocale, DEFAULT_LOCALE, isLocale } from '../i18n'
-import { applyMemoryProfileChange, setMemoryProfile } from '../lib/memoryBudget'
+import { applyGitLocale, applyLocale, DEFAULT_GIT_LOCALE, DEFAULT_LOCALE, isGitLocale, isLocale } from '../i18n'
+import previewLimits from '../lib/gitPreviewLimits.json'
+import { normalizeGitPreview } from '../lib/gitPreview'
+import { applyMemoryProfileChange, setMemoryProfile, setGitPreviewLimits } from '../lib/memoryBudget'
 
-export const SETTINGS_SCHEMA_VERSION = 21
+export const SETTINGS_SCHEMA_VERSION = 23
 export const AGENT_COMPOSER_MIN_HEIGHT = 90
 export const AGENT_COMPOSER_MAX_HEIGHT = 480
 
@@ -43,6 +45,7 @@ export const DEFAULT_SETTINGS: Settings = {
   appearance: DEFAULT_APPEARANCE,
   themeLight: DEFAULT_THEME,
   themeDark: DEFAULT_DARK_THEME,
+  gitLocale: DEFAULT_GIT_LOCALE,
   iconTheme: DEFAULT_ICON_THEME,
   fontFamily: DEFAULT_MONO_FONT,
   fontWeight: 400,
@@ -51,6 +54,8 @@ export const DEFAULT_SETTINGS: Settings = {
   uiFontItalic: false,
   uiFontSize: 13,
   fontSize: 13,
+  gitDiffPreviewBytes: previewLimits.defaults.bytes,
+  gitDiffPreviewLines: previewLimits.defaults.lines,
   commitMessageTemplates: [],
   terminalFontSize: 12,
   terminalFontWeight: 400,
@@ -129,6 +134,7 @@ const SHARED_KEYS = [
   'appearance',
   'themeLight',
   'themeDark',
+  'gitLocale',
   'iconTheme',
   'fontFamily',
   'fontWeight',
@@ -137,6 +143,8 @@ const SHARED_KEYS = [
   'uiFontItalic',
   'uiFontSize',
   'fontSize',
+  'gitDiffPreviewBytes',
+  'gitDiffPreviewLines',
   'commitMessageTemplates',
   'terminalFontSize',
   'terminalFontWeight',
@@ -302,19 +310,23 @@ export function migrateSettings(raw: Settings): Settings {
   // v6 → v7: adds locale. Old configs lack it and default to English;
   // an unknown value (added later, then downgraded) also falls back, so the UI never renders empty.
   if (!isLocale(next.locale)) next.locale = DEFAULT_LOCALE
+  if (!isGitLocale(next.gitLocale)) next.gitLocale = DEFAULT_GIT_LOCALE
 
   // v8 -> v9 adds ligatures, v9 -> v10 adds agentComposerHeight, v10 -> v11 adds
   // agentDefaultPermissionMode, v11 -> v12 adds autoUpdate, v12 -> v13 adds agentHistoryEnabled,
   // v15 -> v16 adds the activity bar visibility switches. DEFAULT_SETTINGS covers
   // v16 -> v17 adds configuration backup preferences; missing values use DEFAULT_SETTINGS.
   // v17 -> v18 adds Go Live visibility, independent font styling and rainbow brackets, preserving existing preferences.
-  // v18 -> v19 adds terminal styling; v19 -> v20 adds bounded common commit messages.
+  // v18 -> v19 adds terminal styling; v19 -> v20 bounded commit messages; v20 -> v21 appearance slots;
+  // v21 -> v22 Git preview limits; v22 -> v23 independent Git UI language.
   // Keep larger stored heights when the current window is short: the composer clamps them for display only.
   next.shortcutOverrides = normalizeOverrides(next.shortcutOverrides)
   next.schemaVersion = Math.max(SETTINGS_SCHEMA_VERSION, next.schemaVersion)
   next.fontWeight = normalizedFontWeight(next.fontWeight)
   next.uiFontWeight = normalizedFontWeight(next.uiFontWeight)
   next.commitMessageTemplates = normalizeCommitTemplates(raw.commitMessageTemplates)
+  const preview = normalizeGitPreview(next.gitDiffPreviewBytes, next.gitDiffPreviewLines)
+  next.gitDiffPreviewBytes = preview.bytes; next.gitDiffPreviewLines = preview.lines
   next.terminalFontWeight = normalizedFontWeight(next.terminalFontWeight)
   if (!['daily', 'threeDays', 'weekly', 'monthly'].includes(next.configBackupInterval)) next.configBackupInterval = DEFAULT_SETTINGS.configBackupInterval
   if (!['overwrite', 'dated'].includes(next.configBackupMode)) next.configBackupMode = DEFAULT_SETTINGS.configBackupMode
@@ -327,7 +339,7 @@ export function migrateSettings(raw: Settings): Settings {
   // Theme / icon set / font: only check the type, keep unknown-but-valid strings so an older version does not
   // erase values from a newer config; the render side already falls back (paletteFor → side default, FileIcon →
   // material, font → default).
-  // v17 → v18 splits the single `theme` into appearance + a day slot + a night slot: a saved light palette
+  // v20 → v21 splits the single `theme` into appearance + a day slot + a night slot: a saved light palette
   // pins Light, a saved dark palette pins Dark, and `system` keeps following the OS. Configs that already
   // carry the new fields are left alone, so upgrading never overwrites a newer choice.
   if (raw.appearance === undefined) {
@@ -443,12 +455,14 @@ export const useSettings = create<SettingsStore>((set, get) => ({
     }
     const palette = applyTheme(selectionOf(settings))
     applyLocale(settings.locale)
+    applyGitLocale(settings.gitLocale)
     applyUiFontSize(settings.uiFontSize)
     applyUiFontStyle(settings.uiFontWeight, settings.uiFontItalic)
     applyCodeFontStyle(settings.fontWeight, settings.fontItalic)
     applyLigatures(settings.ligatures)
     applyMonoFont(monoStack(settings.fontFamily))
     setMemoryProfile(settings.lightweightMode ? 'light' : 'normal')
+    setGitPreviewLimits(settings.gitDiffPreviewBytes, settings.gitDiffPreviewLines)
     setEditorLook(palette, settings.fontSize, settings.fontFamily, settings.fontWeight, settings.fontItalic)
     set({ ...settings, palette, loaded: true })
 
@@ -467,7 +481,9 @@ export const useSettings = create<SettingsStore>((set, get) => ({
   patch: (patch) => {
     if (patch.shortcutOverrides !== undefined) patch = { ...patch, shortcutOverrides: normalizeOverrides(patch.shortcutOverrides) }
     set(patch as Partial<SettingsStore>)
+    setGitPreviewLimits(get().gitDiffPreviewBytes, get().gitDiffPreviewLines)
     if (patch.locale) applyLocale(patch.locale)
+    if (patch.gitLocale) applyGitLocale(patch.gitLocale)
     if (patch.lightweightMode !== undefined) {
       setMemoryProfile(patch.lightweightMode ? 'light' : 'normal')
       // Free right away what the smaller budget excludes (see lib/memory.ts)
@@ -487,6 +503,7 @@ export const useSettings = create<SettingsStore>((set, get) => ({
     const immediate =
       patch.shortcutOverrides !== undefined ||
       patch.locale !== undefined ||
+      patch.gitLocale !== undefined ||
       touchesAppearance(patch) ||
       patch.iconTheme !== undefined ||
       patch.fontFamily !== undefined ||
@@ -548,7 +565,9 @@ export const useSettings = create<SettingsStore>((set, get) => ({
       if (patch.lightweightMode) applyMemoryProfileChange()
     }
     set(patch)
+    setGitPreviewLimits(get().gitDiffPreviewBytes, get().gitDiffPreviewLines)
     if (patch.locale) applyLocale(patch.locale)
+    if (patch.gitLocale) applyGitLocale(patch.gitLocale)
     if (touchesAppearance(patch)) {
       repaint(set, get)
     } else if (patch.fontSize !== undefined || patch.fontFamily !== undefined || patch.fontWeight !== undefined || patch.fontItalic !== undefined) {

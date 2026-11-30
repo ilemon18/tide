@@ -23,6 +23,11 @@ import { FileIcon } from './FileIcon'
 import { HIGHLIGHT_MAX_LINES, highlightSide, type LineTokens, type Token } from './diffHighlight'
 import { budget } from '../lib/memoryBudget'
 import { createDiffScroll } from './diffScroll'
+import { GitPatchPreview } from './GitPatchPreview'
+import { GitBlameView } from './GitBlameView'
+import { selectDiffRows, type GitLineSelection } from '../lib/gitLineSelection'
+import { useUi } from '../store/ui'
+import { Picker } from './Picker'
 
 /**
  * Side-by-side diff view (VSCode style). Data comes from git's full-context patch (-U100000): each
@@ -226,6 +231,12 @@ export function DiffView({ tab }: Props) {
   const [truncated, setTruncated] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [loading, setLoading] = useState(true)
+  const [view, setView] = useState<'split' | 'unified' | 'blame'>('split')
+  const [selection, setSelection] = useState<GitLineSelection[]>([])
+  const [selectedRows, setSelectedRows] = useState<Set<number>>(new Set())
+  const selectionAnchor = useRef<number | null>(null)
+  const busy = useGit(s => s.busy !== null || Boolean(s.indexPending[tab.root]))
+  useEffect(() => { setSelection([]); setSelectedRows(new Set()); selectionAnchor.current = null }, [patch, view, tab.id])
   /** Start (row index) of each folded unchanged region */
   const [collapsed, setCollapsed] = useState<Set<number>>(new Set())
   /** Syntax segments for both sides: plain text first, colors after parsing */
@@ -234,6 +245,7 @@ export function DiffView({ tab }: Props) {
     right: null,
   })
 
+  const fontSize = useSettings(s => s.fontSize)
   const syntax = useSettings((s) => s.palette.syntax)
   const leftRef = useRef<HTMLDivElement | null>(null)
   const rightRef = useRef<HTMLDivElement | null>(null)
@@ -623,7 +635,15 @@ export function DiffView({ tab }: Props) {
       <div
         key={`row-${row.id}`}
         data-diff-change={row.changed ? '1' : undefined}
-        className="flex w-full hover:bg-hover"
+        role="row" aria-selected={selectedRows.has(row.id)}
+        className={`flex w-full ${selectedRows.has(row.id) ? 'bg-row-selected' : 'hover:bg-hover'}`}
+        onMouseDown={event => { if (event.ctrlKey || event.metaKey || event.shiftKey) event.preventDefault() }}
+        onClick={event => {
+          if (!parsed) return
+          const next = selectDiffRows(selectedRows, selectionAnchor.current, row.id, event, index => parsed.rows[index]?.kind === 'change')
+          setSelectedRows(next.selected); selectionAnchor.current = next.anchor
+          setSelection([...next.selected].map(index => { const selected = parsed.rows[index]; return selected.kind === 'gap' ? { oldLine: null, newLine: null } : { oldLine: selected.left?.no ?? null, newLine: selected.right?.no ?? null } }))
+        }}
       >
         <LineNo no={cell?.no ?? null} tone={tone} />
         <Cell
@@ -664,7 +684,7 @@ export function DiffView({ tab }: Props) {
             ref={isLeft ? leftRef : rightRef}
             onScroll={syncScroll(side)}
             className="diff-selectable min-h-0 min-w-0 flex-1 overflow-auto font-mono"
-            style={{ fontSize: 'var(--text-xs)' }}
+            style={{ fontSize }}
           >
             {/* Size every row to the pane's longest line, so row backgrounds also cover the empty
                 horizontal tail exposed when a long line is scrolled to the right. */}
@@ -720,7 +740,20 @@ export function DiffView({ tab }: Props) {
         )}
       </div>
 
-      {body ?? (
+      <div className="flex h-8 shrink-0 items-center gap-2 border-b border-line-soft bg-panel px-3 text-xs">
+        <Picker label={t('diff.view')} hideLabel value={view} onPick={value => setView(value as typeof view)}
+          options={[{ id: 'split', label: t('diff.split') }, { id: 'unified', label: t('diff.unified') }, { id: 'blame', label: t('diff.blame') }]}
+          className="flex h-6 shrink-0 cursor-pointer items-center gap-2 rounded-[var(--r-control)] border border-line-soft bg-panel px-2 text-xs text-muted transition-colors hover:bg-hover hover:text-fg" />
+        <div className="flex-1" />
+        {view !== 'blame' ? <><button disabled={busy || !selection.length || binary || truncated || Boolean(parsed?.overLimit)} className="h-6 rounded px-2 text-muted hover:bg-hover hover:text-fg disabled:cursor-not-allowed disabled:opacity-40"
+          onClick={() => { if (patch) void useGit.getState().applyLines(tab.root, tab.rel, Boolean(tab.staged), tab.staged ? 'unstage' : 'stage', patch, selection) }}>
+          {t(tab.staged ? 'diff.unstageLines' : 'diff.stageLines')}
+        </button>
+        <button disabled={busy || !selection.length || binary || truncated || Boolean(parsed?.overLimit)} className="h-6 rounded px-2 text-danger hover:bg-danger/10 disabled:cursor-not-allowed disabled:opacity-40"
+          onClick={() => void useUi.getState().confirm({ title: t('diff.discardLines'), message: t('diff.discardConfirm', { count: selection.length, path: tab.rel }), danger: true }).then(ok => { if (ok && patch) void useGit.getState().applyLines(tab.root, tab.rel, Boolean(tab.staged), 'discard', patch, selection) })}>{t('diff.discardLines')}</button>
+        </> : null}
+      </div>
+      {view === 'blame' ? <GitBlameView root={tab.root} rel={tab.rel} staged={Boolean(tab.staged)} /> : view === 'unified' && !body ? <GitPatchPreview small={false} patch={patch ?? ''} onSelection={setSelection} /> : body ?? (
         <div className="flex min-h-0 flex-1">
           {renderPane('left')}
           <div className="w-px shrink-0 bg-line" />

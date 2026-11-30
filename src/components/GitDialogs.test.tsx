@@ -20,7 +20,7 @@ const { git, api, create } = vi.hoisted(() => ({
     deleteBranch: vi.fn(),
     stashChanges: vi.fn(),
   },
-  api: { gitStashList: vi.fn() },
+  api: { gitStashList: vi.fn(), gitGraphDetail: vi.fn(), gitGraphFiles: vi.fn(), gitGraphDiff: vi.fn(), gitCancelRead: vi.fn() },
   create: vi.fn(),
 }))
 vi.mock('../store/git', () => ({
@@ -32,9 +32,15 @@ vi.mock('../lib/ipc', () => ({ api, errorText: (error: unknown) => String(error)
 vi.mock('../lib/actions', () => ({ createBranch: create }))
 vi.mock('../store/ui', () => ({ useUi: { getState: () => ({ toast: vi.fn() }) } }))
 vi.mock('../i18n', () => ({ useT: () => (key: string) => key, currentLocale: () => 'en' }))
+vi.mock('./FileIcon', () => ({ FileIcon: () => null }))
+vi.mock('./GitPatchPreview', () => ({ GitPatchPreview: () => null }))
 import { GitDialogs } from './GitDialogs'
 beforeEach(() => {
   vi.clearAllMocks()
+  vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} })
+  api.gitGraphDetail.mockResolvedValue({ parents: ['base'] })
+  api.gitGraphFiles.mockResolvedValue({ files: [], hasMore: false })
+  api.gitCancelRead.mockResolvedValue(undefined)
   api.gitStashList.mockResolvedValue({
     entries: [
       { selector: 'stash@{0}', sha: 'new', time: 1, message: 'newest' },
@@ -43,6 +49,7 @@ beforeEach(() => {
     hasMore: false,
   })
   create.mockResolvedValue(true)
+  git.popStash.mockResolvedValue(true)
   git.clearStash.mockResolvedValue(true)
   git.deleteBranch.mockResolvedValue(true)
 })
@@ -138,4 +145,15 @@ it('shows project and global identities separately even when they are identical'
     expect(screen.getAllByText('Project (p@example.invalid)')).toHaveLength(2)
     expect(container.querySelector('[aria-label="git.identityMode"]')?.parentElement?.className).toContain('justify-center')
   } finally { info.global = original }
+})
+
+it('keeps staged changes opt-in and passes the explicit stash selection', async () => {
+  git.stashChanges.mockResolvedValue(true)
+  const close = vi.fn()
+  render(<GitDialogs dialog={{ kind: 'stash', root: '/repo', current: 'main' }} onClose={close} />)
+  const checkbox = screen.getByRole('checkbox', { name: 'git.stash.keepIndex' }) as HTMLInputElement
+  expect(checkbox.checked).toBe(false)
+  fireEvent.click(checkbox)
+  fireEvent.click(screen.getByRole('button', { name: 'git.stashChanges' }))
+  await waitFor(() => expect(git.stashChanges).toHaveBeenCalledWith('/repo', '', true))
 })

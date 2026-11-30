@@ -47,14 +47,20 @@ and Rust `commands/theme.rs` own defaults, migration and writes. Configuration t
   `RETIRED_KEYS`. Runtime choices write immediately and sync across windows; Go Live too.
 - `settings.json`/`session.json` use `app_config_dir` and the Rust theme lock. Sidebar/drawer widths stay
   window-local; chat storage follows [agent-storage.md](./agent-storage.md).
-- Schema 20 includes terminal styling and bounded global commit templates; missing fields use defaults.
-  Code/UI/terminal weights are independent (100–900 by 100, default 400), italic defaults off and rainbow
+- Schema 21 splits appearance into system/light/dark mode and day/night palette slots. Schema 22 adds shared
+  Git preview byte/line limits; schema 23 adds the independent Git interface language (`gitLocale`, English
+  by default) ([Git tools](./git-tools.md)); missing or unsupported language values use defaults.
+  Editor/UI/terminal weights are independent (100–900 by 100, default 400), italic defaults off and rainbow
   brackets on. `commitMessageLimits.json` owns template/history limits; `SHARED_KEYS` includes templates.
-- Schema 21 replaces the single `theme` key with `appearance` + `themeLight` + `themeDark`. A legacy light
+- A legacy single `theme` key migrates to `appearance` + `themeLight` + `themeDark`. A legacy light
   palette fills the day slot and pins `light`, a dark one fills the night slot and pins `dark`, and `system`
   keeps following the OS; `theme` joins `RETIRED_KEYS` and is dropped on both the TS and Rust sides. Palette
   and slot rules: [themes.md](./themes.md).
 - Tests: `settings.test.ts` covers recovery and unknown-field retention; `SettingsView.test.tsx` covers the page.
+
+Font family occupies its own row. Editor and interface sections keep size/weight/italic/preview order;
+ligatures belong to editor text only, between italic and preview. Legacy codeFont keys remain compatible.
+Git environment settings share controls and stable dialog geometry: [git-extensions.md](./git-extensions.md).
 
 ## Change map
 

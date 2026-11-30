@@ -37,6 +37,9 @@ definitions, live output, execution state and parsed Problems; `problemParser.ts
   drain readers before exit. Waiting never holds the child mutex while the process runs. Stop/cleanup reaps
   the process tree once. Native concurrency/config limits belong to `commands/tasks.rs`; output/history/
   Problems limits belong to `lib/memoryBudget.ts` and shrink in lightweight mode. Output is not persisted.
+- Git actions use the same runner, require a working repository and keep their mutation lock until native
+  exit (`reaped`), including an acknowledged stop request. Windows multiline commands use temporary UTF-8
+  batch files, removed after process cleanup; `%%i` retains batch semantics. Unix uses `/bin/sh -c`.
 - `.tide/tasks.json` takes `{ "tasks": [{ "id", "label", "command", "cwd" }] }`; `id` and `command` are
   required and unique, `label` falls back to id and `cwd` defaults to the workspace root.
 

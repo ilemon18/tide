@@ -1,0 +1,114 @@
+// @vitest-environment jsdom
+import React from 'react'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+const { api, t, confirm, mutate } = vi.hoisted(() => ({
+  confirm: vi.fn(), mutate: vi.fn(),
+  api: { gitCheckoutBranches: vi.fn(), gitHistoryAction: vi.fn(), gitRebasePlan: vi.fn(), gitRebaseMessage: vi.fn(), gitGraphFiles: vi.fn(), gitGraphDiff: vi.fn(), gitCancelRead: vi.fn() },
+  t: (key: string) => key,
+}))
+vi.mock('../lib/ipc', () => ({ api, errorText: String }))
+vi.mock('../i18n', () => ({ useT: () => t, currentLocale: () => 'en' }))
+vi.mock('../store/ui', () => ({ useUi: { getState: () => ({ confirm, confirmReq: null, promptReq: null, showGitFailure: vi.fn() }) } }))
+vi.mock('../store/git', () => ({ branchMutation: mutate, commitIdentity: vi.fn() }))
+vi.mock('./GitPatchPreview', () => ({ GitPatchPreview: () => null }))
+import { GitHistoryDialogs } from './GitHistoryDialogs'
+const first = 'a'.repeat(40), second = 'b'.repeat(40)
+const body = 'Original title\n\nBody text\n\nSigned-off-by: User <user@example.invalid>'
+const dialog = { root: '/repo', commit: { sha: first, parents: [], subject: 'Original title', author: 'User', email: '', time: 0 }, head: second, branch: 'main', action: 'interactive' as const }
+beforeEach(() => {
+  vi.clearAllMocks()
+  confirm.mockResolvedValue(true)
+  mutate.mockImplementation(async (_root, _action, run) => { await run(); return true })
+  api.gitCheckoutBranches.mockResolvedValue(['review', 'main'])
+  api.gitHistoryAction.mockResolvedValue('')
+  api.gitRebasePlan.mockResolvedValue({ root: '/repo', gitdir: '/repo/.git', head: second, branch: 'main', base: '', order: [first, second], entries: [first, second].map((sha, index) => ({ sha, subject: index ? 'Second title' : 'Original title', parents: [], time: 0, action: 'pick', message: null, segment: 0 })) })
+  api.gitRebaseMessage.mockResolvedValue(body)
+  api.gitGraphFiles.mockResolvedValue({ files: [], hasMore: false })
+  api.gitCancelRead.mockResolvedValue(undefined)
+})
+afterEach(cleanup)
+it('cherry-picks with source ID only when committing immediately', async () => {
+  render(<GitHistoryDialogs dialog={{ ...dialog, action: 'cherry-pick' }} onClose={vi.fn()} onChanged={vi.fn()} />)
+  const include = screen.getByRole('checkbox', { name: 'git.pick.includeSource' }) as HTMLInputElement
+  const immediate = screen.getByRole('checkbox', { name: 'git.pick.commitImmediately' }) as HTMLInputElement
+  expect(immediate.checked).toBe(true)
+  fireEvent.click(include)
+  fireEvent.click(immediate)
+  expect(include.disabled).toBe(true)
+  fireEvent.click(screen.getByRole('button', { name: 'git.graph.pick' }))
+  await waitFor(() => expect(api.gitHistoryAction).toHaveBeenCalledWith('/repo', expect.objectContaining({ action: 'cherry-pick', noCommit: true, includeSource: false })))
+})
+it('checks out a new branch from the selected immutable source', async () => {
+  const source = { name: 'origin/review', kind: 'remote' as const }
+  render(<GitHistoryDialogs dialog={{ ...dialog, action: 'checkout-as', initialName: 'review', source }} onClose={vi.fn()} onChanged={vi.fn()} />)
+  const input = screen.getByRole('textbox') as HTMLInputElement
+  expect(input.value).toBe('review')
+  fireEvent.change(input, { target: { value: 'my-review' } })
+  fireEvent.click(screen.getByRole('button', { name: 'git.checkoutAs' }))
+  await waitFor(() => expect(api.gitHistoryAction).toHaveBeenCalledWith('/repo', expect.objectContaining({ action: 'checkout-as', sha: first, expectedHead: second, name: 'my-review', source })))
+})
+it('loads and edits the full message while preserving its body and footer', async () => {
+  render(<GitHistoryDialogs dialog={dialog} onClose={vi.fn()} onChanged={vi.fn()} />)
+  await screen.findAllByText('Original title')
+  fireEvent.click(screen.getByRole('button', { name: 'git.rebase.message' }))
+  const textarea = await screen.findByRole('textbox', { name: 'git.graph.message' }) as HTMLTextAreaElement
+  expect(textarea.value).toBe(body)
+  expect(api.gitRebaseMessage).toHaveBeenCalledWith('/repo', expect.any(String), first)
+  fireEvent.change(textarea, { target: { value: body.replace('Original title', 'New title') } })
+  fireEvent.click(screen.getByRole('button', { name: 'common.save' }))
+  expect(screen.queryByRole('textbox')).toBeNull()
+  const row = screen.getAllByRole('row')[0]
+  expect(within(row).getByText('New title')).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: 'git.rebase.message' }))
+  expect((await screen.findByRole('textbox') as HTMLTextAreaElement).value).toBe(body.replace('Original title', 'New title'))
+})
+it('closes only the message editor on Escape and clears edits when the action changes', async () => {
+  const close = vi.fn()
+  render(<GitHistoryDialogs dialog={dialog} onClose={close} onChanged={vi.fn()} />)
+  await screen.findAllByText('Original title')
+  fireEvent.click(screen.getByRole('button', { name: 'git.rebase.message' }))
+  await screen.findByRole('textbox')
+  fireEvent.keyDown(window, { key: 'Escape' })
+  expect(screen.queryByRole('textbox')).toBeNull()
+  expect(close).not.toHaveBeenCalled()
+  fireEvent.click(screen.getByRole('button', { name: 'git.rebase.message' }))
+  fireEvent.change(await screen.findByRole('textbox'), { target: { value: 'Changed' } })
+  fireEvent.click(screen.getByRole('button', { name: 'common.save' }))
+  fireEvent.click(within(screen.getAllByRole('row')[0]).getByRole('checkbox'))
+  expect(within(screen.getAllByRole('row')[0]).getByText('Original title')).toBeTruthy()
+})
+it('applies an asynchronous message to its SHA and cancels its read on dismissal', async () => {
+  let resolve: (value: string) => void = () => {}
+  api.gitRebaseMessage.mockImplementation(() => new Promise<string>(done => { resolve = done }))
+  const view = render(<GitHistoryDialogs dialog={dialog} onClose={vi.fn()} onChanged={vi.fn()} />)
+  await screen.findAllByText('Original title')
+  fireEvent.click(screen.getByRole('button', { name: 'git.rebase.message' }))
+  fireEvent.click(screen.getAllByRole('row')[1])
+  resolve(body)
+  fireEvent.change(await screen.findByRole('textbox'), { target: { value: 'Changed first' } })
+  fireEvent.click(screen.getByRole('button', { name: 'common.save' }))
+  expect(within(screen.getAllByRole('row')[0]).getByText('Changed first')).toBeTruthy()
+  expect(within(screen.getAllByRole('row')[1]).getByText('Second title')).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: 'git.rebase.message' }))
+  await waitFor(() => expect(api.gitRebaseMessage).toHaveBeenCalledTimes(2))
+  const request = api.gitRebaseMessage.mock.calls[1][1]
+  view.unmount()
+  expect(api.gitCancelRead).toHaveBeenCalledWith(request)
+})
+
+it('checks out a local branch at the commit and uses detached mode only when no branch exists', async () => {
+  const checkout = { ...dialog, action: 'checkout' as const }
+  const view = render(<GitHistoryDialogs dialog={checkout} onClose={vi.fn()} onChanged={vi.fn()} />)
+  await waitFor(() => expect(api.gitCheckoutBranches).toHaveBeenCalled())
+  await screen.findByRole('button', { name: 'git.graph.branchName' })
+  fireEvent.click(screen.getByRole('button', { name: 'git.graph.checkout' }))
+  await waitFor(() => expect(api.gitHistoryAction).toHaveBeenCalledWith('/repo', expect.objectContaining({ action: 'checkout', sha: first, name: 'main' })))
+  expect(confirm.mock.calls[0][0].message).toBe('git.graph.checkoutBranchConfirm')
+  view.unmount(); vi.clearAllMocks(); api.gitCheckoutBranches.mockResolvedValue([])
+  render(<GitHistoryDialogs dialog={checkout} onClose={vi.fn()} onChanged={vi.fn()} />)
+  await waitFor(() => expect((screen.getByRole('button', { name: 'git.graph.checkout' }) as HTMLButtonElement).disabled).toBe(false))
+  fireEvent.click(screen.getByRole('button', { name: 'git.graph.checkout' }))
+  await waitFor(() => expect(api.gitHistoryAction).toHaveBeenCalledWith('/repo', expect.objectContaining({ name: '' })))
+  expect(confirm.mock.calls[0][0].message).toBe('git.graph.checkoutConfirm')
+})

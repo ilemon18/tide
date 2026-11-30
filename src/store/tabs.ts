@@ -85,7 +85,7 @@ export type Tab = {
    * Chat tabs are restored by lib/agentSession, not the file session.
    * untitled is a new buffer that has no file on disk yet (⌘N): it does get an EditorState, and ⌘S asks for a path.
    */
-  kind: 'file' | 'diff' | 'image' | 'welcome' | 'settings' | 'untitled' | 'chat'
+  kind: 'file' | 'diff' | 'image' | 'welcome' | 'settings' | 'untitled' | 'chat' | 'git-graph'
   rel: string
   name: string
   dirty: boolean
@@ -312,6 +312,10 @@ type TabsStore = {
   openWelcome: () => void
   /** Open (or switch to) the settings tab */
   openSettings: () => void
+  /** One lazy commit graph per project; no editor state or startup history query. */
+  openGitGraph: (root: string) => void
+  /** Activate the most recently opened ordinary file tab for a project; excludes comparison tabs. */
+  openRecentFile: (root: string) => boolean
   /** Agent chat tabs: one per conversation; an already open id is activated */
   openChat: (chatId: string, root: string, title: string) => void
   /** Open a chat in the active layout: fill an empty editor, otherwise keep files in primary and split */
@@ -1171,6 +1175,23 @@ export const useTabs = create<TabsStore>((set, get) => ({
       activeId: id,
       groups: openInGroup(get().groups, groupId, id),
     })
+  },
+
+  openGitGraph: (root) => {
+    if (!useWorkspace.getState().roots.some(item => item.id === root && item.isGitRepo)) return
+    const id = `git-graph:${root}`
+    if (get().tabs.some(tab => tab.id === id)) { get().activate(id); return }
+    const groupId = get().activeGroupId
+    const tab: Tab = { id, root, kind: 'git-graph', rel: '', name: '', dirty: false, readOnly: true,
+      tier: 'preview', pinned: false, temporary: false, mtime: 0 }
+    set({ tabs: [...get().tabs, tab], activeId: id, groups: openInGroup(get().groups, groupId, id) })
+  },
+
+  openRecentFile: (root) => {
+    const tab = [...get().tabs].reverse().find(item => item.root === root && item.kind === 'file' && !item.external)
+    if (!tab) return false
+    get().activate(tab.id)
+    return true
   },
 
   openChat: (chatId, root, title) => {

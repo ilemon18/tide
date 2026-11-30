@@ -3,6 +3,7 @@ import { api, errorText } from './ipc'
 import { basename, dirname, relFromAbsolute } from './paths'
 import { activeRoot, useWorkspace } from '../store/workspace'
 import { useTabs, type TabGroupId } from '../store/tabs'
+import { reportGitError } from './gitErrors'
 import { useGit, waitForIndexQueue } from '../store/git'
 import { useTerminal } from '../store/terminal'
 import { useBlame } from '../store/blame'
@@ -206,7 +207,7 @@ export async function checkoutBranch(
       .catch(() => {})
       .finally(() => endBranchTransition(root))
   } catch (e) {
-    useUi.getState().toast(errorText(e), 'error')
+    reportGitError(e, root)
   } finally {
     if (!refreshStarted) endBranchTransition(root)
     git.setBusy(null)
@@ -236,7 +237,7 @@ export async function createBranch(root: string, name: string, checkout = true):
       .finally(() => endBranchTransition(root))
     return true
   } catch (e) {
-    useUi.getState().toast(errorText(e), 'error')
+    reportGitError(e, root)
     return false
   } finally {
     if (!refreshStarted) endBranchTransition(root)
@@ -439,5 +440,5 @@ export async function openProjectTerminal(root: string): Promise<void> {
   try { await api.projectOpenTerminal(root) } catch (error) { useUi.getState().toast(errorText(error), 'error') }
 }
 export async function openRemoteRepository(root: string): Promise<void> {
-  try { await api.gitOpenRemote(root) } catch (error) { useUi.getState().toast(errorText(error), 'error') }
+  try { await api.gitOpenRemote(root) } catch (error) { reportGitError(error, root) }
 }

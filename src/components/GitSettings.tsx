@@ -1,13 +1,18 @@
 import { useEffect, useRef, useState } from 'react'
-import { api, errorText, type GitPreferences, type GitRemote } from '../lib/ipc'
+import { api, errorText, type GitIdentity, type GitPreferences, type GitRemote } from '../lib/ipc'
 import { useGit, waitForIndexQueue } from '../store/git'
 import { useUi } from '../store/ui'
 import { useTabs } from '../store/tabs'
 import { useWorkspace } from '../store/workspace'
-import { useT, englishText, type MessageKey } from '../i18n'
-import { Card, Row, Toggle, SettingsChoices, settingsButton } from './SettingsControls'
+import { GIT_LOCALES, GIT_LOCALE_LABELS, useT, type MessageKey } from '../i18n'
+import { Card, Row, Toggle, SettingsChoices, settingsButton, settingsInput as inputStyle } from './SettingsControls'
 import { openRemoteRepository } from '../lib/actions'
 import { Icon } from './Icon'
+import { GitEnvironmentSettings } from './GitEnvironmentSettings'
+import { GitPreviewSettings } from './GitPreviewSettings'
+import { GitGlobalSettings } from './GitGlobalSettings'
+import { reportGitError } from '../lib/gitErrors'
+import { useSettings } from '../store/settings'
 
 const fields: [keyof GitPreferences, MessageKey][] = [
   ['mergeAutoCommit', 'git.settings.mergeAutoCommit'],
@@ -18,33 +23,22 @@ const fields: [keyof GitPreferences, MessageKey][] = [
   ['backgroundFetch', 'git.settings.backgroundFetch'],
   ['disableSubmoduleRecursion', 'git.settings.disableSubmoduleRecursion'],
 ]
-const inputStyle =
-  'h-8 w-full rounded-[var(--r-control)] border border-line bg-bg px-2 text-sm outline-none focus:border-accent disabled:opacity-40'
 
 function GitSettingLabel({ messageKey }: { messageKey: MessageKey }) {
   const t = useT()
-  const translated = t(messageKey),
-    english = englishText(messageKey)
-  return (
-    <>
-      <span>{translated}</span>
-      {translated !== english ? (
-        <span lang="en" className="ml-1.5 text-2xs font-normal text-muted">
-          ({english})
-        </span>
-      ) : null}
-    </>
-  )
+  return <span>{t(messageKey)}</span>
 }
 
 export function GitSettings({ root, onClose }: { root: string | null; onClose: () => void }) {
   const t = useT()
+  const gitLocale = useSettings(s => s.gitLocale)
   const globalPreferences = useGit((s) => s.preferences)
   const projectPreferences = useGit((s) => (root ? s.projectPreferences[root] : undefined))
   const preferences = projectPreferences ?? globalPreferences
   const gitBusy = useGit((s) => s.busy) !== null
   const info = useGit((s) => (root ? s.identities[root] : undefined))
-  const [section, setSection] = useState<'general' | 'identity' | 'remotes'>('general')
+  const [section, setSection] = useState<'general' | 'global' | 'preview' | 'identity' | 'remotes' | 'authentication' | 'ssh'>('general')
+  const [globalIdentity, setGlobalIdentity] = useState<GitIdentity | null>(null)
   const [scope, setScope] = useState<'global' | 'local'>(root ? 'local' : 'global')
   const [useGlobal, setUseGlobal] = useState(true)
   const [name, setName] = useState(''),
@@ -63,14 +57,14 @@ export function GitSettings({ root, onClose }: { root: string | null; onClose: (
     void Promise.all([
       git.loadPreferences(true),
       root ? git.loadProjectPreferences(root, true) : Promise.resolve(),
-      root ? git.loadIdentity(root, true) : Promise.resolve(),
+      root ? git.loadIdentity(root, true) : api.gitGlobalIdentity().then(identity => { if (!disposed) setGlobalIdentity(identity) }),
       root
         ? api.gitRemotes(root).then((value) => {
             if (!disposed) setRemotes(value)
           })
         : Promise.resolve(),
     ])
-      .catch((error) => useUi.getState().toast(errorText(error), 'error'))
+      .catch((error) => reportGitError(error, root ?? '', t('git.settings.title')))
       .finally(() => {
         if (!disposed) setLoaded(true)
       })
@@ -81,18 +75,18 @@ export function GitSettings({ root, onClose }: { root: string | null; onClose: (
   }, [root])
   useEffect(() => {
     if (identityTouched.current) return
-    const identity = scope === 'global' ? info?.global : info?.effective
+    const identity = scope === 'global' ? info?.global ?? globalIdentity : info?.effective
     setName(identity?.name ?? '')
     setEmail(identity?.email ?? '')
     setUseGlobal(info?.useGlobal ?? true)
-  }, [info, scope])
+  }, [info, scope, globalIdentity])
   useEffect(() => {
     const keydown = (event: KeyboardEvent) => {
-      if (useUi.getState().confirmReq) return
+      if (useUi.getState().confirmReq || document.querySelector('[data-context-menu]')) return
       if (event.key === 'Escape') {
         event.preventDefault()
         event.stopPropagation()
-        if (!running && !useUi.getState().confirmReq) onClose()
+        if (!running && !gitBusy && !useUi.getState().confirmReq) onClose()
       }
       if (event.key !== 'Tab') return
       const controls = [
@@ -114,7 +108,7 @@ export function GitSettings({ root, onClose }: { root: string | null; onClose: (
     }
     window.addEventListener('keydown', keydown, true)
     return () => window.removeEventListener('keydown', keydown, true)
-  }, [onClose, running])
+  }, [onClose, running, gitBusy])
   const run = async (operation: () => Promise<unknown>) => {
     const git = useGit.getState()
     if (running || git.busy) return
@@ -124,7 +118,7 @@ export function GitSettings({ root, onClose }: { root: string | null; onClose: (
       if (root) await waitForIndexQueue(root)
       await operation()
     } catch (error) {
-      useUi.getState().toast(errorText(error), 'error')
+      reportGitError(error, root ?? '', t('git.settings.title'))
     } finally {
       git.setBusy(null)
       setRunning(false)
@@ -151,7 +145,7 @@ export function GitSettings({ root, onClose }: { root: string | null; onClose: (
     <div
       className="fixed inset-0 z-[60] flex items-center justify-center bg-black/35 p-4"
       onMouseDown={() => {
-        if (!running && !useUi.getState().confirmReq) onClose()
+        if (!running && !gitBusy && !useUi.getState().confirmReq) onClose()
       }}
     >
       <div
@@ -161,35 +155,55 @@ export function GitSettings({ root, onClose }: { root: string | null; onClose: (
         data-shortcut-dialog
         aria-label={t('git.settings.title')}
         onMouseDown={(event) => event.stopPropagation()}
-        className="flex max-h-[85vh] w-[600px] max-w-full flex-col overflow-hidden rounded-dialog border border-line-soft bg-bg shadow-dialog"
+        className="flex h-[680px] max-h-[calc(100vh-32px)] w-[760px] max-w-full flex-col overflow-hidden rounded-dialog border border-line-soft bg-bg shadow-dialog"
       >
         <div className="flex shrink-0 items-center justify-between border-b border-line px-4 py-3">
           <h2 className="text-md font-semibold">{t('git.settings.title')}</h2>
           <button
             aria-label={t('common.close')}
-            disabled={running}
+            disabled={running || gitBusy}
             className="flex h-6 w-6 items-center justify-center rounded hover:bg-hover"
             onClick={onClose}
           >
             <Icon name="close" size={14} />
           </button>
         </div>
-        <div className="flex shrink-0 justify-start border-b border-line px-4 py-2">
+        <div className="flex shrink-0 justify-start overflow-x-auto border-b border-line px-4 py-2">
           <SettingsChoices
             value={section}
+            className="max-w-none flex-nowrap justify-start"
             onChange={setSection}
-            disabled={running}
+            disabled={running || gitBusy}
             label={t('git.settings.title')}
             options={[
               { value: 'general', label: t('git.settings.general') },
+              { value: 'global', label: t('git.settings.globalConfig') },
+              { value: 'preview', label: t('git.preview.title') },
               { value: 'identity', label: t('git.commitIdentity') },
               { value: 'remotes', label: t('git.settings.remotes') },
+              { value: 'authentication', label: t('git.settings.authentication') },
+              { value: 'ssh', label: t('git.settings.ssh') },
             ]}
           />
         </div>
-        <div className="min-h-0 overflow-y-auto p-4">
+        <div className="min-h-0 flex-1 overflow-y-auto p-4">
+          {section === 'preview' ? <GitPreviewSettings /> : null}
+          {section === 'global' ? <GitGlobalSettings root={root} /> : null}
+          {section === 'authentication' || section === 'ssh' ? <GitEnvironmentSettings root={root} section={section} onClose={onClose} /> : null}
           {section === 'general' ? (
             <>
+              <Card title={t('git.language.title')}>
+                <Row label={t('git.language.label')}>
+                  <select
+                    aria-label={t('git.language.label')}
+                    className={inputStyle}
+                    value={gitLocale}
+                    onChange={event => useSettings.getState().patch({ gitLocale: event.target.value as (typeof GIT_LOCALES)[number] })}
+                  >
+                    {GIT_LOCALES.map(locale => <option key={locale} value={locale}>{GIT_LOCALE_LABELS[locale]}</option>)}
+                  </select>
+                </Row>
+              </Card>
               <Card title={t('git.settings.projectPreferences')}>
                 {fields.map(([key, label]) => (
                   <Row key={key} label={<GitSettingLabel messageKey={label} />}>
@@ -337,7 +351,7 @@ export function GitSettings({ root, onClose }: { root: string | null; onClose: (
                   <div className="flex gap-1">
                     <button
                       className={settingsButton}
-                      disabled={running}
+                      disabled={running || gitBusy}
                       onClick={() => {
                         setOldRemote(remote.name)
                         setRemoteName(remote.name)
@@ -348,7 +362,7 @@ export function GitSettings({ root, onClose }: { root: string | null; onClose: (
                     </button>
                     <button
                       className={`${settingsButton} text-danger`}
-                      disabled={running}
+                      disabled={running || gitBusy}
                       onClick={() =>
                         void run(async () => {
                           if (
@@ -398,7 +412,7 @@ export function GitSettings({ root, onClose }: { root: string | null; onClose: (
                   {oldRemote ? (
                     <button
                       className={settingsButton}
-                      disabled={running}
+                      disabled={running || gitBusy}
                       onClick={() => {
                         setOldRemote(null)
                         setRemoteName('')
@@ -429,7 +443,9 @@ export function GitSettings({ root, onClose }: { root: string | null; onClose: (
 
 function useCurrentGitRoot() {
   const roots = useWorkspace(s => s.roots), active = useWorkspace(s => s.activeRootId)
-  return roots.find(node => node.id === active && node.isGitRepo) ?? roots.find(node => node.isGitRepo)
+  const root = roots.find(node => node.id === active && node.isGitRepo)
+  const status = useGit(s => root ? s.statuses[root.id] : undefined)
+  return status?.isRepo ? root : undefined
 }
 export function GitHeaderRemote() {
   const t = useT(), root = useCurrentGitRoot()
@@ -440,6 +456,7 @@ export function GitHeaderSettings() {
   const t = useT()
   const [open, setOpen] = useState(false)
   const root = useCurrentGitRoot()
+  if (!root) return null
   return (
     <>
       <button
@@ -453,4 +470,12 @@ export function GitHeaderSettings() {
       {open ? <GitSettings root={root?.id ?? null} onClose={() => setOpen(false)} /> : null}
     </>
   )
+}
+
+export function GitHeaderGraph() {
+  const t = useT(), root = useCurrentGitRoot()
+  if (!root) return null
+  return <button type="button" aria-label={t('git.graph.title')} data-tip={t('git.graph.title')} disabled={!root}
+    onClick={() => { if (root) useTabs.getState().openGitGraph(root.id) }}
+    className="ml-1 flex h-6 w-6 shrink-0 items-center justify-center rounded bg-accent/10 text-accent hover:bg-accent/20 disabled:opacity-40"><Icon name="git-graph" size={14} /></button>
 }

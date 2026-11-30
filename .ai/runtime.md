@@ -82,7 +82,7 @@ themes: [themes.md](./themes.md); updates: [updates.md](./updates.md).
 ## Memory budget
 
 - Query `memoryBudget` at use time; never copy ceilings. Evict inactive states (keep active/dirty) and
-  release editor/search/quick-open caches on `app:hidden`. Lightweight disables `smartCompletion`; reclaim
+  release editor/search/quick-open and Git graph caches on `app:hidden`. Lightweight disables `smartCompletion`; reclaim
   clears its completion cache via `clearCompletionCache`.
 
 ## Cursors and configuration
@@ -93,6 +93,8 @@ themes: [themes.md](./themes.md); updates: [updates.md](./updates.md).
   `window_cursor.rs` uses ivar-free cursor subclasses, preserving native actions/layout without retained
   windows/timers. Tests guard instance size/reuse.
   Caption: original Y, X minus 4px; no native layout overrides.
+
+Git author avatars permit only https://www.gravatar.com in CSP img-src; script/connect rules remain unchanged. Only the selected detail mounts an image.
 
 ## Change map
 

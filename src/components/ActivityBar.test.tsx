@@ -19,6 +19,8 @@ const { state, actions } = vi.hoisted(() => ({
   },
   actions: {
     openWelcome: vi.fn(),
+    openGitGraph: vi.fn(),
+    openRecentFile: vi.fn(),
     toggleTerminal: vi.fn(),
   },
 }))
@@ -33,7 +35,7 @@ vi.mock('../store/terminal', () => ({
 vi.mock('../store/tasks', () => ({
   useTaskStore: (select: (value: typeof state.tasks) => unknown) => select(state.tasks),
 }))
-vi.mock('../store/tabs', () => ({ useTabs: { getState: () => ({ openWelcome: actions.openWelcome }) } }))
+vi.mock('../store/tabs', () => ({ useTabs: { getState: () => ({ openWelcome: actions.openWelcome, openGitGraph: actions.openGitGraph, openRecentFile: actions.openRecentFile }) } }))
 vi.mock('../store/settings', () => {
   const useSettings = Object.assign(
     (select: (value: typeof state.settings) => unknown) => select(state.settings),
@@ -84,6 +86,19 @@ it('opens the welcome tab once and ignores the second click of a double-click', 
   expect(actions.openWelcome).toHaveBeenCalledOnce()
 })
 
+it('opens the active project file when switching to Project and the Git graph when switching to Source Control', () => {
+  state.git.statuses['/repo'] = { isRepo: true, changes: [], staged: [], untracked: [], conflicts: [] }
+  const onChange = vi.fn()
+  renderBar({ onChange })
+  fireEvent.click(screen.getByRole('button', { name: 'activity.explorerTip' }))
+  expect(actions.openRecentFile).toHaveBeenCalledExactlyOnceWith('/repo')
+  expect(onChange).toHaveBeenCalledExactlyOnceWith('explorer')
+  fireEvent.click(screen.getByRole('button', { name: 'activity.gitTip' }))
+  expect(actions.openGitGraph).toHaveBeenCalledExactlyOnceWith('/repo')
+  expect(onChange).toHaveBeenLastCalledWith('git')
+  state.git.statuses = {}
+})
+
 it('keeps Explorer and Search visible when every hideable item is hidden', () => {
   renderBar({
     visibility: { welcome: false, git: false, structure: false, tasks: false },
@@ -126,4 +141,12 @@ it('toggles the single Tasks and Problems switch from the activity bar menu', ()
 it('hides the task icon when tasks are disabled', () => {
   renderBar({ visibility: { ...visibleAll, tasks: false } })
   expect(screen.queryByRole('button', { name: 'activity.tasksTip' })).toBeNull()
+})
+it('hides Git for the active ordinary directory without using another repository', () => {
+  state.git.statuses['/repo'] = { isRepo: true, changes: [], staged: [], untracked: [], conflicts: [] }
+  state.workspace.activeRootId = '/ordinary'
+  renderBar()
+  expect(screen.queryByRole('button', { name: 'activity.gitTip' })).toBeNull()
+  state.workspace.activeRootId = '/repo'
+  state.git.statuses = {}
 })
