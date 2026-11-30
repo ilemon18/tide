@@ -29,15 +29,13 @@ pub struct GitPreferences {
 }
 impl Default for GitPreferences {
     fn default() -> Self {
-        Self {
-            merge_auto_commit: true,
-            merge_log: false,
-            merge_no_ff: false,
-            pull_rebase: false,
-            auto_refresh: true,
-            background_fetch: false,
-            disable_submodule_recursion: false,
-        }
+        static DEFAULTS: std::sync::OnceLock<GitPreferences> = std::sync::OnceLock::new();
+        DEFAULTS
+            .get_or_init(|| {
+                serde_json::from_str(include_str!("../../../src/lib/gitPreferenceDefaults.json"))
+                    .expect("checked-in Git preference defaults")
+            })
+            .clone()
     }
 }
 static CACHE: parking_lot::Mutex<Option<GitPreferences>> = parking_lot::Mutex::new(None);
@@ -181,75 +179,12 @@ fn from_values(values: &HashMap<String, String>, fallback: &GitPreferences) -> G
         },
     }
 }
-#[cfg(target_os = "macos")]
-fn sourcetree_boolean(key: &str) -> Option<bool> {
-    // Read only the requested boolean from the existing application's preferences, never its account data.
-    let output = proc::command("defaults")
-        .args(["read", "com.torusknot.SourceTreeNotMAS", key])
-        .output()
-        .ok()?;
-    if !output.status.success() {
-        return None;
-    }
-    match String::from_utf8_lossy(&output.stdout).trim() {
-        "1" | "true" => Some(true),
-        "0" | "false" => Some(false),
-        _ => None,
-    }
-}
-#[cfg(not(target_os = "macos"))]
-fn sourcetree_boolean(_: &str) -> Option<bool> {
-    None
-}
 fn read_preferences(file: Option<&Path>) -> AppResult<GitPreferences> {
     let values = config_values(file, None)?;
-    let mut fallback = GitPreferences::default();
-    if file.is_none() {
-        if !values.contains_key("merge.log") {
-            if let Some(value) = sourcetree_boolean("gitIncludeMessagesFromCommits") {
-                fallback.merge_log = value;
-            }
-        }
-        if !values.contains_key("pull.rebase") {
-            if let Some(value) = sourcetree_boolean("gitRebaseTrackingBranches") {
-                fallback.pull_rebase = value;
-            }
-        }
-    }
-    Ok(from_values(&values, &fallback))
-}
-fn project_fallback(root: &str, mut fallback: GitPreferences) -> GitPreferences {
-    use std::io::Read;
-    if let Ok(gitdir) = super::git::metadata_directory(root) {
-        if let Ok(file) = std::fs::File::open(gitdir.join("sourcetreeconfig")) {
-            let mut text = String::new();
-            if file.take(64 * 1024).read_to_string(&mut text).is_ok() {
-                for line in text.lines() {
-                    if let Some((key, value)) = line.split_once('=') {
-                        match key.trim() {
-                            "autorefresh" => {
-                                fallback.auto_refresh = truth(value.trim(), fallback.auto_refresh)
-                            }
-                            "autorefreshremotes" => {
-                                fallback.background_fetch =
-                                    truth(value.trim(), fallback.background_fetch)
-                            }
-                            "disablerecursiveoperations" => {
-                                fallback.disable_submodule_recursion =
-                                    truth(value.trim(), fallback.disable_submodule_recursion)
-                            }
-                            _ => {}
-                        }
-                    }
-                }
-            }
-        }
-    }
-    fallback
+    Ok(from_values(&values, &GitPreferences::default()))
 }
 pub(super) fn load_project(root: &str) -> AppResult<GitPreferences> {
-    let fallback = project_fallback(root, read_preferences(None)?);
-    let value = from_values(&config_values(None, Some(root))?, &fallback);
+    let value = from_values(&config_values(None, Some(root))?, &GitPreferences::default());
     store_project(root, &value);
     Ok(value)
 }
@@ -503,6 +438,32 @@ pub(super) fn global_path() -> AppResult<PathBuf> {
 mod tests {
     use super::*;
     #[test]
+    fn absent_preferences_use_product_defaults_without_writing_config() {
+        let path = std::env::temp_dir().join(format!(
+            "tide-default-git-{}-{:?}.config",
+            std::process::id(),
+            std::thread::current().id()
+        ));
+        std::fs::write(&path, "[alias]\n custom = status -sb\n").unwrap();
+        let before = std::fs::read_to_string(&path).unwrap();
+        let preferences = read_preferences(Some(&path)).unwrap();
+        assert_eq!(
+            serde_json::to_value(preferences).unwrap(),
+            serde_json::json!({
+                "mergeAutoCommit": true,
+                "mergeLog": true,
+                "mergeNoFf": false,
+                "pullRebase": true,
+                "autoRefresh": false,
+                "backgroundFetch": true,
+                "disableSubmoduleRecursion": false,
+            })
+        );
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), before);
+        std::fs::remove_file(path).unwrap();
+    }
+
+    #[test]
     fn global_preferences_preserve_non_boolean_modes_and_unrelated_records() {
         let path = std::env::temp_dir().join(format!(
             "tide-global-git-{}-{:?}.config",
@@ -513,16 +474,16 @@ mod tests {
         let before = std::fs::read_to_string(&path).unwrap();
         let preferences = read_preferences(Some(&path)).unwrap();
         assert!(preferences.merge_log && preferences.pull_rebase);
-        assert!(
-            !preferences.merge_no_ff && !preferences.auto_refresh && !preferences.background_fetch
-        );
+        assert!(!preferences.merge_no_ff && !preferences.auto_refresh);
+        assert!(preferences.background_fetch);
         assert_eq!(std::fs::read_to_string(&path).unwrap(), before);
-        let (key, value) = option("backgroundFetch", true).unwrap();
+        let (key, value) = option("backgroundFetch", false).unwrap();
         assert!(
             global_git(&["config", "--global", key, value], Some(&path))
                 .unwrap()
                 .0
         );
+        assert!(!read_preferences(Some(&path)).unwrap().background_fetch);
         assert_eq!(super::value("merge.ff", Some(&path)).unwrap(), "only");
         assert_eq!(super::value("merge.log", Some(&path)).unwrap(), "25");
         assert_eq!(super::value("pull.rebase", Some(&path)).unwrap(), "merges");
@@ -532,5 +493,24 @@ mod tests {
         );
         assert!(option("core.hooksPath", true).is_err());
         std::fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn explicit_git_preferences_override_defaults_in_both_directions() {
+        let values = HashMap::from([
+            ("tide.mergeautocommit".into(), "false".into()),
+            ("merge.log".into(), "false".into()),
+            ("merge.ff".into(), "false".into()),
+            ("pull.rebase".into(), "false".into()),
+            ("tide.autorefresh".into(), "true".into()),
+            ("tide.backgroundfetch".into(), "false".into()),
+            ("tide.disablesubmodulerecursion".into(), "true".into()),
+        ]);
+        let preferences = from_values(&values, &GitPreferences::default());
+        assert!(!preferences.merge_auto_commit && !preferences.merge_log && !preferences.pull_rebase);
+        assert!(!preferences.background_fetch);
+        assert!(
+            preferences.merge_no_ff && preferences.auto_refresh && preferences.disable_submodule_recursion
+        );
     }
 }

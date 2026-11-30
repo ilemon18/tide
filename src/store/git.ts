@@ -11,9 +11,9 @@ import {
 import { useUi } from './ui'
 import { useWorkspace } from './workspace'
 import { t } from '../i18n'
+import gitPreferenceDefaults from '../lib/gitPreferenceDefaults.json'
 
-export const DEFAULT_GIT_PREFERENCES: GitPreferences = { mergeAutoCommit: true, mergeLog: false, mergeNoFf: false, pullRebase: false,
-  autoRefresh: true, backgroundFetch: false, disableSubmoduleRecursion: false }
+export const DEFAULT_GIT_PREFERENCES: GitPreferences = gitPreferenceDefaults
 let preferencesLoaded = false
 let preferencesPromise: Promise<void> | null = null
 

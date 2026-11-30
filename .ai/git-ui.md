@@ -9,6 +9,7 @@ scope:
   - src/components/ProjectMenu*.tsx
   - src/lib/commitMessages*.ts
   - src/lib/commitMessageLimits.json
+  - src/lib/gitPreferenceDefaults.json
   - src-tauri/src/commands/git_ui.rs
   - src-tauri/src/commands/git_config.rs
   - src-tauri/src/commands/git_history.rs
@@ -34,7 +35,7 @@ distinguish global preferences, repository remotes and window-only identity. New
 ## Commit and identity
 
 Amend/skip-checks default off and reset after success; ordinary calls retain Git's default behavior.
-Only explicit skip-checks enables `--no-verify`. The active state is carried by the commit options and the
+Only explicit skip-checks enables `--no-verify`; its menu label uses the danger color. The active state is carried by the commit options and the
 primary button label; no separate warning row repeats it. Amend can edit a message without staged files. Identity
 validation and limits belong to `git_ui.rs`; overrides use child-process arguments/environment, never
 rewrite config. Temporary identity lives only in the window's Git store, survives project switches and
@@ -65,13 +66,31 @@ Metadata-only actions refresh branches/status, never reload editors or rebuild t
 
 ## Project preferences and tools
 
+`src/lib/gitPreferenceDefaults.json` is the single default source shared by TypeScript and Rust:
+
+| Preference | Default |
+|---|---|
+| `mergeAutoCommit` | On |
+| `mergeLog` | On |
+| `mergeNoFf` | Off |
+| `pullRebase` | On |
+| `autoRefresh` | Off |
+| `backgroundFetch` | On |
+| `disableSubmoduleRecursion` | Off |
+
+These developer-owned defaults apply to every project/platform without an explicit Git override. Keep them
+stable; changing the baseline requires an explicit developer request. Preserve user choices across reopening,
+refresh and upgrades; never write defaults over saved values. SourceTree and other apps are design references
+only: never read, import or synchronize their data/configuration. Git's own effective configuration, including
+global/project includes, remains authoritative for explicit overrides.
+
 `git_config.rs` owns a whitelist: merge.log/merge.ff/pull.rebase and Tide's auto-commit, refresh,
-background-fetch and submodule-recursion keys. Read effective Git values and existing SourceTree project
-preferences as fallback; each editable preference writes only its changed project-local key. Global config
-editing stays in its own section. Preserve edited identity drafts on cache refresh;
+background-fetch and submodule-recursion keys. Each editable preference writes only its changed project-local
+key. Global config editing stays in its own section. Preserve edited identity drafts on cache refresh;
 settings mutations wait for index work and exclude background fetch.
 Git config locks preserve unrelated records. Broadcast changes to refresh window caches, retaining temporary
-identity. Background fetch defaults off; scheduling/limits belong to GitBackground/memoryBudget; tests guard disabled/busy scheduling and cleanup.
+identity. Background fetch scheduling/limits belong to GitBackground/memoryBudget; tests guard project opt-outs,
+disabled/busy scheduling and cleanup.
 Auto-refresh disables automatic status scheduling; initial reads and explicit actions still refresh.
 
 Remotes are repository-scoped CRUD. Config editing prepares the actual Git config path and grants only that

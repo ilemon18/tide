@@ -71,13 +71,14 @@ keywords:
 
 ## Feature guards
 
-- `GitPanel.test.tsx`: range selection, staging checkboxes, whole-group operations, busy/conflict guards and
+- `GitPanel.test.tsx`: range selection, staging checkboxes, skip-check feedback, whole-group operations, busy/conflict guards and
   disabled multi-file path copies. `GitDialogs`/`GitSettings` tests cover selected stash, window identity and
-  changed-only project preferences; `GitBackground` tests cover scheduling and teardown.
+  changed-only project preferences; `GitBackground` tests cover project opt-outs, scheduling and teardown.
 - `GitCommitHistory.test.tsx`/`commitMessages.test.ts` cover stable popup selection, common-message sharing,
   full-message deduplication, ordering and limits. Native `git_history` tests guard compact atomic storage.
 - Native `git.rs`/`git_ui`/`git_config` tests guard branch protections, leases, inherited identity/config
-  and unrelated-record preservation. `stateCache.test.ts` protects undo and worktree edit locks.
+  and unrelated-record preservation. Preference guards pin the shared default baseline, preserve saved
+  overrides and ignore other apps' configuration. `stateCache.test.ts` protects undo and worktree edit locks.
 - `rainbowBrackets.test.ts` bounds syntax scans; `blame.test.ts` guards idle cancellation. Font/settings tests
   guard weights, oblique face integrity, migration, export and cross-window keys; limits retain code owners.
 

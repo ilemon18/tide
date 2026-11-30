@@ -380,14 +380,14 @@ it('does not overwrite a dirty .gitignore when ignoring files', async () => {
 
 it('keeps project preferences isolated and clears them with the closed root', async () => {
   workspace.roots = [{ id: '/repo', name: 'Repo', isGitRepo: true }, { id: '/other', name: 'Other', isGitRepo: true }]
-  api.gitSetProjectPreferences.mockResolvedValue({ ...DEFAULT_GIT_PREFERENCES, autoRefresh: false })
-  await useGit.getState().setProjectPreferences('/repo', { autoRefresh: false })
-  expect(api.gitSetProjectPreferences).toHaveBeenCalledWith('/repo', { autoRefresh: false })
+  api.gitSetProjectPreferences.mockResolvedValue({ ...DEFAULT_GIT_PREFERENCES, autoRefresh: true })
+  await useGit.getState().setProjectPreferences('/repo', { autoRefresh: true })
+  expect(api.gitSetProjectPreferences).toHaveBeenCalledWith('/repo', { autoRefresh: true })
   expect(api.gitSetPreferences).not.toHaveBeenCalled()
-  await useGit.getState().refresh('/repo')
-  expect(api.gitStatus).not.toHaveBeenCalled()
   await useGit.getState().refresh('/other')
-  expect(api.gitStatus).toHaveBeenCalledWith('/other')
+  expect(api.gitStatus).not.toHaveBeenCalled()
+  await useGit.getState().refresh('/repo')
+  expect(api.gitStatus).toHaveBeenCalledWith('/repo')
   useGit.getState().forget('/repo')
   expect(useGit.getState().projectPreferences['/repo']).toBeUndefined()
 })

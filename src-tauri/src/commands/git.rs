@@ -291,12 +291,6 @@ fn local_repo_paths(root: &str) -> Option<RepoPaths> {
     })
 }
 
-pub(super) fn metadata_directory(root: &str) -> AppResult<std::path::PathBuf> {
-    repo_paths(root)?
-        .map(|repo| repo.gitdir)
-        .ok_or_else(|| AppError::c("git.notRepo"))
-}
-
 fn repo_paths(root: &str) -> AppResult<Option<RepoPaths>> {
     if let Some(paths) = local_repo_paths(root) {
         return Ok(Some(paths));
@@ -3298,9 +3292,9 @@ mod tests {
         assert_eq!(repo.read(".git/config"), before);
     }
     #[test]
-    fn project_preferences_read_local_git_modes_and_sourcetree_fallback() {
+    fn project_preferences_preserve_git_modes_and_ignore_other_apps_config() {
         let repo = TestRepo::new();
-        repo.write(".git/sourcetreeconfig", "[core]\nautorefresh = false\nautorefreshremotes = true\ndisablerecursiveoperations = true\n");
+        repo.write(".git/sourcetreeconfig", "[core]\nautorefresh = true\nautorefreshremotes = false\ndisablerecursiveoperations = true\n");
         repo.git(&["config", "merge.log", "25"]);
         repo.git(&["config", "merge.ff", "only"]);
         repo.git(&["config", "pull.rebase", "merges"]);
@@ -3308,7 +3302,8 @@ mod tests {
         let preferences = super::super::git_config::load_project(repo.path()).unwrap();
         assert!(preferences.merge_log && preferences.pull_rebase);
         assert!(!preferences.merge_no_ff && !preferences.auto_refresh);
-        assert!(preferences.background_fetch && preferences.disable_submodule_recursion);
+        assert!(preferences.background_fetch);
+        assert!(!preferences.disable_submodule_recursion);
         assert_eq!(repo.read(".git/config"), before);
         repo.git(&["config", "--local", "tide.autoRefresh", "true"]);
         assert!(
@@ -3316,6 +3311,17 @@ mod tests {
                 .unwrap()
                 .auto_refresh
         );
+        for key in [
+            "tide.mergeAutoCommit",
+            "merge.log",
+            "pull.rebase",
+            "tide.backgroundFetch",
+        ] {
+            repo.git(&["config", "--local", key, "false"]);
+        }
+        let disabled = super::super::git_config::load_project(repo.path()).unwrap();
+        assert!(!disabled.merge_auto_commit && !disabled.merge_log && !disabled.pull_rebase);
+        assert!(!disabled.background_fetch);
     }
     #[test]
     fn literal_stage_and_unstage_do_not_expand_metacharacters() {

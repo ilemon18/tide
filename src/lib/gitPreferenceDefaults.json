@@ -1,0 +1,9 @@
+{
+  "mergeAutoCommit": true,
+  "mergeLog": true,
+  "mergeNoFf": false,
+  "pullRebase": true,
+  "autoRefresh": false,
+  "backgroundFetch": true,
+  "disableSubmoduleRecursion": false
+}

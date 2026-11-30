@@ -352,15 +352,17 @@ it('reads history only on opening and does not requery when the panel rerenders'
   expect((screen.getByPlaceholderText('git.commitPlaceholder') as HTMLTextAreaElement).value).toBe('saved message')
 })
 
-it('moves skip-check state into the primary commit button', async () => {
+it('marks the skip-check option red and shows its state in the commit button', async () => {
   git.statuses['/repo'].changes = []
   git.statuses['/repo'].staged = [{ path: 'src/a.ts', status: 'M' }]
   render(<GitPanel />)
   fireEvent.change(screen.getByPlaceholderText('git.commitPlaceholder'), { target: { value: 'message' } })
   fireEvent.click(button('git.commitOptions'))
   const skip = await screen.findByRole('button', { name: 'git.skipHooksOption' })
-  expect(skip.className).not.toContain('text-danger')
+  expect(skip.className).toContain('text-danger')
+  expect(skip.getAttribute('aria-pressed')).toBe('false')
   fireEvent.click(skip)
+  expect(skip.getAttribute('aria-pressed')).toBe('true')
   fireEvent.keyDown(document, { key: 'Escape' })
   expect(screen.queryByText('git.skipHooksOption')).toBeNull()
   fireEvent.click(button('git.commitSkipChecks'))

@@ -641,18 +641,16 @@ const RepoSection = memo(function RepoSection({
     const isCollapsed = collapsed[key]
     return (
       <div>
-        <div className="group flex items-center gap-1.5 px-2 py-[3px]">
+        <div className="group flex items-center gap-1.5 bg-hover px-2 py-[3px]">
           <StagingCheckbox showTip label={t(key === 'staged' ? 'git.unstageAll' : key === 'conflicts' ? 'git.markResolvedFirst' : 'git.stageAll')}
             checked={key === 'staged'} disabled={busy !== null || key === 'conflicts' || files.every(file => file.path.endsWith('/'))}
             onChange={() => { const paths = files.filter(file => !file.path.endsWith('/')).map(file => file.path); if (key === 'staged') void unstage(root.id, paths); else void stage(root.id, paths) }} />
-          <button aria-expanded={!isCollapsed} onClick={() => toggle(key)} className="flex min-w-0 flex-1 items-center gap-1 text-left">
+          <button aria-expanded={!isCollapsed} onClick={() => toggle(key)} className={`flex min-w-0 flex-1 items-center gap-1 text-left ${conflictGroup ? 'text-danger' : key === 'staged' ? 'text-accent' : 'text-fg/90'}`}>
             <Icon name={isCollapsed ? 'chevron-right' : 'chevron-down'} size={12} className="text-muted" />
-            <span
-              className={`truncate text-2xs font-semibold ${conflictGroup ? 'text-danger' : 'text-muted'}`}
-            >
+            <span className="truncate text-2xs font-semibold">
               {title}
             </span>
-            <span className="ml-1 text-2xs tabular-nums text-muted/60">{files.length}</span>
+            <span className="ml-1 min-w-4 rounded-full bg-hover-strong px-1 text-center text-2xs font-medium tabular-nums">{files.length}</span>
           </button>
           <div className="invisible flex items-center gap-0.5 group-hover:visible group-focus-within:visible">
             {actions.map((action) => (
@@ -833,7 +831,7 @@ const RepoSection = memo(function RepoSection({
       {dialog ? <GitDialogs key={`${dialog.kind}:${dialog.root}`} dialog={dialog} onClose={() => setDialog(null)} /> : null}
       {commitMenu ? <ContextMenu x={commitMenu.x} y={commitMenu.y} onClose={() => setCommitMenu(null)} items={[
         { label: t('git.amendOption'), checked: amend, keepOpen: true, disabled: busy !== null || Boolean(operation) || !status.head, onClick: () => setAmend(!amend) },
-        { label: t('git.skipHooksOption'), checked: skipHooks, keepOpen: true, disabled: busy !== null || Boolean(operation), onClick: () => setSkipHooks(!skipHooks) },
+        { label: t('git.skipHooksOption'), danger: true, checked: skipHooks, keepOpen: true, disabled: busy !== null || Boolean(operation), onClick: () => setSkipHooks(!skipHooks) },
       ]} /> : null}
       <div className="flex items-center gap-1.5 px-2 py-1.5">
         <button type="button" aria-label={status.branch} title={status.branch} data-tip={status.branch}
@@ -1006,6 +1004,8 @@ const RepoSection = memo(function RepoSection({
         onClickStagedFile,
         stagedRowActions,
       )}
+
+      {status.staged.length > 0 && changes.length > 0 ? <div aria-hidden="true" className="mx-2 my-[2px] h-px bg-line" /> : null}
 
       {renderGroup(
         'changes',

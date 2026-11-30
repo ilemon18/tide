@@ -76,3 +76,14 @@ it('skips background fetch when an exclusive Git operation is running', async ()
   })
   expect(git.fetch).not.toHaveBeenCalled()
 })
+it('respects a project opt-out when background fetch is enabled by default', async () => {
+  git.preferences.backgroundFetch = true
+  git.projectPreferences = { '/repo': { backgroundFetch: false } }
+  render(<GitBackground />)
+  await act(async () => {})
+  expect(vi.getTimerCount()).toBe(0)
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(300000)
+  })
+  expect(git.fetch).not.toHaveBeenCalled()
+})

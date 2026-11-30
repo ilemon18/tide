@@ -105,9 +105,11 @@ Git store owns status/actions; Rust owns mutations, paths and processes. DiffVie
 [git-ui.md](./git-ui.md) owns branch dialogs/config/identity/stash selection. File groups support Shift range
 and Ctrl/Cmd additive selection; highlighting never changes staging. Row checkboxes stage/unstage only that
 file; group checkboxes are the sole bulk stage/unstage control and operate on all real files in that group,
-excluding directory placeholders. Row hover exposes one primary action plus the shared file menu; secondary
-file actions stay in that menu. Bulk conflict resolution stays disabled. Context actions snapshot only their
-group; multi-selection disables path/name copying. Discard restores from index;
+excluding directory placeholders. Group headings share semibold type, a subtle neutral background and count
+badges; staged uses the checkbox's theme accent, changes uses foreground, and conflicts keeps danger.
+When staged and changes both exist, a thin divider has 2px spacing above and below. Row hover exposes one
+primary action plus the shared file menu; secondary file actions stay in that menu. Bulk conflict resolution
+stays disabled. Context actions snapshot only their group; multi-selection disables path/name copying. Discard restores from index;
 Remove deletes worktree files preserving index; Ignore adds escaped untracked paths atomically. Preflight
 all targets; partial deletion closes only completed tabs, resumes saves only for unprocessed paths.
 
