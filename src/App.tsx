@@ -505,8 +505,7 @@ export function App() {
                 className="tide-sidebar flex min-h-0 shrink-0 flex-col overflow-hidden bg-panel"
                 style={{ width: sidebarWidth }}
               >
-                <header className={`flex h-[32px] shrink-0 items-center pr-1.5 ${activityView === 'git' ? 'pl-[3px]' : 'pl-3'}`}>
-                  {activityView === 'git' ? <GitHeaderRemote /> : null}
+                <header className="flex h-[32px] shrink-0 items-center pr-1.5 pl-3">
                   {activityView === 'explorer' ? (
                     <ExplorerHeader />
                   ) : (
@@ -514,6 +513,7 @@ export function App() {
                       {sidebarTitle}
                     </span>
                   )}
+                  {activityView === 'git' ? <GitHeaderRemote /> : null}
                   {activityView === 'git' ? <GitHeaderSettings /> : null}
                 </header>
                 <div className="flex min-h-0 flex-1 flex-col overflow-hidden">

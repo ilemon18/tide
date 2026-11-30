@@ -433,7 +433,7 @@ function useCurrentGitRoot() {
 }
 export function GitHeaderRemote() {
   const t = useT(), root = useCurrentGitRoot()
-  return <button type="button" aria-label={t('git.viewRemote')} data-tip={t('git.viewRemote')} disabled={!root} onClick={() => { if (root) void openRemoteRepository(root.id) }} className="mr-[1px] flex h-6 w-6 shrink-0 cursor-pointer items-center justify-center rounded text-muted hover:bg-hover hover:text-fg disabled:cursor-not-allowed disabled:opacity-40"><Icon name="eye" size={13} /></button>
+  return <button type="button" aria-label={t('git.viewRemote')} data-tip={t('git.viewRemote')} disabled={!root} onClick={() => { if (root) void openRemoteRepository(root.id) }} className="ml-auto mr-[1px] flex h-6 w-6 shrink-0 cursor-pointer items-center justify-center rounded text-muted hover:bg-hover hover:text-fg disabled:cursor-not-allowed disabled:opacity-40"><Icon name="eye" size={13} /></button>
 }
 
 export function GitHeaderSettings() {
@@ -446,7 +446,7 @@ export function GitHeaderSettings() {
         aria-label={t('git.settings.title')}
         data-tip={t('git.settings.title')}
         onClick={() => setOpen(true)}
-        className="ml-auto flex h-6 w-6 shrink-0 cursor-pointer items-center justify-center rounded text-muted hover:bg-hover hover:text-fg"
+        className="flex h-6 w-6 shrink-0 cursor-pointer items-center justify-center rounded text-muted hover:bg-hover hover:text-fg"
       >
         <Icon name="settings" size={14} />
       </button>
