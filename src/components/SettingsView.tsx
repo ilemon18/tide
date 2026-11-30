@@ -12,6 +12,7 @@ import { api, errorText, type Settings } from '../lib/ipc'
 import {
   APPEARANCE_MODES,
   THEME_GROUPS,
+  paletteForId,
   palettes,
   themeGroupSide,
   themeLabel,
@@ -310,11 +311,11 @@ export function SettingsView() {
             <div className="mb-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-2xs text-muted">
               <span>
                 {t('settings.appearance.daySlot')}
-                <span className="ml-1 text-fg/80">{themeLabel(palettes[settings.themeLight], t)}</span>
+                <span className="ml-1 text-fg/80">{themeLabel(paletteForId(settings.themeLight, 'light'), t)}</span>
               </span>
               <span>
                 {t('settings.appearance.nightSlot')}
-                <span className="ml-1 text-fg/80">{themeLabel(palettes[settings.themeDark], t)}</span>
+                <span className="ml-1 text-fg/80">{themeLabel(paletteForId(settings.themeDark, 'dark'), t)}</span>
               </span>
             </div>
             {THEME_GROUPS.map((group) => {

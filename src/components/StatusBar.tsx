@@ -227,8 +227,8 @@ export function StatusBar() {
       <button
         onClick={() => toggleAppearance()}
         className="flex items-center justify-center rounded-[var(--r-row)] px-1.5 py-0.5 transition-colors duration-fast hover:bg-hover hover:text-fg"
-        data-tip={appearanceTip.tip}
-        aria-label={appearanceTip.tip}
+        data-tip={appearanceTip}
+        aria-label={appearanceTip}
         aria-pressed={settings.appearance !== 'system'}
       >
         <Icon name={settings.palette.dark ? 'moon' : 'sun'} size={13} />

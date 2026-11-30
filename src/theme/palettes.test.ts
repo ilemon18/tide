@@ -5,6 +5,7 @@ import {
   DEFAULT_THEME,
   normalizeThemeSlot,
   paletteFor,
+  paletteForId,
   palettes,
   themeIdsFor,
   themeSide,
@@ -324,6 +325,14 @@ describe('theme palettes', () => {
     expect(themeSide('eyecare')).toBe('light')
     expect(themeSide('nord')).toBe('dark')
     expect(themeSide('future-theme')).toBeUndefined()
+  })
+
+  it('looks a stored palette up without throwing on a newer build id', () => {
+    expect(paletteForId('nord').id).toBe('nord')
+    expect(paletteForId('eyecare', 'light').id).toBe('eyecare')
+    // Unknown id falls back to the side default rather than throwing while rendering a label
+    expect(paletteForId('future-theme', 'light').id).toBe('tide')
+    expect(paletteForId('future-theme', 'dark').id).toBe('dark-modern')
   })
 
   it('keeps custom themes visually self-contained', () => {

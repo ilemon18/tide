@@ -273,9 +273,11 @@ export function migrateSettings(raw: Settings): Settings {
   for (const key of RETIRED_KEYS) delete (next as unknown as Record<string, unknown>)[key]
   const version = typeof raw.schemaVersion === 'number' && Number.isFinite(raw.schemaVersion) ? raw.schemaVersion : 0
 
-  // The single `theme` field was retired in v18 in favour of appearance + two palette slots. Older
-  // migrations rewrite this legacy value, then it is folded into the slots at the end.
-  let legacyTheme = typeof raw.theme === 'string' ? raw.theme : ''
+  // The single `theme` field was retired in v21 in favour of appearance + two palette slots. It no
+  // longer exists on the type, so read it back through the raw record; older migrations rewrite this
+  // value and it is folded into the slots at the end.
+  const legacyRaw = (raw as unknown as Record<string, unknown>).theme
+  let legacyTheme = typeof legacyRaw === 'string' ? legacyRaw : ''
 
   // v1 → v2: the old default theme was 'system' (really light); unify onto the new default Dracula.
   // Only for v1, otherwise it would override "follow system" chosen by the user in v2.

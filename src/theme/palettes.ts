@@ -1664,6 +1664,14 @@ export function paletteFor(selection: ThemeSelection, systemDark: boolean): Pale
   return palettes[id as ThemeId] ?? palettes[defaultThemeFor(side)]
 }
 
+/**
+ * Look up one palette by the string stored in settings. Slots are plain strings so a newer build's id
+ * survives a round trip; an unknown id falls back to the side default instead of throwing.
+ */
+export function paletteForId(id: string, side: ThemeSide = 'light'): Palette {
+  return palettes[id as ThemeId] ?? palettes[defaultThemeFor(side)]
+}
+
 /** Theme menu order and grouping (titles live in the catalog) */
 export const THEME_GROUPS: { group: Palette['group']; titleKey: MessageKey; ids: ThemeId[] }[] = [
   {

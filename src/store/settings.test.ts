@@ -101,7 +101,7 @@ describe('Font styling and rainbow preferences', () => {
       uiFontWeight: 500, uiFontItalic: true, rainbowBrackets: false })
     expect(applyCodeFontStyle).toHaveBeenLastCalledWith(600, true)
     expect(applyUiFontStyle).toHaveBeenLastCalledWith(500, true)
-    useSettings.getState().patch({ theme: 'nord' })
+    useSettings.getState().patch({ themeDark: 'nord', appearance: 'dark' })
     expect(setEditorLook).toHaveBeenLastCalledWith(useSettings.getState().palette, 13, DEFAULT_SETTINGS.fontFamily, 600, true)
     vi.mocked(watchSystemTheme).mock.calls.at(-1)![1](useSettings.getState().palette)
     expect(setEditorLook).toHaveBeenLastCalledWith(useSettings.getState().palette, 13, DEFAULT_SETTINGS.fontFamily, 600, true)
@@ -330,8 +330,8 @@ describe('Appearance mode and palette slots', () => {
     expect(api.saveSettings).toHaveBeenLastCalledWith(expect.objectContaining({ appearance: 'dark' }))
 
     useSettings.setState({ sidebarWidth: 345 })
-    useSettings.getState().applyExternal({ ...DEFAULT_SETTINGS, appearance: 'light', themeLight: 'nord' })
-    expect(useSettings.getState()).toMatchObject({ appearance: 'light', themeLight: 'nord', sidebarWidth: 345 })
+    useSettings.getState().applyExternal({ ...DEFAULT_SETTINGS, appearance: 'light', themeLight: 'github-light' })
+    expect(useSettings.getState()).toMatchObject({ appearance: 'light', themeLight: 'github-light', sidebarWidth: 345 })
   })
 
   it('pins the matching side when a palette is picked for a slot', () => {
@@ -343,11 +343,11 @@ describe('Appearance mode and palette slots', () => {
 
   it('toggles to the opposite of what is on screen and never repeats the current side', () => {
     useSettings.getState().setAppearance('system')
-    // The mocked resolver always reports the light side, so a toggle from system pins light
-    useSettings.getState().toggleAppearance()
-    expect(useSettings.getState().appearance).toBe('light')
+    // The mocked resolver reports the light side for system, so a toggle pins the dark side
     useSettings.getState().toggleAppearance()
     expect(useSettings.getState().appearance).toBe('dark')
+    useSettings.getState().toggleAppearance()
+    expect(useSettings.getState().appearance).toBe('light')
   })
 
   it('cycles system -> light -> dark -> system', () => {

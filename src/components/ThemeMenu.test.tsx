@@ -35,6 +35,11 @@ beforeEach(() => {
   settingsState.appearance = 'system'
   settingsState.themeLight = 'tide'
   settingsState.themeDark = 'dark-modern'
+  // jsdom has no layout, so the menu's scroll-into-view cannot run unguarded here
+  Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', {
+    configurable: true,
+    value: vi.fn(),
+  })
 })
 
 afterEach(() => cleanup())
