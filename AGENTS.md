@@ -1,6 +1,6 @@
 # Tide — Agent Rules (mandatory)
 
-1. Read [context](./.ai/context.md); route touched paths with `pnpm docs:route <paths>` and load matching domains.
+1. Only this policy is always active. Read [context](./.ai/context.md); route touched paths with `pnpm docs:route <paths>` and load matching domains.
 2. Before paths are known, use `pnpm docs:route --query "task"`; locate code and confirm scopes. Load only applicable linked docs.
 3. Load skills on explicit triggers or required UI-copy checks; search targeted paths first.
 4. For UI copy, follow [polish-ui-copy](./.ai/skills/polish-ui-copy/SKILL.md): preserve actions, decisions, recovery and risk; remove repetition and decoration.
@@ -31,6 +31,6 @@ guard map. Keep one source per rule; cite code owners for changing numeric limit
 - Minimize memory; explain and confirm exceptions with the developer.
 - Keep feature history linear. When upstream changes exist, pull with `--rebase` before committing; avoid merge
   commits unless explicitly requested.
-- Avoid hardcoded choices; prefer configuration. Ask the developer about unresolved decisions.
+- Prefer configuration to hardcoded choices; ask about unresolved decisions.
 - After UI edits follow [polish-ui-copy](./.agents/skills/polish-ui-copy/SKILL.md).
 - Before commit/release require changelog; backfill missing notes from relevant history.
