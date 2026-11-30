@@ -33,8 +33,9 @@ distinguish global preferences, repository remotes and window-only identity. New
 
 ## Commit and identity
 
-Amend/skip-hooks default off and reset after success; ordinary calls retain Git's default behavior.
-Only explicit skip-hooks enables `--no-verify`. Amend can edit a message without staged files. Identity
+Amend/skip-checks default off and reset after success; ordinary calls retain Git's default behavior.
+Only explicit skip-checks enables `--no-verify`. The active state is carried by the commit options and the
+primary button label; no separate warning row repeats it. Amend can edit a message without staged files. Identity
 validation and limits belong to `git_ui.rs`; overrides use child-process arguments/environment, never
 rewrite config. Temporary identity lives only in the window's Git store, survives project switches and
 never enters settings export or cross-window broadcasts. Default identity reads Git's effective repository

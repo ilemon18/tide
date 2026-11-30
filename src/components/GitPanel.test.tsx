@@ -46,6 +46,7 @@ beforeEach(() => {
   git.busy = null
   git.identities = {}
   actions.gitCommitHistory.mockResolvedValue({ messages: ['saved message'], limit: 5 })
+  git.commit.mockResolvedValue(true)
   git.stashChanges.mockResolvedValue(true)
   git.clearStash.mockResolvedValue(true)
   actions.gitStashList.mockResolvedValue({ entries: [{ selector: 'stash@{0}', sha: 'abc', time: 0, message: 'latest' }], hasMore: false })
@@ -228,7 +229,11 @@ it('isolates inline action buttons and ignores completed drags', () => {
   render(<GitPanel />)
   const row = screen.getByTitle('src/a.ts')
   fireEvent.pointerEnter(row)
-  const stage = button('git.stage')
+  const scoped = within(row)
+  const stage = scoped.getByRole('button', { name: 'git.stage' })
+  expect(scoped.getByRole('button', { name: 'git.moreActions' })).toBeTruthy()
+  expect(scoped.queryByRole('button', { name: 'diff.openFile' })).toBeNull()
+  expect(scoped.queryByRole('button', { name: 'git.discardChanges' })).toBeNull()
   fireEvent.click(stage)
   fireEvent.doubleClick(stage)
   expect(git.stage).toHaveBeenCalledOnce()
@@ -239,6 +244,17 @@ it('isolates inline action buttons and ignores completed drags', () => {
   fireEvent.doubleClick(row)
   expect(tabs.openDiff).not.toHaveBeenCalled()
   expect(actions.readDir).not.toHaveBeenCalled()
+})
+
+it('opens secondary file actions from the row more menu', async () => {
+  render(<GitPanel />)
+  const row = screen.getByTitle('src/a.ts')
+  fireEvent.pointerEnter(row)
+  fireEvent.click(within(row).getByRole('button', { name: 'git.moreActions' }))
+  await waitFor(() => expect(actions.readDir).toHaveBeenCalled())
+  await act(async () => {})
+  expect(button('git.discardChanges')).toBeTruthy()
+  expect(tabs.openDiff).not.toHaveBeenCalled()
 })
 
 it('discards metadata for a dismissed menu and does not reopen it', async () => {
@@ -298,6 +314,8 @@ it('uses the native batch remove flow and distinguishes added and deleted names'
 })
 it('fetches all remotes through the source control toolbar', () => {
   const { container } = render(<GitPanel />)
+  expect(container.querySelector('[data-tip="git.pull"]')).toBeTruthy()
+  expect(container.querySelector('[data-tip="git.push"]')).toBeTruthy()
   fireEvent.click(container.querySelector('[data-tip="git.fetchAllTip"]')!)
   expect(git.fetch).toHaveBeenCalledWith('/repo')
 })
@@ -334,6 +352,21 @@ it('reads history only on opening and does not requery when the panel rerenders'
   expect((screen.getByPlaceholderText('git.commitPlaceholder') as HTMLTextAreaElement).value).toBe('saved message')
 })
 
+it('moves skip-check state into the primary commit button', async () => {
+  git.statuses['/repo'].changes = []
+  git.statuses['/repo'].staged = [{ path: 'src/a.ts', status: 'M' }]
+  render(<GitPanel />)
+  fireEvent.change(screen.getByPlaceholderText('git.commitPlaceholder'), { target: { value: 'message' } })
+  fireEvent.click(button('git.commitOptions'))
+  const skip = await screen.findByRole('button', { name: 'git.skipHooksOption' })
+  expect(skip.className).not.toContain('text-danger')
+  fireEvent.click(skip)
+  fireEvent.keyDown(document, { key: 'Escape' })
+  expect(screen.queryByText('git.skipHooksOption')).toBeNull()
+  fireEvent.click(button('git.commitSkipChecks'))
+  await waitFor(() => expect(git.commit).toHaveBeenCalledWith('/repo', 'message', { amend: false, skipHooks: true }))
+})
+
 it('clears only the commit input and returns focus without modifying history', async () => {
   render(<GitPanel />)
   const input = screen.getByPlaceholderText('git.commitPlaceholder') as HTMLTextAreaElement
@@ -350,6 +383,7 @@ it('uses checkboxes for staging and unstaging while row selection stays independ
   const { rerender } = render(<GitPanel />)
   const checkbox = within(screen.getByTitle('src/a.ts')).getByRole('checkbox') as HTMLInputElement
   expect(checkbox.checked).toBe(false)
+  expect(checkbox.hasAttribute('data-tip')).toBe(false)
   fireEvent.click(checkbox)
   expect(git.stage).toHaveBeenCalledExactlyOnceWith('/repo', ['src/a.ts'])
   expect(tabs.openDiff).not.toHaveBeenCalled()
@@ -387,7 +421,11 @@ it('group checkboxes stage or unstage every real file regardless of range select
   git.statuses['/repo'].staged = [{ path: 'staged.ts', status: 'A' }]
   render(<GitPanel />)
   fireEvent.click(screen.getByTitle('src/a.ts'))
-  fireEvent.click(screen.getByRole('checkbox', { name: 'git.stageAll' }))
+  const stageAll = screen.getByRole('checkbox', { name: 'git.stageAll' })
+  expect(stageAll.getAttribute('data-tip')).toBe('git.stageAll')
+  expect(screen.queryByRole('button', { name: 'git.stageAll' })).toBeNull()
+  expect(screen.queryByRole('button', { name: 'git.unstageAll' })).toBeNull()
+  fireEvent.click(stageAll)
   expect(git.stage).toHaveBeenCalledExactlyOnceWith('/repo', ['src/a.ts', 'src/b.ts', 'new.ts'])
   fireEvent.click(screen.getByRole('checkbox', { name: 'git.unstageAll' }))
   expect(git.unstage).toHaveBeenCalledExactlyOnceWith('/repo', ['staged.ts'])

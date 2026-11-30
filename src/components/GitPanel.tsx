@@ -59,8 +59,8 @@ const COMMIT_MAX_H = 120
 const FILE_ROW_H = 28
 const FILE_ROW_OVERSCAN = 10
 
-type RowAction = { icon: IconName; title: string; run: () => void; danger?: boolean; disabled?: boolean }
-type RowActionFactory = (file: GitFile) => RowAction[]
+type RowAction = { icon: IconName; title: string; run: () => void; disabled?: boolean }
+type RowActionFactory = (file: GitFile) => RowAction
 type ClickFile = (file: GitFile) => void
 type FileGroup = 'conflicts' | 'staged' | 'changes'
 type OpenFileMenu = (file: GitFile, group: FileGroup, x: number, y: number) => void
@@ -122,11 +122,11 @@ function ActionButton({
   )
 }
 
-function StagingCheckbox({ checked, label, disabled = false, onChange }: {
-  checked: boolean; label: string; disabled?: boolean; onChange: (checked: boolean) => void
+function StagingCheckbox({ checked, label, disabled = false, showTip = false, onChange }: {
+  checked: boolean; label: string; disabled?: boolean; showTip?: boolean; onChange: (checked: boolean) => void
 }) {
   return <span className="relative flex h-[14px] w-[14px] shrink-0 items-center justify-center" onPointerDown={event => event.stopPropagation()} onClick={event => event.stopPropagation()} onDoubleClick={event => event.stopPropagation()}>
-    <input type="checkbox" checked={checked} aria-checked={checked} aria-label={label} data-tip={label} disabled={disabled}
+    <input type="checkbox" checked={checked} aria-checked={checked} aria-label={label} data-tip={showTip ? label : undefined} disabled={disabled}
       onChange={event => { if (!disabled) onChange(event.target.checked) }} className="absolute inset-0 h-full w-full cursor-pointer appearance-none rounded-[3px] border border-line bg-bg outline-none checked:border-accent checked:bg-accent focus-visible:ring-1 focus-visible:ring-accent disabled:cursor-not-allowed disabled:opacity-40" />
     {checked ? <Icon name="check" size={10} className="pointer-events-none relative text-accent-fg" /> : null}
   </span>
@@ -170,6 +170,12 @@ const GitFileRow = memo(function GitFileRow({
   const focused = useRef(false)
 
   const updateActions = () => setActionsVisible(hovered.current || focused.current)
+  const action = rowActions(file)
+  const openMore = (event: React.MouseEvent<HTMLButtonElement>) => {
+    event.stopPropagation()
+    const rect = event.currentTarget.getBoundingClientRect()
+    onFileMenu(file, group, rect.left, rect.bottom + 2)
+  }
   const openFile = (event: Pick<React.MouseEvent, 'shiftKey' | 'ctrlKey' | 'metaKey'>) => {
     if (wasFileDragJustFinished()) return
     if (!onSelectFile(file, group, event)) return
@@ -223,7 +229,7 @@ const GitFileRow = memo(function GitFileRow({
       role="option"
       aria-selected={selected}
       data-active={active}
-      className={`group absolute left-0 right-0 top-0 flex h-7 cursor-pointer items-center gap-1.5 overflow-hidden pl-7 pr-2 text-sm text-fg/90 row-hover ${
+      className={`group absolute left-0 right-0 top-0 flex h-7 cursor-pointer items-center gap-1.5 overflow-hidden pl-2 pr-2 text-sm text-fg/90 row-hover ${
         selected ? 'git-file-row-selected' : active ? 'git-file-row-active' : ''
       }`}
       style={{ transform: `translateY(${index * FILE_ROW_H}px)` }}
@@ -241,26 +247,33 @@ const GitFileRow = memo(function GitFileRow({
         </span>
       ) : null}
       {/* The status letter keeps its slot at the row end but fades on hover: action buttons cover it */}
-      <span className="ml-auto shrink-0 transition-opacity group-hover:opacity-0">
+      <span className="ml-auto shrink-0 transition-opacity group-hover:opacity-0 group-focus-within:opacity-0">
         <StatusBadge status={file.status} conflict={conflictGroup} />
       </span>
       {actionsVisible ? (
         <span className="row-actions-float absolute inset-y-0 right-[2px] flex items-center self-center gap-0.5 pl-5">
-          {rowActions(file).map((action) => (
-            <button
-              key={action.title}
-              disabled={busy || action.disabled}
-              data-tip={action.title}
-              aria-label={action.title}
-              onClick={(event) => {
-                event.stopPropagation()
-                action.run()
-              }}
-              className={`flex h-[18px] w-[18px] shrink-0 cursor-pointer self-center items-center justify-center rounded-[4px] text-muted hover:bg-hover-strong disabled:cursor-not-allowed disabled:opacity-40 ${action.danger ? 'hover:text-danger' : 'hover:text-fg'}`}
-            >
-              <Icon name={action.icon} size={12} />
-            </button>
-          ))}
+          <button
+            disabled={busy || action.disabled}
+            data-tip={action.title}
+            aria-label={action.title}
+            onClick={(event) => {
+              event.stopPropagation()
+              action.run()
+            }}
+            className="flex h-[18px] w-[18px] shrink-0 cursor-pointer self-center items-center justify-center rounded-[4px] text-muted hover:bg-hover-strong hover:text-fg disabled:cursor-not-allowed disabled:opacity-40"
+          >
+            <Icon name={action.icon} size={12} />
+          </button>
+          <button
+            type="button"
+            data-tip={t('git.moreActions')}
+            aria-label={t('git.moreActions')}
+            aria-haspopup="menu"
+            onClick={openMore}
+            className="flex h-[18px] w-[18px] shrink-0 cursor-pointer self-center items-center justify-center rounded-[4px] text-muted hover:bg-hover-strong hover:text-fg"
+          >
+            <Icon name="more" size={12} />
+          </button>
         </span>
       ) : null}
     </div>
@@ -576,27 +589,12 @@ const RepoSection = memo(function RepoSection({
     ? status?.conflicts.length === 0 && status.staged.length > 0 && busy === null
     : Boolean(status && message.trim() && (status.staged.length > 0 || (amend && status.head)) && busy === null)
 
-  const submitLabel = operation
+  const baseSubmitLabel = operation
     ? t(OP_SUBMIT_LABEL[operation.kind] ?? 'common.continue')
     : t(amend ? 'git.amendCommit' : 'git.commit')
-
-  /**
-   * Row shortcut on the left of the stage / discard buttons: jump straight into the worktree file when the
-   * diff is not what is needed. A file deleted from the worktree has nothing to open, so it gets none.
-   */
-  const openFileAction = useCallback(
-    (file: GitFile): RowAction[] =>
-      file.status.includes('D')
-        ? []
-        : [
-            {
-              title: t('diff.openFile'),
-              icon: 'pen',
-              run: () => void openFile(root.id, file.path),
-            },
-          ],
-    [openFile, root.id, t],
-  )
+  const submitLabel = skipHooks && !operation
+    ? t('git.commitSkipChecks', { action: baseSubmitLabel })
+    : baseSubmitLabel
 
   const onClickConflictFile = useCallback(
     (file: GitFile) => void openFile(root.id, file.path),
@@ -612,33 +610,22 @@ const RepoSection = memo(function RepoSection({
   )
 
   const conflictRowActions = useCallback(
-    (file: GitFile): RowAction[] => [
-      { title: t('git.markResolved'), icon: 'check', run: () => void stage(root.id, [file.path]) },
-      {
-        title: t('git.regenerateMarkers'),
-        icon: 'undo',
-        run: () => void resetConflict(root.id, file.path),
-      },
-      { title: t('git.deleteFile'), icon: 'trash', danger: true, disabled: file.status.includes('D'), run: () => void removeFiles(root.id, [file.path]) },
-    ],
-    [resetConflict, root.id, stage, t, removeFiles],
+    (file: GitFile): RowAction => ({
+      title: t('git.markResolved'), icon: 'check', run: () => void stage(root.id, [file.path]),
+    }),
+    [root.id, stage, t],
   )
   const stagedRowActions = useCallback(
-    (file: GitFile): RowAction[] => [
-      ...openFileAction(file),
-      { title: t('git.unstage'), icon: 'minus', run: () => void unstage(root.id, [file.path]) },
-      { title: t('git.deleteFile'), icon: 'trash', danger: true, disabled: file.status === 'D', run: () => void removeFiles(root.id, [file.path]) },
-    ],
-    [openFileAction, root.id, t, unstage, removeFiles],
+    (file: GitFile): RowAction => ({
+      title: t('git.unstage'), icon: 'minus', run: () => void unstage(root.id, [file.path]),
+    }),
+    [root.id, t, unstage],
   )
   const changedRowActions = useCallback(
-    (file: GitFile): RowAction[] => [
-      ...openFileAction(file),
-      { title: t('git.stage'), icon: 'plus', run: () => void stage(root.id, [file.path]) },
-      ...(file.status === '?' ? [] : [{ title: t('git.discardChanges'), icon: 'undo' as const, danger: true, run: () => void discard(root.id, [file.path]) }]),
-      { title: t('git.deleteFile'), icon: 'trash', danger: true, disabled: file.status === 'D', run: () => void removeFiles(root.id, [file.path]) },
-    ],
-    [discard, openFileAction, root.id, stage, t, removeFiles],
+    (file: GitFile): RowAction => ({
+      title: t('git.stage'), icon: 'plus', run: () => void stage(root.id, [file.path]),
+    }),
+    [root.id, stage, t],
   )
 
   const renderGroup = (
@@ -655,19 +642,19 @@ const RepoSection = memo(function RepoSection({
     return (
       <div>
         <div className="group flex items-center gap-1.5 px-2 py-[3px]">
-          <StagingCheckbox label={t(key === 'staged' ? 'git.unstageAll' : key === 'conflicts' ? 'git.markResolvedFirst' : 'git.stageAll')}
+          <StagingCheckbox showTip label={t(key === 'staged' ? 'git.unstageAll' : key === 'conflicts' ? 'git.markResolvedFirst' : 'git.stageAll')}
             checked={key === 'staged'} disabled={busy !== null || key === 'conflicts' || files.every(file => file.path.endsWith('/'))}
             onChange={() => { const paths = files.filter(file => !file.path.endsWith('/')).map(file => file.path); if (key === 'staged') void unstage(root.id, paths); else void stage(root.id, paths) }} />
-          <button onClick={() => toggle(key)} className="flex min-w-0 flex-1 items-center gap-1 text-left">
+          <button aria-expanded={!isCollapsed} onClick={() => toggle(key)} className="flex min-w-0 flex-1 items-center gap-1 text-left">
             <Icon name={isCollapsed ? 'chevron-right' : 'chevron-down'} size={12} className="text-muted" />
             <span
               className={`truncate text-2xs font-semibold ${conflictGroup ? 'text-danger' : 'text-muted'}`}
             >
               {title}
             </span>
-            <span className="ml-1 rounded-full bg-panel-alt px-1.5 text-2xs text-muted">{files.length}</span>
+            <span className="ml-1 text-2xs tabular-nums text-muted/60">{files.length}</span>
           </button>
-          <div className="invisible flex items-center gap-0.5 group-hover:visible">
+          <div className="invisible flex items-center gap-0.5 group-hover:visible group-focus-within:visible">
             {actions.map((action) => (
               <button
                 key={action.label}
@@ -846,7 +833,7 @@ const RepoSection = memo(function RepoSection({
       {dialog ? <GitDialogs key={`${dialog.kind}:${dialog.root}`} dialog={dialog} onClose={() => setDialog(null)} /> : null}
       {commitMenu ? <ContextMenu x={commitMenu.x} y={commitMenu.y} onClose={() => setCommitMenu(null)} items={[
         { label: t('git.amendOption'), checked: amend, keepOpen: true, disabled: busy !== null || Boolean(operation) || !status.head, onClick: () => setAmend(!amend) },
-        { label: t('git.skipHooksOption'), description: t('git.skipHooksHint'), checked: skipHooks, keepOpen: true, danger: true, disabled: busy !== null || Boolean(operation), onClick: () => setSkipHooks(!skipHooks) },
+        { label: t('git.skipHooksOption'), checked: skipHooks, keepOpen: true, disabled: busy !== null || Boolean(operation), onClick: () => setSkipHooks(!skipHooks) },
       ]} /> : null}
       <div className="flex items-center gap-1.5 px-2 py-1.5">
         <button type="button" aria-label={status.branch} title={status.branch} data-tip={status.branch}
@@ -859,8 +846,8 @@ const RepoSection = memo(function RepoSection({
         {status.ahead > 0 ? <span className="text-2xs text-muted">↑{status.ahead}</span> : null}
         {status.behind > 0 ? <span className="text-2xs text-muted">↓{status.behind}</span> : null}
         <div className="ml-auto flex items-center gap-0.5">
-          <ActionButton icon="arrow-down" tip="Pull" disabled={busy !== null} onClick={() => void pull(root.id)} />
-          <ActionButton icon="arrow-up" tip="Push" disabled={busy !== null} onClick={() => void push(root.id)} />
+          <ActionButton icon="arrow-down" tip={t('git.pull')} disabled={busy !== null} onClick={() => void pull(root.id)} />
+          <ActionButton icon="arrow-up" tip={t('git.push')} disabled={busy !== null} onClick={() => void push(root.id)} />
           <ActionButton icon="download" tip={t('git.fetchAllTip')} disabled={busy !== null} onClick={() => void fetch(root.id)} />
           <ActionButton icon="refresh" tip={t('git.refreshTip')} onClick={() => void refresh(root.id, true)} />
           <ActionButton
@@ -983,12 +970,11 @@ const RepoSection = memo(function RepoSection({
           </span>
           <Icon name="chevron-down" size={10} className="absolute right-1 shrink-0" />
         </button>
-        {skipHooks ? <p className="mb-1 truncate px-1 text-2xs text-warning" title={t('git.skipHooksHint')}>{t('git.skipHooksOption')}</p> : null}
         <div className="mt-1 flex items-stretch gap-px overflow-hidden rounded-[4px] bg-accent/60">
           <button
             disabled={!canSubmit}
             onClick={doCommit}
-            className="min-w-0 flex-1 cursor-pointer bg-accent px-2 py-1 text-xs font-medium text-accent-fg disabled:cursor-not-allowed disabled:opacity-40"
+            className="min-w-0 flex-1 truncate cursor-pointer bg-accent px-2 py-1 text-xs font-medium text-accent-fg disabled:cursor-not-allowed disabled:opacity-40"
           >
             {busy === 'commit' || busy === 'continue' ? t('git.processing') : submitLabel}
           </button>
@@ -1016,7 +1002,7 @@ const RepoSection = memo(function RepoSection({
         'staged',
         t('git.section.staged'),
         status.staged,
-        [{ label: t('git.unstageAll'), icon: 'minus', run: () => void unstage(root.id, status.staged.map((f) => f.path)) }],
+        [],
         onClickStagedFile,
         stagedRowActions,
       )}
@@ -1026,7 +1012,6 @@ const RepoSection = memo(function RepoSection({
         t('git.section.changes'),
         changes,
         [
-          { label: t('git.stageAll'), icon: 'plus', run: () => void stage(root.id, changes.map((f) => f.path)) },
           {
             label: t('git.discardAllChanges'),
             icon: 'trash',
