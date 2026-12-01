@@ -45,13 +45,28 @@ export function AgentProvidersSettings() {
   const [keyDraft, setKeyDraft] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  /**
+   * Models being edited. A freshly added row has no id yet, and settings normalization drops
+   * empty ids, so the row has to live here until the user types something into it.
+   */
+  const [modelDrafts, setModelDrafts] = useState<Record<string, CustomModel[]>>({})
 
   const current = providers.find((provider) => provider.id === selected) ?? providers[0]
+  // Keep the draft in sync when switching providers or when settings change elsewhere.
+  const currentId = current?.id
+  const storedModels = current?.models ?? []
+  const draftModels = (currentId && modelDrafts[currentId]) || storedModels
 
   const save = (next: CustomProvider[]) => patch({ customProviders: normalizeCustomProviders(next) })
 
   const update = (id: string, change: Partial<CustomProvider>) => {
     save(providers.map((provider) => (provider.id === id ? { ...provider, ...change } : provider)))
+  }
+
+  /** Commit only rows that can be persisted; a blank row stays in the draft. */
+  const commitModels = (id: string, models: CustomModel[]) => {
+    setModelDrafts((drafts) => ({ ...drafts, [id]: models }))
+    update(id, { models: models.filter((model) => model.id.trim()) })
   }
 
   const add = () => {
@@ -109,20 +124,19 @@ export function AgentProvidersSettings() {
   }
 
   const addModel = (provider: CustomProvider) => {
-    if (provider.models.length >= PROVIDER_LIMITS.models) return
-    // Seed with an empty row the user edits in place; empty ids are dropped on save.
-    const model: CustomModel = { id: '' }
-    update(provider.id, { models: [...provider.models, model] })
+    if (draftModels.length >= PROVIDER_LIMITS.models) return
+    commitModels(provider.id, [...draftModels, { id: '' }])
   }
 
   const setModel = (provider: CustomProvider, index: number, change: Partial<CustomModel>) => {
-    update(provider.id, {
-      models: provider.models.map((model, at) => (at === index ? { ...model, ...change } : model)),
-    })
+    commitModels(
+      provider.id,
+      draftModels.map((model, at) => (at === index ? { ...model, ...change } : model)),
+    )
   }
 
   const removeModel = (provider: CustomProvider, index: number) => {
-    update(provider.id, { models: provider.models.filter((_, at) => at !== index) })
+    commitModels(provider.id, draftModels.filter((_, at) => at !== index))
   }
 
   const urlInvalid = current ? !isValidBaseUrl(current.baseUrl) : false
@@ -270,18 +284,18 @@ export function AgentProvidersSettings() {
                 <button
                   type="button"
                   onClick={() => addModel(current)}
-                  disabled={current.models.length >= PROVIDER_LIMITS.models}
+                  disabled={draftModels.length >= PROVIDER_LIMITS.models}
                   className="flex shrink-0 items-center gap-1 rounded-[var(--r-control)] border border-line-soft px-2 py-0.5 text-2xs text-fg/80 transition-colors duration-fast hover:bg-hover disabled:cursor-not-allowed disabled:opacity-70 disabled:hover:bg-transparent"
                 >
                   <Icon name="plus" size={11} />
                   {t('settings.agent.custom.addModel')}
                 </button>
               </div>
-              {current.models.length === 0 ? (
+              {draftModels.length === 0 ? (
                 <div className="mt-1 text-2xs text-muted">{t('settings.agent.custom.modelsEmpty')}</div>
               ) : (
                 <div className="mt-2 flex flex-col gap-1">
-                  {current.models.map((model, index) => (
+                  {draftModels.map((model, index) => (
                     <div key={index} className="flex items-center gap-1">
                       <input
                         value={model.id}
