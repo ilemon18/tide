@@ -38,15 +38,6 @@ fn endpoint(base: &str, cli: &str) -> String {
     }
 }
 
-/// Strip an existing `/v1` for Claude so a base pasted as `https://host/v1` still resolves.
-pub fn normalize_base_for_cli(base: &str, cli: &str) -> String {
-    let base = base.trim().trim_end_matches('/');
-    if cli == "codex" {
-        return base.to_string();
-    }
-    base.strip_suffix("/v1").unwrap_or(base).to_string()
-}
-
 fn one_line(text: &str) -> String {
     let flat = text.split_whitespace().collect::<Vec<_>>().join(" ");
     flat.chars().take(300).collect()
@@ -99,7 +90,8 @@ pub async fn probe(
         .timeout(Duration::from_secs(MAX_TEST_TIMEOUT_SECS))
         .build()
         .map_err(|e| AppError::p("agent.probeFailed", [("error", e.to_string())]))?;
-    let url = endpoint(&normalize_base_for_cli(&provider.base_url, &provider.cli), &provider.cli);
+    let base = crate::agent_providers::base_for_cli(&provider.base_url, &provider.cli);
+    let url = endpoint(&base, &provider.cli);
 
     let request = if provider.cli == "codex" {
         let body = serde_json::json!({
@@ -153,7 +145,8 @@ pub async fn probe(
 
 #[cfg(test)]
 mod tests {
-    use super::{endpoint, error_detail, normalize_base_for_cli, one_line};
+    use super::{endpoint, error_detail, one_line};
+    use crate::agent_providers::base_for_cli as normalize_base_for_cli;
 
     #[test]
     fn claude_bases_lose_a_pasted_v1_while_codex_keeps_it() {

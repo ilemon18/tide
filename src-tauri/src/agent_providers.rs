@@ -159,6 +159,19 @@ pub struct Injection {
     pub args: Vec<String>,
 }
 
+/// Base URL as the CLI expects it: Claude Code appends `/v1` itself, so a pasted suffix would turn
+/// into `/v1/v1/messages`. Codex wants the versioned base unchanged.
+///
+/// One owner for this rule: the settings-page probe reuses it, otherwise a saved `/v1` would test
+/// green and still fail on the first turn.
+pub fn base_for_cli(base: &str, cli: &str) -> String {
+    let base = base.trim().trim_end_matches('/');
+    if cli == "codex" {
+        return base.to_string();
+    }
+    base.strip_suffix("/v1").unwrap_or(base).to_string()
+}
+
 /// Build the injection for one provider.
 ///
 /// `secret` is the keychain value, if any. An empty secret leaves the CLI on its own auth, which is
@@ -170,10 +183,9 @@ pub fn injection(provider: &CustomProvider, secret: Option<&str>) -> Injection {
     match provider.cli.as_str() {
         "claude" => {
             // Claude Code reads these directly for proxied/third-party endpoints.
-            if !provider.base_url.is_empty() {
-                injection
-                    .env
-                    .push(("ANTHROPIC_BASE_URL".into(), provider.base_url.clone()));
+            let base = base_for_cli(&provider.base_url, "claude");
+            if !base.is_empty() {
+                injection.env.push(("ANTHROPIC_BASE_URL".into(), base));
             }
             if let Some(key) = key {
                 injection
@@ -194,11 +206,12 @@ pub fn injection(provider: &CustomProvider, secret: Option<&str>) -> Injection {
             injection
                 .args
                 .push(format!("model_providers.{alias}.name=\"{}\"", escape_toml(&provider.name)));
-            if !provider.base_url.is_empty() {
+            let base = base_for_cli(&provider.base_url, "codex");
+            if !base.is_empty() {
                 injection.args.push("-c".into());
                 injection.args.push(format!(
                     "model_providers.{alias}.base_url=\"{}\"",
-                    escape_toml(&provider.base_url)
+                    escape_toml(&base)
                 ));
             }
             injection.args.push("-c".into());
@@ -291,11 +304,41 @@ mod tests {
         assert_eq!(
             injection.env,
             vec![
-                ("ANTHROPIC_BASE_URL".into(), "https://proxy.example.com/v1".into()),
+                // The /v1 is stripped: Claude Code appends its own.
+                ("ANTHROPIC_BASE_URL".into(), "https://proxy.example.com".into()),
                 ("ANTHROPIC_AUTH_TOKEN".into(), "sk-test".into()),
                 ("ANTHROPIC_API_KEY".into(), "sk-test".into()),
             ]
         );
+    }
+
+    #[test]
+    fn claude_base_loses_a_pasted_v1_while_codex_keeps_it() {
+        // Claude Code appends /v1 itself; leaving it in produced /v1/v1/messages and a 404 that
+        // looked like a missing model.
+        assert_eq!(base_for_cli("https://token.imile.com/v1", "claude"), "https://token.imile.com");
+        assert_eq!(base_for_cli("https://token.imile.com", "claude"), "https://token.imile.com");
+        assert_eq!(
+            base_for_cli("https://api.xiaomimimo.com/anthropic", "claude"),
+            "https://api.xiaomimimo.com/anthropic"
+        );
+        assert_eq!(base_for_cli("https://token.imile.com/v1", "codex"), "https://token.imile.com/v1");
+        assert_eq!(base_for_cli("https://token.imile.com/v1/", "codex"), "https://token.imile.com/v1");
+    }
+
+    #[test]
+    fn injection_uses_the_normalized_base() {
+        let claude = provider(json!({
+            "id": "cp", "name": "n", "cli": "claude", "baseUrl": "https://host/v1"
+        }));
+        let env = injection(&claude, None).env;
+        assert_eq!(env, vec![("ANTHROPIC_BASE_URL".into(), "https://host".into())]);
+
+        let codex = provider(json!({
+            "id": "cp", "name": "n", "cli": "codex", "baseUrl": "https://host/v1"
+        }));
+        let args = injection(&codex, None).args;
+        assert!(args.iter().any(|a| a == "model_providers.tide_cp.base_url=\"https://host/v1\""));
     }
 
     #[test]

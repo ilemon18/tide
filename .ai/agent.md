@@ -73,11 +73,13 @@ store/agent.ts 同时承载 turns、history、composer 状态，改动前按小�
   switching endpoint clears the resumed session.
 - A model carries its own `enabled` flag: `false` keeps the entry saved but hides it from the pickers
   (`enabledCustomModels`), so trying a model does not require deleting it.
+- `agent_providers::base_for_cli` is the single owner of the base-URL rule: Claude Code appends `/v1` itself,
+  so a saved `https://host/v1` became `/v1/v1/messages` (a 404 that looked like a missing model), while Codex
+  keeps the versioned base. Both `injection` and the probe call it, so a green test cannot hide a broken turn.
 - `agent_provider_test` (`commands/agent_probe.rs`) sends one minimal request per protocol so the page can
-  separate a bad URL from a bad key or model. It normalizes the base per CLI first: Claude Code appends `/v1`
-  itself, so `https://host/v1` produced `/v1/v1/messages` and a 404 that looked like a missing model.
-  Tests require https, read the provider and key from persisted state only, and never run a turn. A row test
-  names its model; the provider-level test uses the first enabled one.
+  separate a bad URL from a bad key or model. Tests require https, read the provider and key from persisted
+  state only, and never run a turn. A row test names its model; the provider-level test uses the first
+  enabled one.
 - Limits (`PROVIDER_LIMITS` / `agent_providers.rs`) bound providers, models and field lengths; base URLs
   must be absolute http(s). Details and copy: [settings.md](./settings.md).
 
