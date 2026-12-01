@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { useUi } from '../store/ui'
 import { useT } from '../i18n'
+import { Icon } from './Icon'
 
 function Backdrop({ children, onClose }: { children: React.ReactNode; onClose: () => void }) {
   useEffect(() => {
@@ -13,7 +14,7 @@ function Backdrop({ children, onClose }: { children: React.ReactNode; onClose: (
 
   return (
     <div
-      className="fixed inset-0 z-[60] flex items-center justify-center bg-black/35"
+      className="fixed inset-0 z-[var(--z-dialog)] flex items-center justify-center bg-black/35"
       onMouseDown={onClose}
     >
       <div
@@ -72,6 +73,53 @@ export function ConfirmDialog() {
           }`}
         >
           {req.confirmText ?? t('dialog.confirm')}
+        </button>
+      </div>
+    </Backdrop>
+  )
+}
+
+/** Cursor-style unsaved choice: saving is a real action, not just a confirmation. */
+export function UnsavedDialog() {
+  const t = useT()
+  const req = useUi((s) => s.unsavedReq)
+  const answer = useUi((s) => s.answerUnsaved)
+  const saveRef = useRef<HTMLButtonElement>(null)
+
+  useEffect(() => {
+    if (req) saveRef.current?.focus()
+  }, [req])
+
+  if (!req) return null
+
+  return (
+    <Backdrop onClose={() => answer('cancel')}>
+      <div className="px-5 pb-2 pt-5 text-center">
+        <div className="mx-auto mb-3 flex h-10 w-10 items-center justify-center rounded-full bg-warning/15 text-warning">
+          <Icon name="warning" size={21} />
+        </div>
+        <h2 className="text-md font-semibold text-fg">{req.title}</h2>
+        <p className="mt-2 text-center text-sm leading-relaxed text-muted">{req.message}</p>
+      </div>
+      <div className="mx-auto flex w-[260px] max-w-[calc(100%_-_40px)] flex-col gap-2 px-0 pb-5 pt-4">
+        <button
+          ref={saveRef}
+          onClick={() => answer('save')}
+          className="h-9 rounded bg-accent px-3 text-sm font-medium text-accent-fg transition-colors duration-fast hover:brightness-110"
+        >
+          {t('dialog.unsaved.save')}
+        </button>
+        <button
+          onClick={() => answer('discard')}
+          className="h-9 rounded border border-line px-3 text-sm text-muted transition-colors duration-fast hover:bg-hover hover:text-fg"
+        >
+          {t('dialog.unsaved.dontSave')}
+        </button>
+        <button
+          onClick={() => answer('cancel')}
+          className="h-9 rounded border border-line px-3 text-sm text-muted transition-colors duration-fast hover:bg-hover hover:text-fg"
+        >
+          {t('common.cancel')}
         </button>
       </div>
     </Backdrop>

@@ -12,6 +12,7 @@ export type IconName =
   | 'files'
   | 'structure'
   | 'git'
+  | 'git-branch'
   | 'user'
   | 'settings'
   | 'terminal'
@@ -139,6 +140,16 @@ const shapes: Record<IconName, ReactNode> = {
       <circle cx="17.5" cy="8" r="2.2" />
       <path d="M6.5 8.2v7.6" />
       <path d="M8.7 8.2A5 5 0 0 0 15.3 8.2" />
+    </>
+  ),
+  // Canonical git-branch glyph (Cursor-style orientation): the line descends from the top into the
+  // low-left node, an arc wraps from the top-right node down behind where the badge sits.
+  'git-branch': (
+    <>
+      <circle cx="18" cy="6" r="3" />
+      <circle cx="6" cy="18" r="3" />
+      <path d="M6 15V3" />
+      <path d="M18 9a9 9 0 0 1-9 9" />
     </>
   ),
   settings: (

@@ -132,7 +132,7 @@ export function BreadcrumbMenu({
       ref={ref}
       role="tree"
       aria-label={t('breadcrumbs.siblings')}
-      className="app-region-no-drag fixed z-50 max-h-[min(420px,70vh)] w-[360px] max-w-[calc(100vw-16px)] overflow-auto rounded-popup border border-line-soft bg-panel p-1 shadow-popup"
+      className="app-region-no-drag fixed z-[var(--z-popover)] max-h-[min(420px,70vh)] w-[360px] max-w-[calc(100vw-16px)] overflow-auto rounded-popup border border-line-soft bg-panel p-1 shadow-popup"
       style={{ left: pos.x, top: pos.y }}
       onKeyDown={(event) => {
         if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) return

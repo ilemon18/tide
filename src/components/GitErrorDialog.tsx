@@ -17,7 +17,7 @@ export function GitErrorDialog() {
   }, [failure, close])
   if (!failure) return null
   const text = [failure.operation, failure.root, failure.command, failure.exitCode ? `${t('git.error.exit')}: ${failure.exitCode}` : '', failure.message].filter(Boolean).join('\n\n')
-  return <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/35 p-6" data-shortcut-dialog onMouseDown={event => { if (event.target === event.currentTarget) close() }}>
+  return <div className="fixed inset-0 z-[var(--z-critical)] flex items-center justify-center bg-black/35 p-6" data-shortcut-dialog onMouseDown={event => { if (event.target === event.currentTarget) close() }}>
     <div role="dialog" aria-modal="true" aria-label={t('git.error.title')} className="flex max-h-[80vh] w-[680px] max-w-full flex-col overflow-hidden rounded-popup border border-line bg-panel shadow-popup">
       <div className="flex items-center gap-2 border-b border-line px-4 py-3"><Icon name="alert-circle" size={16} className="text-danger" /><h2 className="flex-1 font-semibold">{t('git.error.title')}</h2>
         <button autoFocus onClick={close} aria-label={t('common.close')} className="rounded p-1 hover:bg-hover"><Icon name="close" size={14} /></button></div>

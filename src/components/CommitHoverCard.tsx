@@ -102,7 +102,7 @@ export function CommitHoverCard() {
   return (
     <div
       ref={cardRef}
-      className="fixed z-[60] flex flex-col gap-1.5 rounded-popup border border-line-soft bg-panel p-2.5 text-xs shadow-popup"
+      className="fixed z-[var(--z-dialog)] flex flex-col gap-1.5 rounded-popup border border-line-soft bg-panel p-2.5 text-xs shadow-popup"
       style={{
         left: positioned ? pos.left : 0,
         top: positioned ? pos.top : 0,

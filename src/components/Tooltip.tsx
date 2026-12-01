@@ -9,7 +9,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from
  * but anchored to the button's right edge and expanded leftwards (an earlier version hard-coded
  * maxWidth=260, wrapping long tooltips of right-side buttons onto several lines).
  */
-const SHOW_DELAY = 40
+const SHOW_DELAY = 180
 const GAP = 6
 const EDGE = 8
 /** Max bubble width: wrap beyond this instead of spanning half the screen */
@@ -77,7 +77,7 @@ export function TooltipLayer() {
       anchor.current = target
       setTip(null)
       setPlace(null)
-      // 40ms filters out pointer fly-by yet still feels immediate once you stop
+      // Filters out pointer fly-bys across dense rows (tab strip) yet still feels immediate once you stop
       timer.current = window.setTimeout(() => {
         timer.current = null
         if (anchor.current === target) show(target)
@@ -165,7 +165,7 @@ export function TooltipLayer() {
     <div
       ref={boxRef}
       role="tooltip"
-      className="pointer-events-none fixed z-[90] w-max break-words rounded-[var(--r-control)] border border-line-soft bg-panel-alt px-2 py-[3px] text-2xs leading-[1.35] text-fg shadow-popup"
+      className="pointer-events-none fixed z-[var(--z-tooltip)] w-max break-words rounded-[var(--r-control)] border border-line-soft bg-panel-alt px-2 py-[3px] text-2xs leading-[1.35] text-fg shadow-popup"
       style={style}
     >
       {tip.text}

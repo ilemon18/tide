@@ -3,26 +3,45 @@ import React from 'react'
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { Tab } from '../store/tabs'
+import { EditorView } from '@codemirror/view'
 
-const { gitDiffFull, tabState, switchDiffToFile } = vi.hoisted(() => ({
+const { gitDiffFull, readFile, writeFile, tabState, switchDiffToFile, setState, openFile, refresh, toast, confirm, confirmUnsaved } = vi.hoisted(() => ({
   gitDiffFull: vi.fn(),
-  tabState: { diffEpoch: {} as Record<string, number> },
+  readFile: vi.fn(),
+  writeFile: vi.fn(),
+  tabState: { diffEpoch: {} as Record<string, number>, tabs: [] as Tab[] },
   switchDiffToFile: vi.fn(),
+  setState: vi.fn(),
+  openFile: vi.fn(),
+  refresh: vi.fn().mockResolvedValue(undefined),
+  toast: vi.fn(),
+  confirm: vi.fn().mockResolvedValue(false),
+  confirmUnsaved: vi.fn().mockResolvedValue('cancel'),
 }))
-vi.mock('../lib/ipc', () => ({ api: { gitDiffFull }, errorText: String }))
+vi.mock('../lib/ipc', () => ({ api: { gitDiffFull, readFile, writeFile }, errorText: String }))
 vi.mock('../store/tabs', () => ({
   useTabs: Object.assign((select: (state: typeof tabState) => unknown) => select(tabState), {
-    getState: () => ({ switchDiffToFile }),
+    getState: () => ({ switchDiffToFile, openFile, setState, tabs: tabState.tabs }),
+    setState,
   }),
 }))
-vi.mock('../store/git', () => ({ useGit: (select: (state: unknown) => unknown) => select({ statuses: {} }) }))
-vi.mock('../store/settings', () => ({
-  useSettings: (select: (state: unknown) => unknown) => select({ palette: { syntax: {} } }),
+vi.mock('../store/git', () => ({
+  useGit: Object.assign((select: (state: unknown) => unknown) => select({ statuses: {} }), {
+    getState: () => ({ refresh }),
+  }),
 }))
-vi.mock('../i18n', () => ({ useT: () => (key: string) => key }))
+vi.mock('../store/ui', () => ({ useUi: { getState: () => ({ toast, confirm, confirmUnsaved }) } }))
+vi.mock('../store/settings', () => ({
+  useSettings: Object.assign((select: (state: unknown) => unknown) => select({ palette: { syntax: {} } }), {
+    getState: () => ({ tabSize: 2, indentGuides: true }),
+  }),
+}))
+vi.mock('../i18n', () => ({ useT: () => (key: string) => key, t: (key: string) => key }))
 vi.mock('./Icon', () => ({ Icon: () => null }))
 vi.mock('./FileIcon', () => ({ FileIcon: () => null }))
 vi.mock('./diffHighlight', () => ({ HIGHLIGHT_MAX_LINES: 4000, highlightSide: async () => null }))
+// Keep the worktree editor's language load synchronous so the pane mounts within one microtask flush.
+vi.mock('../editor/languages', () => ({ loadLanguage: async () => null }))
 import { DiffView } from './DiffView'
 
 const tab: Tab = {
@@ -41,8 +60,15 @@ let contentHeight: number
 beforeEach(() => {
   vi.useFakeTimers()
   gitDiffFull.mockReset().mockResolvedValue(result())
+  readFile.mockReset().mockResolvedValue({ content: 'old\nnew\n', size: 8, mtime: 1, binary: false })
+  writeFile.mockReset().mockResolvedValue({ size: 8, mtime: 2 })
   switchDiffToFile.mockReset()
+  setState.mockReset()
+  refresh.mockReset().mockResolvedValue(undefined)
+  toast.mockReset()
+  confirmUnsaved.mockReset().mockResolvedValue('cancel')
   tabState.diffEpoch = {}
+  tabState.tabs = []
   contentHeight = 2000
   frames = new Map()
   let id = 0
@@ -53,6 +79,13 @@ beforeEach(() => {
   vi.stubGlobal('cancelAnimationFrame', (id: number) => { frames.delete(id) })
   vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} })
   vi.stubGlobal('PointerEvent', MouseEvent)
+  // jsdom has no text measurement; CodeMirror's measure pass needs a rect list to read line heights from.
+  const emptyRect = { x: 0, y: 0, left: 0, right: 0, top: 0, bottom: 0, width: 0, height: 0, toJSON: () => ({}) }
+  Object.defineProperty(Range.prototype, 'getClientRects', {
+    configurable: true,
+    value: () => Object.assign([emptyRect], { item: (index: number) => emptyRect }),
+  })
+  Object.defineProperty(Range.prototype, 'getBoundingClientRect', { configurable: true, value: () => emptyRect })
   vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockImplementation(function (this: HTMLElement) {
     return this.classList.contains('diff-selectable') ? contentHeight : 0
   })
@@ -85,8 +118,8 @@ function paint() {
   })
 }
 
-async function open() {
-  const view = render(<DiffView tab={tab} />)
+async function open(current: Tab = tab) {
+  const view = render(<DiffView tab={current} />)
   await act(async () => {})
   paint()
   const panes = () => [...view.container.querySelectorAll<HTMLDivElement>('.diff-selectable')]
@@ -227,4 +260,35 @@ it('hands the latest reading ratio to a normal file when an in-flight diff becom
   move(panes()[1], 900)
   await act(async () => { finish({ patch: '', binary: false, truncated: false }) })
   expect(switchDiffToFile).toHaveBeenCalledWith(tab.id, 0.5)
+})
+
+it('keeps a staged diff read-only', async () => {
+  await open()
+  expect(screen.queryByRole('textbox', { name: 'diff.editWorktree' })).toBeNull()
+  expect(readFile).not.toHaveBeenCalled()
+})
+
+it('shows the unstaged worktree as an editable pane immediately and saves it', async () => {
+  const unstaged: Tab = { ...tab, id: 'diff:worktree', staged: false }
+  await open(unstaged)
+  await act(async () => {})
+  expect(gitDiffFull).toHaveBeenCalledWith('/repo', 'one.ts', false)
+  expect(readFile).toHaveBeenCalledWith('/repo', 'one.ts')
+  const content = screen.getByRole('textbox', { name: 'diff.editWorktree' })
+  const view = EditorView.findFromDOM(content)!
+  expect(view.state.doc.toString()).toBe('old\nnew\n')
+  act(() => { view.dispatch({ changes: { from: view.state.doc.length, insert: 'extra\n' } }) })
+  expect(screen.getByText('diff.unsaved')).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: 'diff.saveWorktree' }))
+  await act(async () => {})
+  expect(writeFile).toHaveBeenCalledWith('/repo', 'one.ts', 'old\nnew\nextra\n')
+  expect(refresh).toHaveBeenCalledWith('/repo')
+  expect(toast).toHaveBeenCalledWith('diff.saved', 'success')
+})
+
+it('keeps the worktree pane read-only while an unsaved file tab owns the same path', async () => {
+  tabState.tabs = [{ ...tab, id: 'file:one', kind: 'file', staged: undefined, dirty: true }]
+  await open({ ...tab, id: 'diff:dirty', staged: false })
+  expect(screen.getByText('diff.editDirtyHint')).toBeTruthy()
+  expect(screen.queryByRole('textbox', { name: 'diff.editWorktree' })).toBeNull()
 })

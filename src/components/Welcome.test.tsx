@@ -58,7 +58,7 @@ it('shares the heading with the current project, caps recents at twelve and dele
   expect(within(region).getByRole('heading', { name: 'welcome.recent' }).parentElement?.contains(current)).toBe(true)
   const projects = within(region.querySelector<HTMLElement>('.welcome-project-grid')!).getAllByRole('button')
   expect(projects.map(button => button.textContent)).toEqual(Array.from({ length: 12 }, (_, index) => `Project ${index}`))
-  expect(projects[0].title).toBe('/repo-0')
+  expect(projects[0].getAttribute('data-tip')).toBe('/repo-0')
   fireEvent.click(projects[0])
   expect(openWorkspace).toHaveBeenCalledExactlyOnceWith('/repo-0')
   expect(workspace.setActiveRoot).not.toHaveBeenCalled()

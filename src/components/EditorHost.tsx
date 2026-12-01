@@ -14,6 +14,8 @@ import { useWorkspace } from '../store/workspace'
 import { errorText } from '../lib/ipc'
 import { useBlame } from '../store/blame'
 import { useCommitHover } from '../store/commitHover'
+import { basename } from '../lib/paths'
+import { findReferences, symbolForMenu, type CursorSymbol, type SymbolReference } from '../editor/references'
 const GitGraphView = lazy(() => import('./GitGraphView'))
 import {
   applyBlameToView,
@@ -41,6 +43,7 @@ import {
 import { onLayoutDragging } from '../lib/layoutBus'
 import { Icon } from './Icon'
 import { EditorContextMenu } from './EditorContextMenu'
+import { ContextMenu, type MenuItem } from './ContextMenu'
 import { ImageView } from './ImageView'
 import { DiffView } from './DiffView'
 import { Welcome } from './Welcome'
@@ -212,11 +215,15 @@ export function EditorHost({ groupId }: { groupId: TabGroupId }) {
   /** Delay the "restoring" hint: it usually finishes instantly, so showing it at once just flashes; only
    * show it when it is really slow (large file / first language-pack load). */
   const [slowRestore, setSlowRestore] = useState(false)
-  const [editorMenu, setEditorMenu] = useState<{ x: number; y: number } | null>(null)
+  const [editorMenu, setEditorMenu] = useState<{ x: number; y: number; symbol: CursorSymbol | null } | null>(null)
+  const [referenceMenu, setReferenceMenu] = useState<{
+    x: number; y: number; name: string; hits: SymbolReference[]; truncated: boolean
+  } | null>(null)
   const formatting = useTabs((s) => s.formatting)
 
   useEffect(() => {
     setEditorMenu(null)
+    setReferenceMenu(null)
   }, [activeId])
 
   useEffect(() => {
@@ -272,7 +279,13 @@ export function EditorHost({ groupId }: { groupId: TabGroupId }) {
       if (!id || !tab || tab.kind !== 'file' || tab.preview) return
       event.preventDefault()
       state.setActiveGroup(groupId)
-      setEditorMenu({ x: event.clientX, y: event.clientY })
+      const selection = view.state.selection.main
+      const at = view.posAtCoords({ x: event.clientX, y: event.clientY }) ?? selection.head
+      setEditorMenu({
+        x: event.clientX,
+        y: event.clientY,
+        symbol: symbolForMenu(view.state.doc, selection.from, selection.to, at),
+      })
     }
     view.contentDOM.addEventListener('contextmenu', onContextMenu)
 
@@ -587,6 +600,26 @@ export function EditorHost({ groupId }: { groupId: TabGroupId }) {
     }
   }
 
+  /** Whole-word project search: show the hits in a menu so the reader can pick the right usage. */
+  const openReferences = () => {
+    const menu = editorMenu
+    if (!menu?.symbol || !activeTab) return
+    const { symbol, x, y } = menu
+    setEditorMenu(null)
+    void (async () => {
+      try {
+        const { hits, truncated } = await findReferences(activeTab.root, symbol.name, activeTab.rel)
+        if (hits.length === 0) {
+          useUi.getState().toast(t('references.none', { name: symbol.name }), 'info')
+          return
+        }
+        setReferenceMenu({ x, y, name: symbol.name, hits, truncated })
+      } catch (e) {
+        useUi.getState().toast(errorText(e), 'error')
+      }
+    })()
+  }
+
   const ratio = markdownPreviewRatio ?? 0.5
   const editorStyle = markdownPreviewOpen
     ? { flexGrow: ratio, flexBasis: 0 }
@@ -639,11 +672,41 @@ export function EditorHost({ groupId }: { groupId: TabGroupId }) {
             y={editorMenu.y}
             tab={activeTab}
             formatting={formatting}
+            symbol={editorMenu.symbol}
             onClose={() => setEditorMenu(null)}
+            onFindReferences={openReferences}
             onFormat={() => {
               setEditorMenu(null)
               void useTabs.getState().formatActive(activeTab.id)
             }}
+          />
+        ) : null}
+        {referenceMenu ? (
+          <ContextMenu
+            x={referenceMenu.x}
+            y={referenceMenu.y}
+            maxHeight={320}
+            minWidth={300}
+            onClose={() => setReferenceMenu(null)}
+            items={[
+              ...referenceMenu.hits.map((hit): MenuItem => ({
+                label: `${basename(hit.rel)}:${hit.line}`,
+                description: hit.preview,
+                onClick: () => {
+                  void useTabs
+                    .getState()
+                    .openAt(hit.root, hit.rel, hit.line, hit.column, hit.length)
+                    .catch((e) => useUi.getState().toast(errorText(e), 'error'))
+                },
+              })),
+              ...(referenceMenu.truncated
+                ? [{ type: 'separator' as const }, {
+                    label: t('references.truncated'),
+                    disabled: true,
+                    onClick: () => {},
+                  }]
+                : []),
+            ]}
           />
         ) : null}
         {restoring && slowRestore ? (

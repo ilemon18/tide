@@ -111,7 +111,7 @@ export function StatusBar() {
             className="flex items-center gap-1 rounded-[var(--r-row)] px-1.5 py-0.5 transition-colors duration-fast hover:bg-hover hover:text-fg"
             data-tip={t('status.switchBranchTip')}
           >
-            <Icon name="git" size={11} />
+            <Icon name="git" size={12} />
             <span className="max-w-[130px] truncate">
               {busy === 'checkout' ? t('status.checkingOut') : status.branch}
             </span>
@@ -130,12 +130,12 @@ export function StatusBar() {
           >
             <Icon
               name={busy === 'fetch' ? 'spinner' : 'refresh'}
-              size={11}
+              size={12}
               className={busy === 'fetch' ? 'animate-spin' : ''}
             />
           </button>
           <button onClick={() => useTabs.getState().openGitGraph(activeRoot.id)} aria-label={t('git.graph.title')} data-tip={t('git.graph.title')}
-            className="flex h-[20px] w-[20px] items-center justify-center rounded-[var(--r-row)] bg-accent/10 text-accent hover:bg-accent/20"><Icon name="git-graph" size={13} /></button>
+            className="flex h-[20px] w-[20px] items-center justify-center rounded-[var(--r-row)] text-muted transition-colors duration-fast hover:bg-hover hover:text-fg"><Icon name="git-graph" size={12} /></button>
         </div>
       ) : null}
 
@@ -154,11 +154,10 @@ export function StatusBar() {
       active?.kind === 'settings' ||
       active?.kind === 'git-graph' ||
       active?.kind === 'chat' ? null : (
-        <span>UTF-8</span>
+        <span data-tip={textTab?.eol === 'crlf' ? t('status.crlfTip') : undefined}>
+          UTF-8{textTab?.eol === 'crlf' ? ' · CRLF' : ''}
+        </span>
       )}
-      {textTab?.eol === 'crlf' ? (
-        <span data-tip={t('status.crlfTip')}>CRLF</span>
-      ) : null}
       {textTab ? (
         <button
           onClick={() => openSettings('editor')}
@@ -195,7 +194,7 @@ export function StatusBar() {
         >
           <Icon
             name={formatting ? 'spinner' : 'format'}
-            size={11}
+            size={12}
             className={formatting ? 'animate-spin' : formatMode === 'onSave' ? 'text-accent' : ''}
           />
           <span className="tabular-nums">{toolStatus.rule}</span>
@@ -234,7 +233,7 @@ export function StatusBar() {
         aria-label={appearanceTip}
         aria-pressed={settings.appearance !== 'system'}
       >
-        <Icon name={settings.palette.dark ? 'moon' : 'sun'} size={13} />
+        <Icon name={settings.palette.dark ? 'moon' : 'sun'} size={12} />
       </button>
 
       <button

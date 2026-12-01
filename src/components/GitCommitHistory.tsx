@@ -120,7 +120,7 @@ export function GitCommitHistory({
       role="dialog"
       data-shortcut-dialog
       aria-label={t('git.commitHistory')}
-      className="fixed z-50 w-[280px] max-w-[calc(100vw-16px)] overflow-hidden rounded-popup border border-line-soft bg-panel shadow-popup"
+      className="fixed z-[var(--z-popover)] w-[280px] max-w-[calc(100vw-16px)] overflow-hidden rounded-popup border border-line-soft bg-panel shadow-popup"
       style={{ left: pos.x, top: pos.y }}
       onKeyDown={(event) => {
         if (event.key === 'Escape') {

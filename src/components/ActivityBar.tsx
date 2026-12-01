@@ -52,9 +52,10 @@ function Item({
       }`}
     >
       <span className="relative">
-        <Icon name={icon} size={22} strokeWidth={1.5} />
+        <Icon name={icon} size={24} strokeWidth={1.8} />
         {badge && badge > 0 ? (
-          <span className="absolute -right-1.5 -top-1 min-w-[15px] rounded-full bg-accent px-1 text-2xs font-semibold leading-[15px] text-accent-fg ring-2 ring-activity-bar">
+          // Bottom-right, overlapping the glyph corner — the VS Code / Cursor badge spot
+          <span className="absolute -bottom-1.5 -right-1.5 min-w-[12px] rounded-full bg-accent px-0.5 text-[9px] font-semibold leading-[12px] text-accent-fg ring-2 ring-activity-bar">
             {badge > 99 ? '99+' : badge}
           </span>
         ) : null}
@@ -153,11 +154,11 @@ export function ActivityBar({
           onClick={() => onChange('search')}
         />
         {visibility.git && roots.some(root => root.id === activeRootId && root.isGitRepo && statuses[root.id]?.isRepo) ? (
-          <Item
-            icon="git"
-            label={gitTip}
-            active={view === 'git'}
-            badge={changeCount}
+        <Item
+          icon="git-branch"
+          label={gitTip}
+          active={view === 'git'}
+          badge={changeCount}
             onClick={() => {
               onChange('git')
               if (activeRootId) useTabs.getState().openGitGraph(activeRootId)

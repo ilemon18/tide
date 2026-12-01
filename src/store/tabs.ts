@@ -36,6 +36,7 @@ import { formatWithSelectedTool } from '../lib/formatting'
 import { resolveTool, sourceLabel } from '../lib/formatters'
 import { conflictField } from '../editor/conflicts'
 import { useUi } from './ui'
+import { saveDiffDraft } from '../lib/diffDraftRegistry'
 import { useWorkspace, activeRoot } from './workspace'
 import { useGit } from './git'
 import { useBlame } from './blame'
@@ -1799,13 +1800,17 @@ export const useTabs = create<TabsStore>((set, get) => ({
     if (!tab) return
     if (!force && tab.kind === 'chat' && agentBridge.isChatRunning(tab.id.slice('chat:'.length))) return
     if (tab.dirty && !force) {
-      const ok = await useUi.getState().confirm({
+      const choice = await useUi.getState().confirmUnsaved({
         title: t('dialog.unsaved.title'),
         message: t('dialog.unsaved.message', { name: tabTitle(tab) }),
-        confirmText: t('dialog.unsaved.confirm'),
-        danger: true,
       })
-      if (!ok) return
+      if (choice === 'cancel') return
+      if (choice === 'save') {
+        if (tab.kind === 'diff') await saveDiffDraft(tab.id)
+        else await get().save(tab.id)
+        // A failed write must keep the tab open; Discard is the explicit way to lose changes.
+        if (get().tabs.find((candidate) => candidate.id === id)?.dirty) return
+      }
     }
     if (tab.kind === 'chat') agentBridge.onTabClosed(tab.id.slice('chat:'.length))
     cancelAutoSave(id)
@@ -2705,18 +2710,27 @@ async function closeMany(ids: string[], force?: boolean, groupId?: TabGroupId): 
     (t) => !groupId || !owners(t.id).includes(groupId) || owners(t.id).length <= 1,
   )
 
-  const dirty = fullyClosing.filter((t) => t.dirty)
+  const dirty = fullyClosing.filter((candidate) => candidate.dirty)
   if (dirty.length > 0 && !force) {
-    const ok = await useUi.getState().confirm({
+    const choice = await useUi.getState().confirmUnsaved({
       title: t('dialog.unsaved.title'),
       message:
         dirty.length === 1
           ? t('dialog.unsaved.message', { name: tabTitle(dirty[0]) })
           : tp('dialog.unsaved.messageMany', dirty.length),
-      confirmText: t('dialog.unsaved.confirm'),
-      danger: true,
     })
-    if (!ok) return false
+    if (choice === 'cancel') return false
+    if (choice === 'save') {
+      for (const tab of dirty) {
+        if (tab.kind === 'diff') await saveDiffDraft(tab.id)
+        else await useTabs.getState().save(tab.id)
+      }
+      // A failed write is not a silent discard: keep the tab open so the user can retry.
+      const snapshot = useTabs.getState()
+      if (dirty.some((tab) => snapshot.tabs.find((candidate) => candidate.id === tab.id)?.dirty)) {
+        return false
+      }
+    }
   }
 
   for (const tab of fullyClosing) {

@@ -546,6 +546,8 @@ export const en = {
   'dialog.unsaved.messageMany':
     '{count} file has unsaved changes. Closing it will discard those changes. | {count} files have unsaved changes. Closing them will discard those changes.',
   'dialog.unsaved.confirm': 'Discard and close',
+  'dialog.unsaved.save': 'Save',
+  'dialog.unsaved.dontSave': "Don't Save",
   'dialog.switchProject.title': 'Switch project',
   'dialog.switchProject.message':
     'The current project still has unsaved files. Opening another project will discard those changes.',
@@ -766,6 +768,10 @@ export const en = {
   'commands.file.save': 'Save',
   'commands.file.saveAll': 'Save all',
   'commands.editor.format': 'Format current file',
+  'commands.editor.findReferences': 'Go to references',
+  'editor.referencesNoSymbol': 'Put the cursor on an identifier',
+  'references.none': 'No references found for {name}',
+  'references.truncated': 'Showing the first 200 references',
   'commands.tab.close': 'Close editor tab',
   'commands.tab.next': 'Next tab',
   'commands.tab.prev': 'Previous tab',
@@ -903,6 +909,13 @@ export const en = {
   'diff.before': 'Before',
   'diff.after': 'After',
   'diff.openWorkingTip': 'Open working tree version',
+  'diff.editWorktree': 'Edit working copy',
+  'diff.editWorktreeTip': 'Edit the worktree file here and save it',
+  'diff.unsaved': 'Unsaved',
+  'diff.editDirtyHint': 'Save the open file tab first',
+  'diff.saveWorktree': 'Save working copy',
+  'diff.cancelEdit': 'Cancel edit',
+  'diff.saved': 'Working copy saved',
   'diff.overviewTitle': 'Click or drag to navigate',
 
   // ---------------------------------------------------------------- Diff ruler

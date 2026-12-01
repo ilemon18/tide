@@ -26,9 +26,9 @@ vi.mock('../editor/scrollMemory', () => ({
 vi.mock('../editor/conflicts', () => ({ conflictField: {}, looksLikeConflict: () => false }))
 vi.mock('../lib/formatting', () => ({ formatWithSelectedTool: vi.fn() }))
 vi.mock('./settings', () => ({ useSettings: { getState: () => ({ autoSave: false, formatTool: 'auto', formatMode: 'manual' }) } }))
-const { useWorkspaceCalls, confirm, toast, onTabClosed, isChatRunning } = vi.hoisted(() => ({
+const { useWorkspaceCalls, confirmUnsaved, toast, onTabClosed, isChatRunning } = vi.hoisted(() => ({
   useWorkspaceCalls: { setActiveRoot: vi.fn(), requestTreeReveal: vi.fn() },
-  confirm: vi.fn(),
+  confirmUnsaved: vi.fn(),
   toast: vi.fn(),
   onTabClosed: vi.fn(),
   isChatRunning: vi.fn<(id: string) => boolean>(() => false),
@@ -47,7 +47,7 @@ vi.mock('./workspace', () => ({
 vi.mock('./git', () => ({ useGit: { getState: () => ({}) } }))
 vi.mock('./blame', () => ({ useBlame: { getState: () => ({ invalidate: vi.fn(), scheduleFetch: vi.fn() }) } }))
 vi.mock('./fileIndex', () => ({ useFileIndex: { getState: () => ({}) } }))
-vi.mock('./ui', () => ({ useUi: { getState: () => ({ confirm, toast }) } }))
+vi.mock('./ui', () => ({ useUi: { getState: () => ({ confirmUnsaved, toast }) } }))
 vi.mock('../lib/agentBridge', () => ({ agentBridge: { onTabClosed, isChatRunning } }))
 
 import { save as saveDialog } from '@tauri-apps/plugin-dialog'
@@ -85,7 +85,7 @@ function expectSinglePane(order: string[], activeId = order.at(-1) ?? null) {
 beforeEach(() => {
   vi.clearAllMocks()
   isChatRunning.mockReset().mockReturnValue(false)
-  confirm.mockResolvedValue(true)
+  confirmUnsaved.mockResolvedValue('discard')
   split()
 })
 
@@ -138,7 +138,7 @@ describe('collapse empty panes', () => {
     await useTabs.getState().closeIn(file.id, groupId)
     expectSinglePane([file.id])
     expect(useTabs.getState().tabs).toEqual([dirty])
-    expect(confirm).not.toHaveBeenCalled()
+    expect(confirmUnsaved).not.toHaveBeenCalled()
     expect(dropEditorState).not.toHaveBeenCalledWith(file.id)
     expect(useTabs.getState().closedTabs).toEqual([])
   })
@@ -185,10 +185,10 @@ describe('collapse empty panes', () => {
     split([{ ...file, dirty: true }], [chat])
     useTabs.setState({ activeGroupId: 'primary', activeId: file.id })
     const before = useTabs.getState()
-    confirm.mockResolvedValue(false)
+    confirmUnsaved.mockResolvedValue('cancel')
     if (method === 'single') await useTabs.getState().closeIn(file.id, 'primary')
     else await useTabs.getState().closeAll()
-    expect(confirm).toHaveBeenCalledOnce()
+    expect(confirmUnsaved).toHaveBeenCalledOnce()
     expect(useTabs.getState().groups).toBe(before.groups)
     expect(useTabs.getState().tabs).toBe(before.tabs)
     expect(useTabs.getState().splitOrientation).toBe('row')

@@ -73,6 +73,10 @@ Native accounts/IME/layout/scrolling/caption cursors require manual verification
 
 ## Feature guards
 
+- `references.test.ts`/`EditorContextMenu.test.tsx` guard identifier selection, bounded whole-word search,
+  current-file-first ordering and menu enablement. `DiffView.test.tsx` guards direct worktree editing,
+  staged/dirty lockouts, the unsaved marker and worktree save with diff-epoch refresh.
+  `Dialogs.test.tsx` guards the three-way unsaved choice.
 - `Picker.test.tsx` guards outside-click dismissal inside event-blocking modals, trigger toggles and virtual
   lists. `gitPreview.test.ts` guards UTF-8/line limits and developer defaults. Native `git_actions`/`git_tags`
   guard bounded atomic action storage, stale tag deletion and local tag retention after push failure.

@@ -277,7 +277,6 @@
   --color-muted: var(--c-muted);
   --color-accent: var(--c-accent);
   --color-accent-fg: var(--c-accent-fg);
-  --color-hover: var(--c-hover);
   --color-active: var(--c-active);
   --color-selection: var(--c-selection);
   --color-success: var(--c-success);
@@ -308,6 +307,9 @@
   --ease-island: var(--ease-islands);
   --transition-duration-fast: var(--dur-fast);
   --transition-duration-normal: var(--dur);
+
+  /* One spinner tempo everywhere (matches .agent-spinner); state must read at a glance */
+  --animate-spin: spin 800ms linear infinite;
 
   /* Elevation: popovers/dialogs/tabs lift */
   --shadow-popup: var(--elev-popup);
@@ -383,6 +385,20 @@
   --elev-tab: 0 1px 2px color-mix(in srgb, var(--c-shadow) 45%, transparent);
   --elev-popup: 0 6px 20px var(--c-shadow);
   --elev-dialog: 0 12px 36px var(--c-shadow);
+
+  /* ---- Layer scale: semantic z-index stages, lowest → highest ---- */
+  --z-tab: 0;
+  --z-tab-active: 1;
+  --z-tab-drag: 2;
+  --z-sticky: 5; /* editor edge rulers (conflict marks) */
+  --z-popover-inline: 30; /* popovers inside a pane, over its content (find bar, drop overlay) */
+  --z-popover: 50; /* dropdowns, hover popovers, toasts, overlay dialogs */
+  --z-dialog: 60; /* modal dialogs */
+  --z-picker: 70; /* pickers stacked on top of a dialog */
+  --z-menu: 80; /* context menus, above dialogs */
+  --z-tooltip: 90;
+  --z-critical: 100; /* error dialog */
+  --z-top: 1000; /* cursor-following drag ghost, chat token details */
 
   /* ---- Derived semantic colors: all mixed from the current palette ---- */
   /* Hover: translucent foreground overlay — airier than opaque gray and doesn't hide inline swatches */
@@ -693,7 +709,7 @@
   .git-file-row-selected,
   .git-file-row-selected.row-hover:hover {
     background-color: var(--c-row-selected);
-    box-shadow: inset 2px 0 0 var(--c-accent);
+    box-shadow: inset 1px 0 0 var(--c-accent);
   }
 
   /* Git panel file rows: the trailing action buttons float absolutely over the name without taking row width,
@@ -727,7 +743,7 @@
   .tab-pill {
     width: max-content;
     max-width: 220px;
-    z-index: 0;
+    z-index: var(--z-tab);
     border-radius: var(--r-tab);
     transition:
       background-color var(--dur-fast) var(--ease-islands),
@@ -737,7 +753,7 @@
   /* The selected background can only be set here: @layer components is below utilities,
      so a bg-* utility on the card would override it */
   .tab-pill[data-active='true'] {
-    z-index: 1;
+    z-index: var(--z-tab-active);
     background-color: var(--c-bg);
     box-shadow:
       inset 0 0 0 1px var(--c-tab-active-border),
@@ -747,7 +763,7 @@
   /* Lift while dragging: keep the border, only raise the shadow a level (a shadow-* utility can't take over,
      it would wipe out the inset border above) */
   .tab-pill[data-dragging='true'] {
-    z-index: 2;
+    z-index: var(--z-tab-drag);
     box-shadow: var(--elev-popup);
   }
 
@@ -775,7 +791,7 @@
   /* Cursor-following ghost for cross-pane dragging (on body so the tab strip's overflow can't clip it) */
   .tab-drag-ghost {
     position: fixed;
-    z-index: 1000;
+    z-index: var(--z-top);
     pointer-events: none;
     display: flex;
     align-items: center;
@@ -798,7 +814,7 @@
     content: '';
     position: absolute;
     inset: 0;
-    z-index: 30;
+    z-index: var(--z-popover-inline);
     pointer-events: none;
     border: 1px solid color-mix(in srgb, var(--c-accent) 55%, transparent);
     background-color: color-mix(in srgb, var(--c-accent) 6%, transparent);
@@ -1258,7 +1274,7 @@
   width: 8px;
   overflow: hidden;
   pointer-events: none;
-  z-index: 5;
+  z-index: var(--z-sticky);
 }
 
 .cm-conflict-ruler-mark {
@@ -1297,7 +1313,9 @@
   border-radius: var(--r-control);
   background: transparent;
   cursor: pointer;
-  transition: color 100ms ease, background-color 100ms ease;
+  transition:
+    color var(--dur-fast) var(--ease-islands),
+    background-color var(--dur-fast) var(--ease-islands);
 }
 
 .token-summary-text {
@@ -1310,7 +1328,7 @@
 }
 
 .token-summary:hover {
-  background: var(--c-hover);
+  background: var(--c-hover-soft);
 }
 
 .token-summary.success {
@@ -1353,7 +1371,7 @@
   border: 1px solid var(--c-border);
   border-radius: 8px;
   box-shadow: 0 4px 12px var(--c-shadow);
-  z-index: 1000;
+  z-index: var(--z-top);
   overflow-y: auto;
 }
 
@@ -1380,11 +1398,13 @@
   border: none;
   border-radius: 4px;
   cursor: pointer;
-  transition: all 100ms ease;
+  transition:
+    color var(--dur-fast) var(--ease-islands),
+    background-color var(--dur-fast) var(--ease-islands);
 }
 
 .token-details .close-btn:hover {
-  background: var(--c-hover);
+  background: var(--c-hover-soft);
   color: var(--c-fg);
 }
 

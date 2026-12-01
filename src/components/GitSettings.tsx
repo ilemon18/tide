@@ -144,7 +144,7 @@ export function GitSettings({ root, onClose }: { root: string | null; onClose: (
     })
   return (
     <div
-      className="fixed inset-0 z-[60] flex items-center justify-center bg-black/35 p-4"
+      className="fixed inset-0 z-[var(--z-dialog)] flex items-center justify-center bg-black/35 p-4"
       onMouseDown={() => {
         if (!running && !gitBusy && !useUi.getState().confirmReq) onClose()
       }}

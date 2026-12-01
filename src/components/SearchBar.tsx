@@ -33,7 +33,7 @@ function OptionToggle({
     <button
       data-tip={tip}
       onClick={onClick}
-      className={`flex h-[19px] min-w-[19px] items-center justify-center rounded-[4px] px-1 text-2xs ${
+      className={`flex h-[19px] min-w-[19px] items-center justify-center rounded-[var(--r-control)] px-1 text-2xs transition-colors duration-fast ${
         active ? 'bg-accent/20 text-accent' : 'text-muted hover:bg-hover hover:text-fg'
       }`}
     >
@@ -148,7 +148,7 @@ export function SearchBar({ onClose, focusSeq }: Props) {
 
   return (
     <div
-      className="absolute right-3 top-2 z-30 w-[470px] overflow-hidden rounded-popup border border-line-soft bg-panel shadow-popup"
+      className="absolute right-3 top-2 z-[var(--z-popover-inline)] w-[470px] max-w-[calc(100%-24px)] overflow-hidden rounded-popup border border-line-soft bg-panel shadow-popup"
     >
       <div className="flex items-center gap-1 px-1.5 py-1">
         <button
@@ -157,12 +157,12 @@ export function SearchBar({ onClose, focusSeq }: Props) {
             requestAnimationFrame(() => replaceRef.current?.focus())
           }}
           data-tip={showReplace ? t('findbar.collapseReplace') : t('findbar.expandReplace')}
-          className="flex h-[22px] w-[18px] shrink-0 items-center justify-center rounded text-muted hover:bg-hover hover:text-fg"
+          className="flex h-[22px] w-[18px] shrink-0 items-center justify-center rounded-[var(--r-control)] text-muted transition-colors duration-fast hover:bg-hover hover:text-fg"
         >
           <Icon name={showReplace ? 'chevron-down' : 'chevron-right'} size={12} />
         </button>
 
-        <div className="flex min-w-0 flex-1 items-center gap-1 rounded-[6px] border border-line bg-bg px-1.5 focus-within:border-accent">
+        <div className="flex min-w-0 flex-1 items-center gap-1 rounded-[var(--r-control)] border border-line bg-bg px-1.5 focus-within:border-accent">
           <input
             ref={inputRef}
             value={query}
@@ -207,21 +207,21 @@ export function SearchBar({ onClose, focusSeq }: Props) {
         <button
           onClick={() => step(-1)}
           data-tip={t('findbar.prev')}
-          className="flex h-[22px] w-[22px] items-center justify-center rounded-[4px] text-muted hover:bg-hover hover:text-fg"
+          className="flex h-[22px] w-[22px] items-center justify-center rounded-[var(--r-control)] text-muted transition-colors duration-fast hover:bg-hover hover:text-fg"
         >
-          <Icon name="arrow-up" size={13} />
+          <Icon name="arrow-up" size={12} />
         </button>
         <button
           onClick={() => step(1)}
           data-tip={t('findbar.next')}
-          className="flex h-[22px] w-[22px] items-center justify-center rounded-[4px] text-muted hover:bg-hover hover:text-fg"
+          className="flex h-[22px] w-[22px] items-center justify-center rounded-[var(--r-control)] text-muted transition-colors duration-fast hover:bg-hover hover:text-fg"
         >
-          <Icon name="arrow-down" size={13} />
+          <Icon name="arrow-down" size={12} />
         </button>
         <button
           onClick={onClose}
           data-tip={t('findbar.close')}
-          className="flex h-[22px] w-[22px] items-center justify-center rounded-[4px] text-muted hover:bg-hover hover:text-fg"
+          className="flex h-[22px] w-[22px] items-center justify-center rounded-[var(--r-control)] text-muted transition-colors duration-fast hover:bg-hover hover:text-fg"
         >
           <Icon name="close" size={12} />
         </button>
@@ -229,7 +229,7 @@ export function SearchBar({ onClose, focusSeq }: Props) {
 
       {showReplace ? (
         <div className="flex items-center gap-1 px-1.5 pb-1.5 pl-[26px]">
-          <div className="flex min-w-0 flex-1 items-center rounded-[6px] border border-line bg-bg px-1.5 focus-within:border-accent">
+          <div className="flex min-w-0 flex-1 items-center rounded-[var(--r-control)] border border-line bg-bg px-1.5 focus-within:border-accent">
             <input
               ref={replaceRef}
               value={replacement}
@@ -255,7 +255,7 @@ export function SearchBar({ onClose, focusSeq }: Props) {
               const view = getEditorView()
               if (view) replaceNext(view)
             }}
-            className="h-[24px] rounded-[5px] border border-line px-2 text-xs text-muted hover:bg-hover hover:text-fg"
+            className="h-[24px] rounded-[var(--r-control)] border border-line px-2 text-xs text-muted transition-colors duration-fast hover:bg-hover hover:text-fg"
           >
             {t('findbar.replace')}
           </button>
@@ -271,7 +271,7 @@ export function SearchBar({ onClose, focusSeq }: Props) {
                 }
               }, 30)
             }}
-            className="h-[24px] rounded-[5px] border border-line px-2 text-xs text-muted hover:bg-hover hover:text-fg"
+            className="h-[24px] rounded-[var(--r-control)] border border-line px-2 text-xs text-muted transition-colors duration-fast hover:bg-hover hover:text-fg"
           >
             {t('search.replaceAll')}
           </button>

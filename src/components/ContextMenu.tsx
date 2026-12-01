@@ -74,7 +74,7 @@ export function ContextMenu({ x, y, items, onClose, maxHeight, minWidth, anchor 
   return createPortal(
     <div
       ref={ref}
-      className="fixed z-[80] min-w-[190px] max-w-[calc(100vw-16px)] rounded-popup border border-line-soft bg-panel py-1 shadow-popup"
+      className="fixed z-[var(--z-menu)] min-w-[190px] max-w-[calc(100vw-16px)] rounded-popup border border-line-soft bg-panel py-1 shadow-popup"
       role="menu"
       data-context-menu
       style={{ left: pos.x, top: pos.y, minWidth, maxHeight, overflowY: maxHeight ? 'auto' : undefined }}
@@ -88,7 +88,7 @@ export function ContextMenu({ x, y, items, onClose, maxHeight, minWidth, anchor 
         if (item.type === 'separator') {
           return <div key={`sep-${i}`} className="mx-2 my-1 h-px bg-line-soft" />
         }
-        const highlighted = Boolean(item.checked && !item.checkOnly)
+        const checked = Boolean(item.checked && !item.checkOnly)
         return (
           <button
             key={`${item.label}-${i}`}
@@ -102,13 +102,13 @@ export function ContextMenu({ x, y, items, onClose, maxHeight, minWidth, anchor 
             onContextMenu={event => { event.preventDefault(); event.stopPropagation(); item.onContextMenu?.({ x: event.clientX, y: event.clientY }) }}
             className={`mx-1 flex ${item.description ? 'min-h-6 py-1.5' : 'h-6'} w-[calc(100%_-_8px)] items-center justify-between gap-6 rounded-[var(--r-row)] px-2 text-left text-sm transition-colors duration-fast ${
               item.disabled
-                ? highlighted ? item.danger ? 'cursor-default bg-danger/10 text-danger' : 'cursor-default bg-accent text-accent-fg' : 'cursor-not-allowed text-muted/50'
-                : `hover:bg-hover ${highlighted ? item.danger ? 'bg-danger/10 text-danger' : 'bg-accent text-accent-fg' : item.danger ? 'text-danger' : 'text-fg'}`
+                ? checked && item.danger ? 'cursor-default bg-danger/10 text-danger' : 'cursor-not-allowed text-muted opacity-40'
+                : `hover:bg-hover ${checked && item.danger ? 'bg-danger/10 text-danger' : item.danger ? 'text-danger' : 'text-fg'}`
             }`}
           >
-            <span className="flex min-w-0 items-center gap-2">{item.icon ? <Icon name={item.icon} size={14} className="shrink-0" /> : null}<span className="min-w-0"><span className="block truncate">{item.label}</span>{item.description ? <span className={`block whitespace-normal text-xs ${highlighted && !item.danger ? 'text-accent-fg/80' : 'text-muted'}`}>{item.description}</span> : null}</span></span>
+            <span className="flex min-w-0 items-center gap-2">{item.icon ? <Icon name={item.icon} size={14} className="shrink-0" /> : null}<span className="min-w-0"><span className="block truncate">{item.label}</span>{item.description ? <span className="block whitespace-normal text-xs text-muted">{item.description}</span> : null}</span></span>
             {item.checked !== undefined ? (
-              <span className={`flex h-3 w-3 shrink-0 items-center justify-center ${item.danger ? 'text-danger' : highlighted ? 'text-accent-fg' : 'text-accent'}`}>
+              <span className={`flex h-3 w-3 shrink-0 items-center justify-center ${item.danger ? 'text-danger' : 'text-accent'}`}>
                 {item.checked ? <Icon name="check" size={11} /> : null}
               </span>
             ) : item.shortcut ? (

@@ -11,6 +11,7 @@ scope:
   - src/components/AgentTurnChanges*.tsx
   - src/components/DiffView.tsx
   - src/components/DiffView.test.tsx
+  - src/lib/diffDraftRegistry.ts
   - src/components/diffScroll.ts
   - src/components/diffScroll.test.ts
   - src/components/GitPanel*.tsx
@@ -96,6 +97,10 @@ Git store owns status/actions; Rust owns mutations, paths and processes. Small p
   tab with scroll preserved. `memoryBudget.diffRows` and `git_diff_full` bound large diffs; cap full-context stdout and stderr while draining, before allocation. Synchronize input per axis/frame and detect echoes from actual
   offsets. Conflicts skip IPC without markers, then use loaded status unless stale. Block conflict actions
   use `StateField` decorations, never a `ViewPlugin` decoration set.
+- The "after" pane of an unstaged diff is a directly editable full worktree buffer: no edit-mode toggle.
+  Edits mark the diff tab dirty, so the existing unsaved-close guard applies; an explicit save writes with
+  `writeFile`, bumps root `diffEpoch`, refreshes status and keeps the tab open. Staged/binary/truncated/
+  over-limit diffs, deleted worktree files and an open dirty tab for the same path stay read-only.
 - Use `git -C root`, `GIT_TERMINAL_PROMPT=0`, `GIT_OPTIONAL_LOCKS=0`, disabled editors/pager, `LC_ALL=C` and
   closed stdin. Resolve `.git` roots without `rev-parse` when possible; probes use a short poll, network uses
   the longer timeout, and checkout never uses the short deadline. Paths preserve Windows verbatim/UNC semantics; IPC: [context.md](./context.md).

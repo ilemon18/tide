@@ -9,6 +9,8 @@ import {
   type RefObject,
   type UIEvent,
 } from 'react'
+import { EditorState } from '@codemirror/state'
+import { EditorView, keymap } from '@codemirror/view'
 import { api, errorText } from '../lib/ipc'
 import type { Tab } from '../store/tabs'
 import { useTabs } from '../store/tabs'
@@ -23,10 +25,14 @@ import { FileIcon } from './FileIcon'
 import { HIGHLIGHT_MAX_LINES, highlightSide, type LineTokens, type Token } from './diffHighlight'
 import { budget } from '../lib/memoryBudget'
 import { createDiffScroll } from './diffScroll'
+import { loadLanguage } from '../editor/languages'
+import { buildBaseExtensions } from '../editor/setup'
+import { currentThemeExtension, themeCompartment } from '../editor/stateCache'
 import { GitPatchPreview } from './GitPatchPreview'
 import { GitBlameView } from './GitBlameView'
 import { selectDiffRows, type GitLineSelection } from '../lib/gitLineSelection'
 import { useUi } from '../store/ui'
+import { registerDiffDraft } from '../lib/diffDraftRegistry'
 import { Picker } from './Picker'
 
 /**
@@ -234,6 +240,12 @@ export function DiffView({ tab }: Props) {
   const [view, setView] = useState<'split' | 'unified' | 'blame'>('split')
   const [selection, setSelection] = useState<GitLineSelection[]>([])
   const [selectedRows, setSelectedRows] = useState<Set<number>>(new Set())
+  /** The "after" pane of an unstaged diff is a live worktree buffer, not a read-only patch. */
+  const [worktreeText, setWorktreeText] = useState<string | null>(null)
+  const [savedWorktreeText, setSavedWorktreeText] = useState('')
+  const [editError, setEditError] = useState<string | null>(null)
+  const [savingWorktree, setSavingWorktree] = useState(false)
+  const worktreeLoadedEpoch = useRef<string | null>(null)
   const selectionAnchor = useRef<number | null>(null)
   const busy = useGit(s => s.busy !== null || Boolean(s.indexPending[tab.root]))
   useEffect(() => { setSelection([]); setSelectedRows(new Set()); selectionAnchor.current = null }, [patch, view, tab.id])
@@ -265,12 +277,20 @@ export function DiffView({ tab }: Props) {
   const requestedFile = useRef(false)
   /** Incremented on external edits / staging changes: keeps the tab open, just refetches and re-diffs */
   const epoch = useTabs((s) => (s.diffEpoch[tab.root] ?? 0) + (s.diffEpoch[tab.id] ?? 0))
+  /** An unsaved file tab owns the live buffer: writing a different copy here would silently lose edits. */
+  const dirtyFileOpen = useTabs((s) => s.tabs.some((t) =>
+    t.kind === 'file' && t.root === tab.root && t.rel === tab.rel && t.dirty,
+  ))
 
   useLayoutEffect(() => {
     scroll.reset()
     pendingLocate.current = true
     pendingScroll.current = null
     requestedFile.current = false
+    setWorktreeText(null)
+    setSavedWorktreeText('')
+    setEditError(null)
+    worktreeLoadedEpoch.current = null
     return scroll.cancel
   }, [scroll, tab.id])
 
@@ -516,6 +536,8 @@ export function DiffView({ tab }: Props) {
 
   useEffect(() => {
     if (!handOver || requestedFile.current) return
+    // An unsaved worktree draft must not be discarded just because the underlying diff emptied.
+    if (useTabs.getState().tabs.find((candidate) => candidate.id === tab.id)?.dirty) return
     requestedFile.current = true
     void useTabs.getState().switchDiffToFile(tab.id, switchRatio.current)
   }, [handOver, tab.id])
@@ -570,6 +592,93 @@ export function DiffView({ tab }: Props) {
   const goneInWorktree = useGit((s) =>
     Boolean(s.statuses[tab.root]?.changes.some((f) => f.path === tab.rel && f.status.includes('D'))),
   )
+  const canEditWorktree = !tab.staged && !binary && !truncated && !error &&
+    !parsed?.overLimit && !goneInWorktree && !dirtyFileOpen
+  const isWorktreeDirty = worktreeText !== null && worktreeText !== savedWorktreeText
+
+  /** The right pane is the worktree file itself: load it once per tab/epoch, never over live edits. */
+  useEffect(() => {
+    const key = `${tab.id}:${epoch}`
+    if (!canEditWorktree || isWorktreeDirty || worktreeLoadedEpoch.current === key) return
+    let alive = true
+    void api
+      .readFile(tab.root, tab.rel)
+      .then((payload) => {
+        if (!alive) return
+        setWorktreeText(payload.content)
+        setSavedWorktreeText(payload.content)
+        setEditError(null)
+        worktreeLoadedEpoch.current = key
+      })
+      .catch((e) => {
+        if (!alive) return
+        setWorktreeText(null)
+        setEditError(errorText(e))
+      })
+    return () => { alive = false }
+  }, [canEditWorktree, epoch, isWorktreeDirty, tab.id, tab.root, tab.rel])
+
+  /** Reuse the tab store's existing unsaved-close guard for the inline worktree buffer. */
+  useEffect(() => {
+    useTabs.setState((state) => ({
+      tabs: state.tabs.map((candidate) =>
+        candidate.id === tab.id && candidate.kind === 'diff'
+          ? { ...candidate, dirty: isWorktreeDirty }
+          : candidate,
+      ),
+    }))
+  }, [isWorktreeDirty, tab.id])
+
+  const saveWorktreeEdit = async (): Promise<boolean> => {
+    if (worktreeText === null || worktreeText === savedWorktreeText) return true
+    setSavingWorktree(true)
+    setEditError(null)
+    try {
+      await api.writeFile(tab.root, tab.rel, worktreeText)
+      setSavedWorktreeText(worktreeText)
+      // Clear the tab's dirty flag synchronously so a close dialog can trust the result.
+      useTabs.setState((state) => ({
+        tabs: state.tabs.map((candidate) =>
+          candidate.id === tab.id && candidate.kind === 'diff'
+            ? { ...candidate, dirty: false }
+            : candidate,
+        ),
+        diffEpoch: {
+          ...state.diffEpoch,
+          [tab.root]: (state.diffEpoch[tab.root] ?? 0) + 1,
+        },
+      }))
+      void useGit.getState().refresh(tab.root)
+      useUi.getState().toast(t('diff.saved'), 'success')
+      return true
+    } catch (e) {
+      setEditError(errorText(e))
+      useUi.getState().toast(errorText(e), 'error')
+      return false
+    } finally {
+      setSavingWorktree(false)
+    }
+  }
+
+  /** The tab store calls this when the shared unsaved dialog's Save button is chosen. */
+  const saveRef = useRef(saveWorktreeEdit)
+  saveRef.current = saveWorktreeEdit
+  useEffect(() => registerDiffDraft(tab.id, () => saveRef.current()), [tab.id])
+
+  const openWorkingFile = () => {
+    const proceed = () => void useTabs.getState().openFile(tab.root, tab.rel, { temporary: false })
+    if (!isWorktreeDirty) {
+      proceed()
+      return
+    }
+    void useUi.getState().confirmUnsaved({
+      title: t('dialog.unsaved.title'),
+      message: t('dialog.unsaved.message', { name: basename(tab.rel) }),
+    }).then((choice) => {
+      if (choice === 'discard') proceed()
+      if (choice === 'save') void saveWorktreeEdit().then((ok) => { if (ok) proceed() })
+    })
+  }
 
   const placeholder = (content: ReactNode) => (
     <div className="flex min-h-0 flex-1 items-center justify-center px-6 text-center text-xs text-muted">
@@ -657,7 +766,7 @@ export function DiffView({ tab }: Props) {
     )
   }
 
-  const renderPane = (side: 'left' | 'right') => {
+  const renderPane = (side: 'left' | 'right', editor?: ReactNode) => {
     const isLeft = side === 'left'
     return (
       <div className="flex min-w-0 flex-1 flex-col">
@@ -680,19 +789,21 @@ export function DiffView({ tab }: Props) {
           <span className="min-w-0 truncate text-muted/80">{basename(tab.rel)}</span>
         </div>
         <div className="flex min-h-0 flex-1">
-          <div
-            ref={isLeft ? leftRef : rightRef}
-            onScroll={syncScroll(side)}
-            className="diff-selectable min-h-0 min-w-0 flex-1 overflow-auto font-mono"
-            style={{ fontSize }}
-          >
-            {/* Size every row to the pane's longest line, so row backgrounds also cover the empty
-                horizontal tail exposed when a long line is scrolled to the right. */}
-            <div className="w-max min-w-full">
-              {display.map((row) => renderRow(row, side))}
+          {editor ?? (
+            <div
+              ref={isLeft ? leftRef : rightRef}
+              onScroll={syncScroll(side)}
+              className="diff-selectable min-h-0 min-w-0 flex-1 overflow-auto font-mono"
+              style={{ fontSize }}
+            >
+              {/* Size every row to the pane's longest line, so row backgrounds also cover the empty
+                  horizontal tail exposed when a long line is scrolled to the right. */}
+              <div className="w-max min-w-full">
+                {display.map((row) => renderRow(row, side))}
+              </div>
             </div>
-          </div>
-          {rulerMarks.length > 0 ? (
+          )}
+          {rulerMarks.length > 0 && !editor ? (
             <DiffRuler marks={rulerMarks} scrollRef={isLeft ? leftRef : rightRef} onJump={jumpToRatio} />
           ) : null}
         </div>
@@ -724,20 +835,39 @@ export function DiffView({ tab }: Props) {
           <span className="shrink-0 text-warning">{t('diff.truncated')}</span>
         ) : null}
 
-        {/* Edit it directly: open this file in the worktree, which closes this diff tab (openFile does that).
-            A newly opened tab starts at line 1, an already open tab returns to where it left off. */}
-        {goneInWorktree ? null : (
-          <button
-            onClick={() =>
-              void useTabs.getState().openFile(tab.root, tab.rel, { temporary: false })
-            }
-            data-tip={t('diff.openWorkingTip')}
-            className="ml-auto flex h-5 shrink-0 items-center gap-1 rounded-[var(--r-control)] px-1.5 text-2xs text-muted transition-colors duration-fast hover:bg-hover hover:text-fg"
-          >
-            <Icon name="pen" size={11} />
-            {t('diff.openFile')}
-          </button>
-        )}
+        <div className="ml-auto flex shrink-0 items-center gap-1">
+          {isWorktreeDirty ? (
+            <>
+              <span className="flex h-5 items-center rounded-[var(--r-control)] px-1.5 text-2xs text-warning">
+                {t('diff.unsaved')}
+              </span>
+              <button
+                onClick={() => void saveWorktreeEdit()}
+                disabled={savingWorktree}
+                data-tip={t('diff.saveWorktree')}
+                className="flex h-5 items-center gap-1 rounded-[var(--r-control)] px-1.5 text-2xs text-accent transition-colors duration-fast hover:bg-hover disabled:cursor-not-allowed disabled:opacity-40"
+              >
+                <Icon name="check" size={11} />
+                {t('diff.saveWorktree')}
+              </button>
+            </>
+          ) : dirtyFileOpen && !tab.staged && !canEditWorktree ? (
+            <span data-tip={t('diff.editDirtyHint')} className="flex h-5 items-center rounded-[var(--r-control)] px-1.5 text-2xs text-muted/70">
+              {t('diff.editDirtyHint')}
+            </span>
+          ) : null}
+          {/* Open the worktree file as a normal tab; confirm first if the inline draft is dirty. */}
+          {goneInWorktree ? null : (
+            <button
+              onClick={openWorkingFile}
+              data-tip={t('diff.openWorkingTip')}
+              className="flex h-5 items-center gap-1 rounded-[var(--r-control)] px-1.5 text-2xs text-muted transition-colors duration-fast hover:bg-hover hover:text-fg"
+            >
+              <Icon name="pen" size={11} />
+              {t('diff.openFile')}
+            </button>
+          )}
+        </div>
       </div>
 
       <div className="flex h-8 shrink-0 items-center gap-2 border-b border-line-soft bg-panel px-3 text-xs">
@@ -745,11 +875,11 @@ export function DiffView({ tab }: Props) {
           options={[{ id: 'split', label: t('diff.split') }, { id: 'unified', label: t('diff.unified') }, { id: 'blame', label: t('diff.blame') }]}
           className="flex h-6 shrink-0 cursor-pointer items-center gap-2 rounded-[var(--r-control)] border border-line-soft bg-panel px-2 text-xs text-muted transition-colors hover:bg-hover hover:text-fg" />
         <div className="flex-1" />
-        {view !== 'blame' ? <><button disabled={busy || !selection.length || binary || truncated || Boolean(parsed?.overLimit)} className="h-6 rounded px-2 text-muted hover:bg-hover hover:text-fg disabled:cursor-not-allowed disabled:opacity-40"
+        {view !== 'blame' ? <><button disabled={busy || (canEditWorktree && worktreeText !== null) || !selection.length || binary || truncated || Boolean(parsed?.overLimit)} className="h-6 rounded px-2 text-muted hover:bg-hover hover:text-fg disabled:cursor-not-allowed disabled:opacity-40"
           onClick={() => { if (patch) void useGit.getState().applyLines(tab.root, tab.rel, Boolean(tab.staged), tab.staged ? 'unstage' : 'stage', patch, selection) }}>
           {t(tab.staged ? 'diff.unstageLines' : 'diff.stageLines')}
         </button>
-        <button disabled={busy || !selection.length || binary || truncated || Boolean(parsed?.overLimit)} className="h-6 rounded px-2 text-danger hover:bg-danger/10 disabled:cursor-not-allowed disabled:opacity-40"
+        <button disabled={busy || (canEditWorktree && worktreeText !== null) || !selection.length || binary || truncated || Boolean(parsed?.overLimit)} className="h-6 rounded px-2 text-danger hover:bg-danger/10 disabled:cursor-not-allowed disabled:opacity-40"
           onClick={() => void useUi.getState().confirm({ title: t('diff.discardLines'), message: t('diff.discardConfirm', { count: selection.length, path: tab.rel }), danger: true }).then(ok => { if (ok && patch) void useGit.getState().applyLines(tab.root, tab.rel, Boolean(tab.staged), 'discard', patch, selection) })}>{t('diff.discardLines')}</button>
         </> : null}
       </div>
@@ -757,9 +887,106 @@ export function DiffView({ tab }: Props) {
         <div className="flex min-h-0 flex-1">
           {renderPane('left')}
           <div className="w-px shrink-0 bg-line" />
-          {renderPane('right')}
+          {canEditWorktree && worktreeText !== null ? renderPane('right', (
+            <WorktreeEditor
+              tab={tab}
+              value={worktreeText ?? ''}
+              onChange={(text) => setWorktreeText(text)}
+              onSave={() => void saveWorktreeEdit()}
+              error={editError}
+              scrollRef={rightRef}
+              onScroll={(el) => { syncScroll('right')({ currentTarget: el } as UIEvent<HTMLDivElement>) }}
+            />
+          )) : renderPane('right')}
         </div>
       )}
+    </div>
+  )
+}
+
+/** Full worktree text in the "after" pane: editing a whole file is clearer than editing patch lines. */
+function WorktreeEditor({
+  tab,
+  value,
+  onChange,
+  onSave,
+  error,
+  scrollRef,
+  onScroll,
+}: {
+  tab: Tab
+  value: string
+  onChange: (text: string) => void
+  onSave: () => void
+  error: string | null
+  scrollRef: RefObject<HTMLDivElement | null>
+  onScroll: (el: HTMLDivElement) => void
+}) {
+  const t = useT()
+  const hostRef = useRef<HTMLDivElement>(null)
+  const viewRef = useRef<EditorView | null>(null)
+  const onChangeRef = useRef(onChange)
+  const onSaveRef = useRef(onSave)
+  const onScrollRef = useRef(onScroll)
+  onChangeRef.current = onChange
+  onSaveRef.current = onSave
+  onScrollRef.current = onScroll
+
+  useEffect(() => {
+    let alive = true
+    let view: EditorView | null = null
+    let listener: (() => void) | null = null
+    void (async () => {
+      const lang = await loadLanguage(tab.rel)
+      if (!alive || !hostRef.current) return
+      const settings = useSettings.getState()
+      const state = EditorState.create({
+        doc: value,
+        extensions: [
+          ...buildBaseExtensions({
+            tabSize: settings.tabSize,
+            indentGuides: settings.indentGuides,
+            tier: 'large',
+            includeSearchState: false,
+            smartCompletion: false,
+          }),
+          ...(lang ? [lang] : []),
+          themeCompartment.of(currentThemeExtension()),
+          EditorView.contentAttributes.of({ 'aria-label': t('diff.editWorktree') }),
+          EditorView.updateListener.of((update) => {
+            if (update.docChanged) onChangeRef.current(update.state.doc.toString())
+          }),
+          keymap.of([{ key: 'Mod-s', run: () => { onSaveRef.current(); return true } }]),
+        ],
+      })
+      view = new EditorView({ state, parent: hostRef.current })
+      viewRef.current = view
+      scrollRef.current = view.scrollDOM as HTMLDivElement
+      listener = () => { if (view) onScrollRef.current(view.scrollDOM as HTMLDivElement) }
+      view.scrollDOM.addEventListener('scroll', listener, { passive: true })
+    })()
+    return () => {
+      alive = false
+      if (view) {
+        if (listener) view.scrollDOM.removeEventListener('scroll', listener)
+        view.destroy()
+        view = null
+        viewRef.current = null
+      }
+      if (scrollRef.current) scrollRef.current = null
+    }
+    // The document is the initial seed; later edits live in the view. Recreate only when the target file changes.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tab.id, tab.root, tab.rel])
+
+  return (
+    <div className="flex h-full min-h-0 w-full flex-col bg-bg">
+      <div className="flex h-6 shrink-0 items-center gap-2 border-b border-line-soft px-2 text-2xs text-muted">
+        <span className="rounded bg-success/15 px-1 text-success">{t('diff.after')}</span>
+        <span className="rounded bg-panel-alt px-1">{t('diff.editWorktree')}</span>
+      </div>
+      <div ref={hostRef} className="min-h-0 flex-1 overflow-hidden" />
+      {error ? <div className="shrink-0 px-2 py-1 text-2xs text-danger">{error}</div> : null}
     </div>
   )
 }

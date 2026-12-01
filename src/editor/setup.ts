@@ -56,7 +56,7 @@ const SVG_NS = 'http://www.w3.org/2000/svg'
 function foldMarker(open: boolean): HTMLElement {
   const marker = document.createElement('span')
   marker.className = `cm-fold-marker ${open ? 'cm-fold-marker-open' : 'cm-fold-marker-closed'}`
-  marker.title = open ? t('editor.foldTip') : t('editor.unfoldTip')
+  marker.setAttribute('data-tip', open ? t('editor.foldTip') : t('editor.unfoldTip'))
   marker.setAttribute('aria-hidden', 'true')
 
   const svg = document.createElementNS(SVG_NS, 'svg')
@@ -68,7 +68,7 @@ function foldMarker(open: boolean): HTMLElement {
   const path = document.createElementNS(SVG_NS, 'path')
   path.setAttribute('d', 'M4.5 6.25 8 9.75l3.5-3.5')
   path.setAttribute('stroke', 'currentColor')
-  path.setAttribute('stroke-width', '1.75')
+  path.setAttribute('stroke-width', '1.6')
   path.setAttribute('stroke-linecap', 'round')
   path.setAttribute('stroke-linejoin', 'round')
 

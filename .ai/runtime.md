@@ -5,6 +5,8 @@ scope:
   - src/App.tsx
   - src/App.test.tsx
   - src/store/ui.ts
+  - src/components/Dialogs.tsx
+  - src/components/Dialogs.test.tsx
   - src/lib/actions.ts
   - src/main.tsx
   - src/lib/contextMenu*.ts
@@ -66,6 +68,8 @@ themes: [themes.md](./themes.md); updates: [updates.md](./updates.md).
   are unavailable there; Find targets history; hidden Agent handlers consume no input ([agent-storage.md](./agent-storage.md)).
 - One window per project; `IS_PRIMARY_WINDOW` persists editor/chat state. Restore the last focused layout;
   blank windows never overwrite it.
+- Unsaved drafts use a three-way dialog: Save runs the registered file/diff savers, Don't Save discards,
+  Cancel leaves the tabs open. A failed save never closes the tab.
 - macOS hides on close: Rust flushes settings/session, then destroys; `app:hidden` releases memory and
   `Destroyed` reaps PTYs/grants. Window commands need `core:window:allow-*` in
   `src-tauri/capabilities/default.json`.

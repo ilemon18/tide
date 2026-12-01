@@ -18,7 +18,7 @@ import { Splitter } from './components/Splitter'
 import { Overlays } from './components/Overlays'
 import { ThemeMenu } from './components/ThemeMenu'
 import { BranchMenu } from './components/BranchMenu'
-import { ConfirmDialog, PromptDialog } from './components/Dialogs'
+import { ConfirmDialog, PromptDialog, UnsavedDialog } from './components/Dialogs'
 import { CommitHoverCard } from './components/CommitHoverCard'
 import { Toasts } from './components/Toasts'
 import { FileDragGhost } from './components/FileDragGhost'
@@ -619,6 +619,7 @@ export function App() {
       <BranchMenu />
       <CommitHoverCard />
       <ConfirmDialog />
+      <UnsavedDialog />
       <PromptDialog />
       <Toasts />
       <FileDragGhost />

@@ -524,6 +524,8 @@ export const es: Messages = {
   'dialog.unsaved.messageMany':
     '{count} archivo tiene cambios sin guardar. Al cerrarlo se perderán. | {count} archivos tienen cambios sin guardar. Al cerrarlos se perderán.',
   'dialog.unsaved.confirm': 'Descartar y cerrar',
+  'dialog.unsaved.save': 'Guardar',
+  'dialog.unsaved.dontSave': 'No guardar',
   'dialog.switchProject.title': 'Cambiar de proyecto',
   'dialog.switchProject.message':
     'El proyecto actual todavía tiene archivos sin guardar. Abrir otro proyecto descartará esos cambios.',
@@ -738,6 +740,10 @@ export const es: Messages = {
   'commands.file.save': 'Guardar',
   'commands.file.saveAll': 'Guardar todo',
   'commands.editor.format': 'Formatear el archivo actual',
+  'commands.editor.findReferences': 'Ir a referencias',
+  'editor.referencesNoSymbol': 'Coloca el cursor sobre un identificador',
+  'references.none': 'No se encontraron referencias de {name}',
+  'references.truncated': 'Se muestran las primeras 200 referencias',
   'commands.tab.close': 'Cerrar pestaña del editor',
   'commands.tab.next': 'Pestaña siguiente',
   'commands.tab.prev': 'Pestaña anterior',
@@ -870,6 +876,13 @@ export const es: Messages = {
   'diff.before': 'Antes',
   'diff.after': 'Después',
   'diff.openWorkingTip': 'Abrir la versión del árbol de trabajo',
+  'diff.editWorktree': 'Editar copia de trabajo',
+  'diff.editWorktreeTip': 'Edita y guarda aquí el archivo del árbol de trabajo',
+  'diff.unsaved': 'Sin guardar',
+  'diff.editDirtyHint': 'Guarda primero la pestaña de archivo abierta',
+  'diff.saveWorktree': 'Guardar copia de trabajo',
+  'diff.cancelEdit': 'Cancelar edición',
+  'diff.saved': 'Copia de trabajo guardada',
   'diff.overviewTitle': 'Clic o arrastre para navegar',
 
   'ruler.allAdded': 'Todo el archivo es nuevo',

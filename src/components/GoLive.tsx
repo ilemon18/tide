@@ -116,7 +116,7 @@ export function GoLive() {
               role="dialog"
               aria-label={t('live.running')}
               style={menu}
-              className="fixed z-50 w-[340px] max-w-[calc(100vw-16px)] rounded-popup border border-line-soft bg-panel p-2 shadow-popup"
+              className="fixed z-[var(--z-popover)] w-[340px] max-w-[calc(100vw-16px)] rounded-popup border border-line-soft bg-panel p-2 shadow-popup"
             >
               <div className="mb-2 flex items-center justify-between gap-2 px-1 text-xs">
                 <span className="text-fg">{t('live.running')}</span>

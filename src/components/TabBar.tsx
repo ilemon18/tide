@@ -88,7 +88,7 @@ const TabItem = memo(function TabItem({
       onPointerDown={(event) => onPointerDown(event, tab.id)}
       onContextMenu={(event) => onContextMenu(event, tab.id)}
       onDoubleClick={(event) => onDoubleClick(event, tab.id)}
-      title={tabTooltip(tab)}
+      data-tip={tabTooltip(tab)}
       data-active={active}
       data-dragging={dragging}
       data-away={away}
@@ -122,31 +122,36 @@ const TabItem = memo(function TabItem({
       <span className={`min-w-0 truncate ${tab.temporary ? 'italic' : ''}`}>{tabTitle(tab)}</span>
       {tab.kind === 'chat' ? <AgentTabStatus chatId={tab.id.slice('chat:'.length)} /> : null}
       {tab.dirty ? (
-        <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-accent" data-tip={t('tabs.unsavedTip')} />
+        /* Dirty marker: dot at rest, yields to the × on hover/focus (dot ↔ × swap, like VSCode) */
+        <span
+          className="h-1.5 w-1.5 shrink-0 rounded-full bg-warning transition-opacity duration-fast group-hover:opacity-0 group-focus-within:opacity-0"
+          data-tip={t('tabs.unsavedTip')}
+        />
       ) : null}
       {tab.pinned ? (
         <span
           className="flex h-[16px] w-[16px] shrink-0 items-center justify-center text-muted/60"
           data-tip={t('tabs.pinnedTip')}
         >
-          <Icon name="pin" size={11} />
+          <Icon name="pin" size={12} />
         </span>
       ) : running ? null : (
-        /* Running agents have no close target, including on hover or keyboard focus. */
+        /* Running agents have no close target, including on hover or keyboard focus. The rest target
+           hides while the dirty dot is showing, so a tab never displays both at once. */
         <button
           onClick={(event) => {
             event.stopPropagation()
             onClose(tab.id)
           }}
-          className={`ml-auto flex h-[16px] w-[16px] shrink-0 items-center justify-center rounded-[var(--r-row)] transition-colors duration-fast hover:bg-hover-strong ${
-            active
-              ? 'opacity-60 hover:opacity-100'
+          className={`ml-auto flex h-5 w-5 shrink-0 items-center justify-center rounded-[var(--r-row)] transition-[opacity,background-color] duration-fast hover:bg-hover-strong ${
+            active && !tab.dirty
+              ? 'opacity-60 group-hover:opacity-100'
               : 'opacity-0 group-hover:opacity-100 group-focus-within:opacity-100'
           }`}
           data-tip={closeTip}
           aria-label={closeTip}
         >
-          <Icon name="close" size={11} strokeWidth={2} />
+          <Icon name="close" size={12} />
         </button>
       )}
     </div>
@@ -204,6 +209,9 @@ export function TabBar({
   const [blankMenu, setBlankMenu] = useState<{ x: number; y: number } | null>(null)
   /** Tab ghost that follows the pointer when dragging across panes (null = dragging inside its own strip) */
   const [ghost, setGhost] = useState<{ x: number; y: number } | null>(null)
+  /** Which strip edges have hidden tabs; drives the fade masks (the scrollbar itself is hidden) */
+  const [stripFade, setStripFade] = useState({ left: false, right: false })
+  const fadeFrameRef = useRef<number | null>(null)
 
   const tabOrder = JSON.stringify(tabs.map((tab) => tab.id))
   const hasTabs = tabs.length > 0
@@ -316,6 +324,33 @@ export function TabBar({
     }
   }, [hasTabs])
 
+  // Edge fades need one geometry read per change; scroll events are coalesced into one read per frame,
+  // matching the wheel handler's no-read-in-the-hot-path rule.
+  const updateStripFade = useCallback(() => {
+    const strip = stripRef.current
+    if (!strip) return
+    const max = strip.scrollWidth - strip.clientWidth
+    const left = max > 0 && strip.scrollLeft > 1
+    const right = max > 0 && strip.scrollLeft < max - 1
+    setStripFade((prev) => (prev.left === left && prev.right === right ? prev : { left, right }))
+  }, [])
+
+  useEffect(
+    () => () => {
+      if (fadeFrameRef.current !== null) cancelAnimationFrame(fadeFrameRef.current)
+      fadeFrameRef.current = null
+    },
+    [],
+  )
+
+  const onStripScroll = useCallback(() => {
+    if (fadeFrameRef.current !== null) return
+    fadeFrameRef.current = requestAnimationFrame(() => {
+      fadeFrameRef.current = null
+      updateStripFade()
+    })
+  }, [updateStripFade])
+
   // Cache absolute positions; drag/active updates can move a tab without rebuilding every layout.
   const { layout, cursor } = useMemo(() => {
     const positions = new Map<string, { x: number; w: number }>()
@@ -332,6 +367,7 @@ export function TabBar({
   // Do it in the layout phase: a newly opened tab is already inside the viewport on the current frame,
   // instead of painting in place and then jumping.
   useLayoutEffect(() => {
+    updateStripFade()
     const strip = stripRef.current
     if (!strip || !groupActiveId || drag?.active) return
     // Tabs are absolutely positioned at left:0 and moved with translateX, so `offsetLeft` is 0 for every
@@ -346,7 +382,7 @@ export function TabBar({
     // No smooth behavior: switching files should snap, not animate
     if (left < strip.scrollLeft) strip.scrollLeft = left
     else strip.scrollLeft = right - measurements.viewportWidth
-  }, [drag?.active, groupActiveId, layout, measurements])
+  }, [drag?.active, groupActiveId, layout, measurements, updateStripFade])
 
   const index = menu ? tabs.findIndex((t) => t.id === menu.tabId) : -1
   const menuTab = index >= 0 ? tabs[index] : null
@@ -605,6 +641,15 @@ export function TabBar({
   }
 
   const groupActiveTab = tabs.find((t) => t.id === groupActiveId) ?? null
+  // Same-color fade over the edges where tabs are scrolled out of sight (12px, like a soft mask)
+  const stripMask =
+    stripFade.left && stripFade.right
+      ? 'linear-gradient(90deg, transparent 0, #000 12px, #000 calc(100% - 12px), transparent 100%)'
+      : stripFade.left
+        ? 'linear-gradient(90deg, transparent 0, #000 12px)'
+        : stripFade.right
+          ? 'linear-gradient(90deg, #000 calc(100% - 12px), #000 100%)'
+          : undefined
   // SVG is edited as source by default, so it alone needs a "peek at the image" exit on the tab bar's right
   const svgTab =
     groupActiveTab?.kind === 'file' && isSvgPath(groupActiveTab.rel) ? groupActiveTab : null
@@ -630,6 +675,8 @@ export function TabBar({
           ref={stripRef}
           data-tab-strip="true"
           className="tab-strip h-full min-w-0 flex-1 overflow-x-auto overflow-y-hidden"
+          style={{ maskImage: stripMask, WebkitMaskImage: stripMask }}
+          onScroll={onStripScroll}
         >
           <div ref={trackRef} className="relative h-full" style={{ width: Math.max(cursor, 1) }}>
             {tabs.map((tab) => {
@@ -671,7 +718,7 @@ export function TabBar({
               markdownPreviewOpen ? 'text-accent' : 'text-muted'
             }`}
           >
-            <Icon name="eye" size={15} />
+            <Icon name="eye" size={14} />
           </button>
         ) : null}
 
@@ -682,7 +729,7 @@ export function TabBar({
             data-tip={splitTip}
             className="ml-1 flex h-6 w-6 shrink-0 items-center justify-center rounded-[var(--r-control)] text-muted transition-colors duration-fast hover:bg-hover hover:text-fg"
           >
-            <Icon name="split-right" size={15} />
+            <Icon name="split-right" size={14} />
           </button>
         )}
 
@@ -694,7 +741,7 @@ export function TabBar({
               svgTab.preview ? 'text-accent' : 'text-muted'
             }`}
           >
-            <Icon name={svgTab.preview ? 'pen' : 'eye'} size={15} />
+            <Icon name={svgTab.preview ? 'pen' : 'eye'} size={14} />
           </button>
         ) : null}
       </div>
@@ -730,6 +777,8 @@ export function TabBar({
                       <Icon name="home" size={14} className="shrink-0 text-muted" />
                     ) : tab.kind === 'settings' ? (
                       <Icon name="settings" size={14} className="shrink-0 text-muted" />
+                    ) : tab.kind === 'git-graph' ? (
+                      <Icon name="git-graph" size={14} className="shrink-0 text-accent" />
                     ) : tab.kind === 'untitled' ? (
                       <Icon name="pen" size={14} className="shrink-0 text-muted" />
                     ) : (

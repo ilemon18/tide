@@ -14,12 +14,18 @@ const { ui } = vi.hoisted(() => ({
       resolve: (ok: boolean) => void
     },
     answerConfirm: vi.fn(),
+    unsavedReq: null as null | {
+      title: string
+      message: string
+      resolve: (choice: 'save' | 'discard' | 'cancel') => void
+    },
+    answerUnsaved: vi.fn(),
   },
 }))
 
 vi.mock('../store/ui', () => ({ useUi: (selector: (state: typeof ui) => unknown) => selector(ui) }))
 vi.mock('../i18n', () => ({ useT: () => (key: string) => key }))
-import { ConfirmDialog } from './Dialogs'
+import { ConfirmDialog, UnsavedDialog } from './Dialogs'
 
 beforeEach(() => {
   vi.clearAllMocks()
@@ -59,4 +65,18 @@ it('leaves other confirmation dialogs on their default keyboard behavior', () =>
   render(<ConfirmDialog />)
   fireEvent.keyDown(screen.getByRole('button', { name: 'dialog.confirm' }), { key: 'Enter' })
   expect(ui.answerConfirm).not.toHaveBeenCalled()
+})
+
+it('offers Save, Don\'t Save and Cancel for unsaved drafts', () => {
+  ui.unsavedReq = {
+    title: 'dialog.unsaved.title',
+    message: 'actions.slice.ts has unsaved changes',
+    resolve: vi.fn(),
+  }
+  render(<UnsavedDialog />)
+  expect(screen.getByRole('button', { name: 'dialog.unsaved.save' })).toBeTruthy()
+  expect(screen.getByRole('button', { name: 'dialog.unsaved.dontSave' })).toBeTruthy()
+  expect(screen.getByRole('button', { name: 'common.cancel' })).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: 'dialog.unsaved.save' }))
+  expect(ui.answerUnsaved).toHaveBeenCalledExactlyOnceWith('save')
 })

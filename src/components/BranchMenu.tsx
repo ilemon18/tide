@@ -158,7 +158,7 @@ export function BranchMenu() {
   }
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/25 p-4"
+      className="fixed inset-0 z-[var(--z-popover)] flex items-center justify-center bg-black/25 p-4"
       onMouseDown={() => { if (!dialog) { setContext(null); close() } }}
     >
       <div

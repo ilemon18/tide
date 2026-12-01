@@ -106,7 +106,7 @@ export function GitRepositoryDialog({ root, mode, onClose, onChanged }: { root: 
   }
   const start = Math.max(0, Math.floor(viewport.top / 28) - 6), end = Math.min(refs.length, Math.ceil((viewport.top + viewport.height) / 28) + 6)
   const url = snapshot?.remotes.find(item => item.name === remote)?.url.replace(/(https?:\/\/)[^/]*@/, '$1') ?? ''
-  return <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/35 p-5" data-shortcut-dialog>
+  return <div className="fixed inset-0 z-[var(--z-popover)] flex items-center justify-center bg-black/35 p-5" data-shortcut-dialog>
     <div role="dialog" aria-modal="true" aria-label={title} className="flex h-[580px] max-h-[88vh] w-[760px] max-w-full flex-col overflow-hidden rounded-popup border border-line bg-panel shadow-popup">
       <div className="flex shrink-0 items-center border-b border-line px-4 py-3"><h2 className="flex-1 font-semibold">{title}</h2><button className="rounded p-1 hover:bg-hover" disabled={locked} onClick={onClose} aria-label={t('common.close')}><Icon name="close" size={14} /></button></div>
       {mode === 'branches' ? <div className="flex justify-center border-b border-line px-4 py-2"><SettingsChoices value={tab} options={[{ value: 'create', label: t('git.repo.newBranch') }, { value: 'delete', label: t('git.repo.deleteBranches') }]} onChange={value => { setTab(value); setForce(false) }} label={t('git.graph.branchLabel')} disabled={locked} /></div> : null}

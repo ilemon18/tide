@@ -147,7 +147,8 @@ class BlameWidget extends WidgetType {
     const span = document.createElement('span')
     span.className = 'cm-blame'
     span.textContent = this.text
-    span.title = this.tooltip
+    // No tooltip attribute: the hover card opens with the same commit info, so a second
+    // bubble would duplicate it (the old native title lagged a second behind the card).
     span.setAttribute('aria-label', this.tooltip)
     // Hover previews; a click pins the card open (GitLens-style) until the card itself is left.
     let pinned = false

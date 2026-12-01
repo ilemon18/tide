@@ -193,7 +193,7 @@ export function ThemeMenu() {
       <div className="fixed inset-0 z-40" onMouseDown={close} />
       <div
         ref={listRef}
-        className="fixed z-50 overflow-y-auto rounded-popup border border-line-soft bg-panel py-1 shadow-popup"
+        className="fixed z-[var(--z-popover)] overflow-y-auto rounded-popup border border-line-soft bg-panel py-1 shadow-popup"
         style={{
           left,
           bottom: menu.bottom,

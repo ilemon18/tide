@@ -102,7 +102,7 @@ export function GitHistoryDialogs({ dialog, onClose, onChanged }: { dialog: GitH
     setRunning(false); onChanged(); if (ok) onClose()
   }
   const entry = plan?.entries[selected]
-  return <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/35 p-5" data-shortcut-dialog>
+  return <div className="fixed inset-0 z-[var(--z-popover)] flex items-center justify-center bg-black/35 p-5" data-shortcut-dialog>
     <div role="dialog" aria-modal="true" aria-label={title} inert={message ? true : undefined} className={`flex max-h-[88vh] max-w-full flex-col overflow-hidden rounded-popup border border-line bg-panel shadow-popup ${dialog.action === 'interactive' ? 'h-[680px] w-[1000px]' : 'w-[520px]'}`}>
       <div className="flex items-center gap-2 border-b border-line px-4 py-3"><h2 className="flex-1 font-semibold">{title}</h2><button onClick={onClose} disabled={running} aria-label={t('common.close')} className="rounded p-1 hover:bg-hover"><Icon name="close" size={14} /></button></div>
       {dialog.action === 'interactive' ? <>

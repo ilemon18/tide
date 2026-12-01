@@ -16,6 +16,14 @@ export type ConfirmRequest = {
   resolve: (ok: boolean) => void
 }
 
+export type UnsavedChoice = 'save' | 'discard' | 'cancel'
+
+export type UnsavedRequest = {
+  title: string
+  message: string
+  resolve: (choice: UnsavedChoice) => void
+}
+
 export type PromptRequest = {
   title: string
   message?: string
@@ -66,6 +74,10 @@ type UiStore = {
   confirmReq: ConfirmRequest | null
   confirm: (opts: Omit<ConfirmRequest, 'resolve'>) => Promise<boolean>
   answerConfirm: (ok: boolean) => void
+
+  unsavedReq: UnsavedRequest | null
+  confirmUnsaved: (opts: Omit<UnsavedRequest, 'resolve'>) => Promise<UnsavedChoice>
+  answerUnsaved: (choice: UnsavedChoice) => void
 
   promptReq: PromptRequest | null
   askText: (opts: Omit<PromptRequest, 'resolve'>) => Promise<string | null>
@@ -129,6 +141,17 @@ export const useUi = create<UiStore>((set, get) => ({
     const req = get().confirmReq
     set({ confirmReq: null })
     req?.resolve(ok)
+  },
+
+  unsavedReq: null,
+  confirmUnsaved: (opts) =>
+    new Promise<UnsavedChoice>((resolve) => {
+      set({ unsavedReq: { ...opts, resolve } })
+    }),
+  answerUnsaved: (choice) => {
+    const req = get().unsavedReq
+    set({ unsavedReq: null })
+    req?.resolve(choice)
   },
 
   promptReq: null,

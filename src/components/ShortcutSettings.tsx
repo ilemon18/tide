@@ -135,7 +135,7 @@ export function ShortcutSettings() {
         <p className="mt-1 cursor-text select-text text-xs leading-relaxed text-muted">{gestureHint}</p>
       </section>}
       {recording && createPortal(
-        <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/35 p-4"
+        <div className="fixed inset-0 z-[var(--z-dialog)] flex items-center justify-center bg-black/35 p-4"
           onMouseDown={event => { if (event.target === event.currentTarget) setRecording(null) }}>
           <div ref={recordingDialog} data-shortcut-dialog role="dialog" aria-modal="true" aria-labelledby={titleId}
             className="w-full max-w-[420px] overflow-hidden rounded-dialog border border-line-soft bg-panel shadow-dialog"

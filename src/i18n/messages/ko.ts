@@ -519,6 +519,8 @@ export const ko: Messages = {
   'dialog.unsaved.messageMany':
     '{count}개 파일에 저장하지 않은 변경 사항이 있습니다. 닫으면 사라집니다.',
   'dialog.unsaved.confirm': '버리고 닫기',
+  'dialog.unsaved.save': '저장',
+  'dialog.unsaved.dontSave': '저장하지 않기',
   'dialog.switchProject.title': '프로젝트 전환',
   'dialog.switchProject.message':
     '현재 프로젝트에 저장하지 않은 파일이 있습니다. 다른 프로젝트를 열면 해당 변경 사항이 사라집니다.',
@@ -728,6 +730,10 @@ export const ko: Messages = {
   'commands.file.save': '저장',
   'commands.file.saveAll': '모두 저장',
   'commands.editor.format': '현재 파일 서식 적용',
+  'commands.editor.findReferences': '참조로 이동',
+  'editor.referencesNoSymbol': '식별자 위에 커서를 두세요',
+  'references.none': '{name}에 대한 참조가 없습니다',
+  'references.truncated': '처음 200개의 참조만 표시',
   'commands.tab.close': '편집기 탭 닫기',
   'commands.tab.next': '다음 탭',
   'commands.tab.prev': '이전 탭',
@@ -860,6 +866,13 @@ export const ko: Messages = {
   'diff.before': '변경 전',
   'diff.after': '변경 후',
   'diff.openWorkingTip': '작업 트리 버전 열기',
+  'diff.editWorktree': '작업 트리 편집',
+  'diff.editWorktreeTip': '여기서 작업 트리 파일을 편집하고 저장합니다',
+  'diff.unsaved': '저장 안 됨',
+  'diff.editDirtyHint': '열려 있는 파일 탭을 먼저 저장하세요',
+  'diff.saveWorktree': '작업 트리 저장',
+  'diff.cancelEdit': '편집 취소',
+  'diff.saved': '작업 트리를 저장했습니다',
   'diff.overviewTitle': '클릭하거나 드래그하여 이동',
 
   'ruler.allAdded': '파일 전체가 새로 추가됨',
