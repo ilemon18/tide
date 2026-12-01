@@ -1,7 +1,9 @@
 name: CI
 
-# Manual-only while the project runs CI on demand. Release tags still run release.yml.
+# Tags run the full CLI matrix; day-to-day main commits stay unchecked.
 on:
+  push:
+    tags: ["v*"]
   workflow_dispatch:
 
 concurrency:

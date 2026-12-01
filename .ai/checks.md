@@ -67,9 +67,10 @@ keywords:
 | `pnpm docs:sync` | Deterministic route table; only the marked region is written |
 | `pnpm check:docs` | Doc tests, metadata, fixtures, budgets, index, wrappers and links |
 
-`pnpm check` runs frontend guards; `pnpm verify` adds Rust and doc checks. CI is manual-only
-(`workflow_dispatch`); run it on demand. Its Rust job covers ubuntu, windows and macOS so platform-only `cfg`
-errors are caught before a release. Native accounts/IME/layout/scrolling/caption cursors require manual
+`pnpm check` runs frontend guards; `pnpm verify` adds Rust and doc checks. CI runs the full matrix on `v*` tag
+pushes (plus manual `workflow_dispatch`); main-branch pushes and PRs stay off, so day-to-day commits aren't
+gated and the tag build re-checks everything. Its Rust job covers ubuntu, windows and macOS so platform-only
+`cfg` errors are caught before a release. Native accounts/IME/layout/scrolling/caption cursors require manual
 verification.
 
 ## Feature guards

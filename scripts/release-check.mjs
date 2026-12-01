@@ -520,6 +520,7 @@ function checkWorkflows() {
   ])
 
   checkWorkflowPatterns(WORKFLOW_CI, ciCode, [
+    [/tags:\s*\["v\*"\]/, 'v* tag trigger', 'tag pushes must run the CLI checks'],
     [/workflow_dispatch:/, 'workflow_dispatch trigger', 'restore manual dispatch'],
     [/pnpm check\b/, 'pnpm check', 'restore the frontend guard step'],
     [/pnpm build\b/, 'pnpm build', 'restore the frontend build step'],
@@ -528,6 +529,11 @@ function checkWorkflows() {
     [/node-version:\s*22/, 'Node 22', 'match the release workflow Node version'],
     [/\bversion:\s*10\b/, 'pnpm 10', 'match the release workflow pnpm version'],
   ])
+
+  if (/^\s+branches:\s*\[?['"]?main/m.test(ciCode)) {
+    fail(WORKFLOW_CI + ' runs on main pushes',
+         'main single-commit pushes must stay out of CI; only v* tags (and workflow_dispatch) should trigger')
+  }
 
   for (const [key, target] of Object.entries(RELEASE_TARGETS)) {
     const label = WORKFLOW_RELEASE + ': ' + key + ' matrix'
