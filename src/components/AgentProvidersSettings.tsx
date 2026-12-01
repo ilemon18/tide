@@ -43,6 +43,8 @@ export function AgentProvidersSettings() {
   const [selected, setSelected] = useState<string | null>(null)
   // The key input is write-only: it is empty on load and cleared after a save.
   const [keyDraft, setKeyDraft] = useState('')
+  // Hidden by default: a pasted key is visible only while the user asks for it.
+  const [keyVisible, setKeyVisible] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   /**
@@ -84,6 +86,7 @@ export function AgentProvidersSettings() {
     save([...providers, provider])
     setSelected(provider.id)
     setKeyDraft('')
+    setKeyVisible(false)
     setError('')
   }
 
@@ -170,6 +173,7 @@ export function AgentProvidersSettings() {
                   onClick={() => {
                     setSelected(provider.id)
                     setKeyDraft('')
+                    setKeyVisible(false)
                     setError('')
                   }}
                   aria-pressed={active}
@@ -251,13 +255,22 @@ export function AgentProvidersSettings() {
                 ) : (
                   <>
                     <input
-                      type="password"
+                      type={keyVisible ? 'text' : 'password'}
                       value={keyDraft}
                       maxLength={PROVIDER_LIMITS.keyChars}
                       placeholder={t('settings.agent.custom.apiKeyPlaceholder')}
                       onChange={(e) => setKeyDraft(e.target.value)}
                       className="w-[200px] rounded-[var(--r-control)] border border-line bg-bg px-2 py-1 text-xs text-fg outline-none focus:border-accent"
                     />
+                    <button
+                      type="button"
+                      aria-label={t(keyVisible ? 'settings.agent.custom.keyHide' : 'settings.agent.custom.keyShow')}
+                      data-tip={t(keyVisible ? 'settings.agent.custom.keyHide' : 'settings.agent.custom.keyShow')}
+                      onClick={() => setKeyVisible((visible) => !visible)}
+                      className="flex h-6 w-6 items-center justify-center rounded-[var(--r-control)] text-muted hover:bg-hover hover:text-fg"
+                    >
+                      <Icon name="eye" size={13} />
+                    </button>
                     <button
                       type="button"
                       disabled={busy || !keyDraft.trim()}

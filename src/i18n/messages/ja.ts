@@ -1203,6 +1203,8 @@ export const ja: Messages = {
   'settings.agent.custom.apiKey': 'API キー',
   'settings.agent.custom.apiKeyHint': 'システムキーチェーンに保存され、settings.json には入りません',
   'settings.agent.custom.apiKeyPlaceholder': 'キーを貼り付け',
+  'settings.agent.custom.keyShow': 'キーを表示',
+  'settings.agent.custom.keyHide': 'キーを隠す',
   'settings.agent.custom.keySave': 'キーを保存',
   'settings.agent.custom.keyStored': 'キー保存済み',
   'settings.agent.custom.keyClear': '削除',

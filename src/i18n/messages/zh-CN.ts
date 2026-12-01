@@ -1193,6 +1193,8 @@ export const zhCN: Messages = {
   'settings.agent.custom.apiKey': 'API Key',
   'settings.agent.custom.apiKeyHint': '保存在系统钥匙串，不会写入 settings.json',
   'settings.agent.custom.apiKeyPlaceholder': '粘贴密钥',
+  'settings.agent.custom.keyShow': '显示密钥',
+  'settings.agent.custom.keyHide': '隐藏密钥',
   'settings.agent.custom.keySave': '保存密钥',
   'settings.agent.custom.keyStored': '密钥已保存',
   'settings.agent.custom.keyClear': '移除',

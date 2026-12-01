@@ -1203,6 +1203,8 @@ export const ko: Messages = {
   'settings.agent.custom.apiKey': 'API 키',
   'settings.agent.custom.apiKeyHint': '시스템 키체인에 저장되며 settings.json에는 들어가지 않습니다',
   'settings.agent.custom.apiKeyPlaceholder': '키 붙여넣기',
+  'settings.agent.custom.keyShow': '키 표시',
+  'settings.agent.custom.keyHide': '키 숨기기',
   'settings.agent.custom.keySave': '키 저장',
   'settings.agent.custom.keyStored': '키 저장됨',
   'settings.agent.custom.keyClear': '삭제',

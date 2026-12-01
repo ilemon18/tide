@@ -1228,6 +1228,8 @@ export const es: Messages = {
   'settings.agent.custom.apiKey': 'API key',
   'settings.agent.custom.apiKeyHint': 'Se guarda en el llavero del sistema, nunca en settings.json',
   'settings.agent.custom.apiKeyPlaceholder': 'Pega la clave',
+  'settings.agent.custom.keyShow': 'Mostrar clave',
+  'settings.agent.custom.keyHide': 'Ocultar clave',
   'settings.agent.custom.keySave': 'Guardar clave',
   'settings.agent.custom.keyStored': 'Clave guardada',
   'settings.agent.custom.keyClear': 'Quitar',

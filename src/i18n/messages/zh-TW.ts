@@ -1179,6 +1179,8 @@ export const zhTW: Messages = {
   'settings.agent.custom.apiKey': 'API Key',
   'settings.agent.custom.apiKeyHint': '儲存在系統鑰匙圈，不會寫入 settings.json',
   'settings.agent.custom.apiKeyPlaceholder': '貼上金鑰',
+  'settings.agent.custom.keyShow': '顯示金鑰',
+  'settings.agent.custom.keyHide': '隱藏金鑰',
   'settings.agent.custom.keySave': '儲存金鑰',
   'settings.agent.custom.keyStored': '金鑰已儲存',
   'settings.agent.custom.keyClear': '移除',

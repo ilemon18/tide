@@ -1265,6 +1265,8 @@ export const en = {
   'settings.agent.custom.apiKey': 'API key',
   'settings.agent.custom.apiKeyHint': 'Stored in the system keychain, never in settings.json',
   'settings.agent.custom.apiKeyPlaceholder': 'Paste the key',
+  'settings.agent.custom.keyShow': 'Show key',
+  'settings.agent.custom.keyHide': 'Hide key',
   'settings.agent.custom.keySave': 'Save key',
   'settings.agent.custom.keyStored': 'Key saved',
   'settings.agent.custom.keyClear': 'Remove',
