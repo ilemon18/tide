@@ -6,6 +6,7 @@ scope:
   - src/components/TerminalPanel.tsx
   - src/components/TerminalPanel.test.tsx
   - src/lib/terminalLayout*.ts
+  - src/lib/terminalGitSync*.ts
   - src/store/terminal*.ts
   - src/lib/keys.ts
   - src-tauri/src/commands/terminal.rs
@@ -36,6 +37,9 @@ keywords:
 - Panel header controls: new terminal, maximize/restore, hide panel (chevron) and kill current. Hide calls the
   same `toggle` as `view.panel` — it only collapses, so shells, PTY ids and resident xterm views survive; use a
   tab's × or the trash button to end a process. Maximize mode exits when the panel hides.
+- Enter or a pasted newline marks a submitted command. After that PTY's output is quiet for a short interval,
+  `terminalGitSync` invalidates branches and requests one Git status refresh for the tab's repository; exit
+  flushes it. Teardown/retarget clears the timer; rootless and non-repo terminals skip it.
 
 ## Locale and multibyte echo
 

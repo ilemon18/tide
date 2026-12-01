@@ -241,6 +241,8 @@ type AgentStore = {
   chatFocusOrder: Record<string, number>
   markChatFocused: (chatId: string) => void
   addContext: (root: string, attachments: AgentContextAttachment[], intent?: ContextIntent) => boolean
+  /** Append one immutable clipboard snapshot to an existing draft, honoring every attachment limit. */
+  attachPastedText: (chatId: string, text: string) => boolean
   /** Skill picker source, scanned once per root; missing = not scanned yet */
   skillsByRoot: Record<string, AgentSkillInfo[]>
   skillsLoading: Record<string, boolean>
@@ -633,7 +635,8 @@ export const useAgent = create<AgentStore>((set, get) => {
       ...(actionItemId ? { planActionId: actionItemId } : {}),
     })
     const title =
-      chat.title || titleFromPrompt(draft.text || (draft.skills?.[0]?.name ?? ''))
+      chat.title || titleFromPrompt(draft.text || (draft.attachments?.find(item => item.kind === 'pasted-text')?.text ?? '') ||
+        (draft.skills?.[0]?.name ?? ''))
     set({
       chats: {
         ...get().chats,
@@ -729,7 +732,7 @@ export const useAgent = create<AgentStore>((set, get) => {
 
   /** Keep a message typed during a turn; it starts the next turn once the current one ends */
   const enqueueMessage = (chatId: string, draft: AgentDraft, composerDraft?: AgentDraft) => {
-    if (!draft.text.trim() && !(draft.skills ?? []).length) return
+    if (!draft.text.trim() && !(draft.skills ?? []).length && !(draft.attachments ?? []).length) return
     const queue = get().queues[chatId] ?? []
     set({
       queues: {
@@ -1085,6 +1088,28 @@ export const useAgent = create<AgentStore>((set, get) => {
       get().openChatTab(id)
       get().markChatFocused(id)
       set({ focusRequests: { ...get().focusRequests, [id]: (get().focusRequests[id] ?? 0) + 1 } })
+      return true
+    },
+    attachPastedText: (chatId, text) => {
+      if (!useSettings.getState().agentEnabled || !text) return false
+      const chat = get().chats[chatId]
+      if (!chat || get().deletingChats[chatId]) return false
+      const previous = get().chatDrafts[chatId] ?? { text: '', mentions: [] }
+      const item: AgentContextAttachment = {
+        id: agentUid('paste'), kind: 'pasted-text', sourceRoot: chat.root,
+        capturedAt: Date.now(), text, label: 'Pasted text',
+      }
+      const combined = [...(previous.attachments ?? []), item]
+      const fail = (key: 'agent.context.invalid' | 'agent.context.limit' | 'agent.context.memory') => {
+        useUi.getState().toast(t(key), 'error')
+        return false
+      }
+      const error = validateAttachments(chat.root, combined)
+      if (error) return fail(error)
+      const unsentBytes = Object.values(get().chatDrafts).reduce((sum, draft) => sum + attachmentBytes(draft.attachments), 0) +
+        Object.values(get().queues).flat().reduce((sum, draft) => sum + attachmentBytes(draft.attachments), 0)
+      if (unsentBytes + attachmentBytes([item]) > budget.agentUnsentAttachmentBytes()) return fail('agent.context.memory')
+      get().setChatDraft(chatId, { attachments: combined })
       return true
     },
     chatDrafts: {},
@@ -1490,7 +1515,7 @@ export const useAgent = create<AgentStore>((set, get) => {
       const next = snapshotAgentDraft(normalizeAgentDraft(draft))
       const contextError = validateAttachments(chat.root, next.attachments ?? [])
       if (contextError) { useUi.getState().toast(t(contextError), 'error'); return }
-      if (!next.text.trim() && !(next.skills ?? []).length) return
+      if (!next.text.trim() && !(next.skills ?? []).length && !(next.attachments ?? []).length) return
       // A structured question owns the next turn. The answer must go through answerQuestion so
       // it carries the source question and the planning read-only boundary.
       if (findPendingQuestion(get().chats[chatId].messages) || findPendingPlanAction(get().chats[chatId].messages) || get().pages[chatId]?.hasPendingQuestion || get().pages[chatId]?.hasUnhandledPlanAction) return

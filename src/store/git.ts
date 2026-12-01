@@ -103,6 +103,8 @@ const BRANCH_TTL = 30_000
 const timers = new Map<string, ReturnType<typeof setTimeout>>()
 const signatures = new Map<string, string>()
 const statusRefreshes = new Map<string, Promise<void>>()
+/** A non-forced request arrived while this root was already reading status: rerun once after it settles. */
+const pendingStatusRefreshes = new Set<string>()
 let discardAllConfirmPending = false
 /** Roots whose changes are hidden optimistically while one bulk discard is in flight. */
 const optimisticDiscards = new Set<string>()
@@ -409,8 +411,11 @@ export const useGit = create<GitStore>((set, get) => ({
       const pending = statusRefreshes.get(target)
       if (pending) {
         if (force) {
+          pendingStatusRefreshes.delete(target)
           await pending
           await get().refresh(target, true)
+        } else {
+          pendingStatusRefreshes.add(target)
         }
         continue
       }
@@ -463,10 +468,12 @@ export const useGit = create<GitStore>((set, get) => ({
           continue
         }
 
+        const previousStatus = get().statuses[target]
         const signature = signatureOf(status)
         if (!force && signatures.get(target) === signature) continue
         signatures.set(target, signature)
         set({ statuses: { ...get().statuses, [target]: status } })
+        if (previousStatus?.branch !== status.branch) get().invalidateBranches(target)
       } catch (e) {
         if (!isOpen(target)) {
           get().forget(target)
@@ -478,6 +485,7 @@ export const useGit = create<GitStore>((set, get) => ({
       } finally {
         statusRefreshes.delete(target)
         finishRefresh()
+        if (pendingStatusRefreshes.delete(target) && isOpen(target)) void get().refresh(target)
       }
     }
   },

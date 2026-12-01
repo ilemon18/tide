@@ -51,7 +51,8 @@ Permission failures stay distinct from absence.
   expand lazily, files open in the active pane, and symlinks remain unavailable. Match Explorer's hidden-file
   filter. Obsolete reads cannot update a closed picker; keyboard selection and Escape stay within it.
 - Project badge/label double-click opens the root folder; context actions use [git-ui.md](./git-ui.md).
-  Explorer open-folder action is penultimate.
+  The header keeps new file, new folder and open folder visible; refresh and expand/collapse all live in the
+  More menu.
 - On macOS TitleBar measures `data-explorer-project-label` to align the badge/path with the project name,
   accounting for UI scale. Resize observers release on teardown; hidden Explorer uses the 84px fallback.
 - `isSymlink` comes from link metadata and all symlinks are leaves, even directory links. Single click, ⌘↓

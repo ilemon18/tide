@@ -516,6 +516,7 @@ export type AgentContextAttachment = {
   | { kind: 'editor-selection'; rel: string | null; unsaved: boolean;
       startLine: number; startColumn: number; endLine: number; endColumn: number }
   | { kind: 'terminal-selection'; startupRel: string | null }
+  | { kind: 'pasted-text' }
 )
 
 export type AgentQuestionOption = { label: string; description: string }

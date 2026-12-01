@@ -564,12 +564,13 @@ export function AgentChat({ chatId, visible = true }: { chatId: string; visible?
               onMentions={(mentions) => useAgent.getState().setChatDraft(chatId, { mentions })}
               onCommand={(command) => useAgent.getState().setChatDraft(chatId, { command })}
               onSkills={(skills) => useAgent.getState().setChatDraft(chatId, { skills })}
+              onPasteText={(text) => useAgent.getState().attachPastedText(chatId, text)}
               onProvider={(provider) => useAgent.getState().setChatProvider(chatId, provider)}
               onModel={(model) => useAgent.getState().setChatOptions(chatId, { model })}
               onEffort={(effort) => useAgent.getState().setChatOptions(chatId, { effort })}
               onStop={() => void useAgent.getState().stop(chatId)}
               onSend={() => {
-                if (!draft.text.trim() && !(draft.skills ?? []).length && draft.command !== 'plan') return
+                if (!draft.text.trim() && !(draft.skills ?? []).length && !(draft.attachments ?? []).length && draft.command !== 'plan') return
                 resumeFollowing()
                 void useAgent.getState().sendMessage(chatId, draft)
               }}

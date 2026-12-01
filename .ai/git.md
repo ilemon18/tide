@@ -53,6 +53,9 @@ Git store owns status/actions; Rust owns mutations, paths and processes. Small p
   and refresh diffs through root/tab `diffEpoch` without closing tabs. Fetch refreshes only branches/status;
   pure Git watcher batches must not rebuild the tree or reload files. Mixed batches:
   [file-tree.md](./file-tree.md).
+- A refresh requested while the same root is already reading status marks one coalesced follow-up rather than
+  disappearing. A changed branch invalidates the cached branch list; terminal completion can request the same
+  reconciliation through [terminal.md](./terminal.md).
 - Git rows single-click into their diff; double/context-click opens the file menu with lazy metadata.
   Respect Agent/symlink rules; placeholders get no mutations.
 - Hover actions share centered 18px slots, with a 2px inset from the right edge. `Icon` owns optical glyph

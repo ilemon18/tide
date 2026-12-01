@@ -112,6 +112,22 @@ it('uses the same send action to enqueue while running', () => {
   expect(onSend).toHaveBeenCalledOnce()
 })
 
+it('turns multi-line and long pastes into chips while keeping short one-line paste native', () => {
+  const onPasteText = vi.fn((text: string) => text !== 'rejected\npaste')
+  const { input } = composer({ onPasteText })
+  const paste = (text: string) => fireEvent.paste(input, {
+    clipboardData: { files: [], getData: () => text },
+  })
+  expect(paste('plain words')).toBe(true)
+  expect(onPasteText).not.toHaveBeenCalled()
+  expect(paste('two\nlines')).toBe(false)
+  expect(onPasteText).toHaveBeenLastCalledWith('two\nlines')
+  expect(paste('x'.repeat(800))).toBe(false)
+  expect(onPasteText).toHaveBeenLastCalledWith('x'.repeat(800))
+  expect(paste('rejected\npaste')).toBe(true)
+  expect(onPasteText).toHaveBeenLastCalledWith('rejected\npaste')
+})
+
 it.each([{}, { running: true }, { pendingQuestion: true }, { pendingPlan: true }])(
   'keeps only the short Enter hint on the send button: %j', options => {
     const { container } = composer(options)

@@ -158,6 +158,7 @@ export const ja: Messages = {
   "agent.context.locationUnavailable": "利用不可",
   "agent.context.copy": "スナップショットをコピー",
   "agent.context.remove": "添付を削除",
+  "agent.context.pastedText": "貼り付けたテキスト · {count} 行",
   "agent.context.explainPrompt": "添付したコードを説明してください。",
   "agent.context.refactorPrompt": "添付したコードをリファクタリングし、変更を説明してください。",
   "agent.context.invalid": "添付が無効か、別のワークスペースに属しています。",
@@ -677,6 +678,7 @@ export const ja: Messages = {
   'explorer.refreshTip': '更新',
   'explorer.collapseAll': 'すべて折りたたむ',
   'explorer.expandAll': 'すべて展開',
+  'explorer.moreActions': 'その他の操作',
 
   'search.toggleReplace': '置換の表示切り替え',
   'search.placeholder': '検索',

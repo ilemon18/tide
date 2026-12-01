@@ -158,6 +158,7 @@ export const zhCN: Messages = {
   "agent.context.locationUnavailable": "不可用",
   "agent.context.copy": "复制快照",
   "agent.context.remove": "移除附件",
+  "agent.context.pastedText": "粘贴的文本 · {count} 行",
   "agent.context.explainPrompt": "请解释附件中的代码。",
   "agent.context.refactorPrompt": "请重构附件中的代码，并说明改动。",
   "agent.context.invalid": "上下文附件无效或属于其他工作区。",
@@ -667,6 +668,7 @@ export const zhCN: Messages = {
   'explorer.refreshTip': '刷新',
   'explorer.collapseAll': '折叠所有',
   'explorer.expandAll': '展开所有',
+  'explorer.moreActions': '更多操作',
 
   'search.toggleReplace': '切换替换',
   'search.placeholder': '搜索',

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { attachmentBytes, serializeAttachments, snapshotAgentDraft, validateAttachments } from './agentContext'
+import { attachmentBytes, pastedTextLineCount, serializeAttachments, snapshotAgentDraft, validateAttachments } from './agentContext'
 import type { AgentContextAttachment } from './ipc'
 import { budget, setMemoryProfile } from './memoryBudget'
 
@@ -17,6 +17,17 @@ describe('context snapshots', () => {
     }
     expect(validateAttachments('/repo', [attachment(), attachment()])).toBe('agent.context.invalid')
     expect(validateAttachments('/repo', [attachment({ capturedAt: NaN })])).toBe('agent.context.invalid')
+  })
+
+  it('accepts pasted text and counts physical lines without a trailing blank', () => {
+    const pasted: AgentContextAttachment = {
+      id: 'paste-1', kind: 'pasted-text', sourceRoot: '/repo', capturedAt: 1,
+      label: 'Pasted text', text: 'one\r\ntwo\nthree\n',
+    }
+    expect(pastedTextLineCount(pasted.text)).toBe(3)
+    expect(validateAttachments('/repo', [pasted])).toBeNull()
+    expect(serializeAttachments([pasted])).toContain('Pasted text (3 lines)')
+    expect(serializeAttachments([pasted])).toContain('one\r\ntwo\nthree\n')
   })
 
   it('accepts exact limits and rejects count, per-item and combined overflow without truncating', () => {

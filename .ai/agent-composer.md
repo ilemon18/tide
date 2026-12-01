@@ -84,6 +84,9 @@ persistence follows [agent-storage.md](./agent-storage.md).
 - Draft/user/request attachments are optional for v:1. `snapshotAgentDraft` owns queue/interjection copies;
   adding context never sends, and question/plan gates stay authoritative. `AgentAttachments` renders bounded
   expandable plain-text previews with capture time, copy and removal.
+- Multi-line and long single-line clipboard text becomes immutable `pasted-text` attachments instead of
+  entering the textarea; chips show only a localized line count. Multiple pastes append in order, rejected
+  additions fall back to native paste, and attachment-only drafts can send/queue the stored original.
 - Limits live in `src/lib/memoryBudget.ts` and Rust `agent/mod.rs`: reject entire additions rather than
   truncating. Validate source root, shape, duplicate ids and UTF-8 sizes before changing a draft or sending.
 

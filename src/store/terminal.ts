@@ -3,6 +3,7 @@ import { create } from 'zustand'
 import { api, errorText } from '../lib/ipc'
 import { useUi } from './ui'
 import { activeRoot } from './workspace'
+import { flushTerminalGit, forgetTerminalGit, noteTerminalOutput } from '../lib/terminalGitSync'
 
 export type TerminalTab = {
   id: string
@@ -108,6 +109,7 @@ export async function setupPtyEvents() {
   listenersReady = true
   await listen<{ id: string; data: string }>('pty:data', (event) => {
     const { id, data } = event.payload
+    noteTerminalOutput(id, ptyRoot(id))
     // Write directly when a view owns it; only an unmounted view (restart / panel unmounted) buffers,
     // since the xterm instance stays alive across tab switches and must not keep a second copy
     const handler = handlers.get(id)
@@ -115,11 +117,16 @@ export async function setupPtyEvents() {
     else pushBacklog(id, data)
   })
   await listen<{ id: string }>('pty:exit', (event) => {
+    flushTerminalGit(event.payload.id, ptyRoot(event.payload.id))
     handlers.delete(event.payload.id)
     // Keep the last bit of output: a revived view can still see the pre-exit message,
     // freed only when the tab closes
     useTerminal.getState().markExited(event.payload.id)
   })
+}
+
+function ptyRoot(ptyId: string): string | null {
+  return useTerminal.getState().tabs.find(tab => tab.ptyId === ptyId)?.root ?? null
 }
 
 export const useTerminal = create<TerminalStore>((set, get) => ({
@@ -161,6 +168,7 @@ export const useTerminal = create<TerminalStore>((set, get) => ({
     else set({ tabs, activeId })
 
     if (tab?.ptyId) {
+      forgetTerminalGit(tab.ptyId)
       handlers.delete(tab.ptyId)
       backlogs.delete(tab.ptyId)
       const ptyId = tab.ptyId
@@ -174,6 +182,7 @@ export const useTerminal = create<TerminalStore>((set, get) => ({
     const { tabs } = get()
     for (const tab of tabs) {
       if (!tab.ptyId) continue
+      forgetTerminalGit(tab.ptyId)
       handlers.delete(tab.ptyId)
       backlogs.delete(tab.ptyId)
       const ptyId = tab.ptyId
@@ -255,6 +264,7 @@ export const useTerminal = create<TerminalStore>((set, get) => ({
     if (!tab) return
     if (tab.ptyId) {
       const ptyId = tab.ptyId
+      forgetTerminalGit(ptyId)
       handlers.delete(ptyId)
       backlogs.delete(ptyId)
       setTimeout(() => {
@@ -275,6 +285,7 @@ export const useTerminal = create<TerminalStore>((set, get) => ({
       if (tab.root === root && tab.rel === '') return tab
       changed = true
       if (tab.ptyId) {
+        forgetTerminalGit(tab.ptyId)
         // The old shell's cwd is meaningless now, end it
         handlers.delete(tab.ptyId)
         backlogs.delete(tab.ptyId)

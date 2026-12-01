@@ -162,6 +162,7 @@ export const en = {
   "agent.context.locationUnavailable": "Unavailable",
   "agent.context.copy": "Copy snapshot",
   "agent.context.remove": "Remove attachment",
+  "agent.context.pastedText": "Pasted text · {count} line | Pasted text · {count} lines",
   "agent.context.explainPrompt": "Explain the attached code.",
   "agent.context.refactorPrompt": "Refactor the attached code and explain the changes.",
   "agent.context.invalid": "The context attachment is invalid or belongs to another workspace.",
@@ -713,6 +714,7 @@ export const en = {
   'explorer.refreshTip': 'Refresh',
   'explorer.collapseAll': 'Collapse all',
   'explorer.expandAll': 'Expand all',
+  'explorer.moreActions': 'More actions',
 
   // ---------------------------------------------------------------- Search panel
   'search.toggleReplace': 'Toggle replace',

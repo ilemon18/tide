@@ -12,6 +12,7 @@ import {
 import { basename } from '../lib/paths'
 import { mentionDirectory, rankMentionCandidates, type MentionCandidate } from '../lib/agentMentions'
 import { readDirectoryEntries, readWorkspaceEntry } from '../lib/workspaceEntries'
+import { contextBytes } from '../lib/agentContext'
 import { useFileIndex } from '../store/fileIndex'
 import { useAgent } from '../store/agent'
 import { useWorkspace } from '../store/workspace'
@@ -61,6 +62,8 @@ type Props = {
   onMentions: (mentions: AgentMention[]) => void
   onCommand: (command: AgentPromptCommandId | undefined) => void
   onSkills: (skills: AgentSkillRef[]) => void
+  /** A long clipboard snapshot accepted into the draft; false keeps native paste. */
+  onPasteText?: (text: string) => boolean
   onProvider: (id: string) => void
   onModel: (id: string) => void
   onEffort: (id: string) => void
@@ -101,6 +104,11 @@ const clamp = (value: number, min: number, max: number) =>
 
 const POPUP_MAX_HEIGHT = 260
 const COMMAND_PICKER_LIMIT = 8
+const PASTE_CHIP_BYTES = 800
+
+function shouldCapturePaste(text: string): boolean {
+  return Boolean(text.trim()) && (/[\r\n]/.test(text) || contextBytes(text) >= PASTE_CHIP_BYTES)
+}
 
 function composerMaxHeight() {
   return Math.max(
@@ -140,6 +148,7 @@ export function AgentComposer({
   onMentions,
   onCommand,
   onSkills,
+  onPasteText,
   onProvider,
   onModel,
   onEffort,
@@ -350,7 +359,8 @@ export function AgentComposer({
   // `/plan` typed without committing the chip still counts as a command, not as text
   const pending = normalizeAgentDraft({ text: draft, mentions, command, skills })
   const canSend =
-    (Boolean(pending.text.trim()) || pending.command === 'plan' || (pending.skills?.length ?? 0) > 0) &&
+    (Boolean(pending.text.trim()) || pending.command === 'plan' ||
+      (pending.skills?.length ?? 0) > 0 || (pending.attachments?.length ?? 0) > 0) &&
     Boolean(root) &&
     Boolean(provider) &&
     !disabled &&
@@ -507,6 +517,13 @@ export function AgentComposer({
             const value = e.target.value
             onDraft(value)
             if (!composingRef.current) setTrigger(triggerAt(value, e.target.selectionStart ?? value.length))
+          }}
+          onPaste={(event) => {
+            if (disabled || (event.clipboardData.files?.length ?? 0) > 0) return
+            const text = event.clipboardData.getData('text/plain')
+            if (!shouldCapturePaste(text) || !onPasteText?.(text)) return
+            event.preventDefault()
+            setTrigger(null)
           }}
           onCompositionStart={() => { composingRef.current = true; setTrigger(null) }}
           onCompositionEnd={() => { composingRef.current = false; compositionEndedAt.current = performance.now() }}

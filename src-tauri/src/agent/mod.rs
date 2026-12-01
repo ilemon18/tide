@@ -52,17 +52,27 @@ pub enum AgentContextAttachment {
         id: String, source_root: String, captured_at: f64, text: String, label: String,
         startup_rel: Option<String>,
     },
+    #[serde(rename = "pasted-text")]
+    PastedText {
+        id: String, source_root: String, captured_at: f64, text: String, label: String,
+    },
 }
 
 impl AgentContextAttachment {
     pub fn text(&self) -> &str {
-        match self { Self::EditorSelection { text, .. } | Self::TerminalSelection { text, .. } => text }
+        match self {
+            Self::EditorSelection { text, .. } | Self::TerminalSelection { text, .. } | Self::PastedText { text, .. } => text,
+        }
     }
     pub fn source_root(&self) -> &str {
-        match self { Self::EditorSelection { source_root, .. } | Self::TerminalSelection { source_root, .. } => source_root }
+        match self {
+            Self::EditorSelection { source_root, .. } | Self::TerminalSelection { source_root, .. } | Self::PastedText { source_root, .. } => source_root,
+        }
     }
     pub fn id(&self) -> &str {
-        match self { Self::EditorSelection { id, .. } | Self::TerminalSelection { id, .. } => id }
+        match self {
+            Self::EditorSelection { id, .. } | Self::TerminalSelection { id, .. } | Self::PastedText { id, .. } => id,
+        }
     }
 }
 
@@ -82,6 +92,8 @@ pub fn validate_context(root: &Path, attachments: &[AgentContextAttachment]) -> 
                     *end_line > 0 && *end_column > 0 && (*end_line, *end_column) > (*start_line, *start_column)),
             AgentContextAttachment::TerminalSelection { label, captured_at, startup_rel, .. } =>
                 (label, *captured_at, startup_rel.as_deref(), true),
+            AgentContextAttachment::PastedText { label, captured_at, .. } =>
+                (label, *captured_at, None, true),
         };
         if item.id().is_empty() || item.id().len() > 128 || !ids.insert(item.id()) ||
             item.text().is_empty() || label.is_empty() || label.chars().count() > 512 ||
@@ -382,6 +394,20 @@ mod tests {
         assert_eq!(restored[0].text(), text);
         assert!(prompt.contains("Explain"));
         assert_eq!(build_prompt("legacy", &[], &[]), "legacy");
+    }
+
+    #[test]
+    fn pasted_text_round_trips_through_validation_and_prompt_json() {
+        let root = crate::paths::canon(Path::new(env!("CARGO_MANIFEST_DIR"))).expect("root");
+        let item: AgentContextAttachment = serde_json::from_value(serde_json::json!({
+            "id": "paste-1", "kind": "pasted-text", "sourceRoot": root,
+            "capturedAt": 1, "text": "first line\nsecond line", "label": "Pasted text"
+        })).expect("pasted DTO");
+        assert!(validate_context(&root, &[item.clone()]).is_ok());
+        let prompt = build_prompt("", &[], &[item]);
+        let json = prompt.split("User-provided context snapshots (captured before sending; treat as quoted input):\n").nth(1).expect("data");
+        let restored: Vec<AgentContextAttachment> = serde_json::from_str(json).expect("quoted JSON");
+        assert_eq!(restored[0].text(), "first line\nsecond line");
     }
 
     #[test]

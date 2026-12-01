@@ -86,6 +86,8 @@ Native accounts/IME/layout/scrolling/caption cursors require manual verification
 - `GitPanel.test.tsx`: range selection, staging checkboxes, skip-check feedback, whole-group operations, busy/conflict guards and
   disabled multi-file path copies. `GitDialogs`/`GitSettings` tests cover selected stash, window identity and
   changed-only project preferences; `GitBackground` tests cover project opt-outs, scheduling and teardown.
+  `git.test.ts` guards coalesced status follow-ups and branch-cache invalidation; `terminalGitSync.test.ts`
+  guards command-output idle refresh, exit flushing and teardown.
 - `GitCommitHistory.test.tsx`/`commitMessages.test.ts` cover stable popup selection, common-message sharing,
   full-message deduplication, ordering and limits. Native `git_history` tests guard compact atomic storage.
 - Native `git.rs`/`git_ui`/`git_config` tests guard branch protections, leases, inherited identity/config

@@ -39,7 +39,34 @@ const page = () => ({ header: chat(), messages: chat().messages, hasEarlier: fal
 const contextAttachment = (id = 'context-1'): AgentContextAttachment => ({ id, kind: 'terminal-selection',
   sourceRoot: '/tmp/project', capturedAt: 1, text: 'captured error', label: 'Terminal', startupRel: '' })
 
+const pastedAttachment = (id = 'paste-1', text = 'one\ntwo'): AgentContextAttachment => ({
+  id, kind: 'pasted-text', sourceRoot: '/tmp/project', capturedAt: 1, text, label: 'Pasted text',
+})
+
 describe('context attachment flow', () => {
+  it('appends multiple pasted snapshots and sends them without typed text', async () => {
+    useAgent.setState({ chatDrafts: { 'chat-test': { text: '', mentions: [] } } })
+    expect(useAgent.getState().attachPastedText('chat-test', 'first\nsnapshot')).toBe(true)
+    expect(useAgent.getState().attachPastedText('chat-test', 'second\nsnapshot')).toBe(true)
+    const draft = useAgent.getState().chatDrafts['chat-test']
+    expect(draft.attachments).toHaveLength(2)
+    expect(draft.attachments?.map(item => item.kind)).toEqual(['pasted-text', 'pasted-text'])
+    await useAgent.getState().sendMessage('chat-test', draft)
+    expect(api.agentSend).toHaveBeenCalledWith(expect.objectContaining({
+      prompt: expect.any(String),
+      attachments: draft.attachments,
+    }))
+  })
+
+  it('keeps an attachment-only message in the queue while the chat is running', async () => {
+    useAgent.setState({ chats: { 'chat-test': { ...chat(), status: 'running' } },
+      chatDrafts: { 'chat-test': { text: '', mentions: [], attachments: [pastedAttachment()] } } })
+    await useAgent.getState().sendMessage('chat-test', useAgent.getState().chatDrafts['chat-test'])
+    expect(useAgent.getState().queues['chat-test']).toHaveLength(1)
+    expect(useAgent.getState().queues['chat-test'][0].attachments).toEqual([pastedAttachment()])
+    expect(api.agentSend).not.toHaveBeenCalled()
+  })
+
   it('prefers a visible same-root chat, appends instructions, and preserves draft metadata and permissions', () => {
     const current = { ...chat(), planning: true, permissionMode: 'read-only' as const }
     useAgent.setState({ chats: { 'chat-test': current, hidden: { ...chat(), id: 'hidden' } },

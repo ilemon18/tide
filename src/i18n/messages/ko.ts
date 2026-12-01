@@ -158,6 +158,7 @@ export const ko: Messages = {
   "agent.context.locationUnavailable": "사용 불가",
   "agent.context.copy": "스냅샷 복사",
   "agent.context.remove": "첨부 제거",
+  "agent.context.pastedText": "붙여넣은 텍스트 · {count}줄",
   "agent.context.explainPrompt": "첨부한 코드를 설명해 주세요.",
   "agent.context.refactorPrompt": "첨부한 코드를 리팩터링하고 변경 사항을 설명해 주세요.",
   "agent.context.invalid": "첨부가 잘못되었거나 다른 작업 공간에 속합니다.",
@@ -678,6 +679,7 @@ export const ko: Messages = {
   'explorer.refreshTip': '새로 고침',
   'explorer.collapseAll': '모두 접기',
   'explorer.expandAll': '모두 펼치기',
+  'explorer.moreActions': '추가 작업',
 
   'search.toggleReplace': '바꾸기 전환',
   'search.placeholder': '검색',

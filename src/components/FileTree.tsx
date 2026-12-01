@@ -2,7 +2,7 @@ import { ProjectMenu } from './ProjectMenu'
 import { openProjectDirectory } from '../lib/actions'
 import { useShortcut } from '../lib/useShortcut'
 import { registerCommandHandlers } from '../lib/commandRuntime'
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent } from 'react'
 import { useWorkspace, type DirState, type RootNode } from '../store/workspace'
 import { useSettings } from '../store/settings'
 import { useGit } from '../store/git'
@@ -1126,6 +1126,7 @@ export function ExplorerHeader() {
   const showHidden = useSettings((s) => s.showHidden)
   const [expanding, setExpanding] = useState(false)
   const [projectMenu, setProjectMenu] = useState<{ root: string; x: number; y: number } | null>(null)
+  const [headerMenu, setHeaderMenu] = useState<{ x: number; y: number } | null>(null)
   const root = roots.find((r) => r.id === activeRootId) ?? roots[0] ?? null
 
   // With any subdirectory expanded we treat the tree as expanded and switch the button to "collapse all"
@@ -1151,6 +1152,22 @@ export function ExplorerHeader() {
   return (
     <div className="flex w-full min-w-0 items-center gap-2">
       {projectMenu ? <ProjectMenu {...projectMenu} onClose={() => setProjectMenu(null)} /> : null}
+      {headerMenu ? (
+        <ContextMenu
+          x={headerMenu.x}
+          y={headerMenu.y}
+          onClose={() => setHeaderMenu(null)}
+          items={[
+            { label: t('explorer.refreshTip'), icon: 'refresh', onClick: () => void refreshTree() },
+            {
+              label: isExpanded ? t('explorer.collapseAll') : t('explorer.expandAll'),
+              icon: isExpanded ? 'collapse' : 'expand',
+              onClick: () => void toggleAll(),
+              disabled: expanding,
+            },
+          ]}
+        />
+      ) : null}
       {/* Project name: the tree's root row is gone, so this doubles as the whole tree's collapse toggle */}
       <button
         type="button"
@@ -1158,7 +1175,7 @@ export function ExplorerHeader() {
           if (root) toggleRootCollapsed(root.id)
         }}
         onDoubleClick={() => { if (root) void openProjectDirectory(root.id) }}
-        onContextMenu={event => { event.preventDefault(); if (root) setProjectMenu({ root: root.id, x: event.clientX, y: event.clientY }) }}
+        onContextMenu={event => { event.preventDefault(); setHeaderMenu(null); if (root) setProjectMenu({ root: root.id, x: event.clientX, y: event.clientY }) }}
         data-tip={root?.id ?? t('app.project')}
         data-tip-side="bottom"
         aria-label={t('explorer.toggleProjectAria')}
@@ -1180,14 +1197,21 @@ export function ExplorerHeader() {
           onClick={() => void newEntry(root?.id ?? null, '', 'dir')}
           disabled={!root}
         />
-        <HeaderButton icon="refresh" tip={t('explorer.refreshTip')} onClick={() => void refreshTree()} disabled={!root} />
-        <HeaderButton icon="folder-open" tip={t('project.openDirectory')} onClick={() => { if (root) void openProjectDirectory(root.id) }} disabled={!root} />
         <HeaderButton
-          icon={expanding ? 'spinner' : isExpanded ? 'collapse' : 'expand'}
-          tip={isExpanded ? t('explorer.collapseAll') : t('explorer.expandAll')}
-          onClick={() => void toggleAll()}
+          icon="folder-open"
+          tip={t('project.openDirectory')}
+          onClick={() => { if (root) void openProjectDirectory(root.id) }}
           disabled={!root}
-          className={expanding ? 'animate-spin' : undefined}
+        />
+        <HeaderButton
+          icon="more"
+          tip={t('explorer.moreActions')}
+          onClick={(event) => {
+            const rect = event.currentTarget.getBoundingClientRect()
+            setProjectMenu(null)
+            setHeaderMenu({ x: rect.right - 190, y: rect.bottom + 4 })
+          }}
+          disabled={!root}
         />
       </div>
     </div>
@@ -1203,7 +1227,7 @@ export function HeaderButton({
 }: {
   icon: IconName
   tip: string
-  onClick: () => void
+  onClick: (event: ReactMouseEvent<HTMLButtonElement>) => void
   disabled?: boolean
   className?: string
 }) {

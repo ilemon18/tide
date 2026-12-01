@@ -351,6 +351,23 @@ it('skips automatic status refresh when disabled but allows explicit refresh', a
   await useGit.getState().refresh('/repo', true)
   expect(api.gitStatus).toHaveBeenCalledWith('/repo')
 })
+
+it('reruns one coalesced status read and invalidates branches when the branch changed', async () => {
+  const first = deferred<GitStatus>()
+  api.gitStatus.mockReturnValueOnce(first.promise).mockResolvedValueOnce(status({
+    branch: 'next', changes: [{ path: 'a.ts', status: 'M' }],
+  }))
+  useGit.setState({ branchesAt: { '/repo': 123 }, preferences: { ...DEFAULT_GIT_PREFERENCES, autoRefresh: true } })
+  const running = useGit.getState().refresh('/repo', true)
+  await vi.waitFor(() => expect(api.gitStatus).toHaveBeenCalledTimes(1))
+  await useGit.getState().refresh('/repo')
+  first.resolve(status())
+  await running
+  await vi.waitFor(() => expect(api.gitStatus).toHaveBeenCalledTimes(2))
+  expect(useGit.getState().statuses['/repo']).toMatchObject({ branch: 'next', changes: [{ path: 'a.ts' }] })
+  expect(useGit.getState().branchesAt['/repo']).toBe(0)
+})
+
 it('metadata operations keep editors untouched and do not recreate forgotten roots', async () => {
   const pending = deferred<string>()
   api.gitForcePush.mockReturnValue(pending.promise)

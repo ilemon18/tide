@@ -7,6 +7,12 @@ export const contextBytes = (text: string) => new TextEncoder().encode(text).byt
 export const attachmentBytes = (items: readonly AgentContextAttachment[] = []) =>
   items.reduce((sum, item) => sum + contextBytes(item.text), 0)
 
+/** Visible line count after ignoring one trailing line break, shared by chips and copied snapshots. */
+export function pastedTextLineCount(text: string): number {
+  const body = text.replace(/(?:\r\n|\r|\n)$/, '')
+  return body ? body.split(/\r\n|\r|\n/).length : 0
+}
+
 function relativePath(value: unknown, empty = false): value is string {
   return typeof value === 'string' && (empty || value.length > 0) &&
     !value.startsWith('/') && !value.includes('\\') && !value.includes(':') &&
@@ -22,6 +28,7 @@ export function isContextAttachment(value: unknown): value is AgentContextAttach
     typeof item.text !== 'string' || !item.text.length ||
     typeof item.label !== 'string' || !item.label || item.label.length > 512) return false
   if (item.kind === 'terminal-selection') return item.startupRel === null || relativePath(item.startupRel, true)
+  if (item.kind === 'pasted-text') return true
   if (item.kind !== 'editor-selection' || typeof item.unsaved !== 'boolean' ||
     !(item.rel === null || relativePath(item.rel))) return false
   const positions = [item.startLine, item.startColumn, item.endLine, item.endColumn]
@@ -52,7 +59,9 @@ export function serializeAttachments(items: readonly AgentContextAttachment[] = 
   return items.map(item => {
     const location = item.kind === 'editor-selection'
       ? `${item.rel ?? item.label}:${item.startLine}:${item.startColumn}-${item.endLine}:${item.endColumn}${item.unsaved ? ' (unsaved snapshot)' : ''}`
-      : `${item.label} (startup location: ${item.startupRel === null ? 'unavailable' : item.startupRel || '.'})`
+      : item.kind === 'terminal-selection'
+        ? `${item.label} (startup location: ${item.startupRel === null ? 'unavailable' : item.startupRel || '.'})`
+        : `Pasted text (${pastedTextLineCount(item.text)} lines)`
     return `[${location} · ${new Date(item.capturedAt).toISOString()}]
 ${item.text}`
   }).join('\n\n')

@@ -22,3 +22,15 @@ it('previews literal snapshot text and removes by id without editing the capture
   expect(remove).toHaveBeenCalledWith('one')
   expect(item.text).toContain('<script>')
 })
+
+it('renders pasted text as a compact line-count chip without its body', () => {
+  const remove = vi.fn()
+  const item = { id: 'paste', kind: 'pasted-text' as const, sourceRoot: '/repo', capturedAt: 10,
+    text: 'secret pasted body\nline two', label: 'Pasted text' }
+  const { container } = render(<AgentAttachments attachments={[item]} onRemove={remove} />)
+  expect(screen.getByText('agent.context.pastedText')).toBeTruthy()
+  expect(screen.queryByText(item.text)).toBeNull()
+  expect(container.querySelector('details')).toBeNull()
+  fireEvent.click(screen.getByRole('button', { name: 'agent.context.remove' }))
+  expect(remove).toHaveBeenCalledWith('paste')
+})

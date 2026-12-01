@@ -8,7 +8,7 @@ import type { MenuItem } from './ContextMenu'
 const { workspace, settings, tabs, chains, toggleRootCollapsed, openTerminal, newChat, openDirectory } = vi.hoisted(() => ({
   workspace: {
     roots: [] as RootNode[], treeReveal: null as TreeReveal | null, toggleDir: vi.fn(), loadMore: vi.fn(), moveEntry: vi.fn(),
-    revealPath: vi.fn(), clearTreeReveal: vi.fn(),
+    revealPath: vi.fn(), clearTreeReveal: vi.fn(), refreshTree: vi.fn(), collapseAll: vi.fn(), expandAll: vi.fn(),
   },
   settings: { showHidden: false, compactFolders: false, agentEnabled: true },
   tabs: { tabs: [], activeId: null, openFile: vi.fn() },
@@ -167,6 +167,24 @@ it('opens the root folder on label double-click and exposes the penultimate fold
   expect(openDirectory).toHaveBeenCalledTimes(2)
   fireEvent.contextMenu(screen.getByRole('button', { name: 'explorer.toggleProjectAria' }))
   expect(screen.getByRole('button', { name: 'project.openNativeTerminal' })).toBeTruthy()
+})
+
+it('keeps refresh and expand/collapse in the explorer More menu', async () => {
+  const { container } = render(<ExplorerHeader />)
+  const buttons = [...container.querySelectorAll('button[data-tip]')]
+  expect(buttons.slice(1).map(button => button.getAttribute('data-tip'))).toEqual([
+    'explorer.newFileTip', 'explorer.newFolderTip', 'project.openDirectory', 'explorer.moreActions',
+  ])
+  fireEvent.click(screen.getByRole('button', { name: 'explorer.moreActions' }))
+  const menu = within(screen.getByTestId('tree-menu'))
+  expect(menu.getByRole('button', { name: 'explorer.refreshTip' })).toBeTruthy()
+  fireEvent.click(menu.getByRole('button', { name: 'explorer.refreshTip' }))
+  expect(workspace.refreshTree).toHaveBeenCalledOnce()
+  fireEvent.click(screen.getByRole('button', { name: 'explorer.moreActions' }))
+  await act(async () => {
+    fireEvent.click(within(screen.getByTestId('tree-menu')).getByRole('button', { name: 'explorer.expandAll' }))
+  })
+  expect(workspace.expandAll).toHaveBeenCalledWith('/repo', false)
 })
 
 it('extends a folder expansion downward instead of pinning the new bottom', async () => {

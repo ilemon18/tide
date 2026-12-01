@@ -60,6 +60,7 @@ export type IconName =
   | 'window-restore'
   | 'external'
   | 'copy'
+  | 'clipboard'
   | 'palette'
   | 'format'
   | 'split-right'
@@ -233,6 +234,12 @@ const shapes: Record<IconName, ReactNode> = {
       <circle cx="6" cy="12" r="1.4" fill="currentColor" stroke="none" />
       <circle cx="12" cy="12" r="1.4" fill="currentColor" stroke="none" />
       <circle cx="18" cy="12" r="1.4" fill="currentColor" stroke="none" />
+    </>
+  ),
+  clipboard: (
+    <>
+      <rect x="6" y="5" width="12" height="15" rx="2" />
+      <path d="M9 5V3.5h6V5M9 10h6M9 14h6" />
     </>
   ),
   'arrow-up': <path d="M12 19V5M5.5 11.5 12 5l6.5 6.5" />,

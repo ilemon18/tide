@@ -9,6 +9,7 @@ import { useSettings } from '../store/settings'
 import { registerPtyHandler, useTerminal, type TerminalTab } from '../store/terminal'
 import { buildTerminalTheme } from '../theme/xtermTheme'
 import { terminalStack } from '../lib/fonts'
+import { noteTerminalCommand } from '../lib/terminalGitSync'
 import { budget } from '../lib/memoryBudget'
 import { isLayoutDragging, onLayoutDragging } from '../lib/layoutBus'
 import { isMac } from '../lib/paths'
@@ -308,6 +309,7 @@ export function TerminalView({ tab, active }: Props) {
 
     const dataSub = term.onData((data) => {
       if (disposed) return
+      if (ptyRef.current && /[\r\n]/.test(data)) noteTerminalCommand(ptyRef.current)
       writePty(data)
     })
 

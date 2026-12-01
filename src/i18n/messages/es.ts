@@ -158,6 +158,7 @@ export const es: Messages = {
   "agent.context.locationUnavailable": "No disponible",
   "agent.context.copy": "Copiar captura",
   "agent.context.remove": "Quitar adjunto",
+  "agent.context.pastedText": "Texto pegado · {count} línea | Texto pegado · {count} líneas",
   "agent.context.explainPrompt": "Explica el código adjunto.",
   "agent.context.refactorPrompt": "Refactoriza el código adjunto y explica los cambios.",
   "agent.context.invalid": "El adjunto no es válido o pertenece a otro espacio de trabajo.",
@@ -687,6 +688,7 @@ export const es: Messages = {
   'explorer.refreshTip': 'Actualizar',
   'explorer.collapseAll': 'Contraer todo',
   'explorer.expandAll': 'Expandir todo',
+  'explorer.moreActions': 'Más acciones',
 
   'search.toggleReplace': 'Mostrar u ocultar el reemplazo',
   'search.placeholder': 'Buscar',

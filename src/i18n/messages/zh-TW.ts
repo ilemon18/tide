@@ -158,6 +158,7 @@ export const zhTW: Messages = {
   "agent.context.locationUnavailable": "無法使用",
   "agent.context.copy": "複製快照",
   "agent.context.remove": "移除附件",
+  "agent.context.pastedText": "貼上的文字 · {count} 行",
   "agent.context.explainPrompt": "請解釋附件中的程式碼。",
   "agent.context.refactorPrompt": "請重構附件中的程式碼，並說明變更。",
   "agent.context.invalid": "上下文附件無效或屬於其他工作區。",
@@ -666,6 +667,7 @@ export const zhTW: Messages = {
   'explorer.refreshTip': '重新整理',
   'explorer.collapseAll': '全部收合',
   'explorer.expandAll': '全部展開',
+  'explorer.moreActions': '更多操作',
 
   'search.toggleReplace': '切換取代',
   'search.placeholder': '搜尋',
