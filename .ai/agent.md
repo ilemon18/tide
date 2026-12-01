@@ -9,7 +9,6 @@ scope:
   - src/lib/agentUsage*.ts
   - src/lib/agentDuration.ts
   - src/lib/agentLinks*.ts
-  - src/components/AgentHistoryPage*.tsx
   - src/components/ChatPaneHost*.tsx
   - src/components/AgentChat*.tsx
   - src/components/AgentMessage*.tsx
