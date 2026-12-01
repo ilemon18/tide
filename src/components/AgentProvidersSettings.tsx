@@ -11,6 +11,7 @@ import {
   CUSTOM_PROVIDER_WIRE_APIS,
   PROVIDER_LIMITS,
   isValidBaseUrl,
+  enabledCustomModels,
   normalizeCustomProviders,
   type CustomModel,
   type CustomProvider,
@@ -333,36 +334,6 @@ export function AgentProvidersSettings() {
                 onChange={(value) => update(current.id, { enabled: value })}
               />
             </Row>
-            <Row label={t('settings.agent.custom.test')} hint={t('settings.agent.custom.testHint')}>
-              <div className="flex items-center gap-2">
-                {testResult ? (
-                  <span
-                    className={`max-w-[240px] truncate text-2xs ${
-                      testResult.ok ? 'text-success' : 'text-danger'
-                    }`}
-                    title={testResult.detail}
-                  >
-                    {testResult.detail}
-                  </span>
-                ) : null}
-                <button
-                  type="button"
-                  disabled={testing || !current.baseUrl.trim() || current.models.length === 0}
-                  onClick={() => void runTest(current)}
-                  className="flex shrink-0 items-center gap-1 rounded-[var(--r-control)] border border-line-soft px-2 py-0.5 text-2xs text-fg/80 transition-colors duration-fast hover:bg-hover disabled:cursor-not-allowed disabled:opacity-70 disabled:hover:bg-transparent"
-                >
-                  {testing ? (
-                    <>
-                      <Icon name="spinner" size={11} className="animate-spin" />
-                      {t('settings.agent.custom.testing')}
-                    </>
-                  ) : (
-                    t('settings.agent.custom.testRun')
-                  )}
-                </button>
-              </div>
-            </Row>
-
             <div className="border-b border-line/60 px-4 py-2">
               <div className="flex items-center justify-between gap-2">
                 <span className="text-sm text-fg">{t('settings.agent.custom.models')}</span>
@@ -381,7 +352,7 @@ export function AgentProvidersSettings() {
               ) : (
                 <div className="mt-2 flex flex-col gap-1">
                   {draftModels.map((model, index) => (
-                    <div key={index} className="flex items-center gap-1">
+                    <div key={index} className="flex items-center gap-1.5">
                       <input
                         value={model.id}
                         maxLength={PROVIDER_LIMITS.modelIdChars}
@@ -402,7 +373,7 @@ export function AgentProvidersSettings() {
                         aria-label={t('settings.agent.custom.editEfforts')}
                         data-tip={t('settings.agent.custom.editEfforts')}
                         onClick={() => void editEfforts(current, index, model)}
-                        className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-[var(--r-control)] hover:bg-hover ${
+                        className={`ml-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-[var(--r-control)] hover:bg-hover ${
                           model.efforts?.length ? 'text-accent' : 'text-muted'
                         }`}
                       >
@@ -427,6 +398,36 @@ export function AgentProvidersSettings() {
                 </div>
               )}
             </div>
+
+            <Row label={t('settings.agent.custom.test')} hint={t('settings.agent.custom.testHint')}>
+              <div className="flex items-center gap-2">
+                {testResult ? (
+                  <span
+                    className={`max-w-[240px] truncate text-2xs ${
+                      testResult.ok ? 'text-success' : 'text-danger'
+                    }`}
+                    title={testResult.detail}
+                  >
+                    {testResult.detail}
+                  </span>
+                ) : null}
+                <button
+                  type="button"
+                  disabled={testing || !current.baseUrl.trim() || enabledCustomModels(current).length === 0}
+                  onClick={() => void runTest(current)}
+                  className="flex shrink-0 items-center gap-1 rounded-[var(--r-control)] border border-line-soft px-2 py-0.5 text-2xs text-fg/80 transition-colors duration-fast hover:bg-hover disabled:cursor-not-allowed disabled:opacity-70 disabled:hover:bg-transparent"
+                >
+                  {testing ? (
+                    <>
+                      <Icon name="spinner" size={11} className="animate-spin" />
+                      {t('settings.agent.custom.testing')}
+                    </>
+                  ) : (
+                    t('settings.agent.custom.testRun')
+                  )}
+                </button>
+              </div>
+            </Row>
 
             <div className="flex justify-end px-4 py-2">
               <button
