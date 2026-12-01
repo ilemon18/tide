@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { useSettings } from '../store/settings'
+import { useUi } from '../store/ui'
 import { useAgent } from '../store/agent'
 import { api, errorText } from '../lib/ipc'
 import { Icon } from './Icon'
@@ -47,6 +48,8 @@ export function AgentProvidersSettings() {
   const [keyVisible, setKeyVisible] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  const [testing, setTesting] = useState(false)
+  const [testResult, setTestResult] = useState<{ ok: boolean; detail: string } | null>(null)
   /**
    * Models being edited. A freshly added row has no id yet, and settings normalization drops
    * empty ids, so the row has to live here until the user types something into it.
@@ -126,6 +129,44 @@ export function AgentProvidersSettings() {
     }
   }
 
+  const runTest = async (provider: CustomProvider) => {
+    setTesting(true)
+    setTestResult(null)
+    try {
+      const result = await api.agentProviderTest(provider.id)
+      setTestResult({
+        ok: result.ok,
+        detail: result.ok
+          ? t('settings.agent.custom.testOk', { status: String(result.status ?? '') })
+          : result.status
+            ? `${result.status} ${result.detail}`
+            : result.detail,
+      })
+    } catch (e) {
+      setTestResult({ ok: false, detail: errorText(e) })
+    } finally {
+      setTesting(false)
+    }
+  }
+
+  const editEfforts = async (provider: CustomProvider, index: number, model: CustomModel) => {
+    const next = await useUi.getState().askText({
+      title: t('settings.agent.custom.editEfforts'),
+      message: t('settings.agent.custom.effortsHint'),
+      value: (model.efforts ?? []).join(', '),
+      confirmText: t('common.continue'),
+    })
+    if (next === null) return
+    const efforts = next
+      .split(',')
+      .map((level) => level.trim())
+      .filter(Boolean)
+    commitModels(
+      provider.id,
+      draftModels.map((item, at) => (at === index ? { ...item, efforts } : item)),
+    )
+  }
+
   const addModel = (provider: CustomProvider) => {
     if (draftModels.length >= PROVIDER_LIMITS.models) return
     commitModels(provider.id, [...draftModels, { id: '' }])
@@ -175,6 +216,7 @@ export function AgentProvidersSettings() {
                     setKeyDraft('')
                     setKeyVisible(false)
                     setError('')
+                    setTestResult(null)
                   }}
                   aria-pressed={active}
                   className={`flex items-center gap-1.5 rounded-[var(--r-control)] border px-2 py-1 text-xs ${
@@ -201,6 +243,7 @@ export function AgentProvidersSettings() {
               <input
                 value={current.name}
                 maxLength={PROVIDER_LIMITS.nameChars}
+                placeholder={current.id}
                 onChange={(e) => update(current.id, { name: e.target.value })}
                 className="w-[220px] rounded-[var(--r-control)] border border-line bg-bg px-2 py-1 text-xs text-fg outline-none focus:border-accent"
               />
@@ -290,6 +333,35 @@ export function AgentProvidersSettings() {
                 onChange={(value) => update(current.id, { enabled: value })}
               />
             </Row>
+            <Row label={t('settings.agent.custom.test')} hint={t('settings.agent.custom.testHint')}>
+              <div className="flex items-center gap-2">
+                {testResult ? (
+                  <span
+                    className={`max-w-[240px] truncate text-2xs ${
+                      testResult.ok ? 'text-success' : 'text-danger'
+                    }`}
+                    title={testResult.detail}
+                  >
+                    {testResult.detail}
+                  </span>
+                ) : null}
+                <button
+                  type="button"
+                  disabled={testing || !current.baseUrl.trim() || current.models.length === 0}
+                  onClick={() => void runTest(current)}
+                  className="flex shrink-0 items-center gap-1 rounded-[var(--r-control)] border border-line-soft px-2 py-0.5 text-2xs text-fg/80 transition-colors duration-fast hover:bg-hover disabled:cursor-not-allowed disabled:opacity-70 disabled:hover:bg-transparent"
+                >
+                  {testing ? (
+                    <>
+                      <Icon name="spinner" size={11} className="animate-spin" />
+                      {t('settings.agent.custom.testing')}
+                    </>
+                  ) : (
+                    t('settings.agent.custom.testRun')
+                  )}
+                </button>
+              </div>
+            </Row>
 
             <div className="border-b border-line/60 px-4 py-2">
               <div className="flex items-center justify-between gap-2">
@@ -324,13 +396,31 @@ export function AgentProvidersSettings() {
                         onChange={(e) => setModel(current, index, { label: e.target.value })}
                         className="min-w-0 flex-1 rounded-[var(--r-control)] border border-line bg-bg px-2 py-1 text-xs text-fg outline-none focus:border-accent"
                       />
+                      {/* Reasoning levels are rarely edited, so they live behind one prompt. */}
+                      <button
+                        type="button"
+                        aria-label={t('settings.agent.custom.editEfforts')}
+                        data-tip={t('settings.agent.custom.editEfforts')}
+                        onClick={() => void editEfforts(current, index, model)}
+                        className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-[var(--r-control)] hover:bg-hover ${
+                          model.efforts?.length ? 'text-accent' : 'text-muted'
+                        }`}
+                      >
+                        <Icon name="edit" size={12} />
+                      </button>
+                      <Toggle
+                        role="switch"
+                        ariaLabel={`${t('settings.agent.custom.modelEnabled')} ${model.id || index + 1}`}
+                        value={model.enabled !== false}
+                        onChange={(value) => setModel(current, index, { enabled: value })}
+                      />
                       <button
                         type="button"
                         aria-label={t('settings.agent.custom.removeModel')}
                         onClick={() => removeModel(current, index)}
                         className="flex h-6 w-6 shrink-0 items-center justify-center rounded-[var(--r-control)] text-muted hover:bg-hover hover:text-danger"
                       >
-                        <Icon name="close" size={11} />
+                        <Icon name="trash" size={12} />
                       </button>
                     </div>
                   ))}

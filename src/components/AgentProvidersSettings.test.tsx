@@ -24,6 +24,7 @@ vi.mock('../lib/ipc', () => ({
     agentSecretSet: vi.fn().mockResolvedValue(undefined),
     agentSecretDelete: vi.fn().mockResolvedValue(undefined),
     agentSecretHas: vi.fn().mockResolvedValue(false),
+    agentProviderTest: vi.fn().mockResolvedValue({ ok: true, status: 200, detail: '' }),
   },
   errorText: String,
 }))
@@ -90,6 +91,33 @@ it('does not persist a blank row as a model', () => {
   // The blank row stays in the draft; what reaches settings is still an empty model list.
   const written = settingsState.patch.mock.calls.at(-1)?.[0]
   expect(written?.customProviders?.[0]?.models ?? []).toEqual([])
+})
+
+it('disables a single model without deleting it', async () => {
+  const { useSettings } = await import('../store/settings')
+  const list = [provider({ models: [{ id: 'a' }, { id: 'b' }] })]
+  settingsState.customProviders = list
+  useSettings.setState({ customProviders: list })
+  render(<AgentProvidersSettings />)
+  const toggle = screen.getByRole('switch', { name: `${t('settings.agent.custom.modelEnabled')} a` })
+  fireEvent.click(toggle)
+  // The row stays saved; it just carries enabled:false
+  const written = settingsState.patch.mock.calls.at(-1)?.[0]
+  expect(written?.customProviders?.[0]?.models).toEqual([
+    { id: 'a', enabled: false },
+    { id: 'b' },
+  ])
+})
+
+it('reports a successful connection test inline', async () => {
+  const { useSettings } = await import('../store/settings')
+  const list = [provider({ models: [{ id: 'a' }] })]
+  settingsState.customProviders = list
+  useSettings.setState({ customProviders: list })
+  render(<AgentProvidersSettings />)
+  fireEvent.click(screen.getByRole('button', { name: t('settings.agent.custom.testRun') }))
+  const { api } = await import('../lib/ipc')
+  expect(api.agentProviderTest).toHaveBeenCalledWith('cp-1')
 })
 
 it('removes a row again', () => {

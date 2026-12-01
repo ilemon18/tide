@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   customProvidersEqual,
+  enabledCustomModels,
   findCustomProvider,
   isValidBaseUrl,
   normalizeCustomModel,
@@ -25,6 +26,14 @@ describe('normalizeCustomProvider', () => {
       hasApiKey: false,
       models: [],
     })
+  })
+
+  it('keeps a cleared name empty instead of writing the id back', () => {
+    // Typing then clearing the name must stay cleared; the UI shows the id as a placeholder.
+    const cleared = normalizeCustomProvider({ id: 'cp-27jouapc', name: '   ' }, newId)
+    expect(cleared?.name).toBe('')
+    const missing = normalizeCustomProvider({ id: 'cp-x' }, newId)
+    expect(missing?.name).toBe('')
   })
 
   it('never keeps an apiKey field; only the boolean survives', () => {
@@ -70,6 +79,25 @@ describe('normalizeCustomProvider', () => {
     })
   })
 })
+
+  it('keeps only an explicit false as disabled and compares it', () => {
+    // Missing or truthy values stay selectable, so older saves keep their models.
+    expect(normalizeCustomModel({ id: 'm' })?.enabled).toBeUndefined()
+    expect(normalizeCustomModel({ id: 'm', enabled: true })?.enabled).toBeUndefined()
+    expect(normalizeCustomModel({ id: 'm', enabled: false })?.enabled).toBe(false)
+
+    const on = normalizeCustomProvider({ name: 'n', models: [{ id: 'm' }] }, newId)!
+    const off = normalizeCustomProvider({ name: 'n', models: [{ id: 'm', enabled: false }] }, newId)!
+    expect(customProvidersEqual([on], [off])).toBe(false)
+  })
+
+  it('offers only enabled models to the pickers', () => {
+    const provider = normalizeCustomProvider(
+      { name: 'n', models: [{ id: 'a' }, { id: 'b', enabled: false }] },
+      newId,
+    )!
+    expect(enabledCustomModels(provider).map((model) => model.id)).toEqual(['a'])
+  })
 
 describe('normalizeCustomProviders', () => {
   it('bounds the list and drops duplicates and malformed entries', () => {

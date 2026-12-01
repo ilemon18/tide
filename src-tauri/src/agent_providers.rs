@@ -23,6 +23,8 @@ pub const MAX_MODELS: usize = 40;
 const NAME_CHARS: usize = 60;
 const URL_CHARS: usize = 2048;
 const MODEL_ID_CHARS: usize = 200;
+/// Ceiling for the settings-page connection test; a hanging endpoint must not block the UI.
+pub const MAX_TEST_TIMEOUT_SECS: u64 = 20;
 
 fn trimmed(value: &Value, key: &str, max: usize) -> String {
     value
@@ -73,6 +75,10 @@ fn normalize_model(value: &Value) -> Option<CustomModel> {
         id,
         label: (!label.is_empty()).then_some(label),
         efforts,
+        enabled: match value.get("enabled").and_then(Value::as_bool) {
+            Some(false) => Some(false),
+            _ => None,
+        },
     })
 }
 
@@ -102,7 +108,9 @@ fn normalize_provider(value: &Value, index: usize) -> Option<CustomProvider> {
     let base_url = trimmed(value, "baseUrl", URL_CHARS);
     Some(CustomProvider {
         id: id.clone(),
-        name: if name.is_empty() { id } else { name },
+        // Keep an empty name empty so the frontend can show its own placeholder; filling in the id
+        // here would refill a field the user just cleared.
+        name,
         cli: match trimmed(value, "cli", 16).as_str() {
             "codex" => "codex".into(),
             _ => "claude".into(),

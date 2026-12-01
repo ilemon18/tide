@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef, useState } from 'react'
 import { useAgent } from '../store/agent'
 import { useSettings } from '../store/settings'
-import { findCustomProvider } from '../lib/customProviders'
+import { enabledCustomModels, findCustomProvider } from '../lib/customProviders'
 import { useUi } from '../store/ui'
 import { t, useT } from '../i18n'
 import { AgentProviderIcon } from './AgentProviderIcon'
@@ -89,7 +89,8 @@ export function CustomProviderPicker({
       value={value ?? ''}
       options={[
         { id: '', label: t('agent.picker.endpointDefault') },
-        ...options.map((item) => ({ id: item.id, label: item.name })),
+        // A provider being renamed has no label yet; fall back to the id so the row stays readable.
+        ...options.map((item) => ({ id: item.id, label: item.name || item.id })),
       ]}
       onPick={(id) => onPick(id || null)}
       disabled={disabled}
@@ -118,7 +119,7 @@ export function ModelPicker({
   const custom = findCustomProvider(customProviders, customProviderId)
   // A saved endpoint's own list replaces the CLI catalog: the CLI's built-in names would point at
   // the wrong service once a proxy is in use.
-  const customModels = custom && custom.cli === provider ? custom.models : []
+  const customModels = custom && custom.cli === provider ? enabledCustomModels(custom) : []
   const options: PickerOption[] = [
     { id: '', label: t('agent.picker.defaultModel') },
     ...(customModels.length > 0

@@ -498,6 +498,13 @@ export type AgentModelInfo = {
   defaultEffort: string
 }
 
+export type AgentProbeResult = {
+  ok: boolean
+  /** HTTP status; null when the request never reached the provider */
+  status: number | null
+  detail: string
+}
+
 export type AgentCatalog = {
   provider: string
   models: AgentModelInfo[]
@@ -945,6 +952,9 @@ export const api = {
     invoke<void>('agent_secret_delete', { providerId }),
   agentSecretHas: (providerId: string) =>
     invoke<boolean>('agent_secret_has', { providerId }),
+  /** Send one minimal request to tell a bad URL from a bad key or model */
+  agentProviderTest: (providerId: string) =>
+    invoke<AgentProbeResult>('agent_provider_test', { providerId }),
   agentSend: (request: AgentTurnRequest) => invoke<void>('agent_send', { request }),
   agentCancel: (chatId: string) => invoke<void>('agent_cancel', { chatId }),
   agentChatOpen: (id: string, recentLimit: number, root?: string) =>

@@ -26,6 +26,7 @@ scope:
   - src-tauri/src/agent/providers.rs
   - src-tauri/src/agent_providers.rs
   - src-tauri/src/commands/secrets.rs
+  - src-tauri/src/commands/agent_probe.rs
   - src/lib/customProviders.ts
   - src/lib/customProviders.test.ts
   - src-tauri/src/agent/claude.rs
@@ -70,6 +71,12 @@ store/agent.ts 同时承载 turns、history、composer 状态，改动前按小�
 - A provider's models replace the CLI catalog in the pickers, and `knownModelIds` keeps the stale-model
   repair from rewriting a hand-typed id back to the first built-in. Switching CLI clears the endpoint, and
   switching endpoint clears the resumed session.
+- A model carries its own `enabled` flag: `false` keeps the entry saved but hides it from the pickers
+  (`enabledCustomModels`), so trying a model does not require deleting it.
+- `agent_provider_test` (`commands/agent_probe.rs`) sends one minimal request per protocol so the page can
+  separate a bad URL from a bad key or model. It normalizes the base per CLI first: Claude Code appends `/v1`
+  itself, so `https://host/v1` produced `/v1/v1/messages` and a 404 that looked like a missing model.
+  Tests require https, read the provider and key from persisted state only, and never run a turn.
 - Limits (`PROVIDER_LIMITS` / `agent_providers.rs`) bound providers, models and field lengths; base URLs
   must be absolute http(s). Details and copy: [settings.md](./settings.md).
 

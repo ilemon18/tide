@@ -310,6 +310,9 @@ pub struct CustomModel {
     pub label: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub efforts: Option<Vec<String>>,
+    /// Absent or true keeps the model selectable; only an explicit false hides it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub enabled: Option<bool>,
 }
 
 fn deserialize_custom_providers<'de, D>(deserializer: D) -> Result<Vec<CustomProvider>, D::Error>

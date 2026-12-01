@@ -1,4 +1,5 @@
 pub mod agent;
+pub mod agent_probe;
 pub mod blame;
 pub mod config;
 pub mod format;

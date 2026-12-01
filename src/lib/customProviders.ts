@@ -22,6 +22,8 @@ export type CustomModel = {
   label?: string
   /** Reasoning levels this model accepts; empty inherits the catalog's list */
   efforts?: string[]
+  /** Off keeps the entry saved but hides it from the pickers */
+  enabled?: boolean
 }
 
 export type CustomProvider = {
@@ -103,7 +105,13 @@ export function normalizeCustomModel(value: unknown): CustomModel | null {
         ),
       )
     : []
-  return { id, ...(label ? { label } : {}), ...(efforts.length > 0 ? { efforts } : {}) }
+  return {
+    id,
+    ...(label ? { label } : {}),
+    ...(efforts.length > 0 ? { efforts } : {}),
+    // Only an explicit `false` disables the entry; anything else stays selectable.
+    ...(raw.enabled === false ? { enabled: false } : {}),
+  }
 }
 
 /** Normalize one provider; a provider without a name or id is dropped. */
@@ -128,7 +136,9 @@ export function normalizeCustomProvider(
   const baseUrl = trimmed(raw.baseUrl, PROVIDER_LIMITS.urlChars)
   return {
     id,
-    name: name || trimmed(raw.id, PROVIDER_LIMITS.nameChars) || 'Custom',
+    // An empty name stays empty: the user may be mid-edit, and the UI falls back to the id for
+    // display. Writing the id back here would refill a field the user just cleared.
+    name,
     cli: isCustomProviderCli(raw.cli) ? raw.cli : 'claude',
     enabled: raw.enabled !== false,
     baseUrl: isValidBaseUrl(baseUrl) ? baseUrl : '',
@@ -176,6 +186,11 @@ export function findCustomProvider(
  * The model list a custom provider contributes to the picker. The picker shows the label but sends
  * the id, matching how the built-in catalog behaves.
  */
+/** Models a picker should offer: the entry is on and the model itself is not disabled. */
+export function enabledCustomModels(provider: CustomProvider): CustomModel[] {
+  return provider.models.filter((model) => model.enabled !== false)
+}
+
 export function customProviderModels(provider: CustomProvider): CustomModel[] {
   return provider.models
 }
@@ -208,6 +223,7 @@ export function customProvidersEqual(
       return (
         model.id === other.id &&
         (model.label ?? '') === (other.label ?? '') &&
+        (model.enabled !== false) === (other.enabled !== false) &&
         leftEfforts.length === rightEfforts.length &&
         leftEfforts.every((effort, effortIndex) => effort === rightEfforts[effortIndex])
       )

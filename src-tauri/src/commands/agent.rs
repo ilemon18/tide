@@ -631,6 +631,23 @@ pub fn agent_secret_has(provider_id: String) -> bool {
     secrets::has(&provider_id)
 }
 
+/// Send one minimal request so the settings page can tell a bad URL from a bad key or model.
+/// Reads the provider and its key from persisted state, never from the caller.
+#[tauri::command]
+pub async fn agent_provider_test(
+    app: AppHandle,
+    provider_id: String,
+) -> AppResult<crate::commands::agent_probe::ProbeResult> {
+    let settings = crate::commands::theme::read_settings(&app);
+    let provider = settings
+        .custom_providers
+        .into_iter()
+        .find(|provider| provider.id == provider_id)
+        .ok_or_else(|| AppError::c("agent.invalidId"))?;
+    let key = secrets::get(&provider.id);
+    crate::commands::agent_probe::probe(&provider, key).await
+}
+
 #[cfg(test)]
 mod permission_tests {
     use super::validate_permission_owner;

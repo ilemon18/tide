@@ -29,7 +29,7 @@ import {
 import { t } from '../i18n'
 import { attachmentBytes, isContextAttachment, snapshotAgentDraft, validateAttachments, type ContextIntent } from '../lib/agentContext'
 import { budget } from '../lib/memoryBudget'
-import { findCustomProvider, type CustomModel } from '../lib/customProviders'
+import { enabledCustomModels, findCustomProvider, type CustomModel } from '../lib/customProviders'
 import { useSettings } from './settings'
 import { useTabs } from './tabs'
 import { useUi } from './ui'
@@ -172,7 +172,7 @@ function knownModelIds(cli: string, customProviderId: string | undefined): Set<s
 function customModelsFor(cli: string, customProviderId: string | undefined): CustomModel[] {
   const custom = findCustomProvider(useSettings.getState().customProviders, customProviderId)
   if (!custom || custom.cli !== cli || !custom.enabled) return []
-  return custom.models
+  return enabledCustomModels(custom)
 }
 
 /** Typed while a turn was running; sent as the next turn in the same chat */
