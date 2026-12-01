@@ -176,7 +176,7 @@ fn prepare_shell_command(command: &str, cwd: &Path) -> AppResult<(Command, Optio
     if command.contains(['\n', '\r']) {
         use std::io::Write;
         use std::os::windows::process::CommandExt;
-        let path = std::env::temp_dir().join(format!("tide-task-{}.cmd", uuid::Uuid::new_v4()));
+        let path = std::env::temp_dir().join(format!("tide-task-{}.cmd", crate::agent::uuid_v4()));
         let script = TaskScript(path.clone());
         let mut file = std::fs::OpenOptions::new()
             .write(true)

@@ -2,7 +2,6 @@
 use super::{git, git_config};
 use crate::{
     error::{AppError, AppResult},
-    proc,
     state::AppState,
 };
 use serde::{Deserialize, Serialize};
@@ -34,6 +33,8 @@ fn active(path: &Path) -> bool {
     }
     #[cfg(not(windows))]
     {
+        use crate::proc;
+
         let args = super::git_graph::strings(&["-t", "--", &path.to_string_lossy()]);
         let mut command = proc::command("lsof");
         command.args(&args);

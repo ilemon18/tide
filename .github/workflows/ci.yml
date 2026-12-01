@@ -2,6 +2,7 @@ name: CI
 
 on:
   push:
+    branches: [main]
     tags: ["v*"]
   pull_request:
 
@@ -46,7 +47,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest]
+        # macOS is included because the release compiles there first at tag time; a macOS-only
+        # `cfg` error must not wait for the release run to surface.
+        os: [ubuntu-latest, windows-latest, macos-latest]
     steps:
       - uses: actions/checkout@v4
 

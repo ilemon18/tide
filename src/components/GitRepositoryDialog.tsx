@@ -13,6 +13,16 @@ import { SettingsChoices, settingsButton, settingsInput } from './SettingsContro
 
 type Draft = { selected: boolean; remote: string; track: boolean }
 const id = (ref: GitRepositoryRef) => `${ref.kind}:${ref.name}`
+/** Push drafts follow the chosen remote; only rows the user edited keep their destinations. */
+const buildDrafts = (snapshot: GitRepositoryRefs, remote: string) => {
+  const next: Record<string, Draft> = {}
+  for (const ref of snapshot.refs.filter(ref => ref.kind === 'local')) {
+    const upstream = ref.upstream.startsWith(`${remote}/`) ? ref.upstream.slice(remote.length + 1) : ''
+    next[ref.name] = { selected: ref.name === snapshot.current, remote: upstream || ref.name, track: Boolean(upstream) }
+  }
+  return next
+}
+const resolveRemote = (snapshot: GitRepositoryRefs, current: string) => snapshot.remotes.some(item => item.name === current) ? current : snapshot.remotes.find(item => item.name === 'origin')?.name ?? snapshot.remotes[0]?.name ?? ''
 export function GitRepositoryDialog({ root, mode, onClose, onChanged }: { root: string; mode: 'push' | 'branches'; onClose: () => void; onChanged: () => void }) {
   const t = useT(), busy = useGit(state => Boolean(state.busy))
   const [snapshot, setSnapshot] = useState<GitRepositoryRefs | null>(null), [remote, setRemote] = useState(''), [loading, setLoading] = useState(true), [running, setRunning] = useState(false)
@@ -20,33 +30,52 @@ export function GitRepositoryDialog({ root, mode, onClose, onChanged }: { root: 
   const [drafts, setDrafts] = useState<Record<string, Draft>>({}), [selected, setSelected] = useState<Set<string>>(new Set()), [tags, setTags] = useState(false), [force, setForce] = useState(false)
   const [search, setSearch] = useState(''), [viewport, setViewport] = useState({ top: 0, height: 240 })
   const [menu, setMenu] = useState<{ x: number; y: number; branch: GitRepositoryRef } | null>(null)
-  const request = useRef(''), list = useRef<HTMLDivElement>(null)
+  const request = useRef(''), list = useRef<HTMLDivElement>(null), remoteRef = useRef(''), touched = useRef(new Set<string>())
   const title = t(mode === 'push' ? 'git.push' : 'git.graph.branchLabel'), locked = running || busy
   const load = useCallback(async () => {
     if (request.current) void api.gitCancelRead(request.current).catch(() => {})
     const token = `repo-refs:${crypto.randomUUID()}`; request.current = token; setLoading(true)
-    try { const value = await api.gitRepositoryRefs(root, token); if (request.current === token) { setSnapshot(value); setRemote(current => value.remotes.some(item => item.name === current) ? current : value.remotes.find(item => item.name === 'origin')?.name ?? value.remotes[0]?.name ?? '') } }
+    try {
+      const value = await api.gitRepositoryRefs(root, token)
+      if (request.current === token) {
+        // Seed drafts in the same commit as the snapshot: a passive effect would wipe clicks made before it ran.
+        const nextRemote = resolveRemote(value, remoteRef.current)
+        remoteRef.current = nextRemote
+        touched.current.clear()
+        setSnapshot(value); setRemote(nextRemote); setDrafts(buildDrafts(value, nextRemote))
+        setSelected(current => new Set([...current].filter(key => value.refs.some(ref => id(ref) === key))))
+      }
+    }
     catch (error) { if (request.current === token && errorCode(error) !== 'git.readCancelled') reportGitError(error, root, title) }
     finally { if (request.current === token) { request.current = ''; setLoading(false) } }
   }, [root, title])
   useEffect(() => { void load(); return () => { if (request.current) { void api.gitCancelRead(request.current).catch(() => {}); request.current = '' } } }, [load])
-  useEffect(() => {
-    if (!snapshot) return
-    const next: Record<string, Draft> = {}
-    for (const ref of snapshot.refs.filter(ref => ref.kind === 'local')) {
-      const upstream = ref.upstream.startsWith(`${remote}/`) ? ref.upstream.slice(remote.length + 1) : ''
-      next[ref.name] = { selected: ref.name === snapshot.current, remote: upstream || ref.name, track: Boolean(upstream) }
-    }
-    setDrafts(next)
-    setSelected(current => new Set([...current].filter(key => snapshot.refs.some(ref => id(ref) === key))))
-  }, [snapshot, remote])
   useEffect(() => { const node = list.current; if (!node) return; const observer = new ResizeObserver(() => setViewport(current => ({ ...current, height: node.clientHeight }))); observer.observe(node); return () => observer.disconnect() }, [mode, tab, loading])
   useEffect(() => { if (list.current) list.current.scrollTop = 0; setViewport(current => ({ ...current, top: 0 })) }, [search, tab])
   useEffect(() => { const key = (event: KeyboardEvent) => { if (event.key === 'Escape' && !locked && !useUi.getState().confirmReq && !document.querySelector('[data-context-menu]')) { event.preventDefault(); event.stopImmediatePropagation(); onClose() } }; window.addEventListener('keydown', key, true); return () => window.removeEventListener('keydown', key, true) }, [locked, onClose])
   const refs = useMemo(() => (snapshot?.refs ?? []).filter(ref => (mode !== 'push' || ref.kind === 'local') && ref.name.toLowerCase().includes(search.toLowerCase())), [snapshot, mode, search])
   const eligible = (ref: GitRepositoryRef) => !(ref.kind === 'local' && ref.name === snapshot?.current)
   const all = refs.length > 0 && refs.every(ref => mode === 'push' ? drafts[ref.name]?.selected : !eligible(ref) || selected.has(id(ref)))
-  const update = (ref: GitRepositoryRef, change: Partial<Draft>) => setDrafts(current => ({ ...current, [ref.name]: { ...current[ref.name], ...change } }))
+  const update = (ref: GitRepositoryRef, change: Partial<Draft>) => {
+    if ('remote' in change || 'track' in change) touched.current.add(ref.name)
+    setDrafts(current => ({ ...current, [ref.name]: { ...current[ref.name], ...change } }))
+  }
+  const changeRemote = (next: string) => {
+    if (!snapshot || !next || next === remote) return
+    const defaults = buildDrafts(snapshot, next)
+    remoteRef.current = next
+    setRemote(next)
+    setDrafts(current => {
+      const merged: Record<string, Draft> = {}
+      for (const [name, draft] of Object.entries(defaults)) {
+        const previous = current[name]
+        if (!previous) { merged[name] = draft; continue }
+        const edited = touched.current.has(name)
+        merged[name] = { selected: previous.selected, remote: edited ? previous.remote : draft.remote, track: edited ? previous.track : draft.track }
+      }
+      return merged
+    })
+  }
   const selection = snapshot?.refs.filter(ref => mode === 'push' ? drafts[ref.name]?.selected : selected.has(id(ref))) ?? []
   const submit = async () => {
     if (!snapshot || locked || loading) return
@@ -86,7 +115,7 @@ export function GitRepositoryDialog({ root, mode, onClose, onChanged }: { root: 
         <label className="block text-xs text-muted">{t('git.graph.branchName')}<input autoFocus value={name} disabled={locked} onChange={event => setName(event.target.value)} className={`${settingsInput} mt-1`} /></label>
         <label className="flex items-center gap-2"><Checkbox label={t('git.checkoutNewBranch')} checked={checkout} disabled={locked} onChange={setCheckout} />{t('git.checkoutNewBranch')}</label>
       </div> : <div className="flex min-h-0 flex-1 flex-col gap-3 p-4">
-        {mode === 'push' ? <div className="flex shrink-0 items-center gap-2"><Picker label={t('git.repo.pushTo')} value={remote} onPick={setRemote} disabled={locked} options={(snapshot?.remotes ?? []).map(item => ({ id: item.name, label: item.name }))} /><span className="min-w-0 flex-1 truncate text-xs text-muted" title={url}>{url}</span></div> : null}
+        {mode === 'push' ? <div className="flex shrink-0 items-center gap-2"><Picker label={t('git.repo.pushTo')} value={remote} onPick={changeRemote} disabled={locked} options={(snapshot?.remotes ?? []).map(item => ({ id: item.name, label: item.name }))} /><span className="min-w-0 flex-1 truncate text-xs text-muted" title={url}>{url}</span></div> : null}
         {mode === 'push' && !snapshot?.remotes.length ? <p className="text-xs text-muted">{t('error.git.noRemote')}</p> : null}
         <input className={settingsInput} value={search} aria-label={t('branch.searchPlaceholder')} placeholder={t('branch.searchPlaceholder')} disabled={locked} onChange={event => setSearch(event.target.value)} />
         <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded border border-line">

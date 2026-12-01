@@ -897,7 +897,7 @@ pub fn reveal_in_finder(state: State<'_, AppState>, root: String, rel: String) -
 
 #[cfg(test)]
 mod tests {
-    use super::{dir_entry_info, readable_metadata};
+    use super::readable_metadata;
     use std::path::PathBuf;
     use std::sync::atomic::{AtomicU64, Ordering};
     use std::time::{SystemTime, UNIX_EPOCH};
@@ -944,6 +944,7 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn symlinks_are_leaf_entries_and_fail_the_read_guard() {
+        use super::dir_entry_info;
         use std::os::unix::fs::symlink;
 
         let dir = TestDir::new();

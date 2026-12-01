@@ -145,13 +145,13 @@ pub(super) fn bounded(
     run_command(&mut command, root, args, cap, cancel, None)
 }
 /// Each command owns a process group, including its credential/SSH/editor helpers.
+#[cfg(unix)]
 fn isolate(command: &mut Command) {
-    #[cfg(unix)]
-    {
-        use std::os::unix::process::CommandExt;
-        command.process_group(0);
-    }
+    use std::os::unix::process::CommandExt;
+    command.process_group(0);
 }
+#[cfg(not(unix))]
+fn isolate(_command: &mut Command) {}
 fn kill_group(child: &mut std::process::Child) {
     #[cfg(unix)]
     unsafe {
