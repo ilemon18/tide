@@ -1284,6 +1284,7 @@ export const en = {
   'settings.agent.custom.testing': 'Testing…',
   'settings.agent.custom.testOk': 'Connected ({status})',
   'settings.agent.custom.modelEnabled': 'Model enabled',
+  'settings.agent.custom.testModel': 'Test this model',
   'settings.agent.custom.editEfforts': 'Reasoning levels',
   'settings.agent.custom.effortsHint': 'Comma separated, e.g. low, medium, high. Empty uses the CLI default.',
   'settings.agent.custom.modelId': 'Model ID',

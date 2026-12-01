@@ -1247,6 +1247,7 @@ export const es: Messages = {
   'settings.agent.custom.testing': 'Probando…',
   'settings.agent.custom.testOk': 'Conectado ({status})',
   'settings.agent.custom.modelEnabled': 'Modelo activo',
+  'settings.agent.custom.testModel': 'Probar este modelo',
   'settings.agent.custom.editEfforts': 'Niveles de razonamiento',
   'settings.agent.custom.effortsHint': 'Separados por comas, p. ej. low, medium, high. Vacío usa el valor del CLI.',
   'settings.agent.custom.modelId': 'ID del modelo',

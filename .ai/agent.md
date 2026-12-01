@@ -76,7 +76,8 @@ store/agent.ts 同时承载 turns、history、composer 状态，改动前按小�
 - `agent_provider_test` (`commands/agent_probe.rs`) sends one minimal request per protocol so the page can
   separate a bad URL from a bad key or model. It normalizes the base per CLI first: Claude Code appends `/v1`
   itself, so `https://host/v1` produced `/v1/v1/messages` and a 404 that looked like a missing model.
-  Tests require https, read the provider and key from persisted state only, and never run a turn.
+  Tests require https, read the provider and key from persisted state only, and never run a turn. A row test
+  names its model; the provider-level test uses the first enabled one.
 - Limits (`PROVIDER_LIMITS` / `agent_providers.rs`) bound providers, models and field lengths; base URLs
   must be absolute http(s). Details and copy: [settings.md](./settings.md).
 

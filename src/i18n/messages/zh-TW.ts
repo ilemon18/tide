@@ -1198,6 +1198,7 @@ export const zhTW: Messages = {
   'settings.agent.custom.testing': '測試中…',
   'settings.agent.custom.testOk': '連線正常（{status}）',
   'settings.agent.custom.modelEnabled': '啟用該模型',
+  'settings.agent.custom.testModel': '測試該模型',
   'settings.agent.custom.editEfforts': '推理等級',
   'settings.agent.custom.effortsHint': '以逗號分隔，例如 low, medium, high；留空則使用 CLI 預設。',
   'settings.agent.custom.modelId': '模型 ID',

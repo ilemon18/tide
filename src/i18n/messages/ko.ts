@@ -1222,6 +1222,7 @@ export const ko: Messages = {
   'settings.agent.custom.testing': '테스트 중…',
   'settings.agent.custom.testOk': '연결됨({status})',
   'settings.agent.custom.modelEnabled': '이 모델 사용',
+  'settings.agent.custom.testModel': '이 모델 테스트',
   'settings.agent.custom.editEfforts': '추론 수준',
   'settings.agent.custom.effortsHint': '쉼표로 구분합니다(예: low, medium, high). 비우면 CLI 기본값을 사용합니다.',
   'settings.agent.custom.modelId': '모델 ID',

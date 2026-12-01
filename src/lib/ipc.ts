@@ -953,8 +953,8 @@ export const api = {
   agentSecretHas: (providerId: string) =>
     invoke<boolean>('agent_secret_has', { providerId }),
   /** Send one minimal request to tell a bad URL from a bad key or model */
-  agentProviderTest: (providerId: string) =>
-    invoke<AgentProbeResult>('agent_provider_test', { providerId }),
+  agentProviderTest: (providerId: string, model?: string) =>
+    invoke<AgentProbeResult>('agent_provider_test', { providerId, model: model ?? null }),
   agentSend: (request: AgentTurnRequest) => invoke<void>('agent_send', { request }),
   agentCancel: (chatId: string) => invoke<void>('agent_cancel', { chatId }),
   agentChatOpen: (id: string, recentLimit: number, root?: string) =>

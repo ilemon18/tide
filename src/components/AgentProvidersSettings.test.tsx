@@ -120,6 +120,19 @@ it('reports a successful connection test inline', async () => {
   expect(api.agentProviderTest).toHaveBeenCalledWith('cp-1')
 })
 
+it('tests a single model from its own row', async () => {
+  const { useSettings } = await import('../store/settings')
+  const list = [provider({ models: [{ id: 'a' }, { id: 'b' }] })]
+  settingsState.customProviders = list
+  useSettings.setState({ customProviders: list })
+  render(<AgentProvidersSettings />)
+  // Two rows both offer a test; the second must pass its own model id
+  const buttons = screen.getAllByRole('button', { name: t('settings.agent.custom.testModel') })
+  fireEvent.click(buttons[1])
+  const { api } = await import('../lib/ipc')
+  expect(api.agentProviderTest).toHaveBeenCalledWith('cp-1', 'b')
+})
+
 it('removes a row again', () => {
   render(<AgentProvidersSettings />)
   fireEvent.click(screen.getByRole('button', { name: t('settings.agent.custom.addModel') }))

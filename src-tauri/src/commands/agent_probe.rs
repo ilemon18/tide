@@ -67,7 +67,12 @@ fn error_detail(body: &str) -> String {
 }
 
 /// Probe one provider. The key is passed in so the caller decides where it comes from.
-pub async fn probe(provider: &CustomProvider, key: Option<String>) -> AppResult<ProbeResult> {
+/// `only_model` tests one specific model (the per-row test); `None` uses the first enabled one.
+pub async fn probe(
+    provider: &CustomProvider,
+    key: Option<String>,
+    only_model: Option<&str>,
+) -> AppResult<ProbeResult> {
     if provider.base_url.trim().is_empty() {
         return Err(AppError::c("agent.probeNoUrl"));
     }
@@ -76,16 +81,18 @@ pub async fn probe(provider: &CustomProvider, key: Option<String>) -> AppResult<
     if !provider.base_url.trim().to_ascii_lowercase().starts_with("https://") {
         return Err(AppError::c("agent.probeInsecure"));
     }
-    // Prefer an entry the user left enabled; a disabled model would fail for reasons that have
-    // nothing to do with the endpoint.
-    let model = provider
-        .models
-        .iter()
-        .find(|model| model.enabled != Some(false) && !model.id.trim().is_empty())
-        .or_else(|| provider.models.first())
-        .map(|model| model.id.clone());
-    let Some(model) = model.filter(|id| !id.trim().is_empty()) else {
-        return Err(AppError::c("agent.probeNoModel"));
+    // A row test names its model; otherwise prefer an entry the user left enabled, since a disabled
+    // model would fail for reasons that have nothing to do with the endpoint.
+    let model = match only_model.map(str::trim).filter(|id| !id.is_empty()) {
+        Some(id) => id.to_string(),
+        None => provider
+            .models
+            .iter()
+            .find(|model| model.enabled != Some(false) && !model.id.trim().is_empty())
+            .or_else(|| provider.models.first())
+            .map(|model| model.id.clone())
+            .filter(|id| !id.trim().is_empty())
+            .ok_or_else(|| AppError::c("agent.probeNoModel"))?,
     };
 
     let client = reqwest::Client::builder()

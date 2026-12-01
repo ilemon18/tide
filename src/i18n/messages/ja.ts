@@ -1222,6 +1222,7 @@ export const ja: Messages = {
   'settings.agent.custom.testing': 'テスト中…',
   'settings.agent.custom.testOk': '接続 OK（{status}）',
   'settings.agent.custom.modelEnabled': 'このモデルを有効化',
+  'settings.agent.custom.testModel': 'このモデルをテスト',
   'settings.agent.custom.editEfforts': '推論レベル',
   'settings.agent.custom.effortsHint': 'カンマ区切り（例: low, medium, high）。空欄なら CLI の既定値を使います。',
   'settings.agent.custom.modelId': 'モデル ID',

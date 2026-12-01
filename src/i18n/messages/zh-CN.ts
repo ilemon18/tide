@@ -1212,6 +1212,7 @@ export const zhCN: Messages = {
   'settings.agent.custom.testing': '测试中…',
   'settings.agent.custom.testOk': '连接正常（{status}）',
   'settings.agent.custom.modelEnabled': '启用该模型',
+  'settings.agent.custom.testModel': '测试该模型',
   'settings.agent.custom.editEfforts': '推理等级',
   'settings.agent.custom.effortsHint': '用逗号分隔，例如 low, medium, high；留空则使用 CLI 默认。',
   'settings.agent.custom.modelId': '模型 ID',

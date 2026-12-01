@@ -637,6 +637,7 @@ pub fn agent_secret_has(provider_id: String) -> bool {
 pub async fn agent_provider_test(
     app: AppHandle,
     provider_id: String,
+    model: Option<String>,
 ) -> AppResult<crate::commands::agent_probe::ProbeResult> {
     let settings = crate::commands::theme::read_settings(&app);
     let provider = settings
@@ -645,7 +646,7 @@ pub async fn agent_provider_test(
         .find(|provider| provider.id == provider_id)
         .ok_or_else(|| AppError::c("agent.invalidId"))?;
     let key = secrets::get(&provider.id);
-    crate::commands::agent_probe::probe(&provider, key).await
+    crate::commands::agent_probe::probe(&provider, key, model.as_deref()).await
 }
 
 #[cfg(test)]

@@ -51,6 +51,9 @@ export function AgentProvidersSettings() {
   const [error, setError] = useState('')
   const [testing, setTesting] = useState(false)
   const [testResult, setTestResult] = useState<{ ok: boolean; detail: string } | null>(null)
+  // Per-model results, keyed by `${providerId}:${modelId}`
+  const [modelResults, setModelResults] = useState<Record<string, { ok: boolean; detail: string }>>({})
+  const [testingModel, setTestingModel] = useState<string | null>(null)
   /**
    * Models being edited. A freshly added row has no id yet, and settings normalization drops
    * empty ids, so the row has to live here until the user types something into it.
@@ -147,6 +150,29 @@ export function AgentProvidersSettings() {
       setTestResult({ ok: false, detail: errorText(e) })
     } finally {
       setTesting(false)
+    }
+  }
+
+  const testModel = async (provider: CustomProvider, model: CustomModel) => {
+    const key = `${provider.id}:${model.id}`
+    setTestingModel(key)
+    try {
+      const result = await api.agentProviderTest(provider.id, model.id)
+      setModelResults((current) => ({
+        ...current,
+        [key]: {
+          ok: result.ok,
+          detail: result.ok
+            ? t('settings.agent.custom.testOk', { status: String(result.status ?? '') })
+            : result.status
+              ? `${result.status} ${result.detail}`
+              : result.detail,
+        },
+      }))
+    } catch (e) {
+      setModelResults((current) => ({ ...current, [key]: { ok: false, detail: errorText(e) } }))
+    } finally {
+      setTestingModel(null)
     }
   }
 
@@ -378,6 +404,26 @@ export function AgentProvidersSettings() {
                         }`}
                       >
                         <Icon name="edit" size={12} />
+                      </button>
+                      <button
+                        type="button"
+                        aria-label={t('settings.agent.custom.testModel')}
+                        data-tip={modelResults[`${current.id}:${model.id}`]?.detail || t('settings.agent.custom.testModel')}
+                        disabled={testingModel === `${current.id}:${model.id}` || !model.id.trim()}
+                        onClick={() => void testModel(current, model)}
+                        className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-[var(--r-control)] hover:bg-hover disabled:cursor-not-allowed disabled:opacity-40 ${
+                          modelResults[`${current.id}:${model.id}`]
+                            ? modelResults[`${current.id}:${model.id}`].ok
+                              ? 'text-success'
+                              : 'text-danger'
+                            : 'text-muted'
+                        }`}
+                      >
+                        <Icon
+                          name={testingModel === `${current.id}:${model.id}` ? 'spinner' : 'play'}
+                          size={12}
+                          className={testingModel === `${current.id}:${model.id}` ? 'animate-spin' : ''}
+                        />
                       </button>
                       <Toggle
                         role="switch"
