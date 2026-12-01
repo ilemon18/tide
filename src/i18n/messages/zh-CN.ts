@@ -310,6 +310,7 @@ export const zhCN: Messages = {
   'status.appearanceToggleTip': '切换日间/夜间',
   'status.themeTip': '切换主题',
   'status.themeSystem': '跟随系统',
+  'status.memoryUsage': '内存：{size} MB',
 
   'dialog.confirm': '确定',
   'toast.dismissTip': '关闭',

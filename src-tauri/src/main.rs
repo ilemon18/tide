@@ -327,6 +327,7 @@ fn main() {
             commands::config::config_choose_folder,
             commands::config::config_export,
             commands::config::config_recovery,
+            commands::runtime::app_memory_bytes,
             live_preview::live_start,
             live_preview::live_list,
             live_preview::live_stop,

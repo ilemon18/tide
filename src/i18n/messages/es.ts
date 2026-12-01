@@ -310,6 +310,7 @@ export const es: Messages = {
   'status.appearanceToggleTip': 'Cambiar entre claro y oscuro',
   'status.themeTip': 'Cambiar de tema',
   'status.themeSystem': 'Sistema',
+  'status.memoryUsage': 'Memoria: {size} MB',
 
   'dialog.confirm': 'Aceptar',
   'toast.dismissTip': 'Cerrar',

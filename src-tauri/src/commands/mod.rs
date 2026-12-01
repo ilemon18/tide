@@ -15,6 +15,7 @@ pub mod git_lines;
 pub mod git_repair;
 pub mod git_ui;
 pub mod project_tools;
+pub mod runtime;
 pub mod search;
 pub mod secrets;
 pub mod tasks;

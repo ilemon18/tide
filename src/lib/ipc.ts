@@ -697,6 +697,7 @@ export type AgentChatListPage = {
 export type LiveInfo = { id: string; root: string; rel: string; port: number; url: string }
 
 export const api = {
+  appMemoryBytes: () => invoke<number | null>('app_memory_bytes'),
   gitGlobalConfiguration: (requestId: string) => invoke<GitGlobalConfiguration>('git_global_configuration', { requestId }),
   gitEditGlobalEntry: (key: string, value: string, remove = false) => invoke<void>('git_edit_global_entry', { key, value, remove }),
   gitGlobalOptions: () => invoke<Record<string, string>>('git_global_options'),

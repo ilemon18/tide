@@ -320,6 +320,7 @@ export const en = {
   'status.appearanceToggleTip': 'Switch between light and dark',
   'status.themeTip': 'Change theme',
   'status.themeSystem': 'System',
+  'status.memoryUsage': 'App memory: {size} MB',
 
   // ---------------------------------------------------------------- Dialogs / toasts
   'dialog.confirm': 'OK',

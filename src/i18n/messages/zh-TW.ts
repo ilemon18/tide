@@ -310,6 +310,7 @@ export const zhTW: Messages = {
   'status.appearanceToggleTip': '切換日間/夜間',
   'status.themeTip': '切換主題',
   'status.themeSystem': '跟隨系統',
+  'status.memoryUsage': '記憶體：{size} MB',
 
   'dialog.confirm': '確定',
   'toast.dismissTip': '關閉',

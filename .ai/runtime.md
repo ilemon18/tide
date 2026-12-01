@@ -14,6 +14,7 @@ scope:
   - src-tauri/src/window_cursor.rs
   - src-tauri/Cargo.toml
   - src/lib/memoryBudget.ts
+  - src/lib/memoryDisplay*.ts
   - src/lib/displayScale.ts
   - src/lib/commandRegistry.ts
   - src/lib/commandRuntime.ts
@@ -25,6 +26,7 @@ scope:
   - src/components/ActivityBar.test.tsx
   - src/lib/activityBar.ts
   - src/components/StatusBar.tsx
+  - src-tauri/src/commands/runtime.rs
   - src/lib/memory.ts
   - src/components/Welcome*.tsx
   - src-tauri/src/main.rs
@@ -92,6 +94,9 @@ themes: [themes.md](./themes.md); updates: [updates.md](./updates.md).
 - Query `memoryBudget` at use time; never copy ceilings. Evict inactive states (keep active/dirty) and
   release editor/search/quick-open and Git graph caches on `app:hidden`. Lightweight disables `smartCompletion`; reclaim
   clears its completion cache via `clearCompletionCache`.
+- StatusBar samples the host process resident set at mount and every three minutes: Linux reads `VmRSS`,
+  macOS reads Mach task info and Windows reads the process working set. `memoryDisplay.ts` rounds bytes to MB;
+  unavailable samples hide the indicator. Keep the poll interval and unit conversion there, without a monitor dependency.
 
 ## Cursors and configuration
 

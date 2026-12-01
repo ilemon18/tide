@@ -310,6 +310,7 @@ export const ja: Messages = {
   'status.appearanceToggleTip': 'ライト / ダークを切り替え',
   'status.themeTip': 'テーマを切り替え',
   'status.themeSystem': 'システムに従う',
+  'status.memoryUsage': 'メモリ: {size} MB',
 
   'dialog.confirm': 'OK',
   'toast.dismissTip': '閉じる',

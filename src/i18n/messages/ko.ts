@@ -310,6 +310,7 @@ export const ko: Messages = {
   'status.appearanceToggleTip': '라이트/다크 전환',
   'status.themeTip': '테마 변경',
   'status.themeSystem': '시스템 설정 따름',
+  'status.memoryUsage': '메모리: {size} MB',
 
   'dialog.confirm': '확인',
   'toast.dismissTip': '닫기',

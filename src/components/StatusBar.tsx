@@ -1,5 +1,6 @@
 import { useShortcutTip } from '../lib/useShortcut'
 import { useEffect, useState } from 'react'
+import { MEMORY_REFRESH_INTERVAL_MS, memoryMegabytes } from '../lib/memoryDisplay'
 import { useTabs } from '../store/tabs'
 import { api, type FormatToolStatus } from '../lib/ipc'
 import { resolveTool, sourceLabel, toolVersionLabel } from '../lib/formatters'
@@ -49,6 +50,7 @@ export function StatusBar() {
   // Ask the backend on every file/tool switch: Prettier needs to know if the project has it installed,
   // system tools whether they exist on PATH
   const [toolStatus, setToolStatus] = useState<FormatToolStatus | null>(null)
+  const [memoryBytes, setMemoryBytes] = useState<number | null>(null)
   const formatterTab = active && active.kind === 'file' && !active.preview ? active : null
   const formatterRoot = formatterTab?.root ?? null
   const formatterRel = formatterTab
@@ -66,6 +68,18 @@ export function StatusBar() {
           (toolStatus.source === 'bundled' ? BUNDLED_PRETTIER_VERSION : null),
       )
     : ''
+  useEffect(() => {
+    let alive = true
+    const sample = () => {
+      void api.appMemoryBytes()
+        .then(bytes => { if (alive) setMemoryBytes(bytes) })
+        .catch(() => { if (alive) setMemoryBytes(null) })
+    }
+    sample()
+    const timer = window.setInterval(sample, MEMORY_REFRESH_INTERVAL_MS)
+    return () => { alive = false; window.clearInterval(timer) }
+  }, [])
+  const memoryLabel = memoryBytes === null ? null : t('status.memoryUsage', { size: memoryMegabytes(memoryBytes) })
   useEffect(() => {
     if (formatMode === 'off' || !formatterRoot || !formatterRel || !resolvedTool) {
       setToolStatus(null)
@@ -255,6 +269,11 @@ export function StatusBar() {
         />
         {settings.appearance === 'system' ? t('status.themeSystem') : themeLabel(settings.palette, t)}
       </button>
+      {memoryLabel ? (
+        <span className="ml-1 border-l border-line-soft pl-2 tabular-nums text-muted/75">
+          {memoryLabel}
+        </span>
+      ) : null}
     </div>
   )
 }
