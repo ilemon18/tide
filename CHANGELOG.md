@@ -2,6 +2,54 @@
 
 Generated from release tags and commit ranges. Missing version tags are not invented.
 
+## v0.0.24 — 2026-12-01
+
+- 完善中英文 README 功能清单，统一保留官网正在使用的工作区截图，并移除虚构的 Git 历史与设置示意图。
+- Agent 模型、推理等级和权限选择器复用共享 Picker，删除重复的菜单实现。
+- 统一 Git 设置语言下拉样式，并为提交图搜索框增加多语言的一键清空按钮。
+- 编辑器右键菜单新增“跳至引用”，可列出该符号在项目中的所有引用位置并直接跳转。
+- 未暂存改动的对比视图支持直接编辑，保留语法高亮与左右滚动同步，并标记未保存状态。
+- 关闭存在未保存改动的标签页时，提供“保存 / 不保存 / 取消”三种选择，避免内容丢失。
+- 活动栏图标与数字角标尺寸调整，提升可读性。
+- Agent 输入框把多行或较长的粘贴内容收为可移除的文本附件，支持多次粘贴，并在发送或排队时携带原文。
+- 文件树标题栏默认保留新建文件、新建文件夹和打开项目目录，将刷新与展开/折叠收进更多菜单。
+- 终端命令结束且输出安静后同步 Git 状态，并补齐状态刷新合并，及时更新分支与差异数量。
+- 恢复提交图 Git Actions 按钮与跨平台默认脚本、自定义命令编辑；执行只需一次二次确认，后台静默运行，失败时显示可复制的错误详情。
+- 提交图的 cherry-pick 和分支检出在操作弹窗确认后直接执行，取消重复确认；提交图打开或激活时收起编辑器分栏，禁止对其分栏或拖入编辑器分栏。
+- 新增自定义模型供应商：可保存多个接口（名称、驱动 CLI、Base URL、API Key、模型列表），在对话里按接口选择使用，支持第三方或中转模型；API Key 保存在系统钥匙串，既不写入 `settings.json` 也不随配置导出，Codex 通过命令行覆盖注入、不修改用户的 `~/.codex/config.toml`。
+- 自定义供应商支持连接测试：可整体测试，也可逐个模型单独测试，直接区分地址、密钥或模型问题。测试与真实发消息共用同一条 Base URL 规则，修正了 Claude Code 会重复拼接 `/v1` 导致 404 的问题。
+- 自定义模型支持单独停用与就地编辑（模型 ID、显示名称、推理等级），停用的模型保留配置但不出现在选择器里。
+- 供应商的 API Key 输入框支持显示/隐藏，切换供应商时自动恢复隐藏。
+- 搜索结果改为紧凑列表：文件名优先并保留宽度，目录后缀紧随其后按需省略，悬停显示完整路径；匹配行去掉行号列与多余缩进，行号移入悬停提示（如“第 113 行 · 内容”），数量徽标改为低调圆角标记，快速打开列表同步统一。
+- Agent 计划模式下，底部输入框可直接输入反馈并回车；自动选择“继续规划”，把反馈作为只读规划轮次继续执行，失败时恢复计划卡片和草稿。
+- 修复 Go Live 关闭状态在应用更新后恢复默认的问题：安装前会等待设置写入链完成，写入失败则中止更新。
+- CI 仅在推送 `v*` tag（或手动 `workflow_dispatch`）时运行：main 单个 commit 与 PR 不再自动触发；tag 时由 ci.yml 跑 `pnpm check`、前端测试与三平台 `cargo test`。
+
+- feat(git): restore quiet custom actions (d5adabc)
+- fix(ci): run checks on release tags, not main pushes (1869273)
+
+## v0.0.23 — 2026-12-01
+
+- refactor(agent): reuse shared picker and align product docs (9078e4e)
+- fix(git): align settings picker and clear graph search (bf2b0b8)
+- feat(editor): 跳至引用、对比视图内联编辑与界面细节打磨 (c90ebf0)
+- fix(git): 恢复设置输入框样式引用并修正语言选择测试 (753a0c9)
+- feat(ui): streamline agent paste, explorer actions and Git sync (fc018d9)
+- refactor(git): remove custom actions and isolate graph tab (93d76ae)
+- feat(agent): add custom model providers (304b91d)
+- fix(agent): let a new custom model row stay visible until filled (22b6168)
+- feat(agent): let the provider key be revealed while typing (61586da)
+- feat(agent): test provider connections and toggle single models (524bc90)
+- fix(agent): put the connection test after the model list (a3190bc)
+- feat(agent): test a single model from its own row (050fffa)
+- fix(agent): end the model row with the toggle (eded7fd)
+- refactor(agent): share one base-URL rule between sending and testing (338e136)
+- docs: fold the provider notes into one changelog entry (97f15d1)
+- style(search): 收敛搜索结果列表并统一文件行路径展示 (bc8b15d)
+- fix(search): 行号列按最长行号自适应，结果行不再可被选中 (aa196e0)
+- style(search): 匹配行去掉行号列，行号改到悬停提示 (ee25e85)
+- feat(agent): continue plans from the composer (605638a)
+
 ## v0.0.22 — 2026-12-01
 
 - 修复 Windows 打包与 `cargo test` 编译失败：Windows 多行任务脚本改用内置 UUID 生成，不再引用未声明的 `uuid` crate。
