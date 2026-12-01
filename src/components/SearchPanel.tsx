@@ -4,7 +4,7 @@ import { useTabs } from '../store/tabs'
 import { useWorkspace } from '../store/workspace'
 import { FileIcon } from './FileIcon'
 import { Icon } from './Icon'
-import { basename, dirname } from '../lib/paths'
+import { basename, dirname, joinRel } from '../lib/paths'
 import { tp, useT } from '../i18n'
 
 function OptionButton({
@@ -233,20 +233,30 @@ export function SearchPanel({ focusSeq }: { focusSeq: number }) {
         {project
           ? results.map((file) => {
               const open = expanded[file.file] ?? true
+              const name = basename(file.file)
+              const dir = dirname(file.file)
               return (
                 <div key={file.file}>
                   <div
                     onClick={() => toggleExpanded(file.file)}
-                    className="group flex cursor-pointer items-center gap-1.5 px-2 py-[3px] text-sm row-hover"
+                    // The full path stays one hover away: the row only has room for the tail of the name
+                    data-tip={joinRel(project.id, file.file)}
+                    className="group flex h-[22px] cursor-pointer items-center gap-1.5 px-2 text-sm row-hover"
                   >
                     <Icon
                       name={open ? 'chevron-down' : 'chevron-right'}
                       size={11}
                       className="shrink-0 text-muted"
                     />
-                    <FileIcon name={basename(file.file)} size={14} />
-                    <span className="min-w-0 truncate text-fg/90">{basename(file.file)}</span>
-                    <span className="min-w-0 truncate text-2xs text-muted/70">{dirname(file.file)}</span>
+                    <FileIcon name={name} size={14} />
+                    {/* Name first and it keeps the room: the directory suffix shrinks far sooner */}
+                    <span className="min-w-0 shrink truncate text-fg/90">{name}</span>
+                    {dir ? (
+                      // Keeps a sliver of directory even next to a long name: the name truncates instead
+                      <span className="min-w-[40px] max-w-[60%] shrink-[999] truncate text-2xs text-muted/70">
+                        {dir}
+                      </span>
+                    ) : null}
                     {/* Replace every match of this file: sits where VSCode puts it, only while replacing */}
                     {showReplace ? (
                       <button
@@ -261,7 +271,7 @@ export function SearchPanel({ focusSeq }: { focusSeq: number }) {
                         <Icon name="replace" size={12} />
                       </button>
                     ) : null}
-                    <span className="ml-auto min-w-[18px] shrink-0 rounded-full bg-accent/12 px-1.5 text-center text-2xs font-medium tabular-nums text-accent">
+                    <span className="ml-auto flex h-[15px] min-w-[15px] shrink-0 items-center justify-center rounded-[3px] bg-panel-alt px-1 text-2xs tabular-nums text-muted">
                       {file.matches.length}
                     </span>
                   </div>
@@ -287,12 +297,14 @@ export function SearchPanel({ focusSeq }: { focusSeq: number }) {
                                 match.length,
                               )
                             }
-                            className="group flex cursor-pointer items-baseline gap-2 py-[2px] pl-8 pr-2 text-xs row-hover"
+                            // The line number sits under the icon and the preview under the file name, so a
+                            // match is indented by its gutter only, never by a nested tree step
+                            className="group flex h-[22px] cursor-pointer items-center gap-2 px-2 text-xs row-hover"
                           >
-                            <span className="w-8 shrink-0 text-right text-2xs text-muted/60">
+                            <span className="w-7 shrink-0 text-right text-2xs tabular-nums text-muted/60">
                               {match.line}
                             </span>
-                            <span className="min-w-0 truncate text-muted">
+                            <span className="min-w-0 flex-1 truncate text-muted">
                               {before}
                               <span
                                 className={`rounded-[2px] px-0.5 ${
@@ -322,7 +334,7 @@ export function SearchPanel({ focusSeq }: { focusSeq: number }) {
                                   e.stopPropagation()
                                   void replaceMatchInFile(file.file, match.line, match.column)
                                 }}
-                                className="ml-auto flex h-[16px] w-[16px] shrink-0 items-center justify-center self-center rounded-[4px] text-muted opacity-0 transition-opacity duration-fast hover:bg-hover hover:text-fg group-hover:opacity-100"
+                                className="flex h-[16px] w-[16px] shrink-0 items-center justify-center rounded-[4px] text-muted opacity-0 transition-opacity duration-fast hover:bg-hover hover:text-fg group-hover:opacity-100"
                               >
                                 <Icon name="replace" size={11} />
                               </button>

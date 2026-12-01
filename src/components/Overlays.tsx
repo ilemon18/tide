@@ -7,7 +7,7 @@ import { useUi } from '../store/ui'
 import { useFileIndex } from '../store/fileIndex'
 import { fuzzyMatch } from '../lib/fuzzy'
 import { buildCommands, type Command } from '../lib/commands'
-import { basename, dirname } from '../lib/paths'
+import { basename, dirname, joinRel } from '../lib/paths'
 import { newWindow, openFolderDialog, openWorkspace, removeRoot } from '../lib/actions'
 import { Icon } from './Icon'
 import { FileIcon } from './FileIcon'
@@ -308,13 +308,19 @@ function QuickOpen() {
               data-active={i === index}
               onMouseEnter={() => setIndex(i)}
               onClick={() => choose(entry)}
+              // Same row language as the search panel: the name keeps the room, the path trails it
+              data-tip={joinRel(entry.root, entry.path)}
               className={`flex w-full items-center gap-2 px-3 py-[5px] text-left text-sm ${
                 i === index ? 'bg-active text-fg' : 'text-fg/90'
               }`}
             >
               <FileIcon name={basename(entry.path)} size={15} />
-              <span className="truncate">{basename(entry.path)}</span>
-              <span className="truncate text-xs text-muted">{dirname(entry.path)}</span>
+              <span className="min-w-0 shrink truncate">{basename(entry.path)}</span>
+              {dirname(entry.path) ? (
+                <span className="min-w-0 max-w-[60%] shrink-[999] truncate text-xs text-muted">
+                  {dirname(entry.path)}
+                </span>
+              ) : null}
               {roots.length > 1 ? (
                 <span className="ml-auto shrink-0 rounded-full bg-panel-alt px-1.5 text-2xs text-muted">
                   {entry.rootName}
