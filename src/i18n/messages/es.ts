@@ -717,6 +717,7 @@ export const es: Messages = {
   'search.results':
     '{matches} coincidencias · {count} archivo | {matches} coincidencias · {count} archivos',
   'search.truncated': 'truncado',
+  'search.matchTip': 'Línea {line} · {text}',
 
   'findbar.expandReplace': 'Mostrar reemplazo',
   'findbar.collapseReplace': 'Ocultar reemplazo',

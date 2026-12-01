@@ -707,6 +707,7 @@ export const ko: Messages = {
   'search.noResults': '일치하는 결과가 없습니다',
   'search.results': '{matches}개 결과 · {count}개 파일',
   'search.truncated': '잘림',
+  'search.matchTip': '{line}행 · {text}',
 
   'findbar.expandReplace': '바꾸기 열기',
   'findbar.collapseReplace': '바꾸기 닫기',

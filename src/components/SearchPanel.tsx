@@ -115,16 +115,6 @@ export function SearchPanel({ focusSeq }: { focusSeq: number }) {
     return `${root?.name ?? ''}/${scope.rel}`.replace(/\/$/, '')
   }, [scope, roots])
 
-  // One gutter for the whole list, wide enough for its longest line number. A fixed width clipped
-  // 5-digit numbers: they overflowed leftwards over the row padding and started at the panel edge.
-  const lineGutter = useMemo(() => {
-    let digits = 2
-    for (const file of results) {
-      for (const match of file.matches) digits = Math.max(digits, String(match.line).length)
-    }
-    return `max(28px, calc(${digits}ch + 4px))`
-  }, [results])
-
   return (
     <div className="flex h-full min-h-0 flex-col">
       <div className="shrink-0 px-2 pb-1.5 pt-1">
@@ -307,17 +297,13 @@ export function SearchPanel({ focusSeq }: { focusSeq: number }) {
                                 match.length,
                               )
                             }
-                            // The line number sits under the icon and the preview under the file name, so a
-                            // match is indented by its gutter only, never by a nested tree step. Not
-                            // selectable: a selected row paints over the highlight and hides the match.
-                            className="group flex h-[22px] cursor-pointer select-none items-center gap-2 px-2 text-xs row-hover"
+                            // The preview sits under the file icon, so a match is indented by one gutter
+                            // and never by a nested tree step. The line number moved into the hover tip:
+                            // a numeric column here cost width the preview needs and pushed it right.
+                            // Not selectable: a selected row paints over the highlight and hides the match.
+                            data-tip={t('search.matchTip', { line: match.line, text: match.preview })}
+                            className="group flex h-[22px] cursor-pointer select-none items-center gap-2 pl-8 pr-2 text-xs row-hover"
                           >
-                            <span
-                              style={{ width: lineGutter }}
-                              className="shrink-0 text-right text-2xs tabular-nums text-muted/60"
-                            >
-                              {match.line}
-                            </span>
                             <span className="min-w-0 flex-1 truncate text-muted">
                               {before}
                               <span

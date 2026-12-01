@@ -92,13 +92,20 @@ it('shows the file name first, its directory after it and the full path on hover
 
 it('renders every match as a sibling of the file row, not a nested level', () => {
   render(<SearchPanel focusSeq={0} />)
-  const line = screen.getByText('42')
-  expect(line.parentElement?.parentElement).toBe(fileRow()?.parentElement)
+  const preview = screen.getByText('search')
+  expect(preview.closest('[data-tip]')?.parentElement).toBe(fileRow()?.parentElement)
+})
+
+it('keeps the line number out of the row and puts it in the hover tip', () => {
+  render(<SearchPanel focusSeq={0} />)
+  expect(screen.queryByText('42')).toBeNull()
+  const tip = screen.getByText('search').closest('[data-tip]')?.getAttribute('data-tip')
+  expect(tip).toBe('Line 42 · const results = search()')
 })
 
 it('opens a match at its line and column', () => {
   render(<SearchPanel focusSeq={0} />)
-  fireEvent.click(screen.getByText('42'))
+  fireEvent.click(screen.getByText('search'))
   expect(openAt).toHaveBeenCalledWith('/repo', file.file, match.line, match.column, match.length)
 })
 
@@ -111,11 +118,4 @@ it('collapses a file from its header row', () => {
 it('keeps the match count at the end of the file row', () => {
   render(<SearchPanel focusSeq={0} />)
   expect(fileRow()?.lastElementChild?.textContent).toBe('1')
-})
-
-it('widens the line gutter so five-digit numbers stay inside the row', () => {
-  // A fixed gutter let long line numbers overflow leftwards over the row padding, onto the panel edge
-  useSearch.setState({ results: [{ file: file.file, matches: [{ ...match, line: 14119 }] }] })
-  render(<SearchPanel focusSeq={0} />)
-  expect(screen.getByText('14119').style.width).toContain('5ch')
 })

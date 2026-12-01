@@ -706,6 +706,7 @@ export const ja: Messages = {
   'search.noResults': '一致する結果がありません',
   'search.results': '{matches} 件 · {count} ファイル',
   'search.truncated': '打ち切り',
+  'search.matchTip': '{line} 行目 · {text}',
 
   'findbar.expandReplace': '置換を開く',
   'findbar.collapseReplace': '置換を閉じる',

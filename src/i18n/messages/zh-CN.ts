@@ -696,6 +696,7 @@ export const zhCN: Messages = {
   'search.noResults': '没有匹配结果',
   'search.results': '{matches} 个结果 · {count} 个文件',
   'search.truncated': '已截断',
+  'search.matchTip': '第 {line} 行 · {text}',
 
   'findbar.expandReplace': '展开替换',
   'findbar.collapseReplace': '收起替换',

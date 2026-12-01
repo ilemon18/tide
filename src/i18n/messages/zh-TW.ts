@@ -695,6 +695,7 @@ export const zhTW: Messages = {
   'search.noResults': '沒有符合的結果',
   'search.results': '{matches} 個結果 · {count} 個檔案',
   'search.truncated': '已截斷',
+  'search.matchTip': '第 {line} 行 · {text}',
 
   'findbar.expandReplace': '展開取代',
   'findbar.collapseReplace': '收合取代',

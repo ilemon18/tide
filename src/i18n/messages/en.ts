@@ -743,6 +743,7 @@ export const en = {
   'search.noResults': 'No matches',
   'search.results': '{matches} matches · {count} file | {matches} matches · {count} files',
   'search.truncated': 'truncated',
+  'search.matchTip': 'Line {line} · {text}',
 
   // ---------------------------------------------------------------- In-editor find
   'findbar.expandReplace': 'Show replace',
