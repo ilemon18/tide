@@ -1,16 +1,21 @@
 ---
-summary: Git tags and previews
+summary: Git actions, tags and previews
 scope:
   - .ai/git-tools.md
   - src/components/GitGraphView*.tsx
+  - src/components/GitActionsDialog*.tsx
   - src/components/GitTagsDialog*.tsx
   - src/components/GitCommitPicker*.tsx
   - src/components/GitStashBrowser*.tsx
   - src/components/GitPreviewSettings*.tsx
+  - src/lib/gitActions*.ts
+  - src/lib/gitActionDefaults.json
   - src/lib/gitPreview*.ts
   - src/lib/gitPreviewLimits.json
+  - src-tauri/src/commands/git_actions.rs
   - src-tauri/src/commands/git_tags.rs
 keywords:
+  - actions
   - tags
   - stash-preview
   - preview-limit
@@ -24,16 +29,26 @@ Graph/history and shared controls: [git-extensions.md](./git-extensions.md). Git
 
 Git extensions require the active project's valid working repository; never fall back to another project.
 Ordinary directories, bare repositories and invalid `.git` placeholders hide entries. Linked worktrees and
-unborn repositories remain supported. Native graph reads/history/tag/stash validate the working repository.
+unborn repositories remain supported. Native graph reads/history/tag/stash/action execution validate the working repository.
 An invalidated graph closes and releases reads. Native Git menu appears before Help
 only for the focused repository window.
 
 Toolbar groups: Commit; Pull/Push/Fetch; Branch/Stash/Reset/Refresh/Tag, with extra spacing between groups.
 Toolbar labels stay English: Commit, Pull, Push, Fetch, Branch, Stash, Reset, Refresh, Tag. Commit toggles the
-source-control sidebar; right controls are Tags and More. More owns remote browsing/settings/gitdir/
+source-control sidebar; right controls are Actions, Tags and More. More owns remote browsing/settings/gitdir/
 native terminal/recovery. Search stays fixed-width left and shows a clear button while nonempty; other filters align right. Graph entrances use accent.
 Commit Id is the eight-character displayed identifier; Copy SHA copies the full hash, Copy Commit Id the
 displayed prefix. Branch lists and the history branch filter offer name copying.
+
+## Actions
+
+Actions are global app configuration in `git-actions.json`, with bounded revision-checked atomic writes.
+First-use presets select Windows/macOS/Linux scripts; existing edits, deleted entries and empty lists remain
+user-owned. The menu loads config only when opened; the editor only changes names and multiline commands.
+Selecting an action shows one confirmation with its command. After confirmation, the existing task process
+manager runs it without task history, success output or status UI. Only failures open the copyable, redacted
+Git error dialog; captured failure output is capped at 64 KiB. The task lifecycle reaps child processes on
+workspace/window cleanup and the Git mutation lock remains held until exit.
 
 ## Tags and stash
 

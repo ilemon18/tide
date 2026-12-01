@@ -79,7 +79,9 @@ verification.
   staged/dirty lockouts, the unsaved marker and worktree save with diff-epoch refresh.
   `Dialogs.test.tsx` guards the three-way unsaved choice.
 - `Picker.test.tsx` guards outside-click dismissal inside event-blocking modals, trigger toggles and virtual
-  lists. `gitPreview.test.ts` guards UTF-8/line limits and developer defaults. Native `git_tags` tests guard
+  lists. `gitPreview.test.ts` guards UTF-8/line limits and developer defaults. `gitActions.test.ts` and
+  `GitActionsDialog.test.tsx` guard single-confirm quiet execution and an editor without run history. Native
+  `git_actions` tests guard platform defaults, preserved edits and bounded quiet output; native `git_tags` tests guard
   stale tag deletion and local tag retention after push failure. `tasks.test.ts` guards native-exit
   acknowledgement before releasing task state.
 - `gitLocale.test.ts`/`GitSettings.test.tsx` guard the independent English-default Git language selector and lazy Russian/French catalogs; settings migration tests preserve or repair the stored locale. `ActivityBar.test.tsx`/`tabs.test.ts` guard graph opening and restoration of the latest ordinary project file while skipping comparison tabs.

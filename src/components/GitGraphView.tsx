@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { api, errorCode, errorText, type GitGraphCommit, type GitGraphDetail, type GitGraphPage, type GitGraphRef, type GitFile } from '../lib/ipc'
+import { api, errorCode, errorText, type GitGraphCommit, type GitGraphDetail, type GitGraphPage, type GitGraphRef, type GitFile, type GitActions } from '../lib/ipc'
 import { useT, currentLocale } from '../i18n'
 import { useGit } from '../store/git'
 import { useTabs } from '../store/tabs'
@@ -15,8 +15,10 @@ import { GitGraphFiles } from './GitGraphFiles'
 import { useSettings } from '../store/settings'
 import { GitRepositoryDialog } from './GitRepositoryDialog'
 import { GitTagsDialog } from './GitTagsDialog'
+import { GitActionsDialog } from './GitActionsDialog'
 import { GitDialogs, type GitDialog } from './GitDialogs'
 import { GitSettings } from './GitSettings'
+import { runGitAction } from '../lib/gitActions'
 import { GitAvatar } from './GitAvatar'
 import { gitCommitDay } from '../lib/gitGraphFiles'
 import { type GraphLayoutRow } from '../lib/gitGraphLayout'
@@ -66,6 +68,7 @@ export function GitGraphView({ root }: { root: string }) {
   const [repositoryDialog, setRepositoryDialog] = useState<'push' | 'branches' | null>(null)
   const [workflowDialog, setWorkflowDialog] = useState<GitDialog | null>(null)
   const [settingsOpen, setSettingsOpen] = useState(false)
+  const [actions, setActions] = useState<GitActions | null>(null), [actionsMenu, setActionsMenu] = useState<{ x: number; y: number } | null>(null), [actionsDialog, setActionsDialog] = useState(false)
   const [tagsDialog, setTagsDialog] = useState<{ browse: boolean; target?: string } | null>(null)
   const [fileMode, setFileMode] = useState<'list' | 'tree'>(saved?.fileMode ?? 'list')
   const [toolsMenu, setToolsMenu] = useState<{ x: number; y: number } | null>(null)
@@ -256,6 +259,7 @@ export function GitGraphView({ root }: { root: string }) {
         { label: t('git.graph.tagLabel'), icon: 'git-tag' as const, disabled: Boolean(busy || !metadata?.head), run: () => setTagsDialog({ browse: false }) },
       ].map((action, index) => <button key={action.label} className={`flex h-11 min-w-12 shrink-0 flex-col items-center justify-center gap-1 rounded px-1 hover:bg-hover hover:text-fg disabled:opacity-40 ${index === 1 || index === 4 ? 'ml-4' : ''} ${index === 0 && commitOpen ? 'bg-row-selected text-fg' : 'text-muted'}`} aria-pressed={index === 0 ? commitOpen : undefined} aria-label={action.label} data-tip={action.label} disabled={action.disabled} onClick={action.run}><Icon name={action.icon} size={22} /><span className="text-2xs leading-none">{action.label}</span></button>)}
       <div className="ml-auto flex shrink-0 items-center gap-0.5">
+        <button className="flex h-7 shrink-0 items-center gap-1 rounded px-2 text-xs text-muted hover:bg-hover hover:text-fg disabled:opacity-40" aria-label={t('git.actions.title')} onClick={event => { const rect = event.currentTarget.getBoundingClientRect(); void (actions ? Promise.resolve(actions) : api.gitActions()).then(config => { setActions(config); setActionsMenu({ x: rect.left, y: rect.bottom + 4 }) }).catch(error => reportGitError(error, root, t('git.actions.title'))) }}><Icon name="play" size={13} />{t('git.actions.title')}<Icon name="chevron-down" size={10} /></button>
         <button className={iconButton} aria-label={t('git.tags.title')} data-tip={t('git.tags.title')} onClick={() => setTagsDialog({ browse: true })}><Icon name="git-tag" size={15} /></button>
         <button className={iconButton} aria-label={t('git.graph.tools')} data-tip={t('git.graph.tools')} onClick={event => { const rect = event.currentTarget.getBoundingClientRect(); setToolsMenu({ x: rect.right, y: rect.bottom + 4 }) }}><Icon name="more" size={14} /></button>
       </div>
@@ -324,6 +328,8 @@ export function GitGraphView({ root }: { root: string }) {
     {extraRefs && refs.has(extraRefs.sha) ? <ContextMenu x={extraRefs.x} y={extraRefs.y} maxHeight={300} items={refs.get(extraRefs.sha)!.map(ref => ({ label: t('git.graph.copyRef', { name: ref.name }), onClick: () => void copyText(ref.name, ref.name) }))} onClose={() => setExtraRefs(null)} /> : null}
     {toolsMenu ? <ContextMenu x={toolsMenu.x} y={toolsMenu.y} items={[{ label: t('git.openRemote'), onClick: () => void projectTool('remote') }, { label: t('git.settings.title'), onClick: () => setSettingsOpen(true) }, { type: 'separator' }, { label: t('git.graph.openGitFolder'), onClick: () => void projectTool('folder') }, { label: t('git.graph.openGitTerminal'), onClick: () => void projectTool('terminal') }, { type: 'separator' }, { label: t('git.graph.resetPrimary'), danger: true, disabled: Boolean(busy), onClick: () => void resetPrimary() }]} onClose={() => setToolsMenu(null)} /> : null}
     {menu ? <ContextMenu x={menu.x} y={menu.y} items={menuItems} onClose={() => setMenu(null)} /> : null}
+    {actionsMenu && actions ? <ContextMenu {...actionsMenu} items={[...actions.actions.map(action => ({ label: action.name, disabled: Boolean(busy), onClick: () => { void runGitAction(root, action) } })), { type: 'separator' }, { label: t('git.actions.edit'), onClick: () => setActionsDialog(true) }]} onClose={() => setActionsMenu(null)} /> : null}
+    {actionsDialog && actions ? <GitActionsDialog root={root} config={actions} onSaved={setActions} onClose={() => setActionsDialog(false)} /> : null}
     {tagsDialog && metadata ? <GitTagsDialog root={root} head={metadata.head} initialTarget={tagsDialog.target} browse={tagsDialog.browse} onClose={() => setTagsDialog(null)} onChanged={() => setReload(value => value + 1)} /> : null}
     {repositoryDialog ? <GitRepositoryDialog root={root} mode={repositoryDialog} onClose={() => setRepositoryDialog(null)} onChanged={() => setReload(value => value + 1)} /> : null}
     {workflowDialog ? <GitDialogs dialog={workflowDialog} onClose={() => setWorkflowDialog(null)} /> : null}

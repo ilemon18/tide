@@ -382,6 +382,8 @@ fn main() {
             commands::git_graph_actions::git_rebase_plan,
             commands::git_graph_actions::git_rebase_message,
             commands::git_graph_actions::git_execute_rebase,
+            commands::git_actions::git_actions,
+            commands::git_actions::git_save_actions,
             commands::git_lines::git_apply_lines,
             commands::git_environment::git_global_options,
             commands::git_environment::git_global_configuration,

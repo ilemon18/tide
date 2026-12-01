@@ -62,7 +62,7 @@ Click reads; double-click confirms local-branch checkout at that SHA (current pr
 
 Interactive previews allow dirty worktrees; execution preflights. Original SHA/parents validate plans. Moves stay in linear segments; helper checks actual merge-control segments. Todo subjects stay Git-generated. Rebase-merges preserves structure; merge entries allow edit/reword. Invalid moves fail. Reword loads bounded complete bodies/footers; squash keeps Git's combined message. Continue reuses editor; finish/abort removes plan/marker. Escape closes message editor first.
 
-Toolbar/tags/stash previews and repository boundaries: [Git tools](./git-tools.md).
+Toolbar/actions/tags/stash previews and repository boundaries: [Git tools](./git-tools.md).
 Push selects remote/branches/destinations/tracking/tags/leased force; drafts seed with the resolved remote,
 and switching remote keeps selections plus edited destinations/tracking while untouched rows recompute.
 Branch has create/delete tabs without specified-commit controls. Snapshot reads bound refs; lists virtualize. Batch deletion preflights all refs

@@ -16,6 +16,7 @@ use crate::state::{assert_inside, resolve_in_root, AppState};
 
 const CONFIG_LIMIT: u64 = 256 * 1024;
 const MAX_RUNNING_TASKS: usize = 8;
+const QUIET_OUTPUT_LIMIT: usize = 64 * 1024;
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -107,6 +108,20 @@ struct TaskExitEvent {
     id: String,
     code: Option<i32>,
     success: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    output: Option<String>,
+}
+
+fn append_quiet_output(output: &Arc<Mutex<String>>, data: &str) {
+    let mut output = output.lock();
+    output.push_str(data);
+    if output.len() > QUIET_OUTPUT_LIMIT {
+        let mut trim = output.len() - QUIET_OUTPUT_LIMIT;
+        while !output.is_char_boundary(trim) {
+            trim += 1;
+        }
+        output.drain(..trim);
+    }
 }
 
 // Preserve UTF-8 characters split between pipe reads; only genuinely invalid bytes are replaced.
@@ -156,9 +171,14 @@ fn emit_reader(
     owner: String,
     id: String,
     reader: impl Read + Send + 'static,
+    quiet_output: Option<Arc<Mutex<String>>>,
 ) -> JoinHandle<()> {
     std::thread::spawn(move || {
         read_output(reader, |data| {
+            if let Some(output) = quiet_output.as_ref() {
+                append_quiet_output(output, &data);
+                return;
+            }
             let _ = app.emit_to(
                 owner.as_str(),
                 "task:data",
@@ -471,10 +491,15 @@ pub fn task_run(
     id: String,
     command: String,
     cwd: String,
+    git_action: Option<bool>,
+    quiet: Option<bool>,
 ) -> AppResult<()> {
     // Close/release takes this same lock after revoking the grant, so a concurrent start is also reaped.
     let mut running = state.tasks.lock();
     let root_path = state.authorize(&root)?;
+    if git_action.unwrap_or(false) {
+        super::git::require_work_repo(&root_path.to_string_lossy())?;
+    }
     if state.owner_window_of(&root_path).as_deref() != Some(window.label()) {
         return Err(AppError::c("workspace.notAuthorized"));
     }
@@ -517,6 +542,7 @@ pub fn task_run(
     let stdout = child.stdout.take();
     let stderr = child.stderr.take();
     let owner = window.label().to_owned();
+    let quiet_output = quiet.unwrap_or(false).then(|| Arc::new(Mutex::new(String::new())));
     let task = Arc::new(TaskProcess {
         _script: script,
         child: Mutex::new(child),
@@ -528,10 +554,10 @@ pub fn task_run(
     drop(running);
     let mut readers = Vec::new();
     if let Some(reader) = stdout {
-        readers.push(emit_reader(app.clone(), owner.clone(), id.clone(), reader));
+        readers.push(emit_reader(app.clone(), owner.clone(), id.clone(), reader, quiet_output.clone()));
     }
     if let Some(reader) = stderr {
-        readers.push(emit_reader(app.clone(), owner.clone(), id.clone(), reader));
+        readers.push(emit_reader(app.clone(), owner.clone(), id.clone(), reader, quiet_output.clone()));
     }
     std::thread::spawn(move || {
         let status = loop {
@@ -552,11 +578,16 @@ pub fn task_run(
         }
         let code = status.as_ref().and_then(std::process::ExitStatus::code);
         let success = status.map(|value| value.success()).unwrap_or(false);
+        let output = if success {
+            None
+        } else {
+            quiet_output.map(|output| output.lock().clone())
+        };
         app.state::<AppState>().tasks.lock().remove(&id);
         let _ = app.emit_to(
             owner.as_str(),
             "task:exit",
-            TaskExitEvent { id, code, success },
+            TaskExitEvent { id, code, success, output },
         );
     });
     Ok(())
@@ -584,6 +615,16 @@ mod tests {
     use std::time::Instant;
 
     static NEXT_DIR: AtomicU64 = AtomicU64::new(1);
+
+    #[test]
+    fn quiet_output_keeps_a_bounded_utf8_tail() {
+        let output = Arc::new(Mutex::new(String::new()));
+        append_quiet_output(&output, &"a".repeat(QUIET_OUTPUT_LIMIT));
+        append_quiet_output(&output, "你好");
+        let output = output.lock();
+        assert!(output.len() <= QUIET_OUTPUT_LIMIT);
+        assert!(output.ends_with("你好"));
+    }
     struct TestDir(PathBuf);
     impl TestDir {
         fn new() -> Self {

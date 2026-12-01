@@ -37,6 +37,8 @@ definitions, live output, execution state and parsed Problems; `problemParser.ts
   drain readers before exit. Waiting never holds the child mutex while the process runs. Stop/cleanup reaps
   the process tree once. Native concurrency/config limits belong to `commands/tasks.rs`; output/history/
   Problems limits belong to `lib/memoryBudget.ts` and shrink in lightweight mode. Output is not persisted.
+- Git Actions use this lifecycle with quiet capture: they require a standard working repository, keep output
+  out of task events/history and return only a bounded 64 KiB failure tail for the Git error dialog.
 - Windows multiline task commands use temporary UTF-8 batch files, removed after process cleanup; `%%i`
   retains batch semantics, and names come from `agent::uuid_v4()` so no `uuid` dependency is required. Unix
   uses `/bin/sh -c`.
