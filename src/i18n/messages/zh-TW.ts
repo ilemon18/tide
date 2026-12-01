@@ -1244,6 +1244,8 @@ export const zhTW: Messages = {
   'agent.plan.resolved': "已選擇計畫操作",
   'agent.plan.instructions': "補充要求（選填）",
   'agent.plan.pendingHint': '先選擇計畫操作',
+  'agent.plan.continuePlaceholder': '輸入內容繼續規劃',
+  'agent.plan.continueAction': '繼續規劃',
 
   'activity.tasksTip': '工作與問題',
   'sidebar.tasks': '工作',

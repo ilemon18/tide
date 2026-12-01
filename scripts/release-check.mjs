@@ -520,8 +520,7 @@ function checkWorkflows() {
   ])
 
   checkWorkflowPatterns(WORKFLOW_CI, ciCode, [
-    [/tags:\s*\["v\*"\]/, 'v* tag trigger', 'CI must run for release tags'],
-    [/pull_request:/, 'pull_request trigger', 'restore pull request checks'],
+    [/workflow_dispatch:/, 'workflow_dispatch trigger', 'restore manual dispatch'],
     [/pnpm check\b/, 'pnpm check', 'restore the frontend guard step'],
     [/pnpm build\b/, 'pnpm build', 'restore the frontend build step'],
     [/cargo test\b/, 'cargo test', 'restore the Rust test step'],
@@ -557,9 +556,6 @@ function checkWorkflows() {
     }
   }
 
-  if (!/^\s+branches:\s*\[?['"]?main/m.test(ciCode)) {
-    warn('ci.yml does not run on main pushes', 'consider adding branches: [main] under push; this check does not change workflows')
-  }
   if (!/cargo test/.test(releaseCode)) {
     warn('release.yml does not run cargo test; ci.yml does', 'the preflight runs cargo test locally; gate the release on CI if you want it enforced')
   }

@@ -55,6 +55,8 @@ type Props = {
   pendingQuestion?: boolean
   /** A completed plan needs an explicit next action before sending or draining the queue. */
   pendingPlan?: boolean
+  /** The loaded plan card can be continued with the composer draft. */
+  canContinuePlan?: boolean
   /** The current agent is missing: keep the agent picker usable so the user can switch */
   blocked?: boolean
   /** Bumped when the panel opens or the active chat changes: the textarea takes focus */
@@ -146,6 +148,7 @@ export function AgentComposer({
   disabled,
   pendingQuestion,
   pendingPlan,
+  canContinuePlan,
   blocked,
   autoFocusKey,
   showAgentPicker = true,
@@ -361,22 +364,26 @@ export function AgentComposer({
     }
   }, [showPopup, popupBoundaryRef, outlined, draft, mentions, attachments, skills, command, effectiveComposerHeight, maxComposerHeight])
 
-  // `/plan` typed without committing the chip still counts as a command, not as text
+  // `/plan` typed without committing the chip still counts as a command, not as text.
+  // A pending plan may only send when the loaded card can be continued and the draft has real content.
   const pending = normalizeAgentDraft({ text: draft, mentions, command, skills })
+  const hasContent =
+    Boolean(pending.text.trim()) ||
+    (pending.skills?.length ?? 0) > 0 ||
+    (pending.attachments?.length ?? 0) > 0
   const canSend =
-    (Boolean(pending.text.trim()) || pending.command === 'plan' ||
-      (pending.skills?.length ?? 0) > 0 || (pending.attachments?.length ?? 0) > 0) &&
+    (hasContent || (!pendingPlan && pending.command === 'plan')) &&
     Boolean(root) &&
     Boolean(provider) &&
     !disabled &&
     !blocked &&
     !pendingQuestion &&
-    !pendingPlan
+    (!pendingPlan || canContinuePlan === true)
 
   const sendTip = pendingQuestion
     ? t('agent.question.pendingHint')
     : pendingPlan
-      ? t('agent.plan.pendingHint')
+      ? t(canContinuePlan ? 'agent.plan.continueAction' : 'agent.plan.pendingHint')
       : running
         ? t('agent.queue.send')
         : t('agent.send')
@@ -515,7 +522,7 @@ export function AgentComposer({
               : pendingQuestion
                 ? t('agent.question.pendingHint')
                 : pendingPlan
-                  ? t('agent.plan.pendingHint')
+                  ? t(canContinuePlan ? 'agent.plan.continuePlaceholder' : 'agent.plan.pendingHint')
                   : t('agent.composer.placeholder')
           }
           onChange={(e) => {

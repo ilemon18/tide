@@ -561,6 +561,7 @@ export function AgentChat({ chatId, visible = true }: { chatId: string; visible?
               blocked={providerMissing || !!interjecting}
               pendingQuestion={pendingQuestion !== null || page?.hasPendingQuestion}
               pendingPlan={pendingPlan !== null || page?.hasUnhandledPlanAction}
+              canContinuePlan={pendingPlan !== null && pendingPlan.item.actionState !== 'launching' && !running}
               autoFocusKey={`${chatId}:${focusRequest}`}
               onDraft={(text) => useAgent.getState().setChatDraft(chatId, { text })}
               onMentions={(mentions) => useAgent.getState().setChatDraft(chatId, { mentions })}
@@ -572,6 +573,12 @@ export function AgentChat({ chatId, visible = true }: { chatId: string; visible?
               onEffort={(effort) => useAgent.getState().setChatOptions(chatId, { effort })}
               onStop={() => void useAgent.getState().stop(chatId)}
               onSend={() => {
+                if (pendingPlan) {
+                  if (!draft.text.trim() && !(draft.skills ?? []).length && !(draft.attachments ?? []).length) return
+                  resumeFollowing()
+                  void useAgent.getState().continuePlan(chatId, pendingPlan.item.id, draft)
+                  return
+                }
                 if (!draft.text.trim() && !(draft.skills ?? []).length && !(draft.attachments ?? []).length && draft.command !== 'plan') return
                 resumeFollowing()
                 void useAgent.getState().sendMessage(chatId, draft)

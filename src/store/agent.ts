@@ -305,7 +305,9 @@ type AgentStore = {
   loadSkills: (root: string) => Promise<void>
   sendMessage: (chatId: string, draft: AgentDraft) => Promise<void>
   answerQuestion: (chatId: string, itemId: string, answer: string) => Promise<boolean>
-  resolvePlanAction: (chatId: string, itemId: string, action: AgentPlanAction, instructions?: string) => Promise<boolean>
+  resolvePlanAction: (chatId: string, itemId: string, action: AgentPlanAction, instructions?: string, draft?: AgentDraft) => Promise<boolean>
+  /** Continue a pending plan with the composer draft as the next read-only planning turn. */
+  continuePlan: (chatId: string, itemId: string, draft: AgentDraft) => Promise<boolean>
   removeQueued: (chatId: string, id: string) => void
   editQueued: (chatId: string, id: string) => boolean
   interjectQueued: (chatId: string, id: string) => Promise<boolean>
@@ -595,6 +597,10 @@ export function findPendingQuestion(messages: AgentMessage[]): PendingQuestion |
 }
 
 export type PendingPlanAction = { message: AgentMessage; item: AgentItem }
+
+function hasDraftContent(draft: AgentDraft) {
+  return Boolean(draft.text.trim() || (draft.skills?.length ?? 0) > 0 || (draft.attachments?.length ?? 0) > 0)
+}
 
 /** Find unresolved plan action in the transcript. */
 export function findPendingPlanAction(messages: AgentMessage[]): PendingPlanAction | null {
@@ -1624,7 +1630,7 @@ export const useAgent = create<AgentStore>((set, get) => {
       return false
     },
 
-    resolvePlanAction: async (chatId, itemId, action, instructions = '') => {
+    resolvePlanAction: async (chatId, itemId, action, instructions = '', draft) => {
       if (!['implement-current', 'implement-fresh', 'continue-planning'].includes(action)) return false
       const chat = get().chats[chatId]
       if (!chat || get().deletingChats[chatId] || chat.status === 'running' || get().pageLoading[chatId] || !useSettings.getState().agentEnabled) return false
@@ -1669,12 +1675,25 @@ export const useAgent = create<AgentStore>((set, get) => {
         await updateCard(true, 'launching')
         if (action === 'continue-planning') {
           const current = get().chats[chatId]
-          set({ chats: { ...get().chats, [chatId]: { ...current, planning: true, permissionMode: 'read-only' } },
-            focusRequests: { ...get().focusRequests, [chatId]: (get().focusRequests[chatId] ?? 0) + 1 } })
-          get().setChatDraft(chatId, { text: instructions.trim() || get().chatDrafts[chatId]?.text || '', command: undefined })
-          await updateCard(true, 'completed')
+          set({ chats: { ...get().chats, [chatId]: { ...current, planning: true, permissionMode: 'read-only' } } })
+          const nextDraft: AgentDraft | undefined = draft ?? (instructions.trim()
+            ? { text: instructions.trim(), mentions: [] }
+            : undefined)
+          if (!nextDraft || !hasDraftContent(nextDraft)) {
+            set({ focusRequests: { ...get().focusRequests, [chatId]: (get().focusRequests[chatId] ?? 0) + 1 } })
+            get().setChatDraft(chatId, { text: instructions.trim() || get().chatDrafts[chatId]?.text || '', command: undefined })
+            await updateCard(true, 'completed')
+            await queueChatSave(chatId, get().chats[chatId])
+            return true
+          }
+          // Only a draft that came from the composer may be consumed or restored. A card button with
+          // its own instructions must leave any unrelated bottom draft untouched.
+          const composerDraft = draft ? get().chatDrafts[chatId] : undefined
+          const accepted = await runTurn(chatId, { ...nextDraft, command: 'plan' }, true, composerDraft, true)
+          await updateCard(accepted, accepted ? 'completed' : 'failed')
           await queueChatSave(chatId, get().chats[chatId])
-          return true
+          if (accepted && get().chats[chatId]?.status === 'idle') drainQueue(chatId)
+          return accepted
         }
         if (action === 'implement-fresh') {
           const reset = await get().resetChat(chatId)
@@ -1707,6 +1726,9 @@ export const useAgent = create<AgentStore>((set, get) => {
         planActionLocks.delete(lockKey)
       }
     },
+
+    continuePlan: async (chatId, itemId, draft) =>
+      get().resolvePlanAction(chatId, itemId, 'continue-planning', draft.text, draft),
 
     markTurnChangesReverted: (chatId, messageId) => {
       patchMessageChanges(chatId, messageId, { revertedAt: Date.now() })

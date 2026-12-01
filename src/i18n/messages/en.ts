@@ -1345,6 +1345,8 @@ export const en = {
 
   'agent.plan.instructions': "Additional instructions (optional)",
   'agent.plan.pendingHint': 'Choose a plan action first',
+  'agent.plan.continuePlaceholder': 'Type to continue planning',
+  'agent.plan.continueAction': 'Continue planning',
 
   // Configuration transfer, release history and terminal tab actions.
   "settings.section.config.label": "Configuration export",

@@ -11,7 +11,7 @@ const mocks = vi.hoisted(() => ({
   confirm: vi.fn(),
   autoUpdate: false,
   saveAll: vi.fn(),
-  flush: vi.fn(),
+  flushAsync: vi.fn(),
   flushEditorSession: vi.fn(),
   unlisten: vi.fn(),
   tabs: [] as Tab[],
@@ -36,7 +36,7 @@ vi.mock('../store/tabs', () => ({
   useTabs: { getState: () => ({ saveAll: mocks.saveAll, tabs: mocks.tabs }) },
 }))
 vi.mock('../store/settings', () => ({
-  useSettings: { getState: () => ({ flush: mocks.flush, autoUpdate: mocks.autoUpdate }) },
+  useSettings: { getState: () => ({ flushAsync: mocks.flushAsync, autoUpdate: mocks.autoUpdate }) },
 }))
 vi.mock('../lib/editorSession', () => ({
   flushEditorSession: mocks.flushEditorSession,
@@ -90,7 +90,7 @@ beforeEach(() => {
   mocks.confirm.mockReset().mockResolvedValue(false)
   mocks.autoUpdate = false
   mocks.saveAll.mockReset().mockResolvedValue(undefined)
-  mocks.flush.mockReset()
+  mocks.flushAsync.mockReset().mockResolvedValue(undefined)
   mocks.flushEditorSession.mockReset()
 })
 
@@ -122,7 +122,7 @@ it('downloads a known update without installing until the user chooses install',
     availableInfo.checksum,
   )
   expect(mocks.unlisten).toHaveBeenCalledOnce()
-  expect(mocks.flush).not.toHaveBeenCalled()
+  expect(mocks.flushAsync).not.toHaveBeenCalled()
   expect(mocks.flushEditorSession).not.toHaveBeenCalled()
   expect(mocks.saveAll).not.toHaveBeenCalled()
   expect(mocks.install).not.toHaveBeenCalled()
@@ -130,10 +130,35 @@ it('downloads a known update without installing until the user chooses install',
   expect(useUpdate.getState().percent).toBe(100)
 
   await useUpdate.getState().install()
-  expect(mocks.flush).toHaveBeenCalledOnce()
+  expect(mocks.flushAsync).toHaveBeenCalledOnce()
   expect(mocks.flushEditorSession).toHaveBeenCalledOnce()
   expect(mocks.saveAll).toHaveBeenCalledOnce()
   expect(mocks.install).toHaveBeenCalledWith(availableInfo.latest)
+})
+
+it('waits for the settings write chain before installing', async () => {
+  useUpdate.setState({ status: 'ready', info: availableInfo })
+  let finish!: () => void
+  mocks.flushAsync.mockImplementationOnce(() => new Promise<void>(resolve => { finish = resolve }))
+
+  const installing = useUpdate.getState().install()
+  expect(mocks.flushAsync).toHaveBeenCalledOnce()
+  expect(mocks.install).not.toHaveBeenCalled()
+
+  finish()
+  await installing
+  expect(mocks.install).toHaveBeenCalledOnce()
+})
+
+it('keeps the current app when the settings write chain fails', async () => {
+  useUpdate.setState({ status: 'ready', info: availableInfo })
+  mocks.flushAsync.mockRejectedValueOnce(new Error('settings'))
+
+  await useUpdate.getState().install()
+
+  expect(mocks.install).not.toHaveBeenCalled()
+  expect(useUpdate.getState().status).toBe('error')
+  expect(useUpdate.getState().error).toBe('Error: settings')
 })
 
 it('leaves a background download ready without prompting, then installs on the explicit action', async () => {

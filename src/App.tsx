@@ -271,8 +271,9 @@ export function App() {
   useEffect(() => {
     let unlisten: (() => void) | null = null
     void onUpdateFlush(() => {
-      // Same flush as a normal quit: settings (400ms debounced) + editor session + unsaved edits
-      void flushBeforeInstall()
+      // Same flush as a normal quit: settings (400ms debounced) + editor session + unsaved edits.
+      // A failed settings write must not become an unhandled rejection in secondary windows.
+      void flushBeforeInstall().catch(error => console.error('保存更新前数据失败', errorText(error)))
     })
       .then((fn) => {
         unlisten = fn

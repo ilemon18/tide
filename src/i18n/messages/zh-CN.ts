@@ -1273,6 +1273,8 @@ export const zhCN: Messages = {
 
   'agent.plan.instructions': "补充要求（可选）",
   'agent.plan.pendingHint': '先选择计划操作',
+  'agent.plan.continuePlaceholder': '输入内容继续规划',
+  'agent.plan.continueAction': '继续规划',
 
   // Configuration transfer, release history and terminal tab actions.
   "settings.section.config.label": "配置导出",

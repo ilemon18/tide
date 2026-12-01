@@ -216,6 +216,24 @@ describe('Go Live preference', () => {
     useSettings.getState().applyExternal({ ...DEFAULT_SETTINGS, goLiveEnabled: false })
     expect(useSettings.getState()).toMatchObject({ goLiveEnabled: false, sidebarWidth: 345 })
   })
+
+  it('keeps an explicitly disabled Go Live through a schema upgrade', async () => {
+    vi.mocked(api.loadSettings).mockResolvedValue({
+      ...DEFAULT_SETTINGS,
+      schemaVersion: 23,
+      goLiveEnabled: false,
+    })
+    await useSettings.getState().load()
+    expect(useSettings.getState()).toMatchObject({
+      goLiveEnabled: false,
+      schemaVersion: SETTINGS_SCHEMA_VERSION,
+    })
+    await vi.advanceTimersByTimeAsync(400)
+    expect(api.saveSettings).toHaveBeenLastCalledWith(expect.objectContaining({
+      goLiveEnabled: false,
+      schemaVersion: SETTINGS_SCHEMA_VERSION,
+    }))
+  })
 })
 
 describe('Agent preference persistence', () => {

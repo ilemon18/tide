@@ -1106,14 +1106,41 @@ describe('plan completion and actions', () => {
     expect(useAgent.getState().chats['chat-test'].sessionId).toBeNull()
   })
 
-  it('continues planning by focusing a draft without launching another turn', async () => {
+  it('continues planning by focusing an empty draft without launching another turn', async () => {
     await startPlanning(); streamPlan(); finishTurn()
     const id = pendingPlan()!.item.id
-    expect(await useAgent.getState().resolvePlanAction('chat-test', id, 'continue-planning', 'Cover failures')).toBe(true)
+    expect(await useAgent.getState().resolvePlanAction('chat-test', id, 'continue-planning')).toBe(true)
     expect(api.agentSend).toHaveBeenCalledTimes(1)
-    expect(useAgent.getState().chatDrafts['chat-test'].text).toBe('Cover failures')
+    expect(useAgent.getState().chatDrafts['chat-test'].text).toBe('')
     expect(useAgent.getState().focusRequests['chat-test']).toBe(1)
     expect(useAgent.getState().chats['chat-test']).toMatchObject({ permissionMode: 'read-only', planning: true })
+  })
+
+  it('launches a read-only follow-up from the composer continuation', async () => {
+    await startPlanning(); streamPlan(); finishTurn()
+    const id = pendingPlan()!.item.id
+    const draft = { text: 'Cover failures', mentions: [] }
+    useAgent.getState().setChatDraft('chat-test', draft)
+    expect(await useAgent.getState().continuePlan('chat-test', id, draft)).toBe(true)
+    expect(api.agentSend).toHaveBeenLastCalledWith(expect.objectContaining({
+      readOnly: true,
+      prompt: expect.stringContaining('<plan>\nCover failures'),
+    }))
+    expect(pendingPlan()).toBeNull()
+    expect(useAgent.getState().chatDrafts['chat-test']).toEqual({ text: '', mentions: [] })
+    expect(useAgent.getState().chats['chat-test']).toMatchObject({ permissionMode: 'read-only', planning: true })
+  })
+
+  it('restores the plan card and composer draft when the continuation launch fails', async () => {
+    await startPlanning(); streamPlan(); finishTurn()
+    const id = pendingPlan()!.item.id
+    const draft = { text: 'Cover failures', mentions: [] }
+    useAgent.getState().setChatDraft('chat-test', draft)
+    vi.mocked(api.agentSend).mockRejectedValueOnce(new Error('start failed'))
+    expect(await useAgent.getState().continuePlan('chat-test', id, draft)).toBe(false)
+    expect(pendingPlan()?.item.id).toBe(id)
+    expect(useAgent.getState().chatDrafts['chat-test'].text).toBe('Cover failures')
+    expect(useAgent.getState().chats['chat-test']).toMatchObject({ planning: true })
   })
 
   it('restores the pending card and queue guard when launching execution fails, then permits retry', async () => {
@@ -1150,7 +1177,6 @@ describe('plan completion and actions', () => {
     finishTurn()
     const oldId = pendingPlan()!.item.id
     await useAgent.getState().resolvePlanAction('chat-test', oldId, 'continue-planning', 'Cover failures')
-    await useAgent.getState().sendMessage('chat-test', useAgent.getState().chatDrafts['chat-test'])
     streamPlan('Updated plan covering failures.')
     finishTurn()
     expect(pendingPlan()?.item.id).not.toBe(oldId)

@@ -1294,6 +1294,8 @@ export const ja: Messages = {
   'agent.plan.resolved': "計画の操作を選択済み",
   'agent.plan.instructions': "追加の指示（任意）",
   'agent.plan.pendingHint': '先に計画の操作を選択',
+  'agent.plan.continuePlaceholder': '入力して計画を続ける',
+  'agent.plan.continueAction': '計画を続ける',
 
   // Configuration transfer, release history and terminal tab actions.
   "settings.section.config.label": "設定のエクスポート",

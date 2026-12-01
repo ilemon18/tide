@@ -1268,6 +1268,8 @@ export const ko: Messages = {
   'agent.plan.resolved': "계획 작업 선택됨",
   'agent.plan.instructions': "추가 요청 사항 (선택)",
   'agent.plan.pendingHint': '먼저 계획 작업을 선택하세요',
+  'agent.plan.continuePlaceholder': '입력하여 계획 계속하기',
+  'agent.plan.continueAction': '계획 계속하기',
 
   'activity.tasksTip': '작업 및 문제',
   'sidebar.tasks': '작업',

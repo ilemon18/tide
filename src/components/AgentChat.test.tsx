@@ -10,7 +10,7 @@ const { state, initialChat, actions, settings } = vi.hoisted(() => {
     status: 'running', sessionId: null, error: null, createdAt: 0, updatedAt: 0,
     messages: [{ id: 'reply', role: 'assistant', at: 0, items: [{ id: 'text', type: 'text', text: 'Latest output' }] }],
   }
-  const actions = { stop: vi.fn(), markChatFocused: vi.fn(), loadProviders: vi.fn(), loadCatalog: vi.fn(), loadPage: vi.fn(), loadHistory: vi.fn(), clearHistory: vi.fn(), deleteChat: vi.fn().mockResolvedValue(true), resumeChat: vi.fn().mockResolvedValue(true), loadChat: vi.fn().mockResolvedValue(undefined), openChatTab: vi.fn(), sendMessage: vi.fn(), interjectQueued: vi.fn(), removeQueued: vi.fn(), editQueued: vi.fn().mockReturnValue(true) }
+  const actions = { stop: vi.fn(), markChatFocused: vi.fn(), loadProviders: vi.fn(), loadCatalog: vi.fn(), loadPage: vi.fn(), loadHistory: vi.fn(), clearHistory: vi.fn(), deleteChat: vi.fn().mockResolvedValue(true), resumeChat: vi.fn().mockResolvedValue(true), loadChat: vi.fn().mockResolvedValue(undefined), openChatTab: vi.fn(), sendMessage: vi.fn(), continuePlan: vi.fn(), interjectQueued: vi.fn(), removeQueued: vi.fn(), editQueued: vi.fn().mockReturnValue(true) }
   const settings = { agentEnabled: true, agentHistoryEnabled: true, shortcutOverrides: {} }
   return { initialChat, actions, settings, state: {
     chats: { chat: initialChat }, pages: {} as Record<string, Partial<AgentChatPage>>,
@@ -25,13 +25,14 @@ const { ui, tabs, frames, observers, platform } = vi.hoisted(() => ({
   ui: { historyOpen: false, openHistory: vi.fn(), closeHistory: vi.fn(), overlay: false, confirmReq: null as object | null, confirm: vi.fn<(options: unknown) => Promise<boolean>>(), toast: vi.fn() }, tabs: { activeId: 'chat:chat' }, platform: { mac: false },
   frames: new Map<number, FrameRequestCallback>(), observers: [] as Array<{ callback: () => void; targets: Element[] }>,
 }))
-const { composerBoundary, replyRendering } = vi.hoisted(() => ({
+const { composerBoundary, replyRendering, planGate } = vi.hoisted(() => ({
   composerBoundary: { value: undefined as React.RefObject<HTMLDivElement | null> | undefined },
   replyRendering: { markdown: false },
+  planGate: { value: null as unknown },
 }))
 vi.mock('../store/agent', () => ({
   useAgent: Object.assign((select: (state: unknown) => unknown) => select(state), { getState: () => ({ ...state, ...actions }) }),
-  chatTabId: (id: string) => `chat:${id}`, findPendingQuestion: () => null, findPendingPlanAction: () => null,
+  chatTabId: (id: string) => `chat:${id}`, findPendingQuestion: () => null, findPendingPlanAction: () => planGate.value,
 }))
 vi.mock('../store/tabs', () => ({ useTabs: (select: (state: unknown) => unknown) => select(tabs) }))
 vi.mock('../store/settings', () => ({ useSettings: Object.assign((select: (state: unknown) => unknown) => select(settings), { getState: () => settings }) }))
@@ -99,6 +100,7 @@ beforeEach(() => {
   state.providers = [{ id: 'codex', installed: true, supported: true }]
   settings.agentEnabled = true
   settings.agentHistoryEnabled = true
+  planGate.value = null
   actions.loadHistory.mockClear()
   actions.clearHistory.mockClear()
   actions.resumeChat.mockClear()
@@ -159,6 +161,20 @@ it.each(['Enter', 'click'])('keeps an empty composer mounted after the first sen
   expect(input.value).toBe('')
   expect(input.getAttribute('data-outlined')).toBe('false')
   expect(screen.queryByRole('heading', { name: 'agent.empty' })).toBeNull()
+})
+
+it('continues a pending plan from the composer instead of sending a normal message', () => {
+  emptyChat()
+  const item = { id: 'plan-action', type: 'plan' as const, text: 'Plan', resolved: false }
+  planGate.value = {
+    message: { id: 'plan-message', role: 'assistant' as const, at: 1, items: [item] },
+    item,
+  }
+  state.chatDrafts.chat = { text: 'Cover retries', mentions: [] }
+  render(<AgentChat chatId="chat" />)
+  fireEvent.keyDown(screen.getByRole('textbox'), { key: 'Enter' })
+  expect(actions.continuePlan).toHaveBeenCalledExactlyOnceWith('chat', 'plan-action', state.chatDrafts.chat)
+  expect(actions.sendMessage).not.toHaveBeenCalled()
 })
 
 it('keeps chat Escape available while the history drawer is open and focus is outside it', () => {

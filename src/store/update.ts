@@ -80,9 +80,12 @@ function clearInstallTimer() {
 /**
  * Flush this window's work to disk before install: settings / session (400ms debounced) and unsaved edits.
  * Other windows do the same via the Rust `update:flush` broadcast (see `App.tsx`).
+ *
+ * `flushAsync` waits for the settings IPC chain, including immediate writes such as Go Live.
+ * A failed write rejects the install so the updater cannot replace the app with an older snapshot.
  */
 export async function flushBeforeInstall() {
-  useSettings.getState().flush()
+  await useSettings.getState().flushAsync()
   flushEditorSession()
   await useTabs.getState().saveAll()
 }

@@ -106,6 +106,18 @@ it.each([{ draft: '  ' }, { pendingQuestion: true }, { pendingPlan: true }])('ke
   expect(onSend).not.toHaveBeenCalled()
 })
 
+it('sends a loaded pending plan continuation with a non-empty draft', () => {
+  const { input, onSend } = composer({ draft: 'Cover failures', pendingPlan: true, canContinuePlan: true })
+  fireEvent.keyDown(input, { key: 'Enter' })
+  expect(onSend).toHaveBeenCalledOnce()
+})
+
+it('keeps an empty pending-plan continuation blocked', () => {
+  const { input, onSend } = composer({ draft: '  ', pendingPlan: true, canContinuePlan: true })
+  fireEvent.keyDown(input, { key: 'Enter' })
+  expect(onSend).not.toHaveBeenCalled()
+})
+
 it('uses the same send action to enqueue while running', () => {
   const { input, onSend } = composer({ running: true })
   fireEvent.keyDown(input, { key: 'Enter' })
@@ -140,6 +152,13 @@ it.each([{}, { running: true }, { pendingQuestion: true }, { pendingPlan: true }
     if ('pendingPlan' in options) expect(screen.getByRole('textbox').getAttribute('placeholder')).toBe('agent.plan.pendingHint')
   },
 )
+
+it('advertises composer continuation when the loaded plan card can continue', () => {
+  const { container } = composer({ draft: '', pendingPlan: true, canContinuePlan: true })
+  expect(screen.getByRole('textbox').getAttribute('placeholder')).toBe('agent.plan.continuePlaceholder')
+  const button = container.querySelector('button[data-tip="agent.composer.sendHint"]')!
+  expect(button.getAttribute('aria-label')).toBe('agent.plan.continueAction')
+})
 
 it('ignores native composition flags and keyCode 229 even without composition lifecycle events', () => {
   const { input, onSend } = composer()

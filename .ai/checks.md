@@ -67,9 +67,10 @@ keywords:
 | `pnpm docs:sync` | Deterministic route table; only the marked region is written |
 | `pnpm check:docs` | Doc tests, metadata, fixtures, budgets, index, wrappers and links |
 
-`pnpm check` runs frontend guards; `pnpm verify` adds Rust and doc checks. CI runs on main pushes and `v*` tags,
-and its Rust job covers ubuntu, windows and macOS so platform-only `cfg` errors fail before a release tag.
-Native accounts/IME/layout/scrolling/caption cursors require manual verification.
+`pnpm check` runs frontend guards; `pnpm verify` adds Rust and doc checks. CI is manual-only
+(`workflow_dispatch`); run it on demand. Its Rust job covers ubuntu, windows and macOS so platform-only `cfg`
+errors are caught before a release. Native accounts/IME/layout/scrolling/caption cursors require manual
+verification.
 
 ## Feature guards
 

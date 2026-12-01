@@ -1,10 +1,8 @@
 name: CI
 
+# Manual-only while the project runs CI on demand. Release tags still run release.yml.
 on:
-  push:
-    branches: [main]
-    tags: ["v*"]
-  pull_request:
+  workflow_dispatch:
 
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}

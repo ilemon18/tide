@@ -45,7 +45,8 @@ and Rust `commands/theme.rs` own defaults, migration and writes. Configuration t
   Fresh installs migrate/write back Rust schema-0 defaults; then `settings.json` wins. Migrations append and
   preserve unknown fields.
 - Add settings in types/defaults, migration, UI and `SHARED_KEYS`; retirement removes both defaults and adds
-  `RETIRED_KEYS`. Runtime choices write immediately and sync across windows; Go Live too.
+  `RETIRED_KEYS`. Runtime choices write immediately and sync across windows; Go Live too. Update install waits
+  for the settings write chain and aborts if that write fails.
 - `settings.json`/`session.json` use `app_config_dir` and the Rust theme lock. Sidebar/drawer widths stay
   window-local; chat storage follows [agent-storage.md](./agent-storage.md).
 - Schema 21 splits appearance into system/light/dark mode and day/night palette slots. Schema 22 adds shared

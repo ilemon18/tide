@@ -65,9 +65,11 @@ persistence follows [agent-storage.md](./agent-storage.md).
   pending answer/page gate without replacing newer content and keeps selections for retry. Duplicate submits
   never start a run.
 - Successful planning creates `plan-<message>`; questions take precedence. Implement-current resumes
-  writable; implement-fresh clears transcript/session and launches in the same tab; continue-planning is
-  read-only. Persist action/result/target before launch, lock duplicates and restore the card after failure.
-  Plan options follow Codex copy and order; preserve action IDs.
+  writable; implement-fresh clears transcript/session and launches in the same tab. Continue-planning is
+  read-only: non-empty composer text or card instructions resolve the card and launch a planning
+  follow-up, while empty text only focuses the composer. Persist action/result/target before launch, lock
+  duplicates and restore the card and draft after failure. Plan options follow Codex copy and order; preserve
+  action IDs.
 - Commands: `/new`, `/resume [chat ID]`, `/fork`, `/compact`, `/status`, `/model [ID|default]`,
   `/permissions`, `/plan`, `/goal`, `/review`, `/test`, `/explain`, `/help`. Local commands never reach the
   model; prompt commands are wrapped as tags. `/new` resets in place and keeps provider/model/permissions;

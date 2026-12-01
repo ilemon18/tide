@@ -1313,6 +1313,8 @@ export const es: Messages = {
   'agent.plan.resolved': "Acción del plan seleccionada",
   'agent.plan.instructions': "Instrucciones adicionales (opcional)",
   'agent.plan.pendingHint': 'Elige primero una acción del plan',
+  'agent.plan.continuePlaceholder': 'Escribe para seguir planificando',
+  'agent.plan.continueAction': 'Seguir planificando',
 
   // Configuration transfer, release history and terminal tab actions.
   "settings.section.config.label": "Exportar configuración",
