@@ -61,7 +61,7 @@ excludes it.
 
 ## Tabs and panes
 
-- Activity-bar Project activates the newest ordinary file tab in the active project; comparison/diff tabs are skipped. Activity-bar Source Control opens or activates that project's single lazy Git graph tab.
+- Activity-bar Project activates the newest ordinary file tab in the active project; comparison/diff tabs are skipped. Activity-bar Source Control opens or activates that project's single lazy Git graph tab. The graph is a standalone page: opening/activating it collapses editor panes, and it cannot be split or dragged into an editor pane.
 - Kinds: file/diff/image/welcome/settings/untitled/chat/git-graph; `external` flags file/image. Diff/image/git-graph have no
   EditorState; welcome/settings are rootless. Chat history: [agent-storage.md](./agent-storage.md).
 - Each pane has one clean, unpinned temporary tab; edits/pin/drag/split/preserve promote it. Replacement skips

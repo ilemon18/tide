@@ -408,8 +408,6 @@ fn main() {
             commands::git_history::git_commit_history,
             commands::git_ui::git_force_push,
             commands::git_ui::git_repository_refs,
-            commands::git_actions::git_actions,
-            commands::git_actions::git_save_actions,
             commands::git_tags::git_tag_page,
             commands::git_tags::git_create_tag,
             commands::git_tags::git_delete_tags,

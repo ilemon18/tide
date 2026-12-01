@@ -1,21 +1,16 @@
 ---
-summary: Git actions, tags and previews
+summary: Git tags and previews
 scope:
   - .ai/git-tools.md
   - src/components/GitGraphView*.tsx
-  - src/components/GitActionsDialog*.tsx
   - src/components/GitTagsDialog*.tsx
   - src/components/GitCommitPicker*.tsx
   - src/components/GitStashBrowser*.tsx
   - src/components/GitPreviewSettings*.tsx
-  - src/lib/gitActions*.ts
-  - src/lib/gitActionDefaults.json
   - src/lib/gitPreview*.ts
   - src/lib/gitPreviewLimits.json
-  - src-tauri/src/commands/git_actions.rs
   - src-tauri/src/commands/git_tags.rs
 keywords:
-  - actions
   - tags
   - stash-preview
   - preview-limit
@@ -29,27 +24,16 @@ Graph/history and shared controls: [git-extensions.md](./git-extensions.md). Git
 
 Git extensions require the active project's valid working repository; never fall back to another project.
 Ordinary directories, bare repositories and invalid `.git` placeholders hide entries. Linked worktrees and
-unborn repositories remain supported. Native graph reads/history/tag/stash/custom action execution validate
-the working repository. An invalidated graph closes and releases reads. Native Git menu appears before Help
+unborn repositories remain supported. Native graph reads/history/tag/stash validate the working repository.
+An invalidated graph closes and releases reads. Native Git menu appears before Help
 only for the focused repository window.
 
 Toolbar groups: Commit; Pull/Push/Fetch; Branch/Stash/Reset/Refresh/Tag, with extra spacing between groups.
 Toolbar labels stay English: Commit, Pull, Push, Fetch, Branch, Stash, Reset, Refresh, Tag. Commit toggles the
-source-control sidebar; right controls are Actions, Tags and More. More owns remote browsing/settings/gitdir/
+source-control sidebar; right controls are Tags and More. More owns remote browsing/settings/gitdir/
 native terminal/recovery. Search stays fixed-width left and shows a clear button while nonempty; other filters align right. Graph entrances use accent.
 Commit Id is the eight-character displayed identifier; Copy SHA copies the full hash, Copy Commit Id the
 displayed prefix. Branch lists and the history branch filter offer name copying.
-
-## Actions
-
-`gitActionDefaults.json` owns preset scripts and numeric bounds (16 actions, 128-byte names, 8192-byte scripts,
-64KB storage). Actions are independent global `git-actions.json`, atomic and revision-guarded; empty lists
-stay empty. Names and multiline commands are editable. Presets: Reset Previous Commit, Async Tags, Apply
-Previous Stash. First-use presets select Windows/macOS/Linux scripts automatically. Existing saved actions (including edited
-presets and empty lists) always win; no defaults overwrite them. Windows uses a temporary batch file supporting
-`%%i`; macOS/Linux use shell equivalents.
-Running confirms the complete script, targets the selected repository and uses managed task output/Stop.
-The Git worktree/index lock remains held until native exit, including stopping. No output persistence.
 
 ## Tags and stash
 
@@ -65,7 +49,8 @@ and resolves the current selector from its immutable SHA. Pop drops only after s
 
 Checkout as creates and switches a user-named branch from the selected branch/ref/commit; remote defaults
 strip the remote prefix. Fresh HEAD and source OID protect stale dialogs. Cherry-pick offers immediate commit
-and source ID (`-x`); `--no-commit` disables source-ID inclusion. Merge commits retain mainline selection.
+and source ID (`-x`); `--no-commit` disables source-ID inclusion. Checkout and cherry-pick execute directly
+from their operation dialog without a redundant second confirmation. Merge commits retain mainline selection.
 
 ## Preview memory
 

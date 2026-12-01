@@ -471,14 +471,10 @@ pub fn task_run(
     id: String,
     command: String,
     cwd: String,
-    git_action: Option<bool>,
 ) -> AppResult<()> {
     // Close/release takes this same lock after revoking the grant, so a concurrent start is also reaped.
     let mut running = state.tasks.lock();
     let root_path = state.authorize(&root)?;
-    if git_action.unwrap_or(false) {
-        super::git::require_work_repo(&root_path.to_string_lossy())?;
-    }
     if state.owner_window_of(&root_path).as_deref() != Some(window.label()) {
         return Err(AppError::c("workspace.notAuthorized"));
     }

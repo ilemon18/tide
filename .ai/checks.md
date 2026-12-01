@@ -78,9 +78,9 @@ Native accounts/IME/layout/scrolling/caption cursors require manual verification
   staged/dirty lockouts, the unsaved marker and worktree save with diff-epoch refresh.
   `Dialogs.test.tsx` guards the three-way unsaved choice.
 - `Picker.test.tsx` guards outside-click dismissal inside event-blocking modals, trigger toggles and virtual
-  lists. `gitPreview.test.ts` guards UTF-8/line limits and developer defaults. Native `git_actions`/`git_tags`
-  guard bounded atomic action storage, stale tag deletion and local tag retention after push failure.
-  `tasks.test.ts` guards native-exit acknowledgement before releasing action locks.
+  lists. `gitPreview.test.ts` guards UTF-8/line limits and developer defaults. Native `git_tags` tests guard
+  stale tag deletion and local tag retention after push failure. `tasks.test.ts` guards native-exit
+  acknowledgement before releasing task state.
 - `gitLocale.test.ts`/`GitSettings.test.tsx` guard the independent English-default Git language selector and lazy Russian/French catalogs; settings migration tests preserve or repair the stored locale. `ActivityBar.test.tsx`/`tabs.test.ts` guard graph opening and restoration of the latest ordinary project file while skipping comparison tabs.
 
 - `GitPanel.test.tsx`: range selection, staging checkboxes, skip-check feedback, whole-group operations, busy/conflict guards and
@@ -94,7 +94,7 @@ Native accounts/IME/layout/scrolling/caption cursors require manual verification
   and unrelated-record preservation. Preference guards pin the shared default baseline, preserve saved
   overrides and ignore other apps' configuration. `stateCache.test.ts` protects undo and worktree edit locks.
 - `gitLineSelection.test.ts`/`gitGraphLayout.test.ts` guard modifier selection, node endpoints and merge lanes; `GitGraphView.test.tsx` guards search clearing and focus; gitGraphFiles tests guard bounded folder derivation and local-day labels;
-  `gitGraphState.test.ts` bounds aggregate caches. `GitHistoryDialogs.test.tsx` guards full-message editing, SHA targeting and dismissal;
+  `gitGraphState.test.ts` bounds aggregate caches. `tabs.test.ts` guards standalone graph panes; `GitHistoryDialogs.test.tsx` guards direct cherry-pick/branch checkout, full-message editing, SHA targeting and dismissal;
   `GitEnvironmentSettings.test.tsx` guards saved/draft states and unsaved connection tests;
   `GitSshSettings.test.tsx` guards file selection and global-only SSH; `GitPatchPreview.test.tsx` guards batched diff/blame scrolling.
   `GitRepositoryDialog.test.tsx` guards push mapping and current-branch deletion protection. Native selected-push/batch-delete tests guard source snapshots, leases and partial completion. Native recovery/branch/merge/submodule/store-inventory tests protect snapshots, untracked files and global credential independence. Native graph/line/rebase tests use isolated repositories to guard history scopes, streamed pages, excessive

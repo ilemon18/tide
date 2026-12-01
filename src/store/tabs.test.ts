@@ -27,7 +27,7 @@ vi.mock('../editor/conflicts', () => ({ conflictField: {}, looksLikeConflict: ()
 vi.mock('../lib/formatting', () => ({ formatWithSelectedTool: vi.fn() }))
 vi.mock('./settings', () => ({ useSettings: { getState: () => ({ autoSave: false, formatTool: 'auto', formatMode: 'manual' }) } }))
 const { useWorkspaceCalls, confirmUnsaved, toast, onTabClosed, isChatRunning } = vi.hoisted(() => ({
-  useWorkspaceCalls: { setActiveRoot: vi.fn(), requestTreeReveal: vi.fn() },
+  useWorkspaceCalls: { setActiveRoot: vi.fn(), requestTreeReveal: vi.fn(), roots: [] as { id: string; isGitRepo: boolean }[] },
   confirmUnsaved: vi.fn(),
   toast: vi.fn(),
   onTabClosed: vi.fn(),
@@ -38,7 +38,7 @@ vi.mock('./workspace', () => ({
     getState: () => ({
       setActiveRoot: useWorkspaceCalls.setActiveRoot,
       requestTreeReveal: useWorkspaceCalls.requestTreeReveal,
-      roots: [],
+      roots: useWorkspaceCalls.roots,
       refreshDir: vi.fn(),
     }),
   },
@@ -84,6 +84,7 @@ function expectSinglePane(order: string[], activeId = order.at(-1) ?? null) {
 
 beforeEach(() => {
   vi.clearAllMocks()
+  useWorkspaceCalls.roots = []
   isChatRunning.mockReset().mockReturnValue(false)
   confirmUnsaved.mockResolvedValue('discard')
   split()
@@ -106,6 +107,45 @@ describe('recent project file', () => {
 
     expect(useTabs.getState().openRecentFile('/repo')).toBe(false)
     expect(useTabs.getState().activeId).toBe(activeId)
+  })
+})
+
+describe('Git graph page', () => {
+  it('opens as a standalone page and collapses an existing editor split', () => {
+    const graph = tab('git-graph:/repo', 'git-graph')
+    useWorkspaceCalls.roots = [{ id: '/repo', isGitRepo: true }]
+    split([file], [chat])
+
+    useTabs.getState().openGitGraph('/repo')
+
+    expectSinglePane([file.id, chat.id, graph.id], graph.id)
+    expect(useTabs.getState().tabs.find(item => item.id === graph.id)).toMatchObject({ kind: 'git-graph', root: '/repo' })
+  })
+
+  it('collapses a split when an existing graph tab becomes active', () => {
+    const graph = tab('git-graph:/repo', 'git-graph')
+    split([file, graph], [chat])
+
+    useTabs.getState().activate(graph.id)
+
+    expectSinglePane([file.id, graph.id, chat.id], graph.id)
+  })
+
+  it('does not split or move the graph into another pane', async () => {
+    const graph = tab('git-graph:/repo', 'git-graph')
+    useTabs.setState({
+      tabs: [graph, file],
+      groups: [{ id: 'primary', order: [graph.id, file.id], activeId: graph.id }],
+      activeGroupId: 'primary', activeId: graph.id, splitOrientation: null,
+    })
+
+    await useTabs.getState().split('row', false)
+    expect(useTabs.getState().splitOrientation).toBeNull()
+    expect(useTabs.getState().groups).toHaveLength(1)
+
+    split([graph], [file])
+    useTabs.getState().moveTabToGroup(graph.id, 'secondary')
+    expect(useTabs.getState().groups.map(group => group.order)).toEqual([[graph.id], [file.id]])
   })
 })
 

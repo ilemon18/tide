@@ -426,16 +426,18 @@ export function TabBar({
           onClick: () => pinTab(menu.tabId, !menuTab?.pinned),
         },
         { type: 'separator' as const },
-        { label: t('tabs.splitRightMove'), onClick: () => void split('row', true) },
-        { label: t('tabs.splitDownMove'), onClick: () => void split('column', true) },
-        { label: t('tabs.splitRight'), shortcut: rightKeys, onClick: () => void split('row', false) },
-        { label: t('tabs.splitDown'), shortcut: downKeys, onClick: () => void split('column', false) },
-        ...(splitOrientation
-          ? [
-              { type: 'separator' as const },
-              { label: t('tabs.unsplit'), onClick: () => unsplit() },
-            ]
-          : []),
+        ...(menuTab?.kind === 'git-graph' ? [] : [
+          { label: t('tabs.splitRightMove'), onClick: () => void split('row', true) },
+          { label: t('tabs.splitDownMove'), onClick: () => void split('column', true) },
+          { label: t('tabs.splitRight'), shortcut: rightKeys, onClick: () => void split('row', false) },
+          { label: t('tabs.splitDown'), shortcut: downKeys, onClick: () => void split('column', false) },
+          ...(splitOrientation
+            ? [
+                { type: 'separator' as const },
+                { label: t('tabs.unsplit'), onClick: () => unsplit() },
+              ]
+            : []),
+        ]),
       ]
     : []
 
@@ -723,7 +725,7 @@ export function TabBar({
         ) : null}
 
         {/* Split editor to the right: creates a second pane so two files can sit side by side (⌘\) */}
-        {splitOrientation ? null : (
+        {splitOrientation || groupActiveTab?.kind === 'git-graph' ? null : (
           <button
             onClick={() => void split('row', false)}
             data-tip={splitTip}

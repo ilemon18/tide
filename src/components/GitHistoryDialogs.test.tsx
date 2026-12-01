@@ -38,6 +38,7 @@ it('cherry-picks with source ID only when committing immediately', async () => {
   expect(include.disabled).toBe(true)
   fireEvent.click(screen.getByRole('button', { name: 'git.graph.pick' }))
   await waitFor(() => expect(api.gitHistoryAction).toHaveBeenCalledWith('/repo', expect.objectContaining({ action: 'cherry-pick', noCommit: true, includeSource: false })))
+  expect(confirm).not.toHaveBeenCalled()
 })
 it('checks out a new branch from the selected immutable source', async () => {
   const source = { name: 'origin/review', kind: 'remote' as const }
@@ -47,6 +48,14 @@ it('checks out a new branch from the selected immutable source', async () => {
   fireEvent.change(input, { target: { value: 'my-review' } })
   fireEvent.click(screen.getByRole('button', { name: 'git.checkoutAs' }))
   await waitFor(() => expect(api.gitHistoryAction).toHaveBeenCalledWith('/repo', expect.objectContaining({ action: 'checkout-as', sha: first, expectedHead: second, name: 'my-review', source })))
+  expect(confirm).not.toHaveBeenCalled()
+})
+it('checks out a newly created branch directly when checkout is selected', async () => {
+  render(<GitHistoryDialogs dialog={{ ...dialog, action: 'branch', initialName: 'review' }} onClose={vi.fn()} onChanged={vi.fn()} />)
+  fireEvent.click(screen.getByRole('checkbox', { name: 'git.graph.checkoutBranch' }))
+  fireEvent.click(screen.getByRole('button', { name: 'git.graph.branch' }))
+  await waitFor(() => expect(api.gitHistoryAction).toHaveBeenCalledWith('/repo', expect.objectContaining({ action: 'branch', name: 'review', checkout: true })))
+  expect(confirm).not.toHaveBeenCalled()
 })
 it('loads and edits the full message while preserving its body and footer', async () => {
   render(<GitHistoryDialogs dialog={dialog} onClose={vi.fn()} onChanged={vi.fn()} />)
@@ -104,7 +113,7 @@ it('checks out a local branch at the commit and uses detached mode only when no 
   await screen.findByRole('button', { name: 'git.graph.branchName' })
   fireEvent.click(screen.getByRole('button', { name: 'git.graph.checkout' }))
   await waitFor(() => expect(api.gitHistoryAction).toHaveBeenCalledWith('/repo', expect.objectContaining({ action: 'checkout', sha: first, name: 'main' })))
-  expect(confirm.mock.calls[0][0].message).toBe('git.graph.checkoutBranchConfirm')
+  expect(confirm).not.toHaveBeenCalled()
   view.unmount(); vi.clearAllMocks(); api.gitCheckoutBranches.mockResolvedValue([])
   render(<GitHistoryDialogs dialog={checkout} onClose={vi.fn()} onChanged={vi.fn()} />)
   await waitFor(() => expect((screen.getByRole('button', { name: 'git.graph.checkout' }) as HTMLButtonElement).disabled).toBe(false))

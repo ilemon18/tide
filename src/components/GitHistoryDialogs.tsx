@@ -90,9 +90,12 @@ export function GitHistoryDialogs({ dialog, onClose, onChanged }: { dialog: GitH
   const submit = async () => {
     if (running || messageLoading || message || checkoutBranches === null) return
     if (dialog.action === 'interactive' && !plan) return
-    if (!(await useUi.getState().confirm({ title, message: dialog.action === 'interactive' ? t('git.rebase.warning')
+    const branchCheckout = dialog.action === 'checkout' && Boolean(checkoutBranches?.length)
+    const requiresConfirmation = dialog.action !== 'cherry-pick' && !branchCheckout && dialog.action !== 'checkout-as'
+      && !(dialog.action === 'branch' && checkout)
+    if (requiresConfirmation && !(await useUi.getState().confirm({ title, message: dialog.action === 'interactive' ? t('git.rebase.warning')
       : dialog.action === 'reset' && mode === 'hard' ? t('git.graph.hardConfirm', { sha: dialog.commit.sha.slice(0, 8) })
-      : dialog.action === 'checkout' ? name ? t('git.graph.checkoutBranchConfirm', { branch: name }) : t('git.graph.checkoutConfirm', { sha: dialog.commit.sha.slice(0, 8) })
+      : dialog.action === 'checkout' ? t('git.graph.checkoutConfirm', { sha: dialog.commit.sha.slice(0, 8) })
         : t('git.graph.actionConfirm', { action: title, sha: dialog.commit.sha.slice(0, 8), branch: dialog.branch }), danger: ['reset', 'recover', 'rebase', 'interactive'].includes(dialog.action) }))) return
     setRunning(true)
     const worktree = dialog.action !== 'tag' && !(dialog.action === 'branch' && !checkout) && !(dialog.action === 'reset' && mode !== 'hard')

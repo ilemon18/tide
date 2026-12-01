@@ -1182,6 +1182,8 @@ export const useTabs = create<TabsStore>((set, get) => ({
     if (!useWorkspace.getState().roots.some(item => item.id === root && item.isGitRepo)) return
     const id = `git-graph:${root}`
     if (get().tabs.some(tab => tab.id === id)) { get().activate(id); return }
+    // The graph is a dedicated page, never a pane beside editor tabs.
+    get().unsplit()
     const groupId = get().activeGroupId
     const tab: Tab = { id, root, kind: 'git-graph', rel: '', name: '', dirty: false, readOnly: true,
       tier: 'preview', pinned: false, temporary: false, mtime: 0 }
@@ -1569,7 +1571,10 @@ export const useTabs = create<TabsStore>((set, get) => ({
   activate: (id, groupId) => {
     const tab = get().tabs.find((t) => t.id === id)
     if (!tab) return
-    const { groups, activeGroupId } = get()
+    const state = get()
+    const collapseSplit = tab.kind === 'git-graph' && state.groups.length > 1
+    const groups = collapseSplit ? mergeGroups(state.groups) : state.groups
+    const activeGroupId = collapseSplit ? 'primary' : state.activeGroupId
     // Activate in the pane that was clicked; without one, prefer the focused pane (a file can be in both)
     const target =
       groupId && groups.some((g) => g.id === groupId && g.order.includes(id))
@@ -1578,7 +1583,7 @@ export const useTabs = create<TabsStore>((set, get) => ({
           ? activeGroupId
           : groups.find((g) => g.order.includes(id))?.id
     if (!target) return
-    set({ activeId: id, activeGroupId: target, groups: patchGroup(groups, target, id) })
+    set({ activeId: id, activeGroupId: target, groups: patchGroup(groups, target, id), ...(collapseSplit ? { splitOrientation: null } : {}) })
     // A chat belongs to the project it was started in: follow its root, but never reveal a tree row
     if (tab.kind === 'chat') {
       if (tab.root) useWorkspace.getState().setActiveRoot(tab.root)
@@ -1680,6 +1685,7 @@ export const useTabs = create<TabsStore>((set, get) => ({
     // There is a focused-pane concept: split / move acts on the pane the user is looking at
     const activeId =
       state.groups.find((g) => g.id === state.activeGroupId)?.activeId ?? primary.activeId
+    if (state.tabs.some(tab => tab.id === activeId && tab.kind === 'git-graph')) return
     if (activeId) get().promoteTab(activeId)
 
     if (state.groups.length > 1) {
@@ -1755,7 +1761,8 @@ export const useTabs = create<TabsStore>((set, get) => ({
   moveTabToGroup: (id, target, index) => {
     const state = get()
     if (state.groups.length < 2) return
-    if (!state.tabs.some((t) => t.id === id)) return
+    const tab = state.tabs.find((t) => t.id === id)
+    if (!tab || tab.kind === 'git-graph') return
     const source = state.groups.find((g) => g.id !== target)
     const dest = state.groups.find((g) => g.id === target)
     if (!source || !dest) return

@@ -118,8 +118,6 @@ export type GitHistoryAction = { action: 'checkout' | 'checkout-as' | 'return' |
 export type GitResetReturnPreview = { branch: string; head: string; target: string; fingerprint: string }
 export type GitRepositoryRef = { name: string; kind: 'local' | 'remote'; sha: string; upstream: string }
 export type GitTag = { name: string; sha: string; commit: string }
-export type GitAction = { id: string; name: string; command: string }
-export type GitActions = { revision: string; actions: GitAction[] }
 export type GitRepositoryRefs = { head: string; current: string; refs: GitRepositoryRef[]; remotes: GitRemote[]; tagSnapshot: string }
 export type GitPushSelection = { remote: string; expectedUrl: string; branches: { local: string; remote: string; sha: string; remoteSha: string | null; track: boolean }[]; tags: boolean; tagSnapshot: string; force: boolean }
 export type GitRebaseEntry = { sha: string; subject: string; parents: string[]; time: number;
@@ -704,8 +702,6 @@ export const api = {
   gitReturnPreview: (root: string, returnBranch: string | null) => invoke<GitResetReturnPreview>('git_return_preview', { root, returnBranch }),
   gitResetReturn: (root: string, preview: GitResetReturnPreview) => invoke<string>('git_reset_return', { root, preview }),
   gitRepositoryRefs: (root: string, requestId: string) => invoke<GitRepositoryRefs>('git_repository_refs', { root, requestId }),
-  gitActions: () => invoke<GitActions>('git_actions'),
-  gitSaveActions: (actions: GitAction[], revision: string) => invoke<GitActions>('git_save_actions', { actions, revision }),
   gitTagPage: (root: string, requestId: string, offset: number, limit: number, search: string, light: boolean) => invoke<{ tags: GitTag[]; hasMore: boolean }>('git_tag_page', { root, requestId, offset, limit, search, light }),
   gitCreateTag: (root: string, name: string, target: string, remote: string | null, expectedHead: string) => invoke<{ tag: GitTag; pushError: CodedError | null }>('git_create_tag', { root, name, target, remote, expectedHead }),
   gitDeleteTags: (root: string, tags: GitTag[]) => invoke<void>('git_delete_tags', { root, tags }),
@@ -889,7 +885,7 @@ export const api = {
 
   // ---- Project tasks ----
   taskList: (root: string) => invoke<TaskDefinition[]>('task_list', { root }),
-  taskRun: (root: string, id: string, command: string, cwd = '', gitAction = false) => invoke<void>('task_run', { root, id, command, cwd, gitAction }),
+  taskRun: (root: string, id: string, command: string, cwd = '') => invoke<void>('task_run', { root, id, command, cwd }),
   taskStop: (id: string) => invoke<void>('task_stop', { id }),
 
   // ---- Settings ----

@@ -37,9 +37,9 @@ describe('task events', () => {
 })
 
 describe('task store', () => {
-  it('keeps stopped executions resident until native exit and passes the Git repository guard', async () => {
-    const id = await state().run('/repo', { ...build, source: 'Git' })
-    expect(api.taskRun).toHaveBeenCalledWith('/repo', id, 'pnpm build', '', true)
+  it('keeps stopped executions resident until native exit', async () => {
+    const id = await state().run('/repo', build)
+    expect(api.taskRun).toHaveBeenCalledWith('/repo', id, 'pnpm build', '')
     await state().stop(id)
     expect(state().executions[id]).toMatchObject({ status: 'stopped', reaped: false })
     state().finish(id, null, false)

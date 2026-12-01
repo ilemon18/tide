@@ -97,8 +97,7 @@ export const useTaskStore = create<TaskStore>((set, get) => ({
       await setupTaskEvents()
       if (!get().executions[id] || get().executions[id].status === 'stopped') { get().finish(id, null, false); return id }
       // The client id and execution exist before native output/exit can arrive, even for instant tasks.
-      if (task.source === 'Git') await api.taskRun(root, id, task.command, task.cwd ?? '', true)
-      else await api.taskRun(root, id, task.command, task.cwd ?? '')
+      await api.taskRun(root, id, task.command, task.cwd ?? '')
       const current = get().executions[id]
       if (!current) { await api.taskStop(id); return id }
       if (current.status === 'stopped') { await api.taskStop(id); return id }

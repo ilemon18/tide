@@ -21,5 +21,4 @@ pub mod theme;
 #[cfg(test)]
 pub(super) mod git_test_repo;
 
-pub mod git_actions;
 pub mod git_tags;
