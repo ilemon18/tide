@@ -1281,6 +1281,7 @@ export const ja: Messages = {
   // Git graph, line operations and local Git tools.
   "git.graph.title": "Git コミットグラフ",
   "git.graph.search": "メッセージ、SHA、タグ、作者、メール",
+  "git.graph.clearSearch": "検索をクリア",
   "git.graph.all": "すべてのブランチ",
   "git.graph.local": "すべてのローカルブランチ",
   "git.graph.current": "現在のブランチ",

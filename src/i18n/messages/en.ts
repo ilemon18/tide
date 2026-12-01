@@ -1332,6 +1332,7 @@ export const en = {
   // Git graph, line operations and local Git tools.
   "git.graph.title": "Git commit graph",
   "git.graph.search": "Message, SHA, tag, author or email",
+  "git.graph.clearSearch": "Clear search",
   "git.graph.all": "All branches",
   "git.graph.local": "All local branches",
   "git.graph.current": "Current branch",

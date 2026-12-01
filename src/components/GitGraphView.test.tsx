@@ -51,6 +51,18 @@ it('keeps default history without remotes and releases its pending request on di
   expect(api.gitCancelRead).toHaveBeenCalledWith(id)
 })
 
+it('clears the graph search and keeps focus in the input', async () => {
+  render(<GitGraphView root="/repo" />)
+  const search = screen.getByRole('textbox', { name: 'git.graph.search' }) as HTMLInputElement
+  fireEvent.change(search, { target: { value: 'fix parser' } })
+  await waitFor(() => expect(api.gitGraphPage.mock.calls.at(-1)?.[2]).toMatchObject({ search: 'fix parser' }))
+
+  fireEvent.click(screen.getByRole('button', { name: 'git.graph.clearSearch' }))
+  expect(search.value).toBe('')
+  expect(document.activeElement).toBe(search)
+  await waitFor(() => expect(api.gitGraphPage.mock.calls.at(-1)?.[2]).toMatchObject({ search: '' }))
+})
+
 it('toggles tag decorations without reloading history and keeps column adjustments for reopening', async () => {
   const view = render(<GitGraphView root="/repo" />)
   await waitFor(() => expect(api.gitGraphPage).toHaveBeenCalled())

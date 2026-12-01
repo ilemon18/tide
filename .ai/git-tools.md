@@ -36,7 +36,7 @@ only for the focused repository window.
 Toolbar groups: Commit; Pull/Push/Fetch; Branch/Stash/Reset/Refresh/Tag, with extra spacing between groups.
 Toolbar labels stay English: Commit, Pull, Push, Fetch, Branch, Stash, Reset, Refresh, Tag. Commit toggles the
 source-control sidebar; right controls are Actions, Tags and More. More owns remote browsing/settings/gitdir/
-native terminal/recovery. Search stays fixed-width left; other filters align right. Graph entrances use accent.
+native terminal/recovery. Search stays fixed-width left and shows a clear button while nonempty; other filters align right. Graph entrances use accent.
 Commit Id is the eight-character displayed identifier; Copy SHA copies the full hash, Copy Commit Id the
 displayed prefix. Branch lists and the history branch filter offer name copying.
 

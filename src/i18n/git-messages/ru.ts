@@ -121,6 +121,7 @@ export const gitRu: GitMessages = {
   'git.graph.remote': 'Показывать удалённые ветки',
   'git.graph.tags': 'Показывать метки',
   'git.graph.search': 'Сообщение, SHA, метка, автор или почта',
+  'git.graph.clearSearch': 'Очистить поиск',
   'git.graph.author': 'Автор',
   'git.graph.date': 'Дата',
   'git.graph.empty': 'Подходящие коммиты не найдены',

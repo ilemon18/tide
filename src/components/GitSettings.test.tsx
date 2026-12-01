@@ -103,10 +103,12 @@ it('edits the actual project config path through the file editor', async () => {
 
 it('keeps the Git interface language independent and defaults it to English', () => {
   render(<GitSettings root="/repo" onClose={vi.fn()} />)
-  const language = screen.getByRole('combobox', { name: 'git.language.label' }) as HTMLSelectElement
-  expect(language.value).toBe('en')
-  expect([...language.options].map(option => option.value)).toEqual(['en', 'zh-CN', 'ru', 'fr'])
-  fireEvent.change(language, { target: { value: 'fr' } })
+  const language = screen.getByRole('button', { name: 'git.language.label' })
+  expect(language).toHaveTextContent('English')
+  fireEvent.click(language)
+  expect(screen.getByRole('menu')).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'Français' })).toBeInTheDocument()
+  fireEvent.click(screen.getByRole('button', { name: 'Français' }))
   expect(settings.patch).toHaveBeenCalledExactlyOnceWith({ gitLocale: 'fr' })
 })
 

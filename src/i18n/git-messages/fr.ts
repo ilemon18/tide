@@ -121,6 +121,7 @@ export const gitFr: GitMessages = {
   'git.graph.remote': 'Afficher les branches distantes',
   'git.graph.tags': 'Afficher les étiquettes',
   'git.graph.search': 'Message, SHA, étiquette, auteur ou e-mail',
+  'git.graph.clearSearch': 'Effacer la recherche',
   'git.graph.author': 'Auteur',
   'git.graph.date': 'Date',
   'git.graph.empty': 'Aucun commit correspondant',

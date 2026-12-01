@@ -87,7 +87,7 @@ Native accounts/IME/layout/scrolling/caption cursors require manual verification
 - Native `git.rs`/`git_ui`/`git_config` tests guard branch protections, leases, inherited identity/config
   and unrelated-record preservation. Preference guards pin the shared default baseline, preserve saved
   overrides and ignore other apps' configuration. `stateCache.test.ts` protects undo and worktree edit locks.
-- `gitLineSelection.test.ts`/`gitGraphLayout.test.ts` guard modifier selection, node endpoints and merge lanes; gitGraphFiles tests guard bounded folder derivation and local-day labels;
+- `gitLineSelection.test.ts`/`gitGraphLayout.test.ts` guard modifier selection, node endpoints and merge lanes; `GitGraphView.test.tsx` guards search clearing and focus; gitGraphFiles tests guard bounded folder derivation and local-day labels;
   `gitGraphState.test.ts` bounds aggregate caches. `GitHistoryDialogs.test.tsx` guards full-message editing, SHA targeting and dismissal;
   `GitEnvironmentSettings.test.tsx` guards saved/draft states and unsaved connection tests;
   `GitSshSettings.test.tsx` guards file selection and global-only SSH; `GitPatchPreview.test.tsx` guards batched diff/blame scrolling.

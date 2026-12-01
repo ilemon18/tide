@@ -1279,6 +1279,7 @@ export const ko: Messages = {
   // Git graph, line operations and local Git tools.
   "git.graph.title": "Git 커밋 그래프",
   "git.graph.search": "메시지, SHA, 태그, 작성자, 이메일",
+  "git.graph.clearSearch": "검색 지우기",
   "git.graph.all": "모든 브랜치",
   "git.graph.local": "모든 로컬 브랜치",
   "git.graph.current": "현재 브랜치",

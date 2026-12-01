@@ -5,7 +5,8 @@ import { useUi } from '../store/ui'
 import { useTabs } from '../store/tabs'
 import { useWorkspace } from '../store/workspace'
 import { GIT_LOCALES, GIT_LOCALE_LABELS, useT, type MessageKey } from '../i18n'
-import { Card, Row, Toggle, SettingsChoices, settingsButton, settingsInput as inputStyle } from './SettingsControls'
+import { Card, Row, Toggle, SettingsChoices, settingsButton, settingsPicker } from './SettingsControls'
+import { Picker } from './Picker'
 import { openRemoteRepository } from '../lib/actions'
 import { Icon } from './Icon'
 import { GitEnvironmentSettings } from './GitEnvironmentSettings'
@@ -194,14 +195,14 @@ export function GitSettings({ root, onClose }: { root: string | null; onClose: (
             <>
               <Card title={t('git.language.title')}>
                 <Row label={t('git.language.label')}>
-                  <select
-                    aria-label={t('git.language.label')}
-                    className={inputStyle}
+                  <Picker
+                    label={t('git.language.label')}
+                    hideLabel
+                    className={`${settingsPicker} w-[150px]`}
                     value={gitLocale}
-                    onChange={event => useSettings.getState().patch({ gitLocale: event.target.value as (typeof GIT_LOCALES)[number] })}
-                  >
-                    {GIT_LOCALES.map(locale => <option key={locale} value={locale}>{GIT_LOCALE_LABELS[locale]}</option>)}
-                  </select>
+                    onPick={locale => useSettings.getState().patch({ gitLocale: locale as (typeof GIT_LOCALES)[number] })}
+                    options={GIT_LOCALES.map(locale => ({ id: locale, label: GIT_LOCALE_LABELS[locale] }))}
+                  />
                 </Row>
               </Card>
               <Card title={t('git.settings.projectPreferences')}>

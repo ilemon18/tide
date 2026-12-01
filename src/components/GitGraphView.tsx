@@ -54,6 +54,7 @@ export function GitGraphView({ root }: { root: string }) {
   const [scope, setScope] = useState<ViewState['scope']>(saved?.scope === 'local' ? 'all' : saved?.scope ?? 'all'), [remote, setRemote] = useState(saved?.remote ?? false)
   const [tags, setTags] = useState(saved?.tags ?? true), [columnWidths, setColumnWidths] = useState<number[] | null>(saved?.columns?.length === 5 ? resizeGitGraphColumn(saved.columns, 0, 0) : null)
   const header = useRef<HTMLDivElement>(null)
+  const searchInput = useRef<HTMLInputElement>(null)
   const [branch, setBranch] = useState(saved?.branch ?? ''), [suspended, setSuspended] = useState(false)
   const [info, setInfo] = useState<GitGraphPage | null>(null)
   const [ascending, setAscending] = useState(saved?.ascending ?? false), [search, setSearch] = useState(saved?.search ?? '')
@@ -262,7 +263,10 @@ export function GitGraphView({ root }: { root: string }) {
       </div>
     </div>
     <div className="flex h-10 shrink-0 items-center gap-2 overflow-x-auto border-b border-line-soft bg-panel px-1">
-      <input value={search} onChange={event => { setSelected(''); setSearch(event.target.value) }} placeholder={t('git.graph.search')} aria-label={t('git.graph.search')} className={`${control.replace('w-full', '')} w-[240px] flex-none`} />
+      <div className="relative w-[240px] flex-none">
+        <input ref={searchInput} value={search} onChange={event => { setSelected(''); setSearch(event.target.value) }} placeholder={t('git.graph.search')} aria-label={t('git.graph.search')} className={`${control} pr-7`} />
+        {search ? <button type="button" aria-label={t('git.graph.clearSearch')} data-tip={t('git.graph.clearSearch')} className="absolute right-1 top-1/2 flex h-5 w-5 -translate-y-1/2 items-center justify-center rounded text-muted hover:bg-hover hover:text-fg" onMouseDown={event => event.preventDefault()} onClick={() => { setSelected(''); setSearch(''); searchInput.current?.focus() }}><Icon name="close" size={12} /></button> : null}
+      </div>
       <div className="ml-auto flex shrink-0 items-center gap-2">
       <Picker label={t('git.graph.graph')} hideLabel className={`${dropdown} max-w-[240px]`} value={scope === 'branch' ? `branch:${branch}` : scope}
         onPick={value => { if (value.startsWith('branch:')) { setSelected(''); setBranch(value.slice(7)); setScope('branch') } else { setSelected(''); setBranch(''); setScope(value as typeof scope) } }}

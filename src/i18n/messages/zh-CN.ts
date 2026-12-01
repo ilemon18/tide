@@ -1260,6 +1260,7 @@ export const zhCN: Messages = {
   // Git graph, line operations and local Git tools.
   "git.graph.title": "Git 提交图",
   "git.graph.search": "提交说明、SHA、标签、作者或邮箱",
+  "git.graph.clearSearch": "清空搜索",
   "git.graph.all": "所有分支",
   "git.graph.local": "本地所有分支",
   "git.graph.current": "当前分支",

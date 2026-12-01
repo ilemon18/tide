@@ -1255,6 +1255,7 @@ export const zhTW: Messages = {
   // Git graph, line operations and local Git tools.
   "git.graph.title": "Git 提交圖",
   "git.graph.search": "提交說明、SHA、標籤、作者或電郵",
+  "git.graph.clearSearch": "清除搜尋",
   "git.graph.all": "所有分支",
   "git.graph.local": "本機所有分支",
   "git.graph.current": "目前分支",
