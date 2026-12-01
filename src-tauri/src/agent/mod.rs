@@ -136,6 +136,10 @@ pub struct AgentTurnRequest {
     /// Workspace root id (canonical absolute path), authorized before spawn
     pub root: String,
     pub provider: String,
+    /// Saved endpoint to spawn under. Only the id travels: Rust re-reads the URL from settings and
+    /// the key from the secret store, so no request can inject an endpoint of its own choosing.
+    #[serde(default)]
+    pub custom_provider_id: Option<String>,
     /// Required: callers must explicitly choose native session semantics.
     pub session_action: AgentSessionAction,
     /// CLI session to resume; absent on the first turn

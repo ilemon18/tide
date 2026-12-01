@@ -24,6 +24,10 @@ scope:
   - src-tauri/src/commands/agent.rs
   - src-tauri/src/agent/mod.rs
   - src-tauri/src/agent/providers.rs
+  - src-tauri/src/agent_providers.rs
+  - src-tauri/src/commands/secrets.rs
+  - src/lib/customProviders.ts
+  - src/lib/customProviders.test.ts
   - src-tauri/src/agent/claude.rs
   - src-tauri/src/agent/codex.rs
   - src-tauri/src/agent/transport.rs
@@ -39,6 +43,8 @@ keywords:
   - 权限
   - 流式
   - 用量
+  - 供应商
+  - endpoint
 ---
 # Agent execution and replies
 
@@ -49,6 +55,23 @@ catalog in the background; empty/failed probes never clear the saved model. Inpu
 [agent-composer.md](./agent-composer.md); history: [agent-storage.md](./agent-storage.md).
 
 store/agent.ts 同时承载 turns、history、composer 状态，改动前按小节判断。
+
+## Custom providers
+
+- A saved provider is an endpoint, not a new protocol: `cli` names the binary that still speaks to it.
+  Rust re-resolves the entry from settings and the key from the secret store, so a request only carries
+  `customProviderId` — it can never inject its own URL or token.
+- Claude receives `ANTHROPIC_BASE_URL` plus `ANTHROPIC_AUTH_TOKEN`/`ANTHROPIC_API_KEY`. Codex receives
+  `-c model_provider="tide_<id>"` overrides plus `OPENAI_API_KEY`; never write the user's
+  `~/.codex/config.toml`. An empty key leaves the CLI on its own login.
+- Keys live in the OS secret store (`commands/secrets.rs`: `security` on macOS, `secret-tool` on Linux;
+  Windows has none and refuses). `settings.json` carries only `hasApiKey`, so export, backups and the
+  `settings:changed` broadcast cannot leak a secret. Deleting a provider deletes its key.
+- A provider's models replace the CLI catalog in the pickers, and `knownModelIds` keeps the stale-model
+  repair from rewriting a hand-typed id back to the first built-in. Switching CLI clears the endpoint, and
+  switching endpoint clears the resumed session.
+- Limits (`PROVIDER_LIMITS` / `agent_providers.rs`) bound providers, models and field lengths; base URLs
+  must be absolute http(s). Details and copy: [settings.md](./settings.md).
 
 ## Turns and events
 

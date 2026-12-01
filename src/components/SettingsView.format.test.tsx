@@ -25,7 +25,7 @@ vi.mock('../store/settings', async () => {
       tasksEnabled: true, goLiveEnabled: true, agentDefaultProvider: '', agentDefaultModel: '', agentDefaultEffort: '',
       agentDefaultPermissionMode: 'workspace-write', agentHistoryEnabled: true, autoUpdate: false,
       activityBarWelcomeVisible: true, activityBarGitVisible: true, activityBarStructureVisible: true,
-      patch, setThemeFor: vi.fn(),
+      patch, setThemeFor: vi.fn(), customProviders: [],
     })),
   }
 })

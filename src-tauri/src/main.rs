@@ -4,6 +4,7 @@ mod live_preview;
 mod window_cursor;
 
 mod agent;
+mod agent_providers;
 mod commands;
 mod error;
 mod git_menu;
@@ -481,6 +482,9 @@ fn main() {
             commands::agent::agent_chat_delete,
             commands::agent::agent_tabs_save,
             commands::agent::agent_tabs_load,
+            commands::agent::agent_secret_set,
+            commands::agent::agent_secret_delete,
+            commands::agent::agent_secret_has,
             // settings / theme persistence
             commands::theme::load_settings,
             commands::theme::save_settings,

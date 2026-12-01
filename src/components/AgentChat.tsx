@@ -524,7 +524,7 @@ export function AgentChat({ chatId, visible = true }: { chatId: string; visible?
               <div role="dialog" aria-label={t(`agent.local.${localPicker.kind}.label`)} className="flex flex-col gap-1 rounded border border-line p-2">
                 <button className="self-end text-xs" onClick={() => useAgent.setState({ localPicker: null })}>{t('tabs.close')}</button>
                 {localPicker.kind === 'model' ? (
-                  <ModelPicker provider={chat.provider} value={chat.model} onPick={model => {
+                  <ModelPicker provider={chat.provider} customProviderId={chat.customProviderId} value={chat.model} onPick={model => {
                     useAgent.getState().setChatOptions(chatId, { model })
                     useAgent.setState({ localPicker: null })
                   }} />
@@ -550,6 +550,8 @@ export function AgentChat({ chatId, visible = true }: { chatId: string; visible?
               command={draft.command}
               skills={draft.skills ?? []}
               provider={chat.provider}
+              customProviderId={chat.customProviderId}
+              onCustomProvider={(id) => useAgent.getState().setChatCustomProvider(chatId, id)}
               model={chat.model}
               effort={chat.effort}
               permissionMode={chat.permissionMode}

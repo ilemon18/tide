@@ -18,7 +18,7 @@ lightweightMode: false, locale: 'en', appearance: 'light', themeLight: 'tide', t
     agentDefaultPermissionMode: 'workspace-write', agentHistoryEnabled: true, autoUpdate: false,
     configBackupEnabled: false, configBackupFolder: '', configBackupInterval: 'daily', configBackupMode: 'dated', configBackupLastAt: 0,
     activityBarWelcomeVisible: true, activityBarGitVisible: true, activityBarStructureVisible: true,
-    patch: vi.fn(), setThemeFor: vi.fn(),
+    patch: vi.fn(), setThemeFor: vi.fn(), customProviders: [],
   })) }
 })
 vi.mock('../store/ui', async () => {

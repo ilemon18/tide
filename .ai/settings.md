@@ -6,6 +6,7 @@ scope:
   - src/components/SettingsView.test.tsx
   - src/components/SettingsView.format.test.tsx
   - src/components/SettingsControls.tsx
+  - src/components/AgentProvidersSettings.tsx
   - src/lib/settingsSections.ts
   - src/store/settings.ts
   - src/store/settings.test.ts
@@ -56,6 +57,9 @@ and Rust `commands/theme.rs` own defaults, migration and writes. Configuration t
   palette fills the day slot and pins `light`, a dark one fills the night slot and pins `dark`, and `system`
   keeps following the OS; `theme` joins `RETIRED_KEYS` and is dropped on both the TS and Rust sides. Palette
   and slot rules: [themes.md](./themes.md).
+- Schema 22 adds `customProviders` (endpoints and their models). API keys are NOT settings: they live in the
+  OS secret store, so this field carries `hasApiKey` only. Normalization bounds the list and rejects non-http
+  URLs. Contract: [agent.md](./agent.md).
 - Tests: `settings.test.ts` covers recovery and unknown-field retention; `SettingsView.test.tsx` covers the page.
 
 Font family occupies its own row. Editor and interface sections keep size/weight/italic/preview order;

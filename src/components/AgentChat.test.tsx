@@ -62,7 +62,7 @@ vi.mock('./AgentMessage', async () => {
   }
 })
 vi.mock('./AgentContextUsage', () => ({ AgentContextUsage: () => null }))
-vi.mock('./AgentPickers', () => ({ ModelPicker: () => null }))
+vi.mock('./AgentPickers', () => ({ ModelPicker: () => null, CustomProviderPicker: () => null }))
 vi.mock('./Icon', () => ({ Icon: () => null }))
 import { AgentChat } from './AgentChat'
 beforeEach(() => {

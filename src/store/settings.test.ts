@@ -304,6 +304,65 @@ describe('Agent preference persistence', () => {
   })
 })
 
+describe('Custom providers', () => {
+  it('defaults to none and normalizes whatever an imported config carries', async () => {
+    expect(useSettings.getState().customProviders).toEqual([])
+    vi.mocked(api.loadSettings).mockResolvedValue({
+      ...DEFAULT_SETTINGS,
+      customProviders: [
+        { id: 'cp-1', name: 'Company', cli: 'claude', baseUrl: 'https://x.com/v1',
+          models: [{ id: 'glm-5.2' }], apiKey: 'sk-leak' },
+        { id: 'cp-2', name: 'Bad', baseUrl: 'file:///etc/passwd' },
+      ],
+    } as unknown as Settings)
+    await useSettings.getState().load()
+    const [first, second] = useSettings.getState().customProviders
+    expect(first).toMatchObject({ id: 'cp-1', name: 'Company', baseUrl: 'https://x.com/v1' })
+    expect(first.models.map((model) => model.id)).toEqual(['glm-5.2'])
+    // A non-http URL never reaches a spawned CLI.
+    expect(second.baseUrl).toBe('')
+    // The leaked key is dropped on the way in and never written back.
+    expect(JSON.stringify(useSettings.getState().exportSettings())).not.toContain('sk-leak')
+  })
+
+  it('persists immediately and syncs across windows without touching layout', async () => {
+    useSettings.getState().patch({
+      customProviders: [
+        { id: 'cp-1', name: 'Company', cli: 'claude', enabled: true, baseUrl: '',
+          hasApiKey: false, wireApi: 'responses', models: [] },
+      ],
+    })
+    await vi.advanceTimersByTimeAsync(0)
+    expect(api.saveSettings).toHaveBeenLastCalledWith(
+      expect.objectContaining({ customProviders: [expect.objectContaining({ id: 'cp-1' })] }),
+    )
+
+    useSettings.setState({ sidebarWidth: 345 })
+    useSettings.getState().applyExternal({
+      ...DEFAULT_SETTINGS,
+      customProviders: [
+        { id: 'cp-2', name: 'Other', cli: 'codex', enabled: true, baseUrl: '',
+          hasApiKey: true, wireApi: 'chat', models: [] },
+      ],
+    })
+    expect(useSettings.getState()).toMatchObject({ sidebarWidth: 345 })
+    expect(useSettings.getState().customProviders.map((p) => p.id)).toEqual(['cp-2'])
+  })
+
+  it('treats a structurally identical list as unchanged so echoes are not misread', async () => {
+    const list = [
+      { id: 'cp-1', name: 'Company', cli: 'claude' as const, enabled: true, baseUrl: '',
+        hasApiKey: false, wireApi: 'responses' as const, models: [{ id: 'm', efforts: ['low'] }] },
+    ]
+    useSettings.getState().patch({ customProviders: list })
+    await vi.advanceTimersByTimeAsync(0)
+    const writes = vi.mocked(api.saveSettings).mock.calls.length
+    // The broadcast echoing the same content must not be treated as another window's change.
+    useSettings.getState().applyExternal({ ...DEFAULT_SETTINGS, customProviders: structuredClone(list) })
+    expect(vi.mocked(api.saveSettings).mock.calls.length).toBe(writes)
+  })
+})
+
 describe('Appearance mode and palette slots', () => {
   it('follows the system by default with Tide by day and Dark Modern by night', () => {
     expect(useSettings.getState()).toMatchObject({

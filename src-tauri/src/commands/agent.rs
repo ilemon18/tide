@@ -17,6 +17,7 @@ use tauri::{AppHandle, Emitter, Manager, State};
 use crate::agent::{self, providers, store, AgentEvent, AgentEventPayload, AgentTurnRequest};
 use crate::error::{AppError, AppResult};
 use crate::state::AppState;
+use crate::commands::secrets;
 
 #[derive(Clone)]
 struct TurnEvents {
@@ -209,6 +210,18 @@ pub fn agent_send(
         .env_remove("CLAUDECODE");
     if let Some(path) = providers::augmented_path() {
         cmd.env("PATH", path);
+    }
+    // A saved endpoint contributes env/args for this spawn only. Everything is re-read from the
+    // stored settings and the secret store, so a request can never inject its own URL or key.
+    if let Some(provider) = resolve_custom_provider(&app, &request) {
+        let secret = secrets::get(&provider.id);
+        let injection = crate::agent_providers::injection(&provider, secret.as_deref());
+        for (name, value) in injection.env {
+            cmd.env(name, value);
+        }
+        for arg in injection.args {
+            cmd.arg(arg);
+        }
     }
     #[cfg(unix)]
     {
@@ -567,6 +580,26 @@ pub fn agent_chat_delete(app: AppHandle, state: State<'_, AppState>, id: String,
     store::delete_chat(&app, &id, &root.to_string_lossy())
 }
 
+/// The saved provider this turn should spawn under, if any.
+///
+/// The request only carries an id; the URL, CLI and models come from persisted settings so a
+/// compromised or buggy caller cannot redirect a turn to an arbitrary endpoint. A provider that was
+/// disabled or deleted after the turn was queued simply resolves to `None`.
+fn resolve_custom_provider(
+    app: &AppHandle,
+    request: &AgentTurnRequest,
+) -> Option<crate::commands::theme::CustomProvider> {
+    let id = request.custom_provider_id.as_deref()?.trim();
+    if id.is_empty() {
+        return None;
+    }
+    let settings = crate::commands::theme::read_settings(app);
+    settings
+        .custom_providers
+        .into_iter()
+        .find(|provider| provider.id == id && provider.enabled && provider.cli == request.provider)
+}
+
 #[tauri::command(async)]
 pub fn agent_tabs_save(
     app: AppHandle,
@@ -579,6 +612,23 @@ pub fn agent_tabs_save(
 #[tauri::command(async)]
 pub fn agent_tabs_load(app: AppHandle) -> store::AgentTabs {
     store::load_tabs(&app)
+}
+
+/// Store a provider key in the OS secret store. The key never enters settings.json.
+#[tauri::command(async)]
+pub fn agent_secret_set(provider_id: String, key: String) -> AppResult<()> {
+    secrets::set(&provider_id, &key)
+}
+
+#[tauri::command(async)]
+pub fn agent_secret_delete(provider_id: String) -> AppResult<()> {
+    secrets::delete(&provider_id)
+}
+
+/// Whether a key is stored, so the UI can show "configured" without reading the secret back.
+#[tauri::command(async)]
+pub fn agent_secret_has(provider_id: String) -> bool {
+    secrets::has(&provider_id)
 }
 
 #[cfg(test)]

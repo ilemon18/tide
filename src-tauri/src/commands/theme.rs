@@ -128,6 +128,10 @@ pub struct Settings {
     /// Last explicit permission choice; invalid values must not reset the rest of the config.
     #[serde(deserialize_with = "deserialize_agent_permission_mode")]
     pub agent_default_permission_mode: String,
+    /// Saved endpoints and their models. Keys are NOT here: they live in the OS keychain, so this
+    /// list only records `hasApiKey`. Mirrors CustomProvider in src/lib/customProviders.ts.
+    #[serde(deserialize_with = "deserialize_custom_providers")]
+    pub custom_providers: Vec<CustomProvider>,
     /// Manual minimum height of the agent composer textarea; long drafts may grow taller
     pub agent_composer_height: u32,
     pub sidebar_width: u32,
@@ -279,6 +283,43 @@ where
     .to_owned())
 }
 
+/// A saved endpoint and its model ids. The API key is not part of the config: it lives in the OS
+/// keychain and is looked up only when a turn spawns.
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct CustomProvider {
+    pub id: String,
+    pub name: String,
+    /// Which CLI it drives: `claude` | `codex`
+    pub cli: String,
+    pub enabled: bool,
+    /// Empty = the CLI's own default endpoint
+    pub base_url: String,
+    /// Whether a key is stored in the keychain; never the key itself
+    pub has_api_key: bool,
+    /// Codex only: `responses` | `chat` | `messages`
+    pub wire_api: String,
+    pub models: Vec<CustomModel>,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct CustomModel {
+    pub id: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub label: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub efforts: Option<Vec<String>>,
+}
+
+fn deserialize_custom_providers<'de, D>(deserializer: D) -> Result<Vec<CustomProvider>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    let value = serde_json::Value::deserialize(deserializer)?;
+    Ok(crate::agent_providers::normalize(value))
+}
+
 impl Default for Settings {
     fn default() -> Self {
         Self {
@@ -337,6 +378,7 @@ impl Default for Settings {
             agent_default_model: String::new(),
             agent_default_effort: String::new(),
             agent_default_permission_mode: "workspace-write".into(),
+            custom_providers: Vec::new(),
             agent_composer_height: 90,
             sidebar_width: 220,
             panel_height: 240,

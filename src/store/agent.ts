@@ -29,6 +29,7 @@ import {
 import { t } from '../i18n'
 import { attachmentBytes, isContextAttachment, snapshotAgentDraft, validateAttachments, type ContextIntent } from '../lib/agentContext'
 import { budget } from '../lib/memoryBudget'
+import { findCustomProvider, type CustomModel } from '../lib/customProviders'
 import { useSettings } from './settings'
 import { useTabs } from './tabs'
 import { useUi } from './ui'
@@ -124,6 +125,8 @@ export type AgentChat = {
   root: string
   title: string
   provider: string
+  /** Saved endpoint this chat spawns under; `provider` still names the CLI that drives the protocol */
+  customProviderId?: string
   model: string
   effort: string
   activeRunId?: string | null
@@ -148,6 +151,29 @@ export type AgentChat = {
 export type ChatDefaults = { provider: string; model: string; effort: string }
 
 const emptyDefaults: ChatDefaults = { provider: '', model: '', effort: '' }
+
+/**
+ * Every model id a chat on this provider can legitimately have.
+ *
+ * A saved custom provider adds its own ids on top of the CLI catalog. Without this, the stale-model
+ * repair in `loadCatalog` would treat a hand-typed model (`deepseek-…`) as removed and silently
+ * rewrite it back to the first built-in every time a tab opens.
+ */
+function knownModelIds(cli: string, customProviderId: string | undefined): Set<string> {
+  const ids = new Set<string>()
+  const custom = findCustomProvider(useSettings.getState().customProviders, customProviderId)
+  if (custom && custom.cli === cli) {
+    for (const model of custom.models) ids.add(model.id)
+  }
+  return ids
+}
+
+/** Custom models that should appear in a picker for this CLI + endpoint. */
+function customModelsFor(cli: string, customProviderId: string | undefined): CustomModel[] {
+  const custom = findCustomProvider(useSettings.getState().customProviders, customProviderId)
+  if (!custom || custom.cli !== cli || !custom.enabled) return []
+  return custom.models
+}
 
 /** Typed while a turn was running; sent as the next turn in the same chat */
 export type AgentQueuedMessage = { id: string } & AgentDraft
@@ -293,6 +319,8 @@ type AgentStore = {
   setPermissionMode: (chatId: string, mode: AgentPermissionMode) => void
   respondPermission: (chatId: string, requestId: string, allow: boolean) => Promise<void>
   setChatOptions: (chatId: string, patch: { model?: string; effort?: string }) => void
+  /** Switch which saved endpoint a chat spawns under; `null` returns it to the CLI's own */
+  setChatCustomProvider: (chatId: string, providerId: string | null) => void
   setChatDraft: (chatId: string, patch: Partial<AgentDraft>) => void
   resetChat: (chatId: string) => Promise<boolean>
   newChatFrom: (chatId: string) => void
@@ -522,6 +550,10 @@ function normalizeChat(raw: unknown, recover = false): AgentChat | null {
     root: value.root,
     title: typeof value.title === 'string' ? value.title : '',
     provider: typeof value.provider === 'string' ? value.provider : '',
+    customProviderId:
+      typeof value.customProviderId === 'string' && value.customProviderId.trim()
+        ? value.customProviderId
+        : undefined,
     model: typeof value.model === 'string' ? value.model : '',
     effort: typeof value.effort === 'string' ? value.effort : '',
     sessionUsage: normalizeAgentUsage(value.sessionUsage),
@@ -667,6 +699,7 @@ export const useAgent = create<AgentStore>((set, get) => {
         runId,
         root: chat.root,
         provider: chat.provider,
+        customProviderId: chat.customProviderId ?? null,
         sessionAction: chat.sessionAction ?? (chat.sessionId ? 'resume' : 'new'),
         sessionId: chat.sessionId,
         model: chat.model || null,
@@ -1160,10 +1193,16 @@ export const useAgent = create<AgentStore>((set, get) => {
         // A forced refresh exists to notice removed models. Only repair session defaults when the
         // catalog is trustworthy (non-empty); a failed CLI probe must not wipe the user's choice.
         const defaults = get().chatDefaults
+        // The saved endpoint also owns the model list, so a custom id counts as known there.
+        const defaultChat = Object.values(get().chats).find(
+          (chat) => chat.provider === provider && chat.customProviderId,
+        )
+        const known = knownModelIds(provider, defaultChat?.customProviderId)
         if (
           defaults.provider === provider &&
           defaults.model &&
           catalog.models.length > 0 &&
+          !known.has(defaults.model) &&
           !catalog.models.some((model) => model.id === defaults.model)
         ) {
           const stale = defaults.model
@@ -2099,6 +2138,9 @@ export const useAgent = create<AgentStore>((set, get) => {
           [chatId]: {
             ...chat,
             provider,
+            // The endpoint belongs to the old CLI: switching binaries drops it rather than pointing
+            // this chat at a provider the new CLI cannot speak to.
+            customProviderId: undefined,
             model,
             effort,
             // A CLI session belongs to one provider: never resume it with another binary
@@ -2165,9 +2207,17 @@ export const useAgent = create<AgentStore>((set, get) => {
       const catalog = get().catalogs[chat.provider]
       let effort = patch.effort ?? chat.effort
       if (patch.model !== undefined) {
+        const custom = customModelsFor(chat.provider, chat.customProviderId).find(
+          (item) => item.id === patch.model,
+        )
         const model = catalog?.models.find((item) => item.id === patch.model)
+        // A custom model may declare its own levels; with none declared it keeps the catalog's list.
         const allowed =
-          model && model.efforts.length > 0 ? model.efforts : (catalog?.efforts ?? [])
+          custom?.efforts?.length
+            ? custom.efforts
+            : model && model.efforts.length > 0
+              ? model.efforts
+              : (catalog?.efforts ?? [])
         if (effort && allowed.length > 0 && !allowed.includes(effort)) {
           effort = model?.defaultEffort ?? ''
         }
@@ -2192,6 +2242,39 @@ export const useAgent = create<AgentStore>((set, get) => {
           agentDefaultEffort: effort,
         })
       }
+    },
+
+    setChatCustomProvider: (chatId, providerId) => {
+      const chat = get().chats[chatId]
+      if (!chat || get().deletingChats[chatId] || chat.status === 'running') return
+      const provider = providerId
+        ? findCustomProvider(useSettings.getState().customProviders, providerId)
+        : undefined
+      // Only a provider bound to this chat's CLI can take it over; anything else returns the chat
+      // to the CLI's own endpoint instead of silently driving a different binary.
+      const next = provider && provider.cli === chat.provider ? provider : null
+      const model = next?.models[0]?.id ?? ''
+      set({
+        chats: {
+          ...get().chats,
+          [chatId]: {
+            ...chat,
+            customProviderId: next?.id,
+            // The old model id belongs to the previous endpoint; start from this one's first model.
+            model,
+            effort: '',
+            currentContext: undefined,
+            sessionUsage: undefined,
+            sessionCost: undefined,
+            // A CLI session is tied to the endpoint that created it.
+            sessionId: null,
+            sessionAction: null,
+            updatedAt: Date.now(),
+          },
+        },
+      })
+      schedulePersist(chatId)
+      useSettings.getState().patch({ agentDefaultModel: model, agentDefaultEffort: '' })
     },
 
     loadSkills: async (root) => {

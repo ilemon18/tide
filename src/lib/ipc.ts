@@ -1,6 +1,7 @@
 import type { ShortcutOverrides } from './shortcuts'
 import { invoke } from '@tauri-apps/api/core'
 import type { GitLocale, Locale } from '../i18n/types'
+import type { CustomProvider } from './customProviders'
 import { hasMessage, t } from '../i18n'
 
 export type WorkspaceInfo = { root: string; name: string; isGitRepo: boolean }
@@ -248,6 +249,11 @@ export type Settings = {
   agentDefaultEffort: string
   /** Explicit permission choice new chats start with */
   agentDefaultPermissionMode: AgentPermissionMode
+  /**
+   * Saved endpoints and their model ids. Keys live in the OS keychain, so this list only carries
+   * `hasApiKey`; see lib/customProviders.ts.
+   */
+  customProviders: CustomProvider[]
   /** Manual minimum height of the agent composer textarea; long drafts may grow taller */
   agentComposerHeight: number
   sidebarWidth: number
@@ -542,6 +548,11 @@ export type AgentTurnRequest = {
   runId: string
   root: string
   provider: string
+  /**
+   * Saved endpoint to spawn under. Rust re-resolves it from settings (never trusting this request
+   * for the URL or key) and only uses the id to look up the stored secret.
+   */
+  customProviderId?: string | null
   /** Which native provider session operation this turn uses. */
   sessionAction: AgentSessionAction
   /** CLI session to resume or fork; null for a new session */
@@ -927,6 +938,13 @@ export const api = {
   agentModels: (provider: string, force = false) =>
     invoke<AgentCatalog>('agent_models', { provider, force }),
   agentSkills: (root: string) => invoke<AgentSkillInfo[]>('agent_skills', { root }),
+  /** Store a provider key in the OS keychain; it never enters settings.json */
+  agentSecretSet: (providerId: string, key: string) =>
+    invoke<void>('agent_secret_set', { providerId, key }),
+  agentSecretDelete: (providerId: string) =>
+    invoke<void>('agent_secret_delete', { providerId }),
+  agentSecretHas: (providerId: string) =>
+    invoke<boolean>('agent_secret_has', { providerId }),
   agentSend: (request: AgentTurnRequest) => invoke<void>('agent_send', { request }),
   agentCancel: (chatId: string) => invoke<void>('agent_cancel', { chatId }),
   agentChatOpen: (id: string, recentLimit: number, root?: string) =>

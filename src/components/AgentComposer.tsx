@@ -25,7 +25,7 @@ import {
 import { useT } from '../i18n'
 import { FileIcon } from './FileIcon'
 import { Icon } from './Icon'
-import { AgentPicker, EffortPicker, ModelPicker, PermissionPicker } from './AgentPickers'
+import { AgentPicker, EffortPicker, ModelPicker, PermissionPicker, CustomProviderPicker } from './AgentPickers'
 import { COMMAND_DESCRIPTIONS, CommandChip, SkillChip, commandLabel } from './AgentTags'
 
 type Props = {
@@ -42,6 +42,9 @@ type Props = {
   command?: AgentPromptCommandId
   skills: AgentSkillRef[]
   provider: string
+  /** Saved endpoint the chat spawns under; its models replace the CLI catalog in the pickers */
+  customProviderId?: string
+  onCustomProvider?: (id: string | null) => void
   model: string
   effort: string
   permissionMode?: AgentPermissionMode
@@ -133,6 +136,8 @@ export function AgentComposer({
   command,
   skills,
   provider,
+  customProviderId,
+  onCustomProvider,
   model,
   effort,
   permissionMode = 'workspace-write',
@@ -618,8 +623,15 @@ export function AgentComposer({
           {showAgentPicker ? (
             <AgentPicker value={provider} onPick={onProvider} disabled={running || disabled} />
           ) : null}
+          <CustomProviderPicker
+            provider={provider}
+            value={customProviderId}
+            onPick={onCustomProvider ?? (() => {})}
+            disabled={running || disabled || blocked}
+          />
           <ModelPicker
             provider={provider}
+            customProviderId={customProviderId}
             value={model}
             onPick={onModel}
             disabled={running || disabled || blocked}
@@ -627,6 +639,7 @@ export function AgentComposer({
           <span className="min-w-0 max-w-full shrink-0">
             <EffortPicker
               provider={provider}
+              customProviderId={customProviderId}
               model={model}
               value={effort}
               onPick={onEffort}

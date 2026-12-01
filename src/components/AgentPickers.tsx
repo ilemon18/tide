@@ -1,5 +1,7 @@
 import { useLayoutEffect, useRef, useState } from 'react'
 import { useAgent } from '../store/agent'
+import { useSettings } from '../store/settings'
+import { findCustomProvider } from '../lib/customProviders'
 import { useUi } from '../store/ui'
 import { t, useT } from '../i18n'
 import { AgentProviderIcon } from './AgentProviderIcon'
@@ -56,22 +58,72 @@ export function AgentPicker({
   )
 }
 
-export function ModelPicker({
+/**
+ * Which saved endpoint the chat spawns under, for the CLI it already uses.
+ *
+ * Rendered only when at least one provider matches this CLI: the CLI picker stays the single place
+ * that decides the protocol, and this one only redirects `provider` to a different endpoint. It also
+ * carries the "CLI default" entry so a chat can always be returned to the native login.
+ */
+export function CustomProviderPicker({
   provider,
   value,
   onPick,
   disabled,
 }: {
   provider: string
+  value?: string
+  onPick: (id: string | null) => void
+  disabled?: boolean
+}) {
+  const t = useT()
+  const providers = useSettings((s) => s.customProviders)
+  const options = providers.filter((item) => item.enabled && item.cli === provider)
+  if (options.length === 0) return null
+  const current = options.find((item) => item.id === value)
+  return (
+    <Picker
+      label={t('agent.picker.endpoint')}
+      hideLabel
+      tip={t('agent.picker.endpointTip')}
+      value={value ?? ''}
+      options={[
+        { id: '', label: t('agent.picker.endpointDefault') },
+        ...options.map((item) => ({ id: item.id, label: item.name })),
+      ]}
+      onPick={(id) => onPick(id || null)}
+      disabled={disabled}
+      icon={current ? <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-success" /> : null}
+    />
+  )
+}
+
+export function ModelPicker({
+  provider,
+  customProviderId,
+  value,
+  onPick,
+  disabled,
+}: {
+  provider: string
+  /** Saved endpoint whose models should be offered alongside the CLI's own */
+  customProviderId?: string
   value: string
   onPick: (id: string) => void
   disabled?: boolean
 }) {
   const t = useT()
   const catalog = useAgent((s) => s.catalogs[provider])
+  const customProviders = useSettings((s) => s.customProviders)
+  const custom = findCustomProvider(customProviders, customProviderId)
+  // A saved endpoint's own list replaces the CLI catalog: the CLI's built-in names would point at
+  // the wrong service once a proxy is in use.
+  const customModels = custom && custom.cli === provider ? custom.models : []
   const options: PickerOption[] = [
     { id: '', label: t('agent.picker.defaultModel') },
-    ...(catalog?.models ?? []).map((model) => ({ id: model.id, label: model.label })),
+    ...(customModels.length > 0
+      ? customModels.map((model) => ({ id: model.id, label: model.label || model.id }))
+      : (catalog?.models ?? []).map((model) => ({ id: model.id, label: model.label }))),
     { id: '__custom', label: t('agent.picker.customModel') },
   ]
   return (
@@ -105,12 +157,14 @@ export function ModelPicker({
 
 export function EffortPicker({
   provider,
+  customProviderId,
   model,
   value,
   onPick,
   disabled,
 }: {
   provider: string
+  customProviderId?: string
   model: string
   value: string
   onPick: (id: string) => void
@@ -118,11 +172,17 @@ export function EffortPicker({
 }) {
   const t = useT()
   const catalog = useAgent((s) => s.catalogs[provider])
+  const customProviders = useSettings((s) => s.customProviders)
+  const custom = findCustomProvider(customProviders, customProviderId)
+  const customModel =
+    custom && custom.cli === provider ? custom.models.find((item) => item.id === model) : undefined
   const modelInfo = catalog?.models.find((item) => item.id === model)
   const levels =
-    modelInfo && modelInfo.efforts.length > 0
-      ? modelInfo.efforts
-      : (catalog?.efforts ?? ['low', 'medium', 'high', 'xhigh', 'max'])
+    customModel?.efforts?.length
+      ? customModel.efforts
+      : modelInfo && modelInfo.efforts.length > 0
+        ? modelInfo.efforts
+        : (catalog?.efforts ?? ['low', 'medium', 'high', 'xhigh', 'max'])
   const options: PickerOption[] = [
     { id: '', label: t('agent.picker.defaultEffort') },
     ...levels.map((level) => ({ id: level, label: effortLabel(level, level) })),

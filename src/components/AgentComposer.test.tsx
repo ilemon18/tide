@@ -15,7 +15,7 @@ vi.mock('../store/settings', () => ({
   useSettings: (select: (state: unknown) => unknown) => select(settings),
 }))
 vi.mock('../i18n', () => ({ useT: () => (key: string) => key, t: (key: string) => key }))
-vi.mock('./AgentPickers', () => ({ AgentPicker: () => null, ModelPicker: () => null, EffortPicker: () => null }))
+vi.mock('./AgentPickers', () => ({ AgentPicker: () => null, CustomProviderPicker: () => null, ModelPicker: () => null, EffortPicker: () => null }))
 vi.mock('./Icon', () => ({ Icon: () => null }))
 import { AgentComposer } from './AgentComposer'
 import { en } from '../i18n/messages/en'

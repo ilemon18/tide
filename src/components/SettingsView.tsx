@@ -36,6 +36,7 @@ import { AgentProviderIcon } from './AgentProviderIcon'
 import { FONT_WEIGHTS, MONO_FONT_OPTIONS, monoStack, terminalStack } from '../lib/fonts'
 import { SETTINGS_SECTIONS, type SettingsSectionId } from '../lib/settingsSections'
 import { ACTIVITY_BAR_ITEMS } from '../lib/activityBar'
+import { AgentProvidersSettings } from './AgentProvidersSettings'
 import { Icon } from './Icon'
 import type { IconName } from './Icon'
 import { TideMark } from './TideMark'
@@ -670,6 +671,8 @@ export function SettingsView() {
             />
           </Row>
         </Card>
+
+        <AgentProvidersSettings />
 
         <Card title={t('settings.agent.detected')}>
           <div className="flex justify-end border-b border-line/60 px-4 py-2">

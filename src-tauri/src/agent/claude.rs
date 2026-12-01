@@ -540,6 +540,7 @@ mod tests {
             chat_id: "chat-1".into(),
             root: "/tmp".into(),
             provider: "claude".into(),
+            custom_provider_id: None,
             session_action: AgentSessionAction::New,
             session_id: None,
             model: None,
