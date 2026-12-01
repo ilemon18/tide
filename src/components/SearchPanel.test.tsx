@@ -112,3 +112,10 @@ it('keeps the match count at the end of the file row', () => {
   render(<SearchPanel focusSeq={0} />)
   expect(fileRow()?.lastElementChild?.textContent).toBe('1')
 })
+
+it('widens the line gutter so five-digit numbers stay inside the row', () => {
+  // A fixed gutter let long line numbers overflow leftwards over the row padding, onto the panel edge
+  useSearch.setState({ results: [{ file: file.file, matches: [{ ...match, line: 14119 }] }] })
+  render(<SearchPanel focusSeq={0} />)
+  expect(screen.getByText('14119').style.width).toContain('5ch')
+})
