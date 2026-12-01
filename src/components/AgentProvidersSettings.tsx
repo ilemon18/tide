@@ -425,12 +425,6 @@ export function AgentProvidersSettings() {
                           className={testingModel === `${current.id}:${model.id}` ? 'animate-spin' : ''}
                         />
                       </button>
-                      <Toggle
-                        role="switch"
-                        ariaLabel={`${t('settings.agent.custom.modelEnabled')} ${model.id || index + 1}`}
-                        value={model.enabled !== false}
-                        onChange={(value) => setModel(current, index, { enabled: value })}
-                      />
                       <button
                         type="button"
                         aria-label={t('settings.agent.custom.removeModel')}
@@ -439,6 +433,12 @@ export function AgentProvidersSettings() {
                       >
                         <Icon name="trash" size={12} />
                       </button>
+                      <Toggle
+                        role="switch"
+                        ariaLabel={`${t('settings.agent.custom.modelEnabled')} ${model.id || index + 1}`}
+                        value={model.enabled !== false}
+                        onChange={(value) => setModel(current, index, { enabled: value })}
+                      />
                     </div>
                   ))}
                 </div>
