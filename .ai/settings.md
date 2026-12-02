@@ -61,6 +61,9 @@ and Rust `commands/theme.rs` own defaults, migration and writes. Configuration t
 - Schema 22 adds `customProviders` (endpoints and their models). API keys are NOT settings: they live in the
   OS secret store, so this field carries `hasApiKey` only. Normalization bounds the list and rejects non-http
   URLs. Contract: [agent.md](./agent.md).
+- Schema 25 adds shared Git graph defaults: all commits, newest first, remote branches and tags visible. The
+  graph toolbar persists subsequent all/current, order, remote and tag choices globally; selected branch stays
+  with that project's graph navigation.
 - Tests: `settings.test.ts` covers recovery and unknown-field retention; `SettingsView.test.tsx` covers the page.
 
 Font family occupies its own row. Editor and interface sections keep size/weight/italic/preview order;

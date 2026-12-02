@@ -48,7 +48,7 @@ opening or activating it collapses editor panes, and split commands/tab dragging
 editor. Project activates the most recently opened ordinary file tab for the active project; diff/comparison
 tabs are skipped.
 
-GitGraphView is a lazy project-deduplicated tab without EditorState or preload. Search matches message/SHA/tag/author/email. Filters: all/current/local branch, order, remotes, tags. Defaults: all/newest/remotes hidden/tags shown. Hidden remotes exclude remote-only history; hiding tags keeps tag search. Badges/cache: local > remote > tag. Refs/HEAD guard snapshots; excess refs never block queries.
+GitGraphView is a lazy project-deduplicated tab without EditorState or preload. Search matches message/SHA/tag/author/email. Filters: all/current/selected branch, order, remotes, tags. Shared system settings default to all/newest/remotes shown/tags shown; changing all/current, order, remote or tag filters persists across projects and windows. Selected branch stays project-local. Hidden remotes exclude remote-only history; hiding tags keeps tag search. Badges/cache: local > remote > tag. Refs/HEAD guard snapshots; excess refs never block queries.
 
 Columns resize adjacent widths; panes use bounded ratios. Project/window navigation retains sizes; double-click resets. Files: name-sorted list or folders from resident pages, virtual rows. Today/yesterday follow local dates; hover gives full time. Detail SHA highlights eight characters; only selected author loads a 40px Gravatar via normalized-email SHA-256, initials fallback.
 

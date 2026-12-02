@@ -43,8 +43,9 @@ displayed prefix. Branch lists and the history branch filter offer name copying.
 ## Actions
 
 Actions are global app configuration in `git-actions.json`, with bounded revision-checked atomic writes.
-First-use presets select Windows/macOS/Linux scripts; existing edits, deleted entries and empty lists remain
-user-owned. The menu loads config only when opened; the editor only changes names and multiline commands.
+First-use presets select Windows/macOS/Linux scripts; Async Tags is listed last. Existing edits, deleted entries
+and empty lists remain user-owned; moving Async Tags never changes its name or command. The menu loads config
+only when opened; the editor only changes names and multiline commands.
 Selecting an action shows one confirmation with its command. After confirmation, the existing task process
 manager runs it without task history, success output or status UI. Only failures open the copyable, redacted
 Git error dialog; captured failure output is capped at 64 KiB. The task lifecycle reaps child processes on

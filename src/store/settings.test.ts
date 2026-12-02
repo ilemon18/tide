@@ -658,6 +658,16 @@ it('defaults terminal styling independently and preserves valid typography throu
   expect(migrateSettings({ terminalFontWeight: 355, terminalFontItalic: 'true' } as unknown as Settings)).toMatchObject({ terminalFontWeight: DEFAULT_SETTINGS.terminalFontWeight, terminalFontItalic: false })
 })
 
+it('defaults Git graph preferences across projects and preserves valid user choices', async () => {
+  const { migrateSettings, DEFAULT_SETTINGS } = await import('./settings')
+  expect(DEFAULT_SETTINGS).toMatchObject({ gitGraphScope: 'all', gitGraphAscending: false, gitGraphRemote: true, gitGraphTags: true })
+  expect(migrateSettings({ schemaVersion: 24 } as Settings)).toMatchObject({ gitGraphScope: 'all', gitGraphAscending: false, gitGraphRemote: true, gitGraphTags: true })
+  expect(migrateSettings({ gitGraphScope: 'current', gitGraphAscending: true, gitGraphRemote: false, gitGraphTags: false } as Settings))
+    .toMatchObject({ gitGraphScope: 'current', gitGraphAscending: true, gitGraphRemote: false, gitGraphTags: false })
+  expect(migrateSettings({ gitGraphScope: 'invalid', gitGraphAscending: 'old', gitGraphRemote: 'false', gitGraphTags: false } as unknown as Settings))
+    .toMatchObject({ gitGraphScope: 'all', gitGraphAscending: false, gitGraphRemote: true, gitGraphTags: false })
+})
+
 it('normalizes common commit messages and syncs cloned arrays without echo writes', async () => {
   useSettings.getState().patch({ commitMessageTemplates: ['feat: add file'] })
   await vi.advanceTimersByTimeAsync(0)

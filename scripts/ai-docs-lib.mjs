@@ -58,7 +58,7 @@ export const ROUTING_FIXTURES = Object.freeze([
       'src/store/settings.ts',
       'src-tauri/src/commands/theme.rs',
     ],
-    expected: ['agent-composer.md', 'settings.md'],
+    expected: ['agent-composer.md', 'runtime.md', 'settings.md'],
   },
   {
     name: 'Agent history',
@@ -112,7 +112,7 @@ export const ROUTING_FIXTURES = Object.freeze([
   {
     name: 'Settings migration',
     paths: ['src/store/settings.ts', 'src-tauri/src/commands/theme.rs'],
-    expected: ['settings.md'],
+    expected: ['runtime.md', 'settings.md'],
   },
   {
     name: 'Project tasks and diagnostics',

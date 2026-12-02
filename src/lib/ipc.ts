@@ -196,6 +196,11 @@ export type Settings = {
   fontSize: number
   gitDiffPreviewBytes: number
   gitDiffPreviewLines: number
+  /** Commit graph filters shared across projects; branch-specific choices stay project-local. */
+  gitGraphScope: 'all' | 'current'
+  gitGraphAscending: boolean
+  gitGraphRemote: boolean
+  gitGraphTags: boolean
   commitMessageTemplates: string[]
   terminalFontSize: number
   terminalFontWeight: number

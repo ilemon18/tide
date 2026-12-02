@@ -60,6 +60,15 @@ pub struct Settings {
         deserialize_with = "deserialize_git_preview_lines"
     )]
     pub git_diff_preview_lines: u32,
+    /// Shared Git graph filter preferences; branch selection remains project-local.
+    #[serde(deserialize_with = "deserialize_git_graph_scope")]
+    pub git_graph_scope: String,
+    #[serde(deserialize_with = "deserialize_graph_ascending")]
+    pub git_graph_ascending: bool,
+    #[serde(default = "default_true", deserialize_with = "deserialize_visibility")]
+    pub git_graph_remote: bool,
+    #[serde(default = "default_true", deserialize_with = "deserialize_visibility")]
+    pub git_graph_tags: bool,
     #[serde(deserialize_with = "deserialize_commit_templates")]
     pub commit_message_templates: Vec<String>,
     pub terminal_font_size: u32,
@@ -163,6 +172,21 @@ fn default_git_preview_bytes() -> u32 {
 }
 fn default_git_preview_lines() -> u32 {
     super::git::preview_defaults().defaults.lines as u32
+}
+fn deserialize_git_graph_scope<'de, D: serde::Deserializer<'de>>(
+    deserializer: D,
+) -> Result<String, D::Error> {
+    let value = serde_json::Value::deserialize(deserializer)?;
+    Ok(match value.as_str() {
+        Some("current") => "current".into(),
+        _ => "all".into(),
+    })
+}
+fn deserialize_graph_ascending<'de, D: serde::Deserializer<'de>>(
+    deserializer: D,
+) -> Result<bool, D::Error> {
+    let value = serde_json::Value::deserialize(deserializer)?;
+    Ok(value.as_bool().unwrap_or(false))
 }
 fn deserialize_git_preview_bytes<'de, D: serde::Deserializer<'de>>(
     deserializer: D,
@@ -344,6 +368,10 @@ impl Default for Settings {
             commit_message_templates: Vec::new(),
             git_diff_preview_bytes: default_git_preview_bytes(),
             git_diff_preview_lines: default_git_preview_lines(),
+            git_graph_scope: "all".into(),
+            git_graph_ascending: false,
+            git_graph_remote: true,
+            git_graph_tags: true,
             terminal_font_size: 12,
             terminal_font_weight: 400,
             terminal_font_italic: false,
@@ -809,6 +837,10 @@ assert!(out.get("theme").is_none(), "a retired key must not be written back");
         assert_eq!(settings.appearance, "system");
         assert_eq!(settings.theme_light, "tide");
         assert_eq!(settings.git_locale, "en");
+        assert_eq!(settings.git_graph_scope, "all");
+        assert!(!settings.git_graph_ascending);
+        assert!(settings.git_graph_remote);
+        assert!(settings.git_graph_tags);
         assert_eq!(settings.format_mode, "off");
         assert_eq!(settings.format_tool, "auto");
         assert_eq!(settings.tab_size, 2);
@@ -893,6 +925,27 @@ assert!(out.get("theme").is_none(), "a retired key must not be written back");
         }
         let supported: Settings = serde_json::from_str(r#"{"gitLocale":"ru"}"#).unwrap();
         assert_eq!(supported.git_locale, "ru");
+    }
+
+    #[test]
+    fn git_graph_preferences_default_visible_and_preserve_user_overrides() {
+        let settings: Settings = serde_json::from_value(serde_json::json!({
+            "gitGraphScope": "current",
+            "gitGraphAscending": true,
+            "gitGraphRemote": false,
+            "gitGraphTags": false
+        })).expect("graph preferences");
+        let output = serde_json::to_value(settings).expect("serialize graph preferences");
+        assert_eq!(output["gitGraphScope"], "current");
+        assert_eq!(output["gitGraphAscending"], true);
+        assert_eq!(output["gitGraphRemote"], false);
+        assert_eq!(output["gitGraphTags"], false);
+
+        let invalid: Settings = serde_json::from_str(r#"{"gitGraphScope":"branch","gitGraphAscending":"old","gitGraphRemote":null}"#).unwrap();
+        assert_eq!(invalid.git_graph_scope, "all");
+        assert!(!invalid.git_graph_ascending);
+        assert!(invalid.git_graph_remote);
+        assert!(invalid.git_graph_tags);
     }
 
     #[test]

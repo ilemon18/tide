@@ -54,6 +54,14 @@ fn preset_command<'a>(preset: &'a Preset, platform: &str) -> &'a str {
         _ => &preset.linux,
     }
 }
+fn move_async_tags_last(actions: &mut Vec<GitAction>) {
+    if let Some(index) = actions.iter().position(|action| action.id == "async-tags") {
+        if index + 1 < actions.len() {
+            let action = actions.remove(index);
+            actions.push(action);
+        }
+    }
+}
 fn path(app: &tauri::AppHandle) -> AppResult<PathBuf> {
     Ok(app
         .path()
@@ -110,7 +118,7 @@ fn read(path: &Path) -> AppResult<GitActions> {
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => vec![],
         Err(error) => return Err(AppError::io(path, error)),
     };
-    let actions: Vec<GitAction> = if bytes.is_empty() {
+    let mut actions: Vec<GitAction> = if bytes.is_empty() {
         defaults()
             .defaults
             .iter()
@@ -133,6 +141,7 @@ fn read(path: &Path) -> AppResult<GitActions> {
     } else {
         serde_json::from_slice(&bytes).map_err(|error| AppError::new(error.to_string()))?
     };
+    move_async_tags_last(&mut actions);
     validate(&actions)?;
     Ok(GitActions {
         revision: format!("{:x}", Sha256::digest(&bytes)),
@@ -168,6 +177,18 @@ pub fn git_save_actions(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn async_tags_is_the_last_builtin_action() {
+        assert_eq!(defaults().defaults.last().map(|preset| preset.id.as_str()), Some("async-tags"));
+        let mut saved = vec![
+            GitAction { id: "async-tags".into(), name: "Edited tags".into(), command: "user command".into() },
+            GitAction { id: "custom".into(), name: "Custom".into(), command: "echo custom".into() },
+        ];
+        move_async_tags_last(&mut saved);
+        assert_eq!(saved.iter().map(|action| action.id.as_str()).collect::<Vec<_>>(), ["custom", "async-tags"]);
+        assert_eq!(saved[1].name, "Edited tags");
+        assert_eq!(saved[1].command, "user command");
+    }
     #[test]
     fn presets_select_platform_scripts_without_overriding_saved_edits() {
         let preset = Preset {

@@ -52,13 +52,24 @@ function GraphNode({ row, width, ascending, head, working = false }: { row: Grap
 export function GitGraphView({ root }: { root: string }) {
   const t = useT()
   const saved = navigation.get(root)
-  const [scope, setScope] = useState<ViewState['scope']>(saved?.scope === 'local' ? 'all' : saved?.scope ?? 'all'), [remote, setRemote] = useState(saved?.remote ?? false)
-  const [tags, setTags] = useState(saved?.tags ?? true), [columnWidths, setColumnWidths] = useState<number[] | null>(saved?.columns?.length === 5 ? resizeGitGraphColumn(saved.columns, 0, 0) : null)
+  const graphScope = useSettings(s => s.gitGraphScope), graphRemote = useSettings(s => s.gitGraphRemote)
+  const graphAscending = useSettings(s => s.gitGraphAscending), graphTags = useSettings(s => s.gitGraphTags)
+  const graphScopeRef = useRef(graphScope)
+  const [scope, setScopeState] = useState<ViewState['scope']>(saved?.scope === 'branch' ? 'branch' : graphScope)
+  const [remote, setRemoteState] = useState(graphRemote), [ascending, setAscendingState] = useState(graphAscending), [tags, setTagsState] = useState(graphTags)
+  const setScope = (next: ViewState['scope']) => {
+    setScopeState(next)
+    if (next === 'all' || next === 'current') useSettings.getState().patch({ gitGraphScope: next })
+  }
+  const setRemote = (value: boolean) => { setRemoteState(value); useSettings.getState().patch({ gitGraphRemote: value }) }
+  const setAscending = (value: boolean) => { setAscendingState(value); useSettings.getState().patch({ gitGraphAscending: value }) }
+  const setTags = (value: boolean) => { setTagsState(value); useSettings.getState().patch({ gitGraphTags: value }) }
+  const [columnWidths, setColumnWidths] = useState<number[] | null>(saved?.columns?.length === 5 ? resizeGitGraphColumn(saved.columns, 0, 0) : null)
   const header = useRef<HTMLDivElement>(null)
   const searchInput = useRef<HTMLInputElement>(null)
   const [branch, setBranch] = useState(saved?.branch ?? ''), [suspended, setSuspended] = useState(false)
   const [info, setInfo] = useState<GitGraphPage | null>(null)
-  const [ascending, setAscending] = useState(saved?.ascending ?? false), [search, setSearch] = useState(saved?.search ?? '')
+  const [search, setSearch] = useState(saved?.search ?? '')
   const [selected, setSelected] = useState(saved?.selected ?? ''), [pages, setPages] = useState<GitGraphPage[]>([])
   const [loading, setLoading] = useState(false), [error, setError] = useState(''), [reload, setReload] = useState(0)
   const [detail, setDetail] = useState<GitGraphDetail | null>(null), [files, setFiles] = useState<GitFile[]>([]), [moreFiles, setMoreFiles] = useState(false)
@@ -75,13 +86,22 @@ export function GitGraphView({ root }: { root: string }) {
   const [extraRefs, setExtraRefs] = useState<{ x: number; y: number; sha: string } | null>(null)
   const [dialog, setDialog] = useState<GitHistoryDialog | null>(null), [returnBranch, setReturnBranch] = useState(saved?.returnBranch ?? '')
   const fileDetails = useRef<HTMLDivElement>(null)
-  const table = useRef<HTMLDivElement>(null), container = useRef<HTMLDivElement>(null), copyId = useRef(''), queryId = useRef(''), generation = useRef(0), filesOffset = useRef(0), filesId = useRef(''), filesVersion = useRef(0), stateRef = useRef<ViewState>(saved ?? { scope: 'all', branch: '', returnBranch: '', remote: false, ascending: false, search: '', selected: '', offset: 0 })
+  const table = useRef<HTMLDivElement>(null), container = useRef<HTMLDivElement>(null), copyId = useRef(''), queryId = useRef(''), generation = useRef(0), filesOffset = useRef(0), filesId = useRef(''), filesVersion = useRef(0), stateRef = useRef<ViewState>(saved ?? { scope: 'all', branch: '', returnBranch: '', remote: true, ascending: false, tags: true, search: '', selected: '', offset: 0 })
   const sidebarVisible = useSettings(s => s.sidebarVisible), activityView = useUi(s => s.activityView), activeRoot = useWorkspace(s => s.activeRootId)
   const commitOpen = sidebarVisible && activityView === 'git' && activeRoot === root
   const busy = useGit(s => s.busy)
   const status = useGit(s => s.statuses[root])
   const validRoot = useWorkspace(state => state.roots.some(item => item.id === root && item.isGitRepo)) && status?.isRepo !== false
   useEffect(() => { if (!validRoot) { const tabs = useTabs.getState(); const id = tabs.tabs.find(tab => tab.root === root && tab.kind === 'git-graph')?.id; if (id) void tabs.close(id, true) } }, [root, validRoot])
+  useEffect(() => {
+    if (graphScopeRef.current !== graphScope) {
+      graphScopeRef.current = graphScope
+      setScopeState(graphScope)
+    }
+  }, [graphScope])
+  useEffect(() => setRemoteState(graphRemote), [graphRemote])
+  useEffect(() => setAscendingState(graphAscending), [graphAscending])
+  useEffect(() => setTagsState(graphTags), [graphTags])
   const epoch = useTabs(s => s.diffEpoch[root] ?? 0)
   const pageSize = budget.gitGraphPage()
   const hasWorking = Boolean(status && status.changes.length + status.staged.length + status.untracked.length + status.conflicts.length > 0)
@@ -128,7 +148,7 @@ export function GitGraphView({ root }: { root: string }) {
     const jump = (event: Event) => {
       const target = (event as CustomEvent<{ root: string; sha: string }>).detail;
       if (target.root !== root) return;
-      setScope('all'); setBranch(''); setRemote(true); setAscending(false); setSearch(target.sha === '*' ? '' : target.sha); setSelected(target.sha); setReload(value => value + 1);
+      setScope('all'); setBranch(''); setRemoteState(true); setAscendingState(false); useSettings.getState().patch({ gitGraphRemote: true, gitGraphAscending: false }); setSearch(target.sha === '*' ? '' : target.sha); setSelected(target.sha); setReload(value => value + 1);
     };
     window.addEventListener('git:graph-jump', jump);
     return () => window.removeEventListener('git:graph-jump', jump);

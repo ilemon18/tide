@@ -2,7 +2,7 @@
 import React from 'react'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-const { api, t, viewState, patch, copy } = vi.hoisted(() => ({ api: { gitGraphPage: vi.fn(), gitCancelRead: vi.fn(), gitGraphDetail: vi.fn(), gitGraphFiles: vi.fn(), gitGraphDiff: vi.fn(), gitRebaseMessage: vi.fn() }, t: (key: string) => key, viewState: { sidebarVisible: true, activityView: 'explorer', activeRootId: '/repo' }, patch: vi.fn(), copy: vi.fn() }))
+const { api, t, viewState, patch, copy } = vi.hoisted(() => ({ api: { gitGraphPage: vi.fn(), gitCancelRead: vi.fn(), gitGraphDetail: vi.fn(), gitGraphFiles: vi.fn(), gitGraphDiff: vi.fn(), gitRebaseMessage: vi.fn() }, t: (key: string) => key, viewState: { sidebarVisible: true, activityView: 'explorer', activeRootId: '/repo', gitGraphScope: 'all', gitGraphAscending: false, gitGraphRemote: true, gitGraphTags: true }, patch: vi.fn(), copy: vi.fn() }))
 vi.mock('../lib/ipc', () => ({ api, errorCode: () => '', errorText: String }))
 vi.mock('../i18n', () => ({ useT: () => t, currentLocale: () => 'en' }))
 vi.mock('../store/settings', () => ({ useSettings: Object.assign((select: (state: unknown) => unknown) => select(viewState), { getState: () => ({ ...viewState, patch }) }) }))
@@ -24,7 +24,7 @@ vi.mock('./GitBlameView', () => ({ GitBlameView: () => null }))
 import { GitGraphView } from './GitGraphView'
 import { gitGraphNavigation } from '../lib/gitGraphState'
 beforeEach(() => {
-  vi.clearAllMocks(); gitGraphNavigation.clear(); viewState.sidebarVisible = true; viewState.activityView = 'explorer'; viewState.activeRootId = '/repo'; patch.mockImplementation((values: { sidebarVisible: boolean }) => { viewState.sidebarVisible = values.sidebarVisible })
+  vi.clearAllMocks(); gitGraphNavigation.clear(); Object.assign(viewState, { sidebarVisible: true, activityView: 'explorer', activeRootId: '/repo', gitGraphScope: 'all', gitGraphAscending: false, gitGraphRemote: true, gitGraphTags: true }); patch.mockImplementation((values: Partial<typeof viewState>) => { Object.assign(viewState, values) })
   vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} })
   api.gitGraphPage.mockResolvedValue({ commits: [], refs: [], branches: ['dev', 'main'], branch: 'main', head: '', snapshot: 'snapshot', offset: 0, hasMore: false, total: null })
   api.gitCancelRead.mockResolvedValue(undefined)
@@ -39,13 +39,15 @@ it('lists local branches and queries only the chosen full local ref scope', asyn
   await waitFor(() => expect(api.gitGraphPage).toHaveBeenCalled())
   fireEvent.click(screen.getByRole('button', { name: 'git.graph.graph' }))
   fireEvent.click(await screen.findByRole('button', { name: 'dev' }))
-  await waitFor(() => expect(api.gitGraphPage.mock.calls.at(-1)?.[2]).toMatchObject({ scope: 'branch', branch: 'dev', remote: false }))
+  await waitFor(() => expect(api.gitGraphPage.mock.calls.at(-1)?.[2]).toMatchObject({ scope: 'branch', branch: 'dev', remote: true }))
   expect(screen.queryByRole('menu')).toBeNull()
 })
-it('keeps default history without remotes and releases its pending request on dismissal', async () => {
+it('defaults to all history, newest first, with remotes and tags visible', async () => {
   const view = render(<GitGraphView root="/repo" />)
   await waitFor(() => expect(api.gitGraphPage).toHaveBeenCalled())
-  expect(api.gitGraphPage.mock.calls[0][2]).toMatchObject({ scope: 'all', remote: false, ascending: false })
+  expect(api.gitGraphPage.mock.calls[0][2]).toMatchObject({ scope: 'all', remote: true, ascending: false })
+  expect(screen.getByRole('checkbox', { name: 'git.graph.remote' }).getAttribute('aria-checked')).toBe('true')
+  expect(screen.getByRole('checkbox', { name: 'git.graph.tags' }).getAttribute('aria-checked')).toBe('true')
   const id = api.gitGraphPage.mock.calls[0][1]
   view.unmount()
   expect(api.gitCancelRead).toHaveBeenCalledWith(id)
@@ -68,6 +70,7 @@ it('toggles tag decorations without reloading history and keeps column adjustmen
   await waitFor(() => expect(api.gitGraphPage).toHaveBeenCalled())
   const count = api.gitGraphPage.mock.calls.length
   fireEvent.click(screen.getByRole('checkbox', { name: 'git.graph.tags' }))
+  expect(patch).toHaveBeenCalledWith({ gitGraphTags: false })
   expect(api.gitGraphPage.mock.calls.length).toBe(count)
   const handle = screen.getAllByRole('separator')[1]
   fireEvent.pointerDown(handle)
@@ -75,6 +78,19 @@ it('toggles tag decorations without reloading history and keeps column adjustmen
   fireEvent.keyDown(handle, { key: 'ArrowRight' })
   view.unmount()
   expect(gitGraphNavigation.get('/repo')).toMatchObject({ tags: false, columns: expect.any(Array) })
+})
+
+it('persists graph order, remote visibility and all/current scope as shared settings', async () => {
+  render(<GitGraphView root="/repo" />)
+  await waitFor(() => expect(api.gitGraphPage).toHaveBeenCalled())
+  fireEvent.click(screen.getByRole('checkbox', { name: 'git.graph.remote' }))
+  expect(patch).toHaveBeenCalledWith({ gitGraphRemote: false })
+  fireEvent.click(screen.getByRole('button', { name: 'git.graph.date' }))
+  fireEvent.click(await screen.findByRole('button', { name: 'git.graph.oldest' }))
+  expect(patch).toHaveBeenCalledWith({ gitGraphAscending: true })
+  fireEvent.click(screen.getByRole('button', { name: 'git.graph.graph' }))
+  fireEvent.click(await screen.findByRole('button', { name: 'git.graph.current' }))
+  expect(patch).toHaveBeenCalledWith({ gitGraphScope: 'current' })
 })
 
 it('adjusts file/detail height and retains it for the project view', async () => {

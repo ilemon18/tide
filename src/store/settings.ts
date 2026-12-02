@@ -38,7 +38,7 @@ import previewLimits from '../lib/gitPreviewLimits.json'
 import { normalizeGitPreview } from '../lib/gitPreview'
 import { applyMemoryProfileChange, setMemoryProfile, setGitPreviewLimits } from '../lib/memoryBudget'
 
-export const SETTINGS_SCHEMA_VERSION = 24
+export const SETTINGS_SCHEMA_VERSION = 25
 export const AGENT_COMPOSER_MIN_HEIGHT = 90
 export const AGENT_COMPOSER_MAX_HEIGHT = 480
 
@@ -60,6 +60,10 @@ export const DEFAULT_SETTINGS: Settings = {
   fontSize: 13,
   gitDiffPreviewBytes: previewLimits.defaults.bytes,
   gitDiffPreviewLines: previewLimits.defaults.lines,
+  gitGraphScope: 'all',
+  gitGraphAscending: false,
+  gitGraphRemote: true,
+  gitGraphTags: true,
   commitMessageTemplates: [],
   terminalFontSize: 12,
   terminalFontWeight: 400,
@@ -150,6 +154,10 @@ const SHARED_KEYS = [
   'fontSize',
   'gitDiffPreviewBytes',
   'gitDiffPreviewLines',
+  'gitGraphScope',
+  'gitGraphAscending',
+  'gitGraphRemote',
+  'gitGraphTags',
   'commitMessageTemplates',
   'terminalFontSize',
   'terminalFontWeight',
@@ -336,6 +344,7 @@ export function migrateSettings(raw: Settings): Settings {
   next.commitMessageTemplates = normalizeCommitTemplates(raw.commitMessageTemplates)
   const preview = normalizeGitPreview(next.gitDiffPreviewBytes, next.gitDiffPreviewLines)
   next.gitDiffPreviewBytes = preview.bytes; next.gitDiffPreviewLines = preview.lines
+  if (next.gitGraphScope !== 'all' && next.gitGraphScope !== 'current') next.gitGraphScope = DEFAULT_SETTINGS.gitGraphScope
   // v23 -> v24 adds saved custom providers. The list is user data, so normalize rather than trust
   // it: bound the count, drop unknown CLIs and keep only absolute http(s) base URLs.
   next.customProviders = normalizeCustomProviders(raw.customProviders)
@@ -516,6 +525,10 @@ export const useSettings = create<SettingsStore>((set, get) => ({
       patch.shortcutOverrides !== undefined ||
       patch.locale !== undefined ||
       patch.gitLocale !== undefined ||
+      patch.gitGraphScope !== undefined ||
+      patch.gitGraphAscending !== undefined ||
+      patch.gitGraphRemote !== undefined ||
+      patch.gitGraphTags !== undefined ||
       touchesAppearance(patch) ||
       patch.iconTheme !== undefined ||
       patch.fontFamily !== undefined ||

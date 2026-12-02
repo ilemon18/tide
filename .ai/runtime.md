@@ -118,6 +118,8 @@ themes: [themes.md](./themes.md); updates: [updates.md](./updates.md).
   `window_cursor.rs` uses ivar-free cursor subclasses, preserving native actions/layout without retained
   windows/timers. Tests guard instance size/reuse.
   Caption: original Y, X minus 4px; no native layout overrides.
+- The global webview context-menu suppressor keeps app context menus on non-input surfaces while leaving
+  enabled text inputs and textareas to the platform editing menu (paste/copy/cut/select-all).
 
 Git author avatars permit only https://www.gravatar.com in CSP img-src; script/connect rules remain unchanged. Only the selected detail mounts an image.
 
