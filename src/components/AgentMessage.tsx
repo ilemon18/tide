@@ -1,6 +1,7 @@
 import { AgentAttachments } from './AgentAttachments'
 import { AgentProviderIcon } from './AgentProviderIcon'
-import { serializeAttachments } from '../lib/agentContext'
+import { serializeInlineAttachments } from '../lib/agentContext'
+import { expandPasteTokens, topAttachments } from '../lib/agentPaste'
 import { memo, useRef, useState } from 'react'
 import type { AgentItem, AgentMessage as Message } from '../store/agent'
 import type { AgentMention, AgentPlanAction } from '../lib/ipc'
@@ -10,6 +11,7 @@ import { revealInExplorer } from '../lib/actions'
 import { basename } from '../lib/paths'
 import { useT } from '../i18n'
 import { AgentStreamText } from './AgentStreamText'
+import { AgentInlineText } from './AgentInlineText'
 import { AgentTurnStatus } from './AgentTurnStatus'
 import { AgentTurnChanges } from './AgentTurnChanges'
 import { AgentSpinner } from './AgentSpinner'
@@ -49,9 +51,9 @@ export function serializeUserMessage(message: Message): string {
   if (message.command) parts.push(`/${message.command}`)
   for (const skill of message.skills ?? []) parts.push(`$${skill.name} (${skill.path})`)
   for (const mention of message.mentions ?? []) parts.push(`@${mention.rel}`)
-  const attachments = serializeAttachments(message.attachments)
+  const attachments = serializeInlineAttachments(message.text ?? '', message.attachments)
   if (attachments) parts.push(attachments)
-  if (message.text) parts.push(message.text)
+  if (message.text) parts.push(expandPasteTokens(message.text, message.attachments))
   return parts.join('\n')
 }
 
@@ -611,11 +613,13 @@ export const UserMessage = memo(function UserMessage({
           {message.mentions && message.mentions.length > 0 ? (
             <MentionRow root={root} mentions={message.mentions} />
           ) : null}
-          <AgentAttachments attachments={message.attachments} />
+          <AgentAttachments attachments={topAttachments(message.text ?? '', message.attachments)} />
           {message.text ? (
-            <div className="whitespace-pre-wrap break-words text-sm leading-relaxed text-fg/90">
-              {message.text}
-            </div>
+            <AgentInlineText
+              text={message.text}
+              attachments={message.attachments}
+              className="whitespace-pre-wrap break-words text-sm leading-relaxed text-fg/90"
+            />
           ) : null}
         </div>
         <CopyButton

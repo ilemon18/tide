@@ -30,6 +30,7 @@ import { zhCN } from '../i18n/messages/zh-CN'
 import { zhTW } from '../i18n/messages/zh-TW'
 import { setMemoryProfile } from '../lib/memoryBudget'
 import type { AgentDraft } from '../lib/agentCommand'
+import { referencedPasteIds } from '../lib/agentPaste'
 
 const chat = (): AgentChat => ({ v: 1, id: 'chat-test', root: '/tmp/project', title: 'test', provider: 'codex',
   model: '', effort: '', sessionId: 'session-1', messages: [{ id: 'a1', role: 'assistant', at: 1, items: [] }],
@@ -44,18 +45,36 @@ const pastedAttachment = (id = 'paste-1', text = 'one\ntwo'): AgentContextAttach
 })
 
 describe('context attachment flow', () => {
-  it('appends multiple pasted snapshots and sends them without typed text', async () => {
-    useAgent.setState({ chatDrafts: { 'chat-test': { text: '', mentions: [] } } })
-    expect(useAgent.getState().attachPastedText('chat-test', 'first\nsnapshot')).toBe(true)
-    expect(useAgent.getState().attachPastedText('chat-test', 'second\nsnapshot')).toBe(true)
+  it('inserts multiple pasted snapshots at their caret positions and sends them without typed text', async () => {
+    useAgent.setState({ chatDrafts: { 'chat-test': { text: 'before after', mentions: [] } } })
+    const first = useAgent.getState().insertPastedText('chat-test', 'first\nsnapshot', 7)
+    expect(first?.text).toBe(`before ${first?.token}after`)
+    const second = useAgent.getState().insertPastedText('chat-test', 'second\nsnapshot', 0)
+    expect(second?.text.startsWith(second.token)).toBe(true)
     const draft = useAgent.getState().chatDrafts['chat-test']
     expect(draft.attachments).toHaveLength(2)
     expect(draft.attachments?.map(item => item.kind)).toEqual(['pasted-text', 'pasted-text'])
+    expect(referencedPasteIds(draft.text)).toEqual([draft.attachments![1].id, draft.attachments![0].id])
     await useAgent.getState().sendMessage('chat-test', draft)
     expect(api.agentSend).toHaveBeenCalledWith(expect.objectContaining({
-      prompt: expect.any(String),
+      prompt: expect.stringContaining('[Pasted text #'),
       attachments: draft.attachments,
     }))
+  })
+
+  it('prunes pasted snapshots when their inline placeholder is removed', () => {
+    useAgent.setState({ chatDrafts: { 'chat-test': { text: '', mentions: [] } } })
+    const inserted = useAgent.getState().insertPastedText('chat-test', 'first\nsnapshot', 0)!
+    useAgent.getState().setComposerText('chat-test', `keep ${inserted.token}`)
+    expect(useAgent.getState().chatDrafts['chat-test'].attachments).toHaveLength(1)
+    useAgent.getState().removePastedText('chat-test', useAgent.getState().chatDrafts['chat-test'].attachments![0].id)
+    expect(useAgent.getState().chatDrafts['chat-test']).toMatchObject({ text: 'keep ', attachments: undefined })
+  })
+
+  it('preserves legacy pasted attachments that have no inline placeholder', () => {
+    useAgent.setState({ chatDrafts: { 'chat-test': { text: '', mentions: [], attachments: [pastedAttachment()] } } })
+    useAgent.getState().setComposerText('chat-test', 'hello')
+    expect(useAgent.getState().chatDrafts['chat-test'].attachments).toEqual([pastedAttachment()])
   })
 
   it('keeps an attachment-only message in the queue while the chat is running', async () => {

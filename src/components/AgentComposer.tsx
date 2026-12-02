@@ -1,4 +1,5 @@
 import { type ReactNode, type RefObject, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { AgentComposerEditor, type AgentComposerEditorHandle } from './AgentComposerEditor'
 import { errorText, type AgentContextAttachment, type AgentMention, type AgentPermissionMode, type DirEntryInfo } from '../lib/ipc'
 import { AgentAttachments } from './AgentAttachments'
 import type { AgentCommandId, AgentPromptCommandId, AgentSkillRef, ComposerTrigger } from '../lib/agentCommand'
@@ -13,6 +14,7 @@ import { basename } from '../lib/paths'
 import { mentionDirectory, rankMentionCandidates, type MentionCandidate } from '../lib/agentMentions'
 import { readDirectoryEntries, readWorkspaceEntry } from '../lib/workspaceEntries'
 import { contextBytes } from '../lib/agentContext'
+import { hasAgentDraftContent, topAttachments } from '../lib/agentPaste'
 import { useFileIndex } from '../store/fileIndex'
 import { useAgent } from '../store/agent'
 import { useWorkspace } from '../store/workspace'
@@ -59,7 +61,7 @@ type Props = {
   canContinuePlan?: boolean
   /** The current agent is missing: keep the agent picker usable so the user can switch */
   blocked?: boolean
-  /** Bumped when the panel opens or the active chat changes: the textarea takes focus */
+  /** Bumped when the panel opens or the active chat changes: the editor takes focus */
   autoFocusKey?: number | string
   /** Chats keep the agent that started them: hide the picker there */
   showAgentPicker?: boolean
@@ -67,8 +69,9 @@ type Props = {
   onMentions: (mentions: AgentMention[]) => void
   onCommand: (command: AgentPromptCommandId | undefined) => void
   onSkills: (skills: AgentSkillRef[]) => void
-  /** A long clipboard snapshot accepted into the draft; false keeps native paste. */
-  onPasteText?: (text: string) => boolean
+  /** Capture a clipboard snapshot at the caret; null inserts the plain-text paste. */
+  onPasteText?: (text: string, from: number, to: number) => { token: string; text: string } | null
+  onRemovePastedText?: (id: string) => void
   onProvider: (id: string) => void
   onModel: (id: string) => void
   onEffort: (id: string) => void
@@ -157,6 +160,7 @@ export function AgentComposer({
   onCommand,
   onSkills,
   onPasteText,
+  onRemovePastedText,
   onProvider,
   onModel,
   onEffort,
@@ -166,7 +170,7 @@ export function AgentComposer({
   const t = useT()
   const composingRef = useRef(false)
   const compositionEndedAt = useRef(-Infinity)
-  const textareaRef = useRef<HTMLTextAreaElement>(null)
+  const editorRef = useRef<AgentComposerEditorHandle>(null)
   const composerRef = useRef<HTMLDivElement>(null)
   const popupRef = useRef<HTMLDivElement>(null)
   const [popupMaxHeight, setPopupMaxHeight] = useState(POPUP_MAX_HEIGHT)
@@ -187,14 +191,11 @@ export function AgentComposer({
     if (root) void useFileIndex.getState().ensure(root)
   }, [root])
 
-  // A chat tab mounts this on switch; autoFocusKey refocuses after an explicit open
-  useEffect(() => {
-    textareaRef.current?.focus()
-  }, [])
-
+  // A chat tab mounts this on switch; autoFocusKey refocuses after an explicit open.
+  // The editor focuses itself on mount and on each explicit open.
   useEffect(() => {
     if (autoFocusKey === undefined) return
-    textareaRef.current?.focus()
+    editorRef.current?.focus()
   }, [autoFocusKey])
 
   // Display-only clamp: a height saved in a larger window is restored when the window grows again.
@@ -206,14 +207,6 @@ export function AgentComposer({
   }, [])
 
   const effectiveComposerHeight = clamp(agentComposerHeight, AGENT_COMPOSER_MIN_HEIGHT, maxComposerHeight)
-
-  // The persisted height is the minimum; content grows the textarea until it scrolls at the window cap.
-  useLayoutEffect(() => {
-    const el = textareaRef.current
-    if (!el) return
-    el.style.height = '0px'
-    el.style.height = `${clamp(el.scrollHeight, effectiveComposerHeight, maxComposerHeight)}px`
-  }, [draft, effectiveComposerHeight, maxComposerHeight])
 
   // Skills are scanned lazily: most chats never open the `$` picker
   useEffect(() => {
@@ -262,17 +255,15 @@ export function AgentComposer({
 
   useEffect(() => () => { selectionRef.current = { root: '', draft: '', trigger: null } }, [])
 
-  const focusAt = (position: number) => {
-    requestAnimationFrame(() => {
-      const el = textareaRef.current
-      if (!el) return
-      el.focus()
-      el.setSelectionRange(position, position)
-    })
+  const replaceDraft = (text: string, caret: number) => {
+    onDraft(text)
+    editorRef.current?.setValue(text, caret)
   }
 
-  const removeToken = (token: ComposerTrigger) =>
-    draft.slice(0, token.start) + draft.slice(token.end)
+  const removeToken = (token: ComposerTrigger) => {
+    const text = selectionRef.current.draft
+    return text.slice(0, token.start) + text.slice(token.end)
+  }
 
   const pickMention = async (hit: MentionCandidate) => {
     if (!trigger || trigger.kind !== 'mention' || pickingMentionRef.current) return
@@ -290,11 +281,10 @@ export function AgentComposer({
         }
       }
       if (!current()) return
-      onDraft(removeToken(trigger))
+      replaceDraft(removeToken(trigger), trigger.start)
       if (!mentions.some(mention => mention.rel === hit.path)) {
         onMentions([...mentions, { rel: hit.path, isDir: hit.isDir }])
       }
-      focusAt(trigger.start)
       setTrigger(null)
     } catch (error) {
       if (current()) useUi.getState().toast(errorText(error), 'error')
@@ -307,12 +297,10 @@ export function AgentComposer({
     if (!trigger || trigger.kind !== 'command') return
     if (isAgentPromptCommandId(id)) {
       onCommand(id)
-      onDraft(removeToken(trigger))
-      focusAt(trigger.start)
+      replaceDraft(removeToken(trigger), trigger.start)
     } else {
       onCommand(undefined)
-      onDraft('/' + id + ' ' + removeToken(trigger).trim())
-      focusAt(id.length + 2)
+      replaceDraft('/' + id + ' ' + removeToken(trigger).trim(), id.length + 2)
     }
     setTrigger(null)
   }
@@ -322,8 +310,7 @@ export function AgentComposer({
     if (!skills.some((item) => item.path === skill.path)) {
       onSkills([...skills, { name: skill.name, path: skill.path, source: skill.source }])
     }
-    onDraft(removeToken(trigger))
-    focusAt(trigger.start)
+    replaceDraft(removeToken(trigger), trigger.start)
     setTrigger(null)
   }
 
@@ -366,11 +353,8 @@ export function AgentComposer({
 
   // `/plan` typed without committing the chip still counts as a command, not as text.
   // A pending plan may only send when the loaded card can be continued and the draft has real content.
-  const pending = normalizeAgentDraft({ text: draft, mentions, command, skills })
-  const hasContent =
-    Boolean(pending.text.trim()) ||
-    (pending.skills?.length ?? 0) > 0 ||
-    (pending.attachments?.length ?? 0) > 0
+  const pending = normalizeAgentDraft({ text: draft, mentions, command, skills, attachments })
+  const hasContent = hasAgentDraftContent(pending)
   const canSend =
     (hasContent || (!pendingPlan && pending.command === 'plan')) &&
     Boolean(root) &&
@@ -388,9 +372,104 @@ export function AgentComposer({
         ? t('agent.queue.send')
         : t('agent.send')
 
+  const placeholderText = disabled
+    ? ''
+    : pendingQuestion
+      ? t('agent.question.pendingHint')
+      : pendingPlan
+        ? t(canContinuePlan ? 'agent.plan.continuePlaceholder' : 'agent.plan.pendingHint')
+        : t('agent.composer.placeholder')
+
+  const refreshTrigger = (text: string, head: number) => {
+    if (!composingRef.current) setTrigger(triggerAt(text, head))
+  }
+
+  const handleEditorChange = (text: string, head: number) => {
+    onDraft(text)
+    refreshTrigger(text, head)
+  }
+
+  const handleEditorSelection = (text: string, head: number) => {
+    refreshTrigger(text, head)
+  }
+
+  const handlePasteText = (text: string, from: number, to: number) => {
+    if (disabled || !shouldCapturePaste(text)) return null
+    setTrigger(null)
+    return onPasteText?.(text, from, to) ?? null
+  }
+
+  const handleEditorKeyDown = (event: KeyboardEvent, text: string, _from: number, _to: number) => {
+    // WebKit can emit compositionend before the confirming Enter keydown.
+    const composing = composingRef.current || event.isComposing || event.keyCode === 229
+    if (composing) { event.stopPropagation(); return false }
+    if (event.key === 'Enter' && performance.now() - compositionEndedAt.current < 80) return true
+    if (event.key === 'Enter' && event.repeat) return true
+    if (event.key === 'Escape' && trigger) {
+      event.stopPropagation()
+      setTrigger(null)
+      return true
+    }
+    if (trigger && popupCount > 0 && (event.key === 'ArrowDown' || event.key === 'ArrowUp')) {
+      setHighlight((current) => {
+        const next = event.key === 'ArrowDown' ? current + 1 : current - 1
+        return (next + popupCount) % popupCount
+      })
+      return true
+    }
+    if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) {
+      if (canSend) onSend()
+      return true
+    }
+    // A space after an exact command, or after picking a skill, commits the chip
+    if (event.key === ' ' && trigger) {
+      if (trigger.kind === 'command' && isAgentPromptCommandId(trigger.text)) {
+        pickCommand(trigger.text)
+        return true
+      }
+      if (trigger.kind === 'skill' && trigger.text.length > 0 && skillHits.length > 0) {
+        const hit = skillHits[Math.min(highlight, skillHits.length - 1)]
+        if (hit) pickSkill(hit)
+        return true
+      }
+    }
+    if (trigger && popupCount > 0 && event.key === 'Enter' && !event.shiftKey) {
+      if (trigger.kind === 'command') {
+        const hit = commandHits[Math.min(highlight, commandHits.length - 1)]
+        if (hit) pickCommand(hit)
+      } else if (trigger.kind === 'skill') {
+        const hit = skillHits[Math.min(highlight, skillHits.length - 1)]
+        if (hit) pickSkill(hit)
+      } else {
+        const hit = mentionHits[Math.min(highlight, mentionHits.length - 1)]
+        if (hit) void pickMention(hit)
+      }
+      return true
+    }
+    if (event.key === 'Enter' && !event.shiftKey) {
+      if (canSend) onSend()
+      return true
+    }
+    if (event.key === 'Backspace' && !text) {
+      if (mentions.length > 0) {
+        onMentions(mentions.slice(0, -1))
+        return true
+      }
+      if (skills.length > 0) {
+        onSkills(skills.slice(0, -1))
+        return true
+      }
+      if (command) {
+        onCommand(undefined)
+        return true
+      }
+    }
+    return false
+  }
+
   return (
     <div ref={composerRef} className={`relative flex min-w-0 flex-col gap-1.5 ${outlined ? 'rounded-[var(--r-popup)] border border-accent bg-panel p-3' : ''}`}>
-      <AgentAttachments attachments={attachments} onRemove={onRemoveAttachment} />
+      <AgentAttachments attachments={topAttachments(draft, attachments)} onRemove={onRemoveAttachment} />
       {command || skills.length > 0 || mentions.length > 0 ? (
         <div className="flex flex-wrap gap-1">
           {command ? <CommandChip id={command} onRemove={() => onCommand(undefined)} /> : null}
@@ -511,117 +590,23 @@ export function AgentComposer({
       ) : null}
 
       <div className="relative flex flex-col">
-        <textarea
-          ref={textareaRef}
+        <AgentComposerEditor
+          ref={editorRef}
           value={draft}
+          attachments={attachments}
           disabled={disabled}
-          spellCheck={false}
-          placeholder={
-            disabled
-              ? ''
-              : pendingQuestion
-                ? t('agent.question.pendingHint')
-                : pendingPlan
-                  ? t(canContinuePlan ? 'agent.plan.continuePlaceholder' : 'agent.plan.pendingHint')
-                  : t('agent.composer.placeholder')
-          }
-          onChange={(e) => {
-            const value = e.target.value
-            onDraft(value)
-            if (!composingRef.current) setTrigger(triggerAt(value, e.target.selectionStart ?? value.length))
-          }}
-          onPaste={(event) => {
-            if (disabled || (event.clipboardData.files?.length ?? 0) > 0) return
-            const text = event.clipboardData.getData('text/plain')
-            if (!shouldCapturePaste(text) || !onPasteText?.(text)) return
-            event.preventDefault()
-            setTrigger(null)
-          }}
+          placeholder={placeholderText}
+          minHeight={effectiveComposerHeight}
+          maxHeight={maxComposerHeight}
+          autoFocusKey={autoFocusKey}
+          onChange={handleEditorChange}
+          onSelection={handleEditorSelection}
+          onPasteText={handlePasteText}
+          onRemovePastedText={onRemovePastedText ?? onRemoveAttachment ?? (() => {})}
+          onKeyDown={handleEditorKeyDown}
           onCompositionStart={() => { composingRef.current = true; setTrigger(null) }}
           onCompositionEnd={() => { composingRef.current = false; compositionEndedAt.current = performance.now() }}
           onBlur={() => { composingRef.current = false; setTrigger(null) }}
-          onKeyDown={(e) => {
-            // WebKit can emit compositionend before the confirming Enter keydown.
-            const composing = composingRef.current || e.nativeEvent.isComposing || e.nativeEvent.keyCode === 229
-            if (composing) { e.stopPropagation(); return }
-            if (e.key === 'Enter' && performance.now() - compositionEndedAt.current < 80) { e.preventDefault(); return }
-            if (e.key === 'Enter' && e.repeat) { e.preventDefault(); return }
-            if (e.key === 'Escape' && trigger) {
-              e.preventDefault()
-              e.stopPropagation()
-              setTrigger(null)
-              return
-            }
-            if (
-              trigger &&
-              popupCount > 0 &&
-              (e.key === 'ArrowDown' || e.key === 'ArrowUp')
-            ) {
-              e.preventDefault()
-              setHighlight((current) => {
-                const next = e.key === 'ArrowDown' ? current + 1 : current - 1
-                return (next + popupCount) % popupCount
-              })
-              return
-            }
-            if (!composing && e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
-              e.preventDefault()
-              if (canSend) onSend()
-              return
-            }
-            // A space after an exact command, or after picking a skill, commits the chip
-            if (!composing && e.key === ' ' && trigger) {
-              if (trigger.kind === 'command' && isAgentPromptCommandId(trigger.text)) {
-                e.preventDefault()
-                pickCommand(trigger.text)
-                return
-              }
-              if (trigger.kind === 'skill' && trigger.text.length > 0 && skillHits.length > 0) {
-                e.preventDefault()
-                const hit = skillHits[Math.min(highlight, skillHits.length - 1)]
-                if (hit) pickSkill(hit)
-                return
-              }
-            }
-            if (!composing && trigger && popupCount > 0 && e.key === 'Enter' && !e.shiftKey) {
-              e.preventDefault()
-              if (trigger.kind === 'command') {
-                const hit = commandHits[Math.min(highlight, commandHits.length - 1)]
-                if (hit) pickCommand(hit)
-              } else if (trigger.kind === 'skill') {
-                const hit = skillHits[Math.min(highlight, skillHits.length - 1)]
-                if (hit) pickSkill(hit)
-              } else {
-                const hit = mentionHits[Math.min(highlight, mentionHits.length - 1)]
-                if (hit) void pickMention(hit)
-              }
-              return
-            }
-            if (e.key === 'Enter' && !e.shiftKey) {
-              e.preventDefault()
-              if (canSend) onSend()
-              return
-            }
-            if (e.key === 'Backspace' && !draft) {
-              if (mentions.length > 0) {
-                e.preventDefault()
-                onMentions(mentions.slice(0, -1))
-                return
-              }
-              if (skills.length > 0) {
-                e.preventDefault()
-                onSkills(skills.slice(0, -1))
-                return
-              }
-              if (command) {
-                e.preventDefault()
-                onCommand(undefined)
-                return
-              }
-            }
-          }}
-          style={{ height: effectiveComposerHeight, maxHeight: maxComposerHeight }}
-          className="w-full resize-none overflow-y-auto bg-transparent py-1 text-sm leading-relaxed text-fg outline-none placeholder:text-muted/60 disabled:cursor-not-allowed"
         />
       </div>
 

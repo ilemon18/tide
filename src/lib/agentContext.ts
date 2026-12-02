@@ -1,17 +1,14 @@
 import type { AgentContextAttachment } from './ipc'
 import type { AgentDraft } from './agentCommand'
 import { budget } from './memoryBudget'
+import { pastedTextLineCount as lineCount, topAttachments } from './agentPaste'
+
+export { pastedTextLineCount } from './agentPaste'
 
 export type ContextIntent = 'add' | 'explain' | 'refactor'
 export const contextBytes = (text: string) => new TextEncoder().encode(text).byteLength
 export const attachmentBytes = (items: readonly AgentContextAttachment[] = []) =>
   items.reduce((sum, item) => sum + contextBytes(item.text), 0)
-
-/** Visible line count after ignoring one trailing line break, shared by chips and copied snapshots. */
-export function pastedTextLineCount(text: string): number {
-  const body = text.replace(/(?:\r\n|\r|\n)$/, '')
-  return body ? body.split(/\r\n|\r|\n/).length : 0
-}
 
 function relativePath(value: unknown, empty = false): value is string {
   return typeof value === 'string' && (empty || value.length > 0) &&
@@ -61,8 +58,16 @@ export function serializeAttachments(items: readonly AgentContextAttachment[] = 
       ? `${item.rel ?? item.label}:${item.startLine}:${item.startColumn}-${item.endLine}:${item.endColumn}${item.unsaved ? ' (unsaved snapshot)' : ''}`
       : item.kind === 'terminal-selection'
         ? `${item.label} (startup location: ${item.startupRel === null ? 'unavailable' : item.startupRel || '.'})`
-        : `Pasted text (${pastedTextLineCount(item.text)} lines)`
+        : `Pasted text (${lineCount(item.text)} lines)`
     return `[${location} · ${new Date(item.capturedAt).toISOString()}]
 ${item.text}`
   }).join('\n\n')
+}
+
+/** Serialize one user draft/message without duplicating inline pasted snapshots at the top. */
+export function serializeInlineAttachments(
+  text: string,
+  attachments: readonly AgentContextAttachment[] = [],
+): string {
+  return serializeAttachments(topAttachments(text, attachments))
 }

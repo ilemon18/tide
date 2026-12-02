@@ -1,4 +1,5 @@
 import type { AgentContextAttachment, AgentMention, AgentSkillInfo, AgentSkillSource } from './ipc'
+import { pasteReferences } from './agentPaste'
 
 export type { AgentSkillInfo, AgentSkillSource }
 
@@ -131,12 +132,13 @@ export function buildAgentPrompt(
   readOnly = draft.command === 'plan',
 ): string {
   const skills = draft.skills ?? []
+  const text = pasteReferences(draft.text, draft.attachments)
   const body =
     draft.command === 'plan'
-      ? `<plan>\n${draft.text}\n\n${PLAN_INSTRUCTIONS}\n</plan>`
+      ? `<plan>\n${text}\n\n${PLAN_INSTRUCTIONS}\n</plan>`
       : draft.command
-        ? `<${draft.command}>\n${draft.text}\n</${draft.command}>`
-        : draft.text
+        ? `<${draft.command}>\n${text}\n</${draft.command}>`
+        : text
   const planning = readOnly && draft.command !== 'plan' ? `\n\n${READ_ONLY_CONTINUATION}` : ''
   const questionProtocol = `\n\n${QUESTION_PROTOCOL}`
   const prompt = `${body}${planning}${questionProtocol}`

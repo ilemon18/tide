@@ -24,7 +24,8 @@ vi.mock('./CopyButton', () => ({ CopyButton: ({ text, className, label }: { text
     ? <button data-testid={label === 'agent.copy.userTurn' ? 'user-copy' : 'log-copy'} data-copy={text} className={className} /> : null }))
 vi.mock('./FileIcon', () => ({ FileIcon: () => null }))
 vi.mock('./Icon', () => ({ Icon: () => null }))
-import { AssistantMessage, UserMessage, serializeAssistantMessage, toolCommand, toolPreview } from './AgentMessage'
+import { AssistantMessage, UserMessage, serializeAssistantMessage, serializeUserMessage, toolCommand, toolPreview } from './AgentMessage'
+import { pasteToken } from '../lib/agentPaste'
 
 const planMessage = (resolved = false): AgentMessage => ({
   id: 'reply', role: 'assistant', at: 1, readOnly: true,
@@ -76,6 +77,19 @@ it('labels user turns above their content without adding the label to copied tex
   const label = screen.getByText('agent.you')
   expect(label.compareDocumentPosition(screen.getByText(/Keep my spacing/)) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
   expect(screen.getByTestId('user-copy').getAttribute('data-copy')).toBe(message.text)
+})
+
+it('renders pasted snapshots inline and copies their body in place', () => {
+  const attachment = { id: 'paste-1', kind: 'pasted-text' as const, sourceRoot: '/repo', capturedAt: 1,
+    text: 'pasted body', label: 'Pasted text' }
+  const message: AgentMessage = { id: 'user', role: 'user', at: 1,
+    text: `Before ${pasteToken(attachment.id)} after`, attachments: [attachment] }
+  const { container } = render(<UserMessage root="/repo" message={message} />)
+  expect(screen.getByText('agent.context.pastedText')).toBeTruthy()
+  expect(container.textContent).toContain('Before')
+  expect(container.textContent).toContain('after')
+  expect(screen.getByTestId('user-copy').getAttribute('data-copy')).toBe('Before pasted body after')
+  expect(serializeUserMessage(message)).toBe('Before pasted body after')
 })
 
 it.each(['Codex', 'Claude Code', 'custom-agent'])('uses %s for the expandable output title and retains raw output copy', providerLabel => {

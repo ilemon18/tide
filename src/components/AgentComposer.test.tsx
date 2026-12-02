@@ -14,10 +14,11 @@ vi.mock('../store/settings', () => ({
   AGENT_COMPOSER_MAX_HEIGHT: 480, AGENT_COMPOSER_MIN_HEIGHT: 90,
   useSettings: (select: (state: unknown) => unknown) => select(settings),
 }))
-vi.mock('../i18n', () => ({ useT: () => (key: string) => key, t: (key: string) => key }))
+vi.mock('../i18n', () => ({ useT: () => (key: string) => key, useLocale: () => 'en', t: (key: string) => key }))
 vi.mock('./AgentPickers', () => ({ AgentPicker: () => null, CustomProviderPicker: () => null, ModelPicker: () => null, EffortPicker: () => null }))
 vi.mock('./Icon', () => ({ Icon: () => null }))
 import { AgentComposer } from './AgentComposer'
+import { EditorView } from '@codemirror/view'
 import { en } from '../i18n/messages/en'
 import { zhCN } from '../i18n/messages/zh-CN'
 const dirEntry = (path: string, isDir = true): DirEntryInfo => ({
@@ -30,6 +31,13 @@ beforeEach(() => {
   }))
   toast.mockClear()
   vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 500, 400, 100))
+  // jsdom has no text measurement; CodeMirror's measure pass reads geometry through Range.
+  const emptyRect = { x: 0, y: 0, left: 0, right: 0, top: 0, bottom: 0, width: 0, height: 0, toJSON: () => ({}) }
+  Object.defineProperty(Range.prototype, 'getClientRects', {
+    configurable: true,
+    value: () => Object.assign([emptyRect], { item: () => emptyRect }),
+  })
+  Object.defineProperty(Range.prototype, 'getBoundingClientRect', { configurable: true, value: () => emptyRect })
 })
 afterEach(() => { cleanup(); settings.agentComposerHeight = 90; vi.restoreAllMocks(); vi.unstubAllGlobals() })
 it('orders context, stop and send and allows a standalone plan toggle', () => {
@@ -56,6 +64,21 @@ function composer(overrides: Partial<React.ComponentProps<typeof AgentComposer>>
   return { ...view, input: screen.getByRole('textbox'), onSend, onCommand, onMentions, onDraft }
 }
 
+function editor(input: HTMLElement) {
+  const content = input.classList.contains('cm-content') ? input : input.querySelector<HTMLElement>('.cm-content') ?? input
+  return EditorView.findFromDOM(content)!
+}
+
+function setDoc(input: HTMLElement, value: string, caret = value.length) {
+  const view = editor(input)
+  act(() => {
+    view.dispatch({
+      changes: { from: 0, to: view.state.doc.length, insert: value },
+      selection: { anchor: caret },
+    })
+  })
+}
+
 it('sends Enter and modifier Enter, keeps Shift+Enter, and ignores repeated Enter', () => {
   const { input, onSend } = composer()
   fireEvent.keyDown(input, { key: 'Enter' })
@@ -69,7 +92,7 @@ it('sends Enter and modifier Enter, keeps Shift+Enter, and ignores repeated Ente
 it.each(['中文', '日本語'])('prioritizes %s composition over sends and tag removal including WebKit end ordering', text => {
   const { input, onSend, onMentions } = composer({ draft: 'hello', mentions: [{ rel: 'a.ts', isDir: false }] })
   fireEvent.compositionStart(input)
-  fireEvent.change(input, { target: { value: text } })
+  setDoc(input, text)
   fireEvent.keyDown(input, { key: 'Enter', ctrlKey: true })
   fireEvent.keyDown(input, { key: 'Backspace' })
   expect(onMentions).not.toHaveBeenCalled()
@@ -81,7 +104,7 @@ it.each(['中文', '日本語'])('prioritizes %s composition over sends and tag 
 
 it('selects a command candidate on Enter before sending', () => {
   const { input, onSend, onCommand } = composer({ draft: '/plan' })
-  fireEvent.change(input, { target: { value: '/pla', selectionStart: 4 } })
+  setDoc(input, '/pla', 4)
   fireEvent.keyDown(input, { key: 'Enter' })
   expect(onCommand).toHaveBeenCalledWith('plan')
   expect(onSend).not.toHaveBeenCalled()
@@ -91,12 +114,12 @@ it('selects a command candidate on Enter before sending', () => {
 
 it('renders command candidates as a floating layer without changing the composer structure', () => {
   const { input, container } = composer({ draft: '/pl' })
-  fireEvent.change(input, { target: { value: '/pla', selectionStart: 4 } })
+  setDoc(input, '/pla', 4)
   const candidate = screen.getByText('/plan')
   const popup = candidate.closest('[data-agent-suggestions]')
   expect(popup?.classList.contains('absolute')).toBe(true)
   expect(popup?.classList.contains('bottom-full')).toBe(true)
-  expect(container.querySelector('textarea')).toBe(input)
+  expect(container.querySelector('[data-agent-composer-editor]')).toBeTruthy()
   expect(screen.getByRole('button', { name: 'agent.send' })).toBeTruthy()
 })
 
@@ -124,20 +147,53 @@ it('uses the same send action to enqueue while running', () => {
   expect(onSend).toHaveBeenCalledOnce()
 })
 
-it('turns multi-line and long pastes into chips while keeping short one-line paste native', () => {
-  const onPasteText = vi.fn((text: string) => text !== 'rejected\npaste')
+it('turns multi-line and long pastes into inline chips while keeping short one-line paste native', () => {
+  const onPasteText = vi.fn((text: string) => text === 'rejected\npaste' ? null : { token: '{{tide-paste:new}}', text: 'hello{{tide-paste:new}}' })
   const { input } = composer({ onPasteText })
-  const paste = (text: string) => fireEvent.paste(input, {
-    clipboardData: { files: [], getData: () => text },
-  })
-  expect(paste('plain words')).toBe(true)
+  const paste = (text: string, caret = 5) => {
+    setDoc(input, 'hello', caret)
+    return fireEvent.paste(input, { clipboardData: { files: [], getData: () => text } })
+  }
+  paste('plain words')
   expect(onPasteText).not.toHaveBeenCalled()
   expect(paste('two\nlines')).toBe(false)
-  expect(onPasteText).toHaveBeenLastCalledWith('two\nlines')
+  expect(onPasteText).toHaveBeenLastCalledWith('two\nlines', 5, 5)
+  expect(editor(input).state.doc.toString()).toBe('hello{{tide-paste:new}}')
   expect(paste('x'.repeat(800))).toBe(false)
-  expect(onPasteText).toHaveBeenLastCalledWith('x'.repeat(800))
-  expect(paste('rejected\npaste')).toBe(true)
-  expect(onPasteText).toHaveBeenLastCalledWith('rejected\npaste')
+  expect(onPasteText).toHaveBeenLastCalledWith('x'.repeat(800), 5, 5)
+  paste('rejected\npaste')
+  expect(onPasteText).toHaveBeenLastCalledWith('rejected\npaste', 5, 5)
+})
+
+it('enables send and Enter when the draft contains only an inline pasted snapshot', () => {
+  const attachment = { id: 'paste-1', kind: 'pasted-text' as const, sourceRoot: '/repo', capturedAt: 1,
+    text: 'one\ntwo', label: 'Pasted text' }
+  const { input, onSend, container } = composer({
+    draft: '{{tide-paste:paste-1}}',
+    attachments: [attachment],
+  })
+  expect((container.querySelector('button[data-tip="agent.composer.sendHint"]') as HTMLButtonElement).disabled).toBe(false)
+  expect(screen.getByText('agent.context.pastedText')).toBeTruthy()
+  fireEvent.keyDown(input, { key: 'Enter' })
+  expect(onSend).toHaveBeenCalledOnce()
+})
+
+it('keeps legacy attachment-only drafts sendable without typed text', () => {
+  const attachment = { id: 'paste-old', kind: 'pasted-text' as const, sourceRoot: '/repo', capturedAt: 1,
+    text: 'legacy body', label: 'Pasted text' }
+  const { input, onSend, container } = composer({ draft: '', attachments: [attachment] })
+  expect((container.querySelector('button[data-tip="agent.composer.sendHint"]') as HTMLButtonElement).disabled).toBe(false)
+  fireEvent.keyDown(input, { key: 'Enter' })
+  expect(onSend).toHaveBeenCalledOnce()
+})
+
+it('removes an inline pasted snapshot from its block button', () => {
+  const onRemovePastedText = vi.fn()
+  const attachment = { id: 'paste-1', kind: 'pasted-text' as const, sourceRoot: '/repo', capturedAt: 1,
+    text: 'one\ntwo', label: 'Pasted text' }
+  composer({ draft: '{{tide-paste:paste-1}}', attachments: [attachment], onRemovePastedText })
+  fireEvent.click(screen.getByRole('button', { name: 'agent.context.remove' }))
+  expect(onRemovePastedText).toHaveBeenCalledWith('paste-1')
 })
 
 it.each([{}, { running: true }, { pendingQuestion: true }, { pendingPlan: true }])(
@@ -148,14 +204,14 @@ it.each([{}, { running: true }, { pendingQuestion: true }, { pendingPlan: true }
     expect(button.getAttribute('data-tip')).toBe('agent.composer.sendHint')
     expect(en['agent.composer.sendHint']).toBe('Press Enter to send')
     expect(zhCN['agent.composer.sendHint']).toBe(String.fromCodePoint(0x70b9, 0x51fb) + 'Enter' + String.fromCodePoint(0x53d1, 0x9001))
-    if ('pendingQuestion' in options) expect(screen.getByRole('textbox').getAttribute('placeholder')).toBe('agent.question.pendingHint')
-    if ('pendingPlan' in options) expect(screen.getByRole('textbox').getAttribute('placeholder')).toBe('agent.plan.pendingHint')
+    if ('pendingQuestion' in options) expect(screen.getByRole('textbox').getAttribute('aria-placeholder')).toBe('agent.question.pendingHint')
+    if ('pendingPlan' in options) expect(screen.getByRole('textbox').getAttribute('aria-placeholder')).toBe('agent.plan.pendingHint')
   },
 )
 
 it('advertises composer continuation when the loaded plan card can continue', () => {
   const { container } = composer({ draft: '', pendingPlan: true, canContinuePlan: true })
-  expect(screen.getByRole('textbox').getAttribute('placeholder')).toBe('agent.plan.continuePlaceholder')
+  expect(screen.getByRole('textbox').getAttribute('aria-placeholder')).toBe('agent.plan.continuePlaceholder')
   const button = container.querySelector('button[data-tip="agent.composer.sendHint"]')!
   expect(button.getAttribute('aria-label')).toBe('agent.plan.continueAction')
 })
@@ -168,9 +224,9 @@ it('ignores native composition flags and keyCode 229 even without composition li
 })
 it.each(['@src/a', '$au'])('commits %s completion before sending', value => {
   const { input, onSend, onMentions } = composer({ draft: value })
-  fireEvent.change(input, { target: { value: value + 'd', selectionStart: value.length } })
+  setDoc(input, value + 'd', value.length)
   // Put the caret after the original query to exercise the nearest-token contract.
-  fireEvent.change(input, { target: { value, selectionStart: value.length } })
+  setDoc(input, value, value.length)
   fireEvent.keyDown(input, { key: 'Enter' })
   expect(onSend).not.toHaveBeenCalled()
   if (value.startsWith('@')) expect(onMentions).toHaveBeenCalledWith([{ rel: 'src/a.ts', isDir: false }])
@@ -178,29 +234,28 @@ it.each(['@src/a', '$au'])('commits %s completion before sending', value => {
 
 it.each([60, 90, 150])('uses at least 90px for a saved composer height of %s', saved => {
   settings.agentComposerHeight = saved
-  const { input } = composer()
-  expect(input.style.height).toBe(`${Math.max(90, saved)}px`)
+  const { container } = composer()
+  const editorHost = container.querySelector<HTMLElement>('[data-agent-composer-editor]')!
+  expect(editorHost.style.minHeight).toBe(`${Math.max(90, saved)}px`)
 })
 
 it('clamps short windows without overwriting the saved minimum', () => {
   settings.agentComposerHeight = 300
   vi.stubGlobal('innerHeight', 240)
-  const { input } = composer()
-  expect(input.style.height).toBe('120px')
+  const { container } = composer()
+  const editorHost = container.querySelector<HTMLElement>('[data-agent-composer-editor]')!
+  expect(editorHost.style.minHeight).toBe('120px')
+  expect(editorHost.style.maxHeight).toBe('120px')
   expect(settings.agentComposerHeight).toBe(300)
 })
 
-it('grows a long draft up to the window cap and shrinks back to the saved height', () => {
-  const { input } = composer()
-  const height = vi.spyOn(input, 'scrollHeight', 'get').mockReturnValue(240)
+it('keeps the saved height as the minimum while the window caps growth', () => {
+  settings.agentComposerHeight = 300
   vi.stubGlobal('innerHeight', 400)
-  fireEvent(window, new Event('resize'))
-  expect(input.style.height).toBe('200px')
-  height.mockReturnValue(0)
-  vi.stubGlobal('innerHeight', 768)
-  fireEvent(window, new Event('resize'))
-  expect(input.style.height).toBe('90px')
-  height.mockRestore()
+  const { container } = composer()
+  const editorHost = container.querySelector<HTMLElement>('[data-agent-composer-editor]')!
+  expect(editorHost.style.minHeight).toBe('200px')
+  expect(editorHost.style.maxHeight).toBe('200px')
 })
 
 it('frames the input, chips and toolbar together in the initial layout', () => {
@@ -213,7 +268,8 @@ it('frames the input, chips and toolbar together in the initial layout', () => {
 })
 
 function query(input: HTMLElement, value: string) {
-  fireEvent.change(input, { target: { value: value + 'x', selectionStart: value.length } })
+  setDoc(input, value + 'x', value.length)
+  setDoc(input, value, value.length)
 }
 
 it('opens all commands on a bare slash and supports mouse selection beyond the first eight', () => {
@@ -242,18 +298,12 @@ it('wraps keyboard navigation through the complete command list and closes with 
 })
 
 it('positions the caret after the selected local command for arguments', () => {
-  const callbacks: FrameRequestCallback[] = []
-  vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) => { callbacks.push(callback); return callbacks.length })
   const onDraft = vi.fn()
-  const props = { draft: '/mod', onDraft }
-  const view = composer(props)
+  const view = composer({ draft: '/mod', onDraft })
   query(view.input, '/mod')
   fireEvent.mouseDown(screen.getByText('/model'))
-  view.rerender(<AgentComposer root="/repo" draft="/model " mentions={[]} skills={[]} provider="codex" model="" effort=""
-    running={false} onDraft={onDraft} onMentions={vi.fn()} onCommand={vi.fn()} onSkills={vi.fn()}
-    onProvider={vi.fn()} onModel={vi.fn()} onEffort={vi.fn()} onStop={vi.fn()} onSend={vi.fn()} />)
-  act(() => { callbacks.forEach(callback => callback(0)) })
-  expect((view.input as HTMLTextAreaElement).selectionStart).toBe('/model '.length)
+  expect(onDraft).toHaveBeenCalledWith('/model ')
+  expect(editor(view.input).state.selection.main.head).toBe('/model '.length)
 })
 
 it.each(['empty', 'src'])('references the %s directory with its directory flag', async path => {
@@ -330,5 +380,5 @@ it.each(['@src', '/', '$au'])('clamps %s suggestions below the chat title and re
   vi.mocked(boundary.getBoundingClientRect).mockReturnValue(new DOMRect(0, 100, 400, 600))
   fireEvent(window, new Event('resize'))
   expect(popup.style.maxHeight).toBe('260px')
-  expect(container.querySelector('textarea')).toBe(input)
+  expect(container.querySelector('[data-agent-composer-editor]')).toBeTruthy()
 })

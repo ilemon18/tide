@@ -11,6 +11,8 @@ scope:
   - src-tauri/src/agent/skills.rs
   - src-tauri/src/commands/agent.rs
   - src/lib/agentContext*.ts
+  - src/lib/agentPaste*.ts
+  - src/components/AgentInlineText*.tsx
   - src/lib/contextSelection*.ts
   - src/lib/commands*.ts
   - src/components/AgentAttachments*.tsx
@@ -29,6 +31,9 @@ keywords:
   - 规划
   - 计划
   - 命令
+  - paste
+  - inline
+  - 粘贴
 ---
 # Agent input and planning
 
@@ -84,11 +89,14 @@ persistence follows [agent-storage.md](./agent-storage.md).
   then other chats by last focus, else a new chat. Explain/refactor append instructions without replacing
   text, tags, skills or permissions.
 - Draft/user/request attachments are optional for v:1. `snapshotAgentDraft` owns queue/interjection copies;
-  adding context never sends, and question/plan gates stay authoritative. `AgentAttachments` renders bounded
-  expandable plain-text previews with capture time, copy and removal.
-- Multi-line and long single-line clipboard text becomes immutable `pasted-text` attachments instead of
-  entering the textarea; chips show only a localized line count. Multiple pastes append in order, rejected
-  additions fall back to native paste, and attachment-only drafts can send/queue the stored original.
+  adding context never sends, and question/plan gates stay authoritative. `AgentAttachments` renders remaining
+  context snapshots as bounded expandable previews; `AgentInlineText` renders inline paste blocks in user
+  bubbles and queued cards with the same line-count label.
+- Multi-line and long single-line clipboard text becomes an immutable `pasted-text` attachment represented
+  by an atomic inline block at the caret; the block shows only a localized line count. Multiple pastes keep
+  insertion order, removing a block removes its attachment, rejected additions fall back to native paste,
+  and attachment-only drafts can send/queue the stored original. Legacy drafts without inline placeholders
+  keep the top attachment strip.
 - Limits live in `src/lib/memoryBudget.ts` and Rust `agent/mod.rs`: reject entire additions rather than
   truncating. Validate source root, shape, duplicate ids and UTF-8 sizes before changing a draft or sending.
 

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { attachmentBytes, pastedTextLineCount, serializeAttachments, snapshotAgentDraft, validateAttachments } from './agentContext'
+import { attachmentBytes, pastedTextLineCount, serializeAttachments, serializeInlineAttachments, snapshotAgentDraft, validateAttachments } from './agentContext'
+import { expandPasteTokens, hasAgentDraftContent, insertPasteToken, pasteParts, pasteReferences, pasteToken, removePasteToken, topAttachments } from './agentPaste'
 import type { AgentContextAttachment } from './ipc'
 import { budget, setMemoryProfile } from './memoryBudget'
 
@@ -57,5 +58,40 @@ describe('context snapshots', () => {
   it('reads the window budget from the active memory profile', () => {
     setMemoryProfile('light'); expect(budget.agentUnsentAttachmentBytes()).toBe(512 * 1024)
     setMemoryProfile('normal'); expect(budget.agentUnsentAttachmentBytes()).toBe(1024 * 1024)
+  })
+})
+
+describe('inline paste tokens', () => {
+  const pasted: AgentContextAttachment = {
+    id: 'paste-1', kind: 'pasted-text', sourceRoot: '/repo', capturedAt: 1,
+    label: 'Pasted text', text: 'one\ntwo',
+  }
+
+  it('inserts, finds, expands and removes stable placeholders', () => {
+    const token = pasteToken(pasted.id)
+    const text = insertPasteToken('before after', pasted.id, 7)
+    expect(text).toBe(`before ${token}after`)
+    expect(pasteParts(text, [pasted])).toEqual([
+      { kind: 'text', text: 'before ' },
+      { kind: 'paste', attachment: pasted },
+      { kind: 'text', text: 'after' },
+    ])
+    expect(pasteReferences(text, [pasted])).toBe('before [Pasted text #1]after')
+    expect(expandPasteTokens(text, [pasted])).toBe('before one\ntwoafter')
+    expect(removePasteToken(text, pasted.id)).toBe('before after')
+  })
+
+  it('keeps inline snapshots out of the top attachment strip and copy metadata', () => {
+    const text = `prefix ${pasteToken(pasted.id)} suffix`
+    expect(topAttachments(text, [pasted])).toEqual([])
+    expect(topAttachments('legacy', [pasted])).toEqual([pasted])
+    expect(serializeInlineAttachments(text, [pasted])).toBe('')
+    expect(serializeInlineAttachments('legacy', [pasted])).toContain('one\ntwo')
+  })
+
+  it('treats placeholders and legacy attachments as sendable content', () => {
+    expect(hasAgentDraftContent({ text: '', mentions: [], attachments: [pasted] })).toBe(true)
+    expect(hasAgentDraftContent({ text: pasteToken(pasted.id), mentions: [], attachments: [pasted] })).toBe(true)
+    expect(hasAgentDraftContent({ text: '  ', mentions: [] })).toBe(false)
   })
 })

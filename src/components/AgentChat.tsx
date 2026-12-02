@@ -18,7 +18,9 @@ import { ModelPicker } from './AgentPickers'
 import { AgentContextUsage } from './AgentContextUsage'
 import { CopyButton } from './CopyButton'
 import { AgentAttachments } from './AgentAttachments'
-import { serializeAttachments } from '../lib/agentContext'
+import { serializeInlineAttachments } from '../lib/agentContext'
+import { expandPasteTokens, hasAgentDraftContent, topAttachments } from '../lib/agentPaste'
+import { AgentInlineText } from './AgentInlineText'
 
 /** Queued prompt plus the metadata that will be sent with it. */
 function serializeQueuedMessage(item: AgentDraft): string {
@@ -26,9 +28,9 @@ function serializeQueuedMessage(item: AgentDraft): string {
   if (item.command) parts.push(`/${item.command}`)
   for (const skill of item.skills ?? []) parts.push(`$${skill.name} (${skill.path})`)
   for (const mention of item.mentions ?? []) parts.push(`@${mention.rel}`)
-  const attachments = serializeAttachments(item.attachments)
+  const attachments = serializeInlineAttachments(item.text, item.attachments)
   if (attachments) parts.push(attachments)
-  if (item.text) parts.push(item.text)
+  if (item.text) parts.push(expandPasteTokens(item.text, item.attachments))
   return parts.join('\n')
 }
 
@@ -418,7 +420,11 @@ export function AgentChat({ chatId, visible = true }: { chatId: string; visible?
                     key={item.id}
                     className="flex flex-wrap items-center gap-1.5 rounded-[var(--r-row)] border border-line-soft bg-panel px-2 py-1 text-2xs text-muted"
                   >
-                    {item.attachments?.length ? <div className="w-full min-w-0"><AgentAttachments attachments={item.attachments} /></div> : null}
+                    {topAttachments(item.text, item.attachments).length ? (
+                      <div className="w-full min-w-0">
+                        <AgentAttachments attachments={topAttachments(item.text, item.attachments)} />
+                      </div>
+                    ) : null}
                     <Icon name="clock" size={11} className="shrink-0" />
                     <span className="shrink-0">{t('agent.queue.badge')}</span>
                     {item.command ? (
@@ -439,9 +445,9 @@ export function AgentChat({ chatId, visible = true }: { chatId: string; visible?
                         +{(item.skills?.length ?? 0) - 2}
                       </span>
                     ) : null}
-                    <span className="min-w-0 flex-1 truncate text-fg/80">
-                      {item.text.split('\n')[0]}
-                    </span>
+                    <div className="min-w-0 flex-1 truncate text-fg/80">
+                      <AgentInlineText text={item.text} attachments={item.attachments} className="block overflow-hidden text-ellipsis whitespace-nowrap" />
+                    </div>
                     <button
                       type="button"
                       data-tip={t('agent.queue.pending')}
@@ -544,9 +550,14 @@ export function AgentChat({ chatId, visible = true }: { chatId: string; visible?
               draft={draft.text}
               mentions={draft.mentions}
               attachments={draft.attachments}
-              onRemoveAttachment={id => useAgent.getState().setChatDraft(chatId, {
-                attachments: draft.attachments?.filter(item => item.id !== id),
-              })}
+              onRemoveAttachment={id => {
+                const item = draft.attachments?.find(attachment => attachment.id === id)
+                if (item?.kind === 'pasted-text') useAgent.getState().removePastedText(chatId, id)
+                else useAgent.getState().setChatDraft(chatId, {
+                  attachments: draft.attachments?.filter(attachment => attachment.id !== id),
+                })
+              }}
+              onRemovePastedText={id => useAgent.getState().removePastedText(chatId, id)}
               command={draft.command}
               skills={draft.skills ?? []}
               provider={chat.provider}
@@ -563,23 +574,23 @@ export function AgentChat({ chatId, visible = true }: { chatId: string; visible?
               pendingPlan={pendingPlan !== null || page?.hasUnhandledPlanAction}
               canContinuePlan={pendingPlan !== null && pendingPlan.item.actionState !== 'launching' && !running}
               autoFocusKey={`${chatId}:${focusRequest}`}
-              onDraft={(text) => useAgent.getState().setChatDraft(chatId, { text })}
+              onDraft={(text) => useAgent.getState().setComposerText(chatId, text)}
               onMentions={(mentions) => useAgent.getState().setChatDraft(chatId, { mentions })}
               onCommand={(command) => useAgent.getState().setChatDraft(chatId, { command })}
               onSkills={(skills) => useAgent.getState().setChatDraft(chatId, { skills })}
-              onPasteText={(text) => useAgent.getState().attachPastedText(chatId, text)}
+              onPasteText={(text, from, to) => useAgent.getState().insertPastedText(chatId, text, from, to)}
               onProvider={(provider) => useAgent.getState().setChatProvider(chatId, provider)}
               onModel={(model) => useAgent.getState().setChatOptions(chatId, { model })}
               onEffort={(effort) => useAgent.getState().setChatOptions(chatId, { effort })}
               onStop={() => void useAgent.getState().stop(chatId)}
               onSend={() => {
                 if (pendingPlan) {
-                  if (!draft.text.trim() && !(draft.skills ?? []).length && !(draft.attachments ?? []).length) return
+                  if (!hasAgentDraftContent(draft)) return
                   resumeFollowing()
                   void useAgent.getState().continuePlan(chatId, pendingPlan.item.id, draft)
                   return
                 }
-                if (!draft.text.trim() && !(draft.skills ?? []).length && !(draft.attachments ?? []).length && draft.command !== 'plan') return
+                if (!hasAgentDraftContent(draft) && draft.command !== 'plan') return
                 resumeFollowing()
                 void useAgent.getState().sendMessage(chatId, draft)
               }}

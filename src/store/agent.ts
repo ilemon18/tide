@@ -28,6 +28,7 @@ import {
 } from '../lib/agentCommand'
 import { t } from '../i18n'
 import { attachmentBytes, isContextAttachment, snapshotAgentDraft, validateAttachments, type ContextIntent } from '../lib/agentContext'
+import { hasAgentDraftContent, insertPasteToken, pasteToken, referencedPasteIds, removePasteToken, stripPasteTokens } from '../lib/agentPaste'
 import { budget } from '../lib/memoryBudget'
 import { enabledCustomModels, findCustomProvider, type CustomModel } from '../lib/customProviders'
 import { useSettings } from './settings'
@@ -180,7 +181,7 @@ export type AgentQueuedMessage = { id: string } & AgentDraft
 
 /** Keep the tab title readable; the transcript keeps the full prompt. */
 export function titleFromPrompt(text: string): string {
-  const line = text.trim().split('\n')[0]?.trim() ?? ''
+  const line = stripPasteTokens(text).trim().split('\n')[0]?.trim() ?? ''
   if (!line) return ''
   const chars = Array.from(line)
   return chars.length > 48 ? `${chars.slice(0, 48).join('')}…` : line
@@ -267,8 +268,12 @@ type AgentStore = {
   chatFocusOrder: Record<string, number>
   markChatFocused: (chatId: string) => void
   addContext: (root: string, attachments: AgentContextAttachment[], intent?: ContextIntent) => boolean
-  /** Append one immutable clipboard snapshot to an existing draft, honoring every attachment limit. */
-  attachPastedText: (chatId: string, text: string) => boolean
+  /** Insert one immutable clipboard snapshot at the current caret, honoring every attachment limit. */
+  insertPastedText: (chatId: string, text: string, from: number, to?: number) => { token: string; text: string } | null
+  /** Text edits prune pasted snapshots whose inline placeholder was removed. */
+  setComposerText: (chatId: string, text: string) => void
+  /** Remove one inline pasted snapshot and its placeholder. */
+  removePastedText: (chatId: string, id: string) => void
   /** Skill picker source, scanned once per root; missing = not scanned yet */
   skillsByRoot: Record<string, AgentSkillInfo[]>
   skillsLoading: Record<string, boolean>
@@ -598,9 +603,7 @@ export function findPendingQuestion(messages: AgentMessage[]): PendingQuestion |
 
 export type PendingPlanAction = { message: AgentMessage; item: AgentItem }
 
-function hasDraftContent(draft: AgentDraft) {
-  return Boolean(draft.text.trim() || (draft.skills?.length ?? 0) > 0 || (draft.attachments?.length ?? 0) > 0)
-}
+const hasDraftContent = hasAgentDraftContent
 
 /** Find unresolved plan action in the transcript. */
 export function findPendingPlanAction(messages: AgentMessage[]): PendingPlanAction | null {
@@ -672,9 +675,9 @@ export const useAgent = create<AgentStore>((set, get) => {
       compact,
       ...(actionItemId ? { planActionId: actionItemId } : {}),
     })
-    const title =
-      chat.title || titleFromPrompt(draft.text || (draft.attachments?.find(item => item.kind === 'pasted-text')?.text ?? '') ||
-        (draft.skills?.[0]?.name ?? ''))
+    const pastedTitle = draft.attachments?.find(item => item.kind === 'pasted-text')?.text ?? ''
+    const title = chat.title || titleFromPrompt(draft.text) || titleFromPrompt(pastedTitle) ||
+      (draft.skills?.[0]?.name ?? '')
     set({
       chats: {
         ...get().chats,
@@ -771,7 +774,7 @@ export const useAgent = create<AgentStore>((set, get) => {
 
   /** Keep a message typed during a turn; it starts the next turn once the current one ends */
   const enqueueMessage = (chatId: string, draft: AgentDraft, composerDraft?: AgentDraft) => {
-    if (!draft.text.trim() && !(draft.skills ?? []).length && !(draft.attachments ?? []).length) return
+    if (!hasAgentDraftContent(draft)) return
     const queue = get().queues[chatId] ?? []
     set({
       queues: {
@@ -1129,10 +1132,10 @@ export const useAgent = create<AgentStore>((set, get) => {
       set({ focusRequests: { ...get().focusRequests, [id]: (get().focusRequests[id] ?? 0) + 1 } })
       return true
     },
-    attachPastedText: (chatId, text) => {
-      if (!useSettings.getState().agentEnabled || !text) return false
+    insertPastedText: (chatId, text, from, to = from) => {
+      if (!useSettings.getState().agentEnabled || !text) return null
       const chat = get().chats[chatId]
-      if (!chat || get().deletingChats[chatId]) return false
+      if (!chat || get().deletingChats[chatId]) return null
       const previous = get().chatDrafts[chatId] ?? { text: '', mentions: [] }
       const item: AgentContextAttachment = {
         id: agentUid('paste'), kind: 'pasted-text', sourceRoot: chat.root,
@@ -1141,15 +1144,57 @@ export const useAgent = create<AgentStore>((set, get) => {
       const combined = [...(previous.attachments ?? []), item]
       const fail = (key: 'agent.context.invalid' | 'agent.context.limit' | 'agent.context.memory') => {
         useUi.getState().toast(t(key), 'error')
-        return false
+        return null
       }
       const error = validateAttachments(chat.root, combined)
       if (error) return fail(error)
       const unsentBytes = Object.values(get().chatDrafts).reduce((sum, draft) => sum + attachmentBytes(draft.attachments), 0) +
         Object.values(get().queues).flat().reduce((sum, draft) => sum + attachmentBytes(draft.attachments), 0)
       if (unsentBytes + attachmentBytes([item]) > budget.agentUnsentAttachmentBytes()) return fail('agent.context.memory')
-      get().setChatDraft(chatId, { attachments: combined })
-      return true
+      const token = pasteToken(item.id)
+      const nextText = insertPasteToken(previous.text, item.id, from, to)
+      set({
+        chatDrafts: {
+          ...get().chatDrafts,
+          [chatId]: { ...previous, text: nextText, attachments: combined },
+        },
+      })
+      return { token, text: nextText }
+    },
+    setComposerText: (chatId, text) => {
+      if (get().deletingChats[chatId]) return
+      const current: AgentDraft = get().chatDrafts[chatId] ?? { text: '', mentions: [] }
+      const ids = new Set(referencedPasteIds(text))
+      const previouslyInline = new Set(referencedPasteIds(current.text))
+      // Keep legacy pasted attachments that never had an inline placeholder; only prune a block the
+      // user actually removed from the editor.
+      const attachments = current.attachments?.filter(item =>
+        item.kind !== 'pasted-text' || ids.has(item.id) || !previouslyInline.has(item.id))
+      set({
+        chatDrafts: {
+          ...get().chatDrafts,
+          [chatId]: {
+            ...current,
+            text,
+            ...(current.attachments ? { attachments: attachments?.length ? attachments : undefined } : {}),
+          },
+        },
+      })
+    },
+    removePastedText: (chatId, id) => {
+      if (get().deletingChats[chatId]) return
+      const current: AgentDraft = get().chatDrafts[chatId] ?? { text: '', mentions: [] }
+      const attachments = current.attachments?.filter(item => !(item.kind === 'pasted-text' && item.id === id))
+      set({
+        chatDrafts: {
+          ...get().chatDrafts,
+          [chatId]: {
+            ...current,
+            text: removePasteToken(current.text, id),
+            ...(current.attachments ? { attachments: attachments?.length ? attachments : undefined } : {}),
+          },
+        },
+      })
     },
     chatDrafts: {},
     queues: {},
@@ -1560,7 +1605,7 @@ export const useAgent = create<AgentStore>((set, get) => {
       const next = snapshotAgentDraft(normalizeAgentDraft(draft))
       const contextError = validateAttachments(chat.root, next.attachments ?? [])
       if (contextError) { useUi.getState().toast(t(contextError), 'error'); return }
-      if (!next.text.trim() && !(next.skills ?? []).length && !(next.attachments ?? []).length) return
+      if (!hasAgentDraftContent(next)) return
       // A structured question owns the next turn. The answer must go through answerQuestion so
       // it carries the source question and the planning read-only boundary.
       if (findPendingQuestion(get().chats[chatId].messages) || findPendingPlanAction(get().chats[chatId].messages) || get().pages[chatId]?.hasPendingQuestion || get().pages[chatId]?.hasUnhandledPlanAction) return
