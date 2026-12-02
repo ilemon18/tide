@@ -8,26 +8,43 @@ type Props = {
   x: number
   y: number
   tab: Tab
+  editingDisabled: boolean
   formatting: boolean
   symbol: CursorSymbol | null
+  hasSelection: boolean
   onFormat: () => void
   onFindReferences: () => void
+  onCopy: () => void
+  onCut: () => void
+  onPaste: () => void
+  onCopyRelativePath: () => void
+  onCopyAbsolutePath: () => void
+  onRevealInFolder: () => void
   onClose: () => void
 }
 
-/** VS Code-style editor menu. Keep this narrow until the rest of the edit actions exist. */
+/** Editor actions and file operations for the active text tab. */
 export function EditorContextMenu({
-  x, y, tab, formatting, symbol, onFormat, onFindReferences, onClose,
+  x, y, tab, editingDisabled, formatting, symbol, hasSelection, onFormat, onFindReferences,
+  onCopy, onCut, onPaste, onCopyRelativePath, onCopyAbsolutePath, onRevealInFolder, onClose,
 }: Props) {
   const t = useT()
   const shortcut = useShortcut('editor.format')
-  const disabled = formatting || tab.readOnly
+  const disabled = formatting || editingDisabled
   return (
     <ContextMenu
       x={x}
       y={y}
       onClose={onClose}
       items={[
+        { label: t('editor.context.cut'), disabled: !hasSelection || editingDisabled, onClick: onCut },
+        { label: t('editor.context.copy'), disabled: !hasSelection, onClick: onCopy },
+        { label: t('editor.context.paste'), disabled: editingDisabled, onClick: onPaste },
+        { type: 'separator' },
+        { label: t('explorer.copyRelativePath'), disabled: tab.external || !tab.rel, onClick: onCopyRelativePath },
+        { label: t('explorer.copyAbsolutePath'), onClick: onCopyAbsolutePath },
+        { label: t('editor.context.revealInFolder'), onClick: onRevealInFolder },
+        { type: 'separator' },
         {
           label: t('commands.editor.findReferences'),
           description: symbol ? symbol.name : t('editor.referencesNoSymbol'),

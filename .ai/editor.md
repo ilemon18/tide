@@ -88,8 +88,13 @@ excludes it.
   Zero-width anchors keep caret geometry; Alt events pass through.
 - ⌘/Ctrl-click resolves import paths/identifier chains to the import line with sticky highlight; the scan is
   cached and bounded to 2000 lines/256KB. Theme/font/blame/wrap use Compartments; rebuilding discards undo.
-- Right-click opens `EditorContextMenu`: Format current file and Go to references. References use a bounded
-  whole-word project search, list current-file hits first and jump through `openAt`; no type index is loaded.
+- Right-click opens `EditorContextMenu`: Copy/Cut/Paste, relative/absolute path copies, reveal in the file
+  manager, Format current file and Go to references. Preserve a selection when the click lands inside it;
+  otherwise move the caret to the click. Clipboard edits dispatch through the mounted view so dirty state,
+  mirrors and undo remain connected. Relative-path copy is unavailable for exact external-file grants;
+  absolute-path copy and revealing the granted file's containing folder remain available. References use a
+  bounded whole-word project search, list current-file hits first and jump through `openAt`; no type index is
+  loaded.
 - ⌘F never seeds from selection; confirmed jumps center the match.
 - `rainbowBrackets` colors grammar pairs outside strings/comments in full-tier states. Viewport nodes,
   marks and ancestor walks use `memoryBudget`; toggles use a Compartment and preserve undo. Theme rules

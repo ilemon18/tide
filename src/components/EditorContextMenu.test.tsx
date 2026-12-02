@@ -2,6 +2,7 @@
 import React from 'react'
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
+import type { ComponentProps } from 'react'
 import type { Tab } from '../store/tabs'
 
 vi.mock('../lib/useShortcut', () => ({ useShortcut: () => '⇧⌥F' }))
@@ -27,9 +28,33 @@ const tab = (overrides: Partial<Tab> = {}): Tab => ({
 
 afterEach(cleanup)
 
+function renderMenu(overrides: Partial<ComponentProps<typeof EditorContextMenu>> = {}) {
+  return render(
+    <EditorContextMenu
+      x={20}
+      y={30}
+      tab={tab()}
+      editingDisabled={false}
+      formatting={false}
+      symbol={symbol}
+      hasSelection
+      onFormat={vi.fn()}
+      onFindReferences={vi.fn()}
+      onCopy={vi.fn()}
+      onCut={vi.fn()}
+      onPaste={vi.fn()}
+      onCopyRelativePath={vi.fn()}
+      onCopyAbsolutePath={vi.fn()}
+      onRevealInFolder={vi.fn()}
+      onClose={vi.fn()}
+      {...overrides}
+    />,
+  )
+}
+
 it('offers Format current file and invokes the callback', () => {
   const onFormat = vi.fn()
-  render(<EditorContextMenu x={20} y={30} tab={tab()} formatting={false} symbol={symbol} onFormat={onFormat} onFindReferences={vi.fn()} onClose={vi.fn()} />)
+  renderMenu({ onFormat })
   const item = screen.getByRole('button', { name: /Format current file/ })
   expect((item as HTMLButtonElement).disabled).toBe(false)
   expect(screen.getByText('⇧⌥F')).toBeTruthy()
@@ -38,35 +63,13 @@ it('offers Format current file and invokes the callback', () => {
 })
 
 it('disables formatting for a read-only editor', () => {
-  render(
-    <EditorContextMenu
-      x={20}
-      y={30}
-      tab={tab({ readOnly: true })}
-      formatting={false}
-      symbol={symbol}
-      onFormat={vi.fn()}
-      onFindReferences={vi.fn()}
-      onClose={vi.fn()}
-    />,
-  )
+  renderMenu({ tab: tab({ readOnly: true }), editingDisabled: true })
   expect((screen.getByRole('button', { name: /Format current file/ }) as HTMLButtonElement).disabled).toBe(true)
 })
 
 it('offers Go to references for an identifier and invokes the callback', () => {
   const onFindReferences = vi.fn()
-  render(
-    <EditorContextMenu
-      x={20}
-      y={30}
-      tab={tab()}
-      formatting={false}
-      symbol={symbol}
-      onFormat={vi.fn()}
-      onFindReferences={onFindReferences}
-      onClose={vi.fn()}
-    />,
-  )
+  renderMenu({ onFindReferences })
   const item = screen.getByRole('button', { name: /Go to references/ })
   expect((item as HTMLButtonElement).disabled).toBe(false)
   expect(screen.getByText(symbol.name)).toBeTruthy()
@@ -75,17 +78,38 @@ it('offers Go to references for an identifier and invokes the callback', () => {
 })
 
 it('disables Go to references without an identifier under the cursor', () => {
-  render(
-    <EditorContextMenu
-      x={20}
-      y={30}
-      tab={tab()}
-      formatting={false}
-      symbol={null}
-      onFormat={vi.fn()}
-      onFindReferences={vi.fn()}
-      onClose={vi.fn()}
-    />,
-  )
+  renderMenu({ symbol: null })
   expect((screen.getByRole('button', { name: /Go to references/ }) as HTMLButtonElement).disabled).toBe(true)
+})
+
+it('offers clipboard and file actions and invokes each callback', () => {
+  const props = {
+    onCopy: vi.fn(),
+    onCut: vi.fn(),
+    onPaste: vi.fn(),
+    onCopyRelativePath: vi.fn(),
+    onCopyAbsolutePath: vi.fn(),
+    onRevealInFolder: vi.fn(),
+  }
+  const actions = [
+    ['Copy', props.onCopy], ['Cut', props.onCut], ['Paste', props.onPaste],
+    ['Copy relative path', props.onCopyRelativePath], ['Copy absolute path', props.onCopyAbsolutePath],
+    ['Reveal in Folder', props.onRevealInFolder],
+  ] as const
+  for (const [label, callback] of actions) {
+    renderMenu(props)
+    fireEvent.click(screen.getByRole('button', { name: label }))
+    expect(callback).toHaveBeenCalledOnce()
+    cleanup()
+  }
+})
+
+it('disables cut and paste for read-only tabs and relative paths for external files', () => {
+  renderMenu({ tab: tab({ external: true, rel: '', readOnly: true }), editingDisabled: true, hasSelection: true })
+  for (const label of ['Cut', 'Paste', 'Copy relative path']) {
+    expect((screen.getByRole('button', { name: label }) as HTMLButtonElement).disabled).toBe(true)
+  }
+  expect((screen.getByRole('button', { name: 'Copy' }) as HTMLButtonElement).disabled).toBe(false)
+  expect((screen.getByRole('button', { name: 'Copy absolute path' }) as HTMLButtonElement).disabled).toBe(false)
+  expect((screen.getByRole('button', { name: 'Reveal in Folder' }) as HTMLButtonElement).disabled).toBe(false)
 })

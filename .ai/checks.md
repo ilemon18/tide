@@ -76,7 +76,8 @@ verification.
 ## Feature guards
 
 - `references.test.ts`/`EditorContextMenu.test.tsx` guard identifier selection, bounded whole-word search,
-  current-file-first ordering and menu enablement. `DiffView.test.tsx` guards direct worktree editing,
+  current-file-first ordering, reference/format menu behavior, and clipboard/path action callbacks and enablement.
+  `EditorContextMenu.test.tsx` does not cover native clipboard I/O or CodeMirror document edits. `DiffView.test.tsx` guards direct worktree editing,
   staged/dirty lockouts, the unsaved marker and worktree save with diff-epoch refresh.
   `Dialogs.test.tsx` guards the three-way unsaved choice.
 - Native `browser.rs` tests guard the URL allow-list, character-boundary truncation, frame labelling and

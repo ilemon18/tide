@@ -12,6 +12,8 @@ import { useSettings } from '../store/settings'
 import { useUi } from '../store/ui'
 import { useWorkspace } from '../store/workspace'
 import { errorText } from '../lib/ipc'
+import { copyText } from '../lib/clipboard'
+import { revealEntry } from '../lib/actions'
 import { useBlame } from '../store/blame'
 import { useCommitHover } from '../store/commitHover'
 import { basename } from '../lib/paths'
@@ -82,6 +84,17 @@ function swapState(
 
 /** Stable empty array: applying it clears marks without dispatching on every render. */
 const NO_DIFF_MARKS: DiffMark[] = []
+
+type EditorMenuState = {
+  x: number
+  y: number
+  symbol: CursorSymbol | null
+  tabId: string
+  from: number
+  to: number
+  doc: EditorState['doc']
+  hasSelection: boolean
+}
 
 /** These tabs show no editor: images / diffs mount other content, SVG preview gives the area to the image. */
 function isEditorHidden(tab: Tab | null): boolean {
@@ -215,7 +228,7 @@ export function EditorHost({ groupId }: { groupId: TabGroupId }) {
   /** Delay the "restoring" hint: it usually finishes instantly, so showing it at once just flashes; only
    * show it when it is really slow (large file / first language-pack load). */
   const [slowRestore, setSlowRestore] = useState(false)
-  const [editorMenu, setEditorMenu] = useState<{ x: number; y: number; symbol: CursorSymbol | null } | null>(null)
+  const [editorMenu, setEditorMenu] = useState<EditorMenuState | null>(null)
   const [referenceMenu, setReferenceMenu] = useState<{
     x: number; y: number; name: string; hits: SymbolReference[]; truncated: boolean
   } | null>(null)
@@ -279,11 +292,19 @@ export function EditorHost({ groupId }: { groupId: TabGroupId }) {
       if (!id || !tab || tab.kind !== 'file' || tab.preview) return
       event.preventDefault()
       state.setActiveGroup(groupId)
-      const selection = view.state.selection.main
-      const at = view.posAtCoords({ x: event.clientX, y: event.clientY }) ?? selection.head
+      const current = view.state.selection.main
+      const at = view.posAtCoords({ x: event.clientX, y: event.clientY }) ?? current.head
+      const preserveSelection = !current.empty && at >= current.from && at <= current.to
+      if (!preserveSelection) view.dispatch({ selection: { anchor: at } })
+      const selection = preserveSelection ? current : view.state.selection.main
       setEditorMenu({
         x: event.clientX,
         y: event.clientY,
+        tabId: tab.id,
+        from: selection.from,
+        to: selection.to,
+        doc: view.state.doc,
+        hasSelection: !selection.empty,
         symbol: symbolForMenu(view.state.doc, selection.from, selection.to, at),
       })
     }
@@ -600,6 +621,53 @@ export function EditorHost({ groupId }: { groupId: TabGroupId }) {
     }
   }
 
+  const copyEditorText = async (text: string, label: string, tabId: string) => {
+    const view = viewRef.current
+    await copyText(text, label)
+    if (view && shownIdRef.current === tabId) view.focus()
+  }
+
+  const copyEditorSelection = () => {
+    const menu = editorMenu
+    const view = viewRef.current
+    if (!menu?.hasSelection || !view || view.state.doc !== menu.doc || shownIdRef.current !== menu.tabId) return
+    void copyEditorText(view.state.sliceDoc(menu.from, menu.to), t('editor.context.selectedText'), menu.tabId)
+  }
+
+  const cutEditorSelection = async () => {
+    const menu = editorMenu
+    const view = viewRef.current
+    const tab = menu && useTabs.getState().tabs.find(candidate => candidate.id === menu.tabId)
+    if (!menu || !view || !tab || tab.readOnly || isGitEditLocked(tab.root) || shownIdRef.current !== menu.tabId) return
+    if (!menu.hasSelection || view.state.doc !== menu.doc) return
+    const selectedText = view.state.sliceDoc(menu.from, menu.to)
+    if (!selectedText) return
+    const copied = await copyText(selectedText, t('editor.context.selectedText'))
+    if (shownIdRef.current === menu.tabId) view.focus()
+    if (!copied || shownIdRef.current !== menu.tabId || view.state.doc !== menu.doc) return
+    view.dispatch({ changes: { from: menu.from, to: menu.to, insert: '' }, selection: { anchor: menu.from } })
+    view.focus()
+  }
+
+  const pasteIntoEditor = async () => {
+    const menu = editorMenu
+    const view = viewRef.current
+    const tab = menu && useTabs.getState().tabs.find(candidate => candidate.id === menu.tabId)
+    if (!menu || !view || !tab || tab.readOnly || isGitEditLocked(tab.root) || shownIdRef.current !== menu.tabId) return
+    if (!navigator.clipboard?.readText) {
+      useUi.getState().toast(t('copy.clipboardUnavailable'), 'error')
+      return
+    }
+    try {
+      const text = await navigator.clipboard.readText()
+      if (!text || shownIdRef.current !== menu.tabId || view.state.doc !== menu.doc) return
+      view.dispatch({ changes: { from: menu.from, to: menu.to, insert: text }, selection: { anchor: menu.from + text.length } })
+      view.focus()
+    } catch {
+      useUi.getState().toast(t('copy.clipboardUnavailable'), 'error')
+    }
+  }
+
   /** Whole-word project search: show the hits in a menu so the reader can pick the right usage. */
   const openReferences = () => {
     const menu = editorMenu
@@ -671,9 +739,22 @@ export function EditorHost({ groupId }: { groupId: TabGroupId }) {
             x={editorMenu.x}
             y={editorMenu.y}
             tab={activeTab}
+            editingDisabled={activeTab.readOnly || isGitEditLocked(activeTab.root)}
             formatting={formatting}
             symbol={editorMenu.symbol}
+            hasSelection={editorMenu.hasSelection}
             onClose={() => setEditorMenu(null)}
+            onCopy={copyEditorSelection}
+            onCut={() => void cutEditorSelection()}
+            onPaste={() => void pasteIntoEditor()}
+            onCopyRelativePath={() => void copyEditorText(activeTab.rel, t('explorer.copyRelativePath'), activeTab.id)}
+            onCopyAbsolutePath={() => {
+              const absolute = activeTab.external || !activeTab.rel
+                ? activeTab.root
+                : `${activeTab.root}${activeTab.root.endsWith('/') || activeTab.root.endsWith('\\') ? '' : '/'}${activeTab.rel}`
+              void copyEditorText(absolute, t('explorer.copyAbsolutePath'), activeTab.id)
+            }}
+            onRevealInFolder={() => void revealEntry(activeTab.root, activeTab.external ? '' : activeTab.rel)}
             onFindReferences={openReferences}
             onFormat={() => {
               setEditorMenu(null)
