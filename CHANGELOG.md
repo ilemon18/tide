@@ -2,6 +2,15 @@
 
 Generated from release tags and commit ranges. Missing version tags are not invented.
 
+## v0.0.26 — 2026-12-02
+
+- 修复 Agent 输入框的 Enter 发送、命令候选选择与光标丢失：键位改由 CodeMirror 高优先级处理器执行，避免父级捕获阶段截断输入状态同步。
+- Agent 输入框改用文件编辑器同款强调色 2px 光标，并在点击发送、停止后把焦点交还输入框，避免光标细到看不见或点击底部按钮后消失。
+- 移除状态栏的拉取当前分支按钮；Fetch、Git 面板、Git Graph 与命令面板中的 Git 操作保持不变。
+
+- fix(agent): route composer keys before CodeMirror bindings (c1cecbb)
+- fix(agent): keep composer keys and caret reliable (18f80ef)
+
 ## v0.0.25 — 2026-12-02
 
 - 发版技能更名为 tide-release，同步更新技能目录、包装入口与文档链接，并修复 `.ai` 文档中指向技能文件的失效相对链接。

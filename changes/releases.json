@@ -2,6 +2,21 @@
   "schemaVersion": 1,
   "releases": [
     {
+      "version": "0.0.26",
+      "date": "2026-12-02T15:54:05+08:00",
+      "notes": "- 修复 Agent 输入框的 Enter 发送、命令候选选择与光标丢失：键位改由 CodeMirror 高优先级处理器执行，避免父级捕获阶段截断输入状态同步。\n- Agent 输入框改用文件编辑器同款强调色 2px 光标，并在点击发送、停止后把焦点交还输入框，避免光标细到看不见或点击底部按钮后消失。\n- 移除状态栏的拉取当前分支按钮；Fetch、Git 面板、Git Graph 与命令面板中的 Git 操作保持不变。\n\n- fix(agent): route composer keys before CodeMirror bindings (c1cecbb)\n- fix(agent): keep composer keys and caret reliable (18f80ef)",
+      "commits": [
+        {
+          "sha": "c1cecbb94231d0e4545fdf4c3703aada7fcacbc2",
+          "subject": "fix(agent): route composer keys before CodeMirror bindings"
+        },
+        {
+          "sha": "18f80ef4dfb4c3f392ea4232971b5f6c37ec3a96",
+          "subject": "fix(agent): keep composer keys and caret reliable"
+        }
+      ]
+    },
+    {
       "version": "0.0.25",
       "date": "2026-12-02T14:53:09+08:00",
       "notes": "- 发版技能更名为 tide-release，同步更新技能目录、包装入口与文档链接，并修复 `.ai` 文档中指向技能文件的失效相对链接。\n- 新增发版技能：仅允许 main 分支，依次执行打包前检查与完整校验、自动修复、单次提交、按最新 tag 递增补丁版本，并原子推送 main 与新 tag。\n- 移除源代码管理侧栏标题右侧重复的提交图图标，保留活动栏、状态栏、Git 菜单和 blame 入口。\n- 统一新安装的默认字号：编辑器 14px、界面 13px、终端 13px；已有设置保留用户保存的字号。\n- 修复关闭后台轮询时 Agent 回合结束、终端 Git 命令和文件保存后源代码管理及分支差异不更新的问题；状态栏 Pull 按钮先获取远程状态，仅在落后时拉取，不自动推送。\n- Git Actions 将 Async Tags 固定显示在最后；提交图默认查看所有提交、时间倒序并显示远端分支与标签，筛选偏好写入全局设置且用户调整后优先；文本输入框恢复系统右键编辑菜单。\n- 主页新增常用文件区，默认空列表、支持手动添加；最多展示 8 个，完整列表可搜索，并支持快捷键、打开、移除、删除确认与路径复制。状态栏最左侧增加常用文件入口；Git 分支旁增加 Pull 按钮，拉取当前分支并沿用 Git 配置。\n- 完善中英文 README 功能清单，统一保留官网正在使用的工作区截图，并移除虚构的 Git 历史与设置示意图。\n- Agent 模型、推理等级和权限选择器复用共享 Picker，删除重复的菜单实现。\n- 统一 Git 设置语言下拉样式，并为提交图搜索框增加多语言的一键清空按钮。\n- 编辑器右键菜单新增“跳至引用”，可列出该符号在项目中的所有引用位置并直接跳转。\n- 未暂存改动的对比视图支持直接编辑，保留语法高亮与左右滚动同步，并标记未保存状态。\n- 关闭存在未保存改动的标签页时，提供“保存 / 不保存 / 取消”三种选择，避免内容丢失。\n- 活动栏图标与数字角标尺寸调整，提升可读性。\n- Agent 输入框把多行或较长的粘贴内容收为光标处的行内文本块，支持多次粘贴、整块删除，并修复仅粘贴文本时无法发送、发送后内容空白的问题。\n- 文件树标题栏默认保留新建文件、新建文件夹和打开项目目录，将刷新与展开/折叠收进更多菜单。\n- 终端命令结束且输出安静后同步 Git 状态，并补齐状态刷新合并，及时更新分支与差异数量。\n- 恢复提交图 Git Actions 按钮与跨平台默认脚本、自定义命令编辑；执行只需一次二次确认，后台静默运行，失败时显示可复制的错误详情。\n- 提交图的 cherry-pick 和分支检出在操作弹窗确认后直接执行，取消重复确认；提交图打开或激活时收起编辑器分栏，禁止对其分栏或拖入编辑器分栏。\n- 新增自定义模型供应商：可保存多个接口（名称、驱动 CLI、Base URL、API Key、模型列表），在对话里按接口选择使用，支持第三方或中转模型；API Key 保存在系统钥匙串，既不写入 `settings.json` 也不随配置导出，Codex 通过命令行覆盖注入、不修改用户的 `~/.codex/config.toml`。\n- 自定义供应商支持连接测试：可整体测试，也可逐个模型单独测试，直接区分地址、密钥或模型问题。测试与真实发消息共用同一条 Base URL 规则，修正了 Claude Code 会重复拼接 `/v1` 导致 404 的问题。\n- 自定义模型支持单独停用与就地编辑（模型 ID、显示名称、推理等级），停用的模型保留配置但不出现在选择器里。\n- 供应商的 API Key 输入框支持显示/隐藏，切换供应商时自动恢复隐藏。\n- 搜索结果改为紧凑列表：文件名优先并保留宽度，目录后缀紧随其后按需省略，悬停显示完整路径；匹配行去掉行号列与多余缩进，行号移入悬停提示（如“第 113 行 · 内容”），数量徽标改为低调圆角标记，快速打开列表同步统一。\n- Agent 计划模式下，底部输入框可直接输入反馈并回车；自动选择“继续规划”，把反馈作为只读规划轮次继续执行，失败时恢复计划卡片和草稿。\n- 状态栏主题信息后显示应用进程内存占用，前台每 30 秒更新、后台暂停，并在回到前台时立即采样；数值采用轻量双脉冲提示。\n- 修复 Go Live 关闭状态在应用更新后恢复默认的问题：安装前会等待设置写入链完成，写入失败则中止更新。\n- CI 仅在推送 `v*` tag（或手动 `workflow_dispatch`）时运行：main 单个 commit 与 PR 不再自动触发；tag 时由 ci.yml 跑 `pnpm check`、前端测试与三平台 `cargo test`。\n\n- feat(runtime): show app memory in status bar (5588846)\n- feat(ui): add favorites and refine status bar (0f09345)\n- style(status-bar): compact memory indicator (120da83)\n- perf(status-bar): pause memory sampling in background (7cb6e9e)\n- feat(git): persist graph defaults and restore input menus (fad9b8e)\n- fix(settings): set readable default font sizes (9826690)\n- feat(agent): render pasted text as inline blocks (e4dd595)\n- fix(git): refresh status locally and pull from the status bar (08eaaf3)\n- feat(release): add release skill and drop duplicate graph icon (75582e4)\n- refactor(release): rename release skill to tide-release (d56e43e)",
