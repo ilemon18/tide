@@ -125,6 +125,9 @@ verification.
   `.ai` ≤80KB. Token counts are rough bytes/4; metadata reads cap at 16KB.
 - Skill wrappers need a directory-matching name, description and canonical skill link. CLAUDE.md imports
   AGENTS.md; preserve gate names, triggers and release behavior.
+- The release flow ([release](../skills/release/SKILL.md)) stays main-only: preflight and verification,
+  one subject-only commit, the next patch tag, then an atomic push of `main` and that tag. Never force,
+  move or delete tags; the tag push, not the skill, owns installers and publication.
 - Repository history integration policy is owned by `AGENTS.md`; keep the pull/rebase rule there instead of
   maintaining a second copy here.
 

@@ -472,11 +472,3 @@ export function GitHeaderSettings() {
     </>
   )
 }
-
-export function GitHeaderGraph() {
-  const t = useT(), root = useCurrentGitRoot()
-  if (!root) return null
-  return <button type="button" aria-label={t('git.graph.title')} data-tip={t('git.graph.title')} disabled={!root}
-    onClick={() => { if (root) useTabs.getState().openGitGraph(root.id) }}
-    className="ml-1 flex h-6 w-6 shrink-0 items-center justify-center rounded bg-accent/10 text-accent hover:bg-accent/20 disabled:opacity-40"><Icon name="git-graph" size={14} /></button>
-}

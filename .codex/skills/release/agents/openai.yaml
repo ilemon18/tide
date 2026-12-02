@@ -1,0 +1,7 @@
+interface:
+  display_name: "Release"
+  short_description: "Check, commit, tag and push a main-only release"
+  default_prompt: "Use $release to check, commit, tag and push this release from main."
+
+policy:
+  allow_implicit_invocation: false

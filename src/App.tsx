@@ -64,7 +64,6 @@ const TerminalPanel = lazy(() => import('./components/TerminalPanel'))
 const GitPanel = lazy(() => import('./components/GitPanel').then(({ GitPanel }) => ({ default: GitPanel })))
 const GitHeaderSettings = lazy(() => import('./components/GitSettings').then(({ GitHeaderSettings }) => ({ default: GitHeaderSettings })))
 const GitHeaderRemote = lazy(() => import('./components/GitSettings').then(({ GitHeaderRemote }) => ({ default: GitHeaderRemote })))
-const GitHeaderGraph = lazy(() => import('./components/GitSettings').then(({ GitHeaderGraph }) => ({ default: GitHeaderGraph })))
 const StructurePanel = lazy(() => import('./components/StructurePanel').then(({ StructurePanel }) => ({ default: StructurePanel })))
 const TasksPanel = lazy(() => import('./components/TasksPanel').then(({ TasksPanel }) => ({ default: TasksPanel })))
 const AgentHistoryPage = lazy(() => import('./components/AgentHistoryPage').then(({ AgentHistoryPage }) => ({ default: AgentHistoryPage })))
@@ -539,7 +538,6 @@ export function App() {
                   )}
                   {activityView === 'git' ? (
                     <Suspense fallback={null}>
-                      <GitHeaderGraph />
                       <GitHeaderRemote />
                       <GitHeaderSettings />
                     </Suspense>

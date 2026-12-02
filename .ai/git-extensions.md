@@ -46,7 +46,8 @@ Workflow: [git-ui.md](./git-ui.md); mutations: [git.md](./git.md). SourceTree is
 Activity-bar Source Control opens or activates the active project's graph tab. The graph is a standalone page:
 opening or activating it collapses editor panes, and split commands/tab dragging cannot place it beside an
 editor. Project activates the most recently opened ordinary file tab for the active project; diff/comparison
-tabs are skipped.
+tabs are skipped. The Source Control sidebar header intentionally has no graph shortcut; the graph opens
+from the activity bar, status bar, Git menu and blame jumps.
 
 GitGraphView is a lazy project-deduplicated tab without EditorState or preload. Search matches message/SHA/tag/author/email. Filters: all/current/selected branch, order, remotes, tags. Shared system settings default to all/newest/remotes shown/tags shown; changing all/current, order, remote or tag filters persists across projects and windows. Selected branch stays project-local. Hidden remotes exclude remote-only history; hiding tags keeps tag search. Badges/cache: local > remote > tag. Refs/HEAD guard snapshots; excess refs never block queries.
 

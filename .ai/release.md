@@ -2,6 +2,7 @@
 summary: Changelog, versioning and publication
 scope:
   - .ai/release.md
+  - .ai/skills/release/**
   - CHANGELOG.md
   - changes/**
   - .github/workflows/release.yml
@@ -30,6 +31,14 @@ The version job generates one artifact for both builds and publication. `make-la
 to existing apps; the complete history remains an archive asset. Publication attaches the history and changelog; `scripts/archive-release-history.cjs`
 archives only these records to the default branch via a non-forced Git update, retrying contention. It consumes
 only the exact published summary, preserving concurrent new entries. Installers/version stamps are separate.
+
+## Automated release
+
+[release](../skills/release/SKILL.md) owns the main-only publish flow: run the preflight and verification
+gate in fix mode, create one subject-only commit through git-commit-message, derive the next patch tag (or the
+user's version), then atomically push `main` and the new tag to `origin`. It never deletes or moves tags,
+never force-pushes and never releases from another branch. The tag push triggers `release.yml`; the workflow
+still owns version stamping, installers and publication.
 
 ## Change map
 

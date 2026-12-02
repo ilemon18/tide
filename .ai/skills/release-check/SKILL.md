@@ -51,3 +51,5 @@ Report each check, fixes, remaining blockers and residual risks, plus commands t
     git tag v<version>
 
 Pushing the commit or tag is a separate decision. Remote tags, releases and CI runs were not queried.
+The separate [release](../release/SKILL.md) flow may commit, tag and push after this preflight; this skill
+never does.

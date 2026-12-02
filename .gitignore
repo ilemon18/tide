@@ -7,3 +7,9 @@ src-tauri/target
 src-tauri/gen/schemas
 release
 website
+
+# The release build directory stays ignored, but the release skill is tracked source.
+!/.ai/skills/release/
+!/.claude/skills/release/
+!/.codex/skills/release/
+!/.agents/skills/release
