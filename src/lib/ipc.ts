@@ -57,6 +57,7 @@ export type FileHit = { path: string }
 export type FileIndexPage = { files: FileHit[]; truncated: boolean }
 
 export type PathInfo = { isDir: boolean; isFile: boolean; name: string }
+/** Process launch target: explicit directories and at most one exact absolute file path. */
 export type StartTarget = { roots: string[]; file: string | null }
 
 export type GitFile = { path: string; status: string }
@@ -785,6 +786,7 @@ export const api = {
   listFiles: (root: string, limit: number) => invoke<FileIndexPage>('list_files', { root, limit }),
   pathInfo: (path: string) => invoke<PathInfo>('path_info', { path }),
   startTarget: () => invoke<StartTarget>('start_target'),
+  takePendingOpenFiles: () => invoke<string[]>('take_pending_file_opens'),
   revealInFinder: (root: string, rel: string) => invoke<void>('reveal_in_finder', { root, rel }),
 
   // ---- Git ----

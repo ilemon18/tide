@@ -1,6 +1,7 @@
 import { open as openDialog } from '@tauri-apps/plugin-dialog'
 import { api, errorText } from './ipc'
 import { basename, dirname, relFromAbsolute } from './paths'
+import { chooseDroppedPath, resolveFileOpenDestination } from './fileOpen'
 import { activeRoot, useWorkspace } from '../store/workspace'
 import { useTabs, type TabGroupId } from '../store/tabs'
 import { reportGitError } from './gitErrors'
@@ -141,6 +142,22 @@ export async function openFileDialog(options?: { groupId?: TabGroupId }): Promis
     }
   } catch (e) {
     useUi.getState().toast(errorText(e), 'error')
+  }
+}
+
+/** Open one exact path without changing the active workspace. */
+export async function openFilePath(
+  path: string,
+  options?: { groupId?: TabGroupId },
+): Promise<void> {
+  const destination = resolveFileOpenDestination(path, useWorkspace.getState().roots)
+  if (destination.kind === 'workspace') {
+    await useTabs.getState().openFile(destination.root, destination.rel, {
+      groupId: options?.groupId,
+      temporary: false,
+    })
+  } else {
+    await useTabs.getState().openExternalFile(destination.path, { groupId: options?.groupId })
   }
 }
 
@@ -383,30 +400,25 @@ export function revealInExplorer(
 export async function openDroppedPaths(paths: string[]): Promise<void> {
   if (paths.length === 0) return
 
-  let dir: string | null = null
-  let firstFile: { root: string; rel: string } | null = null
+  const entries: Array<{ path: string; isDir: boolean }> = []
 
   for (const path of paths) {
     try {
       const info = await api.pathInfo(path)
-      if (info.isDir && !dir) {
-        dir = path
-      } else if (!info.isDir && !firstFile) {
-        firstFile = { root: dirname(path), rel: info.name }
-      }
+      entries.push({ path, isDir: info.isDir })
     } catch (e) {
       useUi.getState().toast(errorText(e), 'error')
     }
   }
 
+  const target = chooseDroppedPath(entries)
   // One project at a time: the first dropped directory wins
-  if (dir) {
-    await openWorkspace(dir)
+  if (target?.isDir) {
+    await openWorkspace(target.path)
     return
   }
-  if (firstFile) {
-    const rootId = await openWorkspace(firstFile.root)
-    if (rootId) await useTabs.getState().openFile(rootId, firstFile.rel)
+  if (target) {
+    await openFilePath(target.path)
   }
 }
 

@@ -15,6 +15,7 @@ scope:
   - src/editor/m[!a]*
   - src/lib/editorSession.ts
   - src/lib/fileDragState.ts
+  - src/lib/fileOpen*.ts
   - src/lib/untitledDrafts.ts
   - src/lib/externalTabs.ts
   - src/lib/externalTabs.test.ts
@@ -58,6 +59,10 @@ excludes it.
   conflicts, import links and search but keep editing/auto-save/format/images; project switches close them.
 - Hydrate behind the startup frame and restore cursors only within the same project; virtual/chat tabs never
   persist layout.
+- OS file launches keep the exact file path separate from directory arguments. A file inside an already-open
+  project uses that project; otherwise it opens as an external tab without opening its parent folder. The
+  single-instance bridge queues paths until the target window's frontend is ready. Installed bundles register
+  common text/source extensions as alternate editors, never as the default handler.
 
 ## Tabs and panes
 

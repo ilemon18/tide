@@ -33,6 +33,7 @@ import { useGit } from './store/git'
 import { setupPtyEvents, useTerminal } from './store/terminal'
 import {
   openDroppedPaths,
+  openFilePath,
   openFolderDialog,
   openSettings,
   openWorkspace,
@@ -135,6 +136,43 @@ export function App() {
     installAgentEvents()
     installAgentBridge()
     let cancelled = false
+    let startupFile: string | null = null
+    let startupFinished = false
+    let drainingOpenFiles = false
+    let openFilesQueued = false
+    let unlistenOpenFile: (() => void) | null = null
+    const drainOpenFiles = async () => {
+      if (cancelled) return
+      if (!startupFinished || drainingOpenFiles) {
+        openFilesQueued = true
+        return
+      }
+      drainingOpenFiles = true
+      try {
+        do {
+          openFilesQueued = false
+          const paths = await api.takePendingOpenFiles()
+          for (const path of paths) await openFilePath(path)
+        } while (openFilesQueued && !cancelled)
+      } catch (error) {
+        console.error('[Tide] pending file open failed', error)
+      } finally {
+        drainingOpenFiles = false
+        if (openFilesQueued && startupFinished && !cancelled) void drainOpenFiles()
+      }
+    }
+    void listen('app:open-file', () => {
+      openFilesQueued = true
+      void drainOpenFiles()
+    })
+      .then((unlisten) => {
+        if (cancelled) unlisten()
+        else {
+          unlistenOpenFile = unlisten
+          void drainOpenFiles()
+        }
+      })
+      .catch((error) => console.error('[Tide] file-open listener failed', error))
     void (async () => {
       try {
         await useWorkspace.getState().initSession()
@@ -152,12 +190,11 @@ export function App() {
         try {
           const started = await api.startTarget()
           if (cancelled) return
-          if (started.roots.length > 0) {
-            await useWorkspace.getState().openFolders(started.roots)
-            if (started.file) {
-              const root = useWorkspace.getState().activeRootId
-              if (root) await useTabs.getState().openFile(root, started.file)
+          if (started.roots.length > 0 || started.file) {
+            if (started.roots.length > 0) {
+              await useWorkspace.getState().openFolders(started.roots)
             }
+            startupFile = started.file
             return
           }
         } catch {
@@ -170,6 +207,12 @@ export function App() {
         // Chat tabs are restored on every startup path (launch args / saved project / blank):
         // they are filtered by the roots that are actually open.
         if (!cancelled) await restoreAgentChats()
+        if (!cancelled) {
+          // File-manager opens take focus over restored chats and the previous editor session.
+          if (startupFile) await openFilePath(startupFile)
+          startupFinished = true
+          await drainOpenFiles()
+        }
         // Warm the active file's state before the first frame: the gate below opens on an editor that already
         // has its text (and its language pack), instead of an empty pane that fills in a frame later
         const snapshot = useTabs.getState()
@@ -196,6 +239,7 @@ export function App() {
     return () => {
       cancelled = true
       clearTimeout(revealTimer)
+      unlistenOpenFile?.()
       window.removeEventListener('error', onError)
       window.removeEventListener('unhandledrejection', onRejection)
     }

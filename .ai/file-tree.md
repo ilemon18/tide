@@ -69,6 +69,9 @@ Permission failures stay distinct from absence.
 - Welcome's Favorite files cards reuse the recent-project grid; selecting one opens it in the deepest
   already open workspace containing the path, otherwise as an external file. The full list searches both
   file name and path, and path-copy actions prefer the deepest open/recent workspace.
+- Dropping a directory opens that workspace; dropping files opens only the first file and never opens its
+  parent directory. A file under an already-open workspace uses that root; other paths use an exact external
+  file grant.
 
 ## Refresh contracts
 

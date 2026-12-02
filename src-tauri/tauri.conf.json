@@ -45,6 +45,176 @@
     "category": "DeveloperTool",
     "shortDescription": "Lightweight code editor",
     "longDescription": "Tide is a lightweight desktop code editor built on Tauri 2 + CodeMirror 6.",
+    "fileAssociations": [
+      {
+        "ext": [
+          "txt", "text", "md", "markdown", "mdx", "rst", "adoc", "asciidoc", "log", "csv", "tsv",
+          "ini", "cfg", "conf", "config", "properties", "env", "clj", "cljs", "cljc", "edn", "rb",
+          "rake", "gemspec", "swift", "sh", "bash", "zsh", "fish", "bat", "cmd", "ps1", "psm1",
+          "lua", "pl", "pm", "ex", "exs", "erl", "hrl", "hs", "elm", "dart", "r", "tex", "bib",
+          "lock"
+        ],
+        "contentTypes": ["public.text"],
+        "name": "Tide Text Document",
+        "description": "Tide text and source files",
+        "role": "Editor",
+        "rank": "Alternate",
+        "mimeType": "text/plain"
+      },
+      {
+        "ext": ["json", "jsonc", "json5"],
+        "contentTypes": ["public.text"],
+        "name": "Tide Text Document",
+        "description": "Tide text and source files",
+        "role": "Editor",
+        "rank": "Alternate",
+        "mimeType": "application/json"
+      },
+      {
+        "ext": ["ipynb"],
+        "contentTypes": ["public.text"],
+        "name": "Tide Text Document",
+        "description": "Tide text and source files",
+        "role": "Editor",
+        "rank": "Alternate",
+        "mimeType": "application/x-ipynb+json"
+      },
+      {
+        "ext": ["yaml", "yml"],
+        "contentTypes": ["public.text"],
+        "name": "Tide Text Document",
+        "description": "Tide text and source files",
+        "role": "Editor",
+        "rank": "Alternate",
+        "mimeType": "application/yaml"
+      },
+      {
+        "ext": ["toml"],
+        "contentTypes": ["public.text"],
+        "name": "Tide Text Document",
+        "description": "Tide text and source files",
+        "role": "Editor",
+        "rank": "Alternate",
+        "mimeType": "application/toml"
+      },
+      {
+        "ext": ["xml"],
+        "contentTypes": ["public.text"],
+        "name": "Tide Text Document",
+        "description": "Tide text and source files",
+        "role": "Editor",
+        "rank": "Alternate",
+        "mimeType": "application/xml"
+      },
+      {
+        "ext": ["html", "htm"],
+        "contentTypes": ["public.text"],
+        "name": "Tide Text Document",
+        "description": "Tide text and source files",
+        "role": "Editor",
+        "rank": "Alternate",
+        "mimeType": "text/html"
+      },
+      {
+        "ext": ["css", "scss", "sass", "less"],
+        "contentTypes": ["public.text"],
+        "name": "Tide Text Document",
+        "description": "Tide text and source files",
+        "role": "Editor",
+        "rank": "Alternate",
+        "mimeType": "text/css"
+      },
+      {
+        "ext": ["js", "mjs", "cjs", "jsx", "ts", "mts", "cts", "tsx", "vue", "svelte", "astro"],
+        "contentTypes": ["public.text"],
+        "name": "Tide Text Document",
+        "description": "Tide text and source files",
+        "role": "Editor",
+        "rank": "Alternate",
+        "mimeType": "text/javascript"
+      },
+      {
+        "ext": ["rs"],
+        "contentTypes": ["public.text"],
+        "name": "Tide Text Document",
+        "description": "Tide text and source files",
+        "role": "Editor",
+        "rank": "Alternate",
+        "mimeType": "text/x-rust"
+      },
+      {
+        "ext": ["py", "pyi", "pyx"],
+        "contentTypes": ["public.text"],
+        "name": "Tide Text Document",
+        "description": "Tide text and source files",
+        "role": "Editor",
+        "rank": "Alternate",
+        "mimeType": "text/x-python"
+      },
+      {
+        "ext": ["go", "mod", "sum"],
+        "contentTypes": ["public.text"],
+        "name": "Tide Text Document",
+        "description": "Tide text and source files",
+        "role": "Editor",
+        "rank": "Alternate",
+        "mimeType": "text/x-go"
+      },
+      {
+        "ext": ["java", "kt", "kts", "scala", "sc"],
+        "contentTypes": ["public.text"],
+        "name": "Tide Text Document",
+        "description": "Tide text and source files",
+        "role": "Editor",
+        "rank": "Alternate",
+        "mimeType": "text/x-java-source"
+      },
+      {
+        "ext": ["c", "h"],
+        "contentTypes": ["public.text"],
+        "name": "Tide Text Document",
+        "description": "Tide text and source files",
+        "role": "Editor",
+        "rank": "Alternate",
+        "mimeType": "text/x-csrc"
+      },
+      {
+        "ext": ["cc", "cpp", "cxx", "hpp", "hxx"],
+        "contentTypes": ["public.text"],
+        "name": "Tide Text Document",
+        "description": "Tide text and source files",
+        "role": "Editor",
+        "rank": "Alternate",
+        "mimeType": "text/x-c++src"
+      },
+      {
+        "ext": ["cs"],
+        "contentTypes": ["public.text"],
+        "name": "Tide Text Document",
+        "description": "Tide text and source files",
+        "role": "Editor",
+        "rank": "Alternate",
+        "mimeType": "text/x-csharp"
+      },
+      {
+        "ext": ["sql"],
+        "contentTypes": ["public.text"],
+        "name": "Tide Text Document",
+        "description": "Tide text and source files",
+        "role": "Editor",
+        "rank": "Alternate",
+        "mimeType": "text/x-sql"
+      },
+      {
+        "ext": ["php", "phtml"],
+        "contentTypes": ["public.text"],
+        "name": "Tide Text Document",
+        "description": "Tide text and source files",
+        "role": "Editor",
+        "rank": "Alternate",
+        "mimeType": "text/x-php"
+      }
+    ],
     "macOS": {
       "minimumSystemVersion": "10.15",
       "dmg": {

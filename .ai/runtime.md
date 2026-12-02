@@ -8,6 +8,7 @@ scope:
   - src/components/Dialogs.tsx
   - src/components/Dialogs.test.tsx
   - src/lib/actions.ts
+  - src/lib/ipc.ts
   - src/main.tsx
   - src/lib/contextMenu*.ts
   - src/components/TitleBar.tsx
@@ -78,6 +79,9 @@ themes: [themes.md](./themes.md); updates: [updates.md](./updates.md).
   are unavailable there; Find targets history; hidden Agent handlers consume no input ([agent-storage.md](./agent-storage.md)).
 - One window per project; `IS_PRIMARY_WINDOW` persists editor/chat state. Restore the last focused layout;
   blank windows never overwrite it.
+- OS "Open with Tide" launches pass one exact file path. A second launch queues the path for the focused
+  window and signals its frontend; the frontend drains after startup so file opens are not lost before its
+  event listener mounts. The per-window queue is deduplicated, capped at 32 paths and cleared on window close.
 - Unsaved drafts use a three-way dialog: Save runs the registered file/diff savers, Don't Save discards,
   Cancel leaves the tabs open. A failed save never closes the tab.
 - macOS hides on close: Rust flushes settings/session, then destroys; `app:hidden` releases memory and

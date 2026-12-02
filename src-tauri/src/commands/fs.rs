@@ -121,6 +121,7 @@ pub struct PathInfo {
 #[serde(rename_all = "camelCase")]
 pub struct StartTarget {
     pub roots: Vec<String>,
+    /// One canonical absolute file path; it is never converted into its parent workspace.
     pub file: Option<String>,
 }
 
@@ -939,10 +940,12 @@ pub fn path_info(path: String) -> AppResult<PathInfo> {
     })
 }
 
-/// Turn startup args into "workspace roots to open + file to open".
+/// Turn startup args into "workspace roots to open + one file to open".
 ///
+/// File arguments remain exact paths. Opening a file from Finder / Explorer must not silently
+/// turn its parent directory into a project; the frontend can open it as an external file instead.
 /// Only resolves candidate paths: authorization + watcher registration happen when the window
-/// calls open_folder, otherwise the same directory is registered twice and the watcher never starts.
+/// calls open_folder or grant_file.
 pub fn parse_start_args(args: impl Iterator<Item = String>) -> StartTarget {
     let mut roots: Vec<String> = Vec::new();
     let mut file: Option<String> = None;
@@ -957,13 +960,12 @@ pub fn parse_start_args(args: impl Iterator<Item = String>) -> StartTarget {
                 roots.push(canon.to_string_lossy().to_string());
             }
         } else if path.is_file() {
-            let parent = match path.parent() {
-                Some(parent) => parent.to_path_buf(),
-                None => continue,
-            };
-            if let Ok(canon) = paths::canon(&parent) {
-                roots.push(canon.to_string_lossy().to_string());
-                file = path.file_name().map(|n| n.to_string_lossy().to_string());
+            // File launches intentionally open one selected file, not its containing directory
+            // and not every file in a multi-selection.
+            if file.is_none() {
+                if let Ok(canon) = paths::canon(&path) {
+                    file = Some(canon.to_string_lossy().to_string());
+                }
             }
         }
     }
@@ -971,7 +973,7 @@ pub fn parse_start_args(args: impl Iterator<Item = String>) -> StartTarget {
     StartTarget { roots, file }
 }
 
-/// Open from CLI / file manager: `tide <dir or file>...` (several allowed, giving multi-root)
+/// Open from CLI / file manager: directories open as workspaces; only the first file is opened.
 #[tauri::command(async)]
 pub fn start_target(_state: State<'_, AppState>) -> AppResult<StartTarget> {
     Ok(parse_start_args(std::env::args().skip(1)))
@@ -1048,7 +1050,10 @@ pub fn reveal_in_finder(state: State<'_, AppState>, root: String, rel: String) -
 
 #[cfg(test)]
 mod tests {
-    use super::{is_attachment_name, project_bucket, prune_attachment_root, readable_metadata, ATTACHMENT_RETENTION_DAYS};
+    use super::{
+        is_attachment_name, parse_start_args, project_bucket, prune_attachment_root,
+        readable_metadata, ATTACHMENT_RETENTION_DAYS,
+    };
     use std::path::{Path, PathBuf};
     use std::sync::atomic::{AtomicU64, Ordering};
     use std::time::{Duration, SystemTime, UNIX_EPOCH};
@@ -1157,6 +1162,41 @@ mod tests {
         assert_eq!(a, project_bucket(Path::new("/Users/me/project-a")), "same project, same bucket");
         assert_ne!(a, b, "different projects must not share a bucket");
         assert_eq!(a.len(), 16);
+    }
+
+    #[test]
+    fn a_single_file_launch_does_not_open_its_parent_as_a_workspace() {
+        let dir = TestDir::new();
+        let file = dir.root.join("notes.md");
+        std::fs::write(&file, "hello").unwrap();
+
+        let target = parse_start_args([file.to_string_lossy().into_owned()].into_iter());
+
+        assert!(target.roots.is_empty());
+        assert_eq!(target.file.as_deref(), Some(file.to_string_lossy().as_ref()));
+    }
+
+    #[test]
+    fn startup_opens_only_the_first_file_and_keeps_explicit_directories() {
+        let dir = TestDir::new();
+        let project = dir.root.join("project");
+        std::fs::create_dir(&project).unwrap();
+        let first = project.join("first.rs");
+        let second = project.join("second.rs");
+        std::fs::write(&first, "fn main() {}").unwrap();
+        std::fs::write(&second, "fn main() {}").unwrap();
+
+        let target = parse_start_args(
+            [
+                project.to_string_lossy().into_owned(),
+                first.to_string_lossy().into_owned(),
+                second.to_string_lossy().into_owned(),
+            ]
+            .into_iter(),
+        );
+
+        assert_eq!(target.roots, vec![project.to_string_lossy().to_string()]);
+        assert_eq!(target.file.as_deref(), Some(first.to_string_lossy().as_ref()));
     }
 
     #[cfg(unix)]

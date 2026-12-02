@@ -145,6 +145,12 @@ fn release_project_claim(state: State<'_, AppState>, window: tauri::Window, path
     state.release_pending(window.label(), Path::new(&path));
 }
 
+/// Drain file-open requests queued before this window's frontend listener was ready.
+#[tauri::command]
+fn take_pending_file_opens(state: State<'_, AppState>, window: tauri::Window) -> Vec<String> {
+    state.take_file_opens(window.label())
+}
+
 /// Which projects each window has open (for the Dock menu's "Open" group)
 pub(crate) fn open_root_paths(app: &tauri::AppHandle) -> Vec<String> {
     app.state::<AppState>()
@@ -276,6 +282,48 @@ fn cycle_window(app: tauri::AppHandle, window: tauri::Window) -> Result<(), Stri
 fn handle_second_instance(app: &tauri::AppHandle, argv: Vec<String>) {
     let target = commands::fs::parse_start_args(argv.into_iter().skip(1));
 
+    if let Some(file) = target.file {
+        let state = app.state::<AppState>();
+        let label = if let Some(root) = target.roots.first() {
+            if let Err(e) = open_project(app, root) {
+                eprintln!("[Tide] second launch: opening project failed: {e}");
+                return;
+            }
+            state.owner_window_of(Path::new(root))
+        } else {
+            let windows: Vec<tauri::WebviewWindow> = app.webview_windows().into_values().collect();
+            windows
+                .iter()
+                .find(|window| window.is_focused().unwrap_or(false))
+                .or_else(|| windows.iter().find(|window| window.is_visible().unwrap_or(false)))
+                .or_else(|| windows.first())
+                .map(|window| window.label().to_string())
+        };
+
+        let label = match label {
+            Some(label) => label,
+            None => {
+                let label = next_window_label();
+                state.queue_file_open(&label, file);
+                if let Err(e) = create_window(app, label.clone(), None, None) {
+                    state.release_window(&label);
+                    eprintln!("[Tide] second launch: opening a blank window failed: {e}");
+                    return;
+                }
+                return;
+            }
+        };
+
+        state.queue_file_open(&label, file);
+        if let Some(window) = app.get_webview_window(&label) {
+            let _ = window.unminimize();
+            let _ = window.show();
+            let _ = window.set_focus();
+            let _ = window.emit("app:open-file", ());
+        }
+        return;
+    }
+
     let Some(root) = target.roots.first().cloned() else {
         // No path argument: focus the window the user can see; if none is left, open a blank one
         let windows: Vec<tauri::WebviewWindow> = app
@@ -370,6 +418,7 @@ fn main() {
             commands::fs::list_files,
             commands::fs::path_info,
             commands::fs::start_target,
+            take_pending_file_opens,
             commands::fs::reveal_in_finder,
             // format
             commands::format::format_text,
