@@ -124,9 +124,9 @@ describe('Font styling and rainbow preferences', () => {
     expect(applyCodeFontStyle).toHaveBeenLastCalledWith(600, true)
     expect(applyUiFontStyle).toHaveBeenLastCalledWith(500, true)
     useSettings.getState().patch({ themeDark: 'nord', appearance: 'dark' })
-    expect(setEditorLook).toHaveBeenLastCalledWith(useSettings.getState().palette, 13, DEFAULT_SETTINGS.fontFamily, 600, true)
+    expect(setEditorLook).toHaveBeenLastCalledWith(useSettings.getState().palette, DEFAULT_SETTINGS.fontSize, DEFAULT_SETTINGS.fontFamily, 600, true)
     vi.mocked(watchSystemTheme).mock.calls.at(-1)![1](useSettings.getState().palette)
-    expect(setEditorLook).toHaveBeenLastCalledWith(useSettings.getState().palette, 13, DEFAULT_SETTINGS.fontFamily, 600, true)
+    expect(setEditorLook).toHaveBeenLastCalledWith(useSettings.getState().palette, DEFAULT_SETTINGS.fontSize, DEFAULT_SETTINGS.fontFamily, 600, true)
   })
 })
 
@@ -666,6 +666,14 @@ it('defaults Git graph preferences across projects and preserves valid user choi
     .toMatchObject({ gitGraphScope: 'current', gitGraphAscending: true, gitGraphRemote: false, gitGraphTags: false })
   expect(migrateSettings({ gitGraphScope: 'invalid', gitGraphAscending: 'old', gitGraphRemote: 'false', gitGraphTags: false } as unknown as Settings))
     .toMatchObject({ gitGraphScope: 'all', gitGraphAscending: false, gitGraphRemote: true, gitGraphTags: false })
+})
+
+it('uses readable, coordinated default font sizes and preserves saved choices', async () => {
+  const { migrateSettings, DEFAULT_SETTINGS } = await import('./settings')
+  expect(DEFAULT_SETTINGS).toMatchObject({ fontSize: 14, uiFontSize: 13, terminalFontSize: 13 })
+  expect(migrateSettings({ schemaVersion: 25 } as Settings)).toMatchObject({ fontSize: 14, uiFontSize: 13, terminalFontSize: 13 })
+  expect(migrateSettings({ fontSize: 12, uiFontSize: 15, terminalFontSize: 11 } as Settings))
+    .toMatchObject({ fontSize: 12, uiFontSize: 15, terminalFontSize: 11 })
 })
 
 it('normalizes common commit messages and syncs cloned arrays without echo writes', async () => {

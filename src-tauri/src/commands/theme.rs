@@ -364,7 +364,7 @@ impl Default for Settings {
             ui_font_weight: 400,
             ui_font_italic: false,
             ui_font_size: 13,
-            font_size: 13,
+            font_size: 14,
             commit_message_templates: Vec::new(),
             git_diff_preview_bytes: default_git_preview_bytes(),
             git_diff_preview_lines: default_git_preview_lines(),
@@ -372,7 +372,7 @@ impl Default for Settings {
             git_graph_ascending: false,
             git_graph_remote: true,
             git_graph_tags: true,
-            terminal_font_size: 12,
+            terminal_font_size: 13,
             terminal_font_weight: 400,
             terminal_font_italic: false,
             terminal_scrollback: 2000,
@@ -846,6 +846,9 @@ assert!(out.get("theme").is_none(), "a retired key must not be written back");
         assert_eq!(settings.tab_size, 2);
         assert_eq!(settings.agent_composer_height, 90);
         assert_eq!(settings.agent_default_permission_mode, "workspace-write");
+        assert_eq!(settings.font_size, 14);
+        assert_eq!(settings.ui_font_size, 13);
+        assert_eq!(settings.terminal_font_size, 13);
         assert!(settings.agent_history_enabled);
         assert!(settings.go_live_enabled);
         assert!(settings.activity_bar_welcome_visible);

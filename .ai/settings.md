@@ -64,6 +64,7 @@ and Rust `commands/theme.rs` own defaults, migration and writes. Configuration t
 - Schema 25 adds shared Git graph defaults: all commits, newest first, remote branches and tags visible. The
   graph toolbar persists subsequent all/current, order, remote and tag choices globally; selected branch stays
   with that project's graph navigation.
+- Default font sizes are editor 14px, interface 13px and terminal 13px; saved user sizes remain untouched.
 - Tests: `settings.test.ts` covers recovery and unknown-field retention; `SettingsView.test.tsx` covers the page.
 
 Font family occupies its own row. Editor and interface sections keep size/weight/italic/preview order;
