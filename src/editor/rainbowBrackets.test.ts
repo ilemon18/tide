@@ -3,13 +3,20 @@ import { EditorState } from '@codemirror/state'
 import { EditorView } from '@codemirror/view'
 import { history, undoDepth } from '@codemirror/commands'
 import { javascript } from '@codemirror/lang-javascript'
+import { ensureSyntaxTree, forceParsing } from '@codemirror/language'
 import { expect, it, vi } from 'vitest'
 import { configureRainbowBrackets, rainbowBracketMarks, rainbowBracketsForTier } from './rainbowBrackets'
 import { buildEditorTheme } from '../theme/cmTheme'
 import { palettes } from '../theme/palettes'
 import { budget } from '../lib/memoryBudget'
 
-function parse(doc: string) { return EditorState.create({ doc, extensions: javascript() }) }
+function fullyParsed(state: EditorState): EditorState {
+  // Parsing is time-bounded; under a loaded test worker the tree can still be partial when an
+  // assertion runs. Finish it before inspecting viewport-independent marks.
+  ensureSyntaxTree(state, state.doc.length, 1000)
+  return state.update({}).state
+}
+function parse(doc: string) { return fullyParsed(EditorState.create({ doc, extensions: javascript() })) }
 function marks(doc: string) { return rainbowBracketMarks(parse(doc), [{ from: 0, to: doc.length }]) }
 
 it('colors pairs consistently by nesting, excluding quoted and commented punctuation', () => {
@@ -29,7 +36,7 @@ it('keeps nesting stable when the opening brackets are outside the visible range
 
 it('recolors after document edits without including template text', () => {
   const initial = parse('const t = `text [ ] ${f(1)}`')
-  const next = initial.update({ changes: { from: initial.doc.toString().indexOf('f(1)'), insert: '[' } }).state
+  const next = fullyParsed(initial.update({ changes: { from: initial.doc.toString().indexOf('f(1)'), insert: '[' } }).state)
   const first = rainbowBracketMarks(initial, [{ from: 0, to: initial.doc.length }])
   const updated = rainbowBracketMarks(next, [{ from: 0, to: next.doc.length }])
   expect(first.every(mark => mark.from > initial.doc.toString().indexOf('${'))).toBe(true)
@@ -53,6 +60,7 @@ it.each(['full', 'large', 'preview'] as const)('toggles decorations without losi
   const measure = vi.spyOn(EditorView.prototype, 'requestMeasure').mockImplementation(() => {})
   const view = new EditorView({ parent: document.body, state: EditorState.create({ doc: '([1])',
     extensions: [javascript(), history(), rainbowBracketsForTier(tier)] }) })
+  forceParsing(view, view.state.doc.length, 1000)
   const count = () => view.dom.querySelectorAll('[class*="cm-rainbow-bracket-"]').length
   try {
     expect(count() > 0).toBe(tier === 'full')
@@ -70,6 +78,7 @@ it('renders visible rainbow colors on TSX import and JSX bracket glyphs with syn
   const doc = '/* leading comment */\nimport { Table, Button } from "antd";\nexport function Page() { return <div>{items.map(item => [item])}</div> }'
   const view = new EditorView({ parent: document.body, state: EditorState.create({ doc,
     extensions: [javascript({ typescript: true, jsx: true }), rainbowBracketsForTier('full'), buildEditorTheme(palettes.dracula, { fontFamily: 'monospace', fontSize: 13, fontWeight: 400, fontItalic: false, lineHeight: 1.5 })] }) })
+  forceParsing(view, view.state.doc.length, 1000)
   try {
     const bracket = view.dom.querySelector<HTMLElement>('.cm-rainbow-bracket-0')!
     expect(bracket).not.toBeNull()

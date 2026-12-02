@@ -654,7 +654,7 @@ it('shows a lighter queued card and interjects its selected message before resum
   state.queues.chat = [{ id: 'queued', text: 'Queued work', mentions: [] }]
   actions.interjectQueued.mockResolvedValueOnce(true)
   const { container, rerender } = render(<AgentChat chatId="chat" />)
-  const card = screen.getByText('Queued work').parentElement!
+  const card = screen.getByText('agent.queue.badge').parentElement!
   expect(card.classList.contains('bg-panel')).toBe(true)
   expect(card.classList.contains('bg-panel-alt')).toBe(false)
   const copy = screen.getByRole('button', { name: 'agent.copy.queued' })

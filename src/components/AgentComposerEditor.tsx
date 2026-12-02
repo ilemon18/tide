@@ -283,15 +283,6 @@ export const AgentComposerEditor = forwardRef<AgentComposerEditorHandle, Props>(
           if (update.docChanged || update.selectionSet) onSelectionRef.current(text, head)
         }),
         EditorView.domEventHandlers({
-          keydown(event, view) {
-            const text = view.state.doc.toString()
-            const { from, to } = view.state.selection.main
-            if (onKeyDownRef.current(event, text, from, to)) {
-              event.preventDefault()
-              return true
-            }
-            return false
-          },
           paste(event, view) {
             const clipboard = event.clipboardData
             if (!clipboard || clipboard.files.length > 0) return false
@@ -340,8 +331,21 @@ export const AgentComposerEditor = forwardRef<AgentComposerEditorHandle, Props>(
     })
     const view = new EditorView({ state, parent })
     viewRef.current = view
+    // Capture before CodeMirror's keymap runs so the composer can send, queue, or navigate
+    // suggestions with keys that the default bindings also claim (Enter, arrows, Backspace).
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.target !== view.contentDOM) return
+      const text = view.state.doc.toString()
+      const { from, to } = view.state.selection.main
+      if (onKeyDownRef.current(event, text, from, to)) {
+        event.preventDefault()
+        event.stopPropagation()
+      }
+    }
+    parent.addEventListener('keydown', handleKeyDown, true)
     view.focus()
     return () => {
+      parent.removeEventListener('keydown', handleKeyDown, true)
       view.destroy()
       viewRef.current = null
     }

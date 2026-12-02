@@ -1,5 +1,6 @@
 import { CompletionContext, type CompletionResult } from '@codemirror/autocomplete'
 import { javascript } from '@codemirror/lang-javascript'
+import { ensureSyntaxTree } from '@codemirror/language'
 import { python } from '@codemirror/lang-python'
 import { rust } from '@codemirror/lang-rust'
 import { EditorState, type Extension } from '@codemirror/state'
@@ -35,7 +36,11 @@ function context(overrides: Partial<SmartCompleteContext> = {}): SmartCompleteCo
 }
 
 function stateOf(doc: string, lang: Extension): EditorState {
-  return EditorState.create({ doc, extensions: [lang] })
+  const state = EditorState.create({ doc, extensions: [lang] })
+  // Initial parsing is time-bounded; under a loaded test worker the tree can still be partial
+  // when completion inspects the local scope.
+  ensureSyntaxTree(state, doc.length, 1000)
+  return state.update({}).state
 }
 
 async function run(

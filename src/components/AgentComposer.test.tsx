@@ -76,6 +76,19 @@ function setDoc(input: HTMLElement, value: string, caret = value.length) {
       changes: { from: 0, to: view.state.doc.length, insert: value },
       selection: { anchor: caret },
     })
+    view.focus()
+    // jsdom loses the contenteditable selection after replacing one single-line document with
+    // another; mirror the caret into the DOM so CodeMirror's observer does not reset it to 0.
+    const line = view.contentDOM.querySelector('.cm-line')
+    const node = line?.firstChild
+    if (node?.nodeType === Node.TEXT_NODE && !value.includes('\n')) {
+      const range = document.createRange()
+      range.setStart(node, Math.min(caret, node.textContent?.length ?? 0))
+      range.collapse(true)
+      const selection = window.getSelection()
+      selection?.removeAllRanges()
+      selection?.addRange(range)
+    }
   })
 }
 
