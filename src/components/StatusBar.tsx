@@ -1,6 +1,6 @@
 import { useShortcutTip } from '../lib/useShortcut'
 import { useEffect, useState } from 'react'
-import { MEMORY_REFRESH_INTERVAL_MS, memoryMegabytes } from '../lib/memoryDisplay'
+import { memoryMegabytes, watchForegroundMemory } from '../lib/memoryDisplay'
 import { useTabs } from '../store/tabs'
 import { api, type FormatToolStatus } from '../lib/ipc'
 import { resolveTool, sourceLabel, toolVersionLabel } from '../lib/formatters'
@@ -72,14 +72,21 @@ export function StatusBar() {
     : ''
   useEffect(() => {
     let alive = true
+    let reading = false
     const sample = () => {
+      if (reading) return
+      reading = true
       void api.appMemoryBytes()
-        .then(bytes => { if (alive) setMemoryBytes(bytes) })
-        .catch(() => { if (alive) setMemoryBytes(null) })
+        .then(bytes => {
+          if (alive && document.visibilityState === 'visible' && document.hasFocus()) setMemoryBytes(bytes)
+        })
+        .catch(() => {
+          if (alive && document.visibilityState === 'visible' && document.hasFocus()) setMemoryBytes(null)
+        })
+        .finally(() => { reading = false })
     }
-    sample()
-    const timer = window.setInterval(sample, MEMORY_REFRESH_INTERVAL_MS)
-    return () => { alive = false; window.clearInterval(timer) }
+    const stopWatching = watchForegroundMemory(sample)
+    return () => { alive = false; stopWatching() }
   }, [])
   const memoryLabel = memoryBytes === null ? null : t('status.memoryUsage', { size: memoryMegabytes(memoryBytes) })
   useEffect(() => {

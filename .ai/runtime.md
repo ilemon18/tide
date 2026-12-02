@@ -103,9 +103,10 @@ themes: [themes.md](./themes.md); updates: [updates.md](./updates.md).
 - Query `memoryBudget` at use time; never copy ceilings. Evict inactive states (keep active/dirty) and
   release editor/search/quick-open and Git graph caches on `app:hidden`. Lightweight disables `smartCompletion`; reclaim
   clears its completion cache via `clearCompletionCache`.
-- StatusBar samples the host process resident set at mount and every three minutes: Linux reads `VmRSS`,
-  macOS reads Mach task info and Windows reads the process working set. `memoryDisplay.ts` rounds bytes to MB;
-  unavailable samples hide the indicator. Keep the poll interval and unit conversion there, without a monitor dependency.
+- StatusBar samples the host process resident set immediately on foreground entry and every 30 seconds while
+  visible and focused; it removes the timer in the background and samples again on return. Linux reads `VmRSS`,
+  macOS reads Mach task info and Windows reads the process working set. `memoryDisplay.ts` owns this lifecycle,
+  the interval and MB rounding; unavailable samples hide the indicator without a monitor dependency.
   The single inline value uses a transform-only CSS heartbeat with no JS timer or explicit `will-change`; disable
   motion when the OS requests reduced motion.
 

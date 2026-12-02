@@ -108,6 +108,8 @@ verification.
   refs, process-group cancellation, partial index/worktree edits, CRLF/EOF and merge-preserving reword.
   `Picker.test.tsx` guards bounded long menus and modal focus/escape. `gitUiLimits.json` is the shared numeric owner; Git global config tests guard changed-only safe key writes.
 - `ChatPaneHost.test.tsx` guards on-demand AgentChat mounting, unmounting inactive chats and suppressing the UI when Agent is disabled; transcript and turn state remains in the shared store.
+- `memoryDisplay.test.ts` guards foreground-only process-memory polling, its 30-second interval and immediate
+  sampling after focus/visibility returns.
 - `rainbowBrackets.test.ts` bounds syntax scans; `blame.test.ts` guards idle cancellation. Font/settings tests
   guard weights, oblique face integrity, migration, export and cross-window keys; limits retain code owners.
 
