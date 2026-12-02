@@ -7,7 +7,7 @@ description: Generate an English commit message from uncommitted changes and com
 
 Produce a clean English commit message and commit exactly its first line. The body is a preview: show it in
 the reply, never write it to history. This is the only Tide skill allowed to create commits, and only
-through its two scripts. The [release](../release/SKILL.md) skill may tag and push a commit this skill
+through its two scripts. The [tide-release](../tide-release/SKILL.md) skill may tag and push a commit this skill
 produced; it never composes or rewrites the message.
 
 ## Rules
