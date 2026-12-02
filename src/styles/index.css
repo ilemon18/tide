@@ -17,6 +17,21 @@
   to { transform: translateZ(0) rotate(360deg); }
 }
 
+.status-memory-pulse {
+  transform-origin: center;
+  animation: status-memory-pulse 2.8s ease-in-out infinite;
+}
+
+@keyframes status-memory-pulse {
+  0%, 9%, 20%, 100% { transform: scale(1); }
+  4% { transform: scale(1.055); }
+  14% { transform: scale(1.035); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .status-memory-pulse { animation: none; }
+}
+
 /* Bundled mono font: one variable file covers 100–800 so system fonts don't look different across machines */
 @font-face {
   font-family: 'JetBrains Mono';

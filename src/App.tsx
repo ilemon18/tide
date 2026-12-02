@@ -37,7 +37,7 @@ import {
   openSettings,
   openWorkspace,
 } from './lib/actions'
-import { api, errorText, type RecentWorkspace, type Settings } from './lib/ipc'
+import { api, errorText, type FavoriteFile, type RecentWorkspace, type Settings } from './lib/ipc'
 import { activityBarVisibility } from './lib/activityBar'
 import { installMemoryLifecycle } from './lib/memory'
 import {
@@ -236,6 +236,20 @@ export function App() {
     return () => {
       unlisten?.()
     }
+  }, [])
+
+  useEffect(() => {
+    let disposed = false
+    let unlisten: (() => void) | null = null
+    void listen<FavoriteFile[]>('session:favorite-files-changed', (event) => {
+      useWorkspace.setState({ favoriteFiles: event.payload })
+    })
+      .then((fn) => {
+        if (disposed) fn()
+        else unlisten = fn
+      })
+      .catch(() => {})
+    return () => { disposed = true; unlisten?.() }
   }, [])
 
   // Appearance settings (theme / icon set / font size) sync across windows: this one follows immediately

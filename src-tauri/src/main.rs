@@ -497,6 +497,9 @@ fn main() {
             commands::theme::save_open_tabs,
             commands::theme::remember_recent,
             commands::theme::remove_recent,
+            commands::theme::add_favorite_files,
+            commands::theme::remove_favorite_file,
+            commands::theme::delete_favorite_file,
             // in-app update
             update::app_version,
             update::is_debug_build,

@@ -10,6 +10,7 @@ export type IconName =
   | 'sidebar-left'
   | 'git-graph'
   | 'files'
+  | 'bookmark'
   | 'structure'
   | 'git'
   | 'git-branch'
@@ -126,6 +127,7 @@ const shapes: Record<IconName, ReactNode> = {
       <path d="M4.5 7.5v11A2.5 2.5 0 0 0 7 21h7" />
     </>
   ),
+  bookmark: <path d="M6 4.5A1.5 1.5 0 0 1 7.5 3h9A1.5 1.5 0 0 1 18 4.5V21l-6-4-6 4V4.5Z" />,
   // Outline / structure: one trunk with two branches
   structure: (
     <>

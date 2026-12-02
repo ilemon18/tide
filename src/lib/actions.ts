@@ -143,6 +143,21 @@ export async function openFileDialog(options?: { groupId?: TabGroupId }): Promis
   }
 }
 
+/** Pick one or more files and add them to the global favorites list without opening them. */
+export async function addFavoriteFilesDialog(): Promise<void> {
+  try {
+    const picked = await openDialog({
+      directory: false,
+      multiple: true,
+      title: t('favorites.addFile'),
+    })
+    const paths = Array.isArray(picked) ? picked : picked ? [picked] : []
+    if (paths.length > 0) await useWorkspace.getState().addFavoriteFiles(paths)
+  } catch (e) {
+    useUi.getState().toast(errorText(e), 'error')
+  }
+}
+
 /**
  * Open a new window; with a path the new window opens that project. The backend checks first: if
  * the project is open or a blank window can be reused, it just focuses it (returns true).

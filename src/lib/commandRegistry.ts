@@ -52,6 +52,7 @@ export const COMMANDS: readonly CommandDefinition[] = [
   {id: 'view.goToSymbol', groupKey: 'commands.group.view', titleKey: 'commands.view.goToSymbol', scope: 'app', defaults: []},
   {id: 'view.panel', groupKey: 'commands.group.view', titleKey: 'commands.view.panel', scope: 'app', defaults: ['Mod+j']},
   {id: 'view.projects', groupKey: 'commands.group.view', titleKey: 'commands.view.projects', scope: 'app', defaults: ['Mod+Shift+o']},
+  {id: 'view.favoriteFiles', groupKey: 'commands.group.view', titleKey: 'commands.view.favoriteFiles', scope: 'app', defaults: ['Mod+e']},
   {id: 'terminal.new', groupKey: 'commands.group.terminal', titleKey: 'commands.terminal.new', scope: 'app', defaults: []},
   {id: 'search.clear', groupKey: 'commands.group.search', titleKey: 'commands.search.clear', scope: 'app', defaults: []},
   {id: 'theme.cycle', groupKey: 'commands.group.appearance', titleKey: 'commands.theme.cycle', scope: 'app', defaults: ['Mod+Shift+k']},

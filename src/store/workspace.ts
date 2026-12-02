@@ -1,6 +1,6 @@
 import { create } from 'zustand'
 import { getCurrentWindow } from '@tauri-apps/api/window'
-import { api, errorText, type DirEntryInfo, type DirPage, type RecentWorkspace } from '../lib/ipc'
+import { api, errorText, type DirEntryInfo, type DirPage, type FavoriteFile, type RecentWorkspace } from '../lib/ipc'
 import { errorCode } from '../lib/ipc'
 import { basename, dirname, isUnder, joinRel, parentChain } from '../lib/paths'
 import { useUi } from './ui'
@@ -95,6 +95,7 @@ type WorkspaceStore = {
   roots: RootNode[]
   activeRootId: string | null
   recent: RecentWorkspace[]
+  favoriteFiles: FavoriteFile[]
   lastWorkspace: string | null
   loading: boolean
   /** Explorer reveal request (breadcrumb click) */
@@ -107,6 +108,9 @@ type WorkspaceStore = {
   removeRoot: (rootId: string) => Promise<void>
   /** Remove a recent entry (does not affect already open projects) */
   removeRecent: (path: string) => Promise<void>
+  addFavoriteFiles: (paths: string[]) => Promise<void>
+  removeFavoriteFile: (path: string) => Promise<void>
+  deleteFavoriteFile: (path: string) => Promise<boolean>
   setActiveRoot: (rootId: string) => void
   toggleRootCollapsed: (rootId: string) => void
   /** Sync repo state (git init / rm -rf .git in a terminal). Returns whether it changed so the caller can reload branches. */
@@ -392,6 +396,7 @@ export const useWorkspace = create<WorkspaceStore>((set, get) => {
     roots: [],
     activeRootId: null,
     recent: [],
+    favoriteFiles: [],
     lastWorkspace: null,
     loading: false,
     treeReveal: null,
@@ -399,7 +404,7 @@ export const useWorkspace = create<WorkspaceStore>((set, get) => {
     initSession: async () => {
       try {
         const session = await api.loadSession()
-        set({ recent: session.recent ?? [], lastWorkspace: session.lastWorkspace ?? null })
+        set({ recent: session.recent ?? [], favoriteFiles: session.favoriteFiles ?? [], lastWorkspace: session.lastWorkspace ?? null })
         // A new window starts empty; only the main window restores the last project
         if (!IS_PRIMARY_WINDOW) return
         const roots = session.roots ?? []
@@ -521,6 +526,32 @@ export const useWorkspace = create<WorkspaceStore>((set, get) => {
         // Roll back on backend write failure, so UI and disk stay consistent
         set({ recent: prev })
         useUi.getState().toast(errorText(e), 'error')
+      }
+    },
+
+    addFavoriteFiles: async (paths) => {
+      if (paths.length === 0) return
+      const favoriteFiles = await api.addFavoriteFiles(paths)
+      set({ favoriteFiles })
+    },
+
+    removeFavoriteFile: async (path) => {
+      try {
+        const favoriteFiles = await api.removeFavoriteFile(path)
+        set({ favoriteFiles })
+      } catch (e) {
+        useUi.getState().toast(errorText(e), 'error')
+      }
+    },
+
+    deleteFavoriteFile: async (path) => {
+      try {
+        const favoriteFiles = await api.deleteFavoriteFile(path)
+        set({ favoriteFiles })
+        return true
+      } catch (e) {
+        useUi.getState().toast(errorText(e), 'error')
+        return false
       }
     },
 

@@ -4,7 +4,7 @@ import { DEFAULT_SETTINGS_SECTION, type SettingsSectionId } from '../lib/setting
 export type ToastKind = 'info' | 'error' | 'success'
 export type Toast = { id: number; text: string; kind: ToastKind }
 export type GitFailure = { message: string; root: string; operation: string; command: string; exitCode: string; truncated: boolean }
-export type OverlayKind = 'quickopen' | 'commands' | 'projects' | null
+export type OverlayKind = 'quickopen' | 'commands' | 'projects' | 'favorites' | null
 
 export type ConfirmRequest = {
   title: string

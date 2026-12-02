@@ -1,6 +1,6 @@
 import { shortcutLabel } from '../lib/useShortcut'
 import { useSettings } from '../store/settings'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react'
 import { useWorkspace } from '../store/workspace'
 import { editorStateKey, useTabs } from '../store/tabs'
 import { useUi } from '../store/ui'
@@ -18,11 +18,14 @@ import { computeOutline, flattenOutline, type FlatOutlineSymbol } from '../edito
 import { relativeTime } from '../lib/format'
 import { useT } from '../i18n'
 
+const FavoriteFilesDialog = lazy(() => import('./FavoriteFilesDialog').then(module => ({ default: module.FavoriteFilesDialog })))
+
 export function Overlays() {
   const overlay = useUi((s) => s.overlay)
   if (overlay === 'quickopen') return <QuickOpen />
   if (overlay === 'commands') return <CommandPalette />
   if (overlay === 'projects') return <ProjectsPanel />
+  if (overlay === 'favorites') return <Suspense fallback={null}><FavoriteFilesDialog /></Suspense>
   return null
 }
 

@@ -3,15 +3,17 @@ import React from 'react'
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 
-const { workspace } = vi.hoisted(() => ({ workspace: {
+const { workspace, ui } = vi.hoisted(() => ({ workspace: {
   roots: [] as { id: string; name: string; isGitRepo: boolean }[],
   recent: [] as { path: string; name: string }[],
+  favoriteFiles: [] as { path: string; name: string; addedAt: number }[],
   activeRootId: null as string | null,
   setActiveRoot: vi.fn(), removeRecent: vi.fn(),
-} }))
+}, ui: { setOverlay: vi.fn(), openQuickOpen: vi.fn() } }))
 
-vi.mock('../lib/useShortcut', () => ({ useShortcut: () => '' }))
+vi.mock('../lib/useShortcut', () => ({ useShortcut: () => '', useShortcutTip: (id: string, label: string) => `${label} (${id})` }))
 vi.mock('../lib/actions', () => ({
+  addFavoriteFilesDialog: vi.fn(),
   newWindow: vi.fn(),
   openFileDialog: vi.fn(),
   openFolderDialog: vi.fn(),
@@ -22,18 +24,17 @@ vi.mock('../store/workspace', () => ({
     { getState: () => workspace }),
 }))
 vi.mock('../store/ui', () => ({
-  useUi: (selector: (state: { setOverlay: () => void; openQuickOpen: () => void }) => unknown) =>
-    selector({ setOverlay: vi.fn(), openQuickOpen: vi.fn() }),
+  useUi: (selector: (state: typeof ui) => unknown) => selector(ui),
 }))
 vi.mock('../i18n', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../i18n')>()),
   useT: () => (key: string) => key,
 }))
 
-import { newWindow, openFileDialog, openWorkspace } from '../lib/actions'
+import { addFavoriteFilesDialog, newWindow, openFileDialog, openWorkspace } from '../lib/actions'
 import { Welcome } from './Welcome'
 
-beforeEach(() => { vi.clearAllMocks(); workspace.roots = []; workspace.recent = []; workspace.activeRootId = null })
+beforeEach(() => { vi.clearAllMocks(); workspace.roots = []; workspace.recent = []; workspace.favoriteFiles = []; workspace.activeRootId = null })
 afterEach(cleanup)
 
 it('puts Open file before Open folder and opens the native picker', () => {
@@ -94,4 +95,19 @@ it('uses the active root for current project status', () => {
   fireEvent.click(screen.getByRole('button', { name: 'welcome.currentProject: Active' }))
   expect(workspace.setActiveRoot).toHaveBeenCalledExactlyOnceWith('/active')
   expect(openWorkspace).not.toHaveBeenCalled()
+})
+
+it('shows up to eight user-added favorite files and exposes add and more actions', () => {
+  workspace.favoriteFiles = Array.from({ length: 10 }, (_, index) => ({
+    path: `/repo/file-${index}.ts`, name: `file-${index}.ts`, addedAt: index,
+  }))
+  render(<Welcome />)
+  const region = screen.getByRole('region', { name: 'favorites.title' })
+  const cards = within(region.querySelector<HTMLElement>('.welcome-project-grid')!).getAllByRole('button')
+  expect(cards.map(card => card.textContent)).toEqual(Array.from({ length: 8 }, (_, index) => `file-${index}.ts`))
+
+  fireEvent.click(within(region).getByRole('button', { name: 'favorites.addFile' }))
+  expect(addFavoriteFilesDialog).toHaveBeenCalledOnce()
+  fireEvent.click(within(region).getByRole('button', { name: 'favorites.more' }))
+  expect(ui.setOverlay).toHaveBeenCalledWith('favorites')
 })

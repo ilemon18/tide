@@ -304,10 +304,12 @@ export type FormatResult = {
 }
 
 export type RecentWorkspace = { path: string; name: string; openedAt: number }
+export type FavoriteFile = { path: string; name: string; addedAt: number }
 /** Last opened files; restores the editing session after a restart */
 export type SavedTab = { rel: string; line: number; col: number }
 export type Session = {
   recent: RecentWorkspace[]
+  favoriteFiles?: FavoriteFile[]
   lastWorkspace: string | null
   roots: string[]
   activeRoot: string | null
@@ -944,6 +946,9 @@ export const api = {
   rememberRecent: (path: string, name: string) =>
     invoke<RecentWorkspace[]>('remember_recent', { path, name }),
   removeRecent: (path: string) => invoke<RecentWorkspace[]>('remove_recent', { path }),
+  addFavoriteFiles: (paths: string[]) => invoke<FavoriteFile[]>('add_favorite_files', { paths }),
+  removeFavoriteFile: (path: string) => invoke<FavoriteFile[]>('remove_favorite_file', { path }),
+  deleteFavoriteFile: (path: string) => invoke<FavoriteFile[]>('delete_favorite_file', { path }),
 
   // ---- Agent ----
   agentProviders: (force = false) => invoke<AgentProviderInfo[]>('agent_providers', { force }),

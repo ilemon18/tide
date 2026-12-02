@@ -3,7 +3,10 @@ summary: Workspace tree, folder chains and watchers
 scope:
   - .ai/file-tree.md
   - src/components/FileTree*.tsx
+  - src/components/Welcome*.tsx
+  - src/components/FavoriteFilesDialog*.tsx
   - src/components/BreadcrumbMenu*.tsx
+  - src/lib/favoriteFiles*.ts
   - src/store/workspace.ts
   - src/store/fileIndex.ts
   - src/lib/workspaceEntries*.ts
@@ -63,6 +66,9 @@ Permission failures stay distinct from absence.
   so expansion extends downward, then clamp after row shrink to avoid blanks.
 - Folder menus place Open terminal here directly after Ask Agent; if Agent is disabled, terminal comes
   first. Keep the same root/relative-directory target and existing symlink guards.
+- Welcome's Favorite files cards reuse the recent-project grid; selecting one opens it in the deepest
+  already open workspace containing the path, otherwise as an external file. The full list searches both
+  file name and path, and path-copy actions prefer the deepest open/recent workspace.
 
 ## Refresh contracts
 

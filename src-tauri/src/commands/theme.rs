@@ -400,6 +400,14 @@ pub struct RecentWorkspace {
     pub opened_at: i64,
 }
 
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase", default)]
+pub struct FavoriteFile {
+    pub path: String,
+    pub name: String,
+    pub added_at: i64,
+}
+
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct SavedTab {
@@ -414,6 +422,7 @@ pub struct SavedTab {
 #[serde(rename_all = "camelCase", default)]
 pub struct Session {
     pub recent: Vec<RecentWorkspace>,
+    pub favorite_files: Vec<FavoriteFile>,
     pub last_workspace: Option<String>,
     /// Multi-root workspace: every root opened last time
     pub roots: Vec<String>,
@@ -643,11 +652,104 @@ pub fn remove_recent(app: AppHandle, path: String) -> AppResult<Vec<RecentWorksp
     let _ = app.emit("session:recent-changed", &list);
     Ok(list)
 }
+
+/// Add file paths selected by the user to the global favorites list.
+#[tauri::command(async)]
+pub fn add_favorite_files(app: AppHandle, paths: Vec<String>) -> AppResult<Vec<FavoriteFile>> {
+    let mut added = Vec::with_capacity(paths.len());
+    for raw in paths {
+        let path = PathBuf::from(raw);
+        let metadata = fs::symlink_metadata(&path).map_err(|error| AppError::io(&path, error))?;
+        if !metadata.file_type().is_file() {
+            return Err(AppError::p("fs.notAFile", [("path", path.display().to_string())]));
+        }
+        let path = fs::canonicalize(&path).map_err(|error| AppError::io(&path, error))?;
+        let name = path
+            .file_name()
+            .map(|name| name.to_string_lossy().into_owned())
+            .unwrap_or_default();
+        if name.is_empty() {
+            return Err(AppError::p("fs.notAFile", [("path", path.display().to_string())]));
+        }
+        let path = path.to_string_lossy().into_owned();
+        if !added.iter().any(|item: &FavoriteFile| item.path == path) {
+            added.push(FavoriteFile { path, name, added_at: now_millis() });
+        }
+    }
+    if added.is_empty() {
+        return Ok(read_session(&app).favorite_files);
+    }
+
+    let _guard = SESSION_LOCK.lock();
+    let dir = config_dir(&app)?;
+    let file = dir.join("session.json");
+    let mut session: Session = read_json(&file);
+    let added_paths: std::collections::HashSet<_> = added.iter().map(|item| item.path.clone()).collect();
+    session.favorite_files.retain(|item| !added_paths.contains(&item.path));
+    added.extend(session.favorite_files);
+    session.favorite_files = added;
+    write_json(&file, &session)?;
+    let list = session.favorite_files.clone();
+    let _ = app.emit("session:favorite-files-changed", &list);
+    Ok(list)
+}
+
+/// Remove a file from favorites without touching the file on disk.
+#[tauri::command(async)]
+pub fn remove_favorite_file(app: AppHandle, path: String) -> AppResult<Vec<FavoriteFile>> {
+    let _guard = SESSION_LOCK.lock();
+    let dir = config_dir(&app)?;
+    let file = dir.join("session.json");
+    let mut session: Session = read_json(&file);
+    session.favorite_files.retain(|item| item.path != path);
+    write_json(&file, &session)?;
+    let list = session.favorite_files.clone();
+    let _ = app.emit("session:favorite-files-changed", &list);
+    Ok(list)
+}
+
+/// Delete exactly one favorited regular file, then remove its favorite entry.
+#[tauri::command(async)]
+pub fn delete_favorite_file(app: AppHandle, path: String) -> AppResult<Vec<FavoriteFile>> {
+    let _guard = SESSION_LOCK.lock();
+    let dir = config_dir(&app)?;
+    let file = dir.join("session.json");
+    let mut session: Session = read_json(&file);
+    if !session.favorite_files.iter().any(|item| item.path == path) {
+        return Err(AppError::c("favorites.notFavorite"));
+    }
+    let target = PathBuf::from(&path);
+    let metadata = fs::symlink_metadata(&target).map_err(|error| AppError::io(&target, error))?;
+    if !metadata.file_type().is_file() {
+        return Err(AppError::p("fs.notAFile", [("path", target.display().to_string())]));
+    }
+    fs::remove_file(&target).map_err(|error| AppError::io(&target, error))?;
+    session.favorite_files.retain(|item| item.path != path);
+    write_json(&file, &session)?;
+    let list = session.favorite_files.clone();
+    let _ = app.emit("session:favorite-files-changed", &list);
+    Ok(list)
+}
 #[cfg(test)]
 mod compat {
     //! Config compatibility: upgrades / downgrades / field changes must never "reset" user settings.
 
-    use super::{Session, Settings};
+    use super::{FavoriteFile, Session, Settings};
+
+    #[test]
+    fn favorite_files_default_empty_and_round_trip() {
+        let legacy: Session = serde_json::from_str(r#"{"recent":[]}"#).expect("legacy session");
+        assert!(legacy.favorite_files.is_empty());
+
+        let session: Session = serde_json::from_value(serde_json::json!({
+            "favoriteFiles": [{ "path": "/repo/src/main.rs", "name": "main.rs", "addedAt": 42 }]
+        }))
+        .expect("session with favorites");
+        assert_eq!(session.favorite_files, vec![FavoriteFile {
+            path: "/repo/src/main.rs".into(), name: "main.rs".into(), added_at: 42,
+        }]);
+        assert_eq!(serde_json::to_value(session).unwrap()["favoriteFiles"][0]["path"], "/repo/src/main.rs");
+    }
 
     #[test]
     fn terminal_styles_are_independent_and_normalize_invalid_values() {

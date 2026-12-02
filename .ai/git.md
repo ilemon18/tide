@@ -56,6 +56,9 @@ Git store owns status/actions; Rust owns mutations, paths and processes. Small p
 - A refresh requested while the same root is already reading status marks one coalesced follow-up rather than
   disappearing. A changed branch invalidates the cached branch list; terminal completion can request the same
   reconciliation through [terminal.md](./terminal.md).
+- StatusBar Pull fetches then integrates the current branch's configured upstream using Git's effective
+  `pull.rebase` (or the saved Git preference when unset). Keep it beside Fetch and disable both while another
+  Git operation is active; errors use the shared Git failure dialog.
 - Git rows single-click into their diff; double/context-click opens the file menu with lazy metadata.
   Respect Agent/symlink rules; placeholders get no mutations.
 - Hover actions share centered 18px slots, with a 2px inset from the right edge. `Icon` owns optical glyph

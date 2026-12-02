@@ -29,6 +29,10 @@ scope:
   - src-tauri/src/commands/runtime.rs
   - src/lib/memory.ts
   - src/components/Welcome*.tsx
+  - src/components/FavoriteFilesDialog*.tsx
+  - src/store/workspace.ts
+  - src/lib/commands.ts
+  - src-tauri/src/commands/theme.rs
   - src-tauri/src/main.rs
   - src-tauri/src/state.rs
   - src-tauri/src/toolpath.rs
@@ -59,6 +63,10 @@ themes: [themes.md](./themes.md); updates: [updates.md](./updates.md).
   `RECENT_PROJECT_LIMIT` (Welcome.tsx) caps 12 cards; `.welcome-project-grid` adapts to 2/3/4 columns by pane width.
   Current status shares the heading; `openWorkspace` owns dirty consent/
   other-window focus; menus: new-window/remove.
+- Favorite files are an explicitly managed, initially empty global list in `session.json`; backend mutations
+  serialize under `SESSION_LOCK` and broadcast the full list across windows. Welcome shows eight cards; the
+  searchable list dialog and its code chunk load only when opened. `Mod+E` opens it everywhere. Removing a
+  favorite leaves disk untouched; deleting is separately confirmed and accepts only a saved regular file.
 - Explorer/Search always show; hidden views retain commands. Disabling the current view opens Explorer;
   `tasksEnabled` controls Tasks.
 - Git, Structure and Tasks panels load their UI chunks only when selected; the Git background/menu
@@ -88,6 +96,7 @@ themes: [themes.md](./themes.md); updates: [updates.md](./updates.md).
   without resetting other settings, keep unknown ids but never execute them, and share across windows.
 - `ShortcutSettings`: searchable, read-only Alt gesture help in six locales.
 - Quick Open defaults to Mod+P / Ctrl+G / Mod+G; line jumps use the same picker (`:line`), no default binding.
+- Favorite files use the configurable `view.favoriteFiles` command, default `Mod+E` (Ctrl+E on Windows/Linux).
 
 ## Memory budget
 
@@ -97,6 +106,8 @@ themes: [themes.md](./themes.md); updates: [updates.md](./updates.md).
 - StatusBar samples the host process resident set at mount and every three minutes: Linux reads `VmRSS`,
   macOS reads Mach task info and Windows reads the process working set. `memoryDisplay.ts` rounds bytes to MB;
   unavailable samples hide the indicator. Keep the poll interval and unit conversion there, without a monitor dependency.
+  The single inline value uses a transform-only CSS heartbeat with no JS timer or explicit `will-change`; disable
+  motion when the OS requests reduced motion.
 
 ## Cursors and configuration
 

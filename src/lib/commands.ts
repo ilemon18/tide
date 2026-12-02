@@ -177,6 +177,7 @@ export function buildCommands(includeUnavailable = false, captureSources = true)
     { id: 'view.goToSymbol', run: () => ui.openQuickOpen('@') },
     { id: 'view.panel', run: () => toggleTerminal() },
     { id: 'view.projects', run: () => ui.setOverlay('projects') },
+    { id: 'view.favoriteFiles', run: () => ui.setOverlay('favorites') },
 
     { id: 'terminal.new', run: () => openTerminalHere() },
     { id: 'search.clear', run: () => useSearch.getState().clear() },

@@ -20,11 +20,13 @@ export function StatusBar() {
   const t = useT()
   const projectTip = useShortcutTip('view.projects', 'status.switchProjectTip')
   const themeTip = useShortcutTip('appearance.menu', 'status.themeTip')
+  const favoriteFilesTip = useShortcutTip('view.favoriteFiles', 'favorites.openTip')
   const appearanceTip = useShortcutTip('appearance.toggle', 'status.appearanceToggleTip')
   const roots = useWorkspace((s) => s.roots)
   const activeRootId = useWorkspace((s) => s.activeRootId)
   const statuses = useGit((s) => s.statuses)
   const busy = useGit((s) => s.busy)
+  const pull = useGit((s) => s.pull)
   const tabs = useTabs((s) => s.tabs)
   const activeId = useTabs((s) => s.activeId)
   const formatActive = useTabs((s) => s.formatActive)
@@ -103,6 +105,15 @@ export function StatusBar() {
   const status = activeRoot ? statuses[activeRoot.id] : undefined
   return (
     <div className="flex h-[28px] shrink-0 items-center gap-3 border-t border-line-soft bg-status-bar px-2 text-xs text-muted">
+      <button
+        onClick={() => setOverlay('favorites')}
+        aria-label={favoriteFilesTip}
+        data-tip={favoriteFilesTip}
+        className="-mr-[9px] flex h-[20px] w-[20px] items-center justify-center rounded-[var(--r-row)] text-muted transition-colors duration-fast hover:bg-hover hover:text-fg"
+      >
+        <Icon name="bookmark" size={12} />
+      </button>
+
       {roots.length > 0 ? (
         <button
           onClick={() => setOverlay('projects')}
@@ -119,7 +130,7 @@ export function StatusBar() {
       ) : null}
 
       {status?.isRepo && activeRoot ? (
-        <div className="flex items-center gap-0.5">
+        <div className="-ml-[9px] flex items-center gap-0.5">
           <button
             onClick={() => openBranchMenu({ root: activeRoot.id })}
             className="flex items-center gap-1 rounded-[var(--r-row)] px-1.5 py-0.5 transition-colors duration-fast hover:bg-hover hover:text-fg"
@@ -135,6 +146,15 @@ export function StatusBar() {
                 {status.behind > 0 ? `↓${status.behind}` : ''}
               </span>
             ) : null}
+          </button>
+          <button
+            onClick={() => void pull(activeRoot.id)}
+            disabled={busy !== null}
+            aria-label={t('status.pullTip')}
+            data-tip={t('status.pullTip')}
+            className="flex h-[20px] w-[20px] items-center justify-center rounded-[var(--r-row)] text-muted transition-colors duration-fast hover:bg-hover hover:text-fg disabled:cursor-not-allowed disabled:opacity-40"
+          >
+            <Icon name={busy === 'pull' ? 'spinner' : 'git-pull'} size={12} className={busy === 'pull' ? 'animate-spin' : ''} />
           </button>
           <button
             onClick={() => void fetchRemote(activeRoot.id)}
@@ -238,42 +258,44 @@ export function StatusBar() {
                       )}
       </span>
 
-      <GoLive />
+      <div className="flex shrink-0 items-center gap-1.5">
+        <GoLive />
 
-      <button
-        onClick={() => toggleAppearance()}
-        className="flex items-center justify-center rounded-[var(--r-row)] px-1.5 py-0.5 transition-colors duration-fast hover:bg-hover hover:text-fg"
-        data-tip={appearanceTip}
-        aria-label={appearanceTip}
-        aria-pressed={settings.appearance !== 'system'}
-      >
-        <Icon name={settings.palette.dark ? 'moon' : 'sun'} size={12} />
-      </button>
+        <button
+          onClick={() => toggleAppearance()}
+          className="flex items-center justify-center rounded-[var(--r-row)] px-1.5 py-0.5 transition-colors duration-fast hover:bg-hover hover:text-fg"
+          data-tip={appearanceTip}
+          aria-label={appearanceTip}
+          aria-pressed={settings.appearance !== 'system'}
+        >
+          <Icon name={settings.palette.dark ? 'moon' : 'sun'} size={12} />
+        </button>
 
-      <button
-        onClick={(e) => {
-          const rect = e.currentTarget.getBoundingClientRect()
-          // Opens upward from the status bar's top edge: no menu height measurement, so it can never leave the window
-          openThemeMenu({
-            left: rect.right - 188,
-            bottom: window.innerHeight - rect.top + 6,
-            maxHeight: Math.max(200, rect.top - 12),
-          })
-        }}
-        className="flex items-center gap-1 rounded-[var(--r-row)] px-1.5 py-0.5 transition-colors duration-fast hover:bg-hover hover:text-fg"
-        data-tip={themeTip}
-      >
-        <span
-          className="h-2.5 w-2.5 rounded-full border border-black/20"
-          style={{ background: settings.palette.ui.accent }}
-        />
-        {settings.appearance === 'system' ? t('status.themeSystem') : themeLabel(settings.palette, t)}
-      </button>
-      {memoryLabel ? (
-        <span className="ml-1 border-l border-line-soft pl-2 tabular-nums text-muted/75">
-          {memoryLabel}
-        </span>
-      ) : null}
+        <button
+          onClick={(e) => {
+            const rect = e.currentTarget.getBoundingClientRect()
+            // Opens upward from the status bar's top edge: no menu height measurement, so it can never leave the window
+            openThemeMenu({
+              left: rect.right - 188,
+              bottom: window.innerHeight - rect.top + 6,
+              maxHeight: Math.max(200, rect.top - 12),
+            })
+          }}
+          className="flex items-center gap-1 rounded-[var(--r-row)] px-1.5 py-0.5 transition-colors duration-fast hover:bg-hover hover:text-fg"
+          data-tip={themeTip}
+        >
+          <span
+            className="h-2.5 w-2.5 rounded-full border border-black/20"
+            style={{ background: settings.palette.ui.accent }}
+          />
+          {settings.appearance === 'system' ? t('status.themeSystem') : themeLabel(settings.palette, t)}
+        </button>
+        {memoryLabel ? (
+          <span className="status-memory-pulse inline-block tabular-nums text-fg/85">
+            {memoryLabel}
+          </span>
+        ) : null}
+      </div>
     </div>
   )
 }

@@ -1,13 +1,15 @@
 import { useState } from 'react'
-import { useShortcut } from '../lib/useShortcut'
+import { useShortcut, useShortcutTip } from '../lib/useShortcut'
 import { useWorkspace } from '../store/workspace'
-import { newWindow, openFileDialog, openFolderDialog, openWorkspace } from '../lib/actions'
+import { addFavoriteFilesDialog, newWindow, openFileDialog, openFolderDialog, openWorkspace } from '../lib/actions'
 import { Icon } from './Icon'
 import { FileIcon } from './FileIcon'
 import { TideMark } from './TideMark'
 import { ContextMenu } from './ContextMenu'
 import { useUi } from '../store/ui'
 import { useT } from '../i18n'
+import { useTabs } from '../store/tabs'
+import { relFromAbsolute } from '../lib/paths'
 
 /** Up to three rows of four cards; narrow panes use two columns without growing the data limit. */
 const RECENT_PROJECT_LIMIT = 12
@@ -20,7 +22,9 @@ export function Welcome() {
   const quickKeys = useShortcut('view.quickOpen')
   const windowKeys = useShortcut('app.newWindow')
   const commandKeys = useShortcut('view.commands')
+  const favoriteFilesTip = useShortcutTip('view.favoriteFiles', 'favorites.moreTip')
   const roots = useWorkspace((s) => s.roots)
+  const favoriteFiles = useWorkspace((s) => s.favoriteFiles)
   const activeRootId = useWorkspace((s) => s.activeRootId)
   const currentRoot = roots.find(root => root.id === activeRootId) ?? roots[0]
   const recent = useWorkspace((s) => s.recent)
@@ -30,6 +34,14 @@ export function Welcome() {
     .slice(0, RECENT_PROJECT_LIMIT)
   const setOverlay = useUi((s) => s.setOverlay)
   const openQuickOpen = useUi((s) => s.openQuickOpen)
+  const openFavorite = (path: string) => {
+    const root = [...roots]
+      .map(item => ({ item, rel: relFromAbsolute(item.id, path) }))
+      .filter((entry): entry is { item: typeof roots[number]; rel: string } => Boolean(entry.rel))
+      .sort((a, b) => b.item.id.length - a.item.id.length)[0]
+    if (root) void useTabs.getState().openFile(root.item.id, root.rel)
+    else void useTabs.getState().openExternalFile(path)
+  }
   return (
     <div className="tide-welcome absolute inset-0 overflow-y-auto bg-bg">
       <div className="mx-auto flex min-h-full w-[620px] max-w-[88%] flex-col justify-center py-8">
@@ -123,6 +135,48 @@ export function Welcome() {
             </div> : null}
           </section>
         ) : null}
+
+        <section aria-label={t('favorites.title')} className="welcome-projects mt-4 border-t border-line/60 pt-4">
+          <div className="mb-3 flex items-center gap-1.5">
+            <h2 className="min-w-0 flex-1 truncate text-2xs font-medium text-muted">{t('favorites.title')}</h2>
+            <button
+              type="button"
+              aria-label={t('favorites.addFile')}
+              data-tip={t('favorites.addFile')}
+              onClick={() => void addFavoriteFilesDialog()}
+              className="flex h-6 w-6 shrink-0 items-center justify-center rounded-[var(--r-control)] text-muted transition-colors duration-fast hover:bg-hover hover:text-fg"
+            >
+              <Icon name="plus" size={13} />
+            </button>
+            <button
+              type="button"
+              aria-label={t('favorites.more')}
+              data-tip={favoriteFilesTip}
+              onClick={() => setOverlay('favorites')}
+              className="flex h-6 w-6 shrink-0 items-center justify-center rounded-[var(--r-control)] text-muted transition-colors duration-fast hover:bg-hover hover:text-fg"
+            >
+              <Icon name="more" size={14} />
+            </button>
+          </div>
+          {favoriteFiles.length > 0 ? (
+            <div className="welcome-project-grid">
+              {favoriteFiles.slice(0, 8).map(file => (
+                <button
+                  key={file.path}
+                  type="button"
+                  onClick={() => openFavorite(file.path)}
+                  className="flex h-8 min-w-0 cursor-pointer items-center gap-1.5 rounded-[var(--r-popup)] border border-line bg-panel px-2 text-left text-xs text-muted transition-colors duration-fast hover:border-accent/60 hover:bg-hover hover:text-fg"
+                  data-tip={file.path}
+                >
+                  <FileIcon name={file.name} size={13} className="shrink-0" />
+                  <span className="min-w-0 truncate">{file.name}</span>
+                </button>
+              ))}
+            </div>
+          ) : (
+            <p className="text-xs text-muted/70">{t('favorites.empty')}</p>
+          )}
+        </section>
       </div>
       {menu ? <ContextMenu x={menu.x} y={menu.y} onClose={() => setMenu(null)} items={[
         { label: t('projects.openInNewWindowTip'), onClick: () => void newWindow(menu.path) },
