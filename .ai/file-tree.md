@@ -68,7 +68,10 @@ Permission failures stay distinct from absence.
   first. Keep the same root/relative-directory target and existing symlink guards.
 - Welcome's Favorite files cards reuse the recent-project grid; selecting one opens it in the deepest
   already open workspace containing the path, otherwise as an external file. The full list searches both
-  file name and path, and path-copy actions prefer the deepest open/recent workspace.
+  file name and path, shows each absolute path below its name, and path-copy actions prefer the deepest
+  open/recent workspace. Its reveal action is separate from workspace opening: the backend accepts only an
+  exact favorite path that still resolves to the same regular file, then opens its containing folder without
+  granting that folder as a workspace.
 - Dropping a directory opens that workspace; dropping files opens only the first file and never opens its
   parent directory. A file under an already-open workspace uses that root; other paths use an exact external
   file grant.

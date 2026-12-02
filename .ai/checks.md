@@ -103,8 +103,9 @@ verification.
 - `GitCommitHistory.test.tsx`/`commitMessages.test.ts` cover stable popup selection, common-message sharing,
   full-message deduplication, ordering and limits. Native `git_history` tests guard compact atomic storage.
 - `Welcome.test.tsx` guards the eight-card Favorite files section and its add/list actions;
-  `FavoriteFilesDialog.test.tsx` and `favoriteFiles.test.ts` cover search, opening, path copying and confirmed
-  deletion; native session compatibility tests guard an empty default and persisted favorite paths.
+  `FavoriteFilesDialog.test.tsx` and `favoriteFiles.test.ts` cover search, absolute-path display, opening,
+  path copying, reveal action routing and confirmed deletion; native session compatibility tests guard exact
+  favorite-path authorization, an empty default and persisted paths.
 - Native `git.rs`/`git_ui`/`git_config` tests guard branch protections, leases, inherited identity/config
   and unrelated-record preservation. Preference guards pin the shared default baseline, preserve saved
   overrides and ignore other apps' configuration. `stateCache.test.ts` protects undo and worktree edit locks.

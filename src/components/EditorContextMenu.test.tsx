@@ -94,7 +94,7 @@ it('offers clipboard and file actions and invokes each callback', () => {
   const actions = [
     ['Copy', props.onCopy], ['Cut', props.onCut], ['Paste', props.onPaste],
     ['Copy relative path', props.onCopyRelativePath], ['Copy absolute path', props.onCopyAbsolutePath],
-    ['Reveal in Folder', props.onRevealInFolder],
+    ['Show in Folder', props.onRevealInFolder],
   ] as const
   for (const [label, callback] of actions) {
     renderMenu(props)
@@ -111,5 +111,5 @@ it('disables cut and paste for read-only tabs and relative paths for external fi
   }
   expect((screen.getByRole('button', { name: 'Copy' }) as HTMLButtonElement).disabled).toBe(false)
   expect((screen.getByRole('button', { name: 'Copy absolute path' }) as HTMLButtonElement).disabled).toBe(false)
-  expect((screen.getByRole('button', { name: 'Reveal in Folder' }) as HTMLButtonElement).disabled).toBe(false)
+  expect((screen.getByRole('button', { name: 'Show in Folder' }) as HTMLButtonElement).disabled).toBe(false)
 })

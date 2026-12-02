@@ -1029,6 +1029,15 @@ fn open_in_file_manager(path: &Path) -> std::io::Result<std::process::ExitStatus
 /// explorer.exe returns non-zero even on success, so exit status cannot mean failure on Windows
 const REVEAL_CHECKS_STATUS: bool = !cfg!(windows);
 
+pub(crate) fn reveal_in_file_manager(path: &Path) -> AppResult<()> {
+    let status = open_in_file_manager(path)
+        .map_err(|e| AppError::p("fs.revealFailed", [("error", e.to_string())]))?;
+    if REVEAL_CHECKS_STATUS && !status.success() {
+        return Err(AppError::c("fs.revealStatus"));
+    }
+    Ok(())
+}
+
 #[tauri::command(async)]
 pub fn reveal_in_finder(state: State<'_, AppState>, root: String, rel: String) -> AppResult<()> {
     let root_path = state.authorize(&root)?;
@@ -1040,12 +1049,7 @@ pub fn reveal_in_finder(state: State<'_, AppState>, root: String, rel: String) -
         assert_inside(&root_path, &path)?;
         path
     };
-    let status = open_in_file_manager(&path)
-        .map_err(|e| AppError::p("fs.revealFailed", [("error", e.to_string())]))?;
-    if REVEAL_CHECKS_STATUS && !status.success() {
-        return Err(AppError::c("fs.revealStatus"));
-    }
-    Ok(())
+    reveal_in_file_manager(&path)
 }
 
 #[cfg(test)]

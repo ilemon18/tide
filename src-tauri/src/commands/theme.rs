@@ -761,11 +761,39 @@ pub fn delete_favorite_file(app: AppHandle, path: String) -> AppResult<Vec<Favor
     let _ = app.emit("session:favorite-files-changed", &list);
     Ok(list)
 }
+
+fn is_favorite_path(favorites: &[FavoriteFile], path: &str) -> bool {
+    favorites.iter().any(|favorite| favorite.path == path)
+}
+
+/// Reveal an exact, globally favorited file without granting its parent folder as a workspace.
+#[tauri::command(async)]
+pub fn reveal_favorite_file(app: AppHandle, path: String) -> AppResult<()> {
+    let favorited = {
+        let _guard = SESSION_LOCK.lock();
+        is_favorite_path(&read_session(&app).favorite_files, &path)
+    };
+    if !favorited {
+        return Err(AppError::c("favorites.notFavorite"));
+    }
+    let requested = PathBuf::from(&path);
+    let canonical = fs::canonicalize(&requested).map_err(|error| AppError::io(&requested, error))?;
+    if canonical.to_string_lossy().as_ref() != path.as_str() {
+        return Err(AppError::c("path.outsideWorkspace"));
+    }
+    let metadata =
+        fs::symlink_metadata(&canonical).map_err(|error| AppError::io(&canonical, error))?;
+    if !metadata.file_type().is_file() {
+        return Err(AppError::p("fs.notAFile", [("path", canonical.display().to_string())]));
+    }
+    crate::commands::fs::reveal_in_file_manager(&canonical)
+}
+
 #[cfg(test)]
 mod compat {
     //! Config compatibility: upgrades / downgrades / field changes must never "reset" user settings.
 
-    use super::{FavoriteFile, Session, Settings};
+    use super::{is_favorite_path, FavoriteFile, Session, Settings};
 
     #[test]
     fn favorite_files_default_empty_and_round_trip() {
@@ -780,6 +808,18 @@ mod compat {
             path: "/repo/src/main.rs".into(), name: "main.rs".into(), added_at: 42,
         }]);
         assert_eq!(serde_json::to_value(session).unwrap()["favoriteFiles"][0]["path"], "/repo/src/main.rs");
+    }
+
+    #[test]
+    fn reveal_only_accepts_an_exact_favorite_path() {
+        let favorites = vec![FavoriteFile {
+            path: "/repo/src/main.rs".into(),
+            name: "main.rs".into(),
+            added_at: 1,
+        }];
+        assert!(is_favorite_path(&favorites, "/repo/src/main.rs"));
+        assert!(!is_favorite_path(&favorites, "/repo/src/../secret.rs"));
+        assert!(!is_favorite_path(&favorites, "/repo/src/other.rs"));
     }
 
     #[test]

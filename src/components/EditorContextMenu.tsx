@@ -43,7 +43,7 @@ export function EditorContextMenu({
         { type: 'separator' },
         { label: t('explorer.copyRelativePath'), disabled: tab.external || !tab.rel, onClick: onCopyRelativePath },
         { label: t('explorer.copyAbsolutePath'), onClick: onCopyAbsolutePath },
-        { label: t('editor.context.revealInFolder'), onClick: onRevealInFolder },
+        { label: t('explorer.revealInFolder'), onClick: onRevealInFolder },
         { type: 'separator' },
         {
           label: t('commands.editor.findReferences'),

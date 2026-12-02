@@ -3,7 +3,7 @@ import React from 'react'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 
-const { workspace, ui, tabs, copy } = vi.hoisted(() => ({
+const { workspace, ui, tabs, copy, actions } = vi.hoisted(() => ({
   workspace: {
     favoriteFiles: [
       { path: '/repo/src/Alpha.ts', name: 'Alpha.ts', addedAt: 1 },
@@ -17,6 +17,7 @@ const { workspace, ui, tabs, copy } = vi.hoisted(() => ({
   ui: { setOverlay: vi.fn(), confirm: vi.fn().mockResolvedValue(true) },
   tabs: { openFile: vi.fn(), openExternalFile: vi.fn(), tabs: [] as { kind: string; dirty: boolean }[] },
   copy: vi.fn(),
+  actions: { addFavoriteFilesDialog: vi.fn(), revealFavoriteFile: vi.fn() },
 }))
 
 vi.mock('../store/workspace', () => ({
@@ -26,7 +27,7 @@ vi.mock('../store/workspace', () => ({
 }))
 vi.mock('../store/ui', () => ({ useUi: (selector: (state: typeof ui) => unknown) => selector(ui) }))
 vi.mock('../store/tabs', () => ({ useTabs: { getState: () => tabs } }))
-vi.mock('../lib/actions', () => ({ addFavoriteFilesDialog: vi.fn() }))
+vi.mock('../lib/actions', () => actions)
 vi.mock('../lib/clipboard', () => ({ copyText: copy }))
 vi.mock('./FileIcon', () => ({ FileIcon: () => null }))
 vi.mock('../i18n', async importOriginal => ({
@@ -50,10 +51,15 @@ it('filters the saved list and opens a selected file from the matching project',
 
 it('offers removal, path copying and confirmed local deletion from the context menu', async () => {
   render(<FavoriteFilesDialog />)
+  expect(screen.getByText('/repo/src/Alpha.ts')).toBeTruthy()
   const row = screen.getByText('Alpha.ts').closest('button')!
   fireEvent.contextMenu(row, { clientX: 24, clientY: 32 })
   fireEvent.click(screen.getByRole('button', { name: 'explorer.copyRelativePath' }))
   expect(copy).toHaveBeenCalledWith('src/Alpha.ts', 'explorer.copyRelativePath')
+
+  fireEvent.contextMenu(row, { clientX: 24, clientY: 32 })
+  fireEvent.click(screen.getByRole('button', { name: 'explorer.revealInFolder' }))
+  expect(actions.revealFavoriteFile).toHaveBeenCalledWith('/repo/src/Alpha.ts')
 
   fireEvent.contextMenu(row, { clientX: 24, clientY: 32 })
   fireEvent.click(screen.getByRole('button', { name: 'common.delete' }))

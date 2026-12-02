@@ -68,6 +68,8 @@ themes: [themes.md](./themes.md); updates: [updates.md](./updates.md).
   serialize under `SESSION_LOCK` and broadcast the full list across windows. Welcome shows eight cards; the
   searchable list dialog and its code chunk load only when opened. `Mod+E` opens it everywhere. Removing a
   favorite leaves disk untouched; deleting is separately confirmed and accepts only a saved regular file.
+  Reveal-in-folder checks that the exact canonical file remains favorited before opening its parent; it does
+  not grant or switch to a workspace.
 - Explorer/Search always show; hidden views retain commands. Disabling the current view opens Explorer;
   `tasksEnabled` controls Tasks.
 - Git, Structure and Tasks panels load their UI chunks only when selected; the Git background/menu

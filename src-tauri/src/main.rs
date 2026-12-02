@@ -562,9 +562,10 @@ fn main() {
             commands::theme::save_open_tabs,
             commands::theme::remember_recent,
             commands::theme::remove_recent,
-commands::theme::add_favorite_files,
+            commands::theme::add_favorite_files,
             commands::theme::remove_favorite_file,
             commands::theme::delete_favorite_file,
+            commands::theme::reveal_favorite_file,
             // agent browser window
             browser::browser_open,
             browser::browser_read,

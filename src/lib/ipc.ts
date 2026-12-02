@@ -788,6 +788,7 @@ export const api = {
   startTarget: () => invoke<StartTarget>('start_target'),
   takePendingOpenFiles: () => invoke<string[]>('take_pending_file_opens'),
   revealInFinder: (root: string, rel: string) => invoke<void>('reveal_in_finder', { root, rel }),
+  revealFavoriteFile: (path: string) => invoke<void>('reveal_favorite_file', { path }),
 
   // ---- Git ----
   gitStatus: (root: string) => invoke<GitStatus>('git_status', { root }),

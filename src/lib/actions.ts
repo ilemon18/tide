@@ -383,6 +383,15 @@ export async function revealEntry(root: string, rel: string): Promise<void> {
   }
 }
 
+/** Reveal a globally favorited file without requiring its project to be the active workspace. */
+export async function revealFavoriteFile(path: string): Promise<void> {
+  try {
+    await api.revealFavoriteFile(path)
+  } catch (e) {
+    useUi.getState().toast(errorText(e), 'error')
+  }
+}
+
 /** Switch back to the explorer and reveal/select the target in the file tree */
 export function revealInExplorer(
   root: string,

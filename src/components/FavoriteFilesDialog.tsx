@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { addFavoriteFilesDialog } from '../lib/actions'
+import { addFavoriteFilesDialog, revealFavoriteFile } from '../lib/actions'
 import { copyText } from '../lib/clipboard'
 import { filterFavoriteFiles, relativeFavoritePath } from '../lib/favoriteFiles'
 import { relFromAbsolute } from '../lib/paths'
@@ -59,6 +59,7 @@ export function FavoriteFilesDialog() {
     },
     { label: t('explorer.copyAbsolutePath'), icon: 'copy', onClick: () => void copyText(menu.file.path, t('explorer.copyAbsolutePath')) },
     { label: t('explorer.copyName'), icon: 'copy', onClick: () => void copyText(menu.file.name, t('explorer.copyName')) },
+    { label: t('explorer.revealInFolder'), icon: 'folder-open', onClick: () => void revealFavoriteFile(menu.file.path) },
     { type: 'separator' },
     { label: t('favorites.remove'), icon: 'close', onClick: () => void removeFavoriteFile(menu.file.path) },
     { label: t('common.delete'), icon: 'trash', danger: true, onClick: () => void deleteFile(menu.file) },
@@ -164,11 +165,13 @@ export function FavoriteFilesDialog() {
                 const rect = event.currentTarget.getBoundingClientRect()
                 setMenu({ file, x: rect.left, y: rect.bottom + 4 })
               }}
-              className={`flex min-h-8 w-full items-center gap-2 px-3 text-left text-sm transition-colors duration-fast ${row === index ? 'bg-active text-fg' : 'text-fg/90 hover:bg-hover'}`}
+              className={`flex min-h-10 w-full items-center gap-2 px-3 text-left transition-colors duration-fast ${row === index ? 'bg-active text-fg' : 'text-fg/90 hover:bg-hover'}`}
             >
               <FileIcon name={file.name} size={15} className="shrink-0" />
-              <span className="min-w-0 truncate">{file.name}</span>
-              <span className="ml-auto min-w-0 truncate text-2xs text-muted">{relativeFavoritePath(file.path, roots, recent)}</span>
+              <span className="flex min-w-0 flex-1 flex-col justify-center gap-0.5">
+                <span className="truncate text-sm leading-4">{file.name}</span>
+                <span className="truncate text-2xs leading-3 text-muted" title={file.path}>{file.path}</span>
+              </span>
             </button>
           ))}
         </div>
