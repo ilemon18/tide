@@ -50,7 +50,7 @@ type GitStore = {
   deleteBranch: (root: string, target: GitBranchTarget, deleteRemote: boolean, force: boolean) => Promise<boolean>
   integrateBranch: (root: string, target: GitBranchTarget, rebase: boolean) => Promise<boolean>
 
-  refresh: (root?: string, force?: boolean) => Promise<void>
+  refresh: (root?: string, force?: boolean, local?: boolean) => Promise<void>
   loadBranches: (root: string, force?: boolean) => Promise<void>
   invalidateBranches: (root: string) => void
   setBusy: (busy: string | null) => void
@@ -103,8 +103,11 @@ const BRANCH_TTL = 30_000
 const timers = new Map<string, ReturnType<typeof setTimeout>>()
 const signatures = new Map<string, string>()
 const statusRefreshes = new Map<string, Promise<void>>()
-/** A non-forced request arrived while this root was already reading status: rerun once after it settles. */
-const pendingStatusRefreshes = new Set<string>()
+/**
+ * A non-forced request arrived while this root was already reading status: rerun once after it settles.
+ * The value marks a local event, which ignores the background polling preference.
+ */
+const pendingStatusRefreshes = new Map<string, boolean>()
 let discardAllConfirmPending = false
 /** Roots whose changes are hidden optimistically while one bulk discard is in flight. */
 const optimisticDiscards = new Set<string>()
@@ -376,8 +379,9 @@ export const useGit = create<GitStore>((set, get) => ({
 
   setBusy: (busy) => set({ busy }),
 
-  refresh: async (root, force = false) => {
-    if (!force && root && !(get().projectPreferences[root] ?? get().preferences).autoRefresh) return
+  /** `local` events (watcher / save / terminal / agent / focus) bypass the background poll preference. */
+  refresh: async (root, force = false, local = false) => {
+    if (!force && !local && root && !(get().projectPreferences[root] ?? get().preferences).autoRefresh) return
     // With a root (watcher callback / single project) refresh just that one; without, probe every root so a
     // git init / rm -rf .git in a terminal is corrected on focus or fallback polling even if the watcher
     // missed the event.
@@ -393,7 +397,7 @@ export const useGit = create<GitStore>((set, get) => ({
     }
 
     for (const target of targets) {
-      if (!force && !(get().projectPreferences[target] ?? get().preferences).autoRefresh) continue
+      if (!force && !local && !(get().projectPreferences[target] ?? get().preferences).autoRefresh) continue
       if (!isOpen(target)) {
         get().forget(target)
         continue
@@ -413,9 +417,12 @@ export const useGit = create<GitStore>((set, get) => ({
         if (force) {
           pendingStatusRefreshes.delete(target)
           await pending
-          await get().refresh(target, true)
+          await get().refresh(target, true, local)
         } else {
-          pendingStatusRefreshes.add(target)
+          pendingStatusRefreshes.set(
+            target,
+            (pendingStatusRefreshes.get(target) ?? false) || local,
+          )
         }
         continue
       }
@@ -485,7 +492,11 @@ export const useGit = create<GitStore>((set, get) => ({
       } finally {
         statusRefreshes.delete(target)
         finishRefresh()
-        if (pendingStatusRefreshes.delete(target) && isOpen(target)) void get().refresh(target)
+        const queuedLocal = pendingStatusRefreshes.get(target)
+        pendingStatusRefreshes.delete(target)
+        if (queuedLocal !== undefined && isOpen(target)) {
+          void get().refresh(target, false, queuedLocal)
+        }
       }
     }
   },
@@ -535,7 +546,7 @@ export const useGit = create<GitStore>((set, get) => ({
   },
 
   scheduleRefresh: (root) => {
-    if (root && !(get().projectPreferences[root] ?? get().preferences).autoRefresh) return
+    // Local filesystem/editor events reconcile status even when idle polling is disabled.
     const key = root ?? '__all__'
     const existing = timers.get(key)
     if (existing) clearTimeout(existing)
@@ -543,7 +554,7 @@ export const useGit = create<GitStore>((set, get) => ({
       key,
       setTimeout(() => {
         timers.delete(key)
-        void useGit.getState().refresh(root)
+        void useGit.getState().refresh(root, false, true)
       }, 350),
     )
   },
@@ -1135,8 +1146,20 @@ export const useGit = create<GitStore>((set, get) => ({
     if (get().busy) return
     // Keep the editor available during network I/O, then guard only the worktree phase.
     set({ busy: 'pull' })
-    try { await api.gitFetch(root) }
-    catch (error) { reportGitError(error, root); return }
+    try {
+      await waitForIndexQueue(root)
+      await api.gitFetch(root)
+      signatures.delete(root)
+      // Update ahead/behind first: a pull that is already up to date must not lock or dirty-check the worktree.
+      // A new status object proves the read succeeded; a failed read must fall through to the normal pull error path.
+      const previousStatus = get().statuses[root]
+      await Promise.allSettled([
+        get().loadBranches(root, true),
+        get().refresh(root, true),
+      ])
+      const status = get().statuses[root]
+      if (status !== previousStatus && status && !status.error && status.behind === 0) return
+    } catch (error) { reportGitError(error, root); return }
     finally { set({ busy: null }) }
     await branchMutation(root, 'pull', async () => {
       const out = await api.gitPull(root, commitIdentity(root))
@@ -1180,6 +1203,7 @@ export const useGit = create<GitStore>((set, get) => ({
     for (const timer of timers.values()) clearTimeout(timer)
     timers.clear()
     signatures.clear()
+    pendingStatusRefreshes.clear()
     optimisticDiscards.clear()
     pendingForceBranches.clear()
     set({

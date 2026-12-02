@@ -39,7 +39,8 @@ keywords:
   tab's × or the trash button to end a process. Maximize mode exits when the panel hides.
 - Enter or a pasted newline marks a submitted command. After that PTY's output is quiet for a short interval,
   `terminalGitSync` invalidates branches and requests one Git status refresh for the tab's repository; exit
-  flushes it. Teardown/retarget clears the timer; rootless and non-repo terminals skip it.
+  flushes it. The request is local and ignores the background-poll opt-out. Teardown/retarget clears the timer;
+  rootless and non-repo terminals skip it.
 
 ## Locale and multibyte echo
 

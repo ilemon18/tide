@@ -9,7 +9,7 @@ import { useGit } from '../store/git'
 import { useSettings } from '../store/settings'
 import { useUi } from '../store/ui'
 import { useWorkspace } from '../store/workspace'
-import { fetchRemote, openSettings } from '../lib/actions'
+import { fetchRemote, openSettings, pullRemote } from '../lib/actions'
 import { GoLive } from './GoLive'
 import { Icon } from './Icon'
 import { languageLabel } from '../editor/languages'
@@ -26,7 +26,6 @@ export function StatusBar() {
   const activeRootId = useWorkspace((s) => s.activeRootId)
   const statuses = useGit((s) => s.statuses)
   const busy = useGit((s) => s.busy)
-  const pull = useGit((s) => s.pull)
   const tabs = useTabs((s) => s.tabs)
   const activeId = useTabs((s) => s.activeId)
   const formatActive = useTabs((s) => s.formatActive)
@@ -155,8 +154,8 @@ export function StatusBar() {
             ) : null}
           </button>
           <button
-            onClick={() => void pull(activeRoot.id)}
-            disabled={busy !== null}
+            onClick={() => void pullRemote(activeRoot.id)}
+            disabled={busy !== null || Boolean(status.operation)}
             aria-label={t('status.pullTip')}
             data-tip={t('status.pullTip')}
             className="flex h-[20px] w-[20px] items-center justify-center rounded-[var(--r-row)] text-muted transition-colors duration-fast hover:bg-hover hover:text-fg disabled:cursor-not-allowed disabled:opacity-40"
@@ -165,15 +164,12 @@ export function StatusBar() {
           </button>
           <button
             onClick={() => void fetchRemote(activeRoot.id)}
-            disabled={busy !== null}
-            className="flex h-[20px] w-[20px] items-center justify-center rounded-[var(--r-row)] text-muted transition-colors duration-fast hover:bg-hover hover:text-fg disabled:opacity-40"
+            disabled={busy !== null || Boolean(status.operation)}
+            aria-label={t('status.fetchTip')}
             data-tip={t('status.fetchTip')}
+            className="flex h-[20px] w-[20px] items-center justify-center rounded-[var(--r-row)] text-muted transition-colors duration-fast hover:bg-hover hover:text-fg disabled:cursor-not-allowed disabled:opacity-40"
           >
-            <Icon
-              name={busy === 'fetch' ? 'spinner' : 'refresh'}
-              size={12}
-              className={busy === 'fetch' ? 'animate-spin' : ''}
-            />
+            <Icon name={busy === 'fetch' ? 'spinner' : 'refresh'} size={12} className={busy === 'fetch' ? 'animate-spin' : ''} />
           </button>
           <button onClick={() => useTabs.getState().openGitGraph(activeRoot.id)} aria-label={t('git.graph.title')} data-tip={t('git.graph.title')}
             className="flex h-[20px] w-[20px] items-center justify-center rounded-[var(--r-row)] text-muted transition-colors duration-fast hover:bg-hover hover:text-fg"><Icon name="git-graph" size={12} /></button>

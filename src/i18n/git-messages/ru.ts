@@ -13,7 +13,7 @@ export const gitRu: GitMessages = {
   'git.settings.mergeLog': 'Включать сообщения объединённых коммитов',
   'git.settings.mergeNoFf': 'Всегда создавать коммит слияния',
   'git.settings.pullRebase': 'Выполнять rebase при pull',
-  'git.settings.autoRefresh': 'Автоматически обновлять состояние Git',
+  'git.settings.autoRefresh': 'Периодически проверять состояние Git',
   'git.settings.backgroundFetch': 'Получать данные удалённых репозиториев в фоне',
   'git.settings.disableSubmoduleRecursion': 'Отключить рекурсивные операции с подмодулями',
   'git.settings.editGlobal': 'Глобальная конфигурация Git',

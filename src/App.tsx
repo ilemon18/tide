@@ -381,7 +381,8 @@ export function App() {
       // The last focused project window owns what startup reopens, including secondary windows after
       // the original main window was closed. Blank windows must not erase the saved project.
       if (useWorkspace.getState().activeRootId) useWorkspace.getState().flushSession()
-      void useGit.getState().refresh()
+      // Focus is a recovery path for missed watcher events; it must ignore the idle-poll opt-out.
+      void useGit.getState().refresh(undefined, false, true)
     }
     window.addEventListener('focus', onFocus)
     return () => window.removeEventListener('focus', onFocus)

@@ -13,7 +13,7 @@ export const gitFr: GitMessages = {
   'git.settings.mergeLog': 'Inclure les messages des commits fusionnés',
   'git.settings.mergeNoFf': 'Toujours créer un commit de fusion',
   'git.settings.pullRebase': 'Rebaser lors du pull',
-  'git.settings.autoRefresh': 'Actualiser automatiquement l’état Git',
+  'git.settings.autoRefresh': 'Vérifier périodiquement l’état Git',
   'git.settings.backgroundFetch': 'Récupérer les dépôts distants en arrière-plan',
   'git.settings.disableSubmoduleRecursion': 'Désactiver les opérations récursives sur les sous-modules',
   'git.settings.editGlobal': 'Configuration Git globale',

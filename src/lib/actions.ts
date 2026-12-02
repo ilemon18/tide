@@ -270,6 +270,16 @@ export async function fetchRemote(root: string): Promise<void> {
   }
 }
 
+/** Fetch, then integrate the upstream only when the branch is behind; never pushes. */
+export async function pullRemote(root: string): Promise<void> {
+  beginGitMetadataTransition(root)
+  try {
+    await useGit.getState().pull(root)
+  } finally {
+    endGitMetadataTransition(root)
+  }
+}
+
 export async function closeWorkspaceDialog(): Promise<void> {
   const dirty = useTabs.getState().tabs.some((t) => t.dirty)
   if (dirty) {

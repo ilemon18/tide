@@ -10,6 +10,9 @@ const { api, workspace, ui, tabs } = vi.hoisted(() => ({
     gitDiscard: vi.fn(),
     gitCommit: vi.fn(),
     gitBranches: vi.fn(),
+    gitFetch: vi.fn(),
+    gitPull: vi.fn(),
+    gitPush: vi.fn(),
     gitUndoCommit: vi.fn(),
     gitStash: vi.fn(),
     gitStashPop: vi.fn(),
@@ -21,6 +24,7 @@ const { api, workspace, ui, tabs } = vi.hoisted(() => ({
   workspace: {
     roots: [{ id: '/repo', name: 'Repo', isGitRepo: true }],
     setGitRepo: vi.fn(() => false),
+    refreshTree: vi.fn(),
   },
   ui: {
     confirm: vi.fn(),
@@ -30,6 +34,7 @@ const { api, workspace, ui, tabs } = vi.hoisted(() => ({
   },
   tabs: {
     tabs: [] as Array<Record<string, unknown>>,
+    groups: [] as Array<Record<string, unknown>>,
     save: vi.fn(),
     onDeleted: vi.fn(),
     refreshFromDisk: vi.fn(),
@@ -47,6 +52,14 @@ vi.mock('./tabs', () => ({
   suspendFileSaves: tabs.suspend,
 }))
 vi.mock('./ui', () => ({ useUi: { getState: () => ui } }))
+vi.mock('./watcher', () => ({
+  beginBranchTransition: vi.fn(),
+  endBranchTransition: vi.fn(),
+  beginGitMetadataTransition: vi.fn(),
+  endGitMetadataTransition: vi.fn(),
+}))
+vi.mock('./blame', () => ({ useBlame: { getState: () => ({ clear: vi.fn() }) } }))
+vi.mock('./fileIndex', () => ({ useFileIndex: { getState: () => ({ invalidate: vi.fn() }) } }))
 vi.mock('../i18n', () => ({ t: (key: string) => key }))
 
 import { useGit, commitIdentity, DEFAULT_GIT_PREFERENCES } from './git'
@@ -83,6 +96,7 @@ beforeEach(() => {
   vi.clearAllMocks()
   useGit.getState().reset()
   workspace.roots = [{ id: '/repo', name: 'Repo', isGitRepo: true }]
+  workspace.refreshTree.mockResolvedValue(undefined)
   ui.confirm.mockResolvedValue(true)
   tabs.tabs = []
   tabs.save.mockReset().mockResolvedValue(true)
@@ -93,6 +107,10 @@ beforeEach(() => {
   api.gitUnstage.mockResolvedValue(undefined)
   api.gitDiscard.mockResolvedValue(undefined)
   api.gitCommit.mockResolvedValue('')
+  api.gitBranches.mockResolvedValue({ current: 'main', detached: false, branches: [] })
+  api.gitFetch.mockResolvedValue('')
+  api.gitPull.mockResolvedValue('')
+  api.gitPush.mockResolvedValue('')
   api.gitStash.mockResolvedValue('')
   api.gitStashPop.mockResolvedValue('')
   api.gitResetAll.mockResolvedValue(undefined)
@@ -350,6 +368,53 @@ it('skips automatic status refresh when disabled but allows explicit refresh', a
   expect(api.gitStatus).not.toHaveBeenCalled()
   await useGit.getState().refresh('/repo', true)
   expect(api.gitStatus).toHaveBeenCalledWith('/repo')
+})
+
+it('refreshes status for local events even while background polling is disabled', async () => {
+  useGit.setState({ preferences: { ...DEFAULT_GIT_PREFERENCES, autoRefresh: false } })
+  await useGit.getState().refresh('/repo', false, true)
+  expect(api.gitStatus).toHaveBeenCalledWith('/repo')
+})
+
+it('schedules local refreshes while background polling is disabled', async () => {
+  vi.useFakeTimers()
+  try {
+    useGit.setState({ preferences: { ...DEFAULT_GIT_PREFERENCES, autoRefresh: false } })
+    useGit.getState().scheduleRefresh('/repo')
+    await vi.advanceTimersByTimeAsync(350)
+    expect(api.gitStatus).toHaveBeenCalledWith('/repo')
+  } finally {
+    vi.useRealTimers()
+  }
+})
+
+it('reruns a queued local refresh after an in-flight read when polling is disabled', async () => {
+  const first = deferred<GitStatus>()
+  api.gitStatus.mockReturnValueOnce(first.promise).mockResolvedValueOnce(status())
+  useGit.setState({ preferences: { ...DEFAULT_GIT_PREFERENCES, autoRefresh: false } })
+  const running = useGit.getState().refresh('/repo', true)
+  await vi.waitFor(() => expect(api.gitStatus).toHaveBeenCalledTimes(1))
+  await useGit.getState().refresh('/repo', false, true)
+  first.resolve(status())
+  await running
+  await vi.waitFor(() => expect(api.gitStatus).toHaveBeenCalledTimes(2))
+})
+
+it('updates ahead and behind after fetch without merging when not behind', async () => {
+  api.gitStatus.mockResolvedValue(status({ behind: 0, ahead: 1 }))
+  await useGit.getState().pull('/repo')
+  expect(api.gitFetch).toHaveBeenCalledWith('/repo')
+  expect(api.gitStatus).toHaveBeenCalledWith('/repo')
+  expect(api.gitBranches).toHaveBeenCalledWith('/repo')
+  expect(api.gitPull).not.toHaveBeenCalled()
+  expect(useGit.getState().statuses['/repo']).toMatchObject({ behind: 0, ahead: 1 })
+})
+
+it('pulls only when the fetched branch is behind', async () => {
+  api.gitStatus.mockResolvedValue(status({ behind: 1 }))
+  await useGit.getState().pull('/repo')
+  expect(api.gitFetch).toHaveBeenCalledWith('/repo')
+  expect(api.gitPull).toHaveBeenCalledWith('/repo', null)
 })
 
 it('reruns one coalesced status read and invalidates branches when the branch changed', async () => {

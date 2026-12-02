@@ -14,12 +14,14 @@ const { setTabName, openChat, openChatInRight, replaceChatTab, closeTab, context
   setTabName: vi.fn(), openChat: vi.fn(), openChatInRight: vi.fn(), replaceChatTab: vi.fn(), closeTab: vi.fn(),
   contextTabs: { activeId: null as string | null, tabs: [] as Array<{ id: string; kind: string; root: string }>, groups: [] as Array<{ activeId: string }> },
   ui: { historyOpen: false, historyEpoch: 0, openHistory: vi.fn(), closeHistory: vi.fn(), toast: vi.fn() },
-  workspace: { activeRootId: '/tmp/project', roots: [{ id: '/tmp/project', lifetime: 1 }], setActiveRoot: vi.fn() },
+  workspace: { activeRootId: '/tmp/project', roots: [{ id: '/tmp/project', lifetime: 1 }] as Array<{ id: string; lifetime: number; isGitRepo?: boolean }>, setActiveRoot: vi.fn() },
 }))
 vi.mock('./tabs', () => ({ useTabs: { getState: () => ({ ...contextTabs, setTabName, openChat, openChatInRight, replaceChatTab, close: closeTab }) } }))
 vi.mock('../lib/agentBridge', () => ({ agentBridge: { onChatDeleted: vi.fn() } }))
 vi.mock('./ui', () => ({ useUi: { getState: () => ui } }))
 vi.mock('./workspace', () => ({ activeRoot: () => workspace.roots.find(root => root.id === workspace.activeRootId), useWorkspace: { getState: () => workspace } }))
+const { scheduleRefresh } = vi.hoisted(() => ({ scheduleRefresh: vi.fn() }))
+vi.mock('./git', () => ({ useGit: { getState: () => ({ scheduleRefresh }) } }))
 import { findPendingPlanAction, findPendingQuestion, useAgent, type AgentChat } from './agent'
 import { agentBridge } from '../lib/agentBridge'
 import { en } from '../i18n/messages/en'
@@ -111,6 +113,22 @@ describe('context attachment flow', () => {
     expect(useAgent.getState().addContext('/tmp/project', [{ ...contextAttachment('large'), text: 'x'.repeat(32769) }])).toBe(false)
     expect(useAgent.getState().chatDrafts[id]).toBe(before)
     expect(api.agentSend).not.toHaveBeenCalled()
+  })
+
+  it('reconciles Git when a turn completes in a repository and skips non-repositories', () => {
+    const running = useAgent.getState().chats['chat-test']
+    useAgent.setState({ chats: { 'chat-test': { ...running, status: 'running', activeRunId: 'run-git', eventSequence: 0 } } })
+    useAgent.getState().applyEvent({ chatId: 'chat-test', runId: 'run-git', sequence: 1,
+      event: { kind: 'done', ok: true, cancelled: false, code: 0 } })
+    expect(scheduleRefresh).toHaveBeenCalledWith('/tmp/project')
+
+    scheduleRefresh.mockClear()
+    workspace.roots = [{ id: '/tmp/project', lifetime: 1, isGitRepo: false }]
+    const next = useAgent.getState().chats['chat-test']
+    useAgent.setState({ chats: { 'chat-test': { ...next, status: 'running', activeRunId: 'run-plain', eventSequence: 0 } } })
+    useAgent.getState().applyEvent({ chatId: 'chat-test', runId: 'run-plain', sequence: 1,
+      event: { kind: 'done', ok: true, cancelled: false, code: 0 } })
+    expect(scheduleRefresh).not.toHaveBeenCalled()
   })
 
   it('keeps snapshots through queue drain and preserves a newer draft', async () => {
@@ -207,7 +225,7 @@ beforeEach(() => {
   ui.historyEpoch = 0
   ui.openHistory.mockImplementation(() => { if (!ui.historyOpen) { ui.historyOpen = true; ui.historyEpoch++ } })
   ui.closeHistory.mockImplementation(() => { if (ui.historyOpen) { ui.historyOpen = false; ui.historyEpoch++ } })
-  workspace.roots = [{ id: '/tmp/project', lifetime: 1 }]
+  workspace.roots = [{ id: '/tmp/project', lifetime: 1, isGitRepo: true }]
   workspace.activeRootId = '/tmp/project'
   workspace.setActiveRoot.mockImplementation(root => { workspace.activeRootId = root })
   openChatInRight.mockImplementation((id, root) => { contextTabs.tabs.push({ id: `chat:${id}`, root, kind: 'chat' }); contextTabs.activeId = `chat:${id}` })

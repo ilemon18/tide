@@ -91,7 +91,8 @@ settings mutations wait for index work and exclude background fetch.
 Git config locks preserve unrelated records. Broadcast changes to refresh window caches, retaining temporary
 identity. Background fetch scheduling/limits belong to GitBackground/memoryBudget; tests guard project opt-outs,
 disabled/busy scheduling and cleanup.
-Auto-refresh disables automatic status scheduling; initial reads and explicit actions still refresh.
+Auto-refresh gates only the idle/fallback status poll; local filesystem, save, terminal, agent-turn and focus
+events always refresh status.
 
 Remotes are repository-scoped CRUD. Config editing prepares the actual Git config path and grants only that
 file to the editor. Remote browsing converts SSH/SCP to HTTP(S), strips credentials/query fragments and

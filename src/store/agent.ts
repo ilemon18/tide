@@ -31,6 +31,7 @@ import { attachmentBytes, isContextAttachment, snapshotAgentDraft, validateAttac
 import { hasAgentDraftContent, insertPasteToken, pasteToken, referencedPasteIds, removePasteToken, stripPasteTokens } from '../lib/agentPaste'
 import { budget } from '../lib/memoryBudget'
 import { enabledCustomModels, findCustomProvider, type CustomModel } from '../lib/customProviders'
+import { useGit } from './git'
 import { useSettings } from './settings'
 import { useTabs } from './tabs'
 import { useUi } from './ui'
@@ -1960,6 +1961,9 @@ export const useAgent = create<AgentStore>((set, get) => {
       }
 
       if (event.kind === 'done') {
+        // Agent writes may finish between watcher batches; reconcile the chat repository on every completion path.
+        const node = useWorkspace.getState().roots.find(item => item.id === chat.root)
+        if (node?.isGitRepo) useGit.getState().scheduleRefresh(chat.root)
         const running = { ...get().running }
         delete running[chatId]
         const status: AgentChatStatus = event.cancelled

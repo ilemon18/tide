@@ -19,7 +19,8 @@ function reconcile(root: string) {
   if (!project?.isGitRepo) return
   const git = useGit.getState()
   git.invalidateBranches(root)
-  void git.refresh(root)
+  // A terminal command is a local event: reconcile even when background polling is disabled.
+  void git.refresh(root, false, true)
 }
 
 /** Enter or a pasted newline was sent to this PTY: its next output burst can change Git state. */

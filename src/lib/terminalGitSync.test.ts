@@ -32,7 +32,7 @@ it('debounces command output into one Git reconciliation and invalidates the bra
   vi.advanceTimersByTime(1)
   expect(invalidateBranches).toHaveBeenCalledWith('/repo')
   expect(refresh).toHaveBeenCalledOnce()
-  expect(refresh).toHaveBeenCalledWith('/repo')
+  expect(refresh).toHaveBeenCalledWith('/repo', false, true)
 })
 
 it('ignores output that was not preceded by a submitted command and skips non-repositories', () => {
