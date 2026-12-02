@@ -54,6 +54,8 @@ pub struct AppState {
     pub git_reads: Mutex<HashMap<String, Arc<crate::commands::git_graph::GitReadJob>>>,
     /// Running agent CLIs, keyed by chat id (one turn per chat)
     pub agent_turns: Mutex<HashMap<String, Arc<AgentTurn>>>,
+    /// The agent's browser window (one at a time); cleared when that window is destroyed.
+    pub browser: crate::browser::BrowserRegistry,
     /// One file watcher per workspace root (removed when its refcount hits zero).
     pub watchers: Mutex<HashMap<PathBuf, WatchHandle>>,
 }

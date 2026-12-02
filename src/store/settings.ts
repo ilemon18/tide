@@ -38,7 +38,7 @@ import previewLimits from '../lib/gitPreviewLimits.json'
 import { normalizeGitPreview } from '../lib/gitPreview'
 import { applyMemoryProfileChange, setMemoryProfile, setGitPreviewLimits } from '../lib/memoryBudget'
 
-export const SETTINGS_SCHEMA_VERSION = 25
+export const SETTINGS_SCHEMA_VERSION = 26
 export const AGENT_COMPOSER_MIN_HEIGHT = 90
 export const AGENT_COMPOSER_MAX_HEIGHT = 480
 
@@ -104,6 +104,7 @@ export const DEFAULT_SETTINGS: Settings = {
   agentDefaultPermissionMode: 'workspace-write',
   customProviders: [],
   agentComposerHeight: AGENT_COMPOSER_MIN_HEIGHT,
+  browserEnabled: false,
   sidebarWidth: 220,
   panelHeight: 240,
   sidebarVisible: true,
@@ -198,6 +199,7 @@ const SHARED_KEYS = [
   'agentDefaultPermissionMode',
   'customProviders',
   'agentComposerHeight',
+  'browserEnabled',
 ] as const satisfies readonly (keyof Settings)[]
 
 /** Compare content, including cloned arrays in native cross-window broadcasts. */
@@ -344,8 +346,9 @@ export function migrateSettings(raw: Settings): Settings {
   next.commitMessageTemplates = normalizeCommitTemplates(raw.commitMessageTemplates)
   const preview = normalizeGitPreview(next.gitDiffPreviewBytes, next.gitDiffPreviewLines)
   next.gitDiffPreviewBytes = preview.bytes; next.gitDiffPreviewLines = preview.lines
-  if (next.gitGraphScope !== 'all' && next.gitGraphScope !== 'current') next.gitGraphScope = DEFAULT_SETTINGS.gitGraphScope
-  // v23 -> v24 adds saved custom providers. The list is user data, so normalize rather than trust
+if (next.gitGraphScope !== 'all' && next.gitGraphScope !== 'current') next.gitGraphScope = DEFAULT_SETTINGS.gitGraphScope
+  // v23 -> v24 adds saved custom providers; v25 -> v26 adds the agent browser window (off by default).
+  // The list is user data, so normalize rather than trust
   // it: bound the count, drop unknown CLIs and keep only absolute http(s) base URLs.
   next.customProviders = normalizeCustomProviders(raw.customProviders)
   next.terminalFontWeight = normalizedFontWeight(next.terminalFontWeight)
@@ -396,6 +399,7 @@ export function migrateSettings(raw: Settings): Settings {
   if (typeof next.tasksEnabled !== 'boolean') next.tasksEnabled = true
   if (typeof next.goLiveEnabled !== 'boolean') next.goLiveEnabled = true
   if (typeof next.agentHistoryEnabled !== 'boolean') next.agentHistoryEnabled = true
+  if (typeof next.browserEnabled !== 'boolean') next.browserEnabled = false
   if (typeof next.activityBarWelcomeVisible !== 'boolean') next.activityBarWelcomeVisible = true
   if (typeof next.activityBarGitVisible !== 'boolean') next.activityBarGitVisible = true
   if (typeof next.activityBarStructureVisible !== 'boolean') next.activityBarStructureVisible = true
@@ -547,6 +551,7 @@ export const useSettings = create<SettingsStore>((set, get) => ({
       patch.tasksEnabled !== undefined ||
       patch.goLiveEnabled !== undefined ||
       patch.agentHistoryEnabled !== undefined ||
+      patch.browserEnabled !== undefined ||
       patch.agentDefaultProvider !== undefined ||
       patch.agentDefaultModel !== undefined ||
       patch.customProviders !== undefined ||

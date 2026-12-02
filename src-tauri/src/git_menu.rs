@@ -62,6 +62,8 @@ pub fn install(app: &AppHandle) -> tauri::Result<()> {
         if let Some(window) = app
             .webview_windows()
             .values()
+            // The agent's browser page is never a Git target: it holds no workspace.
+            .filter(|window| !window.label().starts_with(crate::browser::LABEL_PREFIX))
             .find(|window| window.is_focused().unwrap_or(false))
         {
             let _ = window.emit("git:menu", id.trim_start_matches("tide-git-"));

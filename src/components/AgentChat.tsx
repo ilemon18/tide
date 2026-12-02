@@ -1,6 +1,8 @@
 import { registerCommandHandlers } from '../lib/commandRuntime'
 import { matchesShortcut, useShortcut } from '../lib/useShortcut'
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { listen } from '@tauri-apps/api/event'
+import { api } from '../lib/ipc'
 import { chatTabId, findPendingPlanAction, findPendingQuestion, useAgent } from '../store/agent'
 import { useTabs } from '../store/tabs'
 import { useUi } from '../store/ui'
@@ -8,7 +10,7 @@ import { useWorkspace } from '../store/workspace'
 import type { AgentDraft } from '../lib/agentCommand'
 import { useSettings } from '../store/settings'
 import { useT } from '../i18n'
-import { openSettings } from '../lib/actions'
+import { attachBrowserPage, attachDroppedFile, attachDroppedPath, openSettings } from '../lib/actions'
 import { AgentComposer } from './AgentComposer'
 import { AgentProviderIcon } from './AgentProviderIcon'
 import { AssistantMessage, UserMessage } from './AgentMessage'
@@ -49,6 +51,30 @@ export function AgentChat({ chatId, visible = true }: { chatId: string; visible?
   const providers = useAgent((s) => s.providers)
   const historyEnabled = useSettings((s) => s.agentHistoryEnabled)
   const enabled = useSettings((s) => s.agentEnabled)
+  const browserEnabled = useSettings((s) => s.browserEnabled)
+  // The browser button only appears when the feature is on, so an off setting leaves no dead icon.
+  const [browserOpen, setBrowserOpen] = useState(false)
+  useEffect(() => {
+    if (!browserEnabled) {
+      setBrowserOpen(false)
+      return
+    }
+    let disposed = false
+    const sync = () => {
+      void api.browserState().then((state) => { if (!disposed) setBrowserOpen(state.open) }).catch(() => {})
+    }
+    sync()
+    // The window can be closed or opened from the command palette, so follow its lifecycle events.
+    const unlisten = Promise.all([
+      listen('browser:opened', sync),
+      listen('browser:changed', sync),
+      listen('browser:closed', sync),
+    ]).then((fns) => () => fns.forEach((fn) => fn()))
+    return () => {
+      disposed = true
+      void unlisten.then((off) => off())
+    }
+  }, [browserEnabled])
   const active = useTabs((s) => s.activeId === chatTabId(chatId))
   const focused = active && visible
   useEffect(() => {
@@ -578,7 +604,11 @@ export function AgentChat({ chatId, visible = true }: { chatId: string; visible?
               onMentions={(mentions) => useAgent.getState().setChatDraft(chatId, { mentions })}
               onCommand={(command) => useAgent.getState().setChatDraft(chatId, { command })}
               onSkills={(skills) => useAgent.getState().setChatDraft(chatId, { skills })}
-              onPasteText={(text, from, to) => useAgent.getState().insertPastedText(chatId, text, from, to)}
+onPasteText={(text, from, to) => useAgent.getState().insertPastedText(chatId, text, from, to)}
+              onAttachFile={(file) => attachDroppedFile(chatId, chat.root, file)}
+              onDropFile={(path) => attachDroppedPath(chatId, chat.root, path)}
+              onReadPage={browserEnabled ? () => void attachBrowserPage(chatId) : undefined}
+              readPageEnabled={browserOpen}
               onProvider={(provider) => useAgent.getState().setChatProvider(chatId, provider)}
               onModel={(model) => useAgent.getState().setChatOptions(chatId, { model })}
               onEffort={(effort) => useAgent.getState().setChatOptions(chatId, { effort })}

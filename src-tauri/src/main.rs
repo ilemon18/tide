@@ -5,6 +5,7 @@ mod window_cursor;
 
 mod agent;
 mod agent_providers;
+mod browser;
 mod commands;
 mod error;
 mod git_menu;
@@ -193,6 +194,9 @@ pub(crate) fn open_empty_window(
     let others: Vec<String> = app
         .webview_windows()
         .into_keys()
+        // A browser window has no roots either, but it is not a blank editor window: reusing it
+        // would replace the user's page with a project.
+        .filter(|label| !label.starts_with(browser::LABEL_PREFIX))
         .filter(|label| Some(label.as_str()) != exclude)
         .collect();
     // A window still opening a project (reserved, not granted) is not reusable as blank
@@ -243,7 +247,12 @@ fn window_cycle_key(label: &str) -> (u8, u32, &str) {
 /// ⌘` / Ctrl+`: bring the next Tide window to the front, wrapping after the last one.
 #[tauri::command]
 fn cycle_window(app: tauri::AppHandle, window: tauri::Window) -> Result<(), String> {
-    let mut labels: Vec<String> = app.webview_windows().into_keys().collect();
+    // Cycling is a project-window gesture: the agent's browser window stays out of the rotation.
+    let mut labels: Vec<String> = app
+        .webview_windows()
+        .into_keys()
+        .filter(|label| !label.starts_with(browser::LABEL_PREFIX))
+        .collect();
     labels.sort_by(|a, b| window_cycle_key(a).cmp(&window_cycle_key(b)));
     if labels.is_empty() {
         return Ok(());
@@ -269,7 +278,13 @@ fn handle_second_instance(app: &tauri::AppHandle, argv: Vec<String>) {
 
     let Some(root) = target.roots.first().cloned() else {
         // No path argument: focus the window the user can see; if none is left, open a blank one
-        let windows: Vec<tauri::WebviewWindow> = app.webview_windows().into_values().collect();
+        let windows: Vec<tauri::WebviewWindow> = app
+            .webview_windows()
+            .into_values()
+            // A browser window is not a project window: focusing it would look like Tide opened
+            // the project, and it must never be the fallback "anything visible" pick.
+            .filter(|w| !w.label().starts_with(browser::LABEL_PREFIX))
+            .collect();
         let focus = windows
             .iter()
             .find(|w| w.is_focused().unwrap_or(false))
@@ -348,6 +363,7 @@ fn main() {
             commands::fs::read_image_file,
             commands::fs::stat_file,
             commands::fs::write_text_file,
+            commands::fs::write_binary_file,
             commands::fs::create_entry,
             commands::fs::rename_entry,
             commands::fs::delete_entry,
@@ -497,9 +513,14 @@ fn main() {
             commands::theme::save_open_tabs,
             commands::theme::remember_recent,
             commands::theme::remove_recent,
-            commands::theme::add_favorite_files,
+commands::theme::add_favorite_files,
             commands::theme::remove_favorite_file,
             commands::theme::delete_favorite_file,
+            // agent browser window
+            browser::browser_open,
+            browser::browser_read,
+            browser::browser_close,
+            browser::browser_state,
             // in-app update
             update::app_version,
             update::is_debug_build,
@@ -511,12 +532,14 @@ fn main() {
         ])
         .on_window_event(|window, event| {
             let label = window.label();
+            let is_browser = label.starts_with(browser::LABEL_PREFIX);
             if matches!(
                 event,
                 tauri::WindowEvent::Focused(true)
                     | tauri::WindowEvent::Resized(_)
                     | tauri::WindowEvent::ScaleFactorChanged { .. }
-            ) {
+            ) && !is_browser
+            {
                 window_cursor::install(window.app_handle(), label);
             }
 
@@ -525,6 +548,12 @@ fn main() {
             // Not intercepting this would lose the last edit on Windows when closing right after
             // a settings change.
             if let tauri::WindowEvent::CloseRequested { api, .. } = event {
+                // A browser window owns no frontend state: nothing to flush, so close it at once.
+                // It must not take the "hide on macOS" path either, or its registry entry would
+                // outlive the page the user thinks they closed.
+                if is_browser {
+                    return;
+                }
                 api.prevent_close();
                 let _ = window.emit("app:hidden", ());
                 let app = window.app_handle().clone();
@@ -544,6 +573,12 @@ fn main() {
             // both directory grants and file watchers.
             if matches!(event, tauri::WindowEvent::Destroyed) {
                 let state = window.state::<state::AppState>();
+                if is_browser {
+                    // Forgetting the window is all that is left: it holds no PTYs, tasks or grants.
+                    state.browser.clear(label);
+                    let _ = window.emit("browser:closed", ());
+                    return;
+                }
                 state.live.stop_matching(Some(label), None);
                 state.kill_window_ptys(label);
                 state.kill_window_tasks(label);
@@ -553,6 +588,9 @@ fn main() {
             }
         })
         .setup(|app| {
+            // Expired agent attachments are swept once per launch: no timer, and the cache never
+            // grows across sessions the user never pasted anything in.
+            commands::fs::prune_attachments(app.handle());
             // Sync native appearance from the persisted theme at startup (title bar / lights /
             // scrollbars)
             let settings = commands::theme::read_settings(&app.handle());
@@ -583,14 +621,19 @@ fn main() {
                 state.kill_all_ptys();
                 state.kill_all_tasks();
                 state.kill_all_agent_turns();
+                state.browser.clear_all();
             }
             // Dock icon clicked: only focus a window, no "switch project" prompt
             // (`Reopen` is macOS-only; writing it unconditionally would not compile on
             // Windows / Linux)
             #[cfg(target_os = "macos")]
             tauri::RunEvent::Reopen { .. } => {
-                let windows: Vec<tauri::WebviewWindow> =
-                    app.webview_windows().into_values().collect();
+                // Dock activation brings back the editor, never the agent's browser page.
+                let windows: Vec<tauri::WebviewWindow> = app
+                    .webview_windows()
+                    .into_values()
+                    .filter(|w| !w.label().starts_with(browser::LABEL_PREFIX))
+                    .collect();
                 let target = windows
                     .iter()
                     .find(|w| w.is_focused().unwrap_or(false))

@@ -269,12 +269,19 @@ type AgentStore = {
   chatFocusOrder: Record<string, number>
   markChatFocused: (chatId: string) => void
   addContext: (root: string, attachments: AgentContextAttachment[], intent?: ContextIntent) => boolean
-  /** Insert one immutable clipboard snapshot at the current caret, honoring every attachment limit. */
+/** Insert one immutable clipboard snapshot at the current caret, honoring every attachment limit. */
   insertPastedText: (chatId: string, text: string, from: number, to?: number) => { token: string; text: string } | null
   /** Text edits prune pasted snapshots whose inline placeholder was removed. */
   setComposerText: (chatId: string, text: string) => void
   /** Remove one inline pasted snapshot and its placeholder. */
   removePastedText: (chatId: string, id: string) => void
+  /** Attach a stored attachment by its absolute cache path; the model opens it itself. */
+  attachFile: (chatId: string, path: string, label?: string) => boolean
+  /**
+   * Attach text with no caret position (a page snapshot): unlike `insertPastedText` this adds no
+   * inline token, because the snapshot is not tied to a spot in what the user is typing.
+   */
+  attachContextText: (chatId: string, text: string, label?: string) => boolean
   /** Skill picker source, scanned once per root; missing = not scanned yet */
   skillsByRoot: Record<string, AgentSkillInfo[]>
   skillsLoading: Record<string, boolean>
@@ -1196,6 +1203,46 @@ export const useAgent = create<AgentStore>((set, get) => {
           },
         },
       })
+    },
+    attachFile: (chatId, path, label) => {
+      if (!useSettings.getState().agentEnabled || !path) return false
+      const chat = get().chats[chatId]
+      if (!chat || get().deletingChats[chatId]) return false
+      const previous = get().chatDrafts[chatId] ?? { text: '', mentions: [] }
+      const item: AgentContextAttachment = {
+        id: agentUid('file'), kind: 'file', sourceRoot: chat.root,
+        capturedAt: Date.now(), text: '', label: label || path, path,
+      }
+      const combined = [...(previous.attachments ?? []), item]
+      const error = validateAttachments(chat.root, combined)
+      if (error) {
+        useUi.getState().toast(t(error), 'error')
+        return false
+      }
+      get().setChatDraft(chatId, { attachments: combined })
+      return true
+    },
+    attachContextText: (chatId, text, label) => {
+      if (!useSettings.getState().agentEnabled || !text) return false
+      const chat = get().chats[chatId]
+      if (!chat || get().deletingChats[chatId]) return false
+      const previous = get().chatDrafts[chatId] ?? { text: '', mentions: [] }
+      const item: AgentContextAttachment = {
+        id: agentUid('snapshot'), kind: 'pasted-text', sourceRoot: chat.root,
+        capturedAt: Date.now(), text, label: label || 'Snapshot',
+      }
+      const combined = [...(previous.attachments ?? []), item]
+      const fail = (key: 'agent.context.invalid' | 'agent.context.limit' | 'agent.context.memory') => {
+        useUi.getState().toast(t(key), 'error')
+        return false
+      }
+      const error = validateAttachments(chat.root, combined)
+      if (error) return fail(error)
+      const unsentBytes = Object.values(get().chatDrafts).reduce((sum, draft) => sum + attachmentBytes(draft.attachments), 0) +
+        Object.values(get().queues).flat().reduce((sum, draft) => sum + attachmentBytes(draft.attachments), 0)
+      if (unsentBytes + attachmentBytes([item]) > budget.agentUnsentAttachmentBytes()) return fail('agent.context.memory')
+      get().setChatDraft(chatId, { attachments: combined })
+      return true
     },
     chatDrafts: {},
     queues: {},

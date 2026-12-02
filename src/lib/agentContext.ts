@@ -22,10 +22,16 @@ export function isContextAttachment(value: unknown): value is AgentContextAttach
   if (typeof item.id !== 'string' || !item.id || item.id.length > 128 ||
     typeof item.sourceRoot !== 'string' || !item.sourceRoot ||
     typeof item.capturedAt !== 'number' || !Number.isFinite(item.capturedAt) || item.capturedAt < 0 || item.capturedAt > 8.64e15 ||
-    typeof item.text !== 'string' || !item.text.length ||
+    // A file attachment carries its payload as a path, so empty text is valid for it.
+    (item.kind !== 'file' && (typeof item.text !== 'string' || !item.text.length)) ||
+    (item.kind === 'file' && typeof item.text !== 'string') ||
     typeof item.label !== 'string' || !item.label || item.label.length > 512) return false
   if (item.kind === 'terminal-selection') return item.startupRel === null || relativePath(item.startupRel, true)
   if (item.kind === 'pasted-text') return true
+  // A file attachment is an absolute path in Tide's cache; its text is intentionally empty.
+  if (item.kind === 'file') {
+    return typeof item.path === 'string' && (/^\//.test(item.path) || /^[A-Za-z]:[\\/]/.test(item.path))
+  }
   if (item.kind !== 'editor-selection' || typeof item.unsaved !== 'boolean' ||
     !(item.rel === null || relativePath(item.rel))) return false
   const positions = [item.startLine, item.startColumn, item.endLine, item.endColumn]
@@ -58,8 +64,13 @@ export function serializeAttachments(items: readonly AgentContextAttachment[] = 
       ? `${item.rel ?? item.label}:${item.startLine}:${item.startColumn}-${item.endLine}:${item.endColumn}${item.unsaved ? ' (unsaved snapshot)' : ''}`
       : item.kind === 'terminal-selection'
         ? `${item.label} (startup location: ${item.startupRel === null ? 'unavailable' : item.startupRel || '.'})`
-        : `Pasted text (${lineCount(item.text)} lines)`
-    return `[${location} · ${new Date(item.capturedAt).toISOString()}]
+: item.kind === 'file'
+          ? `${item.path} (attachment)`
+          : `Pasted text (${lineCount(item.text)} lines)`
+    // A file attachment is a path, not a body: emitting an empty line after it reads as a bug to the model.
+    return item.kind === 'file'
+      ? `[${location} · ${new Date(item.capturedAt).toISOString()}]`
+      : `[${location} · ${new Date(item.capturedAt).toISOString()}]
 ${item.text}`
   }).join('\n\n')
 }

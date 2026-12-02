@@ -9,6 +9,7 @@ import { useTerminal } from '../store/terminal'
 import { useBlame } from '../store/blame'
 import { useUi } from '../store/ui'
 import { useSettings } from '../store/settings'
+import { useAgent } from '../store/agent'
 import { useFileIndex } from '../store/fileIndex'
 import {
   beginBranchTransition,
@@ -418,6 +419,114 @@ export function toggleSidebar(): void {
 export function openSettings(section?: SettingsSectionId): void {
   if (section) useUi.getState().setSettingsSection(section)
   useTabs.getState().openSettings()
+}
+
+/**
+ * Open a link in the agent browser instead of Tide's own webview.
+ *
+ * A reply frequently names a page the agent could not read because it needs a login. Opening it in
+ * the dedicated window is the only useful action there: that window keeps the user's session, and
+ * the page can then be read back into the chat.
+ */
+export async function openLinkInBrowser(url: string): Promise<void> {
+  if (!useSettings.getState().browserEnabled) {
+    useUi.getState().toast(t('browser.disabled'), 'info')
+    openSettings('agent')
+    return
+  }
+  try {
+    await api.browserOpen(url)
+  } catch (error) {
+    useUi.getState().toast(errorText(error), 'error')
+  }
+}
+
+/**
+ * Ask for a URL, then show it in the agent's browser window. The window keeps the user's own
+ * login session; reading it back is a separate, explicit step (`readBrowserPage`).
+ */
+export async function openBrowserFlow(): Promise<void> {
+  if (!useSettings.getState().browserEnabled) {
+    openSettings('agent')
+    return
+  }
+  const state = await api.browserState().catch(() => ({ open: false, url: '' }))
+  const input = await useUi.getState().askText({
+    title: t('browser.open.title'),
+    message: t('browser.open.message'),
+    value: state.url,
+    placeholder: 'https://',
+    confirmText: t('browser.open.confirm'),
+  })
+  const url = input?.trim()
+  if (!url) return
+  try {
+    await api.browserOpen(url)
+  } catch (error) {
+    useUi.getState().toast(errorText(error), 'error')
+  }
+}
+
+/**
+ * `.tide/attachments` is gone: the file lives in Tide's cache, so only its name matters.
+ *
+ * The suffix is padded to exactly six characters because the Rust pruner identifies its own files
+ * by this shape before deleting anything; a short random would make the name unrecognisable and the
+ * file immortal.
+ */
+function attachmentName(name: string, type: string): string {
+  const ext = /^image\/(\w+)$/.exec(type)?.[1] ?? (/\.(\w+)$/.exec(name)?.[1] ?? 'png')
+  const stamp = Date.now().toString(36)
+  const random = Math.random().toString(36).slice(2, 8).padEnd(6, '0')
+  return `${stamp}-${random}.${ext.toLowerCase()}`
+}
+
+/**
+ * Store a clipboard image under Tide's cache and attach its path to the draft. The model opens the
+ * path with its own tools, so this works for both CLIs without a protocol change.
+ */
+export async function attachDroppedFile(chatId: string, root: string, file: File): Promise<boolean> {
+  try {
+    const name = attachmentName(file.name, file.type)
+    const bytes = new Uint8Array(await file.arrayBuffer())
+    const stored = await api.writeBinaryFile(root, name, bytes)
+    if (!useAgent.getState().attachFile(chatId, stored.path, file.name || name)) {
+      useUi.getState().toast(t('agent.context.limit'), 'error')
+      return false
+    }
+    return true
+  } catch (error) {
+    useUi.getState().toast(errorText(error), 'error')
+    return false
+  }
+}
+
+/** A file dragged from the OS: attach it in place. The model reads it through its file tools. */
+export function attachDroppedPath(chatId: string, _root: string, path: string): boolean {
+  if (!useAgent.getState().attachFile(chatId, path, basename(path) || path)) {
+    useUi.getState().toast(t('agent.context.limit'), 'error')
+    return false
+  }
+  return true
+}
+/**
+ * Read the current page into `chatId`'s draft as a context attachment.
+ *
+ * A page snapshot has no caret position in the composer, so it stays a plain attachment rather than
+ * an inline paste token: it belongs to the draft, not to a spot in the text.
+ */
+export async function attachBrowserPage(chatId: string): Promise<boolean> {
+  try {
+    const text = await api.browserRead()
+    if (!useAgent.getState().attachContextText(chatId, text)) {
+      useUi.getState().toast(t('agent.context.limit'), 'error')
+      return false
+    }
+    return true
+  } catch (error) {
+    useUi.getState().toast(errorText(error), 'error')
+    return false
+  }
 }
 
 /** Open the appearance menu anchored to the window's bottom-right corner (command palette / shortcut) */

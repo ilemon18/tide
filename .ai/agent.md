@@ -134,7 +134,8 @@ store/agent.ts 同时承载 turns、history、composer 状态，改动前按小�
 
 - `AgentTurnRequest` carries attachments; `agent/mod.rs` validates them before provider setup, authorizes
   roots/paths and serializes metadata/text as quoted JSON. Limits live in `agent/mod.rs` and mirror
-  `src/lib/memoryBudget.ts`; old callers may omit attachments.
+  `src/lib/memoryBudget.ts`; old callers may omit attachments. A page snapshot from the agent browser
+  window arrives through the same attachment path ([browser.md](./browser.md)).
 
 ## Change map
 

@@ -26,6 +26,7 @@ export const COMMANDS: readonly CommandDefinition[] = [
   {id: 'tab.prev', groupKey: 'commands.group.file', titleKey: 'commands.tab.prev', scope: 'app', defaults: ['Mod+Shift+[']},
   {id: 'tab.welcome', groupKey: 'commands.group.file', titleKey: 'commands.tab.welcome', scope: 'app', defaults: []},
   {id: 'agent.ask', groupKey: 'commands.group.agent', titleKey: 'commands.agent.ask', scope: 'app', defaults: ['Mod+Shift+a']},
+  {id: 'browser.open', groupKey: 'commands.group.agent', titleKey: 'commands.browser.open', scope: 'app', defaults: []},
   {id: 'tab.closeOthers', groupKey: 'commands.group.tabs', titleKey: 'commands.tab.closeOthers', scope: 'app', defaults: []},
   {id: 'tab.closeLeft', groupKey: 'commands.group.tabs', titleKey: 'commands.tab.closeLeft', scope: 'app', defaults: []},
   {id: 'tab.closeRight', groupKey: 'commands.group.tabs', titleKey: 'commands.tab.closeRight', scope: 'app', defaults: []},

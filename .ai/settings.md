@@ -65,6 +65,8 @@ and Rust `commands/theme.rs` own defaults, migration and writes. Configuration t
   graph toolbar persists subsequent all/current, order, remote and tag choices globally; selected branch stays
   with that project's graph navigation.
 - Default font sizes are editor 14px, interface 13px and terminal 13px; saved user sizes remain untouched.
+- Schema 26 adds `browserEnabled`, the agent browser window. It defaults off: loading remote pages is a
+  network surface, so it stays an explicit choice and a damaged value repairs to off ([browser.md](./browser.md)).
 - Tests: `settings.test.ts` covers recovery and unknown-field retention; `SettingsView.test.tsx` covers the page.
 
 Font family occupies its own row. Editor and interface sections keep size/weight/italic/preview order;

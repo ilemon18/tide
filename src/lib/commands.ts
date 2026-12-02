@@ -12,6 +12,7 @@ import {
   openAppearanceMenu,
   openSettings,
   openTerminalHere,
+  openBrowserFlow,
   removeRoot,
   toggleSidebar,
   toggleTerminal,
@@ -105,6 +106,7 @@ export function buildCommands(includeUnavailable = false, captureSources = true)
       id: 'agent.ask',
       run: () => void useAgent.getState().newChat(),
     },
+    { id: 'browser.open', run: () => void openBrowserFlow() },
 
     {
       id: 'tab.closeOthers',
@@ -273,6 +275,7 @@ export function commandAvailable(id: string): boolean {
     return Boolean(editorSelections.read(useTabs.getState().activeGroupId)?.attachments.length)
   }
   if (id === 'agent.ask') return useSettings.getState().agentEnabled && Boolean(activeRoot())
+  if (id === 'browser.open') return useSettings.getState().browserEnabled
   if (['editor.find', 'tree.rename', 'tree.delete', 'terminal.clear', 'context.openOrLatest', 'view.search'].includes(id)) {
     return runtimeCommandAvailable(id)
   }

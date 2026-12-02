@@ -15,7 +15,8 @@ vi.mock('../store/git', () => ({
   ),
 }))
 vi.mock('../store/ui', () => ({ useUi: { getState: () => ({}) } }))
-vi.mock('../lib/actions', () => ({ revealInExplorer: vi.fn() }))
+const { openLinkInBrowser } = vi.hoisted(() => ({ openLinkInBrowser: vi.fn() }))
+vi.mock('../lib/actions', () => ({ revealInExplorer: vi.fn(), openLinkInBrowser }))
 vi.mock('../i18n', () => ({ useT: () => (key: string) => key }))
 vi.mock('./AgentMarkdown', () => ({ AgentMarkdown: ({ text, root }: { text: string; root?: string }) => <div data-root={root}>{text}</div> }))
 vi.mock('./AgentTags', () => ({ CommandChip: () => null, SkillChip: () => null }))
@@ -224,6 +225,20 @@ const questionMessage = (multiSelect = false, answer?: string): AgentMessage => 
 const questionView = (message = questionMessage(), running = false, pendingQuestionId: string | null = 'question') => (
   <AssistantMessage chatId="chat" providerLabel="Codex" message={message} running={running} pendingQuestionId={pendingQuestionId} />
 )
+
+it('offers a browser window for a link inside the question text', () => {
+  const message = questionMessage()
+  message.items![0].question = '需要登录才能读取 https://www.workbuddy.cn/space/d/x?ext2=copy_link ，要怎么办？'
+  render(questionView(message))
+  const button = screen.getByRole('button', { name: 'browser.openInWindow' })
+  fireEvent.click(button)
+  expect(openLinkInBrowser).toHaveBeenCalledWith('https://www.workbuddy.cn/space/d/x?ext2=copy_link')
+})
+
+it('omits the browser button when the question names no link', () => {
+  render(questionView())
+  expect(screen.queryByRole('button', { name: 'browser.openInWindow' })).toBeNull()
+})
 
 it('renders question choices as a distinct vertical list without gradients', () => {
   const { container } = render(questionView())

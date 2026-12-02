@@ -143,6 +143,8 @@ pub struct Settings {
     pub custom_providers: Vec<CustomProvider>,
     /// Manual minimum height of the agent composer textarea; long drafts may grow taller
     pub agent_composer_height: u32,
+    /// Agent browser window: loads remote pages so the user's own login can be read into a chat
+    pub browser_enabled: bool,
     pub sidebar_width: u32,
     pub panel_height: u32,
     pub sidebar_visible: bool,
@@ -411,6 +413,7 @@ impl Default for Settings {
             agent_default_permission_mode: "workspace-write".into(),
             custom_providers: Vec::new(),
             agent_composer_height: 90,
+            browser_enabled: false,
             sidebar_width: 220,
             panel_height: 240,
             sidebar_visible: true,

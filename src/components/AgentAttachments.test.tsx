@@ -4,6 +4,7 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 vi.mock('../i18n', () => ({ useT: () => (key: string) => key }))
 vi.mock('./CopyButton', () => ({ CopyButton: ({ text }: { text: string }) => <button data-copy={text}>copy</button> }))
+vi.mock('./FileIcon', () => ({ FileIcon: ({ name }: { name: string }) => <span data-icon={name} /> }))
 import { AgentAttachments } from './AgentAttachments'
 afterEach(cleanup)
 
@@ -33,4 +34,19 @@ it('renders pasted text as a compact line-count chip without its body', () => {
   expect(container.querySelector('details')).toBeNull()
   fireEvent.click(screen.getByRole('button', { name: 'agent.context.remove' }))
   expect(remove).toHaveBeenCalledWith('paste')
+})
+
+it('renders a file attachment by its name, with the full cache path on hover', () => {
+  const remove = vi.fn()
+  const path = '/Users/me/Library/Caches/com.aitify.tide/attachments/abc/shot-6chars.png'
+  const item = { id: 'file', kind: 'file' as const, sourceRoot: '/repo', capturedAt: 10,
+    text: '', label: 'shot.png', path }
+  const { container } = render(<AgentAttachments attachments={[item]} onRemove={remove} />)
+  // The chip stays compact; the full path is still reachable.
+  const chip = screen.getByTitle(path)
+  expect(chip.textContent).toBe('shot.png')
+  // No body to expand: the payload is the path the model opens.
+  expect(container.querySelector('details')).toBeNull()
+  fireEvent.click(screen.getByRole('button', { name: 'agent.context.remove' }))
+  expect(remove).toHaveBeenCalledWith('file')
 })

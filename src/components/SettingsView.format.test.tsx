@@ -24,6 +24,7 @@ vi.mock('../store/settings', async () => {
       terminalFontSize: 13, terminalScrollback: 2000, terminalWebgl: false, agentEnabled: true,
       tasksEnabled: true, goLiveEnabled: true, agentDefaultProvider: '', agentDefaultModel: '', agentDefaultEffort: '',
       agentDefaultPermissionMode: 'workspace-write', agentHistoryEnabled: true, autoUpdate: false,
+      browserEnabled: false,
       activityBarWelcomeVisible: true, activityBarGitVisible: true, activityBarStructureVisible: true,
       patch, setThemeFor: vi.fn(), customProviders: [],
     })),

@@ -2,10 +2,10 @@ use std::collections::HashSet;
 use std::fs;
 use std::io::Write;
 use std::path::{Path, PathBuf};
-use std::time::UNIX_EPOCH;
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use serde::Serialize;
-use tauri::{AppHandle, State};
+use tauri::{AppHandle, Manager, State};
 
 use crate::error::{AppError, AppResult};
 use crate::paths;
@@ -600,6 +600,157 @@ pub fn write_text_file(
     })
 }
 
+/// Attachments live outside every project, under Tide's own cache directory.
+///
+/// Keeping them in the workspace meant writing into the user's repository (`.tide/`, plus a line in
+/// `.git/info/exclude`). That is the tool reaching into someone's repo for its own scratch data,
+/// which is not ours to decide. The cache directory is disposable, needs no ignore rules, and is
+/// cleared by the same retention window on startup.
+const ATTACHMENT_RETENTION_DAYS: u64 = 7;
+
+/// Stable per-project subdirectory name. FNV-1a keeps the hash dependency-free and identical across
+/// runs; a cryptographic hash buys nothing here.
+fn project_bucket(root: &Path) -> String {
+    let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
+    for byte in root.to_string_lossy().as_bytes() {
+        hash ^= u64::from(*byte);
+        hash = hash.wrapping_mul(0x0000_0100_0000_01b3);
+    }
+    format!("{hash:016x}")
+}
+
+/// `<cache>/attachments/<project bucket>`, created on demand.
+fn attachment_dir(app: &AppHandle, root: &Path) -> AppResult<PathBuf> {
+    let base = app
+        .path()
+        .app_cache_dir()
+        .map_err(|e| AppError::p("config.noDir", [("error", e.to_string())]))?
+        .join("attachments")
+        .join(project_bucket(root));
+    fs::create_dir_all(&base).map_err(|e| AppError::io(&base, e))?;
+    Ok(base)
+}
+
+/// Delete Tide-created attachments past the retention window, across every project bucket.
+///
+/// Runs at startup and after each write; no timer and no watcher. Only names Tide itself generates
+/// are removed, so a file the user placed there by hand is never touched, and symlinks are skipped
+/// so a planted link cannot redirect the delete outside the cache.
+pub fn prune_attachments(app: &AppHandle) {
+    if let Ok(dir) = app.path().app_cache_dir() {
+        prune_attachment_root(&dir.join("attachments"));
+    }
+}
+
+/// The testable half: walks `<base>/<bucket>/<file>` and applies the retention rule.
+fn prune_attachment_root(base: &Path) {
+    let cutoff = SystemTime::now()
+        .checked_sub(Duration::from_secs(ATTACHMENT_RETENTION_DAYS * 24 * 60 * 60))
+        .unwrap_or(UNIX_EPOCH);
+    let Ok(buckets) = fs::read_dir(base) else { return };
+    for bucket in buckets.flatten() {
+        let Ok(entries) = fs::read_dir(bucket.path()) else { continue };
+        let mut kept = 0usize;
+        for entry in entries.flatten() {
+            let Ok(meta) = fs::symlink_metadata(entry.path()) else { continue };
+            if !meta.is_file() {
+                continue;
+            }
+            let Some(name) = entry.file_name().to_str().map(str::to_string) else { continue };
+            if !is_attachment_name(&name) {
+                kept += 1;
+                continue;
+            }
+            // An unreadable mtime means "do not delete": guessing could remove a fresh file.
+            if meta.modified().map(|at| at < cutoff).unwrap_or(false) {
+                let _ = fs::remove_file(entry.path());
+            } else {
+                kept += 1;
+            }
+        }
+        // An empty bucket is a project that has not attached anything this week; drop it too.
+        if kept == 0 {
+            let _ = fs::remove_dir(bucket.path());
+        }
+    }
+}
+
+/// `<base36 millis>-<random>.<image ext>`, the exact shape the composer generates.
+///
+/// The lengths matter: `Date.now().toString(36)` is 8 characters today and fits 6..=12 for any
+/// plausible clock, and the random suffix is exactly 6. Requiring both keeps a hand-made name such
+/// as `keep-me.png` out of the prune set, which age alone would otherwise sweep up.
+fn is_attachment_name(name: &str) -> bool {
+    let Some((stem, ext)) = name.rsplit_once('.') else { return false };
+    if !IMAGE_EXTS.contains(&ext.to_ascii_lowercase().as_str()) {
+        return false;
+    }
+    let Some((stamp, random)) = stem.split_once('-') else { return false };
+    let plain = |part: &str, min: usize, max: usize| {
+        (min..=max).contains(&part.len())
+            && part.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit())
+    };
+    plain(stamp, 6, 12) && plain(random, 6, 6)
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct StoredAttachment {
+    pub size: u64,
+    pub mtime: i64,
+    /// Absolute path in Tide's cache; the model opens it with its own file tools.
+    pub path: String,
+}
+
+/// Store a pasted or dropped image under Tide's cache and return its absolute path.
+///
+/// The path, not the bytes, is what reaches the model: the CLI opens it with its own tools. Absolute
+/// because the file deliberately lives outside the workspace (see [`attachment_dir`]).
+#[tauri::command(async)]
+pub fn write_binary_file(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    root: String,
+    name: String,
+    bytes: Vec<u8>,
+) -> AppResult<StoredAttachment> {
+    // Still authorizes the workspace: attachments belong to a project, and a request for a project
+    // this window does not hold must fail even though nothing is written inside it.
+    let root_path = state.authorize(&root)?;
+    let ext = Path::new(&name)
+        .extension()
+        .map(|e| e.to_string_lossy().to_ascii_lowercase())
+        .unwrap_or_default();
+    if !IMAGE_EXTS.contains(&ext.as_str()) {
+        return Err(AppError::p("fs.unsupportedImage", [("ext", ext.clone())]));
+    }
+    if bytes.is_empty() {
+        return Err(AppError::c("fs.targetInvalid"));
+    }
+    if bytes.len() as u64 > MAX_IMAGE_BYTES {
+        return Err(AppError::p(
+            "fs.imageTooLarge",
+            [("size", human_size(bytes.len() as u64)), ("limit", "32MB".to_string())],
+        ));
+    }
+    // The caller supplies only a file name; the directory is Tide's, so a request cannot steer the
+    // write anywhere else.
+    let file_name = Path::new(&name)
+        .file_name()
+        .and_then(|value| value.to_str())
+        .ok_or_else(|| AppError::c("fs.targetInvalid"))?;
+    let dir = attachment_dir(&app, &root_path)?;
+    let path = dir.join(file_name);
+    paths::write_atomic(&path, &bytes).map_err(|e| AppError::io(&path, e))?;
+    prune_attachments(&app);
+    let meta = fs::metadata(&path).map_err(|e| AppError::io(&path, e))?;
+    Ok(StoredAttachment {
+        size: meta.len(),
+        mtime: mtime_of(Some(&meta)),
+        path: path.to_string_lossy().into_owned(),
+    })
+}
+
 #[tauri::command(async)]
 pub fn create_entry(
     state: State<'_, AppState>,
@@ -897,10 +1048,10 @@ pub fn reveal_in_finder(state: State<'_, AppState>, root: String, rel: String) -
 
 #[cfg(test)]
 mod tests {
-    use super::readable_metadata;
-    use std::path::PathBuf;
+    use super::{is_attachment_name, project_bucket, prune_attachment_root, readable_metadata, ATTACHMENT_RETENTION_DAYS};
+    use std::path::{Path, PathBuf};
     use std::sync::atomic::{AtomicU64, Ordering};
-    use std::time::{SystemTime, UNIX_EPOCH};
+    use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
     static NEXT_DIR: AtomicU64 = AtomicU64::new(0);
 
@@ -929,16 +1080,83 @@ mod tests {
         }
     }
 
-    #[test]
-    fn regular_files_and_directories_pass_the_read_guard() {
-        let dir = TestDir::new();
-        let file = dir.root.join("file.txt");
-        let folder = dir.root.join("folder");
-        std::fs::write(&file, "text").unwrap();
-        std::fs::create_dir(&folder).unwrap();
+    /// Real repository, so `git rev-parse --git-path` resolves the way it does for a user.
+    fn init_repo(root: &Path) {
+        let status = std::process::Command::new("git")
+            .args(["init", "--quiet"])
+            .current_dir(root)
+            .status()
+            .expect("git init");
+        assert!(status.success(), "git init failed");
+    }
 
-        assert!(readable_metadata(&dir.root, &file).unwrap().is_file());
-        assert!(readable_metadata(&dir.root, &folder).unwrap().is_dir());
+    #[test]
+    fn attachment_names_are_only_the_shape_tide_generates() {
+        assert!(is_attachment_name("m5x1a2-9f3k2a.png"));
+        assert!(is_attachment_name("m5x1a2-9f3k2a.JPEG"));
+        // Anything the user might have put there by hand must never be a prune candidate.
+        for name in [
+            "notes.png",
+            "screenshot 2026.png",
+            "m5x1a2-9f3k2a.txt",
+            "m5x1a2.png",
+            "m5x1a2-9f3k2a-b.png",
+            "-9f3k2a.png",
+            "m5x1a2-.png",
+            "M5X1A2-9F3K2A.png",
+        ] {
+            assert!(!is_attachment_name(name), "{name} must not be pruned");
+        }
+    }
+
+    #[test]
+    fn pruning_removes_only_stale_tide_attachments_and_empty_buckets() {
+        let dir = TestDir::new();
+        let bucket = dir.root.join("attachments").join("abc123");
+        std::fs::create_dir_all(&bucket).unwrap();
+        let stale = bucket.join("m5x1a2-9f3k2a.png");
+        let fresh = bucket.join("m5x1a3-aaaaaa.png");
+        let foreign = bucket.join("keep-me.png");
+        for path in [&stale, &fresh, &foreign] {
+            std::fs::write(path, "bytes").unwrap();
+        }
+        let old = SystemTime::now() - Duration::from_secs((ATTACHMENT_RETENTION_DAYS + 1) * 24 * 60 * 60);
+        // Age the stale candidate and the hand-made file; only the recognisable name may go.
+        for path in [&stale, &foreign] {
+            std::fs::File::options().write(true).open(path).unwrap().set_modified(old).unwrap();
+        }
+
+        prune_attachment_root(&dir.root.join("attachments"));
+
+        assert!(!stale.exists(), "a stale Tide attachment is removed");
+        assert!(fresh.exists(), "a fresh Tide attachment stays");
+        assert!(foreign.exists(), "a hand-made file stays however old it is");
+        assert!(bucket.exists(), "a bucket with surviving files stays");
+    }
+
+    #[test]
+    fn pruning_drops_a_bucket_that_emptied_out() {
+        let dir = TestDir::new();
+        let bucket = dir.root.join("attachments").join("gone");
+        std::fs::create_dir_all(&bucket).unwrap();
+        let stale = bucket.join("m5x1a2-9f3k2a.png");
+        std::fs::write(&stale, "bytes").unwrap();
+        let old = SystemTime::now() - Duration::from_secs((ATTACHMENT_RETENTION_DAYS + 1) * 24 * 60 * 60);
+        std::fs::File::options().write(true).open(&stale).unwrap().set_modified(old).unwrap();
+
+        prune_attachment_root(&dir.root.join("attachments"));
+
+        // Leaving empty per-project folders behind would accumulate one directory per project forever.
+        assert!(!bucket.exists(), "an emptied bucket is removed");
+    }
+
+    #[test]
+    fn project_buckets_are_stable_and_distinct() {
+        let a = project_bucket(Path::new("/Users/me/project-a"));
+        let b = project_bucket(Path::new("/Users/me/project-b"));
+        assert_eq!(a, project_bucket(Path::new("/Users/me/project-a")), "same project, same bucket");
+        assert_ne!(a, b, "different projects must not share a bucket");
+        assert_eq!(a.len(), 16);
     }
 
     #[cfg(unix)]

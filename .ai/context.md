@@ -1,8 +1,6 @@
 # Tide — AI Context
 
-Follow AGENTS.md.
-
-UI `src/`; Rust `src-tauri/`; IPC `src/lib/ipc.ts`; limits `src/lib/memoryBudget.ts`.
+Follow AGENTS.md. UI `src/`; Rust `src-tauri/`; IPC `src/lib/ipc.ts`; limits `src/lib/memoryBudget.ts`.
 Generators own output.
 
 <!-- BEGIN GENERATED ROUTES -->
@@ -11,6 +9,7 @@ Generators own output.
 | [agent-composer.md](./agent-composer.md) | Input, mentions, questions and plans |
 | [agent-storage.md](./agent-storage.md) | History, paging and persistence |
 | [agent.md](./agent.md) | Providers, turns, events and reply UI |
+| [browser.md](./browser.md) | Remote pages, snapshots |
 | [checks.md](./checks.md) | Guards and documentation contracts |
 | [configuration.md](./configuration.md) | Configuration transfer and scheduled backups |
 | [editor.md](./editor.md) | Tabs, files, CodeMirror and formatting |
@@ -34,10 +33,8 @@ Generators own output.
 ## Shared contracts
 
 - IPC: use `api.*`, never `invoke`; DTOs match.
-- Paths: `(root, rel)`; authorize/canonicalize roots, prefix-check, reject traversal/symlink escapes;
-  preserve Windows verbatim paths.
+- Paths: `(root, rel)`; authorize/canonicalize, prefix-check, reject traversal/symlink escapes.
 - Writes: flush/rename sibling temps atomically.
-- Errors: `AppResult<T>` with `AppError::c` / `p`; never `unwrap()` user input.
-- Rust reaps PTYs, turns, process groups, grants and watchers.
-
-- Cursors: actions=pointer, text=text, disabled=not-allowed; retain hints; center icons/text.
+- Errors: `AppResult<T>` with `AppError::c` / `p`; never `unwrap()` input.
+- Rust reaps PTYs, turns, process groups, grants, watchers, browser windows.
+- Cursors: pointer / text / not-allowed; retain hints; center icons/text.

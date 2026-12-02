@@ -17,6 +17,11 @@ export function fixtureBudgetError(name, bundleBytes) {
 /** Paths that exercise precise routing, including one legitimate cross-domain change. */
 export const ROUTING_FIXTURES = Object.freeze([
   {
+    name: 'Agent browser window',
+    paths: ['src-tauri/src/browser.rs'],
+    expected: ['browser.md'],
+  },
+  {
     name: 'Agent composer',
     paths: ['src/components/AgentComposer.tsx'],
     expected: ['agent-composer.md'],

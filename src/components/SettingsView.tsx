@@ -670,6 +670,13 @@ export function SettingsView() {
               onChange={(value) => set('agentHistoryEnabled', value)}
             />
           </Row>
+          <Row label={t('settings.agent.browser')} hint={t('settings.agent.browserHint')}>
+            <Toggle
+              ariaLabel={t('settings.agent.browser')}
+              value={settings.browserEnabled}
+              onChange={(value) => set('browserEnabled', value)}
+            />
+          </Row>
         </Card>
 
         <AgentProvidersSettings />

@@ -65,13 +65,20 @@ type Props = {
   autoFocusKey?: number | string
   /** Chats keep the agent that started them: hide the picker there */
   showAgentPicker?: boolean
+  /** Pull the agent browser's current page into this draft; absent = the browser is unavailable */
+  onReadPage?: () => void
+  /** A page is ready to read (window open and not empty) */
+  readPageEnabled?: boolean
   onDraft: (text: string) => void
   onMentions: (mentions: AgentMention[]) => void
   onCommand: (command: AgentPromptCommandId | undefined) => void
   onSkills: (skills: AgentSkillRef[]) => void
-  /** Capture a clipboard snapshot at the caret; null inserts the plain-text paste. */
+/** Capture a clipboard snapshot at the caret; null inserts the plain-text paste. */
   onPasteText?: (text: string, from: number, to: number) => { token: string; text: string } | null
   onRemovePastedText?: (id: string) => void
+  /** A pasted image or dropped file: stored outside the draft, so it never enters the editor text. */
+  onAttachFile?: (file: File) => Promise<boolean>
+  onDropFile?: (path: string) => boolean | Promise<boolean>
   onProvider: (id: string) => void
   onModel: (id: string) => void
   onEffort: (id: string) => void
@@ -155,12 +162,16 @@ export function AgentComposer({
   blocked,
   autoFocusKey,
   showAgentPicker = true,
+  onReadPage,
+  readPageEnabled = false,
   onDraft,
   onMentions,
   onCommand,
   onSkills,
   onPasteText,
   onRemovePastedText,
+  onAttachFile,
+  onDropFile,
   onProvider,
   onModel,
   onEffort,
@@ -605,13 +616,15 @@ export function AgentComposer({
           value={draft}
           attachments={attachments}
           disabled={disabled}
-          placeholder={placeholderText}
+placeholder={placeholderText}
           minHeight={effectiveComposerHeight}
           maxHeight={maxComposerHeight}
           autoFocusKey={autoFocusKey}
           onChange={handleEditorChange}
           onSelection={handleEditorSelection}
           onPasteText={handlePasteText}
+          onAttachFile={onAttachFile}
+          onDropFile={onDropFile}
           onRemovePastedText={onRemovePastedText ?? onRemoveAttachment ?? (() => {})}
           onKeyDown={handleEditorKeyDown}
           onCompositionStart={() => { composingRef.current = true; setTrigger(null) }}
@@ -655,6 +668,18 @@ export function AgentComposer({
         </div>
         <div className="ml-auto flex shrink-0 items-center gap-1">
           {contextUsage}
+          {onReadPage ? (
+            <button
+              type="button"
+              onClick={onReadPage}
+              disabled={!readPageEnabled || running || disabled}
+              data-tip={t('browser.readHint')}
+              aria-label={t('browser.read')}
+              className="flex h-7 w-7 shrink-0 items-center justify-center rounded-[var(--r-control)] border border-line-soft text-muted transition-colors duration-fast hover:border-line hover:bg-hover hover:text-fg disabled:cursor-not-allowed disabled:opacity-35"
+            >
+              <Icon name="external" size={14} />
+            </button>
+          ) : null}
           {running ? (
             <button
               type="button"

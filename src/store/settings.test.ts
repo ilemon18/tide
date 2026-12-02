@@ -529,6 +529,31 @@ describe('Agent history preference', () => {
   })
 })
 
+describe('Agent browser preference', () => {
+  it('stays off for older settings instead of turning a network surface on', async () => {
+    expect(useSettings.getState().browserEnabled).toBe(false)
+    const { browserEnabled: _omitted, ...legacy } = DEFAULT_SETTINGS
+    vi.mocked(api.loadSettings).mockResolvedValue({ ...legacy, schemaVersion: 24 } as Settings)
+    await useSettings.getState().load()
+    expect(useSettings.getState().browserEnabled).toBe(false)
+    expect(useSettings.getState().schemaVersion).toBe(SETTINGS_SCHEMA_VERSION)
+  })
+
+  it('repairs a damaged value to off and keeps an explicit on', async () => {
+    vi.mocked(api.loadSettings).mockResolvedValue(
+      { ...DEFAULT_SETTINGS, browserEnabled: 'yes' } as unknown as Settings,
+    )
+    await useSettings.getState().load()
+    expect(useSettings.getState().browserEnabled).toBe(false)
+
+    useSettings.getState().patch({ browserEnabled: true })
+    await vi.advanceTimersByTimeAsync(400)
+    expect(api.saveSettings).toHaveBeenCalledWith(expect.objectContaining({ browserEnabled: true }))
+    useSettings.getState().applyExternal({ ...DEFAULT_SETTINGS, browserEnabled: true })
+    expect(useSettings.getState().browserEnabled).toBe(true)
+  })
+})
+
 describe('Agent settings migration', () => {
   it.each([
     { saved: undefined, expected: 90 },

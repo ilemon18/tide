@@ -4,6 +4,7 @@ import remarkGfm from 'remark-gfm'
 import { useT } from '../i18n'
 import { useTabs } from '../store/tabs'
 import { resolveAgentFileLink } from '../lib/agentLinks'
+import { openLinkInBrowser } from '../lib/actions'
 import { CopyButton } from './CopyButton'
 
 const plugins = [remarkGfm]
@@ -33,13 +34,20 @@ export function AgentMarkdown({ text, root = '' }: { text: string; root?: string
   const components = useMemo<Components>(() => ({
     a: ({ href, children, title }) => {
       const file = resolveAgentFileLink(root, href ?? '')
+      // A reply often names the page the agent could not read. Clicking it must open the agent
+      // browser (where the user's session lives), never navigate Tide's own webview.
+      const web = !file && /^https?:\/\//i.test(href ?? '') ? (href as string) : null
       return <a
         href={href}
-        title={title ?? (file ? file.rel : undefined)}
+        title={title ?? (file ? file.rel : web ? web : undefined)}
         draggable={false}
         className="cursor-pointer text-blue-500 underline decoration-1 underline-offset-2 hover:text-blue-400 focus-visible:outline focus-visible:outline-1"
         onClick={event => {
           event.preventDefault()
+          if (web) {
+            void openLinkInBrowser(web)
+            return
+          }
           if (!file) return
           const tabs = useTabs.getState()
           if (file.line) void tabs.openAt(root, file.rel, file.line, file.col ?? 1)

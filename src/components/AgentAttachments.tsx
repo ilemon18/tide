@@ -2,6 +2,7 @@ import type { AgentContextAttachment } from '../lib/ipc'
 import { pastedTextLineCount } from '../lib/agentContext'
 import { useT } from '../i18n'
 import { CopyButton } from './CopyButton'
+import { FileIcon } from './FileIcon'
 import { Icon } from './Icon'
 
 export function AgentAttachments({ attachments = [], onRemove }: {
@@ -13,6 +14,12 @@ export function AgentAttachments({ attachments = [], onRemove }: {
   return (
     <div className="flex max-h-[220px] min-w-0 flex-col gap-1 overflow-y-auto" aria-label={t('agent.context.attachments')}>
       {attachments.map(item => {
+        const remove = onRemove ? (
+          <button type="button" onClick={() => onRemove(item.id)} aria-label={t('agent.context.remove')}
+            className="flex h-4 w-4 shrink-0 items-center justify-center rounded-[3px] text-muted/70 hover:bg-hover hover:text-fg">
+            <Icon name="close" size={10} />
+          </button>
+        ) : null
         if (item.kind === 'pasted-text') {
           return (
             <div key={item.id} className="flex min-w-0 items-center gap-1 rounded-[var(--r-row)] border border-line-soft bg-panel-alt px-2 py-1 text-xs">
@@ -20,12 +27,19 @@ export function AgentAttachments({ attachments = [], onRemove }: {
               <span className="min-w-0 flex-1 truncate text-fg/80">
                 {t('agent.context.pastedText', { count: pastedTextLineCount(item.text) })}
               </span>
-              {onRemove ? (
-                <button type="button" onClick={() => onRemove(item.id)} aria-label={t('agent.context.remove')}
-                  className="flex h-4 w-4 shrink-0 items-center justify-center rounded-[3px] text-muted/70 hover:bg-hover hover:text-fg">
-                  <Icon name="close" size={10} />
-                </button>
-              ) : null}
+              {remove}
+            </div>
+          )
+        }
+        // A file attachment holds an absolute cache path, not text: show what the model will open.
+        if (item.kind === 'file') {
+          return (
+            <div key={item.id} className="flex min-w-0 items-center gap-1 rounded-[var(--r-row)] border border-line-soft bg-panel-alt px-2 py-1 text-xs">
+              <FileIcon name={item.path} size={13} />
+              <span className="min-w-0 flex-1 truncate font-mono text-[11px] text-fg/80" title={item.path}>
+                {item.label && item.label !== item.path ? item.label : item.path.split('/').pop()}
+              </span>
+              {remove}
             </div>
           )
         }

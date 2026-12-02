@@ -10,6 +10,7 @@ scope:
   - src-tauri/src/agent/question.rs
   - src-tauri/src/agent/skills.rs
   - src-tauri/src/commands/agent.rs
+  - src-tauri/src/commands/fs.rs
   - src/lib/agentContext*.ts
   - src/lib/agentPaste*.ts
   - src/components/AgentInlineText*.tsx
@@ -62,6 +63,18 @@ persistence follows [agent-storage.md](./agent-storage.md).
 - Sends atomically append messages, start running and consume the draft before awaits; failures restore the
   original only if its replacement is untouched and the run still owns the chat. Edits, queues and
   reset/close invalidate recovery.
+- Attachments arrive three ways: a selection, a long paste, or a **file**. A pasted image is written to
+  Tide's own cache (`write_binary_file`, images only) and attached as `kind: "file"` with an empty body —
+  the model opens the absolute path itself, so no image bytes cross the prompt. A dropped path is attached
+  in place; a non-image clipboard file stays native.
+- Attachments deliberately live **outside** the workspace, under
+  `<app cache>/attachments/<project bucket>/`. Writing them into the project meant editing the user's
+  repository (a `.tide/` folder plus a line in `.git/info/exclude`), which is not the tool's call to make.
+  The bucket is a stable FNV-1a hash of the root, so projects do not mix.
+- Retention is 7 days, swept once at startup and after each write: no timer, no watcher. Only names
+  matching `<base36 millis>-<6 random>.<image ext>` are deleted, so a hand-placed file survives however old
+  it is, and an emptied project bucket is removed with it. A file attachment therefore skips the workspace
+  containment check and is validated as an existing absolute path instead.
 
 ## Questions and plans
 

@@ -79,6 +79,13 @@ verification.
   current-file-first ordering and menu enablement. `DiffView.test.tsx` guards direct worktree editing,
   staged/dirty lockouts, the unsaved marker and worktree save with diff-epoch refresh.
   `Dialogs.test.tsx` guards the three-way unsaved choice.
+- Native `browser.rs` tests guard the URL allow-list, character-boundary truncation, frame labelling and
+  the collector's token. `AgentComposer.test.tsx` guards the read-page button's placement, enablement and
+  absence without a handler ([browser.md](./browser.md)).
+- `agent/mod.rs` guards that a `file` attachment needs a real in-workspace path, carries no inline text and
+  tells the model to open it. `AgentComposer.test.tsx` guards that a pasted image takes the attachment path
+  while a non-image clipboard file stays native; `AgentAttachments.test.tsx` guards the path-only chip
+  ([agent-composer.md](./agent-composer.md)).
 - `Picker.test.tsx` guards outside-click dismissal inside event-blocking modals, trigger toggles and virtual
   lists. `gitPreview.test.ts` guards UTF-8/line limits and developer defaults. `gitActions.test.ts` and
   `GitActionsDialog.test.tsx` guard single-confirm quiet execution and an editor without run history. Native

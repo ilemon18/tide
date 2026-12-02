@@ -3,8 +3,9 @@ import React from 'react'
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 
-const { openFile, openAt } = vi.hoisted(() => ({ openFile: vi.fn(), openAt: vi.fn() }))
+const { openFile, openAt, openLinkInBrowser } = vi.hoisted(() => ({ openFile: vi.fn(), openAt: vi.fn(), openLinkInBrowser: vi.fn() }))
 vi.mock('../store/tabs', () => ({ useTabs: { getState: () => ({ openFile, openAt }) } }))
+vi.mock('../lib/actions', () => ({ openLinkInBrowser }))
 vi.mock('../i18n', () => ({ useT: () => (key: string) => key }))
 vi.mock('./CopyButton', () => ({ CopyButton: ({ text }: { text: string }) => <button data-copy={text}>Copy</button> }))
 import { AgentMarkdown } from './AgentMarkdown'
@@ -62,4 +63,14 @@ it('renders incomplete fences and links safely as streamed text grows', () => {
   rerender(<AgentMarkdown root="/repo" text={'```ts\nconst value = 1\n```\n\n[File](src/main.ts)'} />)
   fireEvent.click(screen.getByRole('link', { name: 'File' }))
   expect(openFile).toHaveBeenCalledWith('/repo', 'src/main.ts')
+})
+
+it('routes an http link to the agent browser instead of navigating Tide', () => {
+  render(<AgentMarkdown text={'Read https://www.workbuddy.cn/space/d/x for the design.'} />)
+  const link = screen.getByRole('link')
+  fireEvent.click(link)
+  expect(openLinkInBrowser).toHaveBeenCalledWith('https://www.workbuddy.cn/space/d/x')
+  // Never fall back to opening a file or moving the editor webview.
+  expect(openFile).not.toHaveBeenCalled()
+  expect(openAt).not.toHaveBeenCalled()
 })

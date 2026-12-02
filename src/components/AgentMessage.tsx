@@ -7,7 +7,7 @@ import type { AgentItem, AgentMessage as Message } from '../store/agent'
 import type { AgentMention, AgentPlanAction } from '../lib/ipc'
 import { useTabs } from '../store/tabs'
 import { useAgent } from '../store/agent'
-import { revealInExplorer } from '../lib/actions'
+import { openLinkInBrowser, revealInExplorer } from '../lib/actions'
 import { basename } from '../lib/paths'
 import { useT } from '../i18n'
 import { AgentStreamText } from './AgentStreamText'
@@ -224,6 +224,9 @@ function QuestionCard({
   const active = pendingQuestionId === item.id
   const ready = !running && item.complete !== false
   const locked = answered || submitting || !active || !ready
+  // The agent often answers "this page needs a login" with the link in the question body. Offering
+  // the window right here saves copying that URL into the palette just to sign in.
+  const link: string | null = /https?:\/\/[^\s)>\]]+/i.exec(item.question ?? '')?.[0] ?? null
   const answerParts = multi
     ? [...selected, custom.trim()].filter(Boolean)
     : [custom.trim() || selected[0]].filter(Boolean)
@@ -266,6 +269,16 @@ function QuestionCard({
           <div className="whitespace-pre-wrap break-words text-sm leading-relaxed text-fg/90">
             {item.question}
           </div>
+          {link ? (
+            <button
+              type="button"
+              onClick={() => void openLinkInBrowser(link)}
+              className="mt-0.5 flex w-fit items-center gap-1.5 rounded-[4px] border border-line-soft bg-panel px-2 py-1 text-2xs text-fg/80 transition-colors duration-fast hover:border-line hover:bg-hover hover:text-fg"
+            >
+              <Icon name="external" size={11} />
+              {t('browser.openInWindow')}
+            </button>
+          ) : null}
         </div>
         {multi && ready ? (
           <span className="shrink-0 text-2xs text-muted">

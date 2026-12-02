@@ -32,6 +32,8 @@ const ALLOW_FILES = new Set([
   'src/components/AgentStreamText.test.tsx',
   'src/lib/agentEvents.test.ts',
   'src/store/agent.test.ts',
+  // A Chinese question carrying a link exercises the browser-window affordance.
+  'src/components/AgentMessage.test.tsx',
 ])
 
 const CJK = /[\u4e00-\u9fff]/

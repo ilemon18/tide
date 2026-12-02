@@ -13,3 +13,5 @@ website
 !/.claude/skills/release/
 !/.codex/skills/release/
 !/.agents/skills/release
+# Local agent-tool workspace (plan scratch), not part of the project
+.zcode/

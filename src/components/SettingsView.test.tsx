@@ -16,6 +16,7 @@ lightweightMode: false, locale: 'en', appearance: 'light', themeLight: 'tide', t
     goLiveEnabled: true,
     agentDefaultProvider: '', agentDefaultModel: '', agentDefaultEffort: '',
     agentDefaultPermissionMode: 'workspace-write', agentHistoryEnabled: true, autoUpdate: false,
+    browserEnabled: false,
     configBackupEnabled: false, configBackupFolder: '', configBackupInterval: 'daily', configBackupMode: 'dated', configBackupLastAt: 0,
     activityBarWelcomeVisible: true, activityBarGitVisible: true, activityBarStructureVisible: true,
     patch: vi.fn(), setThemeFor: vi.fn(), customProviders: [],
@@ -187,6 +188,16 @@ it('places the history preference under Agent and patches it when toggled', () =
 
   selectSection('about')
   expect(screen.queryByText(t('settings.agent.history'))).toBeNull()
+})
+
+it('places the browser window preference under Agent and patches it when toggled', () => {
+  render(<SettingsView />)
+  selectSection('agent')
+  const toggle = screen.getByRole('button', { name: t('settings.agent.browser') })
+  // Off by default: loading remote pages must stay an explicit choice.
+  expect(toggle.getAttribute('aria-pressed')).toBe('false')
+  fireEvent.click(toggle)
+  expect(useSettings.getState().patch).toHaveBeenCalledWith({ browserEnabled: true })
 })
 
 it('places automatic updates in the About update card and removes them from General', () => {

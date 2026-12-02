@@ -41,6 +41,8 @@ export type FilePayload = {
 }
 
 export type SavedFile = { size: number; mtime: number }
+/** A stored attachment: Tide's own cache path, which the model opens through its file tools. */
+export type StoredAttachment = { size: number; mtime: number; path: string }
 export type FileStat = { size: number; mtime: number }
 /** One external file selected by the native dialog and granted to this window. */
 export type ExternalFileInfo = {
@@ -263,6 +265,8 @@ export type Settings = {
   customProviders: CustomProvider[]
   /** Manual minimum height of the agent composer textarea; long drafts may grow taller */
   agentComposerHeight: number
+  /** Agent browser window: opens remote pages so a signed-in page can be read into a chat */
+  browserEnabled: boolean
   sidebarWidth: number
   panelHeight: number
   sidebarVisible: boolean
@@ -537,6 +541,8 @@ export type AgentContextAttachment = {
       startLine: number; startColumn: number; endLine: number; endColumn: number }
   | { kind: 'terminal-selection'; startupRel: string | null }
   | { kind: 'pasted-text' }
+  /** A stored attachment in Tide's cache. `text` stays empty: the absolute path is the payload. */
+  | { kind: 'file'; path: string }
 )
 
 export type AgentQuestionOption = { label: string; description: string }
@@ -768,6 +774,9 @@ export const api = {
   statFile: (root: string, rel: string) => invoke<FileStat>('stat_file', { root, rel }),
   writeFile: (root: string, rel: string, content: string) =>
     invoke<SavedFile>('write_text_file', { root, rel, content }),
+  /** Raw bytes of a pasted or dropped image; Tide stores it under its cache and returns the path */
+  writeBinaryFile: (root: string, name: string, bytes: Uint8Array) =>
+    invoke<StoredAttachment>('write_binary_file', { root, name, bytes: Array.from(bytes) }),
   createEntry: (root: string, rel: string, kind: 'file' | 'dir') =>
     invoke<void>('create_entry', { root, rel, kind }),
   renameEntry: (root: string, from: string, to: string) =>
@@ -972,6 +981,12 @@ export const api = {
     invoke<AgentProbeResult>('agent_provider_test', { providerId, model: model ?? null }),
   agentSend: (request: AgentTurnRequest) => invoke<void>('agent_send', { request }),
   agentCancel: (chatId: string) => invoke<void>('agent_cancel', { chatId }),
+  /** Open (or navigate) the agent's browser window so the user can sign in */
+  browserOpen: (url: string) => invoke<void>('browser_open', { url }),
+  /** Read the current page as Markdown: every frame's text plus its tables */
+  browserRead: () => invoke<string>('browser_read'),
+  browserClose: () => invoke<void>('browser_close'),
+  browserState: () => invoke<{ open: boolean; url: string }>('browser_state'),
   agentChatOpen: (id: string, recentLimit: number, root?: string) =>
     invoke<AgentChatPage | null>('agent_chat_open', { id, recentLimit, root }),
   agentChatPage: (

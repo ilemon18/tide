@@ -83,6 +83,9 @@ themes: [themes.md](./themes.md); updates: [updates.md](./updates.md).
 - macOS hides on close: Rust flushes settings/session, then destroys; `app:hidden` releases memory and
   `Destroyed` reaps PTYs/grants. Window commands need `core:window:allow-*` in
   `src-tauri/capabilities/default.json`.
+- The agent browser window (`browser-*`) is not a project window: it skips the flush/hide path and the
+  PTY/grant reaping, and every blank-window, cycling, second-launch and Dock-reopen rule excludes it
+  ([browser.md](./browser.md)).
 
 ## Keyboard shortcuts
 
