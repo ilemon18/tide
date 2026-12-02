@@ -291,7 +291,7 @@ export function StatusBar() {
           {settings.appearance === 'system' ? t('status.themeSystem') : themeLabel(settings.palette, t)}
         </button>
         {memoryLabel ? (
-          <span className="status-memory-pulse inline-block tabular-nums text-fg/85">
+          <span className="status-memory-pulse inline-block px-0.5 text-2xs tabular-nums text-fg/85">
             {memoryLabel}
           </span>
         ) : null}
