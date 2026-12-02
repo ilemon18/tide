@@ -110,7 +110,6 @@ it.each(['中文', '日本語'])('prioritizes %s composition over sends and tag 
   fireEvent.keyDown(input, { key: 'Backspace' })
   expect(onMentions).not.toHaveBeenCalled()
   fireEvent.compositionEnd(input)
-  fireEvent.keyDown(input, { key: 'Enter', metaKey: true })
   fireEvent.keyDown(input, { key: 'Enter', keyCode: 229 })
   expect(onSend).not.toHaveBeenCalled()
 })
@@ -123,6 +122,73 @@ it('selects a command candidate on Enter before sending', () => {
   expect(onSend).not.toHaveBeenCalled()
   fireEvent.keyDown(input, { key: 'Enter' })
   expect(onSend).toHaveBeenCalledOnce()
+})
+
+it('selects the highlighted /p command with Enter and keeps focus for the next send', () => {
+  const { input, onSend, onCommand, onDraft } = composer({ draft: '/p' })
+  query(input, '/p')
+  expect(screen.getByText('/compact')).toBeTruthy()
+  fireEvent.keyDown(input, { key: 'Enter' })
+  expect(onCommand).toHaveBeenCalledWith(undefined)
+  expect(onDraft).toHaveBeenCalledWith('/compact ')
+  expect(document.activeElement).toBe(input)
+  expect(editor(input).state.selection.main.head).toBe('/compact '.length)
+  expect(onSend).not.toHaveBeenCalled()
+
+  fireEvent.keyDown(input, { key: 'Enter' })
+  expect(onSend).toHaveBeenCalledOnce()
+  expect(document.activeElement).toBe(input)
+})
+
+it('inserts a line on Shift+Enter without leaving the editor', () => {
+  const { input, onSend } = composer()
+  setDoc(input, 'hello', 5)
+  fireEvent.keyDown(input, { key: 'Enter', shiftKey: true })
+  expect(onSend).not.toHaveBeenCalled()
+  expect(editor(input).state.doc.toString()).toBe('hello\n')
+  expect(editor(input).state.selection.main.head).toBe(6)
+  expect(document.activeElement).toBe(input)
+})
+
+it('keeps focus and resets the caret when the sent draft is cleared', () => {
+  const onSend = vi.fn()
+  const props = {
+    root: '/repo', mentions: [], skills: [], provider: 'codex', model: '', effort: '', running: false,
+    onDraft: vi.fn(), onMentions: vi.fn(), onCommand: vi.fn(), onSkills: vi.fn(),
+    onProvider: vi.fn(), onModel: vi.fn(), onEffort: vi.fn(), onStop: vi.fn(), onSend,
+  } satisfies Omit<React.ComponentProps<typeof AgentComposer>, 'draft'>
+  const view = render(<AgentComposer {...props} draft="hello" />)
+  const input = screen.getByRole('textbox')
+  setDoc(input, 'hello', 5)
+  fireEvent.keyDown(input, { key: 'Enter' })
+  expect(onSend).toHaveBeenCalledOnce()
+
+  view.rerender(<AgentComposer {...props} draft="" />)
+  expect(screen.getByRole('textbox')).toBe(input)
+  expect(document.activeElement).toBe(input)
+  expect(editor(input).state.selection.main.head).toBe(0)
+})
+
+it('returns focus and the caret to the editor after a mouse send', () => {
+  const { input, onSend } = composer()
+  const send = screen.getByRole('button', { name: 'agent.send' })
+  send.focus()
+  expect(document.activeElement).toBe(send)
+  fireEvent.click(send)
+  expect(onSend).toHaveBeenCalledOnce()
+  expect(document.activeElement).toBe(input)
+  expect(editor(input).state.selection.main.empty).toBe(true)
+})
+
+it('returns focus to the editor after stopping the running turn', () => {
+  const onStop = vi.fn()
+  const { input } = composer({ running: true, onStop })
+  const stop = screen.getByRole('button', { name: 'agent.stopHint' })
+  stop.focus()
+  expect(document.activeElement).toBe(stop)
+  fireEvent.click(stop)
+  expect(onStop).toHaveBeenCalledOnce()
+  expect(document.activeElement).toBe(input)
 })
 
 it('renders command candidates as a floating layer without changing the composer structure', () => {

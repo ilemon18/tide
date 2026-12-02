@@ -47,10 +47,13 @@ persistence follows [agent-storage.md](./agent-storage.md).
 
 ## Input
 
-- Enter/Ctrl+Enter/Cmd+Enter sends; Shift+Enter inserts a line. Candidate Enter commits first. Composition,
-  `isComposing`, keyCode 229 and WebKit post-composition Enter precede completion/send/delete. Repeated Enter
-  never duplicates queue entries; preserve body whitespace. Esc stops the focused running chat, and the stop
-  control advertises that shortcut.
+- Enter/Ctrl+Enter/Cmd+Enter sends; Shift+Enter inserts a line. Candidate Enter commits first. Route composer
+  keydown through a highest-precedence CodeMirror DOM handler; never intercept at a parent capture phase, so
+  CodeMirror still flushes input/selection state and applies WebKit composition filtering. Composition,
+  `isComposing` and keyCode 229 precede completion/send/delete. Sending by key or button and stopping restore
+  editor focus and the caret; the drawn caret uses the file editor's accent stroke so it stays visible at 1x.
+  Repeated Enter never duplicates queue entries; preserve body whitespace. Esc stops the focused running chat,
+  and the stop control advertises that shortcut.
 - The composer starts at 90px and grows to min(480px, half-window); larger saved minima are preserved and
   smaller ones normalize up. Height owners: `settings.ts`/`theme.rs`.
 - The nearest `/`, `$` or `@` wins; slash/mention need a boundary and skills reject a preceding word or `$`.

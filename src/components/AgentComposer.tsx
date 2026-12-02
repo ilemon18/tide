@@ -169,7 +169,6 @@ export function AgentComposer({
 }: Props) {
   const t = useT()
   const composingRef = useRef(false)
-  const compositionEndedAt = useRef(-Infinity)
   const editorRef = useRef<AgentComposerEditorHandle>(null)
   const composerRef = useRef<HTMLDivElement>(null)
   const popupRef = useRef<HTMLDivElement>(null)
@@ -384,6 +383,18 @@ export function AgentComposer({
     if (!composingRef.current) setTrigger(triggerAt(text, head))
   }
 
+  // Keep the drawn CodeMirror caret visible after footer actions that take focus. The editor is the
+  // only place a caret can live in a chat input, so a send/stop click must hand focus back.
+  const sendAndFocus = () => {
+    onSend()
+    editorRef.current?.focus()
+  }
+
+  const stopAndFocus = () => {
+    onStop()
+    editorRef.current?.focus()
+  }
+
   const handleEditorChange = (text: string, head: number) => {
     onDraft(text)
     refreshTrigger(text, head)
@@ -400,13 +411,12 @@ export function AgentComposer({
   }
 
   const handleEditorKeyDown = (event: KeyboardEvent, text: string, _from: number, _to: number) => {
-    // WebKit can emit compositionend before the confirming Enter keydown.
+    // CodeMirror owns composition filtering and Safari's post-composition Enter guard. These
+    // flags keep synthetic/native composition events from reaching composer actions.
     const composing = composingRef.current || event.isComposing || event.keyCode === 229
-    if (composing) { event.stopPropagation(); return false }
-    if (event.key === 'Enter' && performance.now() - compositionEndedAt.current < 80) return true
+    if (composing) return false
     if (event.key === 'Enter' && event.repeat) return true
     if (event.key === 'Escape' && trigger) {
-      event.stopPropagation()
       setTrigger(null)
       return true
     }
@@ -418,7 +428,7 @@ export function AgentComposer({
       return true
     }
     if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) {
-      if (canSend) onSend()
+      if (canSend) sendAndFocus()
       return true
     }
     // A space after an exact command, or after picking a skill, commits the chip
@@ -447,7 +457,7 @@ export function AgentComposer({
       return true
     }
     if (event.key === 'Enter' && !event.shiftKey) {
-      if (canSend) onSend()
+      if (canSend) sendAndFocus()
       return true
     }
     if (event.key === 'Backspace' && !text) {
@@ -605,7 +615,7 @@ export function AgentComposer({
           onRemovePastedText={onRemovePastedText ?? onRemoveAttachment ?? (() => {})}
           onKeyDown={handleEditorKeyDown}
           onCompositionStart={() => { composingRef.current = true; setTrigger(null) }}
-          onCompositionEnd={() => { composingRef.current = false; compositionEndedAt.current = performance.now() }}
+          onCompositionEnd={() => { composingRef.current = false }}
           onBlur={() => { composingRef.current = false; setTrigger(null) }}
         />
       </div>
@@ -648,7 +658,7 @@ export function AgentComposer({
           {running ? (
             <button
               type="button"
-              onClick={onStop}
+              onClick={stopAndFocus}
               data-tip={t('agent.stopHint')}
               aria-label={t('agent.stopHint')}
               className="flex h-7 w-7 shrink-0 items-center justify-center rounded-[var(--r-control)] border border-line-soft text-muted transition-colors duration-fast hover:border-line hover:bg-hover hover:text-fg"
@@ -658,7 +668,7 @@ export function AgentComposer({
           ) : null}
           <button
             type="button"
-            onClick={onSend}
+            onClick={sendAndFocus}
             disabled={!canSend}
             data-tip={t('agent.composer.sendHint')}
             aria-label={sendTip}

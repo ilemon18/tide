@@ -321,7 +321,6 @@ export const en = {
   'status.themeTip': 'Change theme',
   'status.themeSystem': 'System',
   'status.memoryUsage': '{size} MB',
-  'status.pullTip': 'Pull current branch',
 
   // ---------------------------------------------------------------- Dialogs / toasts
   'dialog.confirm': 'OK',

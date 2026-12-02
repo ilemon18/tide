@@ -311,7 +311,6 @@ export const ja: Messages = {
   'status.themeTip': 'テーマを切り替え',
   'status.themeSystem': 'システムに従う',
   'status.memoryUsage': '{size} MB',
-  'status.pullTip': '現在のブランチをプル',
 
   'dialog.confirm': 'OK',
   'toast.dismissTip': '閉じる',

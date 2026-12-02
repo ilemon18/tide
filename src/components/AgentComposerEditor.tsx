@@ -1,5 +1,5 @@
 import { forwardRef, useEffect, useImperativeHandle, useRef } from 'react'
-import { Compartment, EditorState, RangeSetBuilder, StateField, type Extension } from '@codemirror/state'
+import { Compartment, EditorState, Prec, RangeSetBuilder, StateField, type Extension } from '@codemirror/state'
 import {
   Decoration,
   EditorView,
@@ -66,7 +66,9 @@ const editorTheme = EditorView.theme({
   '.cm-line': { padding: '0' },
   '.cm-placeholder': { color: 'var(--c-muted)', opacity: '0.6' },
   '.cm-selectionBackground, ::selection': { backgroundColor: 'var(--c-selection)' },
-  '.cm-cursor': { borderLeftColor: 'var(--c-fg)' },
+  // The stock 1.2px dark stroke nearly vanishes at 1x and half-clips at the line start. Match the
+  // file editor's accent caret so it stays readable while blinking.
+  '.cm-cursor, .cm-dropCursor': { borderLeftColor: 'var(--c-accent)', borderLeftWidth: '2px' },
 })
 
 function clipboardIcon(): SVGSVGElement {
@@ -261,6 +263,15 @@ export const AgentComposerEditor = forwardRef<AgentComposerEditorHandle, Props>(
         dropCursor(),
         EditorView.lineWrapping,
         editorTheme,
+        // Composer actions must run before CodeMirror's default bindings, but key events still
+        // need CodeMirror's own keydown bookkeeping and composition filtering.
+        Prec.highest(EditorView.domEventHandlers({
+          keydown(event, view) {
+            const text = view.state.doc.toString()
+            const { from, to } = view.state.selection.main
+            return onKeyDownRef.current(event, text, from, to)
+          },
+        })),
         keymap.of([...defaultKeymap, ...historyKeymap]),
         placeholderCompartment.current.of([
           placeholder(placeholderText),
@@ -331,21 +342,8 @@ export const AgentComposerEditor = forwardRef<AgentComposerEditorHandle, Props>(
     })
     const view = new EditorView({ state, parent })
     viewRef.current = view
-    // Capture before CodeMirror's keymap runs so the composer can send, queue, or navigate
-    // suggestions with keys that the default bindings also claim (Enter, arrows, Backspace).
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.target !== view.contentDOM) return
-      const text = view.state.doc.toString()
-      const { from, to } = view.state.selection.main
-      if (onKeyDownRef.current(event, text, from, to)) {
-        event.preventDefault()
-        event.stopPropagation()
-      }
-    }
-    parent.addEventListener('keydown', handleKeyDown, true)
     view.focus()
     return () => {
-      parent.removeEventListener('keydown', handleKeyDown, true)
       view.destroy()
       viewRef.current = null
     }

@@ -110,7 +110,7 @@ verification.
 - `ChatPaneHost.test.tsx` guards on-demand AgentChat mounting, unmounting inactive chats and suppressing the UI when Agent is disabled; transcript and turn state remains in the shared store.
 - `memoryDisplay.test.ts` guards foreground-only process-memory polling, its 30-second interval and immediate
   sampling after focus/visibility returns.
-- `AgentComposer.test.tsx`/`agentContext.test.ts`/`agent.test.ts` guard inline paste placement, atomic removal, attachment pruning, the attachment-only send gate and prompt/copy expansion; legacy pasted attachments remain sendable.
+- `AgentComposer.test.tsx`/`agentContext.test.ts`/`agent.test.ts` guard CodeMirror key precedence, `/p` Enter selection, key/button send and stop focus, Shift+Enter and caret behavior, inline paste placement, atomic removal, attachment pruning, the attachment-only send gate and prompt/copy expansion; legacy pasted attachments remain sendable.
 - `rainbowBrackets.test.ts` bounds syntax scans; `blame.test.ts` guards idle cancellation. Font/settings tests
   guard weights, oblique face integrity, migration, export and cross-window keys; limits retain code owners.
 

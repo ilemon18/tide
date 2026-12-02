@@ -311,7 +311,6 @@ export const zhTW: Messages = {
   'status.themeTip': '切換主題',
   'status.themeSystem': '跟隨系統',
   'status.memoryUsage': '{size} MB',
-  'status.pullTip': '拉取目前分支',
 
   'dialog.confirm': '確定',
   'toast.dismissTip': '關閉',

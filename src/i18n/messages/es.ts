@@ -311,7 +311,6 @@ export const es: Messages = {
   'status.themeTip': 'Cambiar de tema',
   'status.themeSystem': 'Sistema',
   'status.memoryUsage': '{size} MB',
-  'status.pullTip': 'Obtener rama actual',
 
   'dialog.confirm': 'Aceptar',
   'toast.dismissTip': 'Cerrar',

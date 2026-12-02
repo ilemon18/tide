@@ -57,10 +57,10 @@ Git store owns status/actions; Rust owns mutations, paths and processes. Small p
   disappearing. A changed branch invalidates the cached branch list; terminal completion can request the same
   reconciliation through [terminal.md](./terminal.md). Local watcher, save, terminal-completion, agent-turn
   completion and focus events always coalesce a status read; `autoRefresh` gates only idle/fallback polling.
-- StatusBar Pull fetches then integrates the current branch's configured upstream using Git's effective
+- StatusBar exposes branch switching, Fetch and Git Graph. Pull remains available in the Git panel, Graph and
+  command palette; it fetches then integrates the current branch's configured upstream using Git's effective
   `pull.rebase` (or the saved Git preference when unset), and skips integration when the fetched branch is not
-  behind. Keep it beside Fetch and disable both while another Git operation is active; errors use the shared
-  Git failure dialog.
+  behind. Disable Fetch while another Git operation is active; errors use the shared Git failure dialog.
 - Git rows single-click into their diff; double/context-click opens the file menu with lazy metadata.
   Respect Agent/symlink rules; placeholders get no mutations.
 - Hover actions share centered 18px slots, with a 2px inset from the right edge. `Icon` owns optical glyph

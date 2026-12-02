@@ -311,7 +311,6 @@ export const ko: Messages = {
   'status.themeTip': '테마 변경',
   'status.themeSystem': '시스템 설정 따름',
   'status.memoryUsage': '{size} MB',
-  'status.pullTip': '현재 브랜치 가져오기',
 
   'dialog.confirm': '확인',
   'toast.dismissTip': '닫기',

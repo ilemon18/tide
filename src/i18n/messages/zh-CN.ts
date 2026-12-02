@@ -311,7 +311,6 @@ export const zhCN: Messages = {
   'status.themeTip': '切换主题',
   'status.themeSystem': '跟随系统',
   'status.memoryUsage': '{size} MB',
-  'status.pullTip': '拉取当前分支',
 
   'dialog.confirm': '确定',
   'toast.dismissTip': '关闭',

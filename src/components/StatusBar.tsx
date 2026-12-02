@@ -9,7 +9,7 @@ import { useGit } from '../store/git'
 import { useSettings } from '../store/settings'
 import { useUi } from '../store/ui'
 import { useWorkspace } from '../store/workspace'
-import { fetchRemote, openSettings, pullRemote } from '../lib/actions'
+import { fetchRemote, openSettings } from '../lib/actions'
 import { GoLive } from './GoLive'
 import { Icon } from './Icon'
 import { languageLabel } from '../editor/languages'
@@ -152,15 +152,6 @@ export function StatusBar() {
                 {status.behind > 0 ? `↓${status.behind}` : ''}
               </span>
             ) : null}
-          </button>
-          <button
-            onClick={() => void pullRemote(activeRoot.id)}
-            disabled={busy !== null || Boolean(status.operation)}
-            aria-label={t('status.pullTip')}
-            data-tip={t('status.pullTip')}
-            className="flex h-[20px] w-[20px] items-center justify-center rounded-[var(--r-row)] text-muted transition-colors duration-fast hover:bg-hover hover:text-fg disabled:cursor-not-allowed disabled:opacity-40"
-          >
-            <Icon name={busy === 'pull' ? 'spinner' : 'git-pull'} size={12} className={busy === 'pull' ? 'animate-spin' : ''} />
           </button>
           <button
             onClick={() => void fetchRemote(activeRoot.id)}
