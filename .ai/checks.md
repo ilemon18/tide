@@ -144,6 +144,10 @@ verification.
 - `AgentComposer.test.tsx`/`agentContext.test.ts`/`agent.test.ts` guard CodeMirror key precedence, `/p` Enter selection, key/button send and stop focus, Shift+Enter and caret behavior, inline paste placement, atomic removal, attachment pruning, the attachment-only send gate and prompt/copy expansion; legacy pasted attachments remain sendable.
 - `rainbowBrackets.test.ts` bounds syntax scans; `blame.test.ts` guards idle cancellation. Font/settings tests
   guard weights, oblique face integrity, migration, export and cross-window keys; limits retain code owners.
+- `TerminalPanel.test.tsx` guards tab/shell menu separation, copy enablement from the live selection and inert
+  dispatch before a view mounts; `terminalClipboard.test.ts` guards the native clipboard calls, the empty-write
+  skip and the shared failure toast. Native `terminal` tests guard UTF-8 locale resolution and the removal of
+  inherited `GIT_EDITOR`/`GIT_SEQUENCE_EDITOR` overrides that would silence `git rebase -i`.
 
 ## Documentation contract
 

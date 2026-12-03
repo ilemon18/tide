@@ -228,6 +228,18 @@ it('hides Agent actions when the feature is disabled', async () => {
   expect(screen.queryByRole('button', { name: 'titlebar.agentTip' })).toBeNull()
 })
 
+it('keeps discard off untracked rows, where it would only delete the file', () => {
+  git.statuses['/repo'].changes = []
+  git.statuses['/repo'].untracked = [{ path: 'src/a.ts', status: '?' }]
+  render(<GitPanel />)
+  const row = screen.getByTitle('src/a.ts')
+  fireEvent.pointerEnter(row)
+  const scoped = within(row)
+  // Untracked has no index entry to restore from: staging stays, the destructive action does not
+  expect(scoped.getByRole('button', { name: 'git.stage' })).toBeTruthy()
+  expect(scoped.queryByRole('button', { name: 'git.discardChanges' })).toBeNull()
+})
+
 it('isolates inline action buttons and ignores completed drags', () => {
   render(<GitPanel />)
   const row = screen.getByTitle('src/a.ts')
@@ -236,7 +248,11 @@ it('isolates inline action buttons and ignores completed drags', () => {
   const stage = scoped.getByRole('button', { name: 'git.stage' })
   expect(scoped.getByRole('button', { name: 'git.moreActions' })).toBeTruthy()
   expect(scoped.queryByRole('button', { name: 'diff.openFile' })).toBeNull()
-  expect(scoped.queryByRole('button', { name: 'git.discardChanges' })).toBeNull()
+  // A tracked change exposes discard inline, ahead of stage
+  const discard = scoped.getByRole('button', { name: 'git.discardChanges' })
+  expect(discard.className).toContain('text-danger')
+  fireEvent.click(discard)
+  expect(git.discardFiles).toHaveBeenCalledWith('/repo', ['src/a.ts'])
   fireEvent.click(stage)
   fireEvent.doubleClick(stage)
   expect(git.stage).toHaveBeenCalledOnce()
@@ -256,7 +272,9 @@ it('opens secondary file actions from the row more menu', async () => {
   fireEvent.click(within(row).getByRole('button', { name: 'git.moreActions' }))
   await waitFor(() => expect(actions.readDir).toHaveBeenCalled())
   await act(async () => {})
-  expect(button('git.discardChanges')).toBeTruthy()
+  // The hover button and the menu entry share a label; the menu is the one inside the popup
+  const menu = document.querySelector('[data-context-menu]') as HTMLElement
+  expect(within(menu).getByRole('button', { name: 'git.discardChanges' })).toBeTruthy()
   expect(tabs.openDiff).not.toHaveBeenCalled()
 })
 

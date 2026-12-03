@@ -897,6 +897,13 @@ export const zhTW: Messages = {
   'terminal.newTip': '新增終端機',
   'terminal.hideTip': '隱藏面板',
   'terminal.killTip': '結束目前終端機',
+  // 終端機內文右鍵選單：與 VSCode 終端機選單一致的輸出操作
+  'terminal.copy': '複製',
+  'terminal.copyHtml': '以 HTML 格式複製',
+  'terminal.selectAll': '全選',
+  'terminal.paste': '貼上',
+  'terminal.clear': '清除',
+  'terminal.kill': '終止終端機',
 
   'diff.loading': '正在讀取差異',
   'diff.diskChanged': '磁碟上已變更',

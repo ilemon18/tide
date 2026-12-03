@@ -909,6 +909,13 @@ export const ko: Messages = {
   'terminal.newTip': '새 터미널',
   'terminal.hideTip': '패널 숨기기',
   'terminal.killTip': '현재 터미널 종료',
+  // 터미널 본문 우클릭 메뉴: VSCode 터미널 메뉴와 같은 출력 작업
+  'terminal.copy': '복사',
+  'terminal.copyHtml': 'HTML 형식으로 복사',
+  'terminal.selectAll': '모두 선택',
+  'terminal.paste': '붙여넣기',
+  'terminal.clear': '지우기',
+  'terminal.kill': '터미널 종료',
 
   'diff.loading': '차이를 읽는 중…',
   'diff.diskChanged': '디스크에서 변경됨',

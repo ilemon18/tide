@@ -3,6 +3,7 @@ import { terminalFocused } from '../store/terminal'
 import { useEffect, useRef } from 'react'
 import { Terminal } from '@xterm/xterm'
 import { FitAddon } from '@xterm/addon-fit'
+import { SerializeAddon } from '@xterm/addon-serialize'
 import { WebglAddon } from '@xterm/addon-webgl'
 import { api, errorText } from '../lib/ipc'
 import { useSettings } from '../store/settings'
@@ -16,6 +17,8 @@ import { isMac } from '../lib/paths'
 import { shortcutKey } from '../lib/keys'
 import { terminalSelections } from '../lib/terminalSelection'
 import { createPtyWriteQueue, installTerminalInputBridge } from '../lib/terminalInput'
+import { registerTerminalActions } from '../lib/terminalActions'
+import { copyTerminalHtml, copyTerminalSelection, readClipboardText } from '../lib/terminalClipboard'
 import { agentUid } from '../store/agent'
 import { activeRoot } from '../store/workspace'
 import { t } from '../i18n'
@@ -93,6 +96,9 @@ export function TerminalView({ tab, active }: Props) {
       cursorStyle: 'block',
       macOptionIsMeta: true,
       allowTransparency: false,
+      // Right-click opens the app menu. xterm's macOS default replaces the selection with the word
+      // under the cursor first, which would silently change what "Copy" copies.
+      rightClickSelectsWord: false,
     })
     termRef.current = term
     const unregisterSelection = terminalSelections.register(tab.id, () => {
@@ -110,6 +116,11 @@ export function TerminalView({ tab, active }: Props) {
     const fit = new FitAddon()
     term.loadAddon(fit)
     fitRef.current = fit
+
+    // Copy-as-HTML serializes the selection with its ANSI colors; the addon is cheap and only
+    // walks the buffer when the menu item runs.
+    const serializer = new SerializeAddon()
+    term.loadAddon(serializer)
 
     try {
       term.open(host)
@@ -338,7 +349,7 @@ export function TerminalView({ tab, active }: Props) {
         run: () => { term.write('\x1b[2J\x1b[3J\x1b[H') } },
     })
 
-    // Safety net: even if xterm skips its custom key handler (e.g. WKWebView IME Process/229),
+// Safety net: even if xterm skips its custom key handler (e.g. WKWebView IME Process/229),
     // Tab / Shift+Tab must never move DOM focus out of the terminal.
     const preventTabFocusEscape = (event: KeyboardEvent) => {
       if ((event.key === 'Tab' || event.code === 'Tab') && !event.metaKey && !event.ctrlKey && !event.altKey) {
@@ -358,6 +369,54 @@ export function TerminalView({ tab, active }: Props) {
     host.addEventListener('keydown', preventTabFocusEscape)
     host.addEventListener('focusin', onHostFocusIn)
     host.addEventListener('focusout', onHostFocusOut)
+
+    const copySelection = () => {
+      const text = term.getSelection()
+      if (text) void copyTerminalSelection(text)
+    }
+
+    // Menu clicks move focus to the button, which unmounts with the menu; hand it back to the
+    // terminal so the next keystroke goes to the shell instead of nowhere.
+    const focusTerm = () => {
+      try {
+        term.focus()
+      } catch {
+        /* ignore */
+      }
+    }
+
+    // The panel renders the menu but not the xterm instance, so it dispatches these by tab id.
+    const unregisterActions = registerTerminalActions(tab.id, {
+      hasSelection: () => !disposed && term.hasSelection(),
+      copy: () => {
+        copySelection()
+        focusTerm()
+      },
+      copyHtml: () => {
+        const text = term.getSelection()
+        if (!text) return
+        void copyTerminalHtml(serializer.serializeAsHTML({ onlySelection: true }), text)
+        focusTerm()
+      },
+      selectAll: () => {
+        term.selectAll()
+        focusTerm()
+      },
+      paste: () => {
+        void readClipboardText().then((text) => {
+          if (!text || disposed) return
+          term.paste(text)
+          focusTerm()
+        })
+      },
+      clear: () => {
+        term.write('\x1b[2J\x1b[3J\x1b[H')
+        focusTerm()
+      },
+      // "Kill terminal" ends the shell only: the tab stays and shows the exited banner with Restart.
+      // Closing the tab is still the × / trash action, which reaps the PTY and removes the tab.
+      kill: () => { if (ptyRef.current) void api.ptyClose(ptyRef.current) },
+    })
 
     // Intercept a few VSCode-style combos; everything else goes to the shell unchanged.
     term.attachCustomKeyEventHandler((event) => {
@@ -464,6 +523,7 @@ export function TerminalView({ tab, active }: Props) {
       flushOutputRef.current = () => {}
       try {
         unregisterCommands()
+        unregisterActions()
         dataSub.dispose()
       } catch {
         /* ignore */

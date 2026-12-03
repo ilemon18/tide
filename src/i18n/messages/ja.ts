@@ -908,6 +908,13 @@ export const ja: Messages = {
   'terminal.newTip': '新しいターミナル',
   'terminal.hideTip': 'パネルを隠す',
   'terminal.killTip': '現在のターミナルを終了',
+  // ターミナル本文の右クリックメニュー：VSCode のターミナルメニューと同じ操作
+  'terminal.copy': 'コピー',
+  'terminal.copyHtml': 'HTML としてコピー',
+  'terminal.selectAll': 'すべて選択',
+  'terminal.paste': '貼り付け',
+  'terminal.clear': 'クリア',
+  'terminal.kill': 'ターミナルを強制終了',
 
   'diff.loading': '差分を読み込み中…',
   'diff.diskChanged': 'ディスク上で変更',

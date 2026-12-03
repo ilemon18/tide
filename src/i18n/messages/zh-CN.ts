@@ -898,6 +898,13 @@ export const zhCN: Messages = {
   'terminal.newTip': '新建终端',
   'terminal.hideTip': '隐藏面板',
   'terminal.killTip': '结束当前终端',
+  // 终端正文右键菜单：与 VSCode 终端菜单一致的输出操作
+  'terminal.copy': '复制',
+  'terminal.copyHtml': '以 HTML 格式复制',
+  'terminal.selectAll': '选择全部',
+  'terminal.paste': '粘贴',
+  'terminal.clear': '清除',
+  'terminal.kill': '终止终端',
 
   'diff.loading': '正在读取差异',
   'diff.diskChanged': '磁盘上已更改',

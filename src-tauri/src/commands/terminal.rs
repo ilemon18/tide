@@ -14,6 +14,23 @@ use crate::state::AppState;
 
 static NEXT_ID: AtomicU64 = AtomicU64::new(1);
 
+/// Variables that turn git's interactive commands into silent no-ops.
+///
+/// A GUI launch (Finder, Dock, `open`, an automation harness) can carry `GIT_EDITOR=true` or a
+/// `GIT_SEQUENCE_EDITOR` override in the process environment. The PTY then inherits it, and
+/// `git rebase -i` / `git commit` return immediately with the untouched message — the editor never
+/// opens, which reads as "vim is broken". Terminal.app never has these because they come from a
+/// profile this app does not source, so drop them and let git pick its own editor (or the user's
+/// `.gitconfig`). An explicit override in the user's shell profile still applies: the login shell
+/// sources it after this.
+const GIT_EDITOR_OVERRIDES: [&str; 2] = ["GIT_EDITOR", "GIT_SEQUENCE_EDITOR"];
+
+fn scrub_git_editor_overrides(cmd: &mut CommandBuilder) {
+    for key in GIT_EDITOR_OVERRIDES {
+        cmd.env_remove(key);
+    }
+}
+
 /// Default shell.
 ///
 /// Windows has no `$SHELL`, and a fallback like `/bin/zsh` only yields "file not found" there;
@@ -307,6 +324,7 @@ pub fn pty_open(
     if let Some(dir) = cwd.or_else(crate::paths::home_dir) {
         cmd.cwd(dir);
     }
+    scrub_git_editor_overrides(&mut cmd);
 
     let child = pair
         .slave
@@ -462,7 +480,10 @@ pub fn pty_close(state: State<'_, AppState>, id: String) -> AppResult<()> {
 }
 #[cfg(all(test, not(windows)))]
 mod locale_tests {
-    use super::{has_utf8, normalize_locale, utf8_locale};
+    use super::{has_utf8, normalize_locale, scrub_git_editor_overrides, utf8_locale};
+
+    #[cfg(not(windows))]
+    use portable_pty::CommandBuilder;
 
     #[test]
     fn normalizes_macos_language_tags_to_a_utf8_codeset() {
@@ -500,5 +521,20 @@ mod locale_tests {
         assert!(has_utf8(utf8_locale()));
         // Resolved once per process so spawning a terminal never shells out again
         assert!(std::ptr::eq(utf8_locale(), utf8_locale()));
+    }
+
+    #[test]
+    fn drops_inherited_git_editor_overrides_but_keeps_other_environment() {
+        // A harness/Finder launch leaves `GIT_EDITOR=true` in the process env; passing it on makes
+        // `git rebase -i` finish without ever opening an editor.
+        let mut cmd = CommandBuilder::new("zsh");
+        cmd.env("GIT_EDITOR", "true");
+        cmd.env("GIT_SEQUENCE_EDITOR", "true");
+        cmd.env("TIDE_KEEP_ME", "kept");
+        scrub_git_editor_overrides(&mut cmd);
+        assert_eq!(cmd.get_env("GIT_EDITOR"), None);
+        assert_eq!(cmd.get_env("GIT_SEQUENCE_EDITOR"), None);
+        // Only the editor hijack is removed: PATH, locale and everything else still reach the shell
+        assert_eq!(cmd.get_env("TIDE_KEEP_ME"), Some(std::ffi::OsStr::new("kept")));
     }
 }

@@ -10,6 +10,12 @@ import { ErrorBoundary } from './ErrorBoundary'
 import { useT } from '../i18n'
 import type { TerminalTab } from '../store/terminal'
 import { TerminalContextAction } from './TerminalContextAction'
+import { terminalActions } from '../lib/terminalActions'
+import { terminalSelections } from '../lib/terminalSelection'
+import { useAgent } from '../store/agent'
+import { formatBinding } from '../lib/shortcuts'
+import { isMac } from '../lib/paths'
+import { useShortcut } from '../lib/useShortcut'
 
 const TAB_GAP = 2
 const INITIAL_TAB_WIDTH = 140
@@ -37,7 +43,7 @@ function terminalTitle(
  */
 export default function TerminalPanel({ height }: { height: number }) {
   const t = useT()
-  const [menu, setMenu] = useState<{ id: string; x: number; y: number } | null>(null)
+  const [menu, setMenu] = useState<{ id: string; kind: 'tab' | 'body'; x: number; y: number } | null>(null)
   const [drag, setDrag] = useState<{ id: string; x: number } | null>(null)
   const stopDrag = useRef<(() => void) | null>(null)
   const stripRef = useRef<HTMLDivElement>(null)
@@ -113,10 +119,21 @@ export default function TerminalPanel({ height }: { height: number }) {
 
   const selected = tabs.find((tab) => tab.id === menu?.id)
   const index = tabs.findIndex((tab) => tab.id === menu?.id)
+  const bodyMenu = menu?.kind === 'body'
+  /** Clear keeps the user's binding; copy/select-all/paste are fixed platform text strokes. */
+  const clearKeys = useShortcut('terminal.clear')
+  const agentEnabled = useSettings((state) => state.agentEnabled)
+  const mac = isMac()
+  // ⌘C / ⌘A / ⌘V are never rebindable (reserved), so they are labelled directly instead of via the registry
+  const copyKeys = formatBinding('Mod+C', mac)
+  const selectAllKeys = formatBinding('Mod+A', mac)
+  const pasteKeys = formatBinding('Mod+V', mac)
   const bulk = (mode: 'others' | 'left' | 'right' | 'exited') => {
     if (menu) useTerminal.getState().closeMatching(menu.id, mode)
   }
-  const menuItems: MenuItem[] = selected
+
+  /** Everything a tab can do; the shell body gets the output actions instead. */
+  const tabMenuItems: MenuItem[] = selected
     ? [
         { label: t('tabs.close'), onClick: () => close(selected.id) },
         {
@@ -160,6 +177,62 @@ export default function TerminalPanel({ height }: { height: number }) {
       ]
     : []
 
+  /**
+   * Output actions, mirroring the VSCode terminal menu. Copy only makes sense with a selection, so
+   * both copy entries are disabled without one; killing the shell leaves the tab (and its screen) in
+   * place showing the exited banner, which is what the VSCode "Kill Terminal" entry does.
+   */
+  const bodyMenuItems: MenuItem[] = selected
+    ? [
+        // Same action as the toolbar's agent button, so a selection can be handed to the chat from here
+        ...(agentEnabled
+          ? [{
+              label: t('agent.context.terminal'),
+              disabled: !terminalSelections.has(selected.id),
+              onClick: () => {
+                const source = terminalSelections.read(selected.id)
+                if (source) useAgent.getState().addContext(source.root, source.attachments)
+              },
+            }, { type: 'separator' as const }]
+          : []),
+        {
+          label: t('terminal.copy'),
+          shortcut: copyKeys,
+          disabled: !terminalActions(selected.id)?.hasSelection(),
+          onClick: () => terminalActions(selected.id)?.copy(),
+        },
+        {
+          label: t('terminal.copyHtml'),
+          disabled: !terminalActions(selected.id)?.hasSelection(),
+          onClick: () => terminalActions(selected.id)?.copyHtml(),
+        },
+        {
+          label: t('terminal.selectAll'),
+          shortcut: selectAllKeys,
+          onClick: () => terminalActions(selected.id)?.selectAll(),
+        },
+        {
+          label: t('terminal.paste'),
+          shortcut: pasteKeys,
+          onClick: () => terminalActions(selected.id)?.paste(),
+        },
+        { type: 'separator' },
+        {
+          label: t('terminal.clear'),
+          shortcut: clearKeys || undefined,
+          onClick: () => terminalActions(selected.id)?.clear(),
+        },
+        { type: 'separator' },
+        {
+          label: t('terminal.kill'),
+          disabled: selected.exited,
+          onClick: () => terminalActions(selected.id)?.kill(),
+        },
+      ]
+    : []
+
+  const menuItems = bodyMenu ? bodyMenuItems : tabMenuItems
+
   return (
     <div
       className="flex min-h-0 flex-col overflow-hidden border-t border-line bg-bg"
@@ -196,7 +269,7 @@ export default function TerminalPanel({ height }: { height: number }) {
                 }}
                 onContextMenu={(event) => {
                   event.preventDefault()
-                  setMenu({ id: tab.id, x: event.clientX, y: event.clientY })
+                  setMenu({ id: tab.id, kind: 'tab', x: event.clientX, y: event.clientY })
                 }}
                 onPointerDown={(event) => {
                   if ((event.target as HTMLElement).closest('button')) return
@@ -359,7 +432,14 @@ export default function TerminalPanel({ height }: { height: number }) {
         </button>
       </div>
 
-      <div className="relative min-h-0 flex-1">
+      <div
+        className="relative min-h-0 flex-1"
+        onContextMenu={(event) => {
+          if (!shownId) return
+          event.preventDefault()
+          setMenu({ id: shownId, kind: 'body', x: event.clientX, y: event.clientY })
+        }}
+      >
         {tabs.length === 0 ? (
           <div className="flex h-full flex-col items-center justify-center gap-2 text-sm text-muted">
             <span>{t('terminal.empty')}</span>

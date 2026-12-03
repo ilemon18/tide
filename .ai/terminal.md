@@ -16,6 +16,8 @@ scope:
   - src-tauri/src/commands/tasks.rs
   - src/components/EditorContextActions.test.tsx
   - src/lib/terminalSelection*.ts
+  - src/lib/terminalActions*.ts
+  - src/lib/terminalClipboard*.ts
 keywords:
   - terminal
   - pty
@@ -45,6 +47,10 @@ keywords:
 
 ## Locale and multibyte echo
 
+- The spawned shell drops inherited `GIT_EDITOR` / `GIT_SEQUENCE_EDITOR` (`scrub_git_editor_overrides`).
+  A Finder/Dock/`open`/harness launch can carry `GIT_EDITOR=true`, which makes `git rebase -i` return at once
+  with the untouched todo list — the editor never opens and it looks like vim is missing. Overrides set in the
+  user's own shell profile still win: the login shell sources it after the PTY environment is fixed.
 - PTY children need a UTF-8 locale: zsh's ZLE classifies bytes individually under C and echoes `中文` as
   `<00e4><00b8><00ad>…` (pasted `git commit -m "…"` is the usual report). Bytes reaching the shell are
   correct, so never "fix" this by transcoding input.
@@ -102,6 +108,24 @@ keywords:
   on toolbar clicks; exited terminals can still contribute visible selected output.
 - Snapshot metadata labels root/rel as startup location, never shell cwd; rootless shells use the active
   workspace. Unregister on teardown, including failed initialization.
+
+## Context menu
+
+- Tab pills and the shell body have separate menus: pills keep close/pin actions, the body gets the output
+  actions (add selection to AI, copy, copy as HTML, select all, paste, clear, kill). Both are `ContextMenu`
+  instances rendered by the panel; the shell menu is opened from the body container so it also covers the
+  empty area. The AI entry reuses `terminalSelection` and only appears while Agent is enabled.
+- The panel does not own an xterm, so output actions are dispatched through `terminalActions`, registered by
+  each `TerminalView` and looked up by tab id at click time. `hasSelection` is read when the menu renders;
+  without a registered view the entries are inert rather than throwing.
+- Copy/copy-as-HTML are disabled without a selection. `rightClickSelectsWord` stays off so a right click never
+  replaces the selection the user is about to copy. Copy as HTML uses `@xterm/addon-serialize` with
+  `onlySelection` and passes the plain text as the alternative flavour.
+- Clipboard I/O goes through `terminalClipboard` → `tauri-plugin-clipboard-manager`
+  (`readText`/`writeText`/`writeHtml`; capability grants exactly those three). Do not fall back to
+  `navigator.clipboard` in the webview: read and `text/html` writes are unreliable under WKWebView.
+- Kill ends the PTY only (the tab stays with the exited banner and Restart); closing a tab still owns removal.
+  Clear reuses the `terminal.clear` runtime command's escape sequence and shows the user's binding.
 
 ## Change map
 

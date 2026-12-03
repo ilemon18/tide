@@ -59,8 +59,9 @@ const COMMIT_MAX_H = 120
 const FILE_ROW_H = 28
 const FILE_ROW_OVERSCAN = 10
 
-type RowAction = { icon: IconName; title: string; run: () => void; disabled?: boolean }
-type RowActionFactory = (file: GitFile) => RowAction
+/** Row hover actions, in display order. Staging is the primary one; discard sits before it. */
+type RowAction = { icon: IconName; title: string; run: () => void; danger?: boolean; disabled?: boolean }
+type RowActionFactory = (file: GitFile) => RowAction[]
 type ClickFile = (file: GitFile) => void
 type FileGroup = 'conflicts' | 'staged' | 'changes'
 type OpenFileMenu = (file: GitFile, group: FileGroup, x: number, y: number) => void
@@ -162,7 +163,7 @@ const GitFileRow = memo(function GitFileRow({
   const focused = useRef(false)
 
   const updateActions = () => setActionsVisible(hovered.current || focused.current)
-  const action = rowActions(file)
+  const actions = rowActions(file)
   const openMore = (event: React.MouseEvent<HTMLButtonElement>) => {
     event.stopPropagation()
     const rect = event.currentTarget.getBoundingClientRect()
@@ -244,18 +245,23 @@ const GitFileRow = memo(function GitFileRow({
       </span>
       {actionsVisible ? (
         <span className="row-actions-float absolute inset-y-0 right-[2px] flex items-center self-center gap-0.5 pl-5">
-          <button
-            disabled={busy || action.disabled}
-            data-tip={action.title}
-            aria-label={action.title}
-            onClick={(event) => {
-              event.stopPropagation()
-              action.run()
-            }}
-            className="flex h-[18px] w-[18px] shrink-0 cursor-pointer self-center items-center justify-center rounded-[4px] text-muted hover:bg-hover-strong hover:text-fg disabled:cursor-not-allowed disabled:opacity-40"
-          >
-            <Icon name={action.icon} size={12} />
-          </button>
+          {actions.map((item) => (
+            <button
+              key={item.title}
+              disabled={busy || item.disabled}
+              data-tip={item.title}
+              aria-label={item.title}
+              onClick={(event) => {
+                event.stopPropagation()
+                item.run()
+              }}
+              className={`flex h-[18px] w-[18px] shrink-0 cursor-pointer self-center items-center justify-center rounded-[4px] disabled:cursor-not-allowed disabled:opacity-40 ${
+                item.danger ? 'text-danger hover:bg-danger/15' : 'text-muted hover:bg-hover-strong hover:text-fg'
+              }`}
+            >
+              <Icon name={item.icon} size={12} />
+            </button>
+          ))}
           <button
             type="button"
             data-tip={t('git.moreActions')}
@@ -595,22 +601,27 @@ const RepoSection = memo(function RepoSection({
   )
 
   const conflictRowActions = useCallback(
-    (file: GitFile): RowAction => ({
+    (file: GitFile): RowAction[] => [{
       title: t('git.markResolved'), icon: 'check', run: () => void stage(root.id, [file.path]),
-    }),
+    }],
     [root.id, stage, t],
   )
   const stagedRowActions = useCallback(
-    (file: GitFile): RowAction => ({
+    (file: GitFile): RowAction[] => [{
       title: t('git.unstage'), icon: 'minus', run: () => void unstage(root.id, [file.path]),
-    }),
+    }],
     [root.id, t, unstage],
   )
   const changedRowActions = useCallback(
-    (file: GitFile): RowAction => ({
-      title: t('git.stage'), icon: 'plus', run: () => void stage(root.id, [file.path]),
-    }),
-    [root.id, stage, t],
+    (file: GitFile): RowAction[] => [
+      // Untracked files have no index entry to restore from, so discarding one would just delete it;
+      // that destructive path stays in the file menu (Remove) instead of a hover button.
+      ...(file.status === '?'
+        ? []
+        : [{ title: t('git.discardChanges'), icon: 'undo' as const, danger: true, run: () => void discard(root.id, [file.path]) }]),
+      { title: t('git.stage'), icon: 'plus', run: () => void stage(root.id, [file.path]) },
+    ],
+    [discard, root.id, stage, t],
   )
 
   const renderGroup = (

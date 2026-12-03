@@ -385,6 +385,8 @@ fn main() {
             handle_second_instance(app, argv);
         }))
         .plugin(tauri_plugin_dialog::init())
+        // Terminal context menu clipboard: read for paste, write HTML for copy-as-HTML
+        .plugin(tauri_plugin_clipboard_manager::init())
         .manage(state::AppState::default())
         // Holds the downloaded installer until update_install consumes it
         .manage(update::UpdateState::default())

@@ -951,6 +951,13 @@ export const en = {
   'terminal.newTip': 'New terminal',
   'terminal.hideTip': 'Hide panel',
   'terminal.killTip': 'Kill the current terminal',
+  // Shell-body context menu: output actions, matching the VSCode terminal menu
+  'terminal.copy': 'Copy',
+  'terminal.copyHtml': 'Copy as HTML',
+  'terminal.selectAll': 'Select all',
+  'terminal.paste': 'Paste',
+  'terminal.clear': 'Clear',
+  'terminal.kill': 'Kill terminal',
 
   // ---------------------------------------------------------------- Diff view
   'diff.loading': 'Reading diff…',

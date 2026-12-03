@@ -125,8 +125,10 @@ and Ctrl/Cmd additive selection; highlighting never changes staging. File-row ch
 file; group checkboxes are the sole bulk stage/unstage control and operate on all real files in that group,
 excluding directory placeholders. Group headings share semibold type, a subtle neutral background and count
 badges; staged uses the checkbox's theme accent, changes uses foreground, and conflicts keeps danger.
-When staged and changes both exist, a thin divider has 2px spacing above and below. Row hover exposes one
-primary action plus the shared file menu; secondary file actions stay in that menu. Bulk conflict resolution
+When staged and changes both exist, a thin divider has 2px spacing above and below. Row hover exposes the
+group's staging action plus the shared file menu, and tracked changes add a danger-colored Discard before it
+(untracked rows omit Discard: they have no index entry to restore, so deleting them stays in the file menu);
+the rest of the file actions stay in that menu. Bulk conflict resolution
 stays disabled. Context actions snapshot only their group; multi-selection disables path/name copying. Discard restores from index;
 Remove deletes worktree files preserving index; Ignore adds escaped untracked paths atomically. Preflight
 all targets; partial deletion closes only completed tabs, resumes saves only for unprocessed paths.

@@ -2,15 +2,23 @@
 import React, { useEffect } from 'react'
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-const { mounts, lock, unlock } = vi.hoisted(() => ({ mounts: vi.fn(), lock: vi.fn(), unlock: vi.fn() }))
+const { mounts, lock, unlock, actions } = vi.hoisted(() => ({
+  mounts: vi.fn(), lock: vi.fn(), unlock: vi.fn(), actions: { current: null as null | Record<string, () => unknown> },
+}))
 vi.mock('@tauri-apps/api/event', () => ({ listen: vi.fn() }))
 vi.mock('../lib/ipc', () => ({ api: { ptyClose: vi.fn().mockResolvedValue(undefined) }, errorText: String }))
 vi.mock('../lib/fileDragState', () => ({ lockTextSelection: () => { lock(); return unlock } }))
 vi.mock('../store/ui', () => ({ useUi: { getState: () => ({}) } }))
 vi.mock('../store/workspace', () => ({ activeRoot: () => null }))
-vi.mock('../store/settings', () => ({ useSettings: (select: (state: unknown) => unknown) => select({ panelVisible: true }) }))
+vi.mock('../store/settings', () => ({ useSettings: Object.assign(
+  (select: (state: unknown) => unknown) => select({ panelVisible: true, agentEnabled: false }),
+  { getState: () => ({ panelVisible: true, agentEnabled: false, shortcutOverrides: {} }) },
+) }))
 vi.mock('../i18n', () => ({ useT: () => (key: string) => key }))
 vi.mock('./Icon', () => ({ Icon: () => null }))
+// These tests exercise the panel's menu, not a real xterm: the action registry is stubbed so the
+// shell menu can be checked against a known selection state.
+vi.mock('../lib/terminalActions', () => ({ terminalActions: () => actions.current }))
 vi.mock('./TerminalView', () => ({ TerminalView: function View() {
   useEffect(() => { mounts() }, [])
   return <div data-testid="resident-terminal" />
@@ -24,6 +32,7 @@ beforeEach(() => {
   mounts.mockClear()
   lock.mockClear()
   unlock.mockClear()
+  actions.current = null
   vi.stubGlobal('PointerEvent', MouseEvent)
   useTerminal.setState({ visible: true, maximized: false, focusSeq: 0, activeId: 't', tabs: [
     { id: 't', ordinal: 1, ptyId: 'pty', exited: false, generation: 0, root: null, rel: '' },
@@ -84,6 +93,55 @@ it('marks Close all as dangerous and closes every terminal through the menu', ()
   fireEvent.click(closeAll)
   expect(useTerminal.getState().tabs).toEqual([])
   expect(useTerminal.getState().visible).toBe(false)
+})
+
+it('offers the shell output actions on right-click, gating copy on a live selection', () => {
+  const invoked: string[] = []
+  const shell = (hasSelection: boolean) => ({
+    hasSelection: () => hasSelection,
+    copy: () => invoked.push('copy'),
+    copyHtml: () => invoked.push('copyHtml'),
+    selectAll: () => invoked.push('selectAll'),
+    paste: () => invoked.push('paste'),
+    clear: () => invoked.push('clear'),
+    kill: () => invoked.push('kill'),
+  })
+  actions.current = shell(false)
+  render(<TerminalPanel height={240} />)
+
+  /** Each item closes the menu, so every click starts from a fresh right-click. */
+  const run = (label: string) => {
+    fireEvent.contextMenu(screen.getByTestId('resident-terminal'), { clientX: 40, clientY: 60 })
+    // Shortcut text is part of the accessible name, and copy/copyHtml share a prefix
+    const item = screen.getAllByRole('button').find(button => button.textContent?.startsWith(label))!
+    fireEvent.click(item)
+  }
+
+  fireEvent.contextMenu(screen.getByTestId('resident-terminal'), { clientX: 40, clientY: 60 })
+  // The shell menu replaces the tab menu, and copy needs a selection to act on
+  expect(screen.queryByRole('button', { name: 'tabs.closeAll' })).toBeNull()
+  const copy = screen.getAllByRole('button').find(button => button.textContent?.startsWith('terminal.copy'))!
+  const copyHtml = screen.getAllByRole('button').find(button => button.textContent?.startsWith('terminal.copyHtml'))!
+  expect((copy as HTMLButtonElement).disabled).toBe(true)
+  expect((copyHtml as HTMLButtonElement).disabled).toBe(true)
+  fireEvent.click(screen.getByRole('button', { name: 'terminal.kill' }))
+  expect(invoked).toEqual(['kill'])
+
+  for (const label of ['terminal.selectAll', 'terminal.paste', 'terminal.clear']) run(label)
+  expect(invoked).toEqual(['kill', 'selectAll', 'paste', 'clear'])
+
+  // With a selection the copy entries become usable and reach the mounted terminal
+  actions.current = shell(true)
+  run('terminal.copyHtml')
+  run('terminal.copy')
+  expect(invoked).toEqual(['kill', 'selectAll', 'paste', 'clear', 'copyHtml', 'copy'])
+})
+
+it('keeps the menu inert instead of throwing before the terminal view mounts', () => {
+  render(<TerminalPanel height={240} />)
+  fireEvent.contextMenu(screen.getByTestId('resident-terminal'), { clientX: 40, clientY: 60 })
+  expect(screen.queryByRole('button', { name: 'tabs.closeAll' })).toBeNull()
+  expect(() => fireEvent.click(screen.getByRole('button', { name: 'terminal.kill' }))).not.toThrow()
 })
 
 it('follows the grabbed point, moves neighbors, and preserves terminals through sorting', () => {

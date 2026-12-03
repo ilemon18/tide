@@ -13,6 +13,8 @@ tauri-build = { version = "2", features = [] }
 [dependencies]
 tauri = { version = "2", features = [] }
 tauri-plugin-dialog = "2"
+# 终端右键菜单的粘贴 / 以 HTML 复制：WKWebView 的 navigator.clipboard 读写都不可靠，走原生剪贴板
+tauri-plugin-clipboard-manager = "2"
 # 单实例：第二次启动（双击图标 / 命令行）交给已经运行的进程开窗口，而不是再起一个进程
 tauri-plugin-single-instance = "2"
 # Windows 的 canonicalize 会给路径加 `\\?\` verbatim 前缀：git 不认、显示难看，

@@ -919,6 +919,13 @@ export const es: Messages = {
   'terminal.newTip': 'Nuevo terminal',
   'terminal.hideTip': 'Ocultar el panel',
   'terminal.killTip': 'Terminar el terminal actual',
+  // Menú contextual del cuerpo del terminal: mismas acciones que el menú de VSCode
+  'terminal.copy': 'Copiar',
+  'terminal.copyHtml': 'Copiar como HTML',
+  'terminal.selectAll': 'Seleccionar todo',
+  'terminal.paste': 'Pegar',
+  'terminal.clear': 'Limpiar',
+  'terminal.kill': 'Terminar el terminal',
 
   'diff.loading': 'Leyendo la diferencia…',
   'diff.diskChanged': 'Cambiado en disco',
