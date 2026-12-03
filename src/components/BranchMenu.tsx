@@ -69,6 +69,8 @@ export function BranchMenu() {
   const [context, setContext] = useState<{ x: number; y: number; branch: GitBranch } | null>(null)
   const [dialog, setDialog] = useState<GitDialog | null>(null)
   const listRef = useRef<HTMLDivElement>(null)
+  const inputRef = useRef<HTMLInputElement>(null)
+  const hadNestedRef = useRef(false)
 
   const root = menu?.root ?? null
 
@@ -120,17 +122,23 @@ export function BranchMenu() {
     listRef.current?.querySelector('[data-active="true"]')?.scrollIntoView({ block: 'nearest' })
   }, [index, shown, canCreate])
 
-  if (!menu || !root) return null
+  useEffect(() => {
+    const nested = Boolean(context || dialog)
+    if (hadNestedRef.current && !nested && menu) {
+      inputRef.current?.focus()
+    }
+    hadNestedRef.current = nested
+  }, [context, dialog, menu])
 
   const pick = (branch: GitBranch) => {
-    if (busy !== null) return
+    if (!root || busy !== null) return
     close()
     if (branch.current) return
     void checkoutBranch(root, branch.name, branch.kind)
   }
 
   const runCreate = () => {
-    if (!canCreate || creating || busy !== null) return
+    if (!root || !canCreate || creating || busy !== null) return
     setCreating(true)
     void createBranch(root, createName).then((ok) => {
       setCreating(false)
@@ -138,6 +146,37 @@ export function BranchMenu() {
       if (ok) close()
     })
   }
+
+  useEffect(() => {
+    if (!menu || context || dialog) return
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.isComposing || e.keyCode === 229) return
+      if (e.key === 'ArrowDown') {
+        e.preventDefault()
+        setIndex((i) => Math.max(0, Math.min(total - 1, i + 1)))
+      } else if (e.key === 'ArrowUp') {
+        e.preventDefault()
+        setIndex((i) => Math.max(0, i - 1))
+      } else if (e.key === 'Enter') {
+        if (e.target instanceof HTMLElement && e.target.closest('button')) return
+        e.preventDefault()
+        if (index >= shown.length) {
+          if (canCreate) runCreate()
+        } else {
+          const item = shown[index]
+          if (item) pick(item)
+        }
+      } else if (e.key === 'Escape') {
+        e.preventDefault()
+        e.stopPropagation()
+        close()
+      }
+    }
+    window.addEventListener('keydown', onKeyDown, true)
+    return () => window.removeEventListener('keydown', onKeyDown, true)
+  })
+
+  if (!menu || !root) return null
 
   const branchItems = (branch: GitBranch): MenuItem[] => {
     const disabled = busy !== null
@@ -171,29 +210,10 @@ export function BranchMenu() {
         <div className="flex shrink-0 items-center gap-1.5 border-b border-line px-3 py-2">
           <Icon name="search" size={14} className="text-muted" />
           <input
+            ref={inputRef}
             autoFocus
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === 'ArrowDown') {
-                e.preventDefault()
-                setIndex((i) => Math.max(0, Math.min(total - 1, i + 1)))
-              } else if (e.key === 'ArrowUp') {
-                e.preventDefault()
-                setIndex((i) => Math.max(0, i - 1))
-              } else if (e.key === 'Enter') {
-                e.preventDefault()
-                if (index >= shown.length) {
-                  if (canCreate) runCreate()
-                } else {
-                  const item = shown[index]
-                  if (item) pick(item)
-                }
-              } else if (e.key === 'Escape') {
-                e.preventDefault()
-                close()
-              }
-            }}
             placeholder={t('branch.searchPlaceholder')}
             className="h-7 min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-muted/60"
           />
@@ -203,10 +223,15 @@ export function BranchMenu() {
             </span>
           ) : null}
           <button
+            type="button"
+            aria-label={t('status.fetchTip')}
             data-tip={t('status.fetchTip')}
-            disabled={busy !== null}
-            onClick={() => void fetchRemote(root)}
-            className="flex h-6 w-6 shrink-0 items-center justify-center rounded-[5px] text-muted hover:bg-hover hover:text-fg disabled:opacity-40"
+            aria-disabled={busy !== null}
+            onClick={() => {
+              if (busy !== null) return
+              void fetchRemote(root)
+            }}
+            className="flex h-6 w-6 shrink-0 items-center justify-center rounded-[5px] text-muted hover:bg-hover hover:text-fg aria-disabled:cursor-not-allowed aria-disabled:opacity-40 aria-disabled:hover:bg-transparent aria-disabled:hover:text-muted"
           >
             <Icon
               name={busy === 'fetch' ? 'spinner' : 'refresh'}
@@ -237,6 +262,7 @@ export function BranchMenu() {
                 const i = group.offset + groupIndex
                 return (
             <button
+              type="button"
               key={`${branch.kind}:${branch.name}`}
               data-active={i === index}
               onMouseEnter={() => setIndex(i)}
@@ -245,7 +271,7 @@ export function BranchMenu() {
               className={`flex w-full items-center gap-2 whitespace-nowrap px-3 py-[6px] text-left ${
                 i === index ? 'bg-active' : ''
               }`}
-              title={`${branch.name}${branch.subject ? `\n${branch.subject}` : ''}`}
+              data-tip={`${branch.name}${branch.subject ? `\n${branch.subject}` : ''}`}
             >
               <Icon
                 name="git"
@@ -272,6 +298,7 @@ export function BranchMenu() {
 
           {canCreate ? (
             <button
+              type="button"
               data-active={index === shown.length}
               onMouseEnter={() => setIndex(shown.length)}
               onClick={runCreate}
@@ -279,7 +306,7 @@ export function BranchMenu() {
               className={`flex w-full items-center gap-2 whitespace-nowrap px-3 py-[6px] text-left disabled:opacity-60 ${
                 index === shown.length ? 'bg-active' : ''
               }`}
-              title={t('branch.createTip', { name: createName })}
+              data-tip={t('branch.createTip', { name: createName })}
             >
               <Icon
                 name={creating ? 'spinner' : 'plus'}

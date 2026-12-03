@@ -29,6 +29,23 @@ export function Overlays() {
   return null
 }
 
+function stepIndex(current: number, delta: 1 | -1, length: number): number {
+  if (length <= 0) return 0
+  return (current + delta + length) % length
+}
+
+/** Parse `file:line` or `file:line:col` suffix while keeping pure `:line` goto mode separate. */
+function parseFileLocation(raw: string): { fileQuery: string; line: number | null; col: number } {
+  const trimmed = raw.trim()
+  const match = /^(.+?):(\d{0,6})(?::(\d{0,6}))?$/.exec(trimmed)
+  if (!match) return { fileQuery: raw, line: null, col: 1 }
+  return {
+    fileQuery: match[1],
+    line: match[2] ? Math.max(1, Number(match[2])) : null,
+    col: match[3] ? Math.max(1, Number(match[3])) : 1,
+  }
+}
+
 function Shell({
   children,
   onClose,
@@ -38,12 +55,39 @@ function Shell({
   onClose: () => void
   width?: number
 }) {
+  const shellRef = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    const previous = document.activeElement instanceof HTMLElement ? document.activeElement : null
+    return () => {
+      const active = document.activeElement
+      const insideShell = Boolean(shellRef.current && active && shellRef.current.contains(active))
+      if (
+        previous &&
+        previous.isConnected &&
+        (active === null || active === document.body || insideShell)
+      ) {
+        requestAnimationFrame(() => {
+          const current = document.activeElement
+          if (previous.isConnected && (current === null || current === document.body)) {
+            previous.focus()
+          }
+        })
+      }
+    }
+  }, [])
+
   useEffect(() => {
     const handler = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose()
+      if (e.isComposing || e.keyCode === 229) return
+      if (e.key === 'Escape') {
+        e.preventDefault()
+        e.stopPropagation()
+        onClose()
+      }
     }
-    window.addEventListener('keydown', handler)
-    return () => window.removeEventListener('keydown', handler)
+    window.addEventListener('keydown', handler, true)
+    return () => window.removeEventListener('keydown', handler, true)
   }, [onClose])
 
   return (
@@ -52,6 +96,7 @@ function Shell({
       onMouseDown={onClose}
     >
       <div
+        ref={shellRef}
         className="overflow-hidden rounded-dialog border border-line-soft bg-panel shadow-dialog"
         style={{ width }}
         onMouseDown={(e) => e.stopPropagation()}
@@ -95,12 +140,22 @@ function QuickOpen() {
   const symbolMode = query.trimStart().startsWith('@')
   const symbolFilter = symbolMode ? query.trimStart().slice(1).trim() : ''
 
-  /** `:42` jumps to line 42 of the current file (⌃G is this entry point) */
-  const gotoLine = useMemo(() => {
+  /** `:42` or `:42:8` jumps to a line/column of the current file (⌃G is this entry point) */
+  const gotoLocation = useMemo(() => {
     if (symbolMode) return null
-    const match = /^:\s*(\d{1,6})$/.exec(query.trim())
-    return match ? Number(match[1]) : null
+    const match = /^:\s*(\d{1,6})(?::(\d{1,6}))?$/.exec(query.trim())
+    if (!match) return null
+    return { line: Number(match[1]), col: match[2] ? Number(match[2]) : 1 }
   }, [query, symbolMode])
+
+  const fileLocation = useMemo(
+    () => (symbolMode || gotoLocation !== null ? { fileQuery: query, line: null, col: 1 } : parseFileLocation(query)),
+    [query, symbolMode, gotoLocation],
+  )
+
+  useEffect(() => {
+    if (query.trimStart().startsWith('>')) setOverlay('commands')
+  }, [query, setOverlay])
 
   // Indexes are cached per root: opening the panel no longer rescans disk, and the store dedupes rebuilds
   const rootsKey = roots.map((r) => r.id).join('|')
@@ -138,7 +193,7 @@ function QuickOpen() {
       if (!files || files.length === 0) continue
       const rootName = root.name
       for (const path of files) {
-        const hit = fuzzyMatch(query, { path, name: basename(path) })
+        const hit = fuzzyMatch(fileLocation.fileQuery, { path, name: basename(path) })
         if (!hit) continue
         if (best.length === MAX_RESULTS && hit.score <= worst) continue
         const candidate = { entry: { root: root.id, rootName, path }, score: hit.score, length: path.length }
@@ -154,9 +209,9 @@ function QuickOpen() {
       .slice()
       .sort((a, b) => b.score - a.score || a.length - b.length)
       .map((item) => item.entry)
-  }, [entries, query, roots, byRoot, symbolMode])
+  }, [entries, fileLocation.fileQuery, roots, byRoot, symbolMode])
 
-  const activeRel = activeTab?.rel ?? ''
+  const activePath = activeTab ? (activeTab.external ? activeTab.name : activeTab.rel) : ''
   const activeState = useMemo(() => {
     if (!symbolMode || !activeTab || activeTab.kind !== 'file' || activeTab.preview) return null
     return getEditorState(editorStateKey(activeTab.id, activeGroupId, groups))
@@ -164,20 +219,21 @@ function QuickOpen() {
 
   const outline = useMemo(() => {
     if (!symbolMode || !activeState) return null
-    return computeOutline(activeState, resolveLang(activeRel)?.key ?? null)
-  }, [symbolMode, activeState, activeRel])
+    return computeOutline(activeState, resolveLang(activePath)?.key ?? null)
+  }, [symbolMode, activeState, activePath])
 
   const symbolRows = useMemo(() => (outline ? flattenOutline(outline.symbols) : []), [outline])
 
   const symbolResults = useMemo(() => {
     if (!symbolMode) return []
     if (!symbolFilter) return symbolRows.slice(0, MAX_RESULTS)
-    const hits: FlatOutlineSymbol[] = []
+    const scored: { row: FlatOutlineSymbol; score: number }[] = []
     for (const row of symbolRows) {
-      if (fuzzyMatch(symbolFilter, { path: row.path, name: row.symbol.name })) hits.push(row)
-      if (hits.length >= MAX_RESULTS) break
+      const hit = fuzzyMatch(symbolFilter, { path: row.path, name: row.symbol.name })
+      if (hit) scored.push({ row, score: hit.score })
     }
-    return hits
+    scored.sort((a, b) => b.score - a.score || a.row.symbol.line - b.row.symbol.line)
+    return scored.slice(0, MAX_RESULTS).map((item) => item.row)
   }, [symbolMode, symbolRows, symbolFilter])
 
   const symbolEmptyText =
@@ -197,11 +253,23 @@ function QuickOpen() {
   const close = () => setOverlay(null)
   const choose = (entry: Entry) => {
     close()
+    if (fileLocation.line !== null) {
+      const targetLine = fileLocation.line
+      const targetCol = fileLocation.col
+      void openFile(entry.root, entry.path).then(() => {
+        const current = useTabs.getState()
+        const active = current.tabs.find((item) => item.id === current.activeId)
+        if (active?.kind === 'file' && active.root === entry.root && active.rel === entry.path) {
+          current.jumpToLine(targetLine, targetCol)
+        }
+      })
+      return
+    }
     void openFile(entry.root, entry.path)
   }
-  const goToLine = (line: number) => {
+  const goToLine = (line: number, col = 1) => {
     close()
-    jumpToLine(line)
+    jumpToLine(line, col)
   }
   const goToSymbol = (row: FlatOutlineSymbol) => {
     close()
@@ -215,17 +283,23 @@ function QuickOpen() {
         <input
           autoFocus
           value={query}
-          onChange={(e) => setQuery(e.target.value)}
+          onChange={(e) => {
+            const next = e.target.value
+            if (next.trimStart().startsWith('>')) {
+              setOverlay('commands')
+              return
+            }
+            setQuery(next)
+          }}
           onKeyDown={(e) => {
+            if (e.nativeEvent.isComposing || e.keyCode === 229) return
             if (symbolMode) {
               if (e.key === 'ArrowDown') {
                 e.preventDefault()
-                if (symbolResults.length > 0) {
-                  setIndex((i) => Math.min(symbolResults.length - 1, i + 1))
-                }
+                setIndex((i) => stepIndex(i, 1, symbolResults.length))
               } else if (e.key === 'ArrowUp') {
                 e.preventDefault()
-                setIndex((i) => Math.max(0, i - 1))
+                setIndex((i) => stepIndex(i, -1, symbolResults.length))
               } else if (e.key === 'Enter') {
                 e.preventDefault()
                 const hit = symbolResults[index]
@@ -235,14 +309,14 @@ function QuickOpen() {
             }
             if (e.key === 'ArrowDown') {
               e.preventDefault()
-              setIndex((i) => Math.min(results.length - 1, i + 1))
+              setIndex((i) => stepIndex(i, 1, results.length))
             } else if (e.key === 'ArrowUp') {
               e.preventDefault()
-              setIndex((i) => Math.max(0, i - 1))
+              setIndex((i) => stepIndex(i, -1, results.length))
             } else if (e.key === 'Enter') {
               e.preventDefault()
-              if (gotoLine !== null) {
-                goToLine(gotoLine)
+              if (gotoLocation !== null) {
+                goToLine(gotoLocation.line, gotoLocation.col)
                 return
               }
               const hit = results[index]
@@ -290,14 +364,14 @@ function QuickOpen() {
               </button>
             ))
           )
-        ) : gotoLine !== null ? (
+        ) : gotoLocation !== null ? (
           <button
             data-active="true"
-            onClick={() => goToLine(gotoLine)}
+            onClick={() => goToLine(gotoLocation.line, gotoLocation.col)}
             className="flex w-full items-center gap-2 bg-active px-3 py-[5px] text-left text-sm text-fg"
           >
             <Icon name="arrow-down" size={14} className="shrink-0 text-accent" />
-            <span className="truncate">{t('quickopen.gotoLine', { line: gotoLine })}</span>
+            <span className="truncate">{t('quickopen.gotoLine', { line: gotoLocation.line })}</span>
             <span className="ml-auto shrink-0 text-xs text-muted">{t('quickopen.enter')}</span>
           </button>
         ) : results.length === 0 ? (
@@ -349,15 +423,21 @@ function CommandPalette() {
   const commands = useMemo(() => capturedCommands.map(command => ({ ...command, shortcut: shortcutLabel(command.id) })), [capturedCommands, shortcutOverrides])
 
   // No result caching: there are few commands, and a cache would have to track locale changes (titles change)
-  const q = query.trim().toLowerCase()
+  const q = query.trim()
   const results = !q
     ? commands
-    : commands.filter(
-        (c) =>
-          t(c.titleKey).toLowerCase().includes(q) ||
-          t(c.groupKey).toLowerCase().includes(q) ||
-          c.id.includes(q),
-      )
+    : commands
+        .map((c) => {
+          const title = t(c.titleKey)
+          const group = t(c.groupKey)
+          const hit =
+            fuzzyMatch(q, { path: `${group} ${title}`, name: title }) ??
+            fuzzyMatch(q, { path: c.id, name: c.id })
+          return hit ? { command: c, score: hit.score } : null
+        })
+        .filter((item): item is { command: typeof commands[number]; score: number } => item !== null)
+        .sort((a, b) => b.score - a.score)
+        .map((item) => item.command)
 
   useEffect(() => setIndex(0), [query])
   useEffect(() => {
@@ -379,12 +459,13 @@ function CommandPalette() {
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           onKeyDown={(e) => {
+            if (e.nativeEvent.isComposing || e.keyCode === 229) return
             if (e.key === 'ArrowDown') {
               e.preventDefault()
-              setIndex((i) => Math.min(results.length - 1, i + 1))
+              setIndex((i) => stepIndex(i, 1, results.length))
             } else if (e.key === 'ArrowUp') {
               e.preventDefault()
-              setIndex((i) => Math.max(0, i - 1))
+              setIndex((i) => stepIndex(i, -1, results.length))
             } else if (e.key === 'Enter') {
               e.preventDefault()
               const cmd = results[index]
@@ -449,17 +530,22 @@ function ProjectsPanel() {
   }
 
   useEffect(() => {
+    setIndex((i) => (items.length === 0 ? 0 : Math.min(i, items.length - 1)))
+  }, [items.length])
+
+  useEffect(() => {
     listRef.current?.querySelector('[data-active="true"]')?.scrollIntoView({ block: 'nearest' })
   }, [index])
 
   useEffect(() => {
     const handler = (e: KeyboardEvent) => {
+      if (e.isComposing || e.keyCode === 229) return
       if (e.key === 'ArrowDown') {
         e.preventDefault()
-        setIndex((i) => Math.min(items.length - 1, i + 1))
+        setIndex((i) => stepIndex(i, 1, items.length))
       } else if (e.key === 'ArrowUp') {
         e.preventDefault()
-        setIndex((i) => Math.max(0, i - 1))
+        setIndex((i) => stepIndex(i, -1, items.length))
       } else if (e.key === 'Enter') {
         e.preventDefault()
         const item = items[index]

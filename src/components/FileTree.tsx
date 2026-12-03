@@ -742,21 +742,46 @@ export function FileTree() {
     void useSearch.getState().run()
   }
 
+  const commandStateRef = useRef<{
+    row: Row | undefined
+    renaming: { root: string; rel: string } | null
+    openRow: (row: Row) => void
+  }>({ row: undefined, renaming: null, openRow })
+  commandStateRef.current = {
+    row: rows.find((item) => item.key === selected),
+    renaming,
+    openRow,
+  }
+
   useEffect(() => {
-    const row = rows.find(row => row.key === selected)
-    const available = () => Boolean(row && !renaming)
-    const nodeAvailable = () => Boolean(row?.kind === 'node' && !renaming)
+    const available = () => Boolean(commandStateRef.current.row && !commandStateRef.current.renaming)
+    const nodeAvailable = () =>
+      Boolean(commandStateRef.current.row?.kind === 'node' && !commandStateRef.current.renaming)
     return registerCommandHandlers({
-      'tree.rename': { available: nodeAvailable, run: () => {
-        if (row?.kind === 'node') setRenaming({ root: row.root, rel: row.rel })
-      } },
-      'tree.delete': { available: nodeAvailable, run: () => {
-        if (row?.kind === 'node') return deleteEntryFlow(row.root, row.rel)
-      } },
-      'context.openOrLatest': { available: () => available() && Boolean(containerRef.current?.contains(document.activeElement)),
-        run: () => { if (row) openRow(row) } },
+      'tree.rename': {
+        available: nodeAvailable,
+        run: () => {
+          const row = commandStateRef.current.row
+          if (row?.kind === 'node') setRenaming({ root: row.root, rel: row.rel })
+        },
+      },
+      'tree.delete': {
+        available: nodeAvailable,
+        run: () => {
+          const row = commandStateRef.current.row
+          if (row?.kind === 'node') return deleteEntryFlow(row.root, row.rel)
+        },
+      },
+      'context.openOrLatest': {
+        available: () =>
+          available() && Boolean(containerRef.current?.contains(document.activeElement)),
+        run: () => {
+          const row = commandStateRef.current.row
+          if (row) commandStateRef.current.openRow(row)
+        },
+      },
     })
-  })
+  }, [])
 
   const onKeyDown = (e: React.KeyboardEvent) => {
     cancelPendingCenter()
@@ -920,6 +945,14 @@ export function FileTree() {
                   setSelected(row.key)
                   openRow(row)
                 }}
+                onDoubleClick={() => {
+                  if (row.kind !== 'node' || row.isDir || row.isSymlink) return
+                  const store = useTabs.getState()
+                  const open = store.tabs.find(
+                    (tab) => tab.kind === 'file' && !tab.external && tab.root === row.root && tab.rel === row.rel,
+                  )
+                  if (open) store.promoteTab(open.id)
+                }}
                 onContextMenu={(e) => {
                   e.preventDefault()
                   if (row.kind !== 'node') return
@@ -975,7 +1008,11 @@ export function FileTree() {
                           .getState()
                           .renameEntry(target.root, target.rel, value)
                           .then((to) => {
-                            if (to) useTabs.getState().onRenamed(target.root, target.rel, to)
+                            if (to) {
+                              useTabs.getState().onRenamed(target.root, target.rel, to)
+                              setSelected(`${target.root}:${to}`)
+                              containerRef.current?.focus()
+                            }
                           })
                       }
                     }}
@@ -1069,7 +1106,11 @@ export function FileTree() {
                   },
                   {
                     label: t('explorer.copyAbsolutePath'),
-                    onClick: () => void copyText(`${menu.root}/${menu.rel}`, t('explorer.copyAbsolutePath')),
+                    onClick: () =>
+                      void copyText(
+                        `${menu.root.replace(/\/+$/, '')}/${menu.rel}`,
+                        t('explorer.copyAbsolutePath'),
+                      ),
                   },
                   {
                     label: t('explorer.copyName'),
@@ -1087,6 +1128,7 @@ export function FileTree() {
 function RenameInput({ initial, onDone }: { initial: string; onDone: (value: string | null) => void }) {
   const [value, setValue] = useState(initial)
   const ref = useRef<HTMLInputElement>(null)
+  const submittedRef = useRef(false)
 
   useEffect(() => {
     const el = ref.current
@@ -1097,17 +1139,29 @@ function RenameInput({ initial, onDone }: { initial: string; onDone: (value: str
     el.select()
   }, [initial])
 
+  const finish = (next: string | null) => {
+    if (submittedRef.current) return
+    submittedRef.current = true
+    onDone(next)
+  }
+
   return (
     <input
       ref={ref}
       value={value}
       onChange={(e) => setValue(e.target.value)}
       onClick={(e) => e.stopPropagation()}
-      onBlur={() => onDone(value.trim())}
+      onBlur={() => finish(value.trim())}
       onKeyDown={(e) => {
         e.stopPropagation()
-        if (e.key === 'Enter') onDone(value.trim())
-        if (e.key === 'Escape') onDone(null)
+        if (e.nativeEvent.isComposing || e.keyCode === 229) return
+        if (e.key === 'Enter') {
+          e.preventDefault()
+          finish(value.trim())
+        } else if (e.key === 'Escape') {
+          e.preventDefault()
+          finish(null)
+        }
       }}
       className="min-w-[100px] flex-1 rounded-[4px] border border-accent bg-bg px-1 py-[1px] text-sm outline-none"
     />

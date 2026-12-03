@@ -9,8 +9,12 @@ export function GitBackground() {
   const roots = useWorkspace((s) => s.roots)
   const projectPreferences = useGit((s) => s.projectPreferences)
   const fallback = useGit((s) => s.preferences.backgroundFetch)
+  const autoRefreshFallback = useGit((s) => s.preferences.autoRefresh)
   const enabled = roots.some(
     (root) => root.isGitRepo && (projectPreferences[root.id]?.backgroundFetch ?? fallback),
+  )
+  const pollEnabled = roots.some(
+    (root) => root.isGitRepo && (projectPreferences[root.id]?.autoRefresh ?? autoRefreshFallback),
   )
   const rootKey = roots.map((root) => `${root.id}:${root.isGitRepo}`).join('|')
   useEffect(() => {
@@ -48,6 +52,12 @@ export function GitBackground() {
     if (!enabled) return
     let disposed = false,
       timer: ReturnType<typeof setTimeout>
+    let watcher: typeof import('../store/watcher') | null = null
+    void import('../store/watcher')
+      .then((mod) => {
+        if (!disposed) watcher = mod
+      })
+      .catch(() => {})
     const sweep = async () => {
       if (document.visibilityState === 'visible' && document.hasFocus()) {
         for (const root of useWorkspace.getState().roots) {
@@ -61,8 +71,14 @@ export function GitBackground() {
             root.isGitRepo &&
             !useGit.getState().busy &&
             !useGit.getState().isIndexPending(root.id)
-          )
-            await useGit.getState().fetch(root.id, true)
+          ) {
+            watcher?.beginGitMetadataTransition(root.id)
+            try {
+              await useGit.getState().fetch(root.id, true)
+            } finally {
+              watcher?.endGitMetadataTransition(root.id)
+            }
+          }
         }
       }
       if (!disposed) timer = setTimeout(() => void sweep(), budget.gitFetchInterval())
@@ -73,5 +89,32 @@ export function GitBackground() {
       clearTimeout(timer)
     }
   }, [enabled])
+  useEffect(() => {
+    if (!pollEnabled) return
+    let disposed = false,
+      timer: ReturnType<typeof setTimeout>
+    const interval = () => budget.gitPollInterval?.() ?? 10_000
+    const poll = async () => {
+      // Poll while visible even without window focus so side-by-side terminal/editor edits sync into badges and SCM.
+      if (document.visibilityState === 'visible') {
+        for (const root of useWorkspace.getState().roots) {
+          if (disposed) break
+          if (
+            root.isGitRepo &&
+            !useGit.getState().busy &&
+            !useGit.getState().isIndexPending(root.id)
+          ) {
+            await useGit.getState().refresh(root.id)
+          }
+        }
+      }
+      if (!disposed) timer = setTimeout(() => void poll(), interval())
+    }
+    timer = setTimeout(() => void poll(), interval())
+    return () => {
+      disposed = true
+      clearTimeout(timer)
+    }
+  }, [pollEnabled])
   return null
 }

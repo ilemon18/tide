@@ -9,7 +9,9 @@ import {
   type TabGroupId,
 } from '../store/tabs'
 import { useSettings } from '../store/settings'
+import { terminalFocused } from '../store/terminal'
 import { useUi } from '../store/ui'
+import { feature } from '../lib/memoryBudget'
 import { useWorkspace } from '../store/workspace'
 import { errorText } from '../lib/ipc'
 import { copyText } from '../lib/clipboard'
@@ -74,11 +76,13 @@ function swapState(
   fallback: number,
   keepCurrent = false,
   ratio?: number,
+  blameAvailable = false,
 ) {
   if (prevId && prevId !== id) rememberScroll(prevId, view.scrollDOM.scrollTop)
   view.setState(state)
   reconfigureTheme(view)
   configureRainbowBrackets(view, useSettings.getState().rainbowBrackets)
+  setBlameEnabled(view, useSettings.getState().inlineBlame && feature.inlineBlame() && blameAvailable)
   restoreScroll(view, id, fallback, keepCurrent, ratio)
 }
 
@@ -98,7 +102,7 @@ type EditorMenuState = {
 
 /** These tabs show no editor: images / diffs mount other content, SVG preview gives the area to the image. */
 function isEditorHidden(tab: Tab | null): boolean {
-  if (!tab) return false
+  if (!tab) return true
   // untitled buffers do have an editor, they just have no file on disk yet
   return (tab.kind !== 'file' && tab.kind !== 'untitled') || Boolean(tab.preview)
 }
@@ -157,6 +161,13 @@ export function EditorHost({ groupId }: { groupId: TabGroupId }) {
   const viewRef = useRef<EditorView | null>(null)
   /** id of the tab currently mounted in the view, used to save the previous file's scroll position */
   const shownIdRef = useRef<string | null>(null)
+  const canFocusEditor = () =>
+    useTabs.getState().activeGroupId === groupId &&
+    !terminalFocused() &&
+    !useUi.getState().overlay &&
+    !useUi.getState().confirmReq &&
+    !useUi.getState().promptReq &&
+    !useUi.getState().unsavedReq
 
   const group = useTabs((s) => s.groups.find((g) => g.id === groupId))
   const activeId = group?.activeId ?? null
@@ -289,7 +300,7 @@ export function EditorHost({ groupId }: { groupId: TabGroupId }) {
       const state = useTabs.getState()
       const id = state.groups.find((g) => g.id === groupId)?.activeId
       const tab = state.tabs.find((candidate) => candidate.id === id)
-      if (!id || !tab || tab.kind !== 'file' || tab.preview) return
+      if (!id || !tab || (tab.kind !== 'file' && tab.kind !== 'untitled') || tab.preview) return
       event.preventDefault()
       state.setActiveGroup(groupId)
       const current = view.state.selection.main
@@ -305,7 +316,7 @@ export function EditorHost({ groupId }: { groupId: TabGroupId }) {
         to: selection.to,
         doc: view.state.doc,
         hasSelection: !selection.empty,
-        symbol: symbolForMenu(view.state.doc, selection.from, selection.to, at),
+        symbol: tab.kind === 'file' ? symbolForMenu(view.state.doc, selection.from, selection.to, at) : null,
       })
     }
     view.contentDOM.addEventListener('contextmenu', onContextMenu)
@@ -336,15 +347,17 @@ export function EditorHost({ groupId }: { groupId: TabGroupId }) {
     }
 
     if (!activeId) {
-      // After all tabs close the view still holds the previous document; forget it so
-      // reopening the same file starts at the top
+      // After all tabs close the view still holds the previous document; forget it and blur so
+      // keystrokes never enter an invisible editor and reopening the same file starts at the top
       forgetShown()
       setRestoring(false)
+      view.contentDOM.blur()
       return
     }
     const tab = tabs.find((t) => t.id === activeId)
     if (!tab) {
       forgetShown()
+      view.contentDOM.blur()
       return
     }
 
@@ -387,6 +400,8 @@ export function EditorHost({ groupId }: { groupId: TabGroupId }) {
     // After the switch this view no longer shows the old tab
     if (shown && shown !== activeId) unlinkMirror(shown, groupId)
 
+    const blameAvailable = tab.kind === 'file' && !tab.external
+
     if (cached) {
       const changed = view.state !== cached
       if (changed) {
@@ -399,6 +414,7 @@ export function EditorHost({ groupId }: { groupId: TabGroupId }) {
           keepCurrent,
           // Handed over by the empty diff that just became this file tab
           takeScrollRatio(activeId),
+          blameAvailable,
         )
       }
       view.dispatch({ effects: gitEditCompartment.reconfigure(gitEditLock(isGitEditLocked(tab.root))) })
@@ -411,11 +427,14 @@ export function EditorHost({ groupId }: { groupId: TabGroupId }) {
       const line = cached.doc.lineAt(head)
       useTabs.getState().markCursor(activeId, line.number, head - line.from + 1)
       const data = useBlame.getState().byTab[activeId] ?? null
-      if (data) applyBlameToView(view, data)
-      // Grab focus only when the state really changed (tab switch / reload);
-      // a background refresh from stateEpoch should not steal focus back from the terminal
-      if (changed) view.focus()
-      else if (!keepCurrent) {
+      if (data && blameAvailable && useSettings.getState().inlineBlame && feature.inlineBlame()) {
+        applyBlameToView(view, data)
+      }
+      // Grab focus only on a real tab switch when the editor owns focus;
+      // a background refresh from stateEpoch (keepCurrent) must never steal focus from the terminal
+      if (changed) {
+        if (!keepCurrent && canFocusEditor()) view.focus()
+      } else if (!keepCurrent) {
         // Nothing was swapped because the view still holds this document: coming back from a diff / image /
         // welcome tab, the offset has to be written back by hand — measuring and focusing the hidden editor
         // in between can leave the reader at the top of the file.
@@ -451,6 +470,7 @@ export function EditorHost({ groupId }: { groupId: TabGroupId }) {
           fallback,
           keepCurrent,
           takeScrollRatio(activeId),
+          blameAvailable,
         )
       }
       view.dispatch({ effects: gitEditCompartment.reconfigure(gitEditLock(isGitEditLocked(tab.root))) })
@@ -467,7 +487,7 @@ export function EditorHost({ groupId }: { groupId: TabGroupId }) {
       linkMirror(activeId, groupId, view)
       signals.onOutlineReady(activeId)
       setRestoring(false)
-      view.focus()
+      if (!keepCurrent && canFocusEditor()) view.focus()
       // A rebuilt state has no blame, apply it again. A dirty state must not inherit disk blame:
       // hide it and ask for content-aware blame of the buffer that is actually on screen.
       const latest = useBlame.getState().byTab[activeId] ?? null
@@ -505,9 +525,11 @@ export function EditorHost({ groupId }: { groupId: TabGroupId }) {
   useEffect(() => {
     const view = viewRef.current
     if (!view || !reveal || reveal.tabId !== activeId) return
+    // Wait until this tab's state is actually mounted; async-loading tabs apply pending reveal on completion.
+    if (shownIdRef.current !== activeId) return
     // Image tabs have no EditorState and the editor is hidden during SVG preview:
     // never aim a reveal request at an invisible document in either case
-    if (activeTab?.kind !== 'file' || activeTab.preview) return
+    if ((activeTab?.kind !== 'file' && activeTab?.kind !== 'untitled') || activeTab.preview) return
     // When two panes share one file, jump only in the focused pane; the other does not follow
     if (useTabs.getState().activeGroupId !== groupId) return
     applyReveal(view, reveal)
@@ -604,7 +626,7 @@ export function EditorHost({ groupId }: { groupId: TabGroupId }) {
     const view = viewRef.current
     if (!view || hidden || !activeId) return
     view.requestMeasure()
-    view.focus()
+    if (canFocusEditor()) view.focus()
   }, [hidden])
 
   // Force a re-measure after a drag ends (splitter / terminal panel):
@@ -734,7 +756,7 @@ export function EditorHost({ groupId }: { groupId: TabGroupId }) {
         ) : null}
         {activeTab?.kind === 'diff' ? <DiffView tab={activeTab} /> : null}
         {activeTab?.kind === 'git-graph' ? <Suspense fallback={null}><GitGraphView root={activeTab.root} /></Suspense> : null}
-        {editorMenu && activeTab?.kind === 'file' && !activeTab.preview ? (
+        {editorMenu && (activeTab?.kind === 'file' || activeTab?.kind === 'untitled') && !activeTab.preview ? (
           <EditorContextMenu
             x={editorMenu.x}
             y={editorMenu.y}
@@ -749,12 +771,16 @@ export function EditorHost({ groupId }: { groupId: TabGroupId }) {
             onPaste={() => void pasteIntoEditor()}
             onCopyRelativePath={() => void copyEditorText(activeTab.rel, t('explorer.copyRelativePath'), activeTab.id)}
             onCopyAbsolutePath={() => {
+              if (!activeTab.root) return
               const absolute = activeTab.external || !activeTab.rel
                 ? activeTab.root
                 : `${activeTab.root}${activeTab.root.endsWith('/') || activeTab.root.endsWith('\\') ? '' : '/'}${activeTab.rel}`
               void copyEditorText(absolute, t('explorer.copyAbsolutePath'), activeTab.id)
             }}
-            onRevealInFolder={() => void revealEntry(activeTab.root, activeTab.external ? '' : activeTab.rel)}
+            onRevealInFolder={() => {
+              if (!activeTab.root) return
+              void revealEntry(activeTab.root, activeTab.external ? '' : activeTab.rel)
+            }}
             onFindReferences={openReferences}
             onFormat={() => {
               setEditorMenu(null)

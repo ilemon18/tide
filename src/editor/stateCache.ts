@@ -78,8 +78,8 @@ const states = new Map<string, EditorState>()
  * holding one more reference costs almost nothing and `Text.eq` skips identical leading / trailing chunks.
  */
 const cleanDocs = new Map<string, Text>()
-/** The slot id changes on rename; extensions read the latest tab id / relative path through it */
-const slots = new Map<string, { id: string; rel: string }>()
+/** The slot key/id change on rename; extensions read the latest cache key, tab id and relative path through it */
+const slots = new Map<string, { key: string; id: string; rel: string }>()
 const lastUsed = new Map<string, number>()
 const weights = new Map<string, DocTier>()
 
@@ -170,6 +170,7 @@ export function rekeyEditorState(fromId: string, toId: string) {
     }
     const slot = slots.get(from)
     if (slot) {
+      slot.key = to
       slot.id = toId
       slots.delete(from)
       slots.set(to, slot)
@@ -283,7 +284,7 @@ export async function createFileState(opts: CreateFileOpts): Promise<EditorState
   // untitled buffers opt out explicitly.
   const diffGutter = opts.diffGutter ?? (opts.importLinks !== false)
   const tabId = opts.tabId ?? opts.id
-  const slot = { id: tabId, rel: opts.rel }
+  const slot = { key: opts.id, id: tabId, rel: opts.rel }
   slots.set(opts.id, slot)
   weights.set(opts.id, opts.tier)
 
@@ -335,8 +336,9 @@ export async function createFileState(opts: CreateFileOpts): Promise<EditorState
         const contextGroup = getGroupOfView(update.view)
         if (contextGroup && (update.selectionSet || update.docChanged)) editorSelections.notify(contextGroup)
         // Keep the cache pointing at the view's latest state so tab switches, closes
-        // and background reloads never overwrite unsaved content with a stale snapshot
-        cacheEditorState(opts.id, update.state)
+        // and background reloads never overwrite unsaved content with a stale snapshot.
+        // Read slot.key instead of opts.id so edits after a file rename still update the rekeyed entry.
+        cacheEditorState(slot.key, update.state)
         if (update.docChanged) {
           // Markdown previews use their own channel; split-pane mirroring stays on signals.onDocChanged.
           publishMarkdownDoc(slot.id, update.state.doc)

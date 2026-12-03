@@ -15,6 +15,7 @@ import { isLayoutDragging, onLayoutDragging } from '../lib/layoutBus'
 import { isMac } from '../lib/paths'
 import { shortcutKey } from '../lib/keys'
 import { terminalSelections } from '../lib/terminalSelection'
+import { createPtyWriteQueue, installTerminalInputBridge } from '../lib/terminalInput'
 import { agentUid } from '../store/agent'
 import { activeRoot } from '../store/workspace'
 import { t } from '../i18n'
@@ -51,12 +52,14 @@ export function TerminalView({ tab, active }: Props) {
   const ptyRef = useRef<string | null>(null)
   const activeRef = useRef(active)
   const panelOpenRef = useRef(useTerminal.getState().visible)
+  const hadFocusRef = useRef(false)
   const documentVisibleRef = useRef(
     typeof document === 'undefined' || document.visibilityState === 'visible',
   )
   const flushOutputRef = useRef<() => void>(() => {})
 
   const panelOpen = useTerminal((s) => s.visible)
+  const focusSeq = useTerminal((s) => s.focusSeq)
 
   const palette = useSettings((s) => s.palette)
   const fontSize = useSettings((s) => s.terminalFontSize)
@@ -302,14 +305,31 @@ export function TerminalView({ tab, active }: Props) {
     }
     void start()
 
+    const ptyWriteQueue = createPtyWriteQueue((data) => {
+      if (!ptyRef.current) return Promise.resolve()
+      return api.ptyWrite(ptyRef.current, data)
+    })
+
     const writePty = (data: string) => {
       if (!data || !ptyRef.current) return
-      void api.ptyWrite(ptyRef.current, data)
+      if (/[\r\n]/.test(data)) noteTerminalCommand(ptyRef.current)
+      ptyWriteQueue.push(data)
     }
+
+    const inputBridge = installTerminalInputBridge({
+      host,
+      getTextarea: () => term.textarea,
+      writePty,
+      onUserInput: () => {
+        if (term.buffer.active.baseY !== term.buffer.active.viewportY) {
+          term.scrollToBottom()
+        }
+      },
+    })
 
     const dataSub = term.onData((data) => {
       if (disposed) return
-      if (ptyRef.current && /[\r\n]/.test(data)) noteTerminalCommand(ptyRef.current)
+      inputBridge.noteXtermData(data)
       writePty(data)
     })
 
@@ -318,9 +338,36 @@ export function TerminalView({ tab, active }: Props) {
         run: () => { term.write('\x1b[2J\x1b[3J\x1b[H') } },
     })
 
+    // Safety net: even if xterm skips its custom key handler (e.g. WKWebView IME Process/229),
+    // Tab / Shift+Tab must never move DOM focus out of the terminal.
+    const preventTabFocusEscape = (event: KeyboardEvent) => {
+      if ((event.key === 'Tab' || event.code === 'Tab') && !event.metaKey && !event.ctrlKey && !event.altKey) {
+        event.preventDefault()
+      }
+    }
+    const onHostFocusIn = () => {
+      hadFocusRef.current = true
+    }
+    const onHostFocusOut = (event: FocusEvent) => {
+      // Ignore focusout caused by switching to another OS app so window focus restores the terminal.
+      if (!document.hasFocus()) return
+      const next = event.relatedTarget
+      if (next instanceof Node && host.contains(next)) return
+      hadFocusRef.current = false
+    }
+    host.addEventListener('keydown', preventTabFocusEscape)
+    host.addEventListener('focusin', onHostFocusIn)
+    host.addEventListener('focusout', onHostFocusOut)
+
     // Intercept a few VSCode-style combos; everything else goes to the shell unchanged.
     term.attachCustomKeyEventHandler((event) => {
       if (event.type !== 'keydown') return true
+
+      // Tab / Shift+Tab: never let the browser move DOM focus out of the terminal.
+      if ((event.key === 'Tab' || event.code === 'Tab') && !event.metaKey && !event.ctrlKey && !event.altKey) {
+        event.preventDefault()
+      }
+
       const primary = mac ? event.metaKey : event.ctrlKey
       const key = shortcutKey(event)
 
@@ -334,6 +381,12 @@ export function TerminalView({ tab, active }: Props) {
         return false
       }
 
+      // Bypass xterm 5.5's stale `_keyDownSeen` / deferred textarea diff on WKWebView key rollover
+      // and IME English-mode `input -> keydown(229)` delivery.
+      if (!inputBridge.handleKeyDown(event)) {
+        return false
+      }
+
       // Known app shortcuts already won in App's capture handler. For the rest, send punctuation that
       // xterm would otherwise drop while Command (or Ctrl+Shift on Windows/Linux) is held.
       const text = terminalTextCharacter(event, mac)
@@ -344,13 +397,22 @@ export function TerminalView({ tab, active }: Props) {
         return false
       }
 
-      if (!primary || event.shiftKey || event.altKey) return true
+      if (!primary || event.shiftKey || event.altKey || (mac ? event.ctrlKey : event.metaKey)) return true
 
       // ⌘← / ⌘→ (Ctrl on Windows / Linux): start / end of line.
       // xterm swallows Meta + arrow on macOS, so send readline's ^A / ^E instead.
-      if (key === 'arrowleft' || key === 'arrowright') {
-        const seq = key === 'arrowleft' ? '\x01' : '\x05'
-        if (ptyRef.current) void api.ptyWrite(ptyRef.current, seq)
+      if (key === 'arrowleft' || key === 'arrowright' || event.code === 'ArrowLeft' || event.code === 'ArrowRight') {
+        event.preventDefault()
+        event.stopPropagation()
+        writePty(key === 'arrowleft' || event.code === 'ArrowLeft' ? '\x01' : '\x05')
+        return false
+      }
+
+      // ⌘Backspace on macOS: kill to start of line (^U), matching VSCode / Cursor.
+      if (mac && (key === 'backspace' || event.code === 'Backspace')) {
+        event.preventDefault()
+        event.stopPropagation()
+        writePty('\x15')
         return false
       }
       return true
@@ -387,6 +449,11 @@ export function TerminalView({ tab, active }: Props) {
     return () => {
       // Order matters: set the flag, then drop observers, then dispose, so callbacks cannot re-enter
       disposed = true
+      inputBridge.dispose()
+      ptyWriteQueue.dispose()
+      host.removeEventListener('keydown', preventTabFocusEscape)
+      host.removeEventListener('focusin', onHostFocusIn)
+      host.removeEventListener('focusout', onHostFocusOut)
       ro.disconnect()
       offDrag()
       if (fitRaf) cancelAnimationFrame(fitRaf)
@@ -488,6 +555,13 @@ export function TerminalView({ tab, active }: Props) {
           /* ignore */
         }
         if (ptyRef.current) void api.ptyResize(ptyRef.current, term.cols, term.rows)
+        if (activeRef.current && panelOpenRef.current && hadFocusRef.current && document.hasFocus()) {
+          try {
+            term.focus()
+          } catch {
+            /* ignore */
+          }
+        }
       })
     }
 
@@ -511,23 +585,35 @@ export function TerminalView({ tab, active }: Props) {
     const term = termRef.current
     const fit = fitRef.current
     if (!host || !term || !fit) return
-    const id = requestAnimationFrame(() => {
-      if (!host.clientWidth) return
+    let retry: ReturnType<typeof setTimeout> | null = null
+    const apply = (allowRetry: boolean) => {
+      if (!host.clientWidth) {
+        if (allowRetry) retry = setTimeout(() => apply(false), 60)
+        return
+      }
       try {
         fit.fit()
       } catch {
-        return
+        /* ignore */
       }
-      term.refresh(0, term.rows - 1)
+      try {
+        term.refresh(0, term.rows - 1)
+      } catch {
+        /* ignore */
+      }
       if (ptyRef.current) void api.ptyResize(ptyRef.current, term.cols, term.rows)
       try {
         term.focus()
       } catch {
         /* ignore */
       }
-    })
-    return () => cancelAnimationFrame(id)
-  }, [active])
+    }
+    const id = requestAnimationFrame(() => apply(true))
+    return () => {
+      cancelAnimationFrame(id)
+      if (retry) clearTimeout(retry)
+    }
+  }, [active, focusSeq])
 
   useEffect(() => {
     const term = termRef.current
@@ -574,5 +660,23 @@ export function TerminalView({ tab, active }: Props) {
     if (term) term.options.scrollback = effectiveScrollback
   }, [effectiveScrollback])
 
-  return <div ref={hostRef} className="h-full w-full overflow-hidden" />
+  return (
+    <div
+      ref={hostRef}
+      className="h-full w-full overflow-hidden"
+      onMouseDown={(event) => {
+        if (event.button !== 0) return
+        const target = event.target
+        if (!(target instanceof HTMLElement)) return
+        if (
+          target === hostRef.current ||
+          target === termRef.current?.element ||
+          (target.classList.contains('xterm-viewport') && event.nativeEvent.offsetX < target.clientWidth - 16)
+        ) {
+          event.preventDefault()
+          termRef.current?.focus()
+        }
+      }}
+    />
+  )
 }

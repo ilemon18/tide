@@ -224,16 +224,22 @@ function swapViewState(view: EditorView, state: EditorState) {
 function applyActiveState(id: string, state: EditorState) {
   const snapshot = useTabs.getState()
   if (!snapshot.tabs.some((t) => t.id === id)) return
+  let rebuildMirror = false
   for (const groupId of groupsWith(snapshot.groups, id)) {
     const group = snapshot.groups.find((g) => g.id === groupId)
-    if (!group || group.activeId !== id) continue
+    if (!group) continue
     if (editorStateKey(id, groupId, snapshot.groups) !== id) {
       // The other pane holds the mirror state: drop it, EditorHost rebuilds from the new primary state
       dropEditorState(mirrorKey(id))
+      if (group.activeId === id) rebuildMirror = true
       continue
     }
+    if (group.activeId !== id) continue
     const view = getEditorView(groupId)
     if (view) swapViewState(view, state)
+  }
+  if (rebuildMirror) {
+    useTabs.setState((s) => ({ stateEpoch: s.stateEpoch + 1 }))
   }
 }
 
@@ -1339,6 +1345,7 @@ export const useTabs = create<TabsStore>((set, get) => ({
     set({
       tabs: [...get().tabs, tab],
       activeId: id,
+      activeGroupId: groupId,
       groups: openInGroup(get().groups, groupId, id),
       cursors: { ...get().cursors, [id]: { line: 1, col: 1 } },
     })
@@ -1383,6 +1390,7 @@ export const useTabs = create<TabsStore>((set, get) => ({
       await get().close(id, true)
       await useWorkspace.getState().refreshDir(inside.root, dirname(inside.rel)).catch(() => {})
       useFileIndex.getState().invalidate(inside.root)
+      signals.onSaved(inside.root, inside.rel)
       await get().openFile(inside.root, inside.rel, { temporary: false })
       useUi.getState().toast(t('toast.savedAs', { name: inside.rel }), 'success')
       return true
@@ -1597,22 +1605,9 @@ export const useTabs = create<TabsStore>((set, get) => ({
     )
       return
     // External files belong to no project either (their root is a file path, not a workspace).
-    // Restored tabs start at line 1, so re-apply the remembered caret on activation.
-    if (tab.external) {
-      const cursor = get().cursors[id]
-      if (cursor) {
-        set({
-          reveal: {
-            tabId: id,
-            line: cursor.line,
-            col: cursor.col,
-            nonce: Date.now(),
-            caret: true,
-          },
-        })
-      }
-      return
-    }
+    // Restored external tabs already receive their saved cursor in createFileState (openState.ts);
+    // emitting a reveal on every activation would overwrite the user's scroll position.
+    if (tab.external) return
     useWorkspace.getState().setActiveRoot(tab.root)
     revealInTree(tab)
     // A cache hit is a no-op; a tab whose blame was invalidated by a background reload refetches when activated
@@ -1689,9 +1684,12 @@ export const useTabs = create<TabsStore>((set, get) => ({
     if (activeId) get().promoteTab(activeId)
 
     if (state.groups.length > 1) {
-      // Already split: just change orientation; "split and move" moves the current tab to the other pane (max two)
+      // Already split: just change orientation; "split and move" moves the current tab to the opposite pane (max two)
       set({ splitOrientation: orientation })
-      if (move && activeId) get().moveTabToGroup(activeId, 'secondary')
+      if (move && activeId) {
+        const targetGroup: TabGroupId = state.activeGroupId === 'secondary' ? 'primary' : 'secondary'
+        get().moveTabToGroup(activeId, targetGroup)
+      }
       return
     }
 
@@ -1748,14 +1746,21 @@ export const useTabs = create<TabsStore>((set, get) => ({
   },
 
   moveTab: (groupId, from, to) => {
-    const groups = get().groups
-    const group = groups.find((g) => g.id === groupId)
+    const state = get()
+    const group = state.groups.find((g) => g.id === groupId)
     if (!group) return
     const order = [...group.order]
     if (from === to || from < 0 || to < 0 || from >= order.length || to >= order.length) return
+    const byId = new Map(state.tabs.map((t) => [t.id, t]))
+    const pinnedCount = order.filter((id) => byId.get(id)?.pinned).length
+    const isPinned = Boolean(byId.get(order[from])?.pinned)
+    const minTo = isPinned ? 0 : pinnedCount
+    const maxTo = isPinned ? pinnedCount - 1 : order.length - 1
+    const clampedTo = Math.max(minTo, Math.min(maxTo, to))
+    if (clampedTo === from) return
     const [moved] = order.splice(from, 1)
-    order.splice(to, 0, moved)
-    set({ groups: groups.map((g) => (g.id === groupId ? { ...g, order } : g)) })
+    order.splice(clampedTo, 0, moved)
+    set({ groups: state.groups.map((g) => (g.id === groupId ? { ...g, order } : g)) })
   },
 
   moveTabToGroup: (id, target, index) => {
@@ -1860,8 +1865,12 @@ export const useTabs = create<TabsStore>((set, get) => ({
       const groups = state.groups.map((g) => {
         if (g.id !== groupId) return g
         const order = g.order.filter((x) => x !== id)
+        const nextActive =
+          g.activeId && g.activeId !== id && order.includes(g.activeId)
+            ? g.activeId
+            : (order[order.length - 1] ?? null)
         return withoutMarkdownPreview(
-          { ...g, order, activeId: order[order.length - 1] ?? null },
+          { ...g, order, activeId: nextActive },
           id,
         )
       })
@@ -2023,7 +2032,7 @@ export const useTabs = create<TabsStore>((set, get) => ({
   jumpToLine: (line, col = 1) => {
     const state = get()
     const tab = state.tabs.find((t) => t.id === state.activeId)
-    if (!tab || tab.kind !== 'file') return
+    if (!tab || (tab.kind !== 'file' && tab.kind !== 'untitled')) return
     const editor = getEditorState(tab.id)
     const target = Math.max(1, editor ? Math.min(line, editor.doc.lines) : line)
     set({
@@ -2241,10 +2250,11 @@ export const useTabs = create<TabsStore>((set, get) => ({
       }
     }
 
-    // Diff tabs survive external changes: bump diffEpoch so DiffView refetches the patch. Only touched files
-    // match, else one auto-save would recompute every open diff.
+    // Diff / file / git-graph tabs survive external changes: bump diffEpoch so DiffView, DiffRuler,
+    // and GitGraphView refetch. Only touched files match when paths are provided.
     const hitsDiff = (tab: Tab) => {
-      if (tab.kind !== 'diff' || tab.root !== root) return false
+      if (tab.root !== root) return false
+      if (tab.kind !== 'diff' && tab.kind !== 'file' && tab.kind !== 'git-graph') return false
       // No paths = full refresh (branch switch / stage / commit); with paths only those match
       return matchesPath(tab)
     }

@@ -16,19 +16,23 @@ export function Toasts() {
   const t = useT()
   const toasts = useUi((s) => s.toasts)
   const dismiss = useUi((s) => s.dismissToast)
+  const pause = useUi((s) => s.pauseToast)
+  const resume = useUi((s) => s.resumeToast)
 
   if (toasts.length === 0) return null
 
   return (
-    <div className="pointer-events-none fixed inset-x-0 top-[38px] z-[var(--z-popover)] flex flex-col items-center gap-2 px-4">
+    <div className="pointer-events-none fixed inset-x-0 top-[38px] z-[var(--z-toast)] flex flex-col items-center gap-2 px-4">
       {toasts.slice(-MAX_VISIBLE).map((toast) => {
         const { icon, tone } = TONES[toast.kind] ?? TONES.info
         return (
           <div
             key={toast.id}
-            role="status"
+            role={toast.kind === 'error' ? 'alert' : 'status'}
             onClick={() => dismiss(toast.id)}
-            className="pointer-events-auto flex w-[min(380px,100%)] cursor-default items-start gap-2 rounded-popup border border-line-soft bg-panel px-3 py-2 text-sm text-fg shadow-popup"
+            onMouseEnter={() => pause(toast.id)}
+            onMouseLeave={() => resume(toast.id)}
+            className="pointer-events-auto flex w-[min(380px,100%)] cursor-pointer items-start gap-2 rounded-popup border border-line-soft bg-panel px-3 py-2 text-sm text-fg shadow-popup"
             data-tip={t('toast.dismissTip')}
           >
             <Icon

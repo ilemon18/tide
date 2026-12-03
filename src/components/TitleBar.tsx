@@ -197,7 +197,7 @@ export function TitleBar() {
       rel: parts.slice(0, index + 1).join('/'),
       isDir: index < parts.length - 1,
     }))
-  }, [active?.rel, active?.root, root?.id, root?.name])
+  }, [active?.kind, active?.external, active?.rel, active?.root, root?.id, root?.name])
 
   useEffect(() => setMenu(null), [activeId, root?.id])
 
@@ -210,7 +210,7 @@ export function TitleBar() {
         mac ? 'pr-2' : 'pl-2 pr-0'
       }`}
     >
-      <div data-tauri-drag-region className="flex min-w-0 flex-1 items-center gap-1.5">
+      <div data-tauri-drag-region className="flex min-w-0 flex-1 items-center gap-1.5 overflow-hidden">
         {root ? (
           <ProjectBadge name={root.name} root={root.id} onContextMenu={event => { event.preventDefault(); setMenu(null); setProjectMenu({ root: root.id, x: event.clientX, y: event.clientY }) }} />
         ) : (
@@ -221,7 +221,7 @@ export function TitleBar() {
         {crumbs.map((crumb, index) => {
           const last = index === crumbs.length - 1
           return (
-            <span key={`${crumb.rel}-${index}`} className="flex min-w-0 items-center gap-1.5">
+            <span key={`${crumb.rel}-${index}`} className={`flex min-w-0 items-center gap-1.5 ${last ? 'shrink-0' : ''}`}>
               <span className="text-xs text-muted/50">›</span>
               <button
                 type="button"
@@ -230,6 +230,7 @@ export function TitleBar() {
                 aria-expanded={menu?.rel === crumb.rel}
                 onClick={event => {
                   if (!root) return
+                  setProjectMenu(null)
                   const rect = event.currentTarget.getBoundingClientRect()
                   setMenu(previous => previous?.rel === crumb.rel ? null : { root: root.id, rel: crumb.rel, x: rect.left, y: rect.bottom + 6 })
                 }}
@@ -248,6 +249,7 @@ export function TitleBar() {
         <UpdateBadge primary={IS_PRIMARY_WINDOW} />
         {agentEnabled ? (
           <button
+            type="button"
             data-tip={agentTip}
             aria-label={agentTip}
             onClick={() => useAgent.getState().newChat()}
@@ -257,14 +259,18 @@ export function TitleBar() {
           </button>
         ) : null}
         <button
+          type="button"
           data-tip={t('titlebar.welcomeTip')}
+          aria-label={t('titlebar.welcomeTip')}
           onClick={() => { useTabs.getState().openWelcome() }}
           className="flex h-6 w-6 items-center justify-center rounded-[var(--r-control)] text-muted transition-colors duration-fast hover:bg-hover hover:text-fg"
         >
           <Icon name="home" size={15} />
         </button>
         <button
+          type="button"
           data-tip={windowTip}
+          aria-label={windowTip}
           onClick={() => void newWindow()}
           className="flex h-6 w-6 items-center justify-center rounded-[var(--r-control)] text-muted transition-colors duration-fast hover:bg-hover hover:text-fg"
         >

@@ -10,7 +10,7 @@ export function dispatchShortcut(event: KeyboardEvent): boolean {
   if (captureShortcutRecording(event)) return true
   if (event.defaultPrevented || event.key === 'Escape') return false
   const ui = useUi.getState()
-  if (ui.confirmReq || ui.promptReq || ui.overlay || document.querySelector('[data-shortcut-dialog]')) return false
+  if (ui.confirmReq || ui.promptReq || ui.unsavedReq || ui.overlay || document.querySelector('[data-shortcut-dialog]')) return false
   const mac = isMac()
   const key = shortcutFromEvent(event, mac)
   if (!key) return false
@@ -33,8 +33,14 @@ export function dispatchShortcut(event: KeyboardEvent): boolean {
   }
   if (definition.scope === 'tree' && !target?.closest('[data-shortcut-tree]')) return false
   if (definition.scope === 'terminal' && !terminal) return false
-  // Ctrl+U is readline/native field editing on Ctrl platforms.
-  if (definition.id === 'view.structure' && !event.metaKey && event.ctrlKey && (terminal || field)) return false
+  // On macOS, raw Ctrl+<key> belongs to the terminal shell/readline/TUI (e.g. Ctrl+G, Ctrl+U),
+  // while Cmd+* continues to dispatch app shortcuts.
+  if (terminal && mac && event.ctrlKey && !event.metaKey) return false
+  // Ctrl+U (and Ctrl+G in terminal) are readline/native control keys on Ctrl platforms.
+  if (!event.metaKey && event.ctrlKey) {
+    if (definition.id === 'view.structure' && (terminal || field)) return false
+    if (!mac && terminal && identity === 'Ctrl+g') return false
+  }
   if (event.repeat && ['agent.ask', 'tab.closeCurrent', 'tab.close', 'tab.newCurrent', 'context.openOrLatest', 'tree.delete'].includes(definition.id)) return false
   const command = buildCommands(false, definition.id.startsWith('agent.context.')).find(command => command.id === definition.id)
   if (!command) return false

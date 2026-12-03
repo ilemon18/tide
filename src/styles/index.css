@@ -411,6 +411,7 @@
   --z-dialog: 60; /* modal dialogs */
   --z-picker: 70; /* pickers stacked on top of a dialog */
   --z-menu: 80; /* context menus, above dialogs */
+  --z-toast: 85; /* transient notifications, above dialogs and menus */
   --z-tooltip: 90;
   --z-critical: 100; /* error dialog */
   --z-top: 1000; /* cursor-following drag ghost, chat token details */
@@ -1171,13 +1172,6 @@
     opacity: 0;
   }
 
-  /* Brief highlight when jumping to a search result */
-  .cm-flash {
-    background-color: color-mix(in srgb, var(--c-accent) 34%, transparent);
-    border-radius: 2px;
-    animation: flash-fade 1.4s ease-out forwards;
-  }
-
   @keyframes flash-fade {
     0% {
       background-color: color-mix(in srgb, var(--c-accent) 55%, transparent);
@@ -1224,9 +1218,11 @@
   text-underline-offset: 2px;
 }
 
-.cm-flash {
-  background-color: color-mix(in srgb, var(--c-accent) 34%, transparent) !important;
+/* Brief highlight when jumping to a search result */
+.cm-editor .cm-line .cm-flash {
+  background-color: color-mix(in srgb, var(--c-accent) 34%, transparent);
   border-radius: 2px;
+  animation: flash-fade 1.4s ease-out forwards;
 }
 
 /* Jump target highlight: doesn't fade out on its own, waits for a click elsewhere or blur */
@@ -1386,7 +1382,7 @@
   border: 1px solid var(--c-border);
   border-radius: 8px;
   box-shadow: 0 4px 12px var(--c-shadow);
-  z-index: var(--z-top);
+  z-index: var(--z-popover);
   overflow-y: auto;
 }
 

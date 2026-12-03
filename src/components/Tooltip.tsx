@@ -50,6 +50,7 @@ export function TooltipLayer() {
     }
 
     const show = (el: HTMLElement) => {
+      if (!el.isConnected) return
       const text = el.getAttribute('data-tip')
       if (!text) return
       const side = (el.getAttribute('data-tip-side') as Side | null) ?? 'bottom'
@@ -92,16 +93,48 @@ export function TooltipLayer() {
       hide()
     }
 
+    const onMove = () => {
+      if (anchor.current && !anchor.current.isConnected) hide()
+    }
+
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') hide()
+    }
+
+    const onFocusIn = (event: FocusEvent) => {
+      const target = (event.target as Element | null)?.closest?.('[data-tip]') as HTMLElement | null
+      if (!target || !target.matches(':focus-visible')) return
+      clearTimer()
+      anchor.current = target
+      show(target)
+    }
+
+    const onFocusOut = (event: FocusEvent) => {
+      const target = (event.target as Element | null)?.closest?.('[data-tip]')
+      if (!target) return
+      const next = (event.relatedTarget as Element | null)?.closest?.('[data-tip]')
+      if (next === target) return
+      hide()
+    }
+
     document.addEventListener('pointerover', onOver, true)
     document.addEventListener('pointerout', onOut, true)
+    document.addEventListener('pointermove', onMove, true)
     document.addEventListener('pointerdown', hide, true)
+    document.addEventListener('keydown', onKeyDown, true)
+    document.addEventListener('focusin', onFocusIn, true)
+    document.addEventListener('focusout', onFocusOut, true)
     document.addEventListener('scroll', hide, true)
     window.addEventListener('blur', hide)
     return () => {
       hide()
       document.removeEventListener('pointerover', onOver, true)
       document.removeEventListener('pointerout', onOut, true)
+      document.removeEventListener('pointermove', onMove, true)
       document.removeEventListener('pointerdown', hide, true)
+      document.removeEventListener('keydown', onKeyDown, true)
+      document.removeEventListener('focusin', onFocusIn, true)
+      document.removeEventListener('focusout', onFocusOut, true)
       document.removeEventListener('scroll', hide, true)
       window.removeEventListener('blur', hide)
     }

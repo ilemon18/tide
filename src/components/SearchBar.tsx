@@ -76,6 +76,20 @@ export function SearchBar({ onClose, focusSeq }: Props) {
     return () => cancelAnimationFrame(id)
   }, [focusSeq])
 
+  const buildQuery = () =>
+    new SearchQuery({
+      search: query,
+      caseSensitive,
+      regexp: regex,
+      wholeWord,
+      replace: replacement,
+    })
+
+  const close = () => {
+    onClose()
+    getEditorView()?.focus()
+  }
+
   const recount = (query: SearchQuery) => {
     const view = getEditorView()
     if (!view) return
@@ -96,6 +110,8 @@ export function SearchBar({ onClose, focusSeq }: Props) {
         if (total > 2000) break
       }
     } catch {
+      setCount(0)
+      setIndex(0)
       return
     }
     setCount(total)
@@ -110,28 +126,22 @@ export function SearchBar({ onClose, focusSeq }: Props) {
     lastFind.regex = regex
     const view = getEditorView()
     if (!view) return
-    const query2 = new SearchQuery({
-      search: query,
-      caseSensitive,
-      regexp: regex,
-      wholeWord,
-      replace: replacement,
-    })
+    const query2 = buildQuery()
     view.dispatch({ effects: setSearchQuery.of(query2) })
     recount(query2)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [query, caseSensitive, wholeWord, regex])
+  }, [query, replacement, caseSensitive, wholeWord, regex])
+
+  // Clear editor match highlights when the find bar closes.
+  useEffect(() => () => {
+    const view = getEditorView()
+    if (view) view.dispatch({ effects: setSearchQuery.of(new SearchQuery({ search: '' })) })
+  }, [])
 
   const step = (dir: 1 | -1) => {
     const view = getEditorView()
     if (!view) return
-    const q = new SearchQuery({
-      search: query,
-      caseSensitive,
-      regexp: regex,
-      wholeWord,
-      replace: replacement,
-    })
+    const q = buildQuery()
     // Enter can arrive before the query effect has run; publish it first so the jump always uses what is
     // visible in the box.
     view.dispatch({ effects: setSearchQuery.of(q) })
@@ -146,6 +156,24 @@ export function SearchBar({ onClose, focusSeq }: Props) {
     recount(q)
   }
 
+  const runReplaceNext = () => {
+    const view = getEditorView()
+    if (!view) return
+    const q = buildQuery()
+    view.dispatch({ effects: setSearchQuery.of(q) })
+    replaceNext(view)
+    recount(q)
+  }
+
+  const runReplaceAll = () => {
+    const view = getEditorView()
+    if (!view) return
+    const q = buildQuery()
+    view.dispatch({ effects: setSearchQuery.of(q) })
+    replaceAll(view)
+    recount(q)
+  }
+
   return (
     <div
       className="absolute right-3 top-2 z-[var(--z-popover-inline)] w-[470px] max-w-[calc(100%-24px)] overflow-hidden rounded-popup border border-line-soft bg-panel shadow-popup"
@@ -153,8 +181,9 @@ export function SearchBar({ onClose, focusSeq }: Props) {
       <div className="flex items-center gap-1 px-1.5 py-1">
         <button
           onClick={() => {
-            setShowReplace((v) => !v)
-            requestAnimationFrame(() => replaceRef.current?.focus())
+            const next = !showReplace
+            setShowReplace(next)
+            requestAnimationFrame(() => (next ? replaceRef.current : inputRef.current)?.focus())
           }}
           data-tip={showReplace ? t('findbar.collapseReplace') : t('findbar.expandReplace')}
           className="flex h-[22px] w-[18px] shrink-0 items-center justify-center rounded-[var(--r-control)] text-muted transition-colors duration-fast hover:bg-hover hover:text-fg"
@@ -174,7 +203,7 @@ export function SearchBar({ onClose, focusSeq }: Props) {
                 step(e.shiftKey ? -1 : 1)
               } else if (e.key === 'Escape') {
                 e.preventDefault()
-                onClose()
+                close()
               }
             }}
             placeholder={t('findbar.placeholder')}
@@ -219,7 +248,7 @@ export function SearchBar({ onClose, focusSeq }: Props) {
           <Icon name="arrow-down" size={12} />
         </button>
         <button
-          onClick={onClose}
+          onClick={close}
           data-tip={t('findbar.close')}
           className="flex h-[22px] w-[22px] items-center justify-center rounded-[var(--r-control)] text-muted transition-colors duration-fast hover:bg-hover hover:text-fg"
         >
@@ -238,11 +267,10 @@ export function SearchBar({ onClose, focusSeq }: Props) {
                 e.stopPropagation()
                 if (e.key === 'Enter') {
                   e.preventDefault()
-                  const view = getEditorView()
-                  if (view) replaceNext(view)
+                  runReplaceNext()
                 } else if (e.key === 'Escape') {
                   e.preventDefault()
-                  onClose()
+                  close()
                 }
               }}
               placeholder={t('findbar.replacePlaceholder')}
@@ -251,26 +279,13 @@ export function SearchBar({ onClose, focusSeq }: Props) {
             />
           </div>
           <button
-            onClick={() => {
-              const view = getEditorView()
-              if (view) replaceNext(view)
-            }}
+            onClick={runReplaceNext}
             className="h-[24px] rounded-[var(--r-control)] border border-line px-2 text-xs text-muted transition-colors duration-fast hover:bg-hover hover:text-fg"
           >
             {t('findbar.replace')}
           </button>
           <button
-            onClick={() => {
-              const view = getEditorView()
-              if (view) replaceAll(view)
-              setTimeout(() => {
-                const v = getEditorView()
-                if (v) {
-                  const q = new SearchQuery({ search: query, caseSensitive, regexp: regex, wholeWord, replace: replacement })
-                  recount(q)
-                }
-              }, 30)
-            }}
+            onClick={runReplaceAll}
             className="h-[24px] rounded-[var(--r-control)] border border-line px-2 text-xs text-muted transition-colors duration-fast hover:bg-hover hover:text-fg"
           >
             {t('search.replaceAll')}

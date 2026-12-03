@@ -39,19 +39,20 @@ vi.mock('./workspace', () => ({
       setActiveRoot: useWorkspaceCalls.setActiveRoot,
       requestTreeReveal: useWorkspaceCalls.requestTreeReveal,
       roots: useWorkspaceCalls.roots,
-      refreshDir: vi.fn(),
+      refreshDir: vi.fn().mockResolvedValue(undefined),
     }),
   },
   activeRoot: () => null,
 }))
-vi.mock('./git', () => ({ useGit: { getState: () => ({}) } }))
+vi.mock('./git', () => ({ useGit: { getState: () => ({ statuses: {}, scheduleRefresh: vi.fn() }) } }))
 vi.mock('./blame', () => ({ useBlame: { getState: () => ({ invalidate: vi.fn(), scheduleFetch: vi.fn() }) } }))
-vi.mock('./fileIndex', () => ({ useFileIndex: { getState: () => ({}) } }))
+vi.mock('./fileIndex', () => ({ useFileIndex: { getState: () => ({ invalidate: vi.fn() }) } }))
 vi.mock('./ui', () => ({ useUi: { getState: () => ({ confirmUnsaved, toast }) } }))
 vi.mock('../lib/agentBridge', () => ({ agentBridge: { onTabClosed, isChatRunning } }))
 
 import { save as saveDialog } from '@tauri-apps/plugin-dialog'
 import { dropEditorState, getEditorState } from '../editor/stateCache'
+import { signals } from '../editor/signals'
 import { api } from '../lib/ipc'
 import { formatWithSelectedTool } from '../lib/formatting'
 import { useTabs } from './tabs'
@@ -385,5 +386,129 @@ describe('manual formatting', () => {
     })
     await expect(useTabs.getState().formatActive(file.id)).resolves.toBe(true)
     expect(formatWithSelectedTool).toHaveBeenCalledWith('/repo', 'file.ts', 'const x=1')
+  })
+
+  it('drops the split mirror and bumps stateEpoch when formatting a shared tab', async () => {
+    split([file], [file])
+    const beforeEpoch = useTabs.getState().stateEpoch
+    const nowSpy = vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 1000)
+    try {
+      vi.mocked(getEditorState).mockReturnValue(stateWith('const x=1'))
+      vi.mocked(formatWithSelectedTool).mockResolvedValue({
+        text: 'const x = 1', changed: true, error: null, source: 'system',
+      })
+      await expect(useTabs.getState().formatActive(file.id)).resolves.toBe(true)
+      expect(dropEditorState).toHaveBeenCalledWith(`${file.id}@secondary`)
+      expect(useTabs.getState().stateEpoch).toBe(beforeEpoch + 1)
+    } finally {
+      nowSpy.mockRestore()
+    }
+  })
+})
+
+describe('tab store regressions', () => {
+  it('moves the active tab to the opposite group when already split with move=true', async () => {
+    const other = tab('other')
+    split([file], [chat, other])
+    await useTabs.getState().split('column', true)
+    expect(useTabs.getState().splitOrientation).toBe('column')
+    expect(useTabs.getState().groups.find((g) => g.id === 'primary')?.order).toContain(other.id)
+    expect(useTabs.getState().groups.find((g) => g.id === 'secondary')?.order).not.toContain(other.id)
+  })
+
+  it('keeps the active tab when closing an inactive shared tab in a group', async () => {
+    const other = tab('other')
+    split([file, other], [file])
+    await useTabs.getState().closeIn(file.id, 'primary')
+    expect(useTabs.getState().groups.find((g) => g.id === 'primary')?.activeId).toBe(other.id)
+  })
+
+  it('updates activeGroupId when opening an untitled tab in a specific group', () => {
+    split([file], [chat])
+    const id = useTabs.getState().openUntitled({ groupId: 'primary' })
+    expect(useTabs.getState().activeId).toBe(id)
+    expect(useTabs.getState().activeGroupId).toBe('primary')
+  })
+
+  it('preserves scroll by not emitting a reveal when activating an external tab', () => {
+    const external: Tab = { ...tab('ext'), root: '/tmp/ext.ts', rel: '', name: 'ext.ts', external: true }
+    useTabs.setState({
+      tabs: [file, external],
+      groups: [{ id: 'primary', order: [file.id, external.id], activeId: file.id }],
+      activeGroupId: 'primary',
+      activeId: file.id,
+      splitOrientation: null,
+      cursors: { [external.id]: { line: 12, col: 4 } },
+      reveal: null,
+    })
+    useTabs.getState().activate(external.id)
+    expect(useTabs.getState().activeId).toBe(external.id)
+    expect(useTabs.getState().reveal).toBeNull()
+  })
+
+  it('prevents moving unpinned tabs before pinned tabs or pinned tabs after unpinned tabs', () => {
+    const p1 = { ...tab('p1'), pinned: true }
+    const p2 = { ...tab('p2'), pinned: true }
+    const u1 = tab('u1')
+    const u2 = tab('u2')
+    useTabs.setState({
+      tabs: [p1, p2, u1, u2],
+      groups: [{ id: 'primary', order: ['p1', 'p2', 'u1', 'u2'], activeId: 'u1' }],
+      activeGroupId: 'primary',
+      activeId: 'u1',
+      splitOrientation: null,
+    })
+    useTabs.getState().moveTab('primary', 2, 0)
+    expect(useTabs.getState().groups[0].order).toEqual(['p1', 'p2', 'u1', 'u2'])
+    useTabs.getState().moveTab('primary', 1, 3)
+    expect(useTabs.getState().groups[0].order).toEqual(['p1', 'p2', 'u1', 'u2'])
+    useTabs.getState().moveTab('primary', 3, 0)
+    expect(useTabs.getState().groups[0].order).toEqual(['p1', 'p2', 'u2', 'u1'])
+    useTabs.getState().moveTab('primary', 0, 3)
+    expect(useTabs.getState().groups[0].order).toEqual(['p2', 'p1', 'u2', 'u1'])
+  })
+
+  it('allows jumpToLine on untitled tabs', () => {
+    vi.mocked(getEditorState).mockReturnValue(null)
+    const id = useTabs.getState().openUntitled()
+    useTabs.setState({ reveal: null })
+    useTabs.getState().jumpToLine(5, 3)
+    expect(useTabs.getState().reveal).toMatchObject({ tabId: id, line: 5, col: 3, caret: true })
+  })
+
+  it('bumps diffEpoch for file and git-graph tabs during full refreshFromDisk', async () => {
+    vi.mocked(api.statFile).mockResolvedValue({ size: 0, mtime: 0 })
+    const graph = tab('git-graph:/repo', 'git-graph')
+    useTabs.setState({
+      tabs: [file],
+      groups: [{ id: 'primary', order: [file.id], activeId: file.id }],
+      activeGroupId: 'primary',
+      activeId: file.id,
+      splitOrientation: null,
+      diffEpoch: {},
+    })
+    await useTabs.getState().refreshFromDisk('/repo')
+    expect(useTabs.getState().diffEpoch['/repo']).toBe(1)
+
+    useTabs.setState({
+      tabs: [graph],
+      groups: [{ id: 'primary', order: [graph.id], activeId: graph.id }],
+      activeId: graph.id,
+    })
+    await useTabs.getState().refreshFromDisk('/repo')
+    expect(useTabs.getState().diffEpoch['/repo']).toBe(2)
+  })
+
+  it('notifies signals.onSaved after saveAs writes inside a workspace root', async () => {
+    useWorkspaceCalls.roots = [{ id: '/repo', isGitRepo: true }]
+    vi.mocked(saveDialog).mockResolvedValue('/repo/src/new-file.ts')
+    vi.mocked(api.createEntry).mockResolvedValue(undefined as never)
+    vi.mocked(api.writeFile).mockResolvedValue({ size: 0, mtime: 1 })
+    vi.mocked(api.readFile).mockResolvedValue({ content: '', size: 0, mtime: 1, binary: false })
+    const onSaved = vi.spyOn(signals, 'onSaved')
+    const id = useTabs.getState().openUntitled()
+    expect(await useTabs.getState().saveAs(id)).toBe(true)
+    expect(onSaved).toHaveBeenCalledWith('/repo', 'src/new-file.ts')
+    onSaved.mockRestore()
   })
 })

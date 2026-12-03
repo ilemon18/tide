@@ -22,30 +22,30 @@ export function StructurePanel() {
   const t = useT()
   const tab = useTabs((state) => state.tabs.find((item) => item.id === state.activeId) ?? null)
   const activeGroupId = useTabs((state) => state.activeGroupId)
-  const groups = useTabs((state) => state.groups)
   const stateEpoch = useTabs((state) => state.stateEpoch)
   const cursorLine = useTabs((state) => (state.activeId ? state.cursors[state.activeId]?.line : undefined))
   const jumpToLine = useTabs((state) => state.jumpToLine)
 
   const tabId = tab?.id ?? null
-  const tabRel = tab?.rel ?? ''
+  const tabPath = tab ? (tab.external ? tab.name : tab.rel) : ''
   const tabKind = tab?.kind ?? null
   const tabPreview = Boolean(tab?.preview)
   const canShow = Boolean(tab && tabKind === 'file' && !tabPreview)
-  const langKey = resolveLang(tabRel)?.key ?? null
+  const langKey = resolveLang(tabPath)?.key ?? null
 
   const [outline, setOutline] = useState<OutlineResult>(EMPTY)
   const [filter, setFilter] = useState('')
   const [collapsedPaths, setCollapsedPaths] = useState<Set<string>>(new Set())
   const [selected, setSelected] = useState<string | null>(null)
   const timer = useRef<number | null>(null)
+  const treeRef = useRef<HTMLDivElement>(null)
 
   const recompute = useCallback(() => {
     if (!tabId || !canShow) {
       setOutline(EMPTY)
       return
     }
-    const key = editorStateKey(tabId, activeGroupId, groups)
+    const key = editorStateKey(tabId, activeGroupId, useTabs.getState().groups)
     const state = getEditorState(key)
     if (!state) {
       // The editor state is built asynchronously on first activation. EditorHost emits onOutlineReady
@@ -54,7 +54,7 @@ export function StructurePanel() {
       return
     }
     setOutline(computeOutline(state, langKey))
-  }, [tabId, canShow, activeGroupId, groups, langKey])
+  }, [tabId, canShow, activeGroupId, langKey])
 
   const schedule = useCallback(() => {
     if (timer.current !== null) window.clearTimeout(timer.current)
@@ -111,6 +111,10 @@ export function StructurePanel() {
   // Moving the caret in the editor hands the highlight back to the symbol under it; keyboard navigation
   // (ArrowUp/Down) only changes `selected`, so it stays until Enter actually moves the caret.
   useEffect(() => setSelected(null), [cursorLine])
+  useEffect(() => {
+    if (!selected) return
+    treeRef.current?.querySelector('[aria-selected="true"]')?.scrollIntoView?.({ block: 'nearest' })
+  }, [selected])
   const highlighted = selected ?? activeRowId
 
   const toggle = useCallback((path: string) => {
@@ -231,6 +235,7 @@ export function StructurePanel() {
         </div>
       ) : (
         <div
+          ref={treeRef}
           role="tree"
           aria-label={t('sidebar.structure')}
           tabIndex={0}

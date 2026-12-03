@@ -156,7 +156,10 @@ export const useSearch = create<SearchStore>((set, get) => ({
     void get().run()
   },
 
-  toggleExpanded: (key) => set({ expanded: { ...get().expanded, [key]: !get().expanded[key] } }),
+  toggleExpanded: (key) => {
+    const open = get().expanded[key] ?? true
+    set({ expanded: { ...get().expanded, [key]: !open } })
+  },
 
   run: async () => {
     const { query, scope, caseSensitive, regex, wholeWord, include, exclude } = get()
@@ -211,17 +214,46 @@ export const useSearch = create<SearchStore>((set, get) => ({
     const root = activeRoot()
     if (!root) return
 
+    const partitionDirty = () => {
+      const openTabs = useTabs.getState().tabs
+      const clean: string[] = []
+      const dirty: string[] = []
+      for (const file of results) {
+        const tab = openTabs.find((t) => t.kind === 'file' && t.root === root.id && t.rel === file.file)
+        if (tab?.dirty) dirty.push(file.file)
+        else clean.push(file.file)
+      }
+      return { clean, dirty }
+    }
+
+    const initial = partitionDirty()
+    if (initial.clean.length === 0) {
+      if (initial.dirty.length > 0) {
+        useUi.getState().toast(tp('toast.replacedDirty', initial.dirty.length), 'info')
+      }
+      return
+    }
+
     const ok = await useUi.getState().confirm({
       title: t('dialog.replaceAll.title'),
       message: t('dialog.replaceAll.message', {
         query,
         replacement,
-        count: results.length,
+        count: initial.clean.length,
       }),
       confirmText: t('dialog.replaceAll.confirm'),
       danger: true,
     })
     if (!ok) return
+
+    // Re-check dirty tabs after confirmation so buffers edited while the dialog was open are not overwritten on disk
+    const { clean: targets, dirty } = partitionDirty()
+    if (targets.length === 0) {
+      if (dirty.length > 0) {
+        useUi.getState().toast(tp('toast.replacedDirty', dirty.length), 'info')
+      }
+      return
+    }
 
     // Clear old results now: during write + full rescan the listed line numbers are invalid, no clicking
     set({ running: true, results: [], total: 0, expanded: {} })
@@ -238,19 +270,18 @@ export const useSearch = create<SearchStore>((set, get) => ({
           maxResults: budget.searchResults(),
         },
         replacement,
-        results.map((f) => f.file),
+        targets,
       )
-      // Open files must reload; dirty ones are skipped so unsaved edits are not clobbered
-      const dirty: string[] = []
-      for (const file of results) {
+      // Open files must reload; skip any that became dirty while the write was in flight
+      for (const file of targets) {
         const tab = useTabs
           .getState()
-          .tabs.find((t) => t.kind === 'file' && t.root === root.id && t.rel === file.file)
+          .tabs.find((t) => t.kind === 'file' && t.root === root.id && t.rel === file)
         if (tab?.dirty) {
-          dirty.push(file.file)
+          dirty.push(file)
           continue
         }
-        await useTabs.getState().reload(root.id, file.file, { silent: true })
+        await useTabs.getState().reload(root.id, file, { silent: true })
       }
       // Replace rewrites files: refresh git state / file tree marks too
       useGit.getState().scheduleRefresh(root.id)

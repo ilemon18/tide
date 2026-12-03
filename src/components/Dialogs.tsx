@@ -3,14 +3,49 @@ import { useUi } from '../store/ui'
 import { useT } from '../i18n'
 import { Icon } from './Icon'
 
+const FOCUSABLE_SELECTOR =
+  'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
+
 function Backdrop({ children, onClose }: { children: React.ReactNode; onClose: () => void }) {
+  const dialogRef = useRef<HTMLDivElement>(null)
+  const onCloseRef = useRef(onClose)
+  onCloseRef.current = onClose
+
   useEffect(() => {
+    const previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null
     const handler = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose()
+      if (e.isComposing || e.keyCode === 229) return
+      if (e.key === 'Escape') {
+        e.preventDefault()
+        e.stopPropagation()
+        onCloseRef.current()
+        return
+      }
+      if (e.key === 'Tab') {
+        const container = dialogRef.current
+        if (!container) return
+        const focusable = Array.from(container.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR))
+        if (focusable.length === 0) return
+        const first = focusable[0]!
+        const last = focusable[focusable.length - 1]!
+        const active = document.activeElement
+        if (e.shiftKey) {
+          if (active === first || !container.contains(active)) {
+            e.preventDefault()
+            last.focus()
+          }
+        } else if (active === last || !container.contains(active)) {
+          e.preventDefault()
+          first.focus()
+        }
+      }
     }
-    window.addEventListener('keydown', handler)
-    return () => window.removeEventListener('keydown', handler)
-  }, [onClose])
+    window.addEventListener('keydown', handler, true)
+    return () => {
+      window.removeEventListener('keydown', handler, true)
+      if (previousFocus && previousFocus.isConnected) previousFocus.focus()
+    }
+  }, [])
 
   return (
     <div
@@ -18,6 +53,10 @@ function Backdrop({ children, onClose }: { children: React.ReactNode; onClose: (
       onMouseDown={onClose}
     >
       <div
+        ref={dialogRef}
+        role="dialog"
+        aria-modal="true"
+        data-shortcut-dialog
         className="w-[380px] overflow-hidden rounded-dialog border border-line-soft bg-panel shadow-dialog"
         onMouseDown={(e) => e.stopPropagation()}
       >
@@ -59,6 +98,7 @@ export function ConfirmDialog() {
       </div>
       <div className="flex justify-end gap-2 border-t border-line px-3 py-2.5">
         <button
+          type="button"
           ref={cancelRef}
           onClick={() => answer(false)}
           className="rounded border border-line px-3 py-1 text-sm text-muted hover:bg-hover hover:text-fg"
@@ -66,9 +106,10 @@ export function ConfirmDialog() {
           {t('common.cancel')}
         </button>
         <button
+          type="button"
           ref={confirmRef}
           onClick={() => answer(true)}
-          className={`rounded px-3 py-1 text-sm font-medium text-accent-fg ${
+          className={`rounded px-3 py-1 text-sm font-medium text-accent-fg transition-colors duration-fast hover:brightness-110 ${
             req.danger ? 'bg-danger' : 'bg-accent'
           }`}
         >
@@ -103,6 +144,7 @@ export function UnsavedDialog() {
       </div>
       <div className="mx-auto flex w-[260px] max-w-[calc(100%_-_40px)] flex-col gap-2 px-0 pb-5 pt-4">
         <button
+          type="button"
           ref={saveRef}
           onClick={() => answer('save')}
           className="h-9 rounded bg-accent px-3 text-sm font-medium text-accent-fg transition-colors duration-fast hover:brightness-110"
@@ -110,12 +152,14 @@ export function UnsavedDialog() {
           {t('dialog.unsaved.save')}
         </button>
         <button
+          type="button"
           onClick={() => answer('discard')}
           className="h-9 rounded border border-line px-3 text-sm text-muted transition-colors duration-fast hover:bg-hover hover:text-fg"
         >
           {t('dialog.unsaved.dontSave')}
         </button>
         <button
+          type="button"
           onClick={() => answer('cancel')}
           className="h-9 rounded border border-line px-3 text-sm text-muted transition-colors duration-fast hover:bg-hover hover:text-fg"
         >
@@ -163,6 +207,7 @@ export function PromptDialog() {
           placeholder={req.placeholder}
           onKeyDown={(e) => {
             e.stopPropagation()
+            if (e.nativeEvent.isComposing || e.keyCode === 229) return
             if (e.key === 'Enter') submit()
             if (e.key === 'Escape') answer(null)
           }}
@@ -172,15 +217,17 @@ export function PromptDialog() {
       </div>
       <div className="flex justify-end gap-2 border-t border-line px-3 py-2.5">
         <button
+          type="button"
           onClick={() => answer(null)}
           className="rounded border border-line px-3 py-1 text-sm text-muted hover:bg-hover hover:text-fg"
         >
           {t('common.cancel')}
         </button>
         <button
+          type="button"
           onClick={submit}
           disabled={!value.trim()}
-          className="rounded bg-accent px-3 py-1 text-sm font-medium text-accent-fg disabled:opacity-40"
+          className="rounded bg-accent px-3 py-1 text-sm font-medium text-accent-fg transition-colors duration-fast hover:brightness-110 disabled:opacity-40"
         >
           {req.confirmText ?? t('dialog.confirm')}
         </button>

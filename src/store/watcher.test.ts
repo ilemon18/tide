@@ -112,3 +112,26 @@ it('processes ignore rule changes even during a branch transition', () => {
   emit(event({ ignoreChanged: true }))
   expect(mocks.refreshTree).toHaveBeenCalledWith('/repo', { quiet: true })
 })
+
+it('reconciles pure .git events that arrive during a branch or metadata grace tail', async () => {
+  watcher.beginBranchTransition('/repo')
+  watcher.endBranchTransition('/repo')
+  emit(event())
+  expect(mocks.scheduleRefresh).not.toHaveBeenCalled()
+  await vi.advanceTimersByTimeAsync(800)
+  expect(mocks.scheduleRefresh).toHaveBeenCalledTimes(1)
+  expect(mocks.invalidateBranches).toHaveBeenCalledTimes(1)
+  expect(mocks.refreshTree).not.toHaveBeenCalled()
+
+  mocks.scheduleRefresh.mockClear()
+  mocks.invalidateBranches.mockClear()
+
+  watcher.beginGitMetadataTransition('/repo')
+  watcher.endGitMetadataTransition('/repo')
+  emit(event())
+  expect(mocks.scheduleRefresh).not.toHaveBeenCalled()
+  await vi.advanceTimersByTimeAsync(800)
+  expect(mocks.scheduleRefresh).toHaveBeenCalledTimes(1)
+  expect(mocks.invalidateBranches).toHaveBeenCalledTimes(1)
+  expect(mocks.refreshTree).not.toHaveBeenCalled()
+})

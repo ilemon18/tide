@@ -4,6 +4,7 @@ import { registerCommandHandlers } from './lib/commandRuntime'
 import { dragTerminalHeight, terminalAvailableHeight } from './lib/terminalLayout'
 import { Suspense, lazy, useEffect, useRef, useState } from 'react'
 import { getCurrentWebview } from '@tauri-apps/api/webview'
+import { getCurrentWindow } from '@tauri-apps/api/window'
 import { listen } from '@tauri-apps/api/event'
 import { TitleBar } from './components/TitleBar'
 import { ActivityBar } from './components/ActivityBar'
@@ -31,6 +32,7 @@ import { IS_PRIMARY_WINDOW, useWorkspace } from './store/workspace'
 import { useUi } from './store/ui'
 import { useGit } from './store/git'
 import { setupPtyEvents, useTerminal } from './store/terminal'
+import { setupFsEvents } from './store/watcher'
 import {
   openDroppedPaths,
   openFilePath,
@@ -104,30 +106,25 @@ export function App() {
   const [editorRegionHeight, setEditorRegionHeight] = useState(0)
   const terminalMaximized = useTerminal(state => state.maximized)
   const normalPanelHeight = useSettings(state => state.panelHeight)
+  const [hydrated, setHydrated] = useState(false)
   useEffect(() => {
     const region = editorRegionRef.current
     if (!region) return
-    const measure = () => setEditorRegionHeight(region.getBoundingClientRect().height)
+    const measure = () => {
+      const next = region.getBoundingClientRect().height
+      setEditorRegionHeight((prev) => (Math.abs(prev - next) < 0.5 ? prev : next))
+    }
     const observer = new ResizeObserver(measure)
     observer.observe(region)
     measure()
     return () => observer.disconnect()
-  })
+  }, [hydrated])
   useEffect(() => {
     if (!panelVisible) useTerminal.getState().setMaximized(false)
   }, [panelVisible])
   const [searchFocus, setSearchFocus] = useState(0)
   /** Same for the sidebar's search view (⌘⇧F / title bar button): land in the query box, not just on the list */
   const [panelSearchFocus, setPanelSearchFocus] = useState(0)
-  /**
-   * Nothing is drawn until the session is restored.
-   *
-   * Restoring paints in several steps (project opens → explorer reads the root → the restored folder chain
-   * expands → tabs appear), and each step was a visible pop. Holding the first frame back makes the window
-   * come up already complete. A timer guards against a slow disk / network project: after it the UI shows
-   * whatever is there rather than an empty window.
-   */
-  const [hydrated, setHydrated] = useState(false)
 
   useEffect(() => {
     // Release editor documents and caches on blur / hide
@@ -226,6 +223,7 @@ export function App() {
     // Safety net: a stalled restore must not leave the window blank
     const revealTimer = setTimeout(() => setHydrated(true), 1500)
     void setupPtyEvents()
+    void setupFsEvents()
 
     // Global safety net: an uncaught error only toasts, never blanks the UI
     const onError = (event: ErrorEvent) => {
@@ -250,6 +248,7 @@ export function App() {
 
   // Drag files / folders into the window
   useEffect(() => {
+    let disposed = false
     let unlisten: (() => void) | null = null
     void getCurrentWebview()
       .onDragDropEvent((event) => {
@@ -258,25 +257,30 @@ export function App() {
         }
       })
       .then((fn) => {
-        unlisten = fn
+        if (disposed) fn()
+        else unlisten = fn
       })
       .catch(() => {})
     return () => {
+      disposed = true
       unlisten?.()
     }
   }, [])
 
   // Sync recent-workspace add/remove from any window to the others
   useEffect(() => {
+    let disposed = false
     let unlisten: (() => void) | null = null
     void listen<RecentWorkspace[]>('session:recent-changed', (event) => {
       useWorkspace.setState({ recent: event.payload })
     })
       .then((fn) => {
-        unlisten = fn
+        if (disposed) fn()
+        else unlisten = fn
       })
       .catch(() => {})
     return () => {
+      disposed = true
       unlisten?.()
     }
   }, [])
@@ -297,15 +301,18 @@ export function App() {
 
   // Appearance settings (theme / icon set / font size) sync across windows: this one follows immediately
   useEffect(() => {
+    let disposed = false
     let unlisten: (() => void) | null = null
     void listen<Settings>('settings:changed', (event) => {
       useSettings.getState().applyExternal(event.payload)
     })
       .then((fn) => {
-        unlisten = fn
+        if (disposed) fn()
+        else unlisten = fn
       })
       .catch(() => {})
     return () => {
+      disposed = true
       unlisten?.()
     }
   }, [])
@@ -326,6 +333,7 @@ export function App() {
   // Installing a new version ends the whole process: when Rust broadcasts `update:flush`,
   // every window flushes its settings / session / unsaved edits like a normal quit
   useEffect(() => {
+    let disposed = false
     let unlisten: (() => void) | null = null
     void onUpdateFlush(() => {
       // Same flush as a normal quit: settings (400ms debounced) + editor session + unsaved edits.
@@ -333,16 +341,19 @@ export function App() {
       void flushBeforeInstall().catch(error => console.error('保存更新前数据失败', errorText(error)))
     })
       .then((fn) => {
-        unlisten = fn
+        if (disposed) fn()
+        else unlisten = fn
       })
       .catch(() => {})
     return () => {
+      disposed = true
       unlisten?.()
     }
   }, [])
 
   // Settings may still be in the 400ms debounce: flush on window hide / unload, so "edit then quit" keeps config
   useEffect(() => {
+    let disposed = false
     const flush = () => {
       useSettings.getState().flush()
       // Flush the editor session (open files + caret) too
@@ -356,11 +367,13 @@ export function App() {
     let unlisten: (() => void) | null = null
     void listen('app:hidden', flush)
       .then((fn) => {
-        unlisten = fn
+        if (disposed) fn()
+        else unlisten = fn
       })
       .catch(() => {})
     window.addEventListener('beforeunload', flush)
     return () => {
+      disposed = true
       unlisten?.()
       window.removeEventListener('beforeunload', flush)
     }
@@ -418,17 +431,52 @@ export function App() {
     })
   }, [])
 
-  // Incremental git refresh on window focus
+  // Incremental git refresh on window focus / visibility recovery
   useEffect(() => {
+    let disposed = false
+    let unlistenShown: (() => void) | null = null
+    let unlistenFocus: (() => void) | null = null
+    const reconcileGit = () => {
+      // Focus is a recovery path for missed watcher events; it must ignore the idle-poll opt-out.
+      void useGit.getState().refresh(undefined, false, true)
+    }
     const onFocus = () => {
       // The last focused project window owns what startup reopens, including secondary windows after
       // the original main window was closed. Blank windows must not erase the saved project.
       if (useWorkspace.getState().activeRootId) useWorkspace.getState().flushSession()
-      // Focus is a recovery path for missed watcher events; it must ignore the idle-poll opt-out.
-      void useGit.getState().refresh(undefined, false, true)
+      reconcileGit()
+    }
+    const onVisibilityChange = () => {
+      if (document.visibilityState === 'visible') reconcileGit()
     }
     window.addEventListener('focus', onFocus)
-    return () => window.removeEventListener('focus', onFocus)
+    document.addEventListener('visibilitychange', onVisibilityChange)
+    void listen('app:shown', reconcileGit)
+      .then((fn) => {
+        if (disposed) fn()
+        else unlistenShown = fn
+      })
+      .catch(() => {})
+    try {
+      void getCurrentWindow()
+        .onFocusChanged(({ payload: focused }) => {
+          if (focused) reconcileGit()
+        })
+        .then((fn) => {
+          if (disposed) fn()
+          else unlistenFocus = fn
+        })
+        .catch(() => {})
+    } catch {
+      /* Non-Tauri environment */
+    }
+    return () => {
+      disposed = true
+      window.removeEventListener('focus', onFocus)
+      document.removeEventListener('visibilitychange', onVisibilityChange)
+      unlistenShown?.()
+      unlistenFocus?.()
+    }
   }, [])
 
   useEffect(() => registerCommandHandlers({
@@ -462,7 +510,19 @@ export function App() {
   useEffect(() => {
     if (!searchOpen) return
     const handler = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && !useUi.getState().overlay) setSearchOpen(false)
+      const ui = useUi.getState()
+      if (
+        e.key === 'Escape' &&
+        !ui.overlay &&
+        !ui.confirmReq &&
+        !ui.unsavedReq &&
+        !ui.promptReq &&
+        !ui.themeMenu &&
+        !ui.branchMenu &&
+        !ui.gitFailure
+      ) {
+        setSearchOpen(false)
+      }
     }
     window.addEventListener('keydown', handler)
     return () => window.removeEventListener('keydown', handler)
@@ -547,6 +607,7 @@ export function App() {
       <div className="flex min-h-0 flex-1">
         <ActivityBar
           view={activityView}
+          sidebarVisible={sidebarVisible}
           onChange={(v) => {
             if (activityView === v && sidebarVisible) {
               patchSettings({ sidebarVisible: false })
@@ -637,6 +698,7 @@ export function App() {
                   useTerminal.getState().setMaximized(next.maximized)
                   if (!next.maximized) patchSettings({ panelHeight: next.height })
                 }}
+                onCommit={() => useSettings.getState().flush()}
               />
             ) : null}
 

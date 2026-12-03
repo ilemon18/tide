@@ -42,8 +42,8 @@ export function EditorContextMenu({
         { label: t('editor.context.paste'), disabled: editingDisabled, onClick: onPaste },
         { type: 'separator' },
         { label: t('explorer.copyRelativePath'), disabled: tab.external || !tab.rel, onClick: onCopyRelativePath },
-        { label: t('explorer.copyAbsolutePath'), onClick: onCopyAbsolutePath },
-        { label: t('explorer.revealInFolder'), onClick: onRevealInFolder },
+        { label: t('explorer.copyAbsolutePath'), disabled: !tab.root, onClick: onCopyAbsolutePath },
+        { label: t('explorer.revealInFolder'), disabled: !tab.root, onClick: onRevealInFolder },
         { type: 'separator' },
         {
           label: t('commands.editor.findReferences'),
@@ -56,7 +56,7 @@ export function EditorContextMenu({
           label: t('commands.editor.format'),
           description: tab.readOnly ? t('editor.formatReadOnly') : undefined,
           shortcut: shortcut || undefined,
-          disabled,
+          disabled: disabled || tab.kind !== 'file',
           onClick: onFormat,
         },
       ]}

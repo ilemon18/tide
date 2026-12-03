@@ -205,6 +205,7 @@ export function TabBar({
   const measurementsRef = useRef(measurements)
   const [drag, setDrag] = useState<DragState | null>(null)
   const dragRef = useRef<DragState | null>(null)
+  const stopDragRef = useRef<(() => void) | null>(null)
   const [menu, setMenu] = useState<MenuState | null>(null)
   const [blankMenu, setBlankMenu] = useState<{ x: number; y: number } | null>(null)
   /** Tab ghost that follows the pointer when dragging across panes (null = dragging inside its own strip) */
@@ -339,6 +340,7 @@ export function TabBar({
     () => () => {
       if (fadeFrameRef.current !== null) cancelAnimationFrame(fadeFrameRef.current)
       fadeFrameRef.current = null
+      stopDragRef.current?.()
     },
     [],
   )
@@ -457,6 +459,7 @@ export function TabBar({
     if (previous !== id && tab?.root && tab.rel && !tab.external && (tab.kind === 'file' || tab.kind === 'diff')) {
       useWorkspace.getState().requestTreeReveal({ root: tab.root, rel: tab.rel, isDir: false, upper: true })
     }
+    stopDragRef.current?.()
     const track = trackRef.current
     const tabRect = event.currentTarget.getBoundingClientRect()
     const trackLeft = track?.getBoundingClientRect().left ?? 0
@@ -534,12 +537,7 @@ export function TabBar({
       if (target !== self) useTabs.getState().moveTab(groupId, self, target)
     }
 
-    const onUp = (ev: PointerEvent) => {
-      const current = dragRef.current
-      const targetGroup = groupUnderPointer(ev.clientX, ev.clientY)
-      if (current?.active && targetGroup && targetGroup !== groupId) {
-        moveTabToGroup(current.id, targetGroup, insertionIndex(targetGroup, ev.clientX, ev.clientY))
-      }
+    const cleanup = () => {
       dragRef.current = null
       setDrag(null)
       setGhost(null)
@@ -548,12 +546,37 @@ export function TabBar({
       unlockSelection = null
       window.removeEventListener('pointermove', onMove)
       window.removeEventListener('pointerup', onUp)
-      window.removeEventListener('pointercancel', onUp)
+      window.removeEventListener('pointercancel', onCancel)
+      window.removeEventListener('blur', onCancel)
+      window.removeEventListener('keydown', onKeyDown, true)
+      stopDragRef.current = null
     }
 
+    const onUp = (ev: PointerEvent) => {
+      const current = dragRef.current
+      const targetGroup = groupUnderPointer(ev.clientX, ev.clientY)
+      if (current?.active && targetGroup && targetGroup !== groupId) {
+        moveTabToGroup(current.id, targetGroup, insertionIndex(targetGroup, ev.clientX, ev.clientY))
+      }
+      cleanup()
+    }
+
+    const onCancel = () => cleanup()
+
+    const onKeyDown = (ev: KeyboardEvent) => {
+      if (ev.key === 'Escape') {
+        ev.preventDefault()
+        ev.stopPropagation()
+        cleanup()
+      }
+    }
+
+    stopDragRef.current = cleanup
     window.addEventListener('pointermove', onMove)
     window.addEventListener('pointerup', onUp)
-    window.addEventListener('pointercancel', onUp)
+    window.addEventListener('pointercancel', onCancel)
+    window.addEventListener('blur', onCancel)
+    window.addEventListener('keydown', onKeyDown, true)
   }, [activate, closeIn, groupId, isRunningTabId, moveTabToGroup, promoteTab])
 
   const onContextMenu = useCallback((event: React.MouseEvent<HTMLDivElement>, id: string) => {
@@ -650,7 +673,7 @@ export function TabBar({
       : stripFade.left
         ? 'linear-gradient(90deg, transparent 0, #000 12px)'
         : stripFade.right
-          ? 'linear-gradient(90deg, #000 calc(100% - 12px), #000 100%)'
+          ? 'linear-gradient(90deg, #000 calc(100% - 12px), transparent 100%)'
           : undefined
   // SVG is edited as source by default, so it alone needs a "peek at the image" exit on the tab bar's right
   const svgTab =

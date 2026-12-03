@@ -19,6 +19,7 @@ export type ActivityView = 'explorer' | 'search' | 'git' | 'structure' | 'tasks'
 
 type Props = {
   view: ActivityView
+  sidebarVisible?: boolean
   onChange: (view: ActivityView) => void
   welcomeActive: boolean
   visibility: ActivityBarVisibility
@@ -40,6 +41,7 @@ function Item({
 }) {
   return (
     <button
+      type="button"
       data-tip={label}
       data-tip-side="right"
       aria-label={label}
@@ -51,6 +53,9 @@ function Item({
         active ? 'bg-row-selected text-fg' : 'text-muted hover:bg-hover hover:text-fg'
       }`}
     >
+      {active ? (
+        <span aria-hidden="true" className="absolute left-0 top-2.5 bottom-2.5 w-[2px] rounded-r bg-accent" />
+      ) : null}
       <span className="relative">
         <Icon name={icon} size={24} strokeWidth={1.8} />
         {badge && badge > 0 ? (
@@ -66,6 +71,7 @@ function Item({
 
 export function ActivityBar({
   view,
+  sidebarVisible = true,
   onChange,
   welcomeActive,
   visibility,
@@ -120,6 +126,11 @@ export function ActivityBar({
   return (
     <div
       className="tide-activity-bar relative flex w-[52px] shrink-0 flex-col items-center justify-between border-r border-line-soft bg-activity-bar py-2"
+      onContextMenu={(event) => {
+        event.preventDefault()
+        const rect = event.currentTarget.getBoundingClientRect()
+        setMenu({ x: rect.right + 6, y: event.clientY })
+      }}
       onClick={(event) => {
         // The second click of a double-click opens the visibility checklist. WKWebView does not
         // always dispatch dblclick, so use the click count already trusted by Item.
@@ -141,7 +152,7 @@ export function ActivityBar({
         <Item
           icon="files"
           label={explorerTip}
-          active={view === 'explorer'}
+          active={sidebarVisible && view === 'explorer'}
           onClick={() => {
             if (activeRootId) useTabs.getState().openRecentFile(activeRootId)
             onChange('explorer')
@@ -150,14 +161,14 @@ export function ActivityBar({
         <Item
           icon="search"
           label={searchTip}
-          active={view === 'search'}
+          active={sidebarVisible && view === 'search'}
           onClick={() => onChange('search')}
         />
         {visibility.git && roots.some(root => root.id === activeRootId && root.isGitRepo && statuses[root.id]?.isRepo) ? (
         <Item
           icon="git-branch"
           label={gitTip}
-          active={view === 'git'}
+          active={sidebarVisible && view === 'git'}
           badge={changeCount}
             onClick={() => {
               onChange('git')
@@ -169,7 +180,7 @@ export function ActivityBar({
           <Item
             icon="structure"
             label={structureTip}
-            active={view === 'structure'}
+            active={sidebarVisible && view === 'structure'}
             onClick={() => onChange('structure')}
           />
         ) : null}
@@ -177,7 +188,7 @@ export function ActivityBar({
           <Item
             icon="warning"
             label={tasksTip}
-            active={view === 'tasks'}
+            active={sidebarVisible && view === 'tasks'}
             badge={problemCount}
             onClick={() => onChange('tasks')}
           />

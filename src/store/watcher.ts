@@ -40,6 +40,10 @@ function endTransition(transitions: Map<string, WatchTransition>, root: string):
   if (!current) return
   current.depth = Math.max(0, current.depth - 1)
   if (current.depth > 0 || current.graceTimer) return
+  if (!ready) {
+    transitions.delete(root)
+    return
+  }
   // The backend batches fs events for 300ms. Keep the last event from repeating work after the explicit
   // refresh has completed or, for a fetch, from rebuilding the tree through its debounce tail.
   current.graceTimer = setTimeout(() => {
@@ -113,12 +117,17 @@ function processFsChanged(payload: FsChanged) {
   // duplicate .git/tree batch while that work is active (and through its debounce tail).
   const transition = branchTransitions.get(root)
   if (transition && !rescan && !ignoreChanged && !paths.some(rel => rel === '.gitignore' || rel.endsWith('/.gitignore'))) {
-    // Explicit Git refresh covers metadata; worktree notifications may include unrelated edits.
-    if (worktree) {
+    // Explicit Git refresh covers metadata while active (depth > 0); during the grace tail (depth === 0),
+    // queue pure .git events so concurrent terminal Git commands reconcile once grace expires.
+    if (worktree || (git && transition.depth === 0)) {
       const previous = transition.pending
-      transition.pending = { ...payload, git: false,
+      transition.pending = {
+        ...payload,
+        git: Boolean(previous?.git) || (git && transition.depth === 0),
+        worktree: Boolean(previous?.worktree) || worktree,
         paths: [...new Set([...(previous?.paths ?? []), ...paths])],
-        rescan: !!previous?.rescan || paths.length === 0 }
+        rescan: Boolean(previous?.rescan) || (worktree && paths.length === 0),
+      }
     }
     return
   }
@@ -128,9 +137,23 @@ function processFsChanged(payload: FsChanged) {
   if (!node) return
 
   // Fetch updates remote-tracking refs only. Its explicit action already refreshes branches and status,
-  // so a pure .git batch must not invalidate folder chains or rebuild the expanded tree.
-  const metadataOnly = git && metadataTransitions.has(root)
-  if (metadataOnly && !worktree && !rescan && !ignoreChanged) return
+  // so a pure .git batch must not invalidate folder chains or rebuild the expanded tree. During the
+  // grace tail (depth === 0), queue pure .git events so concurrent terminal Git commands still reconcile.
+  const metadataTransition = metadataTransitions.get(root)
+  const metadataOnly = git && Boolean(metadataTransition)
+  if (metadataOnly && !worktree && !rescan && !ignoreChanged) {
+    if (metadataTransition && metadataTransition.depth === 0) {
+      const previous = metadataTransition.pending
+      metadataTransition.pending = {
+        ...payload,
+        git: true,
+        worktree: Boolean(previous?.worktree),
+        paths: [...new Set([...(previous?.paths ?? []), ...paths])],
+        rescan: Boolean(previous?.rescan),
+      }
+    }
+    return
+  }
 
   const gitStore = useGit.getState()
   // Don't call git for non-repo projects: a status run per save is a wasted subprocess. A .git hit must

@@ -24,6 +24,8 @@ import { serializeInlineAttachments } from '../lib/agentContext'
 import { expandPasteTokens, hasAgentDraftContent, topAttachments } from '../lib/agentPaste'
 import { AgentInlineText } from './AgentInlineText'
 
+const isTerminalFocused = () => Boolean(document.activeElement?.closest('.xterm, .xterm-helper-textarea'))
+
 /** Queued prompt plus the metadata that will be sent with it. */
 function serializeQueuedMessage(item: AgentDraft): string {
   const parts: string[] = []
@@ -157,7 +159,7 @@ export function AgentChat({ chatId, visible = true }: { chatId: string; visible?
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key !== 'Escape' || e.repeat || e.isComposing || e.defaultPrevented) return
       const ui = useUi.getState()
-      if (ui.overlay || ui.confirmReq || ui.promptReq || document.activeElement?.closest('[data-history-drawer]')) return
+      if (ui.overlay || ui.confirmReq || ui.promptReq || document.activeElement?.closest('[data-history-drawer]') || isTerminalFocused()) return
       e.preventDefault()
       e.stopPropagation()
       void useAgent.getState().stop(chatId)
@@ -187,11 +189,11 @@ export function AgentChat({ chatId, visible = true }: { chatId: string; visible?
   useEffect(() => {
     if (!focused) return
     const unregister = registerCommandHandlers({
-      'context.openOrLatest': { available: () => focused && !document.activeElement?.closest('[data-shortcut-tree]') && !document.activeElement?.closest('[data-history-drawer]'), run: jumpToLatest },
+      'context.openOrLatest': { available: () => focused && !document.activeElement?.closest('[data-shortcut-tree]') && !document.activeElement?.closest('[data-history-drawer]') && !isTerminalFocused(), run: jumpToLatest },
     })
     // A standalone chat also uses the shared configuration. App capture consumes this first when mounted.
     const handler = (event: KeyboardEvent) => {
-      if (document.activeElement?.closest('[data-shortcut-tree]') || document.activeElement?.closest('[data-history-drawer]') ||
+      if (document.activeElement?.closest('[data-shortcut-tree]') || document.activeElement?.closest('[data-history-drawer]') || isTerminalFocused() ||
         event.defaultPrevented || event.repeat || event.isComposing || event.keyCode === 229 ||
         !matchesShortcut('context.openOrLatest', event)) return
       const ui = useUi.getState()

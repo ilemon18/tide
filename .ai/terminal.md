@@ -7,6 +7,7 @@ scope:
   - src/components/TerminalPanel.test.tsx
   - src/lib/terminalLayout*.ts
   - src/lib/terminalGitSync*.ts
+  - src/lib/terminalInput*.ts
   - src/store/terminal*.ts
   - src/lib/keys.ts
   - src-tauri/src/commands/terminal.rs

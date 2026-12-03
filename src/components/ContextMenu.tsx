@@ -36,11 +36,18 @@ type Props = {
 
 export function ContextMenu({ x, y, items, onClose, maxHeight, minWidth, anchor, footer }: Props) {
   const ref = useRef<HTMLDivElement>(null)
+  const portalTarget = useRef<Element | null>(null)
+  if (!portalTarget.current) {
+    portalTarget.current =
+      document.activeElement?.closest('[role="dialog"][aria-modal="true"]') ?? document.body
+  }
   const [pos, setPos] = useState({ x, y })
   const [scrollTop, setScrollTop] = useState(0)
+  const [activeIndex, setActiveIndex] = useState(-1)
+  const effectiveMaxHeight = maxHeight ?? Math.max(120, window.innerHeight - 16)
   const virtual = Boolean(maxHeight && items.length > 100 && items.every(item => item.type !== 'separator' && !item.description))
   const first = virtual ? Math.max(0, Math.floor(scrollTop / 24) - 4) : 0
-  const last = virtual ? Math.min(items.length, Math.ceil((scrollTop + (maxHeight ?? 300)) / 24) + 4) : items.length
+  const last = virtual ? Math.min(items.length, Math.ceil((scrollTop + effectiveMaxHeight) / 24) + 4) : items.length
 
   useLayoutEffect(() => {
     const el = ref.current
@@ -53,16 +60,51 @@ export function ContextMenu({ x, y, items, onClose, maxHeight, minWidth, anchor,
   }, [x, y, items, maxHeight, minWidth])
 
   useEffect(() => {
+    const enabledIndices = () => {
+      const list: number[] = []
+      for (let idx = 0; idx < items.length; idx++) {
+        const entry = items[idx]
+        if (entry && entry.type !== 'separator' && !entry.disabled) list.push(idx)
+      }
+      return list
+    }
     const onDown = (e: MouseEvent) => {
       if (!ref.current?.contains(e.target as Node) && !anchor?.contains(e.target as Node)) onClose()
     }
     const onKey = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape') return
-      // Menus are a layer above the editor and agent. Escape dismisses the menu only; letting the
-      // same key reach the focused chat would also cancel a running turn.
-      e.preventDefault()
-      e.stopPropagation()
-      onClose()
+      if (e.key === 'Escape') {
+        // Menus are a layer above the editor and agent. Escape dismisses the menu only; letting the
+        // same key reach the focused chat would also cancel a running turn.
+        e.preventDefault()
+        e.stopPropagation()
+        onClose()
+        return
+      }
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp' || e.key === 'Home' || e.key === 'End') {
+        const enabled = enabledIndices()
+        if (enabled.length === 0) return
+        e.preventDefault()
+        e.stopPropagation()
+        setActiveIndex((prev) => {
+          const posIdx = enabled.indexOf(prev)
+          if (e.key === 'Home') return enabled[0]!
+          if (e.key === 'End') return enabled[enabled.length - 1]!
+          if (e.key === 'ArrowDown') {
+            return enabled[posIdx < 0 ? 0 : (posIdx + 1) % enabled.length]!
+          }
+          return enabled[posIdx < 0 ? enabled.length - 1 : (posIdx - 1 + enabled.length) % enabled.length]!
+        })
+        return
+      }
+      if (e.key === 'Enter' && activeIndex >= 0) {
+        const item = items[activeIndex]
+        if (item && item.type !== 'separator' && !item.disabled) {
+          e.preventDefault()
+          e.stopPropagation()
+          if (!item.keepOpen) onClose()
+          item.onClick()
+        }
+      }
     }
     // Dialog content stops bubbling; dismiss before its handlers so outside clicks still work.
     document.addEventListener('mousedown', onDown, true)
@@ -71,7 +113,7 @@ export function ContextMenu({ x, y, items, onClose, maxHeight, minWidth, anchor,
       document.removeEventListener('mousedown', onDown, true)
       document.removeEventListener('keydown', onKey, true)
     }
-  }, [onClose, anchor])
+  }, [onClose, anchor, items, activeIndex])
 
   return createPortal(
     <div
@@ -83,8 +125,8 @@ export function ContextMenu({ x, y, items, onClose, maxHeight, minWidth, anchor,
         left: pos.x,
         top: pos.y,
         minWidth,
-        maxHeight,
-        overflowY: footer ? 'hidden' : maxHeight ? 'auto' : undefined,
+        maxHeight: effectiveMaxHeight,
+        overflowY: footer ? 'hidden' : 'auto',
         display: footer ? 'flex' : undefined,
         flexDirection: footer ? 'column' : undefined,
       }}
@@ -103,10 +145,13 @@ export function ContextMenu({ x, y, items, onClose, maxHeight, minWidth, anchor,
           return <div key={`sep-${i}`} className="mx-2 my-1 h-px bg-line-soft" />
         }
         const checked = Boolean(item.checked && !item.checkOnly)
+        const highlighted = i === activeIndex && !item.disabled
         return (
           <button
+            type="button"
             key={`${item.label}-${i}`}
             disabled={item.disabled}
+            onMouseEnter={() => { if (!item.disabled) setActiveIndex(i) }}
             onClick={() => {
               if (item.disabled) return
               if (!item.keepOpen) onClose()
@@ -116,8 +161,8 @@ export function ContextMenu({ x, y, items, onClose, maxHeight, minWidth, anchor,
             onContextMenu={event => { event.preventDefault(); event.stopPropagation(); item.onContextMenu?.({ x: event.clientX, y: event.clientY }) }}
             className={`mx-1 flex ${item.description ? 'min-h-6 py-1.5' : 'h-6'} w-[calc(100%_-_8px)] items-center justify-between gap-6 rounded-[var(--r-row)] px-2 text-left text-sm transition-colors duration-fast ${
               item.disabled
-                ? checked && item.danger ? 'cursor-default bg-danger/10 text-danger' : 'cursor-not-allowed text-muted opacity-40'
-                : `hover:bg-hover ${checked && item.danger ? 'bg-danger/10 text-danger' : item.danger ? 'text-danger' : 'text-fg'}`
+                ? checked && item.danger ? 'cursor-not-allowed bg-danger/10 text-danger' : 'cursor-not-allowed text-muted opacity-40'
+                : `${highlighted ? 'bg-hover' : 'hover:bg-hover'} ${checked && item.danger ? 'bg-danger/10 text-danger' : item.danger ? 'text-danger' : 'text-fg'}`
             }`}
           >
             <span className="flex min-w-0 items-center gap-2">{item.icon ? <Icon name={item.icon} size={14} className="shrink-0" /> : null}<span className="min-w-0"><span className="block truncate">{item.label}</span>{item.description ? <span className="block whitespace-normal text-xs text-muted">{item.description}</span> : null}</span></span>
@@ -134,6 +179,6 @@ export function ContextMenu({ x, y, items, onClose, maxHeight, minWidth, anchor,
       </div></div>
       </div>
       {footer ? <div className="mx-2 shrink-0 border-t border-line-soft py-1.5">{footer}</div> : null}
-    </div>, document.activeElement?.closest('[role="dialog"][aria-modal="true"]') ?? document.body
+    </div>, portalTarget.current
   )
 }

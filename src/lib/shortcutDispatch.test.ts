@@ -1,20 +1,21 @@
 // @vitest-environment jsdom
 import { afterEach, expect, it, vi } from 'vitest'
 import { assignShortcuts, startShortcutRecording } from './shortcuts'
-const { state, ui, run, terminal } = vi.hoisted(() => ({
-  state: { shortcutOverrides: {} as Record<string, string[]>, closeBlocked: false }, ui: { historyOpen: false, overlay: null, confirmReq: null, promptReq: null },
-  run: vi.fn(), terminal: { focused: false },
+const { state, ui, run, terminal, platform } = vi.hoisted(() => ({
+  state: { shortcutOverrides: {} as Record<string, string[]>, closeBlocked: false },
+  ui: { historyOpen: false, overlay: null, confirmReq: null, promptReq: null, unsavedReq: null as object | null },
+  run: vi.fn(), terminal: { focused: false }, platform: { mac: true },
 }))
 vi.mock('../store/settings', () => ({ useSettings: { getState: () => state } }))
 vi.mock('../store/ui', () => ({ useUi: { getState: () => ui } }))
 vi.mock('../store/terminal', () => ({ terminalFocused: () => terminal.focused }))
-vi.mock('./paths', () => ({ isMac: () => true }))
+vi.mock('./paths', () => ({ isMac: () => platform.mac }))
 vi.mock('./commands', () => ({ commandAvailable: (id: string) => !['tab.closeCurrent', 'tab.close'].includes(id) || !state.closeBlocked,
-  buildCommands: () => ['agent.ask', 'file.save', 'view.commands', 'tree.rename', 'editor.zoomIn', 'view.wordWrap', 'tab.closeCurrent', 'editor.find'].map(id => ({ id, run: () => run(id) })) }))
+  buildCommands: () => ['agent.ask', 'file.save', 'view.commands', 'view.quickOpen', 'view.structure', 'tree.rename', 'editor.zoomIn', 'view.wordWrap', 'tab.closeCurrent', 'editor.find'].map(id => ({ id, run: () => run(id) })) }))
 import { dispatchShortcut } from './shortcutDispatch'
 
-afterEach(() => { state.shortcutOverrides = {}; state.closeBlocked = false; ui.historyOpen = false; ui.overlay = null; ui.confirmReq = null; ui.promptReq = null;
-  terminal.focused = false; document.body.innerHTML = ''; vi.clearAllMocks() })
+afterEach(() => { state.shortcutOverrides = {}; state.closeBlocked = false; ui.historyOpen = false; ui.overlay = null; ui.confirmReq = null; ui.promptReq = null; ui.unsavedReq = null;
+  terminal.focused = false; platform.mac = true; document.body.innerHTML = ''; vi.clearAllMocks() })
 const press = (key: string, options: KeyboardEventInit = {}) => {
   const event = new KeyboardEvent('keydown', { key, metaKey: true, bubbles: true, cancelable: true, ...options })
   const element = document.activeElement instanceof HTMLElement ? document.activeElement : document.body
@@ -103,4 +104,32 @@ it('dispatches the history find shortcut from its search field while workspace e
   expect(press('f').defaultPrevented).toBe(true)
   expect(run).toHaveBeenCalledExactlyOnceWith('editor.find')
   expect(press('z', { metaKey: false, altKey: true, code: 'KeyZ' }).defaultPrevented).toBe(false)
+})
+
+it('blocks shortcuts while an unsaved-changes dialog is open', () => {
+  ui.unsavedReq = { title: 'Unsaved' }
+  expect(press('s').defaultPrevented).toBe(false)
+  expect(run).not.toHaveBeenCalled()
+})
+
+it('leaves raw Ctrl shortcuts to the terminal on macOS while keeping Cmd app shortcuts working', () => {
+  terminal.focused = true
+  expect(press('g', { metaKey: false, ctrlKey: true }).defaultPrevented).toBe(false)
+  state.shortcutOverrides = assignShortcuts('view.commands', ['Ctrl+k'], {}, true)
+  expect(press('k', { metaKey: false, ctrlKey: true }).defaultPrevented).toBe(false)
+  expect(run).not.toHaveBeenCalled()
+
+  expect(press('g', { metaKey: true, ctrlKey: false }).defaultPrevented).toBe(true)
+  expect(run).toHaveBeenCalledExactlyOnceWith('view.quickOpen')
+})
+
+it('exempts Ctrl+G in the terminal on non-macOS platforms while keeping it outside the terminal', () => {
+  platform.mac = false
+  terminal.focused = true
+  expect(press('g', { metaKey: false, ctrlKey: true }).defaultPrevented).toBe(false)
+  expect(run).not.toHaveBeenCalled()
+
+  terminal.focused = false
+  expect(press('g', { metaKey: false, ctrlKey: true }).defaultPrevented).toBe(true)
+  expect(run).toHaveBeenCalledExactlyOnceWith('view.quickOpen')
 })

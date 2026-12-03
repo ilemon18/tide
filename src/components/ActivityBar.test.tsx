@@ -150,3 +150,20 @@ it('hides Git for the active ordinary directory without using another repository
   state.workspace.activeRootId = '/repo'
   state.git.statuses = {}
 })
+
+it('does not highlight the active view icon when sidebarVisible is false', () => {
+  renderBar({ view: 'explorer', sidebarVisible: false })
+  const explorer = screen.getByRole('button', { name: 'activity.explorerTip' })
+  expect(explorer.className).not.toContain('bg-row-selected')
+})
+
+it('right-click opens the visibility menu without toggling views', () => {
+  const onChange = vi.fn()
+  const { container } = renderBar({
+    onChange,
+    visibility: { welcome: false, git: false, structure: false, tasks: false },
+  })
+  fireEvent.contextMenu(container.querySelector('.tide-activity-bar')!, { clientX: 60, clientY: 40 })
+  expect(onChange).not.toHaveBeenCalled()
+  expect(screen.getByRole('button', { name: 'activity.welcomeTip' })).toBeTruthy()
+})

@@ -24,7 +24,10 @@ type TerminalStore = {
   activeId: string | null
   visible: boolean
   maximized: boolean
+  /** Incremented whenever the active terminal should take focus (reopen, active-tab click, maximize). */
+  focusSeq: number
   setMaximized: (maximized: boolean) => void
+  requestFocus: () => void
 
   open: (root?: string | null, rel?: string) => string
   /** Close a terminal tab: the UI goes away, shell and its process group end with it */
@@ -134,7 +137,9 @@ export const useTerminal = create<TerminalStore>((set, get) => ({
   activeId: null,
   visible: false,
   maximized: false,
+  focusSeq: 0,
   setMaximized: (maximized) => set({ maximized }),
+  requestFocus: () => set({ focusSeq: get().focusSeq + 1 }),
 
   open: (root, rel = '') => {
     // No root means "open in the current project"; only an explicit null means no project
@@ -154,7 +159,7 @@ export const useTerminal = create<TerminalStore>((set, get) => ({
     const tabs = [...get().tabs]
     const right = tabs.findIndex(tab => tab.pinned === 'right')
     tabs.splice(right < 0 ? tabs.length : right, 0, tab)
-    set({ tabs, activeId: id, visible: true })
+    set({ tabs, activeId: id, visible: true, focusSeq: get().focusSeq + 1 })
     return id
   },
 
@@ -231,13 +236,18 @@ export const useTerminal = create<TerminalStore>((set, get) => ({
 
   activate: (id) => { if (get().tabs.some(tab => tab.id === id)) set({ activeId: id }) },
 
-  setVisible: (visible) => set({ visible, ...(visible ? {} : { maximized: false }) }),
+  setVisible: (visible) =>
+    set(
+      visible
+        ? { visible: true, focusSeq: get().focusSeq + 1 }
+        : { visible: false, maximized: false },
+    ),
 
   toggle: () => {
     const state = get()
     if (!state.visible) {
       if (state.tabs.length === 0) state.open()
-      set({ visible: true })
+      set({ visible: true, focusSeq: get().focusSeq + 1 })
     } else {
       // Collapsing only hides it: the shell keeps running and the xterm instance stays mounted,
       // so reopening shows the same screen (use the tab's × to end the process)

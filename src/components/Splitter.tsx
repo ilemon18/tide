@@ -39,6 +39,7 @@ export function Splitter({ direction, onDrag, onCommit, tone }: Props) {
   }, [])
 
   const onPointerDown = (e: ReactPointerEvent<HTMLDivElement>) => {
+    if (e.button !== 0) return
     e.preventDefault()
     e.currentTarget.setPointerCapture(e.pointerId)
     last.current = { x: e.clientX, y: e.clientY }
@@ -49,7 +50,7 @@ export function Splitter({ direction, onDrag, onCommit, tone }: Props) {
   }
 
   const onPointerMove = (e: ReactPointerEvent<HTMLDivElement>) => {
-    if (!dragging) return
+    if (!active.current) return
     pending.current += direction === 'v' ? e.clientX - last.current.x : e.clientY - last.current.y
     last.current = { x: e.clientX, y: e.clientY }
     if (frame.current) return
@@ -61,14 +62,19 @@ export function Splitter({ direction, onDrag, onCommit, tone }: Props) {
     })
   }
 
-  const onPointerUp = (e: ReactPointerEvent<HTMLDivElement>) => {
-    if (!dragging) return
-    e.currentTarget.releasePointerCapture(e.pointerId)
-    flush()
+  const endDrag = (e: ReactPointerEvent<HTMLDivElement>) => {
+    if (!active.current) return
     active.current = false
-    setDragging(false)
-    setLayoutDragging(false)
-    onCommit?.()
+    try {
+      if (e.currentTarget.hasPointerCapture?.(e.pointerId)) {
+        e.currentTarget.releasePointerCapture(e.pointerId)
+      }
+    } finally {
+      flush()
+      setDragging(false)
+      setLayoutDragging(false)
+      onCommit?.()
+    }
   }
 
   return (
@@ -78,8 +84,9 @@ export function Splitter({ direction, onDrag, onCommit, tone }: Props) {
       className={direction === 'v' ? 'splitter-v shrink-0' : 'splitter-h shrink-0'}
       onPointerDown={onPointerDown}
       onPointerMove={onPointerMove}
-      onPointerUp={onPointerUp}
-      onPointerCancel={onPointerUp}
+      onPointerUp={endDrag}
+      onPointerCancel={endDrag}
+      onLostPointerCapture={endDrag}
     />
   )
 }

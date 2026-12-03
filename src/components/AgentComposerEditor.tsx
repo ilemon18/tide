@@ -44,6 +44,7 @@ type Props = {
 }
 
 const EMPTY_ATTACHMENTS: AgentContextAttachment[] = []
+const isTerminalFocused = () => Boolean(document.activeElement?.closest('.xterm, .xterm-helper-textarea'))
 
 const editorTheme = EditorView.theme({
   '&': {
@@ -257,7 +258,7 @@ export const AgentComposerEditor = forwardRef<AgentComposerEditorHandle, Props>(
       } else if (view.state.selection.main.head !== head) {
         view.dispatch({ selection: { anchor: head } })
       }
-      view.focus()
+      if (!isTerminalFocused()) view.focus()
     },
   }), [])
 
@@ -363,7 +364,7 @@ export const AgentComposerEditor = forwardRef<AgentComposerEditorHandle, Props>(
     })
     const view = new EditorView({ state, parent })
     viewRef.current = view
-    view.focus()
+    if (!isTerminalFocused()) view.focus()
     return () => {
       view.destroy()
       viewRef.current = null
@@ -420,7 +421,7 @@ export const AgentComposerEditor = forwardRef<AgentComposerEditorHandle, Props>(
   }, [disabled])
 
   useEffect(() => {
-    if (autoFocusKey === undefined) return
+    if (autoFocusKey === undefined || isTerminalFocused()) return
     viewRef.current?.focus()
   }, [autoFocusKey])
 

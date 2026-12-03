@@ -48,6 +48,8 @@ type UiStore = {
   toasts: Toast[]
   toast: (text: string, kind?: ToastKind) => void
   dismissToast: (id: number) => void
+  pauseToast: (id: number) => void
+  resumeToast: (id: number) => void
   gitFailure: GitFailure | null
   showGitFailure: (failure: GitFailure) => void
   closeGitFailure: () => void
@@ -85,6 +87,10 @@ type UiStore = {
 }
 
 let nextToastId = 1
+const toastTimers = new Map<
+  number,
+  { timer: ReturnType<typeof setTimeout> | null; remaining: number; startedAt: number }
+>()
 
 export const useUi = create<UiStore>((set, get) => ({
   historyOpen: false,
@@ -108,10 +114,34 @@ export const useUi = create<UiStore>((set, get) => ({
   toasts: [],
   toast: (text, kind = 'info') => {
     const id = nextToastId++
+    const duration = kind === 'error' ? 6000 : 3000
     set({ toasts: [...get().toasts, { id, text, kind }] })
-    setTimeout(() => get().dismissToast(id), kind === 'error' ? 6000 : 3000)
+    const timer = setTimeout(() => get().dismissToast(id), duration)
+    toastTimers.set(id, { timer, remaining: duration, startedAt: Date.now() })
   },
-  dismissToast: (id) => set({ toasts: get().toasts.filter((t) => t.id !== id) }),
+  dismissToast: (id) => {
+    const entry = toastTimers.get(id)
+    if (entry?.timer) clearTimeout(entry.timer)
+    toastTimers.delete(id)
+    set({ toasts: get().toasts.filter((t) => t.id !== id) })
+  },
+  pauseToast: (id) => {
+    const entry = toastTimers.get(id)
+    if (!entry || !entry.timer) return
+    clearTimeout(entry.timer)
+    entry.timer = null
+    entry.remaining = Math.max(0, entry.remaining - (Date.now() - entry.startedAt))
+  },
+  resumeToast: (id) => {
+    const entry = toastTimers.get(id)
+    if (!entry || entry.timer) return
+    if (!get().toasts.some((t) => t.id === id)) {
+      toastTimers.delete(id)
+      return
+    }
+    entry.startedAt = Date.now()
+    entry.timer = setTimeout(() => get().dismissToast(id), Math.max(400, entry.remaining))
+  },
   gitFailure: null,
   showGitFailure: (gitFailure) => set({ gitFailure }),
   closeGitFailure: () => set({ gitFailure: null }),

@@ -1,8 +1,9 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { ContextMenu, type MenuItem } from './ContextMenu'
 import { lockTextSelection } from '../lib/fileDragState'
-import { useTerminal } from '../store/terminal'
+import { terminalFocused, useTerminal } from '../store/terminal'
 import { useSettings } from '../store/settings'
+import { getEditorView } from '../editor/viewRef'
 import { TerminalView } from './TerminalView'
 import { Icon } from './Icon'
 import { ErrorBoundary } from './ErrorBoundary'
@@ -190,6 +191,7 @@ export default function TerminalPanel({ height }: { height: number }) {
                   if (event.key === 'Enter' || event.key === ' ') {
                     event.preventDefault()
                     activate(tab.id)
+                    useTerminal.getState().requestFocus()
                   }
                 }}
                 onContextMenu={(event) => {
@@ -206,6 +208,7 @@ export default function TerminalPanel({ height }: { height: number }) {
                   if (event.button !== 0) return
                   event.preventDefault()
                   activate(tab.id)
+                  useTerminal.getState().requestFocus()
                   stopDrag.current?.()
                   const startX = event.clientX
                   const startY = event.clientY
@@ -290,6 +293,7 @@ export default function TerminalPanel({ height }: { height: number }) {
                 {/* × kills this terminal including its process group, leaving nothing behind */}
                 {!tab.pinned ? (
                   <button
+                    onMouseDown={(e) => e.preventDefault()}
                     onClick={(e) => {
                       e.stopPropagation()
                       close(tab.id)
@@ -309,6 +313,7 @@ export default function TerminalPanel({ height }: { height: number }) {
         <TerminalContextAction tabId={shownId} />
         <button
           data-tip={t('terminal.newTip')}
+          onMouseDown={(e) => e.preventDefault()}
           onClick={() => open()}
           className="flex h-6 w-6 items-center justify-center rounded-[var(--r-control)] text-muted transition-colors duration-fast hover:bg-hover hover:text-fg"
         >
@@ -317,7 +322,11 @@ export default function TerminalPanel({ height }: { height: number }) {
         <button
           aria-label={t(maximized ? 'terminal.restore' : 'terminal.maximize')}
           data-tip={t(maximized ? 'terminal.restore' : 'terminal.maximize')}
-          onClick={() => useTerminal.getState().setMaximized(!maximized)}
+          onMouseDown={(e) => e.preventDefault()}
+          onClick={() => {
+            useTerminal.getState().setMaximized(!maximized)
+            useTerminal.getState().requestFocus()
+          }}
           className="flex h-6 w-6 shrink-0 items-center justify-center rounded text-muted hover:bg-hover hover:text-fg"
         >
           <Icon name={maximized ? 'window-restore' : 'window-maximize'} size={14} />
@@ -326,7 +335,12 @@ export default function TerminalPanel({ height }: { height: number }) {
         <button
           aria-label={t('terminal.hideTip')}
           data-tip={t('terminal.hideTip')}
-          onClick={() => useTerminal.getState().toggle()}
+          onMouseDown={(e) => e.preventDefault()}
+          onClick={() => {
+            const wasTerminal = terminalFocused()
+            useTerminal.getState().toggle()
+            if (wasTerminal) getEditorView()?.focus()
+          }}
           className="flex h-6 w-6 shrink-0 items-center justify-center rounded-[var(--r-control)] text-muted transition-colors duration-fast hover:bg-hover hover:text-fg"
         >
           <Icon name="chevron-down" size={14} />
@@ -335,6 +349,7 @@ export default function TerminalPanel({ height }: { height: number }) {
         <button
           data-tip={t('terminal.killTip')}
           disabled={!activeTab}
+          onMouseDown={(e) => e.preventDefault()}
           onClick={() => {
             if (activeTab) close(activeTab.id)
           }}

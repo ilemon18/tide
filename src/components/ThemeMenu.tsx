@@ -73,6 +73,11 @@ export function ThemeMenu() {
 
   const pendingRef = useRef<MenuItem | null>(null)
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const snapshotRef = useRef<{
+    appearance: AppearanceMode
+    themeLight: string
+    themeDark: string
+  } | null>(null)
 
   const apply = useCallback(
     (item: MenuItem) => {
@@ -82,6 +87,14 @@ export function ThemeMenu() {
     },
     [setAppearance, setThemeFor],
   )
+
+  const cancelPending = useCallback(() => {
+    if (timerRef.current) {
+      clearTimeout(timerRef.current)
+      timerRef.current = null
+    }
+    pendingRef.current = null
+  }, [])
 
   /** Apply any pending preview right now (used on close / unmount) */
   const commit = useCallback(() => {
@@ -93,6 +106,33 @@ export function ThemeMenu() {
     pendingRef.current = null
     if (next) apply(next)
   }, [apply])
+
+  const cancelAndRestore = useCallback(() => {
+    cancelPending()
+    const snap = snapshotRef.current
+    snapshotRef.current = null
+    if (snap) {
+      const current = useSettings.getState()
+      const changed =
+        current.appearance !== snap.appearance ||
+        current.themeLight !== snap.themeLight ||
+        current.themeDark !== snap.themeDark
+      if (changed) {
+        if (typeof current.patch === 'function') {
+          current.patch({
+            appearance: snap.appearance,
+            themeLight: snap.themeLight,
+            themeDark: snap.themeDark,
+          })
+        } else {
+          if (current.themeLight !== snap.themeLight) setThemeFor('light', snap.themeLight)
+          if (current.themeDark !== snap.themeDark) setThemeFor('dark', snap.themeDark)
+          if (current.appearance !== snap.appearance) setAppearance(snap.appearance)
+        }
+      }
+    }
+    close()
+  }, [cancelPending, close, setAppearance, setThemeFor])
 
   /** Preview a choice: checkmark updates at once, the apply is debounced so only the last one wins */
   const preview = useCallback(
@@ -114,8 +154,12 @@ export function ThemeMenu() {
   useEffect(() => {
     if (!menu) {
       commit()
+      snapshotRef.current = null
       return
     }
+    const mode: AppearanceMode =
+      appearance === 'light' || appearance === 'dark' ? appearance : 'system'
+    snapshotRef.current = { appearance: mode, themeLight, themeDark }
     const index = Math.max(
       0,
       MENU_ITEMS.findIndex((item) =>
@@ -134,7 +178,7 @@ export function ThemeMenu() {
 
   useEffect(() => commit, [commit])
 
-  // Up/Down move the highlight and preview; Enter / Esc close
+  // Up/Down move the highlight and preview; Enter commits and closes; Esc cancels and restores
   useEffect(() => {
     if (!menu) return
     const move = (delta: number) => {
@@ -153,14 +197,24 @@ export function ThemeMenu() {
       } else if (event.key === 'ArrowUp') {
         event.preventDefault()
         move(-1)
-      } else if (event.key === 'Enter' || event.key === 'Escape') {
+      } else if (event.key === 'Enter') {
         event.preventDefault()
+        event.stopPropagation()
+        const activeItem = MENU_ITEMS[cursorRef.current]
+        if (activeItem) {
+          cancelPending()
+          apply(activeItem)
+        }
         close()
+      } else if (event.key === 'Escape') {
+        event.preventDefault()
+        event.stopPropagation()
+        cancelAndRestore()
       }
     }
     window.addEventListener('keydown', onKey, true)
     return () => window.removeEventListener('keydown', onKey, true)
-  }, [menu, close, preview])
+  }, [menu, close, preview, cancelPending, apply, cancelAndRestore])
 
   // Scroll the highlighted item into view (needed with many themes and a capped menu height)
   useEffect(() => {
@@ -190,7 +244,7 @@ export function ThemeMenu() {
 
   return (
     <>
-      <div className="fixed inset-0 z-40" onMouseDown={close} />
+      <div className="fixed inset-0 z-[var(--z-popover)]" onMouseDown={close} />
       <div
         ref={listRef}
         className="fixed z-[var(--z-popover)] overflow-y-auto rounded-popup border border-line-soft bg-panel py-1 shadow-popup"
@@ -216,6 +270,10 @@ export function ThemeMenu() {
               key={itemKey(item)}
               type="button"
               data-active={cursor === row}
+              onMouseEnter={() => {
+                cursorRef.current = row
+                setCursor(row)
+              }}
               onClick={() => pick(item)}
               className={`flex w-full items-center gap-1.5 px-3 py-[5px] text-left text-sm text-fg ${
                 cursor === row ? 'bg-hover' : 'hover:bg-hover'
@@ -250,6 +308,10 @@ export function ThemeMenu() {
                     key={itemKey(item)}
                     type="button"
                     data-active={cursor === row}
+                    onMouseEnter={() => {
+                      cursorRef.current = row
+                      setCursor(row)
+                    }}
                     onClick={() => pick(item)}
                     className={`flex w-full items-center gap-1.5 px-3 py-[5px] text-left text-sm text-fg ${
                       cursor === row ? 'bg-hover' : 'hover:bg-hover'

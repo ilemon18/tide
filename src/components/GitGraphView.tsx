@@ -105,7 +105,29 @@ export function GitGraphView({ root }: { root: string }) {
   useEffect(() => setTagsState(graphTags), [graphTags])
   const epoch = useTabs(s => s.diffEpoch[root] ?? 0)
   const pageSize = budget.gitGraphPage()
-  const hasWorking = Boolean(status && status.changes.length + status.staged.length + status.untracked.length + status.conflicts.length > 0)
+  const workingFiles = useMemo(
+    () => (status
+      ? [...status.conflicts, ...status.staged, ...status.changes, ...status.untracked]
+        .filter((item, index, list) => list.findIndex(other => other.path === item.path) === index)
+      : []),
+    [status],
+  )
+  const hasWorking = workingFiles.length > 0
+  const prevHeadRef = useRef<string | undefined>(status?.head)
+  useEffect(() => {
+    prevHeadRef.current = status?.head
+    // Reset only when switching repositories; status?.head transitions are handled below.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [root])
+  useEffect(() => {
+    const head = status?.head
+    if (head === undefined) return
+    const previous = prevHeadRef.current
+    prevHeadRef.current = head
+    if (previous !== undefined && previous !== head) {
+      setReload(value => value + 1)
+    }
+  }, [status?.head])
   const workingCommit: GitGraphCommit = { sha: '*', parents: info?.head ? [info.head] : [], subject: t('git.graph.working'), author: '', email: '', time: 0 }
   const layout = useMemo(() => {
     const commits = pages.flatMap(page => page.commits)
@@ -179,8 +201,8 @@ export function GitGraphView({ root }: { root: string }) {
   useEffect(() => {
     if (suspended || !selected || selected === '*') {
       setDetail(null)
-      const files = !suspended && selected === '*' && status ? [...status.staged, ...status.changes, ...status.untracked].filter((file, index, files) => files.findIndex(other => other.path === file.path) === index) : []
-      setFiles(files); setFile(files[0]?.path ?? ''); return
+      if (suspended || !selected) { setFiles([]); setFile('') }
+      return
     }
     let alive = true; const id = `detail:${crypto.randomUUID()}`
     setDetail(null); setFiles([]); setFile(''); setParent(null)
@@ -189,6 +211,11 @@ export function GitGraphView({ root }: { root: string }) {
     }).catch(error => { if (alive && errorCode(error) !== 'git.readCancelled') reportGitError(error, root, t('git.graph.title')) }), 100)
     return () => { alive = false; clearTimeout(timer); void api.gitCancelRead(id).catch(() => {}) }
   }, [root, selected, suspended])
+  useEffect(() => {
+    if (suspended || selected !== '*') return
+    setFiles(workingFiles)
+    setFile(current => (current && workingFiles.some(item => item.path === current) ? current : workingFiles[0]?.path ?? ''))
+  }, [selected, suspended, workingFiles])
   const loadFiles = useCallback(async (append = false) => {
     if (!detail || suspended) return;
     const version = ++filesVersion.current;
@@ -204,10 +231,15 @@ export function GitGraphView({ root }: { root: string }) {
     } catch (error) { if (version === filesVersion.current && errorCode(error) !== 'git.readCancelled') reportGitError(error, root, t('git.graph.title')) }
   }, [root, detail, parent, pageSize, suspended, t]);
   useEffect(() => {
+    if (!detail || selected === '*' || detail.sha !== selected) {
+      if (selected !== '*') { setFiles([]); setFile('') }
+      setMoreFiles(false); filesOffset.current = 0
+      return
+    }
     setFiles([]); setFile(''); setMoreFiles(false); filesOffset.current = 0;
     void loadFiles();
     return () => { filesVersion.current++; if (filesId.current) void api.gitCancelRead(filesId.current).catch(() => {}) };
-  }, [loadFiles]);
+  }, [detail, loadFiles, selected]);
   useEffect(() => {
     setPatch(''); setDiffError('')
     if (suspended || !file || !selected || view === 'blame') return
@@ -309,7 +341,7 @@ export function GitGraphView({ root }: { root: string }) {
       }}>
         <div className="min-w-[820px]" style={columnWidths ? { minWidth: Math.max(820, columnWidths.reduce((sum, width) => sum + width, 0)) } : undefined}>
           <div ref={header} className="sticky top-0 z-10 grid h-7 items-center border-b border-line-soft bg-panel text-2xs font-semibold text-muted" style={{ gridTemplateColumns: columns }}>{[t('git.graph.graph'), t('git.graph.message'), t('git.graph.commitId'), t('git.graph.author'), t('git.graph.date')].map((label, index) => <span key={label} className="relative min-w-0 px-2"><span className="block truncate">{label}</span>{index < 4 ? <div role="separator" aria-orientation="vertical" aria-label={t('git.graph.resizeColumn', { column: label })} aria-valuenow={columnWidths?.[index]} aria-valuemin={gitGraphColumnBounds.minWidths[index]} aria-valuemax={gitGraphColumnBounds.maxWidth} tabIndex={0} className="absolute inset-y-0 -right-1 z-20 flex w-2 justify-center outline-none focus-visible:bg-accent/30" onPointerDownCapture={event => event.currentTarget.focus()} onDoubleClick={() => setColumnWidths(null)} onKeyDown={event => { if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') { event.preventDefault(); resizeColumn(index, (event.key === 'ArrowRight' ? 1 : -1) * (event.shiftKey ? 50 : 10)) } }}><Splitter direction="v" tone="editor" onDrag={delta => resizeColumn(index, delta)} /></div> : null}</span>)}</div>
-          {hasWorking && !search ? <div className={`grid h-7 cursor-pointer items-center text-xs ${selected === '*' ? 'bg-row-selected' : 'hover:bg-hover'}`} style={{ gridTemplateColumns: columns }} onClick={() => { setSelected('*'); setFiles([...status!.staged, ...status!.changes, ...status!.untracked].filter((file, index, files) => files.findIndex(other => other.path === file.path) === index)); setFile(status?.changes[0]?.path ?? status?.staged[0]?.path ?? status?.untracked[0]?.path ?? '') }}><GraphNode row={workingRow} width={columnWidths?.[0] ?? graphWidth} ascending={false} head={metadata?.head ?? ''} working /><span className="font-semibold">{workingCommit.subject}</span></div> : null}
+          {hasWorking && !search ? <div className={`grid h-7 cursor-pointer items-center text-xs ${selected === '*' ? 'bg-row-selected' : 'hover:bg-hover'}`} style={{ gridTemplateColumns: columns }} onClick={() => { setSelected('*'); setFiles(workingFiles); setFile(current => (current && workingFiles.some(item => item.path === current) ? current : workingFiles[0]?.path ?? '')) }}><GraphNode row={workingRow} width={columnWidths?.[0] ?? graphWidth} ascending={false} head={metadata?.head ?? ''} working /><span className="font-semibold">{workingCommit.subject}</span></div> : null}
           <div className="relative" style={{ height: rows.length * ROW_HEIGHT }}><div className="absolute inset-x-0" style={{ top: start * ROW_HEIGHT }}>
             {rows.slice(start, end).map(row => <div key={row.commit.sha} role="row" aria-selected={selected === row.commit.sha} tabIndex={0}
               className={`grid h-7 cursor-pointer items-center text-xs ${selected === row.commit.sha ? 'bg-row-selected text-fg' : 'text-fg/90 hover:bg-hover'} ${row.commit.sha === metadata?.head ? 'font-semibold' : ''}`} style={{ gridTemplateColumns: columns }}

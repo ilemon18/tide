@@ -648,7 +648,12 @@ export function DiffView({ tab }: Props) {
           [tab.root]: (state.diffEpoch[tab.root] ?? 0) + 1,
         },
       }))
-      void useGit.getState().refresh(tab.root)
+      const git = useGit.getState()
+      if (git.preferences && !(git.projectPreferences?.[tab.root] ?? git.preferences).autoRefresh) {
+        void git.refresh(tab.root, false, true)
+      } else {
+        void git.refresh(tab.root)
+      }
       useUi.getState().toast(t('diff.saved'), 'success')
       return true
     } catch (e) {
@@ -925,9 +930,12 @@ function WorktreeEditor({
   const t = useT()
   const hostRef = useRef<HTMLDivElement>(null)
   const viewRef = useRef<EditorView | null>(null)
+  const valueRef = useRef(value)
+  const syncingRef = useRef(false)
   const onChangeRef = useRef(onChange)
   const onSaveRef = useRef(onSave)
   const onScrollRef = useRef(onScroll)
+  valueRef.current = value
   onChangeRef.current = onChange
   onSaveRef.current = onSave
   onScrollRef.current = onScroll
@@ -941,7 +949,7 @@ function WorktreeEditor({
       if (!alive || !hostRef.current) return
       const settings = useSettings.getState()
       const state = EditorState.create({
-        doc: value,
+        doc: valueRef.current,
         extensions: [
           ...buildBaseExtensions({
             tabSize: settings.tabSize,
@@ -954,7 +962,7 @@ function WorktreeEditor({
           themeCompartment.of(currentThemeExtension()),
           EditorView.contentAttributes.of({ 'aria-label': t('diff.editWorktree') }),
           EditorView.updateListener.of((update) => {
-            if (update.docChanged) onChangeRef.current(update.state.doc.toString())
+            if (update.docChanged && !syncingRef.current) onChangeRef.current(update.state.doc.toString())
           }),
           keymap.of([{ key: 'Mod-s', run: () => { onSaveRef.current(); return true } }]),
         ],
@@ -978,6 +986,25 @@ function WorktreeEditor({
     // The document is the initial seed; later edits live in the view. Recreate only when the target file changes.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tab.id, tab.root, tab.rel])
+
+  // Sync external disk reloads (when the buffer is clean) into the mounted editor without stealing focus.
+  useEffect(() => {
+    const view = viewRef.current
+    if (!view) return
+    const current = view.state.doc.toString()
+    if (current === value) return
+    const { from, to } = view.state.selection.main
+    const clamp = (pos: number) => Math.min(pos, value.length)
+    syncingRef.current = true
+    try {
+      view.dispatch({
+        changes: { from: 0, to: current.length, insert: value },
+        selection: { anchor: clamp(from), head: clamp(to) },
+      })
+    } finally {
+      syncingRef.current = false
+    }
+  }, [value])
 
   return (
     <div className="flex h-full min-h-0 w-full flex-col bg-bg">

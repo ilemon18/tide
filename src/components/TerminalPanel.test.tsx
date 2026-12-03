@@ -18,12 +18,14 @@ vi.mock('./TerminalView', () => ({ TerminalView: function View() {
 import TerminalPanel from './TerminalPanel'
 import { useTerminal } from '../store/terminal'
 import { api } from '../lib/ipc'
+import { setEditorView } from '../editor/viewRef'
+import type { EditorView } from '@codemirror/view'
 beforeEach(() => {
   mounts.mockClear()
   lock.mockClear()
   unlock.mockClear()
   vi.stubGlobal('PointerEvent', MouseEvent)
-  useTerminal.setState({ visible: true, maximized: false, activeId: 't', tabs: [
+  useTerminal.setState({ visible: true, maximized: false, focusSeq: 0, activeId: 't', tabs: [
     { id: 't', ordinal: 1, ptyId: 'pty', exited: false, generation: 0, root: null, rel: '' },
   ] })
 })
@@ -131,4 +133,53 @@ it('clamps dragging to its pin partition and releases the gesture on blur or rem
   fireEvent.pointerMove(window, { clientX: 600 })
   act(() => useTerminal.getState().close('t'))
   expect(unlock).toHaveBeenCalledTimes(2)
+})
+
+it('requests terminal focus on active-tab clicks, maximize/restore, and panel reopen', () => {
+  render(<TerminalPanel height={240} />)
+  const tab = screen.getByRole('tab')
+  fireEvent.pointerDown(tab, { button: 0 })
+  expect(useTerminal.getState().focusSeq).toBe(1)
+
+  fireEvent.click(screen.getByLabelText('terminal.maximize'))
+  expect(useTerminal.getState().focusSeq).toBe(2)
+
+  act(() => useTerminal.getState().setVisible(false))
+  expect(useTerminal.getState().focusSeq).toBe(2)
+  act(() => useTerminal.getState().setVisible(true))
+  expect(useTerminal.getState().focusSeq).toBe(3)
+
+  act(() => useTerminal.getState().toggle())
+  expect(useTerminal.getState().focusSeq).toBe(3)
+  act(() => useTerminal.getState().toggle())
+  expect(useTerminal.getState().focusSeq).toBe(4)
+})
+
+it('prevents header buttons from stealing focus on mousedown and restores editor focus on hide', () => {
+  const { container } = render(<TerminalPanel height={240} />)
+  for (const tip of ['terminal.closeTip', 'terminal.newTip', 'terminal.maximize', 'terminal.hideTip', 'terminal.killTip']) {
+    const button = container.querySelector<HTMLButtonElement>(`button[data-tip="${tip}"]`)
+    expect(button).not.toBeNull()
+    const event = new MouseEvent('mousedown', { bubbles: true, cancelable: true })
+    button!.dispatchEvent(event)
+    expect(event.defaultPrevented).toBe(true)
+  }
+
+  const editorFocus = vi.fn()
+  const xterm = document.createElement('div')
+  xterm.className = 'xterm'
+  const textarea = document.createElement('textarea')
+  textarea.className = 'xterm-helper-textarea'
+  xterm.append(textarea)
+  document.body.append(xterm)
+  setEditorView('main', { focus: editorFocus } as unknown as EditorView)
+  try {
+    textarea.focus()
+    fireEvent.click(screen.getByLabelText('terminal.hideTip'))
+    expect(useTerminal.getState().visible).toBe(false)
+    expect(editorFocus).toHaveBeenCalledOnce()
+  } finally {
+    setEditorView('main', null)
+    xterm.remove()
+  }
 })

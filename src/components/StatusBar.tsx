@@ -30,19 +30,23 @@ export function StatusBar() {
   const activeId = useTabs((s) => s.activeId)
   const formatActive = useTabs((s) => s.formatActive)
   const formatting = useTabs((s) => s.formatting)
-  const cursors = useTabs((s) => s.cursors)
-  const settings = useSettings()
+  const cursor = useTabs((s) => (s.activeId ? s.cursors[s.activeId] : undefined))
+  const tabSize = useSettings((s) => s.tabSize)
+  const formatTool = useSettings((s) => s.formatTool)
+  const formatMode = useSettings((s) => s.formatMode)
+  const appearance = useSettings((s) => s.appearance)
+  const palette = useSettings((s) => s.palette)
   const openThemeMenu = useUi((s) => s.openThemeMenu)
   const toggleAppearance = useSettings((s) => s.toggleAppearance)
   const openBranchMenu = useUi((s) => s.openBranchMenu)
+  const openQuickOpen = useUi((s) => s.openQuickOpen)
   const setOverlay = useUi((s) => s.setOverlay)
 
   const active = tabs.find((t) => t.id === activeId)
-  const cursor = activeId ? cursors[activeId] : undefined
   const dirtyCount = tabs.filter((t) => t.dirty).length
   /** Indent/wrap for text tabs comes from what the file itself reports; global settings are only the fallback */
-  const textTab = active && active.kind === 'file' ? active : null
-  const indentSize = textTab?.indentSize ?? settings.tabSize
+  const textTab = active && (active.kind === 'file' || active.kind === 'untitled') ? active : null
+  const indentSize = textTab?.indentSize ?? tabSize
   const indentLabel = textTab?.useTabs
     ? t('status.indentTabs', { size: indentSize })
     : t('status.indentSpaces', { size: indentSize })
@@ -60,8 +64,7 @@ export function StatusBar() {
       : formatterTab.rel
     : null
   // The "auto" mode resolves a concrete tool by extension first, then asks the backend if it is usable
-  const resolvedTool = formatterRel ? resolveTool(formatterRel, settings.formatTool) : null
-  const formatMode = settings.formatMode
+  const resolvedTool = formatterRel ? resolveTool(formatterRel, formatTool) : null
   const toolStatusText = toolStatus
     ? toolVersionLabel(
         toolStatus.label,
@@ -109,8 +112,9 @@ export function StatusBar() {
 
   const activeRoot = roots.find((r) => r.id === activeRootId) ?? roots[0] ?? null
   const status = activeRoot ? statuses[activeRoot.id] : undefined
+  const gitActionDisabled = busy !== null || Boolean(status?.operation)
   return (
-    <div className="flex h-[28px] shrink-0 items-center gap-3 border-t border-line-soft bg-status-bar px-2 text-xs text-muted">
+    <div className="flex h-[28px] shrink-0 items-center gap-3 overflow-hidden whitespace-nowrap border-t border-line-soft bg-status-bar px-2 text-xs text-muted">
       <button
         onClick={() => setOverlay('favorites')}
         aria-label={favoriteFilesTip}
@@ -154,20 +158,28 @@ export function StatusBar() {
             ) : null}
           </button>
           <button
-            onClick={() => void useGit.getState().pull(activeRoot.id)}
-            disabled={busy !== null || Boolean(status.operation)}
+            type="button"
+            onClick={() => {
+              if (gitActionDisabled) return
+              void useGit.getState().pull(activeRoot.id)
+            }}
+            aria-disabled={gitActionDisabled}
             aria-label={t('status.pullTip')}
             data-tip={t('status.pullTip')}
-            className="flex h-[20px] w-[20px] items-center justify-center rounded-[var(--r-row)] text-muted transition-colors duration-fast hover:bg-hover hover:text-fg disabled:cursor-not-allowed disabled:opacity-40"
+            className="flex h-[20px] w-[20px] items-center justify-center rounded-[var(--r-row)] text-muted transition-colors duration-fast hover:bg-hover hover:text-fg aria-disabled:cursor-not-allowed aria-disabled:opacity-40 aria-disabled:hover:bg-transparent aria-disabled:hover:text-muted"
           >
             <Icon name={busy === 'pull' ? 'spinner' : 'git-pull'} size={12} className={busy === 'pull' ? 'animate-spin' : ''} />
           </button>
           <button
-            onClick={() => void fetchRemote(activeRoot.id)}
-            disabled={busy !== null || Boolean(status.operation)}
+            type="button"
+            onClick={() => {
+              if (gitActionDisabled) return
+              void fetchRemote(activeRoot.id)
+            }}
+            aria-disabled={gitActionDisabled}
             aria-label={t('status.fetchTip')}
             data-tip={t('status.fetchTip')}
-            className="flex h-[20px] w-[20px] items-center justify-center rounded-[var(--r-row)] text-muted transition-colors duration-fast hover:bg-hover hover:text-fg disabled:cursor-not-allowed disabled:opacity-40"
+            className="flex h-[20px] w-[20px] items-center justify-center rounded-[var(--r-row)] text-muted transition-colors duration-fast hover:bg-hover hover:text-fg aria-disabled:cursor-not-allowed aria-disabled:opacity-40 aria-disabled:hover:bg-transparent aria-disabled:hover:text-muted"
           >
             <Icon name={busy === 'fetch' ? 'spinner' : 'refresh'} size={12} className={busy === 'fetch' ? 'animate-spin' : ''} />
           </button>
@@ -183,20 +195,29 @@ export function StatusBar() {
       ) : null}
 
       {active && active.kind !== 'image' && !active.preview && cursor ? (
-        <span>{t('status.cursor', { line: cursor.line, col: cursor.col })}</span>
+        <button
+          type="button"
+          onClick={() => openQuickOpen?.(':')}
+          className="rounded-[var(--r-row)] px-1.5 py-0.5 tabular-nums transition-colors duration-fast hover:bg-hover hover:text-fg"
+        >
+          {t('status.cursor', { line: cursor.line, col: cursor.col })}
+        </button>
       ) : null}
 
-      {active?.kind === 'image' ||
-      active?.kind === 'welcome' ||
-      active?.kind === 'settings' ||
-      active?.kind === 'git-graph' ||
-      active?.kind === 'chat' ? null : (
+      {!active ||
+      active.kind === 'diff' ||
+      active.kind === 'image' ||
+      active.kind === 'welcome' ||
+      active.kind === 'settings' ||
+      active.kind === 'git-graph' ||
+      active.kind === 'chat' ? null : (
         <span data-tip={textTab?.eol === 'crlf' ? t('status.crlfTip') : undefined}>
           UTF-8{textTab?.eol === 'crlf' ? ' · CRLF' : ''}
         </span>
       )}
       {textTab ? (
         <button
+          type="button"
           onClick={() => openSettings('editor')}
           className="rounded-[var(--r-row)] px-1.5 py-0.5 transition-colors duration-fast hover:bg-hover hover:text-fg"
         >
@@ -205,12 +226,14 @@ export function StatusBar() {
       ) : null}
       {toolStatus?.rule ? (
         <button
+          type="button"
           onClick={() => {
+            if (formatting) return
             if (toolStatus.available) void formatActive()
             else openSettings('editor')
           }}
-          disabled={formatting}
-          className={`flex items-center gap-1 rounded-[var(--r-row)] px-1.5 py-0.5 transition-colors duration-fast hover:bg-hover hover:text-fg disabled:hover:bg-transparent ${
+          aria-disabled={formatting}
+          className={`flex items-center gap-1 rounded-[var(--r-row)] px-1.5 py-0.5 transition-colors duration-fast hover:bg-hover hover:text-fg aria-disabled:cursor-not-allowed aria-disabled:opacity-40 aria-disabled:hover:bg-transparent aria-disabled:hover:text-muted ${
             toolStatus.available && formatMode === 'onSave' ? 'text-fg/75' : 'text-muted/60'
           }`}
           data-tip={
@@ -265,16 +288,18 @@ export function StatusBar() {
         <GoLive />
 
         <button
+          type="button"
           onClick={() => toggleAppearance()}
           className="flex items-center justify-center rounded-[var(--r-row)] px-1.5 py-0.5 transition-colors duration-fast hover:bg-hover hover:text-fg"
           data-tip={appearanceTip}
           aria-label={appearanceTip}
-          aria-pressed={settings.appearance !== 'system'}
+          aria-pressed={appearance !== 'system'}
         >
-          <Icon name={settings.palette.dark ? 'moon' : 'sun'} size={12} />
+          <Icon name={palette.dark ? 'moon' : 'sun'} size={12} />
         </button>
 
         <button
+          type="button"
           onClick={(e) => {
             const rect = e.currentTarget.getBoundingClientRect()
             // Opens upward from the status bar's top edge: no menu height measurement, so it can never leave the window
@@ -289,9 +314,9 @@ export function StatusBar() {
         >
           <span
             className="h-2.5 w-2.5 rounded-full border border-black/20"
-            style={{ background: settings.palette.ui.accent }}
+            style={{ background: palette.ui.accent }}
           />
-          {settings.appearance === 'system' ? t('status.themeSystem') : themeLabel(settings.palette, t)}
+          {appearance === 'system' ? t('status.themeSystem') : themeLabel(palette, t)}
         </button>
         {memoryLabel ? (
           <span className="status-memory-pulse inline-block px-0.5 text-2xs tabular-nums text-fg/85">

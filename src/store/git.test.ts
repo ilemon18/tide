@@ -479,3 +479,111 @@ it('keeps a successful commit successful if its message history cannot be writte
   expect(await useGit.getState().commit('/repo', 'done')).toBe(true)
   expect(ui.toast).toHaveBeenCalledWith('git.historySaveFailed', 'info')
 })
+
+it('does not let an in-flight status response overwrite optimistic index mutations', async () => {
+  const stale = deferred<GitStatus>()
+  const write = deferred()
+  api.gitStatus
+    .mockReturnValueOnce(stale.promise)
+    .mockResolvedValueOnce(status({ staged: [{ path: 'a.ts', status: 'M' }] }))
+  api.gitStage.mockReturnValueOnce(write.promise)
+
+  const refreshPromise = useGit.getState().refresh('/repo', true)
+  await vi.waitFor(() => expect(api.gitStatus).toHaveBeenCalledTimes(1))
+
+  const stagePromise = useGit.getState().stage('/repo', ['a.ts'])
+  expect(useGit.getState().statuses['/repo'].staged).toEqual([{ path: 'a.ts', status: 'M' }])
+  expect(useGit.getState().statuses['/repo'].changes).toEqual([])
+
+  stale.resolve(status({ changes: [{ path: 'a.ts', status: 'M' }], staged: [] }))
+  await refreshPromise
+  expect(useGit.getState().loading['/repo']).toBe(false)
+  expect(useGit.getState().statuses['/repo'].staged).toEqual([{ path: 'a.ts', status: 'M' }])
+  expect(useGit.getState().statuses['/repo'].changes).toEqual([])
+
+  write.resolve()
+  await stagePromise
+  await vi.waitFor(() => expect(api.gitStatus).toHaveBeenCalledTimes(2))
+  expect(useGit.getState().isIndexPending('/repo')).toBe(false)
+})
+
+it('deduplicates AM files on unstage and preserves A status / clears conflicts on stage', async () => {
+  const unstageWrite = deferred()
+  api.gitUnstage.mockReturnValueOnce(unstageWrite.promise)
+  useGit.setState({
+    statuses: {
+      '/repo': status({
+        staged: [{ path: 'new.ts', status: 'A' }],
+        changes: [{ path: 'new.ts', status: 'M' }],
+      }),
+    },
+  })
+
+  const unstaging = useGit.getState().unstage('/repo', ['new.ts'])
+  expect(useGit.getState().statuses['/repo'].staged).toEqual([])
+  expect(useGit.getState().statuses['/repo'].changes).toEqual([])
+  expect(useGit.getState().statuses['/repo'].untracked).toEqual([{ path: 'new.ts', status: '?' }])
+  unstageWrite.resolve()
+  await unstaging
+  await vi.waitFor(() => expect(api.gitStatus).toHaveBeenCalledTimes(1))
+
+  const stageWrite = deferred()
+  api.gitStage.mockReturnValueOnce(stageWrite.promise)
+  useGit.setState({
+    statuses: {
+      '/repo': status({
+        staged: [{ path: 'new.ts', status: 'A' }],
+        changes: [{ path: 'new.ts', status: 'M' }],
+        conflicts: [{ path: 'conf.ts', status: 'UU' }],
+      }),
+    },
+  })
+
+  const staging = useGit.getState().stage('/repo', ['new.ts', 'conf.ts'])
+  expect(useGit.getState().statuses['/repo'].staged).toEqual([{ path: 'new.ts', status: 'A' }])
+  expect(useGit.getState().statuses['/repo'].changes).toEqual([])
+  expect(useGit.getState().statuses['/repo'].conflicts).toEqual([])
+  stageWrite.resolve()
+  await staging
+})
+
+it('reconciles queued index refreshes once the exclusive busy lock clears', async () => {
+  const write = deferred()
+  api.gitStage.mockReturnValueOnce(write.promise)
+  const staging = useGit.getState().stage('/repo', ['a.ts'])
+  useGit.getState().setBusy('other')
+
+  write.resolve()
+  await staging
+  expect(api.gitStatus).not.toHaveBeenCalled()
+
+  useGit.getState().setBusy(null)
+  await vi.waitFor(() => expect(api.gitStatus).toHaveBeenCalledOnce())
+})
+
+it('schedules one bounded retry after a transient status error', async () => {
+  vi.useFakeTimers()
+  try {
+    api.gitStatus
+      .mockResolvedValueOnce(status({ error: 'index.lock' }))
+      .mockResolvedValueOnce(status({ error: 'index.lock' }))
+      .mockResolvedValueOnce(status({ changes: [{ path: 'b.ts', status: 'M' }] }))
+
+    await useGit.getState().refresh('/repo', false, true)
+    expect(api.gitStatus).toHaveBeenCalledTimes(1)
+
+    await vi.advanceTimersByTimeAsync(1500)
+    expect(api.gitStatus).toHaveBeenCalledTimes(2)
+
+    // Still failing on retry: bounded to one retry per error streak.
+    await vi.advanceTimersByTimeAsync(5000)
+    expect(api.gitStatus).toHaveBeenCalledTimes(2)
+
+    // Once a clean status arrives, the retry streak resets.
+    await useGit.getState().refresh('/repo', false, true)
+    expect(api.gitStatus).toHaveBeenCalledTimes(3)
+    expect(useGit.getState().statuses['/repo'].changes).toEqual([{ path: 'b.ts', status: 'M' }])
+  } finally {
+    vi.useRealTimers()
+  }
+})

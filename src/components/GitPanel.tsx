@@ -30,7 +30,6 @@ import { renameEntryFlow, revealEntry } from '../lib/actions'
 import { copyText } from '../lib/clipboard'
 import { beginFilePointerDrag, wasFileDragJustFinished } from '../lib/fileDragState'
 import { useT, type MessageKey } from '../i18n'
-import { budget } from '../lib/memoryBudget'
 
 const STATUS_COLOR: Record<string, string> = {
   M: 'text-warning',
@@ -321,17 +320,15 @@ function VirtualFileRows({
   const viewportHeight = scroll?.viewportHeight ?? 0
   const layoutVersion = scroll?.layoutVersion ?? 0
 
-  // The repository section above this list can grow/shrink (commit box, operation card). Cache the
-  // body offset when that layout changes; scrolling then only needs the cheap slice arithmetic.
+  // Measure bodyTop and compute the visible slice together so layout changes above this group
+  // (e.g., commit box, operation card, or staged rows shifting changes) never use a stale offset.
   useLayoutEffect(() => {
     const scroller = scroll?.scrollerRef.current
     const body = bodyRef.current
-    if (!scroller || !body) return
-    bodyTop.current =
-      body.getBoundingClientRect().top - scroller.getBoundingClientRect().top + scroller.scrollTop
-  }, [files, layoutVersion, scroll?.scrollerRef, rootId])
-
-  useLayoutEffect(() => {
+    if (scroller && body) {
+      bodyTop.current =
+        body.getBoundingClientRect().top - scroller.getBoundingClientRect().top + scroller.scrollTop
+    }
     const viewTop = scrollTop
     const viewBottom = viewTop + viewportHeight
     const start = Math.max(
@@ -345,7 +342,7 @@ function VirtualFileRows({
     setRange((previous) =>
       previous.start === start && previous.end === end ? previous : { start, end },
     )
-  }, [files.length, layoutVersion, scrollTop, viewportHeight])
+  }, [files, layoutVersion, scrollTop, viewportHeight, scroll?.scrollerRef, rootId])
 
   return (
     <div ref={bodyRef} role="listbox" aria-label={label} aria-multiselectable="true" className="relative" style={{ height: files.length * FILE_ROW_H }}>
@@ -1091,12 +1088,6 @@ export function GitPanel() {
   useEffect(() => {
     if (!probeKey) return
     void refresh(undefined, true)
-    // File watching is the main sync path; keep only a fallback poll in case the watcher misses events
-    // (longer in lightweight mode: every poll spawns a git subprocess)
-    const timer = setInterval(() => {
-      if (document.hasFocus()) void refresh()
-    }, budget.gitPollInterval())
-    return () => clearInterval(timer)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [probeKey])
 

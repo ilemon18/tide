@@ -72,16 +72,19 @@ export function FavoriteFilesDialog() {
   }, [index, results.length])
 
   const onKeyDown = (event: React.KeyboardEvent) => {
+    if (event.nativeEvent.isComposing || event.keyCode === 229) return
     if (event.key === 'Escape') {
       event.preventDefault()
+      event.stopPropagation()
       close()
     } else if (event.key === 'ArrowDown') {
       event.preventDefault()
-      setIndex(current => Math.min(results.length - 1, current + 1))
+      setIndex(current => results.length === 0 ? 0 : (current + 1) % results.length)
     } else if (event.key === 'ArrowUp') {
       event.preventDefault()
-      setIndex(current => Math.max(0, current - 1))
+      setIndex(current => results.length === 0 ? 0 : (current - 1 + results.length) % results.length)
     } else if (event.key === 'Enter') {
+      if (event.target instanceof HTMLElement && event.target.closest('button')) return
       event.preventDefault()
       const file = results[index]
       if (file) open(file.path)

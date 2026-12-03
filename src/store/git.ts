@@ -99,8 +99,12 @@ type GitStore = {
 
 /** Branch list cache TTL: avoids a for-each-ref run on every menu open */
 const BRANCH_TTL = 30_000
+/** Delay before retrying once after a transient git status error (e.g. index.lock contention). */
+const ERROR_RETRY_MS = 1500
 
 const timers = new Map<string, ReturnType<typeof setTimeout>>()
+const retryTimers = new Map<string, ReturnType<typeof setTimeout>>()
+const retriedErrors = new Set<string>()
 const signatures = new Map<string, string>()
 const statusRefreshes = new Map<string, Promise<void>>()
 /**
@@ -108,6 +112,8 @@ const statusRefreshes = new Map<string, Promise<void>>()
  * The value marks a local event, which ignores the background polling preference.
  */
 const pendingStatusRefreshes = new Map<string, boolean>()
+/** Roots whose index queue drained while an exclusive busy operation was active; reconcile once busy clears. */
+const pendingBusyRefreshes = new Set<string>()
 let discardAllConfirmPending = false
 /** Roots whose changes are hidden optimistically while one bulk discard is in flight. */
 const optimisticDiscards = new Set<string>()
@@ -115,6 +121,14 @@ const optimisticDiscards = new Set<string>()
 const pendingForceBranches = new Set<string>()
 /** Per-root serial queue for index mutations: concurrent git add/restore calls would fight over index.lock. */
 const indexQueues = new Map<string, Promise<void>>()
+
+function clearRetryTimer(root: string): void {
+  const timer = retryTimers.get(root)
+  if (timer) {
+    clearTimeout(timer)
+    retryTimers.delete(root)
+  }
+}
 
 export function commitIdentity(root: string): GitIdentity | null {
   const state = useGit.getState()
@@ -206,28 +220,43 @@ function mergeFiles(files: GitFile[]): GitFile[] {
 /** Predicted status after `git add`: changed/untracked rows move to staged. Conflicts need git's XY decision. */
 function stageStatus(status: GitStatus, paths: readonly string[]): GitStatus {
   const selected = new Set(paths)
+  const existingStaged = new Map(status.staged.map((file) => [file.path, file]))
   const staged = [...status.staged]
   for (const file of [...status.changes, ...status.untracked]) {
     if (!selected.has(file.path)) continue
-    staged.push({ path: file.path, status: file.status === '?' ? 'A' : file.status })
+    const current = existingStaged.get(file.path)
+    // Staging worktree edits on an already-added (`AM`) file keeps it as `A` in the index.
+    const nextStatus = current?.status === 'A' ? 'A' : file.status === '?' ? 'A' : file.status
+    staged.push({ path: file.path, status: nextStatus })
   }
   return {
     ...status,
     staged: mergeFiles(staged),
     changes: status.changes.filter((file) => !selected.has(file.path)),
     untracked: status.untracked.filter((file) => !selected.has(file.path)),
+    conflicts: status.conflicts.filter((file) => !selected.has(file.path)),
   }
 }
 
 /** Predicted status after `git restore --staged`: staged rows move back to worktree changes. */
 function unstageStatus(status: GitStatus, paths: readonly string[]): GitStatus {
   const selected = new Set(paths)
-  const changes = [...status.changes]
+  const unstagedAdded = new Set<string>()
+  const changes: GitFile[] = []
   const untracked = [...status.untracked]
   for (const file of status.staged) {
     if (!selected.has(file.path)) continue
-    if (file.status === 'A') untracked.push({ path: file.path, status: '?' })
-    else changes.push({ path: file.path, status: file.status })
+    if (file.status === 'A') {
+      unstagedAdded.add(file.path)
+      untracked.push({ path: file.path, status: '?' })
+    } else {
+      changes.push({ path: file.path, status: file.status })
+    }
+  }
+  for (const file of status.changes) {
+    // An `AM` file removed from the index becomes untracked (`?`); drop its tracked-change copy so it
+    // never appears in both `changes` and `untracked`.
+    if (!unstagedAdded.has(file.path)) changes.push(file)
   }
   return {
     ...status,
@@ -275,10 +304,15 @@ function finishIndex(root: string): void {
   if (count > 0) next[root] = count
   else delete next[root]
   useGit.setState({ indexPending: next })
-  // An exclusive operation owns the next authoritative refresh. Otherwise one status run settles the burst.
-  if (count === 0 && state.busy === null) {
-    signatures.delete(root)
-    void useGit.getState().refresh(root, true)
+  // An exclusive operation owns the next authoritative refresh; record the root so it still
+  // reconciles once busy clears if that operation targets another root or fails before refreshing.
+  if (count === 0) {
+    if (state.busy === null) {
+      signatures.delete(root)
+      void useGit.getState().refresh(root, true)
+    } else {
+      pendingBusyRefreshes.add(root)
+    }
   }
 }
 
@@ -377,7 +411,19 @@ export const useGit = create<GitStore>((set, get) => ({
     set({ branchesAt: { ...get().branchesAt, [root]: 0 } })
   },
 
-  setBusy: (busy) => set({ busy }),
+  setBusy: (busy) => {
+    set({ busy })
+    if (busy === null && pendingBusyRefreshes.size > 0) {
+      const roots = [...pendingBusyRefreshes]
+      pendingBusyRefreshes.clear()
+      const open = new Set(useWorkspace.getState().roots.map((node) => node.id))
+      for (const root of roots) {
+        if (!open.has(root)) continue
+        signatures.delete(root)
+        void get().refresh(root, true)
+      }
+    }
+  },
 
   /** `local` events (watcher / save / terminal / agent / focus) bypass the background poll preference. */
   refresh: async (root, force = false, local = false) => {
@@ -431,6 +477,7 @@ export const useGit = create<GitStore>((set, get) => ({
         finishRefresh = resolve
       })
       statusRefreshes.set(target, completed)
+      if (force) pendingBusyRefreshes.delete(target)
       set({ loading: { ...get().loading, [target]: true } })
       try {
         const status = await api.gitStatus(target)
@@ -441,18 +488,33 @@ export const useGit = create<GitStore>((set, get) => ({
           continue
         }
         // A status request that started before the optimistic mutation must not overwrite it.
-        if (optimisticDiscards.has(target)) {
+        if (optimisticDiscards.has(target) || (get().indexPending[target] ?? 0) > 0) {
           set({ loading: { ...get().loading, [target]: false } })
           continue
         }
         set({ loading: { ...get().loading, [target]: false }, lastRefresh: Date.now() })
 
         // git reported an error itself (concurrent index write, lock conflict): keep the last good state.
-        // Must not flip the repo flag with isRepo=false, nor treat an empty list as a stale diff tab
+        // Must not flip the repo flag with isRepo=false, nor treat an empty list as a stale diff tab.
+        // Schedule one bounded retry so transient lock contention never leaves SCM permanently stale.
         if (status.error) {
           if (force) reportGitError(status.error, root)
+          if (!retriedErrors.has(target) && !retryTimers.has(target)) {
+            retriedErrors.add(target)
+            retryTimers.set(
+              target,
+              setTimeout(() => {
+                retryTimers.delete(target)
+                if (useWorkspace.getState().roots.some((node) => node.id === target)) {
+                  void useGit.getState().refresh(target, false, true)
+                }
+              }, ERROR_RETRY_MS),
+            )
+          }
           continue
         }
+        clearRetryTimer(target)
+        retriedErrors.delete(target)
 
         // Repo state may have just changed (git init / rm -rf .git in a terminal): sync back to the workspace
         // root, which the Git panel, status bar and .gitignore handling in the file tree all follow
@@ -510,7 +572,10 @@ export const useGit = create<GitStore>((set, get) => ({
       clearTimeout(timer)
       timers.delete(root)
     }
+    clearRetryTimer(root)
+    retriedErrors.delete(root)
     signatures.delete(root)
+    pendingBusyRefreshes.delete(root)
     pendingForceBranches.delete(root)
     optimisticDiscards.delete(root)
     const indexPending = { ...get().indexPending }
@@ -669,7 +734,7 @@ export const useGit = create<GitStore>((set, get) => ({
     set({ busy: 'discard' })
     await waitForIndexQueue(root)
     if (!useWorkspace.getState().roots.some((node) => node.id === root)) {
-      set({ busy: null })
+      get().setBusy(null)
       return
     }
 
@@ -677,7 +742,7 @@ export const useGit = create<GitStore>((set, get) => ({
     // every row back immediately, before the forced refresh reports the real disk state.
     const snapshot = get().statuses[root]
     if (!snapshot || snapshot.error) {
-      set({ busy: null })
+      get().setBusy(null)
       return
     }
     const trackedPaths = snapshot.changes.filter(selected).map((file) => file.path)
@@ -685,7 +750,7 @@ export const useGit = create<GitStore>((set, get) => ({
     const targets = [...trackedPaths, ...untrackedPaths]
     const targetSet = new Set(targets)
     if (targets.length === 0) {
-      set({ busy: null })
+      get().setBusy(null)
       return
     }
 
@@ -742,7 +807,7 @@ export const useGit = create<GitStore>((set, get) => ({
       try {
         await get().refresh(root, true)
       } finally {
-        set({ busy: null })
+        get().setBusy(null)
       }
     }
   },
@@ -774,7 +839,7 @@ export const useGit = create<GitStore>((set, get) => ({
     finally {
       resume?.(targets.filter(path => !deleted.has(path)))
       signatures.delete(root)
-      try { await get().refresh(root, true) } finally { set({ busy: null }) }
+      try { await get().refresh(root, true) } finally { get().setBusy(null) }
     }
   },
 
@@ -803,7 +868,7 @@ export const useGit = create<GitStore>((set, get) => ({
     finally {
       resume?.()
       signatures.delete(root)
-      try { await get().refresh(root, true) } finally { set({ busy: null }) }
+      try { await get().refresh(root, true) } finally { get().setBusy(null) }
     }
   },
 
@@ -849,7 +914,7 @@ export const useGit = create<GitStore>((set, get) => ({
       try {
         await get().refresh(root, true)
       } finally {
-        set({ busy: null })
+        get().setBusy(null)
       }
     }
   },
@@ -870,7 +935,7 @@ export const useGit = create<GitStore>((set, get) => ({
       reportGitError(e, root)
       return false
     } finally {
-      set({ busy: null })
+      get().setBusy(null)
     }
   },
 
@@ -901,7 +966,7 @@ export const useGit = create<GitStore>((set, get) => ({
       reportGitError(e, root)
       return null
     } finally {
-      set({ busy: null })
+      get().setBusy(null)
     }
   },
 
@@ -956,7 +1021,7 @@ export const useGit = create<GitStore>((set, get) => ({
       return false
     } finally {
       resume?.()
-      set({ busy: null })
+      get().setBusy(null)
     }
   },
 
@@ -1008,7 +1073,7 @@ export const useGit = create<GitStore>((set, get) => ({
       return false
     } finally {
       resume?.()
-      set({ busy: null })
+      get().setBusy(null)
     }
   },
 
@@ -1059,7 +1124,7 @@ export const useGit = create<GitStore>((set, get) => ({
       reportGitError(e, root)
     } finally {
       resume?.()
-      set({ busy: null })
+      get().setBusy(null)
     }
   },
 
@@ -1077,7 +1142,7 @@ export const useGit = create<GitStore>((set, get) => ({
       reportGitError(e, root)
       return false
     } finally {
-      set({ busy: null })
+      get().setBusy(null)
     }
   },
 
@@ -1100,7 +1165,7 @@ export const useGit = create<GitStore>((set, get) => ({
       reportGitError(e, root)
       return false
     } finally {
-      set({ busy: null })
+      get().setBusy(null)
     }
   },
 
@@ -1124,7 +1189,7 @@ export const useGit = create<GitStore>((set, get) => ({
       reportGitError(e, root)
       return false
     } finally {
-      set({ busy: null })
+      get().setBusy(null)
     }
   },
 
@@ -1138,7 +1203,7 @@ export const useGit = create<GitStore>((set, get) => ({
     } catch (e) {
       reportGitError(e, root)
     } finally {
-      set({ busy: null })
+      get().setBusy(null)
     }
   },
 
@@ -1160,7 +1225,7 @@ export const useGit = create<GitStore>((set, get) => ({
       const status = get().statuses[root]
       if (status !== previousStatus && status && !status.error && status.behind === 0) return
     } catch (error) { reportGitError(error, root); return }
-    finally { set({ busy: null }) }
+    finally { get().setBusy(null) }
     await branchMutation(root, 'pull', async () => {
       const out = await api.gitPull(root, commitIdentity(root))
       if (out.trim()) useUi.getState().toast(out, 'success')
@@ -1178,7 +1243,7 @@ export const useGit = create<GitStore>((set, get) => ({
     } catch (e) {
       reportGitError(e, root)
     } finally {
-      set({ busy: null })
+      get().setBusy(null)
     }
   },
 
@@ -1195,15 +1260,19 @@ export const useGit = create<GitStore>((set, get) => ({
     } catch (e) {
       if (!quiet) reportGitError(e, root)
     } finally {
-      set({ busy: null })
+      get().setBusy(null)
     }
   },
 
   reset: () => {
     for (const timer of timers.values()) clearTimeout(timer)
     timers.clear()
+    for (const timer of retryTimers.values()) clearTimeout(timer)
+    retryTimers.clear()
+    retriedErrors.clear()
     signatures.clear()
     pendingStatusRefreshes.clear()
+    pendingBusyRefreshes.clear()
     optimisticDiscards.clear()
     pendingForceBranches.clear()
     set({

@@ -2004,6 +2004,8 @@ export const useAgent = create<AgentStore>((set, get) => {
         if (next === chat) return
         set({ chats: { ...get().chats, [chatId]: next } })
         schedulePersist(chatId)
+        const node = useWorkspace.getState().roots.find(item => item.id === chat.root)
+        if (node?.isGitRepo) useGit.getState().scheduleRefresh(chat.root)
         return
       }
 

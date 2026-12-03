@@ -205,6 +205,12 @@ export const useWorkspace = create<WorkspaceStore>((set, get) => {
   }
 
   const directoryVersions = new Map<string, number>()
+  const scheduleGitRefresh = (root: string) => {
+    if (!get().roots.some((node) => node.id === root && node.isGitRepo)) return
+    void import('./git')
+      .then(({ useGit }) => useGit.getState().scheduleRefresh(root))
+      .catch(() => {})
+  }
   const directoryVersion = (root: string, rel: string) => {
     const parents = ['', ...rel.split('/').map((_, i, parts) => parts.slice(0, i + 1).join('/'))]
     return parents.map(path => directoryVersions.get(`${root}:${path}`) ?? 0).join(':')
@@ -876,6 +882,7 @@ export const useWorkspace = create<WorkspaceStore>((set, get) => {
         useFolderChain.getState().invalidate(root, dir)
         await get().expandDir(root, dir)
         await get().refreshDir(root, dir)
+        scheduleGitRefresh(root)
         return rel
       } catch (e) {
         useUi.getState().toast(errorText(e), 'error')
@@ -892,6 +899,7 @@ export const useWorkspace = create<WorkspaceStore>((set, get) => {
         useFileIndex.getState().invalidate(root)
         useFolderChain.getState().invalidate(root, parent)
         await get().refreshDir(root, parent)
+        scheduleGitRefresh(root)
         return to
       } catch (e) {
         useUi.getState().toast(errorText(e), 'error')
@@ -916,6 +924,7 @@ export const useWorkspace = create<WorkspaceStore>((set, get) => {
       useFolderChain.getState().invalidate(root, toDir)
       await get().refreshDir(root, dirname(from))
       await get().refreshDir(root, toDir)
+      scheduleGitRefresh(root)
       return to
     },
 
@@ -925,6 +934,7 @@ export const useWorkspace = create<WorkspaceStore>((set, get) => {
         useFileIndex.getState().invalidate(root)
         useFolderChain.getState().invalidate(root, rel)
         await get().refreshDir(root, dirname(rel))
+        scheduleGitRefresh(root)
       } catch (e) {
         useUi.getState().toast(errorText(e), 'error')
       }
