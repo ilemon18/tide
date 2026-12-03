@@ -310,6 +310,27 @@ describe('Agent preference persistence', () => {
     expect(api.saveSettings).toHaveBeenCalledWith(expect.objectContaining({ sidebarWidth: 368 }))
   })
 
+  it('rounds fractional layout geometry at the settings IPC boundary', async () => {
+    useSettings.getState().patch({
+      sidebarWidth: 245.3663787841797,
+      panelHeight: 320.7,
+      agentComposerHeight: 120.4,
+    })
+    await useSettings.getState().flushAsync()
+
+    expect(api.saveSettings).toHaveBeenLastCalledWith(expect.objectContaining({
+      sidebarWidth: 245,
+      panelHeight: 321,
+      agentComposerHeight: 120,
+    }))
+    // The in-memory values stay fractional so splitter dragging remains smooth.
+    expect(useSettings.getState()).toMatchObject({
+      sidebarWidth: 245.3663787841797,
+      panelHeight: 320.7,
+      agentComposerHeight: 120.4,
+    })
+  })
+
   it('ignores an older self echo after a newer permission selection', async () => {
     useSettings.getState().patch({ agentDefaultPermissionMode: 'read-only' })
     await vi.advanceTimersByTimeAsync(0)
@@ -699,6 +720,33 @@ it('uses readable, coordinated default font sizes and preserves saved choices', 
   expect(migrateSettings({ schemaVersion: 25 } as Settings)).toMatchObject({ fontSize: 14, uiFontSize: 13, terminalFontSize: 13 })
   expect(migrateSettings({ fontSize: 12, uiFontSize: 15, terminalFontSize: 11 } as Settings))
     .toMatchObject({ fontSize: 12, uiFontSize: 15, terminalFontSize: 11 })
+})
+
+it('rounds fractional native integers when loading imported settings', async () => {
+  vi.mocked(api.loadSettings).mockResolvedValue({
+    ...DEFAULT_SETTINGS,
+    schemaVersion: 25,
+    fontSize: 18,
+    sidebarWidth: 245.3663787841797,
+    panelHeight: 320.7,
+    agentComposerHeight: 120.4,
+  })
+  await useSettings.getState().load()
+  await vi.advanceTimersByTimeAsync(400)
+
+  expect(useSettings.getState()).toMatchObject({
+    schemaVersion: SETTINGS_SCHEMA_VERSION,
+    fontSize: 18,
+    sidebarWidth: 245,
+    panelHeight: 321,
+    agentComposerHeight: 120,
+  })
+  expect(api.saveSettings).toHaveBeenLastCalledWith(expect.objectContaining({
+    fontSize: 18,
+    sidebarWidth: 245,
+    panelHeight: 321,
+    agentComposerHeight: 120,
+  }))
 })
 
 it('normalizes common commit messages and syncs cloned arrays without echo writes', async () => {

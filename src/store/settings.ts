@@ -111,6 +111,47 @@ export const DEFAULT_SETTINGS: Settings = {
   panelVisible: false,
 }
 
+/** Settings Rust deserializes as u32; the snapshot boundary keeps them exact JSON integers. */
+const U32_SETTING_KEYS = [
+  'schemaVersion',
+  'fontWeight',
+  'uiFontWeight',
+  'uiFontSize',
+  'fontSize',
+  'gitDiffPreviewBytes',
+  'gitDiffPreviewLines',
+  'terminalFontSize',
+  'terminalFontWeight',
+  'terminalScrollback',
+  'tabSize',
+  'agentComposerHeight',
+  'sidebarWidth',
+  'panelHeight',
+] as const satisfies readonly (keyof Settings)[]
+
+const INTEGER_SETTING_KEYS = [
+  ...U32_SETTING_KEYS,
+  'configBackupLastAt',
+] as const satisfies readonly (keyof Settings)[]
+
+/**
+ * Pointer geometry and DOM measurements can be fractional on scaled displays. Round only when creating the IPC
+ * snapshot so drags stay smooth, while Rust always receives the integer types declared in its Settings DTO.
+ */
+function normalizeIntegerSettings<T extends Partial<Settings>>(settings: T): T {
+  const normalized = { ...settings }
+  const values = normalized as unknown as Record<string, unknown>
+  for (const key of INTEGER_SETTING_KEYS) {
+    const value = normalized[key]
+    if (typeof value !== 'number') continue
+    const rounded = Number.isFinite(value)
+      ? Math.max(0, Math.round(value))
+      : DEFAULT_SETTINGS[key]
+    values[key] = key === 'configBackupLastAt' ? rounded : Math.min(0xffffffff, rounded)
+  }
+  return normalized
+}
+
 type SettingsStore = Settings & {
   exportSettings: () => Settings
   importSettings: (raw: Settings) => Promise<void>
@@ -268,7 +309,11 @@ function writeSettings(settings: Settings) {
 
 function snapshot(s: SettingsStore): Settings {
   const values = Object.fromEntries(Object.keys(DEFAULT_SETTINGS).map(key => [key, s[key as keyof Settings]]))
-  return { ...unknownFields, ...values, schemaVersion: Math.max(SETTINGS_SCHEMA_VERSION, s.schemaVersion) } as Settings
+  return normalizeIntegerSettings({
+    ...unknownFields,
+    ...values,
+    schemaVersion: Math.max(SETTINGS_SCHEMA_VERSION, s.schemaVersion),
+  } as Settings)
 }
 
 /** Appearance and Agent defaults write at once so a new window can read the latest choices. */
@@ -356,9 +401,7 @@ if (next.gitGraphScope !== 'all' && next.gitGraphScope !== 'current') next.gitGr
   if (!['overwrite', 'dated'].includes(next.configBackupMode)) next.configBackupMode = DEFAULT_SETTINGS.configBackupMode
   if (!next.configBackupFolder) next.configBackupEnabled = false
   // Native integer settings must remain JSON integers after importing hand-edited files.
-  for (const key of Object.keys(DEFAULT_SETTINGS) as (keyof Settings)[]) {
-    if (typeof next[key] === 'number') (next as Record<string, unknown>)[key] = Math.round(next[key] as number)
-  }
+  Object.assign(next, normalizeIntegerSettings(next))
 
   // Theme / icon set / font: only check the type, keep unknown-but-valid strings so an older version does not
   // erase values from a newer config; the render side already falls back (paletteFor → side default, FileIcon →

@@ -20,6 +20,7 @@ static SETTINGS_LOCK: Mutex<()> = Mutex::new(());
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct Settings {
+    #[serde(deserialize_with = "deserialize_u32_rounded")]
     pub schema_version: u32,
     /// Per-command key overrides; an empty array explicitly removes the default.
     #[serde(deserialize_with = "deserialize_shortcut_overrides")]
@@ -48,7 +49,9 @@ pub struct Settings {
     #[serde(deserialize_with = "deserialize_font_italic")]
     pub ui_font_italic: bool,
     /// UI font size
+    #[serde(deserialize_with = "deserialize_u32_rounded")]
     pub ui_font_size: u32,
+    #[serde(deserialize_with = "deserialize_u32_rounded")]
     pub font_size: u32,
     #[serde(
         default = "default_git_preview_bytes",
@@ -71,16 +74,19 @@ pub struct Settings {
     pub git_graph_tags: bool,
     #[serde(deserialize_with = "deserialize_commit_templates")]
     pub commit_message_templates: Vec<String>,
+    #[serde(deserialize_with = "deserialize_u32_rounded")]
     pub terminal_font_size: u32,
     #[serde(deserialize_with = "deserialize_font_weight")]
     pub terminal_font_weight: u32,
     #[serde(deserialize_with = "deserialize_font_italic")]
     pub terminal_font_italic: bool,
     /// Terminal scrollback lines
+    #[serde(deserialize_with = "deserialize_u32_rounded")]
     pub terminal_scrollback: u32,
     /// Terminal shell: empty = pick per platform (macOS / Linux use $SHELL,
     /// Windows tries pwsh / powershell / cmd in order). Windows users can set a Git Bash or WSL path.
     pub terminal_shell: String,
+    #[serde(deserialize_with = "deserialize_u32_rounded")]
     pub tab_size: u32,
     pub auto_save: bool,
     pub word_wrap: bool,
@@ -142,10 +148,13 @@ pub struct Settings {
     #[serde(deserialize_with = "deserialize_custom_providers")]
     pub custom_providers: Vec<CustomProvider>,
     /// Manual minimum height of the agent composer textarea; long drafts may grow taller
+    #[serde(deserialize_with = "deserialize_u32_rounded")]
     pub agent_composer_height: u32,
     /// Agent browser window: loads remote pages so the user's own login can be read into a chat
     pub browser_enabled: bool,
+    #[serde(deserialize_with = "deserialize_u32_rounded")]
     pub sidebar_width: u32,
+    #[serde(deserialize_with = "deserialize_u32_rounded")]
     pub panel_height: u32,
     pub sidebar_visible: bool,
     pub panel_visible: bool,
@@ -157,6 +166,20 @@ pub struct Settings {
 
 fn default_true() -> bool {
     true
+}
+
+/// Browser/DOM measurements can arrive as fractional pixels on scaled displays. Accept finite JSON numbers at
+/// the IPC boundary and round them to the unsigned integer type used by the rest of the settings DTO.
+fn deserialize_u32_rounded<'de, D>(deserializer: D) -> Result<u32, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    let value = serde_json::Value::deserialize(deserializer)?;
+    let number = value
+        .as_f64()
+        .filter(|number| number.is_finite())
+        .ok_or_else(|| serde::de::Error::custom("expected a finite number"))?;
+    Ok(number.round().clamp(0.0, u32::MAX as f64) as u32)
 }
 
 /// Visibility switches are on by default. Treat missing values through `default_true` and malformed values
@@ -903,6 +926,37 @@ assert!(out.get("theme").is_none(), "a retired key must not be written back");
         assert!(!settings.font_italic);
         assert!(!settings.ui_font_italic);
         assert!(settings.rainbow_brackets);
+    }
+
+    #[test]
+    fn fractional_integer_settings_round_instead_of_failing() {
+        let settings: Settings = serde_json::from_value(serde_json::json!({
+            "schemaVersion": 26.4,
+            "fontSize": 14.6,
+            "uiFontSize": 13.5,
+            "terminalFontSize": 13.7,
+            "terminalScrollback": 2000.2,
+            "tabSize": 2.4,
+            "agentComposerHeight": 90.6,
+            "sidebarWidth": 245.3663787841797,
+            "panelHeight": 320.7,
+            "futureField": "keep"
+        }))
+        .expect("fractional integer settings");
+        assert_eq!(settings.schema_version, 26);
+        assert_eq!(settings.font_size, 15);
+        assert_eq!(settings.ui_font_size, 14);
+        assert_eq!(settings.terminal_font_size, 14);
+        assert_eq!(settings.terminal_scrollback, 2000);
+        assert_eq!(settings.tab_size, 2);
+        assert_eq!(settings.agent_composer_height, 91);
+        assert_eq!(settings.sidebar_width, 245);
+        assert_eq!(settings.panel_height, 321);
+
+        let output = serde_json::to_value(settings).expect("serialize rounded settings");
+        assert_eq!(output["sidebarWidth"], 245);
+        assert_eq!(output["panelHeight"], 321);
+        assert_eq!(output["futureField"], "keep");
     }
 
     #[test]

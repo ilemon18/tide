@@ -48,7 +48,8 @@ and Rust `commands/theme.rs` own defaults, migration and writes. Configuration t
   `RETIRED_KEYS`. Runtime choices write immediately and sync across windows; Go Live too. Update install waits
   for the settings write chain and aborts if that write fails.
 - `settings.json`/`session.json` use `app_config_dir` and the Rust theme lock. Sidebar/drawer widths stay
-  window-local; chat storage follows [agent-storage.md](./agent-storage.md).
+  window-local; chat storage follows [agent-storage.md](./agent-storage.md). Window geometry and other numeric
+  settings are rounded to native integers at the IPC snapshot boundary; Rust also rounds finite legacy floats.
 - Schema 21 splits appearance into system/light/dark mode and day/night palette slots. Schema 22 adds shared
   Git preview byte/line limits; schema 23 adds the independent Git interface language (`gitLocale`, English
   by default) ([Git tools](./git-tools.md)); missing or unsupported language values use defaults.
