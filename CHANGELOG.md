@@ -2,6 +2,10 @@
 
 Generated from release tags and commit ranges. Missing version tags are not invented.
 
+## v0.0.28 — 2026-12-03
+
+- fix(settings): round fractional numeric settings (11adaff)
+
 ## v0.0.27 — 2026-12-03
 
 - 常用文件列表在文件名下方显示完整绝对路径；右键菜单可在文件管理器中定位收藏文件，并由后端校验收藏记录和规范化路径。
