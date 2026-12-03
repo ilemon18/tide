@@ -591,7 +591,7 @@ it('schedules one bounded retry after a transient status error', async () => {
 it('advances a per-root repository revision for changed, forced and explicit local events', async () => {
   useGit.setState({ statuses: { '/repo': status() }, revisions: { '/repo': 2 } })
   api.gitStatus.mockResolvedValue(status({ head: 'def' }))
-  await useGit.getState().refresh('/repo')
+  await useGit.getState().refresh('/repo', false, true)
   expect(useGit.getState().revisions['/repo']).toBe(3)
 
   await useGit.getState().refresh('/repo', true)

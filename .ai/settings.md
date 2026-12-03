@@ -72,7 +72,6 @@ and Rust `commands/theme.rs` own defaults, migration and writes. Configuration t
   network surface, so it stays an explicit choice and a damaged value repairs to off ([browser.md](./browser.md)).
 - Schema 27 adds `favoriteFilesVisible`, the status-bar favorite-files entry. It defaults on; hiding the entry
   keeps the shortcut, list and Welcome section available.
-- Tests: `settings.test.ts` covers recovery and unknown-field retention; `SettingsView.test.tsx` covers the page.
 
 Font family occupies its own row. Editor and interface sections keep size/weight/italic/preview order;
 ligatures belong to editor text only, between italic and preview. Legacy codeFont keys remain compatible.

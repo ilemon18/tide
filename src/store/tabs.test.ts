@@ -56,7 +56,7 @@ import { createFileState, dropEditorState, getEditorState } from '../editor/stat
 import { signals } from '../editor/signals'
 import { api } from '../lib/ipc'
 import { formatWithSelectedTool } from '../lib/formatting'
-import { useTabs } from './tabs'
+import { fileTabId, useTabs } from './tabs'
 
 const tab = (id: string, kind: Tab['kind'] = 'file'): Tab => ({
   id, kind, root: '/repo', rel: kind === 'file' ? `${id}.ts` : '', name: id,
@@ -528,8 +528,8 @@ function editorDoc(text: string) {
 it('marks a dirty tab when disk changed and keeps quiet auto-save from overwriting it', async () => {
   const dirty: Tab = { ...tab('dirty'), rel: 'dirty.ts', dirty: true, mtime: 10, size: 3 }
   useTabs.setState({ tabs: [dirty], groups: [{ id: 'primary', order: ['dirty'], activeId: 'dirty' }], activeId: 'dirty', activeGroupId: 'primary' })
-  api.statFile.mockResolvedValue({ mtime: 11, size: 4 })
-  api.writeFile.mockResolvedValue({ size: 4, mtime: 12 })
+  vi.mocked(api.statFile).mockResolvedValue({ mtime: 11, size: 4 })
+  vi.mocked(api.writeFile).mockResolvedValue({ size: 4, mtime: 12 })
   vi.mocked(getEditorState).mockReturnValue(editorDoc('new'))
 
   expect(await useTabs.getState().checkDiskChanged('dirty')).toBe(true)
@@ -541,8 +541,8 @@ it('marks a dirty tab when disk changed and keeps quiet auto-save from overwriti
 it('confirms before a manual save overwrites an externally changed file', async () => {
   const dirty: Tab = { ...tab('dirty'), rel: 'dirty.ts', dirty: true, mtime: 10, size: 3 }
   useTabs.setState({ tabs: [dirty], groups: [{ id: 'primary', order: ['dirty'], activeId: 'dirty' }], activeId: 'dirty', activeGroupId: 'primary' })
-  api.statFile.mockResolvedValue({ mtime: 11, size: 4 })
-  api.writeFile.mockResolvedValue({ size: 5, mtime: 20 })
+  vi.mocked(api.statFile).mockResolvedValue({ mtime: 11, size: 4 })
+  vi.mocked(api.writeFile).mockResolvedValue({ size: 5, mtime: 20 })
   vi.mocked(getEditorState).mockReturnValue(editorDoc('new'))
 
   expect(await useTabs.getState().save('dirty')).toBe(true)
@@ -554,9 +554,10 @@ it('confirms before a manual save overwrites an externally changed file', async 
 it('keeps the saved disk metadata while typing continues during the write', async () => {
   const dirty: Tab = { ...tab('dirty'), rel: 'dirty.ts', dirty: true, mtime: 10, size: 3 }
   useTabs.setState({ tabs: [dirty], groups: [{ id: 'primary', order: ['dirty'], activeId: 'dirty' }], activeId: 'dirty', activeGroupId: 'primary' })
-  api.statFile.mockResolvedValue({ mtime: 10, size: 3 })
-  api.writeFile.mockResolvedValue({ size: 4, mtime: 30 })
+  vi.mocked(api.statFile).mockResolvedValue({ mtime: 10, size: 3 })
+  vi.mocked(api.writeFile).mockResolvedValue({ size: 4, mtime: 30 })
   vi.mocked(getEditorState)
+    .mockReturnValueOnce(editorDoc('one'))
     .mockReturnValueOnce(editorDoc('one'))
     .mockReturnValueOnce(editorDoc('one'))
     .mockReturnValueOnce(editorDoc('one'))
@@ -567,9 +568,10 @@ it('keeps the saved disk metadata while typing continues during the write', asyn
 })
 
 it('clears the external-change marker when reloading from disk', async () => {
-  const dirty: Tab = { ...tab('dirty'), rel: 'dirty.ts', dirty: true, diskChanged: true, mtime: 10, size: 3 }
-  useTabs.setState({ tabs: [dirty], groups: [{ id: 'primary', order: ['dirty'], activeId: 'dirty' }], activeId: 'dirty', activeGroupId: 'primary' })
-  api.readFile.mockResolvedValue({ content: 'disk', size: 4, mtime: 20, binary: false })
+  const id = fileTabId('/repo', 'dirty.ts')
+  const dirty: Tab = { ...tab(id), id, rel: 'dirty.ts', dirty: true, diskChanged: true, mtime: 10, size: 3 }
+  useTabs.setState({ tabs: [dirty], groups: [{ id: 'primary', order: [id], activeId: id }], activeId: id, activeGroupId: 'primary' })
+  vi.mocked(api.readFile).mockResolvedValue({ content: 'disk', size: 4, mtime: 20, binary: false })
   vi.mocked(createFileState).mockResolvedValue({} as never)
 
   await useTabs.getState().reload('/repo', 'dirty.ts')
@@ -579,7 +581,7 @@ it('clears the external-change marker when reloading from disk', async () => {
 it('marks dirty tabs during a watcher refresh and reports the conflict once', async () => {
   const dirty: Tab = { ...tab('dirty'), rel: 'dirty.ts', dirty: true, mtime: 10, size: 3 }
   useTabs.setState({ tabs: [dirty], groups: [{ id: 'primary', order: ['dirty'], activeId: 'dirty' }], activeId: 'dirty', activeGroupId: 'primary' })
-  api.statFile.mockResolvedValue({ mtime: 11, size: 4 })
+  vi.mocked(api.statFile).mockResolvedValue({ mtime: 11, size: 4 })
 
   await useTabs.getState().refreshFromDisk('/repo', { paths: ['dirty.ts'] })
   expect(useTabs.getState().tabs[0].diskChanged).toBe(true)

@@ -66,13 +66,12 @@ themes: [themes.md](./themes.md); updates: [updates.md](./updates.md).
   `RECENT_PROJECT_LIMIT` (Welcome.tsx) caps 12 cards; `.welcome-project-grid` adapts to 2/3/4 columns by pane width.
   Current status shares the heading; `openWorkspace` owns dirty consent/
   other-window focus; menus: new-window/remove.
-- Favorite files are an explicitly managed, initially empty global list in `session.json`; backend mutations
-  serialize under `SESSION_LOCK` and broadcast the full list across windows. `favoriteFilesVisible` controls the
-  status-bar entry (default on); hiding it keeps the command and Welcome section available. Welcome shows eight
-  cards; the searchable list dialog and its code chunk load only when opened. `Mod+E` opens it everywhere. Removing a
-  favorite leaves disk untouched; deleting is separately confirmed and accepts only a saved regular file.
-  Reveal-in-folder checks that the exact canonical file remains favorited before opening its parent; it does
-  not grant or switch to a workspace.
+- Favorite files are an initially empty global list in `session.json`; mutations serialize under `SESSION_LOCK`
+  and broadcast across windows. `favoriteFilesVisible` toggles the status-bar entry; hiding it keeps the command
+  and Welcome section. Welcome shows eight cards; the list dialog loads on open, and `Mod+E` opens it.
+  Removing a favorite leaves disk untouched; deleting is separately confirmed and accepts only a saved regular
+  file. Reveal-in-folder verifies the exact canonical favorite before opening its parent; it never grants or
+  switches workspaces.
 - Explorer/Search always show; hidden views retain commands. Disabling the current view opens Explorer;
   `tasksEnabled` controls Tasks.
 - Git, Structure and Tasks panels load their UI chunks only when selected; the Git background/menu
@@ -83,8 +82,8 @@ themes: [themes.md](./themes.md); updates: [updates.md](./updates.md).
 - `useUi.page` keeps workspace mounted/inert behind history. Workspace edit/tab/terminal/context commands
   are unavailable there; Find targets history; hidden Agent handlers consume no input ([agent-storage.md](./agent-storage.md)).
 - One window per project; `IS_PRIMARY_WINDOW` persists editor/chat state. Restore the last focused layout;
-  blank windows never overwrite it. Focus always refreshes Git status; after a real background interval it
-  also reconciles open tabs and the active tree for missed watcher events.
+  blank windows never overwrite it. Focus refreshes Git; after a real background gap it also reconciles open
+  tabs and the active tree.
 - OS "Open with Tide" launches pass one exact file path. A second launch queues the path for the focused
   window and signals its frontend; the frontend drains after startup so file opens are not lost before its
   event listener mounts. macOS Finder file associations arrive as `RunEvent::Opened` URLs and use the same

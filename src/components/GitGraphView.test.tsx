@@ -2,7 +2,7 @@
 import React from 'react'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-const { api, t, viewState, patch, copy, gitState } = vi.hoisted(() => ({ gitState: { busy: null as string | null, statuses: {} as Record<string, unknown>, revisions: {} as Record<string, number> }, api: { gitGraphPage: vi.fn(), gitCancelRead: vi.fn(), gitGraphDetail: vi.fn(), gitGraphFiles: vi.fn(), gitGraphDiff: vi.fn(), gitRebaseMessage: vi.fn() }, t: (key: string) => key, viewState: { sidebarVisible: true, activityView: 'explorer', activeRootId: '/repo', gitGraphScope: 'all', gitGraphAscending: false, gitGraphRemote: true, gitGraphTags: true }, patch: vi.fn(), copy: vi.fn() }))
+const { api, t, viewState, patch, copy, gitState } = vi.hoisted(() => ({ gitState: { busy: null as string | null, statuses: {} as Record<string, unknown>, revisions: {} as Record<string, number> }, api: { gitGraphPage: vi.fn(), gitCancelRead: vi.fn(), gitGraphDetail: vi.fn(), gitGraphFiles: vi.fn(), gitGraphDiff: vi.fn(), gitDiffFull: vi.fn(), gitRebaseMessage: vi.fn() }, t: (key: string) => key, viewState: { sidebarVisible: true, activityView: 'explorer', activeRootId: '/repo', gitGraphScope: 'all', gitGraphAscending: false, gitGraphRemote: true, gitGraphTags: true }, patch: vi.fn(), copy: vi.fn() }))
 vi.mock('../lib/ipc', () => ({ api, errorCode: () => '', errorText: String }))
 vi.mock('../i18n', () => ({ useT: () => t, currentLocale: () => 'en' }))
 vi.mock('../store/settings', () => ({ useSettings: Object.assign((select: (state: unknown) => unknown) => select(viewState), { getState: () => ({ ...viewState, patch }) }) }))
@@ -26,13 +26,14 @@ import { GitGraphView } from './GitGraphView'
 import { openGitGT } from '../lib/gitgt'
 import { gitGraphNavigation } from '../lib/gitGraphState'
 beforeEach(() => {
-  vi.clearAllMocks(); gitGraphNavigation.clear(); Object.assign(viewState, { sidebarVisible: true, activityView: 'explorer', activeRootId: '/repo', gitGraphScope: 'all', gitGraphAscending: false, gitGraphRemote: true, gitGraphTags: true }); patch.mockImplementation((values: Partial<typeof viewState>) => { Object.assign(viewState, values) })
+  vi.clearAllMocks(); vi.spyOn(document, 'hasFocus').mockReturnValue(true); gitGraphNavigation.clear(); Object.assign(viewState, { sidebarVisible: true, activityView: 'explorer', activeRootId: '/repo', gitGraphScope: 'all', gitGraphAscending: false, gitGraphRemote: true, gitGraphTags: true }); patch.mockImplementation((values: Partial<typeof viewState>) => { Object.assign(viewState, values) })
   vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} })
   api.gitGraphPage.mockResolvedValue({ commits: [], refs: [], branches: ['dev', 'main'], branch: 'main', head: '', snapshot: 'snapshot', offset: 0, hasMore: false, total: null })
   api.gitCancelRead.mockResolvedValue(undefined)
   api.gitGraphDetail.mockResolvedValue({ sha: 'a'.repeat(40), parents: [], subject: 'Commit', author: 'User', email: '', time: 0, body: '', authorTime: 0 })
   api.gitGraphFiles.mockResolvedValue({ files: [], hasMore: false })
   api.gitGraphDiff.mockResolvedValue({ patch: '', binary: false })
+  api.gitDiffFull.mockResolvedValue({ patch: '', binary: false, truncated: false })
   api.gitRebaseMessage.mockResolvedValue('Commit\n\nFull body')
   gitState.busy = null
   gitState.statuses = {}
@@ -66,11 +67,11 @@ it('refreshes the working diff tree when status changes', async () => {
   const view = render(<GitGraphView root="/repo" />)
   await waitFor(() => expect(api.gitGraphPage).toHaveBeenCalled())
   fireEvent.click(screen.getByText('git.graph.working'))
-  expect((await screen.findAllByText('a.ts')).length).toBeGreaterThan(0)
+  expect((await screen.findAllByText('src/a.ts')).length).toBeGreaterThan(0)
 
   gitState.statuses = { '/repo': status('src/b.ts') }
   view.rerender(<GitGraphView root="/repo" />)
-  expect((await screen.findAllByText('b.ts')).length).toBeGreaterThan(0)
+  expect((await screen.findAllByText('src/b.ts')).length).toBeGreaterThan(0)
 })
 
 it('defaults to all history, newest first, with remotes and tags visible', async () => {

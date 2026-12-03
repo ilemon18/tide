@@ -35,12 +35,13 @@ vi.mock('../lib/actions', () => ({ checkoutBranch, createBranch: vi.fn(), fetchR
 vi.mock('./GitDialogs', () => ({ GitDialogs: () => null }))
 vi.mock('./ContextMenu', () => ({ ContextMenu: () => null }))
 vi.mock('./Icon', () => ({ Icon: () => null }))
-vi.mock('../i18n', () => ({ useT: () => (key: string) => key }))
+vi.mock('../i18n', () => ({ useT: () => (key: string) => key, t: (key: string) => key, currentLocale: () => 'en' }))
 
 import { BranchMenu } from './BranchMenu'
 
 beforeEach(() => {
   vi.clearAllMocks()
+  ;(Element.prototype as unknown as { scrollIntoView: () => void }).scrollIntoView = vi.fn()
   uiState.branchMenu = { root: '/repo' }
   gitState.branchesAt = { '/repo': 123 }
 })
