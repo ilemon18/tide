@@ -31,7 +31,7 @@ vi.mock('../store/git', () => ({
 vi.mock('../lib/ipc', () => ({ api, errorText: (error: unknown) => String(error) }))
 vi.mock('../lib/actions', () => ({ createBranch: create }))
 vi.mock('../store/ui', () => ({ useUi: { getState: () => ({ toast: vi.fn() }) } }))
-vi.mock('../i18n', () => ({ useT: () => (key: string) => key, currentLocale: () => 'en' }))
+vi.mock('../i18n', () => ({ useT: () => (key: string) => key, currentLocale: () => 'en', DEFAULT_LOCALE: 'en', DEFAULT_GIT_LOCALE: 'en', isLocale: (value: string) => value === 'en' || value === 'zh-CN', isGitLocale: (value: string) => value === 'en' || value === 'zh-CN', applyLocale: () => {}, applyGitLocale: () => {} }))
 vi.mock('./FileIcon', () => ({ FileIcon: () => null }))
 vi.mock('./GitPatchPreview', () => ({ GitPatchPreview: () => null }))
 import { GitDialogs } from './GitDialogs'
