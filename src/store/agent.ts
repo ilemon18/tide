@@ -31,8 +31,8 @@ import { attachmentBytes, isContextAttachment, snapshotAgentDraft, validateAttac
 import { hasAgentDraftContent, insertPasteToken, pasteToken, referencedPasteIds, removePasteToken, stripPasteTokens } from '../lib/agentPaste'
 import { budget } from '../lib/memoryBudget'
 import { enabledCustomModels, findCustomProvider, type CustomModel } from '../lib/customProviders'
-import { useGit } from './git'
 import { useSettings } from './settings'
+import { requestRepoReconcile } from '../lib/repoReconcile'
 import { useTabs } from './tabs'
 import { useUi } from './ui'
 import { activeRoot, useWorkspace } from './workspace'
@@ -2010,9 +2010,9 @@ export const useAgent = create<AgentStore>((set, get) => {
       }
 
       if (event.kind === 'done') {
-        // Agent writes may finish between watcher batches; reconcile the chat repository on every completion path.
-        const node = useWorkspace.getState().roots.find(item => item.id === chat.root)
-        if (node?.isGitRepo) useGit.getState().scheduleRefresh(chat.root)
+        // Agent writes may finish between watcher batches; reconcile on every completion path. The
+        // non-repository probe also notices a `git init` performed by the turn.
+        requestRepoReconcile(chat.root, { debounce: true, touch: true })
         const running = { ...get().running }
         delete running[chatId]
         const status: AgentChatStatus = event.cancelled

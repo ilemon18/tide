@@ -61,6 +61,7 @@ export function BranchMenu() {
   const close = useUi((s) => s.closeBranchMenu)
   const data = useGit((s) => (menu ? s.branches[menu.root] : undefined))
   const loading = useGit((s) => (menu ? s.branchesLoading[menu.root] : false))
+  const stale = useGit((s) => (menu ? (s.branchesAt[menu.root] ?? 1) === 0 : false))
   const busy = useGit((s) => s.busy)
 
   const [query, setQuery] = useState('')
@@ -79,8 +80,15 @@ export function BranchMenu() {
     setContext(null); setDialog(null)
     setQuery('')
     setIndex(0)
-    void useGit.getState().loadBranches(menu.root)
+    const git = useGit.getState()
+    if ((git.branchesAt?.[menu.root] ?? 1) === 0) void git.loadBranches(menu.root, true)
+    else void git.loadBranches(menu.root)
   }, [menu])
+
+  // Terminal / agent / watcher invalidate the cache while the menu is open: reload it in place.
+  useEffect(() => {
+    if (menu && stale) void useGit.getState().loadBranches(menu.root, true)
+  }, [menu, stale])
 
   const all = useMemo(() => (data ? branchesForMenu(data.branches, menu?.localOnly) : []), [data, menu?.localOnly])
 
@@ -217,6 +225,7 @@ export function BranchMenu() {
             placeholder={t('branch.searchPlaceholder')}
             className="h-7 min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-muted/60"
           />
+          {loading && data ? <Icon name="spinner" size={12} className="shrink-0 animate-spin text-muted" /> : null}
           {data?.detached ? (
             <span className="shrink-0 rounded-full bg-panel-alt px-1.5 text-2xs text-warning">
               detached

@@ -123,12 +123,14 @@ store/agent.ts 同时承载 turns、history、composer 状态，改动前按小�
 ## Turn changes and undo
 
 - Write-capable turns snapshot before spawn and after reaping; `turnChanges` precedes `done`, so the summary
-  joins the message and a queued turn cannot leak writes. Every `done` schedules one coalesced Git status
-  reconciliation for a repository chat root, so Source Control and ahead/behind counts include the turn's writes.
+  joins the message and a queued turn cannot leak writes. Every `done` requests one coalesced repository
+  reconciliation with an explicit revision touch, including a non-repository root that may have run `git init`;
+  Source Control, branches, Graph and ahead/behind counts include the turn's writes.
 - The card shows per-file status, nonzero numstat counts and spaced rows (200-row cap; truncation disables
-  undo), opens the unstaged diff and offers undo only on the latest message. Undo restores listed rows through
-  the Git store, never rewrites commits or touches unlisted paths; a pruned baseline fails with
-  `git.turnSnapshotMissing`. Mechanics: [git.md](./git.md).
+  undo), opens the unstaged diff and offers undo only on the latest message. The confirmation compares the
+  stored turn HEAD with the current status HEAD, so an external commit/amend still shows the commit warning.
+  Undo restores listed rows through the Git store, never rewrites commits or touches unlisted paths; a pruned
+  baseline fails with `git.turnSnapshotMissing`. Mechanics: [git.md](./git.md).
 
 ## Snapshot transport
 

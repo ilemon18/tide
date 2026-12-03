@@ -1,5 +1,4 @@
-import { useGit } from '../store/git'
-import { useWorkspace } from '../store/workspace'
+import { requestRepoReconcile } from './repoReconcile'
 
 /** Let shell output settle before reconciling Git; avoids one status run per output chunk. */
 const OUTPUT_IDLE_MS = 450
@@ -17,12 +16,8 @@ function clearTimer(ptyId: string) {
 }
 
 function reconcile(root: string) {
-  const project = useWorkspace.getState().roots.find(item => item.id === root)
-  if (!project?.isGitRepo) return
-  const git = useGit.getState()
-  git.invalidateBranches(root)
   // A terminal command is a local event: reconcile even when background polling is disabled.
-  void git.refresh(root, false, true)
+  requestRepoReconcile(root)
 }
 
 /** Enter or a pasted newline was sent to this PTY: its next output bursts can change Git state. */

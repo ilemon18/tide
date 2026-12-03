@@ -27,6 +27,8 @@ type GitStore = {
   /** Number of queued Git index mutations per root. Index work is optimistic and coalesces its status refresh. */
   indexPending: Record<string, number>
   lastRefresh: number
+  /** Bumped when repository-visible state changes; views that do not own diff tabs follow this. */
+  revisions: Record<string, number>
   /** Branch list (status bar dropdown), cached per workspace root */
   branches: Record<string, GitBranches>
   branchesLoading: Record<string, boolean>
@@ -53,6 +55,8 @@ type GitStore = {
   refresh: (root?: string, force?: boolean, local?: boolean) => Promise<void>
   loadBranches: (root: string, force?: boolean) => Promise<void>
   invalidateBranches: (root: string) => void
+  /** Signal a worktree/git change whose status signature may not change (for example, editing an already-dirty file). */
+  touchRepo: (root: string) => void
   setBusy: (busy: string | null) => void
   scheduleRefresh: (root?: string) => void
   /** Whether a stage / unstage / discard is queued for this root (watchers skip their duplicate status run). */
@@ -331,6 +335,7 @@ export const useGit = create<GitStore>((set, get) => ({
   busy: null,
   indexPending: {},
   lastRefresh: 0,
+  revisions: {},
   branches: {},
   branchesLoading: {},
   branchesAt: {},
@@ -411,6 +416,11 @@ export const useGit = create<GitStore>((set, get) => ({
     set({ branchesAt: { ...get().branchesAt, [root]: 0 } })
   },
 
+  touchRepo: (root) => {
+    if (!useWorkspace.getState().roots.some((node) => node.id === root)) return
+    set({ revisions: { ...get().revisions, [root]: (get().revisions[root] ?? 0) + 1 } })
+  },
+
   setBusy: (busy) => {
     set({ busy })
     if (busy === null && pendingBusyRefreshes.size > 0) {
@@ -438,7 +448,7 @@ export const useGit = create<GitStore>((set, get) => ({
     const isOpen = (id: string) => useWorkspace.getState().roots.some((r) => r.id === id)
     if (targets.length === 0) {
       signatures.clear()
-      set({ statuses: {} })
+      set({ statuses: {}, revisions: {} })
       return
     }
 
@@ -541,7 +551,9 @@ export const useGit = create<GitStore>((set, get) => ({
         const signature = signatureOf(status)
         if (!force && signatures.get(target) === signature) continue
         signatures.set(target, signature)
-        set({ statuses: { ...get().statuses, [target]: status } })
+        const revisions = { ...get().revisions }
+        revisions[target] = (revisions[target] ?? 0) + 1
+        set({ statuses: { ...get().statuses, [target]: status }, revisions })
         if (previousStatus?.branch !== status.branch) get().invalidateBranches(target)
       } catch (e) {
         if (!isOpen(target)) {
@@ -580,6 +592,8 @@ export const useGit = create<GitStore>((set, get) => ({
     optimisticDiscards.delete(root)
     const indexPending = { ...get().indexPending }
     delete indexPending[root]
+    const revisions = { ...get().revisions }
+    delete revisions[root]
 
     const statuses = { ...get().statuses }
     const loading = { ...get().loading }
@@ -594,6 +608,7 @@ export const useGit = create<GitStore>((set, get) => ({
       !(root in branches) &&
       !(root in branchesLoading) &&
       !(root in branchesAt) &&
+      !(root in revisions) &&
       !(root in identities) &&
       !(root in projectPreferences) &&
       !(root in indexPending)
@@ -607,7 +622,7 @@ export const useGit = create<GitStore>((set, get) => ({
     delete branchesAt[root]
     delete identities[root]
     delete projectPreferences[root]
-    set({ statuses, loading, branches, branchesLoading, branchesAt, indexPending, identities, projectPreferences })
+    set({ statuses, loading, branches, branchesLoading, branchesAt, indexPending, revisions, identities, projectPreferences })
   },
 
   scheduleRefresh: (root) => {
@@ -1280,6 +1295,7 @@ export const useGit = create<GitStore>((set, get) => ({
       loading: {},
       busy: null,
       indexPending: {},
+      revisions: {},
       branches: {},
       branchesLoading: {},
       branchesAt: {},

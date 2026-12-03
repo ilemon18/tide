@@ -61,6 +61,7 @@ import { installAgentEvents } from './lib/agentEvents'
 import { flushAgentTabs, installAgentBridge, restoreAgentChats } from './lib/agentSession'
 import { useTaskStore } from './store/tasks'
 import { forgetGitGraph } from './lib/gitGraphState'
+import { noteWindowBlur, recoverAfterFocus } from './lib/focusRecovery'
 
 // The terminal is heavy (xterm + webgl): load on demand so the first screen does not carry it
 const TerminalPanel = lazy(() => import('./components/TerminalPanel'))
@@ -432,14 +433,15 @@ export function App() {
     })
   }, [])
 
-  // Incremental git refresh on window focus / visibility recovery
+  // Incremental git refresh on focus / visibility recovery, plus a bounded recovery of open files and
+  // the tree after the window was in the background long enough that watcher events may have been missed.
   useEffect(() => {
     let disposed = false
     let unlistenShown: (() => void) | null = null
     let unlistenFocus: (() => void) | null = null
     const reconcileGit = () => {
       // Focus is a recovery path for missed watcher events; it must ignore the idle-poll opt-out.
-      void useGit.getState().refresh(undefined, false, true)
+      recoverAfterFocus()
     }
     const onFocus = () => {
       // The last focused project window owns what startup reopens, including secondary windows after
@@ -450,6 +452,7 @@ export function App() {
     const onVisibilityChange = () => {
       if (document.visibilityState === 'visible') reconcileGit()
     }
+    const onBlur = () => noteWindowBlur()
     window.addEventListener('focus', onFocus)
     document.addEventListener('visibilitychange', onVisibilityChange)
     void listen('app:shown', reconcileGit)
@@ -474,6 +477,7 @@ export function App() {
     return () => {
       disposed = true
       window.removeEventListener('focus', onFocus)
+      window.removeEventListener('blur', onBlur)
       document.removeEventListener('visibilitychange', onVisibilityChange)
       unlistenShown?.()
       unlistenFocus?.()

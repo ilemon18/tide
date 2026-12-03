@@ -109,8 +109,10 @@ verification.
 - `GitPanel.test.tsx`: range selection, staging checkboxes, skip-check feedback, whole-group operations, busy/conflict guards and
   disabled multi-file path copies. `GitDialogs`/`GitSettings` tests cover selected stash, window identity and
   changed-only project preferences; `GitBackground` tests cover project opt-outs, scheduling and teardown.
-  `git.test.ts` guards coalesced status follow-ups and branch-cache invalidation; `terminalGitSync.test.ts`
-  guards command-output idle refresh, exit flushing and teardown.
+  `git.test.ts` guards coalesced status follow-ups, branch-cache invalidation and repository revisions;
+  `terminalGitSync.test.ts`/`repoReconcile.test.ts` guard idle refresh, `.git` promotion and teardown;
+  `focusRecovery.test.ts` guards background recovery. `tabs.test.ts` guards dirty-buffer disk conflicts,
+  paused auto-save, overwrite confirmation and reload; `TabBar`/`DiffView` tests guard their UI entry points.
 - `GitCommitHistory.test.tsx`/`commitMessages.test.ts` cover stable popup selection, common-message sharing,
   full-message deduplication, ordering and limits. Native `git_history` tests guard compact atomic storage.
 - `GitDialogs.test.tsx` guards the single Pop footer action in stash preview; `GitHistoryDialogs.test.tsx` covers

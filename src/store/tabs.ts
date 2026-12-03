@@ -90,6 +90,8 @@ export type Tab = {
   rel: string
   name: string
   dirty: boolean
+  /** Disk content changed while the buffer has unsaved edits; auto-save is paused until reload/overwrite. */
+  diskChanged?: boolean
   readOnly: boolean
   tier: DocTier
   /** Pinned tabs sort first, show icon only, and are skipped by bulk close */
@@ -356,6 +358,10 @@ type TabsStore = {
    */
   switchDiffToFile: (diffTabId: string, scrollRatio: number) => Promise<void>
   reload: (root: string, rel: string, options?: { silent?: boolean }) => Promise<void>
+  /** Compare a dirty tab's baseline with disk and mark it when the file changed underneath the buffer. */
+  checkDiskChanged: (id: string) => Promise<boolean>
+  /** Mark an externally changed dirty tab and pause its auto-save. Returns true when newly marked. */
+  flagDiskChanged: (id: string) => boolean
   activate: (id: string, groupId?: TabGroupId) => void
   activateOffset: (delta: number) => void
   setActiveGroup: (id: TabGroupId) => void
@@ -1555,6 +1561,7 @@ export const useTabs = create<TabsStore>((set, get) => ({
             ? {
                 ...t,
                 dirty: false,
+                diskChanged: false,
                 mtime: payload.mtime,
                 size: payload.size,
                 tier,
@@ -2234,6 +2241,32 @@ export const useTabs = create<TabsStore>((set, get) => ({
     }
   },
 
+  flagDiskChanged: (id) => {
+    const tabs = get().tabs
+    const tab = tabs.find((candidate) => candidate.id === id)
+    if (!tab || tab.diskChanged) return false
+    cancelAutoSave(id)
+    set({ tabs: tabs.map((candidate) => candidate.id === id ? { ...candidate, diskChanged: true } : candidate) })
+    return true
+  },
+
+  checkDiskChanged: async (id) => {
+    const tab = get().tabs.find((candidate) => candidate.id === id)
+    if (!tab || tab.diskChanged) return Boolean(tab?.diskChanged)
+    if ((tab.kind !== 'file' && tab.kind !== 'diff') || !tab.rel || !tab.mtime) return false
+    let differs = false
+    try {
+      const stat = await api.statFile(tab.root, tab.rel)
+      differs = stat.mtime !== tab.mtime || (tab.size !== undefined && stat.size !== tab.size)
+    } catch {
+      // Missing/unreadable on disk is still an external change; never let a later save clobber it silently.
+      differs = true
+    }
+    if (!differs) return false
+    get().flagDiskChanged(id)
+    return true
+  },
+
   refreshFromDisk: async (root, options) => {
     const { force = false, paths } =
       typeof options === 'boolean' ? { force: options, paths: undefined } : (options ?? {})
@@ -2248,6 +2281,18 @@ export const useTabs = create<TabsStore>((set, get) => ({
       for (const tab of get().tabs) {
         if (tab.root === root && matchesPath(tab)) cancelAutoSave(tab.id)
       }
+    } else {
+      // A dirty buffer must win until the user decides: mark the external change and stop auto-save.
+      let newlyChanged = false
+      const dirtyTargets = get().tabs.filter((tab) =>
+        tab.root === root &&
+        (tab.kind === 'file' || tab.kind === 'diff') &&
+        tab.dirty && !tab.diskChanged && matchesPath(tab),
+      )
+      for (const tab of dirtyTargets) {
+        if (await get().checkDiskChanged(tab.id)) newlyChanged = true
+      }
+      if (newlyChanged) useUi.getState().toast(t('toast.diskChanged'), 'error')
     }
 
     // Diff / file / git-graph tabs survive external changes: bump diffEpoch so DiffView, DiffRuler,
@@ -2323,6 +2368,7 @@ export const useTabs = create<TabsStore>((set, get) => ({
             size: stat.size,
             tier,
             readOnly: tier === 'preview',
+            diskChanged: false,
             // Force refresh means the old editor content is already void
             ...(force ? { dirty: false } : {}),
           }
@@ -2433,6 +2479,7 @@ export const useTabs = create<TabsStore>((set, get) => ({
     // An untitled buffer has no path yet: ⌘S means "save as"
     if (tab?.kind === 'untitled') return get().saveAs(id)
     if (!tab || tab.kind !== 'file' || tab.readOnly) return false
+    if (opts?.quiet && tab.diskChanged) return false
     const saveKey = fileSaveKey(tab.root, tab.rel)
     const saveVersion = saveVersions.get(saveKey) ?? 0
     const saveCancelled = () =>
@@ -2474,6 +2521,21 @@ export const useTabs = create<TabsStore>((set, get) => ({
     // Documents are \n internally: CRLF files must be converted back before writing, else the whole file is rewritten
     const text = (getEditorState(id) ?? state).doc.toString()
     const content = tab.eol === 'crlf' ? text.replace(/\n/g, '\r\n') : text
+    // Re-check immediately before writing: the stat narrows the watcher/auto-save race.
+    if ((tab.dirty || tab.diskChanged) && await get().checkDiskChanged(id)) {
+      if (opts?.quiet) {
+        if (!tab.diskChanged) useUi.getState().toast(t('toast.diskChanged'), 'error')
+        return false
+      }
+      const overwrite = await useUi.getState().confirm({
+        title: t('dialog.diskChanged.title'),
+        message: t('dialog.diskChanged.message', { name: tab.name }),
+        confirmText: t('dialog.diskChanged.confirm'),
+        danger: true,
+      })
+      if (!overwrite) return false
+    }
+    if (saveCancelled()) return false
     try {
       const write = api.writeFile(tab.root, tab.rel, content)
       const writes = pendingWrites.get(saveKey) ?? new Set<Promise<unknown>>()
@@ -2495,8 +2557,9 @@ export const useTabs = create<TabsStore>((set, get) => ({
             ? {
                 ...t,
                 dirty: unchanged ? false : true,
-                mtime: unchanged ? saved.mtime : t.mtime,
+                mtime: saved.mtime,
                 size: saved.size,
+                diskChanged: false,
               }
             : t,
         ),
@@ -2806,7 +2869,7 @@ function scheduleAutoSave(id: string) {
   const settings = useSettings.getState()
   if (!settings.autoSave) return
   const tab = useTabs.getState().tabs.find((t) => t.id === id)
-  if (!tab || tab.kind !== 'file' || tab.readOnly || suspendedSaves.has(fileSaveKey(tab.root, tab.rel))) return
+  if (!tab || tab.kind !== 'file' || tab.readOnly || tab.diskChanged || suspendedSaves.has(fileSaveKey(tab.root, tab.rel))) return
 
   cancelAutoSave(id)
   const delay = tab.tier === 'large' ? 1500 : 800
@@ -2817,7 +2880,7 @@ function scheduleAutoSave(id: string) {
       // Auto-save may just have been turned off while the timer was queued: check again on fire
       if (!useSettings.getState().autoSave) return
       const current = useTabs.getState().tabs.find((t) => t.id === id)
-      if (current?.dirty) void useTabs.getState().save(id, { quiet: true })
+      if (current?.dirty && !current.diskChanged) void useTabs.getState().save(id, { quiet: true })
     }, delay),
   )
 }

@@ -503,6 +503,7 @@ export const es: Messages = {
   'format.environment.missingMessage': 'Instala {language} primero y vuelve a Ajustes.',
   'editor.formatReadOnly': 'Archivo de solo lectura',
   'toast.formatChanged': 'El contenido cambió durante el formateo; no se reemplazó nada',
+  'toast.diskChanged': 'Los archivos abiertos cambiaron en disco. El guardado automático está en pausa.',
 
   'icons.material': 'Color',
   'icons.materialHint': 'Conjunto de iconos Material',
@@ -568,7 +569,14 @@ export const es: Messages = {
     'Restaura el {count} archivo que cambió este turno a su contenido anterior al turno. Las ediciones posteriores de ese archivo se descartan. | Restaura los {count} archivos que cambió este turno a su contenido anterior al turno. Las ediciones posteriores de esos archivos se descartan.',
   'dialog.agentRevert.messageWithCommit':
     'Este turno también creó un commit. Deshacer restaura los archivos pero no elimina el commit.',
+  'dialog.agentRevert.messageHeadChanged': 'El historial de commits cambió después de este turno. Deshacer restaura los archivos pero no elimina commits.',
   'dialog.agentRevert.confirm': 'Deshacer',
+  'dialog.diskChanged.title': 'El archivo cambió en disco',
+  'dialog.diskChanged.message': '«{name}» cambió en disco mientras tenías cambios sin guardar. Guardar sobrescribirá la versión del disco.',
+  'dialog.diskChanged.confirm': 'Sobrescribir',
+  'dialog.reloadFromDisk.title': '¿Recargar desde disco?',
+  'dialog.reloadFromDisk.message': '¿Descartar los cambios de «{name}» y cargar la versión del disco?',
+  'dialog.reloadFromDisk.confirm': 'Recargar',
   'dialog.gitDiscard.title': 'Descartar cambios',
   'dialog.gitDiscard.message':
     'Se descartarán los cambios de {count} archivo. No se puede deshacer. | Se descartarán los cambios de {count} archivos. No se puede deshacer.',
@@ -653,6 +661,8 @@ export const es: Messages = {
   'tabs.splitDown': 'Dividir abajo (mismo archivo en ambos paneles)',
   'tabs.unsplit': 'Quitar división',
   'tabs.unsavedTip': 'Sin guardar',
+  'tabs.diskChangedTip': 'Cambiado en disco',
+  'tabs.reloadFromDisk': 'Recargar desde disco',
   'tabs.pinnedTip': 'Fijada · clic derecho para desfijar',
   'tabs.closeTip': 'Cerrar',
   'tabs.splitTip': 'Dividir a la derecha',
@@ -911,6 +921,7 @@ export const es: Messages = {
   'terminal.killTip': 'Terminar el terminal actual',
 
   'diff.loading': 'Leyendo la diferencia…',
+  'diff.diskChanged': 'Cambiado en disco',
   'diff.loadingFile': 'Leyendo el archivo…',
   'diff.skipped': '⋯ {count} líneas sin cambios omitidas',
   'diff.overLimit': 'La diferencia es demasiado grande; se muestran las primeras {count} filas',

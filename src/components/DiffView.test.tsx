@@ -5,7 +5,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { Tab } from '../store/tabs'
 import { EditorView } from '@codemirror/view'
 
-const { gitDiffFull, readFile, writeFile, tabState, switchDiffToFile, setState, openFile, refresh, toast, confirm, confirmUnsaved } = vi.hoisted(() => ({
+const { gitDiffFull, readFile, writeFile, tabState, switchDiffToFile, setState, openFile, refresh, toast, confirm, confirmUnsaved, checkDiskChanged } = vi.hoisted(() => ({
   gitDiffFull: vi.fn(),
   readFile: vi.fn(),
   writeFile: vi.fn(),
@@ -17,11 +17,12 @@ const { gitDiffFull, readFile, writeFile, tabState, switchDiffToFile, setState, 
   toast: vi.fn(),
   confirm: vi.fn().mockResolvedValue(false),
   confirmUnsaved: vi.fn().mockResolvedValue('cancel'),
+  checkDiskChanged: vi.fn().mockResolvedValue(false),
 }))
 vi.mock('../lib/ipc', () => ({ api: { gitDiffFull, readFile, writeFile }, errorText: String }))
 vi.mock('../store/tabs', () => ({
   useTabs: Object.assign((select: (state: typeof tabState) => unknown) => select(tabState), {
-    getState: () => ({ switchDiffToFile, openFile, setState, tabs: tabState.tabs }),
+    getState: () => ({ switchDiffToFile, openFile, setState, checkDiskChanged, tabs: tabState.tabs }),
     setState,
   }),
 }))
@@ -67,6 +68,7 @@ beforeEach(() => {
   refresh.mockReset().mockResolvedValue(undefined)
   toast.mockReset()
   confirmUnsaved.mockReset().mockResolvedValue('cancel')
+  checkDiskChanged.mockReset().mockResolvedValue(false)
   tabState.diffEpoch = {}
   tabState.tabs = []
   contentHeight = 2000
@@ -262,6 +264,11 @@ it('hands the latest reading ratio to a normal file when an in-flight diff becom
   expect(switchDiffToFile).toHaveBeenCalledWith(tab.id, 0.5)
 })
 
+it('shows the external-change badge in the diff header', async () => {
+  await open({ ...tab, diskChanged: true })
+  expect(screen.getByText('diff.diskChanged')).toBeTruthy()
+})
+
 it('keeps a staged diff read-only', async () => {
   await open()
   expect(screen.queryByRole('textbox', { name: 'diff.editWorktree' })).toBeNull()
@@ -284,6 +291,26 @@ it('shows the unstaged worktree as an editable pane immediately and saves it', a
   expect(writeFile).toHaveBeenCalledWith('/repo', 'one.ts', 'old\nnew\nextra\n')
   expect(refresh).toHaveBeenCalledWith('/repo')
   expect(toast).toHaveBeenCalledWith('diff.saved', 'success')
+})
+
+it('confirms before an inline diff save overwrites an externally changed file', async () => {
+  const unstaged: Tab = { ...tab, id: 'diff:worktree', staged: false }
+  await open(unstaged)
+  await act(async () => {})
+  const content = screen.getByRole('textbox', { name: 'diff.editWorktree' })
+  const view = EditorView.findFromDOM(content)!
+  act(() => { view.dispatch({ changes: { from: view.state.doc.length, insert: 'extra\n' } }) })
+  checkDiskChanged.mockResolvedValue(true)
+  confirm.mockResolvedValueOnce(false)
+  fireEvent.click(screen.getByRole('button', { name: 'diff.saveWorktree' }))
+  await act(async () => {})
+  expect(confirm).toHaveBeenCalled()
+  expect(writeFile).not.toHaveBeenCalled()
+
+  confirm.mockResolvedValueOnce(true)
+  fireEvent.click(screen.getByRole('button', { name: 'diff.saveWorktree' }))
+  await act(async () => {})
+  expect(writeFile).toHaveBeenCalledWith('/repo', 'one.ts', 'old\nnew\nextra\n')
 })
 
 it('keeps the worktree pane read-only while an unsaved file tab owns the same path', async () => {

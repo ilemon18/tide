@@ -10,7 +10,7 @@ const { agent, git, tabs, ui } = vi.hoisted(() => ({
     markTurnChangesStale: vi.fn(),
     chats: { chat: { status: 'idle', messages: [{ id: 'm1' }] } } as Record<string, { status: string; messages: Array<{ id: string }> }>,
   },
-  git: { busy: null as string | null, revertTurnChanges: vi.fn() },
+  git: { busy: null as string | null, statuses: {} as Record<string, { head?: string }>, revertTurnChanges: vi.fn() },
   tabs: { openDiff: vi.fn() },
   ui: { confirm: vi.fn(), toast: vi.fn() },
 }))
@@ -18,7 +18,7 @@ const { agent, git, tabs, ui } = vi.hoisted(() => ({
 vi.mock('../store/agent', () => ({ useAgent: { getState: () => agent } }))
 vi.mock('../store/git', () => ({
   useGit: Object.assign(
-    (select: (state: { busy: string | null }) => unknown) => select({ busy: git.busy }),
+    (select: (state: { busy: string | null; statuses: Record<string, { head?: string }> }) => unknown) => select({ busy: git.busy, statuses: git.statuses }),
     { getState: () => git },
   ),
 }))
@@ -49,6 +49,7 @@ beforeEach(() => {
   vi.clearAllMocks()
   agent.chats.chat.status = 'idle'
   git.busy = null
+  git.statuses = {}
   git.revertTurnChanges.mockResolvedValue('ok')
   ui.confirm.mockResolvedValue(true)
 })
@@ -115,6 +116,16 @@ it('warns that a commit stays behind when the turn committed', async () => {
   await vi.waitFor(() => expect(ui.confirm).toHaveBeenCalled())
   const request = ui.confirm.mock.calls[0][0] as { message: string }
   expect(request.message).toContain('dialog.agentRevert.messageWithCommit')
+})
+
+it('warns when HEAD changed after the turn even if the turn itself did not commit', async () => {
+  git.statuses = { '/repo': { head: 'def' } }
+  render(view(changes({ head: 'abc' })))
+  expect(document.querySelector('[data-head-changed]')).toBeTruthy()
+  fireEvent.click(screen.getByText('agent.changes.revert'))
+  await vi.waitFor(() => expect(ui.confirm).toHaveBeenCalled())
+  const request = ui.confirm.mock.calls[0][0] as { message: string }
+  expect(request.message).toContain('dialog.agentRevert.messageHeadChanged')
 })
 
 it('does nothing when a queued turn started while the dialog was open', async () => {

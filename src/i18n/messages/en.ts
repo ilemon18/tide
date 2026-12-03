@@ -522,6 +522,7 @@ export const en = {
   'format.environment.missingMessage': 'Install {language} first, then return to Settings.',
   'editor.formatReadOnly': 'Read-only file',
   'toast.formatChanged': 'Content changed while formatting; nothing was replaced',
+  'toast.diskChanged': 'Open files changed on disk. Auto-save is paused.',
 
   // ---------------------------------------------------------------- Icon sets
   'icons.material': 'Color',
@@ -590,7 +591,14 @@ export const en = {
     'Restores the {count} file this turn changed to its content before the turn. Later edits to those files are discarded. | Restores the {count} files this turn changed to their content before the turn. Later edits to those files are discarded.',
   'dialog.agentRevert.messageWithCommit':
     'This turn also created a commit. Undo restores the files but does not delete the commit.',
+  'dialog.agentRevert.messageHeadChanged': 'Commit history changed after this turn. Undo restores the files but does not remove commits.',
   'dialog.agentRevert.confirm': 'Undo',
+  'dialog.diskChanged.title': 'File changed on disk',
+  'dialog.diskChanged.message': '“{name}” changed on disk while you have unsaved edits. Saving will overwrite the disk version.',
+  'dialog.diskChanged.confirm': 'Overwrite',
+  'dialog.reloadFromDisk.title': 'Reload from disk?',
+  'dialog.reloadFromDisk.message': 'Discard your edits to “{name}” and load the disk version?',
+  'dialog.reloadFromDisk.confirm': 'Reload',
   'dialog.gitDiscard.title': 'Discard changes',
   'dialog.gitDiscard.message':
     'Changes in {count} file will be discarded. This cannot be undone. | Changes in {count} files will be discarded. This cannot be undone.',
@@ -675,6 +683,8 @@ export const en = {
   'tabs.splitDown': 'Split down (same file in both panes)',
   'tabs.unsplit': 'Unsplit',
   'tabs.unsavedTip': 'Unsaved',
+  'tabs.diskChangedTip': 'Changed on disk',
+  'tabs.reloadFromDisk': 'Reload from Disk',
   'tabs.pinnedTip': 'Pinned · right-click to unpin',
   'tabs.closeTip': 'Close',
   'tabs.splitTip': 'Split right',
@@ -944,6 +954,7 @@ export const en = {
 
   // ---------------------------------------------------------------- Diff view
   'diff.loading': 'Reading diff…',
+  'diff.diskChanged': 'Changed on disk',
   'diff.loadingFile': 'Reading file…',
   'diff.skipped': '⋯ {count} unchanged lines skipped',
   'diff.overLimit': 'Diff too large; showing the first {count} rows',

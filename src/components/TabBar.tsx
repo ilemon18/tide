@@ -22,6 +22,7 @@ import { Icon } from './Icon'
 import { useT } from '../i18n'
 import { tabTitle, tabTooltip } from '../lib/tabTitle'
 import { useAgent } from '../store/agent'
+import { useUi } from '../store/ui'
 import { AgentProviderIcon } from './AgentProviderIcon'
 import { AgentTabStatus } from './AgentTabStatus'
 import { EditorContextActions } from './EditorContextActions'
@@ -64,6 +65,7 @@ type TabItemProps = {
   onContextMenu: (event: React.MouseEvent<HTMLDivElement>, id: string) => void
   onDoubleClick: (event: React.MouseEvent<HTMLDivElement>, id: string) => void
   onClose: (id: string) => void
+  onReload: (tab: Tab) => void
 }
 
 const TabItem = memo(function TabItem({
@@ -76,6 +78,7 @@ const TabItem = memo(function TabItem({
   onContextMenu,
   onDoubleClick,
   onClose,
+  onReload,
 }: TabItemProps) {
   const t = useT()
   const closeTip = useShortcutTip('tab.closeCurrent', 'tabs.closeTip')
@@ -121,7 +124,21 @@ const TabItem = memo(function TabItem({
          (no close button to avoid accidental closes; unpin via the context menu). Same look as VSCode. */}
       <span className={`min-w-0 truncate ${tab.temporary ? 'italic' : ''}`}>{tabTitle(tab)}</span>
       {tab.kind === 'chat' ? <AgentTabStatus chatId={tab.id.slice('chat:'.length)} /> : null}
-      {tab.dirty ? (
+      {tab.diskChanged ? (
+        <button
+          type="button"
+          className="flex h-[18px] w-[18px] shrink-0 items-center justify-center rounded-[var(--r-row)] text-danger hover:bg-danger/15 focus-visible:bg-danger/15"
+          aria-label={t('tabs.reloadFromDisk')}
+          data-tip={`${t('tabs.diskChangedTip')} · ${t('tabs.reloadFromDisk')}`}
+          onPointerDown={(event) => event.stopPropagation()}
+          onClick={(event) => {
+            event.stopPropagation()
+            onReload(tab)
+          }}
+        >
+          <Icon name="warning" size={12} />
+        </button>
+      ) : tab.dirty ? (
         /* Dirty marker: dot at rest, yields to the × on hover/focus (dot ↔ × swap, like VSCode) */
         <span
           className="h-1.5 w-1.5 shrink-0 rounded-full bg-warning transition-opacity duration-fast group-hover:opacity-0 group-focus-within:opacity-0"
@@ -396,6 +413,22 @@ export function TabBar({
   const closeLeftTargets = index > 0 ? tabs.slice(0, index).filter((tab) => !tab.pinned) : []
   const closeRightTargets = index >= 0 ? tabs.slice(index + 1).filter((tab) => !tab.pinned) : []
   const closeUnmodifiedTargets = tabs.filter((tab) => !tab.dirty && !tab.pinned)
+  const reloadFromDisk = useCallback(async (tab: Tab) => {
+    const ok = await useUi.getState().confirm({
+      title: t('dialog.reloadFromDisk.title'),
+      message: t('dialog.reloadFromDisk.message', { name: tab.name }),
+      confirmText: t('dialog.reloadFromDisk.confirm'),
+      danger: true,
+    })
+    if (!ok) return
+    if (tab.kind === 'diff') {
+      await useTabs.getState().close(tab.id, true)
+      await useTabs.getState().openDiff(tab.root, tab.rel, Boolean(tab.staged))
+    } else {
+      await useTabs.getState().reload(tab.root, tab.rel)
+    }
+  }, [t])
+  const reloadChangedTab = menuTab && menuTab.diskChanged && (menuTab.kind === 'file' || menuTab.kind === 'diff') ? menuTab : null
   const menuItems: MenuItem[] = menu
     ? [
         {
@@ -422,6 +455,12 @@ export function TabBar({
           onClick: () => void closeAll(),
         },
         { label: t('tabs.closeUnmodified'), disabled: hasRunning(closeUnmodifiedTargets), onClick: () => void closeUnmodified() },
+        ...(reloadChangedTab
+          ? [
+              { type: 'separator' as const },
+              { label: t('tabs.reloadFromDisk'), onClick: () => { if (reloadChangedTab) void reloadFromDisk(reloadChangedTab) } },
+            ]
+          : []),
         { type: 'separator' as const },
         {
           label: menuTab?.pinned ? t('tabs.unpin') : t('tabs.pin'),
@@ -723,6 +762,7 @@ export function TabBar({
                   onContextMenu={onContextMenu}
                   onDoubleClick={onDoubleClick}
                   onClose={onClose}
+                  onReload={reloadFromDisk}
                 />
               )
             })}

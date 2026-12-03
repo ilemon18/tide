@@ -12,6 +12,7 @@ scope:
   - src/lib/workspaceEntries*.ts
   - src/store/folderChain.ts
   - src/store/watcher.ts
+  - src/lib/focusRecovery.ts
   - src-tauri/src/commands/fs.rs
   - src-tauri/src/watcher.rs
 keywords:
@@ -83,6 +84,9 @@ Permission failures stay distinct from absence.
 - Rust owns debounce/batch limits. Refresh via fileIndex/workspace, Git via [git.md](./git.md), tabs via
   `refreshFromDisk`. Compare metadata before reads and bump matching `diffEpoch` to refresh diffs in place.
   Sync changed `isRepo` back to roots so terminal `git init` is noticed.
+- A dirty file/diff tab whose disk baseline changed is marked `diskChanged`, its auto-save is paused, and a
+  save requires explicit overwrite confirmation. Reloading from disk clears the marker. Window focus always
+  refreshes Git status; after a real background period it also refreshes open tabs, the active tree and the file index.
 - Suppress pure `.git` batches; mixed worktree paths still refresh. While a root's optimistic Git index queue
   is pending, skip only the watcher's Git status request; the queue drain owns the authoritative refresh.
   Checkout/create uses `beginBranchTransition` plus a short grace period. Rescan/ignore changes always

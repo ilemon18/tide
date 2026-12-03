@@ -56,7 +56,7 @@ Columns resize adjacent widths; panes use bounded ratios. Project/window navigat
 
 `gitUiLimits.json` owns normal/light caps: three pages, 200/100 commits, 5000/2000 refs with byte caps, 1MB/512KB output, four inline badges. Extra refs virtualize. Native streams NUL; ascending counts then reads a window. Metadata excludes commits; file offsets stay absolute. Selection owns one diff/blame. Graph tips omit incoming lines; roots omit outgoing lines. Working node shares HEAD's SVG lane; paged boundaries preserve continuation.
 
-Eight window/root/request jobs bound reads and reap groups/readers. Teardown/hiding/reclaim cancel/drop reads; focus reloads. Only open-project navigation survives; no history cache/index.
+Eight window/root/request jobs bound reads and reap groups/readers. Teardown/hiding/reclaim cancel/drop reads; focus reloads. Repository `revisions` from watcher, terminal, agent and Git actions reload commit pages and working files; an open diff tab is not required. Only open-project navigation survives; no history cache/index.
 
 ## History and recovery
 

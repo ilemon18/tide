@@ -156,6 +156,9 @@ function processFsChanged(payload: FsChanged) {
   }
 
   const gitStore = useGit.getState()
+  // External Git/worktree changes advance the repository revision even when status's own signature is
+  // unchanged (editing an already-modified file) so the graph and its working diff refresh too.
+  if (git || worktree || rescan) gitStore.touchRepo(root)
   // Don't call git for non-repo projects: a status run per save is a wasted subprocess. A .git hit must
   // probe once (signal of git init / rm -rf .git in a terminal); refresh() fixes isRepo via the result.
   // Index mutations refresh their own authoritative status when the queue drains. Skipping the watcher's
@@ -197,5 +200,5 @@ function processFsChanged(payload: FsChanged) {
 
   // .git change = stage / commit / branch switch: recompute diff tabs too;
   // a plain file change recomputes only the diff of that file. A fetch is metadata-only.
-  scheduleRefreshFromDisk(root, rescan || (git && !metadataOnly) ? undefined : paths)
+  scheduleRefreshFromDisk(root, rescan || (git && !metadataOnly) || (worktree && paths.length === 0) ? undefined : paths)
 }

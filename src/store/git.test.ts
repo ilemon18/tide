@@ -587,3 +587,21 @@ it('schedules one bounded retry after a transient status error', async () => {
     vi.useRealTimers()
   }
 })
+
+it('advances a per-root repository revision for changed, forced and explicit local events', async () => {
+  useGit.setState({ statuses: { '/repo': status() }, revisions: { '/repo': 2 } })
+  api.gitStatus.mockResolvedValue(status({ head: 'def' }))
+  await useGit.getState().refresh('/repo')
+  expect(useGit.getState().revisions['/repo']).toBe(3)
+
+  await useGit.getState().refresh('/repo', true)
+  expect(useGit.getState().revisions['/repo']).toBe(4)
+
+  useGit.getState().touchRepo('/repo')
+  expect(useGit.getState().revisions['/repo']).toBe(5)
+
+  useGit.getState().forget('/repo')
+  expect(useGit.getState().revisions['/repo']).toBeUndefined()
+  useGit.getState().reset()
+  expect(useGit.getState().revisions).toEqual({})
+})

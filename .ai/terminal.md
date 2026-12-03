@@ -39,9 +39,9 @@ keywords:
   same `toggle` as `view.panel` — it only collapses, so shells, PTY ids and resident xterm views survive; use a
   tab's × or the trash button to end a process. Maximize mode exits when the panel hides.
 - Enter or a pasted newline marks a submitted command. After that PTY's output is quiet for a short interval,
-  `terminalGitSync` invalidates branches and requests one Git status refresh for the tab's repository; exit
-  flushes it. The request is local and ignores the background-poll opt-out. Teardown/retarget clears the timer;
-  rootless and non-repo terminals skip it.
+  `terminalGitSync` requests one repository reconciliation (`repoReconcile`): invalidate branches, refresh
+  status locally and probe `.git` only when Tide does not yet know the root is a repository. Exit flushes it.
+  The request ignores the background-poll opt-out. Teardown/retarget clears the timer; rootless terminals skip it.
 
 ## Locale and multibyte echo
 

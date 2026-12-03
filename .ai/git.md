@@ -20,6 +20,7 @@ scope:
   - src/components/DiffRuler.tsx
   - src/components/diffHighlight.ts
   - src/lib/conflictFiles.ts
+  - src/lib/repoReconcile.ts
   - src/editor/conflicts.ts
   - src-tauri/src/commands/blame.rs
   - src-tauri/src/commands/git.rs
@@ -57,6 +58,10 @@ Git store owns status/actions; Rust owns mutations, paths and processes. Small p
   disappearing. A changed branch invalidates the cached branch list; terminal completion can request the same
   reconciliation through [terminal.md](./terminal.md). Local watcher, save, terminal-completion, agent-turn
   completion and focus events always coalesce a status read; `autoRefresh` gates only idle/fallback polling.
+  Completed reads advance a per-root `revisions` counter; watcher worktree batches touch it explicitly.
+  GitGraph consumes this revision (plus `diffEpoch`) so terminal/agent commits, fetches and working-tree
+  edits update the commit list and difference tree without requiring an open diff tab. An open BranchMenu
+  force-reloads when `branchesAt` is invalidated.
 - StatusBar exposes branch switching, Fetch and Git Graph. Pull remains available in the Git panel, Graph and
   command palette; it fetches then integrates the current branch's configured upstream using Git's effective
   `pull.rebase` (or the saved Git preference when unset), and skips integration when the fetched branch is not

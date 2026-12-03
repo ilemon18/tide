@@ -609,6 +609,16 @@ export function DiffView({ tab }: Props) {
         setSavedWorktreeText(payload.content)
         setEditError(null)
         worktreeLoadedEpoch.current = key
+        // Keep the conflict baseline on the tab so a later external edit can be detected while this
+        // worktree buffer is dirty. Do not touch dirty content: this effect only runs when it is clean.
+        useTabs.setState((state) => ({
+          tabs: state.tabs.map((candidate) =>
+            candidate.id === tab.id && candidate.kind === 'diff' &&
+            (candidate.mtime !== payload.mtime || candidate.size !== payload.size)
+              ? { ...candidate, mtime: payload.mtime, size: payload.size }
+              : candidate,
+          ),
+        }))
       })
       .catch((e) => {
         if (!alive) return
@@ -634,13 +644,22 @@ export function DiffView({ tab }: Props) {
     setSavingWorktree(true)
     setEditError(null)
     try {
-      await api.writeFile(tab.root, tab.rel, worktreeText)
+      if (await useTabs.getState().checkDiskChanged(tab.id)) {
+        const overwrite = await useUi.getState().confirm({
+          title: t('dialog.diskChanged.title'),
+          message: t('dialog.diskChanged.message', { name: tab.name }),
+          confirmText: t('dialog.diskChanged.confirm'),
+          danger: true,
+        })
+        if (!overwrite) return false
+      }
+      const saved = await api.writeFile(tab.root, tab.rel, worktreeText)
       setSavedWorktreeText(worktreeText)
       // Clear the tab's dirty flag synchronously so a close dialog can trust the result.
       useTabs.setState((state) => ({
         tabs: state.tabs.map((candidate) =>
           candidate.id === tab.id && candidate.kind === 'diff'
-            ? { ...candidate, dirty: false }
+            ? { ...candidate, dirty: false, diskChanged: false, mtime: saved.mtime, size: saved.size }
             : candidate,
         ),
         diffEpoch: {
@@ -823,6 +842,12 @@ export function DiffView({ tab }: Props) {
       <div className="flex h-8 shrink-0 items-center gap-2 border-b border-line/60 px-3 text-2xs text-muted">
         <Icon name="git" size={12} className="shrink-0" />
         <span className="min-w-0 truncate text-fg/80">{tab.rel}</span>
+        {tab.diskChanged ? (
+          <span className="flex shrink-0 items-center gap-1 text-2xs text-danger">
+            <Icon name="warning" size={11} />
+            {t('diff.diskChanged')}
+          </span>
+        ) : null}
         {tab.staged ? (
           <span className="shrink-0 rounded bg-panel-alt px-1 text-2xs text-muted">
             {t('git.section.staged')}

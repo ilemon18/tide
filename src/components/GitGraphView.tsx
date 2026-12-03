@@ -103,7 +103,7 @@ export function GitGraphView({ root }: { root: string }) {
   useEffect(() => setRemoteState(graphRemote), [graphRemote])
   useEffect(() => setAscendingState(graphAscending), [graphAscending])
   useEffect(() => setTagsState(graphTags), [graphTags])
-  const epoch = useTabs(s => s.diffEpoch[root] ?? 0)
+  const epoch = useTabs(s => s.diffEpoch[root] ?? 0) + useGit(s => s.revisions[root] ?? 0)
   const pageSize = budget.gitGraphPage()
   const workingFiles = useMemo(
     () => (status

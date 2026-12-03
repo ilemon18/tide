@@ -8,12 +8,10 @@
 
 - Complete Git UI regression coverage and prevent late checkout refreshes from clearing a newer Git operation's busy state.
 
+- Keep Git panels, branches and the graph in sync after terminal/agent changes, recover open files on focus, and protect dirty buffers from being overwritten by external edits.
 - Simplify stash preview actions, refresh the status-bar branch after checkout and support squashing selected commits into the first selected commit.
-
 - Isolate development and debug app identity and data from installed Tide.
-
 - Add a GitGT full-client link to Git Graph More and an About tab in Git settings.
-
 - Restore the status-bar Pull action and route macOS Finder “Open with Tide” file URLs through the queued file-open flow.
 - Consolidate project skills around canonical `.ai/skills` procedures, enforce thin agent wrappers, clarify verify/release boundaries, and add a skills index.
 - Retry update failures from a fresh release check so a newer package is downloaded instead of the previously failed one.

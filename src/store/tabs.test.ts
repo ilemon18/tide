@@ -26,9 +26,10 @@ vi.mock('../editor/scrollMemory', () => ({
 vi.mock('../editor/conflicts', () => ({ conflictField: {}, looksLikeConflict: () => false }))
 vi.mock('../lib/formatting', () => ({ formatWithSelectedTool: vi.fn() }))
 vi.mock('./settings', () => ({ useSettings: { getState: () => ({ autoSave: false, formatTool: 'auto', formatMode: 'manual' }) } }))
-const { useWorkspaceCalls, confirmUnsaved, toast, onTabClosed, isChatRunning } = vi.hoisted(() => ({
+const { useWorkspaceCalls, confirmUnsaved, confirm, toast, onTabClosed, isChatRunning } = vi.hoisted(() => ({
   useWorkspaceCalls: { setActiveRoot: vi.fn(), requestTreeReveal: vi.fn(), roots: [] as { id: string; isGitRepo: boolean }[] },
   confirmUnsaved: vi.fn(),
+  confirm: vi.fn(),
   toast: vi.fn(),
   onTabClosed: vi.fn(),
   isChatRunning: vi.fn<(id: string) => boolean>(() => false),
@@ -47,11 +48,11 @@ vi.mock('./workspace', () => ({
 vi.mock('./git', () => ({ useGit: { getState: () => ({ statuses: {}, scheduleRefresh: vi.fn() }) } }))
 vi.mock('./blame', () => ({ useBlame: { getState: () => ({ invalidate: vi.fn(), scheduleFetch: vi.fn() }) } }))
 vi.mock('./fileIndex', () => ({ useFileIndex: { getState: () => ({ invalidate: vi.fn() }) } }))
-vi.mock('./ui', () => ({ useUi: { getState: () => ({ confirmUnsaved, toast }) } }))
+vi.mock('./ui', () => ({ useUi: { getState: () => ({ confirmUnsaved, confirm, toast }) } }))
 vi.mock('../lib/agentBridge', () => ({ agentBridge: { onTabClosed, isChatRunning } }))
 
 import { save as saveDialog } from '@tauri-apps/plugin-dialog'
-import { dropEditorState, getEditorState } from '../editor/stateCache'
+import { createFileState, dropEditorState, getEditorState } from '../editor/stateCache'
 import { signals } from '../editor/signals'
 import { api } from '../lib/ipc'
 import { formatWithSelectedTool } from '../lib/formatting'
@@ -85,9 +86,15 @@ function expectSinglePane(order: string[], activeId = order.at(-1) ?? null) {
 
 beforeEach(() => {
   vi.clearAllMocks()
+  vi.mocked(api.statFile).mockReset()
+  vi.mocked(api.readFile).mockReset()
+  vi.mocked(api.writeFile).mockReset()
+  vi.mocked(getEditorState).mockReset()
+  vi.mocked(createFileState).mockReset()
   useWorkspaceCalls.roots = []
   isChatRunning.mockReset().mockReturnValue(false)
   confirmUnsaved.mockResolvedValue('discard')
+  confirm.mockResolvedValue(true)
   split()
 })
 
@@ -511,4 +518,70 @@ describe('tab store regressions', () => {
     expect(onSaved).toHaveBeenCalledWith('/repo', 'src/new-file.ts')
     onSaved.mockRestore()
   })
+})
+
+
+function editorDoc(text: string) {
+  return { doc: { toString: () => text, length: text.length } } as never
+}
+
+it('marks a dirty tab when disk changed and keeps quiet auto-save from overwriting it', async () => {
+  const dirty: Tab = { ...tab('dirty'), rel: 'dirty.ts', dirty: true, mtime: 10, size: 3 }
+  useTabs.setState({ tabs: [dirty], groups: [{ id: 'primary', order: ['dirty'], activeId: 'dirty' }], activeId: 'dirty', activeGroupId: 'primary' })
+  api.statFile.mockResolvedValue({ mtime: 11, size: 4 })
+  api.writeFile.mockResolvedValue({ size: 4, mtime: 12 })
+  vi.mocked(getEditorState).mockReturnValue(editorDoc('new'))
+
+  expect(await useTabs.getState().checkDiskChanged('dirty')).toBe(true)
+  expect(useTabs.getState().tabs[0].diskChanged).toBe(true)
+  expect(await useTabs.getState().save('dirty', { quiet: true })).toBe(false)
+  expect(api.writeFile).not.toHaveBeenCalled()
+})
+
+it('confirms before a manual save overwrites an externally changed file', async () => {
+  const dirty: Tab = { ...tab('dirty'), rel: 'dirty.ts', dirty: true, mtime: 10, size: 3 }
+  useTabs.setState({ tabs: [dirty], groups: [{ id: 'primary', order: ['dirty'], activeId: 'dirty' }], activeId: 'dirty', activeGroupId: 'primary' })
+  api.statFile.mockResolvedValue({ mtime: 11, size: 4 })
+  api.writeFile.mockResolvedValue({ size: 5, mtime: 20 })
+  vi.mocked(getEditorState).mockReturnValue(editorDoc('new'))
+
+  expect(await useTabs.getState().save('dirty')).toBe(true)
+  expect(confirm).toHaveBeenCalledWith(expect.objectContaining({ danger: true }))
+  expect(api.writeFile).toHaveBeenCalledWith('/repo', 'dirty.ts', 'new')
+  expect(useTabs.getState().tabs[0]).toMatchObject({ mtime: 20, size: 5, diskChanged: false })
+})
+
+it('keeps the saved disk metadata while typing continues during the write', async () => {
+  const dirty: Tab = { ...tab('dirty'), rel: 'dirty.ts', dirty: true, mtime: 10, size: 3 }
+  useTabs.setState({ tabs: [dirty], groups: [{ id: 'primary', order: ['dirty'], activeId: 'dirty' }], activeId: 'dirty', activeGroupId: 'primary' })
+  api.statFile.mockResolvedValue({ mtime: 10, size: 3 })
+  api.writeFile.mockResolvedValue({ size: 4, mtime: 30 })
+  vi.mocked(getEditorState)
+    .mockReturnValueOnce(editorDoc('one'))
+    .mockReturnValueOnce(editorDoc('one'))
+    .mockReturnValueOnce(editorDoc('one'))
+    .mockReturnValue(editorDoc('two'))
+
+  expect(await useTabs.getState().save('dirty')).toBe(true)
+  expect(useTabs.getState().tabs[0]).toMatchObject({ dirty: true, mtime: 30, size: 4 })
+})
+
+it('clears the external-change marker when reloading from disk', async () => {
+  const dirty: Tab = { ...tab('dirty'), rel: 'dirty.ts', dirty: true, diskChanged: true, mtime: 10, size: 3 }
+  useTabs.setState({ tabs: [dirty], groups: [{ id: 'primary', order: ['dirty'], activeId: 'dirty' }], activeId: 'dirty', activeGroupId: 'primary' })
+  api.readFile.mockResolvedValue({ content: 'disk', size: 4, mtime: 20, binary: false })
+  vi.mocked(createFileState).mockResolvedValue({} as never)
+
+  await useTabs.getState().reload('/repo', 'dirty.ts')
+  expect(useTabs.getState().tabs[0]).toMatchObject({ dirty: false, diskChanged: false, mtime: 20, size: 4 })
+})
+
+it('marks dirty tabs during a watcher refresh and reports the conflict once', async () => {
+  const dirty: Tab = { ...tab('dirty'), rel: 'dirty.ts', dirty: true, mtime: 10, size: 3 }
+  useTabs.setState({ tabs: [dirty], groups: [{ id: 'primary', order: ['dirty'], activeId: 'dirty' }], activeId: 'dirty', activeGroupId: 'primary' })
+  api.statFile.mockResolvedValue({ mtime: 11, size: 4 })
+
+  await useTabs.getState().refreshFromDisk('/repo', { paths: ['dirty.ts'] })
+  expect(useTabs.getState().tabs[0].diskChanged).toBe(true)
+  expect(toast).toHaveBeenCalledWith('toast.diskChanged', 'error')
 })

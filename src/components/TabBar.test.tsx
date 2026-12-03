@@ -11,7 +11,7 @@ vi.mock('../store/tabs', async () => {
     useTabs: create(() => ({
       tabs: [] as Tab[], groups: [] as TabGroup[], activeGroupId: 'primary', splitOrientation: null,
       closeIn: vi.fn(), setActiveGroup: vi.fn(), activate: vi.fn(),
-      openUntitled: vi.fn(), promoteTab: vi.fn(),
+      openUntitled: vi.fn(), promoteTab: vi.fn(), reload: vi.fn(),
     })),
     groupTabs: (tabs: Tab[], group?: TabGroup) =>
       (group?.order ?? []).flatMap((id) => tabs.filter((tab) => tab.id === id)),
@@ -28,11 +28,15 @@ vi.mock('../i18n', () => ({ t: (key: string) => key, useT: () => (key: string) =
 vi.mock('./EditorContextActions', () => ({ EditorContextActions: () => null }))
 vi.mock('./AgentProviderIcon', () => ({ AgentProviderIcon: () => <span data-provider-icon /> }))
 vi.mock('./FileIcon', () => ({ FileIcon: () => <span data-file-icon /> }))
-const { contextMenu } = vi.hoisted(() => ({ contextMenu: { current: null as { items: Array<{ label: string; disabled?: boolean; onClick?: () => void }> } | null } }))
+const { contextMenu, confirm } = vi.hoisted(() => ({
+  contextMenu: { current: null as { items: Array<{ label: string; disabled?: boolean; onClick?: () => void }> } | null },
+  confirm: vi.fn(),
+}))
 vi.mock('./ContextMenu', () => ({ ContextMenu: (props: { items: Array<{ label: string; disabled?: boolean; onClick?: () => void }> }) => {
   contextMenu.current = props
   return null
 } }))
+vi.mock('../store/ui', () => ({ useUi: { getState: () => ({ confirm }) } }))
 vi.mock('../lib/groupDrop', () => ({ groupUnderPointer: vi.fn(), highlightPane: vi.fn(), insertionIndex: vi.fn() }))
 vi.mock('../lib/actions', () => ({ openFileDialog: vi.fn(), revealInExplorer: vi.fn() }))
 
@@ -53,6 +57,7 @@ const chat = (status: AgentChat['status']): AgentChat => ({
 beforeEach(() => {
   vi.clearAllMocks()
   contextMenu.current = null
+  confirm.mockResolvedValue(true)
   vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} })
   useTabs.setState({
     tabs: [tab('chat:one'), tab('example', 'file'), tab('chat:pinned', 'chat', true)],
@@ -238,4 +243,24 @@ it('reveals a file near the top every time another tab is selected and selected 
   expect(requestTreeReveal).toHaveBeenLastCalledWith({ root: '/repo', rel: 'src/a.ts', isDir: false, upper: true })
   expect(revealInExplorer).not.toHaveBeenCalled()
   vi.mocked(useTabs.getState().activate).mockReset()
+})
+
+it('marks externally changed tabs and reloads them after confirmation', async () => {
+  useTabs.setState({
+    tabs: [{ ...tab('example', 'file'), dirty: true, diskChanged: true }],
+    groups: [{ id: 'primary', activeId: 'example', order: ['example'] }],
+    activeGroupId: 'primary', splitOrientation: null,
+  })
+  const { container } = render(<TabBar groupId="primary" />)
+  const marker = container.querySelector<HTMLButtonElement>('[aria-label="tabs.reloadFromDisk"]')!
+  expect(marker).toBeTruthy()
+
+  fireEvent.click(marker)
+  await act(async () => { await Promise.resolve(); await Promise.resolve() })
+  expect(confirm).toHaveBeenCalled()
+  expect(useTabs.getState().reload).toHaveBeenCalledWith('/repo', 'example.ts')
+
+  const item = container.querySelector<HTMLElement>('[data-tab-id="example"]')!
+  fireEvent.contextMenu(item)
+  expect(contextMenu.current?.items.some((entry) => entry.label === 'tabs.reloadFromDisk')).toBe(true)
 })

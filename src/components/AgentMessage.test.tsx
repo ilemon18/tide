@@ -10,7 +10,7 @@ vi.mock('../store/agent', () => ({ useAgent: Object.assign((select: (state: unkn
 vi.mock('../store/tabs', () => ({ useTabs: { getState: () => ({}) } }))
 vi.mock('../store/git', () => ({
   useGit: Object.assign(
-    (select: (state: { busy: string | null }) => unknown) => select({ busy: null }),
+    (select: (state: { busy: string | null; statuses: Record<string, { head?: string }> }) => unknown) => select({ busy: null, statuses: {} }),
     { getState: () => ({}) },
   ),
 }))

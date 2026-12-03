@@ -20,8 +20,8 @@ vi.mock('./tabs', () => ({ useTabs: { getState: () => ({ ...contextTabs, setTabN
 vi.mock('../lib/agentBridge', () => ({ agentBridge: { onChatDeleted: vi.fn() } }))
 vi.mock('./ui', () => ({ useUi: { getState: () => ui } }))
 vi.mock('./workspace', () => ({ activeRoot: () => workspace.roots.find(root => root.id === workspace.activeRootId), useWorkspace: { getState: () => workspace } }))
-const { scheduleRefresh } = vi.hoisted(() => ({ scheduleRefresh: vi.fn() }))
-vi.mock('./git', () => ({ useGit: { getState: () => ({ scheduleRefresh }) } }))
+const { requestRepoReconcile } = vi.hoisted(() => ({ requestRepoReconcile: vi.fn() }))
+vi.mock('../lib/repoReconcile', () => ({ requestRepoReconcile }))
 import { findPendingPlanAction, findPendingQuestion, useAgent, type AgentChat } from './agent'
 import { agentBridge } from '../lib/agentBridge'
 import { en } from '../i18n/messages/en'
@@ -115,20 +115,20 @@ describe('context attachment flow', () => {
     expect(api.agentSend).not.toHaveBeenCalled()
   })
 
-  it('reconciles Git when a turn completes in a repository and skips non-repositories', () => {
+  it('reconciles Git when a turn completes, including roots that may have become repositories', () => {
     const running = useAgent.getState().chats['chat-test']
     useAgent.setState({ chats: { 'chat-test': { ...running, status: 'running', activeRunId: 'run-git', eventSequence: 0 } } })
     useAgent.getState().applyEvent({ chatId: 'chat-test', runId: 'run-git', sequence: 1,
       event: { kind: 'done', ok: true, cancelled: false, code: 0 } })
-    expect(scheduleRefresh).toHaveBeenCalledWith('/tmp/project')
+    expect(requestRepoReconcile).toHaveBeenCalledWith('/tmp/project', { debounce: true, touch: true })
 
-    scheduleRefresh.mockClear()
+    requestRepoReconcile.mockClear()
     workspace.roots = [{ id: '/tmp/project', lifetime: 1, isGitRepo: false }]
     const next = useAgent.getState().chats['chat-test']
     useAgent.setState({ chats: { 'chat-test': { ...next, status: 'running', activeRunId: 'run-plain', eventSequence: 0 } } })
     useAgent.getState().applyEvent({ chatId: 'chat-test', runId: 'run-plain', sequence: 1,
       event: { kind: 'done', ok: true, cancelled: false, code: 0 } })
-    expect(scheduleRefresh).not.toHaveBeenCalled()
+    expect(requestRepoReconcile).toHaveBeenCalledWith('/tmp/project', { debounce: true, touch: true })
   })
 
   it('keeps snapshots through queue drain and preserves a newer draft', async () => {

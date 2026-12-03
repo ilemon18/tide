@@ -45,6 +45,16 @@ export const AgentTurnChanges = memo(function AgentTurnChanges({
   const [expanded, setExpanded] = useState(false)
   const [pending, setPending] = useState(false)
   const busy = useGit((s) => s.busy !== null)
+  const currentHead = useGit((s) => s.statuses[root]?.head)
+  const headChanged = Boolean(
+    changes.headChanged ||
+    (changes.head && currentHead && changes.head !== currentHead),
+  )
+  const headWarning = changes.headChanged
+    ? t('dialog.agentRevert.messageWithCommit')
+    : headChanged
+      ? t('dialog.agentRevert.messageHeadChanged')
+      : ''
   if (changes.files.length === 0) return null
 
   const files = expanded ? changes.files : changes.files.slice(0, VISIBLE_FILES)
@@ -58,7 +68,7 @@ export const AgentTurnChanges = memo(function AgentTurnChanges({
       title: t('dialog.agentRevert.title'),
       message: [
         t('dialog.agentRevert.message', { count: changes.files.length }),
-        changes.headChanged ? t('dialog.agentRevert.messageWithCommit') : '',
+        headWarning,
       ].filter(Boolean).join('\n\n'),
       confirmText: t('dialog.agentRevert.confirm'),
       danger: true,
@@ -130,6 +140,8 @@ export const AgentTurnChanges = memo(function AgentTurnChanges({
               type="button"
               disabled={!canUndo}
               onClick={() => void revert()}
+              data-head-changed={headChanged ? '' : undefined}
+              data-tip={headWarning || undefined}
               className="flex items-center gap-1 rounded-[3px] border border-line-soft px-1.5 py-0.5 text-fg/80 transition-colors duration-fast hover:bg-hover hover:text-fg disabled:cursor-not-allowed disabled:opacity-40"
             >
               <Icon name="undo" size={10} />

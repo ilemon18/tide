@@ -4,7 +4,7 @@ import type { FsChanged } from '../lib/ipc'
 const mocks = vi.hoisted(() => ({
   listen: vi.fn(), refreshTree: vi.fn(), refreshDirs: vi.fn(), scheduleRefresh: vi.fn(),
   isIndexPending: vi.fn(() => false),
-  invalidateBranches: vi.fn(), invalidateChain: vi.fn(), invalidateIndex: vi.fn(), refreshFromDisk: vi.fn(),
+  invalidateBranches: vi.fn(), touchRepo: vi.fn(), invalidateChain: vi.fn(), invalidateIndex: vi.fn(), refreshFromDisk: vi.fn(),
 }))
 vi.mock('@tauri-apps/api/event', () => ({ listen: mocks.listen }))
 vi.mock('./workspace', () => ({ useWorkspace: { getState: () => workspace } }))
@@ -44,6 +44,7 @@ const event = (patch: Partial<FsChanged> = {}): FsChanged => ({
 it('refreshes Git and diff state without touching the tree for add/commit metadata', async () => {
   emit(event())
   expect(mocks.scheduleRefresh).toHaveBeenCalledWith('/repo')
+  expect(mocks.touchRepo).toHaveBeenCalledWith('/repo')
   expect(mocks.invalidateBranches).toHaveBeenCalledWith('/repo')
   expect(mocks.refreshTree).not.toHaveBeenCalled()
   expect(mocks.refreshDirs).not.toHaveBeenCalled()

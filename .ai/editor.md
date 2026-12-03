@@ -55,6 +55,9 @@ excludes it.
   Markdown images; containment runs first (`path.outsideWorkspace`).
 - Save atomically restores `tab.eol` and clears dirty only on success; indent/newline fallback is project
   `tabSize`. Untitled Save As uses project roots, external files outside.
+- A dirty file/diff tab whose disk baseline changed is marked `diskChanged`, auto-save is paused, and saving
+  requires explicit overwrite confirmation. The TabBar warning button and diff header badge expose the state; the TabBar action opens a confirmed reload,
+  and reloading a diff recreates it from current disk state.
 - External tabs (`external`, absolute root, empty rel, file-only grant) skip tree/root switching, blame,
   conflicts, import links and search but keep editing/auto-save/format/images; project switches close them.
 - Hydrate behind the startup frame and restore cursors only within the same project; virtual/chat tabs never
