@@ -108,7 +108,7 @@ it('closes only the message editor on Escape and clears edits when the action ch
   fireEvent.click(screen.getByRole('button', { name: 'git.rebase.message' }))
   fireEvent.change(await screen.findByRole('textbox'), { target: { value: 'Changed' } })
   fireEvent.click(screen.getByRole('button', { name: 'common.save' }))
-  fireEvent.click(within(screen.getAllByRole('row')[0]).getByRole('checkbox'))
+  fireEvent.click(within(screen.getAllByRole('row')[0]).getByRole('checkbox', { name: 'git.rebase.amend' }))
   expect(within(screen.getAllByRole('row')[0]).getByText('Original title')).toBeTruthy()
 })
 it('applies an asynchronous message to its SHA and cancels its read on dismissal', async () => {

@@ -1,0 +1,241 @@
+export const en = {
+  title: 'Tide — A lighter home for your work',
+  description:
+    'A lightweight desktop text editor with Git review, local coding agents, and an integrated terminal.',
+  nav: ['Showcase', 'Features', 'Download', 'Updates'],
+  eyebrow: 'TEXT · GIT · AGENTS',
+  hero: 'A lighter home\nfor your work.',
+  intro:
+    'Edit a document, review a change, ask your agent. Keep the everyday tools together in one thoughtful desktop workspace.',
+  platform: 'Platform',
+  selectPlatform: 'Choose a platform',
+  download: 'Download',
+  viewReleases: 'View releases',
+  latest: 'Latest release',
+  light: 'Light',
+  dark: 'Dark',
+  theme: 'Switch appearance',
+  language: 'Language',
+  github: 'Source on GitHub',
+  showcase: 'A workspace that feels like yours.',
+  screenshotNote:
+    'Actual Tide captures in a fictional demo repository. Names, files, and the sample agent conversation are demonstration data.',
+  workspace: 'Editing, agent context & terminal',
+  history: 'Git history & source control',
+  home: 'Home, recent projects & favorites',
+  featuresTitle: 'Your everyday tools. Within reach.',
+  features: [
+    [
+      'Text, code, and ideas',
+      'Edit text and source files with syntax highlighting, search and replace, multiple cursors, folding, formatting, and split editor panes. Open individual files from the system or drop them into Tide.',
+    ],
+    [
+      'Markdown, made readable',
+      'Write documentation with a live Markdown preview, tables, diagrams, and local images. Keep the source and its presentation beside each other.',
+    ],
+    [
+      'Git, alongside your work',
+      'Review file and line changes, stage or unstage selected lines, commit, and manage stashes. Compare side by side or in a unified diff, inspect blame, and resolve conflicts.',
+    ],
+    [
+      'A clear view of history',
+      'Browse the commit graph by branch, message, author, tag, or date. Resize the columns and detail areas; branch, merge, cherry-pick, rebase, tag, and recover through focused dialogs.',
+    ],
+    [
+      'Agents with project context',
+      'Work with Codex CLI or Claude Code in dedicated chats. Add files, selections, images, and skills; choose a model, reasoning level, permissions, or planning mode. Reopen previous conversations when you need them.',
+    ],
+    [
+      'A terminal that stays close',
+      'Run project commands in multiple terminal sessions. Hiding the panel keeps processes alive. Git status follows completed terminal commands so the workspace stays current.',
+    ],
+    [
+      'Find the things you use',
+      'Search the project, navigate symbols in Structure, and inspect Tasks and Problems. Pin favorite files for quick access with Ctrl/Command + E, or return to a recent project.',
+    ],
+    [
+      'Lightweight by design',
+      'Built with Rust and Tauri. Feature panels load when opened; history is paged and previews are bounded. Git preview limits default to 200 KB or 2,000 lines and remain configurable.',
+    ],
+    [
+      'Make room for your habits',
+      'Choose from 20+ themes, light or dark appearance, separate editor/interface fonts, and configurable shortcuts. The app supports six languages; Git has independent English, Chinese, French, and Russian choices.',
+    ],
+    [
+      'Ready for the next session',
+      'Restore open files and workspaces, transfer settings, and receive published updates. A development build uses its own app identity and storage.',
+    ],
+  ],
+  downloadsTitle: 'Choose your desktop.',
+  downloadsIntro: 'Free and open source. Download the installer published for your system.',
+  mac: 'Apple silicon & Intel · Universal DMG',
+  windows: 'Windows x64 · EXE installer',
+  requirements:
+    'macOS 10.15 or later. Git features require a local Git installation. Agents use your separately installed CLI.',
+  loading: 'Reading the latest published release…',
+  unavailable: 'Live release information is unavailable. GitHub Releases remains available.',
+  retry: 'Retry',
+  checksum: 'Copy SHA-256',
+  copied: 'Copied',
+  copyFailed: 'Copy failed',
+  size: 'MB',
+  updates: 'Published updates',
+  allVersions: 'All releases',
+  noNotes: 'View the release notes on GitHub.',
+  originalNotes: 'Release notes',
+  faq: 'A few useful answers.',
+  questions: [
+    [
+      'What is Tide for?',
+      'Tide is a desktop text editor for everyday writing and development. Editing, project tools, Git, local agents, and terminal sessions share one workspace.',
+    ],
+    [
+      'Do I need Git or an agent account?',
+      'Text editing works on its own. Install Git to use repository features. To use agents, install and authenticate Codex CLI or Claude Code separately; Tide uses the selected CLI.',
+    ],
+    [
+      'Can I open a single file?',
+      'Yes. Use Open File, drag a file into Tide, or choose Tide from the system Open With menu. Opening a file does not require opening its parent folder as a project.',
+    ],
+    [
+      'How is memory kept under control?',
+      'Feature panels load on demand, inactive views are released, commit history is paged, and large Git previews are skipped before parsing. The status bar samples memory only while the app is in the foreground.',
+    ],
+    [
+      'Where do settings and accounts live?',
+      'Workspace and app preferences are stored locally. Git settings use Git’s own configuration. Agent authentication belongs to the CLI; custom-provider API keys use the operating system’s secret store and are excluded from settings exports.',
+    ],
+    [
+      'How do I install or update it?',
+      'On macOS, open the DMG and drag Tide into Applications. On Windows, run the EXE installer. Tide can check published updates in the app. Unsigned builds may require the operating system’s first-launch confirmation.',
+    ],
+  ],
+  footer: 'A small home for everyday work.',
+  license: 'MIT license',
+  related: 'Explore GitGT',
+  close: 'Close screenshot',
+  previous: 'Previous screenshot',
+  next: 'Next screenshot',
+  zoom: 'Enlarge screenshot',
+  skip: 'Skip to content',
+}
+
+export type Copy = typeof en
+export const zh: Copy = {
+  title: 'Tide — 让日常工作轻一点',
+  description: '轻量桌面文本编辑器，集成 Git 审查、本地智能体和终端。',
+  nav: ['界面展示', '功能', '下载', '更新日志'],
+  eyebrow: '文本 · GIT · 智能体',
+  hero: '让日常工作\n轻一点。',
+  intro: '编辑文档、审查更改、与智能体协作。把日常需要的工具，放在一个顺手的桌面工作区里。',
+  platform: '平台',
+  selectPlatform: '选择下载平台',
+  download: '下载',
+  viewReleases: '查看发布版本',
+  latest: '最新版本',
+  light: '浅色',
+  dark: '深色',
+  theme: '切换外观',
+  language: '语言',
+  github: 'GitHub 源码',
+  showcase: '一个熟悉、顺手的工作区。',
+  screenshotNote:
+    '使用虚构 demo 仓库拍摄的真实 Tide 界面。名称、文件和智能体示例对话均为演示数据。',
+  workspace: '文本编辑、智能体与终端',
+  history: 'Git 提交历史与源代码管理',
+  home: '首页、最近项目与常用文件',
+  featuresTitle: '日常工具，触手可及。',
+  features: [
+    [
+      '编辑文本、代码与想法',
+      '支持语法高亮、查找替换、多光标、折叠、格式化和编辑器分栏。可以从系统打开单个文件，也可以把文件直接拖入 Tide。',
+    ],
+    [
+      '让 Markdown 更好读',
+      '编写文档时实时预览 Markdown、表格、图表与本地图片，让源文件和展示效果并排呈现。',
+    ],
+    [
+      '在工作区里处理 Git',
+      '审查文件和行级更改，暂存或取消暂存选中行、提交、管理 stash。支持左右或统一差异视图、逐行归属与冲突处理。',
+    ],
+    [
+      '清楚地看见提交历史',
+      '按分支、说明、作者、标签和时间筛选提交图，调节列宽及上下区域。通过独立弹窗完成分支、合并、cherry-pick、变基、标签与恢复操作。',
+    ],
+    [
+      '带着项目上下文协作',
+      '在独立聊天中使用 Codex CLI 或 Claude Code，添加文件、选区、图片与 skill，选择模型、推理等级、权限或计划模式，需要时恢复之前的对话。',
+    ],
+    [
+      '终端就在手边',
+      '保留多个项目终端会话，隐藏面板不会结束进程。终端命令完成后同步 Git 状态，让工作区保持最新。',
+    ],
+    [
+      '快速找到常用内容',
+      '搜索整个项目，在结构面板导航符号，查看任务与问题。手动收藏常用文件，用 Ctrl/Command + E 快速打开，也能回到最近使用的项目。',
+    ],
+    [
+      '从设计上控制内存',
+      '基于 Rust 和 Tauri，功能面板按需加载，历史分页读取，预览受容量限制。Git 小预览默认最多 200 KB 或 2,000 行，可在设置中调整。',
+    ],
+    [
+      '适应你的使用习惯',
+      '20 多套主题、浅色与深色外观、独立的编辑器和界面字体，以及可配置快捷键。界面支持六种语言，Git 可单独选择英文、中文、法语或俄语。',
+    ],
+    [
+      '下次打开，继续工作',
+      '恢复文件与工作区，导入导出设置，在应用中获取已发布更新。开发版使用独立的应用标识与存储。',
+    ],
+  ],
+  downloadsTitle: '选择你的桌面平台。',
+  downloadsIntro: '免费、开源。下载适用于当前系统的已发布安装包。',
+  mac: 'Apple 芯片与 Intel · 通用 DMG',
+  windows: 'Windows x64 · EXE 安装程序',
+  requirements: '需要 macOS 10.15 或更高版本。Git 功能需要本机安装 Git；智能体使用单独安装的 CLI。',
+  loading: '正在读取最新发布版本…',
+  unavailable: '暂时无法读取实时版本信息，仍可前往 GitHub Releases 下载。',
+  retry: '重试',
+  checksum: '复制 SHA-256',
+  copied: '已复制',
+  copyFailed: '复制失败',
+  size: 'MB',
+  updates: '更新日志',
+  allVersions: '全部版本',
+  noNotes: '前往 GitHub 查看完整更新说明。',
+  originalNotes: '版本说明',
+  faq: '你可能想了解。',
+  questions: [
+    [
+      'Tide 适合做什么？',
+      'Tide 是面向日常写作和开发的桌面文本编辑器。编辑、项目工具、Git、本地智能体和终端会话共用一个工作区。',
+    ],
+    [
+      '需要安装 Git 或登录智能体吗？',
+      '文本编辑可独立使用。仓库功能需要本机安装 Git；智能体需要另外安装并认证 Codex CLI 或 Claude Code，Tide 调用你选择的 CLI。',
+    ],
+    [
+      '可以只打开一个文件吗？',
+      '可以。使用“打开文件”、拖拽文件，或通过系统“打开方式”选择 Tide。打开单个文件不要求将它的父目录作为项目打开。',
+    ],
+    [
+      '如何控制内存占用？',
+      '功能面板按需加载，非活动视图释放，提交历史分页读取，过大 Git 预览在解析前跳过。状态栏只在应用处于前台时采样内存。',
+    ],
+    [
+      '配置与账号信息保存在哪里？',
+      '工作区和应用偏好保存在本地；Git 设置使用 Git 自身的配置。智能体认证由 CLI 管理，自定义供应商的 API Key 存在系统密钥存储中，不随设置导出。',
+    ],
+    [
+      '如何安装和更新？',
+      'macOS 打开 DMG 后将 Tide 拖入“应用程序”；Windows 运行 EXE 安装程序。Tide 可在应用内检查已发布更新。未签名版本首次打开时可能需要系统确认。',
+    ],
+  ],
+  footer: '为日常工作留一个轻巧的空间。',
+  license: 'MIT 许可证',
+  related: '了解 GitGT',
+  close: '关闭截图',
+  previous: '上一张截图',
+  next: '下一张截图',
+  zoom: '放大截图',
+  skip: '跳至内容',
+}

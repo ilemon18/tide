@@ -1,0 +1,32 @@
+{
+  "repository": "ilemon18/tide",
+  "url": "",
+  "port": 1433,
+  "budgets": {
+    "runtimeGzipBytes": 49152,
+    "imageBytes": 1048576
+  },
+  "screenshots": [
+    {
+      "id": "workspace",
+      "light": "screenshots/workspace-light.webp",
+      "dark": "screenshots/workspace-dark.webp",
+      "width": 1600,
+      "height": 1014
+    },
+    {
+      "id": "history",
+      "light": "screenshots/history-light.webp",
+      "dark": "screenshots/history-dark.webp",
+      "width": 1600,
+      "height": 1014
+    },
+    {
+      "id": "home",
+      "light": "screenshots/home-light.webp",
+      "dark": "screenshots/home-dark.webp",
+      "width": 1600,
+      "height": 1014
+    }
+  ]
+}

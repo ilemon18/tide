@@ -202,18 +202,22 @@ export async function newWindow(path?: string): Promise<void> {
  * until these explicit reads finish, otherwise the same branch change scans everything twice.
  */
 async function refreshAfterBranchChange(root: string, onStatusRefreshed: () => void): Promise<void> {
-  const git = useGit.getState()
-  git.invalidateBranches(root)
-  useFileIndex.getState().invalidate(root)
-  const statusRefresh = git.refresh(root, true)
-  const otherRefreshes = Promise.allSettled([
-    git.loadBranches(root, true),
-    useWorkspace.getState().refreshTree(root, { quiet: true }),
-    useTabs.getState().refreshFromDisk(root),
-  ])
-  await statusRefresh
-  onStatusRefreshed()
-  await otherRefreshes
+  let released = false
+  const release = () => { if (!released) { released = true; onStatusRefreshed() } }
+  try {
+    const git = useGit.getState()
+    git.invalidateBranches(root)
+    useFileIndex.getState().invalidate(root)
+    const statusRefresh = git.refresh(root, true)
+    const otherRefreshes = Promise.allSettled([
+      git.loadBranches(root, true),
+      useWorkspace.getState().refreshTree(root, { quiet: true }),
+      useTabs.getState().refreshFromDisk(root),
+    ])
+    await statusRefresh
+    release()
+    await otherRefreshes
+  } finally { release() }
 }
 
 /** Checkout a branch: block on unsaved files, then let the worktree refresh run in the background */
@@ -241,7 +245,7 @@ export async function checkoutBranch(
     // Keep the status bar in its switching state until the new branch name is loaded.
     void refreshAfterBranchChange(root, () => git.setBusy(null))
       .catch(() => {})
-      .finally(() => { git.setBusy(null); endBranchTransition(root) })
+      .finally(() => endBranchTransition(root))
   } catch (e) {
     reportGitError(e, root)
   } finally {
@@ -272,7 +276,7 @@ export async function createBranch(root: string, name: string, checkout = true):
       busyResetInBackground = true
       void refreshAfterBranchChange(root, () => git.setBusy(null))
         .catch(() => {})
-        .finally(() => { git.setBusy(null); endBranchTransition(root) })
+        .finally(() => endBranchTransition(root))
     } else {
       void Promise.all([git.refresh(root, true), git.loadBranches(root, true)])
         .catch(() => {})

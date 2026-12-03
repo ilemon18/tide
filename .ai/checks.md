@@ -66,6 +66,9 @@ keywords:
 | `pnpm docs:route` | Exact path matches, --explain reasons and --query candidates |
 | `pnpm docs:sync` | Deterministic route table; only the marked region is written |
 | `pnpm check:docs` | Doc tests, metadata, fixtures, budgets, index, wrappers and links |
+| `pnpm site:typecheck` | Independent website types, without desktop/native imports |
+| `pnpm site:test` | Public installer URL validation, escaped notes and mobile/manual platform selection |
+| `pnpm site:build` | Website assets, published-history snapshot and screenshot/runtime budgets |
 
 `pnpm check` runs frontend guards; `pnpm verify` adds Rust and doc checks. CI runs the full matrix on `v*` tag
 pushes (plus manual `workflow_dispatch`); main-branch pushes and PRs stay off, so day-to-day commits aren't
@@ -104,7 +107,8 @@ verification.
   full-message deduplication, ordering and limits. Native `git_history` tests guard compact atomic storage.
 - `GitDialogs.test.tsx` guards the single Pop footer action in stash preview; `GitHistoryDialogs.test.tsx` covers
   multi-row selection, squashing a contiguous selection into its first commit and single-line headings.
-- `actions.branch.test.ts` guards the status-bar checkout state until the new branch status refresh completes.
+- `actions.branch.test.ts` guards the status-bar checkout state until the new branch status refresh completes
+  and ensures late worktree refreshes never clear a newer Git operation's busy state.
 - `GitGraphView.test.tsx` and `GitSettings.test.tsx` guard the GitGT links in More/About; `gitgt.test.ts` pins the trusted destination.
 - `Welcome.test.tsx` guards the eight-card Favorite files section and its add/list actions;
   `FavoriteFilesDialog.test.tsx` and `favoriteFiles.test.ts` cover search, absolute-path display, opening,

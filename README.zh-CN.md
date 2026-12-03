@@ -1,80 +1,79 @@
-<p align="center">
-  <img src="assets/icon.png" width="88" alt="Tide 应用图标" />
-</p>
-
+<p align="center"><img src="assets/icon.png" width="88" alt="Tide 应用图标" /></p>
 <h1 align="center">Tide</h1>
+<p align="center">让日常工作轻一点。<br />集成 Git、本地智能体与终端的桌面文本编辑器。</p>
+<p align="center"><a href="README.md">English</a> · 简体中文</p>
+<p align="center"><a href="https://github.com/ilemon18/tide/releases/latest">下载</a> · <a href="https://github.com/ilemon18/tide/releases">更新日志</a> · <a href="docs/website.md">产品官网</a></p>
 
-<p align="center">
-  面向日常开发的轻量桌面代码编辑器。<br />
-  基于 Rust、Tauri 2、React 和 CodeMirror 6 构建。
-</p>
+Tide 将文本、代码、项目上下文与 Git 审查放进同一个桌面工作区。基于 Rust、Tauri 2、React 和
+CodeMirror 6 构建，功能面板与仓库历史按需加载。
 
-<p align="center">
-  <a href="README.md">English</a> · 简体中文
-</p>
+## 一个熟悉、顺手的工作区
 
-<p align="center">
-  <a href="https://github.com/ilemon18/tide/releases/latest">下载最新版本</a>
-</p>
+**浅色外观**
 
-<p align="center">
-  <img src="docs/screenshots/workspace.png" alt="Tide 在工作区中编辑项目文件" />
-</p>
+[![Tide 浅色 Demo：文本编辑、智能体示例对话与终端](site/public/screenshots/workspace-light.webp)](site/public/screenshots/workspace-light.webp)
 
-## 项目介绍
+**深色外观**
 
-Tide 将代码编辑、项目导航、终端、本地 AI 编程助手和 Git 审查整合到同一个桌面工作区。它保留熟悉的编辑习惯，并让项目历史与大文件预览按需加载且受容量限制。
+[![Tide 深色 Demo：文本编辑、智能体示例对话与终端](site/public/screenshots/workspace-dark.webp)](site/public/screenshots/workspace-dark.webp)
 
-## 功能
+使用虚构 demo 仓库拍摄的真实 Tide 界面。名称、文件与智能体示例对话均为演示数据。
+[官网截图目录](site/public/screenshots)还包含 Git 提交图与首页的浅色、深色截图。
 
-- **文本编辑**：基于 CodeMirror 6，支持语法高亮、格式化、多文件标签、分屏、查找替换、行级 blame，以及左右或统一差异视图。
-- **项目工具**：以列表或树形结构浏览文件，在结构面板查看符号，搜索整个项目，并跟踪任务与 Problems 诊断。
-- **Git 源代码管理**：暂存或取消暂存文件和选中行、审查更改、提交、贮藏并管理分支与标签；可在同一工作区推送、拉取和获取远端更新。
-- **Git 提交历史**：按分支、标签、作者、提交说明和日期筛选提交图；支持创建分支和标签、合并、cherry-pick、变基、重置及检出提交。常用恢复操作和 Git 设置也集成在应用中。
-- **本地智能体**：在独立聊天中使用 Codex CLI 或 Claude Code，选择模型和推理等级、管理权限、恢复聊天并添加项目上下文。认证由已安装的命令行工具管理。
-- **集成终端**：在编辑器旁保留多个终端会话；隐藏面板不会结束正在运行的进程。
-- **个性化工作区**：20 多套主题、跟随系统切换日夜外观、独立的编辑器与界面字体设置、会话恢复和六种界面语言。Git 另有独立语言设置，默认英文，也可选择中文、俄语和法语。
-- **按需加载，控制内存**：提交历史和大型预览按需读取。小型差异预览默认上限为 **200 KB 或 2,000 行**，可在 Git 设置中调整；超过上限的差异会在解析前跳过。源代码管理、结构、任务和智能体面板在打开时才加载。
+## 日常工具，触手可及
 
-Git 功能需要本机已安装 Git，适用于标准仓库及链接工作树。Tide 通过 Git 读取仓库历史和配置，不会导入其他 Git 客户端的数据或设置。
+| 工具         | 支持的功能                                                                                                                    |
+| ------------ | ----------------------------------------------------------------------------------------------------------------------------- |
+| 文本与代码   | 语法高亮、折叠、多光标、查找替换、格式化、标签页与编辑器分栏。从系统打开单个文件，或直接拖入 Tide。                           |
+| Markdown     | 与源文件并排预览文档、表格、图表和本地图片。                                                                                  |
+| 源代码管理   | 按文件或选中行暂存、取消暂存，提交、stash，查看左右或统一差异、逐行归属，处理冲突。                                           |
+| Git 提交历史 | 按分支、作者、说明、标签和时间筛选提交图，调节列宽与详情区域，完成分支、合并、cherry-pick、变基、重置、标签与恢复操作。       |
+| 本地智能体   | 在独立聊天中使用 Codex CLI 或 Claude Code，添加文件、选区、图片与 skill，选择模型、推理等级、权限和计划模式，恢复之前的对话。 |
+| 终端         | 保留多个项目会话。隐藏面板不结束进程，命令完成后同步 Git 状态。                                                               |
+| 项目导航     | 跨文件搜索，在结构面板查看符号，检查任务与问题，返回最近使用的项目。                                                          |
+| 常用文件     | 手动添加文件，用 Ctrl/Command + E 打开可搜索列表，复制路径，或在文件夹中定位文件。                                            |
+| 个性化设置   | 20 多套主题、浅深色外观、编辑器／界面／终端字体设置、可配置快捷键、会话恢复与配置迁移。                                       |
+| 软件更新     | 在 Tide 中读取已发布更新说明并检查新版本。                                                                                    |
 
-## 下载与安装
+界面支持英文、简体中文、繁体中文、日语、韩语和西班牙语。Git 有独立语言设置，默认英文，
+也可选择中文、法语或俄语。
 
-当前版本提供 **macOS 通用安装包**（Apple 芯片和 Intel）及 **Windows x64 安装包**。请前往 [GitHub Releases](https://github.com/ilemon18/tide/releases/latest) 下载。
+## 从设计上控制内存
 
-### macOS
+功能面板打开时才加载，非活动视图会释放。提交历史分页读取，Git 小型差异预览默认最多
+**200 KB 或 2,000 行**，可在 Git 设置中调整；过大预览在解析前跳过。状态栏只在应用处于前台时
+更新内存数值。
 
-1. 下载并打开 `.dmg` 文件。
-2. 将 **Tide** 拖到 **Applications（应用程序）**。
-3. 从应用程序文件夹打开 Tide，然后推出已挂载的磁盘。
+Git 功能需要本机安装 Git，适用于标准工作仓库与链接工作树。Tide 读取 Git 自身的历史和配置。
+如需独立的 Git 客户端，可了解 [GitGT](https://github.com/biugle/gitgt)。
 
-需要 macOS 10.15 或更高版本。如果下载的版本未签名且 macOS 阻止首次启动，请在“应用程序”中按住 Control 点击 Tide，选择“打开”，然后确认提示。
+## 下载与开始使用
 
-也可以在终端中安装最新版本：
+| 系统         | 已发布安装包                                                                      |
+| ------------ | --------------------------------------------------------------------------------- |
+| macOS 10.15+ | [通用 DMG — Apple 芯片与 Intel](https://github.com/ilemon18/tide/releases/latest) |
+| Windows x64  | [EXE 安装程序](https://github.com/ilemon18/tide/releases/latest)                  |
+
+macOS 打开 DMG 后将 Tide 拖入“应用程序”；Windows 运行 EXE 安装程序。未签名版本首次打开时
+可能需要系统确认。目前未发布 Linux 或移动端安装包。
+
+也可以在终端安装最新 macOS 版本：
 
 ```sh
 curl -fsSL https://github.com/ilemon18/tide/releases/latest/download/install.sh | sh
 ```
 
-### Windows
+- 打开文件或项目文件夹。打开单个文件不会把父目录作为项目打开。
+- 打开**源代码管理**审查更改与提交图。即使隐藏源代码管理活动，状态栏 Git 控件仍可使用。
+- 使用本地智能体前，单独安装并认证 Codex CLI 或 Claude Code。自定义供应商的 API Key 使用系统
+  密钥存储，不随配置导出。
 
-下载并运行 `.exe` 安装程序。如果该版本未签名，Windows SmartScreen 可能会提示确认是否运行。
+## 开发与官网
 
-## 开始使用
-
-- 从文件菜单打开项目文件夹，也可以将文件夹拖入 Tide。
-- 打开**源代码管理**查看更改。在 Git 仓库中，可从源代码管理面板或状态栏打开提交图。
-- 在集成终端中运行项目命令。使用智能体前，请先安装并配置 Codex CLI 或 Claude Code。
-
-## 从源码运行
-
-开发环境需要 Node.js 22、pnpm 10、稳定版 Rust 工具链，以及操作系统对应的 Tauri 原生依赖。
-
-```sh
-pnpm install
-pnpm tauri dev
-```
+[开发说明](docs/development.md)介绍桌面启动命令与独立的 Tide Dev 开发版。
+`site/` 是独立官网项目，包含真实截图、平台下载、功能介绍、FAQ 和已发布更新。
+[官网开发与 Vercel 部署说明](docs/website.md)涵盖本地预览、main 分支部署、公开版本数据与截图隐私。
 
 ## 许可证
 
-Tide 使用 [MIT 许可证](LICENSE)。
+[MIT](LICENSE)。

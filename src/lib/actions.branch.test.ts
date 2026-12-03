@@ -25,7 +25,7 @@ vi.mock('../store/git', () => ({ useGit: { getState: () => git }, waitForIndexQu
 vi.mock('../store/terminal', () => ({ useTerminal: { getState: () => ({}) } }))
 vi.mock('../store/blame', () => ({ useBlame: { getState: () => blame } }))
 vi.mock('../store/ui', () => ({ useUi: { getState: () => ui } }))
-vi.mock('../store/settings', () => ({ useSettings: { getState: () => ({}) }))
+vi.mock('../store/settings', () => ({ useSettings: { getState: () => ({}) } }))
 vi.mock('../store/agent', () => ({ useAgent: { getState: () => ({}) } }))
 vi.mock('../store/fileIndex', () => ({ useFileIndex: { getState: () => fileIndex } }))
 vi.mock('../store/watcher', () => ({
@@ -67,4 +67,17 @@ it('keeps the status bar in checkout state until the new branch status is refres
   status.resolve()
   await vi.waitFor(() => expect(git.setBusy).toHaveBeenLastCalledWith(null))
   expect(git.setBusy.mock.calls).toEqual([['checkout'], [null]])
+})
+
+it('does not clear a newer Git operation when the old worktree refresh finishes', async () => {
+  const status = deferred<void>(), disk = deferred<void>()
+  git.refresh.mockReturnValue(status.promise)
+  tabs.refreshFromDisk.mockReturnValue(disk.promise)
+  await checkoutBranch('/repo', 'feature', 'local')
+  status.resolve()
+  await vi.waitFor(() => expect(git.setBusy).toHaveBeenLastCalledWith(null))
+  git.setBusy('pull')
+  disk.resolve()
+  await vi.waitFor(() => expect(transitions.end).toHaveBeenCalled())
+  expect(git.setBusy).toHaveBeenLastCalledWith('pull')
 })

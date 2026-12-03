@@ -7,6 +7,8 @@ src-tauri/target
 src-tauri/gen/schemas
 release
 website
+site-dist
+site/.generated
 .impeccable
 
 # The release build directory stays ignored, but the release skill is tracked source.

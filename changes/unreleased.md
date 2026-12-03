@@ -1,5 +1,9 @@
 # Unreleased
 
+- Add the independent Tide product website with real light/dark demo screenshots, feature introductions, published release notes, mobile-safe platform selection, and Vercel deployment configuration; refresh both READMEs.
+
+- Complete Git UI regression coverage and prevent late checkout refreshes from clearing a newer Git operation's busy state.
+
 - Simplify stash preview actions, refresh the status-bar branch after checkout and support squashing selected commits into the first selected commit.
 
 - Isolate development and debug app identity and data from installed Tide.

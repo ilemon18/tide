@@ -4,6 +4,8 @@
   "version": "0.0.24",
   "license": "MIT",
   "type": "module",
+  "packageManager": "pnpm@10.20.0",
+  "engines": { "node": ">=22.12.0" },
   "scripts": {
     "dev": "vite",
     "build": "vite build",
@@ -20,6 +22,11 @@
     "tauri": "node scripts/run-tauri.mjs",
     "app:build": "pnpm tauri build --debug --bundles app && node scripts/collect-app.mjs",
     "app:build:win": "pnpm tauri build --debug --bundles nsis && node scripts/collect-app.mjs",
+    "site:dev": "node scripts/site-prepare.mjs && vite --config site/vite.config.ts",
+    "site:build": "node scripts/site-prepare.mjs && vite build --config site/vite.config.ts && node scripts/site-budget.mjs",
+    "site:preview": "vite preview --config site/vite.config.ts",
+    "site:typecheck": "tsc --noEmit -p site/tsconfig.json",
+    "site:test": "vitest run site/src",
     "release:check": "node scripts/release-check.mjs",
     "icon": "node scripts/make-icon.mjs && tauri icon assets/icon.png",
     "test:frontend": "vitest run src"

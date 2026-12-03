@@ -90,7 +90,8 @@ themes: [themes.md](./themes.md); updates: [updates.md](./updates.md).
   cleared on window close.
 - The status-bar branch switcher, Pull, Fetch and Git Graph controls follow the active repository and remain
   available when the Source Control activity is hidden. Branch checkout keeps its switching state until Git
-  status refreshes, so the branch label updates before the status bar re-enables.
+  status refreshes, so the branch label updates before the status bar re-enables. Release its busy state once;
+  the remaining worktree refresh must not release a subsequent Git operation's lock.
 - Unsaved drafts use a three-way dialog: Save runs the registered file/diff savers, Don't Save discards,
   Cancel leaves the tabs open. A failed save never closes the tab.
 - macOS hides on close: Rust flushes settings/session, then destroys; `app:hidden` releases memory and
