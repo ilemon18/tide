@@ -5,6 +5,7 @@ export const gitRu: GitMessages = {
   'git.language.title': 'Язык',
   'git.language.label': 'Интерфейс Git',
   'git.settings.title': 'Настройки Git',
+  'git.rebase.selectCommit': 'Выбрать',
   'git.settings.about': 'О программе',
   'git.about.title': 'Tide Git',
   'git.about.description': 'Tide включает упрощённые инструменты Git для повседневных задач.',

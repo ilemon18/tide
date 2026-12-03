@@ -1437,6 +1437,7 @@ export const ja: Messages = {
   "git.rebase.squash": "前のコミットとまとめる",
   "git.rebase.drop": "コミットを除外",
   "git.rebase.amend": "内容の編集で停止",
+  "git.rebase.selectCommit": "選択",
   "git.rebase.execute": "リベースを実行",
   "git.rebase.warning": "コミット ID が変わります。範囲を確認してください。元の先端は復元用参照に保持されます。",
   "git.rebase.recover": "元のブランチ先端を復元",

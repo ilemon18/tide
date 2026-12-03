@@ -201,16 +201,19 @@ export async function newWindow(path?: string): Promise<void> {
  * refresh in the background so the status bar leaves "Switching…" immediately; the watcher stays suppressed
  * until these explicit reads finish, otherwise the same branch change scans everything twice.
  */
-async function refreshAfterBranchChange(root: string): Promise<void> {
+async function refreshAfterBranchChange(root: string, onStatusRefreshed: () => void): Promise<void> {
   const git = useGit.getState()
   git.invalidateBranches(root)
   useFileIndex.getState().invalidate(root)
-  await Promise.allSettled([
-    git.refresh(root, true),
+  const statusRefresh = git.refresh(root, true)
+  const otherRefreshes = Promise.allSettled([
     git.loadBranches(root, true),
     useWorkspace.getState().refreshTree(root, { quiet: true }),
     useTabs.getState().refreshFromDisk(root),
   ])
+  await statusRefresh
+  onStatusRefreshed()
+  await otherRefreshes
 }
 
 /** Checkout a branch: block on unsaved files, then let the worktree refresh run in the background */
@@ -235,15 +238,14 @@ export async function checkoutBranch(
     await api.gitCheckout(root, branch, kind)
     useBlame.getState().clear()
     refreshStarted = true
-    // The checkout is complete; let the command stop blocking the status bar while the caches catch up.
-    void refreshAfterBranchChange(root)
+    // Keep the status bar in its switching state until the new branch name is loaded.
+    void refreshAfterBranchChange(root, () => git.setBusy(null))
       .catch(() => {})
-      .finally(() => endBranchTransition(root))
+      .finally(() => { git.setBusy(null); endBranchTransition(root) })
   } catch (e) {
     reportGitError(e, root)
   } finally {
-    if (!refreshStarted) endBranchTransition(root)
-    git.setBusy(null)
+    if (!refreshStarted) { endBranchTransition(root); git.setBusy(null) }
   }
 }
 
@@ -259,22 +261,30 @@ export async function createBranch(root: string, name: string, checkout = true):
   git.setBusy('checkout')
   beginBranchTransition(root)
   let refreshStarted = false
+  let busyResetInBackground = false
   try {
     await waitForIndexQueue(root)
     if (checkout && useTabs.getState().tabs.some(tab => tab.root === root && tab.dirty)) { useUi.getState().toast(t('toast.saveBeforeBranch'), 'error'); return false }
     await api.gitBranchCreate(root, name, checkout)
     if (checkout) useBlame.getState().clear()
     refreshStarted = true
-    void (checkout ? refreshAfterBranchChange(root) : Promise.all([git.refresh(root, true), git.loadBranches(root, true)]))
-      .catch(() => {})
-      .finally(() => endBranchTransition(root))
+    if (checkout) {
+      busyResetInBackground = true
+      void refreshAfterBranchChange(root, () => git.setBusy(null))
+        .catch(() => {})
+        .finally(() => { git.setBusy(null); endBranchTransition(root) })
+    } else {
+      void Promise.all([git.refresh(root, true), git.loadBranches(root, true)])
+        .catch(() => {})
+        .finally(() => endBranchTransition(root))
+    }
     return true
   } catch (e) {
     reportGitError(e, root)
     return false
   } finally {
     if (!refreshStarted) endBranchTransition(root)
-    git.setBusy(null)
+    if (!busyResetInBackground) git.setBusy(null)
   }
 }
 

@@ -1411,6 +1411,7 @@ export const zhTW: Messages = {
   "git.rebase.squash": "與前一提交合併",
   "git.rebase.drop": "刪除提交",
   "git.rebase.amend": "暫停修改內容",
+  "git.rebase.selectCommit": "選取",
   "git.rebase.execute": "執行重定基底",
   "git.rebase.warning": "此操作會改寫提交 ID。請先核對範圍；原分支末端將保留復原參照。",
   "git.rebase.recover": "復原原分支末端",

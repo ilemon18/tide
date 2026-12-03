@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type MouseEvent as ReactMouseEvent } from 'react'
 import { api, type GitGraphCommit, type GitHistoryAction, type GitRebaseEntry, type GitRebasePlan, type GitFile } from '../lib/ipc'
 import { useT, currentLocale } from '../i18n'
 import { useUi } from '../store/ui'
@@ -20,6 +20,8 @@ export function GitHistoryDialogs({ dialog, onClose, onChanged }: { dialog: GitH
   const [commitImmediately, setCommitImmediately] = useState(true), [includeSource, setIncludeSource] = useState(false)
   const [plan, setPlan] = useState<GitRebasePlan | null>(null), [original, setOriginal] = useState<GitRebaseEntry[]>([])
   const [selected, setSelected] = useState(0), [files, setFiles] = useState<GitFile[]>([]), [file, setFile] = useState(''), [patch, setPatch] = useState(''), [previewSkipped, setPreviewSkipped] = useState(false), [running, setRunning] = useState(false), [moreFiles, setMoreFiles] = useState(false), [filesLoading, setFilesLoading] = useState(false)
+  const [selectedRows, setSelectedRows] = useState<number[]>([0])
+  const selectionAnchor = useRef(0)
   const filesOffset = useRef(0), fileGeneration = useRef(0), filesRequest = useRef('')
   const [message, setMessage] = useState<{ sha: string; value: string } | null>(null), [messageLoading, setMessageLoading] = useState(false)
   const messageRequest = useRef('')
@@ -86,7 +88,45 @@ export function GitHistoryDialogs({ dialog, onClose, onChanged }: { dialog: GitH
     setMessage(null)
   }
   const move = (delta: number) => { if (!plan) return; const to = selected + delta; if (to < 0 || to >= plan.entries.length || plan.entries[selected].segment !== plan.entries[to].segment) return
-    const entries = [...plan.entries]; [entries[selected], entries[to]] = [entries[to], entries[selected]]; setPlan({ ...plan, entries }); setSelected(to) }
+    const entries = [...plan.entries]; [entries[selected], entries[to]] = [entries[to], entries[selected]]; setPlan({ ...plan, entries }); setSelected(to); setSelectedRows([to]); selectionAnchor.current = to }
+  const entry = plan?.entries[selected]
+  const selectRow = (index: number, event: ReactMouseEvent<HTMLDivElement>) => {
+    setSelected(index)
+    if (event.shiftKey) {
+      const start = Math.min(selectionAnchor.current, index), end = Math.max(selectionAnchor.current, index)
+      setSelectedRows(Array.from({ length: end - start + 1 }, (_, offset) => start + offset))
+    } else if (event.metaKey || event.ctrlKey) {
+      const next = selectedRows.includes(index)
+        ? selectedRows.length > 1 ? selectedRows.filter(row => row !== index) : [index]
+        : [...selectedRows, index].sort((a, b) => a - b)
+      setSelectedRows(next)
+      if (!next.includes(index)) setSelected(next[0] ?? index)
+      selectionAnchor.current = index
+    } else {
+      setSelectedRows([index]); selectionAnchor.current = index
+    }
+  }
+  const selectedForSquash = [...selectedRows].sort((a, b) => a - b)
+  const squashRangeValid = Boolean(plan && selectedForSquash.length > 1
+    && selectedForSquash.every((row, offset) => offset === 0 || row === selectedForSquash[offset - 1] + 1)
+    && selectedForSquash.every(row => plan.entries[row]?.segment === plan.entries[selectedForSquash[0]]?.segment && plan.entries[row]?.parents.length <= 1))
+  const canSquash = selectedForSquash.length > 1
+    ? squashRangeValid
+    : Boolean(selectedForSquash.length === 1 && entry && selected > 0 && entry.parents.length <= 1 && entry.segment === plan?.entries[selected - 1]?.segment && plan?.entries[selected - 1]?.action !== 'drop')
+  const squash = () => {
+    if (!plan) return
+    if (selectedForSquash.length === 1) { update({ action: 'squash' }); return }
+    if (!squashRangeValid) return
+    const first = selectedForSquash[0], selectedSet = new Set(selectedForSquash)
+    setPlan(current => current ? { ...current, entries: current.entries.map((item, index) => {
+      if (index === first) {
+        const action = item.action === 'drop' || item.action === 'squash' ? 'pick' : item.action
+        return { ...item, action, message: action === 'reword' ? item.message : null }
+      }
+      return selectedSet.has(index) ? { ...item, action: 'squash', message: null } : item
+    }) } : current)
+    setSelected(first); setSelectedRows([first]); selectionAnchor.current = first
+  }
   const submit = async () => {
     if (running || messageLoading || message || checkoutBranches === null) return
     if (dialog.action === 'interactive' && !plan) return
@@ -104,26 +144,29 @@ export function GitHistoryDialogs({ dialog, onClose, onChanged }: { dialog: GitH
         expectedHead: dialog.head, checkout, source: dialog.source, noCommit: !commitImmediately, includeSource: commitImmediately && includeSource, name: dialog.action === 'return' ? dialog.branch : name, mode, mainline: parent, identity: commitIdentity(dialog.root) }), worktree)
     setRunning(false); onChanged(); if (ok) onClose()
   }
-  const entry = plan?.entries[selected]
   return <div className="fixed inset-0 z-[var(--z-popover)] flex items-center justify-center bg-black/35 p-5" data-shortcut-dialog>
     <div role="dialog" aria-modal="true" aria-label={title} inert={message ? true : undefined} className={`flex max-h-[88vh] max-w-full flex-col overflow-hidden rounded-popup border border-line bg-panel shadow-popup ${dialog.action === 'interactive' ? 'h-[680px] w-[1000px]' : 'w-[520px]'}`}>
       <div className="flex items-center gap-2 border-b border-line px-4 py-3"><h2 className="flex-1 font-semibold">{title}</h2><button onClick={onClose} disabled={running} aria-label={t('common.close')} className="rounded p-1 hover:bg-hover"><Icon name="close" size={14} /></button></div>
       {dialog.action === 'interactive' ? <>
         <p className="px-4 py-2 text-xs text-warning">{t('git.rebase.warning')}</p>
         <div className="max-h-[280px] min-h-[160px] overflow-auto border-y border-line">
-          <div className="sticky top-0 flex h-7 items-center gap-3 border-b border-line-soft bg-panel px-3 text-xs font-semibold text-muted"><span className="w-20 shrink-0">{t('git.graph.commitId')}</span><span className="w-20 shrink-0">{t('git.rebase.amend')}</span><span className="min-w-0 flex-1">{t('git.graph.message')}</span><span className="w-28 shrink-0 text-right">{t('git.graph.date')}</span></div>
-          {plan?.entries.map((entry, index) => <div key={entry.sha} role="row" aria-selected={selected === index} className={`flex h-7 cursor-pointer items-center gap-3 px-3 text-xs ${selected === index ? 'bg-row-selected' : 'hover:bg-hover'}`} onClick={() => setSelected(index)}>
-            <span className="w-20 shrink-0 font-mono text-muted">{entry.sha.slice(0, 8)}</span><span className="flex w-20 shrink-0 items-center"><Checkbox checked={entry.action === 'edit'} disabled={running} label={t('git.rebase.amend')} onChange={checked => { setSelected(index); setPlan(current => current ? { ...current, entries: current.entries.map((item, row) => row === index ? { ...item, action: checked ? 'edit' : 'pick', message: null } : item) } : current) }} /></span>
-            <span className={`min-w-0 flex-1 truncate ${entry.action === 'drop' ? 'line-through text-muted' : ''}`}>{(entry.message ?? entry.subject).split('\n', 1)[0]}</span><span className="shrink-0 text-muted">{t(({ pick: 'git.rebase.pick', edit: 'git.rebase.amend', reword: 'git.rebase.message', squash: 'git.rebase.squash', drop: 'git.rebase.drop' } as const)[entry.action])}</span><span className="w-28 shrink-0 text-right text-muted">{new Date(entry.time * 1000).toLocaleDateString(currentLocale())}</span>
+          <div className="sticky top-0 flex h-7 items-center gap-3 border-b border-line-soft bg-panel px-3 text-xs font-semibold text-muted"><span className="w-20 shrink-0 whitespace-nowrap">{t('git.rebase.selectCommit')}</span><span className="w-20 shrink-0 whitespace-nowrap">{t('git.graph.commitId')}</span><span className="w-[180px] shrink-0 whitespace-nowrap">{t('git.rebase.amend')}</span><span className="min-w-0 flex-1 whitespace-nowrap">{t('git.graph.message')}</span><span className="w-28 shrink-0 whitespace-nowrap text-right">{t('git.graph.date')}</span></div>
+          {plan?.entries.map((entry, index) => <div key={entry.sha} role="row" aria-selected={selectedRows.includes(index)} className={`flex h-7 cursor-pointer items-center gap-3 px-3 text-xs ${selectedRows.includes(index) ? 'bg-row-selected' : 'hover:bg-hover'}`} onClick={event => selectRow(index, event)}>
+            <span className="flex w-20 shrink-0 items-center"><Checkbox checked={selectedRows.includes(index)} disabled={running} label={t('git.rebase.selectCommit')} onChange={checked => {
+              const next = checked ? [...new Set([...selectedRows, index])].sort((a, b) => a - b) : selectedRows.filter(row => row !== index)
+              setSelectedRows(next); selectionAnchor.current = index
+              if (checked || selected === index) setSelected(checked ? index : next[0] ?? index)
+            }} /></span><span className="w-20 shrink-0 font-mono text-muted">{entry.sha.slice(0, 8)}</span><span className="flex w-[180px] shrink-0 items-center"><Checkbox checked={entry.action === 'edit'} disabled={running} label={t('git.rebase.amend')} onChange={checked => { setSelected(index); setSelectedRows([index]); selectionAnchor.current = index; setPlan(current => current ? { ...current, entries: current.entries.map((item, row) => row === index ? { ...item, action: checked ? 'edit' : 'pick', message: null } : item) } : current) }} /></span>
+            <span className={`min-w-0 flex-1 truncate ${entry.action === 'drop' ? 'line-through text-muted' : ''}`}>{(entry.message ?? entry.subject).split('\n', 1)[0]}</span><span className="shrink-0 whitespace-nowrap text-muted">{t(({ pick: 'git.rebase.pick', edit: 'git.rebase.amend', reword: 'git.rebase.message', squash: 'git.rebase.squash', drop: 'git.rebase.drop' } as const)[entry.action])}</span><span className="w-28 shrink-0 whitespace-nowrap text-right text-muted">{new Date(entry.time * 1000).toLocaleDateString(currentLocale())}</span>
           </div>)}
         </div>
         <div className="flex flex-wrap gap-1 border-b border-line px-3 py-2">
           <button className={settingsButton} disabled={running || !plan} onClick={() => { if (plan) setPlan({ ...plan, entries: original.map(entry => ({ ...entry })) }) }}>{t('git.rebase.restore')}</button>
           <button className={settingsButton} disabled={!entry || running || messageLoading} onClick={() => void editMessage()}>{t('git.rebase.message')}</button>
-          <button className={settingsButton} disabled={!entry || selected === 0 || entry.parents.length > 1 || entry.segment !== plan?.entries[selected - 1]?.segment || plan?.entries[selected - 1]?.action === 'drop' || running} onClick={() => update({ action: 'squash' })}>{t('git.rebase.squash')}</button>
+          <button className={settingsButton} disabled={!canSquash || running} onClick={squash}>{t('git.rebase.squash')}</button>
           <button className={settingsButton} disabled={!entry || entry.parents.length > 1 || running} onClick={() => update({ action: 'drop' })}>{t('git.rebase.drop')}</button>
-          <button className={settingsButton} disabled={!entry || selected === 0 || entry.segment !== plan?.entries[selected - 1]?.segment || running} onClick={() => move(-1)} aria-label={t('git.rebase.moveUp')}><Icon name="arrow-up" size={12} /></button>
-          <button className={settingsButton} disabled={!entry || !plan || selected === plan.entries.length - 1 || entry.segment !== plan.entries[selected + 1]?.segment || running} onClick={() => move(1)} aria-label={t('git.rebase.moveDown')}><Icon name="arrow-down" size={12} /></button>
+          <button className={settingsButton} disabled={!entry || selectedRows.length > 1 || selected === 0 || entry.segment !== plan?.entries[selected - 1]?.segment || running} onClick={() => move(-1)} aria-label={t('git.rebase.moveUp')}><Icon name="arrow-up" size={12} /></button>
+          <button className={settingsButton} disabled={!entry || !plan || selectedRows.length > 1 || selected === plan.entries.length - 1 || entry.segment !== plan.entries[selected + 1]?.segment || running} onClick={() => move(1)} aria-label={t('git.rebase.moveDown')}><Icon name="arrow-down" size={12} /></button>
         </div><div className="flex min-h-0 flex-1"><div className="flex w-[30%] min-w-[200px] flex-col border-r border-line-soft"><div className="select-text border-b border-line-soft p-3 text-xs"><p className="font-semibold">{(entry?.message ?? entry?.subject)?.split('\n', 1)[0]}</p><p className="mt-2 break-all font-mono text-muted">{entry?.sha}</p></div><div className="min-h-0 flex-1 overflow-auto py-1">{files.map(item => <button key={item.path} className={`flex h-6 w-full items-center gap-2 px-3 text-left text-xs ${item.path === file ? 'bg-row-selected' : 'hover:bg-hover'}`} title={item.path} onClick={() => setFile(item.path)}><span className="min-w-0 flex-1 truncate">{item.path}</span><span className="text-muted">{item.status}</span></button>)}{moreFiles ? <button className="px-3 py-1 text-xs text-muted hover:text-fg" disabled={filesLoading} onClick={() => void loadMoreFiles()}>{t('git.graph.more')}</button> : null}</div></div><GitPatchPreview patch={patch} skipped={previewSkipped} /></div>
       </> : <div className="space-y-3 p-4 text-sm"><p className="break-words">{dialog.commit.subject}</p><p className="font-mono text-xs text-muted">{dialog.commit.sha}</p>
         {['tag', 'branch', 'checkout-as'].includes(dialog.action) ? <label className="block text-xs text-muted">{t(dialog.action !== 'tag' ? 'git.graph.branchName' : 'git.graph.tagName')}<input autoFocus value={name} onChange={event => setName(event.target.value)} className={`${settingsInput} mt-1`} /></label> : null}

@@ -60,8 +60,9 @@ at most three pages, and resolves annotated commit targets. Context actions: cop
 delete. Delete validates OIDs and uses one atomic update-ref transaction. Push pins OID without force.
 
 Stash selection previews files and one bounded diff, including an optional untracked third parent. File and
-stash lists retain at most three pages. Cancel reads on selection/close. Apply keeps the stash; Delete confirms
-and resolves the current selector from its immutable SHA. Pop drops only after successful application.
+stash lists retain at most three pages. Cancel reads on selection/close. The footer offers Pop once; the row
+context menu offers Apply (keeps the stash) and confirmed Delete. Actions resolve the current selector from
+its immutable SHA. Pop drops only after successful application.
 
 Checkout as creates and switches a user-named branch from the selected branch/ref/commit; remote defaults
 strip the remote prefix. Fresh HEAD and source OID protect stale dialogs. Cherry-pick offers immediate commit

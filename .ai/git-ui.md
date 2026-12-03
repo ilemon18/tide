@@ -53,7 +53,8 @@ never mutates history. History-write failures report separately from an already 
 ## Branches and network
 
 Targets are full validated refs, never unchecked revision/option strings. Branch create copies HEAD with
-optional checkout. Local rename preserves worktree; remote rename publishes/deletes atomically with old-ref
+optional checkout. Status-bar checkout keeps its busy state until Git status reports the new branch. Local
+rename preserves worktree; remote rename publishes/deletes atomically with old-ref
 lease and new-ref absence checks, then updates tracking. Local delete/force-delete reject the current branch;
 Git protects branches occupied by other worktrees. Optional remote deletion uses a lease and reports partial
 completion. Force push pins current HEAD and upstream OIDs and updates only that branch, without tags.
@@ -102,7 +103,8 @@ directory. `project_tools.rs` intentionally creates a visible Windows console fo
 ## Stash
 
 Stash prompts for a message and offers keep-staged (`--keep-index`), initially off; preserved staged-added file tabs remain open. Pop pages the newest-first list (`git_ui.rs` owns page size), applies the chosen
-immutable SHA, and drops only after success; conflicts retain the entry. App stash mutations serialize.
-Clear stash is red and requires explicit confirmation. File-save suspension/refresh stays in the Git store.
+immutable SHA, and drops only after success; conflicts retain the entry. Its preview footer has one Pop action;
+Apply and Delete remain in the stash row context menu. App stash mutations serialize. Clear stash is red and
+requires explicit confirmation. File-save suspension/refresh stays in the Git store.
 
 Tests live beside owners; gate inventory: [checks.md](./checks.md).

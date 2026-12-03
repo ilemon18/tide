@@ -4,7 +4,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 const { api, t, confirm, mutate } = vi.hoisted(() => ({
   confirm: vi.fn(), mutate: vi.fn(),
-  api: { gitCheckoutBranches: vi.fn(), gitHistoryAction: vi.fn(), gitRebasePlan: vi.fn(), gitRebaseMessage: vi.fn(), gitGraphFiles: vi.fn(), gitGraphDiff: vi.fn(), gitCancelRead: vi.fn() },
+  api: { gitCheckoutBranches: vi.fn(), gitHistoryAction: vi.fn(), gitRebasePlan: vi.fn(), gitExecuteRebase: vi.fn(), gitRebaseMessage: vi.fn(), gitGraphFiles: vi.fn(), gitGraphDiff: vi.fn(), gitCancelRead: vi.fn() },
   t: (key: string) => key,
 }))
 vi.mock('../lib/ipc', () => ({ api, errorText: String }))
@@ -22,12 +22,36 @@ beforeEach(() => {
   mutate.mockImplementation(async (_root, _action, run) => { await run(); return true })
   api.gitCheckoutBranches.mockResolvedValue(['review', 'main'])
   api.gitHistoryAction.mockResolvedValue('')
+  api.gitExecuteRebase.mockResolvedValue(undefined)
   api.gitRebasePlan.mockResolvedValue({ root: '/repo', gitdir: '/repo/.git', head: second, branch: 'main', base: '', order: [first, second], entries: [first, second].map((sha, index) => ({ sha, subject: index ? 'Second title' : 'Original title', parents: [], time: 0, action: 'pick', message: null, segment: 0 })) })
   api.gitRebaseMessage.mockResolvedValue(body)
   api.gitGraphFiles.mockResolvedValue({ files: [], hasMore: false })
   api.gitCancelRead.mockResolvedValue(undefined)
 })
 afterEach(cleanup)
+it('squashes contiguous selected commits into the first selected commit and keeps headers on one line', async () => {
+  const third = 'c'.repeat(40)
+  api.gitRebasePlan.mockResolvedValue({
+    root: '/repo', gitdir: '/repo/.git', head: second, branch: 'main', base: '', order: [first, second, third],
+    entries: [first, second, third].map((sha, index) => ({ sha, subject: `Commit ${index + 1}`, parents: [], time: 0, action: 'pick', message: null, segment: 0 })),
+  })
+  render(<GitHistoryDialogs dialog={dialog} onClose={vi.fn()} onChanged={vi.fn()} />)
+  const rows = await screen.findAllByRole('row')
+  fireEvent.click(within(rows[1]).getByRole('checkbox', { name: 'git.rebase.selectCommit' }))
+  fireEvent.click(within(rows[2]).getByRole('checkbox', { name: 'git.rebase.selectCommit' }))
+  expect(rows.map(row => row.getAttribute('aria-selected'))).toEqual(['true', 'true', 'true'])
+  expect(screen.getByText('git.rebase.amend').className).toContain('whitespace-nowrap')
+
+  fireEvent.click(screen.getByRole('button', { name: 'git.rebase.squash' }))
+  fireEvent.click(screen.getByRole('button', { name: 'git.rebase.execute' }))
+  await waitFor(() => expect(api.gitExecuteRebase).toHaveBeenCalledWith('/repo', expect.objectContaining({
+    entries: expect.arrayContaining([
+      expect.objectContaining({ sha: first, action: 'pick' }),
+      expect.objectContaining({ sha: second, action: 'squash' }),
+      expect.objectContaining({ sha: third, action: 'squash' }),
+    ]),
+  })))
+})
 it('cherry-picks with source ID only when committing immediately', async () => {
   render(<GitHistoryDialogs dialog={{ ...dialog, action: 'cherry-pick' }} onClose={vi.fn()} onChanged={vi.fn()} />)
   const include = screen.getByRole('checkbox', { name: 'git.pick.includeSource' }) as HTMLInputElement

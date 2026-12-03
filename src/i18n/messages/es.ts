@@ -1456,6 +1456,7 @@ export const es: Messages = {
   "git.rebase.squash": "Combinar con el anterior",
   "git.rebase.drop": "Excluir commit",
   "git.rebase.amend": "Pausar para editar contenido",
+  "git.rebase.selectCommit": "Seleccionar",
   "git.rebase.execute": "Ejecutar rebase",
   "git.rebase.warning": "Cambiarán los ID de commit. Revisa el rango. Se conservará una referencia de recuperación.",
   "git.rebase.recover": "Restaurar el extremo original",

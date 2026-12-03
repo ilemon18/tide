@@ -1435,6 +1435,7 @@ export const ko: Messages = {
   "git.rebase.squash": "이전 커밋과 합치기",
   "git.rebase.drop": "커밋 제외",
   "git.rebase.amend": "내용 편집을 위해 일시 중지",
+  "git.rebase.selectCommit": "선택",
   "git.rebase.execute": "리베이스 실행",
   "git.rebase.warning": "커밋 ID가 변경됩니다. 범위를 확인하세요. 원래 끝은 복구 참조에 보관됩니다.",
   "git.rebase.recover": "원래 브랜치 끝 복원",

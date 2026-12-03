@@ -5,6 +5,7 @@ export const gitFr: GitMessages = {
   'git.language.title': 'Langue',
   'git.language.label': 'Interface Git',
   'git.settings.title': 'Paramètres Git',
+  'git.rebase.selectCommit': 'Sélection',
   'git.settings.about': 'À propos',
   'git.about.title': 'Tide Git',
   'git.about.description': 'Tide propose des outils Git simplifiés pour les tâches courantes.',

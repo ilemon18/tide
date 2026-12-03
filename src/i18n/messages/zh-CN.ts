@@ -1416,6 +1416,7 @@ export const zhCN: Messages = {
   "git.rebase.squash": "与前一提交合并",
   "git.rebase.drop": "删除提交",
   "git.rebase.amend": "暂停修改内容",
+  "git.rebase.selectCommit": "选择",
   "git.rebase.execute": "执行变基",
   "git.rebase.warning": "此操作会改写提交 ID。请先核对范围；原分支末端将保留恢复引用。",
   "git.rebase.recover": "恢复原分支末端",

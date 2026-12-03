@@ -1488,6 +1488,7 @@ export const en = {
   "git.rebase.squash": "Squash with previous",
   "git.rebase.drop": "Drop commit",
   "git.rebase.amend": "Pause to edit contents",
+  "git.rebase.selectCommit": "Select",
   "git.rebase.execute": "Execute rebase",
   "git.rebase.warning": "This rewrites commit IDs. Review the range before continuing. A recovery reference will retain the original tip.",
   "git.rebase.recover": "Restore original branch tip",
