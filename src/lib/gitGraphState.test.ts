@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { trimGitGraphPages, prioritizeGitRefs, resizeGitGraphColumn, gitGraphPaneSize } from './gitGraphState'
+import { trimGitGraphPages, prioritizeGitRefs, displayGitGraphRefs, resizeGitGraphColumn, gitGraphPaneSize } from './gitGraphState'
 import { budget } from './memoryBudget'
 import type { GitGraphPage } from './ipc'
 const page = (offset: number, count: number, name = 'ref'): GitGraphPage => ({ offset, commits: [], refs: Array.from({ length: count }, (_, index) => ({ name: `${name}-${index}`, sha: 'a'.repeat(40), kind: 'tag' })), branch: 'main', branches: [], head: '', snapshot: '', hasMore: true, total: null })
@@ -17,18 +17,61 @@ it('bounds retained reference bytes even when individual names are large', () =>
   expect(size).toBeLessThanOrEqual(budget.gitGraphOutputBytes())
 })
 
-it('prioritizes local branches over remotes and all branches over tags', () => {
+it('orders the current branch, local branches, remote HEAD, remote branches and tags', () => {
   const refs = [
     { name: 'release', sha: 'a', kind: 'tag' as const },
-    { name: 'origin/main', sha: 'a', kind: 'remote' as const },
-    { name: 'main', sha: 'a', kind: 'local' as const },
+    { name: 'origin/topic', sha: 'a', kind: 'remote' as const },
+    { name: 'origin/HEAD', sha: 'a', kind: 'remote' as const, remoteHead: true },
+    { name: 'dev', sha: 'a', kind: 'local' as const },
+    { name: 'main', sha: 'a', kind: 'local' as const, head: true },
   ]
-  expect(prioritizeGitRefs(refs, true, true).map(ref => ref.kind)).toEqual(['local', 'remote', 'tag'])
-  expect(prioritizeGitRefs(refs, false, false).map(ref => ref.name)).toEqual(['main'])
+  expect(prioritizeGitRefs(refs, true, true, 'main').map(ref => ref.name)).toEqual(['main', 'dev', 'origin/HEAD', 'origin/topic', 'release'])
+  expect(prioritizeGitRefs(refs, false, false, 'main').map(ref => ref.name)).toEqual(['main', 'dev'])
   expect(refs[0].kind).toBe('tag')
   const older = page(0, 1); older.refs[0].kind = 'local'
   const latest = page(200, budget.gitGraphRefs())
   expect(trimGitGraphPages([older, latest])[0].refs).toEqual(older.refs)
+})
+it('collapses tags before branches and keeps local branch priority when branches must collapse', () => {
+  const refs = [
+    { name: 'main', sha: 'a', kind: 'local' as const },
+    { name: 'release', sha: 'a', kind: 'tag' as const },
+    { name: 'origin/main', sha: 'a', kind: 'remote' as const },
+    { name: 'v1.0', sha: 'a', kind: 'tag' as const },
+    { name: 'topic', sha: 'a', kind: 'local' as const },
+  ]
+  const result = displayGitGraphRefs(refs, 3)
+  expect(result.visible.map(ref => ref.name)).toEqual(['main', 'origin/main', 'topic'])
+  expect(result.hiddenBranches).toEqual([])
+  expect(result.hiddenTags.map(ref => ref.name)).toEqual(['release', 'v1.0'])
+})
+it('uses independent overflow groups for tags and lower-priority branches', () => {
+  const refs = [
+    { name: 'main', sha: 'a', kind: 'local' as const, head: true },
+    { name: 'dev', sha: 'a', kind: 'local' as const },
+    { name: 'topic', sha: 'a', kind: 'local' as const },
+    { name: 'origin/HEAD', sha: 'a', kind: 'remote' as const, remoteHead: true },
+    { name: 'origin/feature', sha: 'a', kind: 'remote' as const },
+    { name: 'release', sha: 'a', kind: 'tag' as const },
+  ]
+  const result = displayGitGraphRefs(refs, 4)
+  expect(result.visible.map(ref => ref.name)).toEqual(['main', 'dev', 'topic', 'origin/HEAD'])
+  expect(result.hiddenBranches.map(ref => ref.name)).toEqual(['origin/feature'])
+  expect(result.hiddenTags.map(ref => ref.name)).toEqual(['release'])
+})
+it('uses available width to hide tags and remote branches before local branches', () => {
+  const refs = [
+    { name: 'main-with-a-long-name', sha: 'a', kind: 'local' as const, head: true },
+    { name: 'dev', sha: 'a', kind: 'local' as const },
+    { name: 'origin/HEAD', sha: 'a', kind: 'remote' as const, remoteHead: true },
+    { name: 'origin/feature', sha: 'a', kind: 'remote' as const },
+    { name: 'release', sha: 'a', kind: 'tag' as const },
+  ]
+  const widths: Record<string, number> = { 'main-with-a-long-name': 150, dev: 45, 'origin/HEAD': 85, 'origin/feature': 95, release: 55 }
+  const result = displayGitGraphRefs(refs, 4, 245, ref => widths[ref.name], () => 24)
+  expect(result.visible.map(ref => ref.name)).toEqual(['main-with-a-long-name', 'dev'])
+  expect(result.hiddenBranches.map(ref => ref.name)).toEqual(['origin/HEAD', 'origin/feature'])
+  expect(result.hiddenTags.map(ref => ref.name)).toEqual(['release'])
 })
 it('resizes neighboring columns without changing the table width and clamps minimums', () => {
   const initial = [120, 300, 90, 180, 170]

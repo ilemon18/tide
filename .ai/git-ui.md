@@ -97,10 +97,11 @@ disabled/busy scheduling and cleanup.
 Auto-refresh gates only the idle/fallback status poll; local filesystem, save, terminal, agent-turn and focus
 events always refresh status.
 
-Remotes are repository-scoped CRUD. Config editing prepares the actual Git config path and grants only that
-file to the editor. Remote browsing converts SSH/SCP to HTTP(S), strips credentials/query fragments and
-uses an argument-based OS opener. Folder opening differs from Reveal; native terminals inherit the chosen
-directory. `project_tools.rs` intentionally creates a visible Windows console for that explicit action.
+Remotes are repository-scoped CRUD. Git settings expose supported configuration controls without opening raw
+global/project config files or `.gitignore` in the editor. Remote browsing converts SSH/SCP to HTTP(S), strips
+credentials/query fragments and uses an argument-based OS opener. Folder opening differs from Reveal; native
+terminals inherit the chosen directory. `project_tools.rs` intentionally creates a visible Windows console
+for that explicit action.
 
 ## Stash
 

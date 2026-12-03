@@ -19,6 +19,7 @@ export type IconName =
   | 'terminal'
   | 'terminal-panel'
   | 'search'
+  | 'locate'
   | 'eye'
   | 'edit'
   | 'unlock'
@@ -180,6 +181,13 @@ const shapes: Record<IconName, ReactNode> = {
     <>
       <circle cx="11" cy="11" r="6" />
       <path d="M15.5 15.5 20 20" />
+    </>
+  ),
+  locate: (
+    <>
+      <circle cx="12" cy="12" r="7" />
+      <circle cx="12" cy="12" r="2" />
+      <path d="M12 2v3M22 12h-3M12 22v-3M2 12h3" />
     </>
   ),
   edit: <><path d="m15 4 5 5M4 20l4-1L20 7a2 2 0 0 0-5-5L3 14z" /></>,

@@ -123,14 +123,13 @@ it('saves project use-global identity without an invalid empty override and pres
   await waitFor(() => expect(api.gitSetIdentity).toHaveBeenCalledWith('/repo', true, null))
   expect(useGit.getState().temporaryIdentity?.name).toBe('Temporary')
 })
-it('edits the actual project config path through the file editor', async () => {
-  const close = vi.fn()
-  api.gitPrepareConfig.mockResolvedValue('/repo/.git/config')
-  render(<GitSettings root="/repo" onClose={close} />)
-  await act(async () => {})
-  fireEvent.click(screen.getAllByRole('button', { name: 'common.edit' })[1])
-  await waitFor(() => expect(tabs.openExternalFile).toHaveBeenCalledWith('/repo/.git/config'))
-  expect(close).toHaveBeenCalled()
+it('keeps direct global and project config-file editors out of Git settings', async () => {
+  render(<GitSettings root="/repo" onClose={vi.fn()} />)
+  expect(screen.queryByText('git.settings.editGlobal')).toBeNull()
+  expect(screen.queryByText('git.settings.editLocal')).toBeNull()
+  expect(screen.queryByText('git.settings.editIgnore')).toBeNull()
+  expect(screen.queryByRole('button', { name: 'common.edit' })).toBeNull()
+  expect(api.gitPrepareConfig).not.toHaveBeenCalled()
 })
 
 it('keeps the Git interface language independent and defaults it to English', () => {

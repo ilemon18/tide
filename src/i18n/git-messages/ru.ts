@@ -136,6 +136,8 @@ export const gitRu: GitMessages = {
   'git.graph.tags': 'Показывать метки',
   'git.graph.search': 'Сообщение, SHA, метка, автор или почта',
   'git.graph.clearSearch': 'Очистить поиск',
+  'git.graph.locateBranch': 'Перейти к текущей ветке',
+  'git.graph.backToTop': 'Наверх',
   'git.graph.author': 'Автор',
   'git.graph.date': 'Дата',
   'git.graph.empty': 'Подходящие коммиты не найдены',

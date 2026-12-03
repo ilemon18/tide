@@ -45,6 +45,7 @@ it('adds common messages to shared settings and prevents exceeding the configure
   await screen.findByRole('button', { name: 'recent' })
   fireEvent.click(screen.getByRole('button', { name: 'git.addCommitTemplate' }))
   fireEvent.change(screen.getByRole('textbox', { name: 'git.commitTemplateMessage' }), { target: { value: 'new common' } })
+  expect(screen.getByRole('textbox', { name: 'git.commitTemplateMessage' }).className).toContain('text-fg')
   fireEvent.click(screen.getByRole('button', { name: 'common.save' }))
   expect(settings.getState().commitMessageTemplates).toEqual(['common', 'unused', 'new common'])
   await act(async () => { settings.setState({ commitMessageTemplates: Array.from({ length: limits.templates }, (_, i) => `common ${i}`) }) })

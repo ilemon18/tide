@@ -17,8 +17,12 @@ export function trimGitGraphPages(pages: GitGraphPage[]): GitGraphPage[] {
   const kept = pages.slice(-budget.gitGraphPages()); let count = 0, bytes = 0;
   const selected = new Set<import('./ipc').GitGraphRef>();
   for (const kind of ['local', 'remote', 'tag'] as const) for (let index = kept.length - 1; index >= 0; index--) {
-    for (const ref of kept[index].refs) {
-      if (ref.kind !== kind) continue;
+    const refs = kept[index].refs.filter(ref => ref.kind === kind).sort((left, right) =>
+      Number(Boolean(right.head)) - Number(Boolean(left.head)) ||
+      Number(Boolean(right.remoteHead)) - Number(Boolean(left.remoteHead)) ||
+      left.name.localeCompare(right.name),
+    )
+    for (const ref of refs) {
       const size = (ref.name.length + ref.sha.length) * 2 + 80;
       if (count >= budget.gitGraphRefs() || bytes + size > budget.gitGraphOutputBytes()) continue;
       count++; bytes += size; selected.add(ref);
@@ -29,11 +33,68 @@ export function trimGitGraphPages(pages: GitGraphPage[]): GitGraphPage[] {
 }
 
 /** Stable priority also controls which badges survive width and count limits. */
-export function prioritizeGitRefs(refs: import('./ipc').GitGraphRef[], remote: boolean, tags: boolean) {
-  const rank = { local: 0, remote: 1, tag: 2 } as const
-  return refs.filter(ref => (remote || ref.kind !== 'remote') && (tags || ref.kind !== 'tag'))
-    .sort((left, right) => rank[left.kind] - rank[right.kind] || left.name.localeCompare(right.name))
+export function prioritizeGitRefs(
+  refs: import('./ipc').GitGraphRef[],
+  remote: boolean,
+  tags: boolean,
+  currentBranch = '',
+) {
+  const rank = (ref: import('./ipc').GitGraphRef) =>
+    ref.head || (ref.kind === 'local' && ref.name === currentBranch)
+      ? 0
+      : ref.remoteHead
+        ? 2
+        : ref.kind === 'local'
+          ? 1
+          : ref.kind === 'remote'
+            ? 3
+            : 4
+  return refs
+    .filter(ref => (remote || ref.kind !== 'remote') && (tags || ref.kind !== 'tag'))
+    .sort((left, right) => rank(left) - rank(right) || left.name.localeCompare(right.name))
 }
+
+/** Hide low-priority refs only when count or measured row width requires it. */
+export function displayGitGraphRefs(
+  refs: import('./ipc').GitGraphRef[],
+  inlineLimit: number,
+  availableWidth = Infinity,
+  measureRef: (ref: import('./ipc').GitGraphRef) => number = ref => ref.name.length * 7 + 10,
+  measureOverflow: (count: number) => number = count => String(count).length * 7 + 10,
+) {
+  const branches = refs.filter(ref => ref.kind !== 'tag')
+  const tags = refs.filter(ref => ref.kind === 'tag')
+  const limit = Math.max(0, Math.floor(inlineLimit))
+  const widthLimit = Number.isFinite(availableWidth) ? Math.max(0, availableWidth) : Infinity
+  const visibleBranches = [...branches]
+  const visibleTags = [...tags]
+  const hiddenBranches: typeof branches = []
+  const hiddenTags: typeof tags = []
+  const requiredWidth = () => {
+    const visible = [...visibleBranches, ...visibleTags]
+    const counters = [hiddenBranches.length, hiddenTags.length].filter(Boolean)
+    const widths = [
+      ...visible.map(measureRef),
+      ...(hiddenBranches.length ? [measureOverflow(hiddenBranches.length)] : []),
+      ...(hiddenTags.length ? [measureOverflow(hiddenTags.length)] : []),
+    ]
+    return widths.reduce((total, width) => total + Math.max(0, width), 0) + Math.max(0, visible.length + counters.length - 1) * 4
+  }
+
+  while (visibleBranches.length + visibleTags.length > limit || requiredWidth() > widthLimit) {
+    if (visibleTags.length) hiddenTags.unshift(visibleTags.pop()!)
+    else {
+      let remoteIndex = -1
+      for (let index = visibleBranches.length - 1; index >= 0; index--) if (visibleBranches[index].kind === 'remote') { remoteIndex = index; break }
+      if (remoteIndex >= 0) hiddenBranches.unshift(visibleBranches.splice(remoteIndex, 1)[0])
+      else if (visibleBranches.length + visibleTags.length > limit && visibleBranches.length) hiddenBranches.unshift(visibleBranches.pop()!)
+      else break // Keep local branches visible; CSS ellipsis handles names wider than the remaining space.
+    }
+  }
+
+  return { visible: [...visibleBranches, ...visibleTags], hiddenBranches, hiddenTags }
+}
+
 export function resizeGitGraphColumn(widths: number[], index: number, delta: number): number[] {
   const limits = gitLimits.graphColumns
   if (widths.length !== limits.minWidths.length || !widths.every(Number.isFinite) || !Number.isFinite(delta) || index < 0 || index >= widths.length - 1) return widths

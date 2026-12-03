@@ -198,7 +198,7 @@ export function GitCommitHistory({
               onChange={(event) => setEditing({ ...editing, value: event.target.value })}
               maxLength={limits.messageBytes}
               rows={3}
-              className="mt-1 block w-full resize-none rounded border border-line bg-bg px-2 py-1.5 text-sm outline-none focus:border-accent"
+              className="mt-1 block w-full resize-none rounded border border-line bg-bg px-2 py-1.5 text-sm text-fg outline-none placeholder:text-muted focus:border-accent"
             />
           </label>
           {formError ? <p className="text-xs text-danger">{formError}</p> : null}

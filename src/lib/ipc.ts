@@ -108,7 +108,15 @@ export type GitCommitResult = { output: string; historyError: CodedError | null 
 export type GitCommitHistory = { messages: string[]; usedTemplates?: string[]; limit: number }
 export type GitCommitOptions = { amend?: boolean; skipHooks?: boolean; identity?: GitIdentity | null; resetAuthor?: boolean }
 export type GitBranchTarget = { name: string; kind: 'local' | 'remote' }
-export type GitGraphRef = { name: string; kind: 'local' | 'remote' | 'tag'; sha: string }
+export type GitGraphRef = {
+  name: string
+  kind: 'local' | 'remote' | 'tag'
+  sha: string
+  head?: boolean
+  remoteHead?: boolean
+  ahead?: number
+  behind?: number
+}
 export type GitGraphCommit = { sha: string; parents: string[]; subject: string; author: string; email: string; time: number }
 export type GitGraphQuery = { scope: 'all' | 'local' | 'current' | 'branch'; branch?: string | null; total?: number | null; remote: boolean; ascending: boolean; search: string;
   offset: number; limit: number; snapshot: string | null; light: boolean }

@@ -1394,6 +1394,8 @@ export const zhCN: Messages = {
   "git.graph.title": "Git 提交图",
   "git.graph.search": "提交说明、SHA、标签、作者或邮箱",
   "git.graph.clearSearch": "清空搜索",
+  "git.graph.locateBranch": "定位当前分支",
+  "git.graph.backToTop": "回到顶部",
   "git.graph.all": "所有分支",
   "git.graph.local": "本地所有分支",
   "git.graph.current": "当前分支",

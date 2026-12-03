@@ -97,6 +97,29 @@ it('clears the graph search and keeps focus in the input', async () => {
   await waitFor(() => expect(api.gitGraphPage.mock.calls.at(-1)?.[2]).toMatchObject({ search: '' }))
 })
 
+it('locates the current branch commit and returns the graph to the top', async () => {
+  const first = 'a'.repeat(40), head = 'b'.repeat(40)
+  api.gitGraphPage.mockResolvedValue({
+    commits: [
+      { sha: first, parents: [head], subject: 'Previous', author: 'User', email: '', time: 1 },
+      { sha: head, parents: [], subject: 'Current', author: 'User', email: '', time: 2 },
+    ],
+    refs: [{ name: 'main', sha: head, kind: 'local', head: true, ahead: 12, behind: 23 }], branches: ['main'], branch: 'main', head,
+    snapshot: 'snapshot', offset: 0, hasMore: false, total: 2,
+  })
+  render(<GitGraphView root="/repo" />)
+  const rows = await screen.findAllByRole('row')
+  expect(screen.getByText('↑12').className).toContain('text-accent-fg')
+  expect(screen.getByText('↓23').className).toContain('text-accent-fg')
+  const scroller = rows[0].closest('.overflow-auto') as HTMLDivElement
+  scroller.scrollTo = ((options?: ScrollToOptions) => { scroller.scrollTop = options?.top ?? 0 }) as typeof scroller.scrollTo
+  scroller.scrollTop = 84
+  fireEvent.click(screen.getByRole('button', { name: 'git.graph.locateBranch' }))
+  expect(scroller.scrollTop).toBe(28)
+  fireEvent.click(screen.getByRole('button', { name: 'git.graph.backToTop' }))
+  expect(scroller.scrollTop).toBe(0)
+})
+
 it('toggles tag decorations without reloading history and keeps column adjustments for reopening', async () => {
   const view = render(<GitGraphView root="/repo" />)
   await waitFor(() => expect(api.gitGraphPage).toHaveBeenCalled())

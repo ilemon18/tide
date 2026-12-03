@@ -2,7 +2,6 @@ import { useEffect, useRef, useState } from 'react'
 import { api, errorText, type GitIdentity, type GitPreferences, type GitRemote } from '../lib/ipc'
 import { useGit, waitForIndexQueue } from '../store/git'
 import { useUi } from '../store/ui'
-import { useTabs } from '../store/tabs'
 import { useWorkspace } from '../store/workspace'
 import { GIT_LOCALES, GIT_LOCALE_LABELS, useT, type MessageKey } from '../i18n'
 import { Card, Row, Toggle, SettingsChoices, settingsButton, settingsPicker, settingsInput as inputStyle } from './SettingsControls'
@@ -127,12 +126,6 @@ export function GitSettings({ root, onClose }: { root: string | null; onClose: (
       setRunning(false)
     }
   }
-  const editConfig = (target: 'global' | 'local' | 'ignore') =>
-    void run(async () => {
-      const path = await api.gitPrepareConfig(root, target)
-      await useTabs.getState().openExternalFile(path)
-      onClose()
-    })
   const saveRemote = () =>
     void run(async () => {
       if (!root) return
@@ -226,37 +219,6 @@ export function GitSettings({ root, onClose }: { root: string | null; onClose: (
                     />
                   </Row>
                 ))}
-              </Card>
-              <Card title={t('git.settings.globalConfig')}>
-                <Row label={<GitSettingLabel messageKey="git.settings.editGlobal" />}>
-                  <button
-                    className={settingsButton}
-                    disabled={running || gitBusy}
-                    onClick={() => editConfig('global')}
-                  >
-                    {t('common.edit')}
-                  </button>
-                </Row>
-              </Card>
-              <Card title={t('git.settings.projectConfig')}>
-                <Row label={<GitSettingLabel messageKey="git.settings.editLocal" />}>
-                  <button
-                    className={settingsButton}
-                    disabled={running || gitBusy || !loaded || !root}
-                    onClick={() => editConfig('local')}
-                  >
-                    {t('common.edit')}
-                  </button>
-                </Row>
-                <Row label={<GitSettingLabel messageKey="git.settings.editIgnore" />}>
-                  <button
-                    className={settingsButton}
-                    disabled={running || gitBusy || !loaded || !root}
-                    onClick={() => editConfig('ignore')}
-                  >
-                    {t('common.edit')}
-                  </button>
-                </Row>
               </Card>
             </>
           ) : null}

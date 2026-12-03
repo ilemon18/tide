@@ -305,6 +305,27 @@ pub struct GraphRef {
     pub name: String,
     pub kind: String,
     pub sha: String,
+    pub head: bool,
+    pub remote_head: bool,
+    pub ahead: u32,
+    pub behind: u32,
+}
+
+fn tracking_counts(value: &str) -> (u32, u32) {
+    let mut ahead = 0;
+    let mut behind = 0;
+    for part in value.trim().trim_start_matches('[').trim_end_matches(']').split(", ") {
+        if let Some(count) = part.strip_prefix("ahead ").and_then(|count| count.parse().ok()) {
+            ahead = count;
+        } else if let Some(count) = part.strip_prefix("behind ").and_then(|count| count.parse().ok()) {
+            behind = count;
+        }
+    }
+    (ahead, behind)
+}
+
+fn ref_priority(kind: &str, head: bool, remote_head: bool) -> u8 {
+    if head { 0 } else if kind == "local" { 1 } else if remote_head { 2 } else if kind == "remote" { 3 } else { 4 }
 }
 #[derive(Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -351,7 +372,7 @@ fn read_refs(
 ) -> AppResult<(Vec<GraphRef>, Vec<String>, String, String, String)> {
     let args = strings(&[
         "for-each-ref",
-        "--format=%(objectname)%00%(refname)%00%(*objectname)",
+        "--format=%(objectname)%00%(refname)%00%(*objectname)%00%(HEAD)%00%(symref)%00%(upstream:track)",
         "refs/heads",
         "refs/remotes",
         "refs/tags",
@@ -373,8 +394,8 @@ fn read_refs(
         Arc::new(AtomicBool::new(false)),
         move |stdout| {
             let mut reader = BufReader::new(stdout);
-            let mut refs = Vec::new();
-            let mut branches = Vec::new();
+            let mut refs: Vec<GraphRef> = Vec::new();
+            let mut branches: Vec<String> = Vec::new();
             let mut refs_bytes = 0usize;
             let mut branches_bytes = 0usize;
             let mut digest = Sha256::new();
@@ -395,13 +416,24 @@ fn read_refs(
                 } else {
                     continue;
                 };
-                if collect_branches
-                    && kind == "local"
-                    && branches.len() < max
-                    && branches_bytes + name.len() <= byte_cap
-                {
-                    branches_bytes += name.len();
-                    branches.push(name.to_owned());
+                let is_head = parts.get(3) == Some(&"*");
+                let remote_head = kind == "remote" && parts.get(4).is_some_and(|symref| !symref.is_empty());
+                if collect_branches && kind == "local" {
+                    if is_head {
+                        branches.retain(|existing| existing != name);
+                        if branches.len() >= max {
+                            if let Some(removed) = branches.pop() {
+                                branches_bytes = branches_bytes.saturating_sub(removed.len());
+                            }
+                        }
+                        if branches_bytes + name.len() <= byte_cap {
+                            branches_bytes += name.len();
+                            branches.insert(0, name.to_owned());
+                        }
+                    } else if branches.len() < max && branches_bytes + name.len() <= byte_cap {
+                        branches_bytes += name.len();
+                        branches.push(name.to_owned());
+                    }
                 }
                 // Excess decorations are omitted; they never prevent selecting a branch or reading history.
                 if kind == "remote" && !show_remote {
@@ -415,24 +447,43 @@ fn read_refs(
                 if commit_shas.as_ref().is_some_and(|shas| !shas.contains(sha)) {
                     continue;
                 }
-                if refs.len() >= max
-                    || refs_bytes + name.len() + 80 > byte_cap
-                    || (commit_shas.is_none()
-                        && !search.is_empty()
-                        && !name.to_lowercase().contains(&search))
-                {
+                if commit_shas.is_none() && !search.is_empty() && !name.to_lowercase().contains(&search) {
                     continue;
                 }
-                let sha = parts
-                    .get(2)
-                    .filter(|sha| !sha.is_empty())
-                    .copied()
-                    .unwrap_or(parts[0]);
-                refs_bytes += name.len() + sha.len();
+                let size = name.len() + sha.len() + 80;
+                let priority = ref_priority(kind, is_head, remote_head);
+                while refs.len() >= max || refs_bytes + size > byte_cap {
+                    let Some((worst_index, worst_priority)) = refs
+                        .iter()
+                        .enumerate()
+                        .map(|(index, reference)| (index, ref_priority(&reference.kind, reference.head, reference.remote_head)))
+                        .max_by_key(|(_, rank)| *rank)
+                    else {
+                        break;
+                    };
+                    if priority >= worst_priority {
+                        break;
+                    }
+                    let removed = refs.remove(worst_index);
+                    refs_bytes = refs_bytes.saturating_sub(removed.name.len() + removed.sha.len() + 80);
+                }
+                if refs.len() >= max || refs_bytes + size > byte_cap {
+                    continue;
+                }
+                refs_bytes += size;
+                let (ahead, behind) = if kind == "local" {
+                    tracking_counts(parts.get(5).copied().unwrap_or(""))
+                } else {
+                    (0, 0)
+                };
                 refs.push(GraphRef {
                     name: name.into(),
                     kind: kind.into(),
                     sha: sha.into(),
+                    head: is_head,
+                    remote_head,
+                    ahead,
+                    behind,
                 });
             }
             Ok((refs, branches, format!("{:x}", digest.finalize())))
@@ -1083,6 +1134,14 @@ pub fn git_graph_blame(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn parses_ahead_and_behind_counts_from_git_tracking_status() {
+        assert_eq!(tracking_counts("[ahead 3]"), (3, 0));
+        assert_eq!(tracking_counts("[behind 7]"), (0, 7));
+        assert_eq!(tracking_counts("[ahead 2, behind 4]"), (2, 4));
+        assert_eq!(tracking_counts("[gone]"), (0, 0));
+        assert_eq!(tracking_counts(""), (0, 0));
+    }
     #[test]
     fn records_bound_large_messages_and_continue_after_them() {
         let mut input = std::io::Cursor::new(b"abcdefgh\x1exy\x1e".to_vec());

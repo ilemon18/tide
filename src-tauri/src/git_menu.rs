@@ -29,8 +29,6 @@ pub fn install(app: &AppHandle) -> tauri::Result<()> {
         ("abort", "Abort current operation"),
         ("conflicts", "Resolve conflicts"),
         ("separator-4", ""),
-        ("repair", "Diagnosis and repair"),
-        ("recover", "Restore original branch tip"),
         ("settings", "Git settings"),
     ] {
         if title.is_empty() {
@@ -119,7 +117,6 @@ pub fn git_menu_update(window: Window, menu: State<'_, GitMenu>, state: MenuStat
             "skip" => state.has_root && state.operation && state.can_skip && !state.busy,
             "abort" => state.has_root && state.operation && !state.busy,
             "conflicts" => state.has_root && state.conflicts > 0 && !state.busy,
-            "repair" => state.has_root && !state.busy,
             _ => state.has_root && !state.busy && !state.operation,
         };
         let _ = item.set_enabled(enabled);
