@@ -33,6 +33,7 @@ import { Picker } from './Picker'
 import { settingsInput, settingsPicker } from './SettingsControls'
 import { onMemoryReclaim } from '../lib/memory'
 import { listen } from '@tauri-apps/api/event'
+import { openGitGT } from '../lib/gitgt'
 
 const ROW_HEIGHT = 28
 const control = `${settingsInput} h-7 shrink-0 text-xs`
@@ -346,7 +347,42 @@ export function GitGraphView({ root }: { root: string }) {
       </div>{!suspended && file && view === 'blame' ? <GitBlameView root={root} rel={file} sha={selected === '*' ? null : files.find(item => item.path === file)?.status === 'D' ? parent : selected} /> : diffError ? <div className="p-4 text-xs text-danger">{diffError}</div> : <GitPatchPreview patch={patch} split={view === 'split'} />}</div>
     </div>
     {extraRefs && refs.has(extraRefs.sha) ? <ContextMenu x={extraRefs.x} y={extraRefs.y} maxHeight={300} items={refs.get(extraRefs.sha)!.map(ref => ({ label: t('git.graph.copyRef', { name: ref.name }), onClick: () => void copyText(ref.name, ref.name) }))} onClose={() => setExtraRefs(null)} /> : null}
-    {toolsMenu ? <ContextMenu x={toolsMenu.x} y={toolsMenu.y} items={[{ label: t('git.openRemote'), onClick: () => void projectTool('remote') }, { label: t('git.settings.title'), onClick: () => setSettingsOpen(true) }, { type: 'separator' }, { label: t('git.graph.openGitFolder'), onClick: () => void projectTool('folder') }, { label: t('git.graph.openGitTerminal'), onClick: () => void projectTool('terminal') }, { type: 'separator' }, { label: t('git.graph.resetPrimary'), danger: true, disabled: Boolean(busy), onClick: () => void resetPrimary() }]} onClose={() => setToolsMenu(null)} /> : null}
+    {toolsMenu ? (
+      <ContextMenu
+        x={toolsMenu.x}
+        y={toolsMenu.y}
+        maxHeight={Math.max(180, window.innerHeight - 16)}
+        items={[
+          { label: t('git.openRemote'), onClick: () => void projectTool('remote') },
+          { label: t('git.settings.title'), onClick: () => setSettingsOpen(true) },
+          { type: 'separator' },
+          { label: t('git.graph.openGitFolder'), onClick: () => void projectTool('folder') },
+          { label: t('git.graph.openGitTerminal'), onClick: () => void projectTool('terminal') },
+          { type: 'separator' },
+          {
+            label: t('git.graph.resetPrimary'),
+            danger: true,
+            disabled: Boolean(busy),
+            onClick: () => void resetPrimary(),
+          },
+        ]}
+        footer={
+          <button
+            type="button"
+            role="menuitem"
+            onClick={() => {
+              setToolsMenu(null)
+              void openGitGT()
+            }}
+            className="flex w-full items-center justify-between gap-2 rounded-[var(--r-row)] px-2 py-1.5 text-left text-xs text-muted transition-colors duration-fast hover:bg-hover hover:text-accent"
+          >
+            <span className="truncate">{t('git.about.menuNotice')}</span>
+            <Icon name="external" size={12} className="shrink-0" />
+          </button>
+        }
+        onClose={() => setToolsMenu(null)}
+      />
+    ) : null}
     {menu ? <ContextMenu x={menu.x} y={menu.y} items={menuItems} onClose={() => setMenu(null)} /> : null}
     {actionsMenu && actions ? <ContextMenu {...actionsMenu} items={[...actions.actions.map(action => ({ label: action.name, disabled: Boolean(busy), onClick: () => { void runGitAction(root, action) } })), { type: 'separator' }, { label: t('git.actions.edit'), onClick: () => setActionsDialog(true) }]} onClose={() => setActionsMenu(null)} /> : null}
     {actionsDialog && actions ? <GitActionsDialog root={root} config={actions} onSaved={setActions} onClose={() => setActionsDialog(false)} /> : null}

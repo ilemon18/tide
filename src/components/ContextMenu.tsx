@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { Icon, type IconName } from './Icon'
 import { createPortal } from 'react-dom'
 
@@ -30,9 +30,11 @@ type Props = {
   maxHeight?: number
   minWidth?: number
   anchor?: HTMLElement | null
+  /** Optional action pinned below the menu items. */
+  footer?: ReactNode
 }
 
-export function ContextMenu({ x, y, items, onClose, maxHeight, minWidth, anchor }: Props) {
+export function ContextMenu({ x, y, items, onClose, maxHeight, minWidth, anchor, footer }: Props) {
   const ref = useRef<HTMLDivElement>(null)
   const [pos, setPos] = useState({ x, y })
   const [scrollTop, setScrollTop] = useState(0)
@@ -77,11 +79,23 @@ export function ContextMenu({ x, y, items, onClose, maxHeight, minWidth, anchor 
       className="fixed z-[var(--z-menu)] min-w-[190px] max-w-[calc(100vw-16px)] rounded-popup border border-line-soft bg-panel py-1 shadow-popup"
       role="menu"
       data-context-menu
-      style={{ left: pos.x, top: pos.y, minWidth, maxHeight, overflowY: maxHeight ? 'auto' : undefined }}
+      style={{
+        left: pos.x,
+        top: pos.y,
+        minWidth,
+        maxHeight,
+        overflowY: footer ? 'hidden' : maxHeight ? 'auto' : undefined,
+        display: footer ? 'flex' : undefined,
+        flexDirection: footer ? 'column' : undefined,
+      }}
       onContextMenu={(e) => e.preventDefault()}
       onMouseDown={event => event.stopPropagation()}
-      onScroll={event => { if (virtual) setScrollTop(event.currentTarget.scrollTop) }}
+      onScroll={event => { if (virtual && !footer) setScrollTop(event.currentTarget.scrollTop) }}
     >
+      <div
+        className={footer ? 'min-h-0 flex-1 overflow-y-auto' : undefined}
+        onScroll={event => { if (virtual && footer) setScrollTop(event.currentTarget.scrollTop) }}
+      >
       <div style={virtual ? { height: items.length * 24, position: 'relative' } : undefined}><div style={virtual ? { position: 'absolute', top: first * 24, left: 0, right: 0 } : undefined}>
       {items.slice(first, last).map((item, local) => {
         const i = first + local
@@ -118,6 +132,8 @@ export function ContextMenu({ x, y, items, onClose, maxHeight, minWidth, anchor 
         )
       })}
       </div></div>
+      </div>
+      {footer ? <div className="mx-2 shrink-0 border-t border-line-soft py-1.5">{footer}</div> : null}
     </div>, document.activeElement?.closest('[role="dialog"][aria-modal="true"]') ?? document.body
   )
 }

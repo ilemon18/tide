@@ -12,6 +12,7 @@ vi.mock('../store/workspace', () => ({ useWorkspace: Object.assign((select: (sta
 vi.mock('../lib/memory', () => ({ onMemoryReclaim: () => () => {} }))
 vi.mock('@tauri-apps/api/event', () => ({ listen: async () => () => {} }))
 vi.mock('../lib/clipboard', () => ({ copyText: copy }))
+vi.mock('../lib/gitgt', () => ({ openGitGT: vi.fn() }))
 vi.mock('../store/ui', () => ({ useUi: Object.assign((select: (state: unknown) => unknown) => select(viewState), { getState: () => ({ ...viewState, setActivityView: (view: string) => { viewState.activityView = view } }) }) }))
 vi.mock('./GitHistoryDialogs', () => ({ GitHistoryDialogs: () => null }))
 vi.mock('./GitRepositoryDialog', () => ({ GitRepositoryDialog: () => null }))
@@ -22,6 +23,7 @@ vi.mock('./FileIcon', () => ({ FileIcon: () => null }))
 vi.mock('./GitPatchPreview', () => ({ GitPatchPreview: () => null }))
 vi.mock('./GitBlameView', () => ({ GitBlameView: () => null }))
 import { GitGraphView } from './GitGraphView'
+import { openGitGT } from '../lib/gitgt'
 import { gitGraphNavigation } from '../lib/gitGraphState'
 beforeEach(() => {
   vi.clearAllMocks(); gitGraphNavigation.clear(); Object.assign(viewState, { sidebarVisible: true, activityView: 'explorer', activeRootId: '/repo', gitGraphScope: 'all', gitGraphAscending: false, gitGraphRemote: true, gitGraphTags: true }); patch.mockImplementation((values: Partial<typeof viewState>) => { Object.assign(viewState, values) })
@@ -116,6 +118,15 @@ it('offers separate full-message and full-ID copies and keeps merge and branch a
   expect(screen.getByRole('button', { name: 'git.graph.branch' })).toBeTruthy()
   fireEvent.click(screen.getByRole('button', { name: 'git.graph.copyMessage' }))
   await waitFor(() => expect(api.gitRebaseMessage).toHaveBeenCalledWith('/repo', expect.any(String), sha))
+})
+
+it('pins the GitGT full-client link at the bottom of the More menu', async () => {
+  render(<GitGraphView root="/repo" />)
+  fireEvent.click(screen.getByRole('button', { name: 'git.graph.tools' }))
+
+  const link = await screen.findByRole('menuitem', { name: 'git.about.menuNotice' })
+  fireEvent.click(link)
+  expect(openGitGT).toHaveBeenCalledOnce()
 })
 
 it('toggles the Commit sidebar and keeps only four shared column boundaries', async () => {

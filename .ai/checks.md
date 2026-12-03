@@ -102,6 +102,7 @@ verification.
   guards command-output idle refresh, exit flushing and teardown.
 - `GitCommitHistory.test.tsx`/`commitMessages.test.ts` cover stable popup selection, common-message sharing,
   full-message deduplication, ordering and limits. Native `git_history` tests guard compact atomic storage.
+- `GitGraphView.test.tsx` and `GitSettings.test.tsx` guard the GitGT links in More/About; `gitgt.test.ts` pins the trusted destination.
 - `Welcome.test.tsx` guards the eight-card Favorite files section and its add/list actions;
   `FavoriteFilesDialog.test.tsx` and `favoriteFiles.test.ts` cover search, absolute-path display, opening,
   path copying, reveal action routing and confirmed deletion; native session compatibility tests guard exact

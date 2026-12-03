@@ -14,6 +14,7 @@ import { GitPreviewSettings } from './GitPreviewSettings'
 import { GitGlobalSettings } from './GitGlobalSettings'
 import { reportGitError } from '../lib/gitErrors'
 import { useSettings } from '../store/settings'
+import { openGitGT } from '../lib/gitgt'
 
 const fields: [keyof GitPreferences, MessageKey][] = [
   ['mergeAutoCommit', 'git.settings.mergeAutoCommit'],
@@ -38,7 +39,7 @@ export function GitSettings({ root, onClose }: { root: string | null; onClose: (
   const preferences = projectPreferences ?? globalPreferences
   const gitBusy = useGit((s) => s.busy) !== null
   const info = useGit((s) => (root ? s.identities[root] : undefined))
-  const [section, setSection] = useState<'general' | 'global' | 'preview' | 'identity' | 'remotes' | 'authentication' | 'ssh'>('general')
+  const [section, setSection] = useState<'general' | 'global' | 'preview' | 'identity' | 'remotes' | 'authentication' | 'ssh' | 'about'>('general')
   const [globalIdentity, setGlobalIdentity] = useState<GitIdentity | null>(null)
   const [scope, setScope] = useState<'global' | 'local'>(root ? 'local' : 'global')
   const [useGlobal, setUseGlobal] = useState(true)
@@ -184,6 +185,7 @@ export function GitSettings({ root, onClose }: { root: string | null; onClose: (
               { value: 'remotes', label: t('git.settings.remotes') },
               { value: 'authentication', label: t('git.settings.authentication') },
               { value: 'ssh', label: t('git.settings.ssh') },
+              { value: 'about', label: t('git.settings.about') },
             ]}
           />
         </div>
@@ -433,6 +435,21 @@ export function GitSettings({ root, onClose }: { root: string | null; onClose: (
                     {t(oldRemote ? 'common.save' : 'git.settings.addRemote')}
                   </button>
                 </div>
+              </div>
+            </Card>
+          ) : null}
+          {section === 'about' ? (
+            <Card title={t('git.about.title')}>
+              <div className="space-y-3 p-4">
+                <p className="text-sm leading-relaxed text-muted">{t('git.about.description')}</p>
+                <button
+                  type="button"
+                  onClick={() => void openGitGT()}
+                  className="flex items-center gap-1.5 text-sm text-accent hover:underline"
+                >
+                  <span>{t('git.about.fullVersion')}</span>
+                  <Icon name="external" size={12} />
+                </button>
               </div>
             </Card>
           ) : null}

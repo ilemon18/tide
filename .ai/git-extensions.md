@@ -18,6 +18,7 @@ scope:
   - src/components/Picker*.tsx
   - src/components/Checkbox*.tsx
   - src/lib/gitGraph*.ts
+  - src/lib/gitgt*.ts
   - src/lib/gitLineSelection*.ts
   - src/lib/gitErrors*.ts
   - src/lib/gitUiLimits.json
@@ -63,11 +64,11 @@ Click reads; double-click confirms local-branch checkout at that SHA (current pr
 
 Interactive previews allow dirty worktrees; execution preflights. Original SHA/parents validate plans. Moves stay in linear segments; helper checks actual merge-control segments. Todo subjects stay Git-generated. Rebase-merges preserves structure; merge entries allow edit/reword. Invalid moves fail. Reword loads bounded complete bodies/footers; squash keeps Git's combined message. Continue reuses editor; finish/abort removes plan/marker. Escape closes message editor first.
 
-Toolbar/actions/tags/stash previews and repository boundaries: [Git tools](./git-tools.md).
+Toolbar/actions/tags/stash previews and repository boundaries: [Git tools](./git-tools.md). Git Graph More pins the GitGT full-client link below the menu actions.
 Push selects remote/branches/destinations/tracking/tags/leased force; drafts seed with the resolved remote,
 and switching remote keeps selections plus edited destinations/tracking while untouched rows recompute.
 Branch has create/delete tabs without specified-commit controls. Snapshot reads bound refs; lists virtualize. Batch deletion preflights all refs
-and reports partial completion. Push pins sources and updates selected refs atomically. Remote/settings live in More. More opens real gitdir and native terminal (Windows prefers Git Bash). Reset/abort/return confirms original branch and tracked/staged loss; validates fingerprint and untracked collisions. Rebase uses original head-name; Git abort failure stops recovery. Otherwise graph retains pre-action branch.
+and reports partial completion. Push pins sources and updates selected refs atomically. Remote/settings live in More. More opens real gitdir and native terminal (Windows prefers Git Bash). Its final section links to the full GitGT client. Git settings include an About tab describing Tide's streamlined Git tools and linking to the same HTTPS destination through the trusted browser opener. Reset/abort/return confirms original branch and tracked/staged loss; validates fingerprint and untracked collisions. Rebase uses original head-name; Git abort failure stops recovery. Otherwise graph retains pre-action branch.
 
 ## Lines and blame
 
@@ -77,7 +78,7 @@ Blame virtualizes editor-font text separately from UI metadata. Unborn/untracked
 
 ## Controls and global environment
 
-Picker/ContextMenu, SettingsControls and staging Checkbox are shared. Selected menus use solid accent; long lists virtualize. Menus remain in modal scope; Escape closes them first/restores focus. Capture-phase outside clicks dismiss even inside modals that stop bubbling; triggers toggle their own menu. Settings: viewport-clamped 760×680, stable tabs/scrolling. Global config writes changed keys only; preserves unset/includes. System long-path scope is explicit; errors use copyable dialog. Disabling HTTPS/NTFS, shell aliases and plaintext store require consequence confirmation. `gitPreferenceDefaults.json` retains project defaults.
+Picker/ContextMenu, SettingsControls and staging Checkbox are shared. Selected menus use solid accent; long lists virtualize. Menus remain in modal scope; Escape closes them first/restores focus. Capture-phase outside clicks dismiss even inside modals that stop bubbling; triggers toggle their own menu. A menu footer stays below the scrollable item list. Settings: viewport-clamped 760×680, stable tabs/scrolling. Global config writes changed keys only; preserves unset/includes. System long-path scope is explicit; errors use copyable dialog. Disabling HTTPS/NTFS, shell aliases and plaintext store require consequence confirmation. `gitPreferenceDefaults.json` retains project defaults.
 
 Identity/HTTP accounts/remotes/SSH are separate. Authentication/SSH are global. Helpers own secrets; Tide's bounded independent `git_http_accounts.json` remembers URL/user only. Discovery: bounded standard store files and known/open-project hosts via effective global/system/built-in helpers (including Apple Git's unknown-scope osxkeychain), excluding local/worktree helpers. Non-enumerable helpers need explicit host lookup; never import another app's credentials. `gitCredentialDiscovery.json` owns limits. Saved/missing/unreadable differ; old secrets never refill, draft visibility covers new input. Connection tests use helper-free temporary askpass for drafts and never save. 
 

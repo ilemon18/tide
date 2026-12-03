@@ -35,6 +35,7 @@ vi.mock('../store/settings', () => ({
   }),
 }))
 vi.mock('../lib/actions', () => ({ openRemoteRepository: vi.fn() }))
+vi.mock('../lib/gitgt', () => ({ openGitGT: vi.fn() }))
 vi.mock('../i18n', () => ({
   GIT_LOCALES: ['en', 'zh-CN', 'ru', 'fr'],
   GIT_LOCALE_LABELS: { en: 'English', 'zh-CN': 'Chinese', ru: 'Russian', fr: 'French' },
@@ -44,6 +45,7 @@ vi.mock('../i18n', () => ({
 vi.mock('./Icon', () => ({ Icon: () => null }))
 vi.mock('./GitPreviewSettings', () => ({ GitPreviewSettings: () => null }))
 import { GitSettings } from './GitSettings'
+import { openGitGT } from '../lib/gitgt'
 
 beforeEach(() => {
   vi.clearAllMocks()
@@ -110,6 +112,16 @@ it('keeps the Git interface language independent and defaults it to English', ()
   expect(screen.getByRole('button', { name: 'French' })).toBeTruthy()
   fireEvent.click(screen.getByRole('button', { name: 'French' }))
   expect(settings.patch).toHaveBeenCalledExactlyOnceWith({ gitLocale: 'fr' })
+})
+
+it('shows the GitGT full-client link in the About section', () => {
+  render(<GitSettings root="/repo" onClose={vi.fn()} />)
+  fireEvent.click(screen.getByRole('button', { name: 'git.settings.about' }))
+
+  expect(screen.getByRole('heading', { name: 'git.about.title' })).toBeTruthy()
+  expect(screen.getByText('git.about.description')).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: 'git.about.fullVersion' }))
+  expect(openGitGT).toHaveBeenCalledOnce()
 })
 
 it('keeps an edited identity draft when a background configuration refresh arrives', async () => {
