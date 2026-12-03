@@ -36,6 +36,7 @@ export function StatusBar() {
   const formatMode = useSettings((s) => s.formatMode)
   const appearance = useSettings((s) => s.appearance)
   const palette = useSettings((s) => s.palette)
+  const favoriteFilesVisible = useSettings((s) => s.favoriteFilesVisible)
   const openThemeMenu = useUi((s) => s.openThemeMenu)
   const toggleAppearance = useSettings((s) => s.toggleAppearance)
   const openBranchMenu = useUi((s) => s.openBranchMenu)
@@ -115,7 +116,7 @@ export function StatusBar() {
   const gitActionDisabled = busy !== null || Boolean(status?.operation)
   return (
     <div className="flex h-[28px] shrink-0 items-center gap-3 overflow-hidden whitespace-nowrap border-t border-line-soft bg-status-bar px-2 text-xs text-muted">
-      {settings.favoriteFilesVisible ? (
+      {favoriteFilesVisible ? (
         <button
           onClick={() => setOverlay('favorites')}
           aria-label={favoriteFilesTip}

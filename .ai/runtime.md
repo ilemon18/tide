@@ -82,8 +82,8 @@ themes: [themes.md](./themes.md); updates: [updates.md](./updates.md).
 - `useUi.page` keeps workspace mounted/inert behind history. Workspace edit/tab/terminal/context commands
   are unavailable there; Find targets history; hidden Agent handlers consume no input ([agent-storage.md](./agent-storage.md)).
 - One window per project; `IS_PRIMARY_WINDOW` persists editor/chat state. Restore the last focused layout;
-  blank windows never overwrite it. Focus refreshes Git; after a real background gap it also reconciles open
-  tabs and the active tree.
+  blank windows never overwrite it. Focus refreshes Git; after a background gap it also reconciles open tabs
+  and the tree.
 - OS "Open with Tide" launches pass one exact file path. A second launch queues the path for the focused
   window and signals its frontend; the frontend drains after startup so file opens are not lost before its
   event listener mounts. macOS Finder file associations arrive as `RunEvent::Opened` URLs and use the same

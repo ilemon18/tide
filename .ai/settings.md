@@ -33,13 +33,12 @@ and Rust `commands/theme.rs` own defaults, migration and writes. Configuration t
 
 ## Page structure
 
-- `SettingsView` renders cards, rows and steppers from `SettingsControls`. Formatting sections act on editor
-  formatters, but formatting behavior is owned by [editor.md](./editor.md).
+- `SettingsView` renders cards, rows and steppers from `SettingsControls`; formatting behavior is owned by
+  [editor.md](./editor.md).
 - General owns the favorite-files status-bar visibility switch; About shows version, repository and update
   controls, while configuration transfer names the persisted `settings.json` file.
-- Appearance controls consume `THEME_GROUPS`/`palettes` and `MONO_FONT_OPTIONS`; the palette and font contracts
-  live in [themes.md](./themes.md). Configuration transfer has separate cards in
-  [configuration.md](./configuration.md).
+- Appearance consumes `THEME_GROUPS`/`palettes` and `MONO_FONT_OPTIONS`; palette and font contracts live in
+  [themes.md](./themes.md). Configuration transfer: [configuration.md](./configuration.md).
 
 ## Defaults, migration and writes
 

@@ -55,17 +55,17 @@ it('reconciles again after a slow command pauses longer than the idle debounce a
   noteTerminalCommand('pty-one')
   noteTerminalOutput('pty-one', '/repo')
   vi.advanceTimersByTime(450)
-  expect(refresh).toHaveBeenCalledTimes(1)
+  expect(requestRepoReconcile).toHaveBeenCalledTimes(1)
 
   // Command runs quietly (e.g. git pull or commit hook) then emits completion output.
   vi.advanceTimersByTime(5_000)
   noteTerminalOutput('pty-one', '/repo')
   vi.advanceTimersByTime(450)
-  expect(refresh).toHaveBeenCalledTimes(2)
+  expect(requestRepoReconcile).toHaveBeenCalledTimes(2)
 
   // Once the tracking window expires, unsolicited output no longer triggers refreshes.
   vi.advanceTimersByTime(120_000)
   noteTerminalOutput('pty-one', '/repo')
   vi.advanceTimersByTime(500)
-  expect(refresh).toHaveBeenCalledTimes(2)
+  expect(requestRepoReconcile).toHaveBeenCalledTimes(2)
 })
