@@ -2,6 +2,25 @@
   "schemaVersion": 1,
   "releases": [
     {
+      "version": "0.0.31",
+      "date": "2026-12-03T18:18:11+08:00",
+      "notes": "- 源代码管理的已改动文件行内恢复“放弃更改”按钮（红色弯箭头，位于暂存按钮之前），未跟踪文件不显示该按钮，避免把“放弃”变成删文件；破坏性操作仍走右键菜单的二次确认。\n- 修复终端里 `git rebase -i`、`git commit` 等交互命令不打开编辑器的问题：启动的 shell 不再继承外部进程的 `GIT_EDITOR` / `GIT_SEQUENCE_EDITOR` 覆盖项，改为按 git 自身规则选用编辑器。\n- 终端正文新增右键菜单：复制、以 HTML 格式复制、选择全部、粘贴、清除与终止终端，剪贴板改走原生接口，沙箱内也能读写；终止只结束进程，标签与屏幕内容保留并可重启。\n- Git graph reference badges distinguish remote HEAD, show outlined overflow counts, follow HEAD/local/remote/tag priority, and retain readable ahead/behind counts on the selected branch. File rows open in the editor on double-click and provide reveal/path-copy actions; missing files cannot be opened or revealed.\n- Simplified Git settings and menu access by removing raw config and `.gitignore` editor shortcuts plus diagnostic repair and branch-tip recovery menu items. Common commit-message input now uses the primary text color.\n- Git graph reference rows now collapse tags first and lower-priority remote branches next when badge width is constrained, keeping local branches visible where possible. Branch and tag `+N` counters are separate; hovering either lists only that group's hidden refs. Added controls to locate the current branch and return to the top of history.\n\n- feat(terminal): add shell context menu and inline discard button (ec82461)\n- feat(git): refine graph and repository workflows (98eddd9)\n- fix(git): align file panel tests and prepare v0.0.31 (ba09b17)",
+      "commits": [
+        {
+          "sha": "ec8246148e7aabd3d439059308f8dfcd4f314ce5",
+          "subject": "feat(terminal): add shell context menu and inline discard button"
+        },
+        {
+          "sha": "98eddd961f103308b84b5d2cb2adbd13b39c30f1",
+          "subject": "feat(git): refine graph and repository workflows"
+        },
+        {
+          "sha": "ba09b17250640fda8c16609d8c616a8c29caafa9",
+          "subject": "fix(git): align file panel tests and prepare v0.0.31"
+        }
+      ]
+    },
+    {
       "version": "0.0.30",
       "date": "2026-12-03T15:11:11+08:00",
       "notes": "- Fix real-time Git status/graph synchronization (relative watcher filtering, submodule/worktree tracking, persistent polling, race guards, diffEpoch updates), prevent macOS WKWebView terminal dropped keystrokes and focus loss, fix editor rename/replace/split-pane/search bugs, and polish shell, menu, dialog, and status-bar interactions.\n\n- Show public GitHub stars in the website header and scroll light/dark demo rows in opposite directions, pausing hidden or inactive animation work.\n\n- Add the independent Tide product website with real light/dark demo screenshots, feature introductions, published release notes, mobile-safe platform selection, and Vercel deployment configuration; refresh both READMEs.\n\n- Complete Git UI regression coverage and prevent late checkout refreshes from clearing a newer Git operation's busy state.\n\n- Keep Git panels, branches and the graph in sync after terminal/agent changes, recover open files on focus, and protect dirty buffers from being overwritten by external edits.\n- Simplify stash preview actions, refresh the status-bar branch after checkout and support squashing selected commits into the first selected commit.\n- Isolate development and debug app identity and data from installed Tide.\n- Add a GitGT full-client link to Git Graph More and an About tab in Git settings.\n- Restore the status-bar Pull action and route macOS Finder “Open with Tide” file URLs through the queued file-open flow.\n- Consolidate project skills around canonical `.ai/skills` procedures, enforce thin agent wrappers, clarify verify/release boundaries, and add a skills index.\n- Retry update failures from a fresh release check so a newer package is downloaded instead of the previously failed one.\n- Add a General setting to hide the favorite-files status-bar entry; the command, list and Welcome section remain available.\n- Move the `settings.json` display from About into the configuration import/export card.\n- Show the Source Control commit identity as user icon plus name beside the remote eye, without the email.\n- Centre Quick Open file selections in Explorer with the same reveal behaviour as double-clicking a file tab.\n\n- ci: let packageManager pin pnpm for workflows (012fca8)",
