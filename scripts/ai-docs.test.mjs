@@ -21,6 +21,7 @@ import {
   readAreaMetadataFile,
   resolveAreaDocsForPaths,
   scopeMatchesPath,
+  skillWrapperIssue,
   syncGeneratedRoutes,
 } from './ai-docs-lib.mjs'
 
@@ -64,6 +65,37 @@ test('area frontmatter requires one-line summary and non-empty scope', () => {
   ]) {
     assert.ok(parseAreaMetadata(invalid).error)
   }
+})
+
+test('skill wrappers restate canonical metadata and stay thin', () => {
+  const canonical = `---
+name: verify
+description: Run the verification gate when asked.
+---
+
+# Verify
+
+Run checks.
+`
+  const wrapper = `---
+name: verify
+description: Run the verification gate when asked.
+---
+
+Read [\`.ai/skills/verify/SKILL.md\`](verify/SKILL.md) and follow it exactly.
+`
+  assert.equal(skillWrapperIssue(wrapper, canonical), null)
+  assert.match(
+    skillWrapperIssue(wrapper.replace('when asked', 'now'), canonical),
+    /description must match the canonical skill verbatim/,
+  )
+  assert.match(skillWrapperIssue(wrapper + '## Steps\n', canonical), /must not contain headings/)
+  assert.match(skillWrapperIssue(wrapper + '- run pnpm verify\n', canonical), /must not contain steps/)
+  assert.match(
+    skillWrapperIssue(wrapper + '[other](other.md)\n', canonical),
+    /must contain exactly one canonical link/,
+  )
+  assert.match(skillWrapperIssue(wrapper + 'x'.repeat(1300), canonical), /under 1200 characters/)
 })
 
 test('scope globs are repository-relative POSIX patterns', () => {

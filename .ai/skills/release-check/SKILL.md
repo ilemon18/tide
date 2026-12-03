@@ -1,6 +1,6 @@
 ---
 name: release-check
-description: Run Tide's release preflight only when the user explicitly asks for a release check / 发布前检查 / 打包前检查. Checks local Git/version state, workflows, Tauri bundle and update manifest, then runs verification, build and Rust tests. Fixes local failures but never commits, tags, pushes or publishes.
+description: Run Tide's release preflight only when the user explicitly asks for a release check / 发布前检查 / 打包前检查. Checks local Git/version state, workflows, Tauri bundle and update manifest, then runs verification, build and Rust tests. Fixes local failures but never commits, tags, pushes or publishes. Its static check does not query GitHub.
 ---
 
 # Tide release preflight
@@ -23,7 +23,7 @@ release; pushing is not a prerequisite. Run commands one at a time.
 From the repository root: `node --test scripts/release-git-state.test.mjs`, then
 `pnpm release:check [version]` (static release checks including `install.sh` syntax; use `--allow-dirty` once
 fixes dirty the tree), then `pnpm install --frozen-lockfile`, then the
-[verification gate](../release-verify/SKILL.md) — running any check `pnpm verify` skipped before it stopped —
+[verification gate](../verify/SKILL.md) — running any check `pnpm verify` skipped before it stopped —
 then `pnpm build`, then `cargo test --manifest-path src-tauri/Cargo.toml`.
 
 Fix blockers at the root; do not refactor unrelated code or weaken guards. Rerun the failed step and the full

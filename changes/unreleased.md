@@ -15,3 +15,4 @@
 - Add a GitGT full-client link to Git Graph More and an About tab in Git settings.
 
 - Restore the status-bar Pull action and route macOS Finder “Open with Tide” file URLs through the queued file-open flow.
+- Consolidate project skills around canonical `.ai/skills` procedures, enforce thin agent wrappers, clarify verify/release boundaries, and add a skills index.

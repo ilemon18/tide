@@ -8,7 +8,7 @@
  * 1. every top-level area doc has valid summary/scope/keyword metadata and at least one real match;
  * 2. the generated route table exactly matches that metadata and every area doc is routed;
  * 3. representative routing fixtures load exactly the expected docs and stay within budget;
- * 4. every skill wrapper has matching frontmatter and links to its canonical skill;
+ * 4. every skill wrapper restates canonical metadata and only links to its canonical skill;
  * 5. `CLAUDE.md` imports the root policy instead of maintaining a second copy;
  * 6. repo paths, relative links and `pnpm <script>` names still exist;
  * 7. resident context and routing bundles stay under their hard limits.
@@ -28,6 +28,7 @@ import {
   fixtureBudgetError,
   parseAreaMetadata,
   resolveAreaDocsForPaths,
+  skillWrapperIssue,
   roughTokens,
   syncGeneratedRoutes,
 } from './ai-docs-lib.mjs'
@@ -367,15 +368,11 @@ for (const file of wrapperFiles.filter((candidate) => basename(candidate) === 'S
   const expectedName = basename(dirname(file))
   if (!frontmatter) {
     fail(`${rel} is missing frontmatter`)
-  } else {
-    if (!frontmatter.name) fail(`${rel} is missing a skill name`)
-    else if (frontmatter.name !== expectedName) {
-      fail(`${rel} skill name '${frontmatter.name}' must match directory '${expectedName}'`)
-    }
-    if (!frontmatter.description) fail(`${rel} is missing a skill description`)
+  } else if (frontmatter.name && frontmatter.name !== expectedName) {
+    fail(`${rel} skill name '${frontmatter.name}' must match directory '${expectedName}'`)
   }
 
-  let hasCanonicalLink = false
+  let canonicalFile = null
   for (const raw of markdownLinkTargets(text)) {
     const token = cleanToken(raw)
     if (!token || /^[A-Za-z][A-Za-z0-9+.-]*:/.test(token)) continue
@@ -383,11 +380,18 @@ for (const file of wrapperFiles.filter((candidate) => basename(candidate) === 'S
     if (!existsSync(target) || !isFile(target)) continue
     const real = realpathSync(target)
     if (isPathInside(SKILLS_DIR, real) && basename(real) === 'SKILL.md') {
-      hasCanonicalLink = true
+      canonicalFile = real
       break
     }
   }
-  if (!hasCanonicalLink) fail(`${rel} does not link to a canonical .ai/skills/**/SKILL.md`)
+  if (!canonicalFile) {
+    fail(`${rel} does not link to a canonical .ai/skills/**/SKILL.md`)
+    continue
+  }
+  if (frontmatter) {
+    const issue = skillWrapperIssue(text, readFileSync(canonicalFile, 'utf8'))
+    if (issue) fail(`${rel}: ${issue}`)
+  }
 }
 
 if (existsSync(join(ROOT, 'CLAUDE.md'))) {

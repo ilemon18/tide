@@ -7,7 +7,7 @@ description: Run Tide's full release flow only when the user explicitly asks to 
 
 Use only when the user explicitly asks to release, publish a version or push a release (release / 发布 / 发版 /
 打包发布). This skill composes the canonical [release-check](../release-check/SKILL.md),
-[release-verify](../release-verify/SKILL.md) and [git-commit-message](../git-commit-message/SKILL.md)
+[verify](../verify/SKILL.md) and [git-commit-message](../git-commit-message/SKILL.md)
 procedures. The request authorizes the commit, tag and push below; do not ask for a second confirmation. The
 tag push triggers `.github/workflows/release.yml`; this skill never creates a GitHub Release object itself.
 
@@ -35,21 +35,14 @@ report `git pull --rebase origin main`; never auto-rebase a dirty or diverged tr
 
 ## Gate and fixes
 
-Run from the repository root, one command at a time:
-
-    node --test scripts/release-git-state.test.mjs
-    pnpm release:check <version> --allow-dirty
-    pnpm install --frozen-lockfile
-    pnpm verify
-    pnpm test:frontend
-    pnpm build
-    cargo test --manifest-path src-tauri/Cargo.toml
-
-Run `sh scripts/test-install.sh` when installer files changed and
+Run the [release-check](../release-check/SKILL.md) Gate in fix mode with `--allow-dirty` while the tree is
+dirty; it owns the command order, verification gate, build and Rust tests. Then run the targeted tests from
+the [verify](../verify/SKILL.md) Tests section, and always run `pnpm test:frontend` for this release. Run
+`sh scripts/test-install.sh` when installer files changed and
 `node --test scripts/dmg-contract.test.mjs` when DMG configuration, artwork, guards or the release workflow
-changed. `pnpm test:frontend` covers `src/` changes. Rerun a failed step after fixing it, then restart the
-whole gate. Fix root causes; never weaken a guard, delete a test, skip a step or pass `--no-verify`. If a
-failure is outside the worktree (credentials, remote state, runner capacity), stop and report it.
+changed. Rerun a failed step after fixing it, then restart the whole gate. Fix root causes; never weaken a
+guard, delete a test, skip a step or pass `--no-verify`. If a failure is outside the worktree (credentials,
+remote state, runner capacity), stop and report it.
 
 ## Changelog and one commit
 

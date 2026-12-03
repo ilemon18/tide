@@ -16,7 +16,7 @@ Write/update tests with implementation; execute only on an explicit gate request
 
 ## User-triggered gates
 
-- Verify / check / 校验 / 收尾: follow [verify](./.ai/skills/release-verify/SKILL.md) until clean;
+- Verify / check / 校验 / 收尾: follow [verify](./.ai/skills/verify/SKILL.md) until clean;
   a partial run is incomplete. Verification never produces an artifact without a build request.
 - Release check / 发布前检查 / 打包前检查: follow [release-check](./.ai/skills/release-check/SKILL.md).
   Never commit/tag/push/publish; installers require separate agreement. `pnpm release:check` needs this trigger.
@@ -32,5 +32,4 @@ guard map. Keep one source per rule; cite code owners for changing numeric limit
 - Keep feature history linear. When upstream changes exist, pull with `--rebase` before committing; avoid merge
   commits unless explicitly requested.
 - Prefer configuration to hardcoded choices; ask about unresolved decisions.
-- After UI edits follow [polish-ui-copy](./.agents/skills/polish-ui-copy/SKILL.md).
 - Before commit/release require changelog; backfill missing notes from relevant history.

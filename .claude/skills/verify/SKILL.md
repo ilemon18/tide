@@ -1,8 +1,7 @@
 ---
 name: verify
-description: Run Tide's full verification gate only when the user asks to verify, check, 校验 or 收尾. Follows the canonical project skill and never builds or runs GUI tests.
+description: Run Tide's full verification gate after the user explicitly asks to verify, check, 校验 or 收尾. Runs i18n checks, typecheck, Rust check, AI-doc links and targeted tests, fixing failures. Never build or launch the GUI.
 ---
 
-Read [`.ai/skills/release-verify/SKILL.md`](../../../.ai/skills/release-verify/SKILL.md) relative to the
-repository root and follow it exactly. It is the canonical gate; this file only makes the skill
-discoverable to Claude Code.
+Read [`.ai/skills/verify/SKILL.md`](../../../.ai/skills/verify/SKILL.md) relative to the
+repository root and follow it exactly. This file only makes the skill discoverable to this agent.

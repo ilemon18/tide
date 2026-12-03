@@ -5,16 +5,11 @@ dist-ssr
 .DS_Store
 src-tauri/target
 src-tauri/gen/schemas
-release
+/release/
 website
 site-dist
 site/.generated
 .impeccable
 
-# The release build directory stays ignored, but the release skill is tracked source.
-!/.ai/skills/release/
-!/.claude/skills/release/
-!/.codex/skills/release/
-!/.agents/skills/release
 # Local agent-tool workspace (plan scratch), not part of the project
 .zcode/

@@ -193,6 +193,11 @@ export const ROUTING_FIXTURES = Object.freeze([
     paths: ['scripts/check-ai-docs.mjs', '.github/workflows/ci.yml'],
     expected: ['checks.md'],
   },
+  {
+    name: 'Skill wrapper contract',
+    paths: ['.claude/skills/verify/SKILL.md'],
+    expected: ['checks.md'],
+  },
 ])
 
 /** Candidate order is part of the metadata search contract, including no-hit behavior. */
@@ -204,6 +209,7 @@ export const QUERY_FIXTURES = Object.freeze([
   { query: 'settings', expected: ['settings.md'] },
   { query: '诊断', expected: ['tasks.md'] },
   { query: 'Git watcher', expected: ['git.md', 'file-tree.md', 'git-extensions.md', 'git-tools.md', 'git-ui.md'] },
+  { query: 'skill', expected: ['checks.md'] },
   { query: 'quantumzebra', expected: [] },
 ])
 
@@ -286,6 +292,54 @@ export function parseAreaMetadata(text) {
   }
   // Older metadata remains readable; the repository guard requires aliases on current area docs.
   return { summary, scope }
+}
+
+/** Parse the deliberately small skill frontmatter contract. */
+function parseSkillFrontmatter(text) {
+  const match = /^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/.exec(text)
+  if (!match) return null
+  const fields = {}
+  for (const line of match[1].split(/\r?\n/)) {
+    const field = /^([A-Za-z][\w-]*):\s*(.*?)\s*$/.exec(line)
+    if (field) fields[field[1]] = field[2]
+  }
+  return { fields, body: text.slice(match[0].length) }
+}
+
+/**
+ * A wrapper only restates canonical metadata and points at the canonical skill.
+ * It must not become a second procedure or drift from the canonical description.
+ */
+export function skillWrapperIssue(wrapperText, canonicalText) {
+  const wrapper = parseSkillFrontmatter(wrapperText)
+  const canonical = parseSkillFrontmatter(canonicalText)
+  if (!wrapper) return 'missing frontmatter'
+  if (!canonical) return 'canonical skill is missing frontmatter'
+  if (!canonical.fields.name || !canonical.fields.description) {
+    return 'canonical skill frontmatter is incomplete'
+  }
+  if (!wrapper.fields.name) return 'missing a skill name'
+  if (wrapper.fields.name !== canonical.fields.name) {
+    return `skill name '${wrapper.fields.name}' must match canonical '${canonical.fields.name}'`
+  }
+  if (!wrapper.fields.description) return 'missing a skill description'
+  if (wrapper.fields.description !== canonical.fields.description) {
+    return 'skill description must match the canonical skill verbatim'
+  }
+
+  const body = wrapper.body.trim()
+  if (!body) return 'wrapper body is empty'
+  if (body.length > 1200) return 'wrapper body must stay under 1200 characters'
+  if (/\n\s*\n/.test(body)) return 'wrapper body must be one paragraph'
+  if (/^#{1,6}\s/m.test(body)) return 'wrapper body must not contain headings'
+  if (/^\s*(?:[-*]|\d+\.)\s/m.test(body)) return 'wrapper body must not contain steps'
+  if (/```/.test(body)) return 'wrapper body must not contain code blocks'
+  const links = body.match(/\]\([^)]*\)/g) ?? []
+  if (links.length !== 1) return 'wrapper body must contain exactly one canonical link'
+  if (body.split(/\r?\n/).filter((line) => line.trim()).length > 4) {
+    return 'wrapper body must stay within four lines'
+  }
+  return null
 }
 
 /**

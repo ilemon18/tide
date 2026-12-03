@@ -6,6 +6,8 @@ scope:
   - pnpm-lock.yaml
   - .ai/context.md
   - .ai/skills/**
+  - .claude/skills/**
+  - .codex/skills/**
   - AGENTS.md
   - CLAUDE.md
   - install.sh
@@ -40,7 +42,10 @@ keywords:
   - guard
   - ci
   - verify
+  - skill
+  - skills
   - 文档
+  - 技能
   - 路由
   - 校验
   - 检查
@@ -144,8 +149,9 @@ verification.
   and missing paths/links/scripts. Repeated prose warns, never deletes.
 - Hard limits: context ≤2.5KB, AGENTS+context ≤4.5KB, fixture bundle ≤24KB. Targets: bundle ≤16KB, doc ≤6KB,
   `.ai` ≤80KB. Token counts are rough bytes/4; metadata reads cap at 16KB.
-- Skill wrappers need a directory-matching name, description and canonical skill link. CLAUDE.md imports
-  AGENTS.md; preserve gate names, triggers and release behavior.
+- Skill wrappers need a directory-matching name, the canonical description verbatim and one canonical skill
+  link. They contain no procedure. `.ai/skills/README.md` is the human index. CLAUDE.md imports AGENTS.md;
+  preserve gate names, triggers and release behavior.
 - The release flow ([tide-release](./skills/tide-release/SKILL.md)) stays main-only: preflight and verification,
   one subject-only commit, the next patch tag, then an atomic push of `main` and that tag. Never force,
   move or delete tags; the tag push, not the skill, owns installers and publication.
