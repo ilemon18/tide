@@ -39,7 +39,7 @@ scope:
   - src-tauri/src/toolpath.rs
   - src-tauri/capabilities/**
   - vite.config.ts
-  - src-tauri/tauri.conf.json
+  - src-tauri/tauri*.conf.json
 keywords:
   - runtime
   - window
@@ -60,6 +60,7 @@ themes: [themes.md](./themes.md); updates: [updates.md](./updates.md).
 
 ## Windows and startup
 
+- `pnpm tauri dev` and debug app bundles use `tauri.dev.conf.json` (`Tide Dev` / `com.aitify.tide.dev`) so they have separate OS app identity and app-data directories from installed Tide. Release builds keep `tauri.conf.json` and the production identity.
 - Welcome orders Open file/folder; exact grants release on Destroyed. Recents exclude open roots;
   `RECENT_PROJECT_LIMIT` (Welcome.tsx) caps 12 cards; `.welcome-project-grid` adapts to 2/3/4 columns by pane width.
   Current status shares the heading; `openWorkspace` owns dirty consent/

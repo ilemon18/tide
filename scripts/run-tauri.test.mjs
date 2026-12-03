@@ -1,10 +1,21 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { mkdtempSync, writeFileSync, rmSync } from 'node:fs'
+import { mkdtempSync, readFileSync, writeFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { developmentVersion } from './run-tauri.mjs'
+import { developmentVersion, tauriArguments } from './run-tauri.mjs'
+
+test('isolates development and debug builds from the installed app identity', () => {
+  const production = JSON.parse(readFileSync(new URL('../src-tauri/tauri.conf.json', import.meta.url), 'utf8'))
+  const development = JSON.parse(readFileSync(new URL('../src-tauri/tauri.dev.conf.json', import.meta.url), 'utf8'))
+
+  assert.equal(development.productName, 'Tide Dev')
+  assert.notEqual(development.identifier, production.identifier)
+  assert.deepEqual(tauriArguments(['dev']), ['dev', '--config', 'src-tauri/tauri.dev.conf.json'])
+  assert.deepEqual(tauriArguments(['build', '--debug']), ['build', '--debug', '--config', 'src-tauri/tauri.dev.conf.json'])
+  assert.deepEqual(tauriArguments(['build']), ['build'])
+})
 
 test('development stamps the newest reachable version, ignoring other branches and invalid tags', () => {
   const root = mkdtempSync(join(tmpdir(), 'tide-dev-version-'))

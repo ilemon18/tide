@@ -52,7 +52,7 @@ keywords:
 | Command | Protects |
 |---|---|
 | `node --test scripts/fonts.test.mjs` | Font integrity, source/derived checksums and licenses |
-| `node --test scripts/run-tauri.test.mjs` | Dev version from reachable semantic tags, package fallback and branch isolation |
+| `node --test scripts/run-tauri.test.mjs` | Dev version from reachable semantic tags, package fallback, branch isolation and separate dev app identity |
 | `node --test scripts/release-git-state.test.mjs` | Release preflight tolerates local tracking-ref drift without fetch/push |
 | `node --test scripts/release-history.test.mjs scripts/archive-release-history.test.mjs` | Tag ranges, summary assignment, non-forced archival and concurrent-summary preservation |
 | `node --test scripts/dmg-contract.test.mjs` | DMG artwork/layout, dimensions and macOS Finder opt-in before packaging |
