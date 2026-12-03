@@ -266,18 +266,81 @@ h1 span {
   letter-spacing: 0.12em;
   padding: 0 12px;
 }
+.screenshot-wall {
+  --wall-card-width: clamp(340px, 42vw, 560px);
+  --wall-gap: 28px;
+  display: grid;
+  gap: 8px;
+}
 .shot-track {
-  display: flex;
-  gap: 26px;
+  min-width: 0;
   overflow-x: auto;
   overscroll-behavior-x: contain;
-  scroll-snap-type: x proximity;
-  padding: 20px 8px 30px;
+  padding: 24px 0 32px;
   scrollbar-width: thin;
   scrollbar-color: var(--line) transparent;
 }
+.shot-track:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+.wall-track {
+  display: flex;
+  width: max-content;
+}
+.wall-group {
+  display: flex;
+  gap: var(--wall-gap);
+  padding-inline-end: var(--wall-gap);
+}
+.screenshot-flow[data-static='false'] .shot-track {
+  overflow: hidden;
+}
+.screenshot-flow[data-ready='true'] .wall-track {
+  animation: var(--wall-animation, wall-left) var(--wall-duration) linear infinite;
+  animation-play-state: paused;
+}
+.shot-row:nth-child(even) .shot-track .wall-track {
+  --wall-animation: wall-right;
+}
+.screenshot-flow[data-running='true'] .wall-track {
+  animation-play-state: running;
+  will-change: transform;
+}
+.screenshot-flow[data-static='true'] .shot-track {
+  overflow-x: auto;
+  scroll-snap-type: x proximity;
+}
+.screenshot-flow[data-static='true'] .wall-track {
+  animation: none;
+  transform: none;
+}
+.screenshot-flow[data-static='true'] [data-wall-clone],
+.screenshot-flow[data-static='true'] [data-wall-copy] {
+  display: none;
+}
+.screenshot-flow[data-static='true'] .shot-row:nth-child(even) .shot-track [data-wall-originals] {
+  padding-inline-start: var(--wall-stagger);
+}
+@keyframes wall-left {
+  from {
+    transform: translateX(0);
+  }
+  to {
+    transform: translateX(calc(-1 * var(--wall-period)));
+  }
+}
+@keyframes wall-right {
+  from {
+    transform: translateX(calc(-1 * (var(--wall-period) + var(--wall-stagger))));
+  }
+  to {
+    transform: translateX(calc(-1 * var(--wall-stagger)));
+  }
+}
 .shot-card {
-  flex: 0 0 clamp(340px, 42vw, 550px);
+  flex: 0 0 var(--wall-card-width);
+  width: var(--wall-card-width);
   min-width: 0;
   padding: 0;
   text-align: left;
@@ -761,4 +824,20 @@ footer svg {
     transform: none !important;
     transition: none;
   }
+}
+
+.repository-stars {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-variant-numeric: tabular-nums;
+  color: var(--accent);
+}
+.repository-stars svg {
+  width: 13px;
+  height: 13px;
+}
+
+.repository-link .repository-stars svg {
+  display: inline;
 }

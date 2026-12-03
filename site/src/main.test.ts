@@ -36,7 +36,10 @@ beforeEach(() => {
           version: '1.0.0',
           publishedAt: '2026-12-03',
           notes: '- Sample release',
-          assets: { macos: asset('tide-macos.dmg'), windows: asset('tide-win.exe') },
+          assets: {
+            macos: asset('tide-macos.dmg'),
+            windows: asset('tide-win.exe'),
+          },
         },
   )
 })
@@ -88,4 +91,36 @@ it('mounts only the current enlarged screenshot and releases it on close', async
   document.querySelector<HTMLButtonElement>('[data-close]')!.click()
   expect(document.querySelectorAll('.lightbox-image img')).toHaveLength(0)
   expect(document.activeElement).toBe(origin)
+})
+
+it('reads public stars once and preserves them across appearance changes', async () => {
+  const original = read.getMockImplementation()!
+  read.mockImplementation((url: string) =>
+    url === 'https://api.github.com/repos/ilemon18/tide'
+      ? Promise.resolve({ stargazers_count: 1234 })
+      : original(url),
+  )
+  await import('./main')
+  await vi.waitFor(() =>
+    expect(document.querySelector('[data-star-count]')?.textContent).toBe('1.2K'),
+  )
+  document.querySelector<HTMLButtonElement>('[data-theme]')!.click()
+  expect(document.querySelector('[data-star-count]')?.textContent).toBe('1.2K')
+  expect(
+    read.mock.calls.filter(([url]) => url === 'https://api.github.com/repos/ilemon18/tide'),
+  ).toHaveLength(1)
+})
+
+it('keeps an unknown star count distinct from zero', async () => {
+  const original = read.getMockImplementation()!
+  read.mockImplementation((url: string) =>
+    url === 'https://api.github.com/repos/ilemon18/tide'
+      ? Promise.resolve({ stargazers_count: -1 })
+      : original(url),
+  )
+  await import('./main')
+  await vi.waitFor(() =>
+    expect(document.querySelector('.platform a')?.getAttribute('href')).toContain('tide-macos.dmg'),
+  )
+  expect(document.querySelector('[data-star-count]')?.textContent).toBe('—')
 })

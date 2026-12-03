@@ -1,5 +1,6 @@
 import './styles.css'
 import config from '../site.config.json'
+import { createScreenshotMarquee } from './marquee'
 import { en, zh } from './messages'
 import {
   defaultPlatform,
@@ -42,10 +43,15 @@ let platform = defaultPlatform(navigator.userAgent, navigator.maxTouchPoints)
 let release: Release | null = null,
   history: HistoryEntry[] = [],
   state: 'loading' | 'ready' | 'error' = 'loading'
+let stars: number | undefined
+let keyboard = false
+let marquee: ReturnType<typeof createScreenshotMarquee> | undefined
+const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)')
 let request = 0,
   currentShot = 0,
   originShot: number | null = null,
   zoomed = false
+marquee?.pause('zoom', false)
 const copy = () => (locale === 'zh-CN' ? zh : en)
 const shots = config.screenshots.flatMap((shot) => [
   { ...shot, mode: 'light', src: shot.light },
@@ -56,6 +62,9 @@ const shotLabel = (id: string) =>
 const icon = (name: string) =>
   `<svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">${
     {
+      github:
+        '<path d="M9 19c-4 1-4-2-6-2m12 5v-4a3.5 3.5 0 0 0-1-3c3.5-.4 7-1.7 7-6a5 5 0 0 0-1.5-3.5 4.6 4.6 0 0 0-.1-3.5S18 1.6 15 3a12 12 0 0 0-6 0C6 1.6 4.6 2 4.6 2a4.6 4.6 0 0 0-.1 3.5A5 5 0 0 0 3 9c0 4.3 3.5 5.6 7 6a3.5 3.5 0 0 0-1 3v4"/>',
+      star: '<path d="m12 3 2.8 5.7 6.2.9-4.5 4.4 1.1 6.2L12 17.3l-5.6 2.9 1.1-6.2L3 9.6l6.2-.9Z"/>',
       arrow: '<path d="M5 12h14m-5-5 5 5-5 5"/>',
       close: '<path d="m6 6 12 12M6 18 18 6"/>',
       external:
@@ -74,7 +83,7 @@ function downloadButton(): string {
 }
 function screenshotWall(): string {
   const c = copy()
-  return `<section id="showcase" class="showcase"><div class="section-heading"><h2>${h(c.showcase)}</h2></div>${(['light', 'dark'] as const).map((mode) => `<div class="shot-row"><span class="row-label">${h(c[mode])}</span><div class="shot-track">${shots.map((shot, index) => (shot.mode !== mode ? '' : `<button class="shot-card" data-shot="${index}" aria-label="${h(`${c.zoom}: ${shotLabel(shot.id)} · ${c[mode]}`)}"><img src="${h(shot.src)}" width="${shot.width}" height="${shot.height}" ${index ? 'loading="lazy"' : 'fetchpriority="high"'} decoding="async" alt="${h(`${shotLabel(shot.id)} · ${c[mode]}`)}"/><span>${h(shotLabel(shot.id))}${icon('external')}</span></button>`)).join('')}</div></div>`).join('')}<p class="screenshot-note">${h(c.screenshotNote)}</p></section>`
+  return `<section id="showcase" class="showcase screenshot-flow"><div class="section-heading"><h2>${h(c.showcase)}</h2></div><div class="screenshot-wall">${(['light', 'dark'] as const).map((mode) => `<div class="shot-row"><span class="row-label">${h(c[mode])}</span><div class="shot-track"><div class="wall-track"><div class="wall-group" data-wall-originals>${shots.map((shot, index) => (shot.mode !== mode ? '' : `<button class="shot-card" data-wall-original data-shot="${index}" aria-label="${h(`${c.zoom}: ${shotLabel(shot.id)} · ${c[mode]}`)}"><img src="${h(shot.src)}" width="${shot.width}" height="${shot.height}" ${index ? 'loading="lazy"' : 'fetchpriority="high"'} decoding="async" alt="${h(`${shotLabel(shot.id)} · ${c[mode]}`)}"/><span>${h(shotLabel(shot.id))}${icon('external')}</span></button>`)).join('')}</div><div class="wall-group" data-wall-copy aria-hidden="true"></div></div></div></div>`).join('')}</div><p class="screenshot-note">${h(c.screenshotNote)}</p></section>`
 }
 function downloads(): string {
   const c = copy()
@@ -117,6 +126,7 @@ function updates(): string {
   }</section>`
 }
 function render(): void {
+  marquee?.dispose()
   const c = copy()
   document.documentElement.dataset.theme = theme
   document.documentElement.lang = locale
@@ -125,12 +135,18 @@ function render(): void {
   document
     .querySelector('meta[name="theme-color"]')
     ?.setAttribute('content', theme === 'dark' ? '#182321' : '#f8faf9')
-  root.innerHTML = `<a class="skip-link" href="#content">${h(c.skip)}</a><header class="site-header"><a class="wordmark" href="#home"><img src="icon.png" alt="" width="30" height="30"/>Tide</a><nav>${['showcase', 'features', 'download', 'updates'].map((id, index) => `<a href="#${id}">${h(c.nav[index])}</a>`).join('')}</nav><div class="header-tools"><a class="repository-link" href="${repository}" aria-label="${h(c.github)}">GitHub ${icon('external')}</a><select data-locale aria-label="${h(c.language)}"><option value="zh-CN" ${locale === 'zh-CN' ? 'selected' : ''}>简体中文</option><option value="en" ${locale === 'en' ? 'selected' : ''}>English</option></select><button class="icon-button" data-theme aria-label="${h(c.theme)}">${icon(theme === 'dark' ? 'moon' : 'sun')}</button></div></header><main id="content"><section id="home" class="hero"><div class="hero-top"><div class="hero-copy"><span class="eyebrow">${h(c.eyebrow)}</span><h1>${c.hero
+  root.innerHTML = `<a class="skip-link" href="#content">${h(c.skip)}</a><header class="site-header"><a class="wordmark" href="#home"><img src="icon.png" alt="" width="30" height="30"/>Tide</a><nav>${['showcase', 'features', 'download', 'updates'].map((id, index) => `<a href="#${id}">${h(c.nav[index])}</a>`).join('')}</nav><div class="header-tools"><a class="repository-link" href="${repository}" aria-label="${h(c.github)}"> ${icon('github')}<span>GitHub</span><span class="repository-stars" title="${h(c.stars)}: ${stars ?? '—'}">${icon('star')}<span data-star-count>${stars === undefined ? '—' : new Intl.NumberFormat(locale, { notation: 'compact' }).format(stars)}</span></span></a><select data-locale aria-label="${h(c.language)}"><option value="zh-CN" ${locale === 'zh-CN' ? 'selected' : ''}>简体中文</option><option value="en" ${locale === 'en' ? 'selected' : ''}>English</option></select><button class="icon-button" data-theme aria-label="${h(c.theme)}">${icon(theme === 'dark' ? 'moon' : 'sun')}</button></div></header><main id="content"><section id="home" class="hero"><div class="hero-top"><div class="hero-copy"><span class="eyebrow">${h(c.eyebrow)}</span><h1>${c.hero
     .split('\n')
     .map((line) => `<span>${h(line)}</span>`)
     .join(
       '',
     )}</h1><p>${h(c.intro)}</p></div><div class="hero-download"><label for="platform">${h(c.platform)}</label><select id="platform" data-platform><option value="" disabled ${!platform ? 'selected' : ''}>${h(c.selectPlatform)}</option><option value="macos" ${platform === 'macos' ? 'selected' : ''}>macOS</option><option value="windows" ${platform === 'windows' ? 'selected' : ''}>Windows</option></select>${downloadButton()}<small>${release ? `${h(c.latest)} · v${h(release.version)}` : 'macOS · Windows'}</small></div></div>${screenshotWall()}</section><section id="features" class="features"><h2>${h(c.featuresTitle)}</h2>${c.features.map(([title, description], index) => `<article class="feature-row"><span class="feature-number">${String(index + 1).padStart(2, '0')}</span><h3>${h(title)}</h3><p>${h(description)}</p></article>`).join('')}</section>${downloads()}${updates()}<section class="faq"><h2>${h(c.faq)}</h2>${c.questions.map(([question, answer]) => `<details><summary>${h(question)}<span>＋</span></summary><p>${h(answer)}</p></details>`).join('')}</section></main><footer><a class="wordmark" href="#home">Tide</a><p>${h(c.footer)}</p><a href="${repository}/blob/main/LICENSE">${h(c.license)}</a><a href="https://github.com/biugle/gitgt">${h(c.related)}${icon('external')}</a></footer><div class="sr-only" role="status" data-copy-status></div><dialog class="lightbox" aria-label="${h(c.zoom)}"><div class="lightbox-bar"><span data-shot-title></span><div><button class="icon-button" data-shot-prev aria-label="${h(c.previous)}">←</button><span data-shot-count></span><button class="icon-button" data-shot-next aria-label="${h(c.next)}">→</button><button class="icon-button" data-close aria-label="${h(c.close)}">${icon('close')}</button></div></div><div class="lightbox-image"></div></dialog>`
+  marquee = createScreenshotMarquee(root.querySelector<HTMLElement>('.screenshot-flow')!, {
+    speed: config.screenshotSpeed,
+    reducedMotion,
+    isKeyboard: () => keyboard,
+  })
+  marquee.pause('zoom', zoomed)
   root.querySelector<HTMLDialogElement>('dialog')!.addEventListener('cancel', closeZoom)
   if (zoomed) {
     updateZoom()
@@ -148,6 +164,7 @@ function updateZoom(): void {
 }
 function closeZoom(): void {
   zoomed = false
+  marquee?.pause('zoom', false)
   root.querySelector<HTMLDialogElement>('dialog')?.close()
   root.querySelector('.lightbox-image')?.replaceChildren()
   if (originShot !== null)
@@ -182,6 +199,7 @@ root.addEventListener('click', (event) => {
     currentShot = Number(button.dataset.shot)
     originShot = currentShot
     zoomed = true
+    marquee?.pause('zoom', true)
     updateZoom()
     root.querySelector<HTMLDialogElement>('dialog')!.showModal()
   } else if (button.hasAttribute('data-close')) closeZoom()
@@ -256,7 +274,30 @@ scheme.addEventListener(
   },
   { signal: lifecycle.signal },
 )
-window.addEventListener('pagehide', () => lifecycle.abort(), { once: true })
+window.addEventListener(
+  'keydown',
+  () => {
+    keyboard = true
+    marquee?.keyboard()
+  },
+  { signal: lifecycle.signal },
+)
+window.addEventListener(
+  'pointerdown',
+  (event) => {
+    keyboard = false
+    marquee?.pointer(event.target)
+  },
+  { signal: lifecycle.signal },
+)
+window.addEventListener(
+  'pagehide',
+  () => {
+    lifecycle.abort()
+    marquee?.dispose()
+  },
+  { once: true },
+)
 render()
 void fetchPublic('release-history.json')
   .then((value) => {
@@ -266,3 +307,24 @@ void fetchPublic('release-history.json')
   })
   .catch(() => {})
 void loadRelease()
+
+void fetchPublic(`https://api.github.com/repos/${config.repository}`)
+  .then((value) => {
+    const count = (value as { stargazers_count?: unknown })?.stargazers_count
+    if (
+      lifecycle.signal.aborted ||
+      typeof count !== 'number' ||
+      !Number.isSafeInteger(count) ||
+      count < 0
+    )
+      return
+    stars = count
+    const element = root.querySelector<HTMLElement>('[data-star-count]')
+    if (element) {
+      element.textContent = new Intl.NumberFormat(locale, {
+        notation: 'compact',
+      }).format(count)
+      element.parentElement!.title = `${copy().stars}: ${count}`
+    }
+  })
+  .catch(() => {})

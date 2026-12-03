@@ -2,6 +2,8 @@
 
 - Fix real-time Git status/graph synchronization (relative watcher filtering, submodule/worktree tracking, persistent polling, race guards, diffEpoch updates), prevent macOS WKWebView terminal dropped keystrokes and focus loss, fix editor rename/replace/split-pane/search bugs, and polish shell, menu, dialog, and status-bar interactions.
 
+- Show public GitHub stars in the website header and scroll light/dark demo rows in opposite directions, pausing hidden or inactive animation work.
+
 - Add the independent Tide product website with real light/dark demo screenshots, feature introductions, published release notes, mobile-safe platform selection, and Vercel deployment configuration; refresh both READMEs.
 
 - Complete Git UI regression coverage and prevent late checkout refreshes from clearing a newer Git operation's busy state.

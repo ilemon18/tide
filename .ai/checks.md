@@ -67,7 +67,7 @@ keywords:
 | `pnpm docs:sync` | Deterministic route table; only the marked region is written |
 | `pnpm check:docs` | Doc tests, metadata, fixtures, budgets, index, wrappers and links |
 | `pnpm site:typecheck` | Independent website types, without desktop/native imports |
-| `pnpm site:test` | Public installer URL validation, escaped notes and mobile/manual platform selection |
+| `pnpm site:test` | Public installer URLs, escaped notes, mobile/manual selection, stars and screenshot pause/disposal |
 | `pnpm site:build` | Website assets, published-history snapshot and screenshot/runtime budgets |
 
 `pnpm check` runs frontend guards; `pnpm verify` adds Rust and doc checks. CI runs the full matrix on `v*` tag

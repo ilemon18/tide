@@ -19,7 +19,7 @@ keywords:
 # Product website
 
 The site is an independent Vite entry point with English/Chinese catalogs, system-aware appearance,
-native screenshot scrolling, ten feature groups, platform downloads, six published-history entries
+CSS screenshot scrolling, ten feature groups, platform downloads, six published-history entries
 and FAQ. Do not import desktop runtime/store/native modules. `site-dist` and `site/.generated` are
 ignored; only reviewed WebP captures belong in `site/public`. Setup and Vercel settings:
 [website.md](../docs/website.md).
@@ -37,7 +37,7 @@ Screenshot originals/profiles remain temporary and outside source. Use only the 
 app, fictional author/file/transcript data, matching light/dark scenarios and reviewed screenshots.
 README reuses the workspace pair. Budgets are owned by `site/site.config.json` (48-KiB gzip runtime,
 1-MiB screenshots). The lightbox holds one image, clears on close, preserves the source focus and
-supports previous/next/Escape. Rows use native scrolling without a frame loop or slideshow.
+supports previous/next/Escape. Rows move in opposite directions via CSS; pause on hover, focus, zoom, hidden/offscreen states. Reduced motion uses native scrolling. Dispose observers/listeners on re-render or pagehide; no JS frame loop. Speed: `screenshotSpeed` in site config. Header stars read public GitHub data once per visit; failures stay unknown, never zero.
 
 `vercel.json`: root repository, Other framework, Node 22, main-only Git deployment, frozen install,
 `site:build`, `site-dist`. Domain setup stays manual; no placeholder public origin is generated.

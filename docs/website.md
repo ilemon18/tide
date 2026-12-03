@@ -63,8 +63,15 @@ Original PNG captures and temporary profiles stay outside the repository. Only r
 belong in `site/public/screenshots/`. README uses the same workspace light/dark pair, so assets are
 not duplicated. The total screenshot budget is 1 MiB and gzip JS/CSS budget is 48 KiB. Images load
 lazily except the first capture; the screenshot viewer mounts only its current image and releases it
-on close. The rows use native scrolling, with no slideshow, frame loop, or polling timer. Motion
-respects reduced-motion preferences.
+on close. The two rows slowly scroll in opposite directions through CSS at the configured `screenshotSpeed`
+(default 24 pixels/second). Hover, keyboard focus, an open viewer, hidden pages and offscreen rows pause
+the animation. Reduced-motion preferences use static native scrolling. Clones reuse the same image
+URLs, stay out of keyboard navigation, and grow only enough to cover the viewport. Observers and listeners
+are disposed before each re-render and on pagehide; no continuous JavaScript frame loop runs.
+
+The header links to GitHub and reads its public star count once per visit, with the same bounded request
+and deadline as release data. Failure displays an unknown count rather than a fabricated zero. There is
+no polling or authentication.
 
 The isolated capture app is closed after production. Local production data is never copied into the
 demo.

@@ -17,6 +17,7 @@ export const en = {
   theme: 'Switch appearance',
   language: 'Language',
   github: 'Source on GitHub',
+  stars: 'GitHub stars',
   showcase: 'A workspace that feels like yours.',
   screenshotNote:
     'Actual Tide captures in a fictional demo repository. Names, files, and the sample agent conversation are demonstration data.',
@@ -138,6 +139,7 @@ export const zh: Copy = {
   theme: '切换外观',
   language: '语言',
   github: 'GitHub 源码',
+  stars: 'GitHub 星标数',
   showcase: '一个熟悉、顺手的工作区。',
   screenshotNote:
     '使用虚构 demo 仓库拍摄的真实 Tide 界面。名称、文件和智能体示例对话均为演示数据。',
