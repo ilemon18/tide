@@ -527,8 +527,10 @@ function checkWorkflows() {
     [/cargo test\b/, 'cargo test', 'restore the Rust test step'],
     [/src-tauri\/icons\/icon\.ico/, 'Windows icon prerequisite', 'Windows packaging requires icon.ico'],
     [/node-version:\s*22/, 'Node 22', 'match the release workflow Node version'],
-    [/\bversion:\s*10\b/, 'pnpm 10', 'match the release workflow pnpm version'],
   ])
+  const pnpmPin = String((readJson(PACKAGE_JSON) || {}).packageManager || '')
+  if (/^pnpm@10(?:\.|$)/.test(pnpmPin)) pass('pnpm 10 pinned by packageManager')
+  else fail(PACKAGE_JSON + ' must pin pnpm@10', 'pnpm/action-setup reads packageManager; omit its version input')
 
   if (/^\s+branches:\s*\[?['"]?main/m.test(ciCode)) {
     fail(WORKFLOW_CI + ' runs on main pushes',
