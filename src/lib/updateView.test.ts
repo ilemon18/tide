@@ -4,6 +4,7 @@ import type { UpdateInfo } from './update'
 const state = vi.hoisted(() => ({
   info: null as UpdateInfo | null,
   check: vi.fn(),
+  retry: vi.fn(),
   download: vi.fn(),
   install: vi.fn(),
   openPage: vi.fn(),
@@ -60,22 +61,14 @@ it('uses one explicit action for the update lifecycle', () => {
   expect(updateAction(view('ready')).kind).toBe('install')
 })
 
-it('forces a fresh check for the initial action and a retry without an asset', () => {
+it('forces a fresh check for the initial action and routes retry through its own action', () => {
   runUpdateAction('check')
   expect(state.check).toHaveBeenCalledWith(true, true)
 
-  state.check.mockClear()
   runUpdateAction('retry')
-  expect(state.check).toHaveBeenCalledWith(true, true)
-})
-
-it('keeps retry on the download step when an asset is already known', () => {
-  state.info = availableInfo
-
-  runUpdateAction('retry')
-
-  expect(state.download).toHaveBeenCalledOnce()
-  expect(state.check).not.toHaveBeenCalled()
+  expect(state.retry).toHaveBeenCalledOnce()
+  expect(state.download).not.toHaveBeenCalled()
+  expect(state.check).toHaveBeenCalledTimes(1)
 })
 
 it('routes an available update to download and keeps a missing installer on the release page', () => {

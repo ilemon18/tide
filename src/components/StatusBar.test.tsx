@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
-import { afterEach, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 
 const { state, pull } = vi.hoisted(() => ({
   state: {
@@ -17,6 +17,7 @@ const { state, pull } = vi.hoisted(() => ({
       palette: { dark: true, ui: { accent: '#4488ff' } },
       formatMode: 'off',
       tabSize: 2,
+      favoriteFilesVisible: true,
       toggleAppearance: vi.fn(),
     },
     ui: { openThemeMenu: vi.fn(), openBranchMenu: vi.fn(), setOverlay: vi.fn() },
@@ -74,6 +75,9 @@ vi.mock('./Icon', () => ({ Icon: ({ name }: { name: string }) => <span data-icon
 
 import { StatusBar } from './StatusBar'
 
+beforeEach(() => {
+  state.settings.favoriteFilesVisible = true
+})
 afterEach(() => {
   cleanup()
   vi.clearAllMocks()
@@ -83,7 +87,14 @@ it('keeps branch controls available with Source Control hidden and pulls the act
   const { container } = render(<StatusBar />)
 
   expect(container.querySelector('[data-tip="status.switchBranchTip"]')).toBeTruthy()
+  expect(screen.getByRole('button', { name: 'favorites.openTip' })).toBeTruthy()
   fireEvent.click(screen.getByRole('button', { name: 'status.pullTip' }))
 
   expect(pull).toHaveBeenCalledExactlyOnceWith('/repo')
+})
+
+it('hides the favorite files entry when the preference is off', () => {
+  state.settings.favoriteFilesVisible = false
+  render(<StatusBar />)
+  expect(screen.queryByRole('button', { name: 'favorites.openTip' })).toBeNull()
 })

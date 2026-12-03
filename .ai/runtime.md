@@ -67,8 +67,9 @@ themes: [themes.md](./themes.md); updates: [updates.md](./updates.md).
   Current status shares the heading; `openWorkspace` owns dirty consent/
   other-window focus; menus: new-window/remove.
 - Favorite files are an explicitly managed, initially empty global list in `session.json`; backend mutations
-  serialize under `SESSION_LOCK` and broadcast the full list across windows. Welcome shows eight cards; the
-  searchable list dialog and its code chunk load only when opened. `Mod+E` opens it everywhere. Removing a
+  serialize under `SESSION_LOCK` and broadcast the full list across windows. `favoriteFilesVisible` controls the
+  status-bar entry (default on); hiding it keeps the command and Welcome section available. Welcome shows eight
+  cards; the searchable list dialog and its code chunk load only when opened. `Mod+E` opens it everywhere. Removing a
   favorite leaves disk untouched; deleting is separately confirmed and accepts only a saved regular file.
   Reveal-in-folder checks that the exact canonical file remains favorited before opening its parent; it does
   not grant or switch to a workspace.

@@ -19,6 +19,7 @@ lightweightMode: false, locale: 'en', appearance: 'light', themeLight: 'tide', t
     browserEnabled: false,
     configBackupEnabled: false, configBackupFolder: '', configBackupInterval: 'daily', configBackupMode: 'dated', configBackupLastAt: 0,
     activityBarWelcomeVisible: true, activityBarGitVisible: true, activityBarStructureVisible: true,
+    favoriteFilesVisible: true,
     patch: vi.fn(), setThemeFor: vi.fn(), customProviders: [],
   })) }
 })
@@ -42,7 +43,7 @@ vi.mock('../store/update', async () => {
   const { create } = await import('zustand')
   return { useUpdate: create(() => ({
     status: 'idle', info: null, percent: 0, error: null, installedTo: '',
-    check: vi.fn(), download: vi.fn(), install: vi.fn(), openPage: vi.fn(),
+    check: vi.fn(), download: vi.fn(), install: vi.fn(), retry: vi.fn(), openPage: vi.fn(),
   })) }
 })
 vi.mock('../lib/update', () => ({
@@ -141,6 +142,15 @@ it('exposes activity bar visibility toggles under General', () => {
   }
   fireEvent.click(within(card).getByRole('button', { name: t('activity.welcomeTip') }))
   expect(useSettings.getState().patch).toHaveBeenCalledExactlyOnceWith({ activityBarWelcomeVisible: false })
+})
+
+it('exposes the favorite files status-bar switch under General', () => {
+  render(<SettingsView />)
+  const card = screen.getByRole('heading', { name: t('favorites.title') }).closest('section')!
+  const toggle = within(card).getByRole('button', { name: t('settings.favoriteFiles.visible') })
+  expect(toggle.getAttribute('aria-pressed')).toBe('true')
+  fireEvent.click(toggle)
+  expect(useSettings.getState().patch).toHaveBeenLastCalledWith({ favoriteFilesVisible: false })
 })
 
 it('exposes the Go Live switch under General', () => {
@@ -257,6 +267,14 @@ it('places configuration export above About and keeps automatic sync disabled in
   expect(screen.getByRole('switch', { name: t('config.automatic') }).getAttribute('aria-checked')).toBe('false')
   expect(screen.getByRole('button', { name: t('config.export') })).toBeTruthy()
   expect(screen.getByRole('button', { name: t('config.importFile') })).toBeTruthy()
+  const transfer = screen.getByRole('heading', { name: t('config.transfer') }).closest('section')!
+  expect(within(transfer).getByText('settings.json')).toBeTruthy()
+})
+
+it('keeps the settings file out of About', () => {
+  render(<SettingsView />)
+  selectSection('about')
+  expect(screen.queryByText('settings.json')).toBeNull()
 })
 it('shows incoming release notes from the update manifest in About', () => {
   useUpdate.setState({ info: { available: true, hasRelease: true, current: '1.0.0', latest: '9.0.0', publishedAt: '2026-11-27', notes: '- Export preferences to JSON' } as never })

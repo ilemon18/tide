@@ -115,14 +115,16 @@ export function StatusBar() {
   const gitActionDisabled = busy !== null || Boolean(status?.operation)
   return (
     <div className="flex h-[28px] shrink-0 items-center gap-3 overflow-hidden whitespace-nowrap border-t border-line-soft bg-status-bar px-2 text-xs text-muted">
-      <button
-        onClick={() => setOverlay('favorites')}
-        aria-label={favoriteFilesTip}
-        data-tip={favoriteFilesTip}
-        className="-mr-[9px] flex h-[20px] w-[20px] items-center justify-center rounded-[var(--r-row)] text-muted transition-colors duration-fast hover:bg-hover hover:text-fg"
-      >
-        <Icon name="bookmark" size={12} />
-      </button>
+      {settings.favoriteFilesVisible ? (
+        <button
+          onClick={() => setOverlay('favorites')}
+          aria-label={favoriteFilesTip}
+          data-tip={favoriteFilesTip}
+          className="-mr-[9px] flex h-[20px] w-[20px] items-center justify-center rounded-[var(--r-row)] text-muted transition-colors duration-fast hover:bg-hover hover:text-fg"
+        >
+          <Icon name="bookmark" size={12} />
+        </button>
+      ) : null}
 
       {roots.length > 0 ? (
         <button

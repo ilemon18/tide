@@ -19,7 +19,8 @@ keywords:
 
 `configBackup.ts` owns document envelopes and scheduling; `commands/config.rs` owns dialogs, bounded
 reads and atomic export/recovery writes. Settings defaults, migration and cross-window keys:
-[settings.md](./settings.md). `ConfigSettings` reuses `SettingsControls` cards, rows and toggles.
+[settings.md](./settings.md). `ConfigSettings` reuses `SettingsControls` cards, rows and toggles, and its
+transfer card names the persisted `settings.json` next to import/export.
 
 ## Compatibility and writes
 

@@ -16,3 +16,8 @@
 
 - Restore the status-bar Pull action and route macOS Finder “Open with Tide” file URLs through the queued file-open flow.
 - Consolidate project skills around canonical `.ai/skills` procedures, enforce thin agent wrappers, clarify verify/release boundaries, and add a skills index.
+- Retry update failures from a fresh release check so a newer package is downloaded instead of the previously failed one.
+- Add a General setting to hide the favorite-files status-bar entry; the command, list and Welcome section remain available.
+- Move the `settings.json` display from About into the configuration import/export card.
+- Show the Source Control commit identity as user icon plus name beside the remote eye, without the email.
+- Centre Quick Open file selections in Explorer with the same reveal behaviour as double-clicking a file tab.

@@ -38,7 +38,7 @@ import previewLimits from '../lib/gitPreviewLimits.json'
 import { normalizeGitPreview } from '../lib/gitPreview'
 import { applyMemoryProfileChange, setMemoryProfile, setGitPreviewLimits } from '../lib/memoryBudget'
 
-export const SETTINGS_SCHEMA_VERSION = 26
+export const SETTINGS_SCHEMA_VERSION = 27
 export const AGENT_COMPOSER_MIN_HEIGHT = 90
 export const AGENT_COMPOSER_MAX_HEIGHT = 480
 
@@ -98,6 +98,7 @@ export const DEFAULT_SETTINGS: Settings = {
   activityBarWelcomeVisible: true,
   activityBarGitVisible: true,
   activityBarStructureVisible: true,
+  favoriteFilesVisible: true,
   agentDefaultProvider: '',
   agentDefaultModel: '',
   agentDefaultEffort: '',
@@ -234,6 +235,7 @@ const SHARED_KEYS = [
   'activityBarWelcomeVisible',
   'activityBarGitVisible',
   'activityBarStructureVisible',
+  'favoriteFilesVisible',
   'agentDefaultProvider',
   'agentDefaultModel',
   'agentDefaultEffort',
@@ -392,7 +394,8 @@ export function migrateSettings(raw: Settings): Settings {
   const preview = normalizeGitPreview(next.gitDiffPreviewBytes, next.gitDiffPreviewLines)
   next.gitDiffPreviewBytes = preview.bytes; next.gitDiffPreviewLines = preview.lines
 if (next.gitGraphScope !== 'all' && next.gitGraphScope !== 'current') next.gitGraphScope = DEFAULT_SETTINGS.gitGraphScope
-  // v23 -> v24 adds saved custom providers; v25 -> v26 adds the agent browser window (off by default).
+  // v23 -> v24 adds saved custom providers; v25 -> v26 adds the agent browser window (off by default);
+  // v26 -> v27 adds the favorite-files status-bar entry (on by default).
   // The list is user data, so normalize rather than trust
   // it: bound the count, drop unknown CLIs and keep only absolute http(s) base URLs.
   next.customProviders = normalizeCustomProviders(raw.customProviders)
@@ -446,6 +449,7 @@ if (next.gitGraphScope !== 'all' && next.gitGraphScope !== 'current') next.gitGr
   if (typeof next.activityBarWelcomeVisible !== 'boolean') next.activityBarWelcomeVisible = true
   if (typeof next.activityBarGitVisible !== 'boolean') next.activityBarGitVisible = true
   if (typeof next.activityBarStructureVisible !== 'boolean') next.activityBarStructureVisible = true
+  if (typeof next.favoriteFilesVisible !== 'boolean') next.favoriteFilesVisible = true
   if (typeof next.autoUpdate !== 'boolean') next.autoUpdate = false
   if (typeof next.agentDefaultProvider !== 'string') next.agentDefaultProvider = ''
   if (typeof next.agentDefaultModel !== 'string') next.agentDefaultModel = ''

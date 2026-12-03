@@ -8,7 +8,7 @@ import { useFileIndex } from '../store/fileIndex'
 import { fuzzyMatch } from '../lib/fuzzy'
 import { buildCommands, type Command } from '../lib/commands'
 import { basename, dirname, joinRel } from '../lib/paths'
-import { newWindow, openFolderDialog, openWorkspace, removeRoot } from '../lib/actions'
+import { newWindow, openFolderDialog, openWorkspace, removeRoot, revealInExplorer } from '../lib/actions'
 import { Icon } from './Icon'
 import { FileIcon } from './FileIcon'
 import { SymbolGlyph } from './SymbolGlyph'
@@ -265,7 +265,9 @@ function QuickOpen() {
       })
       return
     }
-    void openFile(entry.root, entry.path)
+    void openFile(entry.root, entry.path).then(() => {
+      revealInExplorer(entry.root, entry.path, false, { center: true })
+    })
   }
   const goToLine = (line: number, col = 1) => {
     close()

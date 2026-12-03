@@ -136,6 +136,9 @@ pub struct Settings {
     pub activity_bar_git_visible: bool,
     #[serde(default = "default_true", deserialize_with = "deserialize_visibility")]
     pub activity_bar_structure_visible: bool,
+    /// Show the favorite-files entry in the status bar; on by default
+    #[serde(default = "default_true", deserialize_with = "deserialize_visibility")]
+    pub favorite_files_visible: bool,
     /// Last chosen provider / model / effort: new chats start here (empty = auto / CLI default)
     pub agent_default_provider: String,
     pub agent_default_model: String,
@@ -430,6 +433,7 @@ impl Default for Settings {
             activity_bar_welcome_visible: true,
             activity_bar_git_visible: true,
             activity_bar_structure_visible: true,
+            favorite_files_visible: true,
             agent_default_provider: String::new(),
             agent_default_model: String::new(),
             agent_default_effort: String::new(),
@@ -920,6 +924,7 @@ assert!(out.get("theme").is_none(), "a retired key must not be written back");
         assert!(settings.activity_bar_welcome_visible);
         assert!(settings.activity_bar_git_visible);
         assert!(settings.activity_bar_structure_visible);
+        assert!(settings.favorite_files_visible);
         assert!(!settings.auto_save);
         assert_eq!(settings.font_weight, 400);
         assert_eq!(settings.ui_font_weight, 400);
@@ -1131,6 +1136,24 @@ assert!(out.get("theme").is_none(), "a retired key must not be written back");
         assert!(!hidden.activity_bar_git_visible);
         let out = serde_json::to_value(hidden).unwrap();
         assert_eq!(out["activityBarGitVisible"], false);
+    }
+
+    #[test]
+    fn favorite_files_visibility_defaults_on_and_tolerates_invalid_values() {
+        let legacy: Settings = serde_json::from_str(r#"{"schemaVersion":26}"#).unwrap();
+        assert!(legacy.favorite_files_visible);
+        for invalid in [serde_json::json!(null), serde_json::json!(7), serde_json::json!("broken")] {
+            let settings: Settings = serde_json::from_value(serde_json::json!({
+                "favoriteFilesVisible": invalid,
+                "fontSize": 19,
+            }))
+            .unwrap();
+            assert!(settings.favorite_files_visible);
+            assert_eq!(settings.font_size, 19);
+        }
+        let hidden: Settings = serde_json::from_str(r#"{"favoriteFilesVisible":false}"#).unwrap();
+        assert!(!hidden.favorite_files_visible);
+        assert_eq!(serde_json::to_value(hidden).unwrap()["favoriteFilesVisible"], false);
     }
 
     #[test]

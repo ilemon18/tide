@@ -41,7 +41,9 @@ validation and limits belong to `git_ui.rs`; overrides use child-process argumen
 rewrite config. Temporary identity lives only in the window's Git store, survives project switches and
 never enters settings export or cross-window broadcasts. Default identity reads Git's effective repository
 configuration, including inherited/conditional global values; display the global identity separately.
-The identity row keeps user/text left and dropdown right; temporary identity hints explain session scope.
+The Source Control header shows a user icon plus the effective name left of the remote eye, without the email;
+clicking it opens the existing identity dialog, where project/global emails remain visible. Temporary identity
+hints explain session scope.
 
 Commit history mounts only while open, queries once per opening and releases on dismissal. Common messages
 are global settings; project recents persist as one atomic compact snapshot. `commitMessageLimits.json`

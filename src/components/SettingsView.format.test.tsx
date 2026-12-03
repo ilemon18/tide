@@ -55,7 +55,7 @@ vi.mock('../store/update', async () => {
   const { create } = await import('zustand')
   return { useUpdate: create(() => ({
     status: 'idle', info: null, percent: 0, error: null, installedTo: '',
-    check: vi.fn(), download: vi.fn(), install: vi.fn(), openPage: vi.fn(),
+    check: vi.fn(), download: vi.fn(), install: vi.fn(), retry: vi.fn(), openPage: vi.fn(),
   })) }
 })
 vi.mock('../lib/update', () => ({

@@ -186,6 +186,29 @@ describe('Activity bar visibility preferences', () => {
   })
 })
 
+describe('Favorite files visibility preference', () => {
+  it('defaults missing and malformed values on while preserving an explicit off choice', async () => {
+    const { favoriteFilesVisible: _missing, ...legacy } = DEFAULT_SETTINGS
+    vi.mocked(api.loadSettings).mockResolvedValue({ ...legacy, schemaVersion: 26 } as Settings)
+    await useSettings.getState().load()
+    expect(useSettings.getState()).toMatchObject({
+      favoriteFilesVisible: true,
+      schemaVersion: SETTINGS_SCHEMA_VERSION,
+    })
+
+    vi.mocked(api.loadSettings).mockResolvedValue({
+      ...DEFAULT_SETTINGS,
+      favoriteFilesVisible: 'broken',
+    } as unknown as Settings)
+    await useSettings.getState().load()
+    expect(useSettings.getState().favoriteFilesVisible).toBe(true)
+
+    vi.mocked(api.loadSettings).mockResolvedValue({ ...DEFAULT_SETTINGS, favoriteFilesVisible: false })
+    await useSettings.getState().load()
+    expect(useSettings.getState().favoriteFilesVisible).toBe(false)
+  })
+})
+
 describe('Go Live preference', () => {
   it('defaults on, normalizes malformed values, persists immediately and syncs off', async () => {
     expect(DEFAULT_SETTINGS.goLiveEnabled).toBe(true)

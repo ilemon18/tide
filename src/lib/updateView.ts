@@ -122,7 +122,7 @@ export function updateAction(view: UpdateView): UpdateAction {
 
 /** The step the action button currently offers. */
 export function runUpdateAction(kind: UpdateActionKind): void {
-  const { info, download, install, check, openPage } = useUpdate.getState()
+  const { download, install, check, openPage, retry } = useUpdate.getState()
   switch (kind) {
     case 'download':
       void download()
@@ -133,11 +133,9 @@ export function runUpdateAction(kind: UpdateActionKind): void {
     case 'install':
       void install()
       return
-    // A failed download retries from the asset whose URL we know; with no usable asset in hand,
-    // the only useful answer is a fresh check.
+    // Always re-check before retrying: a newer release may have replaced the asset that failed.
     case 'retry':
-      if (info?.available && info.downloadUrl) void download()
-      else void check(true, true)
+      void retry()
       return
     case 'check':
       void check(true, true)

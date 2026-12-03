@@ -44,7 +44,7 @@ vi.mock('../i18n', () => ({
 }))
 vi.mock('./Icon', () => ({ Icon: () => null }))
 vi.mock('./GitPreviewSettings', () => ({ GitPreviewSettings: () => null }))
-import { GitSettings } from './GitSettings'
+import { GitHeaderIdentity, GitSettings } from './GitSettings'
 import { openGitGT } from '../lib/gitgt'
 
 beforeEach(() => {
@@ -69,6 +69,36 @@ beforeEach(() => {
   ui.confirm.mockResolvedValue(true)
 })
 afterEach(cleanup)
+
+it('shows the commit identity in the header without the email and opens the identity dialog', async () => {
+  await act(async () => {
+    useGit.setState({ statuses: { '/repo': { isRepo: true } as never } })
+  })
+  render(<GitHeaderIdentity />)
+
+  const button = await screen.findByRole('button', { name: 'git.commitIdentity' })
+  await waitFor(() => expect(button.textContent).toContain('Project'))
+  expect(button.textContent).not.toContain('project@example.invalid')
+  expect(button.getAttribute('title')).toBe('Project')
+
+  fireEvent.click(button)
+  expect(await screen.findByRole('dialog', { name: 'git.commitIdentity' })).toBeTruthy()
+})
+
+it('shows a temporary identity by name and keeps its scope hint in the tooltip', async () => {
+  await act(async () => {
+    useGit.setState({
+      statuses: { '/repo': { isRepo: true } as never },
+      temporaryIdentity: { name: 'Temporary', email: 'temporary@example.invalid' },
+    })
+  })
+  render(<GitHeaderIdentity />)
+
+  const button = await screen.findByRole('button', { name: 'git.commitIdentity' })
+  await waitFor(() => expect(button.textContent).toContain('Temporary'))
+  expect(button.textContent).not.toContain('temporary@example.invalid')
+  expect(button.getAttribute('title')).toContain('git.temporaryIdentityHint')
+})
 
 it('reads project settings and writes only the changed project switch', async () => {
   render(<GitSettings root="/repo" onClose={vi.fn()} />)

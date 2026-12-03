@@ -48,6 +48,8 @@ type UpdateStore = {
   logPath: string
   /** Check for updates; a forced manual check bypasses the local cache and cached fallback. */
   check: (manual?: boolean, force?: boolean) => Promise<void>
+  /** Retry a failed step from a fresh check so a newly published release is downloaded instead. */
+  retry: () => Promise<void>
   /** User action: download and verify through Rust; installation stays a separate explicit action. */
   download: () => Promise<void>
   install: () => Promise<void>
@@ -140,6 +142,13 @@ export const useUpdate = create<UpdateStore>((set, get) => ({
       set({ status: manual ? 'error' : 'idle', error: message })
       if (manual) toast(message, 'error')
     }
+  },
+
+  retry: async () => {
+    // A retry is not a second attempt at the stale asset: ask for the latest release first, then
+    // download exactly what that answer returned. If the check fails, its error state stays visible.
+    await get().check(true, true)
+    if (get().status === 'available') await get().download()
   },
 
   download: async () => {

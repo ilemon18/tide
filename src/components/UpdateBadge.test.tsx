@@ -15,7 +15,7 @@ vi.mock('../store/update', async () => {
     percent: 0,
     error: null as string | null,
     installedTo: '',
-    download: vi.fn(), install: vi.fn(), check: vi.fn(), openPage: vi.fn(),
+    download: vi.fn(), install: vi.fn(), check: vi.fn(), retry: vi.fn(), openPage: vi.fn(),
   })) }
 })
 vi.mock('../i18n', async () => {
@@ -77,7 +77,8 @@ it('disables the action during installation and restores retry after failure', (
   const retry = screen.getByRole('button', { name: 'Network failed' })
   expect(retry.querySelector('span:not(.sr-only)')?.textContent).toBe('Retry')
   fireEvent.click(retry)
-  expect(useUpdate.getState().download).toHaveBeenCalledOnce()
+  expect(useUpdate.getState().retry).toHaveBeenCalledOnce()
+  expect(useUpdate.getState().download).not.toHaveBeenCalled()
 })
 
 it.each([

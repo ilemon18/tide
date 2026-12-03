@@ -43,7 +43,8 @@ share one action model. Packaging and release preflight: [checks.md](./checks.md
   skip `update-cache.json`, send `Cache-Control: no-cache`, never fall back to stale cache and write a
   successful answer back. An available installer changes the action to Download update; one click downloads
   and verifies, then leaves Install update. Installation saves the window before restarting. Checks never
-  download and manual downloads never install automatically. Failures produce a retryable error; busy states
+  download and manual downloads never install automatically. Failures produce a retryable error; Retry runs the
+  forced fresh check again and downloads the newly answered release, never the prior cached asset. Busy states
   reject duplicates; restart timeouts return to the install action with the error.
 - Title bar and Settings share labels/state. The badge shows the available action as text; missing installers
   open the release page. About shows release notes only when the checked release is newer, using manifest

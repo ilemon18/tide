@@ -65,6 +65,7 @@ import { forgetGitGraph } from './lib/gitGraphState'
 // The terminal is heavy (xterm + webgl): load on demand so the first screen does not carry it
 const TerminalPanel = lazy(() => import('./components/TerminalPanel'))
 const GitPanel = lazy(() => import('./components/GitPanel').then(({ GitPanel }) => ({ default: GitPanel })))
+const GitHeaderIdentity = lazy(() => import('./components/GitSettings').then(({ GitHeaderIdentity }) => ({ default: GitHeaderIdentity })))
 const GitHeaderSettings = lazy(() => import('./components/GitSettings').then(({ GitHeaderSettings }) => ({ default: GitHeaderSettings })))
 const GitHeaderRemote = lazy(() => import('./components/GitSettings').then(({ GitHeaderRemote }) => ({ default: GitHeaderRemote })))
 const StructurePanel = lazy(() => import('./components/StructurePanel').then(({ StructurePanel }) => ({ default: StructurePanel })))
@@ -642,10 +643,13 @@ export function App() {
                     </span>
                   )}
                   {activityView === 'git' ? (
-                    <Suspense fallback={null}>
-                      <GitHeaderRemote />
-                      <GitHeaderSettings />
-                    </Suspense>
+                    <div className="ml-auto flex min-w-0 items-center gap-0.5">
+                      <Suspense fallback={null}>
+                        <GitHeaderIdentity />
+                        <GitHeaderRemote />
+                        <GitHeaderSettings />
+                      </Suspense>
+                    </div>
                   ) : null}
                 </header>
                 <div className="flex min-h-0 flex-1 flex-col overflow-hidden">

@@ -102,6 +102,9 @@ verification.
   stale tag deletion and local tag retention after push failure. `tasks.test.ts` guards native-exit
   acknowledgement before releasing task state.
 - `gitLocale.test.ts`/`GitSettings.test.tsx` guard the independent English-default Git language selector and lazy Russian/French catalogs; settings migration tests preserve or repair stored preferences. `settings.test.ts` and native settings compatibility tests guard shared Git graph defaults and overrides. `ActivityBar.test.tsx`/`tabs.test.ts` guard graph opening and restoration of the latest ordinary project file while skipping comparison tabs.
+- Update tests guard `retry` rechecking the latest release before download; settings tests guard
+  `favoriteFilesVisible` defaults/migration and the StatusBar entry; `GitSettings.test.tsx` guards the header
+  identity display and dialog; `Overlays.test.tsx` guards Quick Open centring in Explorer.
 
 - `GitPanel.test.tsx`: range selection, staging checkboxes, skip-check feedback, whole-group operations, busy/conflict guards and
   disabled multi-file path copies. `GitDialogs`/`GitSettings` tests cover selected stash, window identity and

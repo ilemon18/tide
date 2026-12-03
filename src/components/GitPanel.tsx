@@ -394,10 +394,6 @@ const RepoSection = memo(function RepoSection({
   const pull = useGit((s) => s.pull)
   const push = useGit((s) => s.push)
   const fetch = useGit((s) => s.fetch)
-  const loadIdentity = useGit(s => s.loadIdentity)
-  const identityInfo = useGit(s => s.identities[root.id])
-  const temporaryIdentity = useGit(s => s.temporaryIdentity)
-  const identity = temporaryIdentity ?? identityInfo?.effective
   const undoLastCommit = useGit((s) => s.undoLastCommit)
   const stashChanges = useGit((s) => s.stashChanges)
   const popStash = useGit((s) => s.popStash)
@@ -414,7 +410,6 @@ const RepoSection = memo(function RepoSection({
   const [commitMenu, setCommitMenu] = useState<{ x: number; y: number } | null>(null)
   const [historyMenu, setHistoryMenu] = useState<{ x: number; y: number } | null>(null)
   const [dialog, setDialog] = useState<GitDialog | null>(null)
-  useEffect(() => { void loadIdentity(root.id) }, [loadIdentity, root.id])
   useEffect(() => {
     if (!amend || message.trim()) return
     let current = true
@@ -949,15 +944,6 @@ const RepoSection = memo(function RepoSection({
           className="flex h-6 w-6 cursor-pointer items-center justify-center rounded text-muted hover:bg-hover hover:text-fg disabled:cursor-not-allowed disabled:opacity-40"><Icon name="close" size={12} /></button>
         </div>
         </div>
-        <button type="button" aria-label={t('git.commitIdentity')} disabled={busy !== null} onClick={() => { setCommitMenu(null); setMenu(null); setFileMenu(null); setHistoryMenu(null); setDialog({ kind: 'identity', root: root.id }) }}
-          title={identity?.name ? `${identity.name} (${identity.email})${temporaryIdentity ? '\n' + t('git.temporaryIdentityHint') : ''}` : t('git.identityUnset')}
-          className="relative mt-1.5 flex w-full min-w-0 cursor-pointer items-center justify-start rounded pl-1 pr-5 py-1 text-left text-2xs text-muted hover:bg-hover hover:text-fg disabled:cursor-not-allowed disabled:opacity-40">
-          <span className="flex min-w-0 flex-1 items-center gap-1">
-            <Icon name="user" size={11} className="shrink-0" /><span className="min-w-0 truncate">{identity?.name ? `${identity.name} (${identity.email})` : t('git.identityUnset')}</span>
-            {temporaryIdentity ? <span className="shrink-0 text-accent">{t('git.temporaryIdentity')}</span> : null}
-          </span>
-          <Icon name="chevron-down" size={10} className="absolute right-1 shrink-0" />
-        </button>
         <div className="mt-1 flex items-stretch gap-px overflow-hidden rounded-[4px] bg-accent/60">
           <button
             disabled={!canSubmit}

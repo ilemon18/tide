@@ -35,6 +35,8 @@ and Rust `commands/theme.rs` own defaults, migration and writes. Configuration t
 
 - `SettingsView` renders cards, rows and steppers from `SettingsControls`. Formatting sections act on editor
   formatters, but formatting behavior is owned by [editor.md](./editor.md).
+- General owns the favorite-files status-bar visibility switch; About shows version, repository and update
+  controls, while configuration transfer names the persisted `settings.json` file.
 - Appearance controls consume `THEME_GROUPS`/`palettes` and `MONO_FONT_OPTIONS`; the palette and font contracts
   live in [themes.md](./themes.md). Configuration transfer has separate cards in
   [configuration.md](./configuration.md).
@@ -68,6 +70,8 @@ and Rust `commands/theme.rs` own defaults, migration and writes. Configuration t
 - Default font sizes are editor 14px, interface 13px and terminal 13px; saved user sizes remain untouched.
 - Schema 26 adds `browserEnabled`, the agent browser window. It defaults off: loading remote pages is a
   network surface, so it stays an explicit choice and a damaged value repairs to off ([browser.md](./browser.md)).
+- Schema 27 adds `favoriteFilesVisible`, the status-bar favorite-files entry. It defaults on; hiding the entry
+  keeps the shortcut, list and Welcome section available.
 - Tests: `settings.test.ts` covers recovery and unknown-field retention; `SettingsView.test.tsx` covers the page.
 
 Font family occupies its own row. Editor and interface sections keep size/weight/italic/preview order;

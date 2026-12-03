@@ -253,6 +253,8 @@ export type Settings = {
   activityBarWelcomeVisible: boolean
   activityBarGitVisible: boolean
   activityBarStructureVisible: boolean
+  /** Show the favorite-files entry in the status bar; default on */
+  favoriteFilesVisible: boolean
   /** Provider / model / effort new chats start with; empty = auto or the CLI default */
   agentDefaultProvider: string
   agentDefaultModel: string

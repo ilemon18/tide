@@ -110,6 +110,35 @@ it('forces a fresh check and waits for an explicit download action', async () =>
   expect(mocks.install).not.toHaveBeenCalled()
 })
 
+it('rechecks the latest release before retrying a failed download', async () => {
+  const newerInfo = {
+    ...availableInfo,
+    latest: '1.2.0',
+    assetName: 'Tide-1.2.0.exe',
+    downloadUrl: 'https://github.com/ilemon18/tide/releases/download/v1.2.0/Tide-1.2.0.exe',
+    checksum: 'newer',
+  }
+  useUpdate.setState({ status: 'error', info: availableInfo, error: 'old download failed' })
+  mocks.check.mockResolvedValue(newerInfo)
+  mocks.download.mockResolvedValue('/tmp/Tide-1.2.0.exe')
+
+  await useUpdate.getState().retry()
+
+  expect(mocks.check).toHaveBeenCalledWith(true, true)
+  expect(mocks.download).toHaveBeenCalledWith(newerInfo.downloadUrl, newerInfo.assetName, newerInfo.checksum)
+})
+
+it('does not download when a retry finds no newer release', async () => {
+  useUpdate.setState({ status: 'error', info: availableInfo, error: 'old download failed' })
+  mocks.check.mockResolvedValue({ ...availableInfo, available: false })
+
+  await useUpdate.getState().retry()
+
+  expect(mocks.check).toHaveBeenCalledWith(true, true)
+  expect(mocks.download).not.toHaveBeenCalled()
+  expect(useUpdate.getState().status).toBe('uptodate')
+})
+
 it('downloads a known update without installing until the user chooses install', async () => {
   useUpdate.setState({ status: 'available', info: availableInfo })
   mocks.download.mockResolvedValue('/tmp/Tide.exe')

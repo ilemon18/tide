@@ -248,6 +248,19 @@ export function SettingsView() {
           ))}
         </Card>
 
+        <Card title={t('favorites.title')}>
+          <Row
+            label={t('settings.favoriteFiles.visible')}
+            hint={t('settings.favoriteFiles.visibleHint')}
+          >
+            <Toggle
+              value={settings.favoriteFilesVisible}
+              onChange={(value) => set('favoriteFilesVisible', value)}
+              ariaLabel={t('settings.favoriteFiles.visible')}
+            />
+          </Row>
+        </Card>
+
         <Card title={t('settings.live.card')}>
           <Row label={t('settings.live.enabled')} hint={t('settings.live.enabledHint')}>
             <Toggle
@@ -783,9 +796,6 @@ export function SettingsView() {
               </div>
             </div>
           </div>
-          <Row label={t('settings.about.settingsFile')}>
-            <span className="text-xs text-muted">settings.json</span>
-          </Row>
           {/* The URL is not copy: it stays as-is in every language, only the label is translated */}
           <Row label={t('settings.about.repository')}>
             <button

@@ -12,6 +12,7 @@ import { Icon } from './Icon'
 import { GitEnvironmentSettings } from './GitEnvironmentSettings'
 import { GitPreviewSettings } from './GitPreviewSettings'
 import { GitGlobalSettings } from './GitGlobalSettings'
+import { GitDialogs } from './GitDialogs'
 import { reportGitError } from '../lib/gitErrors'
 import { useSettings } from '../store/settings'
 import { openGitGT } from '../lib/gitgt'
@@ -465,9 +466,43 @@ function useCurrentGitRoot() {
   const status = useGit(s => root ? s.statuses[root.id] : undefined)
   return status?.isRepo ? root : undefined
 }
+
+export function GitHeaderIdentity() {
+  const t = useT()
+  const root = useCurrentGitRoot()
+  const rootId = root?.id ?? ''
+  const info = useGit(s => (rootId ? s.identities[rootId] : undefined))
+  const temporary = useGit(s => s.temporaryIdentity)
+  const busy = useGit(s => s.busy)
+  const loadIdentity = useGit(s => s.loadIdentity)
+  const [open, setOpen] = useState(false)
+  useEffect(() => {
+    if (rootId) void loadIdentity(rootId)
+  }, [loadIdentity, rootId])
+  if (!root) return null
+  const identity = temporary ?? info?.effective
+  const label = identity?.name ?? t('git.identityUnset')
+  return (
+    <>
+      <button
+        type="button"
+        aria-label={t('git.commitIdentity')}
+        disabled={busy !== null}
+        onClick={() => setOpen(true)}
+        title={temporary ? `${label}\n${t('git.temporaryIdentityHint')}` : label}
+        className="flex h-6 min-w-0 max-w-[110px] shrink cursor-pointer items-center gap-1 rounded px-1 text-2xs text-muted hover:bg-hover hover:text-fg disabled:cursor-not-allowed disabled:opacity-40"
+      >
+        <Icon name="user" size={11} className="shrink-0" />
+        <span className="min-w-0 truncate">{label}</span>
+      </button>
+      {open ? <GitDialogs dialog={{ kind: 'identity', root: root.id }} onClose={() => setOpen(false)} /> : null}
+    </>
+  )
+}
+
 export function GitHeaderRemote() {
   const t = useT(), root = useCurrentGitRoot()
-  return <button type="button" aria-label={t('git.viewRemote')} data-tip={t('git.viewRemote')} disabled={!root} onClick={() => { if (root) void openRemoteRepository(root.id) }} className="ml-auto mr-[1px] flex h-6 w-6 shrink-0 cursor-pointer items-center justify-center rounded text-muted hover:bg-hover hover:text-fg disabled:cursor-not-allowed disabled:opacity-40"><Icon name="eye" size={13} /></button>
+  return <button type="button" aria-label={t('git.viewRemote')} data-tip={t('git.viewRemote')} disabled={!root} onClick={() => { if (root) void openRemoteRepository(root.id) }} className="mr-[1px] flex h-6 w-6 shrink-0 cursor-pointer items-center justify-center rounded text-muted hover:bg-hover hover:text-fg disabled:cursor-not-allowed disabled:opacity-40"><Icon name="eye" size={13} /></button>
 }
 
 export function GitHeaderSettings() {

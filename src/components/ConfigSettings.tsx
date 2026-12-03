@@ -48,6 +48,9 @@ export function ConfigSettings() {
       <Row label={t('config.importFile')}>
         <button type="button" className={settingsButton} disabled={busy} onClick={() => void run(async () => importDocument(await api.configImportFile()))}>{t('config.importFile')}</button>
       </Row>
+      <Row label={t('config.settingsFile')}>
+        <span className="text-xs text-muted">settings.json</span>
+      </Row>
       <div className="px-4 py-3">
         <label className="block text-sm text-fg" htmlFor="config-url">{t('config.url')}</label>
         <form className="mt-2 flex items-center gap-2" onSubmit={event => { event.preventDefault(); if (url.trim()) void run(async () => importDocument(await api.configImportUrl(url.trim()))) }}>

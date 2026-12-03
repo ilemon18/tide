@@ -44,10 +44,11 @@ Permission failures stay distinct from absence.
 - Tree and chain probes share one filter: `.DS_Store` and, when hidden files are off, dot-entries. Follow
   each file once through the followed ref; scroll only its directory row. Rust `resolve_dir_chain` and
   frontend `buildRows` resolve visible rows with local bounds.
-- `TreeReveal.center` (tab double-click) re-reveals by paging to the target, centring its label vertically and
-  horizontally and forcing layout even when selected. Keep centring through late folder-chain compaction,
-  then release on the settle timer or a user scroll/pointer/key gesture; plain reveals only scroll into view
-  when needed. A missing target falls back to the deepest loaded ancestor and reports `io.notFound`.
+- `TreeReveal.center` (tab double-click or Quick Open file selection) re-reveals by paging to the target,
+  centring its label vertically and horizontally and forcing layout even when selected. Keep centring through
+  late folder-chain compaction, then release on the settle timer or a user scroll/pointer/key gesture; plain
+  reveals only scroll into view when needed. A missing target falls back to the deepest loaded ancestor and
+  reports `io.notFound`.
 - Switched file-tab clicks request `TreeReveal.upper`: use the same paged reveal and settle lifecycle,
   selecting at one quarter of the viewport height while preserving horizontal scroll.
 - TitleBar breadcrumbs browse siblings via `BreadcrumbMenu` and `readDirectoryEntries`; directory entries
