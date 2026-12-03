@@ -297,6 +297,7 @@ export const ko: Messages = {
   'status.switchBranchTip': '브랜치 전환',
   'status.checkingOut': '전환 중…',
   'status.fetchTip': '원격 브랜치 가져오기',
+  'status.pullTip': '현재 브랜치 풀',
   'status.unsaved': '저장 안 됨 {count}개',
   'status.cursor': '{line}행, {col}열',
   'status.crlfTip': 'CRLF 줄바꿈',

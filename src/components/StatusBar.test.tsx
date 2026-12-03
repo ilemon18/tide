@@ -1,0 +1,89 @@
+// @vitest-environment jsdom
+import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { afterEach, expect, it, vi } from 'vitest'
+
+const { state, pull } = vi.hoisted(() => ({
+  state: {
+    git: {
+      statuses: {
+        '/repo': { isRepo: true, branch: 'main', ahead: 0, behind: 0, operation: null },
+      },
+      busy: null as string | null,
+    },
+    tabs: { tabs: [], activeId: null, formatActive: vi.fn(), formatting: false, cursors: {} },
+    settings: {
+      activityBarGitVisible: false,
+      appearance: 'system',
+      palette: { dark: true, ui: { accent: '#4488ff' } },
+      formatMode: 'off',
+      tabSize: 2,
+      toggleAppearance: vi.fn(),
+    },
+    ui: { openThemeMenu: vi.fn(), openBranchMenu: vi.fn(), setOverlay: vi.fn() },
+    workspace: {
+      roots: [{ id: '/repo', name: 'Repo', isGitRepo: true }],
+      activeRootId: '/repo',
+    },
+  },
+  pull: vi.fn(),
+}))
+
+vi.mock('../store/git', () => ({
+  useGit: Object.assign(
+    (select: (value: typeof state.git) => unknown) => select(state.git),
+    { getState: () => ({ pull }) },
+  ),
+}))
+vi.mock('../store/tabs', () => ({
+  useTabs: Object.assign(
+    (select: (value: typeof state.tabs) => unknown) => select(state.tabs),
+    { getState: () => ({ openGitGraph: vi.fn() }) },
+  ),
+}))
+vi.mock('../store/settings', () => ({
+  useSettings: Object.assign(
+    (select?: (value: typeof state.settings) => unknown) =>
+      select ? select(state.settings) : state.settings,
+    { getState: () => state.settings },
+  ),
+}))
+vi.mock('../store/ui', () => ({
+  useUi: (select: (value: typeof state.ui) => unknown) => select(state.ui),
+}))
+vi.mock('../store/workspace', () => ({
+  useWorkspace: (select: (value: typeof state.workspace) => unknown) => select(state.workspace),
+}))
+vi.mock('../lib/useShortcut', () => ({ useShortcutTip: (_id: string, fallback: string) => fallback }))
+vi.mock('../lib/memoryDisplay', () => ({
+  memoryMegabytes: (bytes: number) => Math.round(bytes / 1024 / 1024),
+  watchForegroundMemory: () => vi.fn(),
+}))
+vi.mock('../lib/ipc', () => ({ api: { appMemoryBytes: vi.fn().mockResolvedValue(1024) } }))
+vi.mock('../lib/formatters', () => ({
+  resolveTool: vi.fn(),
+  sourceLabel: vi.fn(),
+  toolVersionLabel: vi.fn(),
+}))
+vi.mock('../lib/prettier', () => ({ BUNDLED_PRETTIER_VERSION: '0.0.0' }))
+vi.mock('../lib/actions', () => ({ fetchRemote: vi.fn(), openSettings: vi.fn() }))
+vi.mock('../editor/languages', () => ({ languageLabel: () => 'Text' }))
+vi.mock('../theme/palettes', () => ({ themeLabel: () => 'Theme' }))
+vi.mock('../i18n', () => ({ useT: () => (key: string) => key }))
+vi.mock('./GoLive', () => ({ GoLive: () => null }))
+vi.mock('./Icon', () => ({ Icon: ({ name }: { name: string }) => <span data-icon={name} /> }))
+
+import { StatusBar } from './StatusBar'
+
+afterEach(() => {
+  cleanup()
+  vi.clearAllMocks()
+})
+
+it('keeps branch controls available with Source Control hidden and pulls the active repository', () => {
+  const { container } = render(<StatusBar />)
+
+  expect(container.querySelector('[data-tip="status.switchBranchTip"]')).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: 'status.pullTip' }))
+
+  expect(pull).toHaveBeenCalledExactlyOnceWith('/repo')
+})

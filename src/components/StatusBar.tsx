@@ -154,6 +154,15 @@ export function StatusBar() {
             ) : null}
           </button>
           <button
+            onClick={() => void useGit.getState().pull(activeRoot.id)}
+            disabled={busy !== null || Boolean(status.operation)}
+            aria-label={t('status.pullTip')}
+            data-tip={t('status.pullTip')}
+            className="flex h-[20px] w-[20px] items-center justify-center rounded-[var(--r-row)] text-muted transition-colors duration-fast hover:bg-hover hover:text-fg disabled:cursor-not-allowed disabled:opacity-40"
+          >
+            <Icon name={busy === 'pull' ? 'spinner' : 'git-pull'} size={12} className={busy === 'pull' ? 'animate-spin' : ''} />
+          </button>
+          <button
             onClick={() => void fetchRemote(activeRoot.id)}
             disabled={busy !== null || Boolean(status.operation)}
             aria-label={t('status.fetchTip')}

@@ -307,6 +307,7 @@ export const en = {
   'status.switchBranchTip': 'Switch branch',
   'status.checkingOut': 'Switching…',
   'status.fetchTip': 'Fetch remote branches',
+  'status.pullTip': 'Pull current branch',
   'status.unsaved': '{count} unsaved',
   'status.cursor': 'Ln {line}, Col {col}',
   'status.crlfTip': 'CRLF line endings',

@@ -297,6 +297,7 @@ export const ja: Messages = {
   'status.switchBranchTip': 'ブランチを切り替え',
   'status.checkingOut': '切り替え中…',
   'status.fetchTip': 'リモートブランチを取得',
+  'status.pullTip': '現在のブランチをプル',
   'status.unsaved': '未保存 {count} 件',
   'status.cursor': '{line} 行、{col} 列',
   'status.crlfTip': 'CRLF 改行',

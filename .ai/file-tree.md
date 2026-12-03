@@ -74,7 +74,8 @@ Permission failures stay distinct from absence.
   granting that folder as a workspace.
 - Dropping a directory opens that workspace; dropping files opens only the first file and never opens its
   parent directory. A file under an already-open workspace uses that root; other paths use an exact external
-  file grant.
+  file grant. Finder "Open with Tide" passes macOS file URLs through the same exact-file routing and pending
+  open queue as command-line launches; it never converts the selected file's parent into a workspace.
 
 ## Refresh contracts
 

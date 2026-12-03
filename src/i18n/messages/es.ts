@@ -297,6 +297,7 @@ export const es: Messages = {
   'status.switchBranchTip': 'Cambiar de rama',
   'status.checkingOut': 'Cambiando…',
   'status.fetchTip': 'Obtener ramas remotas',
+  'status.pullTip': 'Traer la rama actual',
   'status.unsaved': '{count} sin guardar',
   'status.cursor': 'Lín {line}, Col {col}',
   'status.crlfTip': 'Finales de línea CRLF',

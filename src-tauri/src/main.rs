@@ -291,7 +291,11 @@ fn handle_second_instance(app: &tauri::AppHandle, argv: Vec<String>) {
             }
             state.owner_window_of(Path::new(root))
         } else {
-            let windows: Vec<tauri::WebviewWindow> = app.webview_windows().into_values().collect();
+            let windows: Vec<tauri::WebviewWindow> = app
+                .webview_windows()
+                .into_values()
+                .filter(|window| !window.label().starts_with(browser::LABEL_PREFIX))
+                .collect();
             windows
                 .iter()
                 .find(|window| window.is_focused().unwrap_or(false))
@@ -663,6 +667,19 @@ fn main() {
         .build(tauri::generate_context!())
         .expect("Tide failed to start")
         .run(|app, event| match event {
+            // Finder sends file associations as URLs on macOS, not process arguments. Route them
+            // through the same per-window queue as second-instance / CLI opens so startup timing
+            // cannot lose the selected file before the frontend listener is ready.
+            #[cfg(target_os = "macos")]
+            tauri::RunEvent::Opened { urls } => {
+                let paths = commands::fs::opened_url_paths(urls);
+                if !paths.is_empty() {
+                    let args = std::iter::once("Tide".to_string())
+                        .chain(paths)
+                        .collect();
+                    handle_second_instance(app, args);
+                }
+            }
             // On exit stop the watchers first, then reap the PTY children
             tauri::RunEvent::Exit => {
                 let state = app.state::<state::AppState>();

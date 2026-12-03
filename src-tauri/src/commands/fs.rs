@@ -973,6 +973,15 @@ pub fn parse_start_args(args: impl Iterator<Item = String>) -> StartTarget {
     StartTarget { roots, file }
 }
 
+/// Convert OS file-open URLs to paths. macOS reports Finder's "Open with" action through
+/// `RunEvent::Opened`, separately from process arguments.
+pub fn opened_url_paths(urls: impl IntoIterator<Item = tauri::Url>) -> Vec<String> {
+    urls.into_iter()
+        .filter_map(|url| url.to_file_path().ok())
+        .map(|path| path.to_string_lossy().into_owned())
+        .collect()
+}
+
 /// Open from CLI / file manager: directories open as workspaces; only the first file is opened.
 #[tauri::command(async)]
 pub fn start_target(_state: State<'_, AppState>) -> AppResult<StartTarget> {
@@ -1178,6 +1187,20 @@ mod tests {
 
         assert!(target.roots.is_empty());
         assert_eq!(target.file.as_deref(), Some(file.to_string_lossy().as_ref()));
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn finder_open_urls_are_converted_to_exact_file_paths() {
+        let dir = TestDir::new();
+        let file = dir.root.join("notes with spaces.md");
+        std::fs::write(&file, "hello").unwrap();
+        let url = tauri::Url::from_file_path(&file).expect("file URL");
+
+        assert_eq!(
+            super::opened_url_paths([url]),
+            vec![file.to_string_lossy().into_owned()]
+        );
     }
 
     #[test]

@@ -297,6 +297,7 @@ export const zhTW: Messages = {
   'status.switchBranchTip': '切換分支',
   'status.checkingOut': '切換中…',
   'status.fetchTip': '取得遠端分支',
+  'status.pullTip': '拉取目前分支',
   'status.unsaved': '{count} 個未儲存',
   'status.cursor': '第 {line} 行，第 {col} 欄',
   'status.crlfTip': 'CRLF 換行',

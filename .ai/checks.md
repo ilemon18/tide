@@ -120,8 +120,9 @@ verification.
 - `memoryDisplay.test.ts` guards foreground-only process-memory polling, its 30-second interval and immediate
   sampling after focus/visibility returns.
 - `fileOpen.test.ts` guards in-project versus standalone file routing, deepest-root choice and single-file
-  drag behavior; native `parse_start_args` tests guard file-only launches, explicit directory opens and
-  first-file selection; AppState tests guard per-window queued OS file requests.
+  drag behavior; native `parse_start_args` and Finder URL tests guard file-only launches, explicit directory
+  opens and first-file selection; AppState tests guard per-window queued OS file requests.
+- `StatusBar.test.tsx` guards Pull invocation and keeps branch controls available when Source Control is hidden.
 - `AgentComposer.test.tsx`/`agentContext.test.ts`/`agent.test.ts` guard CodeMirror key precedence, `/p` Enter selection, key/button send and stop focus, Shift+Enter and caret behavior, inline paste placement, atomic removal, attachment pruning, the attachment-only send gate and prompt/copy expansion; legacy pasted attachments remain sendable.
 - `rainbowBrackets.test.ts` bounds syntax scans; `blame.test.ts` guards idle cancellation. Font/settings tests
   guard weights, oblique face integrity, migration, export and cross-window keys; limits retain code owners.
