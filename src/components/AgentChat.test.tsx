@@ -522,7 +522,7 @@ it('keeps following when message content is pressed', () => {
 it.each([
   { format: 'code block', prefix: '`', text: '```ts\nconst value = 1\n```\n\nMore', selector: 'pre code' },
   { format: 'table', prefix: '|', text: '| Name | Value |\n| --- | --- |\n| answer | 42 |\n\nMore', selector: 'table' },
-])('follows a deferred Markdown $format commit without another store update or resize notification', async ({ prefix, text, selector }) => {
+])('follows a batched Markdown $format commit and its later layout growth', async ({ prefix, text, selector }) => {
   vi.useFakeTimers()
   replyRendering.markdown = true
   const message = state.chats.chat.messages[0]
@@ -537,25 +537,26 @@ it.each([
   rerender(<AgentChat chatId="chat" />)
   flushFrames()
   expect(metrics.top).toBe(800)
-  expect(el.querySelector(selector)).toBeNull()
+  // Batched stream text renders with the store update; the typewriter deferral is gone.
+  expect(el.querySelector(selector)).toBeTruthy()
 
-  // Only the child stream renderer commits now; no parent rerender or ResizeObserver callback follows.
-  await act(async () => {
-    metrics.height = 1800
+  // Layout growth after the commit still re-follows through the resize notification alone.
+  metrics.height = 1800
+  act(() => {
+    observers.find(entry => entry.targets.includes(el))!.callback()
     vi.advanceTimersByTime(1000)
   })
-  expect(el.querySelector(selector)).toBeTruthy()
-  flushFrames()
   expect(metrics.top).toBe(1600)
   expect(screen.queryByText('agent.jumpToLatest')).toBeNull()
 
-  // Further tokens update the existing formatted text node, rather than replacing the Markdown tree.
+  // Further batches update the existing formatted text node, rather than replacing the Markdown tree.
   message.items = [{ id: 'text', type: 'text', text: text + ' output' }]
   updateOutput()
   rerender(<AgentChat chatId="chat" />)
   flushFrames()
-  await act(async () => {
-    metrics.height = 2200
+  metrics.height = 2200
+  act(() => {
+    observers.find(entry => entry.targets.includes(el))!.callback()
     vi.advanceTimersByTime(1000)
   })
   flushFrames()

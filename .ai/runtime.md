@@ -61,22 +61,22 @@ themes: [themes.md](./themes.md); updates: [updates.md](./updates.md).
 
 ## Windows and startup
 
-- On Windows, every window disables WebView2's occluded-window render pause and background timer throttling
-  through one identical `additionalBrowserArgs` string in `tauri.conf.json`, `create_window` and the browser
-  window; WebView2 shares a data directory and rejects mismatches.
+- On Windows, every window passes one identical `additionalBrowserArgs` string (`tauri.conf.json`,
+  `create_window`, browser window) to disable WebView2's occlusion render pause and background timer
+  throttling; the shared data directory rejects mismatches.
 - Dev and debug bundles use `tauri.dev.conf.json` (`Tide Dev` / `com.aitify.tide.dev`) for separate identity
   and app-data; releases use `tauri.conf.json`.
 - Welcome orders Open file/folder; exact grants release on Destroyed. Recents exclude open roots;
   `RECENT_PROJECT_LIMIT` (Welcome.tsx) caps 12 cards; `.welcome-project-grid` adapts to 2/3/4 columns by pane width.
   Current status shares the heading; `openWorkspace` owns dirty consent/
   other-window focus; menus: new-window/remove.
-- Favorite files are a global `session.json` list guarded by `SESSION_LOCK` and shared across windows;
+- Favorite files are a global `session.json` list guarded by `SESSION_LOCK` across windows;
   `favoriteFilesVisible` only hides the status-bar entry. Welcome shows eight cards; the list loads on open
-  (`Mod+E`). Removal never touches disk, deletion confirms and requires a saved regular file, and reveal
-  verifies the canonical path without granting or switching workspaces.
+  (`Mod+E`). Removal never touches disk; deletion confirms on a saved regular file; reveal verifies the
+  canonical path without switching workspaces.
 - Explorer/Search always show; hidden views retain commands. Disabling the current view opens Explorer;
-  `tasksEnabled` controls Tasks. Global toasts cap at three visible cards; their text column shrinks and
-  wraps long unbroken paths so a notification never widens the shell.
+  `tasksEnabled` controls Tasks. Toasts cap at three cards; their text column shrinks and wraps long
+  unbroken paths so a toast never widens the shell.
 - Git, Structure and Tasks panels load their UI chunks only when selected; the Git background/menu
   controllers remain app-level for configured fetch and global command handling. The shared Git store stays
   available to editor diff, blame and conflict handling. Agent chat UI mounts only for the active chat,
@@ -116,9 +116,8 @@ themes: [themes.md](./themes.md); updates: [updates.md](./updates.md).
 - v14 `shortcutOverrides` defaults to `{}`; absent means default, `[]` unbinds. Normalize damaged entries
   without resetting other settings, keep unknown ids but never execute them, and share across windows.
 - `ShortcutSettings`: searchable, read-only Alt gesture help in six locales.
-- `tree.open` (Mod+Enter) opens the focused tree selection and, like close/delete actions, ignores key repeat;
-  `context.openOrLatest` now only drives the Agent chat's jump-to-latest. Tree viewport paging lives in
-  [file-tree.md](./file-tree.md).
+- `tree.open` (Mod+Enter) opens the focused tree selection and, like close/delete, ignores key repeat;
+  `context.openOrLatest` only drives the Agent chat's jump-to-latest. Paging: [file-tree.md](./file-tree.md).
 - Quick Open defaults to Mod+P / Ctrl+G / Mod+G; line jumps use the same picker (`:line`), no default binding.
 - Favorite files use the configurable `view.favoriteFiles` command, default `Mod+E` (Ctrl+E on Windows/Linux).
 
