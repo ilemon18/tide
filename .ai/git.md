@@ -11,6 +11,8 @@ scope:
   - src/components/AgentTurnChanges*.tsx
   - src/components/DiffView.tsx
   - src/components/DiffView.test.tsx
+  - src/components/diffLines.ts
+  - src/components/diffLines.test.ts
   - src/lib/diffDraftRegistry.ts
   - src/components/diffScroll.ts
   - src/components/diffScroll.test.ts
@@ -62,10 +64,12 @@ Git store owns status/actions; Rust owns mutations, paths and processes. Small p
   GitGraph consumes this revision (plus `diffEpoch`) so terminal/agent commits, fetches and working-tree
   edits update the commit list and difference tree without requiring an open diff tab. An open BranchMenu
   force-reloads when `branchesAt` is invalidated.
-- StatusBar exposes branch switching, Fetch and Git Graph. Pull remains available in the Git panel, Graph and
-  command palette; it fetches then integrates the current branch's configured upstream using Git's effective
-  `pull.rebase` (or the saved Git preference when unset), and skips integration when the fetched branch is not
-  behind. Disable Fetch while another Git operation is active; errors use the shared Git failure dialog.
+- StatusBar exposes branch switching, a borderless Pull glyph (the `download` icon, not the circled
+  `git-pull`), Fetch and Git Graph. Pull also stays available in the Git panel, Graph and command palette; it
+  fetches then integrates the current branch's configured upstream using Git's effective `pull.rebase` (or the
+  saved Git preference when unset), and skips integration when the fetched branch is not behind. Pull and Fetch
+  share the busy spinner and are disabled while another Git operation is active; errors use the shared Git
+  failure dialog.
 - Git rows single-click into their diff; double/context-click opens the file menu with lazy metadata.
   Respect Agent/symlink rules; placeholders get no mutations.
 - Hover actions share centered 18px slots, with a 2px inset from the right edge. `Icon` owns optical glyph
@@ -114,6 +118,14 @@ Git store owns status/actions; Rust owns mutations, paths and processes. Small p
   Edits mark the diff tab dirty, so the existing unsaved-close guard applies; an explicit save writes with
   `writeFile`, bumps root `diffEpoch`, refreshes status and keeps the tab open. Staged/binary/truncated/
   over-limit diffs, deleted worktree files and an open dirty tab for the same path stay read-only.
+- Changed rows are tinted from derived tokens (`--c-diff-add` / `--c-diff-del` and their `-strong` slices), so
+  every palette keeps the same weight: added lines are one step deeper than the surface, a replaced line adds a
+  deeper intraline slice, and a deletion stays on the "before" side. The editable pane is a plain buffer, so
+  `diffLines.ts` projects the same rows into CodeMirror line/mark decorations (recomputed on doc change and
+  re-dispatched on refetch) instead of leaving the right side unmarked.
+- The header's "Open file" continues in the normal file tab at the first changed line: `firstChangeLine` maps
+  the first change row to its "after" line (a pure deletion lands on the next surviving line), and
+  `openAt(..., { caret: true, temporary: false })` places the caret without selecting text.
 - Use `git -C root`, `GIT_TERMINAL_PROMPT=0`, `GIT_OPTIONAL_LOCKS=0`, disabled editors/pager, `LC_ALL=C` and
   closed stdin. Resolve `.git` roots without `rev-parse` when possible; probes use a short poll, network uses
   the longer timeout, and checkout never uses the short deadline. Paths preserve Windows verbatim/UNC semantics; IPC: [context.md](./context.md).

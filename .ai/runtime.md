@@ -120,6 +120,9 @@ themes: [themes.md](./themes.md); updates: [updates.md](./updates.md).
 - v14 `shortcutOverrides` defaults to `{}`; absent means default, `[]` unbinds. Normalize damaged entries
   without resetting other settings, keep unknown ids but never execute them, and share across windows.
 - `ShortcutSettings`: searchable, read-only Alt gesture help in six locales.
+- `tree.open` (Mod+Enter) opens the focused tree selection and, like close/delete actions, ignores key repeat;
+  `context.openOrLatest` now only drives the Agent chat's jump-to-latest. Tree viewport paging lives in
+  [file-tree.md](./file-tree.md).
 - Quick Open defaults to Mod+P / Ctrl+G / Mod+G; line jumps use the same picker (`:line`), no default binding.
 - Favorite files use the configurable `view.favoriteFiles` command, default `Mod+E` (Ctrl+E on Windows/Linux).
 

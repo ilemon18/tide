@@ -327,6 +327,9 @@ export function EditorHost({ groupId }: { groupId: TabGroupId }) {
       view.scrollDOM.removeEventListener('scroll', onScroll)
       view.contentDOM.removeEventListener('contextmenu', onContextMenu)
       if (frame) cancelAnimationFrame(frame)
+      // A layout change that does remount the pane must still find the reader's offset: record the live
+      // scroll position before the view is destroyed.
+      if (shownIdRef.current) rememberScroll(`${groupId}:${shownIdRef.current}`, view.scrollDOM.scrollTop)
       unlinkView(view)
       setEditorView(groupId, null)
       view.destroy()

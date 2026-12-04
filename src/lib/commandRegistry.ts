@@ -77,6 +77,7 @@ export const COMMANDS: readonly CommandDefinition[] = [
   {id: 'app.cycleWindow', groupKey: 'commands.group.view', titleKey: 'shortcuts.action.app.cycleWindow', scope: 'app', defaults: ['Mod+`']},
   {id: 'editor.zoomIn', groupKey: 'commands.group.appearance', titleKey: 'shortcuts.action.editor.zoomIn', scope: 'editor', defaults: ['Mod+=', 'Mod+Shift+=']},
   {id: 'editor.zoomOut', groupKey: 'commands.group.appearance', titleKey: 'shortcuts.action.editor.zoomOut', scope: 'editor', defaults: ['Mod+-']},
+  {id: 'tree.open', groupKey: 'commands.group.project', titleKey: 'shortcuts.action.tree.open', scope: 'tree', defaults: ['Mod+enter']},
   {id: 'tree.rename', groupKey: 'commands.group.project', titleKey: 'shortcuts.action.tree.rename', scope: 'tree', defaults: ['Mod+r', 'f2']},
   {id: 'tree.delete', groupKey: 'commands.group.project', titleKey: 'shortcuts.action.tree.delete', scope: 'tree', defaults: ['Mod+backspace', 'Mod+delete', 'delete']},
   {id: 'terminal.clear', groupKey: 'commands.group.terminal', titleKey: 'shortcuts.action.terminal.clear', scope: 'terminal', defaults: ['Mod+k']},

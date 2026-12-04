@@ -93,6 +93,13 @@ it('keeps branch controls available with Source Control hidden and pulls the act
   expect(pull).toHaveBeenCalledExactlyOnceWith('/repo')
 })
 
+it('draws Pull as the borderless download glyph and keeps the same action', () => {
+  const { container } = render(<StatusBar />)
+  const pull = screen.getByRole('button', { name: 'status.pullTip' })
+  expect(pull.querySelector('[data-icon="download"]')).toBeTruthy()
+  expect(container.querySelector('[data-icon="git-pull"]')).toBeNull()
+})
+
 it('hides the favorite files entry when the preference is off', () => {
   state.settings.favoriteFilesVisible = false
   render(<StatusBar />)

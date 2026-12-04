@@ -60,9 +60,16 @@ Permission failures stay distinct from absence.
   More menu.
 - On macOS TitleBar measures `data-explorer-project-label` to align the badge/path with the project name,
   accounting for UI scale. Resize observers release on teardown; hidden Explorer uses the 84px fallback.
-- `isSymlink` comes from link metadata and all symlinks are leaves, even directory links. Single click, ⌘↓
+- `isSymlink` comes from link metadata and all symlinks are leaves, even directory links. Single click, ⌘↵
   and pane drop reject open/expand with `error.fs.symlinkUnsupported`; rename/delete/move operate on the link.
   Double-click remains the tree gesture and its second click must not repeat open/toggle or switch chats.
+- Keys while the tree has focus: plain arrows move the selection (left/right expand-collapse), Enter renames,
+  ⌘↵ opens the selected row (`tree.open`), and ⌘/Ctrl+↑↓←→ page the viewport by 90% of its height / 35% of its
+  width without moving the selection or cancelling the folder-chain idle resolution. Modifier arrows inside the
+  rename input stay with the input. `Mod+↓` still jumps to the latest message when the Agent chat owns focus.
+- Row tints are full-bleed: the absolutely positioned row is `left: 0` with `width: max-content` and
+  `min-width: 100%`, so selected/hover fills the whole pane width and a long name's full content width; the
+  former 6px inset lives in the row's left padding so labels keep their position.
 - Preserve the settled chain during scrollbar motion and resolve visible chains at idle. Anchor by stable
   root+start row identity. Only a shrinking list stays pinned to the bottom; a growing list keeps the anchor
   so expansion extends downward, then clamp after row shrink to avoid blanks.

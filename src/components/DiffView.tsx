@@ -34,6 +34,7 @@ import { selectDiffRows, type GitLineSelection } from '../lib/gitLineSelection'
 import { useUi } from '../store/ui'
 import { registerDiffDraft } from '../lib/diffDraftRegistry'
 import { Picker } from './Picker'
+import { diffChangeLinesEffect, diffChangeLinesExtension, type DiffChangeLine } from './diffLines'
 
 /**
  * Side-by-side diff view (VSCode style). Data comes from git's full-context patch (-U100000): each
@@ -47,7 +48,8 @@ import { Picker } from './Picker'
 
 type Side = { no: number; text: string } | null
 
-type Row =
+/** One parsed patch row: both sides of an aligned line, or a skipped-run marker. */
+export type Row =
   | { kind: 'context' | 'change'; left: Side; right: Side }
   | { kind: 'gap'; count: number }
 
@@ -227,6 +229,47 @@ function sideText(rows: Row[], side: 'left' | 'right'): string[] | null {
   return lines
 }
 
+/** The line the file view should reveal when opening the source from a diff: the first changed row. */
+export function firstChangeLine(rows: readonly Row[]): number {
+  for (let i = 0; i < rows.length; i += 1) {
+    const row = rows[i]
+    if (row.kind !== 'change') continue
+    if (row.right) return row.right.no
+    // A pure deletion has no row of its own on the "after" side: land on the next surviving line, else
+    // on the line above the removed block.
+    for (let j = i + 1; j < rows.length; j += 1) {
+      const next = rows[j]
+      if (next.kind !== 'gap' && next.right) return next.right.no
+    }
+    for (let j = i - 1; j >= 0; j -= 1) {
+      const prev = rows[j]
+      if (prev.kind === 'gap') continue
+      if (prev.right) return prev.right.no
+      if (prev.left) return prev.left.no
+    }
+  }
+  return 1
+}
+
+/** Added / replaced lines of the worktree file, with the intraline slice of a replaced line. */
+export function worktreeDiffLines(rows: readonly Row[]): DiffChangeLine[] {
+  const out: DiffChangeLine[] = []
+  for (const row of rows) {
+    if (row.kind !== 'change' || !row.right) continue
+    if (!row.left) {
+      out.push({ line: row.right.no, kind: 'add' })
+      continue
+    }
+    const inline = inlineDiff(row.left.text, row.right.text)
+    out.push(
+      inline
+        ? { line: row.right.no, kind: 'mod', from: inline.prefix, to: Math.max(inline.prefix, row.right.text.length - inline.suffix) }
+        : { line: row.right.no, kind: 'mod', from: 0, to: row.right.text.length },
+    )
+  }
+  return out
+}
+
 type Props = { tab: Tab }
 
 export function DiffView({ tab }: Props) {
@@ -377,6 +420,8 @@ export function DiffView({ tab }: Props) {
     [patch, maxRows],
   )
   const runs = useMemo(() => (parsed ? foldRuns(parsed.rows) : new Map<number, number>()), [parsed])
+  /** Changed rows for the editable "after" pane; a new array only when the patch itself changed. */
+  const worktreeLines = useMemo(() => worktreeDiffLines(parsed?.rows ?? []), [parsed])
   const langPath = useMemo(
     () => (patch ? (PATCH_PATH.exec(patch)?.[1] ?? tab.rel) : tab.rel),
     [patch, tab.rel],
@@ -690,7 +735,16 @@ export function DiffView({ tab }: Props) {
   useEffect(() => registerDiffDraft(tab.id, () => saveRef.current()), [tab.id])
 
   const openWorkingFile = () => {
-    const proceed = () => void useTabs.getState().openFile(tab.root, tab.rel, { temporary: false })
+    // Opening the source lands on the first change instead of line 1; caret mode keeps the line selected
+    // text-free so the next keystroke types at the change.
+    const proceed = () => void useTabs.getState().openAt(
+      tab.root,
+      tab.rel,
+      firstChangeLine(parsed?.rows ?? []),
+      1,
+      undefined,
+      { caret: true, temporary: false },
+    )
     if (!isWorktreeDirty) {
       proceed()
       return
@@ -920,6 +974,7 @@ export function DiffView({ tab }: Props) {
           {canEditWorktree && worktreeText !== null ? renderPane('right', (
             <WorktreeEditor
               tab={tab}
+              diffLines={worktreeLines}
               value={worktreeText ?? ''}
               onChange={(text) => setWorktreeText(text)}
               onSave={() => void saveWorktreeEdit()}
@@ -937,6 +992,7 @@ export function DiffView({ tab }: Props) {
 /** Full worktree text in the "after" pane: editing a whole file is clearer than editing patch lines. */
 function WorktreeEditor({
   tab,
+  diffLines,
   value,
   onChange,
   onSave,
@@ -945,6 +1001,8 @@ function WorktreeEditor({
   onScroll,
 }: {
   tab: Tab
+  /** Added / replaced worktree lines: the pane is a plain buffer, so the diff tint must be drawn here. */
+  diffLines: readonly DiffChangeLine[]
   value: string
   onChange: (text: string) => void
   onSave: () => void
@@ -960,7 +1018,9 @@ function WorktreeEditor({
   const onChangeRef = useRef(onChange)
   const onSaveRef = useRef(onSave)
   const onScrollRef = useRef(onScroll)
+  const diffLinesRef = useRef(diffLines)
   valueRef.current = value
+  diffLinesRef.current = diffLines
   onChangeRef.current = onChange
   onSaveRef.current = onSave
   onScrollRef.current = onScroll
@@ -990,10 +1050,14 @@ function WorktreeEditor({
             if (update.docChanged && !syncingRef.current) onChangeRef.current(update.state.doc.toString())
           }),
           keymap.of([{ key: 'Mod-s', run: () => { onSaveRef.current(); return true } }]),
+          diffChangeLinesExtension,
         ],
       })
       view = new EditorView({ state, parent: hostRef.current })
       viewRef.current = view
+      // The view is created after an async language load, so the first tint has to be applied here rather
+      // than by the update effect below (which already ran while the host was empty).
+      if (diffLinesRef.current.length) view.dispatch({ effects: diffChangeLinesEffect(diffLinesRef.current) })
       scrollRef.current = view.scrollDOM as HTMLDivElement
       listener = () => { if (view) onScrollRef.current(view.scrollDOM as HTMLDivElement) }
       view.scrollDOM.addEventListener('scroll', listener, { passive: true })
@@ -1011,6 +1075,13 @@ function WorktreeEditor({
     // The document is the initial seed; later edits live in the view. Recreate only when the target file changes.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tab.id, tab.root, tab.rel])
+
+  // A refetch (staging, external edit, save) replaces the patch: redraw the line tints in place.
+  useEffect(() => {
+    const view = viewRef.current
+    if (!view) return
+    view.dispatch({ effects: diffChangeLinesEffect(diffLines) })
+  }, [diffLines])
 
   // Sync external disk reloads (when the buffer is clean) into the mounted editor without stealing focus.
   useEffect(() => {
@@ -1165,7 +1236,7 @@ function DiffViewport({
 function LineNo({ no, tone }: { no: number | null; tone: Tone }) {
   const color =
     tone === 'del' ? 'text-danger/70' : tone === 'add' ? 'text-success/70' : 'text-muted/50'
-  const bg = tone === 'del' ? 'bg-danger/10' : tone === 'add' ? 'bg-success/10' : ''
+  const bg = tone === 'del' ? 'bg-diff-del' : tone === 'add' ? 'bg-diff-add' : ''
   return (
     <span
       className={`diff-line-no w-11 shrink-0 pr-2 text-right leading-[1.6] tabular-nums ${color} ${bg}`}
@@ -1238,13 +1309,13 @@ function Cell({
 }) {
   const bg =
     tone === 'add'
-      ? 'bg-success/10'
+      ? 'bg-diff-add'
       : tone === 'del'
-        ? 'bg-danger/10'
+        ? 'bg-diff-del'
         : tone === 'void'
           ? 'bg-panel-alt/40'
           : ''
-  const markBg = tone === 'add' ? 'bg-success/30' : tone === 'del' ? 'bg-danger/30' : ''
+  const markBg = tone === 'add' ? 'bg-diff-add-strong' : tone === 'del' ? 'bg-diff-del-strong' : ''
 
   if (!text) {
     return <span className={`flex-1 whitespace-pre pr-3 leading-[1.6] ${bg}`}>{' '}</span>

@@ -74,7 +74,7 @@ and reports partial completion. Push pins sources and updates selected refs atom
 
 ## Lines and blame
 
-Ctrl/Command toggle changed rows; Shift ranges skip unchanged rows and allow additive selection. Split/unified share selection. Worktree stage/discard; index unstage/discard. Rust re-reads patches; rejects stale/binary/truncated/conflict/symlink targets. Discard confirms. Index/worktree preflight separately; staged discard preserves unrelated unstaged edits, rejects overlap and rolls back index if worktree apply fails.
+Ctrl/Command toggle changed rows; Shift ranges skip unchanged rows and allow additive selection. Split/unified share selection and the shared diff tints (`bg-diff-add` / `bg-diff-del`), so previews match the DiffView pane. Worktree stage/discard; index unstage/discard. Rust re-reads patches; rejects stale/binary/truncated/conflict/symlink targets. Discard confirms. Index/worktree preflight separately; staged discard preserves unrelated unstaged edits, rejects overlap and rolls back index if worktree apply fails.
 
 Blame virtualizes editor-font text separately from UI metadata. Unborn/untracked rows are uncommitted; deleted historical files use parent. Attribution jumps to graph. 160px identity cells ellipsize; hover shows identity/SHA/subject.
 

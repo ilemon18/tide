@@ -62,6 +62,9 @@ keywords:
   same element is a cycle). Surfaces and signal colors stay at full strength.
 - Elevation tokens (`--elev-tab/-popup/-dialog`) layer a tight contact shadow with wider ambient ones
   over `--c-shadow`; keep new lifted surfaces on these tokens instead of single-layer shadows.
+- Diff fills derive from the palette: `--c-diff-add/-strong` and `--c-diff-del/-strong` mix `--c-success` /
+  `--c-danger` into `--c-bg`, exposed to Tailwind as `bg-diff-*`. Prefer these over alphas of the signal color,
+  which read unevenly across the 21 palettes.
 - Built-ins follow VS Code's bundled theme JSON, third-party themes their official VS Code extension, and
   `tide`/`eyecare` remain custom. Keep activity/title/tab/status surface tokens explicit;
   `src/theme/palettes.test.ts` pins upstream projections plus the slot/side mapping.

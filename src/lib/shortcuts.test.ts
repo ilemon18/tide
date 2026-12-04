@@ -42,6 +42,13 @@ describe.each([true, false])('shortcut ownership (mac=%s)', mac => {
   })
 })
 
+it.each([true, false])('opens the tree selection with ⌘↵ and leaves ⌘↓ to scrolling / chat (mac=%s)', mac => {
+  const resolved = resolveShortcuts({}, mac)
+  expect(resolved['tree.open']).toEqual(['Mod+enter'])
+  expect(resolved['context.openOrLatest']).toEqual(['Mod+arrowdown'])
+  expect(shortcutConflicts('tree.open', ['Mod+enter'], {}, mac)).toEqual([])
+})
+
 it('treats Ctrl and Mod as the same physical stroke only on Ctrl platforms', () => {
   expect(shortcutIdentity('Mod+g', false)).toBe(shortcutIdentity('Ctrl+g', false))
   expect(shortcutIdentity('Mod+g', true)).not.toBe(shortcutIdentity('Ctrl+g', true))

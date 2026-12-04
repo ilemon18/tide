@@ -96,28 +96,19 @@ export function EditorArea({
     setSplitRatio(useTabs.getState().splitRatio + delta / size)
   }
 
-  if (!splitOrientation) {
-    return (
-      <div ref={containerRef} className="relative flex min-h-0 flex-1 overflow-hidden">
-        <EditorPane
-          groupId="primary"
-          searchOpen={searchOpen}
-          searchFocus={searchFocus}
-          onCloseSearch={onCloseSearch}
-          showWelcome={showWelcome}
-        />
-      </div>
-    )
-  }
-
-  const primaryStyle = { flexGrow: splitRatio, flexBasis: 0 }
+  // One stable tree for both layouts: the primary pane must never leave its child slot, or React unmounts
+  // its EditorHost/EditorView and the reading position only survives as a replayed pixel offset. Changes to
+  // splitOrientation/splitRatio then resize a live view, which keeps CodeMirror's own scroll anchor.
+  const primaryStyle = splitOrientation
+    ? { flexGrow: splitRatio, flexBasis: 0 }
+    : { flexGrow: 1, flexBasis: 0 }
   const secondaryStyle = { flexGrow: 1 - splitRatio, flexBasis: 0 }
 
   return (
     <div
       ref={containerRef}
       className={`relative flex min-h-0 min-w-0 flex-1 overflow-hidden ${
-        splitOrientation === 'row' ? 'flex-row' : 'flex-col'
+        splitOrientation === 'column' ? 'flex-col' : 'flex-row'
       }`}
     >
       <div className="flex min-h-0 min-w-0 flex-col overflow-hidden" style={primaryStyle}>
@@ -129,16 +120,20 @@ export function EditorArea({
           showWelcome={showWelcome}
         />
       </div>
-      <Splitter direction={splitOrientation === 'row' ? 'v' : 'h'} onDrag={onDrag} tone="editor" />
-      <div className="flex min-h-0 min-w-0 flex-col overflow-hidden" style={secondaryStyle}>
-        <EditorPane
-          groupId="secondary"
-          searchOpen={searchOpen}
-          searchFocus={searchFocus}
-          onCloseSearch={onCloseSearch}
-          showWelcome={false}
-        />
-      </div>
+      {splitOrientation ? (
+        <>
+          <Splitter direction={splitOrientation === 'row' ? 'v' : 'h'} onDrag={onDrag} tone="editor" />
+          <div className="flex min-h-0 min-w-0 flex-col overflow-hidden" style={secondaryStyle}>
+            <EditorPane
+              groupId="secondary"
+              searchOpen={searchOpen}
+              searchFocus={searchFocus}
+              onCloseSearch={onCloseSearch}
+              showWelcome={false}
+            />
+          </div>
+        </>
+      ) : null}
     </div>
   )
 }

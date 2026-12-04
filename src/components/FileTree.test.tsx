@@ -40,6 +40,7 @@ vi.mock('./ContextMenu', () => ({ ContextMenu: ({ items }: { items: MenuItem[] }
     : <button key={index} onClick={item.onClick}>{item.label}</button>)}
 </div> }))
 import { FileTree, ExplorerHeader, ROW_H, centeredTreeLeft, centeredTreeTop } from './FileTree'
+import { runtimeCommandAvailable } from '../lib/commandRuntime'
 
 beforeEach(() => {
   vi.clearAllMocks()
@@ -231,4 +232,67 @@ it('extends a folder expansion downward instead of pinning the new bottom', asyn
   // The rows above dir stay put; the child is allowed to appear below the old viewport.
   expect(tree.scrollTop).toBe(oldMax)
   expect(tree.scrollTop).toBeLessThan((entries.length + 1) * ROW_H - 240)
+})
+
+it('pages the tree with ⌘/Ctrl arrows without moving the selection', () => {
+  const file = (name: string) => ({
+    name, path: name, isDir: false, isSymlink: false, ignored: false, size: 1, mtime: 1,
+  })
+  workspace.roots = [{
+    id: '/repo', name: 'Repo', isGitRepo: false, collapsed: false, expanded: {},
+    tree: { '': { entries: [file('a.ts'), file('b.ts')], total: 2, hasMore: false, loading: false } },
+  }]
+  const { container } = render(<FileTree />)
+  const tree = container.querySelector<HTMLElement>('.tree-pane')!
+  // jsdom has no layout: give the pane a viewport and scrollable content
+  Object.defineProperty(tree, 'clientHeight', { configurable: true, value: 240 })
+  Object.defineProperty(tree, 'scrollHeight', { configurable: true, value: 2400 })
+  Object.defineProperty(tree, 'clientWidth', { configurable: true, value: 300 })
+  Object.defineProperty(tree, 'scrollWidth', { configurable: true, value: 900 })
+  const selectedLabel = () =>
+    container.querySelector<HTMLElement>('.tree-row[data-selected="true"] [data-tree-label]')?.textContent
+
+  fireEvent.click(screen.getByText('a.ts'))
+  expect(selectedLabel()).toBe('a.ts')
+
+  fireEvent.keyDown(tree, { key: 'ArrowDown', metaKey: true })
+  expect(tree.scrollTop).toBe(Math.round(240 * 0.9))
+  fireEvent.keyDown(tree, { key: 'ArrowRight', ctrlKey: true })
+  expect(tree.scrollLeft).toBe(Math.round(300 * 0.35))
+  // The reading viewport moves; the selection stays where the user left it.
+  expect(selectedLabel()).toBe('a.ts')
+})
+
+it('leaves arrow keys inside the rename input to the input itself', () => {
+  workspace.roots[0].tree[''] = {
+    entries: [{ name: 'docs', path: 'docs', isDir: true, isSymlink: false, ignored: false, size: 0, mtime: 0 }],
+    total: 1, hasMore: false, loading: false,
+  }
+  const { container } = render(<FileTree />)
+  const tree = container.querySelector<HTMLElement>('.tree-pane')!
+  Object.defineProperty(tree, 'clientHeight', { configurable: true, value: 240 })
+  Object.defineProperty(tree, 'scrollHeight', { configurable: true, value: 2400 })
+
+  fireEvent.click(screen.getByText('docs'))
+  fireEvent.keyDown(tree, { key: 'Enter' })
+  const input = screen.getByRole('textbox')
+  input.focus()
+  fireEvent.keyDown(input, { key: 'ArrowDown', metaKey: true })
+  expect(tree.scrollTop).toBe(0)
+})
+
+it('registers tree.open for the tree and leaves the chat jump to the agent', () => {
+  const file = (name: string) => ({
+    name, path: name, isDir: false, isSymlink: false, ignored: false, size: 1, mtime: 1,
+  })
+  workspace.roots = [{
+    id: '/repo', name: 'Repo', isGitRepo: false, collapsed: false, expanded: {},
+    tree: { '': { entries: [file('a.ts')], total: 1, hasMore: false, loading: false } },
+  }]
+  const { container } = render(<FileTree />)
+  const tree = container.querySelector<HTMLElement>('.tree-pane')!
+  fireEvent.click(screen.getByText('a.ts'))
+  tree.focus()
+  expect(runtimeCommandAvailable('tree.open')).toBe(true)
+  expect(runtimeCommandAvailable('context.openOrLatest')).toBe(false)
 })

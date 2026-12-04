@@ -307,6 +307,10 @@
 
   /* Derived semantic colors: computed from the current palette, so all 21 themes inherit without per-theme tuning */
   --color-row-selected: var(--c-row-selected);
+  --color-diff-add: var(--c-diff-add);
+  --color-diff-add-strong: var(--c-diff-add-strong);
+  --color-diff-del: var(--c-diff-del);
+  --color-diff-del-strong: var(--c-diff-del-strong);
   --color-row-selected-inactive: var(--c-row-selected-inactive);
   --color-tab-edge: var(--c-tab-active-border);
   --color-line-soft: var(--c-border-soft);
@@ -433,6 +437,12 @@
   --c-hover-strong: color-mix(in srgb, var(--c-fg) 10%, transparent);
   /* Solid equivalent of row hover: the explorer's hover overlay needs an opaque fill for gradients, so it must match the row background */
   --c-row-hover-solid: color-mix(in srgb, var(--c-fg) 6%, var(--c-panel));
+  /* Diff row tints: success/danger mixed into the surface, so all palettes read the same weight and the
+     added / deleted lines stay visible without becoming heavy blocks of color */
+  --c-diff-add: color-mix(in srgb, var(--c-success) 13%, var(--c-bg));
+  --c-diff-add-strong: color-mix(in srgb, var(--c-success) 28%, var(--c-bg));
+  --c-diff-del: color-mix(in srgb, var(--c-danger) 13%, var(--c-bg));
+  --c-diff-del-strong: color-mix(in srgb, var(--c-danger) 28%, var(--c-bg));
   /* Selected: light accent tint; falls back to neutral when the window loses focus */
   --c-row-selected: color-mix(in srgb, var(--c-accent) 18%, var(--c-panel));
   --c-row-selected-inactive: color-mix(in srgb, var(--c-fg) 9%, var(--c-panel));
@@ -678,6 +688,18 @@
   .cm-diff-gutter-hit:hover .cm-diff-mark {
     width: 5px;
     opacity: 1;
+  }
+
+  /* Diff tints inside an editable pane (the "after" side of an unstaged diff): the whole changed line gets
+     the same tint as the read-only panes, and the intraline slice is deepened like the inline marks there. */
+  .cm-diff-line-add,
+  .cm-diff-line-mod {
+    background-color: var(--c-diff-add);
+  }
+
+  .cm-diff-slice {
+    background-color: var(--c-diff-add-strong);
+    border-radius: 2px;
   }
 
   /* Tab strip: the horizontal scrollbar shouldn't take content height or cover the tab bottoms */

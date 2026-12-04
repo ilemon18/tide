@@ -171,7 +171,7 @@ export function StatusBar() {
             data-tip={t('status.pullTip')}
             className="flex h-[20px] w-[20px] items-center justify-center rounded-[var(--r-row)] text-muted transition-colors duration-fast hover:bg-hover hover:text-fg aria-disabled:cursor-not-allowed aria-disabled:opacity-40 aria-disabled:hover:bg-transparent aria-disabled:hover:text-muted"
           >
-            <Icon name={busy === 'pull' ? 'spinner' : 'git-pull'} size={12} className={busy === 'pull' ? 'animate-spin' : ''} />
+            <Icon name={busy === 'pull' ? 'spinner' : 'download'} size={12} className={busy === 'pull' ? 'animate-spin' : ''} />
           </button>
           <button
             type="button"

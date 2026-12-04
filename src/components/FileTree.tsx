@@ -772,7 +772,7 @@ export function FileTree() {
           if (row?.kind === 'node') return deleteEntryFlow(row.root, row.rel)
         },
       },
-      'context.openOrLatest': {
+      'tree.open': {
         available: () =>
           available() && Boolean(containerRef.current?.contains(document.activeElement)),
         run: () => {
@@ -784,9 +784,30 @@ export function FileTree() {
   }, [])
 
   const onKeyDown = (e: React.KeyboardEvent) => {
+    // The rename input owns its own keys; arrow keys there must not move or scroll the tree.
+    if ((e.target as HTMLElement).closest('input, textarea')) return
     cancelPendingCenter()
     const index = rows.findIndex((r) => r.key === selected)
     const row = index >= 0 ? rows[index] : null
+
+    // ⌘/Ctrl + arrows page the viewport without touching the selection; assignment (not scrollBy) keeps
+    // repeated presses immediate and lets the folder-chain idle resolution follow the native scroll event.
+    if ((e.metaKey || e.ctrlKey) && /^Arrow(Up|Down|Left|Right)$/.test(e.key)) {
+      e.preventDefault()
+      const el = containerRef.current
+      if (!el) return
+      const pageY = Math.max(ROW_H, Math.round(el.clientHeight * 0.9))
+      const pageX = Math.max(ROW_H, Math.round(el.clientWidth * 0.35))
+      const maxY = Math.max(0, el.scrollHeight - el.clientHeight)
+      const maxX = Math.max(0, el.scrollWidth - el.clientWidth)
+      if (e.key === 'ArrowDown') el.scrollTop = Math.min(maxY, el.scrollTop + pageY)
+      else if (e.key === 'ArrowUp') el.scrollTop = Math.max(0, el.scrollTop - pageY)
+      else if (e.key === 'ArrowRight') el.scrollLeft = Math.min(maxX, el.scrollLeft + pageX)
+      else el.scrollLeft = Math.max(0, el.scrollLeft - pageX)
+      syncScrollTop(el.scrollTop, true)
+      markScrolling()
+      return
+    }
 
     if (e.key === 'ArrowDown') {
       e.preventDefault()
@@ -833,7 +854,7 @@ export function FileTree() {
       return
     }
     // Enter follows Finder: it renames the selection (whole name selected),
-    // while opening is left to ⌘↓, single click and double click.
+    // while opening is left to ⌘↵ (tree.open), single click and double click.
     if (e.key === 'Enter' && row) {
       e.preventDefault()
       if (row.kind === 'node') setRenaming({ root: row.root, rel: row.rel })
@@ -892,7 +913,9 @@ export function FileTree() {
             const baseName = row.kind === 'node' ? basename(row.rel) : row.label
 
             const isOpen = row.kind === 'node' && row.isDir && Boolean(roots.find((r) => r.id === row.root)?.expanded[row.rel])
-            const paddingLeft = 4 + (row.kind === 'more' ? row.depth + 1 : row.depth) * INDENT + 12
+            // 6px of the old horizontal inset moved into the padding: the row itself now spans the full
+            // X axis while the indentation and label keep their previous position.
+            const paddingLeft = 6 + 4 + (row.kind === 'more' ? row.depth + 1 : row.depth) * INDENT + 12
 
             return (
               <div
@@ -900,10 +923,11 @@ export function FileTree() {
                 style={{
                   position: 'absolute',
                   top,
-                  left: 6,
-                  // No right / width: width follows content (narrow rows fill the space, long names extend)
-                  // so the x scrollbar only appears when it truly does not fit
-                  minWidth: 'calc(100% - 12px)',
+                  // Full-bleed selection: short rows fill the viewport, long names extend the content width,
+                  // so the tint covers the whole X axis even while horizontally scrolled.
+                  left: 0,
+                  width: 'max-content',
+                  minWidth: '100%',
                   height: ROW_H,
                   paddingLeft,
                 }}

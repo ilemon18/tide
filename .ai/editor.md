@@ -8,6 +8,7 @@ scope:
   - src/store/diffMarks.test.ts
   - src/components/EditorHost.tsx
   - src/components/EditorArea.tsx
+  - src/components/EditorArea.test.tsx
   - src/components/TabBar.tsx
   - src/components/TabBar.test.tsx
   - src/components/SearchBar*
@@ -78,6 +79,10 @@ excludes it.
 - Running Agent tabs block every close path; the tab store enforces the same guard for non-UI callers.
   Restore can replace a blank Agent tab through `tabs.replaceChatTab`, preserving pane, order and pinning.
   Chats persist: [agent](./agent.md).
+- `EditorArea` keeps one stable subtree: the primary pane always sits in the same wrapper and the splitter /
+  secondary pane are only added after it. Opening or collapsing a split (including a new Agent chat, or the
+  Git graph's unsplit) must resize a live EditorView, never remount it; CodeMirror then keeps its scroll
+  anchor. Teardown still records the live offset in `scrollMemory` as a fallback.
 
 ## CodeMirror
 

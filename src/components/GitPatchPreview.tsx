@@ -36,7 +36,7 @@ export function GitPatchPreview({ patch, split = false, onSelection, skipped = f
   const cell = (index: number, side: 'old' | 'new') => {
     const row = rows[index]; const old = side === 'old'
     const text = old ? row.oldText : row.newText, line = old ? row.oldLine : row.newLine
-    const tone = row.changed ? old ? 'bg-danger/10 text-danger' : 'bg-success/10 text-success' : 'text-fg/90'
+    const tone = row.changed ? old ? 'bg-diff-del text-danger' : 'bg-diff-add text-success' : 'text-fg/90'
     return <div className={`flex min-w-0 flex-1 ${selected.has(index) ? 'bg-row-selected text-fg' : text === null ? 'bg-panel-alt/40' : tone}`}>
       <span className="w-12 shrink-0 select-none pr-2 text-right text-muted/65">{line ?? ''}</span>
       <span className="whitespace-pre pr-4">{text ?? ''}</span>
@@ -55,9 +55,9 @@ export function GitPatchPreview({ patch, split = false, onSelection, skipped = f
             {row.header ? <span className="w-full select-none bg-panel-alt/60 px-3 text-muted">{row.header}</span>
               : split ? <>{cell(index, 'old')}<div className="w-px shrink-0 bg-line" />{cell(index, 'new')}</>
                 : <div className={`w-full ${selected.has(index) ? 'bg-row-selected text-fg' : ''}`}>
-                    {row.changed && row.oldText !== null ? <div className={`flex ${selected.has(index) ? '' : 'bg-danger/10 text-danger'}`}>
+                    {row.changed && row.oldText !== null ? <div className={`flex ${selected.has(index) ? '' : 'bg-diff-del text-danger'}`}>
                       <span className="w-10 shrink-0 select-none pr-1 text-right text-muted/65">{row.oldLine}</span><span className="w-10 shrink-0" /><span className="w-5 select-none">−</span><span className="whitespace-pre pr-4">{row.oldText}</span></div> : null}
-                    {row.newText !== null ? <div className={`flex ${row.changed && !selected.has(index) ? 'bg-success/10 text-success' : 'text-fg/90'}`}>
+                    {row.newText !== null ? <div className={`flex ${row.changed && !selected.has(index) ? 'bg-diff-add text-success' : 'text-fg/90'}`}>
                       <span className="w-10 shrink-0 select-none pr-1 text-right text-muted/65">{row.changed ? '' : row.oldLine}</span><span className="w-10 shrink-0 select-none pr-1 text-right text-muted/65">{row.newLine}</span><span className="w-5 select-none">{row.changed ? '+' : ' '}</span><span className="whitespace-pre pr-4">{row.newText}</span></div> : null}
                   </div>}
           </div> })}

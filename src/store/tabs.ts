@@ -349,7 +349,19 @@ type TabsStore = {
   applyRestoredMeta: (id: string, meta: RestoredMeta) => void
   /** ⌥Z / command palette: flip this file's word wrap (full-tier files only) */
   toggleWordWrap: (id?: string) => void
-  openAt: (root: string, rel: string, line: number, col: number, length?: number) => Promise<void>
+  /**
+   * Open a file and reveal a position in it. `length` selects the matched text (search hits); `options.caret`
+   * only places the caret and centers the line (jump-to-line, opening the source from a diff).
+   * `options.temporary: false` keeps the tab permanent, as an explicit open from a diff expects.
+   */
+  openAt: (
+    root: string,
+    rel: string,
+    line: number,
+    col: number,
+    length?: number,
+    options?: { caret?: boolean; temporary?: boolean },
+  ) => Promise<void>
   openDiff: (root: string, rel: string, staged: boolean) => Promise<void>
   /**
    * The viewed diff turned empty (file added / committed / unstaged): replace that diff tab with the
@@ -1467,10 +1479,19 @@ export const useTabs = create<TabsStore>((set, get) => ({
     applyWordWrap(tabId, next)
   },
 
-  openAt: async (root, rel, line, col, length) => {
-    await get().openFile(root, rel)
+  openAt: async (root, rel, line, col, length, options) => {
+    await get().openFile(root, rel, options?.temporary === false ? { temporary: false } : undefined)
     const id = fileTabId(root, rel)
-    set({ reveal: { tabId: id, line, col, length, nonce: Date.now() } })
+    set({
+      reveal: {
+        tabId: id,
+        line,
+        col,
+        length,
+        ...(options?.caret ? { caret: true } : {}),
+        nonce: Date.now(),
+      },
+    })
   },
 
   openDiff: async (root, rel, staged) => {

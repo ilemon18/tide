@@ -5,7 +5,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { Tab } from '../store/tabs'
 import { EditorView } from '@codemirror/view'
 
-const { gitDiffFull, readFile, writeFile, tabState, switchDiffToFile, setState, openFile, refresh, toast, confirm, confirmUnsaved, checkDiskChanged } = vi.hoisted(() => ({
+const { gitDiffFull, readFile, writeFile, tabState, switchDiffToFile, setState, openFile, openAt, refresh, toast, confirm, confirmUnsaved, checkDiskChanged } = vi.hoisted(() => ({
   gitDiffFull: vi.fn(),
   readFile: vi.fn(),
   writeFile: vi.fn(),
@@ -13,6 +13,7 @@ const { gitDiffFull, readFile, writeFile, tabState, switchDiffToFile, setState, 
   switchDiffToFile: vi.fn(),
   setState: vi.fn(),
   openFile: vi.fn(),
+  openAt: vi.fn().mockResolvedValue(undefined),
   refresh: vi.fn().mockResolvedValue(undefined),
   toast: vi.fn(),
   confirm: vi.fn().mockResolvedValue(false),
@@ -22,7 +23,7 @@ const { gitDiffFull, readFile, writeFile, tabState, switchDiffToFile, setState, 
 vi.mock('../lib/ipc', () => ({ api: { gitDiffFull, readFile, writeFile }, errorText: String }))
 vi.mock('../store/tabs', () => ({
   useTabs: Object.assign((select: (state: typeof tabState) => unknown) => select(tabState), {
-    getState: () => ({ switchDiffToFile, openFile, setState, checkDiskChanged, tabs: tabState.tabs }),
+    getState: () => ({ switchDiffToFile, openFile, openAt, setState, checkDiskChanged, tabs: tabState.tabs }),
     setState,
   }),
 }))
@@ -43,7 +44,7 @@ vi.mock('./FileIcon', () => ({ FileIcon: () => null }))
 vi.mock('./diffHighlight', () => ({ HIGHLIGHT_MAX_LINES: 4000, highlightSide: async () => null }))
 // Keep the worktree editor's language load synchronous so the pane mounts within one microtask flush.
 vi.mock('../editor/languages', () => ({ loadLanguage: async () => null }))
-import { DiffView } from './DiffView'
+import { DiffView, firstChangeLine, worktreeDiffLines, type Row } from './DiffView'
 
 const tab: Tab = {
   id: 'diff:one', root: '/repo', rel: 'one.ts', name: 'one.ts', kind: 'diff', staged: true,
@@ -64,6 +65,7 @@ beforeEach(() => {
   readFile.mockReset().mockResolvedValue({ content: 'old\nnew\n', size: 8, mtime: 1, binary: false })
   writeFile.mockReset().mockResolvedValue({ size: 8, mtime: 2 })
   switchDiffToFile.mockReset()
+  openAt.mockReset().mockResolvedValue(undefined)
   setState.mockReset()
   refresh.mockReset().mockResolvedValue(undefined)
   toast.mockReset()
@@ -318,4 +320,45 @@ it('keeps the worktree pane read-only while an unsaved file tab owns the same pa
   await open({ ...tab, id: 'diff:dirty', staged: false })
   expect(screen.getByText('diff.editDirtyHint')).toBeTruthy()
   expect(screen.queryByRole('textbox', { name: 'diff.editWorktree' })).toBeNull()
+})
+
+it('opens the worktree file at the first change instead of line 1', async () => {
+  await open()
+  fireEvent.click(screen.getByRole('button', { name: 'diff.openFile' }))
+  await act(async () => {})
+  expect(openAt).toHaveBeenCalledExactlyOnceWith('/repo', 'one.ts', 21, 1, undefined, {
+    caret: true,
+    temporary: false,
+  })
+  expect(openFile).not.toHaveBeenCalled()
+})
+
+it('maps the first changed row and the worktree tint lines', () => {
+  const rows: Row[] = [
+    { kind: 'context', left: { no: 1, text: 'a' }, right: { no: 1, text: 'a' } },
+    { kind: 'change', left: { no: 2, text: 'old' }, right: { no: 2, text: 'new' } },
+    { kind: 'change', left: null, right: { no: 3, text: 'added' } },
+    { kind: 'context', left: { no: 4, text: 'z' }, right: { no: 4, text: 'z' } },
+  ]
+  expect(firstChangeLine(rows)).toBe(2)
+  expect(worktreeDiffLines(rows)).toEqual([
+    { line: 2, kind: 'mod', from: 0, to: 3 },
+    { line: 3, kind: 'add' },
+  ])
+
+  // A pure deletion has no row of its own on the "after" side: reveal the next surviving line.
+  const deletion: Row[] = [
+    { kind: 'context', left: { no: 1, text: 'a' }, right: { no: 1, text: 'a' } },
+    { kind: 'change', left: { no: 2, text: 'gone' }, right: null },
+    { kind: 'context', left: { no: 3, text: 'b' }, right: { no: 2, text: 'b' } },
+  ]
+  expect(firstChangeLine(deletion)).toBe(2)
+  expect(worktreeDiffLines(deletion)).toEqual([])
+
+  // A deletion at the end of the file falls back to the line above.
+  expect(firstChangeLine([
+    { kind: 'context', left: { no: 7, text: 'a' }, right: { no: 7, text: 'a' } },
+    { kind: 'change', left: { no: 8, text: 'gone' }, right: null },
+  ])).toBe(7)
+  expect(firstChangeLine([])).toBe(1)
 })
