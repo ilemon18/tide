@@ -34,6 +34,14 @@ use tauri::{Emitter, Manager, State};
 /// Label counter for new windows: per-process increment keeps labels unique
 static WINDOW_SEQ: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
 
+/// Windows: keep WebView2 rendering and timers at full speed when the window is covered or loses
+/// focus. Chromium pauses an occluded renderer by default, so returning to a covered Tide window
+/// replays a burst of layout work and reads as a freeze; background throttle would also delay the
+/// watcher's debounce and PTY bookkeeping until the window regains focus. Every window must pass
+/// the same arguments as `tauri.conf.json` because WebView2 shares one data directory.
+#[cfg(windows)]
+pub(crate) const WEBVIEW_ARGS: &str = "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection,CalculateNativeWinOcclusion --disable-background-timer-throttling";
+
 /// Encode a path into the query so CJK chars / spaces / `#` cannot break the URL
 fn encode_query(value: &str) -> String {
     let mut out = String::with_capacity(value.len());
@@ -87,6 +95,9 @@ fn create_window(
         .title_bar_style(tauri::TitleBarStyle::Overlay)
         .hidden_title(true)
         .traffic_light_position(tauri::LogicalPosition::new(12.0, 18.0));
+
+    #[cfg(windows)]
+    let builder = builder.additional_browser_args(WEBVIEW_ARGS);
 
     // Windows / Linux: `titleBarStyle` is macOS-only, and the native title bar would stack on top
     // of the frontend one. Drop native decorations; TitleBar draws the drag area and caption buttons.

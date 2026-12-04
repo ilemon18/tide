@@ -87,7 +87,10 @@ keywords:
   ResizeObserver; terminalLayout subtracts the persistent 4px splitter and keeps the 120px minimum. Never
   derive height from a window offset.
 - Maximize is window-memory state; restore keeps the saved normal height. Drag to the top maximizes and
-  hidden/last-closed panels exit maximize. Resize/fit sends native PTY resize after layout changes.
+  hidden/last-closed panels exit maximize. Resize/fit sends native PTY resize after layout changes, but
+  coalesces it into one trailing send per burst and skips an identical cols/rows grid: ConPTY resize is
+  expensive on Windows and per-frame sends stall typing. Windows also drains output in 64 KiB frames
+  (128 KiB elsewhere) because WebView2's DOM renderer is slower per row than WKWebView.
 
 ## Tab management
 

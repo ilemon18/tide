@@ -269,16 +269,19 @@ pub fn open(app: &tauri::AppHandle, raw: &str) -> AppResult<()> {
 
     // External pages also navigate through this handler when the user follows a link; keep the
     // window on the web and never let it wander into local files or script URLs.
-    WebviewWindowBuilder::new(app, &label, WebviewUrl::External(url.clone()))
+    let builder = WebviewWindowBuilder::new(app, &label, WebviewUrl::External(url.clone()))
         .title(title_for(&url))
         .inner_size(1180.0, 820.0)
         .min_inner_size(560.0, 420.0)
         .resizable(true)
         .center()
         .initialization_script_for_all_frames(script)
-        .on_navigation(|target| matches!(target.scheme(), "http" | "https"))
-        .build()
-        .map_err(open_failed)?;
+        .on_navigation(|target| matches!(target.scheme(), "http" | "https"));
+    // Same WebView2 arguments as the project windows: they share one data directory and WebView2
+    // refuses to mix argument sets in it.
+    #[cfg(windows)]
+    let builder = builder.additional_browser_args(crate::WEBVIEW_ARGS);
+    builder.build().map_err(open_failed)?;
 
     state.browser.set(label.clone(), token);
     let _ = app.emit("browser:opened", BrowserState { open: true, url: url.to_string() });

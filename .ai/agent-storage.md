@@ -50,6 +50,9 @@ primary-window tabs. Keep transcript v:1 compatible.
   eviction/navigation, retain cursors/anchor, scan pending cards across full history and
   flush `agent/tabs.json` on hide/unload. Only completed questions establish a persisted gate. In-place
   `/new` resets the complete persisted message list while keeping chat id.
+- Text/thinking/tool deltas checkpoint snapshots every 2s instead of 700ms; structural events, the final
+  patch and other chats keep the normal delay. Working-set sizing caches each immutable message's JSON
+  size by identity, so the per-event check never re-stringifies the transcript.
 
 ## Snapshot persistence
 

@@ -1,4 +1,4 @@
-import { useMemo } from 'react'
+import { memo, useMemo } from 'react'
 import ReactMarkdown, { defaultUrlTransform, type Components } from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import { useT } from '../i18n'
@@ -30,7 +30,7 @@ function CodeBlock({ lang, code }: { lang: string; code: string }) {
 }
 
 /** GFM replies keep their original source for streaming, persistence and copying. */
-export function AgentMarkdown({ text, root = '' }: { text: string; root?: string }) {
+export const AgentMarkdown = memo(function AgentMarkdown({ text, root = '' }: { text: string; root?: string }) {
   const components = useMemo<Components>(() => ({
     a: ({ href, children, title }) => {
       const file = resolveAgentFileLink(root, href ?? '')
@@ -81,4 +81,4 @@ export function AgentMarkdown({ text, root = '' }: { text: string; root?: string
       </ReactMarkdown>
     </div>
   )
-}
+})

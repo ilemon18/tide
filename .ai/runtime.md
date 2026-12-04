@@ -61,6 +61,10 @@ themes: [themes.md](./themes.md); updates: [updates.md](./updates.md).
 
 ## Windows and startup
 
+- On Windows, every window passes `additionalBrowserArgs` that disable WebView2's occluded-window render
+  pause and background timer throttling, so a covered or unfocused window does not replay a burst of layout
+  work on return. `tauri.conf.json`, `create_window` and the browser window must use the same string: WebView2
+  shares one data directory and rejects mismatched arguments.
 - `pnpm tauri dev` and debug app bundles use `tauri.dev.conf.json` (`Tide Dev` / `com.aitify.tide.dev`) so they have separate OS app identity and app-data directories from installed Tide. Release builds keep `tauri.conf.json` and the production identity.
 - Welcome orders Open file/folder; exact grants release on Destroyed. Recents exclude open roots;
   `RECENT_PROJECT_LIMIT` (Welcome.tsx) caps 12 cards; `.welcome-project-grid` adapts to 2/3/4 columns by pane width.
@@ -101,6 +105,9 @@ themes: [themes.md](./themes.md); updates: [updates.md](./updates.md).
 - The agent browser window (`browser-*`) is not a project window: it skips the flush/hide path and the
   PTY/grant reaping, and every blank-window, cycling, second-launch and Dock-reopen rule excludes it
   ([browser.md](./browser.md)).
+
+- The editor-region ResizeObserver only runs while a terminal panel exists. Previously every window-resize
+  frame set state and re-rendered the whole workspace for a height only `TerminalPanel` consumed.
 
 ## Keyboard shortcuts
 

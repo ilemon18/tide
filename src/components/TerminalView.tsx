@@ -13,7 +13,7 @@ import { terminalStack } from '../lib/fonts'
 import { noteTerminalCommand } from '../lib/terminalGitSync'
 import { budget } from '../lib/memoryBudget'
 import { isLayoutDragging, onLayoutDragging } from '../lib/layoutBus'
-import { isMac } from '../lib/paths'
+import { isMac, isWindows } from '../lib/paths'
 import { shortcutKey } from '../lib/keys'
 import { terminalSelections } from '../lib/terminalSelection'
 import { createPtyWriteQueue, installTerminalInputBridge } from '../lib/terminalInput'
@@ -60,6 +60,8 @@ export function TerminalView({ tab, active }: Props) {
     typeof document === 'undefined' || document.visibilityState === 'visible',
   )
   const flushOutputRef = useRef<() => void>(() => {})
+  /** Set by the mount effect: later effects re-fit the terminal and need the same coalesced PTY resize */
+  const ptySizeSyncRef = useRef<(immediate?: boolean) => void>(() => {})
 
   const panelOpen = useTerminal((s) => s.visible)
   const focusSeq = useTerminal((s) => s.focusSeq)
@@ -173,7 +175,38 @@ export function TerminalView({ tab, active }: Props) {
 
     safeFit()
 
-    const MAX_WRITE = 128 * 1024
+    // ConPTY resize is far more expensive than a Unix ioctl. Sending one per animation frame while
+    // the window is dragged stalls shell output and makes the whole app jitter, so keep the visual
+    // fit immediate but coalesce the shell resize, and never re-send an identical grid.
+    let ptySize = { id: '', cols: 0, rows: 0 }
+    let ptyResizeTimer: ReturnType<typeof setTimeout> | null = null
+    const sendPtySize = () => {
+      ptyResizeTimer = null
+      const id = ptyRef.current
+      if (disposed || !id) return
+      if (ptySize.id === id && ptySize.cols === term.cols && ptySize.rows === term.rows) return
+      ptySize = { id, cols: term.cols, rows: term.rows }
+      void api.ptyResize(id, term.cols, term.rows)
+    }
+    /** ptyOpen already created the shell at this grid: remember it instead of resizing again */
+    const rememberPtySize = (id: string, cols: number, rows: number) => {
+      ptySize = { id, cols, rows }
+    }
+    /** immediate: a new/changed shell must get its size at once; otherwise Windows waits for the burst to settle */
+    const syncPtySize = (immediate = false) => {
+      if (ptyResizeTimer !== null) {
+        clearTimeout(ptyResizeTimer)
+        ptyResizeTimer = null
+      }
+      if (immediate || !isWindows()) sendPtySize()
+      else ptyResizeTimer = setTimeout(sendPtySize, 120)
+    }
+    ptySizeSyncRef.current = syncPtySize
+
+    // WebView2 paints xterm's DOM renderer more slowly than WKWebView does. A 128 KiB frame can
+    // hold the main thread past a vsync on a build dump; half of it keeps typing and scrolling
+    // responsive while the queue still drains in order.
+    const MAX_WRITE = isWindows() ? 64 * 1024 : 128 * 1024
     const MAX_HIDDEN_QUEUE = 128 * 1024
     let outputQueue: string[] = []
     let outputSize = 0
@@ -293,16 +326,19 @@ export function TerminalView({ tab, active }: Props) {
       if (live?.ptyId) {
         attach(live.ptyId)
         safeFit()
-        void api.ptyResize(live.ptyId, term.cols, term.rows)
+        syncPtySize(true)
         return
       }
       try {
-        const id = await api.ptyOpen(tab.root, tab.rel, term.cols, term.rows)
+        const cols = term.cols
+        const rows = term.rows
+        const id = await api.ptyOpen(tab.root, tab.rel, cols, rows)
         if (disposed) {
           void api.ptyClose(id)
           return
         }
         attach(id)
+        rememberPtySize(id, cols, rows)
         useTerminal.getState().setPtyId(tab.id, id)
       } catch (e) {
         if (!disposed) {
@@ -483,7 +519,7 @@ export function TerminalView({ tab, active }: Props) {
       if (disposed) return
       safeFit()
       term.refresh(0, term.rows - 1)
-      if (ptyRef.current) void api.ptyResize(ptyRef.current, term.cols, term.rows)
+      syncPtySize(true)
     })
 
     // Dragging the splitter resizes the container every frame. Continuous fit outruns xterm's repaint
@@ -495,7 +531,7 @@ export function TerminalView({ tab, active }: Props) {
         fitRaf = 0
         if (disposed || isLayoutDragging()) return
         safeFit()
-        if (ptyRef.current) void api.ptyResize(ptyRef.current, term.cols, term.rows)
+        syncPtySize()
       })
     }
 
@@ -517,10 +553,13 @@ export function TerminalView({ tab, active }: Props) {
       offDrag()
       if (fitRaf) cancelAnimationFrame(fitRaf)
       fitRaf = 0
+      if (ptyResizeTimer) clearTimeout(ptyResizeTimer)
+      ptyResizeTimer = null
       clearFlushSchedule()
       outputQueue = []
       outputSize = 0
       flushOutputRef.current = () => {}
+      ptySizeSyncRef.current = () => {}
       try {
         unregisterCommands()
         unregisterActions()
@@ -614,7 +653,7 @@ export function TerminalView({ tab, active }: Props) {
         } catch {
           /* ignore */
         }
-        if (ptyRef.current) void api.ptyResize(ptyRef.current, term.cols, term.rows)
+        ptySizeSyncRef.current()
         if (activeRef.current && panelOpenRef.current && hadFocusRef.current && document.hasFocus()) {
           try {
             term.focus()
@@ -661,7 +700,7 @@ export function TerminalView({ tab, active }: Props) {
       } catch {
         /* ignore */
       }
-      if (ptyRef.current) void api.ptyResize(ptyRef.current, term.cols, term.rows)
+      ptySizeSyncRef.current()
       try {
         term.focus()
       } catch {
@@ -697,7 +736,7 @@ export function TerminalView({ tab, active }: Props) {
       } catch {
         /* ignore */
       }
-      if (ptyRef.current) void api.ptyResize(ptyRef.current, term.cols, term.rows)
+      ptySizeSyncRef.current()
     }
     if (document.fonts?.load) void Promise.all([
       document.fonts.load(`${fontWeight} ${fontSize}px ${stack}`),
@@ -708,7 +747,7 @@ export function TerminalView({ tab, active }: Props) {
       term.refresh(0, Math.max(0, term.rows - 1))
       if (host && host.clientWidth > 0 && fitRef.current) {
         try { fitRef.current.fit() } catch { /* hidden terminal */ }
-        if (ptyRef.current) void api.ptyResize(ptyRef.current, term.cols, term.rows)
+        ptySizeSyncRef.current()
       }
     }).catch(() => {})
     return () => { disposed = true }

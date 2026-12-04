@@ -2,7 +2,7 @@ import { startConfigBackups } from './lib/configBackup'
 import { dispatchShortcut } from './lib/shortcutDispatch'
 import { registerCommandHandlers } from './lib/commandRuntime'
 import { dragTerminalHeight, terminalAvailableHeight } from './lib/terminalLayout'
-import { Suspense, lazy, useEffect, useRef, useState } from 'react'
+import { Suspense, lazy, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { getCurrentWebview } from '@tauri-apps/api/webview'
 import { getCurrentWindow } from '@tauri-apps/api/window'
 import { listen } from '@tauri-apps/api/event'
@@ -109,7 +109,11 @@ export function App() {
   const terminalMaximized = useTerminal(state => state.maximized)
   const normalPanelHeight = useSettings(state => state.panelHeight)
   const [hydrated, setHydrated] = useState(false)
-  useEffect(() => {
+  // Only the terminal panel consumes this height. Keeping the observer on while no terminal exists made
+  // every window-resize frame re-render the whole app for a value nothing read.
+  const measureEditorRegion = panelVisible && terminalCount > 0
+  useLayoutEffect(() => {
+    if (!measureEditorRegion) return
     const region = editorRegionRef.current
     if (!region) return
     const measure = () => {
@@ -120,7 +124,7 @@ export function App() {
     observer.observe(region)
     measure()
     return () => observer.disconnect()
-  }, [hydrated])
+  }, [hydrated, measureEditorRegion])
   useEffect(() => {
     if (!panelVisible) useTerminal.getState().setMaximized(false)
   }, [panelVisible])

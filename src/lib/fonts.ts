@@ -9,7 +9,7 @@ import type { MessageKey } from '../i18n'
 // Korean. Without these two, Korean falls back to the default sans-serif and its line height and
 // glyph width no longer line up with Chinese.
 const FALLBACK =
-  "ui-monospace, 'SF Mono', Menlo, Consolas, 'PingFang SC', 'Hiragino Sans', 'Apple SD Gothic Neo', monospace"
+  "ui-monospace, 'SF Mono', Menlo, Consolas, 'PingFang SC', 'Microsoft YaHei UI', 'Microsoft YaHei', 'Hiragino Sans', 'Apple SD Gothic Neo', monospace"
 
 export type MonoFontOption = {
   id: MonoFont

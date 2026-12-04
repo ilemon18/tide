@@ -91,6 +91,8 @@ store/agent.ts 同时承载 turns、history、composer 状态，改动前按小�
   `transport.rs` keeps stdin writable; native schemas govern.
 - Run ID/sequence reject stale events. `agentEvents` batches text/thinking/tools, flushes before
   structure/end, replaces snapshots and deduplicates Claude blocks. Caps preserve Unicode and mark truncation.
+  The pane renders those batches directly — one Markdown parse per batch, no per-frame typewriter — and
+  unchanged text is memoized, because a 24ms replay re-parsed the growing reply dozens of times a second.
 - Running sends enter a FIFO queue; success drains without erasing newer drafts and failure keeps
   session/queue. Completed questions and unresolved plans block sends; incomplete/failed streams do not.
   Queued cards interject: wait for the old launch, cancel, wait for Done, then launch; Edit appends to the

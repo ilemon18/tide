@@ -2,7 +2,7 @@ import { AgentAttachments } from './AgentAttachments'
 import { AgentProviderIcon } from './AgentProviderIcon'
 import { serializeInlineAttachments } from '../lib/agentContext'
 import { expandPasteTokens, topAttachments } from '../lib/agentPaste'
-import { memo, useRef, useState } from 'react'
+import { memo, useMemo, useRef, useState } from 'react'
 import type { AgentItem, AgentMessage as Message } from '../store/agent'
 import type { AgentMention, AgentPlanAction } from '../lib/ipc'
 import { useTabs } from '../store/tabs'
@@ -129,10 +129,23 @@ export function toolCommand(item: AgentItem): string {
 }
 
 export function toolPreview(text: string, lines: number): { text: string; clipped: boolean } {
-  const all = text.split('\n')
-  const chars = Array.from(all.slice(0, lines).join('\n'))
-  const clipped = all.length > lines || chars.length > lines * 180
-  return { text: chars.slice(0, lines * 180).join('') + (clipped ? '\n…' : ''), clipped }
+  const maxChars = lines * 180
+  // The card re-renders on every streamed batch; splitting a megabyte of tool output just to show the
+  // first lines is wasted work. Count only the leading newlines, then slice a bounded prefix.
+  let cursor = 0
+  let newlines = 0
+  while (newlines < lines) {
+    const next = text.indexOf('\n', cursor)
+    if (next < 0) break
+    newlines += 1
+    cursor = next + 1
+  }
+  const end = newlines >= lines ? cursor : text.length
+  const head = text.slice(0, Math.min(end, maxChars * 2))
+  const chars = Array.from(head)
+  const clipped = newlines >= lines || chars.length > maxChars || head.length < text.length
+  const shown = chars.slice(0, maxChars).join('')
+  return { text: (shown.endsWith('\n') ? shown.slice(0, -1) : shown) + (clipped ? '\n…' : ''), clipped }
 }
 
 function ToolCard({ item, separateOutput = false }: { item: AgentItem; separateOutput?: boolean }) {
@@ -140,9 +153,12 @@ function ToolCard({ item, separateOutput = false }: { item: AgentItem; separateO
   const [expanded, setExpanded] = useState(false)
   const commandRef = useRef<HTMLPreElement>(null)
   const outputRef = useRef<HTMLPreElement>(null)
-  const command = toolCommand(item) || t('agent.tool')
-  const input = toolPreview(command, 2)
-  const output = toolPreview(separateOutput ? '' : item.output ?? '', 3)
+  // detail/title stay referentially stable while only output streams, so the JSON parse and the command
+  // preview run once per tool rather than once per batch.
+  const command = useMemo(() => toolCommand(item) || t('agent.tool'), [item.detail, item.title, t])
+  const input = useMemo(() => toolPreview(command, 2), [command])
+  const outputText = separateOutput ? '' : item.output ?? ''
+  const output = useMemo(() => toolPreview(outputText, 3), [outputText])
   const inputWrapped = useOverflowMeasure(
     commandRef,
     !expanded,

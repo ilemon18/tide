@@ -389,8 +389,23 @@ function queueChatSave(chatId: string, chat: AgentChat): Promise<void> {
 }
 
 const evictions = new Map<string, Promise<void>>()
+/**
+ * Messages are immutable: a streamed delta replaces only the last message object, so its JSON size can
+ * be cached by identity. The working-set check runs on every streamed event; stringifying the whole
+ * transcript there would cost up to a megabyte every ~100ms.
+ */
+const messageSizes = new WeakMap<AgentMessage, number>()
+function messageSize(message: AgentMessage): number {
+  const cached = messageSizes.get(message)
+  if (cached !== undefined) return cached
+  const size = new TextEncoder().encode(JSON.stringify(message)).byteLength
+  messageSizes.set(message, size)
+  return size
+}
 function messageBytes(messages: AgentMessage[]) {
-  return new TextEncoder().encode(JSON.stringify(messages)).byteLength
+  let total = 0
+  for (const message of messages) total += messageSize(message)
+  return total
 }
 
 /** Only evict a prefix after its complete records have reached the atomic Rust merge store. */
@@ -398,7 +413,7 @@ function boundWorkingSet(chatId: string) {
   const chat = useAgent.getState().chats[chatId]
   if (!chat || evictions.has(chatId) || useAgent.getState().deletingChats[chatId]) return
   const epoch = chatEpoch(chatId)
-  const sizes = chat.messages.map(message => messageBytes([message]))
+  const sizes = chat.messages.map((message) => messageSize(message))
   let count = 0
   let bytes = 0
   for (let index = sizes.length - 1; index >= 0; index--) {
@@ -433,18 +448,22 @@ function boundWorkingSet(chatId: string) {
   evictions.set(chatId, work)
 }
 
-function schedulePersist(chatId: string) {
+function schedulePersist(chatId: string, streaming = false) {
   if (!useAgent.getState().chats[chatId] || useAgent.getState().deletingChats[chatId]) return
   dirty.add(chatId)
   boundWorkingSet(chatId)
   const existing = timers.get(chatId)
   if (existing) clearTimeout(existing)
+  // Text/thinking/tool deltas arrive every ~100ms. Writing a full-transcript snapshot at that pace is
+  // mostly disk/CPU on Windows; checkpoint those less often, while structural events (turn changes,
+  // tool start/end, done) keep the normal delay.
+  const delay = streaming ? 2000 : 700
   timers.set(
     chatId,
     setTimeout(() => {
       timers.delete(chatId)
       void persistChat(chatId)
-    }, 700),
+    }, delay),
   )
 }
 
@@ -2222,7 +2241,10 @@ export const useAgent = create<AgentStore>((set, get) => {
         }
       })
       set({ chats: { ...get().chats, [chatId]: next } })
-      schedulePersist(chatId)
+      schedulePersist(
+        chatId,
+        event.kind === 'textDelta' || event.kind === 'thinking' || event.kind === 'toolOutputDelta',
+      )
     },
 
     setChatProvider: (chatId, provider, { remember = true } = {}) => {

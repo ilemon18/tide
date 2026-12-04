@@ -25,6 +25,7 @@ function WindowControls() {
   useEffect(() => {
     let disposed = false
     let unlisten: (() => void) | undefined
+    let syncTimer: ReturnType<typeof setTimeout> | null = null
     try {
       const win = getCurrentWindow()
       const sync = () => {
@@ -35,9 +36,18 @@ function WindowControls() {
           })
           .catch(() => {})
       }
+      // Windows reports resize continuously while the frame is dragged; one state read per burst is
+      // enough and keeps the caption buttons off the IPC path during live resize.
+      const scheduleSync = () => {
+        if (syncTimer !== null) return
+        syncTimer = setTimeout(() => {
+          syncTimer = null
+          sync()
+        }, 120)
+      }
       sync()
       void win
-        .onResized(sync)
+        .onResized(scheduleSync)
         .then((stop) => {
           if (disposed) stop()
           else unlisten = stop
@@ -48,6 +58,7 @@ function WindowControls() {
     }
     return () => {
       disposed = true
+      if (syncTimer !== null) clearTimeout(syncTimer)
       unlisten?.()
     }
   }, [])

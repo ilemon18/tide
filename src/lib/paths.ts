@@ -57,6 +57,11 @@ export function isMac(): boolean {
   return typeof navigator !== 'undefined' && (navigator.platform.toLowerCase().includes('mac') || navigator.userAgent.includes('Mac'))
 }
 
+/** Windows needs its own tuning in the terminal (ConPTY) and fonts; never assume macOS defaults. */
+export function isWindows(): boolean {
+  return typeof navigator !== 'undefined' && /Windows/i.test(navigator.userAgent)
+}
+
 /** Display text for ⌘ / Ctrl */
 export function modKey(): string {
   return isMac() ? '⌘' : 'Ctrl'

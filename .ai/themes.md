@@ -72,7 +72,9 @@ keywords:
 
 - `fonts.ts` is the mono-font registry shared by editor, terminal and UI. Adding a font touches this file and
   the SettingsView list, and every stack keeps CJK/system fallbacks. `index.css` declares the bundled
-  `@font-face` families.
+  `@font-face` families. The UI stack puts `system-ui` (Segoe UI on Windows) before `SF Pro Text`/`Helvetica
+  Neue` and adds `Microsoft YaHei UI` after PingFang; mono stacks get the same CJK fallback. Windows no longer
+  falls through to Arial or SimSun, and the Apple entries still win first on macOS.
 - Preserve font ids: Consolas is local with fallback; Fira Code and Smiley Sans are bundled with licenses.
   Font assets retain source/checksum records. Terminal oblique generation and xterm face rules:
   [terminal.md](./terminal.md). Styling changes never recreate PTYs or editor states.

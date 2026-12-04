@@ -333,9 +333,11 @@
 
   --font-mono: 'JetBrains Mono', ui-monospace, 'SF Mono', Menlo, Consolas, 'Hiragino Sans',
     'Apple SD Gothic Neo', monospace;
-  --font-sans: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Helvetica Neue',
-    'PingFang SC', 'Hiragino Sans', 'Hiragino Sans GB', 'Apple SD Gothic Neo', 'Malgun Gothic',
-    sans-serif;
+  /* `system-ui` resolves to Segoe UI on Windows and is ignored on Apple, where -apple-system wins first;
+     Microsoft YaHei replaces the Arial/SimSun fallback for Windows CJK, after PingFang for macOS. */
+  --font-sans: -apple-system, BlinkMacSystemFont, system-ui, 'SF Pro Text', 'Helvetica Neue',
+    'PingFang SC', 'Microsoft YaHei UI', 'Microsoft YaHei', 'Hiragino Sans', 'Hiragino Sans GB',
+    'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif;
 
   --font-weight-normal: var(--ui-font-weight);
   --font-weight-medium: min(900, calc(var(--ui-font-weight) + 100));
