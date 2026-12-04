@@ -396,10 +396,16 @@
   --dur-fast: 80ms;
   --dur: 140ms;
 
-  /* Elevation: three levels — popovers use popup, dialogs use dialog */
-  --elev-tab: 0 1px 2px color-mix(in srgb, var(--c-shadow) 45%, transparent);
-  --elev-popup: 0 6px 20px var(--c-shadow);
-  --elev-dialog: 0 12px 36px var(--c-shadow);
+  /* Elevation: three levels — popovers use popup, dialogs use dialog. Each is layered as a tight
+     contact shadow plus wider ambient ones, so lifted elements read as objects, not stickers. */
+  --elev-tab: 0 1px 1px color-mix(in srgb, var(--c-shadow) 55%, transparent),
+    0 2px 4px color-mix(in srgb, var(--c-shadow) 30%, transparent);
+  --elev-popup: 0 1px 2px color-mix(in srgb, var(--c-shadow) 45%, transparent),
+    0 4px 10px color-mix(in srgb, var(--c-shadow) 38%, transparent),
+    0 12px 28px color-mix(in srgb, var(--c-shadow) 30%, transparent);
+  --elev-dialog: 0 2px 4px color-mix(in srgb, var(--c-shadow) 40%, transparent),
+    0 10px 24px color-mix(in srgb, var(--c-shadow) 35%, transparent),
+    0 24px 56px color-mix(in srgb, var(--c-shadow) 28%, transparent);
 
   /* ---- Layer scale: semantic z-index stages, lowest → highest ---- */
   --z-tab: 0;
@@ -417,6 +423,9 @@
   --z-top: 1000; /* cursor-following drag ghost, chat token details */
 
   /* ---- Derived semantic colors: all mixed from the current palette ---- */
+  /* Frozen-at-root aliases of the palette fg/muted. Scoped overrides (see .tide-chrome below) must
+     derive from these, not from --c-fg/--c-muted themselves: a custom property that references
+     itself on the same element is a cycle and computes to the guaranteed-invalid value. */
   /* Hover: translucent foreground overlay — airier than opaque gray and doesn't hide inline swatches */
   --c-hover-soft: color-mix(in srgb, var(--c-fg) 6%, transparent);
   --c-hover-strong: color-mix(in srgb, var(--c-fg) 10%, transparent);
@@ -432,6 +441,9 @@
   --c-scrollbar-hover: color-mix(in srgb, var(--c-fg) 34%, transparent);
   /* Indent guides: one step fainter than dividers so they don't pull attention from the code */
   --c-indent-guide: color-mix(in srgb, var(--c-fg) 13%, transparent);
+  --c-fg-base: var(--c-fg);
+  --c-muted-base: var(--c-muted);
+  --c-accent-base: var(--c-accent);
 }
 
 @layer base {
@@ -548,6 +560,17 @@
   .app-region-drag {
     -webkit-app-region: drag;
     app-region: drag;
+  }
+
+  /* Inactive window (macOS key/inactive states, windows.md › macOS window states): the system dims
+     labels of windows that don't accept input. Only the chrome bars carry the .tide-chrome marker,
+     so text recedes there while rows, lists and the editor stay at full strength. Primary text slides
+     toward muted (10.4:1 on the default light panel) while muted keeps its strength (5.7:1) — the
+     hierarchy keeps its order, everything just converges toward one quiet tone. Surfaces and signal
+     colors (success/warning/danger) are untouched: structure intact, meaning intact. */
+  html[data-window-focus='inactive'] .tide-chrome {
+    --c-fg: color-mix(in srgb, var(--c-fg-base) 62%, var(--c-muted-base));
+    --c-accent: color-mix(in srgb, var(--c-accent-base) 72%, var(--c-muted-base));
   }
 
   .app-region-no-drag {
@@ -1380,8 +1403,8 @@
   max-height: min(460px, 70vh);
   background: var(--c-panel);
   border: 1px solid var(--c-border);
-  border-radius: 8px;
-  box-shadow: 0 4px 12px var(--c-shadow);
+  border-radius: var(--r-popup);
+  box-shadow: var(--elev-popup);
   z-index: var(--z-popover);
   overflow-y: auto;
 }
@@ -1407,7 +1430,7 @@
   color: var(--c-muted);
   background: transparent;
   border: none;
-  border-radius: 4px;
+  border-radius: var(--r-row);
   cursor: pointer;
   transition:
     color var(--dur-fast) var(--ease-islands),

@@ -53,7 +53,7 @@ export function Welcome() {
         <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
           <button
             onClick={() => void openFileDialog()}
-            className="flex items-center gap-2 rounded-[var(--r-popup)] border border-line bg-panel px-3 py-2 text-left text-sm transition-colors duration-fast hover:border-accent/60 hover:bg-hover"
+            className="flex items-center gap-2 rounded-[var(--r-popup)] border border-line-soft bg-panel px-3 py-2 text-left text-sm transition-[background-color,border-color,box-shadow] duration-fast hover:border-accent/60 hover:bg-hover hover:shadow-lift"
           >
             <Icon name="files" size={16} className="text-accent" />
             <span className="flex-1">{t('welcome.openFile')}</span>
@@ -61,7 +61,7 @@ export function Welcome() {
           </button>
           <button
             onClick={() => void openFolderDialog()}
-            className="flex items-center gap-2 rounded-[var(--r-popup)] border border-line bg-panel px-3 py-2 text-left text-sm transition-colors duration-fast hover:border-accent/60 hover:bg-hover"
+            className="flex items-center gap-2 rounded-[var(--r-popup)] border border-line-soft bg-panel px-3 py-2 text-left text-sm transition-[background-color,border-color,box-shadow] duration-fast hover:border-accent/60 hover:bg-hover hover:shadow-lift"
           >
             <Icon name="folder-open" size={16} className="text-accent" />
             <span className="flex-1">{t('welcome.openFolder')}</span>
@@ -70,7 +70,7 @@ export function Welcome() {
           <button
             onClick={() => openQuickOpen()}
             disabled={roots.length === 0}
-            className="flex items-center gap-2 rounded-[var(--r-popup)] border border-line bg-panel px-3 py-2 text-left text-sm transition-colors duration-fast hover:border-accent/60 hover:bg-hover disabled:opacity-40 disabled:hover:border-line"
+            className="flex items-center gap-2 rounded-[var(--r-popup)] border border-line-soft bg-panel px-3 py-2 text-left text-sm transition-[background-color,border-color,box-shadow] duration-fast hover:border-accent/60 hover:bg-hover disabled:opacity-40 disabled:hover:border-line-soft disabled:hover:shadow-none"
           >
             <Icon name="search" size={16} className="text-accent" />
             <span className="flex-1">{t('welcome.quickOpen')}</span>
@@ -78,7 +78,7 @@ export function Welcome() {
           </button>
           <button
             onClick={() => void newWindow()}
-            className="flex items-center gap-2 rounded-[var(--r-popup)] border border-line bg-panel px-3 py-2 text-left text-sm transition-colors duration-fast hover:border-accent/60 hover:bg-hover"
+            className="flex items-center gap-2 rounded-[var(--r-popup)] border border-line-soft bg-panel px-3 py-2 text-left text-sm transition-[background-color,border-color,box-shadow] duration-fast hover:border-accent/60 hover:bg-hover hover:shadow-lift"
           >
             <Icon name="window" size={16} className="text-accent" />
             <span className="flex-1">{t('welcome.newWindow')}</span>
@@ -86,7 +86,7 @@ export function Welcome() {
           </button>
           <button
             onClick={() => setOverlay('commands')}
-            className="flex items-center gap-2 rounded-[var(--r-popup)] border border-line bg-panel px-3 py-2 text-left text-sm transition-colors duration-fast hover:border-accent/60 hover:bg-hover"
+            className="flex items-center gap-2 rounded-[var(--r-popup)] border border-line-soft bg-panel px-3 py-2 text-left text-sm transition-[background-color,border-color,box-shadow] duration-fast hover:border-accent/60 hover:bg-hover hover:shadow-lift"
           >
             <Icon name="command" size={16} className="text-accent" />
             <span className="flex-1">{t('welcome.commandPalette')}</span>
@@ -125,7 +125,7 @@ export function Welcome() {
                     const rect = event.currentTarget.getBoundingClientRect()
                     setMenu({ path: item.path, x: rect.left, y: rect.bottom + 4 })
                   }}
-                  className="flex h-8 min-w-0 cursor-pointer items-center gap-1.5 rounded-[var(--r-popup)] border border-line bg-panel px-2 text-left text-xs text-muted transition-colors duration-fast hover:border-accent/60 hover:bg-hover hover:text-fg"
+                  className="flex h-8 min-w-0 cursor-pointer items-center gap-1.5 rounded-[var(--r-popup)] border border-line-soft bg-panel px-2 text-left text-xs text-muted transition-colors duration-fast hover:border-accent/60 hover:bg-hover hover:text-fg"
                   data-tip={item.path}
                 >
                   <FileIcon name={item.name} isDir isOpen={false} size={13} className="shrink-0" />
@@ -165,7 +165,7 @@ export function Welcome() {
                   key={file.path}
                   type="button"
                   onClick={() => openFavorite(file.path)}
-                  className="flex h-8 min-w-0 cursor-pointer items-center gap-1.5 rounded-[var(--r-popup)] border border-line bg-panel px-2 text-left text-xs text-muted transition-colors duration-fast hover:border-accent/60 hover:bg-hover hover:text-fg"
+                  className="flex h-8 min-w-0 cursor-pointer items-center gap-1.5 rounded-[var(--r-popup)] border border-line-soft bg-panel px-2 text-left text-xs text-muted transition-colors duration-fast hover:border-accent/60 hover:bg-hover hover:text-fg"
                   data-tip={file.path}
                 >
                   <FileIcon name={file.name} size={13} className="shrink-0" />

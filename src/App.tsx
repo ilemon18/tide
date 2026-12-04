@@ -443,7 +443,13 @@ export function App() {
       // Focus is a recovery path for missed watcher events; it must ignore the idle-poll opt-out.
       recoverAfterFocus()
     }
+    // Inactive-window look lives in CSS (html[data-window-focus]): the chrome's text recedes while
+    // surfaces stay, mirroring macOS's key/inactive window distinction. Plain DOM write, no re-render.
+    const paintWindowFocus = (focused: boolean) => {
+      document.documentElement.dataset.windowFocus = focused ? 'active' : 'inactive'
+    }
     const onFocus = () => {
+      paintWindowFocus(true)
       // The last focused project window owns what startup reopens, including secondary windows after
       // the original main window was closed. Blank windows must not erase the saved project.
       if (useWorkspace.getState().activeRootId) useWorkspace.getState().flushSession()
@@ -452,7 +458,10 @@ export function App() {
     const onVisibilityChange = () => {
       if (document.visibilityState === 'visible') reconcileGit()
     }
-    const onBlur = () => noteWindowBlur()
+    const onBlur = () => {
+      paintWindowFocus(false)
+      noteWindowBlur()
+    }
     window.addEventListener('focus', onFocus)
     document.addEventListener('visibilitychange', onVisibilityChange)
     void listen('app:shown', reconcileGit)
@@ -464,6 +473,7 @@ export function App() {
     try {
       void getCurrentWindow()
         .onFocusChanged(({ payload: focused }) => {
+          paintWindowFocus(focused)
           if (focused) reconcileGit()
         })
         .then((fn) => {

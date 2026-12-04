@@ -56,6 +56,12 @@ keywords:
 
 - `apply.ts` writes CSS variables consumed by `index.css`; `cmTheme.ts`, `xtermTheme.ts` and `syntax.ts`
   project the same palette into CodeMirror, the terminal and syntax highlighting.
+- Chrome bars (`.tide-chrome`: TitleBar, ActivityBar, TabBar, StatusBar) dim their labels when the window
+  is unfocused: App writes `html[data-window-focus]` on focus change and `index.css` re-scopes `--c-fg`
+  toward `--c-fg-base`/`--c-muted-base` (root-frozen aliases; self-referencing a custom property on the
+  same element is a cycle). Surfaces and signal colors stay at full strength.
+- Elevation tokens (`--elev-tab/-popup/-dialog`) layer a tight contact shadow with wider ambient ones
+  over `--c-shadow`; keep new lifted surfaces on these tokens instead of single-layer shadows.
 - Built-ins follow VS Code's bundled theme JSON, third-party themes their official VS Code extension, and
   `tide`/`eyecare` remain custom. Keep activity/title/tab/status surface tokens explicit;
   `src/theme/palettes.test.ts` pins upstream projections plus the slot/side mapping.

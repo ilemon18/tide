@@ -125,7 +125,7 @@ export function ActivityBar({
 
   return (
     <div
-      className="tide-activity-bar relative flex w-[52px] shrink-0 flex-col items-center justify-between border-r border-line-soft bg-activity-bar py-2"
+      className="tide-activity-bar tide-chrome relative flex w-[52px] shrink-0 flex-col items-center justify-between border-r border-line-soft bg-activity-bar py-2"
       onContextMenu={(event) => {
         event.preventDefault()
         const rect = event.currentTarget.getBoundingClientRect()

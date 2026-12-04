@@ -115,7 +115,7 @@ export function StatusBar() {
   const status = activeRoot ? statuses[activeRoot.id] : undefined
   const gitActionDisabled = busy !== null || Boolean(status?.operation)
   return (
-    <div className="flex h-[28px] shrink-0 items-center gap-3 overflow-hidden whitespace-nowrap border-t border-line-soft bg-status-bar px-2 text-xs text-muted">
+    <div className="tide-chrome flex h-[28px] shrink-0 items-center gap-3 overflow-hidden whitespace-nowrap border-t border-line-soft bg-status-bar px-2 text-xs text-muted">
       {favoriteFilesVisible ? (
         <button
           onClick={() => setOverlay('favorites')}

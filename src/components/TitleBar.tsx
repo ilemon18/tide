@@ -206,7 +206,7 @@ export function TitleBar() {
       ref={barRef}
       data-tauri-drag-region
       style={mac ? { paddingLeft: projectInset } : undefined}
-      className={`flex h-[35px] shrink-0 select-none items-center gap-2 border-b border-line bg-title-bar ${
+      className={`tide-chrome flex h-[35px] shrink-0 select-none items-center gap-2 border-b border-line-soft bg-title-bar ${
         mac ? 'pr-2' : 'pl-2 pr-0'
       }`}
     >
