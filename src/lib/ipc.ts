@@ -929,8 +929,8 @@ export const api = {
     }),
 
   // ---- Terminal ----
-  ptyOpen: (root: string | null, rel: string | null, cols: number, rows: number) =>
-    invoke<string>('pty_open', { root, rel, cols, rows }),
+  ptyOpen: (root: string | null, rel: string | null, cols: number, rows: number, dark: boolean) =>
+    invoke<string>('pty_open', { root, rel, cols, rows, dark }),
   ptyWrite: (id: string, data: string) => invoke<void>('pty_write', { id, data }),
   ptyResize: (id: string, cols: number, rows: number) => invoke<void>('pty_resize', { id, cols, rows }),
   ptyClose: (id: string) => invoke<void>('pty_close', { id }),

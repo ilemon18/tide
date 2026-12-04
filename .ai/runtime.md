@@ -61,21 +61,19 @@ themes: [themes.md](./themes.md); updates: [updates.md](./updates.md).
 
 ## Windows and startup
 
-- On Windows, every window passes `additionalBrowserArgs` that disable WebView2's occluded-window render
-  pause and background timer throttling, so a covered or unfocused window does not replay a burst of layout
-  work on return. `tauri.conf.json`, `create_window` and the browser window must use the same string: WebView2
-  shares one data directory and rejects mismatched arguments.
-- `pnpm tauri dev` and debug app bundles use `tauri.dev.conf.json` (`Tide Dev` / `com.aitify.tide.dev`) so they have separate OS app identity and app-data directories from installed Tide. Release builds keep `tauri.conf.json` and the production identity.
+- On Windows, every window disables WebView2's occluded-window render pause and background timer throttling
+  through one identical `additionalBrowserArgs` string in `tauri.conf.json`, `create_window` and the browser
+  window; WebView2 shares a data directory and rejects mismatches.
+- Dev and debug bundles use `tauri.dev.conf.json` (`Tide Dev` / `com.aitify.tide.dev`) for separate identity
+  and app-data; releases use `tauri.conf.json`.
 - Welcome orders Open file/folder; exact grants release on Destroyed. Recents exclude open roots;
   `RECENT_PROJECT_LIMIT` (Welcome.tsx) caps 12 cards; `.welcome-project-grid` adapts to 2/3/4 columns by pane width.
   Current status shares the heading; `openWorkspace` owns dirty consent/
   other-window focus; menus: new-window/remove.
-- Favorite files are an initially empty global list in `session.json`; mutations serialize under `SESSION_LOCK`
-  and broadcast across windows. `favoriteFilesVisible` toggles the status-bar entry; hiding it keeps the command
-  and Welcome section. Welcome shows eight cards; the list dialog loads on open, and `Mod+E` opens it.
-  Removing a favorite leaves disk untouched; deleting is separately confirmed and accepts only a saved regular
-  file. Reveal-in-folder verifies the exact canonical favorite before opening its parent; it never grants or
-  switches workspaces.
+- Favorite files are a global `session.json` list guarded by `SESSION_LOCK` and shared across windows;
+  `favoriteFilesVisible` only hides the status-bar entry. Welcome shows eight cards; the list loads on open
+  (`Mod+E`). Removal never touches disk, deletion confirms and requires a saved regular file, and reveal
+  verifies the canonical path without granting or switching workspaces.
 - Explorer/Search always show; hidden views retain commands. Disabling the current view opens Explorer;
   `tasksEnabled` controls Tasks.
 - Git, Structure and Tasks panels load their UI chunks only when selected; the Git background/menu
@@ -105,9 +103,6 @@ themes: [themes.md](./themes.md); updates: [updates.md](./updates.md).
 - The agent browser window (`browser-*`) is not a project window: it skips the flush/hide path and the
   PTY/grant reaping, and every blank-window, cycling, second-launch and Dock-reopen rule excludes it
   ([browser.md](./browser.md)).
-
-- The editor-region ResizeObserver only runs while a terminal panel exists. Previously every window-resize
-  frame set state and re-rendered the whole workspace for a height only `TerminalPanel` consumed.
 
 ## Keyboard shortcuts
 

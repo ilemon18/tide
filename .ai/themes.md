@@ -55,7 +55,8 @@ keywords:
 ## Tokens and themes
 
 - `apply.ts` writes CSS variables consumed by `index.css`; `cmTheme.ts`, `xtermTheme.ts` and `syntax.ts`
-  project the same palette into CodeMirror, the terminal and syntax highlighting.
+  project the same palette into CodeMirror, the terminal and syntax highlighting. PTY creation also passes
+  the palette side as `COLORFGBG`, and palette switches notify mode-2031 apps ([terminal.md](./terminal.md)).
 - Chrome bars (`.tide-chrome`: TitleBar, ActivityBar, TabBar, StatusBar) dim their labels when the window
   is unfocused: App writes `html[data-window-focus]` on focus change and `index.css` re-scopes `--c-fg`
   toward `--c-fg-base`/`--c-muted-base` (root-frozen aliases; self-referencing a custom property on the

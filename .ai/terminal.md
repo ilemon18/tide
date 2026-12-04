@@ -8,6 +8,7 @@ scope:
   - src/lib/terminalLayout*.ts
   - src/lib/terminalGitSync*.ts
   - src/lib/terminalInput*.ts
+  - src/lib/terminalThemeReport*.ts
   - src/store/terminal*.ts
   - src/lib/keys.ts
   - src-tauri/src/commands/terminal.rs
@@ -61,6 +62,18 @@ keywords:
 - Set both `LANG` and `LC_CTYPE`, Unix only. The `LC_ALL=C` used for git/blame parsing is unrelated: that
   one keeps machine-readable output stable.
 
+## Background color
+
+- `pty_open` receives the active palette's `dark` flag and sets `COLORFGBG` (`15;0` dark, `0;15` light) at
+  spawn. TUIs such as Claude Code read the last field to pick their own light/dark theme; without it they
+  assume a dark terminal and paint pale text on Tide's light palettes. The PTY environment is fixed after
+  spawn, so an already-running app keeps its choice until restarted.
+- xterm.js answers OSC 10/11/12 queries from the live theme, but does not implement DEC mode 2031. The view
+  scans PTY output for `?2031h` / `?2031l`; while the child has it enabled, a palette change writes
+  `?997;1n` (dark) or `?997;2n` (light) so the app re-queries the new background. Never send these reports
+  unsolicited: they would arrive as input at the shell prompt. While the view cannot parse output (hidden
+  tab, panel or window), hold the report until parsing resumes, or the app's OSC query would time out.
+
 ## Font styling
 
 - v19 terminal weight/italic default to 400/off and are independent of code/UI styling. `fonts.ts` maps
@@ -80,6 +93,9 @@ keywords:
   Cmd/Ctrl +/- stay visible input and plain Ctrl+punctuation stays control input.
 - macOS Cmd+/ sends ASCII `?` directly on physical-slash keydown, including Chinese IME. Prevent browser/xterm
   handling before composition; never wait for Process/keyCode 229 commit.
+- WebKit may emit `compositionend` before the candidate-confirming Enter keydown. Swallow that first plain
+  Enter for 100 ms after composition ends, then let the next Enter submit; Enter during an active composition
+  stays with the IME and always stops xterm from writing `\r`.
 
 ## Panel geometry
 

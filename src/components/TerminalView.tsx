@@ -17,6 +17,7 @@ import { isMac, isWindows } from '../lib/paths'
 import { shortcutKey } from '../lib/keys'
 import { terminalSelections } from '../lib/terminalSelection'
 import { createPtyWriteQueue, installTerminalInputBridge } from '../lib/terminalInput'
+import { scanThemeReports, themeReport, type ThemeReportState } from '../lib/terminalThemeReport'
 import { registerTerminalActions } from '../lib/terminalActions'
 import { copyTerminalHtml, copyTerminalSelection, readClipboardText } from '../lib/terminalClipboard'
 import { agentUid } from '../store/agent'
@@ -60,6 +61,11 @@ export function TerminalView({ tab, active }: Props) {
     typeof document === 'undefined' || document.visibilityState === 'visible',
   )
   const flushOutputRef = useRef<() => void>(() => {})
+  /** Whether the foreground app asked for mode-2031 theme reports (Claude Code does). */
+  const themeReportRef = useRef<ThemeReportState>({ enabled: false, tail: '' })
+  /** Latest report held while the view cannot parse output (hidden tab / panel / window). */
+  const pendingThemeReportRef = useRef<string | null>(null)
+  const notifyThemeRef = useRef<(dark: boolean) => void>(() => {})
   /** Set by the mount effect: later effects re-fit the terminal and need the same coalesced PTY resize */
   const ptySizeSyncRef = useRef<(immediate?: boolean) => void>(() => {})
 
@@ -84,6 +90,7 @@ export function TerminalView({ tab, active }: Props) {
     let disposed = false
     let unregister: (() => void) | null = null
     let webglAddon: WebglAddon | null = null
+    themeReportRef.current = { enabled: false, tail: '' }
     const mac = isMac()
 
     const term = new Terminal({
@@ -299,16 +306,37 @@ export function TerminalView({ tab, active }: Props) {
     /** Queue output locally. Hidden terminals keep only the newest 128 KiB tail. */
     const enqueue = (data: string) => {
       if (disposed || !data) return
+      themeReportRef.current = scanThemeReports(themeReportRef.current, data)
+      if (!themeReportRef.current.enabled) pendingThemeReportRef.current = null
       outputQueue.push(data)
       outputSize += data.length
       if (!canWrite()) trimOutputQueue()
       scheduleFlush()
     }
 
+    /**
+     * A hidden view does not parse PTY output, so an immediate report would make the app query OSC 11
+     * and time out. Hold it until output is parsed again, then notify with the current side.
+     */
+    const flushThemeReport = () => {
+      const report = pendingThemeReportRef.current
+      const id = ptyRef.current
+      if (!report || !id || !canWrite() || !themeReportRef.current.enabled) return
+      pendingThemeReportRef.current = null
+      void api.ptyWrite(id, report)
+    }
+
     flushOutputRef.current = () => {
       if (!canWrite()) trimOutputQueue()
       flush()
       scheduleFlush()
+      flushThemeReport()
+    }
+
+    notifyThemeRef.current = (dark) => {
+      if (!ptyRef.current || !themeReportRef.current.enabled) return
+      pendingThemeReportRef.current = themeReport(dark)
+      flushThemeReport()
     }
 
     /** Take over an existing PTY and replay output buffered while unmounted */
@@ -332,7 +360,7 @@ export function TerminalView({ tab, active }: Props) {
       try {
         const cols = term.cols
         const rows = term.rows
-        const id = await api.ptyOpen(tab.root, tab.rel, cols, rows)
+        const id = await api.ptyOpen(tab.root, tab.rel, cols, rows, useSettings.getState().palette.dark)
         if (disposed) {
           void api.ptyClose(id)
           return
@@ -559,6 +587,8 @@ export function TerminalView({ tab, active }: Props) {
       outputQueue = []
       outputSize = 0
       flushOutputRef.current = () => {}
+      notifyThemeRef.current = () => {}
+      pendingThemeReportRef.current = null
       ptySizeSyncRef.current = () => {}
       try {
         unregisterCommands()
@@ -718,6 +748,8 @@ export function TerminalView({ tab, active }: Props) {
     const term = termRef.current
     if (!term) return
     term.options.theme = buildTerminalTheme(palette)
+    // Set the theme first: the notified app re-queries OSC 11 and must receive the new background.
+    notifyThemeRef.current(palette.dark)
   }, [palette])
 
   useEffect(() => {

@@ -38,8 +38,6 @@ keywords:
 ---
 # Agent input and planning
 
-共享状态与数据流见 [agent.md](./agent.md)，本文不重复。
-
 ## Ownership
 
 Composer/pickers own edits/selections; `agentCommand` builds guidance; the agent store owns cards, actions and
@@ -67,14 +65,12 @@ persistence follows [agent-storage.md](./agent-storage.md).
   Tide's own cache (`write_binary_file`, images only) and attached as `kind: "file"` with an empty body —
   the model opens the absolute path itself, so no image bytes cross the prompt. A dropped path is attached
   in place; a non-image clipboard file stays native.
-- Attachments deliberately live **outside** the workspace, under
-  `<app cache>/attachments/<project bucket>/`. Writing them into the project meant editing the user's
-  repository (a `.tide/` folder plus a line in `.git/info/exclude`), which is not the tool's call to make.
-  The bucket is a stable FNV-1a hash of the root, so projects do not mix.
-- Retention is 7 days, swept once at startup and after each write: no timer, no watcher. Only names
-  matching `<base36 millis>-<6 random>.<image ext>` are deleted, so a hand-placed file survives however old
-  it is, and an emptied project bucket is removed with it. A file attachment therefore skips the workspace
-  containment check and is validated as an existing absolute path instead.
+- Attachments live **outside** the workspace under `<app cache>/attachments/<project bucket>/`; writing them
+  into the project would edit the user's repository. The bucket is a stable FNV-1a root hash, so projects do
+  not mix.
+- Retention is 7 days, swept at startup and after each write with no timer or watcher. Only names matching
+  `<base36 millis>-<6 random>.<image ext>` are deleted, so hand-placed files survive and emptied buckets are
+  removed. File attachments skip workspace containment and must be existing absolute paths.
 
 ## Questions and plans
 

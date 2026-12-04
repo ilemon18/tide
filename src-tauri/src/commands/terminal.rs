@@ -31,6 +31,17 @@ fn scrub_git_editor_overrides(cmd: &mut CommandBuilder) {
     }
 }
 
+/// `COLORFGBG` is `<foreground>;<background>` using ANSI palette indices. TUIs such as Claude Code
+/// read the last field to choose their own light or dark theme; 0-6 and 8 mean dark, the rest light.
+/// Without it they assume a dark terminal and paint pale text on Tide's light palettes.
+fn colorfgbg(dark: bool) -> &'static str {
+    if dark {
+        "15;0"
+    } else {
+        "0;15"
+    }
+}
+
 /// Default shell.
 ///
 /// Windows has no `$SHELL`, and a fallback like `/bin/zsh` only yields "file not found" there;
@@ -270,6 +281,7 @@ pub fn pty_open(
     shell: Option<String>,
     cols: u16,
     rows: u16,
+    dark: bool,
 ) -> AppResult<String> {
     // cwd may be "a directory inside the workspace": the frontend sends root + relative dir, and the backend still validates it
     let cwd = match root {
@@ -312,6 +324,7 @@ pub fn pty_open(
     // Tell starship / zsh plugins they are inside an IDE terminal, like VSCode does
     cmd.env("TERM_PROGRAM", "vscode");
     cmd.env("TERM_PROGRAM_VERSION", env!("CARGO_PKG_VERSION"));
+    cmd.env("COLORFGBG", colorfgbg(dark));
     // Without a UTF-8 locale zsh's line editor echoes multibyte input byte by byte (see utf8_locale).
     // Windows shells keep their native encoding, so this stays Unix-only.
     #[cfg(not(windows))]
@@ -536,5 +549,17 @@ mod locale_tests {
         assert_eq!(cmd.get_env("GIT_SEQUENCE_EDITOR"), None);
         // Only the editor hijack is removed: PATH, locale and everything else still reach the shell
         assert_eq!(cmd.get_env("TIDE_KEEP_ME"), Some(std::ffi::OsStr::new("kept")));
+    }
+}
+
+#[cfg(test)]
+mod color_tests {
+    use super::colorfgbg;
+
+    #[test]
+    fn colorfgbg_reports_the_active_background_side() {
+        // Claude Code reads only the last field: 0-6 and 8 select its dark theme, 7 and 9-15 light.
+        assert_eq!(colorfgbg(true), "15;0");
+        assert_eq!(colorfgbg(false), "0;15");
     }
 }

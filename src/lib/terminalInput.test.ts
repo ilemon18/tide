@@ -134,6 +134,89 @@ describe('installTerminalInputBridge', () => {
     bridge.dispose()
   })
 
+  it('never sends Enter while the IME is still composing', () => {
+    const { textarea, sent, bridge } = createHarness()
+    textarea.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true }))
+
+    for (const keyCode of [229, 13]) {
+      const kd = keyDownEvent({ key: 'Enter', code: 'Enter', keyCode, isComposing: true })
+      expect(bridge.handleKeyDown(kd)).toBe(false)
+      expect(kd.defaultPrevented).toBe(false)
+    }
+
+    expect(sent).toEqual([])
+    bridge.dispose()
+  })
+
+  it.each([229, 13])(
+    'swallows the first candidate-confirming Enter when WebKit ends composition first (keyCode %i)',
+    (keyCode) => {
+      const { textarea, sent, bridge } = createHarness()
+      const cjk = '\u4f60\u597d'
+      textarea.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true }))
+      textarea.value = cjk
+      textarea.dispatchEvent(new CompositionEvent('compositionend', { data: cjk, bubbles: true }))
+
+      const kd = keyDownEvent({ key: 'Enter', code: 'Enter', keyCode })
+      expect(bridge.handleKeyDown(kd)).toBe(false)
+      expect(kd.defaultPrevented).toBe(true)
+      expect(sent).toEqual([])
+      bridge.dispose()
+    },
+  )
+
+  it('submits on the second Enter after candidate confirmation', () => {
+    const { textarea, sent, bridge } = createHarness()
+    textarea.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true }))
+    textarea.dispatchEvent(new CompositionEvent('compositionend', { bubbles: true }))
+
+    expect(bridge.handleKeyDown(keyDownEvent({ key: 'Enter', code: 'Enter', keyCode: 229 }))).toBe(false)
+    expect(sent).toEqual([])
+
+    expect(bridge.handleKeyDown(keyDownEvent({ key: 'Enter', code: 'Enter', keyCode: 229 }))).toBe(false)
+    expect(sent).toEqual(['\r'])
+    bridge.dispose()
+  })
+
+  it('sends Enter normally when the standard order already delivered the confirming keydown', () => {
+    const { textarea, sent, bridge } = createHarness()
+    textarea.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true }))
+
+    const confirming = keyDownEvent({ key: 'Enter', code: 'Enter', keyCode: 229, isComposing: true })
+    expect(bridge.handleKeyDown(confirming)).toBe(false)
+    expect(textarea.dispatchEvent(new CompositionEvent('compositionend', { bubbles: true }))).toBe(true)
+
+    expect(bridge.handleKeyDown(keyDownEvent({ key: 'Enter', code: 'Enter', keyCode: 229 }))).toBe(false)
+    expect(sent).toEqual(['\r'])
+    bridge.dispose()
+  })
+
+  it('expires the composition Enter guard quickly and clears it on intervening input', () => {
+    const first = createHarness()
+    first.textarea.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true }))
+    first.textarea.dispatchEvent(new CompositionEvent('compositionend', { bubbles: true }))
+    vi.advanceTimersByTime(100)
+    expect(first.bridge.handleKeyDown(keyDownEvent({ key: 'Enter', code: 'Enter', keyCode: 229 }))).toBe(false)
+    expect(first.sent).toEqual(['\r'])
+    first.bridge.dispose()
+
+    document.body.innerHTML = ''
+    const second = createHarness()
+    second.textarea.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true }))
+    second.textarea.dispatchEvent(new CompositionEvent('compositionend', { bubbles: true }))
+    second.bridge.handleKeyDown(keyDownEvent({ key: 'a', code: 'KeyA', keyCode: 229 }))
+    second.bridge.handleKeyDown(keyDownEvent({ key: 'Enter', code: 'Enter', keyCode: 229 }))
+    expect(second.sent).toEqual(['\r'])
+    second.bridge.dispose()
+  })
+
+  it('leaves ordinary non-composing Enter to xterm', () => {
+    const { sent, bridge } = createHarness()
+    expect(bridge.handleKeyDown(keyDownEvent({ key: 'Enter', code: 'Enter', keyCode: 13 }))).toBe(true)
+    expect(sent).toEqual([])
+    bridge.dispose()
+  })
+
   it('sends non-composing keyCode=229 control keys directly to PTY', () => {
     const { sent, bridge } = createHarness()
     for (const [key, code, shiftKey] of [

@@ -146,8 +146,10 @@ verification.
   guard weights, oblique face integrity, migration, export and cross-window keys; limits retain code owners.
 - `TerminalPanel.test.tsx` guards tab/shell menu separation, copy enablement from the live selection and inert
   dispatch before a view mounts; `terminalClipboard.test.ts` guards the native clipboard calls, the empty-write
-  skip and the shared failure toast. Native `terminal` tests guard UTF-8 locale resolution and the removal of
-  inherited `GIT_EDITOR`/`GIT_SEQUENCE_EDITOR` overrides that would silence `git rebase -i`.
+  skip and the shared failure toast; `terminalInput.test.ts` guards WKWebView IME Enter ordering so candidate
+  confirmation never submits and the next Enter does; `terminalThemeReport.test.ts` guards mode-2031 tracking
+  and report bytes. Native `terminal` tests guard UTF-8 locale resolution, the `COLORFGBG` dark/light mapping
+  and the removal of inherited `GIT_EDITOR`/`GIT_SEQUENCE_EDITOR` overrides that would silence `git rebase -i`.
 
 ## Documentation contract
 

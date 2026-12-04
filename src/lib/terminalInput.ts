@@ -28,6 +28,17 @@ export type TerminalInputBridge = {
 }
 
 const INSERT_KEY_PAIR_WINDOW_MS = 30
+const COMPOSITION_ENTER_GUARD_MS = 100
+
+function isPlainEnter(event: KeyboardEvent): boolean {
+  return (
+    (event.key === 'Enter' || event.code === 'Enter' || event.code === 'NumpadEnter') &&
+    !event.shiftKey &&
+    !event.altKey &&
+    !event.metaKey &&
+    !event.ctrlKey
+  )
+}
 
 function nonComposing229ControlSequence(event: KeyboardEvent): string | null {
   if (event.metaKey || event.ctrlKey) return null
@@ -56,6 +67,9 @@ export function installTerminalInputBridge(options: TerminalInputBridgeOptions):
   let inComposition = false
   let justEndedComposition = false
   let compositionEndTimer: ReturnType<typeof setTimeout> | null = null
+  let compositionEnterKeyDown = false
+  let pendingCompositionEnter = false
+  let compositionEnterTimer: ReturnType<typeof setTimeout> | null = null
 
   let inKeyPress = false
   let keyPressSentData: string | null = null
@@ -68,9 +82,26 @@ export function installTerminalInputBridge(options: TerminalInputBridgeOptions):
     if (timer !== null) clearTimeout(timer)
   }
 
+  const clearPendingCompositionEnter = () => {
+    pendingCompositionEnter = false
+    clearTimer(compositionEnterTimer)
+    compositionEnterTimer = null
+  }
+
+  const armPendingCompositionEnter = () => {
+    pendingCompositionEnter = true
+    clearTimer(compositionEnterTimer)
+    compositionEnterTimer = setTimeout(() => {
+      compositionEnterTimer = null
+      pendingCompositionEnter = false
+    }, COMPOSITION_ENTER_GUARD_MS)
+  }
+
   const onCompositionStart = () => {
     inComposition = true
     justEndedComposition = false
+    compositionEnterKeyDown = false
+    clearPendingCompositionEnter()
     clearTimer(compositionEndTimer)
     compositionEndTimer = null
   }
@@ -78,6 +109,14 @@ export function installTerminalInputBridge(options: TerminalInputBridgeOptions):
   const onCompositionEnd = () => {
     inComposition = false
     justEndedComposition = true
+    // WebKit can fire compositionend before the Enter keydown that confirms a candidate. When the
+    // Enter was already seen during composition, compositionend is its trailing event and must not
+    // arm a guard that would swallow the user's next real Enter.
+    if (compositionEnterKeyDown) {
+      compositionEnterKeyDown = false
+    } else {
+      armPendingCompositionEnter()
+    }
     clearTimer(compositionEndTimer)
     // xterm's CompositionHelper reads the textarea in setTimeout(0); ignore any trailing input in that window.
     compositionEndTimer = setTimeout(() => {
@@ -149,6 +188,27 @@ export function installTerminalInputBridge(options: TerminalInputBridgeOptions):
     handleKeyDown(event: KeyboardEvent): boolean {
       if (event.type !== 'keydown') return true
 
+      // Composition Enter belongs to the IME. Stop xterm from turning it into PTY input, but keep
+      // the browser default so the IME can confirm the candidate and fire compositionend/input.
+      if (isPlainEnter(event) && (inComposition || event.isComposing)) {
+        compositionEnterKeyDown = true
+        return false
+      }
+
+      // Some WebKit IMEs fire compositionend before the confirming keydown, with isComposing=false.
+      // Consume only that first Enter; a second Enter immediately afterwards is a real submit.
+      if (pendingCompositionEnter) {
+        if (isPlainEnter(event)) {
+          clearPendingCompositionEnter()
+          event.preventDefault()
+          event.stopPropagation()
+          return false
+        }
+        if (!['Shift', 'Control', 'Alt', 'Meta', 'CapsLock'].includes(event.key)) {
+          clearPendingCompositionEnter()
+        }
+      }
+
       // Paired keydown arriving immediately after an `input(insertText)` we already emitted.
       if (consumedInsert && !inComposition && !event.isComposing) {
         const fresh = performance.now() - consumedInsert.at <= INSERT_KEY_PAIR_WINDOW_MS
@@ -189,6 +249,7 @@ export function installTerminalInputBridge(options: TerminalInputBridgeOptions):
 
     dispose() {
       clearTimer(compositionEndTimer)
+      clearTimer(compositionEnterTimer)
       clearTimer(keyPressClearTimer)
       clearTimer(consumedInsertTimer)
       host.removeEventListener('compositionstart', onCompositionStart, true)
