@@ -104,7 +104,8 @@ verification.
 - `gitLocale.test.ts`/`GitSettings.test.tsx` guard the independent English-default Git language selector and lazy Russian/French catalogs; settings migration tests preserve or repair stored preferences. `settings.test.ts` and native settings compatibility tests guard shared Git graph defaults and overrides. `ActivityBar.test.tsx`/`tabs.test.ts` guard graph opening and restoration of the latest ordinary project file while skipping comparison tabs.
 - Update tests guard `retry` rechecking the latest release before download; settings tests guard
   `favoriteFilesVisible` defaults/migration and the StatusBar entry; `GitSettings.test.tsx` guards the header
-  identity display and dialog; `Overlays.test.tsx` guards Quick Open centring in Explorer.
+  identity display and dialog; `Overlays.test.tsx` and `tabs.test.ts` guard Quick Open's single centred
+  Explorer reveal, and the Toasts test guards long paths staying inside the notification card.
 
 - `GitPanel.test.tsx`: range selection, staging checkboxes, skip-check feedback, whole-group operations, busy/conflict guards and
   disabled multi-file path copies. `GitDialogs`/`GitSettings` tests cover selected stash, window identity and
@@ -130,7 +131,7 @@ verification.
 - `contextMenu.test.ts` guards native editing menus on text inputs and app menus elsewhere. `settings.test.ts` and native settings compatibility tests guard the editor/interface/terminal font-size defaults, preserve saved values, and round fractional numeric settings at the IPC boundary. `gitLineSelection.test.ts`/`gitGraphLayout.test.ts` guard modifier selection, node endpoints and merge lanes; `GitGraphView.test.tsx` guards persisted graph defaults, search clearing and focus; gitGraphFiles tests guard bounded folder derivation and local-day labels;
   `gitGraphState.test.ts` guards ref priority, width-aware tag/branch overflow, independent hidden groups, long-name shortening and aggregate cache bounds; Rust graph tests cover ahead/behind parsing; `GitGraphFiles.test.tsx` guards file double-click opening, context actions and missing-file disablement. `tabs.test.ts` guards standalone graph panes; `GitHistoryDialogs.test.tsx` guards direct cherry-pick/branch checkout, full-message editing, SHA targeting and dismissal;
   `GitEnvironmentSettings.test.tsx` guards saved/draft states and unsaved connection tests;
-  `GitSshSettings.test.tsx` guards file selection and global-only SSH; `GitPatchPreview.test.tsx` guards batched diff/blame scrolling.
+  `GitSshSettings.test.tsx` guards file selection and global-only SSH; `GitPatchPreview.test.tsx` guards batched diff/blame scrolling and sticky line prefixes.
   `GitRepositoryDialog.test.tsx` guards push mapping and current-branch deletion protection. Native selected-push/batch-delete tests guard source snapshots, leases and partial completion. Native recovery/branch/merge/submodule/store-inventory tests protect snapshots, untracked files and global credential independence. Native graph/line/rebase tests use isolated repositories to guard history scopes, streamed pages, excessive
   refs, process-group cancellation, partial index/worktree edits, CRLF/EOF and merge-preserving reword.
   `Picker.test.tsx` guards bounded long menus and modal focus/escape. `gitUiLimits.json` is the shared numeric owner; Git global config tests guard changed-only safe key writes.

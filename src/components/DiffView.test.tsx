@@ -135,6 +135,15 @@ function move(pane: HTMLElement, top: number) {
   fireEvent.scroll(pane)
 }
 
+it('keeps line numbers pinned while either diff pane scrolls horizontally', async () => {
+  const { panes } = await open()
+  for (const pane of panes()) {
+    const numbers = [...pane.querySelectorAll<HTMLElement>('.diff-line-no')]
+    expect(numbers.length).toBeGreaterThan(0)
+    expect(numbers.every((number) => number.classList.contains('code-line-pin'))).toBe(true)
+  }
+})
+
 it('opens at the first change with three context rows and follows the final fast-scroll position', async () => {
   const { panes } = await open()
   expect(gitDiffFull).toHaveBeenCalledWith('/repo', 'one.ts', true)

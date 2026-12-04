@@ -37,8 +37,9 @@ export function GitPatchPreview({ patch, split = false, onSelection, skipped = f
     const row = rows[index]; const old = side === 'old'
     const text = old ? row.oldText : row.newText, line = old ? row.oldLine : row.newLine
     const tone = row.changed ? old ? 'bg-diff-del text-danger' : 'bg-diff-add text-success' : 'text-fg/90'
+    const pinBg = selected.has(index) ? 'bg-row-selected' : text === null ? 'bg-bg' : row.changed ? old ? 'bg-diff-del' : 'bg-diff-add' : 'bg-bg'
     return <div className={`flex min-w-0 flex-1 ${selected.has(index) ? 'bg-row-selected text-fg' : text === null ? 'bg-panel-alt/40' : tone}`}>
-      <span className="w-12 shrink-0 select-none pr-2 text-right text-muted/65">{line ?? ''}</span>
+      <span className={`code-line-pin w-12 shrink-0 select-none pr-2 text-right text-muted/65 ${pinBg}`}>{line ?? ''}</span>
       <span className="whitespace-pre pr-4">{text ?? ''}</span>
     </div>
   }
@@ -56,9 +57,21 @@ export function GitPatchPreview({ patch, split = false, onSelection, skipped = f
               : split ? <>{cell(index, 'old')}<div className="w-px shrink-0 bg-line" />{cell(index, 'new')}</>
                 : <div className={`w-full ${selected.has(index) ? 'bg-row-selected text-fg' : ''}`}>
                     {row.changed && row.oldText !== null ? <div className={`flex ${selected.has(index) ? '' : 'bg-diff-del text-danger'}`}>
-                      <span className="w-10 shrink-0 select-none pr-1 text-right text-muted/65">{row.oldLine}</span><span className="w-10 shrink-0" /><span className="w-5 select-none">−</span><span className="whitespace-pre pr-4">{row.oldText}</span></div> : null}
+                      <span className={`code-line-pin flex shrink-0 ${selected.has(index) ? 'bg-row-selected' : 'bg-diff-del'}`}>
+                        <span className="w-10 shrink-0 select-none pr-1 text-right text-muted/65">{row.oldLine}</span>
+                        <span className="w-10 shrink-0" />
+                        <span className="w-5 select-none">−</span>
+                      </span>
+                      <span className="whitespace-pre pr-4">{row.oldText}</span>
+                    </div> : null}
                     {row.newText !== null ? <div className={`flex ${row.changed && !selected.has(index) ? 'bg-diff-add text-success' : 'text-fg/90'}`}>
-                      <span className="w-10 shrink-0 select-none pr-1 text-right text-muted/65">{row.changed ? '' : row.oldLine}</span><span className="w-10 shrink-0 select-none pr-1 text-right text-muted/65">{row.newLine}</span><span className="w-5 select-none">{row.changed ? '+' : ' '}</span><span className="whitespace-pre pr-4">{row.newText}</span></div> : null}
+                      <span className={`code-line-pin flex shrink-0 ${selected.has(index) ? 'bg-row-selected' : row.changed ? 'bg-diff-add' : 'bg-bg'}`}>
+                        <span className="w-10 shrink-0 select-none pr-1 text-right text-muted/65">{row.changed ? '' : row.oldLine}</span>
+                        <span className="w-10 shrink-0 select-none pr-1 text-right text-muted/65">{row.newLine}</span>
+                        <span className="w-5 select-none">{row.changed ? '+' : ' '}</span>
+                      </span>
+                      <span className="whitespace-pre pr-4">{row.newText}</span>
+                    </div> : null}
                   </div>}
           </div> })}
       </div>

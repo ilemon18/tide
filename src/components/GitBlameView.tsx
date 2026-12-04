@@ -26,8 +26,14 @@ export function GitBlameView({ root, rel, sha = null, staged = false }: { root: 
     <div ref={ref} className="min-h-0 flex-1 overflow-auto text-xs" onScroll={event => { const top = event.currentTarget.scrollTop; setViewport(current => ({ ...current, top })) }}>
       <div className="relative w-max min-w-full" style={{ height: data.lines.length * rowHeight }}><div className="absolute inset-x-0" style={{ top: start * rowHeight }}>
         {data.lines.slice(start, end).map((text, local) => { const index = start + local, range = data.ranges.find(range => index + 1 >= range.startLine && index + 1 < range.startLine + range.lineCount)
-          return <div key={index} className="flex items-center hover:bg-hover" style={{ height: rowHeight }}><button className="flex min-w-0 shrink-0 items-center gap-2 border-r border-line px-2 text-left text-muted hover:text-accent" style={{ width: budget.gitBlameMetaWidth() }} title={range ? range.uncommitted ? t('git.graph.working') : [range.sha, `${range.author}${range.authorEmail ? ` <${range.authorEmail}>` : ''}`, range.summary].filter(Boolean).join('\n') : undefined}
-            onClick={() => { if (range) jumpToGitCommit(root, range.uncommitted ? '*' : range.sha); useTabs.getState().openGitGraph(root) }}><span className="shrink-0 font-mono">{range?.uncommitted ? '*' : range?.sha.slice(0, 8)}</span><span className="min-w-0 flex-1 truncate">{range?.uncommitted ? t('git.graph.working') : range?.author}</span></button><span className="w-12 shrink-0 pr-2 text-right text-muted/60">{index + 1}</span><span className="diff-selectable whitespace-pre pr-4 font-mono" style={{ fontSize }}>{text}</span></div> })}
+          return <div key={index} className="blame-row flex items-center hover:bg-hover" style={{ height: rowHeight }}>
+            <div className="code-line-pin flex shrink-0 items-center">
+              <button className="flex min-w-0 shrink-0 items-center gap-2 border-r border-line px-2 text-left text-muted hover:text-accent" style={{ width: budget.gitBlameMetaWidth() }} title={range ? range.uncommitted ? t('git.graph.working') : [range.sha, `${range.author}${range.authorEmail ? ` <${range.authorEmail}>` : ''}`, range.summary].filter(Boolean).join('\n') : undefined}
+                onClick={() => { if (range) jumpToGitCommit(root, range.uncommitted ? '*' : range.sha); useTabs.getState().openGitGraph(root) }}><span className="shrink-0 font-mono">{range?.uncommitted ? '*' : range?.sha.slice(0, 8)}</span><span className="min-w-0 flex-1 truncate">{range?.uncommitted ? t('git.graph.working') : range?.author}</span></button>
+              <span className="w-12 shrink-0 pr-2 text-right text-muted/60">{index + 1}</span>
+            </div>
+            <span className="diff-selectable whitespace-pre pr-4 font-mono" style={{ fontSize }}>{text}</span>
+          </div> })}
       </div></div>
     </div>
   </div>

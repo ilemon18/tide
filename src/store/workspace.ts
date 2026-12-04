@@ -730,6 +730,20 @@ export const useWorkspace = create<WorkspaceStore>((set, get) => {
         result = { found: fallbackRel === rel, fallbackRel }
         return changed ? { ...n, expanded, tree } : n
       })
+
+      // A newer reveal for the same target can commit its pages while this one is still reading. The
+      // snapshot guard above then discards this copy and would report a false not-found even though the
+      // target is already drawable. Accept that state, but never resurrect a chain collapsed meanwhile.
+      if (!result.found) {
+        const latest = get().roots.find((r) => r.id === root)
+        if (latest && latest.lifetime === node.lifetime && dirs.every((dir) => latest.expanded[dir])) {
+          const parent = chain[chain.length - 2] ?? ''
+          const visible = isDir
+            ? Boolean(latest.tree[rel])
+            : Boolean(latest.tree[parent]?.entries.some((entry) => entry.path === rel))
+          if (visible) result = { found: true, fallbackRel: rel }
+        }
+      }
       return result
     },
 

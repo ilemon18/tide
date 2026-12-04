@@ -313,6 +313,8 @@ type TabsStore = {
       keepDiffs?: boolean
       /** Ordinary opens are preview tabs; explicit preserves (drag, save as, reopen) pass false */
       temporary?: boolean
+      /** Quick Open owns one centred reveal and suppresses this implicit ordinary reveal */
+      revealInTree?: boolean
     },
   ) => Promise<void>
   /** Open (or switch to) a file in the given panel at an optional index; used by drag to panel / tab */
@@ -997,6 +999,11 @@ export const useTabs = create<TabsStore>((set, get) => ({
     const id = fileTabId(root, rel)
     const groupId = resolveGroupId(options?.groupId)
     const request = beginOpenRequest(groupId, id)
+    const revealOpened = (tab: Tab) => {
+      // Quick Open sends its own centred reveal: two concurrent revealPath calls for the same target can
+      // otherwise race and report a false not-found after the file has already opened.
+      if (options?.revealInTree !== false) revealInTree(tab)
+    }
     set({ opening: true })
     try {
       const existing = get().tabs.find((t) => t.id === id)
@@ -1011,7 +1018,7 @@ export const useTabs = create<TabsStore>((set, get) => ({
             : insertInGroup(get().groups, groupId, id, options.index)
         set({ activeId: id, activeGroupId: groupId, groups })
         useWorkspace.getState().setActiveRoot(root)
-        revealInTree(existing)
+        revealOpened(existing)
         // A conflicted file lands on its first conflict again when switched back, to keep working on it
         const blocks = getEditorState(id)?.field(conflictField, false)
         if (blocks && blocks.length > 0) {
@@ -1048,7 +1055,7 @@ export const useTabs = create<TabsStore>((set, get) => ({
         }
         if (!commitOpenedTab(tab, groupId, options?.index, temporary, request.token)) return
         useWorkspace.getState().setActiveRoot(root)
-        revealInTree(tab)
+        revealOpened(tab)
         if (!options?.keepDiffs) await closeDiffsFor(root, rel)
         return
       }
@@ -1100,7 +1107,7 @@ export const useTabs = create<TabsStore>((set, get) => ({
       }
       if (!commitOpenedTab(tab, groupId, options?.index, temporary, request.token)) return
       useWorkspace.getState().setActiveRoot(root)
-      revealInTree(tab)
+      revealOpened(tab)
       useBlame.getState().scheduleFetch(tab)
       // 打开文件就关掉同一文件的差异标签页：差异只是预览，编辑时不再并排留着
       if (!options?.keepDiffs) await closeDiffsFor(root, rel)

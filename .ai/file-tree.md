@@ -49,7 +49,8 @@ Permission failures stay distinct from absence.
   centring its label vertically and horizontally and forcing layout even when selected. Keep centring through
   late folder-chain compaction, then release on the settle timer or a user scroll/pointer/key gesture; plain
   reveals only scroll into view when needed. A missing target falls back to the deepest loaded ancestor and
-  reports `io.notFound`.
+  reports `io.notFound`. Quick Open suppresses `openFile`'s implicit reveal and sends one centred request;
+  a concurrent duplicate reveal that already committed the target still counts as found.
 - Switched file-tab clicks request `TreeReveal.upper`: use the same paged reveal and settle lifecycle,
   selecting at one quarter of the viewport height while preserving horizontal scroll.
 - TitleBar breadcrumbs browse siblings via `BreadcrumbMenu` and `readDirectoryEntries`; directory entries

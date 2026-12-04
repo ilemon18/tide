@@ -75,7 +75,8 @@ themes: [themes.md](./themes.md); updates: [updates.md](./updates.md).
   (`Mod+E`). Removal never touches disk, deletion confirms and requires a saved regular file, and reveal
   verifies the canonical path without granting or switching workspaces.
 - Explorer/Search always show; hidden views retain commands. Disabling the current view opens Explorer;
-  `tasksEnabled` controls Tasks.
+  `tasksEnabled` controls Tasks. Global toasts cap at three visible cards; their text column shrinks and
+  wraps long unbroken paths so a notification never widens the shell.
 - Git, Structure and Tasks panels load their UI chunks only when selected; the Git background/menu
   controllers remain app-level for configured fetch and global command handling. The shared Git store stays
   available to editor diff, blame and conflict handling. Agent chat UI mounts only for the active chat,

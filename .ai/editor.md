@@ -51,7 +51,8 @@ excludes it.
 ## Open, save and restore
 
 - Open: FileTree → `useTabs.openFile(root, rel)` → `api.readTextFile` → `openState` (size/lazy language) →
-  `view.setState` → `scrollMemory`. Failed reads keep the tab.
+  `view.setState` → `scrollMemory`. Failed reads keep the tab. Quick Open passes `revealInTree: false` so it
+  can own the single centred Explorer reveal instead of racing a second ordinary reveal.
 - File commands reject final-component symlinks (`fs.symlinkUnsupported`) for Quick Open, Agent mentions and
   Markdown images; containment runs first (`path.outsideWorkspace`).
 - Save atomically restores `tab.eol` and clears dirty only on success; indent/newline fallback is project

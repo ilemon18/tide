@@ -29,10 +29,21 @@ it('survives batched rapid blame scrolling and keeps the viewport bounded', asyn
   expect(screen.queryByText('line-1')).toBeNull()
 })
 
+it('pins line-number prefixes in unified and split previews', () => {
+  const patch = '@@ -1,2 +1,2 @@\n context\n-old\n+new\n'
+  const unified = render(<GitPatchPreview patch={patch} />)
+  expect(unified.container.querySelectorAll('.code-line-pin').length).toBeGreaterThan(0)
+  unified.unmount()
+  const split = render(<GitPatchPreview patch={patch} split />)
+  expect(split.container.querySelectorAll('.code-line-pin').length).toBeGreaterThan(0)
+})
+
 it('keeps full blame identity and commit information available on hover', async () => {
   const sha = 'a'.repeat(40), author = 'A long contributor name'
   api.gitGraphBlame.mockResolvedValue({ lines: ['text'], ranges: [{ startLine: 1, lineCount: 1, sha, author, authorEmail: 'author@example.invalid', summary: 'Complete subject', uncommitted: false }], truncated: false })
-  render(<GitBlameView root="/repo" rel="file.txt" />)
+  const view = render(<GitBlameView root="/repo" rel="file.txt" />)
   await screen.findByText(author)
   expect(screen.getByRole('button').getAttribute('title')).toBe(`${sha}\n${author} <author@example.invalid>\nComplete subject`)
+  const pinned = view.container.querySelector('.code-line-pin')
+  expect(pinned?.contains(screen.getByRole('button'))).toBe(true)
 })

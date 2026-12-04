@@ -413,6 +413,28 @@ describe('manual formatting', () => {
   })
 })
 
+describe('openFile reveal control', () => {
+  it('lets a caller suppress the implicit tree reveal for its own centred reveal', async () => {
+    const opening: Tab = {
+      ...tab('opened'),
+      id: fileTabId('/repo', 'src/opened.ts'),
+      root: '/repo',
+      rel: 'src/opened.ts',
+    }
+    split([opening], [chat])
+
+    await useTabs.getState().openFile('/repo', 'src/opened.ts', { revealInTree: false })
+    expect(useWorkspaceCalls.requestTreeReveal).not.toHaveBeenCalled()
+
+    await useTabs.getState().openFile('/repo', 'src/opened.ts')
+    expect(useWorkspaceCalls.requestTreeReveal).toHaveBeenCalledWith({
+      root: '/repo',
+      rel: 'src/opened.ts',
+      isDir: false,
+    })
+  })
+})
+
 describe('tab store regressions', () => {
   it('moves the active tab to the opposite group when already split with move=true', async () => {
     const other = tab('other')

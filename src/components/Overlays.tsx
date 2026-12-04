@@ -265,7 +265,7 @@ function QuickOpen() {
       })
       return
     }
-    void openFile(entry.root, entry.path).then(() => {
+    void openFile(entry.root, entry.path, { revealInTree: false }).then(() => {
       revealInExplorer(entry.root, entry.path, false, { center: true })
     })
   }

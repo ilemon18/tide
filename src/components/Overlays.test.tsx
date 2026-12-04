@@ -86,13 +86,16 @@ afterEach(() => {
   else Reflect.deleteProperty(Element.prototype, 'scrollIntoView')
 })
 
-it('opens a Quick Open file and then centres it in Explorer like a tab double-click', async () => {
+it('opens a Quick Open file with one centred Explorer reveal', async () => {
   render(<Overlays />)
 
   fireEvent.click(await screen.findByText('a.ts'))
 
-  await waitFor(() => expect(mocks.openFile).toHaveBeenCalledWith('/repo', 'src/a.ts'))
+  await waitFor(() =>
+    expect(mocks.openFile).toHaveBeenCalledWith('/repo', 'src/a.ts', { revealInTree: false }),
+  )
   await waitFor(() =>
     expect(mocks.revealInExplorer).toHaveBeenCalledWith('/repo', 'src/a.ts', false, { center: true }),
   )
+  expect(mocks.revealInExplorer).toHaveBeenCalledTimes(1)
 })

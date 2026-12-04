@@ -241,6 +241,20 @@ it('re-reads a stale cached prefix from offset zero when the target moved into i
   expect(useWorkspace.getState().roots[0].tree.a.entries.map((item) => item.path)).toEqual(['a/target.ts'])
 })
 
+it('accepts a concurrent reveal that committed the same target first', async () => {
+  seed({ '': dir([entry('a', true)]), a: dir([]) })
+  const first = deferred()
+  const second = deferred()
+  readDir.mockReturnValueOnce(first.promise).mockReturnValueOnce(second.promise)
+
+  const one = useWorkspace.getState().revealPath(root, 'a/target.ts', false)
+  const two = useWorkspace.getState().revealPath(root, 'a/target.ts', false)
+  first.resolve(page([entry('a/target.ts')], 1))
+  await expect(one).resolves.toEqual({ found: true, fallbackRel: 'a/target.ts' })
+  second.resolve(page([entry('a/target.ts')], 1))
+  await expect(two).resolves.toEqual({ found: true, fallbackRel: 'a/target.ts' })
+})
+
 it('does not resurrect a revealed directory after its parent collapses mid-read', async () => {
   seed({ '': dir([entry('a', true)]), a: dir([entry('a/b', true)]), 'a/b': dir([entry('a/b/old')], 2) })
   const pending = deferred()

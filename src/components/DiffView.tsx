@@ -1239,7 +1239,7 @@ function LineNo({ no, tone }: { no: number | null; tone: Tone }) {
   const bg = tone === 'del' ? 'bg-diff-del' : tone === 'add' ? 'bg-diff-add' : ''
   return (
     <span
-      className={`diff-line-no w-11 shrink-0 pr-2 text-right leading-[1.6] tabular-nums ${color} ${bg}`}
+      className={`diff-line-no code-line-pin w-11 shrink-0 pr-2 text-right leading-[1.6] tabular-nums ${color} ${bg}`}
     >
       {no ?? ''}
     </span>

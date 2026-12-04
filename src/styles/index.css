@@ -609,9 +609,41 @@
     cursor: text;
   }
 
+  /* Inline code panes keep the line-number/prefix column at the left edge while long lines pan horizontally.
+     Backgrounds must stay opaque: translucent hover tokens let the scrolling code show through the pinned
+     column. Vertical scrolling is untouched, so every number remains attached to its row. */
+  .code-line-pin {
+    position: sticky;
+    left: 0;
+    z-index: 1;
+    background-color: var(--c-bg);
+  }
+
   .diff-selectable .diff-line-no {
     user-select: none;
     -webkit-user-select: none;
+  }
+
+  .diff-selectable [role='row']:hover > .diff-line-no {
+    background-color: color-mix(in srgb, var(--c-fg) 6%, var(--c-bg));
+  }
+
+  .diff-selectable [role='row'][aria-selected='true'] > .diff-line-no {
+    background-color: var(--c-row-selected);
+  }
+
+  /* Changed lines keep their tint while pinned. These selectors mirror the utility colours and document the
+     intended surface if a future theme adds a more specific hover rule. */
+  .diff-selectable .diff-line-no.bg-diff-add {
+    background-color: var(--c-diff-add);
+  }
+
+  .diff-selectable .diff-line-no.bg-diff-del {
+    background-color: var(--c-diff-del);
+  }
+
+  .blame-row:hover > .code-line-pin {
+    background-color: color-mix(in srgb, var(--c-fg) 6%, var(--c-bg));
   }
 
   /* CodeMirror base layout fallback: gutters and content side by side, scroller bounded by the container */

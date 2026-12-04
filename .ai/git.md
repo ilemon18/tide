@@ -123,6 +123,9 @@ Git store owns status/actions; Rust owns mutations, paths and processes. Small p
   deeper intraline slice, and a deletion stays on the "before" side. The editable pane is a plain buffer, so
   `diffLines.ts` projects the same rows into CodeMirror line/mark decorations (recomputed on doc change and
   re-dispatched on refetch) instead of leaving the right side unmarked.
+- Inline diff panes pin their line-number column on the inline axis: horizontal panning moves only the code,
+  while vertical scrolling keeps every number attached to its row. The pinned surface must stay opaque (theme
+  background or diff tint) so scrolling code cannot show through the digits.
 - The header's "Open file" continues in the normal file tab at the first changed line: `firstChangeLine` maps
   the first change row to its "after" line (a pure deletion lands on the next surviving line), and
   `openAt(..., { caret: true, temporary: false })` places the caret without selecting text.

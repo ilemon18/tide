@@ -41,7 +41,9 @@ export function Toasts() {
               strokeWidth={1.8}
               className={`mt-[1px] shrink-0 ${tone}`}
             />
-            <div className="whitespace-pre-wrap break-words">{toast.text}</div>
+            <div className="min-w-0 flex-1 whitespace-pre-wrap break-words [overflow-wrap:anywhere]">
+              {toast.text}
+            </div>
           </div>
         )
       })}
