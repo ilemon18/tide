@@ -683,7 +683,7 @@ export function TabBar({
     return (
       <>
         <div
-          className={`tide-chrome flex h-[36px] shrink-0 select-none items-center border-b border-line bg-tab-bar px-2 ${
+          className={`tide-chrome flex h-[36px] shrink-0 select-none items-center border-b border-line-soft bg-tab-bar px-2 ${
             groupFocused ? '' : 'opacity-95'
           }`}
           onPointerDown={() => setActiveGroup(groupId)}
@@ -728,7 +728,7 @@ export function TabBar({
   return (
     <>
       <div
-        className={`tide-chrome flex h-[36px] shrink-0 select-none items-center border-b border-line bg-tab-bar px-2 ${
+        className={`tide-chrome flex h-[36px] shrink-0 select-none items-center border-b border-line-soft bg-tab-bar px-2 ${
           groupFocused ? '' : 'opacity-95'
         }`}
         onPointerDown={() => setActiveGroup(groupId)}
