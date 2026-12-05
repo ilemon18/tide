@@ -68,7 +68,7 @@ Click reads; double-click confirms local-branch checkout at that SHA (current pr
 
 Interactive previews allow dirty worktrees; execution preflights. Original SHA/parents validate plans. Dedicated row checkboxes select commits; Ctrl/Command toggles and Shift ranges also work. Squashing a contiguous linear selection keeps its first commit and squashes the remaining selected commits into it. Moves stay in linear segments; helper checks actual merge-control segments. Todo subjects stay Git-generated. Rebase-merges preserves structure; merge entries allow edit/reword. Invalid moves fail. Reword loads bounded complete bodies/footers; squash keeps Git's combined message. Continue reuses editor; finish/abort removes plan/marker. Escape closes message editor first. Rebase column headings stay on one line.
 
-Toolbar/actions/tags/stash previews and repository boundaries: [Git tools](./git-tools.md). Git Graph More pins the GitGT full-client link below the menu actions.
+Toolbar/actions/tags/stash previews and repository boundaries: [Git tools](./git-tools.md). Git Graph More contains remote/settings/folder/terminal actions and pins the GitGT full-client link below them; the destructive return action is available only from the toolbar Reset button.
 Push selects remote/branches/destinations/tracking/tags/leased force; drafts seed with the resolved remote,
 and switching remote keeps selections plus edited destinations/tracking while untouched rows recompute.
 Branch has create/delete tabs without specified-commit controls. Snapshot reads bound refs; lists virtualize. Batch deletion preflights all refs

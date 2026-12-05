@@ -534,13 +534,6 @@ export function GitGraphView({ root }: { root: string }) {
           { type: 'separator' },
           { label: t('git.graph.openGitFolder'), onClick: () => void projectTool('folder') },
           { label: t('git.graph.openGitTerminal'), onClick: () => void projectTool('terminal') },
-          { type: 'separator' },
-          {
-            label: t('git.graph.resetPrimary'),
-            danger: true,
-            disabled: Boolean(busy),
-            onClick: () => void resetPrimary(),
-          },
         ]}
         footer={
           <button
