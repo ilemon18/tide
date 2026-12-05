@@ -6,6 +6,24 @@ use tauri::{
     AppHandle, Emitter, Manager, State, Window, Wry,
 };
 
+const MENU_ITEMS: &[(&str, &str)] = &[
+    ("graph", "Git commit graph"),
+    ("separator-1", ""),
+    ("pull", "Pull"),
+    ("push", "Push"),
+    ("fetch", "Fetch"),
+    ("separator-2", ""),
+    ("stash", "Stash changes"),
+    ("pop", "Pop stash"),
+    ("separator-3", ""),
+    ("continue", "Continue current operation"),
+    ("skip", "Skip current commit"),
+    ("abort", "Abort current operation"),
+    ("conflicts", "Resolve conflicts"),
+    ("separator-4", ""),
+    ("settings", "Git settings"),
+];
+
 pub struct GitMenu {
     items: HashMap<String, MenuItem<Wry>>,
     submenu: Submenu<Wry>,
@@ -14,23 +32,7 @@ pub struct GitMenu {
 pub fn install(app: &AppHandle) -> tauri::Result<()> {
     let submenu = Submenu::new(app, "Git", true)?;
     let mut items = HashMap::new();
-    for (id, title) in [
-        ("graph", "Git commit graph"),
-        ("separator-1", ""),
-        ("pull", "Pull"),
-        ("push", "Push"),
-        ("fetch", "Fetch"),
-        ("separator-2", ""),
-        ("stash", "Stash changes"),
-        ("pop", "Pop stash"),
-        ("separator-3", ""),
-        ("continue", "Continue current operation"),
-        ("skip", "Skip current commit"),
-        ("abort", "Abort current operation"),
-        ("conflicts", "Resolve conflicts"),
-        ("separator-4", ""),
-        ("settings", "Git settings"),
-    ] {
+    for &(id, title) in MENU_ITEMS {
         if title.is_empty() {
             submenu.append(&PredefinedMenuItem::separator(app)?)?;
             continue;
@@ -68,6 +70,36 @@ pub fn install(app: &AppHandle) -> tauri::Result<()> {
         }
     });
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::MENU_ITEMS;
+
+    #[test]
+    fn keeps_lock_repair_and_branch_tip_recovery_out_of_the_git_menu() {
+        let actions = MENU_ITEMS
+            .iter()
+            .filter(|(id, _)| !id.starts_with("separator"))
+            .map(|(id, _)| *id)
+            .collect::<Vec<_>>();
+        assert_eq!(
+            actions,
+            [
+                "graph",
+                "pull",
+                "push",
+                "fetch",
+                "stash",
+                "pop",
+                "continue",
+                "skip",
+                "abort",
+                "conflicts",
+                "settings",
+            ]
+        );
+    }
 }
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]

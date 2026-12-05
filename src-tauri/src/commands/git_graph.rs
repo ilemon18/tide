@@ -1,5 +1,5 @@
 //! Bounded, cancellable Git history reads. No repository index or background history cache.
-use super::git::git_cmd;
+use super::git::{git_cmd, run_text_with_timeout};
 use crate::{
     error::{AppError, AppResult},
     state::AppState,
@@ -701,6 +701,14 @@ fn read_graph_page(
             args.push("HEAD".into());
         }
     }
+    // A full-SHA search is also used by graph navigation from branch/tag pickers. Add that
+    // commit as a revision root so the exact target remains reachable under narrower scopes.
+    if valid_sha(&query.search).is_ok() {
+        let object = format!("{}^{{commit}}", query.search);
+        if run_text_with_timeout(root, &["cat-file", "-e", &object])?.0 {
+            args.push(query.search.clone());
+        }
+    }
     args.push("--".into());
     let original_offset = query.offset;
     let total = if query.ascending {
@@ -1219,6 +1227,14 @@ mod tests {
             read_graph_page(repo.path(), search, &job).unwrap().commits[0].sha,
             first
         );
+        let tree = repo.git(&["rev-parse", "HEAD^{tree}"]).trim().to_owned();
+        let tagged_commit = repo.git(&["commit-tree", &tree, "-m", "tag-only commit"]).trim().to_owned();
+        repo.git(&["tag", "orphan-release", &tagged_commit]);
+        let mut tag_jump = query("current");
+        tag_jump.search = tagged_commit.clone();
+        let page = read_graph_page(repo.path(), tag_jump, &job).unwrap();
+        assert_eq!(page.commits[0].sha, tagged_commit);
+        assert!(page.refs.iter().any(|reference| reference.name == "orphan-release"));
     }
     #[test]
     fn excessive_remote_refs_do_not_prevent_local_branch_filtering() {

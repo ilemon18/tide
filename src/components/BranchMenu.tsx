@@ -9,6 +9,9 @@ import { GitDialogs, type GitDialog } from './GitDialogs'
 import type { GitBranch } from '../lib/ipc'
 import { useT } from '../i18n'
 import { copyText } from '../lib/clipboard'
+import { jumpToGitCommit } from '../lib/gitGraphState'
+import { useTabs } from '../store/tabs'
+import { useSettings } from '../store/settings'
 
 /** Default limit per group; search always uses the complete cached branch list. */
 const RECENT_LIMIT = 10
@@ -72,6 +75,7 @@ export function BranchMenu() {
   const listRef = useRef<HTMLDivElement>(null)
   const inputRef = useRef<HTMLInputElement>(null)
   const hadNestedRef = useRef(false)
+  const remoteClickTimer = useRef<number | null>(null)
 
   const root = menu?.root ?? null
 
@@ -83,6 +87,17 @@ export function BranchMenu() {
     const git = useGit.getState()
     if ((git.branchesAt?.[menu.root] ?? 1) === 0) void git.loadBranches(menu.root, true)
     else void git.loadBranches(menu.root)
+  }, [menu])
+
+  const cancelRemoteClick = () => {
+    if (remoteClickTimer.current !== null) {
+      window.clearTimeout(remoteClickTimer.current)
+      remoteClickTimer.current = null
+    }
+  }
+  useEffect(() => {
+    if (!menu) cancelRemoteClick()
+    return cancelRemoteClick
   }, [menu])
 
   // Terminal / agent / watcher invalidate the cache while the menu is open: reload it in place.
@@ -138,11 +153,48 @@ export function BranchMenu() {
     hadNestedRef.current = nested
   }, [context, dialog, menu])
 
-  const pick = (branch: GitBranch) => {
+  const locateRemote = (branch: GitBranch) => {
+    if (!root || !branch.sha) return
+    cancelRemoteClick()
+    remoteClickTimer.current = window.setTimeout(() => {
+      remoteClickTimer.current = null
+      useSettings.getState().patch({ gitGraphRemote: true })
+      jumpToGitCommit(root, branch.sha, { showRemote: true })
+      useTabs.getState().openGitGraph(root)
+    }, 400)
+  }
+
+  const checkout = async (branch: GitBranch, confirmRemote = false) => {
     if (!root || busy !== null) return
+    if (branch.current) { if (!confirmRemote) close(); return }
+    cancelRemoteClick()
+    if (confirmRemote && !(await useUi.getState().confirm({ title: t('git.checkoutBranch'), message: branch.name }))) return
     close()
-    if (branch.current) return
     void checkoutBranch(root, branch.name, branch.kind)
+  }
+
+  const pick = (branch: GitBranch) => {
+    if (branch.kind === 'remote') {
+      locateRemote(branch)
+      return
+    }
+    void checkout(branch)
+  }
+
+  const handleBranchClick = (branch: GitBranch, detail: number) => {
+    if (branch.kind === 'local') {
+      void checkout(branch)
+      return
+    }
+    if (detail > 1) {
+      cancelRemoteClick()
+      return
+    }
+    locateRemote(branch)
+  }
+
+  const handleBranchDoubleClick = (branch: GitBranch) => {
+    if (branch.kind === 'remote') void checkout(branch, true)
   }
 
   const runCreate = () => {
@@ -190,7 +242,7 @@ export function BranchMenu() {
     const disabled = busy !== null
     const form = (kind: 'rename' | 'delete' | 'merge' | 'rebase' | 'checkoutAs', force = false) => setDialog({ kind, root, current: data?.current ?? '', branch, force })
     return [
-      { label: t('git.checkoutBranch'), disabled: disabled || branch.current, onClick: () => pick(branch) },
+      { label: t('git.checkoutBranch'), disabled: disabled || branch.current, onClick: () => void checkout(branch, branch.kind === 'remote') },
       { label: t('git.checkoutAs'), disabled, onClick: () => form('checkoutAs') },
       { label: t('git.copyBranchName'), onClick: () => void copyText(branch.name, t('git.copyBranchName')) },
       { label: t('git.fetchBranch'), disabled, onClick: () => void useGit.getState().fetchBranch(root, { name: branch.name, kind: branch.kind }) },
@@ -275,7 +327,8 @@ export function BranchMenu() {
               key={`${branch.kind}:${branch.name}`}
               data-active={i === index}
               onMouseEnter={() => setIndex(i)}
-              onClick={() => pick(branch)}
+              onClick={event => handleBranchClick(branch, event.detail)}
+              onDoubleClick={event => { event.preventDefault(); handleBranchDoubleClick(branch) }}
               onContextMenu={event => { event.preventDefault(); setContext({ x: event.clientX, y: event.clientY, branch }) }}
               className={`flex w-full items-center gap-2 whitespace-nowrap px-3 py-[6px] text-left ${
                 i === index ? 'bg-active' : ''

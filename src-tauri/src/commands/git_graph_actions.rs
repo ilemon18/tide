@@ -32,6 +32,45 @@ fn branch(root: &str) -> AppResult<String> {
     }
     Ok(value.trim().into())
 }
+fn recent_local_branch(root: &str) -> Option<String> {
+    let (ok, value) = git::run_text_with_timeout(
+        root,
+        &["rev-parse", "--symbolic-full-name", "--verify", "@{-1}"],
+    )
+    .ok()?;
+    if !ok {
+        return None;
+    }
+    let name = value.trim().strip_prefix("refs/heads/")?;
+    if name.is_empty()
+        || bounded(
+            root,
+            &strings(&["check-ref-format", "--branch", name]),
+            1024,
+            None,
+        )
+        .is_err()
+    {
+        return None;
+    }
+    Some(name.to_owned())
+}
+fn local_branch_target(root: &str, name: &str) -> Option<String> {
+    bounded(
+        root,
+        &strings(&["check-ref-format", "--branch", name]),
+        1024,
+        None,
+    )
+    .ok()?;
+    let (ok, target) = git::run_text_with_timeout(
+        root,
+        &["rev-parse", "--verify", &format!("refs/heads/{name}")],
+    )
+    .ok()?;
+    let target = target.trim();
+    (ok && valid_sha(target).is_ok()).then(|| target.to_owned())
+}
 fn guard(root: &Path, expected_head: &str, require_clean: bool) -> AppResult<()> {
     git::require_work_repo(&root.to_string_lossy())?;
     if head(&root.to_string_lossy())? != expected_head {
@@ -199,26 +238,15 @@ fn return_preview(root: &str, preferred: Option<&str>) -> AppResult<ResetReturnP
             }
         }
     }
-    let name = operation_branch
-        .or_else(|| preferred.filter(|name| !name.is_empty()).map(String::from))
-        .or_else(|| branch(root).ok());
-    let name = name.ok_or_else(|| AppError::c("git.noReturnBranch"))?;
-    bounded(
-        root,
-        &strings(&["check-ref-format", "--branch", &name]),
-        1024,
-        None,
-    )?;
-    let (ok, target) = git::run_text_with_timeout(
-        root,
-        &["rev-parse", "--verify", &format!("refs/heads/{name}")],
-    )?;
-    if !ok {
-        return Err(AppError::c("git.noReturnBranch"));
-    }
-    let branch = name;
-    let target = target.trim().to_owned();
-    valid_sha(&target)?;
+    let candidates = operation_branch
+        .into_iter()
+        .chain(preferred.filter(|name| !name.is_empty()).map(String::from))
+        .chain(branch(root).ok())
+        .chain(recent_local_branch(root));
+    let (branch, target) = candidates
+        .filter_map(|name| local_branch_target(root, &name).map(|target| (name, target)))
+        .next()
+        .ok_or_else(|| AppError::c("git.noReturnBranch"))?;
     let mut hash = Sha256::new();
     for args in [
         strings(&["status", "--porcelain=v2", "-z", "--untracked-files=all"]),
@@ -1118,11 +1146,28 @@ mod tests {
         );
         repo.git(&["branch", "-D", "master"]);
         assert_eq!(
-            return_preview(repo.path(), Some("master"))
-                .unwrap_err()
-                .code,
-            "git.noReturnBranch"
+            return_preview(repo.path(), Some("master")).unwrap().branch,
+            "other"
         );
+    }
+    #[test]
+    fn reset_return_finds_the_recent_local_branch_from_detached_head() {
+        let repo = super::super::git_test_repo::TestRepo::new();
+        repo.write("a", "base");
+        let base = repo.commit("base");
+        repo.git(&["switch", "--detach", &base]);
+        assert_eq!(
+            return_preview(repo.path(), None).unwrap().branch,
+            "main"
+        );
+    }
+    #[test]
+    fn reset_return_skips_a_stale_saved_branch_and_uses_the_current_branch() {
+        let repo = super::super::git_test_repo::TestRepo::new();
+        repo.write("a", "base");
+        repo.commit("base");
+        let preview = return_preview(repo.path(), Some("deleted-branch")).unwrap();
+        assert_eq!(preview.branch, "main");
     }
     #[test]
     fn history_merge_retains_git_merge_options() {

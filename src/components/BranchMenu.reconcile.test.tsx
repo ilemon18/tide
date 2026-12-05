@@ -1,11 +1,14 @@
 // @vitest-environment jsdom
 import React from 'react'
-import { cleanup, render } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 
-const { gitState, uiState, loadBranches, checkoutBranch } = vi.hoisted(() => ({
+const { gitState, uiState, loadBranches, checkoutBranch, confirm, openGitGraph, patchSettings } = vi.hoisted(() => ({
   loadBranches: vi.fn(),
   checkoutBranch: vi.fn(),
+  confirm: vi.fn(),
+  openGitGraph: vi.fn(),
+  patchSettings: vi.fn(),
   uiState: { branchMenu: { root: '/repo' } as { root: string; localOnly?: boolean } | null, closeBranchMenu: vi.fn() },
   gitState: {
     branches: {
@@ -28,9 +31,11 @@ vi.mock('../store/git', () => ({
 }))
 vi.mock('../store/ui', () => ({
   useUi: Object.assign((select: (state: typeof uiState) => unknown) => select(uiState), {
-    getState: () => ({ closeBranchMenu: uiState.closeBranchMenu }),
+    getState: () => ({ closeBranchMenu: uiState.closeBranchMenu, confirm }),
   }),
 }))
+vi.mock('../store/settings', () => ({ useSettings: Object.assign(() => undefined, { getState: () => ({ patch: patchSettings }) }) }))
+vi.mock('../store/tabs', () => ({ useTabs: { getState: () => ({ openGitGraph }) } }))
 vi.mock('../lib/actions', () => ({ checkoutBranch, createBranch: vi.fn(), fetchRemote: vi.fn() }))
 vi.mock('./GitDialogs', () => ({ GitDialogs: () => null }))
 vi.mock('./ContextMenu', () => ({ ContextMenu: () => null }))
@@ -41,6 +46,7 @@ import { BranchMenu } from './BranchMenu'
 
 beforeEach(() => {
   vi.clearAllMocks()
+  confirm.mockResolvedValue(true)
   ;(Element.prototype as unknown as { scrollIntoView: () => void }).scrollIntoView = vi.fn()
   uiState.branchMenu = { root: '/repo' }
   gitState.branchesAt = { '/repo': 123 }
@@ -55,4 +61,41 @@ it('reloads an open branch menu when the cache is invalidated externally', () =>
   gitState.branchesAt = { '/repo': 0 }
   view.rerender(<BranchMenu />)
   expect(loadBranches).toHaveBeenCalledWith('/repo', true)
+})
+
+it('single-clicks a remote branch to its commit in Git Graph and leaves the picker open', async () => {
+  const sha = 'a'.repeat(40)
+  gitState.branches['/repo'] = {
+    current: 'main', detached: false,
+    branches: [{ name: 'origin/topic', kind: 'remote', current: false, upstream: '', sha, time: 1, subject: 'Topic' }],
+  }
+  const jumped = vi.fn()
+  window.addEventListener('git:graph-jump', jumped)
+  render(<BranchMenu />)
+  fireEvent.click(screen.getByText('origin/topic').closest('button')!)
+
+  await waitFor(() => expect(openGitGraph).toHaveBeenCalledWith('/repo'))
+  expect(jumped).toHaveBeenCalledWith(expect.objectContaining({ detail: { root: '/repo', sha, showRemote: true } }))
+  expect(patchSettings).toHaveBeenCalledWith({ gitGraphRemote: true })
+  expect(checkoutBranch).not.toHaveBeenCalled()
+  expect(uiState.closeBranchMenu).not.toHaveBeenCalled()
+  window.removeEventListener('git:graph-jump', jumped)
+})
+
+it('double-clicks a remote branch only after confirmation and checks it out once', async () => {
+  const sha = 'b'.repeat(40)
+  gitState.branches['/repo'] = {
+    current: 'main', detached: false,
+    branches: [{ name: 'origin/topic', kind: 'remote', current: false, upstream: '', sha, time: 1, subject: 'Topic' }],
+  }
+  render(<BranchMenu />)
+  const row = screen.getByText('origin/topic').closest('button')!
+  fireEvent.click(row, { detail: 1 })
+  fireEvent.click(row, { detail: 2 })
+  fireEvent.doubleClick(row)
+
+  await waitFor(() => expect(checkoutBranch).toHaveBeenCalledWith('/repo', 'origin/topic', 'remote'))
+  expect(confirm).toHaveBeenCalledWith({ title: 'git.checkoutBranch', message: 'origin/topic' })
+  expect(checkoutBranch).toHaveBeenCalledOnce()
+  expect(openGitGraph).not.toHaveBeenCalled()
 })

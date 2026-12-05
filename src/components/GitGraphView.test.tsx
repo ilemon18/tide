@@ -2,18 +2,18 @@
 import React from 'react'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-const { api, t, viewState, patch, copy, gitState } = vi.hoisted(() => ({ gitState: { busy: null as string | null, statuses: {} as Record<string, unknown>, revisions: {} as Record<string, number> }, api: { gitGraphPage: vi.fn(), gitCancelRead: vi.fn(), gitGraphDetail: vi.fn(), gitGraphFiles: vi.fn(), gitGraphDiff: vi.fn(), gitDiffFull: vi.fn(), gitRebaseMessage: vi.fn() }, t: (key: string) => key, viewState: { sidebarVisible: true, activityView: 'explorer', activeRootId: '/repo', gitGraphScope: 'all', gitGraphAscending: false, gitGraphRemote: true, gitGraphTags: true }, patch: vi.fn(), copy: vi.fn() }))
+const { api, t, viewState, patch, copy, gitState, confirm, branchMutation } = vi.hoisted(() => ({ gitState: { busy: null as string | null, statuses: {} as Record<string, unknown>, revisions: {} as Record<string, number> }, api: { gitGraphPage: vi.fn(), gitCancelRead: vi.fn(), gitGraphDetail: vi.fn(), gitGraphFiles: vi.fn(), gitGraphDiff: vi.fn(), gitDiffFull: vi.fn(), gitRebaseMessage: vi.fn(), gitReturnPreview: vi.fn(), gitResetReturn: vi.fn() }, t: (key: string) => key, viewState: { sidebarVisible: true, activityView: 'explorer', activeRootId: '/repo', gitGraphScope: 'all', gitGraphAscending: false, gitGraphRemote: true, gitGraphTags: true }, patch: vi.fn(), copy: vi.fn(), confirm: vi.fn(), branchMutation: vi.fn() }))
 vi.mock('../lib/ipc', () => ({ api, errorCode: () => '', errorText: String }))
 vi.mock('../i18n', () => ({ useT: () => t, currentLocale: () => 'en' }))
 vi.mock('../store/settings', () => ({ useSettings: Object.assign((select: (state: unknown) => unknown) => select(viewState), { getState: () => ({ ...viewState, patch }) }) }))
-vi.mock('../store/git', () => ({ useGit: (select: (state: unknown) => unknown) => select(gitState) }))
+vi.mock('../store/git', () => ({ useGit: (select: (state: unknown) => unknown) => select(gitState), branchMutation }))
 vi.mock('../store/tabs', () => ({ useTabs: (select: (state: unknown) => unknown) => select({ diffEpoch: {} }) }))
 vi.mock('../store/workspace', () => ({ useWorkspace: Object.assign((select: (state: unknown) => unknown) => select({ ...viewState, roots: [{ id: '/repo', isGitRepo: true }] }), { getState: () => ({ ...viewState, roots: [{ id: '/repo', isGitRepo: true }], setActiveRoot: (id: string) => { viewState.activeRootId = id } }) }) }))
 vi.mock('../lib/memory', () => ({ onMemoryReclaim: () => () => {} }))
 vi.mock('@tauri-apps/api/event', () => ({ listen: async () => () => {} }))
 vi.mock('../lib/clipboard', () => ({ copyText: copy }))
 vi.mock('../lib/gitgt', () => ({ openGitGT: vi.fn() }))
-vi.mock('../store/ui', () => ({ useUi: Object.assign((select: (state: unknown) => unknown) => select(viewState), { getState: () => ({ ...viewState, setActivityView: (view: string) => { viewState.activityView = view } }) }) }))
+vi.mock('../store/ui', () => ({ useUi: Object.assign((select: (state: unknown) => unknown) => select(viewState), { getState: () => ({ ...viewState, confirm, setActivityView: (view: string) => { viewState.activityView = view } }) }) }))
 vi.mock('./GitHistoryDialogs', () => ({ GitHistoryDialogs: () => null }))
 vi.mock('./GitRepositoryDialog', () => ({ GitRepositoryDialog: () => null }))
 vi.mock('./GitDialogs', () => ({ GitDialogs: () => null }))
@@ -35,6 +35,10 @@ beforeEach(() => {
   api.gitGraphDiff.mockResolvedValue({ patch: '', binary: false })
   api.gitDiffFull.mockResolvedValue({ patch: '', binary: false, truncated: false })
   api.gitRebaseMessage.mockResolvedValue('Commit\n\nFull body')
+  api.gitReturnPreview.mockResolvedValue({ branch: 'main', head: 'a'.repeat(40), target: 'a'.repeat(40), fingerprint: 'fingerprint' })
+  api.gitResetReturn.mockResolvedValue('')
+  confirm.mockResolvedValue(true)
+  branchMutation.mockImplementation(async (_root: string, _action: string, run: () => Promise<unknown>) => { await run(); return true })
   gitState.busy = null
   gitState.statuses = {}
   gitState.revisions = {}
@@ -146,6 +150,73 @@ it('persists graph order, remote visibility and all/current scope as shared sett
   fireEvent.click(screen.getByRole('button', { name: 'git.graph.graph' }))
   fireEvent.click(await screen.findByRole('button', { name: 'git.graph.current' }))
   expect(patch).toHaveBeenCalledWith({ gitGraphScope: 'current' })
+})
+
+it('jumps to a remote branch without enabling tags or changing scope and order', async () => {
+  const sha = 'c'.repeat(40)
+  render(<GitGraphView root="/repo" />)
+  await waitFor(() => expect(api.gitGraphPage).toHaveBeenCalled())
+  fireEvent.click(screen.getByRole('checkbox', { name: 'git.graph.tags' }))
+  fireEvent.click(screen.getByRole('checkbox', { name: 'git.graph.remote' }))
+  fireEvent.click(screen.getByRole('button', { name: 'git.graph.date' }))
+  fireEvent.click(await screen.findByRole('button', { name: 'git.graph.oldest' }))
+  fireEvent.click(screen.getByRole('button', { name: 'git.graph.graph' }))
+  fireEvent.click(await screen.findByRole('button', { name: 'git.graph.current' }))
+
+  window.dispatchEvent(new CustomEvent('git:graph-jump', { detail: { root: '/repo', sha, showRemote: true } }))
+  await waitFor(() => expect(api.gitGraphPage.mock.calls.at(-1)?.[2]).toMatchObject({ scope: 'current', remote: true, ascending: true, search: sha }))
+  expect(screen.getByRole('checkbox', { name: 'git.graph.tags' }).getAttribute('aria-checked')).toBe('false')
+  expect(patch).not.toHaveBeenCalledWith({ gitGraphTags: true })
+})
+
+it('jumps to a tag with only the tag filter adjustment and preserves the current commit selection', async () => {
+  const sha = 'd'.repeat(40)
+  render(<GitGraphView root="/repo" />)
+  await waitFor(() => expect(api.gitGraphPage).toHaveBeenCalled())
+  fireEvent.click(screen.getByRole('checkbox', { name: 'git.graph.remote' }))
+  fireEvent.click(screen.getByRole('button', { name: 'git.graph.date' }))
+  fireEvent.click(await screen.findByRole('button', { name: 'git.graph.oldest' }))
+  fireEvent.click(screen.getByRole('button', { name: 'git.graph.graph' }))
+  fireEvent.click(await screen.findByRole('button', { name: 'git.graph.current' }))
+  fireEvent.click(screen.getByRole('checkbox', { name: 'git.graph.tags' }))
+
+  window.dispatchEvent(new CustomEvent('git:graph-jump', { detail: { root: '/repo', sha, showTags: true } }))
+  await waitFor(() => expect(api.gitGraphPage.mock.calls.at(-1)?.[2]).toMatchObject({ scope: 'current', remote: false, ascending: true, search: sha }))
+  expect(screen.getByRole('checkbox', { name: 'git.graph.tags' }).getAttribute('aria-checked')).toBe('true')
+  expect(patch).not.toHaveBeenCalledWith({ gitGraphRemote: true })
+})
+
+it('keeps the HEAD location when the remote visibility filter reloads the graph', async () => {
+  const first = 'e'.repeat(40), head = 'f'.repeat(40)
+  api.gitGraphPage.mockResolvedValue({
+    commits: [
+      { sha: first, parents: [head], subject: 'Previous', author: 'User', email: '', time: 1 },
+      { sha: head, parents: [], subject: 'Current', author: 'User', email: '', time: 2 },
+    ],
+    refs: [], branches: ['main'], branch: 'main', head, snapshot: 'snapshot', offset: 0, hasMore: false, total: 2,
+  })
+  render(<GitGraphView root="/repo" />)
+  await waitFor(() => expect(screen.getAllByRole('row')).toHaveLength(2))
+  const scroller = screen.getAllByRole('row')[0].closest('.overflow-auto') as HTMLDivElement
+  fireEvent.click(screen.getByRole('checkbox', { name: 'git.graph.remote' }))
+  await waitFor(() => expect(api.gitGraphPage).toHaveBeenCalledTimes(2))
+  await waitFor(() => expect(scroller.scrollTop).toBe(28))
+  expect(screen.getAllByRole('row')[1].getAttribute('aria-selected')).toBe('true')
+})
+
+it('uses the reset toolbar action to return from detached HEAD and has no filter-row return button', async () => {
+  const head = 'a'.repeat(40)
+  api.gitGraphPage.mockResolvedValue({ commits: [{ sha: head, parents: [], subject: 'Detached', author: 'User', email: '', time: 1 }], refs: [], branches: ['main'], branch: '', head, snapshot: 'snapshot', offset: 0, hasMore: false, total: 1 })
+  api.gitReturnPreview.mockResolvedValue({ branch: 'main', head, target: head, fingerprint: 'fingerprint' })
+  gitGraphNavigation.set('/repo', { scope: 'all', branch: '', returnBranch: 'main', remote: true, ascending: false, search: '', selected: head, offset: 0 })
+  render(<GitGraphView root="/repo" />)
+  await screen.findByRole('row')
+  expect(screen.queryByRole('button', { name: 'git.graph.return' })).toBeNull()
+  fireEvent.click(screen.getByRole('button', { name: 'git.graph.resetLabel' }))
+
+  await waitFor(() => expect(api.gitResetReturn).toHaveBeenCalledWith('/repo', expect.objectContaining({ branch: 'main', head })))
+  expect(api.gitReturnPreview).toHaveBeenCalledWith('/repo', 'main')
+  expect(confirm).toHaveBeenCalledWith(expect.objectContaining({ title: 'git.graph.resetPrimary', danger: true }))
 })
 
 it('adjusts file/detail height and retains it for the project view', async () => {

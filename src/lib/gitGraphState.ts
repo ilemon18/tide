@@ -1,15 +1,27 @@
 import gitLimits from './gitUiLimits.json'
 import { budget } from './memoryBudget'
 import type { GitGraphPage, GitGraphQuery } from './ipc'
-export type GitGraphNavigation = { scope: GitGraphQuery['scope']; branch: string; returnBranch: string; remote: boolean; ascending: boolean; search: string; selected: string; offset: number; tags?: boolean; columns?: number[]; history?: number; detailsWidth?: number; filesHeight?: number; fileMode?: 'list' | 'tree' }
+export type GitGraphNavigation = { scope: GitGraphQuery['scope']; branch: string; returnBranch: string; remote?: boolean; ascending?: boolean; search: string; selected: string; offset: number; tags?: boolean; columns?: number[]; history?: number; detailsWidth?: number; filesHeight?: number; fileMode?: 'list' | 'tree' }
 /** No commits or hunks are persisted. Only navigation for projects still open in this window. */
 export const gitGraphNavigation = new Map<string, GitGraphNavigation>()
 export function forgetGitGraph(root: string) { gitGraphNavigation.delete(root) }
 
-export function jumpToGitCommit(root: string, sha: string) {
+export type GitGraphJumpOptions = { showRemote?: boolean; showTags?: boolean }
+export function jumpToGitCommit(root: string, sha: string, options: GitGraphJumpOptions = {}) {
   const previous = gitGraphNavigation.get(root);
-  gitGraphNavigation.set(root, { scope: 'all', branch: '', returnBranch: previous?.returnBranch ?? '', tags: previous?.tags ?? true, columns: previous?.columns, history: previous?.history, detailsWidth: previous?.detailsWidth, filesHeight: previous?.filesHeight, fileMode: previous?.fileMode, remote: true, ascending: false, search: sha === '*' ? '' : sha, selected: sha, offset: 0 });
-  window.dispatchEvent(new CustomEvent('git:graph-jump', { detail: { root, sha } }));
+  gitGraphNavigation.set(root, {
+    ...previous,
+    scope: previous?.scope ?? 'all',
+    branch: previous?.branch ?? '',
+    returnBranch: previous?.returnBranch ?? '',
+    remote: options.showRemote ? true : previous?.remote,
+    ascending: previous?.ascending,
+    tags: options.showTags ? true : previous?.tags,
+    search: sha === '*' ? '' : sha,
+    selected: sha,
+    offset: 0,
+  });
+  window.dispatchEvent(new CustomEvent('git:graph-jump', { detail: { root, sha, ...options } }));
 }
 
 /** Keep one reference budget across all resident pages, prioritizing branches, then recent pages. */
