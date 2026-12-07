@@ -139,6 +139,8 @@ verification.
   refs, process-group cancellation, partial index/worktree edits, CRLF/EOF and merge-preserving reword.
   `Picker.test.tsx` guards bounded long menus and modal focus/escape. `gitUiLimits.json` is the shared numeric owner; Git global config tests guard changed-only safe key writes.
 - `ChatPaneHost.test.tsx` guards on-demand AgentChat mounting, unmounting inactive chats and suppressing the UI when Agent is disabled; transcript and turn state remains in the shared store.
+- `AgentChat.test.tsx` guards completion settling across repeated layout shifts, disabled native scroll
+  anchoring while following, tail-content rendering and the measured jump control.
 - Native `agent_providers` tests guard stored-provider normalization, the Claude/Codex base-URL rule and the
   per-provider injection: a third-party Claude base receives `CLAUDE_CODE_ATTRIBUTION_HEADER=0` so its
   per-request billing header cannot break prefix caching, while `anthropic.com`/`claude.ai` bases keep it.

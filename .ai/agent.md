@@ -169,9 +169,11 @@ store/agent.ts 同时承载 turns、history、composer 状态，改动前按小�
 - `ChatPaneHost` lazy-loads AgentChat only when the Agent feature is enabled and that chat tab is active.
   Switching to another chat or file unmounts the pane to release transcript/rendering memory; messages,
   drafts, queues and running turns remain owned by the store/event bridge and restore when reopened.
-- Following pauses on upward gestures or scrollbar presses and resumes on send/completion. The tail owns its
-  one-second clock; the context ring uses the current snapshot while token rows show native session
-  cumulative usage. Zero is valid; invalid is unavailable.
+- Following pauses on upward gestures or scrollbar presses and resumes on send/completion. While following
+  the scroller disables native scroll anchoring and the tail reply stays fully rendered, so completion folds
+  and idle measurements cannot move the end; settling spans several frames and the jump control follows the
+  measured gap, not only intent. The tail owns its one-second clock; the context ring uses the current
+  snapshot while token rows show native session cumulative usage. Zero is valid; invalid is unavailable.
 - A streamed event replaces only the item object it touches, so item rows are memoized on that identity and
   the tool/output index is built once per message. Copy text is serialized on click (`CopyButton.getText`),
   never per render. Eviction sizes are memoized per record and per item, so a long turn neither re-diffs the

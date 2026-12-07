@@ -228,14 +228,16 @@ it('bounds composer suggestions to the content below the conversation header', (
   expect(content.contains(screen.getByRole('textbox'))).toBe(true)
 })
 
-it('keeps the growing live reply visible and restores skipped-content rendering after completion', () => {
+it('keeps the live tail rendered while following and restores skipped-content rendering after pausing', () => {
   state.chats.chat.messages.unshift({ id: 'previous', role: 'assistant', at: 0, completion: 'completed' })
   const { container, rerender } = render(<AgentChat chatId="chat" />)
   const previous = container.querySelector<HTMLElement>('[data-agent-message="previous"]')!
   const live = container.querySelector<HTMLElement>('[data-agent-message="reply"]')!
+  const el = container.querySelector<HTMLDivElement>('.h-full.overflow-y-auto')!
   expect(previous.style.contentVisibility).toBe('auto')
   expect(live.style.contentVisibility).toBe('visible')
   expect(live.style.containIntrinsicSize).toBe('')
+  expect(el.style.overflowAnchor).toBe('none')
   state.chats.chat.messages = state.chats.chat.messages.map<Chat['messages'][number]>(message => message.id === 'reply'
     ? { ...message, items: [...message.items!, { id: 'tool', type: 'tool', text: '', status: 'running' }] }
     : message)
@@ -244,8 +246,13 @@ it('keeps the growing live reply visible and restores skipped-content rendering 
   expect(live.style.contentVisibility).toBe('visible')
   state.chats.chat.status = 'idle'
   rerender(<AgentChat chatId="chat" />)
+  // Following keeps the tail's real height in scrollHeight even after completion.
+  expect(live.style.contentVisibility).toBe('visible')
+  expect(live.style.containIntrinsicSize).toBe('')
+  fireEvent.wheel(el, { deltaY: -100 })
   expect(live.style.contentVisibility).toBe('auto')
   expect(live.style.containIntrinsicSize).toBe('auto 120px')
+  expect(el.style.overflowAnchor).toBe('auto')
 })
 
 it('keeps the conversation title and provider without a duplicate result label', () => {
@@ -313,21 +320,28 @@ it('keeps errors and missing-provider guidance visible in the centered layout', 
 
 function scrollMetrics(container: HTMLElement) {
   const el = container.querySelector<HTMLDivElement>('.h-full.overflow-y-auto')!
-  const metrics = { height: 1000, viewport: 200, top: 800 }
+  const metrics = { height: 1000, viewport: 200, top: 800, growth: 0, extra: 0 }
   Object.defineProperties(el, {
-    scrollHeight: { configurable: true, get: () => metrics.height },
+    scrollHeight: { configurable: true, get: () => metrics.height + metrics.extra },
     clientHeight: { configurable: true, get: () => metrics.viewport },
     scrollTop: { configurable: true, get: () => metrics.top,
-      set: (value: number) => { metrics.top = Math.max(0, Math.min(value, metrics.height - metrics.viewport)) } },
+      set: (value: number) => {
+        metrics.top = Math.max(0, Math.min(value, metrics.height + metrics.extra - metrics.viewport))
+        metrics.extra += metrics.growth
+      } },
   })
   return { el, metrics }
 }
 function flushFrames() {
-  act(() => {
-    const callbacks = [...frames.values()]
-    frames.clear()
-    for (const callback of callbacks) callback(0)
-  })
+  // A settle pass can chain another frame when late layout still leaves a gap. Drain the chain so
+  // assertions never read a half-settled scroll position.
+  for (let pass = 0; pass < 8 && frames.size > 0; pass += 1) {
+    act(() => {
+      const callbacks = [...frames.values()]
+      frames.clear()
+      for (const callback of callbacks) callback(0)
+    })
+  }
 }
 function updateOutput() {
   state.chats.chat = { ...state.chats.chat, messages: [...state.chats.chat.messages] }
@@ -602,6 +616,59 @@ it('keeps the completed reply at the bottom after its final layout settles', () 
   act(() => observers.find(entry => entry.targets.includes(el))!.callback())
   flushFrames()
   expect(metrics.top).toBe(1600)
+})
+
+it('keeps following through repeated completion layout growth', () => {
+  const { container, rerender } = render(<AgentChat chatId="chat" />)
+  const { el, metrics } = scrollMetrics(container)
+  flushFrames()
+  metrics.height = 1400
+  state.chats.chat = { ...state.chats.chat, status: 'idle' }
+  rerender(<AgentChat chatId="chat" />)
+  expect(metrics.top).toBe(1200)
+
+  const observer = observers.find(entry => entry.targets.includes(el))!
+  metrics.height = 1800
+  act(() => observer.callback())
+  flushFrames()
+  expect(metrics.top).toBe(1600)
+
+  // A second shift can land after the first settle (for example an idle overflow measurement).
+  metrics.height = 2200
+  act(() => observer.callback())
+  flushFrames()
+  expect(metrics.top).toBe(2000)
+})
+
+it('recovers the completed reply after an upward scroll-anchor adjustment', () => {
+  const { container, rerender } = render(<AgentChat chatId="chat" />)
+  const { el, metrics } = scrollMetrics(container)
+  flushFrames()
+  metrics.height = 1400
+  state.chats.chat = { ...state.chats.chat, status: 'idle' }
+  rerender(<AgentChat chatId="chat" />)
+  flushFrames()
+  expect(metrics.top).toBe(1200)
+
+  // WebKit scroll anchoring can move the viewport after the completion commit.
+  metrics.top = 600
+  fireEvent.scroll(el)
+  flushFrames()
+  expect(metrics.top).toBe(1200)
+  expect(screen.queryByText('agent.jumpToLatest')).toBeNull()
+})
+
+it('shows jump-to-latest when late growth outruns the settle frames', () => {
+  const { container, rerender } = render(<AgentChat chatId="chat" />)
+  const { metrics } = scrollMetrics(container)
+  flushFrames()
+  // Every scroll write discovers another layout growth, as a repeatedly re-estimated tail can.
+  metrics.growth = 400
+  state.chats.chat = { ...state.chats.chat, status: 'idle' }
+  rerender(<AgentChat chatId="chat" />)
+  flushFrames()
+  expect(metrics.top).toBeLessThan(metrics.height + metrics.extra - metrics.viewport)
+  expect(screen.getByText('agent.jumpToLatest')).toBeTruthy()
 })
 
 it('resumes following when a paused turn completes', () => {
