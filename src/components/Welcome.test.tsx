@@ -11,7 +11,7 @@ const { workspace, ui } = vi.hoisted(() => ({ workspace: {
   setActiveRoot: vi.fn(), removeRecent: vi.fn(),
 }, ui: { setOverlay: vi.fn(), openQuickOpen: vi.fn() } }))
 
-vi.mock('../lib/useShortcut', () => ({ useShortcut: () => '', useShortcutTip: (id: string, label: string) => `${label} (${id})` }))
+vi.mock('../lib/useShortcut', () => ({ useShortcut: () => '⇧⌘P', useShortcutTip: (id: string, label: string) => `${label} (${id})` }))
 vi.mock('../lib/actions', () => ({
   addFavoriteFilesDialog: vi.fn(),
   newWindow: vi.fn(),
@@ -45,6 +45,19 @@ it('puts Open file before Open folder and opens the native picker', () => {
   expect(screen.getByText('welcome.commandPalette').closest('button')?.className).not.toContain('col-span-2')
   fireEvent.click(buttons[0])
   expect(openFileDialog).toHaveBeenCalledTimes(1)
+})
+
+it('keeps shortcut labels and keys on one line in a pane-driven grid', () => {
+  render(<Welcome />)
+  const label = screen.getByText('welcome.quickOpen')
+  const card = label.closest('button')!
+  expect(label.className).toContain('whitespace-nowrap')
+  expect(label.className).toContain('min-w-0')
+  expect(card.className).toContain('min-w-0')
+  const key = Array.from(card.querySelectorAll('span')).find(span => span.textContent === '⇧⌘P')
+  expect(key?.className).toContain('shrink-0')
+  expect(card.parentElement?.className).toContain('welcome-shortcut-grid')
+  expect(card.parentElement?.parentElement?.className).toContain('welcome-shortcuts')
 })
 
 it('shares the heading with the current project, caps recents at twelve and delegates switching', () => {

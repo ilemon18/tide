@@ -2,7 +2,7 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 
-const { state, pull } = vi.hoisted(() => ({
+const { state, pull, languages } = vi.hoisted(() => ({
   state: {
     git: {
       statuses: {
@@ -10,7 +10,13 @@ const { state, pull } = vi.hoisted(() => ({
       },
       busy: null as string | null,
     },
-    tabs: { tabs: [], activeId: null, formatActive: vi.fn(), formatting: false, cursors: {} },
+    tabs: {
+      tabs: [] as Array<{ id: string; kind: string; dirty: boolean; preview?: boolean }>,
+      activeId: null as string | null,
+      formatActive: vi.fn(),
+      formatting: false,
+      cursors: {},
+    },
     settings: {
       activityBarGitVisible: false,
       appearance: 'system',
@@ -27,6 +33,7 @@ const { state, pull } = vi.hoisted(() => ({
     },
   },
   pull: vi.fn(),
+  languages: { languageLabel: vi.fn(() => 'Text') },
 }))
 
 vi.mock('../store/git', () => ({
@@ -67,7 +74,7 @@ vi.mock('../lib/formatters', () => ({
 }))
 vi.mock('../lib/prettier', () => ({ BUNDLED_PRETTIER_VERSION: '0.0.0' }))
 vi.mock('../lib/actions', () => ({ fetchRemote: vi.fn(), openSettings: vi.fn() }))
-vi.mock('../editor/languages', () => ({ languageLabel: () => 'Text' }))
+vi.mock('../editor/languages', () => languages)
 vi.mock('../theme/palettes', () => ({ themeLabel: () => 'Theme' }))
 vi.mock('../i18n', () => ({ useT: () => (key: string) => key }))
 vi.mock('./GoLive', () => ({ GoLive: () => null }))
@@ -77,6 +84,8 @@ import { StatusBar } from './StatusBar'
 
 beforeEach(() => {
   state.settings.favoriteFilesVisible = true
+  state.tabs.tabs = []
+  state.tabs.activeId = null
 })
 afterEach(() => {
   cleanup()
@@ -93,11 +102,35 @@ it('keeps branch controls available with Source Control hidden and pulls the act
   expect(pull).toHaveBeenCalledExactlyOnceWith('/repo')
 })
 
-it('draws Pull as the borderless download glyph and keeps the same action', () => {
+it('draws Pull as a borderless down arrow and keeps the same action', () => {
   const { container } = render(<StatusBar />)
   const pull = screen.getByRole('button', { name: 'status.pullTip' })
-  expect(pull.querySelector('[data-icon="download"]')).toBeTruthy()
+  expect(pull.querySelector('[data-icon="arrow-down"]')).toBeTruthy()
+  expect(container.querySelector('[data-icon="download"]')).toBeNull()
   expect(container.querySelector('[data-icon="git-pull"]')).toBeNull()
+})
+
+it('omits the language cell when there is no file type to report', () => {
+  const { rerender } = render(<StatusBar />)
+  expect(screen.queryByText('Text')).toBeNull()
+  expect(screen.queryByText('status.plainText')).toBeNull()
+
+  for (const kind of ['welcome', 'chat', 'git-graph']) {
+    state.tabs.tabs = [{ id: 'tab', kind, dirty: false }]
+    state.tabs.activeId = 'tab'
+    rerender(<StatusBar />)
+    expect(screen.queryByText('Text')).toBeNull()
+    expect(screen.queryByText('status.plainText')).toBeNull()
+  }
+  expect(languages.languageLabel).not.toHaveBeenCalled()
+})
+
+it('keeps the plain-text label for an untitled text tab', () => {
+  state.tabs.tabs = [{ id: 'draft', kind: 'untitled', dirty: false }]
+  state.tabs.activeId = 'draft'
+  render(<StatusBar />)
+  expect(screen.getByText('status.plainText')).toBeTruthy()
+  expect(languages.languageLabel).not.toHaveBeenCalled()
 })
 
 it('hides the favorite files entry when the preference is off', () => {

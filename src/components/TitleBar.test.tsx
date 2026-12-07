@@ -29,6 +29,9 @@ const { state, actions } = vi.hoisted(() => ({
 
 vi.mock('@tauri-apps/api/window', () => ({
   getCurrentWindow: () => ({ label: 'main' }),
+  LogicalPosition: class LogicalPosition {
+    constructor(public x: number, public y: number) {}
+  },
 }))
 vi.mock('../store/workspace', () => ({
   IS_PRIMARY_WINDOW: true,

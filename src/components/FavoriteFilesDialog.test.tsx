@@ -40,6 +40,12 @@ import { FavoriteFilesDialog } from './FavoriteFilesDialog'
 beforeEach(() => { vi.clearAllMocks(); ui.confirm.mockResolvedValue(true) })
 afterEach(cleanup)
 
+it('keeps an accessible name without rendering a visible title', () => {
+  render(<FavoriteFilesDialog />)
+  expect(screen.getByRole('dialog', { name: 'favorites.title' })).toBeTruthy()
+  expect(screen.queryByRole('heading', { name: 'favorites.title' })).toBeNull()
+})
+
 it('filters the saved list and opens a selected file from the matching project', () => {
   render(<FavoriteFilesDialog />)
   fireEvent.change(screen.getByPlaceholderText('favorites.search'), { target: { value: 'beta' } })

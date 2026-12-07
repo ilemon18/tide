@@ -1,5 +1,9 @@
 # Unreleased
 
+- 欢迎页快捷键卡片按面板宽度排成 2/3 列，中文长文案不再把快捷键挤到下一行。
+- 状态栏“拉取”换成无底线的向下箭头；欢迎页、对话、Git 图谱和空标签页不再显示“纯文本”。
+- 常用文件弹窗去掉可见的“常用文件”标题，保留无障碍名称。
+- macOS 窗口改为手动跟随鼠标拖拽，修复偶发的抓取点偏移；Windows/Linux 保持原行为。
 - Git Graph: remote branch and tag single-clicks locate the target commit without closing the picker; double-click checks out after confirmation. Navigation keeps unrelated filters and sort order, and visibility toggles preserve the selected commit or HEAD. The detached-HEAD filter-row return button is removed; toolbar Reset returns to the saved or most recent local branch.
 - Git menu excludes lock repair and original-branch recovery entries; toolbar Reset returns to a valid saved/recent branch, skips stale saved branches, aborts in-progress operations and protects untracked files.
 - Git Graph More no longer duplicates the toolbar Reset action.

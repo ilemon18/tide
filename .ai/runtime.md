@@ -21,6 +21,7 @@ scope:
   - src/lib/commandRegistry.ts
   - src/lib/commandRuntime.ts
   - src/lib/shortcuts*.ts
+  - src/lib/windowDrag*.ts
   - src/lib/shortcutDispatch*.ts
   - src/lib/useShortcut.ts
   - src/components/ShortcutSettings*.tsx
@@ -66,10 +67,9 @@ themes: [themes.md](./themes.md); updates: [updates.md](./updates.md).
   throttling; the shared data directory rejects mismatches.
 - Dev and debug bundles use `tauri.dev.conf.json` (`Tide Dev` / `com.aitify.tide.dev`) for separate identity
   and app-data; releases use `tauri.conf.json`.
-- Welcome orders Open file/folder; exact grants release on Destroyed. Recents exclude open roots;
-  `RECENT_PROJECT_LIMIT` (Welcome.tsx) caps 12 cards; `.welcome-project-grid` adapts to 2/3/4 columns by pane width.
-  Current status shares the heading; `openWorkspace` owns dirty consent/
-  other-window focus; menus: new-window/remove.
+- Welcome orders Open file/folder; grants release on Destroyed. Recents exclude open roots;
+  `RECENT_PROJECT_LIMIT` caps 12; `.welcome-project-grid` adapts 2/3/4 columns by pane width. Current status
+  shares the heading; `openWorkspace` owns dirty consent/other-window focus; menus: new-window/remove.
 - Favorite files are a global `session.json` list guarded by `SESSION_LOCK` across windows;
   `favoriteFilesVisible` only hides the status-bar entry. Welcome shows eight cards; the list loads on open
   (`Mod+E`). Removal never touches disk; deletion confirms on a saved regular file; reveal verifies the
@@ -92,18 +92,18 @@ themes: [themes.md](./themes.md); updates: [updates.md](./updates.md).
   event listener mounts. macOS Finder file associations arrive as `RunEvent::Opened` URLs and use the same
   queue as CLI and second-instance launches. The per-window queue is deduplicated, capped at 32 paths and
   cleared on window close.
-- The status-bar branch switcher, Pull, Fetch and Git Graph controls follow the active repository and remain
-  available when the Source Control activity is hidden. Branch checkout keeps its switching state until Git
-  status refreshes, so the branch label updates before the status bar re-enables. Release its busy state once;
-  the remaining worktree refresh must not release a subsequent Git operation's lock.
+- Status-bar branch/Pull/Fetch/Git Graph follow the active repository and stay available with Source Control
+  hidden. Checkout keeps its switching state until status refreshes; release busy once so a later Git
+  operation keeps its lock.
+- Welcome shortcuts use 2/3 pane columns; Pull uses `arrow-down`; non-text tabs omit language; favorites
+  has no visible title. macOS drags by pointer deltas (`windowDrag.ts`).
 - Unsaved drafts use a three-way dialog: Save runs the registered file/diff savers, Don't Save discards,
   Cancel leaves the tabs open. A failed save never closes the tab.
 - macOS hides on close: Rust flushes settings/session, then destroys; `app:hidden` releases memory and
   `Destroyed` reaps PTYs/grants. Window commands need `core:window:allow-*` in
   `src-tauri/capabilities/default.json`.
-- The agent browser window (`browser-*`) is not a project window: it skips the flush/hide path and the
-  PTY/grant reaping, and every blank-window, cycling, second-launch and Dock-reopen rule excludes it
-  ([browser.md](./browser.md)).
+- The agent browser window (`browser-*`) skips project flush/hide and PTY/grant reaping; blank-window,
+  cycling, second-launch and Dock-reopen rules exclude it ([browser.md](./browser.md)).
 
 ## Keyboard shortcuts
 

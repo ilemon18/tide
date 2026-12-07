@@ -52,48 +52,50 @@ export function Welcome() {
 
         {/* Quiet surfaces, no strokes: the resting page stays nearly bare and hover alone
             reveals the card (shadow-lift). Accent-border hovers read as decoration. */}
-        <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-          <button
-            onClick={() => void openFileDialog()}
-            className="flex items-center gap-2 rounded-[var(--r-popup)] bg-panel px-3 py-2 text-left text-sm transition-[background-color,box-shadow] duration-fast hover:bg-hover hover:shadow-lift"
-          >
-            <Icon name="files" size={16} className="text-accent" />
-            <span className="flex-1">{t('welcome.openFile')}</span>
-            {fileKeys ? <span className="text-xs text-muted">{fileKeys}</span> : null}
-          </button>
-          <button
-            onClick={() => void openFolderDialog()}
-            className="flex items-center gap-2 rounded-[var(--r-popup)] bg-panel px-3 py-2 text-left text-sm transition-[background-color,box-shadow] duration-fast hover:bg-hover hover:shadow-lift"
-          >
-            <Icon name="folder-open" size={16} className="text-accent" />
-            <span className="flex-1">{t('welcome.openFolder')}</span>
-            <span className="text-xs text-muted">{folderKeys}</span>
-          </button>
-          <button
-            onClick={() => openQuickOpen()}
-            disabled={roots.length === 0}
-            className="flex items-center gap-2 rounded-[var(--r-popup)] bg-panel px-3 py-2 text-left text-sm transition-[background-color,box-shadow] duration-fast hover:bg-hover disabled:opacity-40 disabled:hover:shadow-none"
-          >
-            <Icon name="search" size={16} className="text-accent" />
-            <span className="flex-1">{t('welcome.quickOpen')}</span>
-            <span className="text-xs text-muted">{quickKeys}</span>
-          </button>
-          <button
-            onClick={() => void newWindow()}
-            className="flex items-center gap-2 rounded-[var(--r-popup)] bg-panel px-3 py-2 text-left text-sm transition-[background-color,box-shadow] duration-fast hover:bg-hover hover:shadow-lift"
-          >
-            <Icon name="window" size={16} className="text-accent" />
-            <span className="flex-1">{t('welcome.newWindow')}</span>
-            <span className="text-xs text-muted">{windowKeys}</span>
-          </button>
-          <button
-            onClick={() => setOverlay('commands')}
-            className="flex items-center gap-2 rounded-[var(--r-popup)] bg-panel px-3 py-2 text-left text-sm transition-[background-color,box-shadow] duration-fast hover:bg-hover hover:shadow-lift"
-          >
-            <Icon name="command" size={16} className="text-accent" />
-            <span className="flex-1">{t('welcome.commandPalette')}</span>
-            <span className="text-xs text-muted">{commandKeys}</span>
-          </button>
+        <div className="welcome-shortcuts">
+          <div className="welcome-shortcut-grid">
+            <button
+              onClick={() => void openFileDialog()}
+              className="flex min-w-0 items-center gap-2 rounded-[var(--r-popup)] bg-panel px-3 py-2 text-left text-sm transition-[background-color,box-shadow] duration-fast hover:bg-hover hover:shadow-lift"
+            >
+              <Icon name="files" size={16} className="text-accent" />
+              <span className="min-w-0 flex-1 whitespace-nowrap">{t('welcome.openFile')}</span>
+              {fileKeys ? <span className="shrink-0 whitespace-nowrap text-xs tabular-nums text-muted">{fileKeys}</span> : null}
+            </button>
+            <button
+              onClick={() => void openFolderDialog()}
+              className="flex min-w-0 items-center gap-2 rounded-[var(--r-popup)] bg-panel px-3 py-2 text-left text-sm transition-[background-color,box-shadow] duration-fast hover:bg-hover hover:shadow-lift"
+            >
+              <Icon name="folder-open" size={16} className="text-accent" />
+              <span className="min-w-0 flex-1 whitespace-nowrap">{t('welcome.openFolder')}</span>
+              <span className="shrink-0 whitespace-nowrap text-xs tabular-nums text-muted">{folderKeys}</span>
+            </button>
+            <button
+              onClick={() => openQuickOpen()}
+              disabled={roots.length === 0}
+              className="flex min-w-0 items-center gap-2 rounded-[var(--r-popup)] bg-panel px-3 py-2 text-left text-sm transition-[background-color,box-shadow] duration-fast hover:bg-hover disabled:opacity-40 disabled:hover:shadow-none"
+            >
+              <Icon name="search" size={16} className="text-accent" />
+              <span className="min-w-0 flex-1 whitespace-nowrap">{t('welcome.quickOpen')}</span>
+              <span className="shrink-0 whitespace-nowrap text-xs tabular-nums text-muted">{quickKeys}</span>
+            </button>
+            <button
+              onClick={() => void newWindow()}
+              className="flex min-w-0 items-center gap-2 rounded-[var(--r-popup)] bg-panel px-3 py-2 text-left text-sm transition-[background-color,box-shadow] duration-fast hover:bg-hover hover:shadow-lift"
+            >
+              <Icon name="window" size={16} className="text-accent" />
+              <span className="min-w-0 flex-1 whitespace-nowrap">{t('welcome.newWindow')}</span>
+              <span className="shrink-0 whitespace-nowrap text-xs tabular-nums text-muted">{windowKeys}</span>
+            </button>
+            <button
+              onClick={() => setOverlay('commands')}
+              className="flex min-w-0 items-center gap-2 rounded-[var(--r-popup)] bg-panel px-3 py-2 text-left text-sm transition-[background-color,box-shadow] duration-fast hover:bg-hover hover:shadow-lift"
+            >
+              <Icon name="command" size={16} className="text-accent" />
+              <span className="min-w-0 flex-1 whitespace-nowrap">{t('welcome.commandPalette')}</span>
+              <span className="shrink-0 whitespace-nowrap text-xs tabular-nums text-muted">{commandKeys}</span>
+            </button>
+          </div>
         </div>
 
         {currentRoot || recentOnly.length > 0 ? (

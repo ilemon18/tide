@@ -277,6 +277,20 @@
   .welcome-current-label { display: none; }
 }
 
+/* Shortcut cards follow the pane width too: three columns only when a full Chinese label
+   and its key fit on one line. */
+.welcome-shortcuts {
+  container-type: inline-size;
+}
+.welcome-shortcut-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+@container (min-width: 560px) {
+  .welcome-shortcut-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+
 /* Semantic color mapping: real values are written into CSS variables at runtime by src/theme/apply.ts */
 @theme inline {
   --color-bg: var(--c-bg);

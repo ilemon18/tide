@@ -114,6 +114,21 @@ export function StatusBar() {
   const activeRoot = roots.find((r) => r.id === activeRootId) ?? roots[0] ?? null
   const status = activeRoot ? statuses[activeRoot.id] : undefined
   const gitActionDisabled = busy !== null || Boolean(status?.operation)
+  // Welcome, chat, Git Graph and an empty window have no file type to report.
+  const languageText = !active ||
+    active.kind === 'welcome' ||
+    active.kind === 'chat' ||
+    active.kind === 'git-graph'
+    ? null
+    : active.kind === 'image'
+      ? t('app.imagePreview')
+      : active.kind === 'settings'
+        ? t('app.settings')
+        : active.preview
+          ? t('app.svgPreview')
+          : active.kind === 'untitled'
+            ? t('status.plainText')
+            : languageLabel(active.external ? (active.name ?? '') : (active.rel ?? ''))
   return (
     <div className="tide-chrome flex h-[28px] shrink-0 items-center gap-3 overflow-hidden whitespace-nowrap border-t border-line-soft bg-status-bar px-2 text-xs text-muted">
       {favoriteFilesVisible ? (
@@ -171,7 +186,7 @@ export function StatusBar() {
             data-tip={t('status.pullTip')}
             className="flex h-[20px] w-[20px] items-center justify-center rounded-[var(--r-row)] text-muted transition-colors duration-fast hover:bg-hover hover:text-fg aria-disabled:cursor-not-allowed aria-disabled:opacity-40 aria-disabled:hover:bg-transparent aria-disabled:hover:text-muted"
           >
-            <Icon name={busy === 'pull' ? 'spinner' : 'download'} size={12} className={busy === 'pull' ? 'animate-spin' : ''} />
+            <Icon name={busy === 'pull' ? 'spinner' : 'arrow-down'} size={12} className={busy === 'pull' ? 'animate-spin' : ''} />
           </button>
           <button
             type="button"
@@ -269,23 +284,7 @@ export function StatusBar() {
         </button>
       ) : null}
 
-      <span className="text-fg/75">
-        {active?.kind === 'image'
-          ? t('app.imagePreview')
-          : active?.kind === 'settings'
-            ? t('app.settings')
-            : active?.kind === 'welcome'
-              ? ''
-              : active?.kind === 'chat'
-                ? ''
-                : active?.preview
-                  ? t('app.svgPreview')
-                  : active?.kind === 'untitled'
-                    ? t('status.plainText')
-                    : languageLabel(
-                        active?.external ? (active?.name ?? '') : (active?.rel ?? ''),
-                      )}
-      </span>
+      {languageText ? <span className="text-fg/75">{languageText}</span> : null}
 
       <div className="flex shrink-0 items-center gap-1.5">
         <GoLive />
