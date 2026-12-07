@@ -57,7 +57,13 @@ export function isMac(): boolean {
   return typeof navigator !== 'undefined' && (navigator.platform.toLowerCase().includes('mac') || navigator.userAgent.includes('Mac'))
 }
 
-/** Windows needs its own tuning in the terminal (ConPTY) and fonts; never assume macOS defaults. */
+/**
+ * Windows needs its own tuning in the terminal (ConPTY) and fonts; never assume macOS defaults.
+ *
+ * It also reports pointer positions in physical pixels (`ScreenToClient` in a DPI-aware process), so a
+ * caller receiving raw OS coordinates must divide by `devicePixelRatio` there and not on macOS / GTK,
+ * whose coordinates are already logical.
+ */
 export function isWindows(): boolean {
   return typeof navigator !== 'undefined' && /Windows/i.test(navigator.userAgent)
 }

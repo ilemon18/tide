@@ -91,9 +91,12 @@ verification.
 - Native `browser.rs` tests guard the URL allow-list, character-boundary truncation, frame labelling and
   the collector's token. `AgentComposer.test.tsx` guards the read-page button's placement, enablement and
   absence without a handler ([browser.md](./browser.md)).
-- `agent/mod.rs` guards that a `file` attachment needs a real in-workspace path, carries no inline text and
-  tells the model to open it. `AgentComposer.test.tsx` guards that a pasted image takes the attachment path
-  while a non-image clipboard file stays native; `AgentAttachments.test.tsx` guards the path-only chip
+- `agent/mod.rs` guards that a `file` attachment needs a real absolute path, and that `text` may carry the
+  file's own content when Tide read it — a dropped file often sits outside the workspace, where the agent's
+  sandbox cannot open it, so inline text still counts against the per-attachment budget and the prompt tells
+  the model to read it. `actions.drop.test.ts` guards the read-before-attach path, the binary and over-limit
+  fallbacks, and the batch stop. `AgentComposer.test.tsx` guards that a pasted image takes the attachment
+  path while a non-image clipboard file stays native; `AgentAttachments.test.tsx` guards the path-only chip
   ([agent-composer.md](./agent-composer.md)).
 - `Picker.test.tsx` guards outside-click dismissal inside event-blocking modals, trigger toggles and virtual
   lists. `gitPreview.test.ts` guards UTF-8/line limits and developer defaults. `gitActions.test.ts` and
@@ -136,13 +139,39 @@ verification.
   refs, process-group cancellation, partial index/worktree edits, CRLF/EOF and merge-preserving reword.
   `Picker.test.tsx` guards bounded long menus and modal focus/escape. `gitUiLimits.json` is the shared numeric owner; Git global config tests guard changed-only safe key writes.
 - `ChatPaneHost.test.tsx` guards on-demand AgentChat mounting, unmounting inactive chats and suppressing the UI when Agent is disabled; transcript and turn state remains in the shared store.
+- Native `agent_providers` tests guard stored-provider normalization, the Claude/Codex base-URL rule and the
+  per-provider injection: a third-party Claude base receives `CLAUDE_CODE_ATTRIBUTION_HEADER=0` so its
+  per-request billing header cannot break prefix caching, while `anthropic.com`/`claude.ai` bases keep it.
 - `memoryDisplay.test.ts` guards foreground-only process-memory polling, its 30-second interval and immediate
   sampling after focus/visibility returns.
 - `fileOpen.test.ts` guards in-project versus standalone file routing, deepest-root choice and single-file
-  drag behavior; native `parse_start_args` and Finder URL tests guard file-only launches, explicit directory
-  opens and first-file selection; AppState tests guard per-window queued OS file requests.
+  drag behavior, plus the chat-composer split for a native drop (files attach, a folder is refused with a
+  notice rather than replacing the workspace, an unclaimed drop opens the first file); native
+  `parse_start_args` and Finder URL tests guard file-only launches, explicit directory opens and
+  first-file selection; AppState tests guard per-window queued OS file requests.
+- `agentDrop.test.ts` guards the native drop hit test: composer resolution, the Windows-only device-pixel
+  conversion, falling back to null off every composer and a no-op store write for an unchanged hover.
+  `AgentComposer.test.tsx` guards the `data-agent-drop` marker and the per-chat hover highlight.
+- `agentContextLimit.test.ts` guards overflow recognition against the Codex, relay, Claude Code and
+  Anthropic wordings, and keeps rate limits, auth errors and transport failures from being mistaken for it
+  (compacting a session over a 401 would throw it away for nothing). It also guards full-window detection:
+  a measured 100% reads as full, room left does not, and a missing count or window is never assumed full.
+  `agent.test.ts` guards that compacting passes the pending-question gate only while the context is full and
+  is still refused with room left. `agentCompact.test.ts` guards the
+  compact request: newest-first tail within budget, tool output dropped, attachment text kept but paths not,
+  the oversized-newest-message head, and the instruction's keep/don't-touch contract. `agent_providers`
+  tests guard the per-model limits: a generated catalog is pointed at with `model_catalog_json` and no dead
+  `model_context_window` flag is left behind, the path is TOML-escaped, Claude gets no context env var (its
+  window is a launch tag, guarded in `claude.rs`), the reply ceiling reaches `CLAUDE_CODE_MAX_OUTPUT_TOKENS`
+  for Claude and nothing for Codex, a saved `chat` wire format is sent as `responses` (Codex 0.172 refuses to
+  start otherwise), and out-of-range values are dropped rather than clamped. `agent/catalog.rs` tests guard
+  the derivation: the model is added with its window, built-in entries are preserved (a catalog that drops
+  them sends every built-in model back to the fallback window), max_context_window is raised so the template
+  cannot clamp the request, an existing slug is replaced instead of duplicated, and an unusable catalog
+  yields no file. `AgentProvidersSettings.test.tsx` guards the per-model dialog, that a partly typed number
+  survives, and that Codex is not offered the reply ceiling.
 - `StatusBar.test.tsx` guards Pull invocation and keeps branch controls available when Source Control is hidden.
-- `AgentComposer.test.tsx`/`agentContext.test.ts`/`agent.test.ts` guard CodeMirror key precedence, `/p` Enter selection, key/button send and stop focus, Shift+Enter and caret behavior, inline paste placement, atomic removal, attachment pruning, the attachment-only send gate and prompt/copy expansion; legacy pasted attachments remain sendable.
+- `AgentComposer.test.tsx`/`agentContext.test.ts`/`agent.test.ts` guard CodeMirror key precedence, `/p` Enter selection, key/button send and stop focus, Shift+Enter and caret behavior, inline paste placement, atomic removal, attachment pruning, the attachment-only send gate and prompt/copy expansion; legacy pasted attachments remain sendable. `agent.test.ts` also guards memoized eviction sizes, and `AgentMessage.test.tsx` guards per-item memoization, the one-pass tool/output index, click-time copy serialization, `groupActivity` folding (threshold, top-level text/questions/errors) and the stall line in `AgentTurnStatus.test.tsx`.
 - `rainbowBrackets.test.ts` bounds syntax scans; `blame.test.ts` guards idle cancellation. Font/settings tests
   guard weights, oblique face integrity, migration, export and cross-window keys; limits retain code owners.
 - `TerminalPanel.test.tsx` guards tab/shell menu separation, copy enablement from the live selection and inert

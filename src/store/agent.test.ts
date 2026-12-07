@@ -1,7 +1,13 @@
 import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest'
 import { api, type AgentContextAttachment, type AgentPlanAction, type AgentPermissionMode } from '../lib/ipc'
 vi.mock('../lib/ipc', () => ({ api: { agentChatOpen: vi.fn(), agentChatApply: vi.fn(), agentSend: vi.fn(),
-  agentChatPage: vi.fn(), agentChatList: vi.fn(), agentChatDelete: vi.fn(), agentChatClone: vi.fn(), agentChatReset: vi.fn(), agentCancel: vi.fn(), agentPermissionRespond: vi.fn(), agentModels: vi.fn() }, errorText: (error: unknown) => error instanceof Error ? error.message : String(error) }))
+  agentChatPage: vi.fn(), agentChatList: vi.fn(), agentChatDelete: vi.fn(), agentChatClone: vi.fn(), agentChatReset: vi.fn(), agentCancel: vi.fn(), agentPermissionRespond: vi.fn(), agentModels: vi.fn() }, errorText: (error: unknown) => {
+    // Mirrors the real `errorText`: a coded error carries its text in `params.message`, and the
+    // overflow detection reads exactly that text.
+    if (error instanceof Error) return error.message
+    const coded = error as { params?: { message?: string } } | null
+    return coded?.params?.message ?? String(error)
+  } }))
 vi.mock('../i18n', () => ({ t: (key: string) => key }))
 const { settings, patchSettings } = vi.hoisted(() => {
   const settings = { agentEnabled: true, agentHistoryEnabled: true, agentDefaultProvider: '', agentDefaultModel: '', agentDefaultEffort: '',
@@ -627,8 +633,12 @@ afterEach(async () => {
         event: { kind: 'done', ok: false, cancelled: true, code: null } })
     }
   }
+  // Persist and eviction chains resolve on their own schedule, and an eviction in flight makes the
+  // next test's `boundWorkingSet` return early: the eviction-window test was the first to see a
+  // message survive that should have been dropped. Drain real timers as well as fake ones.
   await vi.runAllTimersAsync()
   vi.useRealTimers()
+  for (let turn = 0; turn < 8; turn++) await new Promise(resolve => setTimeout(resolve, 0))
 })
 
 describe('remembered Agent choices', () => {
@@ -1316,8 +1326,16 @@ describe('persistent modes, local commands and usage', () => {
 
   it('compacts read-only, persists the summary before resetting the session, and uses it next turn', async () => {
     settings.agentDefaultPermissionMode = 'full-access'
+    // Compacting summarises the transcript, so there has to be one: the shared fixture is a single
+    // empty assistant turn, and an empty transcript yields no request at all.
+    useAgent.setState({ chats: { 'chat-test': { ...chat(), messages: [
+      { id: 'u1', role: 'user', at: 1, text: 'do the thing', mentions: [] },
+      { id: 'a1', role: 'assistant', at: 2, items: [{ id: 't1', type: 'text', text: 'done' }] },
+    ] } } })
     await useAgent.getState().sendMessage('chat-test', { text: '/compact', mentions: [] })
-    expect(api.agentSend).toHaveBeenLastCalledWith(expect.objectContaining({ readOnly: true, sessionAction: 'resume' }))
+    // A compact request never resumes the old session: that is what made it fail exactly when the
+    // context was full. It reads Tide's transcript and starts a fresh session instead.
+    expect(api.agentSend).toHaveBeenLastCalledWith(expect.objectContaining({ readOnly: true, sessionAction: 'new' }))
     streamPlan('Task summary with remaining steps.'); finishTurn()
     await vi.advanceTimersByTimeAsync(0)
     expect(pendingPlan()).toBeNull()
@@ -1331,6 +1349,11 @@ describe('persistent modes, local commands and usage', () => {
   })
 
   it('retains the original session if compact summary persistence fails', async () => {
+    // Compacting summarises the transcript, so there must be one to summarise.
+    useAgent.setState({ chats: { 'chat-test': { ...chat(), messages: [
+      { id: 'u1', role: 'user', at: 1, text: 'do the thing', mentions: [] },
+      { id: 'a1', role: 'assistant', at: 2, items: [{ id: 't1', type: 'text', text: 'done' }] },
+    ] } } })
     await useAgent.getState().sendMessage('chat-test', { text: '/compact', mentions: [] })
     streamPlan('Summary')
     vi.mocked(api.agentChatApply).mockRejectedValueOnce(new Error('disk full'))
@@ -1338,6 +1361,9 @@ describe('persistent modes, local commands and usage', () => {
     await vi.advanceTimersByTimeAsync(0)
     expect(useAgent.getState().chats['chat-test'].sessionId).toBe('session-1')
     expect(useAgent.getState().chats['chat-test'].compactSummary).toBeUndefined()
+    // Let the failed persistence chain settle here: it otherwise lands during the next test and its
+    // eviction in flight makes `boundWorkingSet` return early.
+    for (let turn = 0; turn < 4; turn++) await Promise.resolve()
   })
 })
 
@@ -1361,6 +1387,23 @@ describe('bounded history windows', () => {
     expect(current.messages).toHaveLength(1)
     expect(current.messages[0].items?.[0].text.length).toBeGreaterThan(1024 * 1024)
     expect(vi.mocked(api.agentChatApply).mock.calls.some(([, patch]) => patch.upserts.some(message => message.id === 'a1'))).toBe(true)
+  })
+
+  it('measures each record once instead of reserializing the transcript per event', async () => {
+    const serialize = vi.spyOn(JSON, 'stringify')
+    const messages = Array.from({ length: 40 }, (_, i) => ({
+      id: `m-${i}`, role: 'assistant' as const, at: i,
+      items: Array.from({ length: 5 }, (_, n) => ({ id: `i-${i}-${n}`, type: 'text' as const, text: 'body' })),
+    }))
+    useAgent.setState({ chats: { 'chat-test': { ...chat(), messages } } })
+    // A preserved transcript is measured once; later events may only measure the record they replace.
+    await useAgent.getState().sendMessage('chat-test', { text: 'first', mentions: [] })
+    const afterFirst = serialize.mock.calls.length
+    streamPlan('a')
+    await vi.advanceTimersByTimeAsync(0)
+    // 40 unchanged records would add 40 serializations here if sizes were recomputed per event.
+    expect(serialize.mock.calls.length - afterFirst).toBeLessThan(40)
+    serialize.mockRestore()
   })
 })
 
@@ -1896,5 +1939,106 @@ describe('new chat model refresh', () => {
       effort: 'high',
     })
     expect(useAgent.getState().chats[id!].model).toBe('new-model')
+  })
+})
+
+describe('context exhaustion recovery', () => {
+  /** Start a turn so there is a live assistant message for the failure to land on. */
+  async function startTurn(overrides: Partial<AgentChat> = {}) {
+    useAgent.setState({ chats: { 'chat-test': { ...chat(), ...overrides } } })
+    await useAgent.getState().sendMessage('chat-test', { text: 'hello', mentions: [] })
+    return useAgent.getState().chats['chat-test']
+  }
+
+  it('records the overflow on the chat so the reply can offer recovery', async () => {
+    vi.mocked(api.agentSend).mockResolvedValue(undefined)
+    const running = await startTurn()
+    useAgent.getState().applyEvent({ chatId: 'chat-test', runId: running.activeRunId!, sequence: 1,
+      event: { kind: 'failure', error: { code: 'message', params: { message: 'contextWindowExceeded: prompt is too long' } } } })
+    useAgent.getState().applyEvent({ chatId: 'chat-test', runId: running.activeRunId!, sequence: 2,
+      event: { kind: 'done', ok: false, cancelled: false, code: null } })
+    expect(useAgent.getState().chats['chat-test'].contextExhausted).toBe(true)
+  })
+
+  it('leaves transports and auth failures alone, so compacting is not offered for nothing', async () => {
+    const running = await startTurn()
+    useAgent.getState().applyEvent({ chatId: 'chat-test', runId: running.activeRunId!, sequence: 1,
+      event: { kind: 'failure', error: { code: 'message', params: { message: '503 Service Unavailable: no available channel' } } } })
+    useAgent.getState().applyEvent({ chatId: 'chat-test', runId: running.activeRunId!, sequence: 2,
+      event: { kind: 'done', ok: false, cancelled: false, code: null } })
+    expect(useAgent.getState().chats['chat-test'].contextExhausted).toBeUndefined()
+  })
+
+  it('clears the flag when the next turn starts, since that turn is the new attempt', async () => {
+    vi.mocked(api.agentSend).mockResolvedValue(undefined)
+    useAgent.setState({ chats: { 'chat-test': { ...chat(), contextExhausted: true, status: 'error' } } })
+    await useAgent.getState().sendMessage('chat-test', { text: 'again', mentions: [] })
+    expect(useAgent.getState().chats['chat-test'].contextExhausted).toBeUndefined()
+  })
+
+  it('starts a compact run as a fresh session instead of resuming the exhausted one', async () => {
+    vi.mocked(api.agentSend).mockResolvedValue(undefined)
+    // Compacting summarises the transcript, so the chat needs something to summarise — the default
+    // fixture is one empty assistant turn, which yields no request at all.
+    useAgent.setState({ chats: { 'chat-test': {
+      ...chat(), contextExhausted: true, status: 'error',
+      messages: [
+        { id: 'u1', role: 'user', at: 1, text: 'fix the parser', mentions: [] },
+        { id: 'a1', role: 'assistant', at: 2, items: [{ id: 't1', type: 'text', text: 'parser fixed' }] },
+      ],
+    } } })
+    await useAgent.getState().sendMessage('chat-test', { text: '/compact', mentions: [] })
+    const request = vi.mocked(api.agentSend).mock.calls.at(-1)![0]
+    // Resuming is what made compaction fail exactly when the context was full
+    expect(request.sessionAction).toBe('new')
+    expect(request.sessionId).toBeNull()
+    // The request is built from Tide's own transcript, so it never depends on that session at all
+    expect(request.prompt).toContain('conversation below for a fresh context window')
+    expect(request.prompt).toContain('fix the parser')
+    expect(request.prompt).not.toContain('Previous conversation summary')
+  })
+
+  it('hands the old session back when a compact run produces no summary', async () => {
+    const running = await startTurn({ sessionId: 'session-1' })
+    // The compact run started fresh, so only the pending flag identifies it
+    useAgent.setState({ chats: { ...useAgent.getState().chats,
+      'chat-test': { ...useAgent.getState().chats['chat-test'], compactPending: true, compactFromSession: 'session-1', sessionId: null } } })
+    useAgent.getState().applyEvent({ chatId: 'chat-test', runId: running.activeRunId!, sequence: 1,
+      event: { kind: 'done', ok: false, cancelled: false, code: null } })
+    // Nothing replaced the history, so the chat can still talk on the session it had
+    expect(useAgent.getState().chats['chat-test'].sessionId).toBe('session-1')
+  })
+})
+
+describe('a full context marks its own way out', () => {
+  const pendingQuestionChat = (context?: { contextTokens: number; contextWindow: number }): AgentChat => ({
+    ...chat(), status: 'idle', contextExhausted: undefined,
+    ...(context ? { currentContext: { inputTokens: 0, cachedInputTokens: 0, cacheWriteInputTokens: 0,
+      outputTokens: 0, reasoningOutputTokens: 0, totalTokens: 0, costUsd: null, ...context } } : {}),
+    messages: [{
+      id: 'a1', role: 'assistant', at: 1,
+      items: [{ id: 'q1', type: 'question', text: 'Which option?', header: 'Decision',
+        question: 'Which option?', complete: true,
+        options: [{ label: 'A', description: 'First' }, { label: 'B', description: 'Second' }] }],
+    }],
+  })
+
+  it('lets compact through the pending-question gate when the window is full', async () => {
+    vi.mocked(api.agentSend).mockResolvedValue(undefined)
+    // The screenshot case: a pending question blocks sending, and the context is already past 100%.
+    // Answering starts a turn that would fail, so compacting is the only way forward.
+    useAgent.setState({ chats: { 'chat-test': pendingQuestionChat({ contextTokens: 333_300, contextWindow: 200_000 }) } })
+    await useAgent.getState().sendMessage('chat-test', { text: '/compact', mentions: [] })
+    const request = vi.mocked(api.agentSend).mock.calls.at(-1)?.[0]
+    expect(request?.sessionAction).toBe('new')
+  })
+
+  it('still refuses to compact over a pending question when there is room', async () => {
+    vi.mocked(api.agentSend).mockClear()
+    // Nothing is exhausted, so the question must be answered first: compacting would throw away the
+    // turn the user is being asked to decide.
+    useAgent.setState({ chats: { 'chat-test': pendingQuestionChat({ contextTokens: 10_000, contextWindow: 200_000 }) } })
+    await useAgent.getState().sendMessage('chat-test', { text: '/compact', mentions: [] })
+    expect(api.agentSend).not.toHaveBeenCalled()
   })
 })

@@ -26,6 +26,8 @@ import {
   type AgentDraft,
   type AgentSkillInfo,
 } from '../lib/agentCommand'
+import { isContextFull, isContextOverflow } from '../lib/agentContextLimit'
+import { buildCompactPrompt, compactInstruction } from '../lib/agentCompact'
 import { t } from '../i18n'
 import { attachmentBytes, isContextAttachment, snapshotAgentDraft, validateAttachments, type ContextIntent } from '../lib/agentContext'
 import { hasAgentDraftContent, insertPasteToken, pasteToken, referencedPasteIds, removePasteToken, stripPasteTokens } from '../lib/agentPaste'
@@ -142,9 +144,20 @@ export type AgentChat = {
   compactPending?: boolean
   sessionAction?: 'fork' | null
   sessionId: string | null
+  /**
+   * Session a compact run left behind. Compacting starts a fresh session, so a failure there must
+   * still leave the chat able to talk: this is restored as `sessionId` when the summary cannot be
+   * produced. Cleared once the summary is stored.
+   */
+  compactFromSession?: string | null
   messages: AgentMessage[]
   status: AgentChatStatus
   error: string | null
+  /**
+   * The last failure was the prompt no longer fitting. Every retry resends the same oversized
+   * prompt, so the chat needs a turn that does not resume the session; the banner offers that.
+   */
+  contextExhausted?: boolean
   createdAt: number
   updatedAt: number
 }
@@ -263,6 +276,9 @@ type AgentStore = {
 
   chats: Record<string, AgentChat>
   running: Running
+  /** Wall clock of the last event from any running turn; the tail reads it to show a stall. */
+  lastEventAt: number
+  markEvent: () => void
   loadingChats: Record<string, boolean>
   /** Per-chat composer text: switching tabs must not throw a half-written prompt away */
   chatDrafts: Record<string, AgentDraft>
@@ -275,8 +291,9 @@ type AgentStore = {
   setComposerText: (chatId: string, text: string) => void
   /** Remove one inline pasted snapshot and its placeholder. */
   removePastedText: (chatId: string, id: string) => void
-  /** Attach a stored attachment by its absolute cache path; the model opens it itself. */
-  attachFile: (chatId: string, path: string, label?: string) => boolean
+  /** Attach a file by its absolute path. With `text` the content travels inline, so the model can
+   * read a file outside its sandbox; without it the model opens the path itself. */
+  attachFile: (chatId: string, path: string, label?: string, text?: string) => boolean
   /**
    * Attach text with no caret position (a page snapshot): unlike `insertPastedText` this adds no
    * inline token, because the snapshot is not tied to a spot in what the user is typing.
@@ -451,6 +468,8 @@ function boundWorkingSet(chatId: string) {
 function schedulePersist(chatId: string, streaming = false) {
   if (!useAgent.getState().chats[chatId] || useAgent.getState().deletingChats[chatId]) return
   dirty.add(chatId)
+  // Cheap per event now that sizes are memoized: the scan only re-measures replaced records.
+  // It stays on this path so a streaming turn keeps its bounded working set.
   boundWorkingSet(chatId)
   const existing = timers.get(chatId)
   if (existing) clearTimeout(existing)
@@ -604,6 +623,11 @@ function normalizeChat(raw: unknown, recover = false): AgentChat | null {
     // A process cannot survive a restart: show the old turn as finished, not spinning forever
     status: value.status === 'error' ? 'error' : value.status === 'cancelled' ? 'cancelled' : 'idle',
     error: typeof value.error === 'string' ? value.error : null,
+    // Survives a reload: the condition lives in the provider's session, not in this window.
+    contextExhausted: value.contextExhausted === true ? true : undefined,
+    // Not persisted: a compact run cannot survive a restart, and restoring a stale source session
+    // would point the chat at a history the transcript no longer matches.
+    compactFromSession: undefined,
     createdAt: typeof value.createdAt === 'number' ? value.createdAt : Date.now(),
     updatedAt: typeof value.updatedAt === 'number' ? value.updatedAt : Date.now(),
   }
@@ -719,10 +743,17 @@ export const useAgent = create<AgentStore>((set, get) => {
           activeRunId: runId,
           eventSequence: 0,
           error: null,
+          // A new turn is the attempt this flag was warning about; only its own failure resets it.
+          contextExhausted: undefined,
+          // A compact run reuses the transcript under a new session: remember the old one so a failed
+          // summary can hand the chat back instead of stranding it on a session that never started.
+          compactFromSession: compact ? chat.sessionId : undefined,
           updatedAt: now,
         },
       },
       running: { ...get().running, [chatId]: now },
+      // Start the stall clock at launch: a slow first token is exactly the case it must reveal.
+      lastEventAt: now,
       ...(clearedDraft ? { chatDrafts: { ...get().chatDrafts, [chatId]: clearedDraft } } : {}),
     })
     if (title) useTabs.getState().setTabName(chatTabId(chatId), title)
@@ -736,11 +767,15 @@ export const useAgent = create<AgentStore>((set, get) => {
         root: chat.root,
         provider: chat.provider,
         customProviderId: chat.customProviderId ?? null,
-        sessionAction: chat.sessionAction ?? (chat.sessionId ? 'resume' : 'new'),
-        sessionId: chat.sessionId,
+        // A compact request always starts fresh: resuming the session that is out of room is what made
+        // the command fail exactly when it was needed. The summary is what the next session inherits.
+        sessionAction: compact ? 'new' : chat.sessionAction ?? (chat.sessionId ? 'resume' : 'new'),
+        sessionId: compact ? null : chat.sessionId,
         model: chat.model || null,
         effort: chat.effort || null,
-        prompt: [!chat.sessionId && chat.compactSummary ? `Previous conversation summary:\n${chat.compactSummary}` : '',
+        // An old summary is not folded in: the request already carries the transcript tail, and
+        // keeping both would spend the budget twice on the same history.
+        prompt: [!compact && !chat.sessionId && chat.compactSummary ? `Previous conversation summary:\n${chat.compactSummary}` : '',
           compact ? draft.text : buildAgentPrompt(planning ? { ...draft, command: 'plan' } : draft, readOnly)].filter(Boolean).join('\n\n'),
         mentions: draft.mentions,
         attachments: draft.attachments,
@@ -1120,6 +1155,11 @@ export const useAgent = create<AgentStore>((set, get) => {
 
     chats: {},
     running: {},
+    lastEventAt: 0,
+    markEvent: () => {
+      // One field, no transcript copy: safe to call on every IPC event.
+      if (get().running && Object.keys(get().running).length > 0) set({ lastEventAt: Date.now() })
+    },
     loadingChats: {},
     chatFocusOrder: {},
     markChatFocused: (chatId) => {
@@ -1223,14 +1263,14 @@ export const useAgent = create<AgentStore>((set, get) => {
         },
       })
     },
-    attachFile: (chatId, path, label) => {
+    attachFile: (chatId, path, label, text) => {
       if (!useSettings.getState().agentEnabled || !path) return false
       const chat = get().chats[chatId]
       if (!chat || get().deletingChats[chatId]) return false
       const previous = get().chatDrafts[chatId] ?? { text: '', mentions: [] }
       const item: AgentContextAttachment = {
         id: agentUid('file'), kind: 'file', sourceRoot: chat.root,
-        capturedAt: Date.now(), text: '', label: label || path, path,
+        capturedAt: Date.now(), text: text ?? '', label: label || path, path,
       }
       const combined = [...(previous.attachments ?? []), item]
       const error = validateAttachments(chat.root, combined)
@@ -1596,7 +1636,14 @@ export const useAgent = create<AgentStore>((set, get) => {
           if (local.args && noArgs.includes(local.id)) throw new Error(t('agent.local.invalidArgs'))
           const blocked = !!findPendingQuestion(chat.messages) || !!findPendingPlanAction(chat.messages) ||
             get().pages[chatId]?.hasPendingQuestion || get().pages[chatId]?.hasUnhandledPlanAction
-          if (['compact', 'fork', 'permissions'].includes(local.id) && (blocked || (get().queues[chatId]?.length ?? 0) > 0)) throw new Error(t('agent.local.busy'))
+          // Compacting is the way out of a full context, so it must not be gated by the very thing
+          // that becomes unreachable: a pending question or plan can only be answered by starting a
+          // turn, and that turn would die on the same oversized prompt. Both the recorded failure and
+          // a measured full window count — the second catches the chat before anything broke.
+          const full = chat.contextExhausted === true || isContextFull(chat.currentContext)
+          if (['compact', 'fork', 'permissions'].includes(local.id) &&
+            (local.id !== 'compact' || !full) &&
+            (blocked || (get().queues[chatId]?.length ?? 0) > 0)) throw new Error(t('agent.local.busy'))
           if (local.id === 'new') { await get().resetChat(chatId); return }
           get().setChatDraft(chatId, { text: '', command: undefined })
           if (local.id === 'model') {
@@ -1623,8 +1670,14 @@ export const useAgent = create<AgentStore>((set, get) => {
             return
           }
           if (local.id === 'compact') {
-            if (!chat.sessionId) throw new Error(t('agent.local.unavailable'))
-            await runTurn(chatId, { text: 'Summarize this conversation for a fresh context. Preserve the task, approved decisions, constraints, relevant paths, completed work, and remaining steps. Return only the summary. Do not modify files, run side-effecting commands, ask questions, or implement the task.', mentions: [] }, false, undefined, true, true)
+            // Compacting must work *because* the context is full, so it never resumes the exhausted
+            // session: the transcript tail is sent as a new session instead. Resuming it here was the
+            // deadlock — the one command that could rescue the chat failed on the same oversized
+            // prompt that broke it.
+            const transcript = buildCompactPrompt(chat.messages, budget.agentCompactChars())
+            if (!transcript) throw new Error(t('agent.local.unavailable'))
+            await runTurn(chatId,
+              { text: compactInstruction(transcript), mentions: [] }, false, undefined, true, true)
             return
           }
           if (local.id === 'fork') {
@@ -2044,6 +2097,10 @@ export const useAgent = create<AgentStore>((set, get) => {
             : event.code != null
               ? t('agent.exitCode', { code: event.code })
               : t('agent.turnFailed')
+        // Set from inside the patch below, where the finished item list is already assembled.
+        let exhausted = false
+        // A compact run that ends without a usable summary never replaced the history.
+        const compactFailed = chat.compactPending === true && (!event.ok || event.cancelled)
         let next = patchLastAssistant(chat, (message) => {
           const items = (message.items ?? []).map(item => item.type === 'permission' && ['pending', 'submitting'].includes(item.permissionState ?? '') ? { ...item, permissionState: 'expired' as const } : item.status === 'running' ? { ...item, status: event.ok ? 'ok' as const : 'error' as const } : item)
           if (!event.ok && !event.cancelled) {
@@ -2066,6 +2123,12 @@ export const useAgent = create<AgentStore>((set, get) => {
               })
             }
           }
+          // A prompt that no longer fits fails identically on every retry, so the chat cannot simply
+          // be sent again; record that so the reply can offer the one way out (compacting).
+          exhausted = !event.ok && !event.cancelled && isContextOverflow([
+            ...items.filter(item => item.type === 'error' || item.type === 'log').map(item => item.text),
+            failure ?? '',
+          ].join('\n'))
           const questions = items.some(item => item.type === 'question')
           if (event.ok && !event.cancelled && message.planning === true && !message.compact &&
             !findPendingQuestion(chat.messages) && !get().pages[chatId]?.hasPendingQuestion &&
@@ -2078,6 +2141,10 @@ export const useAgent = create<AgentStore>((set, get) => {
             ? { ...item, complete: event.ok && !event.cancelled } : item)
         })
         next = { ...next, status, error: failure, compactPending: false, updatedAt: Date.now(),
+          contextExhausted: exhausted ? true : undefined,
+          // A compact run that produced no summary must not leave the chat pointing at a session it
+          // never finished starting: hand back the one the transcript still matches.
+          ...(compactFailed ? { sessionId: chat.compactFromSession ?? chat.sessionId } : {}),
           messages: next.messages.map((message, index) => index === next.messages.length - 1 ? {
             ...message, completion: event.cancelled ? 'stopped' : event.ok ? 'completed' : 'failed',
             completedAt: event.completedAt, durationMs: event.durationMs,
@@ -2086,8 +2153,11 @@ export const useAgent = create<AgentStore>((set, get) => {
           const last = next.messages.at(-1)
           const summary = last?.items?.filter(item => item.type === 'text').map(item => item.text).join('\n\n').trim()
           if (summary && !last?.items?.some(item => item.type === 'error' || item.type === 'question')) {
+            // The banner's condition is gone: the next turn starts from this summary, not the old
+            // session, so any earlier "out of context" state must not linger.
             const compacted = { ...next, compactSummary: summary, sessionId: null, sessionAction: null,
-              currentContext: undefined, sessionUsage: undefined, sessionCost: undefined }
+              currentContext: undefined, sessionUsage: undefined, sessionCost: undefined,
+              contextExhausted: undefined, compactFromSession: undefined }
             dirty.delete(chatId)
             const timer = timers.get(chatId)
             if (timer) clearTimeout(timer)
@@ -2103,6 +2173,9 @@ export const useAgent = create<AgentStore>((set, get) => {
             })
             return
           }
+          // Ran but produced no usable summary: nothing replaced the history, so the chat keeps the
+          // session it had instead of losing it to a compact run that folded nothing.
+          next = { ...next, sessionId: chat.compactFromSession ?? next.sessionId }
         }
         set({ chats: { ...get().chats, [chatId]: next }, running })
         schedulePersist(chatId)

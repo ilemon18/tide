@@ -12,6 +12,8 @@
 //! Codex is configured through `-c` overrides rather than `~/.codex/config.toml`: the user's own
 //! config file belongs to them, and writing to it would also leak our key into it.
 
+use std::path::Path;
+
 use serde_json::Value;
 
 use crate::commands::theme::{CustomModel, CustomProvider};
@@ -23,6 +25,16 @@ pub const MAX_MODELS: usize = 40;
 const NAME_CHARS: usize = 60;
 const URL_CHARS: usize = 2048;
 const MODEL_ID_CHARS: usize = 200;
+/// Accepted range for a model's context window; mirrors src/lib/customProviders.ts.
+const MIN_CONTEXT_WINDOW: u64 = 1_000;
+const MAX_CONTEXT_WINDOW: u64 = 10_000_000;
+/// Accepted range for a reply token ceiling; mirrors normalizeMaxOutputTokens.
+const MIN_OUTPUT_TOKENS: u64 = 256;
+const MAX_OUTPUT_TOKENS: u64 = 1_000_000;
+/// The one window Claude Code distinguishes: its `[1m]` model tag. Anything it does not recognise is
+/// clamped to 200k, so a configured window at or above a million switches it to the 1M budget and a
+/// smaller one cannot be expressed at all.
+pub const CLAUDE_ONE_MILLION: u64 = 1_000_000;
 /// Ceiling for the settings-page connection test; a hanging endpoint must not block the UI.
 pub const MAX_TEST_TIMEOUT_SECS: u64 = 20;
 
@@ -75,6 +87,17 @@ fn normalize_model(value: &Value) -> Option<CustomModel> {
         id,
         label: (!label.is_empty()).then_some(label),
         efforts,
+        // Mirrors `normalizeContextWindow` in src/lib/customProviders.ts: a value outside the range is
+        // a typo, and guessing a window larger than the model has would make Codex skip its own
+        // compaction and fail mid-turn, so it is dropped instead of clamped.
+        context_window: value
+            .get("contextWindow")
+            .and_then(Value::as_u64)
+            .filter(|window| (MIN_CONTEXT_WINDOW..=MAX_CONTEXT_WINDOW).contains(window)),
+        max_output_tokens: value
+            .get("maxOutputTokens")
+            .and_then(Value::as_u64)
+            .filter(|tokens| (MIN_OUTPUT_TOKENS..=MAX_OUTPUT_TOKENS).contains(tokens)),
         enabled: match value.get("enabled").and_then(Value::as_bool) {
             Some(false) => Some(false),
             _ => None,
@@ -172,20 +195,66 @@ pub fn base_for_cli(base: &str, cli: &str) -> String {
     base.strip_suffix("/v1").unwrap_or(base).to_string()
 }
 
+/// Anthropic's own endpoints: `api.anthropic.com` and the Claude consumer hosts.
+fn anthropic_owned(base: &str) -> bool {
+    let host = base
+        .split_once("://")
+        .map_or(base, |(_, rest)| rest)
+        .split(['/', '?', '#'])
+        .next()
+        .unwrap_or_default()
+        .rsplit('@')
+        .next()
+        .unwrap_or_default()
+        .split(':')
+        .next()
+        .unwrap_or_default()
+        .to_ascii_lowercase();
+    ["anthropic.com", "claude.ai"]
+        .iter()
+        .any(|domain| host == *domain || host.ends_with(&format!(".{domain}")))
+}
+
 /// Build the injection for one provider.
 ///
 /// `secret` is the keychain value, if any. An empty secret leaves the CLI on its own auth, which is
 /// what a user with an existing `claude login` expects.
-pub fn injection(provider: &CustomProvider, secret: Option<&str>) -> Injection {
+///
+/// `model` is the id this turn runs, and it decides which per-model limits apply. Both CLIs
+/// under-report a model they do not know — Codex and Claude Code each fall back to ~200k — so the ring
+/// warned at 87% of a limit the relay never had, and compaction ran far too early.
+///
+/// `catalog` is the path a generated Codex model catalog must be written to; see
+/// [`crate::commands::agent::catalog_for_model`] for why a config override alone cannot work.
+pub fn injection(
+    provider: &CustomProvider,
+    secret: Option<&str>,
+    model: Option<&str>,
+    catalog: Option<&Path>,
+) -> Injection {
     let mut injection = Injection::default();
     let key = secret.map(str::trim).filter(|value| !value.is_empty());
+    let limits = model.and_then(|id| provider.models.iter().find(|entry| entry.id == id));
+    let max_output_tokens = limits.and_then(|entry| entry.max_output_tokens);
 
     match provider.cli.as_str() {
         "claude" => {
             // Claude Code reads these directly for proxied/third-party endpoints.
             let base = base_for_cli(&provider.base_url, "claude");
             if !base.is_empty() {
-                injection.env.push(("ANTHROPIC_BASE_URL".into(), base));
+                injection.env.push(("ANTHROPIC_BASE_URL".into(), base.clone()));
+            }
+            // Claude Code prepends a `x-anthropic-billing-header` system block whose `cch=` hash
+            // changes on every request. Anthropic's own cache skips that block, but a relay that
+            // flattens the system blocks into one OpenAI system message (DeepSeek and most
+            // OpenAI-compatible proxies do) sees a different prefix each turn and bills every
+            // input token uncached. The header only serves Anthropic attribution, so a third-party
+            // endpoint turns it off through the CLI's own (undocumented) switch; first-party
+            // endpoints keep it.
+            if !base.is_empty() && !anthropic_owned(&base) {
+                injection
+                    .env
+                    .push(("CLAUDE_CODE_ATTRIBUTION_HEADER".into(), "0".into()));
             }
             if let Some(key) = key {
                 injection
@@ -193,6 +262,18 @@ pub fn injection(provider: &CustomProvider, secret: Option<&str>) -> Injection {
                     .push(("ANTHROPIC_AUTH_TOKEN".into(), key.to_string()));
                 // Some proxies reject a stale key from the CLI's own login; make ours authoritative.
                 injection.env.push(("ANTHROPIC_API_KEY".into(), key.to_string()));
+            }
+            // Claude Code has no exact window flag: it derives the budget from the model name, and anything it
+            // does not recognise is clamped to 200k. Its own `[1m]` tag is the one way past that, and
+            // the CLI strips the suffix before calling the API, so the relay still sees the real id.
+            // The tag is applied by `claude::launch` (which owns `--model`), not here.
+            //
+            // A reply ceiling is a real env var and reaches the request's `max_tokens` (verified:
+            // 32000 → 64000 in the outbound body).
+            if let Some(tokens) = max_output_tokens {
+                injection
+                    .env
+                    .push(("CLAUDE_CODE_MAX_OUTPUT_TOKENS".into(), tokens.to_string()));
             }
         }
         _ => {
@@ -217,7 +298,12 @@ pub fn injection(provider: &CustomProvider, secret: Option<&str>) -> Injection {
             injection.args.push("-c".into());
             injection.args.push(format!(
                 "model_providers.{alias}.wire_api=\"{}\"",
-                if provider.wire_api == "chat" { "chat" } else { "responses" }
+                // Codex 0.172 refuses to start on `chat`: "wire_api = \"chat\" is no longer supported"
+                // (verified against the CLI). A provider saved while `chat` was offered would otherwise
+                // produce no turn at all, with the reason only visible in stderr, so it is sent as
+                // `responses` — the only wire format this CLI speaks. `messages` is not a Codex format
+                // either; the picker keeps both for its own reasons, but neither reaches the CLI.
+                "responses"
             ));
             if key.is_some() {
                 // The alias uses an explicit key instead of the CLI's ChatGPT login.
@@ -230,6 +316,17 @@ pub fn injection(provider: &CustomProvider, secret: Option<&str>) -> Injection {
                 injection
                     .env
                     .push(("OPENAI_API_KEY".into(), key.unwrap_or_default().to_string()));
+            }
+            // The model's real window. Verified against the CLI: `-c model_context_window` alone does NOT
+            // reach a model outside Codex's catalog — a probe against an out-of-catalog slug stayed at
+            // its built-in 258400 for every value tried, while the same flag moved a catalog model from
+            // 828400 to 285000. Only a `model_catalog_json` entry carries a window for an unknown model,
+            // so the caller generates one; this only has to point the CLI at it.
+            if let Some(path) = catalog {
+                injection.args.push("-c".into());
+                injection
+                    .args
+                    .push(format!("model_catalog_json=\"{}\"", escape_toml(&path.to_string_lossy())));
             }
         }
     }
@@ -299,17 +396,50 @@ mod tests {
             "baseUrl": "https://proxy.example.com/v1"
         }));
         item.has_api_key = true;
-        let injection = injection(&item, Some("sk-test"));
+        let injection = injection(&item, Some("sk-test"), None, None);
         assert!(injection.args.is_empty(), "Claude takes env only");
         assert_eq!(
             injection.env,
             vec![
                 // The /v1 is stripped: Claude Code appends its own.
                 ("ANTHROPIC_BASE_URL".into(), "https://proxy.example.com".into()),
+                // A third-party endpoint would otherwise send a per-request billing header that
+                // defeats prefix caching behind an OpenAI-shaped relay.
+                ("CLAUDE_CODE_ATTRIBUTION_HEADER".into(), "0".into()),
                 ("ANTHROPIC_AUTH_TOKEN".into(), "sk-test".into()),
                 ("ANTHROPIC_API_KEY".into(), "sk-test".into()),
             ]
         );
+    }
+
+    #[test]
+    fn first_party_claude_endpoints_keep_the_billing_header() {
+        for base in [
+            "https://api.anthropic.com",
+            "https://api.anthropic.com/v1",
+            "https://claude.ai",
+            "https://ANTHROPIC.com:8443",
+            "https://user@api.anthropic.com",
+        ] {
+            assert!(anthropic_owned(base), "{base} is first party");
+        }
+        for base in [
+            "",
+            "https://token.imile.com",
+            "https://api.xiaomimimo.com/anthropic",
+            "https://anthropic.com.evil.example",
+            "https://notanthropic.com",
+            "http://localhost:8080",
+        ] {
+            assert!(!anthropic_owned(base), "{base} is third party");
+        }
+        let first_party = provider(json!({
+            "id": "cp-official", "name": "Official", "cli": "claude",
+            "baseUrl": "https://api.anthropic.com"
+        }));
+        let env = injection(&first_party, Some("sk-test"), None, None).env;
+        assert!(env.iter().any(|(name, _)| name == "ANTHROPIC_BASE_URL"));
+        assert!(!env.iter().any(|(name, _)| name == "CLAUDE_CODE_ATTRIBUTION_HEADER"));
     }
 
     #[test]
@@ -331,20 +461,26 @@ mod tests {
         let claude = provider(json!({
             "id": "cp", "name": "n", "cli": "claude", "baseUrl": "https://host/v1"
         }));
-        let env = injection(&claude, None).env;
-        assert_eq!(env, vec![("ANTHROPIC_BASE_URL".into(), "https://host".into())]);
+        let env = injection(&claude, None, None, None).env;
+        assert_eq!(
+            env,
+            vec![
+                ("ANTHROPIC_BASE_URL".into(), "https://host".into()),
+                ("CLAUDE_CODE_ATTRIBUTION_HEADER".into(), "0".into()),
+            ]
+        );
 
         let codex = provider(json!({
             "id": "cp", "name": "n", "cli": "codex", "baseUrl": "https://host/v1"
         }));
-        let args = injection(&codex, None).args;
+        let args = injection(&codex, None, None, None).args;
         assert!(args.iter().any(|a| a == "model_providers.tide_cp.base_url=\"https://host/v1\""));
     }
 
     #[test]
     fn a_missing_secret_leaves_the_cli_on_its_own_login() {
         let item = provider(json!({ "id": "cp", "name": "n", "cli": "claude" }));
-        let injection = injection(&item, None);
+        let injection = injection(&item, None, None, None);
         assert!(injection.env.is_empty());
         assert!(injection.args.is_empty());
     }
@@ -355,17 +491,19 @@ mod tests {
             "id": "cp codex", "name": "Company \"Proxy\"", "cli": "codex",
             "baseUrl": "https://api.example.com/v1", "wireApi": "chat"
         }));
-        let injection = injection(&item, Some("sk-x"));
+        let injection = injection(&item, Some("sk-x"), None, None);
         // The alias is TOML-safe even though the id and name are not.
         assert!(injection.args.iter().any(|arg| arg == "model_provider=\"tide_cp_codex\""));
         assert!(injection
             .args
             .iter()
             .any(|arg| arg.contains("model_providers.tide_cp_codex.name=\"Company \\\"Proxy\\\"\"")));
+        // Codex 0.172 refuses `chat` at startup, so a saved `chat` provider must still be sent as
+        // `responses` or the turn never starts.
         assert!(injection
             .args
             .iter()
-            .any(|arg| arg == "model_providers.tide_cp_codex.wire_api=\"chat\""));
+            .any(|arg| arg == "model_providers.tide_cp_codex.wire_api=\"responses\""));
         assert!(injection
             .args
             .iter()
@@ -382,7 +520,7 @@ mod tests {
     #[test]
     fn codex_without_a_key_keeps_the_native_login() {
         let item = provider(json!({ "id": "cp", "name": "n", "cli": "codex" }));
-        let injection = injection(&item, None);
+        let injection = injection(&item, None, None, None);
         assert!(injection.env.is_empty());
         assert!(!injection
             .args
@@ -407,5 +545,96 @@ mod tests {
         assert_eq!(parsed.len(), 1);
         assert!(parsed[0].id.starts_with("cp-legacy-"));
         assert_eq!(parsed[0].models.len(), 1);
+    }
+
+    #[test]
+    fn a_generated_catalog_is_pointed_at_instead_of_a_window_override() {
+        // `-c model_context_window` does NOT reach a model outside Codex's catalog: a probe kept
+        // returning the built-in 258400 for every value, while the same flag moved a catalog model
+        // from 828400 to 285000. Only a model_catalog_json file carries a window for an unknown model.
+        let item = provider(json!({
+            "id": "cp", "name": "n", "cli": "codex", "baseUrl": "https://host/v1",
+            "models": [{ "id": "deepseek-v4.1-flash", "contextWindow": 1000000 }]
+        }));
+        let args = injection(&item, None, Some("deepseek-v4.1-flash"),
+            Some(Path::new("/tmp/tide/codex-catalog/cp-m.json"))).args;
+        assert!(args
+            .iter()
+            .any(|arg| arg == "model_catalog_json=\"/tmp/tide/codex-catalog/cp-m.json\""));
+        // The flag that looked right but does nothing must not linger as dead configuration.
+        assert!(!args.iter().any(|arg| arg.starts_with("model_context_window")));
+        // No catalog path supplied means no override at all.
+        assert!(!injection(&item, None, Some("deepseek-v4.1-flash"), None)
+            .args
+            .iter()
+            .any(|arg| arg.starts_with("model_catalog_json")));
+    }
+
+    #[test]
+    fn a_catalog_path_is_escaped_for_the_toml_override() {
+        // Windows paths and any quote in a cache dir must survive the `-c key="value"` wrapping.
+        let item = provider(json!({ "id": "cp", "name": "n", "cli": "codex" }));
+        let args = injection(&item, None, None, Some(Path::new("/tmp/a\"b/c.json"))).args;
+        assert!(args.iter().any(|arg| arg == "model_catalog_json=\"/tmp/a\\\"b/c.json\""));
+    }
+
+    #[test]
+    fn claude_window_travels_as_a_launch_flag_not_an_env_var() {
+        // Claude Code cannot take an exact window: `claude::launch` tags the model with `[1m]`
+        // instead, because anything it does not recognise is clamped to 200k. Injection must not
+        // invent a window env var that the CLI would ignore.
+        let item = provider(json!({
+            "id": "cp", "name": "n", "cli": "claude",
+            "models": [{ "id": "m", "contextWindow": 1_000_000 }]
+        }));
+        let injection = injection(&item, None, Some("m"), None);
+        assert!(injection.args.is_empty());
+        assert!(!injection.env.iter().any(|(name, _)| name.contains("CONTEXT")));
+    }
+
+    #[test]
+    fn claude_reply_ceiling_becomes_the_output_env_var() {
+        // Verified against the CLI: this reaches the outbound `max_tokens` (32000 → 64000).
+        let item = provider(json!({
+            "id": "cp", "name": "n", "cli": "claude",
+            "models": [{ "id": "m", "maxOutputTokens": 64000 }]
+        }));
+        let env = injection(&item, None, Some("m"), None).env;
+        assert!(env
+            .iter()
+            .any(|(name, value)| name == "CLAUDE_CODE_MAX_OUTPUT_TOKENS" && value == "64000"));
+
+        // Codex has no equivalent setting, so the field must not leak into its spawn.
+        let codex = provider(json!({
+            "id": "cp", "name": "n", "cli": "codex",
+            "models": [{ "id": "m", "maxOutputTokens": 64000 }]
+        }));
+        let injection = injection(&codex, None, Some("m"), None);
+        assert!(!injection
+            .env
+            .iter()
+            .any(|(name, _)| name == "CLAUDE_CODE_MAX_OUTPUT_TOKENS"));
+        assert!(!injection.args.iter().any(|arg| arg.contains("max_output")));
+    }
+
+    #[test]
+    fn a_context_window_outside_the_range_is_dropped_not_clamped() {
+        // A too-large window makes the CLI skip its own compaction and die on a context error, so a
+        // typo must fall back to the CLI's value instead of becoming a plausible-looking number.
+        for window in [json!(0), json!(999), json!(10_000_001), json!(-5), json!("120000")] {
+            let parsed = normalize(json!([{
+                "id": "cp", "name": "n", "cli": "codex",
+                "models": [{ "id": "m", "contextWindow": window }]
+            }]));
+            assert_eq!(
+                parsed[0].models[0].context_window, None,
+                "{window} must be dropped"
+            );
+        }
+        let parsed = normalize(json!([{
+            "id": "cp", "name": "n", "cli": "codex",
+            "models": [{ "id": "m", "contextWindow": 272000 }]
+        }]));
+        assert_eq!(parsed[0].models[0].context_window, Some(272_000));
     }
 }

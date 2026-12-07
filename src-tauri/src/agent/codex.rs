@@ -621,6 +621,7 @@ mod tests {
             session_action: AgentSessionAction::New,
             session_id: None,
             model: None,
+            context_window: None,
             effort: None,
             prompt: "hi".into(),
             mentions: Vec::new(), attachments: Vec::new(),

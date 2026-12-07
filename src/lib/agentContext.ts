@@ -22,13 +22,15 @@ export function isContextAttachment(value: unknown): value is AgentContextAttach
   if (typeof item.id !== 'string' || !item.id || item.id.length > 128 ||
     typeof item.sourceRoot !== 'string' || !item.sourceRoot ||
     typeof item.capturedAt !== 'number' || !Number.isFinite(item.capturedAt) || item.capturedAt < 0 || item.capturedAt > 8.64e15 ||
-    // A file attachment carries its payload as a path, so empty text is valid for it.
+    // A file attachment carries its payload as a path, so empty text is valid for it; a file that
+    // could be read in full also carries that text.
     (item.kind !== 'file' && (typeof item.text !== 'string' || !item.text.length)) ||
     (item.kind === 'file' && typeof item.text !== 'string') ||
     typeof item.label !== 'string' || !item.label || item.label.length > 512) return false
   if (item.kind === 'terminal-selection') return item.startupRel === null || relativePath(item.startupRel, true)
   if (item.kind === 'pasted-text') return true
-  // A file attachment is an absolute path in Tide's cache; its text is intentionally empty.
+  // A file attachment is an absolute path; its text is either empty (the model opens the path) or
+  // the file's own content, read because the path may sit outside the agent's sandbox root.
   if (item.kind === 'file') {
     return typeof item.path === 'string' && (/^\//.test(item.path) || /^[A-Za-z]:[\\/]/.test(item.path))
   }
@@ -65,10 +67,12 @@ export function serializeAttachments(items: readonly AgentContextAttachment[] = 
       : item.kind === 'terminal-selection'
         ? `${item.label} (startup location: ${item.startupRel === null ? 'unavailable' : item.startupRel || '.'})`
 : item.kind === 'file'
-          ? `${item.path} (attachment)`
+          ? `${item.path} (attachment${item.text ? ', content below' : ''})`
           : `Pasted text (${lineCount(item.text)} lines)`
-    // A file attachment is a path, not a body: emitting an empty line after it reads as a bug to the model.
-    return item.kind === 'file'
+    // A file attachment without text is a path, not a body: emitting an empty line after it reads as
+    // a bug to the model. A file read inline emits its content under the path, so the model never has
+    // to open a path its sandbox may not reach.
+    return item.kind === 'file' && !item.text
       ? `[${location} · ${new Date(item.capturedAt).toISOString()}]`
       : `[${location} · ${new Date(item.capturedAt).toISOString()}]
 ${item.text}`

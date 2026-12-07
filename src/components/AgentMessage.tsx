@@ -503,14 +503,15 @@ function PlanCard({
   )
 }
 
-function Item({
+function ItemBody({
   chatId,
   providerLabel,
   root,
   item,
   running,
   pendingQuestionId,
-  items,
+  separateOutput = false,
+  outputOf,
 }: {
   chatId: string
   providerLabel: string
@@ -518,7 +519,10 @@ function Item({
   item: AgentItem
   running: boolean
   pendingQuestionId: string | null
-  items: AgentItem[]
+  /** A separate output row follows this tool, so its own output stays collapsed there */
+  separateOutput?: boolean
+  /** Full output of the tool that produced a `tool-output` row */
+  outputOf?: string
 }) {
   const t = useT()
   switch (item.type) {
@@ -544,9 +548,9 @@ function Item({
     case 'permission':
       return <PermissionCard chatId={chatId} item={item} running={running} />
     case 'tool':
-      return <ToolCard item={item} separateOutput={items.some(part => part.type === 'tool-output' && part.toolId === item.id)} />
+      return <ToolCard item={item} separateOutput={separateOutput} />
     case 'tool-output':
-      return <ToolOutputCard item={item} fullOutput={items.find(part => part.id === item.toolId)?.output} />
+      return <ToolOutputCard item={item} fullOutput={outputOf} />
     case 'question':
       return (
         <QuestionCard
@@ -617,6 +621,142 @@ function Item({
   }
 }
 
+/**
+ * A streamed turn replaces one item object per event. Memoizing here keeps the other hundreds of
+ * rows out of React's diff: without it every token re-renders the whole transcript.
+ */
+const Item = memo(ItemBody, (previous, next) =>
+  previous.item === next.item &&
+  previous.running === next.running &&
+  previous.pendingQuestionId === next.pendingQuestionId &&
+  previous.separateOutput === next.separateOutput &&
+  previous.outputOf === next.outputOf &&
+  previous.chatId === next.chatId &&
+  previous.providerLabel === next.providerLabel &&
+  previous.root === next.root,
+)
+
+/** Rows that only describe what the turn did; consecutive ones fold into one activity block. */
+const ACTIVITY_TYPES = new Set<AgentItem['type']>(['thinking', 'tool', 'tool-output'])
+/** Below this a run stays inline: folding two rows only adds a click. */
+const FOLD_THRESHOLD = 4
+
+/** One rendered transcript row: a single item plus the lookup results it needs. */
+type Row = { id: string; item: AgentItem; separateOutput: boolean; outputOf?: string }
+type RowGroup =
+  | { kind: 'item'; id: string; row: Row }
+  | { kind: 'activity'; id: string; rows: Row[] }
+
+/**
+ * Fold each run of reasoning/tool rows into one block. A long turn runs hundreds of commands; showing
+ * them as hundreds of separate cards costs thousands of DOM nodes and dozens of layout observers, and
+ * the reader only ever scans the few text answers between them. Text, questions, plans and errors stay
+ * top-level: they are what the turn actually said.
+ */
+export function groupActivity(items: AgentItem[]): RowGroup[] {
+  const outputs = new Map<string, string>()
+  const withOutputRow = new Set<string>()
+  for (const item of items) {
+    if (item.type === 'tool' && item.output) outputs.set(item.id, item.output)
+    else if (item.type === 'tool-output') withOutputRow.add(item.toolId ?? '')
+  }
+  const row = (item: AgentItem): Row => ({
+    id: item.id,
+    item,
+    separateOutput: item.type === 'tool' && withOutputRow.has(item.id),
+    outputOf: item.type === 'tool-output' ? outputs.get(item.toolId ?? '') : undefined,
+  })
+  const groups: RowGroup[] = []
+  let run: Row[] = []
+  const flushRun = () => {
+    if (!run.length) return
+    // Short runs stay inline, in their original positions.
+    if (run.length < FOLD_THRESHOLD) groups.push(...run.map(entry => ({ kind: 'item' as const, id: entry.id, row: entry })))
+    else groups.push({ kind: 'activity', id: `activity-${run[0].id}`, rows: run })
+    run = []
+  }
+  for (const item of items) {
+    if (ACTIVITY_TYPES.has(item.type)) {
+      run.push(row(item))
+      continue
+    }
+    flushRun()
+    const entry = row(item)
+    groups.push({ kind: 'item', id: entry.id, row: entry })
+  }
+  flushRun()
+  return groups
+}
+
+/** Counts what a folded run did, so the one visible line still says something specific. */
+function activitySummary(rows: Row[], t: ReturnType<typeof useT>) {
+  let tools = 0
+  let reasoning = 0
+  let failed = 0
+  for (const row of rows) {
+    if (row.item.type === 'tool') {
+      tools += 1
+      if (row.item.status === 'error') failed += 1
+    } else if (row.item.type === 'thinking') reasoning += 1
+  }
+  return [
+    tools ? t('agent.activitySummary.tools', { count: tools }) : '',
+    reasoning ? t('agent.activitySummary.reasoning', { count: reasoning }) : '',
+    failed ? t('agent.activitySummary.failed', { count: failed }) : '',
+  ].filter(Boolean).join(' · ')
+}
+
+/**
+ * One collapsed line per run of reasoning/tool rows. Expanded content is mounted only while open, so a
+ * folded turn costs a single row instead of one card per command.
+ */
+function ActivityGroup({
+  chatId,
+  providerLabel,
+  root,
+  rows,
+  running,
+  pendingQuestionId,
+}: {
+  chatId: string
+  providerLabel: string
+  root: string
+  rows: Row[]
+  running: boolean
+  pendingQuestionId: string | null
+}) {
+  const t = useT()
+  // The turn's own output stays visible: folding the run that is still being written would hide progress.
+  const lastRunning = running && rows.some(row => row.item.type === 'tool' && row.item.status === 'running')
+  const [expanded, setExpanded] = useState(false)
+  const open = expanded || lastRunning
+  return (
+    <div className="group/item min-w-0 rounded-[var(--r-row)] border border-line-soft bg-panel-alt/40">
+      <button
+        type="button"
+        aria-expanded={open}
+        onClick={() => setExpanded(value => !value)}
+        disabled={lastRunning}
+        className="flex w-full items-center gap-1.5 px-2 py-1 text-left text-2xs text-muted transition-colors duration-fast hover:text-fg disabled:cursor-default"
+      >
+        <Icon name={open ? 'chevron-down' : 'chevron-right'} size={11} className="shrink-0" />
+        {lastRunning ? <AgentSpinner /> : null}
+        <span className="min-w-0 flex-1 truncate">{activitySummary(rows, t)}</span>
+        {!open ? (
+          <span className="shrink-0 text-muted/70">{t('agent.activitySummary.show')}</span>
+        ) : null}
+      </button>
+      {open ? (
+        <div className="flex flex-col gap-2 border-t border-line-soft px-2 py-2">
+          {rows.map(row => <Item key={row.item.id} root={root} chatId={chatId} providerLabel={providerLabel}
+            item={row.item} running={running} pendingQuestionId={pendingQuestionId}
+            separateOutput={row.separateOutput} outputOf={row.outputOf} />)}
+        </div>
+      ) : null}
+    </div>
+  )
+}
+
 export const UserMessage = memo(function UserMessage({
   root,
   message,
@@ -625,7 +765,6 @@ export const UserMessage = memo(function UserMessage({
   message: Message
 }) {
   const t = useT()
-  const copyValue = serializeUserMessage(message)
   return (
     <div className="group/user relative ml-auto flex w-fit min-w-0 max-w-[85%] flex-col gap-1.5 text-left rounded-[var(--r-popup)] border border-line-soft bg-panel px-3 py-2">
       <div className="min-w-0">
@@ -652,7 +791,7 @@ export const UserMessage = memo(function UserMessage({
           ) : null}
         </div>
         <CopyButton
-          text={copyValue}
+          getText={() => serializeUserMessage(message)}
           label={t('agent.copy.userTurn')}
           tip={t('agent.copy.userTurn')}
           iconOnly
@@ -686,9 +825,12 @@ export const AssistantMessage = memo(function AssistantMessage({
   const t = useT()
   const items = message.items ?? []
   const startedAt = useAgent(state => state.running[chatId])
-  const copyValue = serializeAssistantMessage(message)
+  // Subscribed only while running: a finished turn must not re-render when another chat streams.
+  const lastEventAt = useAgent(state => (running ? state.lastEventAt : 0))
   const waiting = items.some(item => item.type === 'permission' &&
     (item.permissionState === 'pending' || item.permissionState === 'submitting'))
+  // One pass instead of a scan per row: a long turn carries hundreds of tool rows.
+  const groups = useMemo(() => groupActivity(items), [items])
   return (
     <div className="group/reply flex gap-2">
       {/* 22px box = one 22px reply line: the avatar centre and the first line centre coincide */}
@@ -698,15 +840,21 @@ export const AssistantMessage = memo(function AssistantMessage({
       <div className="relative flex min-w-0 flex-1 flex-col gap-2 pr-5">
         <div className="absolute right-0 top-0 z-10">
           <CopyButton
-            text={copyValue}
+            getText={() => serializeAssistantMessage(message)}
             label={t('agent.copy.assistantReply')}
             tip={t('agent.copy.assistantReply')}
             iconOnly
             className={replyControlClass}
           />
         </div>
-        {items.map(item => <Item root={root} key={item.id} chatId={chatId} providerLabel={providerLabel} item={item}
-          running={running} pendingQuestionId={pendingQuestionId} items={items} />)}
+        {groups.map(group => group.kind === 'activity' ? (
+          <ActivityGroup key={group.id} chatId={chatId} providerLabel={providerLabel} root={root}
+            rows={group.rows} running={running} pendingQuestionId={pendingQuestionId} />
+        ) : (
+          <Item key={group.id} root={root} chatId={chatId} providerLabel={providerLabel} item={group.row.item}
+            running={running} pendingQuestionId={pendingQuestionId} separateOutput={group.row.separateOutput}
+            outputOf={group.row.outputOf} />
+        ))}
         {message.changes ? (
           <AgentTurnChanges
             chatId={chatId}
@@ -723,6 +871,7 @@ export const AssistantMessage = memo(function AssistantMessage({
           waiting={waiting}
           running={running}
           startedAt={startedAt}
+          lastEventAt={running ? lastEventAt : undefined}
         />
       </div>
     </div>

@@ -7,6 +7,8 @@ scope:
   - src/lib/agentBridge.ts
   - src/lib/agentEvents*.ts
   - src/lib/agentUsage*.ts
+  - src/lib/agentCompact*.ts
+  - src/lib/agentContextLimit*.ts
   - src/lib/agentDuration.ts
   - src/lib/agentLinks*.ts
   - src/components/ChatPaneHost*.tsx
@@ -31,6 +33,7 @@ scope:
   - src/lib/customProviders.test.ts
   - src-tauri/src/agent/claude.rs
   - src-tauri/src/agent/codex.rs
+  - src-tauri/src/agent/catalog.rs
   - src-tauri/src/agent/transport.rs
 keywords:
   - agent
@@ -62,6 +65,32 @@ store/agent.ts 同时承载 turns、history、composer 状态，改动前按小�
 - A saved provider is an endpoint, not a new protocol: `cli` names the binary that still speaks to it.
   Rust re-resolves the entry from settings and the key from the secret store, so a request only carries
   `customProviderId` — it can never inject its own URL or token.
+- A model carries optional limits, edited per model in a dialog: `contextWindow` and (Claude only)
+  `maxOutputTokens`. Both CLIs under-report a model outside their catalog — Codex falls back to 258400
+  and Claude Code clamps to 200k — so the ring warned at 87% of a limit the relay never had and
+  compaction ran too early. How each one is delivered, because they differ sharply:
+  - Codex: **not** `-c model_context_window`. That flag only reaches models in Codex's catalog: probing an
+    out-of-catalog slug returned 258400 for every value tried, while the same flag moved a catalog model
+    from 828400 to 285000. The only override for an unknown model is `model_catalog_json`, a file Codex
+    parses instead of its built-in list (verified: 1000000 → reported 950000). `agent/catalog.rs` derives
+    the entry from the CLI's own `codex debug models` output and only rewrites slug, display name and
+    window — a hand-written entry needs ~12 version-specific fields and one missing field aborts startup.
+    That file **replaces** the catalog, so the built-in entries are kept and only the built-in models not
+    in it fall back (verified 828400 stays correct only when preserved). It lives in Tide's cache, never
+    `~/.codex`; every failure path (no window, unreadable catalog, write error) degrades to no override.
+  - Claude Code: no exact flag. It derives the budget from the model name and clamps anything unknown to
+    200k; its `[1m]` tag is the only way past it, and the CLI strips the suffix before calling the API.
+    So a configured window of a million or more tags the model and anything smaller cannot be expressed.
+    `claude::launch` owns that tag because it owns `--model`.
+  - Claude Code honours `CLAUDE_CODE_MAX_OUTPUT_TOKENS` and forwards it as the request's `max_tokens`
+    (verified 32000 → 64000 in the outbound body). Codex has no reply-ceiling setting at all — its
+    `tool_output_token_limit` caps tool output — so the field is Claude-only.
+  - Out-of-range values are dropped, not clamped: a window larger than the model has makes the CLI skip
+    its own compaction and die mid-turn. Rust re-resolves the window from saved settings for the same
+    reason it re-resolves the URL and key, so a request cannot describe its own model (`skip_deserializing`).
+  - Codex 0.172 **refuses to start** on `wire_api = "chat"` ("no longer supported", verified). Injection
+    always sends `responses`, and the settings row states that fact instead of offering a choice that
+    cannot work, so a provider saved while `chat` was offered still runs.
 - Claude receives `ANTHROPIC_BASE_URL` plus `ANTHROPIC_AUTH_TOKEN`/`ANTHROPIC_API_KEY`. Codex receives
   `-c model_provider="tide_<id>"` overrides plus `OPENAI_API_KEY`; never write the user's
   `~/.codex/config.toml`. An empty key leaves the CLI on its own login.
@@ -76,6 +105,11 @@ store/agent.ts 同时承载 turns、history、composer 状态，改动前按小�
 - `agent_providers::base_for_cli` is the single owner of the base-URL rule: Claude Code appends `/v1` itself,
   so a saved `https://host/v1` became `/v1/v1/messages` (a 404 that looked like a missing model), while Codex
   keeps the versioned base. Both `injection` and the probe call it, so a green test cannot hide a broken turn.
+- A third-party Claude endpoint also gets `CLAUDE_CODE_ATTRIBUTION_HEADER=0` from `injection`. Claude Code
+  prepends an `x-anthropic-billing-header` system block whose `cch=` hash changes every request; Anthropic's
+  own cache ignores that block, but a relay that flattens system blocks into one OpenAI system message
+  (DeepSeek and most OpenAI-compatible proxies) loses the shared prefix and reports 0% cache hits. First-party
+  `anthropic.com`/`claude.ai` bases keep the header.
 - `agent_provider_test` (`commands/agent_probe.rs`) sends one minimal request per protocol so the page can
   separate a bad URL from a bad key or model. Tests require https, read the provider and key from persisted
   state only, and never run a turn. A row test names its model; the provider-level test uses the first
@@ -89,6 +123,23 @@ store/agent.ts 同时承载 turns、history、composer 状态，改动前按小�
   turn per chat and process-group cleanup; reap before Done and release only the matching run. EOF/error never
   means success. Codex uses app-server initialize/thread/turn; Claude uses stream-json with stdio approvals.
   `transport.rs` keeps stdin writable; native schemas govern.
+- A turn that fails because the prompt no longer fits is not retryable: resending resumes the same
+  oversized session with the same oversized prompt. `agentContextLimit` recognises the failure (structured
+  `contextWindowExceeded` plus the wordings relays, Claude Code and Anthropic emit) and the chat records
+  `contextExhausted`, so the reply can offer the one way out instead of leaving a chat that silently cannot
+  talk. Nothing is detected by guessing at a percentage: a rate limit or auth error must not trigger it.
+- A measured full window (`isContextFull`) shows the same banner *before* anything breaks. This is the
+  commoner state: the reply arrives, usage reads 333k of a 200k window, and only the *next* send would die.
+  It needs a real token count and a real window — an unknown window is never assumed full.
+- Compacting is exempt from the pending-question/plan gate whenever the context is full (recorded failure
+  or measured), because that gate itself becomes a deadlock: a question can only be answered by starting a
+  turn, and that turn fails on the same prompt. With room left the gate stands, so a question is not thrown
+  away to compact for nothing.
+- `/compact` therefore never resumes the exhausted session (`sessionAction: 'new'`): `agentCompact` builds
+  the summary request from a bounded tail of Tide's own transcript, newest first, dropping tool output and
+  path-only attachments. Request size is Tide's decision, so compacting works *because* the context is full —
+  resuming was the deadlock, as the command meant to rescue the chat failed on the same prompt. A pending
+  question or plan does not block compacting while exhausted: answering it needs a turn that would fail too.
 - Run ID/sequence reject stale events. `agentEvents` batches text/thinking/tools, flushes before
   structure/end, replaces snapshots and deduplicates Claude blocks. Caps preserve Unicode and mark truncation.
   The pane renders those batches directly — one Markdown parse per batch, no per-frame typewriter — and
@@ -121,6 +172,15 @@ store/agent.ts 同时承载 turns、history、composer 状态，改动前按小�
 - Following pauses on upward gestures or scrollbar presses and resumes on send/completion. The tail owns its
   one-second clock; the context ring uses the current snapshot while token rows show native session
   cumulative usage. Zero is valid; invalid is unavailable.
+- A streamed event replaces only the item object it touches, so item rows are memoized on that identity and
+  the tool/output index is built once per message. Copy text is serialized on click (`CopyButton.getText`),
+  never per render. Eviction sizes are memoized per record and per item, so a long turn neither re-diffs the
+  transcript per token nor re-serializes it on every event.
+- Consecutive reasoning/tool/output rows fold into one activity block (`groupActivity`), collapsed unless it
+  holds the tool that is still running; a run under four rows stays inline. Folded content is not mounted, so
+  a 400-row turn renders dozens of nodes instead of thousands. Text, questions, plans, errors and notices
+  never fold: they are what the turn said. The tail shows `agent.working.silent` after 20s without any event
+  (a slow model emits nothing) and a pending approval still outranks it.
 
 ## Turn changes and undo
 

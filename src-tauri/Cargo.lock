@@ -4308,7 +4308,7 @@ dependencies = [
 
 [[package]]
 name = "tide"
-version = "0.0.31"
+version = "0.0.32"
 dependencies = [
  "dunce",
  "ignore",

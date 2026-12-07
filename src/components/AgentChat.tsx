@@ -10,7 +10,7 @@ import { useWorkspace } from '../store/workspace'
 import type { AgentDraft } from '../lib/agentCommand'
 import { useSettings } from '../store/settings'
 import { useT } from '../i18n'
-import { attachBrowserPage, attachDroppedFile, attachDroppedPath, openSettings } from '../lib/actions'
+import { attachBrowserPage, attachDroppedFile, openSettings } from '../lib/actions'
 import { AgentComposer } from './AgentComposer'
 import { AgentProviderIcon } from './AgentProviderIcon'
 import { AssistantMessage, UserMessage } from './AgentMessage'
@@ -23,6 +23,8 @@ import { AgentAttachments } from './AgentAttachments'
 import { serializeInlineAttachments } from '../lib/agentContext'
 import { expandPasteTokens, hasAgentDraftContent, topAttachments } from '../lib/agentPaste'
 import { AgentInlineText } from './AgentInlineText'
+import { agentContextPercent } from '../lib/agentUsage'
+import { isContextFull } from '../lib/agentContextLimit'
 
 const isTerminalFocused = () => Boolean(document.activeElement?.closest('.xterm, .xterm-helper-textarea'))
 
@@ -42,6 +44,9 @@ function serializeQueuedMessage(item: AgentDraft): string {
 export function AgentChat({ chatId, visible = true }: { chatId: string; visible?: boolean }) {
   const t = useT()
   const chat = useAgent((s) => s.chats[chatId])
+  // A measured full window is enough to offer the way out; waiting for the failure means the user has
+  // to interpret an error first.
+  const contextFull = chat?.contextExhausted === true || isContextFull(chat?.currentContext)
   const page = useAgent(s => s.pages[chatId])
   const pageLoading = useAgent(s => s.pageLoading[chatId])
   const loading = useAgent((s) => s.loadingChats[chatId])
@@ -293,7 +298,10 @@ export function AgentChat({ chatId, visible = true }: { chatId: string; visible?
     !(queued?.length)
 
   return (
-    <div className="absolute inset-0 flex flex-col bg-bg"
+    // The whole panel is the drop zone, not just the composer: the native drag position cannot be
+    // trusted to the pixel (three platforms report it in different units), and a user dropping a file
+    // onto a chat means "attach it to this chat" anywhere in the panel.
+    <div className="absolute inset-0 flex flex-col bg-bg" data-agent-drop={chatId}
       onFocusCapture={() => { if (visible) useAgent.getState().markChatFocused(chatId) }}
       onPointerDownCapture={() => { if (visible) useAgent.getState().markChatFocused(chatId) }}>
       <div className="flex h-9 shrink-0 items-center gap-1.5 border-b border-line bg-bg px-2.5">
@@ -375,6 +383,30 @@ export function AgentChat({ chatId, visible = true }: { chatId: string; visible?
           >
             <div className="mx-auto flex w-full max-w-[820px] flex-col gap-4 px-4 py-4">
               {!initialConversation && chat.error ? <div role="alert" className="text-xs text-danger">{chat.error}</div> : null}
+              {contextFull ? (
+                // Sending again would resend the same oversized prompt and fail the same way, so the
+                // banner offers the only way forward instead of leaving a chat that silently cannot
+                // talk. It appears at a measured 100% too: waiting for the failure means the user has
+                // to interpret an error before learning there was a way out all along.
+                <div role="status" className="flex flex-wrap items-center gap-2 rounded-[var(--r-popup)] border border-warning/40 bg-warning/10 px-2.5 py-2 text-xs text-fg/90">
+                  <Icon name="alert-circle" size={13} className="shrink-0 text-warning" />
+                  <span className="min-w-0 flex-1">
+                    {chat.contextExhausted
+                      ? t('agent.context.exhausted')
+                      : t('agent.context.nearlyFull', { percent: agentContextPercent(chat.currentContext) ?? 100 })}
+                  </span>
+                  <button type="button" disabled={running || pageLoading}
+                    onClick={() => void useAgent.getState().sendMessage(chatId, { text: '/compact', mentions: [] })}
+                    className="shrink-0 rounded-[var(--r-control)] border border-line-soft px-2 py-0.5 text-fg/80 transition-colors duration-fast hover:bg-hover disabled:cursor-not-allowed disabled:opacity-40">
+                    {t('agent.context.compactNow')}
+                  </button>
+                  <button type="button" disabled={running || pageLoading}
+                    onClick={() => void useAgent.getState().resetChat(chatId)}
+                    className="shrink-0 text-muted transition-colors duration-fast hover:text-fg disabled:cursor-not-allowed disabled:opacity-40">
+                    {t('agent.context.startOver')}
+                  </button>
+                </div>
+              ) : null}
               {page?.pendingMessageId && !chat.messages.some(m => m.id === page.pendingMessageId) ? (
                 <button disabled={running || pageLoading} onClick={() => navigate('pending')} className="text-xs text-accent">
                   {t('agent.history.pending')}
@@ -572,6 +604,7 @@ export function AgentChat({ chatId, visible = true }: { chatId: string; visible?
             ) : null}
             <AgentComposer
               popupBoundaryRef={popupBoundaryRef}
+              dropChatId={chatId}
               outlined={initialConversation}
               contextUsage={<AgentContextUsage chatId={chatId} />}
               root={chat.root}
@@ -608,7 +641,6 @@ export function AgentChat({ chatId, visible = true }: { chatId: string; visible?
               onSkills={(skills) => useAgent.getState().setChatDraft(chatId, { skills })}
 onPasteText={(text, from, to) => useAgent.getState().insertPastedText(chatId, text, from, to)}
               onAttachFile={(file) => attachDroppedFile(chatId, chat.root, file)}
-              onDropFile={(path) => attachDroppedPath(chatId, chat.root, path)}
               onReadPage={browserEnabled ? () => void attachBrowserPage(chatId) : undefined}
               readPageEnabled={browserOpen}
               onProvider={(provider) => useAgent.getState().setChatProvider(chatId, provider)}

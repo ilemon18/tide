@@ -5,7 +5,7 @@
 
 use std::collections::HashMap;
 use std::io::{BufRead, BufReader};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{sync_channel, RecvTimeoutError, SyncSender};
@@ -127,8 +127,9 @@ pub fn agent_send(
     app: AppHandle,
     window: tauri::Window,
     state: State<'_, AppState>,
-    request: AgentTurnRequest,
+    mut request: AgentTurnRequest,
 ) -> AppResult<()> {
+    // The window comes from the saved endpoint, never from the request: same rule as the URL and key.
     let settings = crate::commands::theme::read_settings(&app);
     if !settings.agent_enabled {
         return Err(AppError::c("agent.disabled"));
@@ -168,6 +169,20 @@ pub fn agent_send(
         && !providers::supports_fork(Path::new(&command), &request.provider)
     {
         return Err(AppError::p("agent.protocolUpgrade", [("provider", request.provider.clone()), ("detail", "Native fork is unavailable.".into())]));
+    }
+    // The saved endpoint is resolved once and reused for both the launch arguments and the injection.
+    // Two lookups would re-read settings, and a change landing between them would let the window the
+    // CLI is told disagree with the one its environment was built from.
+    let custom_provider = resolve_custom_provider(&app, &request);
+    // Both CLIs guess a window for a model outside their catalog, and the launch arguments need the
+    // real one (Claude Code only reaches its 1M budget through the model tag). Same source as the
+    // injection below, so the ring and the CLI cannot disagree.
+    if let Some(provider) = custom_provider.as_ref() {
+        request.context_window = request
+            .model
+            .as_deref()
+            .and_then(|id| provider.models.iter().find(|entry| entry.id == id))
+            .and_then(|entry| entry.context_window);
     }
     let launch = match request.provider.as_str() {
         "claude" => agent::claude::launch(Path::new(&command), &request, &root),
@@ -213,9 +228,21 @@ pub fn agent_send(
     }
     // A saved endpoint contributes env/args for this spawn only. Everything is re-read from the
     // stored settings and the secret store, so a request can never inject its own URL or key.
-    if let Some(provider) = resolve_custom_provider(&app, &request) {
+    if let Some(provider) = custom_provider.as_ref() {
         let secret = secrets::get(&provider.id);
-        let injection = crate::agent_providers::injection(&provider, secret.as_deref());
+        // A model outside Codex's catalog needs its window supplied in a catalog file; a `-c` override
+        // does not reach it. Claude Code needs nothing here — its window travels as a model tag.
+        let catalog = if provider.cli == "codex" {
+            codex_catalog_path(&app, provider, request.model.as_deref(), Path::new(&command))
+        } else {
+            None
+        };
+        let injection = crate::agent_providers::injection(
+            &provider,
+            secret.as_deref(),
+            request.model.as_deref(),
+            catalog.as_deref(),
+        );
         for (name, value) in injection.env {
             cmd.env(name, value);
         }
@@ -578,6 +605,84 @@ pub fn agent_chat_delete(app: AppHandle, state: State<'_, AppState>, id: String,
         return Err(AppError::c("agent.busy"));
     }
     store::delete_chat(&app, &id, &root.to_string_lossy())
+}
+
+/// Generate (and cache) the Codex catalog file carrying this model's real window.
+///
+/// Returns `None` when the model sets no window, when the CLI's own catalog cannot be read, or when the
+/// file cannot be written. Every one of those must degrade to "let Codex use its own value": a turn that
+/// refuses to start because a convenience override failed is worse than a wrong window.
+///
+/// The file lives in Tide's cache, never in `~/.codex`: the user's config belongs to them, and a
+/// generated file there would outlive Tide and surprise the CLI's own runs.
+fn codex_catalog_path(
+    app: &AppHandle,
+    provider: &crate::commands::theme::CustomProvider,
+    model: Option<&str>,
+    program: &Path,
+) -> Option<PathBuf> {
+    let model = model.filter(|id| !id.is_empty())?;
+    // `is_usable_window` takes and returns an Option, so it filters rather than maps: a window below
+    // the floor is a typo, and generating a catalog from it would mislead Codex's compaction.
+    let window = agent::catalog::is_usable_window(
+        provider
+            .models
+            .iter()
+            .find(|entry| entry.id == model)
+            .and_then(|entry| entry.context_window),
+    )?;
+    let builtin = agent::catalog::builtin_catalog(program)?;
+    let catalog = agent::catalog::with_model(&builtin, model, window)?;
+    let bytes = serde_json::to_vec(&catalog).ok()?;
+    let dir = app.path().app_cache_dir().ok()?.join("codex-catalog");
+    std::fs::create_dir_all(&dir).ok()?;
+    // One file per endpoint + model: two chats on different models must not overwrite each other's
+    // catalog mid-turn, so they are keyed rather than shared.
+    let name = format!("{}-{}.json", sanitize(&provider.id), sanitize(model));
+    let path = dir.join(name);
+    crate::paths::write_atomic(&path, &bytes).ok()?;
+    // Each write sweeps siblings past the retention window, the same rule attachments use: no timer,
+    // and a renamed model or endpoint cannot leave a file behind forever.
+    prune_stale_catalogs(&dir);
+    Some(path)
+}
+
+/// Delete generated catalogs older than the retention window.
+///
+/// Only `*.json` in Tide's own cache directory is considered, so a file the user placed elsewhere is
+/// untouched. A failure is ignored: a stale entry costs a few bytes, while an error here must not
+/// block the turn that needs the fresh file.
+fn prune_stale_catalogs(dir: &Path) {
+    const RETENTION: std::time::Duration = std::time::Duration::from_secs(7 * 24 * 60 * 60);
+    let Ok(entries) = std::fs::read_dir(dir) else { return };
+    let cutoff = SystemTime::now().checked_sub(RETENTION);
+    for entry in entries.flatten() {
+        let path = entry.path();
+        if path.extension().and_then(|ext| ext.to_str()) != Some("json") {
+            continue;
+        }
+        // A symlink is skipped so a planted link cannot redirect the look at some other file.
+        let Ok(meta) = std::fs::symlink_metadata(&path) else { continue };
+        if meta.file_type().is_symlink() || !meta.is_file() {
+            continue;
+        }
+        let stale = meta
+            .modified()
+            .ok()
+            .zip(cutoff)
+            .is_some_and(|(modified, cutoff)| modified < cutoff);
+        if stale {
+            let _ = std::fs::remove_file(&path);
+        }
+    }
+}
+
+/// Keep a generated file name inside the cache dir: anything but `[A-Za-z0-9._-]` becomes `_`.
+fn sanitize(value: &str) -> String {
+    value
+        .chars()
+        .map(|ch| if ch.is_ascii_alphanumeric() || matches!(ch, '.' | '_' | '-') { ch } else { '_' })
+        .collect()
 }
 
 /// The saved provider this turn should spawn under, if any.

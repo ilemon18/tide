@@ -6,6 +6,8 @@ import type { AgentMessage } from '../store/agent'
 import { en } from '../i18n/messages/en'
 
 const { resolvePlanAction, answerQuestion } = vi.hoisted(() => ({ resolvePlanAction: vi.fn(), answerQuestion: vi.fn() }))
+/** Counted so a streamed event can prove it re-rendered only the row it touched. */
+const markdownRenders = { count: 0 }
 vi.mock('../store/agent', () => ({ useAgent: Object.assign((select: (state: unknown) => unknown) => select({ running: {} }), { getState: () => ({ resolvePlanAction, answerQuestion }) }) }))
 vi.mock('../store/tabs', () => ({ useTabs: { getState: () => ({}) } }))
 vi.mock('../store/git', () => ({
@@ -17,15 +19,28 @@ vi.mock('../store/git', () => ({
 vi.mock('../store/ui', () => ({ useUi: { getState: () => ({}) } }))
 const { openLinkInBrowser } = vi.hoisted(() => ({ openLinkInBrowser: vi.fn() }))
 vi.mock('../lib/actions', () => ({ revealInExplorer: vi.fn(), openLinkInBrowser }))
-vi.mock('../i18n', () => ({ useT: () => (key: string) => key }))
-vi.mock('./AgentMarkdown', () => ({ AgentMarkdown: ({ text, root }: { text: string; root?: string }) => <div data-root={root}>{text}</div> }))
+vi.mock('../i18n', () => ({
+  // Surface interpolation only for the activity summary; every other key stays bare as before.
+  useT: () => (key: string, params?: Record<string, string | number>) =>
+    params && key.startsWith('agent.activitySummary.')
+      ? `${key}(${Object.values(params).join(',')})` : key,
+}))
+vi.mock('./AgentMarkdown', () => ({
+  AgentMarkdown: ({ text, root }: { text: string; root?: string }) => {
+    markdownRenders.count += 1
+    return <div data-root={root}>{text}</div>
+  },
+}))
 vi.mock('./AgentTags', () => ({ CommandChip: () => null, SkillChip: () => null }))
-vi.mock('./CopyButton', () => ({ CopyButton: ({ text, className, label }: { text: string; className: string; label: string }) =>
+vi.mock('./CopyButton', () => ({ CopyButton: ({ text, getText, className, label }: {
+  text?: string; getText?: () => string; className: string; label: string
+}) =>
   label === 'agent.copy.userTurn' || label === 'agent.copy.logs'
-    ? <button data-testid={label === 'agent.copy.userTurn' ? 'user-copy' : 'log-copy'} data-copy={text} className={className} /> : null }))
+    ? <button data-testid={label === 'agent.copy.userTurn' ? 'user-copy' : 'log-copy'}
+      data-copy={getText ? getText() : text} className={className} /> : null }))
 vi.mock('./FileIcon', () => ({ FileIcon: () => null }))
 vi.mock('./Icon', () => ({ Icon: () => null }))
-import { AssistantMessage, UserMessage, serializeAssistantMessage, serializeUserMessage, toolCommand, toolPreview } from './AgentMessage'
+import { AssistantMessage, UserMessage, groupActivity, serializeAssistantMessage, serializeUserMessage, toolCommand, toolPreview } from './AgentMessage'
 import { pasteToken } from '../lib/agentPaste'
 
 const planMessage = (resolved = false): AgentMessage => ({
@@ -391,4 +406,88 @@ it('extracts command paths and never splits surrogate pairs in previews', () => 
   const preview = toolPreview('🙂'.repeat(400), 2)
   expect(preview.clipped).toBe(true)
   expect(preview.text).toBe('🙂'.repeat(360) + '\n…')
+})
+
+it('keeps a tool row collapsed when a separate output row follows it', () => {
+  const message: AgentMessage = { id: 'split', role: 'assistant', at: 1,
+    items: [
+      { id: 't', type: 'tool', text: '', title: 'Bash', detail: '{"command":"pwd"}', output: 'full output', status: 'ok' },
+      { id: 't-output-1', type: 'tool-output', toolId: 't', text: 'streamed' },
+    ] }
+  const { container } = render(view(message))
+  // A completed turn folds its tool rows; open the block to inspect them.
+  fireEvent.click(container.querySelector('[aria-expanded]')!)
+  // The tool row must not repeat the output that the dedicated row already shows.
+  expect(screen.queryByText('full output')).toBeNull()
+  expect(screen.getByText('streamed')).toBeTruthy()
+})
+
+it('folds consecutive reasoning and tool rows into one expandable block', () => {
+  const items: AgentMessage['items'] = []
+  for (let n = 0; n < 30; n++) {
+    items.push({ id: `think-${n}`, type: 'thinking', text: `reasoning ${n}` })
+    items.push({ id: `tool-${n}`, type: 'tool', text: '', title: 'Bash', detail: `{"command":"grep ${n}"}`, status: 'ok' })
+    items.push({ id: `tool-${n}-output-1`, type: 'tool-output', toolId: `tool-${n}`, text: `out ${n}` })
+  }
+  const message: AgentMessage = { id: 'fold', role: 'assistant', at: 1, completion: 'completed', items }
+  const { container } = render(view(message))
+  // 90 activity rows collapse to a single summary line.
+  const blocks = container.querySelectorAll('[aria-expanded]')
+  expect(blocks).toHaveLength(1)
+  // The summary carries the real counts: 30 tool calls and 30 reasoning blocks.
+  expect(blocks[0].textContent).toContain('agent.activitySummary.tools(30)')
+  expect(blocks[0].textContent).toContain('agent.activitySummary.reasoning(30)')
+  // Folded content is not mounted at all, so the transcript stays small.
+  expect(screen.queryByText('grep 0')).toBeNull()
+})
+
+it('keeps the running tool row expanded so progress stays visible', () => {
+  const message: AgentMessage = { id: 'live', role: 'assistant', at: 1,
+    items: [
+      { id: 'text', type: 'text', text: 'Working on it' },
+      { id: 'tool-1', type: 'tool', text: '', title: 'Bash', detail: '{"command":"pnpm build"}', status: 'running' },
+    ] }
+  render(view(message, true))
+  // While running, the active block is open and its command is on screen.
+  expect(screen.getByText('pnpm build')).toBeTruthy()
+})
+
+it('keeps text, questions and errors outside the folded activity block', () => {
+  const activity = Array.from({ length: 6 }, (_, n) =>
+    ({ id: `t-${n}`, type: 'tool' as const, text: '', title: 'Bash', status: 'ok' as const }))
+  const rows = groupActivity([
+    ...activity,
+    { id: 'text', type: 'text', text: 'Answer' },
+    { id: 'err', type: 'error', text: 'boom' },
+    { id: 'q', type: 'question', text: '', header: 'Pick', question: 'Which?', options: [] },
+  ])
+  expect(rows.map(row => row.kind)).toEqual(['activity', 'item', 'item', 'item'])
+  expect(rows.slice(1).map(row => row.kind === 'item' && row.row.item.id)).toEqual(['text', 'err', 'q'])
+})
+
+it('leaves short activity runs inline instead of adding a fold click', () => {
+  const rows = groupActivity([
+    { id: 'think', type: 'thinking', text: 'hmm' },
+    { id: 't', type: 'tool', text: '', title: 'Bash', status: 'ok' },
+    { id: 'text', type: 'text', text: 'Done' },
+  ])
+  // Two activity rows do not earn a fold; they keep their own positions.
+  expect(rows.map(row => row.kind)).toEqual(['item', 'item', 'item'])
+  expect(rows.map(row => row.kind === 'item' && row.row.item.id)).toEqual(['think', 't', 'text'])
+})
+
+it('re-renders only the row a streamed event changed', () => {
+  const items: AgentMessage['items'] = Array.from({ length: 120 }, (_, index) => ({
+    id: `text-${index}`, type: 'text' as const, text: `line ${index}`,
+  }))
+  const message: AgentMessage = { id: 'long', role: 'assistant', at: 1, items }
+  const { rerender } = render(view(message))
+  markdownRenders.count = 0
+  // A textDelta appends to the final item only; the other 119 rows keep their identity.
+  const next = message.items!.map(item => item.id === 'text-119'
+    ? { ...item, text: `${item.text} more` } : item)
+  rerender(view({ ...message, items: next }))
+  expect(screen.getByText('line 119 more')).toBeTruthy()
+  // One changed row + its own re-render; a full transcript re-render would be 120.
+  expect(markdownRenders.count).toBeLessThanOrEqual(2)
 })

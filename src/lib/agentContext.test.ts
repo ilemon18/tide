@@ -31,6 +31,21 @@ describe('context snapshots', () => {
     expect(serializeAttachments([pasted])).toContain('one\r\ntwo\nthree\n')
   })
 
+  it('accepts a file attachment with or without inline content and serializes each shape', () => {
+    const pathOnly: AgentContextAttachment = {
+      id: 'file-1', kind: 'file', sourceRoot: '/repo', capturedAt: 1,
+      label: 'doc.md', path: '/Users/me/Downloads/doc.md', text: '',
+    }
+    const inline: AgentContextAttachment = { ...pathOnly, id: 'file-2', text: '# Spec\nbody' }
+    expect(validateAttachments('/repo', [pathOnly, inline])).toBeNull()
+    // A path-only file emits no body, so the model does not read an empty snapshot
+    expect(serializeAttachments([pathOnly])).toContain('(attachment)')
+    expect(serializeAttachments([pathOnly])).not.toContain('(attachment)\n')
+    // An inline file carries its content, because its path may sit outside the agent's sandbox
+    expect(serializeAttachments([inline])).toContain('content below')
+    expect(serializeAttachments([inline])).toContain('# Spec\nbody')
+  })
+
   it('accepts exact limits and rejects count, per-item and combined overflow without truncating', () => {
     const max = 'x'.repeat(budget.agentAttachmentBytes())
     const items = Array.from({ length: 4 }, (_, index) => attachment({ id: String(index), text: max }))

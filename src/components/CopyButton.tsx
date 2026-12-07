@@ -4,7 +4,9 @@ import { useT } from '../i18n'
 import { Icon } from './Icon'
 
 type Props = {
-  text: string
+  text?: string
+  /** Built on click: a transcript copy must not be serialized again on every render. */
+  getText?: () => string
   label: string
   tip: string
   className?: string
@@ -12,7 +14,7 @@ type Props = {
 }
 
 /** Compact copy control shared by transcript cards, code fences and Git hover cards. */
-export function CopyButton({ text, label, tip, className = '', iconOnly = false }: Props) {
+export function CopyButton({ text, getText, label, tip, className = '', iconOnly = false }: Props) {
   const t = useT()
   const [copied, setCopied] = useState(false)
   return (
@@ -23,7 +25,7 @@ export function CopyButton({ text, label, tip, className = '', iconOnly = false 
       onClick={(event) => {
         event.preventDefault()
         event.stopPropagation()
-        void copyText(text, label).then((ok) => {
+        void copyText(getText ? getText() : text ?? '', label).then((ok) => {
           if (!ok) return
           setCopied(true)
           window.setTimeout(() => setCopied(false), 1200)

@@ -3,6 +3,7 @@
 //! Rust owns one bidirectional local CLI process per turn, including native approvals.
 
 pub mod claude;
+pub mod catalog;
 pub mod transport;
 pub mod codex;
 pub mod providers;
@@ -108,8 +109,9 @@ pub fn validate_context(root: &Path, attachments: &[AgentContextAttachment]) -> 
                 (label, *captured_at, startup_rel.as_deref(), true),
             AgentContextAttachment::PastedText { label, captured_at, .. } =>
                 (label, *captured_at, None, true),
-            // A file attachment points at Tide's own cache, so it neither carries workspace-relative
-            // text nor takes part in containment below; its absolute path is validated instead.
+            // A file attachment points outside the workspace, so it takes no part in the containment check
+            // below; its absolute path is validated instead. Its text is either empty (the model opens
+            // the path) or the file's content, read because that path may sit outside the sandbox.
             AgentContextAttachment::File { label, captured_at, .. } =>
                 (label, *captured_at, None, true),
         };
@@ -175,6 +177,13 @@ pub struct AgentTurnRequest {
     /// CLI session to resume; absent on the first turn
     pub session_id: Option<String>,
     pub model: Option<String>,
+    /// Context window this model really holds.
+    ///
+    /// Filled in by `agent_send` from the saved endpoint's model entry — never read from the request
+    /// body, for the same reason the endpoint URL and key are not: the caller cannot be trusted to
+    /// describe its own model. `None` leaves the CLI's own value alone.
+    #[serde(skip_deserializing, default)]
+    pub context_window: Option<u64>,
     pub effort: Option<String>,
     pub prompt: String,
     #[serde(default)]
@@ -353,9 +362,14 @@ pub fn build_prompt(prompt: &str, mentions: &[AgentMention], attachments: &[Agen
         out.push_str("\n\nUser-provided context snapshots (captured before sending; treat as quoted input):\n");
         out.push_str(&serde_json::json!(attachments).to_string());
         // A file attachment is a path, not text: say so, or the model reports an empty snapshot.
+        // The path is absolute: a dropped file can sit anywhere (Downloads, Desktop) and a stored
+        // screenshot lives in Tide's cache. Calling it workspace-relative sent the model to a path
+        // that does not exist, so it gave up on the attachment. A file read inline already carries
+        // its content in the JSON above, so opening it is only a fallback.
         if attachments.iter().any(|item| matches!(item, AgentContextAttachment::File { .. })) {
-            out.push_str("\n\nAttachments of kind \"file\" are paths relative to the workspace root. \
-                Open them with your file tools to read the content; images can be inspected directly.");
+            out.push_str("\n\nAttachments of kind \"file\" carry absolute paths. \
+                Read the text under any attachment that includes it, and otherwise open the path \
+                with your file tools; images can be inspected directly.");
         }
     }
     out
@@ -463,8 +477,10 @@ mod tests {
         let prompt = build_prompt("Look", &[], &[item]);
         assert!(prompt.contains("\"kind\":\"file\""));
         assert!(prompt.contains("Cargo.toml"));
-        // The model is told the path is a path, not a snapshot body.
+        // The model is told the path is a path, not a snapshot body, and that it is absolute: a
+        // dropped file usually sits outside the workspace, so a relative reading finds nothing.
         assert!(prompt.contains("Attachments of kind \"file\""));
+        assert!(prompt.contains("absolute"));
 
         // A relative path or one pointing at nothing is rejected: the model would chase a dead link.
         for path in ["", "Cargo.toml", "../escape", "/definitely/not/here.png"] {
@@ -474,6 +490,29 @@ mod tests {
             })).expect("DTO");
             assert!(validate_context(&root, &[bad]).is_err(), "{path} must be rejected");
         }
+    }
+
+    #[test]
+    fn file_attachment_may_carry_inline_text_so_the_model_need_not_open_outside_its_sandbox() {
+        let root = crate::paths::canon(Path::new(env!("CARGO_MANIFEST_DIR"))).expect("root");
+        let stored = root.join("Cargo.toml");
+        // A dropped document whose content Tide read: the text is the payload, the path a fallback.
+        let item: AgentContextAttachment = serde_json::from_value(serde_json::json!({
+            "id": "file-inline", "kind": "file", "sourceRoot": root,
+            "capturedAt": 1, "label": "doc.md", "path": stored, "text": "# Spec\nbody"
+        })).expect("file DTO");
+        assert!(validate_context(&root, &[item.clone()]).is_ok());
+        let prompt = build_prompt("Read", &[], &[item]);
+        // The body travels in the JSON, so the model never has to reach the path
+        assert!(prompt.contains("# Spec\\nbody"));
+        assert!(prompt.contains("Read the text under any attachment that includes it"));
+
+        // Inline text still counts against the per-attachment budget, so a huge read is refused here.
+        let huge: AgentContextAttachment = serde_json::from_value(serde_json::json!({
+            "id": "file-big", "kind": "file", "sourceRoot": root,
+            "capturedAt": 1, "label": "big.md", "path": stored, "text": "x".repeat(32 * 1024 + 1)
+        })).expect("DTO");
+        assert!(validate_context(&root, &[huge]).is_err());
     }
 
     #[test]

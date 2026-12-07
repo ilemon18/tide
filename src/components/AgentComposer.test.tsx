@@ -18,6 +18,7 @@ vi.mock('../i18n', () => ({ useT: () => (key: string) => key, useLocale: () => '
 vi.mock('./AgentPickers', () => ({ AgentPicker: () => null, CustomProviderPicker: () => null, ModelPicker: () => null, EffortPicker: () => null }))
 vi.mock('./Icon', () => ({ Icon: () => null }))
 import { AgentComposer } from './AgentComposer'
+import { setAgentDropHover } from '../lib/agentDrop'
 import { EditorView } from '@codemirror/view'
 import { en } from '../i18n/messages/en'
 import { zhCN } from '../i18n/messages/zh-CN'
@@ -39,11 +40,11 @@ beforeEach(() => {
   })
   Object.defineProperty(Range.prototype, 'getBoundingClientRect', { configurable: true, value: () => emptyRect })
 })
-afterEach(() => { cleanup(); settings.agentComposerHeight = 90; vi.restoreAllMocks(); vi.unstubAllGlobals() })
+afterEach(() => { cleanup(); setAgentDropHover(null); settings.agentComposerHeight = 90; vi.restoreAllMocks(); vi.unstubAllGlobals() })
 it('orders context, stop and send and allows a standalone plan toggle', () => {
   vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} })
   const onChange = vi.fn()
-  const view = render(<AgentComposer root="/repo" draft="/plan" mentions={[]} skills={[]} provider="codex" model="" effort=""
+  const view = render(<AgentComposer root="/repo" dropChatId="chat" draft="/plan" mentions={[]} skills={[]} provider="codex" model="" effort=""
     running contextUsage={<button aria-label="context" />} onDraft={onChange} onMentions={onChange} onCommand={onChange}
     onSkills={onChange} onProvider={onChange} onModel={onChange} onEffort={onChange} onStop={onChange} onSend={onChange} />)
   const buttons = [...view.container.querySelectorAll('button')]
@@ -57,7 +58,7 @@ it('orders context, stop and send and allows a standalone plan toggle', () => {
 
 function composer(overrides: Partial<React.ComponentProps<typeof AgentComposer>> = {}) {
   const onSend = vi.fn(), onCommand = vi.fn(), onMentions = vi.fn(), onDraft = vi.fn()
-  const view = render(<AgentComposer root="/repo" draft="hello" mentions={[]} skills={[]} provider="codex" model="" effort=""
+  const view = render(<AgentComposer root="/repo" dropChatId="chat" draft="hello" mentions={[]} skills={[]} provider="codex" model="" effort=""
     running={false} onDraft={onDraft} onMentions={onMentions} onCommand={onCommand}
     onSkills={vi.fn()} onProvider={vi.fn()} onModel={vi.fn()} onEffort={vi.fn()} onStop={vi.fn()}
     onSend={onSend} {...overrides} />)
@@ -102,10 +103,27 @@ it('sends Enter and modifier Enter, keeps Shift+Enter, and ignores repeated Ente
   expect(onSend).toHaveBeenCalledTimes(3)
 })
 
+it('carries no drop marker of its own, since the chat panel owns it', () => {
+  const { container } = composer()
+  // Two nested markers would let the hit test disagree with itself, so the composer only renders the
+  // highlight; AgentChat owns `data-agent-drop` for the whole panel.
+  expect(container.querySelector('[data-agent-drop]')).toBeNull()
+})
+
+it('highlights the composer only while its own chat is hovered', () => {
+  const { container } = composer()
+  act(() => setAgentDropHover('chat'))
+  expect(container.querySelector('[data-drop-active]')?.getAttribute('data-drop-active')).toBe('true')
+  // A drag over another chat's panel must leave this one alone
+  act(() => setAgentDropHover('other'))
+  expect(container.querySelector('[data-drop-active]')).toBeNull()
+  act(() => setAgentDropHover(null))
+})
+
 it('offers the read-page button only when a page is available, before send', () => {
   vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} })
   const onReadPage = vi.fn()
-  const view = render(<AgentComposer root="/repo" draft="hello" mentions={[]} skills={[]} provider="codex" model="" effort=""
+  const view = render(<AgentComposer root="/repo" dropChatId="chat" draft="hello" mentions={[]} skills={[]} provider="codex" model="" effort=""
     running={false} onDraft={vi.fn()} onMentions={vi.fn()} onCommand={vi.fn()} onSkills={vi.fn()}
     onProvider={vi.fn()} onModel={vi.fn()} onEffort={vi.fn()} onStop={vi.fn()} onSend={vi.fn()}
     onReadPage={onReadPage} readPageEnabled />)
@@ -179,7 +197,7 @@ it('inserts a line on Shift+Enter without leaving the editor', () => {
 it('keeps focus and resets the caret when the sent draft is cleared', () => {
   const onSend = vi.fn()
   const props = {
-    root: '/repo', mentions: [], skills: [], provider: 'codex', model: '', effort: '', running: false,
+    root: '/repo', dropChatId: 'chat', mentions: [], skills: [], provider: 'codex', model: '', effort: '', running: false,
     onDraft: vi.fn(), onMentions: vi.fn(), onCommand: vi.fn(), onSkills: vi.fn(),
     onProvider: vi.fn(), onModel: vi.fn(), onEffort: vi.fn(), onStop: vi.fn(), onSend,
   } satisfies Omit<React.ComponentProps<typeof AgentComposer>, 'draft'>

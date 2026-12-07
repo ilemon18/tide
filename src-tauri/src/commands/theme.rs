@@ -362,6 +362,15 @@ pub struct CustomModel {
     pub label: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub efforts: Option<Vec<String>>,
+    /// Tokens this model accepts. Codex knows only its own catalog and falls back to a small default
+    /// window for a model served by a custom endpoint, so this becomes `-c model_context_window` and
+    /// keeps Codex's own compaction in step with the relay's real limit.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub context_window: Option<u64>,
+    /// Reply token ceiling. Claude Code forwards `CLAUDE_CODE_MAX_OUTPUT_TOKENS`; Codex has no
+    /// equivalent setting, so this is Claude-only.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub max_output_tokens: Option<u64>,
     /// Absent or true keeps the model selectable; only an explicit false hides it.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub enabled: Option<bool>,

@@ -11,7 +11,12 @@ type Props = {
   waiting: boolean
   running: boolean
   startedAt?: number
+  /** Wall clock of the last turn event; a long gap is silence, not necessarily a hang. */
+  lastEventAt?: number
 }
+
+/** Seconds without any event that make a running turn look stalled. */
+const STALL_SECONDS = 20
 
 /** One clock per live turn; completed history never invents a missing duration.
  *
@@ -26,6 +31,7 @@ export const AgentTurnStatus = memo(function AgentTurnStatus({
   waiting,
   running,
   startedAt,
+  lastEventAt,
 }: Props) {
   const t = useT()
   const [, tick] = useState(0)
@@ -37,13 +43,22 @@ export const AgentTurnStatus = memo(function AgentTurnStatus({
   if (!running && !completion) return null
   const duration = running ? formatAgentDuration(startedAt ? elapsedSeconds(startedAt) : 0)
     : durationMs === undefined ? null : formatAgentDuration(durationMs / 1000)
+  // A model that is thinking emits nothing; saying so turns an apparent freeze into a status.
+  const silent = running && lastEventAt ? Math.floor((Date.now() - lastEventAt) / 1000) : 0
+  const stalled = silent >= STALL_SECONDS
   const completedAt = !running && completedAtValue !== undefined ? new Date(completedAtValue) : null
   const completionTime = completedAt && Number.isFinite(completedAt.getTime())
     ? `${String(completedAt.getHours()).padStart(2, '0')}:${String(completedAt.getMinutes()).padStart(2, '0')}`
     : null
   return <div role="status" className="flex min-h-5 items-center gap-1.5 text-2xs text-muted">
     {running ? <AgentSpinner /> : null}
-    <span>{running ? t(waiting ? 'agent.permission.waiting' : 'agent.working')
+    <span>{running
+      // A pending approval blocks the turn on the user; that outranks "no output" and must stay visible.
+      ? waiting
+        ? t('agent.permission.waiting')
+        : stalled
+          ? t('agent.working.silent', { seconds: silent })
+          : t('agent.working')
       : t(`agent.completion.${completion!}`)}{duration ? ` · ${t('agent.completion.duration', { duration })}` : ''}{completionTime ? ` · ${completionTime}` : ''}</span>
   </div>
 }, (previous, next) =>
@@ -52,5 +67,6 @@ export const AgentTurnStatus = memo(function AgentTurnStatus({
   previous.completedAt === next.completedAt &&
   previous.waiting === next.waiting &&
   previous.running === next.running &&
-  previous.startedAt === next.startedAt,
+  previous.startedAt === next.startedAt &&
+  previous.lastEventAt === next.lastEventAt,
 )

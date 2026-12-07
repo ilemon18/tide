@@ -31,7 +31,8 @@ export function AgentAttachments({ attachments = [], onRemove }: {
             </div>
           )
         }
-        // A file attachment holds an absolute cache path, not text: show what the model will open.
+        // A file attachment holds an absolute path; its text is the file's own content when Tide could
+        // read it, because that path may sit outside the agent's sandbox where the model cannot open it.
         if (item.kind === 'file') {
           return (
             <div key={item.id} className="flex min-w-0 items-center gap-1 rounded-[var(--r-row)] border border-line-soft bg-panel-alt px-2 py-1 text-xs">
@@ -39,6 +40,11 @@ export function AgentAttachments({ attachments = [], onRemove }: {
               <span className="min-w-0 flex-1 truncate font-mono text-[11px] text-fg/80" title={item.path}>
                 {item.label && item.label !== item.path ? item.label : item.path.split('/').pop()}
               </span>
+              {item.text
+                ? <span className="shrink-0 text-2xs text-muted">
+                    {t('agent.context.pastedText', { count: pastedTextLineCount(item.text) })}
+                  </span>
+                : null}
               {remove}
             </div>
           )

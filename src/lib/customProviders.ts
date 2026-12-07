@@ -22,6 +22,21 @@ export type CustomModel = {
   label?: string
   /** Reasoning levels this model accepts; empty inherits the catalog's list */
   efforts?: string[]
+  /**
+   * Tokens this model holds. Both CLIs under-report a model they do not know: Codex falls back to
+   * 200k for anything outside its catalog, and Claude Code clamps unknown models to 200k too, so the
+   * ring warned at 87% of a limit the relay never had.
+   *
+   * The two CLIs honour it differently, because that is all they offer — Codex takes an exact number
+   * (`-c model_context_window`), while Claude Code only distinguishes 200k from 1M, so a value of a
+   * million or more switches it to 1M and anything less leaves the CLI to decide.
+   */
+  contextWindow?: number
+  /**
+   * Reply token ceiling. Claude Code forwards `CLAUDE_CODE_MAX_OUTPUT_TOKENS`; Codex has no such
+   * setting (its `tool_output_token_limit` caps tool output, not replies), so this is Claude-only.
+   */
+  maxOutputTokens?: number
   /** Off keeps the entry saved but hides it from the pickers */
   enabled?: boolean
 }
@@ -54,11 +69,6 @@ export const PROVIDER_LIMITS = {
 } as const
 
 export const CUSTOM_PROVIDER_CLIS: readonly CustomProviderCli[] = ['claude', 'codex']
-export const CUSTOM_PROVIDER_WIRE_APIS: readonly CustomProviderWireApi[] = [
-  'responses',
-  'chat',
-  'messages',
-]
 
 export function isCustomProviderCli(value: unknown): value is CustomProviderCli {
   return value === 'claude' || value === 'codex'
@@ -88,6 +98,35 @@ export function isValidBaseUrl(value: string): boolean {
   }
 }
 
+/** Largest context window accepted; well past any current model, small enough to stay a sane integer. */
+const MAX_CONTEXT_WINDOW = 10_000_000
+/** Below this the value is a typo (a per-mille, or an output limit) rather than a real window. */
+const MIN_CONTEXT_WINDOW = 1_000
+
+/**
+ * A context window from settings. Absent or unusable means "let the CLI decide", which is the only
+ * safe default: guessing a bigger window than the model has makes the CLI skip its own compaction
+ * and fail mid-turn, so an invalid value is dropped rather than clamped to something plausible.
+ */
+export function normalizeContextWindow(value: unknown): number | undefined {
+  const parsed = typeof value === 'string' ? Number(value.trim()) : value
+  if (typeof parsed !== 'number' || !Number.isFinite(parsed)) return undefined
+  const window = Math.round(parsed)
+  return window >= MIN_CONTEXT_WINDOW && window <= MAX_CONTEXT_WINDOW ? window : undefined
+}
+
+/** Below this a reply ceiling is a typo, not a real limit; above it nothing is plausible yet. */
+const MIN_OUTPUT_TOKENS = 256
+const MAX_OUTPUT_TOKENS = 1_000_000
+
+/** A reply token ceiling, or undefined to leave the CLI's own default in place. */
+export function normalizeMaxOutputTokens(value: unknown): number | undefined {
+  const parsed = typeof value === 'string' ? Number(value.trim()) : value
+  if (typeof parsed !== 'number' || !Number.isFinite(parsed)) return undefined
+  const tokens = Math.round(parsed)
+  return tokens >= MIN_OUTPUT_TOKENS && tokens <= MAX_OUTPUT_TOKENS ? tokens : undefined
+}
+
 /** Normalize one model, or null when it has no usable id. */
 export function normalizeCustomModel(value: unknown): CustomModel | null {
   if (!value || typeof value !== 'object') return null
@@ -95,6 +134,8 @@ export function normalizeCustomModel(value: unknown): CustomModel | null {
   const id = trimmed(raw.id, PROVIDER_LIMITS.modelIdChars)
   if (!id) return null
   const label = trimmed(raw.label, PROVIDER_LIMITS.nameChars)
+  const contextWindow = normalizeContextWindow(raw.contextWindow)
+  const maxOutputTokens = normalizeMaxOutputTokens(raw.maxOutputTokens)
   const efforts = Array.isArray(raw.efforts)
     ? Array.from(
         new Set(
@@ -109,6 +150,8 @@ export function normalizeCustomModel(value: unknown): CustomModel | null {
     id,
     ...(label ? { label } : {}),
     ...(efforts.length > 0 ? { efforts } : {}),
+    ...(contextWindow ? { contextWindow } : {}),
+    ...(maxOutputTokens ? { maxOutputTokens } : {}),
     // Only an explicit `false` disables the entry; anything else stays selectable.
     ...(raw.enabled === false ? { enabled: false } : {}),
   }
@@ -224,6 +267,8 @@ export function customProvidersEqual(
         model.id === other.id &&
         (model.label ?? '') === (other.label ?? '') &&
         (model.enabled !== false) === (other.enabled !== false) &&
+        (model.contextWindow ?? 0) === (other.contextWindow ?? 0) &&
+        (model.maxOutputTokens ?? 0) === (other.maxOutputTokens ?? 0) &&
         leftEfforts.length === rightEfforts.length &&
         leftEfforts.every((effort, effortIndex) => effort === rightEfforts[effortIndex])
       )

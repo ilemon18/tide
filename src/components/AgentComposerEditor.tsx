@@ -33,9 +33,8 @@ type Props = {
   onChange: (text: string, head: number) => void
   onSelection: (text: string, head: number) => void
   onPasteText?: (text: string, from: number, to: number) => PasteResult | null
-  /** A pasted or dropped file: stored outside the draft, so it never enters the editor text. */
+  /** A pasted image: stored outside the draft, so it never enters the editor text. */
   onAttachFile?: (file: File) => Promise<boolean>
-  onDropFile?: (path: string) => boolean | Promise<boolean>
   onRemovePastedText: (id: string) => void
   onKeyDown: (event: KeyboardEvent, text: string, from: number, to: number) => boolean
   onCompositionStart: () => void
@@ -185,7 +184,6 @@ export const AgentComposerEditor = forwardRef<AgentComposerEditorHandle, Props>(
   onSelection,
   onPasteText,
   onAttachFile,
-  onDropFile,
   onRemovePastedText,
   onKeyDown,
   onCompositionStart,
@@ -201,7 +199,6 @@ export const AgentComposerEditor = forwardRef<AgentComposerEditorHandle, Props>(
   const onSelectionRef = useRef(onSelection)
   const onPasteTextRef = useRef(onPasteText)
   const onAttachFileRef = useRef(onAttachFile)
-  const onDropFileRef = useRef(onDropFile)
   const onRemovePastedTextRef = useRef(onRemovePastedText)
   const onKeyDownRef = useRef(onKeyDown)
   const attachmentsRef = useRef(attachments)
@@ -214,7 +211,6 @@ export const AgentComposerEditor = forwardRef<AgentComposerEditorHandle, Props>(
   onSelectionRef.current = onSelection
   onPasteTextRef.current = onPasteText
   onAttachFileRef.current = onAttachFile
-  onDropFileRef.current = onDropFile
   onRemovePastedTextRef.current = onRemovePastedText
   onKeyDownRef.current = onKeyDown
   attachmentsRef.current = attachments
@@ -438,23 +434,6 @@ export const AgentComposerEditor = forwardRef<AgentComposerEditorHandle, Props>(
       onCompositionStart={handleCompositionStart}
       onCompositionEnd={handleCompositionEnd}
       onBlur={handleBlur}
-      onDragOver={(event) => {
-        // Only file drags are ours; a text drag keeps the editor's own caret behaviour.
-        if (!onDropFile || disabled || !event.dataTransfer.types.includes('Files')) return
-        event.preventDefault()
-        event.dataTransfer.dropEffect = 'copy'
-      }}
-      onDrop={(event) => {
-        if (!onDropFile || disabled) return
-        const file = event.dataTransfer.files?.[0]
-        if (!file) return
-        event.preventDefault()
-        // A native OS drag carries the real path; a browser-created File does not, so fall back to
-        // reading its bytes and storing a copy.
-        const path = (file as File & { path?: string }).path
-        if (path) void onDropFile(path)
-        else if (onAttachFile) void onAttachFile(file)
-      }}
     />
   )
 })

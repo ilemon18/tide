@@ -35,6 +35,7 @@ keywords:
   - paste
   - inline
   - 粘贴
+  - 拖入
 ---
 # Agent input and planning
 
@@ -63,14 +64,14 @@ persistence follows [agent-storage.md](./agent-storage.md).
   reset/close invalidate recovery.
 - Attachments arrive three ways: a selection, a long paste, or a **file**. A pasted image is written to
   Tide's own cache (`write_binary_file`, images only) and attached as `kind: "file"` with an empty body —
-  the model opens the absolute path itself, so no image bytes cross the prompt. A dropped path is attached
-  in place; a non-image clipboard file stays native.
+  the model opens the absolute path itself, so no image bytes cross the prompt. A dropped file outside the
+  workspace has text attached inline; a non-image clipboard file is native.
 - Attachments live **outside** the workspace under `<app cache>/attachments/<project bucket>/`; writing them
   into the project would edit the user's repository. The bucket is a stable FNV-1a root hash, so projects do
   not mix.
 - Retention is 7 days, swept at startup and after each write with no timer or watcher. Only names matching
-  `<base36 millis>-<6 random>.<image ext>` are deleted, so hand-placed files survive and emptied buckets are
-  removed. File attachments skip workspace containment and must be existing absolute paths.
+  `<base36 millis>-<6 random>.<image ext>` are deleted, so hand-placed files survive. File attachments skip
+  workspace containment and must be existing absolute paths.
 
 ## Questions and plans
 

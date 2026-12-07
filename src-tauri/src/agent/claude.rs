@@ -35,7 +35,15 @@ pub fn launch(program: &Path, request: &AgentTurnRequest, root: &Path) -> Launch
     args.push(workspace_note(root));
     if let Some(model) = request.model.as_deref().filter(|m| !m.is_empty()) {
         args.push("--model".into());
-        args.push(model.to_string());
+        // Claude Code derives its context budget from the model name and clamps anything it does
+        // not recognise to 200k. Its own `[1m]` tag is the one way past that, and the CLI strips the
+        // suffix before calling the API, so the relay still sees the real id. A configured window of
+        // a million or more asks for that tag; smaller windows cannot be expressed at all.
+        args.push(if request.context_window.is_some_and(|window| window >= crate::agent_providers::CLAUDE_ONE_MILLION) {
+            format!("{model}[1m]")
+        } else {
+            model.to_string()
+        });
     }
     if let Some(effort) = request.effort.as_deref().filter(|e| !e.is_empty()) {
         args.push("--effort".into());
@@ -544,6 +552,7 @@ mod tests {
             session_action: AgentSessionAction::New,
             session_id: None,
             model: None,
+            context_window: None,
             effort: None,
             prompt: "hi".into(),
             mentions: Vec::new(), attachments: Vec::new(),
@@ -622,6 +631,26 @@ mod tests {
         assert!(launch(Path::new("claude"), &r, Path::new("/tmp")).args.contains(&"bypassPermissions".into()));
         r.read_only = true;
         assert!(!launch(Path::new("claude"), &r, Path::new("/tmp")).args.contains(&"bypassPermissions".into()));
+    }
+
+    #[test]
+    fn a_million_window_tags_the_model_so_the_cli_reaches_its_1m_budget() {
+        // Claude Code clamps an unrecognised model to 200k; the `[1m]` tag is the only way past it,
+        // and the CLI strips the suffix before calling the API.
+        let mut r = request(false);
+        r.model = Some("MiniMax-M3".into());
+        r.context_window = Some(1_000_000);
+        let tagged = launch(Path::new("claude"), &r, Path::new("/tmp"));
+        assert!(tagged.args.windows(2).any(|args| args[0] == "--model" && args[1] == "MiniMax-M3[1m]"));
+
+        // Below a million nothing can be expressed, so the id must stay verbatim.
+        r.context_window = Some(500_000);
+        let exact = launch(Path::new("claude"), &r, Path::new("/tmp"));
+        assert!(exact.args.windows(2).any(|args| args[0] == "--model" && args[1] == "MiniMax-M3"));
+        // Unset leaves the CLI's own value alone.
+        r.context_window = None;
+        let unset = launch(Path::new("claude"), &r, Path::new("/tmp"));
+        assert!(unset.args.windows(2).any(|args| args[0] == "--model" && args[1] == "MiniMax-M3"));
     }
 
     #[test]

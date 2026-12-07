@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { chooseDroppedPath, resolveFileOpenDestination } from './fileOpen'
+import { resolveFileOpenDestination, routeDroppedPaths } from './fileOpen'
 
 describe('file-open routing', () => {
   it('opens a file inside the deepest already-open workspace without changing roots', () => {
@@ -16,17 +16,43 @@ describe('file-open routing', () => {
     })
   })
 
-  it('opens only the first dropped file when the drop has no directory', () => {
-    expect(chooseDroppedPath([
-      { path: '/outside/first.txt', isDir: false },
-      { path: '/outside/second.txt', isDir: false },
-    ])).toEqual({ path: '/outside/first.txt', isDir: false })
-  })
-
   it('keeps dropping a directory as the workspace-open gesture', () => {
-    expect(chooseDroppedPath([
+    expect(routeDroppedPaths([
       { path: '/outside/first.txt', isDir: false },
       { path: '/outside/project', isDir: true },
-    ])).toEqual({ path: '/outside/project', isDir: true })
+    ])).toEqual({ attach: [], open: '/outside/first.txt', workspace: '/outside/project', refused: [] })
+  })
+})
+
+describe('native drop routing', () => {
+  it('attaches a file dropped on a chat composer and opens no tab', () => {
+    expect(routeDroppedPaths([
+      { path: '/Users/me/Downloads/doc.md', isDir: false },
+    ], 'chat')).toEqual({ attach: ['/Users/me/Downloads/doc.md'], open: null, workspace: null, refused: [] })
+  })
+
+  it('attaches every file in a multi-file drop, since the composer holds a list', () => {
+    expect(routeDroppedPaths([
+      { path: '/a.md', isDir: false },
+      { path: '/b.md', isDir: false },
+    ], 'chat').attach).toEqual(['/a.md', '/b.md'])
+  })
+
+  it('refuses a folder on a chat instead of replacing the workspace behind the drop', () => {
+    expect(routeDroppedPaths([
+      { path: '/Users/me/project', isDir: true },
+      { path: '/a.md', isDir: false },
+    ], 'chat')).toEqual({ attach: ['/a.md'], open: null, workspace: null, refused: ['/Users/me/project'] })
+  })
+
+  it('opens the first file and leaves the rest unopened when no chat claimed the drop', () => {
+    expect(routeDroppedPaths([
+      { path: '/a.md', isDir: false },
+      { path: '/b.md', isDir: false },
+    ])).toEqual({ attach: [], open: '/a.md', workspace: null, refused: [] })
+  })
+
+  it('opens nothing when the drop held only paths that failed their info check', () => {
+    expect(routeDroppedPaths([])).toEqual({ attach: [], open: null, workspace: null, refused: [] })
   })
 })

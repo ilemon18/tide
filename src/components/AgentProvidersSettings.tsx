@@ -5,10 +5,10 @@ import { useAgent } from '../store/agent'
 import { api, errorText } from '../lib/ipc'
 import { Icon } from './Icon'
 import { Card, Row, Toggle } from './SettingsControls'
+import { AgentModelDialog } from './AgentModelDialog'
 import { useT, type MessageKey } from '../i18n'
 import {
   CUSTOM_PROVIDER_CLIS,
-  CUSTOM_PROVIDER_WIRE_APIS,
   PROVIDER_LIMITS,
   isValidBaseUrl,
   enabledCustomModels,
@@ -59,6 +59,8 @@ export function AgentProvidersSettings() {
    * empty ids, so the row has to live here until the user types something into it.
    */
   const [modelDrafts, setModelDrafts] = useState<Record<string, CustomModel[]>>({})
+  /** Model row open in the limits dialog; -1 or null when closed. */
+  const [editingModel, setEditingModel] = useState<number | null>(null)
 
   const current = providers.find((provider) => provider.id === selected) ?? providers[0]
   // Keep the draft in sync when switching providers or when settings change elsewhere.
@@ -196,6 +198,8 @@ export function AgentProvidersSettings() {
 
   const addModel = (provider: CustomProvider) => {
     if (draftModels.length >= PROVIDER_LIMITS.models) return
+    // Open the dialog on the new row: that is where an id, a window and a ceiling all live now.
+    setEditingModel(draftModels.length)
     commitModels(provider.id, [...draftModels, { id: '' }])
   }
 
@@ -279,19 +283,10 @@ export function AgentProvidersSettings() {
               <Picker onClick={(cli) => update(current.id, { cli })} value={current.cli} />
             </Row>
             {current.cli === 'codex' ? (
-              <Row label={t('settings.agent.custom.wireApi')}>
-                <div className="flex flex-wrap justify-end gap-1">
-                  {CUSTOM_PROVIDER_WIRE_APIS.filter((wire) => wire !== 'messages').map((wire) => (
-                    <button
-                      key={wire}
-                      type="button"
-                      onClick={() => update(current.id, { wireApi: wire })}
-                      className={pill(current.wireApi === wire)}
-                    >
-                      {t(WIRE_LABELS[wire])}
-                    </button>
-                  ))}
-                </div>
+              // A one-option picker is furniture. Codex 0.172 rejects `chat` at startup and never
+              // spoke `messages`, so state the fact instead of offering a choice that cannot work.
+              <Row label={t('settings.agent.custom.wireApi')} hint={t('settings.agent.custom.wireApiFixed')}>
+                <span className="text-2xs text-muted">{t(WIRE_LABELS.responses)}</span>
               </Row>
             ) : null}
             <Row label={t('settings.agent.custom.baseUrl')} hint={urlInvalid ? t('settings.agent.custom.baseUrlInvalid') : undefined}>
@@ -384,7 +379,7 @@ export function AgentProvidersSettings() {
                         maxLength={PROVIDER_LIMITS.modelIdChars}
                         placeholder={t('settings.agent.custom.modelId')}
                         onChange={(e) => setModel(current, index, { id: e.target.value })}
-                        className="min-w-0 flex-1 rounded-[var(--r-control)] border border-line bg-bg px-2 py-1 text-xs text-fg outline-none focus:border-accent"
+                        className="min-w-0 flex-1 rounded-[var(--r-control)] border border-line bg-bg px-2 py-1 font-mono text-xs text-fg outline-none focus:border-accent"
                       />
                       <input
                         value={model.label ?? ''}
@@ -393,6 +388,19 @@ export function AgentProvidersSettings() {
                         onChange={(e) => setModel(current, index, { label: e.target.value })}
                         className="min-w-0 flex-1 rounded-[var(--r-control)] border border-line bg-bg px-2 py-1 text-xs text-fg outline-none focus:border-accent"
                       />
+                      {/* Limits need a labelled field each, so they live in a dialog; the row keeps
+                          only what identifies the model. */}
+                      <button
+                        type="button"
+                        aria-label={`${t('settings.agent.custom.modelLimits')} ${model.id || index + 1}`}
+                        data-tip={t('settings.agent.custom.modelLimits')}
+                        onClick={() => setEditingModel(index)}
+                        className={`ml-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-[var(--r-control)] hover:bg-hover ${
+                          model.contextWindow || model.maxOutputTokens ? 'text-accent' : 'text-muted'
+                        }`}
+                      >
+                        <Icon name="settings" size={12} />
+                      </button>
                       {/* Reasoning levels are rarely edited, so they live behind one prompt. */}
                       <button
                         type="button"
@@ -489,6 +497,18 @@ export function AgentProvidersSettings() {
 
         {error ? <div className="px-4 pb-2 text-2xs text-danger">{error}</div> : null}
       </Card>
+      {current && editingModel !== null && draftModels[editingModel] ? (
+        <AgentModelDialog
+          cli={current.cli}
+          model={draftModels[editingModel]}
+          onSave={(next) => setModel(current, editingModel, next)}
+          onClose={() => setEditingModel(null)}
+          onReset={() => setModel(current, editingModel, {
+            id: draftModels[editingModel].id, label: undefined,
+            contextWindow: undefined, maxOutputTokens: undefined,
+          })}
+        />
+      ) : null}
     </>
   )
 }

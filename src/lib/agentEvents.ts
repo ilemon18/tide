@@ -51,6 +51,9 @@ export function installAgentEvents() {
   const buffer = createAgentEventBuffer(payload => useAgent.getState().applyEvent(payload))
   window.addEventListener('pagehide', buffer.flush)
   void listen<AgentEventPayload>('agent:event', (event) => {
+    // Stamped before buffering: a slow model means no events at all, and that is exactly what a
+    // stall indicator must show. Structural deltas still coalesce in the buffer.
+    useAgent.getState().markEvent();
     buffer.push(event.payload)
   }).catch(() => {
     /* A listener failure must not break the rest of the window */

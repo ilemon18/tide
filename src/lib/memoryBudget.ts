@@ -48,6 +48,13 @@ export const budget = {
   agentAttachmentBytes: () => 32 * 1024,
   agentMessageAttachmentBytes: () => 128 * 1024,
   agentUnsentAttachmentBytes: () => (lightMemory() ? 512 * 1024 : 1024 * 1024),
+  /**
+   * Transcript characters folded into a compact request. That request is sent as a *new* session, so
+   * this is what keeps it small enough to succeed when the old session no longer fits — the whole
+   * point of compacting. ~120k characters is roughly 30k tokens: enough for a long task's state and
+   * far below any current window.
+   */
+  agentCompactChars: () => (lightMemory() ? 60_000 : 120_000),
   /** EditorStates kept resident (doc + syntax tree + undo history per tab) */
   editorStates: () => (lightMemory() ? 3 : 8),
   /** Large / preview documents kept resident at once */

@@ -4,8 +4,9 @@ import { act, cleanup, render, screen } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 import type { AgentMessage } from '../store/agent'
 
-vi.mock('../i18n', () => ({ useT: () => (key: string, params?: { duration: string }) =>
-  key === 'agent.completion.duration' ? `Duration ${params?.duration}` : key }))
+vi.mock('../i18n', () => ({ useT: () => (key: string, params?: { duration?: string; seconds?: number }) =>
+  key === 'agent.completion.duration' ? `Duration ${params?.duration}`
+    : key === 'agent.working.silent' ? `Silent ${params?.seconds}s` : key }))
 vi.mock('./Icon', () => ({ Icon: ({ className }: { className?: string }) => <svg data-testid="status-icon" className={className} /> }))
 import { AgentTurnStatus } from './AgentTurnStatus'
 
@@ -68,4 +69,26 @@ it('preserves the animated box across clock ticks and permission status changes'
   rerender(<AgentTurnStatus {...props} running={false} completion="completed" durationMs={2000} />)
   expect(container.querySelector('.agent-spinner')).toBeNull()
   expect(vi.getTimerCount()).toBe(0)
+})
+
+it('reports silence after a long gap so a slow model does not look like a freeze', () => {
+  vi.useFakeTimers()
+  const now = Date.now()
+  render(<AgentTurnStatus running waiting={false} startedAt={now - 60_000} lastEventAt={now - 45_000} />)
+  expect(screen.getByRole('status').textContent).toBe('Silent 45s · Duration 1m 00s')
+})
+
+it('keeps the normal working line while events are arriving', () => {
+  vi.useFakeTimers()
+  const now = Date.now()
+  render(<AgentTurnStatus running waiting={false} startedAt={now - 10_000} lastEventAt={now - 3_000} />)
+  expect(screen.getByRole('status').textContent).toBe('agent.working · Duration 10s')
+})
+
+it('lets a pending approval outrank the silence line', () => {
+  vi.useFakeTimers()
+  const now = Date.now()
+  // A blocked turn is silent by definition; the actionable prompt must not be replaced by a clock.
+  render(<AgentTurnStatus running waiting startedAt={now - 60_000} lastEventAt={now - 45_000} />)
+  expect(screen.getByRole('status').textContent).toBe('agent.permission.waiting · Duration 1m 00s')
 })

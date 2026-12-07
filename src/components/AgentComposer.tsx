@@ -29,9 +29,12 @@ import { FileIcon } from './FileIcon'
 import { Icon } from './Icon'
 import { AgentPicker, EffortPicker, ModelPicker, PermissionPicker, CustomProviderPicker } from './AgentPickers'
 import { COMMAND_DESCRIPTIONS, CommandChip, SkillChip, commandLabel } from './AgentTags'
+import { useAgentDropHover } from '../lib/agentDrop'
 
 type Props = {
   root: string
+  /** Chat this composer writes to; marks the native file-drop zone for this tab. */
+  dropChatId: string
   /** Frame the complete composer in the initial conversation layout. */
   outlined?: boolean
   contextUsage?: ReactNode
@@ -76,9 +79,9 @@ type Props = {
 /** Capture a clipboard snapshot at the caret; null inserts the plain-text paste. */
   onPasteText?: (text: string, from: number, to: number) => { token: string; text: string } | null
   onRemovePastedText?: (id: string) => void
-  /** A pasted image or dropped file: stored outside the draft, so it never enters the editor text. */
+  /** A pasted image: stored outside the draft, so it never enters the editor text. Dropped files
+   * arrive through the window's native drop handler, not through the editor. */
   onAttachFile?: (file: File) => Promise<boolean>
-  onDropFile?: (path: string) => boolean | Promise<boolean>
   onProvider: (id: string) => void
   onModel: (id: string) => void
   onEffort: (id: string) => void
@@ -138,6 +141,7 @@ function composerMaxHeight() {
  */
 export function AgentComposer({
   root,
+  dropChatId,
   outlined = false,
   contextUsage,
   popupBoundaryRef,
@@ -171,7 +175,6 @@ export function AgentComposer({
   onPasteText,
   onRemovePastedText,
   onAttachFile,
-  onDropFile,
   onProvider,
   onModel,
   onEffort,
@@ -187,6 +190,10 @@ export function AgentComposer({
   const [trigger, setTrigger] = useState<ComposerTrigger | null>(null)
   const selectionRef = useRef({ root, draft, trigger })
   selectionRef.current = { root, draft, trigger }
+  // A native file drag hovers this zone (App.tsx hit-tests `data-agent-drop`): show that the drop
+  // will attach rather than open the file.
+  const dropHover = useAgentDropHover((state) => state.chatId)
+  const dropActive = dropHover === dropChatId
   const pickingMentionRef = useRef(false)
   const [directoryEntries, setDirectoryEntries] = useState<{ root: string; rel: string; entries: DirEntryInfo[] } | null>(null)
   const [highlight, setHighlight] = useState(0)
@@ -489,7 +496,12 @@ export function AgentComposer({
   }
 
   return (
-    <div ref={composerRef} className={`relative flex min-w-0 flex-col gap-1.5 ${outlined ? 'rounded-[var(--r-popup)] border border-accent bg-panel p-3' : ''}`}>
+    // `data-agent-drop` belongs to the whole chat panel (see AgentChat): one marker per chat, so a
+    // nested one here would let the hit test disagree with itself. This frame only renders the
+    // highlight for a drop the panel already claimed.
+    <div ref={composerRef}
+      data-drop-active={dropActive ? 'true' : undefined}
+      className={`relative flex min-w-0 flex-col gap-1.5 ${outlined ? 'rounded-[var(--r-popup)] border border-accent bg-panel p-3' : ''} ${dropActive ? 'ring-1 ring-accent/60' : ''}`}>
       <AgentAttachments attachments={topAttachments(draft, attachments)} onRemove={onRemoveAttachment} />
       {command || skills.length > 0 || mentions.length > 0 ? (
         <div className="flex flex-wrap gap-1">
@@ -624,7 +636,6 @@ placeholder={placeholderText}
           onSelection={handleEditorSelection}
           onPasteText={handlePasteText}
           onAttachFile={onAttachFile}
-          onDropFile={onDropFile}
           onRemovePastedText={onRemovePastedText ?? onRemoveAttachment ?? (() => {})}
           onKeyDown={handleEditorKeyDown}
           onCompositionStart={() => { composingRef.current = true; setTrigger(null) }}

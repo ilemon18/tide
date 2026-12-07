@@ -1,7 +1,7 @@
 import { open as openDialog } from '@tauri-apps/plugin-dialog'
 import { api, errorText } from './ipc'
 import { basename, dirname, relFromAbsolute } from './paths'
-import { chooseDroppedPath, resolveFileOpenDestination } from './fileOpen'
+import { resolveFileOpenDestination, routeDroppedPaths } from './fileOpen'
 import { activeRoot, useWorkspace } from '../store/workspace'
 import { useTabs, type TabGroupId } from '../store/tabs'
 import { reportGitError } from './gitErrors'
@@ -19,6 +19,8 @@ import {
   endGitMetadataTransition,
 } from '../store/watcher'
 import type { SettingsSectionId } from './settingsSections'
+import { contextBytes } from './agentContext'
+import { budget } from './memoryBudget'
 import { t } from '../i18n'
 
 /** Confirm unsaved changes can be discarded before replacing the project */
@@ -419,8 +421,14 @@ export function revealInExplorer(
   useWorkspace.getState().requestTreeReveal({ root, rel, isDir, center: options?.center, upper: options?.upper })
 }
 
-/** Drop files/folders into the window */
-export async function openDroppedPaths(paths: string[]): Promise<void> {
+/**
+ * Drop files/folders into the window.
+ *
+ * With `chatId` the drop landed on that chat's composer, so its files attach to the draft (see
+ * [`routeDroppedPaths`]) instead of opening as tabs; a folder there is refused rather than replacing
+ * the workspace from a gesture that meant "attach".
+ */
+export async function openDroppedPaths(paths: string[], chatId?: string | null): Promise<void> {
   if (paths.length === 0) return
 
   const entries: Array<{ path: string; isDir: boolean }> = []
@@ -434,15 +442,22 @@ export async function openDroppedPaths(paths: string[]): Promise<void> {
     }
   }
 
-  const target = chooseDroppedPath(entries)
+  const route = routeDroppedPaths(entries, chatId)
+  if (route.attach.length > 0) {
+    const attached = await attachDroppedPaths(chatId!, route.attach)
+    // The files were aimed at a chat, so opening them as tabs would contradict the gesture — but
+    // attaching nothing at all must not end in silence either. A failure that got as far as the
+    // draft limit already reported itself; anything else needs to say the drop did not land.
+    if (!attached && route.attach.length > 0) useUi.getState().toast(t('agent.context.dropFailed'), 'error')
+  }
+  // A folder dropped on a chat would replace the workspace, which is not what that gesture means
+  if (route.refused.length > 0) useUi.getState().toast(t('agent.context.folderDropped'), 'info')
   // One project at a time: the first dropped directory wins
-  if (target?.isDir) {
-    await openWorkspace(target.path)
+  if (route.workspace) {
+    await openWorkspace(route.workspace)
     return
   }
-  if (target) {
-    await openFilePath(target.path)
-  }
+  if (route.open) await openFilePath(route.open)
 }
 
 export function toggleSidebar(): void {
@@ -536,13 +551,51 @@ export async function attachDroppedFile(chatId: string, root: string, file: File
   }
 }
 
-/** A file dragged from the OS: attach it in place. The model reads it through its file tools. */
-export function attachDroppedPath(chatId: string, _root: string, path: string): boolean {
-  if (!useAgent.getState().attachFile(chatId, path, basename(path) || path)) {
-    useUi.getState().toast(t('agent.context.limit'), 'error')
-    return false
+/**
+ * Attach files dragged from the OS.
+ *
+ * A dropped file usually sits outside the workspace (`~/Downloads`), and the agent CLIs run with the
+ * workspace as their only writable root, so handing over just the path leaves the model unable to
+ * read it. Text that fits the attachment budget therefore travels inline; images, binaries and files
+ * past the per-attachment limit keep the path form, which the model can still open when it may.
+ *
+ * A drop can carry many paths, so it stops at the first rejection: `attachFile` already reports the
+ * limit, and carrying on would repeat that toast once per remaining file.
+ */
+export async function attachDroppedPaths(chatId: string, paths: readonly string[]): Promise<boolean> {
+  const agent = useAgent.getState()
+  if (paths.length === 0) return false
+  let attached = false
+  for (const path of paths) {
+    const file = await readDroppedFile(path)
+    if (!agent.attachFile(chatId, file.path, file.label, file.text)) return attached
+    attached = true
   }
-  return true
+  return attached
+}
+
+/**
+ * Read a dropped file so its text can ride along in the prompt.
+ *
+ * `grantFile` is what authorizes the read: every path outside an open project needs an explicit
+ * per-window grant first. A failure here is not fatal — the path form is still worth attaching.
+ */
+async function readDroppedFile(path: string): Promise<{ path: string; label: string; text: string }> {
+  const label = basename(path) || path
+  try {
+    const grant = await api.grantFile(path)
+    const payload = await api.readFile(grant.path, '')
+    const text = payload.binary || !payload.content ? '' : payload.content
+    return {
+      path: grant.path,
+      label,
+      // Over the per-attachment limit the content would be rejected outright, so fall back to the
+      // path instead of truncating: a partial file reads as the whole thing to the model.
+      text: contextBytes(text) > budget.agentAttachmentBytes() ? '' : text,
+    }
+  } catch {
+    return { path, label, text: '' }
+  }
 }
 /**
  * Read the current page into `chatId`'s draft as a context attachment.

@@ -40,6 +40,7 @@ import {
   openSettings,
   openWorkspace,
 } from './lib/actions'
+import { agentChatAt, setAgentDropHover } from './lib/agentDrop'
 import { api, errorText, type FavoriteFile, type RecentWorkspace, type Settings } from './lib/ipc'
 import { activityBarVisibility } from './lib/activityBar'
 import { installMemoryLifecycle } from './lib/memory'
@@ -252,15 +253,35 @@ export function App() {
   // After a language switch, CodeMirror's own DOM (fold arrow titles) follows too
   useEffect(() => onLocaleChange(refreshEditorDomLabels), [])
 
-  // Drag files / folders into the window
+  // Drag files / folders into the window. This is the only drop signal the DOM ever sees: the native
+  // handler consumes the drop before WebKit gets it, so the composer reports its zone with
+  // `data-agent-drop` and the position here decides whether the drop attaches or opens a file.
   useEffect(() => {
     let disposed = false
     let unlisten: (() => void) | null = null
     void getCurrentWebview()
       .onDragDropEvent((event) => {
-        if (event.payload.type === 'drop') {
-          void openDroppedPaths(event.payload.paths)
+        const { payload } = event
+        if (payload.type === 'leave') {
+          setAgentDropHover(null)
+          return
         }
+        const chatId = agentChatAt(payload.position)
+        // Left in on purpose: the reported position is the one thing that differs per platform, and a
+        // drop that lands in the wrong place is otherwise indistinguishable from one that never fired.
+        console.debug('[Tide] native drop', {
+          type: payload.type,
+          position: payload.position,
+          dpr: window.devicePixelRatio,
+          chatId,
+          paths: 'paths' in payload ? payload.paths : undefined,
+        })
+        if (payload.type !== 'drop') {
+          setAgentDropHover(chatId)
+          return
+        }
+        setAgentDropHover(null)
+        void openDroppedPaths(payload.paths, chatId)
       })
       .then((fn) => {
         if (disposed) fn()
@@ -269,6 +290,7 @@ export function App() {
       .catch(() => {})
     return () => {
       disposed = true
+      setAgentDropHover(null)
       unlisten?.()
     }
   }, [])

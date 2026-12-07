@@ -139,3 +139,48 @@ it('removes a row again', () => {
   fireEvent.click(screen.getByRole('button', { name: t('settings.agent.custom.removeModel') }))
   expect(screen.getByText(t('settings.agent.custom.modelsEmpty'))).toBeTruthy()
 })
+
+it('opens the limits dialog from a model row and saves a window and a reply ceiling', async () => {
+  const { useSettings } = await import('../store/settings')
+  const list = [provider({ cli: 'claude', models: [{ id: 'MiniMax-M3' }] })]
+  settingsState.customProviders = list
+  useSettings.setState({ customProviders: list })
+  render(<AgentProvidersSettings />)
+
+  fireEvent.click(screen.getByRole('button', { name: `${t('settings.agent.custom.modelLimits')} MiniMax-M3` }))
+  const dialog = screen.getByRole('dialog', { name: t('settings.agent.custom.modelDialog') })
+  expect(dialog).toBeTruthy()
+
+  // A dialog is where the long numbers get a label each; the row only kept id and label.
+  const windowInput = screen.getByLabelText(t('settings.agent.custom.contextWindow')) as HTMLInputElement
+  const outputInput = screen.getByLabelText(t('settings.agent.custom.maxOutput')) as HTMLInputElement
+  // Below the accepted range, so the stored value stays empty but the typed text must survive
+  fireEvent.change(windowInput, { target: { value: '1' } })
+  expect(windowInput.value).toBe('1')
+  fireEvent.change(windowInput, { target: { value: '1000000' } })
+  fireEvent.change(outputInput, { target: { value: '64000' } })
+
+  fireEvent.click(screen.getByRole('button', { name: t('common.save') }))
+  expect(screen.queryByRole('dialog', { name: t('settings.agent.custom.modelDialog') })).toBeNull()
+  expect(settingsState.patch).toHaveBeenLastCalledWith(
+    expect.objectContaining({
+      customProviders: [
+        expect.objectContaining({
+          models: [expect.objectContaining({ id: 'MiniMax-M3', contextWindow: 1_000_000, maxOutputTokens: 64_000 })],
+        }),
+      ],
+    }),
+  )
+})
+
+it('offers the reply ceiling only for Claude, which is the CLI that has one', async () => {
+  const { useSettings } = await import('../store/settings')
+  const codex = [provider({ cli: 'codex', models: [{ id: 'm' }] })]
+  settingsState.customProviders = codex
+  useSettings.setState({ customProviders: codex })
+  render(<AgentProvidersSettings />)
+  fireEvent.click(screen.getByRole('button', { name: `${t('settings.agent.custom.modelLimits')} m` }))
+  // Codex has no reply-ceiling setting, so the field would accept a value that does nothing.
+  expect(screen.queryByLabelText(t('settings.agent.custom.maxOutput'))).toBeNull()
+  expect(screen.getByLabelText(t('settings.agent.custom.contextWindow'))).toBeTruthy()
+})
