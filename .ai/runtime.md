@@ -65,8 +65,7 @@ themes: [themes.md](./themes.md); updates: [updates.md](./updates.md).
 - On Windows, every window passes one identical `additionalBrowserArgs` string (`tauri.conf.json`,
   `create_window`, browser window) to disable WebView2's occlusion render pause and background timer
   throttling; the shared data directory rejects mismatches.
-- Dev and debug bundles use `tauri.dev.conf.json` (`Tide Dev` / `com.aitify.tide.dev`) for separate identity
-  and app-data; releases use `tauri.conf.json`.
+- Dev and debug bundles use `tauri.dev.conf.json` (`Tide Dev` / `com.aitify.tide.dev`) for separate identity/app-data; releases use `tauri.conf.json`.
 - Welcome orders Open file/folder; grants release on Destroyed. Recents exclude open roots;
   `RECENT_PROJECT_LIMIT` caps 12; `.welcome-project-grid` adapts 2/3/4 columns by pane width. Current status
   shares the heading; `openWorkspace` owns dirty consent/other-window focus; menus: new-window/remove.
@@ -75,11 +74,11 @@ themes: [themes.md](./themes.md); updates: [updates.md](./updates.md).
   (`Mod+E`). Removal never touches disk; deletion confirms on a saved regular file; reveal verifies the
   canonical path without switching workspaces.
 - Explorer/Search always show; hidden views retain commands. Disabling the current view opens Explorer;
-  `tasksEnabled` controls Tasks. Toasts cap at three cards; their text column shrinks and wraps long
-  unbroken paths so a toast never widens the shell.
+  `tasksEnabled` controls Tasks. Toasts cap at three cards; their text column wraps long unbroken paths
+  so a toast never widens the shell.
 - Git, Structure and Tasks panels load their UI chunks only when selected; the Git background/menu
   controllers remain app-level for configured fetch and global command handling. The shared Git store stays
-  available to editor diff, blame and conflict handling. Agent chat UI mounts only for the active chat,
+  available to editor diff, blame and conflicts. Agent chat UI mounts only for the active chat,
   while the app-level event bridge and saved session store continue handling background turns.
 - Mod+Shift+A opens Agent from any surface; Mod+A stays native and dialogs/overlays block app shortcuts.
 - `useUi.page` keeps workspace mounted/inert behind history. Workspace edit/tab/terminal/context commands
@@ -90,15 +89,14 @@ themes: [themes.md](./themes.md); updates: [updates.md](./updates.md).
 - OS "Open with Tide" launches pass one exact file path. A second launch queues the path for the focused
   window and signals its frontend; the frontend drains after startup so file opens are not lost before its
   event listener mounts. macOS Finder file associations arrive as `RunEvent::Opened` URLs and use the same
-  queue as CLI and second-instance launches. The per-window queue is deduplicated, capped at 32 paths and
-  cleared on window close.
+  queue as CLI and second-instance launches. The per-window queue is deduplicated, capped at 32 paths, cleared on
+  window close.
 - Status-bar branch/Pull/Fetch/Git Graph follow the active repository and stay available with Source Control
-  hidden. Checkout keeps its switching state until status refreshes; release busy once so a later Git
-  operation keeps its lock.
+  hidden. Checkout keeps switching state until status refreshes; release busy once so a later Git op
+  keeps its lock.
 - Welcome shortcuts use 2/3 pane columns; Pull uses `arrow-down`; non-text tabs omit language; favorites
-  has no visible title. macOS drags by pointer deltas from one native logical origin (`windowDrag.ts`),
-  never re-reading position or scale mid-drag; mixed-DPI display crossings keep the same point deltas. It
-  requires `core:window:allow-set-position`.
+  has no visible title. macOS drags by pointer deltas from a fixed origin (`windowDrag.ts`), no
+  mid-drag position/scale reads; needs `core:window:allow-set-position`.
 - Unsaved drafts use a three-way dialog: Save runs the registered file/diff savers, Don't Save discards,
   Cancel leaves the tabs open. A failed save never closes the tab.
 - macOS hides on close: Rust flushes settings/session, then destroys; `app:hidden` releases memory and
@@ -128,8 +126,8 @@ themes: [themes.md](./themes.md); updates: [updates.md](./updates.md).
 - Query `memoryBudget` at use time; never copy ceilings. Evict inactive states (keep active/dirty) and
   release editor/search/quick-open and Git graph caches on `app:hidden`. Lightweight disables `smartCompletion`; reclaim
   clears its completion cache via `clearCompletionCache`.
-- StatusBar samples the host process resident set immediately on foreground entry and every 30 seconds while
-  visible and focused; it removes the timer in the background and samples again on return. Linux reads `VmRSS`,
+- StatusBar samples the host process resident set on foreground entry and every 30 seconds while visible
+  and focused; it removes the timer in the background and samples again on return. Linux reads `VmRSS`,
   macOS reads Mach task info and Windows reads the process working set. `memoryDisplay.ts` owns this lifecycle,
   the interval and MB rounding; unavailable samples hide the indicator without a monitor dependency.
   The single inline value uses a transform-only CSS heartbeat with no JS timer or explicit `will-change`; disable
