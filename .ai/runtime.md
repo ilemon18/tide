@@ -96,7 +96,8 @@ themes: [themes.md](./themes.md); updates: [updates.md](./updates.md).
   hidden. Checkout keeps its switching state until status refreshes; release busy once so a later Git
   operation keeps its lock.
 - Welcome shortcuts use 2/3 pane columns; Pull uses `arrow-down`; non-text tabs omit language; favorites
-  has no visible title. macOS drags by pointer deltas (`windowDrag.ts`).
+  has no visible title. macOS drags by pointer deltas (`windowDrag.ts`), requiring
+  `core:window:allow-set-position`.
 - Unsaved drafts use a three-way dialog: Save runs the registered file/diff savers, Don't Save discards,
   Cancel leaves the tabs open. A failed save never closes the tab.
 - macOS hides on close: Rust flushes settings/session, then destroys; `app:hidden` releases memory and

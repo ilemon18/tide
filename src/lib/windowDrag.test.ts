@@ -6,6 +6,7 @@ import {
   windowDragPosition,
   WINDOW_DRAG_THRESHOLD,
 } from './windowDrag'
+import capabilities from '../../src-tauri/capabilities/default.json'
 
 afterEach(() => {
   document.body.replaceChildren()
@@ -42,4 +43,8 @@ it('waits for the pointer to leave the click tolerance before moving', () => {
 it('keeps the grab point when translating pointer deltas into a window position', () => {
   expect(windowDragPosition(100, 200, 50, 60, 57, 63)).toEqual({ x: 107, y: 203 })
   expect(windowDragPosition(-40, 12, 0, 0, -10, -6)).toEqual({ x: -50, y: 6 })
+})
+
+it('grants the window position permission used by pointer drag', () => {
+  expect(capabilities.permissions).toContain('core:window:allow-set-position')
 })

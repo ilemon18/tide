@@ -452,6 +452,36 @@ it('keeps the running tool row expanded so progress stays visible', () => {
   expect(screen.getByText('pnpm build')).toBeTruthy()
 })
 
+it('keeps only the newest live activity row visible until the block is expanded', () => {
+  const items: AgentMessage['items'] = Array.from({ length: 6 }, (_, n) => ({
+    id: `tool-${n}`, type: 'tool' as const, text: '', title: 'Bash',
+    detail: `{"command":"step-${n}"}`, status: n === 5 ? 'running' as const : 'ok' as const,
+  }))
+  const message: AgentMessage = { id: 'live-long', role: 'assistant', at: 1, items }
+  const { container } = render(view(message, true))
+  const header = container.querySelector('[aria-expanded]')!
+  expect(header.textContent).toContain('agent.activitySummary.tools(6)')
+  // Older rows stay folded while the newest command keeps progress visible.
+  expect(screen.queryByText('step-0')).toBeNull()
+  expect(screen.getByText('step-5')).toBeTruthy()
+  fireEvent.click(header)
+  expect(screen.getByText('step-0')).toBeTruthy()
+  expect(screen.getByText('step-5')).toBeTruthy()
+})
+
+it('folds the live activity row away when the turn completes', () => {
+  const items: AgentMessage['items'] = Array.from({ length: 6 }, (_, n) => ({
+    id: `tool-${n}`, type: 'tool' as const, text: '', title: 'Bash',
+    detail: `{"command":"step-${n}"}`, status: 'ok' as const,
+  }))
+  const message: AgentMessage = { id: 'live-done', role: 'assistant', at: 1, completion: 'completed', items }
+  const { rerender } = render(view(message, true))
+  expect(screen.getByText('step-5')).toBeTruthy()
+  rerender(view(message, false))
+  expect(screen.queryByText('step-5')).toBeNull()
+  expect(screen.getByText('agent.activitySummary.tools(6)')).toBeTruthy()
+})
+
 it('keeps text, questions and errors outside the folded activity block', () => {
   const activity = Array.from({ length: 6 }, (_, n) =>
     ({ id: `t-${n}`, type: 'tool' as const, text: '', title: 'Bash', status: 'ok' as const }))

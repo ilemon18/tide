@@ -707,8 +707,8 @@ function activitySummary(rows: Row[], t: ReturnType<typeof useT>) {
 }
 
 /**
- * One collapsed line per run of reasoning/tool rows. Expanded content is mounted only while open, so a
- * folded turn costs a single row instead of one card per command.
+ * One summary line per run of reasoning/tool rows. The full list mounts only on demand; a live run
+ * mounts its newest row so the folded turn costs one card instead of one per command.
  */
 function ActivityGroup({
   chatId,
@@ -716,6 +716,7 @@ function ActivityGroup({
   root,
   rows,
   running,
+  live,
   pendingQuestionId,
 }: {
   chatId: string
@@ -723,30 +724,40 @@ function ActivityGroup({
   root: string
   rows: Row[]
   running: boolean
+  /** This is the turn's last group and the turn is still streaming. */
+  live: boolean
   pendingQuestionId: string | null
 }) {
   const t = useT()
-  // The turn's own output stays visible: folding the run that is still being written would hide progress.
-  const lastRunning = running && rows.some(row => row.item.type === 'tool' && row.item.status === 'running')
   const [expanded, setExpanded] = useState(false)
-  const open = expanded || lastRunning
+  // Keep only the newest activity visible while streaming. Opening the whole run whenever a tool
+  // starts made every tool boundary expand and collapse hundreds of rows, which read as flicker.
+  // A tool-output row is paired with the tool that produced it so the live preview keeps context.
+  const previewRows = live && !expanded
+    ? rows[rows.length - 1]?.item.type === 'tool-output' ? rows.slice(-2) : rows.slice(-1)
+    : []
+  const open = expanded || previewRows.length > 0
   return (
     <div className="group/item min-w-0 rounded-[var(--r-row)] border border-line-soft bg-panel-alt/40">
       <button
         type="button"
-        aria-expanded={open}
+        aria-expanded={expanded}
         onClick={() => setExpanded(value => !value)}
-        disabled={lastRunning}
-        className="flex w-full items-center gap-1.5 px-2 py-1 text-left text-2xs text-muted transition-colors duration-fast hover:text-fg disabled:cursor-default"
+        className="flex w-full items-center gap-1.5 px-2 py-1 text-left text-2xs text-muted transition-colors duration-fast hover:text-fg"
       >
         <Icon name={open ? 'chevron-down' : 'chevron-right'} size={11} className="shrink-0" />
-        {lastRunning ? <AgentSpinner /> : null}
         <span className="min-w-0 flex-1 truncate">{activitySummary(rows, t)}</span>
-        {!open ? (
+        {!expanded ? (
           <span className="shrink-0 text-muted/70">{t('agent.activitySummary.show')}</span>
         ) : null}
       </button>
-      {open ? (
+      {previewRows.length > 0 ? (
+        <div className="flex flex-col gap-2 border-t border-line-soft px-2 py-2">
+          {previewRows.map(row => <Item key={row.item.id} root={root} chatId={chatId} providerLabel={providerLabel}
+            item={row.item} running={running} pendingQuestionId={pendingQuestionId}
+            separateOutput={row.separateOutput} outputOf={row.outputOf} />)}
+        </div>
+      ) : expanded ? (
         <div className="flex flex-col gap-2 border-t border-line-soft px-2 py-2">
           {rows.map(row => <Item key={row.item.id} root={root} chatId={chatId} providerLabel={providerLabel}
             item={row.item} running={running} pendingQuestionId={pendingQuestionId}
@@ -847,9 +858,10 @@ export const AssistantMessage = memo(function AssistantMessage({
             className={replyControlClass}
           />
         </div>
-        {groups.map(group => group.kind === 'activity' ? (
+        {groups.map((group, index) => group.kind === 'activity' ? (
           <ActivityGroup key={group.id} chatId={chatId} providerLabel={providerLabel} root={root}
-            rows={group.rows} running={running} pendingQuestionId={pendingQuestionId} />
+            rows={group.rows} running={running} live={running && index === groups.length - 1}
+            pendingQuestionId={pendingQuestionId} />
         ) : (
           <Item key={group.id} root={root} chatId={chatId} providerLabel={providerLabel} item={group.row.item}
             running={running} pendingQuestionId={pendingQuestionId} separateOutput={group.row.separateOutput}

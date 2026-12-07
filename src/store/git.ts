@@ -29,6 +29,8 @@ type GitStore = {
   lastRefresh: number
   /** Bumped when repository-visible state changes; views that do not own diff tabs follow this. */
   revisions: Record<string, number>
+  /** Bumped only when commit history or refs may have changed; worktree edits must not reload the graph. */
+  historyRevisions: Record<string, number>
   /** Branch list (status bar dropdown), cached per workspace root */
   branches: Record<string, GitBranches>
   branchesLoading: Record<string, boolean>
@@ -56,7 +58,7 @@ type GitStore = {
   loadBranches: (root: string, force?: boolean) => Promise<void>
   invalidateBranches: (root: string) => void
   /** Signal a worktree/git change whose status signature may not change (for example, editing an already-dirty file). */
-  touchRepo: (root: string) => void
+  touchRepo: (root: string, history?: boolean) => void
   setBusy: (busy: string | null) => void
   scheduleRefresh: (root?: string) => void
   /** Whether a stage / unstage / discard is queued for this root (watchers skip their duplicate status run). */
@@ -336,6 +338,7 @@ export const useGit = create<GitStore>((set, get) => ({
   indexPending: {},
   lastRefresh: 0,
   revisions: {},
+  historyRevisions: {},
   branches: {},
   branchesLoading: {},
   branchesAt: {},
@@ -416,9 +419,14 @@ export const useGit = create<GitStore>((set, get) => ({
     set({ branchesAt: { ...get().branchesAt, [root]: 0 } })
   },
 
-  touchRepo: (root) => {
+  touchRepo: (root, history = false) => {
     if (!useWorkspace.getState().roots.some((node) => node.id === root)) return
-    set({ revisions: { ...get().revisions, [root]: (get().revisions[root] ?? 0) + 1 } })
+    const revisions = { ...get().revisions, [root]: (get().revisions[root] ?? 0) + 1 }
+    if (!history) { set({ revisions }); return }
+    set({
+      revisions,
+      historyRevisions: { ...get().historyRevisions, [root]: (get().historyRevisions[root] ?? 0) + 1 },
+    })
   },
 
   setBusy: (busy) => {
@@ -553,7 +561,19 @@ export const useGit = create<GitStore>((set, get) => ({
         signatures.set(target, signature)
         const revisions = { ...get().revisions }
         revisions[target] = (revisions[target] ?? 0) + 1
-        set({ statuses: { ...get().statuses, [target]: status }, revisions })
+        const graphChanged = previousStatus !== undefined && (
+          previousStatus.head !== status.head ||
+          previousStatus.branch !== status.branch ||
+          previousStatus.ahead !== status.ahead ||
+          previousStatus.behind !== status.behind
+        )
+        set({
+          statuses: { ...get().statuses, [target]: status },
+          revisions,
+          ...(graphChanged
+            ? { historyRevisions: { ...get().historyRevisions, [target]: (get().historyRevisions[target] ?? 0) + 1 } }
+            : {}),
+        })
         if (previousStatus?.branch !== status.branch) get().invalidateBranches(target)
       } catch (e) {
         if (!isOpen(target)) {
@@ -594,6 +614,8 @@ export const useGit = create<GitStore>((set, get) => ({
     delete indexPending[root]
     const revisions = { ...get().revisions }
     delete revisions[root]
+    const historyRevisions = { ...get().historyRevisions }
+    delete historyRevisions[root]
 
     const statuses = { ...get().statuses }
     const loading = { ...get().loading }
@@ -609,6 +631,7 @@ export const useGit = create<GitStore>((set, get) => ({
       !(root in branchesLoading) &&
       !(root in branchesAt) &&
       !(root in revisions) &&
+      !(root in historyRevisions) &&
       !(root in identities) &&
       !(root in projectPreferences) &&
       !(root in indexPending)
@@ -622,7 +645,7 @@ export const useGit = create<GitStore>((set, get) => ({
     delete branchesAt[root]
     delete identities[root]
     delete projectPreferences[root]
-    set({ statuses, loading, branches, branchesLoading, branchesAt, indexPending, revisions, identities, projectPreferences })
+    set({ statuses, loading, branches, branchesLoading, branchesAt, indexPending, revisions, historyRevisions, identities, projectPreferences })
   },
 
   scheduleRefresh: (root) => {
@@ -1296,6 +1319,7 @@ export const useGit = create<GitStore>((set, get) => ({
       busy: null,
       indexPending: {},
       revisions: {},
+      historyRevisions: {},
       branches: {},
       branchesLoading: {},
       branchesAt: {},

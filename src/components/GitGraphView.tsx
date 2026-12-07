@@ -123,6 +123,7 @@ export function GitGraphView({ root }: { root: string }) {
   const fileDetails = useRef<HTMLDivElement>(null)
   const table = useRef<HTMLDivElement>(null), container = useRef<HTMLDivElement>(null), copyId = useRef(''), queryId = useRef(''), generation = useRef(0), filesOffset = useRef(0), filesId = useRef(''), filesVersion = useRef(0), stateRef = useRef<ViewState>(saved ?? { scope: 'all', branch: '', returnBranch: '', remote: true, ascending: false, tags: true, search: '', selected: '', offset: 0 })
   const pendingLocateSha = useRef('')
+  const graphQueryRef = useRef('')
   const clearExtraRefsTimer = () => { if (extraRefsTimer.current !== null) { window.clearTimeout(extraRefsTimer.current); extraRefsTimer.current = null } }
   const showExtraRefs = (anchor: HTMLElement, hidden: GitGraphRef[], id: string, kind: 'branch' | 'tag') => {
     clearExtraRefsTimer()
@@ -149,7 +150,9 @@ export function GitGraphView({ root }: { root: string }) {
   useEffect(() => setRemoteState(graphRemote), [graphRemote])
   useEffect(() => setAscendingState(graphAscending), [graphAscending])
   useEffect(() => setTagsState(graphTags), [graphTags])
-  const epoch = useTabs(s => s.diffEpoch[root] ?? 0) + useGit(s => s.revisions[root] ?? 0)
+  const diffEpoch = useTabs(s => s.diffEpoch[root] ?? 0) + useGit(s => s.revisions[root] ?? 0)
+  const historyEpoch = useGit(s => s.historyRevisions[root] ?? 0)
+  const workingDiffEpoch = selected === '*' ? diffEpoch : 0
   const pageSize = budget.gitGraphPage()
   const workingFiles = useMemo(
     () => (status
@@ -226,7 +229,7 @@ export function GitGraphView({ root }: { root: string }) {
     else pendingLocateSha.current = target
   }
   stateRef.current = { history: height, detailsWidth: width, filesHeight, fileMode, tags, columns: columnWidths ?? undefined, scope, branch, returnBranch, remote, ascending, search, selected, offset: pages[0]?.offset ?? saved?.offset ?? 0 }
-  const load = useCallback(async (offset: number, append = false) => {
+  const load = useCallback(async (offset: number, append = false, reset = false) => {
     if (suspended) return
     const version = ++generation.current
     if (queryId.current) void api.gitCancelRead(queryId.current).catch(() => {})
@@ -247,18 +250,24 @@ export function GitGraphView({ root }: { root: string }) {
       setPages(current => trimGitGraphPages(append ? [...current, page] : [page]))
       setSelected(current => current || page.commits.find(commit => commit.sha === page.head)?.sha || page.commits[0]?.sha || '')
       if (append && pages.length >= budget.gitGraphPages() && table.current) table.current.scrollTop = Math.max(0, table.current.scrollTop - pages[0].commits.length * ROW_HEIGHT)
-      else if (!append && table.current) table.current.scrollTop = 0
+      else if (!append && reset && table.current) table.current.scrollTop = 0
       if (page.branch) setReturnBranch(current => current || page.branch)
     } catch (error) { if (version === generation.current && errorCode(error) !== 'git.readCancelled') setError(errorText(error)) }
     finally { if (version === generation.current) setLoading(false) }
   }, [root, scope, branch, remote, ascending, search, pageSize, pages, info, suspended])
   useEffect(() => {
     if (suspended) return
-    const timer = setTimeout(() => { setPages([]); void load(0) }, search ? 250 : 0)
+    const graphQuery = [root, scope, branch, remote, ascending, search].join('\u0000')
+    const reset = graphQueryRef.current !== graphQuery
+    const timer = setTimeout(() => {
+      graphQueryRef.current = graphQuery
+      if (reset) setPages([])
+      void load(0, false, reset)
+    }, search ? 250 : 0)
     return () => { clearTimeout(timer); generation.current++; if (queryId.current) void api.gitCancelRead(queryId.current).catch(() => {}) }
     // Pages are owned by this query; loading a page must not start a new query.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [root, scope, branch, remote, ascending, search, reload, epoch, suspended])
+  }, [root, scope, branch, remote, ascending, search, reload, historyEpoch, suspended])
   useEffect(() => () => { if (useWorkspace.getState().roots.some(item => item.id === root)) navigation.set(root, stateRef.current); else navigation.delete(root); if (copyId.current) { void api.gitCancelRead(copyId.current).catch(() => {}); copyId.current = '' }; generation.current++; if (queryId.current) void api.gitCancelRead(queryId.current).catch(() => {}) }, [root])
   useEffect(() => {
     const jump = (event: Event) => {
@@ -356,7 +365,7 @@ export function GitGraphView({ root }: { root: string }) {
     void read.then(diff => { if (alive) { setPatch(diff.patch); if (diff.truncated) setDiffError(t('diff.previewTooLarge')); else if (diff.binary) setDiffError(t('diff.binary')) } })
       .catch(error => { if (alive && errorCode(error) !== 'git.readCancelled') setDiffError(errorText(error)) })
     return () => { alive = false; void api.gitCancelRead(id).catch(() => {}) }
-  }, [root, selected, parent, file, view === 'blame', epoch, suspended])
+  }, [root, selected, parent, file, view === 'blame', workingDiffEpoch, suspended])
   const openAction = (commit: GitGraphCommit, action: GitHistoryDialog['action']) => {
     if (!metadata || busy) return; if (metadata.branch && action !== 'return') setReturnBranch(metadata.branch);
     if (action === 'tag') { setTagsDialog({ browse: false, target: commit.sha }); setMenu(null); return }
@@ -501,7 +510,7 @@ export function GitGraphView({ root }: { root: string }) {
         </div>
       </div>
       <div className="flex h-7 shrink-0 items-center gap-2 border-t border-line-soft px-3 text-2xs text-muted"><span className="tabular-nums">{pages[0]?.offset ?? 0}–{(pages[0]?.offset ?? 0) + rows.length}</span>
-        {(pages[0]?.offset ?? 0) > 0 ? <button className="hover:text-fg" disabled={loading} onClick={() => void load(Math.max(0, pages[0].offset - pageSize))}>{t('git.graph.previous')}</button> : null}
+        {(pages[0]?.offset ?? 0) > 0 ? <button className="hover:text-fg" disabled={loading} onClick={() => void load(Math.max(0, pages[0].offset - pageSize), false, true)}>{t('git.graph.previous')}</button> : null}
         {pages.at(-1)?.hasMore ? <button className="ml-auto hover:text-fg" disabled={loading} onClick={() => void load((pages.at(-1)?.offset ?? 0) + (pages.at(-1)?.commits.length ?? 0), true)}>{loading ? t('diff.loading') : t('git.graph.more')}</button> : loading ? <span className="ml-auto">{t('diff.loading')}</span> : null}
       </div>
     </div>

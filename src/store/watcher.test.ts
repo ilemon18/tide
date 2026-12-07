@@ -44,7 +44,7 @@ const event = (patch: Partial<FsChanged> = {}): FsChanged => ({
 it('refreshes Git and diff state without touching the tree for add/commit metadata', async () => {
   emit(event())
   expect(mocks.scheduleRefresh).toHaveBeenCalledWith('/repo')
-  expect(mocks.touchRepo).toHaveBeenCalledWith('/repo')
+  expect(mocks.touchRepo).toHaveBeenCalledWith('/repo', true)
   expect(mocks.invalidateBranches).toHaveBeenCalledWith('/repo')
   expect(mocks.refreshTree).not.toHaveBeenCalled()
   expect(mocks.refreshDirs).not.toHaveBeenCalled()
@@ -52,6 +52,11 @@ it('refreshes Git and diff state without touching the tree for add/commit metada
   expect(mocks.invalidateIndex).not.toHaveBeenCalled()
   await vi.advanceTimersByTimeAsync(400)
   expect(mocks.refreshFromDisk).toHaveBeenCalledWith('/repo', undefined)
+})
+
+it('keeps worktree-only saves out of the commit-history revision', () => {
+  emit(event({ git: false, worktree: true, paths: ['src/one'] }))
+  expect(mocks.touchRepo).toHaveBeenCalledWith('/repo', false)
 })
 
 it('skips the duplicate Git status while an optimistic index queue owns the refresh', () => {

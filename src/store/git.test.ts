@@ -588,20 +588,29 @@ it('schedules one bounded retry after a transient status error', async () => {
   }
 })
 
-it('advances a per-root repository revision for changed, forced and explicit local events', async () => {
-  useGit.setState({ statuses: { '/repo': status() }, revisions: { '/repo': 2 } })
+it('advances repository and graph revisions only for the state each one tracks', async () => {
+  useGit.setState({ statuses: { '/repo': status() }, revisions: { '/repo': 2 }, historyRevisions: { '/repo': 1 } })
   api.gitStatus.mockResolvedValue(status({ head: 'def' }))
   await useGit.getState().refresh('/repo', false, true)
   expect(useGit.getState().revisions['/repo']).toBe(3)
+  // HEAD moved, so commit history must reload too.
+  expect(useGit.getState().historyRevisions['/repo']).toBe(2)
 
   await useGit.getState().refresh('/repo', true)
   expect(useGit.getState().revisions['/repo']).toBe(4)
+  expect(useGit.getState().historyRevisions['/repo']).toBe(2)
 
   useGit.getState().touchRepo('/repo')
   expect(useGit.getState().revisions['/repo']).toBe(5)
+  expect(useGit.getState().historyRevisions['/repo']).toBe(2)
+
+  useGit.getState().touchRepo('/repo', true)
+  expect(useGit.getState().revisions['/repo']).toBe(6)
+  expect(useGit.getState().historyRevisions['/repo']).toBe(3)
 
   useGit.getState().forget('/repo')
   expect(useGit.getState().revisions['/repo']).toBeUndefined()
+  expect(useGit.getState().historyRevisions['/repo']).toBeUndefined()
   useGit.getState().reset()
   expect(useGit.getState().revisions).toEqual({})
 })

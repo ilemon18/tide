@@ -2,7 +2,7 @@
 import React from 'react'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-const { api, t, viewState, patch, copy, gitState, confirm, branchMutation } = vi.hoisted(() => ({ gitState: { busy: null as string | null, statuses: {} as Record<string, unknown>, revisions: {} as Record<string, number> }, api: { gitGraphPage: vi.fn(), gitCancelRead: vi.fn(), gitGraphDetail: vi.fn(), gitGraphFiles: vi.fn(), gitGraphDiff: vi.fn(), gitDiffFull: vi.fn(), gitRebaseMessage: vi.fn(), gitReturnPreview: vi.fn(), gitResetReturn: vi.fn() }, t: (key: string) => key, viewState: { sidebarVisible: true, activityView: 'explorer', activeRootId: '/repo', gitGraphScope: 'all', gitGraphAscending: false, gitGraphRemote: true, gitGraphTags: true }, patch: vi.fn(), copy: vi.fn(), confirm: vi.fn(), branchMutation: vi.fn() }))
+const { api, t, viewState, patch, copy, gitState, confirm, branchMutation } = vi.hoisted(() => ({ gitState: { busy: null as string | null, statuses: {} as Record<string, unknown>, revisions: {} as Record<string, number>, historyRevisions: {} as Record<string, number> }, api: { gitGraphPage: vi.fn(), gitCancelRead: vi.fn(), gitGraphDetail: vi.fn(), gitGraphFiles: vi.fn(), gitGraphDiff: vi.fn(), gitDiffFull: vi.fn(), gitRebaseMessage: vi.fn(), gitReturnPreview: vi.fn(), gitResetReturn: vi.fn() }, t: (key: string) => key, viewState: { sidebarVisible: true, activityView: 'explorer', activeRootId: '/repo', gitGraphScope: 'all', gitGraphAscending: false, gitGraphRemote: true, gitGraphTags: true }, patch: vi.fn(), copy: vi.fn(), confirm: vi.fn(), branchMutation: vi.fn() }))
 vi.mock('../lib/ipc', () => ({ api, errorCode: () => '', errorText: String }))
 vi.mock('../i18n', () => ({ useT: () => t, currentLocale: () => 'en' }))
 vi.mock('../store/settings', () => ({ useSettings: Object.assign((select: (state: unknown) => unknown) => select(viewState), { getState: () => ({ ...viewState, patch }) }) }))
@@ -42,6 +42,7 @@ beforeEach(() => {
   gitState.busy = null
   gitState.statuses = {}
   gitState.revisions = {}
+  gitState.historyRevisions = {}
 })
 afterEach(() => { cleanup(); vi.unstubAllGlobals() })
 it('lists local branches and queries only the chosen full local ref scope', async () => {
@@ -52,12 +53,39 @@ it('lists local branches and queries only the chosen full local ref scope', asyn
   await waitFor(() => expect(api.gitGraphPage.mock.calls.at(-1)?.[2]).toMatchObject({ scope: 'branch', branch: 'dev', remote: true }))
   expect(screen.queryByRole('menu')).toBeNull()
 })
-it('reloads history when the repository revision advances', async () => {
+it('reloads history only when the graph revision advances, not on worktree edits', async () => {
   const view = render(<GitGraphView root="/repo" />)
   await waitFor(() => expect(api.gitGraphPage).toHaveBeenCalledTimes(1))
   gitState.revisions = { '/repo': 1 }
   view.rerender(<GitGraphView root="/repo" />)
+  await new Promise(resolve => setTimeout(resolve, 0))
+  expect(api.gitGraphPage).toHaveBeenCalledTimes(1)
+  gitState.historyRevisions = { '/repo': 1 }
+  view.rerender(<GitGraphView root="/repo" />)
   await waitFor(() => expect(api.gitGraphPage).toHaveBeenCalledTimes(2))
+})
+
+it('keeps rendered history visible while a background reload is in flight', async () => {
+  const before = 'a'.repeat(40), after = 'b'.repeat(40)
+  const page = (sha: string, subject: string) => ({
+    commits: [{ sha, parents: [], subject, author: 'User', email: '', time: 1 }],
+    refs: [], branches: ['main'], branch: 'main', head: sha,
+    snapshot: 'snapshot', offset: 0, hasMore: false, total: 1,
+  })
+  api.gitGraphPage.mockResolvedValueOnce(page(before, 'Before'))
+  const view = render(<GitGraphView root="/repo" />)
+  await screen.findByText('Before')
+
+  let finish!: (value: unknown) => void
+  api.gitGraphPage.mockImplementationOnce(() => new Promise(resolve => { finish = resolve }))
+  gitState.historyRevisions = { '/repo': 1 }
+  view.rerender(<GitGraphView root="/repo" />)
+  await waitFor(() => expect(api.gitGraphPage).toHaveBeenCalledTimes(2))
+  // The old page stays mounted until the replacement arrives instead of flashing an empty graph.
+  expect(screen.getByText('Before')).toBeTruthy()
+
+  finish(page(after, 'After'))
+  await screen.findByText('After')
 })
 
 

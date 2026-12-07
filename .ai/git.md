@@ -61,8 +61,9 @@ Git store owns status/actions; Rust owns mutations, paths and processes. Small p
   reconciliation through [terminal.md](./terminal.md). Local watcher, save, terminal-completion, agent-turn
   completion and focus events always coalesce a status read; `autoRefresh` gates only idle/fallback polling.
   Completed reads advance a per-root `revisions` counter; watcher worktree batches touch it explicitly.
-  GitGraph consumes this revision (plus `diffEpoch`) so terminal/agent commits, fetches and working-tree
-  edits update the commit list and difference tree without requiring an open diff tab. An open BranchMenu
+  A separate `historyRevisions` counter advances only on `.git`, HEAD, branch or ahead/behind changes.
+  GitGraph reloads pages from `historyRevisions` or an explicit action, while `revisions`/`diffEpoch` refresh
+  the worktree diff; background page reloads keep the rendered rows and scroll. An open BranchMenu
   force-reloads when `branchesAt` is invalidated.
 - StatusBar exposes branch switching, a borderless Pull glyph (the `download` icon, not the circled
   `git-pull`), Fetch and Git Graph. Pull also stays available in the Git panel, Graph and command palette; it

@@ -178,11 +178,12 @@ store/agent.ts 同时承载 turns、history、composer 状态，改动前按小�
   the tool/output index is built once per message. Copy text is serialized on click (`CopyButton.getText`),
   never per render. Eviction sizes are memoized per record and per item, so a long turn neither re-diffs the
   transcript per token nor re-serializes it on every event.
-- Consecutive reasoning/tool/output rows fold into one activity block (`groupActivity`), collapsed unless it
-  holds the tool that is still running; a run under four rows stays inline. Folded content is not mounted, so
-  a 400-row turn renders dozens of nodes instead of thousands. Text, questions, plans, errors and notices
-  never fold: they are what the turn said. The tail shows `agent.working.silent` after 20s without any event
-  (a slow model emits nothing) and a pending approval still outranks it.
+- Consecutive reasoning/tool/output rows fold into one activity block (`groupActivity`); a run under four
+  rows stays inline. A running block mounts only its newest row (plus the tool before a `tool-output` row);
+  the full list is user-expanded, so tool boundaries do not expand and collapse the whole run. Folded content
+  is not mounted, so a 400-row turn renders dozens of nodes instead of thousands. Text, questions, plans,
+  errors and notices never fold: they are what the turn said. The tail shows `agent.working.silent` after
+  20s without any event (a slow model emits nothing) and a pending approval still outranks it.
 
 ## Turn changes and undo
 
