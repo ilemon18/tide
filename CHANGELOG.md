@@ -2,6 +2,13 @@
 
 Generated from release tags and commit ranges. Missing version tags are not invented.
 
+## v0.0.35 — 2026-12-07
+
+- 修复 macOS 标题栏拖拽跨不同缩放比例显示器时窗口跳到远处的问题：拖拽原点改为一次读取，拖拽过程中不再读取窗口物理位置或缩放比例。
+
+- fix(ui): keep title-bar drag stable across mixed-DPI displays (b78824e)
+- docs(runtime): tighten window drag notes within doc budget (0c66d64)
+
 ## v0.0.34 — 2026-12-07
 
 - 修复 macOS 标题栏拖拽无法移动窗口的问题：手动跟随鼠标的拖拽实现补上窗口定位权限。
