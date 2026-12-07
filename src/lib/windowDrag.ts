@@ -1,4 +1,5 @@
 import { useEffect, type RefObject } from 'react'
+import { invoke } from '@tauri-apps/api/core'
 import { getCurrentWindow, LogicalPosition } from '@tauri-apps/api/window'
 
 /** Tauri starts native drags through an async IPC hop, so AppKit can latch onto a stale grab
@@ -70,7 +71,6 @@ export function useWindowDrag(barRef: RefObject<HTMLElement | null>, enabled: bo
     const win = getCurrentWindow()
     let session: DragSession | null = null
     let disposed = false
-    let unlistenScale: (() => void) | null = null
 
     const apply = () => {
       if (!session) return
@@ -125,11 +125,14 @@ export function useWindowDrag(barRef: RefObject<HTMLElement | null>, enabled: bo
       } catch {
         // Pointer capture is an enhancement, not a requirement for the drag math.
       }
-      void Promise.all([win.outerPosition(), win.scaleFactor()])
-        .then(([position, scale]) => {
+      // Capture the logical origin once. Reading outerPosition and scaleFactor separately while the
+      // window crosses a mixed-DPI boundary can divide the old monitor's physical pixels by the new
+      // monitor's factor; pointer deltas in logical points need no re-anchor after this.
+      void invoke<[number, number]>('window_drag_origin')
+        .then(([x, y]) => {
           if (disposed || session !== current) return
-          current.origin = position.toLogical(scale)
-          schedule()
+          current.origin = { x, y }
+          if (current.moved) schedule()
         })
         .catch(() => {})
     }
@@ -158,42 +161,26 @@ export function useWindowDrag(barRef: RefObject<HTMLElement | null>, enabled: bo
       void win.toggleMaximize().catch(() => {})
     }
 
+    const onWindowBlur = () => stop()
+
     bar.addEventListener('pointerdown', onPointerDown)
     bar.addEventListener('pointermove', onPointerMove)
     bar.addEventListener('pointerup', onPointerEnd)
     bar.addEventListener('pointercancel', onPointerEnd)
+    bar.addEventListener('lostpointercapture', onPointerEnd)
     bar.addEventListener('dblclick', onDoubleClick)
-
-    // Crossing a mixed-DPI boundary changes the logical scale; re-anchor so the frame keeps
-    // following the pointer instead of drifting by the old monitor's factor.
-    void win
-      .onScaleChanged(() => {
-        const current = session
-        if (!current || !current.moved) return
-        void Promise.all([win.outerPosition(), win.scaleFactor()])
-          .then(([position, scale]) => {
-            if (disposed || session !== current) return
-            current.origin = position.toLogical(scale)
-            current.startX = current.latestX
-            current.startY = current.latestY
-          })
-          .catch(() => {})
-      })
-      .then((unlisten) => {
-        if (disposed) unlisten()
-        else unlistenScale = unlisten
-      })
-      .catch(() => {})
+    window.addEventListener('blur', onWindowBlur)
 
     return () => {
       disposed = true
       stop()
-      unlistenScale?.()
       bar.removeEventListener('pointerdown', onPointerDown)
       bar.removeEventListener('pointermove', onPointerMove)
       bar.removeEventListener('pointerup', onPointerEnd)
       bar.removeEventListener('pointercancel', onPointerEnd)
+      bar.removeEventListener('lostpointercapture', onPointerEnd)
       bar.removeEventListener('dblclick', onDoubleClick)
+      window.removeEventListener('blur', onWindowBlur)
     }
   }, [barRef, enabled])
 }

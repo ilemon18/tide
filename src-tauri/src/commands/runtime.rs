@@ -3,6 +3,21 @@ pub fn app_memory_bytes() -> Option<u64> {
     current_resident_bytes()
 }
 
+/// One-shot logical origin for the macOS title-bar drag. Both values are read together before the
+/// pointer starts moving, so a display scale change cannot mix an old physical origin with a new
+/// factor. The frontend adds pointer deltas in logical points and never re-anchors mid-drag.
+fn logical_window_origin(position: tauri::PhysicalPosition<i32>, scale: f64) -> (f64, f64) {
+    let logical = position.to_logical::<f64>(scale);
+    (logical.x, logical.y)
+}
+
+#[tauri::command]
+pub fn window_drag_origin(window: tauri::Window) -> Result<(f64, f64), String> {
+    let scale = window.scale_factor().map_err(|error| error.to_string())?;
+    let position = window.outer_position().map_err(|error| error.to_string())?;
+    Ok(logical_window_origin(position, scale))
+}
+
 #[cfg(target_os = "linux")]
 fn current_resident_bytes() -> Option<u64> {
     std::fs::read_to_string("/proc/self/status")
@@ -125,3 +140,20 @@ fn current_resident_bytes() -> Option<u64> {
     None
 }
 
+#[cfg(test)]
+mod tests {
+    use super::logical_window_origin;
+    use tauri::PhysicalPosition;
+
+    #[test]
+    fn window_drag_origin_converts_retina_physical_position_to_logical_points() {
+        let position = PhysicalPosition::new(240, 480);
+        assert_eq!(logical_window_origin(position, 2.0), (120.0, 240.0));
+    }
+
+    #[test]
+    fn window_drag_origin_keeps_negative_display_coordinates() {
+        let position = PhysicalPosition::new(-300, -200);
+        assert_eq!(logical_window_origin(position, 1.0), (-300.0, -200.0));
+    }
+}

@@ -418,6 +418,7 @@ fn main() {
             cycle_window,
             claim_project,
             release_project_claim,
+            commands::runtime::window_drag_origin,
             // file system
             commands::fs::open_folder,
             commands::fs::close_folder,

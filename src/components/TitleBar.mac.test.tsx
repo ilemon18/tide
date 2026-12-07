@@ -21,13 +21,6 @@ const { state, win } = vi.hoisted(() => ({
   win: {
     toggleMaximize: vi.fn().mockResolvedValue(undefined),
     setPosition: vi.fn().mockResolvedValue(undefined),
-    outerPosition: vi.fn().mockResolvedValue({
-      x: 120,
-      y: 240,
-      toLogical: (scale: number) => ({ x: 120 / scale, y: 240 / scale }),
-    }),
-    scaleFactor: vi.fn().mockResolvedValue(2),
-    onScaleChanged: vi.fn().mockResolvedValue(() => {}),
   },
 }))
 

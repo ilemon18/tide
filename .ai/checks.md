@@ -88,6 +88,9 @@ verification.
   `EditorContextMenu.test.tsx` does not cover native clipboard I/O or CodeMirror document edits. `DiffView.test.tsx` guards direct worktree editing,
   staged/dirty lockouts, the unsaved marker and worktree save with diff-epoch refresh.
   `Dialogs.test.tsx` guards the three-way unsaved choice.
+- `windowDrag.test.ts` guards the macOS title-bar drag: one native logical origin, no mid-drag position or
+  scale reads, stable pointer deltas across mixed-DPI displays, capture/blur teardown and the set-position
+  permission; `TitleBar.mac.test.tsx` keeps the native drag region disabled on macOS.
 - Native `browser.rs` tests guard the URL allow-list, character-boundary truncation, frame labelling and
   the collector's token. `AgentComposer.test.tsx` guards the read-page button's placement, enablement and
   absence without a handler ([browser.md](./browser.md)).
