@@ -2,6 +2,37 @@
   "schemaVersion": 1,
   "releases": [
     {
+      "version": "0.0.33",
+      "date": "2026-12-07T15:04:13+08:00",
+      "notes": "- 欢迎页快捷键卡片按面板宽度排成 2/3 列，中文长文案不再把快捷键挤到下一行。\n- 状态栏“拉取”换成无底线的向下箭头；欢迎页、对话、Git 图谱和空标签页不再显示“纯文本”。\n- 常用文件弹窗去掉可见的“常用文件”标题，保留无障碍名称。\n- macOS 窗口改为手动跟随鼠标拖拽，修复偶发的抓取点偏移；Windows/Linux 保持原行为。\n- Git Graph: remote branch and tag single-clicks locate the target commit without closing the picker; double-click checks out after confirmation. Navigation keeps unrelated filters and sort order, and visibility toggles preserve the selected commit or HEAD. The detached-HEAD filter-row return button is removed; toolbar Reset returns to the saved or most recent local branch.\n- Git menu excludes lock repair and original-branch recovery entries; toolbar Reset returns to a valid saved/recent branch, skips stale saved branches, aborts in-progress operations and protects untracked files.\n- Git Graph More no longer duplicates the toolbar Reset action.\n- 源代码管理的已改动文件行内恢复“放弃更改”按钮（红色弯箭头，位于暂存按钮之前），未跟踪文件不显示该按钮，避免把“放弃”变成删文件；破坏性操作仍走右键菜单的二次确认。\n- 修复终端里 `git rebase -i`、`git commit` 等交互命令不打开编辑器的问题：启动的 shell 不再继承外部进程的 `GIT_EDITOR` / `GIT_SEQUENCE_EDITOR` 覆盖项，改为按 git 自身规则选用编辑器。\n- 终端正文新增右键菜单：复制、以 HTML 格式复制、选择全部、粘贴、清除与终止终端，剪贴板改走原生接口，沙箱内也能读写；终止只结束进程，标签与屏幕内容保留并可重启。\n- 第三方端点的 Claude 对话恢复前缀缓存命中：不再发送每请求都变的计费归属头，OpenAI 形态中转站（DeepSeek 等）因此能复用系统提示前缀，输入 token 按缓存价计费；官方 Anthropic 端点保持原样。\n- 长对话不再越跑越卡：连续的思考与工具调用折叠成一行可展开的活动摘要，折叠内容不渲染，四百行的长轮次节点数从上千降到几十；回复里每条内容行只在自身变化时重绘，转写大小按记录缓存而不再在每次流事件里整体序列化，复制按钮改为点击时才拼接文本。\n- 修复智能体对话结束时滚动条没有贴底、偶发上跳：跟随时关闭 WebKit 原生滚动锚定，完成布局跨帧收敛到尾消息，尾回复保持完整渲染；未贴底时仍可通过「跳转最新」恢复。\n- 智能体长时间没有新输出时，状态行改为显示「已 N 秒没有新输出，模型可能仍在处理」，用于区分「模型在算」和「真的卡住」；等待权限确认时仍优先显示等待提示。\n- 文件可以直接拖进智能体输入框作为附件：拖到输入框上时边框高亮，松手后文件挂进当前对话的上下文，文本文件会顺手读出内容一起发给模型，工作区外（如下载目录）的文件也能读，图片和超大文件仍走路径由模型自己打开；不再被当成标签页打开。文件夹拖到输入框会被拒绝并提示改拖到输入框外，不会替换工作区。\n- 自定义端点的模型可以单独填上下文窗口：Codex 对不在自己目录里的模型按 258400 估算，于是界面在 87% 就报警、压缩也来得过早，而中转站实际能收更长的提示。填好后按该模型的真实窗口启动；Codex 只能通过生成一份目录文件来实现（`model_context_window` 对目录外的模型不生效），该文件放在 Tide 缓存里，不碰你的 `~/.codex`。\n- 自定义端点的每个模型改为弹窗编辑：模型 ID、显示名、上下文窗口、最大输出 token 各占一行，Codex、Claude Code 都支持。Claude Code 只区分 200k 与 1M，所以填到一百万及以上会走它的 1M 预算，更小的值无法传给 CLI；最大输出 token 是 Claude Code 独有的（Codex 没有这项设置，因此不显示）。填错范围的值会被丢弃而不是截断——窗口填大了会让 CLI 跳过自己的压缩、中途报上下文错误。\n- 上下文满了不再只能重开对话：压缩不再恢复那个已经超标的会话，改为按条数从本地记录重新组装摘要请求、以新会话发出，所以上下文越满越能压得掉；失败时直接在回复里提示原因并提供「压缩后继续」和「重新开始」，失败的发送不会再无声无息地重复同一个超长请求。\n- 上下文用到 100% 但还没报错时也提前提示并可「压缩后继续」：之前只等发送失败才提示，而那时界面上往往还有一个待回答的问题，回答它又要发起新轮次、照样超限，于是哪边都走不通；现在这种情况可以直接压缩绕过，仍有空间时压缩依旧被拦下，避免白扔一个待决定的问题。\n- 修复自定义 Codex 端点在 `codex 0.172` 上完全无法启动的问题：该版本已拒绝 `wire_api = \"chat\"`，而设置页仍提供这个选项，选过它的端点在发消息时会直接以退出码结束、只在 stderr 留下一句被忽略的提示。现在一律按 `responses` 启动，设置页也不再提供无法生效的选项。\n- 首屏观感降噪(对标安静高级的编辑器质感):Welcome 的主操作卡与项目/收藏 chip 去掉常驻描边,只保留安静的表面色,悬浮时才浮起(轻背景 + 分层投影);移除悬浮时的 accent 描边,强调色只留给图标与「当前项目」徽章。区块标题改用小号大写字距排版(仅影响拉丁字符,中文不变)。\n- 顶部 chrome 发丝线统一:标签栏底部分隔线从普通线降为细线,与标题栏、状态栏一致,整条顶部区域读作一个安静的整体;选中标签的圆角胶囊与分层投影继续承担内容区边界。\n- Welcome 主标题与品牌标垂直光学对齐(`leading-none`),悬停过渡收窄为背景色与投影两项,减少属性切换噪音。\n\n- fix(git): preserve graph navigation and reset recovery (bfa9630)\n- fix(git): remove duplicate reset from graph menu (3f7a7f6)\n- feat(agent): attach dropped files and tune per-model context limits (951f5db)\n- feat(ui): quiet welcome surfaces and unify chrome hairlines (b961776)\n- fix(ui): correct chrome drag, status labels and welcome layout (d73c3f6)\n- fix(agent): keep chat scrolled to the end on completion (f42626d)",
+      "commits": [
+        {
+          "sha": "bfa96308ca6174a2ac2cd07fe4ebe69949d45d21",
+          "subject": "fix(git): preserve graph navigation and reset recovery"
+        },
+        {
+          "sha": "3f7a7f68f2f3483733b969ab6170f9e441f9514d",
+          "subject": "fix(git): remove duplicate reset from graph menu"
+        },
+        {
+          "sha": "951f5dbf0ed31a66295449f8231065d91c078b40",
+          "subject": "feat(agent): attach dropped files and tune per-model context limits"
+        },
+        {
+          "sha": "b961776b94e60353be2e5f5e60cd0831f225fa33",
+          "subject": "feat(ui): quiet welcome surfaces and unify chrome hairlines"
+        },
+        {
+          "sha": "d73c3f60a339e91653a548f7737d9b3163f2c105",
+          "subject": "fix(ui): correct chrome drag, status labels and welcome layout"
+        },
+        {
+          "sha": "f42626d50091a01f22fe65ab651319b40546d095",
+          "subject": "fix(agent): keep chat scrolled to the end on completion"
+        }
+      ]
+    },
+    {
       "version": "0.0.32",
       "date": "2026-12-04T17:07:14+08:00",
       "notes": "- 编辑器外壳打磨:窗口失焦时标题栏、活动栏、标签栏与状态栏的文字按 macOS 非活跃窗口约定整体退后(纯 CSS 变量切换,表面、边框与红黄绿信号色保持不变),切回窗口立即恢复。\n- 选中标签、弹层与对话框的阴影改为「接触影 + 环境影」多层组合,浮起的元素更有物体感;全部主题经 `--c-shadow` 自动继承。\n- 标题栏底部分隔线降为细线,与标签栏的内容边界线分层;Welcome 主操作卡描边柔化并在悬浮时轻微浮起;token 用量面板的硬编码圆角与阴影收敛到全局 token。\n- Windows 流畅度优化：窗口被遮挡或失去焦点后不再暂停渲染与计时器，切回时不再整屏补帧；窗口缩放时终端 PTY 尺寸合并发送，拖动窗口不再被 ConPTY 逐帧重排卡住；终端单帧输出上限降到 64 KiB。界面字体在 Windows 走 system-ui（Segoe UI）并以微软雅黑作为中文回退，不再落到 Arial / 宋体；macOS 仍优先使用苹果字体，行为不变。\n- Agent 面板流式输出提速：不再用 24ms 打字机逐帧重解析整段 Markdown，改为按到达批次直接渲染并缓存未变化的段落；工具卡只解析首屏需要的输出，工作集计量按消息对象缓存，流式输出期间快照改为 2 秒一次（结构与收尾事件仍即时落盘）。长对话、长回答时不再越用越卡。\n- 窗口拖动/缩放不再每帧重渲染整个工作区：编辑器区高度只在终端面板存在时测量。\n- 文件树键盘：聚焦文件树时 ⌘/Ctrl + 上下左右按视口分页滚动且不改变选中，打开所选行从 ⌘↓ 迁到 ⌘↵（Agent 聊天内 ⌘↓ 仍跳到最新）；选中/悬停底色改为铺满整列宽度，长文件名延伸到内容宽度。\n- 差异视图：新增/删除/修改行底色改用主题派生的 `--c-diff-*`，不再依赖信号色的透明度；未暂存差异的可编辑右栏也会标出新增/修改行及改动片段，从差异“打开文件”会定位到首个改动行。\n- 状态栏左下角 Pull 换成无外圈的下载字形；打开右侧 Agent 分栏或收起分栏不再重建主编辑器，左侧代码滚动位置保持不变。\n- 终端中文输入法回车选字不再误发送：WKWebView 在组合结束事件之后补发的确认 Enter 会被吞掉一次，下一次无组合 Enter 才提交，Claude Code 等交互式程序不再把选字当成回车。\n- 终端按当前主题上报背景明暗：创建 PTY 时写入 `COLORFGBG`，浅色主题下 Claude Code 等 TUI 不再误判为深色底而渲染浅色文字；运行中切换主题也会通过 2031 主题通知让支持该协议的程序重新取色。\n- 快速打开文件不再在成功跳转后误报“找不到文件”：去掉重复的文件树定位请求，目标文件会在文件树中垂直居中；较长的提示文本也会在通知卡片内换行，不再撑破边框。\n- 差异与 Git 预览：横向滚动长行时行号固定在左侧，不再随代码移出视口；纵向滚动仍与对应行对齐。\n\n- feat(ui): polish window chrome focus, elevation and welcome cards (31b5107)\n- perf(windows): cut streaming, resize and terminal jank (5abb5c4)\n- feat(ui): refine explorer keys, diff tints and split layout (0b0fd18)\n- fix(terminal): report theme side and guard IME enter (3a8a316)\n- fix(ui): pin diff line numbers and stabilize quick open reveals (c358f4e)\n- fix(test): align agent chat scroll with batched Markdown render (5254c72)",
