@@ -238,6 +238,7 @@ export type Settings = {
   showHidden: boolean
   /** Folders holding no files (just one subfolder each) draw as a single row; on by default */
   compactFolders: boolean
+  /** GitLens-style current-line blame; on by default (saved configs keep their choice) */
   inlineBlame: boolean
   terminalWebgl: boolean
   /** Lightweight mode: smaller caches, fewer background jobs, off by default */

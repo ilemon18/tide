@@ -41,53 +41,43 @@ keywords:
 
 ## Ownership
 
-Composer/pickers own edits/selections; `agentCommand` builds guidance; the agent store owns cards, actions and
-queue gates. Rust parses questions and scans skills. Provider changes follow [agent.md](./agent.md);
-persistence follows [agent-storage.md](./agent-storage.md).
+Composer/pickers own edits and selections; `agentCommand` builds guidance; the agent store owns cards, actions
+and queue gates. Rust parses questions and scans skills. Providers: [agent.md](./agent.md); persistence:
+[agent-storage.md](./agent-storage.md).
 
 ## Input
 
-- Enter/Ctrl+Enter/Cmd+Enter sends; Shift+Enter inserts a line. Candidate Enter commits first. Route composer
-  keydown through a highest-precedence CodeMirror DOM handler; never intercept at a parent capture phase, so
-  CodeMirror still flushes input/selection state and applies WebKit composition filtering. Composition,
-  `isComposing` and keyCode 229 precede completion/send/delete. Sending by key or button and stopping restore
-  editor focus and the caret; the drawn caret uses the file editor's accent stroke so it stays visible at 1x.
-  Repeated Enter never duplicates queue entries; preserve body whitespace. Esc stops the focused running chat,
-  and the stop control advertises that shortcut.
-- The composer starts at 90px and grows to min(480px, half-window); larger saved minima are preserved and
-  smaller ones normalize up. Height owners: `settings.ts`/`theme.rs`.
+- Enter/Ctrl+Enter/Cmd+Enter sends; Shift+Enter inserts a line. Candidate Enter commits first. Composer keydown
+  uses a highest-precedence CodeMirror DOM handler, never a parent capture phase, so CodeMirror flushes
+  selection and applies WebKit composition filtering. Composition, `isComposing` and keyCode 229 precede
+  completion/send/delete. Send and stop restore editor focus and caret. Repeated Enter never duplicates queue
+  entries; preserve body whitespace. Esc stops the focused running chat.
+- The composer starts at 90px and grows to min(480px, half-window); larger saved minima are preserved, smaller
+  ones normalize up. Height owners: `settings.ts`/`theme.rs`.
 - The nearest `/`, `$` or `@` wins; slash/mention need a boundary and skills reject a preceding word or `$`.
-  Mentions show eight ranked matches with real metadata winning over inferred ancestors, reject obsolete
-  reads and preserve `{rel,isDir}` chips.
-- Sends atomically append messages, start running and consume the draft before awaits; failures restore the
-  original only if its replacement is untouched and the run still owns the chat. Edits, queues and
-  reset/close invalidate recovery.
-- Attachments arrive three ways: a selection, a long paste, or a **file**. A pasted image is written to
-  Tide's own cache (`write_binary_file`, images only) and attached as `kind: "file"` with an empty body —
-  the model opens the absolute path itself, so no image bytes cross the prompt. A dropped file outside the
-  workspace has text attached inline; a non-image clipboard file is native.
-- Attachments live **outside** the workspace under `<app cache>/attachments/<project bucket>/`; writing them
-  into the project would edit the user's repository. The bucket is a stable FNV-1a root hash, so projects do
-  not mix.
-- Retention is 7 days, swept at startup and after each write with no timer or watcher. Only names matching
-  `<base36 millis>-<6 random>.<image ext>` are deleted, so hand-placed files survive. File attachments skip
-  workspace containment and must be existing absolute paths.
+  Mentions prefer real metadata, reject obsolete reads and preserve `{rel,isDir}` chips.
+- Sends atomically append messages, start running and consume the draft before awaits. Failure restores the
+  original only if its replacement is untouched and the run still owns the chat. Edits, queues and reset/close
+  invalidate recovery.
+- Attachments arrive from selection, long paste or file. Pasted images are written to Tide's cache and attached
+  as file paths, so image bytes never cross the prompt. A dropped outside-workspace file has text attached
+  inline; a non-image clipboard file stays native.
+- Attachments live outside the workspace under `<app cache>/attachments/<project bucket>/`; the bucket is a
+  stable root hash so projects do not mix. File attachments require existing absolute paths and skip
+  workspace containment.
 
 ## Questions and plans
 
 - `<TIDE_QUESTION>` allows one marker per turn, nonempty header/question, 2–4 labelled/described options and
-  optional multi-select/custom answer. Preserve order, hide partial markers, and restore invalid markers with
-  a notice. Blank answers block sending once the turn completes.
-- A structured question streams header/body in order; options, custom input and the gate stay hidden until it
-  completes. Answer submission claims the question and awaits the follow-up launch; failure restores the
-  pending answer/page gate without replacing newer content and keeps selections for retry. Duplicate submits
-  never start a run.
-- Successful planning creates `plan-<message>`; questions take precedence. Implement-current resumes
-  writable; implement-fresh clears transcript/session and launches in the same tab. Continue-planning is
-  read-only: non-empty composer text or card instructions resolve the card and launch a planning
-  follow-up, while empty text only focuses the composer. Persist action/result/target before launch, lock
-  duplicates and restore the card and draft after failure. Plan options follow Codex copy and order; preserve
-  action IDs.
+  optional multi-select/custom answer. Preserve order, hide partial markers and restore invalid markers with a
+  notice. Blank answers block sending once the turn completes.
+- A structured question streams header/body first; options, custom input and gate appear only when complete.
+  Submission claims the question and awaits follow-up launch; failure restores the pending answer/page gate
+  without replacing newer content. Duplicate submits never start a run.
+- Successful planning creates `plan-<message>`; questions take precedence. Implement-current resumes writable;
+  implement-fresh clears transcript/session and launches in the same tab. Continue-planning is read-only:
+  non-empty text resolves the card and starts a planning follow-up; empty text only focuses the composer.
+  Persist action/result/target before launch, lock duplicates and restore card/draft on failure.
 - Commands: `/new`, `/resume [chat ID]`, `/fork`, `/compact`, `/status`, `/model [ID|default]`,
   `/permissions`, `/plan`, `/goal`, `/review`, `/test`, `/explain`, `/help`. Local commands never reach the
   model; prompt commands are wrapped as tags. `/new` resets in place and keeps provider/model/permissions;
@@ -101,19 +91,15 @@ persistence follows [agent-storage.md](./agent-storage.md).
 - Editor/terminal actions append immutable snapshots to a same-root draft and focus it: visible chats first,
   then other chats by last focus, else a new chat. Explain/refactor append instructions without replacing
   text, tags, skills or permissions.
-- Draft/user/request attachments are optional for v:1. `snapshotAgentDraft` owns queue/interjection copies;
-  adding context never sends, and question/plan gates stay authoritative. `AgentAttachments` renders remaining
-  context snapshots as bounded expandable previews; `AgentInlineText` renders inline paste blocks in user
-  bubbles and queued cards with the same line-count label.
-- Multi-line and long single-line clipboard text becomes an immutable `pasted-text` attachment represented
-  by an atomic inline block at the caret; the block shows only a localized line count. Multiple pastes keep
-  insertion order, removing a block removes its attachment, rejected additions fall back to native paste,
-  and attachment-only drafts can send/queue the stored original. Legacy drafts without inline placeholders
-  keep the top attachment strip.
-- Limits live in `src/lib/memoryBudget.ts` and Rust `agent/mod.rs`: reject entire additions rather than
+- Draft/user/request attachments stay optional for v:1. `snapshotAgentDraft` owns queue/interjection copies;
+  adding context never sends, and question/plan gates remain authoritative. Attachments render as bounded,
+  expandable previews; inline paste blocks show the same localized line count.
+- Multi-line and long single-line clipboard text becomes an immutable `pasted-text` attachment at the caret.
+  Multiple pastes keep insertion order; removing a block removes its attachment; rejected additions fall back
+  to native paste; attachment-only drafts can send the stored original. Legacy drafts keep the top strip.
+- Limits live in `src/lib/memoryBudget.ts` and Rust `agent/mod.rs`: reject whole additions instead of
   truncating. Validate source root, shape, duplicate ids and UTF-8 sizes before changing a draft or sending.
 
 ## Change map
 
-Align prompts, Rust parsing and actions; tests cover IME, streaming, recovery and plans.
-Gate: [checks.md](./checks.md).
+Align prompts, Rust parsing and actions. Gate: [checks.md](./checks.md).

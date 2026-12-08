@@ -209,6 +209,21 @@ describe('Favorite files visibility preference', () => {
   })
 })
 
+describe('Inline Git blame default', () => {
+  it('starts new installs on while keeping an existing saved choice', async () => {
+    expect(DEFAULT_SETTINGS.inlineBlame).toBe(true)
+    expect(useSettings.getState().inlineBlame).toBe(true)
+
+    vi.mocked(api.loadSettings).mockResolvedValue({ ...DEFAULT_SETTINGS, schemaVersion: 27, inlineBlame: false })
+    await useSettings.getState().load()
+    expect(useSettings.getState()).toMatchObject({ inlineBlame: false, schemaVersion: SETTINGS_SCHEMA_VERSION })
+
+    vi.mocked(api.loadSettings).mockResolvedValue({ ...DEFAULT_SETTINGS, schemaVersion: 27, inlineBlame: true })
+    await useSettings.getState().load()
+    expect(useSettings.getState().inlineBlame).toBe(true)
+  })
+})
+
 describe('Go Live preference', () => {
   it('defaults on, normalizes malformed values, persists immediately and syncs off', async () => {
     expect(DEFAULT_SETTINGS.goLiveEnabled).toBe(true)

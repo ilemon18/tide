@@ -34,58 +34,41 @@ keywords:
 ## Ownership
 
 `src/theme` owns token generation and application; `ThemeMenu` selects themes; `fonts.ts` owns mono stacks;
-`iconTheme.ts` maps file icons. Settings persistence: [settings.md](./settings.md).
+`iconTheme.ts` maps file icons. Persistence: [settings.md](./settings.md).
 
 ## Appearance mode and palette slots
 
-- Three settings own the look: `appearance` (`system` | `light` | `dark`), `themeLight` and `themeDark`
-  (palette ids). `system` follows the OS day/night switch through `matchMedia`; pinned modes ignore it.
-  `paletteFor(selection, systemDark)` is the only resolver — never read a palette id directly from state.
-- Defaults: `system` + `tide` by day + `dark-modern` by night. Picking a palette also pins that side
-  (`setThemeFor`), so a click always takes effect; `toggleAppearance` flips the side actually on screen and
-  `cycleAppearance` walks system → light → dark.
-- Slots stay side-typed: `normalizeThemeSlot` sends a known palette on the wrong side back to that side's
-  default (a dark palette in the day slot would darken day mode), keeps unknown ids for forward
-  compatibility, and `paletteFor` falls back to the side default when the id is not in `palettes`. Eye care
-  is a light theme.
-- `apply.ts` writes `data-theme` (palette id), `data-scheme` (light/dark) and `color-scheme`; Tailwind's
-  `dark:` variant keys off `data-scheme`, never the palette id. `theme-boot.js` restores the same fields for
-  the first paint. Theme menu, settings page and status bar share these store actions.
+- `appearance` is `system`, `light` or `dark`; `themeLight` and `themeDark` hold palette ids. System follows the
+  OS through `matchMedia`; pinned modes ignore it. `paletteFor(selection, systemDark)` is the only resolver.
+- Defaults are system, `tide` by day and `dark-modern` by night. Choosing a palette pins that side, so a click
+  always takes effect. Toggle flips the side on screen; cycle walks system -> light -> dark.
+- Slots stay side-typed: a known palette on the wrong side normalizes back to that side's default, unknown ids
+  remain for forward compatibility, and `paletteFor` falls back to the side default. Eye care is light.
+- `apply.ts` writes `data-theme`, `data-scheme` and `color-scheme`; Tailwind `dark:` keys off `data-scheme`.
+  `theme-boot.js` restores the same fields before React for first paint. Menu, Settings and StatusBar share
+  store actions.
 
 ## Tokens and themes
 
-- `apply.ts` writes CSS variables consumed by `index.css`; `cmTheme.ts`, `xtermTheme.ts` and `syntax.ts`
-  project the same palette into CodeMirror, the terminal and syntax highlighting. PTY creation also passes
-  the palette side as `COLORFGBG`, and palette switches notify mode-2031 apps ([terminal.md](./terminal.md)).
-- Chrome bars (`.tide-chrome`: TitleBar, ActivityBar, TabBar, StatusBar) dim their labels when the window
-  is unfocused: App writes `html[data-window-focus]` on focus change and `index.css` re-scopes `--c-fg`
-  toward `--c-fg-base`/`--c-muted-base` (root-frozen aliases; self-referencing a custom property on the
-  same element is a cycle). Surfaces and signal colors stay at full strength.
-- Elevation tokens (`--elev-tab/-popup/-dialog`) layer a tight contact shadow with wider ambient ones
-  over `--c-shadow`; keep new lifted surfaces on these tokens instead of single-layer shadows.
-- Diff fills derive from the palette: `--c-diff-add/-strong` and `--c-diff-del/-strong` mix `--c-success` /
-  `--c-danger` into `--c-bg`, exposed to Tailwind as `bg-diff-*`. Prefer these over alphas of the signal color,
-  which read unevenly across the 21 palettes.
-- Built-ins follow VS Code's bundled theme JSON, third-party themes their official VS Code extension, and
-  `tide`/`eyecare` remain custom. Keep activity/title/tab/status surface tokens explicit;
-  `src/theme/palettes.test.ts` pins upstream projections plus the slot/side mapping.
-- `public/theme-boot.js` reads the last appearance from localStorage and paints before React to avoid a
-  first-frame flash; `data-theme` and the CSS variables are the shared contract.
+- `apply.ts` writes CSS variables consumed by `index.css`; CodeMirror, terminal and syntax themes project the
+  same palette. PTY creation receives the palette side as `COLORFGBG`, and mode-2031 apps get palette-change
+  reports ([terminal.md](./terminal.md)).
+- Chrome bars dim labels when the window is unfocused; App writes `html[data-window-focus]` and `index.css`
+  re-scopes foreground tokens. Surfaces and signal colors stay full strength.
+- Elevation tokens combine contact and ambient shadows. Lifted surfaces use these tokens, not one-off shadows.
+  Diff fills derive from success/danger mixed into the palette background and are exposed as Tailwind tokens.
+- Built-ins follow VS Code theme JSON, third-party themes their official extension, and `tide`/`eyecare`
+  remain custom. Keep activity/title/tab/status surfaces explicit; palette tests pin projections and slot
+  mapping.
 
 ## Fonts and icons
 
 - `fonts.ts` is the mono-font registry shared by editor, terminal and UI. Adding a font touches this file and
-  the SettingsView list, and every stack keeps CJK/system fallbacks. `index.css` declares the bundled
-  `@font-face` families. The UI stack puts `system-ui` (Segoe UI on Windows) before `SF Pro Text`/`Helvetica
-  Neue` and adds `Microsoft YaHei UI` after PingFang; mono stacks get the same CJK fallback. Windows no longer
-  falls through to Arial or SimSun, and the Apple entries still win first on macOS.
-- Preserve font ids: Consolas is local with fallback; Fira Code and Smiley Sans are bundled with licenses.
-  Font assets retain source/checksum records. Terminal oblique generation and xterm face rules:
-  [terminal.md](./terminal.md). Styling changes never recreate PTYs or editor states.
+  the Settings list; every stack keeps CJK/system fallbacks. `index.css` declares bundled families.
+- Preserve font ids. Consolas is local with fallback; Fira Code and Smiley Sans are bundled with licenses.
+  Assets retain source/checksum records. Styling changes never recreate PTYs or editor states.
 - `iconTheme.ts` maps file types to bundled icons; generated assets keep their generators.
 
 ## Change map
 
-Theme changes coordinate UI/CodeMirror/xterm tokens and fonts; keep palette projections pinned.
-`src/theme/themeApply.test.ts` covers painting, the colour-scheme marker and native window appearance.
-Gate: [checks.md](./checks.md).
+Coordinate UI/CodeMirror/xterm tokens and fonts; keep palette projections pinned. Gate: [checks.md](./checks.md).

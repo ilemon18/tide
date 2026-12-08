@@ -19,25 +19,22 @@ keywords:
 
 ## Ownership
 
-`MarkdownPreview` owns the split preview pane, `MarkdownRenderer` renders GFM, `lib/markdown.ts` resolves
-paths and `editor/markdownDocs.ts` multiplexes document updates. Tabs and CodeMirror:
-[editor.md](./editor.md).
+`MarkdownPreview` owns the split pane, `MarkdownRenderer` renders GFM, `lib/markdown.ts` resolves paths and
+`editor/markdownDocs.ts` multiplexes updates. Tabs/CodeMirror: [editor.md](./editor.md).
 
 ## Preview lifecycle
 
-- Per-pane/tab `markdownPreview` keeps source ratios on moves; close, rename away, replacement and merge
-  clear it. Dirty text keeps the source editor mounted beside the preview.
-- `markdownDocs` publishes CodeMirror `Text` to preview subscribers independently of split-pane mirroring.
-  Updates coalesce to one render per 100ms with a guaranteed trailing render; preview scrolling stays
-  independent.
-- Parsing is lazy-loaded, so opening a preview does not pull Markdown parsing into the startup bundle.
+- Per-pane/tab `markdownPreview` keeps source ratios on move; close, rename, replacement and merge clear it.
+  Dirty text keeps the source editor mounted beside the preview.
+- `markdownDocs` publishes CodeMirror text independently of split mirroring. Updates coalesce to one render
+  with a guaranteed trailing render; preview scrolling stays independent. Parsing is lazy-loaded.
 
 ## Safety
 
 - Reject HTML and navigation; links never replace the editor WebView. Images resolve only to relative
   workspace raster paths; remote, absolute, escaping, data/file and SVG sources fall back to alt text.
-- `resolveMarkdownImage` is the lexical first pass; Rust containment remains authoritative. Failed image reads
-  render the fallback label, and object URLs are revoked when the pane disposes.
+- `resolveMarkdownImage` is the lexical first pass; Rust containment remains authoritative. Failed reads show
+  the fallback label, and object URLs are revoked on disposal.
 
 ## Change map
 

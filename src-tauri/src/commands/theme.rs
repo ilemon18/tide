@@ -106,7 +106,7 @@ pub struct Settings {
     pub show_hidden: bool,
     /// Folders holding no files (just one subfolder each) draw as a single row; on by default
     pub compact_folders: bool,
-    /// GitLens-style current-line blame; opt-in (off by default)
+    /// GitLens-style current-line blame; on by default (saved configs keep their choice)
     pub inline_blame: bool,
     /// Terminal WebGL renderer (uses more VRAM, off by default)
     pub terminal_webgl: bool,
@@ -426,7 +426,7 @@ impl Default for Settings {
             format_tool: "auto".into(),
             show_hidden: true,
             compact_folders: true,
-            inline_blame: false,
+            inline_blame: true,
             terminal_webgl: false,
             lightweight_mode: false,
             auto_update: false,
@@ -940,6 +940,14 @@ assert!(out.get("theme").is_none(), "a retired key must not be written back");
         assert!(!settings.font_italic);
         assert!(!settings.ui_font_italic);
         assert!(settings.rainbow_brackets);
+        assert!(settings.inline_blame);
+    }
+
+    #[test]
+    fn saved_inline_blame_preference_survives_the_new_default() {
+        let settings: Settings =
+            serde_json::from_str(r#"{"schemaVersion":27,"inlineBlame":false}"#).expect("parse");
+        assert!(!settings.inline_blame);
     }
 
     #[test]

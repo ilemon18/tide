@@ -40,52 +40,74 @@ keywords:
 ---
 # Git extensions
 
-Workflow: [git-ui.md](./git-ui.md); mutations: [git.md](./git.md). SourceTree is visual reference only; no data/config import.
+Workflow: [git-ui.md](./git-ui.md); mutations: [git.md](./git.md). SourceTree is visual reference only; no
+data or configuration import.
 
 ## Graph and lifetime
 
-Activity-bar Source Control opens or activates the active project's graph tab. The graph is a standalone page:
-opening or activating it collapses editor panes, and split commands/tab dragging cannot place it beside an
-editor. Project activates the most recently opened ordinary file tab for the active project; diff/comparison
-tabs are skipped. The Source Control sidebar header intentionally has no graph shortcut; the graph opens
-from the activity bar, status bar, Git menu and blame jumps.
+Activity-bar Source Control opens the active project's graph tab. The graph is standalone: opening or
+activating it collapses editor panes, and it cannot be split or dragged beside an editor. The project opens
+its most recently used ordinary file; diff and comparison tabs are skipped.
 
-GitGraphView is a lazy project-deduplicated tab without EditorState or preload. Search matches message/SHA/tag/author/email. Filters: all/current/selected branch, order, remotes, tags. Shared system settings default to all/newest/remotes shown/tags shown; changing all/current, order, remote or tag filters persists across projects and windows. Selected branch stays project-local. Hidden remotes exclude remote-only history; hiding tags keeps tag search. Refs/HEAD guard snapshots; excess refs never block queries.
+`GitGraphView` is lazy, project-deduplicated and has no EditorState or preload. Search covers message, SHA,
+tag, author and email. Branch/order/remote/tag filters persist across projects and windows; selected branch
+stays project-local. Hidden remotes exclude remote-only history; hiding tags keeps tag search.
+`gitUiLimits.json` owns page, ref, output and badge caps.
 
-Columns resize adjacent widths; panes use bounded ratios. Project/window navigation retains sizes; double-click resets. Files: name-sorted list or folders from resident pages, virtual rows. Double-click a listed file to open it in the editor; the context menu can reveal it in the file manager or copy relative/absolute paths. Open/reveal stay disabled when the path is missing from the current worktree; path copies remain available. Today/yesterday follow local dates; hover gives full time. Detail SHA highlights eight characters; only selected author loads a 40px Gravatar via normalized-email SHA-256, initials fallback.
+Files use resident paged rows. Open or reveal is disabled when the path is absent; path copying remains
+available. Reference order is HEAD/current branch, other local branch, remote HEAD, remote branch, tag. Local
+tracking refs show ahead and behind. Single-click locates a commit; double-click confirms checkout. Full-SHA
+navigation adds an explicit query root. Changing remote/tag visibility preserves the selected commit or HEAD.
+Reset chooses a saved branch or Git's previous checkout.
 
-Reference badge order is current HEAD/current branch > other local branch > remote HEAD > remote branch > tag. Remote HEAD has its own accent style, distinct from other remote branches. Local tracking refs show both ahead and behind counts. The commit message takes the natural remaining width; badges use their content width and collapse by measured row width and reference priority before local names truncate. Keep local branch colors unchanged; remote branches use a distinct success accent and tags use a vivid warning border with muted text. Inline overflow hides tags first, then remote branches; local branch refs remain visible unless the badge count limit itself is reached. Tag and branch `+N` indicators stay separate and each opens only its own hidden names as wrapped lines on hover and focus. Toolbar controls locate the current branch in history and return the graph to the top.
-
-Status-bar local branches keep their direct checkout behavior. A remote branch single-click opens/locates its commit in Git Graph without closing the picker; double-click confirms before checkout. Tag names work the same way in the Tags dialog: single-click locates the tagged commit and enables tag badges, while double-click confirms checkout. Navigation preserves unrelated filters and sort order. Full-SHA navigation adds that commit as a query root so current/branch scopes and tag-only commits can still be located. Changing remote/tag visibility retains the selected commit or HEAD through query refresh. Detached HEAD has no filter-row return button; Reset returns to the saved branch or Git's previous local checkout when no branch was saved in the current window.
-
-`gitUiLimits.json` owns normal/light caps: three pages, 200/100 commits, 5000/2000 refs with byte caps, 1MB/512KB output, four inline badges. Extra refs virtualize. Native streams NUL; ascending counts then reads a window. Metadata excludes commits; file offsets stay absolute. Selection owns one diff/blame. Graph tips omit incoming lines; roots omit outgoing lines. Working node shares HEAD's SVG lane; paged boundaries preserve continuation.
-
-Eight window/root/request jobs bound reads and reap groups/readers. Teardown/hiding/reclaim cancel/drop reads; focus reloads. Worktree `revisions` refresh working files and diffs; a separate history revision (`.git`, HEAD, branch or tracking changes) reloads commit pages. Background page reloads keep rendered rows and scroll instead of clearing first; an open diff tab is not required. Only open-project navigation survives; no history cache/index.
+Window/root/request jobs bound reads; teardown, hiding and reclaim cancel them. Worktree `revisions` refresh
+files and diffs; history revisions reload commit pages. Background reloads keep rows and scroll.
 
 ## History and recovery
 
-Click reads; double-click confirms local-branch checkout at that SHA (current preferred, otherwise selectable), or detached HEAD if none. Revalidate targets. Menu: merge/branch, full-info/message/SHA copies. Mutations use full SHA/fresh HEAD and serialize with index work; worktree locks preserve buffers/undo. Tag/soft/mixed reset allow dirty worktrees. Hard reset confirms tracked loss. Reset/rebase keep a Git recovery ref; failure refreshes conflicts/paused state.
+Click reads; double-click confirms local-branch checkout, current branch first, otherwise detached HEAD.
+Revalidate before mutation. Menus copy merge/branch, full info, message or SHA. Mutations use full SHA and
+fresh HEAD, serialize with index work and preserve buffers/undo. Tag, soft and mixed reset allow dirty
+worktrees; hard reset confirms tracked loss. Reset and rebase keep Git recovery refs.
 
-Interactive previews allow dirty worktrees; execution preflights. Original SHA/parents validate plans. Dedicated row checkboxes select commits; Ctrl/Command toggles and Shift ranges also work. Squashing a contiguous linear selection keeps its first commit and squashes the remaining selected commits into it. Moves stay in linear segments; helper checks actual merge-control segments. Todo subjects stay Git-generated. Rebase-merges preserves structure; merge entries allow edit/reword. Invalid moves fail. Reword loads bounded complete bodies/footers; squash keeps Git's combined message. Continue reuses editor; finish/abort removes plan/marker. Escape closes message editor first. Rebase column headings stay on one line.
+Interactive previews allow dirty worktrees; execution preflights them. Row checkboxes, Ctrl/Command toggles
+and Shift ranges select commits. Squash keeps the first selected commit; moves stay within linear segments.
+Rebase-merges preserves structure and allows edit/reword. Reword loads bounded messages; squash uses Git's
+combined message. Continue reuses the editor; finish or abort removes plan/marker state.
 
-Toolbar/actions/tags/stash previews and repository boundaries: [Git tools](./git-tools.md). Git Graph More contains remote/settings/folder/terminal actions and pins the GitGT full-client link below them; the destructive return action is available only from the toolbar Reset button.
-Push selects remote/branches/destinations/tracking/tags/leased force; drafts seed with the resolved remote,
-and switching remote keeps selections plus edited destinations/tracking while untouched rows recompute.
-Branch has create/delete tabs without specified-commit controls. Snapshot reads bound refs; lists virtualize. Batch deletion preflights all refs
-and reports partial completion. Push pins sources and updates selected refs atomically. Remote/settings live in More. More opens real gitdir and native terminal (Windows prefers Git Bash). Its final section links to the full GitGT client. Git settings include an About tab describing Tide's streamlined Git tools and linking to the same HTTPS destination through the trusted browser opener. Toolbar Reset aborts an active Git operation, discards staged and tracked worktree changes after confirmation, and returns to the operation's original branch, a valid saved branch, the current branch or Git's previous local checkout in that order; a stale saved branch is skipped. It fingerprints the confirmed state and protects untracked collisions. Rebase uses original head-name; Git abort failure stops recovery. Otherwise graph retains pre-action branch.
+Toolbar/actions/tags/stash previews: [git-tools.md](./git-tools.md). Graph More contains remote/settings/
+folder/terminal actions and the GitGT link; destructive Reset stays on the toolbar. Push, branch deletion and
+batch operations preflight refs and report partial completion. Reset aborts an active operation, discards
+staged and tracked worktree changes after confirmation, then returns through the saved recovery order while
+protecting untracked collisions.
 
 ## Lines and blame
 
-Ctrl/Command toggle changed rows; Shift ranges skip unchanged rows and allow additive selection. Split/unified share selection and the shared diff tints (`bg-diff-add` / `bg-diff-del`), so previews match the DiffView pane. Worktree stage/discard; index unstage/discard. Rust re-reads patches; rejects stale/binary/truncated/conflict/symlink targets. Discard confirms. Index/worktree preflight separately; staged discard preserves unrelated unstaged edits, rejects overlap and rolls back index if worktree apply fails. Split/unified and blame pin their line-number/prefix column on the inline axis; horizontal overflow moves only code, and blame pins identity with the number so the two cannot slide over each other.
+Ctrl/Command toggles changed rows; Shift ranges skip unchanged rows and support additive selection. Split and
+unified share selection and diff tints. Worktree operations stage/discard; index operations unstage/discard.
+Rust re-reads patches and rejects stale, binary, truncated, conflict or symlink targets. Index and worktree
+preflight separately; staged discard preserves unrelated unstaged edits and rolls back the index if apply
+fails. Line numbers and blame prefixes pin on the inline axis.
 
-Blame virtualizes editor-font text separately from UI metadata. Unborn/untracked rows are uncommitted; deleted historical files use parent. Attribution jumps to graph. 160px identity cells ellipsize; hover shows identity/SHA/subject.
+Blame virtualizes text separately from metadata. Unborn/untracked rows are uncommitted; deleted historical
+files use the parent. Attribution jumps to the graph; hover shows identity, SHA and subject. Editor scheduling
+belongs to [editor.md](./editor.md).
 
 ## Controls and global environment
 
-Picker/ContextMenu, SettingsControls and staging Checkbox are shared. Selected menus use solid accent; long lists virtualize. Menus remain in modal scope; Escape closes them first/restores focus. Capture-phase outside clicks dismiss even inside modals that stop bubbling; triggers toggle their own menu. A menu footer stays below the scrollable item list. Settings: viewport-clamped 760×680, stable tabs/scrolling. Global config writes changed keys only; preserves unset/includes. System long-path scope is explicit; errors use copyable dialog. Disabling HTTPS/NTFS, shell aliases and plaintext store require consequence confirmation. `gitPreferenceDefaults.json` retains project defaults.
+Shared Picker/ContextMenu, SettingsControls, checkboxes. Menus stay in modal scope; Escape closes first.
+Global config writes changed keys only and preserves unset values/includes. HTTPS/NTFS, alias and
+plaintext-store downgrades require confirmation. `gitPreferenceDefaults.json` retains project defaults.
 
-Identity/HTTP accounts/remotes/SSH are separate. Authentication/SSH are global. Helpers own secrets; Tide's bounded independent `git_http_accounts.json` remembers URL/user only. Discovery: bounded standard store files and known/open-project hosts via effective global/system/built-in helpers (including Apple Git's unknown-scope osxkeychain), excluding local/worktree helpers. Non-enumerable helpers need explicit host lookup; never import another app's credentials. `gitCredentialDiscovery.json` owns limits. Saved/missing/unreadable differ; old secrets never refill, draft visibility covers new input. Connection tests use helper-free temporary askpass for drafts and never save. 
+Identity, HTTP accounts, remotes and SSH are separate; authentication and SSH are global. Helpers own secrets;
+Tide's `git_http_accounts.json` stores URL/user only. Discovery reads bounded standard stores and known/open
+project hosts, never another app's credentials. Saved, missing and unreadable states differ; old secrets never
+refill. Connection tests use helper-free temporary askpass and never save.
 
-SSH paths use global core.sshCommand; quote/validate metadata, preserve other keys. Confirm custom-command replacement; show environment override. Aliases/agent fingerprints are read-only; never read private keys. Global submodule.recurse controls recursive actions; tide.checkSubmodules checks dirty/uninitialized modules before commit and sets push.recurseSubmodules=check for normal/force push. Explicit project overrides follow Git.
+SSH uses global `core.sshCommand`; preserve other keys and confirm custom-command replacement. Aliases and
+agent fingerprints are read-only; never read private keys. `submodule.recurse` controls recursive actions;
+`tide.checkSubmodules` checks dirty/uninitialized modules and sets `push.recurseSubmodules=check`.
 
-Git menu before Help targets focused window; continue/skip/abort/conflicts follow operation state. It contains graph, network, stash, in-progress operation, conflict and settings actions; diagnostic repair and branch-tip recovery are not menu entries. Lock diagnosis reads known locks; confirmed cleanup re-scans fingerprints, rejects symlinks and protects recent/open locks. Failures use bounded copyable secret-redacted dialog; background fetch stays silent. Guards: [checks.md](./checks.md).
+The Git menu targets the focused window and exposes graph, network, stash, operation, conflict and settings
+actions. Lock cleanup re-scans fingerprints, rejects symlinks and protects recent/open locks. Errors are
+copyable and secret-redacted; background fetch stays silent.

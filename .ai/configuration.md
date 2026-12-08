@@ -17,35 +17,31 @@ keywords:
 ---
 # Configuration transfer and backups
 
-`configBackup.ts` owns document envelopes and scheduling; `commands/config.rs` owns dialogs, bounded
-reads and atomic export/recovery writes. Settings defaults, migration and cross-window keys:
-[settings.md](./settings.md). `ConfigSettings` reuses `SettingsControls` cards, rows and toggles, and its
-transfer card names the persisted `settings.json` next to import/export.
+`configBackup.ts` owns envelopes and scheduling; `commands/config.rs` owns dialogs, bounded reads and atomic
+export/recovery writes. Settings: [settings.md](./settings.md). `ConfigSettings` reuses SettingsControls and
+names the persisted `settings.json` beside import/export.
 
 ## Compatibility and writes
 
-- Export all persisted preferences/shortcuts/shell choices via `exportSettings`, never spread the store's
-  runtime methods or palette. Sessions, chat history and provider records keep separate storage.
-- Accept plain settings and versioned `tide-config` JSON objects. Preserve future fields, schema and envelope
-  metadata; known missing/invalid fields use defaults. Migration only appends. New preferences must update
-  TypeScript/Rust defaults and `SHARED_KEYS` together; backup sync and automatic save default off.
+- Export persisted preferences, shortcuts and shell choices through `exportSettings`, never runtime methods or
+  palettes. Sessions, chat history and provider records stay separate.
+- Accept plain settings and versioned `tide-config` envelopes. Preserve future fields, schema and envelope
+  metadata; known missing/invalid fields use defaults. Migrations only append.
 - Import writes `settings.before-import.json` before changing settings, then applies and awaits the save
-  chain. A failed recovery write leaves settings untouched. Unknown imported methods never hydrate into stores.
-- Native local/HTTP(S) reads and exports are bounded by `MAX_CONFIG_BYTES` in `commands/config.rs`; URLs reject
-  embedded credentials and reads reject HTML/arrays. Export names are contained single components. Automatic
-  writes use the persisted chosen folder; `paths::write_atomic` owns replacement.
+  chain. A failed recovery write leaves settings untouched. Unknown imported methods never hydrate stores.
+- Local/HTTP(S) reads and exports are bounded by `MAX_CONFIG_BYTES`; URLs reject credentials and HTML/array
+  bodies. Export names are contained single components. Automatic writes use the chosen folder and
+  `paths::write_atomic`.
 
 ## Scheduling
 
 - Only `IS_PRIMARY_WINDOW` starts the scheduler. Recheck loaded/enabled/folder settings before writes,
   serialize backups and catch missed intervals on launch; unsubscribe and clear timers on teardown.
-- Daily/three-day/weekly intervals use calendar days; monthly clamps to month-end. Dated names use UTC
-  timestamps; overwrite uses one stable name. Advance the timestamp only after a successful write, and
-  ignore completion after destination/switch changes. Failures retry with bounded delay.
-- `migrateSettings` rejects backup timestamps outside JavaScript Date's range; keep this guard when adding
-  sync sources. Format version, application version and settings schema are independent values.
-- Future synchronization must retain these compatibility, ownership and recovery contracts; adding a URL
-  source does not authorize background network sync.
+- Daily/three-day/weekly use calendar days; monthly clamps to month-end. Dated names use UTC; overwrite uses
+  one stable name. Advance the timestamp only after success, and ignore completion after destination changes.
+  Failures retry with bounded delay.
+- `migrateSettings` rejects backup timestamps outside JavaScript Date's range. Format version, app version and
+  settings schema are independent. Future synchronization must retain these ownership and recovery contracts;
+  adding a URL source does not authorize background network sync.
 
-Tests: `configBackup.test.ts` covers envelopes/calendar/retries; `settings.test.ts` covers recovery,
-unknown-field retention and numeric fallback. Gate: [checks.md](./checks.md).
+Tests: [checks.md](./checks.md).

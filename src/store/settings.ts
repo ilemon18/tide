@@ -38,7 +38,7 @@ import previewLimits from '../lib/gitPreviewLimits.json'
 import { normalizeGitPreview } from '../lib/gitPreview'
 import { applyMemoryProfileChange, setMemoryProfile, setGitPreviewLimits } from '../lib/memoryBudget'
 
-export const SETTINGS_SCHEMA_VERSION = 27
+export const SETTINGS_SCHEMA_VERSION = 28
 export const AGENT_COMPOSER_MIN_HEIGHT = 90
 export const AGENT_COMPOSER_MAX_HEIGHT = 480
 
@@ -82,7 +82,7 @@ export const DEFAULT_SETTINGS: Settings = {
   formatTool: 'auto',
   showHidden: true,
   compactFolders: true,
-  inlineBlame: false,
+  inlineBlame: true,
   terminalWebgl: false,
   lightweightMode: false,
   autoUpdate: false,
@@ -395,7 +395,9 @@ export function migrateSettings(raw: Settings): Settings {
   next.gitDiffPreviewBytes = preview.bytes; next.gitDiffPreviewLines = preview.lines
 if (next.gitGraphScope !== 'all' && next.gitGraphScope !== 'current') next.gitGraphScope = DEFAULT_SETTINGS.gitGraphScope
   // v23 -> v24 adds saved custom providers; v25 -> v26 adds the agent browser window (off by default);
-  // v26 -> v27 adds the favorite-files status-bar entry (on by default).
+  // v26 -> v27 adds the favorite-files status-bar entry (on by default); v27 -> v28 turns inline Git
+  // blame on for new installs. Every config since the first schema carries `inlineBlame`, so existing
+  // users keep their saved choice (including off) and only a config without the field takes the default.
   // The list is user data, so normalize rather than trust
   // it: bound the count, drop unknown CLIs and keep only absolute http(s) base URLs.
   next.customProviders = normalizeCustomProviders(raw.customProviders)

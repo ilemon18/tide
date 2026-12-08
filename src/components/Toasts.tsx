@@ -33,7 +33,6 @@ export function Toasts() {
             onMouseEnter={() => pause(toast.id)}
             onMouseLeave={() => resume(toast.id)}
             className="pointer-events-auto flex w-[min(380px,100%)] cursor-pointer items-start gap-2 rounded-popup border border-line-soft bg-panel px-3 py-2 text-sm text-fg shadow-popup"
-            data-tip={t('toast.dismissTip')}
           >
             <Icon
               name={icon}
@@ -44,6 +43,18 @@ export function Toasts() {
             <div className="min-w-0 flex-1 whitespace-pre-wrap break-words [overflow-wrap:anywhere]">
               {toast.text}
             </div>
+            <button
+              type="button"
+              aria-label={t('toast.dismissTip')}
+              data-tip={t('toast.dismissTip')}
+              onClick={(e) => {
+                e.stopPropagation()
+                dismiss(toast.id)
+              }}
+              className="mt-[1px] flex h-4 w-4 shrink-0 items-center justify-center rounded-[3px] text-muted/70 transition-colors duration-fast hover:bg-hover hover:text-fg"
+            >
+              <Icon name="close" size={12} />
+            </button>
           </div>
         )
       })}

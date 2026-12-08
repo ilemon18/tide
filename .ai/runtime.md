@@ -56,97 +56,69 @@ keywords:
 
 ## Ownership
 
-App owns hydration/windows; `memoryBudget.ts` owns memory limits. Settings: [settings.md](./settings.md);
+App owns hydration and windows; `memoryBudget.ts` owns memory limits. Settings: [settings.md](./settings.md);
 themes: [themes.md](./themes.md); updates: [updates.md](./updates.md).
 
 ## Windows and startup
 
-- On Windows, every window passes one identical `additionalBrowserArgs` string (`tauri.conf.json`,
-  `create_window`, browser window) to disable WebView2's occlusion render pause and background timer
-  throttling; the shared data directory rejects mismatches.
-- Dev and debug bundles use `tauri.dev.conf.json` (`Tide Dev` / `com.aitify.tide.dev`) for separate identity/app-data; releases use `tauri.conf.json`.
-- Welcome orders Open file/folder; grants release on Destroyed. Recents exclude open roots;
-  `RECENT_PROJECT_LIMIT` caps 12; `.welcome-project-grid` adapts 2/3/4 columns by pane width. Current status
-  shares the heading; `openWorkspace` owns dirty consent/other-window focus; menus: new-window/remove.
-- Favorite files are a global `session.json` list guarded by `SESSION_LOCK` across windows;
-  `favoriteFilesVisible` only hides the status-bar entry. Welcome shows eight cards; the list loads on open
-  (`Mod+E`). Removal never touches disk; deletion confirms on a saved regular file; reveal verifies the
-  canonical path without switching workspaces.
+- Every Windows window passes one identical `additionalBrowserArgs` string to disable WebView2 render pause and
+  timer throttling; the shared data directory rejects mismatches. Dev/debug bundles use
+  `tauri.dev.conf.json`; releases use `tauri.conf.json`.
+- Welcome orders Open file/folder; recents exclude open roots and are capped by `RECENT_PROJECT_LIMIT`.
+  `openWorkspace` owns dirty consent and other-window focus. Favorite files are a global locked session list;
+  `favoriteFilesVisible` only hides the status-bar entry. Removal never touches disk.
 - Explorer/Search always show; hidden views retain commands. Disabling the current view opens Explorer;
-  `tasksEnabled` controls Tasks. Toasts cap at three cards; their text column wraps long unbroken paths
-  so a toast never widens the shell.
-- Git, Structure and Tasks panels load their UI chunks only when selected; the Git background/menu
-  controllers remain app-level for configured fetch and global command handling. The shared Git store stays
-  available to editor diff, blame and conflicts. Agent chat UI mounts only for the active chat,
-  while the app-level event bridge and saved session store continue handling background turns.
-- Mod+Shift+A opens Agent from any surface; Mod+A stays native and dialogs/overlays block app shortcuts.
-- `useUi.page` keeps workspace mounted/inert behind history. Workspace edit/tab/terminal/context commands
-  are unavailable there; Find targets history; hidden Agent handlers consume no input ([agent-storage.md](./agent-storage.md)).
+  `tasksEnabled` controls Tasks. Toasts cap at three cards; long unbroken paths wrap so a toast never widens
+  the shell, and each card has its own close button so one message dismisses without the others.
+- Git, Structure and Tasks UI chunks load only when selected; Git background/menu controllers remain app-level.
+  Agent chat UI mounts only for the active chat.
+- Mod+Shift+A opens Agent from any surface; Mod+A stays native. History keeps the workspace mounted but inert.
 - One window per project; `IS_PRIMARY_WINDOW` persists editor/chat state. Restore the last focused layout;
-  blank windows never overwrite it. Focus refreshes Git; after a background gap it also reconciles open tabs
-  and the tree.
-- OS "Open with Tide" launches pass one exact file path. A second launch queues the path for the focused
-  window and signals its frontend; the frontend drains after startup so file opens are not lost before its
-  event listener mounts. macOS Finder file associations arrive as `RunEvent::Opened` URLs and use the same
-  queue as CLI and second-instance launches. The per-window queue is deduplicated, capped at 32 paths, cleared on
-  window close.
+  blank windows never overwrite it. Focus refreshes Git; after a background gap it reconciles tabs and tree.
+- OS file launches use one exact path. A second launch queues it for the focused window; macOS Finder URLs use
+  the same queue. The queue deduplicates, caps at 32 paths and clears on close.
 - Status-bar branch/Pull/Fetch/Git Graph follow the active repository and stay available with Source Control
-  hidden. Checkout keeps switching state until status refreshes; release busy once so a later Git op
-  keeps its lock.
-- Welcome shortcut cards use 2/3 pane columns with keys stacked under labels; Pull uses `arrow-down`;
-  non-text tabs omit language; favorites
-  has no visible title. macOS drags from the native `data-tauri-drag-region="deep"` title bar, so
-  AppKit owns the frame with no JS position/scale writes; needs `core:window:allow-start-dragging`.
-- Unsaved drafts use a three-way dialog: Save runs the registered file/diff savers, Don't Save discards,
-  Cancel leaves the tabs open. A failed save never closes the tab.
-- macOS hides on close: Rust flushes settings/session, then destroys; `app:hidden` releases memory and
-  `Destroyed` reaps PTYs/grants. Window commands need `core:window:allow-*` in
-  `src-tauri/capabilities/default.json`.
-- The agent browser window (`browser-*`) skips project flush/hide and PTY/grant reaping; blank-window,
-  cycling, second-launch and Dock-reopen rules exclude it ([browser.md](./browser.md)).
+  hidden. Checkout keeps switching state until status refreshes.
+- Welcome cards stack keys under labels; non-text tabs omit language; favorites has no visible title. macOS
+  drags from the native deep title-bar region; AppKit owns the frame, and window commands need
+  `core:window:allow-*` capabilities.
+- Unsaved drafts use Save/Don't Save/Cancel; a failed save never closes the tab. macOS hides on close after
+  flushing settings/session; `app:hidden` releases memory and Destroyed reaps PTYs/grants. The agent browser
+  skips project flush and PTY/grant reaping ([browser.md](./browser.md)).
 
 ## Keyboard shortcuts
 
-- `commandRegistry` owns defaults/scopes, `commandRuntime` callbacks. The resolver handles platform overrides/
-  conflicts; app capture precedes CodeMirror/xterm; settings/palette/tooltips share it.
-- Managed strokes have one owner; expand Mod before comparison. Close commands are
-  unavailable while a target includes a running Agent chat. Native editing and terminal input stay local.
-- Recording/reset transfers strokes atomically; global reset confirms. Escape cancels; modifiers/repeats/IME
-  never save. Typing/clipboard/undo keys are reserved; explicit Save commits.
-- v14 `shortcutOverrides` defaults to `{}`; absent means default, `[]` unbinds. Normalize damaged entries
-  without resetting other settings, keep unknown ids but never execute them, and share across windows.
-- `ShortcutSettings`: searchable, read-only Alt gesture help in six locales.
-- `tree.open` (Mod+Enter) opens the focused tree selection and, like close/delete, ignores key repeat;
-  `context.openOrLatest` only drives the Agent chat's jump-to-latest. Paging: [file-tree.md](./file-tree.md).
-- Quick Open defaults to Mod+P / Ctrl+G / Mod+G; line jumps use the same picker (`:line`), no default binding.
-- Favorite files use the configurable `view.favoriteFiles` command, default `Mod+E` (Ctrl+E on Windows/Linux).
+- `commandRegistry` owns defaults/scopes and `commandRuntime` callbacks. The resolver handles platform
+  overrides and conflicts; app capture precedes CodeMirror/xterm.
+- Managed strokes have one owner; expand Mod before comparison. Close commands are unavailable when a target
+  includes a running Agent chat. Native editing and terminal input stay local.
+- Recording/reset transfers strokes atomically; global reset confirms. Escape cancels; modifiers, repeats and
+  IME never save. Typing, clipboard and undo keys are reserved; explicit Save commits.
+- `shortcutOverrides` defaults to `{}`; absent means default and `[]` unbinds. Normalize damaged entries and
+  keep unknown ids without executing them across windows.
+- `tree.open` opens the focused tree selection and ignores repeat; Quick Open defaults to
+  Mod+P/Ctrl+G/Mod+G; line jumps use `:line`. Favorite files use `view.favoriteFiles`, default Mod+E.
 
 ## Memory budget
 
-- Query `memoryBudget` at use time; never copy ceilings. Evict inactive states (keep active/dirty) and
-  release editor/search/quick-open and Git graph caches on `app:hidden`. Lightweight disables `smartCompletion`; reclaim
-  clears its completion cache via `clearCompletionCache`.
-- StatusBar samples the host process resident set on foreground entry and every 30 seconds while visible
-  and focused; it removes the timer in the background and samples again on return. Linux reads `VmRSS`,
-  macOS reads Mach task info and Windows reads the process working set. `memoryDisplay.ts` owns this lifecycle,
-  the interval and MB rounding; unavailable samples hide the indicator without a monitor dependency.
-  The single inline value uses a transform-only CSS heartbeat with no JS timer or explicit `will-change`; disable
-  motion when the OS requests reduced motion.
+- Query `memoryBudget` at use time; never copy ceilings. Evict inactive states, keep active/dirty, and release
+  editor/search/quick-open/Git graph caches on `app:hidden`. Lightweight disables smart completion; reclaim
+  clears its cache.
+- StatusBar samples process memory on foreground entry and periodically while visible/focused, removing the
+  timer in the background. The platform reader and rounding belong to `memoryDisplay.ts`; unavailable samples
+  hide the indicator. The heartbeat is transform-only and respects reduced motion.
 
 ## Cursors and configuration
 
-- Configuration export precedes About; backup sync defaults off. Transfer/recovery and the primary-window
-  scheduler are owned by [configuration.md](./configuration.md).
-- `index.css`: actions=pointer, text=text, unavailable=not-allowed with hints, busy=wait, drag=grabbing.
-  `window_cursor.rs` uses ivar-free cursor subclasses, preserving native actions/layout without retained
-  windows/timers. Tests guard instance size/reuse.
-  Caption: original Y, X minus 4px; no native layout overrides.
-- The global webview context-menu suppressor keeps app context menus on non-input surfaces while leaving
-  enabled text inputs and textareas to the platform editing menu (paste/copy/cut/select-all).
+- Configuration export precedes About; backup sync defaults off. Transfer: [configuration.md](./configuration.md).
+- Cursors: pointer, text, not-allowed with hints, wait while busy, grabbing while dragging. Native cursor
+  subclasses preserve platform behavior without retained windows/timers. Caption geometry stays owned by
+  `window_cursor.rs`. The context-menu suppressor keeps app menus on non-input surfaces while leaving enabled
+  text inputs to platform editing menus.
 
-Git author avatars permit only https://www.gravatar.com in CSP img-src; script/connect rules remain unchanged. Only the selected detail mounts an image.
+Git author avatars allow only `https://www.gravatar.com` in CSP image sources; other CSP rules stay unchanged.
 
 ## Change map
 
-Synchronize window lifecycle, hydration and memory limits; settings and themes have their own change maps.
+Synchronize window lifecycle, hydration and memory limits; settings and themes own their change maps.
 Gate: [checks.md](./checks.md).
