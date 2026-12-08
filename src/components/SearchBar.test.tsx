@@ -7,13 +7,14 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 vi.mock('../i18n', () => ({ useT: () => (key: string) => key }))
 vi.mock('./Icon', () => ({ Icon: () => null }))
 import { setEditorView, setFocusedGroup } from '../editor/viewRef'
+import { scrollSnapshotExtension } from '../editor/scrollMemory'
 import { SearchBar } from './SearchBar'
 
 const views: EditorView[] = []
 
 function createView(doc: string) {
   const view = new EditorView({
-    state: EditorState.create({ doc, extensions: [search()] }),
+    state: EditorState.create({ doc, extensions: [search(), scrollSnapshotExtension] }),
     parent: document.body,
   })
   views.push(view)
@@ -65,4 +66,20 @@ it('centers a confirmed match while the find box stays focused', () => {
     }),
   ).toBe(true)
   expect(document.activeElement).toBe(input)
+})
+
+it('snapshots the viewport before replace-all and replaces every match', () => {
+  const view = createView('foo\nbar\nfoo\nbaz\nfoo\n')
+  const snapshot = vi.spyOn(view, 'scrollSnapshot')
+  render(<SearchBar onClose={() => {}} focusSeq={0} />)
+
+  // Expand the replace row, then fill both boxes.
+  const expand = document.querySelector('[data-tip="findbar.expandReplace"]') as HTMLButtonElement
+  fireEvent.click(expand)
+  fireEvent.change(screen.getByPlaceholderText('findbar.placeholder'), { target: { value: 'foo' } })
+  fireEvent.change(screen.getByPlaceholderText('findbar.replacePlaceholder'), { target: { value: 'bar' } })
+  fireEvent.click(screen.getByText('search.replaceAll'))
+
+  expect(snapshot).toHaveBeenCalledTimes(1)
+  expect(view.state.doc.toString()).toBe('bar\nbar\nbar\nbaz\nbar\n')
 })

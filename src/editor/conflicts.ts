@@ -9,6 +9,7 @@ import {
 } from '@codemirror/view'
 import { currentLocale, t } from '../i18n'
 import { hasLocaleEffect, localeEffect, watchLocale } from './locale'
+import { withPreservedScroll } from './scrollMemory'
 
 /**
  * In-place fix for Git conflict markers (VSCode style): the three sections are tinted and the block end gets
@@ -500,24 +501,17 @@ export function conflictReplacement(
   return { from: block.from, to, insert }
 }
 
-/** Apply a conflict edit without moving the reader: accept actions must leave the scrollbar where it was. */
+/**
+ * Apply a conflict edit without moving the reader: a scroll snapshot maps the visible line, within-line offset
+ * and scrollLeft through the change, so accepting a block keeps the same row on screen even when it shrinks.
+ */
 function keepScroll(view: EditorView, changes: Parameters<EditorView['dispatch']>[0]['changes'], anchor: number) {
-  const top = view.scrollDOM.scrollTop
-  const left = view.scrollDOM.scrollLeft
-  view.dispatch({
-    changes,
-    selection: { anchor },
-    userEvent: 'input.conflict',
-  })
-  // The write happens after CodeMirror has measured the new document, so a shrink cannot pull the
-  // viewport back to the top before this runs.
-  view.requestMeasure({
-    read: () => ({ top, left }),
-    write: (value, target) => {
-      if (!target.dom.isConnected) return
-      target.scrollDOM.scrollTop = value.top
-      target.scrollDOM.scrollLeft = value.left
-    },
+  withPreservedScroll(view, () => {
+    view.dispatch({
+      changes,
+      selection: { anchor },
+      userEvent: 'input.conflict',
+    })
   })
 }
 

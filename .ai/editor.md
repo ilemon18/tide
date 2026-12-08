@@ -90,6 +90,21 @@ excludes it.
   full-tier states with bounded viewport work and a Compartment toggle. Git worktree locks use
   `gitEditCompartment`, reapplied after swaps and released on failure.
 
+## Scroll position
+
+- Viewport memory is a visible-line anchor (1-based line + within-line offset) plus horizontal offset; raw pixels
+  are only the fallback for an unmeasured view. Batch edits, whole-document replacements, disk reloads and tab
+  switches keep that anchor, so a change above the viewport or a line-height change no longer pulls the reader
+  to the top. The thumb ratio necessarily moves when total height changes; the same visible row is what stays.
+- Whole-document replacements (format-on-save, save-time whitespace tidying, formatter output) map the selection
+  by line/column first, preserving the caret and every multi-cursor. A mounted view scrolls back to the target
+  line and restores `scrollLeft`; an unmounted tab rebuilds with the mapped selection and restores on remount.
+- The find bar's replace-all wraps `@codemirror/search`'s `replaceAll` in a CodeMirror scroll snapshot mapped
+  through the transaction's changes. Replace-next still scrolls to the next match (intended).
+- A restored session / LRU rebuild with a saved caret but no scroll memory opens on that caret line, not line 1.
+  Background disk reloads rebuild the state with the tab store's saved caret, so a text file reloads where the
+  reader left it.
+
 ## Completion and formatting
 
 - Full-tier JS/TS/TSX, Python, Rust, Go, Java and C/C++ use `smartComplete` unless lightweight; other modes use

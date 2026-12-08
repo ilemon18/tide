@@ -21,6 +21,8 @@ vi.mock('../editor/stateCache', () => ({
 vi.mock('../editor/viewRef', () => ({ getEditorView: () => null }))
 vi.mock('../editor/mirror', () => ({ createMirrorState: vi.fn(), forwardDocChange: vi.fn() }))
 vi.mock('../editor/scrollMemory', () => ({
+  captureScrollSpot: vi.fn(() => ({ top: 0, left: 0 })),
+  restoreScrollSpot: vi.fn(),
   dropScrollRatio: vi.fn(), forgetScrollForTab: vi.fn(), handOffScrollRatio: vi.fn(), rekeyScroll: vi.fn(),
 }))
 vi.mock('../editor/conflicts', () => ({ conflictField: {}, looksLikeConflict: () => false }))
@@ -349,7 +351,29 @@ describe('external files', () => {
 
 
 describe('manual formatting', () => {
-  const stateWith = (text: string) => ({ doc: { toString: () => text, length: text.length }, update: () => ({ state: null }) }) as never
+  const stateWith = (text: string) => {
+    const lines = text.split('\n')
+    const doc = {
+      toString: () => text,
+      length: text.length,
+      lines: lines.length,
+      lineAt(pos: number) {
+        let from = 0
+        for (let i = 0; i < lines.length; i += 1) {
+          const to = from + lines[i].length
+          if (pos <= to || i === lines.length - 1) return { from, to, number: i + 1 }
+          from = to + 1
+        }
+        return { from: 0, to: 0, number: 1 }
+      },
+    }
+    const cursor = { anchor: 0, head: 0 }
+    return {
+      doc,
+      selection: { ranges: [cursor], mainIndex: 0, main: cursor },
+      update: () => ({ state: null }),
+    } as never
+  }
   beforeEach(() => {
     vi.useFakeTimers({ toFake: ['Date'] })
     vi.setSystemTime(new Date('2030-01-01T00:00:00Z'))
@@ -615,6 +639,34 @@ it('clears the external-change marker when reloading from disk', async () => {
 
   await useTabs.getState().reload('/repo', 'dirty.ts')
   expect(useTabs.getState().tabs[0]).toMatchObject({ dirty: false, diskChanged: false, mtime: 20, size: 4 })
+})
+
+it('reloads a tab with its remembered cursor so a background state does not snap to line 1', async () => {
+  const id = fileTabId('/repo', 'cursor.ts')
+  const file: Tab = { ...tab(id), id, rel: 'cursor.ts', dirty: false, mtime: 10, size: 3 }
+  useTabs.setState({
+    tabs: [file], groups: [{ id: 'primary', order: [id], activeId: id }], activeId: id, activeGroupId: 'primary',
+    cursors: { [id]: { line: 40, col: 7 } },
+  })
+  vi.mocked(api.readFile).mockResolvedValue({ content: 'disk', size: 4, mtime: 20, binary: false })
+  vi.mocked(createFileState).mockResolvedValue({} as never)
+
+  await useTabs.getState().reload('/repo', 'cursor.ts')
+  expect(createFileState).toHaveBeenCalledWith(expect.objectContaining({ cursor: { line: 40, col: 7 } }))
+})
+
+it('keeps the current position on a manual reload instead of jumping to line 1', async () => {
+  const id = fileTabId('/repo', 'manual.ts')
+  const file: Tab = { ...tab(id), id, rel: 'manual.ts', dirty: false, mtime: 10, size: 3 }
+  useTabs.setState({
+    tabs: [file], groups: [{ id: 'primary', order: [id], activeId: id }], activeId: id, activeGroupId: 'primary',
+    reveal: null,
+  })
+  vi.mocked(api.readFile).mockResolvedValue({ content: 'disk', size: 4, mtime: 20, binary: false })
+  vi.mocked(createFileState).mockResolvedValue({} as never)
+
+  await useTabs.getState().reload('/repo', 'manual.ts')
+  expect(useTabs.getState().reveal).toBeNull()
 })
 
 it('marks dirty tabs during a watcher refresh and reports the conflict once', async () => {

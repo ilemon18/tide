@@ -31,6 +31,7 @@ import { altSelection } from './altSelection'
 import { foldingExtension } from './folding'
 import { indentGuides } from './indentGuides'
 import { rainbowBracketsForTier } from './rainbowBrackets'
+import { scrollSnapshotExtension } from './scrollMemory'
 import type { DocTier } from './largeFile'
 import { t } from '../i18n'
 
@@ -96,6 +97,9 @@ export function buildBaseExtensions(opts: BaseOptions): Extension[] {
     highlightActiveLine(),
     highlightSelectionMatches(),
     rainbowBracketsForTier(opts.tier),
+    // Armed per command: maps a scroll snapshot through the command's changes (see scrollMemory.ts). No-op
+    // until a command calls withPreservedScroll.
+    scrollSnapshotExtension,
     // searchKeymap is deliberately omitted: the custom VSCode-style bar owns ⌘F,
     // but search() still provides the query state and match highlighting.
     keymap.of([

@@ -9,6 +9,7 @@ import {
 } from '@codemirror/search'
 import { EditorView } from '@codemirror/view'
 import { getEditorView } from '../editor/viewRef'
+import { withPreservedScroll } from '../editor/scrollMemory'
 import { Icon } from './Icon'
 import { useT } from '../i18n'
 
@@ -170,7 +171,10 @@ export function SearchBar({ onClose, focusSeq }: Props) {
     if (!view) return
     const q = buildQuery()
     view.dispatch({ effects: setSearchQuery.of(q) })
-    replaceAll(view)
+    // Replacing every match can span the current viewport and shift line heights: a full-document transaction
+    // would otherwise map CodeMirror's viewport anchor into the replaced range and jump to the top. Keep the
+    // visible line, its offset and the horizontal position instead. "Replace next" deliberately still scrolls.
+    withPreservedScroll(view, () => replaceAll(view))
     recount(q)
   }
 

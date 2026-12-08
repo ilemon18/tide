@@ -1,5 +1,5 @@
 import type { EditorState } from '@codemirror/state'
-import type { EditorView } from '@codemirror/view'
+import { EditorView } from '@codemirror/view'
 import { save as saveDialog } from '@tauri-apps/plugin-dialog'
 import { create } from 'zustand'
 import { api, errorText, type GitStatus, type SavedTab } from '../lib/ipc'
@@ -20,11 +20,14 @@ import { getEditorView } from '../editor/viewRef'
 import { createMirrorState, forwardDocChange } from '../editor/mirror'
 import { mirrorKey, tabIdOfStateKey } from '../editor/stateKeys'
 import {
+  captureScrollSpot,
   dropScrollRatio,
   forgetScrollForTab,
   handOffScrollRatio,
   rekeyScroll,
+  restoreScrollSpot,
 } from '../editor/scrollMemory'
+import { lineStartAt, mapSelectionByLine } from '../editor/docText'
 import { tierFor, type DocTier } from '../editor/largeFile'
 import { signals } from '../editor/signals'
 import { useSettings } from './settings'
@@ -198,10 +201,14 @@ function tabFileRel(tab: Tab) {
   return tab.external ? tab.name : tab.rel
 }
 
-/** Swap a view to a new state while keeping its caret and scroll position */
+/**
+ * Swap a view to a new state while keeping its caret and scroll position. The viewport is remembered as a
+ * visible-line anchor (not just a pixel offset) so a reload whose line count or heights changed still lands on
+ * the same line.
+ */
 function swapViewState(view: EditorView, state: EditorState) {
-  // A background reload (branch switch / external change) must not throw the reader back to the top
-  const top = view.scrollDOM.scrollTop
+  // Capture before setState: after the swap the old document is gone, so its top line cannot be recovered.
+  const spot = captureScrollSpot(view)
   // A new state puts the caret at the start: map the old line/col back,
   // else a reload after auto-save makes the caret jump back while typing
   const head = view.state.selection.main.head
@@ -214,12 +221,7 @@ function swapViewState(view: EditorView, state: EditorState) {
   reconfigureTheme(view)
   // Set the caret via dispatch: that runs updateListener, so the cached state picks up the caret
   view.dispatch({ selection: { anchor } })
-  view.requestMeasure({
-    read: () => top,
-    write: (value, v) => {
-      v.scrollDOM.scrollTop = value
-    },
-  })
+  restoreScrollSpot(view, spot, view.state)
 }
 
 /** Swap the state now if the tab is mounted, without waiting for a React effect (and no focus grab). Both views swap after a split. */
@@ -255,20 +257,35 @@ export function editorStateKey(tabId: string, groupId: TabGroupId, groups: TabGr
 }
 
 /**
- * Write tidied text back to the buffer. A mounted view gets a transaction (undo history and caret mapping
- * work); an unmounted one (background save) just replaces the cached EditorState.
+ * Write whole-document text back to the buffer (formatting, save-time whitespace tidying). A full replacement
+ * would otherwise map the caret and the viewport anchor into the deleted range, jumping to the top. Map the
+ * selection line/column first so the caret keeps its place, and scroll back to the same visible line.
+ *
+ * A mounted view gets a transaction (undo history and caret mapping work); an unmounted one (background save)
+ * replaces the cached EditorState, and each pane restores its viewport from the line anchor on remount.
  */
 function replaceDocText(id: string, next: string) {
   const state = getEditorState(id)
   if (!state || state.doc.toString() === next) return
   const changes = { from: 0, to: state.doc.length, insert: next }
+  const selection = mapSelectionByLine(state, next)
   const view = getEditorView()
   if (view && view.state === state) {
-    view.dispatch({ changes })
+    const spot = captureScrollSpot(view)
+    const targetLine = Math.min(Math.max(1, spot.line ?? 1), state.doc.lines)
+    const lineStart = lineStartAt(next, targetLine)
+    view.dispatch({
+      changes,
+      selection,
+      // Anchor the scroll target at the target line so CodeMirror never maps the old viewport into the
+      // replaced range; restoreScrollSpot then refines the within-line offset and horizontal position.
+      effects: EditorView.scrollIntoView(lineStart, { y: 'start' }),
+    })
+    restoreScrollSpot(view, spot, view.state)
     return
   }
   // Background or mirrored tab: replace the cached state, then remount each pane on the new one
-  const nextState = state.update({ changes }).state
+  const nextState = state.update({ changes, selection }).state
   cacheEditorState(id, nextState)
   applyActiveState(id, nextState)
 }
@@ -1588,6 +1605,9 @@ export const useTabs = create<TabsStore>((set, get) => ({
         useTabs: meta.useTabs,
         wordWrap: tab.wordWrap ?? settings.wordWrap,
         inlineBlame: settings.inlineBlame,
+        // A background reload never mounts the view, so the rebuilt state must carry the remembered caret
+        // itself or the tab snaps back to line 1 before it is next opened.
+        cursor: get().cursors[id],
       })
       applyActiveState(id, state)
       set({
@@ -1608,9 +1628,7 @@ export const useTabs = create<TabsStore>((set, get) => ({
         ),
         stateEpoch: get().stateEpoch + 1,
       })
-      if (!options?.silent) {
-        set({ reveal: { tabId: id, line: 1, col: 1, nonce: Date.now() } })
-      }
+      // A manual "Reload from disk" keeps the reader's position: the state swap restores the visible line.
       useBlame.getState().invalidate(id)
       useBlame.getState().scheduleFetch({ ...tab, mtime: payload.mtime })
     } catch (e) {

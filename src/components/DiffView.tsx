@@ -27,6 +27,8 @@ import { budget } from '../lib/memoryBudget'
 import { createDiffScroll, firstChangeOffset } from './diffScroll'
 import { loadLanguage } from '../editor/languages'
 import { buildBaseExtensions } from '../editor/setup'
+import { captureScrollSpot } from '../editor/scrollMemory'
+import { lineStartAt } from '../editor/docText'
 import { currentThemeExtension, themeCompartment } from '../editor/stateCache'
 import { GitPatchPreview } from './GitPatchPreview'
 import { GitBlameView } from './GitBlameView'
@@ -1117,15 +1119,24 @@ function WorktreeEditor({
     if (current === value) return
     const { from, to } = view.state.selection.main
     const clamp = (pos: number) => Math.min(pos, value.length)
+    // A whole-document replacement would map the viewport anchor into the deleted range and jump to the top;
+    // anchor the scroll target at the receiver's current top line instead, then restore the horizontal offset.
+    const spot = captureScrollSpot(view)
+    const lineStart = lineStartAt(value, spot.line ?? 1)
     syncingRef.current = true
     try {
       view.dispatch({
         changes: { from: 0, to: current.length, insert: value },
         selection: { anchor: clamp(from), head: clamp(to) },
+        effects: EditorView.scrollIntoView(lineStart, { y: 'start' }),
       })
     } finally {
       syncingRef.current = false
     }
+    const left = spot.left
+    requestAnimationFrame(() => {
+      if (view.dom.isConnected) view.scrollDOM.scrollLeft = left
+    })
   }, [value])
 
   return (

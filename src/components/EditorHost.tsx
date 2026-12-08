@@ -40,9 +40,12 @@ import { linkMirror, unlinkMirror, unlinkView } from '../editor/mirror'
 import { signals } from '../editor/signals'
 import {
   cancelScrollCorrection,
+  captureScrollSpot,
+  recallScroll,
   rememberScroll,
   restoreScroll,
   takeScrollRatio,
+  type ScrollSpot,
 } from '../editor/scrollMemory'
 import { onLayoutDragging } from '../lib/layoutBus'
 import { Icon } from './Icon'
@@ -65,25 +68,41 @@ import { activeRoot } from '../store/workspace'
 
 /**
  * Swap the state and its scroll position together: a new file starts at the top, switching back to a
- * tab restores the old spot. The write must go through requestMeasure's write, or CodeMirror's own
- * measure overwrites it. id is a composite "pane + tab" key.
+ * tab restores the old spot. Capture the visible line and horizontal offset *before* setState, so a tab
+ * switch records the line anchor of the outgoing tab and a background reload keeps the current one. id is
+ * a composite "pane + tab" key.
  */
 function swapState(
   view: EditorView,
   id: string,
   state: EditorState,
   prevId: string | null,
-  fallback: number,
   keepCurrent = false,
   ratio?: number,
   blameAvailable = false,
 ) {
-  if (prevId && prevId !== id) rememberScroll(prevId, view.scrollDOM.scrollTop)
+  const spot = captureScrollSpot(view)
+  if (prevId && prevId !== id) rememberScroll(prevId, spot)
   view.setState(state)
   reconfigureTheme(view)
   configureRainbowBrackets(view, useSettings.getState().rainbowBrackets)
   setBlameEnabled(view, useSettings.getState().inlineBlame && feature.inlineBlame() && blameAvailable)
-  restoreScroll(view, id, fallback, keepCurrent, ratio)
+  // keepCurrent preserves the spot captured before the reload; a fresh tab starts at the top (no memory yet).
+  const currentSpot: ScrollSpot = keepCurrent ? spot : { top: 0, left: 0 }
+  restoreScroll(view, id, currentSpot, keepCurrent, ratio, view.state)
+}
+
+/**
+ * A state built from disk (session restore / LRU rebuild) carries a non-zero caret but there is no scroll
+ * memory yet. Without this the file opens at the top and the caret only scrolls into view on the first key.
+ */
+function revealRestoredCursor(view: EditorView, key: string) {
+  if (recallScroll(key) !== undefined) return
+  const head = view.state.selection.main.head
+  if (head <= 0) return
+  // This owns the position: drop the "start at the top" restore scheduled by swapState.
+  cancelScrollCorrection()
+  view.dispatch({ effects: EditorView.scrollIntoView(head, { y: 'nearest' }) })
 }
 
 /** Stable empty array: applying it clears marks without dispatching on every render. */
@@ -291,7 +310,7 @@ export function EditorHost({ groupId }: { groupId: TabGroupId }) {
       frame = requestAnimationFrame(() => {
         frame = 0
         const id = shownIdRef.current
-        if (id) rememberScroll(`${groupId}:${id}`, view.scrollDOM.scrollTop)
+        if (id) rememberScroll(`${groupId}:${id}`, view.scrollDOM.scrollTop, view.scrollDOM.scrollLeft)
       })
     }
     view.scrollDOM.addEventListener('scroll', onScroll, { passive: true })
@@ -329,7 +348,7 @@ export function EditorHost({ groupId }: { groupId: TabGroupId }) {
       if (frame) cancelAnimationFrame(frame)
       // A layout change that does remount the pane must still find the reader's offset: record the live
       // scroll position before the view is destroyed.
-      if (shownIdRef.current) rememberScroll(`${groupId}:${shownIdRef.current}`, view.scrollDOM.scrollTop)
+      if (shownIdRef.current) rememberScroll(`${groupId}:${shownIdRef.current}`, captureScrollSpot(view))
       unlinkView(view)
       setEditorView(groupId, null)
       view.destroy()
@@ -369,7 +388,7 @@ export function EditorHost({ groupId }: { groupId: TabGroupId }) {
     // SVG preview: the document did not change, so keep shownIdRef and reuse the scroll position
     // when switching back to source
     if (tab.kind === 'file' && tab.preview) {
-      rememberScroll(scrollKey(activeId), view.scrollDOM.scrollTop)
+      rememberScroll(scrollKey(activeId), captureScrollSpot(view))
       forgetShown()
       setRestoring(false)
       view.contentDOM.blur()
@@ -381,7 +400,7 @@ export function EditorHost({ groupId }: { groupId: TabGroupId }) {
     // Untitled buffers do have an EditorState; treating them as virtual tabs would leave the previous file mounted.
     if (tab.kind !== 'file' && tab.kind !== 'untitled') {
       if (shown && shown !== activeId && tabs.some((t) => t.id === shown)) {
-        rememberScroll(scrollKey(shown), view.scrollDOM.scrollTop)
+        rememberScroll(scrollKey(shown), captureScrollSpot(view))
       }
       forgetShown()
       setRestoring(false)
@@ -399,7 +418,6 @@ export function EditorHost({ groupId }: { groupId: TabGroupId }) {
     // Only a background reload of the same tab keeps the current scroll position; everything else
     // starts at the top (newly opened files, returning from image preview to an unseen file)
     const keepCurrent = shown === activeId
-    const fallback = keepCurrent ? view.scrollDOM.scrollTop : 0
     // After the switch this view no longer shows the old tab
     if (shown && shown !== activeId) unlinkMirror(shown, groupId)
 
@@ -413,7 +431,6 @@ export function EditorHost({ groupId }: { groupId: TabGroupId }) {
           scrollKey(activeId),
           cached,
           prevAlive && shown ? scrollKey(shown) : null,
-          fallback,
           keepCurrent,
           // Handed over by the empty diff that just became this file tab
           takeScrollRatio(activeId),
@@ -440,9 +457,11 @@ export function EditorHost({ groupId }: { groupId: TabGroupId }) {
       } else if (!keepCurrent) {
         // Nothing was swapped because the view still holds this document: coming back from a diff / image /
         // welcome tab, the offset has to be written back by hand — measuring and focusing the hidden editor
-        // in between can leave the reader at the top of the file.
-        restoreScroll(view, scrollKey(activeId), 0, false, takeScrollRatio(activeId))
+        // in between can leave the reader at the top of the file. Restores by visible line.
+        restoreScroll(view, scrollKey(activeId), { top: 0, left: 0 }, false, takeScrollRatio(activeId), view.state)
       }
+      // A restored/built state with a saved caret but no scroll memory opens on that caret, not on line 1.
+      if (!keepCurrent) revealRestoredCursor(view, scrollKey(activeId))
       return
     }
 
@@ -470,7 +489,6 @@ export function EditorHost({ groupId }: { groupId: TabGroupId }) {
           scrollKey(activeId),
           state,
           prevAlive && shown ? scrollKey(shown) : null,
-          fallback,
           keepCurrent,
           takeScrollRatio(activeId),
           blameAvailable,
@@ -490,6 +508,7 @@ export function EditorHost({ groupId }: { groupId: TabGroupId }) {
       linkMirror(activeId, groupId, view)
       signals.onOutlineReady(activeId)
       setRestoring(false)
+      if (!keepCurrent) revealRestoredCursor(view, scrollKey(activeId))
       if (!keepCurrent && canFocusEditor()) view.focus()
       // A rebuilt state has no blame, apply it again. A dirty state must not inherit disk blame:
       // hide it and ask for content-aware blame of the buffer that is actually on screen.
