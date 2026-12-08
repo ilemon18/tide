@@ -56,44 +56,54 @@ export function Welcome() {
           <div className="welcome-shortcut-grid">
             <button
               onClick={() => void openFileDialog()}
-              className="flex min-w-0 items-center gap-2 rounded-[var(--r-popup)] bg-panel px-3 py-2 text-left text-sm transition-[background-color,box-shadow] duration-fast hover:bg-hover hover:shadow-lift"
+              className="flex min-w-0 items-start gap-2 rounded-[var(--r-popup)] bg-panel px-3 py-2 text-left text-sm transition-[background-color,box-shadow] duration-fast hover:bg-hover hover:shadow-lift"
             >
-              <Icon name="files" size={16} className="text-accent" />
-              <span className="min-w-0 flex-1 whitespace-nowrap">{t('welcome.openFile')}</span>
-              {fileKeys ? <span className="shrink-0 whitespace-nowrap text-xs tabular-nums text-muted">{fileKeys}</span> : null}
+              <Icon name="files" size={16} className="mt-0.5 shrink-0 text-accent" />
+              <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+                <span className="min-w-0 break-words">{t('welcome.openFile')}</span>
+                {fileKeys ? <span className="min-w-0 break-words text-xs leading-tight tabular-nums text-muted">{fileKeys}</span> : null}
+              </span>
             </button>
             <button
               onClick={() => void openFolderDialog()}
-              className="flex min-w-0 items-center gap-2 rounded-[var(--r-popup)] bg-panel px-3 py-2 text-left text-sm transition-[background-color,box-shadow] duration-fast hover:bg-hover hover:shadow-lift"
+              className="flex min-w-0 items-start gap-2 rounded-[var(--r-popup)] bg-panel px-3 py-2 text-left text-sm transition-[background-color,box-shadow] duration-fast hover:bg-hover hover:shadow-lift"
             >
-              <Icon name="folder-open" size={16} className="text-accent" />
-              <span className="min-w-0 flex-1 whitespace-nowrap">{t('welcome.openFolder')}</span>
-              <span className="shrink-0 whitespace-nowrap text-xs tabular-nums text-muted">{folderKeys}</span>
+              <Icon name="folder-open" size={16} className="mt-0.5 shrink-0 text-accent" />
+              <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+                <span className="min-w-0 break-words">{t('welcome.openFolder')}</span>
+                <span className="min-w-0 break-words text-xs leading-tight tabular-nums text-muted">{folderKeys}</span>
+              </span>
             </button>
             <button
               onClick={() => openQuickOpen()}
               disabled={roots.length === 0}
-              className="flex min-w-0 items-center gap-2 rounded-[var(--r-popup)] bg-panel px-3 py-2 text-left text-sm transition-[background-color,box-shadow] duration-fast hover:bg-hover disabled:opacity-40 disabled:hover:shadow-none"
+              className="flex min-w-0 items-start gap-2 rounded-[var(--r-popup)] bg-panel px-3 py-2 text-left text-sm transition-[background-color,box-shadow] duration-fast hover:bg-hover disabled:opacity-40 disabled:hover:shadow-none"
             >
-              <Icon name="search" size={16} className="text-accent" />
-              <span className="min-w-0 flex-1 whitespace-nowrap">{t('welcome.quickOpen')}</span>
-              <span className="shrink-0 whitespace-nowrap text-xs tabular-nums text-muted">{quickKeys}</span>
+              <Icon name="search" size={16} className="mt-0.5 shrink-0 text-accent" />
+              <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+                <span className="min-w-0 break-words">{t('welcome.quickOpen')}</span>
+                <span className="min-w-0 break-words text-xs leading-tight tabular-nums text-muted">{quickKeys}</span>
+              </span>
             </button>
             <button
               onClick={() => void newWindow()}
-              className="flex min-w-0 items-center gap-2 rounded-[var(--r-popup)] bg-panel px-3 py-2 text-left text-sm transition-[background-color,box-shadow] duration-fast hover:bg-hover hover:shadow-lift"
+              className="flex min-w-0 items-start gap-2 rounded-[var(--r-popup)] bg-panel px-3 py-2 text-left text-sm transition-[background-color,box-shadow] duration-fast hover:bg-hover hover:shadow-lift"
             >
-              <Icon name="window" size={16} className="text-accent" />
-              <span className="min-w-0 flex-1 whitespace-nowrap">{t('welcome.newWindow')}</span>
-              <span className="shrink-0 whitespace-nowrap text-xs tabular-nums text-muted">{windowKeys}</span>
+              <Icon name="window" size={16} className="mt-0.5 shrink-0 text-accent" />
+              <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+                <span className="min-w-0 break-words">{t('welcome.newWindow')}</span>
+                <span className="min-w-0 break-words text-xs leading-tight tabular-nums text-muted">{windowKeys}</span>
+              </span>
             </button>
             <button
               onClick={() => setOverlay('commands')}
-              className="flex min-w-0 items-center gap-2 rounded-[var(--r-popup)] bg-panel px-3 py-2 text-left text-sm transition-[background-color,box-shadow] duration-fast hover:bg-hover hover:shadow-lift"
+              className="flex min-w-0 items-start gap-2 rounded-[var(--r-popup)] bg-panel px-3 py-2 text-left text-sm transition-[background-color,box-shadow] duration-fast hover:bg-hover hover:shadow-lift"
             >
-              <Icon name="command" size={16} className="text-accent" />
-              <span className="min-w-0 flex-1 whitespace-nowrap">{t('welcome.commandPalette')}</span>
-              <span className="shrink-0 whitespace-nowrap text-xs tabular-nums text-muted">{commandKeys}</span>
+              <Icon name="command" size={16} className="mt-0.5 shrink-0 text-accent" />
+              <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+                <span className="min-w-0 break-words">{t('welcome.commandPalette')}</span>
+                <span className="min-w-0 break-words text-xs leading-tight tabular-nums text-muted">{commandKeys}</span>
+              </span>
             </button>
           </div>
         </div>

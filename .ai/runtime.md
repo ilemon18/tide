@@ -93,7 +93,8 @@ themes: [themes.md](./themes.md); updates: [updates.md](./updates.md).
 - Status-bar branch/Pull/Fetch/Git Graph follow the active repository and stay available with Source Control
   hidden. Checkout keeps switching state until status refreshes; release busy once so a later Git op
   keeps its lock.
-- Welcome shortcuts use 2/3 pane columns; Pull uses `arrow-down`; non-text tabs omit language; favorites
+- Welcome shortcut cards use 2/3 pane columns with keys stacked under labels; Pull uses `arrow-down`;
+  non-text tabs omit language; favorites
   has no visible title. macOS drags from the native `data-tauri-drag-region="deep"` title bar, so
   AppKit owns the frame with no JS position/scale writes; needs `core:window:allow-start-dragging`.
 - Unsaved drafts use a three-way dialog: Save runs the registered file/diff savers, Don't Save discards,

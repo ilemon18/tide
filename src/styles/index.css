@@ -277,8 +277,7 @@
   .welcome-current-label { display: none; }
 }
 
-/* Shortcut cards follow the pane width too: three columns only when a full Chinese label
-   and its key fit on one line. */
+/* Shortcut cards follow the pane width; keys stack under labels so long or multiple bindings wrap. */
 .welcome-shortcuts {
   container-type: inline-size;
 }
