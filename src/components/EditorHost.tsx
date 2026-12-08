@@ -57,6 +57,7 @@ import { Welcome } from './Welcome'
 import { SettingsView } from './SettingsView'
 import { ChatPaneHost } from './ChatPaneHost'
 import { DiffRuler } from './DiffRuler'
+import { SymbolRuler } from './SymbolRuler'
 import { MarkdownPreview } from './MarkdownPreview'
 import { Splitter } from './Splitter'
 import { useT } from '../i18n'
@@ -214,6 +215,8 @@ export function EditorHost({ groupId }: { groupId: TabGroupId }) {
     (s) => s.roots.find((root) => root.id === activeTab?.root)?.isGitRepo ?? false,
   )
   const showRuler = Boolean(activeTab?.kind === 'file' && !activeTab.preview && isGitRepo)
+  /** Symbols and find hits need an editor; preview tabs and other kinds have none. */
+  const showSymbols = Boolean(activeTab?.kind === 'file' && !activeTab.preview)
   const diffEpoch = useTabs((s) =>
     activeTab ? (s.diffEpoch[activeTab.root] ?? 0) + (s.diffEpoch[activeTab.id] ?? 0) : 0,
   )
@@ -767,6 +770,14 @@ export function EditorHost({ groupId }: { groupId: TabGroupId }) {
             mtime={activeTab.mtime}
             tabId={activeTab.id}
             groupId={groupId}
+          />
+        ) : null}
+        {showSymbols && activeTab ? (
+          <SymbolRuler
+            key={activeTab.id}
+            tabId={activeTab.id}
+            groupId={groupId}
+            path={activeTab.external ? activeTab.name : activeTab.rel}
           />
         ) : null}
         {activeTab?.kind === 'welcome' ? <Welcome /> : null}

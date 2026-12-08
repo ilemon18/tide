@@ -3,10 +3,10 @@ import { editorStateKey, useTabs } from '../store/tabs'
 import { getEditorState } from '../editor/stateCache'
 import { resolveLang } from '../editor/languages'
 import {
-  computeOutline,
   deepestAt,
   filterOutline,
   flattenVisible,
+  outlineFor,
   type FlatOutlineSymbol,
   type OutlineResult,
 } from '../editor/outline'
@@ -53,7 +53,7 @@ export function StructurePanel() {
       setOutline(EMPTY)
       return
     }
-    setOutline(computeOutline(state, langKey))
+    setOutline(outlineFor(state, langKey))
   }, [tabId, canShow, activeGroupId, langKey])
 
   const schedule = useCallback(() => {
@@ -84,11 +84,11 @@ export function StructurePanel() {
     const onReady = (id: string) => {
       if (id === tabId) recompute()
     }
-    signals.onOutlineDirty = onDirty
-    signals.onOutlineReady = onReady
+    const offDirty = signals.subscribeOutlineDirty(onDirty)
+    const offReady = signals.subscribeOutlineReady(onReady)
     return () => {
-      if (signals.onOutlineDirty === onDirty) signals.onOutlineDirty = () => {}
-      if (signals.onOutlineReady === onReady) signals.onOutlineReady = () => {}
+      offDirty()
+      offReady()
       if (timer.current !== null) {
         window.clearTimeout(timer.current)
         timer.current = null

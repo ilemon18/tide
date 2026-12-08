@@ -300,6 +300,7 @@ export const zhTW: Messages = {
   'titlebar.maximizeTip': '最大化',
   'titlebar.restoreTip': '還原',
   'titlebar.closeTip': '關閉',
+  'titlebar.goToSymbol': '跳轉到 {name}',
 
   'sidebar.explorer': '檔案總管',
   'sidebar.search': '搜尋',

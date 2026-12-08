@@ -308,6 +308,7 @@ export const en = {
   'titlebar.maximizeTip': 'Maximize',
   'titlebar.restoreTip': 'Restore',
   'titlebar.closeTip': 'Close',
+  'titlebar.goToSymbol': 'Go to {name}',
 
   // ---------------------------------------------------------------- Sidebar titles
   'sidebar.explorer': 'Explorer',

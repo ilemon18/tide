@@ -300,6 +300,7 @@ export const ja: Messages = {
   'titlebar.maximizeTip': '最大化',
   'titlebar.restoreTip': '元に戻す',
   'titlebar.closeTip': '閉じる',
+  'titlebar.goToSymbol': '{name} へ移動',
 
   'sidebar.explorer': 'エクスプローラー',
   'sidebar.search': '検索',

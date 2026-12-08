@@ -300,6 +300,7 @@ export const zhCN: Messages = {
   'titlebar.maximizeTip': '最大化',
   'titlebar.restoreTip': '还原',
   'titlebar.closeTip': '关闭',
+  'titlebar.goToSymbol': '跳转到 {name}',
 
   'sidebar.explorer': '项目',
   'sidebar.search': '搜索',

@@ -67,6 +67,7 @@ vi.mock('../i18n', () => {
 })
 vi.mock('./UpdateBadge', () => ({ UpdateBadge: () => null }))
 vi.mock('./BreadcrumbMenu', () => ({ BreadcrumbMenu: () => null }))
+vi.mock('./SymbolBreadcrumbs', () => ({ SymbolBreadcrumbs: () => null }))
 vi.mock('./Icon', () => ({ Icon: ({ name }: { name: string }) => <span data-icon={name} /> }))
 
 import { TitleBar } from './TitleBar'

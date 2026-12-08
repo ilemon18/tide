@@ -9,6 +9,7 @@ import { Icon } from './Icon'
 import { UpdateBadge } from './UpdateBadge'
 import { ProjectMenu } from './ProjectMenu'
 import { BreadcrumbMenu } from './BreadcrumbMenu'
+import { SymbolBreadcrumbs } from './SymbolBreadcrumbs'
 import { newWindow, revealInExplorer, openProjectDirectory } from '../lib/actions'
 import { isMac } from '../lib/paths'
 import { useT } from '../i18n'
@@ -254,6 +255,7 @@ export function TitleBar() {
             </span>
           )
         })}
+        <SymbolBreadcrumbs />
       </div>
 
       <div data-tauri-drag-region={mac ? 'false' : undefined} className={`app-region-no-drag flex shrink-0 items-center gap-1 ${mac ? '' : 'pr-1'}`}>

@@ -31,6 +31,11 @@ export function linkMirror(tabId: string, groupId: string, view: EditorView) {
   byGroup.set(groupId, view)
 }
 
+/** The view a panel currently shows for this tab, or null while it is switching. */
+export function getLinkedView(tabId: string, groupId: string): EditorView | null {
+  return links.get(tabId)?.get(groupId) ?? null
+}
+
 /** A panel no longer shows this tab (switched away / unmounted) */
 export function unlinkMirror(tabId: string, groupId: string) {
   const byGroup = links.get(tabId)

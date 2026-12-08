@@ -300,6 +300,7 @@ export const ko: Messages = {
   'titlebar.maximizeTip': '최대화',
   'titlebar.restoreTip': '복원',
   'titlebar.closeTip': '닫기',
+  'titlebar.goToSymbol': '{name}(으)로 이동',
 
   'sidebar.explorer': '탐색기',
   'sidebar.search': '검색',

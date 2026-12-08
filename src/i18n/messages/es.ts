@@ -300,6 +300,7 @@ export const es: Messages = {
   'titlebar.maximizeTip': 'Maximizar',
   'titlebar.restoreTip': 'Restaurar',
   'titlebar.closeTip': 'Cerrar',
+  'titlebar.goToSymbol': 'Ir a {name}',
 
   'sidebar.explorer': 'Explorador',
   'sidebar.search': 'Buscar',

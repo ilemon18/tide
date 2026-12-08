@@ -10,6 +10,7 @@ import {
 import { EditorView } from '@codemirror/view'
 import { getEditorView } from '../editor/viewRef'
 import { withPreservedScroll } from '../editor/scrollMemory'
+import { notifySearchQuery } from '../editor/searchMarks'
 import { Icon } from './Icon'
 import { useT } from '../i18n'
 
@@ -129,6 +130,7 @@ export function SearchBar({ onClose, focusSeq }: Props) {
     if (!view) return
     const query2 = buildQuery()
     view.dispatch({ effects: setSearchQuery.of(query2) })
+    notifySearchQuery()
     recount(query2)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [query, replacement, caseSensitive, wholeWord, regex])
@@ -136,7 +138,9 @@ export function SearchBar({ onClose, focusSeq }: Props) {
   // Clear editor match highlights when the find bar closes.
   useEffect(() => () => {
     const view = getEditorView()
-    if (view) view.dispatch({ effects: setSearchQuery.of(new SearchQuery({ search: '' })) })
+    if (!view) return
+    view.dispatch({ effects: setSearchQuery.of(new SearchQuery({ search: '' })) })
+    notifySearchQuery()
   }, [])
 
   const step = (dir: 1 | -1) => {

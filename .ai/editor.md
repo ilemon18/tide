@@ -25,6 +25,10 @@ scope:
   - src/lib/diffMarks.test.ts
   - src/components/EditorContextActions*.tsx
   - src/components/EditorContextMenu*.tsx
+  - src/components/SymbolRuler*
+  - src/components/SymbolBreadcrumbs*.tsx
+  - src/editor/hoverSymbol*.ts
+  - src/store/hoverSymbol*.ts
   - src/lib/formatters.ts
   - src/lib/formatting.ts
   - src/lib/formatterActions.ts
@@ -89,6 +93,17 @@ excludes it.
 - Cmd+F never seeds from selection; confirmed jumps center the match. Rainbow brackets color grammar pairs in
   full-tier states with bounded viewport work and a Compartment toggle. Git worktree locks use
   `gitEditCompartment`, reapplied after swaps and released on failure.
+- The right-edge symbol ruler (`SymbolRuler`) draws structure ticks from the same `outlineFor` cache as the
+  Structure panel (top-level plus two member levels, capped) and find hits from the pane's live `SearchQuery`;
+  it pokes `searchMarks` because a query dispatch is not a document change. Ticks activate the pane and tab
+  before `jumpToLine`. Preview tabs show no editor and no ruler. The 8px column sits at `right: 12px`, between
+  the 10px scrollbar/diff strip and the conflict ruler (`right: 21px`). Outline events fan out to every
+  subscriber, so the panel and both pane rulers coexist.
+- The title-bar symbol path reuses `outlineFor` and hits symbols with `symbolPathAt` by document position,
+  so several declarations on one line resolve independently. It follows the pointer only: top-level symbols
+  and one member level, never function/method bodies or locals. The path survives 600ms after the pointer
+  leaves so it can be reached in the title bar; each crumb activates the pane/tab through `jumpToLine`.
+  Preview, external, diff, image, welcome and settings tabs never mount the listener.
 
 ## Scroll position
 

@@ -29,6 +29,10 @@ export type OutlineSymbol = {
   column: number
   /** Last line of the declaration/body, used to follow the caret */
   endLine: number
+  /** Document offset where the declaration starts (inclusive) */
+  from: number
+  /** Document offset where the declaration/body ends (exclusive) */
+  to: number
   children: OutlineSymbol[]
 }
 
@@ -115,6 +119,20 @@ export function computeOutline(state: EditorState, langKey: string | null): Outl
   return { ...built, supported: true }
 }
 
+/**
+ * computeOutline with a per-state cache. EditorState is immutable per document version, so the
+ * structure panel and each pane's ruler share one parse instead of recomputing the same tree.
+ */
+const outlineCache = new WeakMap<EditorState, { langKey: string | null; result: OutlineResult }>()
+
+export function outlineFor(state: EditorState, langKey: string | null): OutlineResult {
+  const hit = outlineCache.get(state)
+  if (hit && hit.langKey === langKey) return hit.result
+  const result = computeOutline(state, langKey)
+  outlineCache.set(state, { langKey, result })
+  return result
+}
+
 function parseTree(state: EditorState): SyntaxNode {
   const length = state.doc.length
   // ensureSyntaxTree gives a complete outline in normal files; on very large files it would parse the whole
@@ -175,6 +193,8 @@ function makeSymbol(state: EditorState, node: SyntaxNode, meta: Meta): OutlineSy
     line: line.number,
     column: nameNode.from - line.from + 1,
     endLine: state.doc.lineAt(node.to).number,
+    from: node.from,
+    to: node.to,
     children: [],
   }
 }
@@ -659,6 +679,8 @@ function markdownOutline(state: EditorState): OutlineSymbol[] {
       line: line.number,
       column: 1,
       endLine: state.doc.lineAt(node.to).number,
+      from: node.from,
+      to: node.to,
       children: [],
     }
     while (stack.length > 0 && stack[stack.length - 1].level >= level) stack.pop()
@@ -765,4 +787,28 @@ export function deepestAt(symbols: OutlineSymbol[], line: number): string | null
   }
   walk(symbols)
   return bestId
+}
+
+/**
+ * Symbol path from the top level to the deepest symbol whose document range contains `pos`.
+ * Offsets are exact, so two symbols on one line resolve independently. Empty when the position
+ * falls in whitespace outside every declaration.
+ */
+export function symbolPathAt(symbols: OutlineSymbol[], pos: number): OutlineSymbol[] {
+  let best: OutlineSymbol[] = []
+  let bestSpan = Infinity
+  const walk = (list: OutlineSymbol[], prefix: OutlineSymbol[]) => {
+    for (const symbol of list) {
+      if (pos < symbol.from || pos >= symbol.to) continue
+      const path = [...prefix, symbol]
+      const span = symbol.to - symbol.from
+      if (span < bestSpan) {
+        best = path
+        bestSpan = span
+      }
+      walk(symbol.children, path)
+    }
+  }
+  walk(symbols, [])
+  return best
 }

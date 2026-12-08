@@ -1368,11 +1368,12 @@
   cursor: pointer;
 }
 
-/* ---- Conflict ruler: conflict markers on the editor's right edge (clear of the 10px native scrollbar) ---- */
+/* ---- Conflict ruler: conflict markers on the editor's right edge. Sits clear of the 10px native
+   scrollbar strip and the 8px symbol/search lane at right: 12px. ---- */
 .cm-conflict-ruler {
   position: absolute;
   top: 0;
-  right: 12px;
+  right: 21px;
   bottom: 0;
   width: 8px;
   overflow: hidden;
