@@ -41,7 +41,7 @@ export function dispatchShortcut(event: KeyboardEvent): boolean {
     if (definition.id === 'view.structure' && (terminal || field)) return false
     if (!mac && terminal && identity === 'Ctrl+g') return false
   }
-  if (event.repeat && ['agent.ask', 'tab.closeCurrent', 'tab.close', 'tab.newCurrent', 'context.openOrLatest', 'tree.open', 'tree.delete'].includes(definition.id)) return false
+  if (event.repeat && ['agent.ask', 'tab.closeCurrent', 'tab.close', 'tab.newCurrent', 'context.openOrLatest', 'tree.open', 'tree.delete', 'tree.deletePermanent'].includes(definition.id)) return false
   const command = buildCommands(false, definition.id.startsWith('agent.context.')).find(command => command.id === definition.id)
   if (!command) return false
   event.preventDefault()

@@ -55,6 +55,9 @@ Permission failures stay distinct from absence.
   rename/delete/move operate on the link. Tree keys move selection, expand/collapse and rename on Enter;
   Cmd+Enter opens; modifier arrows page the viewport without moving selection. Mod+Down remains Agent
   jump-to-latest when chat owns focus.
+- Deleting an entry defaults to the system Trash; permanent deletion is an explicit menu or shortcut
+  action. Trash failure reports `fs.trashFailed` and never falls back to recursive removal. A symlinked
+  entry is removed as the link itself, not through its target.
 - Preserve the settled chain during scrollbar motion and resolve visible chains at idle. Anchor by stable
   root/start-row identity. Only shrinking lists pin to the bottom; growing lists extend downward.
 - Folder menus place Open terminal here after Ask Agent, or first when Agent is disabled. Keep the same

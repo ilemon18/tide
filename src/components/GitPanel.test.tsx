@@ -218,7 +218,7 @@ it('does not expose file operations for an untracked directory placeholder', asy
   expect(button('explorer.copyRelativePath')).toBeTruthy()
   expect(screen.queryByRole('button', { name: 'git.stage' })).toBeNull()
   expect(screen.queryByRole('button', { name: 'git.deleteFile' })).toBeNull()
-  expect(screen.queryByRole('button', { name: 'explorer.delete' })).toBeNull()
+  expect(screen.queryByRole('button', { name: 'explorer.moveToTrash' })).toBeNull()
 })
 
 it('hides Agent actions when the feature is disabled', async () => {

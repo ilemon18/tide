@@ -44,6 +44,7 @@ export type SavedFile = { size: number; mtime: number }
 /** A stored attachment: Tide's own cache path, which the model opens through its file tools. */
 export type StoredAttachment = { size: number; mtime: number; path: string }
 export type FileStat = { size: number; mtime: number }
+export type DeleteMode = 'trash' | 'permanent'
 /** One external file selected by the native dialog and granted to this window. */
 export type ExternalFileInfo = {
   path: string
@@ -68,6 +69,7 @@ export type GitBranch = {
   kind: 'local' | 'remote'
   current: boolean
   upstream: string
+  /** Full object id; render with shortSha instead of storing an abbreviation. */
   sha: string
   /** Last commit time (unix seconds) */
   time: number
@@ -793,7 +795,8 @@ export const api = {
     invoke<void>('create_entry', { root, rel, kind }),
   renameEntry: (root: string, from: string, to: string) =>
     invoke<void>('rename_entry', { root, from, to }),
-  deleteEntry: (root: string, rel: string) => invoke<void>('delete_entry', { root, rel }),
+  deleteEntry: (root: string, rel: string, mode: DeleteMode) =>
+    invoke<void>('delete_entry', { root, rel, mode }),
   listFiles: (root: string, limit: number) => invoke<FileIndexPage>('list_files', { root, limit }),
   pathInfo: (path: string) => invoke<PathInfo>('path_info', { path }),
   startTarget: () => invoke<StartTarget>('start_target'),

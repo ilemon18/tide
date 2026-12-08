@@ -233,7 +233,7 @@ export function buildCommands(includeUnavailable = false, captureSources = true)
     { id: 'editor.zoomOut', run: () => { const s = useSettings.getState(); s.patch({ fontSize: Math.max(10, s.fontSize - 1) }) } },
     { id: 'panel.show', run: () => { terminal.setVisible(true) } },
   )
-  for (const id of ['editor.find', 'tree.rename', 'tree.delete', 'tree.open', 'terminal.clear', 'context.openOrLatest']) {
+  for (const id of ['editor.find', 'tree.rename', 'tree.delete', 'tree.deletePermanent', 'tree.open', 'terminal.clear', 'context.openOrLatest']) {
     const run = captureRuntimeCommand(id)
     actions.push({ id, run: () => run?.() })
   }
@@ -276,7 +276,7 @@ export function commandAvailable(id: string): boolean {
   }
   if (id === 'agent.ask') return useSettings.getState().agentEnabled && Boolean(activeRoot())
   if (id === 'browser.open') return useSettings.getState().browserEnabled
-  if (['editor.find', 'tree.rename', 'tree.delete', 'tree.open', 'terminal.clear', 'context.openOrLatest', 'view.search'].includes(id)) {
+  if (['editor.find', 'tree.rename', 'tree.delete', 'tree.deletePermanent', 'tree.open', 'terminal.clear', 'context.openOrLatest', 'view.search'].includes(id)) {
     return runtimeCommandAvailable(id)
   }
   const definition = commandDefinition(id)

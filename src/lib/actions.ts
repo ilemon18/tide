@@ -378,15 +378,27 @@ export async function renameEntryFlow(root: string, rel: string): Promise<void> 
   }
 }
 
-export async function deleteEntryFlow(root: string, rel: string): Promise<void> {
-  const ok = await useUi.getState().confirm({
-    title: t('dialog.delete.title'),
-    message: t('dialog.delete.message', { name: basename(rel) }),
-    confirmText: t('common.delete'),
-    danger: true,
-  })
-  if (!ok) return
-  await useWorkspace.getState().deleteEntry(root, rel)
+export async function deleteEntryFlow(
+  root: string,
+  rel: string,
+  options?: { permanent?: boolean },
+): Promise<void> {
+  const permanent = options?.permanent === true
+  if (permanent) {
+    const ok = await useUi.getState().confirm({
+      title: t('dialog.delete.title'),
+      message: t('dialog.delete.message', { name: basename(rel) }),
+      confirmText: t('common.delete'),
+      danger: true,
+    })
+    if (!ok) return
+  }
+  const deleted = await useWorkspace.getState().deleteEntry(
+    root,
+    rel,
+    permanent ? 'permanent' : 'trash',
+  )
+  if (!deleted) return
   useTabs.getState().onDeleted(root, rel)
   useGit.getState().scheduleRefresh(root)
 }

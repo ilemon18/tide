@@ -3267,6 +3267,7 @@ pub struct GitBranch {
     pub kind: String,
     pub current: bool,
     pub upstream: String,
+    /// Full object id; display code abbreviates it, commands validate the complete SHA.
     pub sha: String,
     pub time: i64,
     pub subject: String,
@@ -3280,23 +3281,21 @@ pub struct GitBranches {
     pub branches: Vec<GitBranch>,
 }
 
-#[tauri::command(async)]
-pub fn git_branches(state: State<'_, AppState>, root: String) -> AppResult<GitBranches> {
-    let root_path = state.authorize(&root)?;
-    let root_str = root_path.to_string_lossy().to_string();
-
+fn read_branches(root: &str) -> AppResult<GitBranches> {
     // rev-parse returns the literal HEAD when detached
-    let current = match run_text_with_timeout(&root_str, &["rev-parse", "--abbrev-ref", "HEAD"])? {
+    let current = match run_text_with_timeout(root, &["rev-parse", "--abbrev-ref", "HEAD"])? {
         (true, text) => text.trim().to_string(),
         _ => String::new(),
     };
     let detached = current.is_empty() || current == "HEAD";
 
     let (ok, stdout, stderr) = run_bytes_with_timeout(
-        &root_str,
+        root,
         &[
             "for-each-ref",
-            "--format=%(refname)%00%(refname:short)%00%(HEAD)%00%(upstream:short)%00%(objectname:short)%00%(committerdate:unix)%00%(contents:subject)",
+            // Full object ids stay in the payload: the UI abbreviates for display, while graph jumps
+            // and history actions require a complete commit id.
+            "--format=%(refname)%00%(refname:short)%00%(HEAD)%00%(upstream:short)%00%(objectname)%00%(committerdate:unix)%00%(contents:subject)",
             "refs/heads",
             "refs/remotes",
         ],
@@ -3355,6 +3354,12 @@ pub fn git_branches(state: State<'_, AppState>, root: String) -> AppResult<GitBr
         detached,
         branches,
     })
+}
+
+#[tauri::command(async)]
+pub fn git_branches(state: State<'_, AppState>, root: String) -> AppResult<GitBranches> {
+    let root = state.authorize(&root)?.to_string_lossy().to_string();
+    read_branches(&root)
 }
 
 #[tauri::command(async)]
@@ -3570,6 +3575,17 @@ pub fn git_conflict_reset(state: State<'_, AppState>, root: String, rel: String)
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn branch_payload_keeps_full_commit_ids() {
+        let repo = super::super::git_test_repo::TestRepo::new();
+        repo.write("a", "base\n");
+        let sha = repo.commit("base");
+        let branches = super::read_branches(repo.path()).unwrap();
+        assert_eq!(branches.current, "main");
+        assert_eq!(branches.branches[0].sha, sha);
+        assert_eq!(branches.branches[0].sha.len(), 40);
+    }
+
     #[test]
     fn working_graph_diff_includes_staged_and_unstaged_changes_and_unborn_files() {
         let repo = super::super::git_test_repo::TestRepo::new();

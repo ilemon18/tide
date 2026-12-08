@@ -41,6 +41,7 @@ vi.mock('./ContextMenu', () => ({ ContextMenu: ({ items }: { items: MenuItem[] }
 </div> }))
 import { FileTree, ExplorerHeader, ROW_H, centeredTreeLeft, centeredTreeTop } from './FileTree'
 import { runtimeCommandAvailable } from '../lib/commandRuntime'
+import { deleteEntryFlow } from '../lib/actions'
 
 beforeEach(() => {
   vi.clearAllMocks()
@@ -154,6 +155,11 @@ it.each([true, false])('places the folder terminal entry immediately after Agent
   expect(labels.slice(0, enabled ? 2 : 1)).toEqual(enabled
     ? ['commands.agent.ask', 'explorer.openTerminalHere'] : ['explorer.openTerminalHere'])
   expect(menu.getByRole('button', { name: 'explorer.revealInFolder' })).toBeTruthy()
+  expect(menu.getByRole('button', { name: 'explorer.moveToTrash' })).toBeTruthy()
+  fireEvent.click(menu.getByRole('button', { name: 'explorer.moveToTrash' }))
+  expect(deleteEntryFlow).toHaveBeenCalledWith('/repo', 'docs')
+  fireEvent.click(menu.getByRole('button', { name: 'explorer.deletePermanently' }))
+  expect(deleteEntryFlow).toHaveBeenCalledWith('/repo', 'docs', { permanent: true })
   fireEvent.click(menu.getByRole('button', { name: 'explorer.openTerminalHere' }))
   expect(openTerminal).toHaveBeenCalledExactlyOnceWith('/repo', 'docs')
   expect(newChat).not.toHaveBeenCalled()

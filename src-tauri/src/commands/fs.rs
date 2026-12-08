@@ -810,22 +810,64 @@ pub fn rename_entry(
     Ok(())
 }
 
-#[tauri::command(async)]
-pub fn delete_entry(state: State<'_, AppState>, root: String, rel: String) -> AppResult<()> {
-    let root_path = state.authorize(&root)?;
+#[derive(serde::Deserialize, Clone, Copy)]
+#[serde(rename_all = "lowercase")]
+pub enum DeleteMode {
+    Trash,
+    Permanent,
+}
+
+/// Delete one authorized workspace entry. Trash failure never falls back to a permanent delete.
+fn delete_entry_in_root(root_path: &Path, rel: &str, mode: DeleteMode) -> AppResult<()> {
     if rel.is_empty() {
         return Err(AppError::c("fs.cannotDeleteRoot"));
     }
-    let path = resolve_in_root(&root_path, &rel)?;
-    assert_inside(&root_path, &path)?;
-    // Use symlink_metadata to delete the link itself, not its target
+    let path = resolve_in_root(root_path, rel)?;
+    if path == root_path {
+        return Err(AppError::c("fs.cannotDeleteRoot"));
+    }
+    // symlink_metadata identifies the link itself, so deletion never follows its target.
     let meta = fs::symlink_metadata(&path).map_err(|e| AppError::io(&path, e))?;
-    if meta.is_dir() {
-        fs::remove_dir_all(&path).map_err(|e| AppError::io(&path, e))?;
+    // Guard the entry's own location. For a final symlink, canonicalizing the whole path would inspect
+    // its target instead; only the containing directory must stay inside the workspace.
+    let guard = if meta.file_type().is_symlink() {
+        path.parent().unwrap_or(&path)
     } else {
-        fs::remove_file(&path).map_err(|e| AppError::io(&path, e))?;
+        &path
+    };
+    assert_inside(root_path, guard)?;
+    match mode {
+        DeleteMode::Trash => {
+            trash::delete(&path).map_err(|error| {
+                AppError::p(
+                    "fs.trashFailed",
+                    [
+                        ("path", path.display().to_string()),
+                        ("error", error.to_string()),
+                    ],
+                )
+            })?;
+        }
+        DeleteMode::Permanent => {
+            if meta.is_dir() {
+                fs::remove_dir_all(&path).map_err(|e| AppError::io(&path, e))?;
+            } else {
+                fs::remove_file(&path).map_err(|e| AppError::io(&path, e))?;
+            }
+        }
     }
     Ok(())
+}
+
+#[tauri::command(async)]
+pub fn delete_entry(
+    state: State<'_, AppState>,
+    root: String,
+    rel: String,
+    mode: Option<DeleteMode>,
+) -> AppResult<()> {
+    let root_path = state.authorize(&root)?;
+    delete_entry_in_root(&root_path, &rel, mode.unwrap_or(DeleteMode::Trash))
 }
 
 /// Index from `git ls-files`: respects .gitignore and scans large repos in tens of ms.
@@ -1064,8 +1106,8 @@ pub fn reveal_in_finder(state: State<'_, AppState>, root: String, rel: String) -
 #[cfg(test)]
 mod tests {
     use super::{
-        is_attachment_name, parse_start_args, project_bucket, prune_attachment_root,
-        readable_metadata, ATTACHMENT_RETENTION_DAYS,
+        delete_entry_in_root, is_attachment_name, parse_start_args, project_bucket,
+        prune_attachment_root, readable_metadata, DeleteMode, ATTACHMENT_RETENTION_DAYS,
     };
     use std::path::{Path, PathBuf};
     use std::sync::atomic::{AtomicU64, Ordering};
@@ -1265,5 +1307,57 @@ mod tests {
         // Workspace containment stays the first security boundary, even for symlinks.
         let error = readable_metadata(&dir.root, &dir.root.join("escape-link")).unwrap_err();
         assert_eq!(error.code, "path.outsideWorkspace");
+    }
+
+    #[test]
+    fn permanent_delete_removes_a_directory_and_its_nested_contents() {
+        let dir = TestDir::new();
+        let nested = dir.root.join("folder").join("deep");
+        std::fs::create_dir_all(&nested).unwrap();
+        std::fs::write(nested.join("note.txt"), "bytes").unwrap();
+
+        delete_entry_in_root(&dir.root, "folder", DeleteMode::Permanent).unwrap();
+
+        assert!(!dir.root.join("folder").exists());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn permanent_delete_removes_a_symlink_without_following_it() {
+        use std::os::unix::fs::symlink;
+
+        let dir = TestDir::new();
+        let outside = TestDir::new();
+        let target = outside.root.join("keep.txt");
+        std::fs::write(&target, "outside").unwrap();
+        let link = dir.root.join("link");
+        symlink(&target, &link).unwrap();
+
+        delete_entry_in_root(&dir.root, "link", DeleteMode::Permanent).unwrap();
+
+        assert!(std::fs::symlink_metadata(&link).is_err(), "the link itself is removed");
+        assert!(target.exists(), "the symlink target stays untouched");
+    }
+
+    #[test]
+    fn delete_rejects_the_root_and_paths_outside_the_workspace() {
+        let dir = TestDir::new();
+        let outside = TestDir::new();
+        let outside_rel = format!(
+            "../{}/keep.txt",
+            outside.root.file_name().unwrap().to_string_lossy()
+        );
+        let outside_file = outside.root.join("keep.txt");
+        std::fs::write(&outside_file, "keep").unwrap();
+
+        let root_error = delete_entry_in_root(&dir.root, "", DeleteMode::Permanent).unwrap_err();
+        assert_eq!(root_error.code, "fs.cannotDeleteRoot");
+        let dot_root_error =
+            delete_entry_in_root(&dir.root, ".", DeleteMode::Permanent).unwrap_err();
+        assert_eq!(dot_root_error.code, "fs.cannotDeleteRoot");
+        let escape_error =
+            delete_entry_in_root(&dir.root, &outside_rel, DeleteMode::Permanent).unwrap_err();
+        assert_eq!(escape_error.code, "path.invalid");
+        assert_eq!(std::fs::read_to_string(&outside_file).unwrap(), "keep");
     }
 }

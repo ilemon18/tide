@@ -1,6 +1,6 @@
 import { create } from 'zustand'
 import { getCurrentWindow } from '@tauri-apps/api/window'
-import { api, errorText, type DirEntryInfo, type DirPage, type FavoriteFile, type RecentWorkspace } from '../lib/ipc'
+import { api, errorText, type DeleteMode, type DirEntryInfo, type DirPage, type FavoriteFile, type RecentWorkspace } from '../lib/ipc'
 import { errorCode } from '../lib/ipc'
 import { basename, dirname, isUnder, joinRel, parentChain } from '../lib/paths'
 import { useUi } from './ui'
@@ -146,7 +146,7 @@ type WorkspaceStore = {
   renameEntry: (root: string, rel: string, nextName: string) => Promise<string | null>
   /** Drag a file / folder into another folder; returns the new rel, or null when nothing moved */
   moveEntry: (root: string, from: string, toDir: string) => Promise<string | null>
-  deleteEntry: (root: string, rel: string) => Promise<void>
+  deleteEntry: (root: string, rel: string, mode: DeleteMode) => Promise<boolean>
   pruneCaches: () => void
 }
 
@@ -942,16 +942,19 @@ export const useWorkspace = create<WorkspaceStore>((set, get) => {
       return to
     },
 
-    deleteEntry: async (root, rel) => {
+    deleteEntry: async (root, rel, mode) => {
       try {
-        await api.deleteEntry(root, rel)
-        useFileIndex.getState().invalidate(root)
-        useFolderChain.getState().invalidate(root, rel)
-        await get().refreshDir(root, dirname(rel))
-        scheduleGitRefresh(root)
+        await api.deleteEntry(root, rel, mode)
       } catch (e) {
         useUi.getState().toast(errorText(e), 'error')
+        return false
       }
+      useFileIndex.getState().invalidate(root)
+      useFolderChain.getState().invalidate(root, rel)
+      // The entry is already gone; a failed directory refresh must not report the delete as failed.
+      await get().refreshDir(root, dirname(rel)).catch(() => {})
+      scheduleGitRefresh(root)
+      return true
     },
 
     pruneCaches: () => {

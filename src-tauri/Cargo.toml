@@ -32,6 +32,8 @@ tokio = { version = "1", features = ["fs", "io-util", "rt", "time"] }
 sha2 = "0.10"
 # 工作区 / .git 文件监听：终端里执行 git 后同步 UI 状态
 notify = "6"
+# 跨平台废纸篓：macOS NSFileManager、Windows 回收站、Linux freedesktop Trash
+trash = "5"
 # 全局搜索：直接复用 ripgrep 的忽略规则实现
 ignore = "0.4"
 regex = "1"

@@ -80,6 +80,7 @@ export const COMMANDS: readonly CommandDefinition[] = [
   {id: 'tree.open', groupKey: 'commands.group.project', titleKey: 'shortcuts.action.tree.open', scope: 'tree', defaults: ['Mod+enter']},
   {id: 'tree.rename', groupKey: 'commands.group.project', titleKey: 'shortcuts.action.tree.rename', scope: 'tree', defaults: ['Mod+r', 'f2']},
   {id: 'tree.delete', groupKey: 'commands.group.project', titleKey: 'shortcuts.action.tree.delete', scope: 'tree', defaults: ['Mod+backspace', 'Mod+delete', 'delete']},
+  {id: 'tree.deletePermanent', groupKey: 'commands.group.project', titleKey: 'shortcuts.action.tree.deletePermanent', scope: 'tree', defaults: ['Mod+Alt+backspace', 'Shift+delete']},
   {id: 'terminal.clear', groupKey: 'commands.group.terminal', titleKey: 'shortcuts.action.terminal.clear', scope: 'terminal', defaults: ['Mod+k']},
   {id: 'panel.show', groupKey: 'commands.group.view', titleKey: 'shortcuts.action.panel.show', scope: 'app', defaults: []},
   {id: 'context.openOrLatest', groupKey: 'commands.group.view', titleKey: 'shortcuts.action.context.openOrLatest', scope: 'context', defaults: ['Mod+arrowdown']},

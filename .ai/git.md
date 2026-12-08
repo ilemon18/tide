@@ -64,6 +64,8 @@ edits.
   Background page reloads keep rows and scroll.
 - StatusBar exposes branch switching, Pull, Fetch and Git Graph. Pull fetches then integrates the configured
   upstream using effective `pull.rebase` or the saved preference, and skips integration when not behind.
+  Branch payloads carry full object ids; display code abbreviates them, so graph navigation and history
+  actions never submit a short SHA.
 - Git rows single-click into a diff; double/context-click opens the file menu with lazy metadata.
 
 ## Blame and discard
