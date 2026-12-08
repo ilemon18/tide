@@ -41,6 +41,7 @@ describe('mapSelectionByLine', () => {
   it('maps every multi-cursor range', () => {
     const state = EditorState.create({
       doc: 'alpha\nbeta\ngamma',
+      extensions: EditorState.allowMultipleSelections.of(true),
       selection: EditorSelection.create([
         EditorSelection.cursor(0),
         EditorSelection.cursor(8),

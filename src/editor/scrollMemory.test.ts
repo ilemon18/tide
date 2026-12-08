@@ -45,6 +45,7 @@ function fakeView(lines: string[], lineHeight: number, scrollTop: number, scroll
     dom: { isConnected: true },
     state: {
       doc: {
+        lines: docLines.length,
         lineAt: lineFor,
         line: (number: number) => docLines[Math.min(Math.max(1, number), docLines.length) - 1],
       },
