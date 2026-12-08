@@ -21,7 +21,6 @@ scope:
   - src/lib/commandRegistry.ts
   - src/lib/commandRuntime.ts
   - src/lib/shortcuts*.ts
-  - src/lib/windowDrag*.ts
   - src/lib/shortcutDispatch*.ts
   - src/lib/useShortcut.ts
   - src/components/ShortcutSettings*.tsx
@@ -95,8 +94,8 @@ themes: [themes.md](./themes.md); updates: [updates.md](./updates.md).
   hidden. Checkout keeps switching state until status refreshes; release busy once so a later Git op
   keeps its lock.
 - Welcome shortcuts use 2/3 pane columns; Pull uses `arrow-down`; non-text tabs omit language; favorites
-  has no visible title. macOS drags by pointer deltas from a fixed origin (`windowDrag.ts`), no
-  mid-drag position/scale reads; needs `core:window:allow-set-position`.
+  has no visible title. macOS drags from the native `data-tauri-drag-region="deep"` title bar, so
+  AppKit owns the frame with no JS position/scale writes; needs `core:window:allow-start-dragging`.
 - Unsaved drafts use a three-way dialog: Save runs the registered file/diff savers, Don't Save discards,
   Cancel leaves the tabs open. A failed save never closes the tab.
 - macOS hides on close: Rust flushes settings/session, then destroys; `app:hidden` releases memory and

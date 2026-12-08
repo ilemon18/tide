@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import React from 'react'
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { cleanup, render } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 
 const { state, win } = vi.hoisted(() => ({
@@ -20,15 +20,11 @@ const { state, win } = vi.hoisted(() => ({
   },
   win: {
     toggleMaximize: vi.fn().mockResolvedValue(undefined),
-    setPosition: vi.fn().mockResolvedValue(undefined),
   },
 }))
 
 vi.mock('@tauri-apps/api/window', () => ({
   getCurrentWindow: () => win,
-  LogicalPosition: class LogicalPosition {
-    constructor(public x: number, public y: number) {}
-  },
 }))
 vi.mock('../store/workspace', () => ({
   IS_PRIMARY_WINDOW: true,
@@ -74,6 +70,7 @@ vi.mock('./BreadcrumbMenu', () => ({ BreadcrumbMenu: () => null }))
 vi.mock('./Icon', () => ({ Icon: ({ name }: { name: string }) => <span data-icon={name} /> }))
 
 import { TitleBar } from './TitleBar'
+import capabilities from '../../src-tauri/capabilities/default.json'
 
 beforeEach(() => {
   Object.defineProperty(window, '__TAURI_INTERNALS__', { value: {}, configurable: true })
@@ -84,19 +81,16 @@ afterEach(() => {
   delete (window as Window & { __TAURI_INTERNALS__?: unknown }).__TAURI_INTERNALS__
 })
 
-it('replaces the native drag region with pointer-driven chrome on macOS', () => {
+it('uses a deep native drag region and keeps the action cluster out of it', () => {
   const { container } = render(<TitleBar />)
-  const bar = container.querySelector<HTMLElement>('[data-window-drag]')
+  const bar = container.querySelector<HTMLElement>('.tide-chrome')
   expect(bar).toBeTruthy()
-  expect(bar?.getAttribute('data-tauri-drag-region')).toBe('false')
-  expect(bar?.firstElementChild?.getAttribute('data-tauri-drag-region')).toBe('false')
+  expect(bar?.getAttribute('data-tauri-drag-region')).toBe('deep')
+  expect(bar?.firstElementChild?.hasAttribute('data-tauri-drag-region')).toBe(false)
+  expect(container.querySelector('[data-tauri-drag-region="false"]')).toBeTruthy()
 })
 
-it('keeps double-click-to-maximize on blank title-bar space', () => {
-  const { container } = render(<TitleBar />)
-  const bar = container.querySelector<HTMLElement>('[data-window-drag]')!
-  fireEvent.doubleClick(bar)
-  expect(win.toggleMaximize).toHaveBeenCalledTimes(1)
-  fireEvent.doubleClick(screen.getByRole('button', { name: 'Welcome' }))
-  expect(win.toggleMaximize).toHaveBeenCalledTimes(1)
+it('keeps native dragging permitted and drops the pointer-position grant', () => {
+  expect(capabilities.permissions).toContain('core:window:allow-start-dragging')
+  expect(capabilities.permissions).not.toContain('core:window:allow-set-position')
 })

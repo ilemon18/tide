@@ -11,7 +11,6 @@ import { ProjectMenu } from './ProjectMenu'
 import { BreadcrumbMenu } from './BreadcrumbMenu'
 import { newWindow, revealInExplorer, openProjectDirectory } from '../lib/actions'
 import { isMac } from '../lib/paths'
-import { useWindowDrag } from '../lib/windowDrag'
 import { useT } from '../i18n'
 
 function hasTauriWindow(): boolean {
@@ -154,7 +153,6 @@ export function TitleBar() {
   const [projectMenu, setProjectMenu] = useState<{ root: string; x: number; y: number } | null>(null)
   const mac = isMac()
   const barRef = useRef<HTMLDivElement>(null)
-  useWindowDrag(barRef, mac)
   const [projectInset, setProjectInset] = useState(84)
   const sidebarVisible = useSettings(s => s.sidebarVisible)
   const roots = useWorkspace((s) => s.roots)
@@ -217,18 +215,17 @@ export function TitleBar() {
   return (
     <div
       ref={barRef}
-      data-tauri-drag-region={mac ? 'false' : ''}
-      data-window-drag={mac ? '' : undefined}
+      data-tauri-drag-region={mac ? 'deep' : ''}
       style={mac ? { paddingLeft: projectInset } : undefined}
       className={`tide-chrome flex h-[35px] shrink-0 select-none items-center gap-2 border-b border-line-soft bg-title-bar ${
         mac ? 'pr-2' : 'pl-2 pr-0'
       }`}
     >
-      <div data-tauri-drag-region={mac ? 'false' : ''} className="flex min-w-0 flex-1 items-center gap-1.5 overflow-hidden">
+      <div data-tauri-drag-region={mac ? undefined : ''} className="flex min-w-0 flex-1 items-center gap-1.5 overflow-hidden">
         {root ? (
           <ProjectBadge name={root.name} root={root.id} onContextMenu={event => { event.preventDefault(); setMenu(null); setProjectMenu({ root: root.id, x: event.clientX, y: event.clientY }) }} />
         ) : (
-          <span data-tauri-drag-region={mac ? 'false' : ''} className="truncate text-sm font-medium text-fg/90">
+          <span data-tauri-drag-region={mac ? undefined : ''} className="truncate text-sm font-medium text-fg/90">
             Tide
           </span>
         )}
@@ -259,7 +256,7 @@ export function TitleBar() {
         })}
       </div>
 
-      <div data-window-drag-ignore className={`app-region-no-drag flex shrink-0 items-center gap-1 ${mac ? '' : 'pr-1'}`}>
+      <div data-tauri-drag-region={mac ? 'false' : undefined} className={`app-region-no-drag flex shrink-0 items-center gap-1 ${mac ? '' : 'pr-1'}`}>
         <UpdateBadge primary={IS_PRIMARY_WINDOW} />
         {agentEnabled ? (
           <button
