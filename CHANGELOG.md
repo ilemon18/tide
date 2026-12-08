@@ -2,6 +2,28 @@
 
 Generated from release tags and commit ranges. Missing version tags are not invented.
 
+## v0.0.36 — 2026-12-08
+
+- 修复从分支菜单定位提交图时提示“非法的 commit id”：分支数据改用完整 SHA，提交图跳转和“检出为”操作不再收到缩写 ID。
+- 文件树删除改为 Finder 同款行为：Delete / Cmd+Backspace 直接移入系统废纸篓，永久删除改为 Option+Cmd+Backspace、Shift+Delete 或右键“立即删除”并保留危险确认；废纸篓失败只报错，不会自动永久删除。
+- 修复 macOS 标题栏拖拽闪烁与漂移：位移改回系统原生拖拽，窗口严格跟随鼠标，跨不同缩放比例显示器不再抖动。
+- 修复欢迎页快捷入口的文案与多个快捷键碰撞：快捷键改在文案下方换行展示，窄分栏下也能完整显示。
+- 行内 Git blame 默认开启：新安装直接显示当前行 blame，已有配置继续沿用保存的开关，不受影响。
+- 顶部通知消息右侧新增关闭按钮：可单独关闭某条提示，其余消息保留；点击整张卡片关闭的原有行为不变。
+- 统一文件定位菜单文案：macOS 使用“在 Finder 中显示”，Windows 及其他平台使用“在文件夹中显示”，并移除错误提示中写死的 Finder。
+- 修复从暂存区打开文件对比时偶发不跳到第一处改动、滚动条停在异常位置的问题；重复打开同一文件也会回到第一处改动。
+- 移除 Agent 对话中工具与思考行左侧的竖线边框，避免在活动卡片内出现重复边框。
+- 修复编辑器滚动条“乱跳”：查找栏全部替换、项目搜索替换、格式化/保存整理空白、从磁盘重载、分屏镜像与可编辑 Diff 外部同步都按“可见行 + 行内偏移”保持视口，整篇替换保留光标行列，后台标签重载与重启恢复停在原光标行。
+
+- fix(ui): restore native macOS title-bar dragging (7c50a90)
+- fix(ui): stack welcome shortcut keys under labels (9d6469c)
+- chore: streamline AI docs, toast dismissal and blame default (2eb7598)
+- fix(git): anchor opened diffs and unify reveal labels (5cbdc39)
+- fix(agent): remove redundant left borders from chat activity rows (c1e33bd)
+- fix(editor): keep the visible line stable across edits and reloads (d730174)
+- fix: move tree deletes to Trash and pass full branch SHAs (333195a)
+- test: enable multi-cursor and measured fixtures in editor tests (0cb92eb)
+
 ## v0.0.35 — 2026-12-07
 
 - 修复 macOS 标题栏拖拽跨不同缩放比例显示器时窗口跳到远处的问题：拖拽原点改为一次读取，拖拽过程中不再读取窗口物理位置或缩放比例。
