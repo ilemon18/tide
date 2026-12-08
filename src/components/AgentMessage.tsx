@@ -167,7 +167,7 @@ function ToolCard({ item, separateOutput = false }: { item: AgentItem; separateO
   const outputWrapped = useOverflowMeasure(outputRef, !expanded && !separateOutput, item.output ?? '')
   const canExpand = input.clipped || output.clipped || inputWrapped || outputWrapped ||
     Boolean(item.detail && item.detail !== command)
-  return <div className="group/item min-w-0 border-l border-line pl-2.5 text-xs">
+  return <div className="group/item min-w-0 text-xs">
     <div className="flex items-start gap-2">
       <ToolStatus status={item.status} />
       <pre ref={commandRef} className="min-w-0 flex-1 whitespace-pre-wrap break-words font-mono text-[11px] text-fg/85"
@@ -192,7 +192,7 @@ function ToolOutputCard({ item, fullOutput }: { item: AgentItem; fullOutput?: st
   const preview = toolPreview(item.text, 3)
   const wrapped = useOverflowMeasure(ref, !expanded, item.text)
   if (!item.text) return null
-  return <div className="group/item min-w-0 border-l border-line pl-2.5 text-xs text-muted">
+  return <div className="group/item min-w-0 text-xs text-muted">
     <div className="flex items-start gap-2">
       <pre ref={ref} className="min-w-0 flex-1 whitespace-pre-wrap break-words font-mono text-[11px]"
         style={expanded ? undefined : { display: '-webkit-box', WebkitLineClamp: 3, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>{expanded ? item.text : preview.text.replace(/\n…$/, '')}</pre>
@@ -542,7 +542,7 @@ function ItemBody({
         </div>
       )
     case 'thinking':
-      return <div className="group/item border-l-2 border-line pl-2 text-xs text-muted">
+      return <div className="group/item text-xs text-muted">
         <AgentStreamText root={root} text={item.text} live={running && !item.complete} />
       </div>
     case 'permission':

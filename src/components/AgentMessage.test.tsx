@@ -157,6 +157,21 @@ it('passes the conversation workspace to text, reasoning and plan Markdown', () 
   for (const text of ['Reply', 'Reasoning', 'Plan']) expect(screen.getByText(text).getAttribute('data-root')).toBe('/owning-repo')
 })
 
+it('renders tool and reasoning rows without a left guide border', () => {
+  const message: AgentMessage = { id: 'reply', role: 'assistant', at: 1, items: [
+    { id: 'reasoning', type: 'thinking', text: 'Inspecting files' },
+    { id: 'read', type: 'tool', text: '', title: 'Read', detail: 'src/main.ts', status: 'ok' },
+    { id: 'output', type: 'tool-output', toolId: 'read', text: 'file contents' },
+  ] }
+  const { container } = render(<AssistantMessage chatId="chat" providerLabel="Codex" message={message} running={false} pendingQuestionId={null} />)
+  const wrappers = container.querySelectorAll('.group\\/item')
+  expect(wrappers).toHaveLength(3)
+  for (const wrapper of wrappers) {
+    expect(wrapper.classList.contains('border-l')).toBe(false)
+    expect(wrapper.classList.contains('border-l-2')).toBe(false)
+  }
+})
+
 it('uses the message provider mark for the assistant avatar', () => {
   const { container } = render(
     <AssistantMessage
