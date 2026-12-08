@@ -293,6 +293,8 @@ type TabsStore = {
   stateEpoch: number
   /** Bumped per root or tab: diff views refetch without closing unrelated tabs */
   diffEpoch: Record<string, number>
+  /** Bumped per tab on an explicit open: diff views re-anchor to the first change, even if already loaded */
+  diffReveal: Record<string, number>
   /** Manually formatting the current file (status bar spinner) */
   formatting: boolean
 
@@ -886,6 +888,7 @@ export const useTabs = create<TabsStore>((set, get) => ({
   closedTabs: [],
   stateEpoch: 0,
   diffEpoch: {},
+  diffReveal: {},
   formatting: false,
 
   openExternalFile: async (path, options) => {
@@ -1503,10 +1506,13 @@ export const useTabs = create<TabsStore>((set, get) => ({
 
   openDiff: async (root, rel, staged) => {
     const id = diffTabId(root, rel, staged)
+    // Every explicit open is a request to land on the first change, including a tab that is already open.
+    const reveal = { ...(get().diffReveal ?? {}) }
+    reveal[id] = (reveal[id] ?? 0) + 1
     const existing = get().tabs.find((t) => t.id === id)
     if (existing) {
       const groupId = resolveGroupId(undefined)
-      set({ activeId: id, activeGroupId: groupId, groups: openInGroup(get().groups, groupId, id) })
+      set({ activeId: id, activeGroupId: groupId, groups: openInGroup(get().groups, groupId, id), diffReveal: reveal })
       return
     }
     const groupId = resolveGroupId(undefined)
@@ -1530,6 +1536,7 @@ export const useTabs = create<TabsStore>((set, get) => ({
       activeId: id,
       activeGroupId: groupId,
       groups: openInGroup(get().groups, groupId, id),
+      diffReveal: reveal,
     })
   },
 
@@ -1873,6 +1880,8 @@ export const useTabs = create<TabsStore>((set, get) => ({
     )
     const cursors = { ...get().cursors }
     delete cursors[id]
+    const diffReveal = { ...(get().diffReveal ?? {}) }
+    delete diffReveal[id]
     const groupId =
       groupOfTab(get().groups, get().activeGroupId, id)?.id ?? get().activeGroupId
     set({
@@ -1882,6 +1891,7 @@ export const useTabs = create<TabsStore>((set, get) => ({
       splitOrientation: layout.split,
       activeId: deriveActiveId(layout.groups, layout.activeGroupId),
       cursors,
+      diffReveal,
       // Remember it for ⌘⇧T one-by-one restore (including caret position)
       closedTabs: pushClosed(get().closedTabs, tab, groupId, get().cursors[id]),
     })
@@ -2700,6 +2710,7 @@ export const useTabs = create<TabsStore>((set, get) => ({
       opening: false,
       stateEpoch: 0,
       diffEpoch: {},
+      diffReveal: {},
       closedTabs: [],
     })
     // No untitled buffer is left open: drop the drafts so they are not "restored" on the next start
@@ -2867,9 +2878,11 @@ async function closeMany(ids: string[], force?: boolean, groupId?: TabGroupId): 
     : settleGroups(snapshot.groups, removed)
   const cursors = { ...snapshot.cursors }
   const diffEpoch = { ...snapshot.diffEpoch }
+  const diffReveal = { ...(snapshot.diffReveal ?? {}) }
   for (const id of dropTabs) {
     delete cursors[id]
     delete diffEpoch[id]
+    delete diffReveal[id]
   }
   const layout = settleLayout(groups, snapshot.activeGroupId, snapshot.splitOrientation)
   useTabs.setState({
@@ -2880,6 +2893,7 @@ async function closeMany(ids: string[], force?: boolean, groupId?: TabGroupId): 
     activeId: deriveActiveId(layout.groups, layout.activeGroupId),
     cursors,
     diffEpoch,
+    diffReveal,
     // Bulked-closed tabs join the reopen stack too (only real closes, not the ones still open in another pane)
     closedTabs: fullyClosing.reduce(
       (list, tab) => pushClosed(list, tab, groupId ?? 'primary', snapshotBefore.cursors[tab.id]),

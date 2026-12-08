@@ -24,7 +24,7 @@ import { useT } from '../i18n'
 import { FileIcon } from './FileIcon'
 import { HIGHLIGHT_MAX_LINES, highlightSide, type LineTokens, type Token } from './diffHighlight'
 import { budget } from '../lib/memoryBudget'
-import { createDiffScroll } from './diffScroll'
+import { createDiffScroll, firstChangeOffset } from './diffScroll'
 import { loadLanguage } from '../editor/languages'
 import { buildBaseExtensions } from '../editor/setup'
 import { currentThemeExtension, themeCompartment } from '../editor/stateCache'
@@ -73,8 +73,6 @@ const META =
 const PATCH_PATH = /^\+\+\+ b\/(.+)$/m
 /** Only runs of at least this many unchanged lines offer folding */
 const FOLD_MIN = 10
-/** Context rows kept above the first change when a diff opens; fixed so the terminal height cannot shift it */
-const FIRST_CHANGE_CONTEXT_ROWS = 3
 /** Lines longer than this skip inline diff highlighting: the char compare degrades to O(n) and looks meaningless */
 const MAX_INTRALINE = 2000
 
@@ -312,6 +310,9 @@ export function DiffView({ tab }: Props) {
   const loadedFor = useRef<string | null>(null)
   /** Freshly loaded content still has to land on its first change; in-place refreshes keep the reader's position */
   const pendingLocate = useRef(true)
+  /** Explicit open requests (Git rows, agent changes) re-anchor even for an already loaded tab */
+  const reveal = useTabs((s) => (s.diffReveal?.[tab.id] ?? 0))
+  const lastReveal = useRef(reveal)
   /** Scroll ratio captured before an in-place refresh, applied once the next view has laid out */
   const pendingScroll = useRef<number | null>(null)
   /** Scroll progress captured before a refresh: handed to the file tab when the diff turns out empty */
@@ -337,10 +338,15 @@ export function DiffView({ tab }: Props) {
     return scroll.cancel
   }, [scroll, tab.id])
 
-  /** Apply the captured ratio to the diff panes that are mounted now */
+  /** Apply the captured ratio to the diff panes that are mounted now; an explicit reveal wins over it */
   const restorePendingScroll = useCallback(() => {
     const ratio = pendingScroll.current
     if (ratio === null) return
+    // The reveal owns the position: drop the captured ratio instead of replaying it after the reveal ends.
+    if (pendingLocate.current) {
+      pendingScroll.current = null
+      return
+    }
     const el = leftRef.current
     if (!el) return
     if (el.scrollHeight <= el.clientHeight) {
@@ -469,37 +475,56 @@ export function DiffView({ tab }: Props) {
     scroll.reset()
   }, [display, scroll])
 
+  /** Opening the same tab again from Git lists asks for a fresh anchor, even if it kept its old position */
+  useLayoutEffect(() => {
+    if (reveal === lastReveal.current) return
+    lastReveal.current = reveal
+    pendingLocate.current = true
+    pendingScroll.current = null
+  }, [reveal])
+
   /**
    * Opening a diff (a file in the staged / changes / untracked list) starts at the first change instead of
-   * line 1, so the edit itself is on screen. Only for freshly loaded content: the refresh path above keeps
-   * whatever position the reader had.
+   * line 1, so the edit itself is on screen. Runs whenever content lands, the tab is opened explicitly
+   * (reveal nonce) or the split view returns; in-place refreshes keep the reader's ratio instead.
    */
   useLayoutEffect(() => {
     if (!pendingLocate.current || loadedFor.current !== tab.id) return
-    const locate = () => {
+    // Unified mode anchors inside GitPatchPreview; stay armed so returning to split still lands correctly.
+    if (view !== 'split') return
+    let appliedTop: number | null = null
+    let appliedLimit: number | null = null
+    const locate = (force: boolean) => {
       const container = leftRef.current
       if (!container) return false
-      const target = container.querySelector<HTMLElement>('[data-diff-change="1"]')
-      if (!target) return false
-      const targetRect = target.getBoundingClientRect()
-      const top = targetRect.top - container.getBoundingClientRect().top + container.scrollTop
-      // Keep a fixed number of rows above the change instead of a fraction of the viewport: opening the
-      // terminal shrinks the pane, and a viewport-relative offset made the same diff land elsewhere.
-      const context = targetRect.height * FIRST_CHANGE_CONTEXT_ROWS
-      const max = Math.max(0, container.scrollHeight - container.clientHeight)
-      const scrollTop = Math.min(max, Math.max(0, top - context))
-      scroll.jumpTo(scrollTop)
+      const top = firstChangeOffset(container)
+      if (top === null) return false
+      const limit = Math.max(0, container.scrollHeight - container.clientHeight)
+      // Later passes only correct a layout that actually moved. A user scroll leaves the measurement
+      // unchanged, so it is never pulled back to the anchor.
+      if (!force && appliedTop !== null && Math.abs(top - appliedTop) < 0.5 && limit === appliedLimit) return true
+      appliedTop = top
+      appliedLimit = limit
+      scroll.jumpTo(Math.min(limit, top))
       return true
     }
-    if (!locate()) return
-    // A second pass after paint uses the final pane height (the terminal panel and the scrollbars may
-    // still settle in the first frame), then releases the one-shot jump.
-    const frame = requestAnimationFrame(() => {
-      if (pendingLocate.current) locate()
-      pendingLocate.current = false
+    if (!locate(true)) return
+    // Two more passes after paint absorb the terminal panel, scrollbars and font metrics settling in.
+    let second: number | null = null
+    const first = requestAnimationFrame(() => {
+      if (!pendingLocate.current) return
+      // One unconditional correction covers clamping / scroll noise from the commit that mounted the rows.
+      locate(true)
+      second = requestAnimationFrame(() => {
+        if (pendingLocate.current) locate(false)
+        pendingLocate.current = false
+      })
     })
-    return () => cancelAnimationFrame(frame)
-  }, [display, scroll, tab.id])
+    return () => {
+      cancelAnimationFrame(first)
+      if (second !== null) cancelAnimationFrame(second)
+    }
+  }, [display, reveal, view, scroll, tab.id])
 
   /** Marks for the right-hand ruler: add / delete / modify placed by rendered-row ratio (folds and skips included) */
   const rulerMarks = useMemo(() => {
@@ -610,12 +635,13 @@ export function DiffView({ tab }: Props) {
     })
   }
 
-  /** Scroll sync: vertical and horizontal both follow, matching VSCode's side-by-side diff */
+  /**
+   * Scroll sync: vertical and horizontal both follow, matching VSCode's side-by-side diff.
+   * A scroll event cannot prove user intent here (content swaps and clamping emit them too), so it only
+   * drops the refresh ratio; the open reveal keeps its short window unless the user navigates explicitly.
+   */
   const syncScroll = (from: 'left' | 'right') => (event: UIEvent<HTMLDivElement>) => {
-    if (scroll.onScroll(from, event.currentTarget)) {
-      pendingScroll.current = null
-      pendingLocate.current = false
-    }
+    if (scroll.onScroll(from, event.currentTarget)) pendingScroll.current = null
   }
 
   /** Click the right-hand ruler: scroll the hit position to the middle of the viewport (both panes) */
@@ -967,7 +993,7 @@ export function DiffView({ tab }: Props) {
           onClick={() => void useUi.getState().confirm({ title: t('diff.discardLines'), message: t('diff.discardConfirm', { count: selection.length, path: tab.rel }), danger: true }).then(ok => { if (ok && patch) void useGit.getState().applyLines(tab.root, tab.rel, Boolean(tab.staged), 'discard', patch, selection) })}>{t('diff.discardLines')}</button>
         </> : null}
       </div>
-      {view === 'blame' ? <GitBlameView root={tab.root} rel={tab.rel} staged={Boolean(tab.staged)} /> : view === 'unified' && !body ? <GitPatchPreview small={false} patch={patch ?? ''} onSelection={setSelection} /> : body ?? (
+      {view === 'blame' ? <GitBlameView root={tab.root} rel={tab.rel} staged={Boolean(tab.staged)} /> : view === 'unified' && !body ? <GitPatchPreview small={false} patch={patch ?? ''} onSelection={setSelection} reveal={reveal} /> : body ?? (
         <div className="flex min-h-0 flex-1">
           {renderPane('left')}
           <div className="w-px shrink-0 bg-line" />

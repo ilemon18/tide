@@ -3,6 +3,7 @@ import { addFavoriteFilesDialog, revealFavoriteFile } from '../lib/actions'
 import { copyText } from '../lib/clipboard'
 import { filterFavoriteFiles, relativeFavoritePath } from '../lib/favoriteFiles'
 import { relFromAbsolute } from '../lib/paths'
+import { revealInFileManagerKey } from '../lib/revealLabel'
 import { useTabs } from '../store/tabs'
 import { useUi } from '../store/ui'
 import { useWorkspace } from '../store/workspace'
@@ -59,7 +60,7 @@ export function FavoriteFilesDialog() {
     },
     { label: t('explorer.copyAbsolutePath'), icon: 'copy', onClick: () => void copyText(menu.file.path, t('explorer.copyAbsolutePath')) },
     { label: t('explorer.copyName'), icon: 'copy', onClick: () => void copyText(menu.file.name, t('explorer.copyName')) },
-    { label: t('explorer.revealInFolder'), icon: 'folder-open', onClick: () => void revealFavoriteFile(menu.file.path) },
+    { label: t(revealInFileManagerKey()), icon: 'folder-open', onClick: () => void revealFavoriteFile(menu.file.path) },
     { type: 'separator' },
     { label: t('favorites.remove'), icon: 'close', onClick: () => void removeFavoriteFile(menu.file.path) },
     { label: t('common.delete'), icon: 'trash', danger: true, onClick: () => void deleteFile(menu.file) },

@@ -104,6 +104,9 @@ edits.
   binary, truncated, over-limit, deleted and dirty-overlapping diffs stay read-only.
 - Changed rows use shared diff tokens and project into CodeMirror decorations for editable panes. Inline diff
   panes pin line numbers on the inline axis. Open-file starts at the first changed line.
+- An explicit open from Git lists, Agent changes or reload bumps `diffReveal`: the view anchors to the first
+  change (fixed context rows), including an already loaded tab and the unified preview; plain activation keeps
+  position. Refreshes keep their ratio, and a pending reveal drops it.
 - Use `git -C root`, disabled prompts/editors/pager, `LC_ALL=C` and closed stdin. Resolve `.git` roots without
   `rev-parse` when possible. Probes use a short poll, network operations a longer timeout, and checkout never
   uses the short deadline. Preserve Windows verbatim/UNC paths.

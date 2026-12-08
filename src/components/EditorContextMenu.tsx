@@ -1,5 +1,6 @@
 import { useT } from '../i18n'
 import { useShortcut } from '../lib/useShortcut'
+import { revealInFileManagerKey } from '../lib/revealLabel'
 import type { Tab } from '../store/tabs'
 import type { CursorSymbol } from '../editor/references'
 import { ContextMenu } from './ContextMenu'
@@ -43,7 +44,7 @@ export function EditorContextMenu({
         { type: 'separator' },
         { label: t('explorer.copyRelativePath'), disabled: tab.external || !tab.rel, onClick: onCopyRelativePath },
         { label: t('explorer.copyAbsolutePath'), disabled: !tab.root, onClick: onCopyAbsolutePath },
-        { label: t('explorer.revealInFolder'), disabled: !tab.root, onClick: onRevealInFolder },
+        { label: t(revealInFileManagerKey()), disabled: !tab.root, onClick: onRevealInFolder },
         { type: 'separator' },
         {
           label: t('commands.editor.findReferences'),

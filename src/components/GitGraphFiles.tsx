@@ -5,6 +5,7 @@ import { currentLocale, useT } from '../i18n'
 import { useTabs } from '../store/tabs'
 import { copyText } from '../lib/clipboard'
 import { revealEntry } from '../lib/actions'
+import { revealInFileManagerKey } from '../lib/revealLabel'
 import { Icon } from './Icon'
 import { FileIcon } from './FileIcon'
 import { ContextMenu, type MenuItem } from './ContextMenu'
@@ -43,7 +44,7 @@ export function GitGraphFiles({ root, files, tree, selected, onSelect }: { root:
   }
   const items: MenuItem[] = menu ? [
     { label: t('diff.openFile'), disabled: menu.exists !== true, onClick: () => void openFile(menu.path) },
-    { label: t('explorer.revealInFinder'), disabled: menu.exists !== true, onClick: () => void showInFolder(menu.path) },
+    { label: t(revealInFileManagerKey()), disabled: menu.exists !== true, onClick: () => void showInFolder(menu.path) },
     { type: 'separator' },
     { label: t('explorer.copyRelativePath'), onClick: () => void copyText(menu.path, t('explorer.copyRelativePath')) },
     { label: t('explorer.copyAbsolutePath'), onClick: () => void copyText(absolutePath(root, menu.path), t('explorer.copyAbsolutePath')) },

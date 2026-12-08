@@ -96,7 +96,7 @@ it('offers worktree and tree actions and reuses the existing rename flow', async
 
 it.each([
   ['diff.openFile', 'openFile'],
-  ['explorer.revealInFinder', 'revealEntry'], ['explorer.copyRelativePath', 'copyText'],
+  ['explorer.revealInFolder', 'revealEntry'], ['explorer.copyRelativePath', 'copyText'],
   ['titlebar.agentTip', 'newChat'],
 ] as const)('runs %s on the menu target', async (label, action) => {
   render(<GitPanel />)

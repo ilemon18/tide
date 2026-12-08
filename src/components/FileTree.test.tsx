@@ -153,6 +153,7 @@ it.each([true, false])('places the folder terminal entry immediately after Agent
   const labels = menu.getAllByRole('button').map(button => button.textContent)
   expect(labels.slice(0, enabled ? 2 : 1)).toEqual(enabled
     ? ['commands.agent.ask', 'explorer.openTerminalHere'] : ['explorer.openTerminalHere'])
+  expect(menu.getByRole('button', { name: 'explorer.revealInFolder' })).toBeTruthy()
   fireEvent.click(menu.getByRole('button', { name: 'explorer.openTerminalHere' }))
   expect(openTerminal).toHaveBeenCalledExactlyOnceWith('/repo', 'docs')
   expect(newChat).not.toHaveBeenCalled()

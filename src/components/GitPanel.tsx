@@ -25,6 +25,7 @@ import { GitCommitHistory } from './GitCommitHistory'
 import { GitDialogs, type GitDialog } from './GitDialogs'
 import { api, type DirEntryInfo, type GitFile } from '../lib/ipc'
 import { basename, dirname } from '../lib/paths'
+import { revealInFileManagerKey } from '../lib/revealLabel'
 import { readWorkspaceEntry } from '../lib/workspaceEntries'
 import { renameEntryFlow, revealEntry } from '../lib/actions'
 import { copyText } from '../lib/clipboard'
@@ -737,7 +738,7 @@ const RepoSection = memo(function RepoSection({
       })
       fileItems.push(
         { label: t('explorer.rename'), disabled: mutationDisabled, onClick: () => void renameEntryFlow(root.id, file.path) },
-        { label: t('explorer.revealInFinder'), onClick: () => void revealEntry(root.id, file.path) },
+        { label: t(revealInFileManagerKey()), onClick: () => void revealEntry(root.id, file.path) },
       )
     }
     if (fileItems.length) fileItems.push({ type: 'separator' })

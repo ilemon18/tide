@@ -59,7 +59,7 @@ it('keeps open and reveal disabled for a missing file while preserving path copy
   expect(mocks.openFile).not.toHaveBeenCalled()
   fireEvent.contextMenu(screen.getByRole('listitem', { name: 'src/gone.ts' }))
   const open = await screen.findByRole('menuitem', { name: 'diff.openFile' })
-  const reveal = screen.getByRole('menuitem', { name: 'explorer.revealInFinder' })
+  const reveal = screen.getByRole('menuitem', { name: 'explorer.revealInFolder' })
   expect((open as HTMLButtonElement).disabled).toBe(true)
   expect((reveal as HTMLButtonElement).disabled).toBe(true)
   fireEvent.click(screen.getByRole('menuitem', { name: 'explorer.copyRelativePath' }))
@@ -71,7 +71,7 @@ it('keeps open and reveal disabled for a missing file while preserving path copy
 it('offers editor, folder, and path actions for an existing file', async () => {
   render(<GitGraphFiles root="/repo" files={[{ path: 'src/file.ts', status: 'M' }]} tree={false} selected="" onSelect={vi.fn()} />)
   fireEvent.contextMenu(screen.getByRole('listitem', { name: 'src/file.ts' }))
-  const reveal = await screen.findByRole('menuitem', { name: 'explorer.revealInFinder' })
+  const reveal = await screen.findByRole('menuitem', { name: 'explorer.revealInFolder' })
   await waitFor(() => {
     expect((screen.getByRole('menuitem', { name: 'diff.openFile' }) as HTMLButtonElement).disabled).toBe(false)
     expect((reveal as HTMLButtonElement).disabled).toBe(false)
@@ -79,7 +79,7 @@ it('offers editor, folder, and path actions for an existing file', async () => {
   fireEvent.click(screen.getByRole('menuitem', { name: 'explorer.copyAbsolutePath' }))
   expect(mocks.copyText).toHaveBeenCalledWith('/repo/src/file.ts', 'explorer.copyAbsolutePath')
   fireEvent.contextMenu(screen.getByRole('listitem', { name: 'src/file.ts' }))
-  const openReveal = await screen.findByRole('menuitem', { name: 'explorer.revealInFinder' })
+  const openReveal = await screen.findByRole('menuitem', { name: 'explorer.revealInFolder' })
   await waitFor(() => expect((openReveal as HTMLButtonElement).disabled).toBe(false))
   fireEvent.click(openReveal)
   await waitFor(() => expect(mocks.revealEntry).toHaveBeenCalledWith('/repo', 'src/file.ts'))

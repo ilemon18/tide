@@ -29,6 +29,26 @@ it('survives batched rapid blame scrolling and keeps the viewport bounded', asyn
   expect(screen.queryByText('line-1')).toBeNull()
 })
 
+it('anchors a unified preview to its first change when an explicit open asks for it', () => {
+  const context = Array.from({ length: 60 }, (_, index) => ` context-${index + 1}`)
+  const patch = ['@@ -1,63 +1,63 @@', ...context, '-old', '+new', ' tail', ''].join('\n')
+  const view = render(<GitPatchPreview patch={patch} reveal={1} />)
+  const scroll = view.container.firstElementChild as HTMLElement
+  // fontSize 13 -> rowHeight 22; a hunk header row plus 60 context rows above the change, minus 3 context rows.
+  expect(scroll.scrollTop).toBe((61 - 3) * 22)
+  expect(screen.getByText('new')).toBeTruthy()
+})
+
+it('does not re-anchor on a refresh that keeps the same reveal request', () => {
+  const context = Array.from({ length: 60 }, (_, index) => ` context-${index + 1}`)
+  const patch = ['@@ -1,63 +1,63 @@', ...context, '-old', '+new', ' tail', ''].join('\n')
+  const view = render(<GitPatchPreview patch={patch} reveal={1} />)
+  const scroll = view.container.firstElementChild as HTMLElement
+  act(() => { fireEvent.scroll(scroll, { target: { scrollTop: 100 } }) })
+  view.rerender(<GitPatchPreview patch={patch + ' same'} reveal={1} />)
+  expect(scroll.scrollTop).toBe(100)
+})
+
 it('pins line-number prefixes in unified and split previews', () => {
   const patch = '@@ -1,2 +1,2 @@\n context\n-old\n+new\n'
   const unified = render(<GitPatchPreview patch={patch} />)

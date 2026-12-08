@@ -71,7 +71,8 @@ fresh HEAD, serialize with index work and preserve buffers/undo. Tag, soft and m
 worktrees; hard reset confirms tracked loss. Reset and rebase keep Git recovery refs.
 
 Interactive previews allow dirty worktrees; execution preflights them. Row checkboxes, Ctrl/Command toggles
-and Shift ranges select commits. Squash keeps the first selected commit; moves stay within linear segments.
+and Shift ranges select commits. An optional reveal nonce anchors a preview opened from a diff tab;
+previews without it keep their position. Squash keeps the first selected commit; moves stay within linear segments.
 Rebase-merges preserves structure and allows edit/reword. Reword loads bounded messages; squash uses Git's
 combined message. Continue reuses the editor; finish or abort removes plan/marker state.
 

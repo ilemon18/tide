@@ -56,7 +56,7 @@ import { createFileState, dropEditorState, getEditorState } from '../editor/stat
 import { signals } from '../editor/signals'
 import { api } from '../lib/ipc'
 import { formatWithSelectedTool } from '../lib/formatting'
-import { fileTabId, useTabs } from './tabs'
+import { diffTabId, fileTabId, useTabs } from './tabs'
 
 const tab = (id: string, kind: Tab['kind'] = 'file'): Tab => ({
   id, kind, root: '/repo', rel: kind === 'file' ? `${id}.ts` : '', name: id,
@@ -73,7 +73,7 @@ function split(left: Tab[] = [file], right: Tab[] = [chat], orientation: SplitOr
   useTabs.setState({
     tabs: [...new Map([...left, ...right].map(tab => [tab.id, tab])).values()],
     groups, activeGroupId: 'secondary', activeId: groups[1].activeId,
-    splitOrientation: orientation, splitRatio: 0.6, closedTabs: [], cursors: {}, diffEpoch: {},
+    splitOrientation: orientation, splitRatio: 0.6, closedTabs: [], cursors: {}, diffEpoch: {}, diffReveal: {},
   })
 }
 function expectSinglePane(order: string[], activeId = order.at(-1) ?? null) {
@@ -432,6 +432,23 @@ describe('openFile reveal control', () => {
       rel: 'src/opened.ts',
       isDir: false,
     })
+  })
+})
+
+describe('diff reveal requests', () => {
+  it('bumps the reveal nonce for new and already open diffs and clears it on close', async () => {
+    split([file], [chat])
+    const id = diffTabId('/repo', 'staged.ts', true)
+
+    await useTabs.getState().openDiff('/repo', 'staged.ts', true)
+    expect(useTabs.getState().diffReveal[id]).toBe(1)
+
+    await useTabs.getState().openDiff('/repo', 'staged.ts', true)
+    expect(useTabs.getState().diffReveal[id]).toBe(2)
+    expect(useTabs.getState().tabs.filter((candidate) => candidate.id === id)).toHaveLength(1)
+
+    await useTabs.getState().close(id, true)
+    expect(useTabs.getState().diffReveal[id]).toBeUndefined()
   })
 })
 

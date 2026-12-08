@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { createDiffScroll } from './diffScroll'
+import { createDiffScroll, firstChangeOffset } from './diffScroll'
 
 let frames: Map<number, FrameRequestCallback>
 beforeEach(() => {
@@ -164,4 +164,23 @@ it('ignores a queued source whose element has been replaced', () => {
   panes.left = pane().element
   paint()
   expect(panes.right.scrollTop).toBe(0)
+})
+
+function measuredPane(scrollTop: number, changed: boolean) {
+  const content = { getBoundingClientRect: () => ({ top: -scrollTop }) }
+  const target = { getBoundingClientRect: () => ({ top: 420 - scrollTop, height: 20 }) }
+  return {
+    firstElementChild: content,
+    querySelector: (selector: string) =>
+      changed && selector === '[data-diff-change="1"]' ? target : null,
+  } as unknown as HTMLElement
+}
+
+it('measures the first change against the scroll content, not the current scroll position', () => {
+  expect(firstChangeOffset(measuredPane(0, true))).toBe(360)
+  expect(firstChangeOffset(measuredPane(900, true))).toBe(360)
+})
+
+it('reports no offset while the pane has no changed row', () => {
+  expect(firstChangeOffset(measuredPane(0, false))).toBeNull()
 })

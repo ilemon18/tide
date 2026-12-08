@@ -9,7 +9,7 @@ const { gitDiffFull, readFile, writeFile, tabState, switchDiffToFile, setState, 
   gitDiffFull: vi.fn(),
   readFile: vi.fn(),
   writeFile: vi.fn(),
-  tabState: { diffEpoch: {} as Record<string, number>, tabs: [] as Tab[] },
+  tabState: { diffEpoch: {} as Record<string, number>, diffReveal: {} as Record<string, number>, tabs: [] as Tab[] },
   switchDiffToFile: vi.fn(),
   setState: vi.fn(),
   openFile: vi.fn(),
@@ -72,6 +72,7 @@ beforeEach(() => {
   confirmUnsaved.mockReset().mockResolvedValue('cancel')
   checkDiskChanged.mockReset().mockResolvedValue(false)
   tabState.diffEpoch = {}
+  tabState.diffReveal = {}
   tabState.tabs = []
   contentHeight = 2000
   frames = new Map()
@@ -97,9 +98,12 @@ beforeEach(() => {
   vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
     const pane = this.closest<HTMLElement>('.diff-selectable')
     const changed = this.dataset.diffChange === '1'
+    // Rows and the scroll content move with scrollTop, like a real scroller; the pane itself stays put.
+    const base = -(pane?.scrollTop ?? 0)
+    const content = this.parentElement?.classList.contains('diff-selectable')
     return {
       x: 0, y: 0, left: 0, right: 500, width: 500, bottom: 200,
-      top: changed ? 420 - (pane?.scrollTop ?? 0) : 0,
+      top: content ? base : changed ? base + 420 : 0,
       height: changed ? 20 : 200,
       toJSON: () => ({}),
     }
@@ -237,6 +241,37 @@ it('cancels pending scroll and restoration callbacks on tab switch and unmount',
   move(panes()[1], 800)
   unmount()
   expect(frames.size).toBe(0)
+})
+
+it('re-anchors to the first change when an already open diff is requested again', async () => {
+  const { panes, rerender } = await open()
+  move(panes()[0], 900)
+  paint()
+  tabState.diffReveal[tab.id] = 1
+  rerender(<DiffView tab={tab} />)
+  await act(async () => {})
+  paint()
+  expect(panes().map((pane) => pane.scrollTop)).toEqual([360, 360])
+})
+
+it('keeps the open anchor when a background scroll arrives before its settle frames', async () => {
+  const { panes, rerender } = await open()
+  tabState.diffReveal[tab.id] = 1
+  rerender(<DiffView tab={tab} />)
+  fireEvent.scroll(panes()[0], { target: { scrollTop: 800 } })
+  paint()
+  expect(panes().map((pane) => pane.scrollTop)).toEqual([360, 360])
+})
+
+it('lets an overview jump during the open anchor win over the pending frames', async () => {
+  const { panes, rerender } = await open()
+  tabState.diffReveal[tab.id] = 1
+  rerender(<DiffView tab={tab} />)
+  const ruler = screen.getAllByTitle('diff.overviewTitle')[1]
+  ruler.setPointerCapture = vi.fn()
+  fireEvent.pointerDown(ruler, { clientY: 100, buttons: 1 })
+  paint()
+  expect(panes().map((pane) => pane.scrollTop)).toEqual([900, 900])
 })
 
 it('updates the overview viewport after scrolling without replacing static marks', async () => {

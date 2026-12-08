@@ -3,6 +3,24 @@ type Axis = 'scrollTop' | 'scrollLeft'
 type Position = Pick<HTMLElement, Axis>
 type Pending = { side: Side; element: HTMLElement }
 
+/** Context rows kept above the first change when a diff opens; fixed so the terminal height cannot shift it */
+export const FIRST_CHANGE_CONTEXT_ROWS = 3
+
+/**
+ * Offset of the first changed row inside the pane's scrollable content, minus the context rows.
+ *
+ * Measured against the content wrapper instead of `scrollTop` so the answer cannot be skewed by a clamped
+ * write or by the browser adjusting the scroll position after a content swap. Returns null while the rows
+ * are not rendered yet (loading, binary, unchanged patch).
+ */
+export function firstChangeOffset(pane: HTMLElement, contextRows = FIRST_CHANGE_CONTEXT_ROWS): number | null {
+  const target = pane.querySelector<HTMLElement>('[data-diff-change="1"]')
+  if (!target) return null
+  const base = (pane.firstElementChild ?? pane).getBoundingClientRect().top
+  const targetRect = target.getBoundingClientRect()
+  return Math.max(0, targetRect.top - base - targetRect.height * contextRows)
+}
+
 /** Coalesce real scrolls per axis; programmatic echoes are recognized at their clamped position. */
 export function createDiffScroll(getPane: (side: Side) => HTMLElement | null) {
   let observed = new WeakMap<HTMLElement, Position>()

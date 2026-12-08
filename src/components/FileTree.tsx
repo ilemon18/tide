@@ -20,6 +20,7 @@ import { useFolderChain } from '../store/folderChain'
 import { openFolderDialog } from '../lib/actions'
 import { beginFilePointerDrag, wasFileDragJustFinished } from '../lib/fileDragState'
 import { basename, isUnder } from '../lib/paths'
+import { revealInFileManagerKey } from '../lib/revealLabel'
 import { t as translate, useLocale, useT } from '../i18n'
 import { copyText } from '../lib/clipboard'
 
@@ -1123,7 +1124,7 @@ export function FileTree() {
                   { label: t('explorer.rename'), shortcut: renameKeys, onClick: () => setRenaming({ root: menu.root, rel: menu.rel }) },
                   { label: t('explorer.delete'), shortcut: deleteKeys, danger: true, onClick: () => void deleteEntryFlow(menu.root, menu.rel) },
                   { type: 'separator' },
-                  { label: t('explorer.revealInFinder'), onClick: () => void revealEntry(menu.root, menu.rel) },
+                  { label: t(revealInFileManagerKey()), onClick: () => void revealEntry(menu.root, menu.rel) },
                   {
                     label: t('explorer.copyRelativePath'),
                     onClick: () => void copyText(menu.rel, t('explorer.copyRelativePath')),
