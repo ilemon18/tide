@@ -7,7 +7,6 @@ import {
   useState,
   type ReactNode,
   type RefObject,
-  type UIEvent,
 } from 'react'
 import { EditorState } from '@codemirror/state'
 import { EditorView, keymap } from '@codemirror/view'
@@ -304,10 +303,10 @@ export function DiffView({ tab }: Props) {
   const syntax = useSettings((s) => s.palette.syntax)
   const leftRef = useRef<HTMLDivElement | null>(null)
   const rightRef = useRef<HTMLDivElement | null>(null)
-  const scroll = useMemo(
-    () => createDiffScroll((side) => (side === 'left' ? leftRef.current : rightRef.current)),
-    [],
-  )
+  /** Scroll ratio captured before an in-place refresh, applied once the next view has laid out */
+  const pendingScroll = useRef<number | null>(null)
+  // Real input owns the reading position: a refresh must not replay a ratio captured before the user moved.
+  const scroll = useMemo(() => createDiffScroll({ onInput: () => { pendingScroll.current = null } }), [])
   /** Which tab the current content belongs to: only a tab change clears the view, same-tab refreshes replace in place */
   const loadedFor = useRef<string | null>(null)
   /** Freshly loaded content still has to land on its first change; in-place refreshes keep the reader's position */
@@ -315,8 +314,6 @@ export function DiffView({ tab }: Props) {
   /** Explicit open requests (Git rows, agent changes) re-anchor even for an already loaded tab */
   const reveal = useTabs((s) => (s.diffReveal?.[tab.id] ?? 0))
   const lastReveal = useRef(reveal)
-  /** Scroll ratio captured before an in-place refresh, applied once the next view has laid out */
-  const pendingScroll = useRef<number | null>(null)
   /** Scroll progress captured before a refresh: handed to the file tab when the diff turns out empty */
   const switchRatio = useRef(0)
   /** The file view was already requested for this tab, so one refresh cannot ask twice */
@@ -327,6 +324,29 @@ export function DiffView({ tab }: Props) {
   const dirtyFileOpen = useTabs((s) => s.tabs.some((t) =>
     t.kind === 'file' && t.root === tab.root && t.rel === tab.rel && t.dirty,
   ))
+
+  const leftPaneRef = useCallback((el: HTMLDivElement | null) => {
+    leftRef.current = el
+    scroll.setPane('left', el)
+  }, [scroll])
+  const rightPaneRef = useCallback((el: HTMLDivElement | null) => {
+    rightRef.current = el
+    scroll.setPane('right', el)
+  }, [scroll])
+  /** The worktree editor's CodeMirror scroller replaces the right patch pane while it is mounted. */
+  const editorScroller = useRef<HTMLDivElement | null>(null)
+  const changeEditorScroller = useCallback((el: HTMLDivElement | null) => {
+    if (el) {
+      editorScroller.current = el
+      scroll.setPane('right', el)
+      return
+    }
+    const previous = editorScroller.current
+    editorScroller.current = null
+    // Release only what this editor registered: another pane may already own the right side.
+    if (previous) scroll.detachPane('right', previous)
+  }, [scroll])
+  useEffect(() => () => scroll.destroy(), [scroll])
 
   useLayoutEffect(() => {
     scroll.reset()
@@ -637,15 +657,6 @@ export function DiffView({ tab }: Props) {
     })
   }
 
-  /**
-   * Scroll sync: vertical and horizontal both follow, matching VSCode's side-by-side diff.
-   * A scroll event cannot prove user intent here (content swaps and clamping emit them too), so it only
-   * drops the refresh ratio; the open reveal keeps its short window unless the user navigates explicitly.
-   */
-  const syncScroll = (from: 'left' | 'right') => (event: UIEvent<HTMLDivElement>) => {
-    if (scroll.onScroll(from, event.currentTarget)) pendingScroll.current = null
-  }
-
   /** Click the right-hand ruler: scroll the hit position to the middle of the viewport (both panes) */
   const jumpToRatio = (ratio: number) => {
     pendingScroll.current = null
@@ -897,8 +908,7 @@ export function DiffView({ tab }: Props) {
         <div className="flex min-h-0 flex-1">
           {editor ?? (
             <div
-              ref={isLeft ? leftRef : rightRef}
-              onScroll={syncScroll(side)}
+              ref={isLeft ? leftPaneRef : rightPaneRef}
               className="diff-selectable min-h-0 min-w-0 flex-1 overflow-auto font-mono"
               style={{ fontSize }}
             >
@@ -1007,8 +1017,7 @@ export function DiffView({ tab }: Props) {
               onChange={(text) => setWorktreeText(text)}
               onSave={() => void saveWorktreeEdit()}
               error={editError}
-              scrollRef={rightRef}
-              onScroll={(el) => { syncScroll('right')({ currentTarget: el } as UIEvent<HTMLDivElement>) }}
+              onScrollerChange={changeEditorScroller}
             />
           )) : renderPane('right')}
         </div>
@@ -1025,8 +1034,7 @@ function WorktreeEditor({
   onChange,
   onSave,
   error,
-  scrollRef,
-  onScroll,
+  onScrollerChange,
 }: {
   tab: Tab
   /** Added / replaced worktree lines: the pane is a plain buffer, so the diff tint must be drawn here. */
@@ -1035,8 +1043,8 @@ function WorktreeEditor({
   onChange: (text: string) => void
   onSave: () => void
   error: string | null
-  scrollRef: RefObject<HTMLDivElement | null>
-  onScroll: (el: HTMLDivElement) => void
+  /** Registers the CodeMirror scroller (or clears it) so the sync module can follow this pane. */
+  onScrollerChange: (el: HTMLDivElement | null) => void
 }) {
   const t = useT()
   const hostRef = useRef<HTMLDivElement>(null)
@@ -1045,18 +1053,18 @@ function WorktreeEditor({
   const syncingRef = useRef(false)
   const onChangeRef = useRef(onChange)
   const onSaveRef = useRef(onSave)
-  const onScrollRef = useRef(onScroll)
+  const onScrollerChangeRef = useRef(onScrollerChange)
+  const scrollerRef = useRef<HTMLDivElement | null>(null)
   const diffLinesRef = useRef(diffLines)
   valueRef.current = value
   diffLinesRef.current = diffLines
   onChangeRef.current = onChange
   onSaveRef.current = onSave
-  onScrollRef.current = onScroll
+  onScrollerChangeRef.current = onScrollerChange
 
   useEffect(() => {
     let alive = true
     let view: EditorView | null = null
-    let listener: (() => void) | null = null
     void (async () => {
       const lang = await loadLanguage(tab.rel)
       if (!alive || !hostRef.current) return
@@ -1086,19 +1094,21 @@ function WorktreeEditor({
       // The view is created after an async language load, so the first tint has to be applied here rather
       // than by the update effect below (which already ran while the host was empty).
       if (diffLinesRef.current.length) view.dispatch({ effects: diffChangeLinesEffect(diffLinesRef.current) })
-      scrollRef.current = view.scrollDOM as HTMLDivElement
-      listener = () => { if (view) onScrollRef.current(view.scrollDOM as HTMLDivElement) }
-      view.scrollDOM.addEventListener('scroll', listener, { passive: true })
+      const scroller = view.scrollDOM as HTMLDivElement
+      scrollerRef.current = scroller
+      onScrollerChangeRef.current(scroller)
     })()
     return () => {
       alive = false
       if (view) {
-        if (listener) view.scrollDOM.removeEventListener('scroll', listener)
         view.destroy()
         view = null
         viewRef.current = null
       }
-      if (scrollRef.current) scrollRef.current = null
+      // Only this editor's own scroller is released; a newer one may already own the pane.
+      const scroller = scrollerRef.current
+      scrollerRef.current = null
+      if (scroller) onScrollerChangeRef.current(null)
     }
     // The document is the initial seed; later edits live in the view. Recreate only when the target file changes.
     // eslint-disable-next-line react-hooks/exhaustive-deps

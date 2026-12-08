@@ -92,7 +92,8 @@ beforeEach(() => {
   })
   Object.defineProperty(Range.prototype, 'getBoundingClientRect', { configurable: true, value: () => emptyRect })
   vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockImplementation(function (this: HTMLElement) {
-    return this.classList.contains('diff-selectable') ? contentHeight : 0
+    // CodeMirror's scroller is a real scroll container too; without a height it cannot receive offsets.
+    return this.classList.contains('diff-selectable') || this.classList.contains('cm-scroller') ? contentHeight : 0
   })
   vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(200)
   vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
@@ -357,6 +358,71 @@ it('confirms before an inline diff save overwrites an externally changed file', 
   fireEvent.click(screen.getByRole('button', { name: 'diff.saveWorktree' }))
   await act(async () => {})
   expect(writeFile).toHaveBeenCalledWith('/repo', 'one.ts', 'old\nnew\nextra\n')
+})
+
+it('syncs the CodeMirror worktree pane with the patch pane in both directions', async () => {
+  const unstaged: Tab = { ...tab, id: 'diff:worktree', staged: false }
+  const { panes } = await open(unstaged)
+  await act(async () => {})
+  const content = screen.getByRole('textbox', { name: 'diff.editWorktree' })
+  const view = EditorView.findFromDOM(content)!
+  expect(panes().length).toBe(1)
+  // jsdom fires no scroll event when CodeMirror anchors its scroller during the first measure; a browser does,
+  // so deliver it before comparing the panes.
+  move(view.scrollDOM, view.scrollDOM.scrollTop)
+  expect(panes()[0].scrollTop).toBe(view.scrollDOM.scrollTop)
+
+  move(view.scrollDOM, 640)
+  expect(panes()[0].scrollTop).toBe(640)
+
+  move(panes()[0], 900)
+  expect(view.scrollDOM.scrollTop).toBe(900)
+})
+
+it('keeps both panes synced after switching split to unified and back', async () => {
+  const { panes } = await open()
+  // Settle the open anchor so the switch does not re-run it.
+  paint()
+  paint()
+  const pickView = (label: string) => {
+    fireEvent.click(screen.getByRole('button', { name: 'diff.view' }))
+    fireEvent.click(screen.getByText(label))
+  }
+
+  move(panes()[0], 400)
+  expect(panes()[1].scrollTop).toBe(400)
+
+  pickView('diff.unified')
+  await act(async () => {})
+  pickView('diff.split')
+  await act(async () => {})
+  expect(panes().length).toBe(2)
+
+  move(panes()[1], 600)
+  expect(panes()[0].scrollTop).toBe(600)
+  move(panes()[0], 250)
+  expect(panes()[1].scrollTop).toBe(250)
+})
+
+it('keeps the CodeMirror pane synced after an in-place refresh', async () => {
+  const unstaged: Tab = { ...tab, id: 'diff:worktree', staged: false }
+  const { panes, rerender } = await open(unstaged)
+  await act(async () => {})
+  const content = screen.getByRole('textbox', { name: 'diff.editWorktree' })
+  const view = EditorView.findFromDOM(content)!
+  move(view.scrollDOM, 500)
+  expect(panes()[0].scrollTop).toBe(500)
+
+  gitDiffFull.mockResolvedValueOnce(result('updated'))
+  tabState.diffEpoch[unstaged.id] = 1
+  rerender(<DiffView tab={unstaged} />)
+  await act(async () => {})
+  paint()
+
+  move(panes()[0], 800)
+  expect(view.scrollDOM.scrollTop).toBe(800)
+  move(view.scrollDOM, 300)
+  expect(panes()[0].scrollTop).toBe(300)
 })
 
 it('keeps the worktree pane read-only while an unsaved file tab owns the same path', async () => {

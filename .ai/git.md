@@ -106,6 +106,9 @@ edits.
   binary, truncated, over-limit, deleted and dirty-overlapping diffs stay read-only.
 - Editable-Diff external sync and conflict accept keep the top visible line: a whole replacement anchors the
   scroll target at the receiver's current line (not the deleted range), and conflict edits use a scroll snapshot.
+- Side-by-side panes sync through their real scroll elements: `diffScroll.setPane` owns one passive native
+  listener per pane (the CodeMirror worktree scroller registers whenever it mounts), input mirrors inside the
+  event, and a programmatic write suppresses its own clamped echo. Detach only clears the element it registered.
 - Changed rows use shared diff tokens and project into CodeMirror decorations for editable panes. Inline diff
   panes pin line numbers on the inline axis. Open-file starts at the first changed line.
 - An explicit open from Git lists, Agent changes or reload bumps `diffReveal`: the view anchors to the first
