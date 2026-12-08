@@ -66,6 +66,10 @@
     "zustand": "^5.0.0"
   },
   "devDependencies": {
+    "@fluentui/svg-icons": "1.1.347",
+    "@iconify-json/catppuccin": "1.2.17",
+    "@iconify-json/devicon": "1.2.89",
+    "@iconify-json/vscode-icons": "1.2.105",
     "@tailwindcss/vite": "^4.0.0",
     "@tauri-apps/cli": "^2.12.0",
     "@testing-library/dom": "^10.4.2",

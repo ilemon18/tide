@@ -2,6 +2,7 @@ import { useMemo } from 'react'
 import { ICON_SETS, type IconSetId } from '../assets/fileIcons.generated'
 import { isIconThemeId } from '../lib/iconTheme'
 import { useSettings } from '../store/settings'
+import { scopeSvgIds } from '../lib/svgIds'
 
 /**
  * An SVG sprite carries every symbol of the current icon set: defined once per page, icons use <use>,
@@ -20,7 +21,7 @@ export function FileIconSprite() {
       // Each icon keeps its own canvas size so 24/32/512-canvas icons aren't cropped
       .map(
         ([name, inner]) =>
-          `<symbol id="fis-${iconTheme}-${name}" viewBox="${set.viewBoxes[name] ?? '0 0 16 16'}">${inner}</symbol>`,
+          `<symbol id="fis-${iconTheme}-${name}" viewBox="${set.viewBoxes[name] ?? '0 0 16 16'}">${scopeSvgIds(inner, `fis-${iconTheme}-${name}`)}</symbol>`,
       )
       .join('')
   }, [iconTheme])

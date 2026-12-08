@@ -12,6 +12,10 @@ scope:
   - scripts/fonts.test.mjs
   - scripts/generate-terminal-oblique.py
   - src/lib/iconTheme.ts
+  - src/lib/iconTheme.test.ts
+  - src/components/IconThemePicker.tsx
+  - src/components/IconThemePicker.test.tsx
+  - src/lib/svgIds.ts
   - public/theme-boot.js
   - src/styles/index.css
 keywords:
@@ -33,8 +37,9 @@ keywords:
 
 ## Ownership
 
-`src/theme` owns token generation and application; `ThemeMenu` selects themes; `fonts.ts` owns mono stacks;
-`iconTheme.ts` maps file icons. Persistence: [settings.md](./settings.md).
+`src/theme` owns token generation and application; `ThemeMenu` selects palettes; `fonts.ts` owns mono stacks;
+`iconTheme.ts` owns file-icon ids and resolution, and `IconThemePicker` selects them. Persistence:
+[settings.md](./settings.md).
 
 ## Appearance mode and palette slots
 
@@ -67,7 +72,11 @@ keywords:
   the Settings list; every stack keeps CJK/system fallbacks. `index.css` declares bundled families.
 - Preserve font ids. Consolas is local with fallback; Fira Code and Smiley Sans are bundled with licenses.
   Assets retain source/checksum records. Styling changes never recreate PTYs or editor states.
-- `iconTheme.ts` maps file types to bundled icons; generated assets keep their generators.
+- `iconTheme.ts` exposes six file-icon sets (`material`, `minimal`, `vscode`, `catppuccin`, `devicon`,
+  `fluent`) plus `none`; `IconThemePicker` previews sample files and writes `iconTheme` immediately. The
+  generated sprite keeps `mono` so monochrome sets follow theme text/accent colors; brand sets keep their own
+  colors and scoped SVG ids. `scripts/build-file-icons.mjs` and `scripts/icon-themes/*` own generation; sources,
+  licenses and the 650KB output budget are recorded there.
 
 ## Change map
 

@@ -28,7 +28,7 @@ import {
   type FormatToolIdValue,
   type FormatToolInfos,
 } from '../lib/formatterActions'
-import { ICON_THEME_OPTIONS } from '../lib/iconTheme'
+import { DEFAULT_ICON_THEME, isIconThemeId } from '../lib/iconTheme'
 import { useAgent } from '../store/agent'
 import { useWorkspace } from '../store/workspace'
 import { Picker, effortLabel } from './AgentPickers'
@@ -37,6 +37,7 @@ import { FONT_WEIGHTS, MONO_FONT_OPTIONS, monoStack, terminalStack } from '../li
 import { SETTINGS_SECTIONS, type SettingsSectionId } from '../lib/settingsSections'
 import { ACTIVITY_BAR_ITEMS } from '../lib/activityBar'
 import { AgentProvidersSettings } from './AgentProvidersSettings'
+import { IconThemePicker } from './IconThemePicker'
 import { Icon } from './Icon'
 import type { IconName } from './Icon'
 import { TideMark } from './TideMark'
@@ -553,20 +554,10 @@ export function SettingsView() {
 
     files: (
       <Card>
-        <Row label={t('settings.files.iconTheme')}>
-          <div className="flex items-center gap-1">
-            {ICON_THEME_OPTIONS.map((option) => (
-              <button
-                key={option.id}
-                onClick={() => set('iconTheme', option.id)}
-                data-tip={t(option.hintKey)}
-                className={pill(settings.iconTheme === option.id)}
-              >
-                {t(option.labelKey)}
-              </button>
-            ))}
-          </div>
-        </Row>
+        <IconThemePicker
+          value={isIconThemeId(settings.iconTheme) ? settings.iconTheme : DEFAULT_ICON_THEME}
+          onChange={(iconTheme) => set('iconTheme', iconTheme)}
+        />
         <Row label={t('settings.files.showHidden')}>
           <Toggle value={settings.showHidden} onChange={(v) => set('showHidden', v)} />
         </Row>

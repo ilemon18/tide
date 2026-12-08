@@ -195,7 +195,7 @@ export type Settings = {
   themeDark: string
   /** Git interface language; independent of the rest of the app and English by default. */
   gitLocale: GitLocale
-  /** File icon set: material | minimal | none */
+  /** File icon set: material | minimal | vscode | catppuccin | devicon | fluent | none */
   iconTheme: string
   /** Code/terminal font */
   fontFamily: MonoFont

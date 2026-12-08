@@ -36,7 +36,8 @@ keywords:
 `SettingsView` renders cards, rows and steppers from `SettingsControls`; formatting behavior belongs to
 [editor.md](./editor.md). General owns favorite-file status-bar visibility. About shows version, repository and
 update controls. Configuration transfer names the persisted `settings.json` file. Appearance consumes
-`THEME_GROUPS`, palettes and mono-font options.
+`THEME_GROUPS`, palettes and mono-font options. Files & Icons uses the card-based `IconThemePicker`; choosing a
+card writes `iconTheme` immediately and previews sample file types.
 
 ## Defaults, migration and writes
 

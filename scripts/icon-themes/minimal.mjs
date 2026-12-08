@@ -3,6 +3,9 @@
 //
 // Read by scripts/build-file-icons.mjs and merged into src/assets/fileIcons.generated.ts.
 
+/** Monochrome: follows the active theme's text/accent colors */
+export const MONO = true
+
 /** All glyphs share one canvas, which keeps scaling uniform */
 export const VIEW_BOX = '0 0 16 16'
 

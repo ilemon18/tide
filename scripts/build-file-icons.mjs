@@ -3,9 +3,13 @@
 // Design notes:
 // - Each set is an SVG sprite (symbol + use), so at runtime one icon costs a single <svg><use/></svg>
 // - The output is plain static TS with no icon package as a runtime dependency
-// - Two sets today:
-//   material  -- colorful icons extracted from material-icon-theme (~200 icons, common extensions only)
-//   minimal   -- monochrome line icons hand-drawn in scripts/icon-themes/minimal.mjs, follow the theme color
+// - Six sets:
+//   material    -- colorful icons extracted from material-icon-theme
+//   minimal     -- monochrome line icons hand-drawn in scripts/icon-themes/minimal.mjs
+//   vscode      -- colorful icons from the community vscode-icons extension
+//   catppuccin  -- Catppuccin Icons outlines with a fixed readable palette
+//   devicon     -- language/framework brand marks with neutral fallbacks
+//   fluent      -- Microsoft Fluent System Icons grouped by file category
 //
 // Usage: node scripts/build-file-icons.mjs
 import { readFileSync, writeFileSync, mkdirSync, existsSync } from 'node:fs'
@@ -13,6 +17,12 @@ import { createRequire } from 'node:module'
 import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import * as minimalTheme from './icon-themes/minimal.mjs'
+import { EXT_WHITELIST, NAME_WHITELIST, FOLDER_WHITELIST, resolveMaps } from './icon-themes/mappings.mjs'
+import { loadIconify, readIconifyIcon, readSvgFile } from './icon-themes/iconify.mjs'
+import vscodeTheme from './icon-themes/vscode.mjs'
+import catppuccinTheme from './icon-themes/catppuccin.mjs'
+import deviconTheme from './icon-themes/devicon.mjs'
+import fluentTheme from './icon-themes/fluent.mjs'
 
 const require = createRequire(import.meta.url)
 const __dirname = dirname(fileURLToPath(import.meta.url))
@@ -20,52 +30,6 @@ const projectRoot = resolve(__dirname, '..')
 const pkgDir = resolve(projectRoot, 'node_modules/material-icon-theme')
 
 // ---------------------------------------------------------------- material
-
-// Languages / file types to cover
-const EXT_WHITELIST = [
-  'ts', 'tsx', 'mts', 'cts', 'js', 'jsx', 'mjs', 'cjs',
-  'json', 'jsonc', 'json5', 'jsonl',
-  'html', 'htm', 'xhtml', 'vue', 'svelte', 'astro', 'pug', 'ejs', 'hbs', 'twig', 'liquid', 'erb', 'haml', 'slim',
-  'css', 'scss', 'sass', 'less', 'styl',
-  'md', 'markdown', 'mdx', 'rst', 'txt', 'log', 'csv', 'tsv', 'pdf',
-  'rs', 'go', 'py', 'pyi', 'rb', 'php', 'java', 'kt', 'kts', 'scala', 'swift', 'm', 'mm',
-  'c', 'h', 'cc', 'cpp', 'cxx', 'hpp', 'hh', 'hxx', 'cs', 'fs', 'fsx',
-  'lua', 'pl', 'r', 'jl', 'dart', 'ex', 'exs', 'erl', 'hrl', 'clj', 'cljs', 'hs', 'ml', 'nim', 'zig', 'v', 'sol',
-  'sql', 'graphql', 'gql', 'proto', 'prisma',
-  'yml', 'yaml', 'toml', 'ini', 'cfg', 'conf', 'env', 'properties',
-  'xml', 'plist', 'diff', 'patch', 'asm', 's', 'wasm', 'wat',
-  'sh', 'bash', 'zsh', 'fish', 'ps1', 'bat', 'cmd',
-  'dockerfile', 'makefile', 'cmake', 'gradle', 'lock', 'ipynb', 'tex', 'bib',
-  'tf', 'tfvars', 'hcl', 'nix',
-  'svg', 'png', 'jpg', 'jpeg', 'gif', 'webp', 'ico', 'bmp', 'avif', 'tiff',
-  'mp4', 'mov', 'webm', 'mp3', 'wav', 'flac',
-  'zip', 'tar', 'gz', 'rar', '7z', 'dmg', 'exe', 'app', 'apk', 'ipa',
-  'xls', 'xlsx', 'doc', 'docx', 'ppt', 'pptx',
-]
-
-const NAME_WHITELIST = [
-  'package.json', 'package-lock.json', 'pnpm-lock.yaml', 'yarn.lock', 'bun.lockb',
-  'tsconfig.json', 'jsconfig.json', 'vite.config.ts', 'vite.config.js',
-  'tailwind.config.js', 'tailwind.config.ts', 'postcss.config.js',
-  '.gitignore', '.gitattributes', '.gitmodules', '.gitkeep',
-  '.editorconfig', '.eslintrc', '.eslintrc.json', '.eslintrc.js', '.prettierrc', '.prettierrc.json',
-  '.npmrc', '.nvmrc', '.env', '.env.local', '.env.example', '.dockerignore',
-  'dockerfile', 'docker-compose.yml', 'docker-compose.yaml', 'makefile', 'cmakelists.txt',
-  'cargo.toml', 'cargo.lock', 'go.mod', 'go.sum', 'requirements.txt', 'pyproject.toml',
-  'pipfile', 'gemfile', 'gemfile.lock', 'pom.xml', 'build.gradle', 'settings.gradle',
-  'license', 'license.md', 'readme.md', 'readme', 'changelog.md', 'contributing.md',
-  'rust-toolchain', 'rust-toolchain.toml', '.babelrc', '.browserslistrc', 'jest.config.js',
-  'vitest.config.ts', 'playwright.config.ts', 'webpack.config.js', 'rollup.config.js',
-]
-
-const FOLDER_WHITELIST = [
-  'src', 'dist', 'build', 'out', 'node_modules', 'test', 'tests', 'spec', 'docs', 'doc',
-  'config', '.github', '.vscode', 'assets', 'images', 'img', 'public', 'static',
-  'components', 'lib', 'api', 'server', 'client', 'app', 'pages', 'hooks', 'utils', 'store',
-  'styles', 'css', 'js', 'ts', 'views', 'models', 'controllers', 'routes', 'migrations',
-  'scripts', 'bin', 'temp', 'coverage', 'logs', 'package', 'android', 'ios', 'linux',
-  'windows', 'macos', 'docker', 'kubernetes', 'terraform', 'git', 'database', 'types', 'icons',
-]
 
 /**
  * Take the inner content of the <svg>.
@@ -166,6 +130,7 @@ function buildMaterial(manifest) {
       defaultFile: 'file',
       defaultFolder: 'folder',
       defaultFolderOpen: 'folder-open',
+      mono: false,
     },
     missing,
   }
@@ -195,10 +160,106 @@ function buildMinimal() {
     defaultFile: minimalTheme.DEFAULT_FILE,
     defaultFolder: minimalTheme.DEFAULT_FOLDER,
     defaultFolderOpen: minimalTheme.DEFAULT_FOLDER_OPEN,
+    mono: true,
   }
 }
 
-// ---------------------------------------------------------------- emit
+// ---------------------------------------------------------------- iconify
+
+function recolor(body, colorMap) {
+  return body.replace(/#[0-9a-fA-F]{6}/g, (hex) => colorMap[hex.toLowerCase()] ?? hex)
+}
+
+function buildIconify(theme) {
+  const data = loadIconify(theme.package)
+  const maps = resolveMaps(theme)
+  const iconNames = new Set([
+    theme.defaultFile,
+    theme.defaultFolder,
+    theme.defaultFolderOpen,
+    ...Object.values(maps.ext),
+    ...Object.values(maps.names),
+    ...Object.values(maps.folder),
+    ...Object.values(maps.folderOpen),
+  ])
+
+  const sprite = {}
+  const viewBoxes = {}
+  for (const name of [...iconNames].sort()) {
+    const extra = theme.extra?.[name]
+    if (extra) {
+      sprite[name] = extra.body
+      viewBoxes[name] = extra.viewBox
+      continue
+    }
+    const parsed = readIconifyIcon(data, name, theme.iconSize ?? 16)
+    if (!parsed) throw new Error(`${theme.id}: missing Iconify icon "${name}"`)
+    const body = theme.colorMap ? recolor(parsed.body, theme.colorMap) : parsed.body
+    sprite[name] = body
+    viewBoxes[name] = parsed.viewBox
+  }
+
+  return {
+    viewBoxes,
+    sprite,
+    ...maps,
+    defaultFile: theme.defaultFile,
+    defaultFolder: theme.defaultFolder,
+    defaultFolderOpen: theme.defaultFolderOpen,
+    mono: theme.mono,
+  }
+}
+
+// ---------------------------------------------------------------- fluent
+
+function buildFluent(theme) {
+  const maps = resolveMaps(theme)
+  const iconNames = new Set([
+    theme.defaultFile,
+    theme.defaultFolder,
+    theme.defaultFolderOpen,
+    ...Object.values(maps.ext),
+    ...Object.values(maps.names),
+    ...Object.values(maps.folder),
+    ...Object.values(maps.folderOpen),
+  ])
+  const iconDir = resolve(projectRoot, 'node_modules', theme.package, 'icons')
+  const sprite = {}
+  const viewBoxes = {}
+
+  for (const name of [...iconNames].sort()) {
+    const spec = theme.icons[name]
+    if (!spec) throw new Error(`${theme.id}: no SVG mapping for "${name}"`)
+    const parsed = readSvgFile(resolve(iconDir, `${spec.file}.svg`), spec.color)
+    if (!parsed) throw new Error(`${theme.id}: unreadable SVG "${spec.file}.svg"`)
+    sprite[name] = parsed.inner
+    viewBoxes[name] = parsed.viewBox
+  }
+
+  return {
+    viewBoxes,
+    sprite,
+    ...maps,
+    defaultFile: theme.defaultFile,
+    defaultFolder: theme.defaultFolder,
+    defaultFolderOpen: theme.defaultFolderOpen,
+    mono: theme.mono,
+  }
+}
+
+// ---------------------------------------------------------------- validate / emit
+
+function validateSet(id, set) {
+  if (typeof set.mono !== 'boolean') throw new Error(`${id}: mono must be a boolean`)
+  for (const key of [set.defaultFile, set.defaultFolder, set.defaultFolderOpen]) {
+    if (!set.sprite[key]) throw new Error(`${id}: default icon "${key}" is missing`)
+  }
+  for (const kind of ['ext', 'names', 'folder', 'folderOpen']) {
+    for (const [key, icon] of Object.entries(set[kind])) {
+      if (!set.sprite[icon]) throw new Error(`${id}.${kind}.${key} -> missing icon "${icon}"`)
+    }
+  }
+}
 
 const manifestPath = resolve(pkgDir, 'dist/material-icons.json')
 let material
@@ -210,34 +271,49 @@ if (existsSync(manifestPath)) {
 } else {
   // Without node_modules fall back to emitting minimal only, so an existing output is not wiped
   console.warn('warning: material-icon-theme not found, the material icon set will be empty')
-  material = { viewBoxes: {}, sprite: {}, ext: {}, names: {}, folder: {}, folderOpen: {} }
+  material = { viewBoxes: {}, sprite: {}, ext: {}, names: {}, folder: {}, folderOpen: {}, mono: false }
 }
 
-const sets = { material, minimal: buildMinimal() }
+const sets = [
+  ['material', material],
+  ['minimal', buildMinimal()],
+  ['vscode', buildIconify(vscodeTheme)],
+  ['catppuccin', buildIconify(catppuccinTheme)],
+  ['devicon', buildIconify(deviconTheme)],
+  ['fluent', buildFluent(fluentTheme)],
+]
 
-const serializeSets = (sets) =>
-  Object.entries(sets)
+for (const [id, set] of sets) validateSet(id, set)
+
+const ids = sets.map(([id]) => id)
+const serializeSets = (entries) =>
+  entries
     .map(
-      ([id, s]) => `  ${id}: {
+      ([id, s]) => `  ${JSON.stringify(id)}: {
     viewBoxes: ${JSON.stringify(s.viewBoxes)},
     sprite: ${JSON.stringify(s.sprite)},
     ext: ${JSON.stringify(s.ext)},
     names: ${JSON.stringify(s.names)},
     folder: ${JSON.stringify(s.folder)},
     folderOpen: ${JSON.stringify(s.folderOpen)},
-    defaultFile: ${JSON.stringify(s.defaultFile ?? 'file')},
-    defaultFolder: ${JSON.stringify(s.defaultFolder ?? 'folder')},
-    defaultFolderOpen: ${JSON.stringify(s.defaultFolderOpen ?? 'folder-open')},
+    defaultFile: ${JSON.stringify(s.defaultFile)},
+    defaultFolder: ${JSON.stringify(s.defaultFolder)},
+    defaultFolderOpen: ${JSON.stringify(s.defaultFolderOpen)},
+    mono: ${s.mono},
   },`,
     )
     .join('\n')
 
 const out = `// Generated by scripts/build-file-icons.mjs; do not edit by hand.
 // Icon sources: material-icon-theme (MIT) https://github.com/material-extensions/vscode-material-icon-theme
+//               vscode-icons (MIT) https://github.com/vscode-icons/vscode-icons
+//               catppuccin/vscode-icons (MIT) https://github.com/catppuccin/vscode-icons
+//               devicon (MIT) https://github.com/devicons/devicon
+//               fluentui-system-icons (MIT) https://github.com/microsoft/fluentui-system-icons
 //               minimal is hand-drawn in this repo (scripts/icon-themes/minimal.mjs)
 /* eslint-disable */
 
-export type IconSetId = 'material' | 'minimal'
+export type IconSetId = ${ids.map((id) => `'${id}'`).join(' | ')}
 
 export type IconSet = {
   viewBoxes: Record<string, string>
@@ -249,6 +325,8 @@ export type IconSet = {
   defaultFile: string
   defaultFolder: string
   defaultFolderOpen: string
+  /** Monochrome sets follow the active theme's text/accent colors */
+  mono: boolean
 }
 
 export const ICON_SETS: Record<IconSetId, IconSet> = {
@@ -256,17 +334,18 @@ ${serializeSets(sets)}
 }
 
 /** Display order in dropdowns / menus */
-export const ICON_SET_ORDER: IconSetId[] = ['material', 'minimal']
+export const ICON_SET_ORDER: IconSetId[] = [${ids.map((id) => `'${id}'`).join(', ')}]
 `
 
 const outPath = resolve(projectRoot, 'src/assets/fileIcons.generated.ts')
 mkdirSync(dirname(outPath), { recursive: true })
 writeFileSync(outPath, out)
 
-const sizes = Object.entries(sets)
+const sizes = sets
   .map(([id, s]) => {
     const bytes = Object.values(s.sprite).reduce((acc, inner) => acc + inner.length, 0)
     return `${id}: ${Object.keys(s.sprite).length} symbols / ${(bytes / 1024).toFixed(1)} KB`
   })
   .join('  ')
 console.log(`file icons → ${sizes}  ts=${(out.length / 1024).toFixed(1)} KB  missing=${missing}`)
+if (out.length > 650 * 1024) console.warn(`warning: fileIcons.generated.ts is ${(out.length / 1024).toFixed(1)} KB, above the 650 KB budget`)

@@ -534,10 +534,18 @@ export const en = {
   'toast.diskChanged': 'Open files changed on disk. Auto-save is paused.',
 
   // ---------------------------------------------------------------- Icon sets
-  'icons.material': 'Color',
-  'icons.materialHint': 'Material icon set',
+  'icons.material': 'Material',
+  'icons.materialHint': 'Colorful Material set',
   'icons.minimal': 'Minimal',
-  'icons.minimalHint': 'Follows the theme accent',
+  'icons.minimalHint': 'Thin monochrome lines, follows accent',
+  'icons.vscode': 'VS Code Icons',
+  'icons.vscodeHint': 'Community VS Code icon set',
+  'icons.catppuccin': 'Catppuccin',
+  'icons.catppuccinHint': 'Soft pastel community palette',
+  'icons.devicon': 'Devicon',
+  'icons.deviconHint': 'Language and framework logos',
+  'icons.fluent': 'Fluent',
+  'icons.fluentHint': 'Rounded Microsoft Fluent style',
   'icons.none': 'Hidden',
   'icons.noneHint': 'File names only',
 

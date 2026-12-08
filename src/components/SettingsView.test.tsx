@@ -11,7 +11,7 @@ lightweightMode: false, locale: 'en', appearance: 'light', themeLight: 'tide', t
     fontWeight: 400, fontItalic: false, uiFontWeight: 400, uiFontItalic: false, rainbowBrackets: true,
     fontSize: 14, ligatures: false, autoSave: false, wordWrap: true, tabSize: 4, formatMode: 'off',
     formatTool: 'auto', inlineBlame: false, indentGuides: false, trimTrailingWhitespace: false,
-    insertFinalNewline: true, iconTheme: 'default', showHidden: false, compactFolders: false,
+    insertFinalNewline: true, iconTheme: 'material', showHidden: false, compactFolders: false,
     terminalFontSize: 13, terminalScrollback: 2000, terminalWebgl: false, agentEnabled: true, tasksEnabled: true,
     goLiveEnabled: true,
     agentDefaultProvider: '', agentDefaultModel: '', agentDefaultEffort: '',
@@ -142,6 +142,14 @@ it('exposes activity bar visibility toggles under General', () => {
   }
   fireEvent.click(within(card).getByRole('button', { name: t('activity.welcomeTip') }))
   expect(useSettings.getState().patch).toHaveBeenCalledExactlyOnceWith({ activityBarWelcomeVisible: false })
+})
+
+it('switches file icon themes from the files section', () => {
+  render(<SettingsView />)
+  selectSection('files')
+  const group = screen.getByRole('group', { name: t('settings.files.iconTheme') })
+  fireEvent.click(within(group).getByRole('button', { name: new RegExp(t('icons.vscode')) }))
+  expect(useSettings.getState().patch).toHaveBeenLastCalledWith({ iconTheme: 'vscode' })
 })
 
 it('exposes the favorite files status-bar switch under General', () => {

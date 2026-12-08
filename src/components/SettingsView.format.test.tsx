@@ -20,7 +20,7 @@ vi.mock('../store/settings', async () => {
       lightweightMode: false, locale: 'en', appearance: 'light', themeLight: 'tide', themeDark: 'dark-modern', fontFamily: 'default', uiFontSize: 13,
       fontSize: 14, ligatures: false, autoSave: false, wordWrap: true, tabSize: 4, formatMode: 'off',
       formatTool: 'auto', inlineBlame: false, indentGuides: false, trimTrailingWhitespace: false,
-      insertFinalNewline: true, iconTheme: 'default', showHidden: false, compactFolders: false,
+      insertFinalNewline: true, iconTheme: 'material', showHidden: false, compactFolders: false,
       terminalFontSize: 13, terminalScrollback: 2000, terminalWebgl: false, agentEnabled: true,
       tasksEnabled: true, goLiveEnabled: true, agentDefaultProvider: '', agentDefaultModel: '', agentDefaultEffort: '',
       agentDefaultPermissionMode: 'workspace-write', agentHistoryEnabled: true, autoUpdate: false,

@@ -36,7 +36,7 @@ pub struct Settings {
     /// Git interface language, independent of the application language; defaults to English.
     #[serde(default = "default_git_locale", deserialize_with = "deserialize_git_locale")]
     pub git_locale: String,
-    /// File icon set: material | minimal | none
+    /// File icon set: material | minimal | vscode | catppuccin | devicon | fluent | none
     pub icon_theme: String,
     /// Code font id, owned by src/lib/fonts.ts.
     pub font_family: String,
