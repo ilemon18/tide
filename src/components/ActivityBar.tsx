@@ -89,6 +89,7 @@ export function ActivityBar({
   const statuses = useGit((s) => s.statuses)
   const roots = useWorkspace((s) => s.roots)
   const activeRootId = useWorkspace((s) => s.activeRootId)
+  const activeRoot = roots.find((root) => root.id === activeRootId)
   const terminalVisible = useTerminal((s) => s.visible)
   const [menu, setMenu] = useState<{ x: number; y: number } | null>(null)
   const problemCount = useTaskStore((state) => {
@@ -164,15 +165,15 @@ export function ActivityBar({
           active={sidebarVisible && view === 'search'}
           onClick={() => onChange('search')}
         />
-        {visibility.git && roots.some(root => root.id === activeRootId && root.isGitRepo && statuses[root.id]?.isRepo) ? (
-        <Item
-          icon="git-branch"
-          label={gitTip}
-          active={sidebarVisible && view === 'git'}
-          badge={changeCount}
+        {visibility.git && activeRoot ? (
+          <Item
+            icon="git-branch"
+            label={gitTip}
+            active={sidebarVisible && view === 'git'}
+            badge={changeCount}
             onClick={() => {
               onChange('git')
-              if (activeRootId) useTabs.getState().openGitGraph(activeRootId)
+              if (activeRoot.isGitRepo && statuses[activeRoot.id]?.isRepo !== false) useTabs.getState().openGitGraph(activeRoot.id)
             }}
           />
         ) : null}

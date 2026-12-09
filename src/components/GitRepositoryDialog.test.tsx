@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import React from 'react'
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 const { api, confirm, mutate } = vi.hoisted(() => ({ api: { gitRepositoryRefs: vi.fn(), gitCancelRead: vi.fn(), gitPushSelection: vi.fn(), gitDeleteSelection: vi.fn() }, confirm: vi.fn(), mutate: vi.fn() }))
 vi.mock('../lib/ipc', () => ({ api, errorCode: () => '', errorText: String }))
@@ -9,9 +9,20 @@ vi.mock('../store/git', () => ({ useGit: (select: (state: unknown) => unknown) =
 vi.mock('../store/ui', () => ({ useUi: { getState: () => ({ confirm, confirmReq: null, toast: vi.fn(), showGitFailure: vi.fn() }) } }))
 import { GitRepositoryDialog } from './GitRepositoryDialog'
 const sha = 'a'.repeat(40)
+const snapshot = {
+  head: sha,
+  current: 'main',
+  refs: [
+    { name: 'main', kind: 'local', sha, upstream: 'origin/main' },
+    { name: 'feature', kind: 'local', sha, upstream: '' },
+    { name: 'origin/main', kind: 'remote', sha, upstream: '' },
+  ],
+  remotes: [{ name: 'origin', url: 'https://example.invalid/repo' }],
+  tagSnapshot: 'tags',
+}
 beforeEach(() => {
   vi.clearAllMocks(); vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} })
-  api.gitRepositoryRefs.mockResolvedValue({ head: sha, current: 'main', refs: [{ name: 'main', kind: 'local', sha, upstream: 'origin/main' }, { name: 'feature', kind: 'local', sha, upstream: '' }, { name: 'origin/main', kind: 'remote', sha, upstream: '' }], remotes: [{ name: 'origin', url: 'https://example.invalid/repo' }], tagSnapshot: 'tags' })
+  api.gitRepositoryRefs.mockResolvedValue(snapshot)
   api.gitCancelRead.mockResolvedValue(undefined); confirm.mockResolvedValue(true)
   api.gitPushSelection.mockResolvedValue({ output: '', trackingError: null }); api.gitDeleteSelection.mockResolvedValue({ completed: ['local:feature'], error: null })
   mutate.mockImplementation(async (_root, _action, run) => { await run(); return true })
@@ -27,6 +38,34 @@ it('reviews selected branch mappings and tracks only explicitly checked branches
   await waitFor(() => expect(api.gitPushSelection).toHaveBeenCalledWith('/repo', expect.objectContaining({ remote: 'origin', tags: false, force: true, branches: [expect.objectContaining({ local: 'main', remote: 'main', track: true }), expect.objectContaining({ local: 'feature', remote: 'review', track: false })] })))
   expect(confirm.mock.calls[0][0].danger).toBe(true)
 })
+it('shows a spinner while branch refs load', async () => {
+  let finish!: (value: typeof snapshot) => void
+  api.gitRepositoryRefs.mockReturnValueOnce(new Promise(resolve => { finish = resolve }))
+  render(<GitRepositoryDialog root="/repo" mode="push" onClose={vi.fn()} onChanged={vi.fn()} />)
+  const status = screen.getByRole('status')
+  expect(status.textContent).toContain('diff.loading')
+  expect(status.querySelector('.animate-spin')).toBeTruthy()
+  await act(async () => { finish(snapshot) })
+  await screen.findByRole('checkbox', { name: 'main' })
+  expect(screen.queryByRole('status')).toBeNull()
+})
+
+it('shows an in-flight state while pushing', async () => {
+  let finish!: (value: { output: string; trackingError: null }) => void
+  api.gitPushSelection.mockReturnValueOnce(new Promise(resolve => { finish = resolve }))
+  render(<GitRepositoryDialog root="/repo" mode="push" onClose={vi.fn()} onChanged={vi.fn()} />)
+  await screen.findByRole('checkbox', { name: 'main' })
+  fireEvent.click(screen.getByRole('button', { name: 'git.push' }))
+  const button = await screen.findByRole('button', { name: 'git.pushing' })
+  expect(button.getAttribute('aria-busy')).toBe('true')
+  expect(button.querySelector('.animate-spin')).toBeTruthy()
+  const status = screen.getByRole('status')
+  expect(status.textContent).toContain('git.pushing')
+  expect(status.querySelector('.animate-spin')).toBeTruthy()
+  await act(async () => { finish({ output: '', trackingError: null }) })
+  await waitFor(() => expect(api.gitPushSelection).toHaveBeenCalled())
+})
+
 it('keeps selected and edited rows when the push remote changes', async () => {
   api.gitRepositoryRefs.mockResolvedValue({
     head: sha,

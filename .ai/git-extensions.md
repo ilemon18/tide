@@ -45,9 +45,10 @@ data or configuration import.
 
 ## Graph and lifetime
 
-Activity-bar Source Control opens the active project's graph tab. The graph is standalone: opening or
-activating it collapses editor panes, and it cannot be split or dragged beside an editor. The project opens
-its most recently used ordinary file; diff and comparison tabs are skipped.
+Activity-bar Source Control opens the active project's graph tab for a valid repository; an ordinary
+directory still opens the panel to show its initialization hint, without creating a graph tab. The graph is
+standalone: opening or activating it collapses editor panes, and it cannot be split or dragged beside an
+editor. The project opens its most recently used ordinary file; diff and comparison tabs are skipped.
 
 `GitGraphView` is lazy, project-deduplicated and has no EditorState or preload. Search covers message, SHA,
 tag, author and email. Branch/order/remote/tag filters persist across projects and windows; selected branch

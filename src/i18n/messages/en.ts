@@ -554,6 +554,7 @@ export const en = {
   'fonts.fira': 'Fira Code',
   "git.pull": "Pull",
   "git.push": "Push",
+  "git.pushing": "Pushing…",
   "git.fetchAllTip": "Fetch all remotes",
   'git.ignoreFiles': "Add to .gitignore",
   'git.ignoreFilesHint': "Only untracked files are ignored. Tracked files keep their current tracking state.",

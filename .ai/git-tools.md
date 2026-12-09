@@ -28,10 +28,11 @@ Graph/history and shared controls: [git-extensions.md](./git-extensions.md). Mut
 ## Repository boundary and toolbar
 
 Git extensions require the active project's valid working repository; never fall back to another project.
-Ordinary directories, bare repositories and invalid `.git` placeholders hide entries. Linked worktrees and
-unborn repositories remain supported. Native graph, history, tag, stash and action work validate the working
-repository; an invalidated graph closes and releases reads. The native Git menu appears only for the focused
-repository window.
+Ordinary directories, bare repositories and invalid `.git` placeholders hide graph and toolbar entries; the
+Source Control activity entry stays available for an ordinary directory to show its initialization hint.
+Linked worktrees and unborn repositories remain supported. Native graph, history, tag, stash and action work
+validate the working repository; an invalidated graph closes and releases reads. The native Git menu appears
+only for the focused repository window.
 
 Toolbar groups are Commit; Pull/Push/Fetch; Branch/Stash/Reset/Refresh/Tag. Commit toggles Source Control;
 Actions, Tags and More sit on the right. More owns remote browsing, settings, gitdir, native terminal and

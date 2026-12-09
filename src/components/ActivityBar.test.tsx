@@ -74,6 +74,9 @@ function renderBar(overrides: Partial<React.ComponentProps<typeof ActivityBar>> 
 
 beforeEach(() => {
   vi.clearAllMocks()
+  state.git.statuses = {}
+  state.workspace.roots = [{ id: '/repo', name: 'Repo', isGitRepo: true }]
+  state.workspace.activeRootId = '/repo'
 })
 
 afterEach(() => cleanup())
@@ -86,8 +89,7 @@ it('opens the welcome tab once and ignores the second click of a double-click', 
   expect(actions.openWelcome).toHaveBeenCalledOnce()
 })
 
-it('opens the active project file when switching to Project and the Git graph when switching to Source Control', () => {
-  state.git.statuses['/repo'] = { isRepo: true, changes: [], staged: [], untracked: [], conflicts: [] }
+it('opens the active project file and Source Control graph before repository status loads', () => {
   const onChange = vi.fn()
   renderBar({ onChange })
   fireEvent.click(screen.getByRole('button', { name: 'activity.explorerTip' }))
@@ -96,7 +98,6 @@ it('opens the active project file when switching to Project and the Git graph wh
   fireEvent.click(screen.getByRole('button', { name: 'activity.gitTip' }))
   expect(actions.openGitGraph).toHaveBeenCalledExactlyOnceWith('/repo')
   expect(onChange).toHaveBeenLastCalledWith('git')
-  state.git.statuses = {}
 })
 
 it('keeps Explorer and Search visible when every hideable item is hidden', () => {
@@ -142,13 +143,18 @@ it('hides the task icon when tasks are disabled', () => {
   renderBar({ visibility: { ...visibleAll, tasks: false } })
   expect(screen.queryByRole('button', { name: 'activity.tasksTip' })).toBeNull()
 })
-it('hides Git for the active ordinary directory without using another repository', () => {
-  state.git.statuses['/repo'] = { isRepo: true, changes: [], staged: [], untracked: [], conflicts: [] }
+it('keeps Source Control available for an ordinary directory without opening a graph', () => {
+  state.workspace.roots = [
+    { id: '/repo', name: 'Repo', isGitRepo: true },
+    { id: '/ordinary', name: 'Ordinary', isGitRepo: false },
+  ]
   state.workspace.activeRootId = '/ordinary'
-  renderBar()
-  expect(screen.queryByRole('button', { name: 'activity.gitTip' })).toBeNull()
-  state.workspace.activeRootId = '/repo'
-  state.git.statuses = {}
+  const onChange = vi.fn()
+  renderBar({ onChange })
+  const git = screen.getByRole('button', { name: 'activity.gitTip' })
+  fireEvent.click(git)
+  expect(onChange).toHaveBeenCalledWith('git')
+  expect(actions.openGitGraph).not.toHaveBeenCalled()
 })
 
 it('does not highlight the active view icon when sidebarVisible is false', () => {

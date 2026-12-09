@@ -525,6 +525,7 @@ export const zhCN: Messages = {
   'fonts.fira': 'Fira Code',
   "git.pull": "拉取",
   "git.push": "推送",
+  "git.pushing": "正在推送…",
   "git.fetchAllTip": "获取所有远程更新",
   'git.ignoreFiles': "添加到 .gitignore",
   'git.ignoreFilesHint': "仅忽略未跟踪文件；已跟踪文件保持当前跟踪状态。",

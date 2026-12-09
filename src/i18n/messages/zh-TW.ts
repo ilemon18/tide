@@ -525,6 +525,7 @@ export const zhTW: Messages = {
   'fonts.fira': 'Fira Code',
   "git.pull": "拉取",
   "git.push": "推送",
+  "git.pushing": "正在推送…",
   "git.fetchAllTip": "擷取所有遠端更新",
   'git.ignoreFiles': "加入 .gitignore",
   'git.ignoreFilesHint': "僅忽略未追蹤檔案；已追蹤檔案維持目前追蹤狀態。",

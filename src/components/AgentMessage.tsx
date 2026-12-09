@@ -108,6 +108,10 @@ const userControlClass =
 
 const optionCardShellClass = 'relative overflow-hidden rounded-[7px] border border-line bg-panel-alt'
 const optionCardHeaderClass = 'flex items-start gap-2.5 border-b border-line-soft bg-panel px-3 py-2.5'
+const permissionShellClass = 'relative overflow-hidden rounded-[7px] border'
+const permissionActionClass = 'flex h-7 items-center justify-center gap-1.5 rounded-[4px] border px-2.5 text-2xs font-medium transition-colors duration-fast disabled:cursor-not-allowed disabled:opacity-55'
+const permissionAllowClass = `${permissionActionClass} border-accent bg-accent text-accent-fg hover:opacity-90`
+const permissionDenyClass = `${permissionActionClass} border-danger/30 bg-panel text-danger hover:border-danger/50 hover:bg-danger/10`
 const optionRowBaseClass =
   'flex w-full gap-2 rounded-[4px] border px-2.5 py-2 text-left text-xs font-medium text-fg/85 transition-colors duration-fast disabled:cursor-not-allowed disabled:opacity-55'
 const questionOptionClass = `${optionRowBaseClass} items-start border-line-soft bg-panel hover:border-line hover:bg-hover`
@@ -206,16 +210,47 @@ function ToolOutputCard({ item, fullOutput }: { item: AgentItem; fullOutput?: st
 
 function PermissionCard({ chatId, item, running }: { chatId: string; item: AgentItem; running: boolean }) {
   const t = useT()
-  const pending = running && item.permissionState === 'pending'
-  return <div className="rounded border border-line bg-panel p-2 text-xs">
-    <div className="font-medium">{item.title === 'command' ? t('agent.permission.command') : item.title === 'fileChange' ? t('agent.permission.fileChange') : item.title === 'permissions' ? t('agent.local.permissions.label') : item.title}</div>
-    <pre className="my-1 whitespace-pre-wrap break-words font-mono">{item.detail}</pre>
-    <div className="whitespace-pre-wrap text-muted">{item.text}</div>
-    {item.title === 'permissions' ? <div className="mt-1 text-muted">{t('agent.permission.turnScope')}</div> : null}
-    {pending ? <div className="mt-2 flex gap-3">
-      <button onClick={() => void useAgent.getState().respondPermission(chatId, item.requestId!, true)} className="text-accent">{t('agent.permission.allow')}</button>
-      <button onClick={() => void useAgent.getState().respondPermission(chatId, item.requestId!, false)}>{t('agent.permission.deny')}</button>
-    </div> : <div className="mt-1 text-muted">{t(`agent.permission.${item.permissionState === 'submitting' ? 'waiting' : item.permissionState === 'allowed' ? 'allowed' : item.permissionState === 'denied' ? 'denied' : 'expired'}`)}</div>}
+  const state = item.permissionState
+  const pending = running && state === 'pending'
+  const denied = state === 'denied'
+  const allowed = state === 'allowed'
+  const submitting = state === 'submitting'
+  const expired = !denied && !allowed && !submitting && !pending
+  const tone = denied ? 'border-danger/40 bg-danger/5' : allowed ? 'border-success/30 bg-success/5' : expired ? 'border-warning/30 bg-warning/5' : 'border-line bg-panel'
+  const icon = item.title === 'command' ? 'terminal' as const : item.title === 'fileChange' ? 'pen' as const : 'settings' as const
+  const iconTone = denied ? 'text-danger' : allowed ? 'text-success' : expired ? 'text-warning' : 'text-accent'
+  const title = item.title === 'command' ? t('agent.permission.command') : item.title === 'fileChange' ? t('agent.permission.fileChange') : item.title === 'permissions' ? t('agent.local.permissions.label') : item.title
+  const status = submitting
+    ? { icon: 'spinner' as const, spin: true, tone: 'text-muted', label: t('agent.permission.waiting') }
+    : allowed
+      ? { icon: 'check-circle' as const, spin: false, tone: 'text-success', label: t('agent.permission.allowed') }
+      : denied
+        ? { icon: 'alert-circle' as const, spin: false, tone: 'text-danger', label: t('agent.permission.denied') }
+        : { icon: 'clock' as const, spin: false, tone: 'text-warning', label: t('agent.permission.expired') }
+  const respond = (allow: boolean) => void useAgent.getState().respondPermission(chatId, item.requestId!, allow)
+  return <div className={`${permissionShellClass} ${tone}`} data-permission-state={state ?? 'pending'}>
+    <div className={optionCardHeaderClass}>
+      <Icon name={icon} size={13} className={`mt-0.5 shrink-0 ${iconTone}`} />
+      <div className="min-w-0 flex-1">
+        <div className="font-medium text-fg/90">{title}</div>
+        {item.text ? <div className="mt-0.5 whitespace-pre-wrap break-words text-xs leading-relaxed text-muted">{item.text}</div> : null}
+        {item.title === 'permissions' ? <div className="mt-1 text-2xs text-muted/80">{t('agent.permission.turnScope')}</div> : null}
+      </div>
+    </div>
+    {item.detail ? <pre className="mx-3 mt-3 max-h-44 overflow-auto whitespace-pre-wrap break-words rounded-[4px] border border-line-soft bg-bg/60 px-2.5 py-2 font-mono text-[11px] leading-relaxed text-fg/85">{item.detail}</pre> : null}
+    <div className={`flex min-h-[42px] items-center gap-2 px-3 py-2.5 ${denied ? 'bg-danger/5' : ''}`}>
+      {pending ? (
+        <div className="ml-auto flex items-center gap-2">
+          <button type="button" className={permissionDenyClass} onClick={() => respond(false)}>{t('agent.permission.deny')}</button>
+          <button type="button" className={permissionAllowClass} onClick={() => respond(true)}>{t('agent.permission.allow')}</button>
+        </div>
+      ) : (
+        <div role="status" aria-live="polite" className={`flex items-center gap-1.5 text-xs font-medium ${status.tone}`}>
+          <Icon name={status.icon} size={13} className={status.spin ? 'animate-spin' : 'shrink-0'} />
+          <span>{status.label}</span>
+        </div>
+      )}
+    </div>
   </div>
 }
 

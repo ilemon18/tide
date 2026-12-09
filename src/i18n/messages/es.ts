@@ -533,6 +533,7 @@ export const es: Messages = {
   'fonts.fira': 'Fira Code',
   "git.pull": "Pull",
   "git.push": "Push",
+  "git.pushing": "Enviando…",
   "git.fetchAllTip": "Obtener todos los remotos",
   'git.ignoreFiles': "Añadir a .gitignore",
   'git.ignoreFilesHint': "Solo se ignoran archivos sin seguimiento. Los archivos seguidos mantienen su estado.",

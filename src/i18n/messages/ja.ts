@@ -528,6 +528,7 @@ export const ja: Messages = {
   'fonts.fira': 'Fira Code',
   "git.pull": "プル",
   "git.push": "プッシュ",
+  "git.pushing": "プッシュ中…",
   "git.fetchAllTip": "すべてのリモートを取得",
   'git.ignoreFiles': ".gitignore に追加",
   'git.ignoreFilesHint': "未追跡ファイルのみを無視します。追跡済みファイルの追跡状態は変わりません。",

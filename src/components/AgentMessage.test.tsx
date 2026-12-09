@@ -536,3 +536,21 @@ it('re-renders only the row a streamed event changed', () => {
   // One changed row + its own re-render; a full transcript re-render would be 120.
   expect(markdownRenders.count).toBeLessThanOrEqual(2)
 })
+
+it('renders a refused permission request in the danger tone and keeps Deny distinct', () => {
+  const permissionMessage = (permissionState: 'pending' | 'denied'): AgentMessage => ({
+    id: 'permission-reply', role: 'assistant', at: 1, readOnly: true,
+    items: [{
+      id: 'permission', type: 'permission', title: 'command', detail: 'rm -rf build',
+      text: 'Delete build output', requestId: 'req-1', permissionState,
+    }],
+  })
+  const { container, rerender } = render(view(permissionMessage('pending'), true))
+  const deny = screen.getByRole('button', { name: 'agent.permission.deny' })
+  expect(deny.className).toContain('text-danger')
+
+  rerender(view(permissionMessage('denied'), true))
+  const status = screen.getByText('agent.permission.denied')
+  expect(status.parentElement?.className).toContain('text-danger')
+  expect(container.querySelector('[data-permission-state="denied"]')?.className).toContain('border-danger/40')
+})

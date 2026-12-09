@@ -528,6 +528,7 @@ export const ko: Messages = {
   'fonts.fira': 'Fira Code',
   "git.pull": "풀",
   "git.push": "푸시",
+  "git.pushing": "푸시 중…",
   "git.fetchAllTip": "모든 원격 가져오기",
   'git.ignoreFiles': ".gitignore에 추가",
   'git.ignoreFilesHint': "추적되지 않는 파일만 무시합니다. 추적 중인 파일의 상태는 유지됩니다.",
