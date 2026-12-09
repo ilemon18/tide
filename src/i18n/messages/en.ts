@@ -886,6 +886,7 @@ export const en = {
   'commands.appearance.toggle': 'Switch day/night',
   'commands.theme.eyecare': 'Use the eye-care theme',
   'commands.theme.dracula': 'Use Dracula',
+  'commands.theme.dracula-soft': 'Use Dracula Soft',
   'commands.blame.toggle': 'Toggle inline Git blame',
   'commands.prefs.open': 'Open settings',
   'commands.tree.collapse': 'Collapse all folders',

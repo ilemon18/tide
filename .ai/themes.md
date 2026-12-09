@@ -63,7 +63,8 @@ keywords:
 - Elevation tokens combine contact and ambient shadows. Lifted surfaces use these tokens, not one-off shadows.
   Diff fills derive from success/danger mixed into the palette background and are exposed as Tailwind tokens.
 - Built-ins follow VS Code theme JSON, third-party themes their official extension, and `tide`/`eyecare`
-  remain custom. Keep activity/title/tab/status surfaces explicit; palette tests pin projections and slot
+  remain custom. `dracula-soft` projects the official Soft file from Dracula 2.25.1 (same hues, lower
+  contrast). Keep activity/title/tab/status surfaces explicit; palette tests pin projections and slot
   mapping.
 
 ## Fonts and icons

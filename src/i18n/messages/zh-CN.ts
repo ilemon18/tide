@@ -837,6 +837,7 @@ export const zhCN: Messages = {
   'commands.appearance.toggle': '切换日间/夜间',
   'commands.theme.eyecare': '使用护眼配色',
   'commands.theme.dracula': '使用 Dracula',
+  'commands.theme.dracula-soft': '使用 Dracula Soft',
   'commands.blame.toggle': '切换行内 Git blame',
   'commands.prefs.open': '打开设置',
   'commands.tree.collapse': '折叠所有文件夹',

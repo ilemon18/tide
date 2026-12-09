@@ -189,6 +189,7 @@ export function buildCommands(includeUnavailable = false, captureSources = true)
     { id: 'appearance.menu', run: () => openAppearanceMenu() },
     { id: 'theme.eyecare', run: () => useSettings.getState().setThemeFor('light', 'eyecare') },
     { id: 'theme.dracula', run: () => useSettings.getState().setThemeFor('dark', 'dracula') },
+    { id: 'theme.dracula-soft', run: () => useSettings.getState().setThemeFor('dark', 'dracula-soft') },
     {
       id: 'blame.toggle',
       run: () => {

@@ -848,6 +848,7 @@ export const ko: Messages = {
   'commands.appearance.toggle': '라이트/다크 전환',
   'commands.theme.eyecare': '아이케어 테마 사용',
   'commands.theme.dracula': 'Dracula 사용',
+  'commands.theme.dracula-soft': 'Dracula Soft 사용',
   'commands.blame.toggle': '인라인 Git blame 전환',
   'commands.prefs.open': '설정 열기',
   'commands.tree.collapse': '모든 폴더 접기',

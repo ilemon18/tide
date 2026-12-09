@@ -847,6 +847,7 @@ export const ja: Messages = {
   'commands.appearance.toggle': 'ライト / ダークを切り替え',
   'commands.theme.eyecare': 'アイケア配色を使う',
   'commands.theme.dracula': 'Dracula を使う',
+  'commands.theme.dracula-soft': 'Dracula Soft を使う',
   'commands.blame.toggle': '行内 Git blame の切り替え',
   'commands.prefs.open': '設定を開く',
   'commands.tree.collapse': 'すべてのフォルダーを折りたたむ',

@@ -858,6 +858,7 @@ export const es: Messages = {
   'commands.appearance.toggle': 'Cambiar entre día y noche',
   'commands.theme.eyecare': 'Usar el tema de descanso visual',
   'commands.theme.dracula': 'Usar Dracula',
+  'commands.theme.dracula-soft': 'Usar Dracula Soft',
   'commands.blame.toggle': 'Mostrar u ocultar el blame de Git en línea',
   'commands.prefs.open': 'Abrir los ajustes',
   'commands.tree.collapse': 'Contraer todas las carpetas',

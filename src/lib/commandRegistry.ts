@@ -61,6 +61,7 @@ export const COMMANDS: readonly CommandDefinition[] = [
   {id: 'appearance.menu', groupKey: 'commands.group.appearance', titleKey: 'commands.appearance.menu', scope: 'app', defaults: []},
   {id: 'theme.eyecare', groupKey: 'commands.group.appearance', titleKey: 'commands.theme.eyecare', scope: 'app', defaults: []},
   {id: 'theme.dracula', groupKey: 'commands.group.appearance', titleKey: 'commands.theme.dracula', scope: 'app', defaults: []},
+  {id: 'theme.dracula-soft', groupKey: 'commands.group.appearance', titleKey: 'commands.theme.dracula-soft', scope: 'app', defaults: []},
   {id: 'blame.toggle', groupKey: 'commands.group.appearance', titleKey: 'commands.blame.toggle', scope: 'app', defaults: []},
   {id: 'prefs.open', groupKey: 'commands.group.appearance', titleKey: 'commands.prefs.open', scope: 'app', defaults: ['Mod+,']},
   {id: 'tree.collapse', groupKey: 'commands.group.project', titleKey: 'commands.tree.collapse', scope: 'app', defaults: []},

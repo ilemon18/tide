@@ -4,6 +4,7 @@ export type ThemeId =
   | 'dark-modern'
   | 'light-modern'
   | 'dracula'
+  | 'dracula-soft'
   | 'one-dark'
   | 'monokai'
   | 'github-dark'
@@ -227,6 +228,77 @@ const dracula = makeTheme(
     brightBlue: '#d6acff',
     brightMagenta: '#ff92df',
     brightCyan: '#a4ffff',
+    brightWhite: '#ffffff',
+  },
+)
+
+/**
+ * The official Soft variant shipped alongside the classic theme in the Dracula VS Code
+ * extension (theme/dracula-soft.json, 2.25.1): same hues, lower contrast floor.
+ */
+const draculaSoft = makeTheme(
+  'dracula-soft',
+  'Dracula Soft',
+  '官方柔和配色',
+  'dark',
+  {
+    bg: '#282a36',
+    panel: '#262626',
+    panelAlt: '#343746',
+    border: '#44475a',
+    fg: '#f6f6f4',
+    muted: '#7b7f8b',
+    accent: '#bf9eee',
+    accentFg: '#262626',
+    success: '#62e884',
+    warning: '#ffb86c',
+    danger: '#ee6666',
+    hover: '#343746',
+    active: '#44475a',
+    selection: '#44475a',
+    activityBar: '#343746',
+    titleBar: '#262626',
+    tabBar: '#191a21',
+    statusBar: '#191a21',
+  },
+  {
+    keyword: '#f286c4',
+    keywordControl: '#f286c4',
+    string: '#e7ee98',
+    number: '#bf9eee',
+    constant: '#bf9eee',
+    comment: '#7b7f8b',
+    function: '#62e884',
+    type: '#97e1f1',
+    variable: '#f6f6f4',
+    operator: '#f6f6f4',
+    punctuation: '#f6f6f4',
+    tag: '#f286c4',
+    attribute: '#62e884',
+    property: '#f6f6f4',
+    heading: '#bf9eee',
+    invalid: '#ee6666',
+  },
+  {
+    background: '#282a36',
+    foreground: '#f6f6f4',
+    cursor: '#f6f6f4',
+    selectionBackground: '#44475a',
+    black: '#262626',
+    red: '#ee6666',
+    green: '#62e884',
+    yellow: '#e7ee98',
+    blue: '#bf9eee',
+    magenta: '#f286c4',
+    cyan: '#97e1f1',
+    white: '#f6f6f4',
+    brightBlack: '#7b7f8b',
+    brightRed: '#f07c7c',
+    brightGreen: '#78f09a',
+    brightYellow: '#f6f6ae',
+    brightBlue: '#d6b4f7',
+    brightMagenta: '#f49dda',
+    brightCyan: '#adf6f6',
     brightWhite: '#ffffff',
   },
 )
@@ -1573,7 +1645,7 @@ const xcodeLight = makeTheme(
  * values come from the official VS Code extension package for the named variant.
  *
  * dark-modern/light-modern/light/monokai/solarized-*: VS Code bundled themes
- * dracula: Dracula Theme 2.25.1 | one-dark: One Dark Pro 3.20.7
+ * dracula/dracula-soft: Dracula Theme 2.25.1 | one-dark: One Dark Pro 3.20.7
  * github-*: GitHub VS Code Theme 6.3.5 Default | nord: Nord 0.19.0
  * tokyo-night: Tokyo Night 1.1.2 | catppuccin-*: Catppuccin 3.19.0
  * gruvbox-dark: Gruvbox 1.29.2 Dark Medium | rose-pine*: Rosé Pine 2.15.2
@@ -1584,6 +1656,7 @@ export const palettes: Record<ThemeId, Palette> = {
   'dark-modern': darkModern,
   'light-modern': lightModern,
   dracula,
+  'dracula-soft': draculaSoft,
   'one-dark': oneDark,
   monokai,
   'github-dark': githubDark,
@@ -1695,6 +1768,7 @@ export const THEME_GROUPS: { group: Palette['group']; titleKey: MessageKey; ids:
     ids: [
       'dark-modern',
       'dracula',
+      'dracula-soft',
       'one-dark',
       'monokai',
       'github-dark',

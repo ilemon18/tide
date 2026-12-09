@@ -836,6 +836,7 @@ export const zhTW: Messages = {
   'commands.appearance.toggle': '切換日間/夜間',
   'commands.theme.eyecare': '使用護眼配色',
   'commands.theme.dracula': '使用 Dracula',
+  'commands.theme.dracula-soft': '使用 Dracula Soft',
   'commands.blame.toggle': '切換行內 Git blame',
   'commands.prefs.open': '開啟設定',
   'commands.tree.collapse': '收合所有資料夾',

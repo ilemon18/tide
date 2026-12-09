@@ -117,6 +117,18 @@ const expected: Partial<
     },
     syntax: { operator: '#f8f8f2', property: '#f8f8f2' },
   },
+  'dracula-soft': {
+    ui: {
+      bg: '#282a36',
+      panel: '#262626',
+      muted: '#7b7f8b',
+      accent: '#bf9eee',
+      titleBar: '#262626',
+      statusBar: '#191a21',
+    },
+    syntax: { keyword: '#f286c4', string: '#e7ee98', type: '#97e1f1' },
+    terminal: { green: '#62e884', brightBlack: '#7b7f8b' },
+  },
   'one-dark': {
     ui: {
       panelAlt: '#1d1f23',
@@ -285,7 +297,7 @@ describe('theme palettes', () => {
     expect(DEFAULT_THEME).toBe('tide')
     expect(DEFAULT_DARK_THEME).toBe('dark-modern')
     expect(DEFAULT_APPEARANCE).toBe('system')
-    expect(Object.keys(palettes)).toHaveLength(21)
+    expect(Object.keys(palettes)).toHaveLength(22)
   })
 
   it('offers every palette through the slot it belongs to', () => {
@@ -315,6 +327,8 @@ describe('theme palettes', () => {
     expect(paletteFor({ mode: 'dark', light: 'tide', dark: 'future-theme' }, true).id).toBe('dark-modern')
     // A dark palette in the day slot would turn day mode dark, so it normalizes away
     expect(normalizeThemeSlot('dracula', 'light')).toBe('tide')
+    expect(normalizeThemeSlot('dracula-soft', 'light')).toBe('tide')
+    expect(normalizeThemeSlot('dracula-soft', 'dark')).toBe('dracula-soft')
     expect(normalizeThemeSlot('tide', 'dark')).toBe('dark-modern')
     expect(normalizeThemeSlot('', 'light')).toBe('tide')
     expect(normalizeThemeSlot(undefined, 'dark')).toBe('dark-modern')
@@ -324,6 +338,7 @@ describe('theme palettes', () => {
     expect(themeSide('tide')).toBe('light')
     expect(themeSide('eyecare')).toBe('light')
     expect(themeSide('nord')).toBe('dark')
+    expect(themeSide('dracula-soft')).toBe('dark')
     expect(themeSide('future-theme')).toBeUndefined()
   })
 

@@ -51,6 +51,7 @@ it('offers the three appearance modes and both palette slots', () => {
   }
   // Palettes are still listed, grouped by the slot they belong to
   expect(screen.getByRole('button', { name: 'Dracula' })).toBeTruthy()
+  expect(screen.getByRole('button', { name: 'Dracula Soft' })).toBeTruthy()
   // Eye care goes through a catalog key, so it must follow the active locale
   expect(screen.getByRole('button', { name: t('theme.name.eyecare') })).toBeTruthy()
 })
@@ -66,6 +67,8 @@ it('pins the matching side when a palette is chosen', () => {
   render(<ThemeMenu />)
   fireEvent.click(screen.getByRole('button', { name: 'Dracula' }))
   expect(settingsState.setThemeFor).toHaveBeenCalledWith('dark', 'dracula')
+  fireEvent.click(screen.getByRole('button', { name: 'Dracula Soft' }))
+  expect(settingsState.setThemeFor).toHaveBeenCalledWith('dark', 'dracula-soft')
   fireEvent.click(screen.getByRole('button', { name: 'GitHub Light' }))
   expect(settingsState.setThemeFor).toHaveBeenCalledWith('light', 'github-light')
 })
