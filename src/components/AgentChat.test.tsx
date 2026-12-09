@@ -671,7 +671,7 @@ it('shows jump-to-latest when late growth outruns the settle frames', () => {
   expect(screen.getByText('agent.jumpToLatest')).toBeTruthy()
 })
 
-it('resumes following when a paused turn completes', () => {
+it('keeps the reading position when a paused turn completes', () => {
   const { container, rerender } = render(<AgentChat chatId="chat" />)
   const { el, metrics } = scrollMetrics(container)
   flushFrames()
@@ -681,11 +681,19 @@ it('resumes following when a paused turn completes', () => {
   metrics.height = 1400
   state.chats.chat = { ...state.chats.chat, status: 'idle' }
   rerender(<AgentChat chatId="chat" />)
-  expect(metrics.top).toBe(1200)
+  flushFrames()
+  expect(metrics.top).toBe(100)
+  expect(screen.getByText('agent.jumpToLatest')).toBeTruthy()
+
+  // Late completion layout growth must not resume following either.
   metrics.height = 1800
   act(() => observers.find(entry => entry.targets.includes(el))!.callback())
   flushFrames()
+  expect(metrics.top).toBe(100)
+
+  fireEvent.click(screen.getByText('agent.jumpToLatest'))
   expect(metrics.top).toBe(1600)
+  expect(screen.queryByText('agent.jumpToLatest')).toBeNull()
 })
 
 it('pauses on upward scrolling, preserves history during output and resumes on the latest button', () => {

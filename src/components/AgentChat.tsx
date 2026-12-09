@@ -177,7 +177,7 @@ export function AgentChat({ chatId, visible = true }: { chatId: string; visible?
     if (row) el.scrollTop += row.getBoundingClientRect().top - el.getBoundingClientRect().top - saved.offset
     lastScrollTop.current = el.scrollTop
     captureAnchor()
-  }, [chat?.messages, atBottom, visible])
+  }, [chat?.messages, chat?.status, atBottom, visible])
   const navigate = (direction: 'earlier' | 'later' | 'pending') => {
     pauseFollowing()
     void useAgent.getState().loadPage(chatId, direction)
@@ -253,19 +253,17 @@ export function AgentChat({ chatId, visible = true }: { chatId: string; visible?
     }
   }, [chatId, visible, resumeFollowing])
 
-  // Completion can change the final reply layout after reading paused following.
+  // Completion can change the final reply layout. Settle only a transcript that is still
+  // following; a paused reader keeps its anchor and the jump control tracks the gap.
   useLayoutEffect(() => {
     const previous = completionState.current
     const status = chat?.status
     const completed = previous.chatId === chatId && previous.status === 'running' && status !== 'running'
     completionState.current = { chatId, status }
-    if (!visible || !completed) return
-    setFollowingIntent(true)
-    anchor.current = null
-    setAtBottom(true)
+    if (!visible || !completed || !following.current) return
     scrollToEnd()
     settleToEnd()
-  }, [chatId, chat?.status, visible, setFollowingIntent, settleToEnd, scrollToEnd])
+  }, [chatId, chat?.status, visible, settleToEnd, scrollToEnd])
 
   // Run after the new transcript commits, then again after deferred content/layout settles.
   useLayoutEffect(() => {

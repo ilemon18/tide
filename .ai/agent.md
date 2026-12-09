@@ -105,8 +105,8 @@ the catalog in the background; failed probes never clear the saved model. Input:
   only contained root file links.
 - `ChatPaneHost` mounts only for the active enabled chat; inactive panes release while the store retains
   messages, drafts, queues and running turns.
-- Following pauses on upward gestures and resumes on send/completion; the tail stays mounted and the jump
-  control tracks the gap.
+- Following pauses on upward gestures and resumes on send or return-to-end; completion settles only when
+  already following.
 - Stream events replace only touched items; rows are memoized and copy text serializes on click. Consecutive
   reasoning/tool/output rows fold unless short; content that carries meaning never folds. A stalled turn shows
   silent-work status, with pending approval taking precedence.
