@@ -2,6 +2,49 @@
   "schemaVersion": 1,
   "releases": [
     {
+      "version": "0.0.37",
+      "date": "2026-12-09T18:48:51+08:00",
+      "notes": "- 新增 Dracula Soft 主题：取自官方扩展 2.25.1 的 Soft 变体，保留 Dracula 色相并降低对比；外观菜单与命令面板可直接切换。\n- 编辑器右侧新增符号与搜索刻度：按 class / function 层级显示结构、查找时标出命中行，点击刻度直接跳转（只占右边缘 8px）。\n- 标题栏路径新增悬停符号层：跟随鼠标显示当前函数、方法或变量的层级，点击符号直接跳转到声明。\n- 设置 > 文件图标新增 6 套主题（Material、Minimal、VS Code Icons、Catppuccin、Devicon、Fluent），改为卡片选择并即时预览；保留“不显示”选项。\n- 修复 Git 差异标签页「左右对比」两栏滚动不同步：未暂存差异的编辑器右栏现在会随左栏滚动，反向也一样。\n- Agent 对话中的权限拒绝改为红色状态卡，Deny 操作使用危险色，并统一权限卡的标题、详情与状态层级。\n- Git 提交图的推送对话框在读取分支和推送期间显示加载状态，避免误以为界面卡死。\n- 未初始化 Git 的项目仍显示左侧源代码管理入口，点击可打开面板查看初始化提示。\n- Agent 历史会话去掉标题下方的项目名；清空上下文执行计划时保留用户输入标题，历史卡片中的 Agent 图标改为垂直居中。\n- 修复智能体对话结束时把正在向上阅读的对话拉回底部：完成只让仍在跟随的对话贴底，已暂停的阅读位置保留，并可用「跳转最新」返回末尾。\n\n- feat(editor): add symbol rulers and title-bar symbol breadcrumbs (dbe325f)\n- feat(ui): add six file icon themes with preview cards (3595587)\n- fix(git): keep side-by-side diff panes scrolling in sync (9ad2953)\n- fix(ui): improve permission refusal, push loading and Git entry (e6344d0)\n- fix(ui): unify modal dialog buttons and layouts (0e29e73)\n- refactor: remove Tasks and Problems, keep Git action runner (13943fa)\n- fix(agent): preserve prompt titles and refine history cards (1999035)\n- feat(theme): add the official Dracula Soft palette (ee82dc4)\n- fix(agent): keep paused chat reading position after completion (14306f2)",
+      "commits": [
+        {
+          "sha": "dbe325ff08cdfa7ce3824f199860cd667bd67a87",
+          "subject": "feat(editor): add symbol rulers and title-bar symbol breadcrumbs"
+        },
+        {
+          "sha": "3595587997111e4fc162b074745a86db14e94bac",
+          "subject": "feat(ui): add six file icon themes with preview cards"
+        },
+        {
+          "sha": "9ad29535a988ceb49988ee86196f88cb8d16f34e",
+          "subject": "fix(git): keep side-by-side diff panes scrolling in sync"
+        },
+        {
+          "sha": "e6344d0efb59c62b591f8ff08188fe5a72494938",
+          "subject": "fix(ui): improve permission refusal, push loading and Git entry"
+        },
+        {
+          "sha": "0e29e73e4752b917a3f3b33ae787efb5b7d6824f",
+          "subject": "fix(ui): unify modal dialog buttons and layouts"
+        },
+        {
+          "sha": "13943fafdf402441fbf38be2d9bad7cb858a6af0",
+          "subject": "refactor: remove Tasks and Problems, keep Git action runner"
+        },
+        {
+          "sha": "1999035377a94e4d9aab668f7991d37cbaf6ee22",
+          "subject": "fix(agent): preserve prompt titles and refine history cards"
+        },
+        {
+          "sha": "ee82dc473c1544ebbc672742f6aa88bfffbc301f",
+          "subject": "feat(theme): add the official Dracula Soft palette"
+        },
+        {
+          "sha": "14306f2fabb005c9a7de4759abe3338279d32659",
+          "subject": "fix(agent): keep paused chat reading position after completion"
+        }
+      ]
+    },
+    {
       "version": "0.0.36",
       "date": "2026-12-08T16:18:21+08:00",
       "notes": "- 修复从分支菜单定位提交图时提示“非法的 commit id”：分支数据改用完整 SHA，提交图跳转和“检出为”操作不再收到缩写 ID。\n- 文件树删除改为 Finder 同款行为：Delete / Cmd+Backspace 直接移入系统废纸篓，永久删除改为 Option+Cmd+Backspace、Shift+Delete 或右键“立即删除”并保留危险确认；废纸篓失败只报错，不会自动永久删除。\n- 修复 macOS 标题栏拖拽闪烁与漂移：位移改回系统原生拖拽，窗口严格跟随鼠标，跨不同缩放比例显示器不再抖动。\n- 修复欢迎页快捷入口的文案与多个快捷键碰撞：快捷键改在文案下方换行展示，窄分栏下也能完整显示。\n- 行内 Git blame 默认开启：新安装直接显示当前行 blame，已有配置继续沿用保存的开关，不受影响。\n- 顶部通知消息右侧新增关闭按钮：可单独关闭某条提示，其余消息保留；点击整张卡片关闭的原有行为不变。\n- 统一文件定位菜单文案：macOS 使用“在 Finder 中显示”，Windows 及其他平台使用“在文件夹中显示”，并移除错误提示中写死的 Finder。\n- 修复从暂存区打开文件对比时偶发不跳到第一处改动、滚动条停在异常位置的问题；重复打开同一文件也会回到第一处改动。\n- 移除 Agent 对话中工具与思考行左侧的竖线边框，避免在活动卡片内出现重复边框。\n- 修复编辑器滚动条“乱跳”：查找栏全部替换、项目搜索替换、格式化/保存整理空白、从磁盘重载、分屏镜像与可编辑 Diff 外部同步都按“可见行 + 行内偏移”保持视口，整篇替换保留光标行列，后台标签重载与重启恢复停在原光标行。\n\n- fix(ui): restore native macOS title-bar dragging (7c50a90)\n- fix(ui): stack welcome shortcut keys under labels (9d6469c)\n- chore: streamline AI docs, toast dismissal and blame default (2eb7598)\n- fix(git): anchor opened diffs and unify reveal labels (5cbdc39)\n- fix(agent): remove redundant left borders from chat activity rows (c1e33bd)\n- fix(editor): keep the visible line stable across edits and reloads (d730174)\n- fix: move tree deletes to Trash and pass full branch SHAs (333195a)\n- test: enable multi-cursor and measured fixtures in editor tests (0cb92eb)",

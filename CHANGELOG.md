@@ -2,6 +2,29 @@
 
 Generated from release tags and commit ranges. Missing version tags are not invented.
 
+## v0.0.37 — 2026-12-09
+
+- 新增 Dracula Soft 主题：取自官方扩展 2.25.1 的 Soft 变体，保留 Dracula 色相并降低对比；外观菜单与命令面板可直接切换。
+- 编辑器右侧新增符号与搜索刻度：按 class / function 层级显示结构、查找时标出命中行，点击刻度直接跳转（只占右边缘 8px）。
+- 标题栏路径新增悬停符号层：跟随鼠标显示当前函数、方法或变量的层级，点击符号直接跳转到声明。
+- 设置 > 文件图标新增 6 套主题（Material、Minimal、VS Code Icons、Catppuccin、Devicon、Fluent），改为卡片选择并即时预览；保留“不显示”选项。
+- 修复 Git 差异标签页「左右对比」两栏滚动不同步：未暂存差异的编辑器右栏现在会随左栏滚动，反向也一样。
+- Agent 对话中的权限拒绝改为红色状态卡，Deny 操作使用危险色，并统一权限卡的标题、详情与状态层级。
+- Git 提交图的推送对话框在读取分支和推送期间显示加载状态，避免误以为界面卡死。
+- 未初始化 Git 的项目仍显示左侧源代码管理入口，点击可打开面板查看初始化提示。
+- Agent 历史会话去掉标题下方的项目名；清空上下文执行计划时保留用户输入标题，历史卡片中的 Agent 图标改为垂直居中。
+- 修复智能体对话结束时把正在向上阅读的对话拉回底部：完成只让仍在跟随的对话贴底，已暂停的阅读位置保留，并可用「跳转最新」返回末尾。
+
+- feat(editor): add symbol rulers and title-bar symbol breadcrumbs (dbe325f)
+- feat(ui): add six file icon themes with preview cards (3595587)
+- fix(git): keep side-by-side diff panes scrolling in sync (9ad2953)
+- fix(ui): improve permission refusal, push loading and Git entry (e6344d0)
+- fix(ui): unify modal dialog buttons and layouts (0e29e73)
+- refactor: remove Tasks and Problems, keep Git action runner (13943fa)
+- fix(agent): preserve prompt titles and refine history cards (1999035)
+- feat(theme): add the official Dracula Soft palette (ee82dc4)
+- fix(agent): keep paused chat reading position after completion (14306f2)
+
 ## v0.0.36 — 2026-12-08
 
 - 修复从分支菜单定位提交图时提示“非法的 commit id”：分支数据改用完整 SHA，提交图跳转和“检出为”操作不再收到缩写 ID。
