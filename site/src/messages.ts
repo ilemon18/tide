@@ -52,7 +52,7 @@ export const en = {
     ],
     [
       'Find the things you use',
-      'Search the project, navigate symbols in Structure, and inspect Tasks and Problems. Pin favorite files for quick access with Ctrl/Command + E, or return to a recent project.',
+      'Search the project and navigate symbols in Structure. Pin favorite files for quick access with Ctrl/Command + E, or return to a recent project.',
     ],
     [
       'Lightweight by design',
@@ -174,7 +174,7 @@ export const zh: Copy = {
     ],
     [
       '快速找到常用内容',
-      '搜索整个项目，在结构面板导航符号，查看任务与问题。手动收藏常用文件，用 Ctrl/Command + E 快速打开，也能回到最近使用的项目。',
+      '搜索整个项目，在结构面板导航符号。手动收藏常用文件，用 Ctrl/Command + E 快速打开，也能回到最近使用的项目。',
     ],
     [
       '从设计上控制内存',

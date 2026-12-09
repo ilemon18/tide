@@ -60,7 +60,6 @@ import { ensureEditorState } from './editor/openState'
 import { useAgent } from './store/agent'
 import { installAgentEvents } from './lib/agentEvents'
 import { flushAgentTabs, installAgentBridge, restoreAgentChats } from './lib/agentSession'
-import { useTaskStore } from './store/tasks'
 import { forgetGitGraph } from './lib/gitGraphState'
 import { noteWindowBlur, recoverAfterFocus } from './lib/focusRecovery'
 
@@ -71,7 +70,6 @@ const GitHeaderIdentity = lazy(() => import('./components/GitSettings').then(({ 
 const GitHeaderSettings = lazy(() => import('./components/GitSettings').then(({ GitHeaderSettings }) => ({ default: GitHeaderSettings })))
 const GitHeaderRemote = lazy(() => import('./components/GitSettings').then(({ GitHeaderRemote }) => ({ default: GitHeaderRemote })))
 const StructurePanel = lazy(() => import('./components/StructurePanel').then(({ StructurePanel }) => ({ default: StructurePanel })))
-const TasksPanel = lazy(() => import('./components/TasksPanel').then(({ TasksPanel }) => ({ default: TasksPanel })))
 const AgentHistoryPage = lazy(() => import('./components/AgentHistoryPage').then(({ AgentHistoryPage }) => ({ default: AgentHistoryPage })))
 
 const clamp = (v: number, min: number, max: number) => Math.min(max, Math.max(min, v))
@@ -592,7 +590,6 @@ export function App() {
   }, [activityView])
 
   const hasRoots = useWorkspace((s) => s.roots.length > 0)
-  const tasksEnabled = useSettings((s) => s.tasksEnabled)
   // Visibility changes are deliberate UI changes: if that view is currently showing, fall back once.
   // Using getState keeps command-palette/shortcut access to a hidden view working afterwards.
   useEffect(() => {
@@ -603,29 +600,8 @@ export function App() {
       setActivityView('explorer')
     }
   }, [activityBarStructureVisible, setActivityView])
-  useEffect(() => {
-    if (!tasksEnabled && useUi.getState().activityView === 'tasks') setActivityView('explorer')
-  }, [tasksEnabled, setActivityView])
-  useEffect(() => {
-    if (tasksEnabled) return
-    const tasks = useTaskStore.getState()
-    for (const execution of Object.values(tasks.executions)) {
-      if (execution.status === 'starting' || execution.status === 'running') {
-        void tasks.stop(execution.id).catch(error => useUi.getState().toast(errorText(error), 'error'))
-      }
-    }
-  }, [tasksEnabled])
-  useEffect(() => {
-    return useWorkspace.subscribe((next, previous) => {
-      for (const root of previous.roots) {
-        if (!next.roots.some((item) => item.id === root.id && item.lifetime === root.lifetime)) {
-          useTaskStore.getState().clearRoot(root.id)
-        }
-      }
-    })
-  }, [])
-  // Structure and Tasks explain their empty states without an open project.
-  const sidebarVisible = sidebarVisibleSetting && (hasRoots || activityView === 'structure' || activityView === 'tasks')
+  // Structure explains its empty state without an open project.
+  const sidebarVisible = sidebarVisibleSetting && (hasRoots || activityView === 'structure')
   const sidebarTitle =
     activityView === 'explorer'
       ? t('sidebar.explorer')
@@ -633,9 +609,7 @@ export function App() {
         ? t('sidebar.search')
         : activityView === 'git'
           ? t('sidebar.git')
-          : activityView === 'tasks'
-            ? t('sidebar.tasks')
-            : t('sidebar.structure')
+          : t('sidebar.structure')
 
   // Before the first frame: themed background only, no half-restored layout (see `hydrated`)
   if (!hydrated) return <div className="h-full w-full bg-bg" />
@@ -662,7 +636,6 @@ export function App() {
             activityBarWelcomeVisible,
             activityBarGitVisible,
             activityBarStructureVisible,
-            tasksEnabled,
           })}
           onOpenSettings={() => openSettings()}
         />
@@ -701,8 +674,6 @@ export function App() {
                         <SearchPanel focusSeq={panelSearchFocus} />
                       ) : activityView === 'git' ? (
                         <GitPanel />
-                      ) : activityView === 'tasks' ? (
-                        <TasksPanel />
                       ) : (
                         <StructurePanel />
                       )}

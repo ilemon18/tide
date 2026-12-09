@@ -120,14 +120,9 @@ export const ROUTING_FIXTURES = Object.freeze([
     expected: ['runtime.md', 'settings.md'],
   },
   {
-    name: 'Project tasks and diagnostics',
-    paths: ['src/store/tasks.ts', 'src/components/TasksPanel.test.tsx', 'src/lib/problemParser.ts'],
-    expected: ['tasks.md'],
-  },
-  {
-    name: 'Project task processes',
-    paths: ['src-tauri/src/commands/tasks.rs'],
-    expected: ['tasks.md', 'terminal.md'],
+    name: 'Git action process runner',
+    paths: ['src-tauri/src/commands/git_actions.rs'],
+    expected: ['git-tools.md'],
   },
   {
     name: 'Editor',
@@ -207,7 +202,6 @@ export const QUERY_FIXTURES = Object.freeze([
   { query: '历史分页', expected: ['agent-storage.md'] },
   { query: ' COMPOSER ', expected: ['agent-composer.md'] },
   { query: 'settings', expected: ['settings.md'] },
-  { query: '诊断', expected: ['tasks.md'] },
   { query: 'Git watcher', expected: ['git.md', 'file-tree.md', 'git-extensions.md', 'git-tools.md', 'git-ui.md'] },
   { query: 'skill', expected: ['checks.md'] },
   { query: 'quantumzebra', expected: [] },

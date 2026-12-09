@@ -10,7 +10,6 @@ import { useFolderChain } from '../store/folderChain'
 import { useSearch } from '../store/search'
 import { useTabs } from '../store/tabs'
 import { useWorkspace } from '../store/workspace'
-import { useTaskStore } from '../store/tasks'
 import { budget, onMemoryProfileChange } from './memoryBudget'
 
 const reclaimListeners = new Set<() => void>();
@@ -28,7 +27,6 @@ export function onMemoryReclaim(listener: () => void) { reclaimListeners.add(lis
  */
 export function reclaimMemory(level: 'idle' | 'hidden' = 'idle') {
   for (const listener of reclaimListeners) listener();
-  useTaskStore.getState().trim()
   const { activeId } = useTabs.getState()
   if (level === 'hidden') {
     trimEditorStates(activeId)

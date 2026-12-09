@@ -39,10 +39,6 @@ export function setGitPreviewLimits(bytes: number, lines: number) { preview = no
 export const budget = {
   gitPreviewBytes: () => Math.floor(preview.bytes / (lightMemory() ? previewLimits.lightDivisor : 1)),
   gitPreviewLines: () => Math.floor(preview.lines / (lightMemory() ? previewLimits.lightDivisor : 1)),
-  /** Project task output characters, completed runs and parsed diagnostics per workspace. */
-  taskOutputChars: () => (lightMemory() ? 64 * 1024 : 256 * 1024),
-  taskHistory: () => (lightMemory() ? 3 : 8),
-  taskProblems: () => (lightMemory() ? 200 : 500),
   /** Context snapshot limits; request hard limits mirror agent/mod.rs. */
   agentAttachments: () => 8,
   agentAttachmentBytes: () => 32 * 1024,

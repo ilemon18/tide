@@ -92,7 +92,6 @@ export const DEFAULT_SETTINGS: Settings = {
   configBackupMode: 'dated',
   configBackupLastAt: 0,
   agentEnabled: true,
-  tasksEnabled: true,
   goLiveEnabled: true,
   agentHistoryEnabled: true,
   activityBarWelcomeVisible: true,
@@ -229,7 +228,6 @@ const SHARED_KEYS = [
   'configBackupMode',
   'configBackupLastAt',
   'agentEnabled',
-  'tasksEnabled',
   'goLiveEnabled',
   'agentHistoryEnabled',
   'activityBarWelcomeVisible',
@@ -265,7 +263,7 @@ function settingsEqual(a: Settings, b: Settings): boolean {
 let unknownFields: Record<string, unknown> = {}
 
 /** Retired settings: unknown and no longer written back. Without this list old keys stay "unknown" forever. */
-const RETIRED_KEYS = new Set(['breadcrumbs', 'activityBarTasksVisible', 'theme'])
+const RETIRED_KEYS = new Set(['breadcrumbs', 'activityBarTasksVisible', 'tasksEnabled', 'theme'])
 
 /** Pick the keys this version does not know from the loaded config */
 function pickUnknownFields(raw: Settings): Record<string, unknown> {
@@ -444,7 +442,6 @@ if (next.gitGraphScope !== 'all' && next.gitGraphScope !== 'current') next.gitGr
   // Agent defaults: free-form ids stay as written (a provider may add models later); only
   // the switch itself is normalized, so a corrupt value cannot hide the feature.
   if (typeof next.agentEnabled !== 'boolean') next.agentEnabled = true
-  if (typeof next.tasksEnabled !== 'boolean') next.tasksEnabled = true
   if (typeof next.goLiveEnabled !== 'boolean') next.goLiveEnabled = true
   if (typeof next.agentHistoryEnabled !== 'boolean') next.agentHistoryEnabled = true
   if (typeof next.browserEnabled !== 'boolean') next.browserEnabled = false
@@ -597,7 +594,6 @@ export const useSettings = create<SettingsStore>((set, get) => ({
       patch.configBackupEnabled !== undefined ||
       patch.configBackupFolder !== undefined ||
       patch.configBackupLastAt !== undefined ||
-      patch.tasksEnabled !== undefined ||
       patch.goLiveEnabled !== undefined ||
       patch.agentHistoryEnabled !== undefined ||
       patch.browserEnabled !== undefined ||

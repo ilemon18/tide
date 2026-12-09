@@ -547,10 +547,8 @@ fn main() {
             commands::terminal::pty_write,
             commands::terminal::pty_resize,
             commands::terminal::pty_close,
-            // project tasks
-            commands::tasks::task_list,
-            commands::tasks::task_run,
-            commands::tasks::task_stop,
+            // Git actions
+            commands::git_actions::git_action_run,
             // agent
             commands::agent::agent_providers,
             commands::agent::agent_models,
@@ -641,14 +639,14 @@ fn main() {
             if matches!(event, tauri::WindowEvent::Destroyed) {
                 let state = window.state::<state::AppState>();
                 if is_browser {
-                    // Forgetting the window is all that is left: it holds no PTYs, tasks or grants.
+                    // Forgetting the window is all that is left: it holds no PTYs, Git actions or grants.
                     state.browser.clear(label);
                     let _ = window.emit("browser:closed", ());
                     return;
                 }
                 state.live.stop_matching(Some(label), None);
                 state.kill_window_ptys(label);
-                state.kill_window_tasks(label);
+                state.kill_window_git_actions(label);
                 commands::git_graph::cancel_matching(&state, label, None);
                 state.kill_window_agent_turns(label);
                 state.release_window(label);
@@ -699,7 +697,7 @@ fn main() {
                 state.live.stop_matching(None, None);
                 state.kill_all_watchers();
                 state.kill_all_ptys();
-                state.kill_all_tasks();
+                state.kill_all_git_actions();
                 state.kill_all_agent_turns();
                 state.browser.clear_all();
             }

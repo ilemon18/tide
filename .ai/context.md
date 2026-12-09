@@ -23,7 +23,6 @@ UI `src/`; Rust `src-tauri/`; IPC `src/lib/ipc.ts`; caps `src/lib/memoryBudget.t
 | [release.md](./release.md) | Changelog, versioning and publication |
 | [runtime.md](./runtime.md) | Window shell, lifecycle and memory budget |
 | [settings.md](./settings.md) | Settings page structure and persistence |
-| [tasks.md](./tasks.md) | Project tasks, process execution and Problems diagnostics |
 | [terminal.md](./terminal.md) | PTY output, keyboard, IME and geometry |
 | [themes.md](./themes.md) | Theme palettes, fonts and first paint |
 | [updates.md](./updates.md) | Update checks, download and install |

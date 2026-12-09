@@ -9,13 +9,12 @@ import { useTabs } from '../store/tabs'
 import { useSettings } from '../store/settings'
 import { toggleTerminal } from '../lib/actions'
 import { useT } from '../i18n'
-import { useTaskStore } from '../store/tasks'
 import {
   ACTIVITY_BAR_ITEMS,
   type ActivityBarVisibility,
 } from '../lib/activityBar'
 
-export type ActivityView = 'explorer' | 'search' | 'git' | 'structure' | 'tasks'
+export type ActivityView = 'explorer' | 'search' | 'git' | 'structure'
 
 type Props = {
   view: ActivityView
@@ -82,7 +81,6 @@ export function ActivityBar({
   const searchTip = useShortcutTip('view.search', 'activity.searchTip')
   const gitTip = useShortcutTip('view.git', 'activity.gitTip')
   const structureTip = useShortcutTip('view.structure', 'activity.structureTip')
-  const tasksTip = t('activity.tasksTip')
   const welcomeTip = t('activity.welcomeTip')
   const terminalTip = useShortcutTip('view.panel', 'activity.terminalTip')
   const settingsTip = useShortcutTip('prefs.open', 'activity.settingsTip')
@@ -92,10 +90,6 @@ export function ActivityBar({
   const activeRoot = roots.find((root) => root.id === activeRootId)
   const terminalVisible = useTerminal((s) => s.visible)
   const [menu, setMenu] = useState<{ x: number; y: number } | null>(null)
-  const problemCount = useTaskStore((state) => {
-    const root = activeRootId ?? roots[0]?.id
-    return root ? (state.problems[root]?.length ?? 0) : 0
-  })
   // Count only the currently open projects: if the cache still holds a previous project's status
   // after switching, it won't be counted into the changed-file total
   const changeCount = roots.reduce((acc, root) => {
@@ -116,7 +110,7 @@ export function ActivityBar({
       label: t(item.labelKey),
       checked: visible,
       checkOnly: true,
-      icon: ({ welcome: 'home', git: 'git', structure: 'structure', tasks: 'list-check' } as const)[item.id],
+      icon: ({ welcome: 'home', git: 'git', structure: 'structure' } as const)[item.id],
       keepOpen: true,
       onClick: () => {
         useSettings.getState().patch({ [item.settingKey]: !visible })
@@ -183,15 +177,6 @@ export function ActivityBar({
             label={structureTip}
             active={sidebarVisible && view === 'structure'}
             onClick={() => onChange('structure')}
-          />
-        ) : null}
-        {visibility.tasks ? (
-          <Item
-            icon="warning"
-            label={tasksTip}
-            active={sidebarVisible && view === 'tasks'}
-            badge={problemCount}
-            onClick={() => onChange('tasks')}
           />
         ) : null}
       </div>

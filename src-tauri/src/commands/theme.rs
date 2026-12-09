@@ -121,9 +121,6 @@ pub struct Settings {
     pub config_backup_last_at: u64,
     /// Built-in agent service: title-bar entry, explorer double-click entry, chat tabs
     pub agent_enabled: bool,
-    /// Project task discovery, execution and Problems diagnostics
-    #[serde(deserialize_with = "deserialize_tasks_enabled")]
-    pub tasks_enabled: bool,
     /// Show Go Live in the status bar and allow local HTML previews
     #[serde(default = "default_true", deserialize_with = "deserialize_visibility")]
     pub go_live_enabled: bool,
@@ -287,14 +284,6 @@ where
     Ok(value.as_bool().unwrap_or(false))
 }
 
-fn deserialize_tasks_enabled<'de, D>(deserializer: D) -> Result<bool, D::Error>
-where
-    D: serde::Deserializer<'de>,
-{
-    let value = serde_json::Value::deserialize(deserializer)?;
-    Ok(value.as_bool().unwrap_or(true))
-}
-
 fn deserialize_shortcut_overrides<'de, D>(
     deserializer: D,
 ) -> Result<serde_json::Map<String, serde_json::Value>, D::Error>
@@ -436,7 +425,6 @@ impl Default for Settings {
             config_backup_mode: "dated".into(),
             config_backup_last_at: 0,
             agent_enabled: true,
-            tasks_enabled: true,
             go_live_enabled: true,
             agent_history_enabled: true,
             activity_bar_welcome_visible: true,
@@ -599,7 +587,7 @@ pub fn save_settings(app: AppHandle, mut settings: Settings) -> AppResult<()> {
 }
 
 /// Settings this version dropped; mirrors `RETIRED_KEYS` in src/store/settings.ts
-const RETIRED_SETTING_KEYS: &[&str] = &["breadcrumbs", "activityBarTasksVisible", "theme"];
+const RETIRED_SETTING_KEYS: &[&str] = &["breadcrumbs", "activityBarTasksVisible", "tasksEnabled", "theme"];
 
 /// Appearance mode -> native window appearance (titlebar / scrollbars / traffic lights).
 /// `system` returns None so macOS keeps following the OS instead of pinning one side.
@@ -1101,29 +1089,6 @@ assert!(out.get("theme").is_none(), "a retired key must not be written back");
                 .expect("settings");
         let out = serde_json::to_value(settings).expect("serialize settings");
         assert_eq!(out["agentHistoryEnabled"], false);
-    }
-
-    #[test]
-    fn task_preferences_default_on_round_trip_off_and_tolerate_invalid_values() {
-        let legacy: Settings = serde_json::from_str(r#"{"schemaVersion":14}"#).unwrap();
-        assert!(legacy.tasks_enabled);
-        for invalid in [
-            serde_json::json!(null),
-            serde_json::json!(7),
-            serde_json::json!("broken"),
-        ] {
-            let settings: Settings = serde_json::from_value(
-                serde_json::json!({ "tasksEnabled": invalid, "fontSize": 19 }),
-            )
-            .unwrap();
-            assert!(settings.tasks_enabled);
-            assert_eq!(settings.font_size, 19);
-        }
-        let disabled: Settings = serde_json::from_str(r#"{"tasksEnabled":false}"#).unwrap();
-        assert_eq!(
-            serde_json::to_value(disabled).unwrap()["tasksEnabled"],
-            false
-        );
     }
 
     #[test]

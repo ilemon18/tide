@@ -18,7 +18,6 @@ pub mod project_tools;
 pub mod runtime;
 pub mod search;
 pub mod secrets;
-pub mod tasks;
 pub mod terminal;
 pub mod theme;
 

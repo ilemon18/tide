@@ -14,7 +14,6 @@ scope:
   - src-tauri/src/commands/terminal.rs
   - src-tauri/src/state.rs
   - src/components/TerminalContextAction.tsx
-  - src-tauri/src/commands/tasks.rs
   - src/components/EditorContextActions.test.tsx
   - src/lib/terminalSelection*.ts
   - src/lib/terminalActions*.ts
@@ -94,5 +93,5 @@ keywords:
 
 ## Change map
 
-Project tasks use a separate non-PTY path. Update `src/lib/keys.ts`, forwarding exceptions and platform tests
+Git Actions use a separate non-PTY path. Update `src/lib/keys.ts`, forwarding exceptions and platform tests
 together. Gate: [checks.md](./checks.md).

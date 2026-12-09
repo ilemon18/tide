@@ -34,30 +34,6 @@ afterEach(async () => {
   vi.useRealTimers()
 })
 
-describe('Project task preferences', () => {
-  it('migrates missing and malformed task settings while preserving saved values', async () => {
-    const { tasksEnabled: _missing, ...legacy } = DEFAULT_SETTINGS
-    vi.mocked(api.loadSettings).mockResolvedValue({ ...legacy, schemaVersion: 14, fontSize: 18 } as Settings)
-    await useSettings.getState().load()
-    expect(useSettings.getState()).toMatchObject({ tasksEnabled: true, fontSize: 18, schemaVersion: SETTINGS_SCHEMA_VERSION })
-    vi.mocked(api.loadSettings).mockResolvedValue({ ...DEFAULT_SETTINGS, tasksEnabled: 'broken' } as unknown as Settings)
-    await useSettings.getState().load()
-    expect(useSettings.getState().tasksEnabled).toBe(true)
-    vi.mocked(api.loadSettings).mockResolvedValue({ ...DEFAULT_SETTINGS, tasksEnabled: false })
-    await useSettings.getState().load()
-    expect(useSettings.getState().tasksEnabled).toBe(false)
-  })
-
-  it('writes the toggle immediately and syncs it without changing window layout', async () => {
-    useSettings.getState().patch({ tasksEnabled: false })
-    await vi.advanceTimersByTimeAsync(0)
-    expect(api.saveSettings).toHaveBeenLastCalledWith(expect.objectContaining({ tasksEnabled: false }))
-    useSettings.setState({ sidebarWidth: 345 })
-    useSettings.getState().applyExternal({ ...DEFAULT_SETTINGS, tasksEnabled: true })
-    expect(useSettings.getState()).toMatchObject({ tasksEnabled: true, sidebarWidth: 345 })
-  })
-})
-
 describe('Git interface language', () => {
   it('defaults missing or invalid Git language settings to English and preserves supported values', async () => {
     const { gitLocale: _missing, ...legacy } = DEFAULT_SETTINGS
@@ -162,18 +138,21 @@ describe('Activity bar visibility preferences', () => {
     expect(useSettings.getState().activityBarGitVisible).toBe(false)
   })
 
-  it('retires the old Tasks visibility switch from state and saves', async () => {
+  it('retires the old Tasks visibility switch and feature toggle from state and saves', async () => {
     vi.mocked(api.loadSettings).mockResolvedValue({
       ...DEFAULT_SETTINGS,
       activityBarTasksVisible: false,
+      tasksEnabled: true,
     } as unknown as Settings)
     await useSettings.getState().load()
     expect(useSettings.getState()).not.toHaveProperty('activityBarTasksVisible')
+    expect(useSettings.getState()).not.toHaveProperty('tasksEnabled')
 
     useSettings.getState().patch({ activityBarStructureVisible: false })
     await vi.advanceTimersByTimeAsync(400)
     const saved = vi.mocked(api.saveSettings).mock.calls.at(-1)?.[0]
     expect(saved).not.toHaveProperty('activityBarTasksVisible')
+    expect(saved).not.toHaveProperty('tasksEnabled')
   })
 
   it('persists visibility and syncs it across windows without changing local layout', async () => {

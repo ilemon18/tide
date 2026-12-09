@@ -12,7 +12,7 @@ lightweightMode: false, locale: 'en', appearance: 'light', themeLight: 'tide', t
     fontSize: 14, ligatures: false, autoSave: false, wordWrap: true, tabSize: 4, formatMode: 'off',
     formatTool: 'auto', inlineBlame: false, indentGuides: false, trimTrailingWhitespace: false,
     insertFinalNewline: true, iconTheme: 'material', showHidden: false, compactFolders: false,
-    terminalFontSize: 13, terminalScrollback: 2000, terminalWebgl: false, agentEnabled: true, tasksEnabled: true,
+    terminalFontSize: 13, terminalScrollback: 2000, terminalWebgl: false, agentEnabled: true,
     goLiveEnabled: true,
     agentDefaultProvider: '', agentDefaultModel: '', agentDefaultEffort: '',
     agentDefaultPermissionMode: 'workspace-write', agentHistoryEnabled: true, autoUpdate: false,
@@ -121,16 +121,6 @@ it('offers Consolas, Smiley Sans and the existing Fira Code with compatible pref
   expect(screen.getByText(t('fonts.consolasHint'))).toBeTruthy()
   expect(screen.getByText(t('fonts.preview'))).toBeTruthy()
   act(() => useSettings.setState({ fontFamily: previous }))
-})
-
-it('exposes one Tasks and Problems switch in the activity bar card', () => {
-  render(<SettingsView />)
-  const card = screen.getByRole('heading', { name: t('settings.activityBar.card') }).closest('section')!
-  const toggles = within(card).getAllByRole('button', { name: t('activity.tasksTip') })
-  expect(toggles).toHaveLength(1)
-  expect(toggles[0].getAttribute('aria-pressed')).toBe('true')
-  fireEvent.click(toggles[0])
-  expect(useSettings.getState().patch).toHaveBeenCalledExactlyOnceWith({ tasksEnabled: false })
 })
 
 it('exposes activity bar visibility toggles under General', () => {

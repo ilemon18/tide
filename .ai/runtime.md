@@ -68,10 +68,10 @@ themes: [themes.md](./themes.md); updates: [updates.md](./updates.md).
 - Welcome orders Open file/folder; recents exclude open roots and are capped by `RECENT_PROJECT_LIMIT`.
   `openWorkspace` owns dirty consent and other-window focus. Favorite files are a global locked session list;
   `favoriteFilesVisible` only hides the status-bar entry. Removal never touches disk.
-- Explorer/Search always show; hidden views retain commands. Disabling the current view opens Explorer;
-  `tasksEnabled` controls Tasks. Toasts cap at three cards; long unbroken paths wrap so a toast never widens
-  the shell, and each card has its own close button so one message dismisses without the others.
-- Git, Structure and Tasks UI chunks load only when selected; Git background/menu controllers remain app-level.
+- Explorer/Search always show; hidden views retain commands. Disabling the current view opens Explorer.
+  Toasts cap at three cards; long unbroken paths wrap so a toast never widens the shell, and each card has
+  its own close button so one message dismisses without the others.
+- Git and Structure UI chunks load only when selected; Git background/menu controllers remain app-level.
   Agent chat UI mounts only for the active chat.
 - Mod+Shift+A opens Agent from any surface; Mod+A stays native. History keeps the workspace mounted but inert.
 - One window per project; `IS_PRIMARY_WINDOW` persists editor/chat state. Restore the last focused layout;

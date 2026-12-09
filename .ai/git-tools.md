@@ -23,7 +23,7 @@ keywords:
 # Git tools
 
 Graph/history and shared controls: [git-extensions.md](./git-extensions.md). Mutations and serialization:
-[git.md](./git.md); process lifecycle: [tasks.md](./tasks.md).
+[git.md](./git.md).
 
 ## Repository boundary and toolbar
 
@@ -45,10 +45,10 @@ Actions are global configuration in `git-actions.json` with bounded revision-che
 presets select platform scripts; Async Tags stays last. Existing edits, deleted entries and empty lists remain
 user-owned. The menu loads config only when opened; the editor changes names and multiline commands only.
 
-Selecting an action shows one confirmation with its command. The task process manager then runs it without task
-history, success output or status UI. Only failures open the copyable, redacted Git error dialog; failure
-output is capped by `gitUiLimits.json`/task limits. Cleanup reaps child processes and holds the Git mutation
-lock until exit.
+Selecting an action shows one confirmation with its command. The Git action process runner then runs it
+silently, without history, success output or status UI. Only failures open the copyable, redacted Git error
+dialog; failure output keeps only a bounded tail. Cleanup reaps child processes and holds the Git
+mutation lock until exit.
 
 ## Tags and stash
 

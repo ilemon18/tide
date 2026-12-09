@@ -12,7 +12,6 @@ const { state, actions } = vi.hoisted(() => ({
       activeRootId: '/repo' as string | null,
     },
     terminal: { visible: false },
-    tasks: { problems: { '/repo': [] as unknown[] } },
     settings: {
       patch: vi.fn(),
     },
@@ -31,9 +30,6 @@ vi.mock('../store/workspace', () => ({
 }))
 vi.mock('../store/terminal', () => ({
   useTerminal: (select: (value: typeof state.terminal) => unknown) => select(state.terminal),
-}))
-vi.mock('../store/tasks', () => ({
-  useTaskStore: (select: (value: typeof state.tasks) => unknown) => select(state.tasks),
 }))
 vi.mock('../store/tabs', () => ({ useTabs: { getState: () => ({ openWelcome: actions.openWelcome, openGitGraph: actions.openGitGraph, openRecentFile: actions.openRecentFile }) } }))
 vi.mock('../store/settings', () => {
@@ -56,7 +52,6 @@ const visibleAll: ActivityBarVisibility = {
   welcome: true,
   git: true,
   structure: true,
-  tasks: true,
 }
 
 function renderBar(overrides: Partial<React.ComponentProps<typeof ActivityBar>> = {}) {
@@ -102,19 +97,18 @@ it('opens the active project file and Source Control graph before repository sta
 
 it('keeps Explorer and Search visible when every hideable item is hidden', () => {
   renderBar({
-    visibility: { welcome: false, git: false, structure: false, tasks: false },
+    visibility: { welcome: false, git: false, structure: false },
   })
   expect(screen.getByRole('button', { name: 'activity.explorerTip' })).toBeTruthy()
   expect(screen.getByRole('button', { name: 'activity.searchTip' })).toBeTruthy()
   expect(screen.queryByRole('button', { name: 'activity.welcomeTip' })).toBeNull()
   expect(screen.queryByRole('button', { name: 'activity.gitTip' })).toBeNull()
   expect(screen.queryByRole('button', { name: 'activity.structureTip' })).toBeNull()
-  expect(screen.queryByRole('button', { name: 'activity.tasksTip' })).toBeNull()
 })
 
 it('double-click opens a checked visibility menu that can restore hidden items', () => {
   const { container } = renderBar({
-    visibility: { welcome: false, git: false, structure: false, tasks: false },
+    visibility: { welcome: false, git: false, structure: false },
   })
   fireEvent.click(container.querySelector('.tide-activity-bar')!, { detail: 2, clientX: 60, clientY: 40 })
 
@@ -122,7 +116,6 @@ it('double-click opens a checked visibility menu that can restore hidden items',
   expect(welcome.getAttribute('aria-pressed')).toBe('false')
   expect(screen.getByRole('button', { name: 'activity.gitTip' })).toBeTruthy()
   expect(screen.getByRole('button', { name: 'activity.structureTip' })).toBeTruthy()
-  expect(screen.getByRole('button', { name: 'activity.tasksTip' })).toBeTruthy()
 
   fireEvent.click(welcome)
   expect(state.settings.patch).toHaveBeenCalledExactlyOnceWith({ activityBarWelcomeVisible: true })
@@ -130,19 +123,6 @@ it('double-click opens a checked visibility menu that can restore hidden items',
   expect(screen.getByRole('button', { name: 'activity.welcomeTip' })).toBeTruthy()
 })
 
-it('toggles the single Tasks and Problems switch from the activity bar menu', () => {
-  const { container } = renderBar()
-  fireEvent.click(container.querySelector('.tide-activity-bar')!, { detail: 2, clientX: 60, clientY: 40 })
-
-  // The visible bar icon and the menu row share this label; the row is the checkable toggle.
-  fireEvent.click(screen.getByRole('button', { name: 'activity.tasksTip', pressed: true }))
-  expect(state.settings.patch).toHaveBeenCalledExactlyOnceWith({ tasksEnabled: false })
-})
-
-it('hides the task icon when tasks are disabled', () => {
-  renderBar({ visibility: { ...visibleAll, tasks: false } })
-  expect(screen.queryByRole('button', { name: 'activity.tasksTip' })).toBeNull()
-})
 it('keeps Source Control available for an ordinary directory without opening a graph', () => {
   state.workspace.roots = [
     { id: '/repo', name: 'Repo', isGitRepo: true },
@@ -167,7 +147,7 @@ it('right-click opens the visibility menu without toggling views', () => {
   const onChange = vi.fn()
   const { container } = renderBar({
     onChange,
-    visibility: { welcome: false, git: false, structure: false, tasks: false },
+    visibility: { welcome: false, git: false, structure: false },
   })
   fireEvent.contextMenu(container.querySelector('.tide-activity-bar')!, { clientX: 60, clientY: 40 })
   expect(onChange).not.toHaveBeenCalled()

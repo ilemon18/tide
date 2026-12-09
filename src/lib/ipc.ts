@@ -171,14 +171,6 @@ export type GitStatus = {
   error: string | null
 }
 
-export type TaskDefinition = {
-  id: string
-  label: string
-  command: string
-  source: string
-  cwd?: string
-}
-
 /** Code font choice: bundled families, locally installed Consolas, or the system stack. */
 export type MonoFont = 'jetbrains' | 'fira' | 'consolas' | 'smiley-sans' | 'ibm-plex' | 'source-code' | 'system'
 
@@ -254,8 +246,6 @@ export type Settings = {
   configBackupLastAt: number
   /** Built-in agent service: title-bar entry, explorer context menu, chat tabs */
   agentEnabled: boolean
-  /** Project task discovery, execution and Problems diagnostics */
-  tasksEnabled: boolean
   /** Show Go Live in the status bar and allow local HTML previews */
   goLiveEnabled: boolean
   /** Show the lazily loaded history list for this project */
@@ -753,6 +743,7 @@ export const api = {
   gitTagPage: (root: string, requestId: string, offset: number, limit: number, search: string, light: boolean) => invoke<{ tags: GitTag[]; hasMore: boolean }>('git_tag_page', { root, requestId, offset, limit, search, light }),
   gitActions: () => invoke<GitActions>('git_actions'),
   gitSaveActions: (actions: GitAction[], revision: string) => invoke<GitActions>('git_save_actions', { actions, revision }),
+  gitActionRun: (root: string, id: string, command: string) => invoke<void>('git_action_run', { root, id, command }),
   gitCreateTag: (root: string, name: string, target: string, remote: string | null, expectedHead: string) => invoke<{ tag: GitTag; pushError: CodedError | null }>('git_create_tag', { root, name, target, remote, expectedHead }),
   gitDeleteTags: (root: string, tags: GitTag[]) => invoke<void>('git_delete_tags', { root, tags }),
   gitTagAction: (root: string, tag: GitTag, action: 'checkout' | 'push', remote: string | null, expectedHead: string) => invoke<string>('git_tag_action', { root, tag, action, remote, expectedHead }),
@@ -938,11 +929,6 @@ export const api = {
   ptyWrite: (id: string, data: string) => invoke<void>('pty_write', { id, data }),
   ptyResize: (id: string, cols: number, rows: number) => invoke<void>('pty_resize', { id, cols, rows }),
   ptyClose: (id: string) => invoke<void>('pty_close', { id }),
-
-  // ---- Project tasks ----
-  taskList: (root: string) => invoke<TaskDefinition[]>('task_list', { root }),
-  taskRun: (root: string, id: string, command: string, cwd = '', gitAction = false, quiet = false) => invoke<void>('task_run', { root, id, command, cwd, gitAction, quiet }),
-  taskStop: (id: string) => invoke<void>('task_stop', { id }),
 
   // ---- Settings ----
   configImportFile: () => invoke<unknown | null>('config_import_file'),

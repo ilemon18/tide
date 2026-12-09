@@ -31,7 +31,7 @@ graph and Home captures in both appearances.
 | Git history        | Filter a commit graph by branch, author, message, tag, and time. Resize columns and details; branch, merge, cherry-pick, rebase, reset, tag, and recover.                       |
 | Local agents       | Use Codex CLI or Claude Code in dedicated chats with files, selections, images, and skills. Choose models, reasoning, permissions, or planning mode and restore previous chats. |
 | Terminal           | Keep multiple project sessions. Hidden panels preserve processes; completed commands refresh Git status.                                                                        |
-| Project navigation | Search across files, inspect symbols in Structure, view Tasks and Problems, and return to recent projects.                                                                      |
+| Project navigation | Search across files, inspect symbols in Structure, and return to recent projects.                                                                      |
 | Favorite files     | Add files yourself, open the searchable list with Ctrl/Command + E, copy paths, or reveal a file in its folder.                                                                 |
 | Your preferences   | 20+ themes, light/dark appearance, editor/interface/terminal font controls, configurable shortcuts, session restore, and settings transfer.                                     |
 | Updates            | Read published release notes and check for app updates from Tide.                                                                                                               |
