@@ -7,6 +7,7 @@ scope:
   - src/store/ui.ts
   - src/components/Dialogs.tsx
   - src/components/Dialogs.test.tsx
+  - src/components/DialogControls.tsx
   - src/lib/actions.ts
   - src/lib/actions*.test.ts
   - src/lib/ipc.ts
@@ -85,6 +86,9 @@ themes: [themes.md](./themes.md); updates: [updates.md](./updates.md).
 - Unsaved drafts use Save/Don't Save/Cancel; a failed save never closes the tab. macOS hides on close after
   flushing settings/session; `app:hidden` releases memory and Destroyed reaps PTYs/grants. The agent browser
   skips project flush and PTY/grant reaping ([browser.md](./browser.md)).
+- Modal dialogs share `DialogControls.tsx` for surface, title, close/action buttons and footer spacing. Primary
+  actions use accent, destructive primary actions use filled danger, and destructive secondary actions use a
+  danger outline; dialogs must not define one-off footer or button styles.
 
 ## Keyboard shortcuts
 

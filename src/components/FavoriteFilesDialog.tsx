@@ -11,6 +11,7 @@ import { useT } from '../i18n'
 import { ContextMenu, type MenuItem } from './ContextMenu'
 import { FileIcon } from './FileIcon'
 import { Icon } from './Icon'
+import { dialogHeader, dialogIconButton } from './DialogControls'
 
 export function FavoriteFilesDialog() {
   const t = useT()
@@ -106,21 +107,21 @@ export function FavoriteFilesDialog() {
         onMouseDown={event => event.stopPropagation()}
         onKeyDown={onKeyDown}
       >
-        <div className="flex items-center gap-2 border-b border-line px-3 py-2.5">
+        <div className={dialogHeader}>
           <Icon name="bookmark" size={15} className="text-accent" />
           <div className="min-w-0 flex-1" />
           <button
             onClick={() => void addFavoriteFilesDialog()}
             aria-label={t('favorites.addFile')}
             data-tip={t('favorites.addFile')}
-            className="flex h-7 w-7 items-center justify-center rounded-[var(--r-control)] text-muted transition-colors duration-fast hover:bg-hover hover:text-fg"
+            className={dialogIconButton}
           >
             <Icon name="plus" size={14} />
           </button>
           <button
             onClick={close}
             aria-label={t('common.close')}
-            className="flex h-7 w-7 items-center justify-center rounded-[var(--r-control)] text-muted transition-colors duration-fast hover:bg-hover hover:text-fg"
+            className={dialogIconButton}
           >
             <Icon name="close" size={14} />
           </button>

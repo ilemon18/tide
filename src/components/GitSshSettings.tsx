@@ -3,7 +3,8 @@ import { open as openDialog } from '@tauri-apps/plugin-dialog'
 import { api, type GitSshInfo } from '../lib/ipc'
 import { useT } from '../i18n'
 import { useUi } from '../store/ui'
-import { Card, settingsButton, settingsInput } from './SettingsControls'
+import { Card, settingsInput } from './SettingsControls'
+import { dialogPrimaryButton, dialogSecondaryButton } from './DialogControls'
 import { reportGitError } from '../lib/gitErrors'
 
 export function GitSshSettings({ root, info, locked, run }: { root: string | null; info: GitSshInfo; locked: boolean; run: (operation: () => Promise<unknown>) => Promise<void> }) {
@@ -31,11 +32,11 @@ export function GitSshSettings({ root, info, locked, run }: { root: string | nul
     <Card title={t('git.settings.sshConfig')}>
 
       <div className="space-y-3 px-4 py-3">
-        <label className="block text-xs text-muted">{t('git.ssh.keyFile')}<div className="mt-1 flex gap-2"><input aria-label={t('git.ssh.keyFile')} className={`${settingsInput} min-w-0 flex-1 font-mono`} maxLength={4096} value={keyPath} disabled={unavailable} placeholder={t('git.ssh.defaultKey')} onChange={event => setKeyPath(event.target.value)} /><button className={`${settingsButton} shrink-0`} disabled={unavailable} onClick={() => void choose(true)}>{t('git.ssh.browse')}</button></div></label>
-        <label className="block text-xs text-muted">{t('git.ssh.configFile')}<div className="mt-1 flex gap-2"><input aria-label={t('git.ssh.configFile')} className={`${settingsInput} min-w-0 flex-1 font-mono`} maxLength={4096} value={configPath} disabled={unavailable} placeholder={info.configPath} onChange={event => setConfigPath(event.target.value)} /><button className={`${settingsButton} shrink-0`} disabled={unavailable} onClick={() => void choose(false)}>{t('git.ssh.browse')}</button></div></label>
+        <label className="block text-xs text-muted">{t('git.ssh.keyFile')}<div className="mt-1 flex gap-2"><input aria-label={t('git.ssh.keyFile')} className={`${settingsInput} min-w-0 flex-1 font-mono`} maxLength={4096} value={keyPath} disabled={unavailable} placeholder={t('git.ssh.defaultKey')} onChange={event => setKeyPath(event.target.value)} /><button className={`${dialogSecondaryButton} shrink-0`} disabled={unavailable} onClick={() => void choose(true)}>{t('git.ssh.browse')}</button></div></label>
+        <label className="block text-xs text-muted">{t('git.ssh.configFile')}<div className="mt-1 flex gap-2"><input aria-label={t('git.ssh.configFile')} className={`${settingsInput} min-w-0 flex-1 font-mono`} maxLength={4096} value={configPath} disabled={unavailable} placeholder={info.configPath} onChange={event => setConfigPath(event.target.value)} /><button className={`${dialogSecondaryButton} shrink-0`} disabled={unavailable} onClick={() => void choose(false)}>{t('git.ssh.browse')}</button></div></label>
         {current.paths === null ? <p className="text-xs text-warning">{t('git.ssh.replaceCustom')}</p> : null}
         {info.environmentOverride ? <p className="text-xs text-warning">{t('git.ssh.environmentOverride')}</p> : null}
-        <div className="flex justify-end gap-2"><button className={settingsButton} disabled={unavailable || !current.command} onClick={() => void save(true)}>{t('git.ssh.useDefault')}</button><button className={settingsButton} disabled={unavailable || !changed} onClick={() => void save()}>{t('common.save')}</button></div>
+        <div className="flex justify-end gap-2"><button className={dialogSecondaryButton} disabled={unavailable || !current.command} onClick={() => void save(true)}>{t('git.ssh.useDefault')}</button><button className={dialogPrimaryButton} disabled={unavailable || !changed} onClick={() => void save()}>{t('common.save')}</button></div>
       </div>
     </Card>
     <Card title={t('git.ssh.effective')}><div className="select-text break-all px-4 py-3 font-mono text-xs text-muted">{info.effectiveCommand || t('git.ssh.defaultKey')}</div>

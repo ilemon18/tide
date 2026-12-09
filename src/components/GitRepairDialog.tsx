@@ -5,7 +5,7 @@ import { useUi } from '../store/ui'
 import { useGit } from '../store/git'
 import { reportGitError } from '../lib/gitErrors'
 import { Icon } from './Icon'
-import { settingsButton } from './SettingsControls'
+import { dialogDangerSecondaryButton, dialogFooter, dialogHeader, dialogIconButton, dialogSecondaryButton, dialogSurface, dialogTitle } from './DialogControls'
 import { Checkbox } from './Checkbox'
 
 export function GitRepairDialog({ root, onClose }: { root: string; onClose: () => void }) {
@@ -21,9 +21,9 @@ export function GitRepairDialog({ root, onClose }: { root: string; onClose: () =
     try { await api.gitRemoveStaleLocks(root, locks.filter(lock => selected.has(lock.fingerprint)), true); await useGit.getState().refresh(root, true); await scan() }
     catch (error) { reportGitError(error, root, t('git.repair.title')) } finally { setRunning(false) }
   }
-  return <div className="fixed inset-0 z-[var(--z-popover)] flex items-center justify-center bg-black/35 p-5" data-shortcut-dialog><div role="dialog" aria-modal="true" aria-label={t('git.repair.title')} className="flex max-h-[80vh] w-[760px] max-w-full flex-col overflow-hidden rounded-popup border border-line bg-panel shadow-popup">
-    <div className="flex items-center gap-2 border-b border-line px-4 py-3"><h2 className="flex-1 font-semibold">{t('git.repair.title')}</h2><button autoFocus disabled={running} onClick={onClose} className="rounded p-1 hover:bg-hover" aria-label={t('common.close')}><Icon name="close" size={14} /></button></div>
+  return <div className="fixed inset-0 z-[var(--z-popover)] flex items-center justify-center bg-black/35 p-5" data-shortcut-dialog><div role="dialog" aria-modal="true" aria-label={t('git.repair.title')} className={`${dialogSurface} flex max-h-[80vh] w-[760px] max-w-full flex-col`}>
+    <div className={dialogHeader}><h2 className={dialogTitle}>{t('git.repair.title')}</h2><button autoFocus disabled={running} onClick={onClose} className={dialogIconButton} aria-label={t('common.close')}><Icon name="close" size={14} /></button></div>
     <div className="max-h-[420px] overflow-auto p-4 text-xs">{locks.length ? locks.map(lock => <label key={lock.fingerprint} className="flex items-start gap-3 border-b border-line-soft py-2"><Checkbox label={lock.path} disabled={running || !lock.eligible} checked={selected.has(lock.fingerprint)} onChange={checked => setSelected(current => { const next = new Set(current); if (checked) next.add(lock.fingerprint); else next.delete(lock.fingerprint); return next })} /><span className="min-w-0 flex-1 break-all font-mono">{lock.path}</span>{!lock.eligible ? <span className="shrink-0 text-warning">{t('git.repair.active')}</span> : null}</label>) : <p className="text-muted">{running ? t('diff.loading') : t('git.repair.clean')}</p>}</div>
-    <div className="flex justify-end gap-2 border-t border-line px-4 py-3"><button disabled={running} className={settingsButton} onClick={() => void scan()}>{t('git.repair.scan')}</button><button disabled={running || !selected.size} className={`${settingsButton} text-danger`} onClick={() => void remove()}>{t('git.repair.remove')}</button><button disabled={running} className={settingsButton} onClick={onClose}>{t('common.close')}</button></div>
+    <div className={dialogFooter}><button disabled={running} className={dialogSecondaryButton} onClick={() => void scan()}>{t('git.repair.scan')}</button><button disabled={running || !selected.size} className={dialogDangerSecondaryButton} onClick={() => void remove()}>{t('git.repair.remove')}</button><button disabled={running} className={dialogSecondaryButton} onClick={onClose}>{t('common.close')}</button></div>
   </div></div>
 }

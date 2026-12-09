@@ -8,6 +8,16 @@ import {
   type CustomProviderCli,
 } from '../lib/customProviders'
 import { Icon } from './Icon'
+import {
+  dialogFooterBetween,
+  dialogGhostButton,
+  dialogHeader,
+  dialogIconButton,
+  dialogPrimaryButton,
+  dialogSecondaryButton,
+  dialogSurface,
+  dialogTitle,
+} from './DialogControls'
 
 /**
  * Per-model limits, edited in a dialog rather than a row of inputs.
@@ -74,12 +84,12 @@ export function AgentModelDialog({
     <div className="fixed inset-0 z-[var(--z-dialog)] flex items-center justify-center bg-black/35 p-5"
       onMouseDown={(event) => { if (event.target === event.currentTarget) onClose() }}>
       <div role="dialog" aria-modal="true" aria-label={t('settings.agent.custom.modelDialog')}
-        className="flex w-[520px] max-w-full flex-col overflow-hidden rounded-popup border border-line bg-panel shadow-popup">
-        <div className="flex shrink-0 items-center justify-between border-b border-line px-4 py-2.5">
-          <span className="text-sm font-medium text-fg">{t('settings.agent.custom.modelDialog')}</span>
+        className={`${dialogSurface} flex w-[520px] max-w-full flex-col`}>
+        <div className={`${dialogHeader} justify-between`}>
+          <span className={dialogTitle}>{t('settings.agent.custom.modelDialog')}</span>
           <button type="button" aria-label={t('tabs.close')} onClick={onClose}
-            className="flex h-6 w-6 items-center justify-center rounded-[var(--r-control)] text-muted hover:bg-hover hover:text-fg">
-            <Icon name="close" size={13} />
+            className={dialogIconButton}>
+            <Icon name="close" size={14} />
           </button>
         </div>
 
@@ -132,18 +142,15 @@ export function AgentModelDialog({
           ) : null}
         </div>
 
-        <div className="flex shrink-0 items-center gap-2 border-t border-line px-4 py-2.5">
-          <button type="button" onClick={onReset}
-            className="text-2xs text-muted underline-offset-2 hover:text-fg hover:underline">
+        <div className={dialogFooterBetween}>
+          <button type="button" onClick={onReset} className={dialogGhostButton}>
             {t('settings.agent.custom.resetForm')}
           </button>
           <div className="ml-auto flex items-center gap-2">
-            <button type="button" onClick={onClose}
-              className="rounded-[var(--r-control)] px-2 py-1 text-xs text-muted hover:text-fg">
+            <button type="button" onClick={onClose} className={dialogSecondaryButton}>
               {t('common.cancel')}
             </button>
-            <button type="button" onClick={save} disabled={!id.trim()}
-              className="rounded-[var(--r-control)] bg-accent px-3 py-1 text-xs text-accent-fg disabled:cursor-not-allowed disabled:opacity-50">
+            <button type="button" onClick={save} disabled={!id.trim()} className={dialogPrimaryButton}>
               {t('common.save')}
             </button>
           </div>

@@ -5,7 +5,8 @@ import { useUi } from '../store/ui'
 import { useTabs } from '../store/tabs'
 import { useGit, waitForIndexQueue } from '../store/git'
 import { reportGitError } from '../lib/gitErrors'
-import { Card, Row, settingsButton, settingsInput as input, settingsPicker } from './SettingsControls'
+import { Card, Row, settingsInput as input, settingsPicker } from './SettingsControls'
+import { dialogDangerSecondaryButton, dialogPrimaryButton, dialogSecondaryButton } from './DialogControls'
 
 import { Picker } from './Picker'
 import { Icon } from './Icon'
@@ -67,16 +68,16 @@ export function GitEnvironmentSettings({ root, section, onClose }: { root: strin
       </div>
       <div className="flex flex-wrap items-center justify-end gap-2">
         {verified ? <span className="mr-auto text-xs text-success">{t('git.auth.testSuccess')}</span> : null}
-        <button className={`${settingsButton} text-danger`} disabled={locked || !selected?.stored || !selected.username} onClick={() => void useUi.getState().confirm({ title: t('git.settings.removeCredential'), message: `${selected?.host ?? ''}\n${selected?.username ?? ''}`, danger: true }).then(ok => { if (ok && selected) void run(async () => { await api.gitSaveCredential(null, { url: selected.url, username: selected.username, password: null, remove: true }); setPassword(''); setShowPassword(false) }) })}>{t('git.settings.removeCredential')}</button>
-        {running && testId.current ? <button className={settingsButton} onClick={() => void api.gitCancelRead(testId.current).catch(() => {})}>{t('common.cancel')}</button> : null}
-        <button className={settingsButton} disabled={locked || !url || (!password && !auth?.helpers.length)} onClick={() => void test()}>{t('git.auth.test')}</button>
-        <button className={settingsButton} disabled={locked || !url || !username || (!password && !verified) || !auth?.helpers.length} onClick={() => void save()}>{t('common.save')}</button>
+        <button className={dialogDangerSecondaryButton} disabled={locked || !selected?.stored || !selected.username} onClick={() => void useUi.getState().confirm({ title: t('git.settings.removeCredential'), message: `${selected?.host ?? ''}\n${selected?.username ?? ''}`, danger: true }).then(ok => { if (ok && selected) void run(async () => { await api.gitSaveCredential(null, { url: selected.url, username: selected.username, password: null, remove: true }); setPassword(''); setShowPassword(false) }) })}>{t('git.settings.removeCredential')}</button>
+        {running && testId.current ? <button className={dialogSecondaryButton} onClick={() => void api.gitCancelRead(testId.current).catch(() => {})}>{t('common.cancel')}</button> : null}
+        <button className={dialogSecondaryButton} disabled={locked || !url || (!password && !auth?.helpers.length)} onClick={() => void test()}>{t('git.auth.test')}</button>
+        <button className={dialogPrimaryButton} disabled={locked || !url || !username || (!password && !verified) || !auth?.helpers.length} onClick={() => void save()}>{t('common.save')}</button>
       </div>
       {auth?.discoveryLimited ? <p className="text-xs text-muted">{t('git.auth.discoveryHint')}</p> : null}
     </div></Card>
     <Card title={t('git.auth.globalHelpers')}>
-      {globalHelpers.map((value, index) => <Row key={`${index}:${value}`} label={<span className="font-mono text-xs">{value}</span>}><button className={`${settingsButton} text-danger`} disabled={locked} onClick={() => void run(() => api.gitEditGlobalEntry('credential.helper', value, true))}>{t('common.delete')}</button></Row>)}
-      <div className="space-y-3 px-4 py-3"><div className="flex items-center gap-2"><Picker label={t('git.settings.helpers')} hideLabel value={helper} className={`${settingsPicker} flex-1`} disabled={locked} options={['', 'osxkeychain', 'manager', 'libsecret', 'cache', 'store'].map(id => ({ id, label: id || t('git.config.chooseHelper') }))} onPick={setHelper} /><button className={settingsButton} disabled={locked || !helper || globalHelpers.includes(helper)} onClick={() => void (async () => { if (helper === 'store' && !(await useUi.getState().confirm({ title: t('git.config.confirm'), message: t('git.config.storeWarning'), danger: true }))) return; await run(() => api.gitEditGlobalEntry('credential.helper', helper)) })()}>{t('common.add')}</button><button className={settingsButton} disabled={locked} onClick={() => openConfig('global')}>{t('common.edit')}</button></div>
+      {globalHelpers.map((value, index) => <Row key={`${index}:${value}`} label={<span className="font-mono text-xs">{value}</span>}><button className={dialogDangerSecondaryButton} disabled={locked} onClick={() => void run(() => api.gitEditGlobalEntry('credential.helper', value, true))}>{t('common.delete')}</button></Row>)}
+      <div className="space-y-3 px-4 py-3"><div className="flex items-center gap-2"><Picker label={t('git.settings.helpers')} hideLabel value={helper} className={`${settingsPicker} flex-1`} disabled={locked} options={['', 'osxkeychain', 'manager', 'libsecret', 'cache', 'store'].map(id => ({ id, label: id || t('git.config.chooseHelper') }))} onPick={setHelper} /><button className={dialogPrimaryButton} disabled={locked || !helper || globalHelpers.includes(helper)} onClick={() => void (async () => { if (helper === 'store' && !(await useUi.getState().confirm({ title: t('git.config.confirm'), message: t('git.config.storeWarning'), danger: true }))) return; await run(() => api.gitEditGlobalEntry('credential.helper', helper)) })()}>{t('common.add')}</button><button className={dialogSecondaryButton} disabled={locked} onClick={() => openConfig('global')}>{t('common.edit')}</button></div>
         {auth?.helpers.some(value => value.split(' ')[0] === 'store') || helper === 'store' ? <p className="text-xs text-warning">{t('git.auth.storeHint')}</p> : null}
         {auth && auth.helpers.join('\n') !== globalHelpers.join('\n') ? <div className="flex items-center justify-between gap-3 border-t border-line-soft pt-3"><div className="min-w-0 text-xs"><p className="text-muted">{t('git.auth.effectiveHelpers')}</p><p className="mt-1 break-all font-mono">{auth.helpers.join(' · ') || t('git.settings.unset')}</p></div></div> : null}
       </div>

@@ -4,7 +4,16 @@ import { useGit, waitForIndexQueue } from '../store/git'
 import { useUi } from '../store/ui'
 import { useWorkspace } from '../store/workspace'
 import { GIT_LOCALES, GIT_LOCALE_LABELS, useT, type MessageKey } from '../i18n'
-import { Card, Row, Toggle, SettingsChoices, settingsButton, settingsPicker, settingsInput as inputStyle } from './SettingsControls'
+import { Card, Row, Toggle, SettingsChoices, settingsPicker, settingsInput as inputStyle } from './SettingsControls'
+import {
+  dialogDangerSecondaryButton,
+  dialogHeader,
+  dialogIconButton,
+  dialogPrimaryButton,
+  dialogSecondaryButton,
+  dialogSurface,
+  dialogTitle,
+} from './DialogControls'
 import { Picker } from './Picker'
 import { openRemoteRepository } from '../lib/actions'
 import { Icon } from './Icon'
@@ -151,14 +160,14 @@ export function GitSettings({ root, onClose }: { root: string | null; onClose: (
         data-shortcut-dialog
         aria-label={t('git.settings.title')}
         onMouseDown={(event) => event.stopPropagation()}
-        className="flex h-[680px] max-h-[calc(100vh-32px)] w-[760px] max-w-full flex-col overflow-hidden rounded-dialog border border-line-soft bg-bg shadow-dialog"
+        className={`${dialogSurface} flex h-[680px] max-h-[calc(100vh-32px)] w-[760px] max-w-full flex-col bg-bg`}
       >
-        <div className="flex shrink-0 items-center justify-between border-b border-line px-4 py-3">
-          <h2 className="text-md font-semibold">{t('git.settings.title')}</h2>
+        <div className={dialogHeader}>
+          <h2 className={dialogTitle}>{t('git.settings.title')}</h2>
           <button
             aria-label={t('common.close')}
             disabled={running || gitBusy}
-            className="flex h-6 w-6 items-center justify-center rounded hover:bg-hover"
+            className={dialogIconButton}
             onClick={onClose}
           >
             <Icon name="close" size={14} />
@@ -285,7 +294,7 @@ export function GitSettings({ root, onClose }: { root: string | null; onClose: (
                 </label>
                 <div className="flex justify-end">
                   <button
-                    className={settingsButton}
+                    className={dialogPrimaryButton}
                     disabled={
                       running ||
                       (!(scope === 'local' && useGlobal) &&
@@ -316,7 +325,7 @@ export function GitSettings({ root, onClose }: { root: string | null; onClose: (
                 <Row key={remote.name} label={remote.name} hint={remote.url}>
                   <div className="flex gap-1">
                     <button
-                      className={settingsButton}
+                      className={dialogSecondaryButton}
                       disabled={running || gitBusy}
                       onClick={() => {
                         setOldRemote(remote.name)
@@ -327,7 +336,7 @@ export function GitSettings({ root, onClose }: { root: string | null; onClose: (
                       {t('common.edit')}
                     </button>
                     <button
-                      className={`${settingsButton} text-danger`}
+                      className={dialogDangerSecondaryButton}
                       disabled={running || gitBusy}
                       onClick={() =>
                         void run(async () => {
@@ -377,7 +386,7 @@ export function GitSettings({ root, onClose }: { root: string | null; onClose: (
                 <div className="flex justify-end gap-2">
                   {oldRemote ? (
                     <button
-                      className={settingsButton}
+                      className={dialogSecondaryButton}
                       disabled={running || gitBusy}
                       onClick={() => {
                         setOldRemote(null)
@@ -389,7 +398,7 @@ export function GitSettings({ root, onClose }: { root: string | null; onClose: (
                     </button>
                   ) : null}
                   <button
-                    className={settingsButton}
+                    className={dialogPrimaryButton}
                     disabled={
                       running || gitBusy || !loaded || !root || !remoteName.trim() || !url.trim()
                     }

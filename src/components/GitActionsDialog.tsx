@@ -5,7 +5,16 @@ import { useGit } from '../store/git'
 import { reportGitError } from '../lib/gitErrors'
 import defaults from '../lib/gitActionDefaults.json'
 import { Icon } from './Icon'
-import { settingsInput, settingsButton } from './SettingsControls'
+import { settingsInput } from './SettingsControls'
+import {
+  dialogFooter,
+  dialogHeader,
+  dialogIconButton,
+  dialogPrimaryButton,
+  dialogSecondaryButton,
+  dialogSurface,
+  dialogTitle,
+} from './DialogControls'
 
 export function GitActionsDialog({ root, config, onSaved, onClose }: { root: string; config: GitActions; onSaved: (config: GitActions) => void; onClose: () => void }) {
   const t = useT(), busy = useGit(state => Boolean(state.busy))
@@ -20,10 +29,10 @@ export function GitActionsDialog({ root, config, onSaved, onClose }: { root: str
     catch (error) { reportGitError(error, root, t('git.actions.title')) }
     finally { setSaving(false) }
   }
-  return <div className="fixed inset-0 z-[var(--z-popover)] flex items-center justify-center bg-black/35 p-5" data-shortcut-dialog><div role="dialog" aria-modal="true" aria-label={t('git.actions.title')} className="flex h-[560px] max-h-[88vh] w-[900px] max-w-full flex-col overflow-hidden rounded-popup border border-line bg-panel shadow-popup">
-    <div className="flex items-center border-b border-line px-4 py-3"><h2 className="flex-1 font-semibold">{t('git.actions.title')}</h2><button className="rounded p-1 hover:bg-hover" disabled={locked} onClick={onClose} aria-label={t('common.close')}><Icon name="close" size={14} /></button></div>
-    <div className="flex min-h-0 flex-1"><div className="flex w-[230px] shrink-0 flex-col border-r border-line-soft"><div className="min-h-0 flex-1 overflow-auto py-1">{actions.map(item => <button key={item.id} className={`flex h-8 w-full items-center px-3 text-left text-xs ${selected === item.id ? 'bg-row-selected' : 'hover:bg-hover'}`} disabled={locked} onClick={() => setSelected(item.id)} title={item.name}><span className="truncate">{item.name}</span></button>)}</div><div className="flex gap-1 border-t border-line p-2"><button className={settingsButton} disabled={locked || actions.length >= defaults.limits.actions} aria-label={t('git.actions.add')} onClick={() => { const id = crypto.randomUUID(); setActions(current => [...current, { id, name: t('git.actions.new'), command: '' }]); setSelected(id) }}><Icon name="plus" size={13} /></button><button className={settingsButton} disabled={locked || !action} aria-label={t('git.actions.remove')} onClick={() => { setActions(current => current.filter(item => item.id !== selected)); setSelected(actions.find(item => item.id !== selected)?.id ?? '') }}><Icon name="minus" size={13} /></button></div></div>
+  return <div className="fixed inset-0 z-[var(--z-popover)] flex items-center justify-center bg-black/35 p-5" data-shortcut-dialog><div role="dialog" aria-modal="true" aria-label={t('git.actions.title')} className={`${dialogSurface} flex h-[560px] max-h-[88vh] w-[900px] max-w-full flex-col`}>
+    <div className={dialogHeader}><h2 className={dialogTitle}>{t('git.actions.title')}</h2><button className={dialogIconButton} disabled={locked} onClick={onClose} aria-label={t('common.close')}><Icon name="close" size={14} /></button></div>
+    <div className="flex min-h-0 flex-1"><div className="flex w-[230px] shrink-0 flex-col border-r border-line-soft"><div className="min-h-0 flex-1 overflow-auto py-1">{actions.map(item => <button key={item.id} className={`flex h-8 w-full items-center px-3 text-left text-xs ${selected === item.id ? 'bg-row-selected' : 'hover:bg-hover'}`} disabled={locked} onClick={() => setSelected(item.id)} title={item.name}><span className="truncate">{item.name}</span></button>)}</div><div className="flex gap-1 border-t border-line p-2"><button className={dialogIconButton} disabled={locked || actions.length >= defaults.limits.actions} aria-label={t('git.actions.add')} onClick={() => { const id = crypto.randomUUID(); setActions(current => [...current, { id, name: t('git.actions.new'), command: '' }]); setSelected(id) }}><Icon name="plus" size={13} /></button><button className={dialogIconButton} disabled={locked || !action} aria-label={t('git.actions.remove')} onClick={() => { setActions(current => current.filter(item => item.id !== selected)); setSelected(actions.find(item => item.id !== selected)?.id ?? '') }}><Icon name="minus" size={13} /></button></div></div>
       <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-3 overflow-auto p-4">{action ? <><label className="text-xs text-muted">{t('git.actions.name')}<input className={`${settingsInput} mt-1`} value={action.name} disabled={locked} maxLength={defaults.limits.nameBytes} onChange={event => setActions(current => current.map(item => item.id === selected ? { ...item, name: event.target.value } : item))} /></label><label className="flex min-h-0 flex-1 flex-col text-xs text-muted">{t('git.actions.command')}<textarea className={`${settingsInput} mt-1 min-h-[160px] flex-1 resize-none font-mono`} value={action.command} disabled={locked} maxLength={defaults.limits.commandBytes} onChange={event => setActions(current => current.map(item => item.id === selected ? { ...item, command: event.target.value } : item))} /></label></> : null}</div>
-    </div><div className="flex justify-end gap-2 border-t border-line px-4 py-3"><button className={settingsButton} disabled={locked} onClick={onClose}>{t('common.close')}</button><button className={`${settingsButton} bg-accent text-accent-fg`} disabled={locked || !valid} onClick={() => void save()}>{t('common.save')}</button></div>
+    </div><div className={dialogFooter}><button className={dialogSecondaryButton} disabled={locked} onClick={onClose}>{t('common.close')}</button><button className={dialogPrimaryButton} disabled={locked || !valid} onClick={() => void save()}>{t('common.save')}</button></div>
   </div></div>
 }

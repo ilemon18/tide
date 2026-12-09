@@ -5,6 +5,7 @@ import { useUi } from '../store/ui'
 import { useT, type MessageKey } from '../i18n'
 import { COMMANDS, commandDefinition, type ShortcutScope } from '../lib/commandRegistry'
 import { isMac } from '../lib/paths'
+import { dialogFooter, dialogPrimaryButton, dialogSecondaryButton, dialogSurface } from './DialogControls'
 import {
   assignShortcuts, captureShortcutRecording, formatBinding, formatModifiers, isReservedShortcut,
   resolveShortcuts, shortcutConflicts, shortcutFromEvent, shortcutModifiers, startShortcutRecording,
@@ -138,7 +139,7 @@ export function ShortcutSettings() {
         <div className="fixed inset-0 z-[var(--z-dialog)] flex items-center justify-center bg-black/35 p-4"
           onMouseDown={event => { if (event.target === event.currentTarget) setRecording(null) }}>
           <div ref={recordingDialog} data-shortcut-dialog role="dialog" aria-modal="true" aria-labelledby={titleId}
-            className="w-full max-w-[420px] overflow-hidden rounded-dialog border border-line-soft bg-panel shadow-dialog"
+            className={`${dialogSurface} w-full max-w-[420px]`}
             onKeyDownCapture={event => {
               if (event.key !== 'Tab' || event.metaKey || event.ctrlKey || event.altKey) return
               const controls = Array.from(recordingDialog.current?.querySelectorAll<HTMLElement>('input, button:not(:disabled)') ?? [])
@@ -163,9 +164,9 @@ export function ShortcutSettings() {
                 commands: conflicts.map(id => t(commandDefinition(id)!.titleKey)).join(', '),
               })}</p>}
             </div>
-            <div className="flex justify-end gap-2 border-t border-line px-3 py-2.5">
-              <button className={buttonClass} onClick={() => setRecording(null)}>{t('common.cancel')}</button>
-              <button className="rounded bg-accent px-3 py-1 text-sm font-medium text-accent-fg disabled:opacity-40"
+            <div className={dialogFooter}>
+              <button type="button" className={dialogSecondaryButton} onClick={() => setRecording(null)}>{t('common.cancel')}</button>
+              <button type="button" className={dialogPrimaryButton}
                 disabled={!recording.candidate} onClick={save}>{t('shortcuts.save')}</button>
             </div>
           </div>

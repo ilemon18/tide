@@ -10,6 +10,13 @@ import { Checkbox } from './Checkbox'
 import { reportGitError } from '../lib/gitErrors'
 import { SettingsChoices, settingsInput as field } from './SettingsControls'
 import { GitStashBrowser } from './GitStashBrowser'
+import {
+  dialogDangerButton,
+  dialogFooter,
+  dialogPrimaryButton,
+  dialogSecondaryButton,
+  dialogSurface,
+} from './DialogControls'
 
 export type GitDialog =
   | {
@@ -224,7 +231,7 @@ function GitDialogForm({ dialog, onClose }: { dialog: GitDialog; onClose: () => 
         aria-modal="true"
         data-shortcut-dialog
         aria-label={t(titles[dialog.kind])}
-        className={`${dialog.kind === 'identity' ? 'flex h-[480px] w-[760px] max-h-[88vh] flex-col' : 'w-[420px]'} max-w-full overflow-hidden rounded-dialog border border-line-soft bg-panel shadow-dialog`}
+        className={`${dialogSurface} ${dialog.kind === 'identity' ? 'flex h-[480px] w-[760px] max-h-[88vh] flex-col' : 'w-[420px]'} max-w-full`}
         onMouseDown={(event) => event.stopPropagation()}
         onSubmit={(event) => {
           event.preventDefault()
@@ -421,19 +428,19 @@ function GitDialogForm({ dialog, onClose }: { dialog: GitDialog; onClose: () => 
             </>
           )}
         </div>
-        <div className="flex justify-end gap-2 border-t border-line px-3 py-2.5">
+        <div className={dialogFooter}>
           <button
             type="button"
             onClick={close}
             disabled={locked}
-            className="flex h-7 cursor-pointer items-center justify-center rounded border border-line px-3 text-sm text-muted hover:bg-hover disabled:cursor-not-allowed disabled:opacity-40"
+            className={dialogSecondaryButton}
           >
             {t('common.cancel')}
           </button>
           <button
             type="submit"
             disabled={!valid}
-            className={`flex h-7 cursor-pointer items-center justify-center rounded px-3 text-sm font-medium text-accent-fg disabled:cursor-not-allowed disabled:opacity-40 ${danger ? 'bg-danger' : 'bg-accent'}`}
+            className={danger ? dialogDangerButton : dialogPrimaryButton}
           >
             {locked
               ? t('git.processing')

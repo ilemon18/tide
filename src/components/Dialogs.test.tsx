@@ -67,16 +67,35 @@ it('leaves other confirmation dialogs on their default keyboard behavior', () =>
   expect(ui.answerConfirm).not.toHaveBeenCalled()
 })
 
-it('offers Save, Don\'t Save and Cancel for unsaved drafts', () => {
+it('offers Save, Don\'t Save and Cancel in one horizontal row for unsaved drafts', () => {
   ui.unsavedReq = {
     title: 'dialog.unsaved.title',
     message: 'actions.slice.ts has unsaved changes',
     resolve: vi.fn(),
   }
   render(<UnsavedDialog />)
-  expect(screen.getByRole('button', { name: 'dialog.unsaved.save' })).toBeTruthy()
-  expect(screen.getByRole('button', { name: 'dialog.unsaved.dontSave' })).toBeTruthy()
-  expect(screen.getByRole('button', { name: 'common.cancel' })).toBeTruthy()
-  fireEvent.click(screen.getByRole('button', { name: 'dialog.unsaved.save' }))
+  const cancel = screen.getByRole('button', { name: 'common.cancel' })
+  const dontSave = screen.getByRole('button', { name: 'dialog.unsaved.dontSave' })
+  const save = screen.getByRole('button', { name: 'dialog.unsaved.save' })
+  const footer = save.parentElement
+  expect(footer).toBe(cancel.parentElement)
+  expect(footer).toBe(dontSave.parentElement)
+  expect(footer?.className).toContain('flex-wrap')
+  expect(footer?.className).not.toContain('flex-col')
+  expect(Array.from(footer?.children ?? []).map((button) => button.textContent)).toEqual([
+    'common.cancel',
+    'dialog.unsaved.dontSave',
+    'dialog.unsaved.save',
+  ])
+  expect(save.className).toContain('bg-accent')
+  expect(save.className).toContain('flex-1')
+  expect(dontSave.className).toContain('text-danger')
+  fireEvent.click(save)
   expect(ui.answerUnsaved).toHaveBeenCalledExactlyOnceWith('save')
+})
+
+it('uses danger styling for destructive confirmations', () => {
+  ui.confirmReq!.danger = true
+  render(<ConfirmDialog />)
+  expect(screen.getByRole('button', { name: 'dialog.confirm' }).className).toContain('bg-danger')
 })

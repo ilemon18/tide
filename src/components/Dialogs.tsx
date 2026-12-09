@@ -2,6 +2,14 @@ import { useEffect, useRef, useState } from 'react'
 import { useUi } from '../store/ui'
 import { useT } from '../i18n'
 import { Icon } from './Icon'
+import {
+  dialogDangerButton,
+  dialogDangerSecondaryButton,
+  dialogFooter,
+  dialogPrimaryButton,
+  dialogSecondaryButton,
+  dialogSurface,
+} from './DialogControls'
 
 const FOCUSABLE_SELECTOR =
   'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
@@ -57,7 +65,7 @@ function Backdrop({ children, onClose }: { children: React.ReactNode; onClose: (
         role="dialog"
         aria-modal="true"
         data-shortcut-dialog
-        className="w-[380px] overflow-hidden rounded-dialog border border-line-soft bg-panel shadow-dialog"
+        className={`${dialogSurface} w-[380px] max-w-[calc(100vw-32px)]`}
         onMouseDown={(e) => e.stopPropagation()}
       >
         {children}
@@ -96,12 +104,12 @@ export function ConfirmDialog() {
         <h2 className="text-md font-semibold text-fg">{req.title}</h2>
         <p className="mt-2 whitespace-pre-wrap text-sm leading-relaxed text-muted">{req.message}</p>
       </div>
-      <div className="flex justify-end gap-2 border-t border-line px-3 py-2.5">
+      <div className={dialogFooter}>
         <button
           type="button"
           ref={cancelRef}
           onClick={() => answer(false)}
-          className="rounded border border-line px-3 py-1 text-sm text-muted hover:bg-hover hover:text-fg"
+          className={dialogSecondaryButton}
         >
           {t('common.cancel')}
         </button>
@@ -109,9 +117,7 @@ export function ConfirmDialog() {
           type="button"
           ref={confirmRef}
           onClick={() => answer(true)}
-          className={`rounded px-3 py-1 text-sm font-medium text-accent-fg transition-colors duration-fast hover:brightness-110 ${
-            req.danger ? 'bg-danger' : 'bg-accent'
-          }`}
+          className={req.danger ? dialogDangerButton : dialogPrimaryButton}
         >
           {req.confirmText ?? t('dialog.confirm')}
         </button>
@@ -142,28 +148,28 @@ export function UnsavedDialog() {
         <h2 className="text-md font-semibold text-fg">{req.title}</h2>
         <p className="mt-2 text-center text-sm leading-relaxed text-muted">{req.message}</p>
       </div>
-      <div className="mx-auto flex w-[260px] max-w-[calc(100%_-_40px)] flex-col gap-2 px-0 pb-5 pt-4">
+      <div className="flex flex-wrap gap-2 border-t border-line px-4 py-4">
         <button
           type="button"
-          ref={saveRef}
-          onClick={() => answer('save')}
-          className="h-9 rounded bg-accent px-3 text-sm font-medium text-accent-fg transition-colors duration-fast hover:brightness-110"
+          onClick={() => answer('cancel')}
+          className={`${dialogSecondaryButton} min-w-[96px] flex-1`}
         >
-          {t('dialog.unsaved.save')}
+          {t('common.cancel')}
         </button>
         <button
           type="button"
           onClick={() => answer('discard')}
-          className="h-9 rounded border border-line px-3 text-sm text-muted transition-colors duration-fast hover:bg-hover hover:text-fg"
+          className={`${dialogDangerSecondaryButton} min-w-[96px] flex-1`}
         >
           {t('dialog.unsaved.dontSave')}
         </button>
         <button
           type="button"
-          onClick={() => answer('cancel')}
-          className="h-9 rounded border border-line px-3 text-sm text-muted transition-colors duration-fast hover:bg-hover hover:text-fg"
+          ref={saveRef}
+          onClick={() => answer('save')}
+          className={`${dialogPrimaryButton} min-w-[96px] flex-1`}
         >
-          {t('common.cancel')}
+          {t('dialog.unsaved.save')}
         </button>
       </div>
     </Backdrop>
@@ -215,11 +221,11 @@ export function PromptDialog() {
           className="mt-3 w-full rounded border border-line bg-bg px-2 py-1.5 text-sm outline-none focus:border-accent"
         />
       </div>
-      <div className="flex justify-end gap-2 border-t border-line px-3 py-2.5">
+      <div className={dialogFooter}>
         <button
           type="button"
           onClick={() => answer(null)}
-          className="rounded border border-line px-3 py-1 text-sm text-muted hover:bg-hover hover:text-fg"
+          className={dialogSecondaryButton}
         >
           {t('common.cancel')}
         </button>
@@ -227,7 +233,7 @@ export function PromptDialog() {
           type="button"
           onClick={submit}
           disabled={!value.trim()}
-          className="rounded bg-accent px-3 py-1 text-sm font-medium text-accent-fg transition-colors duration-fast hover:brightness-110 disabled:opacity-40"
+          className={dialogPrimaryButton}
         >
           {req.confirmText ?? t('dialog.confirm')}
         </button>

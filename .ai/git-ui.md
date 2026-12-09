@@ -28,9 +28,9 @@ keywords:
 ---
 # Git workflow UI
 
-`git.rs`/store status and mutation queues: [git.md](./git.md). These dialogs reuse ContextMenu,
-SettingsControls and theme tokens; new dropdowns/checkboxes share Picker/Checkbox
-([git-extensions.md](./git-extensions.md)). Backgrounds stay blocked while destructive calls run. Scope labels
+`git.rs`/store status and mutation queues: [git.md](./git.md). These dialogs reuse DialogControls for modal
+chrome and actions, plus ContextMenu, SettingsControls and theme tokens; new dropdowns/checkboxes share
+Picker/Checkbox ([git-extensions.md](./git-extensions.md)). Backgrounds stay blocked while destructive calls run. Scope labels
 distinguish global preferences, repository remotes and window-only identity. New captions need six locales.
 
 ## Commit and identity

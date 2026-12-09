@@ -6,7 +6,16 @@ import { branchMutation, commitIdentity } from '../store/git'
 import { budget } from '../lib/memoryBudget'
 import { reportGitError } from '../lib/gitErrors'
 import { GitPatchPreview } from './GitPatchPreview'
-import { settingsButton, settingsInput, settingsPicker } from './SettingsControls'
+import { settingsInput, settingsPicker } from './SettingsControls'
+import {
+  dialogFooter,
+  dialogHeader,
+  dialogIconButton,
+  dialogPrimaryButton,
+  dialogSecondaryButton,
+  dialogSurface,
+  dialogTitle,
+} from './DialogControls'
 import { Icon } from './Icon'
 import { Checkbox } from './Checkbox'
 import { Picker } from './Picker'
@@ -145,8 +154,8 @@ export function GitHistoryDialogs({ dialog, onClose, onChanged }: { dialog: GitH
     setRunning(false); onChanged(); if (ok) onClose()
   }
   return <div className="fixed inset-0 z-[var(--z-popover)] flex items-center justify-center bg-black/35 p-5" data-shortcut-dialog>
-    <div role="dialog" aria-modal="true" aria-label={title} inert={message ? true : undefined} className={`flex max-h-[88vh] max-w-full flex-col overflow-hidden rounded-popup border border-line bg-panel shadow-popup ${dialog.action === 'interactive' ? 'h-[680px] w-[1000px]' : 'w-[520px]'}`}>
-      <div className="flex items-center gap-2 border-b border-line px-4 py-3"><h2 className="flex-1 font-semibold">{title}</h2><button onClick={onClose} disabled={running} aria-label={t('common.close')} className="rounded p-1 hover:bg-hover"><Icon name="close" size={14} /></button></div>
+    <div role="dialog" aria-modal="true" aria-label={title} inert={message ? true : undefined} className={`${dialogSurface} flex max-h-[88vh] max-w-full flex-col ${dialog.action === 'interactive' ? 'h-[680px] w-[1000px]' : 'w-[520px]'}`}>
+      <div className={dialogHeader}><h2 className={dialogTitle}>{title}</h2><button onClick={onClose} disabled={running} aria-label={t('common.close')} className={dialogIconButton}><Icon name="close" size={14} /></button></div>
       {dialog.action === 'interactive' ? <>
         <p className="px-4 py-2 text-xs text-warning">{t('git.rebase.warning')}</p>
         <div className="max-h-[280px] min-h-[160px] overflow-auto border-y border-line">
@@ -161,12 +170,12 @@ export function GitHistoryDialogs({ dialog, onClose, onChanged }: { dialog: GitH
           </div>)}
         </div>
         <div className="flex flex-wrap gap-1 border-b border-line px-3 py-2">
-          <button className={settingsButton} disabled={running || !plan} onClick={() => { if (plan) setPlan({ ...plan, entries: original.map(entry => ({ ...entry })) }) }}>{t('git.rebase.restore')}</button>
-          <button className={settingsButton} disabled={!entry || running || messageLoading} onClick={() => void editMessage()}>{t('git.rebase.message')}</button>
-          <button className={settingsButton} disabled={!canSquash || running} onClick={squash}>{t('git.rebase.squash')}</button>
-          <button className={settingsButton} disabled={!entry || entry.parents.length > 1 || running} onClick={() => update({ action: 'drop' })}>{t('git.rebase.drop')}</button>
-          <button className={settingsButton} disabled={!entry || selectedRows.length > 1 || selected === 0 || entry.segment !== plan?.entries[selected - 1]?.segment || running} onClick={() => move(-1)} aria-label={t('git.rebase.moveUp')}><Icon name="arrow-up" size={12} /></button>
-          <button className={settingsButton} disabled={!entry || !plan || selectedRows.length > 1 || selected === plan.entries.length - 1 || entry.segment !== plan.entries[selected + 1]?.segment || running} onClick={() => move(1)} aria-label={t('git.rebase.moveDown')}><Icon name="arrow-down" size={12} /></button>
+          <button className={dialogSecondaryButton} disabled={running || !plan} onClick={() => { if (plan) setPlan({ ...plan, entries: original.map(entry => ({ ...entry })) }) }}>{t('git.rebase.restore')}</button>
+          <button className={dialogSecondaryButton} disabled={!entry || running || messageLoading} onClick={() => void editMessage()}>{t('git.rebase.message')}</button>
+          <button className={dialogSecondaryButton} disabled={!canSquash || running} onClick={squash}>{t('git.rebase.squash')}</button>
+          <button className={dialogSecondaryButton} disabled={!entry || entry.parents.length > 1 || running} onClick={() => update({ action: 'drop' })}>{t('git.rebase.drop')}</button>
+          <button className={dialogSecondaryButton} disabled={!entry || selectedRows.length > 1 || selected === 0 || entry.segment !== plan?.entries[selected - 1]?.segment || running} onClick={() => move(-1)} aria-label={t('git.rebase.moveUp')}><Icon name="arrow-up" size={12} /></button>
+          <button className={dialogSecondaryButton} disabled={!entry || !plan || selectedRows.length > 1 || selected === plan.entries.length - 1 || entry.segment !== plan.entries[selected + 1]?.segment || running} onClick={() => move(1)} aria-label={t('git.rebase.moveDown')}><Icon name="arrow-down" size={12} /></button>
         </div><div className="flex min-h-0 flex-1"><div className="flex w-[30%] min-w-[200px] flex-col border-r border-line-soft"><div className="select-text border-b border-line-soft p-3 text-xs"><p className="font-semibold">{(entry?.message ?? entry?.subject)?.split('\n', 1)[0]}</p><p className="mt-2 break-all font-mono text-muted">{entry?.sha}</p></div><div className="min-h-0 flex-1 overflow-auto py-1">{files.map(item => <button key={item.path} className={`flex h-6 w-full items-center gap-2 px-3 text-left text-xs ${item.path === file ? 'bg-row-selected' : 'hover:bg-hover'}`} title={item.path} onClick={() => setFile(item.path)}><span className="min-w-0 flex-1 truncate">{item.path}</span><span className="text-muted">{item.status}</span></button>)}{moreFiles ? <button className="px-3 py-1 text-xs text-muted hover:text-fg" disabled={filesLoading} onClick={() => void loadMoreFiles()}>{t('git.graph.more')}</button> : null}</div></div><GitPatchPreview patch={patch} skipped={previewSkipped} /></div>
       </> : <div className="space-y-3 p-4 text-sm"><p className="break-words">{dialog.commit.subject}</p><p className="font-mono text-xs text-muted">{dialog.commit.sha}</p>
         {['tag', 'branch', 'checkout-as'].includes(dialog.action) ? <label className="block text-xs text-muted">{t(dialog.action !== 'tag' ? 'git.graph.branchName' : 'git.graph.tagName')}<input autoFocus value={name} onChange={event => setName(event.target.value)} className={`${settingsInput} mt-1`} /></label> : null}
@@ -176,14 +185,14 @@ export function GitHistoryDialogs({ dialog, onClose, onChanged }: { dialog: GitH
         {dialog.action === 'reset' ? <Picker label={t('git.graph.reset')} hideLabel value={mode} onPick={value => setMode(value as typeof mode)} disabled={running} className={`${settingsPicker} w-full`} options={(['soft', 'mixed', 'hard'] as const).map(id => ({ id, label: t(`git.graph.${id}`) }))} /> : null}
         {dialog.commit.parents.length > 1 && ['revert', 'cherry-pick'].includes(dialog.action) ? <label className="block text-xs text-muted">{t('git.graph.mainline')}<Picker label={t('git.graph.mainline')} hideLabel value={String(parent)} onPick={value => setParent(Number(value))} disabled={running} className={`${settingsPicker} mt-1 w-full`} options={dialog.commit.parents.map((sha, index) => ({ id: String(index + 1), label: `${index + 1}: ${sha.slice(0, 8)}` }))} /></label> : null}
       </div>}
-      <div className="flex justify-end gap-2 border-t border-line px-4 py-3"><button className={settingsButton} disabled={running} onClick={onClose}>{t('common.cancel')}</button><button className={`${settingsButton} bg-accent text-accent-fg`} disabled={running || checkoutBranches === null || (['tag', 'branch', 'checkout-as'].includes(dialog.action) && !name.trim()) || (dialog.action === 'interactive' && (!plan || messageLoading))} onClick={() => void submit()}>{dialog.action === 'interactive' ? t('git.rebase.execute') : title}</button></div>
+      <div className={dialogFooter}><button className={dialogSecondaryButton} disabled={running} onClick={onClose}>{t('common.cancel')}</button><button className={dialogPrimaryButton} disabled={running || checkoutBranches === null || (['tag', 'branch', 'checkout-as'].includes(dialog.action) && !name.trim()) || (dialog.action === 'interactive' && (!plan || messageLoading))} onClick={() => void submit()}>{dialog.action === 'interactive' ? t('git.rebase.execute') : title}</button></div>
     </div>
     {message ? <div className="absolute inset-0 flex items-center justify-center bg-black/35 p-5">
-      <div role="dialog" aria-modal="true" aria-label={t('git.rebase.message')} className="flex w-[640px] max-w-full flex-col overflow-hidden rounded-popup border border-line bg-panel shadow-popup">
-        <h2 className="border-b border-line px-4 py-3 font-semibold">{t('git.rebase.message')}</h2>
+      <div role="dialog" aria-modal="true" aria-label={t('git.rebase.message')} className={`${dialogSurface} flex w-[640px] max-w-full flex-col`}>
+        <div className={dialogHeader}><h2 className={dialogTitle}>{t('git.rebase.message')}</h2></div>
         <div className="p-4"><textarea autoFocus aria-label={t('git.graph.message')} value={message.value} maxLength={budget.gitRebaseMessageBytes()} onChange={event => setMessage({ ...message, value: event.target.value })} className={`${settingsInput} h-[260px] resize-none font-mono`} />
           {!messageFits(message.value) ? <p role="alert" className="mt-2 text-xs text-danger">{t('error.git.outputLimit')}</p> : null}</div>
-        <div className="flex justify-end gap-2 border-t border-line px-4 py-3"><button className={settingsButton} onClick={() => setMessage(null)}>{t('common.cancel')}</button><button className={`${settingsButton} bg-accent text-accent-fg`} disabled={!message.value.trim() || !messageFits(message.value)} onClick={saveMessage}>{t('common.save')}</button></div>
+        <div className={dialogFooter}><button className={dialogSecondaryButton} onClick={() => setMessage(null)}>{t('common.cancel')}</button><button className={dialogPrimaryButton} disabled={!message.value.trim() || !messageFits(message.value)} onClick={saveMessage}>{t('common.save')}</button></div>
       </div>
     </div> : null}
   </div>

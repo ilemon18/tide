@@ -9,7 +9,17 @@ import { ContextMenu } from './ContextMenu'
 import { Checkbox } from './Checkbox'
 import { Picker } from './Picker'
 import { Icon } from './Icon'
-import { SettingsChoices, settingsButton, settingsInput } from './SettingsControls'
+import { SettingsChoices, settingsInput } from './SettingsControls'
+import {
+  dialogDangerButton,
+  dialogFooter,
+  dialogHeader,
+  dialogIconButton,
+  dialogPrimaryButton,
+  dialogSecondaryButton,
+  dialogSurface,
+  dialogTitle,
+} from './DialogControls'
 
 type Draft = { selected: boolean; remote: string; track: boolean }
 const id = (ref: GitRepositoryRef) => `${ref.kind}:${ref.name}`
@@ -107,8 +117,8 @@ export function GitRepositoryDialog({ root, mode, onClose, onChanged }: { root: 
   const start = Math.max(0, Math.floor(viewport.top / 28) - 6), end = Math.min(refs.length, Math.ceil((viewport.top + viewport.height) / 28) + 6)
   const url = snapshot?.remotes.find(item => item.name === remote)?.url.replace(/(https?:\/\/)[^/]*@/, '$1') ?? ''
   return <div className="fixed inset-0 z-[var(--z-popover)] flex items-center justify-center bg-black/35 p-5" data-shortcut-dialog>
-    <div role="dialog" aria-modal="true" aria-label={title} className="flex h-[580px] max-h-[88vh] w-[760px] max-w-full flex-col overflow-hidden rounded-popup border border-line bg-panel shadow-popup">
-      <div className="flex shrink-0 items-center border-b border-line px-4 py-3"><h2 className="flex-1 font-semibold">{title}</h2><button className="rounded p-1 hover:bg-hover" disabled={locked} onClick={onClose} aria-label={t('common.close')}><Icon name="close" size={14} /></button></div>
+    <div role="dialog" aria-modal="true" aria-label={title} className={`${dialogSurface} flex h-[580px] max-h-[88vh] w-[760px] max-w-full flex-col`}>
+      <div className={dialogHeader}><h2 className={dialogTitle}>{title}</h2><button className={dialogIconButton} disabled={locked} onClick={onClose} aria-label={t('common.close')}><Icon name="close" size={14} /></button></div>
       {mode === 'branches' ? <div className="flex justify-center border-b border-line px-4 py-2"><SettingsChoices value={tab} options={[{ value: 'create', label: t('git.repo.newBranch') }, { value: 'delete', label: t('git.repo.deleteBranches') }]} onChange={value => { setTab(value); setForce(false) }} label={t('git.graph.branchLabel')} disabled={locked} /></div> : null}
       {loading ? <div role="status" className="flex flex-1 items-center justify-center gap-2 p-4 text-xs text-muted"><Icon name="spinner" size={14} className="animate-spin" />{t('diff.loading')}</div> : mode === 'branches' && tab === 'create' ? <div className="flex-1 space-y-4 overflow-auto p-4 text-sm">
         <label className="block text-xs text-muted">{t('git.repo.currentBranch')}<p className="mt-1 rounded border border-line bg-bg px-2 py-2 text-fg">{snapshot?.current || snapshot?.head.slice(0, 8)}</p></label>
@@ -129,7 +139,7 @@ export function GitRepositoryDialog({ root, mode, onClose, onChanged }: { root: 
         {mode === 'push' ? <label className="flex items-center gap-2 text-xs"><Checkbox checked={tags} disabled={locked} label={t('git.repo.pushTags')} onChange={setTags} />{t('git.repo.pushTags')}</label> : null}
         <label className="flex items-center gap-2 text-xs"><Checkbox checked={force} disabled={locked} label={t(mode === 'push' ? 'git.forcePush' : 'git.repo.forceDelete')} onChange={setForce} />{t(mode === 'push' ? 'git.forcePush' : 'git.repo.forceDelete')}</label>
       </div>}
-      <div className="flex shrink-0 justify-end gap-2 border-t border-line px-4 py-3"><button className={settingsButton} disabled={locked} onClick={onClose}>{t('common.cancel')}</button><button className={`${settingsButton} gap-1.5 ${tab === 'delete' && mode === 'branches' ? 'text-danger' : 'bg-accent text-accent-fg'}`} disabled={locked || loading || !snapshot || (mode === 'push' ? !remote || !selection.length && !tags || selection.some(ref => !drafts[ref.name]?.remote.trim()) : tab === 'create' ? !name.trim() || !snapshot.head : !selection.length)} aria-busy={running} onClick={() => void submit()}>{running ? <Icon name="spinner" size={13} className="animate-spin" /> : null}{t(mode === 'push' && running ? 'git.pushing' : mode === 'push' ? 'git.push' : tab === 'create' ? 'git.repo.newBranch' : 'git.repo.deleteBranches')}</button></div>
+      <div className={dialogFooter}><button className={dialogSecondaryButton} disabled={locked} onClick={onClose}>{t('common.cancel')}</button><button className={(mode === 'push' && force) || (tab === 'delete' && mode === 'branches') ? dialogDangerButton : dialogPrimaryButton} disabled={locked || loading || !snapshot || (mode === 'push' ? !remote || !selection.length && !tags || selection.some(ref => !drafts[ref.name]?.remote.trim()) : tab === 'create' ? !name.trim() || !snapshot.head : !selection.length)} aria-busy={running} onClick={() => void submit()}>{running ? <Icon name="spinner" size={13} className="animate-spin" /> : null}{t(mode === 'push' && running ? 'git.pushing' : mode === 'push' ? 'git.push' : tab === 'create' ? 'git.repo.newBranch' : 'git.repo.deleteBranches')}</button></div>
     </div>
     {menu ? <ContextMenu {...menu} items={[{ label: t('git.copyBranchName'), onClick: () => void copyText(menu.branch.name, t('git.copyBranchName')) }]} onClose={() => setMenu(null)} /> : null}
   </div>
