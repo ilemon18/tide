@@ -354,7 +354,7 @@ type AgentStore = {
   /** Switch which saved endpoint a chat spawns under; `null` returns it to the CLI's own */
   setChatCustomProvider: (chatId: string, providerId: string | null) => void
   setChatDraft: (chatId: string, patch: Partial<AgentDraft>) => void
-  resetChat: (chatId: string) => Promise<boolean>
+  resetChat: (chatId: string, options?: { keepTitle?: boolean }) => Promise<boolean>
   newChatFrom: (chatId: string) => void
   flushChats: () => void
 }
@@ -1861,7 +1861,7 @@ export const useAgent = create<AgentStore>((set, get) => {
           return accepted
         }
         if (action === 'implement-fresh') {
-          const reset = await get().resetChat(chatId)
+          const reset = await get().resetChat(chatId, { keepTitle: true })
           if (!reset) {
             await updateCard(false, 'failed')
             return false
@@ -2515,7 +2515,7 @@ export const useAgent = create<AgentStore>((set, get) => {
       })
     },
 
-    resetChat: (chatId) => {
+    resetChat: (chatId, options) => {
       if (get().deletingChats[chatId]) return Promise.resolve(false)
       const existing = resetLocks.get(chatId)
       if (existing) return existing
@@ -2577,7 +2577,7 @@ export const useAgent = create<AgentStore>((set, get) => {
 
       const reset: AgentChat = {
         ...chat,
-        title: '',
+        title: options?.keepTitle ? chat.title : '',
         activeRunId: null,
         eventSequence: undefined,
         sessionId: null,
@@ -2604,6 +2604,7 @@ export const useAgent = create<AgentStore>((set, get) => {
           messages: [],
         })
         const normalized = normalizeChat({ ...page.header, messages: page.messages }) ?? reset
+        const next = options?.keepTitle ? { ...normalized, title: reset.title } : normalized
         const pages = { ...get().pages, [chatId]: page }
         const chatDrafts = { ...get().chatDrafts }
         delete chatDrafts[chatId]
@@ -2612,14 +2613,14 @@ export const useAgent = create<AgentStore>((set, get) => {
         const interjecting = { ...get().interjecting }
         delete interjecting[chatId]
         set({
-          chats: { ...get().chats, [chatId]: { ...normalized, messages: [], status: 'idle', error: null } },
+          chats: { ...get().chats, [chatId]: { ...next, messages: [], status: 'idle', error: null } },
           pages,
           chatDrafts,
           queues,
           interjecting,
           focusRequests: { ...get().focusRequests, [chatId]: (get().focusRequests[chatId] ?? 0) + 1 },
         })
-        useTabs.getState().setTabName(chatTabId(chatId), '')
+        useTabs.getState().setTabName(chatTabId(chatId), next.title)
         return true
       } catch (error) {
         restoreQueue()

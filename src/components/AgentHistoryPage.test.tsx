@@ -53,12 +53,13 @@ beforeEach(() => {
 })
 afterEach(() => { cleanup(); vi.clearAllTimers(); vi.useRealTimers() })
 
-it('shows the project and provider icon before the conversation name, and releases summaries on exit', () => {
+it('shows the provider icon before the conversation name, and releases summaries on exit', () => {
   const { container, unmount } = render(<AgentHistoryPage />)
   expect(screen.getByRole('complementary', { name: 'agent.history.title' })).toBeTruthy()
-  expect(screen.getByText('Example project')).toBeTruthy()
+  expect(screen.queryByText('Example project')).toBeNull()
   expect(actions.loadHistory).toHaveBeenCalledExactlyOnceWith('/repo', { page: 1, query: '' })
   const row = screen.getByRole('button', { name: 'agent.history.open Saved conversation' })
+  expect(row.className).toContain('items-center')
   const logo = row.querySelector<HTMLElement>('[style*="mask-image"]')!
   expect(logo).toBeTruthy()
   expect(logo.getAttribute('style')).toContain(codexIcon)

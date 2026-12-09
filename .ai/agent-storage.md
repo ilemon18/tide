@@ -44,7 +44,8 @@ primary-window tabs. Keep transcript v:1 compatible. Shared agent flow: [agent.m
 - Initial and loaded windows, eviction and persistence limits are owned by `memoryBudget`/agent store. Persist
   before eviction/navigation, retain cursors/anchor, scan pending cards across history and flush tab state on
   hide/unload. Only completed questions persist a gate. In-place `/new` resets the message list and keeps chat
-  id.
+  id. A chat title comes from the first user-authored prompt; clear-context plan execution keeps that title
+  across the reset, while `/new` still clears it.
 
 ## Snapshot persistence
 

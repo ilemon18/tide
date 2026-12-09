@@ -109,7 +109,7 @@ function HistoryList({ root }: { root: string }) {
                     disabled={!!resuming || deleting[item.id]}
                     aria-label={t('agent.history.open', { title })}
                     title={title}
-                    className="flex min-w-0 flex-1 items-start gap-3 py-4 text-left disabled:opacity-50"
+                    className="flex min-w-0 flex-1 items-center gap-3 py-4 text-left disabled:opacity-50"
                     onClick={async () => {
                       const restored = await useAgent.getState().resumeChat(item.id, root)
                       if (!restored && searchRef.current?.isConnected && useUi.getState().historyOpen) {
@@ -117,7 +117,7 @@ function HistoryList({ root }: { root: string }) {
                       }
                     }}
                   >
-                    <AgentProviderIcon provider={item.provider} size={20} className="mt-0.5 shrink-0 text-accent" />
+                    <AgentProviderIcon provider={item.provider} size={20} className="shrink-0 text-accent" />
                     <span className="flex min-w-0 flex-1 flex-col gap-1">
                       <span className="truncate text-sm font-medium text-fg">{title}</span>
                       <span className="text-xs text-muted" title={formatDate(item.updatedAt)}>{compactAge(item.updatedAt, now)}</span>
@@ -206,10 +206,9 @@ export function AgentHistoryPage() {
       className="flex min-h-0 min-w-0 flex-1 flex-col border-l border-line-soft bg-bg"
     >
       <div className="flex min-h-0 flex-1 flex-col px-4 pt-3">
-        <header className="flex shrink-0 items-start justify-between gap-2">
+        <header className="flex shrink-0 items-center justify-between gap-2">
           <div className="min-w-0">
             <h1 className="truncate text-base font-semibold text-fg">{t('agent.history.title')}</h1>
-            {root ? <p className="mt-0.5 truncate text-xs text-muted" title={root.id}>{root.name}</p> : null}
           </div>
           <button
             type="button"

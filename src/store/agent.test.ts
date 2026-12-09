@@ -1146,7 +1146,10 @@ describe('plan completion and actions', () => {
     expect(request).toMatchObject({ chatId: 'chat-test', root: '/tmp/project', sessionAction: 'new', sessionId: null, readOnly: false })
     expect(request.prompt).toContain('Update the handler and cover retries.')
     expect(request.prompt).toContain('Keep the public API')
+    expect(api.agentChatReset).toHaveBeenCalledWith('chat-test', expect.objectContaining({ title: 'test' }))
     const target = useAgent.getState().chats['chat-test']
+    expect(target.title).toBe('test')
+    expect(setTabName).toHaveBeenLastCalledWith('chat:chat-test', 'test')
     expect(target.messages).toHaveLength(2)
     expect(target.messages[0].text).not.toContain('Plan a fix')
     expect(useAgent.getState().chats['chat-test'].messages.flatMap(message => message.items ?? []).find(item => item.id === id)).toBeUndefined()
