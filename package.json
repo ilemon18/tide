@@ -1,7 +1,7 @@
 {
   "name": "tide",
   "private": true,
-  "version": "0.0.36",
+  "version": "0.0.37",
   "license": "MIT",
   "type": "module",
   "packageManager": "pnpm@10.20.0",

@@ -28,7 +28,7 @@ guard map. Keep one source per rule; cite code owners for changing numeric limit
 
 ## Development standards
 
-- Minimize memory; explain and confirm exceptions with the developer.
+- Favor responsiveness; preserve budgets. Verify Windows WebView2 with [this check](./docs/windows-responsiveness-check.md).
 - Keep feature history linear. When upstream changes exist, pull with `--rebase` before committing; avoid merge
   commits unless explicitly requested.
 - Prefer configuration to hardcoded choices; ask about unresolved decisions.

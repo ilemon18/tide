@@ -57,10 +57,12 @@ pub struct GitReadJob {
     pub root: String,
     pub cancel: AtomicBool,
 }
+fn matches_read_job(job: &GitReadJob, owner: Option<&str>, root: Option<&str>) -> bool {
+    owner.is_none_or(|owner| job.owner == owner) && root.is_none_or(|root| job.root == root)
+}
 pub fn cancel_matching(state: &AppState, owner: Option<&str>, root: Option<&str>) {
     for job in state.git_reads.lock().values() {
-        let owner_matches = owner.is_none_or(|owner| job.owner == owner);
-        if owner_matches && root.is_none_or(|root| job.root == root) {
+        if matches_read_job(job, owner, root) {
             job.cancel.store(true, Ordering::Relaxed);
         }
     }
@@ -328,6 +330,44 @@ fn tracking_counts(value: &str) -> (u32, u32) {
 fn ref_priority(kind: &str, head: bool, remote_head: bool) -> u8 {
     if head { 0 } else if kind == "local" { 1 } else if remote_head { 2 } else if kind == "remote" { 3 } else { 4 }
 }
+const GRAPH_REF_PRIORITY_COUNT: usize = 5;
+type RankedGraphRef = (usize, GraphRef);
+type GraphRefBuckets = [Vec<RankedGraphRef>; GRAPH_REF_PRIORITY_COUNT];
+
+fn retain_graph_ref(
+    buckets: &mut GraphRefBuckets,
+    count: &mut usize,
+    bytes: &mut usize,
+    next_order: &mut usize,
+    reference: GraphRef,
+    max: usize,
+    byte_cap: usize,
+) {
+    let priority = ref_priority(&reference.kind, reference.head, reference.remote_head) as usize;
+    if priority >= buckets.len() { return }
+    let size = reference.name.len() + reference.sha.len() + 80;
+
+    while *count >= max || (*bytes).saturating_add(size) > byte_cap {
+        let Some(worst) = buckets.iter().rposition(|items| !items.is_empty()) else { break };
+        if priority >= worst { break }
+        let (_, removed) = buckets[worst].pop().expect("nonempty graph-ref bucket");
+        *count -= 1;
+        *bytes = bytes.saturating_sub(removed.name.len() + removed.sha.len() + 80);
+    }
+    if *count >= max || (*bytes).saturating_add(size) > byte_cap { return }
+
+    buckets[priority].push((*next_order, reference));
+    *next_order += 1;
+    *count += 1;
+    *bytes += size;
+}
+
+fn ordered_graph_refs(buckets: GraphRefBuckets) -> Vec<GraphRef> {
+    let mut refs: Vec<_> = buckets.into_iter().flatten().collect();
+    refs.sort_unstable_by_key(|(order, _)| *order);
+    refs.into_iter().map(|(_, reference)| reference).collect()
+}
+
 #[derive(Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct GraphCommit {
@@ -395,9 +435,11 @@ fn read_refs(
         Arc::new(AtomicBool::new(false)),
         move |stdout| {
             let mut reader = BufReader::new(stdout);
-            let mut refs: Vec<GraphRef> = Vec::new();
+            let mut refs: GraphRefBuckets = std::array::from_fn(|_| Vec::new());
             let mut branches: Vec<String> = Vec::new();
             let mut refs_bytes = 0usize;
+            let mut refs_count = 0usize;
+            let mut ref_order = 0usize;
             let mut branches_bytes = 0usize;
             let mut digest = Sha256::new();
             while let Some(line) = record(&mut reader, b'\n', 16 * 1024)? {
@@ -451,43 +493,30 @@ fn read_refs(
                 if commit_shas.is_none() && !search.is_empty() && !name.to_lowercase().contains(&search) {
                     continue;
                 }
-                let size = name.len() + sha.len() + 80;
-                let priority = ref_priority(kind, is_head, remote_head);
-                while refs.len() >= max || refs_bytes + size > byte_cap {
-                    let Some((worst_index, worst_priority)) = refs
-                        .iter()
-                        .enumerate()
-                        .map(|(index, reference)| (index, ref_priority(&reference.kind, reference.head, reference.remote_head)))
-                        .max_by_key(|(_, rank)| *rank)
-                    else {
-                        break;
-                    };
-                    if priority >= worst_priority {
-                        break;
-                    }
-                    let removed = refs.remove(worst_index);
-                    refs_bytes = refs_bytes.saturating_sub(removed.name.len() + removed.sha.len() + 80);
-                }
-                if refs.len() >= max || refs_bytes + size > byte_cap {
-                    continue;
-                }
-                refs_bytes += size;
                 let (ahead, behind) = if kind == "local" {
                     tracking_counts(parts.get(5).copied().unwrap_or(""))
                 } else {
                     (0, 0)
                 };
-                refs.push(GraphRef {
-                    name: name.into(),
-                    kind: kind.into(),
-                    sha: sha.into(),
-                    head: is_head,
-                    remote_head,
-                    ahead,
-                    behind,
-                });
+                retain_graph_ref(
+                    &mut refs,
+                    &mut refs_count,
+                    &mut refs_bytes,
+                    &mut ref_order,
+                    GraphRef {
+                        name: name.into(),
+                        kind: kind.into(),
+                        sha: sha.into(),
+                        head: is_head,
+                        remote_head,
+                        ahead,
+                        behind,
+                    },
+                    max,
+                    byte_cap,
+                );
             }
-            Ok((refs, branches, format!("{:x}", digest.finalize())))
+            Ok((ordered_graph_refs(refs), branches, format!("{:x}", digest.finalize())))
         },
     )?;
     let probe = |args: &[&str]| -> AppResult<String> {
@@ -1143,6 +1172,51 @@ pub fn git_graph_blame(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn read_job_cancellation_scopes_by_owner_and_root_or_matches_all() {
+        let job = GitReadJob { owner: "window-a".into(), root: "C:/repo".into(), cancel: AtomicBool::new(false) };
+        assert!(matches_read_job(&job, Some("window-a"), Some("C:/repo")));
+        assert!(!matches_read_job(&job, Some("window-b"), None));
+        assert!(!matches_read_job(&job, None, Some("C:/other")));
+        assert!(matches_read_job(&job, None, None));
+    }
+
+    fn graph_ref(name: &str, kind: &str, head: bool) -> GraphRef {
+        GraphRef {
+            name: name.into(),
+            kind: kind.into(),
+            sha: "a".repeat(40),
+            head,
+            remote_head: false,
+            ahead: 0,
+            behind: 0,
+        }
+    }
+
+    #[test]
+    fn ref_retention_stays_bounded_and_keeps_priority_and_input_order() {
+        let mut buckets: GraphRefBuckets = std::array::from_fn(|_| Vec::new());
+        let (mut count, mut bytes, mut order) = (0, 0, 0);
+        for index in 0..12_000 {
+            retain_graph_ref(
+                &mut buckets,
+                &mut count,
+                &mut bytes,
+                &mut order,
+                graph_ref(&format!("tag-{index}"), "tag", false),
+                3,
+                1024 * 1024,
+            );
+        }
+        retain_graph_ref(&mut buckets, &mut count, &mut bytes, &mut order, graph_ref("local", "local", false), 3, 1024 * 1024);
+        retain_graph_ref(&mut buckets, &mut count, &mut bytes, &mut order, graph_ref("main", "local", true), 3, 1024 * 1024);
+
+        let refs = ordered_graph_refs(buckets);
+        assert_eq!(refs.iter().map(|reference| reference.name.as_str()).collect::<Vec<_>>(), ["tag-0", "local", "main"]);
+        assert_eq!(count, 3);
+        assert_eq!(bytes, refs.iter().map(|reference| reference.name.len() + reference.sha.len() + 80).sum::<usize>());
+        assert!(bytes <= 1024 * 1024);
+    }
     #[test]
     fn parses_ahead_and_behind_counts_from_git_tracking_status() {
         assert_eq!(tracking_counts("[ahead 3]"), (3, 0));

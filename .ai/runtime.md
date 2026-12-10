@@ -73,6 +73,7 @@ themes: [themes.md](./themes.md); updates: [updates.md](./updates.md).
   its own close button so one message dismisses without the others.
 - Git and Structure UI chunks load only when selected; Git background/menu controllers remain app-level.
   Agent chat UI mounts only for the active chat.
+- Git reads cancel by window/repository on release; application shutdown cancels all remaining jobs.
 - Mod+Shift+A opens Agent from any surface; Mod+A stays native. History keeps the workspace mounted but inert.
 - One window per project; `IS_PRIMARY_WINDOW` persists editor/chat state. Restore the last focused layout;
   blank windows never overwrite it. Focus refreshes Git; after a background gap it reconciles tabs and tree.

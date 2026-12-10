@@ -78,33 +78,83 @@ export function displayGitGraphRefs(
   const tags = refs.filter(ref => ref.kind === 'tag')
   const limit = Math.max(0, Math.floor(inlineLimit))
   const widthLimit = Number.isFinite(availableWidth) ? Math.max(0, availableWidth) : Infinity
-  const visibleBranches = [...branches]
-  const visibleTags = [...tags]
+  const branchWidths = branches.map(ref => Math.max(0, measureRef(ref)))
+  const tagWidths = tags.map(ref => Math.max(0, measureRef(ref)))
+  const visibleBranches = new Uint8Array(branches.length)
+  visibleBranches.fill(1)
+  let visibleBranchCount = branches.length
+  let visibleTagCount = tags.length
+  let visibleCount = branches.length + tags.length
+  let visibleWidth = branchWidths.reduce((total, width) => total + width, 0)
+    + tagWidths.reduce((total, width) => total + width, 0)
+  let hiddenBranchCount = 0
+  let hiddenTagCount = 0
   const hiddenBranches: typeof branches = []
   const hiddenTags: typeof tags = []
+  let lastBranch = branches.length - 1
+  let lastRemote = branches.length - 1
   const requiredWidth = () => {
-    const visible = [...visibleBranches, ...visibleTags]
-    const counters = [hiddenBranches.length, hiddenTags.length].filter(Boolean)
-    const widths = [
-      ...visible.map(measureRef),
-      ...(hiddenBranches.length ? [measureOverflow(hiddenBranches.length)] : []),
-      ...(hiddenTags.length ? [measureOverflow(hiddenTags.length)] : []),
-    ]
-    return widths.reduce((total, width) => total + Math.max(0, width), 0) + Math.max(0, visible.length + counters.length - 1) * 4
+    const counters = Number(hiddenBranchCount > 0) + Number(hiddenTagCount > 0)
+    const overflowWidth = (hiddenBranchCount ? Math.max(0, measureOverflow(hiddenBranchCount)) : 0)
+      + (hiddenTagCount ? Math.max(0, measureOverflow(hiddenTagCount)) : 0)
+    return visibleWidth + overflowWidth + Math.max(0, visibleCount + counters - 1) * 4
   }
 
-  while (visibleBranches.length + visibleTags.length > limit || requiredWidth() > widthLimit) {
-    if (visibleTags.length) hiddenTags.unshift(visibleTags.pop()!)
+  while (visibleCount > limit || requiredWidth() > widthLimit) {
+    if (visibleTagCount) {
+      const index = --visibleTagCount
+      visibleCount--
+      visibleWidth -= tagWidths[index]
+      hiddenTags.push(tags[index])
+      hiddenTagCount++
+    }
     else {
-      let remoteIndex = -1
-      for (let index = visibleBranches.length - 1; index >= 0; index--) if (visibleBranches[index].kind === 'remote') { remoteIndex = index; break }
-      if (remoteIndex >= 0) hiddenBranches.unshift(visibleBranches.splice(remoteIndex, 1)[0])
-      else if (visibleBranches.length + visibleTags.length > limit && visibleBranches.length) hiddenBranches.unshift(visibleBranches.pop()!)
+      while (lastRemote >= 0 && (!visibleBranches[lastRemote] || branches[lastRemote].kind !== 'remote')) lastRemote--
+      if (lastRemote >= 0) {
+        const index = lastRemote--
+        visibleBranches[index] = 0
+        visibleBranchCount--
+        visibleCount--
+        visibleWidth -= branchWidths[index]
+        hiddenBranches.push(branches[index])
+        hiddenBranchCount++
+      }
+      else if (visibleCount > limit && visibleBranchCount) {
+        while (lastBranch >= 0 && !visibleBranches[lastBranch]) lastBranch--
+        if (lastBranch < 0) break
+        const index = lastBranch--
+        visibleBranches[index] = 0
+        visibleBranchCount--
+        visibleCount--
+        visibleWidth -= branchWidths[index]
+        hiddenBranches.push(branches[index])
+        hiddenBranchCount++
+      }
       else break // Keep local branches visible; CSS ellipsis handles names wider than the remaining space.
     }
   }
 
-  return { visible: [...visibleBranches, ...visibleTags], hiddenBranches, hiddenTags }
+  return {
+    visible: [...branches.filter((_, index) => visibleBranches[index]), ...tags.slice(0, visibleTagCount)],
+    hiddenBranches: hiddenBranches.reverse(),
+    hiddenTags: hiddenTags.reverse(),
+  }
+}
+
+/** Report whether scrolling changes the virtual row window, not merely its pixel offset. */
+export function gitGraphViewportChanged(
+  previous: { top: number; height: number },
+  next: { top: number; height: number },
+  rowCount: number,
+  rowHeight = 28,
+  overscan = 12,
+) {
+  const range = ({ top, height }: { top: number; height: number }) => ({
+    start: Math.max(0, Math.floor(top / rowHeight) - overscan),
+    end: Math.min(rowCount, Math.ceil((top + height) / rowHeight) + overscan),
+  })
+  const current = range(previous), requested = range(next)
+  return current.start !== requested.start || current.end !== requested.end
 }
 
 export function resizeGitGraphColumn(widths: number[], index: number, delta: number): number[] {

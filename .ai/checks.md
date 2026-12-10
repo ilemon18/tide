@@ -95,6 +95,8 @@ contracts, not a test inventory.
   manifests. A passing build does not replace `release-check`.
 - Platform-only contracts include title-bar dragging, WKWebView IME ordering, terminal locale/color reporting,
   provider injection/catalog generation and Git process safety. Their area docs name the owner and invariant.
+- Git read cancellation is scoped by owner/root during release and global at app exit; the Graph command tests guard both scopes.
+- Git Graph tests cover ref priority/order, badge measurement, virtual viewport changes, cached row metadata while file/diff reads proceed before full detail returns, and retaining the last page during filter reloads. Windows acceptance uses [the check](../docs/windows-responsiveness-check.md); macOS alone cannot represent WebView2 scheduling.
 
 ## Documentation contract
 

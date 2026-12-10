@@ -75,6 +75,7 @@ it('keeps rendered history visible while a background reload is in flight', asyn
   api.gitGraphPage.mockResolvedValueOnce(page(before, 'Before'))
   const view = render(<GitGraphView root="/repo" />)
   await screen.findByText('Before')
+  await waitFor(() => expect(screen.getAllByText('Before')).toHaveLength(2))
 
   let finish!: (value: unknown) => void
   api.gitGraphPage.mockImplementationOnce(() => new Promise(resolve => { finish = resolve }))
@@ -82,10 +83,33 @@ it('keeps rendered history visible while a background reload is in flight', asyn
   view.rerender(<GitGraphView root="/repo" />)
   await waitFor(() => expect(api.gitGraphPage).toHaveBeenCalledTimes(2))
   // The old page stays mounted until the replacement arrives instead of flashing an empty graph.
-  expect(screen.getByText('Before')).toBeTruthy()
+  expect(screen.getAllByText('Before')).toHaveLength(2)
 
   finish(page(after, 'After'))
   await screen.findByText('After')
+})
+
+it('keeps the previous page visible with a loading state while graph filters reload', async () => {
+  const before = 'a'.repeat(40), after = 'b'.repeat(40)
+  const page = (sha: string, subject: string) => ({
+    commits: [{ sha, parents: [], subject, author: 'User', email: '', time: 1 }],
+    refs: [], branches: ['main'], branch: 'main', head: sha,
+    snapshot: 'snapshot', offset: 0, hasMore: false, total: 1,
+  })
+  api.gitGraphPage.mockResolvedValueOnce(page(before, 'Before'))
+  render(<GitGraphView root="/repo" />)
+  await screen.findByText('Before')
+
+  let finish!: (value: unknown) => void
+  api.gitGraphPage.mockImplementationOnce(() => new Promise(resolve => { finish = resolve }))
+  fireEvent.click(screen.getByRole('checkbox', { name: 'git.graph.remote' }))
+  await waitFor(() => expect(api.gitGraphPage).toHaveBeenCalledTimes(2))
+  expect(screen.getAllByText('Before')).toHaveLength(2)
+  expect(screen.getByText('diff.loading')).toBeTruthy()
+
+  finish(page(after, 'After'))
+  await screen.findByText('After')
+  expect(screen.queryByText('Before')).toBeNull()
 })
 
 
@@ -115,6 +139,45 @@ it('defaults to all history, newest first, with remotes and tags visible', async
   const id = api.gitGraphPage.mock.calls[0][1]
   view.unmount()
   expect(api.gitCancelRead).toHaveBeenCalledWith(id)
+})
+
+it('shows row metadata and starts file and diff reads before the full commit detail returns', async () => {
+  const first = 'a'.repeat(40), selected = 'b'.repeat(40), parent = 'c'.repeat(40)
+  const file = 'src/selected.ts'
+  api.gitGraphPage.mockResolvedValue({
+    commits: [
+      { sha: first, parents: [], subject: 'First', author: 'User', email: 'user@example.com', time: 1 },
+      { sha: selected, parents: [parent], subject: 'Selected from row', author: 'Other', email: 'other@example.com', time: 2 },
+    ],
+    refs: [], branches: ['main'], branch: 'main', head: first, snapshot: 'snapshot', offset: 0, hasMore: false, total: 2,
+  })
+  api.gitGraphDetail.mockResolvedValueOnce({ sha: first, parents: [], subject: 'First', author: 'User', email: 'user@example.com', time: 1, authorTime: 1, body: 'First body' })
+  api.gitGraphFiles.mockResolvedValueOnce({ files: [], hasMore: false })
+  gitGraphNavigation.set('/repo', { scope: 'all', branch: '', returnBranch: '', remote: true, ascending: false, tags: true, search: '', selected: first, offset: 0 })
+  render(<GitGraphView root="/repo" />)
+  await screen.findByText('First body', {}, { timeout: 5000 })
+  const rows = await screen.findAllByRole('row')
+
+  api.gitGraphDetail.mockClear()
+  api.gitGraphFiles.mockClear()
+  api.gitGraphDiff.mockClear()
+  let finishDetail!: (detail: { sha: string; parents: string[]; subject: string; author: string; email: string; time: number; authorTime: number; body: string }) => void
+  let detailResolved = false
+  api.gitGraphDetail.mockImplementationOnce(() => new Promise(resolve => {
+    finishDetail = detail => { detailResolved = true; resolve(detail) }
+  }))
+  api.gitGraphFiles.mockResolvedValueOnce({ files: [{ path: file, status: 'M' }], hasMore: false })
+
+  fireEvent.click(rows[1])
+  await waitFor(() => expect(api.gitGraphDetail).toHaveBeenCalledWith('/repo', expect.any(String), selected))
+  await waitFor(() => expect(api.gitGraphFiles).toHaveBeenCalledWith('/repo', expect.any(String), selected, parent, 0, expect.any(Number)))
+  await waitFor(() => expect(api.gitGraphDiff).toHaveBeenCalledWith('/repo', expect.any(String), selected, parent, file))
+  expect(detailResolved).toBe(false)
+  expect(screen.getByRole('button', { name: parent.slice(0, 8) })).toBeTruthy()
+
+  finishDetail({ sha: selected, parents: [parent], subject: 'Selected from row', author: 'Other', email: 'other@example.com', time: 2, authorTime: 2, body: 'Selected body' })
+  await screen.findByText('Selected body')
+  expect(api.gitGraphFiles).toHaveBeenCalledTimes(1)
 })
 
 it('clears the graph search and keeps focus in the input', async () => {

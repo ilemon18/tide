@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { trimGitGraphPages, prioritizeGitRefs, displayGitGraphRefs, resizeGitGraphColumn, gitGraphPaneSize } from './gitGraphState'
+import { trimGitGraphPages, prioritizeGitRefs, displayGitGraphRefs, gitGraphViewportChanged, resizeGitGraphColumn, gitGraphPaneSize } from './gitGraphState'
 import { budget } from './memoryBudget'
 import type { GitGraphPage } from './ipc'
 const page = (offset: number, count: number, name = 'ref'): GitGraphPage => ({ offset, commits: [], refs: Array.from({ length: count }, (_, index) => ({ name: `${name}-${index}`, sha: 'a'.repeat(40), kind: 'tag' })), branch: 'main', branches: [], head: '', snapshot: '', hasMore: true, total: null })
@@ -72,6 +72,27 @@ it('uses available width to hide tags and remote branches before local branches'
   expect(result.visible.map(ref => ref.name)).toEqual(['main-with-a-long-name', 'dev'])
   expect(result.hiddenBranches.map(ref => ref.name)).toEqual(['origin/HEAD', 'origin/feature'])
   expect(result.hiddenTags.map(ref => ref.name)).toEqual(['release'])
+})
+it('measures each ref once and preserves all hidden ref order with large decorations', () => {
+  const refs = Array.from({ length: 5000 }, (_, index) => ({
+    name: `tag-${index}`,
+    sha: 'a'.repeat(40),
+    kind: 'tag' as const,
+  }))
+  let measurements = 0
+  const result = displayGitGraphRefs(refs, 4, 0, () => { measurements++; return 24 }, () => 24)
+
+  expect(measurements).toBe(refs.length)
+  expect(result.visible).toEqual([])
+  expect(result.hiddenTags).toEqual(refs)
+  expect(result.hiddenBranches).toEqual([])
+})
+it('updates the virtual graph window only when its row range changes', () => {
+  const first = { top: 0, height: 300 }
+  expect(gitGraphViewportChanged(first, { top: 1, height: 300 }, 500)).toBe(false)
+  expect(gitGraphViewportChanged(first, { top: 9, height: 300 }, 500)).toBe(true)
+  expect(gitGraphViewportChanged({ top: 10_000, height: 300 }, { top: 10_001, height: 300 }, 40)).toBe(false)
+  expect(gitGraphViewportChanged(first, { top: 0, height: 329 }, 500)).toBe(true)
 })
 it('resizes neighboring columns without changing the table width and clamps minimums', () => {
   const initial = [120, 300, 90, 180, 170]

@@ -1,6 +1,6 @@
 [package]
 name = "tide"
-version = "0.0.36"
+version = "0.0.37"
 description = "Tide — a lightweight code editor"
 authors = ["Tide"]
 license = "MIT"

@@ -55,6 +55,12 @@ tag, author and email. Branch/order/remote/tag filters persist across projects a
 stays project-local. Hidden remotes exclude remote-only history; hiding tags keeps tag search.
 `gitUiLimits.json` owns page, ref, output and badge caps.
 
+Scroll only rerenders when the virtual range changes; cached badge layouts and priority buckets avoid repeat
+work. Commit selection paints row metadata immediately, reads the body and files concurrently, then starts the
+diff as soon as the first file is known. Filter reloads keep the last bounded page visible until the replacement
+arrives. Use the [Windows WebView2 check](../docs/windows-responsiveness-check.md);
+macOS does not validate it.
+
 Files use resident paged rows. Open or reveal is disabled when the path is absent; path copying remains
 available. Reference order is HEAD/current branch, other local branch, remote HEAD, remote branch, tag. Local
 tracking refs show ahead and behind. Single-click locates a commit; double-click confirms checkout. Full-SHA
