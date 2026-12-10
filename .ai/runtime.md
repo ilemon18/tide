@@ -80,6 +80,10 @@ themes: [themes.md](./themes.md); updates: [updates.md](./updates.md).
   the same queue. The queue deduplicates, caps at 32 paths and clears on close.
 - Status-bar branch/Pull/Fetch/Git Graph follow the active repository and stay available with Source Control
   hidden. Checkout keeps switching state until status refreshes.
+- The title-bar project badge menu groups window controls, a nested Git menu, project actions, Settings and
+  About; complete quit confirms, closes windows through the normal flush path, then lets `RunEvent::Exit` reap
+  live previews, watchers, Git reads/actions, PTYs and Agent processes. Double-clicking memory usage opens
+  Settings > About.
 - Welcome cards stack keys under labels; non-text tabs omit language; favorites has no visible title. macOS
   drags from the native deep title-bar region; AppKit owns the frame, and window commands need
   `core:window:allow-*` capabilities.

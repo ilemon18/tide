@@ -10,6 +10,8 @@ import {
 } from 'react'
 import { createPortal } from 'react-dom'
 import { useWorkspace } from '../store/workspace'
+import { errorText } from '../lib/ipc'
+import { sameFavoritePath } from '../lib/favoriteFiles'
 import { groupTabs, useTabs, type Tab, type TabGroupId } from '../store/tabs'
 import { isSvgPath } from '../lib/media'
 import { basename } from '../lib/paths'
@@ -31,6 +33,13 @@ import { openFileDialog, revealInExplorer } from '../lib/actions'
 const GAP = 2
 /** Position estimate only, until the intrinsic tab width has been measured. */
 const TAB_W = 140
+
+function favoritePath(tab: Tab): string | null {
+  if (tab.kind !== 'file') return null
+  if (tab.external) return tab.root
+  const separator = tab.root.endsWith('/') || tab.root.endsWith('\\') ? '' : '/'
+  return `${tab.root}${separator}${tab.rel}`
+}
 
 /** Subscribe only to this chat's provider, including late session hydration. */
 function ChatTabIcon({ tabId }: { tabId: string }) {
@@ -190,6 +199,8 @@ export function TabBar({
   const splitTip = useShortcutTip('view.splitRight', 'tabs.splitTip')
   const t = useT()
   const allTabs = useTabs((s) => s.tabs)
+  const formatting = useTabs((s) => s.formatting)
+  const favoriteFiles = useWorkspace((s) => s.favoriteFiles)
   const runningChatKey = useAgent((s) => Object.values(s.chats)
     .filter((chat) => chat.status === 'running')
     .map((chat) => chat.id)
@@ -429,6 +440,8 @@ export function TabBar({
     }
   }, [t])
   const reloadChangedTab = menuTab && menuTab.diskChanged && (menuTab.kind === 'file' || menuTab.kind === 'diff') ? menuTab : null
+  const menuFilePath = menuTab ? favoritePath(menuTab) : null
+  const menuIsFavorite = Boolean(menuFilePath && favoriteFiles.some(file => sameFavoritePath(file.path, menuFilePath)))
   const menuItems: MenuItem[] = menu
     ? [
         {
@@ -461,6 +474,37 @@ export function TabBar({
               { label: t('tabs.reloadFromDisk'), onClick: () => { if (reloadChangedTab) void reloadFromDisk(reloadChangedTab) } },
             ]
           : []),
+        ...(menuTab?.kind === 'file' && !menuTab.preview
+          ? [
+              { type: 'separator' as const },
+              {
+                label: t(menuIsFavorite ? 'favorites.remove' : 'favorites.addCurrent'),
+                onClick: () => {
+                  if (!menuFilePath) return
+                  const workspace = useWorkspace.getState()
+                  const action = menuIsFavorite
+                    ? workspace.removeFavoriteFile(menuFilePath)
+                    : workspace.addFavoriteFiles([menuFilePath])
+                  void action.catch(error => useUi.getState().toast(errorText(error), 'error'))
+                },
+              },
+              {
+                label: t('common.save'),
+                disabled: menuTab.readOnly || formatting,
+                onClick: () => void useTabs.getState().save(menuTab.id),
+              },
+              {
+                label: t('tabs.saveAndFormat'),
+                disabled: menuTab.readOnly || formatting,
+                onClick: () => void useTabs.getState().saveAndFormat(menuTab.id),
+              },
+            ]
+          : menuTab?.kind === 'untitled'
+            ? [
+                { type: 'separator' as const },
+                { label: t('common.save'), onClick: () => void useTabs.getState().save(menuTab.id) },
+              ]
+            : []),
         { type: 'separator' as const },
         {
           label: menuTab?.pinned ? t('tabs.unpin') : t('tabs.pin'),

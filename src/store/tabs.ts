@@ -456,6 +456,7 @@ type TabsStore = {
   save: (id: string, opts?: { quiet?: boolean }) => Promise<boolean>
   saveAll: () => Promise<void>
   saveActive: () => Promise<void>
+  saveAndFormat: (id: string) => Promise<boolean>
   /** Format the current file manually (⇧⌥F / status bar badge): edits the buffer (undoable), marks dirty for auto-save. */
   formatActive: (tabId?: string) => Promise<boolean>
   reset: () => void
@@ -2705,6 +2706,11 @@ export const useTabs = create<TabsStore>((set, get) => ({
   saveActive: async () => {
     const id = get().activeId
     if (id) await get().save(id)
+  },
+
+  saveAndFormat: async (id) => {
+    await get().formatActive(id)
+    return get().save(id)
   },
 
   reset: () => {

@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { Icon, type IconName } from './Icon'
 import { createPortal } from 'react-dom'
 
@@ -16,7 +16,8 @@ export type MenuItem =
       icon?: IconName
       /** Keep the menu mounted after clicking, for checklists that hide several entries in a row. */
       keepOpen?: boolean
-      onClick: () => void
+      submenu?: MenuItem[]
+      onClick?: () => void
       onContextMenu?: (position: { x: number; y: number }) => void
     }
   | { type: 'separator' }
@@ -32,11 +33,15 @@ type Props = {
   anchor?: HTMLElement | null
   /** Optional action pinned below the menu items. */
   footer?: ReactNode
+  /** Shared by a parent menu and its flyouts so click-away closes only that menu tree. */
+  menuGroup?: string
 }
 
-export function ContextMenu({ x, y, items, onClose, maxHeight, minWidth, anchor, footer }: Props) {
+export function ContextMenu({ x, y, items, onClose, maxHeight, minWidth, anchor, footer, menuGroup }: Props) {
   const ref = useRef<HTMLDivElement>(null)
   const portalTarget = useRef<Element | null>(null)
+  const generatedGroup = useId()
+  const group = menuGroup ?? generatedGroup
   if (!portalTarget.current) {
     portalTarget.current =
       document.activeElement?.closest('[role="dialog"][aria-modal="true"]') ?? document.body
@@ -44,6 +49,8 @@ export function ContextMenu({ x, y, items, onClose, maxHeight, minWidth, anchor,
   const [pos, setPos] = useState({ x, y })
   const [scrollTop, setScrollTop] = useState(0)
   const [activeIndex, setActiveIndex] = useState(-1)
+  const [submenu, setSubmenu] = useState<{ index: number; x: number; y: number } | null>(null)
+  const rowRefs = useRef<Array<HTMLButtonElement | null>>([])
   const effectiveMaxHeight = maxHeight ?? Math.max(120, window.innerHeight - 16)
   const virtual = Boolean(maxHeight && items.length > 100 && items.every(item => item.type !== 'separator' && !item.description))
   const first = virtual ? Math.max(0, Math.floor(scrollTop / 24) - 4) : 0
@@ -59,6 +66,13 @@ export function ContextMenu({ x, y, items, onClose, maxHeight, minWidth, anchor,
     })
   }, [x, y, items, maxHeight, minWidth])
 
+  const openSubmenu = (index: number, row = rowRefs.current[index]) => {
+    const item = items[index]
+    if (!item || item.type === 'separator' || !item.submenu?.length || !row) return
+    const rect = row.getBoundingClientRect()
+    setSubmenu({ index, x: rect.right - 2, y: rect.top })
+  }
+
   useEffect(() => {
     const enabledIndices = () => {
       const list: number[] = []
@@ -69,9 +83,15 @@ export function ContextMenu({ x, y, items, onClose, maxHeight, minWidth, anchor,
       return list
     }
     const onDown = (e: MouseEvent) => {
-      if (!ref.current?.contains(e.target as Node) && !anchor?.contains(e.target as Node)) onClose()
+      const target = e.target
+      const clickedMenu = target instanceof Element ? target.closest<HTMLElement>('[data-context-menu-group]') : null
+      if (clickedMenu?.dataset.contextMenuGroup === group) return
+      if (!ref.current?.contains(target as Node) && !anchor?.contains(target as Node)) onClose()
     }
     const onKey = (e: KeyboardEvent) => {
+      // Parent and submenu menus share the document listener. While a submenu is open, let it
+      // handle navigation and activation so one key press cannot trigger an item in both menus.
+      if (submenu && e.key !== 'Escape' && e.key !== 'ArrowLeft') return
       if (e.key === 'Escape') {
         // Menus are a layer above the editor and agent. Escape dismisses the menu only; letting the
         // same key reach the focused chat would also cancel a running turn.
@@ -96,13 +116,31 @@ export function ContextMenu({ x, y, items, onClose, maxHeight, minWidth, anchor,
         })
         return
       }
+      if (e.key === 'ArrowRight' && activeIndex >= 0) {
+        const item = items[activeIndex]
+        if (item && item.type !== 'separator' && item.submenu?.length) {
+          e.preventDefault()
+          e.stopPropagation()
+          openSubmenu(activeIndex)
+        }
+        return
+      }
+      if (e.key === 'ArrowLeft' && submenu) {
+        e.preventDefault()
+        e.stopPropagation()
+        setSubmenu(null)
+        return
+      }
       if (e.key === 'Enter' && activeIndex >= 0) {
         const item = items[activeIndex]
         if (item && item.type !== 'separator' && !item.disabled) {
           e.preventDefault()
           e.stopPropagation()
-          if (!item.keepOpen) onClose()
-          item.onClick()
+          if (item.submenu?.length) openSubmenu(activeIndex)
+          else {
+            if (!item.keepOpen) onClose()
+            item.onClick?.()
+          }
         }
       }
     }
@@ -113,7 +151,7 @@ export function ContextMenu({ x, y, items, onClose, maxHeight, minWidth, anchor,
       document.removeEventListener('mousedown', onDown, true)
       document.removeEventListener('keydown', onKey, true)
     }
-  }, [onClose, anchor, items, activeIndex])
+  }, [onClose, anchor, items, activeIndex, submenu, group])
 
   return createPortal(
     <div
@@ -121,6 +159,7 @@ export function ContextMenu({ x, y, items, onClose, maxHeight, minWidth, anchor,
       className="fixed z-[var(--z-menu)] min-w-[190px] max-w-[calc(100vw-16px)] rounded-popup border border-line-soft bg-panel py-1 shadow-popup"
       role="menu"
       data-context-menu
+      data-context-menu-group={group}
       style={{
         left: pos.x,
         top: pos.y,
@@ -150,12 +189,25 @@ export function ContextMenu({ x, y, items, onClose, maxHeight, minWidth, anchor,
           <button
             type="button"
             key={`${item.label}-${i}`}
+            ref={element => { rowRefs.current[i] = element }}
             disabled={item.disabled}
-            onMouseEnter={() => { if (!item.disabled) setActiveIndex(i) }}
-            onClick={() => {
+            aria-haspopup={item.submenu?.length ? 'menu' : undefined}
+            aria-expanded={item.submenu?.length ? submenu?.index === i : undefined}
+            onMouseEnter={event => {
+              if (!item.disabled) {
+                setActiveIndex(i)
+                if (item.submenu?.length) openSubmenu(i, event.currentTarget)
+                else setSubmenu(null)
+              }
+            }}
+            onClick={event => {
               if (item.disabled) return
+              if (item.submenu?.length) {
+                openSubmenu(i, event.currentTarget)
+                return
+              }
               if (!item.keepOpen) onClose()
-              item.onClick()
+              item.onClick?.()
             }}
             aria-pressed={item.checked}
             onContextMenu={event => { event.preventDefault(); event.stopPropagation(); item.onContextMenu?.({ x: event.clientX, y: event.clientY }) }}
@@ -172,6 +224,8 @@ export function ContextMenu({ x, y, items, onClose, maxHeight, minWidth, anchor,
               </span>
             ) : item.shortcut ? (
               <span className="shrink-0 text-xs text-muted/70">{item.shortcut}</span>
+            ) : item.submenu?.length ? (
+              <span className="shrink-0 text-sm text-muted" aria-hidden="true">›</span>
             ) : null}
           </button>
         )
@@ -179,6 +233,15 @@ export function ContextMenu({ x, y, items, onClose, maxHeight, minWidth, anchor,
       </div></div>
       </div>
       {footer ? <div className="mx-2 shrink-0 border-t border-line-soft py-1.5">{footer}</div> : null}
+      {submenu ? (
+        <ContextMenu
+          x={submenu.x}
+          y={submenu.y}
+          items={items[submenu.index]?.type === 'separator' ? [] : items[submenu.index]?.submenu ?? []}
+          onClose={() => setSubmenu(null)}
+          menuGroup={group}
+        />
+      ) : null}
     </div>, portalTarget.current
   )
 }

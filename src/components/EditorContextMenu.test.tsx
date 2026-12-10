@@ -38,6 +38,11 @@ function renderMenu(overrides: Partial<ComponentProps<typeof EditorContextMenu>>
       formatting={false}
       symbol={symbol}
       hasSelection
+      canFavorite={false}
+      isFavorite={false}
+      onToggleFavorite={vi.fn()}
+      onSave={vi.fn()}
+      onSaveAndFormat={vi.fn()}
       onFormat={vi.fn()}
       onFindReferences={vi.fn()}
       onCopy={vi.fn()}
@@ -65,6 +70,21 @@ it('offers Format current file and invokes the callback', () => {
 it('disables formatting for a read-only editor', () => {
   renderMenu({ tab: tab({ readOnly: true }), editingDisabled: true })
   expect((screen.getByRole('button', { name: /Format current file/ }) as HTMLButtonElement).disabled).toBe(true)
+})
+
+it('offers favorite toggle, save, and save-and-format actions for an opened file', () => {
+  const onToggleFavorite = vi.fn()
+  const onSave = vi.fn()
+  const onSaveAndFormat = vi.fn()
+  renderMenu({ canFavorite: true, isFavorite: true, onToggleFavorite, onSave, onSaveAndFormat })
+
+  fireEvent.click(screen.getByRole('button', { name: /Remove from favorites/ }))
+  fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Save and Format' }))
+
+  expect(onToggleFavorite).toHaveBeenCalledOnce()
+  expect(onSave).toHaveBeenCalledOnce()
+  expect(onSaveAndFormat).toHaveBeenCalledOnce()
 })
 
 it('offers Go to references for an identifier and invokes the callback', () => {

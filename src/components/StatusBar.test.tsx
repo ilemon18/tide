@@ -89,6 +89,7 @@ vi.mock('./GoLive', () => ({ GoLive: () => null }))
 vi.mock('./Icon', () => ({ Icon: ({ name, className }: { name: string; className?: string }) => <span data-icon={name} className={className} /> }))
 
 import { StatusBar } from './StatusBar'
+import { openSettings } from '../lib/actions'
 
 beforeEach(() => {
   state.settings.favoriteFilesVisible = true
@@ -110,6 +111,15 @@ it('keeps branch controls available with Source Control hidden and syncs the act
   fireEvent.click(screen.getByRole('button', { name: 'status.syncTip' }))
 
   expect(sync).toHaveBeenCalledExactlyOnceWith('/repo')
+})
+
+it('opens About when the memory readout is double-clicked', async () => {
+  render(<StatusBar />)
+  const memory = await screen.findByRole('button', { name: /status.openAboutTip/ })
+  fireEvent.click(memory)
+  expect(openSettings).not.toHaveBeenCalled()
+  fireEvent.doubleClick(memory)
+  expect(openSettings).toHaveBeenCalledExactlyOnceWith('about')
 })
 
 it('draws Sync as a borderless circular-arrows icon and drops the separate pull and fetch buttons', () => {

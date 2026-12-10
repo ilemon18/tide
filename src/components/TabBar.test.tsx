@@ -10,6 +10,7 @@ vi.mock('../store/tabs', async () => {
   return {
     useTabs: create(() => ({
       tabs: [] as Tab[], groups: [] as TabGroup[], activeGroupId: 'primary', splitOrientation: null,
+      formatting: false, save: vi.fn().mockResolvedValue(true), saveAndFormat: vi.fn().mockResolvedValue(true),
       closeIn: vi.fn(), setActiveGroup: vi.fn(), activate: vi.fn(),
       openUntitled: vi.fn(), promoteTab: vi.fn(), reload: vi.fn(),
     })),
@@ -17,8 +18,14 @@ vi.mock('../store/tabs', async () => {
       (group?.order ?? []).flatMap((id) => tabs.filter((tab) => tab.id === id)),
   }
 })
-const { requestTreeReveal } = vi.hoisted(() => ({ requestTreeReveal: vi.fn() }))
-vi.mock('../store/workspace', () => ({ useWorkspace: { getState: () => ({ requestTreeReveal }) } }))
+const { workspace } = vi.hoisted(() => ({ workspace: {
+  favoriteFiles: [] as Array<{ path: string; name: string; addedAt: number }>,
+  requestTreeReveal: vi.fn(), addFavoriteFiles: vi.fn().mockResolvedValue(undefined),
+  removeFavoriteFile: vi.fn().mockResolvedValue(undefined),
+} }))
+vi.mock('../store/workspace', () => ({
+  useWorkspace: Object.assign((select: (value: typeof workspace) => unknown) => select(workspace), { getState: () => workspace }),
+}))
 vi.mock('../store/agent', async () => {
   const { create } = await import('zustand')
   return { useAgent: create(() => ({ chats: {} as Record<string, AgentChat>, pages: {} })) }
@@ -29,7 +36,7 @@ vi.mock('./EditorContextActions', () => ({ EditorContextActions: () => null }))
 vi.mock('./AgentProviderIcon', () => ({ AgentProviderIcon: () => <span data-provider-icon /> }))
 vi.mock('./FileIcon', () => ({ FileIcon: () => <span data-file-icon /> }))
 const { contextMenu, confirm } = vi.hoisted(() => ({
-  contextMenu: { current: null as { items: Array<{ label: string; disabled?: boolean; onClick?: () => void }> } | null },
+  contextMenu: { current: null as { items: Array<{ type?: string; label?: string; disabled?: boolean; onClick?: () => void }> } | null },
   confirm: vi.fn(),
 }))
 vi.mock('./ContextMenu', () => ({ ContextMenu: (props: { items: Array<{ label: string; disabled?: boolean; onClick?: () => void }> }) => {
@@ -64,6 +71,7 @@ beforeEach(() => {
     groups: [{ id: 'primary', activeId: 'chat:one', order: ['chat:one', 'example', 'chat:pinned'] }],
     activeGroupId: 'primary', splitOrientation: null,
   })
+  workspace.favoriteFiles = []
   useAgent.setState({ chats: { one: chat('running'), pinned: { ...chat('running'), id: 'pinned' } }, pages: {} })
 })
 afterEach(() => { cleanup(); vi.unstubAllGlobals() })
@@ -166,6 +174,20 @@ it('disables context-menu closes that would remove a running Agent tab', () => {
   expect(items.find(entry => entry.label === 'tabs.close')?.disabled).toBe(true)
   expect(items.find(entry => entry.label === 'tabs.closeAll')?.disabled).toBe(true)
   expect(items.find(entry => entry.label === 'tabs.closeUnmodified')?.disabled).toBe(true)
+})
+
+it('adds file favorite and save actions to a file tab context menu', () => {
+  const { container } = render(<TabBar groupId="primary" />)
+  fireEvent.contextMenu(container.querySelector<HTMLElement>('[data-tab-id="example"]')!, { clientX: 20, clientY: 20 })
+
+  const items = contextMenu.current!.items
+  items.find(entry => entry.label === 'favorites.addCurrent')?.onClick?.()
+  items.find(entry => entry.label === 'common.save')?.onClick?.()
+  items.find(entry => entry.label === 'tabs.saveAndFormat')?.onClick?.()
+
+  expect(workspace.addFavoriteFiles).toHaveBeenCalledWith(['/repo/example.ts'])
+  expect(useTabs.getState().save).toHaveBeenCalledWith('example')
+  expect(useTabs.getState().saveAndFormat).toHaveBeenCalledWith('example')
 })
 
 it('blocks middle-click on a running Agent while keeping ordinary file closes available', () => {

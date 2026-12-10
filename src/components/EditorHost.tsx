@@ -14,6 +14,7 @@ import { useUi } from '../store/ui'
 import { feature } from '../lib/memoryBudget'
 import { useWorkspace } from '../store/workspace'
 import { errorText } from '../lib/ipc'
+import { sameFavoritePath } from '../lib/favoriteFiles'
 import { copyText } from '../lib/clipboard'
 import { revealEntry } from '../lib/actions'
 import { useBlame } from '../store/blame'
@@ -205,6 +206,12 @@ export function EditorHost({ groupId }: { groupId: TabGroupId }) {
   const blameData = useBlame((s) => (activeId ? s.byTab[activeId] : null))
   const blameSource = useBlame((s) => (activeId ? s.source[activeId] : undefined))
   const activeTab = tabs.find((t) => t.id === activeId) ?? null
+  const activeFilePath = activeTab?.kind === 'file'
+    ? activeTab.external
+      ? activeTab.root
+      : `${activeTab.root}${activeTab.root.endsWith('/') || activeTab.root.endsWith('\\') ? '' : '/'}${activeTab.rel}`
+    : null
+  const isFavoriteFile = useWorkspace(state => Boolean(activeFilePath && state.favoriteFiles.some(file => sameFavoritePath(file.path, activeFilePath))))
   const hidden = isEditorHidden(activeTab)
   const chatTabIds = useMemo(
     () => group?.order.filter(id => tabs.some(tab => tab.id === id && tab.kind === 'chat')) ?? [],
@@ -798,6 +805,24 @@ export function EditorHost({ groupId }: { groupId: TabGroupId }) {
             formatting={formatting}
             symbol={editorMenu.symbol}
             hasSelection={editorMenu.hasSelection}
+            canFavorite={activeTab.kind === 'file' && !activeTab.preview && Boolean(activeFilePath)}
+            isFavorite={isFavoriteFile}
+            onToggleFavorite={() => {
+              if (!activeFilePath) return
+              const workspace = useWorkspace.getState()
+              const action = isFavoriteFile
+                ? workspace.removeFavoriteFile(activeFilePath)
+                : workspace.addFavoriteFiles([activeFilePath])
+              void action.catch(error => useUi.getState().toast(errorText(error), 'error'))
+            }}
+            onSave={() => {
+              setEditorMenu(null)
+              void useTabs.getState().save(activeTab.id)
+            }}
+            onSaveAndFormat={() => {
+              setEditorMenu(null)
+              void useTabs.getState().saveAndFormat(activeTab.id)
+            }}
             onClose={() => setEditorMenu(null)}
             onCopy={copyEditorSelection}
             onCut={() => void cutEditorSelection()}

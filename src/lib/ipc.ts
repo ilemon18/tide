@@ -884,6 +884,8 @@ export const api = {
   cycleWindow: () => invoke<void>('cycle_window'),
   /** true = no new window was opened, an existing one was focused instead */
   newWindow: (path?: string | null) => invoke<boolean>('new_window', { path: path ?? null }),
+  hideApplication: () => invoke<void>('hide_application'),
+  quitApp: () => invoke<void>('quit_app'),
   /**
    * Atomically claim the project before opening it. true = the project lives in (or is being
    * opened by) another window, which the backend already focused; false = open it here.

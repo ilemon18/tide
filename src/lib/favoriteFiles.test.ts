@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { filterFavoriteFiles, relativeFavoritePath } from './favoriteFiles'
+import { filterFavoriteFiles, relativeFavoritePath, sameFavoritePath } from './favoriteFiles'
 
 const files = [
   { path: '/repo/src/App.tsx', name: 'App.tsx', addedAt: 1 },
@@ -10,6 +10,11 @@ it('searches favorite files by name or absolute path', () => {
   expect(filterFavoriteFiles(files, 'app')).toEqual([files[0]])
   expect(filterFavoriteFiles(files, '/notes')).toEqual([files[1]])
   expect(filterFavoriteFiles(files, ' ')).toEqual(files)
+})
+
+it('compares favorite paths with either platform separator spelling', () => {
+  expect(sameFavoritePath('C:\\repo\\src\\app.ts', 'C:/repo/src/app.ts')).toBe(true)
+  expect(sameFavoritePath('/repo/src/app.ts', '/repo/src/other.ts')).toBe(false)
 })
 
 it('uses the deepest known workspace for relative copies and falls back to the filename', () => {

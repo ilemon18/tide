@@ -87,8 +87,9 @@ excludes it.
   results reject stale rows. Project files only; dirty rows inherit none. Alt events pass through.
 - Cmd/Ctrl-click resolves imports and identifier chains with bounded cached scanning. Theme, font, blame and
   wrap use Compartments; rebuilding a Compartment discards undo.
-- Context menu provides clipboard edits, path copies, reveal, format and references. Preserve a selection when
-  the click lands inside it; otherwise move the caret. Clipboard edits go through the mounted view so dirty
+- Editor and file-tab context menus target the selected file tab for favorite toggles, save and save-and-format.
+  The editor menu also provides clipboard edits, path copies, reveal, format and references. Preserve a selection
+  when the click lands inside it; otherwise move the caret. Clipboard edits go through the mounted view so dirty
   state, mirrors and undo stay connected. External file grants cannot copy a relative path.
 - Cmd+F never seeds from selection; confirmed jumps center the match. Rainbow brackets color grammar pairs in
   full-tier states with bounded viewport work and a Compartment toggle. Git worktree locks use

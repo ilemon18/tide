@@ -321,9 +321,21 @@ export function StatusBar() {
           {appearance === 'system' ? t('status.themeSystem') : themeLabel(palette, t)}
         </button>
         {memoryLabel ? (
-          <span className="status-memory-pulse inline-block px-0.5 text-2xs tabular-nums text-fg/85">
+          <button
+            type="button"
+            aria-label={`${memoryLabel} · ${t('status.openAboutTip')}`}
+            data-tip={t('status.openAboutTip')}
+            onDoubleClick={() => openSettings('about')}
+            onKeyDown={event => {
+              if (event.key === 'Enter' || event.key === ' ') {
+                event.preventDefault()
+                openSettings('about')
+              }
+            }}
+            className="status-memory-pulse inline-block cursor-pointer px-0.5 text-2xs tabular-nums text-fg/85 hover:text-accent"
+          >
             {memoryLabel}
-          </span>
+          </button>
         ) : null}
       </div>
     </div>

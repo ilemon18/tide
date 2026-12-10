@@ -243,6 +243,37 @@ fn new_window(
     }
 }
 
+#[tauri::command]
+fn hide_application(app: tauri::AppHandle) -> Result<(), String> {
+    for window in app.webview_windows().values() {
+        let _ = window.emit("app:hidden", ());
+    }
+
+    #[cfg(target_os = "macos")]
+    app.hide().map_err(|error| error.to_string())?;
+
+    #[cfg(not(target_os = "macos"))]
+    for window in app.webview_windows().values() {
+        window.hide().map_err(|error| error.to_string())?;
+    }
+
+    Ok(())
+}
+
+/// Gracefully flush window state, then exit so the RunEvent::Exit handler can reap every child.
+#[tauri::command]
+fn quit_app(app: tauri::AppHandle) {
+    for window in app.webview_windows().into_values() {
+        let _ = window.close();
+    }
+
+    std::thread::spawn(move || {
+        // CloseRequested flushes frontend state before destroying each window.
+        std::thread::sleep(std::time::Duration::from_millis(350));
+        app.exit(0);
+    });
+}
+
 /// Stable cycle order: the main window first, then secondary windows by creation sequence. Labels are
 /// process-local (`win-<pid>-<seq>`), so sorting by the label string is predictable across invocations.
 fn window_cycle_key(label: &str) -> (u8, u32, &str) {
@@ -415,6 +446,8 @@ fn main() {
             live_preview::live_open,
             // window
             new_window,
+            hide_application,
+            quit_app,
             cycle_window,
             claim_project,
             release_project_claim,
@@ -696,6 +729,7 @@ fn main() {
                 let state = app.state::<state::AppState>();
                 state.live.stop_matching(None, None);
                 state.kill_all_watchers();
+                commands::git_graph::cancel_matching(&state, None, None);
                 state.kill_all_ptys();
                 state.kill_all_git_actions();
                 state.kill_all_agent_turns();
