@@ -86,8 +86,11 @@ excludes it.
   after swaps. Dirty gutter blame reads the buffer.
 - `editor/blame` draws one current-line widget. Edits hide it and line changes cancel pending work; versioned
   results reject stale rows. Project files only; dirty rows inherit none. Alt events pass through.
-- Cmd/Ctrl-click resolves imports and identifier chains with bounded cached scanning. Theme, font, blame and
-  wrap use Compartments; rebuilding a Compartment discards undo.
+- Cmd/Ctrl-click resolves imports and identifier chains with bounded cached scanning. Import paths use project
+  `tsconfig`/`jsconfig` aliases (including `extends` and `references`), then the nearest workspace
+  `node_modules` package entry (`exports`, `module`, `main`, `types`); resolution is workspace-contained and
+  dependency opens skip the hidden-tree reveal. Theme, font, blame and wrap use Compartments; rebuilding a
+  Compartment discards undo.
 - Editor and file-tab context menus target the selected file tab for favorite toggles, regular save, save without
   formatting and save-and-format. The editor menu also provides clipboard edits, path copies, reveal, format and
   references. Preserve a selection when the click lands inside it; otherwise move the caret. Clipboard edits go

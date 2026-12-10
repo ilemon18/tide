@@ -3,7 +3,7 @@ import { EditorView } from '@codemirror/view'
 import { save as saveDialog } from '@tauri-apps/plugin-dialog'
 import { create } from 'zustand'
 import { api, errorText, type GitStatus, type SavedTab } from '../lib/ipc'
-import { basename, dirname, relFromAbsolute } from '../lib/paths'
+import { basename, dirname, isUnder, relFromAbsolute } from '../lib/paths'
 import {
   cacheEditorState,
   clearEditorStates,
@@ -2969,7 +2969,11 @@ signals.onSaved = (root) => {
   if (node && !node.isGitRepo) return
   useGit.getState().scheduleRefresh(root)
 }
-signals.onOpenImport = (root, rel) => void useTabs.getState().openFile(root, rel)
+signals.onOpenImport = (root, rel) =>
+  void useTabs.getState().openFile(root, rel, {
+    // node_modules is a hidden, non-expandable tree branch: revealing it would end in a false not-found toast.
+    revealInTree: !isUnder(rel, 'node_modules'),
+  })
 signals.isPinned = (id) => {
   const state = useTabs.getState()
   // Mirror-state keys carry a @secondary suffix; pinning follows the tab it represents

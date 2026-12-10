@@ -471,6 +471,22 @@ describe('openFile reveal control', () => {
       isDir: false,
     })
   })
+
+  it('opens dependency imports without revealing the hidden node_modules branch', async () => {
+    const dependency: Tab = {
+      ...tab('dependency'),
+      id: fileTabId('/repo', 'node_modules/pkg/index.js'),
+      root: '/repo',
+      rel: 'node_modules/pkg/index.js',
+      name: 'index.js',
+    }
+    split([dependency], [chat])
+
+    signals.onOpenImport('/repo', dependency.rel)
+
+    await vi.waitFor(() => expect(useTabs.getState().activeId).toBe(dependency.id))
+    expect(useWorkspaceCalls.requestTreeReveal).not.toHaveBeenCalled()
+  })
 })
 
 describe('diff reveal requests', () => {

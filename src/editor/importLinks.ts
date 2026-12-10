@@ -6,38 +6,19 @@ import {
   type DecorationSet,
   type ViewUpdate,
 } from '@codemirror/view'
-import { api } from '../lib/ipc'
-import { dirname } from '../lib/paths'
 import { signals } from './signals'
 import { jumpToImport } from './importJump'
+import {
+  baseRel,
+  candidateRels,
+  clearImportResolverCache,
+  isLinkableSpecifier,
+  resolveSpecifier,
+  type ImportLinkContext,
+} from './importResolver'
 
-export type ImportLinkContext = {
-  /** Workspace root (absolute path) */
-  root: string
-  /** This file's path relative to root */
-  rel: string
-}
-
-/** Extensions tried in order when completing */
-const EXTS = [
-  'ts',
-  'tsx',
-  'mts',
-  'cts',
-  'js',
-  'jsx',
-  'mjs',
-  'cjs',
-  'json',
-  'vue',
-  'svelte',
-  'css',
-  'scss',
-  'less',
-  'html',
-  'md',
-  'py',
-]
+export { baseRel, candidateRels, resolveSpecifier }
+export type { ImportLinkContext }
 
 /**
  * Import string literals on a line: only `from '…'` / `import '…'` / `import('…')` / `require('…')` /
@@ -48,11 +29,6 @@ const SPEC_RE =
 
 type SpecRange = { from: number; to: number; spec: string }
 
-/** Only relative paths and common aliases are worth resolving, bare package names (react / lodash) are ignored */
-function linkable(spec: string): boolean {
-  return /^\.{1,2}\//.test(spec) || spec.startsWith('@/') || spec.startsWith('~/')
-}
-
 /** Scan one line, returning in-line ranges of all clickable specifiers */
 function specRanges(text: string): SpecRange[] {
   const out: SpecRange[] = []
@@ -60,7 +36,7 @@ function specRanges(text: string): SpecRange[] {
   let match: RegExpExecArray | null
   while ((match = SPEC_RE.exec(text))) {
     const spec = match[2]
-    if (!linkable(spec)) continue
+    if (!isLinkableSpecifier(spec)) continue
     // match[0] = prefix + quote + spec + quote
     const from = match.index + match[0].length - spec.length - 1
     out.push({ from, to: from + spec.length, spec })
@@ -159,94 +135,9 @@ const cmdHintPlugin = ViewPlugin.fromClass(
   },
 )
 
-// ---- Path resolution ----
-
-type ExistsEntry = { ok: boolean; at: number }
-
-/** Resolution cache: repeated clicks on the same import skip IPC; short TTL tolerates newly created files */
-const existsCache = new Map<string, ExistsEntry>()
-const CACHE_TTL = 10_000
-const CACHE_MAX = 600
-
 /** Drop the path cache (called when the window hides or loses focus for a while) */
 export function clearImportCache() {
-  existsCache.clear()
-}
-
-async function isFile(abs: string): Promise<boolean> {
-  const now = Date.now()
-  const cached = existsCache.get(abs)
-  if (cached && now - cached.at < CACHE_TTL) return cached.ok
-  let ok = false
-  try {
-    ok = (await api.pathInfo(abs)).isFile
-  } catch {
-    ok = false
-  }
-  if (existsCache.size > CACHE_MAX) existsCache.clear()
-  existsCache.set(abs, { ok, at: now })
-  return ok
-}
-
-/** Normalize `a/./b/../c` segment by segment, returning null when it escapes the workspace root */
-function normalize(parts: string[]): string | null {
-  const out: string[] = []
-  for (const part of parts.join('/').split('/')) {
-    if (!part || part === '.') continue
-    if (part === '..') {
-      if (out.length === 0) return null
-      out.pop()
-      continue
-    }
-    out.push(part)
-  }
-  return out.join('/')
-}
-
-/** specifier → base path relative to the workspace root (without extension completion) */
-export function baseRel(fromRel: string, spec: string): string | null {
-  const clean = spec.replace(/[?#].*$/, '').trim()
-  if (!clean) return null
-  // `@/x` and `~/x` both map to `src/x`
-  if (clean.startsWith('@/') || clean.startsWith('~/')) {
-    return normalize(['src', clean.slice(2)])
-  }
-  if (/^\.{1,2}(\/|$)/.test(clean)) {
-    return normalize([dirname(fromRel), clean])
-  }
-  return null
-}
-
-/** Only these extensions are renamed into each other (TS ESM style: `./x.js` really means `x.ts`) */
-const SWAPPABLE = new Set(['ts', 'tsx', 'mts', 'cts', 'js', 'jsx', 'mjs', 'cjs'])
-
-/** Extension / index combinations tried in order */
-export function candidateRels(base: string): string[] {
-  const out: string[] = []
-  const push = (value: string) => {
-    if (!out.includes(value)) out.push(value)
-  }
-  push(base)
-  const ext = /\.([a-z0-9]+)$/i.exec(base)
-  if (ext) {
-    if (!SWAPPABLE.has(ext[1].toLowerCase())) return out
-    const stem = base.slice(0, base.length - ext[0].length)
-    for (const suffix of EXTS) push(`${stem}.${suffix}`)
-  } else {
-    for (const suffix of EXTS) push(`${base}.${suffix}`)
-    for (const suffix of EXTS) push(`${base}/index.${suffix}`)
-  }
-  return out
-}
-
-/** Resolve a specifier to a path inside the workspace; null when not found */
-export async function resolveSpecifier(ctx: ImportLinkContext, spec: string): Promise<string | null> {
-  const base = baseRel(ctx.rel, spec)
-  if (base === null) return null
-  for (const rel of candidateRels(base)) {
-    if (await isFile(`${ctx.root}/${rel}`)) return rel
-  }
-  return null
+  clearImportResolverCache()
 }
 
 /** Whether the click position lands on an import specifier */
