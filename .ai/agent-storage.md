@@ -37,7 +37,8 @@ primary-window tabs. Keep transcript v:1 compatible. Shared agent flow: [agent.m
 - Restore locks duplicates, revalidates root/lifetime/page epoch and preserves native options/pending gates
   without sending. It focuses an existing target, then the active same-root blank tab, last-focused blank tab,
   or a new Agent split. `isBlankChat` rejects transcripts, pages, sessions, summaries, usage, drafts, queues or
-  conflicts; recheck after loading and preserve pane/position/pinning.
+  conflicts; recheck after loading and preserve pane/position/pinning. An idle transcript opens at its
+  newest loaded message: the pane settles to the end once, then parks there instead of continuously following.
 - Deletion confirms and rejects running chats; Rust validates project ownership under the document lock. The
   drawer removes optimistically while writes drain and reads invalidate. Failure restores only that row;
   success preserves keyword/page and falls back one page only when the last row was removed.

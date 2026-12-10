@@ -55,13 +55,13 @@ keywords:
 ## Ownership
 
 CLIs own auth, models and tools; Rust owns processes; the agent store owns queues and UI. New chats refresh
-the catalog in the background; failed probes never clear the saved model. Input:
-[agent-composer.md](./agent-composer.md); history: [agent-storage.md](./agent-storage.md).
+the catalog; failed probes keep the saved model. Input: [agent-composer.md](./agent-composer.md); history:
+[agent-storage.md](./agent-storage.md).
 
 ## Custom providers
 
-- A provider is an endpoint, not a protocol: `cli` names the binary. Rust resolves saved settings and the
-  secret per request, so the request carries only `customProviderId` and cannot inject a URL or token.
+- A provider is an endpoint, not a protocol: `cli` names the binary. Rust resolves settings and secrets per
+  request; requests carry only `customProviderId`, never a URL or token.
 - Models may set `contextWindow` and, for Claude, `maxOutputTokens`; invalid values are dropped, not clamped.
 - Codex needs a temporary `model_catalog_json` from `agent/catalog.rs`, derived from `codex debug models`;
   preserve built-ins and write only to Tide's cache. Failure means no override. Injection always uses
@@ -87,8 +87,7 @@ the catalog in the background; failed probes never clear the saved model. Input:
   fit. `/compact` creates a new session from a bounded newest-first summary.
 - Run id and sequence reject stale events. Batches flush before structure/end and preserve Unicode. Sends use
   FIFO: success keeps newer drafts, failure keeps session and queue. Questions and plans block sends;
-  incomplete streams do not. Queued interjections wait for launch, cancel and Done. A running chat cannot
-  close.
+  incomplete streams do not. Queued interjections wait for launch, cancel and Done. Running chats cannot close.
 
 ## Permissions
 
@@ -102,14 +101,15 @@ the catalog in the background; failed probes never clear the saved model. Input:
 ## Replies and usage
 
 - Failures override completion. Replies use GFM and copyable code, reject HTML and remote images, and accept
-  only contained root file links.
-- `ChatPaneHost` mounts only for the active enabled chat; inactive panes release while the store retains
-  messages, drafts, queues and running turns.
-- Following pauses on upward gestures and resumes on send or return-to-end; completion settles only when
-  already following.
-- Stream events replace only touched items; rows are memoized and copy text serializes on click. Consecutive
-  reasoning/tool/output rows fold unless short; content that carries meaning never folds. A stalled turn shows
-  silent-work status, with pending approval taking precedence.
+  only contained root links.
+- `ChatPaneHost` mounts only the active enabled chat; inactive panes release while the store keeps messages,
+  drafts, queues and running turns.
+- Following pauses on upward wheel, touch, keyboard and scrollbar input and resumes on send, jump or
+  return-to-end; completion settles only while following. Restored idle chats park at the newest message
+  without a jump control.
+- Stream events replace only touched items; rows are memoized and copy text serializes on click. Reasoning,
+  tool and output rows fold unless short; meaningful content never folds. A stalled turn shows silent-work
+  status, pending approval first.
 
 ## Turn changes and undo
 

@@ -233,7 +233,8 @@ it('keeps the live tail rendered while following and restores skipped-content re
   const { container, rerender } = render(<AgentChat chatId="chat" />)
   const previous = container.querySelector<HTMLElement>('[data-agent-message="previous"]')!
   const live = container.querySelector<HTMLElement>('[data-agent-message="reply"]')!
-  const el = container.querySelector<HTMLDivElement>('.h-full.overflow-y-auto')!
+  const { el, metrics } = scrollMetrics(container)
+  flushFrames()
   expect(previous.style.contentVisibility).toBe('auto')
   expect(live.style.contentVisibility).toBe('visible')
   expect(live.style.containIntrinsicSize).toBe('')
@@ -250,6 +251,8 @@ it('keeps the live tail rendered while following and restores skipped-content re
   expect(live.style.contentVisibility).toBe('visible')
   expect(live.style.containIntrinsicSize).toBe('')
   fireEvent.wheel(el, { deltaY: -100 })
+  metrics.top = 200
+  fireEvent.scroll(el)
   expect(live.style.contentVisibility).toBe('auto')
   expect(live.style.containIntrinsicSize).toBe('auto 120px')
   expect(el.style.overflowAnchor).toBe('auto')
@@ -318,6 +321,9 @@ it('keeps errors and missing-provider guidance visible in the centered layout', 
   expect(screen.getByRole('textbox').getAttribute('data-outlined')).toBe('true')
 })
 
+function domRect(top: number, height = 100, width = 800): DOMRect {
+  return { x: 0, y: top, top, left: 0, right: width, bottom: top + height, width, height, toJSON: () => ({}) }
+}
 function scrollMetrics(container: HTMLElement) {
   const el = container.querySelector<HTMLDivElement>('.h-full.overflow-y-auto')!
   const metrics = { height: 1000, viewport: 200, top: 800, growth: 0, extra: 0 }
@@ -415,6 +421,7 @@ it('follows committed output, deferred content, viewport resizing and final outp
 })
 
 it('keeps following after a shrink and regrowth deliver an upward layout scroll after Enter', () => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
   state.chatDrafts.chat = { text: 'Next message', mentions: [] }
   const { container, rerender } = render(<AgentChat chatId="chat" />)
   const { el, metrics } = scrollMetrics(container)
@@ -518,6 +525,97 @@ it('pauses for scrollbar dragging, keeps the reading position during output and 
   fireEvent.keyDown(screen.getByRole('textbox'), { key: 'Enter' })
   expect(metrics.top).toBe(1200)
   expect(screen.queryByText('agent.jumpToLatest')).toBeNull()
+})
+
+it('opens a restored idle history at the newest message and stops following it', () => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  state.chats.chat = { ...state.chats.chat, status: 'idle' }
+  state.pages.chat = { hasEarlier: true }
+  const { container, rerender } = render(<AgentChat chatId="chat" />)
+  const { el, metrics } = scrollMetrics(container)
+  metrics.top = 0
+  flushFrames()
+  expect(metrics.top).toBe(800)
+  expect(screen.queryByText('agent.jumpToLatest')).toBeNull()
+  act(() => { vi.advanceTimersByTime(500) })
+
+  // Native scrollbar drags may deliver only scroll events; the reader's position must hold.
+  metrics.top = 200
+  fireEvent.scroll(el)
+  expect(metrics.top).toBe(200)
+  expect(screen.getByText('agent.jumpToLatest')).toBeTruthy()
+
+  // Idle output growth must not pull the parked reader back.
+  metrics.height = 1600
+  updateOutput()
+  rerender(<AgentChat chatId="chat" />)
+  act(() => observers.find(entry => entry.targets.includes(el))!.callback())
+  flushFrames()
+  expect(metrics.top).toBe(200)
+
+  // Returning to the end resumes following.
+  metrics.top = 1400
+  fireEvent.scroll(el)
+  expect(screen.queryByText('agent.jumpToLatest')).toBeNull()
+  metrics.height = 2000
+  act(() => observers.find(entry => entry.targets.includes(el))!.callback())
+  flushFrames()
+  expect(metrics.top).toBe(1800)
+})
+
+it('pauses when a scrollbar drag targets a child in the right gutter', () => {
+  const { container, rerender } = render(<AgentChat chatId="chat" />)
+  const { el, metrics } = scrollMetrics(container)
+  flushFrames()
+  el.getBoundingClientRect = () => domRect(0, 200, 300)
+  Object.defineProperties(el, {
+    offsetWidth: { configurable: true, value: 300 },
+    clientWidth: { configurable: true, value: 286 },
+  })
+  fireEvent.pointerDown(screen.getByText('Latest output'), { button: 0, clientX: 295 })
+  metrics.top = 400
+  fireEvent.scroll(el)
+  metrics.height = 1600
+  updateOutput()
+  rerender(<AgentChat chatId="chat" />)
+  act(() => observers.find(entry => entry.targets.includes(el))!.callback())
+  flushFrames()
+  expect(metrics.top).toBe(400)
+  expect(screen.getByText('agent.jumpToLatest')).toBeTruthy()
+})
+
+it('keeps the first visible row in place when an earlier page is prepended', () => {
+  state.chats.chat.messages = [
+    { id: 'a', role: 'assistant', at: 0, items: [{ id: 'ta', type: 'text', text: 'A' }] },
+    { id: 'b', role: 'assistant', at: 1, items: [{ id: 'tb', type: 'text', text: 'B' }] },
+  ]
+  const { container, rerender } = render(<AgentChat chatId="chat" />)
+  const { el, metrics } = scrollMetrics(container)
+  flushFrames()
+  const tops: Record<string, number> = { a: 100, b: 300 }
+  const originalRect = HTMLElement.prototype.getBoundingClientRect
+  HTMLElement.prototype.getBoundingClientRect = function (this: HTMLElement) {
+    const id = this.dataset?.agentMessage
+    return domRect(id ? tops[id] ?? 0 : 0, 200)
+  }
+  try {
+    fireEvent.wheel(el, { deltaY: -100 })
+    metrics.top = 800
+    fireEvent.scroll(el)
+
+    tops.z = 0
+    tops.a = 200
+    tops.b = 400
+    metrics.height = 1400
+    state.chats.chat = { ...state.chats.chat, messages: [
+      { id: 'z', role: 'assistant', at: 0, items: [{ id: 'tz', type: 'text', text: 'Z' }] },
+      ...state.chats.chat.messages,
+    ] }
+    rerender(<AgentChat chatId="chat" />)
+    expect(metrics.top).toBe(900)
+  } finally {
+    HTMLElement.prototype.getBoundingClientRect = originalRect
+  }
 })
 
 it('keeps following when message content is pressed', () => {
@@ -641,6 +739,7 @@ it('keeps following through repeated completion layout growth', () => {
 })
 
 it('recovers the completed reply after an upward scroll-anchor adjustment', () => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
   const { container, rerender } = render(<AgentChat chatId="chat" />)
   const { el, metrics } = scrollMetrics(container)
   flushFrames()
@@ -769,8 +868,9 @@ it.each(['expansion', 'touch', 'keyboard'])('pauses following for %s reading ges
   } else if (gesture === 'keyboard') {
     fireEvent.keyDown(el, { key: 'PageUp' })
   }
-  const top = metrics.top
+  metrics.top = 200
   fireEvent.scroll(el)
+  const top = metrics.top
   metrics.height = 1600
   updateOutput()
   rerender(<AgentChat chatId="chat" />)
