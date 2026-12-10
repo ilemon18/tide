@@ -680,7 +680,7 @@ fn main() {
                 state.live.stop_matching(Some(label), None);
                 state.kill_window_ptys(label);
                 state.kill_window_git_actions(label);
-                commands::git_graph::cancel_matching(&state, label, None);
+                commands::git_graph::cancel_matching(&state, Some(label), None);
                 state.kill_window_agent_turns(label);
                 state.release_window(label);
             }

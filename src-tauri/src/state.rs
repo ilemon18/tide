@@ -197,7 +197,11 @@ impl AppState {
         drop(grants);
         self.live.stop_matching(Some(owner), Some(&path));
         self.kill_root_git_actions(owner, &path);
-        crate::commands::git_graph::cancel_matching(self, owner, Some(&path.to_string_lossy()));
+        crate::commands::git_graph::cancel_matching(
+            self,
+            Some(owner),
+            Some(&path.to_string_lossy()),
+        );
         released
     }
 
@@ -238,7 +242,7 @@ impl AppState {
 
     /// Window destroyed: release every directory it held and stop the watchers nobody uses.
     pub fn release_window(&self, owner: &str) {
-        crate::commands::git_graph::cancel_matching(self, owner, None);
+        crate::commands::git_graph::cancel_matching(self, Some(owner), None);
         self.live.stop_matching(Some(owner), None);
         self.pending_file_opens.lock().remove(owner);
         // Also clear reservations without a grant, or a dead window keeps holding projects

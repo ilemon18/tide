@@ -57,9 +57,10 @@ pub struct GitReadJob {
     pub root: String,
     pub cancel: AtomicBool,
 }
-pub fn cancel_matching(state: &AppState, owner: &str, root: Option<&str>) {
+pub fn cancel_matching(state: &AppState, owner: Option<&str>, root: Option<&str>) {
     for job in state.git_reads.lock().values() {
-        if job.owner == owner && root.is_none_or(|root| job.root == root) {
+        let owner_matches = owner.is_none_or(|owner| job.owner == owner);
+        if owner_matches && root.is_none_or(|root| job.root == root) {
             job.cancel.store(true, Ordering::Relaxed);
         }
     }

@@ -72,7 +72,10 @@ vi.mock('../store/workspace', () => ({
 vi.mock('../lib/useShortcut', () => ({ useShortcutTip: (_id: string, fallback: string) => fallback }))
 vi.mock('../lib/memoryDisplay', () => ({
   memoryMegabytes: (bytes: number) => Math.round(bytes / 1024 / 1024),
-  watchForegroundMemory: () => vi.fn(),
+  watchForegroundMemory: (sample: () => void) => {
+    sample()
+    return vi.fn()
+  },
 }))
 vi.mock('../lib/ipc', () => ({ api: { appMemoryBytes: vi.fn().mockResolvedValue(1024) } }))
 vi.mock('../lib/formatters', () => ({
@@ -92,6 +95,7 @@ import { StatusBar } from './StatusBar'
 import { openSettings } from '../lib/actions'
 
 beforeEach(() => {
+  vi.spyOn(document, 'hasFocus').mockReturnValue(true)
   state.settings.favoriteFilesVisible = true
   state.tabs.tabs = []
   state.tabs.activeId = null

@@ -362,7 +362,7 @@ async function configRules(
       ? normalize([dir, compiler.baseUrl])
       : dir
   const paths = record(compiler.paths)
-  if (!baseDir || !paths) return mergeRules(inherited, referenced)
+  if (baseDir === null || !paths) return mergeRules(inherited, referenced)
 
   const own: AliasRule[] = []
   for (const [pattern, rawTargets] of Object.entries(paths)) {
