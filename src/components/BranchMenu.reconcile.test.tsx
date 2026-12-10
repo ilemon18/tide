@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import React from 'react'
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 
 const { gitState, uiState, loadBranches, checkoutBranch, confirm, openGitGraph, patchSettings } = vi.hoisted(() => ({
@@ -50,12 +50,16 @@ beforeEach(() => {
   ;(Element.prototype as unknown as { scrollIntoView: () => void }).scrollIntoView = vi.fn()
   uiState.branchMenu = { root: '/repo' }
   gitState.branchesAt = { '/repo': 123 }
+  gitState.branches['/repo'] = {
+    current: 'main', detached: false,
+    branches: [{ name: 'main', kind: 'local', current: true, upstream: '', sha: 'a', time: 1, subject: 'Initial' }],
+  }
 })
-afterEach(cleanup)
+afterEach(() => { cleanup(); vi.clearAllTimers(); vi.useRealTimers() })
 
 it('reloads an open branch menu when the cache is invalidated externally', () => {
   const view = render(<BranchMenu />)
-  expect(loadBranches).toHaveBeenCalledWith('/repo')
+  expect(loadBranches).toHaveBeenCalledWith('/repo', false)
   loadBranches.mockClear()
 
   gitState.branchesAt = { '/repo': 0 }
@@ -129,4 +133,77 @@ it('keeps arrow navigation on the branch rows after the pinned create row', () =
   expect(featureRow.dataset.active).toBe('true')
   fireEvent.keyDown(window, { key: 'Enter' })
   expect(checkoutBranch).toHaveBeenCalledWith('/repo', 'feature', 'local')
+})
+
+it('opens a stale branch menu with a single forced load instead of loading twice', () => {
+  gitState.branchesAt = { '/repo': 0 }
+  render(<BranchMenu />)
+  expect(loadBranches).toHaveBeenCalledOnce()
+  expect(loadBranches).toHaveBeenCalledWith('/repo', true)
+})
+
+const branchFixture = () => {
+  gitState.branches['/repo'] = {
+    current: 'main', detached: false,
+    branches: [
+      { name: 'main', kind: 'local', current: true, upstream: '', sha: 'a', time: 1, subject: 'Initial' },
+      { name: 'feature', kind: 'local', current: false, upstream: '', sha: 'b', time: 2, subject: 'Feature' },
+      { name: 'origin/topic', kind: 'remote', current: false, upstream: '', sha: 'c', time: 3, subject: 'Topic' },
+    ],
+  }
+}
+
+const searchBox = () => screen.getByPlaceholderText('branch.searchPlaceholder') as HTMLInputElement
+
+it('keeps the old list until the debounced input settles', () => {
+  vi.useFakeTimers()
+  branchFixture()
+  render(<BranchMenu />)
+  fireEvent.change(searchBox(), { target: { value: 'feature' } })
+  // Pending input is not the list on screen yet, so nothing is filtered.
+  expect(screen.queryByText('origin/topic')).not.toBeNull()
+  act(() => { vi.advanceTimersByTime(120) })
+  expect(screen.queryByText('origin/topic')).toBeNull()
+  expect(screen.getByText('feature')).toBeTruthy()
+  vi.useRealTimers()
+})
+
+it('skips filtering while an IME candidate is composing and settles on composition end', () => {
+  vi.useFakeTimers()
+  branchFixture()
+  render(<BranchMenu />)
+  const input = searchBox()
+  fireEvent.compositionStart(input)
+  fireEvent.change(input, { target: { value: 'fei' } })
+  act(() => { vi.advanceTimersByTime(500) })
+  expect(screen.queryByText('branch.noMatch')).toBeNull()
+  expect(screen.queryByText('origin/topic')).not.toBeNull()
+
+  fireEvent.change(input, { target: { value: 'feature' } })
+  fireEvent.compositionEnd(input)
+  expect(screen.queryByText('origin/topic')).toBeNull()
+  expect(screen.getByText('feature')).toBeTruthy()
+  vi.useRealTimers()
+})
+
+it('runs an exact branch on Enter even before the debounced results appear', () => {
+  vi.useFakeTimers()
+  branchFixture()
+  render(<BranchMenu />)
+  fireEvent.change(searchBox(), { target: { value: 'feature' } })
+  fireEvent.keyDown(window, { key: 'Enter' })
+  expect(checkoutBranch).toHaveBeenCalledWith('/repo', 'feature', 'local')
+  vi.useRealTimers()
+})
+
+it('only settles pending input on Enter when no branch has that exact name', () => {
+  vi.useFakeTimers()
+  branchFixture()
+  render(<BranchMenu />)
+  fireEvent.change(searchBox(), { target: { value: 'feat' } })
+  fireEvent.keyDown(window, { key: 'Enter' })
+  expect(checkoutBranch).not.toHaveBeenCalled()
+  expect(screen.queryByText('main')).toBeNull()
+  expect(screen.getByText('feature')).toBeTruthy()
+  vi.useRealTimers()
 })

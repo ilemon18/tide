@@ -3282,13 +3282,6 @@ pub struct GitBranches {
 }
 
 fn read_branches(root: &str) -> AppResult<GitBranches> {
-    // rev-parse returns the literal HEAD when detached
-    let current = match run_text_with_timeout(root, &["rev-parse", "--abbrev-ref", "HEAD"])? {
-        (true, text) => text.trim().to_string(),
-        _ => String::new(),
-    };
-    let detached = current.is_empty() || current == "HEAD";
-
     let (ok, stdout, stderr) = run_bytes_with_timeout(
         root,
         &[
@@ -3306,6 +3299,10 @@ fn read_branches(root: &str) -> AppResult<GitBranches> {
 
     let text = String::from_utf8_lossy(&stdout);
     let mut branches: Vec<GitBranch> = Vec::new();
+    // `%(HEAD)` already marks the ref HEAD points at, so deriving the current branch here costs no
+    // extra git process. Detached or unborn HEAD has no marked ref: the same state the old
+    // `rev-parse --abbrev-ref HEAD` probe reported as detached.
+    let mut current = String::new();
     for line in text.lines() {
         if line.is_empty() {
             continue;
@@ -3326,6 +3323,10 @@ fn read_branches(root: &str) -> AppResult<GitBranches> {
         if is_remote && full.ends_with("/HEAD") {
             continue;
         }
+        let is_current = head == "*";
+        if is_current && !is_remote {
+            current = name.to_string();
+        }
         branches.push(GitBranch {
             name: name.to_string(),
             kind: if is_remote {
@@ -3333,7 +3334,7 @@ fn read_branches(root: &str) -> AppResult<GitBranches> {
             } else {
                 "local".to_string()
             },
-            current: head == "*",
+            current: is_current,
             upstream: upstream.to_string(),
             sha: sha.to_string(),
             time,
@@ -3349,6 +3350,7 @@ fn read_branches(root: &str) -> AppResult<GitBranches> {
             .then_with(|| a.name.cmp(&b.name))
     });
 
+    let detached = current.is_empty();
     Ok(GitBranches {
         current,
         detached,
@@ -3584,6 +3586,22 @@ mod tests {
         assert_eq!(branches.current, "main");
         assert_eq!(branches.branches[0].sha, sha);
         assert_eq!(branches.branches[0].sha.len(), 40);
+    }
+
+    #[test]
+    fn branch_payload_derives_detached_head_from_the_ref_scan() {
+        let repo = super::super::git_test_repo::TestRepo::new();
+        repo.write("a", "base\n");
+        let sha = repo.commit("base");
+        repo.git(&["checkout", "-q", "--detach", sha.as_str()]);
+        let branches = super::read_branches(repo.path()).unwrap();
+        assert!(branches.detached);
+        assert_eq!(branches.current, "");
+        assert!(branches.branches.iter().all(|branch| !branch.current));
+        assert_eq!(
+            branches.branches.iter().find(|branch| branch.name == "main").unwrap().sha,
+            sha
+        );
     }
 
     #[test]

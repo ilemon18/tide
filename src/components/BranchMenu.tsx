@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { memo, useCallback, useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent } from 'react'
 import { useGit } from '../store/git'
 import { useUi } from '../store/ui'
 import { checkoutBranch, createBranch, fetchRemote } from '../lib/actions'
@@ -16,6 +16,8 @@ import { useSettings } from '../store/settings'
 /** Default limit per group; search always uses the complete cached branch list. */
 const RECENT_LIMIT = 10
 const SEARCH_LIMIT = 200
+/** Typing settles here before the list filters; clearing and an exact Enter settle immediately. */
+const BRANCH_SEARCH_DELAY_MS = 120
 
 /** Current branch -> local branches (newest commit first) -> remote branches (newest commit first) */
 export function sortBranches(list: GitBranch[]): GitBranch[] {
@@ -35,26 +37,110 @@ export function selectRecentBranches(all: GitBranch[], limit = RECENT_LIMIT): Gi
   })
 }
 
-export function searchBranches(all: GitBranch[], query: string): GitBranch[] {
+export type BranchSearchEntry = {
+  branch: GitBranch
+  /** Lowercased name, computed once per branch list instead of once per keystroke. */
+  name: string
+  /** Last path segment, the common search target for `feature/foo` lookups. */
+  leaf: string
+}
+
+/** Precompute per-branch lowercase names so filtering and ranking never normalize on every keystroke. */
+export function buildBranchSearchIndex(all: GitBranch[]): BranchSearchEntry[] {
+  return all.map((branch) => {
+    const name = branch.name.toLowerCase()
+    return { branch, name, leaf: name.split('/').pop() ?? name }
+  })
+}
+
+function rankEntry(entry: BranchSearchEntry, q: string): number {
+  if (entry.name === q) return 0
+  if (entry.name.startsWith(q) || entry.leaf === q) return 1
+  if (entry.name.includes(`/${q}`)) return 2
+  return 3
+}
+
+/** Filter + rank an index built by `buildBranchSearchIndex`; locals stay before remotes. */
+export function searchBranchIndex(index: BranchSearchEntry[], query: string): GitBranch[] {
   const q = query.trim().toLowerCase()
   if (!q) return []
-  const rank = (branch: GitBranch) => {
-    const name = branch.name.toLowerCase()
-    if (name === q) return 0
-    if (name.startsWith(q) || name.split('/').pop() === q) return 1
-    if (name.includes(`/${q}`)) return 2
-    return 3
+  const hits: { branch: GitBranch; rank: number }[] = []
+  for (const entry of index) {
+    if (entry.name.includes(q)) hits.push({ branch: entry.branch, rank: rankEntry(entry, q) })
   }
-  return all
-    .filter((branch) => branch.name.toLowerCase().includes(q))
-    .sort((a, b) => {
-      if (a.kind !== b.kind) return a.kind === 'local' ? -1 : 1
-      return rank(a) - rank(b)
-    })
+  hits.sort((a, b) => {
+    if (a.branch.kind !== b.branch.kind) return a.branch.kind === 'local' ? -1 : 1
+    return a.rank - b.rank
+  })
+  return hits.map((hit) => hit.branch)
+}
+
+export function searchBranches(all: GitBranch[], query: string): GitBranch[] {
+  return searchBranchIndex(buildBranchSearchIndex(all), query)
 }
 
 export function branchesForMenu(branches: GitBranch[], localOnly = false): GitBranch[] {
   return sortBranches(localOnly ? branches.filter(branch => branch.kind === 'local') : branches)
+}
+
+type BranchRowProps = {
+  branch: GitBranch
+  index: number
+  active: boolean
+  onEnter: (index: number) => void
+  onClick: (branch: GitBranch, detail: number) => void
+  onDoubleClick: (branch: GitBranch) => void
+  onContextMenu: (branch: GitBranch, event: ReactMouseEvent) => void
+}
+
+/** Memoized row: hover and arrow keys only repaint the rows whose highlight changed. */
+const BranchRow = memo(function BranchRow({
+  branch,
+  index,
+  active,
+  onEnter,
+  onClick,
+  onDoubleClick,
+  onContextMenu,
+}: BranchRowProps) {
+  return (
+    <button
+      type="button"
+      data-active={active}
+      onMouseEnter={() => onEnter(index)}
+      onClick={event => onClick(branch, event.detail)}
+      onDoubleClick={event => { event.preventDefault(); onDoubleClick(branch) }}
+      onContextMenu={event => onContextMenu(branch, event)}
+      className={`flex w-full items-center gap-2 whitespace-nowrap px-3 py-[6px] text-left ${
+        active ? 'bg-active' : ''
+      }`}
+      data-tip={`${branch.name}${branch.subject ? `\n${branch.subject}` : ''}`}
+    >
+      <Icon
+        name="git"
+        size={13}
+        className={branch.current ? 'shrink-0 text-accent' : 'shrink-0 text-muted'}
+      />
+      <span className="min-w-0 shrink-0 max-w-[46%] truncate text-sm text-fg">
+        {branch.name}
+      </span>
+      <span className="min-w-0 flex-1 truncate text-2xs text-muted/60">
+        {branch.subject || branch.sha}
+      </span>
+      {branch.time ? (
+        <span className="shrink-0 text-2xs text-muted/45">
+          {shortSha(branch.sha)} · {relativeTime(branch.time)}
+        </span>
+      ) : null}
+      {branch.current ? <Icon name="check" size={11} className="shrink-0 text-accent" /> : null}
+    </button>
+  )
+})
+
+type RowActions = {
+  click: (branch: GitBranch, detail: number) => void
+  doubleClick: (branch: GitBranch) => void
+  context: (branch: GitBranch, x: number, y: number) => void
 }
 
 /** Branch dropdown in the status bar's bottom-left: filter + checkout + fetch remote (VS Code style) */
@@ -67,7 +153,10 @@ export function BranchMenu() {
   const stale = useGit((s) => (menu ? (s.branchesAt[menu.root] ?? 1) === 0 : false))
   const busy = useGit((s) => s.busy)
 
-  const [query, setQuery] = useState('')
+  // `input` tracks the field on every keystroke; `settled` is what filters the list.
+  const [input, setInput] = useState('')
+  const [settled, setSettled] = useState('')
+  const [composing, setComposing] = useState(false)
   const [index, setIndex] = useState(0)
   const [creating, setCreating] = useState(false)
   const [context, setContext] = useState<{ x: number; y: number; branch: GitBranch } | null>(null)
@@ -76,17 +165,16 @@ export function BranchMenu() {
   const inputRef = useRef<HTMLInputElement>(null)
   const hadNestedRef = useRef(false)
   const remoteClickTimer = useRef<number | null>(null)
+  const keyHandlerRef = useRef<(e: KeyboardEvent) => void>(() => {})
+  const rowActionsRef = useRef<RowActions>({ click: () => {}, doubleClick: () => {}, context: () => {} })
 
   const root = menu?.root ?? null
 
   useEffect(() => {
     if (!menu) return
     setContext(null); setDialog(null)
-    setQuery('')
+    setInput(''); setSettled(''); setComposing(false)
     setIndex(0)
-    const git = useGit.getState()
-    if ((git.branchesAt?.[menu.root] ?? 1) === 0) void git.loadBranches(menu.root, true)
-    else void git.loadBranches(menu.root)
   }, [menu])
 
   const cancelRemoteClick = () => {
@@ -101,18 +189,31 @@ export function BranchMenu() {
   }, [menu])
 
   // Terminal / agent / watcher invalidate the cache while the menu is open: reload it in place.
+  // One effect owns loading: a stale open forces exactly once, then the TTL short-circuits the
+  // follow-up render instead of launching git again.
   useEffect(() => {
-    if (menu && stale) void useGit.getState().loadBranches(menu.root, true)
+    if (!menu) return
+    void useGit.getState().loadBranches(menu.root, stale)
   }, [menu, stale])
 
+  // Typing settles after a short delay; IME candidate composition never filters mid-string.
+  useEffect(() => {
+    if (!menu) return
+    if (!input.trim()) { setSettled(''); return }
+    if (composing || input === settled) return
+    const timer = window.setTimeout(() => setSettled(input), BRANCH_SEARCH_DELAY_MS)
+    return () => window.clearTimeout(timer)
+  }, [menu, composing, input, settled])
+
   const all = useMemo(() => (data ? branchesForMenu(data.branches, menu?.localOnly) : []), [data, menu?.localOnly])
+  const searchIndex = useMemo(() => buildBranchSearchIndex(all), [all])
 
   const recentItems = useMemo(() => selectRecentBranches(all), [all])
 
   const searched = useMemo(() => {
-    if (!query.trim()) return null
-    return searchBranches(all, query)
-  }, [all, query])
+    if (!settled.trim()) return null
+    return searchBranchIndex(searchIndex, settled)
+  }, [searchIndex, settled])
 
   const shown = useMemo(
     () => (searched ? searched.slice(0, SEARCH_LIMIT) : recentItems),
@@ -133,21 +234,16 @@ export function BranchMenu() {
   const truncated = searched ? searched.length > SEARCH_LIMIT : false
 
   // Allow creating a typed name that does not already exist, after all results.
-  const createName = query.trim()
+  const createName = settled.trim()
   const canCreate =
     !!searched && createName !== '' && !all.some((b) => b.name === createName)
   const total = shown.length + (canCreate ? 1 : 0) + createRowOffset
-
-  useEffect(() => setIndex(0), [query])
-
-  // When the result count shrinks (list refreshed, create row gone) pull the highlight back in range
-  useEffect(() => {
-    setIndex((i) => Math.min(i, Math.max(0, total - 1)))
-  }, [total])
+  // Derived instead of an effect: the highlight stays in range without an extra commit after each change.
+  const activeIndex = Math.min(index, Math.max(0, total - 1))
 
   useEffect(() => {
     listRef.current?.querySelector('[data-active="true"]')?.scrollIntoView({ block: 'nearest' })
-  }, [index, shown, canCreate, showCreateRow])
+  }, [activeIndex, shown, canCreate, showCreateRow])
 
   useEffect(() => {
     const nested = Boolean(context || dialog)
@@ -211,36 +307,76 @@ export function BranchMenu() {
     })
   }
 
+  // Stable row callbacks keep memoized rows from repainting on every parent render.
+  const handleRowEnter = useCallback((rowIndex: number) => setIndex(rowIndex), [])
+  const handleRowClick = useCallback((branch: GitBranch, detail: number) => rowActionsRef.current.click(branch, detail), [])
+  const handleRowDoubleClick = useCallback((branch: GitBranch) => rowActionsRef.current.doubleClick(branch), [])
+  const handleRowContext = useCallback((branch: GitBranch, event: ReactMouseEvent) => {
+    event.preventDefault()
+    rowActionsRef.current.context(branch, event.clientX, event.clientY)
+  }, [])
+  rowActionsRef.current = {
+    click: handleBranchClick,
+    doubleClick: handleBranchDoubleClick,
+    context: (branch, x, y) => setContext({ x, y, branch }),
+  }
+
+  // One listener for the menu's lifetime: it reads the latest navigation state through a ref, so
+  // every keystroke no longer tears the listener down and re-adds it.
   useEffect(() => {
     if (!menu || context || dialog) return
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.isComposing || e.keyCode === 229) return
-      if (e.key === 'ArrowDown') {
-        e.preventDefault()
-        setIndex((i) => Math.max(0, Math.min(total - 1, i + 1)))
-      } else if (e.key === 'ArrowUp') {
-        e.preventDefault()
-        setIndex((i) => Math.max(0, i - 1))
-      } else if (e.key === 'Enter') {
-        if (e.target instanceof HTMLElement && e.target.closest('button')) return
-        e.preventDefault()
-        if (showCreateRow && index === 0) {
-          if (root) setDialog({ kind: 'create', root, current: data?.current ?? '' })
-        } else if (index - createRowOffset >= shown.length) {
-          if (canCreate) runCreate()
-        } else {
-          const item = shown[index - createRowOffset]
-          if (item) pick(item)
-        }
-      } else if (e.key === 'Escape') {
-        e.preventDefault()
-        e.stopPropagation()
-        close()
+    const listener = (e: KeyboardEvent) => keyHandlerRef.current(e)
+    window.addEventListener('keydown', listener, true)
+    return () => window.removeEventListener('keydown', listener, true)
+  }, [menu, context, dialog])
+
+  keyHandlerRef.current = (e: KeyboardEvent) => {
+    if (e.isComposing || e.keyCode === 229) return
+    // Debounced input is not the list on screen yet: settle it before any navigation or action.
+    const pending = input.trim() !== settled.trim()
+    if (e.key === 'ArrowDown') {
+      e.preventDefault()
+      if (pending) {
+        setSettled(input)
+        setIndex(1)
+      } else {
+        setIndex(Math.max(0, Math.min(total - 1, activeIndex + 1)))
       }
+    } else if (e.key === 'ArrowUp') {
+      e.preventDefault()
+      if (pending) {
+        setSettled(input)
+        setIndex(0)
+      } else {
+        setIndex(Math.max(0, activeIndex - 1))
+      }
+    } else if (e.key === 'Enter') {
+      if (e.target instanceof HTMLElement && e.target.closest('button')) return
+      e.preventDefault()
+      if (pending) {
+        const name = input.trim()
+        const exact = name ? all.find(branch => branch.name === name) : undefined
+        // Only an exact name runs on unseen results; otherwise just reveal them so Enter never
+        // checks out a fuzzy match the user has not seen yet.
+        setSettled(input)
+        setIndex(0)
+        if (exact) pick(exact)
+        return
+      }
+      if (showCreateRow && activeIndex === 0) {
+        if (root) setDialog({ kind: 'create', root, current: data?.current ?? '' })
+      } else if (activeIndex - createRowOffset >= shown.length) {
+        if (canCreate) runCreate()
+      } else {
+        const item = shown[activeIndex - createRowOffset]
+        if (item) pick(item)
+      }
+    } else if (e.key === 'Escape') {
+      e.preventDefault()
+      e.stopPropagation()
+      close()
     }
-    window.addEventListener('keydown', onKeyDown, true)
-    return () => window.removeEventListener('keydown', onKeyDown, true)
-  })
+  }
 
   if (!menu || !root) return null
 
@@ -278,8 +414,16 @@ export function BranchMenu() {
           <input
             ref={inputRef}
             autoFocus
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
+            value={input}
+            onChange={(e) => { setInput(e.target.value); setIndex(0) }}
+            onCompositionStart={() => setComposing(true)}
+            onCompositionEnd={(e) => {
+              const value = e.currentTarget.value
+              setInput(value)
+              setSettled(value)
+              setComposing(false)
+              setIndex(0)
+            }}
             placeholder={t('branch.searchPlaceholder')}
             className="h-7 min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-muted/60"
           />
@@ -323,12 +467,12 @@ export function BranchMenu() {
             // Pinned above the groups (Cursor-style): opens the create-branch dialog with a name input
             <button
               type="button"
-              data-active={index === 0}
+              data-active={activeIndex === 0}
               onMouseEnter={() => setIndex(0)}
               onClick={() => setDialog({ kind: 'create', root, current: data?.current ?? '' })}
               disabled={busy !== null}
               className={`flex w-full items-center gap-2 whitespace-nowrap px-3 py-[6px] text-left disabled:opacity-60 ${
-                index === 0 ? 'bg-active' : ''
+                activeIndex === 0 ? 'bg-active' : ''
               }`}
               data-tip={t('branch.newBranchTip')}
             >
@@ -349,37 +493,16 @@ export function BranchMenu() {
               {group.items.map((branch, groupIndex) => {
                 const i = group.offset + groupIndex
                 return (
-            <button
-              type="button"
-              key={`${branch.kind}:${branch.name}`}
-              data-active={i === index}
-              onMouseEnter={() => setIndex(i)}
-              onClick={event => handleBranchClick(branch, event.detail)}
-              onDoubleClick={event => { event.preventDefault(); handleBranchDoubleClick(branch) }}
-              onContextMenu={event => { event.preventDefault(); setContext({ x: event.clientX, y: event.clientY, branch }) }}
-              className={`flex w-full items-center gap-2 whitespace-nowrap px-3 py-[6px] text-left ${
-                i === index ? 'bg-active' : ''
-              }`}
-              data-tip={`${branch.name}${branch.subject ? `\n${branch.subject}` : ''}`}
-            >
-              <Icon
-                name="git"
-                size={13}
-                className={branch.current ? 'shrink-0 text-accent' : 'shrink-0 text-muted'}
-              />
-              <span className="min-w-0 shrink-0 max-w-[46%] truncate text-sm text-fg">
-                {branch.name}
-              </span>
-              <span className="min-w-0 flex-1 truncate text-2xs text-muted/60">
-                {branch.subject || branch.sha}
-              </span>
-              {branch.time ? (
-                <span className="shrink-0 text-2xs text-muted/45">
-                  {shortSha(branch.sha)} · {relativeTime(branch.time)}
-                </span>
-              ) : null}
-              {branch.current ? <Icon name="check" size={11} className="shrink-0 text-accent" /> : null}
-            </button>
+                  <BranchRow
+                    key={`${branch.kind}:${branch.name}`}
+                    branch={branch}
+                    index={i}
+                    active={i === activeIndex}
+                    onEnter={handleRowEnter}
+                    onClick={handleRowClick}
+                    onDoubleClick={handleRowDoubleClick}
+                    onContextMenu={handleRowContext}
+                  />
                 )
               })}
             </section>
@@ -388,12 +511,12 @@ export function BranchMenu() {
           {canCreate ? (
             <button
               type="button"
-              data-active={index === shown.length + createRowOffset}
+              data-active={activeIndex === shown.length + createRowOffset}
               onMouseEnter={() => setIndex(shown.length + createRowOffset)}
               onClick={runCreate}
               disabled={creating || busy !== null}
               className={`flex w-full items-center gap-2 whitespace-nowrap px-3 py-[6px] text-left disabled:opacity-60 ${
-                index === shown.length + createRowOffset ? 'bg-active' : ''
+                activeIndex === shown.length + createRowOffset ? 'bg-active' : ''
               }`}
               data-tip={t('branch.createTip', { name: createName })}
             >

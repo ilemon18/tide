@@ -66,6 +66,9 @@ edits.
   upstream using effective `pull.rebase` or the saved preference, and skips integration when not behind.
   Branch payloads carry full object ids; display code abbreviates them, so graph navigation and history
   actions never submit a short SHA.
+- The branch popover settles debounced input (120ms, IME candidates never filter mid-string; clearing and an
+  exact-name Enter settle at once), memoizes rows so hover and arrow keys repaint only the highlight, and
+  forces at most one load when opening a stale list.
 - Git rows single-click into a diff; double/context-click opens the file menu with lazy metadata.
 
 ## Blame and discard
@@ -118,8 +121,9 @@ edits.
   tab and the unified preview; plain activation keeps position. Real input cancels an unfinished reveal;
   refreshes keep their ratio, and a pending reveal drops it.
 - Use `git -C root`, disabled prompts/editors/pager, `LC_ALL=C` and closed stdin. Resolve `.git` roots without
-  `rev-parse` when possible. Probes use a short poll, network operations a longer timeout, and checkout never
-  uses the short deadline. Preserve Windows verbatim/UNC paths.
+  `rev-parse` when possible; the branch payload derives current/detached from the same `for-each-ref` scan.
+  Probes use a short poll, network operations a longer timeout, and checkout never uses the short deadline.
+  Preserve Windows verbatim/UNC paths.
 
 ## Change map
 
