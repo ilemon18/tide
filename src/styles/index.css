@@ -531,14 +531,15 @@
     background-clip: content-box;
   }
 
-  /* Sidebar scrollbar: always visible as a dim capsule so its position is readable, but inset from the
-     panel edge (3px) and painted inside the pane, so it never reads as part of the splitter's draggable
-     hairline. Hovering the pane or the thumb brightens it. Setting scrollbar-width or scrollbar-color
-     makes this WebKit ignore ::-webkit-scrollbar entirely (and it paints its native thumb regardless of
-     scrollbar-color), so hand the standard properties back to auto inside the sidebar; the thumb itself
-     is styled through the container's own pseudo-elements — this WebKit does not match scrollbar pseudos
-     through ancestor selectors, only compound ones. Pure hover-reveal is not achievable here: WebKit only
-     repaints scrollbar pseudo-elements on scroll or click, never on :hover changes alone. */
+  /* Search / Git / Structure scrollbar: always visible as a dim capsule so its position is readable, but
+     inset from the panel edge (3px) and painted inside the pane, so it never reads as part of the splitter's
+     draggable hairline. Hovering the pane or the thumb brightens it. Setting scrollbar-width or
+     scrollbar-color makes this WebKit ignore ::-webkit-scrollbar entirely (and it paints its native thumb
+     regardless of scrollbar-color), so hand the standard properties back to auto inside the sidebar; the
+     thumb itself is styled through the container's own pseudo-elements — this WebKit does not match
+     scrollbar pseudos through ancestor selectors, only compound ones. Pure hover-reveal is not achievable
+     here: WebKit only repaints scrollbar pseudo-elements on scroll or click, never on :hover changes alone.
+     The file tree does not use this resident style; it paints its own overlay indicator instead. */
   .tide-sidebar,
   .tide-sidebar * {
     scrollbar-width: auto;
@@ -562,6 +563,56 @@
   .sidebar-scroll::-webkit-scrollbar-thumb:hover {
     background: var(--c-scrollbar-hover);
     background-clip: content-box;
+  }
+
+  /* File-tree overlay scrollbars: hide the native gutter and paint x/y thumbs over the pane. WebKit only
+     repaints native scrollbar pseudo-elements on scroll or click, so a class-only reveal would lag and would
+     not handle both axes together. The overlay is revealed only by user scroll input, then fades after idle. */
+  .tree-pane {
+    scrollbar-width: none;
+  }
+
+  .tree-pane::-webkit-scrollbar {
+    width: 0;
+    height: 0;
+    display: none;
+  }
+
+  .tree-scrollbars {
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity var(--dur-fast) var(--ease-islands);
+  }
+
+  .tree-scrollbars[data-active='true'] {
+    opacity: 1;
+  }
+
+  .tree-scrollbar-y,
+  .tree-scrollbar-x {
+    position: absolute;
+    border-radius: 9999px;
+    background: var(--c-scrollbar);
+    opacity: 0;
+  }
+
+  /* 3px inset mirrors SCROLLBAR_INSET in FileTree.tsx so the thumbs stay clear of the splitter hairline. */
+  .tree-scrollbar-y {
+    right: 3px;
+    width: 6px;
+  }
+
+  .tree-scrollbar-x {
+    bottom: 3px;
+    height: 6px;
+  }
+
+  .tree-scrollbars[data-axis-y='true'] .tree-scrollbar-y,
+  .tree-scrollbars[data-axis-x='true'] .tree-scrollbar-x {
+    opacity: 1;
   }
 
   input,

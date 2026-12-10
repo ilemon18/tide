@@ -60,6 +60,9 @@ Permission failures stay distinct from absence.
   entry is removed as the link itself, not through its target.
 - Preserve the settled chain during scrollbar motion and resolve visible chains at idle. Anchor by stable
   root/start-row identity. Only shrinking lists pin to the bottom; growing lists extend downward.
+- File-tree scrolling uses overlay x/y indicators: the native gutter is hidden, each thumb appears only while
+  the user scrolls by wheel or paged keys, both axes share one reveal/fade (about 700ms), and programmatic
+  restores/reveals never flash it. Search, Git and Structure keep their resident sidebar scrollbars.
 - Folder menus place Open terminal here after Ask Agent, or first when Agent is disabled. Keep the same
   target and symlink guards.
 - Favorite-file cards open in the deepest already-open workspace containing the path, otherwise as an

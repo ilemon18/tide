@@ -12,7 +12,7 @@ const { workspace, settings, tabs, chains, toggleRootCollapsed, openTerminal, ne
   },
   settings: { showHidden: false, compactFolders: false, agentEnabled: true },
   tabs: { tabs: [], activeId: null, openFile: vi.fn() },
-  chains: { chains: {}, revision: 0 },
+  chains: { chains: {}, revision: 0, resolve: vi.fn(), invalidate: vi.fn() },
   toggleRootCollapsed: vi.fn(),
   openTerminal: vi.fn(), newChat: vi.fn(), openDirectory: vi.fn(),
 }))
@@ -23,7 +23,12 @@ vi.mock('../store/workspace', () => ({
 vi.mock('../store/settings', () => ({ useSettings: (select: (state: unknown) => unknown) => select(settings) }))
 vi.mock('../store/tabs', () => ({ useTabs: (select: (state: unknown) => unknown) => select(tabs) }))
 vi.mock('../store/git', () => ({ useGit: (select: (state: unknown) => unknown) => select({ statuses: {} }) }))
-vi.mock('../store/folderChain', () => ({ useFolderChain: (select: (state: unknown) => unknown) => select(chains) }))
+vi.mock('../store/folderChain', () => ({
+  useFolderChain: Object.assign(
+    (select: (state: unknown) => unknown) => select(chains),
+    { getState: () => chains },
+  ),
+}))
 vi.mock('../store/ui', () => ({ useUi: { getState: () => ({}) } }))
 vi.mock('../store/agent', () => ({ useAgent: { getState: () => ({ newChat }) } }))
 vi.mock('../store/search', () => ({ useSearch: { getState: () => ({}) } }))
@@ -46,6 +51,8 @@ import { deleteEntryFlow } from '../lib/actions'
 beforeEach(() => {
   vi.clearAllMocks()
   settings.agentEnabled = true
+  settings.showHidden = false
+  settings.compactFolders = false
   workspace.treeReveal = null
   workspace.revealPath.mockReset()
   workspace.clearTreeReveal.mockReset()
@@ -55,7 +62,23 @@ beforeEach(() => {
   vi.stubGlobal('requestAnimationFrame', vi.fn(() => 1))
   vi.stubGlobal('cancelAnimationFrame', vi.fn())
 })
-afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.unstubAllGlobals() })
+afterEach(() => { cleanup(); vi.useRealTimers(); vi.restoreAllMocks(); vi.unstubAllGlobals() })
+
+function sizeTree(
+  tree: HTMLElement,
+  size: { clientWidth: number; clientHeight: number; scrollWidth: number; scrollHeight: number },
+) {
+  for (const [key, value] of Object.entries(size)) {
+    Object.defineProperty(tree, key, { configurable: true, value })
+  }
+}
+
+function runAnimationFramesImmediately() {
+  vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) => {
+    callback(0)
+    return 1
+  })
+}
 
 it.each([false, true])('leaves a loaded tree blank without a placeholder (hidden entries=%s)', hidden => {
   if (hidden) workspace.roots[0].tree[''].entries = [{
@@ -105,6 +128,118 @@ it('centers a deep row label horizontally and clamps to the scroll range', () =>
   expect(centeredTreeLeft(0, 40, 200, 400)).toBe(0)
   expect(centeredTreeLeft(100, 40, 200, 400)).toBe(20)
   expect(centeredTreeLeft(350, 40, 200, 400)).toBe(200)
+})
+
+it('uses an inactive overlay scrollbar instead of the resident sidebar scrollbar', () => {
+  const { container } = render(<FileTree />)
+  const tree = container.querySelector<HTMLElement>('.tree-pane')!
+  const overlay = container.querySelector<HTMLElement>('.tree-scrollbars')!
+  expect(tree.classList.contains('sidebar-scroll')).toBe(false)
+  expect(overlay.dataset.active).toBe('false')
+  expect(overlay.dataset.axisY).toBe('false')
+  expect(overlay.dataset.axisX).toBe('false')
+  expect(overlay.getAttribute('aria-hidden')).toBe('true')
+  expect(overlay.querySelector('.tree-scrollbar-y')).toBeTruthy()
+  expect(overlay.querySelector('.tree-scrollbar-x')).toBeTruthy()
+})
+
+it('reveals both scrollbar axes during a user scroll and fades them after 700ms', () => {
+  vi.useFakeTimers()
+  runAnimationFramesImmediately()
+  const { container } = render(<FileTree />)
+  const tree = container.querySelector<HTMLElement>('.tree-pane')!
+  const overlay = container.querySelector<HTMLElement>('.tree-scrollbars')!
+  const thumbY = overlay.querySelector<HTMLElement>('.tree-scrollbar-y')!
+  const thumbX = overlay.querySelector<HTMLElement>('.tree-scrollbar-x')!
+  sizeTree(tree, { clientWidth: 300, clientHeight: 240, scrollWidth: 900, scrollHeight: 2400 })
+  tree.scrollTop = 600
+  tree.scrollLeft = 150
+
+  fireEvent.wheel(tree)
+  fireEvent.scroll(tree)
+
+  expect(overlay.dataset.active).toBe('true')
+  expect(overlay.dataset.axisY).toBe('true')
+  expect(overlay.dataset.axisX).toBe('true')
+  expect(parseFloat(thumbY.style.height)).toBeGreaterThanOrEqual(24)
+  expect(parseFloat(thumbY.style.top)).toBeGreaterThan(3)
+  expect(parseFloat(thumbX.style.width)).toBeGreaterThanOrEqual(24)
+  expect(parseFloat(thumbX.style.left)).toBeGreaterThan(3)
+
+  act(() => vi.advanceTimersByTime(699))
+  expect(overlay.dataset.active).toBe('true')
+  act(() => vi.advanceTimersByTime(1))
+  expect(overlay.dataset.active).toBe('false')
+})
+
+it.each([
+  ['vertical', { clientWidth: 400, clientHeight: 240, scrollWidth: 400, scrollHeight: 2400 }, 'true', 'false'],
+  ['horizontal', { clientWidth: 300, clientHeight: 240, scrollWidth: 900, scrollHeight: 240 }, 'false', 'true'],
+] as const)('shows only the %s thumb when that axis overflows', (_axis, size, y, x) => {
+  runAnimationFramesImmediately()
+  const { container } = render(<FileTree />)
+  const tree = container.querySelector<HTMLElement>('.tree-pane')!
+  const overlay = container.querySelector<HTMLElement>('.tree-scrollbars')!
+  sizeTree(tree, { ...size })
+  if (y === 'true') tree.scrollTop = 600
+  if (x === 'true') tree.scrollLeft = 150
+
+  fireEvent.wheel(tree)
+  fireEvent.scroll(tree)
+
+  expect(overlay.dataset.active).toBe('true')
+  expect(overlay.dataset.axisY).toBe(y)
+  expect(overlay.dataset.axisX).toBe(x)
+})
+
+it('does not reveal the overlay for programmatic scrolls or restored offsets', () => {
+  runAnimationFramesImmediately()
+  const { container } = render(<FileTree />)
+  const tree = container.querySelector<HTMLElement>('.tree-pane')!
+  const overlay = container.querySelector<HTMLElement>('.tree-scrollbars')!
+  sizeTree(tree, { clientWidth: 300, clientHeight: 240, scrollWidth: 900, scrollHeight: 2400 })
+  tree.scrollTop = 600
+  tree.scrollLeft = 150
+
+  fireEvent.scroll(tree)
+
+  expect(overlay.dataset.active).toBe('false')
+})
+
+it('expires wheel intent when the pane cannot scroll', () => {
+  vi.useFakeTimers()
+  runAnimationFramesImmediately()
+  const { container } = render(<FileTree />)
+  const tree = container.querySelector<HTMLElement>('.tree-pane')!
+  const overlay = container.querySelector<HTMLElement>('.tree-scrollbars')!
+  sizeTree(tree, { clientWidth: 300, clientHeight: 240, scrollWidth: 900, scrollHeight: 2400 })
+
+  fireEvent.wheel(tree)
+  act(() => vi.advanceTimersByTime(700))
+  tree.scrollTop = 600
+  tree.scrollLeft = 150
+  fireEvent.scroll(tree)
+
+  expect(overlay.dataset.active).toBe('false')
+})
+
+it('keeps the 120ms scroll-idle gate before resolving visible folder chains', () => {
+  vi.useFakeTimers()
+  settings.compactFolders = true
+  workspace.roots[0].tree[''] = {
+    entries: [{ name: 'dir', path: 'dir', isDir: true, isSymlink: false, ignored: false, size: 0, mtime: 0 }],
+    total: 1, hasMore: false, loading: false,
+  }
+  const { container } = render(<FileTree />)
+  expect(chains.resolve).toHaveBeenCalledWith('/repo', 'dir', false)
+  chains.resolve.mockClear()
+
+  const tree = container.querySelector<HTMLElement>('.tree-pane')!
+  fireEvent.scroll(tree)
+  act(() => vi.advanceTimersByTime(119))
+  expect(chains.resolve).not.toHaveBeenCalled()
+  act(() => vi.advanceTimersByTime(1))
+  expect(chains.resolve).toHaveBeenCalledWith('/repo', 'dir', false)
 })
 
 it('reveals a paged file row and centers it vertically', async () => {

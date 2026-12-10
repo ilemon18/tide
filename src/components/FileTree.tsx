@@ -29,6 +29,10 @@ const OVERSCAN = 10
 const INDENT = 14
 /** Wait this long after the last scroll event before resolving folder chains for the new viewport. */
 const SCROLL_IDLE_MS = 120
+/** Keep the overlay scrollbars visible for this long after the last user scroll input. */
+const SCROLLBAR_IDLE_MS = 700
+const SCROLLBAR_MIN_THUMB = 24
+const SCROLLBAR_INSET = 3
 /** Keep re-centring a reveal through late chain compaction, then hand control back to the user. */
 const REVEAL_CENTER_SETTLE_MS = 450
 const REVEAL_CENTER_MAX_MS = 2000
@@ -307,6 +311,9 @@ export function FileTree() {
   const rootKey = useMemo(() => roots.map((root) => root.id).join('|'), [roots])
 
   const containerRef = useRef<HTMLDivElement>(null)
+  const scrollbarsRef = useRef<HTMLDivElement>(null)
+  const scrollbarYRef = useRef<HTMLDivElement>(null)
+  const scrollbarXRef = useRef<HTMLDivElement>(null)
   const handledReveal = useRef(0)
   const pendingCenter = useRef<{ key: string; root: string; upper?: boolean } | null>(null)
   const centerSettleTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -328,6 +335,9 @@ export function FileTree() {
   const marks = useMemo(() => buildGitMarks(statuses), [statuses])
   const scrollFrame = useRef<number | null>(null)
   const scrollIdleTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const scrollbarHideTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  /** Whether the current scroll activity came from the user, not a reveal or restored offset. */
+  const userScrolling = useRef(false)
   const scrolling = useRef(false)
   const latestScrollTop = useRef(remembered.top)
   const rowsRef = useRef(rows)
@@ -345,22 +355,87 @@ export function FileTree() {
   settledChainsRef.current = settledChains
   chainsRef.current = chains
 
+  /** Reset the single fade timer; the same timer also expires wheel intent when no scroll event follows. */
+  const scheduleScrollbarHide = useCallback((overlay: HTMLDivElement) => {
+    if (scrollbarHideTimer.current !== null) clearTimeout(scrollbarHideTimer.current)
+    scrollbarHideTimer.current = setTimeout(() => {
+      scrollbarHideTimer.current = null
+      userScrolling.current = false
+      overlay.dataset.active = 'false'
+    }, SCROLLBAR_IDLE_MS)
+  }, [])
+
+  /** Paint the overlay geometry directly: these values change every scroll frame and must not re-render rows. */
+  const paintScrollbars = useCallback((reveal: boolean) => {
+    const el = containerRef.current
+    const overlay = scrollbarsRef.current
+    const thumbY = scrollbarYRef.current
+    const thumbX = scrollbarXRef.current
+    if (!el || !overlay || !thumbY || !thumbX) return
+
+    const maxY = Math.max(0, el.scrollHeight - el.clientHeight)
+    const maxX = Math.max(0, el.scrollWidth - el.clientWidth)
+    const hasY = maxY > 0
+    const hasX = maxX > 0
+    overlay.dataset.axisY = String(hasY)
+    overlay.dataset.axisX = String(hasX)
+
+    const trackY = Math.max(0, el.clientHeight - SCROLLBAR_INSET * 2)
+    if (hasY) {
+      const height = Math.min(
+        trackY,
+        Math.max(SCROLLBAR_MIN_THUMB, (trackY * el.clientHeight) / el.scrollHeight),
+      )
+      const top = SCROLLBAR_INSET + Math.min(1, Math.max(0, el.scrollTop / maxY)) * (trackY - height)
+      thumbY.style.height = `${height}px`
+      thumbY.style.top = `${top}px`
+    } else {
+      thumbY.style.height = '0px'
+    }
+
+    const trackX = Math.max(0, el.clientWidth - SCROLLBAR_INSET * 2)
+    if (hasX) {
+      const width = Math.min(
+        trackX,
+        Math.max(SCROLLBAR_MIN_THUMB, (trackX * el.clientWidth) / el.scrollWidth),
+      )
+      const left = SCROLLBAR_INSET + Math.min(1, Math.max(0, el.scrollLeft / maxX)) * (trackX - width)
+      thumbX.style.width = `${width}px`
+      thumbX.style.left = `${left}px`
+    } else {
+      thumbX.style.width = '0px'
+    }
+
+    if (!reveal) return
+    overlay.dataset.active = 'true'
+    scheduleScrollbarHide(overlay)
+  }, [scheduleScrollbarHide])
+
+  /** Mark the next scroll events as user-driven so only they reveal the overlay. */
+  const markUserScrolling = useCallback(() => {
+    userScrolling.current = true
+    const overlay = scrollbarsRef.current
+    if (overlay) scheduleScrollbarHide(overlay)
+  }, [scheduleScrollbarHide])
+
   /** Keep the exact offset in refs and update the virtual window at most once per frame. */
   const syncScrollTop = useCallback((top: number, immediate = false) => {
     remembered.top = top
     latestScrollTop.current = top
     const renderTop = Math.floor(top / ROW_H) * ROW_H
     if (immediate) {
+      paintScrollbars(userScrolling.current)
       setScrollTop((previous) => (previous === renderTop ? previous : renderTop))
       return
     }
     if (scrollFrame.current !== null) return
     scrollFrame.current = requestAnimationFrame(() => {
       scrollFrame.current = null
+      paintScrollbars(userScrolling.current)
       const next = Math.floor(latestScrollTop.current / ROW_H) * ROW_H
       setScrollTop((previous) => (previous === next ? previous : next))
     })
-  }, [])
+  }, [paintScrollbars])
 
   const scrollTreeTo = useCallback(
     (el: HTMLDivElement, top: number) => {
@@ -506,16 +581,21 @@ export function FileTree() {
   useEffect(() => {
     const el = containerRef.current
     if (!el) return
-    const ro = new ResizeObserver(() => setViewportH(el.clientHeight))
+    const ro = new ResizeObserver(() => {
+      setViewportH(el.clientHeight)
+      // A resize changes the track length; repaint geometry but keep the existing fade timer.
+      if (scrollbarsRef.current?.dataset.active === 'true') paintScrollbars(false)
+    })
     ro.observe(el)
     setViewportH(el.clientHeight)
     return () => ro.disconnect()
-  }, [])
+  }, [paintScrollbars])
 
   useEffect(
     () => () => {
       if (scrollFrame.current !== null) cancelAnimationFrame(scrollFrame.current)
       if (scrollIdleTimer.current !== null) clearTimeout(scrollIdleTimer.current)
+      if (scrollbarHideTimer.current !== null) clearTimeout(scrollbarHideTimer.current)
       if (centerSettleTimer.current !== null) clearTimeout(centerSettleTimer.current)
       if (centerDeadlineTimer.current !== null) clearTimeout(centerDeadlineTimer.current)
       if (centerFrame.current !== null) cancelAnimationFrame(centerFrame.current)
@@ -813,6 +893,7 @@ export function FileTree() {
       else if (e.key === 'ArrowUp') el.scrollTop = Math.max(0, el.scrollTop - pageY)
       else if (e.key === 'ArrowRight') el.scrollLeft = Math.min(maxX, el.scrollLeft + pageX)
       else el.scrollLeft = Math.max(0, el.scrollLeft - pageX)
+      markUserScrolling()
       syncScrollTop(el.scrollTop, true)
       markScrolling()
       return
@@ -895,7 +976,10 @@ export function FileTree() {
         tabIndex={0}
         onKeyDown={onKeyDown}
         onPointerDown={cancelPendingCenter}
-        onWheel={cancelPendingCenter}
+        onWheel={() => {
+          cancelPendingCenter()
+          markUserScrolling()
+        }}
         onScroll={(e) => {
           const top = e.currentTarget.scrollTop
           // A vertical scroll that we did not request wins over a pending reveal.
@@ -906,7 +990,7 @@ export function FileTree() {
           markScrolling()
           syncScrollTop(top)
         }}
-        className="tree-pane sidebar-scroll min-h-0 flex-1 overflow-x-auto overflow-y-auto outline-none"
+        className="tree-pane min-h-0 flex-1 overflow-x-auto overflow-y-auto outline-none"
       >
         <div style={{ height: rows.length * ROW_H, position: 'relative' }}>
           {visible.map((row, i) => {
@@ -1097,6 +1181,18 @@ export function FileTree() {
             )}
           </div>
         ) : null}
+      </div>
+
+      <div
+        ref={scrollbarsRef}
+        className="tree-scrollbars"
+        data-active="false"
+        data-axis-x="false"
+        data-axis-y="false"
+        aria-hidden="true"
+      >
+        <div ref={scrollbarYRef} className="tree-scrollbar-y" />
+        <div ref={scrollbarXRef} className="tree-scrollbar-x" />
       </div>
 
       {menu ? (
