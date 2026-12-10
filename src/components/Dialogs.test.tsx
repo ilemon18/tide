@@ -38,6 +38,11 @@ beforeEach(() => {
 })
 afterEach(cleanup)
 
+it('paints the shared modal surface with an opaque panel background', () => {
+  render(<ConfirmDialog />)
+  expect(screen.getByRole('dialog').className).toContain('bg-panel')
+})
+
 it('confirms on Enter when confirmOnEnter is enabled', () => {
   render(<ConfirmDialog />)
   const confirm = screen.getByRole('button', { name: 'dialog.confirm' })

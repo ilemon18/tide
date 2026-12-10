@@ -263,8 +263,8 @@ it('reveals a file near the top every time another tab is selected and selected 
     fireEvent(container.querySelector(`[data-tab-id="${id}"]`)!, new MouseEvent('pointerdown', { bubbles: true, button: 0, clientX: 20, clientY: 10 }))
     fireEvent(window, new MouseEvent('pointerup', { bubbles: true, button: 0 }))
   }
-  expect(requestTreeReveal).toHaveBeenCalledTimes(2)
-  expect(requestTreeReveal).toHaveBeenLastCalledWith({ root: '/repo', rel: 'src/a.ts', isDir: false, upper: true })
+  expect(workspace.requestTreeReveal).toHaveBeenCalledTimes(2)
+  expect(workspace.requestTreeReveal).toHaveBeenLastCalledWith({ root: '/repo', rel: 'src/a.ts', isDir: false, upper: true })
   expect(revealInExplorer).not.toHaveBeenCalled()
   vi.mocked(useTabs.getState().activate).mockReset()
 })

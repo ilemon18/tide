@@ -7,11 +7,11 @@ import { GIT_LOCALES, GIT_LOCALE_LABELS, useT, type MessageKey } from '../i18n'
 import { Card, Row, Toggle, SettingsChoices, settingsPicker, settingsInput as inputStyle } from './SettingsControls'
 import {
   dialogDangerSecondaryButton,
+  dialogFrame,
   dialogHeader,
   dialogIconButton,
   dialogPrimaryButton,
   dialogSecondaryButton,
-  dialogSurface,
   dialogTitle,
 } from './DialogControls'
 import { Picker } from './Picker'
@@ -160,7 +160,7 @@ export function GitSettings({ root, onClose }: { root: string | null; onClose: (
         data-shortcut-dialog
         aria-label={t('git.settings.title')}
         onMouseDown={(event) => event.stopPropagation()}
-        className={`${dialogSurface} flex h-[680px] max-h-[calc(100vh-32px)] w-[760px] max-w-full flex-col bg-bg`}
+        className={`${dialogFrame} flex h-[680px] max-h-[calc(100vh-32px)] w-[760px] max-w-full flex-col bg-bg`}
       >
         <div className={dialogHeader}>
           <h2 className={dialogTitle}>{t('git.settings.title')}</h2>

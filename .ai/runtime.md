@@ -90,9 +90,10 @@ themes: [themes.md](./themes.md); updates: [updates.md](./updates.md).
 - Unsaved drafts use Save/Don't Save/Cancel; a failed save never closes the tab. macOS hides on close after
   flushing settings/session; `app:hidden` releases memory and Destroyed reaps PTYs/grants. The agent browser
   skips project flush and PTY/grant reaping ([browser.md](./browser.md)).
-- Modal dialogs share `DialogControls.tsx` for surface, title, close/action buttons and footer spacing. Primary
-  actions use accent, destructive primary actions use filled danger, and destructive secondary actions use a
-  danger outline; dialogs must not define one-off footer or button styles.
+- Modal dialogs share `DialogControls.tsx` for an opaque `bg-panel` surface, title, close/action buttons and
+  footer spacing. Dialogs with a custom fill start from `dialogFrame` and add exactly one background token.
+  Primary actions use accent, destructive primary actions use filled danger, and destructive secondary actions
+  use a danger outline; dialogs must not define one-off footer or button styles.
 
 ## Keyboard shortcuts
 

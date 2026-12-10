@@ -153,6 +153,9 @@ export function ContextMenu({ x, y, items, onClose, maxHeight, minWidth, anchor,
     }
   }, [onClose, anchor, items, activeIndex, submenu, group])
 
+  const parentItem = submenu ? items[submenu.index] : undefined
+  const submenuItems = parentItem && parentItem.type !== 'separator' ? parentItem.submenu ?? [] : []
+
   return createPortal(
     <div
       ref={ref}
@@ -237,7 +240,7 @@ export function ContextMenu({ x, y, items, onClose, maxHeight, minWidth, anchor,
         <ContextMenu
           x={submenu.x}
           y={submenu.y}
-          items={items[submenu.index]?.type === 'separator' ? [] : items[submenu.index]?.submenu ?? []}
+          items={submenuItems}
           onClose={() => setSubmenu(null)}
           menuGroup={group}
         />

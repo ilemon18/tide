@@ -53,7 +53,7 @@ it('keeps app actions at the top and nests Git actions in a submenu', async () =
   const buttons = Array.from(menu.querySelectorAll('button')).map(button => button.textContent)
   expect(buttons.slice(0, 3)).toEqual([
     'titlebar.newWindowTip',
-    'projectMenu.fullscreen›',
+    'projectMenu.fullscreen',
     'projectMenu.hideApp',
   ])
 

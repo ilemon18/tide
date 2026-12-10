@@ -1,8 +1,11 @@
 const dialogActionBase =
   'flex h-7 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-[var(--r-control)] border px-3 text-sm leading-none transition-colors duration-fast disabled:cursor-not-allowed disabled:opacity-40'
 
-/** Shared modal surface: keep width, height and background per dialog. */
-export const dialogSurface = 'overflow-hidden rounded-dialog border border-line-soft shadow-dialog'
+/** Shared modal frame without a fill; pair with exactly one background token. */
+export const dialogFrame = 'overflow-hidden rounded-dialog border border-line-soft shadow-dialog'
+
+/** Shared modal surface with the default opaque panel fill. */
+export const dialogSurface = `${dialogFrame} bg-panel`
 
 export const dialogHeader = 'flex shrink-0 items-center gap-2 border-b border-line px-4 py-3'
 export const dialogTitle = 'min-w-0 flex-1 truncate text-md font-semibold text-fg'

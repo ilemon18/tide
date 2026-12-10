@@ -30,6 +30,7 @@ beforeEach(() => {
 afterEach(() => { cleanup(); vi.unstubAllGlobals() })
 it('reviews selected branch mappings and tracks only explicitly checked branches', async () => {
   render(<GitRepositoryDialog root="/repo" mode="push" onClose={vi.fn()} onChanged={vi.fn()} />)
+  expect(screen.getByRole('dialog').className).toContain('bg-panel')
   await screen.findByRole('checkbox', { name: 'main' })
   fireEvent.click(screen.getByRole('checkbox', { name: 'feature' }))
   fireEvent.change(screen.getByRole('textbox', { name: 'git.repo.destination:feature' }), { target: { value: 'review' } })
