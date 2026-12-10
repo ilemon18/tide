@@ -655,6 +655,8 @@
     user-select: text;
     -webkit-user-select: text;
     cursor: text;
+    /* The open anchor owns the first position; content swaps must not let the browser move it. */
+    overflow-anchor: none;
   }
 
   /* Inline code panes keep the line-number/prefix column at the left edge while long lines pan horizontally.

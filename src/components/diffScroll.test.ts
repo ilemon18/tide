@@ -6,21 +6,30 @@ function pane(maxTop = 2000, maxLeft = 1000) {
   let top = 0
   let left = 0
   const writes: string[] = []
-  const listeners = new Set<() => void>()
+  const listeners = new Map<string, Set<() => void>>()
+  const emit = (type: string) => listeners.get(type)?.forEach((listener) => listener())
   const element = {
     get scrollTop() { return top },
     set scrollTop(value: number) { top = Math.max(0, Math.min(maxTop, value)); writes.push('top') },
     get scrollLeft() { return left },
     set scrollLeft(value: number) { left = Math.max(0, Math.min(maxLeft, value)); writes.push('left') },
-    addEventListener(type: string, listener: () => void) { if (type === 'scroll') listeners.add(listener) },
-    removeEventListener(type: string, listener: () => void) { if (type === 'scroll') listeners.delete(listener) },
+    addEventListener(type: string, listener: () => void) {
+      const set = listeners.get(type) ?? new Set<() => void>()
+      set.add(listener)
+      listeners.set(type, set)
+    },
+    removeEventListener(type: string, listener: () => void) {
+      listeners.get(type)?.delete(listener)
+    },
   }
   return {
     element: element as unknown as HTMLElement,
     writes,
     /** Deliver the element's scroll event; the browser coalesces programmatic writes into its own echo. */
-    scroll: () => listeners.forEach((listener) => listener()),
-    listenerCount: () => listeners.size,
+    scroll: () => emit('scroll'),
+    /** Simulate the user gesture that releases a late follower. */
+    gesture: (type: string) => emit(type),
+    listenerCount: (type = 'scroll') => listeners.get(type)?.size ?? 0,
   }
 }
 
@@ -180,21 +189,103 @@ it('destroy removes every listener and stops mirroring', () => {
   expect(right.element.scrollTop).toBe(0)
 })
 
-function measuredPane(scrollTop: number, changed: boolean) {
+it('keeps a pane that mounts late at the leader until its layout settles', () => {
+  const left = pane()
+  const right = pane()
+  const sync = createDiffScroll()
+  sync.setPane('left', left.element)
+  left.element.scrollTop = 480
+  left.scroll()
+  sync.setPane('right', right.element, { follow: true })
+  expect(right.element.scrollTop).toBe(480)
+
+  // CodeMirror's first measure anchors its own scroller; it must not drag the left anchor with it.
+  right.element.scrollTop = 0
+  right.scroll()
+  expect(left.element.scrollTop).toBe(480)
+  expect(right.element.scrollTop).toBe(480)
+
+  sync.releaseFollow('right')
+  right.element.scrollTop = 120
+  right.scroll()
+  expect(left.element.scrollTop).toBe(120)
+  sync.destroy()
+})
+
+it('releases a late follower on a user gesture', () => {
+  const left = pane()
+  const right = pane()
+  const sync = createDiffScroll()
+  sync.setPane('left', left.element)
+  left.element.scrollTop = 300
+  left.scroll()
+  sync.setPane('right', right.element, { follow: true })
+  right.gesture('wheel')
+
+  right.element.scrollTop = 700
+  right.scroll()
+  expect(left.element.scrollTop).toBe(700)
+  sync.destroy()
+})
+
+function measuredRow(kind: 'line' | 'gap' | 'fold', top: number, height: number, changed = false) {
+  let shift = 0
+  return {
+    previousElementSibling: null as unknown,
+    get scrollTop() { return shift },
+    set scrollTop(value: number) { shift = value },
+    getAttribute: (name: string) => (name === 'data-diff-row' ? kind : null),
+    getBoundingClientRect: () => ({ top: top - shift, height }),
+    changed,
+  }
+}
+
+function measuredPane(scrollTop: number, rows: ReturnType<typeof measuredRow>[]) {
+  let previous: unknown = null
+  rows.forEach((row) => {
+    row.previousElementSibling = previous
+    row.scrollTop = scrollTop
+    previous = row
+  })
   const content = { getBoundingClientRect: () => ({ top: -scrollTop }) }
-  const target = { getBoundingClientRect: () => ({ top: 420 - scrollTop, height: 20 }) }
+  const target = rows.find((row) => row.changed) ?? null
   return {
     firstElementChild: content,
     querySelector: (selector: string) =>
-      changed && selector === '[data-diff-change="1"]' ? target : null,
+      selector === '[data-diff-change="1"]' ? target : null,
   } as unknown as HTMLElement
 }
 
 it('measures the first change against the scroll content, not the current scroll position', () => {
-  expect(firstChangeOffset(measuredPane(0, true))).toBe(360)
-  expect(firstChangeOffset(measuredPane(900, true))).toBe(360)
+  const rows = [
+    measuredRow('line', 360, 20),
+    measuredRow('line', 380, 20),
+    measuredRow('line', 400, 20),
+    measuredRow('line', 420, 20, true),
+  ]
+  expect(firstChangeOffset(measuredPane(0, rows))).toBe(360)
+  expect(firstChangeOffset(measuredPane(900, rows))).toBe(360)
+})
+
+it('skips fold and skipped-run markers when counting context rows', () => {
+  const rows = [
+    measuredRow('line', 324, 20),
+    measuredRow('gap', 344, 24),
+    measuredRow('line', 364, 20),
+    measuredRow('line', 384, 20),
+    measuredRow('line', 404, 20, true),
+  ]
+  expect(firstChangeOffset(measuredPane(0, rows))).toBe(324)
 })
 
 it('reports no offset while the pane has no changed row', () => {
-  expect(firstChangeOffset(measuredPane(0, false))).toBeNull()
+  expect(firstChangeOffset(measuredPane(0, [measuredRow('line', 0, 20)]))).toBeNull()
+})
+
+it('clamps to the top when fewer than three context rows exist', () => {
+  const rows = [
+    measuredRow('line', 0, 20),
+    measuredRow('line', 20, 20, true),
+  ]
+  expect(firstChangeOffset(measuredPane(0, rows))).toBe(0)
 })

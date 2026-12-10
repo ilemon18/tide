@@ -53,12 +53,15 @@ export function setWordWrap(view: EditorView, enabled: boolean) {
   view.dispatch({ effects: wrapCompartment.reconfigure(wrapExtension(enabled)) })
 }
 
+/** Shared with the split diff so its patch rows and its editable CodeMirror pane share one line box. */
+export const EDITOR_LINE_HEIGHT = 1.55
+
 type Look = { palette: Palette; fontSize: number; lineHeight: number; fontFamily: string; fontWeight: number; fontItalic: boolean }
 
 let look: Look = {
   palette: palettes['dark-modern'],
   fontSize: 13,
-  lineHeight: 1.55,
+  lineHeight: EDITOR_LINE_HEIGHT,
   fontFamily: BUNDLED_MONO_FONT,
   fontWeight: 400,
   fontItalic: false,
@@ -93,7 +96,7 @@ export function setEditorLook(
   fontWeight = 400,
   fontItalic = false,
 ) {
-  look = { palette, fontSize, lineHeight: 1.55, fontFamily: monoStack(fontFamily), fontWeight, fontItalic }
+  look = { palette, fontSize, lineHeight: EDITOR_LINE_HEIGHT, fontFamily: monoStack(fontFamily), fontWeight, fontItalic }
   themeCache = null
 }
 

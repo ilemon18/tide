@@ -28,7 +28,7 @@ import { loadLanguage } from '../editor/languages'
 import { buildBaseExtensions } from '../editor/setup'
 import { captureScrollSpot } from '../editor/scrollMemory'
 import { lineStartAt } from '../editor/docText'
-import { currentThemeExtension, themeCompartment } from '../editor/stateCache'
+import { currentThemeExtension, EDITOR_LINE_HEIGHT, themeCompartment } from '../editor/stateCache'
 import { GitPatchPreview } from './GitPatchPreview'
 import { GitBlameView } from './GitBlameView'
 import { selectDiffRows, type GitLineSelection } from '../lib/gitLineSelection'
@@ -36,6 +36,12 @@ import { useUi } from '../store/ui'
 import { registerDiffDraft } from '../lib/diffDraftRegistry'
 import { Picker } from './Picker'
 import { diffChangeLinesEffect, diffChangeLinesExtension, type DiffChangeLine } from './diffLines'
+
+/** Match the patch rows: no top padding and no browser scroll anchoring in the editable after pane. */
+const diffEditorChrome = EditorView.theme({
+  '.cm-content': { paddingTop: '0', paddingBottom: '0' },
+  '.cm-scroller': { lineHeight: String(EDITOR_LINE_HEIGHT), overflowAnchor: 'none' },
+})
 
 /**
  * Side-by-side diff view (VSCode style). Data comes from git's full-context patch (-U100000): each
@@ -305,12 +311,17 @@ export function DiffView({ tab }: Props) {
   const rightRef = useRef<HTMLDivElement | null>(null)
   /** Scroll ratio captured before an in-place refresh, applied once the next view has laid out */
   const pendingScroll = useRef<number | null>(null)
-  // Real input owns the reading position: a refresh must not replay a ratio captured before the user moved.
-  const scroll = useMemo(() => createDiffScroll({ onInput: () => { pendingScroll.current = null } }), [])
-  /** Which tab the current content belongs to: only a tab change clears the view, same-tab refreshes replace in place */
-  const loadedFor = useRef<string | null>(null)
   /** Freshly loaded content still has to land on its first change; in-place refreshes keep the reader's position */
   const pendingLocate = useRef(true)
+  // Real input owns the reading position: a refresh must not replay a ratio or a reveal captured before the user moved.
+  const scroll = useMemo(() => createDiffScroll({
+    onInput: () => {
+      pendingScroll.current = null
+      pendingLocate.current = false
+    },
+  }), [])
+  /** Which tab the current content belongs to: only a tab change clears the view, same-tab refreshes replace in place */
+  const loadedFor = useRef<string | null>(null)
   /** Explicit open requests (Git rows, agent changes) re-anchor even for an already loaded tab */
   const reveal = useTabs((s) => (s.diffReveal?.[tab.id] ?? 0))
   const lastReveal = useRef(reveal)
@@ -338,7 +349,9 @@ export function DiffView({ tab }: Props) {
   const changeEditorScroller = useCallback((el: HTMLDivElement | null) => {
     if (el) {
       editorScroller.current = el
-      scroll.setPane('right', el)
+      // The editor replaces the patch pane after the open anchor. Its first measure scrolls itself; let that
+      // initial layout follow the left pane instead of dragging the reader away from the first change.
+      scroll.setPane('right', el, { follow: true })
       return
     }
     const previous = editorScroller.current
@@ -531,20 +544,16 @@ export function DiffView({ tab }: Props) {
       return true
     }
     if (!locate(true)) return
-    // Two more passes after paint absorb the terminal panel, scrollbars and font metrics settling in.
-    let second: number | null = null
-    const first = requestAnimationFrame(() => {
+    // One post-paint pass absorbs the terminal panel, scrollbars and font metrics settling in. A later
+    // unconditional jump would fight real input, so only an actually moved layout is corrected.
+    let frame: number | null = requestAnimationFrame(() => {
+      frame = null
       if (!pendingLocate.current) return
-      // One unconditional correction covers clamping / scroll noise from the commit that mounted the rows.
-      locate(true)
-      second = requestAnimationFrame(() => {
-        if (pendingLocate.current) locate(false)
-        pendingLocate.current = false
-      })
+      locate(false)
+      pendingLocate.current = false
     })
     return () => {
-      cancelAnimationFrame(first)
-      if (second !== null) cancelAnimationFrame(second)
+      if (frame !== null) cancelAnimationFrame(frame)
     }
   }, [display, reveal, view, scroll, tab.id])
 
@@ -831,6 +840,7 @@ export function DiffView({ tab }: Props) {
       return (
         <div
           key={`gap-${row.id}`}
+          data-diff-row="gap"
           className="flex h-6 w-full items-center justify-center border-y border-line/40 bg-panel-alt/40 text-2xs text-muted"
         >
           {t('diff.skipped', { count: row.count })}
@@ -843,6 +853,7 @@ export function DiffView({ tab }: Props) {
         <button
           key={`fold-${row.id}`}
           type="button"
+          data-diff-row="fold"
           onClick={() => toggleRun(row.id)}
           className="flex h-6 w-full items-center justify-center gap-1 border-y border-line/40 bg-panel-alt/40 text-2xs text-muted hover:text-fg"
         >
@@ -860,6 +871,7 @@ export function DiffView({ tab }: Props) {
     return (
       <div
         key={`row-${row.id}`}
+        data-diff-row="line"
         data-diff-change={row.changed ? '1' : undefined}
         role="row" aria-selected={selectedRows.has(row.id)}
         className={`flex w-full ${selectedRows.has(row.id) ? 'bg-row-selected' : 'hover:bg-hover'}`}
@@ -902,6 +914,11 @@ export function DiffView({ tab }: Props) {
           <span className="shrink-0 rounded-[3px] bg-panel-alt px-1 text-muted">
             {isLeft ? before : after}
           </span>
+          {editor ? (
+            <span className="shrink-0 rounded-[3px] bg-panel-alt px-1 text-muted">
+              {t('diff.editWorktree')}
+            </span>
+          ) : null}
           <FileIcon name={basename(tab.rel)} size={13} className="shrink-0" />
           <span className="min-w-0 truncate text-muted/80">{basename(tab.rel)}</span>
         </div>
@@ -910,7 +927,7 @@ export function DiffView({ tab }: Props) {
             <div
               ref={isLeft ? leftPaneRef : rightPaneRef}
               className="diff-selectable min-h-0 min-w-0 flex-1 overflow-auto font-mono"
-              style={{ fontSize }}
+              style={{ fontSize, lineHeight: EDITOR_LINE_HEIGHT }}
             >
               {/* Size every row to the pane's longest line, so row backgrounds also cover the empty
                   horizontal tail exposed when a long line is scrolled to the right. */}
@@ -1081,6 +1098,7 @@ function WorktreeEditor({
           }),
           ...(lang ? [lang] : []),
           themeCompartment.of(currentThemeExtension()),
+          diffEditorChrome,
           EditorView.contentAttributes.of({ 'aria-label': t('diff.editWorktree') }),
           EditorView.updateListener.of((update) => {
             if (update.docChanged && !syncingRef.current) onChangeRef.current(update.state.doc.toString())
@@ -1151,10 +1169,8 @@ function WorktreeEditor({
 
   return (
     <div className="flex h-full min-h-0 w-full flex-col bg-bg">
-      <div className="flex h-6 shrink-0 items-center gap-2 border-b border-line-soft px-2 text-2xs text-muted">
-        <span className="rounded bg-success/15 px-1 text-success">{t('diff.after')}</span>
-        <span className="rounded bg-panel-alt px-1">{t('diff.editWorktree')}</span>
-      </div>
+      {/* No inner header: the shared pane header already labels the after side, so both content boxes start
+          at the same height and the synced scroll positions describe the same line. */}
       <div ref={hostRef} className="min-h-0 flex-1 overflow-hidden" />
       {error ? <div className="shrink-0 px-2 py-1 text-2xs text-danger">{error}</div> : null}
     </div>
@@ -1286,7 +1302,7 @@ function LineNo({ no, tone }: { no: number | null; tone: Tone }) {
   const bg = tone === 'del' ? 'bg-diff-del' : tone === 'add' ? 'bg-diff-add' : ''
   return (
     <span
-      className={`diff-line-no code-line-pin w-11 shrink-0 pr-2 text-right leading-[1.6] tabular-nums ${color} ${bg}`}
+      className={`diff-line-no code-line-pin w-11 shrink-0 pr-2 text-right tabular-nums ${color} ${bg}`}
     >
       {no ?? ''}
     </span>
@@ -1365,12 +1381,12 @@ function Cell({
   const markBg = tone === 'add' ? 'bg-diff-add-strong' : tone === 'del' ? 'bg-diff-del-strong' : ''
 
   if (!text) {
-    return <span className={`flex-1 whitespace-pre pr-3 leading-[1.6] ${bg}`}>{' '}</span>
+    return <span className={`flex-1 whitespace-pre pr-3 ${bg}`}>{' '}</span>
   }
 
   const pieces = buildPieces(text, tokens, inline ?? null)
   return (
-    <span className={`flex-1 whitespace-pre pr-3 leading-[1.6] text-fg/90 ${bg}`}>
+    <span className={`flex-1 whitespace-pre pr-3 text-fg/90 ${bg}`}>
       {pieces.map((piece, index) => {
         const style = piece.cls ? diffTokenStyle(piece.cls, syntax) : null
         if (!style && !piece.marked) return piece.text

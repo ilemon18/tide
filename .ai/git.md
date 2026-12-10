@@ -108,12 +108,15 @@ edits.
   scroll target at the receiver's current line (not the deleted range), and conflict edits use a scroll snapshot.
 - Side-by-side panes sync through their real scroll elements: `diffScroll.setPane` owns one passive native
   listener per pane (the CodeMirror worktree scroller registers whenever it mounts), input mirrors inside the
-  event, and a programmatic write suppresses its own clamped echo. Detach only clears the element it registered.
+  event, and a programmatic write suppresses its own clamped echo. A pane that mounts after the leader joins
+  as a short-lived follower: its own first layout scroll is corrected to the leader and cannot move an open
+  anchor until a pointer/wheel/key gesture releases it. Detach only clears the element it registered.
 - Changed rows use shared diff tokens and project into CodeMirror decorations for editable panes. Inline diff
   panes pin line numbers on the inline axis. Open-file starts at the first changed line.
-- An explicit open from Git lists, Agent changes or reload bumps `diffReveal`: the view anchors to the first
-  change (fixed context rows), including an already loaded tab and the unified preview; plain activation keeps
-  position. Refreshes keep their ratio, and a pending reveal drops it.
+- An explicit open from Git lists, Agent changes or reload bumps `diffReveal`: the view anchors to the third
+  real code row above the first change (fold and skipped-run rows do not count), including an already loaded
+  tab and the unified preview; plain activation keeps position. Real input cancels an unfinished reveal;
+  refreshes keep their ratio, and a pending reveal drops it.
 - Use `git -C root`, disabled prompts/editors/pager, `LC_ALL=C` and closed stdin. Resolve `.git` roots without
   `rev-parse` when possible. Probes use a short poll, network operations a longer timeout, and checkout never
   uses the short deadline. Preserve Windows verbatim/UNC paths.

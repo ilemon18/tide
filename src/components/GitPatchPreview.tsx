@@ -30,10 +30,19 @@ export function GitPatchPreview({ patch, split = false, onSelection, skipped = f
     revealed.current = reveal
     const first = rows.findIndex(row => row.changed)
     if (first < 0) return
-    const top = Math.min(offsets[rows.length], Math.max(0, offsets[first] - rowHeight * FIRST_CHANGE_CONTEXT_ROWS))
+    // Walk back over real code rows: a hunk header is a rendered row but not context above the change.
+    let contextTop = 0
+    let remaining = FIRST_CHANGE_CONTEXT_ROWS
+    for (let index = first - 1; index >= 0 && remaining > 0; index -= 1) {
+      if (rows[index].header) continue
+      contextTop = offsets[index]
+      remaining -= 1
+    }
+    if (remaining > 0) contextTop = 0
+    const top = Math.min(offsets[rows.length], contextTop)
     node.scrollTop = Math.max(0, Math.min(top, offsets[rows.length] - node.clientHeight))
     setViewport(current => (current.top === node.scrollTop ? current : { ...current, top: node.scrollTop }))
-  }, [reveal, rows, offsets, rowHeight])
+  }, [reveal, rows, offsets])
   useEffect(() => {
     const node = ref.current; if (!node) return
     const observe = new ResizeObserver(() => setViewport(current => ({ ...current, height: node.clientHeight })))
