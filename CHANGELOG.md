@@ -2,6 +2,36 @@
 
 Generated from release tags and commit ranges. Missing version tags are not invented.
 
+## v0.0.38 — 2026-12-10
+
+- 修复共享弹窗背景缺失：Git 推送/分支及各确认、编辑弹窗不再透出底层内容，Push 弹窗的标签、Force push 与底部按钮恢复可读。
+- 编辑器 Cmd/Ctrl 点击 import 支持 `@` 前缀项目别名及 `@scope/package` 等 npm 依赖：按 `tsconfig`/`jsconfig` 的 `paths` 和包 `package.json` 入口打开文件，依赖文件不再触发隐藏文件树的未找到提示。
+- 编辑器和文件标签右键菜单新增“保存且不执行任何格式化”，跳过格式化工具及保存时的空白整理设置。
+- 编辑器和文件标签右键菜单新增常用文件切换、保存及保存并格式化；标题栏项目图标菜单新增窗口控制、分层 Git 操作、设置、关于和二次确认的完全退出；双击状态栏内存用量打开设置的关于页。
+- 侧边栏与编辑器的分界改为 Cursor 样式：一条常驻细线标记边界，整条 6px 区域可直接拖拽，悬停时细线增亮而非出现紫色粗条。侧栏滚动条改为自绘内缩滑块：贴边常驻但右缘内缩 3px、与分界细线明显分离，悬停文件区或滑块时增亮；不再使用系统原生亮色滚动条（本机 WKWebView 设置 scrollbar-width/color 会禁用 ::-webkit-scrollbar 且无视 scrollbar-color，须还原 auto 后用容器复合选择器绘制，纯 hover 显隐因伪元素仅在滚动/点击时重绘而不可靠）。
+- 状态栏左下角合并「拉取当前分支」和「获取远程分支」为单个同步按钮（对齐 Cursor/VS Code）：图标为两端带实心上/下箭头的循环弧（与 Cursor 的 codicon sync 同构），点击按需拉取并推送、无差异时静默 fetch；同步期间图标原地旋转；分支与上游存在差异时显示「落后数↓ 领先数↑」（0 也拼出，如 0↓ 2↑），完全同步时不显示；存在冲突或进行中的合并时整组转为警告色。分支、同步、提交图三个图标放大至 14px 并加大间距。
+- 左下角分支弹层顶层新增固定「创建分支」行：无需先输入即可打开新建分支对话框；键盘索引同步调整，输入过滤时仍保留按输入名创建的底部行。
+- Material 文件图标主题扩大覆盖面（对齐 Cursor 默认主题观感）：新增约 60 个常用文件夹与 50 个现代工具配置文件的专属图标，并为 AI 工具目录补齐点文件夹图标——.agents / .claude / .cursor 用上游原生图标，.codex（青色提示符）与 .codegraph（蓝色节点图）按同款文件夹+徽标语言手绘补位；刷新精灵图后 material 集达 334 个符号；精灵图预算从 650KB 调整为 730KB。
+- 新增 Dracula Soft 主题：取自官方扩展 2.25.1 的 Soft 变体，保留 Dracula 色相并降低对比；外观菜单与命令面板可直接切换。
+- 编辑器右侧新增符号与搜索刻度：按 class / function 层级显示结构、查找时标出命中行，点击刻度直接跳转（只占右边缘 8px）。
+- 标题栏路径新增悬停符号层：跟随鼠标显示当前函数、方法或变量的层级，点击符号直接跳转到声明。
+- 设置 > 文件图标新增 6 套主题（Material、Minimal、VS Code Icons、Catppuccin、Devicon、Fluent），改为卡片选择并即时预览；保留“不显示”选项。
+- 修复 Git 差异标签页「左右对比」两栏滚动不同步：未暂存差异的编辑器右栏现在会随左栏滚动，反向也一样。
+- Agent 对话中的权限拒绝改为红色状态卡，Deny 操作使用危险色，并统一权限卡的标题、详情与状态层级。
+- Git 提交图的推送对话框在读取分支和推送期间显示加载状态，避免误以为界面卡死。
+- 未初始化 Git 的项目仍显示左侧源代码管理入口，点击可打开面板查看初始化提示。
+- Agent 历史会话去掉标题下方的项目名；清空上下文执行计划时保留用户输入标题，历史卡片中的 Agent 图标改为垂直居中。
+- 修复智能体对话结束时把正在向上阅读的对话拉回底部：完成只让仍在跟随的对话贴底，已暂停的阅读位置保留，并可用「跳转最新」返回末尾。
+- 修复源代码管理打开 diff 时偶发未落到第一处改动、右栏编辑器首次挂载后滚动条跳动的问题。
+
+- feat(ui): cursor-parity sidebar, sync button and icon coverage (107acd8)
+- fix(git): keep opened diffs anchored when the worktree editor mounts (6f29f90)
+- feat(ui): expand title-bar and file context menus (3a4e425)
+- feat(editor): add save without formatting option (83d29d6)
+- feat(editor): resolve alias and package import links (35ba03d)
+- fix(ui): restore opaque shared dialog surfaces (99a3965)
+- fix: repair release build and failing frontend tests (773ec71)
+
 ## v0.0.37 — 2026-12-09
 
 - 新增 Dracula Soft 主题：取自官方扩展 2.25.1 的 Soft 变体，保留 Dracula 色相并降低对比；外观菜单与命令面板可直接切换。
