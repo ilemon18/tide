@@ -6,6 +6,7 @@ export type IconName =
   | 'git-fetch'
   | 'git-stash'
   | 'git-tag'
+  | 'sync'
   | 'chevron-left'
   | 'sidebar-left'
   | 'git-graph'
@@ -80,6 +81,17 @@ export type IconName =
 
 const shapes: Record<IconName, ReactNode> = {
   'git-tag': <><path d="m3 3 8 .5L21 14l-7 7L3.5 11Z" /><circle cx="8" cy="8" r="1.2" /></>,
+  // Sync: two arcs chasing clockwise (Cursor / VS Code status-bar sync). Each arc ends in a large solid
+  // head — down on the right, up on the left — so the direction still reads at 14px, where a stroked
+  // chevron blurs.
+  sync: (
+    <>
+      <path d="M5.04 7.3a8.4 8.4 0 0 1 15.26 3.4" />
+      <path d="M18.96 16.7a8.4 8.4 0 0 1-15.26-3.4" />
+      <path d="M16.3 9.4h7.7l-3.85 5.9z" fill="currentColor" stroke="none" />
+      <path d="M0 14.6h7.7l-3.85-5.9z" fill="currentColor" stroke="none" />
+    </>
+  ),
   'chevron-left': <path d="m15 5-7 7 7 7" />,
   'git-pull': <><circle cx="12" cy="12" r="9" /><path d="M12 6v12m-4-4 4 4 4-4" /></>,
   'git-push': <><circle cx="12" cy="12" r="9" /><path d="M12 18V6m-4 4 4-4 4 4" /></>,

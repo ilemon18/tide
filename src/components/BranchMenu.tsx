@@ -118,21 +118,25 @@ export function BranchMenu() {
     () => (searched ? searched.slice(0, SEARCH_LIMIT) : recentItems),
     [searched, recentItems],
   )
+  // Cursor-style: an idle picker pins "create branch" above the list; typing swaps to the
+  // create-with-this-name row after the results.
+  const showCreateRow = !searched && !!data
+  const createRowOffset = showCreateRow ? 1 : 0
   const groups = useMemo(() => {
     const local = shown.filter((branch) => branch.kind === 'local')
     const remote = shown.filter((branch) => branch.kind === 'remote')
     return [
-      { kind: 'local' as const, items: local, offset: 0 },
-      { kind: 'remote' as const, items: remote, offset: local.length },
+      { kind: 'local' as const, items: local, offset: createRowOffset },
+      { kind: 'remote' as const, items: remote, offset: local.length + createRowOffset },
     ]
-  }, [shown])
+  }, [shown, createRowOffset])
   const truncated = searched ? searched.length > SEARCH_LIMIT : false
 
   // Allow creating a typed name that does not already exist, after all results.
   const createName = query.trim()
   const canCreate =
     !!searched && createName !== '' && !all.some((b) => b.name === createName)
-  const total = shown.length + (canCreate ? 1 : 0)
+  const total = shown.length + (canCreate ? 1 : 0) + createRowOffset
 
   useEffect(() => setIndex(0), [query])
 
@@ -143,7 +147,7 @@ export function BranchMenu() {
 
   useEffect(() => {
     listRef.current?.querySelector('[data-active="true"]')?.scrollIntoView({ block: 'nearest' })
-  }, [index, shown, canCreate])
+  }, [index, shown, canCreate, showCreateRow])
 
   useEffect(() => {
     const nested = Boolean(context || dialog)
@@ -220,10 +224,12 @@ export function BranchMenu() {
       } else if (e.key === 'Enter') {
         if (e.target instanceof HTMLElement && e.target.closest('button')) return
         e.preventDefault()
-        if (index >= shown.length) {
+        if (showCreateRow && index === 0) {
+          if (root) setDialog({ kind: 'create', root, current: data?.current ?? '' })
+        } else if (index - createRowOffset >= shown.length) {
           if (canCreate) runCreate()
         } else {
-          const item = shown[index]
+          const item = shown[index - createRowOffset]
           if (item) pick(item)
         }
       } else if (e.key === 'Escape') {
@@ -313,6 +319,27 @@ export function BranchMenu() {
             </div>
           ) : null}
 
+          {showCreateRow ? (
+            // Pinned above the groups (Cursor-style): opens the create-branch dialog with a name input
+            <button
+              type="button"
+              data-active={index === 0}
+              onMouseEnter={() => setIndex(0)}
+              onClick={() => setDialog({ kind: 'create', root, current: data?.current ?? '' })}
+              disabled={busy !== null}
+              className={`flex w-full items-center gap-2 whitespace-nowrap px-3 py-[6px] text-left disabled:opacity-60 ${
+                index === 0 ? 'bg-active' : ''
+              }`}
+              data-tip={t('branch.newBranchTip')}
+            >
+              <Icon name="plus" size={13} className="shrink-0 text-accent" />
+              <span className="min-w-0 flex-1 truncate text-sm text-accent">
+                {t('branch.newBranch')}
+              </span>
+              <span className="shrink-0 text-2xs text-muted/45">{t('branch.fromHead')}</span>
+            </button>
+          ) : null}
+
           {groups.map((group) => group.items.length > 0 ? (
             // Group headings are visual only and are excluded from the keyboard index.
             <section key={group.kind} aria-label={t(group.kind === 'local' ? 'branch.local' : 'branch.remote')}>
@@ -361,12 +388,12 @@ export function BranchMenu() {
           {canCreate ? (
             <button
               type="button"
-              data-active={index === shown.length}
-              onMouseEnter={() => setIndex(shown.length)}
+              data-active={index === shown.length + createRowOffset}
+              onMouseEnter={() => setIndex(shown.length + createRowOffset)}
               onClick={runCreate}
               disabled={creating || busy !== null}
               className={`flex w-full items-center gap-2 whitespace-nowrap px-3 py-[6px] text-left disabled:opacity-60 ${
-                index === shown.length ? 'bg-active' : ''
+                index === shown.length + createRowOffset ? 'bg-active' : ''
               }`}
               data-tip={t('branch.createTip', { name: createName })}
             >

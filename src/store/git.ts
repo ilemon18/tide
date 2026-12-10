@@ -100,6 +100,8 @@ type GitStore = {
   push: (root: string) => Promise<void>
   /** Sync remote branches only (git fetch), no push */
   fetch: (root: string, quiet?: boolean) => Promise<void>
+  /** Status-bar sync (VS Code/Cursor style): pull when behind, then push what stays ahead; a plain fetch when level */
+  sync: (root: string) => Promise<void>
   reset: () => void
 }
 
@@ -1300,6 +1302,18 @@ export const useGit = create<GitStore>((set, get) => ({
     } finally {
       get().setBusy(null)
     }
+  },
+
+  sync: async (root) => {
+    if (get().busy) return
+    const before = get().statuses[root]
+    if (!before?.isRepo || before.operation) return
+    if (before.behind > 0) await get().pull(root)
+    // A conflicted pull leaves an in-progress operation behind: pushing on top would only fail again
+    const after = get().statuses[root]
+    if (!after || after.error || after.operation) return
+    if ((after.ahead ?? 0) > 0) await get().push(root)
+    else if (before.behind === 0 && (before.ahead ?? 0) === 0) await get().fetch(root, true)
   },
 
   reset: () => {

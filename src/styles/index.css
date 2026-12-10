@@ -520,11 +520,46 @@
   ::-webkit-scrollbar-thumb {
     background: var(--c-scrollbar);
     border-radius: 5px;
+    /* Right border sits one pixel wider so a thumb never touches the panel hairline (Cursor-style inset) */
     border: 2px solid transparent;
+    border-right-width: 3px;
     background-clip: content-box;
   }
 
   ::-webkit-scrollbar-thumb:hover {
+    background: var(--c-scrollbar-hover);
+    background-clip: content-box;
+  }
+
+  /* Sidebar scrollbar: always visible as a dim capsule so its position is readable, but inset from the
+     panel edge (3px) and painted inside the pane, so it never reads as part of the splitter's draggable
+     hairline. Hovering the pane or the thumb brightens it. Setting scrollbar-width or scrollbar-color
+     makes this WebKit ignore ::-webkit-scrollbar entirely (and it paints its native thumb regardless of
+     scrollbar-color), so hand the standard properties back to auto inside the sidebar; the thumb itself
+     is styled through the container's own pseudo-elements — this WebKit does not match scrollbar pseudos
+     through ancestor selectors, only compound ones. Pure hover-reveal is not achievable here: WebKit only
+     repaints scrollbar pseudo-elements on scroll or click, never on :hover changes alone. */
+  .tide-sidebar,
+  .tide-sidebar * {
+    scrollbar-width: auto;
+    scrollbar-color: auto;
+  }
+
+  .sidebar-scroll::-webkit-scrollbar {
+    width: 10px;
+    height: 10px;
+  }
+
+  .sidebar-scroll::-webkit-scrollbar-thumb {
+    background: var(--c-scrollbar);
+    border-radius: 5px;
+    border: 2px solid transparent;
+    border-right-width: 3px;
+    background-clip: content-box;
+  }
+
+  .sidebar-scroll:hover::-webkit-scrollbar-thumb,
+  .sidebar-scroll::-webkit-scrollbar-thumb:hover {
     background: var(--c-scrollbar-hover);
     background-clip: content-box;
   }
@@ -1227,10 +1262,11 @@
     background: color-mix(in srgb, var(--c-accent) 70%, transparent);
   }
 
-  /* Editor split: a hairline marks the boundary between the two panes. The sidebar / panel splitters keep
+  /* Editor split: a hairline marks the boundary between the two panes. The panel splitters keep
      their "invisible until hovered" look — there a line would only add noise. */
   .splitter-v[data-tone='editor'],
-  .splitter-h[data-tone='editor'] {
+  .splitter-h[data-tone='editor'],
+  .splitter-v[data-tone='boundary'] {
     position: relative;
   }
 
@@ -1262,6 +1298,32 @@
   .splitter-v[data-tone='editor'][data-dragging='true']::after,
   .splitter-h[data-tone='editor'][data-dragging='true']::after {
     opacity: 0;
+  }
+
+  /* Sidebar boundary (Cursor style): one 1px hairline marks the edge and the whole 6px band around it
+     is the grab area; hover brightens the line instead of painting a fat bar over the scrollbar. */
+  .splitter-v[data-tone='boundary'] {
+    width: 6px;
+  }
+
+  .splitter-v[data-tone='boundary']::after {
+    content: '';
+    position: absolute;
+    inset-block: 0;
+    left: 50%;
+    width: 1px;
+    transform: translateX(-50%);
+    background-color: color-mix(in srgb, var(--c-fg) 14%, transparent);
+    transition: background-color var(--dur-fast) var(--ease-islands);
+  }
+
+  .splitter-v[data-tone='boundary']:hover::after,
+  .splitter-v[data-tone='boundary'][data-dragging='true']::after {
+    background-color: color-mix(in srgb, var(--c-fg) 42%, transparent);
+  }
+
+  .splitter-v[data-tone='boundary'][data-dragging='true']::after {
+    background-color: color-mix(in srgb, var(--c-accent) 80%, transparent);
   }
 
   @keyframes flash-fade {

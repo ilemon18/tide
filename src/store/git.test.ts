@@ -417,6 +417,40 @@ it('pulls only when the fetched branch is behind', async () => {
   expect(api.gitPull).toHaveBeenCalledWith('/repo', null)
 })
 
+it('sync pulls when behind and skips the push once level with upstream', async () => {
+  // The status bar only renders sync for a repo it already read; sync acts on that cached status
+  useGit.setState({ statuses: { '/repo': status({ behind: 1 }) } })
+  api.gitStatus.mockResolvedValue(status({ behind: 1 }))
+  await useGit.getState().sync('/repo')
+  expect(api.gitPull).toHaveBeenCalledWith('/repo', null)
+  expect(api.gitPush).not.toHaveBeenCalled()
+  expect(api.gitFetch).toHaveBeenCalledTimes(1)
+})
+
+it('sync pushes what stays ahead without pulling first', async () => {
+  useGit.setState({ statuses: { '/repo': status({ ahead: 2 }) } })
+  await useGit.getState().sync('/repo')
+  expect(api.gitPush).toHaveBeenCalledWith('/repo')
+  expect(api.gitPull).not.toHaveBeenCalled()
+  expect(api.gitFetch).not.toHaveBeenCalled()
+})
+
+it('sync fetches quietly when the branch sits level with upstream', async () => {
+  useGit.setState({ statuses: { '/repo': status() } })
+  await useGit.getState().sync('/repo')
+  expect(api.gitFetch).toHaveBeenCalledWith('/repo')
+  expect(api.gitPull).not.toHaveBeenCalled()
+  expect(api.gitPush).not.toHaveBeenCalled()
+})
+
+it('sync is a no-op while a merge is in progress', async () => {
+  useGit.setState({ statuses: { '/repo': status({ operation: { kind: 'merge', label: 'Merge', canSkip: false }, behind: 1 }) } })
+  await useGit.getState().sync('/repo')
+  expect(api.gitFetch).not.toHaveBeenCalled()
+  expect(api.gitPull).not.toHaveBeenCalled()
+  expect(api.gitPush).not.toHaveBeenCalled()
+})
+
 it('reruns one coalesced status read and invalidates branches when the branch changed', async () => {
   const first = deferred<GitStatus>()
   api.gitStatus.mockReturnValueOnce(first.promise).mockResolvedValueOnce(status({

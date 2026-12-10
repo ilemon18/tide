@@ -240,7 +240,7 @@ export function StructurePanel() {
           aria-label={t('sidebar.structure')}
           tabIndex={0}
           onKeyDown={onKeyDown}
-          className="min-h-0 flex-1 overflow-y-auto py-1 outline-none"
+          className="sidebar-scroll min-h-0 flex-1 overflow-y-auto py-1 outline-none"
         >
           {rows.map((row) => (
             <OutlineRow

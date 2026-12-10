@@ -40,11 +40,22 @@ export function resolveIconName(
   const icons = ICON_SETS[set]
   const lower = name.toLowerCase()
   if (isDir) {
-    return (
-      (isOpen ? icons.folderOpen[lower] : icons.folder[lower]) ??
-      icons.folder[lower] ??
-      (isOpen ? icons.defaultFolderOpen : icons.defaultFolder)
-    )
+    const open = isOpen ? icons.folderOpen[lower] : undefined
+    if (open) return open
+    const direct = icons.folder[lower]
+    if (direct) return direct
+    // Folder chains (".agents/skills") resolve per segment, shallowest first: the top-most branded
+    // directory wins, so a compacted chain keeps the icon of the folder it starts with.
+    if (lower.includes('/')) {
+      for (const segment of lower.split('/')) {
+        if (!segment || segment === lower) continue
+        const segOpen = isOpen ? icons.folderOpen[segment] : undefined
+        if (segOpen) return segOpen
+        const seg = icons.folder[segment]
+        if (seg) return seg
+      }
+    }
+    return isOpen ? icons.defaultFolderOpen : icons.defaultFolder
   }
   return icons.names[lower] ?? icons.ext[extname(lower)] ?? icons.defaultFile
 }

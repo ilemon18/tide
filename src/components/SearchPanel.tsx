@@ -218,7 +218,7 @@ export function SearchPanel({ focusSeq }: { focusSeq: number }) {
         ) : null}
       </div>
 
-      <div className="min-h-0 flex-1 overflow-y-auto">
+      <div className="sidebar-scroll min-h-0 flex-1 overflow-y-auto">
         {searching && query.trim() ? (
           <div className="flex items-center justify-center gap-1.5 px-3 py-4 text-xs text-muted">
             <Icon name="spinner" size={12} className="animate-spin" />

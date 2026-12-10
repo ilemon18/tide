@@ -31,6 +31,19 @@ const pkgDir = resolve(projectRoot, 'node_modules/material-icon-theme')
 
 // ---------------------------------------------------------------- material
 
+// Hand-drawn in the theme's folder+motive language (teal prompt for Codex, blue graph for CodeGraph);
+// drop when upstream material-icon-theme ships real icons for these names.
+const MATERIAL_EXTRA_FOLDER_SPRITES = {
+  'codex-folder':
+    '<path id="folder" fill="#26a69a" d="m6.922 3.768-.644-.536A1 1 0 0 0 5.638 3H2a1 1 0 0 0-1 1v8a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V5a1 1 0 0 0-1-1H7.562a1 1 0 0 1-.64-.232"/><path id="motive" fill="#e0f2f1" d="M6.9 8.1 8.7 9.9 6.9 11.7l-.9-.9 1.2-1.2-1.2-1.2zm3 4.4h3.1v1.2H9.9z"/>',
+  'codegraph-folder':
+    '<path id="folder" fill="#42a5f5" d="m6.922 3.768-.644-.536A1 1 0 0 0 5.638 3H2a1 1 0 0 0-1 1v8a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V5a1 1 0 0 0-1-1H7.562a1 1 0 0 1-.64-.232"/><circle cx="7.6" cy="7.8" r="1.2" fill="#e3f2fd"/><circle cx="12.9" cy="9.9" r="1.2" fill="#e3f2fd"/><circle cx="8.7" cy="12.3" r="1.2" fill="#e3f2fd"/><path d="m8.7 8.2 3.2 1.3m-3.5.9 2.4 1.4m-3.3-3.6.1 2.5" fill="none" stroke="#e3f2fd" stroke-width="1.05"/>',
+}
+const MATERIAL_FOLDER_EXTRA = {
+  '.codex': { icon: 'codex-folder' },
+  '.codegraph': { icon: 'codegraph-folder' },
+}
+
 /**
  * Take the inner content of the <svg>.
  * The root viewBox must be preserved (icons are drawn on 16/24/32/512... canvases)
@@ -105,11 +118,22 @@ function buildMaterial(manifest) {
       iconNames.add(openIcon)
     }
   }
+  for (const [name, spec] of Object.entries(MATERIAL_FOLDER_EXTRA)) {
+    folder[name] = spec.icon
+    folderOpen[name] = folderNamesExpanded[name] ?? spec.icon
+    iconNames.add(spec.icon)
+  }
 
   const sprite = {}
   const viewBoxes = {}
   let missing = 0
   for (const name of [...iconNames].sort()) {
+    const extra = MATERIAL_EXTRA_FOLDER_SPRITES[name]
+    if (extra) {
+      sprite[name] = extra
+      viewBoxes[name] = '0 0 16 16'
+      continue
+    }
     const parsed = readIconSvg(iconDefinitions, name)
     if (!parsed) {
       missing += 1
@@ -348,4 +372,6 @@ const sizes = sets
   })
   .join('  ')
 console.log(`file icons → ${sizes}  ts=${(out.length / 1024).toFixed(1)} KB  missing=${missing}`)
-if (out.length > 650 * 1024) console.warn(`warning: fileIcons.generated.ts is ${(out.length / 1024).toFixed(1)} KB, above the 650 KB budget`)
+// 730KB: the workspace-coverage expansion (Cursor-parity folder/config names) costs ~70KB of static
+// strings over the old 650KB cap; trim mappings before raising this further.
+if (out.length > 730 * 1024) console.warn(`warning: fileIcons.generated.ts is ${(out.length / 1024).toFixed(1)} KB, above the 730 KB budget`)

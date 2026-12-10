@@ -683,6 +683,7 @@ export function App() {
               </aside>
               <Splitter
                 direction="v"
+                tone="boundary"
                 onDrag={(dx) =>
                   patchSettings({
                     // Read the store directly: React may not have committed the previous frame's width yet

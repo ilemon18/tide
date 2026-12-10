@@ -99,3 +99,34 @@ it('double-clicks a remote branch only after confirmation and checks it out once
   expect(checkoutBranch).toHaveBeenCalledOnce()
   expect(openGitGraph).not.toHaveBeenCalled()
 })
+
+it('pins a create-branch row above the list that opens the create dialog', () => {
+  render(<BranchMenu />)
+
+  const createRow = screen.getByText('branch.newBranch').closest('button')!
+  expect(createRow.dataset.active).toBe('true')
+  fireEvent.click(createRow)
+  // The dialog state is not directly observable through the mocked GitDialogs; the row must stay
+  // interactive instead of checking out, and the picker stays open either way.
+  expect(checkoutBranch).not.toHaveBeenCalled()
+  expect(uiState.closeBranchMenu).not.toHaveBeenCalled()
+})
+
+it('keeps arrow navigation on the branch rows after the pinned create row', () => {
+  gitState.branches['/repo'] = {
+    current: 'main', detached: false,
+    branches: [
+      { name: 'main', kind: 'local', current: true, upstream: '', sha: 'a', time: 1, subject: 'Initial' },
+      { name: 'feature', kind: 'local', current: false, upstream: '', sha: 'b', time: 2, subject: 'Feature' },
+    ],
+  }
+  render(<BranchMenu />)
+
+  // The pinned create row owns index 0; the current branch (main) is index 1, feature is index 2
+  fireEvent.keyDown(window, { key: 'ArrowDown' })
+  fireEvent.keyDown(window, { key: 'ArrowDown' })
+  const featureRow = screen.getByText('feature').closest('button')!
+  expect(featureRow.dataset.active).toBe('true')
+  fireEvent.keyDown(window, { key: 'Enter' })
+  expect(checkoutBranch).toHaveBeenCalledWith('/repo', 'feature', 'local')
+})

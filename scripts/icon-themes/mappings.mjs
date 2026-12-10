@@ -38,6 +38,19 @@ export const NAME_WHITELIST = [
   'license', 'license.md', 'readme.md', 'readme', 'changelog.md', 'contributing.md',
   'rust-toolchain', 'rust-toolchain.toml', '.babelrc', '.browserslistrc', 'jest.config.js',
   'vitest.config.ts', 'playwright.config.ts', 'webpack.config.js', 'rollup.config.js',
+  // Modern tooling configs Cursor's Material theme marks specially
+  '.umirc.ts', 'agents.md', '.cursorrules', 'next.config.js', 'next.config.mjs', 'next.config.ts',
+  'nuxt.config.ts', 'svelte.config.js', 'astro.config.mjs', 'drizzle.config.ts', 'wrangler.toml',
+  'vite.config.mts', 'uno.config.ts', 'biome.json', 'biome.jsonc', 'deno.json', 'deno.lock',
+  'eslint.config.js', 'eslint.config.mjs', 'tailwind.config.mjs', 'vitest.config.mts',
+  'tsconfig.build.json', 'metro.config.js', 'capacitor.config.ts', 'tauri.conf.json',
+  'compose.yml', 'compose.yaml', '.env.development', '.env.production', '.env.test',
+  'vercel.json', 'netlify.toml', 'firebase.json', 'pnpm-workspace.yaml',
+  'nx.json', 'turbo.json', 'justfile', 'angular.json', '.eslintrc.cjs',
+  '.eslintrc.yaml', '.eslintrc.yml', 'stylelint.config.js', '.stylelintrc.json',
+  'commitlint.config.js', 'renovate.json', 'dependabot.yml', 'cypress.config.ts',
+  'jest.config.ts', 'karma.conf.js', 'gulpfile.js', 'code_of_conduct.md', 'security.md',
+  'contributing',
 ]
 
 export const FOLDER_WHITELIST = [
@@ -47,6 +60,20 @@ export const FOLDER_WHITELIST = [
   'styles', 'css', 'js', 'ts', 'views', 'models', 'controllers', 'routes', 'migrations',
   'scripts', 'bin', 'temp', 'coverage', 'logs', 'package', 'android', 'ios', 'linux',
   'windows', 'macos', 'docker', 'kubernetes', 'terraform', 'git', 'database', 'types', 'icons',
+  // Wider workspace coverage (matches what Cursor's Material theme colors in real projects)
+  'apps', 'packages', 'plugins', 'modules', 'libs', 'util', 'tools', 'tooling', 'dev', 'vendor',
+  'target', 'examples', 'example', 'demo', 'playground', 'tasks', 'stories', 'storybook',
+  'web', 'blog', 'content', 'data', 'db', 'sql', 'resources',
+  'themes', 'containers', 'layouts', 'router', 'stores', 'context', 'contexts', 'providers',
+  'ui', 'widgets', 'typings', 'interfaces', 'schemas', 'validators', 'resolvers',
+  'events', 'auth', 'cache', 'ci', 'debug', 'graphql', 'mail', 'mobile', 'queue', 'report',
+  'rules', 'security', 'serverless', 'templates', 'testing', 'tokens', 'video', 'voice',
+  'shared', 'common', 'core', 'features', 'commands', 'infra', 'infrastructure',
+  'locales', 'i18n', 'translations', 'lang', 'middleware', 'composables', 'directives',
+  'constants', 'helpers', 'mocks', 'fixtures', 'e2e', 'integration', 'benchmark', 'benchmarks',
+  'services',
+  // AI tooling dot-directories (Cursor colors these specially)
+  '.agents', '.claude', '.codegraph', '.codex', '.cursor', '.git',
 ]
 
 export const EXT_CATEGORY = {
@@ -149,6 +176,25 @@ export const NAME_CATEGORY = {
   'playwright.config.ts': 'config',
   'webpack.config.js': 'config',
   'rollup.config.js': 'config',
+  // Modern tooling configs (same buckets the original entries use)
+  '.umirc.ts': 'config', 'agents.md': 'markdown', '.cursorrules': 'config',
+  'next.config.js': 'build', 'next.config.mjs': 'build', 'next.config.ts': 'build',
+  'nuxt.config.ts': 'build', 'svelte.config.js': 'build', 'astro.config.mjs': 'build',
+  'drizzle.config.ts': 'config', 'wrangler.toml': 'config', 'vite.config.mts': 'config',
+  'uno.config.ts': 'config', 'biome.json': 'config', 'biome.jsonc': 'config',
+  'deno.json': 'config', 'deno.lock': 'lock', 'eslint.config.js': 'config',
+  'eslint.config.mjs': 'config', 'tailwind.config.mjs': 'config', 'vitest.config.mts': 'config',
+  'tsconfig.build.json': 'config', 'metro.config.js': 'build', 'capacitor.config.ts': 'config',
+  'tauri.conf.json': 'config', 'compose.yml': 'build', 'compose.yaml': 'build',
+  '.env.development': 'config', '.env.production': 'config', '.env.test': 'config',
+  'vercel.json': 'config', 'netlify.toml': 'config', 'firebase.json': 'config',
+  'pnpm-workspace.yaml': 'config', 'nx.json': 'config',
+  'turbo.json': 'config', 'justfile': 'build', 'angular.json': 'config',
+  '.eslintrc.cjs': 'config', '.eslintrc.yaml': 'config', '.eslintrc.yml': 'config',
+  'stylelint.config.js': 'config', '.stylelintrc.json': 'config', 'commitlint.config.js': 'config',
+  'renovate.json': 'config', 'dependabot.yml': 'config', 'cypress.config.ts': 'config',
+  'jest.config.ts': 'config', 'karma.conf.js': 'config', 'gulpfile.js': 'build',
+  'code_of_conduct.md': 'markdown', 'security.md': 'markdown', 'contributing': 'markdown',
 }
 
 export const FOLDER_CATEGORY = {
@@ -172,6 +218,29 @@ export const FOLDER_CATEGORY = {
   android: 'android', ios: 'ios', linux: 'linux', windows: 'windows', macos: 'macos',
   docker: 'docker', kubernetes: 'kubernetes', terraform: 'terraform',
   git: 'git', database: 'database', types: 'types',
+  // Wider workspace coverage: every entry maps onto a bucket the fallback themes already draw
+  apps: 'app', packages: 'package', plugins: 'package', modules: 'src', libs: 'lib',
+  util: 'utils', tools: 'scripts', tooling: 'scripts', dev: 'scripts', vendor: 'lib',
+  target: 'dist', examples: 'docs', example: 'docs', demo: 'docs', playground: 'docs',
+  tasks: 'scripts', stories: 'docs', storybook: 'docs', web: 'app', blog: 'docs',
+  content: 'docs', data: 'database', db: 'database',
+  sql: 'database', resources: 'assets', themes: 'styles',
+  containers: 'components', layouts: 'components', router: 'routes', stores: 'store',
+  context: 'store', contexts: 'store', providers: 'components', ui: 'components',
+  widgets: 'components', typings: 'types', interfaces: 'types',
+  schemas: 'types', validators: 'types', resolvers: 'api', events: 'api',
+  auth: 'config', cache: 'temp', ci: 'config', debug: 'config',
+  graphql: 'api', mail: 'app', mobile: 'app',
+  queue: 'server', report: 'docs', rules: 'config', security: 'config',
+  serverless: 'server', templates: 'assets', testing: 'test', tokens: 'styles',
+  video: 'assets', voice: 'assets', shared: 'utils', common: 'utils', core: 'lib',
+  features: 'views', commands: 'scripts', infra: 'config',
+  infrastructure: 'config', locales: 'config', i18n: 'config', translations: 'config',
+  lang: 'config', middleware: 'server', composables: 'hooks', directives: 'components',
+  constants: 'config', helpers: 'utils', mocks: 'test', fixtures: 'test', e2e: 'test',
+  integration: 'test', benchmark: 'test', benchmarks: 'test', services: 'api',
+  '.agents': 'config', '.claude': 'config', '.codegraph': 'config', '.codex': 'config',
+  '.cursor': 'config', '.git': 'git',
 }
 
 /**

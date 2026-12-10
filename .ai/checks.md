@@ -66,7 +66,7 @@ keywords:
 | `pnpm i18n:scan` | CJK UI literals outside allowlists |
 | `pnpm check:workflows` | Non-ASCII after shell variable expansion |
 | `pnpm test:frontend` | Frontend behavior; area tests define coverage |
-| `node scripts/build-file-icons.mjs` | Icon-set mappings, defaults and the 650KB sprite budget |
+| `node scripts/build-file-icons.mjs` | Icon-set mappings, defaults and the 730KB sprite budget |
 | `pnpm typecheck` | Types, missing runtime imports/hooks and complete locale records |
 | `pnpm check:rust` | Rust types/borrows without linking |
 | `pnpm docs:route` | Exact path matches, --explain reasons and --query candidates |

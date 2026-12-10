@@ -2,12 +2,20 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 
-const { state, pull, languages } = vi.hoisted(() => ({
+const { state, sync, languages } = vi.hoisted(() => ({
   state: {
     git: {
       statuses: {
-        '/repo': { isRepo: true, branch: 'main', ahead: 0, behind: 0, operation: null },
-      },
+        '/repo': {
+          isRepo: true, branch: 'main', ahead: 0, behind: 0, operation: null,
+        },
+      } as Record<string, {
+        isRepo: boolean; branch: string; ahead: number; behind: number; operation: null;
+        conflicts?: Array<{ path: string }>;
+        changes?: Array<{ path: string }>;
+        staged?: Array<{ path: string }>;
+        untracked?: Array<{ path: string }>;
+      }>,
       busy: null as string | null,
     },
     tabs: {
@@ -32,14 +40,14 @@ const { state, pull, languages } = vi.hoisted(() => ({
       activeRootId: '/repo',
     },
   },
-  pull: vi.fn(),
+  sync: vi.fn(),
   languages: { languageLabel: vi.fn(() => 'Text') },
 }))
 
 vi.mock('../store/git', () => ({
   useGit: Object.assign(
     (select: (value: typeof state.git) => unknown) => select(state.git),
-    { getState: () => ({ pull }) },
+    { getState: () => ({ sync }) },
   ),
 }))
 vi.mock('../store/tabs', () => ({
@@ -73,12 +81,12 @@ vi.mock('../lib/formatters', () => ({
   toolVersionLabel: vi.fn(),
 }))
 vi.mock('../lib/prettier', () => ({ BUNDLED_PRETTIER_VERSION: '0.0.0' }))
-vi.mock('../lib/actions', () => ({ fetchRemote: vi.fn(), openSettings: vi.fn() }))
+vi.mock('../lib/actions', () => ({ openSettings: vi.fn() }))
 vi.mock('../editor/languages', () => languages)
 vi.mock('../theme/palettes', () => ({ themeLabel: () => 'Theme' }))
 vi.mock('../i18n', () => ({ useT: () => (key: string) => key }))
 vi.mock('./GoLive', () => ({ GoLive: () => null }))
-vi.mock('./Icon', () => ({ Icon: ({ name }: { name: string }) => <span data-icon={name} /> }))
+vi.mock('./Icon', () => ({ Icon: ({ name, className }: { name: string; className?: string }) => <span data-icon={name} className={className} /> }))
 
 import { StatusBar } from './StatusBar'
 
@@ -86,28 +94,62 @@ beforeEach(() => {
   state.settings.favoriteFilesVisible = true
   state.tabs.tabs = []
   state.tabs.activeId = null
+  state.git.busy = null
+  state.git.statuses['/repo'] = { isRepo: true, branch: 'main', ahead: 0, behind: 0, operation: null, conflicts: [] }
 })
 afterEach(() => {
   cleanup()
   vi.clearAllMocks()
 })
 
-it('keeps branch controls available with Source Control hidden and pulls the active repository', () => {
+it('keeps branch controls available with Source Control hidden and syncs the active repository', () => {
   const { container } = render(<StatusBar />)
 
   expect(container.querySelector('[data-tip="status.switchBranchTip"]')).toBeTruthy()
   expect(screen.getByRole('button', { name: 'favorites.openTip' })).toBeTruthy()
-  fireEvent.click(screen.getByRole('button', { name: 'status.pullTip' }))
+  fireEvent.click(screen.getByRole('button', { name: 'status.syncTip' }))
 
-  expect(pull).toHaveBeenCalledExactlyOnceWith('/repo')
+  expect(sync).toHaveBeenCalledExactlyOnceWith('/repo')
 })
 
-it('draws Pull as a borderless down arrow and keeps the same action', () => {
+it('draws Sync as a borderless circular-arrows icon and drops the separate pull and fetch buttons', () => {
   const { container } = render(<StatusBar />)
-  const pull = screen.getByRole('button', { name: 'status.pullTip' })
-  expect(pull.querySelector('[data-icon="arrow-down"]')).toBeTruthy()
-  expect(container.querySelector('[data-icon="download"]')).toBeNull()
+  const syncButton = screen.getByRole('button', { name: 'status.syncTip' })
+  expect(syncButton.querySelector('[data-icon="sync"]')).toBeTruthy()
+  expect(container.querySelector('[data-icon="arrow-down"]')).toBeNull()
+  expect(container.querySelector('[data-icon="refresh"]')).toBeNull()
   expect(container.querySelector('[data-icon="git-pull"]')).toBeNull()
+})
+
+it('hides the pulls-then-pushes label while the branch sits level with upstream', () => {
+  render(<StatusBar />)
+  expect(screen.getByRole('button', { name: 'status.syncTip' }).textContent).toBe('')
+})
+
+it('labels Sync with pulls then pushes and a direction arrow on each count', () => {
+  state.git.statuses['/repo'] = { isRepo: true, branch: 'main', ahead: 2, behind: 1, operation: null, conflicts: [] }
+  render(<StatusBar />)
+  expect(screen.getByRole('button', { name: 'status.syncTip' }).textContent).toBe('1↓ 2↑')
+})
+
+it('spells out the zero on the side that has nothing to move', () => {
+  state.git.statuses['/repo'] = { isRepo: true, branch: 'main', ahead: 2, behind: 0, operation: null, conflicts: [] }
+  render(<StatusBar />)
+  expect(screen.getByRole('button', { name: 'status.syncTip' }).textContent).toBe('0↓ 2↑')
+})
+
+it('hides the direction label behind a conflict', () => {
+  state.git.statuses['/repo'] = { isRepo: true, branch: 'main', ahead: 2, behind: 0, operation: null, conflicts: [{ path: 'a.ts' }] }
+  render(<StatusBar />)
+  expect(screen.getByRole('button', { name: 'status.syncConflictTip' }).textContent).not.toContain('↓')
+})
+
+it('spins the sync glyph itself while a sync is running', () => {
+  state.git.busy = 'pull'
+  render(<StatusBar />)
+  const glyph = screen.getByRole('button', { name: 'status.syncTip' }).querySelector('[data-icon]')
+  expect(glyph?.getAttribute('data-icon')).toBe('sync')
+  expect(glyph?.className).toContain('animate-spin')
 })
 
 it('omits the language cell when there is no file type to report', () => {

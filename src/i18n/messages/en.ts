@@ -322,6 +322,8 @@ export const en = {
   'status.checkingOut': 'Switching…',
   'status.fetchTip': 'Fetch remote branches',
   'status.pullTip': 'Pull current branch',
+  'status.syncTip': "Sync changes",
+  'status.syncConflictTip': "Conflicts or an in-progress operation must be resolved before syncing",
   'status.unsaved': '{count} unsaved',
   'status.cursor': 'Ln {line}, Col {col}',
   'status.crlfTip': 'CRLF line endings',
@@ -947,6 +949,8 @@ export const en = {
   'branch.createTip': 'Create branch {name} from the current commit and switch to it',
   'branch.fromHead': 'from the current commit',
   'branch.truncated': 'Showing the first {count}; keep typing to narrow it down',
+  'branch.newBranch': "Create new branch",
+  'branch.newBranchTip': "Create a branch from the current commit and switch to it",
   // ---------------------------------------------------------------- Commit hover card / clipboard
   'copy.clipboardUnavailable': 'Clipboard is not available',
   'copy.copied': 'Copied {label}',

@@ -9,7 +9,7 @@ import { useGit } from '../store/git'
 import { useSettings } from '../store/settings'
 import { useUi } from '../store/ui'
 import { useWorkspace } from '../store/workspace'
-import { fetchRemote, openSettings } from '../lib/actions'
+import { openSettings } from '../lib/actions'
 import { GoLive } from './GoLive'
 import { Icon } from './Icon'
 import { languageLabel } from '../editor/languages'
@@ -114,6 +114,12 @@ export function StatusBar() {
   const activeRoot = roots.find((r) => r.id === activeRootId) ?? roots[0] ?? null
   const status = activeRoot ? statuses[activeRoot.id] : undefined
   const gitActionDisabled = busy !== null || Boolean(status?.operation)
+  // Sync button (Cursor-style): any network git op spins the icon; conflicts or an in-progress
+  // merge turn it warning-colored and hide the ahead/behind hint
+  const syncing = busy === 'pull' || busy === 'push' || busy === 'fetch'
+  const conflictCount = status?.conflicts?.length ?? 0
+  const syncAttention = conflictCount > 0 || Boolean(status?.operation)
+  const syncTip = syncAttention ? t('status.syncConflictTip') : t('status.syncTip')
   // Welcome, chat, Git Graph and an empty window have no file type to report.
   const languageText = !active ||
     active.kind === 'welcome' ||
@@ -158,51 +164,45 @@ export function StatusBar() {
       ) : null}
 
       {status?.isRepo && activeRoot ? (
-        <div className="-ml-[9px] flex items-center gap-0.5">
+        <div className="-ml-[9px] flex items-center gap-1">
           <button
             onClick={() => openBranchMenu({ root: activeRoot.id })}
             className="flex items-center gap-1 rounded-[var(--r-row)] px-1.5 py-0.5 transition-colors duration-fast hover:bg-hover hover:text-fg"
             data-tip={t('status.switchBranchTip')}
           >
-            <Icon name="git" size={12} />
+            <Icon name="git" size={14} />
             <span className="max-w-[130px] truncate">
               {busy === 'checkout' ? t('status.checkingOut') : status.branch}
             </span>
-            {busy !== 'checkout' && (status.ahead > 0 || status.behind > 0) ? (
-              <span className="text-2xs text-warning">
-                {status.ahead > 0 ? `↑${status.ahead}` : ''}
-                {status.behind > 0 ? `↓${status.behind}` : ''}
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              if (gitActionDisabled) return
+              void useGit.getState().sync(activeRoot.id)
+            }}
+            aria-disabled={gitActionDisabled}
+            aria-label={syncTip}
+            data-tip={syncTip}
+            className="flex h-[22px] items-center justify-center gap-1 rounded-[var(--r-row)] px-1 text-muted transition-colors duration-fast hover:bg-hover hover:text-fg aria-disabled:cursor-not-allowed aria-disabled:opacity-40 aria-disabled:hover:bg-transparent aria-disabled:hover:text-muted"
+          >
+            {/* The sync glyph spins in place (Cursor's sync~spin): its two arrowheads keep the turn readable */}
+            <Icon
+              name="sync"
+              size={14}
+              className={`${syncing ? 'animate-spin' : ''} ${syncAttention ? 'text-warning' : ''}`}
+            />
+            {!syncAttention && (status.ahead > 0 || status.behind > 0) ? (
+              // Cursor's sync label: pulls first, then pushes, both counts spelled out with their
+              // direction arrows ("0↓ 2↑"). Hidden entirely while the branch sits level with upstream —
+              // "0↓ 0↑" would only be noise.
+              <span className="text-2xs tabular-nums">
+                {status.behind}↓ {status.ahead}↑
               </span>
             ) : null}
           </button>
-          <button
-            type="button"
-            onClick={() => {
-              if (gitActionDisabled) return
-              void useGit.getState().pull(activeRoot.id)
-            }}
-            aria-disabled={gitActionDisabled}
-            aria-label={t('status.pullTip')}
-            data-tip={t('status.pullTip')}
-            className="flex h-[20px] w-[20px] items-center justify-center rounded-[var(--r-row)] text-muted transition-colors duration-fast hover:bg-hover hover:text-fg aria-disabled:cursor-not-allowed aria-disabled:opacity-40 aria-disabled:hover:bg-transparent aria-disabled:hover:text-muted"
-          >
-            <Icon name={busy === 'pull' ? 'spinner' : 'arrow-down'} size={12} className={busy === 'pull' ? 'animate-spin' : ''} />
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              if (gitActionDisabled) return
-              void fetchRemote(activeRoot.id)
-            }}
-            aria-disabled={gitActionDisabled}
-            aria-label={t('status.fetchTip')}
-            data-tip={t('status.fetchTip')}
-            className="flex h-[20px] w-[20px] items-center justify-center rounded-[var(--r-row)] text-muted transition-colors duration-fast hover:bg-hover hover:text-fg aria-disabled:cursor-not-allowed aria-disabled:opacity-40 aria-disabled:hover:bg-transparent aria-disabled:hover:text-muted"
-          >
-            <Icon name={busy === 'fetch' ? 'spinner' : 'refresh'} size={12} className={busy === 'fetch' ? 'animate-spin' : ''} />
-          </button>
           <button onClick={() => useTabs.getState().openGitGraph(activeRoot.id)} aria-label={t('git.graph.title')} data-tip={t('git.graph.title')}
-            className="flex h-[20px] w-[20px] items-center justify-center rounded-[var(--r-row)] text-muted transition-colors duration-fast hover:bg-hover hover:text-fg"><Icon name="git-graph" size={12} /></button>
+            className="flex h-[22px] w-[22px] items-center justify-center rounded-[var(--r-row)] text-muted transition-colors duration-fast hover:bg-hover hover:text-fg"><Icon name="git-graph" size={14} /></button>
         </div>
       ) : null}
 

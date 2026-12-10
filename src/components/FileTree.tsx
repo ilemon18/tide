@@ -906,7 +906,7 @@ export function FileTree() {
           markScrolling()
           syncScrollTop(top)
         }}
-        className="tree-pane min-h-0 flex-1 overflow-x-auto overflow-y-auto outline-none"
+        className="tree-pane sidebar-scroll min-h-0 flex-1 overflow-x-auto overflow-y-auto outline-none"
       >
         <div style={{ height: rows.length * ROW_H, position: 'relative' }}>
           {visible.map((row, i) => {
@@ -1027,7 +1027,9 @@ export function FileTree() {
                 )}
 
                 {row.kind === 'node' ? (
-                  <FileIcon name={baseName} isDir={row.isDir} isOpen={isOpen} size={16} />
+                  // Directory rows pass the full rel: folder chains (".agents/skills") resolve their
+                  // icon per segment, so a compacted chain keeps the icon of its top-most directory
+                  <FileIcon name={row.isDir ? row.rel : baseName} isDir={row.isDir} isOpen={isOpen} size={16} />
                 ) : null}
 
                 {renaming && row.kind === 'node' && renaming.root === row.root && renaming.rel === row.rel ? (

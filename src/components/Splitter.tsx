@@ -5,8 +5,8 @@ type Props = {
   direction: 'v' | 'h'
   onDrag: (delta: number) => void
   onCommit?: () => void
-  /** 'editor' draws a hairline along the boundary (editor split); omitted keeps the invisible handle */
-  tone?: 'editor'
+  /** 'editor' / 'boundary' draw a hairline along the split; 'boundary' is the Cursor-style sidebar edge */
+  tone?: 'editor' | 'boundary'
 }
 
 /** Minimal splitter: reports incremental deltas and lets the caller clamp; deltas merge per frame so a move doesn't re-render the whole tree. */

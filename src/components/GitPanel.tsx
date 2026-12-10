@@ -1110,7 +1110,7 @@ export function GitPanel() {
   return (
     <GitScrollContext.Provider value={scrollValue}>
       <div className="flex h-full min-h-0 flex-col">
-        <div ref={scrollerRef} className="min-h-0 flex-1 overflow-y-auto">
+        <div ref={scrollerRef} className="sidebar-scroll min-h-0 flex-1 overflow-y-auto">
           <div ref={contentRef}>
             {gitRoots.map((root) => (
               <RepoSection key={root.id} root={root} />
