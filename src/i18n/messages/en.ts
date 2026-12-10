@@ -699,6 +699,7 @@ export const en = {
   'tabs.newTextFile': 'New blank file',
   'tabs.openFile': 'Open file…',
   'tabs.saveAndFormat': 'Save and Format',
+  'tabs.saveWithoutFormatting': 'Save without formatting',
   'tabs.close': 'Close',
   'tabs.closeOthers': 'Close others',
   'tabs.closeLeft': 'Close to the left',

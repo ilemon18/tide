@@ -819,6 +819,10 @@ export function EditorHost({ groupId }: { groupId: TabGroupId }) {
               setEditorMenu(null)
               void useTabs.getState().save(activeTab.id)
             }}
+            onSaveWithoutFormatting={() => {
+              setEditorMenu(null)
+              void useTabs.getState().save(activeTab.id, { skipFormatting: true })
+            }}
             onSaveAndFormat={() => {
               setEditorMenu(null)
               void useTabs.getState().saveAndFormat(activeTab.id)

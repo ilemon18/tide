@@ -657,6 +657,7 @@ export const zhTW: Messages = {
   'tabs.newTextFile': '新增空白檔案',
   'tabs.openFile': '開啟檔案…',
   'tabs.saveAndFormat': '儲存並格式化',
+  'tabs.saveWithoutFormatting': '儲存且不執行任何格式化',
   'tabs.close': '關閉',
   'tabs.closeOthers': '關閉其他',
   'tabs.closeLeft': '關閉左側',

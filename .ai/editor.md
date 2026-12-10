@@ -58,8 +58,9 @@ excludes it.
   tab. Quick Open suppresses the ordinary tree reveal and owns one centred reveal instead.
 - File commands reject final-component symlinks for Quick Open, Agent mentions and Markdown images; containment
   runs before the symlink error.
-- Save restores `eol`, clears dirty only on success and uses project tab size for fallback. Untitled Save As
-  uses a project root; external files use an exact file grant.
+- Save restores `eol`, clears dirty only on success and uses project tab size for fallback. The explicit
+  “save without formatting” action skips both format-on-save and save-time whitespace/final-newline tidying.
+  Untitled Save As uses a project root; external files use an exact file grant.
 - A dirty file or diff whose disk baseline changed becomes `diskChanged`, pauses auto-save and requires
   explicit overwrite confirmation. Reload from disk clears it; a diff reloads from current disk state.
 - External tabs skip tree/root switching, blame, conflicts, import links and search but keep editing,
@@ -87,10 +88,11 @@ excludes it.
   results reject stale rows. Project files only; dirty rows inherit none. Alt events pass through.
 - Cmd/Ctrl-click resolves imports and identifier chains with bounded cached scanning. Theme, font, blame and
   wrap use Compartments; rebuilding a Compartment discards undo.
-- Editor and file-tab context menus target the selected file tab for favorite toggles, save and save-and-format.
-  The editor menu also provides clipboard edits, path copies, reveal, format and references. Preserve a selection
-  when the click lands inside it; otherwise move the caret. Clipboard edits go through the mounted view so dirty
-  state, mirrors and undo stay connected. External file grants cannot copy a relative path.
+- Editor and file-tab context menus target the selected file tab for favorite toggles, regular save, save without
+  formatting and save-and-format. The editor menu also provides clipboard edits, path copies, reveal, format and
+  references. Preserve a selection when the click lands inside it; otherwise move the caret. Clipboard edits go
+  through the mounted view so dirty state, mirrors and undo stay connected. External file grants cannot copy a
+  relative path.
 - Cmd+F never seeds from selection; confirmed jumps center the match. Rainbow brackets color grammar pairs in
   full-tier states with bounded viewport work and a Compartment toggle. Git worktree locks use
   `gitEditCompartment`, reapplied after swaps and released on failure.

@@ -658,6 +658,7 @@ export const zhCN: Messages = {
   'tabs.newTextFile': '新建空文件',
   'tabs.openFile': '打开文件…',
   'tabs.saveAndFormat': '保存并格式化',
+  'tabs.saveWithoutFormatting': '保存且不执行任何格式化',
   'tabs.close': '关闭',
   'tabs.closeOthers': '关闭其他',
   'tabs.closeLeft': '关闭左侧',

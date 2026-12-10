@@ -494,6 +494,11 @@ export function TabBar({
                 onClick: () => void useTabs.getState().save(menuTab.id),
               },
               {
+                label: t('tabs.saveWithoutFormatting'),
+                disabled: menuTab.readOnly || formatting,
+                onClick: () => void useTabs.getState().save(menuTab.id, { skipFormatting: true }),
+              },
+              {
                 label: t('tabs.saveAndFormat'),
                 disabled: menuTab.readOnly || formatting,
                 onClick: () => void useTabs.getState().saveAndFormat(menuTab.id),

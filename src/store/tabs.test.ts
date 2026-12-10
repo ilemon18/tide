@@ -27,8 +27,14 @@ vi.mock('../editor/scrollMemory', () => ({
 }))
 vi.mock('../editor/conflicts', () => ({ conflictField: {}, looksLikeConflict: () => false }))
 vi.mock('../lib/formatting', () => ({ formatWithSelectedTool: vi.fn() }))
-vi.mock('./settings', () => ({ useSettings: { getState: () => ({ autoSave: false, formatTool: 'auto', formatMode: 'manual' }) } }))
-const { useWorkspaceCalls, confirmUnsaved, confirm, toast, onTabClosed, isChatRunning } = vi.hoisted(() => ({
+const { testSettings, useWorkspaceCalls, confirmUnsaved, confirm, toast, onTabClosed, isChatRunning } = vi.hoisted(() => ({
+  testSettings: {
+    autoSave: false,
+    formatTool: 'auto',
+    formatMode: 'manual',
+    trimTrailingWhitespace: false,
+    insertFinalNewline: false,
+  },
   useWorkspaceCalls: { setActiveRoot: vi.fn(), requestTreeReveal: vi.fn(), roots: [] as { id: string; isGitRepo: boolean }[] },
   confirmUnsaved: vi.fn(),
   confirm: vi.fn(),
@@ -36,6 +42,7 @@ const { useWorkspaceCalls, confirmUnsaved, confirm, toast, onTabClosed, isChatRu
   onTabClosed: vi.fn(),
   isChatRunning: vi.fn<(id: string) => boolean>(() => false),
 }))
+vi.mock('./settings', () => ({ useSettings: { getState: () => testSettings } }))
 vi.mock('./workspace', () => ({
   useWorkspace: {
     getState: () => ({
@@ -93,6 +100,13 @@ beforeEach(() => {
   vi.mocked(api.writeFile).mockReset()
   vi.mocked(getEditorState).mockReset()
   vi.mocked(createFileState).mockReset()
+  Object.assign(testSettings, {
+    autoSave: false,
+    formatTool: 'auto',
+    formatMode: 'manual',
+    trimTrailingWhitespace: false,
+    insertFinalNewline: false,
+  })
   useWorkspaceCalls.roots = []
   isChatRunning.mockReset().mockReturnValue(false)
   confirmUnsaved.mockResolvedValue('discard')
@@ -612,6 +626,21 @@ it('confirms before a manual save overwrites an externally changed file', async 
   expect(confirm).toHaveBeenCalledWith(expect.objectContaining({ danger: true }))
   expect(api.writeFile).toHaveBeenCalledWith('/repo', 'dirty.ts', 'new')
   expect(useTabs.getState().tabs[0]).toMatchObject({ mtime: 20, size: 5, diskChanged: false })
+})
+
+it('saves the buffer verbatim when asked to skip all formatting', async () => {
+  const content = 'const value = 1;  '
+  const dirty: Tab = { ...tab('dirty'), rel: 'dirty.ts', dirty: true, mtime: 10, size: content.length }
+  useTabs.setState({ tabs: [dirty], groups: [{ id: 'primary', order: ['dirty'], activeId: 'dirty' }], activeId: 'dirty', activeGroupId: 'primary' })
+  Object.assign(testSettings, { formatMode: 'onSave', trimTrailingWhitespace: true, insertFinalNewline: true })
+  vi.mocked(api.statFile).mockResolvedValue({ mtime: 10, size: content.length })
+  vi.mocked(api.writeFile).mockResolvedValue({ size: content.length, mtime: 11 })
+  vi.mocked(getEditorState).mockReturnValue(editorDoc(content))
+
+  expect(await useTabs.getState().save('dirty', { skipFormatting: true })).toBe(true)
+
+  expect(formatWithSelectedTool).not.toHaveBeenCalled()
+  expect(api.writeFile).toHaveBeenCalledWith('/repo', 'dirty.ts', content)
 })
 
 it('keeps the saved disk metadata while typing continues during the write', async () => {

@@ -668,6 +668,7 @@ export const ko: Messages = {
   'tabs.newTextFile': '새 빈 파일',
   'tabs.openFile': '파일 열기…',
   'tabs.saveAndFormat': '저장 및 서식 지정',
+  'tabs.saveWithoutFormatting': '서식 지정 없이 저장',
   'tabs.close': '닫기',
   'tabs.closeOthers': '다른 탭 닫기',
   'tabs.closeLeft': '왼쪽 탭 닫기',

@@ -677,6 +677,7 @@ export const es: Messages = {
   'tabs.newTextFile': 'Nuevo archivo vacío',
   'tabs.openFile': 'Abrir archivo…',
   'tabs.saveAndFormat': 'Guardar y formatear',
+  'tabs.saveWithoutFormatting': 'Guardar sin formatear',
   'tabs.close': 'Cerrar',
   'tabs.closeOthers': 'Cerrar las demás',
   'tabs.closeLeft': 'Cerrar a la izquierda',

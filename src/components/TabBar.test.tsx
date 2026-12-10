@@ -183,10 +183,12 @@ it('adds file favorite and save actions to a file tab context menu', () => {
   const items = contextMenu.current!.items
   items.find(entry => entry.label === 'favorites.addCurrent')?.onClick?.()
   items.find(entry => entry.label === 'common.save')?.onClick?.()
+  items.find(entry => entry.label === 'tabs.saveWithoutFormatting')?.onClick?.()
   items.find(entry => entry.label === 'tabs.saveAndFormat')?.onClick?.()
 
   expect(workspace.addFavoriteFiles).toHaveBeenCalledWith(['/repo/example.ts'])
   expect(useTabs.getState().save).toHaveBeenCalledWith('example')
+  expect(useTabs.getState().save).toHaveBeenCalledWith('example', { skipFormatting: true })
   expect(useTabs.getState().saveAndFormat).toHaveBeenCalledWith('example')
 })
 

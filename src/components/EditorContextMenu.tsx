@@ -17,6 +17,7 @@ type Props = {
   isFavorite: boolean
   onToggleFavorite: () => void
   onSave: () => void
+  onSaveWithoutFormatting: () => void
   onSaveAndFormat: () => void
   onFormat: () => void
   onFindReferences: () => void
@@ -32,7 +33,7 @@ type Props = {
 /** Editor actions and file operations for the active text tab. */
 export function EditorContextMenu({
   x, y, tab, editingDisabled, formatting, symbol, hasSelection, canFavorite, isFavorite,
-  onToggleFavorite, onSave, onSaveAndFormat, onFormat, onFindReferences,
+  onToggleFavorite, onSave, onSaveWithoutFormatting, onSaveAndFormat, onFormat, onFindReferences,
   onCopy, onCut, onPaste, onCopyRelativePath, onCopyAbsolutePath, onRevealInFolder, onClose,
 }: Props) {
   const t = useT()
@@ -50,6 +51,13 @@ export function EditorContextMenu({
         { type: 'separator' },
         ...(canFavorite ? [{ label: t(isFavorite ? 'favorites.remove' : 'favorites.addCurrent'), onClick: onToggleFavorite }] : []),
         { label: t('common.save'), disabled: formatting || editingDisabled, onClick: onSave },
+        ...(tab.kind === 'file'
+          ? [{
+              label: t('tabs.saveWithoutFormatting'),
+              disabled: formatting || editingDisabled,
+              onClick: onSaveWithoutFormatting,
+            }]
+          : []),
         ...(tab.kind === 'file' ? [{ label: t('tabs.saveAndFormat'), disabled: disabled || tab.readOnly, onClick: onSaveAndFormat }] : []),
         { type: 'separator' },
         { label: t('explorer.copyRelativePath'), disabled: tab.external || !tab.rel, onClick: onCopyRelativePath },

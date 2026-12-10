@@ -667,6 +667,7 @@ export const ja: Messages = {
   'tabs.newTextFile': '新しい空のファイル',
   'tabs.openFile': 'ファイルを開く…',
   'tabs.saveAndFormat': '保存してフォーマット',
+  'tabs.saveWithoutFormatting': '書式設定せずに保存',
   'tabs.close': '閉じる',
   'tabs.closeOthers': '他のタブを閉じる',
   'tabs.closeLeft': '左側のタブを閉じる',

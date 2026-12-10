@@ -42,6 +42,7 @@ function renderMenu(overrides: Partial<ComponentProps<typeof EditorContextMenu>>
       isFavorite={false}
       onToggleFavorite={vi.fn()}
       onSave={vi.fn()}
+      onSaveWithoutFormatting={vi.fn()}
       onSaveAndFormat={vi.fn()}
       onFormat={vi.fn()}
       onFindReferences={vi.fn()}
@@ -75,15 +76,18 @@ it('disables formatting for a read-only editor', () => {
 it('offers favorite toggle, save, and save-and-format actions for an opened file', () => {
   const onToggleFavorite = vi.fn()
   const onSave = vi.fn()
+  const onSaveWithoutFormatting = vi.fn()
   const onSaveAndFormat = vi.fn()
-  renderMenu({ canFavorite: true, isFavorite: true, onToggleFavorite, onSave, onSaveAndFormat })
+  renderMenu({ canFavorite: true, isFavorite: true, onToggleFavorite, onSave, onSaveWithoutFormatting, onSaveAndFormat })
 
   fireEvent.click(screen.getByRole('button', { name: /Remove from favorites/ }))
   fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Save without formatting' }))
   fireEvent.click(screen.getByRole('button', { name: 'Save and Format' }))
 
   expect(onToggleFavorite).toHaveBeenCalledOnce()
   expect(onSave).toHaveBeenCalledOnce()
+  expect(onSaveWithoutFormatting).toHaveBeenCalledOnce()
   expect(onSaveAndFormat).toHaveBeenCalledOnce()
 })
 

@@ -452,8 +452,8 @@ type TabsStore = {
   /** The buffer went back to the text on disk (undo): drop the dot and the queued auto-save */
   markClean: (id: string) => void
   markCursor: (id: string, line: number, col: number) => void
-  /** quiet = auto-save: skip git blame (a commit query every 800ms burns CPU and fills the cache) */
-  save: (id: string, opts?: { quiet?: boolean }) => Promise<boolean>
+  /** quiet = auto-save: skip git blame; skipFormatting also bypasses formatter and save-time text tidying. */
+  save: (id: string, opts?: { quiet?: boolean; skipFormatting?: boolean }) => Promise<boolean>
   saveAll: () => Promise<void>
   saveActive: () => Promise<void>
   saveAndFormat: (id: string) => Promise<boolean>
@@ -2549,7 +2549,12 @@ export const useTabs = create<TabsStore>((set, get) => ({
     // Format on save: only for files with a formatter, not too big, not read-only. The backend picks a tool by
     // extension and pipes text through stdin → stdout; a failure just means unformatted. Manual-only mode
     // never rewrites files here.
-    if (settings.formatMode === 'onSave' && !tab.readOnly && state.doc.length <= FORMAT_MAX_CHARS) {
+    if (
+      !opts?.skipFormatting &&
+      settings.formatMode === 'onSave' &&
+      !tab.readOnly &&
+      state.doc.length <= FORMAT_MAX_CHARS
+    ) {
       try {
         const result = await formatWithSelectedTool(tab.root, tabFileRel(tab), state.doc.toString())
         if (saveCancelled()) return false
@@ -2568,13 +2573,15 @@ export const useTabs = create<TabsStore>((set, get) => ({
     // Tidy before save (optional in settings): edits the buffer itself,
     // else the trimmed whitespace stays in the editor and the next save writes it back
     if (saveCancelled()) return false
-    replaceDocText(
-      id,
-      tidyText((getEditorState(id) ?? state).doc.toString(), {
-        trim: settings.trimTrailingWhitespace,
-        finalNewline: settings.insertFinalNewline,
-      }),
-    )
+    if (!opts?.skipFormatting) {
+      replaceDocText(
+        id,
+        tidyText((getEditorState(id) ?? state).doc.toString(), {
+          trim: settings.trimTrailingWhitespace,
+          finalNewline: settings.insertFinalNewline,
+        }),
+      )
+    }
     // Documents are \n internally: CRLF files must be converted back before writing, else the whole file is rewritten
     const text = (getEditorState(id) ?? state).doc.toString()
     const content = tab.eol === 'crlf' ? text.replace(/\n/g, '\r\n') : text

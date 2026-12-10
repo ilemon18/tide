@@ -88,8 +88,9 @@ contracts, not a test inventory.
 
 - `scripts/ai-docs.test.mjs` and `check-ai-docs.mjs` protect metadata parsing, routing, fixtures, generated
   tables, links, wrapper shape and budgets.
-- Editor and tab context actions target the clicked file; complete quit flushes windows before `RunEvent::Exit`
-  stops child processes. Their owners keep the editor, tab-bar, project-menu and status-bar coverage.
+- Editor and tab context actions target the clicked file, including the save-without-formatting bypass;
+  complete quit flushes windows before `RunEvent::Exit` stops child processes. Their owners keep the editor,
+  tab-bar, project-menu and status-bar coverage.
 - Release guards protect local Git/version state, tag ranges, history preservation, DMG layout and update
   manifests. A passing build does not replace `release-check`.
 - Platform-only contracts include title-bar dragging, WKWebView IME ordering, terminal locale/color reporting,
