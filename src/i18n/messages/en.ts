@@ -1497,6 +1497,7 @@ export const en = {
   "git.graph.search": "Message, SHA, tag, author or email",
   "git.graph.clearSearch": "Clear search",
   "git.graph.locateBranch": "Locate current branch",
+  "git.graph.viewCommit": "View commit in Git Graph",
   "git.graph.backToTop": "Back to top",
   "git.graph.all": "All branches",
   "git.graph.local": "All local branches",

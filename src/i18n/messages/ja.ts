@@ -1446,6 +1446,7 @@ export const ja: Messages = {
   "git.graph.search": "メッセージ、SHA、タグ、作者、メール",
   "git.graph.clearSearch": "検索をクリア",
   "git.graph.locateBranch": "現在のブランチへ移動",
+  "git.graph.viewCommit": "Git Graph でコミットを表示",
   "git.graph.backToTop": "先頭に戻る",
   "git.graph.all": "すべてのブランチ",
   "git.graph.local": "すべてのローカルブランチ",

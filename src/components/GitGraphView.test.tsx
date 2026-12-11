@@ -2,7 +2,7 @@
 import React from 'react'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-const { api, t, viewState, patch, copy, gitState, confirm, branchMutation } = vi.hoisted(() => ({ gitState: { busy: null as string | null, statuses: {} as Record<string, unknown>, revisions: {} as Record<string, number>, historyRevisions: {} as Record<string, number> }, api: { gitGraphPage: vi.fn(), gitCancelRead: vi.fn(), gitGraphDetail: vi.fn(), gitGraphFiles: vi.fn(), gitGraphDiff: vi.fn(), gitDiffFull: vi.fn(), gitRebaseMessage: vi.fn(), gitReturnPreview: vi.fn(), gitResetReturn: vi.fn() }, t: (key: string) => key, viewState: { sidebarVisible: true, activityView: 'explorer', activeRootId: '/repo', gitGraphScope: 'all', gitGraphAscending: false, gitGraphRemote: true, gitGraphTags: true, gitGraphRemoteMode: 'all', gitGraphTagMode: 'all' }, patch: vi.fn(), copy: vi.fn(), confirm: vi.fn(), branchMutation: vi.fn() }))
+const { api, t, viewState, patch, copy, gitState, confirm, branchMutation } = vi.hoisted(() => ({ gitState: { busy: null as string | null, statuses: {} as Record<string, unknown>, branches: {} as Record<string, unknown>, identities: {} as Record<string, unknown>, revisions: {} as Record<string, number>, historyRevisions: {} as Record<string, number>, loadBranches: vi.fn(), loadIdentity: vi.fn() }, api: { gitGraphPage: vi.fn(), gitCancelRead: vi.fn(), gitGraphDetail: vi.fn(), gitGraphFiles: vi.fn(), gitGraphDiff: vi.fn(), gitDiffFull: vi.fn(), gitRebaseMessage: vi.fn(), gitReturnPreview: vi.fn(), gitResetReturn: vi.fn() }, t: (key: string) => key, viewState: { sidebarVisible: true, activityView: 'explorer', activeRootId: '/repo', gitGraphScope: 'all', gitGraphAscending: false, gitGraphRemote: true, gitGraphTags: true, gitGraphRemoteMode: 'all', gitGraphTagMode: 'all' }, patch: vi.fn(), copy: vi.fn(), confirm: vi.fn(), branchMutation: vi.fn() }))
 vi.mock('../lib/ipc', () => ({ api, errorCode: () => '', errorText: String }))
 vi.mock('../i18n', () => ({ useT: () => t, currentLocale: () => 'en' }))
 vi.mock('../store/settings', () => ({ useSettings: Object.assign((select: (state: unknown) => unknown) => select(viewState), { getState: () => ({ ...viewState, patch }) }) }))
@@ -41,6 +41,8 @@ beforeEach(() => {
   branchMutation.mockImplementation(async (_root: string, _action: string, run: () => Promise<unknown>) => { await run(); return true })
   gitState.busy = null
   gitState.statuses = {}
+  gitState.branches = {}
+  gitState.identities = {}
   gitState.revisions = {}
   gitState.historyRevisions = {}
 })
@@ -200,6 +202,10 @@ it('shows row metadata and starts file and diff reads before the full commit det
 it('clears the graph search and keeps focus in the input', async () => {
   render(<GitGraphView root="/repo" />)
   const search = screen.getByRole('textbox', { name: 'git.graph.search' }) as HTMLInputElement
+  expect(search.getAttribute('spellcheck')).toBe('false')
+  expect(search.getAttribute('autocorrect')).toBe('off')
+  expect(search.getAttribute('autocapitalize')).toBe('none')
+  expect(search.getAttribute('autocomplete')).toBe('off')
   fireEvent.change(search, { target: { value: 'fix parser' } })
   await waitFor(() => expect(api.gitGraphPage.mock.calls.at(-1)?.[2]).toMatchObject({ search: 'fix parser' }))
 

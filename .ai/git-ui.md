@@ -57,7 +57,8 @@ commit.
 
 ## Branches and network
 
-Targets are full validated refs, never unchecked revision/option strings. Branch create copies HEAD with
+Targets are full validated refs, never unchecked revision/option strings. Branch-name fields keep the user's
+literal text, without browser spelling, autocorrect or capitalization changes. Branch create copies HEAD with
 optional checkout. Status-bar checkout stays busy until Git status reports the new branch. Local rename
 preserves the worktree; remote rename publishes/deletes atomically with old-ref lease and new-ref absence
 checks, then updates tracking. Local delete/force-delete reject the current branch; Git protects branches used

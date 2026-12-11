@@ -6,7 +6,7 @@ import { useGit } from '../store/git'
 import { useTabs } from '../store/tabs'
 import { useUi } from '../store/ui'
 import { useWorkspace } from '../store/workspace'
-import { gitGraphNavigation as navigation, trimGitGraphPages, prioritizeGitRefs, displayGitGraphRefs, gitGraphViewportChanged, resizeGitGraphColumn, gitGraphColumnBounds, gitGraphPaneSize, gitGraphPaneBounds, type GitGraphNavigation as ViewState } from '../lib/gitGraphState'
+import { gitGraphNavigation as navigation, jumpToGitCommit, trimGitGraphPages, prioritizeGitRefs, displayGitGraphRefs, gitGraphViewportChanged, resizeGitGraphColumn, gitGraphColumnBounds, gitGraphPaneSize, gitGraphPaneBounds, type GitGraphNavigation as ViewState } from '../lib/gitGraphState'
 import { budget, lightMemory } from '../lib/memoryBudget'
 import { layoutGitGraph } from '../lib/gitGraphLayout'
 import { copyText } from '../lib/clipboard'
@@ -107,8 +107,8 @@ const RefBadge = memo(function RefBadge({ ref, current }: { ref: GitGraphRef; cu
 export function GitGraphView({ root }: { root: string }) {
   const t = useT()
   const saved = navigation.get(root)
-  const graphScope = useSettings(s => s.gitGraphScope), graphRemoteMode = useSettings(s => s.gitGraphRemoteMode)
-  const graphAscending = useSettings(s => s.gitGraphAscending), graphTagMode = useSettings(s => s.gitGraphTagMode)
+  const graphScope = useSettings(s => s.gitGraphScope), graphRemoteMode = useSettings(s => s.gitGraphRemoteMode ?? 'all')
+  const graphAscending = useSettings(s => s.gitGraphAscending), graphTagMode = useSettings(s => s.gitGraphTagMode ?? 'all')
   const graphScopeRef = useRef(graphScope)
   const [scope, setScopeState] = useState<ViewState['scope']>(saved?.scope === 'branch' ? 'branch' : graphScope)
   const [remoteMode, setRemoteModeState] = useState<GitRefVisibility>(saved?.remoteMode ?? (saved?.remote === false ? 'none' : graphRemoteMode))
@@ -362,7 +362,7 @@ export function GitGraphView({ root }: { root: string }) {
       if (target.showRemote) {
         const value: GitRefVisibility = target.showRemote === 'related' ? 'local' : target.showRemote === 'all' || target.showRemote === true ? 'all' : 'all'
         setRemoteModeState(value)
-        useSettings.getState().patch({ gitGraphRemote: value !== 'none', gitGraphRemoteMode: value })
+        useSettings.getState().patch({ gitGraphRemote: true, gitGraphRemoteMode: value })
       }
       if (target.showTags) {
         const value: GitRefVisibility = target.showTags === 'local' ? 'local' : 'all'
@@ -483,7 +483,7 @@ export function GitGraphView({ root }: { root: string }) {
     if (!metadata || busy) return; if (metadata.branch && action !== 'return') setReturnBranch(metadata.branch);
     if (action === 'tag') { setTagsDialog({ browse: false, target: commit.sha }); setMenu(null); return }
     const ref = refs.get(commit.sha)?.find(ref => ref.kind === 'local') ?? refs.get(commit.sha)?.find(ref => ref.kind === 'remote')
-    setDialog({ root, commit, action, head: metadata.head, branch: action === 'return' ? returnBranch : metadata.branch || status?.branch || '', initialName: action === 'checkout-as' && ref ? ref.kind === 'remote' ? ref.name.slice(ref.name.indexOf('/') + 1) : ref.name : '', source: action === 'checkout-as' && ref && ref.kind !== 'tag' ? { name: ref.name, kind: ref.kind } : undefined }); setMenu(null)
+    setDialog({ root, commit, action, head: metadata.head, branch: action === 'return' ? returnBranch : metadata.branch || status?.branch || '', initialName: action === 'checkout-as' && ref ? ref.kind === 'remote' ? ref.name.slice(ref.name.indexOf('/') + 1) : ref.name : '', source: action === 'checkout-as' && ref && (ref.kind === 'local' || ref.kind === 'remote') ? { name: ref.name, kind: ref.kind } : undefined }); setMenu(null)
   }
   const graphLocale = currentLocale(), graphTimeZone = Intl.DateTimeFormat().resolvedOptions().timeZone
   const date = (commit: GitGraphCommit) => graphDateLabels(commit, graphLocale, graphTimeZone).full
@@ -608,7 +608,7 @@ export function GitGraphView({ root }: { root: string }) {
     </div>
     <div className="flex min-h-10 shrink-0 items-center gap-2 overflow-x-auto border-b border-line-soft bg-panel px-2 py-1" style={{ containerType: 'inline-size' }}>
       <div className="relative min-w-[120px] max-w-[280px] flex-[0_1_clamp(120px,22cqi,280px)]">
-        <input ref={searchInput} value={search} onChange={event => { setSelected(''); setSearch(event.target.value) }} placeholder={t('git.graph.search')} aria-label={t('git.graph.search')} data-tip={search || t('git.graph.search')} title={search || t('git.graph.search')} className={`${control} pr-7`} />
+        <input ref={searchInput} value={search} onChange={event => { setSelected(''); setSearch(event.target.value) }} placeholder={t('git.graph.search')} aria-label={t('git.graph.search')} data-tip={search || t('git.graph.search')} title={search || t('git.graph.search')} autoComplete="off" autoCorrect="off" autoCapitalize="none" spellCheck={false} className={`${control} pr-7`} />
         {search ? <button type="button" aria-label={t('git.graph.clearSearch')} data-tip={t('git.graph.clearSearch')} className="absolute right-1 top-1/2 flex h-5 w-5 -translate-y-1/2 items-center justify-center rounded text-muted hover:bg-hover hover:text-fg" onMouseDown={event => event.preventDefault()} onClick={() => { setSelected(''); setSearch(''); searchInput.current?.focus() }}><Icon name="close" size={12} /></button> : null}
       </div>
       <button type="button" className={iconButton} aria-label={t('git.graph.locateBranch')} data-tip={t('git.graph.locateBranch')} disabled={!metadata?.head} onClick={locateCurrentBranch}><Icon name="locate" size={15} /></button>

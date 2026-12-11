@@ -1420,6 +1420,7 @@ export const zhTW: Messages = {
   "git.graph.search": "提交說明、SHA、標籤、作者或電郵",
   "git.graph.clearSearch": "清除搜尋",
   "git.graph.locateBranch": "定位目前分支",
+  "git.graph.viewCommit": "在 Git Graph 中查看提交",
   "git.graph.backToTop": "回到頂部",
   "git.graph.all": "所有分支",
   "git.graph.local": "本機所有分支",

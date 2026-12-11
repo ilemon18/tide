@@ -166,6 +166,7 @@ export function BranchMenu() {
   const hadNestedRef = useRef(false)
   const branchClickTimer = useRef<number | null>(null)
   const keyHandlerRef = useRef<(e: KeyboardEvent) => void>(() => {})
+  const composingRef = useRef(false)
   const rowActionsRef = useRef<RowActions>({ click: () => {}, doubleClick: () => {}, context: () => {} })
 
   const root = menu?.root ?? null
@@ -174,6 +175,7 @@ export function BranchMenu() {
     if (!menu) return
     setContext(null); setDialog(null)
     setInput(''); setSettled(''); setComposing(false)
+    composingRef.current = false
     setIndex(0)
   }, [menu])
 
@@ -187,7 +189,6 @@ export function BranchMenu() {
     if (!menu) cancelBranchClick()
     return cancelBranchClick
   }, [menu])
-
   // Terminal / agent / watcher invalidate the cache while the menu is open: reload it in place.
   // One effect owns loading: a stale open forces exactly once, then the TTL short-circuits the
   // follow-up render instead of launching git again.
@@ -264,6 +265,15 @@ export function BranchMenu() {
     }, 400)
   }
 
+  const revealRemote = (branch: GitBranch) => {
+    if (!root || !branch.sha) return
+    cancelBranchClick()
+    useSettings.getState().patch({ gitGraphRemote: true, gitGraphRemoteMode: 'all' })
+    jumpToGitCommit(root, branch.sha, { showRemote: true })
+    useTabs.getState().openGitGraph(root)
+    close()
+  }
+
   const checkout = async (branch: GitBranch, confirmRemote = false) => {
     if (!root || busy !== null || branch.current) return
     cancelBranchClick()
@@ -281,11 +291,15 @@ export function BranchMenu() {
       cancelBranchClick()
       return
     }
+    if (branch.kind === 'remote') {
+      void checkout(branch, true)
+      return
+    }
     locateBranch(branch)
   }
 
   const handleBranchDoubleClick = (branch: GitBranch) => {
-    void checkout(branch, branch.kind === 'remote')
+    if (branch.kind === 'local') void checkout(branch, false)
   }
 
   const runCreate = () => {
@@ -322,7 +336,7 @@ export function BranchMenu() {
   }, [menu, context, dialog])
 
   keyHandlerRef.current = (e: KeyboardEvent) => {
-    if (e.isComposing || e.keyCode === 229) return
+    if (composingRef.current || e.isComposing || e.keyCode === 229) return
     // Debounced input is not the list on screen yet: settle it before any navigation or action.
     const pending = input.trim() !== settled.trim()
     if (e.key === 'ArrowDown') {
@@ -378,6 +392,7 @@ export function BranchMenu() {
       { label: t('git.checkoutBranch'), disabled: disabled || branch.current, onClick: () => void checkout(branch, branch.kind === 'remote') },
       { label: t('git.checkoutAs'), disabled, onClick: () => form('checkoutAs') },
       { label: t('git.copyBranchName'), onClick: () => void copyText(branch.name, t('git.copyBranchName')) },
+      ...(branch.kind === 'remote' ? [{ label: t('git.graph.viewCommit'), disabled: !branch.sha, onClick: () => revealRemote(branch) }] : []),
       { label: t('git.fetchBranch'), disabled, onClick: () => void useGit.getState().fetchBranch(root, { name: branch.name, kind: branch.kind }) },
       { label: t('git.renameBranch'), disabled, onClick: () => form('rename') },
       { type: 'separator' },
@@ -407,14 +422,22 @@ export function BranchMenu() {
             autoFocus
             value={input}
             onChange={(e) => { setInput(e.target.value); setIndex(0) }}
-            onCompositionStart={() => setComposing(true)}
+            onCompositionStart={() => {
+              composingRef.current = true
+              setComposing(true)
+            }}
             onCompositionEnd={(e) => {
               const value = e.currentTarget.value
+              composingRef.current = false
               setInput(value)
               setSettled(value)
               setComposing(false)
               setIndex(0)
             }}
+            autoComplete="off"
+            autoCorrect="off"
+            autoCapitalize="none"
+            spellCheck={false}
             placeholder={t('branch.searchPlaceholder')}
             className="h-7 min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-muted/60"
           />

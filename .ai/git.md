@@ -68,10 +68,12 @@ edits.
   upstream using effective `pull.rebase` or the saved preference, and skips integration when not behind.
   Branch payloads carry full object ids; display code abbreviates them, so graph navigation and history
   actions never submit a short SHA.
-- The branch popover settles debounced input (120ms, IME candidates never filter mid-string; clearing and an
+- The branch popover accepts search text verbatim (spellcheck, autocorrection and autocapitalization disabled),
+  settles debounced input (120ms; IME composition never filters, navigates or closes; clearing and an
   exact-name Enter settle at once), memoizes rows so hover and arrow keys repaint only the highlight, and
-  forces at most one load when opening a stale list. Single-click or keyboard activation locates the branch in
-  Git Graph; remote branch jumps enable all remote refs, and double-click checks out the branch.
+  forces at most one load when opening a stale list. Single-click or keyboard activation locates a branch in
+  Git Graph, except a remote single click confirms checkout; remote jumps enable all remote refs, double-click
+  checks out a local branch, and a remote context menu opens the commit in Git Graph.
 - Git rows single-click into a diff; double/context-click opens the file menu with lazy metadata.
 
 ## Blame and discard

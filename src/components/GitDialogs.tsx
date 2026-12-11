@@ -324,6 +324,9 @@ function GitDialogForm({ dialog, onClose }: { dialog: GitDialog; onClose: () => 
                       onChange={(event) => setName(event.target.value)}
                       disabled={locked}
                       spellCheck={false}
+                      autoComplete="off"
+                      autoCorrect="off"
+                      autoCapitalize="none"
                       className={`${field} mt-1`}
                     />
                   </label>

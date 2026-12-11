@@ -109,7 +109,12 @@ it('offers copy-HEAD creation without checkout and keeps errors reviewable', asy
   const close = vi.fn()
   create.mockResolvedValue(false)
   render(<GitDialogs dialog={{ kind: 'create', root: '/repo', current: 'main' }} onClose={close} />)
-  fireEvent.change(screen.getByRole('textbox', { name: 'git.newBranchName' }), {
+  const input = screen.getByRole('textbox', { name: 'git.newBranchName' })
+  expect(input.getAttribute('spellcheck')).toBe('false')
+  expect(input.getAttribute('autocorrect')).toBe('off')
+  expect(input.getAttribute('autocapitalize')).toBe('none')
+  expect(input.getAttribute('autocomplete')).toBe('off')
+  fireEvent.change(input, {
     target: { value: 'feature' },
   })
   fireEvent.click(screen.getByRole('checkbox'))

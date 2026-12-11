@@ -51,6 +51,24 @@ it('shows a spinner while branch refs load', async () => {
   expect(screen.queryByRole('status')).toBeNull()
 })
 
+it('keeps branch search and new branch names literal', async () => {
+  const view = render(<GitRepositoryDialog root="/repo" mode="push" onClose={vi.fn()} onChanged={vi.fn()} />)
+  await screen.findByRole('checkbox', { name: 'main' })
+  const search = screen.getByPlaceholderText('branch.searchPlaceholder')
+  expect(search.getAttribute('spellcheck')).toBe('false')
+  expect(search.getAttribute('autocorrect')).toBe('off')
+  expect(search.getAttribute('autocapitalize')).toBe('none')
+  expect(search.getAttribute('autocomplete')).toBe('off')
+  view.unmount()
+
+  render(<GitRepositoryDialog root="/repo" mode="branches" onClose={vi.fn()} onChanged={vi.fn()} />)
+  const name = await screen.findByRole('textbox', { name: 'git.graph.branchName' })
+  expect(name.getAttribute('spellcheck')).toBe('false')
+  expect(name.getAttribute('autocorrect')).toBe('off')
+  expect(name.getAttribute('autocapitalize')).toBe('none')
+  expect(name.getAttribute('autocomplete')).toBe('off')
+})
+
 it('shows an in-flight state while pushing', async () => {
   let finish!: (value: { output: string; trackingError: null }) => void
   api.gitPushSelection.mockReturnValueOnce(new Promise(resolve => { finish = resolve }))

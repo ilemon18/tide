@@ -50,13 +50,14 @@ directory still opens the panel to show its initialization hint, without creatin
 standalone: opening or activating it collapses editor panes, and it cannot be split or dragged beside an
 editor. The project opens its most recently used ordinary file; diff and comparison tabs are skipped.
 
-`GitGraphView` is lazy, project-deduplicated and has no EditorState or preload. Search covers message, SHA,
-tag, author and email; reference navigation uses a separate locate query and never writes a SHA into search.
-Remote and tag filters default to all and use none/local/all states. Related remotes include upstream refs of local branches;
-the branch picker includes local branches and their upstream refs. Remote tags use Tide's local cache.
-Filters persist globally; selected branch stays project-local. Hiding tags keeps tag search. In the status-bar
-branch picker, single-click or keyboard activation locates local or remote branches in history; double-click
-checks out the branch.
+`GitGraphView` is lazy, project-deduplicated and has no EditorState or preload. Search accepts literal text
+(no spelling, autocorrect or capitalization changes) and covers message, SHA, tag, author and email;
+reference navigation uses a separate locate query and never writes a SHA into search. Remote and tag filters
+default to all and use none/local/all states. Related remotes include upstream refs of local branches; the
+branch picker includes local branches and their upstream refs. Remote tags use Tide's local cache. Filters
+persist globally; selected branch stays project-local. Hiding tags keeps tag search. In the status-bar branch
+picker, single-click or keyboard activation locates a branch in history, except a remote single click confirms
+checkout; double-click checks out a local branch, and a remote context menu opens its commit in Git Graph.
 `gitUiLimits.json` owns page, ref, output and badge caps.
 
 The filter bar follows GitGT: search is bounded to 120–280px, scope to 120–190px, and hovering search reveals

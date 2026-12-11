@@ -1444,6 +1444,7 @@ export const ko: Messages = {
   "git.graph.search": "메시지, SHA, 태그, 작성자, 이메일",
   "git.graph.clearSearch": "검색 지우기",
   "git.graph.locateBranch": "현재 브랜치 위치로 이동",
+  "git.graph.viewCommit": "Git Graph에서 커밋 보기",
   "git.graph.backToTop": "맨 위로 이동",
   "git.graph.all": "모든 브랜치",
   "git.graph.local": "모든 로컬 브랜치",

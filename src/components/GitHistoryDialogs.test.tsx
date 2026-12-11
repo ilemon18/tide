@@ -69,6 +69,10 @@ it('checks out a new branch from the selected immutable source', async () => {
   render(<GitHistoryDialogs dialog={{ ...dialog, action: 'checkout-as', initialName: 'review', source }} onClose={vi.fn()} onChanged={vi.fn()} />)
   const input = screen.getByRole('textbox') as HTMLInputElement
   expect(input.value).toBe('review')
+  expect(input.getAttribute('spellcheck')).toBe('false')
+  expect(input.getAttribute('autocorrect')).toBe('off')
+  expect(input.getAttribute('autocapitalize')).toBe('none')
+  expect(input.getAttribute('autocomplete')).toBe('off')
   fireEvent.change(input, { target: { value: 'my-review' } })
   fireEvent.click(screen.getByRole('button', { name: 'git.checkoutAs' }))
   await waitFor(() => expect(api.gitHistoryAction).toHaveBeenCalledWith('/repo', expect.objectContaining({ action: 'checkout-as', sha: first, expectedHead: second, name: 'my-review', source })))

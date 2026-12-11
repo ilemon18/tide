@@ -1465,6 +1465,7 @@ export const es: Messages = {
   "git.graph.search": "Mensaje, SHA, etiqueta, autor o correo",
   "git.graph.clearSearch": "Borrar búsqueda",
   "git.graph.locateBranch": "Ir a la rama actual",
+  "git.graph.viewCommit": "Ver commit en Git Graph",
   "git.graph.backToTop": "Volver arriba",
   "git.graph.all": "Todas las ramas",
   "git.graph.local": "Todas las ramas locales",
