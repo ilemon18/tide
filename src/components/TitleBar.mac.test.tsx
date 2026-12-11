@@ -12,6 +12,7 @@ const { state, win } = vi.hoisted(() => ({
     tabs: {
       tabs: [] as Array<{ id: string; root: string; rel: string }>,
       activeId: null as string | null,
+      activeGroupId: 'primary' as string,
     },
     settings: {
       sidebarVisible: true,
@@ -23,6 +24,19 @@ const { state, win } = vi.hoisted(() => ({
   },
 }))
 
+const rect = (width: number, left = 0): DOMRect =>
+  ({
+    x: left,
+    y: 0,
+    width,
+    height: 35,
+    top: 0,
+    left,
+    right: left + width,
+    bottom: 35,
+    toJSON: () => ({}),
+  }) as DOMRect
+
 vi.mock('@tauri-apps/api/window', () => ({
   getCurrentWindow: () => win,
 }))
@@ -33,7 +47,7 @@ vi.mock('../store/workspace', () => ({
 vi.mock('../store/tabs', () => ({
   useTabs: Object.assign(
     (select: (value: typeof state.tabs) => unknown) => select(state.tabs),
-    { getState: () => ({ openWelcome: vi.fn() }) },
+    { getState: () => ({ openWelcome: vi.fn(), jumpToLine: vi.fn() }) },
   ),
 }))
 vi.mock('../store/settings', () => ({
@@ -59,6 +73,9 @@ vi.mock('../i18n', () => {
     'commands.agent.ask': 'Ask agent',
     'titlebar.newWindowTip': 'New window',
     'titlebar.welcomeTip': 'Welcome',
+    'titlebar.goToSymbol': 'Go to {name}',
+    'titlebar.showHiddenPath': 'Show {path} in Explorer',
+    'titlebar.hiddenSymbols': 'Hidden enclosing symbols: {path}',
   }
   return {
     useT: () => (key: string, params: Record<string, string | number> = {}) =>
@@ -67,18 +84,41 @@ vi.mock('../i18n', () => {
 })
 vi.mock('./UpdateBadge', () => ({ UpdateBadge: () => null }))
 vi.mock('./BreadcrumbMenu', () => ({ BreadcrumbMenu: () => null }))
-vi.mock('./SymbolBreadcrumbs', () => ({ SymbolBreadcrumbs: () => null }))
 vi.mock('./Icon', () => ({ Icon: ({ name }: { name: string }) => <span data-icon={name} /> }))
 
-import { TitleBar } from './TitleBar'
+import {
+  TITLE_BAR_MIN_CONTENT_WIDTH,
+  TITLE_BAR_SAFETY_MARGIN,
+  TitleBar,
+} from './TitleBar'
 import capabilities from '../../src-tauri/capabilities/default.json'
 
 beforeEach(() => {
   Object.defineProperty(window, '__TAURI_INTERNALS__', { value: {}, configurable: true })
+  vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (
+    this: Element,
+  ) {
+    if (this.classList.contains('tide-chrome')) return rect(600)
+    if (this.hasAttribute('data-explorer-project-label')) return rect(400, 500)
+    if (this.hasAttribute('data-titlebar-actions')) return rect(200)
+    return rect(0)
+  })
+  vi.spyOn(Element.prototype, 'clientWidth', 'get').mockImplementation(() => 0)
+  vi.stubGlobal(
+    'ResizeObserver',
+    class {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    },
+  )
   vi.clearAllMocks()
 })
 afterEach(() => {
   cleanup()
+  document.querySelectorAll('[data-explorer-project-label]').forEach((node) => node.remove())
+  vi.restoreAllMocks()
+  vi.unstubAllGlobals()
   delete (window as Window & { __TAURI_INTERNALS__?: unknown }).__TAURI_INTERNALS__
 })
 
@@ -94,4 +134,20 @@ it('uses a deep native drag region and keeps the action cluster out of it', () =
 it('keeps native dragging permitted and drops the pointer-position grant', () => {
   expect(capabilities.permissions).toContain('core:window:allow-start-dragging')
   expect(capabilities.permissions).not.toContain('core:window:allow-set-position')
+})
+
+it('limits the project inset so an over-wide sidebar leaves a readable trail', () => {
+  const label = document.createElement('span')
+  label.setAttribute('data-explorer-project-label', '')
+  document.body.appendChild(label)
+
+  const { container } = render(<TitleBar />)
+  const bar = container.querySelector<HTMLElement>('.tide-chrome')
+  const expected = Math.max(
+    72,
+    600 - 200 - TITLE_BAR_MIN_CONTENT_WIDTH - TITLE_BAR_SAFETY_MARGIN,
+  )
+
+  expect(bar?.style.paddingLeft).toBe(`${expected}px`)
+  label.remove()
 })

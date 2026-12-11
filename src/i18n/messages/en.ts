@@ -316,6 +316,8 @@ export const en = {
   'titlebar.restoreTip': 'Restore',
   'titlebar.closeTip': 'Close',
   'titlebar.goToSymbol': 'Go to {name}',
+  'titlebar.showHiddenPath': 'Show {path} in Explorer',
+  'titlebar.hiddenSymbols': 'Hidden enclosing symbols: {path}',
 
   // ---------------------------------------------------------------- Sidebar titles
   'sidebar.explorer': 'Explorer',

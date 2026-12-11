@@ -308,6 +308,8 @@ export const ja: Messages = {
   'titlebar.restoreTip': '元に戻す',
   'titlebar.closeTip': '閉じる',
   'titlebar.goToSymbol': '{name} へ移動',
+  'titlebar.showHiddenPath': '{path} をエクスプローラーで表示',
+  'titlebar.hiddenSymbols': '折りたたまれた上位シンボル：{path}',
 
   'sidebar.explorer': 'エクスプローラー',
   'sidebar.search': '検索',

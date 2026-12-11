@@ -308,6 +308,8 @@ export const ko: Messages = {
   'titlebar.restoreTip': '복원',
   'titlebar.closeTip': '닫기',
   'titlebar.goToSymbol': '{name}(으)로 이동',
+  'titlebar.showHiddenPath': '탐색기에서 {path} 표시',
+  'titlebar.hiddenSymbols': '접힌 상위 기호: {path}',
 
   'sidebar.explorer': '탐색기',
   'sidebar.search': '검색',

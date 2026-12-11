@@ -308,6 +308,8 @@ export const es: Messages = {
   'titlebar.restoreTip': 'Restaurar',
   'titlebar.closeTip': 'Cerrar',
   'titlebar.goToSymbol': 'Ir a {name}',
+  'titlebar.showHiddenPath': 'Mostrar {path} en el explorador',
+  'titlebar.hiddenSymbols': 'Símbolos contenedores ocultos: {path}',
 
   'sidebar.explorer': 'Explorador',
   'sidebar.search': 'Buscar',

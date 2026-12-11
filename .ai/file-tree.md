@@ -48,7 +48,8 @@ Permission failures stay distinct from absence.
   needed. A missing target falls back to the deepest loaded ancestor and reports `io.notFound`.
 - Switched file-tab clicks use the same paged reveal but select at one quarter viewport height, preserving
   horizontal scroll. The path breadcrumb expands lazily, follows the same hidden filter and rejects obsolete
-  reads.
+  reads. When the title-bar trail folds its middle, the `…` marker reveals the first hidden folder through
+  `revealInExplorer`, so it shares the paged expansion, sidebar reveal and centering.
 - Project badge/label double-click opens the root. Header actions keep new file, new folder and open folder;
   refresh and expand/collapse all live in More.
 - Symlinks are leaves even for directories. Open/expand rejects them with `fs.symlinkUnsupported`;

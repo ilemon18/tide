@@ -9,7 +9,7 @@ import { Icon } from './Icon'
 import { UpdateBadge } from './UpdateBadge'
 import { ProjectMenu } from './ProjectMenu'
 import { BreadcrumbMenu } from './BreadcrumbMenu'
-import { SymbolBreadcrumbs } from './SymbolBreadcrumbs'
+import { TitleBreadcrumbs } from './TitleBreadcrumbs'
 import { newWindow, revealInExplorer, openProjectDirectory } from '../lib/actions'
 import { isMac } from '../lib/paths'
 import { useT } from '../i18n'
@@ -147,6 +147,11 @@ function ProjectBadge({ name, root, onContextMenu }: { name: string; root: strin
   )
 }
 
+/** Keep the trail readable even when the macOS sidebar pushes the badge far to the right. */
+export const TITLE_BREADCRUMBS_MIN_WIDTH = 200
+export const TITLE_BAR_MIN_CONTENT_WIDTH = TITLE_BREADCRUMBS_MIN_WIDTH + 36
+export const TITLE_BAR_SAFETY_MARGIN = 8
+
 /** Custom title bar: traffic-light inset on macOS, caption buttons on Windows/Linux */
 export function TitleBar() {
   const t = useT()
@@ -154,6 +159,7 @@ export function TitleBar() {
   const [projectMenu, setProjectMenu] = useState<{ root: string; x: number; y: number } | null>(null)
   const mac = isMac()
   const barRef = useRef<HTMLDivElement>(null)
+  const actionsRef = useRef<HTMLDivElement>(null)
   const [projectInset, setProjectInset] = useState(84)
   const sidebarVisible = useSettings(s => s.sidebarVisible)
   const roots = useWorkspace((s) => s.roots)
@@ -182,12 +188,21 @@ export function TitleBar() {
       }
       const barRect = bar.getBoundingClientRect()
       const labelRect = label?.getBoundingClientRect()
-      const scale = bar.offsetWidth ? barRect.width / bar.offsetWidth : 0
-      const inset = labelRect?.width && scale > 0 ? Math.max(72, (labelRect.left - barRect.left) / scale) : 84
+      const actionsWidth = actionsRef.current?.getBoundingClientRect().width ?? 0
+      const scale = bar.offsetWidth ? barRect.width / bar.offsetWidth : barRect.width > 0 ? 1 : 0
+      const measured = labelRect?.width && scale > 0 ? (labelRect.left - barRect.left) / scale : 84
+      // Breadcrumb readability wins over strict sidebar alignment: never let the badge push the trail
+      // below its minimum width plus the action cluster and safety margin.
+      const maxInset = Math.max(
+        72,
+        barRect.width - actionsWidth - TITLE_BAR_MIN_CONTENT_WIDTH - TITLE_BAR_SAFETY_MARGIN,
+      )
+      const inset = Math.min(Math.max(measured, 72), maxInset)
       setProjectInset(previous => Math.abs(previous - inset) < 0.5 ? previous : inset)
     }
     const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(measure)
     observer?.observe(bar)
+    if (actionsRef.current) observer?.observe(actionsRef.current)
     measure()
     window.addEventListener('resize', measure)
     return () => { observer?.disconnect(); window.removeEventListener('resize', measure) }
@@ -230,35 +245,23 @@ export function TitleBar() {
             Tide
           </span>
         )}
-        {crumbs.map((crumb, index) => {
-          const last = index === crumbs.length - 1
-          return (
-            <span key={`${crumb.rel}-${index}`} className={`flex min-w-0 items-center gap-1.5 ${last ? 'shrink-0' : ''}`}>
-              <span className="text-xs text-muted/50">›</span>
-              <button
-                type="button"
-                data-breadcrumb-trigger
-                aria-haspopup="tree"
-                aria-expanded={menu?.rel === crumb.rel}
-                onClick={event => {
-                  if (!root) return
-                  setProjectMenu(null)
-                  const rect = event.currentTarget.getBoundingClientRect()
-                  setMenu(previous => previous?.rel === crumb.rel ? null : { root: root.id, rel: crumb.rel, x: rect.left, y: rect.bottom + 6 })
-                }}
-                className={`min-w-0 truncate rounded-[var(--r-row)] px-1 text-sm transition-colors duration-fast hover:bg-hover hover:text-fg ${
-                  last ? 'text-fg/85' : 'text-muted'
-                }`}
-              >
-                {crumb.label}
-              </button>
-            </span>
-          )
-        })}
-        <SymbolBreadcrumbs />
+        {root ? (
+          <div className="min-w-[200px] flex-1 overflow-hidden">
+            <TitleBreadcrumbs
+              crumbs={crumbs}
+              root={root.id}
+              menu={menu}
+              onOpenMenu={next => {
+                setProjectMenu(null)
+                setMenu(next)
+              }}
+              onReveal={revealInExplorer}
+            />
+          </div>
+        ) : null}
       </div>
 
-      <div data-tauri-drag-region={mac ? 'false' : undefined} className={`app-region-no-drag flex shrink-0 items-center gap-1 ${mac ? '' : 'pr-1'}`}>
+      <div ref={actionsRef} data-titlebar-actions data-tauri-drag-region={mac ? 'false' : undefined} className={`app-region-no-drag flex shrink-0 items-center gap-1 ${mac ? '' : 'pr-1'}`}>
         <UpdateBadge primary={IS_PRIMARY_WINDOW} />
         {agentEnabled ? (
           <button

@@ -308,6 +308,8 @@ export const zhTW: Messages = {
   'titlebar.restoreTip': '還原',
   'titlebar.closeTip': '關閉',
   'titlebar.goToSymbol': '跳轉到 {name}',
+  'titlebar.showHiddenPath': '在檔案總管中定位 {path}',
+  'titlebar.hiddenSymbols': '已折疊的上層符號：{path}',
 
   'sidebar.explorer': '檔案總管',
   'sidebar.search': '搜尋',

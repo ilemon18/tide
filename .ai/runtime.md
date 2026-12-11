@@ -14,6 +14,8 @@ scope:
   - src/main.tsx
   - src/lib/contextMenu*.ts
   - src/components/TitleBar.tsx
+  - src/components/TitleBreadcrumbs*.tsx
+  - src/lib/breadcrumbLayout*.ts
   - src-tauri/src/window_cursor.rs
   - src-tauri/Cargo.toml
   - src/lib/memoryBudget.ts
@@ -85,6 +87,9 @@ themes: [themes.md](./themes.md); updates: [updates.md](./updates.md).
   About; complete quit confirms, closes windows through the normal flush path, then lets `RunEvent::Exit` reap
   live previews, watchers, Git reads/actions, PTYs and Agent processes. Double-clicking memory usage opens
   Settings > About.
+- The title bar keeps the path and hovered symbols in one trailing-first trail: the file name and innermost
+  symbols survive while the middle folds into one `…`; its reserved width wins over strict macOS sidebar
+  alignment. The marker reveals the first hidden folder through `revealInExplorer`.
 - Welcome cards stack keys under labels; non-text tabs omit language; favorites has no visible title. macOS
   drags from the native deep title-bar region; AppKit owns the frame, and window commands need
   `core:window:allow-*` capabilities.

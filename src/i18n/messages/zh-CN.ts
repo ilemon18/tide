@@ -308,6 +308,8 @@ export const zhCN: Messages = {
   'titlebar.restoreTip': '还原',
   'titlebar.closeTip': '关闭',
   'titlebar.goToSymbol': '跳转到 {name}',
+  'titlebar.showHiddenPath': '在文件树中定位 {path}',
+  'titlebar.hiddenSymbols': '已折叠的上级符号：{path}',
 
   'sidebar.explorer': '项目',
   'sidebar.search': '搜索',

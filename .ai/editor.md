@@ -26,7 +26,7 @@ scope:
   - src/components/EditorContextActions*.tsx
   - src/components/EditorContextMenu*.tsx
   - src/components/SymbolRuler*
-  - src/components/SymbolBreadcrumbs*.tsx
+  - src/components/TitleBreadcrumbs*.tsx
   - src/editor/hoverSymbol*.ts
   - src/store/hoverSymbol*.ts
   - src/lib/formatters.ts
@@ -109,7 +109,8 @@ excludes it.
   so several declarations on one line resolve independently. It follows the pointer only: top-level symbols
   and one member level, never function/method bodies or locals. The path survives 600ms after the pointer
   leaves so it can be reached in the title bar; each crumb activates the pane/tab through `jumpToLine`.
-  Preview, external, diff, image, welcome and settings tabs never mount the listener.
+  `TitleBreadcrumbs` folds middle path and symbol crumbs when space shrinks, keeping the file name and
+  innermost symbols. Preview, external, diff, image, welcome and settings tabs never mount the listener.
 
 ## Scroll position
 
