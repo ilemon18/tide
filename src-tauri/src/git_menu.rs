@@ -13,15 +13,21 @@ const MENU_ITEMS: &[(&str, &str)] = &[
     ("push", "Push"),
     ("fetch", "Fetch"),
     ("separator-2", ""),
-    ("stash", "Stash changes"),
-    ("pop", "Pop stash"),
+    ("sync-tags", "Sync tags"),
+    ("apply-previous-stash", "Apply previous stash"),
+    ("undo-last-commit", "Undo last commit"),
+    ("reset-all", "Reset all"),
     ("separator-3", ""),
+    ("stash", "Stash"),
+    ("separator-4", ""),
     ("continue", "Continue current operation"),
     ("skip", "Skip current commit"),
     ("abort", "Abort current operation"),
     ("conflicts", "Resolve conflicts"),
-    ("separator-4", ""),
+    ("separator-5", ""),
     ("settings", "Git settings"),
+    ("separator-6", ""),
+    ("about", "About"),
 ];
 
 pub struct GitMenu {
@@ -90,13 +96,17 @@ mod tests {
                 "pull",
                 "push",
                 "fetch",
+                "sync-tags",
+                "apply-previous-stash",
+                "undo-last-commit",
+                "reset-all",
                 "stash",
-                "pop",
                 "continue",
                 "skip",
                 "abort",
                 "conflicts",
                 "settings",
+                "about",
             ]
         );
     }
@@ -109,6 +119,8 @@ pub struct MenuState {
     pub operation: bool,
     pub can_skip: bool,
     pub conflicts: usize,
+    pub has_head: bool,
+    pub has_stash: bool,
     pub labels: HashMap<String, String>,
 }
 #[tauri::command]
@@ -143,8 +155,10 @@ pub fn git_menu_update(window: Window, menu: State<'_, GitMenu>, state: MenuStat
             let _ = item.set_text(label);
         }
         let enabled = match id.as_str() {
-            "settings" => state.has_root,
-            "graph" => state.has_root,
+            "settings" | "graph" | "about" => state.has_root,
+            "sync-tags" => state.has_root && !state.busy && !state.operation,
+            "apply-previous-stash" => state.has_root && state.has_stash && !state.busy && !state.operation,
+            "undo-last-commit" | "reset-all" => state.has_root && state.has_head && !state.busy && !state.operation,
             "continue" => state.has_root && state.operation && !state.busy && state.conflicts == 0,
             "skip" => state.has_root && state.operation && state.can_skip && !state.busy,
             "abort" => state.has_root && state.operation && !state.busy,

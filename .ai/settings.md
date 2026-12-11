@@ -57,6 +57,11 @@ card writes `iconTheme` immediately and previews sample file types. Agent owns t
   Git blame on; existing users keep their saved `inlineBlame` choice, including off. Schema 29 adds
   `agentCustomPrompt`, default empty; `store/settings.ts` caps it at 8000 characters and `agent/mod.rs`
   repeats the cap at injection.
+- Schema 30 adds shared none/local/all states for graph Remote and Tags filters, migrating the prior booleans
+  so hidden refs remain hidden and visible refs remain visible. Temporary Git identity stays window memory and
+  is cleared when the active project changes.
+- Schema 31 retires global custom commit-message templates. Existing `commitMessageTemplates` values are
+  discarded from settings state and exports; project recent messages remain in their separate history snapshots.
 - Default font sizes are editor 14px, interface 13px and terminal 13px. Font weights and italics are
   independent. Font family occupies its own row; editor/interface keep size, weight, italic and preview order.
   Legacy code-font keys remain compatible.

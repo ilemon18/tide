@@ -1,4 +1,3 @@
-import { normalizeCommitTemplates } from '../lib/commitMessages'
 import { normalizeOverrides, overridesEqual } from '../lib/shortcuts'
 import { create } from 'zustand'
 import { api, errorText, type MonoFont, type Settings } from '../lib/ipc'
@@ -38,7 +37,7 @@ import previewLimits from '../lib/gitPreviewLimits.json'
 import { normalizeGitPreview } from '../lib/gitPreview'
 import { applyMemoryProfileChange, setMemoryProfile, setGitPreviewLimits } from '../lib/memoryBudget'
 
-export const SETTINGS_SCHEMA_VERSION = 29
+export const SETTINGS_SCHEMA_VERSION = 31
 export const AGENT_COMPOSER_MIN_HEIGHT = 90
 export const AGENT_COMPOSER_MAX_HEIGHT = 480
 export const AGENT_CUSTOM_PROMPT_MAX_CHARS = 8000
@@ -65,7 +64,8 @@ export const DEFAULT_SETTINGS: Settings = {
   gitGraphAscending: false,
   gitGraphRemote: true,
   gitGraphTags: true,
-  commitMessageTemplates: [],
+  gitGraphRemoteMode: 'all',
+  gitGraphTagMode: 'all',
   terminalFontSize: 13,
   terminalFontWeight: 400,
   terminalFontItalic: false,
@@ -202,7 +202,8 @@ const SHARED_KEYS = [
   'gitGraphAscending',
   'gitGraphRemote',
   'gitGraphTags',
-  'commitMessageTemplates',
+  'gitGraphRemoteMode',
+  'gitGraphTagMode',
   'terminalFontSize',
   'terminalFontWeight',
   'terminalFontItalic',
@@ -249,7 +250,6 @@ const SHARED_KEYS = [
 /** Compare content, including cloned arrays in native cross-window broadcasts. */
 function settingEqual(key: keyof Settings, a: Settings, b: Settings): boolean {
   if (key === 'shortcutOverrides') return overridesEqual(a[key], b[key])
-  if (key === 'commitMessageTemplates') return a[key].length === b[key].length && a[key].every((value, index) => value === b[key][index])
   // Array of objects: `===` would always report a change, defeating the self-echo check that keeps
   // two windows from fighting over the same setting.
   if (key === 'customProviders') return customProvidersEqual(a[key], b[key])
@@ -266,7 +266,7 @@ function settingsEqual(a: Settings, b: Settings): boolean {
 let unknownFields: Record<string, unknown> = {}
 
 /** Retired settings: unknown and no longer written back. Without this list old keys stay "unknown" forever. */
-const RETIRED_KEYS = new Set(['breadcrumbs', 'activityBarTasksVisible', 'tasksEnabled', 'theme'])
+const RETIRED_KEYS = new Set(['breadcrumbs', 'activityBarTasksVisible', 'tasksEnabled', 'theme', 'commitMessageTemplates'])
 
 /** Pick the keys this version does not know from the loaded config */
 function pickUnknownFields(raw: Settings): Record<string, unknown> {
@@ -391,10 +391,14 @@ export function migrateSettings(raw: Settings): Settings {
   next.schemaVersion = Math.max(SETTINGS_SCHEMA_VERSION, next.schemaVersion)
   next.fontWeight = normalizedFontWeight(next.fontWeight)
   next.uiFontWeight = normalizedFontWeight(next.uiFontWeight)
-  next.commitMessageTemplates = normalizeCommitTemplates(raw.commitMessageTemplates)
   const preview = normalizeGitPreview(next.gitDiffPreviewBytes, next.gitDiffPreviewLines)
   next.gitDiffPreviewBytes = preview.bytes; next.gitDiffPreviewLines = preview.lines
 if (next.gitGraphScope !== 'all' && next.gitGraphScope !== 'current') next.gitGraphScope = DEFAULT_SETTINGS.gitGraphScope
+  if (raw.gitGraphRemoteMode === undefined) next.gitGraphRemoteMode = raw.gitGraphRemote === false ? 'none' : 'all'
+  else if (!['none', 'local', 'all'].includes(next.gitGraphRemoteMode ?? '')) next.gitGraphRemoteMode = DEFAULT_SETTINGS.gitGraphRemoteMode
+  if (raw.gitGraphTagMode === undefined) next.gitGraphTagMode = raw.gitGraphTags === false ? 'none' : 'all'
+  else if (!['none', 'local', 'all'].includes(next.gitGraphTagMode ?? '')) next.gitGraphTagMode = DEFAULT_SETTINGS.gitGraphTagMode
+  // v29 -> v30 adds local-only middle states for graph remote and tag filters.
   // v23 -> v24 adds saved custom providers; v25 -> v26 adds the agent browser window (off by default);
   // v26 -> v27 adds the favorite-files status-bar entry (on by default); v27 -> v28 turns inline Git
   // blame on for new installs. Every config since the first schema carries `inlineBlame`, so existing
@@ -585,6 +589,8 @@ export const useSettings = create<SettingsStore>((set, get) => ({
       patch.gitGraphAscending !== undefined ||
       patch.gitGraphRemote !== undefined ||
       patch.gitGraphTags !== undefined ||
+      patch.gitGraphRemoteMode !== undefined ||
+      patch.gitGraphTagMode !== undefined ||
       touchesAppearance(patch) ||
       patch.iconTheme !== undefined ||
       patch.fontFamily !== undefined ||
@@ -592,7 +598,6 @@ export const useSettings = create<SettingsStore>((set, get) => ({
       patch.fontItalic !== undefined ||
       patch.uiFontWeight !== undefined ||
       patch.uiFontItalic !== undefined ||
-      patch.commitMessageTemplates !== undefined ||
       patch.terminalFontWeight !== undefined ||
       patch.terminalFontItalic !== undefined ||
       patch.uiFontSize !== undefined ||

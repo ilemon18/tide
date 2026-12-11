@@ -49,10 +49,23 @@ export function GitStashBrowser({ root, onClose }: { root: string; onClose: () =
     if (kind === 'delete' && !await useUi.getState().confirm({ title: t('git.stash.delete'), message: `${entry.selector}\n${entry.message}`, danger: true })) return
     setRunning(true); try { if (kind === 'pop') { if (await useGit.getState().popStash(root, entry.sha)) { onClose(); return } } else await branchMutation(root, t(kind === 'apply' ? 'git.stash.apply' : 'git.stash.delete'), () => api.gitStashAction(root, entry.sha, kind), kind === 'apply'); setReload(value => value + 1) } finally { setRunning(false) }
   }
+  const clearAll = async () => {
+    if (locked || !entries.length) return
+    if (!await useUi.getState().confirm({ title: t('git.clearStash'), message: t('git.clearStashConfirm'), danger: true })) return
+    setRunning(true)
+    try {
+      if (await useGit.getState().clearStash(root)) {
+        stashOffset.current = 0
+        setEntries([]); setSelected(''); setMore(false)
+        setFiles([]); setFile(''); setPatch(''); setSkipped(false); setMoreFiles(false)
+        setReload(value => value + 1)
+      }
+    } finally { setRunning(false) }
+  }
   const entry = entries.find(entry => entry.sha === selected)
   const items: MenuItem[] = menu ? [{ label: t('git.stash.apply'), disabled: locked, onClick: () => void action(menu.entry, 'apply') }, { label: t('git.stash.delete'), disabled: locked, danger: true, onClick: () => void action(menu.entry, 'delete') }] : []
   return <div className="fixed inset-0 z-[var(--z-dialog)] flex items-center justify-center bg-black/35 p-5" data-shortcut-dialog onMouseDown={() => { if (!locked) onClose() }}><div role="dialog" aria-modal="true" aria-label={t('git.popStash')} className={`${dialogSurface} flex h-[600px] max-h-[88vh] w-[1000px] max-w-full flex-col`} onMouseDown={event => event.stopPropagation()}>
-    <div className={dialogHeader}><h2 className={dialogTitle}>{t('git.popStash')}</h2><button className={dialogIconButton} aria-label={t('common.close')} disabled={locked} onClick={onClose}><Icon name="close" size={14} /></button></div>
+    <div className={dialogHeader}><h2 className={dialogTitle}>{t('git.popStash')}</h2><div className="ml-auto flex items-center gap-2"><button type="button" className="rounded px-2 py-1 text-xs text-danger hover:bg-danger/10 disabled:cursor-not-allowed disabled:opacity-40" disabled={locked || entries.length === 0} onClick={() => void clearAll()}>{t('git.clearStash')}</button><button className={dialogIconButton} aria-label={t('common.close')} disabled={locked} onClick={onClose}><Icon name="close" size={14} /></button></div></div>
     <div className="flex min-h-0 flex-1"><div className="flex w-[300px] shrink-0 flex-col border-r border-line"><div className="max-h-[45%] min-h-[100px] overflow-auto border-b border-line py-1">{entries.map(entry => <button key={entry.sha} role="radio" aria-checked={entry.sha === selected} className={`flex w-full flex-col gap-1 px-3 py-2 text-left ${entry.sha === selected ? 'bg-row-selected' : 'hover:bg-hover'}`} disabled={locked} title={entry.message} onClick={() => setSelected(entry.sha)} onContextMenu={event => { event.preventDefault(); setMenu({ x: event.clientX, y: event.clientY, entry }) }}><span className="text-2xs text-muted">{entry.selector} · {relativeTime(entry.time)}</span><span className="w-full truncate text-xs">{entry.message}</span></button>)}{!entries.length ? <p className="p-3 text-xs text-muted">{t(loading ? 'diff.loading' : 'git.noStashes')}</p> : null}{more ? <button className="px-3 py-2 text-xs text-accent" disabled={loading} onClick={() => void loadStashes(true, stashVersion.current)}>{t('common.loadMore')}</button> : null}</div><GitGraphFiles root={root} files={files.map(item => item.file)} tree={false} selected={file} onSelect={setFile} />{moreFiles ? <button className="p-2 text-xs text-accent" disabled={filesLoading} onClick={() => void loadFiles(fileVersion.current)}>{t('common.loadMore')}</button> : null}</div><GitPatchPreview patch={patch} skipped={skipped} /></div>
     <div className={dialogFooter}><button className={dialogSecondaryButton} disabled={locked} onClick={onClose}>{t('common.close')}</button><button className={dialogPrimaryButton} disabled={locked || !entry} onClick={() => { if (entry) void action(entry, 'pop') }}>{t('git.popStash')}</button></div>
   </div>{menu ? <ContextMenu {...menu} items={items} onClose={() => setMenu(null)} /> : null}</div>

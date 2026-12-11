@@ -402,8 +402,7 @@ const RepoSection = memo(function RepoSection({
   const push = useGit((s) => s.push)
   const fetch = useGit((s) => s.fetch)
   const undoLastCommit = useGit((s) => s.undoLastCommit)
-  const stashChanges = useGit((s) => s.stashChanges)
-  const popStash = useGit((s) => s.popStash)
+  const applyPreviousStash = useGit((s) => s.applyPreviousStash)
   const resetAll = useGit((s) => s.resetAll)
   const openDiff = useTabs((s) => s.openDiff)
   const openFile = useTabs((s) => s.openFile)
@@ -442,6 +441,17 @@ const RepoSection = memo(function RepoSection({
     x: number; y: number; file: GitFile; files: GitFile[]; group: FileGroup; request: symbol; entry?: DirEntryInfo; loading: boolean; metadataFailed?: boolean
   } | null>(null)
   const textareaRef = useRef<HTMLTextAreaElement>(null)
+  useEffect(() => {
+    const restoreMessage = (event: Event) => {
+      const detail = (event as CustomEvent<{ root: string; message: string }>).detail
+      if (detail?.root !== root.id) return
+      setMessage(detail.message)
+      autoFilled.current = detail.message
+      touched.current = false
+    }
+    window.addEventListener('git:restore-undone-commit', restoreMessage)
+    return () => window.removeEventListener('git:restore-undone-commit', restoreMessage)
+  }, [root.id])
   const closeHistory = useCallback((restoreFocus = false) => { setHistoryMenu(null); if (restoreFocus) textareaRef.current?.focus() }, [])
   const pickHistory = useCallback((value: string) => { touched.current = true; autoFilled.current = ''; setMessage(value); setHistoryMenu(null); textareaRef.current?.focus() }, [])
 
@@ -772,19 +782,10 @@ const RepoSection = memo(function RepoSection({
     },
     { type: 'separator' },
     {
-      label: t('git.stashChanges'),
-      disabled: busy !== null || Boolean(operation) || trackedChanges === 0,
-        onClick: () => setDialog({ kind: 'stash', root: root.id, current: status.branch }),
+      label: t('git.stash.applyPrevious'),
+      disabled: busy !== null || Boolean(operation) || stashCount === null || stashCount === 0,
+      onClick: () => void applyPreviousStash(root.id),
     },
-    {
-      label: stashCount && stashCount > 0
-        ? t('git.popStashCount', { count: stashCount })
-        : t('git.popStash'),
-      disabled: busy !== null || Boolean(operation) || stashCount === 0,
-      onClick: () => setDialog({ kind: 'popStash', root: root.id, current: status.branch }),
-    },
-    { label: t('git.clearStash'), danger: true, disabled: busy !== null || stashCount === null || stashCount === 0,
-      onClick: () => setDialog({ kind: 'clearStash', root: root.id, current: status.branch }) },
     { type: 'separator' },
     {
       label: t('git.resetAll'),

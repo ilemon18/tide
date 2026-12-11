@@ -51,21 +51,32 @@ standalone: opening or activating it collapses editor panes, and it cannot be sp
 editor. The project opens its most recently used ordinary file; diff and comparison tabs are skipped.
 
 `GitGraphView` is lazy, project-deduplicated and has no EditorState or preload. Search covers message, SHA,
-tag, author and email. Branch/order/remote/tag filters persist across projects and windows; selected branch
-stays project-local. Hidden remotes exclude remote-only history; hiding tags keeps tag search.
+tag, author and email; reference navigation uses a separate locate query and never writes a SHA into search.
+Remote and tag filters default to all and use none/local/all states. Related remotes include upstream refs of local branches;
+the branch picker includes local branches and their upstream refs. Remote tags use Tide's local cache.
+Filters persist globally; selected branch stays project-local. Hiding tags keeps tag search. In the status-bar
+branch picker, single-click or keyboard activation locates local or remote branches in history; double-click
+checks out the branch.
 `gitUiLimits.json` owns page, ref, output and badge caps.
 
+The filter bar follows GitGT: search is bounded to 120–280px, scope to 120–190px, and hovering search reveals
+its full query or placeholder. Locate sits before Back to Top; scope and Remote/Tags stay grouped at the right.
+Branch and tag jumps locate the referenced commit and enable the needed ref visibility without putting its SHA
+in search.
+
 Scroll only rerenders when the virtual range changes; cached badge layouts and priority buckets avoid repeat
-work. Commit selection paints row metadata immediately, reads the body and files concurrently, then starts the
-diff as soon as the first file is known. Filter reloads keep the last bounded page visible until the replacement
-arrives. Use the [Windows WebView2 check](../docs/windows-responsiveness-check.md);
+work. History loads pages in both directions and compensates the scroll position when prepending a page;
+back-to-top reloads offset zero instead of scrolling only the resident page. Commit selection paints row metadata
+immediately, reads the body and files concurrently, then starts the diff as soon as the first file is known.
+Filter reloads keep the last bounded page visible until the replacement arrives. Use the [Windows WebView2 check](../docs/windows-responsiveness-check.md);
 macOS does not validate it.
 
 Files use resident paged rows. Open or reveal is disabled when the path is absent; path copying remains
 available. Reference order is HEAD/current branch, other local branch, remote HEAD, remote branch, tag. Local
-tracking refs show ahead and behind. Single-click locates a commit; double-click confirms checkout. Full-SHA
-navigation adds an explicit query root. Changing remote/tag visibility preserves the selected commit or HEAD.
-Reset chooses a saved branch or Git's previous checkout.
+tracking refs show ahead and behind; commits by the effective Git author identity are highlighted. Single-click
+locates a commit; double-click confirms checkout. Ref visibility changes preserve the selected commit or HEAD.
+Changes to HEAD, current branch or its upstream counts reload and locate the current HEAD; worktree-only changes
+do not move history.
 
 Window/root/request jobs bound reads; teardown, hiding and reclaim cancel them. Worktree `revisions` refresh
 files and diffs; history revisions reload commit pages. Background reloads keep rows and scroll.
@@ -83,8 +94,9 @@ previews without it keep their position. Squash keeps the first selected commit;
 Rebase-merges preserves structure and allows edit/reword. Reword loads bounded messages; squash uses Git's
 combined message. Continue reuses the editor; finish or abort removes plan/marker state.
 
-Toolbar/actions/tags/stash previews: [git-tools.md](./git-tools.md). Graph More contains remote/settings/
-folder/terminal actions and the GitGT link; destructive Reset stays on the toolbar. Push, branch deletion and
+Toolbar/tags/stash previews: [git-tools.md](./git-tools.md). Graph More contains remote/settings/
+folder/terminal actions, return-to-branch reset and the GitGT link. Reset offers Undo last commit and Reset All.
+Push, branch deletion and
 batch operations preflight refs and report partial completion. Reset aborts an active operation, discards
 staged and tracked worktree changes after confirmation, then returns through the saved recovery order while
 protecting untracked collisions.
@@ -116,6 +128,7 @@ SSH uses global `core.sshCommand`; preserve other keys and confirm custom-comman
 agent fingerprints are read-only; never read private keys. `submodule.recurse` controls recursive actions;
 `tide.checkSubmodules` checks dirty/uninitialized modules and sets `push.recurseSubmodules=check`.
 
-The Git menu targets the focused window and exposes graph, network, stash, operation, conflict and settings
-actions. Lock cleanup re-scans fingerprints, rejects symlinks and protects recent/open locks. Errors are
-copyable and secret-redacted; background fetch stays silent.
+The Git menu targets the focused window and exposes graph, network, Sync Tags, Apply previous stash, Undo last
+commit, Reset All, Stash browser, operation, conflict, settings and About (opens the full GitGT client). The
+project-title Git submenu exposes the same Stash and About entries. Lock cleanup re-scans fingerprints, rejects
+symlinks and protects recent/open locks. Errors are copyable and secret-redacted; background fetch stays silent.

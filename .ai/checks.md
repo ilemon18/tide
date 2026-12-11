@@ -97,7 +97,14 @@ contracts, not a test inventory.
   provider injection/catalog generation and Git process safety. Their area docs name the owner and invariant.
 - Git read cancellation is scoped by owner/root during release and global at app exit; the Graph command tests guard both scopes.
 - Sidebar search and structure tests guard the fixed-row window for large result/outline sets; small lists stay fully rendered.
-- Git Graph tests cover ref priority/order, badge measurement, virtual viewport changes, cached row metadata while file/diff reads proceed before full detail returns, and retaining the last page during filter reloads. Diff tests guard the bounded render window, stable model height and first-change anchor. Windows acceptance uses [the check](../docs/windows-responsiveness-check.md); macOS alone cannot represent WebView2 scheduling.
+- Git Graph tests cover ref priority/order, badge measurement, virtual viewport changes, cached row metadata while file/diff reads proceed before full detail returns, retaining the last page during filter reloads and preserving scroll during bidirectional paging. Diff tests guard the bounded render window, stable model height and first-change anchor. Windows acceptance uses [the check](../docs/windows-responsiveness-check.md); macOS alone cannot represent WebView2 scheduling.
+- Git source-control tests guard recent-only commit history with retired template settings, branch single-click/keyboard navigation versus double-click checkout, and confirmed clear-all stash behavior.
+
+Graph history uses a separate SHA locate query, loads bounded pages in both directions while preserving the
+visible row, and returns to query offset zero from Back to Top. Remote/Tags default to all; ref jumps reveal the
+requested refs without placing SHA in search. Tri-state and related-upstream scope are carried through frontend
+and native ref reads. Tag sync fingerprints the remote URL and ref sets before an atomic local-only fetch;
+deleting local-only tags requires explicit confirmation.
 
 ## Documentation contract
 

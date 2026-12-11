@@ -38,9 +38,10 @@ type GitStore = {
   branchesAt: Record<string, number>
   /** Window-only identity override: never persisted or broadcast to other windows. */
   temporaryIdentity: GitIdentity | null
+  temporaryIdentityRoot: string | null
   identities: Record<string, GitIdentityInfo>
   loadIdentity: (root: string, force?: boolean) => Promise<void>
-  setTemporaryIdentity: (identity: GitIdentity | null) => void
+  setTemporaryIdentity: (root: string | null, identity: GitIdentity | null) => void
   preferences: GitPreferences
   projectPreferences: Record<string, GitPreferences>
   loadProjectPreferences: (root: string, force?: boolean) => Promise<void>
@@ -88,6 +89,8 @@ type GitStore = {
   stashChanges: (root: string, message?: string, keepIndex?: boolean) => Promise<boolean>
   /** Pop the latest stash; a conflicted partial apply still refreshes the worktree */
   popStash: (root: string, sha?: string) => Promise<boolean>
+  /** Apply the newest stash without dropping it. */
+  applyPreviousStash: (root: string) => Promise<boolean>
   /** `git reset --hard HEAD`: staged + unstaged tracked changes, untracked files kept */
   resetAll: (root: string) => Promise<void>
   /** Continue an in-progress merge / cherry-pick / revert / rebase */
@@ -140,7 +143,7 @@ function clearRetryTimer(root: string): void {
 
 export function commitIdentity(root: string): GitIdentity | null {
   const state = useGit.getState()
-  if (state.temporaryIdentity) return state.temporaryIdentity
+  if (state.temporaryIdentity && state.temporaryIdentityRoot === root) return state.temporaryIdentity
   const info = state.identities[root]
   const identity = info?.effective
   return identity?.name && identity.email ? identity : null
@@ -345,6 +348,7 @@ export const useGit = create<GitStore>((set, get) => ({
   branchesLoading: {},
   branchesAt: {},
   temporaryIdentity: null,
+  temporaryIdentityRoot: null,
   identities: {},
   preferences: DEFAULT_GIT_PREFERENCES,
   projectPreferences: {},
@@ -371,7 +375,7 @@ export const useGit = create<GitStore>((set, get) => ({
     try { set({ preferences: await api.gitSetPreferences(patch) }) }
     catch (error) { reportGitError(error); await get().loadPreferences(true) }
   },
-  setTemporaryIdentity: temporaryIdentity => set({ temporaryIdentity }),
+  setTemporaryIdentity: (root, temporaryIdentity) => set({ temporaryIdentity, temporaryIdentityRoot: temporaryIdentity ? root : null }),
   loadIdentity: async (root, force = false) => {
     if (!force && get().identities[root]) return
     try {
@@ -380,7 +384,11 @@ export const useGit = create<GitStore>((set, get) => ({
     } catch (error) { reportGitError(error, root) }
   },
   forcePush: root => branchMutation(root, 'force-push', () => api.gitForcePush(root)),
-  clearStash: root => branchMutation(root, 'clear-stash', () => api.gitClearStash(root)),
+  clearStash: async root => {
+    const cleared = await branchMutation(root, 'clear-stash', () => api.gitClearStash(root))
+    if (cleared) get().touchRepo(root)
+    return cleared
+  },
   fetchBranch: (root, target) => branchMutation(root, 'fetch', () => api.gitFetchBranch(root, target)),
   renameBranch: (root, target, name) => branchMutation(root, 'rename-branch', () => api.gitRenameBranch(root, target, name)),
   deleteBranch: (root, target, deleteRemote, force) => branchMutation(root, 'delete-branch', async () => {
@@ -636,7 +644,7 @@ export const useGit = create<GitStore>((set, get) => ({
       !(root in historyRevisions) &&
       !(root in identities) &&
       !(root in projectPreferences) &&
-      !(root in indexPending)
+      !(root in indexPending) && get().temporaryIdentityRoot !== root
     ) {
       return
     }
@@ -647,7 +655,9 @@ export const useGit = create<GitStore>((set, get) => ({
     delete branchesAt[root]
     delete identities[root]
     delete projectPreferences[root]
-    set({ statuses, loading, branches, branchesLoading, branchesAt, indexPending, revisions, historyRevisions, identities, projectPreferences })
+    const clearTemporaryIdentity = get().temporaryIdentityRoot === root
+    set({ statuses, loading, branches, branchesLoading, branchesAt, indexPending, revisions, historyRevisions, identities, projectPreferences,
+      ...(clearTemporaryIdentity ? { temporaryIdentity: null, temporaryIdentityRoot: null } : {}) })
   },
 
   scheduleRefresh: (root) => {
@@ -966,7 +976,7 @@ export const useGit = create<GitStore>((set, get) => ({
       await waitForIndexQueue(root)
       const identity = options?.identity ?? commitIdentity(root)
       const result = options || identity ? await api.gitCommit(root, message, { ...options, identity,
-        resetAuthor: options?.resetAuthor ?? Boolean(get().temporaryIdentity) }) : await api.gitCommit(root, message)
+        resetAuthor: options?.resetAuthor ?? Boolean(get().temporaryIdentity && get().temporaryIdentityRoot === root) }) : await api.gitCommit(root, message)
       if (result?.historyError) useUi.getState().toast(t('git.historySaveFailed', { error: errorText(result.historyError) }), 'info')
       signatures.delete(root)
       await get().refresh(root, true)
@@ -1114,6 +1124,19 @@ export const useGit = create<GitStore>((set, get) => ({
     } finally {
       resume?.()
       get().setBusy(null)
+    }
+  },
+
+  applyPreviousStash: async (root) => {
+    if (get().busy) return false
+    try {
+      const page = await api.gitStashList(root)
+      const entry = page.entries[0]
+      if (!entry) return false
+      return await branchMutation(root, t('git.stash.apply'), () => api.gitStashAction(root, entry.sha, 'apply'), true)
+    } catch (error) {
+      reportGitError(error, root)
+      return false
     }
   },
 
@@ -1337,8 +1360,18 @@ export const useGit = create<GitStore>((set, get) => ({
       branches: {},
       branchesLoading: {},
       branchesAt: {},
+      temporaryIdentity: null,
+      temporaryIdentityRoot: null,
       identities: {},
       projectPreferences: {},
     })
   },
 }))
+
+// A temporary identity is scoped to the active project in this window and expires on a project switch.
+useWorkspace.subscribe((state, previous) => {
+  if (state.activeRootId !== previous.activeRootId) {
+    const git = useGit.getState()
+    if (git.temporaryIdentity) git.setTemporaryIdentity(null, null)
+  }
+})

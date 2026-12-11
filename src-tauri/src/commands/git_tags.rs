@@ -8,8 +8,10 @@ use crate::{
     error::{AppError, AppResult},
     state::AppState,
 };
+use sha2::{Digest, Sha256};
 use serde::{Deserialize, Serialize};
 use std::{
+    collections::{BTreeMap, BTreeSet},
     io::BufReader,
     sync::{
         atomic::{AtomicBool, Ordering},
@@ -23,6 +25,27 @@ pub struct GitTag {
     pub name: String,
     pub sha: String,
     pub commit: String,
+}
+#[derive(Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TagSyncChange {
+    pub name: String,
+    pub action: String,
+}
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TagSyncPreview {
+    pub remote: String,
+    pub fingerprint: String,
+    pub local_count: usize,
+    pub remote_count: usize,
+    pub added: usize,
+    pub updated: usize,
+    pub removed: usize,
+    pub cache_changed: bool,
+    pub changes: Vec<TagSyncChange>,
+    pub omitted: Vec<TagSyncChange>,
+    pub omitted_count: usize,
 }
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -105,6 +128,227 @@ pub fn git_tag_page(
     let guard = read_job(&state, &window, &root, &request_id)?;
     page(&root, offset, limit, search, light, Some(&guard.job.cancel))
 }
+
+fn tag_sync_remote_url(root: &str, remote: &str, expected_url: &str) -> AppResult<()> {
+    if remote.is_empty() || remote.len() > 256 || expected_url.len() > 4096 {
+        return Err(AppError::c("git.invalidQuery"));
+    }
+    bounded(
+        root,
+        &strings(&["check-ref-format", &format!("refs/remotes/{remote}/probe")]),
+        1024,
+        None,
+    )?;
+    let remotes = super::git_config::remotes(root)?;
+    let selected = remotes
+        .iter()
+        .find(|item| item.name == remote)
+        .ok_or_else(|| AppError::c("git.unknownRemote"))?;
+    if selected.url != expected_url {
+        return Err(AppError::c("git.tagSyncRemoteChanged"));
+    }
+    Ok(())
+}
+
+fn read_tag_map(
+    root: &str,
+    remote: Option<&str>,
+    cancel: Option<&AtomicBool>,
+) -> AppResult<BTreeMap<String, String>> {
+    let args = match remote {
+        Some(remote) => strings(&["ls-remote", "--tags", "--refs", "--", remote]),
+        None => strings(&[
+            "for-each-ref",
+            "--sort=refname",
+            "--format=%(refname:strip=2)%00%(objectname)",
+            "refs/tags/",
+        ]),
+    };
+    let bytes = bounded(root, &args, limits().normal.output_bytes, cancel)?;
+    let mut tags = BTreeMap::new();
+    for line in bytes.split(|byte| *byte == b'\n').filter(|line| !line.is_empty()) {
+        let text = String::from_utf8_lossy(line);
+        let (name, sha) = if remote.is_some() {
+            let Some((sha, reference)) = text.trim_end().split_once('\t') else {
+                continue;
+            };
+            let Some(name) = reference.strip_prefix("refs/tags/") else {
+                continue;
+            };
+            (name, sha)
+        } else {
+            let Some((name, sha)) = text.trim_end().split_once('\0') else {
+                continue;
+            };
+            (name, sha)
+        };
+        if name.is_empty() || name.len() > 1024 || name.chars().any(char::is_control) {
+            return Err(AppError::c("git.invalidQuery"));
+        }
+        valid_sha(sha)?;
+        bounded(
+            root,
+            &strings(&["check-ref-format", &format!("refs/tags/{name}")]),
+            1024,
+            cancel,
+        )?;
+        if tags.insert(name.to_owned(), sha.to_owned()).is_some() {
+            return Err(AppError::c("git.invalidQuery"));
+        }
+        if tags.len() > limits().normal.refs {
+            return Err(AppError::c("git.outputLimit"));
+        }
+    }
+    Ok(tags)
+}
+
+fn read_remote_tag_cache(root: &str, remote: &str, cancel: Option<&AtomicBool>) -> AppResult<BTreeMap<String, String>> {
+    let prefix = format!("refs/tide/remote-tags/{remote}/");
+    let args = strings(&[
+        "for-each-ref",
+        "--sort=refname",
+        "--format=%(refname)%00%(objectname)",
+        &prefix,
+    ]);
+    let bytes = bounded(root, &args, limits().normal.output_bytes, cancel)?;
+    let mut tags = BTreeMap::new();
+    for line in bytes.split(|byte| *byte == b'\n').filter(|line| !line.is_empty()) {
+        let text = String::from_utf8_lossy(line);
+        let Some((reference, sha)) = text.trim_end().split_once('\0') else { continue };
+        let Some(name) = reference.strip_prefix(&prefix) else { continue };
+        if name.is_empty() || name.len() > 1024 || name.chars().any(char::is_control) {
+            return Err(AppError::c("git.invalidQuery"));
+        }
+        valid_sha(sha)?;
+        bounded(root, &strings(&["check-ref-format", &format!("refs/tags/{name}")]), 1024, cancel)?;
+        if tags.insert(name.to_owned(), sha.to_owned()).is_some() {
+            return Err(AppError::c("git.invalidQuery"));
+        }
+        if tags.len() > limits().normal.refs {
+            return Err(AppError::c("git.outputLimit"));
+        }
+    }
+    Ok(tags)
+}
+
+fn tag_sync_snapshot(
+    root: &str,
+    remote: &str,
+    expected_url: &str,
+    cancel: Option<&AtomicBool>,
+) -> AppResult<(BTreeMap<String, String>, BTreeMap<String, String>, bool, String)> {
+    git::require_work_repo(root)?;
+    tag_sync_remote_url(root, remote, expected_url)?;
+    let local = read_tag_map(root, None, cancel)?;
+    let remote_tags = read_tag_map(root, Some(remote), cancel)?;
+    let cache = read_remote_tag_cache(root, remote, cancel)?;
+    let mut hash = Sha256::new();
+    hash.update(b"tide-tag-sync-v1\0");
+    for (kind, tags) in [
+        (b"local".as_slice(), &local),
+        (b"remote".as_slice(), &remote_tags),
+        (b"cache".as_slice(), &cache),
+    ] {
+        hash.update(kind);
+        hash.update([0]);
+        for (name, sha) in tags {
+            hash.update((name.len() as u64).to_be_bytes());
+            hash.update(name.as_bytes());
+            hash.update(sha.as_bytes());
+        }
+    }
+    let cache_changed = cache != remote_tags;
+    Ok((local, remote_tags, cache_changed, format!("{:x}", hash.finalize())))
+}
+
+fn tag_sync_preview(
+    root: &str,
+    remote: &str,
+    expected_url: &str,
+    cancel: Option<&AtomicBool>,
+) -> AppResult<TagSyncPreview> {
+    let (local, remote_tags, cache_changed, fingerprint) = tag_sync_snapshot(root, remote, expected_url, cancel)?;
+    let names = local.keys().chain(remote_tags.keys()).cloned().collect::<BTreeSet<_>>();
+    let mut preview = TagSyncPreview {
+        remote: remote.into(),
+        fingerprint,
+        local_count: local.len(),
+        remote_count: remote_tags.len(),
+        added: 0,
+        updated: 0,
+        removed: 0,
+        cache_changed,
+        changes: Vec::new(),
+        omitted: Vec::new(),
+        omitted_count: 0,
+    };
+    for name in names {
+        let action = match (local.get(&name), remote_tags.get(&name)) {
+            (None, Some(_)) => { preview.added += 1; "added" }
+            (Some(old), Some(new)) if old != new => { preview.updated += 1; "updated" }
+            (Some(_), None) => { preview.removed += 1; "removed" }
+            _ => continue,
+        };
+        let change = TagSyncChange { name, action: action.into() };
+        if preview.changes.len() < 100 {
+            preview.changes.push(change);
+        } else {
+            preview.omitted_count += 1;
+            if preview.omitted.len() < 100 { preview.omitted.push(change); }
+        }
+    }
+    Ok(preview)
+}
+
+#[tauri::command(async)]
+pub fn git_tag_sync_preview(
+    state: State<'_, AppState>,
+    window: Window,
+    root: String,
+    remote: String,
+    expected_url: String,
+    request_id: String,
+) -> AppResult<TagSyncPreview> {
+    let root = state.authorize(&root)?.to_string_lossy().into_owned();
+    let guard = read_job(&state, &window, &root, &request_id)?;
+    tag_sync_preview(&root, &remote, &expected_url, Some(&guard.job.cancel))
+}
+
+fn sync_tags(root: &str, remote: &str, expected_url: &str, expected_fingerprint: &str) -> AppResult<String> {
+    if expected_fingerprint.len() != 64 || !expected_fingerprint.bytes().all(|byte| byte.is_ascii_hexdigit()) {
+        return Err(AppError::c("git.invalidQuery"));
+    }
+    let (_, _, _, fingerprint) = tag_sync_snapshot(root, remote, expected_url, None)?;
+    if fingerprint != expected_fingerprint { return Err(AppError::c("git.tagSyncChanged")); }
+    let local_refspec = "+refs/tags/*:refs/tags/*";
+    let cache_refspec = format!("+refs/tags/*:refs/tide/remote-tags/{remote}/*");
+    let args = strings(&["fetch", "--atomic", "--no-tags", "--prune", "--force", "--", remote, local_refspec, &cache_refspec]);
+    let mut command = git::git_cmd(root);
+    command.args(&args);
+    let output = run_command_timeout(
+        &mut command,
+        root,
+        &args,
+        64 * 1024,
+        None,
+        None,
+        limits().operation_timeout_seconds,
+    )?;
+    Ok(String::from_utf8_lossy(&output).into_owned())
+}
+
+#[tauri::command(async)]
+pub fn git_tag_sync_execute(
+    state: State<'_, AppState>,
+    root: String,
+    remote: String,
+    expected_url: String,
+    expected_fingerprint: String,
+) -> AppResult<String> {
+    let root = state.authorize(&root)?.to_string_lossy().into_owned();
+    sync_tags(&root, &remote, &expected_url, &expected_fingerprint)
+}
+
 fn tag_ref(root: &str, tag: &GitTag) -> AppResult<String> {
     git::require_work_repo(root)?;
     if tag.name.len() > 1024 {

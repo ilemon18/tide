@@ -27,11 +27,21 @@ export function ProjectMenu({
   const status = useGit(state => state.statuses[root])
   const busy = useGit(state => Boolean(state.busy))
   const [fullscreen, setFullscreen] = useState(false)
+  const [stashCount, setStashCount] = useState<number | null>(null)
+  const repoRevision = useGit(state => state.revisions[root] ?? 0)
 
   useEffect(() => {
     if (!('__TAURI_INTERNALS__' in window)) return
     void getCurrentWindow().isFullscreen().then(setFullscreen).catch(() => {})
   }, [])
+
+  useEffect(() => {
+    let alive = true
+    setStashCount(null)
+    if (!project?.isGitRepo) return () => { alive = false }
+    void api.gitStashCount(root).then(count => { if (alive) setStashCount(count) }).catch(() => { if (alive) setStashCount(null) })
+    return () => { alive = false }
+  }, [root, project?.isGitRepo, repoRevision])
 
   const toggleFullscreen = () => {
     try {
@@ -81,8 +91,12 @@ export function ProjectMenu({
     { label: t('git.push'), disabled: !gitReady || busy || operation, onClick: () => runGitAction('push') },
     { label: t('git.fetchAllTip'), disabled: !gitReady || busy || operation, onClick: () => runGitAction('fetch') },
     { type: 'separator' },
-    { label: t('git.stashChanges'), disabled: !gitReady || busy || operation, onClick: () => runGitAction('stash') },
-    { label: t('git.popStash'), disabled: !gitReady || busy || operation, onClick: () => runGitAction('pop') },
+    { label: t('git.tags.sync'), disabled: !gitReady || busy || operation, onClick: () => runGitAction('sync-tags') },
+    { label: t('git.stash.applyPrevious'), disabled: !gitReady || busy || operation || !stashCount, onClick: () => runGitAction('apply-previous-stash') },
+    { label: t('git.undoLastCommit'), disabled: !gitReady || busy || operation || !status?.head, onClick: () => runGitAction('undo-last-commit') },
+    { label: t('git.resetAll'), disabled: !gitReady || busy || operation || !status?.head, onClick: () => runGitAction('reset-all') },
+    { type: 'separator' },
+    { label: t('git.graph.stashLabel'), disabled: !gitReady || busy || operation, onClick: () => runGitAction('stash') },
     { type: 'separator' },
     { label: t('git.menu.continue'), disabled: !gitReady || !operation || busy || conflicts > 0, onClick: () => runGitAction('continue') },
     { label: t('git.menu.skip'), disabled: !gitReady || !status?.operation?.canSkip || busy, onClick: () => runGitAction('skip') },
@@ -90,6 +104,8 @@ export function ProjectMenu({
     { label: t('git.menu.conflicts'), disabled: !gitReady || conflicts === 0 || busy, onClick: () => runGitAction('conflicts') },
     { type: 'separator' },
     { label: t('git.settings.title'), disabled: !gitReady, onClick: () => runGitAction('settings') },
+    { type: 'separator' },
+    { label: t('settings.section.about.label'), disabled: !gitReady, onClick: () => runGitAction('about') },
   ]
 
   const items: MenuItem[] = [

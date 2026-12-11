@@ -70,7 +70,8 @@ edits.
   actions never submit a short SHA.
 - The branch popover settles debounced input (120ms, IME candidates never filter mid-string; clearing and an
   exact-name Enter settle at once), memoizes rows so hover and arrow keys repaint only the highlight, and
-  forces at most one load when opening a stale list.
+  forces at most one load when opening a stale list. Single-click or keyboard activation locates the branch in
+  Git Graph; remote branch jumps enable all remote refs, and double-click checks out the branch.
 - Git rows single-click into a diff; double/context-click opens the file menu with lazy metadata.
 
 ## Blame and discard
@@ -92,6 +93,11 @@ edits.
 - `stashChanges` saves dirty project files, never untitled buffers, and stashes tracked changes. `popStash`
   applies a selected SHA without `--index` and drops it only on success; conflicts retain it. UI:
   [git-ui.md](./git-ui.md); preview: [git-tools.md](./git-tools.md).
+- `applyPreviousStash` applies the newest immutable stash SHA without dropping it; the Commit tools menu and
+  Git menu expose it. The Git menu's single Stash item opens the stash browser. Undo last commit uses a confirmed
+  soft reset and restores the commit message in the Source
+  Control editor; the graph Reset menu and Git menu expose it. Reset All keeps its existing confirmed
+  hard-reset behavior.
 - `resetAll` confirms and runs `git reset --hard HEAD`: tracked changes are discarded, untracked files stay.
   Reset without HEAD reports `git.noCommitToReset`.
 - `turn_snapshot` copies the Git index and builds a worktree baseline with a temporary index, leaving the real

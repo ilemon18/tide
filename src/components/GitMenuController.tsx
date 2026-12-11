@@ -7,21 +7,31 @@ import { useTabs } from '../store/tabs'
 import { useWorkspace } from '../store/workspace'
 import { useUi } from '../store/ui'
 import type { GitDialog } from './GitDialogs'
+import { openGitGT } from '../lib/gitgt'
 
 const GitSettings = lazy(() => import('./GitSettings').then(({ GitSettings }) => ({ default: GitSettings })))
 const GitDialogs = lazy(() => import('./GitDialogs').then(({ GitDialogs }) => ({ default: GitDialogs })))
+const GitTagSyncDialog = lazy(() => import('./GitTagSyncDialog').then(({ GitTagSyncDialog }) => ({ default: GitTagSyncDialog })))
 
 export function GitMenuController() {
   const t = useT(), roots = useWorkspace(s => s.roots), active = useWorkspace(s => s.activeRootId)
   const root = roots.find(root => root.id === active && root.isGitRepo)
   const status = useGit(s => root ? s.statuses[root.id] : undefined), busy = useGit(s => s.busy)
-  const [settings, setSettings] = useState<string | null | undefined>(), [dialog, setDialog] = useState<GitDialog | null>(null)
+  const revision = useGit(s => root ? s.revisions[root.id] ?? 0 : 0)
+  const [settings, setSettings] = useState<string | null | undefined>(), [dialog, setDialog] = useState<GitDialog | null>(null), [tagSyncRoot, setTagSyncRoot] = useState<string | null>(null), [hasStash, setHasStash] = useState(false)
   useEffect(() => {
-    const update = () => void api.gitMenuUpdate({ hasRoot: Boolean(root && status?.isRepo), busy: Boolean(busy), operation: Boolean(status?.operation), canSkip: status?.operation?.canSkip ?? false, conflicts: status?.conflicts.length ?? 0,
-      labels: { graph: t('git.graph.title'), pull: t('git.pull'), push: t('git.push'), fetch: t('git.fetchAllTip'), stash: t('git.stashChanges'), pop: t('git.popStash'),
+    let alive = true
+    setHasStash(false)
+    if (!root || !status?.isRepo) return () => { alive = false }
+    void api.gitStashCount(root.id).then(count => { if (alive) setHasStash(count > 0) }).catch(() => { if (alive) setHasStash(false) })
+    return () => { alive = false }
+  }, [root?.id, status?.isRepo, revision])
+  useEffect(() => {
+    const update = () => void api.gitMenuUpdate({ hasRoot: Boolean(root && status?.isRepo), busy: Boolean(busy), operation: Boolean(status?.operation), canSkip: status?.operation?.canSkip ?? false, conflicts: status?.conflicts.length ?? 0, hasHead: Boolean(status?.head), hasStash,
+      labels: { graph: t('git.graph.title'), pull: t('git.pull'), push: t('git.push'), fetch: t('git.fetchAllTip'), 'sync-tags': t('git.tags.sync'), 'apply-previous-stash': t('git.stash.applyPrevious'), 'undo-last-commit': t('git.undoLastCommit'), 'reset-all': t('git.resetAll'), stash: t('git.graph.stashLabel'), about: t('settings.section.about.label'),
         continue: t('git.menu.continue'), skip: t('git.menu.skip'), abort: t('git.menu.abort'), conflicts: t('git.menu.conflicts'), settings: t('git.settings.title') } }).catch(() => {})
     update(); window.addEventListener('focus', update); return () => window.removeEventListener('focus', update)
-  }, [root?.id, status?.isRepo, busy, status?.operation?.kind, status?.operation?.canSkip, status?.conflicts.length, t])
+  }, [root?.id, status?.isRepo, status?.head, busy, hasStash, status?.operation?.kind, status?.operation?.canSkip, status?.conflicts.length, t])
   useEffect(() => {
     let disposed = false; let stop: (() => void) | undefined
     void listen<string>('git:menu', event => {
@@ -30,6 +40,7 @@ export function GitMenuController() {
       const root = workspace.roots.find(root => root.id === workspace.activeRootId && root.isGitRepo)
       if (!root || !git.statuses[root.id]?.isRepo) return
       if (event.payload === 'settings') { setSettings(root.id); return }
+      if (event.payload === 'about') { void openGitGT(); return }
       const status = git.statuses[root.id]
       if (event.payload === 'graph') { useTabs.getState().openGitGraph(root.id); return }
       if (git.busy) return
@@ -37,8 +48,13 @@ export function GitMenuController() {
         case 'pull': void git.pull(root.id); break
         case 'push': void git.push(root.id); break
         case 'fetch': void git.fetch(root.id); break
-        case 'stash': setDialog({ kind: 'stash', root: root.id, current: status?.branch ?? '' }); break
-        case 'pop': setDialog({ kind: 'popStash', root: root.id, current: status?.branch ?? '' }); break
+        case 'stash': setDialog({ kind: 'popStash', root: root.id, current: status?.branch ?? '' }); break
+        case 'sync-tags': setTagSyncRoot(root.id); break
+        case 'apply-previous-stash': void git.applyPreviousStash(root.id); break
+        case 'undo-last-commit': void git.undoLastCommit(root.id).then(message => {
+          if (message !== null) window.dispatchEvent(new CustomEvent('git:restore-undone-commit', { detail: { root: root.id, message } }))
+        }); break
+        case 'reset-all': void git.resetAll(root.id); break
         case 'continue': void git.continueOperation(root.id, status?.pendingMessage ?? ''); break
         case 'skip': void git.skipOperation(root.id); break
         case 'abort': void git.abortOperation(root.id); break
@@ -47,5 +63,5 @@ export function GitMenuController() {
     }).then(unlisten => { if (disposed) unlisten(); else stop = unlisten }).catch(() => {})
     return () => { disposed = true; stop?.() }
   }, [t])
-  return <Suspense fallback={null}>{settings !== undefined ? <GitSettings root={settings} onClose={() => setSettings(undefined)} /> : null}{dialog ? <GitDialogs dialog={dialog} onClose={() => setDialog(null)} /> : null}</Suspense>
+  return <Suspense fallback={null}>{settings !== undefined ? <GitSettings root={settings} onClose={() => setSettings(undefined)} /> : null}{dialog ? <GitDialogs dialog={dialog} onClose={() => setDialog(null)} /> : null}{tagSyncRoot ? <GitTagSyncDialog root={tagSyncRoot} onChanged={() => useGit.getState().touchRepo(tagSyncRoot, true)} onClose={() => setTagSyncRoot(null)} /> : null}</Suspense>
 }

@@ -74,6 +74,14 @@ it('routes keyboard activation to the open Git submenu only', async () => {
   expect(mocks.openProjectDirectory).not.toHaveBeenCalled()
 })
 
+it('routes the single Git Stash menu item to the stash browser', async () => {
+  renderMenu()
+  fireEvent.mouseEnter(screen.getByRole('button', { name: 'projectMenu.git' }))
+  fireEvent.click(await screen.findByRole('button', { name: 'git.graph.stashLabel' }))
+
+  await waitFor(() => expect(mocks.emitTo).toHaveBeenCalledExactlyOnceWith('main', 'git:menu', 'stash'))
+})
+
 it('opens About from its menu entry and confirms a complete quit', async () => {
   renderMenu()
 

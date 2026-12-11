@@ -164,7 +164,7 @@ export function BranchMenu() {
   const listRef = useRef<HTMLDivElement>(null)
   const inputRef = useRef<HTMLInputElement>(null)
   const hadNestedRef = useRef(false)
-  const remoteClickTimer = useRef<number | null>(null)
+  const branchClickTimer = useRef<number | null>(null)
   const keyHandlerRef = useRef<(e: KeyboardEvent) => void>(() => {})
   const rowActionsRef = useRef<RowActions>({ click: () => {}, doubleClick: () => {}, context: () => {} })
 
@@ -177,15 +177,15 @@ export function BranchMenu() {
     setIndex(0)
   }, [menu])
 
-  const cancelRemoteClick = () => {
-    if (remoteClickTimer.current !== null) {
-      window.clearTimeout(remoteClickTimer.current)
-      remoteClickTimer.current = null
+  const cancelBranchClick = () => {
+    if (branchClickTimer.current !== null) {
+      window.clearTimeout(branchClickTimer.current)
+      branchClickTimer.current = null
     }
   }
   useEffect(() => {
-    if (!menu) cancelRemoteClick()
-    return cancelRemoteClick
+    if (!menu) cancelBranchClick()
+    return cancelBranchClick
   }, [menu])
 
   // Terminal / agent / watcher invalidate the cache while the menu is open: reload it in place.
@@ -253,48 +253,39 @@ export function BranchMenu() {
     hadNestedRef.current = nested
   }, [context, dialog, menu])
 
-  const locateRemote = (branch: GitBranch) => {
+  const locateBranch = (branch: GitBranch) => {
     if (!root || !branch.sha) return
-    cancelRemoteClick()
-    remoteClickTimer.current = window.setTimeout(() => {
-      remoteClickTimer.current = null
-      useSettings.getState().patch({ gitGraphRemote: true })
-      jumpToGitCommit(root, branch.sha, { showRemote: true })
+    cancelBranchClick()
+    branchClickTimer.current = window.setTimeout(() => {
+      branchClickTimer.current = null
+      if (branch.kind === 'remote') useSettings.getState().patch({ gitGraphRemote: true, gitGraphRemoteMode: 'all' })
+      jumpToGitCommit(root, branch.sha, branch.kind === 'remote' ? { showRemote: true } : undefined)
       useTabs.getState().openGitGraph(root)
     }, 400)
   }
 
   const checkout = async (branch: GitBranch, confirmRemote = false) => {
-    if (!root || busy !== null) return
-    if (branch.current) { if (!confirmRemote) close(); return }
-    cancelRemoteClick()
+    if (!root || busy !== null || branch.current) return
+    cancelBranchClick()
     if (confirmRemote && !(await useUi.getState().confirm({ title: t('git.checkoutBranch'), message: branch.name }))) return
     close()
     void checkoutBranch(root, branch.name, branch.kind)
   }
 
   const pick = (branch: GitBranch) => {
-    if (branch.kind === 'remote') {
-      locateRemote(branch)
-      return
-    }
-    void checkout(branch)
+    locateBranch(branch)
   }
 
   const handleBranchClick = (branch: GitBranch, detail: number) => {
-    if (branch.kind === 'local') {
-      void checkout(branch)
-      return
-    }
     if (detail > 1) {
-      cancelRemoteClick()
+      cancelBranchClick()
       return
     }
-    locateRemote(branch)
+    locateBranch(branch)
   }
 
   const handleBranchDoubleClick = (branch: GitBranch) => {
-    if (branch.kind === 'remote') void checkout(branch, true)
+    void checkout(branch, branch.kind === 'remote')
   }
 
   const runCreate = () => {

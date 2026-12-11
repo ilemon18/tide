@@ -812,16 +812,16 @@ it('rounds fractional native integers when loading imported settings', async () 
   }))
 })
 
-it('normalizes common commit messages and syncs cloned arrays without echo writes', async () => {
-  useSettings.getState().patch({ commitMessageTemplates: ['feat: add file'] })
-  await vi.advanceTimersByTimeAsync(0)
-  const writes = vi.mocked(api.saveSettings).mock.calls.length
-  useSettings.getState().applyExternal({ ...DEFAULT_SETTINGS, commitMessageTemplates: ['feat: add file'] })
-  await vi.advanceTimersByTimeAsync(0)
-  expect(api.saveSettings).toHaveBeenCalledTimes(writes)
-  expect(useSettings.getState().exportSettings()).toMatchObject({ commitMessageTemplates: ['feat: add file'] })
-  vi.mocked(api.loadSettings).mockResolvedValue({ ...DEFAULT_SETTINGS, commitMessageTemplates: [' first ', 'first', 1, ...Array.from({ length: 15 }, (_, index) => 'message ' + index)] } as unknown as Settings)
+it('retires custom commit message templates from loaded, saved and exported settings', async () => {
+  vi.mocked(api.loadSettings).mockResolvedValue({
+    ...DEFAULT_SETTINGS,
+    commitMessageTemplates: ['feat: add file'],
+  } as unknown as Settings)
   await useSettings.getState().load()
-  expect(useSettings.getState().commitMessageTemplates).toHaveLength(10)
-  expect(useSettings.getState().commitMessageTemplates[0]).toBe('first')
+  expect(useSettings.getState()).not.toHaveProperty('commitMessageTemplates')
+  expect(useSettings.getState().exportSettings()).not.toHaveProperty('commitMessageTemplates')
+
+  useSettings.getState().patch({ tabSize: 4 })
+  await vi.advanceTimersByTimeAsync(400)
+  expect(vi.mocked(api.saveSettings).mock.calls.at(-1)?.[0]).not.toHaveProperty('commitMessageTemplates')
 })

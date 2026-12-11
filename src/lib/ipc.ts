@@ -101,18 +101,19 @@ export type GitDiscardResult = {
 export type GitRemoveResult = { deleted: string[]; error: CodedError | null }
 export type GitIdentity = { name: string; email: string }
 export type GitIdentityInfo = { global: GitIdentity; effective: GitIdentity; useGlobal: boolean }
+export type GitRefVisibility = 'none' | 'local' | 'all'
 export type GitPreferences = { mergeAutoCommit: boolean; mergeLog: boolean; mergeNoFf: boolean; pullRebase: boolean;
   autoRefresh: boolean; backgroundFetch: boolean; disableSubmoduleRecursion: boolean }
 export type GitRemote = { name: string; url: string }
 export type GitStashEntry = { selector: string; sha: string; time: number; message: string }
 export type GitStashPage = { entries: GitStashEntry[]; hasMore: boolean }
 export type GitCommitResult = { output: string; historyError: CodedError | null }
-export type GitCommitHistory = { messages: string[]; usedTemplates?: string[]; limit: number }
+export type GitCommitHistory = { messages: string[]; limit: number }
 export type GitCommitOptions = { amend?: boolean; skipHooks?: boolean; identity?: GitIdentity | null; resetAuthor?: boolean }
 export type GitBranchTarget = { name: string; kind: 'local' | 'remote' }
 export type GitGraphRef = {
   name: string
-  kind: 'local' | 'remote' | 'tag'
+  kind: 'local' | 'remote' | 'tag' | 'remote-tag'
   sha: string
   head?: boolean
   remoteHead?: boolean
@@ -120,8 +121,8 @@ export type GitGraphRef = {
   behind?: number
 }
 export type GitGraphCommit = { sha: string; parents: string[]; subject: string; author: string; email: string; time: number }
-export type GitGraphQuery = { scope: 'all' | 'local' | 'current' | 'branch'; branch?: string | null; total?: number | null; remote: boolean; ascending: boolean; search: string;
-  offset: number; limit: number; snapshot: string | null; light: boolean }
+export type GitGraphQuery = { scope: 'all' | 'local' | 'current' | 'branch'; branch?: string | null; total?: number | null; remote: boolean; relatedRemotes?: boolean; tags?: boolean; remoteTags?: boolean; ascending: boolean; search: string;
+  offset: number; limit: number; snapshot: string | null; light: boolean; locate?: string | null }
 export type GitGraphPage = { commits: GitGraphCommit[]; refs: GitGraphRef[]; head: string; branch: string;
   snapshot: string; offset: number; hasMore: boolean; branches: string[]; total: number | null }
 export type GitGraphDetail = GitGraphCommit & { body: string; authorTime: number }
@@ -134,6 +135,12 @@ export type GitActions = { revision: string; actions: GitAction[] }
 export type GitResetReturnPreview = { branch: string; head: string; target: string; fingerprint: string }
 export type GitRepositoryRef = { name: string; kind: 'local' | 'remote'; sha: string; upstream: string }
 export type GitTag = { name: string; sha: string; commit: string }
+export type GitTagSyncChange = { name: string; action: 'added' | 'updated' | 'removed' }
+export type GitTagSyncPreview = {
+  remote: string; fingerprint: string; localCount: number; remoteCount: number
+  added: number; updated: number; removed: number; cacheChanged: boolean; changes: GitTagSyncChange[]; omitted: GitTagSyncChange[]
+  omittedCount: number
+}
 export type GitRepositoryRefs = { head: string; current: string; refs: GitRepositoryRef[]; remotes: GitRemote[]; tagSnapshot: string }
 export type GitPushSelection = { remote: string; expectedUrl: string; branches: { local: string; remote: string; sha: string; remoteSha: string | null; track: boolean }[]; tags: boolean; tagSnapshot: string; force: boolean }
 export type GitRebaseEntry = { sha: string; subject: string; parents: string[]; time: number;
@@ -204,9 +211,11 @@ export type Settings = {
   /** Commit graph filters shared across projects; branch-specific choices stay project-local. */
   gitGraphScope: 'all' | 'current'
   gitGraphAscending: boolean
+  /** Legacy switches remain readable for settings imported from older versions. */
   gitGraphRemote: boolean
   gitGraphTags: boolean
-  commitMessageTemplates: string[]
+  gitGraphRemoteMode?: GitRefVisibility
+  gitGraphTagMode?: GitRefVisibility
   terminalFontSize: number
   terminalFontWeight: number
   terminalFontItalic: boolean
@@ -734,7 +743,7 @@ export const api = {
   gitSetSshPaths: (paths: GitSshPaths, expectedCommand: string) => invoke<void>('git_set_ssh_paths', { paths, expectedCommand }),
   gitDiagnose: (root: string) => invoke<GitLock[]>('git_diagnose', { root }),
   gitRemoveStaleLocks: (root: string, selected: GitLock[], confirmed: boolean) => invoke<string[]>('git_remove_stale_locks', { root, selected, confirmed }),
-  gitMenuUpdate: (state: { hasRoot: boolean; busy: boolean; operation: boolean; canSkip: boolean; conflicts: number; labels: Record<string, string> }) => invoke<void>('git_menu_update', { state }),
+  gitMenuUpdate: (state: { hasRoot: boolean; busy: boolean; operation: boolean; canSkip: boolean; conflicts: number; hasHead?: boolean; hasStash?: boolean; labels: Record<string, string> }) => invoke<void>('git_menu_update', { state }),
   gitApplyLines: (root: string, rel: string, staged: boolean, action: 'stage' | 'unstage' | 'discard', expectedPatch: string, selected: { oldLine: number | null; newLine: number | null }[]) => invoke<void>('git_apply_lines', { root, rel, staged, action, expectedPatch, selected }),
   gitGraphPage: (root: string, requestId: string, query: GitGraphQuery) => invoke<GitGraphPage>('git_graph_page', { root, requestId, query }),
   gitGraphDetail: (root: string, requestId: string, sha: string) => invoke<GitGraphDetail>('git_graph_detail', { root, requestId, sha }),
@@ -748,6 +757,8 @@ export const api = {
   gitResetReturn: (root: string, preview: GitResetReturnPreview) => invoke<string>('git_reset_return', { root, preview }),
   gitRepositoryRefs: (root: string, requestId: string) => invoke<GitRepositoryRefs>('git_repository_refs', { root, requestId }),
   gitTagPage: (root: string, requestId: string, offset: number, limit: number, search: string, light: boolean) => invoke<{ tags: GitTag[]; hasMore: boolean }>('git_tag_page', { root, requestId, offset, limit, search, light }),
+  gitTagSyncPreview: (root: string, remote: string, expectedUrl: string, requestId: string) => invoke<GitTagSyncPreview>('git_tag_sync_preview', { root, remote, expectedUrl, requestId }),
+  gitTagSyncExecute: (root: string, remote: string, expectedUrl: string, expectedFingerprint: string) => invoke<string>('git_tag_sync_execute', { root, remote, expectedUrl, expectedFingerprint }),
   gitActions: () => invoke<GitActions>('git_actions'),
   gitSaveActions: (actions: GitAction[], revision: string) => invoke<GitActions>('git_save_actions', { actions, revision }),
   gitActionRun: (root: string, id: string, command: string) => invoke<void>('git_action_run', { root, id, command }),

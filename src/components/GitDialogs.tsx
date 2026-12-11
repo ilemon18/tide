@@ -44,7 +44,7 @@ function GitDialogForm({ dialog, onClose }: { dialog: GitDialog; onClose: () => 
   const t = useT()
   const busy = useGit((s) => s.busy) !== null
   const info = useGit((s) => s.identities[dialog.root])
-  const temporary = useGit((s) => s.temporaryIdentity)
+  const temporary = useGit((s) => s.temporaryIdentityRoot === dialog.root ? s.temporaryIdentity : null)
   const defaultIdentity = info?.effective
   const [mode, setMode] = useState<'default' | 'temporary'>(temporary ? 'temporary' : 'default')
   const branch = 'branch' in dialog ? dialog.branch : null
@@ -184,6 +184,7 @@ function GitDialogForm({ dialog, onClose }: { dialog: GitDialog; onClose: () => 
       }
       if (dialog.kind === 'identity') {
         git.setTemporaryIdentity(
+          dialog.root,
           mode === 'temporary' ? { name: name.trim(), email: email.trim() } : null,
         )
         onClose()

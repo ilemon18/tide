@@ -1,34 +1,38 @@
 import gitLimits from './gitUiLimits.json'
 import { budget } from './memoryBudget'
-import type { GitGraphPage, GitGraphQuery } from './ipc'
-export type GitGraphNavigation = { scope: GitGraphQuery['scope']; branch: string; returnBranch: string; remote?: boolean; ascending?: boolean; search: string; selected: string; offset: number; tags?: boolean; columns?: number[]; history?: number; detailsWidth?: number; filesHeight?: number; fileMode?: 'list' | 'tree' }
+import type { GitGraphPage, GitGraphQuery, GitRefVisibility } from './ipc'
+export type GitGraphNavigation = { scope: GitGraphQuery['scope']; branch: string; returnBranch: string; remote?: boolean; remoteMode?: GitRefVisibility; ascending?: boolean; search: string; selected: string; targetSha?: string; offset: number; tags?: boolean; tagMode?: GitRefVisibility; columns?: number[]; history?: number; detailsWidth?: number; filesHeight?: number; fileMode?: 'list' | 'tree' }
 /** No commits or hunks are persisted. Only navigation for projects still open in this window. */
 export const gitGraphNavigation = new Map<string, GitGraphNavigation>()
 export function forgetGitGraph(root: string) { gitGraphNavigation.delete(root) }
 
-export type GitGraphJumpOptions = { showRemote?: boolean; showTags?: boolean }
+export type GitGraphJumpOptions = { showRemote?: boolean | 'related' | 'all'; showTags?: boolean | 'local' | 'all' }
 export function jumpToGitCommit(root: string, sha: string, options: GitGraphJumpOptions = {}) {
   const previous = gitGraphNavigation.get(root);
   gitGraphNavigation.set(root, {
     ...previous,
-    scope: previous?.scope ?? 'all',
-    branch: previous?.branch ?? '',
+    scope: 'all',
+    branch: '',
     returnBranch: previous?.returnBranch ?? '',
     remote: options.showRemote ? true : previous?.remote,
+    remoteMode: options.showRemote ? options.showRemote === 'related' ? 'local' : 'all' : previous?.remoteMode,
     ascending: previous?.ascending,
     tags: options.showTags ? true : previous?.tags,
-    search: sha === '*' ? '' : sha,
+    tagMode: options.showTags ? options.showTags === 'local' ? 'local' : 'all' : previous?.tagMode,
+    search: '',
     selected: sha,
+    targetSha: sha === '*' ? undefined : sha,
     offset: 0,
   });
   window.dispatchEvent(new CustomEvent('git:graph-jump', { detail: { root, sha, ...options } }));
 }
 
 /** Keep one reference budget across all resident pages, prioritizing branches, then recent pages. */
-export function trimGitGraphPages(pages: GitGraphPage[]): GitGraphPage[] {
-  const kept = pages.slice(-budget.gitGraphPages()); let count = 0, bytes = 0;
+export function trimGitGraphPages(pages: GitGraphPage[], retain: 'start' | 'end' = 'end'): GitGraphPage[] {
+  const limit = budget.gitGraphPages()
+  const kept = retain === 'start' ? pages.slice(0, limit) : pages.slice(-limit); let count = 0, bytes = 0;
   const selected = new Set<import('./ipc').GitGraphRef>();
-  for (const kind of ['local', 'remote', 'tag'] as const) for (let index = kept.length - 1; index >= 0; index--) {
+  for (const kind of ['local', 'remote', 'tag', 'remote-tag'] as const) for (let index = kept.length - 1; index >= 0; index--) {
     const refs = kept[index].refs.filter(ref => ref.kind === kind).sort((left, right) =>
       Number(Boolean(right.head)) - Number(Boolean(left.head)) ||
       Number(Boolean(right.remoteHead)) - Number(Boolean(left.remoteHead)) ||
@@ -47,10 +51,13 @@ export function trimGitGraphPages(pages: GitGraphPage[]): GitGraphPage[] {
 /** Stable priority also controls which badges survive width and count limits. */
 export function prioritizeGitRefs(
   refs: import('./ipc').GitGraphRef[],
-  remote: boolean,
-  tags: boolean,
+  remote: boolean | GitRefVisibility,
+  tags: boolean | GitRefVisibility,
   currentBranch = '',
 ) {
+  const remoteVisible = remote === true || remote === 'local' || remote === 'all'
+  const localTagsVisible = tags === true || tags === 'local' || tags === 'all'
+  const remoteTagsVisible = tags === 'all'
   const rank = (ref: import('./ipc').GitGraphRef) =>
     ref.head || (ref.kind === 'local' && ref.name === currentBranch)
       ? 0
@@ -62,7 +69,9 @@ export function prioritizeGitRefs(
             ? 3
             : 4
   return refs
-    .filter(ref => (remote || ref.kind !== 'remote') && (tags || ref.kind !== 'tag'))
+    .filter(ref => (remoteVisible || ref.kind !== 'remote')
+      && (localTagsVisible || ref.kind !== 'tag')
+      && (remoteTagsVisible || ref.kind !== 'remote-tag'))
     .sort((left, right) => rank(left) - rank(right) || left.name.localeCompare(right.name))
 }
 
@@ -74,8 +83,8 @@ export function displayGitGraphRefs(
   measureRef: (ref: import('./ipc').GitGraphRef) => number = ref => ref.name.length * 7 + 10,
   measureOverflow: (count: number) => number = count => String(count).length * 7 + 10,
 ) {
-  const branches = refs.filter(ref => ref.kind !== 'tag')
-  const tags = refs.filter(ref => ref.kind === 'tag')
+  const branches = refs.filter(ref => ref.kind !== 'tag' && ref.kind !== 'remote-tag')
+  const tags = refs.filter(ref => ref.kind === 'tag' || ref.kind === 'remote-tag')
   const limit = Math.max(0, Math.floor(inlineLimit))
   const widthLimit = Number.isFinite(availableWidth) ? Math.max(0, availableWidth) : Infinity
   const branchWidths = branches.map(ref => Math.max(0, measureRef(ref)))

@@ -120,7 +120,7 @@ beforeEach(() => {
     statuses: { '/repo': status({ changes: [{ path: 'a.ts', status: 'M' }] }) },
     busy: null,
     indexPending: {},
-    identities: {}, temporaryIdentity: null, preferences: DEFAULT_GIT_PREFERENCES, projectPreferences: {},
+    identities: {}, temporaryIdentity: null, temporaryIdentityRoot: null, preferences: DEFAULT_GIT_PREFERENCES, projectPreferences: {},
   })
 })
 
@@ -350,15 +350,16 @@ it('uses the effective project identity by default regardless of legacy source f
   expect(commitIdentity('/repo')?.name).toBe('Project')
   useGit.setState({ identities: { '/repo': { ...useGit.getState().identities['/repo'], useGlobal: false } } })
   expect(commitIdentity('/repo')?.name).toBe('Project')
-  useGit.getState().setTemporaryIdentity({ name: 'Temp', email: 't@example.invalid' })
+  useGit.getState().setTemporaryIdentity('/repo', { name: 'Temp', email: 't@example.invalid' })
   expect(commitIdentity('/repo')?.name).toBe('Temp')
   useGit.getState().forget('/repo')
   expect(useGit.getState().identities['/repo']).toBeUndefined()
+  expect(useGit.getState().temporaryIdentity).toBeNull()
   useGit.getState().reset()
-  expect(useGit.getState().temporaryIdentity?.name).toBe('Temp')
+  expect(useGit.getState().temporaryIdentity).toBeNull()
 })
 it('includes temporary identity in commit options without persisting it', async () => {
-  useGit.getState().setTemporaryIdentity({ name: 'Temp', email: 't@example.invalid' })
+  useGit.getState().setTemporaryIdentity('/repo', { name: 'Temp', email: 't@example.invalid' })
   await useGit.getState().commit('/repo', 'message', { amend: true, skipHooks: true })
   expect(api.gitCommit).toHaveBeenCalledWith('/repo', 'message', { amend: true, skipHooks: true, identity: { name: 'Temp', email: 't@example.invalid' }, resetAuthor: true })
 })

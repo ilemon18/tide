@@ -80,10 +80,44 @@ it('single-clicks a remote branch to its commit in Git Graph and leaves the pick
 
   await waitFor(() => expect(openGitGraph).toHaveBeenCalledWith('/repo'))
   expect(jumped).toHaveBeenCalledWith(expect.objectContaining({ detail: { root: '/repo', sha, showRemote: true } }))
-  expect(patchSettings).toHaveBeenCalledWith({ gitGraphRemote: true })
+  expect(patchSettings).toHaveBeenCalledWith({ gitGraphRemote: true, gitGraphRemoteMode: 'all' })
   expect(checkoutBranch).not.toHaveBeenCalled()
   expect(uiState.closeBranchMenu).not.toHaveBeenCalled()
   window.removeEventListener('git:graph-jump', jumped)
+})
+
+it('single-clicks a local branch to its commit without checking it out', async () => {
+  const sha = 'c'.repeat(40)
+  gitState.branches['/repo'] = {
+    current: 'main', detached: false,
+    branches: [{ name: 'feature', kind: 'local', current: false, upstream: '', sha, time: 2, subject: 'Feature' }],
+  }
+  const jumped = vi.fn()
+  window.addEventListener('git:graph-jump', jumped)
+  render(<BranchMenu />)
+  fireEvent.click(screen.getByText('feature').closest('button')!)
+
+  await waitFor(() => expect(openGitGraph).toHaveBeenCalledWith('/repo'))
+  expect(jumped).toHaveBeenCalledWith(expect.objectContaining({ detail: { root: '/repo', sha } }))
+  expect(checkoutBranch).not.toHaveBeenCalled()
+  expect(uiState.closeBranchMenu).not.toHaveBeenCalled()
+  window.removeEventListener('git:graph-jump', jumped)
+})
+
+it('double-clicks a local branch to check it out', async () => {
+  gitState.branches['/repo'] = {
+    current: 'main', detached: false,
+    branches: [{ name: 'feature', kind: 'local', current: false, upstream: '', sha: 'd'.repeat(40), time: 2, subject: 'Feature' }],
+  }
+  render(<BranchMenu />)
+  const row = screen.getByText('feature').closest('button')!
+  fireEvent.click(row, { detail: 1 })
+  fireEvent.click(row, { detail: 2 })
+  fireEvent.doubleClick(row)
+
+  await waitFor(() => expect(checkoutBranch).toHaveBeenCalledWith('/repo', 'feature', 'local'))
+  expect(checkoutBranch).toHaveBeenCalledOnce()
+  expect(openGitGraph).not.toHaveBeenCalled()
 })
 
 it('double-clicks a remote branch only after confirmation and checks it out once', async () => {
@@ -116,7 +150,7 @@ it('pins a create-branch row above the list that opens the create dialog', () =>
   expect(uiState.closeBranchMenu).not.toHaveBeenCalled()
 })
 
-it('keeps arrow navigation on the branch rows after the pinned create row', () => {
+it('locates a keyboard-selected branch instead of checking it out', async () => {
   gitState.branches['/repo'] = {
     current: 'main', detached: false,
     branches: [
@@ -131,8 +165,14 @@ it('keeps arrow navigation on the branch rows after the pinned create row', () =
   fireEvent.keyDown(window, { key: 'ArrowDown' })
   const featureRow = screen.getByText('feature').closest('button')!
   expect(featureRow.dataset.active).toBe('true')
+  const sha = 'b'
+  const jumped = vi.fn()
+  window.addEventListener('git:graph-jump', jumped)
   fireEvent.keyDown(window, { key: 'Enter' })
-  expect(checkoutBranch).toHaveBeenCalledWith('/repo', 'feature', 'local')
+  await waitFor(() => expect(openGitGraph).toHaveBeenCalledWith('/repo'))
+  expect(jumped).toHaveBeenCalledWith(expect.objectContaining({ detail: { root: '/repo', sha } }))
+  expect(checkoutBranch).not.toHaveBeenCalled()
+  window.removeEventListener('git:graph-jump', jumped)
 })
 
 it('opens a stale branch menu with a single forced load instead of loading twice', () => {
@@ -186,13 +226,18 @@ it('skips filtering while an IME candidate is composing and settles on compositi
   vi.useRealTimers()
 })
 
-it('runs an exact branch on Enter even before the debounced results appear', () => {
+it('locates an exact local branch on Enter before the debounced results appear', () => {
   vi.useFakeTimers()
   branchFixture()
+  const jumped = vi.fn()
+  window.addEventListener('git:graph-jump', jumped)
   render(<BranchMenu />)
   fireEvent.change(searchBox(), { target: { value: 'feature' } })
   fireEvent.keyDown(window, { key: 'Enter' })
-  expect(checkoutBranch).toHaveBeenCalledWith('/repo', 'feature', 'local')
+  expect(checkoutBranch).not.toHaveBeenCalled()
+  act(() => { vi.advanceTimersByTime(400) })
+  expect(jumped).toHaveBeenCalledWith(expect.objectContaining({ detail: { root: '/repo', sha: 'b' } }))
+  window.removeEventListener('git:graph-jump', jumped)
   vi.useRealTimers()
 })
 

@@ -2,7 +2,7 @@
 import React from 'react'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-const { git, api, create } = vi.hoisted(() => ({
+const { git, api, create, confirm, branchMutation } = vi.hoisted(() => ({
   git: {
     busy: null,
     identities: {
@@ -22,15 +22,18 @@ const { git, api, create } = vi.hoisted(() => ({
   },
   api: { gitStashList: vi.fn(), gitGraphDetail: vi.fn(), gitGraphFiles: vi.fn(), gitGraphDiff: vi.fn(), gitCancelRead: vi.fn() },
   create: vi.fn(),
+  confirm: vi.fn(),
+  branchMutation: vi.fn(),
 }))
 vi.mock('../store/git', () => ({
   useGit: Object.assign((select: (state: unknown) => unknown) => select(git), {
     getState: () => git,
   }),
+  branchMutation,
 }))
 vi.mock('../lib/ipc', () => ({ api, errorText: (error: unknown) => String(error) }))
 vi.mock('../lib/actions', () => ({ createBranch: create }))
-vi.mock('../store/ui', () => ({ useUi: { getState: () => ({ toast: vi.fn() }) } }))
+vi.mock('../store/ui', () => ({ useUi: { getState: () => ({ toast: vi.fn(), confirm }) } }))
 vi.mock('../i18n', () => ({ useT: () => (key: string) => key, currentLocale: () => 'en', DEFAULT_LOCALE: 'en', DEFAULT_GIT_LOCALE: 'en', isLocale: (value: string) => value === 'en' || value === 'zh-CN', isGitLocale: (value: string) => value === 'en' || value === 'zh-CN', applyLocale: () => {}, applyGitLocale: () => {} }))
 vi.mock('./FileIcon', () => ({ FileIcon: () => null }))
 vi.mock('./GitPatchPreview', () => ({ GitPatchPreview: () => null }))
@@ -49,6 +52,8 @@ beforeEach(() => {
     hasMore: false,
   })
   create.mockResolvedValue(true)
+  confirm.mockResolvedValue(false)
+  branchMutation.mockImplementation(async (_root: string, _action: string, run: () => Promise<unknown>) => { await run(); return true })
   git.popStash.mockResolvedValue(true)
   git.clearStash.mockResolvedValue(true)
   git.deleteBranch.mockResolvedValue(true)
@@ -68,6 +73,26 @@ it('selects an exact older stash and does nothing before confirmation', async ()
   fireEvent.click(screen.getByRole('button', { name: 'git.popStash' }))
   await waitFor(() => expect(git.popStash).toHaveBeenCalledWith('/repo', 'old'))
   expect(close).toHaveBeenCalled()
+})
+it('clears every stash only after confirmation from the stash browser header', async () => {
+  api.gitStashList
+    .mockResolvedValueOnce({ entries: [{ selector: 'stash@{0}', sha: 'new', time: 1, message: 'newest' }], hasMore: false })
+    .mockResolvedValueOnce({ entries: [], hasMore: false })
+  render(<GitDialogs dialog={{ kind: 'popStash', root: '/repo', current: 'main' }} onClose={vi.fn()} />)
+  await screen.findByText('newest')
+  const clear = screen.getByRole('button', { name: 'git.clearStash' })
+  expect(clear.className).toContain('text-danger')
+
+  fireEvent.click(clear)
+  await waitFor(() => expect(confirm).toHaveBeenCalledWith({
+    title: 'git.clearStash', message: 'git.clearStashConfirm', danger: true,
+  }))
+  expect(git.clearStash).not.toHaveBeenCalled()
+
+  confirm.mockResolvedValueOnce(true)
+  fireEvent.click(clear)
+  await waitFor(() => expect(git.clearStash).toHaveBeenCalledWith('/repo'))
+  expect(await screen.findByText('git.noStashes')).toBeTruthy()
 })
 it('requires confirmation before clearing all stashes and supports cancellation', () => {
   const close = vi.fn()
@@ -129,7 +154,7 @@ it('defaults to the explicit project identity and stores temporary information o
     target: { value: 'temp@example.invalid' },
   })
   fireEvent.click(screen.getByRole('button', { name: 'common.save' }))
-  expect(git.setTemporaryIdentity).toHaveBeenCalledWith({
+  expect(git.setTemporaryIdentity).toHaveBeenCalledWith('/repo', {
     name: 'Temp',
     email: 'temp@example.invalid',
   })

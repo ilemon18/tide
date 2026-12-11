@@ -32,6 +32,8 @@ keywords:
 chrome and actions, plus ContextMenu, SettingsControls and theme tokens; new dropdowns/checkboxes share
 Picker/Checkbox ([git-extensions.md](./git-extensions.md)). Backgrounds stay blocked while destructive calls run. Scope labels
 distinguish global preferences, repository remotes and window-only identity. New captions need six locales.
+Git settings no longer expose raw global config, Authentication or SSH panels; global and project identity
+remain available from the identity section.
 
 ## Commit and identity
 
@@ -41,16 +43,17 @@ options and the primary button label; no separate warning row repeats it. Amend 
 staged files. Identity validation and limits belong to `git_ui.rs`; overrides use child arguments/environment,
 never config rewrites.
 
-Temporary identity lives only in the window's Git store, survives project switches and never enters settings
-export or cross-window broadcasts. Default identity reads Git's effective repository configuration, including
-inherited and conditional values. The Source Control header shows the effective name beside the remote eye
-without email; clicking opens the identity dialog. Temporary-identity hints explain session scope.
+Temporary identity lives only in the window's Git store and applies to its active project. Switching projects
+clears it; window close/restart discards it. It never enters settings export or cross-window broadcasts. Default
+identity reads Git's effective repository configuration, including inherited and conditional values. Project
+identity is saved in that repository; global identity is saved in global Git config. The Source Control header
+shows the effective name beside the remote eye without email; clicking opens the identity dialog.
 
-Commit history mounts only while open, queries once per opening and releases on dismissal. Common messages are
-global settings; project recents persist as one atomic compact snapshot. `commitMessageLimits.json` owns
-template/recents counts and read/byte limits. Deduplicate full messages and track recently used templates with
-bounded ordering markers. Search/edit/remove reuse the popup; display truncates with full-message hints.
-Clearing input never mutates history, and history-write failures report separately from a successful commit.
+Commit history mounts only while open, queries once per opening and releases on dismissal. It shows unique recent
+project messages, persisted as one atomic compact snapshot. `commitMessageLimits.json` owns recent-count and
+read/byte limits. The retired `commitMessageTemplates` key is discarded during migration and omitted from
+exports. Clearing input never mutates history, and history-write failures report separately from a successful
+commit.
 
 ## Branches and network
 
@@ -90,8 +93,10 @@ directory. `project_tools.rs` intentionally creates a visible Windows console fo
 ## Stash
 
 Stash prompts for a message and offers keep-staged initially off; preserved staged-added tabs stay open. Pop
-pages newest-first, applies an immutable SHA and drops only after success; conflicts retain the entry. The
-preview footer has one Pop action; Apply and Delete stay in the row context menu. App stash mutations serialize.
-Clear stash is red and requires explicit confirmation. File-save suspension and refresh stay in the Git store.
+pages newest-first, applies an immutable SHA and drops only after success; conflicts retain the entry. Apply and
+Delete stay in the row context menu. Apply previous stash applies the newest entry without dropping it. The
+commit tools menu exposes only Apply previous stash; the graph Stash icon opens the stash browser. App stash
+mutations serialize. Clear stash is red and requires explicit confirmation. File-save suspension and refresh
+stay in the Git store.
 
 Gate: [checks.md](./checks.md).

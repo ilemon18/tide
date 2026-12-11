@@ -72,8 +72,6 @@ pub struct Settings {
     pub git_graph_remote: bool,
     #[serde(default = "default_true", deserialize_with = "deserialize_visibility")]
     pub git_graph_tags: bool,
-    #[serde(deserialize_with = "deserialize_commit_templates")]
-    pub commit_message_templates: Vec<String>,
     #[serde(deserialize_with = "deserialize_u32_rounded")]
     pub terminal_font_size: u32,
     #[serde(deserialize_with = "deserialize_font_weight")]
@@ -235,22 +233,6 @@ fn deserialize_git_preview_lines<'de, D: serde::Deserializer<'de>>(
         .map(|value| value.clamp(limits.min as u64, limits.max as u64) as u32)
         .unwrap_or_else(default_git_preview_lines))
 }
-fn deserialize_commit_templates<'de, D: serde::Deserializer<'de>>(
-    deserializer: D,
-) -> Result<Vec<String>, D::Error> {
-    let value = serde_json::Value::deserialize(deserializer)?;
-    let messages = value
-        .as_array()
-        .map(|items| {
-            items
-                .iter()
-                .filter_map(|item| item.as_str().map(str::to_owned))
-                .collect()
-        })
-        .unwrap_or_default();
-    Ok(super::git_history::normalize_templates(messages))
-}
-
 fn deserialize_font_weight<'de, D>(deserializer: D) -> Result<u32, D::Error>
 where
     D: serde::Deserializer<'de>,
@@ -393,7 +375,6 @@ impl Default for Settings {
             ui_font_italic: false,
             ui_font_size: 13,
             font_size: 14,
-            commit_message_templates: Vec::new(),
             git_diff_preview_bytes: default_git_preview_bytes(),
             git_diff_preview_lines: default_git_preview_lines(),
             git_graph_scope: "all".into(),

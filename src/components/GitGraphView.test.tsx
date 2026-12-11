@@ -2,7 +2,7 @@
 import React from 'react'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-const { api, t, viewState, patch, copy, gitState, confirm, branchMutation } = vi.hoisted(() => ({ gitState: { busy: null as string | null, statuses: {} as Record<string, unknown>, revisions: {} as Record<string, number>, historyRevisions: {} as Record<string, number> }, api: { gitGraphPage: vi.fn(), gitCancelRead: vi.fn(), gitGraphDetail: vi.fn(), gitGraphFiles: vi.fn(), gitGraphDiff: vi.fn(), gitDiffFull: vi.fn(), gitRebaseMessage: vi.fn(), gitReturnPreview: vi.fn(), gitResetReturn: vi.fn() }, t: (key: string) => key, viewState: { sidebarVisible: true, activityView: 'explorer', activeRootId: '/repo', gitGraphScope: 'all', gitGraphAscending: false, gitGraphRemote: true, gitGraphTags: true }, patch: vi.fn(), copy: vi.fn(), confirm: vi.fn(), branchMutation: vi.fn() }))
+const { api, t, viewState, patch, copy, gitState, confirm, branchMutation } = vi.hoisted(() => ({ gitState: { busy: null as string | null, statuses: {} as Record<string, unknown>, revisions: {} as Record<string, number>, historyRevisions: {} as Record<string, number> }, api: { gitGraphPage: vi.fn(), gitCancelRead: vi.fn(), gitGraphDetail: vi.fn(), gitGraphFiles: vi.fn(), gitGraphDiff: vi.fn(), gitDiffFull: vi.fn(), gitRebaseMessage: vi.fn(), gitReturnPreview: vi.fn(), gitResetReturn: vi.fn() }, t: (key: string) => key, viewState: { sidebarVisible: true, activityView: 'explorer', activeRootId: '/repo', gitGraphScope: 'all', gitGraphAscending: false, gitGraphRemote: true, gitGraphTags: true, gitGraphRemoteMode: 'all', gitGraphTagMode: 'all' }, patch: vi.fn(), copy: vi.fn(), confirm: vi.fn(), branchMutation: vi.fn() }))
 vi.mock('../lib/ipc', () => ({ api, errorCode: () => '', errorText: String }))
 vi.mock('../i18n', () => ({ useT: () => t, currentLocale: () => 'en' }))
 vi.mock('../store/settings', () => ({ useSettings: Object.assign((select: (state: unknown) => unknown) => select(viewState), { getState: () => ({ ...viewState, patch }) }) }))
@@ -26,7 +26,7 @@ import { GitGraphView } from './GitGraphView'
 import { openGitGT } from '../lib/gitgt'
 import { gitGraphNavigation } from '../lib/gitGraphState'
 beforeEach(() => {
-  vi.clearAllMocks(); vi.spyOn(document, 'hasFocus').mockReturnValue(true); gitGraphNavigation.clear(); Object.assign(viewState, { sidebarVisible: true, activityView: 'explorer', activeRootId: '/repo', gitGraphScope: 'all', gitGraphAscending: false, gitGraphRemote: true, gitGraphTags: true }); patch.mockImplementation((values: Partial<typeof viewState>) => { Object.assign(viewState, values) })
+  vi.clearAllMocks(); vi.spyOn(document, 'hasFocus').mockReturnValue(true); gitGraphNavigation.clear(); Object.assign(viewState, { sidebarVisible: true, activityView: 'explorer', activeRootId: '/repo', gitGraphScope: 'all', gitGraphAscending: false, gitGraphRemote: true, gitGraphTags: true, gitGraphRemoteMode: 'all', gitGraphTagMode: 'all' }); patch.mockImplementation((values: Partial<typeof viewState>) => { Object.assign(viewState, values) })
   vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} })
   api.gitGraphPage.mockResolvedValue({ commits: [], refs: [], branches: ['dev', 'main'], branch: 'main', head: '', snapshot: 'snapshot', offset: 0, hasMore: false, total: null })
   api.gitCancelRead.mockResolvedValue(undefined)
@@ -136,9 +136,26 @@ it('defaults to all history, newest first, with remotes and tags visible', async
   expect(api.gitGraphPage.mock.calls[0][2]).toMatchObject({ scope: 'all', remote: true, ascending: false })
   expect(screen.getByRole('checkbox', { name: 'git.graph.remote' }).getAttribute('aria-checked')).toBe('true')
   expect(screen.getByRole('checkbox', { name: 'git.graph.tags' }).getAttribute('aria-checked')).toBe('true')
+  expect(screen.queryByRole('button', { name: 'git.tags.sync' })).toBeNull()
+  const search = screen.getByRole('textbox', { name: 'git.graph.search' }) as HTMLInputElement
+  expect(search.parentElement?.className).toContain('flex-[0_1_clamp(120px,22cqi,280px)]')
+  expect(search.title).toBe('git.graph.search')
+  const scopePicker = screen.getByRole('button', { name: 'git.graph.graph' })
+  expect(scopePicker.className).toContain('w-[clamp(120px,16cqi,190px)]')
+  expect(scopePicker.getAttribute('data-tip')).toBe('git.graph.all')
   const id = api.gitGraphPage.mock.calls[0][1]
   view.unmount()
   expect(api.gitCancelRead).toHaveBeenCalledWith(id)
+})
+
+it('sorts history from the Date column heading', async () => {
+  render(<GitGraphView root="/repo" />)
+  await waitFor(() => expect(api.gitGraphPage).toHaveBeenCalled())
+
+  fireEvent.click(screen.getByRole('button', { name: 'git.graph.newest' }))
+  await waitFor(() => expect(api.gitGraphPage.mock.calls.at(-1)?.[2]).toMatchObject({ ascending: true }))
+  expect(screen.getAllByRole('columnheader').at(-1)?.getAttribute('aria-sort')).toBe('ascending')
+  expect(screen.getByRole('button', { name: 'git.graph.oldest' })).toBeTruthy()
 })
 
 it('shows row metadata and starts file and diff reads before the full commit detail returns', async () => {
@@ -220,7 +237,7 @@ it('toggles tag decorations without reloading history and keeps column adjustmen
   await waitFor(() => expect(api.gitGraphPage).toHaveBeenCalled())
   const count = api.gitGraphPage.mock.calls.length
   fireEvent.click(screen.getByRole('checkbox', { name: 'git.graph.tags' }))
-  expect(patch).toHaveBeenCalledWith({ gitGraphTags: false })
+  expect(patch).toHaveBeenCalledWith({ gitGraphTags: false, gitGraphTagMode: 'none' })
   expect(api.gitGraphPage.mock.calls.length).toBe(count)
   const handle = screen.getAllByRole('separator')[1]
   fireEvent.pointerDown(handle)
@@ -234,7 +251,7 @@ it('persists graph order, remote visibility and all/current scope as shared sett
   render(<GitGraphView root="/repo" />)
   await waitFor(() => expect(api.gitGraphPage).toHaveBeenCalled())
   fireEvent.click(screen.getByRole('checkbox', { name: 'git.graph.remote' }))
-  expect(patch).toHaveBeenCalledWith({ gitGraphRemote: false })
+  expect(patch).toHaveBeenCalledWith({ gitGraphRemote: false, gitGraphRemoteMode: 'none' })
   fireEvent.click(screen.getByRole('button', { name: 'git.graph.date' }))
   fireEvent.click(await screen.findByRole('button', { name: 'git.graph.oldest' }))
   expect(patch).toHaveBeenCalledWith({ gitGraphAscending: true })
@@ -243,7 +260,7 @@ it('persists graph order, remote visibility and all/current scope as shared sett
   expect(patch).toHaveBeenCalledWith({ gitGraphScope: 'current' })
 })
 
-it('jumps to a remote branch without enabling tags or changing scope and order', async () => {
+it('jumps to a remote branch with remotes visible and keeps tags and order unchanged', async () => {
   const sha = 'c'.repeat(40)
   render(<GitGraphView root="/repo" />)
   await waitFor(() => expect(api.gitGraphPage).toHaveBeenCalled())
@@ -255,12 +272,12 @@ it('jumps to a remote branch without enabling tags or changing scope and order',
   fireEvent.click(await screen.findByRole('button', { name: 'git.graph.current' }))
 
   window.dispatchEvent(new CustomEvent('git:graph-jump', { detail: { root: '/repo', sha, showRemote: true } }))
-  await waitFor(() => expect(api.gitGraphPage.mock.calls.at(-1)?.[2]).toMatchObject({ scope: 'current', remote: true, ascending: true, search: sha }))
+  await waitFor(() => expect(api.gitGraphPage.mock.calls.at(-1)?.[2]).toMatchObject({ scope: 'all', remote: true, ascending: true, search: '' }))
   expect(screen.getByRole('checkbox', { name: 'git.graph.tags' }).getAttribute('aria-checked')).toBe('false')
   expect(patch).not.toHaveBeenCalledWith({ gitGraphTags: true })
 })
 
-it('jumps to a tag with only the tag filter adjustment and preserves the current commit selection', async () => {
+it('jumps to a tag with tags visible and leaves the SHA out of search', async () => {
   const sha = 'd'.repeat(40)
   render(<GitGraphView root="/repo" />)
   await waitFor(() => expect(api.gitGraphPage).toHaveBeenCalled())
@@ -272,7 +289,7 @@ it('jumps to a tag with only the tag filter adjustment and preserves the current
   fireEvent.click(screen.getByRole('checkbox', { name: 'git.graph.tags' }))
 
   window.dispatchEvent(new CustomEvent('git:graph-jump', { detail: { root: '/repo', sha, showTags: true } }))
-  await waitFor(() => expect(api.gitGraphPage.mock.calls.at(-1)?.[2]).toMatchObject({ scope: 'current', remote: false, ascending: true, search: sha }))
+  await waitFor(() => expect(api.gitGraphPage.mock.calls.at(-1)?.[2]).toMatchObject({ scope: 'all', remote: false, tags: true, ascending: true, search: '' }))
   expect(screen.getByRole('checkbox', { name: 'git.graph.tags' }).getAttribute('aria-checked')).toBe('true')
   expect(patch).not.toHaveBeenCalledWith({ gitGraphRemote: true })
 })

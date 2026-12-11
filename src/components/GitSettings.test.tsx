@@ -51,7 +51,7 @@ beforeEach(() => {
   vi.clearAllMocks()
   settings.gitLocale = 'en'
   useGit.getState().reset()
-  useGit.setState({ preferences: DEFAULT_GIT_PREFERENCES, temporaryIdentity: null })
+  useGit.setState({ preferences: DEFAULT_GIT_PREFERENCES, temporaryIdentity: null, temporaryIdentityRoot: null })
   api.gitPreferences.mockResolvedValue({ ...DEFAULT_GIT_PREFERENCES, mergeLog: false })
   api.gitProjectPreferences.mockResolvedValue({ ...DEFAULT_GIT_PREFERENCES, mergeLog: true })
   api.gitSetProjectPreferences.mockImplementation(async (_root, patch) => ({ ...useGit.getState().projectPreferences['/repo'], ...patch }))
@@ -90,6 +90,7 @@ it('shows a temporary identity by name and keeps its scope hint in the tooltip',
     useGit.setState({
       statuses: { '/repo': { isRepo: true } as never },
       temporaryIdentity: { name: 'Temporary', email: 'temporary@example.invalid' },
+      temporaryIdentityRoot: '/repo',
     })
   })
   render(<GitHeaderIdentity />)
@@ -113,7 +114,7 @@ it('reads project settings and writes only the changed project switch', async ()
   expect(api.gitSetPreferences).not.toHaveBeenCalled()
 })
 it('saves project use-global identity without an invalid empty override and preserves temporary identity', async () => {
-  useGit.setState({ temporaryIdentity: { name: 'Temporary', email: 'temporary@example.invalid' } })
+  useGit.setState({ temporaryIdentity: { name: 'Temporary', email: 'temporary@example.invalid' }, temporaryIdentityRoot: '/repo' })
   render(<GitSettings root="/repo" onClose={vi.fn()} />)
   await waitFor(() => expect(api.gitIdentity).toHaveBeenCalled())
   fireEvent.click(screen.getByRole('button', { name: 'git.commitIdentity' }))

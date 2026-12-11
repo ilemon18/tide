@@ -35,6 +35,7 @@ it('creates at the selected SHA and only pushes when requested', async () => {
 })
 it('browses annotated tags, copies names and keeps deletion behind confirmation', async () => {
   render(<GitTagsDialog root="/repo" head={sha} browse onClose={vi.fn()} onChanged={vi.fn()} />)
+  expect(screen.getByRole('button', { name: 'git.tags.sync' })).toBeTruthy()
   fireEvent.contextMenu(await screen.findByText('v1'))
   fireEvent.click(screen.getByRole('button', { name: 'git.tags.copyName' }))
   expect(copy).toHaveBeenCalledWith('v1', 'git.tags.copyName')

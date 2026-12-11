@@ -17,9 +17,7 @@ import {
 import { Picker } from './Picker'
 import { openRemoteRepository } from '../lib/actions'
 import { Icon } from './Icon'
-import { GitEnvironmentSettings } from './GitEnvironmentSettings'
 import { GitPreviewSettings } from './GitPreviewSettings'
-import { GitGlobalSettings } from './GitGlobalSettings'
 import { GitDialogs } from './GitDialogs'
 import { reportGitError } from '../lib/gitErrors'
 import { useSettings } from '../store/settings'
@@ -48,7 +46,7 @@ export function GitSettings({ root, onClose }: { root: string | null; onClose: (
   const preferences = projectPreferences ?? globalPreferences
   const gitBusy = useGit((s) => s.busy) !== null
   const info = useGit((s) => (root ? s.identities[root] : undefined))
-  const [section, setSection] = useState<'general' | 'global' | 'preview' | 'identity' | 'remotes' | 'authentication' | 'ssh' | 'about'>('general')
+  const [section, setSection] = useState<'general' | 'preview' | 'identity' | 'remotes' | 'about'>('general')
   const [globalIdentity, setGlobalIdentity] = useState<GitIdentity | null>(null)
   const [scope, setScope] = useState<'global' | 'local'>(root ? 'local' : 'global')
   const [useGlobal, setUseGlobal] = useState(true)
@@ -182,20 +180,15 @@ export function GitSettings({ root, onClose }: { root: string | null; onClose: (
             label={t('git.settings.title')}
             options={[
               { value: 'general', label: t('git.settings.general') },
-              { value: 'global', label: t('git.settings.globalConfig') },
               { value: 'preview', label: t('git.preview.title') },
               { value: 'identity', label: t('git.commitIdentity') },
               { value: 'remotes', label: t('git.settings.remotes') },
-              { value: 'authentication', label: t('git.settings.authentication') },
-              { value: 'ssh', label: t('git.settings.ssh') },
               { value: 'about', label: t('git.settings.about') },
             ]}
           />
         </div>
         <div className="min-h-0 flex-1 overflow-y-auto p-4">
           {section === 'preview' ? <GitPreviewSettings /> : null}
-          {section === 'global' ? <GitGlobalSettings root={root} /> : null}
-          {section === 'authentication' || section === 'ssh' ? <GitEnvironmentSettings root={root} section={section} onClose={onClose} /> : null}
           {section === 'general' ? (
             <>
               <Card title={t('git.language.title')}>
@@ -443,7 +436,7 @@ export function GitHeaderIdentity() {
   const root = useCurrentGitRoot()
   const rootId = root?.id ?? ''
   const info = useGit(s => (rootId ? s.identities[rootId] : undefined))
-  const temporary = useGit(s => s.temporaryIdentity)
+  const temporary = useGit(s => root && s.temporaryIdentityRoot === root.id ? s.temporaryIdentity : null)
   const busy = useGit(s => s.busy)
   const loadIdentity = useGit(s => s.loadIdentity)
   const [open, setOpen] = useState(false)

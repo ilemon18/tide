@@ -35,32 +35,33 @@ validate the working repository; an invalidated graph closes and releases reads.
 only for the focused repository window.
 
 Toolbar groups are Commit; Pull/Push/Fetch; Branch/Stash/Reset/Refresh/Tag. Commit toggles Source Control;
-Actions, Tags and More sit on the right. More owns remote browsing, settings, gitdir, native terminal and
-recovery. Search is fixed-width on the left; filters align right. Commit Id is the displayed prefix; Copy SHA
-copies the full hash. Branch lists and the history filter can copy names.
+compact Stash browser, Tags and More icons sit on the right. Tag sync is available in the Tags dialog and Git
+menus. More owns remote browsing, settings, gitdir, native terminal and return-to-branch recovery. The custom
+Actions toolbar and editor are removed. Search is narrower and fixed-width on the left; branch scope and
+tri-state Remote/Tags filters align right. Date sorting lives in the Date column heading. Commit Id is the
+displayed prefix; Copy SHA copies the full hash. Branch lists can copy names.
 
-## Actions
+## Tag synchronization
 
-Actions are global configuration in `git-actions.json` with bounded revision-checked atomic writes. First-use
-presets select platform scripts; Async Tags stays last. Existing edits, deleted entries and empty lists remain
-user-owned. The menu loads config only when opened; the editor changes names and multiline commands only.
-
-Selecting an action shows one confirmation with its command. The Git action process runner then runs it
-silently, without history, success output or status UI. Only failures open the copyable, redacted Git error
-dialog; failure output keeps only a bounded tail. Cleanup reaps child processes and holds the Git
-mutation lock until exit.
+Sync Tags previews a selected remote against local tags and the local remote-tag cache. It reads remote refs,
+then fetches into local `refs/tags/*` and `refs/tide/remote-tags/<remote>/*`; it never pushes or deletes a
+remote ref. Missing remote tags are removed locally and require a second confirmation. A fingerprint check
+rejects stale previews, and the fetch updates both local ref sets atomically. The Tags dialog and Git menus use
+the same preview; completion reloads graph refs.
 
 ## Tags and stash
 
 Tag Add/Remove share fixed geometry. Add takes name and selected/typed SHA, uses a bounded commit picker and
 optionally pushes to a remote. Resolve and validate before creation; push failure reports separately and
-retains the created tag. Local browsing streams paged refs and resolves annotated targets. Context actions copy,
-checkout, push and delete; delete validates OIDs and uses one atomic update-ref transaction. Push pins OIDs
-without force.
+retains the created tag. Local browsing streams paged refs and resolves annotated targets. Single-click locates
+the tag target in graph history; double-click confirms checkout. Context actions copy, checkout, push and
+delete; delete validates OIDs and uses one atomic update-ref transaction. Push pins OIDs without force.
 
-Stash selection previews files and one bounded diff, including an optional untracked third parent. Lists keep
-bounded pages and cancel reads on selection/close. The footer offers Pop once; Apply and Delete stay in the
-row context menu. Actions resolve the immutable SHA; Pop drops only after successful application.
+The Stash icon and Git menu open the stash browser. Stash selection previews files and one bounded diff,
+including an optional untracked third parent. Lists keep bounded pages and cancel reads on selection/close.
+The footer offers Pop once; Apply and Delete stay in the row context menu. Clear all stashes is red and requires
+confirmation. Apply previous stash applies the newest immutable SHA without dropping it. Pop drops only after
+successful application; the Commit tools menu keeps only Apply previous stash.
 
 Checkout-as creates and switches a user-named branch from the selected ref; remote defaults strip the remote
 prefix. Fresh HEAD and source OID protect stale dialogs. Cherry-pick offers immediate commit and source ID
