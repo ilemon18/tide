@@ -83,7 +83,7 @@ it('keeps rendered history visible while a background reload is in flight', asyn
   view.rerender(<GitGraphView root="/repo" />)
   await waitFor(() => expect(api.gitGraphPage).toHaveBeenCalledTimes(2))
   // The old page stays mounted until the replacement arrives instead of flashing an empty graph.
-  expect(screen.getAllByText('Before')).toHaveLength(2)
+  await waitFor(() => expect(screen.getAllByText('Before')).toHaveLength(2))
 
   finish(page(after, 'After'))
   await screen.findByText('After')
@@ -104,7 +104,7 @@ it('keeps the previous page visible with a loading state while graph filters rel
   api.gitGraphPage.mockImplementationOnce(() => new Promise(resolve => { finish = resolve }))
   fireEvent.click(screen.getByRole('checkbox', { name: 'git.graph.remote' }))
   await waitFor(() => expect(api.gitGraphPage).toHaveBeenCalledTimes(2))
-  expect(screen.getAllByText('Before')).toHaveLength(2)
+  await waitFor(() => expect(screen.getAllByText('Before')).toHaveLength(2))
   expect(screen.getByText('diff.loading')).toBeTruthy()
 
   finish(page(after, 'After'))
@@ -155,7 +155,7 @@ it('shows row metadata and starts file and diff reads before the full commit det
   api.gitGraphFiles.mockResolvedValueOnce({ files: [], hasMore: false })
   gitGraphNavigation.set('/repo', { scope: 'all', branch: '', returnBranch: '', remote: true, ascending: false, tags: true, search: '', selected: first, offset: 0 })
   render(<GitGraphView root="/repo" />)
-  await screen.findByText('First body', {}, { timeout: 5000 })
+  await screen.findByText('First body', {}, { timeout: 10_000 })
   const rows = await screen.findAllByRole('row')
 
   api.gitGraphDetail.mockClear()

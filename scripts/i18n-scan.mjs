@@ -34,6 +34,8 @@ const ALLOW_FILES = new Set([
   'src/store/agent.test.ts',
   // A Chinese question carrying a link exercises the browser-window affordance.
   'src/components/AgentMessage.test.tsx',
+  // CJK and emoji code points are width fixtures, not UI copy.
+  'src/components/virtualRows.test.ts',
 ])
 
 const CJK = /[\u4e00-\u9fff]/

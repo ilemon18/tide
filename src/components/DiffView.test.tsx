@@ -171,7 +171,7 @@ it('keeps line numbers pinned while either diff pane scrolls horizontally', asyn
 it('renders a bounded window for a large diff and keeps the model height stable', async () => {
   const context = Array.from({ length: 2000 }, (_, index) => ` context ${index + 1}`)
   gitDiffFull.mockResolvedValueOnce({
-    patch: ['@@ -1,2002 +1,2002 @@', ...context, '-old', '+new', ''].join('\n'),
+    patch: ['@@ -1,2001 +1,2001 @@', ...context, '-old', '+new', ''].join('\n'),
     binary: false,
     truncated: false,
   })
@@ -180,7 +180,7 @@ it('renders a bounded window for a large diff and keeps the model height stable'
     expect(pane.querySelectorAll('[data-diff-row="line"]').length).toBeLessThan(120)
     const total = pane.querySelector<HTMLElement>('[data-diff-virtual-total]')
     expect(total).not.toBeNull()
-    expect(Number.parseFloat(total!.style.height)).toBeCloseTo(24 + 2002 * 21.7, 0)
+    expect(Number.parseFloat(total!.style.height)).toBeCloseTo(24 + 2001 * 21.7, 0)
   }
   move(panes()[0], 20_000)
   paint()
