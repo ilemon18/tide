@@ -6,6 +6,7 @@ import { basename, dirname, isUnder, joinRel, parentChain } from '../lib/paths'
 import { useUi } from './ui'
 import { useFileIndex } from './fileIndex'
 import { useFolderChain } from './folderChain'
+import { useSettings } from './settings'
 import { feature } from '../lib/memoryBudget'
 import { t } from '../i18n'
 
@@ -35,6 +36,8 @@ const MAX_CACHED_DIRS = 30
 /** Guard for "expand all": max dirs / depth per run, so a big repo is not read whole */
 const MAX_EXPAND_DIRS = 80
 const MAX_EXPAND_DEPTH = 8
+/** New rows wait for their folder chains; this covers a tall viewport without probing a whole 200-row page. */
+const CHAIN_PRIME_DIRS = 64
 /** Heavy dirs not expanded automatically even without a .gitignore */
 const HEAVY_DIRS = new Set([
   '.git',
@@ -165,6 +168,35 @@ async function mapLimit<T>(
     }
   })
   await Promise.all(workers)
+}
+
+/**
+ * Resolve folder chains for directories in a newly loaded level before its rows are committed. Without
+ * this the tree paints the plain folder and merges the chain a frame later (a visible flicker when
+ * "Compact empty folders" is on). Refreshes skip this and keep the stale snapshot instead of waiting.
+ */
+async function primeFolderChains(
+  root: string,
+  states: DirState[],
+  budget = CHAIN_PRIME_DIRS,
+  hidden?: boolean,
+) {
+  const settings = useSettings.getState()
+  const { compactFolders } = settings
+  if (!compactFolders) return
+  const showHidden = hidden ?? settings.showHidden
+
+  const rels: string[] = []
+  for (const state of states) {
+    for (const entry of state.entries) {
+      if (rels.length >= budget) break
+      if (!entry.isDir || entry.isSymlink) continue
+      if (!showHidden && entry.name.startsWith('.')) continue
+      rels.push(entry.path)
+    }
+    if (rels.length >= budget) break
+  }
+  if (rels.length > 0) await useFolderChain.getState().prime(root, rels, showHidden)
 }
 
 function splitRecent(list: RecentWorkspace[], path: string, name: string): RecentWorkspace[] {
@@ -335,6 +367,16 @@ export const useWorkspace = create<WorkspaceStore>((set, get) => {
             if (!quiet) useUi.getState().toast(errorText(e), 'error')
           }
         })
+        if (!current()) break
+        const fresh: DirState[] = []
+        for (const result of results) {
+          if (!result.state || result.missing || result.before) continue
+          if (result.rel !== '' && !node.expanded[result.rel]) continue
+          if (job.pending.has(result.rel)) continue
+          if (directoryVersion(root, result.rel) !== result.version) continue
+          fresh.push(result.state)
+        }
+        await primeFolderChains(root, fresh)
         if (!current()) break
         const missing: string[] = []
         patchRoot(root, (latest) => {
@@ -653,6 +695,11 @@ export const useWorkspace = create<WorkspaceStore>((set, get) => {
           if (!options?.silent) useUi.getState().toast(errorText(e), 'error')
         }
       })
+      if (loaded.length > 0) {
+        // The restored file sits in the deepest level: prime that viewport first, then shallower ancestors.
+        const deepestFirst = [...loaded].sort((a, b) => b[0].split('/').length - a[0].split('/').length)
+        await primeFolderChains(root, deepestFirst.map(([, state]) => state))
+      }
       // A new workspace lifetime, collapse, or cache replacement invalidates these reads.
       patchRoot(root, (n) => {
         if (n.lifetime !== node.lifetime) return n
@@ -767,11 +814,15 @@ export const useWorkspace = create<WorkspaceStore>((set, get) => {
 
       const expanded: Record<string, boolean> = { ...node.expanded, '': true }
       const tree: Record<string, DirState> = { ...node.tree }
+      const freshStates: DirState[] = []
       let budget = MAX_EXPAND_DIRS
 
       const load = async (rel: string): Promise<DirState | null> => {
         const cached = tree[rel]
-        if (cached) return cached
+        if (cached) {
+          if (!freshStates.includes(cached)) freshStates.push(cached)
+          return cached
+        }
         try {
           const page = await api.readDir(rootId, rel, 0, PAGE_SIZE)
           const state: DirState = {
@@ -781,6 +832,7 @@ export const useWorkspace = create<WorkspaceStore>((set, get) => {
             loading: false,
           }
           tree[rel] = state
+          freshStates.push(state)
           return state
         } catch {
           return null
@@ -811,6 +863,8 @@ export const useWorkspace = create<WorkspaceStore>((set, get) => {
         frontier = next
       }
 
+      await primeFolderChains(rootId, freshStates, CHAIN_PRIME_DIRS, showHidden)
+
       patchRoot(rootId, (n) => {
         if (n.lifetime !== node.lifetime || n.expanded !== node.expanded || n.tree !== node.tree) return n
         return { ...n, collapsed: false, expanded, tree }
@@ -828,6 +882,14 @@ export const useWorkspace = create<WorkspaceStore>((set, get) => {
       patchRoot(root, (n) => ({ ...n, tree: { ...n.tree, [rel]: loading } }))
       try {
         const page = await api.readDir(root, rel, current.entries.length, PAGE_SIZE)
+        if (directoryVersion(root, rel) !== version) return
+        const appended: DirState = {
+          entries: page.entries,
+          total: page.total,
+          hasMore: page.hasMore,
+          loading: false,
+        }
+        await primeFolderChains(root, [appended])
         if (directoryVersion(root, rel) !== version) return
         const latestNode = get().roots.find((n) => n.id === root)
         if (!latestNode || latestNode.lifetime !== node.lifetime || !latestNode.expanded[rel]) return

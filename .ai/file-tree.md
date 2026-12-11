@@ -45,6 +45,10 @@ Permission failures stay distinct from absence.
   content or shape changes.
 - Tree and chain probes share the hidden-file and `.DS_Store` filter. Follow each file once and scroll only
   its directory row. Rust `resolve_dir_chain` and frontend `buildRows` resolve visible rows with local bounds.
+- A newly loaded level primes up to `CHAIN_PRIME_DIRS` (64) visible folder chains before committing rows:
+  project open, restored expansion, manual expansion, Expand all and Load more. Refreshes keep the stale
+  snapshot instead of waiting. FileTree builds rows from the live chain cache while idle and freezes the
+  settled snapshot only during scroll.
 - Quick Open and tab double-click request one centred reveal: page to the target, center label and viewport,
   and keep centring through late compaction until settle or user input. Plain reveals scroll only when
   needed. A missing target falls back to the deepest loaded ancestor and reports `io.notFound`.

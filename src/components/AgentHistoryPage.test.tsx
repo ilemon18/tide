@@ -78,7 +78,7 @@ beforeEach(() => {
   actions.renameChat.mockResolvedValue(true)
   actions.setChatPinned.mockResolvedValue(true)
 })
-afterEach(() => { cleanup(); vi.clearAllTimers(); vi.useRealTimers() })
+afterEach(() => { cleanup(); vi.clearAllTimers(); vi.useRealTimers(); vi.restoreAllMocks() })
 
 it('renders compact single-line rows with the provider icon and no default delete button', () => {
   const { container, unmount } = render(<AgentHistoryPage />)
@@ -99,6 +99,22 @@ it('renders compact single-line rows with the provider icon and no default delet
   actions.clearHistory.mockClear()
   unmount()
   expect(actions.clearHistory).toHaveBeenCalledOnce()
+})
+
+it('windows a long history list instead of mounting every loaded row', () => {
+  vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(300)
+  state.historyByRoot['/repo'] = history({
+    chats: Array.from({ length: 200 }, (_, index) => summary(`chat-${index}`, 'codex', NOW - index * 1000)),
+    total: 200,
+  })
+  const view = render(<AgentHistoryPage />)
+  const rendered = view.container.querySelectorAll('[data-history-chat-id]')
+  expect(rendered.length).toBeGreaterThan(10)
+  expect(rendered.length).toBeLessThan(80)
+  expect(view.container.querySelector('[data-history-chat-id="chat-0"]')).toBeTruthy()
+  expect(view.container.querySelector('[data-history-chat-id="chat-199"]')).toBeNull()
+  const total = view.container.querySelector<HTMLElement>('[data-history-virtual-total]')
+  expect(total?.style.height).toBe(`${200 * 31 - 1}px`)
 })
 
 it('uses the generic Agent icon and the localized fallback title', () => {

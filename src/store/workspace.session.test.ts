@@ -14,6 +14,7 @@ vi.mock('../lib/ipc', () => ({
 vi.mock('./ui', () => ({ useUi: { getState: () => ({ toast }) } }))
 vi.mock('./fileIndex', () => ({ useFileIndex: { getState: () => ({ forget: vi.fn(), invalidate: vi.fn() }) } }))
 vi.mock('./folderChain', () => ({ useFolderChain: { getState: () => ({ forget: vi.fn(), invalidate: vi.fn() }) } }))
+vi.mock('./settings', () => ({ useSettings: { getState: () => ({ compactFolders: true, showHidden: false }) } }))
 vi.mock('../lib/memoryBudget', () => ({ feature: { eagerFileIndex: () => false } }))
 vi.mock('../i18n', () => ({ t: (key: string) => key }))
 

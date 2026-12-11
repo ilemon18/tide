@@ -35,6 +35,8 @@ primary-window tabs. Keep transcript v:1 compatible. Shared agent flow: [agent.m
   total and next offset. The drawer-filling initial window and append limit are owned by `src/store/agent.ts`;
   search resets to offset zero, IME debounce stays in the page, bodies load on selection, and the compact rows
   append through `Load more` instead of replacing what is already visible.
+- Large loaded history lists use the shared fixed-row window around the viewport (small lists stay fully
+  mounted); `Load more` sits outside the virtual spacer.
 - Rename and pin patch only the transcript header under the document lock, preserve messages/unknown fields and
   leave `updatedAt` untouched. A closed chat uses that metadata IPC (rejected while a turn is registered);
   an open chat updates memory, its tab name and the normal save queue so a running transcript cannot

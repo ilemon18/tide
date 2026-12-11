@@ -327,9 +327,12 @@ export function FileTree() {
   const activeRel =
     activeTab && activeTab.kind !== 'welcome' && activeTab.kind !== 'settings' ? activeTab.rel : null
   const activeKey = activeRoot && activeRel ? `${activeRoot}:${activeRel}` : null
+  // Freeze the chain snapshot only while scrolling; once idle, use the live cache so rows committed
+  // together with freshly primed chains never paint the uncompacted folder first.
+  const rowChains = scrollIdle ? chains : settledChains
   const rows = useMemo(
-    () => buildRows(roots, showHidden, compactFolders, settledChains),
-    [roots, showHidden, compactFolders, settledChains, locale],
+    () => buildRows(roots, showHidden, compactFolders, rowChains),
+    [roots, showHidden, compactFolders, rowChains, locale],
   )
   const statuses = useGit((s) => s.statuses)
   const marks = useMemo(() => buildGitMarks(statuses), [statuses])
@@ -514,6 +517,10 @@ export function FileTree() {
   }, [])
 
   const markScrolling = useCallback(() => {
+    // Rows may be using the live chain cache while idle. Freeze that exact snapshot before the
+    // scrolling branch starts reading settledChains, so a programmatic anchor cannot briefly
+    // restore a chain snapshot that is older than the rows on screen.
+    if (!scrolling.current) setSettledChains(chainsRef.current)
     scrolling.current = true
     setScrollIdle(false)
     if (scrollIdleTimer.current !== null) clearTimeout(scrollIdleTimer.current)
@@ -524,11 +531,6 @@ export function FileTree() {
       applySettledChains(chainsRef.current)
     }, SCROLL_IDLE_MS)
   }, [applySettledChains])
-
-  useEffect(() => {
-    if (scrolling.current) return
-    applySettledChains(chains)
-  }, [applySettledChains, chains])
 
   // The list can shrink under a scrolled viewport (folder compaction merging rows, collapsing, a refresh
   // replacing the tree). Keep the same logical row under the viewport; only a shrinking list stays pinned to

@@ -8,10 +8,18 @@ import { useWorkspace } from '../store/workspace'
 import { AgentProviderIcon } from './AgentProviderIcon'
 import { ContextMenu, type MenuItem } from './ContextMenu'
 import { Icon } from './Icon'
+import { fixedRowOffsets, sliceForViewport } from './virtualRows'
+import { useRafViewport } from './useRafViewport'
 
 // This page owns the search debounce; composing input is never submitted midway through an IME candidate.
 const SEARCH_DELAY_MS = 250
+/** Must match HistoryRow's h-[30px] and the list's gap-px. */
 const ROW_HEIGHT = 30
+const ROW_GAP = 1
+const ROW_PITCH = ROW_HEIGHT + ROW_GAP
+/** Below this count the full list stays mounted for simple semantics. */
+const HISTORY_WINDOW_MIN = 80
+const HISTORY_OVERSCAN = 16
 const ABSOLUTE_DATE = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' })
 
 function formatDate(value: number) {
@@ -45,7 +53,6 @@ const HistoryRow = memo(function HistoryRow({
   return (
     <li
       data-history-chat-id={item.id}
-      style={{ contentVisibility: 'auto', containIntrinsicSize: `${ROW_HEIGHT}px` }}
       className={`group relative flex h-[30px] items-center rounded-[var(--r-control)] transition-colors ${
         menuOpen ? 'bg-row-selected' : 'hover:bg-hover'
       }`}
@@ -139,6 +146,13 @@ function HistoryList({ root }: { root: string }) {
   const query = search.trim()
   const runningSet = useMemo(() => new Set(runningIds ? runningIds.split('\n') : []), [runningIds])
   const deletingSet = useMemo(() => new Set(deletingIds ? deletingIds.split('\n') : []), [deletingIds])
+  const chats = history?.chats ?? []
+  const rowOffsets = useMemo(() => fixedRowOffsets(chats.length, ROW_PITCH), [chats.length])
+  const { viewport, setTop } = useRafViewport(listRef, [chats.length])
+  const windowed = chats.length > HISTORY_WINDOW_MIN
+  const { start, end } = windowed
+    ? sliceForViewport(rowOffsets, viewport.top, viewport.height, HISTORY_OVERSCAN)
+    : { start: 0, end: chats.length }
 
   useEffect(() => {
     searchRef.current?.focus()
@@ -152,8 +166,9 @@ function HistoryList({ root }: { root: string }) {
 
   useEffect(() => {
     setMenu(null)
+    setTop(0)
     listRef.current?.scrollTo?.({ top: 0 })
-  }, [query])
+  }, [query, setTop])
 
   useEffect(() => {
     if (composing) return
@@ -190,9 +205,10 @@ function HistoryList({ root }: { root: string }) {
   const togglePinned = useCallback(async (item: AgentChatSummary) => {
     const pinned = item.pinned !== true
     if (await useAgent.getState().setChatPinned(item.id, root, pinned) && pinned) {
+      setTop(0)
       listRef.current?.scrollTo?.({ top: 0 })
     }
-  }, [root])
+  }, [root, setTop])
 
   const remove = useCallback(async (item: AgentChatSummary) => {
     if (confirmPending.current) return
@@ -258,6 +274,7 @@ function HistoryList({ root }: { root: string }) {
 
       <div
         ref={listRef}
+        data-history-list
         className="mt-3 -mr-2 min-h-0 flex-1 overflow-y-auto pr-2"
         aria-busy={busy || !!history?.loadingMore}
         onScroll={() => { if (menu) setMenu(null) }}
@@ -272,24 +289,33 @@ function HistoryList({ root }: { root: string }) {
               {t('agent.history.retry')}
             </button>
           </div>
-        ) : history.chats.length === 0 ? (
+        ) : chats.length === 0 ? (
           <p role="status" className="py-16 text-center text-sm text-muted">{t(query ? 'agent.history.noResults' : 'agent.history.empty')}</p>
         ) : (
-          <ul className="flex flex-col gap-px">
-            {history.chats.map(item => (
-              <HistoryRow
-                key={item.id}
-                item={item}
-                now={now}
-                deleting={deletingSet.has(item.id)}
-                restoreLocked={!!resuming}
-                resuming={resuming === item.id}
-                menuOpen={menu?.item.id === item.id}
-                onOpen={openChat}
-                onMenu={openMenu}
-              />
-            ))}
-          </ul>
+          <div
+            data-history-virtual-total={windowed ? '' : undefined}
+            className={windowed ? 'relative' : undefined}
+            style={windowed ? { height: chats.length * ROW_PITCH - ROW_GAP } : undefined}
+          >
+            <ul
+              className={windowed ? 'absolute inset-x-0 flex flex-col gap-px' : 'flex flex-col gap-px'}
+              style={windowed ? { top: start * ROW_PITCH } : undefined}
+            >
+              {chats.slice(start, end).map(item => (
+                <HistoryRow
+                  key={item.id}
+                  item={item}
+                  now={now}
+                  deleting={deletingSet.has(item.id)}
+                  restoreLocked={!!resuming}
+                  resuming={resuming === item.id}
+                  menuOpen={menu?.item.id === item.id}
+                  onOpen={openChat}
+                  onMenu={openMenu}
+                />
+              ))}
+            </ul>
+          </div>
         )}
         {history && !busy && history.nextOffset !== null ? (
           <div className="flex justify-center py-3" aria-live="polite">

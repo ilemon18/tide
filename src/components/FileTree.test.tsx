@@ -53,6 +53,7 @@ beforeEach(() => {
   settings.agentEnabled = true
   settings.showHidden = false
   settings.compactFolders = false
+  chains.chains = {}
   workspace.treeReveal = null
   workspace.revealPath.mockReset()
   workspace.clearTreeReveal.mockReset()
@@ -104,6 +105,19 @@ it('shows the reading hint until the root has loaded, then removes its container
   rerender(<FileTree />)
   expect(screen.queryByText('explorer.reading')).toBeNull()
   expect(container.querySelector('.tree-pane')!.childElementCount).toBe(1)
+})
+
+it('renders primed folder chains with the first committed rows', () => {
+  settings.compactFolders = true
+  chains.chains = { '/repo:src': 'src/main/java' }
+  workspace.roots[0].tree[''] = {
+    entries: [{ name: 'src', path: 'src', isDir: true, isSymlink: false, ignored: false, size: 0, mtime: 0 }],
+    total: 1,
+    hasMore: false,
+    loading: false,
+  }
+  render(<FileTree />)
+  expect(screen.getByText('src/main/java')).toBeTruthy()
 })
 
 it('keeps the collapsed hint actionable even when the roots have not been read', () => {

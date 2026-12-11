@@ -73,3 +73,64 @@ it('invalidates root-level changes and keeps the last good result after a failed
   await Promise.resolve()
   expect(useFolderChain.getState().chains['/repo:src']).toBe('src')
 })
+
+it('primes a batch until every unseen chain settles, then reuses the cache', async () => {
+  const first = deferred()
+  const second = deferred()
+  resolveDirChain.mockReturnValueOnce(first.promise).mockReturnValueOnce(second.promise)
+  let done = false
+  const work = useFolderChain.getState().prime('/repo', ['src', 'pkg', 'src'], false)
+    .then(() => { done = true })
+
+  expect(resolveDirChain).toHaveBeenCalledTimes(2)
+  first.resolve('src/a')
+  await Promise.resolve()
+  await Promise.resolve()
+  expect(done).toBe(false)
+
+  second.resolve('pkg/b')
+  await work
+  expect(done).toBe(true)
+  expect(useFolderChain.getState().chains).toMatchObject({
+    '/repo:src': 'src/a',
+    '/repo:pkg': 'pkg/b',
+  })
+
+  await useFolderChain.getState().prime('/repo', ['src', 'pkg'], false)
+  expect(resolveDirChain).toHaveBeenCalledTimes(2)
+})
+
+it('finishes priming after a failed probe without retrying it', async () => {
+  resolveDirChain.mockRejectedValueOnce(new Error('unreadable'))
+  await expect(useFolderChain.getState().prime('/repo', ['src'], false)).resolves.toBeUndefined()
+  expect(useFolderChain.getState().chains['/repo:src']).toBeUndefined()
+
+  await useFolderChain.getState().prime('/repo', ['src'], false)
+  expect(resolveDirChain).toHaveBeenCalledTimes(1)
+})
+
+it('releases primed waiters when a root is invalidated or reset', async () => {
+  const invalidated = deferred()
+  resolveDirChain.mockReturnValueOnce(invalidated.promise)
+  let invalidateDone = false
+  const afterInvalidate = useFolderChain.getState().prime('/repo', ['src'], false)
+    .then(() => { invalidateDone = true })
+  useFolderChain.getState().invalidate('/repo')
+  await afterInvalidate
+  expect(invalidateDone).toBe(true)
+  invalidated.resolve('src/late')
+  await Promise.resolve()
+  await Promise.resolve()
+
+  const reset = deferred()
+  resolveDirChain.mockReturnValueOnce(reset.promise)
+  let resetDone = false
+  const afterReset = useFolderChain.getState().prime('/repo', ['pkg'], false)
+    .then(() => { resetDone = true })
+  useFolderChain.getState().reset()
+  await afterReset
+  expect(resetDone).toBe(true)
+  reset.resolve('src/reset')
+  await Promise.resolve()
+  await Promise.resolve()
+})

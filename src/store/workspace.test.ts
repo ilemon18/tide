@@ -1,7 +1,13 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { DirEntryInfo, DirPage } from '../lib/ipc'
 
-const { readDir, toast, forget } = vi.hoisted(() => ({ readDir: vi.fn(), toast: vi.fn(), forget: vi.fn() }))
+const { readDir, toast, forget, prime, settings } = vi.hoisted(() => ({
+  readDir: vi.fn(),
+  toast: vi.fn(),
+  forget: vi.fn(),
+  prime: vi.fn(),
+  settings: { compactFolders: true, showHidden: false },
+}))
 vi.mock('@tauri-apps/api/window', () => ({ getCurrentWindow: () => ({ label: 'main' }) }))
 vi.mock('../lib/ipc', () => ({
   api: { readDir, closeFolder: vi.fn().mockResolvedValue(undefined), saveSession: vi.fn().mockResolvedValue(undefined) },
@@ -10,7 +16,10 @@ vi.mock('../lib/ipc', () => ({
 }))
 vi.mock('./ui', () => ({ useUi: { getState: () => ({ toast }) } }))
 vi.mock('./fileIndex', () => ({ useFileIndex: { getState: () => ({ forget: vi.fn(), invalidate: vi.fn() }) } }))
-vi.mock('./folderChain', () => ({ useFolderChain: { getState: () => ({ forget, invalidate: vi.fn() }) } }))
+vi.mock('./folderChain', () => ({
+  useFolderChain: { getState: () => ({ forget, invalidate: vi.fn(), prime }) },
+}))
+vi.mock('./settings', () => ({ useSettings: { getState: () => settings } }))
 vi.mock('../lib/memoryBudget', () => ({ feature: { eagerFileIndex: () => false } }))
 vi.mock('../i18n', () => ({ t: (key: string) => key }))
 import { useWorkspace, emptyRoot, type DirState } from './workspace'
@@ -31,11 +40,24 @@ function deferred() {
   const promise = new Promise<DirPage>((done) => { resolve = done })
   return { promise, resolve }
 }
+
+function deferredVoid() {
+  let resolve!: () => void
+  const promise = new Promise<void>((done) => { resolve = done })
+  return { promise, resolve }
+}
 function seed(tree: Record<string, DirState>) {
   useWorkspace.setState({ roots: [{ ...emptyRoot(root, 'repo', true), tree,
     expanded: Object.fromEntries(Object.keys(tree).map((rel) => [rel, true])) }], activeRootId: root })
 }
-beforeEach(() => { readDir.mockReset(); toast.mockClear(); forget.mockClear() })
+beforeEach(() => {
+  readDir.mockReset()
+  toast.mockClear()
+  forget.mockClear()
+  prime.mockReset().mockResolvedValue(undefined)
+  settings.compactFolders = true
+  settings.showHidden = false
+})
 afterEach(async () => { await useWorkspace.getState().closeWorkspace() })
 
 it('does not rewrite the layout session when the active root is unchanged', () => {
@@ -64,6 +86,34 @@ it('keeps old directories until the batch is ready, then commits once', async ()
   expect(published).toHaveBeenCalledTimes(1)
   expect(useWorkspace.getState().roots[0].tree.a.entries[0].path).toBe('a/new')
   stop()
+})
+
+it('primes new folder chains before committing the first tree page', async () => {
+  useWorkspace.setState({ roots: [{ ...emptyRoot(root, 'repo', true) }], activeRootId: root })
+  const pending = deferredVoid()
+  prime.mockReturnValueOnce(pending.promise)
+  readDir.mockResolvedValueOnce(page([entry('src', true), entry('pkg', true), entry('readme.md')]))
+  const published = vi.fn()
+  const stop = useWorkspace.subscribe(published)
+
+  const work = useWorkspace.getState().refreshDir(root, '')
+  await vi.waitFor(() => expect(prime).toHaveBeenCalledWith(root, ['src', 'pkg'], false))
+  expect(useWorkspace.getState().roots[0].tree['']).toBeUndefined()
+  expect(published).not.toHaveBeenCalled()
+
+  pending.resolve()
+  await work
+  expect(useWorkspace.getState().roots[0].tree[''].entries.map((item) => item.path))
+    .toEqual(['src', 'pkg', 'readme.md'])
+  expect(published).toHaveBeenCalledTimes(1)
+  stop()
+})
+
+it('does not prime chains when refreshing an already loaded level', async () => {
+  seed({ '': dir([entry('a', true)]) })
+  readDir.mockResolvedValueOnce(page([entry('a', true), entry('b', true)]))
+  await useWorkspace.getState().refreshDir(root, '')
+  expect(prime).not.toHaveBeenCalled()
 })
 
 it('retains all loaded pages and publishes nothing when entries are unchanged', async () => {
@@ -144,6 +194,28 @@ it('does not re-expand a chain after the parent is collapsed while its missing c
   expect(useWorkspace.getState().roots[0].tree['a/b']).toBeUndefined()
 })
 
+it('primes newly loaded expanded levels before publishing them', async () => {
+  seed({ '': dir([entry('a', true)]) })
+  readDir.mockImplementation((_root, rel) => Promise.resolve(
+    rel === 'a' ? page([entry('a/b', true)]) : page([entry('a/b/c', true)]),
+  ))
+  const pending = deferredVoid()
+  prime.mockReturnValueOnce(pending.promise)
+  const published = vi.fn()
+  const stop = useWorkspace.subscribe(published)
+
+  const work = useWorkspace.getState().expandChain(root, ['a', 'a/b'])
+  await vi.waitFor(() => expect(prime).toHaveBeenCalledWith(root, ['a/b/c', 'a/b'], false))
+  expect(useWorkspace.getState().roots[0].expanded.a).toBeUndefined()
+  expect(published).not.toHaveBeenCalled()
+
+  pending.resolve()
+  await work
+  expect(useWorkspace.getState().roots[0].expanded).toMatchObject({ '': true, a: true, 'a/b': true })
+  expect(published).toHaveBeenCalledTimes(1)
+  stop()
+})
+
 it('does not merge an old expand-all snapshot over a newer cache refresh', async () => {
   seed({ '': dir([entry('a', true)]) })
   const pending = deferred()
@@ -162,6 +234,28 @@ it('does not merge an old expand-all snapshot over a newer cache refresh', async
   expect(useWorkspace.getState().roots[0].tree.a).toBeUndefined()
 })
 
+it('primes expand-all levels before publishing them', async () => {
+  seed({ '': dir([entry('a', true)]) })
+  readDir.mockImplementation((_root, rel) => Promise.resolve(
+    rel === 'a' ? page([entry('a/b', true)]) : page([]),
+  ))
+  const pending = deferredVoid()
+  prime.mockReturnValueOnce(pending.promise)
+  const published = vi.fn()
+  const stop = useWorkspace.subscribe(published)
+
+  const work = useWorkspace.getState().expandAll(root, false)
+  await vi.waitFor(() => expect(prime).toHaveBeenCalledWith(root, ['a', 'a/b'], false))
+  expect(useWorkspace.getState().roots[0].expanded.a).toBeUndefined()
+  expect(published).not.toHaveBeenCalled()
+
+  pending.resolve()
+  await work
+  expect(useWorkspace.getState().roots[0].expanded).toMatchObject({ '': true, a: true, 'a/b': true })
+  expect(published).toHaveBeenCalledTimes(1)
+  stop()
+})
+
 it('does not append pagination after collapse and re-expansion of the same path', async () => {
   seed({ '': dir([entry('a', true)]), a: dir([entry('a/first')], 300) })
   const pending = deferred()
@@ -172,6 +266,40 @@ it('does not append pagination after collapse and re-expansion of the same path'
   pending.resolve(page([entry('a/obsolete')]))
   await work
   expect(useWorkspace.getState().roots[0].tree.a.entries.map(item => item.path)).toEqual(['a/first'])
+  expect(useWorkspace.getState().roots[0].tree.a.loading).toBe(false)
+})
+
+it('primes appended folders before appending the next page', async () => {
+  seed({ '': dir([entry('a', true)]), a: dir([entry('a/first')], 4) })
+  readDir.mockResolvedValueOnce(page([entry('a/b', true), entry('a/second')], 4))
+  const pending = deferredVoid()
+  prime.mockReturnValueOnce(pending.promise)
+
+  const work = useWorkspace.getState().loadMore(root, 'a')
+  await vi.waitFor(() => expect(prime).toHaveBeenCalledWith(root, ['a/b'], false))
+  expect(useWorkspace.getState().roots[0].tree.a.entries.map((item) => item.path)).toEqual(['a/first'])
+  expect(useWorkspace.getState().roots[0].tree.a.loading).toBe(true)
+
+  pending.resolve()
+  await work
+  expect(useWorkspace.getState().roots[0].tree.a.entries.map((item) => item.path))
+    .toEqual(['a/first', 'a/b', 'a/second'])
+  expect(useWorkspace.getState().roots[0].tree.a.loading).toBe(false)
+})
+
+it('drops a loaded page when its directory collapses while chains prime', async () => {
+  seed({ '': dir([entry('a', true)]), a: dir([entry('a/first')], 4) })
+  readDir.mockResolvedValueOnce(page([entry('a/b', true)], 4))
+  const pending = deferredVoid()
+  prime.mockReturnValueOnce(pending.promise)
+
+  const work = useWorkspace.getState().loadMore(root, 'a')
+  await vi.waitFor(() => expect(prime).toHaveBeenCalledTimes(1))
+  await useWorkspace.getState().toggleDir(root, 'a')
+  pending.resolve()
+  await work
+  expect(useWorkspace.getState().roots[0].expanded.a).toBeUndefined()
+  expect(useWorkspace.getState().roots[0].tree.a.entries.map((item) => item.path)).toEqual(['a/first'])
   expect(useWorkspace.getState().roots[0].tree.a.loading).toBe(false)
 })
 

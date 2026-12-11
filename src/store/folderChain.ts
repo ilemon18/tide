@@ -28,6 +28,16 @@ const inFlight = new Set<string>()
 const failed = new Set<string>()
 /** Invalidated entries remain visible until their replacement is ready. */
 const stale = new Set<string>()
+/** One-shot completions for `prime`, so a level can commit once its visible chains are known. */
+const waiters = new Map<string, Set<() => void>>()
+
+const settle = (key: string) => {
+  const pending = waiters.get(key)
+  if (!pending) return
+  waiters.delete(key)
+  for (const done of pending) done()
+}
+
 /**
  * Latest probe id per key. A probe started before an invalidate can come back afterwards with the old
  * shape; comparing ids drops that late answer instead of writing it over the fresh one.
@@ -43,6 +53,11 @@ type FolderChainStore = {
   revision: number
   /** Ask for a chain (cache hit queues nothing) */
   resolve: (root: string, rel: string, showHidden: boolean) => void
+  /**
+   * Wait until every listed chain has a cached or failed answer. Rows for a newly loaded level use this
+   * before committing, so folder compaction never paints the plain row first and merges it a frame later.
+   */
+  prime: (root: string, rels: string[], showHidden: boolean) => Promise<void>
   /**
    * Mark affected chains stale without dismantling the displayed tree. Ancestors and descendants can
    * change shape; without `rel` invalidate the whole root. Only visible rows revalidate.
@@ -61,6 +76,7 @@ export const useFolderChain = create<FolderChainStore>((set, get) => {
       const key = keyOf(task.root, task.rel)
       if (failed.has(key)) {
         inFlight.delete(key)
+        settle(key)
         continue
       }
       active += 1
@@ -91,6 +107,7 @@ export const useFolderChain = create<FolderChainStore>((set, get) => {
           if (current()) {
             inFlight.delete(key)
             latest.delete(key)
+            settle(key)
           }
           active -= 1
           pump()
@@ -109,12 +126,34 @@ export const useFolderChain = create<FolderChainStore>((set, get) => {
 
     resolve: (root, rel, showHidden) => {
       const key = keyOf(root, rel)
-      if ((key in get().chains && !stale.has(key)) || inFlight.has(key) || failed.has(key)) return
+      if ((key in get().chains && !stale.has(key)) || failed.has(key)) {
+        settle(key)
+        return
+      }
+      if (inFlight.has(key)) return
       inFlight.add(key)
       const id = nextId++
       latest.set(key, id)
       queue.push({ id, root, rel, showHidden })
       pump()
+    },
+
+    prime: (root, rels, showHidden) => {
+      const pending: Promise<void>[] = []
+      const seen = new Set<string>()
+      for (const rel of rels) {
+        const key = keyOf(root, rel)
+        if (seen.has(key)) continue
+        seen.add(key)
+        if ((key in get().chains && !stale.has(key)) || failed.has(key)) continue
+        pending.push(new Promise<void>((done) => {
+          const group = waiters.get(key)
+          if (group) group.add(done)
+          else waiters.set(key, new Set([done]))
+        }))
+        get().resolve(root, rel, showHidden)
+      }
+      return Promise.all(pending).then(() => {})
     },
 
     invalidate: (root, rel) => {
@@ -130,6 +169,10 @@ export const useFolderChain = create<FolderChainStore>((set, get) => {
         for (const key of [...set]) {
           if (key.startsWith(prefix) && affected(key.slice(prefix.length), rel)) set.delete(key)
         }
+      }
+      // A queued probe may be dropped above without ever reaching its finally; release its waiters.
+      for (const key of [...waiters.keys()]) {
+        if (key.startsWith(prefix) && affected(key.slice(prefix.length), rel)) settle(key)
       }
       set({ revision: get().revision + 1 })
     },
@@ -156,6 +199,7 @@ export const useFolderChain = create<FolderChainStore>((set, get) => {
       failed.clear()
       latest.clear()
       stale.clear()
+      for (const key of [...waiters.keys()]) settle(key)
       set({ chains: {}, revision: get().revision + 1 })
     },
   }
