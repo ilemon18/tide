@@ -27,9 +27,10 @@ primary-window tabs. Keep transcript v:1 compatible. Shared agent flow: [agent.m
 
 - Open/page/apply/list/meta/clone merge patches, preserve unknown and unloaded data, and lock each file. Atomic
   writes reject invalid JSON or oversized documents without damaging originals; failed closes retry.
-- History is an active-project right drawer; only the editor/terminal region narrows. Fetch on entry and
-  discard summaries/obsolete reads on exit, root change or disabling `agentHistoryEnabled`. History can be
-  disabled independently of Agent.
+- History is an active-project right drawer; only the editor/terminal region narrows. The first page warms on
+  chat idle and on history-button intent, keeps a bounded per-root cache across drawer closes, and revalidates
+  in place while cached rows stay visible. Disabling `agentHistoryEnabled` drops it; history can be disabled
+  independently of Agent.
 - Rust authorizes the root and streams summaries without bodies. Title search is trimmed, case-insensitive and
   literal; IDs are not searchable. Results sort pinned first, then updated time and ID, and page by filtered
   total and next offset. The drawer-filling initial window and append limit are owned by `src/store/agent.ts`;
@@ -43,9 +44,12 @@ primary-window tabs. Keep transcript v:1 compatible. Shared agent flow: [agent.m
   overwrite the change. Forks start unpinned.
 - Restore locks duplicates, revalidates root/lifetime/page epoch and preserves native options/pending gates
   without sending. It focuses an existing target, then the active same-root blank tab, last-focused blank tab,
-  or a new Agent split. `isBlankChat` rejects transcripts, pages, sessions, summaries, usage, drafts, queues or
-  conflicts; recheck after loading and preserve pane/position/pinning. An idle transcript opens at its
-  newest loaded message: the pane settles to the end once, then parks there instead of continuously following.
+  or joins an existing chat pane (primary first, otherwise secondary, otherwise primary) without disturbing the
+  split; no split still opens the familiar file-left/chat-right layout. Row intent prefetches a bounded,
+  short-lived transcript cache that restore promotes instead of reading again. `isBlankChat` rejects
+  transcripts, pages, sessions, summaries, usage, drafts, queues or conflicts; recheck after loading and
+  preserve pane/pinning. A restored transcript opens at its newest loaded message and stays pinned through
+  late layout until the first reading gesture.
 - Deletion confirms and rejects running chats; Rust validates project ownership under the document lock. The
   drawer removes optimistically while writes drain and reads invalidate; `nextOffset` shifts with the removal.
   Failure restores only that row; success preserves the keyword and reloads the first window only when the

@@ -313,6 +313,55 @@ describe('replace a blank Agent tab with a history reference', () => {
   })
 })
 
+describe('restore a history chat without disturbing an existing split', () => {
+  it.each(['row', 'column'] as const)('joins a chat-bearing primary pane and keeps the %s split', orientation => {
+    split([chat], [file], orientation)
+    const ratio = useTabs.getState().splitRatio
+    useTabs.getState().openChatForHistory('saved', '/repo', 'Saved conversation')
+    expect(useTabs.getState()).toMatchObject({
+      splitOrientation: orientation, splitRatio: ratio, activeGroupId: 'primary', activeId: 'chat:saved',
+    })
+    expect(useTabs.getState().groups[0]).toMatchObject({ order: ['chat:one', 'chat:saved'], activeId: 'chat:saved' })
+    expect(useTabs.getState().groups[1]).toMatchObject({ order: ['file'], activeId: 'file' })
+  })
+
+  it('prefers the left chat pane when both sides already host chats', () => {
+    split([chat], [tab('chat:other', 'chat')])
+    useTabs.getState().openChatForHistory('saved', '/repo', 'Saved conversation')
+    expect(useTabs.getState().groups[0].order).toEqual(['chat:one', 'chat:saved'])
+    expect(useTabs.getState().groups[1].order).toEqual(['chat:other'])
+    expect(useTabs.getState().activeGroupId).toBe('primary')
+  })
+
+  it('uses the left pane when a split has no chat yet', () => {
+    split([file], [tab('file:other')])
+    useTabs.getState().openChatForHistory('saved', '/repo', 'Saved conversation')
+    expect(useTabs.getState().groups[0].order).toEqual(['file', 'chat:saved'])
+    expect(useTabs.getState().groups[1].order).toEqual(['file:other'])
+    expect(useTabs.getState().activeGroupId).toBe('primary')
+  })
+
+  it('keeps the familiar right-side split when no split exists', () => {
+    useTabs.setState({
+      tabs: [file], groups: [{ id: 'primary', order: [file.id], activeId: file.id }],
+      activeId: file.id, activeGroupId: 'primary', splitOrientation: null, splitRatio: 0.5,
+    })
+    useTabs.getState().openChatForHistory('saved', '/repo', 'Saved conversation')
+    expect(useTabs.getState()).toMatchObject({
+      splitOrientation: 'row', activeGroupId: 'secondary', activeId: 'chat:saved',
+    })
+    expect(useTabs.getState().groups[1]).toMatchObject({ order: ['chat:saved'], activeId: 'chat:saved' })
+  })
+
+  it('activates an already open history chat without adding a duplicate tab', () => {
+    split([file], [chat])
+    useTabs.getState().openChatForHistory('one', '/repo', 'Conversation')
+    expect(useTabs.getState().tabs).toHaveLength(2)
+    expect(useTabs.getState().activeId).toBe('chat:one')
+    expect(useTabs.getState().tabs.find(tab => tab.id === 'chat:one')?.name).toBe('Conversation')
+  })
+})
+
 describe('external files', () => {
   it('grants exactly one file and keeps it out of the project tree', async () => {
     vi.mocked(api.grantFile).mockResolvedValue({

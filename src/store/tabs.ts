@@ -350,6 +350,8 @@ type TabsStore = {
   openChat: (chatId: string, root: string, title: string) => void
   /** Open a chat in the active layout: fill an empty editor, otherwise keep files in primary and split */
   openChatInRight: (chatId: string, root: string, title: string) => void
+  /** Restore a history chat into the pane that already hosts chats, preserving split and existing tabs. */
+  openChatForHistory: (chatId: string, root: string, title: string) => void
   /** Replace an empty chat's reference without closing its pane or changing tab attributes. */
   replaceChatTab: (previousChatId: string, chatId: string, root: string, title: string) => boolean
   /** Rename a tab without touching its content (agent title follows the first prompt) */
@@ -678,6 +680,22 @@ function openInGroup(groups: TabGroup[], groupId: TabGroupId, id: string): TabGr
     const order = g.order.includes(id) ? g.order : [...g.order, id]
     return { ...g, order, activeId: id }
   })
+}
+
+function chatTab(chatId: string, root: string, title: string): Tab {
+  return {
+    id: `chat:${chatId}`,
+    root,
+    kind: 'chat',
+    rel: '',
+    name: title,
+    dirty: false,
+    readOnly: true,
+    tier: 'full',
+    pinned: false,
+    temporary: false,
+    mtime: 0,
+  }
 }
 
 /** Insert a tab into a group at an index and activate it (out of range goes to the end) */
@@ -1328,6 +1346,36 @@ export const useTabs = create<TabsStore>((set, get) => ({
       splitOrientation: 'row',
       // A first chat split favors code; an existing split keeps the user's current draggable width.
       ...(isNewSplit ? { splitRatio: CHAT_SPLIT_RATIO } : {}),
+    })
+    if (root) useWorkspace.getState().setActiveRoot(root)
+  },
+
+  openChatForHistory: (chatId, root, title) => {
+    const id = `chat:${chatId}`
+    const state = get()
+    const existing = state.tabs.find((tab) => tab.id === id)
+    if (existing) {
+      get().activate(id)
+      if (existing.name !== title) get().setTabName(id, title)
+      if (root) useWorkspace.getState().setActiveRoot(root)
+      return
+    }
+    // A normal first open keeps the familiar file-left/chat-right split. Once a split exists, a
+    // history chat belongs beside other chats instead of replacing the focused pane's arrangement.
+    if (state.groups.length < 2) {
+      get().openChatInRight(chatId, root, title)
+      return
+    }
+    const hasChat = (group: TabGroup) => group.order.some((tabId) =>
+      state.tabs.find((tab) => tab.id === tabId)?.kind === 'chat')
+    const primary = state.groups.find((group) => group.id === 'primary') ?? state.groups[0]
+    const secondary = state.groups.find((group) => group.id === 'secondary')
+    const target = hasChat(primary) ? primary : secondary && hasChat(secondary) ? secondary : primary
+    set({
+      tabs: [...state.tabs, chatTab(chatId, root, title)],
+      groups: openInGroup(state.groups, target.id, id),
+      activeId: id,
+      activeGroupId: target.id,
     })
     if (root) useWorkspace.getState().setActiveRoot(root)
   },

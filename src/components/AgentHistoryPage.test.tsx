@@ -15,7 +15,7 @@ const { state, actions, workspace, ui } = vi.hoisted(() => ({
     deletingChats: {} as Record<string, boolean>, resumingChatId: null as string | null,
   },
   actions: {
-    loadHistory: vi.fn(), clearHistory: vi.fn(), resumeChat: vi.fn(), deleteChat: vi.fn(),
+    loadHistory: vi.fn(), clearHistory: vi.fn(), prefetchHistory: vi.fn(), preloadChat: vi.fn(), resumeChat: vi.fn(), deleteChat: vi.fn(),
     renameChat: vi.fn(), setChatPinned: vi.fn(),
   },
   workspace: { activeRootId: '/repo', roots: [{ id: '/repo', name: 'Example project', lifetime: Symbol('/repo') }] },
@@ -98,7 +98,7 @@ it('renders compact single-line rows with the provider icon and no default delet
   expect(screen.queryByText('saved')).toBeNull()
   actions.clearHistory.mockClear()
   unmount()
-  expect(actions.clearHistory).toHaveBeenCalledOnce()
+  expect(actions.clearHistory).not.toHaveBeenCalled()
 })
 
 it('windows a long history list instead of mounting every loaded row', () => {
@@ -115,6 +115,20 @@ it('windows a long history list instead of mounting every loaded row', () => {
   expect(view.container.querySelector('[data-history-chat-id="chat-199"]')).toBeNull()
   const total = view.container.querySelector<HTMLElement>('[data-history-virtual-total]')
   expect(total?.style.height).toBe(`${200 * 31 - 1}px`)
+})
+
+it('prefetches a transcript only after a row is hovered long enough', () => {
+  render(<AgentHistoryPage />)
+  const row = screen.getByRole('button', { name: 'agent.history.open Saved conversation' })
+  fireEvent.pointerEnter(row)
+  act(() => { vi.advanceTimersByTime(179) })
+  expect(actions.preloadChat).not.toHaveBeenCalled()
+  fireEvent.pointerLeave(row)
+  act(() => { vi.advanceTimersByTime(50) })
+  expect(actions.preloadChat).not.toHaveBeenCalled()
+  fireEvent.pointerEnter(row)
+  act(() => { vi.advanceTimersByTime(180) })
+  expect(actions.preloadChat).toHaveBeenCalledExactlyOnceWith('saved', '/repo')
 })
 
 it('uses the generic Agent icon and the localized fallback title', () => {

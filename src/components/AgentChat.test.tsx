@@ -10,10 +10,10 @@ const { state, initialChat, actions, settings } = vi.hoisted(() => {
     status: 'running', sessionId: null, error: null, createdAt: 0, updatedAt: 0,
     messages: [{ id: 'reply', role: 'assistant', at: 0, items: [{ id: 'text', type: 'text', text: 'Latest output' }] }],
   }
-  const actions = { stop: vi.fn(), markChatFocused: vi.fn(), loadProviders: vi.fn(), loadCatalog: vi.fn(), loadPage: vi.fn(), loadHistory: vi.fn(), clearHistory: vi.fn(), deleteChat: vi.fn().mockResolvedValue(true), resumeChat: vi.fn().mockResolvedValue(true), loadChat: vi.fn().mockResolvedValue(undefined), openChatTab: vi.fn(), sendMessage: vi.fn(), continuePlan: vi.fn(), interjectQueued: vi.fn(), removeQueued: vi.fn(), editQueued: vi.fn().mockReturnValue(true) }
+  const actions = { stop: vi.fn(), markChatFocused: vi.fn(), loadProviders: vi.fn(), loadCatalog: vi.fn(), loadPage: vi.fn(), loadHistory: vi.fn(), prefetchHistory: vi.fn().mockResolvedValue(undefined), clearHistory: vi.fn(), deleteChat: vi.fn().mockResolvedValue(true), resumeChat: vi.fn().mockResolvedValue(true), loadChat: vi.fn().mockResolvedValue(undefined), openChatTab: vi.fn(), sendMessage: vi.fn(), continuePlan: vi.fn(), interjectQueued: vi.fn(), removeQueued: vi.fn(), editQueued: vi.fn().mockReturnValue(true) }
   const settings = { agentEnabled: true, agentHistoryEnabled: true, shortcutOverrides: {} }
   return { initialChat, actions, settings, state: {
-    chats: { chat: initialChat }, pages: {} as Record<string, Partial<AgentChatPage>>,
+    chats: { chat: initialChat } as Record<string, Chat>, pages: {} as Record<string, Partial<AgentChatPage>>,
     pageLoading: {} as Record<string, boolean>, loadingChats: {} as Record<string, boolean>, deletingChats: {} as Record<string, boolean>,
     running: { chat: Date.now() } as Record<string, number>, chatDrafts: {} as Record<string, AgentDraft>,
     queues: {} as Record<string, AgentQueuedMessage[]>, interjecting: {} as Record<string, string>,
@@ -228,34 +228,18 @@ it('bounds composer suggestions to the content below the conversation header', (
   expect(content.contains(screen.getByRole('textbox'))).toBe(true)
 })
 
-it('keeps the live tail rendered while following and restores skipped-content rendering after pausing', () => {
+it('renders every loaded row without estimated intrinsic heights', () => {
   state.chats.chat.messages.unshift({ id: 'previous', role: 'assistant', at: 0, completion: 'completed' })
-  const { container, rerender } = render(<AgentChat chatId="chat" />)
+  const { container } = render(<AgentChat chatId="chat" />)
   const previous = container.querySelector<HTMLElement>('[data-agent-message="previous"]')!
   const live = container.querySelector<HTMLElement>('[data-agent-message="reply"]')!
-  const { el, metrics } = scrollMetrics(container)
+  const { el } = scrollMetrics(container)
   flushFrames()
-  expect(previous.style.contentVisibility).toBe('auto')
-  expect(live.style.contentVisibility).toBe('visible')
+  expect(previous.style.contentVisibility).toBe('')
+  expect(previous.style.containIntrinsicSize).toBe('')
+  expect(live.style.contentVisibility).toBe('')
   expect(live.style.containIntrinsicSize).toBe('')
   expect(el.style.overflowAnchor).toBe('none')
-  state.chats.chat.messages = state.chats.chat.messages.map<Chat['messages'][number]>(message => message.id === 'reply'
-    ? { ...message, items: [...message.items!, { id: 'tool', type: 'tool', text: '', status: 'running' }] }
-    : message)
-  rerender(<AgentChat chatId="chat" />)
-  expect(container.querySelector('[data-agent-message="reply"]')).toBe(live)
-  expect(live.style.contentVisibility).toBe('visible')
-  state.chats.chat.status = 'idle'
-  rerender(<AgentChat chatId="chat" />)
-  // Following keeps the tail's real height in scrollHeight even after completion.
-  expect(live.style.contentVisibility).toBe('visible')
-  expect(live.style.containIntrinsicSize).toBe('')
-  fireEvent.wheel(el, { deltaY: -100 })
-  metrics.top = 200
-  fireEvent.scroll(el)
-  expect(live.style.contentVisibility).toBe('auto')
-  expect(live.style.containIntrinsicSize).toBe('auto 120px')
-  expect(el.style.overflowAnchor).toBe('auto')
 })
 
 it('keeps the conversation title and provider without a duplicate result label', () => {
@@ -527,7 +511,7 @@ it('pauses for scrollbar dragging, keeps the reading position during output and 
   expect(screen.queryByText('agent.jumpToLatest')).toBeNull()
 })
 
-it('opens a restored idle history at the newest message and stops following it', () => {
+it('opens a restored idle history at the newest message and stays pinned until the reader scrolls', () => {
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
   state.chats.chat = { ...state.chats.chat, status: 'idle' }
   state.pages.chat = { hasEarlier: true }
@@ -537,16 +521,25 @@ it('opens a restored idle history at the newest message and stops following it',
   flushFrames()
   expect(metrics.top).toBe(800)
   expect(screen.queryByText('agent.jumpToLatest')).toBeNull()
-  act(() => { vi.advanceTimersByTime(500) })
+
+  // Late Markdown, image or font layout still lands at the true end while nobody has scrolled.
+  metrics.height = 1600
+  updateOutput()
+  rerender(<AgentChat chatId="chat" />)
+  act(() => observers.find(entry => entry.targets.includes(el))!.callback())
+  flushFrames()
+  expect(metrics.top).toBe(1400)
 
   // Native scrollbar drags may deliver only scroll events; the reader's position must hold.
+  fireEvent.wheel(el, { deltaY: -100 })
   metrics.top = 200
   fireEvent.scroll(el)
   expect(metrics.top).toBe(200)
   expect(screen.getByText('agent.jumpToLatest')).toBeTruthy()
+  expect(el.style.overflowAnchor).toBe('auto')
 
-  // Idle output growth must not pull the parked reader back.
-  metrics.height = 1600
+  // Once released, idle output growth must not pull the parked reader back.
+  metrics.height = 2000
   updateOutput()
   rerender(<AgentChat chatId="chat" />)
   act(() => observers.find(entry => entry.targets.includes(el))!.callback())
@@ -554,13 +547,28 @@ it('opens a restored idle history at the newest message and stops following it',
   expect(metrics.top).toBe(200)
 
   // Returning to the end resumes following.
-  metrics.top = 1400
+  metrics.top = 1800
   fireEvent.scroll(el)
   expect(screen.queryByText('agent.jumpToLatest')).toBeNull()
-  metrics.height = 2000
+  metrics.height = 2400
   act(() => observers.find(entry => entry.targets.includes(el))!.callback())
   flushFrames()
-  expect(metrics.top).toBe(1800)
+  expect(metrics.top).toBe(2200)
+})
+
+it('starts at the end when chat data arrives after the component mounts', () => {
+  const chat = state.chats.chat
+  delete state.chats.chat
+  state.loadingChats.chat = true
+  const { container, rerender } = render(<AgentChat chatId="chat" />)
+  expect(container.querySelector('.h-full.overflow-y-auto')).toBeNull()
+  state.chats.chat = chat
+  state.loadingChats.chat = false
+  rerender(<AgentChat chatId="chat" />)
+  const { metrics } = scrollMetrics(container)
+  metrics.top = 0
+  flushFrames()
+  expect(metrics.top).toBe(800)
 })
 
 it('pauses when a scrollbar drag targets a child in the right gutter', () => {

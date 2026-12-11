@@ -115,11 +115,12 @@ the catalog; failed probes keep the saved model. Input: [agent-composer.md](./ag
 - `ChatPaneHost` mounts only the active enabled chat; inactive panes release while the store keeps messages,
   drafts, queues and running turns.
 - Following pauses on upward wheel, touch, keyboard and scrollbar input and resumes on send, jump or
-  return-to-end; completion settles only while following. Restored idle chats park at the newest message
-  without a jump control.
-- Stream events replace only touched items; rows are memoized and copy text serializes on click. Reasoning,
-  tool and output rows fold unless short; meaningful content never folds. A stalled turn shows silent-work
-  status, pending approval first.
+  return-to-end; completion settles only while following. A restored or newly loaded transcript starts at
+  the newest message and stays pinned through late layout until the first reading gesture.
+- Stream events replace only touched items; rows are memoized and copy text serializes on click. Every
+  loaded row participates in layout so `scrollHeight` and the native scrollbar stay exact; the store owns
+  the transcript cap. Reasoning, tool and output rows fold unless short; meaningful content never folds.
+  A stalled turn shows silent-work status, pending approval first.
 
 ## Turn changes and undo
 

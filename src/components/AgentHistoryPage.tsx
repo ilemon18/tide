@@ -13,6 +13,8 @@ import { useRafViewport } from './useRafViewport'
 
 // This page owns the search debounce; composing input is never submitted midway through an IME candidate.
 const SEARCH_DELAY_MS = 250
+/** A swept pointer should not start transcript reads for every row it crosses. */
+const PREFETCH_DELAY_MS = 180
 /** Must match HistoryRow's h-[30px] and the list's gap-px. */
 const ROW_HEIGHT = 30
 const ROW_GAP = 1
@@ -38,10 +40,12 @@ type HistoryRowProps = {
   menuOpen: boolean
   onOpen: (item: AgentChatSummary) => void
   onMenu: (item: AgentChatSummary, x: number, y: number, anchor: HTMLElement | null) => void
+  onPrefetch: (item: AgentChatSummary) => void
+  onPrefetchCancel: () => void
 }
 
 const HistoryRow = memo(function HistoryRow({
-  item, now, deleting, restoreLocked, resuming, menuOpen, onOpen, onMenu,
+  item, now, deleting, restoreLocked, resuming, menuOpen, onOpen, onMenu, onPrefetch, onPrefetchCancel,
 }: HistoryRowProps) {
   const t = useT()
   const title = item.title || t('agent.newChat')
@@ -63,6 +67,10 @@ const HistoryRow = memo(function HistoryRow({
         aria-label={t('agent.history.open', { title })}
         title={title}
         className="flex h-full w-full min-w-0 items-center gap-2 px-2 text-left disabled:opacity-50"
+        onPointerEnter={() => onPrefetch(item)}
+        onPointerLeave={onPrefetchCancel}
+        onFocus={() => onPrefetch(item)}
+        onBlur={onPrefetchCancel}
         onClick={event => {
           // A double click must not restore the same transcript twice; its second click is detail 2.
           if (event.detail <= 1) onOpen(item)
@@ -143,6 +151,8 @@ function HistoryList({ root }: { root: string }) {
   const searchRef = useRef<HTMLInputElement>(null)
   const listRef = useRef<HTMLDivElement>(null)
   const confirmPending = useRef(false)
+  const prefetchTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const prefetchTarget = useRef<string | null>(null)
   const query = search.trim()
   const runningSet = useMemo(() => new Set(runningIds ? runningIds.split('\n') : []), [runningIds])
   const deletingSet = useMemo(() => new Set(deletingIds ? deletingIds.split('\n') : []), [deletingIds])
@@ -178,9 +188,31 @@ function HistoryList({ root }: { root: string }) {
     if (!query) load()
     return () => {
       if (timer !== null) clearTimeout(timer)
-      useAgent.getState().clearHistory()
     }
   }, [root, query, composing])
+
+  useEffect(() => () => {
+    if (prefetchTimer.current !== null) clearTimeout(prefetchTimer.current)
+    prefetchTimer.current = null
+    prefetchTarget.current = null
+  }, [])
+
+  const cancelPrefetch = useCallback(() => {
+    if (prefetchTimer.current !== null) clearTimeout(prefetchTimer.current)
+    prefetchTimer.current = null
+    prefetchTarget.current = null
+  }, [])
+
+  const schedulePrefetch = useCallback((item: AgentChatSummary) => {
+    if (prefetchTimer.current !== null) clearTimeout(prefetchTimer.current)
+    prefetchTarget.current = item.id
+    prefetchTimer.current = setTimeout(() => {
+      prefetchTimer.current = null
+      if (prefetchTarget.current !== item.id) return
+      prefetchTarget.current = null
+      void useAgent.getState().preloadChat(item.id, root)
+    }, PREFETCH_DELAY_MS)
+  }, [root])
 
   const openChat = useCallback(async (item: AgentChatSummary) => {
     const restored = await useAgent.getState().resumeChat(item.id, root)
@@ -227,7 +259,7 @@ function HistoryList({ root }: { root: string }) {
     }
   }, [root, t])
 
-  const busy = !history || history.loading
+  const busy = !history || history.loading || (!history.loaded && !history.error)
   const menuItem = menu ? history?.chats.find(item => item.id === menu.item.id) ?? menu.item : null
   const menuRunning = menuItem ? runningSet.has(menuItem.id) : false
   const menuLocked = !menuItem || menuRunning || deletingSet.has(menuItem.id) || !!resuming
@@ -312,6 +344,8 @@ function HistoryList({ root }: { root: string }) {
                   menuOpen={menu?.item.id === item.id}
                   onOpen={openChat}
                   onMenu={openMenu}
+                  onPrefetch={schedulePrefetch}
+                  onPrefetchCancel={cancelPrefetch}
                 />
               ))}
             </ul>

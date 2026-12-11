@@ -30,8 +30,8 @@ const isTerminalFocused = () => Boolean(document.activeElement?.closest('.xterm,
 
 /** Subpixel scroll offsets must not leave the jump control visible at the end. */
 const END_EPSILON = 2
-/** Completion folds and idle layout measurements can shift the end after the first frame. */
-const SETTLE_FRAMES = 3
+/** Keep re-measuring the end through late Markdown, image and font layout without looping forever. */
+const SETTLE_BUDGET_MS = 1000
 /** Ignore upward layout scrolls that arrive just after a render has moved the end. */
 const LAYOUT_SETTLE_MS = 200
 /** A gap this wide means the reader has clearly left the end. */
@@ -109,7 +109,7 @@ export function AgentChat({ chatId, visible = true }: { chatId: string; visible?
   const popupBoundaryRef = useRef<HTMLDivElement>(null)
   const [atBottom, setAtBottom] = useState(true)
   // Follow intent survives content growth; layout-generated scroll events must not disable it. The ref
-  // drives observers and frames; the state mirror keeps the live tail rendered and disables anchoring.
+  // drives observers and frames; the state mirror controls native scroll anchoring while pinned.
   const following = useRef(true)
   const [followingUi, setFollowingUi] = useState(true)
   const lastScrollTop = useRef(0)
@@ -156,7 +156,7 @@ export function AgentChat({ chatId, visible = true }: { chatId: string; visible?
   const settleToEnd = useCallback(() => {
     if (scrollFrame.current !== null) cancelAnimationFrame(scrollFrame.current)
     const epoch = ++settleEpoch.current
-    let remaining = SETTLE_FRAMES
+    const deadline = performance.now() + SETTLE_BUDGET_MS
     const step = () => {
       scrollFrame.current = null
       if (epoch !== settleEpoch.current || !following.current) return
@@ -165,8 +165,7 @@ export function AgentChat({ chatId, visible = true }: { chatId: string; visible?
       if (!el || !following.current) return
       const gap = endGap(el)
       setAtBottom(gap <= END_EPSILON)
-      if (gap > END_EPSILON && remaining > 0) {
-        remaining -= 1
+      if (gap > END_EPSILON && performance.now() < deadline) {
         scrollFrame.current = requestAnimationFrame(step)
       }
     }
@@ -201,31 +200,6 @@ export function AgentChat({ chatId, visible = true }: { chatId: string; visible?
     scrollToEnd()
     settleToEnd()
   }, [cancelAnchorCapture, markLayoutSettling, scrollToEnd, setFollowingIntent, settleToEnd])
-  /** A restored idle transcript opens at its newest message, then stops following nothing. */
-  const parkAtEnd = useCallback(() => {
-    cancelAnchorCapture()
-    setFollowingIntent(false)
-    setFollowingUi(true)
-    anchor.current = null
-    setAtBottom(true)
-    markLayoutSettling()
-    if (scrollFrame.current !== null) cancelAnimationFrame(scrollFrame.current)
-    const epoch = ++settleEpoch.current
-    // Land before the first paint, then re-measure over the next frames.
-    writeEnd()
-    let remaining = SETTLE_FRAMES
-    const step = () => {
-      scrollFrame.current = null
-      if (epoch !== settleEpoch.current) return
-      writeEnd()
-      const el = scrollRef.current
-      if (el && endGap(el) > END_EPSILON && remaining > 0) {
-        remaining -= 1
-        scrollFrame.current = requestAnimationFrame(step)
-      }
-    }
-    scrollFrame.current = requestAnimationFrame(step)
-  }, [cancelAnchorCapture, markLayoutSettling, setFollowingIntent, writeEnd])
   const jumpToLatest = useCallback(async () => {
     resumeFollowing()
     if (useAgent.getState().pages[chatId]?.hasLater) await useAgent.getState().loadPage(chatId, 'latest')
@@ -235,8 +209,8 @@ export function AgentChat({ chatId, visible = true }: { chatId: string; visible?
       settleToEnd()
     }
   }, [chatId, markLayoutSettling, resumeFollowing, settleToEnd, scrollToEnd])
-  // A gesture pauses follow immediately, but the tail stays rendered until the scroll actually
-  // moves: switching content-visibility at pointer-down would change scrollHeight mid-drag.
+  // A gesture pauses follow immediately; the anchor is captured before the next content update can
+  // move the viewport. Anchoring switches back on once the scroll itself leaves the end.
   const pauseFollowing = useCallback(() => {
     setFollowingIntent(false)
     layoutSettling.current = false
@@ -298,6 +272,16 @@ export function AgentChat({ chatId, visible = true }: { chatId: string; visible?
     if (chat?.provider) void useAgent.getState().loadCatalog(chat.provider)
   }, [chat?.provider])
 
+  // The history drawer is usually opened seconds after a chat, so warm its first page while the
+  // transcript is idle. The history button hover/focus below narrows that window further.
+  useEffect(() => {
+    if (!visible || !historyEnabled || !chat?.root || running) return
+    const timer = window.setTimeout(() => {
+      void useAgent.getState().prefetchHistory(chat.root)
+    }, 300)
+    return () => window.clearTimeout(timer)
+  }, [visible, historyEnabled, chat?.root, running])
+
   useEffect(() => {
     if (!focused) return
     const unregister = registerCommandHandlers({
@@ -317,14 +301,16 @@ export function AgentChat({ chatId, visible = true }: { chatId: string; visible?
     return () => { unregister(); window.removeEventListener('keydown', handler) }
   }, [focused, jumpToLatest])
 
+  const chatLoaded = Boolean(chat)
   const last = chat && chat.messages.length > 0 ? chat.messages[chat.messages.length - 1] : undefined
   // Switching chat tabs reuses this component instance: start the new transcript at its end
   useLayoutEffect(() => {
-    if (!visible) return
+    if (!visible || !chatLoaded) return
     displayedChat.current = chatId
-    const status = useAgent.getState().chats[chatId]?.status
-    if (status && status !== 'running') parkAtEnd()
-    else resumeFollowing()
+    // Restored and newly loaded transcripts both start pinned to the end. Staying pinned through
+    // late layout is what keeps the native scrollbar at the true bottom; the first reading gesture
+    // releases it.
+    resumeFollowing()
     return () => {
       displayedChat.current = ''
       if (scrollFrame.current !== null) cancelAnimationFrame(scrollFrame.current)
@@ -336,7 +322,7 @@ export function AgentChat({ chatId, visible = true }: { chatId: string; visible?
       layoutSettling.current = false
       settleEpoch.current += 1
     }
-  }, [chatId, visible, parkAtEnd, resumeFollowing])
+  }, [chatId, visible, chatLoaded, resumeFollowing])
 
   // Completion can change the final reply layout. Settle only a transcript that is still
   // following; a paused reader keeps its anchor and the jump control tracks the gap.
@@ -378,7 +364,7 @@ export function AgentChat({ chatId, visible = true }: { chatId: string; visible?
     resize?.observe(el)
     // Stream smoothing and Markdown formatting commit inside the reply after the message store updates.
     // Follow those DOM commits too, even when the transcript's observed box has not resized yet. Style
-    // changes matter for the tail's content-visibility switch and collapsed/expanded activity groups.
+    // changes matter for collapsed/expanded activity groups and late Markdown layout.
     const mutations = typeof MutationObserver === 'undefined' ? null : new MutationObserver(followRenderedContent)
     mutations?.observe(content, {
       subtree: true,
@@ -391,7 +377,7 @@ export function AgentChat({ chatId, visible = true }: { chatId: string; visible?
       resize?.disconnect()
       mutations?.disconnect()
     }
-  }, [chatId, Boolean(chat), visible, markLayoutSettling, settleToEnd])
+  }, [chatId, chatLoaded, visible, markLayoutSettling, settleToEnd])
 
   if (!chat) {
     return (
@@ -448,6 +434,8 @@ export function AgentChat({ chatId, visible = true }: { chatId: string; visible?
               type="button"
               data-tip={t('agent.history.title')}
               aria-label={t('agent.history.title')}
+              onPointerEnter={() => void useAgent.getState().prefetchHistory(chat.root)}
+              onFocus={() => void useAgent.getState().prefetchHistory(chat.root)}
               onClick={() => {
                 useWorkspace.getState().setActiveRoot(chat.root)
                 useUi.getState().openHistory()
@@ -580,12 +568,10 @@ export function AgentChat({ chatId, visible = true }: { chatId: string; visible?
                 </button>
               ) : null}
               {chat.messages.map((message) => (
-                <div key={message.id} data-agent-message={message.id}
-                  // Keep the live tail rendered while following so its true height anchors scrollHeight;
-                  // skipping only resumes after the user pauses to read older content.
-                  style={message.id === last?.id && (running || followingUi)
-                    ? { contentVisibility: 'visible' }
-                    : { contentVisibility: 'auto', containIntrinsicSize: 'auto 120px' }}>
+                // Every loaded row participates in layout: estimated intrinsic sizes made scrollHeight
+                // (and therefore the native scrollbar) jump as history rendered. The store caps the
+                // loaded transcript, so rendering it fully is the stable tradeoff.
+                <div key={message.id} data-agent-message={message.id}>
                   {message.role === 'user' ? (
                     <UserMessage key={message.id} root={chat.root} message={message} />
                   ) : (
