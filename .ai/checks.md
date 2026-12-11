@@ -104,7 +104,8 @@ Graph history uses a separate SHA locate query, loads bounded pages in both dire
 visible row, and returns to query offset zero from Back to Top. Remote/Tags default to all; ref jumps reveal the
 requested refs without placing SHA in search. Tri-state and related-upstream scope are carried through frontend
 and native ref reads. Tag sync fingerprints the remote URL and ref sets before an atomic local-only fetch;
-deleting local-only tags requires explicit confirmation.
+deleting local-only tags requires explicit confirmation. Commit-context actions use green for Cherry-pick,
+blue for Merge/Rebase, and warning yellow for Edit message.
 
 ## Documentation contract
 

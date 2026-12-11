@@ -95,6 +95,9 @@ previews without it keep their position. Squash keeps the first selected commit;
 Rebase-merges preserves structure and allows edit/reword. Reword loads bounded messages; squash uses Git's
 combined message. Continue reuses the editor; finish or abort removes plan/marker state.
 
+Commit-context actions use distinct text tones: Cherry-pick is green; Merge, Rebase and Interactive Rebase are
+blue. Edit message controls and reword rows use warning yellow.
+
 Toolbar/tags/stash previews: [git-tools.md](./git-tools.md). Graph More contains remote/settings/
 folder/terminal actions, return-to-branch reset and the GitGT link. Reset offers Undo last commit and Reset All.
 Push, branch deletion and

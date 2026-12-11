@@ -9,6 +9,7 @@ export type MenuItem =
       description?: string
       shortcut?: string
       danger?: boolean
+      tone?: 'warning' | 'success' | 'info'
       disabled?: boolean
       /** Checkable item: state is exposed as an aria-pressed toggle. */
       checked?: boolean
@@ -21,6 +22,12 @@ export type MenuItem =
       onContextMenu?: (position: { x: number; y: number }) => void
     }
   | { type: 'separator' }
+
+const menuToneClasses = {
+  warning: 'text-warning',
+  success: 'text-success',
+  info: 'text-blue-600 dark:text-blue-400',
+} as const
 
 type Props = {
   x: number
@@ -188,6 +195,7 @@ export function ContextMenu({ x, y, items, onClose, maxHeight, minWidth, anchor,
         }
         const checked = Boolean(item.checked && !item.checkOnly)
         const highlighted = i === activeIndex && !item.disabled
+        const textTone = item.danger ? 'text-danger' : item.tone ? menuToneClasses[item.tone] : 'text-fg'
         return (
           <button
             type="button"
@@ -217,12 +225,12 @@ export function ContextMenu({ x, y, items, onClose, maxHeight, minWidth, anchor,
             className={`mx-1 flex ${item.description ? 'min-h-6 py-1.5' : 'h-6'} w-[calc(100%_-_8px)] items-center justify-between gap-6 rounded-[var(--r-row)] px-2 text-left text-sm transition-colors duration-fast ${
               item.disabled
                 ? checked && item.danger ? 'cursor-not-allowed bg-danger/10 text-danger' : 'cursor-not-allowed text-muted opacity-40'
-                : `${highlighted ? 'bg-hover' : 'hover:bg-hover'} ${checked && item.danger ? 'bg-danger/10 text-danger' : item.danger ? 'text-danger' : 'text-fg'}`
+                : `${highlighted ? 'bg-hover' : 'hover:bg-hover'} ${checked && item.danger ? 'bg-danger/10 text-danger' : textTone}`
             }`}
           >
             <span className="flex min-w-0 items-center gap-2">{item.icon ? <Icon name={item.icon} size={14} className="shrink-0" /> : null}<span className="min-w-0"><span className="block truncate">{item.label}</span>{item.description ? <span className="block whitespace-normal text-xs text-muted">{item.description}</span> : null}</span></span>
             {item.checked !== undefined ? (
-              <span className={`flex h-3 w-3 shrink-0 items-center justify-center ${item.danger ? 'text-danger' : 'text-accent'}`}>
+              <span className={`flex h-3 w-3 shrink-0 items-center justify-center ${item.danger ? 'text-danger' : item.tone ? menuToneClasses[item.tone] : 'text-accent'}`}>
                 {item.checked ? <Icon name="check" size={11} /> : null}
               </span>
             ) : item.shortcut ? (
