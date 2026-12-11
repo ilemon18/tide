@@ -464,6 +464,8 @@ export const en = {
   'settings.agent.history': 'Project chat history',
   'settings.agent.browser': 'Browser window for the agent',
   'settings.agent.browserHint': 'Opens remote pages in their own window so a signed-in page can be read into a chat.',
+  'settings.agent.customPrompt': 'Custom prompt',
+  'settings.agent.customPromptHint': 'Extra instructions and context for your assistant. Leave empty to add nothing.',
   'browser.open.title': 'Open in the agent browser',
   'browser.open.message': 'Sign in to the site in the window that opens, then read the page into this chat.',
   'browser.open.confirm': 'Open',

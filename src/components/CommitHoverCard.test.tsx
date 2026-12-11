@@ -113,7 +113,9 @@ it('renders no partial card while cold, then subject, body, stats and only the e
   expect(screen.getByText('a.ts')).toBeTruthy()
   expect(screen.queryByText('@@ -4 +4 @@')).toBeNull()
   const added = screen.getByText('+const value = 1')
-  expect(added.className).toContain('bg-accent/15')
+  expect(added.className).toContain('text-success')
+  expect(added.className).not.toContain('bg-')
+  expect(added.className).not.toContain('border')
   expect(screen.queryByText('-const value = 0')).toBeNull()
 })
 

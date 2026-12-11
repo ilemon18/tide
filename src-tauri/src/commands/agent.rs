@@ -134,6 +134,7 @@ pub fn agent_send(
     if !settings.agent_enabled {
         return Err(AppError::c("agent.disabled"));
     }
+    let custom_prompt = settings.agent_custom_prompt.as_str();
     if !store::valid_id(&request.chat_id) || !store::valid_id(&request.run_id) {
         return Err(AppError::c("agent.invalidId"));
     }
@@ -185,7 +186,7 @@ pub fn agent_send(
             .and_then(|entry| entry.context_window);
     }
     let launch = match request.provider.as_str() {
-        "claude" => agent::claude::launch(Path::new(&command), &request, &root),
+        "claude" => agent::claude::launch(Path::new(&command), &request, &root, custom_prompt),
         "codex" => agent::codex::launch(Path::new(&command), &request, &root),
         _ => return Err(AppError::c("agent.unsupported")),
     };
@@ -199,9 +200,9 @@ pub fn agent_send(
     }
 
     let prompt = agent::build_prompt(&request.prompt, &request.mentions, &request.attachments);
-    // Codex has no system-prompt flag: the workspace boundary travels with the prompt.
+    // Codex has no system-prompt flag: the workspace boundary and custom prompt travel with it.
     let prompt = if request.provider == "codex" {
-        format!("{}\n\n{prompt}", agent::workspace_note(&root))
+        agent::prompt_with_instructions(&prompt, &root, custom_prompt)
     } else {
         prompt
     };

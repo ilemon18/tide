@@ -1,7 +1,12 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { api, type AgentPermissionMode, type Settings } from '../lib/ipc'
-import { DEFAULT_SETTINGS, SETTINGS_SCHEMA_VERSION, useSettings } from './settings'
+import {
+  AGENT_CUSTOM_PROMPT_MAX_CHARS,
+  DEFAULT_SETTINGS,
+  SETTINGS_SCHEMA_VERSION,
+  useSettings,
+} from './settings'
 import { applyCodeFontStyle, applyUiFontStyle, watchSystemTheme } from '../theme/apply'
 import { setEditorLook } from '../editor/stateCache'
 
@@ -259,6 +264,7 @@ describe('Agent preference persistence', () => {
     { agentDefaultModel: '' },
     { agentDefaultEffort: '' },
     { agentDefaultPermissionMode: 'full-access' as const },
+    { agentCustomPrompt: 'Use tabs and keep diffs small.' },
   ])('writes each Agent default immediately: %j', async (patch) => {
     useSettings.getState().patch(patch)
     await vi.advanceTimersByTimeAsync(0)
@@ -593,6 +599,46 @@ describe('Agent browser preference', () => {
 })
 
 describe('Agent settings migration', () => {
+  it('defaults the custom prompt to empty and clamps malformed or oversized values', async () => {
+    expect(DEFAULT_SETTINGS.agentCustomPrompt).toBe('')
+
+    const { agentCustomPrompt: _omitted, ...legacy } = DEFAULT_SETTINGS
+    vi.mocked(api.loadSettings).mockResolvedValue({
+      ...legacy,
+      schemaVersion: 28,
+      fontSize: 17,
+    } as unknown as Settings)
+    await useSettings.getState().load()
+    expect(useSettings.getState()).toMatchObject({
+      agentCustomPrompt: '',
+      schemaVersion: SETTINGS_SCHEMA_VERSION,
+      fontSize: 17,
+    })
+
+    vi.mocked(api.loadSettings).mockResolvedValue({
+      ...DEFAULT_SETTINGS,
+      agentCustomPrompt: 7,
+    } as unknown as Settings)
+    await useSettings.getState().load()
+    expect(useSettings.getState().agentCustomPrompt).toBe('')
+
+    vi.mocked(api.loadSettings).mockResolvedValue({
+      ...DEFAULT_SETTINGS,
+      agentCustomPrompt: 'x'.repeat(AGENT_CUSTOM_PROMPT_MAX_CHARS + 20),
+    })
+    await useSettings.getState().load()
+    expect(useSettings.getState().agentCustomPrompt).toHaveLength(AGENT_CUSTOM_PROMPT_MAX_CHARS)
+  })
+
+  it('syncs the custom prompt across windows', async () => {
+    await vi.advanceTimersByTimeAsync(10_000)
+    useSettings.getState().applyExternal({
+      ...DEFAULT_SETTINGS,
+      agentCustomPrompt: 'Shared instructions',
+    })
+    expect(useSettings.getState().agentCustomPrompt).toBe('Shared instructions')
+  })
+
   it.each([
     { saved: undefined, expected: 90 },
     { saved: 60, expected: 90 },

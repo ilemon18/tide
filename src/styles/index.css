@@ -1357,6 +1357,15 @@
      is the grab area; hover brightens the line instead of painting a fat bar over the scrollbar. */
   .splitter-v[data-tone='boundary'] {
     width: 6px;
+    /* Fill the 6px grab band with each neighbouring surface. A transparent band would expose the
+       window background as a white stripe around the hairline in light themes such as Xcode Light. */
+    background: linear-gradient(
+      to right,
+      var(--c-panel) 0,
+      var(--c-panel) 50%,
+      var(--c-bg) 50%,
+      var(--c-bg) 100%
+    );
   }
 
   .splitter-v[data-tone='boundary']::after {
@@ -1411,18 +1420,12 @@
   user-select: none;
   white-space: nowrap;
   opacity: 0.9;
-  /* Commit titles can be long: ellipsize the overflow so the line doesn't push the code out of sight */
+  /* Commit titles can be long: clip the overflow so the line doesn't push the code out of sight */
   display: inline-block;
   max-width: 42em;
   overflow: hidden;
-  text-overflow: ellipsis;
+  text-overflow: clip;
   vertical-align: bottom;
-}
-
-.cm-blame:hover {
-  color: var(--c-accent);
-  text-decoration: underline dotted;
-  text-underline-offset: 2px;
 }
 
 /* Brief highlight when jumping to a search result */

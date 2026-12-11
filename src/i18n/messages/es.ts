@@ -445,6 +445,8 @@ export const es: Messages = {
   'settings.agent.history': 'Historial de chats del proyecto',
   'settings.agent.browser': 'Ventana de navegador del agente',
   'settings.agent.browserHint': 'Abre páginas web en su propia ventana para poder leer una página con sesión iniciada en un chat.',
+  'settings.agent.customPrompt': 'Prompt personalizado',
+  'settings.agent.customPromptHint': 'Instrucciones y contexto adicionales para tu asistente. Déjalo vacío para no añadir nada.',
   'browser.open.title': 'Abrir en el navegador del agente',
   'browser.open.message': 'Inicia sesión en el sitio en la ventana que se abre y luego lee la página en este chat.',
   'browser.open.confirm': 'Abrir',

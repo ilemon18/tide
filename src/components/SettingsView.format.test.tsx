@@ -16,13 +16,14 @@ const { confirm, toast, patch, formatToolInfo, formatToolInstall, formatToolUpda
 vi.mock('../store/settings', async () => {
   const { create } = await import('zustand')
   return {
+    AGENT_CUSTOM_PROMPT_MAX_CHARS: 8000,
     useSettings: create(() => ({
       lightweightMode: false, locale: 'en', appearance: 'light', themeLight: 'tide', themeDark: 'dark-modern', fontFamily: 'default', uiFontSize: 13,
       fontSize: 14, ligatures: false, autoSave: false, wordWrap: true, tabSize: 4, formatMode: 'off',
       formatTool: 'auto', inlineBlame: false, indentGuides: false, trimTrailingWhitespace: false,
       insertFinalNewline: true, iconTheme: 'material', showHidden: false, compactFolders: false,
       terminalFontSize: 13, terminalScrollback: 2000, terminalWebgl: false, agentEnabled: true,
-      goLiveEnabled: true, agentDefaultProvider: '', agentDefaultModel: '', agentDefaultEffort: '',
+      goLiveEnabled: true, agentCustomPrompt: '', agentDefaultProvider: '', agentDefaultModel: '', agentDefaultEffort: '',
       agentDefaultPermissionMode: 'workspace-write', agentHistoryEnabled: true, autoUpdate: false,
       browserEnabled: false,
       activityBarWelcomeVisible: true, activityBarGitVisible: true, activityBarStructureVisible: true,

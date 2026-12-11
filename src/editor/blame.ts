@@ -97,7 +97,7 @@ export function formatBlameText(range: BlameRange, data: BlameResult): string {
   if (range.uncommitted) return `${t('blame.you')}, ${t('blame.uncommitted')}`
   const author = authorLabel(range, data)
   const when = relativeTime(range.authorTime)
-  const summary = truncateGraphemes(range.summary, MAX_SUMMARY_GRAPHEMES)
+  const summary = truncateGraphemes(range.summary, MAX_SUMMARY_GRAPHEMES, false)
   const head = when ? `${author}, ${when}` : author
   return summary ? `${head} • ${summary}` : head
 }

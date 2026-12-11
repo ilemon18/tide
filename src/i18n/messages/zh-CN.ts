@@ -441,6 +441,8 @@ export const zhCN: Messages = {
   'settings.agent.history': '项目历史对话',
   'settings.agent.browser': '智能体浏览器窗口',
   'settings.agent.browserHint': '在独立窗口打开网页，登录后可以把页面内容读进对话。',
+  'settings.agent.customPrompt': '自定义提示词',
+  'settings.agent.customPromptHint': '为你的助手提供额外的指令和上下文。留空则不附加任何内容。',
   'browser.open.title': '在智能体浏览器中打开',
   'browser.open.message': '在打开的窗口中登录站点，然后把页面读进当前对话。',
   'browser.open.confirm': '打开',

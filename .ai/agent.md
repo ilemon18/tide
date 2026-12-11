@@ -76,6 +76,16 @@ the catalog; failed probes keep the saved model. Input: [agent-composer.md](./ag
   clears the endpoint; switching endpoint clears the resumed session. `PROVIDER_LIMITS` bounds counts, fields
   and HTTP(S) URLs.
 
+## Custom prompt
+
+- `agentCustomPrompt` is settings-level, global and empty by default; `store/settings.ts` caps the saved value
+  at 8000 characters and Rust repeats the cap when building instructions. Blank text leaves the workspace
+  boundary note unchanged.
+- `agent_send` reads the saved prompt each turn. Claude receives it through `--append-system-prompt`; Codex
+  app-server has no system-prompt flag, so `system_instructions` travels before the stdin prompt. Custom
+  providers inherit the same path through their Claude/Codex CLI. The text reaches the model but is never
+  written into chat history.
+
 ## Turns and events
 
 - `agent_send` authorizes the root and sends the prompt on stdin. Rust owns the turn limit, one turn per chat,

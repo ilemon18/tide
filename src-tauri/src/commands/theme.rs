@@ -126,6 +126,8 @@ pub struct Settings {
     pub go_live_enabled: bool,
     /// Show the lazily loaded project agent history list
     pub agent_history_enabled: bool,
+    /// Extra user-authored instructions/context appended to every agent turn; empty = none
+    pub agent_custom_prompt: String,
     /// Activity bar icons that can be hidden; Explorer and Search always stay visible
     #[serde(default = "default_true", deserialize_with = "deserialize_visibility")]
     pub activity_bar_welcome_visible: bool,
@@ -427,6 +429,7 @@ impl Default for Settings {
             agent_enabled: true,
             go_live_enabled: true,
             agent_history_enabled: true,
+            agent_custom_prompt: String::new(),
             activity_bar_welcome_visible: true,
             activity_bar_git_visible: true,
             activity_bar_structure_visible: true,
@@ -917,6 +920,7 @@ assert!(out.get("theme").is_none(), "a retired key must not be written back");
         assert_eq!(settings.ui_font_size, 13);
         assert_eq!(settings.terminal_font_size, 13);
         assert!(settings.agent_history_enabled);
+        assert!(settings.agent_custom_prompt.is_empty());
         assert!(settings.go_live_enabled);
         assert!(settings.activity_bar_welcome_visible);
         assert!(settings.activity_bar_git_visible);
@@ -936,6 +940,21 @@ assert!(out.get("theme").is_none(), "a retired key must not be written back");
         let settings: Settings =
             serde_json::from_str(r#"{"schemaVersion":27,"inlineBlame":false}"#).expect("parse");
         assert!(!settings.inline_blame);
+    }
+
+    #[test]
+    fn custom_prompt_defaults_empty_and_round_trips() {
+        let legacy: Settings = serde_json::from_str(r#"{"schemaVersion":28}"#).unwrap();
+        assert!(legacy.agent_custom_prompt.is_empty());
+
+        let saved: Settings =
+            serde_json::from_str(r#"{"agentCustomPrompt":"Use tabs and keep diffs small."}"#)
+                .unwrap();
+        assert_eq!(saved.agent_custom_prompt, "Use tabs and keep diffs small.");
+        assert_eq!(
+            serde_json::to_value(saved).unwrap()["agentCustomPrompt"],
+            "Use tabs and keep diffs small."
+        );
     }
 
     #[test]

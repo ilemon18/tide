@@ -443,6 +443,8 @@ export const ko: Messages = {
   'settings.agent.history': '프로젝트 채팅 기록',
   'settings.agent.browser': '에이전트 브라우저 창',
   'settings.agent.browserHint': '별도 창에서 웹 페이지를 열고, 로그인한 뒤 페이지 내용을 채팅으로 가져옵니다.',
+  'settings.agent.customPrompt': '사용자 지정 프롬프트',
+  'settings.agent.customPromptHint': '어시스턴트에 추가 지침과 컨텍스트를 제공합니다. 비워 두면 아무것도 추가하지 않습니다.',
   'browser.open.title': '에이전트 브라우저에서 열기',
   'browser.open.message': '열린 창에서 사이트에 로그인한 뒤 페이지를 이 채팅으로 가져오세요.',
   'browser.open.confirm': '열기',

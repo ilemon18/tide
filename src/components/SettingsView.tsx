@@ -1,10 +1,10 @@
-import { Row, Card, Toggle } from './SettingsControls'
+import { Row, Card, Toggle, settingsTextarea } from './SettingsControls'
 import { ReleaseNotes } from './ReleaseNotes'
 import { ConfigSettings } from './ConfigSettings'
 import { ShortcutSettings } from './ShortcutSettings'
 import { useEffect, useRef, useState } from 'react'
 import { useUi } from '../store/ui'
-import { useSettings } from '../store/settings'
+import { AGENT_CUSTOM_PROMPT_MAX_CHARS, useSettings } from '../store/settings'
 import { useUpdate } from '../store/update'
 import { updateAction, updateDetail, runUpdateAction, type UpdateView } from '../lib/updateView'
 import { updateApi } from '../lib/update'
@@ -681,6 +681,31 @@ export function SettingsView() {
               onChange={(value) => set('browserEnabled', value)}
             />
           </Row>
+          <div className="px-4 py-3">
+            <div className="flex items-baseline justify-between gap-3">
+              <label htmlFor="agent-custom-prompt" className="text-sm text-fg">
+                {t('settings.agent.customPrompt')}
+              </label>
+              <span className="shrink-0 text-2xs text-muted">
+                {settings.agentCustomPrompt.length}/{AGENT_CUSTOM_PROMPT_MAX_CHARS}
+              </span>
+            </div>
+            <p id="agent-custom-prompt-hint" className="mt-0.5 text-xs leading-relaxed text-muted">
+              {t('settings.agent.customPromptHint')}
+            </p>
+            <textarea
+              id="agent-custom-prompt"
+              aria-label={t('settings.agent.customPrompt')}
+              aria-describedby="agent-custom-prompt-hint"
+              value={settings.agentCustomPrompt}
+              maxLength={AGENT_CUSTOM_PROMPT_MAX_CHARS}
+              onChange={(event) => set(
+                'agentCustomPrompt',
+                event.target.value.slice(0, AGENT_CUSTOM_PROMPT_MAX_CHARS),
+              )}
+              className={`${settingsTextarea} mt-2`}
+            />
+          </div>
         </Card>
 
         <AgentProvidersSettings />

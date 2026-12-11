@@ -38,9 +38,10 @@ import previewLimits from '../lib/gitPreviewLimits.json'
 import { normalizeGitPreview } from '../lib/gitPreview'
 import { applyMemoryProfileChange, setMemoryProfile, setGitPreviewLimits } from '../lib/memoryBudget'
 
-export const SETTINGS_SCHEMA_VERSION = 28
+export const SETTINGS_SCHEMA_VERSION = 29
 export const AGENT_COMPOSER_MIN_HEIGHT = 90
 export const AGENT_COMPOSER_MAX_HEIGHT = 480
+export const AGENT_CUSTOM_PROMPT_MAX_CHARS = 8000
 
 export const DEFAULT_SETTINGS: Settings = {
   shortcutOverrides: {},
@@ -94,6 +95,7 @@ export const DEFAULT_SETTINGS: Settings = {
   agentEnabled: true,
   goLiveEnabled: true,
   agentHistoryEnabled: true,
+  agentCustomPrompt: '',
   activityBarWelcomeVisible: true,
   activityBarGitVisible: true,
   activityBarStructureVisible: true,
@@ -230,6 +232,7 @@ const SHARED_KEYS = [
   'agentEnabled',
   'goLiveEnabled',
   'agentHistoryEnabled',
+  'agentCustomPrompt',
   'activityBarWelcomeVisible',
   'activityBarGitVisible',
   'activityBarStructureVisible',
@@ -444,6 +447,9 @@ if (next.gitGraphScope !== 'all' && next.gitGraphScope !== 'current') next.gitGr
   if (typeof next.agentEnabled !== 'boolean') next.agentEnabled = true
   if (typeof next.goLiveEnabled !== 'boolean') next.goLiveEnabled = true
   if (typeof next.agentHistoryEnabled !== 'boolean') next.agentHistoryEnabled = true
+  next.agentCustomPrompt = typeof next.agentCustomPrompt === 'string'
+    ? next.agentCustomPrompt.slice(0, AGENT_CUSTOM_PROMPT_MAX_CHARS)
+    : ''
   if (typeof next.browserEnabled !== 'boolean') next.browserEnabled = false
   if (typeof next.activityBarWelcomeVisible !== 'boolean') next.activityBarWelcomeVisible = true
   if (typeof next.activityBarGitVisible !== 'boolean') next.activityBarGitVisible = true
@@ -596,6 +602,7 @@ export const useSettings = create<SettingsStore>((set, get) => ({
       patch.configBackupLastAt !== undefined ||
       patch.goLiveEnabled !== undefined ||
       patch.agentHistoryEnabled !== undefined ||
+      patch.agentCustomPrompt !== undefined ||
       patch.browserEnabled !== undefined ||
       patch.agentDefaultProvider !== undefined ||
       patch.agentDefaultModel !== undefined ||

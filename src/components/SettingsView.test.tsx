@@ -6,7 +6,7 @@ import type { SettingsSectionId } from '../lib/settingsSections'
 
 vi.mock('../store/settings', async () => {
   const { create } = await import('zustand')
-  return { useSettings: create(() => ({
+  return { AGENT_CUSTOM_PROMPT_MAX_CHARS: 8000, useSettings: create(() => ({
 lightweightMode: false, locale: 'en', appearance: 'light', themeLight: 'tide', themeDark: 'dark-modern', fontFamily: 'default', uiFontSize: 13,
     fontWeight: 400, fontItalic: false, uiFontWeight: 400, uiFontItalic: false, rainbowBrackets: true,
     fontSize: 14, ligatures: false, autoSave: false, wordWrap: true, tabSize: 4, formatMode: 'off',
@@ -14,7 +14,7 @@ lightweightMode: false, locale: 'en', appearance: 'light', themeLight: 'tide', t
     insertFinalNewline: true, iconTheme: 'material', showHidden: false, compactFolders: false,
     terminalFontSize: 13, terminalScrollback: 2000, terminalWebgl: false, agentEnabled: true,
     goLiveEnabled: true,
-    agentDefaultProvider: '', agentDefaultModel: '', agentDefaultEffort: '',
+    agentCustomPrompt: '', agentDefaultProvider: '', agentDefaultModel: '', agentDefaultEffort: '',
     agentDefaultPermissionMode: 'workspace-write', agentHistoryEnabled: true, autoUpdate: false,
     browserEnabled: false,
     configBackupEnabled: false, configBackupFolder: '', configBackupInterval: 'daily', configBackupMode: 'dated', configBackupLastAt: 0,
@@ -206,6 +206,18 @@ it('places the browser window preference under Agent and patches it when toggled
   expect(toggle.getAttribute('aria-pressed')).toBe('false')
   fireEvent.click(toggle)
   expect(useSettings.getState().patch).toHaveBeenCalledWith({ browserEnabled: true })
+})
+
+it('places the custom prompt under Agent with an 8000-character limit', () => {
+  render(<SettingsView />)
+  selectSection('agent')
+  const prompt = screen.getByRole('textbox', { name: t('settings.agent.customPrompt') })
+  expect(prompt.getAttribute('maxlength')).toBe('8000')
+  expect(screen.getByText('0/8000')).toBeTruthy()
+  fireEvent.change(prompt, { target: { value: 'Use tabs and keep diffs small.' } })
+  expect(useSettings.getState().patch).toHaveBeenCalledWith({
+    agentCustomPrompt: 'Use tabs and keep diffs small.',
+  })
 })
 
 it('places automatic updates in the About update card and removes them from General', () => {

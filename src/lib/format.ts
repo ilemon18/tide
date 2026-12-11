@@ -36,15 +36,15 @@ const graphemeSegmenter =
 
 /**
  * Truncate by user-perceived characters, so an emoji family or a CJK glyph is never split.
- * Falls back to code points where Intl.Segmenter is unavailable.
+ * Falls back to code points where Intl.Segmenter is unavailable. Pass `false` to omit the marker.
  */
-export function truncateGraphemes(text: string, max: number): string {
+export function truncateGraphemes(text: string, max: number, ellipsis = true): string {
   if (max <= 0) return ''
   if (graphemeSegmenter) {
     let out = ''
     let count = 0
     for (const { segment } of graphemeSegmenter.segment(text)) {
-      if (count >= max) return `${out}…`
+      if (count >= max) return ellipsis ? `${out}…` : out
       out += segment
       count += 1
     }
@@ -52,7 +52,8 @@ export function truncateGraphemes(text: string, max: number): string {
   }
   const chars = Array.from(text)
   if (chars.length <= max) return text
-  return `${chars.slice(0, max).join('')}…`
+  const out = chars.slice(0, max).join('')
+  return ellipsis ? `${out}…` : out
 }
 
 /** Absolute local date/time for tooltips; empty for a missing timestamp */

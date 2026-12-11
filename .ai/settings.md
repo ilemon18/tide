@@ -37,7 +37,7 @@ keywords:
 [editor.md](./editor.md). General owns favorite-file status-bar visibility. About shows version, repository and
 update controls. Configuration transfer names the persisted `settings.json` file. Appearance consumes
 `THEME_GROUPS`, palettes and mono-font options. Files & Icons uses the card-based `IconThemePicker`; choosing a
-card writes `iconTheme` immediately and previews sample file types.
+card writes `iconTheme` immediately and previews sample file types. Agent owns the global custom prompt card.
 
 ## Defaults, migration and writes
 
@@ -54,7 +54,9 @@ card writes `iconTheme` immediately and previews sample file types.
   stay in the OS secret store. Schema 25 adds shared Git graph defaults, while selected branch stays local.
 - Schema 26 adds `browserEnabled`, default off because remote pages are a network surface; damaged values
   repair to off. Schema 27 adds `favoriteFilesVisible`, default on. Schema 28 starts new installs with inline
-  Git blame on; existing users keep their saved `inlineBlame` choice, including off.
+  Git blame on; existing users keep their saved `inlineBlame` choice, including off. Schema 29 adds
+  `agentCustomPrompt`, default empty; `store/settings.ts` caps it at 8000 characters and `agent/mod.rs`
+  repeats the cap at injection.
 - Default font sizes are editor 14px, interface 13px and terminal 13px. Font weights and italics are
   independent. Font family occupies its own row; editor/interface keep size, weight, italic and preview order.
   Legacy code-font keys remain compatible.

@@ -176,14 +176,14 @@ it('renders uncommitted rows as You, Uncommitted changes', async () => {
   expect(view.dom.querySelector('.cm-blame')?.textContent).toBe('You, Uncommitted changes')
 })
 
-it('truncates long summaries by grapheme', async () => {
+it('truncates long summaries by grapheme without an ellipsis marker', async () => {
   const range = blame().ranges[0]
   range.summary = '😀'.repeat(60)
   const text = formatBlameText(range, blame())
   const summary = text.split(' • ')[1]
   const graphemes = [...new Intl.Segmenter(undefined, { granularity: 'grapheme' }).segment(summary)]
-  expect(graphemes).toHaveLength(51)
-  expect(graphemes.at(-1)?.segment).toBe('…')
+  expect(graphemes).toHaveLength(50)
+  expect(summary).not.toContain('…')
 })
 
 it('hides the old rows immediately and only asks for new blame after the idle delay', async () => {

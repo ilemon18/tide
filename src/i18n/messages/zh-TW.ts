@@ -441,6 +441,8 @@ export const zhTW: Messages = {
   'settings.agent.history': '專案歷史對話',
   'settings.agent.browser': '智慧代理瀏覽器視窗',
   'settings.agent.browserHint': '在獨立視窗開啟網頁，登入後可將頁面內容讀入對話。',
+  'settings.agent.customPrompt': '自訂提示詞',
+  'settings.agent.customPromptHint': '為你的助理提供額外的指令與內容脈絡。留空則不附加任何內容。',
   'browser.open.title': '在智慧代理瀏覽器中開啟',
   'browser.open.message': '在開啟的視窗中登入網站，再將頁面讀入目前對話。',
   'browser.open.confirm': '開啟',

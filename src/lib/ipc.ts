@@ -250,6 +250,8 @@ export type Settings = {
   goLiveEnabled: boolean
   /** Show the lazily loaded history list for this project */
   agentHistoryEnabled: boolean
+  /** Extra user-authored instructions/context appended to every agent turn; empty = none */
+  agentCustomPrompt: string
   /** Activity bar icons that can be hidden; Explorer and Search always stay visible */
   activityBarWelcomeVisible: boolean
   activityBarGitVisible: boolean

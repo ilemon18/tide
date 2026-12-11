@@ -188,10 +188,8 @@ export function CommitHoverCard() {
       ) : null}
 
       {changed ? (
-        <div className="rounded border border-line bg-bg px-1.5 py-1 font-mono text-2xs leading-[1.55]">
-          <div className="whitespace-pre rounded-sm bg-accent/15 text-success">
-            {`+${changed.text || ' '}`}
-          </div>
+        <div className="overflow-x-auto whitespace-pre font-mono text-2xs leading-[1.55] text-success">
+          {`+${changed.text || ' '}`}
         </div>
       ) : null}
 

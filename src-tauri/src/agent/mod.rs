@@ -338,6 +338,31 @@ pub fn workspace_note(root: &Path) -> String {
     )
 }
 
+/// UI and migration cap in src/store/settings.ts; the backend repeats it for hand-edited configs.
+pub const MAX_CUSTOM_PROMPT_CHARS: usize = 8000;
+
+/// Workspace boundary plus the user's saved side instructions. Claude receives this through
+/// `--append-system-prompt`; Codex has no such flag, so the command layer prefixes its prompt.
+pub fn system_instructions(root: &Path, custom_prompt: &str) -> String {
+    let mut note = workspace_note(root);
+    let custom_prompt: String = custom_prompt
+        .trim()
+        .chars()
+        .take(MAX_CUSTOM_PROMPT_CHARS)
+        .collect();
+    if !custom_prompt.is_empty() {
+        note.push_str("\n\nUser-provided custom prompt:\n");
+        note.push_str(&custom_prompt);
+    }
+    note
+}
+
+/// Codex app-server takes one stdin prompt and has no system-prompt flag, so the boundary and
+/// custom instructions precede the user's text there instead of travelling as a separate message.
+pub fn prompt_with_instructions(prompt: &str, root: &Path, custom_prompt: &str) -> String {
+    format!("{}\n\n{prompt}", system_instructions(root, custom_prompt))
+}
+
 /// The user text plus an explicit list of the mentions. Relative paths are resolved by the
 /// agent against its cwd (the workspace root), so a chip survives edits and renames.
 pub fn build_prompt(prompt: &str, mentions: &[AgentMention], attachments: &[AgentContextAttachment]) -> String {
@@ -543,6 +568,36 @@ mod tests {
         assert!(note.contains("/example workspace"));
         assert!(note.contains("Keep file changes inside it unless the user explicitly asks"));
         assert!(note.contains("Prefer reading workspace files over guessing"));
+    }
+
+    #[test]
+    fn system_instructions_append_custom_prompt_after_the_workspace_boundary() {
+        let note = system_instructions(Path::new("/example workspace"), "Use tabs and keep diffs small.");
+        let boundary = note.find("Keep file changes inside it").expect("boundary");
+        let custom = note.find("User-provided custom prompt").expect("custom heading");
+        assert!(boundary < custom);
+        assert!(note.contains("Use tabs and keep diffs small."));
+    }
+
+    #[test]
+    fn system_instructions_leave_the_note_unchanged_when_the_prompt_is_blank() {
+        let root = Path::new("/example workspace");
+        assert_eq!(system_instructions(root, "   \n"), workspace_note(root));
+    }
+
+    #[test]
+    fn system_instructions_cap_hand_edited_custom_prompts() {
+        let note = system_instructions(Path::new("/tmp"), &"中".repeat(MAX_CUSTOM_PROMPT_CHARS + 50));
+        assert_eq!(note.matches('中').count(), MAX_CUSTOM_PROMPT_CHARS);
+    }
+
+    #[test]
+    fn codex_prompt_prefix_keeps_instructions_before_the_user_text() {
+        let prompt = prompt_with_instructions("Explain the change.", Path::new("/tmp"), "Use tabs.");
+        assert!(prompt.ends_with("\n\nExplain the change."));
+        let custom = prompt.find("User-provided custom prompt:\nUse tabs.").expect("custom prompt");
+        let user = prompt.find("Explain the change.").expect("user prompt");
+        assert!(custom < user);
     }
 
     #[test]

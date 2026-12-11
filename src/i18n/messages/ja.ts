@@ -443,6 +443,8 @@ export const ja: Messages = {
   'settings.agent.history': 'プロジェクトのチャット履歴',
   'settings.agent.browser': 'エージェントのブラウザーウィンドウ',
   'settings.agent.browserHint': '独立したウィンドウで Web ページを開き、ログイン後にページ内容をチャットへ読み込みます。',
+  'settings.agent.customPrompt': 'カスタムプロンプト',
+  'settings.agent.customPromptHint': 'アシスタントに追加の指示とコンテキストを提供します。空欄の場合は何も追加しません。',
   'browser.open.title': 'エージェントのブラウザーで開く',
   'browser.open.message': '開いたウィンドウでサイトにログインし、ページをこのチャットへ読み込んでください。',
   'browser.open.confirm': '開く',

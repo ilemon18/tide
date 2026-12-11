@@ -7,12 +7,18 @@ use serde_json::Value;
 
 use super::question::{self, Piece};
 use super::{
-    uuid_v4, workspace_note, AgentEvent, AgentSessionAction, AgentTurnRequest, AgentUsage, Launch,
+    system_instructions, uuid_v4, AgentEvent, AgentSessionAction, AgentTurnRequest, AgentUsage,
+    Launch,
 };
 
 /// One process per user turn. The first turn names its own session so a follow-up can resume
 /// it; a restore keeps the id in the transcript.
-pub fn launch(program: &Path, request: &AgentTurnRequest, root: &Path) -> Launch {
+pub fn launch(
+    program: &Path,
+    request: &AgentTurnRequest,
+    root: &Path,
+    custom_prompt: &str,
+) -> Launch {
     let mut args: Vec<String> = vec![
         "-p".into(),
         "--verbose".into(),
@@ -32,7 +38,7 @@ pub fn launch(program: &Path, request: &AgentTurnRequest, root: &Path) -> Launch
         args.push("--allow-dangerously-skip-permissions".into());
     }
     args.push("--append-system-prompt".into());
-    args.push(workspace_note(root));
+    args.push(system_instructions(root, custom_prompt));
     if let Some(model) = request.model.as_deref().filter(|m| !m.is_empty()) {
         args.push("--model".into());
         // Claude Code derives its context budget from the model name and clamps anything it does
@@ -628,9 +634,22 @@ mod tests {
     fn full_access_is_explicit_and_planning_overrides_it() {
         let mut r = request(false);
         r.permission_mode = super::super::AgentPermissionMode::FullAccess;
-        assert!(launch(Path::new("claude"), &r, Path::new("/tmp")).args.contains(&"bypassPermissions".into()));
+        assert!(launch(Path::new("claude"), &r, Path::new("/tmp"), "").args.contains(&"bypassPermissions".into()));
         r.read_only = true;
-        assert!(!launch(Path::new("claude"), &r, Path::new("/tmp")).args.contains(&"bypassPermissions".into()));
+        assert!(!launch(Path::new("claude"), &r, Path::new("/tmp"), "").args.contains(&"bypassPermissions".into()));
+    }
+
+    #[test]
+    fn custom_prompt_is_appended_to_claudes_system_prompt() {
+        let launch = launch(Path::new("claude"), &request(false), Path::new("/tmp"), "Use tabs.");
+        let system_prompt = launch
+            .args
+            .windows(2)
+            .find(|args| args[0] == "--append-system-prompt")
+            .map(|args| args[1].as_str())
+            .expect("system prompt arg");
+        assert!(system_prompt.contains("Tide workspace root"));
+        assert!(system_prompt.contains("User-provided custom prompt:\nUse tabs."));
     }
 
     #[test]
@@ -640,22 +659,22 @@ mod tests {
         let mut r = request(false);
         r.model = Some("MiniMax-M3".into());
         r.context_window = Some(1_000_000);
-        let tagged = launch(Path::new("claude"), &r, Path::new("/tmp"));
+        let tagged = launch(Path::new("claude"), &r, Path::new("/tmp"), "");
         assert!(tagged.args.windows(2).any(|args| args[0] == "--model" && args[1] == "MiniMax-M3[1m]"));
 
         // Below a million nothing can be expressed, so the id must stay verbatim.
         r.context_window = Some(500_000);
-        let exact = launch(Path::new("claude"), &r, Path::new("/tmp"));
+        let exact = launch(Path::new("claude"), &r, Path::new("/tmp"), "");
         assert!(exact.args.windows(2).any(|args| args[0] == "--model" && args[1] == "MiniMax-M3"));
         // Unset leaves the CLI's own value alone.
         r.context_window = None;
-        let unset = launch(Path::new("claude"), &r, Path::new("/tmp"));
+        let unset = launch(Path::new("claude"), &r, Path::new("/tmp"), "");
         assert!(unset.args.windows(2).any(|args| args[0] == "--model" && args[1] == "MiniMax-M3"));
     }
 
     #[test]
     fn read_only_uses_plan_mode_without_dangerous_permissions() {
-        let launch = launch(Path::new("claude"), &request(true), Path::new("/tmp"));
+        let launch = launch(Path::new("claude"), &request(true), Path::new("/tmp"), "");
         assert!(launch.args.windows(2).any(|args| {
             args[0] == "--permission-mode" && args[1] == "plan"
         }));
@@ -668,7 +687,7 @@ mod tests {
 
     #[test]
     fn writable_turns_use_controlled_edit_permissions() {
-        let launch = launch(Path::new("claude"), &request(false), Path::new("/tmp"));
+        let launch = launch(Path::new("claude"), &request(false), Path::new("/tmp"), "");
         assert!(launch.args.windows(2).any(|args| {
             args[0] == "--permission-mode" && args[1] == "acceptEdits"
         }));
@@ -684,6 +703,7 @@ mod tests {
             Path::new("claude"),
             &session_request(AgentSessionAction::New, Some("old-session")),
             Path::new("/tmp"),
+            "",
         );
         assert!(launch.args.windows(2).any(|args| args[0] == "--session-id"));
         assert!(!launch.args.iter().any(|arg| arg == "--resume"));
@@ -695,6 +715,7 @@ mod tests {
             Path::new("claude"),
             &session_request(AgentSessionAction::Resume, Some("session-1")),
             Path::new("/tmp"),
+            "",
         );
         assert!(launch
             .args
@@ -709,6 +730,7 @@ mod tests {
             Path::new("claude"),
             &session_request(AgentSessionAction::Fork, Some("session-1")),
             Path::new("/tmp"),
+            "",
         );
         assert!(launch
             .args
