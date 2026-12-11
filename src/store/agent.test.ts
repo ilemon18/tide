@@ -1,7 +1,7 @@
 import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest'
 import { api, type AgentContextAttachment, type AgentPlanAction, type AgentPermissionMode } from '../lib/ipc'
 vi.mock('../lib/ipc', () => ({ api: { agentChatOpen: vi.fn(), agentChatApply: vi.fn(), agentSend: vi.fn(),
-  agentChatPage: vi.fn(), agentChatList: vi.fn(), agentChatDelete: vi.fn(), agentChatClone: vi.fn(), agentChatReset: vi.fn(), agentCancel: vi.fn(), agentPermissionRespond: vi.fn(), agentModels: vi.fn() }, errorText: (error: unknown) => {
+  agentChatPage: vi.fn(), agentChatList: vi.fn(), agentChatDelete: vi.fn(), agentChatUpdateMeta: vi.fn(), agentChatClone: vi.fn(), agentChatReset: vi.fn(), agentCancel: vi.fn(), agentPermissionRespond: vi.fn(), agentModels: vi.fn() }, errorText: (error: unknown) => {
     // Mirrors the real `errorText`: a coded error carries its text in `params.message`, and the
     // overflow detection reads exactly that text.
     if (error instanceof Error) return error.message
@@ -252,6 +252,7 @@ beforeEach(() => {
   vi.mocked(api.agentChatOpen).mockResolvedValue(page())
   vi.mocked(api.agentChatList).mockResolvedValue({ chats: [], nextOffset: null, total: 0 })
   vi.mocked(api.agentChatDelete).mockResolvedValue(undefined)
+  vi.mocked(api.agentChatUpdateMeta).mockResolvedValue(undefined)
   vi.mocked(api.agentSend).mockResolvedValue(undefined)
   vi.mocked(api.agentCancel).mockResolvedValue(undefined)
 })
@@ -262,7 +263,7 @@ describe('deleting project chat history', () => {
   it('clears local state, closes the tab and removes the history row without reloading the list', async () => {
     const remaining = summary('remaining')
     useAgent.setState({
-      historyByRoot: { '/tmp/project': { chats: [summary('chat-test'), remaining], page: 1, query: '', total: 2, loading: false, loaded: true, error: false } },
+      historyByRoot: { '/tmp/project': { chats: [summary('chat-test'), remaining], query: '', total: 2, nextOffset: null, loading: false, loadingMore: false, loaded: true, error: false } },
       chatDrafts: { 'chat-test': { text: 'unsent', mentions: [] } }, queues: { 'chat-test': [{ id: 'queued', text: 'queued', mentions: [] }] },
       pages: { 'chat-test': page() }, focusRequests: { 'chat-test': 1 }, chatFocusOrder: { 'chat-test': 1 },
     })
@@ -288,7 +289,7 @@ describe('deleting project chat history', () => {
     const original = useAgent.getState().chats['chat-test']
     const remaining = summary('remaining')
     useAgent.setState({ historyByRoot: { '/tmp/project': {
-      chats: [remaining, summary('chat-test')], page: 1, query: '', total: 2, loading: false, loaded: true, error: false,
+      chats: [remaining, summary('chat-test')], query: '', total: 2, nextOffset: null, loading: false, loadingMore: false, loaded: true, error: false,
     } } })
     vi.mocked(api.agentChatDelete).mockRejectedValueOnce(new Error('disk unavailable'))
     expect(await useAgent.getState().deleteChat('chat-test', '/tmp/project')).toBe(false)
@@ -316,7 +317,7 @@ describe('deleting project chat history', () => {
     vi.mocked(api.agentChatApply).mockImplementationOnce(() => new Promise(resolve => { finishSave = resolve }))
     const remaining = summary('remaining')
     useAgent.setState({ historyByRoot: { '/tmp/project': {
-      chats: [remaining, summary('chat-test')], page: 1, query: '', total: 2, loading: false, loaded: true, error: false,
+      chats: [remaining, summary('chat-test')], query: '', total: 2, nextOffset: null, loading: false, loadingMore: false, loaded: true, error: false,
     } } })
     useAgent.getState().setChatOptions('chat-test', { effort: 'high' })
     await vi.advanceTimersByTimeAsync(700)
@@ -382,14 +383,14 @@ describe('deleting project chat history', () => {
     let listRequested!: () => void
     const started = new Promise<void>(resolve => { listRequested = resolve })
     vi.mocked(api.agentChatList).mockImplementationOnce(() => new Promise(resolve => { finishList = resolve; listRequested() }))
-    const reading = useAgent.getState().loadHistory('/tmp/project', { page: 1 })
+    const reading = useAgent.getState().loadHistory('/tmp/project')
     await started
     expect(await useAgent.getState().deleteChat('chat-test', '/tmp/project')).toBe(true)
     await vi.advanceTimersByTimeAsync(0)
     finishList({ chats: [summary('chat-test')], nextOffset: 15, total: 16 })
     await reading
     expect(api.agentChatList).toHaveBeenCalledTimes(2)
-    expect(api.agentChatList).toHaveBeenLastCalledWith('/tmp/project', 0, 15, '')
+    expect(api.agentChatList).toHaveBeenLastCalledWith('/tmp/project', 0, 50, '')
     expect(useAgent.getState().historyByRoot['/tmp/project'].chats).toEqual([])
   })
 })
@@ -406,7 +407,7 @@ describe('project chat history', () => {
     expect(api.agentChatList).not.toHaveBeenCalled()
     finish(page())
     await loading
-    expect(api.agentChatList).toHaveBeenCalledExactlyOnceWith('/tmp/project', 0, 15, '')
+    expect(api.agentChatList).toHaveBeenCalledExactlyOnceWith('/tmp/project', 0, 50, '')
   })
 
   it('retries a failed closing-tab save before reading history', async () => {
@@ -416,20 +417,22 @@ describe('project chat history', () => {
     await vi.advanceTimersByTimeAsync(0)
     await useAgent.getState().loadHistory('/tmp/project')
     expect(api.agentChatApply).toHaveBeenCalledTimes(2)
-    expect(api.agentChatList).toHaveBeenCalledExactlyOnceWith('/tmp/project', 0, 15, '')
+    expect(api.agentChatList).toHaveBeenCalledExactlyOnceWith('/tmp/project', 0, 50, '')
   })
 
-  it('loads fifteen summaries per page and replaces the page instead of accumulating results', async () => {
-    const chats = Array.from({ length: 15 }, (_, i) => ({ id: `chat-${i}`, root: '/tmp/project', title: `Chat ${i}`, provider: 'codex', model: '', updatedAt: i, messageCount: 2 }))
-    vi.mocked(api.agentChatList).mockResolvedValueOnce({ chats, nextOffset: 15, total: 16 })
-      .mockResolvedValueOnce({ chats: [{ ...chats[0], id: 'chat-15' }], nextOffset: null, total: 16 })
+  it('loads fifty summaries and appends the next offset without replacing loaded rows', async () => {
+    const chats = Array.from({ length: 50 }, (_, i) => ({ id: `chat-${i}`, root: '/tmp/project', title: `Chat ${i}`, provider: 'codex', model: '', updatedAt: 50 - i, messageCount: 2 }))
+    vi.mocked(api.agentChatList).mockResolvedValueOnce({ chats, nextOffset: 50, total: 51 })
+      .mockResolvedValueOnce({ chats: [chats[0], { ...chats[0], id: 'chat-50', updatedAt: 0 }], nextOffset: null, total: 51 })
     await useAgent.getState().loadHistory('/tmp/project')
-    expect(api.agentChatList).toHaveBeenLastCalledWith('/tmp/project', 0, 15, '')
-    expect(useAgent.getState().historyByRoot['/tmp/project'].chats).toHaveLength(15)
-    await useAgent.getState().loadHistory('/tmp/project', { page: 2 })
-    expect(api.agentChatList).toHaveBeenLastCalledWith('/tmp/project', 15, 15, '')
-    expect(useAgent.getState().historyByRoot['/tmp/project']).toMatchObject({ page: 2, total: 16 })
-    expect(useAgent.getState().historyByRoot['/tmp/project'].chats.map(chat => chat.id)).toEqual(['chat-15'])
+    expect(api.agentChatList).toHaveBeenLastCalledWith('/tmp/project', 0, 50, '')
+    expect(useAgent.getState().historyByRoot['/tmp/project']).toMatchObject({ nextOffset: 50, total: 51 })
+    expect(useAgent.getState().historyByRoot['/tmp/project'].chats).toHaveLength(50)
+    await useAgent.getState().loadHistory('/tmp/project', { offset: 50, append: true })
+    expect(api.agentChatList).toHaveBeenLastCalledWith('/tmp/project', 50, 50, '')
+    expect(useAgent.getState().historyByRoot['/tmp/project']).toMatchObject({ nextOffset: null, total: 51 })
+    expect(useAgent.getState().historyByRoot['/tmp/project'].chats.map(chat => chat.id)).toHaveLength(51)
+    expect(useAgent.getState().historyByRoot['/tmp/project'].chats.at(-1)?.id).toBe('chat-50')
   })
 
   it('passes trimmed search to the backend and rejects an older query response', async () => {
@@ -438,8 +441,8 @@ describe('project chat history', () => {
     vi.mocked(api.agentChatList).mockImplementationOnce(() => new Promise(resolve => { finish = resolve }))
     const old = useAgent.getState().loadHistory('/tmp/project', { query: 'old' })
     await vi.advanceTimersByTimeAsync(0)
-    await useAgent.getState().loadHistory('/tmp/project', { query: '  NEW  ', page: 1 })
-    expect(api.agentChatList).toHaveBeenLastCalledWith('/tmp/project', 0, 15, 'NEW')
+    await useAgent.getState().loadHistory('/tmp/project', { query: '  NEW  ' })
+    expect(api.agentChatList).toHaveBeenLastCalledWith('/tmp/project', 0, 50, 'NEW')
     finish({ chats: [], nextOffset: null, total: 20 })
     await old
     expect(useAgent.getState().historyByRoot['/tmp/project']).toMatchObject({ query: 'NEW', total: 0, loading: false })
@@ -459,18 +462,101 @@ describe('project chat history', () => {
     expect(useAgent.getState().historyByRoot['/other/project'].total).toBe(0)
   })
 
-  it('keeps search and silently falls back one page after deleting the only row on the last page', async () => {
+  it('keeps search and reloads the first window after deleting the only loaded row', async () => {
     const row = { id: 'chat-test', root: '/tmp/project', title: 'chat-test', provider: 'codex', model: '', updatedAt: 1, messageCount: 2 }
     useAgent.setState({ historyByRoot: { '/tmp/project': {
-      chats: [row], page: 3, query: 'chat', total: 31, loading: false, loaded: true, error: false,
+      chats: [row], query: 'chat', total: 31, nextOffset: 1, loading: false, loadingMore: false, loaded: true, error: false,
     } } })
     vi.mocked(api.agentChatList).mockResolvedValue({ chats: [], nextOffset: null, total: 30 })
     expect(await useAgent.getState().deleteChat('chat-test', '/tmp/project')).toBe(true)
     await vi.advanceTimersByTimeAsync(0)
-    expect(api.agentChatList).toHaveBeenCalledExactlyOnceWith('/tmp/project', 15, 15, 'chat')
+    expect(api.agentChatList).toHaveBeenCalledExactlyOnceWith('/tmp/project', 0, 50, 'chat')
     expect(useAgent.getState().historyByRoot['/tmp/project']).toMatchObject({
-      page: 2, query: 'chat', total: 30, loading: false,
+      query: 'chat', total: 30, loading: false,
     })
+  })
+
+  it('renames a closed chat through the header IPC and keeps the row updated', async () => {
+    const row = { id: 'chat-test', root: '/tmp/project', title: 'test', provider: 'codex', model: '', updatedAt: 1, messageCount: 2 }
+    useAgent.setState({ chats: {}, historyByRoot: { '/tmp/project': {
+      chats: [row], query: '', total: 1, nextOffset: null, loading: false, loadingMore: false, loaded: true, error: false,
+    } } })
+    expect(await useAgent.getState().renameChat('chat-test', '/tmp/project', '  Renamed  ')).toBe(true)
+    expect(api.agentChatUpdateMeta).toHaveBeenCalledExactlyOnceWith('chat-test', '/tmp/project', { title: 'Renamed' })
+    expect(useAgent.getState().historyByRoot['/tmp/project'].chats[0].title).toBe('Renamed')
+  })
+
+  it('renames an open chat in memory, updates its tab and does not race the disk patch', async () => {
+    expect(await useAgent.getState().renameChat('chat-test', '/tmp/project', 'Renamed')).toBe(true)
+    expect(api.agentChatUpdateMeta).not.toHaveBeenCalled()
+    expect(useAgent.getState().chats['chat-test'].title).toBe('Renamed')
+    expect(setTabName).toHaveBeenCalledWith('chat:chat-test', 'Renamed')
+    await vi.advanceTimersByTimeAsync(700)
+    expect(api.agentChatApply).toHaveBeenCalled()
+  })
+
+  it('rolls a closed rename back when the header write fails', async () => {
+    const row = { id: 'chat-test', root: '/tmp/project', title: 'Original', provider: 'codex', model: '', updatedAt: 1, messageCount: 2 }
+    useAgent.setState({ chats: {}, historyByRoot: { '/tmp/project': {
+      chats: [row], query: '', total: 1, nextOffset: null, loading: false, loadingMore: false, loaded: true, error: false,
+    } } })
+    vi.mocked(api.agentChatUpdateMeta).mockRejectedValueOnce(new Error('write failed'))
+    expect(await useAgent.getState().renameChat('chat-test', '/tmp/project', 'Renamed')).toBe(false)
+    expect(useAgent.getState().historyByRoot['/tmp/project'].chats[0].title).toBe('Original')
+    expect(ui.toast).toHaveBeenCalledWith('write failed', 'error')
+  })
+
+  it('drops a renamed row that no longer matches the active search', async () => {
+    const row = { id: 'chat-test', root: '/tmp/project', title: 'Original', provider: 'codex', model: '', updatedAt: 1, messageCount: 2 }
+    useAgent.setState({ chats: {}, historyByRoot: { '/tmp/project': {
+      chats: [row], query: 'orig', total: 1, nextOffset: null, loading: false, loadingMore: false, loaded: true, error: false,
+    } } })
+    expect(await useAgent.getState().renameChat('chat-test', '/tmp/project', 'Renamed')).toBe(true)
+    expect(useAgent.getState().historyByRoot['/tmp/project'].chats).toEqual([])
+    expect(useAgent.getState().historyByRoot['/tmp/project'].total).toBe(0)
+  })
+
+  it('pins a closed chat through the header IPC and moves it to the front', async () => {
+    const rows = [
+      { id: 'chat-new', root: '/tmp/project', title: 'New', provider: 'codex', model: '', updatedAt: 2, messageCount: 2, pinned: false },
+      { id: 'chat-old', root: '/tmp/project', title: 'Old', provider: 'codex', model: '', updatedAt: 1, messageCount: 2, pinned: false },
+    ]
+    useAgent.setState({ chats: {}, historyByRoot: { '/tmp/project': {
+      chats: rows, query: '', total: 2, nextOffset: null, loading: false, loadingMore: false, loaded: true, error: false,
+    } } })
+    expect(await useAgent.getState().setChatPinned('chat-old', '/tmp/project', true)).toBe(true)
+    expect(api.agentChatUpdateMeta).toHaveBeenCalledExactlyOnceWith('chat-old', '/tmp/project', { pinned: true })
+    expect(useAgent.getState().historyByRoot['/tmp/project'].chats.map(chat => chat.id)).toEqual(['chat-old', 'chat-new'])
+  })
+
+  it('keeps a closed pin unchanged when the header write fails', async () => {
+    const rows = [
+      { id: 'chat-new', root: '/tmp/project', title: 'New', provider: 'codex', model: '', updatedAt: 2, messageCount: 2, pinned: false },
+      { id: 'chat-old', root: '/tmp/project', title: 'Old', provider: 'codex', model: '', updatedAt: 1, messageCount: 2, pinned: false },
+    ]
+    useAgent.setState({ chats: {}, historyByRoot: { '/tmp/project': {
+      chats: rows, query: '', total: 2, nextOffset: null, loading: false, loadingMore: false, loaded: true, error: false,
+    } } })
+    vi.mocked(api.agentChatUpdateMeta).mockRejectedValueOnce(new Error('pin failed'))
+    expect(await useAgent.getState().setChatPinned('chat-old', '/tmp/project', true)).toBe(false)
+    expect(useAgent.getState().historyByRoot['/tmp/project'].chats.map(chat => chat.id)).toEqual(['chat-new', 'chat-old'])
+    expect(ui.toast).toHaveBeenCalledWith('pin failed', 'error')
+  })
+
+  it('pins an open chat in memory and persists through the save queue', async () => {
+    const rows = [
+      { id: 'chat-test', root: '/tmp/project', title: 'test', provider: 'codex', model: '', updatedAt: 1, messageCount: 2, pinned: false },
+      { id: 'chat-new', root: '/tmp/project', title: 'New', provider: 'codex', model: '', updatedAt: 2, messageCount: 2, pinned: false },
+    ]
+    useAgent.setState({ historyByRoot: { '/tmp/project': {
+      chats: rows, query: '', total: 2, nextOffset: null, loading: false, loadingMore: false, loaded: true, error: false,
+    } } })
+    expect(await useAgent.getState().setChatPinned('chat-test', '/tmp/project', true)).toBe(true)
+    expect(api.agentChatUpdateMeta).not.toHaveBeenCalled()
+    expect(useAgent.getState().chats['chat-test'].pinned).toBe(true)
+    expect(useAgent.getState().historyByRoot['/tmp/project'].chats.map(chat => chat.id)).toEqual(['chat-test', 'chat-new'])
+    await vi.advanceTimersByTimeAsync(700)
+    expect(api.agentChatApply).toHaveBeenCalled()
   })
 
   it('does not request history while the preference is disabled', async () => {

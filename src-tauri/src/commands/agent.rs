@@ -597,6 +597,23 @@ pub fn agent_chat_clone(
 }
 
 #[tauri::command(async)]
+pub fn agent_chat_update_meta(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    id: String,
+    root: String,
+    patch: store::AgentChatMetaPatch,
+) -> AppResult<()> {
+    let root = state.authorize(&root)?;
+    // A loaded transcript in another window owns the header; reject while its turn is registered.
+    let turns = state.agent_turns.lock();
+    if turns.contains_key(&id) {
+        return Err(AppError::c("agent.busy"));
+    }
+    store::update_chat_meta(&app, &id, &root.to_string_lossy(), patch)
+}
+
+#[tauri::command(async)]
 pub fn agent_chat_delete(app: AppHandle, state: State<'_, AppState>, id: String, root: String) -> AppResult<()> {
     let root = state.authorize(&root)?;
     // Hold the turn registry through deletion so a turn cannot register between the check and removal.

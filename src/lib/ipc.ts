@@ -704,6 +704,11 @@ export type AgentChatSummary = {
   model: string
   updatedAt: number
   messageCount: number
+  pinned?: boolean
+}
+export type AgentChatMetaPatch = {
+  title?: string
+  pinned?: boolean
 }
 export type AgentChatListPage = {
   chats: AgentChatSummary[]
@@ -1002,11 +1007,13 @@ export const api = {
     invoke<AgentChatPage>('agent_chat_apply', { id, patch }),
   agentChatReset: (id: string, header: AgentChatRecord) =>
     invoke<AgentChatPage>('agent_chat_reset', { id, header }),
-  agentChatList: (root: string, offset = 0, limit = 15, query = '') =>
+  agentChatList: (root: string, offset = 0, limit = 50, query = '') =>
     invoke<AgentChatListPage>('agent_chat_list', { root, offset, limit, query }),
   agentChatClone: (fromId: string, header: AgentChatRecord) =>
     invoke<AgentChatPage>('agent_chat_clone', { fromId, header }),
   agentChatDelete: (id: string, root: string) => invoke<void>('agent_chat_delete', { id, root }),
+  agentChatUpdateMeta: (id: string, root: string, patch: AgentChatMetaPatch) =>
+    invoke<void>('agent_chat_update_meta', { id, root, patch }),
   agentTabsSave: (tabs: AgentTabRef[], active: string | null) =>
     invoke<void>('agent_tabs_save', { tabs, active }),
   agentTabsLoad: () => invoke<AgentTabs>('agent_tabs_load'),

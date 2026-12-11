@@ -19,6 +19,8 @@ use crate::paths;
 const MAX_CHAT_BYTES: usize = 8 * 1024 * 1024;
 const DEFAULT_PAGE_LIMIT: usize = 80;
 const MAX_PAGE_LIMIT: usize = 500;
+// Mirrors AGENT_CHAT_TITLE_MAX in src/store/agent.ts.
+const MAX_CHAT_TITLE_CHARS: usize = 120;
 const RECENT_TEXT_BUDGET: usize = 512 * 1024;
 
 // Shared by all windows; weak entries do not retain deleted chats forever.
@@ -74,6 +76,13 @@ pub struct AgentChatPatch {
     pub remove_message_ids: Vec<String>,
 }
 
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct AgentChatMetaPatch {
+    pub title: Option<String>,
+    pub pinned: Option<bool>,
+}
+
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AgentChatSummary {
@@ -84,6 +93,7 @@ pub struct AgentChatSummary {
     pub model: String,
     pub updated_at: f64,
     pub message_count: usize,
+    pub pinned: bool,
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -115,6 +125,8 @@ struct ChatListRecord {
     model: String,
     #[serde(default)]
     updated_at: f64,
+    #[serde(default)]
+    pinned: bool,
     #[serde(deserialize_with = "count_messages")]
     messages: usize,
 }
@@ -154,7 +166,8 @@ fn read_summary_unlocked(path: &Path) -> AppResult<Option<AgentChatSummary>> {
     };
     let Some(id) = path.file_stem().and_then(|id| id.to_str()).filter(|id| valid_id(id)) else { return Ok(None); };
     Ok(Some(AgentChatSummary { id: id.into(), root: record.root, title: record.title,
-        provider: record.provider, model: record.model, updated_at: record.updated_at, message_count: record.messages }))
+        provider: record.provider, model: record.model, updated_at: record.updated_at,
+        message_count: record.messages, pinned: record.pinned }))
 }
 
 #[derive(Clone, Debug, Default)]
@@ -534,6 +547,38 @@ pub fn clone_chat(
     Ok(recent_page(&document, DEFAULT_PAGE_LIMIT))
 }
 
+/// Rename or pin a chat without loading its transcript into the webview.
+///
+/// Only the header changes; messages and unknown fields survive, and `updatedAt` is untouched so a
+/// rename does not reorder the list.
+pub fn update_chat_meta(app: &AppHandle, id: &str, root: &str, patch: AgentChatMetaPatch) -> AppResult<()> {
+    let path = chat_path(app, id)?;
+    update_project_chat_meta(&path, root, patch)
+}
+
+fn update_project_chat_meta(path: &Path, root: &str, patch: AgentChatMetaPatch) -> AppResult<()> {
+    let lock = document_lock(path);
+    let _guard = lock.lock();
+    let mut document = read_document(path)?.ok_or_else(|| AppError::c("agent.invalidId"))?;
+    if document.header.get("root").and_then(Value::as_str) != Some(root) {
+        return Err(AppError::c("agent.invalidId"));
+    }
+    if let Some(title) = patch.title {
+        let title = title.trim();
+        if title.is_empty() {
+            return Err(AppError::c("agent.invalidTitle"));
+        }
+        document.header.insert(
+            "title".into(),
+            Value::String(title.chars().take(MAX_CHAT_TITLE_CHARS).collect()),
+        );
+    }
+    if let Some(pinned) = patch.pinned {
+        document.header.insert("pinned".into(), Value::Bool(pinned));
+    }
+    write_document(path, &document)
+}
+
 pub fn list_chats(app: &AppHandle, root: &str, offset: usize, limit: usize, query: &str) -> AppResult<AgentChatListPage> {
     let dir = agent_dir(app)?.join("chats");
     std::fs::create_dir_all(&dir)?;
@@ -560,8 +605,9 @@ fn list_chats_in_dir(dir: &Path, root: &str, offset: usize, limit: usize, query:
         out.push(summary);
     }
     out.sort_by(|a, b| {
-        b.updated_at
-            .total_cmp(&a.updated_at)
+        b.pinned
+            .cmp(&a.pinned)
+            .then_with(|| b.updated_at.total_cmp(&a.updated_at))
             .then_with(|| b.id.cmp(&a.id))
     });
     Ok(chat_list_page(out, offset, limit))
@@ -635,7 +681,7 @@ mod tests {
             let summaries: Vec<AgentChatSummary> = (0..total).map(|index| AgentChatSummary {
                 id: format!("chat-{index}"), root: "/tmp/project".into(), title: String::new(),
                 provider: "codex".into(), model: String::new(), updated_at: index as f64,
-                message_count: 0,
+                message_count: 0, pinned: false,
             }).collect();
             for offset in [0, 15, 30] {
                 let page = chat_list_page(summaries.clone(), offset, 15);
@@ -747,6 +793,71 @@ mod tests {
         std::fs::write(&path, b"invalid json").expect("corrupt record");
         assert!(delete_project_chat(&path, "/tmp/project").is_err());
         assert_eq!(std::fs::read(&path).expect("preserved corrupt record"), b"invalid json");
+        std::fs::remove_dir_all(dir).expect("cleanup");
+    }
+
+    #[test]
+    fn pinned_chats_sort_before_newer_unpinned_chats() {
+        let dir = std::env::temp_dir().join(format!(
+            "tide-chat-pinned-{}-{}", std::process::id(),
+            std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).expect("clock").as_nanos()
+        ));
+        std::fs::create_dir_all(&dir).expect("temp dir");
+        let mut pinned = document();
+        pinned.header.insert("id".into(), json!("chat-pinned"));
+        pinned.header.insert("updatedAt".into(), json!(1));
+        pinned.header.insert("pinned".into(), json!(true));
+        let mut recent = document();
+        recent.header.insert("id".into(), json!("chat-recent"));
+        recent.header.insert("updatedAt".into(), json!(2));
+        write_document(&dir.join("chat-pinned.json"), &pinned).expect("pinned seed");
+        write_document(&dir.join("chat-recent.json"), &recent).expect("recent seed");
+        let page = list_chats_in_dir(&dir, "/tmp/project", 0, 50, "").expect("list");
+        assert_eq!(page.chats[0].id, "chat-pinned");
+        assert!(page.chats[0].pinned);
+        assert_eq!(page.chats[1].id, "chat-recent");
+        assert!(!page.chats[1].pinned);
+        std::fs::remove_dir_all(dir).expect("cleanup");
+    }
+
+    #[test]
+    fn meta_patch_renames_and_pins_without_touching_messages_or_unknown_fields() {
+        let dir = std::env::temp_dir().join(format!(
+            "tide-chat-meta-{}-{}", std::process::id(),
+            std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).expect("clock").as_nanos()
+        ));
+        std::fs::create_dir_all(&dir).expect("temp dir");
+        let path = dir.join("chat-1.json");
+        let mut seeded = document();
+        seeded.header.insert("updatedAt".into(), json!(7));
+        write_document(&path, &seeded).expect("seed");
+        let original = std::fs::read(&path).expect("original");
+
+        assert!(update_project_chat_meta(&path, "/other/project", AgentChatMetaPatch {
+            title: Some("Other".into()), pinned: None,
+        }).is_err());
+        assert_eq!(std::fs::read(&path).expect("preserved"), original);
+        assert!(update_project_chat_meta(&path, "/tmp/project", AgentChatMetaPatch {
+            title: Some("   ".into()), pinned: None,
+        }).is_err());
+        assert_eq!(std::fs::read(&path).expect("preserved empty title"), original);
+
+        update_project_chat_meta(&path, "/tmp/project", AgentChatMetaPatch {
+            title: Some("  Renamed chat  ".into()), pinned: Some(true),
+        }).expect("update meta");
+        let doc = read_document(&path).expect("read").expect("document");
+        assert_eq!(doc.header["title"], "Renamed chat");
+        assert_eq!(doc.header["pinned"], true);
+        assert_eq!(doc.header["unknownHeader"], true);
+        assert_eq!(doc.header["updatedAt"], 7);
+        assert_eq!(doc.messages.len(), 3);
+        assert_eq!(message_id(&doc.messages[0]), Some("m1"));
+
+        std::fs::write(&path, b"invalid json").expect("corrupt record");
+        assert!(update_project_chat_meta(&path, "/tmp/project", AgentChatMetaPatch {
+            title: Some("No".into()), pinned: None,
+        }).is_err());
+        assert_eq!(std::fs::read(&path).expect("preserved corrupt"), b"invalid json");
         std::fs::remove_dir_all(dir).expect("cleanup");
     }
 

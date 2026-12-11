@@ -1,29 +1,144 @@
-import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react'
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react'
 import { useT } from '../i18n'
 import { compactAge } from '../lib/format'
-import { AGENT_HISTORY_PAGE_SIZE, useAgent } from '../store/agent'
+import type { AgentChatSummary } from '../lib/ipc'
+import { useAgent } from '../store/agent'
 import { useUi } from '../store/ui'
 import { useWorkspace } from '../store/workspace'
 import { AgentProviderIcon } from './AgentProviderIcon'
+import { ContextMenu, type MenuItem } from './ContextMenu'
 import { Icon } from './Icon'
 
 // This page owns the search debounce; composing input is never submitted midway through an IME candidate.
 const SEARCH_DELAY_MS = 250
+const ROW_HEIGHT = 30
+const ABSOLUTE_DATE = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' })
+
+function formatDate(value: number) {
+  const date = new Date(value)
+  return Number.isFinite(date.getTime()) ? ABSOLUTE_DATE.format(date) : ''
+}
+
+type MenuState = { item: AgentChatSummary; x: number; y: number; anchor: HTMLElement | null }
+
+type HistoryRowProps = {
+  item: AgentChatSummary
+  now: number
+  deleting: boolean
+  restoreLocked: boolean
+  resuming: boolean
+  menuOpen: boolean
+  onOpen: (item: AgentChatSummary) => void
+  onMenu: (item: AgentChatSummary, x: number, y: number, anchor: HTMLElement | null) => void
+}
+
+const HistoryRow = memo(function HistoryRow({
+  item, now, deleting, restoreLocked, resuming, menuOpen, onOpen, onMenu,
+}: HistoryRowProps) {
+  const t = useT()
+  const title = item.title || t('agent.newChat')
+  const locked = restoreLocked || deleting
+  const openMenuAt = (target: HTMLElement) => {
+    const rect = target.getBoundingClientRect()
+    onMenu(item, rect.left, rect.bottom + 2, target)
+  }
+  return (
+    <li
+      data-history-chat-id={item.id}
+      style={{ contentVisibility: 'auto', containIntrinsicSize: `${ROW_HEIGHT}px` }}
+      className={`group relative flex h-[30px] items-center rounded-[var(--r-control)] transition-colors ${
+        menuOpen ? 'bg-row-selected' : 'hover:bg-hover'
+      }`}
+    >
+      <button
+        type="button"
+        disabled={locked}
+        aria-label={t('agent.history.open', { title })}
+        title={title}
+        className="flex h-full w-full min-w-0 items-center gap-2 px-2 text-left disabled:opacity-50"
+        onClick={event => {
+          // A double click must not restore the same transcript twice; its second click is detail 2.
+          if (event.detail <= 1) onOpen(item)
+        }}
+        onContextMenu={event => {
+          event.preventDefault()
+          onMenu(item, event.clientX, event.clientY, event.currentTarget)
+        }}
+        onKeyDown={event => {
+          if (event.key !== 'ContextMenu' && !(event.shiftKey && event.key === 'F10')) return
+          event.preventDefault()
+          event.stopPropagation()
+          openMenuAt(event.currentTarget)
+        }}
+      >
+        <AgentProviderIcon provider={item.provider} size={16} className="shrink-0 text-accent" />
+        <span className="min-w-0 flex-1 truncate text-[13px] font-medium text-fg">{title}</span>
+        <span className="relative flex h-full w-[54px] shrink-0 items-center justify-end gap-1">
+          {item.pinned ? (
+            <span title={t('agent.history.pinned')} className="flex shrink-0 items-center text-muted">
+              <Icon name="pin" size={12} />
+            </span>
+          ) : null}
+          {resuming ? (
+            <Icon name="spinner" size={14} className="shrink-0 animate-spin text-muted" />
+          ) : (
+            <span
+              title={formatDate(item.updatedAt)}
+              className={`text-[11px] tabular-nums text-muted transition-opacity ${
+                menuOpen ? 'opacity-0' : 'group-hover:opacity-0 group-focus-within:opacity-0'
+              }`}
+            >
+              {compactAge(item.updatedAt, now)}
+            </span>
+          )}
+        </span>
+      </button>
+      {!resuming && !restoreLocked ? (
+        <button
+          type="button"
+          disabled={deleting}
+          aria-label={t('agent.history.actions', { title })}
+          aria-haspopup="menu"
+          aria-expanded={menuOpen}
+          title={t('agent.history.actions', { title })}
+          className={`absolute right-1 top-1/2 z-10 flex h-6 w-6 -translate-y-1/2 items-center justify-center rounded-[var(--r-control)] text-muted transition-opacity hover:bg-hover hover:text-fg focus-visible:opacity-100 disabled:cursor-not-allowed disabled:opacity-40 ${
+            menuOpen ? 'opacity-100' : 'opacity-0 group-hover:opacity-100 group-focus-within:opacity-100'
+          }`}
+          onClick={event => {
+            event.stopPropagation()
+            openMenuAt(event.currentTarget)
+          }}
+        >
+          <Icon name="more" size={14} />
+        </button>
+      ) : null}
+    </li>
+  )
+})
 
 function HistoryList({ root }: { root: string }) {
   const t = useT()
   const history = useAgent(state => state.historyByRoot[root])
-  const running = useAgent(state => state.running)
-  const chats = useAgent(state => state.chats)
-  const deleting = useAgent(state => state.deletingChats)
+  const runningIds = useAgent(state => {
+    const ids = Object.keys(state.running)
+    for (const [id, chat] of Object.entries(state.chats)) {
+      if (chat.status === 'running' && !(id in state.running)) ids.push(id)
+    }
+    return ids.join('\n')
+  })
+  const deletingIds = useAgent(state => Object.keys(state.deletingChats).join('\n'))
   const resuming = useAgent(state => state.resumingChatId)
   const searchFocus = useUi(state => state.historySearchFocus)
   const [search, setSearch] = useState('')
-  const [, setAgeTick] = useState(0)
   const [composing, setComposing] = useState(false)
+  const [now, setNow] = useState(() => Date.now())
+  const [menu, setMenu] = useState<MenuState | null>(null)
   const searchRef = useRef<HTMLInputElement>(null)
+  const listRef = useRef<HTMLDivElement>(null)
   const confirmPending = useRef(false)
   const query = search.trim()
+  const runningSet = useMemo(() => new Set(runningIds ? runningIds.split('\n') : []), [runningIds])
+  const deletingSet = useMemo(() => new Set(deletingIds ? deletingIds.split('\n') : []), [deletingIds])
 
   useEffect(() => {
     searchRef.current?.focus()
@@ -31,14 +146,19 @@ function HistoryList({ root }: { root: string }) {
   }, [searchFocus])
 
   useEffect(() => {
-    const timer = setInterval(() => setAgeTick(tick => tick + 1), 30_000)
+    const timer = setInterval(() => setNow(Date.now()), 30_000)
     return () => clearInterval(timer)
   }, [])
 
   useEffect(() => {
+    setMenu(null)
+    listRef.current?.scrollTo?.({ top: 0 })
+  }, [query])
+
+  useEffect(() => {
     if (composing) return
-    const load = () => { void useAgent.getState().loadHistory(root, { page: 1, query }) }
-    // The first page and clearing search are immediate. Typing a keyword is debounced.
+    const load = () => { void useAgent.getState().loadHistory(root, { query }) }
+    // The first window and clearing search are immediate. Typing a keyword is debounced.
     const timer = query ? setTimeout(load, SEARCH_DELAY_MS) : null
     if (!query) load()
     return () => {
@@ -47,15 +167,67 @@ function HistoryList({ root }: { root: string }) {
     }
   }, [root, query, composing])
 
-  const totalPages = Math.max(1, Math.ceil((history?.total ?? 0) / AGENT_HISTORY_PAGE_SIZE))
+  const openChat = useCallback(async (item: AgentChatSummary) => {
+    const restored = await useAgent.getState().resumeChat(item.id, root)
+    if (!restored && searchRef.current?.isConnected && useUi.getState().historyOpen) {
+      useUi.getState().toast(t('agent.missingChat'), 'error')
+    }
+  }, [root, t])
+
+  const openMenu = useCallback((item: AgentChatSummary, x: number, y: number, anchor: HTMLElement | null) => {
+    setMenu({ item, x, y, anchor })
+  }, [])
+
+  const rename = useCallback(async (item: AgentChatSummary) => {
+    const next = await useUi.getState().askText({
+      title: t('common.rename'),
+      value: item.title,
+      confirmText: t('common.rename'),
+    })
+    if (next !== null) await useAgent.getState().renameChat(item.id, root, next)
+  }, [root, t])
+
+  const togglePinned = useCallback(async (item: AgentChatSummary) => {
+    const pinned = item.pinned !== true
+    if (await useAgent.getState().setChatPinned(item.id, root, pinned) && pinned) {
+      listRef.current?.scrollTo?.({ top: 0 })
+    }
+  }, [root])
+
+  const remove = useCallback(async (item: AgentChatSummary) => {
+    if (confirmPending.current) return
+    confirmPending.current = true
+    const title = item.title || t('agent.newChat')
+    try {
+      const confirmed = await useUi.getState().confirm({
+        title: t('agent.history.deleteTitle'),
+        message: t('agent.history.deleteMessage', { title }),
+        confirmText: t('agent.history.deleteTitle'), danger: true, confirmOnEnter: true,
+      })
+      if (confirmed) await useAgent.getState().deleteChat(item.id, root)
+    } finally {
+      confirmPending.current = false
+      searchRef.current?.focus()
+    }
+  }, [root, t])
+
   const busy = !history || history.loading
-  const now = Date.now()
-  const formatDate = (value: number) => {
-    const date = new Date(value)
-    return Number.isFinite(date.getTime())
-      ? new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' }).format(date)
-      : ''
-  }
+  const menuItem = menu ? history?.chats.find(item => item.id === menu.item.id) ?? menu.item : null
+  const menuRunning = menuItem ? runningSet.has(menuItem.id) : false
+  const menuLocked = !menuItem || menuRunning || deletingSet.has(menuItem.id) || !!resuming
+  const menuItems: MenuItem[] = menuItem ? [
+    { label: t('common.rename'), icon: 'edit', disabled: menuLocked, onClick: () => void rename(menuItem) },
+    {
+      label: menuItem.pinned ? t('agent.history.unpin') : t('agent.history.pin'),
+      icon: 'pin', disabled: menuLocked, onClick: () => void togglePinned(menuItem),
+    },
+    { type: 'separator' },
+    {
+      label: t('agent.history.deleteTitle'), icon: 'trash', danger: true, disabled: menuLocked,
+      description: menuRunning ? t('agent.history.deleteRunning') : undefined,
+      onClick: () => void remove(menuItem),
+    },
+  ] : []
 
   return (
     <>
@@ -84,92 +256,67 @@ function HistoryList({ root }: { root: string }) {
         />
       </div>
 
-      <div className="mt-4 -mr-2 min-h-0 flex-1 overflow-y-auto pr-2" aria-busy={busy}>
+      <div
+        ref={listRef}
+        className="mt-3 -mr-2 min-h-0 flex-1 overflow-y-auto pr-2"
+        aria-busy={busy || !!history?.loadingMore}
+        onScroll={() => { if (menu) setMenu(null) }}
+      >
         {busy ? (
           <div role="status" className="flex items-center justify-center gap-2 py-16 text-sm text-muted">
             <Icon name="spinner" size={16} className="animate-spin" />{t('agent.history.loading')}
           </div>
         ) : history.error ? (
           <div role="alert" className="py-16 text-center">
-            <button type="button" onClick={() => void useAgent.getState().loadHistory(root)} className="text-sm text-accent hover:underline">
+            <button type="button" onClick={() => void useAgent.getState().loadHistory(root, { query })} className="text-sm text-accent hover:underline">
               {t('agent.history.retry')}
             </button>
           </div>
         ) : history.chats.length === 0 ? (
           <p role="status" className="py-16 text-center text-sm text-muted">{t(query ? 'agent.history.noResults' : 'agent.history.empty')}</p>
         ) : (
-          <ul className="divide-y divide-line-soft">
-            {history.chats.map(item => {
-              const title = item.title || t('agent.newChat')
-              const isRunning = running[item.id] !== undefined || chats[item.id]?.status === 'running'
-              return (
-                <li key={item.id} className="flex items-center gap-2 rounded-[var(--r-control)] px-2 transition-colors hover:bg-hover">
-                  <button
-                    type="button"
-                    disabled={!!resuming || deleting[item.id]}
-                    aria-label={t('agent.history.open', { title })}
-                    title={title}
-                    className="flex min-w-0 flex-1 items-center gap-3 py-4 text-left disabled:opacity-50"
-                    onClick={async () => {
-                      const restored = await useAgent.getState().resumeChat(item.id, root)
-                      if (!restored && searchRef.current?.isConnected && useUi.getState().historyOpen) {
-                        useUi.getState().toast(t('agent.missingChat'), 'error')
-                      }
-                    }}
-                  >
-                    <AgentProviderIcon provider={item.provider} size={20} className="shrink-0 text-accent" />
-                    <span className="flex min-w-0 flex-1 flex-col gap-1">
-                      <span className="truncate text-sm font-medium text-fg">{title}</span>
-                      <span className="text-xs text-muted" title={formatDate(item.updatedAt)}>{compactAge(item.updatedAt, now)}</span>
-                    </span>
-                    {resuming === item.id ? <Icon name="spinner" size={16} className="shrink-0 animate-spin text-muted" /> : null}
-                  </button>
-                  <button
-                    type="button"
-                    disabled={isRunning || deleting[item.id] || !!resuming}
-                    aria-label={t('agent.history.delete', { title })}
-                    data-tip={t(isRunning ? 'agent.history.deleteRunning' : 'agent.history.deleteTitle')}
-                    className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[var(--r-control)] text-muted hover:bg-danger/10 hover:text-danger disabled:cursor-not-allowed disabled:opacity-40"
-                    onClick={async event => {
-                      if (confirmPending.current) return
-                      confirmPending.current = true
-                      const trigger = event.currentTarget
-                      try {
-                        const confirmed = await useUi.getState().confirm({
-                          title: t('agent.history.deleteTitle'),
-                          message: t('agent.history.deleteMessage', { title }),
-                          confirmText: t('agent.history.deleteTitle'), danger: true, confirmOnEnter: true,
-                        })
-                        if (confirmed) await useAgent.getState().deleteChat(item.id, root)
-                      } finally {
-                        confirmPending.current = false
-                        if (trigger.isConnected) trigger.focus()
-                        else searchRef.current?.focus()
-                      }
-                    }}
-                  >
-                    <Icon name={deleting[item.id] ? 'spinner' : 'trash'} size={15} className={deleting[item.id] ? 'animate-spin' : ''} />
-                  </button>
-                </li>
-              )
-            })}
+          <ul className="flex flex-col gap-px">
+            {history.chats.map(item => (
+              <HistoryRow
+                key={item.id}
+                item={item}
+                now={now}
+                deleting={deletingSet.has(item.id)}
+                restoreLocked={!!resuming}
+                resuming={resuming === item.id}
+                menuOpen={menu?.item.id === item.id}
+                onOpen={openChat}
+                onMenu={openMenu}
+              />
+            ))}
           </ul>
         )}
+        {history && !busy && history.nextOffset !== null ? (
+          <div className="flex justify-center py-3" aria-live="polite">
+            <button
+              type="button"
+              disabled={history.loadingMore || !!resuming}
+              onClick={() => void useAgent.getState().loadHistory(root, {
+                offset: history.nextOffset!, query, append: true,
+              })}
+              className="flex items-center gap-2 rounded-[var(--r-control)] px-3 py-1.5 text-xs text-muted hover:bg-hover hover:text-fg disabled:cursor-wait disabled:opacity-60"
+            >
+              {history.loadingMore ? <Icon name="spinner" size={12} className="animate-spin" /> : null}
+              {t(history.loadingMore ? 'agent.history.loading' : 'common.loadMore')}
+            </button>
+          </div>
+        ) : null}
       </div>
 
-      <nav aria-label={t('agent.history.pagination')} className="mt-4 flex shrink-0 items-center justify-between gap-3 border-t border-line-soft py-4 text-xs">
-        <button type="button" disabled={busy || history?.error || !!resuming || (history?.page ?? 1) <= 1}
-          onClick={() => void useAgent.getState().loadHistory(root, { page: (history?.page ?? 1) - 1 })}
-          className="rounded-[var(--r-control)] px-3 py-2 text-fg hover:bg-hover disabled:opacity-40">
-          {t('agent.history.previous')}
-        </button>
-        <span role="status" className="text-muted">{t('agent.history.page', { page: history?.page ?? 1, pages: totalPages })}</span>
-        <button type="button" disabled={busy || history?.error || !!resuming || (history?.page ?? 1) >= totalPages}
-          onClick={() => void useAgent.getState().loadHistory(root, { page: (history?.page ?? 1) + 1 })}
-          className="rounded-[var(--r-control)] px-3 py-2 text-fg hover:bg-hover disabled:opacity-40">
-          {t('agent.history.next')}
-        </button>
-      </nav>
+      {menu && menuItem ? (
+        <ContextMenu
+          x={menu.x}
+          y={menu.y}
+          items={menuItems}
+          anchor={menu.anchor}
+          onClose={() => setMenu(null)}
+        />
+      ) : null}
     </>
   )
 }

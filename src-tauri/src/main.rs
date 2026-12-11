@@ -596,6 +596,7 @@ fn main() {
             commands::agent::agent_chat_list,
             commands::agent::agent_chat_clone,
             commands::agent::agent_chat_delete,
+            commands::agent::agent_chat_update_meta,
             commands::agent::agent_tabs_save,
             commands::agent::agent_tabs_load,
             commands::agent::agent_secret_set,
