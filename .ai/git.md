@@ -16,6 +16,8 @@ scope:
   - src/lib/diffDraftRegistry.ts
   - src/components/diffScroll.ts
   - src/components/diffScroll.test.ts
+  - src/components/virtualRows*.ts
+  - src/components/useRafViewport*.ts
   - src/components/GitPanel*.tsx
   - src/components/BranchMenu.tsx
   - src/components/BranchMenu.test.ts
@@ -114,12 +116,17 @@ edits.
   event, and a programmatic write suppresses its own clamped echo. A pane that mounts after the leader joins
   as a short-lived follower: its own first layout scroll is corrected to the leader and cannot move an open
   anchor until a pointer/wheel/key gesture releases it. Detach only clears the element it registered.
-- Changed rows use shared diff tokens and project into CodeMirror decorations for editable panes. Inline diff
-  panes pin line numbers on the inline axis. Open-file starts at the first changed line.
+  Programmatic writes skip the clamped read-back only while cached extents prove the request cannot clamp;
+  extents refresh on mount, resize and windowed content changes.
+- Changed rows use shared diff tokens and project into CodeMirror decorations for editable panes. Both plain
+  panes render a windowed slice over one fixed-height row model (`virtualRows`), so DOM nodes and sticky line
+  numbers do not grow with the file; the model also supplies the scroll height and first-change anchor. Inline
+  diff panes pin line numbers on the inline axis and keep a measured content width so horizontal scrollbars
+  never resize. Open-file starts at the first changed line.
 - An explicit open from Git lists, Agent changes or reload bumps `diffReveal`: the view anchors to the third
-  real code row above the first change (fold and skipped-run rows do not count), including an already loaded
-  tab and the unified preview; plain activation keeps position. Real input cancels an unfinished reveal;
-  refreshes keep their ratio, and a pending reveal drops it.
+  real code row above the first change (computed from the row model; fold and skipped-run rows do not count),
+  including an already loaded tab and the unified preview; plain activation keeps position. Real input cancels
+  an unfinished reveal; refreshes keep their ratio, and a pending reveal drops it.
 - Use `git -C root`, disabled prompts/editors/pager, `LC_ALL=C` and closed stdin. Resolve `.git` roots without
   `rev-parse` when possible; the branch payload derives current/detached from the same `for-each-ref` scan.
   Probes use a short poll, network operations a longer timeout, and checkout never uses the short deadline.

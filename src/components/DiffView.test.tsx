@@ -140,6 +140,12 @@ function paint() {
   })
 }
 
+function expectTops(panes: () => HTMLElement[], top: number) {
+  const found = panes()
+  expect(found.length).toBeGreaterThan(0)
+  for (const pane of found) expect(pane.scrollTop).toBeCloseTo(top)
+}
+
 async function open(current: Tab = tab) {
   const view = render(<DiffView tab={current} />)
   await act(async () => {})
@@ -162,10 +168,32 @@ it('keeps line numbers pinned while either diff pane scrolls horizontally', asyn
   }
 })
 
+it('renders a bounded window for a large diff and keeps the model height stable', async () => {
+  const context = Array.from({ length: 2000 }, (_, index) => ` context ${index + 1}`)
+  gitDiffFull.mockResolvedValueOnce({
+    patch: ['@@ -1,2002 +1,2002 @@', ...context, '-old', '+new', ''].join('\n'),
+    binary: false,
+    truncated: false,
+  })
+  const { panes } = await open()
+  for (const pane of panes()) {
+    expect(pane.querySelectorAll('[data-diff-row="line"]').length).toBeLessThan(120)
+    const total = pane.querySelector<HTMLElement>('[data-diff-virtual-total]')
+    expect(total).not.toBeNull()
+    expect(Number.parseFloat(total!.style.height)).toBeCloseTo(24 + 2002 * 21.7, 0)
+  }
+  move(panes()[0], 20_000)
+  paint()
+  expect(panes()[0].scrollTop).toBe(20_000)
+  expect(panes()[1].scrollTop).toBe(20_000)
+  const first = panes()[0].querySelector<HTMLElement>('.diff-line-no')
+  expect(Number(first?.textContent)).toBeGreaterThan(800)
+})
+
 it('opens at the first change with three context rows and follows the final fast-scroll position', async () => {
   const { panes } = await open()
   expect(gitDiffFull).toHaveBeenCalledWith('/repo', 'one.ts', true)
-  expect(panes().map((pane) => pane.scrollTop)).toEqual([364, 364])
+  expectTops(panes, 392.9)
   move(panes()[0], 900)
   move(panes()[0], 1200)
   move(panes()[0], 700)
@@ -180,13 +208,13 @@ it('keeps the first-change anchor when the worktree editor mounts and measures i
   const content = screen.getByRole('textbox', { name: 'diff.editWorktree' })
   const view = EditorView.findFromDOM(content)!
   expect(panes().length).toBe(1)
-  expect(panes()[0].scrollTop).toBe(364)
+  expect(panes()[0].scrollTop).toBeCloseTo(392.9)
 
   // A browser fires a scroll event when CodeMirror anchors its scroller on the first measure. The new pane
   // follows the patch anchor instead of dragging it to the top.
   move(view.scrollDOM, 0)
-  expect(panes()[0].scrollTop).toBe(364)
-  expect(view.scrollDOM.scrollTop).toBe(364)
+  expect(panes()[0].scrollTop).toBeCloseTo(392.9)
+  expect(view.scrollDOM.scrollTop).toBeCloseTo(392.9)
 })
 
 it('overview click and drag override pending synchronization', async () => {
@@ -267,7 +295,7 @@ it('cancels pending scroll and restoration callbacks on tab switch and unmount',
   rerender(<DiffView tab={{ ...tab, id: 'diff:two', rel: 'two.ts' }} />)
   await act(async () => {})
   paint()
-  expect(panes().map((pane) => pane.scrollTop)).toEqual([364, 364])
+  expectTops(panes, 392.9)
   move(panes()[1], 800)
   unmount()
   expect(frames.size).toBe(0)
@@ -281,7 +309,7 @@ it('re-anchors to the first change when an already open diff is requested again'
   rerender(<DiffView tab={tab} />)
   await act(async () => {})
   paint()
-  expect(panes().map((pane) => pane.scrollTop)).toEqual([364, 364])
+  expectTops(panes, 392.9)
 })
 
 it('keeps the open anchor when its own programmatic echo arrives before settle', async () => {
@@ -291,7 +319,7 @@ it('keeps the open anchor when its own programmatic echo arrives before settle',
   // The position matches the anchor's own write, so it is an echo rather than user input.
   fireEvent.scroll(panes()[0], { target: { scrollTop: panes()[0].scrollTop } })
   paint()
-  expect(panes().map((pane) => pane.scrollTop)).toEqual([364, 364])
+  expectTops(panes, 392.9)
 })
 
 it('lets a real scroll before the anchor settles win', async () => {
@@ -486,8 +514,8 @@ it('anchors below a skipped-run marker without counting it as context', async ()
     truncated: false,
   })
   const { panes } = await open()
-  // c1-c4: 80px, gap: 24px, then d1 at 104px; the gap is not one of the three context rows.
-  expect(panes().map((pane) => pane.scrollTop)).toEqual([104, 104])
+  // c1-c4 at 21.7px each, gap 24px, then d1 at 110.8px; the gap is not one of the three context rows.
+  expectTops(panes, 110.8)
 })
 
 it('opens the worktree file at the first change instead of line 1', async () => {

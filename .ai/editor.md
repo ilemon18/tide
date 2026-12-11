@@ -86,8 +86,9 @@ excludes it.
   after swaps. Dirty gutter blame reads the buffer.
 - `editor/blame` draws one current-line widget. Edits hide it and line changes cancel pending work; versioned
   results reject stale rows. Project files only; dirty rows inherit none. Alt events pass through.
-- Cmd/Ctrl-click resolves imports and identifier chains with bounded cached scanning. Import paths use project
-  `tsconfig`/`jsconfig` aliases (including `extends` and `references`), then the nearest workspace
+- Cmd/Ctrl-click resolves imports and identifier chains with bounded cached scanning. Import-link decorations
+  scan one viewport window plus look-ahead and reuse it until scrolling leaves that coverage. Import paths use
+  project `tsconfig`/`jsconfig` aliases (including `extends` and `references`), then the nearest workspace
   `node_modules` package entry (`exports`, `module`, `main`, `types`); resolution is workspace-contained and
   dependency opens skip the hidden-tree reveal. Theme, font, blame and wrap use Compartments; rebuilding a
   Compartment discards undo.
@@ -97,8 +98,8 @@ excludes it.
   through the mounted view so dirty state, mirrors and undo stay connected. External file grants cannot copy a
   relative path.
 - Cmd+F never seeds from selection; confirmed jumps center the match. Rainbow brackets color grammar pairs in
-  full-tier states with bounded viewport work and a Compartment toggle. Git worktree locks use
-  `gitEditCompartment`, reapplied after swaps and released on failure.
+  full-tier states with bounded viewport work, cached for the visible range plus look-ahead and a Compartment
+  toggle. Git worktree locks use `gitEditCompartment`, reapplied after swaps and released on failure.
 - The right-edge symbol ruler (`SymbolRuler`) draws structure ticks from the same `outlineFor` cache as the
   Structure panel (top-level plus two member levels, capped) and find hits from the pane's live `SearchQuery`;
   it pokes `searchMarks` because a query dispatch is not a document change. Ticks activate the pane and tab
@@ -107,8 +108,10 @@ excludes it.
   subscriber, so the panel and both pane rulers coexist.
 - The title-bar symbol path reuses `outlineFor` and hits symbols with `symbolPathAt` by document position,
   so several declarations on one line resolve independently. It follows the pointer only: top-level symbols
-  and one member level, never function/method bodies or locals. The path survives 600ms after the pointer
-  leaves so it can be reached in the title bar; each crumb activates the pane/tab through `jumpToLine`.
+  and one member level, never function/method bodies or locals. Scrolling waits 120ms before re-measuring the
+  symbol under a stationary pointer, so the scroll path never runs `posAtCoords` every frame. The path survives
+  600ms after the pointer leaves so it can be reached in the title bar; each crumb activates the pane/tab
+  through `jumpToLine`.
   `TitleBreadcrumbs` folds middle path and symbol crumbs when space shrinks, keeping the file name and
   innermost symbols. Preview, external, diff, image, welcome and settings tabs never mount the listener.
 

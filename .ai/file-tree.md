@@ -6,6 +6,8 @@ scope:
   - src/components/Welcome*.tsx
   - src/components/FavoriteFilesDialog*.tsx
   - src/components/BreadcrumbMenu*.tsx
+  - src/components/SearchPanel*.tsx
+  - src/components/StructurePanel*.tsx
   - src/lib/favoriteFiles*.ts
   - src/store/workspace.ts
   - src/store/fileIndex.ts
@@ -64,6 +66,9 @@ Permission failures stay distinct from absence.
 - File-tree scrolling uses overlay x/y indicators: the native gutter is hidden, each thumb appears only while
   the user scrolls by wheel or paged keys, both axes share one reveal/fade (about 700ms), and programmatic
   restores/reveals never flash it. Search, Git and Structure keep their resident sidebar scrollbars.
+- Search results and the Structure outline flatten their rows and window large lists with the shared fixed-row
+  model; small lists stay fully rendered. Structure keyboard selection computes the row offset, so a selected
+  row outside the window scrolls into view (shortcuts keep the same behavior).
 - Folder menus place Open terminal here after Ask Agent, or first when Agent is disabled. Keep the same
   target and symlink guards.
 - Favorite-file cards open in the deepest already-open workspace containing the path, otherwise as an

@@ -79,7 +79,7 @@ beforeEach(() => {
   useWorkspace.setState({ roots: [root], activeRootId: root.id })
   useSearch.setState({ query: 'search', results: [file], total: 1, expanded: {}, showReplace: false })
 })
-afterEach(cleanup)
+afterEach(() => { cleanup(); vi.restoreAllMocks() })
 
 it('shows the file name first, its directory after it and the full path on hover', () => {
   render(<SearchPanel focusSeq={0} />)
@@ -118,4 +118,22 @@ it('collapses a file from its header row', () => {
 it('keeps the match count at the end of the file row', () => {
   render(<SearchPanel focusSeq={0} />)
   expect(fileRow()?.lastElementChild?.textContent).toBe('1')
+})
+
+it('renders only a window of a large result set', () => {
+  vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(220)
+  const many = Array.from({ length: 120 }, (_, fileIndex) => ({
+    file: `src/file-${fileIndex}.ts`,
+    matches: Array.from({ length: 20 }, (_, matchIndex) => ({
+      ...match,
+      line: matchIndex + 1,
+      column: 1,
+      preview: `match ${fileIndex}:${matchIndex}`,
+    })),
+  }))
+  useSearch.setState({ results: many, total: 2400, expanded: {} })
+  const view = render(<SearchPanel focusSeq={0} />)
+  expect(view.container.querySelectorAll('[data-search-row]').length).toBeLessThan(120)
+  const total = view.container.querySelector<HTMLElement>('[data-search-virtual-total]')
+  expect(total?.style.height).toBe(`${(120 + 120 * 20) * 22}px`)
 })

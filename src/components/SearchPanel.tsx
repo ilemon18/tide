@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useSearch } from '../store/search'
 import { useTabs } from '../store/tabs'
 import { useWorkspace } from '../store/workspace'
@@ -6,6 +6,18 @@ import { FileIcon } from './FileIcon'
 import { Icon } from './Icon'
 import { basename, dirname, joinRel } from '../lib/paths'
 import { tp, useT } from '../i18n'
+import type { SearchFile, SearchMatch } from '../lib/ipc'
+import { fixedRowOffsets, sliceForViewport } from './virtualRows'
+import { useRafViewport } from './useRafViewport'
+
+/** Search result rows are uniform; below this count the full list stays mounted for simple semantics. */
+const RESULT_ROW_HEIGHT = 22
+const RESULT_WINDOW_MIN = 120
+const RESULT_OVERSCAN = 12
+
+type ResultRow =
+  | { kind: 'file'; file: SearchFile }
+  | { kind: 'match'; file: SearchFile; match: SearchMatch; index: number }
 
 function OptionButton({
   active,
@@ -115,6 +127,144 @@ export function SearchPanel({ focusSeq }: { focusSeq: number }) {
     return `${root?.name ?? ''}/${scope.rel}`.replace(/\/$/, '')
   }, [scope, roots])
 
+  const listRef = useRef<HTMLDivElement>(null)
+  const noticeRef = useRef<HTMLDivElement>(null)
+  const [noticeHeight, setNoticeHeight] = useState(0)
+  // The searching banner sits above the list inside the same scroller; subtract its height from scrollTop.
+  useLayoutEffect(() => {
+    setNoticeHeight(noticeRef.current?.offsetHeight ?? 0)
+  }, [searching, query, results.length])
+
+  const resultRows = useMemo(() => {
+    const rows: ResultRow[] = []
+    for (const file of results) {
+      rows.push({ kind: 'file', file })
+      if (expanded[file.file] ?? true) {
+        file.matches.forEach((match, index) => rows.push({ kind: 'match', file, match, index }))
+      }
+    }
+    return rows
+  }, [results, expanded])
+  const resultOffsets = useMemo(
+    () => fixedRowOffsets(resultRows.length, RESULT_ROW_HEIGHT),
+    [resultRows.length],
+  )
+  const { viewport } = useRafViewport(listRef, [resultRows])
+  const windowed = resultRows.length > RESULT_WINDOW_MIN
+  const listTop = Math.max(0, viewport.top - noticeHeight)
+  const { start, end } = windowed
+    ? sliceForViewport(resultOffsets, listTop, viewport.height, RESULT_OVERSCAN)
+    : { start: 0, end: resultRows.length }
+
+  const fileRow = (file: SearchFile) => {
+    if (!project) return null
+    const open = expanded[file.file] ?? true
+    const name = basename(file.file)
+    const dir = dirname(file.file)
+    return (
+      <div
+        key={`file:${file.file}`}
+        data-search-row="file"
+        onClick={() => toggleExpanded(file.file)}
+        // The full path stays one hover away: the row only has room for the tail of the name
+        data-tip={joinRel(project.id, file.file)}
+        className="group flex h-[22px] cursor-pointer select-none items-center gap-1.5 px-2 text-sm row-hover"
+      >
+        <Icon
+          name={open ? 'chevron-down' : 'chevron-right'}
+          size={11}
+          className="shrink-0 text-muted"
+        />
+        <FileIcon name={name} size={14} />
+        {/* Name first and it keeps the room: the directory suffix shrinks far sooner */}
+        <span className="min-w-0 shrink truncate text-fg/90">{name}</span>
+        {dir ? (
+          // Keeps a sliver of directory even next to a long name: the name truncates instead
+          <span className="min-w-[40px] max-w-[60%] shrink-[999] truncate text-2xs text-muted/70">
+            {dir}
+          </span>
+        ) : null}
+        {showReplace ? (
+          <button
+            data-tip={t('search.replaceFile')}
+            aria-label={t('search.replaceFile')}
+            onClick={(e) => {
+              e.stopPropagation()
+              void replaceInFile(file.file)
+            }}
+            className="flex h-[18px] w-[18px] shrink-0 items-center justify-center rounded-[4px] text-muted opacity-0 transition-opacity duration-fast hover:bg-hover hover:text-fg group-hover:opacity-100"
+          >
+            <Icon name="replace" size={12} />
+          </button>
+        ) : null}
+        <span className="ml-auto flex h-[15px] min-w-[15px] shrink-0 items-center justify-center rounded-[3px] bg-panel-alt px-1 text-2xs tabular-nums text-muted">
+          {file.matches.length}
+        </span>
+      </div>
+    )
+  }
+
+  const matchRow = (file: SearchFile, match: SearchMatch, index: number) => {
+    if (!project) return null
+    // Both sides give ranges in characters (not bytes), so indent / CJK / tabs never shift
+    const previewStart = Math.max(0, match.previewStart)
+    const length = Math.max(0, match.previewLength)
+    const before = match.preview.slice(0, previewStart)
+    const middle = match.preview.slice(previewStart, previewStart + length)
+    const after = match.preview.slice(previewStart + length)
+    const previewingReplace = showReplace && replacement.length > 0
+    return (
+      <div
+        key={`match:${file.file}:${match.line}:${match.column}:${index}`}
+        data-search-row="match"
+        onClick={() =>
+          void openAt(project.id, file.file, match.line, match.column, match.length)
+        }
+        // The preview sits under the file icon, so a match is indented by one gutter
+        // and never by a nested tree step. The line number moved into the hover tip:
+        // a numeric column here cost width the preview needs and pushed it right.
+        // Not selectable: a selected row paints over the highlight and hides the match.
+        data-tip={t('search.matchTip', { line: match.line, text: match.preview })}
+        className="group flex h-[22px] cursor-pointer select-none items-center gap-2 pl-8 pr-2 text-xs row-hover"
+      >
+        <span className="min-w-0 flex-1 truncate text-muted">
+          {before}
+          <span
+            className={`rounded-[2px] px-0.5 ${
+              previewingReplace
+                ? 'bg-danger/10 text-muted line-through decoration-danger/60'
+                : 'bg-warning/25 text-fg'
+            }`}
+          >
+            {middle}
+          </span>
+          {previewingReplace ? (
+            <>
+              <span className="mx-1 text-muted/50">→</span>
+              <span className="rounded-[2px] bg-success/15 px-0.5 text-fg">
+                {replacement}
+              </span>
+            </>
+          ) : null}
+          {after}
+        </span>
+        {showReplace ? (
+          <button
+            data-tip={t('search.replaceOne')}
+            aria-label={t('search.replaceOne')}
+            onClick={(e) => {
+              e.stopPropagation()
+              void replaceMatchInFile(file.file, match.line, match.column)
+            }}
+            className="flex h-[16px] w-[16px] shrink-0 items-center justify-center rounded-[4px] text-muted opacity-0 transition-opacity duration-fast hover:bg-hover hover:text-fg group-hover:opacity-100"
+          >
+            <Icon name="replace" size={11} />
+          </button>
+        ) : null}
+      </div>
+    )
+  }
+
   return (
     <div className="flex h-full min-h-0 flex-col">
       <div className="shrink-0 px-2 pb-1.5 pt-1">
@@ -218,9 +368,9 @@ export function SearchPanel({ focusSeq }: { focusSeq: number }) {
         ) : null}
       </div>
 
-      <div className="sidebar-scroll min-h-0 flex-1 overflow-y-auto">
+      <div ref={listRef} className="sidebar-scroll min-h-0 flex-1 overflow-y-auto">
         {searching && query.trim() ? (
-          <div className="flex items-center justify-center gap-1.5 px-3 py-4 text-xs text-muted">
+          <div ref={noticeRef} className="flex items-center justify-center gap-1.5 px-3 py-4 text-xs text-muted">
             <Icon name="spinner" size={12} className="animate-spin" />
             {t('search.searching')}
           </div>
@@ -230,123 +380,19 @@ export function SearchPanel({ focusSeq }: { focusSeq: number }) {
           <div className="px-3 py-4 text-center text-xs text-muted">{t('search.noResults')}</div>
         ) : null}
 
-        {project
-          ? results.map((file) => {
-              const open = expanded[file.file] ?? true
-              const name = basename(file.file)
-              const dir = dirname(file.file)
-              return (
-                <div key={file.file}>
-                  <div
-                    onClick={() => toggleExpanded(file.file)}
-                    // The full path stays one hover away: the row only has room for the tail of the name
-                    data-tip={joinRel(project.id, file.file)}
-                    className="group flex h-[22px] cursor-pointer select-none items-center gap-1.5 px-2 text-sm row-hover"
-                  >
-                    <Icon
-                      name={open ? 'chevron-down' : 'chevron-right'}
-                      size={11}
-                      className="shrink-0 text-muted"
-                    />
-                    <FileIcon name={name} size={14} />
-                    {/* Name first and it keeps the room: the directory suffix shrinks far sooner */}
-                    <span className="min-w-0 shrink truncate text-fg/90">{name}</span>
-                    {dir ? (
-                      // Keeps a sliver of directory even next to a long name: the name truncates instead
-                      <span className="min-w-[40px] max-w-[60%] shrink-[999] truncate text-2xs text-muted/70">
-                        {dir}
-                      </span>
-                    ) : null}
-                    {/* Replace every match of this file: sits where VSCode puts it, only while replacing */}
-                    {showReplace ? (
-                      <button
-                        data-tip={t('search.replaceFile')}
-                        aria-label={t('search.replaceFile')}
-                        onClick={(e) => {
-                          e.stopPropagation()
-                          void replaceInFile(file.file)
-                        }}
-                        className="flex h-[18px] w-[18px] shrink-0 items-center justify-center rounded-[4px] text-muted opacity-0 transition-opacity duration-fast hover:bg-hover hover:text-fg group-hover:opacity-100"
-                      >
-                        <Icon name="replace" size={12} />
-                      </button>
-                    ) : null}
-                    <span className="ml-auto flex h-[15px] min-w-[15px] shrink-0 items-center justify-center rounded-[3px] bg-panel-alt px-1 text-2xs tabular-nums text-muted">
-                      {file.matches.length}
-                    </span>
-                  </div>
-
-                  {open
-                    ? file.matches.map((match, index) => {
-                        // Both sides give ranges in characters (not bytes), so indent / CJK / tabs never shift
-                        const start = Math.max(0, match.previewStart)
-                        const length = Math.max(0, match.previewLength)
-                        const before = match.preview.slice(0, start)
-                        const middle = match.preview.slice(start, start + length)
-                        const after = match.preview.slice(start + length)
-                        const previewingReplace = showReplace && replacement.length > 0
-                        return (
-                          <div
-                            key={`${file.file}:${match.line}:${match.column}:${index}`}
-                            onClick={() =>
-                              void openAt(
-                                project.id,
-                                file.file,
-                                match.line,
-                                match.column,
-                                match.length,
-                              )
-                            }
-                            // The preview sits under the file icon, so a match is indented by one gutter
-                            // and never by a nested tree step. The line number moved into the hover tip:
-                            // a numeric column here cost width the preview needs and pushed it right.
-                            // Not selectable: a selected row paints over the highlight and hides the match.
-                            data-tip={t('search.matchTip', { line: match.line, text: match.preview })}
-                            className="group flex h-[22px] cursor-pointer select-none items-center gap-2 pl-8 pr-2 text-xs row-hover"
-                          >
-                            <span className="min-w-0 flex-1 truncate text-muted">
-                              {before}
-                              <span
-                                className={`rounded-[2px] px-0.5 ${
-                                  previewingReplace
-                                    ? 'bg-danger/10 text-muted line-through decoration-danger/60'
-                                    : 'bg-warning/25 text-fg'
-                                }`}
-                              >
-                                {middle}
-                              </span>
-                              {previewingReplace ? (
-                                <>
-                                  <span className="mx-1 text-muted/50">→</span>
-                                  <span className="rounded-[2px] bg-success/15 px-0.5 text-fg">
-                                    {replacement}
-                                  </span>
-                                </>
-                              ) : null}
-                              {after}
-                            </span>
-                            {/* Replace just this match (VSCode's per-result replace action) */}
-                            {showReplace ? (
-                              <button
-                                data-tip={t('search.replaceOne')}
-                                aria-label={t('search.replaceOne')}
-                                onClick={(e) => {
-                                  e.stopPropagation()
-                                  void replaceMatchInFile(file.file, match.line, match.column)
-                                }}
-                                className="flex h-[16px] w-[16px] shrink-0 items-center justify-center rounded-[4px] text-muted opacity-0 transition-opacity duration-fast hover:bg-hover hover:text-fg group-hover:opacity-100"
-                              >
-                                <Icon name="replace" size={11} />
-                              </button>
-                            ) : null}
-                          </div>
-                        )
-                      })
-                    : null}
-                </div>
-              )
-            })
-          : null}
+        {project && resultRows.length > 0 ? (
+          <div
+            data-search-virtual-total
+            className="relative"
+            style={{ height: resultRows.length * RESULT_ROW_HEIGHT }}
+          >
+            <div style={{ position: 'absolute', top: start * RESULT_ROW_HEIGHT, left: 0, right: 0 }}>
+              {resultRows.slice(start, end).map((row) =>
+                row.kind === 'file' ? fileRow(row.file) : matchRow(row.file, row.match, row.index),
+              )}
+            </div>
+          </div>
+        ) : null}
       </div>
 
       <div className="flex h-[22px] shrink-0 items-center gap-2 border-t border-line px-2 text-2xs text-muted">

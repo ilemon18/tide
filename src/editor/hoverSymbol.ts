@@ -4,6 +4,9 @@ import { useHoverSymbol } from '../store/hoverSymbol'
 import { outlineFor, symbolPathAt } from './outline'
 import { getGroupOfView } from './viewRef'
 
+/** Wait for the wheel/trackpad to stop before measuring the symbol under a stationary pointer. */
+const SCROLL_SETTLE_MS = 120
+
 type SymbolBreadcrumbOptions = {
   tabId: string
   /** Resolve on demand so a file rename recalcs the language against the slot's current rel. */
@@ -20,6 +23,7 @@ export function symbolBreadcrumbExtension(options: SymbolBreadcrumbOptions): Ext
   return ViewPlugin.fromClass(
     class {
       private frame = 0
+      private scrollTimer: ReturnType<typeof setTimeout> | null = null
       private inside = false
       private x = 0
       private y = 0
@@ -49,11 +53,21 @@ export function symbolBreadcrumbExtension(options: SymbolBreadcrumbOptions): Ext
           cancelAnimationFrame(this.frame)
           this.frame = 0
         }
+        if (this.scrollTimer !== null) {
+          clearTimeout(this.scrollTimer)
+          this.scrollTimer = null
+        }
         useHoverSymbol.getState().scheduleClear()
       }
 
       private onScroll = () => {
-        if (this.inside) this.schedule()
+        if (!this.inside) return
+        // Scrolling already moves content under the pointer: defer the layout read until it settles.
+        if (this.scrollTimer !== null) clearTimeout(this.scrollTimer)
+        this.scrollTimer = setTimeout(() => {
+          this.scrollTimer = null
+          if (this.inside) this.schedule()
+        }, SCROLL_SETTLE_MS)
       }
 
       private schedule() {
@@ -86,6 +100,10 @@ export function symbolBreadcrumbExtension(options: SymbolBreadcrumbOptions): Ext
 
       destroy() {
         if (this.frame) cancelAnimationFrame(this.frame)
+        if (this.scrollTimer !== null) {
+          clearTimeout(this.scrollTimer)
+          this.scrollTimer = null
+        }
         this.view.contentDOM.removeEventListener('mousemove', this.onMove)
         this.view.contentDOM.removeEventListener('mouseleave', this.onLeave)
         this.view.scrollDOM.removeEventListener('scroll', this.onScroll)

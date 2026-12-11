@@ -23,7 +23,16 @@ import { useT } from '../i18n'
 import { FileIcon } from './FileIcon'
 import { HIGHLIGHT_MAX_LINES, highlightSide, type LineTokens, type Token } from './diffHighlight'
 import { budget } from '../lib/memoryBudget'
-import { createDiffScroll, firstChangeOffset } from './diffScroll'
+import { createDiffScroll } from './diffScroll'
+import {
+  buildRowOffsets,
+  DIFF_CHROME_ROW_HEIGHT,
+  diffLineHeight,
+  firstChangeTop,
+  sliceForViewport,
+  textDisplayColumns,
+} from './virtualRows'
+import { useRafViewport } from './useRafViewport'
 import { loadLanguage } from '../editor/languages'
 import { buildBaseExtensions } from '../editor/setup'
 import { captureScrollSpot } from '../editor/scrollMemory'
@@ -305,7 +314,8 @@ export function DiffView({ tab }: Props) {
     right: null,
   })
 
-  const fontSize = useSettings(s => s.fontSize)
+  const fontSize = useSettings(s => s.fontSize) ?? 14
+  const fontFamily = useSettings(s => s.fontFamily) ?? ''
   const syntax = useSettings((s) => s.palette.syntax)
   const leftRef = useRef<HTMLDivElement | null>(null)
   const rightRef = useRef<HTMLDivElement | null>(null)
@@ -314,10 +324,15 @@ export function DiffView({ tab }: Props) {
   /** Freshly loaded content still has to land on its first change; in-place refreshes keep the reader's position */
   const pendingLocate = useRef(true)
   // Real input owns the reading position: a refresh must not replay a ratio or a reveal captured before the user moved.
+  const setViewportTop = useRef<(top: number) => void>(() => {})
   const scroll = useMemo(() => createDiffScroll({
     onInput: () => {
       pendingScroll.current = null
       pendingLocate.current = false
+      // The other pane was already mirrored synchronously; render its window in the same event so a fast
+      // scroll over the right pane never leaves the left pane with a one-frame blank slice.
+      const pane = leftRef.current ?? rightRef.current
+      if (pane) setViewportTop.current(pane.scrollTop)
     },
   }), [])
   /** Which tab the current content belongs to: only a tab change clears the view, same-tab refreshes replace in place */
@@ -390,6 +405,7 @@ export function DiffView({ tab }: Props) {
     }
     const top = Math.min(el.scrollHeight - el.clientHeight, ratio * el.scrollHeight)
     scroll.jumpTo(top)
+    setViewportTop.current(top)
     pendingScroll.current = null
   }, [scroll])
 
@@ -505,10 +521,49 @@ export function DiffView({ tab }: Props) {
     return out
   }, [parsed, runs, collapsed])
 
+  /** One fixed-height model drives the rendered window and the first-change anchor. */
+  const lineHeight = diffLineHeight(fontSize, EDITOR_LINE_HEIGHT)
+  const offsets = useMemo(() => buildRowOffsets(display, lineHeight), [display, lineHeight])
+  const { viewport, setTop } = useRafViewport(leftRef, [display, offsets, view])
+  useLayoutEffect(() => { setViewportTop.current = setTop }, [setTop])
+  const { start, end } = useMemo(
+    () => sliceForViewport(offsets, viewport.top, viewport.height),
+    [offsets, viewport.top, viewport.height],
+  )
+
+  /** Widest line per side, used for the hidden width probe so horizontal scrolling never resizes. */
+  const longestLines = useMemo(() => {
+    const text = { left: '', right: '' }
+    const columns = { left: -1, right: -1 }
+    const consider = (side: 'left' | 'right', value: string | undefined) => {
+      if (!value) return
+      // Diff rows do not set a CSS tab-size, so the browser lays tabs out at its 8-column default.
+      const width = textDisplayColumns(value, 8)
+      if (width > columns[side]) {
+        columns[side] = width
+        text[side] = value
+      }
+    }
+    for (const row of display) {
+      if (row.kind !== 'line') continue
+      consider('left', row.left?.text)
+      consider('right', row.right?.text)
+    }
+    return text
+  }, [display])
+  const [leftProbeRef, leftProbeWidth] = useProbeWidth(longestLines.left, [fontSize, fontFamily, view])
+  const [rightProbeRef, rightProbeWidth] = useProbeWidth(longestLines.right, [fontSize, fontFamily, view])
+  const paneWidth = (side: 'left' | 'right') => {
+    const measured = side === 'left' ? leftProbeWidth : rightProbeWidth
+    if (measured !== null) return measured
+    return `calc(${Math.max(1, textDisplayColumns(longestLines[side], 8))}ch + 64px)`
+  }
+
   // A replaced/folded layout must not receive a queued position from the previous layout.
   useLayoutEffect(() => {
     scroll.reset()
-  }, [display, scroll])
+    scroll.refreshMetrics()
+  }, [display, offsets, scroll])
 
   /** Opening the same tab again from Git lists asks for a fresh anchor, even if it kept its old position */
   useLayoutEffect(() => {
@@ -527,20 +582,22 @@ export function DiffView({ tab }: Props) {
     if (!pendingLocate.current || loadedFor.current !== tab.id) return
     // Unified mode anchors inside GitPatchPreview; stay armed so returning to split still lands correctly.
     if (view !== 'split') return
+    const top = firstChangeTop(display, offsets)
+    if (top === null) return
     let appliedTop: number | null = null
     let appliedLimit: number | null = null
     const locate = (force: boolean) => {
       const container = leftRef.current
       if (!container) return false
-      const top = firstChangeOffset(container)
-      if (top === null) return false
       const limit = Math.max(0, container.scrollHeight - container.clientHeight)
       // Later passes only correct a layout that actually moved. A user scroll leaves the measurement
       // unchanged, so it is never pulled back to the anchor.
       if (!force && appliedTop !== null && Math.abs(top - appliedTop) < 0.5 && limit === appliedLimit) return true
       appliedTop = top
       appliedLimit = limit
-      scroll.jumpTo(Math.min(limit, top))
+      const target = Math.min(limit, top)
+      scroll.jumpTo(target)
+      setTop(target)
       return true
     }
     if (!locate(true)) return
@@ -555,7 +612,7 @@ export function DiffView({ tab }: Props) {
     return () => {
       if (frame !== null) cancelAnimationFrame(frame)
     }
-  }, [display, reveal, view, scroll, tab.id])
+  }, [display, offsets, reveal, setTop, view, scroll, tab.id])
 
   /** Marks for the right-hand ruler: add / delete / modify placed by rendered-row ratio (folds and skips included) */
   const rulerMarks = useMemo(() => {
@@ -675,6 +732,7 @@ export function DiffView({ tab }: Props) {
     const max = Math.max(0, el.scrollHeight - el.clientHeight)
     const top = Math.min(max, Math.max(0, ratio * el.scrollHeight - el.clientHeight / 2))
     scroll.jumpTo(top)
+    setTop(top)
   }
 
   /** Left side is "before", right side is "after" */
@@ -841,7 +899,8 @@ export function DiffView({ tab }: Props) {
         <div
           key={`gap-${row.id}`}
           data-diff-row="gap"
-          className="flex h-6 w-full items-center justify-center border-y border-line/40 bg-panel-alt/40 text-2xs text-muted"
+          className="flex w-full items-center justify-center border-y border-line/40 bg-panel-alt/40 text-2xs text-muted"
+          style={{ height: DIFF_CHROME_ROW_HEIGHT }}
         >
           {t('diff.skipped', { count: row.count })}
         </div>
@@ -855,7 +914,8 @@ export function DiffView({ tab }: Props) {
           type="button"
           data-diff-row="fold"
           onClick={() => toggleRun(row.id)}
-          className="flex h-6 w-full items-center justify-center gap-1 border-y border-line/40 bg-panel-alt/40 text-2xs text-muted hover:text-fg"
+          className="flex w-full items-center justify-center gap-1 border-y border-line/40 bg-panel-alt/40 text-2xs text-muted hover:text-fg"
+          style={{ height: DIFF_CHROME_ROW_HEIGHT }}
         >
           <Icon name={row.folded ? 'chevron-right' : 'chevron-down'} size={11} />
           {row.folded ? t('diff.expandLines', { count: row.count }) : t('diff.foldLines', { count: row.count })}
@@ -929,10 +989,24 @@ export function DiffView({ tab }: Props) {
               className="diff-selectable min-h-0 min-w-0 flex-1 overflow-auto font-mono"
               style={{ fontSize, lineHeight: EDITOR_LINE_HEIGHT }}
             >
-              {/* Size every row to the pane's longest line, so row backgrounds also cover the empty
-                  horizontal tail exposed when a long line is scrolled to the right. */}
-              <div className="w-max min-w-full">
-                {display.map((row) => renderRow(row, side))}
+              {/* Windowed rows over a fixed-height model: only the visible slice exists in the DOM.
+                  The probe keeps the horizontal scroll width at the pane's longest line. */}
+              <div
+                data-diff-virtual-total
+                className="relative"
+                style={{ height: offsets[display.length] || 0, minWidth: paneWidth(side) }}
+              >
+                <span
+                  ref={isLeft ? leftProbeRef : rightProbeRef}
+                  aria-hidden="true"
+                  className="invisible pointer-events-none absolute left-0 top-0 whitespace-pre"
+                  style={{ fontSize, lineHeight }}
+                >
+                  {isLeft ? longestLines.left : longestLines.right}
+                </span>
+                <div style={{ position: 'absolute', top: offsets[start], left: 0, right: 0 }}>
+                  {display.slice(start, end).map((row) => renderRow(row, side))}
+                </div>
               </div>
             </div>
           )}
@@ -1294,6 +1368,38 @@ function DiffViewport({
       style={{ top: `${viewport.top * 100}%`, height: `${viewport.height * 100}%` }}
     />
   )
+}
+
+/**
+ * Measure the widest rendered line once per font/pane change. The probe sits inside the pane, so it inherits
+ * the same mono font, tab stops and font size as the rows; 64px covers the pinned line-number column and cell padding.
+ */
+function useProbeWidth(
+  text: string,
+  deps: readonly unknown[],
+): [RefObject<HTMLSpanElement | null>, number | null] {
+  const ref = useRef<HTMLSpanElement | null>(null)
+  const [width, setWidth] = useState<number | null>(null)
+  useLayoutEffect(() => {
+    let alive = true
+    const measure = () => {
+      if (!alive) return
+      const el = ref.current
+      if (!el) {
+        setWidth(null)
+        return
+      }
+      const measured = el.getBoundingClientRect().width
+      if (el.isConnected) setWidth(measured > 0 ? Math.ceil(measured + 64) : null)
+    }
+    measure()
+    // A bundled mono font can finish loading after first paint; re-measure once it does.
+    if (typeof document !== 'undefined' && document.fonts && document.fonts.status !== 'loaded') {
+      void document.fonts.ready.then(measure)
+    }
+    return () => { alive = false }
+  }, [text, ...deps])
+  return [ref, width]
 }
 
 function LineNo({ no, tone }: { no: number | null; tone: Tone }) {

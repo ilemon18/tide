@@ -1,9 +1,10 @@
 import { Compartment, Facet, type EditorState, type Extension } from '@codemirror/state'
 import { syntaxTree } from '@codemirror/language'
-import { NodeProp, type SyntaxNode } from '@lezer/common'
+import { NodeProp, type SyntaxNode, type Tree } from '@lezer/common'
 import { Decoration, EditorView, ViewPlugin, type DecorationSet, type ViewUpdate } from '@codemirror/view'
 import { budget } from '../lib/memoryBudget'
 import type { DocTier } from './largeFile'
+import { coverageFor, priorityRanges, rangesCovered, type CoverageRange } from './viewportCoverage'
 
 type BracketMark = { from: number; to: number; depth: number }
 const OPEN = new Set(['(', '[', '{'])
@@ -48,17 +49,46 @@ export function rainbowBracketMarks(state: EditorState, ranges: readonly { from:
   return result
 }
 
-function decorations(view: EditorView): DecorationSet {
-  return Decoration.set(rainbowBracketMarks(view.state, view.visibleRanges)
-    .map(mark => marks[mark.depth].range(mark.from, mark.to)), true)
+/** Extra covered positions beyond the drawn viewport: at most one drawn viewport on each side. */
+const MAX_COVERAGE_PAD = 20_000
+
+function build(view: EditorView): { decorations: DecorationSet; covered: CoverageRange | null; tree: Tree | null } {
+  const pad = Math.max(1, Math.min(MAX_COVERAGE_PAD, view.viewport.to - view.viewport.from))
+  const covered = coverageFor(view.visibleRanges, pad, view.state.doc.length)
+  // Budget-limited: visible ranges are scanned before the look-ahead margins so marks on screen never lose.
+  const ranges = priorityRanges(covered, view.visibleRanges)
+  return {
+    decorations: Decoration.set(
+      rainbowBracketMarks(view.state, ranges).map(mark => marks[mark.depth].range(mark.from, mark.to)),
+      true,
+    ),
+    covered,
+    tree: syntaxTree(view.state),
+  }
 }
 
 const plugin = ViewPlugin.fromClass(class {
   decorations: DecorationSet
-  constructor(view: EditorView) { this.decorations = decorations(view) }
+  private covered: CoverageRange | null = null
+  private tree: Tree | null = null
+
+  constructor(view: EditorView) {
+    this.decorations = Decoration.none
+    this.sync(view)
+  }
+
+  private sync(view: EditorView) {
+    const next = build(view)
+    this.decorations = next.decorations
+    this.covered = next.covered
+    this.tree = next.tree
+  }
+
   update(update: ViewUpdate) {
-    if (update.docChanged || update.viewportChanged || syntaxTree(update.startState) !== syntaxTree(update.state)) {
-      this.decorations = decorations(update.view)
+    // A small scroll inside the covered look-ahead keeps the previous marks: no tree walk per frame.
+    const tree = syntaxTree(update.state)
+    if (update.docChanged || tree !== this.tree || !rangesCovered(this.covered, update.view.visibleRanges)) {
+      this.sync(update.view)
     }
   }
 }, { decorations: value => value.decorations })

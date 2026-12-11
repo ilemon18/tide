@@ -1,0 +1,96 @@
+import { expect, it } from 'vitest'
+import {
+  buildRowOffsets,
+  diffLineHeight,
+  firstChangeTop,
+  fixedRowOffsets,
+  offsetIndex,
+  sliceForViewport,
+  textDisplayColumns,
+  type RowShape,
+} from './virtualRows'
+
+const lineHeight = diffLineHeight(14, 1.55)
+
+it('builds exact fractional line offsets and fixed chrome rows', () => {
+  expect(lineHeight).toBeCloseTo(21.7)
+  const offsets = buildRowOffsets([
+    { kind: 'line' },
+    { kind: 'gap' },
+    { kind: 'fold' },
+    { kind: 'line' },
+  ], lineHeight)
+  expect(offsets.length).toBe(5)
+  expect(offsets[0]).toBe(0)
+  expect(offsets[1]).toBeCloseTo(21.7)
+  expect(offsets[2]).toBeCloseTo(45.7)
+  expect(offsets[3]).toBeCloseTo(69.7)
+  expect(offsets[4]).toBeCloseTo(91.4)
+})
+
+it('slices a viewport with overscan and clamps at the ends', () => {
+  const offsets = [0, 20, 40, 60, 80, 100, 120]
+  expect(sliceForViewport(offsets, 50, 30, 1)).toEqual({ start: 2, end: 5 })
+  expect(sliceForViewport(offsets, 0, 0, 1)).toEqual({ start: 0, end: 1 })
+  expect(sliceForViewport(offsets, 200, 50, 2)).toEqual({ start: 4, end: 6 })
+  expect(sliceForViewport([0], 0, 100, 3)).toEqual({ start: 0, end: 0 })
+})
+
+it('finds the first offset at or after a position', () => {
+  expect(offsetIndex([0, 20, 40, 60], 0)).toBe(0)
+  expect(offsetIndex([0, 20, 40, 60], 20)).toBe(1)
+  expect(offsetIndex([0, 20, 40, 60], 55)).toBe(3)
+  expect(offsetIndex([0, 20, 40, 60], 99)).toBe(3)
+})
+
+it('anchors three real code rows above the first change, skipping chrome rows', () => {
+  const rows: RowShape[] = [
+    { kind: 'fold' },
+    ...Array.from({ length: 20 }, () => ({ kind: 'line' as const })),
+    { kind: 'line', changed: true },
+    { kind: 'line', changed: true },
+    { kind: 'line' },
+    { kind: 'line' },
+  ]
+  const offsets = buildRowOffsets(rows, lineHeight)
+  // fold 24px + 17 context lines above the third row back from the change.
+  expect(firstChangeTop(rows, offsets)).toBeCloseTo(24 + 17 * lineHeight)
+  expect(firstChangeTop(rows, offsets, 0)).toBeCloseTo(24 + 20 * lineHeight)
+  expect(firstChangeTop(rows, offsets, 99)).toBe(0)
+})
+
+it('does not count a skipped-run marker as a context row', () => {
+  const rows: RowShape[] = [
+    { kind: 'line' },
+    { kind: 'line' },
+    { kind: 'line' },
+    { kind: 'line' },
+    { kind: 'gap' },
+    { kind: 'line' },
+    { kind: 'line' },
+    { kind: 'line' },
+    { kind: 'line', changed: true },
+  ]
+  const offsets = buildRowOffsets(rows, lineHeight)
+  expect(firstChangeTop(rows, offsets)).toBeCloseTo(4 * lineHeight + 24)
+})
+
+it('returns null when nothing changed and 0 when there are fewer than three context rows', () => {
+  const plain: RowShape[] = [{ kind: 'line' }, { kind: 'line' }]
+  expect(firstChangeTop(plain, buildRowOffsets(plain, lineHeight))).toBeNull()
+  const short: RowShape[] = [{ kind: 'line' }, { kind: 'line', changed: true }]
+  expect(firstChangeTop(short, buildRowOffsets(short, lineHeight))).toBe(0)
+})
+
+it('estimates display columns for tabs, CJK and emoji', () => {
+  expect(textDisplayColumns('abc', 4)).toBe(3)
+  expect(textDisplayColumns('a\tb', 4)).toBe(5)
+  expect(textDisplayColumns('字', 4)).toBe(2)
+  expect(textDisplayColumns('😀', 4)).toBe(2)
+})
+
+it('builds offsets for uniform rows with optional top padding', () => {
+  expect(fixedRowOffsets(3, 22)).toEqual([0, 22, 44, 66])
+  expect(fixedRowOffsets(2, 24, 4)).toEqual([4, 28, 52])
+  expect(fixedRowOffsets(0, 22)).toEqual([0])
+})

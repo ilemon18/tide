@@ -14,8 +14,16 @@ import { signals } from '../editor/signals'
 import { Icon } from './Icon'
 import { SymbolGlyph } from './SymbolGlyph'
 import { useT } from '../i18n'
+import { fixedRowOffsets, sliceForViewport } from './virtualRows'
+import { useRafViewport } from './useRafViewport'
 
 const EMPTY: OutlineResult = { symbols: [], supported: true, truncated: false }
+
+/** Fixed row height and the scroller's top/bottom padding; the virtual model must match the DOM exactly. */
+const STRUCTURE_ROW_HEIGHT = 24
+const STRUCTURE_PAD = 4
+const STRUCTURE_WINDOW_MIN = 120
+const STRUCTURE_OVERSCAN = 12
 
 /** Per-file symbol tree for the active editor. Mounted only while the Structure view is selected. */
 export function StructurePanel() {
@@ -111,11 +119,43 @@ export function StructurePanel() {
   // Moving the caret in the editor hands the highlight back to the symbol under it; keyboard navigation
   // (ArrowUp/Down) only changes `selected`, so it stays until Enter actually moves the caret.
   useEffect(() => setSelected(null), [cursorLine])
-  useEffect(() => {
-    if (!selected) return
-    treeRef.current?.querySelector('[aria-selected="true"]')?.scrollIntoView?.({ block: 'nearest' })
-  }, [selected])
   const highlighted = selected ?? activeRowId
+
+  const rowOffsets = useMemo(
+    () => fixedRowOffsets(rows.length, STRUCTURE_ROW_HEIGHT, STRUCTURE_PAD),
+    [rows.length],
+  )
+  const { viewport, setTop } = useRafViewport(treeRef, [rows, filtering])
+  const windowed = rows.length > STRUCTURE_WINDOW_MIN
+  const { start, end } = windowed
+    ? sliceForViewport(rowOffsets, viewport.top, viewport.height, STRUCTURE_OVERSCAN)
+    : { start: 0, end: rows.length }
+
+  // The selection effect reads the live viewport through a ref so ordinary scrolling never pulls the list
+  // back to the highlighted row; only a new selection / row layout (or the first measured height) scrolls.
+  const viewportRef = useRef(viewport)
+  viewportRef.current = viewport
+  const viewportReady = viewport.height > 0
+  useEffect(() => {
+    if (!highlighted) return
+    const index = rows.findIndex((row) => row.symbol.id === highlighted)
+    if (index < 0) return
+    const el = treeRef.current
+    if (!el) return
+    const { top: viewTop, height } = viewportRef.current
+    const viewHeight = height || el.clientHeight
+    if (!viewHeight) return
+    const top = STRUCTURE_PAD + index * STRUCTURE_ROW_HEIGHT
+    const bottom = top + STRUCTURE_ROW_HEIGHT
+    if (top < viewTop || bottom > viewTop + viewHeight) {
+      const max = Math.max(0, rows.length * STRUCTURE_ROW_HEIGHT + STRUCTURE_PAD * 2 - viewHeight)
+      const next = Math.max(0, Math.min(max, top - Math.max(0, (viewHeight - STRUCTURE_ROW_HEIGHT) / 2)))
+      el.scrollTop = next
+      setTop(next)
+      return
+    }
+    el.querySelector('[aria-selected="true"]')?.scrollIntoView?.({ block: 'nearest' })
+  }, [highlighted, rows, setTop, viewportReady])
 
   const toggle = useCallback((path: string) => {
     setCollapsedPaths((current) => {
@@ -240,21 +280,37 @@ export function StructurePanel() {
           aria-label={t('sidebar.structure')}
           tabIndex={0}
           onKeyDown={onKeyDown}
-          className="sidebar-scroll min-h-0 flex-1 overflow-y-auto py-1 outline-none"
+          className="sidebar-scroll min-h-0 flex-1 overflow-y-auto outline-none"
         >
-          {rows.map((row) => (
-            <OutlineRow
-              key={row.symbol.id}
-              row={row}
-              highlighted={row.symbol.id === highlighted}
-              collapsed={!filtering && collapsedPaths.has(row.path)}
-              filtering={filtering}
-              onChoose={choose}
-              onToggle={toggle}
-              expandLabel={t('structure.expand')}
-              collapseLabel={t('structure.collapse')}
-            />
-          ))}
+          <div
+            style={{
+              height: rows.length * STRUCTURE_ROW_HEIGHT + STRUCTURE_PAD * 2,
+              position: 'relative',
+            }}
+          >
+            <div
+              style={{
+                position: 'absolute',
+                top: STRUCTURE_PAD + start * STRUCTURE_ROW_HEIGHT,
+                left: 0,
+                right: 0,
+              }}
+            >
+              {rows.slice(start, end).map((row) => (
+                <OutlineRow
+                  key={row.symbol.id}
+                  row={row}
+                  highlighted={row.symbol.id === highlighted}
+                  collapsed={!filtering && collapsedPaths.has(row.path)}
+                  filtering={filtering}
+                  onChoose={choose}
+                  onToggle={toggle}
+                  expandLabel={t('structure.expand')}
+                  collapseLabel={t('structure.collapse')}
+                />
+              ))}
+            </div>
+          </div>
         </div>
       )}
     </div>
@@ -286,13 +342,14 @@ const OutlineRow = memo(function OutlineRow({
   return (
     <div
       role="treeitem"
+      data-outline-row
       aria-selected={highlighted}
       aria-expanded={!filtering && row.symbol.children.length > 0 ? !collapsed : undefined}
       onClick={() => onChoose(row)}
-      className={`flex h-6 cursor-pointer items-center gap-1 pr-2 text-xs ${
+      className={`flex cursor-pointer items-center gap-1 pr-2 text-xs ${
         highlighted ? 'bg-row-selected text-fg' : 'text-fg/85 hover:bg-hover'
       }`}
-      style={{ paddingLeft: 6 + row.depth * 12 }}
+      style={{ height: STRUCTURE_ROW_HEIGHT, paddingLeft: 6 + row.depth * 12 }}
     >
       {!filtering && row.symbol.children.length > 0 ? (
         <button

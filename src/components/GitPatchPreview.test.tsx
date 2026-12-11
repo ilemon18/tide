@@ -9,13 +9,35 @@ vi.mock('../store/tabs', () => ({ useTabs: { getState: () => ({ openGitGraph: vi
 vi.mock('../store/settings', () => ({ useSettings: (select: (state: unknown) => unknown) => select({ fontSize: 13 }) }))
 import { GitPatchPreview } from './GitPatchPreview'
 import { GitBlameView } from './GitBlameView'
-beforeEach(() => { vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} }); api.gitCancelRead.mockResolvedValue(undefined) })
+let frames: Map<number, FrameRequestCallback> = new Map()
+beforeEach(() => {
+  vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} })
+  frames = new Map()
+  let id = 0
+  vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) => {
+    frames.set(++id, callback)
+    return id
+  })
+  vi.stubGlobal('cancelAnimationFrame', (frame: number) => { frames.delete(frame) })
+  api.gitCancelRead.mockResolvedValue(undefined)
+})
+
+function paint() {
+  act(() => {
+    for (const id of [...frames.keys()]) {
+      const callback = frames.get(id)
+      frames.delete(id)
+      callback?.(0)
+    }
+  })
+}
 afterEach(() => { cleanup(); vi.unstubAllGlobals() })
 it('survives batched rapid diff scrolling after each event has been released', () => {
   const patch = '@@ -0,0 +1,1000 @@\n' + Array.from({ length: 1000 }, (_, index) => `+line-${index + 1}\n`).join('')
   const view = render(<GitPatchPreview patch={patch} />)
   const scroll = view.container.firstElementChild!
   act(() => { fireEvent.scroll(scroll, { target: { scrollTop: 4400 } }); fireEvent.scroll(scroll, { target: { scrollTop: 8800 } }) })
+  paint()
   expect(screen.getByText('line-400')).toBeTruthy()
   expect(screen.queryByText('line-1')).toBeNull()
 })
@@ -25,6 +47,7 @@ it('survives batched rapid blame scrolling and keeps the viewport bounded', asyn
   await screen.findByText('line-1')
   const scroll = view.container.firstElementChild!.firstElementChild!
   act(() => { fireEvent.scroll(scroll, { target: { scrollTop: 4800 } }); fireEvent.scroll(scroll, { target: { scrollTop: 9600 } }) })
+  paint()
   expect(screen.getByText('line-401')).toBeTruthy()
   expect(screen.queryByText('line-1')).toBeNull()
 })

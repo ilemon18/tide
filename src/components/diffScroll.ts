@@ -8,36 +8,6 @@ const FOLLOWER_GESTURES = ['pointerdown', 'mousedown', 'wheel', 'touchstart', 'k
 /** Code rows kept above the first change when a diff opens; fixed so the terminal height cannot shift it */
 export const FIRST_CHANGE_CONTEXT_ROWS = 3
 
-/**
- * Offset of the first changed row inside the pane's scrollable content, minus the context rows.
- *
- * Walk back over real code rows and measure the third one. The first changed row's own height cannot stand
- * in for the rows above it: fold bars and skipped-run markers are a different height, and the editor pane
- * may use a slightly different line box. Measured against the content wrapper instead of `scrollTop` so the
- * answer cannot be skewed by a clamped write or by the browser adjusting the scroll position after a content
- * swap. Returns null while the rows are not rendered yet (loading, binary, unchanged patch).
- */
-export function firstChangeOffset(pane: HTMLElement, contextRows = FIRST_CHANGE_CONTEXT_ROWS): number | null {
-  const target = pane.querySelector<HTMLElement>('[data-diff-change="1"]')
-  if (!target) return null
-  const content = pane.firstElementChild
-  if (!content) return 0
-  let anchor: HTMLElement = target
-  let remaining = contextRows
-  let previous = target.previousElementSibling as HTMLElement | null
-  while (previous && remaining > 0) {
-    const kind = previous.getAttribute('data-diff-row')
-    // Fold controls and skipped-run markers are not source lines: do not count them as context.
-    if (kind !== 'gap' && kind !== 'fold') {
-      anchor = previous
-      remaining -= 1
-    }
-    previous = previous.previousElementSibling as HTMLElement | null
-  }
-  if (remaining > 0) return 0
-  return Math.max(0, anchor.getBoundingClientRect().top - content.getBoundingClientRect().top)
-}
-
 export type DiffScrollOptions = {
   /** Called for real pane input after the other pane was written; programmatic echoes never call it. */
   onInput?: (side: Side) => void
@@ -51,6 +21,8 @@ export type DiffScroll = {
   /** A pane that mounted after the other side stops following on the next real user gesture. */
   releaseFollow(side: Side): void
   jumpTo(top: number): void
+  /** Re-read scrollable extents after a windowed list changes its rendered content height. */
+  refreshMetrics(): void
   reset(): void
   flush(): void
   cancel(): void
@@ -63,8 +35,9 @@ export type DiffScroll = {
  * The module owns one passive native `scroll` listener per element, so a pane that mounts later (the
  * CodeMirror `.cm-scroller` only exists after a language chunk loads) joins without React wiring. Input is
  * mirrored synchronously inside the event: a frame delay made fast trackpad scrolling look unsynchronized.
- * Before every programmatic write the target is marked with the position it actually settled on (the browser
- * may clamp it), so the echo it emits is dropped instead of being mirrored back.
+ * Before every programmatic write the target is marked with the position it settled on — measured when the
+ * request can reach a cached scroll edge, otherwise the exact requested value — so the echo it emits is
+ * dropped instead of being mirrored back.
  *
  * A late pane can also emit a layout scroll of its own (CodeMirror's first measure anchors its scroller).
  * While it is a follower that movement is corrected back to the leader and cannot move the open anchor; a
@@ -84,9 +57,36 @@ export function createDiffScroll(options: DiffScrollOptions = {}): DiffScroll {
   const followerCleanup = new WeakMap<HTMLElement, () => void>()
   /** Side of the latest real input; flush() re-applies it before callers capture progress or relayout. */
   let lastSource: Side | null = null
+  /** Scrollable extents, read on mount / resize / content refresh instead of after every programmatic write. */
+  const metrics = new WeakMap<HTMLElement, { topMax: number; leftMax: number }>()
+  const observers = new WeakMap<HTMLElement, ResizeObserver>()
 
   const read = (el: HTMLElement): Position => ({ scrollTop: el.scrollTop, scrollLeft: el.scrollLeft })
   const other = (side: Side): Side => (side === 'left' ? 'right' : 'left')
+
+  const refreshMetricsFor = (el: HTMLElement) => {
+    const topMax = el.scrollHeight - el.clientHeight
+    const leftMax = el.scrollWidth - el.clientWidth
+    if (Number.isFinite(topMax) && Number.isFinite(leftMax)) {
+      metrics.set(el, { topMax: Math.max(0, topMax), leftMax: Math.max(0, leftMax) })
+    } else {
+      metrics.delete(el)
+    }
+  }
+
+  const watchMetrics = (el: HTMLElement) => {
+    refreshMetricsFor(el)
+    if (observers.has(el) || typeof ResizeObserver === 'undefined') return
+    const observer = new ResizeObserver(() => refreshMetricsFor(el))
+    observer.observe(el)
+    observers.set(el, observer)
+  }
+
+  const forgetMetrics = (el: HTMLElement) => {
+    observers.get(el)?.disconnect()
+    observers.delete(el)
+    metrics.delete(el)
+  }
 
   const releaseFollower = (el: HTMLElement) => {
     if (!followers.has(el)) return
@@ -123,8 +123,14 @@ export function createDiffScroll(options: DiffScrollOptions = {}): DiffScroll {
       if (el[axis] !== value) el[axis] = value
     }
     requested.set(el, asked)
-    // Read back: a shorter or narrower pane clamps the request, and its echo reports that clamped value.
-    const landed = read(el)
+    // Read back only when the request can reach the cached edge: a shorter or narrower pane clamps it and
+    // its echo must report the clamped value. Inside the extents the requested value is exact, so the
+    // common scroll frame does not force a layout read.
+    const known = metrics.get(el)
+    const bounded = Boolean(known && asked.scrollTop <= known.topMax && asked.scrollLeft <= known.leftMax)
+    // Stale extents self-heal here: one read measures the new content, later writes take the fast path again.
+    if (!bounded) refreshMetricsFor(el)
+    const landed = bounded ? { ...asked } : read(el)
     suppressed.set(el, landed)
     observed.set(el, landed)
   }
@@ -196,6 +202,7 @@ export function createDiffScroll(options: DiffScrollOptions = {}): DiffScroll {
       const listener = listeners.get(previous)
       if (listener) previous.removeEventListener('scroll', listener)
       listeners.delete(previous)
+      forgetMetrics(previous)
     }
     panes[side] = null
     if (!el) return
@@ -204,6 +211,7 @@ export function createDiffScroll(options: DiffScrollOptions = {}): DiffScroll {
     listeners.set(el, listener)
     el.addEventListener('scroll', listener, { passive: true })
     observed.set(el, read(el))
+    watchMetrics(el)
     // A pane that mounts after the other already scrolled joins at the current offset. Asking for a follower
     // additionally protects the open anchor from the pane's own first layout scroll.
     const leader = panes[other(side)]
@@ -228,6 +236,12 @@ export function createDiffScroll(options: DiffScrollOptions = {}): DiffScroll {
       for (const side of SIDES) {
         const pane = panes[side]
         if (pane) write(pane, { scrollTop: top })
+      }
+    },
+    refreshMetrics() {
+      for (const side of SIDES) {
+        const pane = panes[side]
+        if (pane) refreshMetricsFor(pane)
       }
     },
     reset: cancel,

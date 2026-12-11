@@ -8,6 +8,7 @@ import {
 } from '@codemirror/view'
 import { signals } from './signals'
 import { jumpToImport } from './importJump'
+import { coverageFor, rangesCovered, type CoverageRange } from './viewportCoverage'
 import {
   baseRel,
   candidateRels,
@@ -74,19 +75,21 @@ export function supportsImportLinks(rel: string): boolean {
   return LINKABLE_EXT.has(rel.slice(dot + 1).toLowerCase())
 }
 
-/** Decorate only visible lines so big files never scan the whole document */
-function buildDecorations(view: EditorView): DecorationSet {
+/** Extra covered positions beyond the drawn viewport: at most one drawn viewport on each side. */
+const MAX_COVERAGE_PAD = 20_000
+
+/** Decorate only a viewport window so big files never scan the whole document. */
+function buildDecorations(view: EditorView, range: CoverageRange | null): DecorationSet {
+  if (!range) return Decoration.none
   const doc = view.state.doc
   const builder = new RangeSetBuilder<Decoration>()
-  for (const range of view.visibleRanges) {
-    const first = doc.lineAt(range.from).number
-    const last = doc.lineAt(range.to).number
-    for (let n = first; n <= last; n += 1) {
-      const line = doc.line(n)
-      if (line.length > MAX_SCAN_LINE) continue
-      for (const item of specRanges(line.text)) {
-        builder.add(line.from + item.from, line.from + item.to, linkMark)
-      }
+  const first = doc.lineAt(range.from).number
+  const last = doc.lineAt(range.to).number
+  for (let n = first; n <= last; n += 1) {
+    const line = doc.line(n)
+    if (line.length > MAX_SCAN_LINE) continue
+    for (const item of specRanges(line.text)) {
+      builder.add(line.from + item.from, line.from + item.to, linkMark)
     }
   }
   return builder.finish()
@@ -95,12 +98,23 @@ function buildDecorations(view: EditorView): DecorationSet {
 const decorationPlugin = ViewPlugin.fromClass(
   class {
     decorations: DecorationSet
+    private covered: CoverageRange | null = null
+
     constructor(view: EditorView) {
-      this.decorations = buildDecorations(view)
+      this.decorations = Decoration.none
+      this.sync(view)
     }
+
+    private sync(view: EditorView) {
+      const pad = Math.max(1, Math.min(MAX_COVERAGE_PAD, view.viewport.to - view.viewport.from))
+      this.covered = coverageFor(view.visibleRanges, pad, view.state.doc.length)
+      this.decorations = buildDecorations(view, this.covered)
+    }
+
     update(update: ViewUpdate) {
-      if (update.docChanged || update.viewportChanged) {
-        this.decorations = buildDecorations(update.view)
+      // Re-scan only when the document changed or scrolling left the covered look-ahead window.
+      if (update.docChanged || !rangesCovered(this.covered, update.view.visibleRanges)) {
+        this.sync(update.view)
       }
     }
   },

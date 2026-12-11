@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { createDiffScroll, firstChangeOffset } from './diffScroll'
+import { createDiffScroll } from './diffScroll'
 
 /** A scroll element that clamps like a real browser and delivers its own `scroll` event on demand. */
 function pane(maxTop = 2000, maxLeft = 1000) {
@@ -228,64 +228,10 @@ it('releases a late follower on a user gesture', () => {
   sync.destroy()
 })
 
-function measuredRow(kind: 'line' | 'gap' | 'fold', top: number, height: number, changed = false) {
-  let shift = 0
-  return {
-    previousElementSibling: null as unknown,
-    get scrollTop() { return shift },
-    set scrollTop(value: number) { shift = value },
-    getAttribute: (name: string) => (name === 'data-diff-row' ? kind : null),
-    getBoundingClientRect: () => ({ top: top - shift, height }),
-    changed,
-  }
-}
-
-function measuredPane(scrollTop: number, rows: ReturnType<typeof measuredRow>[]) {
-  let previous: unknown = null
-  rows.forEach((row) => {
-    row.previousElementSibling = previous
-    row.scrollTop = scrollTop
-    previous = row
-  })
-  const content = { getBoundingClientRect: () => ({ top: -scrollTop }) }
-  const target = rows.find((row) => row.changed) ?? null
-  return {
-    firstElementChild: content,
-    querySelector: (selector: string) =>
-      selector === '[data-diff-change="1"]' ? target : null,
-  } as unknown as HTMLElement
-}
-
-it('measures the first change against the scroll content, not the current scroll position', () => {
-  const rows = [
-    measuredRow('line', 360, 20),
-    measuredRow('line', 380, 20),
-    measuredRow('line', 400, 20),
-    measuredRow('line', 420, 20, true),
-  ]
-  expect(firstChangeOffset(measuredPane(0, rows))).toBe(360)
-  expect(firstChangeOffset(measuredPane(900, rows))).toBe(360)
-})
-
-it('skips fold and skipped-run markers when counting context rows', () => {
-  const rows = [
-    measuredRow('line', 324, 20),
-    measuredRow('gap', 344, 24),
-    measuredRow('line', 364, 20),
-    measuredRow('line', 384, 20),
-    measuredRow('line', 404, 20, true),
-  ]
-  expect(firstChangeOffset(measuredPane(0, rows))).toBe(324)
-})
-
-it('reports no offset while the pane has no changed row', () => {
-  expect(firstChangeOffset(measuredPane(0, [measuredRow('line', 0, 20)]))).toBeNull()
-})
-
-it('clamps to the top when fewer than three context rows exist', () => {
-  const rows = [
-    measuredRow('line', 0, 20),
-    measuredRow('line', 20, 20, true),
-  ]
-  expect(firstChangeOffset(measuredPane(0, rows))).toBe(0)
+it('refreshes scrollable extents for a windowed list without changing the scroll positions', () => {
+  const { left, right, move, sync } = setup()
+  move('left', 400)
+  sync.refreshMetrics()
+  expect(left.element.scrollTop).toBe(400)
+  expect(right.element.scrollTop).toBe(400)
 })

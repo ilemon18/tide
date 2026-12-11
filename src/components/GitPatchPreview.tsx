@@ -5,6 +5,8 @@ import { useT } from '../i18n'
 import { gitPreviewTooLarge } from '../lib/gitPreview'
 import { useSettings } from '../store/settings'
 import { FIRST_CHANGE_CONTEXT_ROWS } from './diffScroll'
+import { sliceForViewport } from './virtualRows'
+import { useRafViewport } from './useRafViewport'
 
 /** A single bounded diff model and a viewport of DOM rows; no CodeMirror state for history. */
 export function GitPatchPreview({ patch, split = false, onSelection, skipped = false, small = true, reveal }: {
@@ -12,13 +14,13 @@ export function GitPatchPreview({ patch, split = false, onSelection, skipped = f
   /** Bumped when an explicit open asks to land on the first change; ordinary refreshes keep the position. */
   reveal?: number
 }) {
-  const fontSize = useSettings(s => s.fontSize), rowHeight = Math.max(22, Math.ceil(fontSize * 1.6))
+  const fontSize = useSettings(s => s.fontSize) ?? 14, rowHeight = Math.max(22, Math.ceil(fontSize * 1.6))
   const t = useT(), limitKey = useSettings(s => `${s.gitDiffPreviewBytes}:${s.gitDiffPreviewLines}:${s.lightweightMode}`)
   const limited = useMemo(() => skipped || small && gitPreviewTooLarge(patch, budget.gitPreviewBytes(), budget.gitPreviewLines()), [patch, skipped, small, limitKey])
   const rows = useMemo(() => limited ? [] : patchRows(patch, budget.diffRows()), [patch, limited])
   const offsets = useMemo(() => { const offsets = [0]; for (const row of rows) offsets.push(offsets[offsets.length - 1] + (!split && row.changed && row.oldText !== null && row.newText !== null ? rowHeight * 2 : rowHeight)); return offsets }, [rows, split, rowHeight])
   const ref = useRef<HTMLDivElement>(null)
-  const [viewport, setViewport] = useState({ top: 0, height: 400 })
+  const { viewport, setTop } = useRafViewport(ref, [rows, rowHeight])
   const [selected, setSelected] = useState<Set<number>>(new Set())
   const anchor = useRef<number | null>(null)
   useEffect(() => { setSelected(new Set()); anchor.current = null; onSelection?.([]) }, [patch, onSelection])
@@ -41,22 +43,15 @@ export function GitPatchPreview({ patch, split = false, onSelection, skipped = f
     if (remaining > 0) contextTop = 0
     const top = Math.min(offsets[rows.length], contextTop)
     node.scrollTop = Math.max(0, Math.min(top, offsets[rows.length] - node.clientHeight))
-    setViewport(current => (current.top === node.scrollTop ? current : { ...current, top: node.scrollTop }))
-  }, [reveal, rows, offsets])
-  useEffect(() => {
-    const node = ref.current; if (!node) return
-    const observe = new ResizeObserver(() => setViewport(current => ({ ...current, height: node.clientHeight })))
-    observe.observe(node); return () => observe.disconnect()
-  }, [])
+    setTop(node.scrollTop)
+  }, [reveal, rows, offsets, setTop])
   const choose = (index: number, gesture: { ctrlKey: boolean; metaKey: boolean; shiftKey: boolean }) => {
     if (!onSelection) return
     const next = selectDiffRows(selected, anchor.current, index, gesture, row => Boolean(rows[row]?.changed))
     anchor.current = next.anchor; setSelected(next.selected)
     onSelection([...next.selected].sort((a, b) => a - b).map(index => ({ oldLine: rows[index].oldLine, newLine: rows[index].newLine })))
   }
-  const at = (y: number) => { let lo = 0, hi = rows.length; while (lo < hi) { const mid = (lo + hi) >>> 1; if (offsets[mid] < y) lo = mid + 1; else hi = mid } return lo }
-  const start = Math.max(0, at(viewport.top) - 12)
-  const end = Math.min(rows.length, at(viewport.top + viewport.height) + 12)
+  const { start, end } = sliceForViewport(offsets, viewport.top, viewport.height, 12)
   const cell = (index: number, side: 'old' | 'new') => {
     const row = rows[index]; const old = side === 'old'
     const text = old ? row.oldText : row.newText, line = old ? row.oldLine : row.newLine
@@ -68,7 +63,7 @@ export function GitPatchPreview({ patch, split = false, onSelection, skipped = f
     </div>
   }
   if (limited) return <div className="min-h-0 flex-1 p-4 text-xs text-muted">{t('diff.previewTooLarge')}</div>
-  return <div ref={ref} className="diff-selectable min-h-0 min-w-0 flex-1 overflow-auto font-mono" style={{ fontSize }} onScroll={event => { const top = event.currentTarget.scrollTop; setViewport(current => ({ ...current, top })) }}>
+  return <div ref={ref} className="diff-selectable min-h-0 min-w-0 flex-1 overflow-auto font-mono" style={{ fontSize }}>
     <div className="w-max min-w-full" style={{ height: offsets[rows.length], position: 'relative' }}>
       <div style={{ position: 'absolute', top: offsets[start], left: 0, right: 0 }}>
         {rows.slice(start, end).map((row, local) => { const index = start + local
