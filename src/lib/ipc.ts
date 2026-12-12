@@ -69,6 +69,8 @@ export type GitBranch = {
   kind: 'local' | 'remote'
   current: boolean
   upstream: string
+  ahead?: number
+  behind?: number
   /** Full object id; render with shortSha instead of storing an abbreviation. */
   sha: string
   /** Last commit time (unix seconds) */
@@ -133,7 +135,7 @@ export type GitHistoryAction = { action: 'checkout' | 'checkout-as' | 'return' |
 export type GitAction = { id: string; name: string; command: string }
 export type GitActions = { revision: string; actions: GitAction[] }
 export type GitResetReturnPreview = { branch: string; head: string; target: string; fingerprint: string }
-export type GitRepositoryRef = { name: string; kind: 'local' | 'remote'; sha: string; upstream: string }
+export type GitRepositoryRef = { name: string; kind: 'local' | 'remote'; sha: string; upstream: string; ahead?: number; behind?: number }
 export type GitTag = { name: string; sha: string; commit: string }
 export type GitTagSyncChange = { name: string; action: 'added' | 'updated' | 'removed' }
 export type GitTagSyncPreview = {
@@ -854,6 +856,7 @@ export const api = {
   gitClearStash: (root: string) => invoke<void>('git_stash_clear', { root }),
   gitForcePush: (root: string) => invoke<string>('git_force_push', { root }),
   gitFetchBranch: (root: string, target: GitBranchTarget) => invoke<string>('git_fetch_branch', { root, target }),
+  gitPullBranch: (root: string, target: GitBranchTarget) => invoke<string>('git_pull_branch', { root, target }),
   gitRenameBranch: (root: string, target: GitBranchTarget, name: string) => invoke<string>('git_rename_branch', { root, target, name }),
   gitDeleteBranch: (root: string, target: GitBranchTarget, deleteRemote: boolean, force: boolean) => invoke<GitBranchDeleteResult>('git_delete_branch', { root, target, deleteRemote, force }),
   gitIntegrateBranch: (root: string, target: GitBranchTarget, rebase: boolean, identity?: GitIdentity | null) => invoke<string>('git_integrate_branch', { root, target, rebase, identity }),

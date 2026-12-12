@@ -63,7 +63,10 @@ optional checkout. Status-bar checkout stays busy until Git status reports the n
 preserves the worktree; remote rename publishes/deletes atomically with old-ref lease and new-ref absence
 checks, then updates tracking. Local delete/force-delete reject the current branch; Git protects branches used
 by other worktrees. Optional remote deletion uses a lease and reports partial completion. Force push pins
-current HEAD and upstream OIDs and updates only that branch, without tags.
+current HEAD and upstream OIDs and updates only that branch, without tags. The branch-list context menu offers
+Pull for tracked local branches; it fetches the configured upstream, fast-forwards the current branch only when
+the worktree is clean, updates an unchecked local ref without switching branches, and refuses divergence or a
+branch checked out in another worktree.
 
 Merge/rebase preserve dirty buffers, serialize with index actions and refresh conflicts even on failure. Pull
 fetches first without blocking editor input, then checks dirty buffers and locks only worktree integration

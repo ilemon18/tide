@@ -22,7 +22,7 @@ vi.mock('../store/workspace', () => ({
 }))
 vi.mock('../store/settings', () => ({ useSettings: (select: (state: unknown) => unknown) => select(settings) }))
 vi.mock('../store/tabs', () => ({ useTabs: (select: (state: unknown) => unknown) => select(tabs) }))
-vi.mock('../store/git', () => ({ useGit: (select: (state: unknown) => unknown) => select({ statuses: {} }) }))
+vi.mock('../store/git', () => ({ useGit: (select: (state: unknown) => unknown) => select({ statuses: {}, revisions: {} }) }))
 vi.mock('../store/folderChain', () => ({
   useFolderChain: Object.assign(
     (select: (state: unknown) => unknown) => select(chains),

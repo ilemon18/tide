@@ -51,6 +51,7 @@ type GitStore = {
   clearStash: (root: string) => Promise<boolean>
   forcePush: (root: string) => Promise<boolean>
   fetchBranch: (root: string, target: GitBranchTarget) => Promise<boolean>
+  pullBranch: (root: string, target: GitBranchTarget) => Promise<boolean>
   renameBranch: (root: string, target: GitBranchTarget, name: string) => Promise<boolean>
   deleteBranch: (root: string, target: GitBranchTarget, deleteRemote: boolean, force: boolean) => Promise<boolean>
   integrateBranch: (root: string, target: GitBranchTarget, rebase: boolean) => Promise<boolean>
@@ -390,6 +391,7 @@ export const useGit = create<GitStore>((set, get) => ({
     return cleared
   },
   fetchBranch: (root, target) => branchMutation(root, 'fetch', () => api.gitFetchBranch(root, target)),
+  pullBranch: (root, target) => branchMutation(root, 'pull', () => api.gitPullBranch(root, target), true),
   renameBranch: (root, target, name) => branchMutation(root, 'rename-branch', () => api.gitRenameBranch(root, target, name)),
   deleteBranch: (root, target, deleteRemote, force) => branchMutation(root, 'delete-branch', async () => {
     const result = await api.gitDeleteBranch(root, target, deleteRemote, force)

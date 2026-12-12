@@ -46,7 +46,7 @@ vi.mock('../lib/ipc', () => ({
   api,
   errorText: (error: unknown) => String(error),
 }))
-vi.mock('./workspace', () => ({ useWorkspace: { getState: () => workspace } }))
+vi.mock('./workspace', () => ({ useWorkspace: { getState: () => workspace, subscribe: vi.fn(() => () => {}) } }))
 vi.mock('./tabs', () => ({
   useTabs: { getState: () => tabs },
   suspendFileSaves: tabs.suspend,

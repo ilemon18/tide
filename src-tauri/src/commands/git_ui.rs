@@ -14,6 +14,8 @@ pub struct RepositoryRef {
     kind: String,
     sha: String,
     upstream: String,
+    ahead: u32,
+    behind: u32,
 }
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -34,7 +36,7 @@ fn repository_refs(
         root,
         &strings(&[
             "for-each-ref",
-            "--format=%(refname)%00%(objectname)%00%(upstream:short)%00%(symref)",
+            "--format=%(refname)%00%(objectname)%00%(upstream:short)%00%(symref)%00%(upstream:track)",
             "refs/heads/",
             "refs/remotes/",
             "refs/tags/",
@@ -46,7 +48,7 @@ fn repository_refs(
     let mut tags = Sha256::new();
     for line in String::from_utf8_lossy(&bytes).lines() {
         let fields: Vec<_> = line.split('\0').collect();
-        if fields.len() != 4 || !fields[3].is_empty() {
+        if fields.len() != 5 || !fields[3].is_empty() {
             continue;
         }
         if fields[0].starts_with("refs/tags/") {
@@ -61,11 +63,14 @@ fn repository_refs(
         } else {
             continue;
         };
+        let (ahead, behind) = super::git_graph::tracking_counts(fields[4]);
         refs.push(RepositoryRef {
             name: name.into(),
             kind: kind.into(),
             sha: fields[1].into(),
             upstream: fields[2].into(),
+            ahead,
+            behind,
         });
         if refs.len() > limits().normal.refs {
             return Err(AppError::c("git.outputLimit"));
@@ -632,6 +637,115 @@ pub fn git_fetch_branch(
     let root = state.authorize(&root)?;
     fetch_branch(&root.to_string_lossy(), &target)
 }
+fn current_branch_if_attached(root: &str) -> AppResult<Option<String>> {
+    match current(root) {
+        Ok(branch) => Ok(Some(branch)),
+        Err(error) if error.code == "git.noCurrentBranch" => Ok(None),
+        Err(error) => Err(error),
+    }
+}
+fn branch_is_checked_out(root: &str, name: &str) -> AppResult<bool> {
+    let (ok, worktrees) = run_text_with_timeout(root, &["worktree", "list", "--porcelain", "-z"])?;
+    if !ok {
+        return Err(AppError::new(worktrees.trim().to_owned()));
+    }
+    let target = format!("branch refs/heads/{name}");
+    Ok(worktrees.split('\0').any(|field| field == target))
+}
+fn pull_selected_local_branch(root: &str, target: &BranchTarget) -> AppResult<String> {
+    if target.kind != "local" {
+        return Err(AppError::c("git.invalidBranch"));
+    }
+    super::git_config::load_project(root)?;
+    let local_ref = full_ref(root, target)?;
+    let remote_tracking_ref = upstream(root, &target.name)?;
+    let _ = remote_ref(root, &remote_tracking_ref)?;
+    let current_before = current_branch_if_attached(root)?;
+    let head_before = oid(root, "HEAD")?;
+    let local_before = oid(root, &local_ref)?;
+    let is_current = current_before.as_deref() == Some(target.name.as_str());
+
+    if !is_current && branch_is_checked_out(root, &target.name)? {
+        return Err(AppError::c("git.branchInUse"));
+    }
+    if read_status(Path::new(root))?.operation.is_some() {
+        return Err(AppError::c("git.operationInProgress"));
+    }
+
+    fetch_branch(root, target)?;
+    if current_branch_if_attached(root)? != current_before
+        || oid(root, "HEAD")? != head_before
+        || oid(root, &local_ref)? != local_before
+    {
+        return Err(AppError::c("git.graphChanged"));
+    }
+    let remote_tip = oid(root, &remote_tracking_ref)?;
+    if local_before == remote_tip {
+        return Ok("Already up to date.".into());
+    }
+
+    let (local_is_ancestor, _) = run_text_with_timeout(
+        root,
+        &["merge-base", "--is-ancestor", &local_before, &remote_tip],
+    )?;
+    if !local_is_ancestor {
+        let (remote_is_ancestor, _) = run_text_with_timeout(
+            root,
+            &["merge-base", "--is-ancestor", &remote_tip, &local_before],
+        )?;
+        return if remote_is_ancestor {
+            Ok("Already up to date.".into())
+        } else {
+            Err(AppError::c("git.pullNotFastForward"))
+        };
+    }
+
+    if is_current {
+        let status = read_status(Path::new(root))?;
+        if status.operation.is_some() {
+            return Err(AppError::c("git.operationInProgress"));
+        }
+        if !status.staged.is_empty()
+            || !status.changes.is_empty()
+            || !status.untracked.is_empty()
+            || !status.conflicts.is_empty()
+        {
+            return Err(AppError::c("git.pullDirty"));
+        }
+        if current_branch_if_attached(root)?.as_deref() != Some(target.name.as_str())
+            || oid(root, "HEAD")? != head_before
+            || oid(root, &local_ref)? != local_before
+        {
+            return Err(AppError::c("git.graphChanged"));
+        }
+        return run(
+            root,
+            vec![
+                "merge".into(),
+                "--ff-only".into(),
+                "--no-edit".into(),
+                remote_tracking_ref,
+            ],
+        );
+    }
+
+    if branch_is_checked_out(root, &target.name)? || oid(root, &local_ref)? != local_before {
+        return Err(AppError::c("git.graphChanged"));
+    }
+    run(
+        root,
+        vec!["update-ref".into(), local_ref, remote_tip, local_before],
+    )
+}
+#[tauri::command(async)]
+pub fn git_pull_branch(
+    state: State<'_, AppState>,
+    root: String,
+    target: BranchTarget,
+) -> AppResult<String> {
+    let root = state.authorize(&root)?;
+    pull_selected_local_branch(&root.to_string_lossy(), &target)
+}
 pub(super) fn rename_branch(root: &str, target: &BranchTarget, name: &str) -> AppResult<String> {
     let full = full_ref(root, target)?;
     validate_name(root, name)?;
@@ -852,6 +966,43 @@ pub fn git_integrate_branch(
 mod selection_tests {
     use super::super::git_test_repo::TestRepo;
     use super::*;
+
+    fn tracked_repo() -> (TestRepo, TestRepo) {
+        let remote = TestRepo::new();
+        remote.git(&["config", "core.bare", "true"]);
+        let local = TestRepo::new();
+        local.write("base", "base");
+        local.commit("base");
+        local.git(&["remote", "add", "origin", remote.root.join(".git").to_str().unwrap()]);
+        local.git(&["push", "-u", "origin", "main"]);
+        (local, remote)
+    }
+
+    fn peer_at_branch(remote: &TestRepo, branch: &str) -> TestRepo {
+        let peer = TestRepo::new();
+        peer.git(&["remote", "add", "origin", remote.root.join(".git").to_str().unwrap()]);
+        peer.git(&["fetch", "origin"]);
+        let remote_branch = format!("origin/{branch}");
+        if branch == "main" {
+            peer.git(&["reset", "--hard", &remote_branch]);
+        } else {
+            peer.git(&["switch", "--track", "-c", branch, &remote_branch]);
+        }
+        peer
+    }
+
+    fn publish_remote_commit(remote: &TestRepo, branch: &str, file: &str) -> (TestRepo, String) {
+        let peer = peer_at_branch(remote, branch);
+        peer.write(file, "remote update");
+        let sha = peer.commit("remote update");
+        peer.git(&["push", "origin", branch]);
+        (peer, sha)
+    }
+
+    fn local_target(name: &str) -> BranchTarget {
+        BranchTarget { name: name.into(), kind: "local".into() }
+    }
+
     #[test]
     fn push_pins_refs_sets_tracking_and_protects_remote_updates() {
         let local = TestRepo::new();
@@ -987,5 +1138,96 @@ mod selection_tests {
                 .completed,
             ["local:unmerged"]
         );
+    }
+
+    #[test]
+    fn branch_pull_fast_forwards_the_checked_out_branch() {
+        let (local, remote) = tracked_repo();
+        let (_peer, remote_tip) = publish_remote_commit(&remote, "main", "remote-only");
+
+        pull_selected_local_branch(local.path(), &local_target("main")).unwrap();
+
+        assert_eq!(oid(local.path(), "HEAD").unwrap(), remote_tip);
+        assert_eq!(local.git(&["show", "HEAD:remote-only"]).trim(), "remote update");
+    }
+
+    #[test]
+    fn branch_pull_updates_an_unchecked_out_branch_without_moving_head() {
+        let (local, remote) = tracked_repo();
+        local.git(&["switch", "-c", "feature"]);
+        local.write("feature", "local feature");
+        local.commit("feature base");
+        local.git(&["push", "-u", "origin", "feature"]);
+        local.git(&["switch", "main"]);
+        let head_before = oid(local.path(), "HEAD").unwrap();
+        let (_peer, remote_tip) = publish_remote_commit(&remote, "feature", "feature-remote");
+
+        pull_selected_local_branch(local.path(), &local_target("feature")).unwrap();
+
+        assert_eq!(current(local.path()).unwrap(), "main");
+        assert_eq!(oid(local.path(), "HEAD").unwrap(), head_before);
+        assert_eq!(oid(local.path(), "refs/heads/feature").unwrap(), remote_tip);
+    }
+
+    #[test]
+    fn branch_pull_fetches_but_refuses_dirty_current_worktree() {
+        let (local, remote) = tracked_repo();
+        let local_tip = oid(local.path(), "HEAD").unwrap();
+        let (_peer, remote_tip) = publish_remote_commit(&remote, "main", "remote-only");
+        local.write("base", "dirty");
+
+        let error = pull_selected_local_branch(local.path(), &local_target("main")).unwrap_err();
+
+        assert_eq!(error.code, "git.pullDirty");
+        assert_eq!(oid(local.path(), "refs/heads/main").unwrap(), local_tip);
+        assert_eq!(oid(local.path(), "refs/remotes/origin/main").unwrap(), remote_tip);
+    }
+
+    #[test]
+    fn branch_pull_refuses_divergence_without_moving_local_ref() {
+        let (local, remote) = tracked_repo();
+        local.write("local-only", "local update");
+        let local_tip = local.commit("local update");
+        let (_peer, remote_tip) = publish_remote_commit(&remote, "main", "remote-only");
+
+        let error = pull_selected_local_branch(local.path(), &local_target("main")).unwrap_err();
+
+        assert_eq!(error.code, "git.pullNotFastForward");
+        assert_eq!(oid(local.path(), "refs/heads/main").unwrap(), local_tip);
+        assert_eq!(oid(local.path(), "refs/remotes/origin/main").unwrap(), remote_tip);
+    }
+
+    #[test]
+    fn branch_pull_refuses_a_branch_checked_out_in_another_worktree() {
+        let (local, _remote) = tracked_repo();
+        local.git(&["switch", "-c", "feature"]);
+        local.write("feature", "feature");
+        local.commit("feature");
+        local.git(&["push", "-u", "origin", "feature"]);
+        local.git(&["switch", "main"]);
+        let worktree = local.root.with_file_name(format!(
+            "{}-other-worktree",
+            local.root.file_name().unwrap().to_string_lossy()
+        ));
+        local.git(&["worktree", "add", worktree.to_str().unwrap(), "feature"]);
+
+        let error = pull_selected_local_branch(local.path(), &local_target("feature")).unwrap_err();
+        local.git(&["worktree", "remove", "--force", worktree.to_str().unwrap()]);
+
+        assert_eq!(error.code, "git.branchInUse");
+    }
+
+    #[test]
+    fn repository_branch_rows_expose_upstream_ahead_and_behind_counts() {
+        let (local, remote) = tracked_repo();
+        local.write("local-only", "local update");
+        local.commit("local update");
+        let (_peer, _remote_tip) = publish_remote_commit(&remote, "main", "remote-only");
+        local.git(&["fetch", "origin"]);
+
+        let refs = repository_refs(local.path(), None).unwrap();
+        let main = refs.refs.iter().find(|reference| reference.kind == "local" && reference.name == "main").unwrap();
+
+        assert_eq!((main.ahead, main.behind), (1, 1));
     }
 }

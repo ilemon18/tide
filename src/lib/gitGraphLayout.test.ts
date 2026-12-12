@@ -1,32 +1,115 @@
 import { expect, it } from 'vitest'
-import { layoutGitGraph } from './gitGraphLayout'
+import {
+  graphColumnWidthForLanes,
+  graphEdgePath,
+  graphIncomingEdgePath,
+  graphLaneX,
+  graphNodeCenterY,
+  graphTransitionPath,
+  GRAPH_LANE_WIDTH,
+  layoutGitGraph,
+} from './gitGraphLayout'
 import type { GitGraphCommit } from './ipc'
-const commit = (sha: string, parents: string[]): GitGraphCommit => ({ sha, parents, author: '', email: '', subject: sha, time: 0 })
-it('keeps merge lanes connected and produces the same graph when date order reverses', () => {
-  const commits = [commit('merge', ['main', 'feature']), commit('main', ['base']), commit('feature', ['base']), commit('base', [])]
-  const descending = layoutGitGraph(commits, false, false)
-  expect(descending[0].edges).toHaveLength(2)
-  expect(descending[2].lane).toBe(1)
-  expect(descending[2].edges.some(edge => edge.to === 0)).toBe(true)
-  expect(layoutGitGraph([...commits].reverse(), true, false).reverse()).toEqual(descending)
+
+const commit = (sha: string, parents: string[]): GitGraphCommit => ({
+  sha,
+  parents,
+  author: '',
+  email: '',
+  subject: sha,
+  time: 0,
 })
-it('marks unresolved ancestry in filtered history without synthesizing commits', () => {
-  const rows = layoutGitGraph([commit('tip', ['hidden'])], false, true)
-  expect(rows).toHaveLength(1)
-  expect(rows[0].edges[0].dashed).toBe(true)
+
+it('keeps real merge parents on separate paths until their shared commit', () => {
+  const commits = [
+    commit('merge', ['main', 'feature']),
+    commit('main', ['base']),
+    commit('feature', ['base']),
+    commit('base', []),
+  ]
+  const rows = layoutGitGraph(commits, false, false, false, 'merge')
+
+  expect(rows.map(row => [row.commit.sha, row.lane])).toEqual([
+    ['merge', 0], ['main', 0], ['feature', 1], ['base', 0],
+  ])
+  expect(rows[0].edges.map(edge => [edge.from, edge.to, edge.colorLane])).toEqual([[0, 0, 0], [0, 1, 1]])
+  expect(rows[2].edges).toContainEqual({ from: 1, to: 1, colorLane: 1, dashed: false, fromNode: true })
+  expect(rows[3].incomingEdges).toContainEqual({ from: 1, to: 0, colorLane: 1, dashed: false, toNode: true })
+
+  const ascending = layoutGitGraph([...commits].reverse(), true, false, false, 'merge')
+  expect(new Map(ascending.map(row => [row.commit.sha, row.lane]))).toEqual(
+    new Map(rows.map(row => [row.commit.sha, row.lane])),
+  )
 })
-it('omits lines above new tips and below the root, retaining incoming root connections', () => {
-  const rows = layoutGitGraph([commit('tip', ['base']), commit('side', ['base']), commit('base', [])], false, false)
-  expect(rows[0].incoming).toBe(false)
-  expect(rows[1].incoming).toBe(false)
-  expect(rows[0].edges.every(edge => edge.fromNode)).toBe(true)
-  expect(rows[2].incoming).toBe(true)
-  expect(rows[2].edges).toHaveLength(0)
+
+it('compresses a released lane on its own row while preserving the surviving path color', () => {
+  const rows = layoutGitGraph(
+    [commit('tip', ['short', 'long']), commit('short', []), commit('long', ['root']), commit('root', [])],
+    false,
+    false,
+    false,
+    'tip',
+  )
+
+  expect(rows[1].edges).toContainEqual({ from: 1, to: 0, colorLane: 1, dashed: false })
+  expect(rows[2]).toMatchObject({ commit: { sha: 'long' }, lane: 0, colorLane: 1, incoming: true })
+  expect(rows[2].edges[0]).toMatchObject({ from: 0, to: 0, colorLane: 1, fromNode: true })
 })
-it('connects the working node to HEAD even when another branch has a newer tip', () => {
-  const rows = layoutGitGraph([commit('*', ['head']), commit('newer', ['base']), commit('head', ['base']), commit('base', [])], false, false)
-  expect(rows[0].lane).toBe(rows[2].lane)
-  expect(rows[2].incoming).toBe(true)
-  expect(rows[1].incoming).toBe(false)
-  expect(layoutGitGraph([commit('page', ['parent'])], false, false, true)[0].incoming).toBe(true)
+
+it('marks the first row as a continuation and leaves filtered ancestry dashed', () => {
+  const [row] = layoutGitGraph([commit('tip', ['missing'])], false, true, true)
+
+  expect(row).toMatchObject({ incoming: true, lane: 0, colorLane: 0 })
+  expect(row.edges).toContainEqual({ from: 0, to: 0, colorLane: 0, dashed: true, fromNode: true })
+})
+
+it('starts the working tree and checked-out baseline in lane zero', () => {
+  const rows = layoutGitGraph(
+    [commit('*', ['head']), commit('side', ['side-parent']), commit('head', ['base']), commit('base', [])],
+    false,
+    false,
+    false,
+    'head',
+  )
+
+  expect(rows[0]).toMatchObject({ commit: { sha: '*' }, lane: 0 })
+  expect(rows.find(row => row.commit.sha === 'head')).toMatchObject({ lane: 0, incoming: true })
+  expect(rows.find(row => row.commit.sha === 'side')).toMatchObject({ lane: 1 })
+})
+
+it('keeps a selected branch baseline left of the checked-out branch', () => {
+  const rows = layoutGitGraph(
+    [
+      commit('main-tip', ['main-base']),
+      commit('feature-tip', ['feature-base']),
+      commit('main-base', []),
+      commit('feature-base', []),
+    ],
+    false,
+    false,
+    false,
+    'feature-tip',
+  )
+
+  expect(rows.find(row => row.commit.sha === 'feature-tip')).toMatchObject({ lane: 0, colorLane: 0 })
+  expect(rows.find(row => row.commit.sha === 'main-tip')).toMatchObject({ lane: 1, colorLane: 1 })
+})
+
+it('uses a compact lane grid and one short curve for cross-lane transitions', () => {
+  expect(GRAPH_LANE_WIDTH).toBe(11)
+  expect(graphLaneX(0)).toBe(22)
+  expect(graphLaneX(1) - graphLaneX(0)).toBe(GRAPH_LANE_WIDTH)
+  expect(graphNodeCenterY(28)).toBe(14)
+  expect(graphColumnWidthForLanes(1)).toBe(76)
+  expect(graphColumnWidthForLanes(20)).toBe(251)
+  expect(graphColumnWidthForLanes(30)).toBe(361)
+
+  const edge = { from: 0, to: 2, colorLane: 2, dashed: false, fromNode: true }
+  expect(graphEdgePath(edge, 28)).toBe(
+    `M ${graphLaneX(0)} 14 C ${graphLaneX(0)} 19.32 ${graphLaneX(2)} 22.68 ${graphLaneX(2)} 28`,
+  )
+  expect(graphIncomingEdgePath({ ...edge, fromNode: undefined }, 28)).toBe(
+    `M ${graphLaneX(0)} 0 C ${graphLaneX(0)} 5.32 ${graphLaneX(2)} 8.68 ${graphLaneX(2)} 14`,
+  )
+  expect(graphTransitionPath(1, 1, 14, 28)).toBe(`M ${graphLaneX(1)} 14 L ${graphLaneX(1)} 28`)
 })

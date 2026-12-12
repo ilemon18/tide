@@ -63,7 +63,9 @@ vi.mock('@tauri-apps/api/window', () => ({
 }))
 vi.mock('../store/workspace', () => ({
   IS_PRIMARY_WINDOW: true,
-  useWorkspace: (select: (value: typeof state.workspace) => unknown) => select(state.workspace),
+  useWorkspace: Object.assign((select: (value: typeof state.workspace) => unknown) => select(state.workspace), {
+    subscribe: vi.fn(() => () => {}),
+  }),
 }))
 vi.mock('../store/tabs', () => ({
   useTabs: Object.assign(

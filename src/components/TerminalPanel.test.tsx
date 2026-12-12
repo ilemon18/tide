@@ -9,7 +9,13 @@ vi.mock('@tauri-apps/api/event', () => ({ listen: vi.fn() }))
 vi.mock('../lib/ipc', () => ({ api: { ptyClose: vi.fn().mockResolvedValue(undefined) }, errorText: String }))
 vi.mock('../lib/fileDragState', () => ({ lockTextSelection: () => { lock(); return unlock } }))
 vi.mock('../store/ui', () => ({ useUi: { getState: () => ({}) } }))
-vi.mock('../store/workspace', () => ({ activeRoot: () => null }))
+vi.mock('../store/workspace', () => ({
+  activeRoot: () => null,
+  useWorkspace: Object.assign((select: (state: { activeRootId: null }) => unknown) => select({ activeRootId: null }), {
+    getState: () => ({ activeRootId: null }),
+    subscribe: vi.fn(() => () => {}),
+  }),
+}))
 vi.mock('../store/settings', () => ({ useSettings: Object.assign(
   (select: (state: unknown) => unknown) => select({ panelVisible: true, agentEnabled: false }),
   { getState: () => ({ panelVisible: true, agentEnabled: false, shortcutOverrides: {} }) },

@@ -66,8 +66,11 @@ edits.
   Background page reloads keep rows and scroll.
 - StatusBar exposes branch switching, Pull, Fetch and Git Graph. Pull fetches then integrates the configured
   upstream using effective `pull.rebase` or the saved preference, and skips integration when not behind.
-  Branch payloads carry full object ids; display code abbreviates them, so graph navigation and history
-  actions never submit a short SHA.
+  The branch-list context menu has a separate Pull for tracked local branches: it fetches the upstream and
+  fast-forwards the selected branch only, refuses dirty checked-out worktrees and divergent histories, and
+  updates a non-current branch ref without switching. Branch payloads carry full object ids; display code
+  abbreviates them, so graph navigation and history actions never submit a short SHA. Both branch sources
+  include ahead/behind counts for their list and graph indicators.
 - The branch popover accepts search text verbatim (spellcheck, autocorrection and autocapitalization disabled),
   settles debounced input (120ms; IME composition never filters, navigates or closes; clearing and an
   exact-name Enter settle at once), memoizes rows so hover and arrow keys repaint only the highlight, and

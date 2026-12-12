@@ -1,4 +1,5 @@
 import type { MessageKey } from '../i18n'
+import { graphLanePaletteCssVars } from './graphPalette'
 
 export type ThemeId =
   | 'dark-modern'
@@ -1806,5 +1807,6 @@ export function cssVars(p: Palette): Record<string, string> {
     '--c-status-bar': p.ui.statusBar,
     '--c-tab': p.ui.tab,
     '--c-shadow': p.ui.shadow,
+    ...graphLanePaletteCssVars(p.ui.bg, p.dark),
   }
 }

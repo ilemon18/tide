@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import {
+  buildBranchContextItems,
   branchesForMenu,
   buildBranchSearchIndex,
   searchBranchIndex,
@@ -89,6 +90,34 @@ describe('branch menu data shaping', () => {
     expect(searchBranches(branches, 'feature')).toHaveLength(205)
     expect(searchBranches(branches, 'feature').slice(0, 200)).toHaveLength(200)
   })
+})
+
+it('offers a safe Pull for tracked local branches and blue Merge and Rebase items', () => {
+  const tracked = { ...branch('feature', 'local', 2), upstream: 'origin/feature' }
+  const pull = vi.fn()
+  const actions = Object.fromEntries(
+    ['checkout', 'checkoutAs', 'copy', 'viewCommit', 'pull', 'rename', 'merge', 'rebase', 'delete', 'forceDelete']
+      .map(name => [name, name === 'pull' ? pull : () => {}]),
+  ) as Parameters<typeof buildBranchContextItems>[4]
+  const items = buildBranchContextItems(tracked, false, false, {
+    checkout: 'Checkout', checkoutAs: 'Checkout as', copy: 'Copy', viewCommit: 'View commit',
+    pull: 'Pull', rename: 'Rename', merge: 'Merge', rebase: 'Rebase', delete: 'Delete', forceDelete: 'Force delete',
+  }, actions)
+
+  const pullItem = items.find(item => 'label' in item && item.label === 'Pull')
+  expect(pullItem).toMatchObject({ tone: 'info', disabled: false })
+  if (pullItem && pullItem.type !== 'separator') pullItem.onClick?.()
+  expect(pull).toHaveBeenCalledOnce()
+  expect(items.find(item => 'label' in item && item.label === 'Merge')).toMatchObject({ tone: 'info' })
+  expect(items.find(item => 'label' in item && item.label === 'Rebase')).toMatchObject({ tone: 'info' })
+  expect(buildBranchContextItems(branch('origin/feature', 'remote', 1), false, false, {
+    checkout: 'Checkout', checkoutAs: 'Checkout as', copy: 'Copy', viewCommit: 'View commit',
+    pull: 'Pull', rename: 'Rename', merge: 'Merge', rebase: 'Rebase', delete: 'Delete', forceDelete: 'Force delete',
+  }, actions).find(item => 'label' in item && item.label === 'Pull')).toMatchObject({ disabled: true })
+  expect(buildBranchContextItems(tracked, true, false, {
+    checkout: 'Checkout', checkoutAs: 'Checkout as', copy: 'Copy', viewCommit: 'View commit',
+    pull: 'Pull', rename: 'Rename', merge: 'Merge', rebase: 'Rebase', delete: 'Delete', forceDelete: 'Force delete',
+  }, actions).find(item => 'label' in item && item.label === 'Pull')).toMatchObject({ disabled: true })
 })
 
 it('source control branch picker only includes local branches', () => {

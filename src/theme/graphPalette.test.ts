@@ -1,0 +1,74 @@
+// @vitest-environment node
+import { expect, it, vi } from 'vitest'
+import { cssVars, palettes } from './palettes'
+import { graphLaneKeys, graphLanePaletteCssVars, graphLaneSeedColors } from './graphPalette'
+import { gitLaneColor, gitLaneForeground, gitLaneKeys, readGitLaneForegrounds } from '../lib/gitGraphColors'
+
+const expectedKeys = ['red', 'orange', 'yellow', 'green', 'cyan', 'blue', 'purple']
+
+function rgb(hex: string): [number, number, number] {
+  const value = hex.replace('#', '')
+  return [0, 2, 4].map(offset => parseInt(value.slice(offset, offset + 2), 16)) as [number, number, number]
+}
+
+function luminance(hex: string) {
+  const linear = (value: number) => {
+    const channel = value / 255
+    return channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4
+  }
+  const [red, green, blue] = rgb(hex).map(linear)
+  return red * 0.2126 + green * 0.7152 + blue * 0.0722
+}
+
+function contrast(first: number, second: number) {
+  return (Math.max(first, second) + 0.05) / (Math.min(first, second) + 0.05)
+}
+
+it('uses the seven rainbow hues in order and wraps by path color', () => {
+  expect(graphLaneKeys).toEqual(expectedKeys)
+  expect(gitLaneKeys).toEqual(expectedKeys)
+  expect(graphLaneSeedColors).toHaveLength(7)
+  expect(gitLaneKeys.map((_, lane) => gitLaneColor(lane))).toEqual(
+    expectedKeys.map(key => `var(--c-graph-${key})`),
+  )
+  expect(gitLaneColor(7)).toBe(gitLaneColor(0))
+  expect(gitLaneColor(8)).toBe(gitLaneColor(1))
+  expect(gitLaneColor(-1)).toBe(gitLaneColor(6))
+})
+
+it('keeps every graph color visible and branch label readable for all bundled themes', () => {
+  for (const palette of Object.values(palettes)) {
+    const variables = cssVars(palette)
+    for (const key of gitLaneKeys) {
+      const color = variables[`--c-graph-${key}`]
+      expect(color, `${palette.id}:${key}`).toMatch(/^#[0-9a-f]{6}$/i)
+      expect(contrast(luminance(palette.ui.bg), luminance(color)), `${palette.id}:${key}`).toBeGreaterThanOrEqual(3)
+      expect(contrast(luminance(gitLaneForeground(color)), luminance(color)), `${palette.id}:${key} badge text`).toBeGreaterThanOrEqual(4.5)
+    }
+  }
+})
+
+it('adapts to light, dark and mid-tone custom backgrounds without changing hue order', () => {
+  for (const [backgroundHex, dark] of [
+    ['#ffffff', false], ['#1f1f1f', true], ['#777777', false], ['#777777', true],
+  ] as const) {
+    const variables = graphLanePaletteCssVars(backgroundHex, dark)
+    for (const key of graphLaneKeys) {
+      expect(variables[`--c-graph-${key}`]).toMatch(/^#[0-9a-f]{6}$/i)
+      expect(contrast(luminance(backgroundHex), luminance(variables[`--c-graph-${key}`]))).toBeGreaterThanOrEqual(3)
+    }
+  }
+})
+
+it('reads the foreground for each of the seven active theme lanes', () => {
+  const colors = ['#a00000', '#a76600', '#887000', '#087e35', '#00727d', '#164bb1', '#8a2999']
+  vi.stubGlobal('document', { documentElement: {} })
+  vi.stubGlobal('getComputedStyle', () => ({
+    getPropertyValue: (property: string) => colors[gitLaneKeys.findIndex(key => property === `--c-graph-${key}`)] ?? '',
+  }))
+  try {
+    expect(readGitLaneForegrounds()).toEqual(colors.map(gitLaneForeground))
+  } finally {
+    vi.unstubAllGlobals()
+  }
+})

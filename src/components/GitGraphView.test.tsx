@@ -111,7 +111,8 @@ it('keeps the previous page visible with a loading state while graph filters rel
 
   finish(page(after, 'After'))
   await screen.findByText('After')
-  expect(screen.queryByText('Before')).toBeNull()
+  // The old page is replaced, while the selected commit's detail remains available.
+  expect(screen.getAllByRole('row').some(row => row.textContent?.includes('Before'))).toBe(false)
 })
 
 
@@ -187,7 +188,7 @@ it('shows row metadata and starts file and diff reads before the full commit det
   }))
   api.gitGraphFiles.mockResolvedValueOnce({ files: [{ path: file, status: 'M' }], hasMore: false })
 
-  fireEvent.click(rows[1])
+  fireEvent.click(rows.find(row => row.textContent?.includes('Selected from row'))!)
   await waitFor(() => expect(api.gitGraphDetail).toHaveBeenCalledWith('/repo', expect.any(String), selected))
   await waitFor(() => expect(api.gitGraphFiles).toHaveBeenCalledWith('/repo', expect.any(String), selected, parent, 0, expect.any(Number)))
   await waitFor(() => expect(api.gitGraphDiff).toHaveBeenCalledWith('/repo', expect.any(String), selected, parent, file))
@@ -226,16 +227,32 @@ it('locates the current branch commit and returns the graph to the top', async (
     snapshot: 'snapshot', offset: 0, hasMore: false, total: 2,
   })
   render(<GitGraphView root="/repo" />)
-  const rows = await screen.findAllByRole('row')
-  expect(screen.getByText('↑12').className).toContain('text-accent-fg')
-  expect(screen.getByText('↓23').className).toContain('text-accent-fg')
-  const scroller = rows[0].closest('.overflow-auto') as HTMLDivElement
+  const ahead = await screen.findByText('↑12')
+  expect(screen.getByText('↑12').className).toContain('text-success')
+  expect(screen.getByText('↓23').className).toContain('text-warning')
+  const scroller = ahead.closest('[role="row"]')?.closest('.overflow-auto') as HTMLDivElement
   scroller.scrollTo = ((options?: ScrollToOptions) => { scroller.scrollTop = options?.top ?? 0 }) as typeof scroller.scrollTo
   scroller.scrollTop = 84
   fireEvent.click(screen.getByRole('button', { name: 'git.graph.locateBranch' }))
   expect(scroller.scrollTop).toBe(28)
   fireEvent.click(screen.getByRole('button', { name: 'git.graph.backToTop' }))
   expect(scroller.scrollTop).toBe(0)
+})
+
+it('shows a detached HEAD badge and preserves local tracking counts on graph refs', async () => {
+  const head = 'c'.repeat(40)
+  api.gitGraphPage.mockResolvedValue({
+    commits: [{ sha: head, parents: [], subject: 'Detached', author: 'User', email: '', time: 1 }],
+    refs: [{ name: 'feature', sha: head, kind: 'local', ahead: 3, behind: 2 }],
+    branches: ['feature'], branch: '', head,
+    snapshot: 'snapshot', offset: 0, hasMore: false, total: 1,
+  })
+  render(<GitGraphView root="/repo" />)
+  expect(await screen.findByText('HEAD')).toBeTruthy()
+  expect(screen.getByText('↑3')).toBeTruthy()
+  expect(screen.getByText('↓2')).toBeTruthy()
+  expect(screen.getByText('↑3').className).toContain('text-success')
+  expect(screen.getByText('↓2').className).toContain('text-warning')
 })
 
 it('toggles tag decorations without reloading history and keeps column adjustments for reopening', async () => {
@@ -258,8 +275,8 @@ it('persists graph order, remote visibility and all/current scope as shared sett
   await waitFor(() => expect(api.gitGraphPage).toHaveBeenCalled())
   fireEvent.click(screen.getByRole('checkbox', { name: 'git.graph.remote' }))
   expect(patch).toHaveBeenCalledWith({ gitGraphRemote: false, gitGraphRemoteMode: 'none' })
-  fireEvent.click(screen.getByRole('button', { name: 'git.graph.date' }))
-  fireEvent.click(await screen.findByRole('button', { name: 'git.graph.oldest' }))
+  fireEvent.click(screen.getByRole('button', { name: 'git.graph.newest' }))
+  await waitFor(() => expect(screen.getAllByRole('columnheader').at(-1)?.getAttribute('aria-sort')).toBe('ascending'))
   expect(patch).toHaveBeenCalledWith({ gitGraphAscending: true })
   fireEvent.click(screen.getByRole('button', { name: 'git.graph.graph' }))
   fireEvent.click(await screen.findByRole('button', { name: 'git.graph.current' }))
@@ -272,8 +289,7 @@ it('jumps to a remote branch with remotes visible and keeps tags and order uncha
   await waitFor(() => expect(api.gitGraphPage).toHaveBeenCalled())
   fireEvent.click(screen.getByRole('checkbox', { name: 'git.graph.tags' }))
   fireEvent.click(screen.getByRole('checkbox', { name: 'git.graph.remote' }))
-  fireEvent.click(screen.getByRole('button', { name: 'git.graph.date' }))
-  fireEvent.click(await screen.findByRole('button', { name: 'git.graph.oldest' }))
+  fireEvent.click(screen.getByRole('button', { name: 'git.graph.newest' }))
   fireEvent.click(screen.getByRole('button', { name: 'git.graph.graph' }))
   fireEvent.click(await screen.findByRole('button', { name: 'git.graph.current' }))
 
@@ -288,8 +304,7 @@ it('jumps to a tag with tags visible and leaves the SHA out of search', async ()
   render(<GitGraphView root="/repo" />)
   await waitFor(() => expect(api.gitGraphPage).toHaveBeenCalled())
   fireEvent.click(screen.getByRole('checkbox', { name: 'git.graph.remote' }))
-  fireEvent.click(screen.getByRole('button', { name: 'git.graph.date' }))
-  fireEvent.click(await screen.findByRole('button', { name: 'git.graph.oldest' }))
+  fireEvent.click(screen.getByRole('button', { name: 'git.graph.newest' }))
   fireEvent.click(screen.getByRole('button', { name: 'git.graph.graph' }))
   fireEvent.click(await screen.findByRole('button', { name: 'git.graph.current' }))
   fireEvent.click(screen.getByRole('checkbox', { name: 'git.graph.tags' }))
@@ -310,24 +325,30 @@ it('keeps the HEAD location when the remote visibility filter reloads the graph'
     refs: [], branches: ['main'], branch: 'main', head, snapshot: 'snapshot', offset: 0, hasMore: false, total: 2,
   })
   render(<GitGraphView root="/repo" />)
-  await waitFor(() => expect(screen.getAllByRole('row')).toHaveLength(2))
-  const scroller = screen.getAllByRole('row')[0].closest('.overflow-auto') as HTMLDivElement
+  await waitFor(() => expect(screen.getAllByRole('row')).toHaveLength(3))
+  const scroller = screen.getAllByRole('row')[1].closest('.overflow-auto') as HTMLDivElement
+  scroller.scrollTo = ((options?: ScrollToOptions) => { scroller.scrollTop = options?.top ?? 0 }) as typeof scroller.scrollTo
   fireEvent.click(screen.getByRole('checkbox', { name: 'git.graph.remote' }))
   await waitFor(() => expect(api.gitGraphPage).toHaveBeenCalledTimes(2))
   await waitFor(() => expect(scroller.scrollTop).toBe(28))
-  expect(screen.getAllByRole('row')[1].getAttribute('aria-selected')).toBe('true')
+  expect(screen.getAllByRole('row').find(row => row.textContent?.includes('Current'))?.getAttribute('aria-selected')).toBe('true')
 })
 
-it('uses the reset toolbar action to return from detached HEAD and has no filter-row return button', async () => {
+it('keeps detached HEAD recovery in the tools menu and offers both reset toolbar actions', async () => {
   const head = 'a'.repeat(40)
   api.gitGraphPage.mockResolvedValue({ commits: [{ sha: head, parents: [], subject: 'Detached', author: 'User', email: '', time: 1 }], refs: [], branches: ['main'], branch: '', head, snapshot: 'snapshot', offset: 0, hasMore: false, total: 1 })
   api.gitReturnPreview.mockResolvedValue({ branch: 'main', head, target: head, fingerprint: 'fingerprint' })
   gitGraphNavigation.set('/repo', { scope: 'all', branch: '', returnBranch: 'main', remote: true, ascending: false, search: '', selected: head, offset: 0 })
   render(<GitGraphView root="/repo" />)
-  await screen.findByRole('row')
+  await screen.findByText('Detached')
   expect(screen.queryByRole('button', { name: 'git.graph.return' })).toBeNull()
   fireEvent.click(screen.getByRole('button', { name: 'git.graph.resetLabel' }))
+  expect(screen.getByRole('button', { name: 'git.undoLastCommit' })).toBeTruthy()
+  expect(screen.getByRole('button', { name: 'git.resetAll' })).toBeTruthy()
 
+  fireEvent.keyDown(document, { key: 'Escape' })
+  fireEvent.click(screen.getByRole('button', { name: 'git.graph.tools' }))
+  fireEvent.click(await screen.findByRole('button', { name: 'git.graph.resetPrimary' }))
   await waitFor(() => expect(api.gitResetReturn).toHaveBeenCalledWith('/repo', expect.objectContaining({ branch: 'main', head })))
   expect(api.gitReturnPreview).toHaveBeenCalledWith('/repo', 'main')
   expect(confirm).toHaveBeenCalledWith(expect.objectContaining({ title: 'git.graph.resetPrimary', danger: true }))
@@ -350,7 +371,7 @@ it('offers separate full-message and full-ID copies and keeps merge and branch a
   const sha = 'a'.repeat(40)
   api.gitGraphPage.mockResolvedValue({ commits: [{ sha, parents: [], subject: 'Commit', author: 'User', email: '', time: 0 }], refs: [], branches: ['main'], branch: 'main', head: sha, snapshot: 'snapshot', offset: 0, hasMore: false, total: null })
   render(<GitGraphView root="/repo" />)
-  const row = await screen.findByRole('row')
+  const row = (await screen.findByText('Commit')).closest('[role="row"]')!
   fireEvent.contextMenu(row)
   expect(screen.getByRole('button', { name: 'git.graph.merge' })).toBeTruthy()
   expect(screen.getByRole('button', { name: 'git.graph.branch' })).toBeTruthy()
@@ -381,7 +402,7 @@ it('copies full SHA and the eight-character Commit Id separately', async () => {
   const sha = 'a'.repeat(40)
   api.gitGraphPage.mockResolvedValue({ commits: [{ sha, parents: [], subject: 'Commit', author: 'User', email: '', time: 0 }], refs: [], branches: ['main'], branch: 'main', head: sha, snapshot: 'snapshot', offset: 0, hasMore: false, total: null })
   render(<GitGraphView root="/repo" />)
-  const row = await screen.findByRole('row')
+  const row = (await screen.findByText('Commit')).closest('[role="row"]')!
   fireEvent.contextMenu(row)
   fireEvent.click(screen.getByRole('button', { name: 'git.graph.copySha' }))
   expect(copy).toHaveBeenLastCalledWith(sha, 'git.graph.copySha')

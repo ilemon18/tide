@@ -40,8 +40,8 @@ keywords:
 ---
 # Git extensions
 
-Workflow: [git-ui.md](./git-ui.md); mutations: [git.md](./git.md). SourceTree is visual reference only; no
-data or configuration import.
+Workflow: [git-ui.md](./git-ui.md); mutations: [git.md](./git.md). GitGT is the visual reference for graph
+drawing and Git terminology; no data or configuration is imported.
 
 ## Graph and lifetime
 
@@ -74,10 +74,15 @@ macOS does not validate it.
 
 Files use resident paged rows. Open or reveal is disabled when the path is absent; path copying remains
 available. Reference order is HEAD/current branch, other local branch, remote HEAD, remote branch, tag. Local
-tracking refs show ahead and behind; commits by the effective Git author identity are highlighted. Single-click
-locates a commit; double-click confirms checkout. Ref visibility changes preserve the selected commit or HEAD.
-Changes to HEAD, current branch or its upstream counts reload and locate the current HEAD; worktree-only changes
-do not move history.
+tracking refs show ahead and behind in both the branch list and graph; detached HEAD gets a `HEAD` badge, and
+tags keep neutral colors. Commits by the effective Git author identity are highlighted. Single-click locates a
+commit; double-click confirms checkout. Ref visibility changes preserve the selected commit or HEAD. Changes to
+HEAD, current branch or its upstream counts reload and locate the current HEAD; worktree-only changes do not
+move history.
+
+Graph paths keep their color while crossing rows and merge only at a real ancestor commit. Released lanes
+compact on that row; the selected branch baseline stays at lane zero. Lines and branch badges use seven
+theme-adjusted rainbow colors (red, orange, yellow, green, cyan, blue, purple); filter gaps use dashed paths.
 
 Window/root/request jobs bound reads; teardown, hiding and reclaim cancel them. Worktree `revisions` refresh
 files and diffs; history revisions reload commit pages. Background reloads keep rows and scroll.

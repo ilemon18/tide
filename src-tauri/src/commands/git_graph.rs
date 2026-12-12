@@ -314,7 +314,7 @@ pub struct GraphRef {
     pub behind: u32,
 }
 
-fn tracking_counts(value: &str) -> (u32, u32) {
+pub(super) fn tracking_counts(value: &str) -> (u32, u32) {
     let mut ahead = 0;
     let mut behind = 0;
     for part in value.trim().trim_start_matches('[').trim_end_matches(']').split(", ") {

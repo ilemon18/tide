@@ -65,7 +65,8 @@ keywords:
 - Built-ins follow VS Code theme JSON, third-party themes their official extension, and `tide`/`eyecare`
   remain custom. `dracula-soft` projects the official Soft file from Dracula 2.25.1 (same hues, lower
   contrast). Keep activity/title/tab/status surfaces explicit; palette tests pin projections and slot
-  mapping.
+  mapping. Git graph paths use seven ordered rainbow tokens adjusted against each palette background; filled
+  branch badges choose a readable black or white foreground.
 
 ## Fonts and icons
 

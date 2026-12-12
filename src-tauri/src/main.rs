@@ -536,6 +536,7 @@ fn main() {
             commands::git_ui::git_push_selection,
             commands::git_ui::git_delete_selection,
             commands::git_ui::git_fetch_branch,
+            commands::git_ui::git_pull_branch,
             commands::git_ui::git_rename_branch,
             commands::git_ui::git_delete_branch,
             commands::git_ui::git_integrate_branch,

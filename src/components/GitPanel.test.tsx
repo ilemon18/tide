@@ -10,7 +10,7 @@ const { git, workspace, settings, tabs, actions, drag, ui } = vi.hoisted(() => (
     identities: {} as Record<string, GitIdentityInfo>, temporaryIdentity: null, loadIdentity: vi.fn(), setTemporaryIdentity: vi.fn(), fetch: vi.fn(), clearStash: vi.fn(), commit: vi.fn(),
     removeFiles: vi.fn(), ignoreFiles: vi.fn(), discardFiles: vi.fn(),
     refresh: vi.fn(), stage: vi.fn(), unstage: vi.fn(), discard: vi.fn(), resetConflict: vi.fn(),
-    stashChanges: vi.fn(), popStash: vi.fn(), resetAll: vi.fn(),
+    stashChanges: vi.fn(), popStash: vi.fn(), applyPreviousStash: vi.fn(), resetAll: vi.fn(),
   },
   workspace: { roots: [{ id: '/repo', name: 'Repo', isGitRepo: true }] },
   settings: { agentEnabled: true },
@@ -51,6 +51,7 @@ beforeEach(() => {
   git.commit.mockResolvedValue(true)
   git.stashChanges.mockResolvedValue(true)
   git.popStash.mockResolvedValue(true)
+  git.applyPreviousStash.mockResolvedValue(true)
   git.clearStash.mockResolvedValue(true)
   actions.gitStashList.mockResolvedValue({ entries: [{ selector: 'stash@{0}', sha: 'abc', time: 0, message: 'latest' }], hasMore: false })
   git.statuses = { '/repo': {
@@ -141,37 +142,24 @@ it('uses worktree metadata even when a staged deletion has a replacement file', 
   expect(button('explorer.rename')).toBeTruthy()
 })
 
-it('offers stash, pop and reset in the more-actions menu', async () => {
+it('offers Apply previous stash and Reset All in the more-actions menu', async () => {
   const { container } = render(<GitPanel />)
   fireEvent.click(container.querySelector('[data-tip="git.moreActions"]') as HTMLElement)
   await waitFor(() => expect(actions.gitStashCount).toHaveBeenCalledWith('/repo'))
-  await screen.findByRole('button', { name: 'git.popStashCount' })
-
-  fireEvent.click(button('git.stashChanges'))
-  await screen.findByRole('dialog', { name: 'git.stashChanges' })
-  fireEvent.change(screen.getByRole('textbox', { name: 'git.stashMessage' }), { target: { value: 'my work' } })
-  fireEvent.click(screen.getAllByRole('button', { name: 'git.stashChanges' }).at(-1)!)
-  await waitFor(() => expect(git.stashChanges).toHaveBeenCalledWith('/repo', 'my work'))
-  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
-
-  fireEvent.click(container.querySelector('[data-tip="git.moreActions"]') as HTMLElement)
-  fireEvent.click(await screen.findByRole('button', { name: 'git.popStashCount' }))
-  await screen.findByRole('radio')
-  fireEvent.click(button('git.popStash'))
-  await waitFor(() => expect(git.popStash).toHaveBeenCalledWith('/repo', 'abc'))
-  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+  fireEvent.click(await screen.findByRole('button', { name: 'git.stash.applyPrevious' }))
+  expect(git.applyPreviousStash).toHaveBeenCalledWith('/repo')
 
   fireEvent.click(container.querySelector('[data-tip="git.moreActions"]') as HTMLElement)
   fireEvent.click(await screen.findByRole('button', { name: 'git.resetAll' }))
   expect(git.resetAll).toHaveBeenCalledWith('/repo')
 })
 
-it('disables stash and reset when there are no tracked changes', async () => {
+it('keeps Apply previous stash available but disables Reset All without tracked changes', async () => {
   git.statuses['/repo'].changes = []
   const { container } = render(<GitPanel />)
   fireEvent.click(container.querySelector('[data-tip="git.moreActions"]') as HTMLElement)
   await screen.findByRole('button', { name: 'git.resetAll' })
-  expect(button('git.stashChanges').disabled).toBe(true)
+  expect(button('git.stash.applyPrevious').disabled).toBe(false)
   expect(button('git.resetAll').disabled).toBe(true)
 })
 

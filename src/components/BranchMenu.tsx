@@ -12,6 +12,7 @@ import { copyText } from '../lib/clipboard'
 import { jumpToGitCommit } from '../lib/gitGraphState'
 import { useTabs } from '../store/tabs'
 import { useSettings } from '../store/settings'
+import { GitTrackingBadges } from './GitTrackingBadges'
 
 /** Default limit per group; search always uses the complete cached branch list. */
 const RECENT_LIMIT = 10
@@ -83,6 +84,54 @@ export function branchesForMenu(branches: GitBranch[], localOnly = false): GitBr
   return sortBranches(localOnly ? branches.filter(branch => branch.kind === 'local') : branches)
 }
 
+type BranchContextLabels = {
+  checkout: string
+  checkoutAs: string
+  copy: string
+  viewCommit: string
+  pull: string
+  rename: string
+  merge: string
+  rebase: string
+  delete: string
+  forceDelete: string
+}
+type BranchContextActions = {
+  checkout: () => void
+  checkoutAs: () => void
+  copy: () => void
+  viewCommit: () => void
+  pull: () => void
+  rename: () => void
+  merge: () => void
+  rebase: () => void
+  delete: () => void
+  forceDelete: () => void
+}
+
+export function buildBranchContextItems(
+  branch: GitBranch,
+  busy: boolean,
+  detached: boolean,
+  labels: BranchContextLabels,
+  actions: BranchContextActions,
+): MenuItem[] {
+  return [
+    { label: labels.checkout, disabled: busy || branch.current, onClick: actions.checkout },
+    { label: labels.checkoutAs, disabled: busy, onClick: actions.checkoutAs },
+    { label: labels.copy, onClick: actions.copy },
+    ...(branch.kind === 'remote' ? [{ label: labels.viewCommit, disabled: !branch.sha, onClick: actions.viewCommit }] : []),
+    { label: labels.pull, tone: 'info', disabled: busy || branch.kind !== 'local' || !branch.upstream, onClick: actions.pull },
+    { label: labels.rename, disabled: busy, onClick: actions.rename },
+    { type: 'separator' },
+    { label: labels.merge, tone: 'info', disabled: busy || branch.current || detached, onClick: actions.merge },
+    { label: labels.rebase, tone: 'info', disabled: busy || branch.current || detached, onClick: actions.rebase },
+    { type: 'separator' },
+    { label: labels.delete, danger: true, disabled: busy || branch.current, onClick: actions.delete },
+    ...(branch.kind === 'local' ? [{ label: labels.forceDelete, danger: true, disabled: busy || branch.current, onClick: actions.forceDelete }] : []),
+  ]
+}
+
 type BranchRowProps = {
   branch: GitBranch
   index: number
@@ -127,6 +176,7 @@ const BranchRow = memo(function BranchRow({
       <span className="min-w-0 flex-1 truncate text-2xs text-muted/60">
         {branch.subject || branch.sha}
       </span>
+      <GitTrackingBadges ahead={branch.ahead} behind={branch.behind} />
       {branch.time ? (
         <span className="shrink-0 text-2xs text-muted/45">
           {shortSha(branch.sha)} · {relativeTime(branch.time)}
@@ -388,20 +438,29 @@ export function BranchMenu() {
   const branchItems = (branch: GitBranch): MenuItem[] => {
     const disabled = busy !== null
     const form = (kind: 'rename' | 'delete' | 'merge' | 'rebase' | 'checkoutAs', force = false) => setDialog({ kind, root, current: data?.current ?? '', branch, force })
-    return [
-      { label: t('git.checkoutBranch'), disabled: disabled || branch.current, onClick: () => void checkout(branch, branch.kind === 'remote') },
-      { label: t('git.checkoutAs'), disabled, onClick: () => form('checkoutAs') },
-      { label: t('git.copyBranchName'), onClick: () => void copyText(branch.name, t('git.copyBranchName')) },
-      ...(branch.kind === 'remote' ? [{ label: t('git.graph.viewCommit'), disabled: !branch.sha, onClick: () => revealRemote(branch) }] : []),
-      { label: t('git.fetchBranch'), disabled, onClick: () => void useGit.getState().fetchBranch(root, { name: branch.name, kind: branch.kind }) },
-      { label: t('git.renameBranch'), disabled, onClick: () => form('rename') },
-      { type: 'separator' },
-      { label: t('git.mergeBranch'), disabled: disabled || branch.current || Boolean(data?.detached), onClick: () => form('merge') },
-      { label: t('git.rebaseBranch'), disabled: disabled || branch.current || Boolean(data?.detached), onClick: () => form('rebase') },
-      { type: 'separator' },
-      { label: t('git.deleteBranch'), danger: true, disabled: disabled || branch.current, onClick: () => form('delete') },
-      ...(branch.kind === 'local' ? [{ label: t('git.forceDeleteBranch'), danger: true, disabled: disabled || branch.current, onClick: () => form('delete', true) }] : []),
-    ]
+    return buildBranchContextItems(branch, disabled, Boolean(data?.detached), {
+      checkout: t('git.checkoutBranch'),
+      checkoutAs: t('git.checkoutAs'),
+      copy: t('git.copyBranchName'),
+      viewCommit: t('git.graph.viewCommit'),
+      pull: t('git.graph.pullLabel'),
+      rename: t('git.renameBranch'),
+      merge: t('git.mergeBranch'),
+      rebase: t('git.rebaseBranch'),
+      delete: t('git.deleteBranch'),
+      forceDelete: t('git.forceDeleteBranch'),
+    }, {
+      checkout: () => void checkout(branch, branch.kind === 'remote'),
+      checkoutAs: () => form('checkoutAs'),
+      copy: () => void copyText(branch.name, t('git.copyBranchName')),
+      viewCommit: () => revealRemote(branch),
+      pull: () => void useGit.getState().pullBranch(root, { name: branch.name, kind: branch.kind }),
+      rename: () => form('rename'),
+      merge: () => form('merge'),
+      rebase: () => form('rebase'),
+      delete: () => form('delete'),
+      forceDelete: () => form('delete', true),
+    })
   }
   return (
     <div

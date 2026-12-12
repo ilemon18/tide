@@ -1,4 +1,4 @@
-import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent } from 'react'
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent } from 'react'
 import { createPortal } from 'react-dom'
 import { api, errorCode, errorText, type GitGraphCommit, type GitGraphDetail, type GitGraphPage, type GitGraphRef, type GitFile, type GitRefVisibility } from '../lib/ipc'
 import { useT, currentLocale } from '../i18n'
@@ -8,7 +8,8 @@ import { useUi } from '../store/ui'
 import { useWorkspace } from '../store/workspace'
 import { gitGraphNavigation as navigation, jumpToGitCommit, trimGitGraphPages, prioritizeGitRefs, displayGitGraphRefs, gitGraphViewportChanged, resizeGitGraphColumn, gitGraphColumnBounds, gitGraphPaneSize, gitGraphPaneBounds, type GitGraphNavigation as ViewState } from '../lib/gitGraphState'
 import { budget, lightMemory } from '../lib/memoryBudget'
-import { layoutGitGraph } from '../lib/gitGraphLayout'
+import { graphColumnWidthForLanes, graphEdgePath, graphIncomingEdgePath, graphIncomingPath, graphLaneX, layoutGitGraph } from '../lib/gitGraphLayout'
+import { gitLaneColor, readGitLaneForegrounds } from '../lib/gitGraphColors'
 import { copyText } from '../lib/clipboard'
 import { reportGitError } from '../lib/gitErrors'
 import { Icon } from './Icon'
@@ -40,7 +41,6 @@ const dropdown = `${settingsPicker} h-7 shrink-0 text-xs`
 const iconButton = 'flex h-7 w-7 shrink-0 items-center justify-center rounded text-muted hover:bg-hover hover:text-fg disabled:opacity-40'
 type GitGraphPageDirection = 'replace' | 'append' | 'prepend'
 
-const graphColors = ['var(--c-accent)', 'var(--c-success)', 'var(--c-warning)', 'var(--c-fg)']
 function graphTextFontSize() {
   const root = typeof document === 'undefined' ? null : getComputedStyle(document.documentElement)
   return Math.max(8, (Number.parseFloat(root?.getPropertyValue('--ui-fs') ?? '') || 13) - 2)
@@ -78,11 +78,21 @@ function graphDateLabels(commit: GitGraphCommit, locale: string, timeZone: strin
   return result
 }
 const GraphNode = memo(function GraphNode({ row, width, ascending, head, working = false }: { row: GraphLayoutRow; width: number; ascending: boolean; head: string; working?: boolean }) {
-  const color = working ? 'var(--c-muted)' : graphColors[row.lane % graphColors.length]
-  return <svg width={width} height={ROW_HEIGHT} aria-hidden="true" className="overflow-hidden"><g transform={ascending ? `translate(0 ${ROW_HEIGHT}) scale(1 -1)` : undefined}>
-    {row.incoming ? <path d={`M ${12 + row.lane * 14} 0 V 14`} stroke={color} strokeWidth="1.5" /> : null}
-    {row.edges.map((edge, index) => <path key={index} d={`M ${12 + edge.from * 14} ${edge.fromNode ? 14 : 0} L ${12 + edge.from * 14} 14 C ${12 + edge.from * 14} 21 ${12 + edge.to * 14} 21 ${12 + edge.to * 14} 28`} fill="none" stroke={working ? color : graphColors[edge.from % graphColors.length]} strokeWidth="1.5" strokeDasharray={edge.dashed ? '3 2' : undefined} />)}
-    <circle cx={12 + row.lane * 14} cy="14" r={working || row.commit.sha === head ? 4 : 3} fill={working || row.commit.sha === head ? 'var(--c-bg)' : color} stroke={color} strokeWidth="2" />
+  const color = working ? 'var(--c-muted)' : gitLaneColor(row.colorLane)
+  const drawEdge = (edge: GraphLayoutRow['edges'][number], key: string) => <path
+    key={key}
+    d={graphEdgePath(edge, ROW_HEIGHT)}
+    fill="none"
+    stroke={working ? color : gitLaneColor(edge.colorLane)}
+    strokeWidth="1.5"
+    strokeLinecap="round"
+    strokeDasharray={edge.dashed ? '3 2' : undefined}
+  />
+  return <svg width={width} height={ROW_HEIGHT} aria-hidden="true" className="block overflow-hidden"><g transform={ascending ? `translate(0 ${ROW_HEIGHT}) scale(1 -1)` : undefined}>
+    {row.incoming ? <path d={graphIncomingPath(row.lane, ROW_HEIGHT)} fill="none" stroke={color} strokeWidth="1.5" strokeLinecap="round" /> : null}
+    {row.incomingEdges.map((edge, index) => <path key={`incoming:${index}`} d={graphIncomingEdgePath(edge, ROW_HEIGHT)} fill="none" stroke={working ? color : gitLaneColor(edge.colorLane)} strokeWidth="1.5" strokeLinecap="round" strokeDasharray={edge.dashed ? '3 2' : undefined} />)}
+    {row.edges.map((edge, index) => drawEdge(edge, `edge:${index}`))}
+    <circle cx={graphLaneX(row.lane)} cy="14" r={working || row.commit.sha === head ? 4 : 3} fill={working || row.commit.sha === head ? 'var(--c-bg)' : color} stroke={color} strokeWidth="2" />
   </g></svg>
 })
 
@@ -90,18 +100,48 @@ function RefName({ name }: { name: string }) {
   return <span className="min-w-0 flex-1 truncate">{name}</span>
 }
 
-const RefBadge = memo(function RefBadge({ ref, current }: { ref: GitGraphRef; current: boolean }) {
+const RefBadge = memo(function RefBadge({ ref, current, lane, foreground }: { ref: GitGraphRef; current: boolean; lane: number; foreground: string }) {
+  const t = useT()
   const ahead = ref.ahead ?? 0, behind = ref.behind ?? 0
-  const tracking = `${ahead ? ` ↑${ahead}` : ''}${behind ? ` ↓${behind}` : ''}`
-  const aheadStyle = current ? 'font-bold text-accent-fg' : 'font-semibold text-accent'
-  const behindStyle = current ? 'font-bold text-accent-fg' : 'font-semibold text-warning'
-  const style = ref.kind === 'local'
-    ? current ? 'border-accent bg-accent text-accent-fg font-semibold' : 'border-accent/40 bg-accent/15 text-accent'
-    : ref.kind === 'remote'
-      ? ref.remoteHead ? 'border-accent/30 bg-accent/10 text-accent/90' : 'border-success/45 bg-success/10 text-success'
-      : 'border-warning/70 bg-panel-alt/60 text-muted'
+  const tracking = [
+    ahead ? t('git.graph.aheadCount', { count: ahead }) : '',
+    behind ? t('git.graph.behindCount', { count: behind }) : '',
+  ].filter(Boolean).join(', ')
+  const laneColor = gitLaneColor(lane)
+  const branch = ref.kind === 'local' || ref.kind === 'remote'
+  const style = {
+    flex: `0 ${ref.kind === 'tag' || ref.kind === 'remote-tag' ? 4 : ref.kind === 'remote' ? (ref.remoteHead ? 2 : 3) : current ? 0.5 : 1} auto`,
+    ...(branch ? {
+      '--git-ref-color': laneColor,
+      '--git-ref-fg': foreground,
+      color: current
+        ? foreground
+        : ref.kind === 'remote' && ref.remoteHead
+          ? 'color-mix(in srgb, var(--git-ref-color) 65%, var(--c-fg))'
+          : ref.kind === 'remote'
+            ? 'color-mix(in srgb, var(--git-ref-color) 55%, var(--c-fg))'
+            : 'color-mix(in srgb, var(--git-ref-color) 70%, var(--c-fg))',
+      borderColor: current
+        ? 'var(--git-ref-color)'
+        : ref.kind === 'remote' && ref.remoteHead
+          ? 'color-mix(in srgb, var(--git-ref-color) 75%, transparent)'
+          : ref.kind === 'remote'
+            ? 'color-mix(in srgb, var(--git-ref-color) 55%, transparent)'
+            : 'color-mix(in srgb, var(--git-ref-color) 85%, transparent)',
+      backgroundColor: current
+        ? 'var(--git-ref-color)'
+        : ref.kind === 'remote' && ref.remoteHead
+          ? 'color-mix(in srgb, var(--git-ref-color) 12%, transparent)'
+          : ref.kind === 'remote'
+            ? 'color-mix(in srgb, var(--git-ref-color) 7%, transparent)'
+            : 'color-mix(in srgb, var(--git-ref-color) 16%, transparent)',
+    } : {}),
+  } as CSSProperties
+  const badgeStyle = ref.kind === 'tag' || ref.kind === 'remote-tag'
+    ? 'border-fg/25 bg-fg/5 text-fg/70'
+    : current ? 'font-semibold' : 'font-medium'
   const shrink = ref.kind === 'tag' || ref.kind === 'remote-tag' ? 4 : ref.kind === 'remote' ? (ref.remoteHead ? 2 : 3) : current ? 0.5 : 1
-  return <span title={`${ref.name}${tracking}`} style={{ flex: `0 ${shrink} auto` }} className={`inline-flex min-w-0 items-center gap-1 truncate rounded border px-1 py-px text-2xs ${style}`}><RefName name={ref.name} />{ahead ? <span className={`shrink-0 tabular-nums ${aheadStyle}`}>↑{ahead}</span> : null}{behind ? <span className={`shrink-0 tabular-nums ${behindStyle}`}>↓{behind}</span> : null}</span>
+  return <span title={[ref.name, tracking].filter(Boolean).join(' · ')} style={{ ...style, flex: `0 ${shrink} auto` }} className={`inline-flex min-w-0 items-center gap-1 truncate rounded border px-1 py-px text-2xs ${badgeStyle}`}><RefName name={ref.name} />{ahead ? <span title={t('git.graph.aheadCount', { count: ahead })} className="shrink-0 tabular-nums font-semibold text-success">↑{ahead}</span> : null}{behind ? <span title={t('git.graph.behindCount', { count: behind })} className="shrink-0 tabular-nums font-semibold text-warning">↓{behind}</span> : null}</span>
 })
 
 export function GitGraphView({ root }: { root: string }) {
@@ -167,6 +207,8 @@ export function GitGraphView({ root }: { root: string }) {
   const busy = useGit(s => s.busy)
   const status = useGit(s => s.statuses[root])
   const branchState = useGit(s => s.branches[root])
+  const graphThemeKey = useSettings(s => `${s.appearance}:${s.themeLight}:${s.themeDark}`)
+  const laneForegrounds = useMemo(() => readGitLaneForegrounds(), [graphThemeKey])
   const loadBranches = useGit(s => s.loadBranches)
   const storedIdentity = useGit(s => s.identities[root]?.effective)
   const temporaryIdentity = useGit(s => s.temporaryIdentityRoot === root ? s.temporaryIdentity : null)
@@ -214,13 +256,19 @@ export function GitGraphView({ root }: { root: string }) {
   const workingCommit: GitGraphCommit = { sha: '*', parents: info?.head ? [info.head] : [], subject: t('git.graph.working'), author: '', email: '', time: 0 }
   const layout = useMemo(() => {
     const commits = pages.flatMap(page => page.commits)
-    const connectWorking = hasWorking && !search.trim() && !ascending && pages[0]?.offset === 0 && commits.some(commit => commit.sha === info?.head)
-    return layoutGitGraph(connectWorking ? [workingCommit, ...commits] : commits, ascending, Boolean(search.trim()), ascending ? Boolean(pages.at(-1)?.hasMore) : (pages[0]?.offset ?? 0) > 0)
-  }, [pages, ascending, search, hasWorking, info?.head])
+    const filtered = Boolean(search.trim())
+    const selectedBranchHead = scope === 'branch'
+      ? branchState?.branches.find(item => item.kind === 'local' && item.name === branch)?.sha ?? ''
+      : ''
+    const baseline = filtered ? '' : scope === 'branch' ? selectedBranchHead : info?.head ?? ''
+    const connectWorking = hasWorking && !filtered && !ascending && pages[0]?.offset === 0 && commits.some(commit => commit.sha === info?.head) && (scope !== 'branch' || branch === info?.branch)
+    const continuation = ascending ? Boolean(pages.at(-1)?.hasMore) : (pages[0]?.offset ?? 0) > 0
+    return layoutGitGraph(connectWorking ? [workingCommit, ...commits] : commits, ascending, filtered, continuation, baseline)
+  }, [pages, ascending, search, hasWorking, info?.head, info?.branch, branchState, scope, branch])
   const rows = useMemo(() => layout.filter(row => row.commit.sha !== '*'), [layout])
   const rowCountRef = useRef(rows.length)
   rowCountRef.current = rows.length
-  const workingRow = layout.find(row => row.commit.sha === '*') ?? { commit: workingCommit, lane: 0, incoming: false, edges: [], width: 1 }
+  const workingRow = layout.find(row => row.commit.sha === '*') ?? { commit: workingCommit, lane: 0, colorLane: 0, incoming: false, incomingEdges: [], edges: [], width: 1 }
   const metadata = info
   useEffect(() => { if (metadata?.branch) setReturnBranch(metadata.branch) }, [metadata?.branch])
   useEffect(() => {
@@ -563,7 +611,7 @@ export function GitGraphView({ root }: { root: string }) {
   const graphScopeValue = scope === 'branch' ? `branch:${branch}` : scope === 'all' && remoteMode === 'local' ? 'related' : scope
   const graphScopeTip = graphBranchOptions.find(option => option.id === graphScopeValue)?.label ?? branch
   const start = Math.max(0, Math.floor(viewport.top / ROW_HEIGHT) - 12), end = Math.min(rows.length, Math.ceil((viewport.top + viewport.height) / ROW_HEIGHT) + 12)
-  const graphWidth = useMemo(() => Math.max(76, Math.min(240, Math.max(1, ...rows.map(row => row.width)) * 14 + 20)), [rows])
+  const graphWidth = useMemo(() => graphColumnWidthForLanes(Math.max(1, ...rows.map(row => row.width))), [rows])
   const refFontSize = graphTextFontSize()
   const refBadgeLimit = budget.gitGraphRefBadges(), refBadgeWidth = refsAvailableWidth ?? Infinity
   const graphRefLayout = (rowRefs: GitGraphRef[]) => {
@@ -642,17 +690,21 @@ export function GitGraphView({ root }: { root: string }) {
           <div className="relative" style={{ height: rows.length * ROW_HEIGHT }}><div className="absolute inset-x-0" style={{ top: start * ROW_HEIGHT }}>
             {rows.slice(start, end).map(row => {
               const rowRefs = refs.get(row.commit.sha) ?? []
+              const showDetachedHead = row.commit.sha === metadata?.head && !metadata?.branch && !rowRefs.some(ref => ref.name === 'HEAD')
+              const displayedRefs: GitGraphRef[] = showDetachedHead
+                ? [{ name: 'HEAD', kind: 'local', sha: row.commit.sha, head: true, ahead: 0, behind: 0 }, ...rowRefs]
+                : rowRefs
               const isCurrentAuthor = Boolean(identityEmail && row.commit.email.trim().toLowerCase() === identityEmail)
-              const { visible: visibleRefs, hiddenBranches, hiddenTags } = graphRefLayout(rowRefs)
+              const { visible: visibleRefs, hiddenBranches, hiddenTags } = graphRefLayout(displayedRefs)
               return <div key={row.commit.sha} role="row" aria-selected={selected === row.commit.sha} tabIndex={0}
                 className={`grid h-7 cursor-pointer items-center text-xs ${selected === row.commit.sha ? 'bg-row-selected text-fg' : 'text-fg/90 hover:bg-hover'} ${row.commit.sha === metadata?.head ? 'font-semibold' : ''}`} style={{ gridTemplateColumns: columns }}
                 onClick={() => setSelected(row.commit.sha)} onDoubleClick={() => openAction(row.commit, 'checkout')}
                 onKeyDown={event => { if (event.key === 'Enter') setSelected(row.commit.sha) }}
                 onContextMenu={event => { event.preventDefault(); setSelected(row.commit.sha); setMenu({ x: event.clientX, y: event.clientY, commit: row.commit }) }}>
                 <GraphNode row={row} width={columnWidths?.[0] ?? graphWidth} ascending={ascending} head={metadata?.head ?? ''} />
-                {rowRefs.length ? <div className="flex min-w-0 items-center gap-1 overflow-hidden pr-2">
+                {displayedRefs.length ? <div className="flex min-w-0 items-center gap-1 overflow-hidden pr-2">
                   <div className="flex min-w-0 shrink items-center gap-1 overflow-hidden" style={{ flex: '0 1 auto', maxWidth: 'calc(100% - 84px)' }}>
-                    {visibleRefs.map(ref => <RefBadge key={`${ref.kind}:${ref.name}`} ref={ref} current={Boolean(ref.head || (ref.kind === 'local' && ref.name === metadata?.branch))} />)}
+                    {visibleRefs.map(ref => <RefBadge key={`${ref.kind}:${ref.name}`} ref={ref} current={ref.kind === 'local' && Boolean(ref.head || ref.name === metadata?.branch)} lane={row.colorLane} foreground={laneForegrounds[row.colorLane % laneForegrounds.length]} />)}
                     {hiddenBranches.length > 0 ? <span role="note" tabIndex={0} className="shrink-0 cursor-help rounded border border-success/55 bg-success/10 px-1 text-2xs font-medium tabular-nums text-success hover:border-success/75 hover:bg-success/15 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-success" aria-label={t('git.graph.moreRefs', { count: hiddenBranches.length })} aria-describedby={extraRefs?.id === row.commit.sha && extraRefs.kind === 'branch' ? `git-ref-overflow-${row.commit.sha}-branch` : undefined} onPointerEnter={event => showExtraRefs(event.currentTarget, hiddenBranches, row.commit.sha, 'branch')} onPointerLeave={hideExtraRefsSoon} onFocus={event => showExtraRefs(event.currentTarget, hiddenBranches, row.commit.sha, 'branch')} onBlur={hideExtraRefsSoon} onKeyDown={event => { if (event.key === 'Escape') setExtraRefs(null) }}>+{hiddenBranches.length}</span> : null}
                     {hiddenTags.length > 0 ? <span role="note" tabIndex={0} className="shrink-0 cursor-help rounded border border-warning/70 bg-warning/5 px-1 text-2xs font-medium tabular-nums text-muted hover:border-warning/90 hover:bg-warning/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-warning" aria-label={t('git.graph.moreRefs', { count: hiddenTags.length })} aria-describedby={extraRefs?.id === row.commit.sha && extraRefs.kind === 'tag' ? `git-ref-overflow-${row.commit.sha}-tag` : undefined} onPointerEnter={event => showExtraRefs(event.currentTarget, hiddenTags, row.commit.sha, 'tag')} onPointerLeave={hideExtraRefsSoon} onFocus={event => showExtraRefs(event.currentTarget, hiddenTags, row.commit.sha, 'tag')} onBlur={hideExtraRefsSoon} onKeyDown={event => { if (event.key === 'Escape') setExtraRefs(null) }}>+{hiddenTags.length}</span> : null}
                   </div>

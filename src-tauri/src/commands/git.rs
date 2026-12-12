@@ -3267,6 +3267,8 @@ pub struct GitBranch {
     pub kind: String,
     pub current: bool,
     pub upstream: String,
+    pub ahead: u32,
+    pub behind: u32,
     /// Full object id; display code abbreviates it, commands validate the complete SHA.
     pub sha: String,
     pub time: i64,
@@ -3288,7 +3290,7 @@ fn read_branches(root: &str) -> AppResult<GitBranches> {
             "for-each-ref",
             // Full object ids stay in the payload: the UI abbreviates for display, while graph jumps
             // and history actions require a complete commit id.
-            "--format=%(refname)%00%(refname:short)%00%(HEAD)%00%(upstream:short)%00%(objectname)%00%(committerdate:unix)%00%(contents:subject)",
+            "--format=%(refname)%00%(refname:short)%00%(HEAD)%00%(upstream:short)%00%(objectname)%00%(committerdate:unix)%00%(upstream:track)%00%(contents:subject)",
             "refs/heads",
             "refs/remotes",
         ],
@@ -3314,6 +3316,7 @@ fn read_branches(root: &str) -> AppResult<GitBranches> {
         let upstream = parts.next().unwrap_or("");
         let sha = parts.next().unwrap_or("");
         let time = parts.next().unwrap_or("").trim().parse().unwrap_or(0);
+        let (ahead, behind) = super::git_graph::tracking_counts(parts.next().unwrap_or(""));
         let subject = parts.next().unwrap_or("");
         if name.is_empty() {
             continue;
@@ -3336,6 +3339,8 @@ fn read_branches(root: &str) -> AppResult<GitBranches> {
             },
             current: is_current,
             upstream: upstream.to_string(),
+            ahead,
+            behind,
             sha: sha.to_string(),
             time,
             subject: subject.to_string(),
@@ -3586,6 +3591,32 @@ mod tests {
         assert_eq!(branches.current, "main");
         assert_eq!(branches.branches[0].sha, sha);
         assert_eq!(branches.branches[0].sha.len(), 40);
+    }
+
+    #[test]
+    fn branch_payload_includes_ahead_and_behind_counts() {
+        let local = super::super::git_test_repo::TestRepo::new();
+        let remote = super::super::git_test_repo::TestRepo::new();
+        remote.git(&["config", "core.bare", "true"]);
+        local.write("base", "base");
+        local.commit("base");
+        local.git(&["remote", "add", "origin", remote.root.join(".git").to_str().unwrap()]);
+        local.git(&["push", "-u", "origin", "main"]);
+        local.write("local-only", "ahead");
+        local.commit("local ahead");
+
+        let peer = super::super::git_test_repo::TestRepo::new();
+        peer.git(&["remote", "add", "origin", remote.root.join(".git").to_str().unwrap()]);
+        peer.git(&["fetch", "origin"]);
+        peer.git(&["reset", "--hard", "origin/main"]);
+        peer.write("remote-only", "behind");
+        peer.commit("remote behind");
+        peer.git(&["push", "origin", "main"]);
+        local.git(&["fetch", "origin"]);
+
+        let branches = super::read_branches(local.path()).unwrap();
+        let main = branches.branches.iter().find(|branch| branch.name == "main").unwrap();
+        assert_eq!((main.ahead, main.behind), (1, 1));
     }
 
     #[test]

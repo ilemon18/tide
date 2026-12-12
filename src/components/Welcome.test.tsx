@@ -24,7 +24,7 @@ vi.mock('../lib/actions', () => ({
 }))
 vi.mock('../store/workspace', () => ({
   useWorkspace: Object.assign((selector: (state: typeof workspace) => unknown) => selector(workspace),
-    { getState: () => workspace }),
+    { getState: () => workspace, subscribe: vi.fn(() => () => {}) }),
 }))
 vi.mock('../store/ui', () => ({
   useUi: (selector: (state: typeof ui) => unknown) => selector(ui),

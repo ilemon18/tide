@@ -25,6 +25,7 @@ vi.mock('../lib/ipc', () => ({ api, errorText: (error: unknown) => String(error)
 vi.mock('../store/workspace', () => ({
   useWorkspace: Object.assign((select: (state: unknown) => unknown) => select(workspace), {
     getState: () => workspace,
+    subscribe: vi.fn(() => () => {}),
   }),
 }))
 vi.mock('../store/ui', () => ({ useUi: { getState: () => ui } }))

@@ -5,7 +5,10 @@ vi.mock('../lib/ipc', () => ({
   api: { ptyClose: vi.fn().mockResolvedValue(undefined) },
   errorText: String,
 }))
-vi.mock('./workspace', () => ({ activeRoot: () => null }))
+vi.mock('./workspace', () => ({
+  activeRoot: () => null,
+  useWorkspace: { getState: () => ({ activeRootId: null }), subscribe: vi.fn(() => () => {}) },
+}))
 import { useTerminal } from './terminal'
 beforeEach(() => {
   vi.useFakeTimers()

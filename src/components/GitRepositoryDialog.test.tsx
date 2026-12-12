@@ -13,8 +13,8 @@ const snapshot = {
   head: sha,
   current: 'main',
   refs: [
-    { name: 'main', kind: 'local', sha, upstream: 'origin/main' },
-    { name: 'feature', kind: 'local', sha, upstream: '' },
+    { name: 'main', kind: 'local', sha, upstream: 'origin/main', ahead: 2, behind: 1 },
+    { name: 'feature', kind: 'local', sha, upstream: '', ahead: 0, behind: 3 },
     { name: 'origin/main', kind: 'remote', sha, upstream: '' },
   ],
   remotes: [{ name: 'origin', url: 'https://example.invalid/repo' }],
@@ -126,4 +126,24 @@ it('protects the current branch in the delete tab and retains unselected refs', 
   fireEvent.click(screen.getByRole('checkbox', { name: 'feature' }))
   fireEvent.click(screen.getAllByRole('button', { name: 'git.repo.deleteBranches' }).at(-1)!)
   await waitFor(() => expect(api.gitDeleteSelection).toHaveBeenCalledWith('/repo', [expect.objectContaining({ name: 'feature', kind: 'local' })], false))
+})
+
+it('shows ahead and behind counts beside local branches', async () => {
+  render(<GitRepositoryDialog root="/repo" mode="branches" onClose={vi.fn()} onChanged={vi.fn()} />)
+  fireEvent.click(await screen.findByRole('button', { name: 'git.repo.deleteBranches' }))
+  await screen.findByRole('checkbox', { name: 'main' })
+  expect(screen.getByText('↑2')).toBeTruthy()
+  expect(screen.getByText('↓1')).toBeTruthy()
+  expect(screen.getByText('↓3')).toBeTruthy()
+})
+
+it('shows ahead and behind counts beside local branches in the branch list', async () => {
+  api.gitRepositoryRefs.mockResolvedValue({
+    ...snapshot,
+    refs: snapshot.refs.map(ref => ref.name === 'main' ? { ...ref, ahead: 2, behind: 1 } : ref),
+  })
+  render(<GitRepositoryDialog root="/repo" mode="branches" onClose={vi.fn()} onChanged={vi.fn()} />)
+  fireEvent.click(await screen.findByRole('button', { name: 'git.repo.deleteBranches' }))
+  expect(await screen.findByText('↑2')).toBeTruthy()
+  expect(screen.getByText('↓1')).toBeTruthy()
 })

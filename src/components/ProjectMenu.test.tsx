@@ -5,7 +5,7 @@ import { afterEach, expect, it, vi } from 'vitest'
 
 const mocks = vi.hoisted(() => ({
   workspace: { roots: [{ id: '/repo', isGitRepo: true }] },
-  git: { statuses: { '/repo': { isRepo: true, operation: null, conflicts: [] } }, busy: null as string | null },
+  git: { statuses: { '/repo': { isRepo: true, operation: null, conflicts: [] } }, revisions: {} as Record<string, number>, busy: null as string | null },
   confirm: vi.fn().mockResolvedValue(true),
   hideApplication: vi.fn().mockResolvedValue(undefined),
   quitApp: vi.fn().mockResolvedValue(undefined),
@@ -23,7 +23,7 @@ vi.mock('@tauri-apps/api/window', () => ({ getCurrentWindow: () => ({
   label: 'main', isFullscreen: () => Promise.resolve(false), setFullscreen: mocks.setFullscreen,
 }) }))
 vi.mock('../i18n', () => ({ useT: () => (key: string) => key }))
-vi.mock('../lib/ipc', () => ({ api: { hideApplication: mocks.hideApplication, quitApp: mocks.quitApp }, errorText: String }))
+vi.mock('../lib/ipc', () => ({ api: { hideApplication: mocks.hideApplication, quitApp: mocks.quitApp, gitStashCount: vi.fn().mockResolvedValue(0) }, errorText: String }))
 vi.mock('../lib/actions', () => ({
   openProjectDirectory: mocks.openProjectDirectory,
   openProjectTerminal: mocks.openProjectTerminal,
