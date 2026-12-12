@@ -46,7 +46,7 @@ function renderMenu() {
   return render(<ProjectMenu root="/repo" x={24} y={32} onClose={vi.fn()} />)
 }
 
-it('keeps app actions at the top and nests Git actions in a submenu', async () => {
+it('keeps app actions at the top and nests Git commands in a submenu', async () => {
   renderMenu()
 
   const menu = screen.getByRole('menu')

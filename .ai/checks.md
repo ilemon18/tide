@@ -100,6 +100,7 @@ contracts, not a test inventory.
 - Git Graph tests cover ref priority/order, badge measurement, virtual viewport changes, cached row metadata while file/diff reads proceed before full detail returns, retaining the last page during filter reloads and preserving scroll during bidirectional paging. Diff tests guard the bounded render window, stable model height and first-change anchor. Windows acceptance uses [the check](../docs/windows-responsiveness-check.md); macOS alone cannot represent WebView2 scheduling.
 - Git graph layout/color tests cover seven theme-adjusted lanes, merge ancestry and lane compaction; branch pull tests cover clean fast-forward, non-current refs, dirty worktrees, divergence and worktree ownership. Branch list/graph tests guard ahead/behind counts and detached HEAD labels.
 - Git source-control tests guard recent-only commit history with retired template settings, branch single-click/keyboard navigation versus double-click checkout, and confirmed clear-all stash behavior.
+- Agent history tests guard stale in-flight list invalidation and silent refresh after chat deletion.
 
 Graph history uses a separate SHA locate query, loads bounded pages in both directions while preserving the
 visible row, and returns to query offset zero from Back to Top. Remote/Tags default to all; ref jumps reveal the

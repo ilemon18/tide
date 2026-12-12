@@ -1,21 +1,17 @@
 ---
-summary: Git actions, tags and previews
+summary: Git graph, tags and previews
 scope:
   - .ai/git-tools.md
   - src/components/GitGraphView*.tsx
-  - src/components/GitActionsDialog*.tsx
   - src/components/GitTagsDialog*.tsx
   - src/components/GitCommitPicker*.tsx
   - src/components/GitStashBrowser*.tsx
   - src/components/GitPreviewSettings*.tsx
-  - src/lib/gitActions*.ts
-  - src/lib/gitActionDefaults.json
   - src/lib/gitPreview*.ts
   - src/lib/gitPreviewLimits.json
-  - src-tauri/src/commands/git_actions.rs
   - src-tauri/src/commands/git_tags.rs
 keywords:
-  - actions
+  - graph
   - tags
   - stash-preview
   - preview-limit
@@ -30,14 +26,14 @@ Graph/history and shared controls: [git-extensions.md](./git-extensions.md). Mut
 Git extensions require the active project's valid working repository; never fall back to another project.
 Ordinary directories, bare repositories and invalid `.git` placeholders hide graph and toolbar entries; the
 Source Control activity entry stays available for an ordinary directory to show its initialization hint.
-Linked worktrees and unborn repositories remain supported. Native graph, history, tag, stash and action work
+Linked worktrees and unborn repositories remain supported. Native graph, history, tag and stash operations
 validate the working repository; an invalidated graph closes and releases reads. The native Git menu appears
 only for the focused repository window.
 
 Toolbar groups are Commit; Pull/Push/Fetch; Branch/Stash/Reset/Refresh/Tag. Commit toggles Source Control;
 compact Stash browser, Tags and More icons sit on the right. Tag sync is available in the Tags dialog and Git
-menus. More owns remote browsing, settings, gitdir, native terminal and return-to-branch recovery. The custom
-Actions toolbar and editor are removed. Search is narrower and fixed-width on the left; branch scope and
+menus. More owns remote browsing, settings, gitdir, native terminal and return-to-branch recovery. Search is
+narrower and fixed-width on the left; branch scope and
 tri-state Remote/Tags filters align right. Date sorting lives in the Date column heading. Commit Id is the
 displayed prefix; Copy SHA copies the full hash. Branch lists can copy names.
 

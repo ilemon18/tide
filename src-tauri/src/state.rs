@@ -5,7 +5,6 @@ use std::sync::Arc;
 use parking_lot::Mutex;
 
 use crate::commands::agent::{kill_turns, AgentTurn};
-use crate::commands::git_actions::GitActionProcess;
 use crate::commands::terminal::PtySession;
 use crate::error::{AppError, AppResult};
 use crate::paths;
@@ -55,8 +54,6 @@ pub struct AppState {
     /// opens one — a project should occupy exactly one window.
     opens: Mutex<()>,
     pub ptys: Mutex<HashMap<String, Arc<PtySession>>>,
-    /// Running Git actions, keyed by action execution id.
-    pub action_processes: Mutex<HashMap<String, Arc<GitActionProcess>>>,
     pub git_reads: Mutex<HashMap<String, Arc<crate::commands::git_graph::GitReadJob>>>,
     /// Running agent CLIs, keyed by chat id (one turn per chat)
     pub agent_turns: Mutex<HashMap<String, Arc<AgentTurn>>>,
@@ -196,7 +193,6 @@ impl AppState {
         };
         drop(grants);
         self.live.stop_matching(Some(owner), Some(&path));
-        self.kill_root_git_actions(owner, &path);
         crate::commands::git_graph::cancel_matching(
             self,
             Some(owner),
@@ -352,48 +348,6 @@ impl AppState {
         let sessions: Vec<Arc<PtySession>> = self.ptys.lock().drain().map(|(_, v)| v).collect();
         for s in sessions {
             s.kill();
-        }
-    }
-
-    pub fn kill_all_git_actions(&self) {
-        let actions: Vec<Arc<GitActionProcess>> = self
-            .action_processes
-            .lock()
-            .drain()
-            .map(|(_, action)| action)
-            .collect();
-        for action in actions {
-            action.stop();
-        }
-    }
-
-    pub fn kill_window_git_actions(&self, owner: &str) {
-        let mut running = self.action_processes.lock();
-        let ids: Vec<String> = running
-            .iter()
-            .filter(|(_, action)| action.owner == owner)
-            .map(|(id, _)| id.clone())
-            .collect();
-        let actions: Vec<Arc<GitActionProcess>> =
-            ids.iter().filter_map(|id| running.remove(id)).collect();
-        drop(running);
-        for action in actions {
-            action.stop();
-        }
-    }
-
-    fn kill_root_git_actions(&self, owner: &str, root: &Path) {
-        let mut running = self.action_processes.lock();
-        let ids: Vec<String> = running
-            .iter()
-            .filter(|(_, action)| action.owner == owner && action.root.as_path() == root)
-            .map(|(id, _)| id.clone())
-            .collect();
-        let actions: Vec<Arc<GitActionProcess>> =
-            ids.iter().filter_map(|id| running.remove(id)).collect();
-        drop(running);
-        for action in actions {
-            action.stop();
         }
     }
 

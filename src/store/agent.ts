@@ -420,6 +420,10 @@ const catalogForceQueued = new Set<string>()
 /** Identifies the active provider scan so only its response may finish the loading state */
 let providerTicket = 0
 let historyTicket = 0
+function invalidateHistoryReads() {
+  historyTicket++
+  historyReads.clear()
+}
 /** Retain failed closing-tab writes for explicit flush/reopen retries. */
 const unsavedClosedChats = new Map<string, AgentChat>()
 /** Invalidate reads and save callbacks when a chat is deleted or leaves memory. */
@@ -1002,8 +1006,7 @@ export const useAgent = create<AgentStore>((set, get) => {
     pageLoading: {},
     historyByRoot: {},
     clearHistory: () => {
-      historyTicket++
-      historyReads.clear()
+      invalidateHistoryReads()
       prefetchedChats.clear()
       preloadingChats.clear()
       set({ historyByRoot: {} })
@@ -1178,7 +1181,7 @@ export const useAgent = create<AgentStore>((set, get) => {
       const removed = removedIndex >= 0 ? history!.chats[removedIndex] : undefined
       const originQuery = history?.query
       const originNextOffset = history?.nextOffset
-      if (history) historyTicket++
+      if (history) invalidateHistoryReads()
       prefetchedChats.delete(id)
       preloadingChats.delete(id)
       set({
@@ -1214,8 +1217,10 @@ export const useAgent = create<AgentStore>((set, get) => {
         agentBridge.onChatDeleted()
         const latest = get().historyByRoot[root]
         if (latest && latest.chats.length === 0 && latest.total > 0) {
+          invalidateHistoryReads()
           void get().loadHistory(root, { query: latest.query, silent: true })
         } else if (historyWasLoading && latest) {
+          invalidateHistoryReads()
           void get().loadHistory(root, {
             query: latest.query, silent: true,
             limit: Math.max(AGENT_HISTORY_PAGE_SIZE, latest.chats.length),
@@ -1236,7 +1241,10 @@ export const useAgent = create<AgentStore>((set, get) => {
           }
         } else if (!deleted && historyWasLoading) {
           const current = get().historyByRoot[root]
-          if (current) void get().loadHistory(root, { query: current.query, silent: true, limit: Math.max(AGENT_HISTORY_PAGE_SIZE, current.chats.length) })
+          if (current) {
+            invalidateHistoryReads()
+            void get().loadHistory(root, { query: current.query, silent: true, limit: Math.max(AGENT_HISTORY_PAGE_SIZE, current.chats.length) })
+          }
         }
         useUi.getState().toast(errorText(error), 'error')
         return false

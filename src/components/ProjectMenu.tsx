@@ -57,7 +57,7 @@ export function ProjectMenu({
     void api.hideApplication().catch(error => useUi.getState().toast(errorText(error), 'error'))
   }
 
-  const runGitAction = (action: string) => {
+  const runGitMenuCommand = (action: string) => {
     onClose()
     try {
       void emitTo(getCurrentWindow().label, 'git:menu', action).catch(() => {})
@@ -85,27 +85,27 @@ export function ProjectMenu({
   const operation = Boolean(status?.operation)
   const conflicts = status?.conflicts.length ?? 0
   const gitItems: MenuItem[] = [
-    { label: t('git.graph.title'), disabled: !gitReady, onClick: () => runGitAction('graph') },
+    { label: t('git.graph.title'), disabled: !gitReady, onClick: () => runGitMenuCommand('graph') },
     { type: 'separator' },
-    { label: t('git.pull'), disabled: !gitReady || busy || operation, onClick: () => runGitAction('pull') },
-    { label: t('git.push'), disabled: !gitReady || busy || operation, onClick: () => runGitAction('push') },
-    { label: t('git.fetchAllTip'), disabled: !gitReady || busy || operation, onClick: () => runGitAction('fetch') },
+    { label: t('git.pull'), disabled: !gitReady || busy || operation, onClick: () => runGitMenuCommand('pull') },
+    { label: t('git.push'), disabled: !gitReady || busy || operation, onClick: () => runGitMenuCommand('push') },
+    { label: t('git.fetchAllTip'), disabled: !gitReady || busy || operation, onClick: () => runGitMenuCommand('fetch') },
     { type: 'separator' },
-    { label: t('git.tags.sync'), disabled: !gitReady || busy || operation, onClick: () => runGitAction('sync-tags') },
-    { label: t('git.stash.applyPrevious'), disabled: !gitReady || busy || operation || !stashCount, onClick: () => runGitAction('apply-previous-stash') },
-    { label: t('git.undoLastCommit'), disabled: !gitReady || busy || operation || !status?.head, onClick: () => runGitAction('undo-last-commit') },
-    { label: t('git.resetAll'), disabled: !gitReady || busy || operation || !status?.head, onClick: () => runGitAction('reset-all') },
+    { label: t('git.tags.sync'), disabled: !gitReady || busy || operation, onClick: () => runGitMenuCommand('sync-tags') },
+    { label: t('git.stash.applyPrevious'), disabled: !gitReady || busy || operation || !stashCount, onClick: () => runGitMenuCommand('apply-previous-stash') },
+    { label: t('git.undoLastCommit'), disabled: !gitReady || busy || operation || !status?.head, onClick: () => runGitMenuCommand('undo-last-commit') },
+    { label: t('git.resetAll'), disabled: !gitReady || busy || operation || !status?.head, onClick: () => runGitMenuCommand('reset-all') },
     { type: 'separator' },
-    { label: t('git.graph.stashLabel'), disabled: !gitReady || busy || operation, onClick: () => runGitAction('stash') },
+    { label: t('git.graph.stashLabel'), disabled: !gitReady || busy || operation, onClick: () => runGitMenuCommand('stash') },
     { type: 'separator' },
-    { label: t('git.menu.continue'), disabled: !gitReady || !operation || busy || conflicts > 0, onClick: () => runGitAction('continue') },
-    { label: t('git.menu.skip'), disabled: !gitReady || !status?.operation?.canSkip || busy, onClick: () => runGitAction('skip') },
-    { label: t('git.menu.abort'), disabled: !gitReady || !operation || busy, onClick: () => runGitAction('abort') },
-    { label: t('git.menu.conflicts'), disabled: !gitReady || conflicts === 0 || busy, onClick: () => runGitAction('conflicts') },
+    { label: t('git.menu.continue'), disabled: !gitReady || !operation || busy || conflicts > 0, onClick: () => runGitMenuCommand('continue') },
+    { label: t('git.menu.skip'), disabled: !gitReady || !status?.operation?.canSkip || busy, onClick: () => runGitMenuCommand('skip') },
+    { label: t('git.menu.abort'), disabled: !gitReady || !operation || busy, onClick: () => runGitMenuCommand('abort') },
+    { label: t('git.menu.conflicts'), disabled: !gitReady || conflicts === 0 || busy, onClick: () => runGitMenuCommand('conflicts') },
     { type: 'separator' },
-    { label: t('git.settings.title'), disabled: !gitReady, onClick: () => runGitAction('settings') },
+    { label: t('git.settings.title'), disabled: !gitReady, onClick: () => runGitMenuCommand('settings') },
     { type: 'separator' },
-    { label: t('settings.section.about.label'), disabled: !gitReady, onClick: () => runGitAction('about') },
+    { label: t('settings.section.about.label'), disabled: !gitReady, onClick: () => runGitMenuCommand('about') },
   ]
 
   const items: MenuItem[] = [

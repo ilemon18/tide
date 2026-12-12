@@ -85,7 +85,7 @@ themes: [themes.md](./themes.md); updates: [updates.md](./updates.md).
   hidden. Checkout keeps switching state until status refreshes.
 - The title-bar project badge menu groups window controls, a nested Git menu, project actions, Settings and
   About; complete quit confirms, closes windows through the normal flush path, then lets `RunEvent::Exit` reap
-  live previews, watchers, Git reads/actions, PTYs and Agent processes. The Git menu includes Sync Tags, Apply
+  live previews, watchers, Git reads, PTYs and Agent processes. The Git menu includes Sync Tags, Apply
   previous stash, Undo last commit and Reset All. Double-clicking memory usage opens
   Settings > About.
 - The title bar keeps the path and hovered symbols in one trailing-first trail: the file name and innermost

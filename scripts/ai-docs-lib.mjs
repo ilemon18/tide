@@ -120,11 +120,6 @@ export const ROUTING_FIXTURES = Object.freeze([
     expected: ['runtime.md', 'settings.md'],
   },
   {
-    name: 'Git action process runner',
-    paths: ['src-tauri/src/commands/git_actions.rs'],
-    expected: ['git-tools.md'],
-  },
-  {
     name: 'Editor',
     paths: ['src/components/EditorArea.tsx', 'src/store/tabs.test.ts'],
     expected: ['editor.md'],

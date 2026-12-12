@@ -14,7 +14,7 @@ UI `src/`; Rust `src-tauri/`; IPC `src/lib/ipc.ts`; caps `src/lib/memoryBudget.t
 | [editor.md](./editor.md) | Tabs, files, CodeMirror and formatting |
 | [file-tree.md](./file-tree.md) | Workspace tree, folder chains and watchers |
 | [git-extensions.md](./git-extensions.md) | Git graph and environment tools |
-| [git-tools.md](./git-tools.md) | Git actions, tags and previews |
+| [git-tools.md](./git-tools.md) | Git graph, tags and previews |
 | [git-ui.md](./git-ui.md) | Git workflow dialogs and configuration |
 | [git.md](./git.md) | Git actions, diffs and conflicts |
 | [i18n.md](./i18n.md) | Locales, UI copy and coded errors |

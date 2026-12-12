@@ -5,7 +5,6 @@ pub mod config;
 pub mod format;
 pub mod fs;
 pub mod git;
-pub mod git_actions;
 pub mod git_config;
 pub mod git_environment;
 pub mod git_graph;

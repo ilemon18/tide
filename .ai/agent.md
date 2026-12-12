@@ -112,6 +112,8 @@ the catalog; failed probes keep the saved model. Input: [agent-composer.md](./ag
 
 - Failures override completion. Replies use GFM and copyable code, reject HTML and remote images, and accept
   only contained root links.
+- History reads deduplicate while active; deletion invalidates in-flight reads before a silent refresh so a
+  delayed summary response cannot restore a removed chat.
 - `ChatPaneHost` mounts only the active enabled chat; inactive panes release while the store keeps messages,
   drafts, queues and running turns.
 - Following pauses on upward wheel, touch, keyboard and scrollbar input and resumes on send, jump or

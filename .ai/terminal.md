@@ -93,5 +93,4 @@ keywords:
 
 ## Change map
 
-Git Actions use a separate non-PTY path. Update `src/lib/keys.ts`, forwarding exceptions and platform tests
-together. Gate: [checks.md](./checks.md).
+Gate: [checks.md](./checks.md).
