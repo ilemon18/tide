@@ -2,6 +2,30 @@
 
 Generated from release tags and commit ranges. Missing version tags are not invented.
 
+## v0.0.40 — 2026-12-12
+
+- 移除已下线的自定义 Git Actions 执行器、默认预设、IPC 入口和关联文案。
+- 修复删除聊天时并发历史请求可能重新插入已删除会话的问题。
+- 提交图右键操作按类型区分文字颜色：Cherry-pick 为绿色，Merge/Rebase 为蓝色；交互式变基中的 Edit message 为黄色。
+- 精简 Git 源代码管理：提交信息只保留最近记录；统一工具栏、Git 菜单和项目菜单中的 stash、标签同步、撤销提交与重置入口；stash 弹窗支持应用上一个 stash 和二次确认清空。
+- 完善 Git 提交图：Remote/Tags 支持全选、半选、本地与不显示筛选，默认显示；搜索与分支筛选宽度受限且可查看完整内容；分支和标签可定位历史，深页支持双向加载与回到起点，HEAD 更新时自动跟随。
+- 按 GitGT 最新规则完善提交图绘制：提交路径颜色沿祖先延续、在真实汇合点合并并压缩空 lane，使用适配主题的彩虹七色；补充分离 HEAD 标识和分支 ahead/behind 标记。分支列表右键以 Pull 拉取本地跟踪分支，当前分支仅快进，脏工作区、分叉历史和其他工作树占用会阻止更新；Merge/Rebase 菜单使用蓝色文本。
+- 修复分支搜索输入被系统自动纠正或首字母大写的问题，并避免输入法组合期间误触发分支操作。
+- 远程分支改为单击确认检出，右键菜单可跳转到 Git Graph 查看提交。
+- Git blame 行内提示去掉 hover 下划线与高亮色，长摘要不再显示省略号；提交浮层中的代码行改为无背景直接展示。
+- 修复 Xcode Light 等浅色主题下文件树与编辑区之间透出的白色分隔带，保留原拖拽范围与细线。
+- 设置 > 智能体新增最多 8000 字符的自定义提示词，并在每轮 Claude / Codex 对话中注入。
+- 修复恢复历史会话后滚动条跳到上方、Agent 对话中滑块跳动的问题：聊天记录按真实高度完整布局，恢复后保持贴底直到用户主动上滑；历史会话优先加入已有聊天分栏并保留原标签。历史列表会在空闲和悬停时预加载，悬停会话行也会预热正文，打开更快。
+
+- perf(ui): stabilize folder chains and virtualize history (bb88b55)
+- feat(agent): add custom prompt and refine blame UI (16b7281)
+- fix(agent): stabilize history scrolling and preload chats (5f11cf1)
+- feat(git): streamline source control workflows and graph (097bdb7)
+- fix(git): preserve branch input and confirm remote checkout on click (60cdd59)
+- feat(git): color-code history context actions (bf61493)
+- feat(git): refresh source control and website screenshots (6d07218)
+- refactor(git): remove retired custom action runner (2f80354)
+
 ## v0.0.39 — 2026-12-11
 
 - 搜索面板与结构面板改为窗口化渲染：大结果集只挂载可见行，展开/收起与键盘选择保持原有行为，节点数不再随结果数增长。
