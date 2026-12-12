@@ -825,7 +825,7 @@ pub async fn update_download<R: Runtime>(
         .join("updates");
     tokio::fs::create_dir_all(&dir)
         .await
-        .map_err(|err| AppError::p("update.cacheDir", [("error", err.to_string())]))?;
+        .map_err(|err| update_io_error(err, "update.cacheDir"))?;
     // A package left from last time must never be installed by mistake
     if let Ok(mut entries) = tokio::fs::read_dir(&dir).await {
         while let Ok(Some(entry)) = entries.next_entry().await {
@@ -848,9 +848,13 @@ pub async fn update_download<R: Runtime>(
     }
 
     emit_progress(&app, 0, total, false);
-    let mut file = tokio::fs::File::create(&target)
-        .await
-        .map_err(|err| AppError::p("update.writeFailed", [("error", err.to_string())]))?;
+    let mut file = match tokio::fs::File::create(&target).await {
+        Ok(file) => file,
+        Err(err) => {
+            remove_partial_download(&target, None).await;
+            return Err(update_io_error(err, "update.writeFailed"));
+        }
+    };
     let mut received: u64 = 0;
     let mut last_emit = Instant::now();
     let mut last_percent = 0u8;
@@ -861,19 +865,19 @@ pub async fn update_download<R: Runtime>(
             Ok(Some(chunk)) => chunk,
             Ok(None) => break,
             Err(err) => {
-                let _ = tokio::fs::remove_file(&target).await;
+                remove_partial_download(&target, Some(file)).await;
                 return Err(network(err));
             }
         };
         received += chunk.len() as u64;
         if received > MAX_ASSET_BYTES {
-            let _ = tokio::fs::remove_file(&target).await;
+            remove_partial_download(&target, Some(file)).await;
             return Err(AppError::c("update.tooLarge"));
         }
         hasher.update(&chunk);
         if let Err(err) = tokio::io::AsyncWriteExt::write_all(&mut file, &chunk).await {
-            let _ = tokio::fs::remove_file(&target).await;
-            return Err(AppError::p("update.writeFailed", [("error", err.to_string())]));
+            remove_partial_download(&target, Some(file)).await;
+            return Err(update_io_error(err, "update.writeFailed"));
         }
         let now = percent(received, total);
         if now != last_percent || last_emit.elapsed() >= Duration::from_millis(150) {
@@ -883,15 +887,18 @@ pub async fn update_download<R: Runtime>(
         }
     }
 
-    tokio::io::AsyncWriteExt::flush(&mut file)
-        .await
-        .map_err(|err| AppError::p("update.writeFailed", [("error", err.to_string())]))?;
-    file.sync_all()
-        .await
-        .map_err(|err| AppError::p("update.writeFailed", [("error", err.to_string())]))?;
+    if let Err(err) = tokio::io::AsyncWriteExt::flush(&mut file).await {
+        remove_partial_download(&target, Some(file)).await;
+        return Err(update_io_error(err, "update.writeFailed"));
+    }
+    if let Err(err) = file.sync_all().await {
+        remove_partial_download(&target, Some(file)).await;
+        return Err(update_io_error(err, "update.writeFailed"));
+    }
+    drop(file);
 
     if total > 0 && received != total {
-        let _ = tokio::fs::remove_file(&target).await;
+        remove_partial_download(&target, None).await;
         return Err(AppError::p(
             "update.incomplete",
             [
@@ -906,7 +913,7 @@ pub async fn update_download<R: Runtime>(
     if let Some(expected) = checksum.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
         let actual = format!("{:x}", hasher.finalize());
         if !actual.eq_ignore_ascii_case(expected) {
-            let _ = tokio::fs::remove_file(&target).await;
+            remove_partial_download(&target, None).await;
             return Err(AppError::p(
                 "update.checksum",
                 [("expected", expected.to_string()), ("actual", actual)],
@@ -914,12 +921,50 @@ pub async fn update_download<R: Runtime>(
         }
     }
 
+    let stored = match state.0.lock() {
+        Ok(mut current) => {
+            *current = Some(target.clone());
+            true
+        }
+        Err(_) => false,
+    };
+    if !stored {
+        remove_partial_download(&target, None).await;
+        return Err(AppError::c("update.state"));
+    }
     emit_progress(&app, received, total.max(received), true);
-    *state
-        .0
-        .lock()
-        .map_err(|_| AppError::c("update.state"))? = Some(target.clone());
     Ok(target.to_string_lossy().to_string())
+}
+
+fn is_storage_full(err: &std::io::Error) -> bool {
+    // Keep this compatible with the crate's Rust 1.82 MSRV, before ErrorKind::StorageFull.
+    #[cfg(unix)]
+    {
+        err.raw_os_error() == Some(28) // ENOSPC
+    }
+    #[cfg(windows)]
+    {
+        matches!(err.raw_os_error(), Some(39) | Some(112)) // ERROR_HANDLE_DISK_FULL / ERROR_DISK_FULL
+    }
+    #[cfg(not(any(unix, windows)))]
+    {
+        let _ = err;
+        false
+    }
+}
+
+fn update_io_error(err: std::io::Error, fallback_code: &'static str) -> AppError {
+    if is_storage_full(&err) {
+        AppError::c("update.noSpace")
+    } else {
+        AppError::p(fallback_code, [("error", err.to_string())])
+    }
+}
+
+async fn remove_partial_download(target: &Path, file: Option<tokio::fs::File>) {
+    // Close before unlinking; Windows will reject removal while the file handle is still open.
+    drop(file);
+    let _ = tokio::fs::remove_file(target).await;
 }
 
 /// Install the downloaded package. A helper replaces it and restarts the app after this process
@@ -1662,6 +1707,57 @@ fn windows_install<R: Runtime>(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn storage_full_errors_use_the_recovery_message() {
+        #[cfg(unix)]
+        {
+            let error = std::io::Error::from_raw_os_error(28);
+            assert_eq!(
+                update_io_error(error, "update.writeFailed").code,
+                "update.noSpace"
+            );
+        }
+        #[cfg(windows)]
+        {
+            for code in [39, 112] {
+                let error = std::io::Error::from_raw_os_error(code);
+                assert_eq!(
+                    update_io_error(error, "update.writeFailed").code,
+                    "update.noSpace"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn other_update_io_errors_keep_their_detail() {
+        let error = std::io::Error::new(std::io::ErrorKind::PermissionDenied, "denied");
+        let mapped = update_io_error(error, "update.writeFailed");
+
+        assert_eq!(mapped.code, "update.writeFailed");
+        assert_eq!(mapped.params.get("error").map(String::as_str), Some("denied"));
+    }
+
+    #[test]
+    fn failed_download_cleanup_closes_and_removes_partial_file() {
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .build()
+            .unwrap();
+        runtime.block_on(async {
+            let path = std::env::temp_dir().join(format!(
+                "tide-update-partial-{}-{}.dmg",
+                std::process::id(),
+                now_ms()
+            ));
+            tokio::fs::write(&path, b"partial").await.unwrap();
+            let file = tokio::fs::File::open(&path).await.unwrap();
+
+            remove_partial_download(&path, Some(file)).await;
+
+            assert!(!path.exists());
+        });
+    }
 
     #[test]
     fn version_compare_handles_tags_and_prereleases() {

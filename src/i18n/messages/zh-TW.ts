@@ -1085,6 +1085,7 @@ export const zhTW: Messages = {
   'error.update.noCacheDir': '找不到快取目錄：{error}',
   'error.update.cacheDir': '建立更新快取目錄失敗：{error}',
   'error.update.writeFailed': '寫入更新檔失敗：{error}',
+  'error.update.noSpace': '磁碟空間不足，無法下載更新。請清理空間後重試。',
   'error.update.tooLarge': '更新套件大小異常，已取消下載',
   'error.update.incomplete': '更新套件不完整（{received}/{total} 位元組）',
   'error.update.checksum': '更新套件校驗失敗（預期 {expected}，實際 {actual}）',

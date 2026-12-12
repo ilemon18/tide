@@ -1109,6 +1109,7 @@ export const ko: Messages = {
   'error.update.noCacheDir': '캐시 폴더를 찾을 수 없습니다: {error}',
   'error.update.cacheDir': '업데이트 캐시 폴더를 만들 수 없습니다: {error}',
   'error.update.writeFailed': '업데이트 파일을 쓰지 못했습니다: {error}',
+  'error.update.noSpace': '업데이트를 다운로드할 공간이 부족합니다. 저장 공간을 확보한 후 다시 시도하세요.',
   'error.update.tooLarge': '업데이트 패키지 크기가 비정상이라 다운로드를 취소했습니다',
   'error.update.incomplete': '업데이트 패키지가 불완전합니다({received}/{total} 바이트)',
   'error.update.checksum': '업데이트 패키지 검증에 실패했습니다(예상 {expected}, 실제 {actual})',

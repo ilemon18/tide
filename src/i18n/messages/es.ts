@@ -1125,6 +1125,7 @@ export const es: Messages = {
   'error.update.noCacheDir': 'No se encuentra la carpeta de caché: {error}',
   'error.update.cacheDir': 'No se puede crear la carpeta de caché: {error}',
   'error.update.writeFailed': 'No se puede escribir el archivo de la actualización: {error}',
+  'error.update.noSpace': 'No hay espacio suficiente para descargar la actualización. Libera espacio y vuelve a intentarlo.',
   'error.update.tooLarge': 'El paquete de actualización es demasiado grande, así que se canceló',
   'error.update.incomplete': 'El paquete de actualización está incompleto ({received}/{total} bytes)',
   'error.update.checksum':

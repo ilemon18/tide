@@ -1108,6 +1108,7 @@ export const ja: Messages = {
   'error.update.noCacheDir': 'キャッシュフォルダが見つかりません：{error}',
   'error.update.cacheDir': '更新用キャッシュフォルダを作成できません：{error}',
   'error.update.writeFailed': '更新ファイルを書き込めません：{error}',
+  'error.update.noSpace': '更新をダウンロードする空き容量がありません。空き容量を増やして再試行してください。',
   'error.update.tooLarge': '更新パッケージのサイズが想定外のため、ダウンロードを中止しました',
   'error.update.incomplete': '更新パッケージが不完全です（{received}/{total} バイト）',
   'error.update.checksum': '更新パッケージの検証に失敗しました（期待値 {expected}、実際 {actual}）',

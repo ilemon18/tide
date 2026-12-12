@@ -1087,6 +1087,7 @@ export const zhCN: Messages = {
   'error.update.noCacheDir': '找不到缓存目录：{error}',
   'error.update.cacheDir': '创建更新缓存目录失败：{error}',
   'error.update.writeFailed': '写入更新文件失败：{error}',
+  'error.update.noSpace': '磁盘空间不足，无法下载更新。请清理空间后重试。',
   'error.update.tooLarge': '更新包大小异常，已取消下载',
   'error.update.incomplete': '更新包不完整（{received}/{total} 字节）',
   'error.update.checksum': '更新包校验失败（预期 {expected}，实际 {actual}）',

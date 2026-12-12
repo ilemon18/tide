@@ -93,6 +93,8 @@ contracts, not a test inventory.
   tab-bar, project-menu and status-bar coverage.
 - Release guards protect local Git/version state, tag ranges, history preservation, DMG layout and update
   manifests. A passing build does not replace `release-check`.
+- Updater tests cover localized storage-full errors and removal of partial installer files after failed
+  writes.
 - Platform-only contracts include title-bar dragging, WKWebView IME ordering, terminal locale/color reporting,
   provider injection/catalog generation and Git process safety. Their area docs name the owner and invariant.
 - Git read cancellation is scoped by owner/root during release and global at app exit; the Graph command tests guard both scopes.

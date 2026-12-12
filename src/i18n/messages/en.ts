@@ -1156,6 +1156,7 @@ export const en = {
   'error.update.noCacheDir': 'Cannot find the cache folder: {error}',
   'error.update.cacheDir': 'Cannot create the update cache folder: {error}',
   'error.update.writeFailed': 'Cannot write the update file: {error}',
+  'error.update.noSpace': 'Not enough free space to download the update. Free up space and retry.',
   'error.update.tooLarge': 'The update package is unexpectedly large, so it was cancelled',
   'error.update.incomplete': 'The update package is incomplete ({received}/{total} bytes)',
   'error.update.checksum':

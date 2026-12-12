@@ -42,6 +42,8 @@ action model. Packaging: [checks.md](./checks.md).
   saves the window before restart. Checks never download; manual downloads never install automatically.
 - Retry starts a forced fresh check and downloads the newly answered release, never the prior asset. Busy
   states reject duplicates; restart timeout returns to Install with an error.
+- Storage-full errors show a localized recovery message, and any failed download removes its incomplete
+  installer file after closing the handle.
 - TitleBar and Settings share labels and state. Missing installers open the release page. About shows notes
   only for a newer checked release, from manifest `notes`; current or unchecked state shows no notes. Full
   history stays in repository/archive assets and never enters the app bundle or update response. Markdown
