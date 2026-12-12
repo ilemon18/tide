@@ -2,6 +2,12 @@
 
 Generated from release tags and commit ranges. Missing version tags are not invented.
 
+## v0.0.41 — 2026-12-12
+
+- Show a localized low-storage error and remove incomplete update downloads when writes fail.
+
+- fix(update): handle storage-full download failures (d6f1f2d)
+
 ## v0.0.40 — 2026-12-12
 
 - 移除已下线的自定义 Git Actions 执行器、默认预设、IPC 入口和关联文案。
