@@ -20,7 +20,7 @@ scope:
   - src/components/useRafViewport*.ts
   - src/components/GitPanel*.tsx
   - src/components/BranchMenu.tsx
-  - src/components/BranchMenu.test.ts
+  - src/components/BranchMenu*.test.*
   - src/components/DiffRuler.tsx
   - src/components/diffHighlight.ts
   - src/lib/conflictFiles.ts
@@ -74,9 +74,9 @@ edits.
 - The branch popover accepts search text verbatim (spellcheck, autocorrection and autocapitalization disabled),
   settles debounced input (120ms; IME composition never filters, navigates or closes; clearing and an
   exact-name Enter settle at once), memoizes rows so hover and arrow keys repaint only the highlight, and
-  forces at most one load when opening a stale list. Single-click or keyboard activation locates a branch in
-  Git Graph, except a remote single click confirms checkout; remote jumps enable all remote refs, double-click
-  checks out a local branch, and a remote context menu opens the commit in Git Graph.
+  forces at most one load when opening a stale list. Single-click or keyboard activation locates local and
+  remote branches in Git Graph; remote jumps enable all remote refs. Double-click checks out a local branch or
+  confirms remote checkout, and a remote context menu opens the commit in Git Graph.
 - Git rows single-click into a diff; double/context-click opens the file menu with lazy metadata.
 
 ## Blame and discard

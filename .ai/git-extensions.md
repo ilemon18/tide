@@ -15,6 +15,7 @@ scope:
   - src/components/GitRepairDialog*.tsx
   - src/components/GitErrorDialog*.tsx
   - src/components/GitMenuController*.tsx
+  - src/components/GitMenuController*.test.tsx
   - src/components/Picker*.tsx
   - src/components/Checkbox*.tsx
   - src/lib/gitGraph*.ts
@@ -56,14 +57,14 @@ reference navigation uses a separate locate query and never writes a SHA into se
 default to all and use none/local/all states. Related remotes include upstream refs of local branches; the
 branch picker includes local branches and their upstream refs. Remote tags use Tide's local cache. Filters
 persist globally; selected branch stays project-local. Hiding tags keeps tag search. In the status-bar branch
-picker, single-click or keyboard activation locates a branch in history, except a remote single click confirms
-checkout; double-click checks out a local branch, and a remote context menu opens its commit in Git Graph.
+picker, single-click or keyboard activation locates local or remote branches in Git Graph; double-click checks
+out local branches or confirms remote checkout. A remote context menu opens its commit in Git Graph.
 `gitUiLimits.json` owns page, ref, output and badge caps.
 
 The filter bar follows GitGT: search is bounded to 120–280px, scope to 120–190px, and hovering search reveals
 its full query or placeholder. Locate sits before Back to Top; scope and Remote/Tags stay grouped at the right.
-Branch and tag jumps locate the referenced commit and enable the needed ref visibility without putting its SHA
-in search.
+Branch and tag jumps open Git Graph, locate the referenced commit and enable the needed ref visibility without
+putting its SHA in search.
 
 Scroll only rerenders when the virtual range changes; cached badge layouts and priority buckets avoid repeat
 work. History loads pages in both directions and compensates the scroll position when prepending a page;
@@ -138,6 +139,7 @@ agent fingerprints are read-only; never read private keys. `submodule.recurse` c
 `tide.checkSubmodules` checks dirty/uninitialized modules and sets `push.recurseSubmodules=check`.
 
 The Git menu targets the focused window and exposes graph, network, Sync Tags, Apply previous stash, Undo last
-commit, Reset All, Stash browser, operation, conflict, settings and About (opens the full GitGT client). The
-project-title Git submenu exposes the same Stash and About entries. Lock cleanup re-scans fingerprints, rejects
-symlinks and protects recent/open locks. Errors are copyable and secret-redacted; background fetch stays silent.
+commit, Reset All, Stash browser, operation, conflict, settings and About (opens the full GitGT client). About
+follows the Git language. The project-title Git submenu exposes the same Stash and About entries. Lock cleanup
+re-scans fingerprints, rejects symlinks and protects recent/open locks. Errors are copyable and secret-redacted;
+background fetch stays silent.

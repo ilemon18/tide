@@ -49,8 +49,8 @@ the same preview; completion reloads graph refs.
 
 Tag Add/Remove share fixed geometry. Add takes name and selected/typed SHA, uses a bounded commit picker and
 optionally pushes to a remote. Resolve and validate before creation; push failure reports separately and
-retains the created tag. Local browsing streams paged refs and resolves annotated targets. Single-click locates
-the tag target in graph history; double-click confirms checkout. Context actions copy, checkout, push and
+retains the created tag. Local browsing streams paged refs and resolves annotated targets. Single-click opens
+Git Graph and locates the tag target; double-click confirms checkout. Context actions copy, checkout, push and
 delete; delete validates OIDs and uses one atomic update-ref transaction. Push pins OIDs without force.
 
 The Stash icon and Git menu open the stash browser. Stash selection previews files and one bounded diff,

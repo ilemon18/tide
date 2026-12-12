@@ -2,11 +2,12 @@
 import React from 'react'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-const { api, mutate, confirm, copy, patchSettings } = vi.hoisted(() => ({ api: { gitRemotes: vi.fn(), gitCreateTag: vi.fn(), gitTagPage: vi.fn(), gitCancelRead: vi.fn(), gitDeleteTags: vi.fn(), gitTagAction: vi.fn(), gitStatus: vi.fn() }, mutate: vi.fn(), confirm: vi.fn(), copy: vi.fn(), patchSettings: vi.fn() }))
+const { api, mutate, confirm, copy, patchSettings, openGitGraph } = vi.hoisted(() => ({ api: { gitRemotes: vi.fn(), gitCreateTag: vi.fn(), gitTagPage: vi.fn(), gitCancelRead: vi.fn(), gitDeleteTags: vi.fn(), gitTagAction: vi.fn(), gitStatus: vi.fn() }, mutate: vi.fn(), confirm: vi.fn(), copy: vi.fn(), patchSettings: vi.fn(), openGitGraph: vi.fn() }))
 vi.mock('../lib/ipc', () => ({ api, errorCode: () => '', errorText: String }))
 vi.mock('../store/git', () => ({ branchMutation: mutate, useGit: (select: (state: unknown) => unknown) => select({ busy: null }) }))
 vi.mock('../store/ui', () => ({ useUi: { getState: () => ({ confirm, confirmReq: null }) } }))
 vi.mock('../store/settings', () => ({ useSettings: Object.assign(() => undefined, { getState: () => ({ patch: patchSettings }) }) }))
+vi.mock('../store/tabs', () => ({ useTabs: { getState: () => ({ openGitGraph }) } }))
 vi.mock('../i18n', () => ({ useT: () => (key: string) => key }))
 vi.mock('../lib/clipboard', () => ({ copyText: copy }))
 vi.mock('./GitCommitPicker', () => ({ GitCommitPicker: () => null }))
@@ -53,6 +54,7 @@ it('single-clicks a tag to its commit, enables tag refs, and leaves the dialog o
 
   await waitFor(() => expect(jumped).toHaveBeenCalledWith(expect.objectContaining({ detail: { root: '/repo', sha, showTags: true } })))
   expect(patchSettings).toHaveBeenCalledWith({ gitGraphTags: true })
+  expect(openGitGraph).toHaveBeenCalledWith('/repo')
   expect(onClose).not.toHaveBeenCalled()
   window.removeEventListener('git:graph-jump', jumped)
 })

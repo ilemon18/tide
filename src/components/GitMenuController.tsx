@@ -6,6 +6,8 @@ import { useGit } from '../store/git'
 import { useTabs } from '../store/tabs'
 import { useWorkspace } from '../store/workspace'
 import { useUi } from '../store/ui'
+import { useSettings } from '../store/settings'
+import type { TFunction } from '../i18n'
 import type { GitDialog } from './GitDialogs'
 import { openGitGT } from '../lib/gitgt'
 
@@ -13,8 +15,29 @@ const GitSettings = lazy(() => import('./GitSettings').then(({ GitSettings }) =>
 const GitDialogs = lazy(() => import('./GitDialogs').then(({ GitDialogs }) => ({ default: GitDialogs })))
 const GitTagSyncDialog = lazy(() => import('./GitTagSyncDialog').then(({ GitTagSyncDialog }) => ({ default: GitTagSyncDialog })))
 
+export function buildGitMenuLabels(t: TFunction) {
+  return {
+    graph: t('git.graph.title'),
+    pull: t('git.pull'),
+    push: t('git.push'),
+    fetch: t('git.fetchAllTip'),
+    'sync-tags': t('git.tags.sync'),
+    'apply-previous-stash': t('git.stash.applyPrevious'),
+    'undo-last-commit': t('git.undoLastCommit'),
+    'reset-all': t('git.resetAll'),
+    stash: t('git.graph.stashLabel'),
+    about: t('git.settings.about'),
+    continue: t('git.menu.continue'),
+    skip: t('git.menu.skip'),
+    abort: t('git.menu.abort'),
+    conflicts: t('git.menu.conflicts'),
+    settings: t('git.settings.title'),
+  }
+}
+
 export function GitMenuController() {
   const t = useT(), roots = useWorkspace(s => s.roots), active = useWorkspace(s => s.activeRootId)
+  const gitLocale = useSettings(s => s.gitLocale)
   const root = roots.find(root => root.id === active && root.isGitRepo)
   const status = useGit(s => root ? s.statuses[root.id] : undefined), busy = useGit(s => s.busy)
   const revision = useGit(s => root ? s.revisions[root.id] ?? 0 : 0)
@@ -28,10 +51,9 @@ export function GitMenuController() {
   }, [root?.id, status?.isRepo, revision])
   useEffect(() => {
     const update = () => void api.gitMenuUpdate({ hasRoot: Boolean(root && status?.isRepo), busy: Boolean(busy), operation: Boolean(status?.operation), canSkip: status?.operation?.canSkip ?? false, conflicts: status?.conflicts.length ?? 0, hasHead: Boolean(status?.head), hasStash,
-      labels: { graph: t('git.graph.title'), pull: t('git.pull'), push: t('git.push'), fetch: t('git.fetchAllTip'), 'sync-tags': t('git.tags.sync'), 'apply-previous-stash': t('git.stash.applyPrevious'), 'undo-last-commit': t('git.undoLastCommit'), 'reset-all': t('git.resetAll'), stash: t('git.graph.stashLabel'), about: t('settings.section.about.label'),
-        continue: t('git.menu.continue'), skip: t('git.menu.skip'), abort: t('git.menu.abort'), conflicts: t('git.menu.conflicts'), settings: t('git.settings.title') } }).catch(() => {})
+      labels: buildGitMenuLabels(t) }).catch(() => {})
     update(); window.addEventListener('focus', update); return () => window.removeEventListener('focus', update)
-  }, [root?.id, status?.isRepo, status?.head, busy, hasStash, status?.operation?.kind, status?.operation?.canSkip, status?.conflicts.length, t])
+  }, [root?.id, status?.isRepo, status?.head, busy, hasStash, status?.operation?.kind, status?.operation?.canSkip, status?.conflicts.length, t, gitLocale])
   useEffect(() => {
     let disposed = false; let stop: (() => void) | undefined
     void listen<string>('git:menu', event => {

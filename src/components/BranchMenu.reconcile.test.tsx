@@ -74,20 +74,24 @@ it('reloads an open branch menu when the cache is invalidated externally', () =>
   expect(loadBranches).toHaveBeenCalledWith('/repo', true)
 })
 
-it('single-clicks a remote branch after confirmation and checks it out once', async () => {
+it('single-clicks a remote branch to its commit without checking it out', async () => {
   const sha = 'a'.repeat(40)
   gitState.branches['/repo'] = {
     current: 'main', detached: false,
     branches: [{ name: 'origin/topic', kind: 'remote', current: false, upstream: '', sha, time: 1, subject: 'Topic' }],
   }
+  const jumped = vi.fn()
+  window.addEventListener('git:graph-jump', jumped)
   render(<BranchMenu />)
   fireEvent.click(screen.getByText('origin/topic').closest('button')!)
 
-  await waitFor(() => expect(checkoutBranch).toHaveBeenCalledWith('/repo', 'origin/topic', 'remote'))
-  expect(confirm).toHaveBeenCalledWith({ title: 'git.checkoutBranch', message: 'origin/topic' })
-  expect(checkoutBranch).toHaveBeenCalledOnce()
-  expect(uiState.closeBranchMenu).toHaveBeenCalled()
-  expect(openGitGraph).not.toHaveBeenCalled()
+  await waitFor(() => expect(openGitGraph).toHaveBeenCalledWith('/repo'))
+  expect(jumped).toHaveBeenCalledWith(expect.objectContaining({ detail: { root: '/repo', sha, showRemote: true } }))
+  expect(patchSettings).toHaveBeenCalledWith({ gitGraphRemote: true, gitGraphRemoteMode: 'all' })
+  expect(checkoutBranch).not.toHaveBeenCalled()
+  expect(confirm).not.toHaveBeenCalled()
+  expect(uiState.closeBranchMenu).not.toHaveBeenCalled()
+  window.removeEventListener('git:graph-jump', jumped)
 })
 
 it('opens a remote branch commit from its context menu', () => {

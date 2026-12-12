@@ -341,15 +341,11 @@ export function BranchMenu() {
       cancelBranchClick()
       return
     }
-    if (branch.kind === 'remote') {
-      void checkout(branch, true)
-      return
-    }
     locateBranch(branch)
   }
 
   const handleBranchDoubleClick = (branch: GitBranch) => {
-    if (branch.kind === 'local') void checkout(branch, false)
+    void checkout(branch, branch.kind === 'remote')
   }
 
   const runCreate = () => {
