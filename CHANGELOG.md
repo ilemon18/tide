@@ -2,6 +2,12 @@
 
 Generated from release tags and commit ranges. Missing version tags are not invented.
 
+## v0.0.42 — 2026-12-12
+
+- Restore single-click history navigation for local and remote branches and tags; keep branch checkout on double-click, and localize the native Git menu About item with the Git language.
+
+- fix(git): restore ref navigation and menu localization (81021f1)
+
 ## v0.0.41 — 2026-12-12
 
 - Show a localized low-storage error and remove incomplete update downloads when writes fail.
