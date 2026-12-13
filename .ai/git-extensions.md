@@ -83,10 +83,15 @@ move history.
 
 Graph paths share one SVG coordinate space so adjacent rows join without gaps. The current tip has no incoming
 stub unless a working-tree connector or earlier visible track reaches it. A merge reuses an active lane already
-pointing to its parent; ended lanes stop at their real commit instead of leaving a duplicate spur. Newest-first
-places the working row before HEAD; oldest-first places it after HEAD and reverses the boundary connector. Show
-the working row only when its HEAD is resident in the current branch scope; unborn repositories keep the
-unconnected working marker. Released lanes compact on that row; the selected branch baseline stays at lane zero.
+pointing to its parent; ended lanes stop at their real commit instead of leaving a duplicate spur. Keep the
+working marker in the first row for either date order. Connect it to HEAD only on an unfiltered newest-first
+first page when the checked-out HEAD is present; otherwise leave it disconnected. Reserve a selected-branch or
+HEAD baseline lane only when that commit is resident, avoiding phantom tracks on partial pages. Released lanes
+compact on that row; the selected branch baseline stays at lane zero. Located and paged windows carry a bounded
+SHA/parent lane seed so only paths that really cross the page boundary get a continuation. At the complete
+oldest-first boundary (offset zero), drop seed lanes whose SHA is absent from the loaded history; no older
+commit can resolve them. `gitUiLimits.json` owns the seed commit cap; above it, the backend streams history
+into a compact lane state so deep pages do not fall back to a generic continuation stub.
 Lines and branch badges use seven theme-adjusted rainbow colors (red, orange, yellow, green, cyan, blue,
 purple); filter gaps use dashed paths.
 

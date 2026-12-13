@@ -10,6 +10,7 @@ import {
   graphTransitionPath,
   GRAPH_LANE_WIDTH,
   layoutGitGraph,
+  layoutGitGraphWithState,
 } from './gitGraphLayout'
 import type { GitGraphCommit } from './ipc'
 
@@ -173,7 +174,7 @@ it('does not draw a leading stub above the checked-out tip without a working-tre
   expect(oldestFirstPaths.some(path => path.id === 'incoming:head:0')).toBe(false)
 })
 
-it('places the working row after HEAD and joins it from the opposite boundary when oldest-first', () => {
+it('keeps the working row first and disconnected when oldest-first', () => {
   const rows = layoutGitGraph([
     commit('base', []),
     commit('head', ['base']),
@@ -182,13 +183,70 @@ it('places the working row after HEAD and joins it from the opposite boundary wh
   const pathsByRow = graphRowPathsByRow(rows, true, 28)
   const headIndex = rows.findIndex(row => row.commit.sha === 'head')
   const workingIndex = rows.findIndex(row => row.commit.sha === '*')
-  const working = pathsByRow[workingIndex].find(path => path.working)!
-  const headEntry = pathsByRow[headIndex].find(path => path.id === 'incoming:head:0')!
 
-  expect(rows.map(row => row.commit.sha)).toEqual(['base', 'head', '*'])
-  expect(working.startY).toBe(workingIndex * 28 + 14)
-  expect(working.endY).toBe((workingIndex * 28))
-  expect(headEntry.startY).toBe(working.endY)
-  expect(headEntry.startLane).toBe(working.endLane)
-  expect(graphVisiblePaths(pathsByRow, headIndex, workingIndex + 1, 28, true)).toContain(working)
+  expect(rows.map(row => row.commit.sha)).toEqual(['*', 'base', 'head'])
+  expect(workingIndex).toBe(0)
+  expect(headIndex).toBe(2)
+  expect(rows[workingIndex].edges).toEqual([])
+  expect(pathsByRow.flat().some(path => path.working)).toBe(false)
+})
+
+it('keeps an unconnected working marker before a partial oldest-first page without reserving a missing HEAD lane', () => {
+  const rows = layoutGitGraph([
+    commit('*', ['unloaded-head']),
+    commit('oldest-page-tip', []),
+  ], true, false, true, 'unloaded-head')
+  const paths = graphRowPathsByRow(rows, true, 28).flat()
+
+  expect(rows.map(row => row.commit.sha)).toEqual(['*', 'oldest-page-tip'])
+  expect(rows[0]).toMatchObject({ commit: { sha: '*' }, edges: [], lane: 0 })
+  expect(rows[1]).toMatchObject({ lane: 0, colorLane: 0, width: 1 })
+  expect(paths.some(path => path.id.startsWith('through:'))).toBe(false)
+})
+
+it('continues only lanes carried across a page boundary', () => {
+  const unrelatedSeed = layoutGitGraphWithState([commit('unrelated-newer-tip', [])], false, false, false, [], 'head')
+  const unrelatedPage = layoutGitGraphWithState([commit('finished-tip', [])], false, false, false, unrelatedSeed.lanes, 'head')
+  expect(unrelatedPage.rows[0]).toMatchObject({ commit: { sha: 'finished-tip' }, incoming: false })
+
+  const connectedSeed = layoutGitGraphWithState([commit('newer-child', ['tip'])], false, false, false, [], 'tip')
+  const connectedPage = layoutGitGraphWithState([
+    commit('tip', ['base']),
+    commit('base', []),
+  ], false, false, false, connectedSeed.lanes, 'tip')
+  expect(connectedPage.rows[0]).toMatchObject({ commit: { sha: 'tip' }, incoming: true })
+})
+
+it('replays a deep page from its lane seed identically in both date orders', () => {
+  const commits: GitGraphCommit[] = []
+  for (let group = 0; group < 300; group++) {
+    commits.push(
+      commit(`merge-${group}`, [`main-${group}`, `side-${group}`]),
+      commit(`main-${group}`, [`shared-${group}`]),
+      commit(`side-${group}`, [`shared-${group}`]),
+      commit(`shared-${group}`, [`settle-${group}`]),
+      commit(`settle-${group}`, group < 299 ? [`merge-${group + 1}`] : []),
+    )
+  }
+
+  const offset = 1001
+  const pageSize = 200
+  const pageCommits = commits.slice(offset, offset + pageSize)
+  const prefix = layoutGitGraphWithState(commits.slice(0, offset), false, false)
+  const newestFull = layoutGitGraphWithState(commits, false, false)
+  const newestPage = layoutGitGraphWithState(pageCommits, false, false, false, prefix.lanes)
+
+  expect(newestPage.rows).toEqual(newestFull.rows.slice(offset, offset + pageSize))
+
+  const oldestFull = layoutGitGraphWithState([...commits].reverse(), true, false)
+  const oldestPage = layoutGitGraphWithState(
+    [...pageCommits].reverse(),
+    true,
+    false,
+    false,
+    prefix.lanes,
+  )
+  const oldestOffset = commits.length - offset - pageSize
+
+  expect(oldestPage.rows).toEqual(oldestFull.rows.slice(oldestOffset, oldestOffset + pageSize))
 })

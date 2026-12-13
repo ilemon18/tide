@@ -124,8 +124,8 @@ export type GitGraphRef = {
 }
 export type GitGraphCommit = { sha: string; parents: string[]; subject: string; author: string; email: string; time: number }
 export type GitGraphQuery = { scope: 'all' | 'local' | 'current' | 'branch'; branch?: string | null; total?: number | null; remote: boolean; relatedRemotes?: boolean; tags?: boolean; remoteTags?: boolean; ascending: boolean; search: string;
-  offset: number; limit: number; snapshot: string | null; light: boolean; locate?: string | null }
-export type GitGraphPage = { commits: GitGraphCommit[]; refs: GitGraphRef[]; head: string; branch: string;
+  offset: number; limit: number; snapshot: string | null; light: boolean; locate?: string | null; includeLayoutSeed?: boolean }
+export type GitGraphPage = { commits: GitGraphCommit[]; layoutSeed?: Pick<GitGraphCommit, 'sha' | 'parents'>[]; layoutLanes?: { sha: string; colorLane: number }[]; refs: GitGraphRef[]; head: string; branch: string; baseline?: string | null;
   snapshot: string; offset: number; hasMore: boolean; branches: string[]; total: number | null }
 export type GitGraphDetail = GitGraphCommit & { body: string; authorTime: number }
 export type GitGraphFiles = { files: GitFile[]; hasMore: boolean }

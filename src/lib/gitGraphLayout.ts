@@ -35,8 +35,9 @@ export type GraphLinePath = {
   toSha?: string
 }
 
-type GraphLane = { sha: string; colorLane: number }
-type GraphLaneSlots = Array<GraphLane | null>
+export type GraphLane = { sha: string; colorLane: number }
+export type GraphLaneSlots = Array<GraphLane | null>
+export type GraphLayoutState = { rows: GraphLayoutRow[]; lanes: GraphLaneSlots }
 
 export const GRAPH_LANE_CENTER = 22
 export const GRAPH_LANE_WIDTH = 11
@@ -216,19 +217,23 @@ export function graphVisiblePaths(
  * Each row carries its active SHA paths and colors. A path changes lanes only at a real
  * commit node or while empty slots are compressed on that same row.
  */
-export function layoutGitGraph(
+export function layoutGitGraphWithState(
   commits: GitGraphCommit[],
   ascending: boolean,
   filtered: boolean,
   continuation = false,
+  initialLanes: GraphLaneSlots = [],
   baselineSha = '',
-): GraphLayoutRow[] {
+): GraphLayoutState {
   const workingCommit = commits.find(commit => commit.sha === '*')
   const history = commits.filter(commit => commit.sha !== '*')
   // Lane assignment always runs newest-first so reversing the displayed date order does not
   // change the branch topology or color attached to a path.
   const ordered = ascending ? [...history].reverse() : history
-  let lanes: GraphLaneSlots = baselineSha ? [{ sha: baselineSha, colorLane: 0 }] : []
+  let lanes: GraphLaneSlots = [...initialLanes].slice(0, 64)
+  const baseline = baselineSha || workingCommit?.parents[0] || ''
+  const hasBaseline = Boolean(baseline && history.some(commit => commit.sha === baseline))
+  if (!continuation && lanes.length === 0 && hasBaseline) lanes = [{ sha: baseline, colorLane: 0 }]
   const output: GraphLayoutRow[] = []
 
   for (const commit of ordered) {
@@ -237,7 +242,7 @@ export function layoutGitGraph(
     const openLane = before.indexOf(null)
     const lane = incomingLanes[0] ?? (openLane === -1 ? before.length : openLane)
     const colorLane = before[lane]?.colorLane ?? nextGraphColorLane(before)
-    const hasEarlierTrack = output.length > 0
+    const hasEarlierTrack = output.length > 0 || initialLanes.some(Boolean)
     const startsAtWorkingTree = workingCommit?.parents[0] === commit.sha
     const incoming =
       (incomingLanes.includes(lane) && (hasEarlierTrack || startsAtWorkingTree)) ||
@@ -299,18 +304,18 @@ export function layoutGitGraph(
   }
 
   const rows = ascending ? output.reverse() : output
-  if (!workingCommit) return rows
+  if (!workingCommit) return { rows, lanes }
 
   const headRowIndex = rows.findIndex(row => row.commit.sha === workingCommit.parents[0])
   const headRow = headRowIndex >= 0 ? rows[headRowIndex] : undefined
-  if (workingCommit.parents[0] && !headRow) return rows
+  const canConnectToHead = !ascending && !filtered && !continuation && Boolean(headRow)
   const workingRow: GraphLayoutRow = {
     commit: workingCommit,
     lane: 0,
     colorLane: headRow?.colorLane ?? 0,
     incoming: false,
     incomingEdges: [],
-    edges: workingCommit.parents[0]
+    edges: workingCommit.parents[0] && canConnectToHead
       ? [{
           from: 0,
           to: headRow?.lane ?? 0,
@@ -321,9 +326,17 @@ export function layoutGitGraph(
       : [],
     width: headRow?.width ?? Math.max(1, ...rows.map(row => row.width)),
   }
-  if (!ascending) return [workingRow, ...rows]
-  const insertAt = headRowIndex >= 0 ? headRowIndex + 1 : rows.length
-  return [...rows.slice(0, insertAt), workingRow, ...rows.slice(insertAt)]
+  return { rows: [workingRow, ...rows], lanes }
+}
+
+export function layoutGitGraph(
+  commits: GitGraphCommit[],
+  ascending: boolean,
+  filtered: boolean,
+  continuation = false,
+  baselineSha = '',
+): GraphLayoutRow[] {
+  return layoutGitGraphWithState(commits, ascending, filtered, continuation, [], baselineSha).rows
 }
 
 function nextGraphColorLane(lanes: GraphLaneSlots) {

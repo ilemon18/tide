@@ -24,6 +24,7 @@ pub(super) struct ProfileLimits {
     pub page: usize,
     pub refs: usize,
     pub output_bytes: usize,
+    pub layout_seed_commits: usize,
     pub rebase_commits: usize,
 }
 #[derive(Deserialize)]
@@ -380,18 +381,35 @@ pub struct GraphCommit {
 }
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
+pub struct GraphLayoutSeedCommit {
+    pub sha: String,
+    pub parents: Vec<String>,
+}
+#[derive(Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GraphLayoutLane {
+    pub sha: String,
+    pub color_lane: usize,
+}
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct GraphPage {
     pub commits: Vec<GraphCommit>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub layout_seed: Option<Vec<GraphLayoutSeedCommit>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub layout_lanes: Option<Vec<GraphLayoutLane>>,
     pub refs: Vec<GraphRef>,
     pub head: String,
     pub branch: String,
+    pub baseline: Option<String>,
     pub snapshot: String,
     pub offset: usize,
     pub has_more: bool,
     pub total: Option<usize>,
     pub branches: Vec<String>,
 }
-#[derive(Deserialize)]
+#[derive(Clone, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct GraphQuery {
     pub scope: String,
@@ -408,6 +426,8 @@ pub struct GraphQuery {
     pub limit: usize,
     pub snapshot: Option<String>,
     pub light: bool,
+    #[serde(default)]
+    pub include_layout_seed: bool,
     pub branch: Option<String>,
     pub total: Option<usize>,
     #[serde(default)]
@@ -684,6 +704,235 @@ fn walk(
         },
     )
 }
+
+fn graph_seed_args(args: &[String], format: &str, count: Option<usize>) -> Vec<String> {
+    let mut args = args.to_vec();
+    if let Some(output_format) = args.iter_mut().find(|arg| arg.starts_with("--format=")) {
+        *output_format = format.to_owned();
+    }
+    if let Some(count) = count {
+        let position = args.len().saturating_sub(1);
+        args.insert(position, format!("--max-count={count}"));
+    }
+    args
+}
+
+fn graph_seed_contains_baseline(
+    root: &str,
+    args: &[String],
+    job: &Arc<GitReadJob>,
+    input: Option<&[u8]>,
+    count: usize,
+    baseline: &str,
+) -> AppResult<bool> {
+    if count == 0 || baseline.is_empty() {
+        return Ok(false);
+    }
+    let args = graph_seed_args(args, "--format=%H", Some(count));
+    let mut command = git_cmd(root);
+    command.args(&args);
+    let enough = Arc::new(AtomicBool::new(false));
+    let stop = enough.clone();
+    let target = baseline.to_owned();
+    stream(
+        &mut command,
+        root,
+        &args,
+        Some(&job.cancel),
+        input,
+        limits().read_timeout_seconds,
+        enough,
+        move |stdout| {
+            let mut reader = BufReader::new(stdout);
+            let mut line = Vec::new();
+            loop {
+                line.clear();
+                if reader.read_until(b'\n', &mut line)? == 0 {
+                    return Ok(false);
+                }
+                while matches!(line.last(), Some(b'\n' | b'\r')) {
+                    line.pop();
+                }
+                if line == target.as_bytes() {
+                    stop.store(true, Ordering::Relaxed);
+                    return Ok(true);
+                }
+            }
+        },
+    )
+}
+
+fn next_graph_layout_color_lane(lanes: &[Option<GraphLayoutLane>]) -> usize {
+    let mut color_lane = 0;
+    while lanes
+        .iter()
+        .flatten()
+        .any(|lane| lane.color_lane == color_lane)
+    {
+        color_lane += 1;
+    }
+    color_lane
+}
+
+fn advance_graph_layout_lanes(
+    lanes: &mut Vec<Option<GraphLayoutLane>>,
+    sha: &str,
+    parents: &[String],
+) {
+    let before = lanes.clone();
+    let incoming = before
+        .iter()
+        .enumerate()
+        .filter_map(|(index, lane)| lane.as_ref().filter(|lane| lane.sha == sha).map(|_| index))
+        .collect::<Vec<_>>();
+    let lane = incoming
+        .first()
+        .copied()
+        .or_else(|| before.iter().position(Option::is_none))
+        .unwrap_or(before.len());
+    let color_lane = before
+        .get(lane)
+        .and_then(Option::as_ref)
+        .map_or_else(|| next_graph_layout_color_lane(&before), |path| path.color_lane);
+    let mut next = before;
+    for from in incoming {
+        next[from] = None;
+    }
+    for (parent_index, parent) in parents.iter().enumerate() {
+        let matching = if parent_index == 0 {
+            None
+        } else {
+            next.iter()
+                .position(|path| path.as_ref().is_some_and(|path| path.sha == *parent))
+        };
+        let open = next.iter().position(Option::is_none);
+        let target = if parent_index == 0 {
+            lane
+        } else {
+            matching.or(open).unwrap_or(next.len())
+        };
+        if target >= next.len() {
+            next.resize_with(target + 1, || None);
+        }
+        if next[target].is_none() {
+            let parent_color_lane = if parent_index == 0 {
+                color_lane
+            } else {
+                next_graph_layout_color_lane(&next)
+            };
+            next[target] = Some(GraphLayoutLane {
+                sha: parent.clone(),
+                color_lane: parent_color_lane,
+            });
+        }
+    }
+    *lanes = next.into_iter().flatten().take(64).map(Some).collect();
+}
+
+fn read_graph_layout_seed_lanes(
+    root: &str,
+    args: &[String],
+    query: &GraphQuery,
+    refs: &[GraphRef],
+    job: &Arc<GitReadJob>,
+    input: Option<&[u8]>,
+    count: usize,
+    baseline: &str,
+) -> AppResult<Option<Vec<GraphLayoutLane>>> {
+    if count == 0 {
+        return Ok(Some(vec![]));
+    }
+    let search = query.search.to_lowercase();
+    let baseline_in_seed = search.is_empty()
+        && graph_seed_contains_baseline(root, args, job, input, count, baseline)?;
+    let mut lanes = if baseline_in_seed {
+        vec![Some(GraphLayoutLane {
+            sha: baseline.to_owned(),
+            color_lane: 0,
+        })]
+    } else {
+        vec![]
+    };
+    let tags = refs.iter().fold(HashMap::<String, Vec<String>>::new(), |mut tags, reference| {
+        tags.entry(reference.sha.clone())
+            .or_default()
+            .push(reference.name.to_lowercase());
+        tags
+    });
+    let format = if search.is_empty() {
+        "--format=%H%x00%P%x00"
+    } else {
+        "--format=%H%x00%P%x00%an%x00%ae%x00%ct%x00%s%x00%B%x00%D%x00"
+    };
+    let args = graph_seed_args(args, format, search.is_empty().then_some(count));
+    let mut command = git_cmd(root);
+    command.args(&args);
+    let enough = Arc::new(AtomicBool::new(false));
+    let stop = enough.clone();
+    let mut processed = 0usize;
+    let result = stream(
+        &mut command,
+        root,
+        &args,
+        Some(&job.cancel),
+        input,
+        limits().read_timeout_seconds,
+        enough,
+        move |stdout| {
+            let mut reader = BufReader::new(stdout);
+            while processed < count {
+                let Some(sha) = record(&mut reader, 0, 64 * 1024)? else {
+                    break;
+                };
+                let Some(parents) = record(&mut reader, 0, 64 * 1024)? else {
+                    return Err(std::io::Error::new(
+                        std::io::ErrorKind::UnexpectedEof,
+                        "incomplete git layout record",
+                    ));
+                };
+                let mut fields = vec![sha, parents];
+                for _ in 2..if search.is_empty() { 2 } else { 8 } {
+                    let Some(field) = record(&mut reader, 0, 64 * 1024)? else {
+                        return Err(std::io::Error::new(
+                            std::io::ErrorKind::UnexpectedEof,
+                            "incomplete git layout record",
+                        ));
+                    };
+                    fields.push(field);
+                }
+                let sha = String::from_utf8_lossy(&fields[0])
+                    .trim_start_matches('\n')
+                    .to_owned();
+                if !search.is_empty()
+                    && !fields
+                        .iter()
+                        .any(|field| String::from_utf8_lossy(field).to_lowercase().contains(&search))
+                    && !tags
+                        .get(&sha)
+                        .is_some_and(|names| names.iter().any(|name| name.contains(&search)))
+                {
+                    continue;
+                }
+                let parents = String::from_utf8_lossy(&fields[1])
+                    .split_whitespace()
+                    .take(64)
+                    .map(str::to_owned)
+                    .collect::<Vec<_>>();
+                advance_graph_layout_lanes(&mut lanes, &sha, &parents);
+                processed += 1;
+            }
+            if processed == count {
+                stop.store(true, Ordering::Relaxed);
+            }
+            Ok((lanes, processed))
+        },
+    )?;
+    if result.1 != count {
+        return Ok(None);
+    }
+    Ok(Some(result.0.into_iter().flatten().collect()))
+}
+
 #[tauri::command(async)]
 pub fn git_graph_page(
     state: State<'_, AppState>,
@@ -714,16 +963,32 @@ fn read_graph_page(
 ) -> AppResult<GraphPage> {
     let (refs, branches, related_remotes, head, branch, snapshot) =
         read_refs(root, &query, &job.cancel, None)?;
+    let baseline = if query.scope == "branch" {
+        query.branch.as_deref().and_then(|name| {
+            refs.iter()
+                .find(|reference| {
+                    (reference.kind == "local" && reference.name == name)
+                        || (reference.kind == "remote"
+                            && format!("refs/remotes/{}", reference.name) == name)
+                })
+                .map(|reference| reference.sha.clone())
+        })
+    } else {
+        (!head.is_empty()).then(|| head.clone())
+    };
     if query.snapshot.as_ref().is_some_and(|old| old != &snapshot) {
         return Err(AppError::c("git.graphChanged"));
     }
     if head.is_empty() && refs.is_empty() {
         return Ok(GraphPage {
             commits: vec![],
+            layout_seed: None,
+            layout_lanes: None,
             refs,
             branches,
             head,
             branch,
+            baseline,
             snapshot,
             offset: query.offset,
             has_more: false,
@@ -843,7 +1108,67 @@ fn read_graph_page(
     if query.ascending {
         query.offset = count.saturating_sub(original_offset.saturating_add(query.limit));
         query.limit = query.limit.min(count.saturating_sub(original_offset));
+    } else {
+        query.offset = original_offset;
     }
+    let mut layout_lanes = None;
+    let layout_seed = if query.include_layout_seed {
+        let seed_count = if query.ascending {
+            query.offset
+        } else {
+            original_offset
+        };
+        if seed_count == 0 {
+            Some(vec![])
+        } else if seed_count > profile(query.light).layout_seed_commits {
+            layout_lanes = read_graph_layout_seed_lanes(
+                root,
+                &args,
+                &query,
+                &refs,
+                job,
+                input,
+                seed_count,
+                baseline.as_deref().unwrap_or(""),
+            )?;
+            None
+        } else {
+            let mut seed_query = query.clone();
+            seed_query.ascending = false;
+            seed_query.offset = 0;
+            seed_query.limit = seed_count;
+            seed_query.total = None;
+            seed_query.include_layout_seed = false;
+            seed_query.locate = None;
+            let (seed_commits, _, _, _) =
+                walk(root, &args, &seed_query, &refs, job, false, input, None)?;
+            if seed_commits.len() == seed_count {
+                Some(
+                    seed_commits
+                        .into_iter()
+                        .map(|commit| GraphLayoutSeedCommit {
+                            sha: commit.sha,
+                            parents: commit.parents,
+                        })
+                        .collect(),
+                )
+            } else {
+                layout_lanes = read_graph_layout_seed_lanes(
+                    root,
+                    &args,
+                    &query,
+                    &refs,
+                    job,
+                    input,
+                    seed_count,
+                    baseline.as_deref().unwrap_or(""),
+                )?;
+                None
+            }
+        }
+    } else {
+        None
+    };
     let (mut commits, more, _) = if query.limit == 0 {
         (vec![], false, 0)
     } else {
@@ -871,10 +1196,13 @@ fn read_graph_page(
     };
     Ok(GraphPage {
         commits,
+        layout_seed,
+        layout_lanes,
         refs: decorations,
         branches: if include_refs { branches } else { vec![] },
         head,
         branch,
+        baseline,
         snapshot,
         offset: original_offset,
         has_more,
@@ -1340,6 +1668,7 @@ mod tests {
             limit: 2,
             snapshot: None,
             light: true,
+            include_layout_seed: false,
             locate: None,
         }
     }
@@ -1399,6 +1728,107 @@ mod tests {
         let page = read_graph_page(repo.path(), tag_jump, &job).unwrap();
         assert_eq!(page.commits[0].sha, tagged_commit);
         assert!(page.refs.iter().any(|reference| reference.name == "orphan-release"));
+    }
+    #[test]
+    fn graph_pages_include_lane_seeds_for_located_and_oldest_first_windows() {
+        let repo = super::super::git_test_repo::TestRepo::new();
+        for index in 0..5 {
+            repo.write("a", &index.to_string());
+            repo.commit(&format!("commit {index}"));
+        }
+        let ordered: Vec<String> = repo
+            .git(&["log", "--date-order", "--format=%H", "--all"])
+            .lines()
+            .map(str::to_owned)
+            .collect();
+        let job = Arc::new(GitReadJob {
+            owner: "test".into(),
+            root: repo.path().into(),
+            cancel: AtomicBool::new(false),
+        });
+
+        let mut middle = query("local");
+        middle.offset = 2;
+        middle.include_layout_seed = true;
+        let page = read_graph_page(repo.path(), middle, &job).unwrap();
+        assert_eq!(page.offset, 2);
+        assert_eq!(page.commits[0].sha, ordered[2]);
+        assert_eq!(
+            page.layout_seed
+                .unwrap()
+                .into_iter()
+                .map(|commit| commit.sha)
+                .collect::<Vec<_>>(),
+            ordered[..2]
+        );
+
+        let mut oldest = query("local");
+        oldest.ascending = true;
+        oldest.include_layout_seed = true;
+        let page = read_graph_page(repo.path(), oldest, &job).unwrap();
+        assert_eq!(page.commits[0].sha, ordered[4]);
+        assert_eq!(
+            page.layout_seed
+                .unwrap()
+                .into_iter()
+                .map(|commit| commit.sha)
+                .collect::<Vec<_>>(),
+            ordered[..3]
+        );
+
+        let mut located = query("local");
+        located.locate = Some(ordered[2].clone());
+        located.include_layout_seed = true;
+        let page = read_graph_page(repo.path(), located, &job).unwrap();
+        assert_eq!(page.offset, 2);
+        assert!(page.commits.iter().any(|commit| commit.sha == ordered[2]));
+        assert_eq!(page.baseline.as_deref(), Some(ordered[0].as_str()));
+    }
+    #[test]
+    fn oversized_layout_seed_streams_compact_lane_state_without_a_generic_stub() {
+        let repo = super::super::git_test_repo::TestRepo::new();
+        for index in 0..5 {
+            repo.write("a", &index.to_string());
+            repo.commit(&format!("commit {index}"));
+        }
+        let ordered: Vec<String> = repo
+            .git(&["log", "--date-order", "--format=%H", "--branches"])
+            .lines()
+            .map(str::to_owned)
+            .collect();
+        let job = Arc::new(GitReadJob {
+            owner: "test".into(),
+            root: repo.path().into(),
+            cancel: AtomicBool::new(false),
+        });
+        let args = strings(&[
+            "log",
+            "--date-order",
+            "--no-show-signature",
+            "--format=%H%x00%P%x00%an%x00%ae%x00%ct%x00%s%x00",
+            "--branches",
+            "--",
+        ]);
+        let lanes = read_graph_layout_seed_lanes(
+            repo.path(),
+            &args,
+            &query("local"),
+            &[],
+            &job,
+            None,
+            2,
+            &ordered[0],
+        )
+        .unwrap()
+        .unwrap();
+
+        assert_eq!(
+            lanes
+                .iter()
+                .map(|lane| (lane.sha.as_str(), lane.color_lane))
+                .collect::<Vec<_>>(),
+            vec![(ordered[2].as_str(), 0)]
+        );
     }
     #[test]
     fn excessive_remote_refs_do_not_prevent_local_branch_filtering() {

@@ -3,12 +3,14 @@
     "page": 200,
     "refs": 5000,
     "outputBytes": 1048576,
+    "layoutSeedCommits": 10000,
     "rebaseCommits": 200
   },
   "light": {
     "page": 100,
     "refs": 2000,
     "outputBytes": 524288,
+    "layoutSeedCommits": 5000,
     "rebaseCommits": 100
   },
   "pages": 3,
