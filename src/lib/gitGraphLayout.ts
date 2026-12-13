@@ -97,21 +97,24 @@ export function graphRowPathsByRow(rows: GraphLayoutRow[], ascending: boolean, r
     if (working) {
       const connection = row.edges.find(edge => edge.fromNode)
       if (connection) {
-        const targetIndex = rows.findIndex((candidate, index) => index > rowIndex && candidate.commit.sha === row.commit.parents[0])
-        const target = targetIndex > rowIndex ? rows[targetIndex] : undefined
-        const endLane = target?.lane ?? connection.to
+        const targetIndex = rows.findIndex((candidate, index) =>
+          (ascending ? index < rowIndex : index > rowIndex) && candidate.commit.sha === row.commit.parents[0],
+        )
+        const adjacentTarget = targetIndex >= 0 ? rows[targetIndex] : undefined
+        const endLane = adjacentTarget?.lane ?? connection.to
+        const endY = ascending ? topY : bottomY
         paths.push({
           id: `edge:${row.commit.sha}:0`,
           colorLane: row.colorLane,
           dashed: false,
-          d: graphTransitionPath(row.lane, endLane, centerY, bottomY),
-          minY: centerY,
-          maxY: bottomY,
+          d: graphTransitionPath(row.lane, endLane, centerY, endY),
+          minY: Math.min(centerY, endY),
+          maxY: Math.max(centerY, endY),
           working: true,
           startLane: row.lane,
           endLane,
           startY: centerY,
-          endY: bottomY,
+          endY,
           fromSha: row.commit.sha,
           toSha: row.commit.parents[0],
         })
@@ -298,27 +301,29 @@ export function layoutGitGraph(
   const rows = ascending ? output.reverse() : output
   if (!workingCommit) return rows
 
-  const headRow = rows.find(row => row.commit.sha === workingCommit.parents[0])
-  return [
-    {
-      commit: workingCommit,
-      lane: 0,
-      colorLane: headRow?.colorLane ?? 0,
-      incoming: false,
-      incomingEdges: [],
-      edges: workingCommit.parents[0]
-        ? [{
-            from: 0,
-            to: headRow?.lane ?? 0,
-            colorLane: headRow?.colorLane ?? 0,
-            dashed: false,
-            fromNode: true,
-          }]
-        : [],
-      width: headRow?.width ?? Math.max(1, ...rows.map(row => row.width)),
-    },
-    ...rows,
-  ]
+  const headRowIndex = rows.findIndex(row => row.commit.sha === workingCommit.parents[0])
+  const headRow = headRowIndex >= 0 ? rows[headRowIndex] : undefined
+  if (workingCommit.parents[0] && !headRow) return rows
+  const workingRow: GraphLayoutRow = {
+    commit: workingCommit,
+    lane: 0,
+    colorLane: headRow?.colorLane ?? 0,
+    incoming: false,
+    incomingEdges: [],
+    edges: workingCommit.parents[0]
+      ? [{
+          from: 0,
+          to: headRow?.lane ?? 0,
+          colorLane: headRow?.colorLane ?? 0,
+          dashed: false,
+          fromNode: true,
+        }]
+      : [],
+    width: headRow?.width ?? Math.max(1, ...rows.map(row => row.width)),
+  }
+  if (!ascending) return [workingRow, ...rows]
+  const insertAt = headRowIndex >= 0 ? headRowIndex + 1 : rows.length
+  return [...rows.slice(0, insertAt), workingRow, ...rows.slice(insertAt)]
 }
 
 function nextGraphColorLane(lanes: GraphLaneSlots) {

@@ -25,6 +25,7 @@ vi.mock('./GitBlameView', () => ({ GitBlameView: () => null }))
 import { GitGraphView } from './GitGraphView'
 import { openGitGT } from '../lib/gitgt'
 import { gitGraphNavigation } from '../lib/gitGraphState'
+import { graphLaneX } from '../lib/gitGraphLayout'
 beforeEach(() => {
   vi.clearAllMocks(); vi.spyOn(document, 'hasFocus').mockReturnValue(true); gitGraphNavigation.clear(); Object.assign(viewState, { sidebarVisible: true, activityView: 'explorer', activeRootId: '/repo', gitGraphScope: 'all', gitGraphAscending: false, gitGraphRemote: true, gitGraphTags: true, gitGraphRemoteMode: 'all', gitGraphTagMode: 'all' }); patch.mockImplementation((values: Partial<typeof viewState>) => { Object.assign(viewState, values) })
   vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} })
@@ -159,6 +160,68 @@ it('sorts history from the Date column heading', async () => {
   await waitFor(() => expect(api.gitGraphPage.mock.calls.at(-1)?.[2]).toMatchObject({ ascending: true }))
   expect(screen.getAllByRole('columnheader').at(-1)?.getAttribute('aria-sort')).toBe('ascending')
   expect(screen.getByRole('button', { name: 'git.graph.oldest' })).toBeTruthy()
+})
+
+it('places working changes after HEAD and keeps the connector joined in oldest-first order', async () => {
+  const base = 'a'.repeat(40), head = 'b'.repeat(40)
+  viewState.gitGraphAscending = true
+  gitState.statuses = { '/repo': {
+    isRepo: true, branch: 'main', head, ahead: 0, behind: 0,
+    staged: [], changes: [{ path: 'src/changed.ts', status: 'M' }], untracked: [], conflicts: [],
+    operation: null, pendingMessage: '', error: null,
+  } }
+  api.gitGraphPage.mockResolvedValue({
+    commits: [
+      { sha: base, parents: [], subject: 'Oldest commit', author: 'User', email: '', time: 1 },
+      { sha: head, parents: [base], subject: 'Current HEAD', author: 'User', email: '', time: 2 },
+    ],
+    refs: [], branches: ['main'], branch: 'main', head, snapshot: 'snapshot', offset: 0, hasMore: false, total: 2,
+  })
+  const { container } = render(<GitGraphView root="/repo" />)
+
+  await screen.findByText('git.graph.working')
+  const rows = [...container.querySelectorAll<HTMLElement>('[role="row"]')]
+    .filter(row => row.querySelector('[data-git-graph-cell]'))
+  const headRow = rows.findIndex(row => row.textContent?.includes('Current HEAD'))
+  const workingRow = rows.findIndex(row => row.hasAttribute('data-git-working-row'))
+  expect(headRow).toBeGreaterThanOrEqual(0)
+  expect(workingRow).toBe(headRow + 1)
+
+  const workingPath = container.querySelector<SVGPathElement>('path[data-git-graph-path="edge:*:0"]')
+  const headEntry = container.querySelector<SVGPathElement>(`path[data-git-graph-path="incoming:${head}:0"]`)
+  expect(workingPath?.getAttribute('d')).toBe(`M ${graphLaneX(0)} 70 L ${graphLaneX(0)} 56`)
+  expect(headEntry?.getAttribute('d')).toBe(`M ${graphLaneX(0)} 56 L ${graphLaneX(0)} 42`)
+})
+
+it('places working changes before HEAD and keeps the connector joined in newest-first order', async () => {
+  const base = 'a'.repeat(40), head = 'b'.repeat(40)
+  viewState.gitGraphAscending = false
+  gitState.statuses = { '/repo': {
+    isRepo: true, branch: 'main', head, ahead: 0, behind: 0,
+    staged: [], changes: [{ path: 'src/changed.ts', status: 'M' }], untracked: [], conflicts: [],
+    operation: null, pendingMessage: '', error: null,
+  } }
+  api.gitGraphPage.mockResolvedValue({
+    commits: [
+      { sha: head, parents: [base], subject: 'Current HEAD', author: 'User', email: '', time: 2 },
+      { sha: base, parents: [], subject: 'Oldest commit', author: 'User', email: '', time: 1 },
+    ],
+    refs: [], branches: ['main'], branch: 'main', head, snapshot: 'snapshot', offset: 0, hasMore: false, total: 2,
+  })
+  const { container } = render(<GitGraphView root="/repo" />)
+
+  await screen.findByText('git.graph.working')
+  const rows = [...container.querySelectorAll<HTMLElement>('[role="row"]')]
+    .filter(row => row.querySelector('[data-git-graph-cell]'))
+  const workingRow = rows.findIndex(row => row.hasAttribute('data-git-working-row'))
+  const headRow = rows.findIndex(row => row.textContent?.includes('Current HEAD'))
+  expect(workingRow).toBe(0)
+  expect(headRow).toBe(workingRow + 1)
+
+  const workingPath = container.querySelector<SVGPathElement>('path[data-git-graph-path="edge:*:0"]')
+  const headEntry = container.querySelector<SVGPathElement>(`path[data-git-graph-path="incoming:${head}:0"]`)
+  expect(workingPath?.getAttribute('d')).toBe(`M ${graphLaneX(0)} 14 L ${graphLaneX(0)} 28`)
+  expect(headEntry?.getAttribute('d')).toBe(`M ${graphLaneX(0)} 28 L ${graphLaneX(0)} 42`)
 })
 
 it('shows row metadata and starts file and diff reads before the full commit detail returns', async () => {

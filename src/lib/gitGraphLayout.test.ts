@@ -163,4 +163,32 @@ it('does not draw a leading stub above the checked-out tip without a working-tre
     startY: 14,
     endY: 28,
   })
+
+  const oldestFirstRows = layoutGitGraph([
+    commit('base', []),
+    commit('head', ['base']),
+  ], true, false, false, 'head')
+  const oldestFirstPaths = graphRowPathsByRow(oldestFirstRows, true, 28).flat()
+  expect(oldestFirstRows.at(-1)).toMatchObject({ commit: { sha: 'head' }, incoming: false })
+  expect(oldestFirstPaths.some(path => path.id === 'incoming:head:0')).toBe(false)
+})
+
+it('places the working row after HEAD and joins it from the opposite boundary when oldest-first', () => {
+  const rows = layoutGitGraph([
+    commit('base', []),
+    commit('head', ['base']),
+    commit('*', ['head']),
+  ], true, false, false, 'head')
+  const pathsByRow = graphRowPathsByRow(rows, true, 28)
+  const headIndex = rows.findIndex(row => row.commit.sha === 'head')
+  const workingIndex = rows.findIndex(row => row.commit.sha === '*')
+  const working = pathsByRow[workingIndex].find(path => path.working)!
+  const headEntry = pathsByRow[headIndex].find(path => path.id === 'incoming:head:0')!
+
+  expect(rows.map(row => row.commit.sha)).toEqual(['base', 'head', '*'])
+  expect(working.startY).toBe(workingIndex * 28 + 14)
+  expect(working.endY).toBe((workingIndex * 28))
+  expect(headEntry.startY).toBe(working.endY)
+  expect(headEntry.startLane).toBe(working.endLane)
+  expect(graphVisiblePaths(pathsByRow, headIndex, workingIndex + 1, 28, true)).toContain(working)
 })

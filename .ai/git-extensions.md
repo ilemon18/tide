@@ -83,10 +83,12 @@ move history.
 
 Graph paths share one SVG coordinate space so adjacent rows join without gaps. The current tip has no incoming
 stub unless a working-tree connector or earlier visible track reaches it. A merge reuses an active lane already
-pointing to its parent; ended lanes stop at their real commit instead of leaving a duplicate spur. The
-working-tree connector meets HEAD at the same row boundary. Released lanes compact on that row; the selected
-branch baseline stays at lane zero. Lines and branch badges use seven theme-adjusted rainbow colors (red,
-orange, yellow, green, cyan, blue, purple); filter gaps use dashed paths.
+pointing to its parent; ended lanes stop at their real commit instead of leaving a duplicate spur. Newest-first
+places the working row before HEAD; oldest-first places it after HEAD and reverses the boundary connector. Show
+the working row only when its HEAD is resident in the current branch scope; unborn repositories keep the
+unconnected working marker. Released lanes compact on that row; the selected branch baseline stays at lane zero.
+Lines and branch badges use seven theme-adjusted rainbow colors (red, orange, yellow, green, cyan, blue,
+purple); filter gaps use dashed paths.
 
 Window/root/request jobs bound reads; teardown, hiding and reclaim cancel them. Worktree `revisions` refresh
 files and diffs; history revisions reload commit pages. Background reloads keep rows and scroll.
