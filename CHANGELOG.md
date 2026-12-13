@@ -2,6 +2,15 @@
 
 Generated from release tags and commit ranges. Missing version tags are not invented.
 
+## v0.0.43 — 2026-12-13
+
+- Fix false graph lanes at located/paged boundaries with bounded lane seeds and compact overflow lane state; discard orphaned seed lanes at the complete oldest-first boundary. Keep the disconnected working-tree marker visible before commits in oldest-first mode and connect it only on the newest-first first page when HEAD is loaded.
+
+- fix(git): connect graph lanes without extra segments (e8399e6)
+- fix(git): omit false incoming graph segment (6e28a47)
+- fix(git): join working tree graph in both sort orders (8cdab0a)
+- fix(git): stabilize graph lanes across sort orders (bf78bcf)
+
 ## v0.0.42 — 2026-12-12
 
 - Restore single-click history navigation for local and remote branches and tags; keep branch checkout on double-click, and localize the native Git menu About item with the Git language.

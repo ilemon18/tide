@@ -2,6 +2,29 @@
   "schemaVersion": 1,
   "releases": [
     {
+      "version": "0.0.43",
+      "date": "2026-12-13T17:18:22+08:00",
+      "notes": "- Fix false graph lanes at located/paged boundaries with bounded lane seeds and compact overflow lane state; discard orphaned seed lanes at the complete oldest-first boundary. Keep the disconnected working-tree marker visible before commits in oldest-first mode and connect it only on the newest-first first page when HEAD is loaded.\n\n- fix(git): connect graph lanes without extra segments (e8399e6)\n- fix(git): omit false incoming graph segment (6e28a47)\n- fix(git): join working tree graph in both sort orders (8cdab0a)\n- fix(git): stabilize graph lanes across sort orders (bf78bcf)",
+      "commits": [
+        {
+          "sha": "e8399e67552c9beede3060590731cf2dd4b98898",
+          "subject": "fix(git): connect graph lanes without extra segments"
+        },
+        {
+          "sha": "6e28a47bdb0eca731d1725e2bb5f026a0ce01412",
+          "subject": "fix(git): omit false incoming graph segment"
+        },
+        {
+          "sha": "8cdab0a09f2b0f395a2f21673869efbb2efd3dca",
+          "subject": "fix(git): join working tree graph in both sort orders"
+        },
+        {
+          "sha": "bf78bcf242cc98f71ff7f7cc5be5ee9cb31ad0e0",
+          "subject": "fix(git): stabilize graph lanes across sort orders"
+        }
+      ]
+    },
+    {
       "version": "0.0.42",
       "date": "2026-12-12T16:52:50+08:00",
       "notes": "- Restore single-click history navigation for local and remote branches and tags; keep branch checkout on double-click, and localize the native Git menu About item with the Git language.\n\n- fix(git): restore ref navigation and menu localization (81021f1)",
