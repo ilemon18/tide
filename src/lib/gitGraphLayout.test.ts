@@ -118,13 +118,16 @@ it('uses a compact lane grid and one short curve for cross-lane transitions', ()
 
 it('reuses an active merge-parent lane instead of drawing a duplicate terminal segment', () => {
   const rows = layoutGitGraph([
-    commit('side-tip', ['shared']),
-    commit('merge', ['main', 'shared']),
-    commit('main', ['shared']),
-    commit('shared', []),
-  ], false, false, false, 'main')
+    commit('head', ['merge']),
+    commit('side-tip', ['feature']),
+    commit('merge', ['main', 'feature']),
+    commit('main', ['base']),
+    commit('feature', ['base']),
+    commit('base', []),
+  ], false, false, false, 'head')
   const merge = rows.find(row => row.commit.sha === 'merge')!
 
+  expect(merge).toMatchObject({ lane: 0, width: 2 })
   expect(merge.edges.filter(edge => edge.fromNode).map(edge => [edge.from, edge.to])).toEqual([[0, 0], [0, 1]])
   expect(Math.max(...rows.map(row => row.width))).toBe(2)
 })
@@ -143,4 +146,21 @@ it('joins the uncommitted connector to HEAD across the shared graph row boundary
   expect(working.endY).toBe(headEntry.startY)
   expect(working.endLane).toBe(headEntry.startLane)
   expect(graphVisiblePaths(pathsByRow, 1, 2, 28, true)).toContain(working)
+})
+
+it('does not draw a leading stub above the checked-out tip without a working-tree row', () => {
+  const rows = layoutGitGraph([
+    commit('head', ['base']),
+    commit('base', []),
+  ], false, false, false, 'head')
+  const pathsByRow = graphRowPathsByRow(rows, false, 28)
+
+  expect(rows[0]).toMatchObject({ commit: { sha: 'head' }, incoming: false })
+  expect(pathsByRow.flat().some(path => path.id === 'incoming:head:0')).toBe(false)
+  expect(pathsByRow[0].find(path => path.id === 'edge:head:0')).toMatchObject({
+    fromSha: 'head',
+    toSha: 'base',
+    startY: 14,
+    endY: 28,
+  })
 })

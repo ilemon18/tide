@@ -234,7 +234,11 @@ export function layoutGitGraph(
     const openLane = before.indexOf(null)
     const lane = incomingLanes[0] ?? (openLane === -1 ? before.length : openLane)
     const colorLane = before[lane]?.colorLane ?? nextGraphColorLane(before)
-    const incoming = incomingLanes.includes(lane) || (continuation && output.length === 0)
+    const hasEarlierTrack = output.length > 0
+    const startsAtWorkingTree = workingCommit?.parents[0] === commit.sha
+    const incoming =
+      (incomingLanes.includes(lane) && (hasEarlierTrack || startsAtWorkingTree)) ||
+      (continuation && output.length === 0)
     const incomingEdges = incomingLanes.flatMap(from => {
       const path = before[from]
       return from !== lane && path

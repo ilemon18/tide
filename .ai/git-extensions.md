@@ -81,8 +81,9 @@ commit; double-click confirms checkout. Ref visibility changes preserve the sele
 HEAD, current branch or its upstream counts reload and locate the current HEAD; worktree-only changes do not
 move history.
 
-Graph paths share one SVG coordinate space so adjacent rows join without gaps. A merge reuses an active lane
-already pointing to its parent; ended lanes stop at their real commit instead of leaving a duplicate spur. The
+Graph paths share one SVG coordinate space so adjacent rows join without gaps. The current tip has no incoming
+stub unless a working-tree connector or earlier visible track reaches it. A merge reuses an active lane already
+pointing to its parent; ended lanes stop at their real commit instead of leaving a duplicate spur. The
 working-tree connector meets HEAD at the same row boundary. Released lanes compact on that row; the selected
 branch baseline stays at lane zero. Lines and branch badges use seven theme-adjusted rainbow colors (red,
 orange, yellow, green, cyan, blue, purple); filter gaps use dashed paths.
