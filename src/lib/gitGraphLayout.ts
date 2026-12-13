@@ -19,6 +19,22 @@ export type GraphLayoutRow = {
   width: number
 }
 
+export type GraphLinePath = {
+  id: string
+  colorLane: number
+  dashed: boolean
+  d: string
+  minY: number
+  maxY: number
+  working: boolean
+  startLane: number
+  endLane: number
+  startY: number
+  endY: number
+  fromSha?: string
+  toSha?: string
+}
+
 type GraphLane = { sha: string; colorLane: number }
 type GraphLaneSlots = Array<GraphLane | null>
 
@@ -66,6 +82,133 @@ export function graphEdgePath(edge: GraphEdge, rowHeight: number) {
   return graphTransitionPath(edge.from, edge.to, startY, rowHeight)
 }
 
+/** Build each line in one shared vertical coordinate space so row boundaries join exactly. */
+export function graphRowPathsByRow(rows: GraphLayoutRow[], ascending: boolean, rowHeight: number): GraphLinePath[][] {
+  const pathsByRow: GraphLinePath[][] = rows.map(() => [])
+  for (const [rowIndex, row] of rows.entries()) {
+    const paths = pathsByRow[rowIndex]
+    const topY = rowIndex * rowHeight
+    const centerY = topY + graphNodeCenterY(rowHeight)
+    const bottomY = topY + rowHeight
+    const entryY = ascending ? bottomY : topY
+    const exitY = ascending ? topY : bottomY
+    const working = row.commit.sha === '*'
+
+    if (working) {
+      const connection = row.edges.find(edge => edge.fromNode)
+      if (connection) {
+        const targetIndex = rows.findIndex((candidate, index) => index > rowIndex && candidate.commit.sha === row.commit.parents[0])
+        const target = targetIndex > rowIndex ? rows[targetIndex] : undefined
+        const endLane = target?.lane ?? connection.to
+        paths.push({
+          id: `edge:${row.commit.sha}:0`,
+          colorLane: row.colorLane,
+          dashed: false,
+          d: graphTransitionPath(row.lane, endLane, centerY, bottomY),
+          minY: centerY,
+          maxY: bottomY,
+          working: true,
+          startLane: row.lane,
+          endLane,
+          startY: centerY,
+          endY: bottomY,
+          fromSha: row.commit.sha,
+          toSha: row.commit.parents[0],
+        })
+      }
+      continue
+    }
+
+    for (const [parentIndex, edge] of row.edges.filter(item => item.fromNode).entries()) {
+      paths.push({
+        id: `edge:${row.commit.sha}:${parentIndex}`,
+        colorLane: edge.colorLane,
+        dashed: edge.dashed,
+        d: graphTransitionPath(edge.from, edge.to, centerY, exitY),
+        minY: Math.min(centerY, exitY),
+        maxY: Math.max(centerY, exitY),
+        working,
+        startLane: edge.from,
+        endLane: edge.to,
+        startY: centerY,
+        endY: exitY,
+        fromSha: row.commit.sha,
+        toSha: row.commit.parents[parentIndex],
+      })
+    }
+
+    for (const [edgeIndex, edge] of row.edges.filter(item => !item.fromNode).entries()) {
+      const startY = ascending ? bottomY : topY
+      const endY = ascending ? topY : bottomY
+      paths.push({
+        id: `through:${row.commit.sha}:${edge.from}:${edgeIndex}`,
+        colorLane: edge.colorLane,
+        dashed: edge.dashed,
+        d: graphTransitionPath(edge.from, edge.to, startY, endY),
+        minY: Math.min(startY, endY),
+        maxY: Math.max(startY, endY),
+        working: false,
+        startLane: edge.from,
+        endLane: edge.to,
+        startY,
+        endY,
+      })
+    }
+
+    if (row.incoming) {
+      paths.push({
+        id: `incoming:${row.commit.sha}:${row.lane}`,
+        colorLane: row.colorLane,
+        dashed: false,
+        d: graphTransitionPath(row.lane, row.lane, entryY, centerY),
+        minY: Math.min(entryY, centerY),
+        maxY: Math.max(entryY, centerY),
+        working: false,
+        startLane: row.lane,
+        endLane: row.lane,
+        startY: entryY,
+        endY: centerY,
+        toSha: row.commit.sha,
+      })
+    }
+
+    for (const edge of row.incomingEdges) {
+      paths.push({
+        id: `incoming:${row.commit.sha}:${edge.from}`,
+        colorLane: edge.colorLane,
+        dashed: edge.dashed,
+        d: graphTransitionPath(edge.from, edge.to, entryY, centerY),
+        minY: Math.min(entryY, centerY),
+        maxY: Math.max(entryY, centerY),
+        working: false,
+        startLane: edge.from,
+        endLane: edge.to,
+        startY: entryY,
+        endY: centerY,
+        toSha: row.commit.sha,
+      })
+    }
+  }
+  return pathsByRow
+}
+
+export function graphVisiblePaths(
+  pathsByRow: GraphLinePath[][],
+  visibleStart: number,
+  visibleEnd: number,
+  rowHeight: number,
+  includeWorkingConnector: boolean,
+) {
+  const firstRow = Math.max(0, visibleStart - 1)
+  const afterLastRow = Math.min(pathsByRow.length, visibleEnd + 1)
+  const visibleTop = visibleStart * rowHeight
+  const visibleBottom = visibleEnd * rowHeight
+  const paths = pathsByRow.slice(firstRow, afterLastRow).flat().filter(path => path.maxY >= visibleTop && path.minY <= visibleBottom)
+  if (!includeWorkingConnector || firstRow === 0 || !pathsByRow[0]) return paths
+  for (const path of pathsByRow[0]) if (path.working && path.maxY >= visibleTop && path.minY <= visibleBottom) paths.push(path)
+  return paths
+}
+
 /**
  * Each row carries its active SHA paths and colors. A path changes lanes only at a real
  * commit node or while empty slots are compressed on that same row.
@@ -105,12 +248,15 @@ export function layoutGitGraph(
 
     const rawParentLanes: number[] = []
     for (const [parentIndex, parent] of commit.parents.entries()) {
-      // The first parent extends the node lane. Merge parents get their own nearest open lane,
-      // even when another path already points to the same SHA.
+      // Reuse an active lane when a merge parent is already tracked. Duplicating
+      // that SHA creates a short extra branch segment that ends at the next node.
+      const matchingParentLane = parentIndex === 0 ? -1 : next.findIndex(path => path?.sha === parent)
       const open = next.indexOf(null)
-      const target = parentIndex === 0 ? lane : open === -1 ? next.length : open
-      const pathColorLane = parentIndex === 0 ? colorLane : nextGraphColorLane(next)
-      next[target] = { sha: parent, colorLane: pathColorLane }
+      const target = parentIndex === 0 ? lane : matchingParentLane >= 0 ? matchingParentLane : open === -1 ? next.length : open
+      if (!next[target]) {
+        const pathColorLane = parentIndex === 0 ? colorLane : nextGraphColorLane(next)
+        next[target] = { sha: parent, colorLane: pathColorLane }
+      }
       rawParentLanes.push(target)
     }
 

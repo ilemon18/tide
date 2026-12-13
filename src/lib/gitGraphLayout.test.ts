@@ -5,6 +5,8 @@ import {
   graphIncomingEdgePath,
   graphLaneX,
   graphNodeCenterY,
+  graphRowPathsByRow,
+  graphVisiblePaths,
   graphTransitionPath,
   GRAPH_LANE_WIDTH,
   layoutGitGraph,
@@ -112,4 +114,33 @@ it('uses a compact lane grid and one short curve for cross-lane transitions', ()
     `M ${graphLaneX(0)} 0 C ${graphLaneX(0)} 5.32 ${graphLaneX(2)} 8.68 ${graphLaneX(2)} 14`,
   )
   expect(graphTransitionPath(1, 1, 14, 28)).toBe(`M ${graphLaneX(1)} 14 L ${graphLaneX(1)} 28`)
+})
+
+it('reuses an active merge-parent lane instead of drawing a duplicate terminal segment', () => {
+  const rows = layoutGitGraph([
+    commit('side-tip', ['shared']),
+    commit('merge', ['main', 'shared']),
+    commit('main', ['shared']),
+    commit('shared', []),
+  ], false, false, false, 'main')
+  const merge = rows.find(row => row.commit.sha === 'merge')!
+
+  expect(merge.edges.filter(edge => edge.fromNode).map(edge => [edge.from, edge.to])).toEqual([[0, 0], [0, 1]])
+  expect(Math.max(...rows.map(row => row.width))).toBe(2)
+})
+
+it('joins the uncommitted connector to HEAD across the shared graph row boundary', () => {
+  const rows = layoutGitGraph([
+    commit('*', ['head']),
+    commit('head', ['base']),
+    commit('base', []),
+  ], false, false, false, 'head')
+  const pathsByRow = graphRowPathsByRow(rows, false, 28)
+  const working = pathsByRow[0].find(path => path.working)!
+  const headEntry = pathsByRow[1].find(path => path.id === 'incoming:head:0')!
+
+  expect(working).toMatchObject({ startY: 14, endY: 28, startLane: 0, endLane: 0 })
+  expect(working.endY).toBe(headEntry.startY)
+  expect(working.endLane).toBe(headEntry.startLane)
+  expect(graphVisiblePaths(pathsByRow, 1, 2, 28, true)).toContain(working)
 })

@@ -81,9 +81,11 @@ commit; double-click confirms checkout. Ref visibility changes preserve the sele
 HEAD, current branch or its upstream counts reload and locate the current HEAD; worktree-only changes do not
 move history.
 
-Graph paths keep their color while crossing rows and merge only at a real ancestor commit. Released lanes
-compact on that row; the selected branch baseline stays at lane zero. Lines and branch badges use seven
-theme-adjusted rainbow colors (red, orange, yellow, green, cyan, blue, purple); filter gaps use dashed paths.
+Graph paths share one SVG coordinate space so adjacent rows join without gaps. A merge reuses an active lane
+already pointing to its parent; ended lanes stop at their real commit instead of leaving a duplicate spur. The
+working-tree connector meets HEAD at the same row boundary. Released lanes compact on that row; the selected
+branch baseline stays at lane zero. Lines and branch badges use seven theme-adjusted rainbow colors (red,
+orange, yellow, green, cyan, blue, purple); filter gaps use dashed paths.
 
 Window/root/request jobs bound reads; teardown, hiding and reclaim cancel them. Worktree `revisions` refresh
 files and diffs; history revisions reload commit pages. Background reloads keep rows and scroll.

@@ -8,7 +8,7 @@ import { useUi } from '../store/ui'
 import { useWorkspace } from '../store/workspace'
 import { gitGraphNavigation as navigation, jumpToGitCommit, trimGitGraphPages, prioritizeGitRefs, displayGitGraphRefs, gitGraphViewportChanged, resizeGitGraphColumn, gitGraphColumnBounds, gitGraphPaneSize, gitGraphPaneBounds, type GitGraphNavigation as ViewState } from '../lib/gitGraphState'
 import { budget, lightMemory } from '../lib/memoryBudget'
-import { graphColumnWidthForLanes, graphEdgePath, graphIncomingEdgePath, graphIncomingPath, graphLaneX, layoutGitGraph } from '../lib/gitGraphLayout'
+import { graphColumnWidthForLanes, graphLaneX, graphNodeCenterY, graphRowPathsByRow, graphVisiblePaths, layoutGitGraph } from '../lib/gitGraphLayout'
 import { gitLaneColor, readGitLaneForegrounds } from '../lib/gitGraphColors'
 import { copyText } from '../lib/clipboard'
 import { reportGitError } from '../lib/gitErrors'
@@ -77,23 +77,44 @@ function graphDateLabels(commit: GitGraphCommit, locale: string, timeZone: strin
   labels.set(cacheKey, result)
   return result
 }
-const GraphNode = memo(function GraphNode({ row, width, ascending, head, working = false }: { row: GraphLayoutRow; width: number; ascending: boolean; head: string; working?: boolean }) {
-  const color = working ? 'var(--c-muted)' : gitLaneColor(row.colorLane)
-  const drawEdge = (edge: GraphLayoutRow['edges'][number], key: string) => <path
-    key={key}
-    d={graphEdgePath(edge, ROW_HEIGHT)}
-    fill="none"
-    stroke={working ? color : gitLaneColor(edge.colorLane)}
-    strokeWidth="1.5"
-    strokeLinecap="round"
-    strokeDasharray={edge.dashed ? '3 2' : undefined}
-  />
-  return <svg width={width} height={ROW_HEIGHT} aria-hidden="true" className="block overflow-hidden"><g transform={ascending ? `translate(0 ${ROW_HEIGHT}) scale(1 -1)` : undefined}>
-    {row.incoming ? <path d={graphIncomingPath(row.lane, ROW_HEIGHT)} fill="none" stroke={color} strokeWidth="1.5" strokeLinecap="round" /> : null}
-    {row.incomingEdges.map((edge, index) => <path key={`incoming:${index}`} d={graphIncomingEdgePath(edge, ROW_HEIGHT)} fill="none" stroke={working ? color : gitLaneColor(edge.colorLane)} strokeWidth="1.5" strokeLinecap="round" strokeDasharray={edge.dashed ? '3 2' : undefined} />)}
-    {row.edges.map((edge, index) => drawEdge(edge, `edge:${index}`))}
-    <circle cx={graphLaneX(row.lane)} cy="14" r={working || row.commit.sha === head ? 4 : 3} fill={working || row.commit.sha === head ? 'var(--c-bg)' : color} stroke={color} strokeWidth="2" />
-  </g></svg>
+const GraphCell = memo(function GraphCell() {
+  return <div data-git-graph-cell aria-hidden="true" className="h-full min-w-0" />
+})
+
+const GraphLayer = memo(function GraphLayer({ rows, width, ascending, head, visibleStart, visibleEnd, showWorkingNode }: {
+  rows: GraphLayoutRow[]
+  width: number
+  ascending: boolean
+  head: string
+  visibleStart: number
+  visibleEnd: number
+  showWorkingNode: boolean
+}) {
+  const pathsByRow = useMemo(() => graphRowPathsByRow(rows, ascending, ROW_HEIGHT), [rows, ascending])
+  const paths = useMemo(
+    () => graphVisiblePaths(pathsByRow, visibleStart, visibleEnd, ROW_HEIGHT, showWorkingNode),
+    [pathsByRow, visibleStart, visibleEnd, showWorkingNode],
+  )
+  const visibleNodes = useMemo(() => {
+    const nodes = rows.slice(visibleStart, visibleEnd).map((row, index) => ({ row, index: visibleStart + index }))
+    if (showWorkingNode && visibleStart === 1 && rows[0]) nodes.unshift({ row: rows[0], index: 0 })
+    return nodes
+  }, [rows, visibleStart, visibleEnd, showWorkingNode])
+  if (!rows.length) return null
+  const height = rows.length * ROW_HEIGHT
+  return <div data-git-graph-layer className="pointer-events-none absolute left-0 top-0 z-0 min-w-0 overflow-hidden" style={{ width, height }}>
+    <svg data-git-graph-svg width={width} height={height} aria-hidden="true" className="block overflow-hidden" strokeLinecap="round" strokeLinejoin="round">
+      {paths.map(path => <path key={path.id} data-git-graph-path={path.id} d={path.d} fill="none" stroke={path.working ? 'var(--c-muted)' : gitLaneColor(path.colorLane)} strokeWidth="1.5" strokeDasharray={path.dashed ? '3 2' : undefined} />)}
+      {visibleNodes.map(({ row, index }) => {
+        const working = row.commit.sha === '*'
+        const color = working ? 'var(--c-muted)' : gitLaneColor(row.colorLane)
+        const isHead = !working && row.commit.sha === head
+        return <g key={`node-${row.commit.sha}`} data-git-graph-row={row.commit.sha}>
+          <circle data-git-lane={row.lane} data-git-color-lane={row.colorLane} data-git-sha={row.commit.sha} cx={graphLaneX(row.lane)} cy={index * ROW_HEIGHT + graphNodeCenterY(ROW_HEIGHT)} r={working || isHead ? 4 : 3} fill={working || isHead ? 'var(--c-bg)' : color} stroke={color} strokeWidth="2" />
+        </g>
+      })}
+    </svg>
+  </div>
 })
 
 function RefName({ name }: { name: string }) {
@@ -261,7 +282,7 @@ export function GitGraphView({ root }: { root: string }) {
       ? branchState?.branches.find(item => item.kind === 'local' && item.name === branch)?.sha ?? ''
       : ''
     const baseline = filtered ? '' : scope === 'branch' ? selectedBranchHead : info?.head ?? ''
-    const connectWorking = hasWorking && !filtered && !ascending && pages[0]?.offset === 0 && commits.some(commit => commit.sha === info?.head) && (scope !== 'branch' || branch === info?.branch)
+    const connectWorking = hasWorking && !search && !ascending && pages[0]?.offset === 0 && commits.some(commit => commit.sha === info?.head) && (scope !== 'branch' || branch === info?.branch)
     const continuation = ascending ? Boolean(pages.at(-1)?.hasMore) : (pages[0]?.offset ?? 0) > 0
     return layoutGitGraph(connectWorking ? [workingCommit, ...commits] : commits, ascending, filtered, continuation, baseline)
   }, [pages, ascending, search, hasWorking, info?.head, info?.branch, branchState, scope, branch])
@@ -629,6 +650,11 @@ export function GitGraphView({ root }: { root: string }) {
     return value
   }
   const columns = columnWidths ? columnWidths.map((width, index) => index === 4 ? `minmax(${width}px,1fr)` : `${width}px`).join(' ') : `${graphWidth}px minmax(260px,1fr) 90px 180px 170px`
+  const renderWorking = hasWorking && !search
+  const layoutHasWorking = layout.some(row => row.commit.sha === '*')
+  const graphRows = useMemo(() => renderWorking && !layoutHasWorking ? [workingRow, ...layout] : layout, [layout, layoutHasWorking, renderWorking, workingRow])
+  const graphVisibleStart = start + (renderWorking ? 1 : 0)
+  const graphVisibleEnd = end + (renderWorking ? 1 : 0)
   const resizeColumn = (index: number, delta: number) => setColumnWidths(current => {
     const widths = current ?? Array.from(header.current?.children ?? []).map(cell => cell.getBoundingClientRect().width)
     return resizeGitGraphColumn(widths, index, delta)
@@ -686,7 +712,8 @@ export function GitGraphView({ root }: { root: string }) {
       }}>
         <div className="min-w-[820px]" style={columnWidths ? { minWidth: Math.max(820, columnWidths.reduce((sum, width) => sum + width, 0)) } : undefined}>
           <div ref={header} role="row" className="sticky top-0 z-10 grid h-7 items-center border-b border-line-soft bg-panel text-2xs font-semibold text-muted" style={{ gridTemplateColumns: columns }}>{[t('git.graph.graph'), t('git.graph.message'), t('git.graph.commitId'), t('git.graph.author'), t('git.graph.date')].map((label, index) => <span key={label} role="columnheader" aria-sort={index === 4 ? (ascending ? 'ascending' : 'descending') : undefined} className={`relative min-w-0 ${index === 4 ? 'h-full p-0' : 'px-2'}`}>{index === 4 ? <button type="button" className="absolute inset-0 flex min-w-0 items-center justify-between gap-1 rounded px-2 text-left text-muted hover:bg-hover hover:text-fg focus-visible:outline focus-visible:outline-1 focus-visible:outline-accent" aria-label={t(ascending ? 'git.graph.oldest' : 'git.graph.newest')} data-tip={t(ascending ? 'git.graph.oldest' : 'git.graph.newest')} title={t(ascending ? 'git.graph.oldest' : 'git.graph.newest')} onClick={() => setAscending(!ascending)}><span className="min-w-0 truncate" title={label}>{label}</span><Icon name={ascending ? 'arrow-down' : 'arrow-up'} size={14} /></button> : <span className="block truncate">{label}</span>}{index < 4 ? <div role="separator" aria-orientation="vertical" aria-label={t('git.graph.resizeColumn', { column: label })} aria-valuenow={columnWidths?.[index]} aria-valuemin={gitGraphColumnBounds.minWidths[index]} aria-valuemax={gitGraphColumnBounds.maxWidth} tabIndex={0} className="absolute inset-y-0 -right-1 z-20 flex w-2 justify-center outline-none focus-visible:bg-accent/30" onPointerDownCapture={event => event.currentTarget.focus()} onDoubleClick={() => setColumnWidths(null)} onKeyDown={event => { if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') { event.preventDefault(); resizeColumn(index, (event.key === 'ArrowRight' ? 1 : -1) * (event.shiftKey ? 50 : 10)) } }}><Splitter direction="v" tone="editor" onDrag={delta => resizeColumn(index, delta)} /></div> : null}</span>)}</div>
-          {hasWorking && !search ? <div className={`grid h-7 cursor-pointer items-center text-xs ${selected === '*' ? 'bg-row-selected' : 'hover:bg-hover'}`} style={{ gridTemplateColumns: columns }} onClick={() => { setSelected('*'); setFiles(workingFiles); setFile(current => (current && workingFiles.some(item => item.path === current) ? current : workingFiles[0]?.path ?? '')) }}><GraphNode row={workingRow} width={columnWidths?.[0] ?? graphWidth} ascending={false} head={metadata?.head ?? ''} working /><span className="font-semibold">{workingCommit.subject}</span></div> : null}
+          <div className="relative" style={{ height: (renderWorking ? ROW_HEIGHT : 0) + rows.length * ROW_HEIGHT }}>
+          {renderWorking ? <div className={`grid h-7 cursor-pointer items-center text-xs ${selected === '*' ? 'bg-row-selected' : 'hover:bg-hover'}`} style={{ gridTemplateColumns: columns }} onClick={() => { setSelected('*'); setFiles(workingFiles); setFile(current => (current && workingFiles.some(item => item.path === current) ? current : workingFiles[0]?.path ?? '')) }}><GraphCell /><span className="font-semibold">{workingCommit.subject}</span></div> : null}
           <div className="relative" style={{ height: rows.length * ROW_HEIGHT }}><div className="absolute inset-x-0" style={{ top: start * ROW_HEIGHT }}>
             {rows.slice(start, end).map(row => {
               const rowRefs = refs.get(row.commit.sha) ?? []
@@ -701,7 +728,7 @@ export function GitGraphView({ root }: { root: string }) {
                 onClick={() => setSelected(row.commit.sha)} onDoubleClick={() => openAction(row.commit, 'checkout')}
                 onKeyDown={event => { if (event.key === 'Enter') setSelected(row.commit.sha) }}
                 onContextMenu={event => { event.preventDefault(); setSelected(row.commit.sha); setMenu({ x: event.clientX, y: event.clientY, commit: row.commit }) }}>
-                <GraphNode row={row} width={columnWidths?.[0] ?? graphWidth} ascending={ascending} head={metadata?.head ?? ''} />
+                <GraphCell />
                 {displayedRefs.length ? <div className="flex min-w-0 items-center gap-1 overflow-hidden pr-2">
                   <div className="flex min-w-0 shrink items-center gap-1 overflow-hidden" style={{ flex: '0 1 auto', maxWidth: 'calc(100% - 84px)' }}>
                     {visibleRefs.map(ref => <RefBadge key={`${ref.kind}:${ref.name}`} ref={ref} current={ref.kind === 'local' && Boolean(ref.head || ref.name === metadata?.branch)} lane={row.colorLane} foreground={laneForegrounds[row.colorLane % laneForegrounds.length]} />)}
@@ -714,6 +741,8 @@ export function GitGraphView({ root }: { root: string }) {
               </div>
             })}
           </div></div>
+          <GraphLayer rows={graphRows} width={columnWidths?.[0] ?? graphWidth} ascending={ascending} head={metadata?.head ?? ''} visibleStart={graphVisibleStart} visibleEnd={graphVisibleEnd} showWorkingNode={renderWorking} />
+          </div>
           {error ? <div className="p-4 text-xs text-danger">{error}</div> : !loading && !rows.length ? <div className="p-4 text-xs text-muted">{t('git.graph.empty')}</div> : null}
         </div>
       </div>
