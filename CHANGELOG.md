@@ -2,6 +2,21 @@
 
 Generated from release tags and commit ranges. Missing version tags are not invented.
 
+## v0.0.44 — 2026-12-14
+
+- Git blame 浮层新增作者头像：GitHub noreply 邮箱直取 GitHub 头像，其余走 Gravatar 的 identicon，离线和加载失败回退作者首字。
+- 分支搜索视图改为单击或回车直接检出并关闭；行尾悬停按钮可在 Git Graph 中定位该分支，远程分支检出前保留确认。
+- Git blame 提交浮层中的作者、提交说明、路径和行内容可选中复制；鼠标移入浮层或拖选文字时保持打开，点击外部、Escape 或滚动后关闭。
+- Git 提交图改用 Catppuccin 风格的 10 色分支色板，暗色和亮色主题分别取色，降低饱和度并提升多分支可读性。
+- 文件树选中和悬停行的底色按面板可滚动宽度铺满，不再在右侧留出空白；横向滚动时仍然覆盖整行。
+- 修复 Git 提交图测试在高负载/Windows CI 下的时序不稳定：重载期间只断言旧列表仍可见而非过渡期的双份文本；旧行被替换改为等待；行元数据用例放宽到 15 秒。
+
+- feat(git): switch branches on row click and add graph action (821fb41)
+- fix(editor): follow caret for title-bar symbol breadcrumbs (e6cc4d2)
+- fix(git): keep blame card open while copying text (6d13d0a)
+- feat(ui): add blame avatars, Catppuccin lanes and tree row fill (4951697)
+- test: stabilize commit graph reload assertions (b96b171)
+
 ## v0.0.43 — 2026-12-13
 
 - Fix false graph lanes at located/paged boundaries with bounded lane seeds and compact overflow lane state; discard orphaned seed lanes at the complete oldest-first boundary. Keep the disconnected working-tree marker visible before commits in oldest-first mode and connect it only on the newest-first first page when HEAD is loaded.
