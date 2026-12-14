@@ -17,7 +17,7 @@ import { conflictExtension, conflictRulerExtension, looksLikeConflict } from './
 import { mirrorKey } from './stateKeys'
 import { publishMarkdownDoc } from './markdownDocs'
 import { smartCompletion, supportsSmartCompletion } from './smartComplete'
-import { symbolBreadcrumbExtension } from './hoverSymbol'
+import { cursorSymbolExtension } from './cursorSymbol'
 
 import type { MonoFont } from '../lib/ipc'
 import { BUNDLED_MONO_FONT, SYSTEM_MONO_FONT, monoStack } from '../lib/fonts'
@@ -328,10 +328,10 @@ export async function createFileState(opts: CreateFileOpts): Promise<EditorState
       supportsImportLinks(opts.rel)
         ? importLinkExtension(() => ({ root: opts.root, rel: slot.rel }))
         : [],
-      // Title-bar symbol path follows the pointer over project files. External files and the read-only
+      // Title-bar symbol path follows the active caret in project files. External files and the read-only
       // preview have no project outline; untitled buffers resolve a language only after Save As.
       opts.tier !== 'preview' && opts.importLinks !== false
-        ? symbolBreadcrumbExtension({
+        ? cursorSymbolExtension({
             tabId: slot.id,
             langKey: () => resolveLang(slot.rel)?.key ?? null,
           })

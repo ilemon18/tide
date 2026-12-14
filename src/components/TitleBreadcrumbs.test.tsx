@@ -41,7 +41,7 @@ vi.mock('./SymbolGlyph', () => ({
   SymbolGlyph: ({ kind }: { kind: string }) => <span data-glyph={kind} />,
 }))
 
-import { HOVER_SYMBOL_CLEAR_DELAY, useHoverSymbol } from '../store/hoverSymbol'
+import { useCursorSymbol } from '../store/cursorSymbol'
 import { TitleBreadcrumbs, type TitleBreadcrumb } from './TitleBreadcrumbs'
 
 let available = 1000
@@ -71,9 +71,8 @@ function crumbs(...labels: string[]): TitleBreadcrumb[] {
 const defaultCrumbs = () => crumbs('src', 'components', 'agent', 'AgentChat.tsx')
 
 function showPath(tabId = 't1', groupId = 'primary') {
-  useHoverSymbol.getState().show({
+  useCursorSymbol.getState().set(groupId, {
     tabId,
-    groupId,
     path: [
       { id: 'class:1', name: 'Alpha', kind: 'class', line: 1, column: 1 },
       { id: 'method:2', name: 'gamma', kind: 'method', line: 8, column: 3 },
@@ -97,7 +96,7 @@ function renderTrail(overrides: Partial<React.ComponentProps<typeof TitleBreadcr
 beforeEach(() => {
   available = 1000
   widthOf = (text) => text.length * 10 + 20
-  useHoverSymbol.getState().clear()
+  useCursorSymbol.getState().clear()
   tabs.activeId = 't1'
   tabs.activeGroupId = 'primary'
   tabs.jumpToLine.mockClear()
@@ -125,7 +124,7 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup()
-  useHoverSymbol.getState().clear()
+  useCursorSymbol.getState().clear()
   vi.restoreAllMocks()
   vi.unstubAllGlobals()
 })
@@ -151,7 +150,7 @@ it('folds the middle and keeps the file name when space shrinks', () => {
   ).toBeTruthy()
 })
 
-it('reveals the first hidden directory from the overflow marker and clears hover', () => {
+it('reveals the first hidden directory from the overflow marker and keeps the caret path', () => {
   available = 160
   showPath()
   const onReveal = vi.fn()
@@ -164,7 +163,7 @@ it('reveals the first hidden directory from the overflow marker and clears hover
 
   expect(onReveal).toHaveBeenCalledWith('/repo', 'src', true, { center: true })
   expect(onOpenMenu).toHaveBeenCalledWith(null)
-  expect(useHoverSymbol.getState().hover).toBeNull()
+  expect(useCursorSymbol.getState().byGroup.primary?.path).toHaveLength(2)
 })
 
 it('keeps the sibling menu on ordinary path crumbs', () => {
@@ -191,37 +190,42 @@ it('turns the overflow marker into a passive hint when only symbols are hidden',
   ).toBeTruthy()
 })
 
-it('jumps to a symbol and clears the hover state', () => {
+it('jumps to a symbol and keeps the caret path', () => {
   showPath()
   renderTrail()
 
   fireEvent.click(screen.getByRole('button', { name: 'Go to gamma' }))
 
   expect(tabs.jumpToLine).toHaveBeenCalledWith(8, 3)
-  expect(useHoverSymbol.getState().hover).toBeNull()
+  expect(useCursorSymbol.getState().byGroup.primary?.path[1].name).toBe('gamma')
 })
 
-it('does not render symbols from an inactive tab or pane', () => {
+it('does not render symbols from another tab or pane', () => {
   showPath('t2')
   const { unmount } = renderTrail()
   expect(screen.queryByRole('button', { name: 'Go to gamma' })).toBeNull()
   unmount()
+  useCursorSymbol.getState().clear()
 
-  showPath('t1', 'secondary')
+  tabs.activeGroupId = 'secondary'
+  showPath('t2', 'secondary')
   renderTrail()
   expect(screen.queryByRole('button', { name: 'Go to gamma' })).toBeNull()
 })
 
-it('keeps the path while the pointer is in the trail and clears it after leaving', () => {
-  showPath()
-  const keep = vi.spyOn(useHoverSymbol.getState(), 'keep')
-  const scheduleClear = vi.spyOn(useHoverSymbol.getState(), 'scheduleClear')
+it('renders the active pane symbols after switching panes', () => {
+  showPath('t1', 'secondary')
+  tabs.activeGroupId = 'secondary'
   renderTrail()
 
-  const root = screen.getByTestId('title-breadcrumbs')
-  fireEvent.mouseEnter(root)
-  expect(keep).toHaveBeenCalledTimes(1)
+  expect(screen.getByRole('button', { name: 'Go to gamma' })).toBeTruthy()
+})
 
-  fireEvent.mouseLeave(root)
-  expect(scheduleClear).toHaveBeenCalledWith(HOVER_SYMBOL_CLEAR_DELAY)
+it('keeps the caret symbol path when the pointer leaves the trail', () => {
+  showPath()
+  renderTrail()
+
+  fireEvent.mouseLeave(screen.getByTestId('title-breadcrumbs'))
+
+  expect(screen.getByRole('button', { name: 'Go to gamma' })).toBeTruthy()
 })

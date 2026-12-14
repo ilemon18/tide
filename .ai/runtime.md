@@ -88,9 +88,9 @@ themes: [themes.md](./themes.md); updates: [updates.md](./updates.md).
   live previews, watchers, Git reads, PTYs and Agent processes. The Git menu includes Sync Tags, Apply
   previous stash, Undo last commit and Reset All. Double-clicking memory usage opens
   Settings > About.
-- The title bar keeps the path and hovered symbols in one trailing-first trail: the file name and innermost
-  symbols survive while the middle folds into one `…`; its reserved width wins over strict macOS sidebar
-  alignment. The marker reveals the first hidden folder through `revealInExplorer`.
+- The title bar keeps the path and caret-enclosing symbols in one trailing-first trail: the file name and
+  innermost symbols survive while the middle folds into one `…`; its reserved width wins over strict macOS
+  sidebar alignment. The marker reveals the first hidden folder through `revealInExplorer`.
 - Welcome cards stack keys under labels; non-text tabs omit language; favorites has no visible title. macOS
   drags from the native deep title-bar region; AppKit owns the frame, and window commands need
   `core:window:allow-*` capabilities.

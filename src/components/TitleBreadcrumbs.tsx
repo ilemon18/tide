@@ -1,11 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useT } from '../i18n'
 import { fitTrailingItems } from '../lib/breadcrumbLayout'
-import {
-  HOVER_SYMBOL_CLEAR_DELAY,
-  useHoverSymbol,
-  type HoverSymbolNode,
-} from '../store/hoverSymbol'
+import { useCursorSymbol, type CursorSymbolNode } from '../store/cursorSymbol'
 import { useTabs } from '../store/tabs'
 import { SymbolGlyph } from './SymbolGlyph'
 
@@ -26,7 +22,7 @@ type RevealOptions = { center?: boolean; upper?: boolean }
 
 type TrailItem =
   | { key: string; kind: 'path'; crumb: TitleBreadcrumb; file: boolean }
-  | { key: string; kind: 'symbol'; symbol: HoverSymbolNode }
+  | { key: string; kind: 'symbol'; symbol: CursorSymbolNode }
 
 type Metrics = {
   widths: number[]
@@ -65,8 +61,8 @@ function symbolButtonClass(): string {
 const separator = <span className="text-xs text-muted/50">›</span>
 
 /**
- * One adaptive trail for the active file path and the hovered enclosing symbols. It keeps the file
- * name and the innermost symbols when space shrinks; the middle folds into a single overflow marker.
+ * One adaptive trail for the active file path and the symbols enclosing the focused caret. It keeps
+ * the file name and the innermost symbols when space shrinks; the middle folds into one overflow marker.
  */
 export function TitleBreadcrumbs({
   crumbs,
@@ -82,30 +78,19 @@ export function TitleBreadcrumbs({
   onReveal: (root: string, rel: string, isDir: boolean, options?: RevealOptions) => void
 }) {
   const t = useT()
-  const hover = useHoverSymbol((state) => state.hover)
   const activeId = useTabs((state) => state.activeId)
   const activeGroupId = useTabs((state) => state.activeGroupId)
+  const cursorSymbol = useCursorSymbol((state) => state.byGroup[activeGroupId])
   const active = useTabs((state) => state.tabs.find((tab) => tab.id === state.activeId))
   const containerRef = useRef<HTMLDivElement>(null)
   const hiddenRef = useRef<HTMLDivElement>(null)
   const [metrics, setMetrics] = useState<Metrics>(EMPTY_METRICS)
 
-  // Switching tab or pane invalidates the pointer's symbol path immediately.
-  const previous = useRef({ activeId, activeGroupId })
-  useEffect(() => {
-    const last = previous.current
-    if (last.activeId !== activeId || last.activeGroupId !== activeGroupId) {
-      useHoverSymbol.getState().clear()
-    }
-    previous.current = { activeId, activeGroupId }
-  }, [activeId, activeGroupId])
-
   const symbols = useMemo(() => {
     if (
-      !hover ||
-      hover.path.length === 0 ||
-      hover.tabId !== activeId ||
-      hover.groupId !== activeGroupId ||
+      !cursorSymbol ||
+      cursorSymbol.path.length === 0 ||
+      cursorSymbol.tabId !== activeId ||
       !active ||
       (active.kind !== 'file' && active.kind !== 'untitled') ||
       active.external ||
@@ -114,8 +99,8 @@ export function TitleBreadcrumbs({
     ) {
       return []
     }
-    return hover.path
-  }, [hover, activeId, activeGroupId, active])
+    return cursorSymbol.path
+  }, [cursorSymbol, activeId, active])
 
   const items = useMemo<TrailItem[]>(() => {
     const pathItems: TrailItem[] = crumbs.map((crumb, index) => ({
@@ -275,10 +260,7 @@ export function TitleBreadcrumbs({
           type="button"
           aria-label={t('titlebar.goToSymbol', { name: item.symbol.name })}
           title={item.symbol.name}
-          onClick={() => {
-            useTabs.getState().jumpToLine(item.symbol.line, item.symbol.column)
-            useHoverSymbol.getState().clear()
-          }}
+          onClick={() => useTabs.getState().jumpToLine(item.symbol.line, item.symbol.column)}
           className={symbolButtonClass()}
         >
           <SymbolGlyph kind={item.symbol.kind} size={12} />
@@ -303,7 +285,6 @@ export function TitleBreadcrumbs({
               if (first === undefined) return
               const item = items[first]
               if (item?.kind !== 'path') return
-              useHoverSymbol.getState().clear()
               onOpenMenu(null)
               onReveal(root, item.crumb.rel, true, { center: true })
             }}
@@ -348,10 +329,6 @@ export function TitleBreadcrumbs({
       data-breadcrumb-trail
       data-testid="title-breadcrumbs"
       data-tauri-drag-region="false"
-      onMouseEnter={() => useHoverSymbol.getState().keep()}
-      onMouseLeave={() =>
-        useHoverSymbol.getState().scheduleClear(HOVER_SYMBOL_CLEAR_DELAY)
-      }
       className="relative flex min-w-0 items-center overflow-hidden"
     >
       {rendered}

@@ -27,8 +27,8 @@ scope:
   - src/components/EditorContextMenu*.tsx
   - src/components/SymbolRuler*
   - src/components/TitleBreadcrumbs*.tsx
-  - src/editor/hoverSymbol*.ts
-  - src/store/hoverSymbol*.ts
+  - src/editor/cursorSymbol*.ts
+  - src/store/cursorSymbol*.ts
   - src/lib/formatters.ts
   - src/lib/formatting.ts
   - src/lib/formatterActions.ts
@@ -106,14 +106,13 @@ excludes it.
   before `jumpToLine`. Preview tabs show no editor and no ruler. The 8px column sits at `right: 12px`, between
   the 10px scrollbar/diff strip and the conflict ruler (`right: 21px`). Outline events fan out to every
   subscriber, so the panel and both pane rulers coexist.
-- The title-bar symbol path reuses `outlineFor` and hits symbols with `symbolPathAt` by document position,
-  so several declarations on one line resolve independently. It follows the pointer only: top-level symbols
-  and one member level, never function/method bodies or locals. Scrolling waits 120ms before re-measuring the
-  symbol under a stationary pointer, so the scroll path never runs `posAtCoords` every frame. The path survives
-  600ms after the pointer leaves so it can be reached in the title bar; each crumb activates the pane/tab
-  through `jumpToLine`.
+- The title-bar symbol path reuses `outlineFor` and hits symbols with `symbolPathAt` at the active pane's
+  primary caret, so several declarations on one line resolve independently. It follows selection and document
+  changes only: top-level symbols and one member level, never function/method bodies or locals. Pointer movement
+  and scrolling never re-resolve it. Each pane keeps its own path in `useCursorSymbol.byGroup`; a crumb
+  activates the pane/tab through `jumpToLine`, and the path survives blur so the crumbs stay clickable.
   `TitleBreadcrumbs` folds middle path and symbol crumbs when space shrinks, keeping the file name and
-  innermost symbols. Preview, external, diff, image, welcome and settings tabs never mount the listener.
+  innermost symbols. Preview, external, diff, image, welcome and settings tabs never mount the extension.
 
 ## Scroll position
 

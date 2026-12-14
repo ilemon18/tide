@@ -116,7 +116,7 @@ vi.mock('./BreadcrumbMenu', () => ({
 }))
 vi.mock('./Icon', () => ({ Icon: ({ name }: { name: string }) => <span data-icon={name} /> }))
 
-import { useHoverSymbol } from '../store/hoverSymbol'
+import { useCursorSymbol } from '../store/cursorSymbol'
 import { revealInExplorer } from '../lib/actions'
 import { TitleBar } from './TitleBar'
 
@@ -166,7 +166,7 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup()
-  useHoverSymbol.getState().clear()
+  useCursorSymbol.getState().clear()
   vi.clearAllMocks()
   vi.restoreAllMocks()
   vi.unstubAllGlobals()
