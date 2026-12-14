@@ -8,7 +8,7 @@ export function gitLaneColor(lane: number) {
   return `var(--c-graph-${gitLaneKeys[index]})`
 }
 
-/** Choose black or white foreground for a filled branch badge with readable contrast. */
+/** Choose black or white foreground for a filled graph badge with readable contrast. */
 export function gitLaneForeground(color: string) {
   const hex = color.trim().replace(/^#/, '')
   if (!/^(?:[a-f0-9]{3}|[a-f0-9]{6})$/i.test(hex)) return 'var(--c-accent-fg)'
@@ -22,4 +22,13 @@ export function gitLaneForeground(color: string) {
 export function readGitLaneForegrounds() {
   const style = getComputedStyle(document.documentElement)
   return gitLaneKeys.map(key => gitLaneForeground(style.getPropertyValue(`--c-graph-${key}`)))
+}
+
+/** Pick readable foregrounds for the theme's solid success/warning tracking chips. */
+export function readGitTrackingForegrounds() {
+  const style = getComputedStyle(document.documentElement)
+  return {
+    ahead: gitLaneForeground(style.getPropertyValue('--c-success')),
+    behind: gitLaneForeground(style.getPropertyValue('--c-warning')),
+  }
 }

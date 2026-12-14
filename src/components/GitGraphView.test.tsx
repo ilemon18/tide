@@ -408,11 +408,14 @@ it('locates the current branch commit and returns the graph to the top', async (
   render(<GitGraphView root="/repo" />)
   const ahead = await screen.findByText('↑12')
   const currentBadge = screen.getByText('main').closest('span.inline-flex') as HTMLSpanElement
-  expect(currentBadge.style.color).toBe('var(--c-fg)')
+  expect(currentBadge.style.backgroundColor).toBe('var(--git-ref-color)')
   expect(currentBadge.style.borderColor).toBe('var(--git-ref-color)')
-  expect(currentBadge.style.backgroundColor).toBe('color-mix(in srgb, var(--git-ref-color) 12%, transparent)')
-  expect(screen.getByText('↑12').className).toContain('text-success')
-  expect(screen.getByText('↓23').className).toContain('text-warning')
+  expect(ahead.className).toContain('bg-success')
+  expect(ahead.className).toContain('border-fg/25')
+  expect((ahead as HTMLSpanElement).style.color).toBeTruthy()
+  expect(screen.getByText('↓23').className).toContain('bg-warning')
+  expect(screen.getByText('↓23').className).toContain('border-fg/25')
+  expect((screen.getByText('↓23') as HTMLSpanElement).style.color).toBeTruthy()
   const scroller = ahead.closest('[role="row"]')?.closest('.overflow-auto') as HTMLDivElement
   scroller.scrollTo = ((options?: ScrollToOptions) => { scroller.scrollTop = options?.top ?? 0 }) as typeof scroller.scrollTo
   scroller.scrollTop = 84

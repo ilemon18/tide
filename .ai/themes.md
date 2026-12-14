@@ -67,7 +67,8 @@ keywords:
   contrast). Keep activity/title/tab/status surfaces explicit; palette tests pin projections and slot
   mapping. Git graph paths use ten ordered Catppuccin-derived tokens (Mocha for dark palettes, Latte for light
   palettes) adjusted against each palette background; filled branch badges choose a readable black or white
-  foreground.
+  foreground. Git ahead/behind chips use each palette's success/warning colors and the same contrast-adjusted
+  foreground selection, including the low-blue-light eyecare palette.
 
 ## Fonts and icons
 

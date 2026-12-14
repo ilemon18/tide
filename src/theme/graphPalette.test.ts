@@ -8,7 +8,7 @@ import {
   graphLaneSeedColorsDark,
   graphLaneSeedColorsLight,
 } from './graphPalette'
-import { gitLaneColor, gitLaneForeground, gitLaneKeys, readGitLaneForegrounds } from '../lib/gitGraphColors'
+import { gitLaneColor, gitLaneForeground, gitLaneKeys, readGitLaneForegrounds, readGitTrackingForegrounds } from '../lib/gitGraphColors'
 
 const expectedKeys = ['blue', 'peach', 'green', 'mauve', 'teal', 'yellow', 'red', 'sky', 'pink', 'lavender']
 
@@ -58,6 +58,15 @@ it('keeps every graph color visible and branch label readable for all bundled th
   }
 })
 
+it('keeps filled ahead and behind chips readable across all bundled themes', () => {
+  for (const palette of Object.values(palettes)) {
+    for (const color of [palette.ui.success, palette.ui.warning]) {
+      const foreground = gitLaneForeground(color)
+      expect(contrast(luminance(foreground), luminance(color)), `${palette.id}:${color} tracking chip`).toBeGreaterThanOrEqual(4.5)
+    }
+  }
+})
+
 it('adapts to light, dark and mid-tone custom backgrounds without changing hue order', () => {
   for (const [backgroundHex, dark] of [
     ['#ffffff', false], ['#1f1f1f', true], ['#777777', false], ['#777777', true],
@@ -81,6 +90,20 @@ it('reads the foreground for each of the ten active theme lanes', () => {
   }))
   try {
     expect(readGitLaneForegrounds()).toEqual(colors.map(gitLaneForeground))
+  } finally {
+    vi.unstubAllGlobals()
+  }
+})
+
+it('reads contrast colors from the active theme success and warning tokens', () => {
+  const colors = { '--c-success': '#2f7d55', '--c-warning': '#9a6b1f' }
+  vi.stubGlobal('document', { documentElement: {} })
+  vi.stubGlobal('getComputedStyle', () => ({ getPropertyValue: (property: string) => colors[property as keyof typeof colors] ?? '' }))
+  try {
+    expect(readGitTrackingForegrounds()).toEqual({
+      ahead: gitLaneForeground(colors['--c-success']),
+      behind: gitLaneForeground(colors['--c-warning']),
+    })
   } finally {
     vi.unstubAllGlobals()
   }

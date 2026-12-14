@@ -76,12 +76,12 @@ macOS does not validate it.
 
 Files use resident paged rows. Open or reveal is disabled when the path is absent; path copying remains
 available. Reference order is HEAD/current branch, other local branch, remote HEAD, remote branch, tag. The
-current branch badge uses a subdued lane tint, colored outline and theme foreground so ahead/behind counts stay
-readable; local tracking refs show those counts in both the branch list and graph. Detached HEAD gets a `HEAD`
-badge, and tags keep neutral colors. Commits by the effective Git author identity are highlighted. Single-click
-locates a commit; double-click confirms checkout. Ref visibility changes preserve the selected commit or HEAD.
-Changes to HEAD, current branch or its upstream counts reload and locate the current HEAD; worktree-only changes
-do not move history.
+current branch badge keeps its solid lane color with a theme-adjusted foreground; ahead/behind counts use solid
+theme success/warning chips with contrast-adjusted text. Local tracking refs show those counts in both the branch
+list and graph. Detached HEAD gets a `HEAD` badge, and tags keep neutral colors. Commits by the effective Git
+author identity are highlighted. Single-click locates a commit; double-click confirms checkout. Ref visibility
+changes preserve the selected commit or HEAD. Changes to HEAD, current branch or its upstream counts reload and
+locate the current HEAD; worktree-only changes do not move history.
 
 Graph paths share one SVG coordinate space so adjacent rows join without gaps. The current tip has no incoming
 stub unless a working-tree connector or earlier visible track reaches it. A merge reuses an active lane already
