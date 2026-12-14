@@ -17,6 +17,7 @@ vi.mock('./CopyButton', () => ({ CopyButton: ({ text }: { text: string }) => <bu
 import {
   clearCommitDetails,
   loadCommitDetail,
+  loadCommitDiff,
   useCommitHover,
   type CommitHoverTarget,
 } from '../store/commitHover'
@@ -95,6 +96,7 @@ beforeEach(() => {
 afterEach(() => {
   cleanup()
   clearCommitDetails()
+  vi.useRealTimers()
   vi.restoreAllMocks()
 })
 
@@ -111,6 +113,7 @@ it('renders no partial card while cold, then subject, body, stats and only the e
   expect(screen.getByText('A longer explanation of the change.')).toBeTruthy()
   expect(screen.getByText('commit.stats')).toBeTruthy()
   expect(screen.getByText('a.ts')).toBeTruthy()
+  expect((container.firstElementChild as HTMLElement).className).toContain('commit-hover-card')
   expect(screen.queryByText('@@ -4 +4 @@')).toBeNull()
   const added = screen.getByText('+const value = 1')
   expect(added.className).toContain('text-success')
@@ -178,6 +181,56 @@ it('positions the measured card above the blame text and stays hidden until meas
   expect(card.style.top).toBe('112px')
   expect(card.style.left).toBe('20px')
   expect(card.style.visibility).toBe('visible')
+})
+
+it('keeps the card open when the pointer enters before the leave grace expires', async () => {
+  vi.useFakeTimers()
+  await loadCommitDetail(target.root, target.sha)
+  await loadCommitDiff(target.root, target.sha, target.path)
+  const { container } = render(<CommitHoverCard />)
+  act(() => useCommitHover.getState().show(target))
+  const card = container.firstElementChild as HTMLElement
+  act(() => useCommitHover.getState().hideSoon())
+  fireEvent.mouseEnter(card)
+  act(() => {
+    vi.advanceTimersByTime(250)
+  })
+  expect(useCommitHover.getState().target).toEqual(target)
+  expect(container.firstElementChild).not.toBeNull()
+})
+
+it('keeps the card open while dragging a selection out of it, then closes on mouseup', async () => {
+  await loadCommitDetail(target.root, target.sha)
+  await loadCommitDiff(target.root, target.sha, target.path)
+  const { container } = render(<CommitHoverCard />)
+  await act(async () => useCommitHover.getState().show(target))
+  const card = container.firstElementChild as HTMLElement
+  fireEvent.mouseEnter(card)
+  fireEvent.mouseDown(screen.getByText('+const value = 1'))
+  fireEvent.mouseLeave(card)
+  expect(useCommitHover.getState().target).not.toBeNull()
+  fireEvent.mouseUp(window)
+  expect(useCommitHover.getState().target).toBeNull()
+})
+
+it('keeps the card open while its text is selected and closes on an outside click', async () => {
+  await loadCommitDetail(target.root, target.sha)
+  await loadCommitDiff(target.root, target.sha, target.path)
+  const { container } = render(<CommitHoverCard />)
+  await act(async () => useCommitHover.getState().show(target))
+  const card = container.firstElementChild as HTMLElement
+  const line = screen.getByText('+const value = 1')
+  vi.spyOn(window, 'getSelection').mockReturnValue({
+    isCollapsed: false,
+    rangeCount: 1,
+    anchorNode: line.firstChild,
+    focusNode: line.firstChild,
+  } as unknown as Selection)
+  fireEvent.mouseEnter(card)
+  fireEvent.mouseLeave(card)
+  expect(useCommitHover.getState().target).not.toBeNull()
+  fireEvent.mouseDown(document.body)
+  expect(useCommitHover.getState().target).toBeNull()
 })
 
 it('shows the loading row while the file diff is still being read', async () => {

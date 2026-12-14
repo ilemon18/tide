@@ -710,6 +710,17 @@
     overflow-anchor: none;
   }
 
+  /* Blame hover cards are read-only, but their text must stay selectable so it can be copied. */
+  .commit-hover-card {
+    user-select: text;
+    -webkit-user-select: text;
+  }
+
+  .commit-hover-card button {
+    user-select: none;
+    -webkit-user-select: none;
+  }
+
   /* Inline code panes keep the line-number/prefix column at the left edge while long lines pan horizontally.
      Backgrounds must stay opaque: translucent hover tokens let the scrolling code show through the pinned
      column. Vertical scrolling is untouched, so every number remains attached to its row. */

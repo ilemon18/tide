@@ -11,6 +11,23 @@ import { currentLocale, t } from '../i18n'
 const CARD_WIDTH = 400
 const MARGIN = 8
 
+/** True when a non-collapsed selection starts or ends inside the card. */
+function hasSelectionInside(element: HTMLElement | null): boolean {
+  if (!element) return false
+  const selection = window.getSelection()
+  if (!selection || selection.isCollapsed || selection.rangeCount === 0) return false
+  const anchor = selection.anchorNode
+  const focus = selection.focusNode
+  return Boolean(
+    (anchor && element.contains(anchor)) || (focus && element.contains(focus)),
+  )
+}
+
+/** True while keyboard focus is on a control inside the card. */
+function hasFocusInside(element: HTMLElement | null): boolean {
+  return Boolean(element && document.activeElement && element.contains(document.activeElement))
+}
+
 /** The added line at the target position on the new side; no nearest-line or whole-hunk fallback. */
 function targetLineFor(content: CommitHoverContent, target: CommitHoverTarget) {
   const source = target.uncommitted ? content.work : content.diff
@@ -28,6 +45,8 @@ export function CommitHoverCard() {
   const { target, content, cancelHide, hide } = useCommitHover()
 
   const cardRef = useRef<HTMLDivElement>(null)
+  const pointerInsideRef = useRef(false)
+  const draggingRef = useRef(false)
   const [pos, setPos] = useState<{
     left: number
     top: number
@@ -60,10 +79,14 @@ export function CommitHoverCard() {
     setPos({ left, top, target, content })
   }, [target, content])
 
-  // Esc closes it; scrolling the editor/list closes it too, so the card stays aligned with the blame text.
-  // Scrolling the diff inside the card must not close it.
+  // Esc, an outside click, or scrolling the editor/list closes it so the card stays aligned with the
+  // blame text. Scrolling the diff inside the card must not close it.
   useEffect(() => {
-    if (!target) return
+    if (!target) {
+      pointerInsideRef.current = false
+      draggingRef.current = false
+      return
+    }
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') hide()
     }
@@ -72,11 +95,32 @@ export function CommitHoverCard() {
       if (e.target instanceof Node && cardRef.current?.contains(e.target)) return
       hide()
     }
+    // Ending a drag outside the card must not keep it open unless text is actually selected.
+    const onMouseUp = () => {
+      draggingRef.current = false
+      if (
+        !pointerInsideRef.current &&
+        !hasSelectionInside(cardRef.current) &&
+        !hasFocusInside(cardRef.current)
+      ) {
+        hide()
+      }
+    }
+    // Outside clicks dismiss the card; selection and controls inside it are handled by the card.
+    const onMouseDown = (event: MouseEvent) => {
+      if (event.button !== 0) return
+      if (cardRef.current?.contains(event.target as Node)) return
+      hide()
+    }
     window.addEventListener('keydown', onKey)
     window.addEventListener('scroll', onScroll, true)
+    window.addEventListener('mouseup', onMouseUp)
+    window.addEventListener('mousedown', onMouseDown)
     return () => {
       window.removeEventListener('keydown', onKey)
       window.removeEventListener('scroll', onScroll, true)
+      window.removeEventListener('mouseup', onMouseUp)
+      window.removeEventListener('mousedown', onMouseDown)
     }
   }, [target, hide])
 
@@ -102,7 +146,7 @@ export function CommitHoverCard() {
   return (
     <div
       ref={cardRef}
-      className="fixed z-[var(--z-dialog)] flex flex-col gap-1.5 rounded-popup border border-line-soft bg-panel p-2.5 text-xs shadow-popup"
+      className="commit-hover-card fixed z-[var(--z-dialog)] flex flex-col gap-1.5 rounded-popup border border-line-soft bg-panel p-2.5 text-xs shadow-popup"
       style={{
         left: positioned ? pos.left : 0,
         top: positioned ? pos.top : 0,
@@ -110,9 +154,29 @@ export function CommitHoverCard() {
         width: CARD_WIDTH,
         maxWidth: 'calc(100vw - 16px)',
       }}
-      onMouseEnter={cancelHide}
-      onMouseLeave={hide}
-      onMouseDown={(e) => e.stopPropagation()}
+      onMouseEnter={() => {
+        pointerInsideRef.current = true
+        cancelHide()
+      }}
+      onMouseMove={() => {
+        pointerInsideRef.current = true
+        cancelHide()
+      }}
+      onMouseLeave={() => {
+        pointerInsideRef.current = false
+        if (
+          draggingRef.current ||
+          hasSelectionInside(cardRef.current) ||
+          hasFocusInside(cardRef.current)
+        ) {
+          return
+        }
+        hide()
+      }}
+      onMouseDown={(e) => {
+        if (e.button === 0) draggingRef.current = true
+        e.stopPropagation()
+      }}
     >
       <div className="flex min-w-0 items-center gap-1.5">
         <span className="min-w-0 truncate text-2xs font-medium text-fg/90">
