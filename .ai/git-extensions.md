@@ -56,9 +56,10 @@ editor. The project opens its most recently used ordinary file; diff and compari
 reference navigation uses a separate locate query and never writes a SHA into search. Remote and tag filters
 default to all and use none/local/all states. Related remotes include upstream refs of local branches; the
 branch picker includes local branches and their upstream refs. Remote tags use Tide's local cache. Filters
-persist globally; selected branch stays project-local. Hiding tags keeps tag search. In the status-bar branch
-picker, single-click or keyboard activation locates local or remote branches in Git Graph; double-click checks
-out local branches or confirms remote checkout. A remote context menu opens its commit in Git Graph.
+persist globally; selected branch stays project-local. Hiding tags keeps tag search. Row activation in the
+status-bar branch picker only searches and switches: click or keyboard selection checks out and closes, with a
+confirmation for remote branches. A hover/focus button at the row's right edge opens that branch's commit in
+Git Graph (remote actions enable all remote refs) and closes the picker.
 `gitUiLimits.json` owns page, ref, output and badge caps.
 
 The filter bar follows GitGT: search is bounded to 120–280px, scope to 120–190px, and hovering search reveals

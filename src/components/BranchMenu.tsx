@@ -138,7 +138,7 @@ type BranchRowProps = {
   active: boolean
   onEnter: (index: number) => void
   onClick: (branch: GitBranch, detail: number) => void
-  onDoubleClick: (branch: GitBranch) => void
+  onOpenGraph: (branch: GitBranch) => void
   onContextMenu: (branch: GitBranch, event: ReactMouseEvent) => void
 }
 
@@ -149,47 +149,59 @@ const BranchRow = memo(function BranchRow({
   active,
   onEnter,
   onClick,
-  onDoubleClick,
+  onOpenGraph,
   onContextMenu,
 }: BranchRowProps) {
+  const t = useT()
   return (
-    <button
-      type="button"
-      data-active={active}
+    <div
+      className={`group flex items-center ${active ? 'bg-active' : ''}`}
       onMouseEnter={() => onEnter(index)}
-      onClick={event => onClick(branch, event.detail)}
-      onDoubleClick={event => { event.preventDefault(); onDoubleClick(branch) }}
-      onContextMenu={event => onContextMenu(branch, event)}
-      className={`flex w-full items-center gap-2 whitespace-nowrap px-3 py-[6px] text-left ${
-        active ? 'bg-active' : ''
-      }`}
-      data-tip={`${branch.name}${branch.subject ? `\n${branch.subject}` : ''}`}
     >
-      <Icon
-        name="git"
-        size={13}
-        className={branch.current ? 'shrink-0 text-accent' : 'shrink-0 text-muted'}
-      />
-      <span className="min-w-0 shrink-0 max-w-[46%] truncate text-sm text-fg">
-        {branch.name}
-      </span>
-      <span className="min-w-0 flex-1 truncate text-2xs text-muted/60">
-        {branch.subject || branch.sha}
-      </span>
-      <GitTrackingBadges ahead={branch.ahead} behind={branch.behind} />
-      {branch.time ? (
-        <span className="shrink-0 text-2xs text-muted/45">
-          {shortSha(branch.sha)} · {relativeTime(branch.time)}
+      <button
+        type="button"
+        data-active={active}
+        onClick={event => onClick(branch, event.detail)}
+        onContextMenu={event => onContextMenu(branch, event)}
+        className="flex min-w-0 flex-1 items-center gap-2 whitespace-nowrap px-3 py-[6px] text-left"
+        data-tip={`${branch.name}${branch.subject ? `\n${branch.subject}` : ''}`}
+      >
+        <Icon
+          name="git"
+          size={13}
+          className={branch.current ? 'shrink-0 text-accent' : 'shrink-0 text-muted'}
+        />
+        <span className="min-w-0 shrink-0 max-w-[46%] truncate text-sm text-fg">
+          {branch.name}
         </span>
-      ) : null}
-      {branch.current ? <Icon name="check" size={11} className="shrink-0 text-accent" /> : null}
-    </button>
+        <span className="min-w-0 flex-1 truncate text-2xs text-muted/60">
+          {branch.subject || branch.sha}
+        </span>
+        <GitTrackingBadges ahead={branch.ahead} behind={branch.behind} />
+        {branch.time ? (
+          <span className="shrink-0 text-2xs text-muted/45">
+            {shortSha(branch.sha)} · {relativeTime(branch.time)}
+          </span>
+        ) : null}
+        {branch.current ? <Icon name="check" size={11} className="shrink-0 text-accent" /> : null}
+      </button>
+      <button
+        type="button"
+        disabled={!branch.sha}
+        aria-label={t('git.graph.viewCommit')}
+        data-tip={t('git.graph.viewCommit')}
+        onClick={event => { event.stopPropagation(); onOpenGraph(branch) }}
+        className="mr-1 flex h-6 w-6 shrink-0 items-center justify-center rounded-[var(--r-control)] text-muted pointer-events-none opacity-0 transition-opacity duration-fast hover:bg-hover hover:text-fg focus-visible:opacity-100 group-hover:pointer-events-auto group-hover:opacity-100 group-focus-within:pointer-events-auto group-focus-within:opacity-100 disabled:cursor-not-allowed disabled:opacity-40"
+      >
+        <Icon name="git-graph" size={13} />
+      </button>
+    </div>
   )
 })
 
 type RowActions = {
   click: (branch: GitBranch, detail: number) => void
-  doubleClick: (branch: GitBranch) => void
+  graph: (branch: GitBranch) => void
   context: (branch: GitBranch, x: number, y: number) => void
 }
 
@@ -214,10 +226,9 @@ export function BranchMenu() {
   const listRef = useRef<HTMLDivElement>(null)
   const inputRef = useRef<HTMLInputElement>(null)
   const hadNestedRef = useRef(false)
-  const branchClickTimer = useRef<number | null>(null)
   const keyHandlerRef = useRef<(e: KeyboardEvent) => void>(() => {})
   const composingRef = useRef(false)
-  const rowActionsRef = useRef<RowActions>({ click: () => {}, doubleClick: () => {}, context: () => {} })
+  const rowActionsRef = useRef<RowActions>({ click: () => {}, graph: () => {}, context: () => {} })
 
   const root = menu?.root ?? null
 
@@ -229,16 +240,6 @@ export function BranchMenu() {
     setIndex(0)
   }, [menu])
 
-  const cancelBranchClick = () => {
-    if (branchClickTimer.current !== null) {
-      window.clearTimeout(branchClickTimer.current)
-      branchClickTimer.current = null
-    }
-  }
-  useEffect(() => {
-    if (!menu) cancelBranchClick()
-    return cancelBranchClick
-  }, [menu])
   // Terminal / agent / watcher invalidate the cache while the menu is open: reload it in place.
   // One effect owns loading: a stale open forces exactly once, then the TTL short-circuits the
   // follow-up render instead of launching git again.
@@ -304,48 +305,31 @@ export function BranchMenu() {
     hadNestedRef.current = nested
   }, [context, dialog, menu])
 
-  const locateBranch = (branch: GitBranch) => {
+  const openGraph = (branch: GitBranch) => {
     if (!root || !branch.sha) return
-    cancelBranchClick()
-    branchClickTimer.current = window.setTimeout(() => {
-      branchClickTimer.current = null
-      if (branch.kind === 'remote') useSettings.getState().patch({ gitGraphRemote: true, gitGraphRemoteMode: 'all' })
-      jumpToGitCommit(root, branch.sha, branch.kind === 'remote' ? { showRemote: true } : undefined)
-      useTabs.getState().openGitGraph(root)
-    }, 400)
-  }
-
-  const revealRemote = (branch: GitBranch) => {
-    if (!root || !branch.sha) return
-    cancelBranchClick()
-    useSettings.getState().patch({ gitGraphRemote: true, gitGraphRemoteMode: 'all' })
-    jumpToGitCommit(root, branch.sha, { showRemote: true })
+    if (branch.kind === 'remote') useSettings.getState().patch({ gitGraphRemote: true, gitGraphRemoteMode: 'all' })
+    jumpToGitCommit(root, branch.sha, branch.kind === 'remote' ? { showRemote: true } : undefined)
     useTabs.getState().openGitGraph(root)
     close()
   }
 
-  const checkout = async (branch: GitBranch, confirmRemote = false) => {
-    if (!root || busy !== null || branch.current) return
-    cancelBranchClick()
-    if (confirmRemote && !(await useUi.getState().confirm({ title: t('git.checkoutBranch'), message: branch.name }))) return
+  const checkout = async (branch: GitBranch) => {
+    if (!root) return
+    if (branch.current) { close(); return }
+    if (busy !== null) return
+    if (branch.kind === 'remote' && !(await useUi.getState().confirm({ title: t('git.checkoutBranch'), message: branch.name }))) return
     close()
     void checkoutBranch(root, branch.name, branch.kind)
   }
 
-  const pick = (branch: GitBranch) => {
-    locateBranch(branch)
+  const activate = (branch: GitBranch) => {
+    void checkout(branch)
   }
 
   const handleBranchClick = (branch: GitBranch, detail: number) => {
-    if (detail > 1) {
-      cancelBranchClick()
-      return
-    }
-    locateBranch(branch)
-  }
-
-  const handleBranchDoubleClick = (branch: GitBranch) => {
-    void checkout(branch, branch.kind === 'remote')
+    // The second click of a double-click is ignored so one pick never checks out twice.
+    if (detail > 1) return
+    activate(branch)
   }
 
   const runCreate = () => {
@@ -361,14 +345,14 @@ export function BranchMenu() {
   // Stable row callbacks keep memoized rows from repainting on every parent render.
   const handleRowEnter = useCallback((rowIndex: number) => setIndex(rowIndex), [])
   const handleRowClick = useCallback((branch: GitBranch, detail: number) => rowActionsRef.current.click(branch, detail), [])
-  const handleRowDoubleClick = useCallback((branch: GitBranch) => rowActionsRef.current.doubleClick(branch), [])
+  const handleRowGraph = useCallback((branch: GitBranch) => rowActionsRef.current.graph(branch), [])
   const handleRowContext = useCallback((branch: GitBranch, event: ReactMouseEvent) => {
     event.preventDefault()
     rowActionsRef.current.context(branch, event.clientX, event.clientY)
   }, [])
   rowActionsRef.current = {
     click: handleBranchClick,
-    doubleClick: handleBranchDoubleClick,
+    graph: openGraph,
     context: (branch, x, y) => setContext({ x, y, branch }),
   }
 
@@ -411,7 +395,7 @@ export function BranchMenu() {
         // checks out a fuzzy match the user has not seen yet.
         setSettled(input)
         setIndex(0)
-        if (exact) pick(exact)
+        if (exact) activate(exact)
         return
       }
       if (showCreateRow && activeIndex === 0) {
@@ -420,7 +404,7 @@ export function BranchMenu() {
         if (canCreate) runCreate()
       } else {
         const item = shown[activeIndex - createRowOffset]
-        if (item) pick(item)
+        if (item) activate(item)
       }
     } else if (e.key === 'Escape') {
       e.preventDefault()
@@ -446,10 +430,10 @@ export function BranchMenu() {
       delete: t('git.deleteBranch'),
       forceDelete: t('git.forceDeleteBranch'),
     }, {
-      checkout: () => void checkout(branch, branch.kind === 'remote'),
+      checkout: () => void checkout(branch),
       checkoutAs: () => form('checkoutAs'),
       copy: () => void copyText(branch.name, t('git.copyBranchName')),
-      viewCommit: () => revealRemote(branch),
+      viewCommit: () => openGraph(branch),
       pull: () => void useGit.getState().pullBranch(root, { name: branch.name, kind: branch.kind }),
       rename: () => form('rename'),
       merge: () => form('merge'),
@@ -569,7 +553,7 @@ export function BranchMenu() {
                     active={i === activeIndex}
                     onEnter={handleRowEnter}
                     onClick={handleRowClick}
-                    onDoubleClick={handleRowDoubleClick}
+                    onOpenGraph={handleRowGraph}
                     onContextMenu={handleRowContext}
                   />
                 )

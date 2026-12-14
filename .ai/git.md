@@ -74,9 +74,10 @@ edits.
 - The branch popover accepts search text verbatim (spellcheck, autocorrection and autocapitalization disabled),
   settles debounced input (120ms; IME composition never filters, navigates or closes; clearing and an
   exact-name Enter settle at once), memoizes rows so hover and arrow keys repaint only the highlight, and
-  forces at most one load when opening a stale list. Single-click or keyboard activation locates local and
-  remote branches in Git Graph; remote jumps enable all remote refs. Double-click checks out a local branch or
-  confirms remote checkout, and a remote context menu opens the commit in Git Graph.
+  forces at most one load when opening a stale list. Clicking a branch or pressing Enter checks it out and
+  closes the popover; remote picks confirm first, and picking the current branch only closes. A hover/focus
+  action at the row's right edge locates that branch's commit in Git Graph and closes the popover; row clicks
+  never navigate the graph themselves.
 - Git rows single-click into a diff; double/context-click opens the file menu with lazy metadata.
 
 ## Blame and discard
