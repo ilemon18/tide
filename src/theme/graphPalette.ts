@@ -1,14 +1,46 @@
-export const graphLaneKeys = ['red', 'orange', 'yellow', 'green', 'cyan', 'blue', 'purple'] as const
-
-export const graphLaneSeedColors = [
-  '#ff5252',
-  '#ff9800',
-  '#ffd740',
-  '#66bb6a',
-  '#26c6da',
-  '#42a5f5',
-  '#ab47bc',
+export const graphLaneKeys = [
+  'blue',
+  'peach',
+  'green',
+  'mauve',
+  'teal',
+  'yellow',
+  'red',
+  'sky',
+  'pink',
+  'lavender',
 ] as const
+
+/** Catppuccin Mocha accents for dark themes. */
+export const graphLaneSeedColorsDark = [
+  '#89b4fa',
+  '#fab387',
+  '#a6e3a1',
+  '#cba6f7',
+  '#94e2d5',
+  '#f9e2af',
+  '#f38ba8',
+  '#89dceb',
+  '#f5c2e7',
+  '#b4befe',
+] as const
+
+/** Catppuccin Latte accents for light themes. */
+export const graphLaneSeedColorsLight = [
+  '#1e66f5',
+  '#fe640b',
+  '#40a02b',
+  '#8839ef',
+  '#179299',
+  '#df8e1d',
+  '#d20f39',
+  '#04a5e5',
+  '#ea76cb',
+  '#7287fd',
+] as const
+
+/** Backward-compatible alias for the dark palette seeds. */
+export const graphLaneSeedColors = graphLaneSeedColorsDark
 
 const CONTRAST_TARGET = 3
 type Rgb = [number, number, number]
@@ -93,13 +125,14 @@ function colorForLane(seedColor: string, backgroundLuminance: number, preferredL
   return best?.color ?? toHex(hslRgb(hue, saturation, preferredLightness))
 }
 
-/** Seven ordered Git graph colors, adjusted to remain visible on the active theme background. */
+/** Ten ordered Git graph colors, adjusted to remain visible on the active theme background. */
 export function graphLanePaletteCssVars(background: string, dark: boolean): Record<string, string> {
   const rgb = parseHex(background) ?? (dark ? [31, 31, 31] : [255, 255, 255])
   const backgroundLuminance = relativeLuminance(rgb)
   const preferredLightness = dark ? 0.7 : 0.38
+  const seeds = dark ? graphLaneSeedColorsDark : graphLaneSeedColorsLight
   return Object.fromEntries(graphLaneKeys.map((key, index) => [
     `--c-graph-${key}`,
-    colorForLane(graphLaneSeedColors[index], backgroundLuminance, preferredLightness),
+    colorForLane(seeds[index], backgroundLuminance, preferredLightness),
   ]))
 }

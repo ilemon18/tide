@@ -88,8 +88,10 @@ edits.
   previous paths; uncommitted rows are supported.
 - `commitHover` owns hover intent and commit caches. Requests use blame's commit path, never a nearby hunk; an
   uncommitted row uses its worktree diff. Foreground reads immediately; background prefetch is serial and
-  failure-silent. The card stays open while hovered, focused, or selecting text, and its text is selectable
-  for copying. Outside click, Escape, or editor/list scroll dismisses it; internal card scroll does not.
+  failure-silent. The header shows the author avatar for committed rows only; GitHub noreply ids resolve
+  directly, other emails use Gravatar with an identicon and initial fallback. The card stays open while
+  hovered, focused, or selecting text, and its text is selectable for copying. Outside click, Escape, or
+  editor/list scroll dismisses it; internal card scroll does not.
 - `discardAllChanges` confirms, snapshots, hides changes optimistically, suppresses refresh and suspends
   saves. Rust validates every path, conflict, placeholder and category before mutation; drift rejects the
   snapshot. Tracked files restore from the index; untracked files are checked before unlinking. Stop at first

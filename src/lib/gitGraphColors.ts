@@ -1,5 +1,6 @@
 import { graphLaneKeys } from '../theme/graphPalette'
 
+/** Ten Catppuccin-derived graph colors, shared by paths and branch badges. */
 export const gitLaneKeys = graphLaneKeys
 
 export function gitLaneColor(lane: number) {

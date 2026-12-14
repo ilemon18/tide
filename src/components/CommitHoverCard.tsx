@@ -6,6 +6,7 @@ import {
   type CommitHoverTarget,
 } from '../store/commitHover'
 import { CopyButton } from './CopyButton'
+import { GitAvatar } from './GitAvatar'
 import { currentLocale, t } from '../i18n'
 
 const CARD_WIDTH = 400
@@ -178,35 +179,40 @@ export function CommitHoverCard() {
         e.stopPropagation()
       }}
     >
-      <div className="flex min-w-0 items-center gap-1.5">
-        <span className="min-w-0 truncate text-2xs font-medium text-fg/90">
-          {isYou ? t('blame.you') : author}
-        </span>
-        {!isYou && email ? (
-          <span className="min-w-0 truncate text-2xs text-muted/70">{email}</span>
-        ) : null}
-        {authorTime ? (
-          <span
-            className="shrink-0 text-2xs text-muted/70"
-            title={absoluteTime(authorTime, currentLocale())}
-          >
-            {relativeTime(authorTime)}
-          </span>
-        ) : null}
+      <div className="flex min-w-0 items-start gap-2">
         {!target.uncommitted ? (
-          <span className="ml-auto flex shrink-0 items-center gap-1.5">
-            <code className="rounded bg-panel-alt px-1 py-[1px] font-mono text-2xs text-accent">
-              {shortSha}
-            </code>
-            <CopyButton
-              tip={t('commit.copyShaTip')}
-              text={fullSha}
-              label={t('commit.copyShaLabel')}
-              iconOnly
-              className="h-[18px] w-[18px]"
-            />
-          </span>
+          <GitAvatar email={email} name={author} size={24} shape="circle" />
         ) : null}
+        <div className="flex min-w-0 flex-1 items-center gap-1.5 pt-0.5">
+          <span className="min-w-0 truncate text-2xs font-medium text-fg/90">
+            {isYou ? t('blame.you') : author}
+          </span>
+          {!isYou && email ? (
+            <span className="min-w-0 truncate text-2xs text-muted/70">{email}</span>
+          ) : null}
+          {authorTime ? (
+            <span
+              className="shrink-0 text-2xs text-muted/70"
+              title={absoluteTime(authorTime, currentLocale())}
+            >
+              {relativeTime(authorTime)}
+            </span>
+          ) : null}
+          {!target.uncommitted ? (
+            <span className="ml-auto flex shrink-0 items-center gap-1.5">
+              <code className="rounded bg-panel-alt px-1 py-[1px] font-mono text-2xs text-accent">
+                {shortSha}
+              </code>
+              <CopyButton
+                tip={t('commit.copyShaTip')}
+                text={fullSha}
+                label={t('commit.copyShaLabel')}
+                iconOnly
+                className="h-[18px] w-[18px]"
+              />
+            </span>
+          ) : null}
+        </div>
       </div>
 
       {target.uncommitted ? (

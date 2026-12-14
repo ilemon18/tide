@@ -321,3 +321,22 @@ it('shows a read error', async () => {
   expect(screen.getByText('unreadable')).toBeTruthy()
   expect(screen.queryByText('commit.loadingLine')).toBeNull()
 })
+
+it('shows the author avatar on committed rows', async () => {
+  const { container } = render(<CommitHoverCard />)
+  await act(async () => useCommitHover.getState().show(target))
+  expect(container.firstElementChild).not.toBeNull()
+  const avatar = container.querySelector('.commit-hover-card [aria-hidden="true"]') as HTMLElement | null
+  expect(avatar).not.toBeNull()
+  expect(avatar?.className).toContain('rounded-full')
+  expect(avatar?.style.width).toBe('24px')
+})
+
+it('omits the avatar for uncommitted rows', async () => {
+  const { container } = render(<CommitHoverCard />)
+  await act(async () =>
+    useCommitHover.getState().show({ ...target, uncommitted: true, sha: '0'.repeat(40) }),
+  )
+  expect(screen.getByText('blame.uncommitted')).toBeTruthy()
+  expect(container.querySelector('.commit-hover-card [aria-hidden="true"]')).toBeNull()
+})

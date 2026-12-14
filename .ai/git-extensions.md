@@ -93,8 +93,8 @@ SHA/parent lane seed so only paths that really cross the page boundary get a con
 oldest-first boundary (offset zero), drop seed lanes whose SHA is absent from the loaded history; no older
 commit can resolve them. `gitUiLimits.json` owns the seed commit cap; above it, the backend streams history
 into a compact lane state so deep pages do not fall back to a generic continuation stub.
-Lines and branch badges use seven theme-adjusted rainbow colors (red, orange, yellow, green, cyan, blue,
-purple); filter gaps use dashed paths.
+Lines and branch badges use ten theme-adjusted graph colors, taking Catppuccin Mocha accents on dark themes
+and Latte accents on light themes; filter gaps use dashed paths.
 
 Window/root/request jobs bound reads; teardown, hiding and reclaim cancel them. Worktree `revisions` refresh
 files and diffs; history revisions reload commit pages. Background reloads keep rows and scroll.
@@ -131,8 +131,10 @@ preflight separately; staged discard preserves unrelated unstaged edits and roll
 fails. Line numbers and blame prefixes pin on the inline axis.
 
 Blame virtualizes text separately from metadata. Unborn/untracked rows are uncommitted; deleted historical
-files use the parent. Attribution jumps to the graph; hover shows identity, SHA and subject. Editor scheduling
-belongs to [editor.md](./editor.md).
+files use the parent. Attribution jumps to the graph; hover shows the author avatar, identity, SHA and subject.
+Avatars resolve GitHub noreply ids to `avatars.githubusercontent.com`, otherwise Gravatar's identicon, and fall
+back to the author's initial when the image cannot load or hashing is unavailable. Editor scheduling belongs
+to [editor.md](./editor.md).
 
 ## Controls and global environment
 

@@ -1,10 +1,16 @@
 // @vitest-environment node
 import { expect, it, vi } from 'vitest'
 import { cssVars, palettes } from './palettes'
-import { graphLaneKeys, graphLanePaletteCssVars, graphLaneSeedColors } from './graphPalette'
+import {
+  graphLaneKeys,
+  graphLanePaletteCssVars,
+  graphLaneSeedColors,
+  graphLaneSeedColorsDark,
+  graphLaneSeedColorsLight,
+} from './graphPalette'
 import { gitLaneColor, gitLaneForeground, gitLaneKeys, readGitLaneForegrounds } from '../lib/gitGraphColors'
 
-const expectedKeys = ['red', 'orange', 'yellow', 'green', 'cyan', 'blue', 'purple']
+const expectedKeys = ['blue', 'peach', 'green', 'mauve', 'teal', 'yellow', 'red', 'sky', 'pink', 'lavender']
 
 function rgb(hex: string): [number, number, number] {
   const value = hex.replace('#', '')
@@ -24,16 +30,20 @@ function contrast(first: number, second: number) {
   return (Math.max(first, second) + 0.05) / (Math.min(first, second) + 0.05)
 }
 
-it('uses the seven rainbow hues in order and wraps by path color', () => {
+it('uses ten Catppuccin hues in order and wraps by path color', () => {
   expect(graphLaneKeys).toEqual(expectedKeys)
   expect(gitLaneKeys).toEqual(expectedKeys)
-  expect(graphLaneSeedColors).toHaveLength(7)
+  expect(graphLaneSeedColors).toBe(graphLaneSeedColorsDark)
+  expect(graphLaneSeedColorsDark).toHaveLength(10)
+  expect(graphLaneSeedColorsLight).toHaveLength(10)
+  expect(graphLaneSeedColorsDark[0]).toBe('#89b4fa')
+  expect(graphLaneSeedColorsLight[0]).toBe('#1e66f5')
   expect(gitLaneKeys.map((_, lane) => gitLaneColor(lane))).toEqual(
     expectedKeys.map(key => `var(--c-graph-${key})`),
   )
-  expect(gitLaneColor(7)).toBe(gitLaneColor(0))
-  expect(gitLaneColor(8)).toBe(gitLaneColor(1))
-  expect(gitLaneColor(-1)).toBe(gitLaneColor(6))
+  expect(gitLaneColor(10)).toBe(gitLaneColor(0))
+  expect(gitLaneColor(11)).toBe(gitLaneColor(1))
+  expect(gitLaneColor(-1)).toBe(gitLaneColor(9))
 })
 
 it('keeps every graph color visible and branch label readable for all bundled themes', () => {
@@ -60,8 +70,11 @@ it('adapts to light, dark and mid-tone custom backgrounds without changing hue o
   }
 })
 
-it('reads the foreground for each of the seven active theme lanes', () => {
-  const colors = ['#a00000', '#a76600', '#887000', '#087e35', '#00727d', '#164bb1', '#8a2999']
+it('reads the foreground for each of the ten active theme lanes', () => {
+  const colors = [
+    '#a00000', '#a76600', '#887000', '#087e35', '#00727d',
+    '#164bb1', '#8a2999', '#d9b38c', '#e0a0c0', '#9aa0ff',
+  ]
   vi.stubGlobal('document', { documentElement: {} })
   vi.stubGlobal('getComputedStyle', () => ({
     getPropertyValue: (property: string) => colors[gitLaneKeys.findIndex(key => property === `--c-graph-${key}`)] ?? '',

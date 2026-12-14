@@ -532,6 +532,24 @@ export function FileTree() {
     }, SCROLL_IDLE_MS)
   }, [applySettledChains])
 
+  /**
+   * Rows paint their own background, so a row's minimum width must match the pane, never a percentage the
+   * engine resolves against the inner list box (a short row stopped well short of the pane's right edge,
+   * while long names overflowed it). Publish the pane's scrollable width in px so every row keeps its tint
+   * across the whole X axis, scrolled or not.
+   */
+  const publishRowFillWidth = useCallback(() => {
+    const el = containerRef.current
+    if (!el) return
+    const width = Math.max(el.clientWidth, el.scrollWidth)
+    if (width > 0) el.style.setProperty('--tree-row-fill', `${width}px`)
+  }, [])
+
+  // Row content changes with expansion, chains and the hidden filter; republish once the rows settle.
+  useLayoutEffect(() => {
+    publishRowFillWidth()
+  }, [rows, rootKey, publishRowFillWidth])
+
   // The list can shrink under a scrolled viewport (folder compaction merging rows, collapsing, a refresh
   // replacing the tree). Keep the same logical row under the viewport; only a shrinking list stays pinned to
   // the bottom. A growing list must extend downward from the current anchor, else opening a folder at the
@@ -585,13 +603,15 @@ export function FileTree() {
     if (!el) return
     const ro = new ResizeObserver(() => {
       setViewportH(el.clientHeight)
+      publishRowFillWidth()
       // A resize changes the track length; repaint geometry but keep the existing fade timer.
       if (scrollbarsRef.current?.dataset.active === 'true') paintScrollbars(false)
     })
     ro.observe(el)
     setViewportH(el.clientHeight)
+    publishRowFillWidth()
     return () => ro.disconnect()
-  }, [paintScrollbars])
+  }, [paintScrollbars, publishRowFillWidth])
 
   useEffect(
     () => () => {
@@ -1022,7 +1042,8 @@ export function FileTree() {
                   // so the tint covers the whole X axis even while horizontally scrolled.
                   left: 0,
                   width: 'max-content',
-                  minWidth: '100%',
+                  // --tree-row-fill is the pane's scrollable width in px (see publishRowFillWidth)
+                  minWidth: 'var(--tree-row-fill, 100%)',
                   height: ROW_H,
                   paddingLeft,
                 }}

@@ -157,6 +157,22 @@ it('uses an inactive overlay scrollbar instead of the resident sidebar scrollbar
   expect(overlay.querySelector('.tree-scrollbar-x')).toBeTruthy()
 })
 
+it('fills the selected row across the pane\'s whole scrollable width', () => {
+  workspace.roots[0].tree[''] = {
+    entries: [{ name: 'src', path: 'src', isDir: true, isSymlink: false, ignored: false, size: 0, mtime: 0 }],
+    total: 1, hasMore: false, loading: false,
+  }
+  // A fresh render sees the mocked geometry: a row must span the scrollable width (420), not a
+  // percentage that the engine resolves against the narrower inner list box.
+  vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(300)
+  vi.spyOn(HTMLElement.prototype, 'scrollWidth', 'get').mockReturnValue(420)
+  const { container } = render(<FileTree />)
+  const pane = container.querySelector<HTMLElement>('.tree-pane')!
+  expect(pane.style.getPropertyValue('--tree-row-fill')).toBe('420px')
+  const row = container.querySelector<HTMLElement>('.tree-row')!
+  expect(row.style.minWidth).toBe('var(--tree-row-fill, 100%)')
+})
+
 it('reveals both scrollbar axes during a user scroll and fades them after 700ms', () => {
   vi.useFakeTimers()
   runAnimationFramesImmediately()

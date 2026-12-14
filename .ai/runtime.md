@@ -132,7 +132,8 @@ themes: [themes.md](./themes.md); updates: [updates.md](./updates.md).
   `window_cursor.rs`. The context-menu suppressor keeps app menus on non-input surfaces while leaving enabled
   text inputs to platform editing menus.
 
-Git author avatars allow only `https://www.gravatar.com` in CSP image sources; other CSP rules stay unchanged.
+Git author avatars allow `https://www.gravatar.com` and, for GitHub noreply emails,
+`https://avatars.githubusercontent.com` in CSP image sources; other CSP rules stay unchanged.
 
 ## Change map
 
