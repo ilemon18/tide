@@ -87,12 +87,14 @@ stub unless a working-tree connector or earlier visible track reaches it. A merg
 pointing to its parent; ended lanes stop at their real commit instead of leaving a duplicate spur. Keep the
 working marker in the first row for either date order. Connect it to HEAD only on an unfiltered newest-first
 first page when the checked-out HEAD is present; otherwise leave it disconnected. Reserve a selected-branch or
-HEAD baseline lane only when that commit is resident, avoiding phantom tracks on partial pages. Released lanes
-compact on that row; the selected branch baseline stays at lane zero. Located and paged windows carry a bounded
-SHA/parent lane seed so only paths that really cross the page boundary get a continuation. At the complete
-oldest-first boundary (offset zero), drop seed lanes whose SHA is absent from the loaded history; no older
-commit can resolve them. `gitUiLimits.json` owns the seed commit cap; above it, the backend streams history
-into a compact lane state so deep pages do not fall back to a generic continuation stub.
+HEAD baseline lane only when that commit is resident, avoiding phantom tracks on partial pages. Keep the reserved
+baseline lane hidden until a visible parent edge reaches it; this prevents a leading segment above HEAD when
+newer branch tips converge there. Released lanes compact on that row; the selected branch baseline stays at
+lane zero. Located and paged windows carry a bounded SHA/parent lane seed so only paths that really cross the
+page boundary get a continuation. At the complete oldest-first boundary (offset zero), drop seed lanes whose
+SHA is absent from the loaded history; no older commit can resolve them. `gitUiLimits.json` owns the seed commit
+cap; above it, the backend streams history into a compact lane state so deep pages do not fall back to a generic
+continuation stub.
 Lines and branch badges use ten theme-adjusted graph colors, taking Catppuccin Mocha accents on dark themes
 and Latte accents on light themes; filter gaps use dashed paths.
 

@@ -233,7 +233,11 @@ export function layoutGitGraphWithState(
   let lanes: GraphLaneSlots = [...initialLanes].slice(0, 64)
   const baseline = baselineSha || workingCommit?.parents[0] || ''
   const hasBaseline = Boolean(baseline && history.some(commit => commit.sha === baseline))
-  if (!continuation && lanes.length === 0 && hasBaseline) lanes = [{ sha: baseline, colorLane: 0 }]
+  const reservedBaselineLane = !continuation && lanes.length === 0 && hasBaseline
+    ? { sha: baseline, colorLane: 0 }
+    : undefined
+  if (reservedBaselineLane) lanes = [reservedBaselineLane]
+  let reservedBaselineConnected = false
   const output: GraphLayoutRow[] = []
 
   for (const commit of ordered) {
@@ -244,8 +248,15 @@ export function layoutGitGraphWithState(
     const colorLane = before[lane]?.colorLane ?? nextGraphColorLane(before)
     const hasEarlierTrack = output.length > 0 || initialLanes.some(Boolean)
     const startsAtWorkingTree = workingCommit?.parents[0] === commit.sha
+    const dormantBaselineNode = Boolean(
+      reservedBaselineLane &&
+      !reservedBaselineConnected &&
+      commit.sha === baseline &&
+      before[lane] === reservedBaselineLane &&
+      !startsAtWorkingTree,
+    )
     const incoming =
-      (incomingLanes.includes(lane) && (hasEarlierTrack || startsAtWorkingTree)) ||
+      (incomingLanes.includes(lane) && (hasEarlierTrack || startsAtWorkingTree) && !dormantBaselineNode) ||
       (continuation && output.length === 0)
     const incomingEdges = incomingLanes.flatMap(from => {
       const path = before[from]
@@ -283,8 +294,16 @@ export function layoutGitGraphWithState(
         fromNode: true,
       }
     })
+    const connectsReservedBaseline = Boolean(
+      reservedBaselineLane &&
+      rawParentLanes.some(parentLane => next[parentLane] === reservedBaselineLane),
+    )
     const edges = before.flatMap((path, from): GraphEdge[] => {
       if (!path || consumedLanes.has(from) || next[from] !== path) return []
+      // The selected HEAD lane is only a reservation until a visible parent edge
+      // reaches it. Drawing that reservation early creates a false segment above
+      // the HEAD node when newer refs converge there.
+      if (path === reservedBaselineLane && !reservedBaselineConnected) return []
       const to = laneMap.get(from)
       return to === undefined ? [] : [{ from, to, colorLane: path.colorLane, dashed: false }]
     })
@@ -301,6 +320,7 @@ export function layoutGitGraphWithState(
     })
     // A malformed or unusually wide graph must not let a long history grow without bound.
     lanes = compacted.slice(0, 64)
+    if (connectsReservedBaseline) reservedBaselineConnected = true
   }
 
   const rows = ascending ? output.reverse() : output

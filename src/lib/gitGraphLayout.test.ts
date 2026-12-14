@@ -45,6 +45,29 @@ it('keeps real merge parents on separate paths until their shared commit', () =>
   )
 })
 
+it('does not draw the reserved baseline lane before newer branch tips reach it', () => {
+  const commits = [
+    commit('origin-test', ['head']),
+    commit('origin-ops', ['head']),
+    commit('head', ['base']),
+    commit('base', []),
+  ]
+
+  for (const ascending of [false, true]) {
+    const input = ascending ? [...commits].reverse() : commits
+    const { rows } = layoutGitGraphWithState(input, ascending, false, false, [], 'head')
+    const pathsByRow = graphRowPathsByRow(rows, ascending, 28)
+    const tipIndex = rows.findIndex(row => row.commit.sha === 'origin-test')
+    const headIndex = rows.findIndex(row => row.commit.sha === 'head')
+
+    expect(rows[tipIndex].lane).toBe(1)
+    expect(pathsByRow[tipIndex].some(path => path.id.startsWith('through:') && path.colorLane === 0)).toBe(false)
+    expect(rows[headIndex].incoming).toBe(false)
+    expect(rows[headIndex].incomingEdges.map(edge => edge.from)).toEqual([1, 2])
+    expect(pathsByRow[headIndex].filter(path => path.id.startsWith('incoming:head:')).map(path => path.startLane)).toEqual([1, 2])
+  }
+})
+
 it('compresses a released lane on its own row while preserving the surviving path color', () => {
   const rows = layoutGitGraph(
     [commit('tip', ['short', 'long']), commit('short', []), commit('long', ['root']), commit('root', [])],
