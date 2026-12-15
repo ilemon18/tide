@@ -227,6 +227,7 @@ export function GitGraphView({ root }: { root: string }) {
   const fileDetails = useRef<HTMLDivElement>(null)
   const table = useRef<HTMLDivElement>(null), container = useRef<HTMLDivElement>(null), copyId = useRef(''), queryId = useRef(''), generation = useRef(0), filesOffset = useRef(0), filesId = useRef(''), filesVersion = useRef(0), stateRef = useRef<ViewState>(saved ?? { scope: 'all', branch: '', returnBranch: '', remote: true, remoteMode: graphRemoteMode, ascending: false, tags: true, tagMode: graphTagMode, search: '', selected: '', offset: 0 })
   const pendingLocateSha = useRef(saved?.targetSha ?? '')
+  const pendingExplicitLocateSha = useRef('')
   const pendingGraphScroll = useRef<GraphScrollAnchor | null>(saved?.targetSha
     ? { sha: saved.targetSha, offset: 0, ready: false }
     : null)
@@ -292,6 +293,7 @@ export function GitGraphView({ root }: { root: string }) {
     if (previous.root !== root || previous.head === undefined || current.head === undefined) return
     if (previous.head === current.head && previous.branch === current.branch && previous.ahead === current.ahead && previous.behind === current.behind) return
     pendingLocateSha.current = current.head
+    pendingExplicitLocateSha.current = ''
     pendingGraphScroll.current = current.head
       ? { sha: current.head, offset: 0, ready: false }
       : null
@@ -358,7 +360,10 @@ export function GitGraphView({ root }: { root: string }) {
     const anchor = pendingGraphScroll.current
     if (!anchor?.ready || !scrollToGraphAnchor(anchor)) return
     pendingGraphScroll.current = null
-    if (pendingLocateSha.current === anchor.sha) pendingLocateSha.current = ''
+    if (pendingLocateSha.current === anchor.sha) {
+      pendingLocateSha.current = ''
+      pendingExplicitLocateSha.current = ''
+    }
     const saved = navigation.get(root)
     if (saved?.targetSha === anchor.sha) navigation.set(root, { ...saved, targetSha: undefined })
   }, [rows, layout, hasWorking, search, renderWorking, root, scrollToGraphAnchor])
@@ -382,6 +387,17 @@ export function GitGraphView({ root }: { root: string }) {
     return true
   }
   function preserveGraphPosition(waitForReload: boolean, includeWorking = true) {
+    const pendingAnchor = pendingGraphScroll.current
+    if (pendingLocateSha.current || (pendingAnchor && !pendingAnchor.ready)) {
+      const target = pendingLocateSha.current || pendingAnchor?.sha || ''
+      if (target) {
+        if (!pendingAnchor || pendingAnchor.sha !== target) {
+          pendingGraphScroll.current = { sha: target, offset: 0, ready: false }
+        }
+        setSelected(target)
+      }
+      return
+    }
     const node = table.current
     const top = node?.scrollTop ?? 0
     const height = node?.clientHeight ?? viewport.height
@@ -394,10 +410,12 @@ export function GitGraphView({ root }: { root: string }) {
     const viewportIndex = Math.max(0, Math.min(rows.length - 1, Math.floor(top / ROW_HEIGHT) - leadingRows))
     const viewportRow = rows[viewportIndex]
     const keepWorking = includeWorking && renderWorking && top < ROW_HEIGHT
-    const target = keepWorking
-      ? '*'
-      : selectedIndex >= 0
-        ? selected
+    // Match GitGT's anchor priority: a selected commit stays anchored before
+    // the working-tree marker is considered.
+    const target = selectedIndex >= 0
+      ? selected
+      : keepWorking
+        ? '*'
         : viewportRow?.commit.sha ?? (selected && selected !== '*' ? selected : metadata?.head ?? '')
     if (!target) return
     const anchor: GraphScrollAnchor = target === '*'
@@ -407,6 +425,7 @@ export function GitGraphView({ root }: { root: string }) {
         : { sha: target, offset: viewportRow ? top - (viewportIndex + leadingRows) * ROW_HEIGHT : 0, ready: !waitForReload }
     pendingGraphScroll.current = anchor
     pendingLocateSha.current = target === '*' ? '' : target
+    pendingExplicitLocateSha.current = ''
     setSelected(target)
     if (!waitForReload && scrollToGraphAnchor(anchor)) {
       pendingGraphScroll.current = null
@@ -425,7 +444,9 @@ export function GitGraphView({ root }: { root: string }) {
       const extending = direction !== 'replace'
       const includeLayoutSeed = direction === 'replace' || (!ascending && direction === 'prepend') || (ascending && direction === 'append')
       const query = { scope, branch: scope === 'branch' ? branch : null, total: extending ? info?.total : null, remote, relatedRemotes: remoteMode === 'local', tags, remoteTags: tagMode === 'all', ascending, search: search.trim(), offset, limit,
-        snapshot: extending ? info?.snapshot ?? null : null, light: lightMemory(), locate: direction === 'replace' ? pendingLocateSha.current || null : null, includeLayoutSeed }
+        snapshot: extending ? info?.snapshot ?? null : null, light: lightMemory(), locate: direction === 'replace' ? pendingLocateSha.current || null : null,
+        includeLocateTarget: direction === 'replace' && scope === 'all' && Boolean(pendingLocateSha.current) && pendingExplicitLocateSha.current === pendingLocateSha.current,
+        includeLayoutSeed }
       let page = await api.gitGraphPage(root, id, query)
       if (version !== generation.current) return
       const selectedBranchTip = scope === 'branch'
@@ -435,24 +456,24 @@ export function GitGraphView({ root }: { root: string }) {
         )?.sha || ''
         : ''
       const carriedTarget = pendingLocateSha.current || pendingGraphScroll.current?.sha || ''
+      const filteredTip = scope === 'branch' ? selectedBranchTip : page.head || info?.head || ''
       if (
         direction === 'replace' &&
-        scope === 'branch' &&
         !search.trim() &&
         carriedTarget &&
         carriedTarget !== '*' &&
         !page.commits.some(commit => commit.sha === carriedTarget) &&
-        selectedBranchTip &&
-        !page.commits.some(commit => commit.sha === selectedBranchTip)
+        filteredTip &&
+        filteredTip !== carriedTarget &&
+        !page.commits.some(commit => commit.sha === filteredTip)
       ) {
-        // A prior viewport anchor may not belong to the newly selected branch.
-        // In oldest-first order offset zero is that branch's oldest page, so locate
-        // its tip instead of leaving the filter stranded at the history boundary.
+        // A prior viewport anchor may be outside the new revision set. Locate
+        // this scope's tip so oldest-first history does not stay on the oldest page.
         const locateId = `graph:${crypto.randomUUID()}`
         queryId.current = locateId
-        const branchPage = await api.gitGraphPage(root, locateId, { ...query, locate: selectedBranchTip })
+        const branchPage = await api.gitGraphPage(root, locateId, { ...query, locate: filteredTip, includeLocateTarget: false })
         if (version !== generation.current) return
-        if (branchPage.commits.some(commit => commit.sha === selectedBranchTip)) page = branchPage
+        if (branchPage.commits.some(commit => commit.sha === filteredTip)) page = branchPage
       }
       let initialHeadTarget = ''
       if (
@@ -506,12 +527,16 @@ export function GitGraphView({ root }: { root: string }) {
             ? page.commits.find(commit => commit.sha === page.baseline)?.sha
               ?? selectedBranchTip
             : ''
+          const branchBaselineCommit = branchBaseline
+            ? page.commits.find(commit => commit.sha === branchBaseline)
+            : undefined
           const target = (requested && page.commits.find(commit => commit.sha === requested))
-            ?? (branchBaseline && page.commits.find(commit => commit.sha === branchBaseline))
+            ?? branchBaselineCommit
             ?? page.commits.find(commit => commit.sha === page.head)
             ?? page.commits[0]
           if (target && (requested || anchor || pendingLocateSha.current)) {
             pendingLocateSha.current = target.sha
+            if (pendingExplicitLocateSha.current !== target.sha) pendingExplicitLocateSha.current = ''
             pendingGraphScroll.current = {
               sha: target.sha,
               offset: anchor?.sha === target.sha ? anchor.offset : 0,
@@ -521,6 +546,7 @@ export function GitGraphView({ root }: { root: string }) {
             setSelected(target.sha)
           } else if (!page.commits.length && (anchor || pendingLocateSha.current)) {
             pendingLocateSha.current = ''
+            pendingExplicitLocateSha.current = ''
             pendingGraphScroll.current = null
             setSelected('')
           }
@@ -602,6 +628,7 @@ export function GitGraphView({ root }: { root: string }) {
       const target = (event as CustomEvent<{ root: string; sha: string; showRemote?: boolean | 'related' | 'all'; showTags?: boolean | 'local' | 'all' }>).detail;
       if (target.root !== root) return;
       pendingLocateSha.current = target.sha === '*' ? '' : target.sha
+      pendingExplicitLocateSha.current = target.sha === '*' ? '' : target.sha
       pendingGraphScroll.current = { sha: target.sha, offset: 0, ready: false }
       setScope('all', false)
       setBranch('')
@@ -749,6 +776,7 @@ export function GitGraphView({ root }: { root: string }) {
     if (!node || loading) return
     pendingGraphScroll.current = null
     pendingLocateSha.current = ''
+    pendingExplicitLocateSha.current = ''
     if ((pages[0]?.offset ?? 0) > 0) {
       setSelected('')
       void load(0, 'replace', true, pageSize, true)
@@ -934,7 +962,7 @@ export function GitGraphView({ root }: { root: string }) {
         </div>
       </div>
       <div className="flex h-7 shrink-0 items-center gap-2 border-t border-line-soft px-3 text-2xs text-muted"><span className="tabular-nums">{pages[0]?.offset ?? 0}–{(pages[0]?.offset ?? 0) + rows.length}</span>
-        {(pages[0]?.offset ?? 0) > 0 ? <button className="hover:text-fg" disabled={loading} onClick={() => { pendingLocateSha.current = ''; pendingGraphScroll.current = null; setSelected(''); const offset = Math.max(0, pages[0].offset - pageSize); void load(offset, 'replace', true, pages[0].offset - offset) }}>{t('git.graph.previous')}</button> : null}
+        {(pages[0]?.offset ?? 0) > 0 ? <button className="hover:text-fg" disabled={loading} onClick={() => { pendingLocateSha.current = ''; pendingExplicitLocateSha.current = ''; pendingGraphScroll.current = null; setSelected(''); const offset = Math.max(0, pages[0].offset - pageSize); void load(offset, 'replace', true, pages[0].offset - offset) }}>{t('git.graph.previous')}</button> : null}
         {pages.at(-1)?.hasMore ? <button className="ml-auto hover:text-fg" disabled={loading} onClick={() => void load((pages.at(-1)?.offset ?? 0) + (pages.at(-1)?.commits.length ?? 0), 'append')}>{loading ? t('diff.loading') : t('git.graph.more')}</button> : loading ? <span className="ml-auto">{t('diff.loading')}</span> : null}
       </div>
     </div>

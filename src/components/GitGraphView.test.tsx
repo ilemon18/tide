@@ -88,7 +88,7 @@ it('keeps rendered history visible while a background reload is in flight', asyn
   expect(screen.getAllByText('Before').length).toBeGreaterThan(0)
 
   finish(page(after, 'After'))
-  await screen.findByText('After')
+  await screen.findAllByText('After')
 })
 
 it('keeps the previous page visible with a loading state while graph filters reload', async () => {
@@ -110,7 +110,7 @@ it('keeps the previous page visible with a loading state while graph filters rel
   expect(screen.getByText('diff.loading')).toBeTruthy()
 
   finish(page(after, 'After'))
-  await screen.findByText('After')
+  await screen.findAllByText('After')
   // The old page is replaced, while the selected commit's detail remains available.
   await waitFor(() => expect(screen.getAllByRole('row').some(row => row.textContent?.includes('Before'))).toBe(false))
 })
@@ -223,6 +223,102 @@ it('keeps the selected commit anchored when the Date order changes', async () =>
   fireEvent.click(screen.getAllByRole('row').find(row => row.textContent?.includes('Selected commit'))!)
   fireEvent.click(screen.getByRole('button', { name: 'git.graph.newest' }))
   await waitFor(() => expect(api.gitGraphPage.mock.calls.at(-1)?.[2]).toMatchObject({ ascending: true, locate: selected }))
+})
+
+it('anchors a selected commit before the working-tree row when sorting', async () => {
+  const head = 'b'.repeat(40), selected = 'a'.repeat(40)
+  gitState.statuses = { '/repo': {
+    isRepo: true, branch: 'main', head, ahead: 0, behind: 0,
+    staged: [], changes: [{ path: 'src/changed.ts', status: 'M' }], untracked: [], conflicts: [],
+    operation: null, pendingMessage: '', error: null,
+  } }
+  api.gitGraphPage.mockResolvedValue({
+    commits: [
+      { sha: head, parents: [selected], subject: 'Current HEAD', author: 'User', email: '', time: 2 },
+      { sha: selected, parents: [], subject: 'Selected commit', author: 'User', email: '', time: 1 },
+    ],
+    refs: [], branches: ['main'], branch: 'main', head, snapshot: 'snapshot', offset: 0, hasMore: false, total: 2,
+  })
+  render(<GitGraphView root="/repo" />)
+  await screen.findByText('Selected commit')
+  await screen.findByText('git.graph.working')
+
+  fireEvent.click(screen.getAllByRole('row').find(row => row.textContent?.includes('Selected commit'))!)
+  fireEvent.click(screen.getByRole('button', { name: 'git.graph.newest' }))
+
+  await waitFor(() => expect(api.gitGraphPage.mock.calls.at(-1)?.[2]).toMatchObject({ ascending: true, locate: selected }))
+})
+
+it('keeps an explicit graph jump through a pending scope and sort change', async () => {
+  const head = 'b'.repeat(40), target = 'a'.repeat(40)
+  const page = {
+    commits: [
+      { sha: head, parents: [target], subject: 'Current HEAD', author: 'User', email: '', time: 2 },
+      { sha: target, parents: [], subject: 'Jump target', author: 'User', email: '', time: 1 },
+    ],
+    refs: [], branches: ['main'], branch: 'main', head, snapshot: 'snapshot', offset: 0, hasMore: false, total: 2,
+  }
+  api.gitGraphPage.mockResolvedValueOnce(page)
+  render(<GitGraphView root="/repo" />)
+  await screen.findAllByText('Current HEAD')
+
+  let finishJump!: (value: unknown) => void
+  let finishFilter!: (value: unknown) => void
+  api.gitGraphPage.mockImplementationOnce(() => new Promise(resolve => { finishJump = resolve }))
+  api.gitGraphPage.mockImplementationOnce(() => new Promise(resolve => { finishFilter = resolve }))
+  api.gitGraphPage.mockResolvedValueOnce(page)
+  fireEvent(window, new CustomEvent('git:graph-jump', { detail: { root: '/repo', sha: target } }))
+  await waitFor(() => expect(api.gitGraphPage).toHaveBeenCalledTimes(2))
+  expect(api.gitGraphPage.mock.calls[1][2]).toMatchObject({ locate: target, includeLocateTarget: true })
+
+  fireEvent.click(screen.getByRole('button', { name: 'git.graph.graph' }))
+  fireEvent.click(await screen.findByRole('button', { name: 'git.graph.current' }))
+  await waitFor(() => expect(api.gitGraphPage).toHaveBeenCalledTimes(3))
+  expect(api.gitGraphPage.mock.calls[2][2]).toMatchObject({ scope: 'current', locate: target, includeLocateTarget: false })
+
+  fireEvent.click(screen.getByRole('button', { name: 'git.graph.newest' }))
+  await waitFor(() => expect(api.gitGraphPage).toHaveBeenCalledTimes(4))
+  expect(api.gitGraphPage.mock.calls[3][2]).toMatchObject({ scope: 'current', ascending: true, locate: target, includeLocateTarget: false })
+
+  finishJump(page)
+  finishFilter(page)
+  await screen.findByText('Jump target')
+})
+
+it('relocates to the filtered HEAD when oldest-first scope excludes the carried commit', async () => {
+  const excluded = 'a'.repeat(40), oldest = 'b'.repeat(40), head = 'c'.repeat(40)
+  viewState.gitGraphAscending = true
+  gitGraphNavigation.set('/repo', {
+    scope: 'all', branch: '', returnBranch: 'main', remote: true, ascending: true,
+    search: '', selected: excluded, targetSha: excluded, offset: 0,
+  })
+  const selectedPage = {
+    commits: [{ sha: excluded, parents: [], subject: 'Other branch commit', author: 'User', email: '', time: 1 }],
+    refs: [], branches: ['main', 'other'], branch: 'main', head, snapshot: 'snapshot', offset: 0, hasMore: false, total: 3,
+  }
+  const oldestCurrentPage = {
+    commits: [{ sha: oldest, parents: [], subject: 'Oldest current commit', author: 'User', email: '', time: 0 }],
+    refs: [], branches: ['main'], branch: 'main', head, baseline: head, snapshot: 'snapshot', offset: 0, hasMore: true, total: 2,
+  }
+  const headPage = {
+    ...oldestCurrentPage,
+    commits: [
+      { sha: oldest, parents: [], subject: 'Oldest current commit', author: 'User', email: '', time: 0 },
+      { sha: head, parents: [oldest], subject: 'Current HEAD', author: 'User', email: '', time: 2 },
+    ],
+    hasMore: false,
+  }
+  api.gitGraphPage.mockResolvedValueOnce(selectedPage).mockResolvedValueOnce(oldestCurrentPage).mockResolvedValueOnce(headPage)
+  render(<GitGraphView root="/repo" />)
+  await screen.findByText('Other branch commit')
+
+  fireEvent.click(screen.getByRole('button', { name: 'git.graph.graph' }))
+  fireEvent.click(await screen.findByRole('button', { name: 'git.graph.current' }))
+  await screen.findAllByText('Current HEAD')
+
+  expect(api.gitGraphPage.mock.calls[1][2]).toMatchObject({ scope: 'current', ascending: true, locate: excluded, includeLocateTarget: false })
+  expect(api.gitGraphPage.mock.calls[2][2]).toMatchObject({ scope: 'current', ascending: true, locate: head, includeLocateTarget: false })
+  await waitFor(() => expect(screen.getAllByRole('row').find(row => row.textContent?.includes('Current HEAD'))?.getAttribute('aria-selected')).toBe('true'))
 })
 
 it('opens a fresh oldest-first history at the current HEAD', async () => {
@@ -443,7 +539,7 @@ it('does not draw an extra line at an unrelated tip in oldest-first order', asyn
   })
   const { container } = render(<GitGraphView root="/repo" />)
 
-  await screen.findByText('Oldest independent tip')
+  await screen.findAllByText('Oldest independent tip')
   expect(api.gitGraphPage.mock.calls[0][2]).toMatchObject({ ascending: true, includeLayoutSeed: true })
   expect(container.querySelector(`[data-git-graph-row="${tip}"]`)).toBeTruthy()
   expect(container.querySelector('[data-git-graph-path^="incoming:"]')).toBeNull()
@@ -461,7 +557,7 @@ it('drops an orphan seed lane at the complete oldest-first boundary', async () =
   })
   const { container } = render(<GitGraphView root="/repo" />)
 
-  await screen.findByText('Oldest commit')
+  await screen.findAllByText('Oldest commit')
   expect(container.querySelector(`[data-git-graph-row="${tip}"]`)).toBeTruthy()
   expect(container.querySelector('[data-git-graph-path^="through:"]')).toBeNull()
   expect(container.querySelector('[data-git-graph-path^="incoming:"]')).toBeNull()
@@ -478,7 +574,7 @@ it('uses compact server lanes instead of a generic stub when the history seed is
   })
   const { container } = render(<GitGraphView root="/repo" />)
 
-  await screen.findByText('Oldest independent tip')
+  await screen.findAllByText('Oldest independent tip')
   expect(container.querySelector('[data-git-graph-path^="incoming:"]')).toBeNull()
   expect(container.querySelector('[data-git-graph-path^="through:"]')).toBeNull()
 })

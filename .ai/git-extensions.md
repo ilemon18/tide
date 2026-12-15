@@ -83,12 +83,13 @@ theme success/warning chips with contrast-adjusted text. Local tracking refs sho
 list and graph. Detached HEAD gets a `HEAD` badge, and tags keep neutral colors. Commits by the effective Git
 author identity are highlighted. Single-click locates a commit; double-click confirms checkout. Ref visibility
 changes and date-order changes preserve the selected SHA with its viewport offset; when no commit is selected,
-the first visible row anchors the reload. An offscreen selection is centered. A fresh oldest-first view locates
-the active HEAD (or selected branch baseline) instead of opening at the oldest page. Changes to HEAD, current
-branch or its upstream counts reload and land on the refreshed HEAD; worktree-only changes do not move history.
-Branch-filter changes keep the viewport commit when it belongs to that branch; otherwise oldest-first history
-locates the selected branch tip instead of leaving the view at its oldest page. Branch-scoped locate never adds
-an unrelated SHA as an extra revision root.
+the first visible row anchors the reload; a selected commit takes priority over the working-tree row. An
+offscreen selection is centered. Pending explicit jumps stay ahead of viewport anchors through rapid filter or
+sort changes. A fresh oldest-first view locates the active HEAD (or selected branch baseline) instead of opening
+at the oldest page. Changes to HEAD, current branch or its upstream counts reload and land on the refreshed
+HEAD; worktree-only changes do not move history. If a manual filter excludes its carried SHA, oldest-first
+history locates the current HEAD or selected branch tip inside that scope. Manual anchors never widen the
+revision set; only an explicit All-scope reference jump may add its target as a temporary revision root.
 
 Graph paths share one SVG coordinate space so adjacent rows join without gaps. The current tip has no incoming
 stub unless a working-tree connector or earlier visible track reaches it. A merge reuses an active lane already

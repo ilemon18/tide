@@ -432,6 +432,8 @@ pub struct GraphQuery {
     pub total: Option<usize>,
     #[serde(default)]
     pub locate: Option<String>,
+    #[serde(default)]
+    pub include_locate_target: bool,
 }
 fn read_refs(
     root: &str,
@@ -1070,11 +1072,10 @@ fn read_graph_page(
         if !run_text_with_timeout(root, &["cat-file", "-e", &object])?.0 {
             return Err(AppError::c("git.graphChanged"));
         }
-        // A branch filter must remain limited to the selected branch. Other
-        // scopes may add an explicit navigation target so ref jumps survive
-        // narrower visibility settings; branch filtering instead falls back
-        // to that branch's tip when its carried viewport anchor is unrelated.
-        if query.scope != "branch" {
+        // Ordinary locate queries must stay inside their selected filter. Only
+        // an explicit reference jump in All scope may add its target as a root;
+        // sort/filter anchors fall back to the active tip when excluded.
+        if query.scope == "all" && query.include_locate_target {
             args.push(target.to_owned());
         }
     }
@@ -1676,6 +1677,7 @@ mod tests {
             light: true,
             include_layout_seed: false,
             locate: None,
+            include_locate_target: false,
         }
     }
     #[test]
@@ -1734,6 +1736,47 @@ mod tests {
         let page = read_graph_page(repo.path(), tag_jump, &job).unwrap();
         assert_eq!(page.commits[0].sha, tagged_commit);
         assert!(page.refs.iter().any(|reference| reference.name == "orphan-release"));
+    }
+    #[test]
+    fn scoped_locates_do_not_expand_filters_but_explicit_all_jumps_can_add_a_target() {
+        let repo = super::super::git_test_repo::TestRepo::new();
+        repo.write("base", "shared");
+        repo.commit("shared base");
+        repo.git(&["branch", "other"]);
+        repo.write("main", "current branch");
+        let current_head = repo.commit("current head");
+        repo.git(&["checkout", "other"]);
+        repo.write("other", "other branch");
+        let other_tip = repo.commit("other branch tip");
+        repo.git(&["checkout", "main"]);
+        let tree = repo.git(&["rev-parse", "HEAD^{tree}"]).trim().to_owned();
+        let unreferenced = repo
+            .git(&["commit-tree", &tree, "-m", "unreferenced target"])
+            .trim()
+            .to_owned();
+        let job = Arc::new(GitReadJob {
+            owner: "test".into(),
+            root: repo.path().into(),
+            cancel: AtomicBool::new(false),
+        });
+
+        let mut current = query("current");
+        current.locate = Some(other_tip.clone());
+        current.include_locate_target = true;
+        let page = read_graph_page(repo.path(), current, &job).unwrap();
+        assert!(page.commits.iter().any(|commit| commit.sha == current_head));
+        assert!(!page.commits.iter().any(|commit| commit.sha == other_tip));
+
+        let mut filtered_all = query("all");
+        filtered_all.locate = Some(unreferenced.clone());
+        let page = read_graph_page(repo.path(), filtered_all, &job).unwrap();
+        assert!(!page.commits.iter().any(|commit| commit.sha == unreferenced));
+
+        let mut explicit_jump = query("all");
+        explicit_jump.locate = Some(unreferenced.clone());
+        explicit_jump.include_locate_target = true;
+        let page = read_graph_page(repo.path(), explicit_jump, &job).unwrap();
+        assert!(page.commits.iter().any(|commit| commit.sha == unreferenced));
     }
     #[test]
     fn graph_pages_include_lane_seeds_for_located_and_oldest_first_windows() {
