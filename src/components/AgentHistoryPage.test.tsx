@@ -9,19 +9,21 @@ type MenuEntry = { type?: string; label?: string; disabled?: boolean; descriptio
 const { state, actions, workspace, ui } = vi.hoisted(() => ({
   state: {
     historyByRoot: {} as Record<string, AgentHistory>,
-    providers: [{ id: 'codex', name: 'Codex' }],
+    providers: [{ id: 'codex', name: 'Codex', supportsFork: true }] as Array<{ id: string; name: string; supportsFork?: boolean }>,
     running: {} as Record<string, number>,
     chats: {} as Record<string, { status: string }>,
-    deletingChats: {} as Record<string, boolean>, resumingChatId: null as string | null,
+    deletingChats: {} as Record<string, boolean>, deletingAllChats: false, resumingChatId: null as string | null,
+    forkingChatId: null as string | null,
   },
   actions: {
     loadHistory: vi.fn(), clearHistory: vi.fn(), prefetchHistory: vi.fn(), preloadChat: vi.fn(), resumeChat: vi.fn(), deleteChat: vi.fn(),
-    renameChat: vi.fn(), setChatPinned: vi.fn(),
+    deleteAllChats: vi.fn(),
+    renameChat: vi.fn(), setChatPinned: vi.fn(), forkChat: vi.fn(),
   },
   workspace: { activeRootId: '/repo', roots: [{ id: '/repo', name: 'Example project', lifetime: Symbol('/repo') }] },
   ui: {
     historyOpen: true, historySearchFocus: 0, closeHistory: vi.fn(), toast: vi.fn(),
-    confirm: vi.fn(), askText: vi.fn(),
+    confirm: vi.fn(), askText: vi.fn(), focusHistorySearch: vi.fn(),
   },
 }))
 
@@ -56,6 +58,7 @@ const history = (patch: Partial<AgentHistory> = {}): AgentHistory => ({
 })
 
 const openActions = () => fireEvent.click(screen.getByRole('button', { name: 'agent.history.actions Saved conversation' }))
+const openHeaderMenu = () => fireEvent.click(screen.getByRole('button', { name: 'agent.history.moreActions' }))
 const menuItem = (label: string) => screen.getByRole('menuitem', { name: label }) as HTMLButtonElement
 
 beforeEach(() => {
@@ -63,10 +66,13 @@ beforeEach(() => {
   vi.setSystemTime(NOW)
   vi.clearAllMocks()
   state.historyByRoot = { '/repo': history() }
+  state.providers = [{ id: 'codex', name: 'Codex', supportsFork: true }]
   state.running = {}
   state.chats = {}
   state.deletingChats = {}
+  state.deletingAllChats = false
   state.resumingChatId = null
+  state.forkingChatId = null
   workspace.roots = [{ id: '/repo', name: 'Example project', lifetime: Symbol('/repo') }]
   workspace.activeRootId = '/repo'
   ui.historyOpen = true
@@ -75,8 +81,10 @@ beforeEach(() => {
   ui.askText.mockResolvedValue(null)
   actions.resumeChat.mockResolvedValue(true)
   actions.deleteChat.mockResolvedValue(true)
+  actions.deleteAllChats.mockResolvedValue(true)
   actions.renameChat.mockResolvedValue(true)
   actions.setChatPinned.mockResolvedValue(true)
+  actions.forkChat.mockResolvedValue(true)
 })
 afterEach(() => { cleanup(); vi.clearAllTimers(); vi.useRealTimers(); vi.restoreAllMocks() })
 
@@ -200,6 +208,7 @@ it('opens the same actions menu from the ellipsis and from a right-click', () =>
   expect(screen.getByRole('menu').getAttribute('data-anchored')).toBe('true')
   expect(screen.getByRole('menuitem', { name: 'common.rename' })).toBeTruthy()
   expect(screen.getByRole('menuitem', { name: 'agent.history.pin' })).toBeTruthy()
+  expect(screen.getByRole('menuitem', { name: 'agent.history.fork' })).toBeTruthy()
   expect(screen.getByRole('menuitem', { name: 'agent.history.deleteTitle' })).toBeTruthy()
 
   fireEvent.click(menuItem('common.rename'))
@@ -235,6 +244,24 @@ it('pins and unpins from the menu', async () => {
   expect(actions.setChatPinned).toHaveBeenLastCalledWith('saved', '/repo', false)
 })
 
+it('forks a saved conversation from the actions menu without restoring it', async () => {
+  render(<AgentHistoryPage />)
+  openActions()
+  await act(async () => { fireEvent.click(menuItem('agent.history.fork')) })
+  expect(actions.forkChat).toHaveBeenCalledExactlyOnceWith('saved', '/repo')
+  expect(actions.resumeChat).not.toHaveBeenCalled()
+  expect(ui.closeHistory).toHaveBeenCalledOnce()
+})
+
+it('disables fork when the provider does not advertise native session support', () => {
+  state.providers = [{ id: 'codex', name: 'Codex', supportsFork: false }]
+  render(<AgentHistoryPage />)
+  openActions()
+  const fork = menuItem('agent.history.fork')
+  expect(fork.disabled).toBe(true)
+  expect(fork.title).toBe('agent.local.forkUnsupported')
+})
+
 it.each([false, true])('requires confirmation before deleting from the menu (confirmed=%s)', async confirmed => {
   ui.confirm.mockResolvedValueOnce(confirmed)
   render(<AgentHistoryPage />)
@@ -261,12 +288,35 @@ it('blocks repeated delete confirmations while a decision is pending', async () 
   expect(actions.deleteChat).not.toHaveBeenCalled()
 })
 
+it.each([false, true])('requires confirmation before deleting all chats (confirmed=%s)', async confirmed => {
+  ui.confirm.mockResolvedValueOnce(confirmed)
+  render(<AgentHistoryPage />)
+  openHeaderMenu()
+  await act(async () => { fireEvent.click(menuItem('agent.history.deleteAll')) })
+  expect(ui.confirm).toHaveBeenCalledWith({
+    title: 'agent.history.deleteAllTitle', message: 'agent.history.deleteAllMessage',
+    confirmText: 'agent.history.deleteAllTitle', danger: true, confirmOnEnter: true,
+  })
+  if (confirmed) expect(actions.deleteAllChats).toHaveBeenCalledExactlyOnceWith('/repo')
+  else expect(actions.deleteAllChats).not.toHaveBeenCalled()
+})
+
+it('blocks delete all while a chat is running', () => {
+  state.running = { saved: 1 }
+  render(<AgentHistoryPage />)
+  openHeaderMenu()
+  const item = menuItem('agent.history.deleteAll')
+  expect(item.disabled).toBe(true)
+  expect(item.title).toBe('agent.history.deleteRunning')
+})
+
 it('disables menu actions for running or deleting chats and locks row selection during restore', () => {
   state.running = { saved: 1 }
   const { rerender } = render(<AgentHistoryPage />)
   openActions()
   expect(menuItem('agent.history.deleteTitle').disabled).toBe(true)
   expect(menuItem('common.rename').disabled).toBe(true)
+  expect(menuItem('agent.history.fork').disabled).toBe(true)
   expect(screen.getByTitle('agent.history.deleteRunning')).toBeTruthy()
 
   state.running = {}
@@ -276,6 +326,11 @@ it('disables menu actions for running or deleting chats and locks row selection 
 
   state.deletingChats = {}
   state.resumingChatId = 'saved'
+  rerender(<AgentHistoryPage />)
+  expect((screen.getByRole('button', { name: 'agent.history.open Saved conversation' }) as HTMLButtonElement).disabled).toBe(true)
+
+  state.resumingChatId = null
+  state.forkingChatId = 'saved'
   rerender(<AgentHistoryPage />)
   expect((screen.getByRole('button', { name: 'agent.history.open Saved conversation' }) as HTMLButtonElement).disabled).toBe(true)
 })

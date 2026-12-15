@@ -41,7 +41,8 @@ primary-window tabs. Keep transcript v:1 compatible. Shared agent flow: [agent.m
 - Rename and pin patch only the transcript header under the document lock, preserve messages/unknown fields and
   leave `updatedAt` untouched. A closed chat uses that metadata IPC (rejected while a turn is registered);
   an open chat updates memory, its tab name and the normal save queue so a running transcript cannot
-  overwrite the change. Forks start unpinned.
+  overwrite the change. The history action menu forks saved chats through the native session: a closed row is
+  read under the authorized root, running/pending gates block it, and a successful clone opens unpinned.
 - Restore locks duplicates, revalidates root/lifetime/page epoch and preserves native options/pending gates
   without sending. It focuses an existing target, then the active same-root blank tab, last-focused blank tab,
   or joins an existing chat pane (primary first, otherwise secondary, otherwise primary) without disturbing the
@@ -52,8 +53,9 @@ primary-window tabs. Keep transcript v:1 compatible. Shared agent flow: [agent.m
   late layout until the first reading gesture.
 - Deletion confirms and rejects running chats; Rust validates project ownership under the document lock. The
   drawer removes optimistically while writes drain and reads invalidate; `nextOffset` shifts with the removal.
-  Failure restores only that row; success preserves the keyword and reloads the first window only when the
-  loaded rows become empty.
+  A header action bulk-deletes every readable chat for the project, rejecting the whole batch while any chat is
+  running and closing that project's chat tabs. Failure restores only that row or reloads the bulk-deleted list;
+  success preserves the keyword and reloads the first window only when the loaded rows become empty.
 - Initial and loaded windows, eviction and persistence limits are owned by `memoryBudget`/agent store. Persist
   before eviction/navigation, retain cursors/anchor, scan pending cards across history and flush tab state on
   hide/unload. Only completed questions persist a gate. In-place `/new` resets the message list and keeps chat

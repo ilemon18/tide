@@ -1,6 +1,7 @@
 import { create } from 'zustand'
 import {
   api,
+  errorCode,
   errorText,
   type AgentCatalog,
   type AgentChatPage,
@@ -354,10 +355,17 @@ type AgentStore = {
   prefetchHistory: (root: string) => Promise<void>
   clearHistory: () => void
   resumeChat: (id: string, root: string) => Promise<boolean>
+  /** Fork a saved history chat without opening its source; returns whether the fork opened. */
+  forkChat: (id: string, root: string) => Promise<boolean>
   resumingChatId: string | null
+  forkingChatId: string | null
   isBlankChat: (id: string, root: string) => boolean
   deletingChats: Record<string, boolean>
   deleteChat: (id: string, root: string) => Promise<boolean>
+  /** True while the drawer's bulk delete is in flight. */
+  deletingAllChats: boolean
+  /** Delete every saved chat for one project; running chats block the whole batch. */
+  deleteAllChats: (root: string) => Promise<boolean>
   renameChat: (id: string, root: string, title: string) => Promise<boolean>
   setChatPinned: (id: string, root: string, pinned: boolean) => Promise<boolean>
 
@@ -1104,6 +1112,7 @@ export const useAgent = create<AgentStore>((set, get) => {
       })
     },
     resumingChatId: null,
+    forkingChatId: null,
     isBlankChat: (id, root) => {
       const state = get()
       const chat = state.chats[id]
@@ -1119,7 +1128,7 @@ export const useAgent = create<AgentStore>((set, get) => {
         ![...planActionLocks].some(key => key.startsWith(`${id}:`)) && state.localPicker?.chatId !== id
     },
     resumeChat: async (id, root) => {
-      if (get().resumingChatId || get().deletingChats[id]) return false
+      if (get().resumingChatId || get().forkingChatId || get().deletingChats[id]) return false
       const workspace = useWorkspace.getState()
       const owner = workspace.roots.find(node => node.id === root)
       if (!owner) return false
@@ -1163,7 +1172,67 @@ export const useAgent = create<AgentStore>((set, get) => {
         set({ resumingChatId: null })
       }
     },
+    forkChat: async (id, root) => {
+      if (!root || get().resumingChatId || get().forkingChatId || get().deletingChats[id] ||
+        get().running[id] !== undefined || get().chats[id]?.status === 'running' || get().interjecting[id] ||
+        resetLocks.has(id) || [...planActionLocks].some(key => key.startsWith(`${id}:`))) return false
+      const workspace = useWorkspace.getState()
+      const owner = workspace.roots.find(node => node.id === root)
+      if (!owner) return false
+      set({ forkingChatId: id })
+      try {
+        const open = get().chats[id]
+        if (open && open.root !== root) return false
+        if (open) {
+          const blocked = !!findPendingQuestion(open.messages) || !!findPendingPlanAction(open.messages) ||
+            get().pages[id]?.hasPendingQuestion || get().pages[id]?.hasUnhandledPlanAction ||
+            (get().queues[id]?.length ?? 0) > 0
+          if (blocked) throw new Error(t('agent.local.busy'))
+          await queueChatSave(id, open)
+        } else {
+          await Promise.allSettled([writeQueues.get(id), evictions.get(id)])
+        }
+        const page = open ? get().pages[id] : await api.agentChatOpen(id, 80, root)
+        const source = open ?? (page ? normalizeChat({ ...page.header, messages: page.messages }, true) : null)
+        if (!source || source.id !== id || source.root !== root) {
+          useUi.getState().toast(t('agent.missingChat'), 'error')
+          return false
+        }
+        if (page?.hasPendingQuestion || page?.hasUnhandledPlanAction) throw new Error(t('agent.local.busy'))
+        if (get().deletingChats[id] || get().running[id] !== undefined ||
+          useWorkspace.getState().roots.find(node => node.id === root)?.lifetime !== owner.lifetime) return false
+        if (!get().providers) await get().loadProviders()
+        const provider = get().providers?.find(item => item.id === source.provider)
+        if (!['claude', 'codex'].includes(source.provider) || !source.sessionId || !provider?.supportsFork) {
+          throw new Error(t('agent.local.forkUnsupported'))
+        }
+        const forkId = newChatId()
+        const forkedPage = await api.agentChatClone(id, {
+          id: forkId,
+          pinned: false,
+          sessionAction: 'fork',
+          currentContext: null,
+          sessionUsage: null,
+          sessionCost: null,
+          createdAt: Date.now(),
+        })
+        const cloned = normalizeChat({ ...forkedPage.header, messages: forkedPage.messages })
+        if (!cloned || cloned.id !== forkId || cloned.root !== root || cloned.sessionAction !== 'fork' ||
+          cloned.sessionId !== source.sessionId) {
+          throw new Error(t('agent.local.forkUnsupported'))
+        }
+        set({ chats: { ...get().chats, [forkId]: cloned }, pages: { ...get().pages, [forkId]: forkedPage } })
+        get().openChatTab(forkId)
+        return true
+      } catch (error) {
+        useUi.getState().toast(errorText(error), 'error')
+        return false
+      } finally {
+        set({ forkingChatId: null })
+      }
+    },
     deletingChats: {},
+    deletingAllChats: false,
     deleteChat: async (id, root) => {
       if (get().deletingChats[id]) return false
       const chat = get().chats[id] ?? unsavedClosedChats.get(id)
@@ -1254,6 +1323,111 @@ export const useAgent = create<AgentStore>((set, get) => {
         set({ deletingChats })
         // Keep the original record retryable after any failed removal, including failed prior saves.
         if (!deleted && get().chats[id]) schedulePersist(id)
+      }
+    },
+    deleteAllChats: async (root) => {
+      if (get().deletingAllChats) return false
+      const history = get().historyByRoot[root]
+      const loaded = Object.values(get().chats).filter(chat => chat.root === root)
+      const closed = [...unsavedClosedChats].filter(([, chat]) => chat.root === root)
+      const tabIds = useTabs.getState().tabs
+        .filter(tab => tab.kind === 'chat' && tab.root === root)
+        .map(tab => tab.id.slice('chat:'.length))
+      const ids = new Set<string>([
+        ...loaded.map(chat => chat.id),
+        ...(history?.chats.map(item => item.id) ?? []),
+        ...tabIds,
+        ...closed.map(([id]) => id),
+      ])
+      for (const [id, item] of prefetchedChats) {
+        if (item.chat.root === root) ids.add(id)
+      }
+      const blocked = [...ids].some(id => {
+        const chat = get().chats[id]
+        return !!get().deletingChats[id] || chat?.status === 'running' || get().running[id] !== undefined || get().interjecting[id] ||
+          resetLocks.has(id) || [...planActionLocks].some(key => key.startsWith(`${id}:`))
+      })
+      if (blocked) {
+        useUi.getState().toast(t('agent.history.deleteRunning'), 'error')
+        return false
+      }
+
+      // Clear the drawer immediately; accepted transcript writes still settle before the IPC delete.
+      if (history) invalidateHistoryReads()
+      for (const id of ids) {
+        prefetchedChats.delete(id)
+        preloadingChats.delete(id)
+      }
+      const deletingChats = { ...get().deletingChats }
+      const loadingChats = { ...get().loadingChats }
+      const pageLoading = { ...get().pageLoading }
+      for (const id of ids) {
+        deletingChats[id] = true
+        loadingChats[id] = false
+        pageLoading[id] = false
+      }
+      set({
+        deletingAllChats: true,
+        deletingChats,
+        loadingChats,
+        pageLoading,
+        ...(history ? { historyByRoot: withHistoryEntry(get().historyByRoot, root, {
+          chats: [], query: history.query, total: 0, nextOffset: null, loaded: true,
+          loading: false, loadingMore: false, error: false,
+        }) } : {}),
+      })
+      for (const id of ids) {
+        const epoch = chatEpochs.get(id)
+        if (epoch) epoch.deleted = true
+        chatEpochs.delete(id)
+        const timer = timers.get(id)
+        if (timer) clearTimeout(timer)
+        timers.delete(id)
+      }
+      let reloadAfterFailure = false
+      try {
+        await Promise.allSettled([
+          ...[...ids].map(id => writeQueues.get(id)),
+          ...[...ids].map(id => evictions.get(id)),
+        ])
+        await api.agentChatDeleteAll(root)
+        for (const id of ids) {
+          dirty.delete(id)
+          unsavedClosedChats.delete(id)
+          get().forgetChat(id)
+        }
+        if (tabIds.length > 0) {
+          await useTabs.getState().closeTabs(tabIds.map(chatTabId), { force: true })
+        }
+        agentBridge.onChatDeleted()
+        const latest = get().historyByRoot[root]
+        set({ historyByRoot: withHistoryEntry(get().historyByRoot, root, {
+          chats: [], query: latest?.query ?? history?.query ?? '', total: 0, nextOffset: null,
+          loaded: true, loading: false, loadingMore: false, error: false,
+        }) })
+        return true
+      } catch (error) {
+        useUi.getState().toast(errorCode(error) === 'agent.busy' ? t('agent.history.deleteRunning') : errorText(error), 'error')
+        const current = get().historyByRoot[root]
+        if (history && current) {
+          set({ historyByRoot: withHistoryEntry(get().historyByRoot, root, history) })
+          reloadAfterFailure = true
+        }
+        return false
+      } finally {
+        const remaining = { ...get().deletingChats }
+        for (const id of ids) delete remaining[id]
+        set({ deletingChats: remaining, deletingAllChats: false })
+        if (reloadAfterFailure) {
+          const current = get().historyByRoot[root]
+          if (current) {
+            invalidateHistoryReads()
+            void get().loadHistory(root, {
+              query: current.query, silent: true,
+              limit: Math.max(AGENT_HISTORY_PAGE_SIZE, history?.chats.length ?? 0),
+            })
+          }
+        }
       }
     },
     renameChat: async (id, root, title) => {

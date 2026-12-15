@@ -23,6 +23,7 @@ import { FileIcon } from './FileIcon'
 import { ContextMenu, type MenuItem } from './ContextMenu'
 import { GitCommitHistory } from './GitCommitHistory'
 import { GitDialogs, type GitDialog } from './GitDialogs'
+import { OverlayScrollbar } from './OverlayScrollbar'
 import { api, type DirEntryInfo, type GitFile } from '../lib/ipc'
 import { basename, dirname } from '../lib/paths'
 import { revealInFileManagerKey } from '../lib/revealLabel'
@@ -1110,14 +1111,15 @@ export function GitPanel() {
 
   return (
     <GitScrollContext.Provider value={scrollValue}>
-      <div className="flex h-full min-h-0 flex-col">
-        <div ref={scrollerRef} className="sidebar-scroll min-h-0 flex-1 overflow-y-auto">
+      <div className="relative flex h-full min-h-0 flex-col">
+        <div ref={scrollerRef} data-git-scroller className="overlay-scroll-pane min-h-0 flex-1 overflow-y-auto">
           <div ref={contentRef}>
             {gitRoots.map((root) => (
               <RepoSection key={root.id} root={root} />
             ))}
           </div>
         </div>
+        <OverlayScrollbar scrollerRef={scrollerRef} contentRef={contentRef} />
       </div>
     </GitScrollContext.Provider>
   )

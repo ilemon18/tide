@@ -2,7 +2,7 @@ import { AgentAttachments } from './AgentAttachments'
 import { AgentProviderIcon } from './AgentProviderIcon'
 import { serializeInlineAttachments } from '../lib/agentContext'
 import { expandPasteTokens, topAttachments } from '../lib/agentPaste'
-import { memo, useMemo, useRef, useState } from 'react'
+import { memo, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react'
 import type { AgentItem, AgentMessage as Message } from '../store/agent'
 import type { AgentMention, AgentPlanAction } from '../lib/ipc'
 import { useTabs } from '../store/tabs'
@@ -118,6 +118,8 @@ const questionOptionClass = `${optionRowBaseClass} items-start border-line-soft 
 const questionOptionSelectedClass = `${optionRowBaseClass} items-start border-accent/50 bg-accent/10`
 const planOptionClass = `${optionRowBaseClass} items-center border-line-soft bg-panel hover:border-line hover:bg-hover`
 const planPrimaryOptionClass = `${optionRowBaseClass} items-center border-accent/50 bg-accent/10 hover:border-accent/70 hover:bg-accent/20`
+/** Some WebKit IMEs emit compositionend before the candidate-confirming Enter keydown. */
+const COMPOSITION_ENTER_GUARD_MS = 100
 
 /** Prefer the executable command/path over the provider's generic tool name or JSON input. */
 export function toolCommand(item: AgentItem): string {
@@ -272,6 +274,9 @@ function QuestionCard({
   const [custom, setCustom] = useState('')
   const [submitting, setSubmitting] = useState(false)
   const submitted = useRef(false)
+  const composing = useRef(false)
+  const compositionEnter = useRef(false)
+  const compositionEndedAt = useRef(-Infinity)
   const active = pendingQuestionId === item.id
   const ready = !running && item.complete !== false
   const locked = answered || submitting || !active || !ready
@@ -309,6 +314,26 @@ function QuestionCard({
       submitted.current = false
       setSubmitting(false)
     }
+  }
+
+  const handleCustomAnswerKeyDown = (event: ReactKeyboardEvent<HTMLInputElement>) => {
+    const enter = event.key === 'Enter'
+    const ime = composing.current || event.nativeEvent.isComposing || event.keyCode === 229
+    if (enter && ime) {
+      // Candidate confirmation belongs to the IME; do not prevent its default commit.
+      compositionEnter.current = true
+      compositionEndedAt.current = -Infinity
+      return
+    }
+    if (enter && performance.now() - compositionEndedAt.current < COMPOSITION_ENTER_GUARD_MS) {
+      // WKWebView can emit compositionend before the keydown that confirms the candidate.
+      compositionEndedAt.current = -Infinity
+      event.preventDefault()
+      return
+    }
+    if (!enter) return
+    event.preventDefault()
+    void submit()
   }
 
   return (
@@ -409,10 +434,21 @@ function QuestionCard({
                 setCustom(value)
                 if (!multi && value.trim()) setSelected([])
               }}
-              onKeyDown={(event) => {
-                if (event.key !== 'Enter' || event.nativeEvent.isComposing) return
-                event.preventDefault()
-                void submit()
+              onKeyDown={handleCustomAnswerKeyDown}
+              onCompositionStart={() => {
+                composing.current = true
+                compositionEnter.current = false
+                compositionEndedAt.current = -Infinity
+              }}
+              onCompositionEnd={() => {
+                composing.current = false
+                compositionEndedAt.current = compositionEnter.current ? -Infinity : performance.now()
+                compositionEnter.current = false
+              }}
+              onBlur={() => {
+                composing.current = false
+                compositionEnter.current = false
+                compositionEndedAt.current = -Infinity
               }}
               className="h-8 min-w-0 flex-1 border-0 bg-transparent text-xs text-fg outline-none placeholder:text-muted/55 disabled:cursor-not-allowed disabled:opacity-60"
             />

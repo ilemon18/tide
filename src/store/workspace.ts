@@ -455,6 +455,15 @@ export const useWorkspace = create<WorkspaceStore>((set, get) => {
         set({ recent: session.recent ?? [], favoriteFiles: session.favoriteFiles ?? [], lastWorkspace: session.lastWorkspace ?? null })
         // A new window starts empty; only the main window restores the last project
         if (!IS_PRIMARY_WINDOW) return
+        // A folder dropped on the Dock icon at launch beats the saved session: open it first so a
+        // cold start is one window, not the restored project beside a second project window.
+        let startupRoots: string[] = []
+        try {
+          startupRoots = await api.takePendingOpenWorkspaces()
+        } catch {
+          /* older backend or no queued drop */
+        }
+        if (startupRoots.length > 0 && (await get().openFolder(startupRoots[0]))) return
         const roots = session.roots ?? []
         if (roots.length > 0) {
           // Old sessions may hold several roots: prefer activeRoot, else the last one

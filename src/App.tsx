@@ -143,6 +143,9 @@ export function App() {
     let drainingOpenFiles = false
     let openFilesQueued = false
     let unlistenOpenFile: (() => void) | null = null
+    let drainingWorkspaces = false
+    let workspacesQueued = false
+    let unlistenOpenWorkspace: (() => void) | null = null
     const drainOpenFiles = async () => {
       if (cancelled) return
       if (!startupFinished || drainingOpenFiles) {
@@ -175,6 +178,44 @@ export function App() {
         }
       })
       .catch((error) => console.error('[Tide] file-open listener failed', error))
+    // A folder drop / Open With that arrived before startup finished was queued for this window.
+    // initSession usually consumes it; this covers a window that was already blank or a late event.
+    const openStartupWorkspace = async (path: string) => {
+      if (useWorkspace.getState().roots.length === 0) await openWorkspace(path)
+      else await api.newWindow(path)
+    }
+    const drainOpenWorkspaces = async () => {
+      if (cancelled) return
+      if (!startupFinished || drainingWorkspaces) {
+        workspacesQueued = true
+        return
+      }
+      drainingWorkspaces = true
+      try {
+        do {
+          workspacesQueued = false
+          const paths = await api.takePendingOpenWorkspaces()
+          for (const path of paths) await openStartupWorkspace(path)
+        } while (workspacesQueued && !cancelled)
+      } catch (error) {
+        console.error('[Tide] pending workspace open failed', error)
+      } finally {
+        drainingWorkspaces = false
+        if (workspacesQueued && startupFinished && !cancelled) void drainOpenWorkspaces()
+      }
+    }
+    void listen('app:open-workspace', () => {
+      workspacesQueued = true
+      void drainOpenWorkspaces()
+    })
+      .then((unlisten) => {
+        if (cancelled) unlisten()
+        else {
+          unlistenOpenWorkspace = unlisten
+          void drainOpenWorkspaces()
+        }
+      })
+      .catch((error) => console.error('[Tide] workspace-open listener failed', error))
     void (async () => {
       try {
         await useWorkspace.getState().initSession()
@@ -210,9 +251,11 @@ export function App() {
         // they are filtered by the roots that are actually open.
         if (!cancelled) await restoreAgentChats()
         if (!cancelled) {
+          startupFinished = true
+          // A queued workspace opens first so a launch or queued file can land inside it.
+          await drainOpenWorkspaces()
           // File-manager opens take focus over restored chats and the previous editor session.
           if (startupFile) await openFilePath(startupFile)
-          startupFinished = true
           await drainOpenFiles()
         }
         // Warm the active file's state before the first frame: the gate below opens on an editor that already
@@ -243,6 +286,7 @@ export function App() {
       cancelled = true
       clearTimeout(revealTimer)
       unlistenOpenFile?.()
+      unlistenOpenWorkspace?.()
       window.removeEventListener('error', onError)
       window.removeEventListener('unhandledrejection', onRejection)
     }

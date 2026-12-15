@@ -78,7 +78,9 @@ edits.
   closes the popover; remote picks confirm first, and picking the current branch only closes. A hover/focus
   action at the row's right edge locates that branch's commit in Git Graph and closes the popover; row clicks
   never navigate the graph themselves.
-- Git rows single-click into a diff; double/context-click opens the file menu with lazy metadata.
+- Git rows single-click into a diff; double/context-click opens the file menu with lazy metadata. The
+  source-control list hides the native gutter and paints an overlay thumb only while scrolling, then fades
+  after idle; revealing or hiding it never changes row width.
 
 ## Blame and discard
 

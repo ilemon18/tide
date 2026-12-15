@@ -162,6 +162,12 @@ fn take_pending_file_opens(state: State<'_, AppState>, window: tauri::Window) ->
     state.take_file_opens(window.label())
 }
 
+/// Drain folder opens queued before this window's startup picked its workspace (macOS cold launch).
+#[tauri::command]
+fn take_pending_workspace_opens(state: State<'_, AppState>, window: tauri::Window) -> Vec<String> {
+    state.take_workspace_opens(window.label())
+}
+
 /// Which projects each window has open (for the Dock menu's "Open" group)
 pub(crate) fn open_root_paths(app: &tauri::AppHandle) -> Vec<String> {
     app.state::<AppState>()
@@ -319,6 +325,23 @@ fn cycle_window(app: tauri::AppHandle, window: tauri::Window) -> Result<(), Stri
     }
 }
 
+/// The non-browser window an OS open should target when nothing is open yet: focused, else
+/// visible, else the first one (the primary "main" window on a cold launch).
+#[cfg(target_os = "macos")]
+fn os_open_target_label(app: &tauri::AppHandle) -> Option<String> {
+    let windows: Vec<tauri::WebviewWindow> = app
+        .webview_windows()
+        .into_values()
+        .filter(|window| !window.label().starts_with(browser::LABEL_PREFIX))
+        .collect();
+    windows
+        .iter()
+        .find(|window| window.is_focused().unwrap_or(false))
+        .or_else(|| windows.iter().find(|window| window.is_visible().unwrap_or(false)))
+        .or_else(|| windows.first())
+        .map(|window| window.label().to_string())
+}
+
 /// Forward a second launch to the already running instance:
 /// with a path open (or switch to) that project's window, without one focus an existing window.
 fn handle_second_instance(app: &tauri::AppHandle, argv: Vec<String>) {
@@ -469,6 +492,7 @@ fn main() {
             commands::fs::path_info,
             commands::fs::start_target,
             take_pending_file_opens,
+            take_pending_workspace_opens,
             commands::fs::reveal_in_finder,
             // format
             commands::format::format_text,
@@ -595,6 +619,7 @@ fn main() {
             commands::agent::agent_chat_list,
             commands::agent::agent_chat_clone,
             commands::agent::agent_chat_delete,
+            commands::agent::agent_chat_delete_all,
             commands::agent::agent_chat_update_meta,
             commands::agent::agent_tabs_save,
             commands::agent::agent_tabs_load,
@@ -717,6 +742,30 @@ fn main() {
             tauri::RunEvent::Opened { urls } => {
                 let paths = commands::fs::opened_url_paths(urls);
                 if !paths.is_empty() {
+                    let state = app.state::<state::AppState>();
+                    // Cold launch (nothing open or still opening): a folder dropped on the Dock icon
+                    // belongs to the window that is starting. Queue it as that window's workspace so
+                    // it replaces the restored session instead of stacking a second project window.
+                    if state.open_roots().is_empty() && !state.has_pending_open() {
+                        let target = commands::fs::parse_start_args(paths.iter().cloned());
+                        if !target.roots.is_empty() {
+                            if let Some(label) = os_open_target_label(app) {
+                                for root in target.roots {
+                                    state.queue_workspace_open(&label, root);
+                                }
+                                if let Some(file) = target.file {
+                                    state.queue_file_open(&label, file);
+                                }
+                                if let Some(window) = app.get_webview_window(&label) {
+                                    let _ = window.unminimize();
+                                    let _ = window.show();
+                                    let _ = window.set_focus();
+                                    let _ = window.emit("app:open-workspace", ());
+                                }
+                                return;
+                            }
+                        }
+                    }
                     let args = std::iter::once("Tide".to_string())
                         .chain(paths)
                         .collect();

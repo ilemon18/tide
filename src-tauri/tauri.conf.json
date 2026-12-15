@@ -214,6 +214,13 @@
         "role": "Editor",
         "rank": "Alternate",
         "mimeType": "text/x-php"
+      },
+      {
+        "ext": [],
+        "contentTypes": ["public.folder"],
+        "name": "Folder",
+        "role": "Editor",
+        "rank": "Alternate"
       }
     ],
     "macOS": {

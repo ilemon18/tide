@@ -64,7 +64,7 @@ beforeEach(() => {
   workspace.roots = [{ id: '/repo', name: 'Repo', isGitRepo: true }]
   vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} })
 })
-afterEach(() => { cleanup(); vi.unstubAllGlobals() })
+afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.useRealTimers() })
 
 async function openMenu(path = 'src/a.ts') {
   fireEvent.contextMenu(screen.getByTitle(path), { clientX: 50, clientY: 100 })
@@ -83,6 +83,37 @@ it('opens one diff on the first click and the file menu on double-click', async 
   await screen.findByRole('button', { name: 'explorer.rename' })
   expect(button('git.stage')).toBeTruthy()
   expect(button('explorer.copyRelativePath')).toBeTruthy()
+})
+
+it('uses an inactive overlay scrollbar so the native gutter never changes list width', () => {
+  vi.useFakeTimers()
+  const { container } = render(<GitPanel />)
+  const pane = container.querySelector<HTMLElement>('[data-git-scroller]')!
+  const overlay = container.querySelector<HTMLElement>('.overlay-scrollbars')!
+  const thumb = overlay.querySelector<HTMLElement>('.overlay-scrollbar-y')!
+  expect(pane.classList.contains('overlay-scroll-pane')).toBe(true)
+  expect(pane.classList.contains('sidebar-scroll')).toBe(false)
+  expect(overlay.dataset.active).toBe('false')
+  expect(overlay.dataset.axisY).toBe('false')
+  expect(overlay.getAttribute('aria-hidden')).toBe('true')
+
+  Object.defineProperty(pane, 'clientHeight', { configurable: true, value: 240 })
+  Object.defineProperty(pane, 'scrollHeight', { configurable: true, value: 2400 })
+  pane.scrollTop = 600
+  fireEvent.scroll(pane)
+  expect(overlay.dataset.active).toBe('false')
+
+  fireEvent.wheel(pane)
+  fireEvent.scroll(pane)
+  expect(overlay.dataset.active).toBe('true')
+  expect(overlay.dataset.axisY).toBe('true')
+  expect(parseFloat(thumb.style.height)).toBeGreaterThanOrEqual(24)
+  expect(parseFloat(thumb.style.top)).toBeGreaterThan(3)
+
+  act(() => vi.advanceTimersByTime(699))
+  expect(overlay.dataset.active).toBe('true')
+  act(() => vi.advanceTimersByTime(1))
+  expect(overlay.dataset.active).toBe('false')
 })
 
 it('offers worktree and tree actions and reuses the existing rename flow', async () => {

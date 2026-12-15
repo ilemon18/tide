@@ -312,6 +312,42 @@ it('hides structured question options until streaming completes', async () => {
   expect(answerQuestion).toHaveBeenCalledWith('chat', 'question', 'Custom scope')
 })
 
+it('keeps an IME Enter in a question custom answer from submitting', async () => {
+  render(questionView())
+  const custom = screen.getByRole('textbox') as HTMLInputElement
+  fireEvent.change(custom, { target: { value: '使用当前分支' } })
+
+  fireEvent.keyDown(custom, { key: 'Enter', keyCode: 229 })
+  expect(answerQuestion).not.toHaveBeenCalled()
+
+  await act(async () => { fireEvent.keyDown(custom, { key: 'Enter', keyCode: 13 }) })
+  expect(answerQuestion).toHaveBeenCalledOnce()
+  expect(answerQuestion).toHaveBeenCalledWith('chat', 'question', '使用当前分支')
+})
+
+it('consumes the WebKit Enter after compositionend before a real submit', async () => {
+  const now = vi.spyOn(performance, 'now').mockReturnValue(1000)
+  try {
+    render(questionView())
+    const custom = screen.getByRole('textbox') as HTMLInputElement
+    fireEvent.change(custom, { target: { value: '保留现有接口' } })
+
+    fireEvent.compositionStart(custom)
+    now.mockReturnValue(1010)
+    fireEvent.compositionEnd(custom)
+    now.mockReturnValue(1020)
+    fireEvent.keyDown(custom, { key: 'Enter', keyCode: 13 })
+    expect(answerQuestion).not.toHaveBeenCalled()
+
+    now.mockReturnValue(5000)
+    await act(async () => { fireEvent.keyDown(custom, { key: 'Enter', keyCode: 13 }) })
+    expect(answerQuestion).toHaveBeenCalledOnce()
+    expect(answerQuestion).toHaveBeenCalledWith('chat', 'question', '保留现有接口')
+  } finally {
+    now.mockRestore()
+  }
+})
+
 it('does not expose a failed or cancelled question as an interactive card', () => {
   const failed = questionMessage()
   failed.completion = 'failed'

@@ -618,6 +618,38 @@ pub fn delete_chat(app: &AppHandle, id: &str, root: &str) -> AppResult<()> {
     delete_project_chat(&path, root)
 }
 
+/// Delete every readable chat owned by one project. Active chats are rejected before the first
+/// removal, so a running turn cannot lose its transcript halfway through a bulk delete.
+pub fn delete_all_chats(app: &AppHandle, root: &str, active: &HashSet<String>) -> AppResult<usize> {
+    let dir = agent_dir(app)?.join("chats");
+    std::fs::create_dir_all(&dir)?;
+    delete_project_chats_in_dir(&dir, root, active)
+}
+
+fn delete_project_chats_in_dir(dir: &Path, root: &str, active: &HashSet<String>) -> AppResult<usize> {
+    let mut paths = Vec::new();
+    for entry in std::fs::read_dir(dir)? {
+        let path = entry?.path();
+        if path.extension().and_then(|ext| ext.to_str()) != Some("json") {
+            continue;
+        }
+        let Some(summary) = read_summary(&path)? else {
+            continue;
+        };
+        if summary.root != root {
+            continue;
+        }
+        if active.contains(&summary.id) {
+            return Err(AppError::c("agent.busy"));
+        }
+        paths.push(path);
+    }
+    for path in &paths {
+        delete_project_chat(path, root)?;
+    }
+    Ok(paths.len())
+}
+
 fn delete_project_chat(path: &Path, root: &str) -> AppResult<()> {
     let lock = document_lock(path);
     let _guard = lock.lock();
@@ -793,6 +825,36 @@ mod tests {
         std::fs::write(&path, b"invalid json").expect("corrupt record");
         assert!(delete_project_chat(&path, "/tmp/project").is_err());
         assert_eq!(std::fs::read(&path).expect("preserved corrupt record"), b"invalid json");
+        std::fs::remove_dir_all(dir).expect("cleanup");
+    }
+
+    #[test]
+    fn bulk_deletion_is_project_scoped_and_rejects_active_chats() {
+        let dir = std::env::temp_dir().join(format!(
+            "tide-chat-delete-all-{}-{}", std::process::id(),
+            std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).expect("clock").as_nanos()
+        ));
+        std::fs::create_dir_all(&dir).expect("temp dir");
+        let owned = dir.join("chat-1.json");
+        write_document(&owned, &document()).expect("owned seed");
+        let mut other = document();
+        other.header.insert("id".into(), json!("chat-2"));
+        other.header.insert("root".into(), json!("/other/project"));
+        let other_path = dir.join("chat-2.json");
+        write_document(&other_path, &other).expect("other seed");
+        let corrupt = dir.join("chat-corrupt.json");
+        std::fs::write(&corrupt, b"invalid json").expect("corrupt seed");
+
+        let mut active = HashSet::new();
+        active.insert("chat-1".to_string());
+        assert!(delete_project_chats_in_dir(&dir, "/tmp/project", &active).is_err());
+        assert!(owned.exists());
+
+        active.clear();
+        assert_eq!(delete_project_chats_in_dir(&dir, "/tmp/project", &active).expect("bulk delete"), 1);
+        assert!(!owned.exists());
+        assert!(other_path.exists());
+        assert!(corrupt.exists());
         std::fs::remove_dir_all(dir).expect("cleanup");
     }
 

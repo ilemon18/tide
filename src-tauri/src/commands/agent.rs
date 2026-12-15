@@ -3,7 +3,7 @@
 //! One chat runs at most one turn. The child process is owned here (like PTYs), so closing the
 //! window, quitting, disabling the feature or pressing Stop always reaps it.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::io::{BufRead, BufReader};
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
@@ -623,6 +623,16 @@ pub fn agent_chat_delete(app: AppHandle, state: State<'_, AppState>, id: String,
         return Err(AppError::c("agent.busy"));
     }
     store::delete_chat(&app, &id, &root.to_string_lossy())
+}
+
+#[tauri::command(async)]
+pub fn agent_chat_delete_all(app: AppHandle, state: State<'_, AppState>, root: String) -> AppResult<()> {
+    let root = state.authorize(&root)?;
+    // Reject an entire batch while any chat still has a registered turn. Holding the registry keeps a
+    // turn from starting after the check and before the transcript files are removed.
+    let turns = state.agent_turns.lock();
+    let active: HashSet<String> = turns.keys().cloned().collect();
+    store::delete_all_chats(&app, &root.to_string_lossy(), &active).map(|_| ())
 }
 
 /// Generate (and cache) the Codex catalog file carrying this model's real window.

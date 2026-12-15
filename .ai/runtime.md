@@ -80,7 +80,10 @@ themes: [themes.md](./themes.md); updates: [updates.md](./updates.md).
 - One window per project; `IS_PRIMARY_WINDOW` persists editor/chat state. Restore the last focused layout;
   blank windows never overwrite it. Focus refreshes Git; after a background gap it reconciles tabs and tree.
 - OS file launches use one exact path. A second launch queues it for the focused window; macOS Finder URLs use
-  the same queue. The queue deduplicates, caps at 32 paths and clears on close.
+  the same queue. The queue deduplicates, caps at 32 paths and clears on close. macOS declares `public.folder` in
+  `CFBundleDocumentTypes`, so a folder dropped on the Dock icon (or Open With) also arrives through
+  `RunEvent::Opened`. With nothing open yet it is queued to the starting window and opened there as the sole
+  window, skipping the saved-project restore; once a project is open it opens or focuses that project's window.
 - Status-bar branch/Pull/Fetch/Git Graph follow the active repository and stay available with Source Control
   hidden. Checkout keeps switching state until status refreshes.
 - The title-bar project badge menu groups window controls, a nested Git menu, project actions, Settings and

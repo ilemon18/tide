@@ -807,6 +807,7 @@ export const api = {
   pathInfo: (path: string) => invoke<PathInfo>('path_info', { path }),
   startTarget: () => invoke<StartTarget>('start_target'),
   takePendingOpenFiles: () => invoke<string[]>('take_pending_file_opens'),
+  takePendingOpenWorkspaces: () => invoke<string[]>('take_pending_workspace_opens'),
   revealInFinder: (root: string, rel: string) => invoke<void>('reveal_in_finder', { root, rel }),
   revealFavoriteFile: (path: string) => invoke<void>('reveal_favorite_file', { path }),
 
@@ -1023,6 +1024,7 @@ export const api = {
   agentChatClone: (fromId: string, header: AgentChatRecord) =>
     invoke<AgentChatPage>('agent_chat_clone', { fromId, header }),
   agentChatDelete: (id: string, root: string) => invoke<void>('agent_chat_delete', { id, root }),
+  agentChatDeleteAll: (root: string) => invoke<void>('agent_chat_delete_all', { root }),
   agentChatUpdateMeta: (id: string, root: string, patch: AgentChatMetaPatch) =>
     invoke<void>('agent_chat_update_meta', { id, root, patch }),
   agentTabsSave: (tabs: AgentTabRef[], active: string | null) =>

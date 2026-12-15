@@ -11,6 +11,7 @@ use crate::paths;
 use crate::watcher::WatchHandle;
 
 const PENDING_FILE_OPEN_LIMIT: usize = 32;
+const PENDING_WORKSPACE_OPEN_LIMIT: usize = 32;
 
 /// Workspace grant table: refcounts plus which directories each window holds. Two windows can
 /// hold the same directory, so one closing must not revoke the other; on close or crash the
@@ -49,6 +50,10 @@ pub struct AppState {
     /// them. This closes the race where Finder / Explorer launches a file before the event listener
     /// has mounted in the existing window.
     pending_file_opens: Mutex<HashMap<String, Vec<String>>>,
+    /// Folder paths delivered by an OS open while nothing is open yet (macOS Dock drop / Open With at
+    /// launch). The starting window prefers the first as its workspace, so a cold launch keeps one
+    /// window instead of restoring the last project beside a second project window.
+    pending_workspace_opens: Mutex<HashMap<String, Vec<String>>>,
     /// Lock for "open project" decisions: dedupe, reserve and window creation must be one step,
     /// otherwise two windows clicking the same project each decide nobody has it open and each
     /// opens one — a project should occupy exactly one window.
@@ -81,6 +86,34 @@ impl AppState {
             .lock()
             .remove(owner)
             .unwrap_or_default()
+    }
+
+    #[allow(dead_code)] // macOS-only: Dock folder drops queue here, tests cover it on every host
+    pub fn queue_workspace_open(&self, owner: &str, path: String) {
+        let mut pending = self.pending_workspace_opens.lock();
+        let paths = pending.entry(owner.to_string()).or_default();
+        if paths.iter().any(|queued| queued == &path) {
+            return;
+        }
+        if paths.len() >= PENDING_WORKSPACE_OPEN_LIMIT {
+            paths.remove(0);
+        }
+        paths.push(path);
+    }
+
+    pub fn take_workspace_opens(&self, owner: &str) -> Vec<String> {
+        self.pending_workspace_opens
+            .lock()
+            .remove(owner)
+            .unwrap_or_default()
+    }
+
+    /// True while some window has reserved a project but not registered its grant yet. Callers use
+    /// it to treat an OS open as a cold start: nothing is open or loading, so the event belongs to
+    /// the window that is starting rather than a new project window.
+    #[allow(dead_code)] // macOS-only: the folder-open handler reads it, tests cover it on every host
+    pub fn has_pending_open(&self) -> bool {
+        !self.pending.lock().is_empty()
     }
 
     /// Serializes the "open project" decision and window creation; dedupe + reserve are safe
@@ -241,6 +274,7 @@ impl AppState {
         crate::commands::git_graph::cancel_matching(self, Some(owner), None);
         self.live.stop_matching(Some(owner), None);
         self.pending_file_opens.lock().remove(owner);
+        self.pending_workspace_opens.lock().remove(owner);
         // Also clear reservations without a grant, or a dead window keeps holding projects
         self.pending.lock().retain(|_, value| value != owner);
         // External files have no watcher/refcount: the window owns them outright.
@@ -455,6 +489,35 @@ mod tests {
         );
         assert!(state.take_file_opens("main").is_empty());
         assert_eq!(state.take_file_opens("other"), vec!["/tmp/other.rs"]);
+    }
+
+    #[test]
+    fn queued_workspace_opens_are_isolated_by_window_and_drained_once() {
+        let state = super::AppState::default();
+        state.queue_workspace_open("main", "/tmp/project-a".into());
+        state.queue_workspace_open("main", "/tmp/project-a".into());
+        state.queue_workspace_open("main", "/tmp/project-b".into());
+
+        assert_eq!(
+            state.take_workspace_opens("main"),
+            vec!["/tmp/project-a", "/tmp/project-b"]
+        );
+        assert!(state.take_workspace_opens("main").is_empty());
+    }
+
+    #[test]
+    fn pending_open_reports_a_reserved_but_unregistered_project() {
+        let state = super::AppState::default();
+        let root = std::env::temp_dir().join(format!("tide-pending-open-{}", std::process::id()));
+        std::fs::create_dir_all(&root).unwrap();
+
+        assert!(!state.has_pending_open());
+        assert!(state.reserve_root("w1", &root).is_some());
+        assert!(state.has_pending_open());
+        state.release_window("w1");
+        assert!(!state.has_pending_open());
+
+        let _ = std::fs::remove_dir_all(&root);
     }
 
     #[cfg(windows)]

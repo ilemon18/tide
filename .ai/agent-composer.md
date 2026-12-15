@@ -50,8 +50,10 @@ and queue gates. Rust parses questions and scans skills. Providers: [agent.md](.
 - Enter/Ctrl+Enter/Cmd+Enter sends; Shift+Enter inserts a line. Candidate Enter commits first. Composer keydown
   uses a highest-precedence CodeMirror DOM handler, never a parent capture phase, so CodeMirror flushes
   selection and applies WebKit composition filtering. Composition, `isComposing` and keyCode 229 precede
-  completion/send/delete. Send and stop restore editor focus and caret. Repeated Enter never duplicates queue
-  entries; preserve body whitespace. Esc stops the focused running chat.
+  completion/send/delete. Structured-question custom-answer Enter uses the same IME gate: composition,
+  `isComposing`, keyCode 229 and WebKit's trailing candidate-confirmation Enter never submit; the next plain
+  Enter does. Send and stop restore editor focus and caret. Repeated Enter never duplicates queue entries;
+  preserve body whitespace. Esc stops the focused running chat.
 - The composer starts at 90px and grows to min(480px, half-window); larger saved minima are preserved, smaller
   ones normalize up. Height owners: `settings.ts`/`theme.rs`.
 - The nearest `/`, `$` or `@` wins; slash/mention need a boundary and skills reject a preceding word or `$`.

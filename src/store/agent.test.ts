@@ -1,7 +1,7 @@
 import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest'
 import { api, type AgentContextAttachment, type AgentPlanAction, type AgentPermissionMode } from '../lib/ipc'
 vi.mock('../lib/ipc', () => ({ api: { agentChatOpen: vi.fn(), agentChatApply: vi.fn(), agentSend: vi.fn(),
-  agentChatPage: vi.fn(), agentChatList: vi.fn(), agentChatDelete: vi.fn(), agentChatUpdateMeta: vi.fn(), agentChatClone: vi.fn(), agentChatReset: vi.fn(), agentCancel: vi.fn(), agentPermissionRespond: vi.fn(), agentModels: vi.fn() }, errorText: (error: unknown) => {
+  agentChatPage: vi.fn(), agentChatList: vi.fn(), agentChatDelete: vi.fn(), agentChatDeleteAll: vi.fn(), agentChatUpdateMeta: vi.fn(), agentChatClone: vi.fn(), agentChatReset: vi.fn(), agentCancel: vi.fn(), agentPermissionRespond: vi.fn(), agentModels: vi.fn() }, errorCode: (error: unknown) => (error as { code?: string } | null)?.code ?? null, errorText: (error: unknown) => {
     // Mirrors the real `errorText`: a coded error carries its text in `params.message`, and the
     // overflow detection reads exactly that text.
     if (error instanceof Error) return error.message
@@ -16,13 +16,13 @@ const { settings, patchSettings } = vi.hoisted(() => {
   return { settings, patchSettings }
 })
 vi.mock('./settings', () => ({ useSettings: { getState: () => ({ ...settings, patch: patchSettings }) } }))
-const { setTabName, openChat, openChatInRight, openChatForHistory, replaceChatTab, closeTab, contextTabs, ui, workspace } = vi.hoisted(() => ({
-  setTabName: vi.fn(), openChat: vi.fn(), openChatInRight: vi.fn(), openChatForHistory: vi.fn(), replaceChatTab: vi.fn(), closeTab: vi.fn(),
+const { setTabName, openChat, openChatInRight, openChatForHistory, replaceChatTab, closeTab, closeTabs, contextTabs, ui, workspace } = vi.hoisted(() => ({
+  setTabName: vi.fn(), openChat: vi.fn(), openChatInRight: vi.fn(), openChatForHistory: vi.fn(), replaceChatTab: vi.fn(), closeTab: vi.fn(), closeTabs: vi.fn(),
   contextTabs: { activeId: null as string | null, tabs: [] as Array<{ id: string; kind: string; root: string }>, groups: [] as Array<{ activeId: string }> },
   ui: { historyOpen: false, historyEpoch: 0, openHistory: vi.fn(), closeHistory: vi.fn(), toast: vi.fn() },
   workspace: { activeRootId: '/tmp/project', roots: [{ id: '/tmp/project', lifetime: 1 }] as Array<{ id: string; lifetime: number; isGitRepo?: boolean }>, setActiveRoot: vi.fn() },
 }))
-vi.mock('./tabs', () => ({ useTabs: { getState: () => ({ ...contextTabs, setTabName, openChat, openChatInRight, openChatForHistory, replaceChatTab, close: closeTab }) } }))
+vi.mock('./tabs', () => ({ useTabs: { getState: () => ({ ...contextTabs, setTabName, openChat, openChatInRight, openChatForHistory, replaceChatTab, close: closeTab, closeTabs }) } }))
 vi.mock('../lib/agentBridge', () => ({ agentBridge: { onChatDeleted: vi.fn() } }))
 vi.mock('./ui', () => ({ useUi: { getState: () => ui } }))
 vi.mock('./workspace', () => ({ activeRoot: () => workspace.roots.find(root => root.id === workspace.activeRootId), useWorkspace: { getState: () => workspace } }))
@@ -245,7 +245,7 @@ beforeEach(() => {
   contextTabs.groups = []
   Object.assign(settings, { agentEnabled: true, agentHistoryEnabled: true, agentDefaultProvider: '', agentDefaultModel: '', agentDefaultEffort: '',
     agentDefaultPermissionMode: 'workspace-write' })
-  useAgent.setState({ chatFocusOrder: {}, chats: { 'chat-test': chat() }, pages: {}, pageLoading: {}, loadingChats: {}, deletingChats: {}, resumingChatId: null, historyByRoot: {}, queues: {}, interjecting: {}, running: {}, chatDrafts: {}, focusRequests: {}, localPicker: null,
+  useAgent.setState({ chatFocusOrder: {}, chats: { 'chat-test': chat() }, pages: {}, pageLoading: {}, loadingChats: {}, deletingChats: {}, deletingAllChats: false, resumingChatId: null, forkingChatId: null, historyByRoot: {}, queues: {}, interjecting: {}, running: {}, chatDrafts: {}, focusRequests: {}, localPicker: null,
     catalogs: {}, catalogLoading: {}, chatDefaults: { provider: '', model: '', effort: '' },
     providers: [{ id: 'codex', name: 'Codex', installed: true, supported: true, command: 'codex', version: '1', supportsFork: true }] })
   vi.mocked(api.agentModels).mockResolvedValue({ provider: 'codex', models: [], efforts: ['low', 'medium', 'high'], defaultModel: '' })
@@ -254,6 +254,7 @@ beforeEach(() => {
   vi.mocked(api.agentChatOpen).mockResolvedValue(page())
   vi.mocked(api.agentChatList).mockResolvedValue({ chats: [], nextOffset: null, total: 0 })
   vi.mocked(api.agentChatDelete).mockResolvedValue(undefined)
+  vi.mocked(api.agentChatDeleteAll).mockResolvedValue(undefined)
   vi.mocked(api.agentChatUpdateMeta).mockResolvedValue(undefined)
   vi.mocked(api.agentSend).mockResolvedValue(undefined)
   vi.mocked(api.agentCancel).mockResolvedValue(undefined)
@@ -285,6 +286,55 @@ describe('deleting project chat history', () => {
     useAgent.getState().forgetChat('chat-test') // The delayed tab cleanup must not write the record back.
     await vi.runAllTimersAsync()
     expect(api.agentChatApply).not.toHaveBeenCalled()
+  })
+
+  it('deletes every chat for one project, closes only its tabs, and clears the cached drawer', async () => {
+    const other = { ...chat(), id: 'chat-other', root: '/other' }
+    useAgent.setState({
+      chats: { 'chat-test': chat(), 'chat-other': other },
+      historyByRoot: { '/tmp/project': {
+        chats: [summary('chat-test'), summary('chat-hidden')], query: '', total: 2, nextOffset: null,
+        loading: false, loadingMore: false, loaded: true, error: false,
+      } },
+      chatDrafts: { 'chat-test': { text: 'unsent', mentions: [] } },
+      queues: { 'chat-test': [{ id: 'queued', text: 'queued', mentions: [] }] },
+    })
+    contextTabs.tabs = [
+      { id: 'chat:chat-test', kind: 'chat', root: '/tmp/project' },
+      { id: 'chat:chat-other', kind: 'chat', root: '/other' },
+    ]
+    expect(await useAgent.getState().deleteAllChats('/tmp/project')).toBe(true)
+    expect(api.agentChatDeleteAll).toHaveBeenCalledExactlyOnceWith('/tmp/project')
+    expect(api.agentChatDelete).not.toHaveBeenCalled()
+    expect(closeTabs).toHaveBeenCalledExactlyOnceWith(['chat:chat-test'], { force: true })
+    expect(useAgent.getState().historyByRoot['/tmp/project']).toMatchObject({
+      chats: [], total: 0, nextOffset: null, loaded: true, loading: false, error: false,
+    })
+    expect(useAgent.getState().chats['chat-test']).toBeUndefined()
+    expect(useAgent.getState().chats['chat-other']).toBe(other)
+    expect(useAgent.getState().deletingChats).toEqual({})
+    expect(useAgent.getState().deletingAllChats).toBe(false)
+    expect(agentBridge.onChatDeleted).toHaveBeenCalledOnce()
+  })
+
+  it('rejects bulk deletion while any project chat is running', async () => {
+    useAgent.setState({ chats: { 'chat-test': { ...chat(), status: 'running' } } })
+    expect(await useAgent.getState().deleteAllChats('/tmp/project')).toBe(false)
+    expect(api.agentChatDeleteAll).not.toHaveBeenCalled()
+    expect(ui.toast).toHaveBeenCalledWith('agent.history.deleteRunning', 'error')
+  })
+
+  it('restores the drawer and keeps chats retryable when bulk deletion fails', async () => {
+    useAgent.setState({ historyByRoot: { '/tmp/project': {
+      chats: [summary('chat-test')], query: '', total: 1, nextOffset: null,
+      loading: false, loadingMore: false, loaded: true, error: false,
+    } } })
+    vi.mocked(api.agentChatDeleteAll).mockRejectedValueOnce(new Error('disk unavailable'))
+    expect(await useAgent.getState().deleteAllChats('/tmp/project')).toBe(false)
+    expect(useAgent.getState().chats['chat-test']).toBeTruthy()
+    expect(useAgent.getState().deletingChats).toEqual({})
+    expect(useAgent.getState().deletingAllChats).toBe(false)
+    expect(ui.toast).toHaveBeenCalledWith('disk unavailable', 'error')
   })
 
   it('preserves the record and tab after a failed deletion and allows retry', async () => {
@@ -1454,6 +1504,45 @@ describe('persistent modes, local commands and usage', () => {
     await useAgent.getState().sendMessage('chat-test', { text: '/fork', mentions: [] })
     expect(useAgent.getState().chats['chat-test'].error).toBe('agent.local.forkUnsupported')
     expect(api.agentChatClone).toHaveBeenCalledTimes(1)
+  })
+
+  it('forks a closed history chat after reading and validating its native session', async () => {
+    const source = { ...chat(), id: 'saved', title: 'Saved conversation' }
+    useAgent.setState({ chats: {}, pages: {} })
+    vi.mocked(api.agentChatOpen).mockResolvedValueOnce({ ...page(), header: source, messages: source.messages })
+    vi.mocked(api.agentChatClone).mockImplementationOnce(async (_fromId, header) => {
+      const id = String(header.id)
+      return { ...page(), header: { ...source, ...header, id } as AgentChat, messages: source.messages }
+    })
+
+    expect(await useAgent.getState().forkChat('saved', '/tmp/project')).toBe(true)
+    expect(api.agentChatOpen).toHaveBeenCalledWith('saved', 80, '/tmp/project')
+    const [, header] = vi.mocked(api.agentChatClone).mock.calls[0]
+    expect(header).toMatchObject({ pinned: false, sessionAction: 'fork', currentContext: null,
+      sessionUsage: null, sessionCost: null })
+    const forkId = String(header.id)
+    expect(useAgent.getState().chats[forkId]).toMatchObject({ id: forkId, root: '/tmp/project', sessionId: 'session-1',
+      sessionAction: 'fork', title: 'Saved conversation' })
+    expect(useAgent.getState().chats.saved).toBeUndefined()
+    expect(openChat).toHaveBeenCalledWith(forkId, '/tmp/project', 'Saved conversation')
+    expect(useAgent.getState().forkingChatId).toBeNull()
+  })
+
+  it('rejects a history fork when the provider cannot fork or the source has a pending gate', async () => {
+    const source = { ...chat(), id: 'saved' }
+    useAgent.setState({ chats: {}, pages: {}, providers: [] })
+    vi.mocked(api.agentChatOpen).mockResolvedValue({ ...page(), header: source, messages: source.messages })
+    expect(await useAgent.getState().forkChat('saved', '/tmp/project')).toBe(false)
+    expect(ui.toast).toHaveBeenCalledWith('agent.local.forkUnsupported', 'error')
+    expect(api.agentChatClone).not.toHaveBeenCalled()
+
+    useAgent.setState({ providers: [{ id: 'codex', name: 'Codex', installed: true, supported: true, command: 'codex',
+      version: '1', supportsFork: true }] })
+    vi.mocked(api.agentChatOpen).mockResolvedValueOnce({ ...page(), header: source, messages: source.messages,
+      hasPendingQuestion: true })
+    expect(await useAgent.getState().forkChat('saved', '/tmp/project')).toBe(false)
+    expect(ui.toast).toHaveBeenLastCalledWith('agent.local.busy', 'error')
+    expect(api.agentChatClone).not.toHaveBeenCalled()
   })
 
   it('compacts read-only, persists the summary before resetting the session, and uses it next turn', async () => {

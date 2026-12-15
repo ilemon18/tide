@@ -83,8 +83,8 @@ Permission failures stay distinct from absence.
   workspace. Reveal accepts only an exact favorite path that still resolves to the same regular file and
   never grants its folder as a workspace.
 - Directory drops open a workspace. File drops open only the first file, never its parent; an open project
-  keeps its root and other paths use an exact external-file grant. Finder opens use the same exact-file queue
-  as command-line launches.
+  keeps its root and other paths use an exact external-file grant. Finder file opens use the same exact-file
+  queue as command-line launches; Finder folder opens open a workspace like directory drops.
 
 ## Refresh contracts
 

@@ -1245,6 +1245,24 @@ mod tests {
         );
     }
 
+    // Dropping a folder onto Tide's Dock icon is a Finder open-document event, not process args:
+    // macOS hands it to `RunEvent::Opened`, and the folder must open as a project root, never a file.
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn a_dropped_folder_url_opens_as_a_project_root() {
+        let dir = TestDir::new();
+        let workspace = dir.root.join("dropped workspace");
+        std::fs::create_dir(&workspace).unwrap();
+        let url = tauri::Url::from_file_path(&workspace).expect("folder URL");
+
+        let paths = super::opened_url_paths([url]);
+        assert_eq!(paths, vec![workspace.to_string_lossy().into_owned()]);
+
+        let target = parse_start_args(paths.into_iter());
+        assert_eq!(target.roots, vec![workspace.to_string_lossy().to_string()]);
+        assert!(target.file.is_none(), "a folder drop is a workspace, never a file");
+    }
+
     #[test]
     fn startup_opens_only_the_first_file_and_keeps_explicit_directories() {
         let dir = TestDir::new();

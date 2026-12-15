@@ -143,6 +143,8 @@ function HistoryList({ root }: { root: string }) {
   })
   const deletingIds = useAgent(state => Object.keys(state.deletingChats).join('\n'))
   const resuming = useAgent(state => state.resumingChatId)
+  const forking = useAgent(state => state.forkingChatId)
+  const providers = useAgent(state => state.providers)
   const searchFocus = useUi(state => state.historySearchFocus)
   const [search, setSearch] = useState('')
   const [composing, setComposing] = useState(false)
@@ -154,6 +156,7 @@ function HistoryList({ root }: { root: string }) {
   const prefetchTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const prefetchTarget = useRef<string | null>(null)
   const query = search.trim()
+  const busyChatId = resuming ?? forking
   const runningSet = useMemo(() => new Set(runningIds ? runningIds.split('\n') : []), [runningIds])
   const deletingSet = useMemo(() => new Set(deletingIds ? deletingIds.split('\n') : []), [deletingIds])
   const chats = history?.chats ?? []
@@ -242,6 +245,12 @@ function HistoryList({ root }: { root: string }) {
     }
   }, [root, setTop])
 
+  const fork = useCallback(async (item: AgentChatSummary) => {
+    if (await useAgent.getState().forkChat(item.id, root) && useUi.getState().historyOpen) {
+      useUi.getState().closeHistory()
+    }
+  }, [root])
+
   const remove = useCallback(async (item: AgentChatSummary) => {
     if (confirmPending.current) return
     confirmPending.current = true
@@ -262,12 +271,22 @@ function HistoryList({ root }: { root: string }) {
   const busy = !history || history.loading || (!history.loaded && !history.error)
   const menuItem = menu ? history?.chats.find(item => item.id === menu.item.id) ?? menu.item : null
   const menuRunning = menuItem ? runningSet.has(menuItem.id) : false
-  const menuLocked = !menuItem || menuRunning || deletingSet.has(menuItem.id) || !!resuming
+  const menuLocked = !menuItem || menuRunning || deletingSet.has(menuItem.id) || !!busyChatId
+  const provider = menuItem ? providers?.find(item => item.id === menuItem.provider) : null
+  const forkSupported = !!menuItem && ['claude', 'codex'].includes(menuItem.provider) &&
+    (providers === null || provider?.supportsFork === true)
   const menuItems: MenuItem[] = menuItem ? [
     { label: t('common.rename'), icon: 'edit', disabled: menuLocked, onClick: () => void rename(menuItem) },
     {
       label: menuItem.pinned ? t('agent.history.unpin') : t('agent.history.pin'),
       icon: 'pin', disabled: menuLocked, onClick: () => void togglePinned(menuItem),
+    },
+    {
+      label: t('agent.history.fork'),
+      icon: 'git-branch',
+      disabled: menuLocked || !forkSupported,
+      description: forkSupported ? undefined : t('agent.local.forkUnsupported'),
+      onClick: () => void fork(menuItem),
     },
     { type: 'separator' },
     {
@@ -339,8 +358,8 @@ function HistoryList({ root }: { root: string }) {
                   item={item}
                   now={now}
                   deleting={deletingSet.has(item.id)}
-                  restoreLocked={!!resuming}
-                  resuming={resuming === item.id}
+                  restoreLocked={!!busyChatId}
+                  resuming={busyChatId === item.id}
                   menuOpen={menu?.item.id === item.id}
                   onOpen={openChat}
                   onMenu={openMenu}
@@ -355,7 +374,7 @@ function HistoryList({ root }: { root: string }) {
           <div className="flex justify-center py-3" aria-live="polite">
             <button
               type="button"
-              disabled={history.loadingMore || !!resuming}
+              disabled={history.loadingMore || !!busyChatId}
               onClick={() => void useAgent.getState().loadHistory(root, {
                 offset: history.nextOffset!, query, append: true,
               })}
@@ -384,7 +403,21 @@ function HistoryList({ root }: { root: string }) {
 export function AgentHistoryPage() {
   const t = useT()
   const root = useWorkspace(state => state.roots.find(root => root.id === state.activeRootId) ?? state.roots[0])
+  const history = useAgent(state => root ? state.historyByRoot[root.id] : undefined)
+  const deletingAll = useAgent(state => state.deletingAllChats)
+  const deletingAny = useAgent(state => Object.keys(state.deletingChats).length > 0)
+  const busyChatId = useAgent(state => state.resumingChatId ?? state.forkingChatId)
+  const rootRunning = useAgent(state => {
+    if (!root) return false
+    const rows = state.historyByRoot[root.id]?.chats ?? []
+    return Object.keys(state.running).some(id => rows.some(row => row.id === id)) ||
+      rows.some(row => !!state.interjecting[row.id]) ||
+      Object.values(state.chats).some(chat => chat.root === root.id &&
+        (chat.status === 'running' || state.running[chat.id] !== undefined || !!state.interjecting[chat.id]))
+  })
+  const [headerMenu, setHeaderMenu] = useState<{ x: number; y: number; anchor: HTMLElement } | null>(null)
   const opener = useRef<HTMLElement | null>(null)
+  const clearPending = useRef(false)
   useLayoutEffect(() => {
     const active = document.activeElement
     if (active instanceof HTMLElement && !active.closest('[data-history-drawer]')) opener.current = active
@@ -405,6 +438,28 @@ export function AgentHistoryPage() {
     event.stopPropagation()
     useUi.getState().closeHistory()
   }
+  const removeAll = useCallback(async () => {
+    if (clearPending.current || !root) return
+    clearPending.current = true
+    try {
+      const confirmed = await useUi.getState().confirm({
+        title: t('agent.history.deleteAllTitle'),
+        message: t('agent.history.deleteAllMessage'),
+        confirmText: t('agent.history.deleteAllTitle'), danger: true, confirmOnEnter: true,
+      })
+      if (confirmed) await useAgent.getState().deleteAllChats(root.id)
+    } finally {
+      clearPending.current = false
+      useUi.getState().focusHistorySearch()
+    }
+  }, [root, t])
+  const headerMenuItems: MenuItem[] = [{
+    label: t('agent.history.deleteAll'), icon: 'trash', danger: true,
+    disabled: !root || history?.loaded !== true || history?.loading === true || deletingAll || deletingAny || !!busyChatId || rootRunning ||
+      (history?.total === 0 && history?.query === ''),
+    description: rootRunning ? t('agent.history.deleteRunning') : undefined,
+    onClick: () => void removeAll(),
+  }]
   return (
     <aside
       data-history-drawer
@@ -417,20 +472,47 @@ export function AgentHistoryPage() {
           <div className="min-w-0">
             <h1 className="truncate text-base font-semibold text-fg">{t('agent.history.title')}</h1>
           </div>
-          <button
-            type="button"
-            aria-label={t('agent.history.close')}
-            data-tip={t('agent.history.close')}
-            onClick={() => useUi.getState().closeHistory()}
-            className="flex h-7 w-7 shrink-0 items-center justify-center rounded-[var(--r-control)] text-muted transition-colors duration-fast hover:bg-hover hover:text-fg"
-          >
-            <Icon name="close" size={14} />
-          </button>
+          <div className="flex shrink-0 items-center gap-1">
+            <button
+              type="button"
+              aria-label={t('agent.history.moreActions')}
+              aria-haspopup="menu"
+              aria-expanded={!!headerMenu}
+              data-tip={t('agent.history.moreActions')}
+              disabled={!root}
+              onClick={event => {
+                const rect = event.currentTarget.getBoundingClientRect()
+                setHeaderMenu(menu => menu ? null : { x: rect.left, y: rect.bottom + 4, anchor: event.currentTarget })
+              }}
+              className="flex h-7 w-7 shrink-0 items-center justify-center rounded-[var(--r-control)] text-muted transition-colors duration-fast hover:bg-hover hover:text-fg disabled:cursor-not-allowed disabled:opacity-40"
+            >
+              <Icon name="more" size={14} />
+            </button>
+            <button
+              type="button"
+              aria-label={t('agent.history.close')}
+              data-tip={t('agent.history.close')}
+              onClick={() => useUi.getState().closeHistory()}
+              className="flex h-7 w-7 shrink-0 items-center justify-center rounded-[var(--r-control)] text-muted transition-colors duration-fast hover:bg-hover hover:text-fg"
+            >
+              <Icon name="close" size={14} />
+            </button>
+          </div>
         </header>
         {root ? <HistoryList key={historyKey.current.revision} root={root.id} /> : (
           <p role="status" className="py-16 text-center text-sm text-muted">{t('agent.history.noProject')}</p>
         )}
       </div>
+      {headerMenu ? (
+        <ContextMenu
+          x={headerMenu.x}
+          y={headerMenu.y}
+          items={headerMenuItems}
+          anchor={headerMenu.anchor}
+          minWidth={180}
+          onClose={() => setHeaderMenu(null)}
+        />
+      ) : null}
     </aside>
   )
 }
