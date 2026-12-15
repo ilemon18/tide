@@ -5,12 +5,14 @@ import { useT } from '../i18n'
 import { gitPreviewTooLarge } from '../lib/gitPreview'
 import { useSettings } from '../store/settings'
 import { FIRST_CHANGE_CONTEXT_ROWS } from './diffScroll'
-import { sliceForViewport } from './virtualRows'
+import { nearestLineAtOffset, sliceForViewport } from './virtualRows'
 import { useRafViewport } from './useRafViewport'
 
 /** A single bounded diff model and a viewport of DOM rows; no CodeMirror state for history. */
-export function GitPatchPreview({ patch, split = false, onSelection, skipped = false, small = true, reveal }: {
+export function GitPatchPreview({ patch, split = false, onSelection, onViewportLine, skipped = false, small = true, reveal }: {
   patch: string; skipped?: boolean; small?: boolean; split?: boolean; onSelection?: (lines: GitLineSelection[]) => void
+  /** Reports the worktree line at the viewport top so Open File can land in the same region. */
+  onViewportLine?: (line: number | null) => void
   /** Bumped when an explicit open asks to land on the first change; ordinary refreshes keep the position. */
   reveal?: number
 }) {
@@ -21,6 +23,11 @@ export function GitPatchPreview({ patch, split = false, onSelection, skipped = f
   const offsets = useMemo(() => { const offsets = [0]; for (const row of rows) offsets.push(offsets[offsets.length - 1] + (!split && row.changed && row.oldText !== null && row.newText !== null ? rowHeight * 2 : rowHeight)); return offsets }, [rows, split, rowHeight])
   const ref = useRef<HTMLDivElement>(null)
   const { viewport, setTop } = useRafViewport(ref, [rows, rowHeight])
+  useEffect(() => {
+    onViewportLine?.(
+      nearestLineAtOffset(rows, offsets, viewport.top, (row) => row.header ? null : row.newLine),
+    )
+  }, [onViewportLine, rows, offsets, viewport.top])
   const [selected, setSelected] = useState<Set<number>>(new Set())
   const anchor = useRef<number | null>(null)
   useEffect(() => { setSelected(new Set()); anchor.current = null; onSelection?.([]) }, [patch, onSelection])

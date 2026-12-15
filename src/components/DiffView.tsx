@@ -29,6 +29,7 @@ import {
   DIFF_CHROME_ROW_HEIGHT,
   diffLineHeight,
   firstChangeTop,
+  nearestLineAtOffset,
   sliceForViewport,
   textDisplayColumns,
 } from './virtualRows'
@@ -319,6 +320,11 @@ export function DiffView({ tab }: Props) {
   const syntax = useSettings((s) => s.palette.syntax)
   const leftRef = useRef<HTMLDivElement | null>(null)
   const rightRef = useRef<HTMLDivElement | null>(null)
+  /** Top worktree line reported by the unified preview, read synchronously when Open File is clicked. */
+  const unifiedLine = useRef<number | null>(null)
+  const rememberUnifiedLine = useCallback((line: number | null) => {
+    unifiedLine.current = line
+  }, [])
   /** Scroll ratio captured before an in-place refresh, applied once the next view has laid out */
   const pendingScroll = useRef<number | null>(null)
   /** Freshly loaded content still has to land on its first change; in-place refreshes keep the reader's position */
@@ -384,6 +390,7 @@ export function DiffView({ tab }: Props) {
     setWorktreeText(null)
     setSavedWorktreeText('')
     setEditError(null)
+    unifiedLine.current = null
     worktreeLoadedEpoch.current = null
     return scroll.cancel
   }, [scroll, tab.id])
@@ -841,12 +848,25 @@ export function DiffView({ tab }: Props) {
   useEffect(() => registerDiffDraft(tab.id, () => saveRef.current()), [tab.id])
 
   const openWorkingFile = () => {
-    // Opening the source lands on the first change instead of line 1; caret mode keeps the line selected
-    // text-free so the next keystroke types at the change.
+    // Land on the code currently at the top of the diff. Before a fresh view settles, or when no
+    // split/unified pane owns a position, fall back to the first change instead of line 1.
+    const pane = view === 'split' ? leftRef.current : null
+    const visible = pane && !pendingLocate.current
+      ? nearestLineAtOffset(
+          display,
+          offsets,
+          pane.scrollTop,
+          (row) => row.kind === 'line' ? (row.right?.no ?? null) : null,
+        )
+      : view === 'unified'
+        ? unifiedLine.current
+        : null
+    const line = visible ?? firstChangeLine(parsed?.rows ?? [])
+    // Caret mode keeps the target line selected text-free so the next keystroke types there.
     const proceed = () => void useTabs.getState().openAt(
       tab.root,
       tab.rel,
-      firstChangeLine(parsed?.rows ?? []),
+      line,
       1,
       undefined,
       { caret: true, temporary: false },
@@ -1096,7 +1116,7 @@ export function DiffView({ tab }: Props) {
           onClick={() => void useUi.getState().confirm({ title: t('diff.discardLines'), message: t('diff.discardConfirm', { count: selection.length, path: tab.rel }), danger: true }).then(ok => { if (ok && patch) void useGit.getState().applyLines(tab.root, tab.rel, Boolean(tab.staged), 'discard', patch, selection) })}>{t('diff.discardLines')}</button>
         </> : null}
       </div>
-      {view === 'blame' ? <GitBlameView root={tab.root} rel={tab.rel} staged={Boolean(tab.staged)} /> : view === 'unified' && !body ? <GitPatchPreview small={false} patch={patch ?? ''} onSelection={setSelection} reveal={reveal} /> : body ?? (
+      {view === 'blame' ? <GitBlameView root={tab.root} rel={tab.rel} staged={Boolean(tab.staged)} /> : view === 'unified' && !body ? <GitPatchPreview small={false} patch={patch ?? ''} onSelection={setSelection} onViewportLine={rememberUnifiedLine} reveal={reveal} /> : body ?? (
         <div className="flex min-h-0 flex-1">
           {renderPane('left')}
           <div className="w-px shrink-0 bg-line" />

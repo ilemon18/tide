@@ -41,6 +41,19 @@ it('survives batched rapid diff scrolling after each event has been released', (
   expect(screen.getByText('line-400')).toBeTruthy()
   expect(screen.queryByText('line-1')).toBeNull()
 })
+
+it('reports the worktree line at the unified viewport top', () => {
+  const context = Array.from({ length: 60 }, (_, index) => ` context-${index + 1}`)
+  const patch = ['@@ -1,63 +1,63 @@', ...context, '-old', '+new', ' tail', ''].join('\n')
+  const onViewportLine = vi.fn()
+  const view = render(<GitPatchPreview patch={patch} onViewportLine={onViewportLine} />)
+  const scroll = view.container.firstElementChild as HTMLElement
+  // fontSize 13 -> rowHeight 22; header is 22px, so 220px puts line 10 at the viewport top.
+  act(() => { fireEvent.scroll(scroll, { target: { scrollTop: 220 } }) })
+  paint()
+  expect(onViewportLine).toHaveBeenLastCalledWith(10)
+})
+
 it('survives batched rapid blame scrolling and keeps the viewport bounded', async () => {
   api.gitGraphBlame.mockResolvedValue({ lines: Array.from({ length: 1000 }, (_, index) => `line-${index + 1}`), ranges: [], truncated: false })
   const view = render(<GitBlameView root="/repo" rel="file.txt" />)

@@ -472,6 +472,22 @@ it('keeps both panes synced after switching split to unified and back', async ()
   expect(panes()[1].scrollTop).toBe(250)
 })
 
+it('opens the worktree file at the current unified viewport line', async () => {
+  const { panes } = await open()
+  fireEvent.click(screen.getByRole('button', { name: 'diff.view' }))
+  fireEvent.click(screen.getByText('diff.unified'))
+  await act(async () => {})
+  // Unified rows are 23px at the mocked font size; the hunk header is row 0, so line 10 starts at 230px.
+  move(panes()[0], 230)
+  paint()
+  fireEvent.click(screen.getByRole('button', { name: 'diff.openFile' }))
+  await act(async () => {})
+  expect(openAt).toHaveBeenCalledExactlyOnceWith('/repo', 'one.ts', 10, 1, undefined, {
+    caret: true,
+    temporary: false,
+  })
+})
+
 it('keeps the CodeMirror pane synced after an in-place refresh', async () => {
   const unstaged: Tab = { ...tab, id: 'diff:worktree', staged: false }
   const { panes, rerender } = await open(unstaged)
@@ -518,15 +534,37 @@ it('anchors below a skipped-run marker without counting it as context', async ()
   expectTops(panes, 110.8)
 })
 
-it('opens the worktree file at the first change instead of line 1', async () => {
+it('opens the worktree file at the visible line instead of line 1', async () => {
   await open()
   fireEvent.click(screen.getByRole('button', { name: 'diff.openFile' }))
   await act(async () => {})
-  expect(openAt).toHaveBeenCalledExactlyOnceWith('/repo', 'one.ts', 21, 1, undefined, {
+  // The fixture starts with a fold bar and 20 context rows; the first-change anchor leaves line 18 at
+  // the viewport top, not the changed line 21.
+  expect(openAt).toHaveBeenCalledExactlyOnceWith('/repo', 'one.ts', 18, 1, undefined, {
     caret: true,
     temporary: false,
   })
   expect(openFile).not.toHaveBeenCalled()
+})
+
+it('opens the worktree file at the current diff viewport after scrolling', async () => {
+  contentHeight = 6000
+  const context = Array.from({ length: 200 }, (_, index) => ` context ${index + 1}`)
+  gitDiffFull.mockResolvedValueOnce({
+    patch: ['@@ -1,202 +1,202 @@', ...context, '-old', '+new', ''].join('\n'),
+    binary: false,
+    truncated: false,
+  })
+  const { panes } = await open()
+  // The fold bar is 24px, then line 1 starts at 24px. Scrolling to line 91 leaves it at the viewport top.
+  move(panes()[0], 24 + 90 * 21.7)
+  paint()
+  fireEvent.click(screen.getByRole('button', { name: 'diff.openFile' }))
+  await act(async () => {})
+  expect(openAt).toHaveBeenCalledExactlyOnceWith('/repo', 'one.ts', 91, 1, undefined, {
+    caret: true,
+    temporary: false,
+  })
 })
 
 it('maps the first changed row and the worktree tint lines', () => {

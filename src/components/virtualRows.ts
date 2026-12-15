@@ -40,6 +40,39 @@ export function offsetIndex(offsets: readonly number[], value: number): number {
   return low
 }
 
+/** Row containing a scroll offset; the end clamps to the final row instead of the empty tail. */
+export function rowAtOffset(offsets: readonly number[], value: number): number {
+  const count = Math.max(0, offsets.length - 1)
+  if (count === 0) return 0
+  // A tiny bias keeps an exact row boundary on that row rather than the next one after binary search.
+  const top = Math.min(Math.max(0, value), Math.max(0, offsets[count] - 1e-6))
+  return Math.min(count - 1, Math.max(0, offsetIndex(offsets, top + 1e-6) - 1))
+}
+
+/**
+ * Nearest source line reported by `lineOf` at a scroll offset. Chrome rows and rows without a line
+ * number (skipped runs, pure deletions, hunk headers) fall forward to the next code row, then back.
+ */
+export function nearestLineAtOffset<T>(
+  rows: readonly T[],
+  offsets: readonly number[],
+  top: number,
+  lineOf: (row: T) => number | null,
+): number | null {
+  const count = Math.min(rows.length, Math.max(0, offsets.length - 1))
+  if (count === 0) return null
+  const current = Math.min(count - 1, rowAtOffset(offsets, top))
+  for (let index = current; index < count; index += 1) {
+    const line = lineOf(rows[index])
+    if (line !== null) return line
+  }
+  for (let index = current - 1; index >= 0; index -= 1) {
+    const line = lineOf(rows[index])
+    if (line !== null) return line
+  }
+  return null
+}
+
 /** Window of rows that covers [top, top + height], with overscan on both sides. */
 export function sliceForViewport(
   offsets: readonly number[],

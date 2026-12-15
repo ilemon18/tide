@@ -4,7 +4,9 @@ import {
   diffLineHeight,
   firstChangeTop,
   fixedRowOffsets,
+  nearestLineAtOffset,
   offsetIndex,
+  rowAtOffset,
   sliceForViewport,
   textDisplayColumns,
   type RowShape,
@@ -41,6 +43,35 @@ it('finds the first offset at or after a position', () => {
   expect(offsetIndex([0, 20, 40, 60], 20)).toBe(1)
   expect(offsetIndex([0, 20, 40, 60], 55)).toBe(3)
   expect(offsetIndex([0, 20, 40, 60], 99)).toBe(3)
+})
+
+it('finds the row containing a scroll offset and clamps at both ends', () => {
+  expect(rowAtOffset([0, 20, 40, 60], 0)).toBe(0)
+  expect(rowAtOffset([0, 20, 40, 60], 19.999)).toBe(0)
+  expect(rowAtOffset([0, 20, 40, 60], 20)).toBe(1)
+  expect(rowAtOffset([0, 20, 40, 60], 59.999)).toBe(2)
+  expect(rowAtOffset([0, 20, 40, 60], 60)).toBe(2)
+  expect(rowAtOffset([0, 20, 40, 60], 999)).toBe(2)
+  expect(rowAtOffset([0], 20)).toBe(0)
+})
+
+it('finds the nearest code line at a scroll offset across chrome and missing rows', () => {
+  const rows = [
+    { line: null },
+    { line: null },
+    { line: 7 },
+    { line: null },
+    { line: 8 },
+  ]
+  const offsets = [0, 20, 40, 60, 80, 100]
+  expect(nearestLineAtOffset(rows, offsets, 0, row => row.line)).toBe(7)
+  expect(nearestLineAtOffset(rows, offsets, 20, row => row.line)).toBe(7)
+  expect(nearestLineAtOffset(rows, offsets, 60, row => row.line)).toBe(8)
+  expect(nearestLineAtOffset(rows, offsets, 100, row => row.line)).toBe(8)
+  expect(nearestLineAtOffset(rows, offsets, 999, row => row.line)).toBe(8)
+  expect(nearestLineAtOffset([{ line: 7 }, { line: null }], [0, 20, 40], 40, row => row.line)).toBe(7)
+  expect(nearestLineAtOffset(rows.map(() => ({ line: null })), offsets, 0, row => row.line)).toBeNull()
+  expect(nearestLineAtOffset([], [0], 0, () => 1)).toBeNull()
 })
 
 it('anchors three real code rows above the first change, skipping chrome rows', () => {

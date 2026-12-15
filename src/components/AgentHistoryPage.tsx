@@ -467,7 +467,7 @@ export function AgentHistoryPage() {
       onKeyDown={onKeyDown}
       className="flex min-h-0 min-w-0 flex-1 flex-col border-l border-line-soft bg-bg"
     >
-      <div className="flex min-h-0 flex-1 flex-col px-4 pt-3">
+      <div className="flex min-h-0 flex-1 flex-col px-3 pt-3">
         <header className="flex shrink-0 items-center justify-between gap-2">
           <div className="min-w-0">
             <h1 className="truncate text-base font-semibold text-fg">{t('agent.history.title')}</h1>
