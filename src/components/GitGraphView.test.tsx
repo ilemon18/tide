@@ -437,8 +437,8 @@ it('shows a detached HEAD badge and preserves local tracking counts on graph ref
   expect(await screen.findByText('HEAD')).toBeTruthy()
   expect(screen.getByText('↑3')).toBeTruthy()
   expect(screen.getByText('↓2')).toBeTruthy()
-  expect(screen.getByText('↑3').className).toContain('text-success')
-  expect(screen.getByText('↓2').className).toContain('text-warning')
+  expect(screen.getByText('↑3').className).toContain('bg-success')
+  expect(screen.getByText('↓2').className).toContain('bg-warning')
 })
 
 it('toggles tag decorations without reloading history and keeps column adjustments for reopening', async () => {

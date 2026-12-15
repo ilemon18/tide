@@ -11,6 +11,7 @@ const { state, actions, workspace, ui } = vi.hoisted(() => ({
     historyByRoot: {} as Record<string, AgentHistory>,
     providers: [{ id: 'codex', name: 'Codex', supportsFork: true }] as Array<{ id: string; name: string; supportsFork?: boolean }>,
     running: {} as Record<string, number>,
+    interjecting: {} as Record<string, string>,
     chats: {} as Record<string, { status: string }>,
     deletingChats: {} as Record<string, boolean>, deletingAllChats: false, resumingChatId: null as string | null,
     forkingChatId: null as string | null,
@@ -68,6 +69,7 @@ beforeEach(() => {
   state.historyByRoot = { '/repo': history() }
   state.providers = [{ id: 'codex', name: 'Codex', supportsFork: true }]
   state.running = {}
+  state.interjecting = {}
   state.chats = {}
   state.deletingChats = {}
   state.deletingAllChats = false
