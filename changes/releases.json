@@ -2,6 +2,33 @@
   "schemaVersion": 1,
   "releases": [
     {
+      "version": "0.0.45",
+      "date": "2026-12-15T11:41:46+08:00",
+      "notes": "- Hide the reserved HEAD lane until a real branch path reaches it, removing the extra leading segment when newer branch tips converge on HEAD.\n- 修复 Agent 选项卡片的自定义回答输入框在中文输入法选字时按 Enter 误提交的问题；组合确认 Enter 不再发送，下一次独立 Enter 才提交。\n- 历史会话操作菜单新增 Fork：可直接从已保存会话创建原生会话分支并打开，无需先恢复原会话。\n- 历史会话标题栏新增更多操作：二次确认后可删除当前项目的全部会话并清空记录。\n- Git 源代码管理文件较多时改用随滚动淡入的覆盖式滚动条，不再占用列表宽度，滚动条隐藏或出现时界面宽度保持稳定。\n- macOS 支持将文件夹拖到 Dock 中的 Tide 图标直接打开对应项目：冷启动只在单一窗口打开该文件夹（不再同时恢复上次项目），已打开的项目会聚焦现有窗口。\n- 修复发布前测试：Agent 历史页测试 mock 补齐 `interjecting` 状态；Git 图跟踪徽标断言改为新的实心底色（bg-success / bg-warning）。\n\n- fix(git): hide baseline lane until branch convergence (e879a98)\n- fix(git): soften current branch badge contrast (6b1f0e4)\n- fix(git): keep branch badge solid with tracking chips (9fdfe2f)\n- feat(ui): improve workspace drops, agent UX and Git scrolling (799430a)\n- test: align history mock and tracking badge assertions (48819fa)",
+      "commits": [
+        {
+          "sha": "e879a988dc93fbde57957f3dff85b602e0a8b539",
+          "subject": "fix(git): hide baseline lane until branch convergence"
+        },
+        {
+          "sha": "6b1f0e40423f43b6732b7b04a91a142a2181fa32",
+          "subject": "fix(git): soften current branch badge contrast"
+        },
+        {
+          "sha": "9fdfe2fcd5530e47451029a334f19d1294b2e481",
+          "subject": "fix(git): keep branch badge solid with tracking chips"
+        },
+        {
+          "sha": "799430a8b7aed32cc0f41cf191eff7df5d1ef9d7",
+          "subject": "feat(ui): improve workspace drops, agent UX and Git scrolling"
+        },
+        {
+          "sha": "48819fab8439cb4db8a5520d44e5646fb0be65c5",
+          "subject": "test: align history mock and tracking badge assertions"
+        }
+      ]
+    },
+    {
       "version": "0.0.44",
       "date": "2026-12-14T18:02:03+08:00",
       "notes": "- Git blame 浮层新增作者头像：GitHub noreply 邮箱直取 GitHub 头像，其余走 Gravatar 的 identicon，离线和加载失败回退作者首字。\n- 分支搜索视图改为单击或回车直接检出并关闭；行尾悬停按钮可在 Git Graph 中定位该分支，远程分支检出前保留确认。\n- Git blame 提交浮层中的作者、提交说明、路径和行内容可选中复制；鼠标移入浮层或拖选文字时保持打开，点击外部、Escape 或滚动后关闭。\n- Git 提交图改用 Catppuccin 风格的 10 色分支色板，暗色和亮色主题分别取色，降低饱和度并提升多分支可读性。\n- 文件树选中和悬停行的底色按面板可滚动宽度铺满，不再在右侧留出空白；横向滚动时仍然覆盖整行。\n- 修复 Git 提交图测试在高负载/Windows CI 下的时序不稳定：重载期间只断言旧列表仍可见而非过渡期的双份文本；旧行被替换改为等待；行元数据用例放宽到 15 秒。\n\n- feat(git): switch branches on row click and add graph action (821fb41)\n- fix(editor): follow caret for title-bar symbol breadcrumbs (e6cc4d2)\n- fix(git): keep blame card open while copying text (6d13d0a)\n- feat(ui): add blame avatars, Catppuccin lanes and tree row fill (4951697)\n- test: stabilize commit graph reload assertions (b96b171)",
