@@ -57,7 +57,8 @@ export function validateAttachments(root: string, items: readonly AgentContextAt
 export function snapshotAgentDraft(draft: AgentDraft): AgentDraft {
   return { ...draft, mentions: draft.mentions.map(item => ({ ...item })),
     skills: draft.skills?.map(item => ({ ...item })),
-    attachments: draft.attachments?.map(item => ({ ...item })) }
+    attachments: draft.attachments?.map(item => ({ ...item })),
+    quote: draft.quote ? { ...draft.quote } : undefined }
 }
 
 export function serializeAttachments(items: readonly AgentContextAttachment[] = []): string {

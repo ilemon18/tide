@@ -18,6 +18,12 @@ type Props = {
 /** Seconds without any event that make a running turn look stalled. */
 const STALL_SECONDS = 20
 
+/** Local wall-clock label used by the reply footer and the status line. */
+export function formatClockTime(value: number): string {
+  const date = new Date(value)
+  return `${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`
+}
+
 /** One clock per live turn; completed history never invents a missing duration.
  *
  * Keep the status input primitive. Assistant message objects are replaced for every streamed
@@ -48,7 +54,7 @@ export const AgentTurnStatus = memo(function AgentTurnStatus({
   const stalled = silent >= STALL_SECONDS
   const completedAt = !running && completedAtValue !== undefined ? new Date(completedAtValue) : null
   const completionTime = completedAt && Number.isFinite(completedAt.getTime())
-    ? `${String(completedAt.getHours()).padStart(2, '0')}:${String(completedAt.getMinutes()).padStart(2, '0')}`
+    ? formatClockTime(completedAt.getTime())
     : null
   return <div role="status" className="flex min-h-5 items-center gap-1.5 text-2xs text-muted">
     {running ? <AgentSpinner /> : null}

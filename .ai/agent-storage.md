@@ -67,6 +67,9 @@ primary-window tabs. Keep transcript v:1 compatible. Shared agent flow: [agent.m
 
 - Replies snapshot optional provider attribution; keep v:1, reject invalid values and preserve the field
   through paging, reopen and cloning.
+- User turns may snapshot a bounded `quote` excerpt. Fork/hand-off headers may carry `forkedFrom` and a
+  one-shot `carryContext`; persist all three as optional v:1 fields, drop malformed quotes, and clear
+  `carryContext` after the first accepted send (retries keep it; `/new` clears it).
 - Sent attachments preserve exact text/metadata through paging, eviction, reopen and cloning. Draft/queued
   attachments stay in memory; tab switches retain them and close releases them. `normalizeChat` rejects
   malformed records; Rust preserves unknown fields.

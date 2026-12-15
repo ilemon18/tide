@@ -39,6 +39,8 @@ export type IconName =
   | 'arrow-up'
   | 'arrow-up-right'
   | 'arrow-down'
+  | 'reply'
+  | 'fork'
   | 'check'
   | 'check-circle'
   | 'alert-circle'
@@ -265,6 +267,17 @@ const shapes: Record<IconName, ReactNode> = {
     </>
   ),
   'arrow-up': <path d="M12 19V5M5.5 11.5 12 5l6.5 6.5" />,
+  // Reply: the same corner-return glyph Orca uses on a delivered message.
+  reply: <path d="M9 14 4 9l5-5M4 9h9.5a5.5 5.5 0 0 1 0 11H8" />,
+  // Fork: one conversation branching into two, matching Orca's "Fork from this response".
+  fork: (
+    <>
+      <circle cx="6" cy="5" r="2" />
+      <circle cx="18" cy="5" r="2" />
+      <circle cx="12" cy="19" r="2" />
+      <path d="M6 7v2a4 4 0 0 0 4 4h4a4 4 0 0 0 4-4V7M12 13v4" />
+    </>
+  ),
   'arrow-up-right': <path d="M7 17 17 7M8.5 7H17v8.5" />,
   'arrow-down': <path d="M12 5v14M5.5 12.5 12 19l6.5-6.5" />,
   check: <path d="M4.5 12.5 9.5 17.5 19.5 6.5" />,

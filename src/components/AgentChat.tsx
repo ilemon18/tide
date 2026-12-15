@@ -25,6 +25,7 @@ import { expandPasteTokens, hasAgentDraftContent, topAttachments } from '../lib/
 import { AgentInlineText } from './AgentInlineText'
 import { agentContextPercent } from '../lib/agentUsage'
 import { isContextFull } from '../lib/agentContextLimit'
+import { serializeReplyQuote } from '../lib/agentReplyContext'
 
 const isTerminalFocused = () => Boolean(document.activeElement?.closest('.xterm, .xterm-helper-textarea'))
 
@@ -48,6 +49,7 @@ function endGap(el: HTMLElement) {
 /** Queued prompt plus the metadata that will be sent with it. */
 function serializeQueuedMessage(item: AgentDraft): string {
   const parts: string[] = []
+  if (item.quote) parts.push(serializeReplyQuote(item.quote))
   if (item.command) parts.push(`/${item.command}`)
   for (const skill of item.skills ?? []) parts.push(`$${skill.name} (${skill.path})`)
   for (const mention of item.mentions ?? []) parts.push(`@${mention.rel}`)
@@ -78,6 +80,8 @@ export function AgentChat({ chatId, visible = true }: { chatId: string; visible?
   const browserEnabled = useSettings((s) => s.browserEnabled)
   // The browser button only appears when the feature is on, so an off setting leaves no dead icon.
   const [browserOpen, setBrowserOpen] = useState(false)
+  const [highlightId, setHighlightId] = useState<string | null>(null)
+  const highlightTimer = useRef<number | null>(null)
   useEffect(() => {
     if (!browserEnabled) {
       setBrowserOpen(false)
@@ -234,25 +238,45 @@ export function AgentChat({ chatId, visible = true }: { chatId: string; visible?
     pauseFollowing()
     void useAgent.getState().loadPage(chatId, direction)
   }
+  const jumpToMessage = (messageId: string) => {
+    const el = scrollRef.current
+    if (!el) return
+    const row = [...el.querySelectorAll<HTMLElement>('[data-agent-message]')]
+      .find(item => item.dataset.agentMessage === messageId)
+    if (!row) return
+    row.scrollIntoView({ block: 'center', behavior: 'smooth' })
+    setHighlightId(messageId)
+    if (highlightTimer.current !== null) window.clearTimeout(highlightTimer.current)
+    highlightTimer.current = window.setTimeout(() => setHighlightId(null), 1200)
+  }
 
   const running = chat?.status === 'running'
+  const replyQuote = draftState?.quote
   const jumpKeys = useShortcut('context.openOrLatest')
 
-  // Esc stops the turn of the focused chat. Pickers and the context-usage popup handle Escape
-  // first and stop propagation, so dismissing them must not cancel the agent.
+  // Escape clears a pending quote first, then stops the turn. Pickers and the context-usage popup
+  // handle Escape first and stop propagation, so dismissing them must not cancel either action.
   useEffect(() => {
-    if (!focused || !running) return
+    if (!focused || (!running && !replyQuote)) return
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key !== 'Escape' || e.repeat || e.isComposing || e.defaultPrevented) return
       const ui = useUi.getState()
       if (ui.overlay || ui.confirmReq || ui.promptReq || document.activeElement?.closest('[data-history-drawer]') || isTerminalFocused()) return
       e.preventDefault()
       e.stopPropagation()
+      if (replyQuote) {
+        useAgent.getState().setReplyTarget(chatId, null)
+        return
+      }
       void useAgent.getState().stop(chatId)
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [chatId, focused, running])
+  }, [chatId, focused, running, replyQuote])
+
+  useEffect(() => () => {
+    if (highlightTimer.current !== null) window.clearTimeout(highlightTimer.current)
+  }, [])
 
   useEffect(() => {
     if (providers === null) void useAgent.getState().loadProviders()
@@ -571,7 +595,11 @@ export function AgentChat({ chatId, visible = true }: { chatId: string; visible?
                 // Every loaded row participates in layout: estimated intrinsic sizes made scrollHeight
                 // (and therefore the native scrollbar) jump as history rendered. The store caps the
                 // loaded transcript, so rendering it fully is the stable tradeoff.
-                <div key={message.id} data-agent-message={message.id}>
+                <div
+                  key={message.id}
+                  data-agent-message={message.id}
+                  className={`rounded-[var(--r-popup)] transition-colors duration-300 ${highlightId === message.id ? 'bg-accent/5' : ''}`}
+                >
                   {message.role === 'user' ? (
                     <UserMessage key={message.id} root={chat.root} message={message} />
                   ) : (
@@ -632,6 +660,12 @@ export function AgentChat({ chatId, visible = true }: { chatId: string; visible?
                     {topAttachments(item.text, item.attachments).length ? (
                       <div className="w-full min-w-0">
                         <AgentAttachments attachments={topAttachments(item.text, item.attachments)} />
+                      </div>
+                    ) : null}
+                    {item.quote ? (
+                      <div className="flex w-full min-w-0 items-center gap-1 text-[10px] text-muted">
+                        <Icon name="reply" size={10} className="shrink-0 text-accent" />
+                        <span className="min-w-0 truncate">{item.quote.text}</span>
                       </div>
                     ) : null}
                     <Icon name="clock" size={11} className="shrink-0" />
@@ -700,6 +734,39 @@ export function AgentChat({ chatId, visible = true }: { chatId: string; visible?
                     </button>
                   </div>
                 ))}
+              </div>
+            ) : null}
+            {draft.quote ? (
+              <div
+                role="group"
+                aria-label={t('agent.reply.replyingTo', {
+                  name: t(draft.quote.author === 'assistant' ? 'agent.reply.assistant' : 'agent.you'),
+                })}
+                className="flex items-center gap-2 rounded-[var(--r-row)] border border-line-soft bg-panel-alt px-2 py-1.5 text-2xs text-muted"
+              >
+                <Icon name="reply" size={12} className="shrink-0 text-accent" />
+                <button
+                  type="button"
+                  data-tip={t('agent.reply.jumpToQuote')}
+                  title={t('agent.reply.jumpToQuote')}
+                  onClick={() => jumpToMessage(draft.quote!.messageId)}
+                  className="flex min-w-0 flex-1 items-center gap-1.5 text-left"
+                >
+                  <span className="shrink-0 font-medium text-fg/80">
+                    {t(draft.quote.author === 'assistant' ? 'agent.reply.assistant' : 'agent.you')}
+                  </span>
+                  <span className="min-w-0 truncate text-muted">{draft.quote.text}</span>
+                </button>
+                <button
+                  type="button"
+                  aria-label={t('agent.reply.cancel')}
+                  data-tip={t('agent.reply.cancel')}
+                  title={t('agent.reply.cancel')}
+                  onClick={() => useAgent.getState().setReplyTarget(chatId, null)}
+                  className="flex h-5 w-5 shrink-0 items-center justify-center rounded-[var(--r-row)] text-muted/70 hover:bg-hover hover:text-fg"
+                >
+                  <Icon name="close" size={10} />
+                </button>
               </div>
             ) : null}
             {providerMissing ? (

@@ -4,6 +4,7 @@ Generated from release tags and commit ranges. Missing version tags are not inve
 
 ## v0.0.45 — 2026-12-15
 
+- Agent 回复底部新增复制、引用回复、从该回复分叉和转交给其他 agent；分叉/转交只携带截至该回复的可见对话，并在首次发送后清除一次性上下文。
 - Hide the reserved HEAD lane until a real branch path reaches it, removing the extra leading segment when newer branch tips converge on HEAD.
 - 修复 Agent 选项卡片的自定义回答输入框在中文输入法选字时按 Enter 误提交的问题；组合确认 Enter 不再发送，下一次独立 Enter 才提交。
 - 历史会话操作菜单新增 Fork：可直接从已保存会话创建原生会话分支并打开，无需先恢复原会话。

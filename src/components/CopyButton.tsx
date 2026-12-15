@@ -11,10 +11,11 @@ type Props = {
   tip: string
   className?: string
   iconOnly?: boolean
+  iconSize?: number
 }
 
 /** Compact copy control shared by transcript cards, code fences and Git hover cards. */
-export function CopyButton({ text, getText, label, tip, className = '', iconOnly = false }: Props) {
+export function CopyButton({ text, getText, label, tip, className = '', iconOnly = false, iconSize = 11 }: Props) {
   const t = useT()
   const [copied, setCopied] = useState(false)
   return (
@@ -22,6 +23,7 @@ export function CopyButton({ text, getText, label, tip, className = '', iconOnly
       type="button"
       aria-label={tip}
       data-tip={tip}
+      title={tip}
       onClick={(event) => {
         event.preventDefault()
         event.stopPropagation()
@@ -33,7 +35,7 @@ export function CopyButton({ text, getText, label, tip, className = '', iconOnly
       }}
       className={`flex shrink-0 items-center justify-center rounded-[4px] text-muted hover:bg-hover hover:text-fg focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-accent ${className}`}
     >
-      <Icon name={copied ? 'check' : 'copy'} size={11} />
+      <Icon name={copied ? 'check' : 'copy'} size={iconSize} />
       {iconOnly ? null : <span>{copied ? t('agent.copied') : t('agent.copy')}</span>}
     </button>
   )

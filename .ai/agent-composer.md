@@ -15,6 +15,7 @@ scope:
   - src/lib/agentPaste*.ts
   - src/components/AgentInlineText*.tsx
   - src/lib/contextSelection*.ts
+  - src/lib/agentReplyContext*.ts
   - src/lib/commands*.ts
   - src/components/AgentAttachments*.tsx
 keywords:
@@ -61,6 +62,9 @@ and queue gates. Rust parses questions and scans skills. Providers: [agent.md](.
 - Sends atomically append messages, start running and consume the draft before awaits. Failure restores the
   original only if its replacement is untouched and the run still owns the chat. Edits, queues and reset/close
   invalidate recovery.
+- Reply targets live on the draft, survive tab switches and queueing, and are cleared by send, cancel or Esc.
+  The quote strip jumps back to and briefly highlights its source. A target that left the loaded window is
+  dropped with a notice before sending; the provider-facing blockquote is rendered by `agent_send`.
 - Attachments arrive from selection, long paste or file. Pasted images are written to Tide's cache and attached
   as file paths, so image bytes never cross the prompt. A dropped outside-workspace file has text attached
   inline; a non-image clipboard file stays native.

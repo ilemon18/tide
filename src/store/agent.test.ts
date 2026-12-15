@@ -2263,3 +2263,93 @@ describe('a full context marks its own way out', () => {
     expect(api.agentSend).not.toHaveBeenCalled()
   })
 })
+
+describe('reply actions', () => {
+  const replyChat = (): AgentChat => ({
+    ...chat(),
+    title: 'Ship feature',
+    messages: [
+      { id: 'u1', role: 'user', at: 1, text: 'Do it' },
+      { id: 'a1', role: 'assistant', at: 2, completion: 'completed', completedAt: 3,
+        items: [{ id: 't1', type: 'text', text: 'Implemented and tested' }] },
+      { id: 'u2', role: 'user', at: 4, text: 'One more thing' },
+      { id: 'a2', role: 'assistant', at: 5, completion: 'completed', completedAt: 6,
+        items: [{ id: 't2', type: 'text', text: 'Done too' }] },
+    ],
+  })
+
+  it('forks through the selected reply without touching the source chat', async () => {
+    const source = replyChat()
+    const before = JSON.stringify(source)
+    useAgent.setState({ chats: { 'chat-test': source }, pages: { 'chat-test': { ...page(), hasEarlier: false } } })
+    const id = await useAgent.getState().forkChatFrom('chat-test', 'a1')
+    expect(id).toBeTruthy()
+    const branch = useAgent.getState().chats[id!]
+    expect(branch.messages.map(message => message.text ?? message.items?.[0]?.text)).toEqual(['Do it', 'Implemented and tested'])
+    expect(branch).toMatchObject({ root: source.root, provider: source.provider, model: source.model,
+      forkedFrom: { chatId: 'chat-test', messageId: 'a1' }, sessionId: null, status: 'idle' })
+    expect(branch.carryContext).toContain('Implemented and tested')
+    expect(branch.title.endsWith('agent.reply.forkedTitle')).toBe(true)
+    expect(JSON.stringify(useAgent.getState().chats['chat-test'])).toBe(before)
+    expect(openChatInRight).toHaveBeenCalledWith(id, source.root, branch.title)
+  })
+
+  it('hands off under the target provider default and keeps the semantic permission mode', async () => {
+    settings.agentDefaultProvider = 'claude'
+    settings.agentDefaultModel = 'claude-sonnet'
+    useAgent.setState({
+      chats: { 'chat-test': { ...replyChat(), permissionMode: 'full-access' } },
+      pages: { 'chat-test': { ...page(), hasEarlier: false } },
+      providers: [
+        { id: 'codex', name: 'Codex', installed: true, supported: true, command: 'codex', version: '1' },
+        { id: 'claude', name: 'Claude Code', installed: true, supported: true, command: 'claude', version: '1' },
+      ],
+    })
+    const id = await useAgent.getState().handOffChatFrom('chat-test', 'a1', 'claude')
+    const branch = useAgent.getState().chats[id!]
+    expect(branch).toMatchObject({ provider: 'claude', model: 'claude-sonnet', permissionMode: 'full-access' })
+    expect(branch.title.endsWith('agent.reply.handOffTitle:Claude Code')).toBe(true)
+  })
+
+  it('sends the quote and carry context once, then clears the context', async () => {
+    const source = { ...replyChat(), carryContext: '<tide_fork_context>earlier</tide_fork_context>' }
+    useAgent.setState({
+      chats: { 'chat-test': source },
+      chatDrafts: { 'chat-test': { text: 'Follow up', mentions: [], quote: {
+        messageId: 'a1', author: 'assistant', text: 'Implemented and tested',
+      } } },
+    })
+    await useAgent.getState().sendMessage('chat-test', useAgent.getState().chatDrafts['chat-test'])
+    const request = vi.mocked(api.agentSend).mock.calls.at(-1)?.[0]
+    expect(request).toMatchObject({
+      context: '<tide_fork_context>earlier</tide_fork_context>',
+      quote: { messageId: 'a1', author: 'assistant', text: 'Implemented and tested' },
+    })
+    const sent = useAgent.getState().chats['chat-test'].messages.find(message => message.role === 'user' && message.text === 'Follow up')
+    expect(sent?.quote).toEqual({ messageId: 'a1', author: 'assistant', text: 'Implemented and tested' })
+    expect(useAgent.getState().chats['chat-test'].carryContext).toBeUndefined()
+  })
+
+  it('keeps the carry context when the first send fails', async () => {
+    vi.mocked(api.agentSend).mockRejectedValueOnce(new Error('launch failed'))
+    useAgent.setState({
+      chats: { 'chat-test': { ...replyChat(), carryContext: '<tide_fork_context>earlier</tide_fork_context>' } },
+      chatDrafts: { 'chat-test': { text: 'Follow up', mentions: [] } },
+    })
+    await useAgent.getState().sendMessage('chat-test', useAgent.getState().chatDrafts['chat-test'])
+    expect(useAgent.getState().chats['chat-test'].carryContext).toBe('<tide_fork_context>earlier</tide_fork_context>')
+  })
+
+  it('drops a dangling quote target instead of sending a reference to a missing message', async () => {
+    useAgent.setState({
+      chats: { 'chat-test': replyChat() },
+      chatDrafts: { 'chat-test': { text: 'Follow up', mentions: [], quote: {
+        messageId: 'missing', author: 'assistant', text: 'Gone',
+      } } },
+    })
+    await useAgent.getState().sendMessage('chat-test', useAgent.getState().chatDrafts['chat-test'])
+    expect(vi.mocked(api.agentSend).mock.calls.at(-1)?.[0].quote).toBeNull()
+    expect(ui.toast).toHaveBeenCalledWith('agent.reply.quoteMissing', 'info')
+    expect(useAgent.getState().chatDrafts['chat-test']?.quote).toBeUndefined()
+  })
+})

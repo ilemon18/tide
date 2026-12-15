@@ -14,12 +14,14 @@ import { AgentStreamText } from './AgentStreamText'
 import { AgentInlineText } from './AgentInlineText'
 import { AgentTurnStatus } from './AgentTurnStatus'
 import { AgentTurnChanges } from './AgentTurnChanges'
+import { AgentReplyActions } from './AgentReplyActions'
 import { AgentSpinner } from './AgentSpinner'
 import { CommandChip, SkillChip } from './AgentTags'
 import { CopyButton } from './CopyButton'
 import { FileIcon } from './FileIcon'
 import { Icon } from './Icon'
 import { useOverflowMeasure } from './useOverflowMeasure'
+import { serializeReplyQuote } from '../lib/agentReplyContext'
 
 function openMention(root: string, mention: AgentMention) {
   // '.' is how the explorer's project row is mentioned; the reveal target is the root itself
@@ -48,6 +50,7 @@ function MentionRow({ root, mentions }: { root: string; mentions: AgentMention[]
 /** Plain-text user turn, including the command, skills, mentions and prompt. */
 export function serializeUserMessage(message: Message): string {
   const parts: string[] = []
+  if (message.quote) parts.push(serializeReplyQuote(message.quote))
   if (message.command) parts.push(`/${message.command}`)
   for (const skill of message.skills ?? []) parts.push(`$${skill.name} (${skill.path})`)
   for (const mention of message.mentions ?? []) parts.push(`@${mention.rel}`)
@@ -99,9 +102,6 @@ function ToolStatus({ status }: { status?: AgentItem['status'] }) {
 
 const itemControlClass =
   'h-[22px] w-[22px] pointer-events-none group-hover/item:pointer-events-auto group-focus-within/item:pointer-events-auto opacity-0 transition-opacity duration-fast group-hover/item:opacity-100 group-focus-within/item:opacity-100'
-
-const replyControlClass =
-  'h-[22px] w-[22px] pointer-events-none group-hover/reply:pointer-events-auto group-focus-within/reply:pointer-events-auto opacity-0 transition-opacity duration-fast group-hover/reply:opacity-100 group-focus-within/reply:opacity-100'
 
 const userControlClass =
   'h-[22px] w-[22px] pointer-events-none group-hover/user:pointer-events-auto group-focus-within/user:pointer-events-auto opacity-0 transition-opacity duration-fast group-hover/user:opacity-100 group-focus-within/user:opacity-100'
@@ -852,6 +852,17 @@ export const UserMessage = memo(function UserMessage({
       <div className="min-w-0">
         <div className="flex min-w-0 flex-col gap-1.5">
           <div className="pr-5 text-2xs font-medium text-muted">{t('agent.you')}</div>
+          {message.quote ? (
+            <div className="flex min-w-0 items-start gap-1.5 rounded-[var(--r-row)] border border-line-soft bg-panel-alt px-2 py-1 text-2xs text-muted">
+              <Icon name="reply" size={11} className="mt-0.5 shrink-0 text-accent" />
+              <div className="min-w-0">
+                <div className="font-medium text-fg/70">
+                  {t(message.quote.author === 'assistant' ? 'agent.reply.assistant' : 'agent.you')}
+                </div>
+                <div className="whitespace-pre-wrap break-words" style={{ display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>{message.quote.text}</div>
+              </div>
+            </div>
+          ) : null}
           {message.command || (message.skills && message.skills.length > 0) ? (
             <div className="flex flex-wrap gap-1">
               {message.command ? <CommandChip id={message.command} /> : null}
@@ -913,6 +924,11 @@ export const AssistantMessage = memo(function AssistantMessage({
     (item.permissionState === 'pending' || item.permissionState === 'submitting'))
   // One pass instead of a scan per row: a long turn carries hundreds of tool rows.
   const groups = useMemo(() => groupActivity(items), [items])
+  // A successful reply folds its completion line into the Orca-style action row. Failures, stops and
+  // live status keep the full text because it carries recovery information.
+  const hasActionRow = items.length > 0 || Boolean(message.text)
+  const footerTime = hasActionRow && !running && message.completion === 'completed' &&
+    message.completedAt !== undefined && Number.isFinite(message.completedAt)
   return (
     <div className="group/reply flex gap-2">
       {/* 22px box = one 22px reply line: the avatar centre and the first line centre coincide */}
@@ -920,15 +936,6 @@ export const AssistantMessage = memo(function AssistantMessage({
         <AgentProviderIcon provider={provider} size={13} className="text-accent" />
       </div>
       <div className="relative flex min-w-0 flex-1 flex-col gap-2 pr-5">
-        <div className="absolute right-0 top-0 z-10">
-          <CopyButton
-            getText={() => serializeAssistantMessage(message)}
-            label={t('agent.copy.assistantReply')}
-            tip={t('agent.copy.assistantReply')}
-            iconOnly
-            className={replyControlClass}
-          />
-        </div>
         {groups.map((group, index) => group.kind === 'activity' ? (
           <ActivityGroup key={group.id} chatId={chatId} providerLabel={providerLabel} root={root}
             rows={group.rows} running={running} live={running && index === groups.length - 1}
@@ -947,15 +954,26 @@ export const AssistantMessage = memo(function AssistantMessage({
             latest={latest && !running}
           />
         ) : null}
-        <AgentTurnStatus
-          completion={message.completion}
-          durationMs={message.durationMs}
-          completedAt={message.completedAt}
-          waiting={waiting}
-          running={running}
-          startedAt={startedAt}
-          lastEventAt={running ? lastEventAt : undefined}
-        />
+        {footerTime ? null : (
+          <AgentTurnStatus
+            completion={message.completion}
+            durationMs={message.durationMs}
+            completedAt={message.completedAt}
+            waiting={waiting}
+            running={running}
+            startedAt={startedAt}
+            lastEventAt={running ? lastEventAt : undefined}
+          />
+        )}
+        {hasActionRow ? (
+          <AgentReplyActions
+            chatId={chatId}
+            message={message}
+            running={running}
+            chatProvider={provider}
+            getText={() => serializeAssistantMessage(message)}
+          />
+        ) : null}
       </div>
     </div>
   )

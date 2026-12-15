@@ -597,11 +597,22 @@ export type AgentTurnRequest = {
   model: string | null
   effort: string | null
   prompt: string
+  /** One-shot conversation carried into the first turn of a fork or hand-off. */
+  context?: string | null
+  /** Quoted message this turn replies to. Rust renders the provider-facing blockquote. */
+  quote?: AgentReplyQuote | null
   mentions: AgentMention[]
   attachments?: AgentContextAttachment[]
   /** Planning turns and their question-answer follow-ups cannot modify the workspace. */
   readOnly: boolean
   permissionMode: AgentPermissionMode
+}
+
+/** A delivered message quoted by the next user turn. Text is a bounded excerpt, not a reference. */
+export type AgentReplyQuote = {
+  messageId: string
+  author: 'user' | 'assistant'
+  text: string
 }
 
 /** Provider-reported usage for one assistant turn. `null` cost means the provider omitted it. */

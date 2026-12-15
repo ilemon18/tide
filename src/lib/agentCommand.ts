@@ -1,4 +1,4 @@
-import type { AgentContextAttachment, AgentMention, AgentSkillInfo, AgentSkillSource } from './ipc'
+import type { AgentContextAttachment, AgentMention, AgentReplyQuote, AgentSkillInfo, AgentSkillSource } from './ipc'
 import { pasteReferences } from './agentPaste'
 
 export type { AgentSkillInfo, AgentSkillSource }
@@ -65,6 +65,8 @@ export type AgentDraft = {
   attachments?: AgentContextAttachment[]
   command?: AgentPromptCommandId
   skills?: AgentSkillRef[]
+  /** Reply strip above the composer; cleared when the turn is sent or cancelled. */
+  quote?: AgentReplyQuote
 }
 
 export function isAgentPromptCommandId(value: unknown): value is AgentPromptCommandId {

@@ -14,6 +14,7 @@ import {
   type AgentChatSummary,
   type AgentProviderInfo,
   type AgentQuestionOption,
+  type AgentReplyQuote,
   type AgentTurnChangeFile,
   type AgentTurnChanges,
   type AgentUsage,
@@ -41,6 +42,7 @@ import { useUi } from './ui'
 import { activeRoot, useWorkspace } from './workspace'
 import { normalizeAgentUsage, replaceTurnUsage } from '../lib/agentUsage'
 import { agentBridge } from '../lib/agentBridge'
+import { buildReplyCarryContext, clipReplyText } from '../lib/agentReplyContext'
 
 /**
  * One chat tab = one local CLI conversation.
@@ -105,6 +107,8 @@ export type AgentMessage = {
   /** Tag sent around the text, e.g. plan → <plan>…</plan> */
   command?: AgentDraft['command']
   skills?: AgentDraft['skills']
+  /** Message this user turn quoted; assistant turns never carry one. */
+  quote?: AgentReplyQuote
   items?: AgentItem[]
   /** Provider-reported usage snapshot for this assistant turn */
   usage?: AgentUsage
@@ -147,6 +151,10 @@ export type AgentChat = {
   compactPending?: boolean
   sessionAction?: 'fork' | null
   sessionId: string | null
+  /** One-shot transcript supplied to the first turn after a fork or hand-off. */
+  carryContext?: string
+  /** Provenance for a chat created from an assistant reply. */
+  forkedFrom?: { chatId: string; messageId: string }
   /**
    * Session a compact run left behind. Compacting starts a fresh session, so a failure there must
    * still leave the chat able to talk: this is restored as `sessionId` when the summary cannot be
@@ -216,6 +224,53 @@ export function chatTabId(chatId: string): string {
 
 function newChatId(): string {
   return `chat-${Date.now().toString(36)}-${Math.floor(Math.random() * 1e6).toString(36)}`
+}
+
+function titleWithSuffix(title: string, suffix: string): string {
+  const base = title.trim() || t('agent.newChat')
+  const points = Array.from(`${base}${suffix}`)
+  return points.length > AGENT_CHAT_TITLE_MAX ? `${points.slice(0, AGENT_CHAT_TITLE_MAX - 1).join('')}…` : points.join('')
+}
+
+/** Clone ids inside one chat: item keys stay unique and quoted targets follow the copied message. */
+function cloneMessageForBranch(message: AgentMessage, ids: Map<string, string>): AgentMessage {
+  const id = agentUid(message.role === 'user' ? 'u' : 'a')
+  ids.set(message.id, id)
+  const quote = message.quote
+    ? { ...message.quote, messageId: ids.get(message.quote.messageId) ?? '' }
+    : undefined
+  return {
+    ...message,
+    id,
+    quote: quote?.messageId ? quote : undefined,
+    items: message.items?.map(item => ({ ...item, id: agentUid('i'), targetChatId: undefined })),
+    // Undo baselines belong to the source worktree state and must not become actionable here.
+    changes: undefined,
+  }
+}
+
+/** Read the full stored transcript through one loaded row before branching from it. */
+async function messagesThrough(chat: AgentChat, messageId: string, hasEarlier: boolean): Promise<AgentMessage[] | null> {
+  const index = chat.messages.findIndex(message => message.id === messageId)
+  if (index < 0) return null
+  let messages = chat.messages.slice(0, index + 1)
+  let earlier = hasEarlier
+  let cursor = messages[0]?.id
+  for (let page = 0; earlier && cursor && page < 40; page += 1) {
+    const result = await api.agentChatPage(chat.id, { beforeId: cursor, limit: 100 })
+    if (result.messages.length === 0) break
+    const page = normalizeChat({ ...chat, messages: result.messages }, true)
+    if (!page?.messages.length) break
+    messages = [...page.messages, ...messages]
+    cursor = page.messages[0].id
+    earlier = result.hasEarlier
+  }
+  const seen = new Set<string>()
+  return messages.filter((message) => {
+    if (seen.has(message.id)) return false
+    seen.add(message.id)
+    return true
+  })
 }
 
 const MAX_LOG = 4_000
@@ -317,6 +372,8 @@ type AgentStore = {
   loadingChats: Record<string, boolean>
   /** Per-chat composer text: switching tabs must not throw a half-written prompt away */
   chatDrafts: Record<string, AgentDraft>
+  /** Set a reply quote on the composer and focus it; null clears the strip. */
+  setReplyTarget: (chatId: string, quote: AgentReplyQuote | null) => void
   chatFocusOrder: Record<string, number>
   markChatFocused: (chatId: string) => void
   addContext: (root: string, attachments: AgentContextAttachment[], intent?: ContextIntent) => boolean
@@ -410,6 +467,10 @@ type AgentStore = {
   setChatDraft: (chatId: string, patch: Partial<AgentDraft>) => void
   resetChat: (chatId: string, options?: { keepTitle?: boolean }) => Promise<boolean>
   newChatFrom: (chatId: string) => void
+  /** Clone the transcript through an assistant reply into a new chat in the same workspace. */
+  forkChatFrom: (chatId: string, messageId: string) => Promise<string | null>
+  /** Clone through a reply under another installed provider, with a one-shot carry context. */
+  handOffChatFrom: (chatId: string, messageId: string, provider: string) => Promise<string | null>
   flushChats: () => void
 }
 
@@ -447,7 +508,8 @@ function queueChatSave(chatId: string, chat: AgentChat): Promise<void> {
   const { messages, ...header } = chat
   // Undefined is omitted by JSON IPC; use null to clear known fields in Rust's merge store.
   const persistedHeader = { ...header, currentContext: header.currentContext ?? null,
-    sessionUsage: header.sessionUsage ?? null, sessionCost: header.sessionCost ?? null, compactSummary: header.compactSummary ?? null }
+    sessionUsage: header.sessionUsage ?? null, sessionCost: header.sessionCost ?? null, compactSummary: header.compactSummary ?? null,
+    carryContext: header.carryContext ?? null }
   const patch: AgentChatApply = { header: persistedHeader, upserts: messages, removeMessageIds: [] }
   const previous = writeQueues.get(chatId) ?? Promise.resolve()
   // A failed earlier write must not poison the chain for every later transcript
@@ -590,6 +652,15 @@ function persistLeavingChat(chatId: string, chat: AgentChat) {
 
 const TURN_CHANGE_STATUSES = new Set(['A', 'M', 'D', 'R', 'T'])
 
+function normalizeReplyQuote(raw: unknown): AgentReplyQuote | undefined {
+  if (!raw || typeof raw !== 'object') return undefined
+  const value = raw as Partial<AgentReplyQuote>
+  if (typeof value.messageId !== 'string' || !value.messageId.trim()) return undefined
+  if (value.author !== 'user' && value.author !== 'assistant') return undefined
+  if (typeof value.text !== 'string' || !value.text.trim()) return undefined
+  return { messageId: value.messageId, author: value.author, text: clipReplyText(value.text, 400) }
+}
+
 /**
  * Stored summaries come back from disk; drop malformed rows instead of letting a hand-edited
  * transcript crash the reply UI. Unknown fields are ignored, never trusted.
@@ -640,7 +711,7 @@ function normalizeChat(raw: unknown, recover = false): AgentChat | null {
         const readOnly = message.readOnly === true ? true : undefined
         const provider = typeof message.provider === 'string' && message.provider.trim() ? message.provider : undefined
         const changes = normalizeTurnChanges(message.changes)
-        message = { ...message, provider, changes, items: message.items?.map(item => recover && item.type === 'plan' && item.actionState === 'launching'
+        message = { ...message, provider, changes, quote: undefined, items: message.items?.map(item => recover && item.type === 'plan' && item.actionState === 'launching'
           ? { ...item, resolved: false, actionState: 'failed' as const } : recover && item.type === 'permission' && ['pending', 'submitting'].includes(item.permissionState ?? '') ? { ...item, permissionState: 'expired' as const } : item) }
         return usage ? { ...message, usage, readOnly } : { ...message, usage: undefined, readOnly }
       }
@@ -652,6 +723,7 @@ function normalizeChat(raw: unknown, recover = false): AgentChat | null {
         command,
         skills: skills.length > 0 ? skills : undefined,
         attachments: Array.isArray(message.attachments) ? message.attachments.filter(isContextAttachment) : undefined,
+        quote: normalizeReplyQuote(message.quote),
         readOnly: undefined,
       }
     })
@@ -678,6 +750,12 @@ function normalizeChat(raw: unknown, recover = false): AgentChat | null {
     compactPending: false,
     sessionAction: value.sessionAction === 'fork' ? 'fork' : null,
     sessionId: typeof value.sessionId === 'string' ? value.sessionId : null,
+    carryContext: typeof value.carryContext === 'string' && value.carryContext.trim()
+      ? value.carryContext : undefined,
+    forkedFrom: value.forkedFrom && typeof value.forkedFrom.chatId === 'string' &&
+      typeof value.forkedFrom.messageId === 'string'
+      ? { chatId: value.forkedFrom.chatId, messageId: value.forkedFrom.messageId }
+      : undefined,
     messages,
     // A process cannot survive a restart: show the old turn as finished, not spinning forever
     status: value.status === 'error' ? 'error' : value.status === 'cancelled' ? 'cancelled' : 'idle',
@@ -748,6 +826,17 @@ export const useAgent = create<AgentStore>((set, get) => {
     // The backend re-checks the toggle: make sure its 400ms debounced write has landed first
     useSettings.getState().flush()
     draft = snapshotAgentDraft(draft)
+    // A quote target can leave the loaded window while a queued turn waits. Keep the message text,
+    // drop the now-dangling reference, and tell the user before sending it.
+    if (draft.quote && !chat.messages.some(message => message.id === draft.quote!.messageId)) {
+      draft = { ...draft, quote: undefined }
+      const currentComposer = get().chatDrafts[chatId]
+      if (currentComposer?.quote) {
+        composerDraft = { ...currentComposer, quote: undefined }
+        set({ chatDrafts: { ...get().chatDrafts, [chatId]: composerDraft } })
+      }
+      useUi.getState().toast(t('agent.reply.quoteMissing'), 'info')
+    }
     const contextError = validateAttachments(chat.root, draft.attachments ?? [])
     if (contextError) { useUi.getState().toast(t(contextError), 'error'); return false }
     // Retain an empty draft identity so edits (including a later queued send) invalidate recovery.
@@ -766,10 +855,19 @@ export const useAgent = create<AgentStore>((set, get) => {
         attachments: draft.attachments,
         command: draft.command,
         skills: draft.skills,
+        quote: draft.quote,
       })
     }
     const planning = !compact && (draft.command === 'plan' || (readOnlyOverride !== false && chat.planning === true))
     const readOnly = planning || readOnlyOverride === true || (readOnlyOverride !== false && chat.permissionMode === 'read-only')
+    const requestPrompt = [!compact && !chat.sessionId && chat.compactSummary
+      ? `Previous conversation summary:\n${chat.compactSummary}` : '',
+      compact ? draft.text : buildAgentPrompt(planning ? { ...draft, command: 'plan' } : draft, readOnly)].filter(Boolean).join('\n\n')
+    const requestChars = Array.from(`${chat.carryContext ?? ''}${draft.quote?.text ?? ''}${requestPrompt}`).length
+    if (requestChars > budget.agentCompactChars()) {
+      useUi.getState().toast(t('error.agent.requestTooLarge'), 'error')
+      return false
+    }
     const assistantId = agentUid('a')
     const runId = agentUid('run')
     let finishLaunch!: () => void
@@ -832,10 +930,11 @@ export const useAgent = create<AgentStore>((set, get) => {
         sessionId: compact ? null : chat.sessionId,
         model: chat.model || null,
         effort: chat.effort || null,
+        context: chat.carryContext ?? null,
+        quote: draft.quote ?? null,
         // An old summary is not folded in: the request already carries the transcript tail, and
         // keeping both would spend the budget twice on the same history.
-        prompt: [!compact && !chat.sessionId && chat.compactSummary ? `Previous conversation summary:\n${chat.compactSummary}` : '',
-          compact ? draft.text : buildAgentPrompt(planning ? { ...draft, command: 'plan' } : draft, readOnly)].filter(Boolean).join('\n\n'),
+        prompt: requestPrompt,
         mentions: draft.mentions,
         attachments: draft.attachments,
         readOnly,
@@ -847,6 +946,14 @@ export const useAgent = create<AgentStore>((set, get) => {
           const accepted = { ...current, messages: current.messages.map(message => message.id === assistantId ? { ...message, launchAccepted: true } : message) }
           set({ chats: { ...get().chats, [chatId]: accepted } })
           await queueChatSave(chatId, accepted)
+        }
+      }
+      if (chat.carryContext) {
+        const current = get().chats[chatId]
+        if (current?.carryContext) {
+          const cleared = { ...current, carryContext: undefined, updatedAt: Date.now() }
+          set({ chats: { ...get().chats, [chatId]: cleared } })
+          await queueChatSave(chatId, cleared)
         }
       }
       return true
@@ -963,6 +1070,65 @@ export const useAgent = create<AgentStore>((set, get) => {
     if (!last || last.role !== 'assistant') return chat
     messages[messages.length - 1] = { ...last, usage }
     return { ...chat, messages, updatedAt: Date.now() }
+  }
+
+  /** Shared fork/hand-off path: same workspace, transcript through the reply, one-shot carry context. */
+  const branchChat = async (
+    sourceId: string,
+    messageId: string,
+    targetProvider?: string,
+  ): Promise<string | null> => {
+    const source = get().chats[sourceId]
+    if (!source || get().deletingChats[sourceId]) return null
+    if (targetProvider) {
+      const target = get().providers?.find(provider => provider.id === targetProvider)
+      if (!target?.installed || !target.supported) return null
+    }
+    const messages = await messagesThrough(source, messageId, get().pages[sourceId]?.hasEarlier ?? false)
+    if (!messages?.length) return null
+    const provider = targetProvider ?? source.provider
+    const settings = useSettings.getState()
+    const sameProvider = provider === source.provider
+    const model = sameProvider
+      ? source.model
+      : provider === settings.agentDefaultProvider ? settings.agentDefaultModel : ''
+    const effort = sameProvider
+      ? source.effort
+      : provider === settings.agentDefaultProvider ? settings.agentDefaultEffort : ''
+    const providerName = get().providers?.find(item => item.id === provider)?.name || provider
+    const title = titleWithSuffix(source.title, targetProvider
+      ? t('agent.reply.handOffTitle', { name: providerName })
+      : t('agent.reply.forkedTitle'))
+    const now = Date.now()
+    const id = newChatId()
+    const ids = new Map<string, string>()
+    const cloned = messages.map(message => cloneMessageForBranch(message, ids))
+    const created: AgentChat = {
+      v: 1,
+      id,
+      root: source.root,
+      title,
+      provider,
+      customProviderId: targetProvider ? undefined : source.customProviderId,
+      model,
+      effort,
+      permissionMode: source.permissionMode ?? settings.agentDefaultPermissionMode,
+      planning: false,
+      sessionId: null,
+      sessionAction: null,
+      carryContext: buildReplyCarryContext(messages),
+      forkedFrom: { chatId: source.id, messageId },
+      messages: cloned,
+      status: 'idle',
+      error: null,
+      createdAt: now,
+      updatedAt: now,
+    }
+    set({ chats: { ...get().chats, [id]: created } })
+    schedulePersist(id)
+    useTabs.getState().openChatInRight(id, source.root, title)
+    if (provider) void get().loadCatalog(provider)
+    return id
   }
 
   /** Patch the change summary of one message; no-op when it has none */
@@ -2046,7 +2212,7 @@ export const useAgent = create<AgentStore>((set, get) => {
             (local.id !== 'compact' || !full) &&
             (blocked || (get().queues[chatId]?.length ?? 0) > 0)) throw new Error(t('agent.local.busy'))
           if (local.id === 'new') { await get().resetChat(chatId); return }
-          get().setChatDraft(chatId, { text: '', command: undefined })
+          get().setChatDraft(chatId, { text: '', command: undefined, quote: undefined })
           if (local.id === 'model') {
             if (local.args) {
               if (/\s/.test(local.args)) throw new Error(t('agent.local.invalidArgs'))
@@ -2329,6 +2495,7 @@ export const useAgent = create<AgentStore>((set, get) => {
       const skills = [...(current.skills ?? []), ...(item.skills ?? [])].filter((skill, index, all) =>
         all.findIndex((entry) => entry.path === skill.path) === index)
       const command = current.command ?? item.command
+      const quote = current.quote ?? item.quote
       const nextQueue = queue.filter((entry) => entry.id !== id)
       const queues = { ...get().queues }
       if (nextQueue.length > 0) queues[chatId] = nextQueue
@@ -2341,6 +2508,7 @@ export const useAgent = create<AgentStore>((set, get) => {
           ...(attachments.length ? { attachments } : {}),
           ...(command ? { command } : {}),
           ...(skills.length ? { skills } : {}),
+          ...(quote ? { quote } : {}),
         } },
         focusRequests: { ...get().focusRequests, [chatId]: (get().focusRequests[chatId] ?? 0) + 1 },
       })
@@ -2916,6 +3084,15 @@ export const useAgent = create<AgentStore>((set, get) => {
       })
     },
 
+    setReplyTarget: (chatId, quote) => {
+      if (get().deletingChats[chatId]) return
+      const current: AgentDraft = get().chatDrafts[chatId] ?? { text: '', mentions: [] }
+      set({
+        chatDrafts: { ...get().chatDrafts, [chatId]: { ...current, quote: quote ?? undefined } },
+        ...(quote ? { focusRequests: { ...get().focusRequests, [chatId]: (get().focusRequests[chatId] ?? 0) + 1 } } : {}),
+      })
+    },
+
     resetChat: (chatId, options) => {
       if (get().deletingChats[chatId]) return Promise.resolve(false)
       const existing = resetLocks.get(chatId)
@@ -2988,6 +3165,8 @@ export const useAgent = create<AgentStore>((set, get) => {
         compactSummary: undefined,
         compactPending: false,
         sessionAction: null,
+        carryContext: undefined,
+        forkedFrom: undefined,
         planning: false,
         messages: [],
         status: 'idle',
@@ -3002,6 +3181,8 @@ export const useAgent = create<AgentStore>((set, get) => {
           sessionUsage: null,
           sessionCost: null,
           compactSummary: null,
+          carryContext: null,
+          forkedFrom: null,
           messages: [],
         })
         const normalized = normalizeChat({ ...page.header, messages: page.messages }) ?? reset
@@ -3045,6 +3226,10 @@ export const useAgent = create<AgentStore>((set, get) => {
       if (!chat) return
       void get().resetChat(chatId)
     },
+
+    forkChatFrom: (chatId, messageId) => branchChat(chatId, messageId),
+
+    handOffChatFrom: (chatId, messageId, provider) => branchChat(chatId, messageId, provider),
 
     flushChats: () => {
       for (const timer of timers.values()) clearTimeout(timer)

@@ -624,6 +624,8 @@ mod tests {
             context_window: None,
             effort: None,
             prompt: "hi".into(),
+            context: None,
+            quote: None,
             mentions: Vec::new(), attachments: Vec::new(),
             read_only,
             permission_mode: super::super::AgentPermissionMode::WorkspaceWrite,

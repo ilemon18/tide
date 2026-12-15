@@ -186,6 +186,12 @@ pub struct AgentTurnRequest {
     pub context_window: Option<u64>,
     pub effort: Option<String>,
     pub prompt: String,
+    /// One-shot transcript carried into the first turn of a fork or hand-off.
+    #[serde(default)]
+    pub context: Option<String>,
+    /// A delivered message quoted by this turn; rendered as a provider-facing blockquote.
+    #[serde(default)]
+    pub quote: Option<AgentReplyQuote>,
     #[serde(default)]
     pub mentions: Vec<AgentMention>,
     #[serde(default)]
@@ -195,6 +201,17 @@ pub struct AgentTurnRequest {
     pub read_only: bool,
     pub permission_mode: AgentPermissionMode,
 }
+
+#[derive(Clone, Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AgentReplyQuote {
+    pub message_id: String,
+    pub author: String,
+    pub text: String,
+}
+
+/// Mirrors `budget.agentCompactChars()` in src/lib/memoryBudget.ts.
+pub const MAX_TURN_CONTEXT_CHARS: usize = 120_000;
 
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -361,6 +378,41 @@ pub fn system_instructions(root: &Path, custom_prompt: &str) -> String {
 /// custom instructions precede the user's text there instead of travelling as a separate message.
 pub fn prompt_with_instructions(prompt: &str, root: &Path, custom_prompt: &str) -> String {
     format!("{}\n\n{prompt}", system_instructions(root, custom_prompt))
+}
+
+/// Context first, then the quoted message, then what the user typed. The cap is checked here so a
+/// hand-built IPC request cannot turn a fork into an unbounded prompt.
+pub fn compose_turn_prompt(
+    context: Option<&str>,
+    quote: Option<&AgentReplyQuote>,
+    prompt: &str,
+) -> Result<String, ()> {
+    let mut parts: Vec<String> = Vec::new();
+    if let Some(context) = context.map(str::trim).filter(|value| !value.is_empty()) {
+        parts.push(context.to_string());
+    }
+    if let Some(quote) = quote {
+        let text = quote.text.trim();
+        if !text.is_empty() {
+            let author = if quote.author.eq_ignore_ascii_case("assistant") {
+                "Assistant"
+            } else {
+                "User"
+            };
+            let body = text
+                .lines()
+                .map(|line| format!("> {line}"))
+                .collect::<Vec<_>>()
+                .join("\n");
+            parts.push(format!("{author} wrote:\n{body}"));
+        }
+    }
+    parts.push(prompt.to_string());
+    let composed = parts.join("\n\n");
+    if composed.chars().count() > MAX_TURN_CONTEXT_CHARS {
+        return Err(());
+    }
+    Ok(composed)
 }
 
 /// The user text plus an explicit list of the mentions. Relative paths are resolved by the
@@ -640,6 +692,47 @@ mod tests {
         assert!(serde_json::from_str::<AgentTurnRequest>(
             r#"{"chatId":"chat-1","runId":"run-1","root":"/tmp","provider":"codex","sessionAction":"new","prompt":"hi"}"#
         ).is_err());
+    }
+
+    #[test]
+    fn turn_prompt_orders_context_quote_and_body() {
+        let quote = AgentReplyQuote {
+            message_id: "a-1".into(),
+            author: "assistant".into(),
+            text: "first line\nsecond line".into(),
+        };
+        let prompt = compose_turn_prompt(Some("<tide_fork_context>old</tide_fork_context>"), Some(&quote), "Continue")
+            .expect("within limit");
+        assert!(prompt.starts_with("<tide_fork_context>"));
+        assert!(prompt.contains("Assistant wrote:\n> first line\n> second line"));
+        assert!(prompt.ends_with("Continue"));
+    }
+
+    #[test]
+    fn blank_turn_context_and_quote_add_no_extra_blocks() {
+        let quote = AgentReplyQuote {
+            message_id: "a-1".into(),
+            author: "assistant".into(),
+            text: "   ".into(),
+        };
+        assert_eq!(compose_turn_prompt(Some("  "), Some(&quote), "Only body"), Ok("Only body".into()));
+        assert_eq!(compose_turn_prompt(None, None, "Only body"), Ok("Only body".into()));
+    }
+
+    #[test]
+    fn turn_prompt_rejects_oversized_context() {
+        let context = "x".repeat(MAX_TURN_CONTEXT_CHARS);
+        assert!(compose_turn_prompt(Some(&context), None, "one").is_err());
+    }
+
+    #[test]
+    fn turn_request_deserializes_context_and_quote() {
+        let request: AgentTurnRequest = serde_json::from_str(
+            r#"{"chatId":"chat-1","runId":"run-1","root":"/tmp","provider":"codex","sessionAction":"new","sessionId":null,"model":null,"effort":null,"prompt":"hi","context":"carry","quote":{"messageId":"a-1","author":"assistant","text":"quoted"},"mentions":[],"permissionMode":"workspace-write"}"#,
+        )
+        .expect("request should deserialize");
+        assert_eq!(request.context.as_deref(), Some("carry"));
+        assert_eq!(request.quote.expect("quote").message_id, "a-1");
     }
 }
 

@@ -199,7 +199,13 @@ pub fn agent_send(
         return Err(AppError::c("agent.tooManyTurns"));
     }
 
-    let prompt = agent::build_prompt(&request.prompt, &request.mentions, &request.attachments);
+    let turn_prompt = agent::compose_turn_prompt(
+        request.context.as_deref(),
+        request.quote.as_ref(),
+        &request.prompt,
+    )
+    .map_err(|_| AppError::c("agent.requestTooLarge"))?;
+    let prompt = agent::build_prompt(&turn_prompt, &request.mentions, &request.attachments);
     // Codex has no system-prompt flag: the workspace boundary and custom prompt travel with it.
     let prompt = if request.provider == "codex" {
         agent::prompt_with_instructions(&prompt, &root, custom_prompt)
