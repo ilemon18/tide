@@ -1,30 +1,103 @@
 import gitLimits from './gitUiLimits.json'
 import { budget } from './memoryBudget'
-import type { GitGraphPage, GitGraphQuery, GitRefVisibility } from './ipc'
-export type GitGraphNavigation = { scope: GitGraphQuery['scope']; branch: string; returnBranch: string; remote?: boolean; remoteMode?: GitRefVisibility; ascending?: boolean; search: string; selected: string; targetSha?: string; offset: number; tags?: boolean; tagMode?: GitRefVisibility; columns?: number[]; history?: number; detailsWidth?: number; filesHeight?: number; fileMode?: 'list' | 'tree' }
+import { useSettings } from '../store/settings'
+import type { GitGraphPage, GitGraphQuery, GitGraphRef, GitRefVisibility } from './ipc'
+export type GitGraphJumpRef = Pick<GitGraphRef, 'name' | 'kind'>
+export type GitGraphNavigation = { scope: GitGraphQuery['scope']; branch: string; returnBranch: string; remote?: boolean; remoteMode?: GitRefVisibility; ascending?: boolean; search: string; selected: string; targetSha?: string; targetRef?: GitGraphJumpRef; explicitTarget?: boolean; offset: number; tags?: boolean; tagMode?: GitRefVisibility; columns?: number[]; history?: number; detailsWidth?: number; filesHeight?: number; fileMode?: 'list' | 'tree' }
 /** No commits or hunks are persisted. Only navigation for projects still open in this window. */
 export const gitGraphNavigation = new Map<string, GitGraphNavigation>()
 export function forgetGitGraph(root: string) { gitGraphNavigation.delete(root) }
 
-export type GitGraphJumpOptions = { showRemote?: boolean | 'related' | 'all'; showTags?: boolean | 'local' | 'all' }
+export type GitGraphJumpFilters = {
+  scope: GitGraphQuery['scope']
+  branch: string
+  remoteMode: GitRefVisibility
+  tagMode: GitRefVisibility
+  search: string
+}
+
+/** Candidate filters relax one constraint at a time so explicit jumps keep the user's view when possible. */
+export function gitGraphJumpFilterCandidates(current: GitGraphJumpFilters, ref?: GitGraphJumpRef) {
+  const candidates: GitGraphJumpFilters[] = []
+  const seen = new Set([JSON.stringify(current)])
+  const add = (value: GitGraphJumpFilters) => {
+    const key = JSON.stringify(value)
+    if (!seen.has(key)) {
+      seen.add(key)
+      candidates.push(value)
+    }
+  }
+  const clearSearch = { ...current, search: '' }
+  add(clearSearch)
+  let next = clearSearch
+  const relax = (patch: Partial<GitGraphJumpFilters>) => {
+    next = { ...next, ...patch }
+    add(next)
+  }
+
+  if (ref) {
+    if (ref.kind === 'tag' && next.tagMode === 'none') relax({ tagMode: 'local' })
+    if (ref.kind === 'remote-tag' && next.tagMode !== 'all') relax({ tagMode: 'all' })
+    if (ref.kind === 'remote' && next.remoteMode !== 'all') relax({ remoteMode: 'all' })
+    if (next.scope !== 'all') relax({ scope: 'all', branch: '' })
+    return candidates
+  }
+
+  if (next.scope !== 'all') relax({ scope: 'all', branch: '' })
+  if (next.remoteMode !== 'all') relax({ remoteMode: 'all' })
+  if (next.tagMode !== 'all') relax({ tagMode: 'all' })
+  return candidates
+}
+
+/** A reference is visible only when its kind is enabled and its revision scope includes the target. */
+export function gitGraphJumpReferenceAllowed(
+  filters: GitGraphJumpFilters & { currentBranch: string },
+  ref: GitGraphJumpRef,
+  targetSha: string,
+  renderedRefs: readonly Pick<GitGraphRef, 'name' | 'kind' | 'sha'>[] = [],
+) {
+  const referenceIsRenderedAtTarget = renderedRefs.some(
+    rendered => rendered.name === ref.name && rendered.kind === ref.kind && rendered.sha === targetSha,
+  )
+  switch (ref.kind) {
+    case 'local':
+      return filters.scope === 'all' || filters.scope === 'local' ||
+        (filters.scope === 'current' && filters.currentBranch === ref.name) ||
+        (filters.scope === 'branch' && filters.branch === ref.name)
+    case 'remote':
+      return filters.remoteMode === 'all' ||
+        (filters.remoteMode === 'local' && referenceIsRenderedAtTarget)
+    case 'tag':
+      return filters.tagMode !== 'none'
+    case 'remote-tag':
+      return filters.tagMode === 'all'
+  }
+}
+
+export type GitGraphJumpOptions = { ref?: GitGraphJumpRef }
 export function jumpToGitCommit(root: string, sha: string, options: GitGraphJumpOptions = {}) {
-  const previous = gitGraphNavigation.get(root);
+  const previous = gitGraphNavigation.get(root)
+  const settings = useSettings.getState()
+  const remoteMode = previous?.remoteMode ?? (previous?.remote === false ? 'none' : settings.gitGraphRemoteMode ?? (settings.gitGraphRemote === false ? 'none' : 'all'))
+  const tagMode = previous?.tagMode ?? (previous?.tags === false ? 'none' : settings.gitGraphTagMode ?? (settings.gitGraphTags === false ? 'none' : 'all'))
   gitGraphNavigation.set(root, {
     ...previous,
-    scope: 'all',
-    branch: '',
+    scope: previous?.scope ?? settings.gitGraphScope ?? 'all',
+    branch: previous?.branch ?? '',
     returnBranch: previous?.returnBranch ?? '',
-    remote: options.showRemote ? true : previous?.remote,
-    remoteMode: options.showRemote ? options.showRemote === 'related' ? 'local' : 'all' : previous?.remoteMode,
-    ascending: previous?.ascending,
-    tags: options.showTags ? true : previous?.tags,
-    tagMode: options.showTags ? options.showTags === 'local' ? 'local' : 'all' : previous?.tagMode,
-    search: '',
+    remote: remoteMode !== 'none',
+    remoteMode,
+    ascending: previous?.ascending ?? settings.gitGraphAscending ?? false,
+    tags: tagMode !== 'none',
+    tagMode,
+    search: previous?.search ?? '',
     selected: sha,
     targetSha: sha === '*' ? undefined : sha,
-    offset: 0,
+    targetRef: options.ref,
+    explicitTarget: sha !== '*',
+    offset: previous?.offset ?? 0,
   });
-  window.dispatchEvent(new CustomEvent('git:graph-jump', { detail: { root, sha, ...options } }));
+  window.dispatchEvent(new CustomEvent('git:graph-jump', { detail: { root, sha, ref: options.ref } }));
 }
 
 /** Keep one reference budget across all resident pages, prioritizing branches, then recent pages. */

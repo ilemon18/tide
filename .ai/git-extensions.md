@@ -56,16 +56,21 @@ editor. The project opens its most recently used ordinary file; diff and compari
 reference navigation uses a separate locate query and never writes a SHA into search. Remote and tag filters
 default to all and use none/local/all states. Related remotes include upstream refs of local branches; the
 branch picker includes local branches and their upstream refs. Remote tags use Tide's local cache. Filters
-persist globally; selected branch stays project-local. Hiding tags keeps tag search. Row activation in the
+persist globally; selected branch stays project-local. Hiding tags keeps tag search. Explicit commit, branch
+and tag jumps keep the current scope, ref visibility, sort and search when the target and requested ref are
+already present. If filtered out, clear search first, then relax only the needed ref visibility and revision
+scope; related-remote mode requires the exact requested remote ref at the target SHA. Jump SHAs stay in the
+locate query and never replace search text. Row activation in the
 status-bar branch picker only searches and switches: click or keyboard selection checks out and closes, with a
 confirmation for remote branches. A hover/focus button at the row's right edge opens that branch's commit in
-Git Graph (remote actions enable all remote refs) and closes the picker.
+Git Graph and closes the picker.
 `gitUiLimits.json` owns page, ref, output and badge caps.
 
 The filter bar follows GitGT: search is bounded to 120–280px, scope to 120–190px, and hovering search reveals
 its full query or placeholder. Locate sits before Back to Top; scope and Remote/Tags stay grouped at the right.
 Branch and tag jumps open Git Graph, locate the referenced commit and enable the needed ref visibility without
-putting its SHA in search.
+putting its SHA in search. An existing query is retained when the commit and reference are visible; a hidden
+reference expands only its required visibility mode, and an out-of-scope target widens the revision scope.
 
 Scroll only rerenders when the virtual range changes; cached badge layouts and priority buckets avoid repeat
 work. History loads pages in both directions and compensates the scroll position when prepending a page;

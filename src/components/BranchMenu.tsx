@@ -11,7 +11,6 @@ import { useT } from '../i18n'
 import { copyText } from '../lib/clipboard'
 import { jumpToGitCommit } from '../lib/gitGraphState'
 import { useTabs } from '../store/tabs'
-import { useSettings } from '../store/settings'
 import { GitTrackingBadges } from './GitTrackingBadges'
 
 /** Default limit per group; search always uses the complete cached branch list. */
@@ -307,8 +306,7 @@ export function BranchMenu() {
 
   const openGraph = (branch: GitBranch) => {
     if (!root || !branch.sha) return
-    if (branch.kind === 'remote') useSettings.getState().patch({ gitGraphRemote: true, gitGraphRemoteMode: 'all' })
-    jumpToGitCommit(root, branch.sha, branch.kind === 'remote' ? { showRemote: true } : undefined)
+    jumpToGitCommit(root, branch.sha, { ref: { name: branch.name, kind: branch.kind } })
     useTabs.getState().openGitGraph(root)
     close()
   }

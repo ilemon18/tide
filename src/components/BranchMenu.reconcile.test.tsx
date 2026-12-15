@@ -124,13 +124,13 @@ it('opens a local branch commit from its row graph action without checking it ou
   fireEvent.click(graphButton('feature'))
 
   expect(openGitGraph).toHaveBeenCalledWith('/repo')
-  expect(jumped).toHaveBeenCalledWith(expect.objectContaining({ detail: { root: '/repo', sha } }))
+  expect(jumped).toHaveBeenCalledWith(expect.objectContaining({ detail: { root: '/repo', sha, ref: { name: 'feature', kind: 'local' } } }))
   expect(checkoutBranch).not.toHaveBeenCalled()
   expect(uiState.closeBranchMenu).toHaveBeenCalled()
   window.removeEventListener('git:graph-jump', jumped)
 })
 
-it('enables remote refs when a remote row graph action opens Git Graph', () => {
+it('passes remote ref identity without changing graph visibility when a remote row opens Git Graph', () => {
   const sha = 'b'.repeat(40)
   gitState.branches['/repo'] = {
     current: 'main', detached: false,
@@ -142,8 +142,8 @@ it('enables remote refs when a remote row graph action opens Git Graph', () => {
   fireEvent.click(graphButton('origin/topic'))
 
   expect(openGitGraph).toHaveBeenCalledWith('/repo')
-  expect(jumped).toHaveBeenCalledWith(expect.objectContaining({ detail: { root: '/repo', sha, showRemote: true } }))
-  expect(patchSettings).toHaveBeenCalledWith({ gitGraphRemote: true, gitGraphRemoteMode: 'all' })
+  expect(jumped).toHaveBeenCalledWith(expect.objectContaining({ detail: { root: '/repo', sha, ref: { name: 'origin/topic', kind: 'remote' } } }))
+  expect(patchSettings).not.toHaveBeenCalled()
   expect(checkoutBranch).not.toHaveBeenCalled()
   expect(uiState.closeBranchMenu).toHaveBeenCalled()
   window.removeEventListener('git:graph-jump', jumped)

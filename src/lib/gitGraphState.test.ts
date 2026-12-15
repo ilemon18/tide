@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { trimGitGraphPages, prioritizeGitRefs, displayGitGraphRefs, gitGraphViewportChanged, resizeGitGraphColumn, gitGraphPaneSize } from './gitGraphState'
+import { gitGraphJumpFilterCandidates, gitGraphJumpReferenceAllowed, trimGitGraphPages, prioritizeGitRefs, displayGitGraphRefs, gitGraphViewportChanged, resizeGitGraphColumn, gitGraphPaneSize } from './gitGraphState'
 import { budget } from './memoryBudget'
 import type { GitGraphPage } from './ipc'
 const page = (offset: number, count: number, name = 'ref'): GitGraphPage => ({ offset, commits: [], refs: Array.from({ length: count }, (_, index) => ({ name: `${name}-${index}`, sha: 'a'.repeat(40), kind: 'tag' })), branch: 'main', branches: [], head: '', snapshot: '', hasMore: true, total: null })
@@ -15,6 +15,36 @@ it('bounds retained reference bytes even when individual names are large', () =>
   const kept = trimGitGraphPages([page(0, 200, 'x'.repeat(10000)), page(200, 200, 'x'.repeat(10000))])
   const size = kept.flatMap(item => item.refs).reduce((bytes, ref) => bytes + (ref.name.length + ref.sha.length) * 2 + 80, 0)
   expect(size).toBeLessThanOrEqual(budget.gitGraphOutputBytes())
+})
+
+it('relaxes jump filters one step at a time and keeps related remotes only when the exact ref is rendered', () => {
+  const filters = { scope: 'current' as const, branch: '', remoteMode: 'local' as const, tagMode: 'none' as const, search: 'needle' }
+  const remote = { name: 'origin/topic', kind: 'remote' as const }
+  const target = 'a'.repeat(40)
+  expect(gitGraphJumpFilterCandidates(filters, remote)).toEqual([
+    { ...filters, search: '' },
+    { ...filters, remoteMode: 'all', search: '' },
+    { ...filters, scope: 'all', branch: '', remoteMode: 'all', search: '' },
+  ])
+  const ref = { ...remote, sha: target }
+  const allowed = { ...filters, currentBranch: 'main' }
+  expect(gitGraphJumpReferenceAllowed(allowed, remote, target, [ref])).toBe(true)
+  expect(gitGraphJumpReferenceAllowed(allowed, remote, target, [{ ...ref, sha: 'b'.repeat(40) }])).toBe(false)
+  expect(gitGraphJumpReferenceAllowed(allowed, remote, target, [{ ...ref, name: 'origin/other' }])).toBe(false)
+})
+
+it('relaxes only the hidden reference kind before widening the commit scope', () => {
+  expect(gitGraphJumpFilterCandidates(
+    { scope: 'current', branch: '', remoteMode: 'none', tagMode: 'none', search: '' },
+    { name: 'release', kind: 'tag' },
+  )).toEqual([
+    { scope: 'current', branch: '', remoteMode: 'none', tagMode: 'local', search: '' },
+    { scope: 'all', branch: '', remoteMode: 'none', tagMode: 'local', search: '' },
+  ])
+  expect(gitGraphJumpFilterCandidates(
+    { scope: 'all', branch: '', remoteMode: 'all', tagMode: 'local', search: '' },
+    { name: 'origin/release', kind: 'remote-tag' },
+  )).toEqual([{ scope: 'all', branch: '', remoteMode: 'all', tagMode: 'all', search: '' }])
 })
 
 it('orders the current branch, local branches, remote HEAD, remote branches and tags', () => {

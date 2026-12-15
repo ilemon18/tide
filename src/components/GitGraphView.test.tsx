@@ -24,7 +24,7 @@ vi.mock('./GitPatchPreview', () => ({ GitPatchPreview: () => null }))
 vi.mock('./GitBlameView', () => ({ GitBlameView: () => null }))
 import { GitGraphView } from './GitGraphView'
 import { openGitGT } from '../lib/gitgt'
-import { gitGraphNavigation } from '../lib/gitGraphState'
+import { gitGraphNavigation, jumpToGitCommit } from '../lib/gitGraphState'
 import { graphLaneX } from '../lib/gitGraphLayout'
 beforeEach(() => {
   vi.clearAllMocks(); vi.spyOn(document, 'hasFocus').mockReturnValue(true); gitGraphNavigation.clear(); Object.assign(viewState, { sidebarVisible: true, activityView: 'explorer', activeRootId: '/repo', gitGraphScope: 'all', gitGraphAscending: false, gitGraphRemote: true, gitGraphTags: true, gitGraphRemoteMode: 'all', gitGraphTagMode: 'all' }); patch.mockImplementation((values: Partial<typeof viewState>) => { Object.assign(viewState, values) })
@@ -710,36 +710,123 @@ it('persists graph order, remote visibility and all/current scope as shared sett
   expect(patch).toHaveBeenCalledWith({ gitGraphScope: 'current' })
 })
 
-it('jumps to a remote branch with remotes visible and keeps tags and order unchanged', async () => {
+it('keeps the active scope, search and related-remote filter when a branch reference is already visible', async () => {
   const sha = 'c'.repeat(40)
+  const commit = { sha, parents: [], subject: 'Target commit', author: 'User', email: '', time: 1 }
+  const ref = { name: 'origin/main', kind: 'remote' as const, sha }
+  gitGraphNavigation.set('/repo', {
+    scope: 'current', branch: '', returnBranch: 'main', remote: true, remoteMode: 'local', ascending: true,
+    tags: false, tagMode: 'none', search: 'Target', selected: '', offset: 0,
+  })
+  viewState.gitGraphScope = 'current'
+  viewState.gitGraphAscending = true
+  viewState.gitGraphRemote = true
+  viewState.gitGraphRemoteMode = 'local'
+  viewState.gitGraphTags = false
+  viewState.gitGraphTagMode = 'none'
+  api.gitGraphPage.mockResolvedValue({
+    commits: [commit], refs: [ref], branches: ['main'], branch: 'main', head: sha,
+    snapshot: 'snapshot', offset: 0, hasMore: false, total: 1,
+  })
   render(<GitGraphView root="/repo" />)
-  await waitFor(() => expect(api.gitGraphPage).toHaveBeenCalled())
-  fireEvent.click(screen.getByRole('checkbox', { name: 'git.graph.tags' }))
-  fireEvent.click(screen.getByRole('checkbox', { name: 'git.graph.remote' }))
-  fireEvent.click(screen.getByRole('button', { name: 'git.graph.newest' }))
-  fireEvent.click(screen.getByRole('button', { name: 'git.graph.graph' }))
-  fireEvent.click(await screen.findByRole('button', { name: 'git.graph.current' }))
+  await screen.findByText('Target commit')
 
-  window.dispatchEvent(new CustomEvent('git:graph-jump', { detail: { root: '/repo', sha, showRemote: true } }))
-  await waitFor(() => expect(api.gitGraphPage.mock.calls.at(-1)?.[2]).toMatchObject({ scope: 'all', remote: true, ascending: true, search: '' }))
-  expect(screen.getByRole('checkbox', { name: 'git.graph.tags' }).getAttribute('aria-checked')).toBe('false')
-  expect(patch).not.toHaveBeenCalledWith({ gitGraphTags: true })
+  jumpToGitCommit('/repo', sha, { ref: { name: ref.name, kind: ref.kind } })
+
+  await waitFor(() => expect(api.gitGraphPage.mock.calls.at(-1)?.[2]).toMatchObject({
+    scope: 'current', remote: true, relatedRemotes: true, tags: false, ascending: true, search: 'Target', locate: sha,
+  }))
+  expect((screen.getByRole('textbox', { name: 'git.graph.search' }) as HTMLInputElement).value).toBe('Target')
+  expect(gitGraphNavigation.get('/repo')).toMatchObject({ scope: 'current', remoteMode: 'local', tagMode: 'none' })
+  expect(patch).not.toHaveBeenCalledWith({ gitGraphRemote: true, gitGraphRemoteMode: 'all' })
 })
 
-it('jumps to a tag with tags visible and leaves the SHA out of search', async () => {
+it('widens only remote visibility when the related filter does not render the requested remote ref', async () => {
   const sha = 'd'.repeat(40)
+  const commit = { sha, parents: [], subject: 'Target commit', author: 'User', email: '', time: 1 }
+  const exactRef = { name: 'origin/topic', kind: 'remote' as const, sha }
+  gitGraphNavigation.set('/repo', {
+    scope: 'all', branch: '', returnBranch: 'main', remote: true, remoteMode: 'local', ascending: true,
+    tags: false, tagMode: 'none', search: 'No match', selected: '', offset: 0,
+  })
+  viewState.gitGraphAscending = true
+  viewState.gitGraphRemote = true
+  viewState.gitGraphRemoteMode = 'local'
+  viewState.gitGraphTags = false
+  viewState.gitGraphTagMode = 'none'
+  api.gitGraphPage.mockImplementation(async (_root, _id, query) => ({
+    commits: query.search ? [] : [commit],
+    refs: query.search ? [] : [query.relatedRemotes ? { ...exactRef, name: 'origin/other' } : exactRef],
+    branches: ['main'], branch: 'main', head: sha, snapshot: 'snapshot', offset: 0, hasMore: false, total: 1,
+  }))
   render(<GitGraphView root="/repo" />)
-  await waitFor(() => expect(api.gitGraphPage).toHaveBeenCalled())
-  fireEvent.click(screen.getByRole('checkbox', { name: 'git.graph.remote' }))
-  fireEvent.click(screen.getByRole('button', { name: 'git.graph.newest' }))
-  fireEvent.click(screen.getByRole('button', { name: 'git.graph.graph' }))
-  fireEvent.click(await screen.findByRole('button', { name: 'git.graph.current' }))
-  fireEvent.click(screen.getByRole('checkbox', { name: 'git.graph.tags' }))
+  await waitFor(() => expect(api.gitGraphPage).toHaveBeenCalledTimes(1))
 
-  window.dispatchEvent(new CustomEvent('git:graph-jump', { detail: { root: '/repo', sha, showTags: true } }))
-  await waitFor(() => expect(api.gitGraphPage.mock.calls.at(-1)?.[2]).toMatchObject({ scope: 'all', remote: false, tags: true, ascending: true, search: '' }))
-  expect(screen.getByRole('checkbox', { name: 'git.graph.tags' }).getAttribute('aria-checked')).toBe('true')
-  expect(patch).not.toHaveBeenCalledWith({ gitGraphRemote: true })
+  jumpToGitCommit('/repo', sha, { ref: { name: exactRef.name, kind: exactRef.kind } })
+
+  await waitFor(() => expect(api.gitGraphPage.mock.calls.at(-1)?.[2]).toMatchObject({
+    scope: 'all', remote: true, relatedRemotes: false, tags: false, ascending: true, search: '', locate: sha,
+  }))
+  expect(api.gitGraphPage.mock.calls.length).toBe(4)
+  expect(patch).toHaveBeenCalledWith({ gitGraphRemote: true, gitGraphRemoteMode: 'all' })
+})
+
+it('enables local tags without widening the current-branch scope for a hidden tag jump', async () => {
+  const sha = 'e'.repeat(40)
+  const commit = { sha, parents: [], subject: 'Tagged HEAD', author: 'User', email: '', time: 1 }
+  const tag = { name: 'release', kind: 'tag' as const, sha }
+  gitGraphNavigation.set('/repo', {
+    scope: 'current', branch: '', returnBranch: 'main', remote: false, remoteMode: 'none', ascending: false,
+    tags: false, tagMode: 'none', search: '', selected: '', offset: 0,
+  })
+  viewState.gitGraphScope = 'current'
+  viewState.gitGraphRemote = false
+  viewState.gitGraphRemoteMode = 'none'
+  viewState.gitGraphTags = false
+  viewState.gitGraphTagMode = 'none'
+  api.gitGraphPage.mockImplementation(async (_root, _id, query) => ({
+    commits: [commit], refs: query.tags ? [tag] : [], branches: ['main'], branch: 'main', head: sha,
+    snapshot: 'snapshot', offset: 0, hasMore: false, total: 1,
+  }))
+  render(<GitGraphView root="/repo" />)
+
+  jumpToGitCommit('/repo', sha, { ref: { name: tag.name, kind: tag.kind } })
+
+  await waitFor(() => expect(api.gitGraphPage.mock.calls.at(-1)?.[2]).toMatchObject({
+    scope: 'current', remote: false, tags: true, remoteTags: false, ascending: false, search: '', locate: sha,
+  }))
+  expect(patch).toHaveBeenCalledWith({ gitGraphTags: true, gitGraphTagMode: 'local' })
+})
+
+it('widens the scope for a branch jump outside the current branch while preserving sort and ref filters', async () => {
+  const current = 'f'.repeat(40), target = 'a'.repeat(40)
+  const currentCommit = { sha: current, parents: [], subject: 'Current HEAD', author: 'User', email: '', time: 2 }
+  const targetCommit = { sha: target, parents: [], subject: 'Other branch target', author: 'User', email: '', time: 1 }
+  const ref = { name: 'feature', kind: 'local' as const, sha: target }
+  gitGraphNavigation.set('/repo', {
+    scope: 'current', branch: '', returnBranch: 'main', remote: false, remoteMode: 'none', ascending: true,
+    tags: false, tagMode: 'none', search: '', selected: '', offset: 0,
+  })
+  viewState.gitGraphScope = 'current'
+  viewState.gitGraphAscending = true
+  viewState.gitGraphRemote = false
+  viewState.gitGraphRemoteMode = 'none'
+  viewState.gitGraphTags = false
+  viewState.gitGraphTagMode = 'none'
+  api.gitGraphPage.mockImplementation(async (_root, _id, query) => ({
+    commits: query.scope === 'all' ? [targetCommit] : [currentCommit], refs: query.scope === 'all' ? [ref] : [],
+    branches: ['main', 'feature'], branch: 'main', head: current, snapshot: 'snapshot', offset: 0, hasMore: false, total: 1,
+  }))
+  render(<GitGraphView root="/repo" />)
+  await screen.findByText('Current HEAD')
+
+  jumpToGitCommit('/repo', target, { ref: { name: ref.name, kind: ref.kind } })
+
+  await waitFor(() => expect(api.gitGraphPage.mock.calls.at(-1)?.[2]).toMatchObject({
+    scope: 'all', remote: false, tags: false, ascending: true, search: '', locate: target, includeLocateTarget: true,
+  }))
+  await screen.findByText('Other branch target')
+  expect(gitGraphNavigation.get('/repo')).toMatchObject({ scope: 'all', ascending: true, remoteMode: 'none', tagMode: 'none' })
 })
 
 it('keeps the HEAD location when the remote visibility filter reloads the graph', async () => {

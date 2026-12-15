@@ -46,14 +46,14 @@ it('browses annotated tags, copies names and keeps deletion behind confirmation'
   expect(api.gitDeleteTags).not.toHaveBeenCalled()
 })
 
-it('single-clicks a tag to its commit, enables tag refs, and leaves the dialog open', async () => {
+it('single-clicks a tag to its commit with ref identity and leaves the dialog open', async () => {
   const onClose = vi.fn(), jumped = vi.fn()
   window.addEventListener('git:graph-jump', jumped)
   render(<GitTagsDialog root="/repo" head={sha} browse onClose={onClose} onChanged={vi.fn()} />)
   fireEvent.click(await screen.findByRole('button', { name: 'v1' }))
 
-  await waitFor(() => expect(jumped).toHaveBeenCalledWith(expect.objectContaining({ detail: { root: '/repo', sha, showTags: true } })))
-  expect(patchSettings).toHaveBeenCalledWith({ gitGraphTags: true })
+  await waitFor(() => expect(jumped).toHaveBeenCalledWith(expect.objectContaining({ detail: { root: '/repo', sha, ref: { name: 'v1', kind: 'tag' } } })))
+  expect(patchSettings).not.toHaveBeenCalled()
   expect(openGitGraph).toHaveBeenCalledWith('/repo')
   expect(onClose).not.toHaveBeenCalled()
   window.removeEventListener('git:graph-jump', jumped)

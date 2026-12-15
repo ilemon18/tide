@@ -25,7 +25,6 @@ import {
 import { GitCommitPicker } from './GitCommitPicker'
 import { GitTagSyncDialog } from './GitTagSyncDialog'
 import { jumpToGitCommit } from '../lib/gitGraphState'
-import { useSettings } from '../store/settings'
 import { useTabs } from '../store/tabs'
 
 export function GitTagsDialog({ root, head, initialTarget, browse = false, onClose, onChanged }: { root: string; head: string; initialTarget?: string; browse?: boolean; onClose: () => void; onChanged: () => void }) {
@@ -58,8 +57,7 @@ export function GitTagsDialog({ root, head, initialTarget, browse = false, onClo
   const locateTag = (tag: GitTag) => {
     const sha = tag.commit || tag.sha
     if (!sha) return
-    useSettings.getState().patch({ gitGraphTags: true })
-    jumpToGitCommit(root, sha, { showTags: true })
+    jumpToGitCommit(root, sha, { ref: { name: tag.name, kind: 'tag' } })
     useTabs.getState().openGitGraph(root)
   }
   const clickTag = (tag: GitTag, detail: number) => {
