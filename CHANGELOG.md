@@ -2,9 +2,24 @@
 
 Generated from release tags and commit ranges. Missing version tags are not invented.
 
+## v0.0.46 — 2026-12-15
+
+- Preserve the cached transcript when an earlier chat page is unavailable during fork or hand-off.
+- Fork 或移交时，如果更早的对话页不可用，仍保留当前已缓存的对话内容。
+- Keep Git Graph scope and ref filters during visible branch/tag jumps, relaxing only filters that hide the target.
+- Git Graph 分支/tag 跳转会保留当前筛选；只有目标被筛掉时才逐步放宽对应条件。
+- Align Git Graph selection anchors, pending jumps and filtered tip fallback with GitGT across both date orders.
+- 从 diff 打开工作区文件时定位当前可见代码行，不再固定跳回首处改动。
+
+- fix(git): preserve graph navigation across history changes (e16ee2a)
+- fix(git): align graph navigation with GitGT (26a2716)
+- fix(diff): open worktree file at visible diff line (d3934ab)
+- feat(agent): add reply, fork and hand-off actions to replies (04b81e3)
+- fix(git): preserve graph filters during ref jumps (5f3c94e)
+- fix(agent): tolerate unavailable history pages when branching (fd047b3)
+
 ## v0.0.45 — 2026-12-15
 
-- Agent 回复底部新增复制、引用回复、从该回复分叉和转交给其他 agent；分叉/转交只携带截至该回复的可见对话，并在首次发送后清除一次性上下文。
 - Hide the reserved HEAD lane until a real branch path reaches it, removing the extra leading segment when newer branch tips converge on HEAD.
 - 修复 Agent 选项卡片的自定义回答输入框在中文输入法选字时按 Enter 误提交的问题；组合确认 Enter 不再发送，下一次独立 Enter 才提交。
 - 历史会话操作菜单新增 Fork：可直接从已保存会话创建原生会话分支并打开，无需先恢复原会话。
