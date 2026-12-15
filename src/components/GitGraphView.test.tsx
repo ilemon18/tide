@@ -818,7 +818,7 @@ it('widens the scope for a branch jump outside the current branch while preservi
     branches: ['main', 'feature'], branch: 'main', head: current, snapshot: 'snapshot', offset: 0, hasMore: false, total: 1,
   }))
   render(<GitGraphView root="/repo" />)
-  await screen.findByText('Current HEAD')
+  await screen.findAllByText('Current HEAD')
 
   jumpToGitCommit('/repo', target, { ref: { name: ref.name, kind: ref.kind } })
 

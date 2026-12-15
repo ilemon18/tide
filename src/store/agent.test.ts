@@ -8,7 +8,8 @@ vi.mock('../lib/ipc', () => ({ api: { agentChatOpen: vi.fn(), agentChatApply: vi
     const coded = error as { params?: { message?: string } } | null
     return coded?.params?.message ?? String(error)
   } }))
-vi.mock('../i18n', () => ({ t: (key: string) => key }))
+vi.mock('../i18n', () => ({ t: (key: string, params?: Record<string, string | number>) =>
+  params?.name ? `${key}:${params.name}` : key }))
 const { settings, patchSettings } = vi.hoisted(() => {
   const settings = { agentEnabled: true, agentHistoryEnabled: true, agentDefaultProvider: '', agentDefaultModel: '', agentDefaultEffort: '',
     agentDefaultPermissionMode: 'workspace-write' as AgentPermissionMode, flush: vi.fn() }
@@ -2292,6 +2293,19 @@ describe('reply actions', () => {
     expect(branch.title.endsWith('agent.reply.forkedTitle')).toBe(true)
     expect(JSON.stringify(useAgent.getState().chats['chat-test'])).toBe(before)
     expect(openChatInRight).toHaveBeenCalledWith(id, source.root, branch.title)
+  })
+
+  it('uses the cached transcript through the selected reply when an earlier page is unavailable', async () => {
+    const source = replyChat()
+    useAgent.setState({ chats: { 'chat-test': source }, pages: { 'chat-test': { ...page(), hasEarlier: true } } })
+    vi.mocked(api.agentChatPage).mockResolvedValueOnce(null)
+
+    const id = await useAgent.getState().forkChatFrom('chat-test', 'a2')
+
+    expect(api.agentChatPage).toHaveBeenCalledWith('chat-test', { beforeId: 'u1', limit: 100 })
+    expect(id).toBeTruthy()
+    expect(useAgent.getState().chats[id!].messages.map(message => message.text ?? message.items?.[0]?.text))
+      .toEqual(['Do it', 'Implemented and tested', 'One more thing', 'Done too'])
   })
 
   it('hands off under the target provider default and keeps the semantic permission mode', async () => {

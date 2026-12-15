@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { expect, it } from 'vitest'
 import { gitGraphJumpFilterCandidates, gitGraphJumpReferenceAllowed, trimGitGraphPages, prioritizeGitRefs, displayGitGraphRefs, gitGraphViewportChanged, resizeGitGraphColumn, gitGraphPaneSize } from './gitGraphState'
 import { budget } from './memoryBudget'

@@ -60,7 +60,7 @@ vi.mock('./watcher', () => ({
 }))
 vi.mock('./blame', () => ({ useBlame: { getState: () => ({ clear: vi.fn() }) } }))
 vi.mock('./fileIndex', () => ({ useFileIndex: { getState: () => ({ invalidate: vi.fn() }) } }))
-vi.mock('../i18n', () => ({ t: (key: string) => key }))
+vi.mock('../i18n', () => ({ DEFAULT_LOCALE: 'en', DEFAULT_GIT_LOCALE: 'en', t: (key: string) => key }))
 
 import { useGit, commitIdentity, DEFAULT_GIT_PREFERENCES } from './git'
 

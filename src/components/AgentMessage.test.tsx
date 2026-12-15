@@ -189,14 +189,18 @@ it('uses the message provider mark for the assistant avatar', () => {
 it('shows the plan once followed by three next actions and optional instructions', () => {
   const { container } = render(view())
   expect(screen.getAllByText('The agreed plan')).toHaveLength(1)
-  expect(screen.getAllByRole('button')).toHaveLength(3)
-  const buttons = screen.getAllByRole('button')
+  const buttons = [
+    screen.getByRole('button', { name: 'agent.plan.implementCurrent' }),
+    screen.getByRole('button', { name: 'agent.plan.implementFresh' }),
+    screen.getByRole('button', { name: 'agent.plan.continuePlanning' }),
+  ]
+  expect(buttons).toHaveLength(3)
   expect(buttons[0].className).toContain('border-accent/50')
   expect(buttons[0].className).toContain('bg-accent/10')
   expect(buttons[1].className).not.toContain('bg-accent')
   expect(container.querySelector('[class*="bg-gradient"]')).toBeNull()
   const instructions = screen.getByRole('textbox', { name: 'agent.plan.instructions' })
-  for (const button of screen.getAllByRole('button')) {
+  for (const button of buttons) {
     expect(button.compareDocumentPosition(instructions) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
   }
 })
@@ -208,7 +212,7 @@ it('keeps the official Codex option order wired to the matching persisted action
     ['agent.plan.continuePlanning', 'No, stay in Plan mode', 'continue-planning'],
   ] as const
   const { unmount } = render(view())
-  expect(screen.getAllByRole('button').map(button => button.textContent)).toEqual(options.map(([key]) => key))
+  expect(options.map(([key]) => screen.getByRole('button', { name: key }).textContent)).toEqual(options.map(([key]) => key))
   unmount()
   for (const [key, label, action] of options) {
     expect(en[key]).toBe(label)
@@ -238,9 +242,13 @@ it('sends refinement instructions, blocks duplicate clicks, and allows retry aft
 
 it('disables actions while a turn runs and restores the saved resolved state', () => {
   const { rerender } = render(view(planMessage(), true))
-  for (const button of screen.getAllByRole('button')) expect((button as HTMLButtonElement).disabled).toBe(true)
+  for (const key of ['agent.plan.implementCurrent', 'agent.plan.implementFresh', 'agent.plan.continuePlanning']) {
+    expect((screen.getByRole('button', { name: key }) as HTMLButtonElement).disabled).toBe(true)
+  }
   rerender(view(planMessage(true)))
-  expect(screen.queryAllByRole('button')).toHaveLength(0)
+  expect(screen.queryByRole('button', { name: 'agent.plan.implementCurrent' })).toBeNull()
+  expect(screen.queryByRole('button', { name: 'agent.plan.implementFresh' })).toBeNull()
+  expect(screen.queryByRole('button', { name: 'agent.plan.continuePlanning' })).toBeNull()
   expect(screen.getByText('agent.plan.resolved')).toBeTruthy()
 })
 

@@ -117,8 +117,9 @@ the catalog; failed probes keep the saved model. Input: [agent-composer.md](./ag
 - A finished reply ends in Copy / Reply / Fork / Hand off plus its local completion time. Reply quotes an
   excerpt into the composer. Fork and hand-off clone the stored transcript only through that reply, open an
   idle chat beside the source, and carry the visible user/assistant text as a one-shot bounded context on the
-  first send. Hand-off switches provider and drops the source endpoint/session; both preserve the semantic
-  permission mode. Running, stopped and failed replies expose no branch actions.
+  first send. Earlier pages are loaded when available; a null or empty page response stops paging and keeps the
+  cached transcript through the selected reply. Hand-off switches provider and drops the source endpoint/session;
+  both preserve the semantic permission mode. Running, stopped and failed replies expose no branch actions.
 - History reads deduplicate while active; deletion invalidates in-flight reads before a silent refresh so a
   delayed summary response cannot restore a removed chat.
 - `ChatPaneHost` mounts only the active enabled chat; inactive panes release while the store keeps messages,

@@ -258,7 +258,7 @@ async function messagesThrough(chat: AgentChat, messageId: string, hasEarlier: b
   let cursor = messages[0]?.id
   for (let page = 0; earlier && cursor && page < 40; page += 1) {
     const result = await api.agentChatPage(chat.id, { beforeId: cursor, limit: 100 })
-    if (result.messages.length === 0) break
+    if (!result || result.messages.length === 0) break
     const page = normalizeChat({ ...chat, messages: result.messages }, true)
     if (!page?.messages.length) break
     messages = [...page.messages, ...messages]
