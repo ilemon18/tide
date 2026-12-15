@@ -5,6 +5,7 @@ export type GraphEdge = {
   to: number
   colorLane: number
   dashed: boolean
+  working?: boolean
   fromNode?: boolean
   toNode?: boolean
 }
@@ -14,6 +15,7 @@ export type GraphLayoutRow = {
   lane: number
   colorLane: number
   incoming: boolean
+  incomingWorking?: boolean
   incomingEdges: GraphEdge[]
   edges: GraphEdge[]
   width: number
@@ -151,7 +153,7 @@ export function graphRowPathsByRow(rows: GraphLayoutRow[], ascending: boolean, r
         d: graphTransitionPath(edge.from, edge.to, startY, endY),
         minY: Math.min(startY, endY),
         maxY: Math.max(startY, endY),
-        working: false,
+        working: edge.working ?? false,
         startLane: edge.from,
         endLane: edge.to,
         startY,
@@ -167,7 +169,7 @@ export function graphRowPathsByRow(rows: GraphLayoutRow[], ascending: boolean, r
         d: graphTransitionPath(row.lane, row.lane, entryY, centerY),
         minY: Math.min(entryY, centerY),
         maxY: Math.max(entryY, centerY),
-        working: false,
+        working: row.incomingWorking ?? false,
         startLane: row.lane,
         endLane: row.lane,
         startY: entryY,
@@ -208,9 +210,15 @@ export function graphVisiblePaths(
   const visibleTop = visibleStart * rowHeight
   const visibleBottom = visibleEnd * rowHeight
   const paths = pathsByRow.slice(firstRow, afterLastRow).flat().filter(path => path.maxY >= visibleTop && path.minY <= visibleBottom)
-  if (!includeWorkingConnector || firstRow === 0 || !pathsByRow[0]) return paths
-  for (const path of pathsByRow[0]) if (path.working && path.maxY >= visibleTop && path.minY <= visibleBottom) paths.push(path)
-  return paths
+  if (includeWorkingConnector && firstRow !== 0 && pathsByRow[0]) {
+    for (const path of pathsByRow[0]) if (path.working && path.maxY >= visibleTop && path.minY <= visibleBottom) paths.push(path)
+  }
+  // Keep the working-tree route as a muted underlay; colored commit paths
+  // should stay visible where they share the same lane geometry.
+  const workingPaths: GraphLinePath[] = []
+  const graphPaths: GraphLinePath[] = []
+  for (const path of paths) (path.working ? workingPaths : graphPaths).push(path)
+  return [...workingPaths, ...graphPaths]
 }
 
 /**
@@ -237,17 +245,29 @@ export function layoutGitGraphWithState(
     ? { sha: baseline, colorLane: 0 }
     : undefined
   if (reservedBaselineLane) lanes = [reservedBaselineLane]
-  let reservedBaselineConnected = false
+  const connectedWorkingBaseline = Boolean(
+    reservedBaselineLane &&
+    workingCommit?.parents[0] === baseline &&
+    !ascending &&
+    !filtered &&
+    !continuation,
+  )
+  let reservedBaselineConnected = connectedWorkingBaseline
   const output: GraphLayoutRow[] = []
+  const workingParentSha = workingCommit?.parents[0]
 
   for (const commit of ordered) {
     const before = [...lanes]
     const incomingLanes = before.flatMap((path, lane) => path?.sha === commit.sha ? [lane] : [])
     const openLane = before.indexOf(null)
     const lane = incomingLanes[0] ?? (openLane === -1 ? before.length : openLane)
+    const workingTrackLane = workingParentSha
+      ? before.findIndex(path => path?.sha === workingParentSha)
+      : -1
     const colorLane = before[lane]?.colorLane ?? nextGraphColorLane(before)
     const hasEarlierTrack = output.length > 0 || initialLanes.some(Boolean)
     const startsAtWorkingTree = workingCommit?.parents[0] === commit.sha
+    const incomingWorking = connectedWorkingBaseline && startsAtWorkingTree && lane === workingTrackLane
     const dormantBaselineNode = Boolean(
       reservedBaselineLane &&
       !reservedBaselineConnected &&
@@ -300,12 +320,18 @@ export function layoutGitGraphWithState(
     )
     const edges = before.flatMap((path, from): GraphEdge[] => {
       if (!path || consumedLanes.has(from) || next[from] !== path) return []
-      // The selected HEAD lane is only a reservation until a visible parent edge
-      // reaches it. Drawing that reservation early creates a false segment above
-      // the HEAD node when newer refs converge there.
+      // The selected HEAD lane is only a reservation until a visible parent edge or
+      // a connected working-tree path reaches it. Drawing it earlier creates a false
+      // segment above HEAD when no visible path connects to the checked-out commit.
       if (path === reservedBaselineLane && !reservedBaselineConnected) return []
       const to = laneMap.get(from)
-      return to === undefined ? [] : [{ from, to, colorLane: path.colorLane, dashed: false }]
+      return to === undefined ? [] : [{
+        from,
+        to,
+        colorLane: path.colorLane,
+        dashed: false,
+        ...(connectedWorkingBaseline && from === workingTrackLane ? { working: true } : {}),
+      }]
     })
     edges.push(...parentEdges)
 
@@ -314,6 +340,7 @@ export function layoutGitGraphWithState(
       lane,
       colorLane,
       incoming,
+      ...(incomingWorking ? { incomingWorking: true } : {}),
       incomingEdges,
       edges,
       width: Math.max(activeLaneCount(before), compacted.length, lane + 1, 1),

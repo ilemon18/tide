@@ -115,6 +115,27 @@ it('keeps the previous page visible with a loading state while graph filters rel
   await waitFor(() => expect(screen.getAllByRole('row').some(row => row.textContent?.includes('Before'))).toBe(false))
 })
 
+it('locates the selected SHA while a text filter changes', async () => {
+  const sha = 'a'.repeat(40), parent = 'b'.repeat(40)
+  const page = {
+    commits: [{ sha, parents: [parent], subject: 'Selected commit', author: 'User', email: '', time: 1 }],
+    refs: [], branches: ['main'], branch: 'main', head: sha, snapshot: 'snapshot', offset: 0, hasMore: false, total: 1,
+  }
+  api.gitGraphPage.mockResolvedValueOnce(page)
+  const { container } = render(<GitGraphView root="/repo" />)
+  await screen.findAllByText('Selected commit')
+
+  let finish!: (value: unknown) => void
+  api.gitGraphPage.mockImplementationOnce(() => new Promise(resolve => { finish = resolve }))
+  fireEvent.change(screen.getByRole('textbox', { name: 'git.graph.search' }), { target: { value: 'Selected' } })
+  await waitFor(() => expect(api.gitGraphPage).toHaveBeenCalledTimes(2))
+  await waitFor(() => expect(api.gitGraphPage.mock.calls.at(-1)?.[2]).toMatchObject({ search: 'Selected', locate: sha }))
+  expect(container.querySelector(`[data-git-graph-path="edge:${sha}:0"]`)?.getAttribute('stroke-dasharray')).toBeNull()
+
+  finish(page)
+  await waitFor(() => expect(container.querySelector(`[data-git-graph-path="edge:${sha}:0"]`)?.getAttribute('stroke-dasharray')).toBe('3 2'))
+})
+
 
 it('refreshes the working diff tree when status changes', async () => {
   const status = (path: string) => ({
@@ -161,6 +182,100 @@ it('sorts history from the Date column heading', async () => {
   expect(screen.getByRole('button', { name: 'git.graph.oldest' })).toBeTruthy()
 })
 
+it('keeps the resident graph direction until the sorted page arrives', async () => {
+  const head = 'b'.repeat(40), base = 'a'.repeat(40)
+  const newestPage = {
+    commits: [
+      { sha: head, parents: [base], subject: 'Current HEAD', author: 'User', email: '', time: 2 },
+      { sha: base, parents: [], subject: 'Base', author: 'User', email: '', time: 1 },
+    ],
+    refs: [], branches: ['main'], branch: 'main', head, baseline: head,
+    snapshot: 'snapshot', offset: 0, hasMore: false, total: 2,
+  }
+  api.gitGraphPage.mockResolvedValueOnce(newestPage)
+  const { container } = render(<GitGraphView root="/repo" />)
+  await screen.findAllByText('Current HEAD')
+  const headPath = () => container.querySelector<SVGPathElement>(`[data-git-graph-path="edge:${head}:0"]`)
+  const newestPath = headPath()?.getAttribute('d')
+
+  let finish!: (value: unknown) => void
+  api.gitGraphPage.mockImplementationOnce(() => new Promise(resolve => { finish = resolve }))
+  fireEvent.click(screen.getByRole('button', { name: 'git.graph.newest' }))
+  await waitFor(() => expect(api.gitGraphPage).toHaveBeenCalledTimes(2))
+  expect(headPath()?.getAttribute('d')).toBe(newestPath)
+
+  finish({ ...newestPage, commits: [...newestPage.commits].reverse() })
+  await waitFor(() => expect(headPath()?.getAttribute('d')).not.toBe(newestPath))
+})
+
+it('keeps the selected commit anchored when the Date order changes', async () => {
+  const selected = 'a'.repeat(40), older = 'b'.repeat(40)
+  api.gitGraphPage.mockResolvedValue({
+    commits: [
+      { sha: selected, parents: [older], subject: 'Selected commit', author: 'User', email: '', time: 2 },
+      { sha: older, parents: [], subject: 'Older commit', author: 'User', email: '', time: 1 },
+    ],
+    refs: [], branches: ['main'], branch: 'main', head: selected, snapshot: 'snapshot', offset: 0, hasMore: false, total: 2,
+  })
+  render(<GitGraphView root="/repo" />)
+  await screen.findAllByText('Selected commit')
+
+  fireEvent.click(screen.getAllByRole('row').find(row => row.textContent?.includes('Selected commit'))!)
+  fireEvent.click(screen.getByRole('button', { name: 'git.graph.newest' }))
+  await waitFor(() => expect(api.gitGraphPage.mock.calls.at(-1)?.[2]).toMatchObject({ ascending: true, locate: selected }))
+})
+
+it('opens a fresh oldest-first history at the current HEAD', async () => {
+  const head = 'b'.repeat(40), oldest = 'a'.repeat(40)
+  viewState.gitGraphAscending = true
+  const oldestPage = {
+    commits: [{ sha: oldest, parents: [], subject: 'Oldest commit', author: 'User', email: '', time: 1 }],
+    refs: [], branches: ['main'], branch: 'main', head, baseline: head,
+    snapshot: 'snapshot', offset: 0, hasMore: true, total: 2,
+  }
+  const locatedPage = {
+    ...oldestPage,
+    commits: [
+      { sha: oldest, parents: [], subject: 'Oldest commit', author: 'User', email: '', time: 1 },
+      { sha: head, parents: [oldest], subject: 'Current HEAD', author: 'User', email: '', time: 2 },
+    ],
+    hasMore: false,
+  }
+  api.gitGraphPage.mockResolvedValueOnce(oldestPage).mockResolvedValueOnce(locatedPage)
+  render(<GitGraphView root="/repo" />)
+
+  await screen.findAllByText('Current HEAD')
+  await waitFor(() => expect(api.gitGraphPage).toHaveBeenCalledTimes(2))
+  expect(api.gitGraphPage.mock.calls[1][2]).toMatchObject({ ascending: true, offset: 0, locate: head })
+  expect(screen.getAllByRole('row').find(row => row.textContent?.includes('Current HEAD'))?.getAttribute('aria-selected')).toBe('true')
+})
+
+it('locates a newly refreshed HEAD before following it in the graph', async () => {
+  const previousHead = 'a'.repeat(40), nextHead = 'b'.repeat(40)
+  const page = (sha: string, subject: string) => ({
+    commits: [{ sha, parents: [], subject, author: 'User', email: '', time: 1 }],
+    refs: [], branches: ['main'], branch: 'main', head: sha, baseline: sha,
+    snapshot: 'snapshot', offset: 0, hasMore: false, total: 1,
+  })
+  const status = (head: string) => ({
+    isRepo: true, branch: 'main', head, ahead: 0, behind: 0,
+    staged: [], changes: [], untracked: [], conflicts: [], operation: null, pendingMessage: '', error: null,
+  })
+  gitState.statuses = { '/repo': status(previousHead) }
+  api.gitGraphPage.mockResolvedValueOnce(page(previousHead, 'Previous HEAD'))
+  const view = render(<GitGraphView root="/repo" />)
+  await screen.findByText('Previous HEAD')
+
+  api.gitGraphPage.mockResolvedValueOnce(page(nextHead, 'Updated HEAD'))
+  gitState.statuses = { '/repo': status(nextHead) }
+  view.rerender(<GitGraphView root="/repo" />)
+
+  await screen.findAllByText('Updated HEAD')
+  await waitFor(() => expect(api.gitGraphPage).toHaveBeenCalledTimes(2))
+  expect(api.gitGraphPage.mock.calls[1][2]).toMatchObject({ locate: nextHead })
+  expect(screen.getAllByRole('row').find(row => row.textContent?.includes('Updated HEAD'))?.getAttribute('aria-selected')).toBe('true')
+})
+
 it('keeps the working marker before commits and disconnected in oldest-first order', async () => {
   const base = 'a'.repeat(40), head = 'b'.repeat(40)
   viewState.gitGraphAscending = true
@@ -178,7 +293,7 @@ it('keeps the working marker before commits and disconnected in oldest-first ord
   })
   const { container } = render(<GitGraphView root="/repo" />)
 
-  await screen.findByText('Current HEAD')
+  await screen.findAllByText('Current HEAD')
   await screen.findByText('git.graph.working')
   const rows = [...container.querySelectorAll<HTMLElement>('[role="row"]')]
     .filter(row => row.querySelector('[data-git-graph-cell]'))
@@ -224,6 +339,34 @@ it('places working changes before HEAD and keeps the connector joined in newest-
   expect(headEntry?.getAttribute('d')).toBe(`M ${graphLaneX(0)} 28 L ${graphLaneX(0)} 42`)
   expect(container.querySelector('[data-git-sha="*"]')?.getAttribute('cy')).toBe('14')
   expect(container.querySelector(`[data-git-sha="${head}"]`)?.getAttribute('cy')).toBe('42')
+})
+
+it('connects working changes through newer refs to the checked-out HEAD', async () => {
+  const tip = 'a'.repeat(40), middle = 'b'.repeat(40), head = 'c'.repeat(40), base = 'd'.repeat(40)
+  gitState.statuses = { '/repo': {
+    isRepo: true, branch: 'test', head, ahead: 0, behind: 0,
+    staged: [], changes: [{ path: 'src/changed.ts', status: 'M' }], untracked: [], conflicts: [],
+    operation: null, pendingMessage: '', error: null,
+  } }
+  api.gitGraphPage.mockResolvedValue({
+    commits: [
+      { sha: tip, parents: [middle], subject: 'Newer ref', author: 'User', email: '', time: 4 },
+      { sha: middle, parents: [head], subject: 'Ref before HEAD', author: 'User', email: '', time: 3 },
+      { sha: head, parents: [base], subject: 'Checked-out HEAD', author: 'User', email: '', time: 2 },
+      { sha: base, parents: [], subject: 'Base', author: 'User', email: '', time: 1 },
+    ],
+    refs: [{ name: 'test', sha: head, kind: 'local', head: true }],
+    branches: ['test'], branch: 'test', head, baseline: head,
+    snapshot: 'snapshot', offset: 0, hasMore: false, total: 4,
+  })
+  const { container } = render(<GitGraphView root="/repo" />)
+
+  await screen.findByText('Checked-out HEAD')
+  await screen.findByText('git.graph.working')
+  expect(container.querySelector('[data-git-graph-path="edge:*:0"]')).toBeTruthy()
+  expect(container.querySelector(`[data-git-graph-path="through:${tip}:0:0"]`)).toBeTruthy()
+  expect(container.querySelector(`[data-git-graph-path="through:${middle}:0:0"]`)).toBeTruthy()
+  expect(container.querySelector(`[data-git-graph-path="incoming:${head}:0"]`)).toBeTruthy()
 })
 
 it('keeps working changes visible in oldest-first pages before HEAD has loaded without drawing a ghost lane', async () => {
@@ -284,7 +427,7 @@ it('uses page lane seeds to omit a false stub at an unrelated branch tip', async
   })
   const { container } = render(<GitGraphView root="/repo" />)
 
-  await screen.findByText('Finished branch tip')
+  await screen.findAllByText('Finished branch tip')
   expect(api.gitGraphPage.mock.calls[0][2]).toMatchObject({ includeLayoutSeed: true })
   expect(container.querySelector('[data-git-graph-path^="incoming:"]')).toBeNull()
 })
@@ -439,6 +582,8 @@ it('shows a detached HEAD badge and preserves local tracking counts on graph ref
   expect(screen.getByText('↓2')).toBeTruthy()
   expect(screen.getByText('↑3').className).toContain('bg-success')
   expect(screen.getByText('↓2').className).toContain('bg-warning')
+  expect((screen.getByText('↑3') as HTMLElement).style.color).toBeTruthy()
+  expect((screen.getByText('↓2') as HTMLElement).style.color).toBeTruthy()
 })
 
 it('toggles tag decorations without reloading history and keeps column adjustments for reopening', async () => {
@@ -517,6 +662,7 @@ it('keeps the HEAD location when the remote visibility filter reloads the graph'
   fireEvent.click(screen.getByRole('checkbox', { name: 'git.graph.remote' }))
   await waitFor(() => expect(api.gitGraphPage).toHaveBeenCalledTimes(2))
   await waitFor(() => expect(scroller.scrollTop).toBe(28))
+  expect(api.gitGraphPage.mock.calls.at(-1)?.[2]).toMatchObject({ locate: head })
   expect(screen.getAllByRole('row').find(row => row.textContent?.includes('Current'))?.getAttribute('aria-selected')).toBe('true')
 })
 

@@ -172,6 +172,33 @@ it('joins the uncommitted connector to HEAD across the shared graph row boundary
   expect(graphVisiblePaths(pathsByRow, 1, 2, 28, true)).toContain(working)
 })
 
+it('continues the working-tree lane through newer refs until checked-out HEAD', () => {
+  const rows = layoutGitGraph([
+    commit('*', ['head']),
+    commit('tip', ['middle']),
+    commit('middle', ['head']),
+    commit('head', ['base']),
+    commit('base', []),
+  ], false, false, false, 'head')
+  const pathsByRow = graphRowPathsByRow(rows, false, 28)
+  const working = pathsByRow[0].find(path => path.working)!
+  const tipPath = pathsByRow[1].find(path => path.id === `through:tip:0:0`)!
+  const middlePath = pathsByRow[2].find(path => path.id === `through:middle:0:0`)!
+  const headIndex = rows.findIndex(row => row.commit.sha === 'head')
+  const headPath = pathsByRow[headIndex].find(path => path.id === `incoming:head:0`)!
+
+  expect([working, tipPath, middlePath, headPath].every(path => path.working)).toBe(true)
+  expect(working.endY).toBe(tipPath.startY)
+  expect(working.endLane).toBe(tipPath.startLane)
+  expect(tipPath.endY).toBe(middlePath.startY)
+  expect(tipPath.endLane).toBe(middlePath.startLane)
+  expect(middlePath.endY).toBe(headPath.startY)
+  expect(middlePath.endLane).toBe(headPath.startLane)
+  expect(working.endLane).toBe(rows[headIndex].lane)
+  const visiblePaths = graphVisiblePaths(pathsByRow, 1, headIndex + 1, 28, true)
+  expect(visiblePaths.indexOf(working)).toBeLessThan(visiblePaths.indexOf(tipPath))
+})
+
 it('does not draw a leading stub above the checked-out tip without a working-tree row', () => {
   const rows = layoutGitGraph([
     commit('head', ['base']),

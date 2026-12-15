@@ -1070,7 +1070,13 @@ fn read_graph_page(
         if !run_text_with_timeout(root, &["cat-file", "-e", &object])?.0 {
             return Err(AppError::c("git.graphChanged"));
         }
-        args.push(target.to_owned());
+        // A branch filter must remain limited to the selected branch. Other
+        // scopes may add an explicit navigation target so ref jumps survive
+        // narrower visibility settings; branch filtering instead falls back
+        // to that branch's tip when its carried viewport anchor is unrelated.
+        if query.scope != "branch" {
+            args.push(target.to_owned());
+        }
     }
     args.push("--".into());
     let related_input = if query.remote && query.related_remotes && query.scope == "all" {
