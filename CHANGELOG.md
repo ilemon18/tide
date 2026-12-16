@@ -2,6 +2,13 @@
 
 Generated from release tags and commit ranges. Missing version tags are not invented.
 
+## v0.0.48 — 2026-12-16
+
+- Improve interactive rebase editing with newest-first commit rows, group-aware squash/drop/move actions, editable squash summaries, and size checks before execution.
+- 优化交互式变基：提交列表倒序显示，合并/删除/移动按组操作，可编辑 squash 摘要，并在执行前检查数据大小。
+
+- feat(git): align interactive rebase editing with GitGT (e4edfbf)
+
 ## v0.0.47 — 2026-12-16
 
 - Add an “Add folder to search” action to the explorer folder menu that appends the folder to the files-to-include box instead of replacing it; accept `;`-separated folders and globs in that box.
