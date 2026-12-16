@@ -1766,7 +1766,9 @@ mod tests {
             let page = read_graph_page(repo.path(), end, &job).unwrap();
             assert_eq!(page.offset, 4);
             assert_eq!(page.commits.len(), 1);
-            assert_eq!(page.commits[0].sha, commits[4]);
+            // Newest-first ends on the oldest commit; oldest-first ends on the newest.
+            let expected = if ascending { &commits[4] } else { &commits[0] };
+            assert_eq!(page.commits[0].sha, *expected);
             assert_eq!(page.total, Some(5));
             assert!(!page.has_more);
         }

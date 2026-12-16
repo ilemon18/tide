@@ -128,6 +128,15 @@ it('shows a folder restriction in the files-to-include input instead of a scope 
   expect(screen.queryByRole('button', { name: /ds-web/ })).toBeNull()
 })
 
+it('shows several stacked folders in the include box as one editable semicolon list', () => {
+  useSearch.setState({ include: './src; ./docs', showFilters: true })
+  render(<SearchPanel focusSeq={0} />)
+  const include = screen.getByLabelText('Include') as HTMLInputElement
+  expect(include.value).toBe('./src; ./docs')
+  fireEvent.change(include, { target: { value: './src; ./docs; ./packages' } })
+  expect(useSearch.getState().setInclude).toHaveBeenCalledWith('./src; ./docs; ./packages')
+})
+
 it('shows the empty state only in the list, without a duplicate footer', () => {
   useSearch.setState({ results: [], total: 0 })
   render(<SearchPanel focusSeq={0} />)

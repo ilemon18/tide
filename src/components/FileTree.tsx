@@ -841,11 +841,15 @@ export function FileTree() {
     else void openFile(row.root, row.rel)
   }
 
-  const searchInFolder = (root: string, rel: string) => {
+  const searchInFolder = (root: string, rel: string, mode: 'replace' | 'add' = 'replace') => {
     // Search only scans the active project: switch to the clicked folder's project first, then put the
     // folder path in the files-to-include box (VS Code's Find in Folder) instead of a separate scope tag.
+    const sameProject = useWorkspace.getState().activeRootId === root
     useWorkspace.getState().setActiveRoot(root)
-    useSearch.getState().searchInFolder(rel)
+    // Include entries are project-relative: adding from another project would reinterpret the old entries
+    // under the new root, so a cross-project add starts a fresh folder list instead.
+    if (mode === 'add' && sameProject) useSearch.getState().searchInFolder(rel, 'add')
+    else useSearch.getState().searchInFolder(rel)
     useUi.getState().setActivityView('search')
   }
 
@@ -1253,6 +1257,7 @@ export function FileTree() {
                         { label: t('explorer.newFolder'), onClick: () => void newEntry(menu.root, menu.rel, 'dir') },
                         { type: 'separator' },
                         { label: t('explorer.searchInFolder'), onClick: () => searchInFolder(menu.root, menu.rel) },
+                        { label: t('explorer.addToFolderSearch'), onClick: () => searchInFolder(menu.root, menu.rel, 'add') },
                         { type: 'separator' },
                       ] as MenuItem[])
                     : []),

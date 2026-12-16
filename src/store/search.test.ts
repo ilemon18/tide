@@ -45,3 +45,41 @@ it('clears the folder restriction when searching in the project root', () => {
   useSearch.getState().searchInFolder('')
   expect(useSearch.getState().include).toBe('')
 })
+
+it('appends another folder to the include box instead of replacing it', async () => {
+  useSearch.setState({ include: './src', showFilters: true })
+  useSearch.getState().searchInFolder('docs/', 'add')
+  expect(useSearch.getState().include).toBe('./src; ./docs')
+  await Promise.resolve()
+  expect(searchFiles).toHaveBeenCalledWith(
+    '/repo',
+    'needle',
+    expect.objectContaining({ include: './src; ./docs' }),
+  )
+})
+
+it('keeps globs and normalizes legacy separators when stacking folders', () => {
+  useSearch.setState({ include: '*.ts；./src, ./docs' })
+  useSearch.getState().searchInFolder('packages/app', 'add')
+  expect(useSearch.getState().include).toBe('*.ts; ./src; ./docs; ./packages/app')
+  expect(useSearch.getState().showFilters).toBe(true)
+})
+
+it('stacks a folder only once even if it is already listed', () => {
+  useSearch.setState({ include: './src; ./docs' })
+  useSearch.getState().searchInFolder('docs', 'add')
+  expect(useSearch.getState().include).toBe('./src; ./docs')
+})
+
+it('leaves the include list alone when stacking the project root', () => {
+  useSearch.setState({ include: './src', showFilters: false })
+  useSearch.getState().searchInFolder('', 'add')
+  expect(useSearch.getState().include).toBe('./src')
+  expect(useSearch.getState().showFilters).toBe(true)
+})
+
+it('replaces the include list for a plain folder search', () => {
+  useSearch.setState({ include: '*.ts; ./src' })
+  useSearch.getState().searchInFolder('docs/')
+  expect(useSearch.getState().include).toBe('./docs')
+})

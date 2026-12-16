@@ -72,9 +72,8 @@ themes: [themes.md](./themes.md); updates: [updates.md](./updates.md).
   `tauri.dev.conf.json`; releases use `tauri.conf.json`.
 - Welcome orders Open file/folder; recents exclude open roots and are capped by `RECENT_PROJECT_LIMIT`.
   `openWorkspace` owns dirty consent and other-window focus. Favorite files are a global locked session list;
-  `favoriteFilesVisible` only hides the status-bar entry. Removal never touches disk. The navigation card is
-  always rendered together with its sidebar: an empty welcome (no project and no tabs) omits both, while any
-  project, tab, or Structure view keeps the full sidebar visible with no collapsed rail.
+  `favoriteFilesVisible` only hides the status-bar entry. Removal never touches disk. The navigation card and
+  sidebar always render together: only a projectless, tab-free welcome omits both, and no collapsed rail exists.
 - Explorer/Search always show; hidden views retain commands. Disabling the current view opens Explorer.
   The Welcome action is a tab shortcut, not a view: it never takes the active-view highlight and opening it
   activates or creates the Welcome tab.
@@ -102,20 +101,19 @@ themes: [themes.md](./themes.md); updates: [updates.md](./updates.md).
   tab has no file path. The header keeps the path and caret-enclosing symbols in one trailing-first trail: the
   file name and innermost symbols survive while the middle folds into one `…`. The marker reveals the first
   hidden folder through `revealInExplorer`.
-- The workspace is a canvas of rounded shell cards: activity/sidebar share the navigation card, with a soft divider between the rail and an expanded sidebar;
-  each editor pane and terminal/history panel is its own card. Gaps replace boundary hairlines; splitters stay transparent
-  until hovered or dragged. The bottom status bar remains a full-width straight strip with a top hairline.
-  Welcome cards stack keys under labels; non-text tabs omit language; favorites has no visible title.
-- There is no full-width title bar. Project identity lives in a shared project row across the top of the
-  navigation card; active breadcrumbs live in the focused editor card's header below its tab row; new-chat and
-  new-window actions live in the activity rail. The navigation card and sidebar are always shown together;
-  the sidebar cannot collapse into a rail-only state. Any tab keeps the navigation card present so macOS
-  native traffic lights never overlap the editor tab row; only a tab-free empty welcome omits the navigation
-  card. macOS uses native traffic lights over the left edge of the shell and a drag strip inside the
-  navigation card; AppKit owns the frame, and window commands need
-  `core:window:allow-*` capabilities. Blank welcome, tab-row, breadcrumb-header, and navigation drag-strip
-  surfaces move the window while tabs, buttons, and breadcrumbs keep their own gestures. Windows/Linux mount one
-  custom caption group inside the top-right edge card and reserve the top tab row's space.
+- The workspace is a canvas of rounded shell cards: activity/sidebar share the navigation card, with a soft
+  divider between rail and expanded sidebar; each editor pane and terminal/history panel is its own card.
+  Gaps replace boundary hairlines; splitters stay transparent until hovered or dragged. The bottom status bar
+  stays a full-width straight strip with a top hairline. Welcome cards stack keys under labels; non-text tabs
+  omit language; favorites has no visible title.
+- There is no full-width title bar: project identity sits in a shared project row atop the navigation card,
+  active breadcrumbs in the focused editor card's header below its tab row, and new-chat/new-window actions in
+  the activity rail. Any tab keeps the navigation card present so macOS native traffic lights never overlap
+  the editor tab row. macOS uses native traffic lights over the left edge of the shell and a drag strip inside
+  the navigation card; AppKit owns the frame, and window commands need `core:window:allow-*` capabilities.
+  Blank welcome, tab-row, breadcrumb-header and navigation drag-strip surfaces move the window while tabs,
+  buttons and breadcrumbs keep their own gestures. Windows/Linux mount one custom caption group inside the
+  top-right edge card and reserve the top tab row's space.
 - Unsaved drafts use Save/Don't Save/Cancel; a failed save never closes the tab. macOS hides on close after
   flushing settings/session; `app:hidden` releases memory and Destroyed reaps PTYs/grants. The agent browser
   skips project flush and PTY/grant reaping ([browser.md](./browser.md)).

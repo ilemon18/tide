@@ -80,8 +80,12 @@ Permission failures stay distinct from absence.
   model; small lists stay fully rendered. Structure keyboard selection computes the row offset, so a selected
   row outside the window scrolls into view (shortcuts keep the same behavior).
 - Search always scans the active project. Folder restriction lives in the files-to-include input (VS Code
-  style: `./folder` or `folder` covers the folder and its contents, globs stay unchanged) instead of a scope
-  chip; explorer Search in folder activates that folder's project and fills `./<folder>` into the include box.
+  style: a `./<folder>` prefix or a bare folder name covers the folder and its contents; globs stay unchanged)
+  instead of a scope chip; explorer Search in folder activates that folder's project and fills `./<folder>`
+  into the include box. Entries are `;`-separated (commas, newlines and full-width `；` stay accepted);
+  explorer Add folder to search appends `./<folder>` to that list instead of clearing it (existing globs kept,
+  duplicates skipped), and adding a folder from another project switches projects and starts a fresh list
+  because include paths are project-relative.
 - Folder menus place Open terminal here after Ask Agent, or first when Agent is disabled. Keep the same
   target and symlink guards.
 - Favorite-file cards open in the deepest already-open workspace containing the path, otherwise as an

@@ -8,7 +8,8 @@ import type { GitStatus } from '../lib/ipc'
 
 const { workspace, settings, tabs, chains, git, ui, search, toggleRootCollapsed, openTerminal, newChat, openDirectory } = vi.hoisted(() => ({
   workspace: {
-    roots: [] as RootNode[], treeReveal: null as TreeReveal | null, toggleDir: vi.fn(), loadMore: vi.fn(), moveEntry: vi.fn(),
+    roots: [] as RootNode[], activeRootId: '/repo' as string | null, treeReveal: null as TreeReveal | null,
+    toggleDir: vi.fn(), loadMore: vi.fn(), moveEntry: vi.fn(),
     revealPath: vi.fn(), clearTreeReveal: vi.fn(), refreshTree: vi.fn(), collapseAll: vi.fn(), expandAll: vi.fn(),
     setActiveRoot: vi.fn(),
   },
@@ -60,6 +61,7 @@ beforeEach(() => {
   settings.compactFolders = false
   chains.chains = {}
   git.statuses = {}
+  workspace.activeRootId = '/repo'
   workspace.treeReveal = null
   workspace.revealPath.mockReset()
   workspace.clearTreeReveal.mockReset()
@@ -369,6 +371,36 @@ it('searches a folder by activating its project and filling the include box', ()
   expect(workspace.setActiveRoot).toHaveBeenCalledWith('/repo')
   expect(search.searchInFolder).toHaveBeenCalledWith('docs')
   expect(ui.setActivityView).toHaveBeenCalledWith('search')
+})
+
+it('stacks a folder into the current search list from the menu entry below Search in folder', () => {
+  workspace.roots[0].tree[''].entries = [
+    { name: 'docs', path: 'docs', isDir: true, isSymlink: false, ignored: false, size: 0, mtime: 0 },
+    { name: 'readme.md', path: 'readme.md', isDir: false, isSymlink: false, ignored: false, size: 1, mtime: 0 },
+  ]
+  render(<FileTree />)
+  // Only folders offer the two search actions
+  fireEvent.contextMenu(screen.getByText('readme.md'))
+  expect(within(screen.getByTestId('tree-menu')).queryByRole('button', { name: 'explorer.addToFolderSearch' })).toBeNull()
+  fireEvent.contextMenu(screen.getByText('docs'))
+  const menu = within(screen.getByTestId('tree-menu'))
+  const labels = menu.getAllByRole('button').map(button => button.textContent)
+  expect(labels.indexOf('explorer.addToFolderSearch')).toBe(labels.indexOf('explorer.searchInFolder') + 1)
+  fireEvent.click(menu.getByRole('button', { name: 'explorer.addToFolderSearch' }))
+  expect(workspace.setActiveRoot).toHaveBeenCalledWith('/repo')
+  expect(search.searchInFolder).toHaveBeenCalledWith('docs', 'add')
+  expect(ui.setActivityView).toHaveBeenCalledWith('search')
+})
+
+it('starts a fresh folder list when stacking from another project', () => {
+  workspace.activeRootId = '/other'
+  workspace.roots[0].tree[''].entries = [{ name: 'docs', path: 'docs', isDir: true, isSymlink: false, ignored: false, size: 0, mtime: 0 }]
+  render(<FileTree />)
+  fireEvent.contextMenu(screen.getByText('docs'))
+  fireEvent.click(within(screen.getByTestId('tree-menu')).getByRole('button', { name: 'explorer.addToFolderSearch' }))
+  expect(workspace.setActiveRoot).toHaveBeenCalledWith('/repo')
+  expect(search.searchInFolder).toHaveBeenCalledWith('docs')
+  expect(search.searchInFolder).not.toHaveBeenCalledWith('docs', 'add')
 })
 
 it('opens the root folder on label double-click and exposes the penultimate folder action', () => {

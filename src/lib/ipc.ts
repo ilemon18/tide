@@ -355,9 +355,9 @@ export type SearchOptions = {
   caseSensitive: boolean
   regex: boolean
   wholeWord: boolean
-  /** Files to include: globs and folder paths (comma separated), like VS Code's files-to-include box */
+  /** Files to include: `;`-separated globs and folder paths, like VS Code's files-to-include box */
   include?: string | null
-  /** Skip files matching these globs / folder paths */
+  /** Skip files matching these `;`-separated globs / folder paths */
   exclude?: string | null
   maxResults: number
 }

@@ -68,7 +68,9 @@ keywords:
 - Built-ins follow VS Code theme JSON, third-party themes their official extension, and `tide`/`eyecare`
   remain custom. `dracula-soft` projects the official Soft file from Dracula 2.25.1 (same hues, lower
   contrast). Keep activity/title/tab/status surfaces explicit; palette tests pin projections and slot
-  mapping. Git graph paths use ten ordered Catppuccin-derived tokens (Mocha for dark palettes, Latte for light
+  mapping. The shell derives the dark-mode activity rail as 25% palette activity slot mixed with 75% sidebar
+  panel, so raised upstream rails (such as Dracula) recede without changing the pinned palette values. Git
+  graph paths use ten ordered Catppuccin-derived tokens (Mocha for dark palettes, Latte for light
   palettes) adjusted against each palette background; filled branch badges choose a readable black or white
   foreground. Git ahead/behind chips use each palette's success/warning colors and the same contrast-adjusted
   foreground selection, including the low-blue-light eyecare palette.

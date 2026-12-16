@@ -71,11 +71,11 @@ edits.
   updates a non-current branch ref without switching. Branch payloads carry full object ids; display code
   abbreviates them, so graph navigation and history actions never submit a short SHA. Both branch sources
   include ahead/behind counts for their list and graph indicators.
-- The branch popover keeps literal search (no spelling, autocorrect or capitalization), settles after 120ms,
-  and ignores IME composition until committed; clear/exact-name Enter settle immediately. Memoized rows limit
-  hover/arrow repaint to the highlight; stale lists load once. Click/Enter checks out and closes (remote
-  confirms; current only closes). Right Arrow and the row-edge hover/focus action locate the selected branch
-  in Git Graph and keep the picker open; row clicks never navigate there.
+- The branch popover keeps literal search (no spelling, autocorrect or capitalization), settles after 120ms and
+  ignores IME composition until committed; clear/exact-name Enter settle at once. Memoized rows repaint only
+  the highlight; stale lists load once. Click/Enter checks out and closes (remote confirms; current only
+  closes). Right Arrow and the row-edge hover/focus action locate the branch in Git Graph and keep the picker
+  open; row clicks never navigate there.
 - Git rows single-click into a diff; double/context-click opens the file menu with lazy metadata. The
   source-control list hides the native gutter and paints an overlay thumb only while scrolling, then fades
   after idle; revealing or hiding it never changes row width.
@@ -103,10 +103,9 @@ edits.
   applies a selected SHA without `--index` and drops it only on success; conflicts retain it. UI:
   [git-ui.md](./git-ui.md); preview: [git-tools.md](./git-tools.md).
 - `applyPreviousStash` applies the newest immutable stash SHA without dropping it; the Commit tools menu and
-  Git menu expose it. The Git menu's single Stash item opens the stash browser. Undo last commit uses a confirmed
-  soft reset and restores the commit message in the Source
-  Control editor; the graph Reset menu and Git menu expose it. Reset All keeps its existing confirmed
-  hard-reset behavior.
+  Git menu expose it, and the Git menu's single Stash item opens the stash browser. Undo last commit runs a
+  confirmed soft reset and restores the message in the Source Control editor; the graph Reset menu and Git
+  menu expose it. Reset All keeps its confirmed hard reset.
 - `resetAll` confirms and runs `git reset --hard HEAD`: tracked changes are discarded, untracked files stay.
   Reset without HEAD reports `git.noCommitToReset`.
 - `turn_snapshot` copies the Git index and builds a worktree baseline with a temporary index, leaving the real
@@ -127,19 +126,19 @@ edits.
 - Editable-Diff external sync and conflict accept keep the top visible line: a whole replacement anchors the
   scroll target at the receiver's current line (not the deleted range), and conflict edits use a scroll snapshot.
 - Side-by-side panes sync through their real scroll elements: `diffScroll.setPane` owns one passive native
-  listener per pane (the CodeMirror worktree scroller registers whenever it mounts), input mirrors inside the
-  event, and a programmatic write suppresses its own clamped echo. A pane that mounts after the leader joins
-  as a short-lived follower: its own first layout scroll is corrected to the leader and cannot move an open
-  anchor until a pointer/wheel/key gesture releases it. Detach only clears the element it registered.
-  Programmatic writes skip the clamped read-back only while cached extents prove the request cannot clamp;
-  extents refresh on mount, resize and windowed content changes.
+  listener per pane (the CodeMirror worktree scroller registers on mount), mirrors input inside the event,
+  and a programmatic write suppresses its own clamped echo. A pane mounting after the leader joins as a
+  short-lived follower: its first layout scroll is corrected to the leader and cannot move an open anchor
+  until a pointer/wheel/key gesture releases it. Detach clears only the element it registered. Programmatic
+  writes skip the clamped read-back only while cached extents prove the request cannot clamp; extents refresh
+  on mount, resize and windowed content changes.
 - Changed rows use shared diff tokens and project into CodeMirror decorations for editable panes. Both plain
   panes render a windowed slice over one fixed-height row model (`virtualRows`), so DOM nodes and sticky line
-  numbers do not grow with the file; the model also supplies the scroll height and first-change anchor. Inline
-  diff panes pin line numbers on the inline axis and keep a measured content width so horizontal scrollbars
-  never resize. Plain preview and blame rows span the full horizontal content width, so pinned line numbers
-  never release partway through a pan. Open-file starts at the code at the split or unified viewport top;
-  without a settled view it falls back to the first changed line.
+  numbers do not grow with the file; the model also supplies scroll height and the first-change anchor.
+  Inline diff panes pin line numbers on the inline axis and keep a measured content width so horizontal
+  scrollbars never resize. Plain preview and blame rows span the full horizontal content width, so pinned
+  line numbers never release partway through a pan. Open-file starts at the code at the split or unified
+  viewport top, falling back to the first changed line without a settled view.
 - An explicit open from Git lists, Agent changes or reload bumps `diffReveal`: the view anchors to the third
   real code row above the first change (computed from the row model; fold and skipped-run rows do not count),
   including an already loaded tab and the unified preview; plain activation keeps position. Real input cancels

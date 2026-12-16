@@ -885,7 +885,8 @@ it('jumps to the last matching commit across all graph pages', async () => {
   expect(bottom.nextElementSibling).toBe(screen.getByRole('button', { name: 'git.graph.more' }))
   fireEvent.click(bottom)
   await waitFor(() => expect(api.gitGraphPage.mock.calls.at(-1)?.[2]).toMatchObject({ toEnd: true, offset: 0, ascending: false }))
-  expect(await screen.findByText('Last matching commit')).toBeTruthy()
+  // The selected commit also renders its subject in the details pane, so look for the row itself.
+  await waitFor(() => expect(screen.getAllByRole('row').some(row => row.textContent?.includes('Last matching commit'))).toBe(true))
   expect(scroller.scrollTop).toBe(280)
 })
 

@@ -13,9 +13,9 @@ type SearchStore = {
   caseSensitive: boolean
   regex: boolean
   wholeWord: boolean
-  /** Files to include: globs and folder paths (comma separated), like VS Code's files-to-include box */
+  /** Files to include: `;`-separated globs and folder paths, like VS Code's files-to-include box */
   include: string
-  /** Files to exclude: globs and folder paths */
+  /** Files to exclude: `;`-separated globs and folder paths */
   exclude: string
   showFilters: boolean
   showReplace: boolean
@@ -36,8 +36,11 @@ type SearchStore = {
   setExclude: (value: string) => void
   toggleFilters: () => void
   toggleReplace: () => void
-  /** Explorer's Search in folder: fills the include box with `./<rel>` and runs right away */
-  searchInFolder: (rel: string) => void
+  /**
+   * Explorer's folder search: puts `./<rel>` into the include box and runs right away. `replace` swaps the
+   * whole list for that folder; `add` keeps existing entries (globs included) and appends the folder once.
+   */
+  searchInFolder: (rel: string, mode?: 'replace' | 'add') => void
   toggleExpanded: (key: string) => void
   run: () => Promise<void>
   replaceAll: () => Promise<void>
@@ -48,6 +51,27 @@ type SearchStore = {
   /** Drop results but keep the query conditions: called when leaving the search view */
   dropResults: () => void
   clear: () => void
+}
+
+/** Separators the include / exclude boxes split on; `;` is the canonical one (the Rust side matches). */
+const ENTRY_SEPARATORS = /[;；,\n]/
+
+/** Split an include / exclude box value into trimmed, non-empty entries. */
+function splitIncludeEntries(value: string): string[] {
+  return value
+    .split(ENTRY_SEPARATORS)
+    .map((entry) => entry.trim())
+    .filter(Boolean)
+}
+
+/** Join entries back into the canonical `; `-separated box value. */
+function joinIncludeEntries(entries: string[]): string {
+  return entries.join('; ')
+}
+
+/** Compare folder entries without the optional `./` prefix or trailing slash: `./docs/`, `docs` are one folder. */
+function entryKey(entry: string): string {
+  return entry.replace(/^\.\//, '').replace(/\/+$/, '')
 }
 
 let debounce: ReturnType<typeof setTimeout> | null = null
@@ -139,10 +163,24 @@ export const useSearch = create<SearchStore>((set, get) => ({
 
   toggleReplace: () => set({ showReplace: !get().showReplace }),
 
-  searchInFolder: (rel) => {
+  searchInFolder: (rel, mode = 'replace') => {
     const path = rel.replace(/\/+$/, '')
-    // The include box carries the folder like VS Code's files-to-include field; no separate scope state.
-    set({ include: path ? `./${path}` : '', showFilters: true })
+    // The include box carries the folders like VS Code's files-to-include field; no separate scope state.
+    const entry = path ? `./${path}` : ''
+    if (mode === 'add') {
+      // Stack onto the current list: existing globs and folders stay, the new folder is appended once.
+      // The project root adds nothing: it already covers everything below it.
+      if (entry) {
+        const entries = splitIncludeEntries(get().include)
+        const key = entryKey(entry)
+        if (!entries.some((existing) => entryKey(existing) === key)) entries.push(entry)
+        set({ include: joinIncludeEntries(entries), showFilters: true })
+      } else {
+        set({ showFilters: true })
+      }
+    } else {
+      set({ include: entry, showFilters: true })
+    }
     markStale()
     void get().run()
   },

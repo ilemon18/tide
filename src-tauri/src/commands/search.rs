@@ -22,9 +22,10 @@ pub struct SearchOptions {
     pub case_sensitive: bool,
     pub regex: bool,
     pub whole_word: bool,
-    /// Files to include: globs and folder paths (comma separated, gitignore semantics).
+    /// Files to include: `;`-separated globs and folder paths (commas and newlines stay accepted,
+    /// gitignore semantics).
     pub include: Option<String>,
-    /// Exclude files matching these globs / folder paths.
+    /// Exclude files matching these `;`-separated globs / folder paths.
     pub exclude: Option<String>,
     pub max_results: usize,
 }
@@ -129,19 +130,27 @@ fn preview_of(line: &str, match_byte_start: usize, match_chars: usize) -> (Strin
     (out, start, len)
 }
 
-/// Split input like "a, b; c" into individual patterns.
+/// Split input like "a; b; c" into individual patterns.
 ///
-/// Only commas and semicolons separate entries: a folder name may contain spaces, and the explorer's
-/// Search in folder action puts a path into the include box.
+/// Semicolons are the canonical separator (including the full-width `；` a CJK input method types);
+/// commas and newlines stay accepted for older include boxes. A folder name may contain spaces, and the
+/// explorer's folder search actions put folder paths into the include box. Entries are trimmed and
+/// deduplicated in input order.
 fn split_globs(value: &Option<String>) -> Vec<String> {
+    let mut seen = std::collections::HashSet::new();
     value
         .as_deref()
         .unwrap_or("")
-        .split(|c: char| c == ',' || c == ';' || c == '\n')
+        .split(is_glob_separator)
         .map(str::trim)
         .filter(|s| !s.is_empty())
-        .map(|s| s.to_string())
+        .filter(|s| seen.insert(*s))
+        .map(str::to_string)
         .collect()
+}
+
+fn is_glob_separator(c: char) -> bool {
+    matches!(c, ';' | '；' | ',' | '\n')
 }
 
 /// Expand one include / exclude entry into the globs handed to `ignore`'s overrides.
@@ -482,6 +491,14 @@ mod tests {
     }
 
     #[test]
+    fn split_globs_accepts_semicolons_and_drops_duplicates() {
+        assert_eq!(
+            split_globs(&Some("./src; ./docs；./src\n*.ts, ./docs".to_string())),
+            vec!["./src", "./docs", "*.ts"]
+        );
+    }
+
+    #[test]
     fn plain_folder_paths_also_match_their_contents() {
         assert_eq!(
             expand_filter("./ds-web/.gitlab"),
@@ -511,5 +528,25 @@ mod tests {
         let overrides = build_overrides(root, &None, &excluded).unwrap().unwrap();
         assert!(overrides.matched("/repo/dist/bundle.js", false).is_ignore());
         assert!(overrides.matched("/repo/src/main.ts", false).is_none());
+    }
+
+    #[test]
+    fn multiple_included_folders_stack_into_one_override_set() {
+        let root = Path::new("/repo");
+        let included = Some("./packages/app/src; ./docs".to_string());
+        let overrides = build_overrides(root, &included, &None).unwrap().unwrap();
+        assert!(overrides.matched("/repo/packages/app/src/main.ts", false).is_whitelist());
+        assert!(overrides.matched("/repo/docs/guide.md", false).is_whitelist());
+        // Files outside both folders are filtered out, but unmatched dirs are not pruned so the walker
+        // still reaches the nested include.
+        assert!(overrides.matched("/repo/scripts/release.sh", false).is_ignore());
+        assert!(overrides.matched("/repo/packages", true).is_none());
+
+        // Excludes still win inside an included folder.
+        let excluded = Some("docs/generated".to_string());
+        let overrides = build_overrides(root, &included, &excluded).unwrap().unwrap();
+        assert!(overrides.matched("/repo/docs/guide.md", false).is_whitelist());
+        assert!(overrides.matched("/repo/docs/generated/api.md", false).is_ignore());
+        assert!(overrides.matched("/repo/packages/app/src/main.ts", false).is_whitelist());
     }
 }

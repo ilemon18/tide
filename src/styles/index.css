@@ -295,8 +295,8 @@
   --color-bg: var(--c-bg);
   --color-panel: var(--c-panel);
   --color-panel-alt: var(--c-panel-alt);
-  /* Leftmost activity bar: upstream surface, falling back to the sidebar */
-  --color-activity-bar: var(--c-activity-bar);
+  /* Leftmost activity bar: softened in dark schemes by the shell rule below */
+  --color-activity-bar: var(--c-activity-bar-surface);
   --color-title-bar: var(--c-title-bar);
   --color-tab-bar: var(--c-tab-bar);
   --color-status-bar: var(--c-status-bar);
@@ -399,6 +399,7 @@
   --c-tab: #ffffff;
   --c-shadow: rgba(15, 15, 30, 0.12);
   --c-activity-bar: var(--c-panel);
+  --c-activity-bar-surface: var(--c-activity-bar);
   --c-title-bar: var(--c-panel);
   --c-tab-bar: var(--c-panel);
   --c-status-bar: var(--c-panel);
@@ -487,6 +488,8 @@
   /* A darker well lets unchanged editor/panel surfaces sit above the shell canvas. */
   --c-shell-canvas: color-mix(in srgb, black 18%, var(--c-bg));
   --c-shell-border: color-mix(in srgb, var(--c-fg) 12%, transparent);
+  /* Keep the rail close to its sidebar instead of letting a raised upstream slot read as a bright slab. */
+  --c-activity-bar-surface: color-mix(in srgb, var(--c-activity-bar) 25%, var(--c-panel));
 }
 
 @layer base {
