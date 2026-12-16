@@ -61,7 +61,10 @@ keywords:
 - Chrome bars dim labels when the window is unfocused; App writes `html[data-window-focus]` and `index.css`
   re-scopes foreground tokens. Surfaces and signal colors stay full strength.
 - Elevation tokens combine contact and ambient shadows. Lifted surfaces use these tokens, not one-off shadows.
-  Diff fills derive from success/danger mixed into the palette background and are exposed as Tailwind tokens.
+  Shell cards use the shared `--r-block`, inset/gap and elevation tokens; the status strip adds only its
+  top hairline. Their canvas and hairline derive from the active palette (a darker well in dark schemes), so
+  all palettes keep their own surface slots without per-theme cards. Diff fills derive from success/danger mixed into the palette background and are
+  exposed as Tailwind tokens.
 - Built-ins follow VS Code theme JSON, third-party themes their official extension, and `tide`/`eyecare`
   remain custom. `dracula-soft` projects the official Soft file from Dracula 2.25.1 (same hues, lower
   contrast). Keep activity/title/tab/status surfaces explicit; palette tests pin projections and slot

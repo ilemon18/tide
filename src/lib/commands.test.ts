@@ -6,7 +6,7 @@ const { state, addContext } = vi.hoisted(() => ({
     chats: {} as Record<string, { status: string }>, shortcutOverrides: {} as Record<string, string[]> }, addContext: vi.fn(),
 }))
 vi.mock('./actions', () => ({ closeWorkspaceDialog: vi.fn(), newEntry: vi.fn(), newWindow: vi.fn(),
-  openFolderDialog: vi.fn(), openSettings: vi.fn(), openTerminalHere: vi.fn(), removeRoot: vi.fn(), toggleSidebar: vi.fn(), toggleTerminal: vi.fn() }))
+  openFolderDialog: vi.fn(), openSettings: vi.fn(), openTerminalHere: vi.fn(), removeRoot: vi.fn(), toggleTerminal: vi.fn() }))
 vi.mock('../store/tabs', () => ({ useTabs: { getState: () => state }, groupTabs: (tabs: unknown[], group: { order?: string[] }) =>
   (group?.order ?? []).map(id => tabs.find((tab: unknown) => (tab as { id: string }).id === id)).filter(Boolean) }))
 vi.mock('../store/ui', () => ({ useUi: { getState: () => state } }))

@@ -67,15 +67,17 @@ keywords:
 
 ## Layout and tabs
 
-- Maximize fills the editor region including the tab bar; the sidebar stays. Measurement uses
-  `ResizeObserver`, subtracts the persistent splitter and keeps the minimum height without deriving from a
-  window offset. Maximize is window memory; restore keeps the normal height. Resize coalesces one trailing PTY
-  resize and skips an identical grid.
+- Maximize fills the editor region including the tab bar; the navigation card stays. Normal measurement uses
+  `ResizeObserver`, subtracts the eight-pixel shell gutter and keeps the minimum height without deriving from a
+  window offset; maximized uses the full region and overlays the splitter on the card edge so dragging down still
+  restores. Maximize is window memory; restore keeps the normal height. Resize coalesces one trailing PTY resize
+  and skips an identical grid.
 - A blank-strip double-click opens one terminal; controls and tabs do not forward it. Ordinals restart at 1,
   titles stay stable, and IDs are UUIDs. Context menus close current/others/left/right/all/exited; bulk close
   preserves pinned tabs except close-all, which ends every PTY.
 - Left/right pins partition the strip; drag reorders only within a partition. Activation, pinning and
-  reordering preserve PTY identity and resident views. Gestures release listeners and selection locks.
+  reordering preserve PTY identity and resident views. Gestures release listeners and selection locks. Close
+  controls stay visible on every unpinned tab, not only on hover.
 
 ## Selection and context menu
 

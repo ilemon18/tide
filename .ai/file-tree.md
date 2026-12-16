@@ -54,10 +54,12 @@ Permission failures stay distinct from absence.
   needed. A missing target falls back to the deepest loaded ancestor and reports `io.notFound`.
 - Switched file-tab clicks use the same paged reveal but select at one quarter viewport height, preserving
   horizontal scroll. The path breadcrumb expands lazily, follows the same hidden filter and rejects obsolete
-  reads. When the title-bar trail folds its middle, the `…` marker reveals the first hidden folder through
-  `revealInExplorer`, so it shares the paged expansion, sidebar reveal and centering.
-- Project badge/label double-click opens the root. Header actions keep new file, new folder and open folder;
-  refresh and expand/collapse all live in More.
+  reads. When the focused editor card's top trail folds its middle, the `…` marker reveals the first hidden folder
+  through `revealInExplorer`, so it shares the paged expansion, sidebar reveal and centering.
+- Project badge/label double-click opens the root. The project row spans the top of the navigation card, so
+  its badge and actions start at the card's left edge above the rail and sidebar. The navigation card is never
+  shown without its sidebar, so there is no rail-only state. Header actions keep new file, new folder and
+  open folder; refresh and expand/collapse all live in More.
 - Symlinks are leaves even for directories. Open/expand rejects them with `fs.symlinkUnsupported`;
   rename/delete/move operate on the link. Tree keys move selection, expand/collapse and rename on Enter;
   Cmd+Enter opens; modifier arrows page the viewport without moving selection. Mod+Down remains Agent
@@ -67,16 +69,19 @@ Permission failures stay distinct from absence.
   entry is removed as the link itself, not through its target.
 - Preserve the settled chain during scrollbar motion and resolve visible chains at idle. Anchor by stable
   root/start-row identity. Only shrinking lists pin to the bottom; growing lists extend downward.
-- Row tint spans the pane, never the inner list box: the pane publishes its scrollable width in px and
-  every row uses it as a minimum width, so the active/hover fill reaches the right edge (and stays covered
-  while horizontally scrolled) instead of ending short by a percentage-resolution gap. Directory Git marks
-  stay sticky at the visible right edge because any long row widens every row's full-bleed minimum width.
+- Row tint spans the scrollable width but stops six pixels before the pane edge. The pane publishes its
+  scrollable width in px and every row uses it as a minimum width, so active/hover fill stays covered while
+  horizontally scrolled without resolving the boundary from a percentage gap. Directory Git marks stay
+  sticky at the visible right edge because any long row widens every row's scrollable minimum width.
 - File-tree scrolling uses overlay x/y indicators: the native gutter is hidden, each thumb appears only while
   the user scrolls by wheel or paged keys, both axes share one reveal/fade (about 700ms), and programmatic
   restores/reveals never flash it. Search, Git and Structure keep their resident sidebar scrollbars.
 - Search results and the Structure outline flatten their rows and window large lists with the shared fixed-row
   model; small lists stay fully rendered. Structure keyboard selection computes the row offset, so a selected
   row outside the window scrolls into view (shortcuts keep the same behavior).
+- Search always scans the active project. Folder restriction lives in the files-to-include input (VS Code
+  style: `./folder` or `folder` covers the folder and its contents, globs stay unchanged) instead of a scope
+  chip; explorer Search in folder activates that folder's project and fills `./<folder>` into the include box.
 - Folder menus place Open terminal here after Ask Agent, or first when Agent is disabled. Keep the same
   target and symlink guards.
 - Favorite-file cards open in the deepest already-open workspace containing the path, otherwise as an

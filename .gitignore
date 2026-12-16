@@ -9,6 +9,7 @@ src-tauri/gen/schemas
 website
 site-dist
 site/.generated
+assets/icons/.generated
 .impeccable
 
 # Local agent-tool workspace (plan scratch), not part of the project

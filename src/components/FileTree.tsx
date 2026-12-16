@@ -1,4 +1,5 @@
 import { ProjectMenu } from './ProjectMenu'
+import { ProjectChrome } from './WorkspaceChrome'
 import { openProjectDirectory } from '../lib/actions'
 import { useShortcut } from '../lib/useShortcut'
 import { registerCommandHandlers } from '../lib/commandRuntime'
@@ -841,9 +842,11 @@ export function FileTree() {
   }
 
   const searchInFolder = (root: string, rel: string) => {
-    useSearch.getState().setScope({ root, rel })
+    // Search only scans the active project: switch to the clicked folder's project first, then put the
+    // folder path in the files-to-include box (VS Code's Find in Folder) instead of a separate scope tag.
+    useWorkspace.getState().setActiveRoot(root)
+    useSearch.getState().searchInFolder(rel)
     useUi.getState().setActivityView('search')
-    void useSearch.getState().run()
   }
 
   const commandStateRef = useRef<{
@@ -1038,8 +1041,8 @@ export function FileTree() {
                 style={{
                   position: 'absolute',
                   top,
-                  // Full-bleed selection: short rows fill the viewport, long names extend the content width,
-                  // so the tint covers the whole X axis even while horizontally scrolled.
+                  // Selection spans the scrollable width with a small end inset, so short rows stop before
+                  // the pane edge while long names still extend the content width for horizontal scrolling.
                   left: 0,
                   width: 'max-content',
                   // --tree-row-fill is the pane's scrollable width in px (see publishRowFillWidth)
@@ -1362,7 +1365,7 @@ export function ExplorerHeader() {
   }
 
   return (
-    <div className="flex w-full min-w-0 items-center gap-2">
+    <div className="flex min-w-0 flex-1 items-center gap-2">
       {projectMenu ? <ProjectMenu {...projectMenu} onClose={() => setProjectMenu(null)} /> : null}
       {headerMenu ? (
         <ContextMenu
@@ -1380,28 +1383,33 @@ export function ExplorerHeader() {
           ]}
         />
       ) : null}
-      {/* Project name: the tree's root row is gone, so this doubles as the whole tree's collapse toggle */}
-      <button
-        type="button"
-        onClick={() => {
-          if (root) toggleRootCollapsed(root.id)
-        }}
-        onDoubleClick={() => { if (root) void openProjectDirectory(root.id) }}
-        onContextMenu={event => { event.preventDefault(); setHeaderMenu(null); if (root) setProjectMenu({ root: root.id, x: event.clientX, y: event.clientY }) }}
-        data-tip={root?.id ?? t('app.project')}
-        data-tip-side="bottom"
-        aria-label={t('explorer.toggleProjectAria')}
-        className="flex min-w-0 flex-1 items-center gap-1 rounded-[var(--r-row)] px-1 py-[2px] text-left text-xs font-semibold text-fg/85 transition-colors duration-fast hover:bg-hover hover:text-fg"
-      >
-        <Icon
-          name={root?.collapsed ? 'chevron-right' : 'chevron-down'}
-          size={12}
-          className="shrink-0 text-muted"
-        />
-        <span data-explorer-project-label className="min-w-0 truncate">{root?.name ?? t('explorer.noProject')}</span>
-      </button>
+      <div className="flex min-w-0 flex-1 items-center gap-1">
+        {root ? <ProjectChrome root={root} /> : null}
+        {/* Project name: the tree's root row is gone, so this doubles as the whole tree's collapse toggle */}
+        <button
+          type="button"
+          onClick={() => {
+            if (root) toggleRootCollapsed(root.id)
+          }}
+          onDoubleClick={() => { if (root) void openProjectDirectory(root.id) }}
+          onContextMenu={event => { event.preventDefault(); setHeaderMenu(null); if (root) setProjectMenu({ root: root.id, x: event.clientX, y: event.clientY }) }}
+          data-tip={root?.id ?? t('app.project')}
+          data-tip-side="bottom"
+          aria-label={t('explorer.toggleProjectAria')}
+          className="flex min-w-0 items-center gap-1 rounded-[var(--r-control)] px-1.5 py-1 text-left text-sm font-medium text-fg/90 transition-colors duration-fast hover:bg-hover hover:text-fg"
+        >
+          <span data-explorer-project-label className="min-w-0 truncate">{root?.name ?? t('explorer.noProject')}</span>
+          {root ? (
+            <Icon
+              name={root.collapsed ? 'chevron-right' : 'chevron-down'}
+              size={12}
+              className="shrink-0 text-muted"
+            />
+          ) : null}
+        </button>
+      </div>
 
-      <div className="flex shrink-0 items-center gap-0.5">
+      <div className="ml-auto flex shrink-0 items-center gap-0.5">
         <HeaderButton icon="plus" tip={t('explorer.newFileTip')} onClick={() => void newEntry(root?.id ?? null, '', 'file')} disabled={!root} />
         <HeaderButton
           icon="folder-plus"

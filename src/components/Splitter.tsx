@@ -5,8 +5,8 @@ type Props = {
   direction: 'v' | 'h'
   onDrag: (delta: number) => void
   onCommit?: () => void
-  /** 'editor' / 'boundary' draw a hairline along the split; 'boundary' is the Cursor-style sidebar edge */
-  tone?: 'editor' | 'boundary'
+  /** 'block' uses the shell canvas as a rounded-card gutter; the other tones keep in-card resizers. */
+  tone?: 'editor' | 'block'
 }
 
 /** Minimal splitter: reports incremental deltas and lets the caller clamp; deltas merge per frame so a move doesn't re-render the whole tree. */

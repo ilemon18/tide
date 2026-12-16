@@ -22,11 +22,9 @@ pub struct SearchOptions {
     pub case_sensitive: bool,
     pub regex: bool,
     pub whole_word: bool,
-    /// Search scope relative to the workspace; None means the whole workspace.
-    pub scope: Option<String>,
-    /// Only search files matching these globs (comma / space separated, gitignore semantics).
+    /// Files to include: globs and folder paths (comma separated, gitignore semantics).
     pub include: Option<String>,
-    /// Exclude files matching these globs.
+    /// Exclude files matching these globs / folder paths.
     pub exclude: Option<String>,
     pub max_results: usize,
 }
@@ -37,7 +35,6 @@ impl Default for SearchOptions {
             case_sensitive: false,
             regex: false,
             whole_word: false,
-            scope: None,
             include: None,
             exclude: None,
             max_results: 500,
@@ -132,20 +129,58 @@ fn preview_of(line: &str, match_byte_start: usize, match_chars: usize) -> (Strin
     (out, start, len)
 }
 
-/// Split input like "a, b *.ts" into individual patterns.
+/// Split input like "a, b; c" into individual patterns.
+///
+/// Only commas and semicolons separate entries: a folder name may contain spaces, and the explorer's
+/// Search in folder action puts a path into the include box.
 fn split_globs(value: &Option<String>) -> Vec<String> {
     value
         .as_deref()
         .unwrap_or("")
-        .split(|c: char| c == ',' || c == ';' || c.is_whitespace())
+        .split(|c: char| c == ',' || c == ';' || c == '\n')
         .map(str::trim)
         .filter(|s| !s.is_empty())
         .map(|s| s.to_string())
         .collect()
 }
 
+/// Expand one include / exclude entry into the globs handed to `ignore`'s overrides.
+///
+/// Besides globs (`*.ts`, `src/**`), an entry without wildcards is a folder path like VS Code's search
+/// box: `src` matches every folder or file named `src` plus everything inside those folders, while
+/// `./src/components` (or `src/components`) matches that path relative to the workspace root. A leading
+/// `./` is stripped before matching because the walker compares workspace-relative paths. `!` keeps its
+/// gitignore meaning here: the overrides invert it, so a produced `!` glob ignores the path.
+fn expand_filter(pattern: &str) -> Vec<String> {
+    let raw = pattern.trim();
+    let (negated, raw) = match raw.strip_prefix('!') {
+        Some(rest) => (true, rest),
+        None => (false, raw),
+    };
+    let mut body = raw;
+    let mut rooted = false;
+    while let Some(rest) = body.strip_prefix("./") {
+        rooted = true;
+        body = rest;
+    }
+    let body = body.trim_end_matches('/');
+    if body.is_empty() || body == "." {
+        return Vec::new();
+    }
+    let marker = if negated { "!" } else { "" };
+    if body.chars().any(|c| matches!(c, '*' | '?' | '[' | '{' | '\\')) {
+        return vec![format!("{marker}{body}")];
+    }
+    let base = if rooted || body.contains('/') {
+        body.to_string()
+    } else {
+        format!("**/{body}")
+    };
+    vec![format!("{marker}{base}"), format!("{marker}{base}/**")]
+}
+
 /// Build include / exclude overrides with gitignore semantics (globset):
-/// a pattern without `/` matches at any depth, `!` negates.
+/// a pattern without `/` matches at any depth, plain paths also cover their contents, `!` negates.
 fn build_overrides(
     base: &Path,
     include: &Option<String>,
@@ -159,44 +194,29 @@ fn build_overrides(
 
     let mut builder = OverrideBuilder::new(base);
     for pattern in &includes {
-        builder
-            .add(pattern)
-            .map_err(|e| {
+        for glob in expand_filter(pattern) {
+            builder.add(&glob).map_err(|e| {
                 AppError::p(
                     "search.invalidInclude",
                     [("pattern", pattern.clone()), ("error", e.to_string())],
                 )
             })?;
+        }
     }
     for pattern in &excludes {
-        builder
-            .add(&format!("!{pattern}"))
-            .map_err(|e| {
+        for glob in expand_filter(pattern) {
+            builder.add(&format!("!{glob}")).map_err(|e| {
                 AppError::p(
                     "search.invalidExclude",
                     [("pattern", pattern.clone()), ("error", e.to_string())],
                 )
             })?;
+        }
     }
     builder
         .build()
         .map(Some)
         .map_err(|e| AppError::p("search.invalidFilter", [("error", e.to_string())]))
-}
-
-fn resolve_base(root: &Path, scope: &Option<String>) -> AppResult<std::path::PathBuf> {
-    match scope {
-        Some(scope) if !scope.is_empty() => {
-            let base = resolve_in_root(root, scope)?;
-            assert_inside(root, &base)?;
-            if base.is_dir() {
-                Ok(base)
-            } else {
-                Ok(root.to_path_buf())
-            }
-        }
-        _ => Ok(root.to_path_buf()),
-    }
 }
 
 #[tauri::command(async)]
@@ -216,9 +236,8 @@ pub fn search_files(
     }
 
     let root_path = state.authorize(&root)?;
-    let base = resolve_base(&root_path, &options.scope)?;
     let matcher = build_matcher(&query, &options)?;
-    let overrides = build_overrides(&base, &options.include, &options.exclude)?;
+    let overrides = build_overrides(&root_path, &options.include, &options.exclude)?;
 
     let max_results = options.max_results.clamp(1, 2000);
     let max_files = 200usize;
@@ -228,8 +247,10 @@ pub fn search_files(
     let mut scanned = 0usize;
     let mut truncated = false;
 
-    // ignore::WalkBuilder respects .gitignore, matching VSCode's default search behavior.
-    let mut walker_builder = WalkBuilder::new(&base);
+    // ignore::WalkBuilder respects .gitignore, matching VS Code's default search behavior. The include /
+    // exclude entries from the search box are applied on top as an entry filter so they never override
+    // ignore files, and excluded folders are pruned before descending.
+    let mut walker_builder = WalkBuilder::new(&root_path);
     walker_builder
         .hidden(false)
         .git_ignore(true)
@@ -237,18 +258,26 @@ pub fn search_files(
         .git_global(false)
         .follow_links(false)
         .max_depth(Some(24))
-        // Skip .git / node_modules style dirs even when not gitignored.
-        .filter_entry(|entry| {
+        .filter_entry(move |entry| {
+            if entry.depth() == 0 {
+                return true;
+            }
+            // Skip .git / node_modules style dirs even when not gitignored.
             let name = entry.file_name().to_string_lossy();
-            !matches!(
+            if matches!(
                 name.as_ref(),
                 ".git" | "node_modules" | "target" | "dist" | "build" | ".next" | ".cache" | ".turbo"
-            )
+            ) {
+                return false;
+            }
+            match &overrides {
+                Some(overrides) => {
+                    let is_dir = entry.file_type().map(|t| t.is_dir()).unwrap_or(false);
+                    !overrides.matched(entry.path(), is_dir).is_ignore()
+                }
+                None => true,
+            }
         });
-    // Include / exclude from the search box: handed to ignore's overrides, globs like VSCode.
-    if let Some(overrides) = overrides {
-        walker_builder.overrides(overrides);
-    }
     let walker = walker_builder.build();
 
     for entry in walker.flatten() {
@@ -438,4 +467,49 @@ pub fn replace_match(
         replaced_files: 1,
         replaced_matches: 1,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn split_globs_keeps_spaces_inside_folder_paths() {
+        assert_eq!(
+            split_globs(&Some("./My Project/src, *.ts".to_string())),
+            vec!["./My Project/src", "*.ts"]
+        );
+    }
+
+    #[test]
+    fn plain_folder_paths_also_match_their_contents() {
+        assert_eq!(
+            expand_filter("./ds-web/.gitlab"),
+            vec!["ds-web/.gitlab", "ds-web/.gitlab/**"]
+        );
+        assert_eq!(expand_filter("src"), vec!["**/src", "**/src/**"]);
+        assert_eq!(expand_filter("src/"), vec!["**/src", "**/src/**"]);
+        assert!(expand_filter("./").is_empty());
+    }
+
+    #[test]
+    fn globs_keep_their_shape_and_drop_the_workspace_prefix() {
+        assert_eq!(expand_filter("*.ts"), vec!["*.ts"]);
+        assert_eq!(expand_filter("./src/**/*.ts"), vec!["src/**/*.ts"]);
+        assert_eq!(expand_filter("!./dist"), vec!["!dist", "!dist/**"]);
+    }
+
+    #[test]
+    fn overrides_match_files_inside_an_included_or_excluded_folder() {
+        let root = Path::new("/repo");
+        let included = Some("./src/components".to_string());
+        let overrides = build_overrides(root, &included, &None).unwrap().unwrap();
+        assert!(overrides.matched("/repo/src/components/App.tsx", false).is_whitelist());
+        assert!(overrides.matched("/repo/src/main.tsx", false).is_ignore());
+
+        let excluded = Some("dist".to_string());
+        let overrides = build_overrides(root, &None, &excluded).unwrap().unwrap();
+        assert!(overrides.matched("/repo/dist/bundle.js", false).is_ignore());
+        assert!(overrides.matched("/repo/src/main.ts", false).is_none());
+    }
 }

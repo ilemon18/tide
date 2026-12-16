@@ -328,8 +328,7 @@ export function TitleBreadcrumbs({
       ref={containerRef}
       data-breadcrumb-trail
       data-testid="title-breadcrumbs"
-      data-tauri-drag-region="false"
-      className="relative flex min-w-0 items-center overflow-hidden"
+      className="relative flex min-w-0 flex-1 items-center overflow-hidden"
     >
       {rendered}
       <div

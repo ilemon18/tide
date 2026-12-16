@@ -10,6 +10,7 @@ import { useUi } from '../store/ui'
 import { useT } from '../i18n'
 import { useTabs } from '../store/tabs'
 import { relFromAbsolute } from '../lib/paths'
+import { startWindowDragFromBlank } from '../lib/windowDrag'
 
 /** Up to three rows of four cards; narrow panes use two columns without growing the data limit. */
 const RECENT_PROJECT_LIMIT = 12
@@ -43,7 +44,7 @@ export function Welcome() {
     else void useTabs.getState().openExternalFile(path)
   }
   return (
-    <div className="tide-welcome absolute inset-0 overflow-y-auto bg-bg">
+    <div className="tide-welcome absolute inset-0 overflow-y-auto bg-bg" onMouseDown={startWindowDragFromBlank}>
       <div className="mx-auto flex min-h-full w-[620px] max-w-[88%] flex-col justify-center py-8">
         <div className="mb-8 flex items-center gap-4">
           <TideMark size={84} />

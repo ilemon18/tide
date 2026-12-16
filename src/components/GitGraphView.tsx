@@ -253,8 +253,8 @@ export function GitGraphView({ root }: { root: string }) {
   }
   const hideExtraRefsSoon = () => { clearExtraRefsTimer(); extraRefsTimer.current = window.setTimeout(() => setExtraRefs(null), 140) }
   useEffect(() => () => { if (extraRefsTimer.current !== null) window.clearTimeout(extraRefsTimer.current) }, [])
-  const sidebarVisible = useSettings(s => s.sidebarVisible), activityView = useUi(s => s.activityView), activeRoot = useWorkspace(s => s.activeRootId)
-  const commitOpen = sidebarVisible && activityView === 'git' && activeRoot === root
+  const activityView = useUi(s => s.activityView), activeRoot = useWorkspace(s => s.activeRootId)
+  const commitOpen = activityView === 'git' && activeRoot === root
   const busy = useGit(s => s.busy)
   const status = useGit(s => s.statuses[root])
   const branchState = useGit(s => s.branches[root])
@@ -1091,7 +1091,7 @@ export function GitGraphView({ root }: { root: string }) {
   return <div ref={container} className="absolute inset-0 flex min-h-0 flex-col bg-bg" data-git-graph>
     <div className="flex h-14 shrink-0 items-center overflow-x-auto gap-1 border-b border-line-soft bg-panel px-1">
       {[
-        { label: t('git.graph.commitLabel'), icon: 'sidebar-left' as const, disabled: false, run: () => { useWorkspace.getState().setActiveRoot(root); useUi.getState().setActivityView('git'); useSettings.getState().patch({ sidebarVisible: !commitOpen }) } },
+        { label: t('git.graph.commitLabel'), icon: 'sidebar-left' as const, disabled: false, run: () => { useWorkspace.getState().setActiveRoot(root); useUi.getState().setActivityView('git') } },
         { label: t('git.graph.pullLabel'), icon: 'git-pull' as const, disabled: Boolean(busy || status?.operation), run: () => void useGit.getState().pull(root) },
         { label: t('git.graph.pushLabel'), icon: 'git-push' as const, disabled: Boolean(busy || status?.operation), run: () => setRepositoryDialog('push') },
         { label: t('git.graph.fetchLabel'), icon: 'git-fetch' as const, disabled: Boolean(busy), run: () => void useGit.getState().fetch(root) },

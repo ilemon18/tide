@@ -48,11 +48,21 @@ it('orders context, stop and send and allows a standalone plan toggle', () => {
     running contextUsage={<button aria-label="context" />} onDraft={onChange} onMentions={onChange} onCommand={onChange}
     onSkills={onChange} onProvider={onChange} onModel={onChange} onEffort={onChange} onStop={onChange} onSend={onChange} />)
   const buttons = [...view.container.querySelectorAll('button')]
-  expect(buttons.indexOf(screen.getByLabelText('context'))).toBeLessThan(buttons.indexOf(screen.getByLabelText('agent.stopHint')))
-  expect(buttons.indexOf(screen.getByLabelText('agent.stopHint'))).toBeLessThan(buttons.indexOf(screen.getByLabelText('agent.queue.send')))
-  expect(screen.getByLabelText('agent.stopHint').getAttribute('data-tip')).toBe('agent.stopHint')
+  const stop = screen.getByLabelText<HTMLButtonElement>('agent.stopHint')
+  const send = screen.getByLabelText<HTMLButtonElement>('agent.queue.send')
+  expect(buttons.indexOf(screen.getByLabelText('context'))).toBeLessThan(buttons.indexOf(stop))
+  expect(buttons.indexOf(stop)).toBeLessThan(buttons.indexOf(send))
+  expect(stop.getAttribute('data-tip')).toBe('agent.stopHint')
   expect(en['agent.stopHint']).toContain('Esc')
-  expect((screen.getByLabelText('agent.queue.send') as HTMLButtonElement).disabled).toBe(false)
+  for (const button of [stop, send]) {
+    expect(button.className).toContain('h-8')
+    expect(button.className).toContain('w-8')
+    expect(button.className).toContain('rounded-full')
+  }
+  expect(stop.className).toContain('bg-panel-alt')
+  expect(stop.className).not.toContain('bg-accent')
+  expect(send.className).toContain('bg-accent')
+  expect(send.disabled).toBe(false)
   vi.unstubAllGlobals()
 })
 

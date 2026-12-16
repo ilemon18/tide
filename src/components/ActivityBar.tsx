@@ -1,13 +1,14 @@
 import { useState } from 'react'
-import { useShortcutTip } from '../lib/useShortcut'
+import { useShortcut, useShortcutTip } from '../lib/useShortcut'
 import { Icon, type IconName } from './Icon'
 import { ContextMenu, type MenuItem } from './ContextMenu'
 import { useGit } from '../store/git'
 import { useWorkspace } from '../store/workspace'
 import { useTerminal } from '../store/terminal'
 import { useTabs } from '../store/tabs'
+import { useAgent } from '../store/agent'
 import { useSettings } from '../store/settings'
-import { toggleTerminal } from '../lib/actions'
+import { newWindow, toggleTerminal } from '../lib/actions'
 import { useT } from '../i18n'
 import {
   ACTIVITY_BAR_ITEMS,
@@ -18,9 +19,7 @@ export type ActivityView = 'explorer' | 'search' | 'git' | 'structure'
 
 type Props = {
   view: ActivityView
-  sidebarVisible?: boolean
   onChange: (view: ActivityView) => void
-  welcomeActive: boolean
   visibility: ActivityBarVisibility
   onOpenSettings: () => void
 }
@@ -48,7 +47,7 @@ function Item({
         // A double-click opens the visibility menu. Do not run the button twice on its second click.
         if (event.detail <= 1) onClick()
       }}
-      className={`relative flex h-11 w-11 items-center justify-center rounded-[var(--r-control)] transition-colors duration-fast ${
+      className={`relative flex h-10 w-10 items-center justify-center rounded-[var(--r-control)] transition-colors duration-fast ${
         active ? 'bg-row-selected text-fg' : 'text-muted hover:bg-hover hover:text-fg'
       }`}
     >
@@ -70,9 +69,7 @@ function Item({
 
 export function ActivityBar({
   view,
-  sidebarVisible = true,
   onChange,
-  welcomeActive,
   visibility,
   onOpenSettings,
 }: Props) {
@@ -84,6 +81,10 @@ export function ActivityBar({
   const welcomeTip = t('activity.welcomeTip')
   const terminalTip = useShortcutTip('view.panel', 'activity.terminalTip')
   const settingsTip = useShortcutTip('prefs.open', 'activity.settingsTip')
+  const windowTip = useShortcutTip('app.newWindow', 'titlebar.newWindowTip')
+  const agentKeys = useShortcut('agent.ask')
+  const agentTip = agentKeys ? t('titlebar.agentTip', { shortcut: agentKeys }) : t('commands.agent.ask')
+  const agentEnabled = useSettings((s) => s.agentEnabled)
   const statuses = useGit((s) => s.statuses)
   const roots = useWorkspace((s) => s.roots)
   const activeRootId = useWorkspace((s) => s.activeRootId)
@@ -120,7 +121,7 @@ export function ActivityBar({
 
   return (
     <div
-      className="tide-activity-bar tide-chrome relative flex w-[52px] shrink-0 flex-col items-center justify-between border-r border-line-soft bg-activity-bar py-2"
+      className="tide-activity-bar tide-chrome relative flex w-[var(--shell-rail-width)] shrink-0 flex-col items-center justify-between overflow-y-auto border-r border-line-soft bg-activity-bar py-2"
       onContextMenu={(event) => {
         event.preventDefault()
         const rect = event.currentTarget.getBoundingClientRect()
@@ -135,19 +136,18 @@ export function ActivityBar({
         setMenu({ x: rect.right + 6, y: event.clientY })
       }}
     >
-      <div className="flex flex-col items-center gap-1.5">
+      <div className="flex flex-col items-center gap-1">
         {visibility.welcome ? (
           <Item
             icon="home"
             label={welcomeTip}
-            active={welcomeActive}
             onClick={() => useTabs.getState().openWelcome()}
           />
         ) : null}
         <Item
           icon="files"
           label={explorerTip}
-          active={sidebarVisible && view === 'explorer'}
+          active={view === 'explorer'}
           onClick={() => {
             if (activeRootId) useTabs.getState().openRecentFile(activeRootId)
             onChange('explorer')
@@ -156,14 +156,14 @@ export function ActivityBar({
         <Item
           icon="search"
           label={searchTip}
-          active={sidebarVisible && view === 'search'}
+          active={view === 'search'}
           onClick={() => onChange('search')}
         />
         {visibility.git && activeRoot ? (
           <Item
             icon="git-branch"
             label={gitTip}
-            active={sidebarVisible && view === 'git'}
+            active={view === 'git'}
             badge={changeCount}
             onClick={() => {
               onChange('git')
@@ -175,18 +175,26 @@ export function ActivityBar({
           <Item
             icon="structure"
             label={structureTip}
-            active={sidebarVisible && view === 'structure'}
+            active={view === 'structure'}
             onClick={() => onChange('structure')}
           />
         ) : null}
       </div>
-      <div className="flex w-full flex-col items-center gap-1.5">
+      <div className="flex w-full flex-col items-center gap-1">
+        {agentEnabled ? (
+          <Item
+            icon="agent"
+            label={agentTip}
+            onClick={() => useAgent.getState().newChat()}
+          />
+        ) : null}
         <Item
           icon="terminal-panel"
           label={terminalTip}
           active={terminalVisible}
           onClick={toggleTerminal}
         />
+        <Item icon="window" label={windowTip} onClick={() => void newWindow()} />
         <Item icon="settings" label={settingsTip} onClick={onOpenSettings} />
       </div>
       {menu ? (

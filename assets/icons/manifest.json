@@ -1,0 +1,580 @@
+{
+  "schemaVersion": 1,
+  "viewBox": "0 0 24 24",
+  "defaultStrokeWidth": 1.6,
+  "strokeLinecap": "round",
+  "strokeLinejoin": "round",
+  "icons": [
+    {
+      "id": "git-pull",
+      "description": "Pull remote changes into the current branch",
+      "consumers": [
+        "app"
+      ]
+    },
+    {
+      "id": "git-push",
+      "description": "Push local commits to the remote branch",
+      "consumers": [
+        "app"
+      ]
+    },
+    {
+      "id": "git-fetch",
+      "description": "Fetch remote refs without merging them",
+      "consumers": [
+        "app"
+      ]
+    },
+    {
+      "id": "git-stash",
+      "description": "Store work changes aside temporarily",
+      "consumers": [
+        "app"
+      ]
+    },
+    {
+      "id": "git-tag",
+      "description": "Create or view a Git tag",
+      "consumers": [
+        "app"
+      ]
+    },
+    {
+      "id": "sync",
+      "description": "Synchronize changes in both directions",
+      "consumers": [
+        "app"
+      ]
+    },
+    {
+      "id": "chevron-left",
+      "description": "Navigate or collapse toward the left",
+      "consumers": [
+        "app"
+      ]
+    },
+    {
+      "id": "sidebar-left",
+      "description": "Toggle the left sidebar",
+      "consumers": [
+        "app"
+      ]
+    },
+    {
+      "id": "git-graph",
+      "description": "Open the Git graph",
+      "consumers": [
+        "app"
+      ]
+    },
+    {
+      "id": "files",
+      "description": "Browse workspace files",
+      "consumers": [
+        "app"
+      ]
+    },
+    {
+      "id": "bookmark",
+      "description": "Bookmark a file or message",
+      "consumers": [
+        "app"
+      ]
+    },
+    {
+      "id": "structure",
+      "description": "View the document outline structure",
+      "consumers": [
+        "app"
+      ]
+    },
+    {
+      "id": "git",
+      "description": "Open source control",
+      "consumers": [
+        "app"
+      ]
+    },
+    {
+      "id": "git-branch",
+      "description": "Create or switch a Git branch",
+      "consumers": [
+        "app"
+      ]
+    },
+    {
+      "id": "user",
+      "description": "User account or profile",
+      "consumers": [
+        "app"
+      ]
+    },
+    {
+      "id": "settings",
+      "description": "Open settings",
+      "consumers": [
+        "app"
+      ]
+    },
+    {
+      "id": "terminal",
+      "description": "Open or run a terminal command",
+      "consumers": [
+        "app"
+      ]
+    },
+    {
+      "id": "terminal-panel",
+      "description": "Toggle the integrated terminal panel",
+      "consumers": [
+        "app"
+      ]
+    },
+    {
+      "id": "search",
+      "description": "Search files and content",
+      "consumers": [
+        "app"
+      ]
+    },
+    {
+      "id": "locate",
+      "description": "Locate the current item in context",
+      "consumers": [
+        "app"
+      ]
+    },
+    {
+      "id": "eye",
+      "description": "Show or preview content",
+      "consumers": [
+        "app"
+      ]
+    },
+    {
+      "id": "edit",
+      "description": "Edit inline",
+      "consumers": [
+        "app"
+      ]
+    },
+    {
+      "id": "unlock",
+      "description": "Unlock an editable or protected area",
+      "consumers": [
+        "app"
+      ]
+    },
+    {
+      "id": "home",
+      "description": "Return to the welcome or home view",
+      "consumers": [
+        "app"
+      ]
+    },
+    {
+      "id": "chevron-right",
+      "description": "Navigate or expand toward the right",
+      "consumers": [
+        "app"
+      ]
+    },
+    {
+      "id": "chevron-down",
+      "description": "Open a dropdown or expand downward",
+      "consumers": [
+        "app"
+      ]
+    },
+    {
+      "id": "plus",
+      "description": "Add or create an item",
+      "consumers": [
+        "app"
+      ]
+    },
+    {
+      "id": "minus",
+      "description": "Remove, collapse, or reduce",
+      "consumers": [
+        "app"
+      ]
+    },
+    {
+      "id": "folder-plus",
+      "description": "Create a new folder",
+      "consumers": [
+        "app"
+      ]
+    },
+    {
+      "id": "refresh",
+      "description": "Refresh or reload content",
+      "consumers": [
+        "app"
+      ]
+    },
+    {
+      "id": "download",
+      "description": "Download a file or update",
+      "consumers": [
+        "app"
+      ]
+    },
+    {
+      "id": "collapse",
+      "description": "Collapse panels toward the center",
+      "consumers": [
+        "app"
+      ]
+    },
+    {
+      "id": "expand",
+      "description": "Expand panels outward from the center",
+      "consumers": [
+        "app"
+      ]
+    },
+    {
+      "id": "close",
+      "description": "Close a dialog, tab, or panel",
+      "consumers": [
+        "app",
+        "site"
+      ]
+    },
+    {
+      "id": "more",
+      "description": "Open a menu with more actions",
+      "consumers": [
+        "app"
+      ]
+    },
+    {
+      "id": "arrow-up",
+      "description": "Move up, send, or advance upward",
+      "consumers": [
+        "app"
+      ]
+    },
+    {
+      "id": "arrow-up-right",
+      "description": "Open or navigate diagonally upward right",
+      "consumers": [
+        "app"
+      ]
+    },
+    {
+      "id": "arrow-down",
+      "description": "Move down or jump to the latest content",
+      "consumers": [
+        "app"
+      ]
+    },
+    {
+      "id": "reply",
+      "description": "Reply to a message",
+      "consumers": [
+        "app"
+      ]
+    },
+    {
+      "id": "fork",
+      "description": "Fork a conversation from a message",
+      "consumers": [
+        "app"
+      ]
+    },
+    {
+      "id": "check",
+      "description": "Confirm, apply, or mark complete",
+      "consumers": [
+        "app"
+      ]
+    },
+    {
+      "id": "check-circle",
+      "description": "Indicate successful completion",
+      "consumers": [
+        "app"
+      ]
+    },
+    {
+      "id": "alert-circle",
+      "description": "Indicate an error or alert",
+      "consumers": [
+        "app"
+      ]
+    },
+    {
+      "id": "info",
+      "description": "Show informational details",
+      "consumers": [
+        "app"
+      ]
+    },
+    {
+      "id": "clock",
+      "description": "Show time, recency, or history",
+      "consumers": [
+        "app"
+      ]
+    },
+    {
+      "id": "undo",
+      "description": "Undo the previous action",
+      "consumers": [
+        "app"
+      ]
+    },
+    {
+      "id": "trash",
+      "description": "Delete or discard an item",
+      "consumers": [
+        "app"
+      ]
+    },
+    {
+      "id": "pen",
+      "description": "Write or edit an untitled document",
+      "consumers": [
+        "app"
+      ]
+    },
+    {
+      "id": "sun",
+      "description": "Switch to the light appearance",
+      "consumers": [
+        "app",
+        "site"
+      ]
+    },
+    {
+      "id": "moon",
+      "description": "Switch to the dark appearance",
+      "consumers": [
+        "app",
+        "site"
+      ]
+    },
+    {
+      "id": "leaf",
+      "description": "Use the eye-care appearance",
+      "consumers": [
+        "app"
+      ]
+    },
+    {
+      "id": "monitor",
+      "description": "Open a display or preview pane",
+      "consumers": [
+        "app"
+      ]
+    },
+    {
+      "id": "dot",
+      "description": "Show a compact status dot",
+      "consumers": [
+        "app"
+      ]
+    },
+    {
+      "id": "command",
+      "description": "Open the command palette or shortcuts",
+      "consumers": [
+        "app"
+      ]
+    },
+    {
+      "id": "warning",
+      "description": "Warn about a risk or important condition",
+      "consumers": [
+        "app"
+      ]
+    },
+    {
+      "id": "spinner",
+      "description": "Show an activity spinner",
+      "consumers": [
+        "app"
+      ]
+    },
+    {
+      "id": "folder-open",
+      "description": "Open a folder",
+      "consumers": [
+        "app"
+      ]
+    },
+    {
+      "id": "filter",
+      "description": "Filter visible results",
+      "consumers": [
+        "app"
+      ]
+    },
+    {
+      "id": "window",
+      "description": "Open a separate window",
+      "consumers": [
+        "app"
+      ]
+    },
+    {
+      "id": "window-minimize",
+      "description": "Minimize the window",
+      "consumers": [
+        "app"
+      ]
+    },
+    {
+      "id": "window-maximize",
+      "description": "Maximize the window",
+      "consumers": [
+        "app"
+      ]
+    },
+    {
+      "id": "window-restore",
+      "description": "Restore the window to its previous size",
+      "consumers": [
+        "app"
+      ]
+    },
+    {
+      "id": "external",
+      "description": "Open content outside the current context",
+      "consumers": [
+        "app",
+        "site"
+      ]
+    },
+    {
+      "id": "copy",
+      "description": "Copy content to the clipboard",
+      "consumers": [
+        "app"
+      ]
+    },
+    {
+      "id": "clipboard",
+      "description": "Paste or view clipboard contents",
+      "consumers": [
+        "app"
+      ]
+    },
+    {
+      "id": "palette",
+      "description": "Choose an appearance or color palette",
+      "consumers": [
+        "app"
+      ]
+    },
+    {
+      "id": "format",
+      "description": "Format or tidy code layout",
+      "consumers": [
+        "app"
+      ]
+    },
+    {
+      "id": "split-right",
+      "description": "Split the editor to the right",
+      "consumers": [
+        "app"
+      ]
+    },
+    {
+      "id": "pin",
+      "description": "Pin a tab or item",
+      "consumers": [
+        "app"
+      ]
+    },
+    {
+      "id": "sparkle",
+      "description": "Mark an AI-enhanced or special item",
+      "consumers": [
+        "app"
+      ]
+    },
+    {
+      "id": "list-check",
+      "description": "Show a plan, checklist, or completed steps",
+      "consumers": [
+        "app"
+      ]
+    },
+    {
+      "id": "play",
+      "description": "Start or play an action",
+      "consumers": [
+        "app"
+      ]
+    },
+    {
+      "id": "rotate-ccw",
+      "description": "Start over or reset with fresh context",
+      "consumers": [
+        "app"
+      ]
+    },
+    {
+      "id": "message-circle",
+      "description": "Continue or view a conversation",
+      "consumers": [
+        "app"
+      ]
+    },
+    {
+      "id": "message-question",
+      "description": "Ask or answer a structured question",
+      "consumers": [
+        "app"
+      ]
+    },
+    {
+      "id": "replace",
+      "description": "Replace or swap matching text",
+      "consumers": [
+        "app"
+      ]
+    },
+    {
+      "id": "agent",
+      "description": "Open the coding agent",
+      "consumers": [
+        "app"
+      ]
+    },
+    {
+      "id": "send",
+      "description": "Send a prompt or message",
+      "consumers": [
+        "app"
+      ]
+    },
+    {
+      "id": "stop",
+      "description": "Stop a running agent action",
+      "consumers": [
+        "app"
+      ]
+    },
+    {
+      "id": "star",
+      "description": "Show the GitHub star count on the website",
+      "consumers": [
+        "site"
+      ]
+    },
+    {
+      "id": "arrow-right",
+      "description": "Navigate or continue toward the right on the website",
+      "consumers": [
+        "site"
+      ]
+    }
+  ]
+}

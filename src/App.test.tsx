@@ -12,5 +12,5 @@ it('renders the startup frame before session restoration begins', () => {
   container.innerHTML = renderToString(<App />)
 
   expect(container.childElementCount).toBe(1)
-  expect(container.firstElementChild?.classList.contains('bg-bg')).toBe(true)
+  expect(container.firstElementChild?.classList.contains('tide-shell')).toBe(true)
 })

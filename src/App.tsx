@@ -6,7 +6,7 @@ import { Suspense, lazy, useEffect, useLayoutEffect, useRef, useState } from 're
 import { getCurrentWebview } from '@tauri-apps/api/webview'
 import { getCurrentWindow } from '@tauri-apps/api/window'
 import { listen } from '@tauri-apps/api/event'
-import { TitleBar } from './components/TitleBar'
+import { WindowCaptionControls, WindowDragStrip, usesCustomWindowControls } from './components/WorkspaceChrome'
 import { ActivityBar } from './components/ActivityBar'
 import { FileTree, ExplorerHeader } from './components/FileTree'
 import { SearchPanel } from './components/SearchPanel'
@@ -27,7 +27,7 @@ import { TooltipLayer } from './components/Tooltip'
 import { ErrorBoundary } from './components/ErrorBoundary'
 import { FileIconSprite } from './components/FileIconSprite'
 import { useSettings } from './store/settings'
-import { WELCOME_TAB_ID, useTabs } from './store/tabs'
+import { useTabs } from './store/tabs'
 import { IS_PRIMARY_WINDOW, useWorkspace } from './store/workspace'
 import { useUi } from './store/ui'
 import { useGit } from './store/git'
@@ -62,6 +62,7 @@ import { installAgentEvents } from './lib/agentEvents'
 import { flushAgentTabs, installAgentBridge, restoreAgentChats } from './lib/agentSession'
 import { forgetGitGraph } from './lib/gitGraphState'
 import { noteWindowBlur, recoverAfterFocus } from './lib/focusRecovery'
+import { isMac } from './lib/paths'
 
 // The terminal is heavy (xterm + webgl): load on demand so the first screen does not carry it
 const TerminalPanel = lazy(() => import('./components/TerminalPanel'))
@@ -78,7 +79,6 @@ export function App() {
   const t = useT()
   // Subscribe only to fields actually used: a splitter drag changes height every frame, and subscribing to
   // the whole settings object would re-render the entire tree
-  const sidebarVisibleSetting = useSettings((s) => s.sidebarVisible)
   const panelVisibleSetting = useSettings((s) => s.panelVisible)
   const sidebarWidth = useSettings((s) => s.sidebarWidth)
   const agentEnabled = useSettings((s) => s.agentEnabled)
@@ -95,6 +95,7 @@ export function App() {
   }, [historyEnabled])
   const patchSettings = useSettings((s) => s.patch)
   const activeTabId = useTabs((s) => s.activeId)
+  const hasTabs = useTabs((s) => s.tabs.length > 0)
   const terminalVisible = useTerminal((s) => s.visible)
   const panelVisible = panelVisibleSetting && terminalVisible
   const terminalCount = useTerminal((s) => s.tabs.length)
@@ -128,7 +129,7 @@ export function App() {
     if (!panelVisible) useTerminal.getState().setMaximized(false)
   }, [panelVisible])
   const [searchFocus, setSearchFocus] = useState(0)
-  /** Same for the sidebar's search view (⌘⇧F / title bar button): land in the query box, not just on the list */
+  /** Same for the sidebar's search view (⌘⇧F / activity-bar search entry): land in the query box, not just on the list */
   const [panelSearchFocus, setPanelSearchFocus] = useState(0)
 
   useEffect(() => {
@@ -488,14 +489,10 @@ export function App() {
       if (branchMenu && !next.includes(branchMenu.root)) useUi.getState().closeBranchMenu()
 
       // Search results belong to the previous project too: otherwise the list still shows old paths and a
-      // click looks for a missing file in the new project. The scope (subdir) is void as well.
+      // click looks for a missing file in the new project.
       const search = useSearch.getState()
-      const staleScope = Boolean(search.scope && !next.includes(search.scope.root))
       search.dropResults()
-      if (staleScope) {
-        // setScope reruns the search for the new project itself
-        search.setScope(null)
-      } else if (useUi.getState().activityView === 'search' && search.query.trim()) {
+      if (useUi.getState().activityView === 'search' && search.query.trim()) {
         void useSearch.getState().run()
       }
     })
@@ -644,8 +641,9 @@ export function App() {
       setActivityView('explorer')
     }
   }, [activityBarStructureVisible, setActivityView])
-  // Structure explains its empty state without an open project.
-  const sidebarVisible = sidebarVisibleSetting && (hasRoots || activityView === 'structure')
+  // The navigation card is always rendered together with its sidebar. An empty welcome (no project,
+  // no tabs) omits it; any tab, project, or Structure view keeps the full navigation visible.
+  const showNavigation = hasRoots || hasTabs || activityView === 'structure'
   const sidebarTitle =
     activityView === 'explorer'
       ? t('sidebar.explorer')
@@ -656,102 +654,119 @@ export function App() {
           : t('sidebar.structure')
 
   // Before the first frame: themed background only, no half-restored layout (see `hydrated`)
-  if (!hydrated) return <div className="h-full w-full bg-bg" />
+  if (!hydrated) return <div className="tide-shell h-full w-full" />
+
+  const mac = isMac()
+  const customWindowControls = usesCustomWindowControls()
+  const captionHost = historyOpen
+    ? 'history'
+    : terminalMaximized && panelVisible && terminalCount > 0
+      ? 'terminal'
+      : 'workspace'
 
   return (
-    <div className="flex h-full w-full flex-col overflow-hidden bg-bg text-fg">
+    <div
+      data-shell
+      data-platform={mac ? 'mac' : 'other'}
+      data-caption-host={customWindowControls ? captionHost : undefined}
+      className="tide-shell flex h-full w-full flex-col overflow-hidden text-fg"
+    >
       <FileIconSprite />
-      <GitBackground /><GitMenuController /><TitleBar /><GitErrorDialog />
+      <GitBackground /><GitMenuController /><GitErrorDialog />
 
-      <div className="flex min-h-0 flex-1">
-        <ActivityBar
-          view={activityView}
-          sidebarVisible={sidebarVisible}
-          onChange={(v) => {
-            if (activityView === v && sidebarVisible) {
-              patchSettings({ sidebarVisible: false })
-            } else {
-              setActivityView(v)
-              patchSettings({ sidebarVisible: true })
-            }
-          }}
-          welcomeActive={activeTabId === WELCOME_TAB_ID}
-          visibility={activityBarVisibility({
-            activityBarWelcomeVisible,
-            activityBarGitVisible,
-            activityBarStructureVisible,
-          })}
-          onOpenSettings={() => openSettings()}
-        />
-
-        <div data-workspace className="flex min-h-0 min-w-0 flex-1">
-          {sidebarVisible ? (
-            <>
-              <aside
-                className="tide-sidebar flex min-h-0 shrink-0 flex-col overflow-hidden bg-panel"
-                style={{ width: sidebarWidth }}
-              >
-                <header className="flex h-[32px] shrink-0 items-center pr-1.5 pl-3">
-                  {activityView === 'explorer' ? (
-                    <ExplorerHeader />
-                  ) : (
-                    <span className="min-w-0 truncate text-xs font-semibold text-fg/80">
-                      {sidebarTitle}
-                    </span>
-                  )}
-                  {activityView === 'git' ? (
-                    <div className="ml-auto flex min-w-0 items-center gap-0.5">
-                      <Suspense fallback={null}>
-                        <GitHeaderIdentity />
-                        <GitHeaderRemote />
-                        <GitHeaderSettings />
-                      </Suspense>
-                    </div>
-                  ) : null}
-                </header>
-                <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
-                  <ErrorBoundary label={sidebarTitle}>
-                    <Suspense fallback={null}>
-                      {activityView === 'explorer' ? (
-                        <FileTree />
-                      ) : activityView === 'search' ? (
-                        <SearchPanel focusSeq={panelSearchFocus} />
-                      ) : activityView === 'git' ? (
-                        <GitPanel />
-                      ) : (
-                        <StructurePanel />
-                      )}
-                    </Suspense>
-                  </ErrorBoundary>
-                </div>
-              </aside>
-              <Splitter
-                direction="v"
-                tone="boundary"
-                onDrag={(dx) =>
-                  patchSettings({
-                    // Read the store directly: React may not have committed the previous frame's width yet
-                    sidebarWidth: clamp(useSettings.getState().sidebarWidth + dx, 180, 560),
-                  })
-                }
-                onCommit={() => useSettings.getState().flush()}
-              />
-            </>
-          ) : null}
-
-          <div ref={editorRegionRef} className="relative flex min-h-0 min-w-0 flex-1 flex-col">
-            <div className={terminalMaximized && panelVisible ? 'hidden' : 'flex min-h-0 flex-1 flex-col'}>
-              <ErrorBoundary label={t('app.editor')}>
-                <EditorArea
-                  searchOpen={searchOpen}
-                  searchFocus={searchFocus}
-                  onCloseSearch={() => setSearchOpen(false)}
+      <div data-workspace className="flex min-h-0 min-w-0 flex-1 p-[var(--shell-inset)]">
+        {showNavigation ? (
+          <>
+            <div
+              data-shell-nav
+              className="tide-block tide-nav-block flex min-h-0 shrink-0 flex-col overflow-hidden bg-panel"
+            >
+              <WindowDragStrip />
+              <div className="tide-project-bar flex h-[36px] shrink-0 items-center px-2.5">
+                <ExplorerHeader />
+              </div>
+              <div className="flex min-h-0 min-w-0 flex-1">
+                <ActivityBar
+                  view={activityView}
+                  onChange={(v) => {
+                    setActivityView(v)
+                  }}
+                  visibility={activityBarVisibility({
+                    activityBarWelcomeVisible,
+                    activityBarGitVisible,
+                    activityBarStructureVisible,
+                  })}
+                  onOpenSettings={() => openSettings()}
                 />
-              </ErrorBoundary>
+
+                <aside
+                  className="tide-sidebar flex min-h-0 shrink-0 flex-col overflow-hidden bg-panel"
+                  style={{ width: sidebarWidth }}
+                >
+                  {activityView !== 'explorer' ? (
+                    <header className="flex h-[32px] shrink-0 items-center gap-2 pr-1.5 pl-3">
+                      <span className="min-w-0 truncate text-xs font-semibold text-fg/80">
+                        {sidebarTitle}
+                      </span>
+                      {activityView === 'git' ? (
+                        <div className="ml-auto flex min-w-0 items-center gap-0.5">
+                          <Suspense fallback={null}>
+                            <GitHeaderIdentity />
+                            <GitHeaderRemote />
+                            <GitHeaderSettings />
+                          </Suspense>
+                        </div>
+                      ) : null}
+                    </header>
+                  ) : null}
+                  <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
+                    <ErrorBoundary label={sidebarTitle}>
+                      <Suspense fallback={null}>
+                        {activityView === 'explorer' ? (
+                          <FileTree />
+                        ) : activityView === 'search' ? (
+                          <SearchPanel focusSeq={panelSearchFocus} />
+                        ) : activityView === 'git' ? (
+                          <GitPanel />
+                        ) : (
+                          <StructurePanel />
+                        )}
+                      </Suspense>
+                    </ErrorBoundary>
+                  </div>
+                </aside>
+              </div>
             </div>
-            {panelVisible ? (
+
+            <Splitter
+              direction="v"
+              tone="block"
+              onDrag={(dx) =>
+                patchSettings({
+                  // Read the store directly: React may not have committed the previous frame's width yet
+                  sidebarWidth: clamp(useSettings.getState().sidebarWidth + dx, 180, 560),
+                })
+              }
+              onCommit={() => useSettings.getState().flush()}
+            />
+          </>
+        ) : null}
+
+        <div ref={editorRegionRef} className="relative flex min-h-0 min-w-0 flex-1 flex-col">
+          <div className={terminalMaximized && panelVisible ? 'hidden' : 'flex min-h-0 flex-1 flex-col'}>
+            <ErrorBoundary label={t('app.editor')}>
+              <EditorArea
+                searchOpen={searchOpen}
+                searchFocus={searchFocus}
+                onCloseSearch={() => setSearchOpen(false)}
+              />
+            </ErrorBoundary>
+          </div>
+          {panelVisible && terminalCount > 0 ? (
+            <div className={terminalMaximized ? 'absolute inset-x-0 top-0 z-10' : 'shrink-0'}>
               <Splitter
                 direction="h"
+                tone="block"
                 onDrag={(dy) => {
                   const next = dragTerminalHeight(useSettings.getState().panelHeight,
                     useTerminal.getState().maximized, dy, editorRegionRef.current?.getBoundingClientRect().height ?? 0)
@@ -760,40 +775,51 @@ export function App() {
                 }}
                 onCommit={() => useSettings.getState().flush()}
               />
-            ) : null}
+            </div>
+          ) : null}
 
-            {/* Don't unmount the terminal when the panel collapses: the xterm instance (scrollback and glyph
-                cache) stays, so reopening shows the same screen. Hidden via display:none; on expand the
-                ResizeObserver / active change triggers a fit + full redraw */}
-            {terminalCount > 0 ? (
-              <div className={panelVisible ? 'shrink-0 overflow-hidden' : 'hidden'}>
-                <Suspense fallback={null}>
-                  <TerminalPanel height={terminalMaximized ? terminalAvailableHeight(editorRegionHeight) : Math.min(normalPanelHeight, terminalAvailableHeight(editorRegionHeight))} />
-                </Suspense>
-              </div>
-            ) : null}
-          </div>
-
-          {historyOpen ? (
-            <>
-              <Splitter direction="v" onDrag={(dx) => setHistoryWidth(width => clamp(width - dx, 300, 640))} />
-              <div
-                style={{ width: historyWidth, minWidth: 300, maxWidth: '60vw' }}
-                className="flex min-h-0 shrink-0 overflow-hidden"
-              >
-                <ErrorBoundary label={t('agent.history.title')}>
-                  <Suspense fallback={null}>
-                    <AgentHistoryPage />
-                  </Suspense>
-                </ErrorBoundary>
-              </div>
-            </>
+          {/* Don't unmount the terminal when the panel collapses: the xterm instance (scrollback and glyph
+              cache) stays, so reopening shows the same screen. Hidden via display:none; on expand the
+              ResizeObserver / active change triggers a fit + full redraw */}
+          {terminalCount > 0 ? (
+            <div
+              data-shell-terminal
+              className={panelVisible ? 'tide-block shrink-0 overflow-hidden bg-bg' : 'hidden'}
+            >
+              <Suspense fallback={null}>
+                <TerminalPanel height={terminalMaximized ? Math.max(120, editorRegionHeight) : Math.min(normalPanelHeight, terminalAvailableHeight(editorRegionHeight))} />
+              </Suspense>
+            </div>
           ) : null}
         </div>
+
+        {historyOpen ? (
+          <>
+            <Splitter
+              direction="v"
+              tone="block"
+              onDrag={(dx) => setHistoryWidth(width => clamp(width - dx, 300, 640))}
+            />
+            <div
+              data-shell-history
+              style={{ width: historyWidth, minWidth: 300, maxWidth: '60vw' }}
+              className="tide-block flex min-h-0 shrink-0 overflow-hidden bg-bg"
+            >
+              <ErrorBoundary label={t('agent.history.title')}>
+                <Suspense fallback={null}>
+                  <AgentHistoryPage />
+                </Suspense>
+              </ErrorBoundary>
+            </div>
+          </>
+        ) : null}
       </div>
 
-      <div className="shrink-0"><StatusBar /></div>
+      <div data-shell-status className="shrink-0 border-t border-line-soft bg-status-bar">
+        <StatusBar />
+      </div>
 
+      <WindowCaptionControls />
       <Overlays />
       <ThemeMenu />
       <BranchMenu />

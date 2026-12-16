@@ -1,0 +1,169 @@
+import { useEffect, useMemo, useState } from 'react'
+import { getCurrentWindow } from '@tauri-apps/api/window'
+import { openProjectDirectory, revealInExplorer } from '../lib/actions'
+import { isMac } from '../lib/paths'
+import { hasTauriWindow } from '../lib/windowDrag'
+import { useT } from '../i18n'
+import { Icon } from './Icon'
+import { ProjectMenu } from './ProjectMenu'
+
+/** Windows/Linux draw their own caption buttons because the native title bar is disabled. */
+export function usesCustomWindowControls(): boolean {
+  return !isMac() && hasTauriWindow()
+}
+
+/** A small non-interactive band at the top of a card, so window dragging stays inside the block layout. */
+export function WindowDragStrip({ className }: { className?: string }) {
+  const mac = isMac()
+  return (
+    <div
+      aria-hidden="true"
+      data-window-drag-strip
+      data-tauri-drag-region={mac ? 'deep' : ''}
+      className={`tide-window-drag-strip ${className ?? ''}`}
+    />
+  )
+}
+
+/** Windows/Linux caption buttons, overlaid inside whichever top card currently reaches the right edge. */
+export function WindowCaptionControls() {
+  const t = useT()
+  const [maximized, setMaximized] = useState(false)
+
+  useEffect(() => {
+    if (!usesCustomWindowControls()) return
+    let disposed = false
+    let unlisten: (() => void) | undefined
+    let syncTimer: ReturnType<typeof setTimeout> | null = null
+    try {
+      const win = getCurrentWindow()
+      const sync = () => {
+        void win
+          .isMaximized()
+          .then((value) => {
+            if (!disposed) setMaximized(value)
+          })
+          .catch(() => {})
+      }
+      const scheduleSync = () => {
+        if (syncTimer !== null) return
+        syncTimer = setTimeout(() => {
+          syncTimer = null
+          sync()
+        }, 120)
+      }
+      sync()
+      void win
+        .onResized(scheduleSync)
+        .then((stop) => {
+          if (disposed) stop()
+          else unlisten = stop
+        })
+        .catch(() => {})
+    } catch {
+      /* Plain browser preview: there is no native window to control */
+    }
+    return () => {
+      disposed = true
+      if (syncTimer !== null) clearTimeout(syncTimer)
+      unlisten?.()
+    }
+  }, [])
+
+  if (!usesCustomWindowControls()) return null
+
+  const control = (action: 'minimize' | 'toggle-maximize' | 'close') => {
+    try {
+      const win = getCurrentWindow()
+      const request =
+        action === 'minimize'
+          ? win.minimize()
+          : action === 'toggle-maximize'
+            ? win.toggleMaximize()
+            : win.close()
+      void request.catch(() => {})
+    } catch {
+      /* Plain browser preview */
+    }
+  }
+
+  return (
+    <div className="tide-caption-controls app-region-no-drag flex shrink-0 items-stretch">
+      <button
+        type="button"
+        data-tip={t('titlebar.minimizeTip')}
+        aria-label={t('titlebar.minimizeTip')}
+        onClick={() => control('minimize')}
+        className="flex w-[44px] items-center justify-center text-muted transition-colors duration-fast hover:bg-hover hover:text-fg"
+      >
+        <Icon name="window-minimize" size={12} strokeWidth={1.2} />
+      </button>
+      <button
+        type="button"
+        data-tip={maximized ? t('titlebar.restoreTip') : t('titlebar.maximizeTip')}
+        aria-label={maximized ? t('titlebar.restoreTip') : t('titlebar.maximizeTip')}
+        onClick={() => control('toggle-maximize')}
+        className="flex w-[44px] items-center justify-center text-muted transition-colors duration-fast hover:bg-hover hover:text-fg"
+      >
+        <Icon name={maximized ? 'window-restore' : 'window-maximize'} size={12} strokeWidth={1.2} />
+      </button>
+      <button
+        type="button"
+        data-tip={t('titlebar.closeTip')}
+        aria-label={t('titlebar.closeTip')}
+        onClick={() => control('close')}
+        className="flex w-[44px] items-center justify-center text-muted transition-colors duration-fast hover:bg-danger/15 hover:text-danger"
+      >
+        <Icon name="close" size={13} strokeWidth={1.2} />
+      </button>
+    </div>
+  )
+}
+
+/** Project identity and its menu, sized for the navigation header or collapsed rail. */
+export function ProjectChrome({
+  root,
+  className,
+}: {
+  root: { id: string; name: string }
+  className?: string
+}) {
+  const t = useT()
+  const [projectMenu, setProjectMenu] = useState<{ root: string; x: number; y: number } | null>(null)
+  const initials = useMemo(() => {
+    const words = root.name.split(/[^\p{L}\p{N}]+/u).filter(Boolean)
+    const first = Array.from(words[0] ?? '')
+    const two = Array.from(words[1] ?? '')
+    const raw =
+      words.length >= 2 && first[0] && two[0] ? first[0] + two[0] : first.slice(0, 2).join('')
+    if (!raw) return '·'
+    const wide = Array.from(raw).some((ch) => (ch.codePointAt(0) ?? 0) > 0x2e7f)
+    return (wide ? Array.from(raw)[0] : raw).toUpperCase()
+  }, [root.name])
+
+  return (
+    <>
+      <button
+        type="button"
+        onClick={(event) => {
+          event.stopPropagation()
+          if (event.detail <= 1) void revealInExplorer(root.id, '', true)
+        }}
+        onDoubleClick={(event) => {
+          event.stopPropagation()
+          void openProjectDirectory(root.id)
+        }}
+        onContextMenu={(event) => {
+          event.preventDefault()
+          event.stopPropagation()
+          setProjectMenu({ root: root.id, x: event.clientX, y: event.clientY })
+        }}
+        aria-label={t('titlebar.projectAria', { name: root.name })}
+        className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-[7px] bg-accent p-0 text-[10px] font-semibold uppercase leading-none tracking-[0.02em] text-accent-fg ${className ?? ''}`}
+      >
+        {initials}
+      </button>
+      {projectMenu ? <ProjectMenu {...projectMenu} onClose={() => setProjectMenu(null)} /> : null}
+    </>
+  )
+}

@@ -124,3 +124,12 @@ it('keeps an unknown star count distinct from zero', async () => {
   )
   expect(document.querySelector('[data-star-count]')?.textContent).toBe('—')
 })
+
+it('renders theme-aware functional website icons while keeping the GitHub mark separate', async () => {
+  await import('./main')
+  await vi.waitFor(() => expect(document.querySelector('[data-theme] svg path, [data-theme] svg circle')).not.toBeNull())
+  const themeIcon = document.querySelector<SVGElement>('[data-theme] svg')!
+  expect(themeIcon.getAttribute('stroke')).toBe('currentColor')
+  expect(themeIcon.innerHTML).not.toMatch(/#[0-9a-f]{3,8}\b|rgba?\(/i)
+  expect(document.querySelector('.repository-link svg')?.innerHTML).toContain('M9 19c-4')
+})

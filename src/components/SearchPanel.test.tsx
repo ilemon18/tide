@@ -19,7 +19,6 @@ vi.mock('../store/search', async () => {
       exclude: '',
       showFilters: false,
       showReplace: false,
-      scope: null,
       results: [],
       total: 0,
       truncated: false,
@@ -33,7 +32,7 @@ vi.mock('../store/search', async () => {
       setExclude: vi.fn(),
       toggleFilters: vi.fn(),
       toggleReplace: vi.fn(),
-      setScope: vi.fn(),
+      searchInFolder: vi.fn(),
       toggleExpanded,
       replaceAll: vi.fn(),
       replaceInFile: vi.fn(),
@@ -77,7 +76,16 @@ beforeEach(() => {
   vi.clearAllMocks()
   openAt.mockResolvedValue(undefined)
   useWorkspace.setState({ roots: [root], activeRootId: root.id })
-  useSearch.setState({ query: 'search', results: [file], total: 1, expanded: {}, showReplace: false })
+  useSearch.setState({
+    query: 'search',
+    include: '',
+    exclude: '',
+    showFilters: false,
+    results: [file],
+    total: 1,
+    expanded: {},
+    showReplace: false,
+  })
 })
 afterEach(() => { cleanup(); vi.restoreAllMocks() })
 
@@ -107,6 +115,23 @@ it('opens a match at its line and column', () => {
   render(<SearchPanel focusSeq={0} />)
   fireEvent.click(screen.getByText('search'))
   expect(openAt).toHaveBeenCalledWith('/repo', file.file, match.line, match.column, match.length)
+})
+
+it('shows a folder restriction in the files-to-include input instead of a scope tag', () => {
+  useSearch.setState({ include: './ds-web/.gitlab', showFilters: true })
+  render(<SearchPanel focusSeq={0} />)
+  const include = screen.getByLabelText('Include') as HTMLInputElement
+  expect(include.value).toBe('./ds-web/.gitlab')
+  fireEvent.change(include, { target: { value: './src' } })
+  expect(useSearch.getState().setInclude).toHaveBeenCalledWith('./src')
+  // No scope chip: the folder path lives only in the editable input box
+  expect(screen.queryByRole('button', { name: /ds-web/ })).toBeNull()
+})
+
+it('shows the empty state only in the list, without a duplicate footer', () => {
+  useSearch.setState({ results: [], total: 0 })
+  render(<SearchPanel focusSeq={0} />)
+  expect(screen.getAllByText('No matches')).toHaveLength(1)
 })
 
 it('collapses a file from its header row', () => {

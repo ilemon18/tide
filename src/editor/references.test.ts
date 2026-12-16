@@ -44,7 +44,6 @@ it('searches whole words and puts the current file first', async () => {
     caseSensitive: true,
     regex: false,
     wholeWord: true,
-    scope: null,
     include: null,
     exclude: null,
     maxResults: 500,

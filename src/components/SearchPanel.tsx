@@ -79,7 +79,6 @@ export function SearchPanel({ focusSeq }: { focusSeq: number }) {
   const exclude = useSearch((s) => s.exclude)
   const showFilters = useSearch((s) => s.showFilters)
   const showReplace = useSearch((s) => s.showReplace)
-  const scope = useSearch((s) => s.scope)
   const results = useSearch((s) => s.results)
   const total = useSearch((s) => s.total)
   const truncated = useSearch((s) => s.truncated)
@@ -96,7 +95,6 @@ export function SearchPanel({ focusSeq }: { focusSeq: number }) {
   const setExclude = useSearch((s) => s.setExclude)
   const toggleFilters = useSearch((s) => s.toggleFilters)
   const toggleReplace = useSearch((s) => s.toggleReplace)
-  const setScope = useSearch((s) => s.setScope)
   const toggleExpanded = useSearch((s) => s.toggleExpanded)
   const replaceAll = useSearch((s) => s.replaceAll)
   const replaceInFile = useSearch((s) => s.replaceInFile)
@@ -106,10 +104,10 @@ export function SearchPanel({ focusSeq }: { focusSeq: number }) {
   const activeRootId = useWorkspace((s) => s.activeRootId)
   const openAt = useTabs((s) => s.openAt)
 
-  // Search always targets the current project; scope only narrows it to a subdirectory
+  // Search always targets the current project; folder restriction lives in the files-to-include box
   const project = roots.find((r) => r.id === activeRootId) ?? roots[0] ?? null
 
-  // ⌘⇧F / the title bar button: put the caret in the query box (and select it) even when the panel is
+  // ⌘⇧F / the activity-bar search entry: put the caret in the query box (and select it) even when the panel is
   // already mounted, otherwise the shortcut only shows the list while typing still goes to the editor
   useEffect(() => {
     if (!focusSeq) return
@@ -119,13 +117,6 @@ export function SearchPanel({ focusSeq }: { focusSeq: number }) {
     })
     return () => cancelAnimationFrame(id)
   }, [focusSeq])
-
-  // This label is only needed when scoped to a subdirectory; the default whole-project row is gone
-  const scopeLabel = useMemo(() => {
-    if (!scope) return ''
-    const root = roots.find((r) => r.id === scope.root)
-    return `${root?.name ?? ''}/${scope.rel}`.replace(/\/$/, '')
-  }, [scope, roots])
 
   const listRef = useRef<HTMLDivElement>(null)
   const noticeRef = useRef<HTMLDivElement>(null)
@@ -312,6 +303,7 @@ export function SearchPanel({ focusSeq }: { focusSeq: number }) {
             <div className="flex min-w-0 items-center gap-1 rounded-[4px] border border-line bg-bg px-1.5 focus-within:border-accent">
               <span className="shrink-0 text-2xs text-muted">{t('search.include')}</span>
               <input
+                aria-label={t('search.include')}
                 value={include}
                 onChange={(e) => setInclude(e.target.value)}
                 placeholder={t('search.includePlaceholder')}
@@ -322,6 +314,7 @@ export function SearchPanel({ focusSeq }: { focusSeq: number }) {
             <div className="flex min-w-0 items-center gap-1 rounded-[4px] border border-line bg-bg px-1.5 focus-within:border-accent">
               <span className="shrink-0 text-2xs text-muted">{t('search.exclude')}</span>
               <input
+                aria-label={t('search.exclude')}
                 value={exclude}
                 onChange={(e) => setExclude(e.target.value)}
                 placeholder={t('search.excludePlaceholder')}
@@ -349,20 +342,6 @@ export function SearchPanel({ focusSeq }: { focusSeq: number }) {
               className="h-[26px] rounded-[4px] border border-line px-2 text-xs text-muted hover:bg-hover hover:text-fg disabled:opacity-40"
             >
               {t('search.replaceAll')}
-            </button>
-          </div>
-        ) : null}
-
-        {scope ? (
-          <div className="mt-1.5 flex items-center gap-1 pl-[22px]">
-            <button
-              onClick={() => setScope(null)}
-              data-tip={t('search.backToProject')}
-              className="flex h-[20px] max-w-[190px] items-center gap-1 truncate rounded-full border border-accent/50 bg-accent/12 px-2 text-2xs text-accent hover:bg-accent/20"
-            >
-              <Icon name="folder-open" size={11} />
-              <span className="truncate">{scopeLabel}</span>
-              <Icon name="close" size={10} className="shrink-0 opacity-70" />
             </button>
           </div>
         ) : null}
@@ -395,14 +374,14 @@ export function SearchPanel({ focusSeq }: { focusSeq: number }) {
         ) : null}
       </div>
 
-      <div className="flex h-[22px] shrink-0 items-center gap-2 border-t border-line px-2 text-2xs text-muted">
-        <span className="min-w-0 truncate tabular-nums">
-          {results.length > 0
-            ? tp('search.results', results.length, { matches: total })
-            : t('search.noResults')}
-        </span>
-        {truncated ? <span className="text-warning">{t('search.truncated')}</span> : null}
-      </div>
+      {results.length > 0 ? (
+        <div className="flex h-[22px] shrink-0 items-center gap-2 border-t border-line px-2 text-2xs text-muted">
+          <span className="min-w-0 truncate tabular-nums">
+            {tp('search.results', results.length, { matches: total })}
+          </span>
+          {truncated ? <span className="text-warning">{t('search.truncated')}</span> : null}
+        </div>
+      ) : null}
     </div>
   )
 }

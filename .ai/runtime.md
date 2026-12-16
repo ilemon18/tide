@@ -13,7 +13,10 @@ scope:
   - src/lib/ipc.ts
   - src/main.tsx
   - src/lib/contextMenu*.ts
-  - src/components/TitleBar.tsx
+  - src/components/WorkspaceChrome*.tsx
+  - src/lib/windowDrag*.ts
+  - src/components/ActiveBreadcrumbs*.tsx
+  - src/components/Splitter*.tsx
   - src/components/TitleBreadcrumbs*.tsx
   - src/lib/breadcrumbLayout*.ts
   - src-tauri/src/window_cursor.rs
@@ -69,8 +72,12 @@ themes: [themes.md](./themes.md); updates: [updates.md](./updates.md).
   `tauri.dev.conf.json`; releases use `tauri.conf.json`.
 - Welcome orders Open file/folder; recents exclude open roots and are capped by `RECENT_PROJECT_LIMIT`.
   `openWorkspace` owns dirty consent and other-window focus. Favorite files are a global locked session list;
-  `favoriteFilesVisible` only hides the status-bar entry. Removal never touches disk.
+  `favoriteFilesVisible` only hides the status-bar entry. Removal never touches disk. The navigation card is
+  always rendered together with its sidebar: an empty welcome (no project and no tabs) omits both, while any
+  project, tab, or Structure view keeps the full sidebar visible with no collapsed rail.
 - Explorer/Search always show; hidden views retain commands. Disabling the current view opens Explorer.
+  The Welcome action is a tab shortcut, not a view: it never takes the active-view highlight and opening it
+  activates or creates the Welcome tab.
   Toasts cap at three cards; long unbroken paths wrap so a toast never widens the shell, and each card has
   its own close button so one message dismisses without the others.
 - Git and Structure UI chunks load only when selected; Git background/menu controllers remain app-level.
@@ -86,17 +93,29 @@ themes: [themes.md](./themes.md); updates: [updates.md](./updates.md).
   window, skipping the saved-project restore; once a project is open it opens or focuses that project's window.
 - Status-bar branch/Pull/Fetch/Git Graph follow the active repository and stay available with Source Control
   hidden. Checkout keeps switching state until status refreshes.
-- The title-bar project badge menu groups window controls, a nested Git menu, project actions, Settings and
-  About; complete quit confirms, closes windows through the normal flush path, then lets `RunEvent::Exit` reap
+- The navigation-card project badge menu groups window controls, a nested Git menu, project actions, Settings
+  and About; complete quit confirms, closes windows through the normal flush path, then lets `RunEvent::Exit` reap
   live previews, watchers, Git reads, PTYs and Agent processes. The Git menu includes Sync Tags, Apply
   previous stash, Undo last commit and Reset All. Double-clicking memory usage opens
   Settings > About.
-- The title bar keeps the path and caret-enclosing symbols in one trailing-first trail: the file name and
-  innermost symbols survive while the middle folds into one `…`; its reserved width wins over strict macOS
-  sidebar alignment. The marker reveals the first hidden folder through `revealInExplorer`.
-- Welcome cards stack keys under labels; non-text tabs omit language; favorites has no visible title. macOS
-  drags from the native deep title-bar region; AppKit owns the frame, and window commands need
-  `core:window:allow-*` capabilities.
+- The focused editor card puts the tab row above a compact path header and omits that header when the active
+  tab has no file path. The header keeps the path and caret-enclosing symbols in one trailing-first trail: the
+  file name and innermost symbols survive while the middle folds into one `…`. The marker reveals the first
+  hidden folder through `revealInExplorer`.
+- The workspace is a canvas of rounded shell cards: activity/sidebar share the navigation card, with a soft divider between the rail and an expanded sidebar;
+  each editor pane and terminal/history panel is its own card. Gaps replace boundary hairlines; splitters stay transparent
+  until hovered or dragged. The bottom status bar remains a full-width straight strip with a top hairline.
+  Welcome cards stack keys under labels; non-text tabs omit language; favorites has no visible title.
+- There is no full-width title bar. Project identity lives in a shared project row across the top of the
+  navigation card; active breadcrumbs live in the focused editor card's header below its tab row; new-chat and
+  new-window actions live in the activity rail. The navigation card and sidebar are always shown together;
+  the sidebar cannot collapse into a rail-only state. Any tab keeps the navigation card present so macOS
+  native traffic lights never overlap the editor tab row; only a tab-free empty welcome omits the navigation
+  card. macOS uses native traffic lights over the left edge of the shell and a drag strip inside the
+  navigation card; AppKit owns the frame, and window commands need
+  `core:window:allow-*` capabilities. Blank welcome, tab-row, breadcrumb-header, and navigation drag-strip
+  surfaces move the window while tabs, buttons, and breadcrumbs keep their own gestures. Windows/Linux mount one
+  custom caption group inside the top-right edge card and reserve the top tab row's space.
 - Unsaved drafts use Save/Don't Save/Cancel; a failed save never closes the tab. macOS hides on close after
   flushing settings/session; `app:hidden` releases memory and Destroyed reaps PTYs/grants. The agent browser
   skips project flush and PTY/grant reaping ([browser.md](./browser.md)).

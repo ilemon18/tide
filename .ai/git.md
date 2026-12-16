@@ -137,8 +137,9 @@ edits.
   panes render a windowed slice over one fixed-height row model (`virtualRows`), so DOM nodes and sticky line
   numbers do not grow with the file; the model also supplies the scroll height and first-change anchor. Inline
   diff panes pin line numbers on the inline axis and keep a measured content width so horizontal scrollbars
-  never resize. Open-file starts at the code at the split or unified viewport top; without a settled view it
-  falls back to the first changed line.
+  never resize. Plain preview and blame rows span the full horizontal content width, so pinned line numbers
+  never release partway through a pan. Open-file starts at the code at the split or unified viewport top;
+  without a settled view it falls back to the first changed line.
 - An explicit open from Git lists, Agent changes or reload bumps `diffReveal`: the view anchors to the third
   real code row above the first change (computed from the row model; fold and skipped-run rows do not count),
   including an already loaded tab and the unified preview; plain activation keeps position. Real input cancels

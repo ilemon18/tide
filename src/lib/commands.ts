@@ -14,7 +14,6 @@ import {
   openTerminalHere,
   openBrowserFlow,
   removeRoot,
-  toggleSidebar,
   toggleTerminal,
 } from './actions'
 import { groupTabs, useTabs } from '../store/tabs'
@@ -171,7 +170,6 @@ export function buildCommands(includeUnavailable = false, captureSources = true)
       id: 'view.wordWrap',
       run: () => useTabs.getState().toggleWordWrap(),
     },
-    { id: 'view.sidebar', run: () => toggleSidebar() },
     { id: 'view.explorer', run: () => { ui.setActivityView('explorer'); useSettings.getState().patch({ sidebarVisible: true }) } },
     { id: 'view.search', run: () => { void runRuntimeCommand('view.search') } },
     { id: 'view.git', run: () => { ui.setActivityView('git'); useSettings.getState().patch({ sidebarVisible: true }) } },

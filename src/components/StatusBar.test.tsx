@@ -67,6 +67,7 @@ vi.mock('../store/ui', () => ({
   useUi: (select: (value: typeof state.ui) => unknown) => select(state.ui),
 }))
 vi.mock('../store/workspace', () => ({
+  IS_PRIMARY_WINDOW: true,
   useWorkspace: (select: (value: typeof state.workspace) => unknown) => select(state.workspace),
 }))
 vi.mock('../lib/useShortcut', () => ({ useShortcutTip: (_id: string, fallback: string) => fallback }))
@@ -89,6 +90,7 @@ vi.mock('../editor/languages', () => languages)
 vi.mock('../theme/palettes', () => ({ themeLabel: () => 'Theme' }))
 vi.mock('../i18n', () => ({ useT: () => (key: string) => key }))
 vi.mock('./GoLive', () => ({ GoLive: () => null }))
+vi.mock('./UpdateBadge', () => ({ UpdateBadge: () => <span data-testid="update-badge" /> }))
 vi.mock('./Icon', () => ({ Icon: ({ name, className }: { name: string; className?: string }) => <span data-icon={name} className={className} /> }))
 
 import { StatusBar } from './StatusBar'
@@ -193,4 +195,9 @@ it('hides the favorite files entry when the preference is off', () => {
   state.settings.favoriteFilesVisible = false
   render(<StatusBar />)
   expect(screen.queryByRole('button', { name: 'favorites.openTip' })).toBeNull()
+})
+
+it('hosts the update badge at the right of the status bar', () => {
+  render(<StatusBar />)
+  expect(screen.getByTestId('update-badge')).toBeTruthy()
 })

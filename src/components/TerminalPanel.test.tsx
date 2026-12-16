@@ -221,6 +221,9 @@ it('requests terminal focus on active-tab clicks, maximize/restore, and panel re
 
 it('prevents header buttons from stealing focus on mousedown and restores editor focus on hide', () => {
   const { container } = render(<TerminalPanel height={240} />)
+  const close = container.querySelector<HTMLButtonElement>('button[data-tip="terminal.closeTip"]')
+  expect(close?.className).not.toContain('opacity-0')
+  expect(close?.className).not.toContain('group-hover:opacity-100')
   for (const tip of ['terminal.closeTip', 'terminal.newTip', 'terminal.maximize', 'terminal.hideTip', 'terminal.killTip']) {
     const button = container.querySelector<HTMLButtonElement>(`button[data-tip="${tip}"]`)
     expect(button).not.toBeNull()

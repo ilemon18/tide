@@ -15,7 +15,7 @@ scope:
   - src/App.tsx
   - src/components/SettingsView.tsx
   - src/components/SettingsView.test.tsx
-  - src/components/TitleBar.tsx
+  - src/components/StatusBar.tsx
 keywords:
   - update
   - download
@@ -28,8 +28,8 @@ keywords:
 
 ## Ownership
 
-Rust `update.rs` owns the state machine; the frontend store drives it. Settings -> About and TitleBar share one
-action model. Packaging: [checks.md](./checks.md).
+Rust `update.rs` owns the state machine; the frontend store drives it. Settings -> About and the status-bar
+badge share one action model. Packaging: [checks.md](./checks.md).
 
 ## Update contracts
 
@@ -44,7 +44,7 @@ action model. Packaging: [checks.md](./checks.md).
   states reject duplicates; restart timeout returns to Install with an error.
 - Storage-full errors show a localized recovery message, and any failed download removes its incomplete
   installer file after closing the handle.
-- TitleBar and Settings share labels and state. Missing installers open the release page. About shows notes
+- The status-bar update badge and Settings share labels and state. Missing installers open the release page. About shows notes
   only for a newer checked release, from manifest `notes`; current or unchecked state shows no notes. Full
   history stays in repository/archive assets and never enters the app bundle or update response. Markdown
   rejects HTML/images and links use the allowlisted opener.

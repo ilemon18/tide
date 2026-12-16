@@ -31,6 +31,10 @@ import { AgentPicker, EffortPicker, ModelPicker, PermissionPicker, CustomProvide
 import { COMMAND_DESCRIPTIONS, CommandChip, SkillChip, commandLabel } from './AgentTags'
 import { useAgentDropHover } from '../lib/agentDrop'
 
+const roundActionButton = 'flex h-8 w-8 shrink-0 items-center justify-center rounded-full p-1.5'
+const subActionButton = `${roundActionButton} bg-panel-alt text-muted transition-colors duration-fast hover:bg-hover hover:text-fg`
+const primaryActionButton = `${roundActionButton} bg-accent text-accent-fg transition-opacity duration-fast hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-35`
+
 type Props = {
   root: string
   /** Chat this composer writes to; marks the native file-drop zone for this tab. */
@@ -697,7 +701,7 @@ placeholder={placeholderText}
               onClick={stopAndFocus}
               data-tip={t('agent.stopHint')}
               aria-label={t('agent.stopHint')}
-              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-line-soft p-1.5 text-muted transition-colors duration-fast hover:border-line hover:bg-hover hover:text-fg"
+              className={subActionButton}
             >
               <Icon name="stop" size={14} className="shrink-0 text-danger" />
             </button>
@@ -708,7 +712,7 @@ placeholder={placeholderText}
             disabled={!canSend}
             data-tip={t('agent.composer.sendHint')}
             aria-label={sendTip}
-            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-accent p-1.5 text-accent-fg transition-opacity duration-fast hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-35"
+            className={primaryActionButton}
           >
             <Icon name="arrow-up" size={16} className="shrink-0" />
           </button>

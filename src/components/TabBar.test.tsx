@@ -5,6 +5,10 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { Tab, TabGroup } from '../store/tabs'
 import type { AgentChat } from '../store/agent'
 
+const { startDragging } = vi.hoisted(() => ({
+  startDragging: vi.fn().mockResolvedValue(undefined),
+}))
+vi.mock('@tauri-apps/api/window', () => ({ getCurrentWindow: () => ({ startDragging }) }))
 vi.mock('../store/tabs', async () => {
   const { create } = await import('zustand')
   return {
@@ -74,7 +78,11 @@ beforeEach(() => {
   workspace.favoriteFiles = []
   useAgent.setState({ chats: { one: chat('running'), pinned: { ...chat('running'), id: 'pinned' } }, pages: {} })
 })
-afterEach(() => { cleanup(); vi.unstubAllGlobals() })
+afterEach(() => {
+  cleanup()
+  vi.unstubAllGlobals()
+  delete (window as Window & { __TAURI_INTERNALS__?: unknown }).__TAURI_INTERNALS__
+})
 
 it('shows saved conversation titles and retains provider icons and execution status', () => {
   const { container } = render(<TabBar groupId="primary" />)
@@ -222,6 +230,30 @@ it('opens the same blank menu on an empty-area right-click', () => {
   const { container } = render(<TabBar groupId="primary" />)
   const strip = container.querySelector<HTMLElement>('[data-tab-strip="true"]')!
   fireEvent.contextMenu(strip, { clientX: 50, clientY: 12 })
+  expect(contextMenu.current?.items.map((item) => item.label)).toEqual([
+    'tabs.newTextFile',
+    'tabs.openFile',
+  ])
+})
+
+it('drags the window from blank tab-strip space without hijacking tabs or blank menus', () => {
+  Object.defineProperty(window, '__TAURI_INTERNALS__', { value: {}, configurable: true })
+  const { container } = render(<TabBar groupId="primary" />)
+  const strip = container.querySelector<HTMLElement>('[data-tab-strip="true"]')!
+  const tab = container.querySelector<HTMLElement>('[data-tab-id="example"]')!
+
+  fireEvent.mouseDown(tab, { button: 0, detail: 1 })
+  expect(startDragging).not.toHaveBeenCalled()
+
+  fireEvent.mouseDown(strip, { button: 0, detail: 1 })
+  expect(startDragging).toHaveBeenCalledOnce()
+
+  startDragging.mockClear()
+  fireEvent.mouseDown(strip, { button: 0, detail: 2 })
+  fireEvent.mouseDown(strip, { button: 2, detail: 1 })
+  expect(startDragging).not.toHaveBeenCalled()
+
+  fireEvent.click(strip, { detail: 2, clientX: 40, clientY: 10 })
   expect(contextMenu.current?.items.map((item) => item.label)).toEqual([
     'tabs.newTextFile',
     'tabs.openFile',

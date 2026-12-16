@@ -204,7 +204,7 @@ export function SettingsView() {
     }
   }, [])
 
-  // Update state: the title bar badge and this page share one state machine (see lib/updateView.ts)
+  // Update state: the status-bar badge and this page share one state machine (see lib/updateView.ts)
   const updateStatus = useUpdate((s) => s.status)
   const updateInfo = useUpdate((s) => s.info)
   const updatePercent = useUpdate((s) => s.percent)

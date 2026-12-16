@@ -13,6 +13,7 @@ const { state, actions } = vi.hoisted(() => ({
     },
     terminal: { visible: false },
     settings: {
+      agentEnabled: true,
       patch: vi.fn(),
     },
   },
@@ -21,6 +22,10 @@ const { state, actions } = vi.hoisted(() => ({
     openGitGraph: vi.fn(),
     openRecentFile: vi.fn(),
     toggleTerminal: vi.fn(),
+    newChat: vi.fn(),
+    newWindow: vi.fn(),
+    revealInExplorer: vi.fn(),
+    openProjectDirectory: vi.fn(),
   },
 }))
 
@@ -32,6 +37,7 @@ vi.mock('../store/terminal', () => ({
   useTerminal: (select: (value: typeof state.terminal) => unknown) => select(state.terminal),
 }))
 vi.mock('../store/tabs', () => ({ useTabs: { getState: () => ({ openWelcome: actions.openWelcome, openGitGraph: actions.openGitGraph, openRecentFile: actions.openRecentFile }) } }))
+vi.mock('../store/agent', () => ({ useAgent: { getState: () => ({ newChat: actions.newChat }) } }))
 vi.mock('../store/settings', () => {
   const useSettings = Object.assign(
     (select: (value: typeof state.settings) => unknown) => select(state.settings),
@@ -40,9 +46,15 @@ vi.mock('../store/settings', () => {
   return { useSettings }
 })
 vi.mock('../lib/useShortcut', () => ({
+  useShortcut: () => 'Mod+Shift+A',
   useShortcutTip: (_id: string, fallback: string) => fallback,
 }))
-vi.mock('../lib/actions', () => ({ toggleTerminal: actions.toggleTerminal }))
+vi.mock('../lib/actions', () => ({
+  newWindow: actions.newWindow,
+  toggleTerminal: actions.toggleTerminal,
+  revealInExplorer: actions.revealInExplorer,
+  openProjectDirectory: actions.openProjectDirectory,
+}))
 vi.mock('../i18n', () => ({ useT: () => (key: string) => key }))
 vi.mock('./Icon', () => ({ Icon: ({ name }: { name: string }) => <span data-icon={name} /> }))
 
@@ -59,7 +71,6 @@ function renderBar(overrides: Partial<React.ComponentProps<typeof ActivityBar>> 
     <ActivityBar
       view="explorer"
       onChange={vi.fn()}
-      welcomeActive={false}
       visibility={visibleAll}
       onOpenSettings={vi.fn()}
       {...overrides}
@@ -72,6 +83,7 @@ beforeEach(() => {
   state.git.statuses = {}
   state.workspace.roots = [{ id: '/repo', name: 'Repo', isGitRepo: true }]
   state.workspace.activeRootId = '/repo'
+  state.settings.agentEnabled = true
 })
 
 afterEach(() => cleanup())
@@ -79,6 +91,7 @@ afterEach(() => cleanup())
 it('opens the welcome tab once and ignores the second click of a double-click', () => {
   renderBar()
   const welcome = screen.getByRole('button', { name: 'activity.welcomeTip' })
+  expect(welcome.className).not.toContain('bg-row-selected')
   fireEvent.click(welcome, { detail: 1 })
   fireEvent.click(welcome, { detail: 2 })
   expect(actions.openWelcome).toHaveBeenCalledOnce()
@@ -137,10 +150,12 @@ it('keeps Source Control available for an ordinary directory without opening a g
   expect(actions.openGitGraph).not.toHaveBeenCalled()
 })
 
-it('does not highlight the active view icon when sidebarVisible is false', () => {
-  renderBar({ view: 'explorer', sidebarVisible: false })
-  const explorer = screen.getByRole('button', { name: 'activity.explorerTip' })
-  expect(explorer.className).not.toContain('bg-row-selected')
+it('always draws the divider to the sidebar and never shows a collapsed-rail project badge', () => {
+  const { container } = renderBar()
+  const rail = container.querySelector('.tide-activity-bar')
+  expect(rail?.className).toContain('border-r')
+  expect(rail?.className).toContain('border-line-soft')
+  expect(screen.queryByRole('button', { name: 'titlebar.projectAria' })).toBeNull()
 })
 
 it('right-click opens the visibility menu without toggling views', () => {
@@ -153,3 +168,19 @@ it('right-click opens the visibility menu without toggling views', () => {
   expect(onChange).not.toHaveBeenCalled()
   expect(screen.getByRole('button', { name: 'activity.welcomeTip' })).toBeTruthy()
 })
+
+it('keeps new chat and new window in the activity rail global actions', () => {
+  renderBar()
+  fireEvent.click(screen.getByRole('button', { name: 'titlebar.agentTip' }))
+  fireEvent.click(screen.getByRole('button', { name: 'titlebar.newWindowTip' }))
+  expect(actions.newChat).toHaveBeenCalledOnce()
+  expect(actions.newWindow).toHaveBeenCalledOnce()
+})
+
+it('hides new chat when the agent setting is off without hiding new window', () => {
+  state.settings.agentEnabled = false
+  renderBar()
+  expect(screen.queryByRole('button', { name: 'titlebar.agentTip' })).toBeNull()
+  expect(screen.getByRole('button', { name: 'titlebar.newWindowTip' })).toBeTruthy()
+})
+

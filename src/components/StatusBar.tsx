@@ -8,10 +8,11 @@ import { BUNDLED_PRETTIER_VERSION } from '../lib/prettier'
 import { useGit } from '../store/git'
 import { useSettings } from '../store/settings'
 import { useUi } from '../store/ui'
-import { useWorkspace } from '../store/workspace'
+import { IS_PRIMARY_WINDOW, useWorkspace } from '../store/workspace'
 import { openSettings } from '../lib/actions'
 import { GoLive } from './GoLive'
 import { Icon } from './Icon'
+import { UpdateBadge } from './UpdateBadge'
 import { languageLabel } from '../editor/languages'
 import { themeLabel } from '../theme/palettes'
 import { useT } from '../i18n'
@@ -136,7 +137,7 @@ export function StatusBar() {
             ? t('status.plainText')
             : languageLabel(active.external ? (active.name ?? '') : (active.rel ?? ''))
   return (
-    <div className="tide-chrome flex h-[28px] shrink-0 items-center gap-3 overflow-hidden whitespace-nowrap border-t border-line-soft bg-status-bar px-2 text-xs text-muted">
+    <div className="tide-status-bar tide-chrome flex h-[28px] shrink-0 items-center gap-3 overflow-hidden whitespace-nowrap bg-status-bar px-2.5 text-xs text-muted">
       {favoriteFilesVisible ? (
         <button
           onClick={() => setOverlay('favorites')}
@@ -287,6 +288,7 @@ export function StatusBar() {
       {languageText ? <span className="text-fg/75">{languageText}</span> : null}
 
       <div className="flex shrink-0 items-center gap-1.5">
+        <UpdateBadge primary={IS_PRIMARY_WINDOW} />
         <GoLive />
 
         <button

@@ -11,7 +11,7 @@ type CursorSymbolOptions = {
 }
 
 /**
- * Publish the symbol path enclosing the pane's primary caret for the title bar. The outline is cached
+ * Publish the symbol path enclosing the pane's primary caret for the status-card breadcrumb. The outline is cached
  * per EditorState, so selection moves only re-walk the tree; scrolling and pointer movement never
  * trigger a layout read. An empty path clears the pane instead of keeping an unrelated symbol.
  */

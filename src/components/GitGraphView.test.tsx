@@ -1103,14 +1103,15 @@ it('pins the GitGT full-client link at the bottom of the More menu', async () =>
   expect(openGitGT).toHaveBeenCalledOnce()
 })
 
-it('toggles the Commit sidebar and keeps only four shared column boundaries', async () => {
+it('opens the Commit sidebar without collapsing navigation and keeps only four shared column boundaries', async () => {
   const view = render(<GitGraphView root="/repo" />)
   fireEvent.click(screen.getByRole('button', { name: 'git.graph.commitLabel' }))
-  expect(patch).toHaveBeenLastCalledWith({ sidebarVisible: true })
   expect(viewState.activityView).toBe('git')
+  expect(viewState.sidebarVisible).toBe(true)
   view.rerender(<GitGraphView root="/repo" />)
   fireEvent.click(screen.getByRole('button', { name: 'git.graph.commitLabel' }))
-  expect(patch).toHaveBeenLastCalledWith({ sidebarVisible: false })
+  expect(viewState.activityView).toBe('git')
+  expect(viewState.sidebarVisible).toBe(true)
   expect(screen.getAllByRole('separator').filter(node => node.getAttribute('aria-orientation') === 'vertical')).toHaveLength(4)
 })
 it('copies full SHA and the eight-character Commit Id separately', async () => {

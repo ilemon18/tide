@@ -76,7 +76,7 @@ export function GitPatchPreview({ patch, split = false, onSelection, onViewportL
         {rows.slice(start, end).map((row, local) => { const index = start + local
           return <div key={index} role="row" aria-selected={onSelection ? selected.has(index) : undefined}
             tabIndex={onSelection && row.changed ? 0 : undefined} style={{ minHeight: rowHeight, lineHeight: `${rowHeight}px` }}
-            className={`flex ${onSelection && row.changed ? 'cursor-text' : ''}`}
+            className={`flex w-max min-w-full ${onSelection && row.changed ? 'cursor-text' : ''}`}
             onMouseDown={event => { if (onSelection && (event.ctrlKey || event.metaKey || event.shiftKey)) event.preventDefault() }}
             onClick={event => choose(index, event)} onKeyDown={event => { if (event.key === ' ' || event.key === 'Enter') { event.preventDefault(); choose(index, event) } }}>
             {row.header ? <span className="w-full select-none bg-panel-alt/60 px-3 text-muted">{row.header}</span>

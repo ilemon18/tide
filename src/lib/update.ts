@@ -63,7 +63,7 @@ export type UpdateReport = {
 export const updateApi = {
   /** Running app version; used by the about page so the frontend stops hardcoding one */
   appVersion: () => invoke<string>('app_version'),
-  /** Debug builds only offer updates from Settings → About; the title bar stays quiet */
+  /** Debug builds only offer updates from Settings → About; the status-bar badge stays quiet */
   isDebugBuild: () => invoke<boolean>('is_debug_build'),
   /**
    * `manual` = the user clicked: re-checks the network, while startup may answer from the cache.

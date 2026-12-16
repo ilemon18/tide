@@ -18,6 +18,7 @@ UI `src/`; Rust `src-tauri/`; IPC `src/lib/ipc.ts`; caps `src/lib/memoryBudget.t
 | [git-ui.md](./git-ui.md) | Git workflow dialogs and configuration |
 | [git.md](./git.md) | Git actions, diffs and conflicts |
 | [i18n.md](./i18n.md) | Locales, UI copy and coded errors |
+| [icons.md](./icons.md) | Functional UI icon masters, prompts and generated consumers |
 | [live-preview.md](./live-preview.md) | HTML preview and local service lifetimes |
 | [markdown.md](./markdown.md) | Markdown editing, preview and image containment |
 | [release.md](./release.md) | Changelog, versioning and publication |

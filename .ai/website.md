@@ -22,6 +22,10 @@ screenshot scrolling, feature groups, platform downloads, published-history fall
 desktop runtime/store/native modules. `site-dist` and `site/.generated` are ignored; only reviewed WebP captures
 belong in `site/public`. Setup and Vercel settings: [website.md](../docs/website.md).
 
+Functional website icons come from `assets/icons` through the generated `site/src/uiIcons.generated.ts`
+subset; never import the desktop `Icon` component. The GitHub mark remains a local official brand path in
+`site/src/main.ts` and is not part of the Tide icon set.
+
 Mobile/unsupported detection seeds an empty platform choice and disabled primary button; manual platform
 selection and platform cards remain usable. No Linux or mobile installer is fabricated. Public release
 metadata comes from the fixed repository's `latest.json` through a bounded Vercel Function; browser GitHub API

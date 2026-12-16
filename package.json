@@ -17,7 +17,7 @@
     "docs:route": "node scripts/route-ai-docs.mjs",
     "docs:sync": "node scripts/sync-ai-docs.mjs",
     "check:docs": "node --test scripts/ai-docs.test.mjs && node scripts/check-ai-docs.mjs",
-    "check": "pnpm i18n && pnpm i18n:scan && pnpm check:workflows && pnpm typecheck",
+    "check": "pnpm icons:check && pnpm i18n && pnpm i18n:scan && pnpm check:workflows && pnpm typecheck",
     "verify": "pnpm check && pnpm check:rust && pnpm check:docs",
     "tauri": "node scripts/run-tauri.mjs",
     "app:build": "pnpm tauri build --debug --bundles app && node scripts/collect-app.mjs",
@@ -29,6 +29,8 @@
     "site:test": "vitest run site/src",
     "release:check": "node scripts/release-check.mjs",
     "icon": "node scripts/make-icon.mjs && tauri icon assets/icon.png",
+    "icons:build": "node scripts/build-ui-icons.mjs",
+    "icons:check": "node scripts/build-ui-icons.mjs --check",
     "test:frontend": "vitest run src"
   },
   "dependencies": {

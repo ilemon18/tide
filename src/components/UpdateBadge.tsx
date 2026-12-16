@@ -5,7 +5,7 @@ import { Icon } from './Icon'
 import { useT } from '../i18n'
 
 /**
- * The "update available" entry, drawn first in the titlebar's right-side button row.
+ * The "update available" entry, drawn in the status bar's right-side tool group.
  *
  * Each click advances the explicit download/install step currently offered. A fixed circular indicator
  * sits beside the label. Labels and actions are shared with Settings → About through updateView.
@@ -31,7 +31,7 @@ export function UpdateBadge({ primary }: { primary: boolean }) {
   const action = updateAction(view)
   const tip = updateTip(view)
   const busy = action.kind === 'wait'
-  // Stay quiet in the titlebar when there is no update and no download in progress
+  // Stay quiet in the status bar when there is no update and no download in progress
   const visible =
     debugBuild === false &&
     primary &&

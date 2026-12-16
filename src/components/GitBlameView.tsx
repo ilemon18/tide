@@ -51,7 +51,7 @@ export function GitBlameView({ root, rel, sha = null, staged = false }: { root: 
     <div ref={ref} className="min-h-0 flex-1 overflow-auto text-xs">
       <div className="relative w-max min-w-full" style={{ height: data.lines.length * rowHeight }}><div className="absolute inset-x-0" style={{ top: start * rowHeight }}>
         {data.lines.slice(start, end).map((text, local) => { const index = start + local, range = rangeFor(index + 1)
-          return <div key={index} className="blame-row flex items-center hover:bg-hover" style={{ height: rowHeight }}>
+          return <div key={index} className="blame-row flex w-max min-w-full items-center hover:bg-hover" style={{ height: rowHeight }}>
             <div className="code-line-pin flex shrink-0 items-center">
               <button className="flex min-w-0 shrink-0 items-center gap-2 border-r border-line px-2 text-left text-muted hover:text-accent" style={{ width: budget.gitBlameMetaWidth() }} title={range ? range.uncommitted ? t('git.graph.working') : [range.sha, `${range.author}${range.authorEmail ? ` <${range.authorEmail}>` : ''}`, range.summary].filter(Boolean).join('\n') : undefined}
                 onClick={() => { if (range) jumpToGitCommit(root, range.uncommitted ? '*' : range.sha); useTabs.getState().openGitGraph(root) }}><span className="shrink-0 font-mono">{range?.uncommitted ? '*' : range?.sha.slice(0, 8)}</span><span className="min-w-0 flex-1 truncate">{range?.uncommitted ? t('git.graph.working') : range?.author}</span></button>

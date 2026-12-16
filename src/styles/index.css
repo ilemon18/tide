@@ -410,6 +410,14 @@
   --r-tab: 6px; /* tab pills */
   --r-popup: 8px; /* menus, dropdowns, popovers */
   --r-dialog: 10px; /* dialogs, settings panel */
+  --r-block: 12px; /* top-level shell cards */
+
+  /* Shell frame metrics: spacing owns card separation, not border lines. */
+  --shell-inset: 8px;
+  --shell-gap: 8px;
+  --shell-rail-width: 52px;
+  --shell-drag-height: 8px;
+  --shell-caption-reserve: 132px;
 
   --ease-islands: cubic-bezier(0.2, 0, 0, 1);
   --dur-fast: 80ms;
@@ -425,6 +433,8 @@
   --elev-dialog: 0 2px 4px color-mix(in srgb, var(--c-shadow) 40%, transparent),
     0 10px 24px color-mix(in srgb, var(--c-shadow) 35%, transparent),
     0 24px 56px color-mix(in srgb, var(--c-shadow) 28%, transparent);
+  --elev-block: 0 1px 2px color-mix(in srgb, var(--c-shadow) 24%, transparent),
+    0 8px 22px color-mix(in srgb, var(--c-shadow) 12%, transparent);
 
   /* ---- Layer scale: semantic z-index stages, lowest → highest ---- */
   --z-tab: 0;
@@ -460,8 +470,10 @@
   --c-row-selected: color-mix(in srgb, var(--c-accent) 18%, var(--c-panel));
   --c-row-selected-inactive: color-mix(in srgb, var(--c-fg) 9%, var(--c-panel));
   /* 1px border for the selected tab */
-  --c-tab-active-border: color-mix(in srgb, var(--c-accent) 34%, var(--c-border));
+  --c-tab-active-border: color-mix(in srgb, var(--c-accent) 26%, var(--c-border));
   --c-border-soft: color-mix(in srgb, var(--c-border) 70%, transparent);
+  --c-shell-canvas: color-mix(in srgb, var(--c-fg) 4%, var(--c-bg));
+  --c-shell-border: color-mix(in srgb, var(--c-fg) 10%, transparent);
   --c-scrollbar: color-mix(in srgb, var(--c-fg) 20%, transparent);
   --c-scrollbar-hover: color-mix(in srgb, var(--c-fg) 34%, transparent);
   /* Indent guides: one step fainter than dividers so they don't pull attention from the code */
@@ -469,6 +481,12 @@
   --c-fg-base: var(--c-fg);
   --c-muted-base: var(--c-muted);
   --c-accent-base: var(--c-accent);
+}
+
+:root[data-scheme='dark'] {
+  /* A darker well lets unchanged editor/panel surfaces sit above the shell canvas. */
+  --c-shell-canvas: color-mix(in srgb, black 18%, var(--c-bg));
+  --c-shell-border: color-mix(in srgb, var(--c-fg) 12%, transparent);
 }
 
 @layer base {
@@ -675,6 +693,63 @@
 }
 
 @layer components {
+  /* ---- Shell cards: spacing separates regions; no full-width title bar or edge hairlines ---- */
+  .tide-shell {
+    background-color: var(--c-shell-canvas);
+  }
+
+  .tide-block {
+    position: relative;
+    border-radius: var(--r-block);
+    box-shadow: var(--elev-block);
+  }
+
+  .tide-block::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: 20;
+    pointer-events: none;
+    border-radius: inherit;
+    box-shadow: inset 0 0 0 1px var(--c-shell-border);
+  }
+
+  .tide-window-drag-strip {
+    width: 100%;
+    height: var(--shell-drag-height);
+    flex: 0 0 auto;
+    -webkit-app-region: drag;
+    app-region: drag;
+  }
+
+  .tide-shell[data-platform='mac'] .tide-nav-block {
+    min-width: 108px;
+  }
+
+  .tide-shell[data-platform='mac'] .tide-nav-block > .tide-window-drag-strip {
+    height: 46px;
+  }
+
+  .tide-caption-controls {
+    position: fixed;
+    z-index: var(--z-popover-inline);
+    top: calc(var(--shell-inset) + 2px);
+    right: calc(var(--shell-inset) + 2px);
+    height: 32px;
+    overflow: hidden;
+    border-radius: 0 var(--r-block) 0 var(--r-control);
+  }
+
+  .tide-shell[data-caption-host='history'] .tide-caption-controls {
+    top: calc(var(--shell-inset) + var(--shell-drag-height) + 2px);
+  }
+
+  .tide-shell[data-caption-host='workspace'] [data-caption-edge] .tide-editor-tabbar,
+  .tide-shell[data-caption-host='terminal'] .tide-terminal-header,
+  .tide-shell[data-caption-host='history'] .tide-history-header {
+    padding-right: calc(var(--shell-caption-reserve) + 8px);
+  }
+
   .app-region-drag {
     -webkit-app-region: drag;
     app-region: drag;
@@ -778,6 +853,9 @@
      Leave height to CodeMirror: it writes an inline min-height (= full content height) on .cm-gutters, and
      overriding it to one screen with !important here clips the line numbers in overflow:hidden and skews scrolling. */
   .cm-gutters {
+    /* Keep line numbers out of horizontal panning even when the scroller is a flex row in WebKit. */
+    position: sticky !important;
+    left: 0 !important;
     flex-direction: row !important;
     /* Line numbers / fold arrows shouldn't be selectable: WKWebView's support for unprefixed user-select is
        unreliable, so with only one of them mouse dragging still paints a selection over the numbers */
@@ -1038,6 +1116,18 @@
   .tree-row {
     --row-fill: transparent;
     border-radius: var(--r-sel);
+    isolation: isolate;
+  }
+
+  /* Paint the row fill inside the row, leaving breathing room before the pane edge. A pseudo-element
+     keeps the rounded right corners intact while long rows can still span the full scrollable width. */
+  .tree-row::before {
+    content: '';
+    position: absolute;
+    inset: 0 6px 0 0;
+    z-index: -1;
+    pointer-events: none;
+    border-radius: inherit;
     background-color: var(--row-fill);
     transition: background-color var(--dur-fast) var(--ease-islands);
   }
@@ -1049,12 +1139,15 @@
   }
 
   .tree-row[data-selected='true'] {
-    --row-fill: var(--c-row-selected-inactive);
+    --row-fill: color-mix(in srgb, var(--c-fg) 7%, var(--c-panel));
   }
 
   /* A file / folder is being dragged onto this folder row (move, not open) */
   .tree-row[data-drop-active='true'] {
     --row-fill: var(--c-row-selected);
+  }
+
+  .tree-row[data-drop-active='true']::before {
     box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--c-accent) 55%, transparent);
   }
 
@@ -1071,7 +1164,7 @@
   }
 
   .tree-pane:focus-within .tree-row[data-selected='true'] {
-    --row-fill: var(--c-row-selected);
+    --row-fill: color-mix(in srgb, var(--c-accent) 12%, var(--c-panel));
   }
 
   .tree-guide {
@@ -1345,11 +1438,9 @@
     background: color-mix(in srgb, var(--c-accent) 70%, transparent);
   }
 
-  /* Editor split: a hairline marks the boundary between the two panes. The panel splitters keep
-     their "invisible until hovered" look — there a line would only add noise. */
+  /* In-card resizers keep their hairline; shell-card boundaries use the block gutter below. */
   .splitter-v[data-tone='editor'],
-  .splitter-h[data-tone='editor'],
-  .splitter-v[data-tone='boundary'] {
+  .splitter-h[data-tone='editor'] {
     position: relative;
   }
 
@@ -1383,39 +1474,63 @@
     opacity: 0;
   }
 
-  /* Sidebar boundary (Cursor style): one 1px hairline marks the edge and the whole 6px band around it
-     is the grab area; hover brightens the line instead of painting a fat bar over the scrollbar. */
-  .splitter-v[data-tone='boundary'] {
-    width: 6px;
-    /* Fill the 6px grab band with each neighbouring surface. A transparent band would expose the
-       window background as a white stripe around the hairline in light themes such as Xcode Light. */
-    background: linear-gradient(
-      to right,
-      var(--c-panel) 0,
-      var(--c-panel) 50%,
-      var(--c-bg) 50%,
-      var(--c-bg) 100%
-    );
+  /* Shell gutter: the splitter itself is the canvas gap; only hover/drag paint an accent capsule. */
+  .splitter-v[data-tone='block'],
+  .splitter-h[data-tone='block'] {
+    position: relative;
+    background: transparent;
+    border-radius: 0;
   }
 
-  .splitter-v[data-tone='boundary']::after {
+  .splitter-v[data-tone='block'] {
+    width: var(--shell-gap);
+  }
+
+  .splitter-h[data-tone='block'] {
+    height: var(--shell-gap);
+  }
+
+  .splitter-v[data-tone='block']:hover,
+  .splitter-v[data-tone='block'][data-dragging='true'],
+  .splitter-h[data-tone='block']:hover,
+  .splitter-h[data-tone='block'][data-dragging='true'] {
+    background: transparent;
+    border-radius: 0;
+  }
+
+  .splitter-v[data-tone='block']::after,
+  .splitter-h[data-tone='block']::after {
     content: '';
     position: absolute;
-    inset-block: 0;
-    left: 50%;
-    width: 1px;
-    transform: translateX(-50%);
-    background-color: color-mix(in srgb, var(--c-fg) 14%, transparent);
+    border-radius: 999px;
+    background: transparent;
     transition: background-color var(--dur-fast) var(--ease-islands);
   }
 
-  .splitter-v[data-tone='boundary']:hover::after,
-  .splitter-v[data-tone='boundary'][data-dragging='true']::after {
-    background-color: color-mix(in srgb, var(--c-fg) 42%, transparent);
+  .splitter-v[data-tone='block']::after {
+    top: 10px;
+    bottom: 10px;
+    left: 50%;
+    width: 2px;
+    transform: translateX(-50%);
   }
 
-  .splitter-v[data-tone='boundary'][data-dragging='true']::after {
-    background-color: color-mix(in srgb, var(--c-accent) 80%, transparent);
+  .splitter-h[data-tone='block']::after {
+    top: 50%;
+    left: 10px;
+    right: 10px;
+    height: 2px;
+    transform: translateY(-50%);
+  }
+
+  .splitter-v[data-tone='block']:hover::after,
+  .splitter-h[data-tone='block']:hover::after {
+    background: color-mix(in srgb, var(--c-accent) 48%, transparent);
+  }
+
+  .splitter-v[data-tone='block'][data-dragging='true']::after,
+  .splitter-h[data-tone='block'][data-dragging='true']::after {
+    background: color-mix(in srgb, var(--c-accent) 76%, transparent);
   }
 
   @keyframes flash-fade {
@@ -1568,12 +1683,12 @@
   align-items: center;
   justify-content: center;
   gap: 5px;
-  min-width: 28px;
-  height: 28px;
-  padding: 0 7px;
+  width: 32px;
+  height: 32px;
+  padding: 0;
   border: none;
-  border-radius: var(--r-control);
-  background: transparent;
+  border-radius: 50%;
+  background: var(--c-panel-alt);
   cursor: pointer;
   transition:
     color var(--dur-fast) var(--ease-islands),
@@ -1726,7 +1841,7 @@
    light editor, not a tinted one. Selection and the active tab border are neutral greys here. */
 [data-theme='tide'] {
   --c-row-selected: color-mix(in srgb, var(--c-fg) 8%, var(--c-panel));
-  --c-tab-active-border: color-mix(in srgb, var(--c-fg) 16%, var(--c-border));
+  --c-tab-active-border: color-mix(in srgb, var(--c-fg) 9%, var(--c-border));
 }
 
 /* Native pointer feedback follows semantics even inside selectable editor/preview content. */

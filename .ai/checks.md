@@ -28,6 +28,9 @@ scope:
   - scripts/make-dmg-background.mjs
   - scripts/build-file-icons.mjs
   - scripts/icon-themes/**
+  - assets/icons/**
+  - scripts/build-ui-icons.mjs
+  - scripts/ui-icons.test.mjs
   - scripts/collect-app.mjs
   - scripts/make-icon.mjs
   - scripts/set-version.mjs
@@ -67,6 +70,8 @@ keywords:
 | `pnpm check:workflows` | Non-ASCII after shell variable expansion |
 | `pnpm test:frontend` | Frontend behavior; area tests define coverage |
 | `node scripts/build-file-icons.mjs` | Icon-set mappings, defaults and the 730KB sprite budget |
+| `pnpm icons:check` | Functional UI icon manifest, SVG masters and generated app/site modules |
+| `node --test scripts/ui-icons.test.mjs` | Functional UI icon id coverage, site subset, SVG safety and deterministic output |
 | `pnpm typecheck` | Types, missing runtime imports/hooks and complete locale records |
 | `pnpm check:rust` | Rust types/borrows without linking |
 | `pnpm docs:route` | Exact path matches, --explain reasons and --query candidates |
@@ -91,15 +96,18 @@ contracts, not a test inventory.
 - Editor and tab context actions target the clicked file, including native clipboard paste and the
   save-without-formatting bypass; `terminalClipboard.test.ts` guards the native read path. Complete quit flushes
   windows before `RunEvent::Exit` stops child processes. Their owners keep the editor, tab-bar, project-menu and
-  status-bar coverage.
+  status-bar coverage. Frontend shell tests guard block card and pane chrome order, file-path-only breadcrumb
+  visibility, no rail-only navigation, the unhighlighted Welcome tab shortcut, blank-area window dragging, the
+  status-bar update entry, one platform-specific caption source and block-tone splitter drag deltas.
 - Release guards protect local Git/version state, tag ranges, history preservation, DMG layout and update
   manifests. A passing build does not replace `release-check`.
 - Updater tests cover localized storage-full errors and removal of partial installer files after failed
   writes.
-- Platform-only contracts include title-bar dragging, WKWebView IME ordering, terminal locale/color reporting,
+- Platform-only contracts include shell-card dragging and caption placement, WKWebView IME ordering,
+  terminal locale/color reporting,
   provider injection/catalog generation and Git process safety. Their area docs name the owner and invariant.
 - Git read cancellation is scoped by owner/root during release and global at app exit; the Graph command tests guard both scopes.
-- Sidebar search and structure tests guard the fixed-row window for large result/outline sets; small lists stay fully rendered.
+- Sidebar search and structure tests guard the fixed-row window for large result/outline sets; small lists stay fully rendered. Search tests also guard folder paths entering the files-to-include box, folder names with spaces, and plain or `./` paths covering their contents.
 - Git Graph tests cover ref order/badges, virtual viewports, cached metadata during file/diff reads, page direction/style, selected SHA/viewport across filters and sorts, selected-over-working anchor priority, branch-tip/HEAD relocation after deep scope changes in both orders, detached HEAD scope preservation, bounded search input, search clear/result jumps, explicit jumps through rapid scope changes, filter preservation or minimal relaxation, excluded oldest-first anchor fallback, fresh oldest-first HEAD, refreshed HEAD, bidirectional scroll and direct last-page navigation across the complete filtered result set. The all-branches dialog tests cover single-click/Enter checkout without remote confirmation, focused search, Up/Down selection and Right-to-locate from search or row checkbox while keeping the dialog open; status-bar picker tests cover click-to-checkout, its graph button, Right-to-locate including pending search and keeping the picker open. Diff tests guard the bounded render window, stable model height, first-change anchor and viewport-relative open-file target. Windows acceptance uses [the check](../docs/windows-responsiveness-check.md); macOS alone cannot represent WebView2 scheduling.
 - Git graph layout/color tests cover ten theme-adjusted lanes with separate Catppuccin Mocha/Latte seeds, contrast-safe success/warning tracking chips across every bundled palette including eyecare, deep page-seed replay in both date orders, compact overflow lane-state streaming, unmatched seed-lane pruning at the complete oldest-first boundary, dormant baseline reservations without leading segments when newer refs converge on HEAD, muted working-tree underlay continuity through intervening refs into the HEAD entry, no leading stub on a checked-out tip without a working-tree row in either date order, missing-HEAD partial pages without phantom lanes, visible first-row working markers in either date order, merge-parent lane reuse, smooth row-boundary paths and lane compaction; branch pull tests cover clean fast-forward, non-current refs, dirty worktrees, divergence and worktree ownership. Branch list/graph tests guard ahead/behind counts and detached HEAD labels.
 - Git source-control tests guard recent-only commit history with retired template settings, branch click/keyboard checkout with a row graph action that opens Git Graph, tag-to-graph navigation, Git-menu About localization, and confirmed clear-all stash behavior.

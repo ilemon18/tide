@@ -45,7 +45,6 @@ export const COMMANDS: readonly CommandDefinition[] = [
   {id: 'view.foldAll', groupKey: 'commands.group.view', titleKey: 'commands.view.foldAll', scope: 'editor', defaults: ['Mod+Alt+Shift+[', 'Ctrl+Alt+Shift+[']},
   {id: 'view.unfoldAll', groupKey: 'commands.group.view', titleKey: 'commands.view.unfoldAll', scope: 'editor', defaults: ['Mod+Alt+Shift+]', 'Ctrl+Alt+Shift+]']},
   {id: 'view.wordWrap', groupKey: 'commands.group.view', titleKey: 'commands.view.wordWrap', scope: 'editor', defaults: ['Alt+z']},
-  {id: 'view.sidebar', groupKey: 'commands.group.view', titleKey: 'commands.view.sidebar', scope: 'app', defaults: ['Mod+b']},
   {id: 'view.explorer', groupKey: 'commands.group.view', titleKey: 'commands.view.explorer', scope: 'app', defaults: ['Mod+Shift+e']},
   {id: 'view.search', groupKey: 'commands.group.view', titleKey: 'commands.view.search', scope: 'app', defaults: ['Mod+Shift+f']},
   {id: 'view.git', groupKey: 'commands.group.view', titleKey: 'commands.view.git', scope: 'app', defaults: ['Mod+Shift+g']},

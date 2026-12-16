@@ -29,6 +29,7 @@ import { AgentProviderIcon } from './AgentProviderIcon'
 import { AgentTabStatus } from './AgentTabStatus'
 import { EditorContextActions } from './EditorContextActions'
 import { openFileDialog, revealInExplorer } from '../lib/actions'
+import { startWindowDragFromBlank } from '../lib/windowDrag'
 
 const GAP = 2
 /** Position estimate only, until the intrinsic tab width has been measured. */
@@ -106,7 +107,7 @@ const TabItem = memo(function TabItem({
       data-away={away}
       data-pinned={tab.pinned}
       data-temporary={tab.temporary}
-      className={`tab-pill group absolute left-0 top-[3px] flex h-[28px] cursor-pointer items-center gap-1.5 overflow-hidden pl-2.5 pr-1.5 text-sm ${
+      className={`tab-pill group absolute left-0 top-[6px] flex h-[28px] cursor-pointer items-center gap-1.5 overflow-hidden pl-2.5 pr-1.5 text-sm ${
         active ? 'text-fg' : 'text-muted hover:bg-hover hover:text-fg/90'
       } ${dragging ? 'cursor-grabbing' : ''}`}
       style={{ transform: `translateX(${x}px)` }}
@@ -732,10 +733,11 @@ export function TabBar({
     return (
       <>
         <div
-          className={`tide-chrome flex h-[36px] shrink-0 select-none items-center border-b border-line-soft bg-tab-bar pl-1 pr-2 ${
+          className={`tide-editor-tabbar tide-chrome flex h-10 shrink-0 select-none items-center bg-tab-bar pl-2 pr-3 ${
             groupFocused ? '' : 'opacity-95'
           }`}
           onPointerDown={() => setActiveGroup(groupId)}
+          onMouseDown={startWindowDragFromBlank}
           onClick={onBlankClick}
           onContextMenu={openBlankMenu}
         >
@@ -777,10 +779,11 @@ export function TabBar({
   return (
     <>
       <div
-        className={`tide-chrome flex h-[36px] shrink-0 select-none items-center border-b border-line-soft bg-tab-bar pl-1 pr-2 ${
+        className={`tide-editor-tabbar tide-chrome flex h-10 shrink-0 select-none items-center bg-tab-bar pl-2 pr-3 ${
           groupFocused ? '' : 'opacity-95'
         }`}
         onPointerDown={() => setActiveGroup(groupId)}
+        onMouseDown={startWindowDragFromBlank}
         onClick={onBlankClick}
         onContextMenu={openBlankMenu}
       >

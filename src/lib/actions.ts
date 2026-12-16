@@ -472,11 +472,6 @@ export async function openDroppedPaths(paths: string[], chatId?: string | null):
   if (route.open) await openFilePath(route.open)
 }
 
-export function toggleSidebar(): void {
-  const settings = useSettings.getState()
-  settings.patch({ sidebarVisible: !settings.sidebarVisible })
-}
-
 /** Open (or focus) the settings tab. Settings is a normal editor tab, no dialog; pass section to land on a pane. */
 export function openSettings(section?: SettingsSectionId): void {
   if (section) useUi.getState().setSettingsSection(section)

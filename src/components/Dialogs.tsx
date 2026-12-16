@@ -4,8 +4,9 @@ import { useT } from '../i18n'
 import { Icon } from './Icon'
 import {
   dialogDangerButton,
-  dialogDangerSecondaryButton,
+  dialogDangerQuietButton,
   dialogFooter,
+  dialogGhostButton,
   dialogPrimaryButton,
   dialogSecondaryButton,
   dialogSurface,
@@ -141,25 +142,25 @@ export function UnsavedDialog() {
 
   return (
     <Backdrop onClose={() => answer('cancel')}>
-      <div className="px-5 pb-2 pt-5 text-center">
-        <div className="mx-auto mb-3 flex h-10 w-10 items-center justify-center rounded-full bg-warning/15 text-warning">
-          <Icon name="warning" size={21} />
+      <div className="px-6 pb-5 pt-6 text-center">
+        <div className="mx-auto mb-4 flex h-11 w-11 items-center justify-center rounded-full bg-warning/12 text-warning ring-1 ring-inset ring-warning/15">
+          <Icon name="warning" size={22} />
         </div>
-        <h2 className="text-md font-semibold text-fg">{req.title}</h2>
-        <p className="mt-2 text-center text-sm leading-relaxed text-muted">{req.message}</p>
+        <h2 className="text-[15px] font-semibold text-fg">{req.title}</h2>
+        <p className="mx-auto mt-2 max-w-[300px] text-center text-sm leading-5 text-muted">{req.message}</p>
       </div>
-      <div className="flex flex-wrap gap-2 border-t border-line px-4 py-4">
+      <div className="flex items-center gap-2 border-t border-line-soft bg-panel-alt/35 px-5 py-3.5">
         <button
           type="button"
           onClick={() => answer('cancel')}
-          className={`${dialogSecondaryButton} min-w-[96px] flex-1`}
+          className={`${dialogGhostButton} mr-auto`}
         >
           {t('common.cancel')}
         </button>
         <button
           type="button"
           onClick={() => answer('discard')}
-          className={`${dialogDangerSecondaryButton} min-w-[96px] flex-1`}
+          className={dialogDangerQuietButton}
         >
           {t('dialog.unsaved.dontSave')}
         </button>
@@ -167,7 +168,7 @@ export function UnsavedDialog() {
           type="button"
           ref={saveRef}
           onClick={() => answer('save')}
-          className={`${dialogPrimaryButton} min-w-[96px] flex-1`}
+          className={`${dialogPrimaryButton} min-w-[72px] px-4`}
         >
           {t('dialog.unsaved.save')}
         </button>

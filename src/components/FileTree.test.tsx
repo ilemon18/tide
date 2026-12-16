@@ -6,11 +6,14 @@ import type { RootNode, TreeReveal } from '../store/workspace'
 import type { MenuItem } from './ContextMenu'
 import type { GitStatus } from '../lib/ipc'
 
-const { workspace, settings, tabs, chains, git, toggleRootCollapsed, openTerminal, newChat, openDirectory } = vi.hoisted(() => ({
+const { workspace, settings, tabs, chains, git, ui, search, toggleRootCollapsed, openTerminal, newChat, openDirectory } = vi.hoisted(() => ({
   workspace: {
     roots: [] as RootNode[], treeReveal: null as TreeReveal | null, toggleDir: vi.fn(), loadMore: vi.fn(), moveEntry: vi.fn(),
     revealPath: vi.fn(), clearTreeReveal: vi.fn(), refreshTree: vi.fn(), collapseAll: vi.fn(), expandAll: vi.fn(),
+    setActiveRoot: vi.fn(),
   },
+  ui: { setActivityView: vi.fn() },
+  search: { searchInFolder: vi.fn() },
   settings: { showHidden: false, compactFolders: false, agentEnabled: true },
   tabs: { tabs: [], activeId: null, openFile: vi.fn() },
   chains: { chains: {}, revision: 0, resolve: vi.fn(), invalidate: vi.fn() },
@@ -31,12 +34,12 @@ vi.mock('../store/folderChain', () => ({
     { getState: () => chains },
   ),
 }))
-vi.mock('../store/ui', () => ({ useUi: { getState: () => ({}) } }))
+vi.mock('../store/ui', () => ({ useUi: { getState: () => ui } }))
 vi.mock('../store/agent', () => ({ useAgent: { getState: () => ({ newChat }) } }))
-vi.mock('../store/search', () => ({ useSearch: { getState: () => ({}) } }))
+vi.mock('../store/search', () => ({ useSearch: { getState: () => search } }))
 vi.mock('../store/terminal', () => ({ useTerminal: { getState: () => ({ open: openTerminal }) } }))
 vi.mock('../lib/useShortcut', () => ({ useShortcut: () => '' }))
-vi.mock('../lib/actions', () => ({ deleteEntryFlow: vi.fn(), newEntry: vi.fn(), revealEntry: vi.fn(), openFolderDialog: vi.fn(), openProjectDirectory: openDirectory, openProjectTerminal: vi.fn() }))
+vi.mock('../lib/actions', () => ({ deleteEntryFlow: vi.fn(), newEntry: vi.fn(), revealEntry: vi.fn(), openFolderDialog: vi.fn(), openProjectDirectory: openDirectory, openProjectTerminal: vi.fn(), revealInExplorer: vi.fn() }))
 vi.mock('../lib/clipboard', () => ({ copyText: vi.fn() }))
 vi.mock('../lib/fileDragState', () => ({ beginFilePointerDrag: vi.fn(), wasFileDragJustFinished: () => false }))
 vi.mock('../i18n', () => ({ useT: () => (key: string) => key, useLocale: () => 'en', t: (key: string) => key }))
@@ -356,6 +359,16 @@ it.each([true, false])('places the folder terminal entry immediately after Agent
   fireEvent.click(menu.getByRole('button', { name: 'explorer.openTerminalHere' }))
   expect(openTerminal).toHaveBeenCalledExactlyOnceWith('/repo', 'docs')
   expect(newChat).not.toHaveBeenCalled()
+})
+
+it('searches a folder by activating its project and filling the include box', () => {
+  workspace.roots[0].tree[''].entries = [{ name: 'docs', path: 'docs', isDir: true, isSymlink: false, ignored: false, size: 0, mtime: 0 }]
+  render(<FileTree />)
+  fireEvent.contextMenu(screen.getByText('docs'))
+  fireEvent.click(within(screen.getByTestId('tree-menu')).getByRole('button', { name: 'explorer.searchInFolder' }))
+  expect(workspace.setActiveRoot).toHaveBeenCalledWith('/repo')
+  expect(search.searchInFolder).toHaveBeenCalledWith('docs')
+  expect(ui.setActivityView).toHaveBeenCalledWith('search')
 })
 
 it('opens the root folder on label double-click and exposes the penultimate folder action', () => {

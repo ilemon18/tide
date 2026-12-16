@@ -85,16 +85,18 @@ it('offers Save, Don\'t Save and Cancel in one horizontal row for unsaved drafts
   const footer = save.parentElement
   expect(footer).toBe(cancel.parentElement)
   expect(footer).toBe(dontSave.parentElement)
-  expect(footer?.className).toContain('flex-wrap')
+  expect(footer?.className).toContain('items-center')
   expect(footer?.className).not.toContain('flex-col')
   expect(Array.from(footer?.children ?? []).map((button) => button.textContent)).toEqual([
     'common.cancel',
     'dialog.unsaved.dontSave',
     'dialog.unsaved.save',
   ])
+  expect(cancel.className).toContain('mr-auto')
   expect(save.className).toContain('bg-accent')
-  expect(save.className).toContain('flex-1')
+  expect(save.className).toContain('font-semibold')
   expect(dontSave.className).toContain('text-danger')
+  expect(dontSave.className).toContain('border-transparent')
   fireEvent.click(save)
   expect(ui.answerUnsaved).toHaveBeenCalledExactlyOnceWith('save')
 })

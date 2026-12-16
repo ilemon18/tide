@@ -7,22 +7,18 @@ import { useGit } from './git'
 import { t, tp } from '../i18n'
 import { budget } from '../lib/memoryBudget'
 
-/** null means the whole current project; with rel it narrows to a subdirectory inside the project */
-export type SearchScope = { root: string; rel: string } | null
-
 type SearchStore = {
   query: string
   replacement: string
   caseSensitive: boolean
   regex: boolean
   wholeWord: boolean
-  /** Search only files matching these globs (comma / space separated) */
+  /** Files to include: globs and folder paths (comma separated), like VS Code's files-to-include box */
   include: string
-  /** Exclude files matching these globs */
+  /** Files to exclude: globs and folder paths */
   exclude: string
   showFilters: boolean
   showReplace: boolean
-  scope: SearchScope
   results: SearchFile[]
   total: number
   scanned: number
@@ -40,7 +36,8 @@ type SearchStore = {
   setExclude: (value: string) => void
   toggleFilters: () => void
   toggleReplace: () => void
-  setScope: (scope: SearchScope) => void
+  /** Explorer's Search in folder: fills the include box with `./<rel>` and runs right away */
+  searchInFolder: (rel: string) => void
   toggleExpanded: (key: string) => void
   run: () => Promise<void>
   replaceAll: () => Promise<void>
@@ -55,13 +52,6 @@ type SearchStore = {
 
 let debounce: ReturnType<typeof setTimeout> | null = null
 let runId = 0
-
-/** Search always targets the current project only: scope applies only when it points at that project */
-function currentScope(scope: SearchScope): string | null {
-  const root = activeRoot()
-  if (!root) return null
-  return scope && scope.root === root.id ? scope.rel : null
-}
 
 /** Single entry after conditions change: typed input is debounced, toggles re-run at once */
 function scheduleRun() {
@@ -106,7 +96,6 @@ export const useSearch = create<SearchStore>((set, get) => ({
   exclude: '',
   showFilters: false,
   showReplace: false,
-  scope: null,
   results: [],
   total: 0,
   scanned: 0,
@@ -150,8 +139,10 @@ export const useSearch = create<SearchStore>((set, get) => ({
 
   toggleReplace: () => set({ showReplace: !get().showReplace }),
 
-  setScope: (scope) => {
-    set({ scope })
+  searchInFolder: (rel) => {
+    const path = rel.replace(/\/+$/, '')
+    // The include box carries the folder like VS Code's files-to-include field; no separate scope state.
+    set({ include: path ? `./${path}` : '', showFilters: true })
     markStale()
     void get().run()
   },
@@ -162,7 +153,7 @@ export const useSearch = create<SearchStore>((set, get) => ({
   },
 
   run: async () => {
-    const { query, scope, caseSensitive, regex, wholeWord, include, exclude } = get()
+    const { query, caseSensitive, regex, wholeWord, include, exclude } = get()
     // A manual run consumes the queued one, so it does not run twice
     if (debounce) {
       clearTimeout(debounce)
@@ -187,7 +178,6 @@ export const useSearch = create<SearchStore>((set, get) => ({
         caseSensitive,
         regex,
         wholeWord,
-        scope: currentScope(scope),
         include: include.trim() || null,
         exclude: exclude.trim() || null,
         maxResults: budget.searchResults(),
@@ -208,7 +198,7 @@ export const useSearch = create<SearchStore>((set, get) => ({
   },
 
   replaceAll: async () => {
-    const { query, replacement, caseSensitive, regex, wholeWord, scope, results } = get()
+    const { query, replacement, caseSensitive, regex, wholeWord, results } = get()
     if (!query.trim() || results.length === 0) return
 
     const root = activeRoot()
@@ -266,7 +256,6 @@ export const useSearch = create<SearchStore>((set, get) => ({
           caseSensitive,
           regex,
           wholeWord,
-          scope: currentScope(scope),
           maxResults: budget.searchResults(),
         },
         replacement,
@@ -347,7 +336,7 @@ export const useSearch = create<SearchStore>((set, get) => ({
  * instead: the editor buffer would win the next save and silently undo the replacement.
  */
 async function replaceInOneFile(file: string, single?: { line: number; column: number }) {
-  const { query, replacement, caseSensitive, regex, wholeWord, scope } = useSearch.getState()
+  const { query, replacement, caseSensitive, regex, wholeWord } = useSearch.getState()
   const root = activeRoot()
   if (!root || !query.trim()) return
 
@@ -363,7 +352,6 @@ async function replaceInOneFile(file: string, single?: { line: number; column: n
     caseSensitive,
     regex,
     wholeWord,
-    scope: currentScope(scope),
     maxResults: budget.searchResults(),
   }
   try {

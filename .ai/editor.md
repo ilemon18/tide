@@ -76,12 +76,17 @@ excludes it.
   Replacement skips closed tabs; caches release without pane references. Last-tab close collapses its split;
   close-all leaves one empty primary. Running Agent tabs block every close path, including non-UI callers.
 - `EditorArea` keeps the primary pane in one stable subtree. Opening/collapsing a split or Git graph resizes a
-  live EditorView instead of remounting it, preserving CodeMirror scroll.
+  live EditorView instead of remounting it, preserving CodeMirror scroll. Each pane is a rounded shell card
+  whose tab row sits above a compact 28px breadcrumb header. The header appears only when the active tab has
+  a file path (not welcome, settings, chat, untitled or external tabs).
+  The block-tone splitter is the canvas gap and never wraps or remounts either live view.
 
 ## CodeMirror
 
 - One EditorView per pane; `stateCache` swaps via `setState`, and `editor/mirror.ts` forwards split ChangeSets.
   Never store views or states in zustand.
+- Line-number gutters keep their fixed left offset while long lines scroll horizontally; the gutter never pans
+  with the code.
 - `store/diffMarks` caches disk patches per root+rel; `editor/diffGutter` draws changed-line bars and reapplies
   after swaps. Dirty gutter blame reads the buffer.
 - `editor/blame` draws one current-line widget. Edits hide it and line changes cancel pending work; versioned

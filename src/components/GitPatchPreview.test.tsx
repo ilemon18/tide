@@ -88,10 +88,20 @@ it('does not re-anchor on a refresh that keeps the same reveal request', () => {
 it('pins line-number prefixes in unified and split previews', () => {
   const patch = '@@ -1,2 +1,2 @@\n context\n-old\n+new\n'
   const unified = render(<GitPatchPreview patch={patch} />)
-  expect(unified.container.querySelectorAll('.code-line-pin').length).toBeGreaterThan(0)
+  const unifiedPins = [...unified.container.querySelectorAll<HTMLElement>('.code-line-pin')]
+  expect(unifiedPins.length).toBeGreaterThan(0)
+  for (const pin of unifiedPins) {
+    const row = pin.closest<HTMLElement>('[role="row"]')
+    expect(row?.classList.contains('w-max')).toBe(true)
+    expect(row?.classList.contains('min-w-full')).toBe(true)
+  }
   unified.unmount()
   const split = render(<GitPatchPreview patch={patch} split />)
-  expect(split.container.querySelectorAll('.code-line-pin').length).toBeGreaterThan(0)
+  const splitPins = [...split.container.querySelectorAll<HTMLElement>('.code-line-pin')]
+  expect(splitPins.length).toBeGreaterThan(0)
+  for (const pin of splitPins) {
+    expect(pin.closest<HTMLElement>('[role="row"]')?.classList.contains('w-max')).toBe(true)
+  }
 })
 
 it('keeps full blame identity and commit information available on hover', async () => {
@@ -102,4 +112,7 @@ it('keeps full blame identity and commit information available on hover', async 
   expect(screen.getByRole('button').getAttribute('title')).toBe(`${sha}\n${author} <author@example.invalid>\nComplete subject`)
   const pinned = view.container.querySelector('.code-line-pin')
   expect(pinned?.contains(screen.getByRole('button'))).toBe(true)
+  const row = pinned?.closest<HTMLElement>('.blame-row')
+  expect(row?.classList.contains('w-max')).toBe(true)
+  expect(row?.classList.contains('min-w-full')).toBe(true)
 })

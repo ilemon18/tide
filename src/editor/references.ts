@@ -67,7 +67,6 @@ export async function findReferences(
     caseSensitive: true,
     regex: false,
     wholeWord: true,
-    scope: null,
     include: null,
     exclude: null,
     maxResults: budget.searchResults(),

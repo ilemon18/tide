@@ -2,6 +2,7 @@ import './styles.css'
 import config from '../site.config.json'
 import { createScreenshotMarquee } from './marquee'
 import { en, zh } from './messages'
+import { SITE_ICONS, type SiteIconName } from './uiIcons.generated'
 import {
   defaultPlatform,
   escapeHtml as h,
@@ -59,27 +60,19 @@ const shots = config.screenshots.flatMap((shot) => [
 ])
 const shotLabel = (id: string) =>
   id === 'history' ? copy().history : id === 'home' ? copy().home : copy().workspace
-const icon = (name: string) =>
-  `<svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">${
-    {
-      github:
-        '<path d="M9 19c-4 1-4-2-6-2m12 5v-4a3.5 3.5 0 0 0-1-3c3.5-.4 7-1.7 7-6a5 5 0 0 0-1.5-3.5 4.6 4.6 0 0 0-.1-3.5S18 1.6 15 3a12 12 0 0 0-6 0C6 1.6 4.6 2 4.6 2a4.6 4.6 0 0 0-.1 3.5A5 5 0 0 0 3 9c0 4.3 3.5 5.6 7 6a3.5 3.5 0 0 0-1 3v4"/>',
-      star: '<path d="m12 3 2.8 5.7 6.2.9-4.5 4.4 1.1 6.2L12 17.3l-5.6 2.9 1.1-6.2L3 9.6l6.2-.9Z"/>',
-      arrow: '<path d="M5 12h14m-5-5 5 5-5 5"/>',
-      close: '<path d="m6 6 12 12M6 18 18 6"/>',
-      external:
-        '<path d="M14 3h7v7m0-7-11 11M10 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-5"/>',
-      sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/>',
-      moon: '<path d="M20.7 13A9 9 0 0 1 11 3.3 9 9 0 1 0 20.7 13Z"/>',
-    }[name] ?? ''
+const GITHUB_ICON =
+  '<path d="M9 19c-4 1-4-2-6-2m12 5v-4a3.5 3.5 0 0 0-1-3c3.5-.4 7-1.7 7-6a5 5 0 0 0-1.5-3.5 4.6 4.6 0 0 0-.1-3.5S18 1.6 15 3a12 12 0 0 0-6 0C6 1.6 4.6 2 4.6 2a4.6 4.6 0 0 0-.1 3.5A5 5 0 0 0 3 9c0 4.3 3.5 5.6 7 6a3.5 3.5 0 0 0-1 3v4"/>'
+const icon = (name: SiteIconName | 'github') =>
+  `<svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${name === 'github' ? 1.7 : 1.6}" stroke-linecap="round" stroke-linejoin="round">${
+    name === 'github' ? GITHUB_ICON : SITE_ICONS[name]
   }</svg>`
 
 function downloadButton(): string {
   const c = copy(),
     asset = platform ? release?.assets[platform] : null
   return platform
-    ? `<a class="button primary" data-primary-download href="${h(asset?.url ?? releasesUrl)}">${h(asset ? `${c.download} ${platform === 'macos' ? 'macOS' : 'Windows'}` : c.viewReleases)}${icon('arrow')}</a>`
-    : `<button class="button primary" data-primary-download disabled>${h(c.selectPlatform)}${icon('arrow')}</button>`
+    ? `<a class="button primary" data-primary-download href="${h(asset?.url ?? releasesUrl)}">${h(asset ? `${c.download} ${platform === 'macos' ? 'macOS' : 'Windows'}` : c.viewReleases)}${icon('arrow-right')}</a>`
+    : `<button class="button primary" data-primary-download disabled>${h(c.selectPlatform)}${icon('arrow-right')}</button>`
 }
 function screenshotWall(): string {
   const c = copy()
@@ -93,7 +86,7 @@ function downloads(): string {
     .map((key) => {
       const asset = release?.assets[key],
         label = key === 'macos' ? 'macOS' : 'Windows'
-      return `<article class="platform"><h3>${label}</h3><p>${h(key === 'macos' ? c.mac : c.windows)}</p><a class="download-link" href="${h(asset?.url ?? releasesUrl)}"><span>${h(asset ? c.download : c.viewReleases)}${asset?.size ? `<small>${(asset.size / 1024 / 1024).toFixed(1)} ${c.size}</small>` : ''}</span>${icon('arrow')}</a>${asset?.sha256 ? `<button class="checksum" data-checksum="${asset.sha256}"><span>${h(c.checksum)}</span><code>${asset.sha256.slice(0, 12)}…</code></button>` : ''}</article>`
+      return `<article class="platform"><h3>${label}</h3><p>${h(key === 'macos' ? c.mac : c.windows)}</p><a class="download-link" href="${h(asset?.url ?? releasesUrl)}"><span>${h(asset ? c.download : c.viewReleases)}${asset?.size ? `<small>${(asset.size / 1024 / 1024).toFixed(1)} ${c.size}</small>` : ''}</span>${icon('arrow-right')}</a>${asset?.sha256 ? `<button class="checksum" data-checksum="${asset.sha256}"><span>${h(c.checksum)}</span><code>${asset.sha256.slice(0, 12)}…</code></button>` : ''}</article>`
     })
     .join('')}</div><p class="requirements">${h(c.requirements)}</p></section>`
 }

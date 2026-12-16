@@ -235,11 +235,11 @@ export default function TerminalPanel({ height }: { height: number }) {
 
   return (
     <div
-      className="flex min-h-0 flex-col overflow-hidden border-t border-line bg-bg"
+      className="flex min-h-0 flex-col overflow-hidden bg-bg"
       style={{ height }}
     >
       <div
-        className="flex h-[36px] shrink-0 items-center gap-1 border-b border-line bg-panel px-2"
+        className="tide-terminal-header flex h-[36px] shrink-0 items-center gap-1 bg-panel px-2"
         onClick={(event) => {
           if (
             event.detail !== 2 ||
@@ -371,7 +371,7 @@ export default function TerminalPanel({ height }: { height: number }) {
                       e.stopPropagation()
                       close(tab.id)
                     }}
-                    className="ml-0.5 flex h-4 w-4 items-center justify-center rounded-[var(--r-row)] opacity-0 transition-colors duration-fast hover:bg-hover-strong group-hover:opacity-100 group-focus-within:opacity-100"
+                    className="ml-0.5 flex h-4 w-4 items-center justify-center rounded-[var(--r-row)] transition-colors duration-fast hover:bg-hover-strong"
                     data-tip={t('terminal.closeTip')}
                     aria-label={t('terminal.closeTip')}
                   >

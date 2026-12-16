@@ -54,7 +54,9 @@ and queue gates. Rust parses questions and scans skills. Providers: [agent.md](.
   completion/send/delete. Structured-question custom-answer Enter uses the same IME gate: composition,
   `isComposing`, keyCode 229 and WebKit's trailing candidate-confirmation Enter never submit; the next plain
   Enter does. Send and stop restore editor focus and caret. Repeated Enter never duplicates queue entries;
-  preserve body whitespace. Esc stops the focused running chat.
+  preserve body whitespace. Esc stops the focused running chat. Footer actions share a 32px circular shell:
+  stop is the muted sub variant, send is the accent primary variant, and the context-usage ring uses the same
+  circular footprint.
 - The composer starts at 90px and grows to min(480px, half-window); larger saved minima are preserved, smaller
   ones normalize up. Height owners: `settings.ts`/`theme.rs`.
 - The nearest `/`, `$` or `@` wins; slash/mention need a boundary and skills reject a preceding word or `$`.
