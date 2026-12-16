@@ -4640,9 +4640,11 @@ mod tests {
         repo.write("a.txt", "one\n");
         repo.commit();
         let start = turn_snapshot(&repo.root).unwrap();
-        repo.write("a.txt", "two\n");
+        // Keep the size different so Git cannot reuse a cached stat entry on coarse-timestamp filesystems.
+        repo.write("a.txt", "changed contents\n");
         let end = turn_snapshot(&repo.root).unwrap();
         let changes = turn_changes(&repo.root, &start, &end).unwrap();
+        assert_eq!(changes.files.len(), 1, "the test needs a captured worktree change");
 
         let pruned = TurnSnapshot {
             worktree: "0".repeat(40),
