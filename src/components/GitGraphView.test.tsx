@@ -605,7 +605,7 @@ it('connects working changes through newer refs to the checked-out HEAD', async 
 
   await screen.findByText('Checked-out HEAD')
   await screen.findByText('git.graph.working')
-  expect(container.querySelector('[data-git-graph-path="edge:*:0"]')).toHaveAttribute('d', 'M 22 14 L 22 28')
+  expect(container.querySelector('[data-git-graph-path="edge:*:0"]')?.getAttribute('d')).toBe('M 22 14 L 22 28')
   expect(container.querySelector(`[data-git-graph-path="through:${tip}:0:0"]`)).toBeTruthy()
   expect(container.querySelector(`[data-git-graph-path="through:${middle}:0:0"]`)).toBeTruthy()
   expect(container.querySelector(`[data-git-graph-path="incoming:${head}:0"]`)).toBeTruthy()
@@ -630,7 +630,7 @@ it('keeps the uncommitted line connected through a first page without the checke
 
   await screen.findByText('Newer side commit')
   await screen.findByText('git.graph.working')
-  expect(container.querySelector('[data-git-graph-path="edge:*:0"]')).toHaveAttribute('d', 'M 22 14 L 22 28')
+  expect(container.querySelector('[data-git-graph-path="edge:*:0"]')?.getAttribute('d')).toBe('M 22 14 L 22 28')
   expect(container.querySelector(`[data-git-graph-path="through:${tip}:0:0"]`)).toBeTruthy()
   expect(container.querySelector(`[data-git-graph-path="through:${middle}:0:0"]`)).toBeTruthy()
   expect(container.querySelector(`[data-git-sha="${head}"]`)).toBeNull()
