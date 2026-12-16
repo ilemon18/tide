@@ -232,6 +232,8 @@ export type Settings = {
   /** Draw indent guides in the editor */
   indentGuides: boolean
   rainbowBrackets: boolean
+  /** Dim imported names that are never used (JS/TS, Python, Rust, Java) */
+  dimUnusedImports: boolean
   /** Draw ligatures such as == and => as one glyph (off by default) */
   ligatures: boolean
   /** When to format: off | manual | onSave */

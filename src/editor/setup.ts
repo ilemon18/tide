@@ -31,6 +31,7 @@ import { altSelection } from './altSelection'
 import { foldingExtension } from './folding'
 import { indentGuides } from './indentGuides'
 import { rainbowBracketsForTier } from './rainbowBrackets'
+import { unusedImportsForTier } from './unusedImports'
 import { scrollSnapshotExtension } from './scrollMemory'
 import type { DocTier } from './largeFile'
 import { t } from '../i18n'
@@ -46,6 +47,8 @@ export type BaseOptions = {
   includeSearchState?: boolean
   /** Full-tier supported languages install smartComplete instead of the generic word source */
   smartCompletion?: boolean
+  /** Language key used by language-aware decorations such as unused-import dimming. */
+  langKey?: string | null
 }
 
 const SVG_NS = 'http://www.w3.org/2000/svg'
@@ -97,6 +100,7 @@ export function buildBaseExtensions(opts: BaseOptions): Extension[] {
     highlightActiveLine(),
     highlightSelectionMatches(),
     rainbowBracketsForTier(opts.tier),
+    unusedImportsForTier(opts.tier, opts.langKey),
     // Armed per command: maps a scroll snapshot through the command's changes (see scrollMemory.ts). No-op
     // until a command calls withPreservedScroll.
     scrollSnapshotExtension,

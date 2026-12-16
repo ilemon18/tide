@@ -95,6 +95,9 @@ pub struct Settings {
     pub indent_guides: bool,
     #[serde(deserialize_with = "deserialize_visibility")]
     pub rainbow_brackets: bool,
+    /// Dim imported names that are never used; on by default
+    #[serde(default = "default_true", deserialize_with = "deserialize_visibility")]
+    pub dim_unused_imports: bool,
     /// Draw == / => and similar pairs as one ligature glyph (off by default)
     pub ligatures: bool,
     /// When to format: off | manual | onSave
@@ -393,6 +396,7 @@ impl Default for Settings {
             insert_final_newline: false,
             indent_guides: true,
             rainbow_brackets: true,
+            dim_unused_imports: true,
             ligatures: false,
             format_mode: "off".into(),
             format_tool: "auto".into(),
@@ -914,6 +918,12 @@ assert!(out.get("theme").is_none(), "a retired key must not be written back");
         assert!(!settings.ui_font_italic);
         assert!(settings.rainbow_brackets);
         assert!(settings.inline_blame);
+    }
+
+    #[test]
+    fn unused_import_dimming_defaults_on_for_older_settings() {
+        let settings: Settings = serde_json::from_str(r#"{"schemaVersion":31}"#).unwrap();
+        assert!(settings.dim_unused_imports);
     }
 
     #[test]

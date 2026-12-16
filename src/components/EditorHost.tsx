@@ -31,6 +31,7 @@ import {
 } from '../editor/stateCache'
 import { ensureEditorState } from '../editor/openState'
 import { configureRainbowBrackets } from '../editor/rainbowBrackets'
+import { configureUnusedImports } from '../editor/unusedImports'
 import { stickyRange } from '../editor/highlight'
 import { setEditorView, setFocusedGroup } from '../editor/viewRef'
 import { applyDiffMarks, setDiffGutterBlameProvider } from '../editor/diffGutter'
@@ -88,6 +89,7 @@ function swapState(
   view.setState(state)
   reconfigureTheme(view)
   configureRainbowBrackets(view, useSettings.getState().rainbowBrackets)
+  configureUnusedImports(view, useSettings.getState().dimUnusedImports)
   setBlameEnabled(view, useSettings.getState().inlineBlame && feature.inlineBlame() && blameAvailable)
   // keepCurrent preserves the spot captured before the reload; a fresh tab starts at the top (no memory yet).
   const currentSpot: ScrollSpot = keepCurrent ? spot : { top: 0, left: 0 }
@@ -202,6 +204,7 @@ export function EditorHost({ groupId }: { groupId: TabGroupId }) {
   const fontWeight = useSettings((s) => s.fontWeight)
   const fontItalic = useSettings((s) => s.fontItalic)
   const rainbowBrackets = useSettings((s) => s.rainbowBrackets)
+  const dimUnusedImports = useSettings((s) => s.dimUnusedImports)
   const inlineBlame = useSettings((s) => s.inlineBlame)
   const blameData = useBlame((s) => (activeId ? s.byTab[activeId] : null))
   const blameSource = useBlame((s) => (activeId ? s.source[activeId] : undefined))
@@ -629,6 +632,11 @@ export function EditorHost({ groupId }: { groupId: TabGroupId }) {
     const view = viewRef.current
     if (view) configureRainbowBrackets(view, rainbowBrackets)
   }, [rainbowBrackets])
+
+  useEffect(() => {
+    const view = viewRef.current
+    if (view) configureUnusedImports(view, dimUnusedImports)
+  }, [dimUnusedImports])
 
   useEffect(() => {
     const view = viewRef.current

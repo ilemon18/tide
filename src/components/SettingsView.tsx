@@ -536,6 +536,9 @@ export function SettingsView() {
           <Row label={t('settings.editor.rainbowBrackets')} hint={t('settings.editor.rainbowBracketsHint')}>
             <Toggle role="switch" ariaLabel={t('settings.editor.rainbowBrackets')} value={settings.rainbowBrackets} onChange={value => set('rainbowBrackets', value)} />
           </Row>
+          <Row label={t('settings.editor.dimUnusedImports')} hint={t('settings.editor.dimUnusedImportsHint')}>
+            <Toggle role="switch" ariaLabel={t('settings.editor.dimUnusedImports')} value={settings.dimUnusedImports} onChange={value => set('dimUnusedImports', value)} />
+          </Row>
         </Card>
 
         <Card title={t('settings.editor.onSave')}>

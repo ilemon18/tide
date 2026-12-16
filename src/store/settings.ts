@@ -37,7 +37,7 @@ import previewLimits from '../lib/gitPreviewLimits.json'
 import { normalizeGitPreview } from '../lib/gitPreview'
 import { applyMemoryProfileChange, setMemoryProfile, setGitPreviewLimits } from '../lib/memoryBudget'
 
-export const SETTINGS_SCHEMA_VERSION = 31
+export const SETTINGS_SCHEMA_VERSION = 32
 export const AGENT_COMPOSER_MIN_HEIGHT = 90
 export const AGENT_COMPOSER_MAX_HEIGHT = 480
 export const AGENT_CUSTOM_PROMPT_MAX_CHARS = 8000
@@ -78,6 +78,7 @@ export const DEFAULT_SETTINGS: Settings = {
   insertFinalNewline: false,
   indentGuides: true,
   rainbowBrackets: true,
+  dimUnusedImports: true,
   ligatures: false,
   formatMode: 'off',
   formatTool: 'auto',
@@ -216,6 +217,7 @@ const SHARED_KEYS = [
   'insertFinalNewline',
   'indentGuides',
   'rainbowBrackets',
+  'dimUnusedImports',
   'ligatures',
   'formatMode',
   'formatTool',
@@ -398,7 +400,8 @@ if (next.gitGraphScope !== 'all' && next.gitGraphScope !== 'current') next.gitGr
   else if (!['none', 'local', 'all'].includes(next.gitGraphRemoteMode ?? '')) next.gitGraphRemoteMode = DEFAULT_SETTINGS.gitGraphRemoteMode
   if (raw.gitGraphTagMode === undefined) next.gitGraphTagMode = raw.gitGraphTags === false ? 'none' : 'all'
   else if (!['none', 'local', 'all'].includes(next.gitGraphTagMode ?? '')) next.gitGraphTagMode = DEFAULT_SETTINGS.gitGraphTagMode
-  // v29 -> v30 adds local-only middle states for graph remote and tag filters.
+  // v29 -> v30 adds local-only middle states for graph remote and tag filters; v31 -> v32 adds
+  // unused-import dimming (on by default). An explicit off is preserved by the boolean copy above.
   // v23 -> v24 adds saved custom providers; v25 -> v26 adds the agent browser window (off by default);
   // v26 -> v27 adds the favorite-files status-bar entry (on by default); v27 -> v28 turns inline Git
   // blame on for new installs. Every config since the first schema carries `inlineBlame`, so existing

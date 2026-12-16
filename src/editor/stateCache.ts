@@ -304,6 +304,7 @@ export async function createFileState(opts: CreateFileOpts): Promise<EditorState
         tier: opts.tier,
         includeSearchState: true,
         smartCompletion: smart,
+        langKey: langInfo?.key,
       }),
       gitEditCompartment.of(gitEditLock(isGitEditLocked(opts.root))),
       wrapCompartment.of(wrapExtension(opts.wordWrap && opts.tier === 'full')),

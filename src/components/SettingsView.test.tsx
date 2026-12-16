@@ -8,7 +8,7 @@ vi.mock('../store/settings', async () => {
   const { create } = await import('zustand')
   return { AGENT_CUSTOM_PROMPT_MAX_CHARS: 8000, useSettings: create(() => ({
 lightweightMode: false, locale: 'en', appearance: 'light', themeLight: 'tide', themeDark: 'dark-modern', fontFamily: 'default', uiFontSize: 13,
-    fontWeight: 400, fontItalic: false, uiFontWeight: 400, uiFontItalic: false, rainbowBrackets: true,
+    fontWeight: 400, fontItalic: false, uiFontWeight: 400, uiFontItalic: false, rainbowBrackets: true, dimUnusedImports: true,
     fontSize: 14, ligatures: false, autoSave: false, wordWrap: true, tabSize: 4, formatMode: 'off',
     formatTool: 'auto', inlineBlame: false, indentGuides: false, trimTrailingWhitespace: false,
     insertFinalNewline: true, iconTheme: 'material', showHidden: false, compactFolders: false,
@@ -105,6 +105,15 @@ it('offers a rainbow bracket toggle in editor display settings', () => {
   expect(toggle.getAttribute('aria-checked')).toBe('true')
   fireEvent.click(toggle)
   expect(useSettings.getState().patch).toHaveBeenLastCalledWith({ rainbowBrackets: false })
+})
+
+it('offers an unused-import dimming toggle in editor display settings', () => {
+  render(<SettingsView />)
+  selectSection('editor')
+  const toggle = screen.getByRole('switch', { name: t('settings.editor.dimUnusedImports') })
+  expect(toggle.getAttribute('aria-checked')).toBe('true')
+  fireEvent.click(toggle)
+  expect(useSettings.getState().patch).toHaveBeenLastCalledWith({ dimUnusedImports: false })
 })
 
 it('offers Consolas, Smiley Sans and the existing Fira Code with compatible preference ids', () => {

@@ -92,6 +92,15 @@ excludes it.
   `node_modules` package entry (`exports`, `module`, `main`, `types`); resolution is workspace-contained and
   dependency opens skip the hidden-tree reveal. Theme, font, blame and wrap use Compartments; rebuilding a
   Compartment discards undo.
+- Full-tier JS/TS/JSX/TSX, Python, Rust and Java states dim unused import bindings through
+  `editor/unusedImports.ts`: `importBindings` reads the language tree, the usage scan skips whole import
+  statements, and only the binding name gets `.cm-unused-import` plus a `data-tip` hint. Documents over 256K,
+  large/preview tiers and non-ASCII bindings stay untouched. The `dimUnusedImports` setting toggles it live and
+  an already-satisfied toggle skips the rebuild. Rescans are coalesced so typing stays cheap: documents up to
+  32K rescan synchronously, larger ones remap the current marks while typing and rescan once input pauses
+  (120ms), parse advances only arm a scan when none is pending, and an unchanged result skips the repaint.
+  Heuristic only: mentions in comments, strings or property keys count as use, and nothing is type-checked or
+  removed.
 - Editor and file-tab context menus target the selected file tab for favorite toggles, regular save, save without
   formatting and save-and-format. The editor menu also provides clipboard edits, path copies, reveal, format and
   references. Preserve a selection when the click lands inside it; otherwise move the caret. Clipboard edits go

@@ -1504,6 +1504,16 @@
   cursor: pointer;
 }
 
+/* Unused imports: only the binding name is muted, never the whole line (VSCode-style) */
+.cm-editor .cm-line .cm-unused-import {
+  opacity: 0.78;
+}
+
+.cm-editor .cm-line .cm-unused-import,
+.cm-editor .cm-line .cm-unused-import span {
+  color: var(--c-muted) !important;
+}
+
 /* ---- Conflict ruler: conflict markers on the editor's right edge. Sits clear of the 10px native
    scrollbar strip and the 8px symbol/search lane at right: 12px. ---- */
 .cm-conflict-ruler {

@@ -61,6 +61,20 @@ describe('Git interface language', () => {
   })
 })
 
+describe('Unused import dimming preference', () => {
+  it('defaults on for legacy settings and preserves an explicit off', async () => {
+    const legacy = { ...DEFAULT_SETTINGS } as Partial<Settings>
+    delete legacy.dimUnusedImports
+    vi.mocked(api.loadSettings).mockResolvedValue(legacy as Settings)
+    await useSettings.getState().load()
+    expect(useSettings.getState().dimUnusedImports).toBe(true)
+
+    vi.mocked(api.loadSettings).mockResolvedValue({ ...DEFAULT_SETTINGS, dimUnusedImports: false })
+    await useSettings.getState().load()
+    expect(useSettings.getState().dimUnusedImports).toBe(false)
+  })
+})
+
 describe('Font styling and rainbow preferences', () => {
   it('adds normal styling to legacy settings without resetting other fields', async () => {
     const raw = { ...DEFAULT_SETTINGS, schemaVersion: 17, fontFamily: 'fira', fontSize: 19 } as Partial<Settings>
