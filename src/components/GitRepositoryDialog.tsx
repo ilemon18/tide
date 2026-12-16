@@ -112,6 +112,7 @@ export function GitRepositoryDialog({ root, mode, onClose, onChanged }: { root: 
     if (!ref.sha) return false
     jumpToGitCommit(root, ref.sha, { ref: { name: ref.name, kind: ref.kind } })
     useTabs.getState().openGitGraph(root)
+    onClose()
     return true
   }
   const switchBranch = async (ref: GitRepositoryRef) => {
@@ -190,7 +191,7 @@ export function GitRepositoryDialog({ root, mode, onClose, onChanged }: { root: 
       </div> : <div className="flex min-h-0 flex-1 flex-col gap-3 p-4">
         {mode === 'push' ? <div className="flex shrink-0 items-center gap-2"><Picker label={t('git.repo.pushTo')} value={remote} onPick={changeRemote} disabled={locked} options={(snapshot?.remotes ?? []).map(item => ({ id: item.name, label: item.name }))} /><span className="min-w-0 flex-1 truncate text-xs text-muted" title={url}>{url}</span></div> : null}
         {mode === 'push' && !snapshot?.remotes.length ? <p className="text-xs text-muted">{t('error.git.noRemote')}</p> : null}
-        <input className={settingsInput} value={search} aria-label={t('branch.searchPlaceholder')} placeholder={t('branch.searchPlaceholder')} disabled={locked} onChange={event => setSearch(event.target.value)} onKeyDown={onSearchKeyDown} autoComplete="off" autoCorrect="off" autoCapitalize="none" spellCheck={false} />
+        <input className={settingsInput} value={search} aria-label={t('branch.searchPlaceholder')} placeholder={t('branch.searchPlaceholder')} disabled={locked} onChange={event => setSearch(event.target.value)} onKeyDown={onSearchKeyDown} autoFocus={mode === 'branches' && tab === 'delete'} autoComplete="off" autoCorrect="off" autoCapitalize="none" spellCheck={false} />
         <div className="relative flex min-h-0 flex-1 flex-col overflow-hidden rounded border border-line" aria-busy={mode === 'push' && running}>
           <div className={`grid h-8 shrink-0 items-center gap-2 border-b border-line bg-panel-alt px-2 text-xs font-semibold text-muted ${mode === 'push' ? 'grid-cols-[22px_minmax(0,1fr)_minmax(0,1fr)_48px]' : 'grid-cols-[22px_minmax(0,1fr)_80px]'}`}><Checkbox label={t('git.repo.selectAll')} checked={all} disabled={locked || !refs.length} onChange={checked => mode === 'push' ? setDrafts(current => { const next = { ...current }; for (const ref of refs) next[ref.name] = { ...next[ref.name], selected: checked }; return next }) : setSelected(current => { const next = new Set(current); for (const ref of refs.filter(eligible)) { if (checked) next.add(id(ref)); else next.delete(id(ref)) }; return next })} /><span>{t(mode === 'push' ? 'git.repo.localBranch' : 'git.graph.branchName')}</span><span>{t(mode === 'push' ? 'git.repo.remoteBranch' : 'git.repo.type')}</span>{mode === 'push' ? <span>{t('git.repo.track')}</span> : null}</div>
           <div ref={list} className="min-h-0 flex-1 overflow-auto" onScroll={event => { const top = event.currentTarget.scrollTop; setViewport(current => ({ ...current, top })) }}><div className="relative" style={{ height: refs.length * 28 }}><div className="absolute inset-x-0" style={{ top: start * 28 }}>{refs.slice(start, end).map(ref => <div
@@ -208,13 +209,16 @@ export function GitRepositoryDialog({ root, mode, onClose, onChanged }: { root: 
               }
             }}
             onKeyDown={event => {
-              if (mode !== 'branches' || tab !== 'delete' || event.target !== event.currentTarget) return
+              if (mode !== 'branches' || tab !== 'delete') return
+              if (event.key === 'ArrowRight') {
+                event.preventDefault()
+                void locateBranch(ref)
+                return
+              }
+              if (event.target !== event.currentTarget) return
               if (event.key === 'Enter') {
                 event.preventDefault()
                 void switchBranch(ref)
-              } else if (event.key === 'ArrowRight') {
-                event.preventDefault()
-                void locateBranch(ref)
               } else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
                 event.preventDefault()
                 const current = refs.findIndex(item => id(item) === id(ref))

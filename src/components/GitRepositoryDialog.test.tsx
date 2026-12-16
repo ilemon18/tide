@@ -181,27 +181,61 @@ it('checks out a remote branch on a single click without confirmation', async ()
   expect(onClose).toHaveBeenCalledOnce()
 })
 
-it('supports keyboard checkout and branch location in the branch dialog', async () => {
-  render(<GitRepositoryDialog root="/repo" mode="branches" onClose={vi.fn()} onChanged={vi.fn()} />)
+it('locates from a focused branch row and closes the dialog to reveal Git Graph', async () => {
+  const onClose = vi.fn()
+  render(<GitRepositoryDialog root="/repo" mode="branches" onClose={onClose} onChanged={vi.fn()} />)
   fireEvent.click(await screen.findByRole('button', { name: 'git.repo.deleteBranches' }))
   const branch = await screen.findByRole('group', { name: 'git.graph.viewCommit: feature' })
 
   fireEvent.keyDown(branch, { key: 'ArrowRight' })
   expect(jumpToGitCommit).toHaveBeenCalledWith('/repo', sha, { ref: { name: 'feature', kind: 'local' } })
+  expect(openGraph).toHaveBeenCalledWith('/repo')
+  expect(onClose).toHaveBeenCalledOnce()
+})
+
+it('locates when a branch row checkbox has focus', async () => {
+  const onClose = vi.fn()
+  render(<GitRepositoryDialog root="/repo" mode="branches" onClose={onClose} onChanged={vi.fn()} />)
+  fireEvent.click(await screen.findByRole('button', { name: 'git.repo.deleteBranches' }))
+  const checkbox = await screen.findByRole('checkbox', { name: 'feature' })
+
+  fireEvent.keyDown(checkbox, { key: 'ArrowRight' })
+  expect(jumpToGitCommit).toHaveBeenCalledWith('/repo', sha, { ref: { name: 'feature', kind: 'local' } })
+  expect(openGraph).toHaveBeenCalledWith('/repo')
+  expect(onClose).toHaveBeenCalledOnce()
+})
+
+it('focuses branch search and locates the active result with ArrowRight', async () => {
+  const onClose = vi.fn()
+  render(<GitRepositoryDialog root="/repo" mode="branches" onClose={onClose} onChanged={vi.fn()} />)
+  fireEvent.click(await screen.findByRole('button', { name: 'git.repo.deleteBranches' }))
+  const search = screen.getByRole('textbox', { name: 'branch.searchPlaceholder' })
+  expect(document.activeElement).toBe(search)
+
+  fireEvent.keyDown(search, { key: 'ArrowDown' })
+  expect(screen.getByRole('group', { name: 'git.graph.viewCommit: feature' }).getAttribute('data-active')).toBe('true')
+  fireEvent.keyDown(search, { key: 'ArrowRight' })
+  expect(jumpToGitCommit).toHaveBeenCalledWith('/repo', sha, { ref: { name: 'feature', kind: 'local' } })
+  expect(openGraph).toHaveBeenCalledWith('/repo')
+  expect(onClose).toHaveBeenCalledOnce()
+})
+
+it('checks out a branch with Enter from the selected row', async () => {
+  render(<GitRepositoryDialog root="/repo" mode="branches" onClose={vi.fn()} onChanged={vi.fn()} />)
+  fireEvent.click(await screen.findByRole('button', { name: 'git.repo.deleteBranches' }))
+  const branch = await screen.findByRole('group', { name: 'git.graph.viewCommit: feature' })
+
   fireEvent.keyDown(branch, { key: 'Enter' })
   await waitFor(() => expect(api.gitCheckout).toHaveBeenCalledWith('/repo', 'feature', 'local'))
 })
 
-it('selects a branch from search with arrows, locates with ArrowRight and checks out with Enter', async () => {
+it('selects and checks out a branch from search with arrows and Enter', async () => {
   render(<GitRepositoryDialog root="/repo" mode="branches" onClose={vi.fn()} onChanged={vi.fn()} />)
   fireEvent.click(await screen.findByRole('button', { name: 'git.repo.deleteBranches' }))
   const search = screen.getByRole('textbox', { name: 'branch.searchPlaceholder' })
 
   fireEvent.keyDown(search, { key: 'ArrowDown' })
   expect(screen.getByRole('group', { name: 'git.graph.viewCommit: feature' }).getAttribute('data-active')).toBe('true')
-  fireEvent.keyDown(search, { key: 'ArrowRight' })
-  expect(jumpToGitCommit).toHaveBeenCalledWith('/repo', sha, { ref: { name: 'feature', kind: 'local' } })
-
   fireEvent.keyDown(search, { key: 'Enter' })
   await waitFor(() => expect(api.gitCheckout).toHaveBeenCalledWith('/repo', 'feature', 'local'))
   expect(confirm).not.toHaveBeenCalled()
