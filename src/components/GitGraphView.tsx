@@ -329,10 +329,9 @@ export function GitGraphView({ root }: { root: string }) {
       ? branchState?.branches.find(item => item.kind === 'local' && item.name === branch)?.sha ?? ''
       : ''
     const baselineCandidate = filtered ? '' : pages[0]?.baseline ?? info?.baseline ?? (scope === 'branch' ? selectedBranchHead : info?.head ?? '')
-    const baseline = commits.some(commit => commit.sha === baselineCandidate) ? baselineCandidate : ''
-    const headIsResident = Boolean(info?.head && commits.some(commit => commit.sha === info.head))
+    const baseline = baselineCandidate
     const workingScopeMatches = scope !== 'branch' || branch === info?.branch
-    const workingBaselineMatches = workingScopeMatches && headIsResident && (scope === 'branch' || baseline === info?.head)
+    const workingBaselineMatches = workingScopeMatches && baseline === info?.head
     const connectWorking = hasWorking && !filtered && !displayedAscending && (pages[0]?.offset ?? 0) === 0 && Boolean(info?.head && workingBaselineMatches)
     return layoutGitGraphWithState(connectWorking ? [workingCommit, ...commits] : commits, displayedAscending, filtered, continuation, initialLanes, baseline).rows
   }, [pages, displayedAscending, displayedSearching, hasWorking, info?.head, info?.branch, branchState, scope, branch, workingCommit])

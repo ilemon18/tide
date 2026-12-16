@@ -110,16 +110,17 @@ revision set; only an explicit All-scope reference jump may add its target as a 
 Graph paths share one SVG coordinate space so adjacent rows join without gaps. The current tip has no incoming
 stub unless a working-tree connector or earlier visible track reaches it. A merge reuses an active lane already
 pointing to its parent; ended lanes stop at their real commit instead of leaving a duplicate spur. Keep the
-working marker in the first row for either date order. Connect it to HEAD only on an unfiltered newest-first
-first page when the checked-out HEAD is present; otherwise leave it disconnected. When connected, the working
-path activates the resident HEAD baseline through intervening rows, joining the marker to HEAD even when it is
-not the next commit. Draw those lane crossings and the HEAD entry as a muted underlay, then draw colored Git
-paths above them; the HEAD's outgoing parent paths keep their lane colors. Without that connector, keep the
-reserved baseline hidden until a visible parent edge reaches it; this prevents a leading segment above HEAD on
-partial pages. Reserve a selected-branch or HEAD
-baseline lane only when that commit is resident. Released lanes compact on that row; the selected branch baseline
-stays at lane zero. Located and paged windows carry a bounded SHA/parent lane seed so only paths that really cross
-the page boundary get a continuation. At the complete oldest-first boundary (offset zero), drop seed lanes whose
+working marker in the first row for either date order. Connect it on an unfiltered newest-first first page when
+the checked-out baseline is HEAD, even if newer side commits put HEAD beyond the loaded page. Reserve and carry
+that active baseline lane through intervening rows until HEAD appears, connecting the working marker to the
+first row boundary before continuing on the lane; keep the connector disconnected for
+oldest-first, filtered and other-branch views. Draw lane crossings and the HEAD entry as a muted underlay, then
+draw colored Git paths above them; the HEAD's outgoing parent paths keep their lane colors. Without that
+connector, keep an absent baseline hidden until a visible parent edge reaches it; this prevents a leading
+segment above HEAD on partial pages. Reserve a selected-branch or HEAD baseline lane only when its commit is
+resident, except for the active working-tree connector. Released lanes compact on that row; the selected branch
+baseline stays at lane zero. Located and paged windows carry a bounded SHA/parent lane seed so only paths that
+really cross the page boundary get a continuation. At the complete oldest-first boundary (offset zero), drop seed lanes whose
 SHA is absent from the loaded history; no older commit can resolve them. `gitUiLimits.json` owns the seed commit
 cap; above it, the backend streams history into a compact lane state so deep pages do not fall back to a generic
 continuation stub.

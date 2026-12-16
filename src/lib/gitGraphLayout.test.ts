@@ -199,6 +199,49 @@ it('continues the working-tree lane through newer refs until checked-out HEAD', 
   expect(visiblePaths.indexOf(working)).toBeLessThan(visiblePaths.indexOf(tipPath))
 })
 
+it('keeps the uncommitted connector continuous when HEAD is beyond the loaded page', () => {
+  const sideHistory = Array.from({ length: 6 }, (_, index) =>
+    commit(`side-${index}`, [index < 5 ? `side-${index + 1}` : 'base']),
+  )
+  const rows = layoutGitGraph(
+    [commit('*', ['head']), ...sideHistory.slice(0, 4)],
+    false,
+    false,
+    false,
+    'head',
+  )
+  const pathsByRow = graphRowPathsByRow(rows, false, 28)
+  const workingPaths = pathsByRow.flat().filter(path => path.working)
+
+  expect(workingPaths).toHaveLength(5)
+  expect(workingPaths[0].id).toBe('edge:*:0')
+  expect(workingPaths[0].startY).toBe(14)
+  expect(workingPaths[0].endY).toBe(28)
+  for (const [index, path] of workingPaths.slice(1).entries()) {
+    const previous = workingPaths[index]
+    expect(previous.endY).toBe(path.startY)
+    expect(previous.endLane).toBe(path.startLane)
+    expect(path.startLane).toBe(0)
+    expect(path.endLane).toBe(0)
+  }
+
+  const completeRows = layoutGitGraph(
+    [commit('*', ['head']), ...sideHistory, commit('head', ['base']), commit('base', [])],
+    false,
+    false,
+    false,
+    'head',
+  )
+  const completePaths = graphRowPathsByRow(completeRows, false, 28).flat().filter(path => path.working)
+  expect(completePaths).toHaveLength(sideHistory.length + 2)
+  expect(completePaths.at(-1)?.id).toBe('incoming:head:0')
+  for (const [index, path] of completePaths.slice(1).entries()) {
+    const previous = completePaths[index]
+    expect(previous.endY).toBe(path.startY)
+    expect(previous.endLane).toBe(path.startLane)
+  }
+})
+
 it('does not draw a leading stub above the checked-out tip without a working-tree row', () => {
   const rows = layoutGitGraph([
     commit('head', ['base']),

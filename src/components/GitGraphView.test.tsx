@@ -605,10 +605,35 @@ it('connects working changes through newer refs to the checked-out HEAD', async 
 
   await screen.findByText('Checked-out HEAD')
   await screen.findByText('git.graph.working')
-  expect(container.querySelector('[data-git-graph-path="edge:*:0"]')).toBeTruthy()
+  expect(container.querySelector('[data-git-graph-path="edge:*:0"]')).toHaveAttribute('d', 'M 22 14 L 22 28')
   expect(container.querySelector(`[data-git-graph-path="through:${tip}:0:0"]`)).toBeTruthy()
   expect(container.querySelector(`[data-git-graph-path="through:${middle}:0:0"]`)).toBeTruthy()
   expect(container.querySelector(`[data-git-graph-path="incoming:${head}:0"]`)).toBeTruthy()
+})
+
+it('keeps the uncommitted line connected through a first page without the checked-out HEAD', async () => {
+  const tip = 'a'.repeat(40), middle = 'b'.repeat(40), head = 'c'.repeat(40)
+  gitState.statuses = { '/repo': {
+    isRepo: true, branch: 'main', head, ahead: 0, behind: 0,
+    staged: [], changes: [{ path: 'src/changed.ts', status: 'M' }], untracked: [], conflicts: [],
+    operation: null, pendingMessage: '', error: null,
+  } }
+  api.gitGraphPage.mockResolvedValue({
+    commits: [
+      { sha: tip, parents: [middle], subject: 'Newer side commit', author: 'User', email: '', time: 4 },
+      { sha: middle, parents: ['older-side'], subject: 'Side history before HEAD', author: 'User', email: '', time: 3 },
+    ],
+    refs: [], branches: ['main'], branch: 'main', head, baseline: head,
+    snapshot: 'snapshot', offset: 0, hasMore: true, total: 500,
+  })
+  const { container } = render(<GitGraphView root="/repo" />)
+
+  await screen.findByText('Newer side commit')
+  await screen.findByText('git.graph.working')
+  expect(container.querySelector('[data-git-graph-path="edge:*:0"]')).toHaveAttribute('d', 'M 22 14 L 22 28')
+  expect(container.querySelector(`[data-git-graph-path="through:${tip}:0:0"]`)).toBeTruthy()
+  expect(container.querySelector(`[data-git-graph-path="through:${middle}:0:0"]`)).toBeTruthy()
+  expect(container.querySelector(`[data-git-sha="${head}"]`)).toBeNull()
 })
 
 it('keeps working changes visible in oldest-first pages before HEAD has loaded without drawing a ghost lane', async () => {

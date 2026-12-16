@@ -240,18 +240,22 @@ export function layoutGitGraphWithState(
   const ordered = ascending ? [...history].reverse() : history
   let lanes: GraphLaneSlots = [...initialLanes].slice(0, 64)
   const baseline = baselineSha || workingCommit?.parents[0] || ''
-  const hasBaseline = Boolean(baseline && history.some(commit => commit.sha === baseline))
-  const reservedBaselineLane = !continuation && lanes.length === 0 && hasBaseline
-    ? { sha: baseline, colorLane: 0 }
-    : undefined
-  if (reservedBaselineLane) lanes = [reservedBaselineLane]
-  const connectedWorkingBaseline = Boolean(
-    reservedBaselineLane &&
+  const canConnectWorkingBaseline = Boolean(
+    history.length > 0 &&
+    baseline &&
     workingCommit?.parents[0] === baseline &&
     !ascending &&
     !filtered &&
     !continuation,
   )
+  const hasBaseline = Boolean(
+    baseline && (history.some(commit => commit.sha === baseline) || canConnectWorkingBaseline),
+  )
+  const reservedBaselineLane = !continuation && lanes.length === 0 && hasBaseline
+    ? { sha: baseline, colorLane: 0 }
+    : undefined
+  if (reservedBaselineLane) lanes = [reservedBaselineLane]
+  const connectedWorkingBaseline = Boolean(reservedBaselineLane && canConnectWorkingBaseline)
   let reservedBaselineConnected = connectedWorkingBaseline
   const output: GraphLayoutRow[] = []
   const workingParentSha = workingCommit?.parents[0]
@@ -355,14 +359,14 @@ export function layoutGitGraphWithState(
 
   const headRowIndex = rows.findIndex(row => row.commit.sha === workingCommit.parents[0])
   const headRow = headRowIndex >= 0 ? rows[headRowIndex] : undefined
-  const canConnectToHead = !ascending && !filtered && !continuation && Boolean(headRow)
+  const canConnectWorkingPath = canConnectWorkingBaseline
   const workingRow: GraphLayoutRow = {
     commit: workingCommit,
     lane: 0,
     colorLane: headRow?.colorLane ?? 0,
     incoming: false,
     incomingEdges: [],
-    edges: workingCommit.parents[0] && canConnectToHead
+    edges: workingCommit.parents[0] && canConnectWorkingPath
       ? [{
           from: 0,
           to: headRow?.lane ?? 0,
