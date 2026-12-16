@@ -44,8 +44,8 @@ a large and small sparkle while `sparkle` is single; `stop` is a rounded square 
 ## Generation and checks
 
 `assets/icons/prompts/ui.json` is the batch prompt catalog for the local `game-image-gen` skill. Prompted PNGs
-land in ignored `assets/icons/.generated/` only as visual references; production masters are cleaned vector
-SVG. The skill's credentials never enter the repository.
+land in the ignored `.generated/` child of `assets/icons/` only as visual references; production masters are
+cleaned vector SVG. The skill's credentials never enter the repository.
 
 `pnpm icons:build` validates the manifest and masters and writes both modules. `pnpm icons:check` rejects stale
 output. `scripts/ui-icons.test.mjs` pins the app ids, website subset, prompt coverage, deterministic output,

@@ -29,7 +29,7 @@ beforeEach(() => {
   api.gitCancelRead.mockResolvedValue(undefined)
 })
 afterEach(cleanup)
-it('squashes contiguous selected commits into the first selected commit and keeps headers on one line', async () => {
+it('squashes a contiguous newest-first selection into its oldest commit', async () => {
   const third = 'c'.repeat(40)
   api.gitRebasePlan.mockResolvedValue({
     root: '/repo', gitdir: '/repo/.git', head: second, branch: 'main', base: '', order: [first, second, third],
@@ -37,10 +37,11 @@ it('squashes contiguous selected commits into the first selected commit and keep
   })
   render(<GitHistoryDialogs dialog={dialog} onClose={vi.fn()} onChanged={vi.fn()} />)
   const rows = await screen.findAllByRole('row')
-  fireEvent.click(within(rows[1]).getByRole('checkbox', { name: 'git.rebase.selectCommit' }))
-  fireEvent.click(within(rows[2]).getByRole('checkbox', { name: 'git.rebase.selectCommit' }))
-  expect(rows.map(row => row.getAttribute('aria-selected'))).toEqual(['true', 'true', 'true'])
-  expect(screen.getByText('git.rebase.amend').className).toContain('whitespace-nowrap')
+  expect(rows.map(row => row.textContent?.includes('Commit 3'))).toEqual([true, false, false])
+  fireEvent.click(rows[1])
+  fireEvent.click(rows[2], { shiftKey: true })
+  expect(rows.map(row => row.getAttribute('aria-selected'))).toEqual(['false', 'true', 'true'])
+  expect(document.querySelectorAll('[data-rebase-header] > span')).toHaveLength(4)
 
   fireEvent.click(screen.getByRole('button', { name: 'git.rebase.squash' }))
   fireEvent.click(screen.getByRole('button', { name: 'git.rebase.execute' }))
@@ -91,7 +92,7 @@ it('loads and edits the full message while preserving its body and footer', asyn
   fireEvent.click(screen.getByRole('button', { name: 'git.rebase.message' }))
   const textarea = await screen.findByRole('textbox', { name: 'git.graph.message' }) as HTMLTextAreaElement
   expect(textarea.value).toBe(body)
-  expect(api.gitRebaseMessage).toHaveBeenCalledWith('/repo', expect.any(String), first)
+  expect(api.gitRebaseMessage).toHaveBeenCalledWith('/repo', expect.any(String), second)
   fireEvent.change(textarea, { target: { value: body.replace('Original title', 'New title') } })
   fireEvent.click(screen.getByRole('button', { name: 'common.save' }))
   expect(screen.queryByRole('textbox')).toBeNull()
@@ -113,7 +114,7 @@ it('closes only the message editor on Escape and clears edits when the action ch
   fireEvent.change(await screen.findByRole('textbox'), { target: { value: 'Changed' } })
   fireEvent.click(screen.getByRole('button', { name: 'common.save' }))
   fireEvent.click(within(screen.getAllByRole('row')[0]).getByRole('checkbox', { name: 'git.rebase.amend' }))
-  expect(within(screen.getAllByRole('row')[0]).getByText('Original title')).toBeTruthy()
+  expect(within(screen.getAllByRole('row')[0]).getByText('Second title')).toBeTruthy()
 })
 it('applies an asynchronous message to its SHA and cancels its read on dismissal', async () => {
   let resolve: (value: string) => void = () => {}
@@ -126,12 +127,53 @@ it('applies an asynchronous message to its SHA and cancels its read on dismissal
   fireEvent.change(await screen.findByRole('textbox'), { target: { value: 'Changed first' } })
   fireEvent.click(screen.getByRole('button', { name: 'common.save' }))
   expect(within(screen.getAllByRole('row')[0]).getByText('Changed first')).toBeTruthy()
-  expect(within(screen.getAllByRole('row')[1]).getByText('Second title')).toBeTruthy()
+  expect(within(screen.getAllByRole('row')[1]).getByText('Original title')).toBeTruthy()
   fireEvent.click(screen.getByRole('button', { name: 'git.rebase.message' }))
   await waitFor(() => expect(api.gitRebaseMessage).toHaveBeenCalledTimes(2))
   const request = api.gitRebaseMessage.mock.calls[1][1]
   view.unmount()
   expect(api.gitCancelRead).toHaveBeenCalledWith(request)
+})
+
+it('lists the rebase plan newest first and edits commit or squash messages by double-click', async () => {
+  const ids = ['a', 'b', 'c'].map(char => char.repeat(40))
+  api.gitRebasePlan.mockResolvedValue({
+    root: '/repo', gitdir: '/repo/.git', head: ids[2], branch: 'main', base: '0'.repeat(40), order: ids,
+    entries: ids.map((sha, index) => ({
+      sha,
+      subject: ['oldest', 'middle', 'newest'][index],
+      parents: [index === 0 ? '0'.repeat(40) : ids[index - 1]],
+      time: index + 1,
+      action: 'pick',
+      message: null,
+      segment: 0,
+    })),
+  })
+  api.gitRebaseMessage.mockResolvedValue('Middle full message')
+  render(<GitHistoryDialogs dialog={dialog} onClose={vi.fn()} onChanged={vi.fn()} />)
+  const rows = await screen.findAllByRole('row')
+  expect(rows.map(row => row.textContent?.includes('newest'))).toEqual([true, false, false])
+  expect(document.querySelectorAll('[data-rebase-header] > span')).toHaveLength(4)
+
+  fireEvent.click(rows[1])
+  fireEvent.doubleClick(rows[1])
+  expect((await screen.findByRole('textbox', { name: 'git.graph.message' }) as HTMLTextAreaElement).value)
+    .toBe('Middle full message')
+  fireEvent.keyDown(window, { key: 'Escape' })
+
+  fireEvent.click(screen.getByRole('button', { name: 'git.rebase.squash' }))
+  const group = document.querySelector('button[aria-expanded]')?.closest('[role="row"]')
+  expect(group).not.toBeNull()
+  fireEvent.doubleClick(group!)
+  const textarea = await screen.findByRole('textbox', { name: 'git.graph.message' }) as HTMLTextAreaElement
+  expect(textarea.value).toBe(
+    'newest (+1 squashed commits)\n\nSquashed commits:\n[bbbbbbbbbb] middle',
+  )
+  fireEvent.change(textarea, { target: { value: 'Release summary\n\nCustom body' } })
+  fireEvent.click(screen.getByRole('button', { name: 'common.save' }))
+  fireEvent.click(screen.getByRole('button', { name: 'git.rebase.message' }))
+  expect((await screen.findByRole('textbox', { name: 'git.graph.message' }) as HTMLTextAreaElement).value)
+    .toBe('Release summary\n\nCustom body')
 })
 
 it('checks out a local branch at the commit and uses detached mode only when no branch exists', async () => {

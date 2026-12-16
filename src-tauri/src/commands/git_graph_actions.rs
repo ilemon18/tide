@@ -1018,7 +1018,7 @@ fn apply_editor(file: &Path, target: &Path, mode: &str) -> AppResult<()> {
             if matches.len() != 1 {
                 return Err(AppError::c("git.rebasePlanChanged"));
             }
-            if matches[0].action == "reword" {
+            if matches[0].action == "reword" || matches[0].action == "squash" {
                 if let Some(message) = &matches[0].message {
                     std::fs::write(target, message)?;
                 }
@@ -1220,6 +1220,44 @@ mod tests {
         assert!(reordered.starts_with("pick 2222222 second\npick 1111111 first"));
         plan.entries.swap(0, 2);
         assert!(transform_todo(original, &plan).is_err());
+    }
+    #[test]
+    fn squash_message_editor_preserves_the_portable_user_edit() {
+        let repo = super::super::git_test_repo::TestRepo::new();
+        let gitdir = repo.root.join(".git");
+        let sha = "a".repeat(40);
+        let message = "Release (+1 squashed commits)\n\nSquashed commits:\n[bbbbbbbbbb] Fix history order";
+        let plan = RebasePlan {
+            root: repo.path().into(),
+            gitdir: gitdir.to_string_lossy().into_owned(),
+            head: sha.clone(),
+            branch: "main".into(),
+            base: String::new(),
+            order: vec![sha.clone()],
+            entries: vec![RebaseEntry {
+                sha: sha.clone(),
+                subject: "Release".into(),
+                parents: vec![],
+                time: 0,
+                action: "squash".into(),
+                message: Some(message.into()),
+                segment: 0,
+            }],
+        };
+        let plan_file = gitdir.join("tide-rebase-test.json");
+        std::fs::write(&plan_file, serde_json::to_vec(&plan).unwrap()).unwrap();
+        std::fs::create_dir_all(gitdir.join("rebase-merge")).unwrap();
+        std::fs::write(
+            gitdir.join("rebase-merge/done"),
+            format!("pick {} base\nsquash {} combined\n", &sha[..8], &sha[..8]),
+        )
+        .unwrap();
+        let target = gitdir.join("SQUASH_MSG");
+        std::fs::write(&target, "Git-generated default").unwrap();
+
+        apply_editor(&plan_file, &target, "--tide-git-message-editor").unwrap();
+
+        assert_eq!(std::fs::read_to_string(target).unwrap(), message);
     }
     #[test]
     fn subprocess_editor() {

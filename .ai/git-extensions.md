@@ -137,11 +137,17 @@ Revalidate before mutation. Menus copy merge/branch, full info, message or SHA. 
 fresh HEAD, serialize with index work and preserve buffers/undo. Tag, soft and mixed reset allow dirty
 worktrees; hard reset confirms tracked loss. Reset and rebase keep Git recovery refs.
 
-Interactive previews allow dirty worktrees; execution preflights them. Row checkboxes, Ctrl/Command toggles
-and Shift ranges select commits. An optional reveal nonce anchors a preview opened from a diff tab;
-previews without it keep their position. Squash keeps the first selected commit; moves stay within linear segments.
-Rebase-merges preserves structure and allows edit/reword. Reword loads bounded messages; squash uses Git's
-combined message. Continue reuses the editor; finish or abort removes plan/marker state.
+Interactive previews allow dirty worktrees; execution preflights them. The plan displays newest-first while
+retaining Git's oldest-first replay order. Row clicks, Ctrl/Command toggles and Shift ranges select commits;
+double-clicking a commit or squash group edits its message. Squash coalesces a valid contiguous selection with
+its newer neighbor into the oldest replay entry, and group edits preserve a portable summary with the
+squashed commits' abbreviated SHAs and subjects. Custom squash text is written to Git's `SQUASH_MSG`; changing
+an edit action regenerates only untouched automatic summaries. Drop and move operate on whole squash groups;
+moves stay within linear segments and merge commits cannot be squashed or dropped. Reset restores the original
+plan and focuses the newest commit. An optional reveal nonce anchors a preview opened from a diff tab;
+previews without it keep their position. Rebase-merges preserves structure and allows edit/reword. Reword loads
+bounded messages; the plan and each message stay within their byte limits before execution. Continue reuses the
+editor; finish or abort removes plan/marker state.
 
 Commit-context actions use distinct text tones: Cherry-pick is green; Merge, Rebase and Interactive Rebase are
 blue. Edit message controls and reword rows use warning yellow.
