@@ -181,7 +181,7 @@ it('checks out a remote branch on a single click without confirmation', async ()
   expect(onClose).toHaveBeenCalledOnce()
 })
 
-it('locates from a focused branch row and closes the dialog to reveal Git Graph', async () => {
+it('locates from a focused branch row and keeps the dialog open', async () => {
   const onClose = vi.fn()
   render(<GitRepositoryDialog root="/repo" mode="branches" onClose={onClose} onChanged={vi.fn()} />)
   fireEvent.click(await screen.findByRole('button', { name: 'git.repo.deleteBranches' }))
@@ -190,7 +190,7 @@ it('locates from a focused branch row and closes the dialog to reveal Git Graph'
   fireEvent.keyDown(branch, { key: 'ArrowRight' })
   expect(jumpToGitCommit).toHaveBeenCalledWith('/repo', sha, { ref: { name: 'feature', kind: 'local' } })
   expect(openGraph).toHaveBeenCalledWith('/repo')
-  expect(onClose).toHaveBeenCalledOnce()
+  expect(onClose).not.toHaveBeenCalled()
 })
 
 it('locates when a branch row checkbox has focus', async () => {
@@ -202,7 +202,7 @@ it('locates when a branch row checkbox has focus', async () => {
   fireEvent.keyDown(checkbox, { key: 'ArrowRight' })
   expect(jumpToGitCommit).toHaveBeenCalledWith('/repo', sha, { ref: { name: 'feature', kind: 'local' } })
   expect(openGraph).toHaveBeenCalledWith('/repo')
-  expect(onClose).toHaveBeenCalledOnce()
+  expect(onClose).not.toHaveBeenCalled()
 })
 
 it('focuses branch search and locates the active result with ArrowRight', async () => {
@@ -217,7 +217,7 @@ it('focuses branch search and locates the active result with ArrowRight', async 
   fireEvent.keyDown(search, { key: 'ArrowRight' })
   expect(jumpToGitCommit).toHaveBeenCalledWith('/repo', sha, { ref: { name: 'feature', kind: 'local' } })
   expect(openGraph).toHaveBeenCalledWith('/repo')
-  expect(onClose).toHaveBeenCalledOnce()
+  expect(onClose).not.toHaveBeenCalled()
 })
 
 it('checks out a branch with Enter from the selected row', async () => {

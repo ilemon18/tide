@@ -126,7 +126,7 @@ it('opens a local branch commit from its row graph action without checking it ou
   expect(openGitGraph).toHaveBeenCalledWith('/repo')
   expect(jumped).toHaveBeenCalledWith(expect.objectContaining({ detail: { root: '/repo', sha, ref: { name: 'feature', kind: 'local' } } }))
   expect(checkoutBranch).not.toHaveBeenCalled()
-  expect(uiState.closeBranchMenu).toHaveBeenCalled()
+  expect(uiState.closeBranchMenu).not.toHaveBeenCalled()
   window.removeEventListener('git:graph-jump', jumped)
 })
 
@@ -145,8 +145,45 @@ it('passes remote ref identity without changing graph visibility when a remote r
   expect(jumped).toHaveBeenCalledWith(expect.objectContaining({ detail: { root: '/repo', sha, ref: { name: 'origin/topic', kind: 'remote' } } }))
   expect(patchSettings).not.toHaveBeenCalled()
   expect(checkoutBranch).not.toHaveBeenCalled()
-  expect(uiState.closeBranchMenu).toHaveBeenCalled()
+  expect(uiState.closeBranchMenu).not.toHaveBeenCalled()
   window.removeEventListener('git:graph-jump', jumped)
+})
+
+it('locates the selected branch on ArrowRight without switching or closing the picker', () => {
+  branchFixture()
+  const sha = 'b'
+  const jumped = vi.fn()
+  window.addEventListener('git:graph-jump', jumped)
+  render(<BranchMenu />)
+
+  fireEvent.keyDown(window, { key: 'ArrowDown' })
+  fireEvent.keyDown(window, { key: 'ArrowDown' })
+  expect(screen.getByText('feature').closest('button')?.dataset.active).toBe('true')
+  fireEvent.keyDown(window, { key: 'ArrowRight' })
+
+  expect(openGitGraph).toHaveBeenCalledWith('/repo')
+  expect(jumped).toHaveBeenCalledWith(expect.objectContaining({ detail: { root: '/repo', sha, ref: { name: 'feature', kind: 'local' } } }))
+  expect(checkoutBranch).not.toHaveBeenCalled()
+  expect(uiState.closeBranchMenu).not.toHaveBeenCalled()
+  window.removeEventListener('git:graph-jump', jumped)
+})
+
+it('locates a matching branch on ArrowRight before the search debounce settles', () => {
+  vi.useFakeTimers()
+  branchFixture()
+  const sha = 'b'
+  const jumped = vi.fn()
+  window.addEventListener('git:graph-jump', jumped)
+  render(<BranchMenu />)
+  fireEvent.change(searchBox(), { target: { value: 'feature' } })
+  fireEvent.keyDown(window, { key: 'ArrowRight' })
+
+  expect(openGitGraph).toHaveBeenCalledWith('/repo')
+  expect(jumped).toHaveBeenCalledWith(expect.objectContaining({ detail: { root: '/repo', sha, ref: { name: 'feature', kind: 'local' } } }))
+  expect(checkoutBranch).not.toHaveBeenCalled()
+  expect(uiState.closeBranchMenu).not.toHaveBeenCalled()
+  window.removeEventListener('git:graph-jump', jumped)
+  vi.useRealTimers()
 })
 
 it('single-clicks a local branch to check it out and close the picker', () => {

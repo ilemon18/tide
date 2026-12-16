@@ -308,7 +308,6 @@ export function BranchMenu() {
     if (!root || !branch.sha) return
     jumpToGitCommit(root, branch.sha, { ref: { name: branch.name, kind: branch.kind } })
     useTabs.getState().openGitGraph(root)
-    close()
   }
 
   const checkout = async (branch: GitBranch) => {
@@ -403,6 +402,14 @@ export function BranchMenu() {
       } else {
         const item = shown[activeIndex - createRowOffset]
         if (item) activate(item)
+      }
+    } else if (e.key === 'ArrowRight') {
+      const matches = pending ? searchBranchIndex(searchIndex, input) : shown
+      const selectedIndex = pending ? index : activeIndex - createRowOffset
+      const branch = matches[selectedIndex]
+      if (branch?.sha) {
+        e.preventDefault()
+        openGraph(branch)
       }
     } else if (e.key === 'Escape') {
       e.preventDefault()

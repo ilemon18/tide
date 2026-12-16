@@ -112,7 +112,6 @@ export function GitRepositoryDialog({ root, mode, onClose, onChanged }: { root: 
     if (!ref.sha) return false
     jumpToGitCommit(root, ref.sha, { ref: { name: ref.name, kind: ref.kind } })
     useTabs.getState().openGitGraph(root)
-    onClose()
     return true
   }
   const switchBranch = async (ref: GitRepositoryRef) => {

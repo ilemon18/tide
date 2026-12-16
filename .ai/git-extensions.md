@@ -73,8 +73,9 @@ its full query or placeholder. Locate sits before Back to Top; scope and Remote/
 Choosing a local or upstream branch in the graph scope picker locates that branch tip; switching to Current,
 All or Related locates HEAD. The all-branches dialog focuses search when the list opens and switches on row
 click or Enter without a confirmation, including remote branches. Up/Down moves the selection; Right locates
-the selected branch and closes the dialog to reveal Git Graph, including when a row checkbox has focus. Tide's
-status-bar branch picker remains click-to-checkout with a separate graph action. Branch and tag
+the selected branch and keeps the dialog open, including when a row checkbox has focus. Tide's status-bar
+branch picker remains click-to-checkout with a separate graph action; Right locates its selected branch, and
+both graph-location actions leave their picker open for manual dismissal. Branch and tag
 jumps open Git Graph, locate the referenced commit and enable the needed ref visibility without putting its SHA
 in search. An existing query is retained when the commit and reference are visible; a hidden reference expands
 only its required visibility mode, and an out-of-scope target widens the revision scope.

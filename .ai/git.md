@@ -74,8 +74,8 @@ edits.
 - The branch popover keeps literal search (no spelling, autocorrect or capitalization), settles after 120ms,
   and ignores IME composition until committed; clear/exact-name Enter settle immediately. Memoized rows limit
   hover/arrow repaint to the highlight; stale lists load once. Click/Enter checks out and closes (remote
-  confirms; current only closes). The row-edge hover/focus action locates in Git Graph and closes; row clicks
-  never navigate there.
+  confirms; current only closes). Right Arrow and the row-edge hover/focus action locate the selected branch
+  in Git Graph and keep the picker open; row clicks never navigate there.
 - Git rows single-click into a diff; double/context-click opens the file menu with lazy metadata. The
   source-control list hides the native gutter and paints an overlay thumb only while scrolling, then fades
   after idle; revealing or hiding it never changes row width.
