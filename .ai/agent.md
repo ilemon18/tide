@@ -20,6 +20,7 @@ scope:
   - src/components/AgentSpinner*.tsx
   - src/components/AgentTabStatus*.tsx
   - src/components/AgentProviderIcon*.tsx
+  - src/components/AgentModelDialog.tsx
   - src/components/AgentContextUsage*.tsx
   - src/components/AgentTurnChanges*.tsx
   - src/components/AgentReplyActions*.tsx
@@ -65,6 +66,10 @@ the catalog; failed probes keep the saved model. Input: [agent-composer.md](./ag
 - A provider is an endpoint, not a protocol: `cli` names the binary. Rust resolves settings and secrets per
   request; requests carry only `customProviderId`, never a URL or token.
 - Models may set `contextWindow` and, for Claude, `maxOutputTokens`; invalid values are dropped, not clamped.
+- Model settings look up a window on click: Codex first matches `codex debug models` (`context_window`), then
+  Rust queries only the saved endpoint's model metadata (`/v1/models` for Claude, `/models` plus
+  provider-specific paths for Codex). Exact id match, valid context fields only, never output limits; failure
+  leaves manual entry unchanged and no third-party catalog is contacted.
 - Codex needs a temporary `model_catalog_json` from `agent/catalog.rs`, derived from `codex debug models`;
   preserve built-ins and write only to Tide's cache. Failure means no override. Injection always uses
   `responses`; Codex rejects `wire_api = "chat"`.

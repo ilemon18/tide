@@ -499,6 +499,7 @@ export function AgentProvidersSettings() {
       </Card>
       {current && editingModel !== null && draftModels[editingModel] ? (
         <AgentModelDialog
+          providerId={current.id}
           cli={current.cli}
           model={draftModels[editingModel]}
           onSave={(next) => setModel(current, editingModel, next)}

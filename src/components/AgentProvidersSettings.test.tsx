@@ -25,6 +25,7 @@ vi.mock('../lib/ipc', () => ({
     agentSecretDelete: vi.fn().mockResolvedValue(undefined),
     agentSecretHas: vi.fn().mockResolvedValue(false),
     agentProviderTest: vi.fn().mockResolvedValue({ ok: true, status: 200, detail: '' }),
+    agentModelWindow: vi.fn().mockResolvedValue({ contextWindow: 1_000_000, source: 'endpoint', detail: '' }),
   },
   errorText: String,
 }))
@@ -183,4 +184,54 @@ it('offers the reply ceiling only for Claude, which is the CLI that has one', as
   // Codex has no reply-ceiling setting, so the field would accept a value that does nothing.
   expect(screen.queryByLabelText(t('settings.agent.custom.maxOutput'))).toBeNull()
   expect(screen.getByLabelText(t('settings.agent.custom.contextWindow'))).toBeTruthy()
+})
+
+it('looks up the model window from the saved provider and fills the field', async () => {
+  const { useSettings } = await import('../store/settings')
+  const list = [provider({ cli: 'claude', models: [{ id: 'MiniMax-M3' }] })]
+  settingsState.customProviders = list
+  useSettings.setState({ customProviders: list })
+  render(<AgentProvidersSettings />)
+
+  fireEvent.click(screen.getByRole('button', { name: `${t('settings.agent.custom.modelLimits')} MiniMax-M3` }))
+  fireEvent.click(screen.getByRole('button', { name: t('settings.agent.custom.lookupWindow') }))
+
+  const { api } = await import('../lib/ipc')
+  expect(api.agentModelWindow).toHaveBeenCalledWith('cp-1', 'MiniMax-M3')
+  expect(await screen.findByDisplayValue('1000000')).toBeTruthy()
+})
+
+it('keeps manual entry when the endpoint does not report a window', async () => {
+  const { useSettings } = await import('../store/settings')
+  const list = [provider({ cli: 'codex', models: [{ id: 'm' }] })]
+  settingsState.customProviders = list
+  useSettings.setState({ customProviders: list })
+  const { api } = await import('../lib/ipc')
+  vi.mocked(api.agentModelWindow).mockResolvedValueOnce({ contextWindow: null, source: null, detail: '' })
+  render(<AgentProvidersSettings />)
+
+  fireEvent.click(screen.getByRole('button', { name: `${t('settings.agent.custom.modelLimits')} m` }))
+  const input = screen.getByLabelText(t('settings.agent.custom.contextWindow')) as HTMLInputElement
+  fireEvent.change(input, { target: { value: '32000' } })
+  fireEvent.click(screen.getByRole('button', { name: t('settings.agent.custom.lookupWindow') }))
+
+  expect(await screen.findByText(t('settings.agent.custom.lookupWindowMissing'))).toBeTruthy()
+  expect(input.value).toBe('32000')
+})
+
+it('shows the transport detail when the window lookup fails', async () => {
+  const { useSettings } = await import('../store/settings')
+  const list = [provider({ cli: 'codex', models: [{ id: 'm' }] })]
+  settingsState.customProviders = list
+  useSettings.setState({ customProviders: list })
+  const { api } = await import('../lib/ipc')
+  vi.mocked(api.agentModelWindow).mockResolvedValueOnce({ contextWindow: null, source: null, detail: 'HTTP 401' })
+  render(<AgentProvidersSettings />)
+
+  fireEvent.click(screen.getByRole('button', { name: `${t('settings.agent.custom.modelLimits')} m` }))
+  fireEvent.click(screen.getByRole('button', { name: t('settings.agent.custom.lookupWindow') }))
+
+  expect(
+    await screen.findByText(t('settings.agent.custom.lookupWindowFailed', { detail: 'HTTP 401' })),
+  ).toBeTruthy()
 })

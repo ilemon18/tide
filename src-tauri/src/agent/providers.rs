@@ -57,6 +57,9 @@ pub struct AgentModelInfo {
     pub label: String,
     pub efforts: Vec<String>,
     pub default_effort: String,
+    /// Codex reports each catalog model's raw context window; Claude's CLI catalog does not.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub context_window: Option<u64>,
 }
 
 #[derive(Clone, Debug, serde::Serialize)]
@@ -235,6 +238,7 @@ fn claude_catalog() -> AgentCatalog {
         label: (*label).to_string(),
         efforts: efforts.clone(),
         default_effort: String::new(),
+        context_window: None,
     })
     .collect();
     AgentCatalog {
@@ -257,6 +261,8 @@ struct DebugModel {
     slug: String,
     #[serde(default)]
     display_name: String,
+    #[serde(default)]
+    context_window: Option<u64>,
     #[serde(default)]
     visibility: Option<String>,
     #[serde(default)]
@@ -338,6 +344,7 @@ fn codex_catalog() -> AgentCatalog {
             },
             efforts,
             default_effort: model.default_reasoning_level,
+            context_window: catalog_context_window(model.context_window),
         });
         if models.len() >= 30 {
             break;
@@ -405,14 +412,28 @@ fn fork_help_supported(provider: &str, help: &str) -> bool {
     }
 }
 
+fn catalog_context_window(window: Option<u64>) -> Option<u64> {
+    window.filter(|window| crate::agent_providers::valid_context_window(*window))
+}
+
 #[cfg(test)]
 mod capability_tests {
-    use super::fork_help_supported;
+    use super::{catalog_context_window, fork_help_supported, DebugCatalog};
     #[test]
     fn fork_requires_the_native_operation_in_help() {
         assert!(fork_help_supported("codex", "Usage: codex app-server [OPTIONS]"));
         assert!(!fork_help_supported("codex", "Usage: codex exec [OPTIONS]"));
         assert!(fork_help_supported("claude", "  --fork-session  Fork the resumed session"));
         assert!(!fork_help_supported("claude", "  --resume <session>"));
+    }
+
+    #[test]
+    fn codex_catalog_reads_and_filters_the_model_window() {
+        let parsed: DebugCatalog = serde_json::from_str(
+            r#"{"models":[{"slug":"m","display_name":"M","context_window":1000000},{"slug":"bad","context_window":0}]}"#,
+        )
+        .expect("catalog");
+        assert_eq!(catalog_context_window(parsed.models[0].context_window), Some(1_000_000));
+        assert_eq!(catalog_context_window(parsed.models[1].context_window), None);
     }
 }

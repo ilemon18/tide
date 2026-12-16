@@ -1,19 +1,23 @@
-//! Connection test for a saved custom provider.
+//! Connection test and model metadata lookup for a saved custom provider.
 //!
-//! Sends the smallest request each protocol accepts and reports what came back, so the settings page
-//! can distinguish a bad URL, a bad key and a model that the endpoint does not serve — the three
-//! failures that otherwise all surface as "the agent stopped unexpectedly".
+//! The connection test sends the smallest request each protocol accepts and reports what came back,
+//! so the settings page can distinguish a bad URL, a bad key and a model that the endpoint does not
+//! serve — the three failures that otherwise all surface as "the agent stopped unexpectedly".
 //!
-//! The request is made by Tide (not by a CLI) purely for diagnosis: it never runs a turn, never
-//! touches the workspace and never persists anything.
+//! Model window lookup only reads provider metadata. Neither path runs a turn, touches the workspace
+//! or persists anything.
 
 use std::time::Duration;
 
 use serde::Serialize;
+use serde_json::Value;
 
 use crate::agent_providers::MAX_TEST_TIMEOUT_SECS;
 use crate::commands::theme::CustomProvider;
 use crate::error::{AppError, AppResult};
+
+/// Per-request ceiling for model metadata lookup; the button must not hang on a slow relay.
+const MODEL_LOOKUP_TIMEOUT_SECS: u64 = 8;
 
 /// What the settings page shows after a test.
 #[derive(Debug, Serialize)]
@@ -23,6 +27,19 @@ pub struct ProbeResult {
     /// HTTP status when a response arrived; absent on transport errors.
     pub status: Option<u16>,
     /// Short provider message, already trimmed to one line.
+    pub detail: String,
+}
+
+/// Model window found from the CLI catalog or the provider's own metadata endpoint.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ModelWindowResult {
+    /// Raw context window in tokens, when a trusted source reported a usable value.
+    pub context_window: Option<u64>,
+    /// `catalog` for Codex's CLI catalog, `endpoint` for provider metadata.
+    pub source: Option<String>,
+    /// Empty on success or when a successful response simply lacked the field; transport/HTTP
+    /// details otherwise.
     pub detail: String,
 }
 
@@ -55,6 +72,225 @@ fn error_detail(body: &str) -> String {
         }
     }
     one_line(body)
+}
+
+fn found_window(window: u64, source: &str) -> ModelWindowResult {
+    ModelWindowResult {
+        context_window: Some(window),
+        source: Some(source.to_string()),
+        detail: String::new(),
+    }
+}
+
+fn numeric(value: &Value) -> Option<u64> {
+    value
+        .as_u64()
+        .or_else(|| value.as_str()?.trim().parse::<u64>().ok())
+}
+
+/// Read only context-window fields, never a reply ceiling such as `max_tokens`.
+fn context_window_of(item: &Value) -> Option<u64> {
+    const PATHS: &[&str] = &[
+        "/context_window",
+        "/context_length",
+        "/max_input_tokens",
+        "/max_context_length",
+        "/max_context_tokens",
+        "/input_token_limit",
+        "/max_model_len",
+        "/context_size",
+        "/model_info/context_window",
+        "/model_info/max_input_tokens",
+        "/model_info/context_length",
+        "/top_provider/context_length",
+        "/limit/context",
+    ];
+    PATHS.iter().find_map(|path| {
+        item.pointer(path)
+            .and_then(numeric)
+            .filter(|window| crate::agent_providers::valid_context_window(*window))
+    })
+}
+
+fn item_matches(item: &Value, model: &str) -> bool {
+    ["/id", "/model", "/model_name", "/slug", "/model_info/id", "/model_info/key"]
+        .iter()
+        .any(|path| {
+            item.pointer(path)
+                .and_then(Value::as_str)
+                .is_some_and(|id| id.trim() == model)
+        })
+}
+
+fn find_model_window(body: &Value, model: &str) -> Option<u64> {
+    let groups = [
+        body.as_array(),
+        body.get("data").and_then(Value::as_array),
+        body.get("models").and_then(Value::as_array),
+        body.pointer("/data/models").and_then(Value::as_array),
+        body.pointer("/output/models").and_then(Value::as_array),
+    ];
+    groups
+        .into_iter()
+        .flatten()
+        .flatten()
+        .find(|item| item_matches(item, model))
+        .and_then(context_window_of)
+}
+
+/// Metadata endpoints to try, most standard first. Provider-specific paths are appended because
+/// some gateways expose the model list outside their chat base (for example Alibaba's `/api/v1`).
+fn metadata_urls(base: &str, cli: &str) -> Vec<String> {
+    let base = base.trim().trim_end_matches('/');
+    if base.is_empty() {
+        return Vec::new();
+    }
+    let root = base.strip_suffix("/v1").unwrap_or(base);
+    let origin = base.split_once("://").and_then(|(scheme, rest)| {
+        let host = rest.split(['/', '?', '#']).next()?;
+        Some(format!("{scheme}://{host}"))
+    });
+    let mut urls = Vec::new();
+    match cli {
+        "codex" => {
+            urls.push(format!("{base}/models"));
+            if !base.ends_with("/v1") {
+                urls.push(format!("{base}/v1/models"));
+            }
+            urls.push(format!("{root}/models"));
+            if let Some(origin) = origin.as_deref() {
+                if origin.to_ascii_lowercase().contains(".maas.aliyuncs.com") {
+                    urls.push(format!("{origin}/api/v1/models"));
+                }
+            }
+            urls.push(format!("{root}/model/info"));
+        }
+        _ => {
+            urls.push(format!("{base}/v1/models?limit=1000"));
+            urls.push(format!("{base}/v1/models"));
+            urls.push(format!("{base}/models"));
+            urls.push(format!("{root}/models"));
+        }
+    }
+    let mut unique = Vec::new();
+    for url in urls {
+        if !unique.contains(&url) {
+            unique.push(url);
+        }
+    }
+    unique
+}
+
+fn metadata_request(
+    client: &reqwest::Client,
+    url: &str,
+    provider: &CustomProvider,
+    key: Option<&str>,
+) -> reqwest::RequestBuilder {
+    let mut builder = client.get(url);
+    if let Some(key) = key.filter(|_| provider.has_api_key) {
+        if provider.cli == "codex" {
+            builder = builder.bearer_auth(key);
+        } else {
+            builder = builder.header("x-api-key", key);
+        }
+    }
+    if provider.cli != "codex" {
+        builder = builder.header("anthropic-version", "2023-06-01");
+    }
+    builder
+}
+
+/// Look up one model's context window without running a turn.
+///
+/// Codex's own catalog is the most trustworthy source and needs no network. Otherwise query the
+/// saved endpoint's model metadata, matching the exact model id and reading only context fields.
+/// No third-party catalog is contacted; a missing or implausible value leaves manual entry in place.
+pub async fn lookup_window(
+    provider: &CustomProvider,
+    key: Option<String>,
+    model: &str,
+) -> AppResult<ModelWindowResult> {
+    let model = model.trim();
+    if model.is_empty() {
+        return Err(AppError::c("agent.probeNoModel"));
+    }
+    if provider.cli == "codex" {
+        let wanted = model.to_string();
+        let catalog_window = tauri::async_runtime::spawn_blocking(move || {
+            crate::agent::providers::catalog("codex", false)
+                .models
+                .into_iter()
+                .find(|item| item.id == wanted)
+                .and_then(|item| item.context_window)
+                .filter(|window| crate::agent_providers::valid_context_window(*window))
+        })
+        .await
+        .ok()
+        .flatten();
+        if let Some(window) = catalog_window {
+            return Ok(found_window(window, "catalog"));
+        }
+    }
+    if provider.base_url.trim().is_empty() {
+        return Err(AppError::c("agent.probeNoUrl"));
+    }
+    if !provider.base_url.trim().to_ascii_lowercase().starts_with("https://") {
+        return Err(AppError::c("agent.probeInsecure"));
+    }
+    let base = crate::agent_providers::base_for_cli(&provider.base_url, &provider.cli);
+    let urls = metadata_urls(&base, &provider.cli);
+    if urls.is_empty() {
+        return Err(AppError::c("agent.probeNoUrl"));
+    }
+    let client = reqwest::Client::builder()
+        .timeout(Duration::from_secs(MODEL_LOOKUP_TIMEOUT_SECS))
+        .build()
+        .map_err(|e| AppError::p("agent.probeFailed", [("error", e.to_string())]))?;
+    let mut saw_success = false;
+    let mut last_detail = String::new();
+    let mut auth_detail: Option<String> = None;
+    for url in urls {
+        let request = metadata_request(&client, &url, provider, key.as_deref());
+        let response = match request.send().await {
+            Ok(response) => response,
+            Err(error) => {
+                // A transport failure repeats for every URL on the same host.
+                return Ok(ModelWindowResult {
+                    context_window: None,
+                    source: None,
+                    detail: one_line(&error.to_string()),
+                });
+            }
+        };
+        let status = response.status();
+        let body = response.text().await.unwrap_or_default();
+        if status.is_success() {
+            saw_success = true;
+            if let Ok(value) = serde_json::from_str::<Value>(&body) {
+                if let Some(window) = find_model_window(&value, model) {
+                    return Ok(found_window(window, "endpoint"));
+                }
+            }
+            continue;
+        }
+        if status == reqwest::StatusCode::UNAUTHORIZED || status == reqwest::StatusCode::FORBIDDEN {
+            if auth_detail.is_none() {
+                auth_detail = Some(format!("HTTP {}", status.as_u16()));
+            }
+            continue;
+        }
+        last_detail = format!("HTTP {}", status.as_u16());
+    }
+    Ok(ModelWindowResult {
+        context_window: None,
+        source: None,
+        detail: if saw_success {
+            String::new()
+        } else {
+            auth_detail.unwrap_or(last_detail)
+        },
+    })
 }
 
 /// Probe one provider. The key is passed in so the caller decides where it comes from.
@@ -145,8 +381,9 @@ pub async fn probe(
 
 #[cfg(test)]
 mod tests {
-    use super::{endpoint, error_detail, one_line};
+    use super::{endpoint, error_detail, find_model_window, metadata_urls, one_line};
     use crate::agent_providers::base_for_cli as normalize_base_for_cli;
+    use serde_json::json;
 
     #[test]
     fn claude_bases_lose_a_pasted_v1_while_codex_keeps_it() {
@@ -181,5 +418,69 @@ mod tests {
     fn long_details_are_capped() {
         let long = "x".repeat(500);
         assert_eq!(one_line(&long).chars().count(), 300);
+    }
+
+    #[test]
+    fn metadata_urls_cover_protocol_and_provider_paths() {
+        assert_eq!(
+            metadata_urls("https://api.anthropic.com", "claude"),
+            vec![
+                "https://api.anthropic.com/v1/models?limit=1000",
+                "https://api.anthropic.com/v1/models",
+                "https://api.anthropic.com/models",
+            ]
+        );
+        assert_eq!(
+            metadata_urls("https://token.imile.com/v1", "codex"),
+            vec![
+                "https://token.imile.com/v1/models",
+                "https://token.imile.com/models",
+                "https://token.imile.com/model/info",
+            ]
+        );
+        assert_eq!(
+            metadata_urls("https://openrouter.ai/api/v1", "codex"),
+            vec![
+                "https://openrouter.ai/api/v1/models",
+                "https://openrouter.ai/api/models",
+                "https://openrouter.ai/api/model/info",
+            ]
+        );
+        let alibaba = metadata_urls(
+            "https://token-plan.cn-beijing.maas.aliyuncs.com/compatible-mode/v1",
+            "codex",
+        );
+        assert!(alibaba.contains(
+            &"https://token-plan.cn-beijing.maas.aliyuncs.com/api/v1/models".to_string()
+        ));
+    }
+
+    #[test]
+    fn reads_windows_from_known_metadata_shapes() {
+        let anthropic = json!({"data":[{"id":"claude-x","max_input_tokens":1000000}]});
+        assert_eq!(find_model_window(&anthropic, "claude-x"), Some(1_000_000));
+        let deepseek = json!({"data":[{"id":"deepseek-chat","context_window":131072}]});
+        assert_eq!(find_model_window(&deepseek, "deepseek-chat"), Some(131_072));
+        let openrouter = json!({"data":[{"id":"deepseek/deepseek-chat","context_length":163840}]});
+        assert_eq!(find_model_window(&openrouter, "deepseek/deepseek-chat"), Some(163_840));
+        let litellm = json!({"data":[{"model_name":"m","model_info":{"id":"m","max_input_tokens":200000}}]});
+        assert_eq!(find_model_window(&litellm, "m"), Some(200_000));
+        let alibaba = json!({"output":{"models":[{"model":"m","model_info":{"context_window":1000000}}]}});
+        assert_eq!(find_model_window(&alibaba, "m"), Some(1_000_000));
+        let bare = json!([{"id":"m","context_window":200000}]);
+        assert_eq!(find_model_window(&bare, "m"), Some(200_000));
+    }
+
+    #[test]
+    fn requires_an_exact_model_match_and_plausible_context_field() {
+        let body = json!({"data":[
+            {"id":"m","max_tokens":64000},
+            {"id":"other","context_window":1000000}
+        ]});
+        assert_eq!(find_model_window(&body, "m"), None);
+        let tiny = json!({"data":[{"id":"m","context_window":10}]});
+        assert_eq!(find_model_window(&tiny, "m"), None);
+        let huge = json!({"data":[{"id":"m","context_window":99000000}]});
+        assert_eq!(find_model_window(&huge, "m"), None);
     }
 }

@@ -26,8 +26,15 @@ const NAME_CHARS: usize = 60;
 const URL_CHARS: usize = 2048;
 const MODEL_ID_CHARS: usize = 200;
 /// Accepted range for a model's context window; mirrors src/lib/customProviders.ts.
-const MIN_CONTEXT_WINDOW: u64 = 1_000;
-const MAX_CONTEXT_WINDOW: u64 = 10_000_000;
+pub const MIN_CONTEXT_WINDOW: u64 = 1_000;
+pub const MAX_CONTEXT_WINDOW: u64 = 10_000_000;
+
+/// One owner for the accepted context-window range; settings normalization, catalog reads and
+/// endpoint metadata all use it so a typo cannot turn into a guessed compaction boundary.
+pub fn valid_context_window(window: u64) -> bool {
+    (MIN_CONTEXT_WINDOW..=MAX_CONTEXT_WINDOW).contains(&window)
+}
+
 /// Accepted range for a reply token ceiling; mirrors normalizeMaxOutputTokens.
 const MIN_OUTPUT_TOKENS: u64 = 256;
 const MAX_OUTPUT_TOKENS: u64 = 1_000_000;
@@ -93,7 +100,7 @@ fn normalize_model(value: &Value) -> Option<CustomModel> {
         context_window: value
             .get("contextWindow")
             .and_then(Value::as_u64)
-            .filter(|window| (MIN_CONTEXT_WINDOW..=MAX_CONTEXT_WINDOW).contains(window)),
+            .filter(|window| valid_context_window(*window)),
         max_output_tokens: value
             .get("maxOutputTokens")
             .and_then(Value::as_u64)

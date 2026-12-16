@@ -627,6 +627,7 @@ fn main() {
             commands::agent::agent_secret_delete,
             commands::agent::agent_secret_has,
             commands::agent::agent_provider_test,
+            commands::agent::agent_model_window,
             // settings / theme persistence
             commands::theme::load_settings,
             commands::theme::save_settings,

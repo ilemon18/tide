@@ -526,12 +526,22 @@ export type AgentModelInfo = {
   /** Reasoning levels this model accepts; empty = use the catalog's list */
   efforts: string[]
   defaultEffort: string
+  /** Raw context window reported by the CLI catalog, when available */
+  contextWindow?: number
 }
 
 export type AgentProbeResult = {
   ok: boolean
   /** HTTP status; null when the request never reached the provider */
   status: number | null
+  detail: string
+}
+
+/** A model's context window resolved from the CLI catalog or the provider's metadata endpoint */
+export type AgentModelWindowResult = {
+  contextWindow: number | null
+  source: 'catalog' | 'endpoint' | null
+  /** Empty on success or when a successful response lacked the field; error detail otherwise */
   detail: string
 }
 
@@ -1014,6 +1024,9 @@ export const api = {
   /** Send one minimal request to tell a bad URL from a bad key or model */
   agentProviderTest: (providerId: string, model?: string) =>
     invoke<AgentProbeResult>('agent_provider_test', { providerId, model: model ?? null }),
+  /** Query the CLI catalog or provider metadata for one model's context window */
+  agentModelWindow: (providerId: string, model: string) =>
+    invoke<AgentModelWindowResult>('agent_model_window', { providerId, model }),
   agentSend: (request: AgentTurnRequest) => invoke<void>('agent_send', { request }),
   agentCancel: (chatId: string) => invoke<void>('agent_cancel', { chatId }),
   /** Open (or navigate) the agent's browser window so the user can sign in */

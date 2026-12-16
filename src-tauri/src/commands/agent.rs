@@ -788,6 +788,24 @@ pub async fn agent_provider_test(
     crate::commands::agent_probe::probe(&provider, key, model.as_deref()).await
 }
 
+/// Look up one model's context window from Codex's catalog or the saved endpoint's metadata.
+/// Reads the provider and key from persisted state, never from the caller.
+#[tauri::command]
+pub async fn agent_model_window(
+    app: AppHandle,
+    provider_id: String,
+    model: String,
+) -> AppResult<crate::commands::agent_probe::ModelWindowResult> {
+    let settings = crate::commands::theme::read_settings(&app);
+    let provider = settings
+        .custom_providers
+        .into_iter()
+        .find(|provider| provider.id == provider_id)
+        .ok_or_else(|| AppError::c("agent.invalidId"))?;
+    let key = secrets::get(&provider.id);
+    crate::commands::agent_probe::lookup_window(&provider, key, &model).await
+}
+
 #[cfg(test)]
 mod permission_tests {
     use super::validate_permission_owner;
