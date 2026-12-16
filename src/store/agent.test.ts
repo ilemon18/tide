@@ -1452,6 +1452,36 @@ describe('persistent modes, local commands and usage', () => {
     expect(useAgent.getState().chats['chat-test'].planning).toBe(true)
   })
 
+  it('starts a read-only review of the latest turn without clearing the composer draft', async () => {
+    useAgent.setState({
+      chats: { 'chat-test': { ...chat(), messages: [{
+        id: 'a1', role: 'assistant', at: 1, completion: 'completed', items: [{ id: 't', type: 'text', text: 'Done' }],
+        changes: {
+          snapshot: { worktree: 'tree-start' },
+          files: [
+            { path: 'src/a.ts', status: 'M', additions: 1, deletions: 0, binary: false },
+            { path: 'src/new.ts', oldPath: 'src/old.ts', status: 'R', additions: 0, deletions: 0, binary: false },
+          ],
+          additions: 1, deletions: 0, truncated: false,
+        },
+      }] } },
+      chatDrafts: { 'chat-test': { text: 'keep this draft', mentions: [] } },
+    })
+
+    expect(await useAgent.getState().reviewTurnChanges('chat-test', 'a1')).toBe(true)
+    expect(api.agentSend).toHaveBeenCalledWith(expect.objectContaining({
+      readOnly: true,
+      permissionMode: 'read-only',
+      prompt: expect.stringContaining('<review>'),
+    }))
+    const user = useAgent.getState().chats['chat-test'].messages.at(-2)
+    expect(user).toMatchObject({ role: 'user', command: 'review' })
+    expect(user?.text).toContain('agent.changes.reviewPrompt')
+    expect(user?.text).toContain('- src/a.ts')
+    expect(user?.text).toContain('- src/old.ts → src/new.ts')
+    expect(useAgent.getState().chatDrafts['chat-test']).toEqual({ text: 'keep this draft', mentions: [] })
+  })
+
   it('does not turn an ordinary permissions read-only query into a plan card', async () => {
     await useAgent.getState().sendMessage('chat-test', { text: '/permissions read-only', mentions: [] })
     await useAgent.getState().sendMessage('chat-test', { text: 'What does this function do?', mentions: [] })

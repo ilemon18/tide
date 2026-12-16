@@ -1158,6 +1158,7 @@ export const zhTW: Messages = {
   'agent.changes.showLess': '收合',
   'agent.changes.truncated': '僅顯示前 {count} 個檔案',
   'agent.changes.unavailable': '無法復原',
+  'agent.changes.reviewPrompt': '請審查本輪改動過的檔案，指出具體問題、回歸風險或遺漏的測試，並給出簡要結論。',
   'agent.queue.badge': '排隊中',
   'agent.queue.send': '插話',
   'agent.queue.pending': '停止目前回合並立即傳送這則訊息',

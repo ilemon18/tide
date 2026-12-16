@@ -1182,6 +1182,7 @@ export const ja: Messages = {
   'agent.changes.showLess': '折りたたむ',
   'agent.changes.truncated': '先頭 {count} 件のみ表示',
   'agent.changes.unavailable': '取り消せません',
+  'agent.changes.reviewPrompt': 'このターンで変更したファイルをレビューし、具体的な問題、回帰リスク、不足しているテストを指摘したうえで、簡潔な結論を出してください。',
   'agent.queue.badge': '送信待ち',
   'agent.queue.send': '割り込み',
   'agent.queue.pending': '現在のターンを停止してこのメッセージを今すぐ送信',

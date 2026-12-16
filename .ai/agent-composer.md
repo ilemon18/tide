@@ -86,8 +86,8 @@ and queue gates. Rust parses questions and scans skills. Providers: [agent.md](.
   Persist action/result/target before launch, lock duplicates and restore card/draft on failure.
 - Commands: `/new`, `/resume [chat ID]`, `/fork`, `/compact`, `/status`, `/model [ID|default]`,
   `/permissions`, `/plan`, `/goal`, `/review`, `/test`, `/explain`, `/help`. Local commands never reach the
-  model; prompt commands are wrapped as tags. `/new` resets in place and keeps provider/model/permissions;
-  `/resume` without an argument opens history.
+  model; prompt commands are wrapped as tags and `/review` runs read-only. `/new` resets in place and keeps
+  provider/model/permissions; `/resume` without an argument opens history.
 - `/fork` clones history after capability probing. Empty model/effort sends no flag. `/compact` requires
   idle/no queue/no pending card, keeps the transcript and persists a read-only summary before resetting
   session/context/usage; failure preserves the session.

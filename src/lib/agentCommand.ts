@@ -84,6 +84,11 @@ export function isAgentCommandId(value: unknown): value is AgentCommandId {
   )
 }
 
+/** Commands that inspect only; runTurn sends them with the provider's read-only mode. */
+export function isReadOnlyAgentCommand(command: AgentPromptCommandId | undefined): boolean {
+  return command === 'plan' || command === 'review'
+}
+
 /** Parse a slash command typed as the whole message. Local commands never carry arguments. */
 export function parseAgentLocalCommand(value: string): {
   id: AgentLocalCommandId
@@ -131,7 +136,7 @@ Emit one plain-text marker outside code fences, with a non-empty header and ques
 /** The user text with the command tag, skill pointers and shared prompt guidance the CLI agent reads. */
 export function buildAgentPrompt(
   draft: AgentDraft,
-  readOnly = draft.command === 'plan',
+  readOnly = isReadOnlyAgentCommand(draft.command),
 ): string {
   const skills = draft.skills ?? []
   const text = pasteReferences(draft.text, draft.attachments)

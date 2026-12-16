@@ -1170,15 +1170,18 @@ export function FileTree() {
                   </span>
                 )}
 
-                {row.kind === 'node' ? (
-                  <span className="ml-auto flex shrink-0 items-center gap-1">
-                    {/* Small dot on the right when a directory has Git changes (VSCode habit) */}
-                    {row.isDir && mark ? (
-                      <span
-                        className={`h-[6px] w-[6px] shrink-0 rounded-full ${DOT_CLASS[mark]}`}
-                        aria-hidden="true"
-                      />
-                    ) : null}
+                {row.kind === 'node' && row.isDir && mark ? (
+                  // Rows span the full scrollable width for their tint, so keep the dot sticky at the
+                  // visible right edge instead of letting a long row elsewhere push it off-screen.
+                  <span
+                    data-tree-mark="true"
+                    style={{ position: 'sticky', right: 8 }}
+                    className="tree-row-mark ml-auto flex shrink-0 items-center self-stretch"
+                  >
+                    <span
+                      className={`h-[6px] w-[6px] shrink-0 rounded-full ${DOT_CLASS[mark]}`}
+                      aria-hidden="true"
+                    />
                   </span>
                 ) : null}
 

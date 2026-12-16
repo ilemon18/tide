@@ -1201,6 +1201,7 @@ export const es: Messages = {
   'agent.changes.showLess': 'Mostrar menos',
   'agent.changes.truncated': 'Mostrando los primeros {count} archivos',
   'agent.changes.unavailable': 'Deshacer no disponible',
+  'agent.changes.reviewPrompt': 'Revisa los archivos modificados en este turno. Señala problemas concretos, regresiones o pruebas faltantes y termina con una conclusión breve.',
   'agent.queue.badge': 'En cola',
   'agent.queue.send': 'Intervenir',
   'agent.queue.pending': 'Detener el turno actual y enviar este mensaje ahora',

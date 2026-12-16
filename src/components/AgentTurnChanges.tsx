@@ -11,6 +11,7 @@ import { Icon } from './Icon'
 
 /** Rows shown before the "show more" toggle; the rest stay one click away */
 const VISIBLE_FILES = 6
+const actionClass = 'flex items-center gap-1 rounded-[3px] border border-line-soft px-1.5 py-0.5 text-fg/80 transition-colors duration-fast hover:bg-hover hover:text-fg disabled:cursor-not-allowed disabled:opacity-40'
 
 function statusTone(status: string): string {
   if (status === 'A') return 'text-success'
@@ -29,11 +30,11 @@ type Props = {
   root: string
   messageId: string
   changes: TurnChanges
-  /** Only the chat's latest reply may undo: an older turn would overwrite later work */
+  /** Only the latest reply may undo or review: older paths may include later work */
   latest: boolean
 }
 
-/** What one finished agent turn changed, with per-file line counts and its undo. */
+/** What one finished agent turn changed, with per-file line counts, undo and review. */
 export const AgentTurnChanges = memo(function AgentTurnChanges({
   chatId,
   root,
@@ -44,6 +45,7 @@ export const AgentTurnChanges = memo(function AgentTurnChanges({
   const t = useT()
   const [expanded, setExpanded] = useState(false)
   const [pending, setPending] = useState(false)
+  const [reviewing, setReviewing] = useState(false)
   const busy = useGit((s) => s.busy !== null)
   const currentHead = useGit((s) => s.statuses[root]?.head)
   const headChanged = Boolean(
@@ -60,7 +62,8 @@ export const AgentTurnChanges = memo(function AgentTurnChanges({
   const files = expanded ? changes.files : changes.files.slice(0, VISIBLE_FILES)
   const hidden = changes.files.length - files.length
   // A truncated list cannot be undone: the card does not carry every path the turn touched
-  const canUndo = latest && !changes.revertedAt && !changes.stale && !changes.truncated && !pending && !busy
+  const canUndo = latest && !changes.revertedAt && !changes.stale && !changes.truncated && !pending && !reviewing && !busy
+  const canReview = latest && !changes.revertedAt && !pending && !reviewing
   const unavailable = Boolean(changes.stale || changes.truncated)
 
   const revert = async () => {
@@ -94,6 +97,16 @@ export const AgentTurnChanges = memo(function AgentTurnChanges({
       // The Git store reports its own failures; never leave the button spinning
     } finally {
       setPending(false)
+    }
+  }
+
+  const review = async () => {
+    if (!canReview) return
+    setReviewing(true)
+    try {
+      await useAgent.getState().reviewTurnChanges(chatId, messageId)
+    } finally {
+      setReviewing(false)
     }
   }
 
@@ -133,20 +146,33 @@ export const AgentTurnChanges = memo(function AgentTurnChanges({
               <Icon name="check" size={10} />
               {t('agent.changes.reverted')}
             </span>
-          ) : latest && unavailable ? (
-            <span className="text-muted">{t('agent.changes.unavailable')}</span>
           ) : latest ? (
-            <button
-              type="button"
-              disabled={!canUndo}
-              onClick={() => void revert()}
-              data-head-changed={headChanged ? '' : undefined}
-              data-tip={headWarning || undefined}
-              className="flex items-center gap-1 rounded-[3px] border border-line-soft px-1.5 py-0.5 text-fg/80 transition-colors duration-fast hover:bg-hover hover:text-fg disabled:cursor-not-allowed disabled:opacity-40"
-            >
-              <Icon name="undo" size={10} />
-              {t('agent.changes.revert')}
-            </button>
+            <>
+              {unavailable ? (
+                <span className="text-muted">{t('agent.changes.unavailable')}</span>
+              ) : (
+                <button
+                  type="button"
+                  disabled={!canUndo}
+                  onClick={() => void revert()}
+                  data-head-changed={headChanged ? '' : undefined}
+                  data-tip={headWarning || undefined}
+                  className={actionClass}
+                >
+                  <Icon name="undo" size={10} />
+                  {t('agent.changes.revert')}
+                </button>
+              )}
+              <button
+                type="button"
+                disabled={!canReview}
+                onClick={() => void review()}
+                className={actionClass}
+              >
+                <Icon name="eye" size={10} />
+                {t('agent.command.review.label')}
+              </button>
+            </>
           ) : null}
         </span>
       </div>

@@ -965,11 +965,10 @@ export const AssistantMessage = memo(function AssistantMessage({
             lastEventAt={running ? lastEventAt : undefined}
           />
         )}
-        {hasActionRow ? (
+        {hasActionRow && !running ? (
           <AgentReplyActions
             chatId={chatId}
             message={message}
-            running={running}
             chatProvider={provider}
             getText={() => serializeAssistantMessage(message)}
           />

@@ -119,12 +119,13 @@ the catalog; failed probes keep the saved model. Input: [agent-composer.md](./ag
 
 - Failures override completion. Replies use GFM and copyable code, reject HTML and remote images, and accept
   only contained root links.
-- A finished reply ends in Copy / Reply / Fork / Hand off plus its local completion time. Reply quotes an
-  excerpt into the composer. Fork and hand-off clone the stored transcript only through that reply, open an
-  idle chat beside the source, and carry the visible user/assistant text as a one-shot bounded context on the
-  first send. Earlier pages are loaded when available; a null or empty page response stops paging and keeps the
-  cached transcript through the selected reply. Hand-off switches provider and drops the source endpoint/session;
-  both preserve the semantic permission mode. Running, stopped and failed replies expose no branch actions.
+- Reply actions appear only after the turn stops running. A completed reply ends in Copy / Reply / Fork / Hand off
+  plus its visible duration and local completion time; stopped and failed replies keep Copy / Reply and their full
+  status text with duration when recorded, but no branch actions. Reply quotes an excerpt into the composer. Fork and
+  hand-off clone the stored transcript only through that reply, open an idle chat beside the source, and carry the
+  visible user/assistant text as a one-shot bounded context on the first send. Earlier pages are loaded when
+  available; a null or empty page response stops paging and keeps the cached transcript through the selected reply.
+  Hand-off switches provider and drops the source endpoint/session; both preserve the semantic permission mode.
 - History reads deduplicate while active; deletion invalidates in-flight reads before a silent refresh so a
   delayed summary response cannot restore a removed chat.
 - `ChatPaneHost` mounts only the active enabled chat; inactive panes release while the store keeps messages,
@@ -143,7 +144,9 @@ the catalog; failed probes keep the saved model. Input: [agent-composer.md](./ag
   requests one coalesced repository reconciliation.
 - The card lists per-file status and numstat counts, opens the unstaged diff and offers undo only on the latest
   message; truncation disables undo. Confirmation compares stored turn HEAD with current status. Undo restores
-  listed rows only and never rewrites commits; a pruned baseline fails with `git.turnSnapshotMissing`.
+  listed rows only and never rewrites commits; a pruned baseline fails with `git.turnSnapshotMissing`. The latest
+  non-reverted card also offers Review, which starts a read-only `/review` follow-up listing the turn's changed
+  paths while preserving any composer draft.
 
 ## Snapshot transport
 

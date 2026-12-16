@@ -4,8 +4,9 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { RootNode, TreeReveal } from '../store/workspace'
 import type { MenuItem } from './ContextMenu'
+import type { GitStatus } from '../lib/ipc'
 
-const { workspace, settings, tabs, chains, toggleRootCollapsed, openTerminal, newChat, openDirectory } = vi.hoisted(() => ({
+const { workspace, settings, tabs, chains, git, toggleRootCollapsed, openTerminal, newChat, openDirectory } = vi.hoisted(() => ({
   workspace: {
     roots: [] as RootNode[], treeReveal: null as TreeReveal | null, toggleDir: vi.fn(), loadMore: vi.fn(), moveEntry: vi.fn(),
     revealPath: vi.fn(), clearTreeReveal: vi.fn(), refreshTree: vi.fn(), collapseAll: vi.fn(), expandAll: vi.fn(),
@@ -13,6 +14,7 @@ const { workspace, settings, tabs, chains, toggleRootCollapsed, openTerminal, ne
   settings: { showHidden: false, compactFolders: false, agentEnabled: true },
   tabs: { tabs: [], activeId: null, openFile: vi.fn() },
   chains: { chains: {}, revision: 0, resolve: vi.fn(), invalidate: vi.fn() },
+  git: { statuses: {} as Record<string, GitStatus>, revisions: {} },
   toggleRootCollapsed: vi.fn(),
   openTerminal: vi.fn(), newChat: vi.fn(), openDirectory: vi.fn(),
 }))
@@ -22,7 +24,7 @@ vi.mock('../store/workspace', () => ({
 }))
 vi.mock('../store/settings', () => ({ useSettings: (select: (state: unknown) => unknown) => select(settings) }))
 vi.mock('../store/tabs', () => ({ useTabs: (select: (state: unknown) => unknown) => select(tabs) }))
-vi.mock('../store/git', () => ({ useGit: (select: (state: unknown) => unknown) => select({ statuses: {}, revisions: {} }) }))
+vi.mock('../store/git', () => ({ useGit: (select: (state: unknown) => unknown) => select(git) }))
 vi.mock('../store/folderChain', () => ({
   useFolderChain: Object.assign(
     (select: (state: unknown) => unknown) => select(chains),
@@ -54,6 +56,7 @@ beforeEach(() => {
   settings.showHidden = false
   settings.compactFolders = false
   chains.chains = {}
+  git.statuses = {}
   workspace.treeReveal = null
   workspace.revealPath.mockReset()
   workspace.clearTreeReveal.mockReset()
@@ -171,6 +174,31 @@ it('fills the selected row across the pane\'s whole scrollable width', () => {
   expect(pane.style.getPropertyValue('--tree-row-fill')).toBe('420px')
   const row = container.querySelector<HTMLElement>('.tree-row')!
   expect(row.style.minWidth).toBe('var(--tree-row-fill, 100%)')
+})
+
+it('pins directory change dots to the visible edge while row fill spans the scroll width', () => {
+  workspace.roots[0].tree[''] = {
+    entries: [{ name: 'src', path: 'src', isDir: true, isSymlink: false, ignored: false, size: 0, mtime: 0 }],
+    total: 1, hasMore: false, loading: false,
+  }
+  git.statuses = {
+    '/repo': {
+      isRepo: true, branch: 'main', head: 'abc', ahead: 0, behind: 0,
+      staged: [], changes: [{ path: 'src/App.tsx', status: 'M' }], untracked: [], conflicts: [],
+      operation: null, pendingMessage: '', error: null,
+    },
+  }
+  vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(220)
+  vi.spyOn(HTMLElement.prototype, 'scrollWidth', 'get').mockReturnValue(520)
+  const { container } = render(<FileTree />)
+  const pane = container.querySelector<HTMLElement>('.tree-pane')!
+  const row = container.querySelector<HTMLElement>('.tree-row')!
+  const mark = row.querySelector<HTMLElement>('[data-tree-mark]')!
+  expect(pane.style.getPropertyValue('--tree-row-fill')).toBe('520px')
+  expect(row.style.minWidth).toBe('var(--tree-row-fill, 100%)')
+  expect(mark.style.position).toBe('sticky')
+  expect(mark.style.right).toBe('8px')
+  expect(mark.querySelector('.bg-warning')).toBeTruthy()
 })
 
 it('reveals both scrollbar axes during a user scroll and fades them after 700ms', () => {

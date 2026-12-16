@@ -1233,6 +1233,7 @@ export const en = {
   'agent.changes.showLess': 'Show less',
   'agent.changes.truncated': 'Showing the first {count} files',
   'agent.changes.unavailable': 'Undo unavailable',
+  'agent.changes.reviewPrompt': 'Review the files changed in this turn. Report concrete issues, regressions, or missing tests, then give a concise conclusion.',
   'agent.queue.badge': 'Queued',
   'agent.queue.send': 'Interject',
   'agent.queue.pending': 'Stop the current turn and send this message now',

@@ -22,6 +22,7 @@ import {
 import {
   buildAgentPrompt,
   isAgentPromptCommandId,
+  isReadOnlyAgentCommand,
   parseAgentLocalCommand,
   isAgentSkillRef,
   normalizeAgentDraft,
@@ -445,6 +446,8 @@ type AgentStore = {
   newChat: (root?: string, mentions?: AgentMention[]) => string | null
   loadSkills: (root: string) => Promise<void>
   sendMessage: (chatId: string, draft: AgentDraft) => Promise<void>
+  /** Start a read-only follow-up that reviews the files changed by the latest reply. */
+  reviewTurnChanges: (chatId: string, messageId: string) => Promise<boolean>
   answerQuestion: (chatId: string, itemId: string, answer: string) => Promise<boolean>
   resolvePlanAction: (chatId: string, itemId: string, action: AgentPlanAction, instructions?: string, draft?: AgentDraft) => Promise<boolean>
   /** Continue a pending plan with the composer draft as the next read-only planning turn. */
@@ -859,7 +862,7 @@ export const useAgent = create<AgentStore>((set, get) => {
       })
     }
     const planning = !compact && (draft.command === 'plan' || (readOnlyOverride !== false && chat.planning === true))
-    const readOnly = planning || readOnlyOverride === true || (readOnlyOverride !== false && chat.permissionMode === 'read-only')
+    const readOnly = planning || isReadOnlyAgentCommand(draft.command) || readOnlyOverride === true || (readOnlyOverride !== false && chat.permissionMode === 'read-only')
     const requestPrompt = [!compact && !chat.sessionId && chat.compactSummary
       ? `Previous conversation summary:\n${chat.compactSummary}` : '',
       compact ? draft.text : buildAgentPrompt(planning ? { ...draft, command: 'plan' } : draft, readOnly)].filter(Boolean).join('\n\n')
@@ -2304,6 +2307,21 @@ export const useAgent = create<AgentStore>((set, get) => {
         return
       }
       await runTurn(chatId, next, true, composerDraft)
+    },
+
+    reviewTurnChanges: async (chatId, messageId) => {
+      const chat = get().chats[chatId]
+      const message = chat?.messages.find(item => item.id === messageId)
+      const changes = message?.changes
+      if (!chat || chat.status === 'running' || chat.messages.at(-1)?.id !== messageId ||
+        !changes || changes.files.length === 0 || changes.revertedAt ||
+        get().deletingChats[chatId] || resetLocks.has(chatId) || get().interjecting[chatId] ||
+        (get().queues[chatId]?.length ?? 0) > 0 ||
+        findPendingQuestion(chat.messages) || findPendingPlanAction(chat.messages) ||
+        get().pages[chatId]?.hasPendingQuestion || get().pages[chatId]?.hasUnhandledPlanAction) return false
+      const paths = changes.files.map(file => file.oldPath ? `${file.oldPath} → ${file.path}` : file.path)
+      const text = [t('agent.changes.reviewPrompt'), '', ...paths.map(path => `- ${path}`)].join('\n')
+      return runTurn(chatId, { command: 'review', text, mentions: [] }, true)
     },
 
     answerQuestion: async (chatId, itemId, answer) => {

@@ -1058,6 +1058,18 @@
     box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--c-accent) 55%, transparent);
   }
 
+  /* Directory Git marks stay pinned to the visible right edge while the row tint spans the full
+     horizontal scroll width. Fade a long label under the mark like the Git panel row actions. */
+  .tree-row-mark::before {
+    content: '';
+    position: absolute;
+    inset-block: 0;
+    right: 100%;
+    width: 16px;
+    background-image: linear-gradient(to right, transparent, var(--row-fill) 16px);
+    pointer-events: none;
+  }
+
   .tree-pane:focus-within .tree-row[data-selected='true'] {
     --row-fill: var(--c-row-selected);
   }

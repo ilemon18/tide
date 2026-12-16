@@ -1161,6 +1161,7 @@ export const zhCN: Messages = {
   'agent.changes.showLess': '收起',
   'agent.changes.truncated': '仅显示前 {count} 个文件',
   'agent.changes.unavailable': '无法撤销',
+  'agent.changes.reviewPrompt': '请审查本轮改动过的文件，指出具体问题、回归风险或遗漏的测试，并给出简要结论。',
   'agent.queue.badge': '排队中',
   'agent.queue.send': '插话',
   'agent.queue.pending': '停止当前回合并立即发送这条消息',

@@ -1,5 +1,5 @@
 import { registerCommandHandlers } from '../lib/commandRuntime'
-import { matchesShortcut, useShortcut } from '../lib/useShortcut'
+import { matchesShortcut, useShortcutTip } from '../lib/useShortcut'
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { listen } from '@tauri-apps/api/event'
 import { api } from '../lib/ipc'
@@ -252,7 +252,7 @@ export function AgentChat({ chatId, visible = true }: { chatId: string; visible?
 
   const running = chat?.status === 'running'
   const replyQuote = draftState?.quote
-  const jumpKeys = useShortcut('context.openOrLatest')
+  const jumpTip = useShortcutTip('context.openOrLatest', 'agent.jumpToLatest')
 
   // Escape clears a pending quote first, then stops the turn. Pickers and the context-usage popup
   // handle Escape first and stop propagation, so dismissing them must not cancel either action.
@@ -629,14 +629,12 @@ export function AgentChat({ chatId, visible = true }: { chatId: string; visible?
           {!atBottom || page?.hasLater ? (
             <button
               type="button"
+              aria-label={t('agent.jumpToLatest')}
+              data-tip={jumpTip}
               onClick={() => void jumpToLatest()}
-              className="absolute bottom-2 left-1/2 z-10 flex -translate-x-1/2 items-center gap-1 rounded-full border border-line bg-panel px-2.5 py-1 text-2xs text-fg shadow-popup transition-colors duration-fast hover:bg-hover-solid"
+              className="absolute bottom-2 left-1/2 z-10 flex h-8 w-8 -translate-x-1/2 items-center justify-center rounded-full border border-line bg-panel p-1.5 text-muted shadow-popup transition-colors duration-fast hover:bg-hover hover:text-fg"
             >
-              <Icon name="arrow-down" size={11} />
-              {t('agent.jumpToLatest')}
-              <span className="ml-0.5 rounded-[3px] border border-line-soft bg-panel-alt px-1 font-mono text-[10px] leading-[14px] text-muted">
-                {jumpKeys}
-              </span>
+              <Icon name="arrow-down" size={14} className="shrink-0" />
             </button>
           ) : null}
         </div>

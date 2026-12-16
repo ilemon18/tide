@@ -16,7 +16,7 @@ const { setReplyTarget, forkChatFrom, handOffChatFrom, toast, providers } = vi.h
 }))
 
 vi.mock('../i18n', () => ({ useT: () => (key: string, params?: Record<string, string>) =>
-  params?.name ? `${key}:${params.name}` : key }))
+  params?.name ? `${key}:${params.name}` : params?.duration ? `${key}:${params.duration}` : key }))
 vi.mock('../store/agent', () => ({
   useAgent: Object.assign(
     (select: (state: { providers: unknown[] }) => unknown) => select({ providers: providers.list }),
@@ -37,12 +37,11 @@ const message: AgentMessage = {
   items: [{ id: 't', type: 'text', text: 'Finished the change' }],
 }
 
-const view = (overrides: Partial<AgentMessage> = {}, running = false) => (
+const view = (overrides: Partial<AgentMessage> = {}) => (
   <AgentReplyActions
     chatId="chat"
     chatProvider="codex"
     message={{ ...message, ...overrides }}
-    running={running}
     getText={() => 'finished'}
   />
 )
@@ -57,12 +56,13 @@ beforeEach(() => {
 })
 afterEach(cleanup)
 
-it('shows copy, reply, fork, hand off, and the local completion time', () => {
+it('shows copy, reply, fork, hand off, the visible duration, and the local completion time', () => {
   render(view())
   expect(screen.getByRole('button', { name: 'agent.reply.copy' })).toBeTruthy()
   expect(screen.getByRole('button', { name: 'agent.reply.reply' })).toBeTruthy()
   expect(screen.getByRole('button', { name: 'agent.reply.fork' })).toBeTruthy()
   expect(screen.getByRole('button', { name: 'agent.reply.handOff' })).toBeTruthy()
+  expect(screen.getByText('agent.completion.duration:1m 05s')).toBeTruthy()
   expect(screen.getByText('17:30')).toBeTruthy()
 })
 
@@ -87,16 +87,12 @@ it('hands off to another installed provider', () => {
   expect(handOffChatFrom).toHaveBeenCalledWith('chat', 'a1', 'claude')
 })
 
-it('shows only copy while running and hides branch actions after a failure', () => {
-  const running = render(view({ completion: undefined }, true))
-  expect(screen.getByRole('button', { name: 'agent.reply.copy' })).toBeTruthy()
-  expect(screen.queryByRole('button', { name: 'agent.reply.reply' })).toBeNull()
-  expect(screen.queryByRole('button', { name: 'agent.reply.fork' })).toBeNull()
-  expect(screen.queryByRole('button', { name: 'agent.reply.handOff' })).toBeNull()
-  running.unmount()
+it('keeps copy and reply after a failure but hides branch actions', () => {
   render(view({ completion: 'failed' }))
   expect(screen.getByRole('button', { name: 'agent.reply.copy' })).toBeTruthy()
   expect(screen.getByRole('button', { name: 'agent.reply.reply' })).toBeTruthy()
+  // AgentTurnStatus keeps rendering the failure status and recorded duration below the actions.
+  expect(screen.queryByText('agent.completion.duration:1m 05s')).toBeNull()
   expect(screen.queryByRole('button', { name: 'agent.reply.fork' })).toBeNull()
   expect(screen.queryByRole('button', { name: 'agent.reply.handOff' })).toBeNull()
 })

@@ -35,9 +35,11 @@ vi.mock('./AgentTags', () => ({ CommandChip: () => null, SkillChip: () => null }
 vi.mock('./CopyButton', () => ({ CopyButton: ({ text, getText, className, label }: {
   text?: string; getText?: () => string; className: string; label: string
 }) =>
-  label === 'agent.copy.userTurn' || label === 'agent.copy.logs'
-    ? <button data-testid={label === 'agent.copy.userTurn' ? 'user-copy' : 'log-copy'}
-      data-copy={getText ? getText() : text} className={className} /> : null }))
+  label === 'agent.reply.copy'
+    ? <button data-testid="reply-copy" type="button" aria-label={label} className={className} />
+    : label === 'agent.copy.userTurn' || label === 'agent.copy.logs'
+      ? <button data-testid={label === 'agent.copy.userTurn' ? 'user-copy' : 'log-copy'}
+        data-copy={getText ? getText() : text} className={className} /> : null }))
 vi.mock('./FileIcon', () => ({ FileIcon: () => null }))
 vi.mock('./Icon', () => ({ Icon: () => null }))
 import { AssistantMessage, UserMessage, groupActivity, serializeAssistantMessage, serializeUserMessage, toolCommand, toolPreview } from './AgentMessage'
@@ -145,6 +147,17 @@ it('preserves the live status and spinner when streaming updates or inserts cont
   expect(status.querySelector('.agent-spinner')).toBe(spinner)
   rerender(view({ ...streamed, completion: 'completed' }, false))
   expect(status.querySelector('.agent-spinner')).toBeNull()
+})
+
+it('shows reply actions only after the turn stops running', () => {
+  const message: AgentMessage = { id: 'reply', role: 'assistant', at: 1,
+    items: [{ id: 'text', type: 'text', text: 'Working' }] }
+  const { rerender } = render(view(message, true))
+  expect(screen.queryByTestId('reply-copy')).toBeNull()
+  rerender(view({ ...message, completion: 'completed', completedAt: 1, durationMs: 65_000 }, false))
+  expect(screen.getByTestId('reply-copy')).toBeTruthy()
+  expect(screen.queryByRole('status')).toBeNull()
+  expect(screen.getByText('agent.completion.duration')).toBeTruthy()
 })
 
 it('passes the conversation workspace to text, reasoning and plan Markdown', () => {

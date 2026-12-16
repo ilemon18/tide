@@ -34,6 +34,14 @@ describe('command boundaries', () => {
     expect(buildAgentPrompt(draft)).toContain('strictly read-only')
     expect(buildAgentPrompt(draft)).toContain('.agents/skills/audit/SKILL.md')
   })
+
+  it('keeps review turns read-only', () => {
+    const draft = normalizeAgentDraft({ text: '/review these changes', mentions: [] })
+    expect(draft.command).toBe('review')
+    expect(buildAgentPrompt(draft)).toContain('<review>')
+    expect(buildAgentPrompt(draft)).toContain('Read-only mode:')
+    expect(buildAgentPrompt(draft)).toContain('Do not modify files or run commands with side effects')
+  })
 })
 
 it('keeps a permissions-only read-only query on the requested topic', () => {

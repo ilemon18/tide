@@ -697,9 +697,9 @@ placeholder={placeholderText}
               onClick={stopAndFocus}
               data-tip={t('agent.stopHint')}
               aria-label={t('agent.stopHint')}
-              className="flex h-7 w-7 shrink-0 items-center justify-center rounded-[var(--r-control)] border border-line-soft text-muted transition-colors duration-fast hover:border-line hover:bg-hover hover:text-fg"
+              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-line-soft p-1.5 text-muted transition-colors duration-fast hover:border-line hover:bg-hover hover:text-fg"
             >
-              <Icon name="stop" size={14} className="text-danger" />
+              <Icon name="stop" size={14} className="shrink-0 text-danger" />
             </button>
           ) : null}
           <button
@@ -708,9 +708,9 @@ placeholder={placeholderText}
             disabled={!canSend}
             data-tip={t('agent.composer.sendHint')}
             aria-label={sendTip}
-            className="flex h-7 w-7 shrink-0 items-center justify-center rounded-[var(--r-control)] bg-accent text-accent-fg transition-opacity duration-fast hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-35"
+            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-accent p-1.5 text-accent-fg transition-opacity duration-fast hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-35"
           >
-            <Icon name="send" size={14} />
+            <Icon name="arrow-up" size={16} className="shrink-0" />
           </button>
         </div>
       </div>

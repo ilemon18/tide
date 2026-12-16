@@ -345,10 +345,11 @@ it.each([false, true])('uses the active chat modifier+Down shortcut without Shif
   fireEvent.wheel(el, { deltaY: -100 })
   metrics.top = 200
   fireEvent.scroll(el)
-  expect(screen.getByText(mac ? '⌘↓' : 'Ctrl+↓')).toBeTruthy()
+  expect(screen.getByRole('button', { name: 'agent.jumpToLatest' }).getAttribute('data-tip'))
+    .toBe(`agent.jumpToLatest (${mac ? '⌘↓' : 'Ctrl+↓'})`)
   fireEvent.keyDown(screen.getByRole('textbox'), { key: 'ArrowDown', ctrlKey: !mac, metaKey: mac })
   expect(metrics.top).toBe(800)
-  expect(screen.queryByText('agent.jumpToLatest')).toBeNull()
+  expect(screen.queryByRole('button', { name: 'agent.jumpToLatest' })).toBeNull()
 })
 
 it.each(['inactive', 'overlay', 'composition', 'prevented', 'shift', 'alt', 'repeat', 'ime229'])(
@@ -423,7 +424,7 @@ it('keeps following after a shrink and regrowth deliver an upward layout scroll 
   expect(metrics.top).toBe(400)
   metrics.height = 1400
   fireEvent.scroll(el)
-  expect(screen.queryByText('agent.jumpToLatest')).toBeNull()
+  expect(screen.queryByRole('button', { name: 'agent.jumpToLatest' })).toBeNull()
   flushFrames()
   expect(metrics.top).toBe(1200)
 
@@ -504,11 +505,11 @@ it('pauses for scrollbar dragging, keeps the reading position during output and 
   act(() => observers.find(entry => entry.targets.includes(el))!.callback())
   flushFrames()
   expect(metrics.top).toBe(200)
-  expect(screen.getByText('agent.jumpToLatest')).toBeTruthy()
+  expect(screen.getByRole('button', { name: 'agent.jumpToLatest' })).toBeTruthy()
 
   fireEvent.keyDown(screen.getByRole('textbox'), { key: 'Enter' })
   expect(metrics.top).toBe(1200)
-  expect(screen.queryByText('agent.jumpToLatest')).toBeNull()
+  expect(screen.queryByRole('button', { name: 'agent.jumpToLatest' })).toBeNull()
 })
 
 it('opens a restored idle history at the newest message and stays pinned until the reader scrolls', () => {
@@ -520,7 +521,7 @@ it('opens a restored idle history at the newest message and stays pinned until t
   metrics.top = 0
   flushFrames()
   expect(metrics.top).toBe(800)
-  expect(screen.queryByText('agent.jumpToLatest')).toBeNull()
+  expect(screen.queryByRole('button', { name: 'agent.jumpToLatest' })).toBeNull()
 
   // Late Markdown, image or font layout still lands at the true end while nobody has scrolled.
   metrics.height = 1600
@@ -535,7 +536,7 @@ it('opens a restored idle history at the newest message and stays pinned until t
   metrics.top = 200
   fireEvent.scroll(el)
   expect(metrics.top).toBe(200)
-  expect(screen.getByText('agent.jumpToLatest')).toBeTruthy()
+  expect(screen.getByRole('button', { name: 'agent.jumpToLatest' })).toBeTruthy()
   expect(el.style.overflowAnchor).toBe('auto')
 
   // Once released, idle output growth must not pull the parked reader back.
@@ -549,7 +550,7 @@ it('opens a restored idle history at the newest message and stays pinned until t
   // Returning to the end resumes following.
   metrics.top = 1800
   fireEvent.scroll(el)
-  expect(screen.queryByText('agent.jumpToLatest')).toBeNull()
+  expect(screen.queryByRole('button', { name: 'agent.jumpToLatest' })).toBeNull()
   metrics.height = 2400
   act(() => observers.find(entry => entry.targets.includes(el))!.callback())
   flushFrames()
@@ -589,7 +590,7 @@ it('pauses when a scrollbar drag targets a child in the right gutter', () => {
   act(() => observers.find(entry => entry.targets.includes(el))!.callback())
   flushFrames()
   expect(metrics.top).toBe(400)
-  expect(screen.getByText('agent.jumpToLatest')).toBeTruthy()
+  expect(screen.getByRole('button', { name: 'agent.jumpToLatest' })).toBeTruthy()
 })
 
 it('keeps the first visible row in place when an earlier page is prepended', () => {
@@ -636,7 +637,7 @@ it('keeps following when message content is pressed', () => {
   rerender(<AgentChat chatId="chat" />)
   flushFrames()
   expect(metrics.top).toBe(1200)
-  expect(screen.queryByText('agent.jumpToLatest')).toBeNull()
+  expect(screen.queryByRole('button', { name: 'agent.jumpToLatest' })).toBeNull()
 })
 
 it.each([
@@ -667,7 +668,7 @@ it.each([
     vi.advanceTimersByTime(1000)
   })
   expect(metrics.top).toBe(1600)
-  expect(screen.queryByText('agent.jumpToLatest')).toBeNull()
+  expect(screen.queryByRole('button', { name: 'agent.jumpToLatest' })).toBeNull()
 
   // Further batches update the existing formatted text node, rather than replacing the Markdown tree.
   message.items = [{ id: 'text', type: 'text', text: text + ' output' }]
@@ -707,7 +708,7 @@ it('keeps the reading position when deferred code formatting commits after follo
   expect(el.querySelector('pre code')?.textContent).toBe('const value = 1')
   flushFrames()
   expect(metrics.top).toBe(200)
-  expect(screen.getByText('agent.jumpToLatest')).toBeTruthy()
+  expect(screen.getByRole('button', { name: 'agent.jumpToLatest' })).toBeTruthy()
 })
 
 it('keeps the completed reply at the bottom after its final layout settles', () => {
@@ -762,7 +763,7 @@ it('recovers the completed reply after an upward scroll-anchor adjustment', () =
   fireEvent.scroll(el)
   flushFrames()
   expect(metrics.top).toBe(1200)
-  expect(screen.queryByText('agent.jumpToLatest')).toBeNull()
+  expect(screen.queryByRole('button', { name: 'agent.jumpToLatest' })).toBeNull()
 })
 
 it('shows jump-to-latest when late growth outruns the settle frames', () => {
@@ -775,7 +776,7 @@ it('shows jump-to-latest when late growth outruns the settle frames', () => {
   rerender(<AgentChat chatId="chat" />)
   flushFrames()
   expect(metrics.top).toBeLessThan(metrics.height + metrics.extra - metrics.viewport)
-  expect(screen.getByText('agent.jumpToLatest')).toBeTruthy()
+  expect(screen.getByRole('button', { name: 'agent.jumpToLatest' })).toBeTruthy()
 })
 
 it('keeps the reading position when a paused turn completes', () => {
@@ -790,7 +791,7 @@ it('keeps the reading position when a paused turn completes', () => {
   rerender(<AgentChat chatId="chat" />)
   flushFrames()
   expect(metrics.top).toBe(100)
-  expect(screen.getByText('agent.jumpToLatest')).toBeTruthy()
+  expect(screen.getByRole('button', { name: 'agent.jumpToLatest' })).toBeTruthy()
 
   // Late completion layout growth must not resume following either.
   metrics.height = 1800
@@ -798,9 +799,9 @@ it('keeps the reading position when a paused turn completes', () => {
   flushFrames()
   expect(metrics.top).toBe(100)
 
-  fireEvent.click(screen.getByText('agent.jumpToLatest'))
+  fireEvent.click(screen.getByRole('button', { name: 'agent.jumpToLatest' }))
   expect(metrics.top).toBe(1600)
-  expect(screen.queryByText('agent.jumpToLatest')).toBeNull()
+  expect(screen.queryByRole('button', { name: 'agent.jumpToLatest' })).toBeNull()
 })
 
 it('pauses on upward scrolling, preserves history during output and resumes on the latest button', () => {
@@ -816,7 +817,7 @@ it('pauses on upward scrolling, preserves history during output and resumes on t
   act(() => observers.find(entry => entry.targets.includes(el))!.callback())
   flushFrames()
   expect(metrics.top).toBe(780)
-  fireEvent.click(screen.getByText('agent.jumpToLatest'))
+  fireEvent.click(screen.getByRole('button', { name: 'agent.jumpToLatest' }))
   expect(metrics.top).toBe(1300)
 })
 
@@ -825,7 +826,7 @@ it('loads the latest page before completing a jump from old history', async () =
   actions.loadPage.mockImplementationOnce(async () => { state.pages.chat = { hasLater: false }; updateOutput() })
   const { container, rerender } = render(<AgentChat chatId="chat" />)
   const { metrics } = scrollMetrics(container)
-  await act(async () => { fireEvent.click(screen.getByText('agent.jumpToLatest')) })
+  await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'agent.jumpToLatest' })) })
   expect(actions.loadPage).toHaveBeenCalledWith('chat', 'latest')
   metrics.height = 1600
   rerender(<AgentChat chatId="chat" />)
@@ -885,5 +886,5 @@ it.each(['expansion', 'touch', 'keyboard'])('pauses following for %s reading ges
   act(() => observers.find(entry => entry.targets.includes(el))!.callback())
   flushFrames()
   expect(metrics.top).toBe(top)
-  expect(screen.getByText('agent.jumpToLatest')).toBeTruthy()
+  expect(screen.getByRole('button', { name: 'agent.jumpToLatest' })).toBeTruthy()
 })

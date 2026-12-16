@@ -8,6 +8,7 @@ const { agent, git, tabs, ui } = vi.hoisted(() => ({
   agent: {
     markTurnChangesReverted: vi.fn(),
     markTurnChangesStale: vi.fn(),
+    reviewTurnChanges: vi.fn(),
     chats: { chat: { status: 'idle', messages: [{ id: 'm1' }] } } as Record<string, { status: string; messages: Array<{ id: string }> }>,
   },
   git: { busy: null as string | null, statuses: {} as Record<string, { head?: string }>, revertTurnChanges: vi.fn() },
@@ -51,6 +52,7 @@ beforeEach(() => {
   git.busy = null
   git.statuses = {}
   git.revertTurnChanges.mockResolvedValue('ok')
+  agent.reviewTurnChanges.mockResolvedValue(true)
   ui.confirm.mockResolvedValue(true)
 })
 afterEach(cleanup)
@@ -86,6 +88,22 @@ it('offers undo only on the latest reply', () => {
   expect(screen.queryByText('agent.changes.revert')).toBeNull()
   rerender(view(changes(), true))
   expect(screen.getByText('agent.changes.revert')).toBeTruthy()
+})
+
+it('puts review to the right of undo on the latest non-reverted reply', async () => {
+  const { rerender } = render(view(changes(), false))
+  expect(screen.queryByRole('button', { name: 'agent.command.review.label' })).toBeNull()
+
+  rerender(view(changes(), true))
+  const undo = screen.getByRole('button', { name: 'agent.changes.revert' })
+  const review = screen.getByRole('button', { name: 'agent.command.review.label' })
+  expect(undo.compareDocumentPosition(review) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+
+  fireEvent.click(review)
+  await vi.waitFor(() => expect(agent.reviewTurnChanges).toHaveBeenCalledWith('chat', 'm1'))
+
+  rerender(view(changes({ revertedAt: 5 })))
+  expect(screen.queryByRole('button', { name: 'agent.command.review.label' })).toBeNull()
 })
 
 it('marks the turn undone only after the confirmation dialog accepts', async () => {
@@ -174,10 +192,11 @@ it('labels binary files and renames without line counts', () => {
   expect(screen.getByText('src/old.ts → src/new.ts')).toBeTruthy()
 })
 
-it('does not offer undo for a truncated file list', () => {
+it('does not offer undo for a truncated file list but still offers review', () => {
   render(view(changes({ truncated: true })))
   expect(screen.queryByText('agent.changes.revert')).toBeNull()
   expect(screen.getByText('agent.changes.unavailable')).toBeTruthy()
+  expect(screen.getByRole('button', { name: 'agent.command.review.label' })).toBeTruthy()
 })
 
 it('renders nothing for a turn without file changes', () => {

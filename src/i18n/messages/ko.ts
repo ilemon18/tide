@@ -1182,6 +1182,7 @@ export const ko: Messages = {
   'agent.changes.showLess': '접기',
   'agent.changes.truncated': '앞의 {count}개 파일만 표시',
   'agent.changes.unavailable': '되돌릴 수 없음',
+  'agent.changes.reviewPrompt': '이번 턴에서 변경된 파일을 리뷰하고, 구체적인 문제, 회귀 위험, 누락된 테스트를 짚어낸 뒤 간단한 결론을 제시하세요.',
   'agent.queue.badge': '대기 중',
   'agent.queue.send': '끼어들기',
   'agent.queue.pending': '현재 턴을 중지하고 이 메시지를 바로 전송',
