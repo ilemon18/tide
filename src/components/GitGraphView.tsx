@@ -47,6 +47,9 @@ type GitGraphViewPage = Omit<GitGraphPage, 'layoutLanes'> & {
   layoutFiltered?: boolean
 }
 type GraphScrollAnchor = { sha: string; offset: number; center?: boolean; ready: boolean }
+type GitGraphScopeLocation =
+  | { kind: 'head'; expandScope?: boolean }
+  | { kind: 'branch'; ref: GitGraphJumpRef }
 
 function graphTextFontSize() {
   const root = typeof document === 'undefined' ? null : getComputedStyle(document.documentElement)
@@ -229,6 +232,7 @@ export function GitGraphView({ root }: { root: string }) {
   const pendingLocateSha = useRef(saved?.targetSha ?? '')
   const pendingExplicitLocateSha = useRef(saved?.explicitTarget ? saved.targetSha ?? '' : '')
   const pendingJumpRef = useRef<GitGraphJumpRef | null>(saved?.targetRef ?? null)
+  const pendingScopeLocation = useRef<GitGraphScopeLocation | null>(null)
   const pendingGraphScroll = useRef<GraphScrollAnchor | null>(saved?.targetSha
     ? { sha: saved.targetSha, offset: 0, ready: false }
     : null)
@@ -390,7 +394,28 @@ export function GitGraphView({ root }: { root: string }) {
     setSelected(sha)
     return true
   }
+  const beginScopeLocation = (location: GitGraphScopeLocation) => {
+    const explicitTarget = pendingExplicitLocateSha.current
+    if (explicitTarget) {
+      // Keep a deliberate ref jump ahead of the automatic scope-tip location.
+      // The new scope may reveal that ref or relax the minimum filters later.
+      pendingScopeLocation.current = null
+      pendingLocateSha.current = explicitTarget
+      pendingGraphScroll.current = { sha: explicitTarget, offset: 0, ready: false }
+      resolvedJumpPage.current = null
+      setSelected(explicitTarget)
+      return
+    }
+    pendingScopeLocation.current = location
+    pendingLocateSha.current = ''
+    pendingExplicitLocateSha.current = ''
+    pendingJumpRef.current = null
+    pendingGraphScroll.current = null
+    resolvedJumpPage.current = null
+    setSelected('')
+  }
   function preserveGraphPosition(waitForReload: boolean, includeWorking = true) {
+    if (pendingScopeLocation.current) return
     const pendingAnchor = pendingGraphScroll.current
     if (pendingLocateSha.current || (pendingAnchor && !pendingAnchor.ready)) {
       const target = pendingLocateSha.current || pendingAnchor?.sha || ''
@@ -448,6 +473,24 @@ export function GitGraphView({ root }: { root: string }) {
     try {
       const extending = direction !== 'replace'
       const includeLayoutSeed = direction === 'replace' || (!ascending && direction === 'prepend') || (ascending && direction === 'append')
+      const scopeLocation = direction === 'replace' ? pendingScopeLocation.current : null
+      let scopeTarget = ''
+      if (scopeLocation) {
+        if (scopeLocation.kind === 'branch') {
+          scopeTarget = branchState?.branches.find(
+            item => item.kind === scopeLocation.ref.kind && item.name === scopeLocation.ref.name,
+          )?.sha ?? ''
+        } else {
+          scopeTarget = status?.head ?? info?.head ?? ''
+        }
+        if (version !== generation.current) return
+        pendingScopeLocation.current = null
+        if (scopeTarget) {
+          pendingLocateSha.current = scopeTarget
+          pendingExplicitLocateSha.current = ''
+          pendingJumpRef.current = null
+        }
+      }
       const query = { scope, branch: scope === 'branch' ? branch : null, total: extending ? info?.total : null, remote, relatedRemotes: remoteMode === 'local', tags, remoteTags: tagMode === 'all', ascending, search: search.trim(), offset, limit,
         snapshot: extending ? info?.snapshot ?? null : null, light: lightMemory(), locate: direction === 'replace' ? pendingLocateSha.current || null : null,
         includeLocateTarget: direction === 'replace' && scope === 'all' && Boolean(pendingLocateSha.current) && pendingExplicitLocateSha.current === pendingLocateSha.current,
@@ -463,21 +506,48 @@ export function GitGraphView({ root }: { root: string }) {
         page = await api.gitGraphPage(root, id, query)
       }
       if (version !== generation.current) return
+      if (scopeLocation?.kind === 'branch') {
+        // The page reads refs and history from the same snapshot. Prefer its branch baseline
+        // over the cached branch list, then locate that tip when oldest-first paging omitted it.
+        if (page.baseline) {
+          scopeTarget = page.baseline
+          pendingLocateSha.current = scopeTarget
+        }
+        if (scopeTarget && !page.commits.some(commit => commit.sha === scopeTarget)) {
+          const branchId = `graph:${crypto.randomUUID()}`
+          queryId.current = branchId
+          const branchPage = await api.gitGraphPage(root, branchId, {
+            ...query,
+            total: null,
+            snapshot: null,
+            offset: 0,
+            locate: scopeTarget,
+            includeLayoutSeed: true,
+          })
+          if (version !== generation.current) return
+          if (branchPage.commits.some(commit => commit.sha === scopeTarget)) page = branchPage
+        }
+      }
       const explicitTarget = direction === 'replace' && pendingExplicitLocateSha.current === pendingLocateSha.current
         ? pendingExplicitLocateSha.current
         : ''
-      const jumpRef = explicitTarget ? pendingJumpRef.current ?? undefined : undefined
-      if (explicitTarget) {
-        const targetIsPresent = page.commits.some(commit => commit.sha === explicitTarget)
+      const locationTarget = scopeTarget || ''
+      const targetToLocate = explicitTarget || locationTarget
+      const jumpRef = explicitTarget
+        ? pendingJumpRef.current ?? undefined
+        : undefined
+      if (targetToLocate) {
+        const targetIsPresent = page.commits.some(commit => commit.sha === targetToLocate)
         const referenceIsAllowed = !jumpRef || gitGraphJumpReferenceAllowed(
           { scope, branch, remoteMode, tagMode, search: search.trim(), currentBranch: page.branch || info?.branch || '' },
           jumpRef,
-          explicitTarget,
+          targetToLocate,
           page.refs,
         )
         if (!targetIsPresent || !referenceIsAllowed) {
           const filters = { scope, branch, remoteMode, tagMode, search: search.trim() }
-          for (const candidate of gitGraphJumpFilterCandidates(filters, jumpRef)) {
+          const preserveScope = scopeLocation?.kind === 'branch' || Boolean(scopeLocation && !scopeLocation.expandScope)
+          for (const candidate of gitGraphJumpFilterCandidates(filters, jumpRef, preserveScope)) {
             const candidateQuery = {
               ...query,
               scope: candidate.scope,
@@ -490,19 +560,19 @@ export function GitGraphView({ root }: { root: string }) {
               search: candidate.search,
               offset: 0,
               snapshot: null,
-              locate: explicitTarget,
-              includeLocateTarget: candidate.scope === 'all',
+              locate: targetToLocate,
+              includeLocateTarget: Boolean(explicitTarget) && candidate.scope === 'all',
               includeLayoutSeed: true,
             }
             const candidateId = `graph:${crypto.randomUUID()}`
             queryId.current = candidateId
             const candidatePage = await api.gitGraphPage(root, candidateId, candidateQuery)
             if (version !== generation.current) return
-            if (!candidatePage.commits.some(commit => commit.sha === explicitTarget)) continue
+            if (!candidatePage.commits.some(commit => commit.sha === targetToLocate)) continue
             if (jumpRef && !gitGraphJumpReferenceAllowed(
               { ...candidate, currentBranch: candidatePage.branch || info?.branch || '' },
               jumpRef,
-              explicitTarget,
+              targetToLocate,
               candidatePage.refs,
             )) continue
 
@@ -510,20 +580,26 @@ export function GitGraphView({ root }: { root: string }) {
               key: JSON.stringify([historyEpoch, reload, candidateQuery]),
               page: candidatePage,
             }
-            navigation.set(root, {
-              ...stateRef.current,
-              scope: candidate.scope,
-              branch: candidate.branch,
-              remote: candidate.remoteMode !== 'none',
-              remoteMode: candidate.remoteMode,
-              tags: candidate.tagMode !== 'none',
-              tagMode: candidate.tagMode,
-              search: candidate.search,
-              selected: explicitTarget,
-              targetSha: explicitTarget,
-              targetRef: jumpRef,
-              explicitTarget: true,
-            })
+            if (explicitTarget) {
+              navigation.set(root, {
+                ...stateRef.current,
+                scope: candidate.scope,
+                branch: candidate.branch,
+                remote: candidate.remoteMode !== 'none',
+                remoteMode: candidate.remoteMode,
+                tags: candidate.tagMode !== 'none',
+                tagMode: candidate.tagMode,
+                search: candidate.search,
+                selected: explicitTarget,
+                targetSha: explicitTarget,
+                targetRef: jumpRef,
+                explicitTarget: true,
+              })
+            } else {
+              pendingLocateSha.current = targetToLocate
+              pendingExplicitLocateSha.current = ''
+              pendingJumpRef.current = null
+            }
             setScope(candidate.scope, false)
             setBranch(candidate.branch)
             setRemoteMode(candidate.remoteMode, false)
@@ -693,7 +769,7 @@ export function GitGraphView({ root }: { root: string }) {
       if (page.branch) setReturnBranch(current => current || page.branch)
     } catch (error) { if (version === generation.current && errorCode(error) !== 'git.readCancelled') setError(errorText(error)) }
     finally { if (version === generation.current) setLoading(false) }
-  }, [root, scope, branch, remote, remoteMode, tags, tagMode, ascending, search, pageSize, pages, info, suspended, hasWorking, branchState, reload, historyEpoch])
+  }, [root, scope, branch, remote, remoteMode, tags, tagMode, ascending, search, pageSize, pages, info, suspended, hasWorking, branchState, status?.head, status?.branch, reload, historyEpoch])
   const loadPreviousPage = () => {
     const first = pages[0]
     if (loading || !first || first.offset <= 0) return
@@ -718,6 +794,7 @@ export function GitGraphView({ root }: { root: string }) {
     const jump = (event: Event) => {
       const target = (event as CustomEvent<{ root: string; sha: string; ref?: GitGraphJumpRef }>).detail;
       if (target.root !== root) return;
+      pendingScopeLocation.current = null
       pendingLocateSha.current = target.sha === '*' ? '' : target.sha
       pendingExplicitLocateSha.current = target.sha === '*' ? '' : target.sha
       pendingJumpRef.current = target.sha === '*' ? null : target.ref ?? null
@@ -852,6 +929,23 @@ export function GitGraphView({ root }: { root: string }) {
     const day = gitCommitDay(commit.time), labels = graphDateLabels(commit, graphLocale, graphTimeZone)
     return day ? t(`git.graph.${day}`, { time: labels.time }) : labels.full
   }
+  const clearSearchAndLocateHead = () => {
+    beginScopeLocation({
+      kind: 'head',
+      expandScope: true,
+    })
+    setSearch('')
+  }
+  const locateSearchResult = (sha: string) => {
+    pendingScopeLocation.current = null
+    pendingLocateSha.current = sha
+    pendingExplicitLocateSha.current = ''
+    pendingJumpRef.current = null
+    pendingGraphScroll.current = { sha, offset: 0, ready: false }
+    resolvedJumpPage.current = null
+    setSelected('')
+    setSearch('')
+  }
   const locateCurrentBranch = () => {
     const sha = metadata?.head
     if (!sha) return
@@ -861,6 +955,7 @@ export function GitGraphView({ root }: { root: string }) {
   const scrollToTop = () => {
     const node = table.current
     if (!node || loading) return
+    pendingScopeLocation.current = null
     pendingGraphScroll.current = null
     pendingLocateSha.current = ''
     pendingExplicitLocateSha.current = ''
@@ -977,17 +1072,53 @@ export function GitGraphView({ root }: { root: string }) {
     </div>
     <div className="flex min-h-10 shrink-0 items-center gap-2 overflow-x-auto border-b border-line-soft bg-panel px-2 py-1" style={{ containerType: 'inline-size' }}>
       <div className="relative min-w-[120px] max-w-[280px] flex-[0_1_clamp(120px,22cqi,280px)]">
-        <input ref={searchInput} value={search} onChange={event => { preserveGraphPosition(true, !event.target.value.trim()); setSearch(event.target.value) }} placeholder={t('git.graph.search')} aria-label={t('git.graph.search')} data-tip={search || t('git.graph.search')} title={search || t('git.graph.search')} autoComplete="off" autoCorrect="off" autoCapitalize="none" spellCheck={false} className={`${control} pr-7`} />
-        {search ? <button type="button" aria-label={t('git.graph.clearSearch')} data-tip={t('git.graph.clearSearch')} className="absolute right-1 top-1/2 flex h-5 w-5 -translate-y-1/2 items-center justify-center rounded text-muted hover:bg-hover hover:text-fg" onMouseDown={event => event.preventDefault()} onClick={() => { preserveGraphPosition(true); setSearch(''); searchInput.current?.focus() }}><Icon name="close" size={12} /></button> : null}
+        <input ref={searchInput} value={search} onChange={event => {
+          const value = event.target.value
+          if (search && !value) {
+            clearSearchAndLocateHead()
+            return
+          }
+          pendingScopeLocation.current = null
+          preserveGraphPosition(true, !value.trim())
+          setSearch(value)
+        }} placeholder={t('git.graph.search')} aria-label={t('git.graph.search')} data-tip={search || t('git.graph.search')} title={search || t('git.graph.search')} autoComplete="off" autoCorrect="off" autoCapitalize="none" spellCheck={false} className={`${control} pr-7`} />
+        {search ? <button type="button" aria-label={t('git.graph.clearSearch')} data-tip={t('git.graph.clearSearch')} className="absolute right-1 top-1/2 flex h-5 w-5 -translate-y-1/2 items-center justify-center rounded text-muted hover:bg-hover hover:text-fg" onMouseDown={event => event.preventDefault()} onClick={() => { clearSearchAndLocateHead(); searchInput.current?.focus() }}><Icon name="close" size={12} /></button> : null}
       </div>
       <button type="button" className={iconButton} aria-label={t('git.graph.locateBranch')} data-tip={t('git.graph.locateBranch')} disabled={!metadata?.head} onClick={locateCurrentBranch}><Icon name="locate" size={15} /></button>
       <button type="button" className={iconButton} aria-label={t('git.graph.backToTop')} data-tip={t('git.graph.backToTop')} disabled={loading} onClick={scrollToTop}><Icon name="arrow-up" size={15} /></button>
       <div className="ml-auto flex shrink-0 items-center gap-1.5">
         <Picker label={t('git.graph.graph')} hideLabel className={`${dropdown} w-[clamp(120px,16cqi,190px)] !min-w-[120px] !max-w-[190px]`} tip={graphScopeTip} value={graphScopeValue}
           onPick={value => {
-            preserveGraphPosition(true)
-            if (value.startsWith('branch:')) { setBranch(value.slice(7)); setScope('branch', false) }
-            else { setBranch(''); setScope(value === 'related' ? 'all' : value as typeof scope, false); if (value === 'related' || value === 'all') setRemoteMode(value === 'related' ? 'local' : 'all', false) }
+            let nextScope: ViewState['scope'] = scope
+            let nextBranch = branch
+            let nextRemoteMode = remoteMode
+            let location: GitGraphScopeLocation
+            if (value.startsWith('branch:')) {
+              nextBranch = value.slice(7)
+              nextScope = 'branch'
+              const isRemote = nextBranch.startsWith('refs/remotes/')
+              location = {
+                kind: 'branch',
+                ref: {
+                  name: isRemote ? nextBranch.slice('refs/remotes/'.length) : nextBranch,
+                  kind: isRemote ? 'remote' : 'local',
+                },
+              }
+            } else {
+              nextBranch = ''
+              nextScope = value === 'related' ? 'all' : value as ViewState['scope']
+              if (value === 'related' || value === 'all') nextRemoteMode = value === 'related' ? 'local' : 'all'
+              location = {
+                kind: 'head',
+                expandScope: true,
+              }
+            }
+            const sameScopeQuery = scope === nextScope && branch === nextBranch && remoteMode === nextRemoteMode
+            beginScopeLocation(location)
+            setBranch(nextBranch)
+            setScope(nextScope, false)
+            if (remoteMode !== nextRemoteMode) setRemoteMode(nextRemoteMode, false)
+            if (sameScopeQuery) setReload(revision => revision + 1)
           }} options={graphBranchOptions} />
         <RefVisibilityCheckbox label={t('git.graph.remote')} value={remoteMode} onChange={setRemoteMode} />
         <RefVisibilityCheckbox label={t('git.graph.tags')} value={tagMode} onChange={setTagMode} />
@@ -1020,7 +1151,7 @@ export function GitGraphView({ root }: { root: string }) {
               const { visible: visibleRefs, hiddenBranches, hiddenTags } = graphRefLayout(displayedRefs)
               return <div key={row.commit.sha} role="row" aria-selected={selected === row.commit.sha} tabIndex={0}
                 className={`grid h-7 cursor-pointer items-center text-xs ${selected === row.commit.sha ? 'bg-row-selected text-fg' : 'text-fg/90 hover:bg-hover'} ${row.commit.sha === metadata?.head ? 'font-semibold' : ''}`} style={{ gridTemplateColumns: columns }}
-                onClick={() => setSelected(row.commit.sha)} onDoubleClick={() => openAction(row.commit, 'checkout')}
+                onClick={() => setSelected(row.commit.sha)} onDoubleClick={() => search.trim() ? locateSearchResult(row.commit.sha) : openAction(row.commit, 'checkout')}
                 onKeyDown={event => { if (event.key === 'Enter') setSelected(row.commit.sha) }}
                 onContextMenu={event => { event.preventDefault(); setSelected(row.commit.sha); setMenu({ x: event.clientX, y: event.clientY, commit: row.commit }) }}>
                 <GraphCell />

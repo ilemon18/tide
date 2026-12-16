@@ -2,12 +2,15 @@
 import React from 'react'
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-const { api, confirm, mutate } = vi.hoisted(() => ({ api: { gitRepositoryRefs: vi.fn(), gitCancelRead: vi.fn(), gitPushSelection: vi.fn(), gitDeleteSelection: vi.fn() }, confirm: vi.fn(), mutate: vi.fn() }))
+const { api, confirm, mutate, openGraph, jump } = vi.hoisted(() => ({ api: { gitRepositoryRefs: vi.fn(), gitCancelRead: vi.fn(), gitPushSelection: vi.fn(), gitDeleteSelection: vi.fn(), gitCheckout: vi.fn() }, confirm: vi.fn(), mutate: vi.fn(), openGraph: vi.fn(), jump: vi.fn() }))
 vi.mock('../lib/ipc', () => ({ api, errorCode: () => '', errorText: String }))
 vi.mock('../i18n', () => ({ useT: () => (key: string, vars?: { branch?: string }) => vars?.branch ? `${key}:${vars.branch}` : key }))
 vi.mock('../store/git', () => ({ useGit: (select: (state: unknown) => unknown) => select({ busy: null }), branchMutation: mutate }))
+vi.mock('../store/tabs', () => ({ useTabs: { getState: () => ({ openGitGraph: openGraph }) } }))
 vi.mock('../store/ui', () => ({ useUi: { getState: () => ({ confirm, confirmReq: null, toast: vi.fn(), showGitFailure: vi.fn() }) } }))
+vi.mock('../lib/gitGraphState', () => ({ jumpToGitCommit: jump }))
 import { GitRepositoryDialog } from './GitRepositoryDialog'
+import { jumpToGitCommit } from '../lib/gitGraphState'
 const sha = 'a'.repeat(40)
 const snapshot = {
   head: sha,
@@ -23,7 +26,7 @@ const snapshot = {
 beforeEach(() => {
   vi.clearAllMocks(); vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} })
   api.gitRepositoryRefs.mockResolvedValue(snapshot)
-  api.gitCancelRead.mockResolvedValue(undefined); confirm.mockResolvedValue(true)
+  api.gitCancelRead.mockResolvedValue(undefined); api.gitCheckout.mockResolvedValue(''); confirm.mockResolvedValue(true)
   api.gitPushSelection.mockResolvedValue({ output: '', trackingError: null }); api.gitDeleteSelection.mockResolvedValue({ completed: ['local:feature'], error: null })
   mutate.mockImplementation(async (_root, _action, run) => { await run(); return true })
 })
@@ -146,4 +149,54 @@ it('shows ahead and behind counts beside local branches in the branch list', asy
   fireEvent.click(await screen.findByRole('button', { name: 'git.repo.deleteBranches' }))
   expect(await screen.findByText('↑2')).toBeTruthy()
   expect(screen.getByText('↓1')).toBeTruthy()
+})
+
+it('locates branch refs on a single click and checks out a remote ref on double click', async () => {
+  const onClose = vi.fn(), onChanged = vi.fn()
+  render(<GitRepositoryDialog root="/repo" mode="branches" onClose={onClose} onChanged={onChanged} />)
+  fireEvent.click(await screen.findByRole('button', { name: 'git.repo.deleteBranches' }))
+
+  const local = await screen.findByRole('group', { name: 'git.graph.viewCommit: feature' })
+  fireEvent.click(local)
+  await act(async () => { await new Promise(resolve => setTimeout(resolve, 240)) })
+  expect(jumpToGitCommit).toHaveBeenCalledWith('/repo', sha, { ref: { name: 'feature', kind: 'local' } })
+  expect(openGraph).toHaveBeenCalledWith('/repo')
+  expect(onClose).not.toHaveBeenCalled()
+  expect(api.gitCheckout).not.toHaveBeenCalled()
+
+  jump.mockClear()
+  const remote = screen.getByRole('group', { name: 'git.graph.viewCommit: origin/main' })
+  fireEvent.click(remote)
+  fireEvent.click(remote)
+  fireEvent.doubleClick(remote)
+  await waitFor(() => expect(api.gitCheckout).toHaveBeenCalledWith('/repo', 'origin/main', 'remote'))
+  expect(jumpToGitCommit).not.toHaveBeenCalled()
+  expect(confirm).toHaveBeenCalledWith({ title: 'git.checkoutBranch', message: 'origin/main' })
+  expect(onChanged).toHaveBeenCalledOnce()
+  expect(onClose).toHaveBeenCalledOnce()
+})
+
+it('supports keyboard checkout and branch location in the branch dialog', async () => {
+  render(<GitRepositoryDialog root="/repo" mode="branches" onClose={vi.fn()} onChanged={vi.fn()} />)
+  fireEvent.click(await screen.findByRole('button', { name: 'git.repo.deleteBranches' }))
+  const branch = await screen.findByRole('group', { name: 'git.graph.viewCommit: feature' })
+
+  fireEvent.keyDown(branch, { key: 'ArrowRight' })
+  expect(jumpToGitCommit).toHaveBeenCalledWith('/repo', sha, { ref: { name: 'feature', kind: 'local' } })
+  fireEvent.keyDown(branch, { key: 'Enter' })
+  await waitFor(() => expect(api.gitCheckout).toHaveBeenCalledWith('/repo', 'feature', 'local'))
+})
+
+it('selects a branch with search-box arrows and locates it with ArrowRight', async () => {
+  render(<GitRepositoryDialog root="/repo" mode="branches" onClose={vi.fn()} onChanged={vi.fn()} />)
+  fireEvent.click(await screen.findByRole('button', { name: 'git.repo.deleteBranches' }))
+  const search = screen.getByRole('textbox', { name: 'branch.searchPlaceholder' })
+
+  fireEvent.keyDown(search, { key: 'ArrowDown' })
+  expect(screen.getByRole('group', { name: 'git.graph.viewCommit: feature' }).getAttribute('data-active')).toBe('true')
+  fireEvent.keyDown(search, { key: 'ArrowRight' })
+  expect(jumpToGitCommit).toHaveBeenCalledWith('/repo', sha, { ref: { name: 'feature', kind: 'local' } })
+
+  fireEvent.keyDown(search, { key: 'Enter' })
+  await waitFor(() => expect(api.gitCheckout).toHaveBeenCalledWith('/repo', 'feature', 'local'))
 })

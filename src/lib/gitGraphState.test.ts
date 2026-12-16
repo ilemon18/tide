@@ -48,6 +48,13 @@ it('relaxes only the hidden reference kind before widening the commit scope', ()
   )).toEqual([{ scope: 'all', branch: '', remoteMode: 'all', tagMode: 'all', search: '' }])
 })
 
+it('keeps branch-scope jumps inside the chosen scope while clearing search', () => {
+  const filters = { scope: 'branch' as const, branch: 'refs/remotes/origin/main', remoteMode: 'none' as const, tagMode: 'local' as const, search: 'needle' }
+  expect(gitGraphJumpFilterCandidates(filters, { name: 'origin/main', kind: 'remote' }, true)).toEqual([
+    { ...filters, search: '' },
+  ])
+})
+
 it('orders the current branch, local branches, remote HEAD, remote branches and tags', () => {
   const refs = [
     { name: 'release', sha: 'a', kind: 'tag' as const },

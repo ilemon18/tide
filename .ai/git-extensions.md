@@ -53,7 +53,9 @@ editor. The project opens its most recently used ordinary file; diff and compari
 
 `GitGraphView` is lazy, project-deduplicated and has no EditorState or preload. Search accepts literal text
 (no spelling, autocorrect or capitalization changes) and covers message, SHA, tag, author and email;
-reference navigation uses a separate locate query and never writes a SHA into search. Remote and tag filters
+reference navigation uses a separate locate query and never writes a SHA into search. Search history is not
+part of Tide: clearing a query locates HEAD, and double-clicking a filtered result clears the query and locates
+that commit. Remote and tag filters
 default to all and use none/local/all states. Related remotes include upstream refs of local branches; the
 branch picker includes local branches and their upstream refs. Remote tags use Tide's local cache. Filters
 persist globally; selected branch stays project-local. Hiding tags keeps tag search. Explicit commit, branch
@@ -68,9 +70,13 @@ Git Graph and closes the picker.
 
 The filter bar follows GitGT: search is bounded to 120–280px, scope to 120–190px, and hovering search reveals
 its full query or placeholder. Locate sits before Back to Top; scope and Remote/Tags stay grouped at the right.
-Branch and tag jumps open Git Graph, locate the referenced commit and enable the needed ref visibility without
-putting its SHA in search. An existing query is retained when the commit and reference are visible; a hidden
-reference expands only its required visibility mode, and an out-of-scope target widens the revision scope.
+Choosing a local or upstream branch in the graph scope picker locates that branch tip; switching to Current,
+All or Related locates HEAD. The branch dialog also uses single-click to
+locate and double-click to check out; its keyboard selection supports Up/Down, Enter to check out and Right to
+locate. Tide's status-bar branch picker remains click-to-checkout with a separate graph action. Branch and tag
+jumps open Git Graph, locate the referenced commit and enable the needed ref visibility without putting its SHA
+in search. An existing query is retained when the commit and reference are visible; a hidden reference expands
+only its required visibility mode, and an out-of-scope target widens the revision scope.
 
 Scroll only rerenders when the virtual range changes; cached badge layouts and priority buckets avoid repeat
 work. History loads pages in both directions and compensates the scroll position when prepending a page;
@@ -89,8 +95,9 @@ list and graph. Detached HEAD gets a `HEAD` badge, and tags keep neutral colors.
 author identity are highlighted. Single-click locates a commit; double-click confirms checkout. Ref visibility
 changes and date-order changes preserve the selected SHA with its viewport offset; when no commit is selected,
 the first visible row anchors the reload; a selected commit takes priority over the working-tree row. An
-offscreen selection is centered. Pending explicit jumps stay ahead of viewport anchors through rapid filter or
-sort changes. A fresh oldest-first view locates the active HEAD (or selected branch baseline) instead of opening
+offscreen selection is centered. Pending explicit jumps stay ahead of automatic scope locations and viewport
+anchors through rapid scope, filter or sort changes. Current-scope HEAD lookup supports detached HEAD without
+widening the revision scope. A fresh oldest-first view locates the active HEAD (or selected branch baseline) instead of opening
 at the oldest page. Changes to HEAD, current branch or its upstream counts reload and land on the refreshed
 HEAD; worktree-only changes do not move history. If a manual filter excludes its carried SHA, oldest-first
 history locates the current HEAD or selected branch tip inside that scope. Manual anchors never widen the

@@ -71,13 +71,11 @@ edits.
   updates a non-current branch ref without switching. Branch payloads carry full object ids; display code
   abbreviates them, so graph navigation and history actions never submit a short SHA. Both branch sources
   include ahead/behind counts for their list and graph indicators.
-- The branch popover accepts search text verbatim (spellcheck, autocorrection and autocapitalization disabled),
-  settles debounced input (120ms; IME composition never filters, navigates or closes; clearing and an
-  exact-name Enter settle at once), memoizes rows so hover and arrow keys repaint only the highlight, and
-  forces at most one load when opening a stale list. Clicking a branch or pressing Enter checks it out and
-  closes the popover; remote picks confirm first, and picking the current branch only closes. A hover/focus
-  action at the row's right edge locates that branch's commit in Git Graph and closes the popover; row clicks
-  never navigate the graph themselves.
+- The branch popover keeps literal search (no spelling, autocorrect or capitalization), settles after 120ms,
+  and ignores IME composition until committed; clear/exact-name Enter settle immediately. Memoized rows limit
+  hover/arrow repaint to the highlight; stale lists load once. Click/Enter checks out and closes (remote
+  confirms; current only closes). The row-edge hover/focus action locates in Git Graph and closes; row clicks
+  never navigate there.
 - Git rows single-click into a diff; double/context-click opens the file menu with lazy metadata. The
   source-control list hides the native gutter and paints an overlay thumb only while scrolling, then fades
   after idle; revealing or hiding it never changes row width.

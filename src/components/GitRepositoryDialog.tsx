@@ -2,11 +2,13 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { api, errorCode, type GitRepositoryRef, type GitRepositoryRefs } from '../lib/ipc'
 import { useT } from '../i18n'
 import { branchMutation, useGit } from '../store/git'
+import { useTabs } from '../store/tabs'
 import { useUi } from '../store/ui'
 import { reportGitError } from '../lib/gitErrors'
 import { copyText } from '../lib/clipboard'
 import { ContextMenu } from './ContextMenu'
 import { GitTrackingBadges } from './GitTrackingBadges'
+import { jumpToGitCommit } from '../lib/gitGraphState'
 import { Checkbox } from './Checkbox'
 import { Picker } from './Picker'
 import { Icon } from './Icon'
@@ -41,7 +43,9 @@ export function GitRepositoryDialog({ root, mode, onClose, onChanged }: { root: 
   const [drafts, setDrafts] = useState<Record<string, Draft>>({}), [selected, setSelected] = useState<Set<string>>(new Set()), [tags, setTags] = useState(false), [force, setForce] = useState(false)
   const [search, setSearch] = useState(''), [viewport, setViewport] = useState({ top: 0, height: 240 })
   const [menu, setMenu] = useState<{ x: number; y: number; branch: GitRepositoryRef } | null>(null)
+  const [activeBranch, setActiveBranch] = useState('')
   const request = useRef(''), list = useRef<HTMLDivElement>(null), remoteRef = useRef(''), touched = useRef(new Set<string>())
+  const locateClickTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const title = t(mode === 'push' ? 'git.push' : 'git.graph.branchLabel'), locked = running || busy
   const load = useCallback(async () => {
     if (request.current) void api.gitCancelRead(request.current).catch(() => {})
@@ -64,8 +68,75 @@ export function GitRepositoryDialog({ root, mode, onClose, onChanged }: { root: 
   useEffect(() => { const node = list.current; if (!node) return; const observer = new ResizeObserver(() => setViewport(current => ({ ...current, height: node.clientHeight }))); observer.observe(node); return () => observer.disconnect() }, [mode, tab, loading])
   useEffect(() => { if (list.current) list.current.scrollTop = 0; setViewport(current => ({ ...current, top: 0 })) }, [search, tab])
   useEffect(() => { const key = (event: KeyboardEvent) => { if (event.key === 'Escape' && !locked && !useUi.getState().confirmReq && !document.querySelector('[data-context-menu]')) { event.preventDefault(); event.stopImmediatePropagation(); onClose() } }; window.addEventListener('keydown', key, true); return () => window.removeEventListener('keydown', key, true) }, [locked, onClose])
+  useEffect(() => () => { if (locateClickTimer.current) clearTimeout(locateClickTimer.current) }, [])
   const refs = useMemo(() => (snapshot?.refs ?? []).filter(ref => (mode !== 'push' || ref.kind === 'local') && ref.name.toLowerCase().includes(search.toLowerCase())), [snapshot, mode, search])
+  useEffect(() => {
+    setActiveBranch(current => {
+      if (refs.some(ref => id(ref) === current)) return current
+      const preferred = refs.find(ref => ref.kind === 'local' && ref.name === snapshot?.current) ?? refs[0]
+      return preferred ? id(preferred) : ''
+    })
+  }, [refs, snapshot?.current])
+  const highlightBranch = (index: number) => {
+    const ref = refs[index]
+    if (!ref || mode !== 'branches' || tab !== 'delete') return
+    setActiveBranch(id(ref))
+    const node = list.current
+    if (!node) return
+    const top = index * 28
+    if (top < node.scrollTop) node.scrollTop = top
+    else if (top + 28 > node.scrollTop + node.clientHeight)
+      node.scrollTop = Math.max(0, top + 28 - node.clientHeight)
+    setViewport(current => ({ ...current, top: node.scrollTop }))
+  }
+  const onSearchKeyDown = (event: React.KeyboardEvent<HTMLInputElement>) => {
+    if (mode !== 'branches' || tab !== 'delete' || !refs.length) return
+    const current = refs.findIndex(ref => id(ref) === activeBranch)
+    if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+      event.preventDefault()
+      highlightBranch(Math.max(0, Math.min(refs.length - 1, current + (event.key === 'ArrowDown' ? 1 : -1))))
+    } else if (event.key === 'Home' || event.key === 'End') {
+      event.preventDefault()
+      highlightBranch(event.key === 'Home' ? 0 : refs.length - 1)
+    } else if (event.key === 'Enter') {
+      event.preventDefault()
+      const ref = refs[current]
+      if (ref) void switchBranch(ref)
+    } else if (event.key === 'ArrowRight') {
+      event.preventDefault()
+      const ref = refs[current]
+      if (ref) void locateBranch(ref)
+    }
+  }
   const eligible = (ref: GitRepositoryRef) => !(ref.kind === 'local' && ref.name === snapshot?.current)
+  const locateBranch = (ref: GitRepositoryRef) => {
+    if (locked || mode !== 'branches' || tab !== 'delete') return false
+    if (!ref.sha) return false
+    jumpToGitCommit(root, ref.sha, { ref: { name: ref.name, kind: ref.kind } })
+    useTabs.getState().openGitGraph(root)
+    return true
+  }
+  const switchBranch = async (ref: GitRepositoryRef) => {
+    if (locateClickTimer.current) clearTimeout(locateClickTimer.current)
+    locateClickTimer.current = null
+    if (locked || mode !== 'branches' || tab !== 'delete') return
+    if (ref.kind === 'local' && ref.name === snapshot?.current) {
+      if (locateBranch(ref)) onClose()
+      return
+    }
+    if (
+      ref.kind === 'remote' &&
+      !(await useUi.getState().confirm({ title: t('git.checkoutBranch'), message: ref.name }))
+    )
+      return
+    setRunning(true)
+    const ok = await branchMutation(root, 'checkout', () => api.gitCheckout(root, ref.name, ref.kind), true)
+    setRunning(false)
+    if (ok) {
+      onChanged()
+      onClose()
+    }
+  }
   const all = refs.length > 0 && refs.every(ref => mode === 'push' ? drafts[ref.name]?.selected : !eligible(ref) || selected.has(id(ref)))
   const update = (ref: GitRepositoryRef, change: Partial<Draft>) => {
     if ('remote' in change || 'track' in change) touched.current.add(ref.name)
@@ -128,10 +199,64 @@ export function GitRepositoryDialog({ root, mode, onClose, onChanged }: { root: 
       </div> : <div className="flex min-h-0 flex-1 flex-col gap-3 p-4">
         {mode === 'push' ? <div className="flex shrink-0 items-center gap-2"><Picker label={t('git.repo.pushTo')} value={remote} onPick={changeRemote} disabled={locked} options={(snapshot?.remotes ?? []).map(item => ({ id: item.name, label: item.name }))} /><span className="min-w-0 flex-1 truncate text-xs text-muted" title={url}>{url}</span></div> : null}
         {mode === 'push' && !snapshot?.remotes.length ? <p className="text-xs text-muted">{t('error.git.noRemote')}</p> : null}
-        <input className={settingsInput} value={search} aria-label={t('branch.searchPlaceholder')} placeholder={t('branch.searchPlaceholder')} disabled={locked} onChange={event => setSearch(event.target.value)} autoComplete="off" autoCorrect="off" autoCapitalize="none" spellCheck={false} />
+        <input className={settingsInput} value={search} aria-label={t('branch.searchPlaceholder')} placeholder={t('branch.searchPlaceholder')} disabled={locked} onChange={event => setSearch(event.target.value)} onKeyDown={onSearchKeyDown} autoComplete="off" autoCorrect="off" autoCapitalize="none" spellCheck={false} />
         <div className="relative flex min-h-0 flex-1 flex-col overflow-hidden rounded border border-line" aria-busy={mode === 'push' && running}>
           <div className={`grid h-8 shrink-0 items-center gap-2 border-b border-line bg-panel-alt px-2 text-xs font-semibold text-muted ${mode === 'push' ? 'grid-cols-[22px_minmax(0,1fr)_minmax(0,1fr)_48px]' : 'grid-cols-[22px_minmax(0,1fr)_80px]'}`}><Checkbox label={t('git.repo.selectAll')} checked={all} disabled={locked || !refs.length} onChange={checked => mode === 'push' ? setDrafts(current => { const next = { ...current }; for (const ref of refs) next[ref.name] = { ...next[ref.name], selected: checked }; return next }) : setSelected(current => { const next = new Set(current); for (const ref of refs.filter(eligible)) { if (checked) next.add(id(ref)); else next.delete(id(ref)) }; return next })} /><span>{t(mode === 'push' ? 'git.repo.localBranch' : 'git.graph.branchName')}</span><span>{t(mode === 'push' ? 'git.repo.remoteBranch' : 'git.repo.type')}</span>{mode === 'push' ? <span>{t('git.repo.track')}</span> : null}</div>
-          <div ref={list} className="min-h-0 flex-1 overflow-auto" onScroll={event => { const top = event.currentTarget.scrollTop; setViewport(current => ({ ...current, top })) }}><div className="relative" style={{ height: refs.length * 28 }}><div className="absolute inset-x-0" style={{ top: start * 28 }}>{refs.slice(start, end).map(ref => <div key={id(ref)} onContextMenu={event => { event.preventDefault(); setMenu({ x: event.clientX, y: event.clientY, branch: ref }) }} className={`grid h-7 items-center gap-2 px-2 text-xs hover:bg-hover ${mode === 'push' ? 'grid-cols-[22px_minmax(0,1fr)_minmax(0,1fr)_48px]' : 'grid-cols-[22px_minmax(0,1fr)_80px]'}`}>
+          <div ref={list} className="min-h-0 flex-1 overflow-auto" onScroll={event => { const top = event.currentTarget.scrollTop; setViewport(current => ({ ...current, top })) }}><div className="relative" style={{ height: refs.length * 28 }}><div className="absolute inset-x-0" style={{ top: start * 28 }}>{refs.slice(start, end).map(ref => <div
+            key={id(ref)}
+            data-branch-ref={id(ref)}
+            data-active={mode === 'branches' && tab === 'delete' && id(ref) === activeBranch}
+            role={mode === 'branches' && tab === 'delete' ? 'group' : undefined}
+            aria-label={mode === 'branches' && tab === 'delete' ? `${t('git.graph.viewCommit')}: ${ref.name}` : undefined}
+            tabIndex={mode === 'branches' && tab === 'delete' ? 0 : undefined}
+            onFocus={() => { if (mode === 'branches' && tab === 'delete') setActiveBranch(id(ref)) }}
+            onClick={event => {
+              if (mode === 'branches' && tab === 'delete' && !(event.target as Element).closest('button,input')) {
+                setActiveBranch(id(ref))
+                if (locateClickTimer.current) clearTimeout(locateClickTimer.current)
+                locateClickTimer.current = setTimeout(() => {
+                  locateClickTimer.current = null
+                  void locateBranch(ref)
+                }, 220)
+              }
+            }}
+            onDoubleClick={event => {
+              if (mode === 'branches' && tab === 'delete' && !(event.target as Element).closest('button,input')) {
+                if (locateClickTimer.current) clearTimeout(locateClickTimer.current)
+                locateClickTimer.current = null
+                void switchBranch(ref)
+              }
+            }}
+            onKeyDown={event => {
+              if (mode !== 'branches' || tab !== 'delete' || event.target !== event.currentTarget) return
+              if (event.key === 'Enter') {
+                event.preventDefault()
+                void switchBranch(ref)
+              } else if (event.key === 'ArrowRight') {
+                event.preventDefault()
+                void locateBranch(ref)
+              } else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+                event.preventDefault()
+                const current = refs.findIndex(item => id(item) === id(ref))
+                const nextIndex = Math.max(0, Math.min(refs.length - 1, current + (event.key === 'ArrowDown' ? 1 : -1)))
+                const next = refs[nextIndex]
+                if (!next) return
+                highlightBranch(nextIndex)
+                window.requestAnimationFrame(() => {
+                  const row = Array.from(list.current?.querySelectorAll<HTMLElement>('[data-branch-ref]') ?? [])
+                    .find(item => item.dataset.branchRef === id(next))
+                  row?.focus()
+                })
+              }
+            }}
+            onContextMenu={event => {
+              event.preventDefault()
+              if (locateClickTimer.current) clearTimeout(locateClickTimer.current)
+              locateClickTimer.current = null
+              setMenu({ x: event.clientX, y: event.clientY, branch: ref })
+            }}
+            className={`grid h-7 items-center gap-2 px-2 text-xs hover:bg-hover ${mode === 'branches' && tab === 'delete' && id(ref) === activeBranch ? 'bg-active' : ''} ${mode === 'push' ? 'grid-cols-[22px_minmax(0,1fr)_minmax(0,1fr)_48px]' : 'grid-cols-[22px_minmax(0,1fr)_80px]'}`}
+          >
             <Checkbox label={ref.name} checked={mode === 'push' ? drafts[ref.name]?.selected ?? false : selected.has(id(ref))} disabled={locked || mode === 'branches' && !eligible(ref)} onChange={checked => mode === 'push' ? update(ref, { selected: checked }) : setSelected(current => { const next = new Set(current); if (checked) next.add(id(ref)); else next.delete(id(ref)); return next })} />
             <span className="flex min-w-0 items-center gap-1"><span className="min-w-0 truncate" title={ref.name}>{ref.name}</span>{mode === 'branches' ? <GitTrackingBadges ahead={ref.ahead} behind={ref.behind} /> : null}</span>{mode === 'push' ? <><input className={settingsInput.replace('h-8', 'h-6').replace('text-sm', 'text-xs')} value={drafts[ref.name]?.remote ?? ref.name} aria-label={t('git.repo.destination', { branch: ref.name })} disabled={locked} onChange={event => update(ref, { remote: event.target.value })} /><Checkbox label={t('git.repo.trackBranch', { branch: ref.name })} checked={drafts[ref.name]?.track ?? false} disabled={locked} onChange={checked => update(ref, { track: checked })} /></> : <span className="text-muted">{t(ref.kind === 'local' ? 'branch.local' : 'branch.remote')}</span>}
           </div>)}</div></div></div>

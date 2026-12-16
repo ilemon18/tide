@@ -17,7 +17,11 @@ export type GitGraphJumpFilters = {
 }
 
 /** Candidate filters relax one constraint at a time so explicit jumps keep the user's view when possible. */
-export function gitGraphJumpFilterCandidates(current: GitGraphJumpFilters, ref?: GitGraphJumpRef) {
+export function gitGraphJumpFilterCandidates(
+  current: GitGraphJumpFilters,
+  ref?: GitGraphJumpRef,
+  preserveScope = false,
+) {
   const candidates: GitGraphJumpFilters[] = []
   const seen = new Set([JSON.stringify(current)])
   const add = (value: GitGraphJumpFilters) => {
@@ -29,6 +33,7 @@ export function gitGraphJumpFilterCandidates(current: GitGraphJumpFilters, ref?:
   }
   const clearSearch = { ...current, search: '' }
   add(clearSearch)
+  if (preserveScope) return candidates
   let next = clearSearch
   const relax = (patch: Partial<GitGraphJumpFilters>) => {
     next = { ...next, ...patch }
