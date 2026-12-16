@@ -45,7 +45,6 @@ export function GitRepositoryDialog({ root, mode, onClose, onChanged }: { root: 
   const [menu, setMenu] = useState<{ x: number; y: number; branch: GitRepositoryRef } | null>(null)
   const [activeBranch, setActiveBranch] = useState('')
   const request = useRef(''), list = useRef<HTMLDivElement>(null), remoteRef = useRef(''), touched = useRef(new Set<string>())
-  const locateClickTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const title = t(mode === 'push' ? 'git.push' : 'git.graph.branchLabel'), locked = running || busy
   const load = useCallback(async () => {
     if (request.current) void api.gitCancelRead(request.current).catch(() => {})
@@ -68,7 +67,6 @@ export function GitRepositoryDialog({ root, mode, onClose, onChanged }: { root: 
   useEffect(() => { const node = list.current; if (!node) return; const observer = new ResizeObserver(() => setViewport(current => ({ ...current, height: node.clientHeight }))); observer.observe(node); return () => observer.disconnect() }, [mode, tab, loading])
   useEffect(() => { if (list.current) list.current.scrollTop = 0; setViewport(current => ({ ...current, top: 0 })) }, [search, tab])
   useEffect(() => { const key = (event: KeyboardEvent) => { if (event.key === 'Escape' && !locked && !useUi.getState().confirmReq && !document.querySelector('[data-context-menu]')) { event.preventDefault(); event.stopImmediatePropagation(); onClose() } }; window.addEventListener('keydown', key, true); return () => window.removeEventListener('keydown', key, true) }, [locked, onClose])
-  useEffect(() => () => { if (locateClickTimer.current) clearTimeout(locateClickTimer.current) }, [])
   const refs = useMemo(() => (snapshot?.refs ?? []).filter(ref => (mode !== 'push' || ref.kind === 'local') && ref.name.toLowerCase().includes(search.toLowerCase())), [snapshot, mode, search])
   useEffect(() => {
     setActiveBranch(current => {
@@ -117,18 +115,11 @@ export function GitRepositoryDialog({ root, mode, onClose, onChanged }: { root: 
     return true
   }
   const switchBranch = async (ref: GitRepositoryRef) => {
-    if (locateClickTimer.current) clearTimeout(locateClickTimer.current)
-    locateClickTimer.current = null
     if (locked || mode !== 'branches' || tab !== 'delete') return
     if (ref.kind === 'local' && ref.name === snapshot?.current) {
-      if (locateBranch(ref)) onClose()
+      onClose()
       return
     }
-    if (
-      ref.kind === 'remote' &&
-      !(await useUi.getState().confirm({ title: t('git.checkoutBranch'), message: ref.name }))
-    )
-      return
     setRunning(true)
     const ok = await branchMutation(root, 'checkout', () => api.gitCheckout(root, ref.name, ref.kind), true)
     setRunning(false)
@@ -213,17 +204,6 @@ export function GitRepositoryDialog({ root, mode, onClose, onChanged }: { root: 
             onClick={event => {
               if (mode === 'branches' && tab === 'delete' && !(event.target as Element).closest('button,input')) {
                 setActiveBranch(id(ref))
-                if (locateClickTimer.current) clearTimeout(locateClickTimer.current)
-                locateClickTimer.current = setTimeout(() => {
-                  locateClickTimer.current = null
-                  void locateBranch(ref)
-                }, 220)
-              }
-            }}
-            onDoubleClick={event => {
-              if (mode === 'branches' && tab === 'delete' && !(event.target as Element).closest('button,input')) {
-                if (locateClickTimer.current) clearTimeout(locateClickTimer.current)
-                locateClickTimer.current = null
                 void switchBranch(ref)
               }
             }}
@@ -251,8 +231,6 @@ export function GitRepositoryDialog({ root, mode, onClose, onChanged }: { root: 
             }}
             onContextMenu={event => {
               event.preventDefault()
-              if (locateClickTimer.current) clearTimeout(locateClickTimer.current)
-              locateClickTimer.current = null
               setMenu({ x: event.clientX, y: event.clientY, branch: ref })
             }}
             className={`grid h-7 items-center gap-2 px-2 text-xs hover:bg-hover ${mode === 'branches' && tab === 'delete' && id(ref) === activeBranch ? 'bg-active' : ''} ${mode === 'push' ? 'grid-cols-[22px_minmax(0,1fr)_minmax(0,1fr)_48px]' : 'grid-cols-[22px_minmax(0,1fr)_80px]'}`}

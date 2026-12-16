@@ -767,6 +767,7 @@ it('shows row metadata and starts file and diff reads before the full commit det
 it('clears the graph search and keeps focus in the input', async () => {
   render(<GitGraphView root="/repo" />)
   const search = screen.getByRole('textbox', { name: 'git.graph.search' }) as HTMLInputElement
+  expect(search.maxLength).toBe(512)
   expect(search.getAttribute('spellcheck')).toBe('false')
   expect(search.getAttribute('autocorrect')).toBe('off')
   expect(search.getAttribute('autocapitalize')).toBe('none')

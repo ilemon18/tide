@@ -151,27 +151,32 @@ it('shows ahead and behind counts beside local branches in the branch list', asy
   expect(screen.getByText('↓1')).toBeTruthy()
 })
 
-it('locates branch refs on a single click and checks out a remote ref on double click', async () => {
+it('checks out a local branch on a single click without graph navigation', async () => {
   const onClose = vi.fn(), onChanged = vi.fn()
   render(<GitRepositoryDialog root="/repo" mode="branches" onClose={onClose} onChanged={onChanged} />)
   fireEvent.click(await screen.findByRole('button', { name: 'git.repo.deleteBranches' }))
 
   const local = await screen.findByRole('group', { name: 'git.graph.viewCommit: feature' })
   fireEvent.click(local)
-  await act(async () => { await new Promise(resolve => setTimeout(resolve, 240)) })
-  expect(jumpToGitCommit).toHaveBeenCalledWith('/repo', sha, { ref: { name: 'feature', kind: 'local' } })
-  expect(openGraph).toHaveBeenCalledWith('/repo')
-  expect(onClose).not.toHaveBeenCalled()
-  expect(api.gitCheckout).not.toHaveBeenCalled()
+  await waitFor(() => expect(api.gitCheckout).toHaveBeenCalledWith('/repo', 'feature', 'local'))
+  expect(jumpToGitCommit).not.toHaveBeenCalled()
+  expect(openGraph).not.toHaveBeenCalled()
+  expect(confirm).not.toHaveBeenCalled()
+  expect(onChanged).toHaveBeenCalledOnce()
+  expect(onClose).toHaveBeenCalledOnce()
+})
 
-  jump.mockClear()
+it('checks out a remote branch on a single click without confirmation', async () => {
+  const onClose = vi.fn(), onChanged = vi.fn()
+  render(<GitRepositoryDialog root="/repo" mode="branches" onClose={onClose} onChanged={onChanged} />)
+  fireEvent.click(await screen.findByRole('button', { name: 'git.repo.deleteBranches' }))
+
   const remote = screen.getByRole('group', { name: 'git.graph.viewCommit: origin/main' })
   fireEvent.click(remote)
-  fireEvent.click(remote)
-  fireEvent.doubleClick(remote)
   await waitFor(() => expect(api.gitCheckout).toHaveBeenCalledWith('/repo', 'origin/main', 'remote'))
   expect(jumpToGitCommit).not.toHaveBeenCalled()
-  expect(confirm).toHaveBeenCalledWith({ title: 'git.checkoutBranch', message: 'origin/main' })
+  expect(openGraph).not.toHaveBeenCalled()
+  expect(confirm).not.toHaveBeenCalled()
   expect(onChanged).toHaveBeenCalledOnce()
   expect(onClose).toHaveBeenCalledOnce()
 })
@@ -187,7 +192,7 @@ it('supports keyboard checkout and branch location in the branch dialog', async 
   await waitFor(() => expect(api.gitCheckout).toHaveBeenCalledWith('/repo', 'feature', 'local'))
 })
 
-it('selects a branch with search-box arrows and locates it with ArrowRight', async () => {
+it('selects a branch from search with arrows, locates with ArrowRight and checks out with Enter', async () => {
   render(<GitRepositoryDialog root="/repo" mode="branches" onClose={vi.fn()} onChanged={vi.fn()} />)
   fireEvent.click(await screen.findByRole('button', { name: 'git.repo.deleteBranches' }))
   const search = screen.getByRole('textbox', { name: 'branch.searchPlaceholder' })
@@ -199,4 +204,5 @@ it('selects a branch with search-box arrows and locates it with ArrowRight', asy
 
   fireEvent.keyDown(search, { key: 'Enter' })
   await waitFor(() => expect(api.gitCheckout).toHaveBeenCalledWith('/repo', 'feature', 'local'))
+  expect(confirm).not.toHaveBeenCalled()
 })

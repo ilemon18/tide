@@ -1072,7 +1072,7 @@ export function GitGraphView({ root }: { root: string }) {
     </div>
     <div className="flex min-h-10 shrink-0 items-center gap-2 overflow-x-auto border-b border-line-soft bg-panel px-2 py-1" style={{ containerType: 'inline-size' }}>
       <div className="relative min-w-[120px] max-w-[280px] flex-[0_1_clamp(120px,22cqi,280px)]">
-        <input ref={searchInput} value={search} onChange={event => {
+        <input ref={searchInput} value={search} maxLength={512} onChange={event => {
           const value = event.target.value
           if (search && !value) {
             clearSearchAndLocateHead()

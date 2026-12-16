@@ -52,10 +52,10 @@ standalone: opening or activating it collapses editor panes, and it cannot be sp
 editor. The project opens its most recently used ordinary file; diff and comparison tabs are skipped.
 
 `GitGraphView` is lazy, project-deduplicated and has no EditorState or preload. Search accepts literal text
-(no spelling, autocorrect or capitalization changes) and covers message, SHA, tag, author and email;
-reference navigation uses a separate locate query and never writes a SHA into search. Search history is not
-part of Tide: clearing a query locates HEAD, and double-clicking a filtered result clears the query and locates
-that commit. Remote and tag filters
+(no spelling, autocorrect or capitalization changes), caps input at 512 characters and covers message, SHA,
+tag, author and email; nonempty queries debounce for 250ms. Reference navigation uses a separate locate query
+and never writes a SHA into search. Search history is not part of Tide: clearing a query locates HEAD, and
+double-clicking a filtered result clears the query and locates that commit. Remote and tag filters
 default to all and use none/local/all states. Related remotes include upstream refs of local branches; the
 branch picker includes local branches and their upstream refs. Remote tags use Tide's local cache. Filters
 persist globally; selected branch stays project-local. Hiding tags keeps tag search. Explicit commit, branch
@@ -71,9 +71,9 @@ Git Graph and closes the picker.
 The filter bar follows GitGT: search is bounded to 120–280px, scope to 120–190px, and hovering search reveals
 its full query or placeholder. Locate sits before Back to Top; scope and Remote/Tags stay grouped at the right.
 Choosing a local or upstream branch in the graph scope picker locates that branch tip; switching to Current,
-All or Related locates HEAD. The branch dialog also uses single-click to
-locate and double-click to check out; its keyboard selection supports Up/Down, Enter to check out and Right to
-locate. Tide's status-bar branch picker remains click-to-checkout with a separate graph action. Branch and tag
+All or Related locates HEAD. The all-branches dialog switches on row click or Enter without a confirmation,
+including remote branches. Up/Down moves the selection; Right locates the selected branch in Git Graph. Tide's
+status-bar branch picker remains click-to-checkout with a separate graph action. Branch and tag
 jumps open Git Graph, locate the referenced commit and enable the needed ref visibility without putting its SHA
 in search. An existing query is retained when the commit and reference are visible; a hidden reference expands
 only its required visibility mode, and an out-of-scope target widens the revision scope.
