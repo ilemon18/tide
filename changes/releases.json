@@ -2,6 +2,17 @@
   "schemaVersion": 1,
   "releases": [
     {
+      "version": "0.0.49",
+      "date": "2026-12-16T23:10:47+08:00",
+      "notes": "- Stabilize turn-undo snapshot tests on filesystems with coarse timestamp resolution.\n- 稳定粗粒度时间戳文件系统上的 turn undo 快照测试。\n\n- fix(git): stabilize turn undo snapshot test (bef8758)",
+      "commits": [
+        {
+          "sha": "bef87583fb48280ecb1d1f789a21c77948014fc3",
+          "subject": "fix(git): stabilize turn undo snapshot test"
+        }
+      ]
+    },
+    {
       "version": "0.0.48",
       "date": "2026-12-16T22:15:42+08:00",
       "notes": "- Improve interactive rebase editing with newest-first commit rows, group-aware squash/drop/move actions, editable squash summaries, and size checks before execution.\n- 优化交互式变基：提交列表倒序显示，合并/删除/移动按组操作，可编辑 squash 摘要，并在执行前检查数据大小。\n\n- feat(git): align interactive rebase editing with GitGT (e4edfbf)",

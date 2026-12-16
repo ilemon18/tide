@@ -2,6 +2,13 @@
 
 Generated from release tags and commit ranges. Missing version tags are not invented.
 
+## v0.0.49 — 2026-12-16
+
+- Stabilize turn-undo snapshot tests on filesystems with coarse timestamp resolution.
+- 稳定粗粒度时间戳文件系统上的 turn undo 快照测试。
+
+- fix(git): stabilize turn undo snapshot test (bef8758)
+
 ## v0.0.48 — 2026-12-16
 
 - Improve interactive rebase editing with newest-first commit rows, group-aware squash/drop/move actions, editable squash summaries, and size checks before execution.
