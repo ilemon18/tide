@@ -103,9 +103,9 @@ excludes it.
   removed.
 - Editor and file-tab context menus target the selected file tab for favorite toggles, regular save, save without
   formatting and save-and-format. The editor menu also provides clipboard edits, path copies, reveal, format and
-  references. Preserve a selection when the click lands inside it; otherwise move the caret. Clipboard edits go
-  through the mounted view so dirty state, mirrors and undo stay connected. External file grants cannot copy a
-  relative path.
+  references. Preserve a selection when the click lands inside it; otherwise move the caret. Paste reads through
+  Tauri's native clipboard to avoid WKWebView's extra paste confirmation, then edits through the mounted view so
+  dirty state, mirrors and undo stay connected. External file grants cannot copy a relative path.
 - Cmd+F never seeds from selection; confirmed jumps center the match. Rainbow brackets color grammar pairs in
   full-tier states with bounded viewport work, cached for the visible range plus look-ahead and a Compartment
   toggle. Git worktree locks use `gitEditCompartment`, reapplied after swaps and released on failure.

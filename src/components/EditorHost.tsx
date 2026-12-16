@@ -16,6 +16,7 @@ import { useWorkspace } from '../store/workspace'
 import { errorText } from '../lib/ipc'
 import { sameFavoritePath } from '../lib/favoriteFiles'
 import { copyText } from '../lib/clipboard'
+import { readClipboardText } from '../lib/terminalClipboard'
 import { revealEntry } from '../lib/actions'
 import { useBlame } from '../store/blame'
 import { useCommitHover } from '../store/commitHover'
@@ -716,18 +717,10 @@ export function EditorHost({ groupId }: { groupId: TabGroupId }) {
     const view = viewRef.current
     const tab = menu && useTabs.getState().tabs.find(candidate => candidate.id === menu.tabId)
     if (!menu || !view || !tab || tab.readOnly || isGitEditLocked(tab.root) || shownIdRef.current !== menu.tabId) return
-    if (!navigator.clipboard?.readText) {
-      useUi.getState().toast(t('copy.clipboardUnavailable'), 'error')
-      return
-    }
-    try {
-      const text = await navigator.clipboard.readText()
-      if (!text || shownIdRef.current !== menu.tabId || view.state.doc !== menu.doc) return
-      view.dispatch({ changes: { from: menu.from, to: menu.to, insert: text }, selection: { anchor: menu.from + text.length } })
-      view.focus()
-    } catch {
-      useUi.getState().toast(t('copy.clipboardUnavailable'), 'error')
-    }
+    const text = await readClipboardText()
+    if (!text || shownIdRef.current !== menu.tabId || view.state.doc !== menu.doc) return
+    view.dispatch({ changes: { from: menu.from, to: menu.to, insert: text }, selection: { anchor: menu.from + text.length } })
+    view.focus()
   }
 
   /** Whole-word project search: show the hits in a menu so the reader can pick the right usage. */

@@ -35,7 +35,7 @@ export async function copyTerminalHtml(html: string, text: string): Promise<bool
   }
 }
 
-/** Clipboard text for the paste action; null keeps an empty/failed read from writing anything. */
+/** Native clipboard text for custom paste menus; avoids WKWebView's extra paste confirmation. */
 export async function readClipboardText(): Promise<string | null> {
   try {
     const text = await readText()
