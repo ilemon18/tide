@@ -1491,6 +1491,7 @@ export const es: Messages = {
   "git.graph.locateBranch": "Ir a la rama actual",
   "git.graph.viewCommit": "Ver commit en Git Graph",
   "git.graph.backToTop": "Volver arriba",
+  "git.graph.backToBottom": "Ir al final",
   "git.graph.all": "Todas las ramas",
   "git.graph.local": "Todas las ramas locales",
   "git.graph.related": "Ramas locales y sus remotas",

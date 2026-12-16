@@ -1446,6 +1446,7 @@ export const zhTW: Messages = {
   "git.graph.locateBranch": "定位目前分支",
   "git.graph.viewCommit": "在 Git Graph 中查看提交",
   "git.graph.backToTop": "回到頂部",
+  "git.graph.backToBottom": "跳至底部",
   "git.graph.all": "所有分支",
   "git.graph.local": "本機所有分支",
   "git.graph.related": "所有本機分支及其遠端分支",

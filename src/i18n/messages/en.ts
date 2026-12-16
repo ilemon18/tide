@@ -1523,6 +1523,7 @@ export const en = {
   "git.graph.locateBranch": "Locate current branch",
   "git.graph.viewCommit": "View commit in Git Graph",
   "git.graph.backToTop": "Back to top",
+  "git.graph.backToBottom": "Jump to bottom",
   "git.graph.all": "All branches",
   "git.graph.local": "All local branches",
   "git.graph.related": "Local branches and their remotes",

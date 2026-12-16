@@ -842,6 +842,28 @@ it('locates the current branch commit and returns the graph to the top', async (
   expect(scroller.scrollTop).toBe(0)
 })
 
+it('jumps to the last matching commit across all graph pages', async () => {
+  const head = 'a'.repeat(40)
+  const oldest = 'b'.repeat(40)
+  api.gitGraphPage.mockImplementation(async (_root, _id, query) => ({
+    commits: [{ sha: query.toEnd ? oldest : head, parents: [], subject: query.toEnd ? 'Last matching commit' : 'First loaded commit', author: 'User', email: '', time: 1 }],
+    refs: [], branches: ['main'], branch: 'main', head,
+    snapshot: 'snapshot', offset: query.toEnd ? 100 : 0, hasMore: !query.toEnd, total: query.toEnd ? 101 : null,
+  }))
+  render(<GitGraphView root="/repo" />)
+  const target = await screen.findByText('First loaded commit')
+  const scroller = target.closest('[role="row"]')?.closest('.overflow-auto') as HTMLDivElement
+  Object.defineProperty(scroller, 'scrollHeight', { configurable: true, value: 560 })
+  Object.defineProperty(scroller, 'clientHeight', { configurable: true, value: 280 })
+
+  const bottom = screen.getByRole('button', { name: 'git.graph.backToBottom' })
+  expect(bottom.nextElementSibling).toBe(screen.getByRole('button', { name: 'git.graph.more' }))
+  fireEvent.click(bottom)
+  await waitFor(() => expect(api.gitGraphPage.mock.calls.at(-1)?.[2]).toMatchObject({ toEnd: true, offset: 0, ascending: false }))
+  expect(await screen.findByText('Last matching commit')).toBeTruthy()
+  expect(scroller.scrollTop).toBe(280)
+})
+
 it('shows a detached HEAD badge and preserves local tracking counts on graph refs', async () => {
   const head = 'c'.repeat(40)
   api.gitGraphPage.mockResolvedValue({

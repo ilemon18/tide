@@ -1470,6 +1470,7 @@ export const ko: Messages = {
   "git.graph.locateBranch": "현재 브랜치 위치로 이동",
   "git.graph.viewCommit": "Git Graph에서 커밋 보기",
   "git.graph.backToTop": "맨 위로 이동",
+  "git.graph.backToBottom": "맨 아래로 이동",
   "git.graph.all": "모든 브랜치",
   "git.graph.local": "모든 로컬 브랜치",
   "git.graph.related": "로컬 브랜치와 연결된 원격 브랜치",

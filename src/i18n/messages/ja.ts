@@ -1472,6 +1472,7 @@ export const ja: Messages = {
   "git.graph.locateBranch": "現在のブランチへ移動",
   "git.graph.viewCommit": "Git Graph でコミットを表示",
   "git.graph.backToTop": "先頭に戻る",
+  "git.graph.backToBottom": "最下部へ移動",
   "git.graph.all": "すべてのブランチ",
   "git.graph.local": "すべてのローカルブランチ",
   "git.graph.related": "ローカルブランチとそのリモート",

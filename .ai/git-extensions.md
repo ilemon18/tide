@@ -82,9 +82,11 @@ only its required visibility mode, and an out-of-scope target widens the revisio
 
 Scroll only rerenders when the virtual range changes; cached badge layouts and priority buckets avoid repeat
 work. History loads pages in both directions and compensates the scroll position when prepending a page;
-back-to-top reloads offset zero instead of scrolling only the resident page, and suppresses oldest-first HEAD
-auto-location for that explicit navigation. Commit selection paints row metadata
-immediately, reads the body and files concurrently, then starts the diff as soon as the first file is known.
+Back to Top reloads offset zero instead of scrolling only the resident page, and suppresses oldest-first HEAD
+auto-location for that explicit navigation. Jump to Bottom queries and displays the last page of the current
+filtered result set, then scrolls to its final row without loading intermediate pages into the view. Commit
+selection paints row metadata immediately, reads the body and files concurrently, then starts the diff as soon
+as the first file is known.
 Filter and sort reloads keep the last bounded page, its date direction and its filtered line style together until
 the replacement arrives. Use the [Windows WebView2 check](../docs/windows-responsiveness-check.md); macOS does
 not validate it.

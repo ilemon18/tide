@@ -1451,6 +1451,7 @@ export const zhCN: Messages = {
   "git.graph.locateBranch": "定位当前分支",
   "git.graph.viewCommit": "在 Git Graph 中查看提交",
   "git.graph.backToTop": "回到顶部",
+  "git.graph.backToBottom": "跳到底部",
   "git.graph.all": "所有分支",
   "git.graph.local": "本地所有分支",
   "git.graph.related": "所有本地分支及其远端分支",

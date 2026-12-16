@@ -237,7 +237,9 @@ export function GitGraphView({ root }: { root: string }) {
     ? { sha: saved.targetSha, offset: 0, ready: false }
     : null)
   const pendingPrependRows = useRef<{ rows: number; generation: number } | null>(null)
+  const pendingBottomScroll = useRef(false)
   const graphQueryRef = useRef('')
+  const pendingBottomQueryEffect = useRef('')
   const resolvedJumpPage = useRef<{ key: string; page: GitGraphPage } | null>(null)
   const graphRefLayoutCache = useRef(new WeakMap<GitGraphRef[], { key: string; value: ReturnType<typeof displayGitGraphRefs> }>())
   const clearExtraRefsTimer = () => { if (extraRefsTimer.current !== null) { window.clearTimeout(extraRefsTimer.current); extraRefsTimer.current = null } }
@@ -463,8 +465,9 @@ export function GitGraphView({ root }: { root: string }) {
     }
   }
   stateRef.current = { history: height, detailsWidth: width, filesHeight, fileMode, tags, tagMode, columns: columnWidths ?? undefined, scope, branch, returnBranch, remote, remoteMode, ascending, search, selected, targetSha: pendingLocateSha.current || undefined, targetRef: pendingJumpRef.current ?? undefined, explicitTarget: Boolean(pendingExplicitLocateSha.current), offset: pages[0]?.offset ?? saved?.offset ?? 0 }
-  const load = useCallback(async (offset: number, direction: GitGraphPageDirection = 'replace', reset = false, limit = pageSize, returnToStart = false) => {
+  const load = useCallback(async (offset: number, direction: GitGraphPageDirection = 'replace', reset = false, limit = pageSize, returnToStart = false, returnToEnd = false) => {
     if (suspended) return
+    pendingBottomScroll.current = returnToEnd
     const version = ++generation.current
     if (direction !== 'prepend') pendingPrependRows.current = null
     if (queryId.current) void api.gitCancelRead(queryId.current).catch(() => {})
@@ -491,7 +494,7 @@ export function GitGraphView({ root }: { root: string }) {
           pendingJumpRef.current = null
         }
       }
-      const query = { scope, branch: scope === 'branch' ? branch : null, total: extending ? info?.total : null, remote, relatedRemotes: remoteMode === 'local', tags, remoteTags: tagMode === 'all', ascending, search: search.trim(), offset, limit,
+      const query = { scope, branch: scope === 'branch' ? branch : null, total: extending ? info?.total : null, remote, relatedRemotes: remoteMode === 'local', tags, remoteTags: tagMode === 'all', ascending, search: search.trim(), offset, limit, toEnd: direction === 'replace' && returnToEnd,
         snapshot: extending ? info?.snapshot ?? null : null, light: lightMemory(), locate: direction === 'replace' ? pendingLocateSha.current || null : null,
         includeLocateTarget: direction === 'replace' && scope === 'all' && Boolean(pendingLocateSha.current) && pendingExplicitLocateSha.current === pendingLocateSha.current,
         includeLayoutSeed }
@@ -643,6 +646,7 @@ export function GitGraphView({ root }: { root: string }) {
         !pendingGraphScroll.current &&
         ascending &&
         offset === 0 &&
+        !returnToEnd &&
         !search.trim() &&
         !returnToStart
       ) {
@@ -757,17 +761,19 @@ export function GitGraphView({ root }: { root: string }) {
         ? trimGitGraphPages([layoutPage, ...current], 'start')
         : direction === 'append' ? trimGitGraphPages([...current, layoutPage]) : [layoutPage])
       if (direction === 'replace' && !page.commits.length) setSelected('')
-      else setSelected(current => current || page.commits.find(commit => commit.sha === page.head)?.sha || page.commits[0]?.sha || '')
+      else setSelected(current => returnToEnd
+        ? page.commits.at(-1)?.sha ?? ''
+        : current || page.commits.find(commit => commit.sha === page.head)?.sha || page.commits[0]?.sha || '')
       if (direction === 'append' && pages.length >= budget.gitGraphPages() && table.current) {
         table.current.scrollTop = Math.max(0, table.current.scrollTop - pages[0].commits.length * ROW_HEIGHT)
-      } else if (direction === 'replace' && reset && !pendingGraphScroll.current && table.current) {
+      } else if (direction === 'replace' && reset && !pendingGraphScroll.current && !returnToEnd && table.current) {
         table.current.scrollTop = 0
         const next = { top: 0, height: table.current.clientHeight }
         viewportRef.current = next
         setViewport(next)
       }
       if (page.branch) setReturnBranch(current => current || page.branch)
-    } catch (error) { if (version === generation.current && errorCode(error) !== 'git.readCancelled') setError(errorText(error)) }
+    } catch (error) { if (version === generation.current && errorCode(error) !== 'git.readCancelled') setError(errorText(error)); if (version === generation.current && returnToEnd) pendingBottomScroll.current = false }
     finally { if (version === generation.current) setLoading(false) }
   }, [root, scope, branch, remote, remoteMode, tags, tagMode, ascending, search, pageSize, pages, info, suspended, hasWorking, branchState, status?.head, status?.branch, reload, historyEpoch])
   const loadPreviousPage = () => {
@@ -779,8 +785,15 @@ export function GitGraphView({ root }: { root: string }) {
   useEffect(() => {
     if (suspended) return
     const graphQuery = [root, scope, branch, remoteMode, tagMode, ascending, search].join('\u0000')
+    const effectKey = JSON.stringify([graphQuery, reload, historyEpoch])
     const reset = graphQueryRef.current !== graphQuery
     const timer = setTimeout(() => {
+      if (pendingBottomQueryEffect.current === effectKey) {
+        pendingBottomQueryEffect.current = ''
+        graphQueryRef.current = graphQuery
+        return
+      }
+      if (pendingBottomQueryEffect.current) pendingBottomQueryEffect.current = ''
       graphQueryRef.current = graphQuery
       // Keep the last bounded page visible while a changed query is loading. The result replaces it on success.
       void load(0, 'replace', reset)
@@ -847,6 +860,16 @@ export function GitGraphView({ root }: { root: string }) {
     const node = table.current
     if (pending.generation !== generation.current || !node) return
     node.scrollTop += pending.rows * ROW_HEIGHT
+    const next = { top: node.scrollTop, height: node.clientHeight }
+    viewportRef.current = next
+    setViewport(next)
+  }, [pages])
+  useLayoutEffect(() => {
+    if (!pendingBottomScroll.current) return
+    pendingBottomScroll.current = false
+    const node = table.current
+    if (!node) return
+    node.scrollTop = Math.max(0, node.scrollHeight - node.clientHeight)
     const next = { top: node.scrollTop, height: node.clientHeight }
     viewportRef.current = next
     setViewport(next)
@@ -970,6 +993,20 @@ export function GitGraphView({ root }: { root: string }) {
     const next = { top: 0, height: node.clientHeight }
     viewportRef.current = next
     setViewport(next)
+  }
+  const scrollToBottom = () => {
+    const node = table.current
+    if (!node || loading || suspended) return
+    const graphQuery = [root, scope, branch, remoteMode, tagMode, ascending, search].join('\u0000')
+    pendingBottomQueryEffect.current = JSON.stringify([graphQuery, reload, historyEpoch])
+    graphQueryRef.current = graphQuery
+    pendingScopeLocation.current = null
+    pendingGraphScroll.current = null
+    pendingLocateSha.current = ''
+    pendingExplicitLocateSha.current = ''
+    pendingJumpRef.current = null
+    setSelected('')
+    void load(0, 'replace', true, pageSize, false, true)
   }
   const projectTool = async (action: 'remote' | 'folder' | 'terminal') => { try { if (action === 'remote') await api.gitOpenRemote(root); else if (action === 'folder') await api.gitOpenDirectory(root); else await api.gitOpenTerminal(root) } catch (error) { reportGitError(error, root, t('git.graph.title')) } }
   const undoLastCommit = async () => {
@@ -1182,7 +1219,7 @@ export function GitGraphView({ root }: { root: string }) {
       </div>
       <div className="flex h-7 shrink-0 items-center gap-2 border-t border-line-soft px-3 text-2xs text-muted"><span className="tabular-nums">{pages[0]?.offset ?? 0}–{(pages[0]?.offset ?? 0) + rows.length}</span>
         {(pages[0]?.offset ?? 0) > 0 ? <button className="hover:text-fg" disabled={loading} onClick={() => { pendingLocateSha.current = ''; pendingExplicitLocateSha.current = ''; pendingJumpRef.current = null; pendingGraphScroll.current = null; setSelected(''); const offset = Math.max(0, pages[0].offset - pageSize); void load(offset, 'replace', true, pages[0].offset - offset) }}>{t('git.graph.previous')}</button> : null}
-        {pages.at(-1)?.hasMore ? <button className="ml-auto hover:text-fg" disabled={loading} onClick={() => void load((pages.at(-1)?.offset ?? 0) + (pages.at(-1)?.commits.length ?? 0), 'append')}>{loading ? t('diff.loading') : t('git.graph.more')}</button> : loading ? <span className="ml-auto">{t('diff.loading')}</span> : null}
+        {pages.some(page => page.commits.length > 0) ? <><button type="button" className={`${iconButton} ml-auto`} aria-label={t('git.graph.backToBottom')} data-tip={t('git.graph.backToBottom')} title={t('git.graph.backToBottom')} disabled={loading} onClick={scrollToBottom}><Icon name="arrow-down" size={13} /></button>{pages.at(-1)?.hasMore ? <button className="hover:text-fg" disabled={loading} onClick={() => void load((pages.at(-1)?.offset ?? 0) + (pages.at(-1)?.commits.length ?? 0), 'append')}>{loading ? t('diff.loading') : t('git.graph.more')}</button> : loading ? <span>{t('diff.loading')}</span> : null}</> : loading ? <span className="ml-auto">{t('diff.loading')}</span> : null}
       </div>
     </div>
     <Splitter direction="h" tone="editor" onDrag={delta => setHeight(value => gitGraphPaneSize('history', value + delta / (container.current?.clientHeight || 1)))} />

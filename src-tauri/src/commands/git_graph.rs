@@ -434,6 +434,8 @@ pub struct GraphQuery {
     pub locate: Option<String>,
     #[serde(default)]
     pub include_locate_target: bool,
+    #[serde(default)]
+    pub to_end: bool,
 }
 fn read_refs(
     root: &str,
@@ -978,7 +980,7 @@ fn read_graph_page(
     } else {
         (!head.is_empty()).then(|| head.clone())
     };
-    if query.snapshot.as_ref().is_some_and(|old| old != &snapshot) {
+    if !query.to_end && query.snapshot.as_ref().is_some_and(|old| old != &snapshot) {
         return Err(AppError::c("git.graphChanged"));
     }
     if head.is_empty() && refs.is_empty() {
@@ -1087,8 +1089,8 @@ fn read_graph_page(
     };
     let input = related_input.as_deref();
     let mut located_index = None;
-    let total = if query.ascending {
-        if query.snapshot.is_some() && query.locate.is_none() {
+    let total = if query.ascending || query.to_end {
+        if !query.to_end && query.snapshot.is_some() && query.locate.is_none() {
             query.total
         } else {
             let (_, _, count, _) = walk(root, &args, &query, &refs, job, true, input, None)?;
@@ -1104,14 +1106,18 @@ fn read_graph_page(
         None
     };
     let count = total.unwrap_or(0);
-    let original_offset = located_index.map_or(query.offset, |index| {
-        let display_index = if query.ascending {
-            count.saturating_sub(index + 1)
-        } else {
-            index
-        };
-        display_index / query.limit * query.limit
-    });
+    let original_offset = if query.to_end {
+        count.saturating_sub(1) / query.limit * query.limit
+    } else {
+        located_index.map_or(query.offset, |index| {
+            let display_index = if query.ascending {
+                count.saturating_sub(index + 1)
+            } else {
+                index
+            };
+            display_index / query.limit * query.limit
+        })
+    };
     if query.ascending {
         query.offset = count.saturating_sub(original_offset.saturating_add(query.limit));
         query.limit = query.limit.min(count.saturating_sub(original_offset));
@@ -1678,6 +1684,7 @@ mod tests {
             include_layout_seed: false,
             locate: None,
             include_locate_target: false,
+            to_end: false,
         }
     }
     #[test]
@@ -1736,6 +1743,33 @@ mod tests {
         let page = read_graph_page(repo.path(), tag_jump, &job).unwrap();
         assert_eq!(page.commits[0].sha, tagged_commit);
         assert!(page.refs.iter().any(|reference| reference.name == "orphan-release"));
+    }
+    #[test]
+    fn end_pages_locate_the_last_result_in_both_sort_orders() {
+        let repo = super::super::git_test_repo::TestRepo::new();
+        let mut commits = Vec::new();
+        for index in 0..5 {
+            repo.write("a", &index.to_string());
+            commits.push(repo.commit(&format!("commit {index}")));
+        }
+        let job = Arc::new(GitReadJob {
+            owner: "test".into(),
+            root: repo.path().into(),
+            cancel: AtomicBool::new(false),
+        });
+
+        for ascending in [false, true] {
+            let mut end = query("local");
+            end.ascending = ascending;
+            end.to_end = true;
+            end.include_layout_seed = true;
+            let page = read_graph_page(repo.path(), end, &job).unwrap();
+            assert_eq!(page.offset, 4);
+            assert_eq!(page.commits.len(), 1);
+            assert_eq!(page.commits[0].sha, commits[4]);
+            assert_eq!(page.total, Some(5));
+            assert!(!page.has_more);
+        }
     }
     #[test]
     fn scoped_locates_do_not_expand_filters_but_explicit_all_jumps_can_add_a_target() {
