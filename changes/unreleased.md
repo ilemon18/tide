@@ -1,5 +1,7 @@
 # Unreleased
 
+- Preview image attachments in a dialog and turn pasted-text blocks back into editable text in the agent composer; align workspace surfaces with the navigation palette and send file-tree deletes straight to the system Trash.
+- Agent 输入框支持弹窗预览图片附件、把粘贴文本块转回可编辑文本；工作区界面与导航调色板对齐，文件树删除直接移到系统废纸篓。
 - Collapse the sidebar to make room for your editor. The activity bar stays visible, and reopening the sidebar restores its width and selected view.
 - 收起侧边栏可以为编辑器留出更多空间。活动栏仍然可用，重新展开时会恢复原来的宽度和选中的视图。
 - Open Source Control without changing your editor layout. Open Git Graph beside the branch name and return to your previous split and focused tab when you leave the graph.
