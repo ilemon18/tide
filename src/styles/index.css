@@ -414,8 +414,8 @@
   --r-block: 12px; /* top-level shell cards */
 
   /* Shell frame metrics: spacing owns card separation, not border lines. */
-  --shell-inset: 8px;
-  --shell-gap: 8px;
+  --shell-inset: 4px;
+  --shell-gap: 4px;
   --shell-rail-width: 52px;
   --shell-drag-height: 8px;
   --shell-caption-reserve: 132px;
