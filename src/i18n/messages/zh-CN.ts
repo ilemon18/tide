@@ -310,6 +310,8 @@ export const zhCN: Messages = {
   'titlebar.showHiddenPath': '在文件树中定位 {path}',
   'titlebar.hiddenSymbols': '已折叠的上级符号：{path}',
 
+  'sidebar.collapse': '收起侧边栏',
+  'sidebar.expand': '展开侧边栏',
   'sidebar.explorer': '项目',
   'sidebar.search': '搜索',
   'sidebar.git': '源代码管理',

@@ -72,8 +72,11 @@ themes: [themes.md](./themes.md); updates: [updates.md](./updates.md).
   `tauri.dev.conf.json`; releases use `tauri.conf.json`.
 - Welcome orders Open file/folder; recents exclude open roots and are capped by `RECENT_PROJECT_LIMIT`.
   `openWorkspace` owns dirty consent and other-window focus. Favorite files are a global locked session list;
-  `favoriteFilesVisible` only hides the status-bar entry. Removal never touches disk. The navigation card and
-  sidebar always render together: only a projectless, tab-free welcome omits both, and no collapsed rail exists.
+  `favoriteFilesVisible` only hides the status-bar entry. Removal never touches disk. Only a projectless,
+  tab-free welcome omits the navigation card. A workspace keeps its activity rail and can collapse the
+  sidebar content through `sidebarVisible`; the stored width and selected view survive, and the interactive
+  splitter disappears while the normal shell gutter remains. Choosing an activity or using an
+  explorer/search/reveal command reopens it.
 - Explorer/Search always show; hidden views retain commands. Disabling the current view opens Explorer.
   The Welcome action is a tab shortcut, not a view: it never takes the active-view highlight and opening it
   activates or creates the Welcome tab.
@@ -101,16 +104,20 @@ themes: [themes.md](./themes.md); updates: [updates.md](./updates.md).
   tab has no file path. The header keeps the path and caret-enclosing symbols in one trailing-first trail: the
   file name and innermost symbols survive while the middle folds into one `…`. The marker reveals the first
   hidden folder through `revealInExplorer`.
-- The workspace is a canvas of rounded shell cards: activity/sidebar share the navigation card, with a soft
-  divider between rail and expanded sidebar; each editor pane and terminal/history panel is its own card.
+- The workspace is a canvas of rounded shell cards: activity/sidebar share the navigation card when expanded,
+  with a soft divider between rail and sidebar. Collapsing the sidebar leaves the activity rail without that
+  divider; each editor pane and terminal/history panel is its own card.
   Gaps replace boundary hairlines; splitters stay transparent until hovered or dragged. The bottom status bar
   stays a full-width straight strip with a top hairline. Welcome cards stack keys under labels; non-text tabs
   omit language; favorites has no visible title.
 - There is no full-width title bar: project identity sits in a shared project row atop the navigation card,
   active breadcrumbs in the focused editor card's header below its tab row, and new-chat/new-window actions in
   the activity rail. Any tab keeps the navigation card present so macOS native traffic lights never overlap
-  the editor tab row. macOS uses native traffic lights over the left edge of the shell and a drag strip inside
-  the navigation card; AppKit owns the frame, and window commands need `core:window:allow-*` capabilities.
+  the editor tab row. The sidebar toggle sits in that navigation header: on macOS it is right of the native
+  traffic lights and the collapsed rail keeps enough width for both the native controls and the toggle;
+  Windows/Linux place it in the compact project row that remains when the sidebar collapses. Hiding a focused sidebar moves focus to the toggle.
+  macOS uses native traffic lights over the left edge of the shell and a drag strip inside the navigation card;
+  AppKit owns the frame, and window commands need `core:window:allow-*` capabilities.
   Blank welcome, tab-row, breadcrumb-header and navigation drag-strip surfaces move the window while tabs,
   buttons and breadcrumbs keep their own gestures. Windows/Linux mount one custom caption group inside the
   top-right edge card and reserve the top tab row's space.

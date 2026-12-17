@@ -319,6 +319,8 @@ export const en = {
   'titlebar.hiddenSymbols': 'Hidden enclosing symbols: {path}',
 
   // ---------------------------------------------------------------- Sidebar titles
+  'sidebar.collapse': 'Collapse sidebar',
+  'sidebar.expand': 'Expand sidebar',
   'sidebar.explorer': 'Explorer',
   'sidebar.search': 'Search',
   'sidebar.git': 'Source Control',

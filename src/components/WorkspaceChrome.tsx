@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { forwardRef, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { getCurrentWindow } from '@tauri-apps/api/window'
 import { openProjectDirectory, revealInExplorer } from '../lib/actions'
 import { isMac } from '../lib/paths'
@@ -6,6 +6,116 @@ import { hasTauriWindow } from '../lib/windowDrag'
 import { useT } from '../i18n'
 import { Icon } from './Icon'
 import { ProjectMenu } from './ProjectMenu'
+
+export const WORKSPACE_SIDEBAR_ID = 'workspace-sidebar'
+
+/** Show or hide the workspace sidebar without removing the activity rail or its window-drag clearance. */
+export const SidebarToggle = forwardRef<HTMLButtonElement, {
+  expanded: boolean
+  controlsId?: string
+  onToggle: () => void
+  className?: string
+}>(function SidebarToggle(
+  { expanded, controlsId = WORKSPACE_SIDEBAR_ID, onToggle, className },
+  ref,
+) {
+  const t = useT()
+  const label = t(expanded ? 'sidebar.collapse' : 'sidebar.expand')
+  return (
+    <button
+      ref={ref}
+      type="button"
+      data-tip={label}
+      data-tip-side="bottom"
+      aria-label={label}
+      aria-expanded={expanded}
+      aria-controls={controlsId}
+      onClick={onToggle}
+      className={`app-region-no-drag tide-sidebar-toggle flex h-6 w-6 shrink-0 items-center justify-center rounded-[var(--r-control)] transition-colors duration-fast ${
+        expanded ? 'bg-row-selected text-fg' : 'text-muted hover:bg-hover hover:text-fg'
+      } ${className ?? ''}`}
+    >
+      <Icon name="sidebar-left" size={16} />
+    </button>
+  )
+})
+
+/** Navigation chrome, activity rail, sidebar slot and its resize boundary in one layout contract. */
+export function WorkspaceNavigation({
+  sidebarVisible,
+  sidebarWidth,
+  onToggleSidebar,
+  projectHeader,
+  activityBar,
+  sidebar,
+  splitter,
+}: {
+  sidebarVisible: boolean
+  sidebarWidth: number
+  onToggleSidebar: () => void
+  projectHeader: ReactNode
+  activityBar: ReactNode
+  sidebar: ReactNode
+  splitter?: ReactNode
+}) {
+  const mac = isMac()
+  const toggleRef = useRef<HTMLButtonElement>(null)
+  const toggle = () => {
+    // Native WebKit does not focus buttons on pointer clicks. Move focus before hiding a focused sidebar.
+    if (sidebarVisible) toggleRef.current?.focus({ preventScroll: true })
+    onToggleSidebar()
+  }
+  const sidebarToggle = (
+    <SidebarToggle ref={toggleRef} expanded={sidebarVisible} onToggle={toggle} />
+  )
+
+  return (
+    <>
+      <div
+        data-shell-nav
+        data-sidebar-collapsed={sidebarVisible ? 'false' : 'true'}
+        style={sidebarVisible ? undefined : { width: 'var(--shell-collapsed-nav-width)' }}
+        className="tide-block tide-nav-block flex min-h-0 shrink-0 flex-col overflow-hidden bg-panel"
+      >
+        <div className="tide-nav-heading relative shrink-0">
+          <WindowDragStrip />
+          {mac ? sidebarToggle : null}
+          {!mac || sidebarVisible ? (
+            <div
+              className={`tide-project-bar flex h-[36px] shrink-0 items-center px-2.5 ${
+                !mac && !sidebarVisible ? 'justify-center' : 'gap-1'
+              }`}
+            >
+              {!mac ? sidebarToggle : null}
+              {sidebarVisible ? projectHeader : null}
+            </div>
+          ) : null}
+        </div>
+
+        <div className="flex min-h-0 min-w-0 flex-1">
+          {activityBar}
+          <aside
+            id={WORKSPACE_SIDEBAR_ID}
+            hidden={!sidebarVisible}
+            aria-hidden={sidebarVisible ? undefined : true}
+            className={`tide-sidebar min-h-0 shrink-0 flex-col overflow-hidden bg-panel ${
+              sidebarVisible ? 'flex' : 'hidden'
+            }`}
+            style={{ width: sidebarWidth }}
+          >
+            {sidebar}
+          </aside>
+        </div>
+      </div>
+
+      {sidebarVisible ? (
+        splitter
+      ) : (
+        <div data-shell-gap aria-hidden="true" className="w-[var(--shell-gap)] shrink-0" />
+      )}
+    </>
+  )
+}
 
 /** Windows/Linux draw their own caption buttons because the native title bar is disabled. */
 export function usesCustomWindowControls(): boolean {

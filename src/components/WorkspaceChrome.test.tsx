@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import React from 'react'
+import React, { useState } from 'react'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 
@@ -28,6 +28,8 @@ vi.mock('../i18n', () => {
     'titlebar.maximizeTip': 'Maximize',
     'titlebar.restoreTip': 'Restore',
     'titlebar.closeTip': 'Close',
+    'sidebar.collapse': 'Collapse sidebar',
+    'sidebar.expand': 'Expand sidebar',
   }
   return {
     useT: () => (key: string, params: Record<string, string | number> = {}) =>
@@ -41,7 +43,9 @@ vi.mock('./Icon', () => ({ Icon: ({ name }: { name: string }) => <span data-icon
 
 import {
   ProjectChrome,
+  SidebarToggle,
   WindowCaptionControls,
+  WorkspaceNavigation,
   usesCustomWindowControls,
 } from './WorkspaceChrome'
 import { startWindowDragFromBlank } from '../lib/windowDrag'
@@ -90,6 +94,72 @@ it('draws one custom caption group only for a Windows/Linux Tauri window', async
   expect(win.minimize).toHaveBeenCalledOnce()
   expect(win.toggleMaximize).toHaveBeenCalledOnce()
   expect(win.close).toHaveBeenCalledOnce()
+})
+
+function SidebarLayoutHarness() {
+  const [visible, setVisible] = useState(true)
+  return (
+    <WorkspaceNavigation
+      sidebarVisible={visible}
+      sidebarWidth={333}
+      onToggleSidebar={() => setVisible((value) => !value)}
+      projectHeader={<div data-testid="project-header" />}
+      activityBar={<div data-testid="activity-bar" />}
+      sidebar={<button type="button">Tree item</button>}
+      splitter={<div data-testid="sidebar-splitter" />}
+    />
+  )
+}
+
+it('collapses only the sidebar and restores its view width from the same control', () => {
+  render(<SidebarLayoutHarness />)
+  const toggle = screen.getByRole('button', { name: 'Collapse sidebar' })
+  expect(toggle.getAttribute('aria-expanded')).toBe('true')
+  expect(toggle.getAttribute('aria-controls')).toBe('workspace-sidebar')
+  expect(toggle.className).toContain('app-region-no-drag')
+  expect(toggle.querySelector('[data-icon="sidebar-left"]')).toBeTruthy()
+  expect(document.querySelector('.tide-project-bar')?.contains(toggle)).toBe(true)
+  const sidebar = document.getElementById('workspace-sidebar')
+  expect(sidebar?.hidden).toBe(false)
+  expect(screen.getByTestId('project-header')).toBeTruthy()
+  expect(screen.getByTestId('sidebar-splitter')).toBeTruthy()
+
+  screen.getByRole('button', { name: 'Tree item' }).focus()
+  fireEvent.click(toggle)
+
+  const expand = screen.getByRole('button', { name: 'Expand sidebar' })
+  expect(expand.getAttribute('aria-expanded')).toBe('false')
+  expect(document.activeElement).toBe(expand)
+  expect(sidebar?.hidden).toBe(true)
+  expect(sidebar?.className).toContain('hidden')
+  expect(sidebar?.getAttribute('style')).toContain('width: 333px')
+  expect(screen.getByTestId('activity-bar')).toBeTruthy()
+  expect(screen.queryByTestId('project-header')).toBeNull()
+  expect(screen.queryByTestId('sidebar-splitter')).toBeNull()
+  expect(document.querySelector('[data-shell-gap]')).toBeTruthy()
+  const nav = document.querySelector('[data-shell-nav]')
+  expect(nav?.getAttribute('data-sidebar-collapsed')).toBe('true')
+  expect(nav?.getAttribute('style')).toContain('var(--shell-collapsed-nav-width)')
+  expect(document.querySelector('.tide-project-bar')?.contains(expand)).toBe(true)
+
+  fireEvent.click(expand)
+
+  expect(screen.getByRole('button', { name: 'Collapse sidebar' }).getAttribute('aria-expanded')).toBe('true')
+  expect(sidebar?.hidden).toBe(false)
+  expect(sidebar?.getAttribute('style')).toContain('width: 333px')
+  expect(screen.getByTestId('project-header')).toBeTruthy()
+  expect(screen.getByTestId('sidebar-splitter')).toBeTruthy()
+  expect(document.querySelector('[data-shell-gap]')).toBeNull()
+  expect(nav?.getAttribute('style')).toBeNull()
+})
+
+it('keeps the sidebar toggle independently controllable', () => {
+  const onToggle = vi.fn()
+  render(<SidebarToggle expanded controlsId="custom-sidebar" onToggle={onToggle} />)
+  const toggle = screen.getByRole('button', { name: 'Collapse sidebar' })
+  expect(toggle.getAttribute('aria-controls')).toBe('custom-sidebar')
+  fireEvent.click(toggle)
+  expect(onToggle).toHaveBeenCalledOnce()
 })
 
 function DragSurface() {

@@ -310,6 +310,8 @@ export const zhTW: Messages = {
   'titlebar.showHiddenPath': '在檔案總管中定位 {path}',
   'titlebar.hiddenSymbols': '已折疊的上層符號：{path}',
 
+  'sidebar.collapse': '收合側邊欄',
+  'sidebar.expand': '展開側邊欄',
   'sidebar.explorer': '檔案總管',
   'sidebar.search': '搜尋',
   'sidebar.git': '原始碼控制',

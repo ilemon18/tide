@@ -21,6 +21,7 @@ type Props = {
   view: ActivityView
   onChange: (view: ActivityView) => void
   visibility: ActivityBarVisibility
+  collapsed?: boolean
   onOpenSettings: () => void
 }
 
@@ -71,6 +72,7 @@ export function ActivityBar({
   view,
   onChange,
   visibility,
+  collapsed = false,
   onOpenSettings,
 }: Props) {
   const t = useT()
@@ -121,7 +123,9 @@ export function ActivityBar({
 
   return (
     <div
-      className="tide-activity-bar tide-chrome relative flex w-[var(--shell-rail-width)] shrink-0 flex-col items-center justify-between overflow-y-auto border-r border-line-soft bg-activity-bar py-2"
+      className={`tide-activity-bar tide-chrome relative flex shrink-0 flex-col items-center justify-between overflow-y-auto bg-activity-bar py-2 ${
+        collapsed ? 'w-full' : 'w-[var(--shell-rail-width)] border-r border-line-soft'
+      }`}
       onContextMenu={(event) => {
         event.preventDefault()
         const rect = event.currentTarget.getBoundingClientRect()

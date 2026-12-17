@@ -184,3 +184,9 @@ it('hides new chat when the agent setting is off without hiding new window', () 
   expect(screen.getByRole('button', { name: 'titlebar.newWindowTip' })).toBeTruthy()
 })
 
+it('fills the collapsed navigation rail without drawing the sidebar divider', () => {
+  renderBar({ collapsed: true })
+  const bar = document.querySelector('.tide-activity-bar')
+  expect(bar?.className).toContain('w-full')
+  expect(bar?.className).not.toContain('border-r')
+})

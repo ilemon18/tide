@@ -698,6 +698,7 @@
 @layer components {
   /* ---- Shell cards: spacing separates regions; no full-width title bar or edge hairlines ---- */
   .tide-shell {
+    --shell-collapsed-nav-width: var(--shell-rail-width);
     background-color: var(--c-shell-canvas);
   }
 
@@ -725,12 +726,24 @@
     app-region: drag;
   }
 
-  .tide-shell[data-platform='mac'] .tide-nav-block {
-    min-width: 108px;
+  .tide-shell[data-platform='mac'] {
+    --shell-collapsed-nav-width: 128px;
   }
 
-  .tide-shell[data-platform='mac'] .tide-nav-block > .tide-window-drag-strip {
+  .tide-shell[data-platform='mac'] .tide-nav-block {
+    min-width: var(--shell-collapsed-nav-width);
+  }
+
+  .tide-shell[data-platform='mac'] .tide-nav-heading > .tide-window-drag-strip {
     height: 46px;
+  }
+
+  /* Keep the sidebar control right of native traffic lights, inside the collapsed rail's safe width. */
+  .tide-shell[data-platform='mac'] .tide-nav-heading > .tide-sidebar-toggle {
+    position: absolute;
+    top: 11px;
+    left: calc(var(--shell-collapsed-nav-width) - 32px);
+    z-index: 30;
   }
 
   .tide-caption-controls {

@@ -310,6 +310,8 @@ export const ja: Messages = {
   'titlebar.showHiddenPath': '{path} をエクスプローラーで表示',
   'titlebar.hiddenSymbols': '折りたたまれた上位シンボル：{path}',
 
+  'sidebar.collapse': 'サイドバーを折りたたむ',
+  'sidebar.expand': 'サイドバーを展開',
   'sidebar.explorer': 'エクスプローラー',
   'sidebar.search': '検索',
   'sidebar.git': 'ソース管理',

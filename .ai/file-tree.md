@@ -57,9 +57,11 @@ Permission failures stay distinct from absence.
   reads. When the focused editor card's top trail folds its middle, the `…` marker reveals the first hidden folder
   through `revealInExplorer`, so it shares the paged expansion, sidebar reveal and centering.
 - Project badge/label double-click opens the root. The project row spans the top of the navigation card, so
-  its badge and actions start at the card's left edge above the rail and sidebar. The navigation card is never
-  shown without its sidebar, so there is no rail-only state. Header actions keep new file, new folder and
-  open folder; refresh and expand/collapse all live in More.
+  its badge and actions start at the card's left edge above the rail and sidebar. Header actions keep new file,
+  new folder and open folder; refresh and expand/collapse all live in More. Collapsing the sidebar hides the
+  Explorer project row and its actions while the activity rail and sidebar toggle remain (Windows/Linux keep
+  that row as a compact toggle-only header); selecting Explorer or revealing a file reopens the preserved
+  view and width.
 - Symlinks are leaves even for directories. Open/expand rejects them with `fs.symlinkUnsupported`;
   rename/delete/move operate on the link. Tree keys move selection, expand/collapse and rename on Enter;
   Cmd+Enter opens; modifier arrows page the viewport without moving selection. Mod+Down remains Agent

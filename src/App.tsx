@@ -6,7 +6,11 @@ import { Suspense, lazy, useEffect, useLayoutEffect, useRef, useState } from 're
 import { getCurrentWebview } from '@tauri-apps/api/webview'
 import { getCurrentWindow } from '@tauri-apps/api/window'
 import { listen } from '@tauri-apps/api/event'
-import { WindowCaptionControls, WindowDragStrip, usesCustomWindowControls } from './components/WorkspaceChrome'
+import {
+  WorkspaceNavigation,
+  WindowCaptionControls,
+  usesCustomWindowControls,
+} from './components/WorkspaceChrome'
 import { ActivityBar } from './components/ActivityBar'
 import { FileTree, ExplorerHeader } from './components/FileTree'
 import { SearchPanel } from './components/SearchPanel'
@@ -81,6 +85,7 @@ export function App() {
   // the whole settings object would re-render the entire tree
   const panelVisibleSetting = useSettings((s) => s.panelVisible)
   const sidebarWidth = useSettings((s) => s.sidebarWidth)
+  const sidebarVisible = useSettings((s) => s.sidebarVisible)
   const agentEnabled = useSettings((s) => s.agentEnabled)
   const historyEnabled = useSettings(s => s.agentHistoryEnabled)
   const activityBarWelcomeVisible = useSettings((s) => s.activityBarWelcomeVisible)
@@ -676,80 +681,76 @@ export function App() {
 
       <div data-workspace className="flex min-h-0 min-w-0 flex-1 p-[var(--shell-inset)]">
         {showNavigation ? (
-          <>
-            <div
-              data-shell-nav
-              className="tide-block tide-nav-block flex min-h-0 shrink-0 flex-col overflow-hidden bg-panel"
-            >
-              <WindowDragStrip />
-              <div className="tide-project-bar flex h-[36px] shrink-0 items-center px-2.5">
-                <ExplorerHeader />
-              </div>
-              <div className="flex min-h-0 min-w-0 flex-1">
-                <ActivityBar
-                  view={activityView}
-                  onChange={(v) => {
-                    setActivityView(v)
-                  }}
-                  visibility={activityBarVisibility({
-                    activityBarWelcomeVisible,
-                    activityBarGitVisible,
-                    activityBarStructureVisible,
-                  })}
-                  onOpenSettings={() => openSettings()}
-                />
-
-                <aside
-                  className="tide-sidebar flex min-h-0 shrink-0 flex-col overflow-hidden bg-panel"
-                  style={{ width: sidebarWidth }}
-                >
-                  {activityView !== 'explorer' ? (
-                    <header className="flex h-[32px] shrink-0 items-center gap-2 pr-1.5 pl-3">
-                      <span className="min-w-0 truncate text-xs font-semibold text-fg/80">
-                        {sidebarTitle}
-                      </span>
-                      {activityView === 'git' ? (
-                        <div className="ml-auto flex min-w-0 items-center gap-0.5">
-                          <Suspense fallback={null}>
-                            <GitHeaderIdentity />
-                            <GitHeaderRemote />
-                            <GitHeaderSettings />
-                          </Suspense>
-                        </div>
-                      ) : null}
-                    </header>
-                  ) : null}
-                  <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
-                    <ErrorBoundary label={sidebarTitle}>
-                      <Suspense fallback={null}>
-                        {activityView === 'explorer' ? (
-                          <FileTree />
-                        ) : activityView === 'search' ? (
-                          <SearchPanel focusSeq={panelSearchFocus} />
-                        ) : activityView === 'git' ? (
-                          <GitPanel />
-                        ) : (
-                          <StructurePanel />
-                        )}
-                      </Suspense>
-                    </ErrorBoundary>
-                  </div>
-                </aside>
-              </div>
-            </div>
-
-            <Splitter
-              direction="v"
-              tone="block"
-              onDrag={(dx) =>
-                patchSettings({
-                  // Read the store directly: React may not have committed the previous frame's width yet
-                  sidebarWidth: clamp(useSettings.getState().sidebarWidth + dx, 180, 560),
-                })
-              }
-              onCommit={() => useSettings.getState().flush()}
-            />
-          </>
+          <WorkspaceNavigation
+            sidebarVisible={sidebarVisible}
+            sidebarWidth={sidebarWidth}
+            onToggleSidebar={() => patchSettings({ sidebarVisible: !sidebarVisible })}
+            projectHeader={<ExplorerHeader />}
+            activityBar={
+              <ActivityBar
+                view={activityView}
+                collapsed={!sidebarVisible}
+                onChange={(v) => {
+                  setActivityView(v)
+                  if (!sidebarVisible) patchSettings({ sidebarVisible: true })
+                }}
+                visibility={activityBarVisibility({
+                  activityBarWelcomeVisible,
+                  activityBarGitVisible,
+                  activityBarStructureVisible,
+                })}
+                onOpenSettings={() => openSettings()}
+              />
+            }
+            sidebar={
+              <>
+                {activityView !== 'explorer' ? (
+                  <header className="flex h-[32px] shrink-0 items-center gap-2 pr-1.5 pl-3">
+                    <span className="min-w-0 truncate text-xs font-semibold text-fg/80">
+                      {sidebarTitle}
+                    </span>
+                    {activityView === 'git' ? (
+                      <div className="ml-auto flex min-w-0 items-center gap-0.5">
+                        <Suspense fallback={null}>
+                          <GitHeaderIdentity />
+                          <GitHeaderRemote />
+                          <GitHeaderSettings />
+                        </Suspense>
+                      </div>
+                    ) : null}
+                  </header>
+                ) : null}
+                <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
+                  <ErrorBoundary label={sidebarTitle}>
+                    <Suspense fallback={null}>
+                      {activityView === 'explorer' ? (
+                        <FileTree />
+                      ) : activityView === 'search' ? (
+                        <SearchPanel focusSeq={panelSearchFocus} />
+                      ) : activityView === 'git' ? (
+                        <GitPanel />
+                      ) : (
+                        <StructurePanel />
+                      )}
+                    </Suspense>
+                  </ErrorBoundary>
+                </div>
+              </>
+            }
+            splitter={
+              <Splitter
+                direction="v"
+                tone="block"
+                onDrag={(dx) =>
+                  patchSettings({
+                    // Read the store directly: React may not have committed the previous frame's width yet
+                    sidebarWidth: clamp(useSettings.getState().sidebarWidth + dx, 180, 560),
+                  })
+                }
+                onCommit={() => useSettings.getState().flush()}
+              />
+            }
+          />
         ) : null}
 
         <div ref={editorRegionRef} className="relative flex min-h-0 min-w-0 flex-1 flex-col">

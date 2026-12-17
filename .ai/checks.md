@@ -97,8 +97,9 @@ contracts, not a test inventory.
   save-without-formatting bypass; `terminalClipboard.test.ts` guards the native read path. Complete quit flushes
   windows before `RunEvent::Exit` stops child processes. Their owners keep the editor, tab-bar, project-menu and
   status-bar coverage. Frontend shell tests guard block card and pane chrome order, file-path-only breadcrumb
-  visibility, no rail-only navigation, the unhighlighted Welcome tab shortcut, blank-area window dragging, the
-  status-bar update entry, one platform-specific caption source and block-tone splitter drag deltas.
+  visibility, the collapsible sidebar and retained activity rail, the unhighlighted Welcome tab shortcut,
+  blank-area window dragging, the status-bar update entry, one platform-specific caption source and
+  block-tone splitter drag deltas.
 - Release guards protect local Git/version state, tag ranges, history preservation, DMG layout and update
   manifests. A passing build does not replace `release-check`.
 - Updater tests cover localized storage-full errors and removal of partial installer files after failed

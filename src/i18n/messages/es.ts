@@ -310,6 +310,8 @@ export const es: Messages = {
   'titlebar.showHiddenPath': 'Mostrar {path} en el explorador',
   'titlebar.hiddenSymbols': 'Símbolos contenedores ocultos: {path}',
 
+  'sidebar.collapse': 'Contraer barra lateral',
+  'sidebar.expand': 'Expandir barra lateral',
   'sidebar.explorer': 'Explorador',
   'sidebar.search': 'Buscar',
   'sidebar.git': 'Control de código fuente',

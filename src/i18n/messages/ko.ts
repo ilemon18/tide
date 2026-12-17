@@ -310,6 +310,8 @@ export const ko: Messages = {
   'titlebar.showHiddenPath': '탐색기에서 {path} 표시',
   'titlebar.hiddenSymbols': '접힌 상위 기호: {path}',
 
+  'sidebar.collapse': '사이드바 접기',
+  'sidebar.expand': '사이드바 펼치기',
   'sidebar.explorer': '탐색기',
   'sidebar.search': '검색',
   'sidebar.git': '소스 제어',

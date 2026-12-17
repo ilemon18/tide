@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import React from 'react'
-import { cleanup, render } from '@testing-library/react'
+import { cleanup, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 
 vi.mock('../lib/paths', () => ({ isMac: () => true }))
@@ -12,7 +12,7 @@ vi.mock('../i18n', () => ({ useT: () => (key: string) => key }))
 vi.mock('./Icon', () => ({ Icon: () => null }))
 vi.mock('./ProjectMenu', () => ({ ProjectMenu: () => null }))
 
-import { WindowCaptionControls, WindowDragStrip } from './WorkspaceChrome'
+import { WindowCaptionControls, WindowDragStrip, WorkspaceNavigation } from './WorkspaceChrome'
 import capabilities from '../../src-tauri/capabilities/default.json'
 
 beforeEach(() => {
@@ -39,4 +39,26 @@ it('never mounts DOM caption buttons on macOS', () => {
 it('keeps native dragging permitted without pointer-position control', () => {
   expect(capabilities.permissions).toContain('core:window:allow-start-dragging')
   expect(capabilities.permissions).not.toContain('core:window:allow-set-position')
+})
+
+it('keeps the collapsed navigation toggle outside the drag surface and inside macOS clearance', () => {
+  render(
+    <WorkspaceNavigation
+      sidebarVisible={false}
+      sidebarWidth={220}
+      onToggleSidebar={() => {}}
+      projectHeader={<div data-testid="project-header" />}
+      activityBar={<div data-testid="activity-bar" />}
+      sidebar={<div data-testid="sidebar" />}
+    />,
+  )
+
+  const nav = document.querySelector('[data-shell-nav]')
+  const heading = nav?.querySelector('.tide-nav-heading')
+  const strip = heading?.querySelector('[data-window-drag-strip]')
+  const toggle = screen.getByRole('button', { name: 'sidebar.expand' })
+  expect(toggle.parentElement).toBe(heading)
+  expect(strip?.contains(toggle)).toBe(false)
+  expect(heading?.querySelector('.tide-project-bar')).toBeNull()
+  expect(nav?.getAttribute('style')).toContain('var(--shell-collapsed-nav-width)')
 })
