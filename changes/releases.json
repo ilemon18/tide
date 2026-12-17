@@ -2,6 +2,33 @@
   "schemaVersion": 1,
   "releases": [
     {
+      "version": "0.0.51",
+      "date": "2026-12-17T18:46:14+08:00",
+      "notes": "- Preview image attachments in a dialog and turn pasted-text blocks back into editable text in the agent composer; align workspace surfaces with the navigation palette and send file-tree deletes straight to the system Trash.\n- Agent 输入框支持弹窗预览图片附件、把粘贴文本块转回可编辑文本；工作区界面与导航调色板对齐，文件树删除直接移到系统废纸篓。\n- Collapse the sidebar to make room for your editor. The activity bar stays visible, and reopening the sidebar restores its width and selected view.\n- 收起侧边栏可以为编辑器留出更多空间。活动栏仍然可用，重新展开时会恢复原来的宽度和选中的视图。\n- Open Source Control without changing your editor layout. Open Git Graph beside the branch name and return to your previous split and focused tab when you leave the graph.\n- 打开源代码管理时保留编辑区布局。点击分支名旁的按钮可打开 Git 提交图，离开时恢复原来的分栏和焦点。\n- Use Back and Forward in the tab bar to revisit files and reading positions. Customize both shortcuts and the sidebar toggle in Settings.\n- 用标签栏的后退、前进按钮回到之前的文件和阅读位置。可在设置中自定义前进、后退和切换侧栏的快捷键。\n\n- feat(ui): add a collapsible workspace sidebar (17347b8)\n- feat(workspace): restore Git Graph splits and add navigation history (f311814)\n- feat(ui): add agent attachment controls and align workspace UI (8b77998)\n- docs(changelog): note attachment controls and workspace UI polish (68b5e57)\n- fix(ui): repair pasted-text edit action and stabilize UI tests (68a7fb8)",
+      "commits": [
+        {
+          "sha": "17347b8b8a20c11f5d736c2cbb1b2117e17fa741",
+          "subject": "feat(ui): add a collapsible workspace sidebar"
+        },
+        {
+          "sha": "f311814a85e6ea26ff70ef575269385f733768c3",
+          "subject": "feat(workspace): restore Git Graph splits and add navigation history"
+        },
+        {
+          "sha": "8b779988823af991702f88f995b3ecacf2f2b4d3",
+          "subject": "feat(ui): add agent attachment controls and align workspace UI"
+        },
+        {
+          "sha": "68b5e570cc347a925cfe907e8de13f2969c6c95b",
+          "subject": "docs(changelog): note attachment controls and workspace UI polish"
+        },
+        {
+          "sha": "68a7fb81aff85004513e6f88e1e3d574ca603610",
+          "subject": "fix(ui): repair pasted-text edit action and stabilize UI tests"
+        }
+      ]
+    },
+    {
       "version": "0.0.50",
       "date": "2026-12-17T09:37:10+08:00",
       "notes": "- Tighten the workspace shell frame spacing to 4px so top-level cards sit closer to the window edges and to each other.\n- 工作区外壳框架间距收紧到 4px，顶层卡片与窗口边缘及彼此之间更紧凑。\n\n- style(ui): tighten shell card spacing (0203e79)\n- docs(changelog): note tighter shell card spacing (95be8a2)",
