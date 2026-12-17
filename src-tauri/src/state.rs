@@ -62,6 +62,9 @@ pub struct AppState {
     pub git_reads: Mutex<HashMap<String, Arc<crate::commands::git_graph::GitReadJob>>>,
     /// Running agent CLIs, keyed by chat id (one turn per chat)
     pub agent_turns: Mutex<HashMap<String, Arc<AgentTurn>>>,
+    /// User-defined Git scripts are owned by their starting window and reaped on close.
+    pub git_action_processes:
+        Mutex<HashMap<String, Arc<crate::commands::git_actions::GitActionProcess>>>,
     /// The agent's browser window (one at a time); cleared when that window is destroyed.
     pub browser: crate::browser::BrowserRegistry,
     /// One file watcher per workspace root (removed when its refcount hits zero).
@@ -271,6 +274,7 @@ impl AppState {
 
     /// Window destroyed: release every directory it held and stop the watchers nobody uses.
     pub fn release_window(&self, owner: &str) {
+        self.kill_window_git_actions(owner);
         crate::commands::git_graph::cancel_matching(self, Some(owner), None);
         self.live.stop_matching(Some(owner), None);
         self.pending_file_opens.lock().remove(owner);
@@ -395,6 +399,18 @@ impl AppState {
     pub fn kill_window_agent_turns(&self, owner: &str) {
         let mut turns = self.agent_turns.lock();
         kill_turns(&mut turns, Some(owner));
+    }
+
+    /// Reap user-defined Git scripts a destroyed window started.
+    pub fn kill_window_git_actions(&self, owner: &str) {
+        let mut processes = self.git_action_processes.lock();
+        crate::commands::git_actions::kill_processes(&mut processes, Some(owner));
+    }
+
+    /// Stop every Git action process before application shutdown.
+    pub fn kill_all_git_actions(&self) {
+        let mut processes = self.git_action_processes.lock();
+        crate::commands::git_actions::kill_processes(&mut processes, None);
     }
 
     /// Reap the terminals a destroyed window opened.

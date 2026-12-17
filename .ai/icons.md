@@ -20,7 +20,7 @@ keywords:
 
 ## Ownership and scope
 
-`assets/icons/manifest.json` and `assets/icons/ui/*.svg` own Tide's functional UI glyphs. They cover the 79
+`assets/icons/manifest.json` and `assets/icons/ui/*.svg` own Tide's functional UI glyphs. They cover the 80
 app entries in `IconName` plus the website's six functional icons. Brand marks, the app icon/platform exports,
 file-type icon themes (including `minimal`), the website GitHub mark, and provider logos stay outside this
 directory and are not generated from it.
@@ -39,7 +39,7 @@ embedded styles are rejected. Existing ids remain stable because call sites depe
 
 `sync` is a two-arrow loop while `refresh` is a single circular arrow; `terminal` has no frame while
 `terminal-panel` is framed; `git` is the three-node mark while `git-branch` is a two-node curve; `agent` pairs
-a large and small sparkle while `sparkle` is single; `stop` is a rounded square and `close` is an X.
+a large and small sparkle while `sparkle` is single; `stop` is a filled rounded square and `close` is an X.
 
 ## Generation and checks
 

@@ -2,12 +2,18 @@
 import { beforeEach, afterEach, expect, it, vi } from 'vitest'
 import { api } from './ipc'
 import { DEFAULT_SETTINGS, useSettings } from '../store/settings'
-import { nextBackupAt, readConfigDocument, startConfigBackups } from './configBackup'
+import { configDocument, importConfigDocument, nextBackupAt, readConfigDocument, startConfigBackups } from './configBackup'
 vi.mock('./ipc', () => ({
   api: {
     loadSettings: vi.fn(),
     saveSettings: vi.fn().mockResolvedValue(undefined),
+    configRecovery: vi.fn().mockResolvedValue(undefined),
     configExport: vi.fn(),
+    gitActions: vi.fn().mockResolvedValue({ revision: 'actions-rev', actions: [], showOutput: false }),
+    gitSaveActions: vi.fn().mockResolvedValue({ revision: 'saved-actions-rev', actions: [], showOutput: true }),
+    gitActionEnvironmentsExport: vi.fn().mockResolvedValue({ global: [], projects: [] }),
+    gitActionEnvironmentRevisions: vi.fn().mockResolvedValue({ globalRevision: 'global-rev', projects: [] }),
+    gitImportActionEnvironments: vi.fn().mockResolvedValue({ globalRevision: 'imported-rev', projects: [] }),
   },
   errorText: String,
 }))
@@ -49,6 +55,32 @@ it('accepts old plain settings and future envelopes while rejecting non-configur
     { format: 'tide-config', version: 1, settings: [] },
   ])
     expect(() => readConfigDocument(value)).toThrow()
+})
+it('exports Tide-owned Actions and environment data in the Tide configuration envelope', async () => {
+  const result = await configDocument(new Date('2026-11-27T12:00:00Z'))
+  expect(result.gitActions).toEqual({ platform: expect.any(String), actions: [], showOutput: false })
+  expect(result.gitActionEnvironments).toEqual({ global: [], projects: [] })
+  expect(api.gitActions).toHaveBeenCalledOnce()
+  expect(api.gitActionEnvironmentsExport).toHaveBeenCalledOnce()
+})
+it('imports platform-neutral environment values but skips scripts written for another OS', async () => {
+  const previous = Object.getOwnPropertyDescriptor(navigator, 'platform')
+  Object.defineProperty(navigator, 'platform', { configurable: true, value: 'Win32' })
+  try {
+    const actionsSkipped = await importConfigDocument({
+      format: 'tide-config', version: 1, settings: {},
+      gitActions: { platform: 'macos', actions: [{ id: 'fmt', name: 'Format', command: 'cargo fmt' }] },
+      gitActionEnvironments: { global: [{ name: 'BUILD_MODE', value: 'release' }], projects: [] },
+    })
+    expect(actionsSkipped).toBe(true)
+    expect(api.gitActionEnvironmentRevisions).toHaveBeenCalledWith([])
+    expect(api.gitImportActionEnvironments).toHaveBeenCalledOnce()
+    expect(api.gitActions).not.toHaveBeenCalled()
+    expect(api.gitSaveActions).not.toHaveBeenCalled()
+  } finally {
+    if (previous) Object.defineProperty(navigator, 'platform', previous)
+    else Reflect.deleteProperty(navigator, 'platform')
+  }
 })
 it('clamps month-end backups and uses calendar intervals', () => {
   const january = new Date(2027, 0, 31, 10).getTime()

@@ -4,6 +4,7 @@ export const UI_ICON_NAMES = [
   "git-push",
   "git-fetch",
   "git-stash",
+  "git-actions",
   "git-tag",
   "sync",
   "chevron-left",
@@ -88,6 +89,7 @@ export const UI_ICONS: Record<IconName, string> = {
   "git-push": "<circle cx=\"12\" cy=\"12\" r=\"8.5\" /><path d=\"M12 16.8V7M8.5 10.5 12 7l3.5 3.5\" />",
   "git-fetch": "<circle cx=\"12\" cy=\"12\" r=\"8.5\" stroke-dasharray=\"2.5 2.8\" /><path d=\"M12 7.2v9.8M8.5 13.7 12 17.2l3.5-3.5\" />",
   "git-stash": "<circle cx=\"7.5\" cy=\"5.5\" r=\"1.15\" fill=\"currentColor\" stroke=\"none\" /><circle cx=\"12\" cy=\"5.5\" r=\"1.15\" fill=\"currentColor\" stroke=\"none\" /><circle cx=\"16.5\" cy=\"5.5\" r=\"1.15\" fill=\"currentColor\" stroke=\"none\" /><path d=\"M4.5 9.5h15V20h-15V9.5Z\" /><path d=\"M4.5 14h4.2l1.6 2.1h3.4l1.6-2.1h4.2\" />",
+  "git-actions": "<path d=\"M5 6.5h5M5 12h4M5 17.5h5\" /><circle cx=\"13\" cy=\"6.5\" r=\"1.35\" /><circle cx=\"11.5\" cy=\"12\" r=\"1.35\" /><path d=\"m14 15.7 5.2 2.8-5.2 2.8z\" />",
   "git-tag": "<path d=\"M3.5 4.5a1 1 0 0 1 1-1h6.8l9.2 9.2-8.3 8.3-9.2-9.2a1 1 0 0 1-.3-.7V4.5Z\" /><circle cx=\"8\" cy=\"8\" r=\"1.25\" />",
   "sync": "<path d=\"M3.5 11a8.5 8.5 0 0 1 14.4-5.7L21 8\" /><path d=\"M21 3v5h-5\" /><path d=\"M20.5 13a8.5 8.5 0 0 1-14.4 5.7L3 16\" /><path d=\"M3 21v-5h5\" />",
   "chevron-left": "<path d=\"m14.5 5.5-6.5 6.5 6.5 6.5\" />",
@@ -162,5 +164,5 @@ export const UI_ICONS: Record<IconName, string> = {
   "replace": "<path d=\"M4 8h12l-3-3M20 16H8l3 3\" />",
   "agent": "<path d=\"M10.5 3.5c.5 4 2.8 6.3 6.8 6.8-4 .5-6.3 2.8-6.8 6.8-.5-4-2.8-6.3-6.8-6.8 4-.5 6.3-2.8 6.8-6.8Z\" /><path d=\"M18.2 15c.25 1.8 1.2 2.75 3 3-1.8.25-2.75 1.2-3 3-.25-1.8-1.2-2.75-3-3 1.8-.25 2.75-1.2 3-3Z\" />",
   "send": "<path d=\"M4.5 11.5 20 4l-5 16-3.6-6.2L4.5 11.5Z\" /><path d=\"M11.4 13.8 20 4\" />",
-  "stop": "<rect x=\"6.5\" y=\"6.5\" width=\"11\" height=\"11\" rx=\"2.2\" />",
+  "stop": "<rect x=\"7\" y=\"7\" width=\"10\" height=\"10\" rx=\"1.6\" fill=\"currentColor\" stroke=\"none\" />",
 }

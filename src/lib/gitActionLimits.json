@@ -1,0 +1,14 @@
+{
+  "limits": {
+    "actions": 16,
+    "nameBytes": 128,
+    "commandBytes": 8192,
+    "configBytes": 65536,
+    "environmentVariables": 64,
+    "environmentProjects": 256,
+    "environmentNameBytes": 128,
+    "environmentValueBytes": 8192,
+    "environmentConfigBytes": 1048576,
+    "outputBytes": 524288
+  }
+}

@@ -65,6 +65,19 @@ it('keeps Escape as cancel', () => {
   expect(ui.answerConfirm).toHaveBeenCalledExactlyOnceWith(false)
 })
 
+it('limits long confirmation text to a scrollable body and keeps the actions visible', () => {
+  ui.confirmReq!.message = Array.from({ length: 300 }, (_, index) => `script line ${index}`).join('\n')
+  render(<ConfirmDialog />)
+  const dialog = screen.getByRole('dialog')
+  const message = dialog.querySelector<HTMLElement>(':scope > div')!
+  expect(dialog.className).toContain('max-h-[calc(100vh-32px)]')
+  expect(message.className).toContain('max-h-[min(65vh,640px)]')
+  expect(message.className).toContain('overflow-y-auto')
+  expect(message.className).toContain('[overflow-wrap:anywhere]')
+  expect(screen.getByRole('button', { name: 'common.cancel' })).toBeTruthy()
+  expect(screen.getByRole('button', { name: 'dialog.confirm' })).toBeTruthy()
+})
+
 it('leaves other confirmation dialogs on their default keyboard behavior', () => {
   ui.confirmReq!.confirmOnEnter = undefined
   render(<ConfirmDialog />)

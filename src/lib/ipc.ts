@@ -109,6 +109,18 @@ export type GitPreferences = { mergeAutoCommit: boolean; mergeLog: boolean; merg
 export type GitRemote = { name: string; url: string }
 export type GitStashEntry = { selector: string; sha: string; time: number; message: string }
 export type GitStashPage = { entries: GitStashEntry[]; hasMore: boolean }
+export type GitActionTitleColor = 'default' | 'accent' | 'success' | 'warning' | 'danger'
+export type GitAction = { id: string; name: string; command: string; titleColor?: GitActionTitleColor }
+export type GitActions = { revision: string; actions: GitAction[]; showOutput: boolean }
+export type GitActionEnvironmentScopeName = 'project' | 'global'
+export type GitActionEnvironmentVariable = { name: string; value: string }
+export type GitActionEnvironmentScope = { revision: string; variables: GitActionEnvironmentVariable[] }
+export type GitActionEnvironments = { project: GitActionEnvironmentScope; global: GitActionEnvironmentScope }
+export type GitActionEnvironmentProject = { projectKey: string; variables: GitActionEnvironmentVariable[] }
+export type GitActionEnvironmentTransfer = { global: GitActionEnvironmentVariable[]; projects: GitActionEnvironmentProject[] }
+export type GitActionEnvironmentProjectRevision = { projectKey: string; revision: string }
+export type GitActionEnvironmentRevisions = { globalRevision: string; projects: GitActionEnvironmentProjectRevision[] }
+export type GitActionRunResult = { success: boolean; exitCode: number | null; stopped: boolean }
 export type GitCommitResult = { output: string; historyError: CodedError | null }
 export type GitCommitHistory = { messages: string[]; limit: number }
 export type GitCommitOptions = { amend?: boolean; skipHooks?: boolean; identity?: GitIdentity | null; resetAuthor?: boolean }
@@ -888,6 +900,29 @@ export const api = {
   gitStashPop: (root: string, sha?: string) => invoke<string>('git_stash_pop', { root, sha }),
   /** Number of stash entries, asked only when the more-actions menu opens */
   gitStashCount: (root: string) => invoke<number>('git_stash_count', { root }),
+  gitActions: () => invoke<GitActions>('git_actions'),
+  gitSaveActions: (actions: GitAction[], showOutput: boolean, revision: string) =>
+    invoke<GitActions>('git_save_actions', { actions, showOutput, revision }),
+  gitActionEnvironments: (root: string) =>
+    invoke<GitActionEnvironments>('git_action_environments', { root }),
+  gitSaveActionEnvironmentVariables: (
+    root: string,
+    scope: GitActionEnvironmentScopeName,
+    variables: GitActionEnvironmentVariable[],
+    expectedRevision: string,
+  ) => invoke<GitActionEnvironments>('git_save_action_environment_variables', {
+    root, scope, variables, expectedRevision,
+  }),
+  gitActionEnvironmentsExport: () =>
+    invoke<GitActionEnvironmentTransfer>('git_action_environments_export'),
+  gitActionEnvironmentRevisions: (projectKeys: string[]) =>
+    invoke<GitActionEnvironmentRevisions>('git_action_environment_revisions', { projectKeys }),
+  gitImportActionEnvironments: (
+    transfer: GitActionEnvironmentTransfer,
+    revisions: GitActionEnvironmentRevisions,
+  ) => invoke<GitActionEnvironmentRevisions>('git_import_action_environments', { transfer, revisions }),
+  gitActionRun: (root: string, executionId: string, actionId: string) =>
+    invoke<GitActionRunResult>('git_action_run', { root, executionId, actionId }),
   /** `git reset --hard HEAD`: staged + unstaged tracked changes, untracked files kept */
   gitResetAll: (root: string) => invoke<void>('git_reset_all', { root }),
   gitPull: (root: string, identity?: GitIdentity | null) => invoke<string>('git_pull', { root, identity }),

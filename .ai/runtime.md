@@ -91,9 +91,12 @@ themes: [themes.md](./themes.md); updates: [updates.md](./updates.md).
   window, skipping the saved-project restore; once a project is open it opens or focuses that project's window.
 - Status-bar branch/Pull/Fetch/Git Graph follow the active repository and stay available with Source Control
   hidden. Checkout keeps switching state until status refreshes.
+- Clicking activity-bar Source Control opens its panel and activates Git Graph for a Git repository; its
+  keyboard shortcut opens the panel only. Ordinary directories keep the initialization hint, and leaving Graph
+  restores the previous editor layout.
 - The navigation-card project badge menu groups window controls, a nested Git menu, project actions, Settings
   and About; complete quit confirms, closes windows through the normal flush path, then lets `RunEvent::Exit` reap
-  live previews, watchers, Git reads, PTYs and Agent processes. The Git menu includes Sync Tags, Apply
+  live previews, watchers, Git reads, PTYs, Git Actions and Agent processes. The Git menu includes Sync Tags, Apply
   previous stash, Undo last commit and Reset All. Double-clicking memory usage opens
   Settings > About.
 - The focused card shows path and caret symbols below tabs only for file paths. Keep filename and inner
@@ -109,12 +112,13 @@ themes: [themes.md](./themes.md); updates: [updates.md](./updates.md).
 - Drag from blank Welcome, tab row, breadcrumb header or navigation drag strip. Preserve tab, button
   and breadcrumb gestures.
 - Unsaved drafts use Save/Don't Save/Cancel; a failed save never closes the tab. macOS hides on close after
-  flushing settings/session; `app:hidden` releases memory and Destroyed reaps PTYs/grants. The agent browser
+  flushing settings/session; `app:hidden` releases memory and Destroyed reaps PTYs, Git Actions and grants. The agent browser
   skips project flush and PTY/grant reaping ([browser.md](./browser.md)).
 - Modal dialogs share `DialogControls.tsx` for an opaque theme `bg-popup` surface, title, close/action buttons
   and footer spacing. Dialogs with a custom fill start from `dialogFrame` and add exactly one background token.
   Primary actions use accent, destructive primary actions use filled danger, and destructive secondary actions
-  use a danger outline; dialogs must not define one-off footer or button styles.
+  use a danger outline; dialogs must not define one-off footer or button styles. Confirmation message bodies
+  cap long content to a scrollable viewport region while keeping the action row visible.
 
 ## Keyboard shortcuts
 

@@ -15,7 +15,7 @@ import {
 const FOCUSABLE_SELECTOR =
   'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
 
-function Backdrop({ children, onClose }: { children: React.ReactNode; onClose: () => void }) {
+function Backdrop({ children, onClose, className = '' }: { children: React.ReactNode; onClose: () => void; className?: string }) {
   const dialogRef = useRef<HTMLDivElement>(null)
   const onCloseRef = useRef(onClose)
   onCloseRef.current = onClose
@@ -66,7 +66,7 @@ function Backdrop({ children, onClose }: { children: React.ReactNode; onClose: (
         role="dialog"
         aria-modal="true"
         data-shortcut-dialog
-        className={`${dialogSurface} w-[380px] max-w-[calc(100vw-32px)]`}
+        className={`${dialogSurface} w-[380px] max-w-[calc(100vw-32px)] ${className}`}
         onMouseDown={(e) => e.stopPropagation()}
       >
         {children}
@@ -100,8 +100,8 @@ export function ConfirmDialog() {
   if (!req) return null
 
   return (
-    <Backdrop onClose={() => answer(false)}>
-      <div className="px-4 pb-3 pt-4">
+    <Backdrop onClose={() => answer(false)} className="flex max-h-[calc(100vh-32px)] flex-col overflow-hidden">
+      <div className="min-h-0 max-h-[min(65vh,640px)] overflow-y-auto overscroll-contain px-4 pb-3 pt-4 [overflow-wrap:anywhere]">
         <h2 className="text-md font-semibold text-fg">{req.title}</h2>
         <p className="mt-2 whitespace-pre-wrap text-sm leading-relaxed text-muted">{req.message}</p>
       </div>

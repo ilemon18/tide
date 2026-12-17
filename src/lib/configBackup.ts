@@ -1,11 +1,109 @@
-import { api, errorText, type Settings } from './ipc'
+import {
+  api,
+  errorText,
+  type GitAction,
+  type GitActionEnvironmentTransfer,
+  type Settings,
+} from './ipc'
 import { useSettings } from '../store/settings'
 import { useUi } from '../store/ui'
 import { updateApi } from './update'
 import { t } from '../i18n'
+import actionLimits from './gitActionLimits.json'
+import { validateGitActions } from './gitActions'
 
 let automaticBackupPending = false
-const envelopeKeys = new Set(['format', 'version', 'appVersion', 'exportedAt', 'settings'])
+const envelopeKeys = new Set([
+  'format', 'version', 'appVersion', 'exportedAt', 'settings', 'gitActions', 'gitActionEnvironments',
+])
+
+type PortableGitActions = {
+  platform: 'macos' | 'windows' | 'linux'
+  actions: GitAction[]
+  showOutput?: boolean
+}
+
+function currentPlatform(): PortableGitActions['platform'] {
+  const platform = navigator.platform.toLowerCase()
+  return platform.startsWith('win') ? 'windows' : platform.startsWith('mac') ? 'macos' : 'linux'
+}
+
+function invalidConfig(): Error {
+  return new Error(t('error.config.invalidData'))
+}
+
+function portableActions(value: unknown): PortableGitActions {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) throw invalidConfig()
+  const raw = value as Record<string, unknown>
+  if (
+    !['macos', 'windows', 'linux'].includes(String(raw.platform)) ||
+    !Array.isArray(raw.actions) ||
+    (raw.showOutput !== undefined && typeof raw.showOutput !== 'boolean') ||
+    !validateGitActions(raw.actions as GitAction[], actionLimits.limits) ||
+    new TextEncoder().encode(JSON.stringify(value)).length > actionLimits.limits.configBytes
+  )
+    throw invalidConfig()
+  return {
+    platform: raw.platform as PortableGitActions['platform'],
+    actions: raw.actions as GitAction[],
+    ...(raw.showOutput !== undefined ? { showOutput: raw.showOutput as boolean } : {}),
+  }
+}
+
+function portableActionEnvironments(value: unknown): GitActionEnvironmentTransfer {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) throw invalidConfig()
+  const raw = value as Record<string, unknown>
+  if (
+    !Array.isArray(raw.global) ||
+    !Array.isArray(raw.projects) ||
+    raw.projects.length > actionLimits.limits.environmentProjects
+  )
+    throw invalidConfig()
+  const readVariables = (variables: unknown): GitActionEnvironmentTransfer['global'] => {
+    if (!Array.isArray(variables) || variables.length > actionLimits.limits.environmentVariables) throw invalidConfig()
+    const names = new Set<string>()
+    return variables.map((item) => {
+      if (!item || typeof item !== 'object' || Array.isArray(item)) throw invalidConfig()
+      const variable = item as Record<string, unknown>
+      if (
+        typeof variable.name !== 'string' ||
+        typeof variable.value !== 'string' ||
+        !/^[A-Za-z_][A-Za-z0-9_]*$/.test(variable.name) ||
+        new TextEncoder().encode(variable.name).length > actionLimits.limits.environmentNameBytes ||
+        new TextEncoder().encode(variable.value).length > actionLimits.limits.environmentValueBytes ||
+        variable.value.includes('\0') ||
+        variable.name.toLowerCase() === 'tide_git_action_script' ||
+        names.has(variable.name.toLowerCase())
+      )
+        throw invalidConfig()
+      names.add(variable.name.toLowerCase())
+      return { name: variable.name, value: variable.value }
+    })
+  }
+  const global = readVariables(raw.global)
+  const keys = new Set<string>()
+  const projects = raw.projects.map((entry) => {
+    if (!entry || typeof entry !== 'object' || Array.isArray(entry)) throw invalidConfig()
+    const project = entry as Record<string, unknown>
+    if (
+      typeof project.projectKey !== 'string' ||
+      !/^path-[a-f0-9]{64}$/.test(project.projectKey) ||
+      keys.has(project.projectKey)
+    )
+      throw invalidConfig()
+    keys.add(project.projectKey)
+    const variables = readVariables(project.variables)
+    for (const variable of variables) {
+      const globalMatch = global.find((item) => item.name.toLowerCase() === variable.name.toLowerCase())
+      if (globalMatch && globalMatch.name !== variable.name) throw invalidConfig()
+    }
+    return { projectKey: project.projectKey, variables }
+  })
+  const transfer = { global, projects }
+  if (new TextEncoder().encode(JSON.stringify(transfer)).length > actionLimits.limits.environmentConfigBytes)
+    throw invalidConfig()
+  return transfer
+}
 
 export function readConfigDocument(value: unknown): Settings {
   if (!value || typeof value !== 'object' || Array.isArray(value))
@@ -36,9 +134,29 @@ export async function importConfigDocument(value: unknown) {
           extras: Object.fromEntries(Object.entries(raw).filter(([key]) => !envelopeKeys.has(key))),
         }
       : undefined
+  let actionsSkipped = false
+  if (raw.gitActionEnvironments !== undefined) {
+    const transfer = portableActionEnvironments(raw.gitActionEnvironments)
+    const revisions = await api.gitActionEnvironmentRevisions(
+      transfer.projects.map((project) => project.projectKey),
+    )
+    await api.gitImportActionEnvironments(transfer, revisions)
+  }
+  if (raw.gitActions !== undefined) {
+    const portable = portableActions(raw.gitActions)
+    if (portable.platform === currentPlatform()) {
+      const current = await api.gitActions()
+      await api.gitSaveActions(
+        portable.actions,
+        portable.showOutput ?? current.showOutput,
+        current.revision,
+      )
+    } else actionsSkipped = true
+  }
   await useSettings
     .getState()
     .importSettings({ ...settings, ...(metadata ? { configTransferMetadata: metadata } : {}) })
+  return actionsSkipped
 }
 
 export async function configDocument(now = new Date()) {
@@ -60,6 +178,10 @@ export async function configDocument(now = new Date()) {
     !Array.isArray(configTransferMetadata.extras)
       ? configTransferMetadata.extras
       : {}
+  const [gitActions, gitActionEnvironments] = await Promise.all([
+    api.gitActions(),
+    api.gitActionEnvironmentsExport(),
+  ])
   return {
     ...extras,
     format: 'tide-config',
@@ -67,6 +189,12 @@ export async function configDocument(now = new Date()) {
     appVersion,
     exportedAt: now.toISOString(),
     settings,
+    gitActions: {
+      platform: currentPlatform(),
+      actions: gitActions.actions,
+      showOutput: gitActions.showOutput,
+    },
+    gitActionEnvironments,
   }
 }
 

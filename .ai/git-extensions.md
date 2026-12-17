@@ -5,6 +5,11 @@ scope:
   - src/components/GitGraphView*.tsx
   - src/components/GitRepositoryDialog*.tsx
   - src/components/GitGraphFiles*.tsx
+  - src/components/GitActionsDialog*.tsx
+  - src/components/GitActionsMenuButton*.tsx
+  - src/components/GitActionEnvironmentDialog*.tsx
+  - src/components/GitActionResultDialog*.tsx
+  - src/components/dialogBackdrop.ts
   - src/components/GitAvatar*.tsx
   - src/components/GitHistoryDialogs*.tsx
   - src/components/GitPatchPreview*.tsx
@@ -23,8 +28,11 @@ scope:
   - src/lib/gitLineSelection*.ts
   - src/lib/gitErrors*.ts
   - src/lib/gitUiLimits.json
+  - src/lib/gitActions.ts
+  - src/lib/gitActionLimits.json
   - src/lib/gitCredentialDiscovery.json
   - src-tauri/src/commands/git_graph*.rs
+  - src-tauri/src/commands/git_actions.rs
   - src-tauri/src/commands/git_lines.rs
   - src-tauri/src/commands/git_environment.rs
   - src-tauri/src/commands/git_repair.rs
@@ -46,8 +54,8 @@ drawing and Git terminology; no data or configuration is imported.
 
 ## Graph and lifetime
 
-Activity-bar Source Control and its shortcut open the panel without changing editor tabs or splits.
-Repositories have a dedicated graph button beside the branch name. Ordinary directories retain their
+Clicking activity-bar Source Control opens its panel and activates Git Graph for the active repository; its
+keyboard shortcut opens the panel without changing the editor. Ordinary directories retain their
 initialization hint. Git Graph is standalone and cannot be split or dragged beside an editor.
 [Editor tabs](./editor.md) own layout restoration when leaving the graph.
 
@@ -193,3 +201,14 @@ commit, Reset All, Stash browser, operation, conflict, settings and About (opens
 follows the Git language. The project-title Git submenu exposes the same Stash and About entries. Lock cleanup
 re-scans fingerprints, rejects symlinks and protects recent/open locks. Errors are copyable and secret-redacted;
 background fetch stays silent.
+
+User-defined Git Actions use a toolbar icon immediately before Stash. The icon opens a menu; selecting a script
+confirms and runs it, while the bottom Edit actions entry opens its editor. The icon and output status show
+loading while the result dialog waits for completion; it has no manual stop control. Window close and Tide exit
+reap the process tree. Tide starts with no bundled scripts. Actions and their global/project environment
+values use Tide-owned files under Tide's app config
+directory; no GitGT configuration or environment store is read or written. Project values are keyed by the
+canonical project path and override same-named global values. Tide config exports include Actions and
+environment values, so exported files may contain secrets. Running requires confirmation, is serialized with
+Git mutations and streams bounded output. Multiline Windows scripts use a temporary Tide-named script file
+that is removed on completion.

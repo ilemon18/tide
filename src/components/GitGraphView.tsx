@@ -17,6 +17,7 @@ import { GitGraphFiles } from './GitGraphFiles'
 import { useSettings } from '../store/settings'
 import { GitRepositoryDialog } from './GitRepositoryDialog'
 import { GitTagsDialog } from './GitTagsDialog'
+import { GitActionsMenuButton } from './GitActionsMenuButton'
 import { GitDialogs, type GitDialog } from './GitDialogs'
 import { GitSettings } from './GitSettings'
 import { GitAvatar } from './GitAvatar'
@@ -1101,6 +1102,7 @@ export function GitGraphView({ root }: { root: string }) {
         { label: t('git.graph.tagLabel'), icon: 'git-tag' as const, disabled: Boolean(busy || !metadata?.head), run: () => setTagsDialog({ browse: false }) },
       ].map((action, index) => <button key={action.label} className={`flex h-11 min-w-12 shrink-0 flex-col items-center justify-center gap-1 rounded px-1 hover:bg-hover hover:text-fg disabled:opacity-40 ${index === 1 || index === 4 ? 'ml-4' : ''} ${index === 0 && commitOpen ? 'bg-row-selected text-fg' : 'text-muted'}`} aria-pressed={index === 0 ? commitOpen : undefined} aria-label={action.label} data-tip={action.label} disabled={action.disabled} onClick={event => action.label === t('git.graph.resetLabel') ? openResetMenu(event) : action.run()}><Icon name={action.icon} size={22} /><span className="text-2xs leading-none">{action.label}</span></button>)}
       <div className="ml-auto flex shrink-0 items-center gap-0.5">
+        <GitActionsMenuButton root={root} />
         <button type="button" className={iconButton} aria-label={t('git.graph.stashLabel')} data-tip={t('git.graph.stashLabel')} disabled={Boolean(busy)} onClick={() => setWorkflowDialog({ kind: 'popStash', root, current: metadata?.branch ?? '' })}><Icon name="git-stash" size={15} /></button>
         <button className={iconButton} aria-label={t('git.tags.title')} data-tip={t('git.tags.title')} onClick={() => setTagsDialog({ browse: true })}><Icon name="git-tag" size={15} /></button>
         <button className={iconButton} aria-label={t('git.graph.tools')} data-tip={t('git.graph.tools')} onClick={event => { const rect = event.currentTarget.getBoundingClientRect(); setToolsMenu({ x: rect.right, y: rect.bottom + 4 }) }}><Icon name="more" size={14} /></button>

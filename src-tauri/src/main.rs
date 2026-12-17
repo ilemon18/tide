@@ -584,6 +584,14 @@ fn main() {
             commands::git::git_stash_pop,
             commands::git::git_stash_action,
             commands::git::git_stash_count,
+            commands::git_actions::git_actions,
+            commands::git_actions::git_save_actions,
+            commands::git_actions::git_action_environments,
+            commands::git_actions::git_save_action_environment_variables,
+            commands::git_actions::git_action_environments_export,
+            commands::git_actions::git_action_environment_revisions,
+            commands::git_actions::git_import_action_environments,
+            commands::git_actions::git_action_run,
             commands::git::git_reset_all,
             commands::git::git_pull,
             commands::git::git_push,
@@ -782,6 +790,7 @@ fn main() {
                 commands::git_graph::cancel_matching(&state, None, None);
                 state.kill_all_ptys();
                 state.kill_all_agent_turns();
+                state.kill_all_git_actions();
                 state.browser.clear_all();
             }
             // Dock icon clicked: only focus a window, no "switch project" prompt

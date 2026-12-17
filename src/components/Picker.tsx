@@ -19,6 +19,9 @@ export type PickerProps = {
   /** Accessible name; also used as the tooltip for an icon-only trigger. */
   buttonLabel?: string
   className?: string
+  valueClassName?: string
+  minMenuWidth?: number
+  maxMenuWidth?: number
 }
 
 /** One compact footer chip; the agent, model and complexity menus share it. */
@@ -34,6 +37,9 @@ export function Picker({
   trigger,
   buttonLabel,
   className,
+  valueClassName,
+  minMenuWidth = 190,
+  maxMenuWidth = Number.POSITIVE_INFINITY,
 }: PickerProps) {
   const buttonRef = useRef<HTMLButtonElement>(null)
   const [menu, setMenu] = useState<{ x: number; y: number; width: number; context?: MenuItem[] } | null>(null)
@@ -61,7 +67,7 @@ export function Picker({
         onClick={() => {
           if (menu) { setMenu(null); return }
           const rect = buttonRef.current?.getBoundingClientRect()
-          if (rect) setMenu({ x: rect.left, y: rect.bottom + 4, width: Math.max(190, rect.width) })
+          if (rect) setMenu({ x: rect.left, y: rect.bottom + 4, width: Math.min(maxMenuWidth, Math.max(minMenuWidth, rect.width)) })
         }}
         className={className ?? (
           trigger
@@ -75,7 +81,7 @@ export function Picker({
             {label && !hideLabel ? (
               <span className="shrink-0 text-muted/70">{label}</span>
             ) : null}
-            <span className="min-w-0 truncate text-fg/80">{current?.label ?? value}</span>
+            <span className={`min-w-0 truncate ${valueClassName ?? 'text-fg/80'}`}>{current?.label ?? value}</span>
             <Icon name="chevron-down" size={10} className="shrink-0 text-muted/70" />
           </>
         )}

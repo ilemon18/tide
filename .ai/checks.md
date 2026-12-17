@@ -104,7 +104,10 @@ contracts, not a test inventory.
   visibility, the collapsible sidebar and retained activity rail, the unhighlighted Welcome tab shortcut,
   blank-area window dragging, the status-bar update entry, one platform-specific caption source and
   block-tone splitter drag deltas.
-- Activity bar and Git panel tests guard separate Source Control and graph actions. Tab store, Quick Open,
+- Shared dialog tests guard bounded, scrollable confirmation bodies with cancel/confirm controls remaining
+  available for long scripts.
+- Activity bar tests guard sidebar Source Control opening its panel and Git Graph for repositories, while an
+  ordinary directory keeps the panel without a graph. Tab store, Quick Open,
   tab strip and Agent tests guard split restoration, focus, bounded location history, preview replacement
   and stale reads. Workspace and shortcut tests guard platform defaults, overrides, the single tree-delete
   binding with macOS Backspace/Delete equivalence, terminal input and IME.
@@ -125,6 +128,10 @@ contracts, not a test inventory.
   unsafe paths, same-size edits and staged-only conflicts. Git store tests guard unsaved buffers and stale
   ownership. Agent store and card tests guard snapshot persistence, partial undo, read-only review continuity,
   patch privacy in chat history, legacy fallback and late preview responses.
+- Git Actions tests guard an empty initial store, validation and Tide-specific storage, script-menu ordering,
+  Edit-only editor entry, click-to-run confirmation, loading until completion without a manual Stop control,
+  and config export/import behavior.
+- Git turn-undo tests cover captured worktree changes, pruned snapshots and unsafe paths; fixture writes differ in size to avoid coarse-timestamp stat-cache collisions.
 - Agent history tests guard stale in-flight list invalidation, silent refresh after chat deletion,
   cached-transcript fallback when an earlier page is unavailable during fork/hand-off, and confirmed
   project-wide bulk deletion that rejects running chats and closes only that project's tabs.

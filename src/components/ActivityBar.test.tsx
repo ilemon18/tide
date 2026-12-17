@@ -97,14 +97,14 @@ it('opens the welcome tab once and ignores the second click of a double-click', 
   expect(actions.openWelcome).toHaveBeenCalledOnce()
 })
 
-it('opens Source Control without replacing the editor with the graph', () => {
+it('opens Source Control and Git Graph from the sidebar click', () => {
   const onChange = vi.fn()
   renderBar({ onChange })
   fireEvent.click(screen.getByRole('button', { name: 'activity.explorerTip' }))
   expect(actions.openRecentFile).toHaveBeenCalledExactlyOnceWith('/repo')
   expect(onChange).toHaveBeenCalledExactlyOnceWith('explorer')
   fireEvent.click(screen.getByRole('button', { name: 'activity.gitTip' }))
-  expect(actions.openGitGraph).not.toHaveBeenCalled()
+  expect(actions.openGitGraph).toHaveBeenCalledExactlyOnceWith('/repo')
   expect(onChange).toHaveBeenLastCalledWith('git')
 })
 

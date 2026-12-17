@@ -24,8 +24,8 @@ export function ConfigSettings() {
   }
   const importDocument = async (value: unknown) => {
     if (value === null) return
-    await importConfigDocument(value)
-    useUi.getState().toast(t('config.imported'), 'success')
+    const actionsSkipped = await importConfigDocument(value)
+    useUi.getState().toast(t(actionsSkipped ? 'config.importedActionsSkipped' : 'config.imported'), 'success')
   }
   const chooseFolder = async (enable: boolean) => {
     const folder = await api.configChooseFolder()
@@ -59,6 +59,7 @@ export function ConfigSettings() {
           <button className={settingsButton} disabled={busy || !url.trim()}>{t('config.importUrl')}</button>
         </form>
       </div>
+      <p className="px-4 pb-3 text-xs text-muted">{t('config.actionBackupNotice')}</p>
     </Card>
     <Card title={t('config.automatic')}>
       <Row label={t('config.automatic')} hint={t('config.automaticHint')}>
