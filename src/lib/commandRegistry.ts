@@ -7,6 +7,11 @@ export type CommandDefinition = {
   groupKey: MessageKey
   scope: ShortcutScope
   defaults: readonly string[]
+  macDefaults?: readonly string[]
+}
+
+export function defaultBindings(command: CommandDefinition, mac: boolean): readonly string[] {
+  return mac && command.macDefaults ? command.macDefaults : command.defaults
 }
 
 /** Stable metadata remains available when an action is hidden or unavailable. */
@@ -50,6 +55,9 @@ export const COMMANDS: readonly CommandDefinition[] = [
   {id: 'view.git', groupKey: 'commands.group.view', titleKey: 'commands.view.git', scope: 'app', defaults: ['Mod+Shift+g']},
   {id: 'view.structure', groupKey: 'commands.group.view', titleKey: 'commands.view.structure', scope: 'app', defaults: ['Mod+u']},
   {id: 'view.goToSymbol', groupKey: 'commands.group.view', titleKey: 'commands.view.goToSymbol', scope: 'app', defaults: []},
+  {id: 'view.sidebar', groupKey: 'commands.group.view', titleKey: 'commands.view.sidebar', scope: 'app', defaults: ['Mod+b']},
+  {id: 'view.back', groupKey: 'commands.group.view', titleKey: 'commands.view.back', scope: 'app', defaults: ['Alt+arrowleft'], macDefaults: ['Ctrl+-']},
+  {id: 'view.forward', groupKey: 'commands.group.view', titleKey: 'commands.view.forward', scope: 'app', defaults: ['Alt+arrowright'], macDefaults: ['Ctrl+Shift+-']},
   {id: 'view.panel', groupKey: 'commands.group.view', titleKey: 'commands.view.panel', scope: 'app', defaults: ['Mod+j']},
   {id: 'view.projects', groupKey: 'commands.group.view', titleKey: 'commands.view.projects', scope: 'app', defaults: ['Mod+Shift+o']},
   {id: 'view.favoriteFiles', groupKey: 'commands.group.view', titleKey: 'commands.view.favoriteFiles', scope: 'app', defaults: ['Mod+e']},

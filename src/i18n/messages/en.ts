@@ -894,6 +894,8 @@ export const en = {
   'commands.view.explorer': 'Show explorer',
   'commands.view.search': 'Show search panel',
   'commands.view.git': 'Show source control',
+  'commands.view.back': 'Go back',
+  'commands.view.forward': 'Go forward',
   'commands.view.panel': 'Toggle terminal panel',
   'commands.view.projects': 'Switch project',
   'commands.view.favoriteFiles': 'Open favorite files',

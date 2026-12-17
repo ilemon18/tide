@@ -185,6 +185,34 @@ const TabItem = memo(function TabItem({
   )
 })
 
+function NavigationButtons() {
+  const back = useTabs(state => state.canNavigate('back'))
+  const forward = useTabs(state => state.canNavigate('forward'))
+  const backTip = useShortcutTip('view.back', 'commands.view.back')
+  const forwardTip = useShortcutTip('view.forward', 'commands.view.forward')
+  return (
+    <div className="mr-1 flex shrink-0 items-center" onPointerDown={event => event.stopPropagation()}>
+      {(['back', 'forward'] as const).map(direction => {
+        const isBack = direction === 'back'
+        const tip = isBack ? backTip : forwardTip
+        return (
+          <button
+            key={direction}
+            type="button"
+            disabled={isBack ? !back : !forward}
+            data-tip={tip}
+            aria-label={tip}
+            onClick={() => void useTabs.getState().navigate(direction)}
+            className="flex h-6 w-6 cursor-pointer items-center justify-center rounded-[var(--r-control)] text-muted hover:bg-hover hover:text-fg disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent"
+          >
+            <Icon name={isBack ? 'chevron-left' : 'chevron-right'} size={15} />
+          </button>
+        )
+      })}
+    </div>
+  )
+}
+
 export function TabBar({
   groupId,
   showEmptyBar = false,
@@ -544,7 +572,10 @@ export function TabBar({
 
     const tab = useTabs.getState().tabs.find(tab => tab.id === id)
     const previous = useTabs.getState().groups.find(group => group.id === groupId)?.activeId
+    // Restoring a graph may put this tab back in the other pane. The old strip must not reclaim focus.
+    event.stopPropagation()
     activate(id, groupId)
+    if (useTabs.getState().activeGroupId !== groupId) return
     if (previous !== id && tab?.root && tab.rel && !tab.external && (tab.kind === 'file' || tab.kind === 'diff')) {
       useWorkspace.getState().requestTreeReveal({ root: tab.root, rel: tab.rel, isDir: false, upper: true })
     }
@@ -741,6 +772,7 @@ export function TabBar({
           onClick={onBlankClick}
           onContextMenu={openBlankMenu}
         >
+          {groupId === 'primary' ? <NavigationButtons /> : null}
           <div data-tab-strip="true" className="h-full min-w-0 flex-1" />
         </div>
         {blankMenu ? (
@@ -787,6 +819,7 @@ export function TabBar({
         onClick={onBlankClick}
         onContextMenu={openBlankMenu}
       >
+        {groupId === 'primary' ? <NavigationButtons /> : null}
         <div
           ref={stripRef}
           data-tab-strip="true"

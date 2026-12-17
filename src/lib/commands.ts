@@ -170,11 +170,18 @@ export function buildCommands(includeUnavailable = false, captureSources = true)
       id: 'view.wordWrap',
       run: () => useTabs.getState().toggleWordWrap(),
     },
-    { id: 'view.explorer', run: () => { ui.setActivityView('explorer'); useSettings.getState().patch({ sidebarVisible: true }) } },
+    { id: 'view.explorer', run: () => {
+      if (root && tabs.graphReturn) tabs.openRecentFile(root.id)
+      ui.setActivityView('explorer')
+      useSettings.getState().patch({ sidebarVisible: true })
+    } },
     { id: 'view.search', run: () => { void runRuntimeCommand('view.search') } },
     { id: 'view.git', run: () => { ui.setActivityView('git'); useSettings.getState().patch({ sidebarVisible: true }) } },
     { id: 'view.structure', run: () => { ui.setActivityView('structure'); useSettings.getState().patch({ sidebarVisible: true }) } },
     { id: 'view.goToSymbol', run: () => ui.openQuickOpen('@') },
+    { id: 'view.sidebar', run: () => runRuntimeCommand('view.sidebar') },
+    { id: 'view.back', run: () => tabs.navigate('back') },
+    { id: 'view.forward', run: () => tabs.navigate('forward') },
     { id: 'view.panel', run: () => toggleTerminal() },
     { id: 'view.projects', run: () => ui.setOverlay('projects') },
     { id: 'view.favoriteFiles', run: () => ui.setOverlay('favorites') },
@@ -273,9 +280,12 @@ export function commandAvailable(id: string): boolean {
     }
     return Boolean(editorSelections.read(useTabs.getState().activeGroupId)?.attachments.length)
   }
+  if (id === 'view.back' || id === 'view.forward') {
+    return useTabs.getState().canNavigate(id === 'view.back' ? 'back' : 'forward')
+  }
   if (id === 'agent.ask') return useSettings.getState().agentEnabled && Boolean(activeRoot())
   if (id === 'browser.open') return useSettings.getState().browserEnabled
-  if (['editor.find', 'tree.rename', 'tree.delete', 'tree.deletePermanent', 'tree.open', 'terminal.clear', 'context.openOrLatest', 'view.search'].includes(id)) {
+  if (['editor.find', 'tree.rename', 'tree.delete', 'tree.deletePermanent', 'tree.open', 'terminal.clear', 'context.openOrLatest', 'view.search', 'view.sidebar'].includes(id)) {
     return runtimeCommandAvailable(id)
   }
   const definition = commandDefinition(id)

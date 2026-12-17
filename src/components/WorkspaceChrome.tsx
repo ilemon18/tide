@@ -1,6 +1,8 @@
 import { forwardRef, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { getCurrentWindow } from '@tauri-apps/api/window'
 import { openProjectDirectory, revealInExplorer } from '../lib/actions'
+import { registerCommandHandlers } from '../lib/commandRuntime'
+import { useShortcutTip } from '../lib/useShortcut'
 import { isMac } from '../lib/paths'
 import { hasTauriWindow } from '../lib/windowDrag'
 import { useT } from '../i18n'
@@ -20,12 +22,14 @@ export const SidebarToggle = forwardRef<HTMLButtonElement, {
   ref,
 ) {
   const t = useT()
-  const label = t(expanded ? 'sidebar.collapse' : 'sidebar.expand')
+  const key = expanded ? 'sidebar.collapse' : 'sidebar.expand'
+  const label = t(key)
+  const tip = useShortcutTip('view.sidebar', key)
   return (
     <button
       ref={ref}
       type="button"
-      data-tip={label}
+      data-tip={tip}
       data-tip-side="bottom"
       aria-label={label}
       aria-expanded={expanded}
@@ -65,6 +69,14 @@ export function WorkspaceNavigation({
     if (sidebarVisible) toggleRef.current?.focus({ preventScroll: true })
     onToggleSidebar()
   }
+  useEffect(() => registerCommandHandlers({
+    'view.sidebar': { run: () => {
+      if (sidebarVisible && document.getElementById(WORKSPACE_SIDEBAR_ID)?.contains(document.activeElement)) {
+        toggleRef.current?.focus({ preventScroll: true })
+      }
+      onToggleSidebar()
+    } },
+  }), [sidebarVisible, onToggleSidebar])
   const sidebarToggle = (
     <SidebarToggle ref={toggleRef} expanded={sidebarVisible} onToggle={toggle} />
   )

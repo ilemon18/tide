@@ -46,10 +46,10 @@ drawing and Git terminology; no data or configuration is imported.
 
 ## Graph and lifetime
 
-Activity-bar Source Control opens the active project's graph tab for a valid repository; an ordinary
-directory still opens the panel to show its initialization hint, without creating a graph tab. The graph is
-standalone: opening or activating it collapses editor panes, and it cannot be split or dragged beside an
-editor. The project opens its most recently used ordinary file; diff and comparison tabs are skipped.
+Activity-bar Source Control and its shortcut open the panel without changing editor tabs or splits.
+Repositories have a dedicated graph button beside the branch name. Ordinary directories retain their
+initialization hint. Git Graph is standalone and cannot be split or dragged beside an editor.
+[Editor tabs](./editor.md) own layout restoration when leaving the graph.
 
 `GitGraphView` is lazy, project-deduplicated and has no EditorState or preload. Search accepts literal text
 (no spelling, autocorrect or capitalization changes), caps input at 512 characters and covers message, SHA,

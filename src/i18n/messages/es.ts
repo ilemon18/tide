@@ -866,6 +866,8 @@ export const es: Messages = {
   'commands.view.explorer': 'Mostrar el explorador',
   'commands.view.search': 'Mostrar el panel de búsqueda',
   'commands.view.git': 'Mostrar el control de código fuente',
+  'commands.view.back': 'Atrás',
+  'commands.view.forward': 'Adelante',
   'commands.view.panel': 'Mostrar u ocultar el panel del terminal',
   'commands.view.projects': 'Cambiar de proyecto',
   'commands.view.favoriteFiles': 'Abrir archivos favoritos',

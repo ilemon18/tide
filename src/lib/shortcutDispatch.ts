@@ -28,6 +28,10 @@ export function dispatchShortcut(event: KeyboardEvent): boolean {
   const editor = target?.closest('.cm-editor')
   if (field && !editor && !event.metaKey && !event.ctrlKey && !/^F[0-9]+$/.test(event.key)) return false
   const inHistoryDrawer = Boolean(target?.closest('[data-history-drawer]'))
+  // Keep terminal input and text navigation local, including Windows readline Ctrl+B.
+  if ((definition.id === 'view.back' || definition.id === 'view.forward') &&
+    (terminal || (field && !target?.closest('[data-editor-host]')) || event.isComposing || event.keyCode === 229)) return false
+  if (definition.id === 'view.sidebar' && terminal && !mac && identity === 'Ctrl+b') return false
   if (definition.scope === 'editor' && !(inHistoryDrawer && definition.id === 'editor.find')) {
     if (terminal || (field && !editor)) return false
   }
@@ -41,7 +45,7 @@ export function dispatchShortcut(event: KeyboardEvent): boolean {
     if (definition.id === 'view.structure' && (terminal || field)) return false
     if (!mac && terminal && identity === 'Ctrl+g') return false
   }
-  if (event.repeat && ['agent.ask', 'tab.closeCurrent', 'tab.close', 'tab.newCurrent', 'context.openOrLatest', 'tree.open', 'tree.delete', 'tree.deletePermanent'].includes(definition.id)) return false
+  if (event.repeat && ['view.sidebar', 'view.back', 'view.forward', 'agent.ask', 'tab.closeCurrent', 'tab.close', 'tab.newCurrent', 'context.openOrLatest', 'tree.open', 'tree.delete', 'tree.deletePermanent'].includes(definition.id)) return false
   const command = buildCommands(false, definition.id.startsWith('agent.context.')).find(command => command.id === definition.id)
   if (!command) return false
   event.preventDefault()

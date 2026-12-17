@@ -43,12 +43,13 @@ vi.mock('../lib/paths', async importOriginal => ({
 }))
 vi.mock('../lib/actions', () => ({ openSettings: vi.fn() }))
 vi.mock('../i18n', () => ({ useT: () => (key: string) => key }))
-vi.mock('./AgentComposer', () => ({ AgentComposer: ({ outlined, draft, onSend, popupBoundaryRef }: {
+vi.mock('./AgentComposer', () => ({ AgentComposer: ({ outlined, draft, onSend, popupBoundaryRef, autoFocusKey }: {
+  autoFocusKey?: string
   outlined: boolean; draft: string; onSend: () => void; popupBoundaryRef: React.RefObject<HTMLDivElement | null>
 }) => {
   composerBoundary.value = popupBoundaryRef
   return <>
-    <input aria-label="composer" value={draft} readOnly data-outlined={outlined} onKeyDown={event => { if (event.key === 'Enter') onSend() }} />
+    <input aria-label="composer" data-focus-key={autoFocusKey} value={draft} readOnly data-outlined={outlined} onKeyDown={event => { if (event.key === 'Enter') onSend() }} />
     <button aria-label="agent.send" onClick={onSend}>Send</button>
   </>
 } }))
@@ -110,6 +111,15 @@ beforeEach(() => {
   actions.sendMessage.mockReset()
 })
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.useRealTimers() })
+it('requests composer focus only for the active pane after a split is restored', () => {
+  tabs.activeId = 'file'
+  const { rerender } = render(<AgentChat chatId="chat" />)
+  expect(screen.getByLabelText('composer').hasAttribute('data-focus-key')).toBe(false)
+  tabs.activeId = 'chat:chat'
+  rerender(<AgentChat chatId="chat" />)
+  expect(screen.getByLabelText('composer').getAttribute('data-focus-key')).toBe('chat:0')
+})
+
 it('opens the history drawer without opening a dialog or loading history in the chat', () => {
   const { rerender } = render(<AgentChat chatId="chat" />)
   fireEvent.click(screen.getByRole('button', { name: 'agent.history.title' }))

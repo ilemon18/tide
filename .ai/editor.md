@@ -3,6 +3,8 @@ summary: Tabs, files, CodeMirror and formatting
 scope:
   - .ai/editor.md
   - src/store/tabs.ts
+  - src/store/tabNavigation.ts
+  - src/components/Overlays*.tsx
   - src/store/tabs.test.ts
   - src/store/diffMarks.ts
   - src/store/diffMarks.test.ts
@@ -69,17 +71,19 @@ excludes it.
 
 ## Tabs and panes
 
-- Activity-bar Project opens the newest ordinary project file; diff/comparison tabs are skipped. Chat history:
-  [agent-storage.md](./agent-storage.md). Kinds: file, diff, image, welcome, settings, untitled, chat and git
-  graph; external only flags file/image. Diff, image and git graph have no EditorState.
-- Each pane has one clean unpinned temporary tab. Edits, pinning, dragging, splitting or preserving promote it.
-  Replacement skips closed tabs; caches release without pane references. Last-tab close collapses its split;
-  close-all leaves one empty primary. Running Agent tabs block every close path, including non-UI callers.
-- `EditorArea` keeps the primary pane in one stable subtree. Opening/collapsing a split or Git graph resizes a
-  live EditorView instead of remounting it, preserving CodeMirror scroll. Each pane is a rounded shell card
-  whose tab row sits above a compact 28px breadcrumb header, shown only when the active tab has a file path
-  (not welcome, settings, chat, untitled or external). The canvas-gap block-tone splitter never wraps or
-  remounts either live view.
+- Project returns from Git Graph to the saved tab if live, else the newest ordinary project file.
+  Only files/images can be external. Diff, image and graph have no EditorState. Chat history follows
+  [agent-storage.md](./agent-storage.md).
+- One clean unpinned temporary tab per pane. Edit/pin/drag/split/preserve promotes it. Replacement skips
+  closed history and releases unreferenced caches. Empty splits collapse to one primary. Running Agent
+  tabs block all close paths.
+- Graph temporarily merges panes. On exit reconcile saved membership, active tabs, Markdown previews,
+  focus, orientation and ratio with live tabs. Explicit selection wins. Never split a graph.
+- Primary strip Back/Forward stores pane, caret and scroll per switch or jump (Quick Open counts once).
+  New jumps clear Forward. `tabNavigation.ts` follows `budget.navigationEntries()`. Follow renames, drop
+  closed/deleted targets, ignore stale reads, reopen only replaced project text previews. Clear on workspace close.
+- `EditorArea` keeps the primary view mounted across split/graph changes. Each rounded card puts tabs
+  above a 28px header for project files only. The canvas-gap splitter never wraps or remounts views.
 
 ## CodeMirror
 
@@ -126,17 +130,13 @@ excludes it.
 
 ## Scroll position
 
-- Viewport memory is a visible-line anchor (1-based line + within-line offset) plus horizontal offset; raw pixels
-  are only the fallback for an unmeasured view. Batch edits, whole-document replacements, disk reloads and tab
-  switches keep that anchor, so changes above the viewport or line-height changes no longer jump to the top.
-- Whole-document replacements (format-on-save, save-time whitespace tidying, formatter output) map the selection
-  by line/column first, preserving the caret and every multi-cursor. A mounted view scrolls back to the target
-  line and restores `scrollLeft`; an unmounted tab rebuilds with the mapped selection and restores on remount.
-- The find bar's replace-all wraps `@codemirror/search`'s `replaceAll` in a CodeMirror scroll snapshot mapped
-  through the transaction's changes. Replace-next still scrolls to the next match.
-- A restored session / LRU rebuild with a saved caret but no scroll memory opens on that caret line, not line 1.
-  Background disk reloads rebuild state with the tab store's saved caret, so a text file reloads where the
-  reader left it.
+- Tab changes, batch edits and reloads preserve the top visible line (1-based), within-line offset and
+  horizontal offset. Use pixels only before measurement. Session and LRU restores without scroll memory
+  reveal the saved caret. Background rebuilds use the tab store's caret.
+- Whole-document replacements including formatting and whitespace cleanup map every selection by line
+  and column. Restore the anchor and `scrollLeft` immediately for mounted views or on remount.
+- Find wraps `@codemirror/search` replaceAll in a scroll snapshot mapped through changes. Replace-next
+  scrolls to the next match.
 
 ## Completion and formatting
 

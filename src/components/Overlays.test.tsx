@@ -4,6 +4,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 
 const mocks = vi.hoisted(() => ({
   openFile: vi.fn().mockResolvedValue(undefined),
+  openAt: vi.fn().mockResolvedValue(undefined),
   revealInExplorer: vi.fn(),
   setOverlay: vi.fn(),
 }))
@@ -21,6 +22,7 @@ vi.mock('../store/tabs', () => ({
   editorStateKey: () => 'state',
   useTabs: (select: (state: {
     openFile: typeof mocks.openFile
+    openAt: typeof mocks.openAt
     jumpToLine: () => void
     activeGroupId: string
     groups: never[]
@@ -29,6 +31,7 @@ vi.mock('../store/tabs', () => ({
   }) => unknown) =>
     select({
       openFile: mocks.openFile,
+      openAt: mocks.openAt,
       jumpToLine: vi.fn(),
       activeGroupId: 'main',
       groups: [],
@@ -98,4 +101,12 @@ it('opens a Quick Open file with one centred Explorer reveal', async () => {
     expect(mocks.revealInExplorer).toHaveBeenCalledWith('/repo', 'src/a.ts', false, { center: true }),
   )
   expect(mocks.revealInExplorer).toHaveBeenCalledTimes(1)
+})
+
+it('opens a file and its line as one navigation step', async () => {
+  render(<Overlays />)
+  fireEvent.change(screen.getByRole('textbox'), { target: { value: 'a.ts:42:7' } })
+  fireEvent.click(await screen.findByText('a.ts'))
+  expect(mocks.openAt).toHaveBeenCalledExactlyOnceWith('/repo', 'src/a.ts', 42, 7, undefined, { caret: true })
+  expect(mocks.openFile).not.toHaveBeenCalled()
 })

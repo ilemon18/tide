@@ -70,18 +70,14 @@ themes: [themes.md](./themes.md); updates: [updates.md](./updates.md).
 - Every Windows window passes one identical `additionalBrowserArgs` string to disable WebView2 render pause and
   timer throttling; the shared data directory rejects mismatches. Dev/debug bundles use
   `tauri.dev.conf.json`; releases use `tauri.conf.json`.
-- Welcome orders Open file/folder; recents exclude open roots and are capped by `RECENT_PROJECT_LIMIT`.
-  `openWorkspace` owns dirty consent and other-window focus. Favorite files are a global locked session list;
-  `favoriteFilesVisible` only hides the status-bar entry. Removal never touches disk. Only a projectless,
-  tab-free welcome omits the navigation card. A workspace keeps its activity rail and can collapse the
-  sidebar content through `sidebarVisible`; the stored width and selected view survive, and the interactive
-  splitter disappears while the normal shell gutter remains. Choosing an activity or using an
-  explorer/search/reveal command reopens it.
-- Explorer/Search always show; hidden views retain commands. Disabling the current view opens Explorer.
-  The Welcome action is a tab shortcut, not a view: it never takes the active-view highlight and opening it
-  activates or creates the Welcome tab.
-  Toasts cap at three cards; long unbroken paths wrap so a toast never widens the shell, and each card has
-  its own close button so one message dismisses without the others.
+- Welcome lists Open file then folder. Recents exclude open roots and respect `RECENT_PROJECT_LIMIT`.
+  `openWorkspace` handles dirty consent and window focus. Favorite files share a locked session list.
+  `favoriteFilesVisible` hides only the status entry. Removal leaves disk intact.
+- Only projectless, tab-free Welcome omits navigation. Collapsing via `sidebarVisible` keeps rail, gutter,
+  width and view but hides splitter and divider. Activities and explorer/search/reveal reopen it.
+  Explorer/Search always show. Hidden views retain commands. Disabling the current view selects Explorer.
+  Welcome opens or activates a tab without taking the view highlight.
+- Show up to three independently dismissible toasts. Wrap long paths within the shell.
 - Git and Structure UI chunks load only when selected; Git background/menu controllers remain app-level.
   Agent chat UI mounts only for the active chat.
 - Git reads cancel by window/repository on release; application shutdown cancels all remaining jobs.
@@ -100,27 +96,18 @@ themes: [themes.md](./themes.md); updates: [updates.md](./updates.md).
   live previews, watchers, Git reads, PTYs and Agent processes. The Git menu includes Sync Tags, Apply
   previous stash, Undo last commit and Reset All. Double-clicking memory usage opens
   Settings > About.
-- The focused editor card puts the tab row above a compact path header and omits that header when the active
-  tab has no file path. The header keeps the path and caret-enclosing symbols in one trailing-first trail: the
-  file name and innermost symbols survive while the middle folds into one `…`. The marker reveals the first
-  hidden folder through `revealInExplorer`.
-- The workspace is a canvas of rounded shell cards: activity/sidebar share the navigation card when expanded,
-  with a soft divider between rail and sidebar. Collapsing the sidebar leaves the activity rail without that
-  divider; each editor pane and terminal/history panel is its own card.
-  Gaps replace boundary hairlines; splitters stay transparent until hovered or dragged. The bottom status bar
-  stays a full-width straight strip with a top hairline. Welcome cards stack keys under labels; non-text tabs
-  omit language; favorites has no visible title.
-- There is no full-width title bar: project identity sits in a shared project row atop the navigation card,
-  active breadcrumbs in the focused editor card's header below its tab row, and new-chat/new-window actions in
-  the activity rail. Any tab keeps the navigation card present so macOS native traffic lights never overlap
-  the editor tab row. The sidebar toggle sits in that navigation header: on macOS it is right of the native
-  traffic lights and the collapsed rail keeps enough width for both the native controls and the toggle;
-  Windows/Linux place it in the compact project row that remains when the sidebar collapses. Hiding a focused sidebar moves focus to the toggle.
-  macOS uses native traffic lights over the left edge of the shell and a drag strip inside the navigation card;
-  AppKit owns the frame, and window commands need `core:window:allow-*` capabilities.
-  Blank welcome, tab-row, breadcrumb-header and navigation drag-strip surfaces move the window while tabs,
-  buttons and breadcrumbs keep their own gestures. Windows/Linux mount one custom caption group inside the
-  top-right edge card and reserve the top tab row's space.
+- The focused card shows path and caret symbols below tabs only for file paths. Keep filename and inner
+  symbols, fold middle crumbs into one `…` revealing the first hidden folder via `revealInExplorer`.
+- Rounded cards separate navigation (rail and sidebar with soft divider), editor panes, terminal and
+  history. Use gaps and transparent splitters until hover/drag. The straight full-width status strip has
+  a top hairline. Welcome keys sit below labels. Omit language on non-text tabs and the favorites title.
+- The navigation header holds project identity and sidebar toggle. The rail holds new chat/window.
+  Hiding a focused sidebar focuses the toggle. On macOS reserve collapsed width for left traffic lights
+  and the toggle to their right. Keep them clear of tabs. AppKit owns the frame. Window commands require
+  `core:window:allow-*`. Windows/Linux keep the compact project row and reserve tab space for one custom
+  caption group in the top-right card. No full-width title bar.
+- Drag from blank Welcome, tab row, breadcrumb header or navigation drag strip. Preserve tab, button
+  and breadcrumb gestures.
 - Unsaved drafts use Save/Don't Save/Cancel; a failed save never closes the tab. macOS hides on close after
   flushing settings/session; `app:hidden` releases memory and Destroyed reaps PTYs/grants. The agent browser
   skips project flush and PTY/grant reaping ([browser.md](./browser.md)).
@@ -131,16 +118,15 @@ themes: [themes.md](./themes.md); updates: [updates.md](./updates.md).
 
 ## Keyboard shortcuts
 
-- `commandRegistry` owns defaults/scopes and `commandRuntime` callbacks. The resolver handles platform
-  overrides and conflicts; app capture precedes CodeMirror/xterm.
-- Managed strokes have one owner; expand Mod before comparison. Close commands are unavailable when a target
-  includes a running Agent chat. Native editing and terminal input stay local.
-- Recording/reset transfers strokes atomically; global reset confirms. Escape cancels; modifiers, repeats and
-  IME never save. Typing, clipboard and undo keys are reserved; explicit Save commits.
-- `shortcutOverrides` defaults to `{}`; absent means default and `[]` unbinds. Normalize damaged entries and
-  keep unknown ids without executing them across windows.
-- `tree.open` opens the focused tree selection and ignores repeat; Quick Open defaults to
-  Mod+P/Ctrl+G/Mod+G; line jumps use `:line`. Favorite files use `view.favoriteFiles`, default Mod+E.
+- `commandRegistry` supplies platform defaults/scopes for dispatch, tips and reset. `commandRuntime`
+  owns handlers. Capture before CodeMirror/xterm. Expand Mod for conflict checks. One owner per stroke.
+  Preserve native editing and terminal input. Running Agent targets block close.
+- Recording/reset transfers bindings atomically. Confirm global reset. Escape cancels. Ignore modifiers,
+  repeats and IME. Reserve typing, clipboard and undo. Save explicitly. Normalize `shortcutOverrides`
+  (default `{}`). Missing uses defaults, `[]` unbinds. Keep unknown ids inert across windows.
+- Ignore repeat for sidebar (Mod+B), Back/Forward (Alt+Left/Right, macOS Ctrl+Minus/Ctrl+Shift+Minus)
+  and `tree.open` (focused selection). Keep terminal Ctrl+B local. Skip history in terminal, IME and
+  non-editor inputs. Quick Open uses Mod+P/Ctrl+G/Mod+G and `:line`. `view.favoriteFiles` uses Mod+E.
 
 ## Memory budget
 

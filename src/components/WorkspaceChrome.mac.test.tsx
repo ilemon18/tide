@@ -3,6 +3,7 @@ import React from 'react'
 import { cleanup, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 
+vi.mock('../lib/useShortcut', () => ({ useShortcutTip: (_id: string, key: string) => key }))
 vi.mock('../lib/paths', () => ({ isMac: () => true }))
 vi.mock('@tauri-apps/api/window', () => ({
   getCurrentWindow: () => ({ isMaximized: vi.fn(), onResized: vi.fn() }),

@@ -855,6 +855,8 @@ export const ja: Messages = {
   'commands.view.explorer': 'エクスプローラーを表示',
   'commands.view.search': '検索パネルを表示',
   'commands.view.git': 'ソース管理を表示',
+  'commands.view.back': '戻る',
+  'commands.view.forward': '進む',
   'commands.view.panel': 'ターミナルパネルの表示切り替え',
   'commands.view.projects': 'プロジェクトを切り替え',
   'commands.view.favoriteFiles': 'お気に入りファイルを開く',

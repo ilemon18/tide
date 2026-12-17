@@ -19,7 +19,7 @@ vi.mock('../editor/stateCache', () => ({
   reconfigureTheme: vi.fn(), rekeyEditorState: vi.fn(), setEditorRel: vi.fn(), setWordWrap: vi.fn(),
 }))
 vi.mock('../editor/viewRef', () => ({ getEditorView: () => null }))
-vi.mock('../editor/mirror', () => ({ createMirrorState: vi.fn(), forwardDocChange: vi.fn() }))
+vi.mock('../editor/mirror', () => ({ createMirrorState: vi.fn(), forwardDocChange: vi.fn(), getLinkedView: vi.fn(() => null) }))
 vi.mock('../editor/scrollMemory', () => ({
   captureScrollSpot: vi.fn(() => ({ top: 0, left: 0 })),
   restoreScrollSpot: vi.fn(),
@@ -63,6 +63,9 @@ vi.mock('../lib/agentBridge', () => ({ agentBridge: { onTabClosed, isChatRunning
 import { save as saveDialog } from '@tauri-apps/plugin-dialog'
 import { createFileState, dropEditorState, getEditorState } from '../editor/stateCache'
 import { signals } from '../editor/signals'
+import { getLinkedView } from '../editor/mirror'
+import { captureScrollSpot } from '../editor/scrollMemory'
+import { budget } from '../lib/memoryBudget'
 import { api } from '../lib/ipc'
 import { formatWithSelectedTool } from '../lib/formatting'
 import { diffTabId, fileTabId, useTabs } from './tabs'
@@ -111,6 +114,7 @@ beforeEach(() => {
   isChatRunning.mockReset().mockReturnValue(false)
   confirmUnsaved.mockResolvedValue('discard')
   confirm.mockResolvedValue(true)
+  useTabs.setState({ graphReturn: null, navigation: { back: [], forward: [] }, reveal: null, opening: false })
   split()
 })
 
@@ -170,6 +174,217 @@ describe('Git graph page', () => {
     split([graph], [file])
     useTabs.getState().moveTabToGroup(graph.id, 'secondary')
     expect(useTabs.getState().groups.map(group => group.order)).toEqual([[graph.id], [file.id]])
+  })
+})
+
+describe('return from Git Graph', () => {
+  const graphId = 'git-graph:/repo'
+  beforeEach(() => { useWorkspaceCalls.roots = [{ id: '/repo', isGitRepo: true }] })
+
+  it.each(['row', 'column'] as const)('restores the %s split, pane focus, ratios and markdown preview on close', async orientation => {
+    split([file, tab('doc')], [chat], orientation)
+    const groups = useTabs.getState().groups.map(group => group.id === 'primary'
+      ? { ...group, markdownPreview: { doc: 0.4 } } : group)
+    useTabs.setState({ groups, splitRatio: 0.72 })
+    useTabs.getState().openGitGraph('/repo')
+    useTabs.getState().openGitGraph('/repo')
+    await useTabs.getState().closeIn(graphId, 'primary')
+    expect(useTabs.getState()).toMatchObject({
+      groups, activeId: chat.id, activeGroupId: 'secondary', splitOrientation: orientation,
+      splitRatio: 0.72, graphReturn: null, navigation: { back: [], forward: [] },
+    })
+    expect(onTabClosed).not.toHaveBeenCalled()
+  })
+
+  it('keeps a single graph on the strip through back, forward and Explorer', async () => {
+    const tabs = useTabs.getState()
+    tabs.openGitGraph('/repo')
+    await tabs.navigate('back')
+    expect(useTabs.getState().groups.map(group => group.order)).toEqual([[file.id, graphId], [chat.id]])
+    expect(useTabs.getState().activeId).toBe(chat.id)
+    await tabs.navigate('forward')
+    expect(useTabs.getState().splitOrientation).toBeNull()
+    expect(useTabs.getState().activeId).toBe(graphId)
+    expect(tabs.openRecentFile('/repo')).toBe(true)
+    expect(useTabs.getState()).toMatchObject({ activeId: chat.id, activeGroupId: 'secondary', splitOrientation: 'row' })
+    expect(useTabs.getState().tabs.filter(item => item.id === graphId)).toHaveLength(1)
+  })
+
+  it('keeps both owners and focused pane of a file mirrored in a split', async () => {
+    split([file], [file])
+    const tabs = useTabs.getState()
+    tabs.openGitGraph('/repo')
+    expect(dropEditorState).not.toHaveBeenCalled()
+    await tabs.navigate('back')
+    expect(useTabs.getState().groups.map(group => group.activeId)).toEqual([file.id, file.id])
+    expect(useTabs.getState().activeGroupId).toBe('secondary')
+    expect(useTabs.getState().reveal).toBeNull()
+  })
+
+  it('respects an explicit target and never resurrects a closed tab', async () => {
+    const other = tab('other')
+    split([file, other], [chat])
+    useTabs.getState().openGitGraph('/repo')
+    await useTabs.getState().close(other.id)
+    useTabs.getState().activate(file.id)
+    expect(useTabs.getState().groups.map(group => group.order)).toEqual([[file.id, graphId], [chat.id]])
+    expect(useTabs.getState().activeGroupId).toBe('primary')
+    expect(useTabs.getState().activeId).toBe(file.id)
+  })
+
+  it('restores renamed tabs, collapses an empty pane and preserves dirty buffers', async () => {
+    split([{ ...file, dirty: true }], [chat])
+    const tabs = useTabs.getState()
+    tabs.openGitGraph('/repo')
+    tabs.onRenamed('/repo', file.rel, 'moved.ts')
+    await tabs.close(chat.id)
+    await tabs.closeTabs([graphId])
+    const moved = fileTabId('/repo', 'moved.ts')
+    expectSinglePane([moved])
+    expect(useTabs.getState().tabs[0]).toMatchObject({ id: moved, dirty: true })
+  })
+
+  it('does not show a background graph beside a chat after the last file closes', async () => {
+    const tabs = useTabs.getState()
+    tabs.openGitGraph('/repo')
+    await tabs.navigate('back')
+    await tabs.close(file.id)
+    expectSinglePane([graphId, chat.id], chat.id)
+    expect(useTabs.getState().graphReturn).toBeNull()
+  })
+
+  it('keeps the return layout and history when closing the workspace is cancelled', async () => {
+    split([{ ...file, dirty: true }], [chat])
+    const tabs = useTabs.getState()
+    tabs.openGitGraph('/repo')
+    confirmUnsaved.mockResolvedValueOnce('cancel')
+    await tabs.closeEverything()
+    expect(useTabs.getState().activeId).toBe(graphId)
+    await tabs.navigate('back')
+    expect(useTabs.getState()).toMatchObject({ activeId: chat.id, splitOrientation: 'row' })
+  })
+
+  it('keeps the chat and places a newly opened diff in the code pane', async () => {
+    useTabs.getState().openGitGraph('/repo')
+    await useTabs.getState().openDiff('/repo', 'sample.ts', false)
+    const diff = diffTabId('/repo', 'sample.ts', false)
+    expect(useTabs.getState().groups.map(group => group.activeId)).toEqual([diff, chat.id])
+    expect(useTabs.getState().activeGroupId).toBe('primary')
+  })
+})
+
+describe('navigation history', () => {
+  const a = { ...file, id: fileTabId('/repo', 'src/a.ts'), rel: 'src/a.ts' }
+  const b = { ...file, id: fileTabId('/repo', 'src/b.ts'), rel: 'src/b.ts' }
+  beforeEach(() => {
+    useWorkspaceCalls.roots = [{ id: '/repo', isGitRepo: true }]
+    split([b, a], [chat])
+    useTabs.setState({ activeGroupId: 'primary', activeId: a.id })
+  })
+
+  it('records jumps and tab changes once, not each cursor movement, and branches after back', async () => {
+    const tabs = useTabs.getState()
+    tabs.markCursor(a.id, 10, 3)
+    tabs.markCursor(a.id, 12, 4)
+    expect(tabs.canNavigate('back')).toBe(false)
+    await tabs.openAt('/repo', b.rel, 20, 6)
+    tabs.jumpToLine(60, 2)
+    tabs.jumpToLine(60, 2)
+    expect(useTabs.getState().navigation.back).toHaveLength(2)
+    await tabs.navigate('back')
+    expect(useTabs.getState().reveal).toMatchObject({ tabId: b.id, line: 20, col: 6, caret: true })
+    await tabs.navigate('back')
+    expect(useTabs.getState().reveal).toMatchObject({ tabId: a.id, line: 12, col: 4 })
+    expect(tabs.canNavigate('back')).toBe(false)
+    await tabs.navigate('forward')
+    expect(useTabs.getState().reveal).toMatchObject({ tabId: b.id, line: 20, col: 6 })
+    tabs.jumpToLine(28, 1)
+    expect(tabs.canNavigate('forward')).toBe(false)
+  })
+
+  it('captures the live caret and viewport of the departing pane', async () => {
+    const tabs = useTabs.getState()
+    const spot = { top: 720, left: 25, line: 36, offset: 4 }
+    vi.mocked(getLinkedView).mockReturnValueOnce({
+      state: { selection: { main: { head: 104 } }, doc: { lineAt: () => ({ from: 100, number: 42 }) } },
+    } as unknown as NonNullable<ReturnType<typeof getLinkedView>>)
+    vi.mocked(captureScrollSpot).mockReturnValueOnce(spot)
+    tabs.activate(b.id)
+    expect(getLinkedView).toHaveBeenCalledWith(a.id, 'primary')
+    await tabs.navigate('back')
+    expect(useTabs.getState().reveal).toMatchObject({ tabId: a.id, line: 42, col: 5, spot, caret: true })
+  })
+
+  it('limits history and discards the oldest locations first', () => {
+    const tabs = useTabs.getState()
+    const limit = budget.navigationEntries()
+    for (let line = 2; line <= limit + 2; line++) tabs.jumpToLine(line)
+    const history = useTabs.getState().navigation.back
+    expect(history).toHaveLength(limit)
+    expect(history[0].cursor?.line).toBe(2)
+  })
+
+  it('reopens a replaced preview in its original pane, with a caret rather than a selection', async () => {
+    split([{ ...a, temporary: true }], [chat])
+    useTabs.setState({ activeId: a.id, activeGroupId: 'primary' })
+    const tabs = useTabs.getState()
+    tabs.markCursor(a.id, 8, 3)
+    vi.mocked(api.readFile).mockResolvedValue({ content: 'sample', binary: false, size: 6, mtime: 1 })
+    await tabs.openFile('/repo', b.rel)
+    expect(useTabs.getState().tabs.some(item => item.id === a.id)).toBe(false)
+    await tabs.navigate('back')
+    expect(useTabs.getState().groups.map(group => group.activeId)).toEqual([a.id, chat.id])
+    expect(useTabs.getState().reveal).toMatchObject({ tabId: a.id, line: 8, col: 3, caret: true })
+    expect(useTabs.getState().closedTabs).toEqual([])
+    await tabs.navigate('forward')
+    expect(useTabs.getState().activeId).toBe(b.id)
+  })
+
+  it.each(['missing', 'binary'])('keeps earlier history reachable after a preview becomes %s', async reason => {
+    split([{ ...a, temporary: true }], [chat])
+    const tabs = useTabs.getState()
+    tabs.activate(a.id)
+    const payload = { content: 'b', binary: false, size: 1, mtime: 1 }
+    vi.mocked(api.readFile).mockResolvedValueOnce(payload)
+    await tabs.openFile('/repo', b.rel)
+    if (reason === 'missing') vi.mocked(api.readFile).mockRejectedValueOnce(new Error('missing'))
+    else vi.mocked(api.readFile).mockResolvedValueOnce({ ...payload, binary: true })
+    await tabs.navigate('back')
+    expect(useTabs.getState().activeId).toBe(b.id)
+    expect(tabs.canNavigate('forward')).toBe(false)
+    await tabs.navigate('back')
+    expect(useTabs.getState().activeId).toBe(chat.id)
+  })
+
+  it('does not steal focus from a newer tab when a preview read arrives late', async () => {
+    split([{ ...a, temporary: true }], [chat])
+    useTabs.setState({ activeId: a.id, activeGroupId: 'primary' })
+    const payload = { content: 'a', binary: false, size: 1, mtime: 1 }
+    vi.mocked(api.readFile).mockResolvedValueOnce(payload)
+    const tabs = useTabs.getState()
+    await tabs.openFile('/repo', b.rel)
+    let finish!: (value: typeof payload) => void
+    vi.mocked(api.readFile).mockReturnValueOnce(new Promise(resolve => { finish = resolve }))
+    const pending = tabs.navigate('back')
+    tabs.activate(chat.id)
+    finish(payload)
+    await pending
+    expect(useTabs.getState().activeId).toBe(chat.id)
+    expect(useTabs.getState().tabs.some(item => item.id === a.id)).toBe(false)
+    expect(tabs.canNavigate('forward')).toBe(false)
+  })
+
+  it('follows directory renames, skips deletions and clears history on project change', async () => {
+    const tabs = useTabs.getState()
+    tabs.activate(b.id)
+    tabs.onRenamed('/repo', 'src', 'lib')
+    await tabs.navigate('back')
+    expect(useTabs.getState().activeId).toBe(fileTabId('/repo', 'lib/a.ts'))
+    tabs.onDeleted('/repo', 'lib/b.ts')
+    expect(tabs.canNavigate('forward')).toBe(false)
+    tabs.activate(chat.id)
+    await tabs.closeEverything({ force: true })
+    expect(useTabs.getState().navigation).toEqual({ back: [], forward: [] })
   })
 })
 

@@ -338,6 +338,7 @@ export async function removeRoot(rootId: string): Promise<void> {
     openTabs.map((tab) => tab.id),
     { force: true },
   )
+  useTabs.getState().forgetNavigation(rootId)
   await useWorkspace.getState().removeRoot(rootId)
   // Project list is empty: reset the terminal, otherwise the shell sits in a removed workspace
   if (useWorkspace.getState().roots.length === 0) useTerminal.getState().retarget(null)

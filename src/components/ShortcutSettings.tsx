@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom'
 import { useSettings } from '../store/settings'
 import { useUi } from '../store/ui'
 import { useT, type MessageKey } from '../i18n'
-import { COMMANDS, commandDefinition, type ShortcutScope } from '../lib/commandRegistry'
+import { COMMANDS, commandDefinition, defaultBindings, type ShortcutScope } from '../lib/commandRegistry'
 import { isMac } from '../lib/paths'
 import { dialogFooter, dialogPrimaryButton, dialogSecondaryButton, dialogSurface } from './DialogControls'
 import {
@@ -194,7 +194,7 @@ export function ShortcutSettings() {
                         onClick={() => replace(command.id, keys.filter((_, i) => i !== index))}>×</button>
                     </span>)}
                     <button data-add-binding className={buttonClass} onClick={event => beginRecording(command.id, null, event.currentTarget)}>{t('shortcuts.add')}</button>
-                    {modified && <button className={buttonClass} onClick={() => replace(command.id, command.defaults, true)}>{t('shortcuts.reset')}</button>}
+                    {modified && <button className={buttonClass} onClick={() => replace(command.id, defaultBindings(command, mac), true)}>{t('shortcuts.reset')}</button>}
                   </div>
                 </div>
               )

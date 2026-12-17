@@ -17,7 +17,7 @@ import {
   setWordWrap,
 } from '../editor/stateCache'
 import { getEditorView } from '../editor/viewRef'
-import { createMirrorState, forwardDocChange } from '../editor/mirror'
+import { createMirrorState, forwardDocChange, getLinkedView } from '../editor/mirror'
 import { mirrorKey, tabIdOfStateKey } from '../editor/stateKeys'
 import {
   captureScrollSpot,
@@ -26,6 +26,7 @@ import {
   handOffScrollRatio,
   rekeyScroll,
   restoreScrollSpot,
+  type ScrollSpot,
 } from '../editor/scrollMemory'
 import { lineStartAt, mapSelectionByLine } from '../editor/docText'
 import { tierFor, type DocTier } from '../editor/largeFile'
@@ -47,6 +48,7 @@ import { t, tp } from '../i18n'
 import { tabTitle } from '../lib/tabTitle'
 import { budget } from '../lib/memoryBudget'
 import { useFileIndex } from './fileIndex'
+import { locationOf, mapLocations, visit, type Direction, type Location, type Navigation } from './tabNavigation'
 import { agentBridge } from '../lib/agentBridge'
 import {
   flushUntitledDrafts,
@@ -167,6 +169,8 @@ export type RevealRequest = {
   tabId: string
   line: number
   col: number
+  /** Navigation restores the actual reading position even when the caret is offscreen. */
+  spot?: ScrollSpot
   /** Length of the matched text: select it, otherwise select the whole line */
   length?: number
   /** Place the caret only, no line selection (restore / go-to-line, so the next keystroke does not wipe it) */
@@ -192,7 +196,7 @@ export const SETTINGS_TAB_ID = 'settings:prefs'
 
 /** After open / switch, make the explorer expand and select the file (reveal only, no view switch) */
 function revealInTree(tab: Tab) {
-  if (tab.kind === 'diff' || tab.kind === 'welcome' || tab.external || !tab.root) return
+  if (tab.kind === 'diff' || tab.kind === 'git-graph' || tab.kind === 'welcome' || tab.external || !tab.root) return
   useWorkspace.getState().requestTreeReveal({ root: tab.root, rel: tab.rel, isDir: false })
 }
 
@@ -290,6 +294,15 @@ function replaceDocText(id: string, next: string) {
   applyActiveState(id, nextState)
 }
 
+type PaneLayout = {
+  groups: TabGroup[]
+  activeGroupId: TabGroupId
+  splitOrientation: SplitOrientation | null
+  splitRatio: number
+}
+
+type NavigationRequest = { direction: Direction; target: Location; source: string | null }
+
 type TabsStore = {
   tabs: Tab[]
   /** Active tab of the current panel (same as activeGroup.activeId, kept for existing call sites) */
@@ -302,6 +315,11 @@ type TabsStore = {
   /** Primary pane share of a split; drag clamps it to 20%-80% */
   splitRatio: number
   cursors: Record<string, CursorInfo>
+  graphReturn: PaneLayout | null
+  navigation: Navigation
+  canNavigate: (direction: Direction) => boolean
+  navigate: (direction: Direction) => Promise<void>
+  forgetNavigation: (root: string) => void
   reveal: RevealRequest | null
   opening: boolean
   /** Recently closed tabs (max 20), used by ⌘⇧T */
@@ -334,6 +352,8 @@ type TabsStore = {
       temporary?: boolean
       /** Quick Open owns one centred reveal and suppresses this implicit ordinary reveal */
       revealInTree?: boolean
+      /** Internal replay of a displaced preview. Superseded reads must not change history. */
+      navigation?: NavigationRequest
     },
   ) => Promise<void>
   /** Open (or switch to) a file in the given panel at an optional index; used by drag to panel / tab */
@@ -397,7 +417,7 @@ type TabsStore = {
   checkDiskChanged: (id: string) => Promise<boolean>
   /** Mark an externally changed dirty tab and pause its auto-save. Returns true when newly marked. */
   flagDiskChanged: (id: string) => boolean
-  activate: (id: string, groupId?: TabGroupId) => void
+  activate: (id: string, groupId?: TabGroupId, direction?: Direction) => void
   activateOffset: (delta: number) => void
   setActiveGroup: (id: TabGroupId) => void
   setSplitRatio: (ratio: number) => void
@@ -634,13 +654,13 @@ function settleGroups(groups: TabGroup[], removed: Set<string>): TabGroup[] {
 }
 
 /** Merge panes: secondary-only tabs join the primary, shared ones once; primary preview state wins. */
-function mergeGroups(groups: TabGroup[]): TabGroup[] {
+function mergeGroups(groups: TabGroup[], preserveMirrors = false): TabGroup[] {
   const primary = groups.find((g) => g.id === 'primary')
   const secondary = groups.find((g) => g.id === 'secondary')
   const merged = [...(primary?.order ?? [])]
   for (const id of secondary?.order ?? []) {
     if (!merged.includes(id)) merged.push(id)
-    dropEditorState(mirrorKey(id))
+    if (!preserveMirrors) dropEditorState(mirrorKey(id))
   }
   const activeId = primary?.activeId ?? secondary?.activeId ?? null
   const markdownPreview = {
@@ -657,6 +677,14 @@ function mergeGroups(groups: TabGroup[]): TabGroup[] {
   ]
 }
 
+/** A background graph stays on the strip but cannot become a split pane's fallback. */
+function lastNonGraph(order: string[]): string | null {
+  for (let index = order.length - 1; index >= 0; index--) {
+    if (!order[index].startsWith('git-graph:')) return order[index]
+  }
+  return null
+}
+
 /** Closing or dragging away the last tab collapses either pane, including Agent splits. */
 function settleLayout(
   groups: TabGroup[],
@@ -664,8 +692,12 @@ function settleLayout(
   split: SplitOrientation | null,
 ): { groups: TabGroup[]; activeGroupId: TabGroupId; split: SplitOrientation | null } {
   if (!split || groups.length < 2) return { groups, activeGroupId, split }
-  if (!groups.some((g) => g.order.length === 0)) return { groups, activeGroupId, split }
-  return { groups: mergeGroups(groups), activeGroupId: 'primary', split: null }
+  const panes = groups.map(group => group.activeId?.startsWith('git-graph:')
+    ? { ...group, activeId: lastNonGraph(group.order) } : group)
+  if (panes.every(group => group.activeId)) return { groups: panes, activeGroupId, split }
+  const merged = mergeGroups(panes)
+  merged[0].activeId ??= merged[0].order.at(-1) ?? null
+  return { groups: merged, activeGroupId: 'primary', split: null }
 }
 
 /** Remove a tab from one group (registry untouched) */
@@ -849,6 +881,10 @@ function replaceInGroup(
   })
 }
 
+function isCurrentNavigation(state: TabsStore, replay: NavigationRequest) {
+  return state.activeId === replay.source && state.navigation[replay.direction].at(-1) === replay.target
+}
+
 /**
  * Commit a successfully read tab. Preview replacement removes only the pane's ownership while the old tab is
  * still visible elsewhere; a fully replaced preview is discarded without entering the reopen stack.
@@ -859,20 +895,21 @@ function commitOpenedTab(
   index: number | undefined,
   temporary: boolean,
   requestToken: number,
+  replay?: NavigationRequest,
 ): boolean {
   const state = useTabs.getState()
-  if (!state.groups.some((group) => group.id === groupId)) {
+  const target = state.groups.find((group) => group.id === groupId)
+  if (!target || (replay && !isCurrentNavigation(state, replay))) {
     discardPreparedTab(tab.id, requestToken)
     return false
   }
 
-  const target = state.groups.find((group) => group.id === groupId)!
   const existing = state.tabs.find((current) => current.id === tab.id)
   const alreadyOwned = target.order.includes(tab.id)
   // Opening an already-owned tab activates it; it must not consume another preview in the same pane.
   const replaced =
     temporary && !alreadyOwned
-      ? temporaryTabInGroup(state.tabs, state.groups, groupId)
+      ? temporaryTabInGroup(state.tabs, state.graphReturn?.groups ?? state.groups, groupId)
       : undefined
   const groups = replaced
     ? replaceInGroup(state.groups, groupId, replaced.id, tab.id)
@@ -899,16 +936,113 @@ function commitOpenedTab(
     : { ...state.cursors, [tab.id]: { line: 1, col: 1 } }
   if (replaced && !replacedStillShown) delete cursors[replaced.id]
 
-  useTabs.setState({
-    tabs,
-    groups,
-    activeId: tab.id,
-    activeGroupId: groupId,
-    cursors,
-  })
+  changeLayout({ tabs, groups, activeId: tab.id, activeGroupId: groupId, cursors }, replay?.direction)
 
   if (replaced && !replacedStillShown) discardPreparedTab(replaced.id)
   return true
+}
+
+function revealLocation(request: RevealRequest, record: boolean) {
+  const state = useTabs.getState()
+  if (state.activeId !== request.tabId) return
+  const from = record ? currentLocation(state) : undefined
+  const moved = from?.cursor && (from.cursor.line !== request.line || from.cursor.col !== request.col)
+  useTabs.setState({
+    reveal: request,
+    cursors: { ...state.cursors, [request.tabId]: { line: request.line, col: request.col } },
+    ...(moved ? { navigation: visit(state.navigation, from) } : {}),
+  })
+}
+
+function currentLocation(state: TabsStore): Location | undefined {
+  const tab = state.tabs.find(item => item.id === state.activeId)
+  if (!tab) return undefined
+  const entry = locationOf(tab, state.activeGroupId, state.cursors[tab.id])
+  if (entry.cursor) {
+    const view = getLinkedView(tab.id, state.activeGroupId)
+    if (view) {
+      const head = view.state.selection.main.head
+      const line = view.state.doc.lineAt(head)
+      entry.cursor = { line: line.number, col: head - line.from + 1 }
+      entry.spot = captureScrollSpot(view)
+    }
+  }
+  return entry
+}
+
+/** A graph occupies one wide pane. Keep only layout metadata while it is visible.
+ * Reconcile against live IDs on return: files may have been closed, renamed or opened in the meantime. */
+function restoreGraphLayout(next: TabsStore, saved: PaneLayout, closing: boolean) {
+  const live = new Set(next.tabs.map(tab => tab.id))
+  const missing = new Set(saved.groups.flatMap(group => group.order).filter(id => !live.has(id)))
+  const groups = settleGroups(saved.groups, missing)
+  const known = new Set(groups.flatMap(group => group.order))
+  for (const group of next.groups) {
+    const additions = group.order.filter(id => !known.has(id))
+    if (!additions.length) continue
+    const target = groups.find(item => item.id === group.id)
+    if (target) target.order = [...target.order, ...additions]
+    else groups.push({ ...group, order: additions })
+    for (const id of additions) known.add(id)
+  }
+  // Explicit tab selection wins over the saved focus. Closing the graph restores the previous pane.
+  let focused = saved.activeGroupId
+  if (!closing && next.activeId) {
+    const owner = groupOfTab(groups, focused, next.activeId)
+    if (owner) {
+      owner.activeId = next.activeId
+      focused = owner.id
+    }
+  }
+  const layout = settleLayout(groups, focused, saved.splitOrientation ?? next.splitOrientation)
+  next.groups = layout.groups
+  next.activeGroupId = layout.activeGroupId
+  next.splitOrientation = layout.split
+  if (saved.splitOrientation) next.splitRatio = saved.splitRatio
+  next.activeId = deriveActiveId(layout.groups, layout.activeGroupId)
+  next.graphReturn = null
+}
+
+/** Commit pane, focus, history and reveal together, including async preview replacements. */
+function changeLayout(patch: Partial<TabsStore> & { activeId: string | null }, action?: Direction | 'close') {
+  const state = useTabs.getState()
+  const next = { ...state, ...patch }
+  const moved = next.activeId !== state.activeId || next.activeGroupId !== state.activeGroupId
+  if (moved && state.graphReturn && action === 'close') {
+    restoreGraphLayout(next, state.graphReturn, true)
+  } else if (moved && next.tabs.some(tab => tab.id === next.activeId && tab.kind === 'git-graph')) {
+    next.graphReturn = state.graphReturn ?? {
+      groups: state.groups, activeGroupId: state.activeGroupId,
+      splitRatio: state.splitRatio, splitOrientation: state.splitOrientation,
+    }
+    const groups = next.groups.length > 1 ? mergeGroups(next.groups, true) : next.groups
+    next.groups = patchGroup(groups, 'primary', next.activeId)
+    next.activeGroupId = 'primary'
+    next.splitOrientation = null
+  } else if (moved && state.graphReturn) {
+    restoreGraphLayout(next, state.graphReturn, false)
+  }
+  if (moved) next.reveal = null
+  if (action === 'close') {
+    const live = new Set(next.tabs.map(tab => tab.id))
+    const closed = new Set(state.tabs.filter(tab => !live.has(tab.id)).map(tab => tab.id))
+    next.navigation = mapLocations(next.navigation, entry => closed.has(entry.id) ? null : entry)
+    // Closing a tab often returns to the preceding place without a history command.
+    if (moved && next.navigation.back.at(-1)?.id === next.activeId) {
+      next.navigation.back.pop()
+    }
+  } else if (moved || action) {
+    const destination = action && state.navigation[action].at(-1)
+    const source = currentLocation(state)
+    const previous = source && (source.file || next.tabs.some(tab => tab.id === source.id)) ? source : undefined
+    next.navigation = visit(state.navigation, previous, action)
+    // The graph did not move either editor's caret. Keep its selection and scroll memory intact.
+    if (destination?.cursor && destination.id === next.activeId && !state.graphReturn) {
+      next.reveal = { tabId: destination.id, ...destination.cursor, spot: destination.spot, caret: true, nonce: Date.now() }
+      next.cursors = { ...next.cursors, [destination.id]: destination.cursor }
+    }
+  }
+  useTabs.setState(next)
 }
 
 export const useTabs = create<TabsStore>((set, get) => ({
@@ -918,6 +1052,31 @@ export const useTabs = create<TabsStore>((set, get) => ({
   activeGroupId: 'primary',
   splitOrientation: null,
   splitRatio: SPLIT_RATIO_DEFAULT,
+  graphReturn: null,
+  navigation: { back: [], forward: [] },
+  canNavigate: direction => !get().opening && get().navigation[direction].length > 0,
+  navigate: async direction => {
+    const state = get()
+    if (!state.canNavigate(direction)) return
+    const target = state.navigation[direction].at(-1)
+    if (!target) return
+    if (state.tabs.some(tab => tab.id === target.id)) {
+      state.activate(target.id, target.groupId, direction)
+      return
+    }
+    const file = target.file
+    if (!file || !useWorkspace.getState().roots.some(root => root.id === file.root)) {
+      set({ navigation: mapLocations(state.navigation, entry => entry.id === target.id ? null : entry) })
+      return
+    }
+    await get().openFile(file.root, file.rel, {
+      groupId: target.groupId, keepDiffs: true, revealInTree: !isUnder(file.rel, 'node_modules'),
+      navigation: { direction, target, source: state.activeId },
+    })
+  },
+  forgetNavigation: root => set(state => ({
+    navigation: mapLocations(state.navigation, entry => entry.file?.root === root ? null : entry),
+  })),
   cursors: {},
   reveal: null,
   opening: false,
@@ -948,7 +1107,7 @@ export const useTabs = create<TabsStore>((set, get) => ({
           options?.index === undefined
             ? openInGroup(get().groups, groupId, id)
             : insertInGroup(get().groups, groupId, id, options.index)
-        set({ activeId: id, activeGroupId: groupId, groups })
+        changeLayout({ activeId: id, activeGroupId: groupId, groups })
         return
       }
 
@@ -1038,6 +1197,13 @@ export const useTabs = create<TabsStore>((set, get) => ({
     const id = fileTabId(root, rel)
     const groupId = resolveGroupId(options?.groupId)
     const request = beginOpenRequest(groupId, id)
+    const skipFailedPreview = () => {
+      const replay = options?.navigation
+      const state = get()
+      if (!replay || !isCurrentOpenRequest(request) || !isCurrentNavigation(state, replay)) return
+      // An unreadable or now-binary preview must not block every earlier location.
+      set({ navigation: mapLocations(state.navigation, entry => entry.id === id ? null : entry) })
+    }
     const revealOpened = (tab: Tab) => {
       // Quick Open sends its own centred reveal: two concurrent revealPath calls for the same target can
       // otherwise race and report a false not-found after the file has already opened.
@@ -1055,7 +1221,7 @@ export const useTabs = create<TabsStore>((set, get) => ({
           options?.index === undefined
             ? openInGroup(get().groups, groupId, id)
             : insertInGroup(get().groups, groupId, id, options.index)
-        set({ activeId: id, activeGroupId: groupId, groups })
+        changeLayout({ activeId: id, activeGroupId: groupId, groups })
         useWorkspace.getState().setActiveRoot(root)
         revealOpened(existing)
         // A conflicted file lands on its first conflict again when switched back, to keep working on it
@@ -1092,7 +1258,7 @@ export const useTabs = create<TabsStore>((set, get) => ({
           size: stat.size,
           mtime: stat.mtime,
         }
-        if (!commitOpenedTab(tab, groupId, options?.index, temporary, request.token)) return
+        if (!commitOpenedTab(tab, groupId, options?.index, temporary, request.token, options?.navigation)) return
         useWorkspace.getState().setActiveRoot(root)
         revealOpened(tab)
         if (!options?.keepDiffs) await closeDiffsFor(root, rel)
@@ -1102,6 +1268,7 @@ export const useTabs = create<TabsStore>((set, get) => ({
       const payload = await api.readFile(root, rel)
       if (!isCurrentOpenRequest(request)) return
       if (payload.binary) {
+        skipFailedPreview()
         if (!options?.quiet) useUi.getState().toast(t('toast.binaryFile'), 'error')
         return
       }
@@ -1144,14 +1311,14 @@ export const useTabs = create<TabsStore>((set, get) => ({
         indentSize: meta.indentSize,
         useTabs: meta.useTabs,
       }
-      if (!commitOpenedTab(tab, groupId, options?.index, temporary, request.token)) return
+      if (!commitOpenedTab(tab, groupId, options?.index, temporary, request.token, options?.navigation)) return
       useWorkspace.getState().setActiveRoot(root)
       revealOpened(tab)
       useBlame.getState().scheduleFetch(tab)
       // 打开文件就关掉同一文件的差异标签页：差异只是预览，编辑时不再并排留着
       if (!options?.keepDiffs) await closeDiffsFor(root, rel)
       // Unmerged file: land on the first conflict after opening, the gutter marks the rest
-      if (conflicted && isCurrentOpenRequest(request) && get().activeId === id) {
+      if (!options?.navigation && conflicted && isCurrentOpenRequest(request) && get().activeId === id) {
         const blocks = state.field(conflictField, false)
         if (blocks && blocks.length > 0) {
           set({
@@ -1161,6 +1328,7 @@ export const useTabs = create<TabsStore>((set, get) => ({
       }
     } catch (e) {
       if (!get().tabs.some((tab) => tab.id === id)) discardPreparedTab(id, request.token)
+      skipFailedPreview()
       if (!options?.quiet && isCurrentOpenRequest(request)) {
         useUi.getState().toast(errorText(e), 'error')
       }
@@ -1179,7 +1347,7 @@ export const useTabs = create<TabsStore>((set, get) => ({
     const group = state.groups.find((g) => g.id === groupId)
     if (!group) return
     if (!group.order.includes(id)) {
-      set({
+      changeLayout({
         groups: openInGroup(state.groups, groupId, id),
         activeGroupId: groupId,
         activeId: id,
@@ -1187,7 +1355,7 @@ export const useTabs = create<TabsStore>((set, get) => ({
       return
     }
     if (state.activeGroupId !== groupId || group.activeId !== id) {
-      set({ groups: patchGroup(state.groups, groupId, id), activeGroupId: groupId, activeId: id })
+      changeLayout({ groups: patchGroup(state.groups, groupId, id), activeGroupId: groupId, activeId: id })
     }
   },
 
@@ -1213,7 +1381,7 @@ export const useTabs = create<TabsStore>((set, get) => ({
       temporary: false,
       mtime: 0,
     }
-    set({
+    changeLayout({
       tabs: [...get().tabs, tab],
       activeId: id,
       groups: openInGroup(get().groups, groupId, id),
@@ -1241,7 +1409,7 @@ export const useTabs = create<TabsStore>((set, get) => ({
       temporary: false,
       mtime: 0,
     }
-    set({
+    changeLayout({
       tabs: [...get().tabs, tab],
       activeId: id,
       groups: openInGroup(get().groups, groupId, id),
@@ -1252,15 +1420,22 @@ export const useTabs = create<TabsStore>((set, get) => ({
     if (!useWorkspace.getState().roots.some(item => item.id === root && item.isGitRepo)) return
     const id = `git-graph:${root}`
     if (get().tabs.some(tab => tab.id === id)) { get().activate(id); return }
-    // The graph is a dedicated page, never a pane beside editor tabs.
-    get().unsplit()
-    const groupId = get().activeGroupId
+    const groups = get().groups
+    const strip = groups.length > 1 ? mergeGroups(groups, true) : groups
     const tab: Tab = { id, root, kind: 'git-graph', rel: '', name: '', dirty: false, readOnly: true,
       tier: 'preview', pinned: false, temporary: false, mtime: 0 }
-    set({ tabs: [...get().tabs, tab], activeId: id, groups: openInGroup(get().groups, groupId, id) })
+    changeLayout({ tabs: [...get().tabs, tab], activeId: id, groups: openInGroup(strip, 'primary', id) })
   },
 
   openRecentFile: (root) => {
+    const saved = get().graphReturn
+    if (saved && get().activeId === `git-graph:${root}`) {
+      const previousId = deriveActiveId(saved.groups, saved.activeGroupId)
+      if (previousId && get().tabs.some(tab => tab.id === previousId)) {
+        get().activate(previousId, saved.activeGroupId)
+        return true
+      }
+    }
     const tab = [...get().tabs].reverse().find(item => item.root === root && item.kind === 'file' && !item.external)
     if (!tab) return false
     get().activate(tab.id)
@@ -1289,7 +1464,7 @@ export const useTabs = create<TabsStore>((set, get) => ({
       temporary: false,
       mtime: 0,
     }
-    set({
+    changeLayout({
       tabs: [...get().tabs, tab],
       activeId: id,
       groups: openInGroup(get().groups, groupId, id),
@@ -1323,7 +1498,7 @@ export const useTabs = create<TabsStore>((set, get) => ({
       const primary: TabGroup =
         state.groups.find((group) => group.id === 'primary') ??
         ({ id: 'primary', activeId: null, order: [] } satisfies TabGroup)
-      set({
+      changeLayout({
         tabs,
         groups: [{ ...primary, activeId: id, order: [id] }],
         activeId: id,
@@ -1338,7 +1513,7 @@ export const useTabs = create<TabsStore>((set, get) => ({
     const groups = isNewSplit
       ? [primary, { id: 'secondary', activeId: id, order: [id] } satisfies TabGroup]
       : openInGroup(state.groups, 'secondary', id)
-    set({
+    changeLayout({
       tabs,
       groups,
       activeId: id,
@@ -1371,7 +1546,7 @@ export const useTabs = create<TabsStore>((set, get) => ({
     const primary = state.groups.find((group) => group.id === 'primary') ?? state.groups[0]
     const secondary = state.groups.find((group) => group.id === 'secondary')
     const target = hasChat(primary) ? primary : secondary && hasChat(secondary) ? secondary : primary
-    set({
+    changeLayout({
       tabs: [...state.tabs, chatTab(chatId, root, title)],
       groups: openInGroup(state.groups, target.id, id),
       activeId: id,
@@ -1389,7 +1564,7 @@ export const useTabs = create<TabsStore>((set, get) => ({
     const group = state.groups.find(group => group.id === state.activeGroupId && group.order.includes(previousId)) ??
       state.groups.find(group => group.order.includes(previousId))
     if (!group) return false
-    set({
+    changeLayout({
       tabs: state.tabs.map(tab => tab.id === previousId ? { ...tab, id, name: title } : tab),
       groups: state.groups.map(current => ({ ...current,
         order: current.order.map(tabId => tabId === previousId ? id : tabId),
@@ -1436,7 +1611,7 @@ export const useTabs = create<TabsStore>((set, get) => ({
     // The EditorState is built by EditorHost on mount (editor/openState): creating one here too would race
     // with it and could mount the empty draft. The seed text waits for that first build instead.
     if (text) untitledSeed.set(id, text)
-    set({
+    changeLayout({
       tabs: [...get().tabs, tab],
       activeId: id,
       activeGroupId: groupId,
@@ -1556,18 +1731,11 @@ export const useTabs = create<TabsStore>((set, get) => ({
   },
 
   openAt: async (root, rel, line, col, length, options) => {
-    await get().openFile(root, rel, options?.temporary === false ? { temporary: false } : undefined)
     const id = fileTabId(root, rel)
-    set({
-      reveal: {
-        tabId: id,
-        line,
-        col,
-        length,
-        ...(options?.caret ? { caret: true } : {}),
-        nonce: Date.now(),
-      },
-    })
+    const sameFile = get().activeId === id
+    await get().openFile(root, rel, options?.temporary === false ? { temporary: false } : undefined)
+    // A cross-file open already recorded its source. Don't add a spurious stop at line one.
+    revealLocation({ tabId: id, line, col, length, caret: options?.caret, nonce: Date.now() }, sameFile)
   },
 
   openDiff: async (root, rel, staged) => {
@@ -1578,7 +1746,7 @@ export const useTabs = create<TabsStore>((set, get) => ({
     const existing = get().tabs.find((t) => t.id === id)
     if (existing) {
       const groupId = resolveGroupId(undefined)
-      set({ activeId: id, activeGroupId: groupId, groups: openInGroup(get().groups, groupId, id), diffReveal: reveal })
+      changeLayout({ activeId: id, activeGroupId: groupId, groups: openInGroup(get().groups, groupId, id), diffReveal: reveal })
       return
     }
     const groupId = resolveGroupId(undefined)
@@ -1597,7 +1765,7 @@ export const useTabs = create<TabsStore>((set, get) => ({
       staged,
       mtime: 0,
     }
-    set({
+    changeLayout({
       tabs: [...get().tabs, tab],
       activeId: id,
       activeGroupId: groupId,
@@ -1685,13 +1853,11 @@ export const useTabs = create<TabsStore>((set, get) => ({
     }
   },
 
-  activate: (id, groupId) => {
+  activate: (id, groupId, direction) => {
     const tab = get().tabs.find((t) => t.id === id)
     if (!tab) return
     const state = get()
-    const collapseSplit = tab.kind === 'git-graph' && state.groups.length > 1
-    const groups = collapseSplit ? mergeGroups(state.groups) : state.groups
-    const activeGroupId = collapseSplit ? 'primary' : state.activeGroupId
+    const { groups, activeGroupId } = state
     // Activate in the pane that was clicked; without one, prefer the focused pane (a file can be in both)
     const target =
       groupId && groups.some((g) => g.id === groupId && g.order.includes(id))
@@ -1700,7 +1866,7 @@ export const useTabs = create<TabsStore>((set, get) => ({
           ? activeGroupId
           : groups.find((g) => g.order.includes(id))?.id
     if (!target) return
-    set({ activeId: id, activeGroupId: target, groups: patchGroup(groups, target, id), ...(collapseSplit ? { splitOrientation: null } : {}) })
+    changeLayout({ activeId: id, activeGroupId: target, groups: patchGroup(groups, target, id) }, direction)
     // A chat belongs to the project it was started in: follow its root, but never reveal a tree row
     if (tab.kind === 'chat') {
       if (tab.root) useWorkspace.getState().setActiveRoot(tab.root)
@@ -1737,7 +1903,7 @@ export const useTabs = create<TabsStore>((set, get) => ({
     const state = get()
     if (!state.groups.some((g) => g.id === id)) return
     if (state.activeGroupId === id) return
-    set({ activeGroupId: id, activeId: deriveActiveId(state.groups, id) })
+    changeLayout({ activeGroupId: id, activeId: deriveActiveId(state.groups, id) })
   },
 
   setSplitRatio: (ratio) => {
@@ -1811,7 +1977,7 @@ export const useTabs = create<TabsStore>((set, get) => ({
 
     // Prewarm is async: another file may have opened / the tab may have closed, so re-snapshot
     const latest = get()
-    if (latest.groups.length > 1) return
+    if (latest.groups.length > 1 || latest.graphReturn) return
     const latestPrimary = latest.groups[0]
     const targetId =
       latest.groups.find((g) => g.id === latest.activeGroupId)?.activeId ?? latestPrimary.activeId
@@ -1823,7 +1989,7 @@ export const useTabs = create<TabsStore>((set, get) => ({
       if (!targetId) return
       const order = latestPrimary.order.filter((id) => id !== targetId)
       nextPrimary = withoutMarkdownPreview(
-        { ...latestPrimary, order, activeId: order[order.length - 1] ?? null },
+        { ...latestPrimary, order, activeId: lastNonGraph(order) },
         targetId,
       )
       secondary.order = [targetId]
@@ -1951,7 +2117,7 @@ export const useTabs = create<TabsStore>((set, get) => ({
     delete diffReveal[id]
     const groupId =
       groupOfTab(get().groups, get().activeGroupId, id)?.id ?? get().activeGroupId
-    set({
+    changeLayout({
       tabs,
       groups: layout.groups,
       activeGroupId: layout.activeGroupId,
@@ -1961,7 +2127,7 @@ export const useTabs = create<TabsStore>((set, get) => ({
       diffReveal,
       // Remember it for ⌘⇧T one-by-one restore (including caret position)
       closedTabs: pushClosed(get().closedTabs, tab, groupId, get().cursors[id]),
-    })
+    }, 'close')
     // The buffer is gone (closed, or saved to disk by saveAs): its hot-exit draft must not come back
     if (tab.kind === 'untitled') flushUntitledDrafts(collectUntitledDrafts())
   },
@@ -1991,12 +2157,12 @@ export const useTabs = create<TabsStore>((set, get) => ({
         dropEditorState(mirrorKey(id))
       }
       const layout = settleLayout(groups, state.activeGroupId, state.splitOrientation)
-      set({
+      changeLayout({
         groups: layout.groups,
         activeGroupId: layout.activeGroupId,
         splitOrientation: layout.split,
         activeId: deriveActiveId(layout.groups, layout.activeGroupId),
-      })
+      }, 'close')
       return
     }
     await get().close(id)
@@ -2025,9 +2191,9 @@ export const useTabs = create<TabsStore>((set, get) => ({
   closeEverything: async (options) => {
     const ids = get().tabs.map((t) => t.id)
     // Close without a groupId: remove from every pane, so a split is cleaned too
-    if (ids.length > 0) await closeMany(ids, options?.force)
+    if (ids.length > 0 && !(await closeMany(ids, options?.force))) return
     // Tabs in the reopen stack belong to the previous project: ⌘⇧T must not bring them back
-    set({ closedTabs: [] })
+    set({ closedTabs: [], navigation: { back: [], forward: [] }, graphReturn: null })
   },
 
   closeOthers: async (id, options) => {
@@ -2147,15 +2313,9 @@ export const useTabs = create<TabsStore>((set, get) => ({
     if (!tab || (tab.kind !== 'file' && tab.kind !== 'untitled')) return
     const editor = getEditorState(tab.id)
     const target = Math.max(1, editor ? Math.min(line, editor.doc.lines) : line)
-    set({
-      reveal: {
-        tabId: tab.id,
-        line: target,
-        col: Math.max(1, col),
-        nonce: Date.now(),
-        caret: true,
-      },
-    })
+    revealLocation({
+      tabId: tab.id, line: target, col: Math.max(1, col), nonce: Date.now(), caret: true,
+    }, true)
   },
 
   restoreOpenTabs: async (root, saved, activeRel) => {
@@ -2791,6 +2951,8 @@ export const useTabs = create<TabsStore>((set, get) => ({
       diffEpoch: {},
       diffReveal: {},
       closedTabs: [],
+      graphReturn: null,
+      navigation: { back: [], forward: [] },
     })
     // No untitled buffer is left open: drop the drafts so they are not "restored" on the next start
     flushUntitledDrafts([])
@@ -2821,7 +2983,7 @@ export const useTabs = create<TabsStore>((set, get) => ({
     })
 
     const nextById = new Map(next.map((tab) => [tab.id, tab]))
-    const groups = state.groups.map((g) => {
+    const renameGroup = (g: TabGroup) => {
       let markdownPreview = g.markdownPreview
       if (markdownPreview) {
         const migrated: Record<string, number> = {}
@@ -2838,12 +3000,23 @@ export const useTabs = create<TabsStore>((set, get) => ({
         activeId: g.activeId ? (idMap.get(g.activeId) ?? g.activeId) : null,
         markdownPreview,
       }
+    }
+    const groups = state.groups.map(renameGroup)
+    const navigation = mapLocations(state.navigation, entry => {
+      const file = entry.file
+      if (file?.root === root && (file.rel === from || file.rel.startsWith(from + '/'))) {
+        const rel = to + file.rel.slice(from.length)
+        return { ...entry, id: fileTabId(root, rel), file: { root, rel } }
+      }
+      return { ...entry, id: idMap.get(entry.id) ?? entry.id }
     })
     set({
       tabs: next,
       groups,
       activeId: deriveActiveId(groups, state.activeGroupId),
       cursors,
+      navigation,
+      graphReturn: state.graphReturn && { ...state.graphReturn, groups: state.graphReturn.groups.map(renameGroup) },
     })
   },
 
@@ -2855,26 +3028,18 @@ export const useTabs = create<TabsStore>((set, get) => ({
         useBlame.getState().invalidate(tab.id)
       }
     }
-    set((state) => {
-      const removed = new Set(
-        state.tabs
-          .filter((t) => t.root === root && (t.rel === rel || t.rel.startsWith(rel + '/')))
-          .map((t) => t.id),
-      )
-      const tabs = state.tabs.filter((t) => !removed.has(t.id))
-      const layout = settleLayout(
-        settleGroups(state.groups, removed),
-        state.activeGroupId,
-        state.splitOrientation,
-      )
-      return {
-        tabs,
-        groups: layout.groups,
-        activeGroupId: layout.activeGroupId,
-        splitOrientation: layout.split,
-        activeId: deriveActiveId(layout.groups, layout.activeGroupId),
-      }
-    })
+    const state = get()
+    const removed = new Set(state.tabs.filter(tab => tab.root === root && isUnder(tab.rel, rel)).map(tab => tab.id))
+    const layout = settleLayout(settleGroups(state.groups, removed), state.activeGroupId, state.splitOrientation)
+    changeLayout({
+      tabs: state.tabs.filter(tab => !removed.has(tab.id)),
+      groups: layout.groups,
+      activeGroupId: layout.activeGroupId,
+      splitOrientation: layout.split,
+      activeId: deriveActiveId(layout.groups, layout.activeGroupId),
+      navigation: mapLocations(state.navigation, entry =>
+        entry.file?.root === root && isUnder(entry.file.rel, rel) ? null : entry),
+    }, 'close')
   },
 }))
 
@@ -2964,7 +3129,7 @@ async function closeMany(ids: string[], force?: boolean, groupId?: TabGroupId): 
     delete diffReveal[id]
   }
   const layout = settleLayout(groups, snapshot.activeGroupId, snapshot.splitOrientation)
-  useTabs.setState({
+  changeLayout({
     tabs,
     groups: layout.groups,
     activeGroupId: layout.activeGroupId,
@@ -2978,7 +3143,7 @@ async function closeMany(ids: string[], force?: boolean, groupId?: TabGroupId): 
       (list, tab) => pushClosed(list, tab, groupId ?? 'primary', snapshotBefore.cursors[tab.id]),
       snapshotBefore.closedTabs,
     ),
-  })
+  }, 'close')
   // Closed untitled buffers take their hot-exit draft with them
   if (fullyClosing.some((tab) => tab.kind === 'untitled')) {
     flushUntitledDrafts(collectUntitledDrafts())

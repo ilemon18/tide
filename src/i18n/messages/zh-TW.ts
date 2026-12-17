@@ -844,6 +844,8 @@ export const zhTW: Messages = {
   'commands.view.explorer': '顯示檔案總管',
   'commands.view.search': '顯示搜尋面板',
   'commands.view.git': '顯示原始碼控制',
+  'commands.view.back': '上一個位置',
+  'commands.view.forward': '下一個位置',
   'commands.view.panel': '切換終端機面板',
   'commands.view.projects': '切換專案',
   'commands.view.favoriteFiles': '開啟常用檔案',

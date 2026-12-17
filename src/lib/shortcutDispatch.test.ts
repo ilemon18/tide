@@ -11,7 +11,7 @@ vi.mock('../store/ui', () => ({ useUi: { getState: () => ui } }))
 vi.mock('../store/terminal', () => ({ terminalFocused: () => terminal.focused }))
 vi.mock('./paths', () => ({ isMac: () => platform.mac }))
 vi.mock('./commands', () => ({ commandAvailable: (id: string) => !['tab.closeCurrent', 'tab.close'].includes(id) || !state.closeBlocked,
-  buildCommands: () => ['agent.ask', 'file.save', 'view.commands', 'view.quickOpen', 'view.structure', 'tree.rename', 'editor.zoomIn', 'view.wordWrap', 'tab.closeCurrent', 'editor.find'].map(id => ({ id, run: () => run(id) })) }))
+  buildCommands: () => ['view.sidebar', 'view.back', 'view.forward', 'agent.ask', 'file.save', 'view.commands', 'view.quickOpen', 'view.structure', 'tree.rename', 'editor.zoomIn', 'view.wordWrap', 'tab.closeCurrent', 'editor.find'].map(id => ({ id, run: () => run(id) })) }))
 import { dispatchShortcut } from './shortcutDispatch'
 
 afterEach(() => { state.shortcutOverrides = {}; state.closeBlocked = false; ui.historyOpen = false; ui.overlay = null; ui.confirmReq = null; ui.promptReq = null; ui.unsavedReq = null;
@@ -132,4 +132,43 @@ it('exempts Ctrl+G in the terminal on non-macOS platforms while keeping it outsi
   terminal.focused = false
   expect(press('g', { metaKey: false, ctrlKey: true }).defaultPrevented).toBe(true)
   expect(run).toHaveBeenCalledExactlyOnceWith('view.quickOpen')
+})
+
+it('navigates in the editor but leaves input fields, terminal and composition alone', () => {
+  const host = document.createElement('div')
+  host.setAttribute('data-editor-host', '')
+  host.className = 'cm-editor'
+  const content = document.createElement('div')
+  content.tabIndex = 0
+  content.setAttribute('contenteditable', 'true')
+  host.append(content)
+  document.body.append(host)
+  content.focus()
+  const ctrl = { metaKey: false, ctrlKey: true }
+  expect(press('-', ctrl).defaultPrevented).toBe(true)
+  expect(run).toHaveBeenLastCalledWith('view.back')
+  expect(press('_', { ...ctrl, shiftKey: true }).defaultPrevented).toBe(true)
+  expect(run).toHaveBeenLastCalledWith('view.forward')
+  expect(press('-', { ...ctrl, isComposing: true }).defaultPrevented).toBe(false)
+  platform.mac = false
+  const alt = { metaKey: false, altKey: true }
+  expect(press('ArrowLeft', alt).defaultPrevented).toBe(true)
+  expect(press('ArrowRight', alt).defaultPrevented).toBe(true)
+  const field = document.createElement('textarea')
+  document.body.append(field)
+  field.focus()
+  expect(press('ArrowLeft', alt).defaultPrevented).toBe(false)
+  field.blur()
+  terminal.focused = true
+  expect(press('ArrowRight', alt).defaultPrevented).toBe(false)
+  expect(press('b', ctrl).defaultPrevented).toBe(false)
+})
+
+it('toggles the sidebar once per stroke and respects custom ownership', () => {
+  expect(press('b').defaultPrevented).toBe(true)
+  expect(press('b', { repeat: true }).defaultPrevented).toBe(false)
+  expect(run).toHaveBeenCalledExactlyOnceWith('view.sidebar')
+  state.shortcutOverrides = assignShortcuts('view.sidebar', ['Mod+Shift+b'], {}, true)
+  expect(press('b').defaultPrevented).toBe(false)
+  expect(press('B', { shiftKey: true }).defaultPrevented).toBe(true)
 })

@@ -360,7 +360,7 @@ export const AgentComposerEditor = forwardRef<AgentComposerEditorHandle, Props>(
     })
     const view = new EditorView({ state, parent })
     viewRef.current = view
-    if (!isTerminalFocused()) view.focus()
+    // The autoFocusKey effect owns focus, including when a split is restored behind the editor.
     return () => {
       view.destroy()
       viewRef.current = null

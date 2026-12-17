@@ -124,6 +124,7 @@ function QuickOpen() {
   const seed = useUi((s) => s.quickOpenSeed)
   const roots = useWorkspace((s) => s.roots)
   const openFile = useTabs((s) => s.openFile)
+  const openAt = useTabs((s) => s.openAt)
   const jumpToLine = useTabs((s) => s.jumpToLine)
   const activeGroupId = useTabs((s) => s.activeGroupId)
   const groups = useTabs((s) => s.groups)
@@ -254,15 +255,7 @@ function QuickOpen() {
   const choose = (entry: Entry) => {
     close()
     if (fileLocation.line !== null) {
-      const targetLine = fileLocation.line
-      const targetCol = fileLocation.col
-      void openFile(entry.root, entry.path).then(() => {
-        const current = useTabs.getState()
-        const active = current.tabs.find((item) => item.id === current.activeId)
-        if (active?.kind === 'file' && active.root === entry.root && active.rel === entry.path) {
-          current.jumpToLine(targetLine, targetCol)
-        }
-      })
+      void openAt(entry.root, entry.path, fileLocation.line, fileLocation.col, undefined, { caret: true })
       return
     }
     void openFile(entry.root, entry.path, { revealInTree: false }).then(() => {

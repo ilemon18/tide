@@ -95,3 +95,12 @@ it('formats partial modifier previews for the recording field', () => {
   expect(formatModifiers(shortcutModifiers({ ...command, metaKey: false, ctrlKey: true }, false), false))
     .toBe('Ctrl')
 })
+
+it.each([true, false])('applies platform history defaults and lets a custom command take ownership (mac=%s)', mac => {
+  const defaults = resolveShortcuts({}, mac)
+  expect(defaults['view.sidebar']).toEqual(['Mod+b'])
+  expect(defaults['view.back']).toEqual([mac ? 'Ctrl+-' : 'Alt+arrowleft'])
+  expect(defaults['view.forward']).toEqual([mac ? 'Ctrl+Shift+-' : 'Alt+arrowright'])
+  const overrides = assignShortcuts('view.back', defaults['view.forward'], {}, mac)
+  expect(resolveShortcuts(overrides, mac)['view.forward']).toEqual([])
+})

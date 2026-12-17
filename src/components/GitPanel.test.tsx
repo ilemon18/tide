@@ -14,7 +14,7 @@ const { git, workspace, settings, tabs, actions, drag, ui } = vi.hoisted(() => (
   },
   workspace: { roots: [{ id: '/repo', name: 'Repo', isGitRepo: true }] },
   settings: { agentEnabled: true },
-  tabs: { tabs: [], activeId: null, openDiff: vi.fn(), openFile: vi.fn(), refreshFromDisk: vi.fn() },
+  tabs: { tabs: [], activeId: null, openGitGraph: vi.fn(), openDiff: vi.fn(), openFile: vi.fn(), refreshFromDisk: vi.fn() },
   actions: { readDir: vi.fn(), renameEntryFlow: vi.fn(), deleteEntryFlow: vi.fn(), revealEntry: vi.fn(), copyText: vi.fn(), newChat: vi.fn(), gitStashCount: vi.fn(), gitStashList: vi.fn(), gitCommitHistory: vi.fn() },
   ui: { openBranchMenu: vi.fn(), toast: vi.fn(), confirmReq: null },
   drag: { finished: false, begin: vi.fn() },
@@ -486,4 +486,11 @@ it('blocks staging checkboxes while Git is busy and prevents bulk resolution of 
   git.statuses['/repo'] = { ...git.statuses['/repo'], changes: [], conflicts: [{ path: 'src/a.ts', status: 'UU' }] }
   rerender(<GitPanel key="conflict-status" />)
   expect((screen.getByRole('checkbox', { name: 'git.markResolvedFirst' }) as HTMLInputElement).disabled).toBe(true)
+})
+
+it('opens Git Graph only through the dedicated action for a repository', () => {
+  render(<GitPanel />)
+  expect(tabs.openGitGraph).not.toHaveBeenCalled()
+  fireEvent.click(button('git.graph.title'))
+  expect(tabs.openGitGraph).toHaveBeenCalledExactlyOnceWith('/repo')
 })

@@ -14,6 +14,7 @@ vi.mock('../store/tabs', async () => {
   return {
     useTabs: create(() => ({
       tabs: [] as Tab[], groups: [] as TabGroup[], activeGroupId: 'primary', splitOrientation: null,
+      canNavigate: vi.fn((_direction: string) => false), navigate: vi.fn(),
       formatting: false, save: vi.fn().mockResolvedValue(true), saveAndFormat: vi.fn().mockResolvedValue(true),
       closeIn: vi.fn(), setActiveGroup: vi.fn(), activate: vi.fn(),
       openUntitled: vi.fn(), promoteTab: vi.fn(), reload: vi.fn(),
@@ -319,4 +320,16 @@ it('marks externally changed tabs and reloads them after confirmation', async ()
   const item = container.querySelector<HTMLElement>('[data-tab-id="example"]')!
   fireEvent.contextMenu(item)
   expect(contextMenu.current?.items.some((entry) => entry.label === 'tabs.reloadFromDisk')).toBe(true)
+})
+
+it('exposes one pair of history controls and leaves the focused pane alone on pointer down', () => {
+  const state = useTabs.getState()
+  vi.mocked(state.canNavigate).mockImplementation(direction => direction === 'back')
+  render(<TabBar groupId="primary" />)
+  const back = screen.getByRole('button', { name: 'commands.view.back' })
+  fireEvent.pointerDown(back)
+  expect(state.setActiveGroup).not.toHaveBeenCalled()
+  fireEvent.click(back)
+  fireEvent.click(screen.getByRole('button', { name: 'commands.view.forward' }))
+  expect(state.navigate).toHaveBeenCalledExactlyOnceWith('back')
 })

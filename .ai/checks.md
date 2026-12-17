@@ -100,6 +100,9 @@ contracts, not a test inventory.
   visibility, the collapsible sidebar and retained activity rail, the unhighlighted Welcome tab shortcut,
   blank-area window dragging, the status-bar update entry, one platform-specific caption source and
   block-tone splitter drag deltas.
+- Activity bar and Git panel tests guard separate Source Control and graph actions. Tab store, Quick Open,
+  tab strip and Agent tests guard split restoration, focus, bounded location history, preview replacement
+  and stale reads. Workspace and shortcut tests guard platform defaults, overrides, terminal input and IME.
 - Release guards protect local Git/version state, tag ranges, history preservation, DMG layout and update
   manifests. A passing build does not replace `release-check`.
 - Updater tests cover localized storage-full errors and removal of partial installer files after failed

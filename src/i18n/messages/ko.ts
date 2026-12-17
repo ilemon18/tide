@@ -856,6 +856,8 @@ export const ko: Messages = {
   'commands.view.explorer': '탐색기 표시',
   'commands.view.search': '검색 패널 표시',
   'commands.view.git': '소스 제어 표시',
+  'commands.view.back': '뒤로 이동',
+  'commands.view.forward': '앞으로 이동',
   'commands.view.panel': '터미널 패널 전환',
   'commands.view.projects': '프로젝트 전환',
   'commands.view.favoriteFiles': '즐겨찾는 파일 열기',

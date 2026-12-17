@@ -47,6 +47,7 @@ import {
   recallScroll,
   rememberScroll,
   restoreScroll,
+  restoreScrollSpot,
   takeScrollRatio,
   type ScrollSpot,
 } from '../editor/scrollMemory'
@@ -151,9 +152,11 @@ function applyReveal(view: EditorView, request: RevealRequest) {
   if (request.caret) {
     view.dispatch({
       selection: { anchor: pos },
-      effects: EditorView.scrollIntoView(pos, { y: 'center' }),
+      effects: request.spot ? [] : EditorView.scrollIntoView(pos, { y: 'center' }),
     })
     view.focus()
+    if (request.spot) restoreScrollSpot(view, request.spot, view.state)
+    useTabs.getState().markCursor(request.tabId, lineNo, pos - line.from + 1)
     return
   }
 
@@ -763,9 +766,16 @@ export function EditorHost({ groupId }: { groupId: TabGroupId }) {
 
   return (
     <div ref={contentRef} className="absolute inset-0 flex min-h-0 min-w-0 overflow-hidden">
-      <div className="relative min-h-0 min-w-0 overflow-hidden" style={editorStyle}>
+      <div
+        className="relative min-h-0 min-w-0 overflow-hidden"
+        style={editorStyle}
+        onFocusCapture={activeTab?.kind === 'chat' ? (event) => {
+          if (event.target.closest('.cm-editor')) focusGroup()
+        } : undefined}
+      >
         <div
           ref={hostRef}
+          data-editor-host
           onPointerDownCapture={focusGroup}
           onFocusCapture={focusGroup}
           className={`absolute inset-y-0 left-0 right-0 overflow-hidden ${hidden ? 'invisible' : ''}`}

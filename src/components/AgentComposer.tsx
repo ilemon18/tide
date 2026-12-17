@@ -212,13 +212,6 @@ export function AgentComposer({
     if (root) void useFileIndex.getState().ensure(root)
   }, [root])
 
-  // A chat tab mounts this on switch; autoFocusKey refocuses after an explicit open.
-  // The editor focuses itself on mount and on each explicit open.
-  useEffect(() => {
-    if (autoFocusKey === undefined) return
-    editorRef.current?.focus()
-  }, [autoFocusKey])
-
   // Display-only clamp: a height saved in a larger window is restored when the window grows again.
   useEffect(() => {
     const updateMaxHeight = () => setMaxComposerHeight(composerMaxHeight())

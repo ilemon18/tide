@@ -67,6 +67,8 @@ export const budget = {
   terminalScrollback: (setting: number) => (lightMemory() ? Math.min(setting, 1000) : setting),
   /** Files restored into tabs at startup */
   restoredTabs: () => (lightMemory() ? 4 : 12),
+  /** Project paths and caret positions only, never documents or editor states. */
+  navigationEntries: () => (lightMemory() ? 32 : 100),
   /** Matches returned per file-search run */
   searchResults: () => (lightMemory() ? 200 : 500),
   /** Delay before caches are dropped after the window loses focus */

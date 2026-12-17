@@ -833,11 +833,11 @@ const RepoSection = memo(function RepoSection({
         { label: t('git.skipHooksOption'), danger: true, checked: skipHooks, keepOpen: true, disabled: busy !== null || Boolean(operation), onClick: () => setSkipHooks(!skipHooks) },
       ]} /> : null}
       <div className="flex items-center gap-1.5 px-2 py-1.5">
+        {status.isRepo ? <ActionButton icon="git-graph" tip={t('git.graph.title')} onClick={() => useTabs.getState().openGitGraph(root.id)} /> : null}
         <button type="button" aria-label={status.branch} title={status.branch} data-tip={status.branch}
           aria-haspopup="dialog" disabled={busy !== null || !status.head}
           onClick={() => useUi.getState().openBranchMenu({ root: root.id, localOnly: true })}
           className="flex min-w-0 cursor-pointer items-center gap-1.5 rounded text-left text-xs font-semibold text-fg/85 hover:bg-hover hover:text-fg disabled:cursor-not-allowed disabled:opacity-40">
-          <Icon name="git" size={14} className="shrink-0 text-muted" />
           <span className="min-w-0 truncate">{status.branch}</span>
         </button>
         {status.ahead > 0 ? <span className="text-2xs text-muted">↑{status.ahead}</span> : null}

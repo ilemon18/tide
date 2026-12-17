@@ -1,4 +1,4 @@
-import { COMMANDS, commandDefinition } from './commandRegistry'
+import { COMMANDS, commandDefinition, defaultBindings } from './commandRegistry'
 import { shortcutKey } from './keys'
 
 /** Canonical single strokes, e.g. Mod+Shift+a. Empty arrays explicitly disable defaults. */
@@ -83,7 +83,7 @@ export function resolveShortcuts(overrides: ShortcutOverrides = {}, mac = false)
     ...Object.keys(overrides).map(commandDefinition).filter((c): c is NonNullable<typeof c> => Boolean(c))]
   for (const command of commands) {
     resolved[command.id] = []
-    for (const value of overrides[command.id] ?? command.defaults) {
+    for (const value of overrides[command.id] ?? defaultBindings(command, mac)) {
       const binding = normalizeShortcut(value)
       if (!binding || isReservedShortcut(binding, mac)) continue
       const identity = shortcutIdentity(binding, mac)

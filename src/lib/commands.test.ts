@@ -1,7 +1,10 @@
 // @vitest-environment jsdom
 import { afterEach, expect, it, vi } from 'vitest'
 const { state, addContext } = vi.hoisted(() => ({
-  state: { historyOpen: false, agentEnabled: true, activeGroupId: 'primary', activeId: 'terminal', visible: true,
+  state: {
+    canNavigate: vi.fn((_direction: string) => false), navigate: vi.fn(),
+    graphReturn: null as object | null, openRecentFile: vi.fn(), setActivityView: vi.fn(), patch: vi.fn(),
+    historyOpen: false, agentEnabled: true, activeGroupId: 'primary', activeId: 'terminal', visible: true,
     tabs: [] as Array<{ id: string; kind: string; pinned?: boolean; dirty?: boolean }>,
     chats: {} as Record<string, { status: string }>, shortcutOverrides: {} as Record<string, string[]> }, addContext: vi.fn(),
 }))
@@ -21,7 +24,17 @@ import { terminalSelections } from './terminalSelection'
 import { buildCommands, commandAvailable } from './commands'
 import { registerCommandHandlers } from './commandRuntime'
 const disposers: Array<() => void> = []
-afterEach(() => { disposers.splice(0).forEach(dispose => dispose()); state.historyOpen = false; state.agentEnabled = true; state.tabs = []; state.activeId = 'terminal'; state.chats = {}; vi.clearAllMocks() })
+afterEach(() => {
+  disposers.splice(0).forEach(dispose => dispose())
+  state.graphReturn = null
+  state.canNavigate.mockReturnValue(false)
+  state.historyOpen = false
+  state.agentEnabled = true
+  state.tabs = []
+  state.activeId = 'terminal'
+  state.chats = {}
+  vi.clearAllMocks()
+})
 
 it('retains editor and terminal source snapshots while the command palette takes focus', () => {
   let text = 'captured'
@@ -94,4 +107,22 @@ it('keeps workspace commands available while the history drawer is open', () => 
   }
   buildCommands().find(command => command.id === 'editor.find')!.run()
   expect(find).toHaveBeenCalledOnce()
+})
+
+it('returns from Git Graph with the Explorer shortcut and leaves ordinary editors in place', () => {
+  buildCommands().find(command => command.id === 'view.explorer')!.run()
+  expect(state.openRecentFile).not.toHaveBeenCalled()
+  state.graphReturn = {}
+  buildCommands().find(command => command.id === 'view.explorer')!.run()
+  expect(state.openRecentFile).toHaveBeenCalledExactlyOnceWith('/repo')
+  expect(state.setActivityView).toHaveBeenLastCalledWith('explorer')
+  expect(state.patch).toHaveBeenLastCalledWith({ sidebarVisible: true })
+})
+
+it('offers available navigation directions in the palette', () => {
+  state.canNavigate.mockImplementation(direction => direction === 'back')
+  const commands = buildCommands()
+  expect(commands.some(command => command.id === 'view.forward')).toBe(false)
+  commands.find(command => command.id === 'view.back')!.run()
+  expect(state.navigate).toHaveBeenCalledExactlyOnceWith('back')
 })

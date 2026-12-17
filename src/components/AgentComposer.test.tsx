@@ -223,6 +223,15 @@ it('keeps focus and resets the caret when the sent draft is cleared', () => {
   expect(editor(input).state.selection.main.head).toBe(0)
 })
 
+it('keeps focus outside a newly mounted inactive chat, then focuses the active chat', () => {
+  const previous = document.activeElement
+  const inactive = composer()
+  expect(document.activeElement).toBe(previous)
+  inactive.unmount()
+  const active = composer({ autoFocusKey: 'chat:0' })
+  expect(document.activeElement).toBe(active.input)
+})
+
 it('returns focus and the caret to the editor after a mouse send', () => {
   const { input, onSend } = composer()
   const send = screen.getByRole('button', { name: 'agent.send' })

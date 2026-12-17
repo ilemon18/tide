@@ -848,7 +848,7 @@ export function AgentChat({ chatId, visible = true }: { chatId: string; visible?
               pendingQuestion={pendingQuestion !== null || page?.hasPendingQuestion}
               pendingPlan={pendingPlan !== null || page?.hasUnhandledPlanAction}
               canContinuePlan={pendingPlan !== null && pendingPlan.item.actionState !== 'launching' && !running}
-              autoFocusKey={`${chatId}:${focusRequest}`}
+              autoFocusKey={focused ? `${chatId}:${focusRequest}` : undefined}
               onDraft={(text) => useAgent.getState().setComposerText(chatId, text)}
               onMentions={(mentions) => useAgent.getState().setChatDraft(chatId, { mentions })}
               onCommand={(command) => useAgent.getState().setChatDraft(chatId, { command })}

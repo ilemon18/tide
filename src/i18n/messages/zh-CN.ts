@@ -845,6 +845,8 @@ export const zhCN: Messages = {
   'commands.view.explorer': '显示项目',
   'commands.view.search': '显示搜索面板',
   'commands.view.git': '显示源代码管理',
+  'commands.view.back': '后退',
+  'commands.view.forward': '前进',
   'commands.view.panel': '切换终端面板',
   'commands.view.projects': '切换项目',
   'commands.view.favoriteFiles': '打开常用文件',

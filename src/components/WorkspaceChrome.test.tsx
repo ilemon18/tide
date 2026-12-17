@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import React, { useState } from 'react'
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 
 const { actions, win } = vi.hoisted(() => ({
@@ -20,6 +20,7 @@ const { actions, win } = vi.hoisted(() => ({
 
 vi.mock('@tauri-apps/api/window', () => ({ getCurrentWindow: () => win }))
 vi.mock('../lib/actions', () => actions)
+vi.mock('../lib/useShortcut', () => ({ useShortcutTip: (_id: string, key: string) => key }))
 vi.mock('../lib/paths', () => ({ isMac: () => false }))
 vi.mock('../i18n', () => {
   const messages: Record<string, string> = {
@@ -48,6 +49,7 @@ import {
   WorkspaceNavigation,
   usesCustomWindowControls,
 } from './WorkspaceChrome'
+import { runRuntimeCommand, runtimeCommandAvailable } from '../lib/commandRuntime'
 import { startWindowDragFromBlank } from '../lib/windowDrag'
 
 beforeEach(() => {
@@ -186,4 +188,15 @@ it('starts window drags only from blank primary presses', () => {
   fireEvent.mouseDown(screen.getByTestId('blank'), { button: 0, detail: 2 })
   fireEvent.mouseDown(screen.getByTestId('blank'), { button: 2, detail: 1 })
   expect(win.startDragging).not.toHaveBeenCalled()
+})
+
+it('routes the sidebar command only to mounted navigation and releases hidden tree focus', () => {
+  const { unmount } = render(<SidebarLayoutHarness />)
+  screen.getByRole('button', { name: 'Tree item' }).focus()
+  act(() => { void runRuntimeCommand('view.sidebar') })
+  expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Expand sidebar' }))
+  act(() => { void runRuntimeCommand('view.sidebar') })
+  expect(document.getElementById('workspace-sidebar')?.hidden).toBe(false)
+  unmount()
+  expect(runtimeCommandAvailable('view.sidebar')).toBe(false)
 })

@@ -48,15 +48,14 @@ and queue gates. Rust parses questions and scans skills. Providers: [agent.md](.
 
 ## Input
 
-- Enter/Ctrl+Enter/Cmd+Enter sends; Shift+Enter inserts a line. Candidate Enter commits first. Composer keydown
-  uses a highest-precedence CodeMirror DOM handler, never a parent capture phase, so CodeMirror flushes
-  selection and applies WebKit composition filtering. Composition, `isComposing` and keyCode 229 precede
-  completion/send/delete. Structured-question custom-answer Enter uses the same IME gate: composition,
-  `isComposing`, keyCode 229 and WebKit's trailing candidate-confirmation Enter never submit; the next plain
-  Enter does. Send and stop restore editor focus and caret. Repeated Enter never duplicates queue entries;
-  preserve body whitespace. Esc stops the focused running chat. Footer actions share a 32px circular shell:
-  stop is the muted sub variant, send is the accent primary variant, and the context-usage ring uses the same
-  circular footprint.
+- Only a focused chat supplies `autoFocusKey`. Respect terminal focus even on split restoration.
+- Enter/Ctrl+Enter/Cmd+Enter sends, Shift+Enter inserts a line. Candidates commit first. Handle keys in
+  CodeMirror's highest-precedence DOM handler so selection flush and WebKit IME filtering run before
+  completion/send/delete. Avoid parent capture. Composition, `isComposing`, keyCode 229 and WebKit's
+  trailing confirmation Enter also guard custom answers. The next plain Enter submits.
+- Preserve whitespace. Repeated Enter cannot duplicate queued messages. Esc stops the focused chat.
+  Send and stop restore editor focus and caret. Footer stop (muted sub), send (accent primary) and
+  context usage share a 32px circular footprint.
 - The composer starts at 90px and grows to min(480px, half-window); larger saved minima are preserved, smaller
   ones normalize up. Height owners: `settings.ts`/`theme.rs`.
 - The nearest `/`, `$` or `@` wins; slash/mention need a boundary and skills reject a preceding word or `$`.

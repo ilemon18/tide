@@ -169,10 +169,7 @@ export function ActivityBar({
             label={gitTip}
             active={view === 'git'}
             badge={changeCount}
-            onClick={() => {
-              onChange('git')
-              if (activeRoot.isGitRepo && statuses[activeRoot.id]?.isRepo !== false) useTabs.getState().openGitGraph(activeRoot.id)
-            }}
+            onClick={() => onChange('git')}
           />
         ) : null}
         {visibility.structure ? (
