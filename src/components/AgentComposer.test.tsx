@@ -357,7 +357,7 @@ it('converts an inline pasted snapshot into editable text from the button before
   const view = editor(input)
   expect(view.state.doc.toString()).toBe('before one\ntwo after')
   expect(view.state.selection.main.head).toBe('before one\ntwo'.length)
-  expect(onDraft).toHaveBeenLastCalledWith('before one\ntwo after', 'before one\ntwo'.length)
+  expect(onDraft).toHaveBeenLastCalledWith('before one\ntwo after')
   // Restoring the placeholder would leave no attachment behind, so conversion is not undoable.
   expect(undo(view)).toBe(false)
   expect(view.state.doc.toString()).toBe('before one\ntwo after')

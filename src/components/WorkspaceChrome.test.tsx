@@ -154,7 +154,8 @@ it('collapses only the sidebar and restores its view width from the same control
   expect(screen.getByTestId('project-header')).toBeTruthy()
   expect(screen.getByTestId('sidebar-splitter')).toBeTruthy()
   expect(document.querySelector('[data-shell-gap]')).toBeNull()
-  expect(nav?.getAttribute('style')).toBeNull()
+  // React clears the collapsed inline width on expand, leaving an empty style attribute behind.
+  expect(nav?.getAttribute('style') ?? '').not.toContain('var(--shell-collapsed-nav-width)')
 })
 
 it('keeps the sidebar toggle independently controllable', () => {

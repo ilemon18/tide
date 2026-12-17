@@ -109,7 +109,7 @@ class PasteWidget extends WidgetType {
       this.editLabel === other.editLabel && this.removeLabel === other.removeLabel && this.disabled === other.disabled
   }
 
-  toDOM(view: EditorView, getPos: () => number | undefined): HTMLElement {
+  toDOM(view: EditorView): HTMLElement {
     const chip = document.createElement('span')
     chip.className = 'mx-0.5 inline-flex max-w-full items-center gap-1 rounded-[var(--r-row)] border border-line-soft bg-panel-alt px-1.5 py-0.5 align-middle text-xs text-fg/80'
     chip.dataset.pasteId = this.id
@@ -133,8 +133,10 @@ class PasteWidget extends WidgetType {
     editButton.addEventListener('click', (event) => {
       event.preventDefault()
       event.stopPropagation()
-      const from = getPos()
-      if (!this.disabled && from !== undefined) this.edit(view, from, this.id)
+      if (this.disabled) return
+      let from: number
+      try { from = view.posAtDOM(chip) } catch { return }
+      this.edit(view, from, this.id)
     })
     const removeButton = document.createElement('button')
     removeButton.type = 'button'
