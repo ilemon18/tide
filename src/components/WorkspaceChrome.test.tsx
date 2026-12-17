@@ -140,6 +140,8 @@ it('collapses only the sidebar and restores its view width from the same control
   expect(screen.queryByTestId('sidebar-splitter')).toBeNull()
   expect(document.querySelector('[data-shell-gap]')).toBeTruthy()
   const nav = document.querySelector('[data-shell-nav]')
+  expect(nav?.className).toContain('bg-navigation')
+  expect(sidebar?.className).toContain('bg-navigation')
   expect(nav?.getAttribute('data-sidebar-collapsed')).toBe('true')
   expect(nav?.getAttribute('style')).toContain('var(--shell-collapsed-nav-width)')
   expect(document.querySelector('.tide-project-bar')?.contains(expand)).toBe(true)

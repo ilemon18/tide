@@ -80,6 +80,25 @@ describe('context attachment flow', () => {
     expect(useAgent.getState().chatDrafts['chat-test']).toMatchObject({ text: 'keep ', attachments: undefined })
   })
 
+  it('sends a converted pasted snapshot as ordinary text without its attachment', async () => {
+    useAgent.setState({ chatDrafts: { 'chat-test': { text: '', mentions: [] } } })
+    const inserted = useAgent.getState().insertPastedText('chat-test', 'first\nsnapshot', 0)!
+    const attachment = useAgent.getState().chatDrafts['chat-test'].attachments![0]
+    expect(inserted.token).toBe(`{{tide-paste:${attachment.id}}}`)
+
+    const expanded = `before ${attachment.text} after`
+    useAgent.getState().setComposerText('chat-test', expanded)
+    const draft = useAgent.getState().chatDrafts['chat-test']
+    expect(draft).toMatchObject({ text: expanded, attachments: undefined })
+
+    await useAgent.getState().sendMessage('chat-test', draft)
+    expect(api.agentSend).toHaveBeenCalledWith(expect.objectContaining({
+      prompt: expect.stringContaining(expanded),
+      attachments: undefined,
+    }))
+    expect(vi.mocked(api.agentSend).mock.calls.at(-1)?.[0].prompt).not.toContain('[Pasted text #')
+  })
+
   it('preserves legacy pasted attachments that have no inline placeholder', () => {
     useAgent.setState({ chatDrafts: { 'chat-test': { text: '', mentions: [], attachments: [pastedAttachment()] } } })
     useAgent.getState().setComposerText('chat-test', 'hello')

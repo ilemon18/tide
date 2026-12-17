@@ -93,6 +93,9 @@ contracts, not a test inventory.
 
 - `scripts/ai-docs.test.mjs` and `check-ai-docs.mjs` protect metadata parsing, routing, fixtures, generated
   tables, links, wrapper shape and budgets.
+- Shared context-menu tests guard the canvas surface token on menus and submenus, trailing shortcut alignment,
+  and shortcut hints kept out of Explorer and Source Control labels. Theme and shell tests pin Tide's white
+  navigation/rail surfaces, its distinct panel slot, and panel-backed navigation defaults elsewhere.
 - Editor and tab context actions target the clicked file, including native clipboard paste and the
   save-without-formatting bypass; `terminalClipboard.test.ts` guards the native read path. Complete quit flushes
   windows before `RunEvent::Exit` stops child processes. Their owners keep the editor, tab-bar, project-menu and
@@ -102,7 +105,8 @@ contracts, not a test inventory.
   block-tone splitter drag deltas.
 - Activity bar and Git panel tests guard separate Source Control and graph actions. Tab store, Quick Open,
   tab strip and Agent tests guard split restoration, focus, bounded location history, preview replacement
-  and stale reads. Workspace and shortcut tests guard platform defaults, overrides, terminal input and IME.
+  and stale reads. Workspace and shortcut tests guard platform defaults, overrides, the single tree-delete
+  binding with macOS Backspace/Delete equivalence, terminal input and IME.
 - Release guards protect local Git/version state, tag ranges, history preservation, DMG layout and update
   manifests. A passing build does not replace `release-check`.
 - Updater tests cover localized storage-full errors and removal of partial installer files after failed

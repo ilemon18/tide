@@ -71,7 +71,7 @@ async function openMenu(path = 'src/a.ts') {
   await waitFor(() => expect(actions.readDir).toHaveBeenCalled())
   await act(async () => {})
 }
-const button = (name: string) => screen.getByRole('button', { name }) as HTMLButtonElement
+const button = (name: string | RegExp) => screen.getByRole('button', { name }) as HTMLButtonElement
 
 it('opens one diff on the first click and the file menu on double-click', async () => {
   render(<GitPanel />)
@@ -120,20 +120,30 @@ it('offers worktree and tree actions and reuses the existing rename flow', async
   render(<GitPanel />)
   await openMenu()
   expect(button('diff.openFile')).toBeTruthy()
-  expect(button('titlebar.agentTip')).toBeTruthy()
+  expect(button(/commands\.agent\.ask/)).toBeTruthy()
   fireEvent.click(button('explorer.rename'))
   expect(actions.renameEntryFlow).toHaveBeenCalledWith('/repo', 'src/a.ts')
   expect(tabs.openDiff).not.toHaveBeenCalled()
 })
 
+it('keeps the Agent shortcut at the trailing end of its file-menu row', async () => {
+  render(<GitPanel />)
+  await openMenu()
+  const item = button(/commands\.agent\.ask/)
+  expect(item.className).toContain('justify-between')
+  expect(item.firstElementChild?.textContent).toBe('commands.agent.ask')
+  expect(item.lastElementChild?.textContent).toBeTruthy()
+  expect(item.lastElementChild?.textContent).not.toContain('commands.agent.ask')
+})
+
 it.each([
   ['diff.openFile', 'openFile'],
   ['explorer.revealInFolder', 'revealEntry'], ['explorer.copyRelativePath', 'copyText'],
-  ['titlebar.agentTip', 'newChat'],
+  ['commands.agent.ask', 'newChat'],
 ] as const)('runs %s on the menu target', async (label, action) => {
   render(<GitPanel />)
   await openMenu()
-  fireEvent.click(button(label))
+  fireEvent.click(action === 'newChat' ? button(/commands\.agent\.ask/) : button(label))
   const fn = action === 'openFile' ? tabs.openFile : actions[action]
   if (action === 'newChat') expect(fn).toHaveBeenCalledWith('/repo', [{ rel: 'src/a.ts', isDir: false }])
   else if (action === 'copyText') expect(fn).toHaveBeenCalledWith('src/a.ts', label)
@@ -161,7 +171,7 @@ it('retains path and Git actions for a deleted file without disk actions', async
   expect(button('explorer.copyName')).toBeTruthy()
   expect(screen.queryByRole('button', { name: 'diff.openFile' })).toBeNull()
   expect(screen.queryByRole('button', { name: 'explorer.rename' })).toBeNull()
-  expect(screen.queryByRole('button', { name: 'titlebar.agentTip' })).toBeNull()
+  expect(screen.queryByRole('button', { name: /commands\.agent\.ask/ })).toBeNull()
 })
 
 it('uses worktree metadata even when a staged deletion has a replacement file', async () => {
@@ -225,7 +235,7 @@ it('keeps symlink rename/delete actions but hides file opening and Agent entry p
   expect(button('explorer.rename')).toBeTruthy()
   expect(button('git.deleteFile')).toBeTruthy()
   expect(screen.queryByRole('button', { name: 'diff.openFile' })).toBeNull()
-  expect(screen.queryByRole('button', { name: 'titlebar.agentTip' })).toBeNull()
+  expect(screen.queryByRole('button', { name: /commands\.agent\.ask/ })).toBeNull()
 })
 
 it('does not expose file operations for an untracked directory placeholder', async () => {
@@ -237,14 +247,14 @@ it('does not expose file operations for an untracked directory placeholder', asy
   expect(button('explorer.copyRelativePath')).toBeTruthy()
   expect(screen.queryByRole('button', { name: 'git.stage' })).toBeNull()
   expect(screen.queryByRole('button', { name: 'git.deleteFile' })).toBeNull()
-  expect(screen.queryByRole('button', { name: 'explorer.moveToTrash' })).toBeNull()
+  expect(screen.queryByRole('button', { name: 'common.delete' })).toBeNull()
 })
 
 it('hides Agent actions when the feature is disabled', async () => {
   settings.agentEnabled = false
   render(<GitPanel />)
   await openMenu()
-  expect(screen.queryByRole('button', { name: 'titlebar.agentTip' })).toBeNull()
+  expect(screen.queryByRole('button', { name: /commands\.agent\.ask/ })).toBeNull()
 })
 
 it('keeps discard off untracked rows, where it would only delete the file', () => {

@@ -72,6 +72,9 @@ and queue gates. Rust parses questions and scans skills. Providers: [agent.md](.
 - Attachments live outside the workspace under `<app cache>/attachments/<project bucket>/`; the bucket is a
   stable root hash so projects do not mix. File attachments require existing absolute paths and skip
   workspace containment.
+- Composer image attachments preview on demand through an exact-file grant and the existing image reader;
+  bytes stay in a disposable blob URL and never enter the prompt. The dialog fits large images to the
+  viewport without upscaling. Read-only message and queue attachment strips expose no preview action.
 
 ## Questions and plans
 
@@ -103,7 +106,10 @@ and queue gates. Rust parses questions and scans skills. Providers: [agent.md](.
   expandable previews; inline paste blocks show the same localized line count.
 - Multi-line and long single-line clipboard text becomes an immutable `pasted-text` attachment at the caret.
   Multiple pastes keep insertion order; removing a block removes its attachment; rejected additions fall back
-  to native paste; attachment-only drafts can send the stored original. Legacy drafts keep the top strip.
+  to native paste; attachment-only drafts can send the stored original. Converting a block to editable text
+  replaces its placeholder with the original body and prunes the attachment, so the result sends as ordinary
+  prompt text. The conversion is not undoable because restoring the placeholder would orphan its snapshot.
+  Legacy drafts keep the top strip.
 - Limits live in `src/lib/memoryBudget.ts` and Rust `agent/mod.rs`: reject whole additions instead of
   truncating. Validate source root, shape, duplicate ids and UTF-8 sizes before changing a draft or sending.
 

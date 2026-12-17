@@ -6,7 +6,7 @@ import type { RootNode, TreeReveal } from '../store/workspace'
 import type { MenuItem } from './ContextMenu'
 import type { GitStatus } from '../lib/ipc'
 
-const { workspace, settings, tabs, chains, git, ui, search, toggleRootCollapsed, openTerminal, newChat, openDirectory } = vi.hoisted(() => ({
+const { workspace, settings, tabs, chains, git, ui, search, toggleRootCollapsed, openTerminal, newChat, openDirectory, shortcut } = vi.hoisted(() => ({
   workspace: {
     roots: [] as RootNode[], activeRootId: '/repo' as string | null, treeReveal: null as TreeReveal | null,
     toggleDir: vi.fn(), loadMore: vi.fn(), moveEntry: vi.fn(),
@@ -21,6 +21,7 @@ const { workspace, settings, tabs, chains, git, ui, search, toggleRootCollapsed,
   git: { statuses: {} as Record<string, GitStatus>, revisions: {} },
   toggleRootCollapsed: vi.fn(),
   openTerminal: vi.fn(), newChat: vi.fn(), openDirectory: vi.fn(),
+  shortcut: { agentAsk: '', treeDelete: '' },
 }))
 vi.mock('../store/workspace', () => ({
   useWorkspace: Object.assign((select: (state: unknown) => unknown) => select({ ...workspace, toggleRootCollapsed }),
@@ -39,7 +40,7 @@ vi.mock('../store/ui', () => ({ useUi: { getState: () => ui } }))
 vi.mock('../store/agent', () => ({ useAgent: { getState: () => ({ newChat }) } }))
 vi.mock('../store/search', () => ({ useSearch: { getState: () => search } }))
 vi.mock('../store/terminal', () => ({ useTerminal: { getState: () => ({ open: openTerminal }) } }))
-vi.mock('../lib/useShortcut', () => ({ useShortcut: () => '' }))
+vi.mock('../lib/useShortcut', () => ({ useShortcut: (id: string) => id === 'tree.delete' ? shortcut.treeDelete : id === 'agent.ask' ? shortcut.agentAsk : '' }))
 vi.mock('../lib/actions', () => ({ deleteEntryFlow: vi.fn(), newEntry: vi.fn(), revealEntry: vi.fn(), openFolderDialog: vi.fn(), openProjectDirectory: openDirectory, openProjectTerminal: vi.fn(), revealInExplorer: vi.fn() }))
 vi.mock('../lib/clipboard', () => ({ copyText: vi.fn() }))
 vi.mock('../lib/fileDragState', () => ({ beginFilePointerDrag: vi.fn(), wasFileDragJustFinished: () => false }))
@@ -48,7 +49,7 @@ vi.mock('./FileIcon', () => ({ FileIcon: () => null }))
 vi.mock('./Icon', () => ({ Icon: () => null }))
 vi.mock('./ContextMenu', () => ({ ContextMenu: ({ items }: { items: MenuItem[] }) => <div data-testid="tree-menu">
   {items.map((item, index) => item.type === 'separator' ? <hr key={index} />
-    : <button key={index} onClick={item.onClick}>{item.label}</button>)}
+    : <button key={index} data-shortcut={item.shortcut} onClick={item.onClick}>{item.label}</button>)}
 </div> }))
 import { FileTree, ExplorerHeader, ROW_H, centeredTreeLeft, centeredTreeTop } from './FileTree'
 import { runtimeCommandAvailable } from '../lib/commandRuntime'
@@ -57,6 +58,8 @@ import { deleteEntryFlow } from '../lib/actions'
 beforeEach(() => {
   vi.clearAllMocks()
   settings.agentEnabled = true
+  shortcut.agentAsk = ''
+  shortcut.treeDelete = ''
   settings.showHidden = false
   settings.compactFolders = false
   chains.chains = {}
@@ -345,6 +348,8 @@ it('uses paged reveal for an upper-position file tab and preserves horizontal sc
 
 it.each([true, false])('places the folder terminal entry immediately after Agent, or first when Agent is disabled (%s)', enabled => {
   settings.agentEnabled = enabled
+  shortcut.agentAsk = enabled ? '⇧⌘A' : ''
+  shortcut.treeDelete = '⌘Delete'
   workspace.roots[0].tree[''].entries = [{ name: 'docs', path: 'docs', isDir: true, isSymlink: false, ignored: false, size: 0, mtime: 0 }]
   render(<FileTree />)
   fireEvent.contextMenu(screen.getByText('docs'))
@@ -352,12 +357,13 @@ it.each([true, false])('places the folder terminal entry immediately after Agent
   const labels = menu.getAllByRole('button').map(button => button.textContent)
   expect(labels.slice(0, enabled ? 2 : 1)).toEqual(enabled
     ? ['commands.agent.ask', 'explorer.openTerminalHere'] : ['explorer.openTerminalHere'])
+  if (enabled) expect(menu.getByRole('button', { name: 'commands.agent.ask' }).getAttribute('data-shortcut')).toBe('⇧⌘A')
   expect(menu.getByRole('button', { name: 'explorer.revealInFolder' })).toBeTruthy()
-  expect(menu.getByRole('button', { name: 'explorer.moveToTrash' })).toBeTruthy()
-  fireEvent.click(menu.getByRole('button', { name: 'explorer.moveToTrash' }))
-  expect(deleteEntryFlow).toHaveBeenCalledWith('/repo', 'docs')
-  fireEvent.click(menu.getByRole('button', { name: 'explorer.deletePermanently' }))
-  expect(deleteEntryFlow).toHaveBeenCalledWith('/repo', 'docs', { permanent: true })
+  const remove = menu.getByRole('button', { name: 'common.delete' })
+  expect(remove.getAttribute('data-shortcut')).toBe('⌘Delete')
+  expect(menu.getAllByRole('button').filter(button => button.textContent === 'common.delete')).toHaveLength(1)
+  fireEvent.click(remove)
+  expect(deleteEntryFlow).toHaveBeenCalledExactlyOnceWith('/repo', 'docs')
   fireEvent.click(menu.getByRole('button', { name: 'explorer.openTerminalHere' }))
   expect(openTerminal).toHaveBeenCalledExactlyOnceWith('/repo', 'docs')
   expect(newChat).not.toHaveBeenCalled()

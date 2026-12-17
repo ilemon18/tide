@@ -87,7 +87,7 @@ export function WorkspaceNavigation({
         data-shell-nav
         data-sidebar-collapsed={sidebarVisible ? 'false' : 'true'}
         style={sidebarVisible ? undefined : { width: 'var(--shell-collapsed-nav-width)' }}
-        className="tide-block tide-nav-block flex min-h-0 shrink-0 flex-col overflow-hidden bg-panel"
+        className="tide-block tide-nav-block flex min-h-0 shrink-0 flex-col overflow-hidden bg-navigation"
       >
         <div className="tide-nav-heading relative shrink-0">
           <WindowDragStrip />
@@ -110,7 +110,7 @@ export function WorkspaceNavigation({
             id={WORKSPACE_SIDEBAR_ID}
             hidden={!sidebarVisible}
             aria-hidden={sidebarVisible ? undefined : true}
-            className={`tide-sidebar min-h-0 shrink-0 flex-col overflow-hidden bg-panel ${
+            className={`tide-sidebar min-h-0 shrink-0 flex-col overflow-hidden bg-navigation ${
               sidebarVisible ? 'flex' : 'hidden'
             }`}
             style={{ width: sidebarWidth }}

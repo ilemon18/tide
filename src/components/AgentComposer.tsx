@@ -499,7 +499,7 @@ export function AgentComposer({
     <div ref={composerRef}
       data-drop-active={dropActive ? 'true' : undefined}
       className={`relative flex min-w-0 flex-col gap-1.5 ${outlined ? 'rounded-[var(--r-popup)] border border-accent bg-panel p-3' : ''} ${dropActive ? 'ring-1 ring-accent/60' : ''}`}>
-      <AgentAttachments attachments={topAttachments(draft, attachments)} onRemove={onRemoveAttachment} />
+      <AgentAttachments attachments={topAttachments(draft, attachments)} onRemove={onRemoveAttachment} previewImages />
       {command || skills.length > 0 || mentions.length > 0 ? (
         <div className="flex flex-wrap gap-1">
           {command ? <CommandChip id={command} onRemove={() => onCommand(undefined)} /> : null}

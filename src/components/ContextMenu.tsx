@@ -166,7 +166,7 @@ export function ContextMenu({ x, y, items, onClose, maxHeight, minWidth, anchor,
   return createPortal(
     <div
       ref={ref}
-      className="fixed z-[var(--z-menu)] min-w-[190px] max-w-[calc(100vw-16px)] rounded-popup border border-line-soft bg-panel py-1 shadow-popup"
+      className="fixed z-[var(--z-menu)] min-w-[190px] max-w-[calc(100vw-16px)] rounded-popup border border-line-soft bg-bg py-1 shadow-popup"
       role="menu"
       data-context-menu
       data-context-menu-group={group}
@@ -234,7 +234,7 @@ export function ContextMenu({ x, y, items, onClose, maxHeight, minWidth, anchor,
                 {item.checked ? <Icon name="check" size={11} /> : null}
               </span>
             ) : item.shortcut ? (
-              <span className="shrink-0 text-xs text-muted/70">{item.shortcut}</span>
+              <span className="ml-auto shrink-0 whitespace-nowrap text-xs text-muted/70">{item.shortcut}</span>
             ) : item.submenu?.length ? (
               <span className="shrink-0 text-sm text-muted" aria-hidden="true">›</span>
             ) : null}

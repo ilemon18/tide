@@ -19,6 +19,7 @@ vi.mock('./AgentPickers', () => ({ AgentPicker: () => null, CustomProviderPicker
 vi.mock('./Icon', () => ({ Icon: () => null }))
 import { AgentComposer } from './AgentComposer'
 import { setAgentDropHover } from '../lib/agentDrop'
+import { undo } from '@codemirror/commands'
 import { EditorView } from '@codemirror/view'
 import { en } from '../i18n/messages/en'
 import { zhCN } from '../i18n/messages/zh-CN'
@@ -336,6 +337,45 @@ it('removes an inline pasted snapshot from its block button', () => {
   composer({ draft: '{{tide-paste:paste-1}}', attachments: [attachment], onRemovePastedText })
   fireEvent.click(screen.getByRole('button', { name: 'agent.context.remove' }))
   expect(onRemovePastedText).toHaveBeenCalledWith('paste-1')
+})
+
+it('converts an inline pasted snapshot into editable text from the button before remove', () => {
+  const attachment = { id: 'paste-1', kind: 'pasted-text' as const, sourceRoot: '/repo', capturedAt: 1,
+    text: 'one\ntwo', label: 'Pasted text' }
+  const { input, container, onDraft } = composer({
+    draft: 'before {{tide-paste:paste-1}} after',
+    attachments: [attachment],
+  })
+  const chip = container.querySelector('[data-paste-id="paste-1"]')!
+  const buttons = [...chip.querySelectorAll('button')]
+  expect(buttons.map(button => button.getAttribute('aria-label'))).toEqual([
+    'agent.context.editPastedText',
+    'agent.context.remove',
+  ])
+  fireEvent.click(buttons[0])
+
+  const view = editor(input)
+  expect(view.state.doc.toString()).toBe('before one\ntwo after')
+  expect(view.state.selection.main.head).toBe('before one\ntwo'.length)
+  expect(onDraft).toHaveBeenLastCalledWith('before one\ntwo after', 'before one\ntwo'.length)
+  // Restoring the placeholder would leave no attachment behind, so conversion is not undoable.
+  expect(undo(view)).toBe(false)
+  expect(view.state.doc.toString()).toBe('before one\ntwo after')
+})
+
+it('cannot convert a pasted snapshot while the composer is disabled', () => {
+  const attachment = { id: 'paste-1', kind: 'pasted-text' as const, sourceRoot: '/repo', capturedAt: 1,
+    text: 'one\ntwo', label: 'Pasted text' }
+  const { input, container } = composer({
+    draft: '{{tide-paste:paste-1}}',
+    attachments: [attachment],
+    disabled: true,
+  })
+  const buttons = [...container.querySelector('[data-paste-id="paste-1"]')!.querySelectorAll<HTMLButtonElement>('button')]
+  expect(buttons).toHaveLength(2)
+  expect(buttons.every(button => button.disabled)).toBe(true)
+  fireEvent.click(buttons[0])
+  expect(editor(input).state.doc.toString()).toBe('{{tide-paste:paste-1}}')
 })
 
 it.each([{}, { running: true }, { pendingQuestion: true }, { pendingPlan: true }])(

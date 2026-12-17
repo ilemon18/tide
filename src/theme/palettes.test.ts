@@ -3,6 +3,7 @@ import {
   DEFAULT_APPEARANCE,
   DEFAULT_DARK_THEME,
   DEFAULT_THEME,
+  cssVars,
   normalizeThemeSlot,
   paletteFor,
   paletteForId,
@@ -350,10 +351,23 @@ describe('theme palettes', () => {
     expect(paletteForId('future-theme', 'dark').id).toBe('dark-modern')
   })
 
+  it('keeps Tide navigation and rail white without changing raised panels or other themes', () => {
+    const tide = palettes.tide
+    expect(tide.ui.bg).toBe('#ffffff')
+    expect(tide.ui.panel).toBe('#fafafa')
+    expect(tide.ui.navigation).toBe('#ffffff')
+    expect(tide.ui.activityBar).toBe('#ffffff')
+    expect(cssVars(tide)['--c-navigation']).toBe('#ffffff')
+    for (const [id, palette] of Object.entries(palettes)) {
+      if (id !== 'tide') expect(palette.ui.navigation, id).toBe(palette.ui.panel)
+    }
+  })
+
   it('keeps custom themes visually self-contained', () => {
     for (const id of ['tide', 'eyecare'] as const) {
       const p = palettes[id]
-      expect(p.ui.activityBar).toBe(p.ui.panel)
+      expect(p.ui.navigation).toBe(id === 'tide' ? p.ui.bg : p.ui.panel)
+      expect(p.ui.activityBar).toBe(id === 'tide' ? p.ui.bg : p.ui.panel)
       expect(p.ui.titleBar).toBe(p.ui.panel)
       expect(p.ui.tabBar).toBe(p.ui.panel)
       expect(p.ui.statusBar).toBe(p.ui.panel)

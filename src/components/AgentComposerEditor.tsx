@@ -1,5 +1,5 @@
 import { forwardRef, useEffect, useImperativeHandle, useRef } from 'react'
-import { Compartment, EditorState, Prec, RangeSetBuilder, StateField, type Extension } from '@codemirror/state'
+import { Compartment, EditorState, Prec, RangeSetBuilder, StateField, Transaction, type Extension } from '@codemirror/state'
 import {
   Decoration,
   EditorView,
@@ -10,9 +10,10 @@ import {
   placeholder,
   type DecorationSet,
 } from '@codemirror/view'
-import { defaultKeymap, history, historyKeymap } from '@codemirror/commands'
+import { defaultKeymap, history, historyKeymap, isolateHistory } from '@codemirror/commands'
+import { UI_ICONS, type IconName } from '../assets/uiIcons.generated'
 import type { AgentContextAttachment } from '../lib/ipc'
-import { expandPasteTokens, pastedTextLineCount } from '../lib/agentPaste'
+import { expandPasteTokens, pastedTextLineCount, pasteToken } from '../lib/agentPaste'
 import { useLocale, useT } from '../i18n'
 
 export type AgentComposerEditorHandle = {
@@ -74,27 +75,19 @@ const editorTheme = EditorView.theme({
   '.cm-cursor, .cm-dropCursor': { borderLeftColor: 'var(--c-accent)', borderLeftWidth: '2px' },
 })
 
-function clipboardIcon(): SVGSVGElement {
+function uiIcon(name: IconName, size = 12): SVGSVGElement {
   const ns = 'http://www.w3.org/2000/svg'
   const svg = document.createElementNS(ns, 'svg')
   svg.setAttribute('viewBox', '0 0 24 24')
-  svg.setAttribute('width', '12')
-  svg.setAttribute('height', '12')
+  svg.setAttribute('width', String(size))
+  svg.setAttribute('height', String(size))
   svg.setAttribute('fill', 'none')
   svg.setAttribute('stroke', 'currentColor')
-  svg.setAttribute('stroke-width', '1.8')
+  svg.setAttribute('stroke-width', '1.6')
   svg.setAttribute('stroke-linecap', 'round')
   svg.setAttribute('stroke-linejoin', 'round')
   svg.setAttribute('aria-hidden', 'true')
-  const rect = document.createElementNS(ns, 'rect')
-  rect.setAttribute('x', '6')
-  rect.setAttribute('y', '5')
-  rect.setAttribute('width', '12')
-  rect.setAttribute('height', '15')
-  rect.setAttribute('rx', '2')
-  const path = document.createElementNS(ns, 'path')
-  path.setAttribute('d', 'M9 5V3.5h6V5M9 10h6M9 14h6')
-  svg.append(rect, path)
+  svg.innerHTML = UI_ICONS[name]
   return svg
 }
 
@@ -102,8 +95,10 @@ class PasteWidget extends WidgetType {
   constructor(
     readonly id: string,
     readonly label: string,
+    readonly editLabel: string,
     readonly removeLabel: string,
     readonly disabled: boolean,
+    readonly edit: (view: EditorView, from: number, id: string) => void,
     readonly remove: (id: string) => void,
   ) {
     super()
@@ -111,34 +106,49 @@ class PasteWidget extends WidgetType {
 
   eq(other: WidgetType): boolean {
     return other instanceof PasteWidget && this.id === other.id && this.label === other.label &&
-      this.removeLabel === other.removeLabel && this.disabled === other.disabled
+      this.editLabel === other.editLabel && this.removeLabel === other.removeLabel && this.disabled === other.disabled
   }
 
-  toDOM(): HTMLElement {
+  toDOM(view: EditorView, getPos: () => number | undefined): HTMLElement {
     const chip = document.createElement('span')
     chip.className = 'mx-0.5 inline-flex max-w-full items-center gap-1 rounded-[var(--r-row)] border border-line-soft bg-panel-alt px-1.5 py-0.5 align-middle text-xs text-fg/80'
     chip.dataset.pasteId = this.id
-    const icon = clipboardIcon()
+    const icon = uiIcon('clipboard')
     icon.classList.add('shrink-0', 'text-muted')
     const label = document.createElement('span')
     label.className = 'truncate whitespace-nowrap'
     label.textContent = this.label
-    const button = document.createElement('button')
-    button.type = 'button'
-    button.disabled = this.disabled
-    button.className = 'flex h-4 w-4 shrink-0 items-center justify-center rounded-[3px] text-muted/70 hover:bg-hover hover:text-fg disabled:cursor-not-allowed'
-    button.setAttribute('aria-label', this.removeLabel)
-    button.textContent = '×'
-    button.addEventListener('mousedown', (event) => {
+    const keepEditorFocus = (event: Event) => {
       event.preventDefault()
       event.stopPropagation()
+    }
+    const editButton = document.createElement('button')
+    editButton.type = 'button'
+    editButton.disabled = this.disabled
+    editButton.className = 'flex h-4 w-4 shrink-0 items-center justify-center rounded-[3px] text-muted/70 hover:bg-hover hover:text-fg disabled:cursor-not-allowed'
+    editButton.setAttribute('aria-label', this.editLabel)
+    editButton.title = this.editLabel
+    editButton.append(uiIcon('edit'))
+    editButton.addEventListener('mousedown', keepEditorFocus)
+    editButton.addEventListener('click', (event) => {
+      event.preventDefault()
+      event.stopPropagation()
+      const from = getPos()
+      if (!this.disabled && from !== undefined) this.edit(view, from, this.id)
     })
-    button.addEventListener('click', (event) => {
+    const removeButton = document.createElement('button')
+    removeButton.type = 'button'
+    removeButton.disabled = this.disabled
+    removeButton.className = 'flex h-4 w-4 shrink-0 items-center justify-center rounded-[3px] text-muted/70 hover:bg-hover hover:text-fg disabled:cursor-not-allowed'
+    removeButton.setAttribute('aria-label', this.removeLabel)
+    removeButton.textContent = '×'
+    removeButton.addEventListener('mousedown', keepEditorFocus)
+    removeButton.addEventListener('click', (event) => {
       event.preventDefault()
       event.stopPropagation()
       if (!this.disabled) this.remove(this.id)
     })
-    chip.append(icon, label, button)
+    chip.append(icon, label, editButton, removeButton)
     return chip
   }
 
@@ -150,7 +160,14 @@ class PasteWidget extends WidgetType {
 function pasteDecorations(
   text: string,
   attachments: readonly AgentContextAttachment[],
-  labels: { remove: string; disabled: boolean; removeById: (id: string) => void; lineLabel: (count: number) => string },
+  labels: {
+    edit: string
+    remove: string
+    disabled: boolean
+    editAt: (view: EditorView, from: number, id: string) => void
+    removeById: (id: string) => void
+    lineLabel: (count: number) => string
+  },
 ): DecorationSet {
   const byId = new Map(attachments.filter(item => item.kind === 'pasted-text').map(item => [item.id, item]))
   const builder = new RangeSetBuilder<Decoration>()
@@ -163,8 +180,10 @@ function pasteDecorations(
       widget: new PasteWidget(
         item.id,
         labels.lineLabel(pastedTextLineCount(item.text)),
+        labels.edit,
         labels.remove,
         labels.disabled,
+        labels.editAt,
         labels.removeById,
       ),
     }))
@@ -202,7 +221,11 @@ export const AgentComposerEditor = forwardRef<AgentComposerEditorHandle, Props>(
   const onRemovePastedTextRef = useRef(onRemovePastedText)
   const onKeyDownRef = useRef(onKeyDown)
   const attachmentsRef = useRef(attachments)
-  const labelsRef = useRef({ remove: t('agent.context.remove'), lineLabel: (count: number) => t('agent.context.pastedText', { count }) })
+  const labelsRef = useRef({
+    edit: t('agent.context.editPastedText'),
+    remove: t('agent.context.remove'),
+    lineLabel: (count: number) => t('agent.context.pastedText', { count }),
+  })
   const formatCompartment = useRef(new Compartment())
   const placeholderCompartment = useRef(new Compartment())
   const editableCompartment = useRef(new Compartment())
@@ -214,20 +237,46 @@ export const AgentComposerEditor = forwardRef<AgentComposerEditorHandle, Props>(
   onRemovePastedTextRef.current = onRemovePastedText
   onKeyDownRef.current = onKeyDown
   attachmentsRef.current = attachments
-  labelsRef.current = { remove: t('agent.context.remove'), lineLabel: (count: number) => t('agent.context.pastedText', { count }) }
+  labelsRef.current = {
+    edit: t('agent.context.editPastedText'),
+    remove: t('agent.context.remove'),
+    lineLabel: (count: number) => t('agent.context.pastedText', { count }),
+  }
+
+  const editPastedText = (view: EditorView, from: number, id: string) => {
+    const item = attachmentsRef.current.find(entry => entry.kind === 'pasted-text' && entry.id === id)
+    if (!item || item.kind !== 'pasted-text') return
+    const token = pasteToken(id)
+    const to = from + token.length
+    if (view.state.sliceDoc(from, to) !== token) return
+    const head = from + item.text.length
+    view.dispatch({
+      changes: { from, to, insert: item.text },
+      selection: { anchor: head },
+      effects: EditorView.scrollIntoView(head),
+      // The attachment is pruned when its placeholder disappears. Reverting this one conversion
+      // would restore a placeholder without its body, while normal edits remain undoable.
+      annotations: [Transaction.addToHistory.of(false), isolateHistory.of('full')],
+    })
+    view.focus()
+  }
 
   const pasteFormat = (locked: boolean): Extension[] => {
     const field = StateField.define<DecorationSet>({
       create: state => pasteDecorations(state.doc.toString(), attachmentsRef.current, {
+        edit: labelsRef.current.edit,
         remove: labelsRef.current.remove,
         disabled: locked,
+        editAt: editPastedText,
         removeById: id => onRemovePastedTextRef.current(id),
         lineLabel: labelsRef.current.lineLabel,
       }),
       update: (decorations, tr) => tr.docChanged
         ? pasteDecorations(tr.state.doc.toString(), attachmentsRef.current, {
+            edit: labelsRef.current.edit,
             remove: labelsRef.current.remove,
             disabled: locked,
+            editAt: editPastedText,
             removeById: id => onRemovePastedTextRef.current(id),
             lineLabel: labelsRef.current.lineLabel,
           })

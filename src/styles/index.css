@@ -295,6 +295,7 @@
   --color-bg: var(--c-bg);
   --color-panel: var(--c-panel);
   --color-panel-alt: var(--c-panel-alt);
+  --color-navigation: var(--c-navigation);
   /* Leftmost activity bar: softened in dark schemes by the shell rule below */
   --color-activity-bar: var(--c-activity-bar-surface);
   --color-title-bar: var(--c-title-bar);
@@ -385,6 +386,7 @@
   --c-bg: #ffffff;
   --c-panel: #fafafa;
   --c-panel-alt: #f3f3f3;
+  --c-navigation: var(--c-panel);
   --c-border: #e5e5e5;
   --c-fg: #242424;
   --c-muted: #666666;

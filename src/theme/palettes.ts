@@ -88,6 +88,7 @@ export type Palette = {
     bg: string
     panel: string
     panelAlt: string
+    navigation: string
     border: string
     fg: string
     muted: string
@@ -114,6 +115,7 @@ type UiSpec = {
   bg: string
   panel: string
   panelAlt: string
+  navigation?: string
   border: string
   fg: string
   muted: string
@@ -151,6 +153,7 @@ function makeTheme(
     dark,
     ui: {
       ...ui,
+      navigation: ui.navigation ?? ui.panel,
       hover: ui.hover ?? ui.panelAlt,
       active: ui.active ?? ui.border,
       selection: ui.selection ?? (dark ? '#3b3b6b' : '#cfe0ff'),
@@ -857,6 +860,7 @@ const tide = makeTheme(
     bg: '#ffffff',
     panel: '#fafafa',
     panelAlt: '#f3f3f3',
+    navigation: '#ffffff',
     border: '#e5e5e5',
     fg: '#242424',
     muted: '#666666',
@@ -868,6 +872,7 @@ const tide = makeTheme(
     hover: '#f2f2f2',
     active: '#eaeaea',
     selection: '#e4e8ea',
+    activityBar: '#ffffff',
   },
   {
     keyword: '#bb2f47',
@@ -1790,6 +1795,7 @@ export function cssVars(p: Palette): Record<string, string> {
     '--c-bg': p.ui.bg,
     '--c-panel': p.ui.panel,
     '--c-panel-alt': p.ui.panelAlt,
+    '--c-navigation': p.ui.navigation,
     '--c-border': p.ui.border,
     '--c-fg': p.ui.fg,
     '--c-muted': p.ui.muted,

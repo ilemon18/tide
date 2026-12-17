@@ -274,7 +274,6 @@ export function FileTree() {
   const agentKeys = useShortcut('agent.ask')
   const renameKeys = useShortcut('tree.rename')
   const deleteKeys = useShortcut('tree.delete')
-  const deletePermanentKeys = useShortcut('tree.deletePermanent')
   const t = useT()
   const locale = useLocale()
   const roots = useWorkspace((s) => s.roots)
@@ -883,13 +882,6 @@ export function FileTree() {
           if (row?.kind === 'node') return deleteEntryFlow(row.root, row.rel)
         },
       },
-      'tree.deletePermanent': {
-        available: nodeAvailable,
-        run: () => {
-          const row = commandStateRef.current.row
-          if (row?.kind === 'node') return deleteEntryFlow(row.root, row.rel, { permanent: true })
-        },
-      },
       'tree.open': {
         available: () =>
           available() && Boolean(containerRef.current?.contains(document.activeElement)),
@@ -1238,7 +1230,8 @@ export function FileTree() {
                   ...(agentEnabled && !menu.isSymlink
                     ? [
                         {
-                          label: agentKeys ? t('titlebar.agentTip', { shortcut: agentKeys }) : t('commands.agent.ask'),
+                          label: t('commands.agent.ask'),
+                          shortcut: agentKeys || undefined,
                           onClick: () =>
                             useAgent.getState().newChat(menu.root, [
                               { rel: menu.rel || '.', isDir: menu.isDir },
@@ -1262,8 +1255,7 @@ export function FileTree() {
                       ] as MenuItem[])
                     : []),
                   { label: t('explorer.rename'), shortcut: renameKeys, onClick: () => setRenaming({ root: menu.root, rel: menu.rel }) },
-                  { label: t('explorer.moveToTrash'), shortcut: deleteKeys, onClick: () => void deleteEntryFlow(menu.root, menu.rel) },
-                  { label: t('explorer.deletePermanently'), shortcut: deletePermanentKeys, danger: true, onClick: () => void deleteEntryFlow(menu.root, menu.rel, { permanent: true }) },
+                  { label: t('common.delete'), shortcut: deleteKeys, danger: true, onClick: () => void deleteEntryFlow(menu.root, menu.rel) },
                   { type: 'separator' },
                   { label: t(revealInFileManagerKey()), onClick: () => void revealEntry(menu.root, menu.rel) },
                   {

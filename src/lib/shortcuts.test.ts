@@ -56,6 +56,21 @@ it('treats Ctrl and Mod as the same physical stroke only on Ctrl platforms', () 
   expect(next['view.quickOpen']).toEqual(['Mod+p'])
 })
 
+it.each([true, false])('uses Cmd/Ctrl+Delete for the single tree delete action (mac=%s)', mac => {
+  const resolved = resolveShortcuts({}, mac)
+  expect(resolved['tree.delete']).toEqual(['Mod+delete'])
+  expect(resolved['tree.deletePermanent']).toBeUndefined()
+  expect(formatBinding(resolved['tree.delete']![0], mac)).toBe(mac ? '⌘Delete' : 'Ctrl+Delete')
+})
+
+it('maps macOS Backspace and Delete to the same shortcut identity', () => {
+  expect(shortcutIdentity('Mod+backspace', true)).toBe(shortcutIdentity('Mod+delete', true))
+  expect(formatBinding('Mod+backspace', true)).toBe('⌘Delete')
+  expect(shortcutIdentity('Mod+backspace', false)).not.toBe(shortcutIdentity('Mod+delete', false))
+  const event = { key: 'Backspace', code: 'Backspace', metaKey: true, ctrlKey: false, shiftKey: false, altKey: false }
+  expect(shortcutIdentity(shortcutFromEvent(event, true)!, true)).toBe(shortcutIdentity('Mod+delete', true))
+})
+
 it.each([true, false])('opens files with P and G while leaving line jumps in the same picker (mac=%s)', mac => {
   const resolved = resolveShortcuts({}, mac)
   const bindings = resolved['view.quickOpen'].map(key => shortcutIdentity(key, mac))

@@ -744,7 +744,8 @@ const RepoSection = memo(function RepoSection({
     if (!multiple && entry && !entry.isDir) {
       if (fileItems.length) fileItems.push({ type: 'separator' })
       if (agentEnabled && regularFile) fileItems.push({
-        label: agentKeys ? t('titlebar.agentTip', { shortcut: agentKeys }) : t('commands.agent.ask'),
+        label: t('commands.agent.ask'),
+        shortcut: agentKeys || undefined,
         onClick: () => { useAgent.getState().newChat(root.id, [{ rel: file.path, isDir: false }]) },
       })
       fileItems.push(

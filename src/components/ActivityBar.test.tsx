@@ -153,6 +153,7 @@ it('keeps Source Control available for an ordinary directory without opening a g
 it('always draws the divider to the sidebar and never shows a collapsed-rail project badge', () => {
   const { container } = renderBar()
   const rail = container.querySelector('.tide-activity-bar')
+  expect(rail?.className).toContain('bg-activity-bar')
   expect(rail?.className).toContain('border-r')
   expect(rail?.className).toContain('border-line-soft')
   expect(screen.queryByRole('button', { name: 'titlebar.projectAria' })).toBeNull()

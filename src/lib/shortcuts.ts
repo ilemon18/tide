@@ -25,7 +25,9 @@ export function normalizeShortcut(value: string): string | null {
 /** Expand Mod before matching/conflict detection; Ctrl and Mod are equal on Windows/Linux. */
 export function shortcutIdentity(value: string, mac: boolean): string {
   const parts = value.split('+')
-  const key = parts.pop()!
+  const rawKey = parts.pop()!
+  // macOS' Delete key reports Backspace to the web runtime; treat both as the same key for app shortcuts.
+  const key = mac && rawKey === 'backspace' ? 'delete' : rawKey
   const mods = new Set(parts.map(part => part === 'Mod' ? (mac ? 'Meta' : 'Ctrl') : part))
   return [...MODIFIERS.filter(mod => mods.has(mod)), key].join('+')
 }

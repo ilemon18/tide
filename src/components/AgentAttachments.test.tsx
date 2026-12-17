@@ -1,12 +1,36 @@
 // @vitest-environment jsdom
 import React from 'react'
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
-import { afterEach, expect, it, vi } from 'vitest'
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+const { grantFile, readImage, createObjectURL, revokeObjectURL } = vi.hoisted(() => ({
+  grantFile: vi.fn(),
+  readImage: vi.fn(),
+  createObjectURL: vi.fn(),
+  revokeObjectURL: vi.fn(),
+}))
+vi.mock('../lib/ipc', () => ({
+  api: { grantFile, readImage },
+  errorText: (error: unknown) => error instanceof Error ? error.message : String(error),
+}))
 vi.mock('../i18n', () => ({ useT: () => (key: string) => key }))
 vi.mock('./CopyButton', () => ({ CopyButton: ({ text }: { text: string }) => <button data-copy={text}>copy</button> }))
 vi.mock('./FileIcon', () => ({ FileIcon: ({ name }: { name: string }) => <span data-icon={name} /> }))
 import { AgentAttachments } from './AgentAttachments'
-afterEach(cleanup)
+beforeEach(() => {
+  grantFile.mockReset().mockImplementation(async (path: string) => ({ path, exists: true, size: 1, mtime: 1 }))
+  readImage.mockReset().mockResolvedValue(new ArrayBuffer(1))
+  createObjectURL.mockReset().mockReturnValue('blob:preview')
+  revokeObjectURL.mockReset()
+  Object.defineProperty(URL, 'createObjectURL', { configurable: true, writable: true, value: createObjectURL })
+  Object.defineProperty(URL, 'revokeObjectURL', { configurable: true, writable: true, value: revokeObjectURL })
+})
+afterEach(() => {
+  cleanup()
+  grantFile.mockReset()
+  readImage.mockReset()
+  createObjectURL.mockReset()
+  revokeObjectURL.mockReset()
+})
 
 it('previews literal snapshot text and removes by id without editing the capture', () => {
   const remove = vi.fn()
@@ -45,8 +69,86 @@ it('renders a file attachment by its name, with the full cache path on hover', (
   // The chip stays compact; the full path is still reachable.
   const chip = screen.getByTitle(path)
   expect(chip.textContent).toBe('shot.png')
+  expect(screen.queryByRole('button', { name: 'agent.context.previewImage' })).toBeNull()
   // No body to expand: the payload is the path the model opens.
   expect(container.querySelector('details')).toBeNull()
   fireEvent.click(screen.getByRole('button', { name: 'agent.context.remove' }))
   expect(remove).toHaveBeenCalledWith('file')
+})
+
+it('offers image previews before remove only for images in the composer', () => {
+  const image = { id: 'image', kind: 'file' as const, sourceRoot: '/repo', capturedAt: 10,
+    text: '', label: 'shot.png', path: '/cache/shot.png' }
+  const textFile = { id: 'text', kind: 'file' as const, sourceRoot: '/repo', capturedAt: 10,
+    text: '', label: 'notes.txt', path: '/cache/notes.txt' }
+  const remove = vi.fn()
+  render(<AgentAttachments attachments={[image, textFile]} onRemove={remove} previewImages />)
+  expect(screen.getAllByRole('button', { name: 'agent.context.previewImage' })).toHaveLength(1)
+  const imageRow = screen.getByTitle(image.path).parentElement!
+  const buttons = [...imageRow.querySelectorAll('button')]
+  expect(buttons.map(button => button.getAttribute('aria-label'))).toEqual([
+    'agent.context.previewImage',
+    'agent.context.remove',
+  ])
+})
+
+it('loads and closes a viewport-fitted image preview with exact-file authorization', async () => {
+  const item = { id: 'image', kind: 'file' as const, sourceRoot: '/repo', capturedAt: 10,
+    text: '', label: 'shot.png', path: '/cache/shot.png' }
+  grantFile.mockResolvedValue({ path: '/canonical/shot.png', exists: true, size: 1, mtime: 1 })
+  render(<AgentAttachments attachments={[item]} previewImages />)
+  const trigger = screen.getByRole('button', { name: 'agent.context.previewImage' })
+  expect(grantFile).not.toHaveBeenCalled()
+  expect(readImage).not.toHaveBeenCalled()
+  trigger.focus()
+  fireEvent.click(trigger)
+
+  await waitFor(() => {
+    expect(grantFile).toHaveBeenCalledWith(item.path)
+    expect(readImage).toHaveBeenCalledWith('/canonical/shot.png', '')
+  })
+  const dialog = await screen.findByRole('dialog')
+  expect(dialog.getAttribute('aria-modal')).toBe('true')
+  expect(dialog.hasAttribute('data-shortcut-dialog')).toBe(true)
+  const image = await screen.findByRole('img', { name: 'shot.png' }) as HTMLImageElement
+  expect(image.getAttribute('src')).toBe('blob:preview')
+  expect(image.className).toContain('max-h-[calc(100vh-64px)]')
+  expect(image.className).toContain('max-w-[calc(100vw-64px)]')
+  expect(image.className).toContain('w-auto')
+  expect(image.className).not.toContain('w-full')
+  expect(image.className).not.toContain('h-full')
+  await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('button', { name: 'tabs.close' })))
+
+  fireEvent.click(screen.getByRole('button', { name: 'tabs.close' }))
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+  expect(document.activeElement).toBe(trigger)
+  await waitFor(() => expect(revokeObjectURL).toHaveBeenCalledWith('blob:preview'))
+
+  fireEvent.click(trigger)
+  const reopened = await screen.findByRole('dialog')
+  fireEvent.keyDown(reopened, { key: 'Escape' })
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+  expect(document.activeElement).toBe(trigger)
+
+  fireEvent.click(trigger)
+  const backdrop = await screen.findByRole('dialog')
+  fireEvent.mouseDown(backdrop)
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+  expect(document.activeElement).toBe(trigger)
+})
+
+it('reports preview read and decode failures inside the dialog', async () => {
+  const item = { id: 'image', kind: 'file' as const, sourceRoot: '/repo', capturedAt: 10,
+    text: '', label: 'shot.png', path: '/cache/shot.png' }
+  readImage.mockRejectedValueOnce(new Error('Image is too large'))
+  render(<AgentAttachments attachments={[item]} previewImages />)
+  const trigger = screen.getByRole('button', { name: 'agent.context.previewImage' })
+  fireEvent.click(trigger)
+  expect((await screen.findByRole('alert')).textContent).toBe('Image is too large')
+  fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' })
+
+  readImage.mockResolvedValueOnce(new ArrayBuffer(1))
+  fireEvent.click(trigger)
+  fireEvent.error(await screen.findByRole('img', { name: 'shot.png' }))
+  expect(screen.getByRole('alert').textContent).toBe('image.previewFailed')
 })
