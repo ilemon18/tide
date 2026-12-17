@@ -2,6 +2,14 @@
 
 Generated from release tags and commit ranges. Missing version tags are not invented.
 
+## v0.0.50 — 2026-12-17
+
+- Tighten the workspace shell frame spacing to 4px so top-level cards sit closer to the window edges and to each other.
+- 工作区外壳框架间距收紧到 4px，顶层卡片与窗口边缘及彼此之间更紧凑。
+
+- style(ui): tighten shell card spacing (0203e79)
+- docs(changelog): note tighter shell card spacing (95be8a2)
+
 ## v0.0.49 — 2026-12-16
 
 - Stabilize turn-undo snapshot tests on filesystems with coarse timestamp resolution.
