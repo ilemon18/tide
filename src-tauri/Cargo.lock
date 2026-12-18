@@ -4344,7 +4344,7 @@ dependencies = [
 
 [[package]]
 name = "tide"
-version = "0.0.52"
+version = "0.0.54"
 dependencies = [
  "dunce",
  "ignore",
@@ -4357,6 +4357,7 @@ dependencies = [
  "portable-pty",
  "regex",
  "reqwest 0.12.28",
+ "semver",
  "serde",
  "serde_json",
  "sha2",

@@ -1,6 +1,6 @@
 [package]
 name = "tide"
-version = "0.0.52"
+version = "0.0.54"
 description = "Tide — a lightweight code editor"
 authors = ["Tide"]
 license = "MIT"
@@ -22,6 +22,7 @@ tauri-plugin-single-instance = "2"
 dunce = "1"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+semver = "1"
 portable-pty = "0.9"
 # 应用内更新（见 src/update.rs）：检查 / 下载都在 Rust 里做，webview 不碰网络。
 # native-tls 在 macOS 走 Security.framework、Windows 走 schannel，两个平台都不需要

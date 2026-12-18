@@ -1,7 +1,7 @@
 import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest'
-import { api, type AgentContextAttachment, type AgentPlanAction, type AgentPermissionMode } from '../lib/ipc'
+import { api, type AgentContextAttachment, type AgentPlanAction, type AgentPermissionMode, type AgentProviderInfo } from '../lib/ipc'
 vi.mock('../lib/ipc', () => ({ api: { gitTurnDiff: vi.fn(), agentChatOpen: vi.fn(), agentChatApply: vi.fn(), agentSend: vi.fn(),
-  agentChatPage: vi.fn(), agentChatList: vi.fn(), agentChatDelete: vi.fn(), agentChatDeleteAll: vi.fn(), agentChatUpdateMeta: vi.fn(), agentChatClone: vi.fn(), agentChatReset: vi.fn(), agentCancel: vi.fn(), agentPermissionRespond: vi.fn(), agentModels: vi.fn() }, errorCode: (error: unknown) => (error as { code?: string } | null)?.code ?? null, errorText: (error: unknown) => {
+  agentChatPage: vi.fn(), agentChatList: vi.fn(), agentChatDelete: vi.fn(), agentChatDeleteAll: vi.fn(), agentChatUpdateMeta: vi.fn(), agentChatClone: vi.fn(), agentChatReset: vi.fn(), agentCancel: vi.fn(), agentPermissionRespond: vi.fn(), agentModels: vi.fn(), agentProviders: vi.fn() }, errorCode: (error: unknown) => (error as { code?: string } | null)?.code ?? null, errorText: (error: unknown) => {
     // Mirrors the real `errorText`: a coded error carries its text in `params.message`, and the
     // overflow detection reads exactly that text.
     if (error instanceof Error) return error.message
@@ -270,6 +270,7 @@ beforeEach(() => {
     catalogs: {}, catalogLoading: {}, chatDefaults: { provider: '', model: '', effort: '' },
     providers: [{ id: 'codex', name: 'Codex', installed: true, supported: true, command: 'codex', version: '1', supportsFork: true }] })
   vi.mocked(api.agentModels).mockResolvedValue({ provider: 'codex', models: [], efforts: ['low', 'medium', 'high'], defaultModel: '' })
+  vi.mocked(api.agentProviders).mockResolvedValue([])
   vi.mocked(api.agentChatApply).mockResolvedValue(page())
   vi.mocked(api.agentChatReset).mockResolvedValue({ ...page(), header: { ...chat(), title: '', sessionId: null, messages: [] }, messages: [], total: 0 })
   vi.mocked(api.agentChatOpen).mockResolvedValue(page())
@@ -279,6 +280,48 @@ beforeEach(() => {
   vi.mocked(api.agentChatUpdateMeta).mockResolvedValue(undefined)
   vi.mocked(api.agentSend).mockResolvedValue(undefined)
   vi.mocked(api.agentCancel).mockResolvedValue(undefined)
+})
+
+describe('provider discovery concurrency', () => {
+  it('shares an in-flight scan and runs a forced refresh after it', async () => {
+    let finishFirst!: (providers: AgentProviderInfo[]) => void
+    let finishSecond!: (providers: AgentProviderInfo[]) => void
+    let startSecond!: () => void
+    const secondStarted = new Promise<void>(resolve => { startSecond = resolve })
+    const first = [{ id: 'codex', name: 'Codex', installed: true, supported: true, command: '/old/codex', version: '0.134.0', supportsFork: true }]
+    const second = [{ ...first[0], command: '/new/codex', version: '0.173.0' }]
+    useAgent.setState({
+      catalogs: { codex: { provider: 'codex', models: [], efforts: [], defaultModel: '' } },
+    })
+    vi.mocked(api.agentProviders)
+      .mockImplementationOnce(() => new Promise<AgentProviderInfo[]>(resolve => { finishFirst = resolve }))
+      .mockImplementationOnce(() => {
+        startSecond()
+        return new Promise<AgentProviderInfo[]>(resolve => { finishSecond = resolve })
+      })
+
+    const initial = useAgent.getState().loadProviders()
+    const shared = useAgent.getState().loadProviders()
+    const refresh = useAgent.getState().loadProviders(true)
+    let refreshFinished = false
+    void refresh.then(() => { refreshFinished = true })
+    expect(api.agentProviders).toHaveBeenCalledTimes(1)
+    expect(api.agentProviders).toHaveBeenNthCalledWith(1, false)
+
+    finishFirst(first)
+    await secondStarted
+    expect(api.agentProviders).toHaveBeenCalledTimes(2)
+    expect(api.agentProviders).toHaveBeenNthCalledWith(2, true)
+    expect(refreshFinished).toBe(false)
+    finishSecond(second)
+    await Promise.all([initial, shared, refresh])
+
+    expect(useAgent.getState().providers?.[0]).toMatchObject({ command: '/new/codex', version: '0.173.0' })
+    expect(api.agentModels).toHaveBeenCalledWith('codex', false)
+    expect(useAgent.getState().catalogs.codex).toEqual({
+      provider: 'codex', models: [], efforts: ['low', 'medium', 'high'], defaultModel: '',
+    })
+  })
 })
 
 describe('deleting project chat history', () => {
@@ -2444,6 +2487,45 @@ describe('new chat model refresh', () => {
       effort: 'high',
     })
     expect(useAgent.getState().chats[id!].model).toBe('new-model')
+    expect(settings).toMatchObject({ agentDefaultModel: 'new-model', agentDefaultEffort: 'high' })
+  })
+})
+
+describe('stale Codex effort recovery', () => {
+  it('repairs persisted defaults and idle chats against the refreshed model catalog', async () => {
+    Object.assign(settings, {
+      agentDefaultProvider: 'codex',
+      agentDefaultModel: 'codex-standard',
+      agentDefaultEffort: 'max',
+    })
+    useAgent.setState({
+      chats: { 'chat-test': { ...chat(), model: 'codex-standard', effort: 'max' } },
+      chatDefaults: { provider: 'codex', model: 'codex-standard', effort: 'max' },
+    })
+    vi.mocked(api.agentModels).mockResolvedValueOnce({
+      provider: 'codex',
+      models: [{ id: 'codex-standard', label: 'Standard', efforts: ['low', 'high'], defaultEffort: 'high' }],
+      efforts: ['low', 'high', 'max'],
+      defaultModel: '',
+    })
+
+    await useAgent.getState().loadCatalog('codex', true)
+
+    expect(settings.agentDefaultEffort).toBe('high')
+    expect(useAgent.getState().chatDefaults.effort).toBe('high')
+    expect(useAgent.getState().chats['chat-test'].effort).toBe('high')
+  })
+
+  it('drops an unverified legacy effort before launching a Codex turn', async () => {
+    useAgent.setState({
+      chats: { 'chat-test': { ...chat(), root: '/tmp/legacy-effort', model: 'custom-model', effort: 'max' } },
+      catalogs: {},
+    })
+
+    await useAgent.getState().sendMessage('chat-test', { text: 'hello', mentions: [] })
+
+    expect(api.agentSend).toHaveBeenCalledWith(expect.objectContaining({ effort: null }))
+    expect(useAgent.getState().chats['chat-test'].effort).toBe('')
   })
 })
 

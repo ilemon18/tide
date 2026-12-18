@@ -1,6 +1,7 @@
 import { create } from 'zustand'
 import { gitTaskContext, type GitAgentTask } from '../lib/gitAssist'
 import { latestChangeMessage } from '../lib/agentTurnChanges'
+import { fallbackEfforts, normalizeEffort } from '../lib/agentModelFallbacks'
 import {
   api,
   errorCode,
@@ -519,6 +520,9 @@ const catalogTickets = new Map<string, number>()
 const catalogForceQueued = new Set<string>()
 /** Identifies the active provider scan so only its response may finish the loading state */
 let providerTicket = 0
+/** Concurrent callers share one scan; a forced refresh is coalesced and runs afterward. */
+let providerLoadPromise: Promise<void> | null = null
+let providerRefreshPromise: Promise<void> | null = null
 let historyTicket = 0
 function invalidateHistoryReads() {
   historyTicket++
@@ -858,6 +862,43 @@ export function findPendingPlanAction(messages: AgentMessage[]): PendingPlanActi
 export const useAgent = create<AgentStore>((set, get) => {
   // Cancellation must wait until agentSend has actually registered the old run in Rust.
   const launches = new Map<string, Promise<void>>()
+  const repairCatalogEfforts = (provider: string, catalog: AgentCatalog) => {
+    const defaults = get().chatDefaults
+    const defaultEffort = defaults.provider === provider
+      ? normalizeEffort(provider, defaults.model, catalog, defaults.effort)
+      : defaults.effort
+    const chats = { ...get().chats }
+    const changedChats: string[] = []
+    for (const [id, chat] of Object.entries(chats)) {
+      if (chat.provider !== provider || chat.customProviderId || chat.status === 'running') continue
+      const effort = normalizeEffort(provider, chat.model, catalog, chat.effort)
+      if (effort !== chat.effort) {
+        chats[id] = { ...chat, effort, updatedAt: Date.now() }
+        changedChats.push(id)
+      }
+    }
+    const defaultsChanged = defaults.provider === provider && defaultEffort !== defaults.effort
+    if (defaultsChanged || changedChats.length > 0) {
+      set({
+        ...(defaultsChanged ? { chatDefaults: { ...defaults, effort: defaultEffort } } : {}),
+        ...(changedChats.length > 0 ? { chats } : {}),
+      })
+      for (const id of changedChats) {
+        const chat = get().chats[id]
+        if (chat) {
+          rememberProjectChoice(chat)
+          schedulePersist(id)
+        }
+      }
+    }
+
+    const settings = useSettings.getState()
+    if (settings.agentDefaultProvider === provider) {
+      const effort = normalizeEffort(provider, settings.agentDefaultModel, catalog, settings.agentDefaultEffort)
+      if (effort !== settings.agentDefaultEffort) settings.patch({ agentDefaultEffort: effort })
+    }
+  }
+
   const runTurn = async (
     chatId: string,
     draft: AgentDraft,
@@ -871,9 +912,25 @@ export const useAgent = create<AgentStore>((set, get) => {
     } = {},
   ) => {
     if (get().pages[chatId]?.hasLater) await get().loadPage(chatId, 'latest')
-    const chat = get().chats[chatId]
+    let chat = get().chats[chatId]
     if (get().pages[chatId]?.hasLater) return false
     if (!chat || chat.status === 'running' || resetLocks.has(chatId) || get().deletingChats[chatId] || !useSettings.getState().agentEnabled) return false
+    const currentEffort = chat.effort
+    const customEfforts = customModelsFor(chat.provider, chat.customProviderId)
+      .find((model) => model.id === chat.model)?.efforts
+    const safeEffort = normalizeEffort(chat.provider, chat.model, get().catalogs[chat.provider], currentEffort, customEfforts)
+    if (safeEffort !== currentEffort) {
+      chat = { ...chat, effort: safeEffort, updatedAt: Date.now() }
+      set({ chats: { ...get().chats, [chatId]: chat } })
+      schedulePersist(chatId)
+      if (!rememberProjectChoice(chat)) {
+        const settings = useSettings.getState()
+        if (settings.agentDefaultProvider === chat.provider && settings.agentDefaultModel === chat.model &&
+          settings.agentDefaultEffort === currentEffort) {
+          settings.patch({ agentDefaultEffort: safeEffort })
+        }
+      }
+    }
     // The backend re-checks the toggle: make sure its 400ms debounced write has landed first
     useSettings.getState().flush()
     draft = snapshotAgentDraft(draft)
@@ -1947,21 +2004,49 @@ export const useAgent = create<AgentStore>((set, get) => {
     chatDefaults: emptyDefaults,
 
     loadProviders: async (force = false) => {
-      // A scan is global work: forced rescans leave the in-flight request untouched rather than race it.
-      if (get().providersLoading) return
-      providerTicket += 1
-      const ticket = providerTicket
-      set({ providersLoading: true })
-      try {
-        const providers = await api.agentProviders(force)
-        if (ticket !== providerTicket) return
-        set({ providers, providersLoading: false })
-        get().resolveDefaults()
-      } catch {
-        if (ticket !== providerTicket) return
-        // Keep the last successful list visible when a refresh fails. Only the initial scan starts empty.
-        set({ providers: get().providers ?? [], providersLoading: false })
+      const runScan = async (scanForce: boolean) => {
+        providerTicket += 1
+        const ticket = providerTicket
+        set({ providersLoading: true })
+        try {
+          const providers = await api.agentProviders(scanForce)
+          if (ticket !== providerTicket) return
+          if (scanForce) {
+            const catalogs = { ...get().catalogs }
+            const catalogLoading = { ...get().catalogLoading }
+            for (const provider of ['codex', 'claude'] as const) {
+              catalogTickets.set(provider, (catalogTickets.get(provider) ?? 0) + 1)
+              catalogForceQueued.delete(provider)
+              delete catalogs[provider]
+              catalogLoading[provider] = false
+            }
+            set({ catalogs, catalogLoading })
+          }
+          set({ providers, providersLoading: false })
+          get().resolveDefaults()
+        } catch {
+          if (ticket !== providerTicket) return
+          // Keep the last successful list visible when a refresh fails. Only the initial scan starts empty.
+          set({ providers: get().providers ?? [], providersLoading: false })
+        }
       }
+      const track = (pending: Promise<void>, refresh: boolean) => {
+        let tracked: Promise<void>
+        tracked = pending.finally(() => {
+          if (providerLoadPromise === tracked) providerLoadPromise = null
+          if (providerRefreshPromise === tracked) providerRefreshPromise = null
+        })
+        providerLoadPromise = tracked
+        if (refresh) providerRefreshPromise = tracked
+        return tracked
+      }
+
+      if (providerLoadPromise) {
+        if (providerRefreshPromise) return providerRefreshPromise
+        if (!force) return providerLoadPromise
+        return track(providerLoadPromise.then(() => runScan(true)), true)
+      }
+      return track(runScan(force), false)
     },
 
     loadCatalog: async (provider, force = false) => {
@@ -2019,21 +2104,25 @@ export const useAgent = create<AgentStore>((set, get) => {
               ),
             ),
           })
+          const settings = useSettings.getState()
+          if (settings.agentDefaultProvider === provider && settings.agentDefaultModel === stale) {
+            settings.patch({ agentDefaultModel: fallback.id, agentDefaultEffort: effort })
+          }
         }
+        repairCatalogEfforts(provider, catalog)
       } catch {
         if (catalogTickets.get(provider) !== ticket) return
+        const fallback: AgentCatalog = {
+          provider,
+          models: [],
+          efforts: fallbackEfforts(provider),
+          defaultModel: '',
+        }
         set({
-          catalogs: {
-            ...get().catalogs,
-            [provider]: {
-              provider,
-              models: [],
-              efforts: ['low', 'medium', 'high', 'xhigh', 'max'],
-              defaultModel: '',
-            },
-          },
+          catalogs: { ...get().catalogs, [provider]: fallback },
           catalogLoading: { ...get().catalogLoading, [provider]: false },
         })
+        repairCatalogEfforts(provider, fallback)
       } finally {
         if (catalogForceQueued.delete(provider)) {
           void get().loadCatalog(provider, true)
@@ -3176,23 +3265,16 @@ export const useAgent = create<AgentStore>((set, get) => {
       const chat = get().chats[chatId]
       if (!chat || get().deletingChats[chatId] || chat.status === 'running') return
       const catalog = get().catalogs[chat.provider]
-      let effort = patch.effort ?? chat.effort
-      if (patch.model !== undefined) {
-        const custom = customModelsFor(chat.provider, chat.customProviderId).find(
-          (item) => item.id === patch.model,
-        )
-        const model = catalog?.models.find((item) => item.id === patch.model)
-        // A custom model may declare its own levels; with none declared it keeps the catalog's list.
-        const allowed =
-          custom?.efforts?.length
-            ? custom.efforts
-            : model && model.efforts.length > 0
-              ? model.efforts
-              : (catalog?.efforts ?? [])
-        if (effort && allowed.length > 0 && !allowed.includes(effort)) {
-          effort = model?.defaultEffort ?? ''
-        }
-      }
+      const modelId = patch.model ?? chat.model
+      const customEfforts = customModelsFor(chat.provider, chat.customProviderId)
+        .find((item) => item.id === modelId)?.efforts
+      const effort = normalizeEffort(
+        chat.provider,
+        modelId,
+        catalog,
+        patch.effort ?? chat.effort,
+        customEfforts,
+      )
       set({
         chats: {
           ...get().chats,

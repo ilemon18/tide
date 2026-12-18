@@ -74,6 +74,10 @@ and queue gates. Rust parses questions and scans skills. Providers: [agent.md](.
   bytes stay in a disposable blob URL and never enter the prompt. The dialog fits large images to the
   viewport without upscaling. Read-only message and queue attachment strips expose no preview action.
 
+## Skill picker
+
+See [agent.md](./agent.md) for scan roots and limits.
+
 ## Questions and plans
 
 - `<TIDE_QUESTION>` allows one marker per turn, nonempty header/question, 2–4 labelled/described options and

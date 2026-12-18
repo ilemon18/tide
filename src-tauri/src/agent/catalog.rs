@@ -15,7 +15,7 @@
 //! whatever fields this Codex version requires, its own catalog already has them.
 
 use std::path::Path;
-use std::process::Command;
+use std::time::Duration;
 
 use serde_json::{json, Value};
 
@@ -28,14 +28,12 @@ pub const MIN_CONTEXT_WINDOW: u64 = 1_000;
 /// Returns `None` when the CLI is older than the debug command or prints something unexpected: a
 /// missing catalog must degrade to "no override" instead of failing the turn.
 pub fn builtin_catalog(program: &Path) -> Option<Value> {
-    let output = Command::new(program)
-        .args(["debug", "models"])
-        .output()
-        .ok()?;
-    if !output.status.success() {
-        return None;
-    }
-    serde_json::from_slice::<Value>(&output.stdout).ok().filter(|value| {
+    let stdout = crate::agent::providers::run_agent_cli_stdout(
+        program,
+        &["debug".to_string(), "models".to_string()],
+        Duration::from_secs(15),
+    )?;
+    serde_json::from_str::<Value>(&stdout).ok().filter(|value| {
         value.get("models").and_then(Value::as_array).is_some_and(|models| !models.is_empty())
     })
 }

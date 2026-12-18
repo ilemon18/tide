@@ -176,22 +176,39 @@ fn parse_skill(path: &Path, source: &'static str, dir_name: &str) -> Option<Skil
 }
 
 fn codex_home() -> Option<PathBuf> {
-    std::env::var_os("CODEX_HOME")
-        .filter(|value| !value.is_empty())
-        .map(PathBuf::from)
+    crate::agent::providers::configured_codex_home()
         .or_else(|| paths::home_dir().map(|home| home.join(".codex")))
 }
 
 fn source_dirs(root: &Path) -> Vec<(PathBuf, &'static str)> {
+    source_dirs_with_homes(
+        root,
+        paths::home_dir(),
+        codex_home(),
+        crate::agent::providers::configured_claude_config_dir(),
+    )
+}
+
+fn source_dirs_with_homes(
+    root: &Path,
+    home: Option<PathBuf>,
+    codex: Option<PathBuf>,
+    claude: Option<PathBuf>,
+) -> Vec<(PathBuf, &'static str)> {
     let mut dirs: Vec<(PathBuf, &'static str)> = vec![
         (root.join(".agents/skills"), "project"),
         (root.join(".claude/skills"), "project"),
     ];
-    if let Some(home) = paths::home_dir() {
-        dirs.push((home.join(".claude/skills"), "user"));
+    if let Some(home) = home.as_ref() {
+        dirs.push((home.join(".agents/skills"), "user"));
     }
-    if let Some(codex) = codex_home() {
+    if let Some(codex) = codex {
         dirs.push((codex.join("skills"), "user"));
+    }
+    if let Some(claude) = claude {
+        dirs.push((claude.join("skills"), "user"));
+    } else if let Some(home) = home {
+        dirs.push((home.join(".claude/skills"), "user"));
     }
     dirs
 }
@@ -287,5 +304,37 @@ mod tests {
     fn fallback_skips_frontmatter_and_headings() {
         let text = "---\nname: x\n---\n# Heading\n\nReal description.\n";
         assert_eq!(fallback_description(text).as_deref(), Some("Real description."));
+    }
+
+    #[test]
+    fn skill_sources_follow_codex_and_claude_config_directories() {
+        let home = PathBuf::from("/home/user");
+        let dirs = source_dirs_with_homes(
+            Path::new("/project"),
+            Some(home.clone()),
+            Some(PathBuf::from("/custom/codex")),
+            Some(PathBuf::from("/custom/claude")),
+        );
+        let paths: Vec<PathBuf> = dirs.into_iter().map(|(path, _)| path).collect();
+        assert!(paths.contains(&PathBuf::from("/project/.agents/skills")));
+        assert!(paths.contains(&PathBuf::from("/project/.claude/skills")));
+        assert!(paths.contains(&home.join(".agents/skills")));
+        assert!(paths.contains(&PathBuf::from("/custom/codex/skills")));
+        assert!(paths.contains(&PathBuf::from("/custom/claude/skills")));
+        assert!(!paths.contains(&home.join(".claude/skills")));
+    }
+
+    #[test]
+    fn default_claude_skills_are_used_without_a_custom_config_directory() {
+        let home = PathBuf::from("/home/user");
+        let dirs = source_dirs_with_homes(
+            Path::new("/project"),
+            Some(home.clone()),
+            Some(home.join(".codex")),
+            None,
+        );
+        let paths: Vec<PathBuf> = dirs.into_iter().map(|(path, _)| path).collect();
+        assert!(paths.contains(&home.join(".codex/skills")));
+        assert!(paths.contains(&home.join(".claude/skills")));
     }
 }

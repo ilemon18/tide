@@ -60,9 +60,11 @@ keywords:
 
 ## Ownership
 
-CLIs own auth, models and tools; Rust owns processes; the agent store owns queues and UI. New chats refresh
-the catalog; failed probes keep the saved model. Input: [agent-composer.md](./agent-composer.md); history:
-[agent-storage.md](./agent-storage.md).
+CLIs own auth, models and tools; Rust owns processes; the agent store owns queues and UI. Discovery merges the
+GUI and interactive login-shell PATHs. Valid `CODEX_CLI_PATH` / `CLAUDE_CLI_PATH` overrides win; otherwise
+supported candidates with readable semantic versions are ranked newest first. A forced provider rescan refreshes
+the login-shell snapshot and invalidates model catalogs. New chats refresh the catalog; failed probes keep the
+saved model. Input: [agent-composer.md](./agent-composer.md); history: [agent-storage.md](./agent-storage.md).
 
 ## Project defaults
 
@@ -89,7 +91,17 @@ the catalog; failed probes keep the saved model. Input: [agent-composer.md](./ag
 - `base_for_cli` owns the URL rule: Claude appends `/v1`, Codex keeps the versioned base. Third-party Claude
   bases disable the billing attribution header; Anthropic bases keep it.
 - Keys live in the OS secret store; settings carry only `hasApiKey`, and provider deletion deletes the key.
-  Empty keys use the CLI's own login.
+  Empty keys use the CLI's own login. If Tide's GUI environment omits an allowlisted auth/config variable,
+  Rust fills it from the user's interactive login shell for that child only. This includes proxy and CA settings
+  and cloud-provider credentials. It never logs those values, and a saved custom-provider key is applied
+  afterward so it takes precedence. `CODEX_HOME` (default `~/.codex`) and `CLAUDE_CONFIG_DIR` (default
+  `~/.claude`) select user skill roots; the picker also scans project `.agents/skills` / `.claude/skills` and
+  user `~/.agents/skills`. It skips unreadable directories and oversized skill files; the scan limits live in
+  `src-tauri/src/agent/skills.rs`. User roots follow this shell rule.
+- Version, fork-capability and model-catalog probes use the same merged child environment as a turn. Catalog
+  reads have a timeout and degrade to no override rather than blocking or failing a send.
+- Codex prefers readable per-model effort levels; unknown models and failed discovery offer only `low`, `medium`,
+  `high` and `xhigh`. Stale persisted values are normalized before sending. Claude's fallback is unchanged.
 - Provider models replace the CLI catalog in pickers. `knownModelIds` protects hand-typed ids. Switching CLI
   clears the endpoint; switching endpoint clears the resumed session. `PROVIDER_LIMITS` bounds counts, fields
   and HTTP(S) URLs.
@@ -107,7 +119,10 @@ the catalog; failed probes keep the saved model. Input: [agent-composer.md](./ag
 ## Turns and events
 
 - `agent_send` authorizes the root and sends the prompt on stdin. Rust owns the turn limit, one turn per chat,
-  process-group cleanup and matching-run release. EOF or error never means success.
+  process-group cleanup and matching-run release. Invalid UTF-8 on a pipe is decoded lossily; ANSI terminal
+  controls and consecutive duplicate stderr lines are removed. The stderr pipe forwards at most 200 lines;
+  individual diagnostic events are capped at 8192 characters. A specific transport failure or CLI diagnostic
+  is not followed by a redundant generic early-EOF failure. EOF or error never means success.
 - Context exhaustion is not retryable. Detection uses structured and known provider failures, never a
   percentage, and excludes rate limits and auth errors. A measured full window warns; an unknown window is
   never assumed full.

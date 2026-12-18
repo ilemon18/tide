@@ -45,6 +45,83 @@ impl TurnEvents {
 
 /// Four concurrent CLIs is already a lot of CPU/network; more is a foot-gun, not a feature.
 const MAX_TURNS: usize = 4;
+const MAX_AGENT_DIAGNOSTIC_CHARS: usize = 8192;
+
+fn strip_terminal_controls(input: &str) -> String {
+    let mut output = String::with_capacity(input.len());
+    let mut chars = input.chars().peekable();
+    while let Some(character) = chars.next() {
+        if character != '\u{1b}' {
+            output.push(character);
+            continue;
+        }
+        match chars.next() {
+            Some('[') => {
+                for character in chars.by_ref() {
+                    if ('@'..='~').contains(&character) {
+                        break;
+                    }
+                }
+            }
+            Some(']' | 'P' | '^' | '_' | 'X') => {
+                let mut escape = false;
+                for character in chars.by_ref() {
+                    if character == '\u{7}' || (escape && character == '\\') {
+                        break;
+                    }
+                    escape = character == '\u{1b}';
+                }
+            }
+            Some(_) | None => {}
+        }
+    }
+    output
+}
+
+fn clean_agent_diagnostic(input: &str) -> Option<String> {
+    let cleaned = strip_terminal_controls(input).trim().to_string();
+    if cleaned.is_empty() {
+        return None;
+    }
+    let mut chars = cleaned.chars();
+    let prefix: String = chars.by_ref().take(MAX_AGENT_DIAGNOSTIC_CHARS).collect();
+    Some(if chars.next().is_some() {
+        const SUFFIX: &str = "… [diagnostic truncated]";
+        let content: String = prefix
+            .chars()
+            .take(MAX_AGENT_DIAGNOSTIC_CHARS - SUFFIX.chars().count())
+            .collect();
+        format!("{content}{SUFFIX}")
+    } else {
+        prefix
+    })
+}
+
+fn is_duplicate_diagnostic(previous: &mut Option<String>, text: &str) -> bool {
+    let duplicate = previous.as_deref() == Some(text);
+    *previous = Some(text.to_string());
+    duplicate
+}
+
+fn clean_agent_event(event: AgentEvent, diagnostic_seen: &AtomicBool) -> Option<AgentEvent> {
+    match event {
+        AgentEvent::Stderr { text } => {
+            let text = clean_agent_diagnostic(&text)?;
+            diagnostic_seen.store(true, Ordering::Relaxed);
+            Some(AgentEvent::Stderr { text })
+        }
+        event => Some(event),
+    }
+}
+
+fn should_report_early_eof(
+    finished: Option<bool>,
+    cancelled: bool,
+    specific_failure_reported: bool,
+    diagnostic_seen: bool,
+) -> bool {
+    finished.is_none() && !cancelled && !specific_failure_reported && !diagnostic_seen
+}
 
 pub struct AgentTurn {
     /// Owning window: a destroyed window must not leave an agent writing into the project
@@ -230,9 +307,7 @@ pub fn agent_send(
         // Started from inside Claude Code (e.g. Tide opened from a terminal in it), the CLI
         // would otherwise think it is nested.
         .env_remove("CLAUDECODE");
-    if let Some(path) = providers::augmented_path() {
-        cmd.env("PATH", path);
-    }
+    providers::configure_agent_environment(&mut cmd);
     // A saved endpoint contributes env/args for this spawn only. Everything is re-read from the
     // stored settings and the secret store, so a request can never inject its own URL or key.
     if let Some(provider) = custom_provider.as_ref() {
@@ -314,22 +389,38 @@ pub fn agent_send(
         run_id: request.run_id.clone(),
         sequence: Arc::new(parking_lot::Mutex::new(0)),
     };
-    if let Some(stderr) = stderr {
+    let diagnostic_seen = Arc::new(AtomicBool::new(false));
+    let stderr_reader = if let Some(stderr) = stderr {
         let stderr_tx = tx.clone();
-        std::thread::spawn(move || {
-            let reader = BufReader::new(stderr);
+        let stderr_diagnostic_seen = diagnostic_seen.clone();
+        Some(std::thread::spawn(move || {
+            let mut reader = BufReader::new(stderr);
+            let mut raw = Vec::new();
             let mut emitted = 0usize;
+            let mut previous = None;
             // Keep draining even after the cap, otherwise a chatty CLI blocks on a full pipe.
-            for line in reader.lines() {
-                let Ok(line) = line else { break };
-                if line.trim().is_empty() || emitted >= 200 {
+            loop {
+                raw.clear();
+                match reader.read_until(b'\n', &mut raw) {
+                    Ok(0) => break,
+                    Ok(_) => {}
+                    Err(_) => break,
+                }
+                let line = String::from_utf8_lossy(&raw);
+                let Some(text) = clean_agent_diagnostic(&line) else {
+                    continue;
+                };
+                if is_duplicate_diagnostic(&mut previous, &text) || emitted >= 200 {
                     continue;
                 }
                 emitted += 1;
-                if stderr_tx.send(AgentEvent::Stderr { text: line }).is_err() { break; }
+                stderr_diagnostic_seen.store(true, Ordering::Relaxed);
+                if stderr_tx.send(AgentEvent::Stderr { text }).is_err() { break; }
             }
-        });
-    }
+        }))
+    } else {
+        None
+    };
 
     // Bound handshake hangs without imposing a deadline on long model/tool executions.
     let (watchdog_stop_tx, watchdog_stop_rx) = sync_channel::<()>(1);
@@ -344,18 +435,21 @@ pub fn agent_send(
     });
     let turn = state.agent_turns.lock().get(&request.chat_id).cloned();
     let cancel_flag = cancelled.clone();
+    let stdout_diagnostic_seen = diagnostic_seen.clone();
     std::thread::spawn(move || {
         let mut reader = BufReader::new(stdout);
-        let mut line = String::new();
+        let mut line = Vec::new();
+        let mut specific_failure_reported = false;
         let mut claude_state = agent::claude::State::with_model(claude_model);
         let mut codex_state = agent::codex::State::default();
         let parsed = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
         'read: loop {
             line.clear();
-            match reader.read_line(&mut line) {
+            match reader.read_until(b'\n', &mut line) {
                 Ok(0) => break,
                 Ok(_) => {
-                    let text = line.trim_end();
+                    let line = String::from_utf8_lossy(&line);
+                    let text = line.trim_end_matches(|character| character == '\r' || character == '\n');
                     if text.is_empty() {
                         continue;
                     }
@@ -366,12 +460,22 @@ pub fn agent_send(
                             Ok(events) => {
                                 if !events.is_empty() {
                                     let buffered = if provider_id == "claude" { agent::claude::flush(&mut claude_state) } else { agent::codex::flush(&mut codex_state) };
-                                    for event in buffered { if tx.send(event).is_err() { break 'read; } }
+                                    for event in buffered {
+                                        if let Some(event) = clean_agent_event(event, &stdout_diagnostic_seen) {
+                                            if tx.send(event).is_err() { break 'read; }
+                                        }
+                                    }
                                 }
-                                for event in events { if tx.send(event).is_err() { break 'read; } }
+                                for event in events {
+                                    if let Some(event) = clean_agent_event(event, &stdout_diagnostic_seen) {
+                                        if tx.send(event).is_err() { break 'read; }
+                                    }
+                                }
                             },
                             Err(error) => {
                                 let _ = tx.send(AgentEvent::Failure { error: serde_json::to_value(error).unwrap_or_default() });
+                                specific_failure_reported = true;
+                                transport.lock().finished = Some(false);
                                 break 'read;
                             }
                         }
@@ -382,7 +486,9 @@ pub fn agent_send(
                         agent::codex::translate(text, &mut codex_state)
                     };
                     for event in events {
-                        if tx.send(event).is_err() { break 'read; }
+                        if let Some(event) = clean_agent_event(event, &stdout_diagnostic_seen) {
+                            if tx.send(event).is_err() { break 'read; }
+                        }
                     }
                     if transport.lock().finished.is_some() { break 'read; }
                 }
@@ -390,23 +496,28 @@ pub fn agent_send(
             }
         }
         }));
-        if parsed.is_err() { transport.lock().finished = Some(false); }
+        if parsed.is_err() {
+            transport.lock().finished = Some(false);
+            let error = AppError::p("agent.protocolUpgrade", [
+                ("provider", provider_id.clone()),
+                ("detail", "The local agent stream could not be decoded. Restart Tide and retry.".into()),
+            ]);
+            let _ = tx.send(AgentEvent::Failure { error: serde_json::to_value(error).unwrap_or_default() });
+            specific_failure_reported = true;
+        }
         let events = if provider_id == "claude" {
             agent::claude::flush(&mut claude_state)
         } else {
             agent::codex::flush(&mut codex_state)
         };
         for event in events {
-            if tx.send(event).is_err() {
-                break;
+            if let Some(event) = clean_agent_event(event, &stdout_diagnostic_seen) {
+                if tx.send(event).is_err() {
+                    break;
+                }
             }
         }
         let native_result = transport.lock().finished;
-        if native_result.is_none() && !cancel_flag.load(Ordering::Relaxed) {
-            let error = AppError::p("agent.protocolUpgrade", [("provider", provider_id.clone()),
-                ("detail", "Stream ended before a final turn result; update the local CLI and retry.".into())]);
-            let _ = tx.send(AgentEvent::Failure { error: serde_json::to_value(error).unwrap_or_default() });
-        }
         let duration_ms = started.elapsed().as_millis().min(u64::MAX as u128) as u64;
         let completed_at = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_millis().min(u64::MAX as u128) as u64;
         let _ = watchdog_stop_tx.send(());
@@ -419,7 +530,22 @@ pub fn agent_send(
         }
         if let Some(turn) = turn { turn.kill(); }
         let status = child.wait();
+        if let Some(stderr_reader) = stderr_reader {
+            let _ = stderr_reader.join();
+        }
         let cancelled = cancel_flag.load(Ordering::Relaxed);
+        if should_report_early_eof(
+            native_result,
+            cancelled,
+            specific_failure_reported,
+            diagnostic_seen.load(Ordering::Relaxed),
+        ) {
+            let error = AppError::p("agent.protocolUpgrade", [
+                ("provider", provider_id.clone()),
+                ("detail", "Stream ended before a final turn result; update the local CLI and retry.".into()),
+            ]);
+            let _ = tx.send(AgentEvent::Failure { error: serde_json::to_value(error).unwrap_or_default() });
+        }
         // Snapshot the end state before `Done` is emitted: a queued next turn starts on `Done`
         // and must not leak its writes into this turn's diff. The diff itself is two read-only
         // `git diff` runs against two trees, so `Done` only waits for the snapshot.
@@ -823,5 +949,37 @@ mod permission_tests {
         assert!(validate_permission_owner("window-a", "run-1", false, "window-b", "run-1").is_err());
         assert!(validate_permission_owner("window-a", "run-1", false, "window-a", "run-old").is_err());
         assert!(validate_permission_owner("window-a", "run-1", true, "window-a", "run-1").is_err());
+    }
+}
+
+#[cfg(test)]
+mod diagnostic_tests {
+    use super::{clean_agent_diagnostic, is_duplicate_diagnostic, should_report_early_eof};
+
+    #[test]
+    fn agent_diagnostics_drop_terminal_sequences_and_empty_lines() {
+        assert_eq!(
+            clean_agent_diagnostic("\u{1b}[2m2026-12-18\u{1b}[0m \u{1b}[31mERROR\u{1b}[0m"),
+            Some("2026-12-18 ERROR".into())
+        );
+        assert_eq!(clean_agent_diagnostic("\u{1b}[31m\u{1b}[0m  \n"), None);
+    }
+
+    #[test]
+    fn a_reported_transport_error_is_not_replaced_by_a_generic_eof_error() {
+        assert!(should_report_early_eof(None, false, false, false));
+        assert!(!should_report_early_eof(None, false, true, false));
+        assert!(!should_report_early_eof(None, false, false, true));
+        assert!(!should_report_early_eof(None, true, false, false));
+        assert!(!should_report_early_eof(Some(false), false, false, false));
+    }
+
+    #[test]
+    fn only_consecutive_duplicate_diagnostics_are_suppressed() {
+        let mut previous = None;
+        assert!(!is_duplicate_diagnostic(&mut previous, "missing key"));
+        assert!(is_duplicate_diagnostic(&mut previous, "missing key"));
+        assert!(!is_duplicate_diagnostic(&mut previous, "transport failed"));
+        assert!(!is_duplicate_diagnostic(&mut previous, "missing key"));
     }
 }

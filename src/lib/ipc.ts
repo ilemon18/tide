@@ -569,7 +569,7 @@ export type AgentProviderInfo = {
 export type AgentModelInfo = {
   id: string
   label: string
-  /** Reasoning levels this model accepts; empty = use the catalog's list */
+  /** Reasoning levels confirmed for this model; empty = keep the CLI default only */
   efforts: string[]
   defaultEffort: string
   /** Raw context window reported by the CLI catalog, when available */
@@ -594,7 +594,7 @@ export type AgentModelWindowResult = {
 export type AgentCatalog = {
   provider: string
   models: AgentModelInfo[]
-  /** Levels offered for the CLI default model and custom ids */
+  /** Union of reported levels; model-specific entries take precedence */
   efforts: string[]
   defaultModel: string
 }

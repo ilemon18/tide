@@ -2,6 +2,7 @@ import { useLayoutEffect, useRef, useState } from 'react'
 import { useAgent } from '../store/agent'
 import { useSettings } from '../store/settings'
 import { enabledCustomModels, findCustomProvider } from '../lib/customProviders'
+import { effortOptions } from '../lib/agentModelFallbacks'
 import { useUi } from '../store/ui'
 import { t, useT } from '../i18n'
 import { AgentProviderIcon } from './AgentProviderIcon'
@@ -177,13 +178,7 @@ export function EffortPicker({
   const custom = findCustomProvider(customProviders, customProviderId)
   const customModel =
     custom && custom.cli === provider ? custom.models.find((item) => item.id === model) : undefined
-  const modelInfo = catalog?.models.find((item) => item.id === model)
-  const levels =
-    customModel?.efforts?.length
-      ? customModel.efforts
-      : modelInfo && modelInfo.efforts.length > 0
-        ? modelInfo.efforts
-        : (catalog?.efforts ?? ['low', 'medium', 'high', 'xhigh', 'max'])
+  const levels = effortOptions(provider, model, catalog, customModel?.efforts)
   const options: PickerOption[] = [
     { id: '', label: t('agent.picker.defaultEffort') },
     ...levels.map((level) => ({ id: level, label: effortLabel(level, level) })),

@@ -127,6 +127,11 @@ contracts, not a test inventory.
 - Platform-only contracts include shell-card dragging and caption placement, WKWebView IME ordering,
   terminal locale/color reporting,
   provider injection/catalog generation and Git process safety. Their area docs name the owner and invariant.
+- Agent discovery guards login-shell capture, semantic-version selection, model-specific Codex efforts and stale-value
+  repair, forced refresh and configured skill roots. Agent command tests guard clean terminal diagnostics,
+  lossy pipe decoding and avoiding a generic EOF failure after a specific transport error or CLI diagnostic.
+- Local acceptance cleanup tests guard removal of `dist/`, collected app bundles and Tauri installers while
+  preserving Cargo's reusable target cache. `pnpm acceptance:dev` is the required local GUI start/restart path.
 - Git read cancellation is scoped by owner/root during release and global at app exit; the Graph command tests guard both scopes.
 - Terminal tests guard output bounds, exit status precedence, workspace file links, approved preview text,
   command validation, script selection, single launch and project isolation. Search tests cover session

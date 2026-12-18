@@ -32,6 +32,7 @@ import { DEFAULT_ICON_THEME, isIconThemeId } from '../lib/iconTheme'
 import { useAgent } from '../store/agent'
 import { useWorkspace } from '../store/workspace'
 import { Picker, effortLabel } from './AgentPickers'
+import { effortOptions, normalizeEffort } from '../lib/agentModelFallbacks'
 import { AgentProviderIcon } from './AgentProviderIcon'
 import { FONT_WEIGHTS, MONO_FONT_OPTIONS, monoStack, terminalStack } from '../lib/fonts'
 import { SETTINGS_SECTIONS, type SettingsSectionId } from '../lib/settingsSections'
@@ -160,12 +161,7 @@ export function SettingsView() {
   const agentProviders = useAgent((s) => s.providers)
   const agentProvidersLoading = useAgent((s) => s.providersLoading)
   const agentCatalog = useAgent((s) => s.catalogs[settings.agentDefaultProvider])
-  const agentModelInfo = agentCatalog?.models.find(
-    (item) => item.id === settings.agentDefaultModel,
-  )
-  const agentEfforts = agentModelInfo && agentModelInfo.efforts.length > 0
-    ? agentModelInfo.efforts
-    : (agentCatalog?.efforts ?? ['low', 'medium', 'high', 'xhigh', 'max'])
+  const agentEfforts = effortOptions(settings.agentDefaultProvider, settings.agentDefaultModel, agentCatalog)
   const usableAgents = (agentProviders ?? []).filter(
     (provider) => provider.installed && provider.supported,
   )
@@ -645,17 +641,12 @@ export function SettingsView() {
                 })),
               ]}
               onPick={(id) => {
-                const model = agentCatalog?.models.find((item) => item.id === id)
-                const allowed =
-                  model && model.efforts.length > 0
-                    ? model.efforts
-                    : (agentCatalog?.efforts ?? [])
-                const effort =
-                  settings.agentDefaultEffort &&
-                  allowed.length > 0 &&
-                  !allowed.includes(settings.agentDefaultEffort)
-                    ? model?.defaultEffort ?? ''
-                    : settings.agentDefaultEffort
+                const effort = normalizeEffort(
+                  settings.agentDefaultProvider,
+                  id,
+                  agentCatalog,
+                  settings.agentDefaultEffort,
+                )
                 patch({ agentDefaultModel: id, agentDefaultEffort: effort })
               }}
               disabled={!settings.agentDefaultProvider}
