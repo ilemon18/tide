@@ -1,5 +1,7 @@
 # Unreleased
 
+- Collapsing the sidebar now hides the whole navigation card, including the activity rail, and the fixed caption-row toggle restores it. Source Control drops its separate title row so branch controls start at the top of the sidebar.
+- 收起侧栏时一并隐藏整个导航卡片（含活动栏），用标题栏中固定的切换按钮恢复；源代码管理去掉独立标题行，分支控件直接位于侧栏顶部。
 - Turn off the editor's right-edge symbol ruler under Editor → Display; it stays on by default.
 - 可在“编辑器 → 显示”中关闭编辑器右侧的符号刻度，默认开启。
 - Inspect recent terminal errors, jump to source lines and edit the output before asking a read-only agent for help.
