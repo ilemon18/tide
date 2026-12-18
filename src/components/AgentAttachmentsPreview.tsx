@@ -88,7 +88,7 @@ export function AgentAttachmentsPreview({ item, onClose }: {
         <Icon name="close" size={14} />
       </button>
       {error ? (
-        <div role="alert" className="max-w-md rounded-[var(--r-popup)] border border-line-soft bg-panel px-4 py-3 text-center text-xs text-danger shadow-popup">
+        <div role="alert" className="max-w-md rounded-[var(--r-popup)] border border-line-soft bg-popup px-4 py-3 text-center text-xs text-danger shadow-popup">
           {error}
         </div>
       ) : url ? (

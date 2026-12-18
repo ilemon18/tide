@@ -42,7 +42,7 @@ const expected: Partial<
     ui: {
       panelAlt: '#ffffff',
       muted: '#616161',
-      activityBar: '#f8f8f8',
+      activityBar: '#ffffff',
       titleBar: '#f8f8f8',
       tabBar: '#f8f8f8',
       statusBar: '#f8f8f8',
@@ -274,7 +274,7 @@ const expected: Partial<
       panelAlt: '#ffffff',
       muted: '#9d9d9f',
       accent: '#526fff',
-      activityBar: '#fafafa',
+      activityBar: '#ffffff',
       tabBar: '#eaeaeb',
     },
     syntax: { property: '#e45649', heading: '#e45649' },
@@ -351,15 +351,38 @@ describe('theme palettes', () => {
     expect(paletteForId('future-theme', 'dark').id).toBe('dark-modern')
   })
 
-  it('keeps Tide navigation and rail white without changing raised panels or other themes', () => {
-    const tide = palettes.tide
-    expect(tide.ui.bg).toBe('#ffffff')
-    expect(tide.ui.panel).toBe('#fafafa')
-    expect(tide.ui.navigation).toBe('#ffffff')
-    expect(tide.ui.activityBar).toBe('#ffffff')
-    expect(cssVars(tide)['--c-navigation']).toBe('#ffffff')
+  it('uses white navigation, rail and popup surfaces for neutral light themes without flattening panels', () => {
+    const whiteChrome = {
+      tide: '#fafafa',
+      'light-modern': '#f8f8f8',
+      light: '#f3f3f3',
+      'github-light': '#f6f8fa',
+      'one-light': '#eaeaeb',
+      'xcode-light': '#f5f5f7',
+    } as const
+    for (const [id, panel] of Object.entries(whiteChrome)) {
+      const palette = palettes[id as ThemeId]
+      expect(palette.ui.panel, id).toBe(panel)
+      expect(palette.ui.navigation, id).toBe('#ffffff')
+      expect(palette.ui.popup, id).toBe('#ffffff')
+      expect(palette.ui.activityBar, id).toBe('#ffffff')
+      expect(cssVars(palette)['--c-navigation'], id).toBe('#ffffff')
+      expect(cssVars(palette)['--c-popup'], id).toBe('#ffffff')
+    }
+
+    const tintedLight = ['solarized-light', 'catppuccin-latte', 'rose-pine-dawn', 'eyecare'] as const
+    for (const id of tintedLight) {
+      const palette = palettes[id]
+      expect(palette.ui.navigation, id).toBe(palette.ui.panel)
+      expect(palette.ui.popup, id).toBe(palette.ui.panel)
+      expect(palette.ui.activityBar, id).not.toBe('#ffffff')
+    }
+
     for (const [id, palette] of Object.entries(palettes)) {
-      if (id !== 'tide') expect(palette.ui.navigation, id).toBe(palette.ui.panel)
+      if (palette.dark) {
+        expect(palette.ui.navigation, id).toBe(palette.ui.panel)
+        expect(palette.ui.popup, id).toBe(palette.ui.panel)
+      }
     }
   })
 
@@ -367,6 +390,7 @@ describe('theme palettes', () => {
     for (const id of ['tide', 'eyecare'] as const) {
       const p = palettes[id]
       expect(p.ui.navigation).toBe(id === 'tide' ? p.ui.bg : p.ui.panel)
+      expect(p.ui.popup).toBe(id === 'tide' ? '#ffffff' : p.ui.panel)
       expect(p.ui.activityBar).toBe(id === 'tide' ? p.ui.bg : p.ui.panel)
       expect(p.ui.titleBar).toBe(p.ui.panel)
       expect(p.ui.tabBar).toBe(p.ui.panel)

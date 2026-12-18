@@ -65,8 +65,12 @@ keywords:
   top hairline. Their canvas and hairline derive from the active palette (a darker well in dark schemes), so
   all palettes keep their own surface slots without per-theme cards. Diff fills derive from success/danger mixed into the palette background and are
   exposed as Tailwind tokens.
-- `navigation` defaults to `panel` for every palette. Tide maps `navigation` and `activityBar` to `bg` so
-  the navigation card, file sidebar and activity rail share its white canvas while raised panels stay `panel`.
+- `navigation` defaults to `panel`. Neutral light themes (`tide`, `light-modern`, `light`, `github-light`,
+  `one-light`, `xcode-light`) set `navigation` and `activityBar` to white so navigation cards, file sidebars and
+  activity rails share a white canvas while raised panels stay `panel`. Tinted light themes (`solarized-light`,
+  `catppuccin-latte`, `rose-pine-dawn`, `eyecare`) keep their palette surfaces.
+- `popup` defaults to `panel`, so dark and tinted palettes keep their own surface for dropdowns, hover cards,
+  notifications and dialogs. Neutral light themes set `popup` to white; context menus keep the canvas `bg` token.
 - Built-ins follow VS Code theme JSON, third-party themes their official extension, and `tide`/`eyecare`
   remain custom. `dracula-soft` projects the official Soft file from Dracula 2.25.1 (same hues, lower
   contrast). Keep activity/title/tab/status surfaces explicit; palette tests pin projections and slot

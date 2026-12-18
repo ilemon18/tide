@@ -4,8 +4,8 @@ const dialogActionBase =
 /** Shared modal frame without a fill; pair with exactly one background token. */
 export const dialogFrame = 'overflow-hidden rounded-dialog border border-line-soft shadow-dialog'
 
-/** Shared modal surface with the default opaque panel fill. */
-export const dialogSurface = `${dialogFrame} bg-panel`
+/** Shared modal surface with the default opaque popup fill. */
+export const dialogSurface = `${dialogFrame} bg-popup`
 
 export const dialogHeader = 'flex shrink-0 items-center gap-2 border-b border-line px-4 py-3'
 export const dialogTitle = 'min-w-0 flex-1 truncate text-md font-semibold text-fg'

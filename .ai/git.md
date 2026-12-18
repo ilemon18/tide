@@ -91,7 +91,8 @@ edits.
   failure-silent. The header shows the author avatar for committed rows only; GitHub noreply ids resolve
   directly, other emails use Gravatar with an identicon and initial fallback. The card stays open while
   hovered, focused, or selecting text, and its text is selectable for copying. Outside click, Escape, or
-  editor/list scroll dismisses it; internal card scroll does not.
+  editor/list scroll dismisses it; internal card scroll does not. The card uses the shared popup surface: white
+  for neutral light themes and the palette panel for tinted or dark themes.
 - `discardAllChanges` confirms, snapshots, hides changes optimistically, suppresses refresh and suspends
   saves. Rust validates every path, conflict, placeholder and category before mutation; drift rejects the
   snapshot. Tracked files restore from the index; untracked files are checked before unlinking. Stop at first

@@ -122,6 +122,15 @@ it('renders no partial card while cold, then subject, body, stats and only the e
   expect(screen.queryByText('-const value = 0')).toBeNull()
 })
 
+it('uses the shared popup surface so themes control the card background', async () => {
+  const { container } = render(<CommitHoverCard />)
+  await act(async () => useCommitHover.getState().show(target))
+  const classes = (container.firstElementChild as HTMLElement).className.split(/\s+/)
+  expect(classes).toContain('bg-popup')
+  expect(classes).not.toContain('bg-panel')
+  expect(classes).not.toContain('bg-white')
+})
+
 it('hides context and other changed lines from the hunk', async () => {
   gitCommitFileDiff.mockResolvedValueOnce({
     ...diff,

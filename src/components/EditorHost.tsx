@@ -890,7 +890,7 @@ export function EditorHost({ groupId }: { groupId: TabGroupId }) {
           />
         ) : null}
         {restoring && slowRestore ? (
-          <div className="pointer-events-none absolute left-1/2 top-2 flex -translate-x-1/2 items-center gap-1.5 rounded-full border border-line bg-panel px-2.5 py-1 text-2xs text-muted shadow-popup">
+          <div className="pointer-events-none absolute left-1/2 top-2 flex -translate-x-1/2 items-center gap-1.5 rounded-full border border-line bg-popup px-2.5 py-1 text-2xs text-muted shadow-popup">
             <Icon name="refresh" size={11} />
             {activeTab && activeTab.kind !== 'welcome' && activeTab.kind !== 'settings'
               ? t('editor.restoringFile', { name: tabTitle(activeTab) })

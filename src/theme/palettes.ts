@@ -89,6 +89,7 @@ export type Palette = {
     panel: string
     panelAlt: string
     navigation: string
+    popup: string
     border: string
     fg: string
     muted: string
@@ -116,6 +117,7 @@ type UiSpec = {
   panel: string
   panelAlt: string
   navigation?: string
+  popup?: string
   border: string
   fg: string
   muted: string
@@ -154,6 +156,7 @@ function makeTheme(
     ui: {
       ...ui,
       navigation: ui.navigation ?? ui.panel,
+      popup: ui.popup ?? ui.panel,
       hover: ui.hover ?? ui.panelAlt,
       active: ui.active ?? ui.border,
       selection: ui.selection ?? (dark ? '#3b3b6b' : '#cfe0ff'),
@@ -720,6 +723,8 @@ const lightModern = makeTheme(
     bg: '#ffffff',
     panel: '#f8f8f8',
     panelAlt: '#ffffff',
+    navigation: '#ffffff',
+    popup: '#ffffff',
     border: '#e5e5e5',
     fg: '#3b3b3b',
     muted: '#616161',
@@ -731,7 +736,7 @@ const lightModern = makeTheme(
     hover: '#f2f2f2',
     active: '#e8e8e8',
     selection: '#add6ff',
-    activityBar: '#f8f8f8',
+    activityBar: '#ffffff',
     titleBar: '#f8f8f8',
     tabBar: '#f8f8f8',
     statusBar: '#f8f8f8',
@@ -787,6 +792,8 @@ const light = makeTheme(
     bg: '#ffffff',
     panel: '#f3f3f3',
     panelAlt: '#ffffff',
+    navigation: '#ffffff',
+    popup: '#ffffff',
     border: '#e5e5e5',
     fg: '#000000',
     muted: '#616161',
@@ -798,7 +805,7 @@ const light = makeTheme(
     hover: '#e8e8e8',
     active: '#e4e6f1',
     selection: '#add6ff',
-    activityBar: '#f3f3f3',
+    activityBar: '#ffffff',
     titleBar: '#f3f3f3',
     tabBar: '#f3f3f3',
     statusBar: '#f3f3f3',
@@ -861,6 +868,7 @@ const tide = makeTheme(
     panel: '#fafafa',
     panelAlt: '#f3f3f3',
     navigation: '#ffffff',
+    popup: '#ffffff',
     border: '#e5e5e5',
     fg: '#242424',
     muted: '#666666',
@@ -925,6 +933,8 @@ const githubLight = makeTheme(
     bg: '#ffffff',
     panel: '#f6f8fa',
     panelAlt: '#ffffff',
+    navigation: '#ffffff',
+    popup: '#ffffff',
     border: '#d0d7de',
     fg: '#1f2328',
     muted: '#656d76',
@@ -1391,6 +1401,8 @@ const oneLight = makeTheme(
     bg: '#fafafa',
     panel: '#eaeaeb',
     panelAlt: '#ffffff',
+    navigation: '#ffffff',
+    popup: '#ffffff',
     border: '#dbdbdc',
     fg: '#383a42',
     muted: '#9d9d9f',
@@ -1402,7 +1414,7 @@ const oneLight = makeTheme(
     hover: '#e4e4e5',
     active: '#dbdbdc',
     selection: '#e5e5e6',
-    activityBar: '#fafafa',
+    activityBar: '#ffffff',
     titleBar: '#eaeaeb',
     tabBar: '#eaeaeb',
     statusBar: '#eaeaeb',
@@ -1592,6 +1604,8 @@ const xcodeLight = makeTheme(
     bg: '#ffffff',
     panel: '#f5f5f7',
     panelAlt: '#ececee',
+    navigation: '#ffffff',
+    popup: '#ffffff',
     border: '#d8d8dc',
     fg: '#1d1d1f',
     muted: '#6e6e73',
@@ -1603,6 +1617,7 @@ const xcodeLight = makeTheme(
     hover: '#f2f2f4',
     active: '#e8e8ea',
     selection: '#a4cdff',
+    activityBar: '#ffffff',
   },
   {
     keyword: '#9b2393',
@@ -1796,6 +1811,7 @@ export function cssVars(p: Palette): Record<string, string> {
     '--c-panel': p.ui.panel,
     '--c-panel-alt': p.ui.panelAlt,
     '--c-navigation': p.ui.navigation,
+    '--c-popup': p.ui.popup,
     '--c-border': p.ui.border,
     '--c-fg': p.ui.fg,
     '--c-muted': p.ui.muted,

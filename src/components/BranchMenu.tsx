@@ -456,7 +456,7 @@ export function BranchMenu() {
         role="dialog"
         data-shortcut-dialog
         aria-label={t('branch.searchPlaceholder')}
-        className="flex h-[480px] max-h-[calc(100dvh-32px)] w-[560px] max-w-[92vw] flex-col overflow-hidden rounded-dialog border border-line-soft bg-panel shadow-dialog"
+        className="flex h-[480px] max-h-[calc(100dvh-32px)] w-[560px] max-w-[92vw] flex-col overflow-hidden rounded-dialog border border-line-soft bg-popup shadow-dialog"
         onMouseDown={(e) => e.stopPropagation()}
       >
         <div className="flex shrink-0 items-center gap-1.5 border-b border-line px-3 py-2">

@@ -97,7 +97,7 @@ function Shell({
     >
       <div
         ref={shellRef}
-        className="overflow-hidden rounded-dialog border border-line-soft bg-panel shadow-dialog"
+        className="overflow-hidden rounded-dialog border border-line-soft bg-popup shadow-dialog"
         style={{ width }}
         onMouseDown={(e) => e.stopPropagation()}
       >

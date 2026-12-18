@@ -32,7 +32,7 @@ export function Toasts() {
             onClick={() => dismiss(toast.id)}
             onMouseEnter={() => pause(toast.id)}
             onMouseLeave={() => resume(toast.id)}
-            className="pointer-events-auto flex w-[min(380px,100%)] cursor-pointer items-start gap-2 rounded-popup border border-line-soft bg-panel px-3 py-2 text-sm text-fg shadow-popup"
+            className="pointer-events-auto flex w-[min(380px,100%)] cursor-pointer items-start gap-2 rounded-popup border border-line-soft bg-popup px-3 py-2 text-sm text-fg shadow-popup"
           >
             <Icon
               name={icon}

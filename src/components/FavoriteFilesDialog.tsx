@@ -103,7 +103,7 @@ export function FavoriteFilesDialog() {
         role="dialog"
         aria-modal="true"
         aria-label={t('favorites.title')}
-        className="flex max-h-[80vh] w-[640px] max-w-full flex-col overflow-hidden rounded-dialog border border-line-soft bg-panel shadow-dialog"
+        className="flex max-h-[80vh] w-[640px] max-w-full flex-col overflow-hidden rounded-dialog border border-line-soft bg-popup shadow-dialog"
         onMouseDown={event => event.stopPropagation()}
         onKeyDown={onKeyDown}
       >

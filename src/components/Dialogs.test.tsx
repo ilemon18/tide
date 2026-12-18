@@ -38,9 +38,9 @@ beforeEach(() => {
 })
 afterEach(cleanup)
 
-it('paints the shared modal surface with an opaque panel background', () => {
+it('paints the shared modal surface with the opaque theme popup background', () => {
   render(<ConfirmDialog />)
-  expect(screen.getByRole('dialog').className).toContain('bg-panel')
+  expect(screen.getByRole('dialog').className.split(/\s+/)).toContain('bg-popup')
 })
 
 it('confirms on Enter when confirmOnEnter is enabled', () => {

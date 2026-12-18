@@ -94,8 +94,9 @@ contracts, not a test inventory.
 - `scripts/ai-docs.test.mjs` and `check-ai-docs.mjs` protect metadata parsing, routing, fixtures, generated
   tables, links, wrapper shape and budgets.
 - Shared context-menu tests guard the canvas surface token on menus and submenus, trailing shortcut alignment,
-  and shortcut hints kept out of Explorer and Source Control labels. Theme and shell tests pin Tide's white
-  navigation/rail surfaces, its distinct panel slot, and panel-backed navigation defaults elsewhere.
+  and shortcut hints kept out of Explorer and Source Control labels. Theme and shell tests pin white navigation
+  and rail surfaces for Tide and the neutral light themes, distinct raised panels, palette-backed surfaces
+  for tinted light and dark themes, and white popup surfaces in neutral light themes.
 - Editor and tab context actions target the clicked file, including native clipboard paste and the
   save-without-formatting bypass; `terminalClipboard.test.ts` guards the native read path. Complete quit flushes
   windows before `RunEvent::Exit` stops child processes. Their owners keep the editor, tab-bar, project-menu and

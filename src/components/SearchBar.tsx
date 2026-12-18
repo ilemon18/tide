@@ -184,7 +184,7 @@ export function SearchBar({ onClose, focusSeq }: Props) {
 
   return (
     <div
-      className="absolute right-3 top-2 z-[var(--z-popover-inline)] w-[470px] max-w-[calc(100%-24px)] overflow-hidden rounded-popup border border-line-soft bg-panel shadow-popup"
+      className="absolute right-3 top-2 z-[var(--z-popover-inline)] w-[470px] max-w-[calc(100%-24px)] overflow-hidden rounded-popup border border-line-soft bg-popup shadow-popup"
     >
       <div className="flex items-center gap-1 px-1.5 py-1">
         <button
