@@ -776,7 +776,11 @@ export type AgentChatApply = {
   upserts: AgentChatRecord[]
   removeMessageIds: string[]
 }
+export type AgentTaskStage = 'running' | 'waiting' | 'review' | 'completed' | 'failed' | 'stopped' | 'idle'
+export type AgentHistoryFilter = { body?: boolean; task?: 'all' | AgentTaskStage }
 export type AgentChatSummary = {
+  task?: { stage: AgentTaskStage; files: number }
+  hit?: { messageId: string; excerpt: string }
   id: string
   root: string
   title: string
@@ -1126,8 +1130,9 @@ export const api = {
     invoke<AgentChatPage>('agent_chat_apply', { id, patch }),
   agentChatReset: (id: string, header: AgentChatRecord) =>
     invoke<AgentChatPage>('agent_chat_reset', { id, header }),
-  agentChatList: (root: string, offset = 0, limit = 50, query = '') =>
-    invoke<AgentChatListPage>('agent_chat_list', { root, offset, limit, query }),
+  agentChatList: (root: string, offset = 0, limit = 50, query = '',
+    filter?: AgentHistoryFilter & { live?: Record<string, boolean> }) =>
+    invoke<AgentChatListPage>('agent_chat_list', { root, offset, limit, query, filter }),
   agentChatClone: (fromId: string, header: AgentChatRecord) =>
     invoke<AgentChatPage>('agent_chat_clone', { fromId, header }),
   agentChatDelete: (id: string, root: string) => invoke<void>('agent_chat_delete', { id, root }),

@@ -3,6 +3,7 @@ import React from 'react'
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { AgentChat as Chat, AgentMessage as Message, AgentQueuedMessage } from '../store/agent'
+import { projectChoice } from '../lib/agentProjectDefaults'
 import type { AgentDraft } from '../lib/agentCommand'
 import type { AgentChatPage } from '../lib/ipc'
 const { state, initialChat, actions, settings } = vi.hoisted(() => {
@@ -17,6 +18,7 @@ const { state, initialChat, actions, settings } = vi.hoisted(() => {
     pageLoading: {} as Record<string, boolean>, loadingChats: {} as Record<string, boolean>, deletingChats: {} as Record<string, boolean>,
     running: { chat: Date.now() } as Record<string, number>, chatDrafts: {} as Record<string, AgentDraft>,
     queues: {} as Record<string, AgentQueuedMessage[]>, interjecting: {} as Record<string, string>,
+    historyTarget: null as { chatId: string; messageId: string } | null,
     focusRequests: {}, localPicker: null, historyByRoot: {} as Record<string, import('../store/agent').AgentHistory>,
     providers: [{ id: 'codex', installed: true, supported: true }] as Array<{ id: string; name?: string; installed: boolean; supported: boolean }> | null,
   } }
@@ -31,7 +33,9 @@ const { composerBoundary, replyRendering, planGate } = vi.hoisted(() => ({
   planGate: { value: null as unknown },
 }))
 vi.mock('../store/agent', () => ({
-  useAgent: Object.assign((select: (state: unknown) => unknown) => select(state), { getState: () => ({ ...state, ...actions }) }),
+  useAgent: Object.assign((select: (state: unknown) => unknown) => select(state), {
+    getState: () => ({ ...state, ...actions }), setState: (patch: Partial<typeof state>) => Object.assign(state, patch),
+  }),
   chatTabId: (id: string) => `chat:${id}`, findPendingQuestion: () => null, findPendingPlanAction: () => planGate.value,
 }))
 vi.mock('../store/tabs', () => ({ useTabs: (select: (state: unknown) => unknown) => select(tabs) }))
@@ -88,6 +92,7 @@ beforeEach(() => {
   ui.confirmReq = null
   ui.confirm.mockReset().mockResolvedValue(false)
   platform.mac = false
+  state.historyTarget = null
   state.chats.chat = structuredClone(initialChat)
   state.running = { chat: Date.now() }
   state.pages = {}
@@ -118,6 +123,31 @@ it('requests composer focus only for the active pane after a split is restored',
   tabs.activeId = 'chat:chat'
   rerender(<AgentChat chatId="chat" />)
   expect(screen.getByLabelText('composer').getAttribute('data-focus-key')).toBe('chat:0')
+})
+
+it('lets the current project remember its choices only after the turn ends', () => {
+  const { rerender } = render(<AgentChat chatId="chat" />)
+  const toggle = screen.getByRole('button', { name: 'agent.project.label' }) as HTMLButtonElement
+  expect(toggle.disabled).toBe(true)
+  state.chats.chat = { ...initialChat, status: 'idle', model: 'chosen', effort: 'high' }
+  state.running = {}
+  rerender(<AgentChat chatId="chat" />)
+  fireEvent.click(toggle)
+  expect(projectChoice('/repo')).toEqual({ provider: 'codex', model: 'chosen', effort: 'high' })
+  expect(toggle.getAttribute('aria-pressed')).toBe('true')
+  fireEvent.click(toggle)
+  expect(projectChoice('/repo')).toBeNull()
+  expect(state.chats.chat.model).toBe('chosen')
+})
+
+it('centers a search hit once when its pane becomes visible', () => {
+  state.historyTarget = { chatId: 'chat', messageId: 'reply' }
+  const { container, rerender } = render(<AgentChat chatId="chat" visible={false} />)
+  const row = container.querySelector<HTMLElement>('[data-agent-message="reply"]')!
+  row.scrollIntoView = vi.fn()
+  rerender(<AgentChat chatId="chat" visible />)
+  expect(row.scrollIntoView).toHaveBeenCalledWith({ block: 'center', behavior: 'auto' })
+  expect(state.historyTarget).toBeNull()
 })
 
 it('opens the history drawer without opening a dialog or loading history in the chat', () => {

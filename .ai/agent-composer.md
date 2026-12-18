@@ -58,22 +58,18 @@ and queue gates. Rust parses questions and scans skills. Providers: [agent.md](.
   context usage share a 32px circular footprint.
 - The composer starts at 90px and grows to min(480px, half-window); larger saved minima are preserved, smaller
   ones normalize up. Height owners: `settings.ts`/`theme.rs`.
-- The nearest `/`, `$` or `@` wins; slash/mention need a boundary and skills reject a preceding word or `$`.
-  Mentions prefer real metadata, reject obsolete reads and preserve `{rel,isDir}` chips. CodeMirror's IME
-  composition state gates the picker and re-checks the trigger after `compositionend`, so a committed `/`
-  opens commands whichever event arrives last.
+- Nearest `/`, `$` or `@` wins. Slash/mention need a boundary. Skills reject a preceding word or `$`.
+  Mentions prefer real metadata, reject stale reads and keep `{rel,isDir}` chips.
+  Pause pickers during IME and recheck after `compositionend` for either event order.
 - Sends atomically append messages, start running and consume the draft before awaits. Failure restores the
   original only if its replacement is untouched and the run still owns the chat. Edits, queues and reset/close
   invalidate recovery.
 - Reply targets live on the draft, survive tab switches and queueing, and are cleared by send, cancel or Esc.
   The quote strip jumps back to and briefly highlights its source. A target that left the loaded window is
   dropped with a notice before sending; the provider-facing blockquote is rendered by `agent_send`.
-- Attachments arrive from selection, long paste or file. Pasted images are written to Tide's cache and attached
-  as file paths, so image bytes never cross the prompt. A dropped outside-workspace file has text attached
-  inline; a non-image clipboard file stays native.
-- Attachments live outside the workspace under `<app cache>/attachments/<project bucket>/`; the bucket is a
-  stable root hash so projects do not mix. File attachments require existing absolute paths and skip
-  workspace containment.
+- Attach pasted images by path under `<app cache>/attachments/<project bucket>/` (stable root hash).
+  Keep image bytes out of prompts. Inline text from dropped external files. Non-image clipboard files
+  stay native. File attachments require existing absolute paths and may be outside the workspace.
 - Composer image attachments preview on demand through an exact-file grant and the existing image reader;
   bytes stay in a disposable blob URL and never enter the prompt. The dialog fits large images to the
   viewport without upscaling. Read-only message and queue attachment strips expose no preview action.
@@ -92,8 +88,8 @@ and queue gates. Rust parses questions and scans skills. Providers: [agent.md](.
   Persist action/result/target before launch, lock duplicates and restore card/draft on failure.
 - Commands: `/new`, `/resume [chat ID]`, `/fork`, `/compact`, `/status`, `/model [ID|default]`,
   `/permissions`, `/plan`, `/goal`, `/review`, `/test`, `/explain`, `/help`. Local commands never reach the
-  model; prompt commands are wrapped as tags and `/review` runs read-only. `/new` resets in place and keeps
-  provider/model/permissions; `/resume` without an argument opens history.
+  model. Tag prompt commands and run `/review` read-only. `/new` resets in place, keeping permissions and
+  using project defaults when enabled. Bare `/resume` opens history.
 - `/fork` clones history after capability probing. Empty model/effort sends no flag. `/compact` requires
   idle/no queue/no pending card, keeps the transcript and persists a read-only summary before resetting
   session/context/usage; failure preserves the session.

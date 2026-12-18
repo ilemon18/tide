@@ -3,6 +3,7 @@ import { matchesShortcut, useShortcutTip } from '../lib/useShortcut'
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { listen } from '@tauri-apps/api/event'
 import { api } from '../lib/ipc'
+import { AgentProjectDefaults } from './AgentProjectDefaults'
 import { latestChangeMessage } from '../lib/agentTurnChanges'
 import { chatTabId, findPendingPlanAction, findPendingQuestion, useAgent } from '../store/agent'
 import { useTabs } from '../store/tabs'
@@ -70,6 +71,7 @@ export function AgentChat({ chatId, visible = true }: { chatId: string; visible?
   const page = useAgent(s => s.pages[chatId])
   const pageLoading = useAgent(s => s.pageLoading[chatId])
   const loading = useAgent((s) => s.loadingChats[chatId])
+  const historyTarget = useAgent(s => s.historyTarget?.chatId === chatId ? s.historyTarget : null)
   const focusRequest = useAgent(s => s.focusRequests[chatId] ?? 0)
   const localPicker = useAgent(s => s.localPicker?.chatId === chatId ? s.localPicker : null)
   const draftState = useAgent((s) => s.chatDrafts[chatId])
@@ -239,17 +241,17 @@ export function AgentChat({ chatId, visible = true }: { chatId: string; visible?
     pauseFollowing()
     void useAgent.getState().loadPage(chatId, direction)
   }
-  const jumpToMessage = (messageId: string) => {
+  const jumpToMessage = useCallback((messageId: string, behavior: ScrollBehavior = 'smooth') => {
     const el = scrollRef.current
     if (!el) return
     const row = [...el.querySelectorAll<HTMLElement>('[data-agent-message]')]
       .find(item => item.dataset.agentMessage === messageId)
     if (!row) return
-    row.scrollIntoView({ block: 'center', behavior: 'smooth' })
+    row.scrollIntoView?.({ block: 'center', behavior })
     setHighlightId(messageId)
     if (highlightTimer.current !== null) window.clearTimeout(highlightTimer.current)
     highlightTimer.current = window.setTimeout(() => setHighlightId(null), 1200)
-  }
+  }, [])
 
   const running = chat?.status === 'running'
   const replyQuote = draftState?.quote
@@ -350,6 +352,15 @@ export function AgentChat({ chatId, visible = true }: { chatId: string; visible?
       settleEpoch.current += 1
     }
   }, [chatId, visible, chatLoaded, resumeFollowing])
+
+  useLayoutEffect(() => {
+    if (!visible || !historyTarget || !chat?.messages.some(item => item.id === historyTarget.messageId)) return
+    pauseFollowing()
+    setFollowingUi(false)
+    jumpToMessage(historyTarget.messageId, 'auto')
+    captureAnchor()
+    useAgent.setState({ historyTarget: null })
+  }, [visible, historyTarget, chat?.messages, pauseFollowing, jumpToMessage, captureAnchor])
 
   // Completion can change the final reply layout. Settle only a transcript that is still
   // following; a paused reader keeps its anchor and the jump control tracks the gap.
@@ -456,6 +467,7 @@ export function AgentChat({ chatId, visible = true }: { chatId: string; visible?
           {providerLabel}
         </span>
         <div className="ml-auto flex shrink-0 items-center gap-1.5">
+          <AgentProjectDefaults root={chat.root} chatId={chatId} disabled={running || !enabled} hasProvider={!!chat.provider} />
           {historyEnabled ? (
             <button
               type="button"

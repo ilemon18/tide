@@ -152,9 +152,12 @@ contracts, not a test inventory.
   default when disabled, acceptance of stable and legacy path project keys, and rule/conflict guidance on the
   trigger help icon.
 - Git turn-undo tests cover captured worktree changes, pruned snapshots and unsafe paths; fixture writes differ in size to avoid coarse-timestamp stat-cache collisions.
+- Agent project tests guard local field allowlisting, global choice isolation and automatic sends when the
+  project endpoint disappears. Storage and drawer tests cover task transitions, partial undo counts, literal
+  visible-message matching before paging, and opening a hit outside the current transcript window.
 - Agent history tests guard stale in-flight list invalidation, silent refresh after chat deletion,
   cached-transcript fallback when an earlier page is unavailable during fork/hand-off, and confirmed
-  project-wide bulk deletion that rejects running chats and closes only that project's tabs.
+  bulk deletion that preserves open or active chats and refreshes the current project and filters.
 Graph history uses a separate SHA locate query, loads bounded pages in both directions while preserving the
 visible row, and returns to query offset zero from Back to Top without applying oldest-first first-view HEAD
 auto-location. Remote/Tags default to all; ref jumps reveal the

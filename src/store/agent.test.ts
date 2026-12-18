@@ -30,6 +30,7 @@ vi.mock('./workspace', () => ({ activeRoot: () => workspace.roots.find(root => r
 const { requestRepoReconcile } = vi.hoisted(() => ({ requestRepoReconcile: vi.fn() }))
 vi.mock('../lib/repoReconcile', () => ({ requestRepoReconcile }))
 import { findPendingPlanAction, findPendingQuestion, useAgent, type AgentChat } from './agent'
+import { projectChoice, saveProjectChoice } from '../lib/agentProjectDefaults'
 import { agentBridge } from '../lib/agentBridge'
 import { en } from '../i18n/messages/en'
 import { es } from '../i18n/messages/es'
@@ -265,7 +266,7 @@ beforeEach(() => {
   contextTabs.groups = []
   Object.assign(settings, { agentEnabled: true, agentHistoryEnabled: true, agentDefaultProvider: '', agentDefaultModel: '', agentDefaultEffort: '',
     agentDefaultPermissionMode: 'workspace-write' })
-  useAgent.setState({ chatFocusOrder: {}, chats: { 'chat-test': chat() }, pages: {}, pageLoading: {}, loadingChats: {}, deletingChats: {}, deletingAllChats: false, resumingChatId: null, forkingChatId: null, historyByRoot: {}, queues: {}, interjecting: {}, running: {}, chatDrafts: {}, focusRequests: {}, localPicker: null,
+  useAgent.setState({ chatFocusOrder: {}, historyTarget: null, chats: { 'chat-test': chat() }, pages: {}, pageLoading: {}, loadingChats: {}, deletingChats: {}, deletingAllChats: false, resumingChatId: null, forkingChatId: null, historyByRoot: {}, queues: {}, interjecting: {}, running: {}, chatDrafts: {}, focusRequests: {}, localPicker: null,
     catalogs: {}, catalogLoading: {}, chatDefaults: { provider: '', model: '', effort: '' },
     providers: [{ id: 'codex', name: 'Codex', installed: true, supported: true, command: 'codex', version: '1', supportsFork: true }] })
   vi.mocked(api.agentModels).mockResolvedValue({ provider: 'codex', models: [], efforts: ['low', 'medium', 'high'], defaultModel: '' })
@@ -351,6 +352,25 @@ describe('deleting project chat history', () => {
     for (let index = 0; index < 5; index++) await Promise.resolve()
     expect(api.agentChatList).toHaveBeenCalled()
     expect(agentBridge.onChatDeleted).not.toHaveBeenCalled()
+  })
+
+  it('refreshes the same task and message search after deleting other conversations', async () => {
+    const root = '/tmp/project'
+    const filter = { task: 'review', body: true } as const
+    const open = summary('chat-test')
+    contextTabs.tabs = [{ id: 'chat:chat-test', kind: 'chat', root }]
+    useAgent.setState({ historyByRoot: { [root]: {
+      chats: [open, summary('closed')], query: 'keyword', filter, total: 2, nextOffset: null,
+      loading: false, loadingMore: false, loaded: true, error: false,
+    } } })
+    vi.mocked(api.agentChatDeleteAll).mockResolvedValueOnce(['closed'])
+    vi.mocked(api.agentChatList).mockResolvedValueOnce({ chats: [open], total: 1, nextOffset: null })
+    expect(await useAgent.getState().deleteAllChats(root)).toBe(true)
+    await vi.advanceTimersByTimeAsync(0)
+    expect(api.agentChatDeleteAll).toHaveBeenCalledWith(root, ['chat-test'])
+    expect(api.agentChatList).toHaveBeenCalledExactlyOnceWith(root, 0, 50, 'keyword', { ...filter, live: {} })
+    expect(useAgent.getState().historyByRoot[root]).toMatchObject({ filter, query: 'keyword', chats: [open] })
+    expect(closeTabs).not.toHaveBeenCalled()
   })
 
   it('leaves history and tabs untouched when the backend deletes nothing', async () => {
@@ -516,6 +536,51 @@ describe('deleting project chat history', () => {
 })
 
 describe('project chat history', () => {
+  it('keeps message and task filters through paging, with only this project’s live approvals', async () => {
+    const active: AgentChat = { ...chat(), status: 'running', activeRunId: 'r',
+      messages: [{ id: 'a1', role: 'assistant', at: 1, items: [
+        { id: 'p', type: 'permission', text: 'allow?', runId: 'r', permissionState: 'pending' },
+      ] }] }
+    useAgent.setState({ chats: { 'chat-test': active, other: { ...active, root: '/other', id: 'other' } } })
+    vi.mocked(api.agentChatList).mockResolvedValueOnce({ chats: [], nextOffset: 50, total: 51 })
+    const filter = { body: true, task: 'waiting' } as const
+    await useAgent.getState().loadHistory('/tmp/project', { query: ' edit ', filter })
+    expect(api.agentChatList).toHaveBeenCalledWith('/tmp/project', 0, 50, 'edit', { ...filter, live: { 'chat-test': true } })
+    await useAgent.getState().loadHistory('/tmp/project', { append: true })
+    expect(api.agentChatList).toHaveBeenLastCalledWith('/tmp/project', 50, 50, 'edit', { ...filter, live: { 'chat-test': true } })
+    await useAgent.getState().loadHistory('/tmp/project', { query: '' })
+    expect(api.agentChatList).toHaveBeenLastCalledWith('/tmp/project', 0, 50, '')
+    useAgent.setState({ chats: { 'chat-test': chat() } })
+  })
+
+  it('keeps a matching message when a title changes and prevents idle prefetch from replacing search', async () => {
+    ui.openHistory()
+    vi.mocked(api.agentChatList).mockResolvedValueOnce({
+      chats: [{ id: 'chat-test', root: '/tmp/project', title: 'Title', provider: 'codex', model: '',
+        updatedAt: 1, messageCount: 1, hit: { messageId: 'a1', excerpt: 'inside' } }],
+      nextOffset: null, total: 1,
+    })
+    await useAgent.getState().loadHistory('/tmp/project', { query: 'inside', filter: { body: true } })
+    await useAgent.getState().renameChat('chat-test', '/tmp/project', 'New title')
+    await useAgent.getState().prefetchHistory('/tmp/project')
+    expect(api.agentChatList).toHaveBeenCalledOnce()
+    expect(useAgent.getState().historyByRoot['/tmp/project'].chats[0]).toMatchObject({
+      title: 'New title', hit: { messageId: 'a1', excerpt: 'inside' },
+    })
+  })
+
+  it('loads the window containing an older message hit before opening the chat', async () => {
+    const older = { id: 'older', role: 'user' as const, at: 1, text: 'found me' }
+    vi.mocked(api.agentChatPage)
+      .mockResolvedValueOnce({ ...page(), messages: [{ ...older, id: 'previous' }] })
+      .mockResolvedValueOnce({ ...page(), messages: [older], hasEarlier: true, hasLater: true, total: 90 })
+    expect(await useAgent.getState().resumeChat('chat-test', '/tmp/project', 'older')).toBe(true)
+    expect(api.agentChatPage).toHaveBeenCalledWith('chat-test', { beforeId: 'older', limit: 1 })
+    expect(api.agentChatPage).toHaveBeenCalledWith('chat-test', { afterId: 'previous', limit: 80 })
+    expect(useAgent.getState().historyTarget).toEqual({ chatId: 'chat-test', messageId: 'older' })
+    expect(useAgent.getState().chats['chat-test'].messages[0].text).toBe('found me')
+  })
+
   it('waits for an accepted closing-tab write before reading summaries', async () => {
     let finish!: (result: ReturnType<typeof page>) => void
     vi.mocked(api.agentChatApply).mockImplementationOnce(() => new Promise(resolve => { finish = resolve }))
@@ -886,6 +951,67 @@ afterEach(async () => {
   await vi.runAllTimersAsync()
   vi.useRealTimers()
   for (let turn = 0; turn < 8; turn++) await new Promise(resolve => setTimeout(resolve, 0))
+})
+
+describe('project Agent choices', () => {
+  const root = '/tmp/project'
+  beforeEach(() => {
+    const data = new Map<string, string>()
+    vi.stubGlobal('localStorage', {
+      getItem: (key: string) => data.get(key) ?? null,
+      setItem: (key: string, value: string) => data.set(key, value),
+      removeItem: (key: string) => data.delete(key),
+    })
+    Object.assign(settings, { agentDefaultProvider: 'codex', agentDefaultModel: 'global', agentDefaultEffort: 'low' })
+    saveProjectChoice(root, chat())
+  })
+  afterEach(() => vi.unstubAllGlobals())
+
+  it('scopes subsequent choices to this project and leaves existing chats and global permissions alone', () => {
+    useAgent.getState().setChatOptions('chat-test', { model: 'local', effort: 'high' })
+    expect(patchSettings).not.toHaveBeenCalled()
+    const id = useAgent.getState().newChat(root)!
+    const other = useAgent.getState().newChat('/tmp/other')!
+    expect(useAgent.getState().chats[id]).toMatchObject({ model: 'local', effort: 'high', permissionMode: 'workspace-write' })
+    expect(useAgent.getState().chats[other]).toMatchObject({ model: 'global', effort: 'low' })
+    saveProjectChoice(root, null)
+    const reset = useAgent.getState().newChat(root)!
+    expect(useAgent.getState().chats[reset].model).toBe('global')
+    expect(useAgent.getState().chats[id].model).toBe('local')
+  })
+
+  it('clears the previous endpoint in both the project selection and persisted transcript', async () => {
+    const current = { ...chat(), customProviderId: 'old-endpoint' }
+    saveProjectChoice(root, current)
+    useAgent.setState({ chats: { 'chat-test': current } })
+    useAgent.getState().setChatCustomProvider('chat-test', null)
+    expect(projectChoice(root)?.customProviderId).toBeUndefined()
+    expect(patchSettings).not.toHaveBeenCalled()
+    await vi.advanceTimersByTimeAsync(700)
+    expect(api.agentChatApply).toHaveBeenCalledWith('chat-test', expect.objectContaining({
+      header: expect.objectContaining({ customProviderId: null }),
+    }))
+    await useAgent.getState().resetChat('chat-test')
+    expect(api.agentChatReset).toHaveBeenCalledWith('chat-test', expect.objectContaining({ customProviderId: null }))
+  })
+
+  it('never writes to global settings if the local write fails', () => {
+    localStorage.setItem = () => { throw new Error('full') }
+    useAgent.getState().setChatOptions('chat-test', { model: 'new-model' })
+    expect(useAgent.getState().chats['chat-test'].model).toBe('new-model')
+    expect(projectChoice(root)?.model).toBe('')
+    expect(patchSettings).not.toHaveBeenCalled()
+  })
+
+  it('does not automatically send a Git snapshot to a fallback provider', async () => {
+    saveProjectChoice(root, { ...chat(), customProviderId: 'removed' })
+    const staged = { patch: '+private', fingerprint: 'tree', subjects: [], truncated: false }
+    expect(await useAgent.getState().startGitTask(root, { kind: 'review', staged })).toBeNull()
+    expect(api.agentSend).not.toHaveBeenCalled()
+    expect(projectChoice(root)?.customProviderId).toBe('removed')
+    const manual = useAgent.getState().newChat(root)!
+    expect(useAgent.getState().chats[manual].model).toBe('global')
+  })
 })
 
 describe('remembered Agent choices', () => {

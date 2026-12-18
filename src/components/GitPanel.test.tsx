@@ -278,7 +278,7 @@ it('disables the commit identity entry in the more-actions menu while Git is bus
   git.busy = 'commit'
   const { container } = render(<GitPanel />)
   fireEvent.click(container.querySelector('[data-tip="git.moreActions"]') as HTMLElement)
-  const identity = await screen.findByRole('button', { name: /^git\.commitIdentity/ })
+  const identity = await screen.findByRole<HTMLButtonElement>('button', { name: /^git\.commitIdentity/ })
   expect(identity.disabled).toBe(true)
   expect(button('git.viewRemote').disabled).toBe(false)
   expect(button('git.settings.title').disabled).toBe(false)

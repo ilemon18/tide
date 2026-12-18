@@ -14,6 +14,8 @@ scope:
   - src/lib/agentLinks*.ts
   - src/components/ChatPaneHost*.tsx
   - src/components/AgentChat*.tsx
+  - src/components/AgentProjectDefaults*.tsx
+  - src/lib/agentProjectDefaults*.ts
   - src/components/AgentMessage*.tsx
   - src/components/AgentMarkdown*.tsx
   - src/components/AgentStreamText*.tsx
@@ -61,6 +63,14 @@ keywords:
 CLIs own auth, models and tools; Rust owns processes; the agent store owns queues and UI. New chats refresh
 the catalog; failed probes keep the saved model. Input: [agent-composer.md](./agent-composer.md); history:
 [agent-storage.md](./agent-storage.md).
+
+## Project defaults
+
+- Opt in per root in the chat header. Local storage holds only CLI, optional saved provider ID, model and
+  effort. Later changes stay local to that root. A failed write leaves global defaults untouched.
+  New chats and `/new` use the project selection. Disabling leaves existing chats and permission modes intact.
+- An unavailable CLI or endpoint prompts reselection. Automatic Git and terminal requests must stop before
+  sending context to a fallback provider. Plan continuation keeps the original chat configuration.
 
 ## Custom providers
 

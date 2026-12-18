@@ -4,6 +4,9 @@
 //! can be read or patched without dropping messages that are outside the webview's working set.
 //! Unknown header and message fields survive every read/write round trip.
 
+mod history;
+pub use history::{HistoryFilter, HistoryHit, TaskInfo};
+
 use parking_lot::Mutex;
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -94,6 +97,10 @@ pub struct AgentChatSummary {
     pub updated_at: f64,
     pub message_count: usize,
     pub pinned: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub task: Option<TaskInfo>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub hit: Option<HistoryHit>,
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -167,7 +174,7 @@ fn read_summary_unlocked(path: &Path) -> AppResult<Option<AgentChatSummary>> {
     let Some(id) = path.file_stem().and_then(|id| id.to_str()).filter(|id| valid_id(id)) else { return Ok(None); };
     Ok(Some(AgentChatSummary { id: id.into(), root: record.root, title: record.title,
         provider: record.provider, model: record.model, updated_at: record.updated_at,
-        message_count: record.messages, pinned: record.pinned }))
+        message_count: record.messages, pinned: record.pinned, task: None, hit: None }))
 }
 
 #[derive(Clone, Debug, Default)]
@@ -211,9 +218,7 @@ fn message_id(message: &Value) -> Option<&str> {
 
 fn parse_document(bytes: &[u8]) -> Option<ChatDocument> {
     let mut root: AgentChatRecord = serde_json::from_slice(bytes).ok()?;
-    let messages = root
-        .remove("messages")
-        .and_then(|value| value.as_array().cloned())?;
+    let Value::Array(messages) = root.remove("messages")? else { return None };
     Some(ChatDocument {
         header: root,
         messages,
@@ -579,30 +584,27 @@ fn update_project_chat_meta(path: &Path, root: &str, patch: AgentChatMetaPatch) 
     write_document(path, &document)
 }
 
-pub fn list_chats(app: &AppHandle, root: &str, offset: usize, limit: usize, query: &str) -> AppResult<AgentChatListPage> {
+pub fn list_chats(app: &AppHandle, root: &str, offset: usize, limit: usize, query: &str, filter: HistoryFilter) -> AppResult<AgentChatListPage> {
     let dir = agent_dir(app)?.join("chats");
     std::fs::create_dir_all(&dir)?;
-    list_chats_in_dir(&dir, root, offset, limit, query)
+    filtered_chats(&dir, root, offset, limit, query, &filter)
 }
 
+#[cfg(test)]
 fn list_chats_in_dir(dir: &Path, root: &str, offset: usize, limit: usize, query: &str) -> AppResult<AgentChatListPage> {
-    let query = query.trim().to_lowercase();
+    filtered_chats(dir, root, offset, limit, query, &HistoryFilter::default())
+}
+
+fn filtered_chats(dir: &Path, root: &str, offset: usize, limit: usize, query: &str, filter: &HistoryFilter) -> AppResult<AgentChatListPage> {
+    let search = history::Search::new(query, filter)?;
     let mut out = Vec::new();
     for entry in std::fs::read_dir(dir)? {
-        let path = entry?.path();
-        if path.extension().and_then(|ext| ext.to_str()) != Some("json") {
+        let entry = entry?;
+        let path = entry.path();
+        if path.extension().and_then(|ext| ext.to_str()) != Some("json") || !entry.file_type()?.is_file() {
             continue;
         }
-        let Some(summary) = read_summary(&path)? else {
-            continue;
-        };
-        if summary.root != root {
-            continue;
-        }
-        if !query.is_empty() && !summary.title.to_lowercase().contains(&query) {
-            continue;
-        }
-        out.push(summary);
+        if let Some(summary) = search.read(&path, root)? { out.push(summary); }
     }
     out.sort_by(|a, b| {
         b.pinned
@@ -720,7 +722,7 @@ mod tests {
             let summaries: Vec<AgentChatSummary> = (0..total).map(|index| AgentChatSummary {
                 id: format!("chat-{index}"), root: "/tmp/project".into(), title: String::new(),
                 provider: "codex".into(), model: String::new(), updated_at: index as f64,
-                message_count: 0, pinned: false,
+                message_count: 0, pinned: false, task: None, hit: None,
             }).collect();
             for offset in [0, 15, 30] {
                 let page = chat_list_page(summaries.clone(), offset, 15);
@@ -749,6 +751,7 @@ mod tests {
         let mut other = document();
         other.header.insert("root".into(), json!("/other/project"));
         other.header.insert("title".into(), json!("Needle"));
+        other.messages = vec![message("other", "user", "body-only keyword")];
         write_document(&dir.join("other.json"), &other).expect("other project");
         std::fs::write(dir.join("corrupt.json"), b"invalid json").expect("corrupt seed");
 
@@ -768,6 +771,16 @@ mod tests {
         assert_eq!(id.total, 0);
         assert!(id.chats.is_empty());
         assert_eq!(list_chats_in_dir(&dir, "/tmp/project", 0, 15, "body-only").expect("body excluded").total, 0);
+        let filter: HistoryFilter = serde_json::from_value(json!({
+            "body": true, "task": "idle", "live": { "chat-30": true }
+        })).expect("filter");
+        let hits = filtered_chats(&dir, "/tmp/project", 15, 15, "BODY-only", &filter).expect("hits");
+        assert_eq!(hits.total, 30);
+        assert_eq!(hits.chats[0].id, "chat-14");
+        assert_eq!(hits.chats[0].hit.as_ref().unwrap().message_id, "m1");
+        assert_eq!(hits.chats[0].task.as_ref().unwrap().stage, "idle");
+        assert_eq!(hits.next_offset, None);
+        assert_eq!(filtered_chats(&dir, "/tmp/project", 0, 15, "needle", &filter).unwrap().total, 0);
         assert_eq!(list_chats_in_dir(&dir, "/tmp/project", 0, 15, "codex").expect("provider excluded").total, 0);
         assert_eq!(list_chats_in_dir(&dir, "/tmp/project", 0, 15, "   ").expect("empty search").total, 31);
 

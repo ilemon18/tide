@@ -461,3 +461,24 @@ it('closes the drawer from its close button and Escape, and restores the opener 
   expect(document.activeElement).toBe(opener)
   opener.remove()
 })
+
+it('combines a task filter with debounced message search and opens the matching message', async () => {
+  const view = render(<AgentHistoryPage />)
+  fireEvent.click(screen.getByRole('button', { name: 'agent.tasks.filter' }))
+  fireEvent.click(menuItem('agent.tasks.review'))
+  expect(actions.loadHistory).toHaveBeenLastCalledWith('/repo', { query: '', filter: { task: 'review' } })
+  fireEvent.click(screen.getByRole('button', { name: 'agent.history.body' }))
+  const field = screen.getByRole('searchbox', { name: 'agent.history.bodyPlaceholder' })
+  fireEvent.change(field, { target: { value: '  keyword ' } })
+  await act(async () => { await vi.advanceTimersByTimeAsync(250) })
+  const filter = { body: true, task: 'review' } as const
+  expect(actions.loadHistory).toHaveBeenLastCalledWith('/repo', { query: 'keyword', filter })
+  state.historyByRoot['/repo'] = history({ filter, query: 'keyword', chats: [{
+    ...summary(), hit: { messageId: 'older', excerpt: 'found keyword here' }, task: { stage: 'review', files: 2 },
+  }] })
+  view.rerender(<AgentHistoryPage />)
+  expect(screen.getByText('found keyword here')).toBeTruthy()
+  expect(screen.getByText('agent.tasks.files 2')).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: 'agent.history.open Saved conversation' }))
+  expect(actions.resumeChat).toHaveBeenCalledWith('saved', '/repo', 'older')
+})

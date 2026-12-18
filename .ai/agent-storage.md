@@ -5,6 +5,7 @@ scope:
   - src/lib/agentSession.ts
   - src/components/AgentHistoryPage*.tsx
   - src-tauri/src/agent/store.rs
+  - src-tauri/src/agent/store/history.rs
   - src-tauri/src/commands/agent.rs
 keywords:
   - history
@@ -31,13 +32,16 @@ primary-window tabs. Keep transcript v:1 compatible. Shared agent flow: [agent.m
   chat idle and on history-button intent, keeps a bounded per-root cache across drawer closes, and revalidates
   in place while cached rows stay visible. Disabling `agentHistoryEnabled` drops it; history can be disabled
   independently of Agent.
-- Rust authorizes the root and streams summaries without bodies. Title search is trimmed, case-insensitive and
-  literal; IDs are not searchable. Results sort pinned first, then updated time and ID, and page by filtered
-  total and next offset. The drawer-filling initial window and append limit are owned by `src/store/agent.ts`;
-  search resets to offset zero, IME debounce stays in the page, bodies load on selection, and the compact rows
-  append through `Load more` instead of replacing what is already visible.
-- Large loaded history lists use the shared fixed-row window around the viewport (small lists stay fully
-  mounted); `Load more` sits outside the virtual spacer.
+- Rust authorizes the root. Default title search streams summaries and skips message values. Explicit message
+  search scans user prompts and reply text for the latest match per chat, excluding tool output, thinking and
+  attachments. Both modes trim and match literally without case, before pinned/time/ID ordering and paging.
+  Only an explicit task filter or a nonempty message search loads same-root documents, one per lock. Return a
+  bounded excerpt and message ID for hits. No separate index or transcript format change.
+- Task status combines current-window runs and approvals with stored questions, plans and the latest reply.
+  An orphaned run is stopped. Review counts files left after undo on that reply, without checking Git again.
+- Search resets to offset zero. Keep filters through paging and ignore superseded reads. The drawer owns
+  IME debounce and compact/detail row heights, the agent store owns page limits. Virtualize large lists at
+  the current row pitch and keep `Load more` outside the spacer.
 - Rename and pin patch only the transcript header under the document lock, preserve messages/unknown fields and
   leave `updatedAt` untouched. A closed chat uses that metadata IPC (rejected while a turn is registered);
   an open chat updates memory, its tab name and the normal save queue so a running transcript cannot
@@ -50,12 +54,13 @@ primary-window tabs. Keep transcript v:1 compatible. Shared agent flow: [agent.m
   short-lived transcript cache that restore promotes instead of reading again. `isBlankChat` rejects
   transcripts, pages, sessions, summaries, usage, drafts, queues or conflicts; recheck after loading and
   preserve pane/pinning. A restored transcript opens at its newest loaded message and stays pinned through
-  late layout until the first reading gesture.
+  late layout until the first reading gesture. Message hits pause following and center the target.
+  Load a bounded cursor window for older hits only when the chat is idle.
 - Single-chat deletion confirms and rejects running chats; Rust validates project ownership under the document
   lock. The drawer removes optimistically while writes drain and reads invalidate; `nextOffset` shifts with the
   removal, and failure restores only that row. A header action deletes other readable chats for the project while
   keeping every open chat tab plus chats running or holding a local operation lock; Rust also protects every
-  registered turn. Only returned deleted IDs lose local state, no open tab closes, and success keeps the keyword
+  registered turn. Only returned deleted IDs lose local state, no open tab closes, and success keeps the filters
   while reloading the current history window. Failure reloads that window to reconcile any partial deletion.
 - Initial and loaded windows, eviction and persistence limits are owned by `memoryBudget`/agent store. Persist
   before eviction/navigation, retain cursors/anchor, scan pending cards across history and flush tab state on
