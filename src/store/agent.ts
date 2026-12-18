@@ -424,7 +424,7 @@ type AgentStore = {
   deleteChat: (id: string, root: string) => Promise<boolean>
   /** True while the drawer's bulk delete is in flight. */
   deletingAllChats: boolean
-  /** Delete every saved chat for one project; running chats block the whole batch. */
+  /** Delete closed, idle chats for one project while keeping open and active chats. */
   deleteAllChats: (root: string) => Promise<boolean>
   renameChat: (id: string, root: string, title: string) => Promise<boolean>
   setChatPinned: (id: string, root: string, pinned: boolean) => Promise<boolean>
@@ -499,6 +499,15 @@ let historyTicket = 0
 function invalidateHistoryReads() {
   historyTicket++
   historyReads.clear()
+}
+/** The project and chats protected by an in-flight bulk delete in this window. */
+let bulkDeleteGuard: { root: string; protectedIds: Set<string> } | null = null
+function bulkDeleteInProgress(root: string) {
+  return bulkDeleteGuard?.root === root
+}
+function bulkDeleteBlocks(id: string, root?: string) {
+  const guard = bulkDeleteGuard
+  return !!guard && (!root || guard.root === root) && !guard.protectedIds.has(id)
 }
 /** Retain failed closing-tab writes for explicit flush/reopen retries. */
 const unsavedClosedChats = new Map<string, AgentChat>()
@@ -1100,13 +1109,13 @@ export const useAgent = create<AgentStore>((set, get) => {
     targetProvider?: string,
   ): Promise<string | null> => {
     const source = get().chats[sourceId]
-    if (!source || get().deletingChats[sourceId]) return null
+    if (!source || get().deletingChats[sourceId] || bulkDeleteInProgress(source.root)) return null
     if (targetProvider) {
       const target = get().providers?.find(provider => provider.id === targetProvider)
       if (!target?.installed || !target.supported) return null
     }
     const messages = await messagesThrough(source, messageId, get().pages[sourceId]?.hasEarlier ?? false)
-    if (!messages?.length) return null
+    if (!messages?.length || bulkDeleteInProgress(source.root)) return null
     const provider = targetProvider ?? source.provider
     const settings = useSettings.getState()
     const sameProvider = provider === source.provider
@@ -1333,7 +1342,7 @@ export const useAgent = create<AgentStore>((set, get) => {
         ![...planActionLocks].some(key => key.startsWith(`${id}:`)) && state.localPicker?.chatId !== id
     },
     resumeChat: async (id, root) => {
-      if (get().resumingChatId || get().forkingChatId || get().deletingChats[id]) return false
+      if (get().resumingChatId || get().forkingChatId || get().deletingChats[id] || bulkDeleteBlocks(id, root)) return false
       const workspace = useWorkspace.getState()
       const owner = workspace.roots.find(node => node.id === root)
       if (!owner) return false
@@ -1356,7 +1365,7 @@ export const useAgent = create<AgentStore>((set, get) => {
         }
         const chat = get().chats[id]
         const currentRoot = useWorkspace.getState().roots.find(node => node.id === root)
-        if (!chat || chat.root !== root || get().deletingChats[id] || currentRoot?.lifetime !== owner.lifetime ||
+        if (!chat || chat.root !== root || get().deletingChats[id] || bulkDeleteBlocks(id, root) || currentRoot?.lifetime !== owner.lifetime ||
           (originHistoryOpen && (!useUi.getState().historyOpen || useUi.getState().historyEpoch !== originHistoryEpoch || activeRoot()?.id !== root))) return false
         const tabs = useTabs.getState()
         if (tabs.tabs.some(tab => tab.id === chatTabId(id))) {
@@ -1378,7 +1387,7 @@ export const useAgent = create<AgentStore>((set, get) => {
       }
     },
     forkChat: async (id, root) => {
-      if (!root || get().resumingChatId || get().forkingChatId || get().deletingChats[id] ||
+      if (!root || get().resumingChatId || get().forkingChatId || get().deletingChats[id] || bulkDeleteInProgress(root) ||
         get().running[id] !== undefined || get().chats[id]?.status === 'running' || get().interjecting[id] ||
         resetLocks.has(id) || [...planActionLocks].some(key => key.startsWith(`${id}:`))) return false
       const workspace = useWorkspace.getState()
@@ -1404,7 +1413,7 @@ export const useAgent = create<AgentStore>((set, get) => {
           return false
         }
         if (page?.hasPendingQuestion || page?.hasUnhandledPlanAction) throw new Error(t('agent.local.busy'))
-        if (get().deletingChats[id] || get().running[id] !== undefined ||
+        if (get().deletingChats[id] || bulkDeleteInProgress(root) || get().running[id] !== undefined ||
           useWorkspace.getState().roots.find(node => node.id === root)?.lifetime !== owner.lifetime) return false
         if (!get().providers) await get().loadProviders()
         const provider = get().providers?.find(item => item.id === source.provider)
@@ -1439,7 +1448,7 @@ export const useAgent = create<AgentStore>((set, get) => {
     deletingChats: {},
     deletingAllChats: false,
     deleteChat: async (id, root) => {
-      if (get().deletingChats[id]) return false
+      if (get().deletingChats[id] || get().deletingAllChats) return false
       const chat = get().chats[id] ?? unsavedClosedChats.get(id)
       if (chat && chat.root !== root) return false
       if (chat?.status === 'running' || get().running[id] !== undefined || get().interjecting[id] || resetLocks.has(id) ||
@@ -1531,9 +1540,11 @@ export const useAgent = create<AgentStore>((set, get) => {
       }
     },
     deleteAllChats: async (root) => {
-      if (get().deletingAllChats) return false
-      const history = get().historyByRoot[root]
-      const loaded = Object.values(get().chats).filter(chat => chat.root === root)
+      const state = get()
+      if (state.deletingAllChats || state.resumingChatId || state.forkingChatId ||
+        Object.keys(state.deletingChats).length > 0) return false
+      const history = state.historyByRoot[root]
+      const loaded = Object.values(state.chats).filter(chat => chat.root === root)
       const closed = [...unsavedClosedChats].filter(([, chat]) => chat.root === root)
       const tabIds = useTabs.getState().tabs
         .filter(tab => tab.kind === 'chat' && tab.root === root)
@@ -1547,41 +1558,36 @@ export const useAgent = create<AgentStore>((set, get) => {
       for (const [id, item] of prefetchedChats) {
         if (item.chat.root === root) ids.add(id)
       }
-      const blocked = [...ids].some(id => {
-        const chat = get().chats[id]
-        return !!get().deletingChats[id] || chat?.status === 'running' || get().running[id] !== undefined || get().interjecting[id] ||
-          resetLocks.has(id) || [...planActionLocks].some(key => key.startsWith(`${id}:`))
-      })
-      if (blocked) {
-        useUi.getState().toast(t('agent.history.deleteRunning'), 'error')
-        return false
-      }
-
-      // Clear the drawer immediately; accepted transcript writes still settle before the IPC delete.
-      if (history) invalidateHistoryReads()
+      const protectedIds = new Set<string>(tabIds)
       for (const id of ids) {
+        const chat = state.chats[id]
+        if (chat?.status === 'running' || state.running[id] !== undefined || state.interjecting[id] ||
+          resetLocks.has(id) || [...planActionLocks].some(key => key.startsWith(`${id}:`))) protectedIds.add(id)
+      }
+      for (const id of Object.keys(state.running)) protectedIds.add(id)
+      for (const id of Object.keys(state.interjecting)) protectedIds.add(id)
+      for (const id of resetLocks.keys()) protectedIds.add(id)
+      const candidates = [...ids].filter(id => !protectedIds.has(id))
+      const guard = { root, protectedIds }
+      bulkDeleteGuard = guard
+
+      // Wait only for writes belonging to chats the backend may remove. Open and active records stay
+      // intact in memory while the backend applies the same protection set to unloaded files.
+      invalidateHistoryReads()
+      for (const id of candidates) {
         prefetchedChats.delete(id)
         preloadingChats.delete(id)
       }
-      const deletingChats = { ...get().deletingChats }
-      const loadingChats = { ...get().loadingChats }
-      const pageLoading = { ...get().pageLoading }
-      for (const id of ids) {
+      const deletingChats = { ...state.deletingChats }
+      const loadingChats = { ...state.loadingChats }
+      const pageLoading = { ...state.pageLoading }
+      for (const id of candidates) {
         deletingChats[id] = true
         loadingChats[id] = false
         pageLoading[id] = false
       }
-      set({
-        deletingAllChats: true,
-        deletingChats,
-        loadingChats,
-        pageLoading,
-        ...(history ? { historyByRoot: withHistoryEntry(get().historyByRoot, root, {
-          chats: [], query: history.query, total: 0, nextOffset: null, loaded: true,
-          loading: false, loadingMore: false, error: false,
-        }) } : {}),
-      })
-      for (const id of ids) {
+      set({ deletingAllChats: true, deletingChats, loadingChats, pageLoading })
+      for (const id of candidates) {
         const epoch = chatEpochs.get(id)
         if (epoch) epoch.deleted = true
         chatEpochs.delete(id)
@@ -1589,54 +1595,55 @@ export const useAgent = create<AgentStore>((set, get) => {
         if (timer) clearTimeout(timer)
         timers.delete(id)
       }
-      let reloadAfterFailure = false
       try {
         await Promise.allSettled([
-          ...[...ids].map(id => writeQueues.get(id)),
-          ...[...ids].map(id => evictions.get(id)),
+          ...candidates.map(id => writeQueues.get(id)),
+          ...candidates.map(id => evictions.get(id)),
         ])
-        await api.agentChatDeleteAll(root)
-        for (const id of ids) {
+        const deletedIds = new Set(await api.agentChatDeleteAll(root, [...protectedIds]))
+        // A tab opened defensively during the request is still kept even if the backend removed it.
+        for (const id of protectedIds) deletedIds.delete(id)
+        for (const tab of useTabs.getState().tabs) {
+          if (tab.kind === 'chat' && tab.root === root) deletedIds.delete(tab.id.slice('chat:'.length))
+        }
+        for (const id of deletedIds) {
+          prefetchedChats.delete(id)
+          preloadingChats.delete(id)
           dirty.delete(id)
           unsavedClosedChats.delete(id)
           get().forgetChat(id)
         }
-        if (tabIds.length > 0) {
-          await useTabs.getState().closeTabs(tabIds.map(chatTabId), { force: true })
+        if (deletedIds.size > 0) {
+          const latest = get().historyByRoot[root]
+          invalidateHistoryReads()
+          if (latest) {
+            void get().loadHistory(root, {
+              query: latest.query, silent: true,
+              limit: Math.max(AGENT_HISTORY_PAGE_SIZE, latest.chats.length),
+            })
+          }
         }
-        agentBridge.onChatDeleted()
-        const latest = get().historyByRoot[root]
-        set({ historyByRoot: withHistoryEntry(get().historyByRoot, root, {
-          chats: [], query: latest?.query ?? history?.query ?? '', total: 0, nextOffset: null,
-          loaded: true, loading: false, loadingMore: false, error: false,
-        }) })
         return true
       } catch (error) {
-        useUi.getState().toast(errorCode(error) === 'agent.busy' ? t('agent.history.deleteRunning') : errorText(error), 'error')
+        useUi.getState().toast(errorText(error), 'error')
         const current = get().historyByRoot[root]
-        if (history && current) {
-          set({ historyByRoot: withHistoryEntry(get().historyByRoot, root, history) })
-          reloadAfterFailure = true
+        if (current) {
+          invalidateHistoryReads()
+          void get().loadHistory(root, {
+            query: current.query, silent: true,
+            limit: Math.max(AGENT_HISTORY_PAGE_SIZE, current.chats.length),
+          })
         }
         return false
       } finally {
         const remaining = { ...get().deletingChats }
-        for (const id of ids) delete remaining[id]
+        for (const id of candidates) delete remaining[id]
+        if (bulkDeleteGuard === guard) bulkDeleteGuard = null
         set({ deletingChats: remaining, deletingAllChats: false })
-        if (reloadAfterFailure) {
-          const current = get().historyByRoot[root]
-          if (current) {
-            invalidateHistoryReads()
-            void get().loadHistory(root, {
-              query: current.query, silent: true,
-              limit: Math.max(AGENT_HISTORY_PAGE_SIZE, history?.chats.length ?? 0),
-            })
-          }
-        }
       }
     },
     renameChat: async (id, root, title) => {
-      if (!root || get().deletingChats[id]) return false
+      if (!root || get().deletingChats[id] || bulkDeleteBlocks(id, root)) return false
       const clean = Array.from(title.trim()).slice(0, AGENT_CHAT_TITLE_MAX).join('')
       if (!clean) return false
       const chat = get().chats[id]
@@ -1685,7 +1692,7 @@ export const useAgent = create<AgentStore>((set, get) => {
       return true
     },
     setChatPinned: async (id, root, pinned) => {
-      if (!root || get().deletingChats[id]) return false
+      if (!root || get().deletingChats[id] || bulkDeleteBlocks(id, root)) return false
       const chat = get().chats[id]
       if (chat && chat.root !== root) return false
       const history = get().historyByRoot[root]
@@ -2002,7 +2009,7 @@ export const useAgent = create<AgentStore>((set, get) => {
     },
 
     loadChat: async (id, expectedRoot) => {
-      if (get().deletingChats[id]) return
+      if (get().deletingChats[id] || bulkDeleteBlocks(id, expectedRoot)) return
       const unsaved = unsavedClosedChats.get(id)
       if (unsaved) {
         if (expectedRoot && unsaved.root !== expectedRoot) return
@@ -2031,6 +2038,10 @@ export const useAgent = create<AgentStore>((set, get) => {
       try {
         const page = expectedRoot ? await api.agentChatOpen(id, 80, expectedRoot) : await api.agentChatOpen(id, 80)
         if (chatEpochs.get(id) !== epoch) return
+        if (bulkDeleteBlocks(id, expectedRoot)) {
+          set({ loadingChats: { ...get().loadingChats, [id]: false } })
+          return
+        }
         const chat = page ? normalizeChat({ ...page.header, messages: page.messages }, true) : null
         if (chat && chat.id === id && (!expectedRoot || chat.root === expectedRoot)) {
           set({
@@ -2049,13 +2060,13 @@ export const useAgent = create<AgentStore>((set, get) => {
     },
 
     preloadChat: async (id, root) => {
-      if (!id || !root || get().deletingChats[id] || get().chats[id] || get().loadingChats[id] ||
+      if (!id || !root || get().deletingChats[id] || bulkDeleteBlocks(id, root) || get().chats[id] || get().loadingChats[id] ||
         get().running[id] !== undefined) return
       if (prefetchedChats.has(id) || preloadingChats.has(id)) return
       preloadingChats.add(id)
       try {
         const page = await api.agentChatOpen(id, 80, root)
-        if (!page || get().deletingChats[id]) return
+        if (!page || get().deletingChats[id] || bulkDeleteBlocks(id, root)) return
         const chat = normalizeChat({ ...page.header, messages: page.messages }, true)
         if (!chat || chat.id !== id || chat.root !== root) return
         prefetchedChats.set(id, { page, chat, at: Date.now() })
@@ -2166,7 +2177,7 @@ export const useAgent = create<AgentStore>((set, get) => {
 
     openChatTab: (id) => {
       const chat = get().chats[id]
-      if (!chat || get().deletingChats[id]) return
+      if (!chat || get().deletingChats[id] || bulkDeleteBlocks(id, chat.root)) return
       useTabs.getState().openChat(id, chat.root, chat.title || '')
     },
 
@@ -2199,7 +2210,7 @@ export const useAgent = create<AgentStore>((set, get) => {
     },
 
     newChat: (root, mentions, readOnly = false) => {
-      if (!useSettings.getState().agentEnabled) return null
+      if (!useSettings.getState().agentEnabled || get().deletingAllChats) return null
       const targetRoot = root || activeRoot()?.id || ''
       if (!targetRoot) return null
       // The tab opens immediately; if the scan is still running, AgentChat fills the first

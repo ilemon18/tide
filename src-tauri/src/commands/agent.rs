@@ -632,13 +632,19 @@ pub fn agent_chat_delete(app: AppHandle, state: State<'_, AppState>, id: String,
 }
 
 #[tauri::command(async)]
-pub fn agent_chat_delete_all(app: AppHandle, state: State<'_, AppState>, root: String) -> AppResult<()> {
+pub fn agent_chat_delete_all(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    root: String,
+    protected_ids: Vec<String>,
+) -> AppResult<Vec<String>> {
     let root = state.authorize(&root)?;
-    // Reject an entire batch while any chat still has a registered turn. Holding the registry keeps a
-    // turn from starting after the check and before the transcript files are removed.
+    // Keep the turn registry locked through removal so a new turn cannot start for a chat that the
+    // batch is about to delete. Both UI-protected chats and registered turns are left untouched.
     let turns = state.agent_turns.lock();
-    let active: HashSet<String> = turns.keys().cloned().collect();
-    store::delete_all_chats(&app, &root.to_string_lossy(), &active).map(|_| ())
+    let mut protected: HashSet<String> = protected_ids.into_iter().collect();
+    protected.extend(turns.keys().cloned());
+    store::delete_all_chats(&app, &root.to_string_lossy(), &protected)
 }
 
 /// Generate (and cache) the Codex catalog file carrying this model's real window.

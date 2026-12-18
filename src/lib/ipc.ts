@@ -1131,7 +1131,8 @@ export const api = {
   agentChatClone: (fromId: string, header: AgentChatRecord) =>
     invoke<AgentChatPage>('agent_chat_clone', { fromId, header }),
   agentChatDelete: (id: string, root: string) => invoke<void>('agent_chat_delete', { id, root }),
-  agentChatDeleteAll: (root: string) => invoke<void>('agent_chat_delete_all', { root }),
+  agentChatDeleteAll: (root: string, protectedIds: string[]) =>
+    invoke<string[]>('agent_chat_delete_all', { root, protectedIds }),
   agentChatUpdateMeta: (id: string, root: string, patch: AgentChatMetaPatch) =>
     invoke<void>('agent_chat_update_meta', { id, root, patch }),
   agentTabsSave: (tabs: AgentTabRef[], active: string | null) =>

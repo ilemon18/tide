@@ -274,7 +274,7 @@ beforeEach(() => {
   vi.mocked(api.agentChatOpen).mockResolvedValue(page())
   vi.mocked(api.agentChatList).mockResolvedValue({ chats: [], nextOffset: null, total: 0 })
   vi.mocked(api.agentChatDelete).mockResolvedValue(undefined)
-  vi.mocked(api.agentChatDeleteAll).mockResolvedValue(undefined)
+  vi.mocked(api.agentChatDeleteAll).mockResolvedValue([])
   vi.mocked(api.agentChatUpdateMeta).mockResolvedValue(undefined)
   vi.mocked(api.agentSend).mockResolvedValue(undefined)
   vi.mocked(api.agentCancel).mockResolvedValue(undefined)
@@ -308,53 +308,101 @@ describe('deleting project chat history', () => {
     expect(api.agentChatApply).not.toHaveBeenCalled()
   })
 
-  it('deletes every chat for one project, closes only its tabs, and clears the cached drawer', async () => {
+  it('deletes returned closed chats while keeping every open and active chat', async () => {
+    const open = { ...chat(), id: 'chat-open' }
+    const openSecond = { ...chat(), id: 'chat-open-2' }
+    const running = { ...chat(), id: 'chat-running', status: 'running' as const }
+    const target = { ...chat(), id: 'chat-target' }
     const other = { ...chat(), id: 'chat-other', root: '/other' }
     useAgent.setState({
-      chats: { 'chat-test': chat(), 'chat-other': other },
+      chats: { 'chat-open': open, 'chat-open-2': openSecond, 'chat-running': running, 'chat-target': target, 'chat-other': other },
       historyByRoot: { '/tmp/project': {
-        chats: [summary('chat-test'), summary('chat-hidden')], query: '', total: 2, nextOffset: null,
-        loading: false, loadingMore: false, loaded: true, error: false,
+        chats: [summary('chat-open'), summary('chat-open-2'), summary('chat-running'), summary('chat-target'), summary('chat-hidden')],
+        query: '', total: 5, nextOffset: null, loading: false, loadingMore: false, loaded: true, error: false,
       } },
-      chatDrafts: { 'chat-test': { text: 'unsent', mentions: [] } },
-      queues: { 'chat-test': [{ id: 'queued', text: 'queued', mentions: [] }] },
+      chatDrafts: { 'chat-open': { text: 'keep draft', mentions: [] }, 'chat-target': { text: 'delete draft', mentions: [] } },
+      queues: { 'chat-running': [{ id: 'queued', text: 'keep queued', mentions: [] }], 'chat-target': [{ id: 'queued', text: 'delete queued', mentions: [] }] },
     })
     contextTabs.tabs = [
-      { id: 'chat:chat-test', kind: 'chat', root: '/tmp/project' },
+      { id: 'chat:chat-open', kind: 'chat', root: '/tmp/project' },
+      { id: 'chat:chat-open-2', kind: 'chat', root: '/tmp/project' },
       { id: 'chat:chat-other', kind: 'chat', root: '/other' },
     ]
+    contextTabs.activeId = 'chat:chat-open'
+    vi.mocked(api.agentChatDeleteAll).mockResolvedValueOnce(['chat-target', 'chat-hidden'])
+
     expect(await useAgent.getState().deleteAllChats('/tmp/project')).toBe(true)
-    expect(api.agentChatDeleteAll).toHaveBeenCalledExactlyOnceWith('/tmp/project')
+    expect(api.agentChatDeleteAll).toHaveBeenCalledOnce()
+    const [requestedRoot, protectedIds] = vi.mocked(api.agentChatDeleteAll).mock.calls[0]
+    expect(requestedRoot).toBe('/tmp/project')
+    expect(new Set(protectedIds)).toEqual(new Set(['chat-open', 'chat-open-2', 'chat-running']))
     expect(api.agentChatDelete).not.toHaveBeenCalled()
-    expect(closeTabs).toHaveBeenCalledExactlyOnceWith(['chat:chat-test'], { force: true })
-    expect(useAgent.getState().historyByRoot['/tmp/project']).toMatchObject({
-      chats: [], total: 0, nextOffset: null, loaded: true, loading: false, error: false,
-    })
-    expect(useAgent.getState().chats['chat-test']).toBeUndefined()
+    expect(closeTabs).not.toHaveBeenCalled()
+    expect(useAgent.getState().chats['chat-open']).toBe(open)
+    expect(useAgent.getState().chats['chat-open-2']).toBe(openSecond)
+    expect(useAgent.getState().chats['chat-running']).toBe(running)
     expect(useAgent.getState().chats['chat-other']).toBe(other)
+    expect(useAgent.getState().chats['chat-target']).toBeUndefined()
+    expect(useAgent.getState().chatDrafts['chat-open']?.text).toBe('keep draft')
+    expect(useAgent.getState().queues['chat-running']?.[0]?.text).toBe('keep queued')
+    expect(useAgent.getState().chatDrafts['chat-target']).toBeUndefined()
     expect(useAgent.getState().deletingChats).toEqual({})
     expect(useAgent.getState().deletingAllChats).toBe(false)
-    expect(agentBridge.onChatDeleted).toHaveBeenCalledOnce()
+    for (let index = 0; index < 5; index++) await Promise.resolve()
+    expect(api.agentChatList).toHaveBeenCalled()
+    expect(agentBridge.onChatDeleted).not.toHaveBeenCalled()
   })
 
-  it('rejects bulk deletion while any project chat is running', async () => {
-    useAgent.setState({ chats: { 'chat-test': { ...chat(), status: 'running' } } })
-    expect(await useAgent.getState().deleteAllChats('/tmp/project')).toBe(false)
-    expect(api.agentChatDeleteAll).not.toHaveBeenCalled()
-    expect(ui.toast).toHaveBeenCalledWith('agent.history.deleteRunning', 'error')
-  })
-
-  it('restores the drawer and keeps chats retryable when bulk deletion fails', async () => {
-    useAgent.setState({ historyByRoot: { '/tmp/project': {
-      chats: [summary('chat-test')], query: '', total: 1, nextOffset: null,
+  it('leaves history and tabs untouched when the backend deletes nothing', async () => {
+    const open = { ...chat(), id: 'chat-open' }
+    const history = {
+      chats: [summary('chat-open')], query: 'open', total: 1, nextOffset: null,
       loading: false, loadingMore: false, loaded: true, error: false,
-    } } })
+    }
+    useAgent.setState({ chats: { 'chat-open': open }, historyByRoot: { '/tmp/project': history } })
+    contextTabs.tabs = [{ id: 'chat:chat-open', kind: 'chat', root: '/tmp/project' }]
+    vi.mocked(api.agentChatDeleteAll).mockResolvedValueOnce([])
+
+    expect(await useAgent.getState().deleteAllChats('/tmp/project')).toBe(true)
+    expect(api.agentChatDeleteAll).toHaveBeenCalledExactlyOnceWith('/tmp/project', ['chat-open'])
+    expect(useAgent.getState().chats['chat-open']).toBe(open)
+    expect(useAgent.getState().historyByRoot['/tmp/project']).toEqual(history)
+    expect(closeTabs).not.toHaveBeenCalled()
+    expect(api.agentChatList).not.toHaveBeenCalled()
+  })
+
+  it('blocks unloaded targets from opening or forking while bulk deletion is in flight', async () => {
+    let finish: (ids: string[]) => void = () => {}
+    vi.mocked(api.agentChatDeleteAll).mockImplementationOnce(() => new Promise(resolve => { finish = resolve }))
+    const deleting = useAgent.getState().deleteAllChats('/tmp/project')
+    expect(useAgent.getState().deletingAllChats).toBe(true)
+    expect(await useAgent.getState().resumeChat('chat-unseen', '/tmp/project')).toBe(false)
+    expect(await useAgent.getState().forkChat('chat-unseen', '/tmp/project')).toBe(false)
+    finish([])
+    expect(await deleting).toBe(true)
+    expect(useAgent.getState().deletingAllChats).toBe(false)
+  })
+
+  it('keeps chats and tabs and reloads history when bulk deletion fails', async () => {
+    const original = chat()
+    useAgent.setState({
+      chats: { 'chat-test': original },
+      historyByRoot: { '/tmp/project': {
+        chats: [summary('chat-test')], query: '', total: 1, nextOffset: null,
+        loading: false, loadingMore: false, loaded: true, error: false,
+      } },
+    })
+    contextTabs.tabs = [{ id: 'chat:chat-other', kind: 'chat', root: '/tmp/project' }]
     vi.mocked(api.agentChatDeleteAll).mockRejectedValueOnce(new Error('disk unavailable'))
+
     expect(await useAgent.getState().deleteAllChats('/tmp/project')).toBe(false)
-    expect(useAgent.getState().chats['chat-test']).toBeTruthy()
+    expect(useAgent.getState().chats['chat-test']).toBe(original)
     expect(useAgent.getState().deletingChats).toEqual({})
     expect(useAgent.getState().deletingAllChats).toBe(false)
+    expect(closeTabs).not.toHaveBeenCalled()
     expect(ui.toast).toHaveBeenCalledWith('disk unavailable', 'error')
+    for (let index = 0; index < 5; index++) await Promise.resolve()
+    expect(api.agentChatList).toHaveBeenCalled()
   })
 
   it('preserves the record and tab after a failed deletion and allows retry', async () => {

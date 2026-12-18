@@ -407,14 +407,6 @@ export function AgentHistoryPage() {
   const deletingAll = useAgent(state => state.deletingAllChats)
   const deletingAny = useAgent(state => Object.keys(state.deletingChats).length > 0)
   const busyChatId = useAgent(state => state.resumingChatId ?? state.forkingChatId)
-  const rootRunning = useAgent(state => {
-    if (!root) return false
-    const rows = state.historyByRoot[root.id]?.chats ?? []
-    return Object.keys(state.running).some(id => rows.some(row => row.id === id)) ||
-      rows.some(row => !!state.interjecting[row.id]) ||
-      Object.values(state.chats).some(chat => chat.root === root.id &&
-        (chat.status === 'running' || state.running[chat.id] !== undefined || !!state.interjecting[chat.id]))
-  })
   const [headerMenu, setHeaderMenu] = useState<{ x: number; y: number; anchor: HTMLElement } | null>(null)
   const opener = useRef<HTMLElement | null>(null)
   const clearPending = useRef(false)
@@ -455,9 +447,8 @@ export function AgentHistoryPage() {
   }, [root, t])
   const headerMenuItems: MenuItem[] = [{
     label: t('agent.history.deleteAll'), icon: 'trash', danger: true,
-    disabled: !root || history?.loaded !== true || history?.loading === true || deletingAll || deletingAny || !!busyChatId || rootRunning ||
+    disabled: !root || history?.loaded !== true || history?.loading === true || deletingAll || deletingAny || !!busyChatId ||
       (history?.total === 0 && history?.query === ''),
-    description: rootRunning ? t('agent.history.deleteRunning') : undefined,
     onClick: () => void removeAll(),
   }]
   return (

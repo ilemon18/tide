@@ -618,16 +618,25 @@ pub fn delete_chat(app: &AppHandle, id: &str, root: &str) -> AppResult<()> {
     delete_project_chat(&path, root)
 }
 
-/// Delete every readable chat owned by one project. Active chats are rejected before the first
-/// removal, so a running turn cannot lose its transcript halfway through a bulk delete.
-pub fn delete_all_chats(app: &AppHandle, root: &str, active: &HashSet<String>) -> AppResult<usize> {
+/// Delete every readable chat owned by one project except chats protected by the caller or by a
+/// registered turn. Protected chats remain untouched so a bulk delete cannot remove an open or
+/// running conversation.
+pub fn delete_all_chats(
+    app: &AppHandle,
+    root: &str,
+    protected: &HashSet<String>,
+) -> AppResult<Vec<String>> {
     let dir = agent_dir(app)?.join("chats");
     std::fs::create_dir_all(&dir)?;
-    delete_project_chats_in_dir(&dir, root, active)
+    delete_project_chats_in_dir(&dir, root, protected)
 }
 
-fn delete_project_chats_in_dir(dir: &Path, root: &str, active: &HashSet<String>) -> AppResult<usize> {
-    let mut paths = Vec::new();
+fn delete_project_chats_in_dir(
+    dir: &Path,
+    root: &str,
+    protected: &HashSet<String>,
+) -> AppResult<Vec<String>> {
+    let mut candidates = Vec::new();
     for entry in std::fs::read_dir(dir)? {
         let path = entry?.path();
         if path.extension().and_then(|ext| ext.to_str()) != Some("json") {
@@ -636,18 +645,16 @@ fn delete_project_chats_in_dir(dir: &Path, root: &str, active: &HashSet<String>)
         let Some(summary) = read_summary(&path)? else {
             continue;
         };
-        if summary.root != root {
+        if summary.root != root || protected.contains(&summary.id) {
             continue;
         }
-        if active.contains(&summary.id) {
-            return Err(AppError::c("agent.busy"));
-        }
-        paths.push(path);
+        candidates.push((summary.id, path));
     }
-    for path in &paths {
+    candidates.sort_by(|a, b| a.0.cmp(&b.0));
+    for (_, path) in &candidates {
         delete_project_chat(path, root)?;
     }
-    Ok(paths.len())
+    Ok(candidates.into_iter().map(|(id, _)| id).collect())
 }
 
 fn delete_project_chat(path: &Path, root: &str) -> AppResult<()> {
@@ -829,32 +836,47 @@ mod tests {
     }
 
     #[test]
-    fn bulk_deletion_is_project_scoped_and_rejects_active_chats() {
+    fn bulk_deletion_is_project_scoped_and_preserves_protected_chats() {
         let dir = std::env::temp_dir().join(format!(
             "tide-chat-delete-all-{}-{}", std::process::id(),
             std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).expect("clock").as_nanos()
         ));
         std::fs::create_dir_all(&dir).expect("temp dir");
-        let owned = dir.join("chat-1.json");
-        write_document(&owned, &document()).expect("owned seed");
+        let mut open = document();
+        open.header.insert("id".into(), json!("chat-open"));
+        let open_path = dir.join("chat-open.json");
+        write_document(&open_path, &open).expect("open seed");
+        let mut active = document();
+        active.header.insert("id".into(), json!("chat-active"));
+        let active_path = dir.join("chat-active.json");
+        write_document(&active_path, &active).expect("active seed");
+        let mut closed = document();
+        closed.header.insert("id".into(), json!("chat-closed"));
+        let closed_path = dir.join("chat-closed.json");
+        write_document(&closed_path, &closed).expect("closed seed");
         let mut other = document();
-        other.header.insert("id".into(), json!("chat-2"));
+        other.header.insert("id".into(), json!("chat-other"));
         other.header.insert("root".into(), json!("/other/project"));
-        let other_path = dir.join("chat-2.json");
+        let other_path = dir.join("chat-other.json");
         write_document(&other_path, &other).expect("other seed");
         let corrupt = dir.join("chat-corrupt.json");
         std::fs::write(&corrupt, b"invalid json").expect("corrupt seed");
 
-        let mut active = HashSet::new();
-        active.insert("chat-1".to_string());
-        assert!(delete_project_chats_in_dir(&dir, "/tmp/project", &active).is_err());
-        assert!(owned.exists());
-
-        active.clear();
-        assert_eq!(delete_project_chats_in_dir(&dir, "/tmp/project", &active).expect("bulk delete"), 1);
-        assert!(!owned.exists());
+        let mut protected = HashSet::new();
+        protected.insert("chat-open".to_string());
+        protected.insert("chat-active".to_string());
+        assert_eq!(
+            delete_project_chats_in_dir(&dir, "/tmp/project", &protected).expect("bulk delete"),
+            vec!["chat-closed".to_string()]
+        );
+        assert!(!closed_path.exists());
+        assert!(open_path.exists());
+        assert!(active_path.exists());
         assert!(other_path.exists());
         assert!(corrupt.exists());
+        assert!(delete_project_chats_in_dir(&dir, "/tmp/project", &protected)
+            .expect("repeat bulk delete")
+            .is_empty());
         std::fs::remove_dir_all(dir).expect("cleanup");
     }
 

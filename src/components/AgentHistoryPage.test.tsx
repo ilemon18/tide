@@ -303,13 +303,16 @@ it.each([false, true])('requires confirmation before deleting all chats (confirm
   else expect(actions.deleteAllChats).not.toHaveBeenCalled()
 })
 
-it('blocks delete all while a chat is running', () => {
+it('allows delete all while a chat is running because active chats are protected', async () => {
   state.running = { saved: 1 }
+  ui.confirm.mockResolvedValueOnce(true)
   render(<AgentHistoryPage />)
   openHeaderMenu()
   const item = menuItem('agent.history.deleteAll')
-  expect(item.disabled).toBe(true)
-  expect(item.title).toBe('agent.history.deleteRunning')
+  expect(item.disabled).toBe(false)
+  expect(item.title).toBe('')
+  await act(async () => { fireEvent.click(item) })
+  expect(actions.deleteAllChats).toHaveBeenCalledExactlyOnceWith('/repo')
 })
 
 it('disables menu actions for running or deleting chats and locks row selection during restore', () => {

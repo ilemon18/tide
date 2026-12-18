@@ -51,11 +51,12 @@ primary-window tabs. Keep transcript v:1 compatible. Shared agent flow: [agent.m
   transcripts, pages, sessions, summaries, usage, drafts, queues or conflicts; recheck after loading and
   preserve pane/pinning. A restored transcript opens at its newest loaded message and stays pinned through
   late layout until the first reading gesture.
-- Deletion confirms and rejects running chats; Rust validates project ownership under the document lock. The
-  drawer removes optimistically while writes drain and reads invalidate; `nextOffset` shifts with the removal.
-  A header action bulk-deletes every readable chat for the project, rejecting the whole batch while any chat is
-  running and closing that project's chat tabs. Failure restores only that row or reloads the bulk-deleted list;
-  success preserves the keyword and reloads the first window only when the loaded rows become empty.
+- Single-chat deletion confirms and rejects running chats; Rust validates project ownership under the document
+  lock. The drawer removes optimistically while writes drain and reads invalidate; `nextOffset` shifts with the
+  removal, and failure restores only that row. A header action deletes other readable chats for the project while
+  keeping every open chat tab plus chats running or holding a local operation lock; Rust also protects every
+  registered turn. Only returned deleted IDs lose local state, no open tab closes, and success keeps the keyword
+  while reloading the current history window. Failure reloads that window to reconcile any partial deletion.
 - Initial and loaded windows, eviction and persistence limits are owned by `memoryBudget`/agent store. Persist
   before eviction/navigation, retain cursors/anchor, scan pending cards across history and flush tab state on
   hide/unload. Only completed questions persist a gate. In-place `/new` resets the message list and keeps chat
