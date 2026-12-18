@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { ContextMenu, type MenuItem } from './ContextMenu'
 import { lockTextSelection } from '../lib/fileDragState'
 import { terminalFocused, useTerminal } from '../store/terminal'
@@ -16,7 +16,9 @@ import { useAgent } from '../store/agent'
 import { formatBinding } from '../lib/shortcuts'
 import { isMac } from '../lib/paths'
 import { useShortcut } from '../lib/useShortcut'
+import type { Tool } from './TerminalTools'
 
+const TerminalTools = lazy(() => import('./TerminalTools'))
 const TAB_GAP = 2
 const INITIAL_TAB_WIDTH = 140
 
@@ -66,6 +68,18 @@ export default function TerminalPanel({ height }: { height: number }) {
   const activeTab = tabs.find((tab) => tab.id === activeId) ?? tabs[0] ?? null
   /** activeId should never be null with tabs present; fall back to the first to avoid a blank panel */
   const shownId = activeTab?.id ?? null
+
+  const [tool, setTool] = useState<{ tabId: string; generation: number; value: Tool } | null>(null)
+  useEffect(() => { setTool(null) }, [shownId, activeTab?.generation, shown])
+  const showTool = (kind: Tool['kind']) => {
+    if (!activeTab?.root) return
+    const owner = { tabId: activeTab.id, generation: activeTab.generation }
+    if (kind === 'commands') setTool({ ...owner, value: { kind } })
+    else {
+      const snapshot = terminalActions(activeTab.id)?.readOutput()
+      if (snapshot) setTool({ ...owner, value: { kind, snapshot } })
+    }
+  }
 
   const tabOrder = JSON.stringify(tabs.map(tab => tab.id))
   useLayoutEffect(() => {
@@ -184,6 +198,11 @@ export default function TerminalPanel({ height }: { height: number }) {
    */
   const bodyMenuItems: MenuItem[] = selected
     ? [
+        ...(selected.root ? [
+          { label: t('terminal.output'), onClick: () => showTool('output') },
+          { label: t('terminal.commands'), onClick: () => showTool('commands') },
+          { type: 'separator' as const },
+        ] : []),
         // Same action as the toolbar's agent button, so a selection can be handed to the chat from here
         ...(agentEnabled
           ? [{
@@ -357,9 +376,9 @@ export default function TerminalPanel({ height }: { height: number }) {
                 }`}
               >
                 <Icon
-                  name="terminal"
+                  name={tab.failed ? 'warning' : 'terminal'}
                   size={13}
-                  className={tab.exited ? 'text-muted' : 'text-success'}
+                  className={tab.failed ? 'text-warning' : tab.exited ? 'text-muted' : 'text-success'}
                 />
                 <span className="max-w-[170px] truncate">{terminalTitle(tab, t)}</span>
                 {tab.pinned ? <Icon name="pin" size={11} className="text-muted" /> : null}
@@ -383,6 +402,14 @@ export default function TerminalPanel({ height }: { height: number }) {
           })}
           </div>
         </div>
+        {activeTab?.root && <>
+          <button type="button" onMouseDown={e => e.preventDefault()} aria-label={t('terminal.commands')} data-tip={t('terminal.commands')}
+            className="flex h-6 w-6 shrink-0 cursor-pointer items-center justify-center rounded text-muted hover:bg-hover hover:text-fg"
+            onClick={() => showTool('commands')}><Icon name="play" size={14} /></button>
+          <button type="button" onMouseDown={e => e.preventDefault()} aria-label={t('terminal.output')} data-tip={t('terminal.output')}
+            className={`flex h-6 w-6 shrink-0 cursor-pointer items-center justify-center rounded hover:bg-hover ${activeTab.failed ? 'bg-warning/10 text-warning' : 'text-muted hover:text-fg'}`}
+            onClick={() => showTool('output')}><Icon name="alert-circle" size={15} /></button>
+        </>}
         <TerminalContextAction tabId={shownId} />
         <button
           data-tip={t('terminal.newTip')}
@@ -466,6 +493,11 @@ export default function TerminalPanel({ height }: { height: number }) {
         })}
       </div>
 
+      {shown && activeTab?.root && tool && tool.tabId === activeTab.id && tool.generation === activeTab.generation &&
+        <Suspense fallback={null}>
+          <TerminalTools root={activeTab.root} startup={activeTab.rel} command={activeTab.command}
+            agentEnabled={agentEnabled} tool={tool.value} close={() => setTool(null)} />
+        </Suspense>}
       {activeTab?.exited ? (
         <div className="flex shrink-0 items-center gap-2 border-t border-line bg-panel px-2.5 py-1 text-xs text-muted">
           <Icon name="warning" size={12} className="text-warning" />

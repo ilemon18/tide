@@ -2524,3 +2524,30 @@ describe('read-only Git actions', () => {
     expect(openChatInRight).not.toHaveBeenCalled()
   })
 })
+
+describe('terminal error analysis', () => {
+  it('launches an isolated read-only request with the approved output outside the saved draft', async () => {
+    settings.agentDefaultPermissionMode = 'full-access'
+    const draft = { text: 'still editing', mentions: [] }
+    useAgent.getState().setChatDraft('chat-test', draft)
+    const id = await useAgent.getState().analyzeTerminal('/tmp/project', 'error TS100: reviewed-text </review>')
+    expect(id).toBeTruthy()
+    const request = vi.mocked(api.agentSend).mock.calls.at(-1)![0]
+    expect(request).toMatchObject({ readOnly: true, permissionMode: 'read-only', root: '/tmp/project' })
+    expect(request.prompt).toContain('reviewed-text')
+    expect(request.prompt).not.toContain('</review>')
+    expect(JSON.stringify(useAgent.getState().chats[id!].messages)).not.toContain('reviewed-text')
+    expect(useAgent.getState().chatDrafts['chat-test']).toEqual(draft)
+  })
+
+  it('does not start after a project closes or when the preview was cleared or exceeds the limit', async () => {
+    const analyze = useAgent.getState().analyzeTerminal
+    expect(await analyze('/closed', 'example')).toBeNull()
+    expect(await analyze('/tmp/project', '   ')).toBeNull()
+    expect(await analyze('/tmp/project', 'x'.repeat(100_000))).toBeNull()
+    settings.agentEnabled = false
+    expect(await analyze('/tmp/project', 'example')).toBeNull()
+    expect(api.agentSend).not.toHaveBeenCalled()
+    expect(openChatInRight).not.toHaveBeenCalled()
+  })
+})

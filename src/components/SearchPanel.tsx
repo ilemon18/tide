@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useSearch } from '../store/search'
 import { useTabs } from '../store/tabs'
 import { useWorkspace } from '../store/workspace'
+import { SearchPanelShortcuts } from './SearchPanelShortcuts'
 import { FileIcon } from './FileIcon'
 import { Icon } from './Icon'
 import { basename, dirname, joinRel } from '../lib/paths'
@@ -69,6 +70,8 @@ function IconOptionButton({
 
 export function SearchPanel({ focusSeq }: { focusSeq: number }) {
   const t = useT()
+  const [historyRoot, setHistoryRoot] = useState<string | null>(null)
+  const omitted = useSearch(s => s.omitted)
   const queryRef = useRef<HTMLInputElement>(null)
   const query = useSearch((s) => s.query)
   const replacement = useSearch((s) => s.replacement)
@@ -118,6 +121,8 @@ export function SearchPanel({ focusSeq }: { focusSeq: number }) {
     return () => cancelAnimationFrame(id)
   }, [focusSeq])
 
+  const closeHistory = () => { setHistoryRoot(null); queryRef.current?.focus() }
+  const historyOpen = !!project && historyRoot === project.id
   const listRef = useRef<HTMLDivElement>(null)
   const noticeRef = useRef<HTMLDivElement>(null)
   const [noticeHeight, setNoticeHeight] = useState(0)
@@ -175,6 +180,12 @@ export function SearchPanel({ focusSeq }: { focusSeq: number }) {
             {dir}
           </span>
         ) : null}
+        <button type="button" aria-label={t('search.omit', { file: file.file })}
+          data-tip={t('search.omit', { file: file.file })} disabled={searching}
+          onClick={event => { event.stopPropagation(); useSearch.getState().omitFile(file.file) }}
+          className="ml-auto flex h-[18px] w-[18px] shrink-0 cursor-pointer items-center justify-center rounded text-muted opacity-0 hover:bg-hover hover:text-fg focus-visible:opacity-100 group-hover:opacity-100">
+          <Icon name="close" size={12} />
+        </button>
         {showReplace ? (
           <button
             data-tip={t('search.replaceFile')}
@@ -188,7 +199,7 @@ export function SearchPanel({ focusSeq }: { focusSeq: number }) {
             <Icon name="replace" size={12} />
           </button>
         ) : null}
-        <span className="ml-auto flex h-[15px] min-w-[15px] shrink-0 items-center justify-center rounded-[3px] bg-panel-alt px-1 text-2xs tabular-nums text-muted">
+        <span className="flex h-[15px] min-w-[15px] shrink-0 items-center justify-center rounded-[3px] bg-panel-alt px-1 text-2xs tabular-nums text-muted">
           {file.matches.length}
         </span>
       </div>
@@ -268,11 +279,17 @@ export function SearchPanel({ focusSeq }: { focusSeq: number }) {
             <Icon name={showReplace ? 'chevron-down' : 'chevron-right'} size={12} />
           </button>
           <div className="flex min-w-0 flex-1 items-center gap-1 rounded-[4px] border border-line bg-bg px-1.5 focus-within:border-accent">
-            <Icon name="search" size={13} className="shrink-0 text-muted" />
+            <button type="button" disabled={!project} aria-expanded={historyOpen}
+              className={`shrink-0 cursor-pointer rounded p-0.5 hover:bg-hover ${historyOpen ? 'text-accent' : 'text-muted'}`}
+              aria-label={t('search.history')} data-tip={t('search.history')}
+              onClick={() => setHistoryRoot(historyOpen ? null : project?.id ?? null)}>
+              <Icon name="clock" size={13} />
+            </button>
             <input
               ref={queryRef}
               value={query}
-              onChange={(e) => setQuery(e.target.value)}
+              onChange={(e) => { setHistoryRoot(null); setQuery(e.target.value) }}
+              onKeyDown={event => { if (event.key === 'Escape' && historyOpen) { event.stopPropagation(); closeHistory() } }}
               placeholder={t('search.placeholder')}
               spellCheck={false}
               className="h-[26px] min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-muted/60"
@@ -325,6 +342,7 @@ export function SearchPanel({ focusSeq }: { focusSeq: number }) {
           </div>
         ) : null}
 
+        {historyOpen && project && <SearchPanelShortcuts key={project.id} root={project.id} close={closeHistory} />}
         {showReplace ? (
           <div className="mt-1 flex items-center gap-1 pl-[22px]">
             <div className="flex min-w-0 flex-1 items-center rounded-[4px] border border-line bg-bg px-1.5 focus-within:border-accent">
@@ -347,6 +365,8 @@ export function SearchPanel({ focusSeq }: { focusSeq: number }) {
         ) : null}
       </div>
 
+      {omitted.length > 0 && <button type="button" className="mx-2 mb-1 shrink-0 cursor-pointer truncate rounded bg-hover px-2 py-1 text-left text-xs text-accent"
+        onClick={() => useSearch.getState().restoreFiles()}>{t('search.restore', { count: omitted.length })}</button>}
       <div ref={listRef} className="sidebar-scroll min-h-0 flex-1 overflow-y-auto">
         {searching && query.trim() ? (
           <div ref={noticeRef} className="flex items-center justify-center gap-1.5 px-3 py-4 text-xs text-muted">
@@ -355,7 +375,7 @@ export function SearchPanel({ focusSeq }: { focusSeq: number }) {
           </div>
         ) : null}
 
-        {!searching && query.trim() && results.length === 0 ? (
+        {!searching && query.trim() && !omitted.length && results.length === 0 ? (
           <div className="px-3 py-4 text-center text-xs text-muted">{t('search.noResults')}</div>
         ) : null}
 

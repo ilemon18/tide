@@ -1,6 +1,7 @@
 import { listen } from '@tauri-apps/api/event'
 import { create } from 'zustand'
 import { api, errorText } from '../lib/ipc'
+import { validCommand } from '../lib/projectShortcuts'
 import { useUi } from './ui'
 import { activeRoot } from './workspace'
 import { flushTerminalGit, forgetTerminalGit, noteTerminalOutput } from '../lib/terminalGitSync'
@@ -14,6 +15,9 @@ export type TerminalTab = {
   exited: boolean
   /** +1 on every restart, forces TerminalView to rebuild the xterm instance */
   generation: number
+  /** Explicitly launched command only. Never populated from shell input or output. */
+  command?: string
+  failed?: boolean
   /** Context at open time: workspace root + relative dir, used as the shell cwd */
   root: string | null
   rel: string
@@ -29,7 +33,8 @@ type TerminalStore = {
   setMaximized: (maximized: boolean) => void
   requestFocus: () => void
 
-  open: (root?: string | null, rel?: string) => string
+  open: (root?: string | null, rel?: string, command?: string) => string
+  reportFailure: (id: string, generation: number, failed: boolean) => void
   /** Close a terminal tab: the UI goes away, shell and its process group end with it */
   close: (id: string) => void
   /** End all terminal sessions and collapse the panel */
@@ -40,7 +45,7 @@ type TerminalStore = {
   activate: (id: string) => void
   setVisible: (visible: boolean) => void
   toggle: () => void
-  setPtyId: (tabId: string, ptyId: string) => void
+  setPtyId: (tabId: string, ptyId: string) => string | undefined
   markExited: (ptyId: string) => void
   /** Reopen a PTY in the same tab after the shell exits */
   restart: (id: string) => void
@@ -141,7 +146,7 @@ export const useTerminal = create<TerminalStore>((set, get) => ({
   setMaximized: (maximized) => set({ maximized }),
   requestFocus: () => set({ focusSeq: get().focusSeq + 1 }),
 
-  open: (root, rel = '') => {
+  open: (root, rel = '', command) => {
     // No root means "open in the current project"; only an explicit null means no project
     const targetRoot = root === undefined ? (activeRoot()?.id ?? null) : root
     if (get().tabs.length === 0) terminalCounter = 0
@@ -155,6 +160,7 @@ export const useTerminal = create<TerminalStore>((set, get) => ({
       generation: 0,
       root: targetRoot,
       rel,
+      ...(targetRoot && !rel && validCommand(command) ? { command } : {}),
     }
     const tabs = [...get().tabs]
     const right = tabs.findIndex(tab => tab.pinned === 'right')
@@ -255,8 +261,18 @@ export const useTerminal = create<TerminalStore>((set, get) => ({
     }
   },
 
+  reportFailure: (id, generation, failed) => {
+    const tab = get().tabs.find(item => item.id === id && item.generation === generation)
+    if (tab && !!tab.failed !== failed) {
+      set({ tabs: get().tabs.map(item => item === tab ? { ...item, failed } : item) })
+    }
+  },
+
   setPtyId: (tabId, ptyId) => {
-    set({ tabs: get().tabs.map((t) => (t.id === tabId ? { ...t, ptyId } : t)) })
+    const tab = get().tabs.find(item => item.id === tabId)
+    if (!tab || tab.ptyId || tab.exited) return
+    set({ tabs: get().tabs.map(item => item === tab ? { ...item, ptyId } : item) })
+    return tab.command
   },
 
   markExited: (ptyId) => {
@@ -283,7 +299,7 @@ export const useTerminal = create<TerminalStore>((set, get) => ({
     }
     set({
       tabs: get().tabs.map((t) =>
-        t.id === id ? { ...t, ptyId: null, exited: false, generation: t.generation + 1 } : t,
+        t.id === id ? { ...t, ptyId: null, exited: false, failed: false, command: undefined, generation: t.generation + 1 } : t,
       ),
     })
   },
@@ -308,6 +324,8 @@ export const useTerminal = create<TerminalStore>((set, get) => ({
         ...tab,
         ptyId: null,
         exited: false,
+        failed: false,
+        command: undefined,
         // A new generation makes TerminalView rebuild and reopen the shell with the new root
         generation: tab.generation + 1,
         root,

@@ -10,6 +10,7 @@ vi.mock('../store/search', async () => {
   const { create } = await import('zustand')
   return {
     useSearch: create(() => ({
+      recent: [], omitted: [], recall: vi.fn(), applyScope: vi.fn(), omitFile: vi.fn(), restoreFiles: vi.fn(),
       query: 'search',
       replacement: '',
       caseSensitive: false,
@@ -74,10 +75,12 @@ const fileRow = () => screen.getByText('SearchPanel.tsx').closest('[data-tip]')
 beforeEach(() => {
   applyLocale('en')
   vi.clearAllMocks()
+  localStorage.clear()
   openAt.mockResolvedValue(undefined)
   useWorkspace.setState({ roots: [root], activeRootId: root.id })
   useSearch.setState({
     query: 'search',
+    recent: [], omitted: [],
     include: '',
     exclude: '',
     showFilters: false,
@@ -170,4 +173,24 @@ it('renders only a window of a large result set', () => {
   expect(view.container.querySelectorAll('[data-search-row]').length).toBeLessThan(120)
   const total = view.container.querySelector<HTMLElement>('[data-search-virtual-total]')
   expect(total?.style.height).toBe(`${(120 + 120 * 20) * 22}px`)
+})
+
+it('bookmarks only the file filters and reapplies them without the old query', () => {
+  useSearch.setState({ include: './src', exclude: '*.log' })
+  const view = render(<SearchPanel focusSeq={0} />)
+  fireEvent.click(screen.getByRole('button', { name: 'Search history and saved filters' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Save current filters' }))
+  view.unmount()
+  useSearch.setState({ include: '', exclude: '', query: 'changed' })
+  render(<SearchPanel focusSeq={0} />)
+  fireEvent.click(screen.getByRole('button', { name: 'Search history and saved filters' }))
+  fireEvent.click(screen.getByRole('button', { name: /Include .*src/ }))
+  expect(useSearch.getState().applyScope).toHaveBeenCalledWith({ include: './src', exclude: '*.log' })
+})
+
+it('excludes an individual file without opening its row', () => {
+  render(<SearchPanel focusSeq={0} />)
+  fireEvent.click(screen.getByRole('button', { name: /Exclude src/ }))
+  expect(useSearch.getState().omitFile).toHaveBeenCalledWith(file.file)
+  expect(toggleExpanded).not.toHaveBeenCalled()
 })

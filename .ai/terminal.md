@@ -5,6 +5,9 @@ scope:
   - src/components/TerminalView.tsx
   - src/components/TerminalPanel.tsx
   - src/components/TerminalPanel.test.tsx
+  - src/components/TerminalTools*.tsx
+  - src/lib/terminalTools*.ts
+  - src/lib/projectShortcuts*.ts
   - src/lib/terminalLayout*.ts
   - src/lib/terminalGitSync*.ts
   - src/lib/terminalInput*.ts
@@ -92,6 +95,18 @@ keywords:
   plugin, never `navigator.clipboard` under WKWebView.
 - Kill ends the PTY but keeps the exited tab; tab close removes it. Clear reuses the runtime command's escape
   sequence and shows the user's binding.
+
+## Project commands and diagnostics
+
+- Read the root package manifest only when opening commands. Prefer a supported declared manager, then
+  lockfiles, then npm. Only portable script names form commands. Show the body for review. Picking a script
+  or bookmark never runs it. An explicit single-line launch belongs to one fresh root shell. Remount, restart
+  and retarget must never replay it. Only explicitly saved commands go to local device storage in plain text.
+- Track submissions with xterm markers, never raw keystrokes. OSC 133/633 exit codes take precedence over
+  error hints from a bounded visible output tail after idle. Clear markers and timers on teardown. Limits
+  live in `memoryBudget.ts`. Keep the viewer and file links usable without Agent. Resolve locations relative
+  to the startup directory and reject paths outside the project. Only the edited preview enters an explicit
+  [read-only request](./agent.md). Never execute output as a command.
 
 ## Change map
 

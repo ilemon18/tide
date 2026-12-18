@@ -7,6 +7,7 @@ import { SerializeAddon } from '@xterm/addon-serialize'
 import { WebglAddon } from '@xterm/addon-webgl'
 import { api, errorText } from '../lib/ipc'
 import { useSettings } from '../store/settings'
+import { useUi } from '../store/ui'
 import { registerPtyHandler, useTerminal, type TerminalTab } from '../store/terminal'
 import { buildTerminalTheme } from '../theme/xtermTheme'
 import { terminalStack } from '../lib/fonts'
@@ -18,6 +19,7 @@ import { shortcutKey } from '../lib/keys'
 import { terminalSelections } from '../lib/terminalSelection'
 import { createPtyWriteQueue, installTerminalInputBridge } from '../lib/terminalInput'
 import { scanThemeReports, themeReport, type ThemeReportState } from '../lib/terminalThemeReport'
+import { trackTerminalOutput } from '../lib/terminalTools'
 import { registerTerminalActions } from '../lib/terminalActions'
 import { copyTerminalHtml, copyTerminalSelection, readClipboardText } from '../lib/terminalClipboard'
 import { agentUid } from '../store/agent'
@@ -224,6 +226,14 @@ export function TerminalView({ tab, active }: Props) {
     const canWrite = () =>
       !disposed && activeRef.current && panelOpenRef.current && documentVisibleRef.current
 
+    const tracking = trackTerminalOutput(term, failed => {
+      if (!disposed && tab.root) useTerminal.getState().reportFailure(tab.id, tab.generation, failed)
+    }, canWrite)
+    const clearScreen = () => {
+      tracking.reset()
+      term.write('\x1b[2J\x1b[3J\x1b[H')
+    }
+
     const trimOutputQueue = () => {
       while (outputSize > MAX_HIDDEN_QUEUE && outputQueue.length > 1) {
         const head = outputQueue.shift()
@@ -296,6 +306,7 @@ export function TerminalView({ tab, active }: Props) {
       try {
         term.write(chunk, () => {
           writing = false
+          if (!disposed) tracking.written()
           scheduleFlush()
         })
       } catch {
@@ -347,6 +358,7 @@ export function TerminalView({ tab, active }: Props) {
       if (registered.backlog) enqueue(registered.backlog)
     }
 
+    let launching = false
     const start = async () => {
       // The view may only be remounting (panel collapsed / terminal tab switched): reuse the backend
       // session that is still running instead of spawning a fresh shell on every mount
@@ -361,13 +373,18 @@ export function TerminalView({ tab, active }: Props) {
         const cols = term.cols
         const rows = term.rows
         const id = await api.ptyOpen(tab.root, tab.rel, cols, rows, useSettings.getState().palette.dark)
-        if (disposed) {
+        const current = useTerminal.getState().tabs.find(item => item.id === tab.id)
+        if (disposed || !current || current.ptyId || current.generation !== tab.generation || current.root !== tab.root) {
           void api.ptyClose(id)
           return
         }
         attach(id)
         rememberPtySize(id, cols, rows)
-        useTerminal.getState().setPtyId(tab.id, id)
+        const command = useTerminal.getState().setPtyId(tab.id, id)
+        if (command) {
+          launching = true
+          writePty(command + '\r')
+        }
       } catch (e) {
         if (!disposed) {
           try {
@@ -378,18 +395,26 @@ export function TerminalView({ tab, active }: Props) {
         }
       }
     }
-    void start()
-
     const ptyWriteQueue = createPtyWriteQueue((data) => {
       if (!ptyRef.current) return Promise.resolve()
-      return api.ptyWrite(ptyRef.current, data)
+      const send = api.ptyWrite(ptyRef.current, data)
+      if (!launching) return send
+      launching = false
+      return send.catch(error => {
+        if (!disposed) useUi.getState().toast(errorText(error), 'error')
+      })
     })
 
     const writePty = (data: string) => {
       if (!data || !ptyRef.current) return
-      if (/[\r\n]/.test(data)) noteTerminalCommand(ptyRef.current)
+      if (/[\r\n]/.test(data)) {
+        noteTerminalCommand(ptyRef.current)
+        tracking.submit()
+      }
       ptyWriteQueue.push(data)
     }
+
+    void start()
 
     const inputBridge = installTerminalInputBridge({
       host,
@@ -410,7 +435,7 @@ export function TerminalView({ tab, active }: Props) {
 
     const unregisterCommands = registerCommandHandlers({
       'terminal.clear': { available: () => !disposed && terminalFocused() && term.element?.contains(document.activeElement) === true,
-        run: () => { term.write('\x1b[2J\x1b[3J\x1b[H') } },
+        run: clearScreen },
     })
 
 // Safety net: even if xterm skips its custom key handler (e.g. WKWebView IME Process/229),
@@ -451,6 +476,7 @@ export function TerminalView({ tab, active }: Props) {
 
     // The panel renders the menu but not the xterm instance, so it dispatches these by tab id.
     const unregisterActions = registerTerminalActions(tab.id, {
+      readOutput: tracking.read,
       hasSelection: () => !disposed && term.hasSelection(),
       copy: () => {
         copySelection()
@@ -474,7 +500,7 @@ export function TerminalView({ tab, active }: Props) {
         })
       },
       clear: () => {
-        term.write('\x1b[2J\x1b[3J\x1b[H')
+        clearScreen()
         focusTerm()
       },
       // "Kill terminal" ends the shell only: the tab stays and shows the exited banner with Restart.
@@ -572,6 +598,7 @@ export function TerminalView({ tab, active }: Props) {
     return () => {
       // Order matters: set the flag, then drop observers, then dispose, so callbacks cannot re-enter
       disposed = true
+      tracking.dispose()
       inputBridge.dispose()
       ptyWriteQueue.dispose()
       host.removeEventListener('keydown', preventTabFocusEscape)

@@ -5,6 +5,7 @@
  * the menu disappears with the panel, so registrations are dropped on teardown.
  */
 export type TerminalActions = {
+  readOutput: () => import('./terminalTools').TerminalExcerpt
   /** Whether a selection exists right now; read when the menu opens, not stored. */
   hasSelection: () => boolean
   /** Copy the current selection as plain text (no-op without one). */

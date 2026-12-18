@@ -7,6 +7,8 @@ scope:
   - src/components/FavoriteFilesDialog*.tsx
   - src/components/BreadcrumbMenu*.tsx
   - src/components/SearchPanel*.tsx
+  - src/store/search*.ts
+  - src/lib/projectShortcuts*.ts
   - src/components/StructurePanel*.tsx
   - src/lib/favoriteFiles*.ts
   - src/store/workspace.ts
@@ -89,6 +91,10 @@ Permission failures stay distinct from absence.
   explorer Add folder to search appends `./<folder>` to that list instead of clearing it (existing globs kept,
   duplicates skipped), and adding a folder from another project switches projects and starts a fresh list
   because include paths are project-relative.
+- Keep recent successful searches in window memory, bounded by `memoryBudget.ts` and filtered by project.
+  Restore query, flags and filters together. Only explicit filter bookmarks persist locally, under project
+  keys and limits in `projectShortcuts.ts`. Exclude result files by exact path through replacement and
+  rescans. Changing conditions or restoring files clears exclusions. Recheck targets after confirmation.
 - Folder menus place Open terminal here after Ask Agent, or first when Agent is disabled. Keep the same
   target and symlink guards.
 - Favorite-file cards open in the deepest already-open workspace containing the path, otherwise as an

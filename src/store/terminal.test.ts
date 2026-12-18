@@ -69,3 +69,20 @@ it('closes exited terminals without touching running shells or pinned tabs and r
     maximized: false,
   })
 })
+
+it('hands off a requested command only to the fresh shell, never on restart or project switch', () => {
+  const terminal = useTerminal.getState()
+  const id = terminal.open('/one', '', 'pnpm dev')
+  expect(terminal.setPtyId(id, 'pty-1')).toBe('pnpm dev')
+  expect(terminal.setPtyId(id, 'pty-2')).toBeUndefined()
+  terminal.restart(id)
+  expect(terminal.setPtyId(id, 'pty-3')).toBeUndefined()
+  const next = terminal.open('/one', '', 'npm test')
+  terminal.reportFailure(next, 0, true)
+  terminal.retarget('/two')
+  terminal.reportFailure(next, 0, true)
+  expect(useTerminal.getState().tabs.find(tab => tab.id === next)?.failed).toBe(false)
+  expect(terminal.setPtyId(next, 'pty-4')).toBeUndefined()
+  const invalid = terminal.open('/one', '', 'npm test\nmore')
+  expect(terminal.setPtyId(invalid, 'pty-5')).toBeUndefined()
+})

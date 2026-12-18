@@ -69,6 +69,11 @@ export const budget = {
   restoredTabs: () => (lightMemory() ? 4 : 12),
   /** Project paths and caret positions only, never documents or editor states. */
   navigationEntries: () => (lightMemory() ? 32 : 100),
+  terminalSnapshotChars: () => lightMemory() ? 8_192 : 24_576,
+  terminalSnapshotRows: () => lightMemory() ? 80 : 240,
+  packageManifestBytes: () => lightMemory() ? 128 * 1024 : 512 * 1024,
+  projectScripts: () => lightMemory() ? 50 : 150,
+  searchHistory: () => lightMemory() ? 12 : 30,
   /** Matches returned per file-search run */
   searchResults: () => (lightMemory() ? 200 : 500),
   /** Delay before caches are dropped after the window loses focus */

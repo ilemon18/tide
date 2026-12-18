@@ -6,8 +6,24 @@ import { useTabs } from './tabs'
 import { useGit } from './git'
 import { t, tp } from '../i18n'
 import { budget } from '../lib/memoryBudget'
+import { shortcutChars, type SearchScope } from '../lib/projectShortcuts'
+
+export type SearchEntry = SearchScope & {
+  root: string
+  query: string
+  caseSensitive: boolean
+  regex: boolean
+  wholeWord: boolean
+}
 
 type SearchStore = {
+  recent: SearchEntry[]
+  omitted: string[]
+  recall: (entry: SearchEntry) => void
+  applyScope: (scope: SearchScope) => void
+  clearRecent: () => void
+  omitFile: (file: string) => void
+  restoreFiles: () => void
   query: string
   replacement: string
   caseSensitive: boolean
@@ -104,6 +120,7 @@ function clearResults(pending: boolean) {
     scanned: 0,
     truncated: false,
     running: false,
+    omitted: [],
     pending,
   })
 }
@@ -111,6 +128,33 @@ function clearResults(pending: boolean) {
 const markStale = () => clearResults(true)
 
 export const useSearch = create<SearchStore>((set, get) => ({
+  recent: [],
+  omitted: [],
+  recall: ({ root, query, include, exclude, caseSensitive, regex, wholeWord }) => {
+    if (activeRoot()?.id !== root) return
+    markStale()
+    set({ query, include, exclude, caseSensitive, regex, wholeWord, showFilters: !!(include || exclude), expanded: {} })
+    void get().run()
+  },
+  applyScope: ({ include, exclude }) => {
+    markStale()
+    set({ include, exclude, showFilters: true, expanded: {} })
+    void get().run()
+  },
+  clearRecent: () => {
+    const root = activeRoot()?.id
+    set({ recent: get().recent.filter(entry => entry.root !== root) })
+  },
+  omitFile: file => {
+    const { results, omitted, running, pending } = get()
+    if (running || pending || !results.some(item => item.file === file)) return
+    const kept = results.filter(item => item.file !== file)
+    set({ results: kept, omitted: [...omitted, file], total: kept.reduce((sum, item) => sum + item.matches.length, 0) })
+  },
+  restoreFiles: () => {
+    markStale()
+    void get().run()
+  },
   query: '',
   replacement: '',
   caseSensitive: false,
@@ -220,10 +264,21 @@ export const useSearch = create<SearchStore>((set, get) => ({
         exclude: exclude.trim() || null,
         maxResults: budget.searchResults(),
       })
-      if (current !== runId) return
+      if (current !== runId || activeRoot()?.id !== root.id) return
+      const entry = { root: root.id, query, caseSensitive, regex, wholeWord, include, exclude }
+      const { recent, omitted } = get()
+      const hidden = new Set(omitted)
+      const files = hidden.size ? response.files.filter(item => !hidden.has(item.file)) : response.files
+      // Coalesce incremental typing. Keep separate scopes and matching modes for the same query.
+      const history = recent.filter((item, index) => !(item.root === entry.root &&
+        item.include === include && item.exclude === exclude && item.caseSensitive === caseSensitive &&
+        item.regex === regex && item.wholeWord === wholeWord &&
+        (item.query === query || (index === 0 && query.startsWith(item.query)))))
       set({
-        results: response.files,
-        total: response.total,
+        recent: query.length + include.length + exclude.length <= shortcutChars
+          ? [entry, ...history].slice(0, budget.searchHistory()) : recent,
+        results: files,
+        total: hidden.size ? files.reduce((sum, item) => sum + item.matches.length, 0) : response.total,
         scanned: response.scanned,
         truncated: response.truncated,
         running: false,
@@ -272,7 +327,7 @@ export const useSearch = create<SearchStore>((set, get) => ({
       confirmText: t('dialog.replaceAll.confirm'),
       danger: true,
     })
-    if (!ok) return
+    if (!ok || get().results !== results || activeRoot()?.id !== root.id || get().replacement !== replacement) return
 
     // Re-check dirty tabs after confirmation so buffers edited while the dialog was open are not overwritten on disk
     const { clean: targets, dirty } = partitionDirty()
@@ -341,6 +396,7 @@ export const useSearch = create<SearchStore>((set, get) => ({
     }
     runId += 1
     set({
+      omitted: [],
       results: [],
       total: 0,
       scanned: 0,
@@ -356,6 +412,7 @@ export const useSearch = create<SearchStore>((set, get) => ({
     debounce = null
     runId += 1
     set({
+      omitted: [],
       query: '',
       results: [],
       total: 0,
@@ -376,7 +433,7 @@ export const useSearch = create<SearchStore>((set, get) => ({
 async function replaceInOneFile(file: string, single?: { line: number; column: number }) {
   const { query, replacement, caseSensitive, regex, wholeWord } = useSearch.getState()
   const root = activeRoot()
-  if (!root || !query.trim()) return
+  if (!root || !query.trim() || useSearch.getState().omitted.includes(file)) return
 
   const open = useTabs
     .getState()
