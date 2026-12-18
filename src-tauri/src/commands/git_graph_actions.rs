@@ -341,7 +341,7 @@ fn execute_return_reset(root: &str, preview: &ResetReturnPreview) -> AppResult<S
     if let Some(operation) = git::read_status(Path::new(root))?.operation {
         execute(
             strings(&[&operation.kind, "--abort"]),
-            operation.kind == "rebase",
+            git::suppress_history_hooks(&operation.kind),
         )?;
     }
     let gitdir = bounded(
@@ -506,7 +506,7 @@ pub fn git_history_action(
         }
         _ => return Err(AppError::c("git.invalidQuery")),
     }
-    let output = if request.action == "rebase" {
+    let output = if git::suppress_history_hooks(&request.action) {
         bounded_without_hooks(&root, &args, 64 * 1024, None)?
     } else {
         bounded(&root, &args, 64 * 1024, None)?
