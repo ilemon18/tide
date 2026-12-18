@@ -71,7 +71,7 @@ keywords:
 | `pnpm test:frontend` | Frontend behavior; area tests define coverage |
 | `node scripts/build-file-icons.mjs` | Icon-set mappings, defaults and the 730KB sprite budget |
 | `pnpm icons:check` | Functional UI icon manifest, SVG masters and generated app/site modules |
-| `node --test scripts/ui-icons.test.mjs` | Functional UI icon id coverage, site subset, SVG safety and deterministic output |
+| `node --test scripts/ui-icons.test.mjs` | Functional UI icon id and prompt coverage, site subset, SVG safety and deterministic output |
 | `pnpm typecheck` | Types, missing runtime imports/hooks and complete locale records |
 | `pnpm check:rust` | Rust types/borrows without linking |
 | `pnpm docs:route` | Exact path matches, --explain reasons and --query candidates |

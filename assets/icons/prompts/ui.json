@@ -48,6 +48,18 @@
     "out": "assets/icons/.generated/git-stash.png"
   },
   {
+    "name": "ui-git-actions",
+    "prompt": "Three short task-list rows with small status dots and a right-pointing play triangle beside the last row, representing user-defined script actions. Do not resemble a terminal window, Git graph, or settings gear.",
+    "style": "minimal monochrome functional UI icon for a calm professional desktop code editor; precise geometric construction with one clear visual idea; uniform 1.6px stroke on a 24x24 optical grid; rounded caps and joins, generous optical margin; modern editorial clarity, no Tide wave motif",
+    "constraints": "single centered symbol only, solid near-black #111827 strokes on a transparent background, unfilled geometry except tiny semantic dots and arrowheads, consistent line weight, crisp silhouette at 16px, no text, no letters, no frame, no shadow, no gradient, no 3D, no glow, no mockup, no neighboring icons, no watermark, do not crop",
+    "transparent": true,
+    "transparentMode": "native",
+    "size": "1024x1024",
+    "quality": "low",
+    "model": "gpt-image-2.6",
+    "out": "assets/icons/.generated/git-actions.png"
+  },
+  {
     "name": "ui-git-tag",
     "prompt": "A diagonal price-tag silhouette with one small hole near its corner. Do not resemble a bookmark, flag, or label bubble.",
     "style": "minimal monochrome functional UI icon for a calm professional desktop code editor; precise geometric construction with one clear visual idea; uniform 1.6px stroke on a 24x24 optical grid; rounded caps and joins, generous optical margin; modern editorial clarity, no Tide wave motif",

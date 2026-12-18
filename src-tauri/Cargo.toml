@@ -44,6 +44,7 @@ libc = "0.2"
 
 [target.'cfg(windows)'.dependencies]
 windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Security", "Win32_Storage_FileSystem", "Win32_System_JobObjects", "Win32_System_Threading"] }
+uuid = { version = "1", features = ["v4"] }
 
 # macOS Dock 右键菜单：Tauri 没有这个 API，只能直接调 AppKit
 # （版本和 tauri→tao 已解析的一致，不会多编一份）
