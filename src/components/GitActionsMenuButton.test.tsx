@@ -9,6 +9,7 @@ const mocks = vi.hoisted(() => ({
   toast: vi.fn(),
   runGitAction: vi.fn(),
   branchMutation: vi.fn(),
+  setGitActionRunning: vi.fn(),
 }))
 
 vi.mock('../lib/ipc', () => ({
@@ -20,7 +21,17 @@ vi.mock('../i18n', () => ({
     key === 'git.actions.runConfirm' ? `${key} ${values?.command ?? ''}` : key,
 }))
 vi.mock('../store/git', () => ({
-  useGit: (selector: (state: { busy: null }) => unknown) => selector({ busy: null }),
+  useGit: Object.assign(
+    (selector: (state: { busy: null; gitActionRunning: false }) => unknown) =>
+      selector({ busy: null, gitActionRunning: false }),
+    {
+      getState: () => ({
+        busy: null,
+        gitActionRunning: false,
+        setGitActionRunning: mocks.setGitActionRunning,
+      }),
+    },
+  ),
   branchMutation: mocks.branchMutation,
 }))
 vi.mock('../store/ui', () => ({
@@ -60,7 +71,7 @@ beforeEach(() => {
     onOutput: (data: string) => void,
   ) => {
     onOutput('finished')
-    return { success: true, exitCode: 0, stopped: false }
+    return { success: true, exitCode: 0, stopped: false, timedOut: false }
   })
 })
 afterEach(cleanup)
@@ -76,19 +87,44 @@ it('opens a scripts menu and puts Edit actions at the bottom', async () => {
   expect(mocks.runGitAction).not.toHaveBeenCalled()
 })
 
-it('runs a selected script after confirmation and shows an active running state', async () => {
-  let finish: ((result: { success: boolean; exitCode: number; stopped: boolean }) => void) | undefined
+it.each([true, false])('locks the Actions icon until a run completes (output visible: %s)', async (showOutput) => {
+  let finish: ((result: { success: boolean; exitCode: number; stopped: boolean; timedOut: boolean }) => void) | undefined
+  mocks.gitActions.mockResolvedValue({ ...config, showOutput })
   mocks.runGitAction.mockImplementationOnce((_root: string, _executionId: string, _actionId: string, onOutput: (data: string) => void) => {
-    onOutput('working')
-    return new Promise<{ success: boolean; exitCode: number; stopped: boolean }>((resolve) => { finish = resolve })
+    if (showOutput) onOutput('working')
+    return new Promise<{ success: boolean; exitCode: number; stopped: boolean; timedOut: boolean }>((resolve) => { finish = resolve })
   })
   render(<GitActionsMenuButton root="/repo" />)
   fireEvent.click(screen.getByRole('button', { name: 'git.actions.title' }))
   fireEvent.click(await screen.findByRole('button', { name: 'Release' }))
   await waitFor(() => expect(mocks.runGitAction).toHaveBeenCalledOnce())
   expect(mocks.confirm).toHaveBeenCalledOnce()
-  expect(screen.getByRole('button', { name: 'git.actions.title' }).getAttribute('aria-busy')).toBe('true')
-  expect(screen.getByRole('status').textContent).toBe('running')
-  finish?.({ success: true, exitCode: 0, stopped: false })
-  await waitFor(() => expect(screen.getByRole('status').textContent).toBe('success'))
+  const actionsButton = screen.getByRole('button', { name: 'git.actions.title' })
+  expect(actionsButton.getAttribute('aria-busy')).toBe('true')
+  expect((actionsButton as HTMLButtonElement).disabled).toBe(true)
+  expect(mocks.setGitActionRunning).toHaveBeenCalledWith(true)
+  if (showOutput) expect(screen.getByRole('status').textContent).toBe('running')
+  fireEvent.click(actionsButton)
+  expect(mocks.gitActions).toHaveBeenCalledOnce()
+
+  finish?.({ success: true, exitCode: 0, stopped: false, timedOut: false })
+  await waitFor(() => expect(actionsButton.getAttribute('aria-busy')).toBe('false'))
+  expect(mocks.setGitActionRunning).toHaveBeenCalledWith(false)
+  if (showOutput) expect(screen.getByRole('status').textContent).toBe('success')
+})
+
+it('shows a timeout failure and releases the Actions lock', async () => {
+  mocks.runGitAction.mockResolvedValueOnce({
+    success: false,
+    exitCode: null,
+    stopped: false,
+    timedOut: true,
+  })
+  render(<GitActionsMenuButton root="/repo" />)
+  fireEvent.click(screen.getByRole('button', { name: 'git.actions.title' }))
+  fireEvent.click(await screen.findByRole('button', { name: 'Release' }))
+
+  await waitFor(() => expect(screen.getByRole('status').textContent).toBe('timed-out'))
+  expect(mocks.toast).toHaveBeenCalledWith('git.actions.resultTimedOut', 'error')
+  await waitFor(() => expect(mocks.setGitActionRunning).toHaveBeenCalledWith(false))
 })

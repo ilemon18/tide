@@ -15,6 +15,7 @@ import gitPreferenceDefaults from '../lib/gitPreferenceDefaults.json'
 import { forgetGitGraph } from '../lib/gitGraphState'
 import { reportGitError } from '../lib/gitErrors'
 import type { GitLineSelection } from '../lib/gitLineSelection'
+import { dispatchGitActionOperation, type GitActionOperation } from '../lib/gitActionTriggers'
 
 export const DEFAULT_GIT_PREFERENCES: GitPreferences = gitPreferenceDefaults
 let preferencesLoaded = false
@@ -24,6 +25,8 @@ type GitStore = {
   statuses: Record<string, GitStatus>
   loading: Record<string, boolean>
   busy: string | null
+  /** Window-wide Actions execution lock shared by manual and trigger runs. */
+  gitActionRunning: boolean
   /** Number of queued Git index mutations per root. Index work is optimistic and coalesces its status refresh. */
   indexPending: Record<string, number>
   lastRefresh: number
@@ -62,6 +65,7 @@ type GitStore = {
   /** Signal a worktree/git change whose status signature may not change (for example, editing an already-dirty file). */
   touchRepo: (root: string, history?: boolean) => void
   setBusy: (busy: string | null) => void
+  setGitActionRunning: (running: boolean) => void
   scheduleRefresh: (root?: string) => void
   /** Whether a stage / unstage / discard is queued for this root (watchers skip their duplicate status run). */
   isIndexPending: (root: string) => boolean
@@ -167,14 +171,29 @@ async function suspendRootEdits(root: string): Promise<() => void> {
   return () => apply(false)
 }
 
-export async function branchMutation(root: string, action: string, run: () => Promise<unknown>, worktree = false): Promise<boolean> {
+export async function branchMutation(
+  root: string,
+  action: string,
+  run: () => Promise<unknown>,
+  worktree = false,
+  trigger?: Pick<GitActionOperation, 'condition'> &
+    Partial<Pick<GitActionOperation, 'branches'>>,
+): Promise<boolean> {
   const git = useGit.getState()
   if (git.busy) return false
+  const triggerBranches = [
+    ...new Set(
+      (trigger?.branches ?? (git.statuses[root]?.branch ? [git.statuses[root].branch] : [])).filter(
+        (branch) => branch.trim(),
+      ),
+    ),
+  ]
   git.setBusy(action)
   let resume: ((reschedule?: boolean | readonly string[]) => void) | undefined
   let finishTransition: (() => void) | undefined
   let resumeEdits: (() => void) | undefined
   let changed = false
+  let completed = false
   try {
     await waitForIndexQueue(root)
     if (!useWorkspace.getState().roots.some(node => node.id === root)) return false
@@ -192,6 +211,7 @@ export async function branchMutation(root: string, action: string, run: () => Pr
     // A conflict may change the worktree even when Git exits with an error.
     changed = worktree
     await run()
+    completed = true
     return true
   } catch (error) { reportGitError(error, root, action); return false }
   finally {
@@ -208,7 +228,20 @@ export async function branchMutation(root: string, action: string, run: () => Pr
       }
       await Promise.allSettled([git.refresh(root, true), git.loadBranches(root, true)])
       }
-    } finally { resume?.(!changed); resumeEdits?.(); finishTransition?.(); git.setBusy(null) }
+    } finally {
+      resume?.(!changed)
+      resumeEdits?.()
+      finishTransition?.()
+      git.setBusy(null)
+      if (completed && trigger && triggerBranches.length) {
+        dispatchGitActionOperation({
+          id: crypto.randomUUID(),
+          root,
+          condition: trigger.condition,
+          branches: triggerBranches,
+        })
+      }
+    }
   }
 }
 
@@ -341,6 +374,7 @@ export const useGit = create<GitStore>((set, get) => ({
   statuses: {},
   loading: {},
   busy: null,
+  gitActionRunning: false,
   indexPending: {},
   lastRefresh: 0,
   revisions: {},
@@ -384,14 +418,29 @@ export const useGit = create<GitStore>((set, get) => ({
       if (useWorkspace.getState().roots.some(node => node.id === root)) set({ identities: { ...get().identities, [root]: info } })
     } catch (error) { reportGitError(error, root) }
   },
-  forcePush: root => branchMutation(root, 'force-push', () => api.gitForcePush(root)),
+  forcePush: root => branchMutation(root, 'force-push', () => api.gitForcePush(root), false, { condition: 'PUSH' }),
   clearStash: async root => {
     const cleared = await branchMutation(root, 'clear-stash', () => api.gitClearStash(root))
     if (cleared) get().touchRepo(root)
     return cleared
   },
-  fetchBranch: (root, target) => branchMutation(root, 'fetch', () => api.gitFetchBranch(root, target)),
-  pullBranch: (root, target) => branchMutation(root, 'pull', () => api.gitPullBranch(root, target), true),
+  fetchBranch: (root, target) => branchMutation(
+    root,
+    'fetch',
+    () => api.gitFetchBranch(root, target),
+    false,
+    {
+      condition: 'FETCH',
+      branches: [target.kind === 'local' ? target.name : target.name.split('/').slice(1).join('/') || target.name],
+    },
+  ),
+  pullBranch: (root, target) => branchMutation(
+    root,
+    'pull',
+    () => api.gitPullBranch(root, target),
+    true,
+    { condition: 'PULL', branches: [target.name] },
+  ),
   renameBranch: (root, target, name) => branchMutation(root, 'rename-branch', () => api.gitRenameBranch(root, target, name)),
   deleteBranch: (root, target, deleteRemote, force) => branchMutation(root, 'delete-branch', async () => {
     const result = await api.gitDeleteBranch(root, target, deleteRemote, force)
@@ -454,6 +503,8 @@ export const useGit = create<GitStore>((set, get) => ({
       }
     }
   },
+
+  setGitActionRunning: (gitActionRunning) => set({ gitActionRunning }),
 
   /** `local` events (watcher / save / terminal / agent / focus) bypass the background poll preference. */
   refresh: async (root, force = false, local = false) => {
@@ -1283,6 +1334,7 @@ export const useGit = create<GitStore>((set, get) => ({
   pull: async (root) => {
     if (get().busy) return
     // Keep the editor available during network I/O, then guard only the worktree phase.
+    let upToDateBranch = ''
     set({ busy: 'pull' })
     try {
       await waitForIndexQueue(root)
@@ -1296,37 +1348,64 @@ export const useGit = create<GitStore>((set, get) => ({
         get().refresh(root, true),
       ])
       const status = get().statuses[root]
-      if (status !== previousStatus && status && !status.error && status.behind === 0) return
+      if (status !== previousStatus && status && !status.error && status.behind === 0) {
+        upToDateBranch = status.branch ?? ''
+        return
+      }
     } catch (error) { reportGitError(error, root); return }
-    finally { get().setBusy(null) }
+    finally {
+      get().setBusy(null)
+      if (upToDateBranch) {
+        dispatchGitActionOperation({
+          id: crypto.randomUUID(),
+          root,
+          condition: 'PULL',
+          branches: [upToDateBranch],
+        })
+      }
+    }
     await branchMutation(root, 'pull', async () => {
       const out = await api.gitPull(root, commitIdentity(root))
       if (out.trim()) useUi.getState().toast(out, 'success')
-    }, true)
+    }, true, { condition: 'PULL' })
   },
 
   push: async (root) => {
     if (get().busy) return
+    const branch = get().statuses[root]?.branch ?? ''
+    let completed = false
     set({ busy: 'push' })
     try {
       await waitForIndexQueue(root)
       const out = await api.gitPush(root)
+      completed = true
       if (out.trim()) useUi.getState().toast(out, 'success')
       await get().refresh(root, true)
     } catch (e) {
       reportGitError(e, root)
     } finally {
       get().setBusy(null)
+      if (completed && branch) {
+        dispatchGitActionOperation({
+          id: crypto.randomUUID(),
+          root,
+          condition: 'PUSH',
+          branches: [branch],
+        })
+      }
     }
   },
 
   fetch: async (root, quiet = false) => {
     if (get().busy) return
+    const branch = get().statuses[root]?.branch ?? ''
+    let completed = false
     set({ busy: 'fetch' })
     try {
       await waitForIndexQueue(root)
       // Sync remote branches only, no push and no worktree merge
       await api.gitFetch(root)
+      completed = true
       signatures.delete(root)
       await get().loadBranches(root, true)
       await get().refresh(root, true)
@@ -1334,6 +1413,14 @@ export const useGit = create<GitStore>((set, get) => ({
       if (!quiet) reportGitError(e, root)
     } finally {
       get().setBusy(null)
+      if (completed && !quiet && branch) {
+        dispatchGitActionOperation({
+          id: crypto.randomUUID(),
+          root,
+          condition: 'FETCH',
+          branches: [branch],
+        })
+      }
     }
   },
 
@@ -1364,6 +1451,7 @@ export const useGit = create<GitStore>((set, get) => ({
       statuses: {},
       loading: {},
       busy: null,
+      gitActionRunning: false,
       indexPending: {},
       revisions: {},
       historyRevisions: {},

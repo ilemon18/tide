@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react'
 import { useT } from '../i18n'
+import limits from '../lib/gitActionLimits.json'
 import { copyText } from '../lib/clipboard'
 import { blockEscapeDismissal } from './dialogBackdrop'
 import { Icon } from './Icon'
@@ -8,7 +9,7 @@ import { settingsButton } from './SettingsControls'
 export type GitActionExecution = {
   id: string
   name: string
-  status: 'running' | 'success' | 'failed' | 'stopped'
+  status: 'running' | 'success' | 'failed' | 'stopped' | 'timed-out'
   code?: number | null
   output: string
 }
@@ -42,16 +43,20 @@ export function GitActionResultDialog({
     ? t('git.actions.resultRunning')
     : execution.status === 'success'
       ? t('git.actions.resultSuccess')
-      : execution.status === 'failed'
-        ? `${t('git.actions.resultFailed')}${execution.code == null ? '' : ` (${execution.code})`}`
-        : t('git.actions.resultStopped')
+      : execution.status === 'timed-out'
+        ? t('git.actions.resultTimedOut', { seconds: limits.limits.runTimeoutSeconds })
+        : execution.status === 'failed'
+          ? `${t('git.actions.resultFailed')}${execution.code == null ? '' : ` (${execution.code})`}`
+          : t('git.actions.resultStopped')
   const statusClass = execution.status === 'success'
     ? 'text-success'
     : execution.status === 'failed'
       ? 'text-danger'
-      : execution.status === 'stopped'
-        ? 'text-warning'
-        : 'text-accent'
+      : execution.status === 'timed-out'
+        ? 'text-danger'
+        : execution.status === 'stopped'
+          ? 'text-warning'
+          : 'text-accent'
 
   return (
     <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/40 p-4" data-shortcut-dialog>

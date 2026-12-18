@@ -29,9 +29,11 @@ names the persisted `settings.json` beside import/export.
   metadata; known missing/invalid fields use defaults. Migrations only append.
 - Import writes `settings.before-import.json` before changing settings, then applies and awaits the save
   chain. A failed recovery write leaves settings untouched. Unknown imported methods never hydrate stores.
-- `tide-config` envelopes also carry Tide's user-defined Git Actions and global/project action environment
-  values. Actions scripts import only on their target OS; other-platform scripts are skipped. Environment
-  values live in Tide-owned stores and may contain secrets, so exported backups must be protected.
+- `tide-config` envelopes also carry Tide's user-defined Git Actions (including per-action output settings and
+  triggers) and global/project action environment values. Actions scripts import only on their target OS;
+  other-platform scripts are skipped. Project Actions use stable local filesystem identities internally and
+  path aliases in transfers, preserving same-path import behavior while surviving a project-directory rename.
+  Environment values live in Tide-owned stores and may contain secrets, so exported backups must be protected.
 - Local/HTTP(S) reads and exports are bounded by `MAX_CONFIG_BYTES`; URLs reject credentials and HTML/array
   bodies. Export names are contained single components. Automatic writes use the chosen folder and
   `paths::write_atomic`.

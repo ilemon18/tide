@@ -2,9 +2,10 @@ import { useUi, type ToastKind } from '../store/ui'
 import { Icon, type IconName } from './Icon'
 import { useT } from '../i18n'
 
-/** Shape + semantic color: success green / error red / info blue. Only the icon is colored; background and border stay neutral so a stack doesn't grab attention. */
+/** Only the icon carries semantic color; the background and border stay neutral so a stack doesn't grab attention. */
 const TONES: Record<ToastKind, { icon: IconName; tone: string }> = {
   info: { icon: 'info', tone: 'text-accent' },
+  warning: { icon: 'alert-circle', tone: 'text-warning' },
   success: { icon: 'check-circle', tone: 'text-success' },
   error: { icon: 'alert-circle', tone: 'text-danger' },
 }

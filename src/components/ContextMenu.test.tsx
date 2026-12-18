@@ -42,3 +42,28 @@ it('aligns shortcut hints at the trailing edge of a menu row', () => {
   expect(shortcut.className).toContain('shrink-0')
   expect(item.lastElementChild).toBe(shortcut)
 })
+
+it('filters searchable menu entries and selects the first match with the keyboard', () => {
+  const selectBeta = vi.fn()
+  render(
+    <ContextMenu
+      x={20}
+      y={30}
+      onClose={vi.fn()}
+      searchLabel="Projects"
+      items={[
+        { label: 'Alpha', onClick: vi.fn() },
+        { label: 'Beta', onClick: selectBeta },
+      ]}
+    />,
+  )
+
+  const search = screen.getByRole('textbox', { name: 'Projects' })
+  fireEvent.change(search, { target: { value: 'bet' } })
+  expect(screen.queryByRole('button', { name: 'Alpha' })).toBeNull()
+  expect(screen.getByRole('button', { name: 'Beta' })).toBeDefined()
+
+  fireEvent.keyDown(search, { key: 'ArrowDown' })
+  fireEvent.keyDown(search, { key: 'Enter' })
+  expect(selectBeta).toHaveBeenCalledOnce()
+})

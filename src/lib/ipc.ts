@@ -3,6 +3,7 @@ import { invoke } from '@tauri-apps/api/core'
 import type { GitLocale, Locale } from '../i18n/types'
 import type { CustomProvider } from './customProviders'
 import { hasMessage, t } from '../i18n'
+import { normalizeGitActions } from './gitActionTriggers'
 
 export type WorkspaceInfo = { root: string; name: string; isGitRepo: boolean }
 
@@ -110,7 +111,24 @@ export type GitRemote = { name: string; url: string }
 export type GitStashEntry = { selector: string; sha: string; time: number; message: string }
 export type GitStashPage = { entries: GitStashEntry[]; hasMore: boolean }
 export type GitActionTitleColor = 'default' | 'accent' | 'success' | 'warning' | 'danger'
-export type GitAction = { id: string; name: string; command: string; titleColor?: GitActionTitleColor }
+export type GitActionTriggerCondition = 'PUSH' | 'PULL' | 'FETCH'
+export type GitActionTriggerConfig = {
+  enabled: boolean
+  conditions: GitActionTriggerCondition[]
+  projects: string[]
+  branches: string[]
+  promptTimeoutSeconds: number
+  autoRun: boolean
+}
+export type GitAction = {
+  id: string
+  name: string
+  command: string
+  titleColor?: GitActionTitleColor
+  /** An unset value inherits the global Actions output preference. */
+  showOutput?: boolean
+  trigger?: GitActionTriggerConfig
+}
 export type GitActions = { revision: string; actions: GitAction[]; showOutput: boolean }
 export type GitActionEnvironmentScopeName = 'project' | 'global'
 export type GitActionEnvironmentVariable = { name: string; value: string }
@@ -120,7 +138,12 @@ export type GitActionEnvironmentProject = { projectKey: string; variables: GitAc
 export type GitActionEnvironmentTransfer = { global: GitActionEnvironmentVariable[]; projects: GitActionEnvironmentProject[] }
 export type GitActionEnvironmentProjectRevision = { projectKey: string; revision: string }
 export type GitActionEnvironmentRevisions = { globalRevision: string; projects: GitActionEnvironmentProjectRevision[] }
-export type GitActionRunResult = { success: boolean; exitCode: number | null; stopped: boolean }
+export type GitActionRunResult = {
+  success: boolean
+  exitCode: number | null
+  stopped: boolean
+  timedOut: boolean
+}
 export type GitCommitResult = { output: string; historyError: CodedError | null }
 export type GitCommitHistory = { messages: string[]; limit: number }
 export type GitCommitOptions = { amend?: boolean; skipHooks?: boolean; identity?: GitIdentity | null; resetAuthor?: boolean }
@@ -900,9 +923,14 @@ export const api = {
   gitStashPop: (root: string, sha?: string) => invoke<string>('git_stash_pop', { root, sha }),
   /** Number of stash entries, asked only when the more-actions menu opens */
   gitStashCount: (root: string) => invoke<number>('git_stash_count', { root }),
-  gitActions: () => invoke<GitActions>('git_actions'),
-  gitSaveActions: (actions: GitAction[], showOutput: boolean, revision: string) =>
-    invoke<GitActions>('git_save_actions', { actions, showOutput, revision }),
+  gitActions: async () => normalizeGitActions(await invoke<GitActions>('git_actions')),
+  gitActionsExport: async () => normalizeGitActions(await invoke<GitActions>('git_actions_export')),
+  gitSaveActions: async (actions: GitAction[], showOutput: boolean, revision: string) =>
+    normalizeGitActions(
+      await invoke<GitActions>('git_save_actions', { actions, showOutput, revision }),
+    ),
+  gitActionProjectKey: (root: string) =>
+    invoke<string>('git_action_project_key', { root }),
   gitActionEnvironments: (root: string) =>
     invoke<GitActionEnvironments>('git_action_environments', { root }),
   gitSaveActionEnvironmentVariables: (

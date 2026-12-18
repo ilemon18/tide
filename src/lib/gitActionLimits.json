@@ -9,6 +9,14 @@
     "environmentNameBytes": 128,
     "environmentValueBytes": 8192,
     "environmentConfigBytes": 1048576,
-    "outputBytes": 524288
-  }
+    "outputBytes": 524288,
+    "runTimeoutSeconds": 300,
+    "triggerBranches": 256,
+    "triggerBranchBytes": 1024,
+    "triggerCombinations": 8192,
+    "triggerPromptSecondsMin": 1,
+    "triggerPromptSecondsMax": 99,
+    "triggerQueue": 16
+  },
+  "triggerConditions": ["PUSH", "PULL", "FETCH"]
 }

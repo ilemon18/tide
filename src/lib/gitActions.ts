@@ -6,6 +6,7 @@ import {
   type GitActionTitleColor,
   type GitActionRunResult,
 } from './ipc'
+import { findGitActionTriggerConflicts, isValidGitActionTrigger } from './gitActionTriggers'
 
 const titleColors: Record<GitActionTitleColor, string> = {
   default: '',
@@ -36,12 +37,14 @@ export function validateGitActions(actions: GitAction[], limits: {
       action.command.includes('\0') ||
       new TextEncoder().encode(action.name).length > limits.nameBytes ||
       new TextEncoder().encode(action.command).length > limits.commandBytes ||
-      (action.titleColor !== undefined && !Object.hasOwn(titleColors, action.titleColor))
+      (action.titleColor !== undefined && !Object.hasOwn(titleColors, action.titleColor)) ||
+      (action.showOutput !== undefined && typeof action.showOutput !== 'boolean') ||
+      (action.trigger !== undefined && !isValidGitActionTrigger(action.trigger))
     )
       return false
     ids.add(action.id)
     return true
-  })
+  }) && findGitActionTriggerConflicts(actions).size === 0
 }
 
 export async function runGitAction(

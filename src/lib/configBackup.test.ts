@@ -10,6 +10,7 @@ vi.mock('./ipc', () => ({
     configRecovery: vi.fn().mockResolvedValue(undefined),
     configExport: vi.fn(),
     gitActions: vi.fn().mockResolvedValue({ revision: 'actions-rev', actions: [], showOutput: false }),
+    gitActionsExport: vi.fn().mockResolvedValue({ revision: 'actions-rev', actions: [], showOutput: false }),
     gitSaveActions: vi.fn().mockResolvedValue({ revision: 'saved-actions-rev', actions: [], showOutput: true }),
     gitActionEnvironmentsExport: vi.fn().mockResolvedValue({ global: [], projects: [] }),
     gitActionEnvironmentRevisions: vi.fn().mockResolvedValue({ globalRevision: 'global-rev', projects: [] }),
@@ -60,7 +61,8 @@ it('exports Tide-owned Actions and environment data in the Tide configuration en
   const result = await configDocument(new Date('2026-11-27T12:00:00Z'))
   expect(result.gitActions).toEqual({ platform: expect.any(String), actions: [], showOutput: false })
   expect(result.gitActionEnvironments).toEqual({ global: [], projects: [] })
-  expect(api.gitActions).toHaveBeenCalledOnce()
+  expect(api.gitActionsExport).toHaveBeenCalledOnce()
+  expect(api.gitActions).not.toHaveBeenCalled()
   expect(api.gitActionEnvironmentsExport).toHaveBeenCalledOnce()
 })
 it('imports platform-neutral environment values but skips scripts written for another OS', async () => {
@@ -81,6 +83,20 @@ it('imports platform-neutral environment values but skips scripts written for an
     if (previous) Object.defineProperty(navigator, 'platform', previous)
     else Reflect.deleteProperty(navigator, 'platform')
   }
+})
+it('accepts stable project identities in imported environment settings', async () => {
+  const projectKey = `project-${'b'.repeat(64)}`
+  await importConfigDocument({
+    format: 'tide-config',
+    version: 1,
+    settings: {},
+    gitActionEnvironments: {
+      global: [],
+      projects: [{ projectKey, variables: [] }],
+    },
+  })
+  expect(api.gitActionEnvironmentRevisions).toHaveBeenCalledWith([projectKey])
+  expect(api.gitImportActionEnvironments).toHaveBeenCalledOnce()
 })
 it('clamps month-end backups and uses calendar intervals', () => {
   const january = new Date(2027, 0, 31, 10).getTime()

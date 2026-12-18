@@ -1,20 +1,52 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { api, type GitAction, type GitActionTitleColor, type GitActions } from '../lib/ipc'
 import limits from '../lib/gitActionLimits.json'
 import { useT } from '../i18n'
 import { useGit } from '../store/git'
+import { useWorkspace } from '../store/workspace'
 import { useUi } from '../store/ui'
 import { gitActionTitleClass, validateGitActions } from '../lib/gitActions'
+import {
+  findGitActionTriggerConflicts,
+  gitActionConfigByteLength,
+} from '../lib/gitActionTriggers'
 import { reportGitError } from '../lib/gitErrors'
 import { blockEscapeDismissal } from './dialogBackdrop'
 import { Icon } from './Icon'
 import { Picker } from './Picker'
 import { settingsButton, settingsInput, settingsPicker, Toggle } from './SettingsControls'
 import { GitActionEnvironmentDialog } from './GitActionEnvironmentDialog'
+import { GitActionAdvancedSettings, type GitActionProjectOption } from './GitActionAdvancedSettings'
 
-export function GitActionsDialog({ root, onClose, onSaved }: { root: string; onClose: () => void; onSaved: (config: GitActions) => void }) {
+export function GitActionsDialog({
+  root,
+  onClose,
+  onSaved,
+  onRun,
+}: {
+  root: string
+  onClose: () => void
+  onSaved: (config: GitActions) => void
+  onRun: (
+    action: GitAction,
+    config: GitActions,
+    saveChanges?: () => Promise<GitActions | null>,
+  ) => Promise<void>
+}) {
   const t = useT()
   const busy = useGit((state) => Boolean(state.busy))
+  const workspaceRoots = useWorkspace((state) => state.roots)
+  const projectSources = useMemo(() => {
+    const sources = workspaceRoots
+      .filter((item) => item.isGitRepo)
+      .map((item) => ({ root: item.id, name: item.name }))
+    if (!sources.some((item) => item.root === root)) {
+      const name = root.replace(/[\\/]+$/, '').split(/[\\/]/).at(-1) || root
+      sources.push({ root, name })
+    }
+    return sources
+  }, [root, workspaceRoots])
+  const [projectOptions, setProjectOptions] = useState<GitActionProjectOption[]>([])
   const [config, setConfig] = useState<GitActions | null>(null)
   const [actions, setActions] = useState<GitAction[]>([])
   const [selected, setSelected] = useState('')
@@ -24,26 +56,58 @@ export function GitActionsDialog({ root, onClose, onSaved }: { root: string; onC
   const [reload, setReload] = useState(0)
   const [saving, setSaving] = useState(false)
   const [environmentDialog, setEnvironmentDialog] = useState(false)
+  const [advancedOpen, setAdvancedOpen] = useState(false)
   const action = actions.find((item) => item.id === selected)
   const locked = loading || saving || busy
-  const valid = validateGitActions(actions, limits.limits)
+  const actionConfigBytes = gitActionConfigByteLength(actions, showOutput)
+  const actionConfigTooLarge = actionConfigBytes > limits.limits.configBytes
+  const triggerConflicts = useMemo(() => findGitActionTriggerConflicts(actions), [actions])
+  const valid = useMemo(
+    () => validateGitActions(actions, limits.limits) && !actionConfigTooLarge,
+    [actions, actionConfigTooLarge],
+  )
   const changed = config !== null && (
     JSON.stringify(actions) !== JSON.stringify(config.actions) || showOutput !== config.showOutput
   )
   const selectedIndex = actions.findIndex((item) => item.id === selected)
+  const selectedTriggerEnabled = Boolean(action?.trigger?.enabled)
+
+  useEffect(() => {
+    setAdvancedOpen(selectedTriggerEnabled)
+  }, [selected, selectedTriggerEnabled])
 
   useEffect(() => {
     let current = true
     setLoading(true)
     setLoadFailed(false)
-    void api.gitActions()
-      .then((loaded) => {
-        if (!current) return
-        setConfig(loaded)
-        setActions(loaded.actions)
-        setSelected(loaded.actions[0]?.id ?? '')
-        setShowOutput(loaded.showOutput)
-      })
+    void (async () => {
+      const options = await Promise.all(
+        projectSources.map(async ({ root: projectRoot, name }) => {
+          try {
+            return {
+              root: projectRoot,
+              id: await api.gitActionProjectKey(projectRoot),
+              label: name,
+            }
+          } catch {
+            return null
+          }
+        }),
+      )
+      if (!current) return
+      const unique = new Map<string, GitActionProjectOption>()
+      for (const option of options) {
+        if (option && !unique.has(option.id)) unique.set(option.id, option)
+      }
+      setProjectOptions([...unique.values()])
+      const loaded = await api.gitActions()
+      if (!current) return
+      setConfig(loaded)
+      setActions(loaded.actions)
+      setSelected(loaded.actions[0]?.id ?? '')
+      setShowOutput(loaded.showOutput)
+      setAdvancedOpen(Boolean(loaded.actions[0]?.trigger?.enabled))
+    })()
       .catch((error) => {
         if (!current) return
         setLoadFailed(true)
@@ -51,7 +115,7 @@ export function GitActionsDialog({ root, onClose, onSaved }: { root: string; onC
       })
       .finally(() => { if (current) setLoading(false) })
     return () => { current = false }
-  }, [root, reload, t])
+  }, [projectSources, root, reload, t])
 
   useEffect(() => {
     const key = (event: KeyboardEvent) => {
@@ -64,7 +128,14 @@ export function GitActionsDialog({ root, onClose, onSaved }: { root: string; onC
   }, [environmentDialog, saving])
 
   const persist = async (nextActions = actions, nextShowOutput = showOutput): Promise<GitActions | null> => {
-    if (!config || !validateGitActions(nextActions, limits.limits) || saving || busy) return null
+    if (
+      !config ||
+      !validateGitActions(nextActions, limits.limits) ||
+      gitActionConfigByteLength(nextActions, nextShowOutput) > limits.limits.configBytes ||
+      saving ||
+      busy
+    )
+      return null
     setSaving(true)
     try {
       const saved = await api.gitSaveActions(nextActions, nextShowOutput, config.revision)
@@ -230,22 +301,56 @@ export function GitActionsDialog({ root, onClose, onSaved }: { root: string; onC
                     maxMenuWidth={420}
                   />
                 </label>
-                <label className="flex min-h-0 flex-1 flex-col text-xs text-muted">
+                <label className="flex shrink-0 flex-col text-xs text-muted">
                   {t('git.actions.command')}
                   <textarea
-                    className={`${settingsInput} mt-1 min-h-[160px] flex-1 resize-none font-mono`}
+                    className={`${settingsInput.replace('h-8', 'h-[160px]')} mt-1 shrink-0 resize-none font-mono`}
                     value={action.command}
                     disabled={locked}
                     maxLength={limits.limits.commandBytes}
                     onChange={(event) => setActions((current) => current.map((item) => item.id === selected ? { ...item, command: event.target.value } : item))}
                   />
                 </label>
+                <div className="min-w-0">
+                  <button
+                    type="button"
+                    className="flex h-7 w-full cursor-pointer items-center gap-1 rounded px-1 text-left text-xs text-muted hover:bg-hover hover:text-fg"
+                    aria-expanded={advancedOpen}
+                    disabled={locked}
+                    onClick={() => setAdvancedOpen((value) => !value)}
+                  >
+                    <Icon name={advancedOpen ? 'chevron-down' : 'chevron-right'} size={12} />
+                    <span>{t('git.actions.advanced')}</span>
+                  </button>
+                  {advancedOpen ? (
+                    <GitActionAdvancedSettings
+                      action={action}
+                      globalShowOutput={showOutput}
+                      projects={projectOptions}
+                      disabled={locked}
+                      triggerConflict={triggerConflicts.has(action.id)}
+                      onActionChange={(next) =>
+                        setActions((current) =>
+                          current.map((item) => (item.id === selected ? next : item)),
+                        )
+                      }
+                    />
+                  ) : null}
+                </div>
               </>
             ) : !loading ? (
               <div className="flex flex-1 items-center justify-center text-sm text-muted">{t('git.actions.empty')}</div>
             ) : null}
           </div>
         </div>
+        {actionConfigTooLarge ? (
+          <p className="shrink-0 border-t border-line-soft px-4 py-1.5 text-2xs text-danger" role="alert">
+            {t('git.actions.configTooLarge', {
+              count: actionConfigBytes,
+              max: limits.limits.configBytes,
+            })}
+          </p>
+        ) : null}
         <footer className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-line px-4 py-3">
           <button
             type="button"
@@ -259,6 +364,25 @@ export function GitActionsDialog({ root, onClose, onSaved }: { root: string; onC
             <Icon name="settings" size={16} />
           </button>
           <div className="flex flex-wrap justify-end gap-2">
+            <button
+              type="button"
+              className={`${settingsButton} cursor-pointer gap-1.5`}
+              disabled={locked || !valid || !action}
+              aria-label={t('git.actions.run')}
+              data-tip={changed ? `${t('common.save')} → ${t('git.actions.run')}` : t('git.actions.run')}
+              title={changed ? `${t('common.save')} → ${t('git.actions.run')}` : t('git.actions.run')}
+              onClick={() => {
+                if (!action || !config) return
+                void onRun(
+                  action,
+                  { ...config, actions, showOutput },
+                  changed ? () => persist(actions, showOutput) : undefined,
+                )
+              }}
+            >
+              <Icon name="play" size={12} className="shrink-0 text-accent" />
+              <span className="whitespace-nowrap">{t('git.actions.run')}</span>
+            </button>
             <button type="button" className={`${settingsButton} cursor-pointer`} disabled={saving} onClick={onClose}>{t('common.close')}</button>
             <button type="button" className={`${settingsButton} git-button-primary cursor-pointer`} disabled={locked || !valid || !changed} onClick={() => void persist()}>
               {t('common.save')}

@@ -82,8 +82,8 @@ themes: [themes.md](./themes.md); updates: [updates.md](./updates.md).
   Agent chat UI mounts only for the active chat.
 - Git reads cancel by window/repository on release; application shutdown cancels all remaining jobs.
 - Mod+Shift+A opens Agent from any surface; Mod+A stays native. History keeps the workspace mounted but inert.
-- One window per project; `IS_PRIMARY_WINDOW` persists editor/chat state. Restore the last focused layout;
-  blank windows never overwrite it. Focus refreshes Git; after a background gap it reconciles tabs and tree.
+- One window per project; `IS_PRIMARY_WINDOW` persists editor/chat state. Restore the last focused layout; blank
+  windows never overwrite it. Focus refreshes Git; after a background gap it reconciles tabs and tree.
 - OS file launches use one exact path. A second launch queues it for the focused window; macOS Finder URLs use
   the same queue. The queue deduplicates, caps at 32 paths and clears on close. macOS declares `public.folder` in
   `CFBundleDocumentTypes`, so a folder dropped on the Dock icon (or Open With) also arrives through

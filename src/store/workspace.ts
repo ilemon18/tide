@@ -492,6 +492,15 @@ export const useWorkspace = create<WorkspaceStore>((set, get) => {
       set({ loading: true })
       try {
         const info = await api.openFolder(path)
+        if (info.isGitRepo) {
+          // Migrate path-keyed Actions settings while the original root is still known, so a later
+          // folder rename keeps its project environment and trigger bindings.
+          try {
+            await api.gitActionProjectKey(info.root)
+          } catch (error) {
+            useUi.getState().toast(errorText(error), 'warning')
+          }
+        }
         // Single-project mode: a new dir replaces the old root, release its backend grant first
         const oldRootIds: string[] = []
         for (const old of get().roots) {

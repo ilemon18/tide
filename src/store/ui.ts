@@ -1,7 +1,7 @@
 import { create } from 'zustand'
 import { DEFAULT_SETTINGS_SECTION, type SettingsSectionId } from '../lib/settingsSections'
 
-export type ToastKind = 'info' | 'error' | 'success'
+export type ToastKind = 'info' | 'warning' | 'error' | 'success'
 export type Toast = { id: number; text: string; kind: ToastKind }
 export type GitFailure = { message: string; root: string; operation: string; command: string; exitCode: string; truncated: boolean }
 export type OverlayKind = 'quickopen' | 'commands' | 'projects' | 'favorites' | null

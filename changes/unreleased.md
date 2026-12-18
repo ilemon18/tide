@@ -16,5 +16,9 @@
 - 点击侧栏源代码管理可打开 Git 面板和提交图；离开提交图时恢复原来的分栏与焦点。
 - Configure Tide Git Actions and environment variables, then follow live output until each script completes.
 - 配置 Tide Git Actions 和环境变量，运行脚本后可查看实时输出并等待执行完成。
+- Configure Tide-owned Git Action triggers and project environments that survive project renames; runs stay busy until completion and fail after five minutes.
+- 配置由 Tide 独立保存的 Git Actions 触发器与项目环境变量；项目改名后配置仍可用，执行期间保持忙碌，五分钟超时自动失败。
+- Anchor trigger prompts to the Actions icon with a centered arrow; close them through Run, Cancel or timeout.
+- 触发器提示框跟随 Actions 图标并居中对齐箭头；点击运行、取消或等待超时即可关闭。
 - Use Back and Forward in the tab bar to revisit files and reading positions. Customize both shortcuts and the sidebar toggle in Settings.
 - 用标签栏的后退、前进按钮回到之前的文件和阅读位置。可在设置中自定义前进、后退和切换侧栏的快捷键。

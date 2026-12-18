@@ -106,6 +106,7 @@ contracts, not a test inventory.
   block-tone splitter drag deltas.
 - Shared dialog tests guard bounded, scrollable confirmation bodies with cancel/confirm controls remaining
   available for long scripts.
+- Toast tests guard warning notifications using the theme warning tone while keeping the shared card surface neutral.
 - Activity bar tests guard sidebar Source Control opening its panel and Git Graph for repositories, while an
   ordinary directory keeps the panel without a graph. Tab store, Quick Open,
   tab strip and Agent tests guard split restoration, focus, bounded location history, preview replacement
@@ -129,8 +130,17 @@ contracts, not a test inventory.
   ownership. Agent store and card tests guard snapshot persistence, partial undo, read-only review continuity,
   patch privacy in chat history, legacy fallback and late preview responses.
 - Git Actions tests guard an empty initial store, validation and Tide-specific storage, script-menu ordering,
-  Edit-only editor entry, click-to-run confirmation, loading until completion without a manual Stop control,
-  and config export/import behavior.
+  editor Run task confirmation and saving pending edits, trigger branch parsing/limits/matching/conflicts,
+  disabled-trigger target editing, searchable project choices, explicit project selection and the disabled auto-run state,
+  window-wide loading for visible-output and silent manual/trigger runs, 300-second process-tree timeout and
+  bounded output-reader cleanup without a manual Stop control, project-key migration across directory renames,
+  portable config key aliases, trigger prompt timeout and Run/Cancel dismissal, arrow alignment to its Actions
+  anchor, staying open after outside clicks/Escape,
+  and config export/import behavior. `src/lib/gitActionLimits.json` is the shared frontend/Rust source for trigger bounds;
+  manual prompt duration is 1–99 seconds. Trigger branch input keeps raw separators while focused, then commits
+  parsed branch names on blur. Manual UI acceptance also checks enabled-trigger auto-expansion, the collapsed
+  default when disabled, acceptance of stable and legacy path project keys, and rule/conflict guidance on the
+  trigger help icon.
 - Git turn-undo tests cover captured worktree changes, pruned snapshots and unsafe paths; fixture writes differ in size to avoid coarse-timestamp stat-cache collisions.
 - Agent history tests guard stale in-flight list invalidation, silent refresh after chat deletion,
   cached-transcript fallback when an earlier page is unavailable during fork/hand-off, and confirmed

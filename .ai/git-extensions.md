@@ -6,6 +6,8 @@ scope:
   - src/components/GitRepositoryDialog*.tsx
   - src/components/GitGraphFiles*.tsx
   - src/components/GitActionsDialog*.tsx
+  - src/components/GitActionTrigger*.tsx
+  - src/components/GitActionAdvancedSettings*.tsx
   - src/components/GitActionsMenuButton*.tsx
   - src/components/GitActionEnvironmentDialog*.tsx
   - src/components/GitActionResultDialog*.tsx
@@ -203,12 +205,34 @@ re-scans fingerprints, rejects symlinks and protects recent/open locks. Errors a
 background fetch stays silent.
 
 User-defined Git Actions use a toolbar icon immediately before Stash. The icon opens a menu; selecting a script
-confirms and runs it, while the bottom Edit actions entry opens its editor. The icon and output status show
-loading while the result dialog waits for completion; it has no manual stop control. Window close and Tide exit
-reap the process tree. Tide starts with no bundled scripts. Actions and their global/project environment
-values use Tide-owned files under Tide's app config
-directory; no GitGT configuration or environment store is read or written. Project values are keyed by the
-canonical project path and override same-named global values. Tide config exports include Actions and
-environment values, so exported files may contain secrets. Running requires confirmation, is serialized with
-Git mutations and streams bounded output. Multiline Windows scripts use a temporary Tide-named script file
-that is removed on completion.
+confirms and runs it, while Edit actions opens the editor. The editor's Run task button confirms, saves pending
+edits and then runs the selected action. Per-action output settings inherit the global default unless overridden;
+toggling back to the global value clears the override. Trigger targets stay visible and editable after disabling a
+configured trigger, project choices are searchable, and auto-run stays disabled until its trigger is enabled.
+Enabling a trigger does not assume a project selection. The branch field preserves raw separators while focused,
+then parses and normalizes the branch list on blur. Manual prompt duration appears beside the auto-run toggle and
+is limited to 1–99 seconds by `gitActionLimits.json`, the shared frontend and Rust limit source.
+The editor opens Advanced settings for an enabled trigger and starts collapsed otherwise. Each enabled
+project/condition/branch combination must be unique; incomplete or duplicate triggers keep Save disabled. The
+question icon explains the uniqueness rule and shows the conflict reason, while field validation remains inline.
+Trigger validation accepts both current stable project keys and legacy path-key aliases, matching Tide's Rust
+storage contract. The trigger prompt arrow stays centered on the Actions icon, including the popup's border
+offset and viewport clamping.
+
+The Actions icon stays loading and disabled across manual and trigger-driven runs, whether output is shown or
+hidden, until the run and its Git refresh finish. Scripts have a 300-second limit from `gitActionLimits.json`;
+timeout kills the process tree, reports a failed run and bounds output-reader cleanup so inherited pipes cannot
+hold the UI open. There is no manual stop control. Window close and Tide exit also reap the process tree. Tide
+starts with no bundled scripts. Actions, triggers and global/project environment values use Tide-owned files under Tide's app config directory; no
+GitGT configuration or environment store is read or written. Project values are keyed by stable local filesystem
+identity and override same-named global values. Opening a Git project migrates legacy path-keyed environment and
+trigger references; a directory rename on the same filesystem keeps the identity. Portable exports retain the
+current path key so same-path imports still resolve. Tide config exports include Actions (including triggers)
+and environment values, so exported files may contain secrets. Successful user-initiated Push, Pull and Fetch
+operations match enabled triggers against the selected project and branch. Manual prompts are anchored to that
+repository's Actions icon and queue behind earlier prompts; they close on timeout or through their Run/Cancel
+buttons, not outside clicks or Escape. Automatic triggers wait for Git/index work to finish and run in sequence.
+Trigger output dialogs also queue within a bounded limit. Quiet fetches, including background sync, do not fire
+triggers; explicit Fetch does. Running requires confirmation unless a matching trigger is configured for
+automatic execution, is serialized with Git mutations and streams bounded output. Multiline Windows scripts use
+a temporary Tide-named script file that is removed on completion.

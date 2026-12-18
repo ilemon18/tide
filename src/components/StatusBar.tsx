@@ -145,7 +145,7 @@ export function StatusBar() {
           data-tip={favoriteFilesTip}
           className="-mr-[9px] flex h-[20px] w-[20px] items-center justify-center rounded-[var(--r-row)] text-muted transition-colors duration-fast hover:bg-hover hover:text-fg"
         >
-          <Icon name="bookmark" size={12} />
+          <Icon name="bookmark" size={12} className="text-accent" />
         </button>
       ) : null}
 
@@ -156,7 +156,7 @@ export function StatusBar() {
           data-tip={projectTip}
         >
           <Icon name="folder-open" size={12} />
-          <span className="max-w-[160px] truncate">
+          <span className="max-w-[160px] truncate text-fg">
             {roots.length > 1
               ? t('status.projectCount', { count: roots.length })
               : (activeRoot?.name ?? '')}
@@ -172,7 +172,7 @@ export function StatusBar() {
             data-tip={t('status.switchBranchTip')}
           >
             <Icon name="git" size={14} />
-            <span className="max-w-[130px] truncate">
+            <span className="max-w-[130px] truncate text-fg">
               {busy === 'checkout' ? t('status.checkingOut') : status.branch}
             </span>
           </button>
@@ -203,7 +203,7 @@ export function StatusBar() {
             ) : null}
           </button>
           <button onClick={() => useTabs.getState().openGitGraph(activeRoot.id)} aria-label={t('git.graph.title')} data-tip={t('git.graph.title')}
-            className="flex h-[22px] w-[22px] items-center justify-center rounded-[var(--r-row)] text-muted transition-colors duration-fast hover:bg-hover hover:text-fg"><Icon name="git-graph" size={14} /></button>
+            className="flex h-[22px] w-[22px] items-center justify-center rounded-[var(--r-row)] text-muted transition-colors duration-fast hover:bg-hover hover:text-fg"><Icon name="git-graph" size={14} className="text-accent" /></button>
         </div>
       ) : null}
 

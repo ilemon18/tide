@@ -159,6 +159,9 @@ export function GitRepositoryDialog({ root, mode, onClose, onChanged }: { root: 
         const result = await api.gitPushSelection(root, { remote, expectedUrl: snapshot.remotes.find(item => item.name === remote)?.url ?? '', branches: selection.map(ref => ({ local: ref.name, remote: drafts[ref.name].remote.trim(), sha: ref.sha, remoteSha: snapshot.refs.find(other => other.kind === 'remote' && other.name === `${remote}/${drafts[ref.name].remote.trim()}`)?.sha ?? null, track: drafts[ref.name].track })), tags, force, tagSnapshot: snapshot.tagSnapshot })
         if (result.trackingError) reportGitError(result.trackingError, root, t('git.repo.trackingFailed'))
         else if (result.output.trim()) useUi.getState().toast(result.output, 'success')
+      }, false, {
+        condition: 'PUSH',
+        branches: selection.map((ref) => ref.name),
       })
       setRunning(false); onChanged(); if (ok) onClose()
     } else if (tab === 'create') {

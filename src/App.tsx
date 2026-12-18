@@ -17,6 +17,7 @@ import { SearchPanel } from './components/SearchPanel'
 import { GitBackground } from './components/GitBackground'
 import { GitMenuController } from './components/GitMenuController'
 import { GitErrorDialog } from './components/GitErrorDialog'
+import { GitActionTriggerHost } from './components/GitActionTriggerHost'
 import { EditorArea } from './components/EditorArea'
 import { StatusBar } from './components/StatusBar'
 import { Splitter } from './components/Splitter'
@@ -677,7 +678,7 @@ export function App() {
       className="tide-shell flex h-full w-full flex-col overflow-hidden text-fg"
     >
       <FileIconSprite />
-      <GitBackground /><GitMenuController /><GitErrorDialog />
+      <GitBackground /><GitMenuController /><GitErrorDialog /><GitActionTriggerHost />
 
       <div data-workspace className="flex min-h-0 min-w-0 flex-1 p-[var(--shell-inset)]">
         {showNavigation ? (

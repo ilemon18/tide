@@ -87,7 +87,7 @@ function portableActionEnvironments(value: unknown): GitActionEnvironmentTransfe
     const project = entry as Record<string, unknown>
     if (
       typeof project.projectKey !== 'string' ||
-      !/^path-[a-f0-9]{64}$/.test(project.projectKey) ||
+      !/^(?:path|project)-[a-f0-9]{64}$/.test(project.projectKey) ||
       keys.has(project.projectKey)
     )
       throw invalidConfig()
@@ -179,7 +179,7 @@ export async function configDocument(now = new Date()) {
       ? configTransferMetadata.extras
       : {}
   const [gitActions, gitActionEnvironments] = await Promise.all([
-    api.gitActions(),
+    api.gitActionsExport(),
     api.gitActionEnvironmentsExport(),
   ])
   return {

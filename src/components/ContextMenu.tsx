@@ -1,4 +1,12 @@
-import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import {
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react'
 import { Icon, type IconName } from './Icon'
 import { createPortal } from 'react-dom'
 
@@ -9,7 +17,7 @@ export type MenuItem =
       description?: string
       shortcut?: string
       danger?: boolean
-      tone?: 'warning' | 'success' | 'info'
+      tone?: 'accent' | 'warning' | 'success' | 'info'
       disabled?: boolean
       /** Checkable item: state is exposed as an aria-pressed toggle. */
       checked?: boolean
@@ -24,6 +32,7 @@ export type MenuItem =
   | { type: 'separator' }
 
 const menuToneClasses = {
+  accent: 'text-accent',
   warning: 'text-warning',
   success: 'text-success',
   info: 'text-blue-600 dark:text-blue-400',
@@ -40,11 +49,24 @@ type Props = {
   anchor?: HTMLElement | null
   /** Optional action pinned below the menu items. */
   footer?: ReactNode
+  /** Adds a focused search field and filters menu labels. */
+  searchLabel?: string
   /** Shared by a parent menu and its flyouts so click-away closes only that menu tree. */
   menuGroup?: string
 }
 
-export function ContextMenu({ x, y, items, onClose, maxHeight, minWidth, anchor, footer, menuGroup }: Props) {
+export function ContextMenu({
+  x,
+  y,
+  items,
+  onClose,
+  maxHeight,
+  minWidth,
+  anchor,
+  footer,
+  searchLabel,
+  menuGroup,
+}: Props) {
   const ref = useRef<HTMLDivElement>(null)
   const portalTarget = useRef<Element | null>(null)
   const generatedGroup = useId()
@@ -56,12 +78,30 @@ export function ContextMenu({ x, y, items, onClose, maxHeight, minWidth, anchor,
   const [pos, setPos] = useState({ x, y })
   const [scrollTop, setScrollTop] = useState(0)
   const [activeIndex, setActiveIndex] = useState(-1)
+  const [search, setSearch] = useState('')
   const [submenu, setSubmenu] = useState<{ index: number; x: number; y: number } | null>(null)
   const rowRefs = useRef<Array<HTMLButtonElement | null>>([])
+  const listRef = useRef<HTMLDivElement>(null)
   const effectiveMaxHeight = maxHeight ?? Math.max(120, window.innerHeight - 16)
-  const virtual = Boolean(maxHeight && items.length > 100 && items.every(item => item.type !== 'separator' && !item.description))
+  const listMaxHeight = Math.max(0, effectiveMaxHeight - (searchLabel ? 36 : 0))
+  const visibleItems = useMemo(() => {
+    if (!searchLabel) return items
+    const query = search.trim().toLocaleLowerCase()
+    return items.filter(
+      (item) =>
+        item.type !== 'separator' &&
+        item.label.toLocaleLowerCase().includes(query),
+    )
+  }, [items, search, searchLabel])
+  const virtual = Boolean(
+    maxHeight &&
+      visibleItems.length > 100 &&
+      visibleItems.every((item) => item.type !== 'separator' && !item.description),
+  )
   const first = virtual ? Math.max(0, Math.floor(scrollTop / 24) - 4) : 0
-  const last = virtual ? Math.min(items.length, Math.ceil((scrollTop + effectiveMaxHeight) / 24) + 4) : items.length
+  const last = virtual
+    ? Math.min(visibleItems.length, Math.ceil((scrollTop + listMaxHeight) / 24) + 4)
+    : visibleItems.length
 
   useLayoutEffect(() => {
     const el = ref.current
@@ -71,10 +111,10 @@ export function ContextMenu({ x, y, items, onClose, maxHeight, minWidth, anchor,
       x: Math.max(8, Math.min(x, window.innerWidth - rect.width - 8)),
       y: Math.max(8, Math.min(y, window.innerHeight - rect.height - 8)),
     })
-  }, [x, y, items, maxHeight, minWidth])
+  }, [x, y, visibleItems, maxHeight, minWidth])
 
   const openSubmenu = (index: number, row = rowRefs.current[index]) => {
-    const item = items[index]
+    const item = visibleItems[index]
     if (!item || item.type === 'separator' || !item.submenu?.length || !row) return
     const rect = row.getBoundingClientRect()
     setSubmenu({ index, x: rect.right - 2, y: rect.top })
@@ -83,8 +123,8 @@ export function ContextMenu({ x, y, items, onClose, maxHeight, minWidth, anchor,
   useEffect(() => {
     const enabledIndices = () => {
       const list: number[] = []
-      for (let idx = 0; idx < items.length; idx++) {
-        const entry = items[idx]
+      for (let idx = 0; idx < visibleItems.length; idx++) {
+        const entry = visibleItems[idx]
         if (entry && entry.type !== 'separator' && !entry.disabled) list.push(idx)
       }
       return list
@@ -108,6 +148,7 @@ export function ContextMenu({ x, y, items, onClose, maxHeight, minWidth, anchor,
         return
       }
       if (e.key === 'ArrowDown' || e.key === 'ArrowUp' || e.key === 'Home' || e.key === 'End') {
+        if (searchLabel && e.target instanceof HTMLInputElement && (e.key === 'Home' || e.key === 'End')) return
         const enabled = enabledIndices()
         if (enabled.length === 0) return
         e.preventDefault()
@@ -124,7 +165,7 @@ export function ContextMenu({ x, y, items, onClose, maxHeight, minWidth, anchor,
         return
       }
       if (e.key === 'ArrowRight' && activeIndex >= 0) {
-        const item = items[activeIndex]
+        const item = visibleItems[activeIndex]
         if (item && item.type !== 'separator' && item.submenu?.length) {
           e.preventDefault()
           e.stopPropagation()
@@ -139,7 +180,7 @@ export function ContextMenu({ x, y, items, onClose, maxHeight, minWidth, anchor,
         return
       }
       if (e.key === 'Enter' && activeIndex >= 0) {
-        const item = items[activeIndex]
+        const item = visibleItems[activeIndex]
         if (item && item.type !== 'separator' && !item.disabled) {
           e.preventDefault()
           e.stopPropagation()
@@ -158,9 +199,9 @@ export function ContextMenu({ x, y, items, onClose, maxHeight, minWidth, anchor,
       document.removeEventListener('mousedown', onDown, true)
       document.removeEventListener('keydown', onKey, true)
     }
-  }, [onClose, anchor, items, activeIndex, submenu, group])
+  }, [onClose, anchor, visibleItems, activeIndex, submenu, group, searchLabel])
 
-  const parentItem = submenu ? items[submenu.index] : undefined
+  const parentItem = submenu ? visibleItems[submenu.index] : undefined
   const submenuItems = parentItem && parentItem.type !== 'separator' ? parentItem.submenu ?? [] : []
 
   return createPortal(
@@ -175,20 +216,49 @@ export function ContextMenu({ x, y, items, onClose, maxHeight, minWidth, anchor,
         top: pos.y,
         minWidth,
         maxHeight: effectiveMaxHeight,
-        overflowY: footer ? 'hidden' : 'auto',
-        display: footer ? 'flex' : undefined,
-        flexDirection: footer ? 'column' : undefined,
+        height: searchLabel ? maxHeight : undefined,
+        overflowY: footer || searchLabel ? 'hidden' : 'auto',
+        display: footer || searchLabel ? 'flex' : undefined,
+        flexDirection: footer || searchLabel ? 'column' : undefined,
       }}
-      onContextMenu={(e) => e.preventDefault()}
+      onContextMenu={(e) => {
+        if (!(e.target instanceof Element && e.target.closest('input,textarea'))) e.preventDefault()
+      }}
       onMouseDown={event => event.stopPropagation()}
-      onScroll={event => { if (virtual && !footer) setScrollTop(event.currentTarget.scrollTop) }}
+      onScroll={(event) => {
+        if (virtual && !footer && !searchLabel) setScrollTop(event.currentTarget.scrollTop)
+      }}
     >
+      {searchLabel ? (
+        <div className="shrink-0 px-2 pb-1">
+          <input
+            autoFocus
+            autoComplete="off"
+            autoCapitalize="none"
+            aria-label={searchLabel}
+            placeholder={searchLabel}
+            spellCheck={false}
+            value={search}
+            className="h-7 w-full rounded border border-line bg-bg px-2 text-xs text-fg"
+            onChange={(event) => {
+              setSearch(event.target.value)
+              setActiveIndex(-1)
+              setScrollTop(0)
+              if (listRef.current) listRef.current.scrollTop = 0
+            }}
+          />
+        </div>
+      ) : null}
       <div
-        className={footer ? 'min-h-0 flex-1 overflow-y-auto' : undefined}
-        onScroll={event => { if (virtual && footer) setScrollTop(event.currentTarget.scrollTop) }}
+        ref={listRef}
+        className={footer || searchLabel ? 'min-h-0 flex-1 overflow-y-auto' : undefined}
+        style={searchLabel ? { maxHeight: listMaxHeight } : undefined}
+        onScroll={(event) => {
+          if (virtual && (footer || searchLabel)) setScrollTop(event.currentTarget.scrollTop)
+        }}
       >
-      <div style={virtual ? { height: items.length * 24, position: 'relative' } : undefined}><div style={virtual ? { position: 'absolute', top: first * 24, left: 0, right: 0 } : undefined}>
-      {items.slice(first, last).map((item, local) => {
+      <div style={virtual ? { height: visibleItems.length * 24, position: 'relative' } : undefined}><div style={virtual ? { position: 'absolute', top: first * 24, left: 0, right: 0 } : undefined}>
+      {visibleItems.slice(first, last).map((item, local) => {
         const i = first + local
         if (item.type === 'separator') {
           return <div key={`sep-${i}`} className="mx-2 my-1 h-px bg-line-soft" />

@@ -44,3 +44,12 @@ it('lets each message be closed from its own button', () => {
   fireEvent.click(buttons[0]!)
   expect(useUi.getState().toasts.map((toast) => toast.id)).toEqual([2])
 })
+
+it('uses the theme warning tone for warning notifications', () => {
+  useUi.setState({ toasts: [{ id: 1, kind: 'warning', text: 'Action could not start' }] })
+
+  const { getByRole } = render(<Toasts />)
+  const icon = getByRole('status').querySelector('svg')
+
+  expect(icon?.getAttribute('class')).toContain('text-warning')
+})
