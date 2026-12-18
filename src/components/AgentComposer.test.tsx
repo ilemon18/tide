@@ -169,6 +169,23 @@ it.each(['中文', '日本語'])('prioritizes %s composition over sends and tag 
   expect(onSend).not.toHaveBeenCalled()
 })
 
+it('re-evaluates the slash picker when composition ends after the committed change', () => {
+  const { input } = composer({ draft: '' })
+  fireEvent.compositionStart(input)
+  setDoc(input, '/', 1)
+  expect(screen.queryByText('/new')).toBeNull()
+  fireEvent.compositionEnd(input)
+  expect(screen.getByText('/new')).toBeTruthy()
+})
+
+it('keeps the slash picker working when composition ends before its committed change', () => {
+  const { input } = composer({ draft: '' })
+  fireEvent.compositionStart(input)
+  fireEvent.compositionEnd(input)
+  setDoc(input, '/', 1)
+  expect(screen.getByText('/new')).toBeTruthy()
+})
+
 it('selects a command candidate on Enter before sending', () => {
   const { input, onSend, onCommand } = composer({ draft: '/plan' })
   setDoc(input, '/pla', 4)

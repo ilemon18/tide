@@ -394,8 +394,10 @@ export function AgentComposer({
         ? t(canContinuePlan ? 'agent.plan.continuePlaceholder' : 'agent.plan.pendingHint')
         : t('agent.composer.placeholder')
 
-  const refreshTrigger = (text: string, head: number) => {
-    if (!composingRef.current) setTrigger(triggerAt(text, head))
+  const refreshTrigger = (text: string, head: number, composing = false) => {
+    // CodeMirror's composition flag keeps the ref from sticking after a missed compositionend.
+    composingRef.current = composing
+    if (!composing) setTrigger(triggerAt(text, head))
   }
 
   // Keep the drawn CodeMirror caret visible after footer actions that take focus. The editor is the
@@ -410,13 +412,13 @@ export function AgentComposer({
     editorRef.current?.focus()
   }
 
-  const handleEditorChange = (text: string, head: number) => {
+  const handleEditorChange = (text: string, head: number, composing?: boolean) => {
     onDraft(text)
-    refreshTrigger(text, head)
+    refreshTrigger(text, head, composing)
   }
 
-  const handleEditorSelection = (text: string, head: number) => {
-    refreshTrigger(text, head)
+  const handleEditorSelection = (text: string, head: number, composing?: boolean) => {
+    refreshTrigger(text, head, composing)
   }
 
   const handlePasteText = (text: string, from: number, to: number) => {
@@ -636,7 +638,11 @@ placeholder={placeholderText}
           onRemovePastedText={onRemovePastedText ?? onRemoveAttachment ?? (() => {})}
           onKeyDown={handleEditorKeyDown}
           onCompositionStart={() => { composingRef.current = true; setTrigger(null) }}
-          onCompositionEnd={() => { composingRef.current = false }}
+          onCompositionEnd={() => {
+            composingRef.current = false
+            // The committed text may have changed before compositionend fired (WebKit ordering).
+            editorRef.current?.refreshSelection()
+          }}
           onBlur={() => { composingRef.current = false; setTrigger(null) }}
         />
       </div>

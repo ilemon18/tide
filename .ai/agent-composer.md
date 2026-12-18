@@ -59,7 +59,9 @@ and queue gates. Rust parses questions and scans skills. Providers: [agent.md](.
 - The composer starts at 90px and grows to min(480px, half-window); larger saved minima are preserved, smaller
   ones normalize up. Height owners: `settings.ts`/`theme.rs`.
 - The nearest `/`, `$` or `@` wins; slash/mention need a boundary and skills reject a preceding word or `$`.
-  Mentions prefer real metadata, reject obsolete reads and preserve `{rel,isDir}` chips.
+  Mentions prefer real metadata, reject obsolete reads and preserve `{rel,isDir}` chips. CodeMirror's IME
+  composition state gates the picker and re-checks the trigger after `compositionend`, so a committed `/`
+  opens commands whichever event arrives last.
 - Sends atomically append messages, start running and consume the draft before awaits. Failure restores the
   original only if its replacement is untouched and the run still owns the chat. Edits, queues and reset/close
   invalidate recovery.

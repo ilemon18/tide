@@ -325,15 +325,9 @@ export function StatusBar() {
         {memoryLabel ? (
           <button
             type="button"
-            aria-label={`${memoryLabel} · ${t('status.openAboutTip')}`}
-            data-tip={t('status.openAboutTip')}
-            onDoubleClick={() => openSettings('about')}
-            onKeyDown={event => {
-              if (event.key === 'Enter' || event.key === ' ') {
-                event.preventDefault()
-                openSettings('about')
-              }
-            }}
+            aria-label={`${memoryLabel} · ${t('status.openSettingsTip')}`}
+            data-tip={t('status.openSettingsTip')}
+            onClick={() => openSettings()}
             className="status-memory-pulse inline-block cursor-pointer px-0.5 text-2xs tabular-nums text-fg/85 hover:text-accent"
           >
             {memoryLabel}

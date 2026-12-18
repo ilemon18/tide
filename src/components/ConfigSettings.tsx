@@ -37,6 +37,8 @@ export function ConfigSettings() {
     })
     await settings.flushAsync()
   }
+  // Automatic sync is the prerequisite: its options stay locked until the switch is on.
+  const automaticLocked = busy || !settings.configBackupEnabled
   return <>
     <Card title={t('config.transfer')}>
       <Row label={t('config.export')} hint={t('config.transferHint')}>
@@ -69,16 +71,16 @@ export function ConfigSettings() {
       <Row label={t('config.folder')}>
         <div className="flex max-w-[330px] items-center gap-2">
           <span className="min-w-0 max-w-[190px] truncate text-xs text-muted" title={settings.configBackupFolder}>{settings.configBackupFolder || t('config.noFolder')}</span>
-          <button type="button" className={settingsButton} disabled={busy} onClick={() => void run(() => chooseFolder(settings.configBackupEnabled))}>{t('config.folder')}</button>
+          <button type="button" className={settingsButton} disabled={automaticLocked} onClick={() => void run(() => chooseFolder(settings.configBackupEnabled))}>{t('config.folder')}</button>
         </div>
       </Row>
       <Row label={t('config.interval')}>
-        <SettingsChoices label={t('config.interval')} value={settings.configBackupInterval} disabled={busy}
+        <SettingsChoices label={t('config.interval')} value={settings.configBackupInterval} disabled={automaticLocked}
           options={[{ value: 'daily', label: t('config.daily') }, { value: 'threeDays', label: t('config.threeDays') }, { value: 'weekly', label: t('config.weekly') }, { value: 'monthly', label: t('config.monthly') }]}
           onChange={configBackupInterval => settings.patch({ configBackupInterval })} />
       </Row>
       <Row label={t('config.mode')}>
-        <SettingsChoices label={t('config.mode')} value={settings.configBackupMode} disabled={busy}
+        <SettingsChoices label={t('config.mode')} value={settings.configBackupMode} disabled={automaticLocked}
           options={[{ value: 'dated', label: t('config.dated') }, { value: 'overwrite', label: t('config.overwrite') }]}
           onChange={configBackupMode => settings.patch({ configBackupMode })} />
       </Row>

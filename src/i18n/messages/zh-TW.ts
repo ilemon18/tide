@@ -389,7 +389,7 @@ export const zhTW: Messages = {
   'status.themeTip': '切換主題',
   'status.themeSystem': '跟隨系統',
   'status.memoryUsage': '{size} MB',
-  'status.openAboutTip': '按兩下開啟關於頁',
+  'status.openSettingsTip': '開啟設定',
 
   'dialog.confirm': '確定',
   'toast.dismissTip': '關閉',

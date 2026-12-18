@@ -65,6 +65,7 @@ beforeEach(() => {
   applyLocale('en')
   useUi.setState({ settingsSection: 'general' })
   useUpdate.setState({ status: 'idle', info: null, percent: 0, error: null, installedTo: '' })
+  useSettings.setState({ configBackupEnabled: false, configBackupFolder: '' })
   vi.clearAllMocks()
   Object.defineProperty(HTMLElement.prototype, 'scrollTo', { configurable: true, value: vi.fn() })
 })
@@ -288,6 +289,18 @@ it('places configuration export above About and keeps automatic sync disabled in
   expect(screen.getByRole('button', { name: t('config.importFile') })).toBeTruthy()
   const transfer = screen.getByRole('heading', { name: t('config.transfer') }).closest('section')!
   expect(within(transfer).getByText('settings.json')).toBeTruthy()
+})
+
+it('locks automatic backup options until automatic sync is enabled', () => {
+  render(<SettingsView />)
+  selectSection('config')
+  const folder = () => screen.getByRole('button', { name: t('config.folder') }) as HTMLButtonElement
+  const daily = () => screen.getByRole('button', { name: t('config.daily') }) as HTMLButtonElement
+  const dated = () => screen.getByRole('button', { name: t('config.dated') }) as HTMLButtonElement
+  expect([folder().disabled, daily().disabled, dated().disabled]).toEqual([true, true, true])
+
+  act(() => useSettings.setState({ configBackupEnabled: true }))
+  expect([folder().disabled, daily().disabled, dated().disabled]).toEqual([false, false, false])
 })
 
 it('keeps the settings file out of About', () => {

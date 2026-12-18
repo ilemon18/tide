@@ -389,7 +389,7 @@ export const es: Messages = {
   'status.themeTip': 'Cambiar de tema',
   'status.themeSystem': 'Sistema',
   'status.memoryUsage': '{size} MB',
-  'status.openAboutTip': 'Haz doble clic para abrir Acerca de',
+  'status.openSettingsTip': 'Abrir ajustes',
 
   'dialog.confirm': 'Aceptar',
   'toast.dismissTip': 'Cerrar',

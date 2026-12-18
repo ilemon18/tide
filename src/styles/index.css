@@ -326,6 +326,7 @@
   --color-diff-add-strong: var(--c-diff-add-strong);
   --color-diff-del: var(--c-diff-del);
   --color-diff-del-strong: var(--c-diff-del-strong);
+  --color-agent-user: var(--c-agent-user);
   --color-row-selected-inactive: var(--c-row-selected-inactive);
   --color-tab-edge: var(--c-tab-active-border);
   --color-line-soft: var(--c-border-soft);
@@ -471,6 +472,8 @@
   --c-diff-add-strong: color-mix(in srgb, var(--c-success) 28%, var(--c-bg));
   --c-diff-del: color-mix(in srgb, var(--c-danger) 13%, var(--c-bg));
   --c-diff-del-strong: color-mix(in srgb, var(--c-danger) 28%, var(--c-bg));
+  /* Agent user turn bubble: blue tint follows each palette; #d7e5fa on Tide's white background */
+  --c-agent-user: color-mix(in srgb, #377de6 20%, var(--c-bg));
   /* Selected: light accent tint; falls back to neutral when the window loses focus */
   --c-row-selected: color-mix(in srgb, var(--c-accent) 18%, var(--c-panel));
   --c-row-selected-inactive: color-mix(in srgb, var(--c-fg) 9%, var(--c-panel));
@@ -489,6 +492,8 @@
 }
 
 :root[data-scheme='dark'] {
+  /* A quieter tint over the dark panel keeps the bubble distinct without reading as a bright card. */
+  --c-agent-user: color-mix(in srgb, #377de6 18%, var(--c-panel));
   /* A darker well lets unchanged editor/panel surfaces sit above the shell canvas. */
   --c-shell-canvas: color-mix(in srgb, black 18%, var(--c-bg));
   --c-shell-border: color-mix(in srgb, var(--c-fg) 12%, transparent);

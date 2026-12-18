@@ -2,7 +2,6 @@ import { useEffect, useRef, useState } from 'react'
 import { api, errorText, type GitIdentity, type GitPreferences, type GitRemote } from '../lib/ipc'
 import { useGit, waitForIndexQueue } from '../store/git'
 import { useUi } from '../store/ui'
-import { useWorkspace } from '../store/workspace'
 import { GIT_LOCALES, GIT_LOCALE_LABELS, useT, type MessageKey } from '../i18n'
 import { Card, Row, Toggle, SettingsChoices, settingsPicker, settingsInput as inputStyle } from './SettingsControls'
 import {
@@ -15,10 +14,8 @@ import {
   dialogTitle,
 } from './DialogControls'
 import { Picker } from './Picker'
-import { openRemoteRepository } from '../lib/actions'
 import { Icon } from './Icon'
 import { GitPreviewSettings } from './GitPreviewSettings'
-import { GitDialogs } from './GitDialogs'
 import { reportGitError } from '../lib/gitErrors'
 import { useSettings } from '../store/settings'
 import { openGitGT } from '../lib/gitgt'
@@ -424,67 +421,3 @@ export function GitSettings({ root, onClose }: { root: string | null; onClose: (
   )
 }
 
-function useCurrentGitRoot() {
-  const roots = useWorkspace(s => s.roots), active = useWorkspace(s => s.activeRootId)
-  const root = roots.find(node => node.id === active && node.isGitRepo)
-  const status = useGit(s => root ? s.statuses[root.id] : undefined)
-  return status?.isRepo ? root : undefined
-}
-
-export function GitHeaderIdentity() {
-  const t = useT()
-  const root = useCurrentGitRoot()
-  const rootId = root?.id ?? ''
-  const info = useGit(s => (rootId ? s.identities[rootId] : undefined))
-  const temporary = useGit(s => root && s.temporaryIdentityRoot === root.id ? s.temporaryIdentity : null)
-  const busy = useGit(s => s.busy)
-  const loadIdentity = useGit(s => s.loadIdentity)
-  const [open, setOpen] = useState(false)
-  useEffect(() => {
-    if (rootId) void loadIdentity(rootId)
-  }, [loadIdentity, rootId])
-  if (!root) return null
-  const identity = temporary ?? info?.effective
-  const label = identity?.name ?? t('git.identityUnset')
-  return (
-    <>
-      <button
-        type="button"
-        aria-label={t('git.commitIdentity')}
-        disabled={busy !== null}
-        onClick={() => setOpen(true)}
-        title={temporary ? `${label}\n${t('git.temporaryIdentityHint')}` : label}
-        className="flex h-6 min-w-0 max-w-[110px] shrink cursor-pointer items-center gap-1 rounded px-1 text-2xs text-muted hover:bg-hover hover:text-fg disabled:cursor-not-allowed disabled:opacity-40"
-      >
-        <Icon name="user" size={11} className="shrink-0" />
-        <span className="min-w-0 truncate">{label}</span>
-      </button>
-      {open ? <GitDialogs dialog={{ kind: 'identity', root: root.id }} onClose={() => setOpen(false)} /> : null}
-    </>
-  )
-}
-
-export function GitHeaderRemote() {
-  const t = useT(), root = useCurrentGitRoot()
-  return <button type="button" aria-label={t('git.viewRemote')} data-tip={t('git.viewRemote')} disabled={!root} onClick={() => { if (root) void openRemoteRepository(root.id) }} className="mr-[1px] flex h-6 w-6 shrink-0 cursor-pointer items-center justify-center rounded text-muted hover:bg-hover hover:text-fg disabled:cursor-not-allowed disabled:opacity-40"><Icon name="eye" size={13} /></button>
-}
-
-export function GitHeaderSettings() {
-  const t = useT()
-  const [open, setOpen] = useState(false)
-  const root = useCurrentGitRoot()
-  if (!root) return null
-  return (
-    <>
-      <button
-        aria-label={t('git.settings.title')}
-        data-tip={t('git.settings.title')}
-        onClick={() => setOpen(true)}
-        className="flex h-6 w-6 shrink-0 cursor-pointer items-center justify-center rounded text-muted hover:bg-hover hover:text-fg"
-      >
-        <Icon name="settings" size={14} />
-      </button>
-      {open ? <GitSettings root={root?.id ?? null} onClose={() => setOpen(false)} /> : null}
-    </>
-  )
-}

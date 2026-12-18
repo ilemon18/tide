@@ -389,7 +389,7 @@ export const ja: Messages = {
   'status.themeTip': 'テーマを切り替え',
   'status.themeSystem': 'システムに従う',
   'status.memoryUsage': '{size} MB',
-  'status.openAboutTip': 'ダブルクリックで「このアプリについて」を開く',
+  'status.openSettingsTip': '設定を開く',
 
   'dialog.confirm': 'OK',
   'toast.dismissTip': '閉じる',

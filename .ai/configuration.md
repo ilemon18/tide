@@ -19,7 +19,8 @@ keywords:
 
 `configBackup.ts` owns envelopes and scheduling; `commands/config.rs` owns dialogs, bounded reads and atomic
 export/recovery writes. Settings: [settings.md](./settings.md). `ConfigSettings` reuses SettingsControls and
-names the persisted `settings.json` beside import/export.
+names the persisted `settings.json` beside import/export. Automatic sync is the prerequisite: until its switch
+is on, the folder, interval and mode controls stay disabled.
 
 ## Compatibility and writes
 

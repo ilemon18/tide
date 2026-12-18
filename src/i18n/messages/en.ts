@@ -399,7 +399,7 @@ export const en = {
   'status.themeTip': 'Change theme',
   'status.themeSystem': 'System',
   'status.memoryUsage': '{size} MB',
-  'status.openAboutTip': 'Double-click to open About',
+  'status.openSettingsTip': 'Open settings',
 
   // ---------------------------------------------------------------- Dialogs / toasts
   'dialog.confirm': 'OK',

@@ -1,13 +1,55 @@
-import { memo, useMemo } from 'react'
+import { createContext, memo, useContext, useMemo, type ReactNode } from 'react'
 import ReactMarkdown, { defaultUrlTransform, type Components } from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import { useT } from '../i18n'
 import { useTabs } from '../store/tabs'
-import { resolveAgentFileLink } from '../lib/agentLinks'
+import { resolveAgentCodeFileLink, resolveAgentFileLink, type AgentFileLink } from '../lib/agentLinks'
 import { openLinkInBrowser } from '../lib/actions'
 import { CopyButton } from './CopyButton'
 
 const plugins = [remarkGfm]
+const AgentRootContext = createContext('')
+const InsideLinkContext = createContext(false)
+const INLINE_CODE_CLASS = 'rounded-[3px] bg-panel-alt px-1 py-[1px] font-mono text-[0.92em]'
+
+function openAgentFileLink(root: string, file: AgentFileLink) {
+  const tabs = useTabs.getState()
+  if (file.line) void tabs.openAt(root, file.rel, file.line, file.col ?? 1)
+  else void tabs.openFile(root, file.rel)
+}
+
+function inlineCodeText(children: ReactNode): string {
+  if (typeof children === 'string' || typeof children === 'number') return String(children)
+  if (Array.isArray(children) && children.every(child => typeof child === 'string' || typeof child === 'number')) {
+    return children.join('')
+  }
+  return ''
+}
+
+/** Inline code that names a contained file becomes a link; other code stays copyable text. */
+function AgentInlineCode({ children }: { children?: ReactNode }) {
+  const root = useContext(AgentRootContext)
+  const insideLink = useContext(InsideLinkContext)
+  const text = inlineCodeText(children)
+  const file = !insideLink && text ? resolveAgentCodeFileLink(root, text) : null
+  if (!file || !text) return <code className={`${INLINE_CODE_CLASS} text-fg/90`}>{children}</code>
+  return (
+    <a
+      href={text}
+      title={file.line ? `${file.rel}:${file.line}` : file.rel}
+      draggable={false}
+      className="cursor-pointer rounded-[3px] focus-visible:outline focus-visible:outline-1 focus-visible:outline-offset-2"
+      onClick={event => {
+        event.preventDefault()
+        openAgentFileLink(root, file)
+      }}
+      onAuxClick={event => event.preventDefault()}
+      onContextMenu={event => event.preventDefault()}
+    >
+      <code className={`${INLINE_CODE_CLASS} text-blue-500 underline decoration-1 underline-offset-2 hover:text-blue-400`}>{children}</code>
+    </a>
+  )
+}
 
 function CodeBlock({ lang, code }: { lang: string; code: string }) {
   const t = useT()
@@ -48,14 +90,11 @@ export const AgentMarkdown = memo(function AgentMarkdown({ text, root = '' }: { 
             void openLinkInBrowser(web)
             return
           }
-          if (!file) return
-          const tabs = useTabs.getState()
-          if (file.line) void tabs.openAt(root, file.rel, file.line, file.col ?? 1)
-          else void tabs.openFile(root, file.rel)
+          if (file) openAgentFileLink(root, file)
         }}
         onAuxClick={event => event.preventDefault()}
         onContextMenu={event => event.preventDefault()}
-      >{children}</a>
+      ><InsideLinkContext.Provider value={true}>{children}</InsideLinkContext.Provider></a>
     },
     // Never fetch model-supplied remote images. Preserve their readable alt text.
     img: ({ alt }) => <span>{alt}</span>,
@@ -67,18 +106,20 @@ export const AgentMarkdown = memo(function AgentMarkdown({ text, root = '' }: { 
       const value = code.children.map(child => child.type === 'text' ? child.value : '').join('')
       return <CodeBlock lang={String(language ?? '').replace(/^language-/, '')} code={value.replace(/\n$/, '')} />
     },
-    code: ({ children }) => <code className="rounded-[3px] bg-panel-alt px-1 py-[1px] font-mono text-[0.92em] text-fg/90">{children}</code>,
+    code: AgentInlineCode,
     table: ({ children }) => <div className="max-w-full overflow-x-auto rounded-[var(--r-row)] border border-line-soft"><table className="w-full border-collapse text-left text-xs">{children}</table></div>,
     th: ({ children, style }) => <th style={style} className="border-b border-line bg-panel-alt px-3 py-2 font-semibold text-fg">{children}</th>,
     td: ({ children, style }) => <td style={style} className="border-b border-line-soft px-3 py-2 align-top">{children}</td>,
     tr: ({ children }) => <tr className="even:bg-panel/50 last:[&>td]:border-b-0">{children}</tr>,
   }), [root])
   return (
-    <div className="min-w-0 space-y-2 whitespace-normal break-words text-sm leading-[22px] text-fg/90 [&_p]:my-2 [&_p]:whitespace-pre-wrap [&_h1]:text-lg [&_h2]:text-base [&_h3]:text-[15px] [&_h4]:text-sm [&_h5]:text-sm [&_h6]:text-xs [&_h1]:font-semibold [&_h2]:font-semibold [&_h3]:font-semibold [&_h4]:font-semibold [&_h5]:font-semibold [&_h6]:font-semibold [&_ul]:list-disc [&_ol]:list-decimal [&_ul]:pl-5 [&_ol]:pl-5 [&_li]:my-1 [&_blockquote]:border-l-2 [&_blockquote]:border-line [&_blockquote]:pl-3 [&_blockquote]:text-muted [&_hr]:border-line-soft [&_input]:mr-1.5">
-      <ReactMarkdown remarkPlugins={plugins} skipHtml components={components}
-        urlTransform={url => resolveAgentFileLink(root, url) ? url : defaultUrlTransform(url)}>
-        {text}
-      </ReactMarkdown>
-    </div>
+    <AgentRootContext.Provider value={root}>
+      <div className="min-w-0 space-y-2 whitespace-normal break-words text-sm leading-[22px] text-fg/90 [&_p]:my-2 [&_p]:whitespace-pre-wrap [&_h1]:text-lg [&_h2]:text-base [&_h3]:text-[15px] [&_h4]:text-sm [&_h5]:text-sm [&_h6]:text-xs [&_h1]:font-semibold [&_h2]:font-semibold [&_h3]:font-semibold [&_h4]:font-semibold [&_h5]:font-semibold [&_h6]:font-semibold [&_ul]:list-disc [&_ol]:list-decimal [&_ul]:pl-5 [&_ol]:pl-5 [&_li]:my-1 [&_blockquote]:border-l-2 [&_blockquote]:border-line [&_blockquote]:pl-3 [&_blockquote]:text-muted [&_hr]:border-line-soft [&_input]:mr-1.5">
+        <ReactMarkdown remarkPlugins={plugins} skipHtml components={components}
+          urlTransform={url => resolveAgentFileLink(root, url) ? url : defaultUrlTransform(url)}>
+          {text}
+        </ReactMarkdown>
+      </div>
+    </AgentRootContext.Provider>
   )
 })

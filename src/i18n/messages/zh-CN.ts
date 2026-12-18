@@ -389,7 +389,7 @@ export const zhCN: Messages = {
   'status.themeTip': '切换主题',
   'status.themeSystem': '跟随系统',
   'status.memoryUsage': '{size} MB',
-  'status.openAboutTip': '双击打开关于页',
+  'status.openSettingsTip': '打开设置',
 
   'dialog.confirm': '确定',
   'toast.dismissTip': '关闭',

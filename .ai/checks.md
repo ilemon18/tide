@@ -96,22 +96,27 @@ contracts, not a test inventory.
 - Shared context-menu tests guard the canvas surface token on menus and submenus, trailing shortcut alignment,
   and shortcut hints kept out of Explorer and Source Control labels. Theme and shell tests pin white navigation
   and rail surfaces for Tide and the neutral light themes, distinct raised panels, palette-backed surfaces
-  for tinted light and dark themes, and white popup surfaces in neutral light themes.
+  for tinted light and dark themes, white popup surfaces in neutral light themes and the derived
+  `bg-agent-user` surface on Agent user turns.
+- Configuration settings tests guard the export/import order and keep automatic-sync folder, interval and
+  mode controls disabled until automatic sync is enabled.
 - Editor and tab context actions target the clicked file, including native clipboard paste and the
   save-without-formatting bypass; `terminalClipboard.test.ts` guards the native read path. Complete quit flushes
   windows before `RunEvent::Exit` stops child processes. Their owners keep the editor, tab-bar, project-menu and
   status-bar coverage. Frontend shell tests guard block card and pane chrome order, file-path-only breadcrumb
   visibility, the collapsible sidebar and retained activity rail, the unhighlighted Welcome tab shortcut,
-  blank-area window dragging, the status-bar update entry, one platform-specific caption source and
-  block-tone splitter drag deltas.
+  blank-area window dragging, the status-bar update entry and memory readout settings entry, one
+  platform-specific caption source and block-tone splitter drag deltas.
 - Shared dialog tests guard bounded, scrollable confirmation bodies with cancel/confirm controls remaining
   available for long scripts.
 - Toast tests guard warning notifications using the theme warning tone while keeping the shared card surface neutral.
-- Activity bar tests guard sidebar Source Control opening its panel and Git Graph for repositories, while an
-  ordinary directory keeps the panel without a graph. Tab store, Quick Open,
-  tab strip and Agent tests guard split restoration, focus, bounded location history, preview replacement
-  and stale reads. Workspace and shortcut tests guard platform defaults, overrides, the single tree-delete
-  binding with macOS Backspace/Delete equivalence, terminal input and IME.
+- Activity bar and Git panel tests guard separate Source Control and graph actions. Tab store, Quick Open,
+  tab strip and Agent tests guard split restoration, focus, bounded location history, preview replacement,
+  stale reads and slash-command triggers across IME composition orderings. Workspace and shortcut tests guard
+  platform defaults, overrides, the single tree-delete binding with macOS Backspace/Delete equivalence,
+  terminal input and IME.
+- Agent Markdown link tests guard contained inline-code file paths opening files at the recorded line while
+  routes, dotted identifiers, URLs, outside paths and code inside an existing link stay plain code.
 - Release guards protect local Git/version state, tag ranges, history preservation, DMG layout and update
   manifests. A passing build does not replace `release-check`.
 - Updater tests cover localized storage-full errors and removal of partial installer files after failed
@@ -127,7 +132,7 @@ contracts, not a test inventory.
 - Git Graph tests cover ref order/badges, virtual viewports, cached metadata during file/diff reads, page direction/style, selected SHA/viewport across filters and sorts, selected-over-working anchor priority, branch-tip/HEAD relocation after deep scope changes in both orders, detached HEAD scope preservation, bounded search input, search clear/result jumps, explicit jumps through rapid scope changes, filter preservation or minimal relaxation, excluded oldest-first anchor fallback, fresh oldest-first HEAD, refreshed HEAD, bidirectional scroll and direct last-page navigation across the complete filtered result set. The all-branches dialog tests cover single-click/Enter checkout without remote confirmation, focused search, Up/Down selection and Right-to-locate from search or row checkbox while keeping the dialog open; status-bar picker tests cover click-to-checkout, its graph button, Right-to-locate including pending search and keeping the picker open. Diff tests guard the bounded render window, stable model height, first-change anchor and viewport-relative open-file target. Windows acceptance uses [the check](../docs/windows-responsiveness-check.md); macOS alone cannot represent WebView2 scheduling.
 - Git graph layout/color tests cover ten theme-adjusted lanes with separate Catppuccin Mocha/Latte seeds, contrast-safe success/warning tracking chips across every bundled palette including eyecare, deep page-seed replay in both date orders, compact overflow lane-state streaming, unmatched seed-lane pruning at the complete oldest-first boundary, dormant baseline reservations without leading segments when newer refs converge on HEAD, muted working-tree underlay continuity through resident HEAD and through a partial first page when HEAD is beyond it, no leading stub on a checked-out tip without a working-tree row in either date order, missing-HEAD partial pages without phantom lanes, visible first-row working markers in either date order, merge-parent lane reuse, smooth row-boundary paths and lane compaction; branch pull tests cover clean fast-forward, non-current refs, dirty worktrees, divergence and worktree ownership. Branch list/graph tests guard ahead/behind counts and detached HEAD labels.
 - Interactive rebase tests guard newest-first display over oldest-first replay, group-aware squash/drop/move boundaries, row and group message editing, automatic squash summaries, custom summary persistence to Git's `SQUASH_MSG`, and plan/message byte limits.
-- Git source-control tests guard recent-only commit history with retired template settings, branch click/keyboard checkout with a row graph action that opens Git Graph, tag-to-graph navigation, Git-menu About localization, and confirmed clear-all stash behavior.
+- Git source-control tests guard recent-only commit history with retired template settings, branch click/keyboard checkout with a row graph action that opens Git Graph, tag-to-graph navigation, Git-menu About localization, confirmed clear-all stash behavior, and commit identity, remote repository and Git settings entries in the Source Control more-actions menu while the sidebar header keeps only its title.
 - Git assistance tests guard staged-only context, explicit draft adoption, read-only requests, immutable pull
   ranges, stale responses, graph navigation and branch-specific Pull triggers even when a summary fails.
 - Git turn tests cover bounded tree diffs, literal subdirectory paths, selected undo, renames, pruned trees,

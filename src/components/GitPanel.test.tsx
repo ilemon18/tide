@@ -2,7 +2,7 @@
 import React from 'react'
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import type { DirEntryInfo, DirPage, GitStatus, GitIdentityInfo } from '../lib/ipc'
+import type { DirEntryInfo, DirPage, GitIdentity, GitStatus, GitIdentityInfo } from '../lib/ipc'
 
 const { git, workspace, settings, tabs, actions, drag, ui } = vi.hoisted(() => ({
   git: {
@@ -10,7 +10,11 @@ const { git, workspace, settings, tabs, actions, drag, ui } = vi.hoisted(() => (
     pullSummaries: {}, indexPending: {},
     commitSuggestions: {} as Record<string, { chatId: string; messageId: string; fingerprint: string }>,
     setCommitSuggestion: vi.fn(),
-    identities: {} as Record<string, GitIdentityInfo>, temporaryIdentity: null, loadIdentity: vi.fn(), setTemporaryIdentity: vi.fn(), fetch: vi.fn(), clearStash: vi.fn(), commit: vi.fn(),
+    identities: {} as Record<string, GitIdentityInfo>, temporaryIdentity: null as GitIdentity | null,
+    temporaryIdentityRoot: null as string | null,
+    preferences: {} as Record<string, unknown>, projectPreferences: {} as Record<string, unknown>,
+    loadIdentity: vi.fn(), loadPreferences: vi.fn(), loadProjectPreferences: vi.fn(), setTemporaryIdentity: vi.fn(),
+    fetch: vi.fn(), clearStash: vi.fn(), commit: vi.fn(),
     removeFiles: vi.fn(), ignoreFiles: vi.fn(), discardFiles: vi.fn(),
     refresh: vi.fn(), stage: vi.fn(), unstage: vi.fn(), discard: vi.fn(), resetConflict: vi.fn(),
     stashChanges: vi.fn(), popStash: vi.fn(), applyPreviousStash: vi.fn(), resetAll: vi.fn(),
@@ -18,7 +22,7 @@ const { git, workspace, settings, tabs, actions, drag, ui } = vi.hoisted(() => (
   workspace: { roots: [{ id: '/repo', name: 'Repo', isGitRepo: true }] },
   settings: { agentEnabled: true },
   tabs: { tabs: [], activeId: null, openGitGraph: vi.fn(), openDiff: vi.fn(), openFile: vi.fn(), refreshFromDisk: vi.fn() },
-  actions: { startGitTask: vi.fn(), gitStagedContext: vi.fn(), readDir: vi.fn(), renameEntryFlow: vi.fn(), deleteEntryFlow: vi.fn(), revealEntry: vi.fn(), copyText: vi.fn(), newChat: vi.fn(), gitStashCount: vi.fn(), gitStashList: vi.fn(), gitCommitHistory: vi.fn() },
+  actions: { startGitTask: vi.fn(), gitStagedContext: vi.fn(), readDir: vi.fn(), renameEntryFlow: vi.fn(), deleteEntryFlow: vi.fn(), revealEntry: vi.fn(), openRemoteRepository: vi.fn(), copyText: vi.fn(), newChat: vi.fn(), gitStashCount: vi.fn(), gitStashList: vi.fn(), gitCommitHistory: vi.fn(), gitRemotes: vi.fn() },
   ui: { confirm: vi.fn(), openBranchMenu: vi.fn(), toast: vi.fn(), confirmReq: null },
   drag: { finished: false, begin: vi.fn() },
 }))
@@ -35,12 +39,12 @@ vi.mock('../store/agent', () => {
   } }
   return { useAgent: Object.assign((select: (state: unknown) => unknown) => select(state), { getState: () => state }) }
 })
-vi.mock('../lib/ipc', () => ({ errorText: String, api: { gitStagedContext: actions.gitStagedContext, readDir: actions.readDir, gitStashCount: actions.gitStashCount, gitStashList: actions.gitStashList, gitCommitHistory: actions.gitCommitHistory, gitGraphDetail: vi.fn().mockResolvedValue({ parents: ['base'] }), gitGraphFiles: vi.fn().mockResolvedValue({ files: [], hasMore: false }), gitCancelRead: vi.fn().mockResolvedValue(undefined) }, errorCode: (error: { code?: string }) => error.code ?? null }))
-vi.mock('../lib/actions', () => ({ renameEntryFlow: actions.renameEntryFlow, deleteEntryFlow: actions.deleteEntryFlow, revealEntry: actions.revealEntry, createBranch: vi.fn(), openRemoteRepository: vi.fn() }))
+vi.mock('../lib/ipc', () => ({ errorText: String, api: { gitStagedContext: actions.gitStagedContext, readDir: actions.readDir, gitStashCount: actions.gitStashCount, gitStashList: actions.gitStashList, gitCommitHistory: actions.gitCommitHistory, gitGraphDetail: vi.fn().mockResolvedValue({ parents: ['base'] }), gitGraphFiles: vi.fn().mockResolvedValue({ files: [], hasMore: false }), gitCancelRead: vi.fn().mockResolvedValue(undefined), gitRemotes: actions.gitRemotes }, errorCode: (error: { code?: string }) => error.code ?? null }))
+vi.mock('../lib/actions', () => ({ renameEntryFlow: actions.renameEntryFlow, deleteEntryFlow: actions.deleteEntryFlow, revealEntry: actions.revealEntry, createBranch: vi.fn(), openRemoteRepository: actions.openRemoteRepository }))
 vi.mock('../lib/clipboard', () => ({ copyText: actions.copyText }))
 vi.mock('../lib/fileDragState', () => ({ beginFilePointerDrag: drag.begin, wasFileDragJustFinished: () => drag.finished }))
 vi.mock('../lib/memoryBudget', async () => { const actual = await vi.importActual<typeof import('../lib/memoryBudget')>('../lib/memoryBudget'); return { ...actual, budget: { ...actual.budget, gitPollInterval: () => 10000 } } })
-vi.mock('../i18n', () => ({ useT: () => (key: string) => key }))
+vi.mock('../i18n', () => ({ useT: () => (key: string) => key, GIT_LOCALES: ['en'], GIT_LOCALE_LABELS: { en: 'English' } }))
 vi.mock('./GitGraphFiles', () => ({ GitGraphFiles: () => null }))
 vi.mock('./GitPatchPreview', () => ({ GitPatchPreview: () => null }))
 vi.mock('./FileIcon', () => ({ FileIcon: () => null }))
@@ -54,11 +58,18 @@ beforeEach(() => {
   vi.clearAllMocks()
   actions.readDir.mockReset().mockResolvedValue({ entries: [entry()], hasMore: false })
   actions.gitStashCount.mockReset().mockResolvedValue(2)
+  actions.gitRemotes.mockReset().mockResolvedValue([])
   git.busy = null
   git.commitSuggestions = {}
   actions.gitStagedContext.mockResolvedValue({ patch: 'staged', subjects: [], fingerprint: 'same', truncated: false })
   actions.startGitTask.mockResolvedValue('task')
   git.identities = {}
+  git.temporaryIdentity = null
+  git.temporaryIdentityRoot = null
+  git.preferences = {}
+  git.projectPreferences = {}
+  git.loadPreferences.mockResolvedValue(undefined)
+  git.loadProjectPreferences.mockResolvedValue(undefined)
   actions.gitCommitHistory.mockResolvedValue({ messages: ['saved message'], limit: 5 })
   git.commit.mockResolvedValue(true)
   git.stashChanges.mockResolvedValue(true)
@@ -214,6 +225,63 @@ it('keeps Apply previous stash available but disables Reset All without tracked 
   await screen.findByRole('button', { name: 'git.resetAll' })
   expect(button('git.stash.applyPrevious').disabled).toBe(false)
   expect(button('git.resetAll').disabled).toBe(true)
+})
+
+it('offers commit identity, remote repository and Git settings in the more-actions menu', async () => {
+  git.identities = {
+    '/repo': {
+      global: { name: 'Global', email: 'global@example.invalid' },
+      effective: { name: 'ilemon18', email: 'ilemon18@example.invalid' },
+      useGlobal: false,
+    },
+  }
+  const { container } = render(<GitPanel />)
+  const openMore = () => fireEvent.click(container.querySelector('[data-tip="git.moreActions"]') as HTMLElement)
+
+  openMore()
+  const identity = await screen.findByRole('button', { name: /^git\.commitIdentity/ })
+  expect(identity.textContent).toContain('ilemon18')
+  expect(identity.textContent).not.toContain('ilemon18@example.invalid')
+  fireEvent.click(identity)
+  expect(await screen.findByRole('dialog', { name: 'git.commitIdentity' })).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: 'common.cancel' }))
+
+  openMore()
+  fireEvent.click(await screen.findByRole('button', { name: 'git.viewRemote' }))
+  expect(actions.openRemoteRepository).toHaveBeenCalledExactlyOnceWith('/repo')
+
+  openMore()
+  fireEvent.click(await screen.findByRole('button', { name: 'git.settings.title' }))
+  expect(await screen.findByRole('dialog', { name: 'git.settings.title' })).toBeTruthy()
+  await waitFor(() => expect(actions.gitRemotes).toHaveBeenCalledWith('/repo'))
+})
+
+it('shows the temporary identity name and scope in the more-actions menu', async () => {
+  git.identities = {
+    '/repo': {
+      global: { name: 'Global', email: 'global@example.invalid' },
+      effective: { name: 'Project', email: 'project@example.invalid' },
+      useGlobal: false,
+    },
+  }
+  git.temporaryIdentity = { name: 'Temporary', email: 'temporary@example.invalid' }
+  git.temporaryIdentityRoot = '/repo'
+  const { container } = render(<GitPanel />)
+  fireEvent.click(container.querySelector('[data-tip="git.moreActions"]') as HTMLElement)
+  const identity = await screen.findByRole('button', { name: /^git\.commitIdentity/ })
+  expect(identity.textContent).toContain('Temporary')
+  expect(identity.textContent).toContain('git.temporaryIdentity')
+  expect(identity.textContent).not.toContain('temporary@example.invalid')
+})
+
+it('disables the commit identity entry in the more-actions menu while Git is busy', async () => {
+  git.busy = 'commit'
+  const { container } = render(<GitPanel />)
+  fireEvent.click(container.querySelector('[data-tip="git.moreActions"]') as HTMLElement)
+  const identity = await screen.findByRole('button', { name: /^git\.commitIdentity/ })
+  expect(identity.disabled).toBe(true)
+  expect(button('git.viewRemote').disabled).toBe(false)
+  expect(button('git.settings.title').disabled).toBe(false)
 })
 
 it('shows conflict actions and opens the worktree on single click', async () => {

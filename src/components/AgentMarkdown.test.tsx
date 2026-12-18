@@ -74,3 +74,32 @@ it('routes an http link to the agent browser instead of navigating Tide', () => 
   expect(openFile).not.toHaveBeenCalled()
   expect(openAt).not.toHaveBeenCalled()
 })
+
+it('opens inline-code file paths from replies at the recorded line', () => {
+  render(<AgentMarkdown root="/repo" text={'See `apps/ds/src/pages/AbnormalManagement/AddOrEditModal/index.service.ts:159` and `README.md`.'} />)
+  const service = screen.getByRole('link', { name: 'apps/ds/src/pages/AbnormalManagement/AddOrEditModal/index.service.ts:159' })
+  expect(service.getAttribute('title')).toBe('apps/ds/src/pages/AbnormalManagement/AddOrEditModal/index.service.ts:159')
+  expect(fireEvent.click(service)).toBe(false)
+  expect(openAt).toHaveBeenCalledExactlyOnceWith('/repo', 'apps/ds/src/pages/AbnormalManagement/AddOrEditModal/index.service.ts', 159, 1)
+
+  const readme = screen.getByRole('link', { name: 'README.md' })
+  fireEvent.click(readme)
+  expect(openFile).toHaveBeenCalledExactlyOnceWith('/repo', 'README.md')
+  expect(openAt).toHaveBeenCalledTimes(1)
+})
+
+it('leaves routes, dotted identifiers and outside paths as plain inline code', () => {
+  const { container } = render(<AgentMarkdown root="/repo" text={'Uses `/hermes/ent/empDriver/byVendor`, `console.log`, `v1.2.3` and `/etc/nginx/nginx.conf`.'} />)
+  expect(screen.queryByRole('link')).toBeNull()
+  expect(container.querySelectorAll('code')).toHaveLength(4)
+})
+
+it('keeps a code-styled path inside a markdown link as one link', () => {
+  const { container } = render(<AgentMarkdown root="/repo" text={'[`src/main.ts`](src/main.ts)'} />)
+  const links = screen.getAllByRole('link')
+  expect(links).toHaveLength(1)
+  expect(container.querySelectorAll('a a')).toHaveLength(0)
+  fireEvent.click(links[0]!)
+  expect(openFile).toHaveBeenCalledExactlyOnceWith('/repo', 'src/main.ts')
+  expect(openAt).not.toHaveBeenCalled()
+})

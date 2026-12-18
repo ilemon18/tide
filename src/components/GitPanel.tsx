@@ -26,12 +26,13 @@ import { ContextMenu, type MenuItem } from './ContextMenu'
 import { GitStagedActions } from './GitStagedActions'
 import { GitCommitHistory } from './GitCommitHistory'
 import { GitDialogs, type GitDialog } from './GitDialogs'
+import { GitSettings } from './GitSettings'
 import { OverlayScrollbar } from './OverlayScrollbar'
 import { api, type DirEntryInfo, type GitFile } from '../lib/ipc'
 import { basename, dirname } from '../lib/paths'
 import { revealInFileManagerKey } from '../lib/revealLabel'
 import { readWorkspaceEntry } from '../lib/workspaceEntries'
-import { renameEntryFlow, revealEntry } from '../lib/actions'
+import { openRemoteRepository, renameEntryFlow, revealEntry } from '../lib/actions'
 import { copyText } from '../lib/clipboard'
 import { beginFilePointerDrag, wasFileDragJustFinished } from '../lib/fileDragState'
 import { useT, type MessageKey } from '../i18n'
@@ -416,6 +417,9 @@ const RepoSection = memo(function RepoSection({
   const agentKeys = useShortcut('agent.ask')
   const agentEnabled = useSettings(s => s.agentEnabled)
   const pullSummary = useGit(s => s.pullSummaries[root.id])
+  const identityInfo = useGit((s) => s.identities[root.id])
+  const temporaryIdentity = useGit((s) => (s.temporaryIdentityRoot === root.id ? s.temporaryIdentity : null))
+  const loadIdentity = useGit((s) => s.loadIdentity)
 
   const [message, setMessage] = useState('')
   const [amend, setAmend] = useState(false)
@@ -423,6 +427,10 @@ const RepoSection = memo(function RepoSection({
   const [commitMenu, setCommitMenu] = useState<{ x: number; y: number } | null>(null)
   const [historyMenu, setHistoryMenu] = useState<{ x: number; y: number } | null>(null)
   const [dialog, setDialog] = useState<GitDialog | null>(null)
+  const [settingsOpen, setSettingsOpen] = useState(false)
+  useEffect(() => {
+    void loadIdentity(root.id)
+  }, [loadIdentity, root.id])
   useEffect(() => {
     if (!amend || message.trim()) return
     let current = true
@@ -768,6 +776,8 @@ const RepoSection = memo(function RepoSection({
   }
 
   const trackedChanges = status.staged.length + status.changes.length
+  const identityName = (temporaryIdentity ?? identityInfo?.effective)?.name ?? t('git.identityUnset')
+  const identityDescription = temporaryIdentity ? `${identityName} · ${t('git.temporaryIdentity')}` : identityName
   const moreItems: MenuItem[] = [
     { label: t('git.createBranch'), disabled: busy !== null || Boolean(operation) || !status.head,
       onClick: () => setDialog({ kind: 'create', root: root.id, current: status.branch }) },
@@ -801,6 +811,15 @@ const RepoSection = memo(function RepoSection({
       disabled: busy !== null || Boolean(operation) || !status.head || trackedChanges === 0,
       onClick: () => void resetAll(root.id),
     },
+    { type: 'separator' },
+    {
+      label: t('git.commitIdentity'),
+      description: identityDescription,
+      disabled: busy !== null,
+      onClick: () => setDialog({ kind: 'identity', root: root.id }),
+    },
+    { label: t('git.viewRemote'), onClick: () => void openRemoteRepository(root.id) },
+    { label: t('git.settings.title'), onClick: () => setSettingsOpen(true) },
   ]
   // Once every conflict is resolved the operation card disappears; keep skip / abort reachable here.
   if (operation && status.conflicts.length === 0) {
@@ -835,6 +854,7 @@ const RepoSection = memo(function RepoSection({
     <div>
       {historyMenu ? <GitCommitHistory root={root.id} {...historyMenu} onClose={closeHistory} onPick={pickHistory} /> : null}
       {dialog ? <GitDialogs key={`${dialog.kind}:${dialog.root}`} dialog={dialog} onClose={() => setDialog(null)} /> : null}
+      {settingsOpen ? <GitSettings root={root.id} onClose={() => setSettingsOpen(false)} /> : null}
       {commitMenu ? <ContextMenu x={commitMenu.x} y={commitMenu.y} onClose={() => setCommitMenu(null)} items={[
         { label: t('git.amendOption'), checked: amend, keepOpen: true, disabled: busy !== null || Boolean(operation) || !status.head, onClick: () => setAmend(!amend) },
         { label: t('git.skipHooksOption'), danger: true, checked: skipHooks, keepOpen: true, disabled: busy !== null || Boolean(operation), onClick: () => setSkipHooks(!skipHooks) },

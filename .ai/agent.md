@@ -119,7 +119,8 @@ the catalog; failed probes keep the saved model. Input: [agent-composer.md](./ag
 ## Replies and usage
 
 - Failures override completion. Replies use GFM and copyable code, reject HTML and remote images, and accept
-  only contained root links.
+  only contained root links. Inline code that names a contained file or `path:line` reference opens that file at
+  the line; routes, dotted lookups, URLs and outside paths stay plain code.
 - Reply actions appear only after the turn stops running. A completed reply ends in Copy / Reply / Fork / Hand off
   plus its visible duration and local completion time; stopped and failed replies keep Copy / Reply and their full
   status text with duration when recorded, but no branch actions. Reply quotes an excerpt into the composer. Fork and

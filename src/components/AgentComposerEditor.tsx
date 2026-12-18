@@ -19,6 +19,8 @@ import { useLocale, useT } from '../i18n'
 export type AgentComposerEditorHandle = {
   focus: () => void
   setValue: (text: string, caret?: number) => void
+  /** Re-run selection callbacks with the current text/caret after an IME composition ends. */
+  refreshSelection: () => void
 }
 
 type PasteResult = { token: string; text: string }
@@ -31,8 +33,8 @@ type Props = {
   minHeight: number
   maxHeight: number
   autoFocusKey?: number | string
-  onChange: (text: string, head: number) => void
-  onSelection: (text: string, head: number) => void
+  onChange: (text: string, head: number, composing?: boolean) => void
+  onSelection: (text: string, head: number, composing?: boolean) => void
   onPasteText?: (text: string, from: number, to: number) => PasteResult | null
   /** A pasted image: stored outside the draft, so it never enters the editor text. */
   onAttachFile?: (file: File) => Promise<boolean>
@@ -307,6 +309,12 @@ export const AgentComposerEditor = forwardRef<AgentComposerEditorHandle, Props>(
       }
       if (!isTerminalFocused()) view.focus()
     },
+    refreshSelection: () => {
+      const view = viewRef.current
+      if (!view) return
+      // Called after compositionend: recompute triggers even when the last change arrived first.
+      onSelectionRef.current(view.state.doc.toString(), view.state.selection.main.head, false)
+    },
   }), [])
 
   useEffect(() => {
@@ -347,8 +355,11 @@ export const AgentComposerEditor = forwardRef<AgentComposerEditorHandle, Props>(
           if (applyingExternal.current) return
           const text = update.state.doc.toString()
           const head = update.state.selection.main.head
-          if (update.docChanged) onChangeRef.current(text, head)
-          if (update.docChanged || update.selectionSet) onSelectionRef.current(text, head)
+          // CodeMirror owns the authoritative IME state: browser composition events can arrive
+          // before the committed change or lose their end event, which must not disable pickers.
+          const composing = update.view.compositionStarted
+          if (update.docChanged) onChangeRef.current(text, head, composing)
+          if (update.docChanged || update.selectionSet) onSelectionRef.current(text, head, composing)
         }),
         EditorView.domEventHandlers({
           paste(event, view) {
@@ -379,8 +390,9 @@ export const AgentComposerEditor = forwardRef<AgentComposerEditorHandle, Props>(
               })
               applyingExternal.current = false
               const next = view.state.doc.toString()
-              onChangeRef.current(next, from + result.token.length)
-              onSelectionRef.current(next, from + result.token.length)
+              const head = from + result.token.length
+              onChangeRef.current(next, head, view.compositionStarted)
+              onSelectionRef.current(next, head, view.compositionStarted)
             } else {
               view.dispatch({
                 changes: { from, to, insert: text },

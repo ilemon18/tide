@@ -848,7 +848,7 @@ export const UserMessage = memo(function UserMessage({
 }) {
   const t = useT()
   return (
-    <div className="group/user relative ml-auto flex w-fit min-w-0 max-w-[85%] flex-col gap-1.5 text-left rounded-[var(--r-popup)] border border-line-soft bg-panel px-3 py-2">
+    <div className="group/user relative ml-auto flex w-fit min-w-0 max-w-[85%] flex-col gap-1.5 text-left rounded-[var(--r-popup)] border border-line-soft bg-agent-user px-3 py-2">
       <div className="min-w-0">
         <div className="flex min-w-0 flex-col gap-1.5">
           <div className="pr-5 text-2xs font-medium text-muted">{t('agent.you')}</div>
@@ -888,7 +888,7 @@ export const UserMessage = memo(function UserMessage({
           label={t('agent.copy.userTurn')}
           tip={t('agent.copy.userTurn')}
           iconOnly
-          className={`${userControlClass} absolute right-1 top-1 bg-panel shadow-sm`}
+          className={`${userControlClass} absolute right-1 top-1 bg-agent-user shadow-sm`}
         />
       </div>
     </div>

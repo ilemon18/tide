@@ -91,7 +91,8 @@ it('shows a turn change summary before the completion line and only undoes the l
 
 it('labels user turns above their content without adding the label to copied text', () => {
   const message: AgentMessage = { id: 'user', role: 'user', at: 1, text: 'Keep my spacing  \nNext line' }
-  render(<UserMessage root="/repo" message={message} />)
+  const { container } = render(<UserMessage root="/repo" message={message} />)
+  expect(container.firstElementChild?.className).toContain('bg-agent-user')
   const label = screen.getByText('agent.you')
   expect(label.compareDocumentPosition(screen.getByText(/Keep my spacing/)) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
   expect(screen.getByTestId('user-copy').getAttribute('data-copy')).toBe(message.text)

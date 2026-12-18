@@ -119,13 +119,11 @@ it('keeps branch controls available with Source Control hidden and syncs the act
   expect(sync).toHaveBeenCalledExactlyOnceWith('/repo')
 })
 
-it('opens About when the memory readout is double-clicked', async () => {
+it('opens settings when the memory readout is clicked', async () => {
   render(<StatusBar />)
-  const memory = await screen.findByRole('button', { name: /status.openAboutTip/ })
+  const memory = await screen.findByRole('button', { name: /status.openSettingsTip/ })
   fireEvent.click(memory)
-  expect(openSettings).not.toHaveBeenCalled()
-  fireEvent.doubleClick(memory)
-  expect(openSettings).toHaveBeenCalledExactlyOnceWith('about')
+  expect(openSettings).toHaveBeenCalledExactlyOnceWith()
 })
 
 it('draws Sync as a borderless circular-arrows icon and drops the separate pull and fetch buttons', () => {
