@@ -1,5 +1,5 @@
 //! Bounded, cancellable Git history reads. No repository index or background history cache.
-use super::git::{git_cmd, run_text_with_timeout};
+use super::git::{git_cmd, run_text_with_timeout, GitHooksDisabled};
 use crate::{
     error::{AppError, AppResult},
     state::AppState,
@@ -145,6 +145,18 @@ pub(super) fn bounded(
     cancel: Option<&AtomicBool>,
 ) -> AppResult<Vec<u8>> {
     let mut command = git_cmd(root);
+    command.args(args);
+    run_command(&mut command, root, args, cap, cancel, None)
+}
+pub(super) fn bounded_without_hooks(
+    root: &str,
+    args: &[String],
+    cap: usize,
+    cancel: Option<&AtomicBool>,
+) -> AppResult<Vec<u8>> {
+    let hooks = GitHooksDisabled::new()?;
+    let mut command = git_cmd(root);
+    hooks.configure(&mut command);
     command.args(args);
     run_command(&mut command, root, args, cap, cancel, None)
 }

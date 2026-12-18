@@ -1,7 +1,9 @@
+use std::ffi::OsString;
 use std::io::{Read, Write};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
-use std::time::{Duration, Instant};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, State};
@@ -101,6 +103,69 @@ pub(super) fn git_cmd(root: &str) -> Command {
     cmd
 }
 
+/// Per-command override that prevents every configured Git hook from running during a history rewrite.
+/// The empty hooks directory is temporary; repository and global Git configuration stay untouched.
+pub(super) struct GitHooksDisabled {
+    path: PathBuf,
+}
+
+impl GitHooksDisabled {
+    pub(super) fn new() -> AppResult<Self> {
+        static NEXT: AtomicU64 = AtomicU64::new(0);
+        let temp = std::env::temp_dir();
+        let mut last_collision = None;
+        for _ in 0..16 {
+            let stamp = SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .unwrap_or_default()
+                .as_nanos();
+            let path = temp.join(format!(
+                "tide-git-no-hooks-{}-{stamp}-{}",
+                std::process::id(),
+                NEXT.fetch_add(1, Ordering::Relaxed)
+            ));
+            let created = {
+                #[cfg(unix)]
+                {
+                    use std::os::unix::fs::DirBuilderExt;
+                    let mut builder = std::fs::DirBuilder::new();
+                    builder.mode(0o700).create(&path)
+                }
+                #[cfg(not(unix))]
+                {
+                    std::fs::create_dir(&path)
+                }
+            };
+            match created {
+                Ok(()) => return Ok(Self { path }),
+                Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {
+                    last_collision = Some((path, error));
+                }
+                Err(error) => return Err(AppError::io(&path, error)),
+            }
+        }
+        let (path, error) = last_collision.unwrap_or_else(|| {
+            (
+                temp,
+                std::io::Error::other("could not create an isolated Git hooks directory"),
+            )
+        });
+        Err(AppError::io(&path, error))
+    }
+
+    pub(super) fn configure(&self, command: &mut Command) {
+        let mut setting = OsString::from("core.hooksPath=");
+        setting.push(self.path.as_os_str());
+        command.arg("-c").arg(setting);
+    }
+}
+
+impl Drop for GitHooksDisabled {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir(&self.path);
+    }
+}
+
 fn spawn_error(e: std::io::Error) -> AppError {
     AppError::p("git.spawnFailed", [("error", e.to_string())])
 }
@@ -135,7 +200,24 @@ fn run_bytes_with_deadline(
     timeout_code: &'static str,
     stdout_limit: Option<usize>,
 ) -> AppResult<(bool, Vec<u8>, String)> {
-    let mut child = git_cmd(root)
+    let mut command = git_cmd(root);
+    run_command_with_deadline(
+        &mut command,
+        args,
+        timeout,
+        timeout_code,
+        stdout_limit,
+    )
+}
+
+fn run_command_with_deadline(
+    command: &mut Command,
+    args: &[&str],
+    timeout: Duration,
+    timeout_code: &'static str,
+    stdout_limit: Option<usize>,
+) -> AppResult<(bool, Vec<u8>, String)> {
+    let mut child = command
         .args(args)
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
@@ -243,6 +325,31 @@ pub(super) fn run_with_timeout(
     timeout: Duration,
 ) -> AppResult<(bool, String)> {
     let (ok, stdout, stderr) = run_bytes_with_deadline(root, args, timeout, "git.timeout", None)?;
+    let mut text = String::from_utf8_lossy(&stdout).to_string();
+    if !ok && !stderr.is_empty() {
+        if !text.is_empty() {
+            text.push('\n');
+        }
+        text.push_str(&stderr);
+    }
+    Ok((ok, text))
+}
+
+pub(super) fn run_with_timeout_and_hooks_disabled(
+    root: &str,
+    args: &[&str],
+    timeout: Duration,
+) -> AppResult<(bool, String)> {
+    let hooks = GitHooksDisabled::new()?;
+    let mut command = git_cmd(root);
+    hooks.configure(&mut command);
+    let (ok, stdout, stderr) = run_command_with_deadline(
+        &mut command,
+        args,
+        timeout,
+        "git.timeout",
+        None,
+    )?;
     let mut text = String::from_utf8_lossy(&stdout).to_string();
     if !ok && !stderr.is_empty() {
         if !text.is_empty() {
@@ -2483,9 +2590,17 @@ pub(super) fn commit_with_options(
         check_submodule_worktrees(&root_str)?;
     }
 
+    let hooks = if options.amend {
+        Some(GitHooksDisabled::new()?)
+    } else {
+        None
+    };
     // git_cmd() sends stdin to /dev/null by default, but commit -F - reads the message from stdin:
     // this must be a pipe, otherwise git sees EOF and wrongly reports "empty commit message".
     let mut command = git_cmd(&root_str);
+    if let Some(hooks) = &hooks {
+        hooks.configure(&mut command);
+    }
     if let Some(identity) = &options.identity {
         super::git_ui::validate_identity(identity)?;
         command
@@ -3595,6 +3710,11 @@ pub fn git_continue(
     let root_str = root_path.to_string_lossy().to_string();
     let paths = repo_paths(&root_str)?.ok_or_else(|| AppError::c("git.notRepo"))?;
     let op = detect_operation(&paths.gitdir).ok_or_else(|| AppError::c("git.noOperation"))?;
+    let hooks = if op.kind == "rebase" {
+        Some(GitHooksDisabled::new()?)
+    } else {
+        None
+    };
 
     if let Some(text) = message.as_ref().filter(|m| !m.trim().is_empty()) {
         write_pending_message(&paths.gitdir, &op.kind, text.trim());
@@ -3627,6 +3747,9 @@ pub fn git_continue(
     }
     owned.extend(args.into_iter().map(str::to_owned));
     let mut command = git_cmd(&root_str);
+    if let Some(hooks) = &hooks {
+        hooks.configure(&mut command);
+    }
     if op.kind == "rebase" {
         super::git_graph_actions::configure_rebase_editor(&mut command, &paths.gitdir)?;
     }
@@ -3656,8 +3779,12 @@ pub fn git_abort(state: State<'_, AppState>, root: String) -> AppResult<String> 
     let root_str = root_path.to_string_lossy().to_string();
     let paths = repo_paths(&root_str)?.ok_or_else(|| AppError::c("git.notRepo"))?;
     let op = detect_operation(&paths.gitdir).ok_or_else(|| AppError::c("git.noOperation"))?;
-    let args = vec![op.kind.as_str(), "--abort"];
-    let (ok, text) = run_with_timeout(&root_str, &args, Duration::from_secs(120))?;
+    let args = [op.kind.as_str(), "--abort"];
+    let (ok, text) = if op.kind == "rebase" {
+        run_with_timeout_and_hooks_disabled(&root_str, &args, Duration::from_secs(120))?
+    } else {
+        run_with_timeout(&root_str, &args, Duration::from_secs(120))?
+    };
     if !ok {
         return Err(AppError::new(text.trim().to_string()));
     }
@@ -3674,8 +3801,12 @@ pub fn git_skip(state: State<'_, AppState>, root: String) -> AppResult<String> {
     if !op.can_skip {
         return Err(AppError::c("git.mergeCannotSkip"));
     }
-    let args = vec![op.kind.as_str(), "--skip"];
-    let (ok, text) = run_with_timeout(&root_str, &args, Duration::from_secs(120))?;
+    let args = [op.kind.as_str(), "--skip"];
+    let (ok, text) = if op.kind == "rebase" {
+        run_with_timeout_and_hooks_disabled(&root_str, &args, Duration::from_secs(120))?
+    } else {
+        run_with_timeout(&root_str, &args, Duration::from_secs(120))?
+    };
     if !ok {
         return Err(AppError::new(text.trim().to_string()));
     }

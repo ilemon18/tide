@@ -952,7 +952,20 @@ pub(super) fn integrate_branch(
         }
     }
     args.extend(["--".into(), target]);
-    run(&root_str, args)
+    if rebase {
+        let borrowed: Vec<_> = args.iter().map(String::as_str).collect();
+        let (ok, text) = super::git::run_with_timeout_and_hooks_disabled(
+            &root_str,
+            &borrowed,
+            NET_TIMEOUT,
+        )?;
+        if !ok {
+            return Err(AppError::new(text.trim().to_owned()));
+        }
+        Ok(text.trim().to_owned())
+    } else {
+        run(&root_str, args)
+    }
 }
 #[tauri::command(async)]
 pub fn git_integrate_branch(

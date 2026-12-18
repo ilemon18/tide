@@ -81,6 +81,14 @@ edits.
   source-control list hides the native gutter and paints an overlay thumb only while scrolling, then fades
   after idle; revealing or hiding it never changes row width.
 
+## Commit and history hooks
+
+Ordinary commits and commit-producing merge, cherry-pick and revert actions keep Git's configured hooks.
+Amend and every Tide-managed rebase command use a private temporary empty `core.hooksPath`, suppressing
+system, global and repository hooks throughout history rewrites, including interactive rebase, continue,
+skip and abort. The override lasts only for that Git process and does not modify Git configuration. Explicit
+skip-checks retains the existing `--no-verify` behavior for a normal commit.
+
 ## Blame and discard
 
 - `git_blame(root, rel, contents, version)` reads disk for open/save/watcher and uses `blame --contents -` for

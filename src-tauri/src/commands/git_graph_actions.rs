@@ -1,7 +1,9 @@
 //! History mutations use full commit IDs, a fresh HEAD guard and a small recovery reference.
 use super::{
     git,
-    git_graph::{bounded, limits, read_job, run_command_timeout, strings, valid_sha},
+    git_graph::{
+        bounded, bounded_without_hooks, limits, read_job, run_command_timeout, strings, valid_sha,
+    },
 };
 use crate::{
     error::{AppError, AppResult},
@@ -314,8 +316,16 @@ fn execute_return_reset(root: &str, preview: &ResetReturnPreview) -> AppResult<S
     if branch(root).is_ok() {
         backup(root, &preview.head)?;
     }
-    let execute = |args: Vec<String>| -> AppResult<String> {
+    let execute = |args: Vec<String>, suppress_hooks: bool| -> AppResult<String> {
+        let hooks = if suppress_hooks {
+            Some(git::GitHooksDisabled::new()?)
+        } else {
+            None
+        };
         let mut command = git::git_cmd(root);
+        if let Some(hooks) = &hooks {
+            hooks.configure(&mut command);
+        }
         command.args(&args);
         Ok(String::from_utf8_lossy(&run_command_timeout(
             &mut command,
@@ -329,7 +339,10 @@ fn execute_return_reset(root: &str, preview: &ResetReturnPreview) -> AppResult<S
         .into_owned())
     };
     if let Some(operation) = git::read_status(Path::new(root))?.operation {
-        execute(strings(&[&operation.kind, "--abort"]))?;
+        execute(
+            strings(&[&operation.kind, "--abort"]),
+            operation.kind == "rebase",
+        )?;
     }
     let gitdir = bounded(
         root,
@@ -339,7 +352,7 @@ fn execute_return_reset(root: &str, preview: &ResetReturnPreview) -> AppResult<S
     )?;
     let gitdir = std::path::PathBuf::from(String::from_utf8_lossy(&gitdir).trim());
     if gitdir.join("sequencer").is_dir() {
-        execute(strings(&["cherry-pick", "--quit"]))?;
+        execute(strings(&["cherry-pick", "--quit"]), false)?;
     }
     cleanup_rebase_plan(&gitdir);
     let (ok, current_target) = git::run_text_with_timeout(
@@ -353,8 +366,8 @@ fn execute_return_reset(root: &str, preview: &ResetReturnPreview) -> AppResult<S
     if !ok || current_target.trim() != preview.target {
         return Err(AppError::c("git.graphChanged"));
     }
-    execute(strings(&["reset", "--hard", "HEAD", "--"]))?;
-    execute(strings(&["switch", "--", &preview.branch]))
+    execute(strings(&["reset", "--hard", "HEAD", "--"]), false)?;
+    execute(strings(&["switch", "--", &preview.branch]), false)
 }
 #[tauri::command(async)]
 pub fn git_reset_return(
@@ -493,7 +506,12 @@ pub fn git_history_action(
         }
         _ => return Err(AppError::c("git.invalidQuery")),
     }
-    Ok(String::from_utf8_lossy(&bounded(&root, &args, 64 * 1024, None)?).into_owned())
+    let output = if request.action == "rebase" {
+        bounded_without_hooks(&root, &args, 64 * 1024, None)?
+    } else {
+        bounded(&root, &args, 64 * 1024, None)?
+    };
+    Ok(String::from_utf8_lossy(&output).into_owned())
 }
 
 #[derive(Clone, Serialize, Deserialize)]
@@ -733,6 +751,7 @@ pub fn git_execute_rebase(
         return Err(AppError::c("git.rebasePlanChanged"));
     }
     backup(&root, &plan.head)?;
+    let hooks = git::GitHooksDisabled::new()?;
     plan.root = root.clone();
     plan.gitdir = git::run_text_with_timeout(&root, &["rev-parse", "--absolute-git-dir"])?
         .1
@@ -761,6 +780,7 @@ pub fn git_execute_rebase(
     drop(output);
     let executable = command_quote(&std::env::current_exe()?);
     let mut command = git::git_cmd(&root);
+    hooks.configure(&mut command);
     command
         .env("TIDE_GIT_PLAN", &file)
         .env(
@@ -815,7 +835,19 @@ pub fn git_execute_rebase(
             .trim()
             .is_empty()
     {
-        let _ = bounded(&root, &strings(&["rebase", "--abort"]), 64 * 1024, None);
+        let abort_args = strings(&["rebase", "--abort"]);
+        let mut abort_command = git::git_cmd(&root);
+        hooks.configure(&mut abort_command);
+        abort_command.args(&abort_args);
+        let _ = run_command_timeout(
+            &mut abort_command,
+            &root,
+            &abort_args,
+            64 * 1024,
+            None,
+            None,
+            120,
+        );
     }
     cleanup_rebase_plan(Path::new(&plan.gitdir));
     result.map(|bytes| String::from_utf8_lossy(&bytes).into_owned())

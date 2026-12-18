@@ -41,11 +41,12 @@ remain available from the identity section.
 
 ## Commit and identity
 
-Amend and skip-checks default off and reset after success; ordinary calls keep Git defaults. Only explicit
-skip-checks enables `--no-verify`, and its label uses danger color. The active state is carried by commit
-options and the primary button label; no separate warning row repeats it. Amend can edit a message without
-staged files. Identity validation and limits belong to `git_ui.rs`; overrides use child arguments/environment,
-never config rewrites.
+Amend and skip-checks default off and reset after success. Ordinary commits keep Git defaults; amend
+automatically suppresses all hooks while rewriting the commit. Explicit skip-checks enables `--no-verify`,
+and its label uses danger color. The active state is carried by commit options and the primary button label;
+no separate warning row repeats it. Amend can edit a message without staged files. Hook behavior belongs to
+[git.md](./git.md). Identity validation and limits belong to `git_ui.rs`; overrides use child
+arguments/environment, never config rewrites.
 
 Temporary identity lives only in the window's Git store and applies to its active project. Switching projects
 clears it; window close/restart discards it. It never enters settings export or cross-window broadcasts. Default
