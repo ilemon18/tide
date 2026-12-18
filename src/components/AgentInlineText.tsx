@@ -23,7 +23,7 @@ export function AgentInlineText({
         ) : (
           <span
             key={part.attachment.id}
-            className="mx-0.5 inline-flex max-w-full items-center gap-1 rounded-[var(--r-row)] border border-line-soft bg-panel-alt px-1.5 py-0.5 align-middle text-xs"
+            className="mx-0.5 inline-flex max-w-full items-center gap-1 rounded-[var(--r-row)] border border-line-soft bg-agent-block px-1.5 py-0.5 align-middle text-xs"
           >
             <Icon name="clipboard" size={12} className="shrink-0 text-muted" />
             <span className="truncate whitespace-nowrap text-fg/80">

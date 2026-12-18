@@ -138,6 +138,9 @@ the catalog; failed probes keep the saved model. Input: [agent-composer.md](./ag
   visible user/assistant text as a one-shot bounded context on the first send. Earlier pages are loaded when
   available; a null or empty page response stops paging and keeps the cached transcript through the selected reply.
   Hand-off switches provider and drops the source endpoint/session; both preserve the semantic permission mode.
+- User turns keep the palette-derived `bg-agent-user` bubble flat; the overlay copy control adds no shadow.
+- Conversation cards, fields, chips and Markdown blocks use the semantic agent surfaces so light themes stay
+  lighter than generic panels while dark themes keep their established panel contrast.
 - History reads deduplicate while active; deletion invalidates in-flight reads before a silent refresh so a
   delayed summary response cannot restore a removed chat.
 - `ChatPaneHost` mounts only the active enabled chat; inactive panes release while the store keeps messages,

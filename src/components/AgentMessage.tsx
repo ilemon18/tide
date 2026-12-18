@@ -37,7 +37,7 @@ function MentionRow({ root, mentions }: { root: string; mentions: AgentMention[]
           key={mention.rel}
           type="button"
           onClick={() => openMention(root, mention)}
-          className="flex max-w-[280px] items-center gap-1 rounded-[var(--r-row)] border border-line-soft bg-panel-alt px-1 py-0.5 text-2xs text-fg/80 transition-colors duration-fast hover:bg-hover hover:text-fg"
+          className="flex max-w-[280px] items-center gap-1 rounded-[var(--r-row)] border border-line-soft bg-agent-block px-1 py-0.5 text-2xs text-fg/80 transition-colors duration-fast hover:bg-hover hover:text-fg"
         >
           <FileIcon name={basename(mention.rel)} isDir={mention.isDir} size={12} />
           <span className="min-w-0 whitespace-pre-wrap break-all font-mono text-[11px]">{mention.rel}</span>
@@ -106,17 +106,17 @@ const itemControlClass =
 const userControlClass =
   'h-[22px] w-[22px] pointer-events-none group-hover/user:pointer-events-auto group-focus-within/user:pointer-events-auto opacity-0 transition-opacity duration-fast group-hover/user:opacity-100 group-focus-within/user:opacity-100'
 
-const optionCardShellClass = 'relative overflow-hidden rounded-[7px] border border-line bg-panel-alt'
-const optionCardHeaderClass = 'flex items-start gap-2.5 border-b border-line-soft bg-panel px-3 py-2.5'
+const optionCardShellClass = 'relative overflow-hidden rounded-[7px] border border-line bg-agent-block'
+const optionCardHeaderClass = 'flex items-start gap-2.5 border-b border-line-soft bg-agent-field px-3 py-2.5'
 const permissionShellClass = 'relative overflow-hidden rounded-[7px] border'
 const permissionActionClass = 'flex h-7 items-center justify-center gap-1.5 rounded-[4px] border px-2.5 text-2xs font-medium transition-colors duration-fast disabled:cursor-not-allowed disabled:opacity-55'
 const permissionAllowClass = `${permissionActionClass} border-accent bg-accent text-accent-fg hover:opacity-90`
-const permissionDenyClass = `${permissionActionClass} border-danger/30 bg-panel text-danger hover:border-danger/50 hover:bg-danger/10`
+const permissionDenyClass = `${permissionActionClass} border-danger/30 bg-agent-field text-danger hover:border-danger/50 hover:bg-danger/10`
 const optionRowBaseClass =
   'flex w-full gap-2 rounded-[4px] border px-2.5 py-2 text-left text-xs font-medium text-fg/85 transition-colors duration-fast disabled:cursor-not-allowed disabled:opacity-55'
-const questionOptionClass = `${optionRowBaseClass} items-start border-line-soft bg-panel hover:border-line hover:bg-hover`
+const questionOptionClass = `${optionRowBaseClass} items-start border-line-soft bg-agent-field hover:border-line hover:bg-hover`
 const questionOptionSelectedClass = `${optionRowBaseClass} items-start border-accent/50 bg-accent/10`
-const planOptionClass = `${optionRowBaseClass} items-center border-line-soft bg-panel hover:border-line hover:bg-hover`
+const planOptionClass = `${optionRowBaseClass} items-center border-line-soft bg-agent-field hover:border-line hover:bg-hover`
 const planPrimaryOptionClass = `${optionRowBaseClass} items-center border-accent/50 bg-accent/10 hover:border-accent/70 hover:bg-accent/20`
 /** Some WebKit IMEs emit compositionend before the candidate-confirming Enter keydown. */
 const COMPOSITION_ENTER_GUARD_MS = 100
@@ -218,7 +218,7 @@ function PermissionCard({ chatId, item, running }: { chatId: string; item: Agent
   const allowed = state === 'allowed'
   const submitting = state === 'submitting'
   const expired = !denied && !allowed && !submitting && !pending
-  const tone = denied ? 'border-danger/40 bg-danger/5' : allowed ? 'border-success/30 bg-success/5' : expired ? 'border-warning/30 bg-warning/5' : 'border-line bg-panel'
+  const tone = denied ? 'border-danger/40 bg-danger/5' : allowed ? 'border-success/30 bg-success/5' : expired ? 'border-warning/30 bg-warning/5' : 'border-line bg-agent-block'
   const icon = item.title === 'command' ? 'terminal' as const : item.title === 'fileChange' ? 'pen' as const : 'settings' as const
   const iconTone = denied ? 'text-danger' : allowed ? 'text-success' : expired ? 'text-warning' : 'text-accent'
   const title = item.title === 'command' ? t('agent.permission.command') : item.title === 'fileChange' ? t('agent.permission.fileChange') : item.title === 'permissions' ? t('agent.local.permissions.label') : item.title
@@ -349,7 +349,7 @@ function QuestionCard({
             <button
               type="button"
               onClick={() => void openLinkInBrowser(link)}
-              className="mt-0.5 flex w-fit items-center gap-1.5 rounded-[4px] border border-line-soft bg-panel px-2 py-1 text-2xs text-fg/80 transition-colors duration-fast hover:border-line hover:bg-hover hover:text-fg"
+              className="mt-0.5 flex w-fit items-center gap-1.5 rounded-[4px] border border-line-soft bg-agent-field px-2 py-1 text-2xs text-fg/80 transition-colors duration-fast hover:border-line hover:bg-hover hover:text-fg"
             >
               <Icon name="external" size={11} />
               {t('browser.openInWindow')}
@@ -372,7 +372,7 @@ function QuestionCard({
             <div className="text-2xs font-semibold text-success">
               {t('agent.question.answered')}
             </div>
-            <div className="whitespace-pre-wrap break-words rounded-[10px] border border-success/15 bg-panel/70 px-3 py-2 text-sm leading-relaxed text-fg/90">
+            <div className="whitespace-pre-wrap break-words rounded-[10px] border border-success/15 bg-agent-field/70 px-3 py-2 text-sm leading-relaxed text-fg/90">
               {item.answer}
             </div>
           </div>
@@ -419,7 +419,7 @@ function QuestionCard({
             })}
           </div>
 
-          <label className="flex items-center gap-2 rounded-[4px] border border-line-soft bg-panel px-2.5 transition-colors duration-fast focus-within:border-accent/50">
+          <label className="flex items-center gap-2 rounded-[4px] border border-line-soft bg-agent-field px-2.5 transition-colors duration-fast focus-within:border-accent/50">
             <span aria-hidden className="shrink-0 text-muted">
               <Icon name="edit" size={12} />
             </span>
@@ -462,7 +462,7 @@ function QuestionCard({
               className={`flex h-8 shrink-0 items-center gap-1.5 rounded-[4px] border px-2.5 text-xs font-medium transition-colors duration-fast disabled:cursor-not-allowed disabled:opacity-55 ${
                 canSubmit
                   ? 'border-accent bg-accent text-accent-fg hover:opacity-90'
-                  : 'border-line-soft bg-panel-alt text-muted'
+                  : 'border-line-soft bg-agent-block text-muted'
               }`}
             >
               <Icon name="arrow-up-right" size={12} />
@@ -561,7 +561,7 @@ function PlanCard({
             aria-label={t('agent.plan.instructions')}
             placeholder={t('agent.plan.instructions')}
             rows={2}
-            className="mt-1 w-full resize-y rounded-[4px] border border-line-soft bg-panel px-2.5 py-2 text-xs text-fg outline-none transition-colors duration-fast placeholder:text-muted/55 focus:border-accent/50 disabled:opacity-60"
+            className="mt-1 w-full resize-y rounded-[4px] border border-line-soft bg-agent-field px-2.5 py-2 text-xs text-fg outline-none transition-colors duration-fast placeholder:text-muted/55 focus:border-accent/50 disabled:opacity-60"
           />
         </div>
       ) : (
@@ -668,7 +668,7 @@ function ItemBody({
               className={itemControlClass}
             />
           </summary>
-          <pre className="mt-1 max-h-[220px] overflow-auto whitespace-pre-wrap break-words rounded-[3px] bg-panel px-2 py-1 font-mono text-[11px] leading-relaxed">
+          <pre className="mt-1 max-h-[220px] overflow-auto whitespace-pre-wrap break-words rounded-[3px] bg-agent-field px-2 py-1 font-mono text-[11px] leading-relaxed">
             {item.text}
           </pre>
         </details>
@@ -809,7 +809,7 @@ function ActivityGroup({
     : []
   const open = expanded || previewRows.length > 0
   return (
-    <div className="group/item min-w-0 rounded-[var(--r-row)] border border-line-soft bg-panel-alt/40">
+    <div className="group/item min-w-0 rounded-[var(--r-row)] border border-line-soft bg-agent-block/40">
       <button
         type="button"
         aria-expanded={expanded}
@@ -853,7 +853,7 @@ export const UserMessage = memo(function UserMessage({
         <div className="flex min-w-0 flex-col gap-1.5">
           <div className="pr-5 text-2xs font-medium text-muted">{t('agent.you')}</div>
           {message.quote ? (
-            <div className="flex min-w-0 items-start gap-1.5 rounded-[var(--r-row)] border border-line-soft bg-panel-alt px-2 py-1 text-2xs text-muted">
+            <div className="flex min-w-0 items-start gap-1.5 rounded-[var(--r-row)] border border-line-soft bg-agent-block px-2 py-1 text-2xs text-muted">
               <Icon name="reply" size={11} className="mt-0.5 shrink-0 text-accent" />
               <div className="min-w-0">
                 <div className="font-medium text-fg/70">
@@ -888,7 +888,7 @@ export const UserMessage = memo(function UserMessage({
           label={t('agent.copy.userTurn')}
           tip={t('agent.copy.userTurn')}
           iconOnly
-          className={`${userControlClass} absolute right-1 top-1 bg-agent-user shadow-sm`}
+          className={`${userControlClass} absolute right-1 top-1 bg-agent-user`}
         />
       </div>
     </div>

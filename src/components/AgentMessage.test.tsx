@@ -92,10 +92,15 @@ it('shows a turn change summary before the completion line and only undoes the l
 it('labels user turns above their content without adding the label to copied text', () => {
   const message: AgentMessage = { id: 'user', role: 'user', at: 1, text: 'Keep my spacing  \nNext line' }
   const { container } = render(<UserMessage root="/repo" message={message} />)
-  expect(container.firstElementChild?.className).toContain('bg-agent-user')
+  const bubble = container.firstElementChild as HTMLElement
+  expect(bubble.className).toContain('bg-agent-user')
+  expect(bubble.className).not.toMatch(/(?:^|\s)shadow-/)
+  const copy = screen.getByTestId('user-copy')
+  expect(copy.className).toContain('bg-agent-user')
+  expect(copy.className).not.toMatch(/(?:^|\s)shadow-/)
   const label = screen.getByText('agent.you')
   expect(label.compareDocumentPosition(screen.getByText(/Keep my spacing/)) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
-  expect(screen.getByTestId('user-copy').getAttribute('data-copy')).toBe(message.text)
+  expect(copy.getAttribute('data-copy')).toBe(message.text)
 })
 
 it('renders pasted snapshots inline and copies their body in place', () => {
@@ -295,10 +300,16 @@ it('omits the browser button when the question names no link', () => {
 it('renders question choices as a distinct vertical list without gradients', () => {
   const { container } = render(questionView())
   const group = screen.getByRole('radiogroup')
+  const card = group.parentElement?.parentElement
+  expect(card?.classList.contains('bg-agent-block')).toBe(true)
+  expect(card?.classList.contains('bg-panel-alt')).toBe(false)
   expect(group.className).toContain('flex-col')
   expect(group.className).not.toContain('grid-cols')
   expect(container.querySelector('[class*="bg-gradient"]')).toBeNull()
 
+  const unchecked = screen.getByRole('radio', { name: /Option B/ }) as HTMLButtonElement
+  expect(unchecked.className).toContain('bg-agent-field')
+  expect(unchecked.className).not.toContain('bg-panel')
   const option = screen.getByRole('radio', { name: /Option A/ }) as HTMLButtonElement
   fireEvent.click(option)
   expect(option.getAttribute('aria-checked')).toBe('true')
@@ -507,6 +518,7 @@ it('folds consecutive reasoning and tool rows into one expandable block', () => 
   // 90 activity rows collapse to a single summary line.
   const blocks = container.querySelectorAll('[aria-expanded]')
   expect(blocks).toHaveLength(1)
+  expect(blocks[0].parentElement?.className).toContain('bg-agent-block/40')
   // The summary carries the real counts: 30 tool calls and 30 reasoning blocks.
   expect(blocks[0].textContent).toContain('agent.activitySummary.tools(30)')
   expect(blocks[0].textContent).toContain('agent.activitySummary.reasoning(30)')

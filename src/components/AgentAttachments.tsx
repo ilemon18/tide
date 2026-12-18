@@ -36,7 +36,7 @@ export function AgentAttachments({ attachments = [], onRemove, previewImages = f
           ) : null
           if (item.kind === 'pasted-text') {
             return (
-              <div key={item.id} className="flex min-w-0 items-center gap-1 rounded-[var(--r-row)] border border-line-soft bg-panel-alt px-2 py-1 text-xs">
+              <div key={item.id} className="flex min-w-0 items-center gap-1 rounded-[var(--r-row)] border border-line-soft bg-agent-block px-2 py-1 text-xs">
                 <Icon name="clipboard" size={13} className="shrink-0 text-muted" />
                 <span className="min-w-0 flex-1 truncate text-fg/80">
                   {t('agent.context.pastedText', { count: pastedTextLineCount(item.text) })}
@@ -64,7 +64,7 @@ export function AgentAttachments({ attachments = [], onRemove, previewImages = f
               </button>
             ) : null
             return (
-              <div key={item.id} className="flex min-w-0 items-center gap-1 rounded-[var(--r-row)] border border-line-soft bg-panel-alt px-2 py-1 text-xs">
+              <div key={item.id} className="flex min-w-0 items-center gap-1 rounded-[var(--r-row)] border border-line-soft bg-agent-block px-2 py-1 text-xs">
                 <FileIcon name={item.path} size={13} />
                 <span className="min-w-0 flex-1 truncate font-mono text-[11px] text-fg/80" title={item.path}>
                   {item.label && item.label !== item.path ? item.label : item.path.split('/').pop()}
@@ -80,7 +80,7 @@ export function AgentAttachments({ attachments = [], onRemove, previewImages = f
             )
           }
           return (
-            <div key={item.id} className="min-w-0 rounded-[var(--r-row)] border border-line-soft bg-panel-alt px-2 py-1 text-xs">
+            <div key={item.id} className="min-w-0 rounded-[var(--r-row)] border border-line-soft bg-agent-block px-2 py-1 text-xs">
               <details>
                 <summary className="cursor-pointer break-all text-fg/80">
                   {item.kind === 'editor-selection'

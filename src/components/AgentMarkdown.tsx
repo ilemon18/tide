@@ -10,7 +10,7 @@ import { CopyButton } from './CopyButton'
 const plugins = [remarkGfm]
 const AgentRootContext = createContext('')
 const InsideLinkContext = createContext(false)
-const INLINE_CODE_CLASS = 'rounded-[3px] bg-panel-alt px-1 py-[1px] font-mono text-[0.92em]'
+const INLINE_CODE_CLASS = 'rounded-[3px] bg-agent-block px-1 py-[1px] font-mono text-[0.92em]'
 
 function openAgentFileLink(root: string, file: AgentFileLink) {
   const tabs = useTabs.getState()
@@ -54,7 +54,7 @@ function AgentInlineCode({ children }: { children?: ReactNode }) {
 function CodeBlock({ lang, code }: { lang: string; code: string }) {
   const t = useT()
   return (
-    <div className="group/code overflow-hidden rounded-[var(--r-popup)] border border-line-soft bg-panel">
+    <div className="group/code overflow-hidden rounded-[var(--r-popup)] border border-line-soft bg-agent-field">
       <div className="flex h-7 items-center justify-between gap-2 border-b border-line-soft px-2.5">
         <span className="truncate font-mono text-2xs text-muted">{lang || t('agent.code')}</span>
         <CopyButton
@@ -108,9 +108,9 @@ export const AgentMarkdown = memo(function AgentMarkdown({ text, root = '' }: { 
     },
     code: AgentInlineCode,
     table: ({ children }) => <div className="max-w-full overflow-x-auto rounded-[var(--r-row)] border border-line-soft"><table className="w-full border-collapse text-left text-xs">{children}</table></div>,
-    th: ({ children, style }) => <th style={style} className="border-b border-line bg-panel-alt px-3 py-2 font-semibold text-fg">{children}</th>,
+    th: ({ children, style }) => <th style={style} className="border-b border-line bg-agent-block px-3 py-2 font-semibold text-fg">{children}</th>,
     td: ({ children, style }) => <td style={style} className="border-b border-line-soft px-3 py-2 align-top">{children}</td>,
-    tr: ({ children }) => <tr className="even:bg-panel/50 last:[&>td]:border-b-0">{children}</tr>,
+    tr: ({ children }) => <tr className="even:bg-agent-field/50 last:[&>td]:border-b-0">{children}</tr>,
   }), [root])
   return (
     <AgentRootContext.Provider value={root}>

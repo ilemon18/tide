@@ -32,7 +32,7 @@ import { COMMAND_DESCRIPTIONS, CommandChip, SkillChip, commandLabel } from './Ag
 import { useAgentDropHover } from '../lib/agentDrop'
 
 const roundActionButton = 'flex h-8 w-8 shrink-0 items-center justify-center rounded-full p-1.5'
-const subActionButton = `${roundActionButton} bg-panel-alt text-muted transition-colors duration-fast hover:bg-hover hover:text-fg`
+const subActionButton = `${roundActionButton} bg-agent-block text-muted transition-colors duration-fast hover:bg-hover hover:text-fg`
 const primaryActionButton = `${roundActionButton} bg-accent text-accent-fg transition-opacity duration-fast hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-35`
 
 type Props = {
@@ -106,7 +106,7 @@ function MentionChip({
   // The workspace root itself is mentioned as "."; show its folder name instead
   const label = mention.rel === '.' ? basename(root) : mention.rel
   return (
-    <span className="flex max-w-[240px] items-center gap-1 rounded-[var(--r-row)] border border-line-soft bg-panel-alt py-0.5 pl-1 pr-0.5 text-xs">
+    <span className="flex max-w-[240px] items-center gap-1 rounded-[var(--r-row)] border border-line-soft bg-agent-block py-0.5 pl-1 pr-0.5 text-xs">
       <FileIcon name={basename(label)} isDir={mention.isDir} size={13} />
       <span className="min-w-0 truncate font-mono text-[11px] text-fg/80">{label}</span>
       <button
@@ -500,7 +500,7 @@ export function AgentComposer({
     // highlight for a drop the panel already claimed.
     <div ref={composerRef}
       data-drop-active={dropActive ? 'true' : undefined}
-      className={`relative flex min-w-0 flex-col gap-1.5 ${outlined ? 'rounded-[var(--r-popup)] border border-accent bg-panel p-3' : ''} ${dropActive ? 'ring-1 ring-accent/60' : ''}`}>
+      className={`relative flex min-w-0 flex-col gap-1.5 ${outlined ? 'rounded-[var(--r-popup)] border border-accent bg-agent-field p-3' : ''} ${dropActive ? 'ring-1 ring-accent/60' : ''}`}>
       <AgentAttachments attachments={topAttachments(draft, attachments)} onRemove={onRemoveAttachment} previewImages />
       {command || skills.length > 0 || mentions.length > 0 ? (
         <div className="flex flex-wrap gap-1">

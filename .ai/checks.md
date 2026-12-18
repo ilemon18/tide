@@ -97,16 +97,19 @@ contracts, not a test inventory.
   and shortcut hints kept out of Explorer and Source Control labels. Theme and shell tests pin white navigation
   and rail surfaces for Tide and the neutral light themes, distinct raised panels, palette-backed surfaces
   for tinted light and dark themes, white popup surfaces in neutral light themes and the derived
-  `bg-agent-user` surface on Agent user turns.
+  flat, shadow-free `bg-agent-user` surface on Agent user turns and its copy control. Agent message,
+  composer and chat tests keep conversation cards, groups, fields and Markdown blocks on the semantic agent
+  surfaces instead of raw panel tokens.
 - Configuration settings tests guard the export/import order and keep automatic-sync folder, interval and
   mode controls disabled until automatic sync is enabled.
 - Editor and tab context actions target the clicked file, including native clipboard paste and the
   save-without-formatting bypass; `terminalClipboard.test.ts` guards the native read path. Complete quit flushes
   windows before `RunEvent::Exit` stops child processes. Their owners keep the editor, tab-bar, project-menu and
   status-bar coverage. Frontend shell tests guard block card and pane chrome order, file-path-only breadcrumb
-  visibility, the collapsible navigation card with a hidden rail and persistent toggle, the unhighlighted
-  Welcome tab shortcut, blank-area window dragging, the status-bar update entry, memory readout settings
-  entry, one platform-specific caption source and block-tone splitter drag deltas.
+  visibility, the collapsible navigation card with a hidden rail and persistent toggle, the shared macOS
+  caption-row centerline, the unhighlighted Welcome tab shortcut, blank-area window dragging, the vertically
+  centered status-bar update entry, memory readout settings entry, one platform-specific caption source and
+  block-tone splitter drag deltas.
 - Shared dialog tests guard bounded, scrollable confirmation bodies with cancel/confirm controls remaining
   available for long scripts.
 - Toast tests guard warning notifications using the theme warning tone while keeping the shared card surface neutral.

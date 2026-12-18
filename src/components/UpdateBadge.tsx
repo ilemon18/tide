@@ -55,7 +55,7 @@ export function UpdateBadge({ primary }: { primary: boolean }) {
       aria-label={tip}
       aria-busy={busy}
       data-tip={tip}
-      className={`relative flex h-6 shrink-0 items-center gap-2 whitespace-nowrap rounded-[var(--r-control)] px-2 transition-colors duration-fast ${
+      className={`relative flex h-6 shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-[var(--r-control)] px-2 transition-colors duration-fast ${
         busy
           ? 'cursor-wait text-muted'
           : action.tone === 'accent'
@@ -66,7 +66,7 @@ export function UpdateBadge({ primary }: { primary: boolean }) {
       }`}
     >
       {status === 'downloading' ? (
-        <svg aria-hidden="true" width={16} height={16} viewBox="0 0 16 16" className="shrink-0 -rotate-90">
+        <svg aria-hidden="true" width={16} height={16} viewBox="0 0 16 16" className="block h-4 w-4 shrink-0 -rotate-90">
           <circle cx={8} cy={8} r={6.5} fill="none" stroke="currentColor" strokeOpacity={0.22} strokeWidth={1.5} />
           <circle
             cx={8}
@@ -88,14 +88,14 @@ export function UpdateBadge({ primary }: { primary: boolean }) {
           size={16}
           className={
             action.motion === 'spin'
-              ? 'shrink-0 animate-spin'
+              ? 'block h-4 w-4 shrink-0 animate-spin'
               : action.motion === 'pulse'
-                ? 'shrink-0 animate-pulse'
-                : 'shrink-0'
+                ? 'block h-4 w-4 shrink-0 animate-pulse'
+                : 'block h-4 w-4 shrink-0'
           }
         />
       )}
-      <span className="text-2xs tabular-nums leading-none">{action.label}</span>
+      <span className="flex h-4 items-center text-2xs tabular-nums leading-none">{action.label}</span>
       <span role="status" aria-live="polite" className="sr-only">
         {status === 'downloading'
           ? t('update.downloading', {

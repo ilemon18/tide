@@ -113,7 +113,7 @@ class PasteWidget extends WidgetType {
 
   toDOM(view: EditorView): HTMLElement {
     const chip = document.createElement('span')
-    chip.className = 'mx-0.5 inline-flex max-w-full items-center gap-1 rounded-[var(--r-row)] border border-line-soft bg-panel-alt px-1.5 py-0.5 align-middle text-xs text-fg/80'
+    chip.className = 'mx-0.5 inline-flex max-w-full items-center gap-1 rounded-[var(--r-row)] border border-line-soft bg-agent-block px-1.5 py-0.5 align-middle text-xs text-fg/80'
     chip.dataset.pasteId = this.id
     const icon = uiIcon('clipboard')
     icon.classList.add('shrink-0', 'text-muted')

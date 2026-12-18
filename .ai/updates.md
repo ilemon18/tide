@@ -48,6 +48,7 @@ badge share one action model. Packaging: [checks.md](./checks.md).
   only for a newer checked release, from manifest `notes`; current or unchecked state shows no notes. Full
   history stays in repository/archive assets and never enters the app bundle or update response. Markdown
   rejects HTML/images and links use the allowlisted opener.
+- The status-bar update badge keeps its action icon or progress ring and label on one vertically centered line.
 - The action owns progress text. Captions add only installation behavior, destination, version/package
   details, current-version results or errors; omit duplicate busy/downloaded text.
 

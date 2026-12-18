@@ -106,12 +106,12 @@ themes: [themes.md](./themes.md); updates: [updates.md](./updates.md).
   history. Use gaps and transparent splitters until hover/drag. The straight full-width status strip has
   a top hairline. Welcome keys sit below labels. Omit language on non-text tabs and the favorites title.
 - The expanded navigation card holds project identity above the rail; the rail holds new chat/window.
-  The borderless sidebar toggle stays in the caption row in both states, centered with native macOS
-  traffic lights to their right (or at the Windows/Linux top-left row). Hiding a focused sidebar focuses
-  it; the collapsed primary tabbar or maximized terminal reserves matching left clearance so tabs stay
-  clear. AppKit owns the frame. Window commands require `core:window:allow-*`. Windows/Linux keep the
-  compact project row and reserve tab space for one custom caption group in the top-right card. No
-  full-width title bar.
+  The borderless sidebar toggle stays in the caption row in both states, sharing the 40px primary tabbar
+  centerline with native macOS traffic lights and back/forward controls (or the Windows/Linux top-left row).
+  Hiding a focused sidebar focuses it; the collapsed primary tabbar or maximized terminal reserves matching
+  left clearance so tabs stay clear. AppKit owns the frame. Window commands require `core:window:allow-*`.
+  Windows/Linux keep the compact project row and reserve tab space for one custom caption group in the
+  top-right card. No full-width title bar.
 - Drag from blank Welcome, tab row, breadcrumb header or navigation drag strip. Preserve tab, button
   and breadcrumb gestures.
 - Unsaved drafts use Save/Don't Save/Cancel; a failed save never closes the tab. macOS hides on close after

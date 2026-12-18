@@ -15,6 +15,7 @@ vi.mock('./ProjectMenu', () => ({ ProjectMenu: () => null }))
 
 import { WindowCaptionControls, WindowDragStrip, WorkspaceNavigation } from './WorkspaceChrome'
 import capabilities from '../../src-tauri/capabilities/default.json'
+import tauriConfig from '../../src-tauri/tauri.conf.json'
 
 beforeEach(() => {
   Object.defineProperty(window, '__TAURI_INTERNALS__', { value: {}, configurable: true })
@@ -30,6 +31,10 @@ it('uses native macOS controls and a deep drag strip inside the navigation card'
   const strip = container.firstElementChild
   expect(strip?.classList.contains('tide-window-drag-strip')).toBe(true)
   expect(strip?.getAttribute('data-tauri-drag-region')).toBe('deep')
+})
+
+it('centers native traffic lights on the primary caption row', () => {
+  expect(tauriConfig.app.windows[0].trafficLightPosition).toEqual({ x: 32, y: 23 })
 })
 
 it('never mounts DOM caption buttons on macOS', () => {

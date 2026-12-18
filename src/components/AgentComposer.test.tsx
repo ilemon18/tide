@@ -60,7 +60,7 @@ it('orders context, stop and send and allows a standalone plan toggle', () => {
     expect(button.className).toContain('w-8')
     expect(button.className).toContain('rounded-full')
   }
-  expect(stop.className).toContain('bg-panel-alt')
+  expect(stop.className).toContain('bg-agent-block')
   expect(stop.className).not.toContain('bg-accent')
   expect(send.className).toContain('bg-accent')
   expect(send.disabled).toBe(false)
@@ -461,6 +461,7 @@ it('frames the input, chips and toolbar together in the initial layout', () => {
   const { input, container } = composer({ outlined: true, command: 'plan' })
   const frame = container.firstElementChild!
   expect(frame.classList.contains('border-accent')).toBe(true)
+  expect(frame.classList.contains('bg-agent-field')).toBe(true)
   expect(frame.contains(input)).toBe(true)
   expect(frame.contains(screen.getByText('/plan'))).toBe(true)
   expect(frame.contains(screen.getByRole('button', { name: 'agent.send' }))).toBe(true)

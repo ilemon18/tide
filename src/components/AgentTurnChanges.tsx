@@ -135,7 +135,7 @@ export const AgentTurnChanges = memo(function AgentTurnChanges({
       role="group"
       aria-label={t('agent.changes.title', { count: changes.files.length })}
       data-agent-changes={messageId}
-      className="flex flex-col gap-1 rounded-[var(--r-row)] border border-line-soft bg-panel/70 px-2.5 py-1.5 text-2xs"
+      className="flex flex-col gap-1 rounded-[var(--r-row)] border border-line-soft bg-agent-field/70 px-2.5 py-1.5 text-2xs"
     >
       <div className="flex min-w-0 flex-wrap items-center gap-1.5">
         {selectable ? (

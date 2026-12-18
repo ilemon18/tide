@@ -56,7 +56,7 @@ export default function AgentTurnChangesPreview({ root, chatId, messageId, chang
         </button>
       </div>
       <div className="flex min-w-0 items-center gap-2 border-b border-line-soft px-3 py-2 text-xs">
-        <select className="min-w-0 flex-1 cursor-pointer truncate rounded-[var(--r-control)] bg-panel-alt px-2 py-1.5 font-mono"
+        <select className="min-w-0 flex-1 cursor-pointer truncate rounded-[var(--r-control)] bg-agent-block px-2 py-1.5 font-mono"
           value={index} aria-label={t('agent.changes.diffFile')} onChange={event => setIndex(Number(event.target.value))}>
           {changes.files.map((item, i) => (
             <option key={item.path} value={i}>{item.oldPath ? item.oldPath + ' → ' : ''}{item.path}</option>

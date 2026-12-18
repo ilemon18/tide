@@ -1829,6 +1829,13 @@ export function cssVars(p: Palette): Record<string, string> {
     '--c-status-bar': p.ui.statusBar,
     '--c-tab': p.ui.tab,
     '--c-shadow': p.ui.shadow,
+    // Agent conversation blocks stay airy in day schemes; dark schemes keep the established panel hierarchy.
+    '--c-agent-block': p.dark
+      ? p.ui.panelAlt
+      : `color-mix(in srgb, ${p.ui.panelAlt} 35%, ${p.ui.bg})`,
+    '--c-agent-field': p.dark
+      ? p.ui.panel
+      : `color-mix(in srgb, ${p.ui.panel} 40%, ${p.ui.bg})`,
     ...graphLanePaletteCssVars(p.ui.bg, p.dark),
   }
 }

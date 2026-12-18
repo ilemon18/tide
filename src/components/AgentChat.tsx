@@ -647,7 +647,7 @@ export function AgentChat({ chatId, visible = true }: { chatId: string; visible?
               aria-label={t('agent.jumpToLatest')}
               data-tip={jumpTip}
               onClick={() => void jumpToLatest()}
-              className="absolute bottom-2 left-1/2 z-10 flex h-8 w-8 -translate-x-1/2 items-center justify-center rounded-full border border-line bg-panel p-1.5 text-muted shadow-popup transition-colors duration-fast hover:bg-hover hover:text-fg"
+              className="absolute bottom-2 left-1/2 z-10 flex h-8 w-8 -translate-x-1/2 items-center justify-center rounded-full border border-line bg-agent-field p-1.5 text-muted shadow-popup transition-colors duration-fast hover:bg-hover hover:text-fg"
             >
               <Icon name="arrow-down" size={14} className="shrink-0" />
             </button>
@@ -668,7 +668,7 @@ export function AgentChat({ chatId, visible = true }: { chatId: string; visible?
                 {queued.map((item) => (
                   <div
                     key={item.id}
-                    className="flex flex-wrap items-center gap-1.5 rounded-[var(--r-row)] border border-line-soft bg-panel px-2 py-1 text-2xs text-muted"
+                    className="flex flex-wrap items-center gap-1.5 rounded-[var(--r-row)] border border-line-soft bg-agent-field px-2 py-1 text-2xs text-muted"
                   >
                     {topAttachments(item.text, item.attachments).length ? (
                       <div className="w-full min-w-0">
@@ -691,7 +691,7 @@ export function AgentChat({ chatId, visible = true }: { chatId: string; visible?
                     {(item.skills ?? []).slice(0, 2).map((skill) => (
                       <span
                         key={skill.path}
-                        className="max-w-[110px] shrink-0 truncate rounded-[3px] bg-panel px-1 font-mono text-[10px] text-fg/70"
+                        className="max-w-[110px] shrink-0 truncate rounded-[3px] bg-agent-field px-1 font-mono text-[10px] text-fg/70"
                       >
                         ${skill.name}
                       </span>
@@ -755,7 +755,7 @@ export function AgentChat({ chatId, visible = true }: { chatId: string; visible?
                 aria-label={t('agent.reply.replyingTo', {
                   name: t(draft.quote.author === 'assistant' ? 'agent.reply.assistant' : 'agent.you'),
                 })}
-                className="flex items-center gap-2 rounded-[var(--r-row)] border border-line-soft bg-panel-alt px-2 py-1.5 text-2xs text-muted"
+                className="flex items-center gap-2 rounded-[var(--r-row)] border border-line-soft bg-agent-block px-2 py-1.5 text-2xs text-muted"
               >
                 <Icon name="reply" size={12} className="shrink-0 text-accent" />
                 <button

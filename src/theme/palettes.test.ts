@@ -386,6 +386,21 @@ describe('theme palettes', () => {
     }
   })
 
+  it('keeps agent conversation blocks airy in light themes and preserves dark panel hierarchy', () => {
+    for (const palette of Object.values(palettes)) {
+      const vars = cssVars(palette)
+      if (palette.dark) {
+        expect(vars['--c-agent-block'], palette.id).toBe(palette.ui.panelAlt)
+        expect(vars['--c-agent-field'], palette.id).toBe(palette.ui.panel)
+      } else {
+        expect(vars['--c-agent-block'], palette.id)
+          .toBe(`color-mix(in srgb, ${palette.ui.panelAlt} 35%, ${palette.ui.bg})`)
+        expect(vars['--c-agent-field'], palette.id)
+          .toBe(`color-mix(in srgb, ${palette.ui.panel} 40%, ${palette.ui.bg})`)
+      }
+    }
+  })
+
   it('keeps custom themes visually self-contained', () => {
     for (const id of ['tide', 'eyecare'] as const) {
       const p = palettes[id]

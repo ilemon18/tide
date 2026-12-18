@@ -65,7 +65,11 @@ keywords:
   top hairline. Their canvas and hairline derive from the active palette (a darker well in dark schemes), so
   all palettes keep their own surface slots without per-theme cards. Diff fills derive from success/danger mixed into the palette background and are
   exposed as Tailwind tokens. The Agent user-message bubble uses `bg-agent-user`: a blue tint mixed over
-  the palette background in light schemes (`#d7e5fa` on Tide) and over the panel in dark schemes.
+  the palette background in light schemes (`#d7e5fa` on Tide) and over the panel in dark schemes. Keep the
+  bubble and its hover copy control flat, with no elevation shadow, across every palette.
+- Agent conversation cards and chips use `bg-agent-block`; fields, code blocks and table rows use
+  `bg-agent-field`. Light schemes mix both toward `bg` so conversation blocks stay airy without changing
+  upstream panel tokens; dark schemes keep the existing `panel-alt`/`panel` hierarchy.
 - `navigation` defaults to `panel`. Neutral light themes (`tide`, `light-modern`, `light`, `github-light`,
   `one-light`, `xcode-light`) set `navigation` and `activityBar` to white so navigation cards, file sidebars and
   activity rails share a white canvas while raised panels stay `panel`. Tinted light themes (`solarized-light`,

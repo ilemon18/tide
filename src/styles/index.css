@@ -327,6 +327,8 @@
   --color-diff-del: var(--c-diff-del);
   --color-diff-del-strong: var(--c-diff-del-strong);
   --color-agent-user: var(--c-agent-user);
+  --color-agent-block: var(--c-agent-block);
+  --color-agent-field: var(--c-agent-field);
   --color-row-selected-inactive: var(--c-row-selected-inactive);
   --color-tab-edge: var(--c-tab-active-border);
   --color-line-soft: var(--c-border-soft);
@@ -753,9 +755,9 @@
     left: calc(var(--shell-inset) + 10px);
   }
 
-  /* Center the 24px toggle with the macOS traffic lights and keep it right of the third light. */
+  /* Center the 24px toggle on the 40px primary caption row, matching traffic lights and navigation. */
   .tide-shell[data-platform='mac'] .tide-sidebar-toggle-overlay {
-    top: calc(var(--shell-inset) + 17px);
+    top: calc(var(--shell-inset) + 8px);
     left: calc(var(--shell-inset) + var(--shell-mac-caption-safe-width) - 32px);
   }
 
@@ -1733,7 +1735,7 @@
   padding: 0;
   border: none;
   border-radius: 50%;
-  background: var(--c-panel-alt);
+  background: var(--c-agent-block);
   cursor: pointer;
   transition:
     color var(--dur-fast) var(--ease-islands),

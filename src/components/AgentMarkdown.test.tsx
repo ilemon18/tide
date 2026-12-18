@@ -17,6 +17,8 @@ it('renders semantic GFM tables, nested lists, tasks, headings, quotes and inlin
   expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Summary')
   expect(screen.getAllByRole('columnheader')).toHaveLength(2)
   expect(screen.getByRole('table').parentElement?.className).toContain('overflow-x-auto')
+  expect(screen.getAllByRole('columnheader')[0].className).toContain('bg-agent-block')
+  expect(screen.getAllByRole('row')[1].className).toContain('even:bg-agent-field/50')
   expect(screen.getAllByRole('cell')[1].style.textAlign).toBe('right')
   expect(container.querySelector('strong')?.textContent).toBe('app.ts')
   expect(container.querySelector('del')?.textContent).toBe('old')
@@ -25,7 +27,9 @@ it('renders semantic GFM tables, nested lists, tasks, headings, quotes and inlin
   expect((screen.getByRole('checkbox') as HTMLInputElement).disabled).toBe(true)
   expect((screen.getByRole('checkbox') as HTMLInputElement).checked).toBe(true)
   expect(container.querySelector('blockquote')?.textContent).toContain('Quote')
-  expect(container.querySelector('code')?.textContent).toBe('inline')
+  const inlineCode = container.querySelector('code')!
+  expect(inlineCode.textContent).toBe('inline')
+  expect(inlineCode.className).toContain('bg-agent-block')
 })
 
 it('opens relative and absolute file links with the owning root and optional position', () => {
@@ -57,6 +61,7 @@ it('blocks navigation and remote content while retaining readable output', () =>
 it('renders incomplete fences and links safely as streamed text grows', () => {
   const { container, rerender } = render(<AgentMarkdown root="/repo" text={'```ts\nconst value = 1'} />)
   expect(container.querySelector('pre code')?.textContent).toBe('const value = 1')
+  expect(container.querySelector('.group\\/code')?.className).toContain('bg-agent-field')
   rerender(<AgentMarkdown root="/repo" text={'```ts\nconst value = 1\n```\n\n[File](src/main'} />)
   expect(screen.getByRole('button').getAttribute('data-copy')).toBe('const value = 1')
   expect(screen.queryByRole('link')).toBeNull()
