@@ -2,6 +2,21 @@
   "schemaVersion": 1,
   "releases": [
     {
+      "version": "0.0.56",
+      "date": "2026-12-18T19:02:44+08:00",
+      "notes": "- Align the caption-row controls and status-bar update badge, remove the Agent user-turn shadow, and soften Agent conversation blocks in light themes.\n- 对齐标题栏控件和状态栏更新徽标，移除 Agent 用户消息的阴影，并减淡亮色主题下 Agent 对话中的块状背景。\n- Find the active Codex or Claude CLI and inherit missing login-shell credentials when Tide starts from the desktop; keep reasoning levels model-specific and repair stale values before sending.\n- Tide 从桌面启动时可识别 Codex 或 Claude CLI 并补齐登录 Shell 中缺失的认证配置；推理强度按模型校准，发送前修复旧设置。\n\n- style(ui): polish chrome alignment and agent surfaces (cc3eb9e)\n- fix(agent): harden CLI discovery and execution (3dc48ed)",
+      "commits": [
+        {
+          "sha": "cc3eb9eea6d0b3f62d7b4fd131df1b715f1d1df8",
+          "subject": "style(ui): polish chrome alignment and agent surfaces"
+        },
+        {
+          "sha": "3dc48edba9f955c5a02c971d6ab35ab3b5e4778a",
+          "subject": "fix(agent): harden CLI discovery and execution"
+        }
+      ]
+    },
+    {
       "version": "0.0.55",
       "date": "2026-12-18T17:17:39+08:00",
       "notes": "- Collapsing the sidebar now hides the whole navigation card, including the activity rail, and the fixed caption-row toggle restores it. Source Control drops its separate title row so branch controls start at the top of the sidebar.\n- 收起侧栏时一并隐藏整个导航卡片（含活动栏），用标题栏中固定的切换按钮恢复；源代码管理去掉独立标题行，分支控件直接位于侧栏顶部。\n- Turn off the editor's right-edge symbol ruler under Editor → Display; it stays on by default.\n- 可在“编辑器 → 显示”中关闭编辑器右侧的符号刻度，默认开启。\n- Inspect recent terminal errors, jump to source lines and edit the output before asking a read-only agent for help.\n- 在终端查看最近的报错，点击文件位置跳转到代码行，删除敏感信息后可让只读 Agent 分析。\n- Preview package scripts, save project commands locally and run them in a new terminal.\n- 预览项目脚本、收藏常用命令，在新终端中运行或重新执行。\n- Recall searches in the current window, save project filters and exclude individual files from search results and replacements.\n- 在当前窗口回看搜索记录，按项目保存搜索范围，临时从搜索结果和替换操作中排除指定文件。\n- Open project file references in Agent replies at the indicated line. Slash commands now open after IME input.\n- 点击 Agent 回复中的项目文件路径可跳转到指定行。使用输入法输入斜杠后也能打开命令菜单。\n- Clear other conversations while keeping open and active Agent chats.\n- 批量清理历史时，保留已打开和运行中的 Agent 会话。\n- Find commit identity, the remote repository and Git settings in the Source Control menu. Click memory usage in the status bar to open settings.\n- 在源代码管理的更多菜单中切换提交身份、查看远程仓库或打开 Git 设置。点击状态栏内存用量可打开设置。\n- Filter Agent history by task status and see how many files from the latest reply still need review.\n- 在 Agent 会话历史中按任务状态筛选，查看最近一次回复中还有几个文件待审查。\n- Search prompts and replies in the current project and jump to the latest match in each conversation.\n- 在当前项目内搜索提问和回复，点击结果跳转到会话中最近一次匹配的消息。\n- Remember the agent, provider, model and reasoning effort for each project without changing global defaults.\n- 可为不同项目分别记住 Agent、服务商、模型和推理强度，保留全局默认设置。\n\n- feat(workspace): add terminal diagnostics, commands and search shortcuts (9d66979)\n- feat(ui): streamline agent, Git and settings interactions (cb30dbc)\n- fix(agent): keep open and active chats on bulk delete (0321a46)\n- feat(agent): add task filters, message search and project defaults (235be10)\n- feat(editor): add symbol ruler visibility setting (08c9bf9)\n- feat(ui): simplify collapsed navigation and Source Control (35b2ddf)\n- docs(changelog): note collapsed navigation and Source Control changes (0b9475a)\n- test(ui): check sidebar visibility by class token (bf25e49)",
