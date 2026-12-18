@@ -2,6 +2,44 @@
   "schemaVersion": 1,
   "releases": [
     {
+      "version": "0.0.54",
+      "date": "2026-12-18T11:10:47+08:00",
+      "notes": "- Fix Windows Git Actions compilation and include the Actions icon in manifest and prompt-catalog checks.\n- 修复 Windows 下 Git Actions 编译失败，并将 Actions 图标纳入清单与提示词目录校验。\n\n- Use white navigation and activity-bar surfaces across neutral light themes while preserving tinted palettes and raised panels.\n- 中性浅色主题的文件树与活动栏统一使用白色背景，同时保留有色主题与抬升面板的原有配色。\n- Use white popup surfaces across neutral light themes while preserving tinted and dark theme surfaces.\n- 中性浅色主题的下拉、悬浮卡片、通知与弹窗统一使用白色背景，保留有色主题与深色主题的原有配色。\n- Open a file on the Agent changes card to see what changed during that turn, even after later edits. Start a read-only review and return to the same card to undo selected files.\n- 点击 Agent 改动卡片中的文件，查看本轮开始到结束时的差异，后续编辑不会混入。只读审查后，仍可回到原卡片勾选文件撤销。\n- Undo stops if a selected file has unsaved edits or its content or staging state has changed since the turn ended. Deselect that file to undo the rest.\n- 如果所选文件有未保存的编辑，或本轮结束后内容、暂存状态发生变化，Tide 会暂停撤销并指出冲突文件。取消勾选该文件后，可继续撤销其他改动。\n- Preview image attachments in a dialog and turn pasted-text blocks back into editable text in the agent composer; align workspace surfaces with the navigation palette and send file-tree deletes straight to the system Trash.\n- Agent 输入框支持弹窗预览图片附件、把粘贴文本块转回可编辑文本；工作区界面与导航调色板对齐，文件树删除直接移到系统废纸篓。\n- Collapse the sidebar to make room for your editor. The activity bar stays visible, and reopening the sidebar restores its width and selected view.\n- 收起侧边栏可以为编辑器留出更多空间。活动栏仍然可用，重新展开时会恢复原来的宽度和选中的视图。\n- Click Source Control to open its panel and Git Graph; leaving Graph restores your previous split and focused tab.\n- 点击侧栏源代码管理可打开 Git 面板和提交图；离开提交图时恢复原来的分栏与焦点。\n- Configure Tide Git Actions and environment variables, then follow live output until each script completes.\n- 配置 Tide Git Actions 和环境变量，运行脚本后可查看实时输出并等待执行完成。\n- Configure Tide-owned Git Action triggers and project environments that survive project renames; runs stay busy until completion and fail after five minutes.\n- 配置由 Tide 独立保存的 Git Actions 触发器与项目环境变量；项目改名后配置仍可用，执行期间保持忙碌，五分钟超时自动失败。\n- Anchor trigger prompts to the Actions icon with a centered arrow; close them through Run, Cancel or timeout.\n- 触发器提示框跟随 Actions 图标并居中对齐箭头；点击运行、取消或等待超时即可关闭。\n- Use Back and Forward in the tab bar to revisit files and reading positions. Customize both shortcuts and the sidebar toggle in Settings.\n- 用标签栏的后退、前进按钮回到之前的文件和阅读位置。可在设置中自定义前进、后退和切换侧栏的快捷键。\n- Generate an editable commit message from staged changes and recent commit titles, or ask the Agent to review the staged diff. Tide checks the staged changes again before applying a suggestion. You decide when to commit.\n- 在源代码管理中，根据暂存差异和最近的提交标题生成提交信息，或让 Agent 只读审查暂存区。采用建议前会再次核对暂存内容，提交仍由你确认。\n- Open the pull summary in Source Control to see incoming commits and changed files. Inspect the diff, jump to Git Graph or request an AI summary of the commit titles and file paths.\n- 拉取后可在源代码管理中查看新增提交和变更文件，逐个对比差异、跳转到提交图，或主动让 AI 根据提交标题和文件路径总结本次更新。\n\n- feat(git): draft commits, review staged changes and summarize pulls (a471a30)\n- fix(ci): resolve Windows and icon checks (586b2a0)",
+      "commits": [
+        {
+          "sha": "a471a3051674ec641d34efa089c84661c58698dc",
+          "subject": "feat(git): draft commits, review staged changes and summarize pulls"
+        },
+        {
+          "sha": "586b2a0a9c50a26fb2807944f131e67b8cb93244",
+          "subject": "fix(ci): resolve Windows and icon checks"
+        }
+      ]
+    },
+    {
+      "version": "0.0.53",
+      "date": "2026-12-18T10:47:09+08:00",
+      "notes": "- style(ui): use white chrome and popups in light themes (4a35840)\n- feat(agent): preview turn diffs and guard selective undo (6f607c3)\n- feat(git): add user-defined Git Actions (7af143f)\n- feat(git): add operation triggers for Git Actions (a09c2fd)",
+      "commits": [
+        {
+          "sha": "4a3584081c82a2a8301e603b01a14b26ffb6dba4",
+          "subject": "style(ui): use white chrome and popups in light themes"
+        },
+        {
+          "sha": "6f607c3ae7d92151eb12495fa85304b7afa36444",
+          "subject": "feat(agent): preview turn diffs and guard selective undo"
+        },
+        {
+          "sha": "7af143f2879ee3c550c4f2139a05913f9792e621",
+          "subject": "feat(git): add user-defined Git Actions"
+        },
+        {
+          "sha": "a09c2fdf836c99ab30a99cf494c37a197f99770c",
+          "subject": "feat(git): add operation triggers for Git Actions"
+        }
+      ]
+    },
+    {
       "version": "0.0.51",
       "date": "2026-12-17T18:46:14+08:00",
       "notes": "- Preview image attachments in a dialog and turn pasted-text blocks back into editable text in the agent composer; align workspace surfaces with the navigation palette and send file-tree deletes straight to the system Trash.\n- Agent 输入框支持弹窗预览图片附件、把粘贴文本块转回可编辑文本；工作区界面与导航调色板对齐，文件树删除直接移到系统废纸篓。\n- Collapse the sidebar to make room for your editor. The activity bar stays visible, and reopening the sidebar restores its width and selected view.\n- 收起侧边栏可以为编辑器留出更多空间。活动栏仍然可用，重新展开时会恢复原来的宽度和选中的视图。\n- Open Source Control without changing your editor layout. Open Git Graph beside the branch name and return to your previous split and focused tab when you leave the graph.\n- 打开源代码管理时保留编辑区布局。点击分支名旁的按钮可打开 Git 提交图，离开时恢复原来的分栏和焦点。\n- Use Back and Forward in the tab bar to revisit files and reading positions. Customize both shortcuts and the sidebar toggle in Settings.\n- 用标签栏的后退、前进按钮回到之前的文件和阅读位置。可在设置中自定义前进、后退和切换侧栏的快捷键。\n\n- feat(ui): add a collapsible workspace sidebar (17347b8)\n- feat(workspace): restore Git Graph splits and add navigation history (f311814)\n- feat(ui): add agent attachment controls and align workspace UI (8b77998)\n- docs(changelog): note attachment controls and workspace UI polish (68b5e57)\n- fix(ui): repair pasted-text edit action and stabilize UI tests (68a7fb8)",
