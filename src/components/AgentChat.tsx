@@ -3,6 +3,7 @@ import { matchesShortcut, useShortcutTip } from '../lib/useShortcut'
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { listen } from '@tauri-apps/api/event'
 import { api } from '../lib/ipc'
+import { latestChangeMessage } from '../lib/agentTurnChanges'
 import { chatTabId, findPendingPlanAction, findPendingQuestion, useAgent } from '../store/agent'
 import { useTabs } from '../store/tabs'
 import { useUi } from '../store/ui'
@@ -327,6 +328,8 @@ export function AgentChat({ chatId, visible = true }: { chatId: string; visible?
 
   const chatLoaded = Boolean(chat)
   const last = chat && chat.messages.length > 0 ? chat.messages[chat.messages.length - 1] : undefined
+  const changeOwner = chat && !running && !pageLoading && !page?.hasLater
+    ? latestChangeMessage(chat.messages)?.id : undefined
   // Switching chat tabs reuses this component instance: start the new transcript at its end
   useLayoutEffect(() => {
     if (!visible || !chatLoaded) return
@@ -612,7 +615,7 @@ export function AgentChat({ chatId, visible = true }: { chatId: string; visible?
                       providerLabel={providerName(message.provider || chat.provider)}
                       running={running && message.id === last?.id}
                       pendingQuestionId={pendingQuestion?.item.id ?? null}
-                      latest={message.id === last?.id}
+                      latest={message.id === changeOwner}
                     />
                   )}
                 </div>

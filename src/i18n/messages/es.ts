@@ -600,12 +600,10 @@ export const es: Messages = {
   'dialog.removeProject.message':
     'Este proyecto todavía tiene archivos sin guardar. Al quitarlo se descartarán esos cambios.',
   'dialog.removeProject.confirm': 'Quitar',
-  'dialog.agentRevert.title': '¿Deshacer este turno?',
-  'dialog.agentRevert.message':
-    'Restaura el {count} archivo que cambió este turno a su contenido anterior al turno. Las ediciones posteriores de ese archivo se descartan. | Restaura los {count} archivos que cambió este turno a su contenido anterior al turno. Las ediciones posteriores de esos archivos se descartan.',
-  'dialog.agentRevert.messageWithCommit':
-    'Este turno también creó un commit. Deshacer restaura los archivos pero no elimina el commit.',
-  'dialog.agentRevert.messageHeadChanged': 'El historial de commits cambió después de este turno. Deshacer restaura los archivos pero no elimina commits.',
+  'dialog.agentRevert.title': '¿Deshacer los cambios seleccionados?',
+  'dialog.agentRevert.message': 'Se restaurarán el archivo seleccionado ({count}) y su estado de preparación al inicio del turno. Si se creó en este turno, se eliminará. | Se restaurarán los {count} archivos seleccionados y su estado de preparación al inicio del turno. Se eliminarán los archivos seleccionados creados en este turno.',
+  'dialog.agentRevert.messageWithCommit': 'Se conservará el commit creado en este turno.',
+  'dialog.agentRevert.messageHeadChanged': 'El historial cambió después de este turno. Se conservarán todos los commits.',
   'dialog.agentRevert.confirm': 'Deshacer',
   'dialog.diskChanged.title': 'El archivo cambió en disco',
   'dialog.diskChanged.message': '«{name}» cambió en disco mientras tenías cambios sin guardar. Guardar sobrescribirá la versión del disco.',
@@ -1090,8 +1088,8 @@ export const es: Messages = {
   'error.search.invalidInclude': 'Patrón de inclusión no válido: {pattern} ({error})',
   'error.search.invalidExclude': 'Patrón de exclusión no válido: {pattern} ({error})',
   'error.search.invalidFilter': 'Filtro de archivos no válido: {error}',
-  'error.git.turnSnapshotMissing':
-    'La base de este turno ya no está disponible (puede que Git la haya eliminado). No se puede deshacer.',
+  'error.git.turnSnapshotMissing': 'Las instantáneas de este turno no están disponibles.',
+  'error.git.turnFileChanged': 'El contenido o el estado de preparación de {path} cambió después del turno. Desmarca el archivo para deshacer los demás cambios.',
   'error.git.turnRevertBlocked':
     'No se puede restaurar {path}: un directorio o archivo especial ocupa esta ruta.',
   'error.git.spawnFailed': 'No se puede ejecutar git: {error} (comprueba que Git esté instalado)',
@@ -1198,6 +1196,15 @@ export const es: Messages = {
   'agent.changes.additions': 'Líneas añadidas',
   'agent.changes.deletions': 'Líneas eliminadas',
   'agent.changes.binary': 'Binario',
+  'agent.changes.diff': 'Diferencias del turno',
+  'agent.changes.diffFile': 'Archivo que comparar',
+  'agent.changes.currentDiff': 'Solo diferencias actuales',
+  'agent.changes.selectAll': 'Seleccionar todos los archivos para deshacer',
+  'agent.changes.undoSelected': 'Deshacer selección ({count})',
+  'agent.changes.undoneSelected': 'Se deshicieron los cambios en {count} archivo | Se deshicieron los cambios en {count} archivos',
+  'agent.changes.unsaved': 'Guarda o desmarca {path} antes de deshacer los cambios.',
+  'agent.changes.tooLarge': 'La diferencia supera el límite de vista previa. Auméntalo en Ajustes.',
+  'agent.changes.reviewTip': 'Envía al agente los cambios pendientes de este turno para una revisión de solo lectura.',
   'agent.changes.revert': 'Deshacer turno',
   'agent.changes.reverted': 'Deshecho',
   'agent.changes.showMore': 'Mostrar {count} más | Mostrar {count} más',

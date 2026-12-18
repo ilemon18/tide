@@ -109,11 +109,11 @@ edits.
   menu expose it. Reset All keeps its confirmed hard reset.
 - `resetAll` confirms and runs `git reset --hard HEAD`: tracked changes are discarded, untracked files stay.
   Reset without HEAD reports `git.noCommitToReset`.
-- `turn_snapshot` copies the Git index and builds a worktree baseline with a temporary index, leaving the real
-  index and worktree untouched. `turn_changes` diffs the two worktree trees. Revert preflights targets,
-  deletes created files first, writes baseline blobs atomically with exec bits, prunes emptied directories and
-  restores index entries. Pruned baselines fail with `git.turnSnapshotMissing`; undo restores listed rows only
-  and never rewrites commits. Card contract: [agent.md](./agent.md).
+- `turn_snapshot` uses a disposable index. `turn_changes` and bounded `git_turn_diff` compare the two worktree
+  trees within the root. Undo pauses edits and saves, drains queued index writes and rejects dirty targets.
+  Validate full tree IDs and literal paths. Before any write, compare every selected path (both rename sides)
+  to its final blob, mode and index entry. Reject conflicts as a group. Restore only selected files and index
+  deltas, never commits. Pruned trees fail with `git.turnSnapshotMissing`. See [agent.md](./agent.md).
 
 ## Diff, conflict and process rules
 
@@ -140,7 +140,7 @@ edits.
   scrollbars never resize. Plain preview and blame rows span the full horizontal content width, so pinned
   line numbers never release partway through a pan. Open-file starts at the code at the split or unified
   viewport top, falling back to the first changed line without a settled view.
-- An explicit open from Git lists, Agent changes or reload bumps `diffReveal`: the view anchors to the third
+- An explicit open from Git lists, legacy Agent cards or reload bumps `diffReveal`: the view anchors to the third
   real code row above the first change (computed from the row model; fold and skipped-run rows do not count),
   including an already loaded tab and the unified preview; plain activation keeps position. Real input cancels
   an unfinished reveal; refreshes keep their ratio, and a pending reveal drops it.

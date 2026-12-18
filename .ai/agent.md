@@ -5,6 +5,7 @@ scope:
   - src/store/agent.ts
   - src/store/agent.test.ts
   - src/lib/agentBridge.ts
+  - src/lib/agentTurnChanges*.ts
   - src/lib/agentEvents*.ts
   - src/lib/agentUsage*.ts
   - src/lib/agentCompact*.ts
@@ -140,13 +141,16 @@ the catalog; failed probes keep the saved model. Input: [agent-composer.md](./ag
 
 ## Turn changes and undo
 
-- Write-capable turns snapshot before spawn and after reaping; `turnChanges` precedes `done`. Completion
-  requests one coalesced repository reconciliation.
-- The card lists per-file status and numstat counts, opens the unstaged diff and offers undo only on the latest
-  message; truncation disables undo. Confirmation compares stored turn HEAD with current status. Undo restores
-  listed rows only and never rewrites commits; a pruned baseline fails with `git.turnSnapshotMissing`. The latest
-  non-reverted card also offers Review, which starts a read-only `/review` follow-up listing the turn's changed
-  paths while preserving any composer draft.
+- Write-capable turns snapshot before spawn and after reaping. `turnChanges` precedes `done`, which requests
+  coalesced repository reconciliation. The card shows net changes, including concurrent edits during the turn.
+- Keep both worktree and index tree IDs with the summary. Preview one bounded, read-only turn diff on demand.
+  Missing worktree snapshots leave only the labeled current-diff fallback. See [git.md](./git.md).
+- Only the latest loaded turn can offer undo or review. `latestChangeMessage` skips trailing read-only review
+  pairs without changes. Recheck ownership after confirmation and async work. Block undo for truncated lists
+  or missing snapshots. Confirm selected files and staging effects, warn on changed HEAD and keep commits.
+  Track completed rows by new path in `revertedPaths`. Set `revertedAt` only after all rows are restored.
+- Review preserves the composer draft and sends remaining paths plus a bounded snapshot patch to a read-only
+  `/review`. Oversized diffs use tree IDs, legacy cards use paths. Keep patch bodies out of Tide history.
 
 ## Snapshot transport
 

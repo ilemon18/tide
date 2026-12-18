@@ -683,7 +683,7 @@ export type AgentTurnChangeFile = {
 /** Net file changes of one finished turn plus the baseline an undo restores. */
 export type AgentTurnChanges = {
   /** Unreferenced Git trees: undo works until `git gc` prunes them */
-  snapshot: { worktree: string; index?: string }
+  snapshot: { worktree: string; index?: string; afterWorktree?: string; afterIndex?: string }
   head?: string
   /** The turn produced a commit; undo restores files but leaves the commit */
   headChanged?: boolean
@@ -692,7 +692,9 @@ export type AgentTurnChanges = {
   deletions: number
   /** More files changed than `files` lists */
   truncated: boolean
-  /** Undo already ran for this turn */
+  /** New-side paths already undone, including both sides of each rename as one row. */
+  revertedPaths?: string[]
+  /** All files undone. */
   revertedAt?: number
   /** The baseline snapshot is gone (e.g. pruned by `git gc`); undo is unavailable */
   stale?: boolean
@@ -914,6 +916,8 @@ export const api = {
   gitSkip: (root: string) => invoke<string>('git_skip', { root }),
   gitConflictReset: (root: string, rel: string) =>
     invoke<void>('git_conflict_reset', { root, rel }),
+  gitTurnDiff: (root: string, snapshot: AgentTurnChanges['snapshot'], files: AgentTurnChangeFile[]) =>
+    invoke<{ patch: string; binary: boolean; truncated: boolean }>('git_turn_diff', { root, snapshot, files }),
   /** Restore one agent turn's files (and their index entries) to the recorded baseline */
   gitTurnRevert: (root: string, snapshot: AgentTurnChanges['snapshot'], files: AgentTurnChangeFile[]) =>
     invoke<GitTurnRevertResult>('git_turn_revert', { root, snapshot, files }),

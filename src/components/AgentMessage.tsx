@@ -912,7 +912,7 @@ export const AssistantMessage = memo(function AssistantMessage({
   message: Message
   running: boolean
   pendingQuestionId: string | null
-  /** Last reply of the chat; only it may undo its turn */
+  /** The current change card stays actionable across read-only reviews */
   latest?: boolean
 }) {
   const t = useT()

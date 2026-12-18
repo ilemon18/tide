@@ -47,6 +47,8 @@ vi.mock('../lib/ipc', () => ({
   errorText: (error: unknown) => String(error),
 }))
 vi.mock('./workspace', () => ({ useWorkspace: { getState: () => workspace, subscribe: vi.fn(() => () => {}) } }))
+vi.mock('../editor/stateCache', () => ({ setGitEditLocked: vi.fn(), gitEditCompartment: { reconfigure: vi.fn() }, gitEditLock: vi.fn() }))
+vi.mock('../editor/viewRef', () => ({ getEditorView: () => null }))
 vi.mock('./tabs', () => ({
   useTabs: { getState: () => tabs },
   suspendFileSaves: tabs.suspend,
@@ -281,7 +283,7 @@ it('makes commit wait for queued index work', async () => {
 
 it('reverts a turn by suspending saves, reloading restored files and dropping created ones', async () => {
   const changes = {
-    snapshot: { worktree: 'tree-start', index: 'tree-index' },
+    snapshot: { worktree: 'tree-start', index: 'tree-index', afterWorktree: 'end', afterIndex: 'index-end' },
     files: [
       { path: 'a.ts', status: 'M' as const, additions: 2, deletions: 1, binary: false },
       { path: 'new.ts', status: 'A' as const, additions: 3, deletions: 0, binary: false },
@@ -304,7 +306,7 @@ it('reverts a turn by suspending saves, reloading restored files and dropping cr
 
 it('suspends saves of both sides of a rename', async () => {
   const changes = {
-    snapshot: { worktree: 'tree-start' },
+    snapshot: { worktree: 'tree-start', index: 'tree-index', afterWorktree: 'end', afterIndex: 'index-end' },
     files: [{ path: 'new.ts', oldPath: 'old.ts', status: 'R' as const, additions: 1, deletions: 1, binary: false }],
     additions: 1,
     deletions: 1,
@@ -317,7 +319,7 @@ it('suspends saves of both sides of a rename', async () => {
 
 it('keeps the files and shows a copyable dialog when the backend reports a partial revert', async () => {
   const changes = {
-    snapshot: { worktree: 'tree-start' },
+    snapshot: { worktree: 'tree-start', index: 'tree-index', afterWorktree: 'end', afterIndex: 'index-end' },
     files: [{ path: 'a.ts', status: 'M' as const, additions: 1, deletions: 0, binary: false }],
     additions: 1,
     deletions: 0,
@@ -333,7 +335,7 @@ it('keeps the files and shows a copyable dialog when the backend reports a parti
 
 it('reports a pruned baseline as stale without a generic error toast', async () => {
   const changes = {
-    snapshot: { worktree: 'tree-start' },
+    snapshot: { worktree: 'tree-start', index: 'tree-index', afterWorktree: 'end', afterIndex: 'index-end' },
     files: [{ path: 'a.ts', status: 'M' as const, additions: 1, deletions: 0, binary: false }],
     additions: 1,
     deletions: 0,
@@ -648,4 +650,31 @@ it('advances repository and graph revisions only for the state each one tracks',
   expect(useGit.getState().historyRevisions['/repo']).toBeUndefined()
   useGit.getState().reset()
   expect(useGit.getState().revisions).toEqual({})
+})
+
+const renameTurn = {
+  snapshot: { worktree: 'base', afterWorktree: 'end', index: 'index', afterIndex: 'index-end' },
+  files: [{ path: 'new.ts', oldPath: 'old.ts', status: 'R' as const, additions: 0, deletions: 0, binary: false }],
+  additions: 0, deletions: 0, truncated: false,
+}
+
+it.each(['old.ts', 'new.ts'])('blocks an unsaved buffer on either rename path after draining saves (%s)', async rel => {
+  const resume = vi.fn()
+  tabs.suspend.mockImplementationOnce(async () => {
+    tabs.tabs = [{ root: '/repo', rel, dirty: true }]
+    return resume
+  })
+  expect(await useGit.getState().revertTurnChanges('/repo', renameTurn)).toBe('error')
+  expect(api.gitTurnRevert).not.toHaveBeenCalled()
+  expect(ui.toast).toHaveBeenCalledWith('agent.changes.unsaved', 'error')
+  expect(resume).toHaveBeenCalled()
+  expect(useGit.getState().busy).toBeNull()
+})
+
+it('rechecks turn ownership after save suspension and requires both snapshots', async () => {
+  const revert = useGit.getState().revertTurnChanges
+  expect(await revert('/repo', renameTurn, () => false)).toBe('error')
+  expect(await revert('/repo', { ...renameTurn, snapshot: { worktree: 'old' } })).toBe('stale')
+  expect(api.gitTurnRevert).not.toHaveBeenCalled()
+  expect(useGit.getState().busy).toBeNull()
 })

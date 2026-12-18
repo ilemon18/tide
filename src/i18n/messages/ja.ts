@@ -594,12 +594,10 @@ export const ja: Messages = {
   'dialog.removeProject.message':
     'このプロジェクトに未保存のファイルがあります。削除すると変更が失われます。',
   'dialog.removeProject.confirm': '削除',
-  'dialog.agentRevert.title': 'このターンを取り消しますか？',
-  'dialog.agentRevert.message':
-    'このターンで変更された {count} 個のファイルを、ターン開始前の内容に戻します。その後に加えた変更も破棄されます。',
-  'dialog.agentRevert.messageWithCommit':
-    'このターンで Git コミットも作成されています。取り消しはファイルの内容だけを戻し、コミットは削除しません。',
-  'dialog.agentRevert.messageHeadChanged': 'このターン後にコミット履歴が変更されました。取り消してもファイルだけを復元し、コミットは削除しません。',
+  'dialog.agentRevert.title': '選択した変更を取り消しますか？',
+  'dialog.agentRevert.message': '選択した {count} 個のファイルとステージの状態をターン開始前に戻します。このターンで作成された選択中のファイルは削除されます。',
+  'dialog.agentRevert.messageWithCommit': 'このターンで作成された Git コミットは取り消し後も残ります。',
+  'dialog.agentRevert.messageHeadChanged': 'このターンの後にコミット履歴が変わりました。取り消し後もすべてのコミットが残ります。',
   'dialog.agentRevert.confirm': '取り消す',
   'dialog.diskChanged.title': 'ファイルがディスク上で変更されました',
   'dialog.diskChanged.message': '「{name}」は編集中にディスク上で変更されました。保存するとディスク上の内容を上書きします。',
@@ -1078,8 +1076,8 @@ export const ja: Messages = {
   'error.search.invalidInclude': '含めるパターンが不正です: {pattern}（{error}）',
   'error.search.invalidExclude': '除外パターンが不正です: {pattern}（{error}）',
   'error.search.invalidFilter': 'ファイルフィルターが不正です: {error}',
-  'error.git.turnSnapshotMissing':
-    'このターンの基準スナップショットは利用できません（Git に削除された可能性があります）。取り消せません。',
+  'error.git.turnSnapshotMissing': 'このターンのスナップショットは利用できません。',
+  'error.git.turnFileChanged': 'ターン終了後に {path} の内容またはステージの状態が変わりました。選択を解除すると、ほかのファイルの変更を取り消せます。',
   'error.git.turnRevertBlocked':
     '{path} を元に戻せません: このパスはディレクトリまたは特殊ファイルが占有しています。',
   'error.git.spawnFailed': 'git を実行できません: {error}（Git がインストールされているか確認してください）',
@@ -1179,6 +1177,15 @@ export const ja: Messages = {
   'agent.changes.additions': '追加行数',
   'agent.changes.deletions': '削除行数',
   'agent.changes.binary': 'バイナリ',
+  'agent.changes.diff': 'このターンの差分',
+  'agent.changes.diffFile': '比較するファイル',
+  'agent.changes.currentDiff': '現在の差分のみ',
+  'agent.changes.selectAll': '取り消せるファイルをすべて選択',
+  'agent.changes.undoSelected': '選択した変更を取り消す（{count}）',
+  'agent.changes.undoneSelected': '{count} 個のファイルの変更を取り消しました',
+  'agent.changes.unsaved': '{path} に未保存の変更があります。保存するか、選択を解除してください。',
+  'agent.changes.tooLarge': '差分がプレビューの上限を超えています。設定で上限を引き上げてください。',
+  'agent.changes.reviewTip': 'このターンでまだ取り消していない変更をエージェントに送り、読み取り専用でレビューします。',
   'agent.changes.revert': 'このターンを取り消す',
   'agent.changes.reverted': '取り消し済み',
   'agent.changes.showMore': '残り {count} 件を表示',

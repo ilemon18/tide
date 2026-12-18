@@ -66,7 +66,7 @@ it('shows a turn change summary before the completion line and only undoes the l
     id: 'reply', role: 'assistant', at: 1, completion: 'completed',
     items: [{ id: 'text', type: 'text', text: 'Done' }],
     changes: {
-      snapshot: { worktree: 'tree-start' },
+      snapshot: { worktree: 'tree-start', afterWorktree: 'tree-end', index: 'index', afterIndex: 'index' },
       files: [{ path: 'src/a.ts', status: 'M', additions: 1, deletions: 2, binary: false }],
       additions: 1, deletions: 2, truncated: false,
     },

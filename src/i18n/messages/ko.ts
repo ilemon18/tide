@@ -595,12 +595,10 @@ export const ko: Messages = {
   'dialog.removeProject.message':
     '이 프로젝트에 저장하지 않은 파일이 있습니다. 제거하면 해당 변경 사항이 사라집니다.',
   'dialog.removeProject.confirm': '제거',
-  'dialog.agentRevert.title': '이번 턴을 되돌릴까요?',
-  'dialog.agentRevert.message':
-    '이번 턴에서 변경된 파일 {count}개를 턴 시작 전 내용으로 되돌립니다. 이후에 이 파일에 가한 수정도 함께 사라집니다.',
-  'dialog.agentRevert.messageWithCommit':
-    '이번 턴에서 Git 커밋도 만들어졌습니다. 되돌리기는 파일 내용만 복원하며 커밋은 삭제하지 않습니다.',
-  'dialog.agentRevert.messageHeadChanged': '이 턴 이후 커밋 기록이 변경되었습니다. 되돌리면 파일만 복원하며 커밋은 삭제하지 않습니다.',
+  'dialog.agentRevert.title': '선택한 변경 사항을 취소할까요?',
+  'dialog.agentRevert.message': '선택한 파일 {count}개와 스테이징 상태를 이번 턴 시작 전으로 되돌립니다. 이번 턴에 생성한 파일 중 선택한 파일은 삭제됩니다.',
+  'dialog.agentRevert.messageWithCommit': '이번 턴에서 만든 Git 커밋은 되돌린 후에도 유지됩니다.',
+  'dialog.agentRevert.messageHeadChanged': '이번 턴 이후 커밋 기록이 변경되었습니다. 되돌린 후에도 모든 커밋은 유지됩니다.',
   'dialog.agentRevert.confirm': '되돌리기',
   'dialog.diskChanged.title': '디스크의 파일이 변경됨',
   'dialog.diskChanged.message': '편집 중에 “{name}” 파일이 디스크에서 변경되었습니다. 저장하면 디스크 버전을 덮어씁니다.',
@@ -1079,8 +1077,8 @@ export const ko: Messages = {
   'error.search.invalidInclude': '포함 패턴이 올바르지 않습니다: {pattern} ({error})',
   'error.search.invalidExclude': '제외 패턴이 올바르지 않습니다: {pattern} ({error})',
   'error.search.invalidFilter': '파일 필터가 올바르지 않습니다: {error}',
-  'error.git.turnSnapshotMissing':
-    '이번 턴의 기준 스냅샷을 사용할 수 없습니다(Git이 정리했을 수 있음). 되돌릴 수 없습니다.',
+  'error.git.turnSnapshotMissing': '이번 턴의 스냅샷을 사용할 수 없습니다.',
+  'error.git.turnFileChanged': '이번 턴 이후 {path}의 내용이나 스테이징 상태가 변경되었습니다. 이 파일의 선택을 해제하면 나머지 파일을 되돌릴 수 있습니다.',
   'error.git.turnRevertBlocked':
     '{path}을(를) 복원할 수 없습니다: 디렉터리 또는 특수 파일이 이 경로를 차지하고 있습니다.',
   'error.git.spawnFailed': 'git을 실행할 수 없습니다: {error} (Git 설치 여부를 확인하세요)',
@@ -1179,6 +1177,15 @@ export const ko: Messages = {
   'agent.changes.additions': '추가된 줄',
   'agent.changes.deletions': '삭제된 줄',
   'agent.changes.binary': '바이너리',
+  'agent.changes.diff': '이번 턴의 차이',
+  'agent.changes.diffFile': '비교할 파일',
+  'agent.changes.currentDiff': '현재 차이만 보기',
+  'agent.changes.selectAll': '되돌릴 수 있는 모든 파일 선택',
+  'agent.changes.undoSelected': '선택 항목 되돌리기({count})',
+  'agent.changes.undoneSelected': '파일 {count}개의 변경 사항을 되돌렸습니다',
+  'agent.changes.unsaved': '{path}에 저장하지 않은 변경 사항이 있습니다. 먼저 저장하거나 선택을 해제하세요.',
+  'agent.changes.tooLarge': '차이가 미리보기 한도를 초과했습니다. 설정에서 한도를 늘리세요.',
+  'agent.changes.reviewTip': '이번 턴에서 되돌리지 않은 변경 사항을 에이전트에 보내 읽기 전용으로 검토합니다.',
   'agent.changes.revert': '이번 턴 되돌리기',
   'agent.changes.reverted': '되돌림',
   'agent.changes.showMore': '나머지 {count}개 표시',

@@ -622,12 +622,10 @@ export const en = {
   'dialog.removeProject.message':
     'This project still has unsaved files. Removing it will discard those changes.',
   'dialog.removeProject.confirm': 'Remove',
-  'dialog.agentRevert.title': 'Undo this turn?',
-  'dialog.agentRevert.message':
-    'Restores the {count} file this turn changed to its content before the turn. Later edits to those files are discarded. | Restores the {count} files this turn changed to their content before the turn. Later edits to those files are discarded.',
-  'dialog.agentRevert.messageWithCommit':
-    'This turn also created a commit. Undo restores the files but does not delete the commit.',
-  'dialog.agentRevert.messageHeadChanged': 'Commit history changed after this turn. Undo restores the files but does not remove commits.',
+  'dialog.agentRevert.title': 'Undo the selected changes?',
+  'dialog.agentRevert.message': 'Restore {count} selected file and its staging state to the start of this turn. If the turn created the file, it will be deleted. | Restore {count} selected files and their staging state to the start of this turn. Selected files created during the turn will be deleted.',
+  'dialog.agentRevert.messageWithCommit': 'Undo keeps the commit created during this turn.',
+  'dialog.agentRevert.messageHeadChanged': 'Commit history changed after this turn. Undo keeps all commits.',
   'dialog.agentRevert.confirm': 'Undo',
   'dialog.diskChanged.title': 'File changed on disk',
   'dialog.diskChanged.message': '“{name}” changed on disk while you have unsaved edits. Saving will overwrite the disk version.',
@@ -1125,8 +1123,8 @@ export const en = {
   'error.search.invalidInclude': 'Invalid include pattern: {pattern} ({error})',
   'error.search.invalidExclude': 'Invalid exclude pattern: {pattern} ({error})',
   'error.search.invalidFilter': 'Invalid file filter: {error}',
-  'error.git.turnSnapshotMissing':
-    'The baseline for this turn is no longer available (Git may have pruned it). Undo is unavailable.',
+  'error.git.turnSnapshotMissing': 'The snapshots for this turn are unavailable.',
+  'error.git.turnFileChanged': 'The file or staging state of {path} changed after this turn. Deselect it to undo the other files.',
   'error.git.turnRevertBlocked':
     'Cannot restore {path}: a directory or special file occupies this path.',
   'error.git.spawnFailed': 'Cannot run git: {error} (check that Git is installed)',
@@ -1230,6 +1228,15 @@ export const en = {
   'agent.changes.additions': 'Lines added',
   'agent.changes.deletions': 'Lines deleted',
   'agent.changes.binary': 'Binary',
+  'agent.changes.diff': 'Turn diff',
+  'agent.changes.diffFile': 'File to compare',
+  'agent.changes.currentDiff': 'Current diff only',
+  'agent.changes.selectAll': 'Select all files for undo',
+  'agent.changes.undoSelected': 'Undo selected ({count})',
+  'agent.changes.undoneSelected': 'Undid changes to {count} file | Undid changes to {count} files',
+  'agent.changes.unsaved': 'Save or deselect {path} before undoing.',
+  'agent.changes.tooLarge': 'This diff exceeds the preview limit. Increase it in Settings.',
+  'agent.changes.reviewTip': 'Send the remaining changes from this turn to the agent for read-only review.',
   'agent.changes.revert': 'Undo turn',
   'agent.changes.reverted': 'Undone',
   'agent.changes.showMore': 'Show {count} more file | Show {count} more files',

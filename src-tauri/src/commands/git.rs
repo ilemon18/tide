@@ -1098,14 +1098,27 @@ pub struct TurnSnapshot {
     /// Tree holding the index content at the start of the turn; absent for a conflicted index
     #[serde(skip_serializing_if = "Option::is_none")]
     pub index: Option<String>,
+    /// Older transcripts have no end trees. Never substitute the current worktree for them.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub after_worktree: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub after_index: Option<String>,
 }
 
-/// Baseline plus the repo-relative prefix the diff must stay inside.
+impl TurnSnapshot {
+    fn through(&self, end: &Self) -> Self {
+        Self {
+            after_worktree: Some(end.worktree.clone()),
+            after_index: end.index.clone(),
+            ..self.clone()
+        }
+    }
+}
+
+/// Git trees plus the HEAD used for the commit warning.
 pub(crate) struct TurnBaseline {
     pub snapshot: TurnSnapshot,
     pub head: Option<String>,
-    /// `src/` when the workspace is a subdirectory of the repo, empty at the top level
-    prefix: String,
 }
 
 /// One changed file of a finished turn.
@@ -1198,7 +1211,6 @@ fn workspace_prefix(paths: &RepoPaths, root: &Path) -> String {
 pub(crate) fn turn_snapshot(root: &Path) -> Option<TurnBaseline> {
     let root_str = root.to_string_lossy().to_string();
     let paths = repo_paths(&root_str).ok()??;
-    let prefix = workspace_prefix(&paths, root);
     let dir = temp_turn_dir()?;
     let index = dir.0.join("index");
     // A repository without an index yet behaves the same with an empty temp index
@@ -1206,8 +1218,7 @@ pub(crate) fn turn_snapshot(root: &Path) -> Option<TurnBaseline> {
     if real_index.is_file() {
         std::fs::copy(&real_index, &index).ok()?;
     }
-    // Read the index tree first: a conflicted index has none, which only means undo leaves the
-    // staging area alone.
+    // A conflicted index has no tree. Keep the diff but disable undo for this turn.
     let index_tree = run_with_index(&root_str, &index, &["write-tree"])
         .ok()
         .and_then(|(ok, out, _)| ok.then(|| String::from_utf8_lossy(&out).trim().to_string()))
@@ -1238,15 +1249,15 @@ pub(crate) fn turn_snapshot(root: &Path) -> Option<TurnBaseline> {
         snapshot: TurnSnapshot {
             worktree,
             index: index_tree,
+            ..TurnSnapshot::default()
         },
         head,
-        prefix,
     })
 }
 
 fn empty_turn_changes(start: &TurnBaseline, end: &TurnBaseline) -> TurnChanges {
     TurnChanges {
-        snapshot: start.snapshot.clone(),
+        snapshot: start.snapshot.through(&end.snapshot),
         head: start.head.clone(),
         head_changed: start.head != end.head,
         files: Vec::new(),
@@ -1281,8 +1292,12 @@ pub(crate) fn turn_changes(
             "-M",
             "--no-color",
             "--no-ext-diff",
+            "--no-textconv",
+            "--relative",
             from,
             to,
+            "--",
+            ".",
         ],
     )
     .ok()?;
@@ -1329,8 +1344,12 @@ pub(crate) fn turn_changes(
             "-M",
             "--no-color",
             "--no-ext-diff",
+            "--no-textconv",
+            "--relative",
             from,
             to,
+            "--",
+            ".",
         ],
     )
     .ok()?;
@@ -1343,7 +1362,7 @@ pub(crate) fn turn_changes(
             if record.is_empty() {
                 continue;
             }
-            let mut parts = record.split('\t');
+            let mut parts = record.splitn(3, '\t');
             let add = parts.next().unwrap_or("");
             let del = parts.next().unwrap_or("");
             let path = parts.next().unwrap_or("").to_string();
@@ -1369,14 +1388,8 @@ pub(crate) fn turn_changes(
     let mut additions = 0i64;
     let mut deletions = 0i64;
     let mut changed = 0usize;
-    for (repo_path, repo_old, status) in order {
-        let Some(rel) = to_workspace_rel(&repo_path, &start.prefix) else {
-            continue;
-        };
-        let old_path = repo_old
-            .as_deref()
-            .and_then(|old| to_workspace_rel(old, &start.prefix));
-        let (add, del, binary) = counts.get(&repo_path).copied().unwrap_or((0, 0, false));
+    for (rel, old_path, status) in order {
+        let (add, del, binary) = counts.get(&rel).copied().unwrap_or((0, 0, false));
         changed += 1;
         additions += add;
         deletions += del;
@@ -1392,7 +1405,7 @@ pub(crate) fn turn_changes(
         }
     }
     Some(TurnChanges {
-        snapshot: start.snapshot.clone(),
+        snapshot: start.snapshot.through(&end.snapshot),
         head: start.head.clone(),
         head_changed: start.head != end.head,
         files,
@@ -1411,7 +1424,7 @@ fn invalid_turn_path(rel: &str) -> bool {
         || Path::new(rel).is_absolute()
         || rel
             .split(|c| c == '/' || c == '\\')
-            .any(|segment| segment == ".git")
+            .any(|segment| segment.is_empty() || matches!(segment, "." | "..") || segment.eq_ignore_ascii_case(".git"))
 }
 
 /// Delete files the turn created, then drop the directories it left empty (never above the root).
@@ -1428,96 +1441,303 @@ fn prune_turn_dirs(root: &Path, file: &Path) {
     }
 }
 
-/// Read blobs in one `git cat-file --batch` process: `None` for anything Git could not find.
-fn read_blobs(root: &str, shas: &[String]) -> AppResult<Vec<Option<Vec<u8>>>> {
+/// Read one object per request so a full stdout pipe never stalls a long list of requests.
+/// Resolve all content before touching the worktree, including the source side of renames.
+fn read_blobs(root: &str, shas: &[&str]) -> AppResult<Vec<Vec<u8>>> {
+    use std::io::{BufRead, BufReader};
+
     if shas.is_empty() {
         return Ok(Vec::new());
     }
-    let mut cmd = git_cmd(root);
-    cmd.arg("cat-file")
-        .arg("--batch")
+    let mut child = git_cmd(root)
+        .args(["cat-file", "--batch"])
         .stdin(Stdio::piped())
-        .stdout(Stdio::piped());
-    let mut child = cmd.spawn().map_err(spawn_error)?;
-    {
-        let mut stdin = child
-            .stdin
-            .take()
-            .ok_or_else(|| AppError::new("git cat-file stdin"))?;
-        for sha in shas {
-            let _ = stdin.write_all(sha.as_bytes());
-            let _ = stdin.write_all(b"\n");
+        .stdout(Stdio::piped())
+        .spawn()
+        .map_err(spawn_error)?;
+    let missing = || AppError::c("git.turnSnapshotMissing");
+    let mut read = || -> AppResult<Vec<Vec<u8>>> {
+        let mut stdin = child.stdin.take().ok_or_else(missing)?;
+        let mut stdout = BufReader::new(child.stdout.take().ok_or_else(missing)?);
+        let mut blobs = Vec::with_capacity(shas.len());
+        for &sha in shas {
+            writeln!(stdin, "{sha}")?;
+            let mut header = String::new();
+            stdout.read_line(&mut header)?;
+            let mut parts = header.split_whitespace();
+            if parts.next() != Some(sha) || parts.next() != Some("blob") {
+                return Err(missing());
+            }
+            let size = parts.next().and_then(|s| s.parse::<usize>().ok()).ok_or_else(missing)?;
+            let mut content = vec![0; size];
+            stdout.read_exact(&mut content)?;
+            let mut newline = [0];
+            stdout.read_exact(&mut newline)?;
+            if newline != [b'\n'] {
+                return Err(missing());
+            }
+            blobs.push(content);
         }
+        Ok(blobs)
+    };
+    let result = read();
+    if !child.wait().map_err(spawn_error)?.success() {
+        return Err(missing());
     }
-    let out = child.wait_with_output().map_err(spawn_error)?;
-    if !out.status.success() {
-        return Err(AppError::new(
-            String::from_utf8_lossy(&out.stderr).trim().to_string(),
-        ));
-    }
-    let data = out.stdout;
-    let mut cursor = 0usize;
-    let mut blobs = Vec::with_capacity(shas.len());
-    for _ in shas {
-        let Some(newline) = data[cursor..].iter().position(|byte| *byte == b'\n') else {
-            break;
-        };
-        let header = String::from_utf8_lossy(&data[cursor..cursor + newline]).to_string();
-        cursor += newline + 1;
-        let mut parts = header.split(' ');
-        let _name = parts.next();
-        let kind = parts.next().unwrap_or("");
-        if kind != "blob" {
-            blobs.push(None);
-            continue;
-        }
-        let size: usize = parts
-            .next()
-            .and_then(|value| value.parse().ok())
-            .unwrap_or(0);
-        if cursor + size > data.len() {
-            blobs.push(None);
-            break;
-        }
-        blobs.push(Some(data[cursor..cursor + size].to_vec()));
-        cursor += size + 1; // the newline Git writes after the content
-    }
-    while blobs.len() < shas.len() {
-        blobs.push(None);
-    }
-    Ok(blobs)
+    result
 }
 
-fn turn_revert_sets(files: &[TurnRevertTarget]) -> (Vec<String>, Vec<String>) {
-    let mut restore: Vec<String> = Vec::new();
-    let mut delete: Vec<String> = Vec::new();
-    let mut seen_restore = std::collections::HashSet::new();
-    let mut seen_delete = std::collections::HashSet::new();
+/// Transcript fields are untrusted. Only full tree object IDs can become revision arguments.
+fn turn_tree<'a>(root: &str, oid: Option<&'a str>) -> AppResult<&'a str> {
+    let missing = || AppError::c("git.turnSnapshotMissing");
+    let oid = oid
+        .filter(|v| matches!(v.len(), 40 | 64) && v.bytes().all(|b| b.is_ascii_hexdigit()))
+        .ok_or_else(missing)?;
+    let (ok, kind, _) = run_bytes_with_timeout(root, &["cat-file", "-t", oid])?;
+    if !ok || String::from_utf8_lossy(&kind).trim() != "tree" {
+        return Err(missing());
+    }
+    Ok(oid)
+}
+
+fn turn_paths<'a>(root: &Path, files: &'a [TurnRevertTarget]) -> AppResult<Vec<&'a str>> {
+    if files.is_empty() || files.len() > MAX_TURN_FILES {
+        return Err(AppError::c("path.invalidEmpty"));
+    }
+    let mut result = Vec::new();
     for file in files {
-        match file.status.as_str() {
-            "A" | "C" => {
-                if seen_delete.insert(file.path.clone()) {
-                    delete.push(file.path.clone());
-                }
+        if (file.status == "R") != file.old_path.is_some() {
+            return Err(AppError::p("path.invalid", [("path", file.path.clone())]));
+        }
+        for rel in file.old_path.iter().chain(std::iter::once(&file.path)) {
+            if invalid_turn_path(rel) || (cfg!(windows) && rel.contains('\\')) || result.contains(&rel.as_str()) {
+                return Err(AppError::p("path.invalid", [("path", rel.clone())]));
             }
-            "R" => {
-                if let Some(old) = file.old_path.as_ref().filter(|old| !old.is_empty()) {
-                    if seen_restore.insert(old.clone()) {
-                        restore.push(old.clone());
-                    }
-                }
-                if seen_delete.insert(file.path.clone()) {
-                    delete.push(file.path.clone());
-                }
+            crate::state::resolve_in_root(root, rel)?;
+            result.push(rel.as_str());
+        }
+    }
+    Ok(result)
+}
+
+fn turn_diff(
+    root: &Path,
+    snapshot: &TurnSnapshot,
+    files: &[TurnRevertTarget],
+    limits: &PreviewValues,
+) -> AppResult<GitDiffFull> {
+    let paths = turn_paths(root, files)?;
+    let cwd = root.to_string_lossy();
+    let from = turn_tree(&cwd, Some(&snapshot.worktree))?;
+    let to = turn_tree(&cwd, snapshot.after_worktree.as_deref())?;
+    let mut args = vec![
+        "--literal-pathspecs", "diff", "--relative", "--no-color", "--no-ext-diff",
+        "--no-textconv", "-M", from, to, "--",
+    ];
+    args.extend(paths);
+    let (ok, patch) = run_text_limited(&cwd, &args, limits.bytes + 1)?;
+    if !ok {
+        return Err(AppError::new(patch));
+    }
+    let truncated = preview_too_large(&patch, limits);
+    Ok(GitDiffFull {
+        binary: patch.lines().any(|line| line.starts_with("Binary files ")),
+        patch: if truncated { String::new() } else { patch },
+        truncated,
+    })
+}
+
+#[tauri::command(async)]
+pub fn git_turn_diff(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    root: String,
+    snapshot: TurnSnapshot,
+    files: Vec<TurnRevertTarget>,
+) -> AppResult<GitDiffFull> {
+    let root = state.authorize(&root)?;
+    turn_diff(&root, &snapshot, &files, &preview_limits(&app))
+}
+
+fn turn_conflict(rel: &str) -> AppError {
+    AppError::p("git.turnFileChanged", [("path", rel.to_string())])
+}
+
+fn turn_output<'a>(
+    root: &str,
+    mut args: Vec<&'a str>,
+    paths: &[&'a str],
+) -> AppResult<Vec<u8>> {
+    args.push("--");
+    args.extend_from_slice(paths);
+    // At most one raw record per path, including two full SHA-256 IDs and both modes.
+    let limit = paths.iter().map(|path| path.len() + 192).sum::<usize>();
+    let (ok, data, error) = run_bytes_with_deadline(
+        root, &args, READ_TIMEOUT, "git.readTimeout", Some(limit + 1),
+    )?;
+    if data.len() > limit {
+        return Err(turn_conflict(paths[0]));
+    }
+    if !ok {
+        return Err(AppError::new(error));
+    }
+    Ok(data)
+}
+
+struct TurnEntry {
+    before: Option<String>,
+    after: Option<String>,
+    checked: Option<TurnFileStamp>,
+    #[cfg(unix)]
+    executable: bool,
+    #[cfg(unix)]
+    after_executable: bool,
+}
+
+/// Reconstruct both sides from Git, never from a status letter in the chat file. With rename
+/// detection off the original and new names are independent paths and must both pass preflight.
+fn turn_entries(
+    root: &str,
+    from: &str,
+    to: &str,
+    paths: &[&str],
+) -> AppResult<std::collections::HashMap<String, TurnEntry>> {
+    let raw = turn_output(root, vec![
+        "--literal-pathspecs", "diff", "--relative", "--raw", "--no-abbrev", "--no-renames",
+        "--no-ext-diff", "--no-textconv", "-z", from, to,
+    ], paths)?;
+    let mut entries = std::collections::HashMap::new();
+    let mut fields = raw.split(|byte| *byte == 0);
+    while let Some(meta) = fields.next().filter(|s| !s.is_empty()) {
+        let invalid = || AppError::c("git.turnSnapshotMissing");
+        let rel = std::str::from_utf8(fields.next().ok_or_else(invalid)?).map_err(|_| invalid())?;
+        let header = std::str::from_utf8(meta).map_err(|_| invalid())?;
+        let values: Vec<_> = header.trim_start_matches(':').split_whitespace().collect();
+        let [old_mode, new_mode, old, new, _] = values.as_slice() else {
+            return Err(invalid());
+        };
+        let valid_mode = |mode: &str| matches!(mode, "100644" | "100755" | "000000");
+        if !paths.contains(&rel) || !valid_mode(old_mode) || !valid_mode(new_mode) {
+            return Err(AppError::p("git.turnRevertBlocked", [("path", rel.to_string())]));
+        }
+        entries.insert(rel.to_string(), TurnEntry {
+            before: (*old_mode != "000000").then(|| old.to_string()),
+            after: (*new_mode != "000000").then(|| new.to_string()),
+            checked: None,
+            #[cfg(unix)]
+            executable: *old_mode == "100755",
+            #[cfg(unix)]
+            after_executable: *new_mode == "100755",
+        });
+    }
+    for path in paths {
+        if !entries.contains_key(*path) {
+            return Err(turn_conflict(path));
+        }
+    }
+    Ok(entries)
+}
+
+/// Detect replacements while Git is hashing other paths or checking the index.
+#[derive(PartialEq)]
+struct TurnFileStamp {
+    len: u64,
+    modified: std::time::SystemTime,
+    #[cfg(unix)]
+    inode: u64,
+    #[cfg(unix)]
+    mode: u32,
+}
+
+fn turn_file_stamp(root: &Path, abs: &Path, rel: &str) -> AppResult<Option<TurnFileStamp>> {
+    #[cfg(unix)]
+    use std::os::unix::fs::MetadataExt;
+
+    crate::state::assert_inside(root, abs)?;
+    for ancestor in abs.ancestors().skip(1).take_while(|p| *p != root) {
+        if ancestor.is_symlink() {
+            return Err(turn_conflict(rel));
+        }
+    }
+    match std::fs::symlink_metadata(abs) {
+        Ok(meta) if !meta.is_file() => {
+            Err(AppError::p("git.turnRevertBlocked", [("path", rel.to_string())]))
+        }
+        Ok(meta) => Ok(Some(TurnFileStamp {
+            len: meta.len(),
+            modified: meta.modified().map_err(|e| AppError::io(abs, e))?,
+            #[cfg(unix)]
+            inode: meta.ino(),
+            #[cfg(unix)]
+            mode: meta.mode(),
+        })),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(error) => Err(AppError::io(abs, error)),
+    }
+}
+
+/// A case-insensitive volume can still resolve the old spelling. Only accept that alias if the
+/// directory contains exactly the new spelling and the selected rename includes both names.
+fn turn_rename_alias(abs: &Path, rel: &str, files: &[TurnRevertTarget]) -> AppResult<bool> {
+    let Some(file) = files.iter().find(|file| {
+        file.old_path.as_deref() == Some(rel) && file.path.eq_ignore_ascii_case(rel)
+            && Path::new(&file.path).parent() == Path::new(rel).parent()
+    }) else {
+        return Ok(false);
+    };
+    let Some(parent) = abs.parent() else {
+        return Ok(false);
+    };
+    let new_name = Path::new(&file.path).file_name();
+    let mut found = false;
+    for entry in std::fs::read_dir(parent)? {
+        let name = entry?.file_name();
+        if Some(name.as_os_str()) == abs.file_name() {
+            return Ok(false);
+        }
+        found |= Some(name.as_os_str()) == new_name;
+    }
+    Ok(found)
+}
+
+fn check_turn_files(
+    root: &Path,
+    paths: &[&str],
+    files: &[TurnRevertTarget],
+    entries: &mut std::collections::HashMap<String, TurnEntry>,
+) -> AppResult<()> {
+    let mut present = Vec::new();
+    for &rel in paths {
+        let abs = crate::state::resolve_in_root(root, rel)?;
+        let entry = entries.get_mut(rel).ok_or_else(|| turn_conflict(rel))?;
+        let stamp = turn_file_stamp(root, &abs, rel)?;
+        if entry.after.is_none() {
+            if stamp.is_some() && !turn_rename_alias(&abs, rel, files)? {
+                return Err(turn_conflict(rel));
             }
-            _ => {
-                if seen_restore.insert(file.path.clone()) {
-                    restore.push(file.path.clone());
-                }
+            continue;
+        }
+        let stamp = stamp.ok_or_else(|| turn_conflict(rel))?;
+        #[cfg(unix)]
+        if (stamp.mode & 0o100 != 0) != entry.after_executable {
+            return Err(turn_conflict(rel));
+        }
+        entry.checked = Some(stamp);
+        present.push(rel);
+    }
+    // Hash the selected files directly. Git status omits untracked additions and may reuse a
+    // same-size stat cache entry even though the user has since replaced the content.
+    if !present.is_empty() {
+        let data = turn_output(&root.to_string_lossy(), vec!["hash-object"], &present)?;
+        let hashes = String::from_utf8_lossy(&data);
+        let mut lines = hashes.lines();
+        for rel in present {
+            if lines.next() != entries[rel].after.as_deref() {
+                return Err(turn_conflict(rel));
             }
         }
     }
-    (restore, delete)
+    Ok(())
 }
 
 fn revert_turn(
@@ -1525,220 +1745,115 @@ fn revert_turn(
     snapshot: &TurnSnapshot,
     files: &[TurnRevertTarget],
 ) -> AppResult<GitTurnRevertResult> {
-    let root_str = root.to_string_lossy().to_string();
+    let paths = turn_paths(root, files)?;
+    let cwd = root.to_string_lossy();
+    let from = turn_tree(&cwd, Some(&snapshot.worktree))?;
+    let to = turn_tree(&cwd, snapshot.after_worktree.as_deref())?;
+    let before_index = turn_tree(&cwd, snapshot.index.as_deref())?;
+    let after_index = turn_tree(&cwd, snapshot.after_index.as_deref())?;
+    let mut entries = turn_entries(&cwd, from, to, &paths)?;
+    for file in files {
+        let entry = &entries[&file.path];
+        let matches = match (file.status.as_str(), file.old_path.as_ref()) {
+            ("R", Some(old)) => entries[old].after.is_none() && entry.before.is_none(),
+            ("A", None) => entry.before.is_none(),
+            ("D", None) => entry.after.is_none(),
+            ("M", None) => entry.before.is_some() && entry.after.is_some(),
+            _ => false,
+        };
+        if !matches {
+            return Err(turn_conflict(&file.path));
+        }
+    }
+    let (restore, shas): (Vec<_>, Vec<_>) = paths
+        .iter()
+        .filter_map(|&path| entries[path].before.as_deref().map(|sha| (path, sha)))
+        .unzip();
+    let blobs = read_blobs(&cwd, &shas)?;
+    let index_diff = |revisions: &[&str]| {
+        let mut args = vec![
+            "--literal-pathspecs", "diff", "--relative", "--name-only", "--no-renames",
+            "--no-ext-diff", "--no-textconv", "-z",
+        ];
+        args.extend_from_slice(revisions);
+        turn_output(&cwd, args, &paths)
+    };
+    // Only entries actually staged/unstaged by the turn need to be written back. This also
+    // avoids sending untracked files absent from both indexes to git restore.
+    let index_delta = index_diff(&[before_index, after_index])?;
+    let changed = String::from_utf8_lossy(&index_delta);
+    let index_paths: Vec<_> = changed.split_terminator('\0').collect();
+    if let Some(path) = index_paths.iter().copied().find(|path| !paths.contains(path)) {
+        return Err(turn_conflict(path));
+    }
+    let check_index = || -> AppResult<()> {
+        let staged = index_diff(&["--cached", after_index])?;
+        if let Some(path) = staged.split(|b| *b == 0).next().filter(|p| !p.is_empty()) {
+            return Err(turn_conflict(&String::from_utf8_lossy(path)));
+        }
+        Ok(())
+    };
+    check_turn_files(root, &paths, files, &mut entries)?;
+    check_index()?;
+    let checked_path = |rel: &str| {
+        let abs = crate::state::resolve_in_root(root, rel)?;
+        if turn_file_stamp(root, &abs, rel)? != entries[rel].checked {
+            return Err(turn_conflict(rel));
+        }
+        Ok(abs)
+    };
+
     let mut result = GitTurnRevertResult {
         restored: Vec::new(),
         deleted: Vec::new(),
         skipped: Vec::new(),
         error: None,
     };
-    let (restore, delete) = turn_revert_sets(files);
-    if restore.is_empty() && delete.is_empty() {
-        return Ok(result);
-    }
-    for rel in restore.iter().chain(delete.iter()) {
-        if invalid_turn_path(rel) {
-            return Err(AppError::p("path.invalid", [("path", rel.clone())]));
+    // Preserve reconciliation details even if the OS fails partway through a write.
+    let mut apply = || -> AppResult<()> {
+        for &rel in &paths {
+            if entries[rel].before.is_some() {
+                continue;
+            }
+            let abs = checked_path(rel)?;
+            std::fs::remove_file(&abs).map_err(|e| AppError::io(&abs, e))?;
+            prune_turn_dirs(root, &abs);
+            result.deleted.push(rel.to_string());
         }
-    }
-    // Snapshot trees are unreferenced and `git gc` may already have pruned them
-    let (tree_ok, _, _) = run_bytes(
-        &root_str,
-        &["cat-file", "-e", &format!("{}^{{tree}}", snapshot.worktree)],
-    )?;
-    if !tree_ok {
-        return Err(AppError::c("git.turnSnapshotMissing"));
-    }
-    // Preflight every target before touching anything, same rule as bulk discard: a directory or
-    // special file in the way blocks the whole undo instead of half-applying it.
-    for rel in restore.iter().chain(delete.iter()) {
-        let abs = crate::state::resolve_in_root(root, rel)?;
-        crate::state::assert_inside(root, &abs)?;
-        match std::fs::symlink_metadata(&abs) {
-            Ok(meta) if meta.is_dir() || (!meta.is_file() && !meta.file_type().is_symlink()) => {
-                return Err(AppError::p(
-                    "git.turnRevertBlocked",
-                    [("path", rel.clone())],
-                ));
-            }
-            Ok(_) => {}
-            Err(error) if error.kind() != std::io::ErrorKind::NotFound => {
-                return Err(AppError::io(&abs, error));
-            }
-            Err(_) => {}
-        }
-    }
-
-    // Deletions first: a case-only rename is one file on macOS / Windows, so removing the new
-    // name before writing the old one cannot erase the restored content.
-    for rel in &delete {
-        let abs = crate::state::resolve_in_root(root, rel)?;
-        match std::fs::symlink_metadata(&abs) {
-            Ok(_) => {
-                if let Err(error) = std::fs::remove_file(&abs) {
-                    result.error = Some(AppError::io(&abs, error));
-                    return Ok(result);
-                }
-                prune_turn_dirs(root, &abs);
-                result.deleted.push(rel.clone());
-            }
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
-            Err(error) => {
-                result.error = Some(AppError::io(&abs, error));
-                return Ok(result);
-            }
-        }
-    }
-
-    if !restore.is_empty() {
-        let mut args: Vec<&str> = vec!["ls-tree", "-z", snapshot.worktree.as_str(), "--"];
-        args.extend(restore.iter().map(|path| path.as_str()));
-        let (ok, stdout, stderr) = run_bytes(&root_str, &args)?;
-        if !ok {
-            result.error = Some(AppError::new(stderr.trim().to_string()));
-            return Ok(result);
-        }
-        let prefix = repo_paths(&root_str)
-            .ok()
-            .flatten()
-            .map(|paths| workspace_prefix(&paths, root))
-            .unwrap_or_default();
-        // mode, type and blob per workspace-relative path
-        let mut entries: std::collections::HashMap<String, (String, String)> =
-            std::collections::HashMap::new();
-        let text = String::from_utf8_lossy(&stdout).to_string();
-        let mut fields = text.split('\0');
-        while let Some(record) = fields.next() {
-            if record.is_empty() {
-                continue;
-            }
-            let Some((meta, path)) = record.split_once('\t') else {
-                continue;
-            };
-            let mut parts = meta.split(' ');
-            let mode = parts.next().unwrap_or("").to_string();
-            let kind = parts.next().unwrap_or("").to_string();
-            let sha = parts.next().unwrap_or("").to_string();
-            let Some(rel) = to_workspace_rel(path, &prefix) else {
-                continue;
-            };
-            if sha.is_empty() {
-                continue;
-            }
-            entries.insert(rel, (mode, format!("{kind}:{sha}")));
-        }
-
-        // Symlinks / submodules cannot be written as plain files: report them instead of guessing
-        let mut wanted: Vec<(String, String, String)> = Vec::new();
-        for rel in &restore {
-            let Some((mode, spec)) = entries.get(rel) else {
-                continue;
-            };
-            let (kind, sha) = spec.split_once(':').unwrap_or(("blob", ""));
-            if kind != "blob" || !mode.starts_with("100") {
-                result.skipped.push(rel.clone());
-                continue;
-            }
-            wanted.push((rel.clone(), mode.clone(), sha.to_string()));
-        }
-        let shas: Vec<String> = wanted.iter().map(|(_, _, sha)| sha.clone()).collect();
-        let blobs = read_blobs(&root_str, &shas)?;
-        for ((rel, mode, _), data) in wanted.iter().zip(blobs.iter()) {
-            let Some(data) = data else {
-                result.skipped.push(rel.clone());
-                continue;
-            };
-            let abs = crate::state::resolve_in_root(root, rel)?;
-            crate::state::assert_inside(root, &abs)?;
+        for (rel, data) in restore.iter().zip(blobs.iter()) {
+            let abs = checked_path(rel)?;
             if let Some(parent) = abs.parent() {
-                if let Err(error) = std::fs::create_dir_all(parent) {
-                    result.error = Some(AppError::io(&abs, error));
-                    return Ok(result);
-                }
+                std::fs::create_dir_all(parent).map_err(|e| AppError::io(&abs, e))?;
             }
-            if let Err(error) = paths::write_atomic(&abs, data) {
-                result.error = Some(AppError::io(&abs, error));
-                return Ok(result);
-            }
+            paths::write_atomic(&abs, data).map_err(|e| AppError::io(&abs, e))?;
+            result.restored.push(rel.to_string());
             #[cfg(unix)]
             {
-                if mode == "100755" {
-                    use std::os::unix::fs::PermissionsExt;
-                    let _ = std::fs::set_permissions(&abs, std::fs::Permissions::from_mode(0o755));
-                }
-            }
-            #[cfg(not(unix))]
-            {
-                let _ = mode;
-            }
-            result.restored.push(rel.clone());
-        }
-    }
-
-    // Staging area last: the worktree is already correct, so an index failure is reported but
-    // never rolls the files back.
-    if let Some(index_tree) = snapshot.index.as_deref().filter(|tree| !tree.is_empty()) {
-        let mut index_paths: Vec<String> = Vec::new();
-        for rel in restore.iter().chain(delete.iter()) {
-            if !index_paths.contains(rel) {
-                index_paths.push(rel.clone());
+                use std::os::unix::fs::PermissionsExt;
+                let mut perms = std::fs::metadata(&abs).map_err(|e| AppError::io(&abs, e))?.permissions();
+                let mode = if entries[*rel].executable {
+                    perms.mode() | 0o111
+                } else {
+                    perms.mode() & !0o111
+                };
+                perms.set_mode(mode);
+                std::fs::set_permissions(&abs, perms).map_err(|e| AppError::io(&abs, e))?;
             }
         }
-        let mut args: Vec<&str> = vec!["ls-tree", "-z", "-r", "--name-only", index_tree, "--"];
-        args.extend(index_paths.iter().map(|path| path.as_str()));
-        match run_bytes(&root_str, &args) {
-            Ok((true, stdout, _)) => {
-                let text = String::from_utf8_lossy(&stdout).to_string();
-                let prefix = repo_paths(&root_str)
-                    .ok()
-                    .flatten()
-                    .map(|paths| workspace_prefix(&paths, root))
-                    .unwrap_or_default();
-                let mut present: Vec<String> = Vec::new();
-                for repo_path in text.split('\0').filter(|value| !value.is_empty()) {
-                    if let Some(rel) = to_workspace_rel(repo_path, &prefix) {
-                        if index_paths.contains(&rel) && !present.contains(&rel) {
-                            present.push(rel);
-                        }
-                    }
-                }
-                let absent: Vec<String> = index_paths
-                    .into_iter()
-                    .filter(|rel| !present.contains(rel))
-                    .collect();
-                if !present.is_empty() {
-                    let mut restore_args: Vec<&str> =
-                        vec!["restore", "--source", index_tree, "--staged", "--"];
-                    restore_args.extend(present.iter().map(|path| path.as_str()));
-                    if let Ok((ok, _, stderr)) = run_bytes(&root_str, &restore_args) {
-                        if !ok && result.error.is_none() {
-                            result.error = Some(AppError::new(stderr.trim().to_string()));
-                        }
-                    }
-                }
-                if !absent.is_empty() {
-                    let mut remove_args: Vec<&str> = vec!["update-index", "--force-remove", "--"];
-                    remove_args.extend(absent.iter().map(|path| path.as_str()));
-                    if let Ok((ok, _, stderr)) = run_bytes(&root_str, &remove_args) {
-                        if !ok && result.error.is_none() {
-                            result.error = Some(AppError::new(stderr.trim().to_string()));
-                        }
-                    }
-                }
-            }
-            Ok((false, _, stderr)) => {
-                if result.error.is_none() {
-                    result.error = Some(AppError::new(stderr.trim().to_string()));
-                }
-            }
-            Err(error) => {
-                if result.error.is_none() {
-                    result.error = Some(error);
-                }
+        if !index_paths.is_empty() {
+            check_index()?;
+            let source = format!("--source={before_index}");
+            let mut args = vec!["--literal-pathspecs", "restore", "--staged", &source, "--"];
+            args.extend(index_paths.iter().copied());
+            let (ok, _, error) = run_bytes(&cwd, &args)?;
+            if !ok {
+                return Err(AppError::new(error));
             }
         }
-    }
-
+        Ok(())
+    };
+    let error = apply().err();
+    result.error = error;
     Ok(result)
 }
 
@@ -4581,6 +4696,139 @@ mod tests {
     }
 
     #[test]
+    fn turn_diff_uses_only_the_captured_trees_and_literal_workspace_paths() {
+        let repo = TestRepo::new();
+        let root = repo.root.join("app");
+        std::fs::create_dir(&root).unwrap();
+        repo.write("app/[a].txt", "original\n");
+        repo.write("app/a.txt", "other\n");
+        repo.write("outside.txt", "outside\n");
+        repo.commit();
+        repo.write("app/[a].txt", "dirty before\n");
+        let start = turn_snapshot(&root).unwrap();
+        repo.write("app/[a].txt", "agent\n");
+        repo.write("app/a.txt", "unselected\n");
+        repo.write("outside.txt", "external change\n");
+        repo.commit();
+        let end = turn_snapshot(&root).unwrap();
+        let changes = turn_changes(&root, &start, &end).unwrap();
+        assert_eq!(changes.files.len(), 2);
+        let mut files = turn_targets(&changes);
+        files.retain(|file| file.path == "[a].txt");
+        repo.write("app/[a].txt", "later\n");
+        let diff = super::turn_diff(&root, &changes.snapshot, &files, &super::preview_defaults().defaults).unwrap();
+        assert!(diff.patch.contains("-dirty before\n+agent"));
+        assert!(!diff.patch.contains("unselected"));
+        assert!(!diff.patch.contains("later"));
+        let limits = super::PreviewValues { bytes: 16, lines: 2 };
+        let limited = super::turn_diff(&root, &changes.snapshot, &files, &limits).unwrap();
+        assert!(limited.truncated && limited.patch.is_empty());
+
+        repo.write("app/[a].txt", "agent\n");
+        let result = revert_turn(&root, &changes.snapshot, &files).unwrap();
+        assert!(result.error.is_none());
+        assert_eq!(repo.read("app/[a].txt"), "dirty before\n");
+        assert_eq!(repo.read("app/a.txt"), "unselected\n");
+        assert_eq!(repo.git(&["show", ":app/a.txt"]), "unselected\n");
+        assert_eq!(repo.read("outside.txt"), "external change\n");
+    }
+
+    #[test]
+    fn turn_undo_checks_the_entire_selection_including_same_size_untracked_edits() {
+        let repo = TestRepo::new();
+        repo.write("a.txt", "base\n");
+        repo.commit();
+        let start = turn_snapshot(&repo.root).unwrap();
+        repo.write("a.txt", "agent\n");
+        repo.write("b.txt", "new\n");
+        let end = turn_snapshot(&repo.root).unwrap();
+        let changes = turn_changes(&repo.root, &start, &end).unwrap();
+        let mut files = turn_targets(&changes);
+        repo.write("b.txt", "own\n");
+        let error = revert_turn(&repo.root, &changes.snapshot, &files).unwrap_err();
+        assert_eq!(error.code, "git.turnFileChanged");
+        assert_eq!(error.params["path"], "b.txt");
+        assert_eq!(repo.read("a.txt"), "agent\n");
+        files.retain(|file| file.path == "a.txt");
+        assert!(revert_turn(&repo.root, &changes.snapshot, &files).unwrap().error.is_none());
+        assert_eq!(repo.read("a.txt"), "base\n");
+        assert_eq!(repo.read("b.txt"), "own\n");
+    }
+
+    #[test]
+    fn turn_undo_guards_index_only_changes_and_restores_the_original_staged_version() {
+        let repo = TestRepo::new();
+        repo.write("a.txt", "base\n");
+        repo.commit();
+        repo.write("a.txt", "staged before\n");
+        repo.git(&["add", "a.txt"]);
+        repo.write("a.txt", "before\n");
+        let start = turn_snapshot(&repo.root).unwrap();
+        repo.write("a.txt", "staged by agent\n");
+        repo.git(&["add", "a.txt"]);
+        repo.write("a.txt", "agent\n");
+        let end = turn_snapshot(&repo.root).unwrap();
+        let changes = turn_changes(&repo.root, &start, &end).unwrap();
+        let files = turn_targets(&changes);
+        repo.git(&["add", "a.txt"]);
+        let error = revert_turn(&repo.root, &changes.snapshot, &files).unwrap_err();
+        assert_eq!(error.code, "git.turnFileChanged");
+        assert_eq!(repo.git(&["show", ":a.txt"]), "agent\n");
+        assert_eq!(repo.read("a.txt"), "agent\n");
+        repo.write("a.txt", "staged by agent\n");
+        repo.git(&["add", "a.txt"]);
+        repo.write("a.txt", "agent\n");
+        assert!(revert_turn(&repo.root, &changes.snapshot, &files).unwrap().error.is_none());
+        assert_eq!(repo.read("a.txt"), "before\n");
+        assert_eq!(repo.git(&["show", ":a.txt"]), "staged before\n");
+    }
+
+    #[test]
+    fn turn_undo_requires_both_sides_of_a_rename_to_match() {
+        let repo = TestRepo::new();
+        repo.write("old.txt", "content\n");
+        repo.commit();
+        let start = turn_snapshot(&repo.root).unwrap();
+        repo.git(&["mv", "old.txt", "new.txt"]);
+        let end = turn_snapshot(&repo.root).unwrap();
+        let changes = turn_changes(&repo.root, &start, &end).unwrap();
+        let files = turn_targets(&changes);
+        assert_eq!(files[0].status, "R");
+        repo.write("old.txt", "recreated\n");
+        let error = revert_turn(&repo.root, &changes.snapshot, &files).unwrap_err();
+        assert_eq!(error.code, "git.turnFileChanged");
+        assert_eq!(repo.read("new.txt"), "content\n");
+        assert_eq!(repo.read("old.txt"), "recreated\n");
+        std::fs::remove_file(repo.root.join("old.txt")).unwrap();
+        let result = revert_turn(&repo.root, &changes.snapshot, &files).unwrap();
+        assert!(result.error.is_none());
+        assert_eq!(repo.read("old.txt"), "content\n");
+        assert!(!repo.root.join("new.txt").exists());
+        assert!(repo.git(&["diff", "--cached", "--name-only"]).is_empty());
+    }
+
+    #[test]
+    fn turn_undo_restores_the_spelling_of_a_case_only_rename() {
+        let repo = TestRepo::new();
+        repo.write("Name.txt", "content\n");
+        repo.commit();
+        let start = turn_snapshot(&repo.root).unwrap();
+        repo.git(&["mv", "Name.txt", "temporary.txt"]);
+        repo.git(&["mv", "temporary.txt", "name.txt"]);
+        let end = turn_snapshot(&repo.root).unwrap();
+        let changes = turn_changes(&repo.root, &start, &end).unwrap();
+        let result = revert_turn(&repo.root, &changes.snapshot, &turn_targets(&changes)).unwrap();
+        assert!(result.error.is_none());
+        let names = std::fs::read_dir(&repo.root)
+            .unwrap()
+            .map(|entry| entry.unwrap().file_name())
+            .collect::<Vec<_>>();
+        assert!(names.iter().any(|name| name.to_str() == Some("Name.txt")));
+        assert!(!names.iter().any(|name| name.to_str() == Some("name.txt")));
+        assert_eq!(repo.read("Name.txt"), "content\n");
+    }
+
+    #[test]
     fn turn_undo_restores_pre_turn_content_and_drops_created_files() {
         let repo = TestRepo::new();
         repo.write("tracked.txt", "base\n");
@@ -4648,10 +4896,17 @@ mod tests {
 
         let pruned = TurnSnapshot {
             worktree: "0".repeat(40),
-            index: None,
+            ..changes.snapshot.clone()
         };
         let error = revert_turn(&repo.root, &pruned, &turn_targets(&changes)).unwrap_err();
         assert_eq!(error.code, "git.turnSnapshotMissing");
+
+        for after_worktree in [None, Some("--help".to_string()), Some("HEAD".to_string())] {
+            let invalid = TurnSnapshot { after_worktree, ..changes.snapshot.clone() };
+            let error = revert_turn(&repo.root, &invalid, &turn_targets(&changes)).unwrap_err();
+            assert_eq!(error.code, "git.turnSnapshotMissing");
+        }
+        assert_eq!(repo.read("a.txt"), "changed contents\n");
 
         let escaping = [TurnRevertTarget {
             path: "../outside.txt".into(),

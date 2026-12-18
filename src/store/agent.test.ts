@@ -1,6 +1,6 @@
 import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest'
 import { api, type AgentContextAttachment, type AgentPlanAction, type AgentPermissionMode } from '../lib/ipc'
-vi.mock('../lib/ipc', () => ({ api: { agentChatOpen: vi.fn(), agentChatApply: vi.fn(), agentSend: vi.fn(),
+vi.mock('../lib/ipc', () => ({ api: { gitTurnDiff: vi.fn(), agentChatOpen: vi.fn(), agentChatApply: vi.fn(), agentSend: vi.fn(),
   agentChatPage: vi.fn(), agentChatList: vi.fn(), agentChatDelete: vi.fn(), agentChatDeleteAll: vi.fn(), agentChatUpdateMeta: vi.fn(), agentChatClone: vi.fn(), agentChatReset: vi.fn(), agentCancel: vi.fn(), agentPermissionRespond: vi.fn(), agentModels: vi.fn() }, errorCode: (error: unknown) => (error as { code?: string } | null)?.code ?? null, errorText: (error: unknown) => {
     // Mirrors the real `errorText`: a coded error carries its text in `params.message`, and the
     // overflow detection reads exactly that text.
@@ -1499,6 +1499,66 @@ describe('persistent modes, local commands and usage', () => {
     expect(user?.text).toContain('- src/a.ts')
     expect(user?.text).toContain('- src/old.ts → src/new.ts')
     expect(useAgent.getState().chatDrafts['chat-test']).toEqual({ text: 'keep this draft', mentions: [] })
+  })
+
+  const turn = () => ({
+    snapshot: { worktree: 'start-tree', afterWorktree: 'end-tree', index: 'start-index', afterIndex: 'end-index' },
+    files: ['a.ts', 'b.ts'].map(path => ({ path, status: 'M' as const, additions: 1, deletions: 1, binary: false })),
+    additions: 2, deletions: 2, truncated: false,
+  })
+
+  it('keeps the original card actionable across read-only reviews and only reviews remaining changes', async () => {
+    const changes = turn()
+    useAgent.setState({ chats: { 'chat-test': { ...chat(), messages: [{ ...chat().messages[0], changes }] } } })
+    const patch = '@@ -1 +1 @@\n-before\n+only in review prompt'
+    vi.mocked(api.gitTurnDiff).mockResolvedValueOnce({ patch, binary: false, truncated: false })
+    expect(await useAgent.getState().reviewTurnChanges('chat-test', 'a1')).toBe(true)
+    expect(api.gitTurnDiff).toHaveBeenCalledWith('/tmp/project', changes.snapshot, changes.files)
+    expect(api.agentSend).toHaveBeenLastCalledWith(expect.objectContaining({
+      readOnly: true, permissionMode: 'read-only', prompt: expect.stringContaining(patch),
+    }))
+    expect(useAgent.getState().chats['chat-test'].messages.at(-2)?.text).not.toContain('only in review prompt')
+    finishTurn()
+    useAgent.getState().markTurnChangesReverted('chat-test', 'a1', ['a.ts'])
+    const first = () => useAgent.getState().chats['chat-test'].messages[0].changes
+    expect(first()?.revertedAt).toBeUndefined()
+    expect(first()?.revertedPaths).toEqual(['a.ts'])
+    vi.mocked(api.gitTurnDiff).mockResolvedValueOnce({ patch: 'partial', binary: false, truncated: true })
+    expect(await useAgent.getState().reviewTurnChanges('chat-test', 'a1')).toBe(true)
+    expect(api.gitTurnDiff).toHaveBeenLastCalledWith('/tmp/project', changes.snapshot, [changes.files[1]])
+    const prompt = vi.mocked(api.agentSend).mock.calls.at(-1)![0].prompt
+    expect(prompt).toContain('start-tree')
+    expect(prompt).toContain('end-tree')
+    expect(prompt).not.toContain('partial')
+    expect(prompt).not.toContain('- a.ts')
+    finishTurn()
+    useAgent.getState().markTurnChangesReverted('chat-test', 'a1', ['b.ts'])
+    expect(first()?.revertedPaths).toEqual(['a.ts', 'b.ts'])
+    expect(first()?.revertedAt).toBeTypeOf('number')
+    expect(await useAgent.getState().reviewTurnChanges('chat-test', 'a1')).toBe(false)
+  })
+
+  it('restores both trees and only known undone paths when reopening a conversation', async () => {
+    const changes = { ...turn(), revertedPaths: ['a.ts', 'unknown', 'a.ts'] }
+    vi.mocked(api.agentChatOpen).mockResolvedValueOnce({ ...page(), messages: [{ ...chat().messages[0], changes }] })
+    useAgent.setState({ chats: {} })
+    await useAgent.getState().loadChat('chat-test', '/tmp/project')
+    expect(useAgent.getState().chats['chat-test'].messages[0].changes).toEqual({ ...changes, revertedPaths: ['a.ts'] })
+  })
+
+  it('abandons a pending snapshot review if a newer ordinary reply takes its place', async () => {
+    const initial = { ...chat().messages[0], changes: turn() }
+    useAgent.setState({ chats: { 'chat-test': { ...chat(), messages: [initial] } } })
+    vi.mocked(api.gitTurnDiff).mockResolvedValueOnce({ patch: 'old', binary: false, truncated: false })
+    const pending = useAgent.getState().reviewTurnChanges('chat-test', 'a1')
+    useAgent.setState({ chats: { 'chat-test': { ...chat(), messages: [
+      initial, { id: 'u2', role: 'user', at: 2, text: 'explain' },
+      { id: 'a2', role: 'assistant', at: 3, readOnly: true, items: [] },
+    ] } } })
+    expect(await pending).toBe(false)
+    expect(await useAgent.getState().reviewTurnChanges('chat-test', 'a1')).toBe(false)
+    expect(api.gitTurnDiff).toHaveBeenCalledOnce()
+    expect(api.agentSend).not.toHaveBeenCalled()
   })
 
   it('does not turn an ordinary permissions read-only query into a plan card', async () => {
