@@ -707,7 +707,7 @@
 @layer components {
   /* ---- Shell cards: spacing separates regions; no full-width title bar or edge hairlines ---- */
   .tide-shell {
-    --shell-collapsed-nav-width: var(--shell-rail-width);
+    --shell-sidebar-toggle-clearance: 42px;
     background-color: var(--c-shell-canvas);
   }
 
@@ -736,23 +736,27 @@
   }
 
   .tide-shell[data-platform='mac'] {
-    --shell-collapsed-nav-width: 128px;
-  }
-
-  .tide-shell[data-platform='mac'] .tide-nav-block {
-    min-width: var(--shell-collapsed-nav-width);
+    /* Width that clears the native traffic lights and the borderless toggle in the caption row. */
+    --shell-mac-caption-safe-width: 128px;
+    --shell-sidebar-toggle-clearance: calc(var(--shell-mac-caption-safe-width) + var(--shell-inset));
   }
 
   .tide-shell[data-platform='mac'] .tide-nav-heading > .tide-window-drag-strip {
     height: 46px;
   }
 
-  /* Keep the sidebar control right of native traffic lights, inside the collapsed rail's safe width. */
-  .tide-shell[data-platform='mac'] .tide-nav-heading > .tide-sidebar-toggle {
-    position: absolute;
-    top: 11px;
-    left: calc(var(--shell-collapsed-nav-width) - 32px);
-    z-index: 30;
+  /* Keep the borderless sidebar control in the caption row whether the navigation card is open or hidden. */
+  .tide-sidebar-toggle-overlay {
+    position: fixed;
+    z-index: var(--z-popover-inline);
+    top: calc(var(--shell-inset) + var(--shell-drag-height) + 6px);
+    left: calc(var(--shell-inset) + 10px);
+  }
+
+  /* Center the 24px toggle with the macOS traffic lights and keep it right of the third light. */
+  .tide-shell[data-platform='mac'] .tide-sidebar-toggle-overlay {
+    top: calc(var(--shell-inset) + 17px);
+    left: calc(var(--shell-inset) + var(--shell-mac-caption-safe-width) - 32px);
   }
 
   .tide-caption-controls {
@@ -1568,6 +1572,22 @@
   }
 
   }
+
+/* These padding overrides sit after Tailwind's utilities: otherwise pl-2/px-2.5 would win by layer
+   order and let content run under the caption controls. */
+@layer utilities {
+  /* Windows/Linux keep the project row inside the expanded nav; reserve room for the fixed toggle. */
+  .tide-shell:not([data-platform='mac']) .tide-project-bar {
+    padding-left: 38px;
+  }
+
+  /* With the nav card hidden the primary caption surface extends under window controls; reserve the
+     same left clearance so tabs and a maximized terminal stay clear of traffic lights and the toggle. */
+  .tide-shell[data-sidebar-collapsed='true'] [data-group='primary'] > .tide-editor-tabbar,
+  .tide-shell[data-sidebar-collapsed='true'] [data-shell-terminal][data-terminal-maximized='true'] .tide-terminal-header {
+    padding-left: var(--shell-sidebar-toggle-clearance);
+  }
+}
 
 /* ---- CodeMirror inline decorations (outside @layer so they beat injected styles) ---- */
 .cm-blame-anchor {

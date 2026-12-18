@@ -61,9 +61,8 @@ Permission failures stay distinct from absence.
 - Project badge/label double-click opens the root. The project row spans the top of the navigation card, so
   its badge and actions start at the card's left edge above the rail and sidebar. Header actions keep new file,
   new folder and open folder; refresh and expand/collapse all live in More. Collapsing the sidebar hides the
-  Explorer project row and its actions while the activity rail and sidebar toggle remain (Windows/Linux keep
-  that row as a compact toggle-only header); selecting Explorer or revealing a file reopens the preserved
-  view and width.
+  project row, activity rail and sidebar card while the fixed caption-row toggle remains; selecting Explorer
+  or revealing a file reopens the preserved view and width.
 - Symlinks are leaves even for directories. Open/expand rejects them with `fs.symlinkUnsupported`;
   rename/delete/move operate on the link. Tree keys move selection, expand/collapse and rename on Enter;
   Cmd+Enter opens; modifier arrows page the viewport without moving selection. Mod+Down remains Agent

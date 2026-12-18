@@ -50,9 +50,10 @@ never config rewrites.
 Temporary identity lives only in the window's Git store and applies to its active project. Switching projects
 clears it; window close/restart discards it. It never enters settings export or cross-window broadcasts. Default
 identity reads Git's effective repository configuration, including inherited and conditional values. Project
-identity is saved in that repository; global identity is saved in global Git config. The Source Control header
-keeps only the view title; the branch-row more-actions menu carries commit identity (the effective name without
-email, marked when temporary, opening the identity dialog), Open remote repository and Git settings.
+identity is saved in that repository; global identity is saved in global Git config. Source Control omits a
+separate view-title row so its branch controls start at the top of the sidebar; the branch-row more-actions
+menu carries commit identity (the effective name without email, marked when temporary, opening the identity
+dialog), Open remote repository and Git settings.
 
 Commit history mounts only while open, queries once per opening and releases on dismissal. It shows unique recent
 project messages, persisted as one atomic compact snapshot. `commitMessageLimits.json` owns recent-count and

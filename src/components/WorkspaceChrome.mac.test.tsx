@@ -42,7 +42,7 @@ it('keeps native dragging permitted without pointer-position control', () => {
   expect(capabilities.permissions).not.toContain('core:window:allow-set-position')
 })
 
-it('keeps the collapsed navigation toggle outside the drag surface and inside macOS clearance', () => {
+it('keeps the macOS toggle outside the hidden navigation card and its drag surface', () => {
   render(
     <WorkspaceNavigation
       sidebarVisible={false}
@@ -55,11 +55,13 @@ it('keeps the collapsed navigation toggle outside the drag surface and inside ma
   )
 
   const nav = document.querySelector('[data-shell-nav]')
-  const heading = nav?.querySelector('.tide-nav-heading')
-  const strip = heading?.querySelector('[data-window-drag-strip]')
+  const strip = nav?.querySelector('[data-window-drag-strip]')
   const toggle = screen.getByRole('button', { name: 'sidebar.expand' })
-  expect(toggle.parentElement).toBe(heading)
+  expect(toggle.className).toContain('tide-sidebar-toggle-overlay')
+  expect(nav?.contains(toggle)).toBe(false)
   expect(strip?.contains(toggle)).toBe(false)
-  expect(heading?.querySelector('.tide-project-bar')).toBeNull()
-  expect(nav?.getAttribute('style')).toContain('var(--shell-collapsed-nav-width)')
+  expect(nav?.className).toContain('hidden')
+  expect(nav?.getAttribute('aria-hidden')).toBe('true')
+  expect(nav?.getAttribute('data-sidebar-collapsed')).toBe('true')
+  expect(nav?.querySelector('.tide-project-bar')).toBeNull()
 })

@@ -150,7 +150,7 @@ it('keeps Source Control available for an ordinary directory without opening a g
   expect(actions.openGitGraph).not.toHaveBeenCalled()
 })
 
-it('always draws the divider to the sidebar and never shows a collapsed-rail project badge', () => {
+it('draws the fixed-width rail divider when navigation is visible', () => {
   const { container } = renderBar()
   const rail = container.querySelector('.tide-activity-bar')
   expect(rail?.className).toContain('bg-activity-bar')
@@ -185,9 +185,3 @@ it('hides new chat when the agent setting is off without hiding new window', () 
   expect(screen.getByRole('button', { name: 'titlebar.newWindowTip' })).toBeTruthy()
 })
 
-it('fills the collapsed navigation rail without drawing the sidebar divider', () => {
-  renderBar({ collapsed: true })
-  const bar = document.querySelector('.tide-activity-bar')
-  expect(bar?.className).toContain('w-full')
-  expect(bar?.className).not.toContain('border-r')
-})

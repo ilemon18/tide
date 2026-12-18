@@ -73,10 +73,11 @@ themes: [themes.md](./themes.md); updates: [updates.md](./updates.md).
 - Welcome lists Open file then folder. Recents exclude open roots and respect `RECENT_PROJECT_LIMIT`.
   `openWorkspace` handles dirty consent and window focus. Favorite files share a locked session list.
   `favoriteFilesVisible` hides only the status entry. Removal leaves disk intact.
-- Only projectless, tab-free Welcome omits navigation. Collapsing via `sidebarVisible` keeps rail, gutter,
-  width and view but hides splitter and divider. Activities and explorer/search/reveal reopen it.
-  Explorer/Search always show. Hidden views retain commands. Disabling the current view selects Explorer.
-  Welcome opens or activates a tab without taking the view highlight.
+- Only projectless, tab-free Welcome omits navigation. Collapsing via `sidebarVisible` hides the nav card,
+  activity rail, splitter and gutter while keeping sidebar width and view. The fixed caption-row toggle
+  reopens it; activities and explorer/search/reveal also reopen it. Explorer/Search always show. Hidden
+  views retain commands. Disabling the current view selects Explorer. Welcome opens or activates a tab
+  without taking the view highlight.
 - Show up to three independently dismissible toasts. Wrap long paths within the shell.
 - Git and Structure UI chunks load only when selected; Git background/menu controllers remain app-level.
   Agent chat UI mounts only for the active chat.
@@ -104,11 +105,13 @@ themes: [themes.md](./themes.md); updates: [updates.md](./updates.md).
 - Rounded cards separate navigation (rail and sidebar with soft divider), editor panes, terminal and
   history. Use gaps and transparent splitters until hover/drag. The straight full-width status strip has
   a top hairline. Welcome keys sit below labels. Omit language on non-text tabs and the favorites title.
-- The navigation header holds project identity and sidebar toggle. The rail holds new chat/window.
-  Hiding a focused sidebar focuses the toggle. On macOS reserve collapsed width for left traffic lights
-  and the toggle to their right. Keep them clear of tabs. AppKit owns the frame. Window commands require
-  `core:window:allow-*`. Windows/Linux keep the compact project row and reserve tab space for one custom
-  caption group in the top-right card. No full-width title bar.
+- The expanded navigation card holds project identity above the rail; the rail holds new chat/window.
+  The borderless sidebar toggle stays in the caption row in both states, centered with native macOS
+  traffic lights to their right (or at the Windows/Linux top-left row). Hiding a focused sidebar focuses
+  it; the collapsed primary tabbar or maximized terminal reserves matching left clearance so tabs stay
+  clear. AppKit owns the frame. Window commands require `core:window:allow-*`. Windows/Linux keep the
+  compact project row and reserve tab space for one custom caption group in the top-right card. No
+  full-width title bar.
 - Drag from blank Welcome, tab row, breadcrumb header or navigation drag strip. Preserve tab, button
   and breadcrumb gestures.
 - Unsaved drafts use Save/Don't Save/Cancel; a failed save never closes the tab. macOS hides on close after

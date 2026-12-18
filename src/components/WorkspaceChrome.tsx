@@ -11,7 +11,7 @@ import { ProjectMenu } from './ProjectMenu'
 
 export const WORKSPACE_SIDEBAR_ID = 'workspace-sidebar'
 
-/** Show or hide the workspace sidebar without removing the activity rail or its window-drag clearance. */
+/** Show or hide the workspace navigation card while keeping a persistent caption-row toggle. */
 export const SidebarToggle = forwardRef<HTMLButtonElement, {
   expanded: boolean
   controlsId?: string
@@ -35,9 +35,7 @@ export const SidebarToggle = forwardRef<HTMLButtonElement, {
       aria-expanded={expanded}
       aria-controls={controlsId}
       onClick={onToggle}
-      className={`app-region-no-drag tide-sidebar-toggle flex h-6 w-6 shrink-0 items-center justify-center rounded-[var(--r-control)] transition-colors duration-fast ${
-        expanded ? 'bg-row-selected text-fg' : 'text-muted hover:bg-hover hover:text-fg'
-      } ${className ?? ''}`}
+      className={`app-region-no-drag tide-sidebar-toggle flex h-6 w-6 shrink-0 items-center justify-center rounded-[var(--r-control)] text-muted transition-colors duration-fast hover:text-fg ${className ?? ''}`}
     >
       <Icon name="sidebar-left" size={16} />
     </button>
@@ -62,7 +60,6 @@ export function WorkspaceNavigation({
   sidebar: ReactNode
   splitter?: ReactNode
 }) {
-  const mac = isMac()
   const toggleRef = useRef<HTMLButtonElement>(null)
   const toggle = () => {
     // Native WebKit does not focus buttons on pointer clicks. Move focus before hiding a focused sidebar.
@@ -77,29 +74,28 @@ export function WorkspaceNavigation({
       onToggleSidebar()
     } },
   }), [sidebarVisible, onToggleSidebar])
-  const sidebarToggle = (
-    <SidebarToggle ref={toggleRef} expanded={sidebarVisible} onToggle={toggle} />
-  )
 
   return (
     <>
+      <SidebarToggle
+        ref={toggleRef}
+        expanded={sidebarVisible}
+        onToggle={toggle}
+        className="tide-sidebar-toggle-overlay"
+      />
       <div
         data-shell-nav
         data-sidebar-collapsed={sidebarVisible ? 'false' : 'true'}
-        style={sidebarVisible ? undefined : { width: 'var(--shell-collapsed-nav-width)' }}
-        className="tide-block tide-nav-block flex min-h-0 shrink-0 flex-col overflow-hidden bg-navigation"
+        aria-hidden={sidebarVisible ? undefined : true}
+        className={`tide-block tide-nav-block min-h-0 shrink-0 flex-col overflow-hidden bg-navigation ${
+          sidebarVisible ? 'flex' : 'hidden'
+        }`}
       >
         <div className="tide-nav-heading relative shrink-0">
           <WindowDragStrip />
-          {mac ? sidebarToggle : null}
-          {!mac || sidebarVisible ? (
-            <div
-              className={`tide-project-bar flex h-[36px] shrink-0 items-center px-2.5 ${
-                !mac && !sidebarVisible ? 'justify-center' : 'gap-1'
-              }`}
-            >
-              {!mac ? sidebarToggle : null}
-              {sidebarVisible ? projectHeader : null}
+          {sidebarVisible ? (
+            <div className="tide-project-bar flex h-[36px] shrink-0 items-center gap-1 px-2.5">
+              {projectHeader}
             </div>
           ) : null}
         </div>
@@ -120,11 +116,7 @@ export function WorkspaceNavigation({
         </div>
       </div>
 
-      {sidebarVisible ? (
-        splitter
-      ) : (
-        <div data-shell-gap aria-hidden="true" className="w-[var(--shell-gap)] shrink-0" />
-      )}
+      {sidebarVisible ? splitter : null}
     </>
   )
 }

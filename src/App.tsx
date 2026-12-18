@@ -655,6 +655,8 @@ export function App() {
         : activityView === 'git'
           ? t('sidebar.git')
           : t('sidebar.structure')
+  // Source Control begins directly with its branch controls; its former header actions live in More.
+  const showSidebarHeader = activityView === 'search' || activityView === 'structure'
 
   // Before the first frame: themed background only, no half-restored layout (see `hydrated`)
   if (!hydrated) return <div className="tide-shell h-full w-full" />
@@ -671,6 +673,7 @@ export function App() {
     <div
       data-shell
       data-platform={mac ? 'mac' : 'other'}
+      data-sidebar-collapsed={sidebarVisible ? 'false' : 'true'}
       data-caption-host={customWindowControls ? captionHost : undefined}
       className="tide-shell flex h-full w-full flex-col overflow-hidden text-fg"
     >
@@ -687,7 +690,6 @@ export function App() {
             activityBar={
               <ActivityBar
                 view={activityView}
-                collapsed={!sidebarVisible}
                 onChange={(v) => {
                   setActivityView(v)
                   if (!sidebarVisible) patchSettings({ sidebarVisible: true })
@@ -702,7 +704,7 @@ export function App() {
             }
             sidebar={
               <>
-                {activityView !== 'explorer' ? (
+                {showSidebarHeader ? (
                   <header className="flex h-[32px] shrink-0 items-center gap-2 pr-1.5 pl-3">
                     <span className="min-w-0 truncate text-xs font-semibold text-fg/80">
                       {sidebarTitle}
@@ -774,6 +776,7 @@ export function App() {
           {terminalCount > 0 ? (
             <div
               data-shell-terminal
+              data-terminal-maximized={terminalMaximized && panelVisible ? 'true' : undefined}
               className={panelVisible ? 'tide-block shrink-0 overflow-hidden bg-bg' : 'hidden'}
             >
               <Suspense fallback={null}>
