@@ -22,3 +22,7 @@
 - 触发器提示框跟随 Actions 图标并居中对齐箭头；点击运行、取消或等待超时即可关闭。
 - Use Back and Forward in the tab bar to revisit files and reading positions. Customize both shortcuts and the sidebar toggle in Settings.
 - 用标签栏的后退、前进按钮回到之前的文件和阅读位置。可在设置中自定义前进、后退和切换侧栏的快捷键。
+- Generate an editable commit message from staged changes and recent commit titles, or ask the Agent to review the staged diff. Tide checks the staged changes again before applying a suggestion. You decide when to commit.
+- 在源代码管理中，根据暂存差异和最近的提交标题生成提交信息，或让 Agent 只读审查暂存区。采用建议前会再次核对暂存内容，提交仍由你确认。
+- Open the pull summary in Source Control to see incoming commits and changed files. Inspect the diff, jump to Git Graph or request an AI summary of the commit titles and file paths.
+- 拉取后可在源代码管理中查看新增提交和变更文件，逐个对比差异、跳转到提交图，或主动让 AI 根据提交标题和文件路径总结本次更新。

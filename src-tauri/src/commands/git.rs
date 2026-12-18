@@ -2573,7 +2573,7 @@ pub fn git_undo_commit(state: State<'_, AppState>, root: String) -> AppResult<Gi
 
 /// Reject history / worktree rewrites while merge, rebase, cherry-pick, revert or `git am` is running.
 /// Shared by undo-last-commit and reset-all so both fail with the same localized operation error.
-fn ensure_no_operation(root_str: &str) -> AppResult<()> {
+pub(super) fn ensure_no_operation(root_str: &str) -> AppResult<()> {
     match repo_paths(root_str)? {
         Some(paths) => {
             if let Some(op) = detect_operation(&paths.gitdir) {
@@ -2845,7 +2845,7 @@ pub fn git_pull(
     state: State<'_, AppState>,
     root: String,
     identity: Option<super::git_ui::GitIdentity>,
-) -> AppResult<String> {
+) -> AppResult<super::git_assist::PullOutcome> {
     let root_path = state.authorize(&root)?;
     let root_str = root_path.to_string_lossy();
     let preferences = super::git_config::load_project(&root_str)?;
@@ -2868,15 +2868,18 @@ pub fn git_pull(
     } else {
         preferences.pull_rebase
     };
-    super::git_ui::integrate_branch(
-        &root_path,
-        &super::git_ui::BranchTarget {
-            name: name.to_owned(),
-            kind: "remote".into(),
-        },
-        rebase,
-        identity.as_ref(),
-    )
+    let branch = super::git_ui::current(&root_str)?;
+    super::git_assist::pull(&root_str, &branch, "HEAD", Some(upstream.trim()), || {
+        super::git_ui::integrate_branch(
+            &root_path,
+            &super::git_ui::BranchTarget {
+                name: name.to_owned(),
+                kind: "remote".into(),
+            },
+            rebase,
+            identity.as_ref(),
+        )
+    })
 }
 
 #[tauri::command(async)]

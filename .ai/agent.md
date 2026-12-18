@@ -152,6 +152,9 @@ the catalog; failed probes keep the saved model. Input: [agent-composer.md](./ag
 - Review preserves the composer draft and sends remaining paths plus a bounded snapshot patch to a read-only
   `/review`. Oversized diffs use tree IDs, legacy cards use paths. Keep patch bodies out of Tide history.
 
+- Source Control starts a separate read-only chat for each explicit Git task. Preserve existing drafts and
+  permission defaults. Keep captured input in the launch prompt only. See [git-ui.md](./git-ui.md).
+
 ## Snapshot transport
 
 Attachments are validated before provider setup and serialized as quoted JSON; caps mirror

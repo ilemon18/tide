@@ -1,4 +1,5 @@
 import { create } from 'zustand'
+import { gitTaskContext, type GitAgentTask } from '../lib/gitAssist'
 import { latestChangeMessage } from '../lib/agentTurnChanges'
 import {
   api,
@@ -444,7 +445,8 @@ type AgentStore = {
   forgetChat: (id: string) => void
   openChatTab: (id: string) => void
   /** Open a chat tab; mentions seed the composer with @file / @folder chips */
-  newChat: (root?: string, mentions?: AgentMention[]) => string | null
+  newChat: (root?: string, mentions?: AgentMention[], readOnly?: boolean) => string | null
+  startGitTask: (root: string, task: GitAgentTask) => Promise<string | null>
   loadSkills: (root: string) => Promise<void>
   sendMessage: (chatId: string, draft: AgentDraft) => Promise<void>
   /** Start a read-only follow-up that reviews the files changed by the latest reply. */
@@ -827,10 +829,10 @@ export const useAgent = create<AgentStore>((set, get) => {
     appendUser: boolean,
     composerDraft?: AgentDraft,
     readOnlyOverride?: boolean,
-    { compact = false, actionItemId, reviewContext }: {
+    { compact = false, actionItemId, transientContext }: {
       compact?: boolean
       actionItemId?: string
-      reviewContext?: string
+      transientContext?: string
     } = {},
   ) => {
     if (get().pages[chatId]?.hasLater) await get().loadPage(chatId, 'latest')
@@ -876,8 +878,8 @@ export const useAgent = create<AgentStore>((set, get) => {
       (draft.command === 'plan' || (readOnlyOverride !== false && chat.planning === true))
     const readOnly = planning || isReadOnlyAgentCommand(draft.command) || readOnlyOverride === true || (readOnlyOverride !== false && chat.permissionMode === 'read-only')
     // Keep the raw patch out of persisted chat messages and composer drafts.
-    const promptDraft = reviewContext && draft.command === 'review'
-      ? { ...draft, text: draft.text + '\n\n' + reviewContext } : draft
+    const promptDraft = transientContext && readOnly
+      ? { ...draft, text: draft.text + '\n\n' + transientContext } : draft
     const requestPrompt = [!compact && !chat.sessionId && chat.compactSummary
       ? `Previous conversation summary:\n${chat.compactSummary}` : '',
       compact ? draft.text : buildAgentPrompt(planning ? { ...promptDraft, command: 'plan' } : promptDraft, readOnly)].filter(Boolean).join('\n\n')
@@ -2149,7 +2151,33 @@ export const useAgent = create<AgentStore>((set, get) => {
       useTabs.getState().openChat(id, chat.root, chat.title || '')
     },
 
-    newChat: (root, mentions) => {
+    startGitTask: async (root, task) => {
+      const workspace = useWorkspace.getState().roots.find(item => item.id === root)
+      if (!workspace || !useSettings.getState().agentEnabled) return null
+      const text = t(task.kind === 'commit' ? 'git.assist.generate' : task.kind === 'review'
+        ? 'git.assist.review' : 'git.assist.summarize')
+      const draft: AgentDraft = { text, mentions: [], command: task.kind === 'review' ? 'review' : undefined }
+      const overhead = buildAgentPrompt({ ...draft, text: text + '\n\n' }, true).length
+      const context = gitTaskContext(task, budget.agentCompactChars() - overhead)
+      if (!context) {
+        useUi.getState().toast(t(task.kind === 'pull' ? 'error.agent.requestTooLarge' : 'git.assist.tooLarge'), 'error')
+        return null
+      }
+      if (get().providers === null) await get().loadProviders()
+      if (!useWorkspace.getState().roots.some(item => item.id === root && item.lifetime === workspace.lifetime) ||
+        !useSettings.getState().agentEnabled) return null
+      get().resolveDefaults()
+      if (!get().chatDefaults.provider) {
+        useUi.getState().toast(t(get().providersLoading ? 'git.assist.scanning' : 'agent.noAgentsHint'), 'info')
+        return null
+      }
+      const chatId = get().newChat(root, [], true)
+      if (!chatId) return null
+      const started = await runTurn(chatId, draft, true, undefined, true, { transientContext: context })
+      return started ? chatId : null
+    },
+
+    newChat: (root, mentions, readOnly = false) => {
       if (!useSettings.getState().agentEnabled) return null
       const targetRoot = root || activeRoot()?.id || ''
       if (!targetRoot) return null
@@ -2173,7 +2201,7 @@ export const useAgent = create<AgentStore>((set, get) => {
         model: defaults.model,
         effort: defaults.effort,
         sessionId: null,
-        permissionMode: useSettings.getState().agentDefaultPermissionMode,
+        permissionMode: readOnly ? 'read-only' : useSettings.getState().agentDefaultPermissionMode,
         planning: false,
         messages: [],
         status: 'idle',
@@ -2358,7 +2386,7 @@ export const useAgent = create<AgentStore>((set, get) => {
           return false
         }
       }
-      return runTurn(chatId, { command: 'review', text, mentions: [] }, true, undefined, true, { reviewContext: context })
+      return runTurn(chatId, { command: 'review', text, mentions: [] }, true, undefined, true, { transientContext: context })
     },
 
     answerQuestion: async (chatId, itemId, answer) => {

@@ -2476,3 +2476,51 @@ describe('reply actions', () => {
     expect(useAgent.getState().chatDrafts['chat-test']?.quote).toBeUndefined()
   })
 })
+
+describe('read-only Git actions', () => {
+  const staged = { patch: '+staged-content-only', fingerprint: 'tree', subjects: ['fix: previous'], truncated: false }
+
+  it.each(['commit', 'review'] as const)('launches a fresh %s chat, preserving the current chat and its draft', async kind => {
+    const draft = { text: 'keep my draft', mentions: [] }
+    useAgent.getState().setChatDraft('chat-test', draft)
+    settings.agentDefaultPermissionMode = 'full-access'
+    const id = await useAgent.getState().startGitTask('/tmp/project', { kind, staged })
+    expect(id).toBeTruthy()
+    expect(id).not.toBe('chat-test')
+    expect(openChatInRight).toHaveBeenCalledWith(id, '/tmp/project', '')
+    const request = vi.mocked(api.agentSend).mock.calls.at(-1)![0]
+    expect(request).toMatchObject({ chatId: id, root: '/tmp/project', permissionMode: 'read-only', readOnly: true })
+    expect(request.prompt).toContain('staged-content-only')
+    expect(request.prompt.includes('fix: previous')).toBe(kind === 'commit')
+    expect(request.prompt.includes('<review>')).toBe(kind === 'review')
+    const created = useAgent.getState().chats[id!]
+    expect(created.permissionMode).toBe('read-only')
+    expect(JSON.stringify(created.messages)).not.toContain('staged-content-only')
+    expect(useAgent.getState().chatDrafts['chat-test']).toEqual(draft)
+  })
+
+  it('uses local pull metadata in a read-only request without persisting the file list in chat', async () => {
+    const summary = {
+      range: { branch: 'main', before: 'old', after: 'new', upstream: 'remote' },
+      commitCount: 1, commits: [{ sha: 'remote', subject: 'add migration' }],
+      fileCount: 1, files: ['migrations/002.sql'],
+    }
+    const id = await useAgent.getState().startGitTask('/tmp/project', { kind: 'pull', summary })
+    expect(id).toBeTruthy()
+    const request = vi.mocked(api.agentSend).mock.calls.at(-1)![0]
+    expect(request).toMatchObject({ chatId: id, permissionMode: 'read-only', readOnly: true })
+    expect(request.prompt).toContain('add migration')
+    expect(request.prompt).toContain('migrations/002.sql')
+    expect(JSON.stringify(useAgent.getState().chats[id!].messages)).not.toContain('migrations/002.sql')
+  })
+
+  it('does not launch the provider for oversized inputs, disabled agents or closed roots', async () => {
+    const launch = useAgent.getState().startGitTask
+    expect(await launch('/tmp/project', { kind: 'review', staged: { ...staged, truncated: true } })).toBeNull()
+    expect(await launch('/closed', { kind: 'commit', staged })).toBeNull()
+    settings.agentEnabled = false
+    expect(await launch('/tmp/project', { kind: 'commit', staged })).toBeNull()
+    expect(api.agentSend).not.toHaveBeenCalled()
+    expect(openChatInRight).not.toHaveBeenCalled()
+  })
+})

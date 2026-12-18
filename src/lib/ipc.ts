@@ -163,6 +163,16 @@ export type GitGraphQuery = { scope: 'all' | 'local' | 'current' | 'branch'; bra
 export type GitGraphPage = { commits: GitGraphCommit[]; layoutSeed?: Pick<GitGraphCommit, 'sha' | 'parents'>[]; layoutLanes?: { sha: string; colorLane: number }[]; refs: GitGraphRef[]; head: string; branch: string; baseline?: string | null;
   snapshot: string; offset: number; hasMore: boolean; branches: string[]; total: number | null }
 export type GitGraphDetail = GitGraphCommit & { body: string; authorTime: number }
+export type GitStagedContext = { patch: string; fingerprint: string; subjects: string[]; truncated: boolean }
+export type GitPullRange = { branch: string; before: string; after: string; upstream: string }
+export type GitPullOutcome = { output: string; range: GitPullRange | null }
+export type GitPullSummary = {
+  range: GitPullRange
+  commitCount: number
+  commits: { sha: string; subject: string }[]
+  fileCount: number
+  files: string[]
+}
 export type GitGraphFiles = { files: GitFile[]; hasMore: boolean }
 export type GitFileBlame = { lines: string[]; ranges: BlameRange[]; truncated: boolean }
 export type GitHistoryAction = { action: 'checkout' | 'checkout-as' | 'return' | 'tag' | 'reset' | 'recover' | 'rebase' | 'revert' | 'cherry-pick' | 'merge' | 'branch';
@@ -911,7 +921,7 @@ export const api = {
   gitClearStash: (root: string) => invoke<void>('git_stash_clear', { root }),
   gitForcePush: (root: string) => invoke<string>('git_force_push', { root }),
   gitFetchBranch: (root: string, target: GitBranchTarget) => invoke<string>('git_fetch_branch', { root, target }),
-  gitPullBranch: (root: string, target: GitBranchTarget) => invoke<string>('git_pull_branch', { root, target }),
+  gitPullBranch: (root: string, target: GitBranchTarget) => invoke<GitPullOutcome>('git_pull_branch', { root, target }),
   gitRenameBranch: (root: string, target: GitBranchTarget, name: string) => invoke<string>('git_rename_branch', { root, target, name }),
   gitDeleteBranch: (root: string, target: GitBranchTarget, deleteRemote: boolean, force: boolean) => invoke<GitBranchDeleteResult>('git_delete_branch', { root, target, deleteRemote, force }),
   gitIntegrateBranch: (root: string, target: GitBranchTarget, rebase: boolean, identity?: GitIdentity | null) => invoke<string>('git_integrate_branch', { root, target, rebase, identity }),
@@ -953,7 +963,12 @@ export const api = {
     invoke<GitActionRunResult>('git_action_run', { root, executionId, actionId }),
   /** `git reset --hard HEAD`: staged + unstaged tracked changes, untracked files kept */
   gitResetAll: (root: string) => invoke<void>('git_reset_all', { root }),
-  gitPull: (root: string, identity?: GitIdentity | null) => invoke<string>('git_pull', { root, identity }),
+  gitStagedContext: (root: string, withExamples: boolean) =>
+    invoke<GitStagedContext>('git_staged_context', { root, withExamples }),
+  gitPull: (root: string, identity?: GitIdentity | null) => invoke<GitPullOutcome>('git_pull', { root, identity }),
+  gitPullSummary: (root: string, range: GitPullRange) => invoke<GitPullSummary>('git_pull_summary', { root, range }),
+  gitPullPatch: (root: string, range: GitPullRange, rel: string) =>
+    invoke<{ patch: string; binary: boolean; truncated: boolean }>('git_pull_patch', { root, range, rel }),
   gitPush: (root: string) => invoke<string>('git_push', { root }),
   gitFetch: (root: string) => invoke<string>('git_fetch', { root }),
   gitBlame: (root: string, rel: string, contents: string | null = null, version = 0) =>

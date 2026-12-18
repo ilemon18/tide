@@ -6,6 +6,10 @@ scope:
   - src/components/GitSettings*.tsx
   - src/components/GitBackground*.tsx
   - src/components/GitCommitHistory*.tsx
+  - src/components/GitStagedActions*.tsx
+  - src/components/GitPullSummary*.tsx
+  - src/lib/gitAssist*.ts
+  - src-tauri/src/commands/git_assist.rs
   - src/components/ProjectMenu*.tsx
   - src/lib/commitMessages*.ts
   - src/lib/commitMessageLimits.json
@@ -54,6 +58,19 @@ project messages, persisted as one atomic compact snapshot. `commitMessageLimits
 read/byte limits. The retired `commitMessageTemplates` key is discarded during migration and omitted from
 exports. Clearing input never mutates history, and history-write failures report separately from a successful
 commit.
+
+## Agent and pull summaries
+
+- Source Control offers drafting and review for staged changes with Agent enabled and no conflicts or
+  operation. Drain the index queue. Read a workspace-scoped cached diff with external diff and text
+  conversion disabled. Reject incomplete input. Only generation includes recent subjects. Apply explicitly
+  after matching a fresh HEAD/diff fingerprint and confirming replacement of nonempty text. Never commit.
+- Current and branch pulls pin the pre-pull, fetched and resulting revisions. Count incoming commits against
+  the fetched tip, and compare workspace files before and after integration. Read the summary after releasing
+  editor locks. Preserve the selected branch's Pull trigger even if summary reads fail. A branch without an
+  upstream does not count as up to date. Discard stale responses and clear state on root removal.
+- Keep only bounded metadata. The details dialog fetches one literal file diff at a time and links to Git
+  Graph. AI summarization is opt-in. Send only counts, listed subjects and paths. See [agent.md](./agent.md).
 
 ## Branches and network
 

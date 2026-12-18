@@ -2,6 +2,8 @@ import { Checkbox } from './Checkbox'
 import { useShortcut } from '../lib/useShortcut'
 import {
   createContext,
+  lazy,
+  Suspense,
   memo,
   useCallback,
   useContext,
@@ -21,6 +23,7 @@ import { useSettings } from '../store/settings'
 import { Icon, type IconName } from './Icon'
 import { FileIcon } from './FileIcon'
 import { ContextMenu, type MenuItem } from './ContextMenu'
+import { GitStagedActions } from './GitStagedActions'
 import { GitCommitHistory } from './GitCommitHistory'
 import { GitDialogs, type GitDialog } from './GitDialogs'
 import { OverlayScrollbar } from './OverlayScrollbar'
@@ -32,6 +35,8 @@ import { renameEntryFlow, revealEntry } from '../lib/actions'
 import { copyText } from '../lib/clipboard'
 import { beginFilePointerDrag, wasFileDragJustFinished } from '../lib/fileDragState'
 import { useT, type MessageKey } from '../i18n'
+
+const PullSummary = lazy(() => import('./GitPullSummary'))
 
 const STATUS_COLOR: Record<string, string> = {
   M: 'text-warning',
@@ -410,6 +415,7 @@ const RepoSection = memo(function RepoSection({
   const refreshFromDisk = useTabs((s) => s.refreshFromDisk)
   const agentKeys = useShortcut('agent.ask')
   const agentEnabled = useSettings(s => s.agentEnabled)
+  const pullSummary = useGit(s => s.pullSummaries[root.id])
 
   const [message, setMessage] = useState('')
   const [amend, setAmend] = useState(false)
@@ -926,7 +932,12 @@ const RepoSection = memo(function RepoSection({
         </div>
       ) : null}
 
+      {pullSummary && <Suspense fallback={null}>
+        <PullSummary key={pullSummary.range.after} root={root.id} summary={pullSummary} agentEnabled={agentEnabled} />
+      </Suspense>}
       <div className="px-2 pb-1.5">
+        {agentEnabled && !operation && !status.conflicts.length && status.staged.length > 0 &&
+          <GitStagedActions root={root.id} message={message} onApply={pickHistory} />}
         <div className="relative">
         <textarea
           ref={textareaRef}

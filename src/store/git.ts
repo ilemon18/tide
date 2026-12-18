@@ -4,6 +4,7 @@ import {
   errorText,
   type AgentTurnChanges,
   type GitBranches,
+  type GitPullOutcome, type GitPullSummary,
   type GitFile,
   type GitStatus,
   type GitIdentity, type GitIdentityInfo, type GitCommitOptions, type GitBranchTarget, type GitPreferences,
@@ -21,7 +22,13 @@ export const DEFAULT_GIT_PREFERENCES: GitPreferences = gitPreferenceDefaults
 let preferencesLoaded = false
 let preferencesPromise: Promise<void> | null = null
 
+type CommitSuggestion = { chatId: string; messageId: string; fingerprint: string }
+
 type GitStore = {
+  pullSummaries: Record<string, GitPullSummary>
+  dismissPullSummary: (root: string) => void
+  commitSuggestions: Record<string, CommitSuggestion>
+  setCommitSuggestion: (root: string, suggestion: CommitSuggestion | null) => void
   statuses: Record<string, GitStatus>
   loading: Record<string, boolean>
   busy: string | null
@@ -370,7 +377,53 @@ function applyOptimistic(root: string, transform: (status: GitStatus) => GitStat
   useGit.setState({ statuses: { ...state.statuses, [root]: transform(status) } })
 }
 
+const pullTickets = new Map<string, symbol>()
+
+/** Release the worktree lock before doing history reads. A failed summary never changes a pull result. */
+async function integratePull(root: string, run: () => Promise<GitPullOutcome>, branch?: string): Promise<boolean> {
+  if (useGit.getState().busy) return false
+  const ticket = Symbol()
+  pullTickets.set(root, ticket)
+  const result: { outcome?: GitPullOutcome } = {}
+  const ok = await branchMutation(root, 'pull', async () => { result.outcome = await run() }, true, {
+    condition: 'PULL', branches: branch ? [branch] : undefined,
+  })
+  const current = () => pullTickets.get(root) === ticket && useWorkspace.getState().roots.some(item => item.id === root)
+  if (!ok || !current() || !result.outcome) return ok
+  useGit.getState().dismissPullSummary(root)
+  const { range, output } = result.outcome
+  if (!range) {
+    if (output.trim()) useUi.getState().toast(output.trim(), 'success')
+    return true
+  }
+  try {
+    const summary = await api.gitPullSummary(root, range)
+    if (current()) {
+      useGit.setState(state => ({ pullSummaries: { ...state.pullSummaries, [root]: summary } }))
+      useUi.getState().toast(t('git.pullSummary.counts', {
+        branch: range.branch, commits: summary.commitCount, files: summary.fileCount,
+      }), 'success')
+    }
+  } catch {
+    if (current()) useUi.getState().toast(t('git.pullSummary.unavailable'), 'info')
+  }
+  return true
+}
+
 export const useGit = create<GitStore>((set, get) => ({
+  pullSummaries: {},
+  dismissPullSummary: root => {
+    const pullSummaries = { ...get().pullSummaries }
+    delete pullSummaries[root]
+    set({ pullSummaries })
+  },
+  commitSuggestions: {},
+  setCommitSuggestion: (root, suggestion) => {
+    const commitSuggestions = { ...get().commitSuggestions }
+    if (suggestion) commitSuggestions[root] = suggestion
+    else delete commitSuggestions[root]
+    set({ commitSuggestions })
+  },
   statuses: {},
   loading: {},
   busy: null,
@@ -434,13 +487,7 @@ export const useGit = create<GitStore>((set, get) => ({
       branches: [target.kind === 'local' ? target.name : target.name.split('/').slice(1).join('/') || target.name],
     },
   ),
-  pullBranch: (root, target) => branchMutation(
-    root,
-    'pull',
-    () => api.gitPullBranch(root, target),
-    true,
-    { condition: 'PULL', branches: [target.name] },
-  ),
+  pullBranch: (root, target) => integratePull(root, () => api.gitPullBranch(root, target), target.name),
   renameBranch: (root, target, name) => branchMutation(root, 'rename-branch', () => api.gitRenameBranch(root, target, name)),
   deleteBranch: (root, target, deleteRemote, force) => branchMutation(root, 'delete-branch', async () => {
     const result = await api.gitDeleteBranch(root, target, deleteRemote, force)
@@ -661,7 +708,10 @@ export const useGit = create<GitStore>((set, get) => ({
   isIndexPending: (root) => (get().indexPending[root] ?? 0) > 0,
 
   forget: (root) => {
-    forgetGitGraph(root);
+    forgetGitGraph(root)
+    pullTickets.delete(root)
+    get().dismissPullSummary(root)
+    get().setCommitSuggestion(root, null)
     const timer = timers.get(root)
     if (timer) {
       clearTimeout(timer)
@@ -1038,6 +1088,7 @@ export const useGit = create<GitStore>((set, get) => ({
       const identity = options?.identity ?? commitIdentity(root)
       const result = options || identity ? await api.gitCommit(root, message, { ...options, identity,
         resetAuthor: options?.resetAuthor ?? Boolean(get().temporaryIdentity && get().temporaryIdentityRoot === root) }) : await api.gitCommit(root, message)
+      get().setCommitSuggestion(root, null)
       if (result?.historyError) useUi.getState().toast(t('git.historySaveFailed', { error: errorText(result.historyError) }), 'info')
       signatures.delete(root)
       await get().refresh(root, true)
@@ -1335,6 +1386,7 @@ export const useGit = create<GitStore>((set, get) => ({
     if (get().busy) return
     // Keep the editor available during network I/O, then guard only the worktree phase.
     let upToDateBranch = ''
+    pullTickets.delete(root)
     set({ busy: 'pull' })
     try {
       await waitForIndexQueue(root)
@@ -1349,7 +1401,13 @@ export const useGit = create<GitStore>((set, get) => ({
       ])
       const status = get().statuses[root]
       if (status !== previousStatus && status && !status.error && status.behind === 0) {
-        upToDateBranch = status.branch ?? ''
+        get().dismissPullSummary(root)
+        const branch = get().branches[root]?.branches.find(item =>
+          item.current && item.kind === 'local' && item.name === status.branch)
+        if (branch?.upstream) {
+          upToDateBranch = branch.name
+          useUi.getState().toast(t('git.pullSummary.current'), 'success')
+        } else if (branch) useUi.getState().toast(t('error.git.noUpstream'), 'info')
         return
       }
     } catch (error) { reportGitError(error, root); return }
@@ -1364,10 +1422,7 @@ export const useGit = create<GitStore>((set, get) => ({
         })
       }
     }
-    await branchMutation(root, 'pull', async () => {
-      const out = await api.gitPull(root, commitIdentity(root))
-      if (out.trim()) useUi.getState().toast(out, 'success')
-    }, true, { condition: 'PULL' })
+    await integratePull(root, () => api.gitPull(root, commitIdentity(root)))
   },
 
   push: async (root) => {
@@ -1447,7 +1502,10 @@ export const useGit = create<GitStore>((set, get) => ({
     pendingBusyRefreshes.clear()
     optimisticDiscards.clear()
     pendingForceBranches.clear()
+    pullTickets.clear()
     set({
+      pullSummaries: {},
+      commitSuggestions: {},
       statuses: {},
       loading: {},
       busy: null,

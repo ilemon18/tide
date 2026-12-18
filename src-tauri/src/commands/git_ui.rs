@@ -472,7 +472,7 @@ pub fn git_stash_clear(state: State<'_, AppState>, root: String) -> AppResult<()
     )?;
     Ok(())
 }
-fn current(root: &str) -> AppResult<String> {
+pub(super) fn current(root: &str) -> AppResult<String> {
     let (ok, name) = run_text_with_timeout(root, &["symbolic-ref", "--quiet", "--short", "HEAD"])?;
     if !ok {
         return Err(AppError::c("git.noCurrentBranch"));
@@ -742,9 +742,13 @@ pub fn git_pull_branch(
     state: State<'_, AppState>,
     root: String,
     target: BranchTarget,
-) -> AppResult<String> {
+) -> AppResult<super::git_assist::PullOutcome> {
     let root = state.authorize(&root)?;
-    pull_selected_local_branch(&root.to_string_lossy(), &target)
+    let cwd = root.to_string_lossy();
+    let reference = full_ref(&cwd, &target)?;
+    super::git_assist::pull(&cwd, &target.name, &reference, None, || {
+        pull_selected_local_branch(&cwd, &target)
+    })
 }
 pub(super) fn rename_branch(root: &str, target: &BranchTarget, name: &str) -> AppResult<String> {
     let full = full_ref(root, target)?;

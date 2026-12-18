@@ -11,7 +11,7 @@ const { api, workspace, ui, tabs } = vi.hoisted(() => ({
     gitCommit: vi.fn(),
     gitBranches: vi.fn(),
     gitFetch: vi.fn(),
-    gitPull: vi.fn(),
+    gitPull: vi.fn(), gitPullBranch: vi.fn(), gitPullSummary: vi.fn(),
     gitPush: vi.fn(),
     gitUndoCommit: vi.fn(),
     gitStash: vi.fn(),
@@ -65,6 +65,9 @@ vi.mock('./fileIndex', () => ({ useFileIndex: { getState: () => ({ invalidate: v
 vi.mock('../i18n', () => ({ DEFAULT_LOCALE: 'en', DEFAULT_GIT_LOCALE: 'en', t: (key: string) => key }))
 
 import { useGit, commitIdentity, DEFAULT_GIT_PREFERENCES } from './git'
+import { dispatchGitActionOperation } from '../lib/gitActionTriggers'
+
+vi.mock('../lib/gitActionTriggers', () => ({ dispatchGitActionOperation: vi.fn() }))
 
 function status(overrides: Partial<GitStatus> = {}): GitStatus {
   return {
@@ -111,7 +114,7 @@ beforeEach(() => {
   api.gitCommit.mockResolvedValue('')
   api.gitBranches.mockResolvedValue({ current: 'main', detached: false, branches: [] })
   api.gitFetch.mockResolvedValue('')
-  api.gitPull.mockResolvedValue('')
+  api.gitPull.mockResolvedValue({ output: '', range: null })
   api.gitPush.mockResolvedValue('')
   api.gitStash.mockResolvedValue('')
   api.gitStashPop.mockResolvedValue('')
@@ -677,4 +680,65 @@ it('rechecks turn ownership after save suspension and requires both snapshots', 
   expect(await revert('/repo', { ...renameTurn, snapshot: { worktree: 'old' } })).toBe('stale')
   expect(api.gitTurnRevert).not.toHaveBeenCalled()
   expect(useGit.getState().busy).toBeNull()
+})
+
+const pullRange = { before: 'before', after: 'after', upstream: 'incoming', branch: 'main' }
+const pulled = { range: pullRange, commitCount: 1, fileCount: 2,
+  commits: [{ sha: 'incoming', subject: 'fix: issue' }], files: ['a', 'b'] }
+
+it('reads the pinned pull range after releasing the worktree lock and forgets the result with its root', async () => {
+  api.gitStatus.mockResolvedValue(status({ behind: 1 }))
+  api.gitPull.mockResolvedValueOnce({ range: pullRange, output: 'raw merge log' })
+  api.gitPullSummary.mockImplementationOnce(async () => {
+    expect(useGit.getState().busy).toBeNull()
+    expect(dispatchGitActionOperation).toHaveBeenCalledWith(expect.objectContaining({
+      root: '/repo', condition: 'PULL', branches: ['main'],
+    }))
+    return pulled
+  })
+  await useGit.getState().pull('/repo')
+  expect(api.gitPullSummary).toHaveBeenCalledWith('/repo', pullRange)
+  expect(useGit.getState().pullSummaries['/repo']).toEqual(pulled)
+  expect(ui.toast).toHaveBeenCalledWith('git.pullSummary.counts', 'success')
+  useGit.getState().forget('/repo')
+  expect(useGit.getState().pullSummaries).toEqual({})
+})
+
+it('keeps successful branch pulls successful if summary reads fail', async () => {
+  api.gitPullBranch.mockResolvedValueOnce({ range: { ...pullRange, branch: 'feature' }, output: '' })
+  api.gitPullSummary.mockRejectedValueOnce(new Error('history pruned'))
+  expect(await useGit.getState().pullBranch('/repo', { name: 'feature', kind: 'local' })).toBe(true)
+  expect(dispatchGitActionOperation).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
+    root: '/repo', condition: 'PULL', branches: ['feature'],
+  }))
+  expect(ui.toast).toHaveBeenCalledWith('git.pullSummary.unavailable', 'info')
+  expect(ui.showGitFailure).not.toHaveBeenCalled()
+})
+
+it('discards late summary results after a newer pull finishes', async () => {
+  const first = deferred<typeof pulled>()
+  api.gitPullBranch.mockResolvedValue({ range: pullRange, output: '' })
+  api.gitPullSummary.mockReturnValueOnce(first.promise).mockResolvedValueOnce({ ...pulled, fileCount: 7 })
+  const target = { name: 'main', kind: 'local' as const }
+  const old = useGit.getState().pullBranch('/repo', target)
+  await vi.waitFor(() => expect(api.gitPullSummary).toHaveBeenCalledOnce())
+  await useGit.getState().pullBranch('/repo', target)
+  first.resolve(pulled)
+  await old
+  expect(useGit.getState().pullSummaries['/repo'].fileCount).toBe(7)
+})
+
+it.each([
+  ['origin/main', 'git.pullSummary.current', 'success'],
+  ['', 'error.git.noUpstream', 'info'],
+])('distinguishes a zero-count pull for upstream "%s"', async (upstream, key, kind) => {
+  api.gitBranches.mockResolvedValueOnce({
+    current: 'main', detached: false, branches: [{ name: 'main', current: true, kind: 'local', upstream }],
+  })
+  api.gitStatus.mockResolvedValue(status({ behind: 0 }))
+  await useGit.getState().pull('/repo')
+  expect(ui.toast).toHaveBeenCalledWith(key, kind)
+  expect(dispatchGitActionOperation).toHaveBeenCalledTimes(upstream ? 1 : 0)
+  expect(api.gitPull).not.toHaveBeenCalled()
+  expect(api.gitPullSummary).not.toHaveBeenCalled()
 })

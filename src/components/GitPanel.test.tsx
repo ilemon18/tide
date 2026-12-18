@@ -7,6 +7,9 @@ import type { DirEntryInfo, DirPage, GitStatus, GitIdentityInfo } from '../lib/i
 const { git, workspace, settings, tabs, actions, drag, ui } = vi.hoisted(() => ({
   git: {
     statuses: {} as Record<string, GitStatus>, busy: null as string | null,
+    pullSummaries: {}, indexPending: {},
+    commitSuggestions: {} as Record<string, { chatId: string; messageId: string; fingerprint: string }>,
+    setCommitSuggestion: vi.fn(),
     identities: {} as Record<string, GitIdentityInfo>, temporaryIdentity: null, loadIdentity: vi.fn(), setTemporaryIdentity: vi.fn(), fetch: vi.fn(), clearStash: vi.fn(), commit: vi.fn(),
     removeFiles: vi.fn(), ignoreFiles: vi.fn(), discardFiles: vi.fn(),
     refresh: vi.fn(), stage: vi.fn(), unstage: vi.fn(), discard: vi.fn(), resetConflict: vi.fn(),
@@ -15,18 +18,24 @@ const { git, workspace, settings, tabs, actions, drag, ui } = vi.hoisted(() => (
   workspace: { roots: [{ id: '/repo', name: 'Repo', isGitRepo: true }] },
   settings: { agentEnabled: true },
   tabs: { tabs: [], activeId: null, openGitGraph: vi.fn(), openDiff: vi.fn(), openFile: vi.fn(), refreshFromDisk: vi.fn() },
-  actions: { readDir: vi.fn(), renameEntryFlow: vi.fn(), deleteEntryFlow: vi.fn(), revealEntry: vi.fn(), copyText: vi.fn(), newChat: vi.fn(), gitStashCount: vi.fn(), gitStashList: vi.fn(), gitCommitHistory: vi.fn() },
-  ui: { openBranchMenu: vi.fn(), toast: vi.fn(), confirmReq: null },
+  actions: { startGitTask: vi.fn(), gitStagedContext: vi.fn(), readDir: vi.fn(), renameEntryFlow: vi.fn(), deleteEntryFlow: vi.fn(), revealEntry: vi.fn(), copyText: vi.fn(), newChat: vi.fn(), gitStashCount: vi.fn(), gitStashList: vi.fn(), gitCommitHistory: vi.fn() },
+  ui: { confirm: vi.fn(), openBranchMenu: vi.fn(), toast: vi.fn(), confirmReq: null },
   drag: { finished: false, begin: vi.fn() },
 }))
 vi.mock('../store/ui', () => ({ useUi: { getState: () => ui } }))
-vi.mock('../store/git', () => ({ useGit: Object.assign((select: (state: unknown) => unknown) => select(git), { getState: () => git }) }))
+vi.mock('../store/git', () => ({ waitForIndexQueue: async () => {}, useGit: Object.assign((select: (state: unknown) => unknown) => select(git), { getState: () => git }) }))
 vi.mock('../store/workspace', () => ({ useWorkspace: (select: (state: unknown) => unknown) => select(workspace) }))
 vi.mock('../store/settings', () => ({ useSettings: (select: (state: unknown) => unknown) => select(settings) }))
 vi.mock('../store/tabs', () => ({ useTabs: Object.assign((select: (state: unknown) => unknown) => select(tabs), { getState: () => tabs }) }))
 vi.mock('../store/blame', () => ({ useBlame: { getState: () => ({ clear: vi.fn(), scheduleFetch: vi.fn() }) } }))
-vi.mock('../store/agent', () => ({ useAgent: { getState: () => ({ newChat: actions.newChat }) } }))
-vi.mock('../lib/ipc', () => ({ api: { readDir: actions.readDir, gitStashCount: actions.gitStashCount, gitStashList: actions.gitStashList, gitCommitHistory: actions.gitCommitHistory, gitGraphDetail: vi.fn().mockResolvedValue({ parents: ['base'] }), gitGraphFiles: vi.fn().mockResolvedValue({ files: [], hasMore: false }), gitCancelRead: vi.fn().mockResolvedValue(undefined) }, errorCode: (error: { code?: string }) => error.code ?? null }))
+vi.mock('../store/agent', () => {
+  const state = { newChat: actions.newChat, startGitTask: actions.startGitTask, chats: {
+    task: { root: '/repo', messages: [{ role: 'assistant', id: 'reply', readOnly: true, completion: 'completed',
+      items: [{ type: 'text', text: 'fix: generated message' }] }] },
+  } }
+  return { useAgent: Object.assign((select: (state: unknown) => unknown) => select(state), { getState: () => state }) }
+})
+vi.mock('../lib/ipc', () => ({ errorText: String, api: { gitStagedContext: actions.gitStagedContext, readDir: actions.readDir, gitStashCount: actions.gitStashCount, gitStashList: actions.gitStashList, gitCommitHistory: actions.gitCommitHistory, gitGraphDetail: vi.fn().mockResolvedValue({ parents: ['base'] }), gitGraphFiles: vi.fn().mockResolvedValue({ files: [], hasMore: false }), gitCancelRead: vi.fn().mockResolvedValue(undefined) }, errorCode: (error: { code?: string }) => error.code ?? null }))
 vi.mock('../lib/actions', () => ({ renameEntryFlow: actions.renameEntryFlow, deleteEntryFlow: actions.deleteEntryFlow, revealEntry: actions.revealEntry, createBranch: vi.fn(), openRemoteRepository: vi.fn() }))
 vi.mock('../lib/clipboard', () => ({ copyText: actions.copyText }))
 vi.mock('../lib/fileDragState', () => ({ beginFilePointerDrag: drag.begin, wasFileDragJustFinished: () => drag.finished }))
@@ -46,6 +55,9 @@ beforeEach(() => {
   actions.readDir.mockReset().mockResolvedValue({ entries: [entry()], hasMore: false })
   actions.gitStashCount.mockReset().mockResolvedValue(2)
   git.busy = null
+  git.commitSuggestions = {}
+  actions.gitStagedContext.mockResolvedValue({ patch: 'staged', subjects: [], fingerprint: 'same', truncated: false })
+  actions.startGitTask.mockResolvedValue('task')
   git.identities = {}
   actions.gitCommitHistory.mockResolvedValue({ messages: ['saved message'], limit: 5 })
   git.commit.mockResolvedValue(true)
@@ -503,4 +515,58 @@ it('opens Git Graph only through the dedicated action for a repository', () => {
   expect(tabs.openGitGraph).not.toHaveBeenCalled()
   fireEvent.click(button('git.graph.title'))
   expect(tabs.openGitGraph).toHaveBeenCalledExactlyOnceWith('/repo')
+})
+
+it('offers staged actions only with an enabled agent and staged changes', () => {
+  const { rerender } = render(<GitPanel />)
+  expect(screen.queryByText('git.assist.generate')).toBeNull()
+  git.statuses['/repo'] = { ...git.statuses['/repo'], staged: [{ path: 'a.ts', status: 'M' }] }
+  settings.agentEnabled = false
+  rerender(<GitPanel key="disabled" />)
+  expect(screen.queryByText('git.assist.review')).toBeNull()
+  expect(actions.gitStagedContext).not.toHaveBeenCalled()
+})
+
+it.each(['commit', 'review'])('captures the index only on explicit %s and leaves the editor untouched', async kind => {
+  git.statuses['/repo'].staged = [{ path: 'a.ts', status: 'M' }]
+  render(<GitPanel />)
+  const editor = screen.getByPlaceholderText('git.commitPlaceholder') as HTMLTextAreaElement
+  fireEvent.change(editor, { target: { value: 'my draft' } })
+  expect(actions.gitStagedContext).not.toHaveBeenCalled()
+  fireEvent.click(button(kind === 'commit' ? 'git.assist.generate' : 'git.assist.review'))
+  await waitFor(() => expect(actions.startGitTask).toHaveBeenCalledWith('/repo', {
+    kind, staged: expect.objectContaining({ patch: 'staged' }),
+  }))
+  expect(actions.gitStagedContext).toHaveBeenCalledWith('/repo', kind === 'commit')
+  expect(editor.value).toBe('my draft')
+  expect(git.commit).not.toHaveBeenCalled()
+  if (kind === 'commit') expect(git.setCommitSuggestion).toHaveBeenCalledWith('/repo', { chatId: 'task', messageId: 'reply', fingerprint: 'same' })
+  else expect(git.setCommitSuggestion).not.toHaveBeenCalled()
+})
+
+it('requires confirmation and a matching staged snapshot before replacing a draft', async () => {
+  git.statuses['/repo'].staged = [{ path: 'a.ts', status: 'M' }]
+  git.commitSuggestions['/repo'] = { chatId: 'task', messageId: 'reply', fingerprint: 'same' }
+  render(<GitPanel />)
+  const editor = screen.getByPlaceholderText('git.commitPlaceholder') as HTMLTextAreaElement
+  fireEvent.change(editor, { target: { value: 'draft' } })
+  ui.confirm.mockResolvedValueOnce(false).mockResolvedValue(true)
+  fireEvent.click(button('git.assist.apply'))
+  await waitFor(() => expect(button('git.assist.apply').disabled).toBe(false))
+  expect(editor.value).toBe('draft')
+  expect(actions.gitStagedContext).not.toHaveBeenCalled()
+  fireEvent.click(button('git.assist.apply'))
+  await waitFor(() => expect(editor.value).toBe('fix: generated message'))
+  expect(git.commit).not.toHaveBeenCalled()
+})
+
+it('rejects a draft if the index changed during generation', async () => {
+  git.statuses['/repo'].staged = [{ path: 'a.ts', status: 'M' }]
+  git.commitSuggestions['/repo'] = { chatId: 'task', messageId: 'reply', fingerprint: 'outdated' }
+  render(<GitPanel />)
+  fireEvent.click(button('git.assist.apply'))
+  await waitFor(() => expect(ui.toast).toHaveBeenCalledWith('error.git.stagedChanged', 'error'))
+  expect((screen.getByPlaceholderText('git.commitPlaceholder') as HTMLTextAreaElement).value).toBe('')
+  expect(git.setCommitSuggestion).toHaveBeenCalledWith('/repo', null)
+  expect(git.commit).not.toHaveBeenCalled()
 })
