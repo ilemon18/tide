@@ -60,7 +60,7 @@ it('keeps the macOS toggle outside the hidden navigation card and its drag surfa
   expect(toggle.className).toContain('tide-sidebar-toggle-overlay')
   expect(nav?.contains(toggle)).toBe(false)
   expect(strip?.contains(toggle)).toBe(false)
-  expect(nav?.className).toContain('hidden')
+  expect(nav?.classList.contains('hidden')).toBe(true)
   expect(nav?.getAttribute('aria-hidden')).toBe('true')
   expect(nav?.getAttribute('data-sidebar-collapsed')).toBe('true')
   expect(nav?.querySelector('.tide-project-bar')).toBeNull()
