@@ -4,6 +4,7 @@ import { useWorkspace } from '../store/workspace'
 import { addFavoriteFilesDialog, newWindow, openFileDialog, openFolderDialog, openWorkspace } from '../lib/actions'
 import { Icon } from './Icon'
 import { FileIcon } from './FileIcon'
+import { WelcomeGuide } from './WelcomeGuide'
 import { TideMark } from './TideMark'
 import { ContextMenu } from './ContextMenu'
 import { useUi } from '../store/ui'
@@ -108,6 +109,8 @@ export function Welcome() {
             </button>
           </div>
         </div>
+
+        <WelcomeGuide firstVisit={!currentRoot && recent.length === 0} />
 
         {currentRoot || recentOnly.length > 0 ? (
           <section aria-label={t('welcome.recent')} className="welcome-projects mt-5 border-t border-line/60 pt-4">

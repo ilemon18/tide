@@ -324,7 +324,8 @@ export async function closeWorkspaceDialog(): Promise<void> {
 }
 
 export async function removeRoot(rootId: string): Promise<void> {
-  const openTabs = useTabs.getState().tabs.filter((t) => t.root === rootId)
+  // Recovery copies have no write target, but still belong to this project's discard prompt.
+  const openTabs = useTabs.getState().tabs.filter((t) => t.root === rootId || t.recoveredFrom?.root === rootId)
   if (openTabs.some((t) => t.dirty)) {
     const ok = await useUi.getState().confirm({
       title: t('dialog.removeProject.title'),

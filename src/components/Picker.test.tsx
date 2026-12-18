@@ -42,3 +42,14 @@ it('virtualizes large option lists and scrolls to later options', () => {
   expect(screen.getByRole('button', { name: 'Branch 1000' })).toBeTruthy()
   expect(menu.querySelectorAll('button').length).toBeLessThan(30)
 })
+
+it('does not build menu entries while a branch picker stays closed', () => {
+  const description = vi.fn(() => 'current branch')
+  const options = [{ id: 'a', label: 'Alpha', get description() { return description() } }]
+  const props = { label: 'Branches', options, value: 'a', onPick: vi.fn() }
+  const { rerender } = render(<Picker {...props} />)
+  rerender(<Picker {...props} />)
+  expect(description).not.toHaveBeenCalled()
+  fireEvent.click(screen.getByRole('button', { name: 'Branches' }))
+  expect(description).toHaveBeenCalled()
+})

@@ -8,12 +8,14 @@ import { WebglAddon } from '@xterm/addon-webgl'
 import { api, errorText } from '../lib/ipc'
 import { useSettings } from '../store/settings'
 import { useUi } from '../store/ui'
-import { registerPtyHandler, useTerminal, type TerminalTab } from '../store/terminal'
+import { beginPtyOpen, registerPtyHandler, setupPtyEvents, useTerminal, type TerminalTab } from '../store/terminal'
 import { buildTerminalTheme } from '../theme/xtermTheme'
 import { terminalStack } from '../lib/fonts'
 import { noteTerminalCommand } from '../lib/terminalGitSync'
 import { budget } from '../lib/memoryBudget'
 import { useMemoryProfile } from '../lib/useMemoryProfile'
+import { TerminalOutput, terminalWriteSize } from '../lib/terminalOutput'
+import { createTerminalFitScheduler } from '../lib/terminalLayout'
 import { isLayoutDragging, onLayoutDragging } from '../lib/layoutBus'
 import { isMac, isWindows } from '../lib/paths'
 import { shortcutKey } from '../lib/keys'
@@ -55,7 +57,7 @@ type Props = {
 export function TerminalView({ tab, active }: Props) {
   const hostRef = useRef<HTMLDivElement>(null)
   const termRef = useRef<Terminal | null>(null)
-  const fitRef = useRef<FitAddon | null>(null)
+  const layoutRef = useRef<ReturnType<typeof createTerminalFitScheduler> | null>(null)
   const ptyRef = useRef<string | null>(null)
   const activeRef = useRef(active)
   const panelOpenRef = useRef(useTerminal.getState().visible)
@@ -69,9 +71,6 @@ export function TerminalView({ tab, active }: Props) {
   /** Latest report held while the view cannot parse output (hidden tab / panel / window). */
   const pendingThemeReportRef = useRef<string | null>(null)
   const notifyThemeRef = useRef<(dark: boolean) => void>(() => {})
-  /** Set by the mount effect: later effects re-fit the terminal and need the same coalesced PTY resize */
-  const ptySizeSyncRef = useRef<(immediate?: boolean) => void>(() => {})
-
   const panelOpen = useTerminal((s) => s.visible)
   const focusSeq = useTerminal((s) => s.focusSeq)
 
@@ -131,7 +130,6 @@ export function TerminalView({ tab, active }: Props) {
 
     const fit = new FitAddon()
     term.loadAddon(fit)
-    fitRef.current = fit
 
     // Copy-as-HTML serializes the selection with its ANSI colors; the addon is cheap and only
     // walks the buffer when the menu item runs.
@@ -177,9 +175,8 @@ export function TerminalView({ tab, active }: Props) {
       }
     }
 
+    const canMeasure = () => !disposed && host.clientWidth > 0 && host.clientHeight > 0
     const safeFit = () => {
-      if (disposed) return
-      if (!host.clientWidth || !host.clientHeight) return
       try {
         fit.fit()
       } catch {
@@ -187,11 +184,12 @@ export function TerminalView({ tab, active }: Props) {
       }
     }
 
-    safeFit()
+    if (canMeasure()) safeFit()
 
     // ConPTY resize is far more expensive than a Unix ioctl. Sending one per animation frame while
     // the window is dragged stalls shell output and makes the whole app jitter, so keep the visual
     // fit immediate but coalesce the shell resize, and never re-send an identical grid.
+    const windows = isWindows()
     let ptySize = { id: '', cols: 0, rows: 0 }
     let ptyResizeTimer: ReturnType<typeof setTimeout> | null = null
     const sendPtySize = () => {
@@ -212,18 +210,12 @@ export function TerminalView({ tab, active }: Props) {
         clearTimeout(ptyResizeTimer)
         ptyResizeTimer = null
       }
-      if (immediate || !isWindows()) sendPtySize()
+      if (immediate || !windows) sendPtySize()
       else ptyResizeTimer = setTimeout(sendPtySize, 120)
     }
-    ptySizeSyncRef.current = syncPtySize
 
-    // WebView2 paints xterm's DOM renderer more slowly than WKWebView does. A 128 KiB frame can
-    // hold the main thread past a vsync on a build dump; half of it keeps typing and scrolling
-    // responsive while the queue still drains in order.
-    const MAX_WRITE = isWindows() ? 64 * 1024 : 128 * 1024
-    const MAX_HIDDEN_QUEUE = 128 * 1024
-    let outputQueue: string[] = []
-    let outputSize = 0
+    let writeSize = budget.terminalFrameChars(windows)
+    const output = new TerminalOutput()
     let flushRaf = 0
     let flushTimer: ReturnType<typeof setTimeout> | null = null
     let writing = false
@@ -239,24 +231,6 @@ export function TerminalView({ tab, active }: Props) {
       term.write('\x1b[2J\x1b[3J\x1b[H')
     }
 
-    const trimOutputQueue = () => {
-      while (outputSize > MAX_HIDDEN_QUEUE && outputQueue.length > 1) {
-        const head = outputQueue.shift()
-        if (!head) break
-        outputSize -= head.length
-      }
-      if (outputSize <= MAX_HIDDEN_QUEUE || outputQueue.length === 0) return
-      const head = outputQueue[0]
-      let keep = head.length - (outputSize - MAX_HIDDEN_QUEUE)
-      // Do not start a retained tail in the middle of a UTF-16 surrogate pair.
-      if (keep > 0 && keep < head.length) {
-        const code = head.charCodeAt(keep)
-        if (code >= 0xdc00 && code <= 0xdfff) keep -= 1
-      }
-      outputQueue[0] = head.slice(Math.max(0, keep))
-      outputSize = outputQueue[0].length
-    }
-
     const clearFlushSchedule = () => {
       if (flushRaf) cancelAnimationFrame(flushRaf)
       if (flushTimer) clearTimeout(flushTimer)
@@ -265,53 +239,25 @@ export function TerminalView({ tab, active }: Props) {
     }
 
     const scheduleFlush = () => {
-      if (disposed || writing || outputSize === 0 || !canWrite()) return
+      if (disposed || writing || output.length === 0 || !canWrite()) return
       if (flushRaf || flushTimer) return
       // rAF is normally the right cadence, but an occluded WKWebView can throttle it for seconds.
       flushTimer = setTimeout(flush, 80)
       flushRaf = requestAnimationFrame(flush)
     }
 
-    const takeChunk = (): string => {
-      let remaining = MAX_WRITE
-      const pieces: string[] = []
-      while (remaining > 0 && outputQueue.length > 0) {
-        const head = outputQueue[0]
-        if (head.length <= remaining) {
-          outputQueue.shift()
-          outputSize -= head.length
-          pieces.push(head)
-          remaining -= head.length
-          continue
-        }
-        let split = remaining
-        // Never leave half of a surrogate pair on either side of a frame boundary.
-        if (split > 0 && split < head.length) {
-          const next = head.charCodeAt(split)
-          const previous = head.charCodeAt(split - 1)
-          if (next >= 0xdc00 && next <= 0xdfff && previous >= 0xd800 && previous <= 0xdbff) {
-            split -= 1
-            // At the one-unit edge, take the pair together rather than making no progress.
-            if (split === 0) split = Math.min(head.length, remaining + 1)
-          }
-        }
-        pieces.push(head.slice(0, split))
-        outputQueue[0] = head.slice(split)
-        outputSize -= split
-        remaining = 0
-      }
-      return pieces.join('')
-    }
-
     function flush() {
       clearFlushSchedule()
-      if (disposed || writing || outputSize === 0 || !canWrite()) return
+      if (disposed || writing || output.length === 0 || !canWrite()) return
       writing = true
-      const chunk = takeChunk()
+      const chunk = output.take(writeSize)
+      const started = windows ? performance.now() : 0
       try {
         term.write(chunk, () => {
           writing = false
-          if (!disposed) tracking.written()
+          if (disposed) return
+          if (windows && canWrite()) writeSize = terminalWriteSize(windows, writeSize, chunk.length, performance.now() - started)
+          tracking.written()
           scheduleFlush()
         })
       } catch {
@@ -319,14 +265,13 @@ export function TerminalView({ tab, active }: Props) {
       }
     }
 
-    /** Queue output locally. Hidden terminals keep only the newest 128 KiB tail. */
+    /** Trim only hidden output. Visible sessions drain in order. */
     const enqueue = (data: string) => {
       if (disposed || !data) return
       themeReportRef.current = scanThemeReports(themeReportRef.current, data)
       if (!themeReportRef.current.enabled) pendingThemeReportRef.current = null
-      outputQueue.push(data)
-      outputSize += data.length
-      if (!canWrite()) trimOutputQueue()
+      output.push(data)
+      if (!canWrite()) output.trim()
       scheduleFlush()
     }
 
@@ -343,7 +288,7 @@ export function TerminalView({ tab, active }: Props) {
     }
 
     flushOutputRef.current = () => {
-      if (!canWrite()) trimOutputQueue()
+      if (!canWrite()) output.trim()
       flush()
       scheduleFlush()
       flushThemeReport()
@@ -370,11 +315,13 @@ export function TerminalView({ tab, active }: Props) {
       const live = useTerminal.getState().tabs.find((t) => t.id === tab.id)
       if (live?.ptyId) {
         attach(live.ptyId)
-        safeFit()
-        syncPtySize(true)
+        if (canWrite()) syncPtySize(true)
         return
       }
+      const finishOpen = beginPtyOpen()
       try {
+        await setupPtyEvents()
+        if (disposed) return
         const cols = term.cols
         const rows = term.rows
         const id = await api.ptyOpen(tab.root, tab.rel, cols, rows, useSettings.getState().palette.dark)
@@ -398,6 +345,8 @@ export function TerminalView({ tab, active }: Props) {
             /* ignore */
           }
         }
+      } finally {
+        finishOpen()
       }
     }
     const ptyWriteQueue = createPtyWriteQueue((data) => {
@@ -572,33 +521,41 @@ export function TerminalView({ tab, active }: Props) {
       return true
     })
 
-    // The bundled font loads asynchronously: remeasure once ready so the first frame does not use
-    // the fallback font's (wrong) column width
-    void document.fonts?.ready.then(() => {
-      if (disposed) return
-      safeFit()
-      term.refresh(0, term.rows - 1)
-      syncPtySize(true)
-    })
-
-    // Dragging the splitter resizes the container every frame. Continuous fit outruns xterm's repaint
-    // and skews line heights / overlaps text; skip during the drag, correct once on release.
-    let fitRaf = 0
-    const scheduleFit = () => {
-      if (disposed || fitRaf) return
-      fitRaf = requestAnimationFrame(() => {
-        fitRaf = 0
-        if (disposed || isLayoutDragging()) return
+    // ResizeObserver will fire again when a zero-sized host becomes measurable.
+    const layout = createTerminalFitScheduler(
+      canWrite,
+      () => !isLayoutDragging() && canMeasure(),
+      reason => {
         safeFit()
         syncPtySize()
-      })
-    }
-
-    const ro = new ResizeObserver(scheduleFit)
+        if (reason === 'resize') return
+        // WKWebView can resume with a partially painted glyph cache.
+        try {
+          term.refresh(0, term.rows - 1)
+          if (reason === 'activate' || (reason === 'restore' && hadFocusRef.current && document.hasFocus())) {
+            term.focus()
+          }
+        } catch {
+          /* The renderer may be resetting after a context loss. */
+        }
+      },
+    )
+    layoutRef.current = layout
+    const ro = new ResizeObserver(() => layout.request('resize'))
     ro.observe(host)
-    const offDrag = onLayoutDragging((active) => {
-      if (!active) scheduleFit()
+    const offDrag = onLayoutDragging(dragging => {
+      if (!dragging) layout.request('resize')
     })
+    void document.fonts?.ready.then(() => layout.request('repaint'))
+
+    const restore = () => {
+      documentVisibleRef.current = document.visibilityState !== 'hidden'
+      flushOutputRef.current()
+      if (canWrite()) layout.request('restore')
+      else layout.cancel()
+    }
+    document.addEventListener('visibilitychange', restore)
+    window.addEventListener('focus', restore)
 
     return () => {
       // Order matters: set the flag, then drop observers, then dispose, so callbacks cannot re-enter
@@ -611,17 +568,17 @@ export function TerminalView({ tab, active }: Props) {
       host.removeEventListener('focusout', onHostFocusOut)
       ro.disconnect()
       offDrag()
-      if (fitRaf) cancelAnimationFrame(fitRaf)
-      fitRaf = 0
+      document.removeEventListener('visibilitychange', restore)
+      window.removeEventListener('focus', restore)
+      layout.cancel()
+      layoutRef.current = null
       if (ptyResizeTimer) clearTimeout(ptyResizeTimer)
       ptyResizeTimer = null
       clearFlushSchedule()
-      outputQueue = []
-      outputSize = 0
+      output.clear()
       flushOutputRef.current = () => {}
       notifyThemeRef.current = () => {}
       pendingThemeReportRef.current = null
-      ptySizeSyncRef.current = () => {}
       try {
         unregisterCommands()
         unregisterActions()
@@ -649,7 +606,6 @@ export function TerminalView({ tab, active }: Props) {
         /* ignore */
       }
       termRef.current = null
-      fitRef.current = null
       ptyRef.current = null
     }
     // Create only on mount
@@ -658,123 +614,15 @@ export function TerminalView({ tab, active }: Props) {
 
   useEffect(() => {
     activeRef.current = active
-    flushOutputRef.current()
-  }, [active])
-
-  useEffect(() => {
     panelOpenRef.current = panelOpen
     flushOutputRef.current()
-  }, [panelOpen])
-
-  // Visibility changes can stop rAF entirely; resume the per-terminal queue as soon as it runs again.
-  useEffect(() => {
-    const onVisibility = () => {
-      documentVisibleRef.current = document.visibilityState === 'visible'
-      flushOutputRef.current()
-    }
-    const onFocus = () => {
-      documentVisibleRef.current = true
-      flushOutputRef.current()
-    }
-    document.addEventListener('visibilitychange', onVisibility)
-    window.addEventListener('focus', onFocus)
-    return () => {
-      document.removeEventListener('visibilitychange', onVisibility)
-      window.removeEventListener('focus', onFocus)
-    }
-  }, [])
-
-  // Back from another app / minimized: WKWebView paused rendering, so xterm's glyph cache may be
-// only half painted (large blank areas / misplaced text). On return, fit + full repaint and sync the PTY size.
-  useEffect(() => {
-    let raf = 0
-    let retry: ReturnType<typeof setTimeout> | null = null
-
-    const restore = () => {
-      if (document.visibilityState === 'hidden') return
-      if (raf) cancelAnimationFrame(raf)
-      raf = requestAnimationFrame(() => {
-        raf = 0
-        const term = termRef.current
-        const host = hostRef.current
-        const fit = fitRef.current
-        if (!term || !host || !fit) return
-        // Right after resuming the container may still be 0-sized; retry later
-        if (!host.clientWidth || !host.clientHeight) {
-          if (retry) clearTimeout(retry)
-          retry = setTimeout(restore, 150)
-          return
-        }
-        try {
-          fit.fit()
-        } catch {
-          /* ignore */
-        }
-        try {
-          term.refresh(0, term.rows - 1)
-        } catch {
-          /* ignore */
-        }
-        ptySizeSyncRef.current()
-        if (activeRef.current && panelOpenRef.current && hadFocusRef.current && document.hasFocus()) {
-          try {
-            term.focus()
-          } catch {
-            /* ignore */
-          }
-        }
-      })
-    }
-
-    const onVisibility = () => {
-      if (document.visibilityState === 'visible') restore()
-    }
-
-    window.addEventListener('focus', restore)
-    document.addEventListener('visibilitychange', onVisibility)
-    return () => {
-      if (raf) cancelAnimationFrame(raf)
-      if (retry) clearTimeout(retry)
-      window.removeEventListener('focus', restore)
-      document.removeEventListener('visibilitychange', onVisibility)
-    }
-  }, [])
+    if (active && panelOpen) layoutRef.current?.request('activate')
+    else layoutRef.current?.cancel()
+  }, [active, panelOpen, focusSeq])
 
   useEffect(() => {
-    if (!active) return
-    const host = hostRef.current
-    const term = termRef.current
-    const fit = fitRef.current
-    if (!host || !term || !fit) return
-    let retry: ReturnType<typeof setTimeout> | null = null
-    const apply = (allowRetry: boolean) => {
-      if (!host.clientWidth) {
-        if (allowRetry) retry = setTimeout(() => apply(false), 60)
-        return
-      }
-      try {
-        fit.fit()
-      } catch {
-        /* ignore */
-      }
-      try {
-        term.refresh(0, term.rows - 1)
-      } catch {
-        /* ignore */
-      }
-      ptySizeSyncRef.current()
-      try {
-        term.focus()
-      } catch {
-        /* ignore */
-      }
-    }
-    const id = requestAnimationFrame(() => apply(true))
-    return () => {
-      cancelAnimationFrame(id)
-      if (retry) clearTimeout(retry)
-    }
-  }, [active, focusSeq])
+    if (!activeRef.current || !panelOpenRef.current || !documentVisibleRef.current) flushOutputRef.current()
+  }, [memoryProfile])
 
   useEffect(() => {
     const term = termRef.current
@@ -786,7 +634,6 @@ export function TerminalView({ tab, active }: Props) {
 
   useEffect(() => {
     const term = termRef.current
-    const host = hostRef.current
     if (!term) return
     let disposed = false
     const stack = terminalStack(fontFamily, fontItalic)
@@ -794,25 +641,14 @@ export function TerminalView({ tab, active }: Props) {
     term.options.fontFamily = stack
     term.options.fontWeight = fontWeight
     term.options.fontWeightBold = Math.min(900, fontWeight + 300)
-    if (host && host.clientWidth > 0 && fitRef.current) {
-      try {
-        fitRef.current.fit()
-      } catch {
-        /* ignore */
-      }
-      ptySizeSyncRef.current()
-    }
+    layoutRef.current?.request('repaint')
     if (document.fonts?.load) void Promise.all([
       document.fonts.load(`${fontWeight} ${fontSize}px ${stack}`),
       document.fonts.load(`${Math.min(900, fontWeight + 300)} ${fontSize}px ${stack}`),
     ]).then(() => {
       if (disposed || termRef.current !== term) return
       term.clearTextureAtlas()
-      term.refresh(0, Math.max(0, term.rows - 1))
-      if (host && host.clientWidth > 0 && fitRef.current) {
-        try { fitRef.current.fit() } catch { /* hidden terminal */ }
-        ptySizeSyncRef.current()
-      }
+      layoutRef.current?.request('repaint')
     }).catch(() => {})
     return () => { disposed = true }
   }, [fontFamily, fontWeight, fontItalic, fontSize])

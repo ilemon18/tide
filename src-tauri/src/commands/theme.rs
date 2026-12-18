@@ -42,11 +42,11 @@ pub struct Settings {
     pub font_family: String,
     #[serde(deserialize_with = "deserialize_font_weight")]
     pub font_weight: u32,
-    #[serde(deserialize_with = "deserialize_font_italic")]
+    #[serde(deserialize_with = "deserialize_default_off")]
     pub font_italic: bool,
     #[serde(deserialize_with = "deserialize_font_weight")]
     pub ui_font_weight: u32,
-    #[serde(deserialize_with = "deserialize_font_italic")]
+    #[serde(deserialize_with = "deserialize_default_off")]
     pub ui_font_italic: bool,
     /// UI font size
     #[serde(deserialize_with = "deserialize_u32_rounded")]
@@ -76,7 +76,7 @@ pub struct Settings {
     pub terminal_font_size: u32,
     #[serde(deserialize_with = "deserialize_font_weight")]
     pub terminal_font_weight: u32,
-    #[serde(deserialize_with = "deserialize_font_italic")]
+    #[serde(deserialize_with = "deserialize_default_off")]
     pub terminal_font_italic: bool,
     /// Terminal scrollback lines
     #[serde(deserialize_with = "deserialize_u32_rounded")]
@@ -87,6 +87,8 @@ pub struct Settings {
     #[serde(deserialize_with = "deserialize_u32_rounded")]
     pub tab_size: u32,
     pub auto_save: bool,
+    #[serde(deserialize_with = "deserialize_default_off")]
+    pub editor_recovery: bool,
     pub word_wrap: bool,
     /// Strip trailing whitespace / ensure a final newline on save
     pub trim_trailing_whitespace: bool,
@@ -275,7 +277,7 @@ where
     })
 }
 
-fn deserialize_font_italic<'de, D>(deserializer: D) -> Result<bool, D::Error>
+fn deserialize_default_off<'de, D>(deserializer: D) -> Result<bool, D::Error>
 where
     D: serde::Deserializer<'de>,
 {
@@ -403,6 +405,7 @@ impl Default for Settings {
             terminal_shell: String::new(),
             tab_size: 2,
             auto_save: false,
+            editor_recovery: false,
             word_wrap: false,
             trim_trailing_whitespace: false,
             insert_final_newline: false,
@@ -475,6 +478,9 @@ pub struct SavedTab {
     /// Cursor line / column to restore after restart (1-based)
     pub line: u32,
     pub col: u32,
+    pub pinned: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub word_wrap: Option<bool>,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -825,6 +831,23 @@ mod compat {
     use super::{is_favorite_path, FavoriteFile, Session, Settings};
 
     #[test]
+    fn saved_tabs_preserve_explicit_wrap_and_accept_older_sessions() {
+        let older: super::SavedTab = serde_json::from_str(r#"{"rel":"a.ts","line":3,"col":1}"#).unwrap();
+        assert!(!older.pinned);
+        assert_eq!(older.word_wrap, None);
+        let saved = super::SavedTab {
+            pinned: true,
+            word_wrap: Some(false),
+            ..older
+        };
+        let json = serde_json::to_value(&saved).unwrap();
+        assert_eq!(json["wordWrap"], false);
+        let restored: super::SavedTab = serde_json::from_value(json).unwrap();
+        assert!(restored.pinned);
+        assert_eq!(restored.word_wrap, Some(false));
+    }
+
+    #[test]
     fn favorite_files_default_empty_and_round_trip() {
         let legacy: Session = serde_json::from_str(r#"{"recent":[]}"#).expect("legacy session");
         assert!(legacy.favorite_files.is_empty());
@@ -931,6 +954,7 @@ assert!(out.get("theme").is_none(), "a retired key must not be written back");
         assert!(settings.favorite_files_visible);
         assert!(settings.symbol_ruler);
         assert!(!settings.auto_save);
+        assert!(!settings.editor_recovery);
         assert_eq!(settings.font_weight, 400);
         assert_eq!(settings.ui_font_weight, 400);
         assert!(!settings.font_italic);

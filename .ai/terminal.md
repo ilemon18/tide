@@ -9,6 +9,7 @@ scope:
   - src/lib/terminalTools*.ts
   - src/lib/projectShortcuts*.ts
   - src/lib/terminalLayout*.ts
+  - src/lib/terminalOutput*.ts
   - src/lib/terminalGitSync*.ts
   - src/lib/terminalInput*.ts
   - src/lib/terminalThemeReport*.ts
@@ -39,3 +40,5 @@ Rust owns PTY lifetime and reaping; frontend sends input/resize/close and consum
 - Selection is lazy; context actions target the active tab, preserve selection and work for exited output. Copy/copy-as-HTML use the native clipboard plugin, never `navigator.clipboard`; Clear reuses the runtime escape sequence.
 - Project commands read manifests on open, choose a declared manager/lockfile/npm and expose only portable scripts. Preview bodies; selection never runs them. One explicit launch belongs to one fresh root shell and never replays on remount/restart/retarget; only saved commands persist locally.
 - Track submissions via xterm markers, never raw keys. OSC 133/633 exit codes outrank bounded output hints; teardown clears markers/timers. Resolve output paths from startup, reject escapes and send only edited previews to read-only Agent requests; never execute output.
+- Register owner-targeted `pty:data:<owner>` and `pty:exit:<owner>` before opening. Preserve early output/exits during concurrent opens, then drop orphan data. Rust blocks on idle and flushes decoded UTF-8 by fixed deadline, size or EOF.
+- `TerminalOutput` trims hidden and unmounted tails to the current profile. Visible writes drain in order, adapting to callback latency on Windows. Coalesce visible fits and wait on resize or drag end for valid geometry.

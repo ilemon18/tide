@@ -1,6 +1,6 @@
 import { create } from 'zustand'
 import { api } from '../lib/ipc'
-import { isUnder } from '../lib/paths'
+import { dirname, hasPathOrAncestor, isUnder } from '../lib/paths'
 import { budget } from '../lib/memoryBudget'
 
 /**
@@ -65,7 +65,7 @@ type FolderChainStore = {
    * Mark affected chains stale without dismantling the displayed tree. Ancestors and descendants can
    * change shape; without `rel` invalidate the whole root. Only visible rows revalidate.
    */
-  invalidate: (root: string, rel?: string) => void
+  invalidate: (root: string, rel?: string | ReadonlySet<string>) => void
   /** Remove entries on confirmed deletion / workspace release. */
   forget: (root: string, rel?: string) => void
   /** Drop oldest settled entries after a smaller memory profile is selected. */
@@ -150,10 +150,6 @@ export const useFolderChain = create<FolderChainStore>((set, get) => {
     }
   }
 
-  /** Whether a chain starting at `startRel` is affected by a change at `rel` */
-  const affected = (startRel: string, rel: string | undefined) =>
-    rel === undefined || rel === '' || isUnder(rel, startRel) || isUnder(startRel, rel)
-
   return {
     chains: {},
     revision: 0,
@@ -192,22 +188,36 @@ export const useFolderChain = create<FolderChainStore>((set, get) => {
     },
 
     invalidate: (root, rel) => {
+      const paths = typeof rel === 'string' ? new Set([rel]) : rel
+      if (paths?.size === 0) return
       const prefix = `${root}:`
-      for (const key of Object.keys(get().chains)) {
-        if (key.startsWith(prefix) && affected(key.slice(prefix.length), rel)) stale.add(key)
+      // A compact row changes when either an ancestor or a descendant changed.
+      const all = !paths || paths.has('')
+      const ancestors = new Set<string>()
+      if (paths && !all) {
+        for (const path of paths) {
+          for (let parent = dirname(path); parent && !ancestors.has(parent); parent = dirname(parent)) {
+            ancestors.add(parent)
+          }
+        }
       }
-      queue = queue.filter((task) => task.root !== root || !affected(task.rel, rel))
-      for (const [key] of [...latest]) {
-        if (key.startsWith(prefix) && affected(key.slice(prefix.length), rel)) latest.delete(key)
+      const affected = (path: string) => !paths || all || ancestors.has(path) || hasPathOrAncestor(path, paths)
+      const matches = (key: string) => key.startsWith(prefix) && affected(key.slice(prefix.length))
+      for (const key of Object.keys(get().chains)) {
+        if (matches(key)) stale.add(key)
+      }
+      queue = queue.filter((task) => task.root !== root || !affected(task.rel))
+      for (const key of latest.keys()) {
+        if (matches(key)) latest.delete(key)
       }
       for (const set of [inFlight, failed]) {
-        for (const key of [...set]) {
-          if (key.startsWith(prefix) && affected(key.slice(prefix.length), rel)) set.delete(key)
+        for (const key of set) {
+          if (matches(key)) set.delete(key)
         }
       }
       // A queued probe may be dropped above without ever reaching its finally; release its waiters.
-      for (const key of [...waiters.keys()]) {
-        if (key.startsWith(prefix) && affected(key.slice(prefix.length), rel)) settle(key)
+      for (const key of waiters.keys()) {
+        if (matches(key)) settle(key)
       }
       set({ revision: get().revision + 1 })
     },

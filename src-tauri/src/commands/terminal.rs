@@ -1,7 +1,7 @@
 use std::io::{Read, Write};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use parking_lot::Mutex;
 use portable_pty::{native_pty_system, Child, CommandBuilder, MasterPty, PtySize};
@@ -242,32 +242,68 @@ struct PtyExitEvent {
     id: String,
 }
 
-/// Incremental UTF-8 decoding: join chunks into complete chars so split multi-byte chars are not garbled
-fn decode_incremental(pending: &mut Vec<u8>) -> String {
-    let mut out = String::new();
-    loop {
-        match std::str::from_utf8(pending) {
-            Ok(s) => {
-                out.push_str(s);
-                pending.clear();
-                return out;
+/// Append the complete UTF-8 prefix. At most three trailing bytes can span reads.
+fn decode_incremental(pending: &mut Vec<u8>, out: &mut String) {
+    let mut rest = pending.as_slice();
+    while !rest.is_empty() {
+        match std::str::from_utf8(rest) {
+            Ok(text) => {
+                out.push_str(text);
+                rest = &[];
             }
             Err(err) => {
-                let valid = err.valid_up_to();
-                if valid > 0 {
-                    out.push_str(std::str::from_utf8(&pending[..valid]).unwrap_or(""));
-                    pending.drain(..valid);
-                }
-                match err.error_len() {
-                    Some(len) => {
-                        out.push('\u{FFFD}');
-                        pending.drain(..len);
-                    }
-                    // Incomplete char at the end; wait for the next chunk
-                    None => return out,
-                }
+                let (prefix, suffix) = rest.split_at(err.valid_up_to());
+                out.push_str(std::str::from_utf8(prefix).unwrap_or_default());
+                rest = suffix;
+                let Some(len) = err.error_len() else { break };
+                out.push('\u{FFFD}');
+                rest = &rest[len..];
             }
         }
+    }
+    let consumed = pending.len() - rest.len();
+    pending.drain(..consumed);
+}
+
+/// Sleep indefinitely while idle. Continuous ConPTY output must not keep moving the
+/// deadline, and the prompt must be emitted even when there is no next read.
+fn pump_output(rx: std::sync::mpsc::Receiver<Vec<u8>>, mut emit: impl FnMut(String)) {
+    const FRAME: Duration = Duration::from_millis(8);
+    const FRAME_BYTES: usize = 32 * 1024;
+    let mut pending = Vec::new();
+    let mut acc = String::new();
+    let mut deadline: Option<Instant> = None;
+    loop {
+        let chunk = if let Some(end) = deadline {
+            let left = end.saturating_duration_since(Instant::now());
+            if left.is_zero() || acc.len() >= FRAME_BYTES {
+                emit(std::mem::take(&mut acc));
+                deadline = None;
+                continue;
+            }
+            match rx.recv_timeout(left) {
+                Ok(bytes) => bytes,
+                Err(std::sync::mpsc::RecvTimeoutError::Timeout) => continue,
+                Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => break,
+            }
+        } else {
+            let Ok(bytes) = rx.recv() else { break };
+            bytes
+        };
+        if chunk.is_empty() {
+            break;
+        }
+        pending.extend_from_slice(&chunk);
+        decode_incremental(&mut pending, &mut acc);
+        if !acc.is_empty() && deadline.is_none() {
+            deadline = Some(Instant::now() + FRAME);
+        }
+    }
+    if !pending.is_empty() {
+        acc.push('\u{FFFD}');
+    }
+    if !acc.is_empty() {
+        emit(acc);
     }
 }
 
@@ -362,6 +398,7 @@ pub fn pty_open(
         owner: window.label().to_string(),
     });
 
+    let owner = session.owner.clone();
     state.ptys.lock().insert(id.clone(), session);
 
     // Reader thread only does "read -> send". A bounded channel makes the reader block when the
@@ -386,52 +423,25 @@ pub fn pty_open(
         let _ = tx.send(Vec::new());
     });
 
-    // Merge thread: coalesce frequent small chunks into one frame, flushing on timeout even with no
-    // new data. Checking the clock only when data arrives would strand the last output after a
-    // command ends (usually the new prompt) in acc.
+    // A distinct event name per window keeps Tauri from evaluating every output
+    // payload in unrelated WebViews, even when they have their own terminals.
     let app_handle = app.clone();
     let thread_id = id.clone();
     std::thread::spawn(move || {
-        let mut pending: Vec<u8> = Vec::with_capacity(64);
-        let mut acc = String::new();
-        let emit = |acc: &mut String| {
-            if acc.is_empty() {
-                return;
-            }
-            let _ = app_handle.emit(
-                "pty:data",
+        let data_event = format!("pty:data:{owner}");
+        pump_output(rx, |data| {
+            let _ = app_handle.emit_to(
+                owner.as_str(),
+                &data_event,
                 PtyDataEvent {
                     id: thread_id.clone(),
-                    data: std::mem::take(acc),
+                    data,
                 },
             );
-        };
-        loop {
-            let closed = match rx.recv_timeout(Duration::from_millis(8)) {
-                Ok(chunk) if chunk.is_empty() => true,
-                Ok(chunk) => {
-                    pending.extend_from_slice(&chunk);
-                    acc.push_str(&decode_incremental(&mut pending));
-                    if acc.len() >= 32 * 1024 {
-                        emit(&mut acc);
-                    }
-                    false
-                }
-                // Flush when idle: the shell prompt should not wait for the next keystroke
-                Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {
-                    emit(&mut acc);
-                    false
-                }
-                Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => true,
-            };
-            if closed {
-                break;
-            }
-        }
-        emit(&mut acc);
-
-        let _ = app_handle.emit(
-            "pty:exit",
+        });
+        let _ = app_handle.emit_to(
+            owner.as_str(),
+            &format!("pty:exit:{owner}"),
             PtyExitEvent {
                 id: thread_id.clone(),
             },
@@ -561,5 +571,54 @@ mod color_tests {
         // Claude Code reads only the last field: 0-6 and 8 select its dark theme, 7 and 9-15 light.
         assert_eq!(colorfgbg(true), "15;0");
         assert_eq!(colorfgbg(false), "0;15");
+    }
+}
+
+#[cfg(test)]
+mod output_tests {
+    use super::{decode_incremental, pump_output};
+    use std::sync::mpsc;
+    use std::time::Duration;
+
+    #[test]
+    fn incremental_decoder_carries_only_incomplete_bytes() {
+        let mut pending = b"a\xffb\xf0\x9f".to_vec();
+        let mut out = String::new();
+        decode_incremental(&mut pending, &mut out);
+        assert_eq!(out, "a\u{FFFD}b");
+        assert_eq!(pending, [0xf0, 0x9f]);
+        pending.extend_from_slice(b"\x98\x80!");
+        decode_incremental(&mut pending, &mut out);
+        assert_eq!(out, "a\u{FFFD}b😀!");
+        assert!(pending.is_empty());
+    }
+
+    #[test]
+    fn flushes_split_output_and_truncated_utf8_at_eof_or_disconnect() {
+        for explicit_eof in [true, false] {
+            let (tx, rx) = mpsc::channel();
+            tx.send(b"start \xe4".to_vec()).unwrap();
+            tx.send(b"\xb8\xad\xe2\x82".to_vec()).unwrap();
+            if explicit_eof {
+                tx.send(Vec::new()).unwrap();
+            }
+            drop(tx);
+            let mut frames = Vec::new();
+            pump_output(rx, |data| frames.push(data));
+            assert_eq!(frames.concat(), "start 中\u{FFFD}");
+        }
+    }
+
+    #[test]
+    fn delivers_a_prompt_while_the_shell_stays_open() {
+        let (tx, rx) = mpsc::channel();
+        let (published, results) = mpsc::channel();
+        let worker = std::thread::spawn(move || {
+            pump_output(rx, |data| published.send(data).unwrap());
+        });
+        tx.send(b"$ ".to_vec()).unwrap();
+        assert_eq!(results.recv_timeout(Duration::from_secs(2)).unwrap(), "$ ");
+        drop(tx);
+        worker.join().unwrap();
     }
 }

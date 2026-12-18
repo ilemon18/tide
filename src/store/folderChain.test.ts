@@ -152,3 +152,20 @@ it('evicts the least-recently-used compact chains when lightweight mode lowers t
   expect(useFolderChain.getState().chains['/repo:dir-3']).toBeUndefined()
   expect(useFolderChain.getState().chains['/repo:dir-4']).toBe('dir-4')
 })
+
+it('invalidates ancestors and descendants once per batch while retaining unrelated chains', async () => {
+  resolveDirChain.mockImplementation(async (_root: string, rel: string) => rel)
+  const dirs = ['src', 'src/a/child', 'src/b', 'tools/x', 'tools2']
+  const store = useFolderChain.getState()
+  await store.prime('/repo', dirs, false)
+  await store.prime('/other', dirs, false)
+  resolveDirChain.mockClear()
+  const revision = useFolderChain.getState().revision
+  store.invalidate('/repo', new Set(['src/a', 'tools']))
+  expect(useFolderChain.getState().revision).toBe(revision + 1)
+  await store.prime('/repo', dirs, false)
+  await store.prime('/other', dirs, false)
+  expect(resolveDirChain.mock.calls.map(([root, rel]) => [root, rel])).toEqual([
+    ['/repo', 'src'], ['/repo', 'src/a/child'], ['/repo', 'tools/x'],
+  ])
+})

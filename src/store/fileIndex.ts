@@ -58,6 +58,8 @@ export function indexHasFile(index: RootIndex | undefined, path: string): boolea
 }
 
 export const useFileIndex = create<FileIndexStore>((set, get) => {
+  // A forgotten root may be reopened with the same path before an old IPC reply arrives.
+  const builds = new Map<string, { invalidated: boolean }>()
   const patchRoot = (root: string, next: Partial<RootIndex>) => {
     const current = get().byRoot[root] ?? EMPTY
     set({ byRoot: { ...get().byRoot, [root]: { ...current, ...next } } })
@@ -73,31 +75,37 @@ export const useFileIndex = create<FileIndexStore>((set, get) => {
         current && !current.stale && current.builtAt > 0 && Date.now() - current.builtAt < MAX_AGE
       if (fresh) return
 
+      const build = { invalidated: false }
+      builds.set(root, build)
       patchRoot(root, { building: true })
       try {
         const page = await api.listFiles(root, budget.quickOpenFiles())
-        // Sort here once: every later "is this path known" check is a binary search instead of a Set
-        const files = page.files.map((hit) => hit.path).sort()
+        if (builds.get(root) !== build) return
         patchRoot(root, {
-          files,
+          files: page.files,
           truncated: page.truncated,
           builtAt: Date.now(),
           building: false,
-          stale: false,
+          stale: build.invalidated,
         })
       } catch {
         // Index failure stays quiet: keep old results and retry later
-        patchRoot(root, { building: false, stale: true })
+        if (builds.get(root) === build) patchRoot(root, { building: false, stale: true })
+      } finally {
+        if (builds.get(root) === build) builds.delete(root)
       }
     },
 
     invalidate: (root) => {
       const current = get().byRoot[root]
-      if (!current) return
-      patchRoot(root, { stale: true })
+      const pending = builds.get(root)
+      if (pending) pending.invalidated = true
+      if (current && !current.stale) patchRoot(root, { stale: true })
     },
 
     forget: (root) => {
+      builds.delete(root)
+      if (!get().byRoot[root]) return
       const next = { ...get().byRoot }
       delete next[root]
       set({ byRoot: next })

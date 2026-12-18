@@ -4,7 +4,7 @@ import { useTabs } from './tabs'
 import { useWorkspace } from './workspace'
 import { useFileIndex, indexHasFile } from './fileIndex'
 import { useFolderChain } from './folderChain'
-import { dirname } from '../lib/paths'
+import { dirname, hasPathOrAncestor } from '../lib/paths'
 
 import type { FsChanged } from '../lib/ipc'
 
@@ -172,16 +172,16 @@ function processFsChanged(payload: FsChanged) {
     void workspace.refreshTree(root, { quiet: true })
     useFileIndex.getState().invalidate(root)
   } else if (worktree) {
-    const dirs = new Set<string>()
-    for (const rel of paths) {
-      dirs.add(dirname(rel))
-      // Directory-only notifications may stand for changes anywhere beneath that directory.
-      for (const cached of Object.keys(node.tree)) {
-        if (cached === rel || cached.startsWith(`${rel}/`)) dirs.add(cached)
-      }
+    // A checkout can touch many paths at once. Walk cached directories just once, even
+    // for directory-only notifications that cover all of their cached descendants.
+    const changed = new Set(paths)
+    const dirs = new Set(paths.map(dirname))
+    for (const dir of Object.keys(node.tree)) {
+      if (hasPathOrAncestor(dir, changed)) dirs.add(dir)
     }
-    for (const dir of dirs) useFolderChain.getState().invalidate(root, dir)
-    const cached = [...dirs].filter((dir) => Boolean(node.tree[dir]))
+    const affected = [...dirs]
+    useFolderChain.getState().invalidate(root, affected.length === 1 ? affected[0] : dirs)
+    const cached = affected.filter((dir) => Boolean(node.tree[dir]))
     const known = useFileIndex.getState().byRoot[root]
     if (known && paths.some((rel) => !indexHasFile(known, rel))) useFileIndex.getState().invalidate(root)
     void workspace.refreshDirs(root, cached, { quiet: true }).then(() => {

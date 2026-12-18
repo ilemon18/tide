@@ -16,7 +16,9 @@ scope:
   - src/components/SearchBar*
   - src/editor/[!m]*
   - src/editor/m[!a]*
-  - src/lib/editorSession.ts
+  - src/lib/editorSession*.ts
+  - src/lib/editorRecovery*.ts
+  - src/lib/quickOpenSearch*.ts
   - src/lib/fileDragState.ts
   - src/lib/fileOpen*.ts
   - src/lib/untitledDrafts.ts
@@ -55,3 +57,5 @@ Tabs own open/save/restore; panes own EditorViews; `stateCache` belongs to tabs.
 - One EditorView per pane swaps states via `stateCache`; views/states never live in general stores. Mirrors forward ChangeSets; gutter offsets, diff marks, blame and wrap survive swaps and rebuilds preserve undo. Import links use bounded contained scanning and aliases; blame hides on edits and rejects stale rows, while heuristics dim unused imports only for supported safe full-tier cases.
 - Context actions target the selected tab, preserve selection and use the native clipboard so undo/mirrors/dirty state stay connected.
 - Full-tier completions are heuristic unless lightweight; preview/large omit them. Choosing a formatter enables Manual; Prettier uses project/bundled copies and settings install formatters only. Apply only to an unchanged snapshot. Auto-save defaults off, saves named writable tabs after idle and rechecks the switch; `selectionRegistry` rejects hidden/stale views and cleans up on teardown.
+- Persist ordered project tabs, pins, wrap and caret in the primary window after restore. Keep the active file within both caps. Opt-in recovery stores bounded whole unsaved project texts as untitled copies without write targets. Exclude external, read-only and diff tabs. Clear on save/discard and disable.
+- Quick Open cancels superseded scans. Completion, crumbs and symbol search share outlines by text, tree and language. Windows batches breadcrumb edits and applies caret moves immediately.

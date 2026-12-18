@@ -6,7 +6,7 @@ import { tierFor } from './largeFile'
 import { useSettings } from '../store/settings'
 import { isConflictedFile } from '../lib/conflictFiles'
 import { detectTextMeta } from '../lib/textMeta'
-import { editorStateKey, takeUntitledSeed, useTabs, type Tab, type TabGroupId } from '../store/tabs'
+import { editorStateKey, recoveryDocument, releaseUntitledSeed, useTabs, type Tab, type TabGroupId } from '../store/tabs'
 import { useUi } from '../store/ui'
 import { t } from '../i18n'
 
@@ -20,7 +20,7 @@ async function buildFromDisk(tab: Tab): Promise<EditorState | null> {
       id: tab.id,
       root: tab.root,
       rel: tab.rel,
-      content: takeUntitledSeed(tab.id),
+      content: recoveryDocument(tab.id)?.toString() ?? '',
       tier: 'full',
       readOnly: false,
       tabSize: settings.tabSize,
@@ -31,6 +31,7 @@ async function buildFromDisk(tab: Tab): Promise<EditorState | null> {
     })
     // An untitled buffer has no file behind it: "unmodified" means empty. A draft restored with text stays marked
     // as unsaved until it is cleared again (its seed text is not a saved baseline)
+    releaseUntitledSeed(tab.id)
     markCleanDoc(tab.id, Text.empty)
     return state
   }

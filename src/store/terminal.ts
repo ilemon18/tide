@@ -1,9 +1,9 @@
 import { listen } from '@tauri-apps/api/event'
+import { getCurrentWindow } from '@tauri-apps/api/window'
+import { TerminalOutput } from '../lib/terminalOutput'
 import { create } from 'zustand'
 import { api, errorText } from '../lib/ipc'
-import { budget } from '../lib/memoryBudget'
 import { validCommand } from '../lib/projectShortcuts'
-import { useUi } from './ui'
 import { activeRoot } from './workspace'
 import { flushTerminalGit, forgetTerminalGit, noteTerminalOutput } from '../lib/terminalGitSync'
 
@@ -61,90 +61,98 @@ export function terminalFocused(): boolean {
   return !!el?.closest('.xterm, .xterm-helper-textarea')
 }
 
-/** PTY output dispatch: one global listen, each terminal instance registers its own handler */
+/** One listener pair per window and one handler per mounted PTY. */
 const handlers = new Map<string, (data: string) => void>()
-let listenersReady = false
+let listenersReady: Promise<void> | undefined
 let terminalCounter = 0
 
 /**
  * Output buffered while no view owns the PTY yet (opening a batch of terminals, around restarts). In normal use
  * xterm stays mounted and this path is unused; the cap keeps a background dev server from eating memory.
  */
-type Backlog = { chunks: string[]; size: number }
-const backlogs = new Map<string, Backlog>()
+const backlogs = new Map<string, TerminalOutput>()
+const earlyExits = new Set<string>()
+let opening = 0
 
-function trimBacklog(entry: Backlog) {
-  const limit = budget.terminalBacklogChars()
-  while (entry.size > limit && entry.chunks.length > 1) {
-    const head = entry.chunks.shift()
-    if (!head) break
-    entry.size -= head.length
+/** Output and even exit can arrive before ptyOpen returns its id. Limit orphan data to this window. */
+export function beginPtyOpen() {
+  opening++
+  return () => {
+    if (--opening) return
+    earlyExits.clear()
+    if (!backlogs.size) return
+    const tabs = useTerminal.getState().tabs
+    for (const id of backlogs.keys()) {
+      if (!tabs.some(tab => tab.ptyId === id)) backlogs.delete(id)
+    }
   }
-  if (entry.size <= limit || entry.chunks.length === 0) return
-  const head = entry.chunks[0]
-  let drop = entry.size - limit
-  // Keep the retained tail on a complete UTF-16 surrogate pair.
-  if (drop > 0 && drop < head.length) {
-    const code = head.charCodeAt(drop)
-    if (code >= 0xdc00 && code <= 0xdfff) drop -= 1
-  }
-  entry.chunks[0] = head.slice(Math.max(0, drop))
-  entry.size = entry.chunks[0].length
 }
 
 /** Apply a smaller profile to already-buffered PTYs without waiting for more output. */
 export function trimTerminalBacklogs() {
-  for (const entry of backlogs.values()) trimBacklog(entry)
+  for (const entry of backlogs.values()) entry.trim()
 }
 
 function pushBacklog(ptyId: string, data: string) {
   let entry = backlogs.get(ptyId)
   if (!entry) {
-    entry = { chunks: [], size: 0 }
+    entry = new TerminalOutput()
     backlogs.set(ptyId, entry)
   }
-  entry.chunks.push(data)
-  entry.size += data.length
-  trimBacklog(entry)
+  entry.push(data)
+  entry.trim()
 }
 
 /** Register an output handler and take back what accumulated while unmounted (caller writes backlog first) */
 export function registerPtyHandler(ptyId: string, handler: (data: string) => void) {
   const backlog = backlogs.get(ptyId)
   backlogs.delete(ptyId)
-  handlers.set(ptyId, handler)
+  if (!earlyExits.has(ptyId)) handlers.set(ptyId, handler)
   return {
     unregister: () => {
       // Delete only self: a new instance may already own this pty after a tab switch
       if (handlers.get(ptyId) === handler) handlers.delete(ptyId)
     },
-    backlog: backlog ? backlog.chunks.join('') : '',
+    backlog: backlog?.take() ?? '',
   }
 }
 
-export async function setupPtyEvents() {
-  if (listenersReady) return
-  listenersReady = true
-  await listen<{ id: string; data: string }>('pty:data', (event) => {
+export function setupPtyEvents() {
+  listenersReady ??= listenForPtyEvents().catch(error => {
+    listenersReady = undefined
+    throw error
+  })
+  return listenersReady
+}
+
+async function listenForPtyEvents() {
+  const target = getCurrentWindow().label
+  const unlistenData = await listen<{ id: string; data: string }>(`pty:data:${target}`, (event) => {
     const { id, data } = event.payload
-    noteTerminalOutput(id, ptyRoot(id))
+    const tab = useTerminal.getState().tabs.find(item => item.ptyId === id)
+    if (!tab && !opening) return
+    noteTerminalOutput(id, tab?.root ?? null)
     // Write directly when a view owns it; only an unmounted view (restart / panel unmounted) buffers,
     // since the xterm instance stays alive across tab switches and must not keep a second copy
     const handler = handlers.get(id)
     if (handler) handler(data)
     else pushBacklog(id, data)
-  })
-  await listen<{ id: string }>('pty:exit', (event) => {
-    flushTerminalGit(event.payload.id, ptyRoot(event.payload.id))
-    handlers.delete(event.payload.id)
-    // Keep the last bit of output: a revived view can still see the pre-exit message,
-    // freed only when the tab closes
-    useTerminal.getState().markExited(event.payload.id)
-  })
-}
-
-function ptyRoot(ptyId: string): string | null {
-  return useTerminal.getState().tabs.find(tab => tab.ptyId === ptyId)?.root ?? null
+  }, { target })
+  try {
+    await listen<{ id: string }>(`pty:exit:${target}`, (event) => {
+      const { id } = event.payload
+      const state = useTerminal.getState()
+      const tab = state.tabs.find(item => item.ptyId === id)
+      if (!tab && opening) earlyExits.add(id)
+      flushTerminalGit(id, tab?.root ?? null)
+      handlers.delete(id)
+      // Retain the last output for a remount until the tab closes.
+      state.markExited(id)
+    }, { target })
+  } catch (error) {
+    unlistenData()
+    throw error
+  }
 }
 
 export const useTerminal = create<TerminalStore>((set, get) => ({
@@ -281,8 +289,9 @@ export const useTerminal = create<TerminalStore>((set, get) => ({
   setPtyId: (tabId, ptyId) => {
     const tab = get().tabs.find(item => item.id === tabId)
     if (!tab || tab.ptyId || tab.exited) return
-    set({ tabs: get().tabs.map(item => item === tab ? { ...item, ptyId } : item) })
-    return tab.command
+    const exited = earlyExits.delete(ptyId)
+    set({ tabs: get().tabs.map(item => item === tab ? { ...item, ptyId, exited } : item) })
+    return exited ? undefined : tab.command
   },
 
   markExited: (ptyId) => {

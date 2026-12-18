@@ -1,8 +1,14 @@
 import { beforeEach, expect, it, vi } from 'vitest'
 
 const { workspace, tabs, git, ui } = vi.hoisted(() => ({
-  workspace: { deleteEntry: vi.fn() },
-  tabs: { onDeleted: vi.fn() },
+  workspace: { deleteEntry: vi.fn(), removeRoot: vi.fn(), roots: [{ id: '/other' }] },
+  tabs: {
+    onDeleted: vi.fn(), closeTabs: vi.fn(), forgetNavigation: vi.fn(),
+    tabs: [
+      { id: 'copy', root: '', recoveredFrom: { root: '/repo', rel: 'a.ts' }, dirty: true },
+      { id: 'other', root: '', dirty: true },
+    ],
+  },
   git: { scheduleRefresh: vi.fn() },
   ui: { confirm: vi.fn() },
 }))
@@ -31,7 +37,7 @@ vi.mock('../store/watcher', () => ({
 }))
 vi.mock('../i18n', () => ({ t: (key: string) => key }))
 
-import { deleteEntryFlow } from './actions'
+import { deleteEntryFlow, removeRoot } from './actions'
 
 function deferred<T>() {
   let resolve!: (value: T | PromiseLike<T>) => void
@@ -97,4 +103,14 @@ it('closes the tab only after the delete succeeds', async () => {
   await flow
   expect(tabs.onDeleted).toHaveBeenCalledWith('/repo', 'src/notes.txt')
   expect(git.scheduleRefresh).toHaveBeenCalledWith('/repo')
+})
+
+it('includes recovery copies when confirming project removal and leaves ordinary drafts alone', async () => {
+  ui.confirm.mockResolvedValueOnce(false)
+  await removeRoot('/repo')
+  expect(tabs.closeTabs).not.toHaveBeenCalled()
+  expect(workspace.removeRoot).not.toHaveBeenCalled()
+  await removeRoot('/repo')
+  expect(tabs.closeTabs).toHaveBeenCalledExactlyOnceWith(['copy'], { force: true })
+  expect(workspace.removeRoot).toHaveBeenCalledExactlyOnceWith('/repo')
 })

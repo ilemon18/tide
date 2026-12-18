@@ -20,6 +20,7 @@ vi.mock('../lib/actions', () => ({
   newWindow: vi.fn(),
   openFileDialog: vi.fn(),
   openFolderDialog: vi.fn(),
+  openSettings: vi.fn(),
   openWorkspace: vi.fn(),
 }))
 vi.mock('../store/workspace', () => ({
@@ -34,11 +35,16 @@ vi.mock('../i18n', async (importOriginal) => ({
   useT: () => (key: string) => key,
 }))
 
-import { addFavoriteFilesDialog, newWindow, openFileDialog, openWorkspace } from '../lib/actions'
+import { addFavoriteFilesDialog, newWindow, openFileDialog, openSettings, openWorkspace } from '../lib/actions'
+import { api } from '../lib/ipc'
 import { Welcome } from './Welcome'
 
 beforeEach(() => { vi.clearAllMocks(); workspace.roots = []; workspace.recent = []; workspace.favoriteFiles = []; workspace.activeRootId = null })
-afterEach(cleanup)
+afterEach(() => {
+  cleanup()
+  vi.restoreAllMocks()
+  localStorage.removeItem('tide.welcome.guide.v1')
+})
 
 it('puts Open file before Open folder and opens the native picker', () => {
   render(<Welcome />)
@@ -128,4 +134,31 @@ it('shows up to eight user-added favorite files and exposes add and more actions
   expect(addFavoriteFilesDialog).toHaveBeenCalledOnce()
   fireEvent.click(within(region).getByRole('button', { name: 'favorites.more' }))
   expect(ui.setOverlay).toHaveBeenCalledWith('favorites')
+})
+
+it('shows first-use shortcuts and scans local tools only on request, with retry', async () => {
+  const scan = vi.spyOn(api, 'welcomeTools').mockRejectedValueOnce(new Error('offline'))
+    .mockResolvedValueOnce([['Git', true], ['Python', false]])
+  render(<Welcome />)
+  const guide = within(screen.getByRole('region', { name: 'welcome.guide' }))
+  expect(guide.getByText('commands.view.search')).toBeTruthy()
+  expect(scan).not.toHaveBeenCalled()
+  fireEvent.click(guide.getByRole('button', { name: 'welcome.scan' }))
+  expect(await guide.findByText('welcome.scanFailed')).toBeTruthy()
+  fireEvent.click(guide.getByRole('button', { name: 'welcome.rescan' }))
+  expect((await guide.findByText('Git')).textContent).toContain('welcome.found')
+  expect(guide.getByText('Python').textContent).toContain('welcome.missing')
+  expect(guide.queryByText('welcome.scanFailed')).toBeNull()
+  fireEvent.click(guide.getByRole('button', { name: 'settings.editor.recovery' }))
+  expect(openSettings).toHaveBeenCalledWith('editor')
+})
+
+it('remembers hiding the first-use guide and keeps the toggle available', () => {
+  const first = render(<Welcome />)
+  fireEvent.click(screen.getByRole('button', { name: 'welcome.guide' }))
+  first.unmount()
+  render(<Welcome />)
+  expect(screen.queryByText('welcome.guideHint')).toBeNull()
+  fireEvent.click(screen.getByRole('button', { name: 'welcome.guide' }))
+  expect(screen.getByText('welcome.guideHint')).toBeTruthy()
 })

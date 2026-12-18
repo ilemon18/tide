@@ -23,6 +23,15 @@ export function isUnder(rel: string, prefix: string): boolean {
   return rel === prefix || rel.startsWith(prefix + '/')
 }
 
+/** Workspace-relative paths use '/' on every platform. Match complete directory segments. */
+export function hasPathOrAncestor(rel: string, paths: ReadonlySet<string>): boolean {
+  if (paths.has('')) return true
+  for (let path = rel; path; path = dirname(path)) {
+    if (paths.has(path)) return true
+  }
+  return false
+}
+
 /**
  * Absolute path → path relative to a workspace root, or null when it lives outside the project.
  * Used by "save untitled as": the native dialog returns an absolute path, the backend only accepts (root, rel).

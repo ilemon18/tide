@@ -37,7 +37,7 @@ import previewLimits from '../lib/gitPreviewLimits.json'
 import { normalizeGitPreview } from '../lib/gitPreview'
 import { applyMemoryProfileChange, setMemoryProfile, setGitPreviewLimits } from '../lib/memoryBudget'
 
-export const SETTINGS_SCHEMA_VERSION = 34
+export const SETTINGS_SCHEMA_VERSION = 35
 export const AGENT_COMPOSER_MIN_HEIGHT = 90
 export const AGENT_COMPOSER_MAX_HEIGHT = 480
 export const AGENT_CUSTOM_PROMPT_MAX_CHARS = 8000
@@ -73,6 +73,7 @@ export const DEFAULT_SETTINGS: Settings = {
   terminalShell: '',
   tabSize: 2,
   autoSave: false,
+  editorRecovery: false,
   wordWrap: false,
   trimTrailingWhitespace: false,
   insertFinalNewline: false,
@@ -216,6 +217,7 @@ const SHARED_KEYS = [
   'terminalShell',
   'tabSize',
   'autoSave',
+  'editorRecovery',
   'wordWrap',
   'trimTrailingWhitespace',
   'insertFinalNewline',
@@ -397,6 +399,8 @@ export function migrateSettings(raw: Settings): Settings {
   // v18 -> v19 adds terminal styling; v19 -> v20 bounded commit messages; v20 -> v21 appearance slots;
   // v21 -> v22 Git preview limits; v22 -> v23 independent Git UI language.
   // Keep larger stored heights when the current window is short: the composer clamps them for display only.
+  // v34 -> v35: local copies of unsaved project text require explicit opt-in.
+  next.editorRecovery = raw.editorRecovery === true
   next.shortcutOverrides = normalizeOverrides(next.shortcutOverrides)
   next.schemaVersion = Math.max(SETTINGS_SCHEMA_VERSION, next.schemaVersion)
   next.fontWeight = normalizedFontWeight(next.fontWeight)
@@ -626,6 +630,7 @@ export const useSettings = create<SettingsStore>((set, get) => ({
       patch.agentMenuBarRecentFiles !== undefined ||
       patch.agentCustomPrompt !== undefined ||
       patch.browserEnabled !== undefined ||
+      patch.editorRecovery !== undefined ||
       patch.agentDefaultProvider !== undefined ||
       patch.agentDefaultModel !== undefined ||
       patch.customProviders !== undefined ||

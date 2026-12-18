@@ -6,6 +6,7 @@ import { editorStateKey, useTabs } from '../store/tabs'
 import { useUi } from '../store/ui'
 import { useFileIndex } from '../store/fileIndex'
 import { fuzzyMatch } from '../lib/fuzzy'
+import { MAX_RESULTS, quickOpenSearch, type QuickEntry as Entry } from '../lib/quickOpenSearch'
 import { buildCommands, type Command } from '../lib/commands'
 import { basename, dirname, joinRel } from '../lib/paths'
 import { newWindow, openFolderDialog, openWorkspace, removeRoot, revealInExplorer } from '../lib/actions'
@@ -14,7 +15,7 @@ import { FileIcon } from './FileIcon'
 import { SymbolGlyph } from './SymbolGlyph'
 import { getEditorState } from '../editor/stateCache'
 import { resolveLang } from '../editor/languages'
-import { computeOutline, flattenOutline, type FlatOutlineSymbol } from '../editor/outline'
+import { outlineFor, flattenOutline, type FlatOutlineSymbol } from '../editor/outline'
 import { relativeTime } from '../lib/format'
 import { useT } from '../i18n'
 import { QuickOverlay } from './overlay/Overlay'
@@ -64,11 +65,6 @@ function Shell({
   )
 }
 
-type Entry = { root: string; rootName: string; path: string }
-
-/** Top results kept while scoring: the list only ever shows this many, so no full sorted array is built */
-const MAX_RESULTS = 60
-
 /** Parent portion of a symbol path (`A/B/C` -> `A/B`); empty for root symbols. */
 function symbolParent(path: string): string {
   const cut = path.lastIndexOf('/')
@@ -115,59 +111,40 @@ function QuickOpen() {
     if (query.trimStart().startsWith('>')) setOverlay('commands')
   }, [query, setOverlay])
 
-  // Indexes are cached per root: opening the panel no longer rescans disk, and the store dedupes rebuilds
-  const rootsKey = roots.map((r) => r.id).join('|')
+  const fileMode = !symbolMode && !gotoLocation && !query.trimStart().startsWith('>')
+  const rootsKey = JSON.stringify(roots.map(({ id, name }) => [id, name]))
   useEffect(() => {
-    // Symbol mode never reads the file index; building it would be wasted I/O.
-    if (symbolMode) return
-    for (const root of roots) void ensureIndex(root.id)
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [rootsKey, symbolMode])
-
-  const entries = useMemo<Entry[] | null>(() => {
-    if (symbolMode || roots.length === 0) return []
-    // Only a "ready" flag is needed here: the paths themselves are read straight out of the store while
-    // scoring, so a 50k-file repo no longer materializes 50k wrapper objects on every open.
-    let complete = true
-    for (const root of roots) {
-      const index = byRoot[root.id]
-      if (!index || (index.files.length === 0 && index.building)) complete = false
+    if (!fileMode) return
+    const refresh = () => {
+      for (const root of roots) void ensureIndex(root.id)
     }
-    return complete ? [] : null
-    // Only changing roots ids require a recompute; tree / expanded changes don't affect the index
+    refresh()
+    // Hiding the window drops indexes even if the overlay stays mounted.
+    window.addEventListener('focus', refresh)
+    return () => window.removeEventListener('focus', refresh)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [rootsKey, byRoot, symbolMode])
+  }, [rootsKey, fileMode])
 
-  const truncated = roots.some((root) => byRoot[root.id]?.truncated)
-
-  const results = useMemo(() => {
-    if (symbolMode || !entries) return []
-    // Bounded insertion: keep the best MAX_RESULTS while scanning, instead of building a scored object
-    // per file and sorting tens of thousands of them on every keystroke.
-    const best: { entry: Entry; score: number; length: number }[] = []
-    let worst = -Infinity
-    for (const root of roots) {
-      const files = byRoot[root.id]?.files
-      if (!files || files.length === 0) continue
-      const rootName = root.name
-      for (const path of files) {
-        const hit = fuzzyMatch(fileLocation.fileQuery, { path, name: basename(path) })
-        if (!hit) continue
-        if (best.length === MAX_RESULTS && hit.score <= worst) continue
-        const candidate = { entry: { root: root.id, rootName, path }, score: hit.score, length: path.length }
-        let at = best.length
-        while (at > 0 && best[at - 1].score < candidate.score) at -= 1
-        best.splice(at, 0, candidate)
-        if (best.length > MAX_RESULTS) best.length = MAX_RESULTS
-        worst = best[best.length - 1]?.score ?? -Infinity
-      }
-    }
-    // Same ranking as before: score descending, then shorter paths first
-    return best
-      .slice()
-      .sort((a, b) => b.score - a.score || a.length - b.length)
-      .map((item) => item.entry)
-  }, [entries, fileLocation.fileQuery, roots, byRoot, symbolMode])
+  const indexing = fileMode && roots.some(({ id }) => {
+    const cached = byRoot[id]
+    return !cached || (cached.building && !cached.files.length)
+  })
+  const truncated = fileMode && roots.some(root => byRoot[root.id]?.truncated)
+  const search = useMemo(() => {
+    if (!fileMode || indexing) return null
+    return quickOpenSearch(roots.map(({ id, name }) => ({ id, name, files: byRoot[id].files })), fileLocation.fileQuery)
+    // Tree expansion and unrelated workspace updates must not restart a large scan.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [rootsKey, byRoot, fileMode, indexing, fileLocation.fileQuery])
+  const [finished, setFinished] = useState<{ token: symbol; entries: Entry[] } | null>(null)
+  useEffect(() => {
+    if (!search?.start) return
+    const { token } = search
+    return search.start(entries => setFinished({ token, entries }))
+  }, [search])
+  // Do not let a fast Enter select a result from the preceding query.
+  const pending = !!search?.start && search.token !== finished?.token
+  const results = search?.immediate ?? (search && !pending ? finished?.entries ?? [] : [])
 
   const activePath = activeTab ? (activeTab.external ? activeTab.name : activeTab.rel) : ''
   const activeState = useMemo(() => {
@@ -177,7 +154,7 @@ function QuickOpen() {
 
   const outline = useMemo(() => {
     if (!symbolMode || !activeState) return null
-    return computeOutline(activeState, resolveLang(activePath)?.key ?? null)
+    return outlineFor(activeState, resolveLang(activePath)?.key ?? null)
   }, [symbolMode, activeState, activePath])
 
   const symbolRows = useMemo(() => (outline ? flattenOutline(outline.symbols) : []), [outline])
@@ -278,7 +255,7 @@ function QuickOpen() {
           placeholder={t('quickopen.placeholder')}
           className="h-11 flex-1 bg-transparent text-md outline-none placeholder:text-muted/60"
         />
-        {!symbolMode && entries === null ? (
+        {indexing ? (
           <span className="text-xs text-muted">{t('quickopen.indexing')}</span>
         ) : null}
       </div>
@@ -328,7 +305,7 @@ function QuickOpen() {
           </button>
         ) : results.length === 0 ? (
           <div className="px-3 py-6 text-center text-sm text-muted">
-            {entries === null ? t('quickopen.building') : t('quickopen.noResults')}
+            {indexing ? t('quickopen.building') : pending ? t('quickopen.searching') : t('quickopen.noResults')}
           </div>
         ) : (
           results.map((entry, i) => (

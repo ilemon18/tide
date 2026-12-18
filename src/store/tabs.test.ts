@@ -68,7 +68,7 @@ import { captureScrollSpot } from '../editor/scrollMemory'
 import { budget } from '../lib/memoryBudget'
 import { api } from '../lib/ipc'
 import { formatWithSelectedTool } from '../lib/formatting'
-import { diffTabId, fileTabId, useTabs } from './tabs'
+import { diffTabId, fileTabId, recoveryDocument, useTabs } from './tabs'
 
 const tab = (id: string, kind: Tab['kind'] = 'file'): Tab => ({
   id, kind, root: '/repo', rel: kind === 'file' ? `${id}.ts` : '', name: id,
@@ -966,4 +966,40 @@ it('marks dirty tabs during a watcher refresh and reports the conflict once', as
   await useTabs.getState().refreshFromDisk('/repo', { paths: ['dirty.ts'] })
   expect(useTabs.getState().tabs[0].diskChanged).toBe(true)
   expect(toast).toHaveBeenCalledWith('toast.diskChanged', 'error')
+})
+
+describe('restart and recovery', () => {
+  it('keeps the active file outside the restore budget, its caret and per-tab preferences without reading text', async () => {
+    split([], [])
+    const count = budget.restoredTabs()
+    const saved = Array.from({ length: count + 3 }, (_, index) => ({
+      rel: `src/file-${index}.ts`, line: index + 1, col: 5, pinned: index === 0, wordWrap: index === 0,
+    }))
+    const active = saved.at(-1)!
+    vi.mocked(api.statFile).mockResolvedValue({ size: 400, mtime: 3 })
+    await useTabs.getState().restoreOpenTabs('/repo', saved, active.rel)
+    const state = useTabs.getState()
+    const id = fileTabId('/repo', active.rel)
+    expect(state.activeId).toBe(id)
+    expect(state.tabs).toHaveLength(count)
+    expect(state.tabs[0]).toMatchObject({ pinned: true, wordWrap: true })
+    expect(state.tabs.at(-1)).toMatchObject({ id, wordWrap: false })
+    expect(state.cursors[id]).toEqual({ line: active.line, col: 5 })
+    expect(api.statFile).toHaveBeenCalledTimes(count)
+    expect(api.readFile).not.toHaveBeenCalled()
+  })
+
+  it.each(['', 'unsaved text'])('opens a separate copy with no write target for %j', async text => {
+    const recoveredFrom = { root: '/repo', rel: 'src/original.ts' }
+    const id = useTabs.getState().openUntitled({ text, recoveredFrom })
+    expect(useTabs.getState().tabs.find(tab => tab.id === id)).toMatchObject({
+      kind: 'untitled', root: '', rel: '', dirty: true, recoveredFrom,
+    })
+    expect(recoveryDocument(id)?.toString()).toBe(text)
+    vi.mocked(saveDialog).mockResolvedValueOnce(null)
+    expect(await useTabs.getState().save(id)).toBe(false)
+    expect(api.writeFile).not.toHaveBeenCalled()
+    await useTabs.getState().close(id, true)
+    expect(recoveryDocument(id)).toBeUndefined()
+  })
 })

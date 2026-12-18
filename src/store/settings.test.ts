@@ -4,6 +4,7 @@ import { api, type AgentPermissionMode, type Settings } from '../lib/ipc'
 import {
   AGENT_CUSTOM_PROMPT_MAX_CHARS,
   DEFAULT_SETTINGS,
+  migrateSettings,
   SETTINGS_SCHEMA_VERSION,
   useSettings,
 } from './settings'
@@ -553,6 +554,17 @@ describe('Automatic update preference', () => {
     expect(useSettings.getState().autoUpdate).toBe(false)
     expect(useSettings.getState().schemaVersion).toBe(SETTINGS_SCHEMA_VERSION)
   })
+})
+
+it('enables editor recovery only on explicit opt-in, independently of auto-save', () => {
+  expect(migrateSettings({ schemaVersion: 32, autoSave: true } as Settings).editorRecovery).toBe(false)
+  expect(migrateSettings({ schemaVersion: 34, agentMenuBarProgress: false } as Settings)).toMatchObject({
+    editorRecovery: false, agentMenuBarProgress: false, schemaVersion: SETTINGS_SCHEMA_VERSION,
+  })
+  expect(migrateSettings({ ...DEFAULT_SETTINGS, editorRecovery: true })).toMatchObject({
+    editorRecovery: true, autoSave: false,
+  })
+  expect(migrateSettings({ editorRecovery: 'true' } as unknown as Settings).editorRecovery).toBe(false)
 })
 
 describe('Automatic save preference', () => {

@@ -119,17 +119,21 @@ export function computeOutline(state: EditorState, langKey: string | null): Outl
   return { ...built, supported: true }
 }
 
-/**
- * computeOutline with a per-state cache. EditorState is immutable per document version, so the
- * structure panel and each pane's ruler share one parse instead of recomputing the same tree.
- */
-const outlineCache = new WeakMap<EditorState, { langKey: string | null; result: OutlineResult }>()
+// Selection-only transactions create a new EditorState while retaining the same text.
+// A background parse can replace a partial syntax tree even without a text change.
+type CachedOutline = { tree: ReturnType<typeof syntaxTree>; langKey: string | null; result: OutlineResult }
+let outlineCache = new WeakMap<EditorState['doc'], CachedOutline>()
+
+export function clearOutlineCache() {
+  outlineCache = new WeakMap()
+}
 
 export function outlineFor(state: EditorState, langKey: string | null): OutlineResult {
-  const hit = outlineCache.get(state)
-  if (hit && hit.langKey === langKey) return hit.result
+  const tree = syntaxTree(state)
+  const hit = outlineCache.get(state.doc)
+  if (hit && hit.langKey === langKey && hit.tree === tree) return hit.result
   const result = computeOutline(state, langKey)
-  outlineCache.set(state, { langKey, result })
+  outlineCache.set(state.doc, { tree, langKey, result })
   return result
 }
 

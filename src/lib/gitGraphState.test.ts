@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { expect, it } from 'vitest'
-import { gitGraphJumpFilterCandidates, gitGraphJumpReferenceAllowed, trimGitGraphPages, prioritizeGitRefs, displayGitGraphRefs, gitGraphViewportChanged, gitGraphPaneSize } from './gitGraphState'
+import { gitGraphJumpFilterCandidates, gitGraphJumpReferenceAllowed, trimGitGraphPages, prioritizeGitRefs, displayGitGraphRefs, gitGraphViewportChanged, gitGraphViewportRange, gitGraphWorkingFiles, gitGraphPaneSize } from './gitGraphState'
 import { budget } from './memoryBudget'
 import type { GitGraphPage } from './ipc'
 const page = (offset: number, count: number, name = 'ref'): GitGraphPage => ({ offset, commits: [], refs: Array.from({ length: count }, (_, index) => ({ name: `${name}-${index}`, sha: 'a'.repeat(40), kind: 'tag' })), branch: 'main', branches: [], head: '', snapshot: '', hasMore: true, total: null })
@@ -123,4 +123,32 @@ it('keeps both file/detail regions visible and validates saved pane proportions'
   expect(gitGraphPaneSize('filesHeight', 2)).toBe(0.85)
   expect(gitGraphPaneSize('filesHeight', -1)).toBe(0.12)
   expect(gitGraphPaneSize('history', NaN)).toBe(0.56)
+})
+
+it('reuses Windows graph rows on small scrolls and covers the overscan in either direction', () => {
+  const at = (top: number) => ({ top, height: 300 })
+  const range = (top: number) => gitGraphViewportRange(at(top), 1000, 28, 12, true)
+  expect(gitGraphViewportChanged(at(0), at(9), 1000, 28, 12, true)).toBe(false)
+  expect(gitGraphViewportChanged(at(0), at(50), 1000, 28, 12, true)).toBe(true)
+  for (const top of [0, 1, 49, 168, 3001, 27_700, 2011, 167, 0]) {
+    const { start, end } = range(top)
+    expect(start).toBeGreaterThanOrEqual(0)
+    expect(start).toBeLessThanOrEqual(Math.max(0, Math.floor(top / 28) - 12))
+    expect(end).toBeGreaterThanOrEqual(Math.min(1000, Math.ceil((top + 300) / 28) + 12))
+    expect(end).toBeLessThanOrEqual(1000)
+  }
+  expect(range(50_000)).toEqual({ start: 1000, end: 1000 })
+})
+
+it('keeps working files in group order with conflict and staged status taking precedence', () => {
+  const conflict = { path: 'a', status: 'UU' }
+  const staged = { path: 'b', status: 'A' }
+  const changed = { path: 'c', status: 'M' }
+  const untracked = { path: 'd', status: '?' }
+  expect(gitGraphWorkingFiles({
+    conflicts: [conflict],
+    staged: [staged, { path: 'a', status: 'M' }],
+    changes: [{ path: 'b', status: 'M' }, changed],
+    untracked: [{ path: 'c', status: '?' }, untracked],
+  })).toEqual([conflict, staged, changed, untracked])
 })

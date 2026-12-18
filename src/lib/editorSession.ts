@@ -1,6 +1,10 @@
 import { api, type SavedTab } from './ipc'
 import { IS_PRIMARY_WINDOW, useWorkspace } from '../store/workspace'
-import { useTabs } from '../store/tabs'
+import { recoveryDocument, useTabs, type Tab } from '../store/tabs'
+import { useSettings } from '../store/settings'
+import { useUi } from '../store/ui'
+import { t } from '../i18n'
+import { checkpoint, clearRecovery, flushRecovery, noteEditorChange, readRecovery, recoverySource, setRecoveryWriter } from './editorRecovery'
 import {
   loadExternalTabs,
   saveExternalTabs,
@@ -21,7 +25,6 @@ const MAX_SAVE = 20
 const MAX_EXTERNAL_TABS = 20
 
 let installTimer: ReturnType<typeof setTimeout> | null = null
-let lastScheduled = ''
 let lastWritten = ''
 let installed = false
 /** Do not write before startup restore finishes: an empty tab set would wipe the saved session */
@@ -34,25 +37,39 @@ type EditorSessionPayload = {
   external: ExternalTabEntry[]
 }
 
+function keepActive<T extends { id: string }>(tabs: T[], active: string | null, limit: number) {
+  const kept = tabs.slice(0, limit)
+  const selected = tabs.find(tab => tab.id === active)
+  if (selected && !kept.includes(selected)) kept[limit - 1] = selected
+  return kept
+}
+
 function collect(): EditorSessionPayload {
   const state = useTabs.getState()
-  // Diff / welcome tabs are not restored: their content is temporary anyway.
-  // External files are not project-relative: they go to their own localStorage list below.
-  const docTabs = state.tabs.filter(
-    (tab) => (tab.kind === 'file' || tab.kind === 'image') && tab.root && !tab.external,
-  )
-  const root = docTabs[0]?.root ?? null
-  const tabs = docTabs
-    .filter((tab) => tab.root === root)
-    .slice(0, MAX_SAVE)
+  // The tab array tracks creation order. Read the strips to keep dragged tabs and merge mirrors once.
+  const remaining = new Map(state.tabs.map(tab => [tab.id, tab]))
+  const ordered: Tab[] = []
+  for (const group of state.groups) {
+    for (const id of group.order) {
+      const tab = remaining.get(id)
+      if (tab) ordered.push(tab)
+      remaining.delete(id)
+    }
+  }
+  for (const tab of remaining.values()) ordered.push(tab)
+  const docTabs = ordered.filter(tab =>
+    (tab.kind === 'file' || tab.kind === 'image') && tab.root && !tab.external)
+    .sort((a, b) => Number(b.pinned) - Number(a.pinned))
+  const active = docTabs.find(tab => tab.id === state.activeId)
+  const root = active?.root ?? docTabs[0]?.root ?? null
+  const tabs = keepActive(docTabs.filter(tab => tab.root === root), state.activeId, MAX_SAVE)
     .map((tab) => {
       const cursor = state.cursors[tab.id]
-      return { rel: tab.rel, line: cursor?.line ?? 1, col: cursor?.col ?? 1 }
+      return { rel: tab.rel, line: cursor?.line ?? 1, col: cursor?.col ?? 1,
+        pinned: tab.pinned, wordWrap: tab.wordWrap }
     })
-  const active = state.tabs.find((tab) => tab.id === state.activeId && tab.root === root)
-  const external = state.tabs
-    .filter((tab) => tab.external && (tab.kind === 'file' || tab.kind === 'image'))
-    .slice(0, MAX_EXTERNAL_TABS)
+  const external = keepActive(ordered.filter(tab =>
+    tab.external && (tab.kind === 'file' || tab.kind === 'image')), state.activeId, MAX_EXTERNAL_TABS)
     .map((tab) => {
       const cursor = state.cursors[tab.id]
       return {
@@ -68,6 +85,11 @@ function collect(): EditorSessionPayload {
 /** Write now (window hidden / unmounting): cursor positions go along */
 export function flushEditorSession() {
   if (!IS_PRIMARY_WINDOW || !armed) return
+  flushRecovery()
+  writeSession()
+}
+
+function writeSession() {
   if (installTimer) {
     clearTimeout(installTimer)
     installTimer = null
@@ -77,35 +99,89 @@ export function flushEditorSession() {
   if (key === lastWritten) return
   lastWritten = key
   saveExternalTabs(payload.external)
-  void api.saveOpenTabs(payload.root, payload.tabs, payload.active).catch(() => {})
+  void api.saveOpenTabs(payload.root, payload.tabs, payload.active).catch(() => {
+    if (lastWritten === key) lastWritten = ''
+  })
 }
 
 function schedule() {
-  if (!armed) return
-  const payload = collect()
-  // Cheap comparison: cursor moves do not trigger a write, they wait for the window to hide
-  const key = `${payload.root}|${payload.tabs.map((tab) => tab.rel).join(',')}|${payload.active}|${payload.external
-    .map((tab) => tab.path)
-    .join(',')}`
-  if (key === lastScheduled) return
-  lastScheduled = key
-  if (installTimer) clearTimeout(installTimer)
-  installTimer = setTimeout(() => {
-    installTimer = null
-    flushEditorSession()
-  }, SAVE_DELAY)
+  // A timer owns the next checkpoint. Cursor movement does no tab traversal or serialization.
+  if (!armed || installTimer !== null) return
+  installTimer = setTimeout(writeSession, SAVE_DELAY)
+}
+
+let recoveryRoot: string | null = null
+let restoring = false
+let warned = false
+
+function persistCopies() {
+  if (!recoveryRoot || restoring) return
+  const state = useTabs.getState()
+  const complete = checkpoint(recoveryRoot, state.tabs, state.activeId, recoveryDocument)
+  if (!complete && !warned) useUi.getState().toast(t('editor.recovery.incomplete'), 'error')
+  warned = !complete
+}
+
+/** One owner per project. Restoring a copy never reads or writes the original path. */
+function syncRecovery() {
+  if (!armed || !IS_PRIMARY_WINDOW) return
+  const enabled = useSettings.getState().editorRecovery
+  const root = enabled ? useWorkspace.getState().roots[0]?.id ?? null : null
+  if (root === recoveryRoot) return
+  setRecoveryWriter()
+  recoveryRoot = root
+  warned = false
+  if (!root) return
+  const previous = useTabs.getState().activeId
+  restoring = true
+  try {
+    for (const { rel, text } of readRecovery(root)) {
+      useTabs.getState().openUntitled({ text, recoveredFrom: { root, rel } })
+    }
+    if (previous && previous !== useTabs.getState().activeId) useTabs.getState().activate(previous)
+  } finally {
+    restoring = false
+    setRecoveryWriter(persistCopies)
+  }
+  if (useTabs.getState().tabs.some(tab => !tab.recoveredFrom && recoverySource(tab)?.root === root)) noteEditorChange()
 }
 
 /** Subscribe to tab changes (only the primary window saves) */
 export function installEditorSession() {
   if (installed || !IS_PRIMARY_WINDOW) return
   installed = true
-  useTabs.subscribe(() => schedule())
+  useTabs.subscribe((state, previous) => {
+    if (!armed) return
+    const changed = state.tabs !== previous.tabs
+    if (changed || state.groups !== previous.groups || state.activeId !== previous.activeId ||
+      state.cursors !== previous.cursors) schedule()
+    if (!changed || !recoveryRoot || restoring) return
+    // Invalidate stale copies on save, discard, undo to clean, close and rename.
+    const remaining = new Map<string, string>()
+    for (const tab of state.tabs) {
+      const source = recoverySource(tab)
+      if (source && source.root === recoveryRoot) remaining.set(tab.id, source.rel)
+    }
+    if (previous.tabs.some(tab => {
+      const source = recoverySource(tab)
+      return source && source.root === recoveryRoot && remaining.get(tab.id) !== source.rel
+    })) flushRecovery()
+  })
+  useWorkspace.subscribe((state, previous) => {
+    if (state.roots[0]?.id !== previous.roots[0]?.id) syncRecovery()
+  })
+  useSettings.subscribe((state, previous) => {
+    if (state.editorRecovery === previous.editorRecovery) return
+    syncRecovery()
+    if (!state.editorRecovery && !clearRecovery()) useUi.getState().toast(t('editor.recovery.clearFailed'), 'error')
+  })
 }
 
 /** Startup (including restore) is done: write from now on */
 export function armEditorSession() {
+  if (!IS_PRIMARY_WINDOW) return
   armed = true
+  syncRecovery()
 }
 
 /** Restore on startup: only when the current project equals the recorded one, to avoid mismatches */

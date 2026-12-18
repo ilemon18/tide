@@ -1,4 +1,4 @@
-import { type ReactNode, useRef, useState } from 'react'
+import { type ReactNode, useMemo, useRef, useState } from 'react'
 import { ContextMenu, type MenuItem } from './ContextMenu'
 import { Icon } from './Icon'
 
@@ -43,8 +43,9 @@ export function Picker({
 }: PickerProps) {
   const buttonRef = useRef<HTMLButtonElement>(null)
   const [menu, setMenu] = useState<{ x: number; y: number; width: number; context?: MenuItem[] } | null>(null)
-  const current = options.find((option) => option.id === value)
-  const items: MenuItem[] = options.map((option) => ({
+  const current = useMemo(() => options.find((option) => option.id === value), [options, value])
+  // Large branch pickers stay mounted while the graph scrolls. Only an open menu needs actions.
+  const items: MenuItem[] = !menu || menu.context ? [] : options.map((option) => ({
     label: option.label,
     description: option.description,
     checked: option.id === value,

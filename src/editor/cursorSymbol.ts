@@ -3,6 +3,9 @@ import { ViewPlugin, type EditorView, type ViewUpdate } from '@codemirror/view'
 import { useCursorSymbol } from '../store/cursorSymbol'
 import { outlineFor, symbolPathAt } from './outline'
 import { getGroupOfView } from './viewRef'
+import { isWindows } from '../lib/paths'
+
+const EDIT_DELAY_MS = 80
 
 type CursorSymbolOptions = {
   tabId: string
@@ -12,13 +15,14 @@ type CursorSymbolOptions = {
 
 /**
  * Publish the symbol path enclosing the pane's primary caret for the status-card breadcrumb. The outline is cached
- * per EditorState, so selection moves only re-walk the tree; scrolling and pointer movement never
- * trigger a layout read. An empty path clears the pane instead of keeping an unrelated symbol.
+ * across selection moves. Scrolling and pointer movement never trigger a layout read.
  */
 export function cursorSymbolExtension(options: CursorSymbolOptions): Extension {
+  const windows = isWindows()
   return ViewPlugin.fromClass(
     class {
       private frame = 0
+      private pending: ReturnType<typeof setTimeout> | undefined
 
       constructor(private readonly view: EditorView) {
         // The view may not be registered with its pane yet when the state is first mounted.
@@ -31,8 +35,20 @@ export function cursorSymbolExtension(options: CursorSymbolOptions): Extension {
       }
 
       update(update: ViewUpdate) {
-        // Selection moves the caret; doc changes shift every symbol range.
-        if (update.selectionSet || update.docChanged) this.publish()
+        if (!update.selectionSet && !update.docChanged) return
+        // Keep parsing off WebView2's keystroke handler. A fixed deadline updates the
+        // breadcrumb even during continuous input, always reading the latest view.
+        if (windows && update.docChanged) {
+          this.pending ??= setTimeout(() => {
+            this.pending = undefined
+            this.publish()
+          }, EDIT_DELAY_MS)
+          return
+        }
+        // Explicit caret navigation remains immediate.
+        clearTimeout(this.pending)
+        this.pending = undefined
+        this.publish()
       }
 
       private publish(): boolean {
@@ -57,6 +73,7 @@ export function cursorSymbolExtension(options: CursorSymbolOptions): Extension {
 
       destroy() {
         if (this.frame) cancelAnimationFrame(this.frame)
+        clearTimeout(this.pending)
         const groupId = getGroupOfView(this.view)
         if (groupId) useCursorSymbol.getState().clear(groupId, options.tabId)
       }

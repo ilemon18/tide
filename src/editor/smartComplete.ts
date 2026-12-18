@@ -15,6 +15,8 @@ import { resolveSpecifier } from './importLinks'
 import { loadJSCompletion, loadLanguage, resolveLang, type JSCompletion } from './languages'
 import {
   computeOutline,
+  outlineFor,
+  clearOutlineCache,
   type OutlineKind,
   type OutlineResult,
   type OutlineSymbol,
@@ -64,7 +66,6 @@ const CONTAINER_KINDS = new Set<OutlineKind>([
 
 const IMPORT_CACHE_TTL = 60_000
 
-let symbolCache = new WeakMap<Text, { langKey: string | null; result: OutlineResult }>()
 let importedCache = new Map<string, ImportCacheEntry>()
 /** specifier → resolved target, so plain import completions can show cached target info synchronously. */
 let resolvedSpecs = new Map<string, string>()
@@ -75,17 +76,9 @@ export function supportsSmartCompletion(langKey: string | null | undefined): boo
 
 /** Drop every rebuildable completion cache. Called through lib/memory's idle/hidden reclamation. */
 export function clearCompletionCache() {
-  symbolCache = new WeakMap()
+  clearOutlineCache()
   importedCache.clear()
   resolvedSpecs.clear()
-}
-
-function symbolsForState(state: EditorState, langKey: string | null): OutlineResult {
-  const cached = symbolCache.get(state.doc)
-  if (cached && cached.langKey === langKey) return cached.result
-  const result = computeOutline(state, langKey)
-  symbolCache.set(state.doc, { langKey, result })
-  return result
 }
 
 function kindToType(kind: OutlineKind): string {
@@ -495,7 +488,7 @@ export function createSmartCompletionSources(ctx: SmartCompleteContext): {
     const js = langKey && JS_KEYS.has(langKey) ? await loadJSCompletion() : null
     if (context.aborted) return null
     const state = context.state
-    const symbols = symbolsForState(state, langKey)
+    const symbols = outlineFor(state, langKey)
     const imports = ctx.project ? parseImports(state.doc) : []
     const path = jsMemberPath(context, js)
 
@@ -549,7 +542,7 @@ export function createSmartCompletionSources(ctx: SmartCompleteContext): {
     const path = jsMemberPath(context, js)
     if (!path || path.path.length !== 1) return null
 
-    const symbols = symbolsForState(state, langKey)
+    const symbols = outlineFor(state, langKey)
     const imports = parseImports(state.doc)
     const line = state.doc.lineAt(context.pos).number
     const resolved = memberRoot(

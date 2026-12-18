@@ -141,3 +141,22 @@ it('reconciles pure .git events that arrive during a branch or metadata grace ta
   expect(mocks.invalidateBranches).toHaveBeenCalledTimes(1)
   expect(mocks.refreshTree).not.toHaveBeenCalled()
 })
+
+it('refreshes cached descendants in one batch without matching sibling name prefixes', async () => {
+  const root = workspace.roots[0]
+  const previous = root.tree
+  const extra = ['tools', 'src/pkg', 'src/pkg/nested', 'src/pkg2']
+  root.tree = { ...previous, ...Object.fromEntries(extra.map(dir => [dir, { entries: [] }])) }
+  try {
+    emit(event({ git: false, worktree: true, paths: ['src/pkg', 'src/pkg', 'tools/x'] }))
+    await Promise.resolve()
+    const affected = ['src', 'tools', 'src/pkg', 'src/pkg/nested']
+    expect(mocks.invalidateChain).toHaveBeenCalledTimes(1)
+    expect(mocks.invalidateChain).toHaveBeenCalledWith('/repo', new Set(affected))
+    expect(mocks.refreshDirs).toHaveBeenCalledTimes(1)
+    expect(mocks.refreshDirs).toHaveBeenCalledWith('/repo', affected, { quiet: true })
+    expect(mocks.refreshTree).not.toHaveBeenCalled()
+  } finally {
+    root.tree = previous
+  }
+})

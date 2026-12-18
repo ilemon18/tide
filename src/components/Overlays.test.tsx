@@ -3,6 +3,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 
 const mocks = vi.hoisted(() => ({
+  byRoot: { '/repo': { files: ['src/a.ts'], building: false, truncated: false } },
   openFile: vi.fn().mockResolvedValue(undefined),
   openAt: vi.fn().mockResolvedValue(undefined),
   revealInExplorer: vi.fn(),
@@ -53,7 +54,7 @@ vi.mock('../store/fileIndex', () => ({
     ensure: () => void
   }) => unknown) =>
     select({
-      byRoot: { '/repo': { files: ['src/a.ts'], building: false, truncated: false } },
+      byRoot: mocks.byRoot,
       ensure: vi.fn(),
     }),
 }))
@@ -71,7 +72,7 @@ vi.mock('./FileIcon', () => ({ FileIcon: () => null }))
 vi.mock('./SymbolGlyph', () => ({ SymbolGlyph: () => null }))
 vi.mock('../editor/stateCache', () => ({ getEditorState: () => null }))
 vi.mock('../editor/languages', () => ({ resolveLang: () => null }))
-vi.mock('../editor/outline', () => ({ computeOutline: () => null, flattenOutline: () => [] }))
+vi.mock('../editor/outline', () => ({ outlineFor: () => null, flattenOutline: () => [] }))
 vi.mock('../lib/format', () => ({ relativeTime: () => '' }))
 vi.mock('../i18n', () => ({ useT: () => (key: string) => key }))
 vi.mock('./FavoriteFilesDialog', () => ({ FavoriteFilesDialog: () => null }))
@@ -84,6 +85,7 @@ beforeEach(() => {
 })
 afterEach(() => {
   cleanup()
+  mocks.byRoot['/repo'].files = ['src/a.ts']
   vi.clearAllMocks()
   if (originalScrollIntoView) Element.prototype.scrollIntoView = originalScrollIntoView
   else Reflect.deleteProperty(Element.prototype, 'scrollIntoView')
@@ -109,4 +111,17 @@ it('opens a file and its line as one navigation step', async () => {
   fireEvent.click(await screen.findByText('a.ts'))
   expect(mocks.openAt).toHaveBeenCalledExactlyOnceWith('/repo', 'src/a.ts', 42, 7, undefined, { caret: true })
   expect(mocks.openFile).not.toHaveBeenCalled()
+})
+
+it('does not open an old result when Enter is pressed during a new large search', async () => {
+  mocks.byRoot['/repo'].files = Array.from({ length: 1000 }, (_, i) => `src/${i}.ts`)
+  render(<Overlays />)
+  const input = screen.getByRole('textbox')
+  fireEvent.change(input, { target: { value: 'old' } })
+  await screen.findByText('0.ts')
+  fireEvent.change(input, { target: { value: 'new' } })
+  expect(screen.getByText('quickopen.searching')).toBeTruthy()
+  fireEvent.keyDown(input, { key: 'Enter' })
+  expect(mocks.openFile).not.toHaveBeenCalled()
+  expect(mocks.setOverlay).not.toHaveBeenCalled()
 })

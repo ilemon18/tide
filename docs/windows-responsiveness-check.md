@@ -31,6 +31,21 @@ that Windows is smooth.
 - Keep the graph open while paging and repeating selection. Observe process memory and responsiveness; after
   closing/reopening or reclaiming an inactive view, confirm old reads and view state are released.
 
+## Exercise terminals, editing and file changes
+
+- Open terminals in two windows. Stream numbered lines with CJK text and emoji in one while typing in
+  the other. Compare input latency, idle CPU and WebView2 long tasks. Check ordering through the last
+  prompt and confirm output and exit events stay in their owning window.
+- Hide the busy terminal, resize the window and return. Verify that the bounded tail replays once with
+  intact characters and the grid fits. Start several shells together, including a test shell that prints a
+  line and exits immediately. Check its output and exit state, then close and reopen during output.
+- In a large TypeScript file, type continuously inside a method and move to another declaration. Observe
+  breadcrumb updates during typing and immediately on navigation. Check completion and Quick Open symbols
+  after edits and after closing the pane.
+- Switch branches in a disposable fixture with many expanded folders. Include changed nested paths and
+  similarly named siblings. Record time to settle, confirm the file tree and open editors reflect disk
+  changes and check that unsaved edits stay intact.
+
 ## Diagnose before changing budgets
 
 - Separate native Git process time from frontend layout/render time. Capture the ref count, commit count,

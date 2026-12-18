@@ -6,11 +6,12 @@ import { t } from '../i18n'
  * them would pin one language's text onto the tab and leave it there after a language switch. They
  * are resolved at render time from the current language.
  */
-export function tabTitle(tab: Pick<Tab, 'kind' | 'name' | 'seq'>): string {
+export function tabTitle(tab: Pick<Tab, 'kind' | 'name' | 'seq' | 'recoveredFrom'>): string {
   if (tab.kind === 'welcome') return t('app.welcome')
   if (tab.kind === 'settings') return t('app.settings')
   if (tab.kind === 'git-graph') return t('git.graph.title')
   if (tab.kind === 'chat') return tab.name || t('agent.newChat')
+  if (tab.kind === 'untitled' && tab.recoveredFrom) return t('tab.recovered', { path: tab.recoveredFrom.rel })
   if (tab.kind === 'untitled') return t('tab.untitledName', { count: tab.seq ?? 1 })
   return tab.name
 }

@@ -15,7 +15,7 @@ vi.mock('../store/settings', async () => {
   return { AGENT_CUSTOM_PROMPT_MAX_CHARS: 8000, useSettings: create(() => ({
 lightweightMode: false, locale: 'en', appearance: 'light', themeLight: 'tide', themeDark: 'dark-modern', fontFamily: 'default', uiFontSize: 13,
     fontWeight: 400, fontItalic: false, uiFontWeight: 400, uiFontItalic: false, rainbowBrackets: true, dimUnusedImports: true,
-    fontSize: 14, ligatures: false, autoSave: false, wordWrap: true, tabSize: 4, formatMode: 'off',
+    fontSize: 14, ligatures: false, autoSave: false, editorRecovery: false, wordWrap: true, tabSize: 4, formatMode: 'off',
     formatTool: 'auto', inlineBlame: false, indentGuides: false, symbolRuler: true, trimTrailingWhitespace: false,
     insertFinalNewline: true, iconTheme: 'material', showHidden: false, compactFolders: false,
     terminalFontSize: 13, terminalScrollback: 2000, terminalWebgl: false, agentEnabled: true,
@@ -141,4 +141,13 @@ it('does not show release notes while up to date or before checking updates', ()
   expect(screen.queryByRole('heading', { name: t('settings.about.changelog') })).toBeNull()
   act(() => useUpdate.setState({ info: { available: false, hasRelease: true, current: '1.0.0', latest: '1.0.0', publishedAt: '2026-11-27', notes: '- Old changes' } as never }))
   expect(screen.queryByRole('heading', { name: t('settings.about.changelog') })).toBeNull()
+})
+
+it('offers opt-in recovery independently from automatic file saves', () => {
+  render(<SettingsView />)
+  selectSection('editor')
+  const toggle = screen.getByRole('switch', { name: t('settings.editor.recovery') })
+  expect(toggle.getAttribute('aria-checked')).toBe('false')
+  fireEvent.click(toggle)
+  expect(useSettings.getState().patch).toHaveBeenLastCalledWith({ editorRecovery: true })
 })

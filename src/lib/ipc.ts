@@ -54,9 +54,8 @@ export type ExternalFileInfo = {
   exists: boolean
 }
 
-export type FileHit = { path: string }
-/** Quick-open file index; truncated = hit the limit, so the index is incomplete */
-export type FileIndexPage = { files: FileHit[]; truncated: boolean }
+/** UTF-16 sorted paths, ready for binary search in the webview. */
+export type FileIndexPage = { files: string[]; truncated: boolean }
 
 export type PathInfo = { isDir: boolean; isFile: boolean; name: string }
 /** A contained agent path either opens in the editor or has already opened as a directory. */
@@ -271,6 +270,7 @@ export type Settings = {
   terminalShell: string
   tabSize: number
   autoSave: boolean
+  editorRecovery: boolean
   wordWrap: boolean
   /** Strip trailing whitespace on save */
   trimTrailingWhitespace: boolean
@@ -387,7 +387,7 @@ export type FormatResult = {
 export type RecentWorkspace = { path: string; name: string; openedAt: number }
 export type FavoriteFile = { path: string; name: string; addedAt: number }
 /** Last opened files; restores the editing session after a restart */
-export type SavedTab = { rel: string; line: number; col: number }
+export type SavedTab = { rel: string; line: number; col: number; pinned?: boolean; wordWrap?: boolean | null }
 export type Session = {
   recent: RecentWorkspace[]
   favoriteFiles?: FavoriteFile[]
@@ -853,6 +853,7 @@ export type LiveInfo = { id: string; root: string; rel: string; port: number; ur
 
 export const api = {
   appMemoryBytes: () => invoke<number | null>('app_memory_bytes'),
+  welcomeTools: () => invoke<[string, boolean][]>('welcome_tools'),
   gitGlobalConfiguration: (requestId: string) => invoke<GitGlobalConfiguration>('git_global_configuration', { requestId }),
   gitEditGlobalEntry: (key: string, value: string, remove = false) => invoke<void>('git_edit_global_entry', { key, value, remove }),
   gitGlobalOptions: () => invoke<Record<string, string>>('git_global_options'),

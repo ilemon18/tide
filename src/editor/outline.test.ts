@@ -1,8 +1,8 @@
-import { EditorState } from '@codemirror/state'
+import { EditorState, StateEffect } from '@codemirror/state'
 import { javascript } from '@codemirror/lang-javascript'
 import { markdown } from '@codemirror/lang-markdown'
 import { describe, expect, it } from 'vitest'
-import { computeOutline, flattenOutline, symbolPathAt } from './outline'
+import { clearOutlineCache, computeOutline, flattenOutline, outlineFor, symbolPathAt } from './outline'
 
 const doc = [
   'const first = 1; const second = 2',
@@ -102,4 +102,22 @@ describe('symbolPathAt', () => {
     expect(symbols[0].from).toBe(0)
     expect(symbols[0].to).toBeGreaterThan(text.indexOf('Alpha'))
   })
+})
+
+it('shares an outline across selection changes but not new text, trees or language keys', () => {
+  const state = EditorState.create({ doc, extensions: [javascript({ typescript: true })] })
+  const first = outlineFor(state, 'ts')
+  expect(first.symbols.length).toBeGreaterThan(0)
+  const moved = state.update({ selection: { anchor: at(doc, 'local') } }).state
+  expect(outlineFor(moved, 'ts')).toBe(first)
+  const edited = moved.update({ changes: { from: 0, insert: 'const before = 0\n' } }).state
+  expect(outlineFor(edited, 'ts').symbols[0].name).toBe('before')
+  const plain = moved.update({ effects: StateEffect.reconfigure.of([]) }).state
+  expect(plain.doc).toBe(moved.doc)
+  expect(outlineFor(plain, 'ts').symbols).toEqual([])
+  expect(outlineFor(moved, 'ts').symbols).toEqual(first.symbols)
+  expect(outlineFor(moved, null).supported).toBe(false)
+  const fresh = outlineFor(moved, 'ts')
+  clearOutlineCache()
+  expect(outlineFor(moved, 'ts')).not.toBe(fresh)
 })

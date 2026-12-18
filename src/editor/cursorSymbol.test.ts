@@ -2,7 +2,7 @@
 import { EditorState } from '@codemirror/state'
 import { EditorView } from '@codemirror/view'
 import { javascript } from '@codemirror/lang-javascript'
-import { afterEach, expect, it } from 'vitest'
+import { afterEach, expect, it, vi } from 'vitest'
 import { useCursorSymbol } from '../store/cursorSymbol'
 import { cursorSymbolExtension } from './cursorSymbol'
 import { setEditorView } from './viewRef'
@@ -35,6 +35,8 @@ const names = () =>
   useCursorSymbol.getState().byGroup.primary?.path.map((symbol) => symbol.name) ?? []
 
 afterEach(() => {
+  vi.useRealTimers()
+  vi.restoreAllMocks()
   setEditorView('primary', null)
   useCursorSymbol.getState().clear()
   document.body.replaceChildren()
@@ -62,7 +64,8 @@ it('follows the primary caret and ignores the pointer', () => {
   }
 })
 
-it('re-resolves symbol positions after a document change', () => {
+it('re-resolves symbol positions immediately after a document change outside Windows', () => {
+  vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue('Macintosh')
   const view = mount()
   try {
     view.dispatch({ selection: { anchor: text.indexOf('local = input') } })
@@ -75,4 +78,31 @@ it('re-resolves symbol positions after a document change', () => {
   } finally {
     view.destroy()
   }
+})
+
+it('batches Windows edits at a fixed deadline, follows explicit caret moves and cancels on destroy', () => {
+  vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue('Windows NT 10.0')
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  const view = mount()
+  const line = () => useCursorSymbol.getState().byGroup.primary?.path[0].line
+  const insert = () => view.dispatch({ changes: { from: 0, insert: '// header\n' } })
+  try {
+    view.dispatch({ selection: { anchor: text.indexOf('local = input') } })
+    expect(names()).toEqual(['run'])
+    const before = line()
+    insert()
+    vi.advanceTimersByTime(50)
+    insert()
+    expect(line()).toBe(before)
+    vi.advanceTimersByTime(30)
+    expect(line()).toBe((before ?? 0) + 2)
+    insert()
+    view.dispatch({ selection: { anchor: view.state.doc.toString().indexOf('first') } })
+    expect(names()).toEqual(['first'])
+    insert()
+  } finally {
+    view.destroy()
+  }
+  vi.advanceTimersByTime(100)
+  expect(names()).toEqual([])
 })

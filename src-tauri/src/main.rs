@@ -466,6 +466,7 @@ fn main() {
             commands::config::config_export,
             commands::config::config_recovery,
             commands::runtime::app_memory_bytes,
+            commands::runtime::welcome_tools,
             live_preview::live_start,
             live_preview::live_list,
             live_preview::live_stop,

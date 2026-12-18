@@ -79,9 +79,10 @@ export const budget = {
   commitDetails: () => (lightMemory() ? 4 : 24),
   /** Quick-open file index cap */
   quickOpenFiles: () => (lightMemory() ? 10_000 : 50_000),
+  terminalFrameChars: (windows: boolean) => (windows ? 64 : 128) * 1024,
   /** Terminal scrollback lines actually allocated */
   terminalScrollback: (setting: number) => (lightMemory() ? Math.min(setting, 1000) : setting),
-  /** PTY output retained while no xterm view owns the stream. */
+  /** UTF-16 units retained for hidden terminals and PTYs waiting for a view. */
   terminalBacklogChars: () => (lightMemory() ? 32 * 1024 : 128 * 1024),
   /** Folder expansion retained per project/session; expanded dir entries are the expensive part. */
   treeSavedExpanded: () => (lightMemory() ? 16 : 40),
@@ -93,6 +94,11 @@ export const budget = {
   folderChains: () => (lightMemory() ? 256 : 1024),
   /** Files restored into tabs at startup */
   restoredTabs: () => (lightMemory() ? 4 : 12),
+  /** Bounded project recovery snapshots in the primary webview's local storage. */
+  // Previously recovered copies remain readable even after switching to the smaller profile.
+  recoveryFiles: (existing = false) => !existing && lightMemory() ? 4 : 8,
+  recoveryChars: (existing = false) => !existing && lightMemory() ? 160_000 : 480_000,
+  recoveryFileChars: (existing = false) => !existing && lightMemory() ? 80_000 : 160_000,
   /** Project paths and caret positions only, never documents or editor states. */
   navigationEntries: () => (lightMemory() ? 32 : 100),
   terminalSnapshotChars: () => lightMemory() ? 8_192 : 24_576,

@@ -12,10 +12,11 @@ scope:
   - src/components/StructurePanel*.tsx
   - src/lib/favoriteFiles*.ts
   - src/store/workspace.ts
-  - src/store/fileIndex.ts
+  - src/store/fileIndex*.ts
   - src/lib/workspaceEntries*.ts
-  - src/store/folderChain.ts
-  - src/store/watcher.ts
+  - src/store/folderChain*.ts
+  - src/store/watcher*.ts
+  - src/lib/paths.ts
   - src/lib/focusRecovery.ts
   - src-tauri/src/commands/fs.rs
   - src-tauri/src/watcher.rs
@@ -37,3 +38,4 @@ FileTree renders rows; workspace/fileIndex own data; `folderChain` owns chains. 
 - Search scans the active project. Semicolon-separated includes treat bare names and `./`-prefixed entries as folders; globs stay unchanged. Recents are memory-only and only explicit bookmarks persist. Exclusions invalidate on condition changes and recheck after confirmation. Large lists use fixed-row windows.
 - Refresh updates fileIndex/workspace, Git ([git.md](./git.md)) and tabs via `refreshFromDisk`, compares metadata before reads and advances diff epochs per root. Changed `isRepo` surfaces terminal `git init`; focus refreshes Git and background gaps also reconcile tabs/tree/index.
 - Suppress pure `.git` batches while mixed paths refresh. Pending index work skips only Git status reads; rescan/ignore changes always refresh. Status changes never close tabs; only confirmed disappearance does. Lifetime/version tokens reject stale refresh/paging/expand-all; worktree `.lock` files are watched while only Git-internal paths are suppressed. The last root releases PTYs/watchers.
+- Quick Open receives capped UTF-16-sorted paths. Ignore late builds after forget. Scan cached directories once per batch and invalidate related chains in one revision, settling canceled waiters.

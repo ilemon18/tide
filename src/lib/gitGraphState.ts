@@ -1,7 +1,7 @@
 import gitLimits from './gitUiLimits.json'
 import { budget } from './memoryBudget'
 import { useSettings } from '../store/settings'
-import type { GitGraphPage, GitGraphQuery, GitGraphRef, GitRefVisibility } from './ipc'
+import type { GitFile, GitStatus, GitGraphPage, GitGraphQuery, GitGraphRef, GitRefVisibility } from './ipc'
 export type GitGraphJumpRef = Pick<GitGraphRef, 'name' | 'kind'>
 export type GitGraphNavigation = { scope: GitGraphQuery['scope']; branch: string; returnBranch: string; remote?: boolean; remoteMode?: GitRefVisibility; ascending?: boolean; search: string; selected: string; targetSha?: string; targetRef?: GitGraphJumpRef; explicitTarget?: boolean; offset: number; tags?: boolean; tagMode?: GitRefVisibility; columns?: number[]; history?: number; detailsWidth?: number; filesHeight?: number; fileMode?: 'list' | 'tree' }
 /** No commits or hunks are persisted. Only navigation for projects still open in this window. */
@@ -228,6 +228,36 @@ export function displayGitGraphRefs(
   }
 }
 
+/** Preserve conflict/staged precedence even when a path appears in multiple lists. */
+export function gitGraphWorkingFiles(status: Pick<GitStatus, 'conflicts' | 'staged' | 'changes' | 'untracked'>): GitFile[] {
+  const seen = new Set<string>()
+  const files: GitFile[] = []
+  for (const group of [status.conflicts, status.staged, status.changes, status.untracked]) {
+    for (const file of group) {
+      if (seen.has(file.path)) continue
+      seen.add(file.path)
+      files.push(file)
+    }
+  }
+  return files
+}
+
+/** WebView2 can reuse the same DOM and SVG for several rows of scrolling.
+ * Round outwards so even fast direction changes retain the full overscan margin. */
+export function gitGraphViewportRange(
+  { top, height }: { top: number; height: number },
+  rowCount: number,
+  rowHeight = 28,
+  overscan = 12,
+  windows = false,
+) {
+  const block = windows ? 6 : 1
+  return {
+    start: Math.min(rowCount, Math.max(0, Math.floor(top / (rowHeight * block)) * block - overscan)),
+    end: Math.max(0, Math.min(rowCount, Math.ceil((top + height) / (rowHeight * block)) * block + overscan)),
+  }
+}
+
 /** Report whether scrolling changes the virtual row window, not merely its pixel offset. */
 export function gitGraphViewportChanged(
   previous: { top: number; height: number },
@@ -235,12 +265,10 @@ export function gitGraphViewportChanged(
   rowCount: number,
   rowHeight = 28,
   overscan = 12,
+  windows = false,
 ) {
-  const range = ({ top, height }: { top: number; height: number }) => ({
-    start: Math.max(0, Math.floor(top / rowHeight) - overscan),
-    end: Math.min(rowCount, Math.ceil((top + height) / rowHeight) + overscan),
-  })
-  const current = range(previous), requested = range(next)
+  const current = gitGraphViewportRange(previous, rowCount, rowHeight, overscan, windows)
+  const requested = gitGraphViewportRange(next, rowCount, rowHeight, overscan, windows)
   return current.start !== requested.start || current.end !== requested.end
 }
 

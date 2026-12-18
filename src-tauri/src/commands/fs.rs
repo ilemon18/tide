@@ -97,14 +97,8 @@ pub struct SavedFile {
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
-pub struct FileHit {
-    pub path: String,
-}
-
-#[derive(Serialize)]
-#[serde(rename_all = "camelCase")]
 pub struct FileIndex {
-    pub files: Vec<FileHit>,
+    pub files: Vec<String>,
     /// Hit the cap, so the index is incomplete
     pub truncated: bool,
 }
@@ -877,44 +871,67 @@ pub fn delete_entry(
     delete_entry_in_root(&root_path, &rel, mode.unwrap_or(DeleteMode::Trash))
 }
 
+// The webview uses UTF-16 comparisons for binary search, including for astral filenames.
+fn sort_index(files: &mut [String]) {
+    if files.iter().all(|path| path.is_ascii()) {
+        files.sort_unstable();
+    } else {
+        files.sort_unstable_by(|a, b| a.encode_utf16().cmp(b.encode_utf16()));
+    }
+}
+
+fn read_index(reader: impl std::io::BufRead, cap: usize) -> std::io::Result<(Vec<String>, bool)> {
+    let mut files = Vec::new();
+    for record in reader.split(0) {
+        let bytes = record?;
+        if bytes.is_empty() {
+            continue;
+        }
+        if files.len() == cap {
+            return Ok((files, true));
+        }
+        files.push(String::from_utf8(bytes).unwrap_or_else(|err| {
+            String::from_utf8_lossy(err.as_bytes()).into_owned()
+        }));
+    }
+    Ok((files, false))
+}
+
 /// Index from `git ls-files`: respects .gitignore and scans large repos in tens of ms.
 /// Only tracked plus non-ignored untracked files, so build artifacts never eat the quota.
-fn git_index(root: &Path, cap: usize) -> Option<(Vec<FileHit>, bool)> {
+fn git_index(root: &Path, cap: usize) -> Option<(Vec<String>, bool)> {
     use std::process::Stdio;
 
-    let out = proc::command("git")
+    let mut child = proc::command("git")
         .arg("-C")
         .arg(root)
         .args(["ls-files", "-z", "--cached", "--others", "--exclude-standard"])
         .env("GIT_OPTIONAL_LOCKS", "0")
         .stdin(Stdio::null())
         .stderr(Stdio::null())
-        .output()
+        .stdout(Stdio::piped())
+        .spawn()
         .ok()?;
-    if !out.status.success() {
+    // Stop after the first excess path. Always close the pipe and reap Git, including on read failure.
+    let result = child
+        .stdout
+        .take()
+        .and_then(|pipe| read_index(std::io::BufReader::new(pipe), cap).ok());
+    if !matches!(&result, Some((_, false))) {
+        let _ = child.kill();
+    }
+    let status = child.wait().ok()?;
+    let (mut files, truncated) = result?;
+    if !truncated && !status.success() {
         return None;
     }
-
-    let mut files: Vec<FileHit> = out
-        .stdout
-        .split(|b| *b == 0)
-        .filter(|s| !s.is_empty())
-        .map(|s| FileHit {
-            path: String::from_utf8_lossy(s).to_string(),
-        })
-        .collect();
-    // Submodules / repos over the cap: truncate before sorting so results stay stable
-    let truncated = files.len() > cap;
-    if truncated {
-        files.truncate(cap);
-    }
-    files.sort_by(|a, b| a.path.cmp(&b.path));
+    sort_index(&mut files);
     Some((files, truncated))
 }
 
 /// Fallback index: walk by .gitignore rules for non-git repos, skipping heavy directories.
-fn walk_index(root: &Path, cap: usize) -> (Vec<FileHit>, bool) {
-    let mut out: Vec<FileHit> = Vec::with_capacity(256);
+fn walk_index(root: &Path, cap: usize) -> (Vec<String>, bool) {
+    let mut out: Vec<String> = Vec::with_capacity(256);
     let mut stack: Vec<(std::path::PathBuf, String, usize)> = vec![(root.to_path_buf(), String::new(), 0)];
     let mut truncated = false;
 
@@ -947,14 +964,12 @@ fn walk_index(root: &Path, cap: usize) -> (Vec<FileHit>, bool) {
                 }
                 stack.push((entry.path(), join_rel(&rel, &name), depth + 1));
             } else {
-                out.push(FileHit {
-                    path: join_rel(&rel, &name),
-                });
+                out.push(join_rel(&rel, &name));
             }
         }
     }
 
-    out.sort_by(|a, b| a.path.cmp(&b.path));
+    sort_index(&mut out);
     (out, truncated)
 }
 
@@ -1174,6 +1189,25 @@ mod tests {
     use std::sync::atomic::{AtomicU64, Ordering};
     use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
+    #[test]
+    fn index_stops_after_first_excess_path_and_handles_exact_limit() {
+        let mut input = &b"b\0a\0extra\0tail\0"[..];
+        let (files, truncated) = super::read_index(&mut input, 2).unwrap();
+        assert!(truncated);
+        assert_eq!(files, ["b", "a"]);
+        assert_eq!(input, b"tail\0");
+        let (exact, truncated) = super::read_index(&b"b\0a\0"[..], 2).unwrap();
+        assert!(!truncated);
+        assert_eq!(exact, files);
+    }
+
+    #[test]
+    fn index_order_matches_webview_utf16_binary_search() {
+        let mut files = ["\u{e000}", "z", "\u{10000}", "a"].map(str::to_owned);
+        super::sort_index(&mut files);
+        assert_eq!(files, ["a", "z", "\u{10000}", "\u{e000}"]);
+    }
+
     static NEXT_DIR: AtomicU64 = AtomicU64::new(0);
 
     struct TestDir {
@@ -1201,14 +1235,38 @@ mod tests {
         }
     }
 
-    /// Real repository, so `git rev-parse --git-path` resolves the way it does for a user.
+    /// Exercise Git's actual repository and ignore rules in a temporary directory.
     fn init_repo(root: &Path) {
-        let status = std::process::Command::new("git")
+        let status = crate::proc::command("git")
             .args(["init", "--quiet"])
             .current_dir(root)
             .status()
             .expect("git init");
         assert!(status.success(), "git init failed");
+    }
+
+    #[test]
+    fn quick_open_git_index_respects_ignores_and_works_after_truncation() {
+        let dir = TestDir::new();
+        init_repo(&dir.root);
+        std::fs::write(dir.root.join(".gitignore"), "ignored.txt\n!new file.ts\n").unwrap();
+        for name in ["tracked.ts", "new file.ts", "ignored.txt"] {
+            std::fs::write(dir.root.join(name), "fixture").unwrap();
+        }
+        let status = crate::proc::command("git")
+            .current_dir(&dir.root)
+            .args(["add", "-f", "--", ".gitignore", "tracked.ts"])
+            .status()
+            .unwrap();
+        assert!(status.success());
+
+        let (limited, truncated) = super::git_index(&dir.root, 1).unwrap();
+        assert!(truncated);
+        assert_eq!(limited.len(), 1);
+        let (full, truncated) = super::git_index(&dir.root, 3).unwrap();
+        assert!(!truncated);
+        assert_eq!(full, [".gitignore", "new file.ts", "tracked.ts"]);
+        assert!(full.contains(&limited[0]));
     }
 
     #[test]

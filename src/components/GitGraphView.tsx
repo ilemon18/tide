@@ -6,7 +6,7 @@ import { useGit } from '../store/git'
 import { useTabs } from '../store/tabs'
 import { useUi } from '../store/ui'
 import { useWorkspace } from '../store/workspace'
-import { gitGraphNavigation as navigation, gitGraphJumpFilterCandidates, gitGraphJumpReferenceAllowed, jumpToGitCommit, trimGitGraphPages, prioritizeGitRefs, displayGitGraphRefs, gitGraphViewportChanged, resizeGitGraphColumn, gitGraphColumnBounds, gitGraphPaneSize, gitGraphPaneBounds, type GitGraphJumpRef, type GitGraphNavigation as ViewState } from '../lib/gitGraphState'
+import { gitGraphNavigation as navigation, gitGraphJumpFilterCandidates, gitGraphJumpReferenceAllowed, jumpToGitCommit, trimGitGraphPages, prioritizeGitRefs, displayGitGraphRefs, gitGraphViewportChanged, gitGraphViewportRange, gitGraphWorkingFiles, resizeGitGraphColumn, gitGraphColumnBounds, gitGraphPaneSize, gitGraphPaneBounds, type GitGraphJumpRef, type GitGraphNavigation as ViewState } from '../lib/gitGraphState'
 import { budget, lightMemory } from '../lib/memoryBudget'
 import { useMemoryProfile } from '../lib/useMemoryProfile'
 import { graphColumnWidthForLanes, graphLaneX, graphNodeCenterY, graphRowPathsByRow, graphVisiblePaths, layoutGitGraphWithState, type GraphLaneSlots } from '../lib/gitGraphLayout'
@@ -31,13 +31,16 @@ import { GitPatchPreview } from './GitPatchPreview'
 import { GitBlameView } from './GitBlameView'
 import { GitHistoryDialogs, type GitHistoryDialog } from './GitHistoryDialogs'
 import { RefVisibilityCheckbox } from './RefVisibilityCheckbox'
-import { Picker } from './Picker'
+import { Picker, type PickerOption } from './Picker'
 import { settingsInput, settingsPicker } from './SettingsControls'
 import { onMemoryReclaim } from '../lib/memory'
 import { listen } from '@tauri-apps/api/event'
 import { openGitGT } from '../lib/gitgt'
+import { isWindows } from '../lib/paths'
 
 const ROW_HEIGHT = 28
+const OVERSCAN = 12
+const WINDOWS = isWindows()
 const control = `${settingsInput} h-7 shrink-0 text-xs`
 const dropdown = `${settingsPicker} h-7 shrink-0 text-xs`
 const iconButton = 'flex h-7 w-7 shrink-0 items-center justify-center rounded text-muted hover:bg-hover hover:text-fg disabled:opacity-40'
@@ -53,10 +56,6 @@ type GitGraphScopeLocation =
   | { kind: 'head'; expandScope?: boolean }
   | { kind: 'branch'; ref: GitGraphJumpRef }
 
-function graphTextFontSize() {
-  const root = typeof document === 'undefined' ? null : getComputedStyle(document.documentElement)
-  return Math.max(8, (Number.parseFloat(root?.getPropertyValue('--ui-fs') ?? '') || 13) - 2)
-}
 function measureGraphText(text: string, fontSize: number, weight = 400) {
   const width = Array.from(text).reduce((total, char) => total + fontSize * (
     /[^\u0000-\u00ff]/.test(char) ? 1 : /[ilI1.,:;'|!`]/.test(char) ? 0.32 : /[MW@#%&]/.test(char) ? 0.82 : 0.58
@@ -285,13 +284,7 @@ export function GitGraphView({ root }: { root: string }) {
   const historyEpoch = useGit(s => s.historyRevisions[root] ?? 0)
   const workingDiffEpoch = selected === '*' ? diffEpoch : 0
   const pageSize = budget.gitGraphPage()
-  const workingFiles = useMemo(
-    () => (status
-      ? [...status.conflicts, ...status.staged, ...status.changes, ...status.untracked]
-        .filter((item, index, list) => list.findIndex(other => other.path === item.path) === index)
-      : []),
-    [status],
-  )
+  const workingFiles = useMemo(() => status ? gitGraphWorkingFiles(status) : [], [status])
   const hasWorking = workingFiles.length > 0
   const previousGraphState = useRef({ root, head: status?.head, branch: status?.branch, ahead: status?.ahead, behind: status?.behind })
   useEffect(() => {
@@ -340,7 +333,7 @@ export function GitGraphView({ root }: { root: string }) {
   }, [pages, displayedAscending, displayedSearching, hasWorking, info?.head, info?.branch, branchState, scope, branch, workingCommit])
   const rows = useMemo(() => layout.filter(row => row.commit.sha !== '*'), [layout])
   const renderWorking = hasWorking && !displayedSearching
-  const layoutHasWorking = layout.some(row => row.commit.sha === '*')
+  const layoutHasWorking = layout.length !== rows.length
   const workingRow = useMemo(() => layout.find(row => row.commit.sha === '*') ?? { commit: workingCommit, lane: 0, colorLane: 0, incoming: false, incomingEdges: [], edges: [], width: 1 }, [layout, workingCommit])
   const graphRows = useMemo(() => renderWorking && !layoutHasWorking ? [workingRow, ...layout] : layout, [layout, layoutHasWorking, renderWorking, workingRow])
   const rowCountRef = useRef(rows.length)
@@ -381,7 +374,7 @@ export function GitGraphView({ root }: { root: string }) {
   }, [rows, layout, hasWorking, search, renderWorking, root, scrollToGraphAnchor])
   const refs = useMemo(() => { const refs = new Map<string, GitGraphRef[]>(); for (const ref of prioritizeGitRefs(pages.flatMap(page => page.refs), remoteMode, tagMode, metadata?.branch ?? '')) { const list = refs.get(ref.sha) ?? []; list.push(ref); refs.set(ref.sha, list)
   } return refs }, [pages, remoteMode, tagMode, metadata?.branch])
-  const selectedCommit = rows.find(row => row.commit.sha === selected)?.commit
+  const selectedCommit = useMemo(() => rows.find(row => row.commit.sha === selected)?.commit, [rows, selected])
   const scrollToCommit = (sha: string) => {
     if (sha === '*') {
       const node = table.current
@@ -849,7 +842,7 @@ export function GitGraphView({ root }: { root: string }) {
     const node = table.current; if (!node) return
     const observer = new ResizeObserver(() => {
       const next = { top: node.scrollTop, height: node.clientHeight }
-      const changed = gitGraphViewportChanged(viewportRef.current, next, rowCountRef.current)
+      const changed = gitGraphViewportChanged(viewportRef.current, next, rowCountRef.current, ROW_HEIGHT, OVERSCAN, WINDOWS)
       viewportRef.current = next
       if (changed) setViewport(next)
     })
@@ -948,7 +941,13 @@ export function GitGraphView({ root }: { root: string }) {
     const ref = refs.get(commit.sha)?.find(ref => ref.kind === 'local') ?? refs.get(commit.sha)?.find(ref => ref.kind === 'remote')
     setDialog({ root, commit, action, head: metadata.head, branch: action === 'return' ? returnBranch : metadata.branch || status?.branch || '', initialName: action === 'checkout-as' && ref ? ref.kind === 'remote' ? ref.name.slice(ref.name.indexOf('/') + 1) : ref.name : '', source: action === 'checkout-as' && ref && (ref.kind === 'local' || ref.kind === 'remote') ? { name: ref.name, kind: ref.kind } : undefined }); setMenu(null)
   }
-  const graphLocale = currentLocale(), graphTimeZone = Intl.DateTimeFormat().resolvedOptions().timeZone
+  const graphLocale = currentLocale()
+  const [graphTimeZone, setGraphTimeZone] = useState(() => Intl.DateTimeFormat().resolvedOptions().timeZone)
+  useEffect(() => {
+    const refresh = () => setGraphTimeZone(Intl.DateTimeFormat().resolvedOptions().timeZone)
+    window.addEventListener('focus', refresh)
+    return () => window.removeEventListener('focus', refresh)
+  }, [])
   const date = (commit: GitGraphCommit) => graphDateLabels(commit, graphLocale, graphTimeZone).full
   const shortDate = (commit: GitGraphCommit) => {
     const day = gitCommitDay(commit.time), labels = graphDateLabels(commit, graphLocale, graphTimeZone)
@@ -1050,22 +1049,44 @@ export function GitGraphView({ root }: { root: string }) {
     { label: t('git.graph.copySha'), onClick: () => void copyText(menu.commit.sha, t('git.graph.copySha')) },
     { label: t('git.graph.copyCommitId'), onClick: () => void copyText(menu.commit.sha.slice(0, 8), t('git.graph.copyCommitId')) },
   ] : []
-  const localBranches = branchState?.branches.filter(item => item.kind === 'local')
-    ?? (metadata?.branches ?? (branch ? [branch] : [])).map(name => ({ name, kind: 'local' as const, current: name === metadata?.branch, upstream: '', sha: '', time: 0, subject: '' }))
-  const upstreamNames = new Set(localBranches.map(item => item.upstream).filter(Boolean))
-  const trackedRemoteBranches = (branchState?.branches ?? []).filter(item => item.kind === 'remote' && upstreamNames.has(item.name))
-  const graphBranchOptions = [
-    { id: 'all', label: t('git.graph.all') },
-    { id: 'related', label: t('git.graph.related') },
-    { id: 'current', label: t('git.graph.current') },
-    ...localBranches.map(item => ({ id: `branch:${item.name}`, label: item.name, contextItems: [{ label: t('git.copyBranchName'), onClick: () => void copyText(item.name, t('git.copyBranchName')) }] })),
-    ...trackedRemoteBranches.map(item => ({ id: `branch:refs/remotes/${item.name}`, label: item.name, contextItems: [{ label: t('git.copyBranchName'), onClick: () => void copyText(item.name, t('git.copyBranchName')) }] })),
-  ]
+  const allLabel = t('git.graph.all'), relatedLabel = t('git.graph.related'), currentLabel = t('git.graph.current')
+  const copyBranchLabel = t('git.copyBranchName')
+  const branches = branchState?.branches, fallbackBranches = metadata?.branches
+  const graphBranchOptions = useMemo(() => {
+    const upstreamNames = new Set<string>()
+    const options: PickerOption[] = [
+      { id: 'all', label: allLabel },
+      { id: 'related', label: relatedLabel },
+      { id: 'current', label: currentLabel },
+    ]
+    const add = (name: string, remote: boolean) => {
+      const option = {
+        id: remote ? `branch:refs/remotes/${name}` : `branch:${name}`,
+        label: name,
+        contextItems: [{ label: copyBranchLabel, onClick: () => void copyText(name, copyBranchLabel) }],
+      }
+      options.push(option)
+    }
+    if (!branches) {
+      for (const name of fallbackBranches ?? (branch ? [branch] : [])) add(name, false)
+    } else {
+      for (const item of branches) {
+        if (item.kind !== 'local') continue
+        add(item.name, false)
+        if (item.upstream) upstreamNames.add(item.upstream)
+      }
+      for (const item of branches) {
+        if (item.kind === 'remote' && upstreamNames.has(item.name)) add(item.name, true)
+      }
+    }
+    return options
+  }, [branches, fallbackBranches, branch, allLabel, relatedLabel, currentLabel, copyBranchLabel])
   const graphScopeValue = scope === 'branch' ? `branch:${branch}` : scope === 'all' && remoteMode === 'local' ? 'related' : scope
-  const graphScopeTip = graphBranchOptions.find(option => option.id === graphScopeValue)?.label ?? branch
-  const start = Math.max(0, Math.floor(viewport.top / ROW_HEIGHT) - 12), end = Math.min(rows.length, Math.ceil((viewport.top + viewport.height) / ROW_HEIGHT) + 12)
+  const graphScopeTip = useMemo(() => graphBranchOptions.find(option => option.id === graphScopeValue)?.label ?? branch,
+    [graphBranchOptions, graphScopeValue, branch])
+  const { start, end } = gitGraphViewportRange(viewport, rows.length, ROW_HEIGHT, OVERSCAN, WINDOWS)
   const graphWidth = useMemo(() => graphColumnWidthForLanes(Math.max(1, ...rows.map(row => row.width))), [rows])
-  const refFontSize = graphTextFontSize()
+  const refFontSize = useSettings(state => Math.max(8, (state.uiFontSize || 13) - 2))
   const refBadgeLimit = budget.gitGraphRefBadges(), refBadgeWidth = refsAvailableWidth ?? Infinity
   const graphRefLayout = (rowRefs: GitGraphRef[]) => {
     const key = `${refBadgeLimit}:${refBadgeWidth}:${refFontSize}`
@@ -1168,13 +1189,13 @@ export function GitGraphView({ root }: { root: string }) {
       <div ref={table} className="min-h-0 flex-1 overflow-auto" onScroll={event => {
         if (extraRefs) { clearExtraRefsTimer(); setExtraRefs(null) }
         const node = event.currentTarget, next = { top: node.scrollTop, height: node.clientHeight }
-        const viewportChanged = gitGraphViewportChanged(viewportRef.current, next, rows.length)
+        const viewportChanged = gitGraphViewportChanged(viewportRef.current, next, rows.length, ROW_HEIGHT, OVERSCAN, WINDOWS)
         viewportRef.current = next
         if (viewportChanged) setViewport(next)
         const first = pages[0]
         const last = pages.at(-1)
-        if (!loading && first && first.offset > 0 && node.scrollTop <= ROW_HEIGHT * 6) loadPreviousPage()
-        else if (!loading && last?.hasMore && node.scrollTop + node.clientHeight >= node.scrollHeight - ROW_HEIGHT * 6) void load(last.offset + last.commits.length, 'append')
+        if (!loading && first && first.offset > 0 && next.top <= ROW_HEIGHT * 6) loadPreviousPage()
+        else if (!loading && last?.hasMore && next.top + next.height >= node.scrollHeight - ROW_HEIGHT * 6) void load(last.offset + last.commits.length, 'append')
       }}>
         <div className="min-w-[820px]" style={columnWidths ? { minWidth: Math.max(820, columnWidths.reduce((sum, width) => sum + width, 0)) } : undefined}>
           <div ref={header} role="row" className="sticky top-0 z-10 grid h-7 items-center border-b border-line-soft bg-panel text-2xs font-semibold text-muted" style={{ gridTemplateColumns: columns }}>{[t('git.graph.graph'), t('git.graph.message'), t('git.graph.commitId'), t('git.graph.author'), t('git.graph.date')].map((label, index) => <span key={label} role="columnheader" aria-sort={index === 4 ? (ascending ? 'ascending' : 'descending') : undefined} className={`relative min-w-0 ${index === 4 ? 'h-full p-0' : 'px-2'}`}>{index === 4 ? <button type="button" className="absolute inset-0 flex min-w-0 items-center justify-between gap-1 rounded px-2 text-left text-muted hover:bg-hover hover:text-fg focus-visible:outline focus-visible:outline-1 focus-visible:outline-accent" aria-label={t(ascending ? 'git.graph.oldest' : 'git.graph.newest')} data-tip={t(ascending ? 'git.graph.oldest' : 'git.graph.newest')} title={t(ascending ? 'git.graph.oldest' : 'git.graph.newest')} onClick={() => setAscending(!ascending)}><span className="min-w-0 truncate" title={label}>{label}</span><Icon name={ascending ? 'arrow-down' : 'arrow-up'} size={14} /></button> : <span className="block truncate">{label}</span>}{index < 4 ? <div role="separator" aria-orientation="vertical" aria-label={t('git.graph.resizeColumn', { column: label })} aria-valuenow={columnWidths?.[index]} aria-valuemin={gitGraphColumnBounds.minWidths[index]} aria-valuemax={gitGraphColumnBounds.maxWidth} tabIndex={0} className="absolute inset-y-0 -right-1 z-20 flex w-2 justify-center outline-none focus-visible:bg-accent/30" onPointerDownCapture={event => event.currentTarget.focus()} onDoubleClick={() => setColumnWidths(null)} onKeyDown={event => { if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') { event.preventDefault(); resizeColumn(index, (event.key === 'ArrowRight' ? 1 : -1) * (event.shiftKey ? 50 : 10)) } }}><Splitter direction="v" tone="editor" onDrag={delta => resizeColumn(index, delta)} /></div> : null}</span>)}</div>

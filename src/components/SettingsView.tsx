@@ -447,6 +447,9 @@ export function SettingsView() {
           <Row label={t('settings.editor.autoSave')} hint={t('settings.editor.autoSaveHint')}>
             <Toggle value={settings.autoSave} onChange={(v) => set('autoSave', v)} />
           </Row>
+          <Row label={t('settings.editor.recovery')} hint={t('settings.editor.recoveryHint')}>
+            <Toggle role="switch" ariaLabel={t('settings.editor.recovery')} value={settings.editorRecovery} onChange={(v) => set('editorRecovery', v)} />
+          </Row>
           <Row label={t('settings.editor.wordWrap')} hint={t('settings.editor.wordWrapHint')}>
             <Toggle value={settings.wordWrap} onChange={(v) => set('wordWrap', v)} />
           </Row>

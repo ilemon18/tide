@@ -44,3 +44,4 @@ runtime: [runtime.md](./runtime.md).
   `agentCustomPrompt` is empty by default and capped in frontend/Rust; `agentMenuBarProgress` preserves an explicit off
   across schema 33 → 34. Font defaults, independent weight/italic and
   legacy code-font compatibility stay in the settings and font owners.
+- Schema 35 adds shared `editorRecovery`, opt-in and independent of auto-save. Disabling clears local checkpoints.

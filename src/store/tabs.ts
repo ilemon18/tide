@@ -48,6 +48,7 @@ import { t, tp } from '../i18n'
 import { tabTitle } from '../lib/tabTitle'
 import { noteRecentFile, syncRecentFiles } from '../lib/menuBarRecentFiles'
 import { budget } from '../lib/memoryBudget'
+import { noteEditorChange } from '../lib/editorRecovery'
 import { useFileIndex } from './fileIndex'
 import { locationOf, mapLocations, visit, type Direction, type Location, type Navigation } from './tabNavigation'
 import { agentBridge } from '../lib/agentBridge'
@@ -108,6 +109,8 @@ export type Tab = {
   wordWrap?: boolean
   /** Ordinal of an untitled buffer: Untitled-1, Untitled-2 … used for the title and the save dialog default */
   seq?: number
+  /** Recovery copies have no write target. The project path is only a label and storage scope. */
+  recoveredFrom?: { root: string; rel: string }
   /** SVG preview of a text tab: kind stays file, editor and saving still work */
   preview?: boolean
   staged?: boolean
@@ -381,7 +384,7 @@ type TabsStore = {
    * New unsaved buffer (⌘N). No file on disk: ⌘S opens a save dialog. Optional text restores a draft
    * left behind by a previous run (see lib/untitledDrafts).
    */
-  openUntitled: (options?: { text?: string; seq?: number; groupId?: TabGroupId }) => string
+  openUntitled: (options?: { text?: string; seq?: number; groupId?: TabGroupId; recoveredFrom?: Tab['recoveredFrom'] }) => string
   /** ⌘S on an untitled buffer: pick any path, write it, then reopen as a project or external file */
   saveAs: (id: string) => Promise<boolean>
   /** Reopen untitled buffers saved for hot exit by a previous run (main window only) */
@@ -531,11 +534,14 @@ let untitledCounter = 0
  */
 const untitledSeed = new Map<string, string>()
 
-/** Consume the seed text of an untitled tab (empty when there is none) */
-export function takeUntitledSeed(id: string): string {
-  const text = untitledSeed.get(id) ?? ''
+/** Dirty background tabs may still be waiting for their editor to mount. */
+export function recoveryDocument(id: string) {
+  return getEditorState(id)?.doc ?? untitledSeed.get(id)
+}
+
+/** Keep the seed until the asynchronous state build has actually populated the cache. */
+export function releaseUntitledSeed(id: string) {
   untitledSeed.delete(id)
-  return text
 }
 
 /**
@@ -555,7 +561,7 @@ function applyWordWrap(id: string, enabled: boolean) {
 function collectUntitledDrafts(): UntitledDraft[] {
   return useTabs
     .getState()
-    .tabs.filter((tab) => tab.kind === 'untitled')
+    .tabs.filter((tab) => tab.kind === 'untitled' && !tab.recoveredFrom)
     // A freshly restored tab may not have its EditorState yet: the seed still holds the text, and writing
     // an empty draft over a good one would lose it
     .map((tab) => ({
@@ -1609,12 +1615,13 @@ export const useTabs = create<TabsStore>((set, get) => ({
       pinned: false,
       temporary: false,
       seq,
+      recoveredFrom: options?.recoveredFrom,
       size: text.length,
       mtime: 0,
     }
     // The EditorState is built by EditorHost on mount (editor/openState): creating one here too would race
     // with it and could mount the empty draft. The seed text waits for that first build instead.
-    if (text) untitledSeed.set(id, text)
+    if (text || options?.recoveredFrom) untitledSeed.set(id, text)
     changeLayout({
       tabs: [...get().tabs, tab],
       activeId: id,
@@ -1622,14 +1629,16 @@ export const useTabs = create<TabsStore>((set, get) => ({
       groups: openInGroup(get().groups, groupId, id),
       cursors: { ...get().cursors, [id]: { line: 1, col: 1 } },
     })
-    if (text) get().markDirty(id)
+    if (text || options?.recoveredFrom) get().markDirty(id)
     return id
   },
 
   saveAs: async (id) => {
     const tab = get().tabs.find((t) => t.id === id)
     if (!tab || tab.kind !== 'untitled') return false
-    const text = getEditorState(id)?.doc.toString() ?? ''
+    const document = recoveryDocument(id)
+    if (tab.recoveredFrom && document === undefined) return false
+    const text = document?.toString() ?? ''
     const suggested = t('tab.untitledFileName', { count: tab.seq ?? 1 })
     const current = activeRoot()
     let picked: string | null = null
@@ -2105,6 +2114,7 @@ export const useTabs = create<TabsStore>((set, get) => ({
     }
     if (tab.kind === 'chat') agentBridge.onTabClosed(tab.id.slice('chat:'.length))
     cancelAutoSave(id)
+    untitledSeed.delete(id)
     dropEditorState(id)
     forgetScrollForTab(id)
     useBlame.getState().invalidate(id)
@@ -2333,6 +2343,11 @@ export const useTabs = create<TabsStore>((set, get) => ({
       list.push(item)
     }
     if (list.length === 0) return
+    // The active file can fall outside the restore limit, particularly in lightweight mode.
+    if (activeRel && !seen.has(activeRel)) {
+      const active = saved.find(item => item.rel === activeRel)
+      if (active) list[list.length - 1] = active
+    }
 
     /**
      * Only the file paths come back — no content is read for any tab.
@@ -2369,7 +2384,7 @@ export const useTabs = create<TabsStore>((set, get) => ({
               dirty: false,
               readOnly: true,
               tier: 'preview',
-              pinned: false,
+              pinned: item.pinned === true,
               temporary: false,
               size: stat.size,
               mtime: stat.mtime,
@@ -2387,7 +2402,8 @@ export const useTabs = create<TabsStore>((set, get) => ({
             dirty: false,
             readOnly: tier === 'preview',
             tier,
-            pinned: false,
+            pinned: item.pinned === true,
+            wordWrap: item.wordWrap ?? undefined,
             temporary: false,
             size: stat.size,
             mtime: stat.mtime,
@@ -2426,7 +2442,7 @@ export const useTabs = create<TabsStore>((set, get) => ({
       // the session at its old position, and the editor seeds its selection from this when it is opened
       for (const tab of restored) {
         const saved = list.find((item) => item.rel === tab.rel)
-        cursors[tab.id] = { line: saved?.line ?? 1, col: saved?.col ?? 1 }
+        cursors[tab.id] = { line: Math.max(1, saved?.line ?? 1), col: Math.max(1, saved?.col ?? 1) }
       }
       return { tabs: [...state.tabs, ...restored], groups, activeId: targetId, cursors }
     })
@@ -2729,7 +2745,8 @@ export const useTabs = create<TabsStore>((set, get) => ({
     }
     // Untitled buffers are not auto-saved (no path): mirror them into localStorage instead, so quitting,
     // crashing or a cache eviction does not lose the text
-    if (tab.kind === 'untitled') saveUntitledDrafts(collectUntitledDrafts())
+    if (tab.kind === 'untitled' && !tab.recoveredFrom) saveUntitledDrafts(collectUntitledDrafts())
+    if (tab.recoveredFrom || (tab.kind === 'file' && !tab.external)) noteEditorChange()
     scheduleAutoSave(id)
   },
 
@@ -2942,6 +2959,7 @@ export const useTabs = create<TabsStore>((set, get) => ({
     for (const id of [...autoSaveTimers.keys()]) cancelAutoSave(id)
     for (const tab of get().tabs) forgetScrollForTab(tab.id)
     clearEditorStates()
+    untitledSeed.clear()
     useBlame.getState().clear()
     // Pending reads belong to the old workspace: invalidate their pane sequences, but keep the per-tab request
     // tracking so the final stale request can release any EditorState it builds after clearEditorStates().
@@ -3109,6 +3127,7 @@ async function closeMany(ids: string[], force?: boolean, groupId?: TabGroupId): 
   for (const tab of fullyClosing) {
     if (tab.kind === 'chat') agentBridge.onTabClosed(tab.id.slice('chat:'.length))
     cancelAutoSave(tab.id)
+    untitledSeed.delete(tab.id)
     dropEditorState(tab.id)
     forgetScrollForTab(tab.id)
     useBlame.getState().invalidate(tab.id)

@@ -2,6 +2,7 @@
 summary: Guards and documentation contracts
 scope:
   - .ai/checks.md
+  - docs/windows-responsiveness-check.md
   - package.json
   - pnpm-lock.yaml
   - .ai/context.md
@@ -62,6 +63,9 @@ keywords:
 - CI runs Ubuntu/Windows/macOS on tags/manual dispatch. Native accounts, IME, layout, scrolling and cursors need manual checks; WebView2 follows [the Windows check](../docs/windows-responsiveness-check.md). Tests live beside owners.
 - macOS caption alignment is owned by [runtime.md](./runtime.md); `WorkspaceChrome.mac.test.tsx` guards the native traffic-light inset and drag permissions, while moving between built-in/extended displays and leaving fullscreen remain manual checks.
 - Overlay behavior and styling are owned by [overlays.md](./overlays.md); `Overlay.test.tsx` covers stack/focus/dismiss and `pnpm check:overlays` rejects hand-written scrims, legacy dialog helpers, manual alert-dialog roles and modal z-indexes outside the shared layer.
+
+- Editor/session tests cover opt-in recovery, pin/wrap, lazy restoration, outline reuse and Windows edit timing. Quick Open, watcher and chain tests cover capped indexing, cancellation and one invalidation per batch.
+- Terminal tests cover idle/EOF flushing, window routing, early exits, Unicode tails, lightweight trimming and fit scheduling. Graph and picker tests cover Windows overscan and deferred menu work. Welcome tests guard on-demand tool detection.
 
 ## Documentation contract
 
