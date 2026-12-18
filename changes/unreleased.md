@@ -1,5 +1,7 @@
 # Unreleased
 
+- Turn off the editor's right-edge symbol ruler under Editor → Display; it stays on by default.
+- 可在“编辑器 → 显示”中关闭编辑器右侧的符号刻度，默认开启。
 - Inspect recent terminal errors, jump to source lines and edit the output before asking a read-only agent for help.
 - 在终端查看最近的报错，点击文件位置跳转到代码行，删除敏感信息后可让只读 Agent 分析。
 - Preview package scripts, save project commands locally and run them in a new terminal.

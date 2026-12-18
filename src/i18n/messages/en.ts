@@ -658,6 +658,8 @@ export const en = {
   'fonts.smileyHint': "Smiley Sans has an intrinsically slanted design; disabling italic only removes additional slant.",
   'settings.editor.rainbowBrackets': "Rainbow brackets",
   'settings.editor.rainbowBracketsHint': "Color matching brackets by nesting level. Available for syntax-aware normal-size files.",
+  'settings.editor.symbolRuler': "Symbol ruler",
+  'settings.editor.symbolRulerHint': "Show symbol and find markers along the editor's right edge.",
   'settings.editor.dimUnusedImports': "Dim unused imports",
   'settings.editor.dimUnusedImportsHint': "Gray out unused imported names in JS, TS, Python, Rust and Java.",
   'fonts.consolas': 'Consolas',

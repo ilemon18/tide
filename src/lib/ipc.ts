@@ -276,6 +276,8 @@ export type Settings = {
   insertFinalNewline: boolean
   /** Draw indent guides in the editor */
   indentGuides: boolean
+  /** Draw symbol and find ticks on the editor's right edge; on by default */
+  symbolRuler: boolean
   rainbowBrackets: boolean
   /** Dim imported names that are never used (JS/TS, Python, Rust, Java) */
   dimUnusedImports: boolean

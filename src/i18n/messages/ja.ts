@@ -632,6 +632,8 @@ export const ja: Messages = {
   'fonts.smileyHint': "Smiley Sans は元から傾いたデザインです。斜体を無効にしても追加の傾斜だけが解除されます。",
   'settings.editor.rainbowBrackets': "レインボー括弧",
   'settings.editor.rainbowBracketsHint': "対応する括弧を入れ子の深さごとに色分けします。構文解析対応の通常サイズのファイルで利用できます。",
+  'settings.editor.symbolRuler': "シンボルルーラー",
+  'settings.editor.symbolRulerHint': "エディター右端にシンボルと検索結果のマーカーを表示します。",
   'settings.editor.dimUnusedImports': "未使用のインポートを淡色表示",
   'settings.editor.dimUnusedImportsHint': "JS・TS・Python・Rust・Java で使われていないインポート名を灰色で表示します。",
   'fonts.consolas': 'Consolas',

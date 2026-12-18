@@ -37,7 +37,7 @@ import previewLimits from '../lib/gitPreviewLimits.json'
 import { normalizeGitPreview } from '../lib/gitPreview'
 import { applyMemoryProfileChange, setMemoryProfile, setGitPreviewLimits } from '../lib/memoryBudget'
 
-export const SETTINGS_SCHEMA_VERSION = 32
+export const SETTINGS_SCHEMA_VERSION = 33
 export const AGENT_COMPOSER_MIN_HEIGHT = 90
 export const AGENT_COMPOSER_MAX_HEIGHT = 480
 export const AGENT_CUSTOM_PROMPT_MAX_CHARS = 8000
@@ -77,6 +77,7 @@ export const DEFAULT_SETTINGS: Settings = {
   trimTrailingWhitespace: false,
   insertFinalNewline: false,
   indentGuides: true,
+  symbolRuler: true,
   rainbowBrackets: true,
   dimUnusedImports: true,
   ligatures: false,
@@ -216,6 +217,7 @@ const SHARED_KEYS = [
   'trimTrailingWhitespace',
   'insertFinalNewline',
   'indentGuides',
+  'symbolRuler',
   'rainbowBrackets',
   'dimUnusedImports',
   'ligatures',
@@ -401,7 +403,8 @@ if (next.gitGraphScope !== 'all' && next.gitGraphScope !== 'current') next.gitGr
   if (raw.gitGraphTagMode === undefined) next.gitGraphTagMode = raw.gitGraphTags === false ? 'none' : 'all'
   else if (!['none', 'local', 'all'].includes(next.gitGraphTagMode ?? '')) next.gitGraphTagMode = DEFAULT_SETTINGS.gitGraphTagMode
   // v29 -> v30 adds local-only middle states for graph remote and tag filters; v31 -> v32 adds
-  // unused-import dimming (on by default). An explicit off is preserved by the boolean copy above.
+  // unused-import dimming; v32 -> v33 adds the right-edge symbol ruler. Both default on, and an
+  // explicit off is preserved by the boolean copy above.
   // v23 -> v24 adds saved custom providers; v25 -> v26 adds the agent browser window (off by default);
   // v26 -> v27 adds the favorite-files status-bar entry (on by default); v27 -> v28 turns inline Git
   // blame on for new installs. Every config since the first schema carries `inlineBlame`, so existing

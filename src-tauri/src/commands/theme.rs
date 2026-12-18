@@ -93,6 +93,9 @@ pub struct Settings {
     pub insert_final_newline: bool,
     /// Editor indent guides
     pub indent_guides: bool,
+    /// Draw symbol and find ticks on the editor's right edge; on by default
+    #[serde(default = "default_true", deserialize_with = "deserialize_visibility")]
+    pub symbol_ruler: bool,
     #[serde(deserialize_with = "deserialize_visibility")]
     pub rainbow_brackets: bool,
     /// Dim imported names that are never used; on by default
@@ -395,6 +398,7 @@ impl Default for Settings {
             trim_trailing_whitespace: false,
             insert_final_newline: false,
             indent_guides: true,
+            symbol_ruler: true,
             rainbow_brackets: true,
             dim_unused_imports: true,
             ligatures: false,
@@ -911,6 +915,7 @@ assert!(out.get("theme").is_none(), "a retired key must not be written back");
         assert!(settings.activity_bar_git_visible);
         assert!(settings.activity_bar_structure_visible);
         assert!(settings.favorite_files_visible);
+        assert!(settings.symbol_ruler);
         assert!(!settings.auto_save);
         assert_eq!(settings.font_weight, 400);
         assert_eq!(settings.ui_font_weight, 400);
@@ -924,6 +929,24 @@ assert!(out.get("theme").is_none(), "a retired key must not be written back");
     fn unused_import_dimming_defaults_on_for_older_settings() {
         let settings: Settings = serde_json::from_str(r#"{"schemaVersion":31}"#).unwrap();
         assert!(settings.dim_unused_imports);
+    }
+
+    #[test]
+    fn symbol_ruler_defaults_on_and_preserves_off() {
+        let legacy: Settings = serde_json::from_str(r#"{"schemaVersion":32}"#).unwrap();
+        assert!(legacy.symbol_ruler);
+        for invalid in [serde_json::json!(null), serde_json::json!(7), serde_json::json!("broken")] {
+            let settings: Settings = serde_json::from_value(serde_json::json!({
+                "symbolRuler": invalid,
+                "fontSize": 19,
+            }))
+            .unwrap();
+            assert!(settings.symbol_ruler);
+            assert_eq!(settings.font_size, 19);
+        }
+        let hidden: Settings = serde_json::from_str(r#"{"symbolRuler":false}"#).unwrap();
+        assert!(!hidden.symbol_ruler);
+        assert_eq!(serde_json::to_value(hidden).unwrap()["symbolRuler"], false);
     }
 
     #[test]

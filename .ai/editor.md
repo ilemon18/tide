@@ -119,7 +119,8 @@ excludes it.
   (top-level plus two member levels, capped) and find hits from the pane's live `SearchQuery`, poking
   `searchMarks` because a query dispatch is not a document change. Ticks activate the pane and tab before
   `jumpToLine`. Preview tabs show no editor or ruler. The 8px column sits at `right: 12px`, between the 10px
-  scrollbar/diff strip and the conflict ruler (`right: 21px`).
+  scrollbar/diff strip and the conflict ruler (`right: 21px`). `symbolRuler` (Editor → Display, on by default)
+  mounts the ruler live; off removes its outline and find work.
 - The title-bar symbol path reuses `outlineFor` and hits symbols with `symbolPathAt` at the active pane's
   primary caret, so several declarations on one line resolve independently. It follows selection and document
   changes only: top-level symbols and one member level, never function/method bodies or locals; pointer

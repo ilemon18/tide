@@ -75,6 +75,20 @@ describe('Unused import dimming preference', () => {
   })
 })
 
+describe('Symbol ruler preference', () => {
+  it('defaults on for legacy settings and preserves an explicit off', async () => {
+    const legacy = { ...DEFAULT_SETTINGS } as Partial<Settings>
+    delete legacy.symbolRuler
+    vi.mocked(api.loadSettings).mockResolvedValue(legacy as Settings)
+    await useSettings.getState().load()
+    expect(useSettings.getState().symbolRuler).toBe(true)
+
+    vi.mocked(api.loadSettings).mockResolvedValue({ ...DEFAULT_SETTINGS, symbolRuler: false })
+    await useSettings.getState().load()
+    expect(useSettings.getState().symbolRuler).toBe(false)
+  })
+})
+
 describe('Font styling and rainbow preferences', () => {
   it('adds normal styling to legacy settings without resetting other fields', async () => {
     const raw = { ...DEFAULT_SETTINGS, schemaVersion: 17, fontFamily: 'fira', fontSize: 19 } as Partial<Settings>

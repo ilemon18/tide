@@ -64,6 +64,8 @@ card writes `iconTheme` immediately and previews sample file types. Agent owns t
   discarded from settings state and exports; project recent messages remain in their separate history snapshots.
 - Schema 32 adds `dimUnusedImports`, default on for JS/TS, Python, Rust and Java. An explicit off is
   preserved; the display toggle applies immediately.
+- Schema 33 adds `symbolRuler`, default on. An explicit off is preserved; the display toggle hides the
+  editor's right-edge structure and find ruler immediately.
 - Default font sizes are editor 14px, interface 13px and terminal 13px. Font weights and italics are
   independent. Font family occupies its own row; editor/interface keep size, weight, italic and preview order.
   Legacy code-font keys remain compatible.

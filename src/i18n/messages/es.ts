@@ -637,6 +637,8 @@ export const es: Messages = {
   'fonts.smileyHint': "Smiley Sans tiene un diseño inclinado; desactivar la cursiva solo elimina la inclinación adicional.",
   'settings.editor.rainbowBrackets': "Paréntesis multicolor",
   'settings.editor.rainbowBracketsHint': "Colorea los pares de delimitadores según su nivel de anidamiento. Disponible en archivos de tamaño normal con análisis sintáctico.",
+  'settings.editor.symbolRuler': "Regla de símbolos",
+  'settings.editor.symbolRulerHint': "Muestra marcadores de símbolos y resultados de búsqueda en el borde derecho del editor.",
   'settings.editor.dimUnusedImports': "Atenuar importaciones sin usar",
   'settings.editor.dimUnusedImportsHint': "Muestra en gris los nombres importados que no se usan en JS, TS, Python, Rust y Java.",
   'fonts.consolas': 'Consolas',

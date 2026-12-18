@@ -10,7 +10,7 @@ vi.mock('../store/settings', async () => {
 lightweightMode: false, locale: 'en', appearance: 'light', themeLight: 'tide', themeDark: 'dark-modern', fontFamily: 'default', uiFontSize: 13,
     fontWeight: 400, fontItalic: false, uiFontWeight: 400, uiFontItalic: false, rainbowBrackets: true, dimUnusedImports: true,
     fontSize: 14, ligatures: false, autoSave: false, wordWrap: true, tabSize: 4, formatMode: 'off',
-    formatTool: 'auto', inlineBlame: false, indentGuides: false, trimTrailingWhitespace: false,
+    formatTool: 'auto', inlineBlame: false, indentGuides: false, symbolRuler: true, trimTrailingWhitespace: false,
     insertFinalNewline: true, iconTheme: 'material', showHidden: false, compactFolders: false,
     terminalFontSize: 13, terminalScrollback: 2000, terminalWebgl: false, agentEnabled: true,
     goLiveEnabled: true,
@@ -106,6 +106,15 @@ it('offers a rainbow bracket toggle in editor display settings', () => {
   expect(toggle.getAttribute('aria-checked')).toBe('true')
   fireEvent.click(toggle)
   expect(useSettings.getState().patch).toHaveBeenLastCalledWith({ rainbowBrackets: false })
+})
+
+it('offers a symbol ruler toggle in editor display settings', () => {
+  render(<SettingsView />)
+  selectSection('editor')
+  const toggle = screen.getByRole('switch', { name: t('settings.editor.symbolRuler') })
+  expect(toggle.getAttribute('aria-checked')).toBe('true')
+  fireEvent.click(toggle)
+  expect(useSettings.getState().patch).toHaveBeenLastCalledWith({ symbolRuler: false })
 })
 
 it('offers an unused-import dimming toggle in editor display settings', () => {

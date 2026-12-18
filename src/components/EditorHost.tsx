@@ -209,6 +209,7 @@ export function EditorHost({ groupId }: { groupId: TabGroupId }) {
   const fontItalic = useSettings((s) => s.fontItalic)
   const rainbowBrackets = useSettings((s) => s.rainbowBrackets)
   const dimUnusedImports = useSettings((s) => s.dimUnusedImports)
+  const symbolRuler = useSettings((s) => s.symbolRuler)
   const inlineBlame = useSettings((s) => s.inlineBlame)
   const blameData = useBlame((s) => (activeId ? s.byTab[activeId] : null))
   const blameSource = useBlame((s) => (activeId ? s.source[activeId] : undefined))
@@ -230,7 +231,7 @@ export function EditorHost({ groupId }: { groupId: TabGroupId }) {
   )
   const showRuler = Boolean(activeTab?.kind === 'file' && !activeTab.preview && isGitRepo)
   /** Symbols and find hits need an editor; preview tabs and other kinds have none. */
-  const showSymbols = Boolean(activeTab?.kind === 'file' && !activeTab.preview)
+  const showSymbols = Boolean(symbolRuler && activeTab?.kind === 'file' && !activeTab.preview)
   const diffEpoch = useTabs((s) =>
     activeTab ? (s.diffEpoch[activeTab.root] ?? 0) + (s.diffEpoch[activeTab.id] ?? 0) : 0,
   )

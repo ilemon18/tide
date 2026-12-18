@@ -533,6 +533,9 @@ export function SettingsView() {
           <Row label={t('settings.editor.indentGuides')}>
             <Toggle value={settings.indentGuides} onChange={(v) => set('indentGuides', v)} />
           </Row>
+          <Row label={t('settings.editor.symbolRuler')} hint={t('settings.editor.symbolRulerHint')}>
+            <Toggle role="switch" ariaLabel={t('settings.editor.symbolRuler')} value={settings.symbolRuler} onChange={value => set('symbolRuler', value)} />
+          </Row>
           <Row label={t('settings.editor.rainbowBrackets')} hint={t('settings.editor.rainbowBracketsHint')}>
             <Toggle role="switch" ariaLabel={t('settings.editor.rainbowBrackets')} value={settings.rainbowBrackets} onChange={value => set('rainbowBrackets', value)} />
           </Row>

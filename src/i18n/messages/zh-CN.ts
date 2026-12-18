@@ -629,6 +629,8 @@ export const zhCN: Messages = {
   'fonts.smileyHint': "得意黑原生为倾斜设计；关闭斜体仅取消额外倾斜。",
   'settings.editor.rainbowBrackets': "彩虹括号",
   'settings.editor.rainbowBracketsHint': "按嵌套层级为配对括号着色，适用于支持语法解析的常规大小文件。",
+  'settings.editor.symbolRuler': "符号刻度",
+  'settings.editor.symbolRulerHint': "在编辑器右侧显示代码符号和查找匹配标记",
   'settings.editor.dimUnusedImports': "未使用的导入",
   'settings.editor.dimUnusedImportsHint': "将未使用的导入名称显示为灰色（JS、TS、Python、Rust、Java）。",
   'fonts.consolas': 'Consolas',

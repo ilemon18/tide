@@ -632,6 +632,8 @@ export const ko: Messages = {
   'fonts.smileyHint': "Smiley Sans는 원래 기울어진 디자인입니다. 기울임을 끄면 추가 기울임만 제거됩니다.",
   'settings.editor.rainbowBrackets': "무지개 괄호",
   'settings.editor.rainbowBracketsHint': "중첩 깊이에 따라 짝이 맞는 괄호에 색을 지정합니다. 구문 분석을 지원하는 일반 크기 파일에서 사용할 수 있습니다.",
+  'settings.editor.symbolRuler': "기호 눈금자",
+  'settings.editor.symbolRulerHint': "편집기 오른쪽 가장자리에 기호 및 검색 결과 마커를 표시합니다.",
   'settings.editor.dimUnusedImports': "사용하지 않는 가져오기 흐리게",
   'settings.editor.dimUnusedImportsHint': "JS, TS, Python, Rust, Java에서 사용되지 않는 가져오기 이름을 회색으로 표시합니다.",
   'fonts.consolas': 'Consolas',
