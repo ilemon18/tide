@@ -83,11 +83,11 @@ edits.
 
 ## Commit and history hooks
 
-Direct ordinary commits keep Git's configured hooks. Tide-managed amend, merge, cherry-pick, revert and
-rebase actions use a private temporary empty `core.hooksPath`, suppressing system, global and repository
-hooks for the full operation, including interactive rebase, conflict continuation, skip and abort. The
-override lasts only for each Git process and does not modify Git configuration. Explicit skip-checks retains
-the existing `--no-verify` behavior for a normal commit.
+Ordinary commits and commit-producing merge, cherry-pick and revert actions keep Git's configured hooks.
+Amend and every Tide-managed rebase command use a private temporary empty `core.hooksPath`, suppressing
+system, global and repository hooks throughout history rewrites, including interactive rebase, continue,
+skip and abort. The override lasts only for that Git process and does not modify Git configuration. Explicit
+skip-checks retains the existing `--no-verify` behavior for a normal commit.
 
 ## Blame and discard
 

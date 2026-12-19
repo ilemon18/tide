@@ -157,8 +157,8 @@ moves stay within linear segments and merge commits cannot be squashed or droppe
 plan and focuses the newest commit. An optional reveal nonce anchors a preview opened from a diff tab;
 previews without it keep their position. Rebase-merges preserves structure and allows edit/reword. Reword loads
 bounded messages; the plan and each message stay within their byte limits before execution. Continue reuses the
-editor; finish or abort removes plan/marker state. Hook behavior for history integrations and their
-continuation, skip and abort steps is defined in [git.md](./git.md).
+editor; finish or abort removes plan/marker state. Hook behavior for rebase, continuation, skip and abort is
+defined in [git.md](./git.md).
 
 Commit-context actions use distinct text tones: Cherry-pick is green; Merge, Rebase and Interactive Rebase are
 blue. Edit message controls and reword rows use warning yellow.
