@@ -166,6 +166,10 @@ impl Drop for GitHooksDisabled {
     }
 }
 
+pub(super) fn suppress_history_hooks(operation: &str) -> bool {
+    matches!(operation, "rebase" | "merge" | "cherry-pick" | "revert")
+}
+
 fn spawn_error(e: std::io::Error) -> AppError {
     AppError::p("git.spawnFailed", [("error", e.to_string())])
 }
@@ -3710,7 +3714,7 @@ pub fn git_continue(
     let root_str = root_path.to_string_lossy().to_string();
     let paths = repo_paths(&root_str)?.ok_or_else(|| AppError::c("git.notRepo"))?;
     let op = detect_operation(&paths.gitdir).ok_or_else(|| AppError::c("git.noOperation"))?;
-    let hooks = if op.kind == "rebase" {
+    let hooks = if suppress_history_hooks(&op.kind) {
         Some(GitHooksDisabled::new()?)
     } else {
         None
@@ -3780,7 +3784,7 @@ pub fn git_abort(state: State<'_, AppState>, root: String) -> AppResult<String> 
     let paths = repo_paths(&root_str)?.ok_or_else(|| AppError::c("git.notRepo"))?;
     let op = detect_operation(&paths.gitdir).ok_or_else(|| AppError::c("git.noOperation"))?;
     let args = [op.kind.as_str(), "--abort"];
-    let (ok, text) = if op.kind == "rebase" {
+    let (ok, text) = if suppress_history_hooks(&op.kind) {
         run_with_timeout_and_hooks_disabled(&root_str, &args, Duration::from_secs(120))?
     } else {
         run_with_timeout(&root_str, &args, Duration::from_secs(120))?
@@ -3802,7 +3806,7 @@ pub fn git_skip(state: State<'_, AppState>, root: String) -> AppResult<String> {
         return Err(AppError::c("git.mergeCannotSkip"));
     }
     let args = [op.kind.as_str(), "--skip"];
-    let (ok, text) = if op.kind == "rebase" {
+    let (ok, text) = if suppress_history_hooks(&op.kind) {
         run_with_timeout_and_hooks_disabled(&root_str, &args, Duration::from_secs(120))?
     } else {
         run_with_timeout(&root_str, &args, Duration::from_secs(120))?

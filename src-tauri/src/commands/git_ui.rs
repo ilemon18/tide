@@ -427,6 +427,14 @@ fn run(root: &str, args: Vec<String>) -> AppResult<String> {
     }
     Ok(text.trim().to_owned())
 }
+fn run_without_hooks(root: &str, args: Vec<String>) -> AppResult<String> {
+    let refs: Vec<_> = args.iter().map(String::as_str).collect();
+    let (ok, text) = super::git::run_with_timeout_and_hooks_disabled(root, &refs, NET_TIMEOUT)?;
+    if !ok {
+        return Err(AppError::new(text.trim().to_owned()));
+    }
+    Ok(text.trim().to_owned())
+}
 
 #[tauri::command(async)]
 pub fn git_stash_list(
@@ -718,7 +726,7 @@ fn pull_selected_local_branch(root: &str, target: &BranchTarget) -> AppResult<St
         {
             return Err(AppError::c("git.graphChanged"));
         }
-        return run(
+        return run_without_hooks(
             root,
             vec![
                 "merge".into(),
@@ -952,20 +960,7 @@ pub(super) fn integrate_branch(
         }
     }
     args.extend(["--".into(), target]);
-    if rebase {
-        let borrowed: Vec<_> = args.iter().map(String::as_str).collect();
-        let (ok, text) = super::git::run_with_timeout_and_hooks_disabled(
-            &root_str,
-            &borrowed,
-            NET_TIMEOUT,
-        )?;
-        if !ok {
-            return Err(AppError::new(text.trim().to_owned()));
-        }
-        Ok(text.trim().to_owned())
-    } else {
-        run(&root_str, args)
-    }
+    run_without_hooks(&root_str, args)
 }
 #[tauri::command(async)]
 pub fn git_integrate_branch(
@@ -986,7 +981,7 @@ mod selection_tests {
 
     #[cfg(unix)]
     #[test]
-    fn branch_integration_preserves_merge_hooks_and_finishes_rebase() {
+    fn branch_integration_skips_hooks_for_rebase_and_merge() {
         use std::os::unix::fs::PermissionsExt;
 
         let repo = TestRepo::new();
@@ -1012,10 +1007,11 @@ mod selection_tests {
         integrate_branch(&repo.root, &target, true, None).unwrap();
         assert_eq!(repo.git(&["log", "-1", "--format=%s"]).trim(), "local");
         assert!(read_status(&repo.root).unwrap().operation.is_none());
-        std::fs::remove_file(hooks.join("prepare-commit-msg")).unwrap();
+
         repo.git(&["reset", "--hard", "topic^"]);
         integrate_branch(&repo.root, &target, false, None).unwrap();
-        assert!(repo.root.join(".git/merge-observed").is_file());
+        assert!(!repo.root.join(".git/merge-observed").exists());
+        assert_eq!(repo.git(&["rev-parse", "HEAD"]), repo.git(&["rev-parse", "topic"]));
     }
 
     fn tracked_repo() -> (TestRepo, TestRepo) {
