@@ -2,6 +2,49 @@
   "schemaVersion": 1,
   "releases": [
     {
+      "version": "0.0.57",
+      "date": "2026-12-21T18:10:03+08:00",
+      "notes": "- Skip all Git hooks for Tide-managed amend, rebase, merge, cherry-pick and revert operations; keep normal hooks for direct commits.\n- Tide 发起的 amend、rebase、merge、cherry-pick 和 revert 操作跳过全部 Git hooks；直接提交仍按原配置运行 hooks。\n- Give every window state one in-flow caption row, keep Windows/Linux window buttons clear of tab actions, and collapse narrow-pane secondary tab actions into a menu.\n- 为所有窗口状态统一使用布局内的标题行，避免 Windows/Linux 窗口按钮与标签操作重叠，并在窄窗格中把次要标签操作收进菜单。\n- Center the project badge over the activity rail, carry the rail divider through the project row, and align the project label with the file tree.\n- 将项目徽标居中于活动栏上方，把活动栏分割线延伸到项目行，并让项目名称与文件树对齐。\n- Animate explicit folder open/close in the file tree and tighten lightweight mode's responsive memory budgets, terminal/Agent caches and background scheduling.\n- 为文件树的显式文件夹展开与收起增加动效，并收紧轻量模式下的响应式内存预算、终端／Agent 缓存和后台调度。\n- Keep file-tree folder clicks responsive while motion is active, allowing a quick second click to collapse immediately.\n- 文件树动效播放时保持文件夹单击可靠，快速再次单击可立即收起。\n- Show file and folder actions in the project header only while Explorer is active.\n- 仅在资源管理器处于活动状态时，在项目栏中显示文件与文件夹操作。\n- Unify neutral light theme surfaces around `#F2F2F0`: use white chrome, warm off-white panels, and lighter hover,\n  selected and pressed fills across Tide, Light Modern, Light, GitHub Light, One Light and Xcode Light.\n- 将中性浅色主题的表面灰色统一到 `#F2F2F0` 附近：Tide、Light Modern、Light、GitHub Light、One Light 与 Xcode Light\n  改用白色框架、暖白面板以及更浅的悬停、选中与按下背景，同时保留各自强调色和彩色选区。\n- Speed up the macOS menu-bar Loading icon cycle slightly while preserving its 16-frame animation.\n- 略微加快 macOS 菜单栏 Loading 图标的转动速度，同时保留原有的 16 帧动画。\n- Move the favorite-files add action beside the search field and make it a compact icon button.\n- 将常用文件弹窗的添加按钮移到搜索框右侧，并改为紧凑图标按钮。\n\n- fix(git): suppress hooks during history rewrites (0ea7356)\n- fix(git): align hooks for history integrations (b49fb17)\n- fix(git): limit automatic hook suppression to amend and rebase (e0b63a1)\n- fix(git): skip hooks when integrating existing commits (fa06aeb)\n- feat(ui): refine chrome, tree motion and lightweight mode (78d137e)\n- feat(ui): unify model reasoning picker and refine tree and Git actions (5d9c99e)\n- docs(ai): compact routed context and add maintenance skill (6d0d8f9)\n- feat: add macOS Agent menu bar and polish workspace UI (f651722)\n- fix(ui): repair lightweight budget limits and align test expectations (c7a9489)",
+      "commits": [
+        {
+          "sha": "0ea7356602df56a41578422c77ded739bceb1a21",
+          "subject": "fix(git): suppress hooks during history rewrites"
+        },
+        {
+          "sha": "b49fb17fc498b3e65eba8478d3ad45fa345db744",
+          "subject": "fix(git): align hooks for history integrations"
+        },
+        {
+          "sha": "e0b63a1a9635dddaea887769b62e7e4201eee12e",
+          "subject": "fix(git): limit automatic hook suppression to amend and rebase"
+        },
+        {
+          "sha": "fa06aeb46369f054910619b6295b1d5ab81e54e4",
+          "subject": "fix(git): skip hooks when integrating existing commits"
+        },
+        {
+          "sha": "78d137e8e8483a63b988387329f62474867c7cb3",
+          "subject": "feat(ui): refine chrome, tree motion and lightweight mode"
+        },
+        {
+          "sha": "5d9c99ee7c31f5962defe8111f70e7bdfac74fac",
+          "subject": "feat(ui): unify model reasoning picker and refine tree and Git actions"
+        },
+        {
+          "sha": "6d0d8f9dd226625cb1c61a2d96318096fc74eac4",
+          "subject": "docs(ai): compact routed context and add maintenance skill"
+        },
+        {
+          "sha": "f6517221bb3f9f9f11a8f86b116d97a0f75ddd1a",
+          "subject": "feat: add macOS Agent menu bar and polish workspace UI"
+        },
+        {
+          "sha": "c7a9489f84b82fcb2f2c9cbb896d85aa31b20cf4",
+          "subject": "fix(ui): repair lightweight budget limits and align test expectations"
+        }
+      ]
+    },
+    {
       "version": "0.0.56",
       "date": "2026-12-18T19:02:44+08:00",
       "notes": "- Align the caption-row controls and status-bar update badge, remove the Agent user-turn shadow, and soften Agent conversation blocks in light themes.\n- 对齐标题栏控件和状态栏更新徽标，移除 Agent 用户消息的阴影，并减淡亮色主题下 Agent 对话中的块状背景。\n- Find the active Codex or Claude CLI and inherit missing login-shell credentials when Tide starts from the desktop; keep reasoning levels model-specific and repair stale values before sending.\n- Tide 从桌面启动时可识别 Codex 或 Claude CLI 并补齐登录 Shell 中缺失的认证配置；推理强度按模型校准，发送前修复旧设置。\n\n- style(ui): polish chrome alignment and agent surfaces (cc3eb9e)\n- fix(agent): harden CLI discovery and execution (3dc48ed)",
