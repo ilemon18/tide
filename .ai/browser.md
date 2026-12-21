@@ -15,37 +15,14 @@ keywords:
 ---
 # Agent browser window
 
-## Ownership
+`browser.rs` owns the isolated window, per-frame collector and page-to-Markdown conversion. Snapshots become text
+attachments ([agent.md](./agent.md)); settings: [settings.md](./settings.md); lifecycle: [runtime.md](./runtime.md).
 
-`browser.rs` owns the window, the collector injected into every frame, and page-to-Markdown conversion. A
-snapshot becomes a normal text attachment ([agent.md](./agent.md)). Settings: [settings.md](./settings.md);
-window lifecycle: [runtime.md](./runtime.md).
-
-## Isolation
-
-The agent can read files but not login-gated pages, so Tide reads the page and hands over text. Remote pages
-get no Tauri IPC because their origin is not local, and Tide's app CSP is not injected into external
-responses. The window cannot act on the app, however hostile the page is.
-
-## Reading a page
-
-- `initialization_script_for_all_frames` installs the collector in every frame, including cross-origin iframe
-  bodies. Each frame answers with `innerText` plus one table-row line per row.
-- `browser_read` fans out, waits briefly, then reads `__tideFrames` through native `eval_with_callback`, which
-  site CSP cannot block. A per-window token filters replies.
-- Frame/document/frame-count caps and truncation belong to `browser.rs` and mirror `agent/mod.rs`. Pages that
-  paint into canvas or run no scripts degrade to readable answered text.
-
-## Entry points and window contract
-
-- Entry is always explicit: `browser.open`, an assistant-reply link, or a link quoted in a structured question.
-  Read-back is a separate click; opening never sends context.
-- One window exists at a time with label prefix `browser-`. Opening another URL navigates it, preserving one
-  login session. Cookies use the platform default data store.
-- Only absolute HTTP(S) URLs pass; `file:`, `javascript:` and `data:` are rejected on open and later
-  navigation. The window is excluded from blank-window reuse, cycling, second-launch focus, Dock reopen, Git
-  menu targeting, project flush and PTY/grant reaping.
-
-## Change map
-
-Keep the collector, read-back expression and caps aligned with `agent/mod.rs`. Gate: [checks.md](./checks.md).
+- Remote pages never receive Tauri IPC or Tide's app CSP. The collector runs in every frame including cross-origin
+  iframes and returns readable text plus table rows. Native read-back uses a per-window token so site CSP cannot block
+  it; caps live in `browser.rs` and mirror `agent/mod.rs`. Canvas-only/scriptless pages degrade to readable text.
+- Entry is explicit through `browser.open`, an assistant link or a structured-question link. Opening never sends
+  context; reading back is a separate click. One `browser-` window reuses its login/session cookie store. Only
+  absolute HTTP(S) URLs pass; `file:`, `javascript:` and `data:` are rejected on open and navigation.
+- Exclude the window from blank-window reuse, cycling, second-launch focus, Dock reopen, Git targeting, project flush
+  and PTY/grant reaping.

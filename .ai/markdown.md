@@ -17,25 +17,12 @@ keywords:
 ---
 # Markdown editing and preview
 
-## Ownership
+`MarkdownPreview` owns the split pane, `MarkdownRenderer` renders GFM, `src/lib/markdown.ts` resolves paths and
+`src/editor/markdownDocs.ts` multiplexes updates. Editor: [editor.md](./editor.md).
 
-`MarkdownPreview` owns the split pane, `MarkdownRenderer` renders GFM, `lib/markdown.ts` resolves paths and
-`editor/markdownDocs.ts` multiplexes updates. Tabs/CodeMirror: [editor.md](./editor.md).
-
-## Preview lifecycle
-
-- Per-pane/tab `markdownPreview` keeps source ratios on move; close, rename, replacement and merge clear it.
-  Dirty text keeps the source editor mounted beside the preview.
-- `markdownDocs` publishes CodeMirror text independently of split mirroring. Updates coalesce to one render
-  with a guaranteed trailing render; preview scrolling stays independent. Parsing is lazy-loaded.
-
-## Safety
-
-- Reject HTML and navigation; links never replace the editor WebView. Images resolve only to relative
-  workspace raster paths; remote, absolute, escaping, data/file and SVG sources fall back to alt text.
-- `resolveMarkdownImage` is the lexical first pass; Rust containment remains authoritative. Failed reads show
-  the fallback label, and object URLs are revoked on disposal.
-
-## Change map
-
-Keep preview throttling, image containment and link blocking aligned. Gate: [checks.md](./checks.md).
+- Per-pane/tab preview state preserves source ratios on move; close, rename, replacement and merge clear it. Dirty
+  text keeps its source mounted. Updates coalesce with a guaranteed trailing render, lazy-load parsing and never
+  couple preview/source scrolling.
+- Reject HTML and navigation; links never replace the editor WebView. Images resolve only to contained relative
+  workspace raster paths; remote, absolute, escaping, data/file and SVG sources use alt text.
+  `resolveMarkdownImage` is only lexical; Rust containment is authoritative. Revoke object URLs on disposal.

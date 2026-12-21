@@ -1571,8 +1571,8 @@ export function ProjectBadge() {
   return root ? <ProjectChrome root={root} /> : null
 }
 
-/** Common actions in the sidebar header */
-export function ExplorerHeader() {
+/** Project identity plus Explorer-only header actions. */
+export function ExplorerHeader({ showExplorerActions = true }: { showExplorerActions?: boolean }) {
   const t = useT()
   const roots = useWorkspace((s) => s.roots)
   const activeRootId = useWorkspace((s) => s.activeRootId)
@@ -1587,6 +1587,10 @@ export function ExplorerHeader() {
   const headerChevronRef = useRef<HTMLSpanElement>(null)
   const root = roots.find((r) => r.id === activeRootId) ?? roots[0] ?? null
   const treeMotion = useFileTreeMotion()
+
+  useEffect(() => {
+    if (!showExplorerActions) setHeaderMenu(null)
+  }, [showExplorerActions])
 
   // With any subdirectory expanded we treat the tree as expanded and switch the button to "collapse all"
   const expandedCount = root
@@ -1611,7 +1615,7 @@ export function ExplorerHeader() {
   return (
     <div className="flex min-w-0 flex-1 items-center gap-2">
       {projectMenu ? <ProjectMenu {...projectMenu} onClose={() => setProjectMenu(null)} /> : null}
-      {headerMenu ? (
+      {showExplorerActions && headerMenu ? (
         <ContextMenu
           x={headerMenu.x}
           y={headerMenu.y}
@@ -1657,31 +1661,33 @@ export function ExplorerHeader() {
         ) : null}
       </button>
 
-      <div className="ml-auto flex shrink-0 items-center gap-0.5">
-        <HeaderButton icon="plus" tip={t('explorer.newFileTip')} onClick={() => void newEntry(root?.id ?? null, '', 'file')} disabled={!root} />
-        <HeaderButton
-          icon="folder-plus"
-          tip={t('explorer.newFolderTip')}
-          onClick={() => void newEntry(root?.id ?? null, '', 'dir')}
-          disabled={!root}
-        />
-        <HeaderButton
-          icon="folder-open"
-          tip={t('project.openDirectory')}
-          onClick={() => { if (root) void openProjectDirectory(root.id) }}
-          disabled={!root}
-        />
-        <HeaderButton
-          icon="more"
-          tip={t('explorer.moreActions')}
-          onClick={(event) => {
-            const rect = event.currentTarget.getBoundingClientRect()
-            setProjectMenu(null)
-            setHeaderMenu({ x: rect.right - 190, y: rect.bottom + 4 })
-          }}
-          disabled={!root}
-        />
-      </div>
+      {showExplorerActions ? (
+        <div className="ml-auto flex shrink-0 items-center gap-0.5">
+          <HeaderButton icon="plus" tip={t('explorer.newFileTip')} onClick={() => void newEntry(root?.id ?? null, '', 'file')} disabled={!root} />
+          <HeaderButton
+            icon="folder-plus"
+            tip={t('explorer.newFolderTip')}
+            onClick={() => void newEntry(root?.id ?? null, '', 'dir')}
+            disabled={!root}
+          />
+          <HeaderButton
+            icon="folder-open"
+            tip={t('project.openDirectory')}
+            onClick={() => { if (root) void openProjectDirectory(root.id) }}
+            disabled={!root}
+          />
+          <HeaderButton
+            icon="more"
+            tip={t('explorer.moreActions')}
+            onClick={(event) => {
+              const rect = event.currentTarget.getBoundingClientRect()
+              setProjectMenu(null)
+              setHeaderMenu({ x: rect.right - 190, y: rect.bottom + 4 })
+            }}
+            disabled={!root}
+          />
+        </div>
+      ) : null}
     </div>
   )
 }

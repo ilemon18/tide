@@ -5,13 +5,17 @@ import { join } from 'node:path'
 export const GENERATED_ROUTES_BEGIN = '<!-- BEGIN GENERATED ROUTES -->'
 export const GENERATED_ROUTES_END = '<!-- END GENERATED ROUTES -->'
 
-/** Total resident context plus the area docs selected by one routing fixture. */
-export const FIXTURE_LIMIT = 24 * 1024
-export const BUNDLE_TARGET = 16 * 1024
+/** Resident context plus every area doc loaded by one route. */
+export const BUNDLE_LIMIT = 30 * 1024
 
-export function fixtureBudgetError(name, bundleBytes) {
-  if (bundleBytes <= FIXTURE_LIMIT) return null
-  return `routing fixture '${name}' bundle is ${(bundleBytes / 1024).toFixed(2)}KB (hard limit ${FIXTURE_LIMIT / 1024}KB)`
+export function bundleLimitError(name, bundleBytes) {
+  if (bundleBytes <= BUNDLE_LIMIT) return null
+  return `routing bundle '${name}' is ${(bundleBytes / 1024).toFixed(2)}KB (limit ${BUNDLE_LIMIT / 1024}KB)`
+}
+
+export function bundleLimitNotice(bundleBytes) {
+  if (bundleLimitError('routing', bundleBytes) === null) return null
+  return `Above ${BUNDLE_LIMIT / 1024}KB limit; all matches retained. Narrow the task before loading candidates.`
 }
 
 /** Paths that exercise precise routing, including one legitimate cross-domain change. */

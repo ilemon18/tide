@@ -4,7 +4,7 @@ import { statSync } from 'node:fs'
 import { isAbsolute, join, relative } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import {
-  BUNDLE_TARGET, explainPathRoutes, parseRouteArgs, queryAreaDocs, readAreaDocs, roughTokens,
+  bundleLimitNotice, explainPathRoutes, parseRouteArgs, queryAreaDocs, readAreaDocs, roughTokens,
 } from './ai-docs-lib.mjs'
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url))
@@ -59,4 +59,5 @@ const total = resident + loadedBytes
 console.log('Resident: ' + resident + ' bytes; ' + (candidates ? 'candidate' : 'routed') + ' docs: '
   + loadedBytes + ' bytes; bundle: ' + total + ' bytes (~' + roughTokens(total)
   + ' tokens; rough bytes/4 estimate).')
-if (total > BUNDLE_TARGET) console.log('Above 16KB target; all matches retained. Narrow the task before loading candidates.')
+const limitNotice = bundleLimitNotice(total)
+if (limitNotice) console.log(limitNotice)

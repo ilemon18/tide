@@ -8,13 +8,14 @@ import { fileURLToPath } from 'node:url'
 import {
   ROUTING_FIXTURES,
   QUERY_FIXTURES,
-  BUNDLE_TARGET,
+  BUNDLE_LIMIT,
+  bundleLimitError,
+  bundleLimitNotice,
   duplicateParagraphs,
   explainPathRoutes,
   parseRouteArgs,
   queryAreaDocs,
   compileScopeGlob,
-  fixtureBudgetError,
   isGeneratedRouteTableCurrent,
   parseAreaMetadata,
   readAreaDocs,
@@ -28,14 +29,11 @@ import {
 const ROOT = fileURLToPath(new URL('..', import.meta.url))
 const AI_DIR = join(ROOT, '.ai')
 
-test('routing bundles allow up to 24KB including resident context', () => {
-  const residentBytes = 4 * 1024
-  assert.equal(fixtureBudgetError('expanded', residentBytes + 13 * 1024), null)
-  assert.equal(fixtureBudgetError('boundary', residentBytes + 20 * 1024), null)
-  assert.match(
-    fixtureBudgetError('oversized', residentBytes + 20 * 1024 + 1),
-    /routing fixture 'oversized'.*hard limit 24KB/,
-  )
+test('routing bundles share one 30KB limit including resident context', () => {
+  assert.equal(bundleLimitError('boundary', BUNDLE_LIMIT), null)
+  assert.match(bundleLimitError('oversized', BUNDLE_LIMIT + 1), /routing bundle 'oversized'.*limit 30KB/)
+  assert.equal(bundleLimitNotice(BUNDLE_LIMIT), null)
+  assert.match(bundleLimitNotice(BUNDLE_LIMIT + 1), /Above 30KB limit/)
 })
 
 function areaDocs() {
@@ -224,7 +222,7 @@ test('shared paths retain all contracts and explanation identifies matching path
   }
 })
 
-test('current fixtures include resident context within hard budget; 16KB remains advisory', () => {
+test('current fixtures include resident context within the shared 30KB bundle limit', () => {
   const docs = areaDocs()
   const resident = statSync(join(ROOT, 'AGENTS.md')).size + statSync(join(AI_DIR, 'context.md')).size
   assert.ok(statSync(join(AI_DIR, 'context.md')).size <= 2560)
@@ -232,9 +230,8 @@ test('current fixtures include resident context within hard budget; 16KB remains
   for (const fixture of ROUTING_FIXTURES) {
     const bytes = resident + resolveAreaDocsForPaths(docs, fixture.paths)
       .reduce((sum, doc) => sum + statSync(join(AI_DIR, doc)).size, 0)
-    assert.equal(fixtureBudgetError(fixture.name, bytes), null)
+    assert.equal(bundleLimitError(fixture.name, bytes), null)
   }
-  assert.equal(fixtureBudgetError('advisory', BUNDLE_TARGET + 1), null)
 })
 
 test('current area docs have keywords and route their own maintenance', () => {

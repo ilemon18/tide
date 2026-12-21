@@ -17,37 +17,19 @@ keywords:
 ---
 # Configuration transfer and backups
 
-`configBackup.ts` owns envelopes and scheduling; `commands/config.rs` owns dialogs, bounded reads and atomic
-export/recovery writes. Settings: [settings.md](./settings.md). `ConfigSettings` reuses SettingsControls and
-names the persisted `settings.json` beside import/export. Automatic sync is the prerequisite: until its switch
-is on, the folder, interval and mode controls stay disabled.
+`configBackup.ts` owns envelopes/scheduling; `commands/config.rs` owns bounded dialogs, atomic writes and enforcement.
+Settings: [settings.md](./settings.md). Automatic controls stay disabled until enabled.
 
-## Compatibility and writes
+- Export persisted preferences, shortcuts and shell choices, never runtime methods or palettes; sessions, history
+  and providers stay separate. Accept plain settings and versioned `tide-config` envelopes; preserve future fields,
+  default known invalid fields and append migrations. Import writes `settings.before-import.json` and awaits saves
+  first; failed recovery aborts. Unknown methods never hydrate.
+- Envelopes include Git Actions and action environment values. Import scripts only on their target OS. Project
+  Actions use stable local filesystem identity with portable path aliases, preserving same-path imports and
+  same-filesystem renames. Environment values may contain secrets; exported backups must be protected.
+- Local/HTTP(S) reads/exports obey `MAX_CONFIG_BYTES`; URLs reject credentials and HTML/array bodies. Export names are
+  single contained components; writes use `paths::write_atomic`. Only `IS_PRIMARY_WINDOW` schedules backups.
+- Recheck settings/folder before writes, serialize writes, catch up missed intervals and clear timers on teardown.
+  Calendar schedules clamp month-end, use UTC dated names and keep one overwrite name. Advance time only after
+  success, ignore changed destinations and retry failures with bounded delay; URL sources never enable network sync.
 
-- Export persisted preferences, shortcuts and shell choices through `exportSettings`, never runtime methods or
-  palettes. Sessions, chat history and provider records stay separate.
-- Accept plain settings and versioned `tide-config` envelopes. Preserve future fields, schema and envelope
-  metadata; known missing/invalid fields use defaults. Migrations only append.
-- Import writes `settings.before-import.json` before changing settings, then applies and awaits the save
-  chain. A failed recovery write leaves settings untouched. Unknown imported methods never hydrate stores.
-- `tide-config` envelopes also carry Tide's user-defined Git Actions (including per-action output settings and
-  triggers) and global/project action environment values. Actions scripts import only on their target OS;
-  other-platform scripts are skipped. Project Actions use stable local filesystem identities internally and
-  path aliases in transfers, preserving same-path import behavior while surviving a project-directory rename.
-  Environment values live in Tide-owned stores and may contain secrets, so exported backups must be protected.
-- Local/HTTP(S) reads and exports are bounded by `MAX_CONFIG_BYTES`; URLs reject credentials and HTML/array
-  bodies. Export names are contained single components. Automatic writes use the chosen folder and
-  `paths::write_atomic`.
-
-## Scheduling
-
-- Only `IS_PRIMARY_WINDOW` starts the scheduler. Recheck loaded/enabled/folder settings before writes,
-  serialize backups and catch missed intervals on launch; unsubscribe and clear timers on teardown.
-- Daily/three-day/weekly use calendar days; monthly clamps to month-end. Dated names use UTC; overwrite uses
-  one stable name. Advance the timestamp only after success, and ignore completion after destination changes.
-  Failures retry with bounded delay.
-- `migrateSettings` rejects backup timestamps outside JavaScript Date's range. Format version, app version and
-  settings schema are independent. Future synchronization must retain these ownership and recovery contracts;
-  adding a URL source does not authorize background network sync.
-
-Tests: [checks.md](./checks.md).

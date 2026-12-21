@@ -9,6 +9,7 @@ into a wrapper.
 | Skill | Use when | Owns | Does not do |
 |---|---|---|---|
 | [polish-ui-copy](./polish-ui-copy/SKILL.md) | Any user-visible string changes; explicit 精简文案 / 优化文案 | Copy triage, six locale catalogs, essential warnings and recovery text | Run gates, change behavior, rewrite unrelated copy |
+| [compact-ai-docs](./compact-ai-docs/SKILL.md) | 压缩 AI 文档 / 精简 AI 上下文 / optimize AI docs | Triage and compress routed AI docs while preserving contracts | Rewrite code/skills, run gates |
 | [git-commit-message](./git-commit-message/SKILL.md) | commit / 提交代码 / 生成提交信息 | English message, subject-only commit, body shown in the reply | Push, tag, amend, bypass hooks |
 | [verify](./verify/SKILL.md) | verify / check / 校验 / 收尾 | Local checks, targeted tests, fixing failures | Build, package, launch the GUI, release |
 | [release-check](./release-check/SKILL.md) | 发布前检查 / 打包前检查 | Release preflight, verification, build, Rust tests; optional installer after consent | Commit, tag, push, publish |
@@ -19,6 +20,7 @@ into a wrapper.
 | Request | Skill |
 |---|---|
 | “Trim this dialog copy” / “精简这个弹窗文案” | `polish-ui-copy` |
+| “Compact the AI docs” / “压缩 AI 文档” | `compact-ai-docs` |
 | “Commit this” / “提交一下代码” | `git-commit-message` |
 | “Check it” / “校验一下” | `verify` |
 | “Release check only” / “发布前检查，但先别提交” | `release-check` |

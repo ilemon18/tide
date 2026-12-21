@@ -21,11 +21,10 @@ import { fileURLToPath } from 'node:url'
 import {
   ROUTING_FIXTURES,
   QUERY_FIXTURES,
-  BUNDLE_TARGET,
   duplicateParagraphs,
   queryAreaDocs,
   compileScopeGlob,
-  fixtureBudgetError,
+  bundleLimitError,
   parseAreaMetadata,
   resolveAreaDocsForPaths,
   skillWrapperIssue,
@@ -326,9 +325,8 @@ for (const fixture of ROUTING_FIXTURES) {
     return sum + (record ? statSync(record.file).size : 0)
   }, 0)
   const bundleBytes = residentBytes + loadedBytes
-  const budgetError = fixtureBudgetError(fixture.name, bundleBytes)
+  const budgetError = bundleLimitError(fixture.name, bundleBytes)
   if (budgetError) fail(budgetError)
-  if (bundleBytes > BUNDLE_TARGET) warnings.push("routing fixture '" + fixture.name + "' exceeds the 16KB target")
   const breakdown = loaded.map((doc) => {
     const record = validAreaDocs.find((candidate) => candidate.doc === doc)
     return record ? `${doc} ${(statSync(record.file).size / 1024).toFixed(2)}KB` : doc

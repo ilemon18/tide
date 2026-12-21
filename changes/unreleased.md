@@ -10,3 +10,5 @@
 - 为文件树的显式文件夹展开与收起增加动效，并收紧轻量模式下的响应式内存预算、终端／Agent 缓存和后台调度。
 - Keep file-tree folder clicks responsive while motion is active, allowing a quick second click to collapse immediately.
 - 文件树动效播放时保持文件夹单击可靠，快速再次单击可立即收起。
+- Show file and folder actions in the project header only while Explorer is active.
+- 仅在资源管理器处于活动状态时，在项目栏中显示文件与文件夹操作。

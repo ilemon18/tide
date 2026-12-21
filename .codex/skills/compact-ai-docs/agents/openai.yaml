@@ -1,0 +1,7 @@
+interface:
+  display_name: "Compact AI Docs"
+  short_description: "Trim routed AI docs while preserving essential contracts"
+  default_prompt: "Use $compact-ai-docs to trim redundant AI docs and preserve essential Tide contracts."
+
+policy:
+  allow_implicit_invocation: false
