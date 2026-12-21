@@ -831,6 +831,8 @@ export const useWorkspace = create<WorkspaceStore>((set, get) => {
           if (!freshStates.includes(cached)) freshStates.push(cached)
           return cached
         }
+        if (expandBudget <= 0) return null
+        expandBudget -= 1
         try {
           const page = await api.readDir(rootId, rel, 0, PAGE_SIZE)
           const state: DirState = {
@@ -849,7 +851,7 @@ export const useWorkspace = create<WorkspaceStore>((set, get) => {
 
       // Expand level by level: read each level in parallel instead of waiting serially on a big tree
       let frontier: { rel: string; depth: number }[] = [{ rel: '', depth: 0 }]
-      while (frontier.length > 0 && expandBudget > 0) {
+      while (frontier.length > 0) {
         const latest = get().roots.find(r => r.id === rootId)
         if (!latest || latest.lifetime !== node.lifetime || latest.expanded !== node.expanded || latest.tree !== node.tree) return
         const next: { rel: string; depth: number }[] = []
@@ -863,8 +865,6 @@ export const useWorkspace = create<WorkspaceStore>((set, get) => {
             if (!entry.isDir || HEAVY_DIRS.has(entry.name)) continue
             if (!showHidden && entry.name.startsWith('.')) continue
             if (entry.ignored) continue
-            if (expandBudget <= 0) break
-            expandBudget -= 1
             next.push({ rel: entry.path, depth: depth + 1 })
           }
         })

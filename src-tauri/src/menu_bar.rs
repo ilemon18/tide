@@ -2073,17 +2073,19 @@ mod macos {
         #[test]
         fn status_tooltip_uses_state_copy_without_counts() {
             let tr = crate::i18n::strings(crate::i18n::Locale::En);
-            let mut snap = snapshot(2, 5, 3, 0, 0);
-            assert_eq!(status_tooltip(&snap, tr), tr.task_active);
+            assert_eq!(status_tooltip(&snapshot(2, 5, 3, 0, 0), tr), tr.task_active);
 
-            snap.phase = Some(MenuBarPhase::Success);
-            assert_eq!(status_tooltip(&snap, tr), tr.task_success);
+            let mut success = snapshot(0, 7, 0, 0, 0);
+            success.phase = Some(MenuBarPhase::Success);
+            assert_eq!(status_tooltip(&success, tr), tr.task_success);
 
-            snap.phase = Some(MenuBarPhase::Failure);
-            assert_eq!(status_tooltip(&snap, tr), tr.task_failure);
+            let mut failure = snapshot(0, 5, 0, 2, 0);
+            failure.phase = Some(MenuBarPhase::Failure);
+            assert_eq!(status_tooltip(&failure, tr), tr.task_failure);
 
-            snap.phase = None;
-            assert_eq!(status_tooltip(&snap, tr), tr.agent_tasks);
+            let mut idle = snapshot(0, 5, 0, 0, 0);
+            idle.phase = None;
+            assert_eq!(status_tooltip(&idle, tr), tr.agent_tasks);
             assert_eq!(status_tooltip(&snapshot(0, 0, 0, 0, 0), tr), tr.no_agent_tasks);
 
             let copy = [

@@ -190,7 +190,7 @@ it('keeps the dialog open when selecting a model and pins a hand-entered current
 })
 
 it('maps every slider stop to an exact effort value without inventing intermediate levels', () => {
-  const { onEffort } = renderModelReasoning()
+  const { view, onEffort, ...props } = renderModelReasoning()
   fireEvent.click(screen.getByRole('button', {
     name: `${t('agent.picker.modelReasoning')}: Model A · ${t('agent.picker.defaultEffort')}`,
   }))
@@ -201,7 +201,9 @@ it('maps every slider stop to an exact effort value without inventing intermedia
   expect(slider.getAttribute('aria-valuetext')).toBe(t('agent.picker.defaultEffort'))
 
   fireEvent.change(slider, { target: { value: '1' } })
+  view.rerender(<ModelReasoningPicker {...props} onEffort={onEffort} effort="low" />)
   fireEvent.change(slider, { target: { value: '2' } })
+  view.rerender(<ModelReasoningPicker {...props} onEffort={onEffort} effort="high" />)
   fireEvent.change(slider, { target: { value: '0' } })
   expect(onEffort.mock.calls).toEqual([['low'], ['high'], ['']])
 })

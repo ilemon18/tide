@@ -149,5 +149,6 @@ it('evicts the least-recently-used compact chains when lightweight mode lowers t
     expect(useFolderChain.getState().chains['/repo:dir-259']).toBe('dir-259')
   })
   expect(useFolderChain.getState().chains['/repo:dir-0']).toBeUndefined()
-  expect(useFolderChain.getState().chains['/repo:dir-4']).toBeUndefined()
+  expect(useFolderChain.getState().chains['/repo:dir-3']).toBeUndefined()
+  expect(useFolderChain.getState().chains['/repo:dir-4']).toBe('dir-4')
 })

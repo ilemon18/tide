@@ -82,13 +82,13 @@ function trimBacklog(entry: Backlog) {
   }
   if (entry.size <= limit || entry.chunks.length === 0) return
   const head = entry.chunks[0]
-  let keep = head.length - (entry.size - limit)
+  let drop = entry.size - limit
   // Keep the retained tail on a complete UTF-16 surrogate pair.
-  if (keep > 0 && keep < head.length) {
-    const code = head.charCodeAt(keep)
-    if (code >= 0xdc00 && code <= 0xdfff) keep -= 1
+  if (drop > 0 && drop < head.length) {
+    const code = head.charCodeAt(drop)
+    if (code >= 0xdc00 && code <= 0xdfff) drop -= 1
   }
-  entry.chunks[0] = head.slice(Math.max(0, keep))
+  entry.chunks[0] = head.slice(Math.max(0, drop))
   entry.size = entry.chunks[0].length
 }
 
