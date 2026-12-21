@@ -24,7 +24,10 @@ vi.mock('./ui', () => ({ useUi: { getState: () => ({ toast }) } }))
 vi.mock('./fileIndex', () => ({ useFileIndex: { getState: () => ({ forget: vi.fn(), invalidate: vi.fn() }) } }))
 vi.mock('./folderChain', () => ({ useFolderChain: { getState: () => ({ forget: vi.fn(), invalidate: vi.fn(), prime }) } }))
 vi.mock('./settings', () => ({ useSettings: { getState: () => ({ compactFolders: true, showHidden: false }) } }))
-vi.mock('../lib/memoryBudget', () => ({ feature: { eagerFileIndex: () => false } }))
+vi.mock('../lib/memoryBudget', async () => {
+  const actual = await vi.importActual<typeof import('../lib/memoryBudget')>('../lib/memoryBudget')
+  return { ...actual, feature: { ...actual.feature, eagerFileIndex: () => false } }
+})
 vi.mock('../i18n', () => ({ t: (key: string) => key }))
 
 import { useWorkspace } from './workspace'

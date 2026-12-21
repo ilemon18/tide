@@ -20,9 +20,13 @@ vi.mock('./folderChain', () => ({
   useFolderChain: { getState: () => ({ forget, invalidate: vi.fn(), prime }) },
 }))
 vi.mock('./settings', () => ({ useSettings: { getState: () => settings } }))
-vi.mock('../lib/memoryBudget', () => ({ feature: { eagerFileIndex: () => false } }))
+vi.mock('../lib/memoryBudget', async () => {
+  const actual = await vi.importActual<typeof import('../lib/memoryBudget')>('../lib/memoryBudget')
+  return { ...actual, feature: { ...actual.feature, eagerFileIndex: () => false } }
+})
 vi.mock('../i18n', () => ({ t: (key: string) => key }))
 import { useWorkspace, emptyRoot, type DirState } from './workspace'
+import { setMemoryProfile } from '../lib/memoryBudget'
 import { api } from '../lib/ipc'
 
 const root = '/repo'
@@ -58,7 +62,7 @@ beforeEach(() => {
   settings.compactFolders = true
   settings.showHidden = false
 })
-afterEach(async () => { await useWorkspace.getState().closeWorkspace() })
+afterEach(async () => { setMemoryProfile('normal'); await useWorkspace.getState().closeWorkspace() })
 
 it('does not rewrite the layout session when the active root is unchanged', () => {
   seed({ '': dir([entry('a')]) })
@@ -419,4 +423,28 @@ it('keeps the centered reveal flag on tree reveal requests', () => {
   expect(reveal).toMatchObject({ root, rel: 'src/a.ts', isDir: false, center: true })
   useWorkspace.getState().clearTreeReveal(reveal!.nonce)
   expect(useWorkspace.getState().treeReveal).toBeNull()
+})
+
+
+it('caps lightweight Expand All from the live memory budget', async () => {
+  const kids = Array.from({ length: 40 }, (_, index) => entry(`dir-${index}`, true))
+  seed({ '': dir(kids) })
+  readDir.mockResolvedValue(page([]))
+  setMemoryProfile('light')
+  await useWorkspace.getState().expandAll(root, false)
+  expect(readDir).toHaveBeenCalledTimes(24)
+})
+
+it('collapses only unpinned deep expansion when a hidden lightweight window reclaims the tree', () => {
+  const keys = ['', 'src', 'src/deep', 'long', 'long/x', 'long/x/y', 'long/x/y/z', ...Array.from({ length: 30 }, (_, index) => `dir-${index}`)]
+  const tree = Object.fromEntries(keys.map((key) => [key, dir([entry(`${key || 'root'}/child`)] )]))
+  const expanded = Object.fromEntries(keys.map((key) => [key, true]))
+  useWorkspace.setState({ roots: [{ ...emptyRoot(root, 'repo', true), tree, expanded }], activeRootId: root })
+  setMemoryProfile('light')
+  useWorkspace.getState().pruneCaches({ collapse: true, keepRoot: root, keepRel: 'src/deep/file.ts' })
+  const node = useWorkspace.getState().roots[0]
+  expect(node.expanded.src).toBe(true)
+  expect(node.expanded['src/deep']).toBe(true)
+  expect(node.expanded['long/x/y/z']).toBeUndefined()
+  expect(Object.keys(node.expanded).length).toBeLessThanOrEqual(24)
 })

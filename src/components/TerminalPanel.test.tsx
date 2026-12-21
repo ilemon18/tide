@@ -30,6 +30,7 @@ vi.mock('./TerminalView', () => ({ TerminalView: function View() {
   return <div data-testid="resident-terminal" />
 } }))
 import TerminalPanel from './TerminalPanel'
+import { WindowChromeProvider } from './WindowChrome'
 import { useTerminal } from '../store/terminal'
 import { api } from '../lib/ipc'
 import { setEditorView } from '../editor/viewRef'
@@ -55,6 +56,26 @@ it('maximizes and restores without remounting xterm or replacing the PTY identit
   expect(mounts).toHaveBeenCalledOnce()
   expect(useTerminal.getState().tabs[0].ptyId).toBe('pty')
   expect(useTerminal.getState().tabs[0].generation).toBe(0)
+})
+
+it('puts the terminal header in the shared caption row and accepts a trailing window-control slot', () => {
+  const { container } = render(
+    <WindowChromeProvider
+      slots={{
+        leadingOwner: null,
+        trailingOwner: 'terminal',
+        trailing: <span data-testid="terminal-caption-slot" />,
+      }}
+    >
+      <TerminalPanel height={240} />
+    </WindowChromeProvider>,
+  )
+  const header = container.querySelector('.tide-terminal-header')!
+  const slot = screen.getByTestId('terminal-caption-slot')
+  const lastButton = header.querySelector('button:last-of-type')!
+  expect(header.hasAttribute('data-window-caption-row')).toBe(true)
+  expect(header.contains(slot)).toBe(true)
+  expect(lastButton.compareDocumentPosition(slot) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
 })
 it('leaves maximize mode when hidden or when the last terminal closes', () => {
   useTerminal.getState().setMaximized(true)

@@ -498,7 +498,7 @@ export const en = {
   'settings.favoriteFiles.visibleHint': 'The shortcut and file list stay available.',
   'settings.memory.lightweight': 'Lightweight mode',
   'settings.memory.lightweightHint':
-    'Frees memory by pausing background features. Open files may reload when you return.',
+    'Shrinks caches and background work, and turns off file-tree motion, inline Git blame, import links and smart completion. Running tasks and unsaved changes stay intact.',
   'settings.memory.lightweightOn':
     'Lightweight mode is on: fewer documents stay in memory, and some background features are paused.',
 
@@ -795,6 +795,7 @@ export const en = {
   'tabs.pinnedTip': 'Pinned · right-click to unpin',
   'tabs.closeTip': 'Close',
   'tabs.splitTip': 'Split right',
+  'tabs.moreActions': 'More tab actions',
   'tabs.editSource': 'Edit source',
   'tabs.viewSvg': 'View SVG image',
   'tabs.showMarkdownPreview': 'Show Markdown preview',

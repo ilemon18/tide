@@ -34,7 +34,7 @@ vi.mock('../store/agent', () => ({
 }))
 vi.mock('../store/workspace', () => ({ useWorkspace: (select: (state: unknown) => unknown) => select(workspace) }))
 vi.mock('../store/ui', () => ({ useUi: Object.assign((select: (state: unknown) => unknown) => select(ui), { getState: () => ui }) }))
-vi.mock('../i18n', () => ({ useT: () => (key: string, params?: Record<string, unknown>) =>
+vi.mock('../i18n', () => ({ DEFAULT_LOCALE: 'en', useT: () => (key: string, params?: Record<string, unknown>) =>
   params ? `${key} ${Object.values(params).join(' ')}` : key }))
 vi.mock('./ContextMenu', () => ({
   ContextMenu: ({ items, onClose, anchor }: { items: MenuEntry[]; onClose: () => void; anchor?: HTMLElement | null }) => (
@@ -48,6 +48,7 @@ vi.mock('./ContextMenu', () => ({
 }))
 import codexIcon from '../assets/agentIcons/codex.svg'
 import { AgentHistoryPage } from './AgentHistoryPage'
+import { WindowChromeProvider } from './WindowChrome'
 
 const NOW = Date.parse('2026-01-01T00:00:00Z')
 const summary = (id = 'saved', provider = 'codex', updatedAt = NOW - 30_000, pinned = false) => ({
@@ -109,6 +110,26 @@ it('renders compact single-line rows with the provider icon and no default delet
   actions.clearHistory.mockClear()
   unmount()
   expect(actions.clearHistory).not.toHaveBeenCalled()
+})
+
+it('uses the shared caption row and places the history drawer window-control slot after its actions', () => {
+  const { container } = render(
+    <WindowChromeProvider
+      slots={{
+        leadingOwner: null,
+        trailingOwner: 'history',
+        trailing: <span data-testid="history-caption-slot" />,
+      }}
+    >
+      <AgentHistoryPage />
+    </WindowChromeProvider>,
+  )
+  const header = container.querySelector('.tide-history-header')!
+  const close = screen.getByRole('button', { name: 'agent.history.close' })
+  const slot = screen.getByTestId('history-caption-slot')
+  expect(header.hasAttribute('data-window-caption-row')).toBe(true)
+  expect(header.contains(slot)).toBe(true)
+  expect(close.compareDocumentPosition(slot) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
 })
 
 it('windows a long history list instead of mounting every loaded row', () => {

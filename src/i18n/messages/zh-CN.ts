@@ -480,7 +480,7 @@ export const zhCN: Messages = {
   'settings.favoriteFiles.visible': '在状态栏显示',
   'settings.favoriteFiles.visibleHint': '快捷键和常用文件列表仍然可用。',
   'settings.memory.lightweight': '轻量模式',
-  'settings.memory.lightweightHint': '暂停后台功能以释放内存；返回时可能重新加载打开的文件。',
+  'settings.memory.lightweightHint': '缩小缓存并减少后台任务，同时关闭文件树动效、行内 Git blame、导入链接和智能补全。运行中的任务和未保存内容会保留。',
   'settings.memory.lightweightOn': '轻量模式已开启：常驻文档更少，部分后台功能已暂停。',
 
   'settings.files.iconTheme': '文件图标',
@@ -755,6 +755,7 @@ export const zhCN: Messages = {
   'tabs.pinnedTip': '已固定 · 右键取消固定',
   'tabs.closeTip': '关闭',
   'tabs.splitTip': '向右拆分',
+  'tabs.moreActions': '更多标签页操作',
   'tabs.editSource': '编辑源码',
   'tabs.viewSvg': '查看 SVG 图片',
   'tabs.showMarkdownPreview': '显示 Markdown 预览',

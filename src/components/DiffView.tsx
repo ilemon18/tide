@@ -23,6 +23,7 @@ import { useT } from '../i18n'
 import { FileIcon } from './FileIcon'
 import { HIGHLIGHT_MAX_LINES, highlightSide, type LineTokens, type Token } from './diffHighlight'
 import { budget } from '../lib/memoryBudget'
+import { useMemoryProfile } from '../lib/useMemoryProfile'
 import { createDiffScroll } from './diffScroll'
 import {
   buildRowOffsets,
@@ -288,6 +289,7 @@ export function worktreeDiffLines(rows: readonly Row[]): DiffChangeLine[] {
 type Props = { tab: Tab }
 
 export function DiffView({ tab }: Props) {
+  useMemoryProfile()
   const t = useT()
   const maxRows = budget.diffRows()
   const [patch, setPatch] = useState<string | null>(null)

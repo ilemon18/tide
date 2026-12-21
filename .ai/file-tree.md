@@ -3,6 +3,7 @@ summary: Workspace tree, folder chains and watchers
 scope:
   - .ai/file-tree.md
   - src/components/FileTree*.tsx
+  - src/lib/fileTreeMotion*.ts
   - src/components/Welcome*.tsx
   - src/components/FavoriteFilesDialog*.tsx
   - src/components/BreadcrumbMenu*.tsx
@@ -47,10 +48,11 @@ Permission failures stay distinct from absence.
   content or shape changes.
 - Tree and chain probes share the hidden-file and `.DS_Store` filter. Follow each file once and scroll only
   its directory row. Rust `resolve_dir_chain` and frontend `buildRows` resolve visible rows with local bounds.
-- A newly loaded level primes up to `CHAIN_PRIME_DIRS` (64) visible folder chains before committing rows:
+- A newly loaded level primes up to `budget.treeChainPrime()` visible folder chains before committing rows:
   project open, restored expansion, manual expansion, Expand all and Load more. Refreshes keep the stale
   snapshot instead of waiting. FileTree builds rows from the live chain cache while idle and freezes the
-  settled snapshot only during scroll.
+  settled snapshot only during scroll. Settled chains use a bounded LRU from `memoryBudget`; in-flight
+  replacements stay pinned, and a smaller lightweight window may fold unpinned hidden expansion.
 - Quick Open and tab double-click request one centred reveal: page to the target, center label and viewport,
   and keep centring through late compaction until settle or user input. Plain reveals scroll only when
   needed. A missing target falls back to the deepest loaded ancestor and reports `io.notFound`.
@@ -58,11 +60,12 @@ Permission failures stay distinct from absence.
   horizontal scroll. The path breadcrumb expands lazily, follows the same hidden filter and rejects obsolete
   reads. When the focused editor card's top trail folds its middle, the `…` marker reveals the first hidden folder
   through `revealInExplorer`, so it shares the paged expansion, sidebar reveal and centering.
-- Project badge/label double-click opens the root. The project row spans the top of the navigation card, so
-  its badge and actions start at the card's left edge above the rail and sidebar. Header actions keep new file,
-  new folder and open folder; refresh and expand/collapse all live in More. Collapsing the sidebar hides the
-  project row, activity rail and sidebar card while the fixed caption-row toggle remains; selecting Explorer
-  or revealing a file reopens the preserved view and width.
+- Project badge/label double-click opens the root. The project row is split along the activity rail's
+  hairline, which runs up through it: the badge centers over the rail in line with its icons, and the label
+  plus header actions sit in the sidebar column with the label at the tree's first-level inset. Header
+  actions keep new file, new folder and open folder; refresh and expand/collapse all live in More. Collapsing
+  the sidebar hides the project row, activity rail and sidebar card while the caption-row toggle moves to the
+  primary row; selecting Explorer or revealing a file reopens the preserved view and width.
 - Symlinks are leaves even for directories. Open/expand rejects them with `fs.symlinkUnsupported`;
   rename/delete/move operate on the link. Tree keys move selection, expand/collapse and rename on Enter;
   Cmd+Enter opens; modifier arrows page the viewport without moving selection. Mod+Down remains Agent
@@ -80,6 +83,10 @@ Permission failures stay distinct from absence.
 - File-tree scrolling uses overlay x/y indicators: the native gutter is hidden, each thumb appears only while
   the user scrolls by wheel or paged keys, both axes share one reveal/fade (about 700ms), and programmatic
   restores/reveals never flash it. Search, Git and Structure keep their resident sidebar scrollbars.
+- Only an explicit single-folder or project toggle animates. Virtual rows keep their fixed coordinates while
+  FLIP paints transform/opacity, and departing rows are cloned only from the current virtual window. Scroll,
+  resize, another toggle, data replacement, lightweight mode or reduced motion cancels immediately. Restores,
+  reveals, watcher refreshes, chain compaction and Expand/Collapse all stay instantaneous.
 - Search results and the Structure outline flatten their rows and window large lists with the shared fixed-row
   model; small lists stay fully rendered. Structure keyboard selection computes the row offset, so a selected
   row outside the window scrolls into view (shortcuts keep the same behavior).

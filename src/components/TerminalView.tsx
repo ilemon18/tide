@@ -1,6 +1,6 @@
 import { registerCommandHandlers } from '../lib/commandRuntime'
 import { terminalFocused } from '../store/terminal'
-import { useEffect, useRef } from 'react'
+import { useEffect, useMemo, useRef } from 'react'
 import { Terminal } from '@xterm/xterm'
 import { FitAddon } from '@xterm/addon-fit'
 import { SerializeAddon } from '@xterm/addon-serialize'
@@ -13,6 +13,7 @@ import { buildTerminalTheme } from '../theme/xtermTheme'
 import { terminalStack } from '../lib/fonts'
 import { noteTerminalCommand } from '../lib/terminalGitSync'
 import { budget } from '../lib/memoryBudget'
+import { useMemoryProfile } from '../lib/useMemoryProfile'
 import { isLayoutDragging, onLayoutDragging } from '../lib/layoutBus'
 import { isMac, isWindows } from '../lib/paths'
 import { shortcutKey } from '../lib/keys'
@@ -79,9 +80,13 @@ export function TerminalView({ tab, active }: Props) {
   const fontFamily = useSettings((s) => s.fontFamily)
   const fontWeight = useSettings(s => s.terminalFontWeight)
   const fontItalic = useSettings(s => s.terminalFontItalic)
+  const memoryProfile = useMemoryProfile()
   const scrollback = useSettings((s) => s.terminalScrollback)
   /** Effective buffer: each scrollback line keeps its cells in memory, so lightweight mode caps it */
-  const effectiveScrollback = budget.terminalScrollback(scrollback)
+  const effectiveScrollback = useMemo(
+    () => budget.terminalScrollback(scrollback),
+    [memoryProfile, scrollback],
+  )
   const useWebgl = useSettings((s) => s.terminalWebgl)
 
   // Create the xterm instance and PTY session only once

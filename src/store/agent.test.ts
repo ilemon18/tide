@@ -29,7 +29,7 @@ vi.mock('./ui', () => ({ useUi: { getState: () => ui } }))
 vi.mock('./workspace', () => ({ activeRoot: () => workspace.roots.find(root => root.id === workspace.activeRootId), useWorkspace: { getState: () => workspace } }))
 const { requestRepoReconcile } = vi.hoisted(() => ({ requestRepoReconcile: vi.fn() }))
 vi.mock('../lib/repoReconcile', () => ({ requestRepoReconcile }))
-import { findPendingPlanAction, findPendingQuestion, useAgent, type AgentChat } from './agent'
+import { findPendingPlanAction, findPendingQuestion, reclaimAgentMemory, useAgent, type AgentChat } from './agent'
 import { projectChoice, saveProjectChoice } from '../lib/agentProjectDefaults'
 import { agentBridge } from '../lib/agentBridge'
 import { en } from '../i18n/messages/en'
@@ -1915,7 +1915,61 @@ describe('persistent modes, local commands and usage', () => {
   })
 })
 
+describe('lightweight Agent reclamation', () => {
+  it('trims other-root history on a profile switch without touching the visible transcript', () => {
+    setMemoryProfile('light')
+    try {
+      const messages = Array.from({ length: 99 }, (_, i) => ({ id: `old-${i}`, role: 'user' as const, at: i, text: 'visible' }))
+      const empty = { chats: [], query: '', total: 0, nextOffset: null, loading: false, loadingMore: false, loaded: true, error: false }
+      useAgent.setState({
+        chats: { 'chat-test': { ...chat(), messages } },
+        historyByRoot: { '/tmp/project': empty, '/other/project': empty },
+      })
+      reclaimAgentMemory('profile')
+      expect(useAgent.getState().chats['chat-test'].messages).toHaveLength(99)
+      expect(Object.keys(useAgent.getState().historyByRoot)).toEqual(['/tmp/project'])
+    } finally {
+      setMemoryProfile('normal')
+    }
+  })
+
+  it('drops idle closed transcripts but preserves running, drafted and open-tab chats', () => {
+    contextTabs.tabs = [{ id: 'chat:active', kind: 'chat', root: '/tmp/project' }]
+    useAgent.setState({
+      chats: {
+        closed: { ...chat(), id: 'closed' },
+        running: { ...chat(), id: 'running' },
+        drafted: { ...chat(), id: 'drafted' },
+        active: { ...chat(), id: 'active' },
+      },
+      running: { running: 1 },
+      chatDrafts: { drafted: { text: 'keep', mentions: [] } },
+      historyByRoot: { '/tmp/project': { chats: [], query: '', total: 0, nextOffset: null, loading: false, loadingMore: false, loaded: true, error: false } },
+    })
+    reclaimAgentMemory('hidden')
+    expect(useAgent.getState().chats.closed).toBeUndefined()
+    expect(useAgent.getState().chats.running).toBeDefined()
+    expect(useAgent.getState().chats.drafted).toBeDefined()
+    expect(useAgent.getState().chats.active).toBeDefined()
+    expect(useAgent.getState().historyByRoot).toEqual({})
+  })
+})
+
 describe('bounded history windows', () => {
+  it('keeps the live lightweight transcript window at the lower budget', async () => {
+    setMemoryProfile('light')
+    try {
+      const messages = Array.from({ length: 99 }, (_, i) => ({ id: `old-${i}`, role: 'user' as const, at: i, text: 'saved history' }))
+      useAgent.setState({ chats: { 'chat-test': { ...chat(), messages } } })
+      await useAgent.getState().sendMessage('chat-test', { text: 'new work', mentions: [] })
+      await vi.advanceTimersByTimeAsync(0)
+      expect(useAgent.getState().chats['chat-test'].messages.length).toBeLessThanOrEqual(80)
+      expect(useAgent.getState().pages['chat-test'].hasEarlier).toBe(true)
+    } finally {
+      setMemoryProfile('normal')
+    }
+  })
+
   it('persists the complete prefix before keeping only the latest 160 records', async () => {
     const messages = Array.from({ length: 159 }, (_, i) => ({ id: `old-${i}`, role: 'user' as const, at: i, text: 'saved history' }))
     useAgent.setState({ chats: { 'chat-test': { ...chat(), messages } } })

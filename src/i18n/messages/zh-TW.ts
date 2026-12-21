@@ -480,7 +480,7 @@ export const zhTW: Messages = {
   'settings.favoriteFiles.visible': '在狀態列顯示',
   'settings.favoriteFiles.visibleHint': '快速鍵與常用檔案清單仍可使用。',
   'settings.memory.lightweight': '輕量模式',
-  'settings.memory.lightweightHint': '暫停背景功能以釋放記憶體；返回時可能重新載入開啟的檔案。',
+  'settings.memory.lightweightHint': '縮小快取並減少背景工作，同時關閉檔案樹動效、行內 Git blame、匯入連結和智慧補全。執行中的工作和未儲存的內容會保留。',
   'settings.memory.lightweightOn': '輕量模式已開啟：常駐文件更少，部分背景功能已暫停。',
 
   'settings.files.iconTheme': '檔案圖示',
@@ -754,6 +754,7 @@ export const zhTW: Messages = {
   'tabs.pinnedTip': '已固定 · 右鍵取消固定',
   'tabs.closeTip': '關閉',
   'tabs.splitTip': '向右分割',
+  'tabs.moreActions': '更多分頁操作',
   'tabs.editSource': '編輯原始碼',
   'tabs.viewSvg': '檢視 SVG 圖片',
   'tabs.showMarkdownPreview': '顯示 Markdown 預覽',

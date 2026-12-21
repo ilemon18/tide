@@ -424,8 +424,10 @@
   --shell-inset: 4px;
   --shell-gap: 4px;
   --shell-rail-width: 52px;
-  --shell-drag-height: 8px;
-  --shell-caption-reserve: 132px;
+  --shell-caption-height: 40px;
+  --shell-caption-control-width: 44px;
+  --shell-caption-control-height: 32px;
+  --shell-caption-controls-width: calc(var(--shell-caption-control-width) * 3);
 
   --ease-islands: cubic-bezier(0.2, 0, 0, 1);
   --dur-fast: 80ms;
@@ -709,7 +711,6 @@
 @layer components {
   /* ---- Shell cards: spacing separates regions; no full-width title bar or edge hairlines ---- */
   .tide-shell {
-    --shell-sidebar-toggle-clearance: 42px;
     background-color: var(--c-shell-canvas);
   }
 
@@ -729,56 +730,102 @@
     box-shadow: inset 0 0 0 1px var(--c-shell-border);
   }
 
-  .tide-window-drag-strip {
+  .tide-window-caption-row {
+    display: flex;
     width: 100%;
-    height: var(--shell-drag-height);
+    min-width: 0;
+    height: var(--shell-caption-height);
     flex: 0 0 auto;
+    align-items: stretch;
+  }
+
+  .tide-caption-row-content {
+    display: flex;
+    min-width: 0;
+    flex: 1 1 auto;
+    align-items: center;
+  }
+
+  .tide-caption-leading,
+  .tide-caption-trailing {
+    display: flex;
+    flex: 0 0 auto;
+    align-items: center;
+  }
+
+  .tide-caption-leading {
+    justify-content: flex-end;
+  }
+
+  .tide-window-drag-area {
+    min-width: 0;
+    height: 100%;
+    flex: 1 1 auto;
     -webkit-app-region: drag;
     app-region: drag;
   }
 
   .tide-shell[data-platform='mac'] {
-    /* Width that clears the native traffic lights and the borderless toggle in the caption row. */
+    /* Native traffic lights plus the borderless sidebar toggle share this leading safe area. */
     --shell-mac-caption-safe-width: 128px;
-    --shell-sidebar-toggle-clearance: calc(var(--shell-mac-caption-safe-width) + var(--shell-inset));
   }
 
-  .tide-shell[data-platform='mac'] .tide-nav-heading > .tide-window-drag-strip {
-    height: 46px;
+  .tide-shell[data-platform='mac'] .tide-caption-leading {
+    width: var(--shell-mac-caption-safe-width);
+    padding-right: 8px;
   }
 
-  /* Keep the borderless sidebar control in the caption row whether the navigation card is open or hidden. */
-  .tide-sidebar-toggle-overlay {
-    position: fixed;
-    z-index: var(--z-popover-inline);
-    top: calc(var(--shell-inset) + var(--shell-drag-height) + 6px);
-    left: calc(var(--shell-inset) + 10px);
+  .tide-shell:not([data-platform='mac']) .tide-caption-leading {
+    padding: 0 4px 0 8px;
   }
 
-  /* Center the 24px toggle on the 40px primary caption row, matching traffic lights and navigation. */
-  .tide-shell[data-platform='mac'] .tide-sidebar-toggle-overlay {
-    top: calc(var(--shell-inset) + 8px);
-    left: calc(var(--shell-inset) + var(--shell-mac-caption-safe-width) - 32px);
+  .tide-shell:not([data-platform='mac']) .tide-caption-leading:empty {
+    display: none;
   }
 
   .tide-caption-controls {
-    position: fixed;
-    z-index: var(--z-popover-inline);
-    top: calc(var(--shell-inset) + 2px);
-    right: calc(var(--shell-inset) + 2px);
-    height: 32px;
+    display: flex;
+    width: var(--shell-caption-controls-width);
+    height: var(--shell-caption-control-height);
+    flex: 0 0 auto;
+    align-self: center;
     overflow: hidden;
     border-radius: 0 var(--r-block) 0 var(--r-control);
   }
 
-  .tide-shell[data-caption-host='history'] .tide-caption-controls {
-    top: calc(var(--shell-inset) + var(--shell-drag-height) + 2px);
+  .tide-caption-control {
+    display: flex;
+    width: var(--shell-caption-control-width);
+    height: 100%;
+    flex: 0 0 auto;
+    align-items: center;
+    justify-content: center;
+    border: 0;
+    padding: 0;
+    background: transparent;
+    cursor: pointer;
   }
 
-  .tide-shell[data-caption-host='workspace'] [data-caption-edge] .tide-editor-tabbar,
-  .tide-shell[data-caption-host='terminal'] .tide-terminal-header,
-  .tide-shell[data-caption-host='history'] .tide-history-header {
-    padding-right: calc(var(--shell-caption-reserve) + 8px);
+  .tide-editor-tabbar > .tide-caption-row-content {
+    container: tide-tabbar / inline-size;
+  }
+
+  .tide-tabbar-secondary-actions {
+    display: flex;
+  }
+
+  .tide-tabbar-action-overflow {
+    display: none;
+  }
+
+  @container tide-tabbar (max-width: 280px) {
+    .tide-tabbar-secondary-actions {
+      display: none;
+    }
+
+    .tide-tabbar-action-overflow {
+      display: flex;
+    }
   }
 
   .app-region-drag {
@@ -1148,6 +1195,14 @@
     --row-fill: transparent;
     border-radius: var(--r-sel);
     isolation: isolate;
+  }
+
+  .tree-chevron {
+    transform-origin: center;
+  }
+
+  [data-tree-chevron][data-open='true'] .tree-chevron {
+    transform: rotate(90deg);
   }
 
   /* Paint the row fill inside the row, leaving breathing room before the pane edge. A pseudo-element
@@ -1574,22 +1629,6 @@
   }
 
   }
-
-/* These padding overrides sit after Tailwind's utilities: otherwise pl-2/px-2.5 would win by layer
-   order and let content run under the caption controls. */
-@layer utilities {
-  /* Windows/Linux keep the project row inside the expanded nav; reserve room for the fixed toggle. */
-  .tide-shell:not([data-platform='mac']) .tide-project-bar {
-    padding-left: 38px;
-  }
-
-  /* With the nav card hidden the primary caption surface extends under window controls; reserve the
-     same left clearance so tabs and a maximized terminal stay clear of traffic lights and the toggle. */
-  .tide-shell[data-sidebar-collapsed='true'] [data-group='primary'] > .tide-editor-tabbar,
-  .tide-shell[data-sidebar-collapsed='true'] [data-shell-terminal][data-terminal-maximized='true'] .tide-terminal-header {
-    padding-left: var(--shell-sidebar-toggle-clearance);
-  }
-}
 
 /* ---- CodeMirror inline decorations (outside @layer so they beat injected styles) ---- */
 .cm-blame-anchor {

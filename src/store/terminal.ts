@@ -1,6 +1,7 @@
 import { listen } from '@tauri-apps/api/event'
 import { create } from 'zustand'
 import { api, errorText } from '../lib/ipc'
+import { budget } from '../lib/memoryBudget'
 import { validCommand } from '../lib/projectShortcuts'
 import { useUi } from './ui'
 import { activeRoot } from './workspace'
@@ -69,9 +70,32 @@ let terminalCounter = 0
  * Output buffered while no view owns the PTY yet (opening a batch of terminals, around restarts). In normal use
  * xterm stays mounted and this path is unused; the cap keeps a background dev server from eating memory.
  */
-const MAX_BACKLOG = 128 * 1024
 type Backlog = { chunks: string[]; size: number }
 const backlogs = new Map<string, Backlog>()
+
+function trimBacklog(entry: Backlog) {
+  const limit = budget.terminalBacklogChars()
+  while (entry.size > limit && entry.chunks.length > 1) {
+    const head = entry.chunks.shift()
+    if (!head) break
+    entry.size -= head.length
+  }
+  if (entry.size <= limit || entry.chunks.length === 0) return
+  const head = entry.chunks[0]
+  let keep = head.length - (entry.size - limit)
+  // Keep the retained tail on a complete UTF-16 surrogate pair.
+  if (keep > 0 && keep < head.length) {
+    const code = head.charCodeAt(keep)
+    if (code >= 0xdc00 && code <= 0xdfff) keep -= 1
+  }
+  entry.chunks[0] = head.slice(Math.max(0, keep))
+  entry.size = entry.chunks[0].length
+}
+
+/** Apply a smaller profile to already-buffered PTYs without waiting for more output. */
+export function trimTerminalBacklogs() {
+  for (const entry of backlogs.values()) trimBacklog(entry)
+}
 
 function pushBacklog(ptyId: string, data: string) {
   let entry = backlogs.get(ptyId)
@@ -81,21 +105,7 @@ function pushBacklog(ptyId: string, data: string) {
   }
   entry.chunks.push(data)
   entry.size += data.length
-  while (entry.size > MAX_BACKLOG && entry.chunks.length > 1) {
-    const head = entry.chunks.shift()
-    if (!head) break
-    entry.size -= head.length
-  }
-  if (entry.size <= MAX_BACKLOG || entry.chunks.length === 0) return
-  const head = entry.chunks[0]
-  let keep = head.length - (entry.size - MAX_BACKLOG)
-  // Keep the retained tail on a complete UTF-16 surrogate pair.
-  if (keep > 0 && keep < head.length) {
-    const code = head.charCodeAt(keep)
-    if (code >= 0xdc00 && code <= 0xdfff) keep -= 1
-  }
-  entry.chunks[0] = head.slice(Math.max(0, keep))
-  entry.size = entry.chunks[0].length
+  trimBacklog(entry)
 }
 
 /** Register an output handler and take back what accumulated while unmounted (caller writes backlog first) */

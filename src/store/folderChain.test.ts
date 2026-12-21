@@ -1,8 +1,9 @@
-import { beforeEach, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 
 const { resolveDirChain } = vi.hoisted(() => ({ resolveDirChain: vi.fn() }))
 vi.mock('../lib/ipc', () => ({ api: { resolveDirChain } }))
 import { useFolderChain } from './folderChain'
+import { setMemoryProfile } from '../lib/memoryBudget'
 
 function deferred() {
   let resolve!: (value: string) => void
@@ -14,6 +15,7 @@ beforeEach(() => {
   useFolderChain.getState().reset()
   resolveDirChain.mockReset()
 })
+afterEach(() => setMemoryProfile('normal'))
 
 it('keeps the displayed chain during invalidation and reuses the snapshot for an unchanged result', async () => {
   resolveDirChain.mockResolvedValue('src/a/b')
@@ -133,4 +135,19 @@ it('releases primed waiters when a root is invalidated or reset', async () => {
   reset.resolve('src/reset')
   await Promise.resolve()
   await Promise.resolve()
+})
+
+
+it('evicts the least-recently-used compact chains when lightweight mode lowers the cap', async () => {
+  resolveDirChain.mockImplementation(async (_root: string, rel: string) => rel)
+  setMemoryProfile('light')
+  for (let index = 0; index < 260; index += 1) {
+    useFolderChain.getState().resolve('/repo', `dir-${index}`, false)
+  }
+  await vi.waitFor(() => {
+    expect(Object.keys(useFolderChain.getState().chains)).toHaveLength(256)
+    expect(useFolderChain.getState().chains['/repo:dir-259']).toBe('dir-259')
+  })
+  expect(useFolderChain.getState().chains['/repo:dir-0']).toBeUndefined()
+  expect(useFolderChain.getState().chains['/repo:dir-4']).toBeUndefined()
 })

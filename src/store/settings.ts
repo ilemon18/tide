@@ -567,15 +567,13 @@ export const useSettings = create<SettingsStore>((set, get) => ({
 
   patch: (patch) => {
     if (patch.shortcutOverrides !== undefined) patch = { ...patch, shortcutOverrides: normalizeOverrides(patch.shortcutOverrides) }
+    // Update the budget clock before React sees the setting so every subscriber renders against one profile.
+    if (patch.lightweightMode !== undefined) setMemoryProfile(patch.lightweightMode ? 'light' : 'normal')
     set(patch as Partial<SettingsStore>)
     setGitPreviewLimits(get().gitDiffPreviewBytes, get().gitDiffPreviewLines)
     if (patch.locale) applyLocale(patch.locale)
     if (patch.gitLocale) applyGitLocale(patch.gitLocale)
-    if (patch.lightweightMode !== undefined) {
-      setMemoryProfile(patch.lightweightMode ? 'light' : 'normal')
-      // Free right away what the smaller budget excludes (see lib/memory.ts)
-      if (patch.lightweightMode) applyMemoryProfileChange()
-    }
+    if (patch.lightweightMode) applyMemoryProfileChange()
     if (touchesAppearance(patch)) {
       repaint(set, get)
     } else if (patch.fontSize !== undefined || patch.fontFamily !== undefined || patch.fontWeight !== undefined || patch.fontItalic !== undefined) {
@@ -654,11 +652,9 @@ export const useSettings = create<SettingsStore>((set, get) => ({
     }
     // Layout fields (sidebar width, panel height, ...) are per window, leave them alone
     if (Object.keys(patch).length === 0) return
-    if (patch.lightweightMode !== undefined) {
-      setMemoryProfile(patch.lightweightMode ? 'light' : 'normal')
-      if (patch.lightweightMode) applyMemoryProfileChange()
-    }
+    if (patch.lightweightMode !== undefined) setMemoryProfile(patch.lightweightMode ? 'light' : 'normal')
     set(patch)
+    if (patch.lightweightMode) applyMemoryProfileChange()
     setGitPreviewLimits(get().gitDiffPreviewBytes, get().gitDiffPreviewLines)
     if (patch.locale) applyLocale(patch.locale)
     if (patch.gitLocale) applyGitLocale(patch.gitLocale)

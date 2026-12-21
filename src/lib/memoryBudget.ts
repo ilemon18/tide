@@ -15,9 +15,18 @@ import gitLimits from './gitUiLimits.json'
 export type MemoryProfile = 'normal' | 'light'
 
 let profile: MemoryProfile = 'normal'
+const profileListeners = new Set<() => void>()
+
+/** Subscribe to profile changes without coupling this low-level module to the settings store. */
+export function subscribeMemoryProfile(listener: () => void) {
+  profileListeners.add(listener)
+  return () => { profileListeners.delete(listener) }
+}
 
 export function setMemoryProfile(next: MemoryProfile) {
+  if (profile === next) return
   profile = next
+  for (const listener of profileListeners) listener()
 }
 
 export function currentMemoryProfile(): MemoryProfile {
@@ -44,6 +53,13 @@ export const budget = {
   agentAttachmentBytes: () => 32 * 1024,
   agentMessageAttachmentBytes: () => 128 * 1024,
   agentUnsentAttachmentBytes: () => (lightMemory() ? 512 * 1024 : 1024 * 1024),
+  /** Newest transcript window retained in memory; earlier records stay persisted and page on demand. */
+  agentWorkingMessages: () => (lightMemory() ? 80 : 160),
+  agentWorkingBytes: () => (lightMemory() ? 512 * 1024 : 1024 * 1024),
+  /** Project history list caches retained across drawer closes. */
+  agentHistoryRoots: () => (lightMemory() ? 1 : 2),
+  /** Hovered history transcripts prefetched before a click; lightweight mode reads only when opened. */
+  agentTranscriptPrefetch: () => (lightMemory() ? 0 : 2),
   /**
    * Transcript characters folded into a compact request. That request is sent as a *new* session, so
    * this is what keeps it small enough to succeed when the old session no longer fits — the whole
@@ -65,6 +81,16 @@ export const budget = {
   quickOpenFiles: () => (lightMemory() ? 10_000 : 50_000),
   /** Terminal scrollback lines actually allocated */
   terminalScrollback: (setting: number) => (lightMemory() ? Math.min(setting, 1000) : setting),
+  /** PTY output retained while no xterm view owns the stream. */
+  terminalBacklogChars: () => (lightMemory() ? 32 * 1024 : 128 * 1024),
+  /** Folder expansion retained per project/session; expanded dir entries are the expensive part. */
+  treeSavedExpanded: () => (lightMemory() ? 16 : 40),
+  treeCachedDirs: () => (lightMemory() ? 16 : 30),
+  treeExpandAllDirs: () => (lightMemory() ? 24 : 80),
+  treeChainPrime: () => (lightMemory() ? 24 : 64),
+  treeExpandedCached: () => (lightMemory() ? 24 : 80),
+  /** Compacted folder chains cached per window. */
+  folderChains: () => (lightMemory() ? 256 : 1024),
   /** Files restored into tabs at startup */
   restoredTabs: () => (lightMemory() ? 4 : 12),
   /** Project paths and caret positions only, never documents or editor states. */
@@ -118,6 +144,8 @@ export const feature = {
   smartCompletion: () => !lightMemory(),
   /** Background quick-open index build on project open (still built on first ⌘P) */
   eagerFileIndex: () => !lightMemory(),
+  /** Decorative folder reveal motion in the file tree; functional loading feedback stays enabled. */
+  fileTreeMotion: () => !lightMemory(),
 }
 
 /**

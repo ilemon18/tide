@@ -30,6 +30,7 @@ import { AgentTabStatus } from './AgentTabStatus'
 import { EditorContextActions } from './EditorContextActions'
 import { openFileDialog, revealInExplorer } from '../lib/actions'
 import { startWindowDragFromBlank } from '../lib/windowDrag'
+import { WindowCaptionRow } from './WindowChrome'
 
 const GAP = 2
 /** Position estimate only, until the intrinsic tab width has been measured. */
@@ -265,6 +266,7 @@ export function TabBar({
   const stopDragRef = useRef<(() => void) | null>(null)
   const [menu, setMenu] = useState<MenuState | null>(null)
   const [blankMenu, setBlankMenu] = useState<{ x: number; y: number } | null>(null)
+  const [secondaryMenu, setSecondaryMenu] = useState<{ x: number; y: number } | null>(null)
   /** Tab ghost that follows the pointer when dragging across panes (null = dragging inside its own strip) */
   const [ghost, setGhost] = useState<{ x: number; y: number } | null>(null)
   /** Which strip edges have hidden tabs; drives the fade masks (the scrollbar itself is hidden) */
@@ -763,10 +765,12 @@ export function TabBar({
     if (!showEmptyBar) return null
     return (
       <>
-        <div
-          className={`tide-editor-tabbar tide-chrome flex h-10 shrink-0 select-none items-center bg-tab-bar pl-2 pr-3 ${
+        <WindowCaptionRow
+          owner={groupId}
+          className={`tide-editor-tabbar tide-chrome select-none bg-tab-bar ${
             groupFocused ? '' : 'opacity-95'
           }`}
+          contentClassName="min-w-0 pl-2 pr-3"
           onPointerDown={() => setActiveGroup(groupId)}
           onMouseDown={startWindowDragFromBlank}
           onClick={onBlankClick}
@@ -774,7 +778,7 @@ export function TabBar({
         >
           {groupId === 'primary' ? <NavigationButtons /> : null}
           <div data-tab-strip="true" className="h-full min-w-0 flex-1" />
-        </div>
+        </WindowCaptionRow>
         {blankMenu ? (
           <ContextMenu
             x={blankMenu.x}
@@ -807,13 +811,37 @@ export function TabBar({
   const markdownPreviewOpen = markdownTab
     ? group?.markdownPreview?.[markdownTab.id] !== undefined
     : false
+  const secondaryItems: MenuItem[] = []
+  if (markdownTab) {
+    secondaryItems.push({
+      label: markdownPreviewOpen
+        ? t('tabs.closeMarkdownPreview')
+        : t('tabs.showMarkdownPreview'),
+      onClick: () => toggleMarkdownPreview(groupId, markdownTab.id),
+    })
+  }
+  if (!splitOrientation && groupActiveTab?.kind !== 'git-graph') {
+    secondaryItems.push({
+      label: t('tabs.splitRight'),
+      shortcut: rightKeys || undefined,
+      onClick: () => void split('row', false),
+    })
+  }
+  if (svgTab) {
+    secondaryItems.push({
+      label: svgTab.preview ? t('tabs.editSource') : t('tabs.viewSvg'),
+      onClick: () => togglePreview(svgTab.id),
+    })
+  }
 
   return (
     <>
-      <div
-        className={`tide-editor-tabbar tide-chrome flex h-10 shrink-0 select-none items-center bg-tab-bar pl-2 pr-3 ${
+      <WindowCaptionRow
+        owner={groupId}
+        className={`tide-editor-tabbar tide-chrome select-none bg-tab-bar ${
           groupFocused ? '' : 'opacity-95'
         }`}
+        contentClassName="min-w-0 pl-2 pr-3"
         onPointerDown={() => setActiveGroup(groupId)}
         onMouseDown={startWindowDragFromBlank}
         onClick={onBlankClick}
@@ -856,45 +884,58 @@ export function TabBar({
 
         {(groupActiveTab?.kind === 'file' && !groupActiveTab.preview) || groupActiveTab?.kind === 'untitled'
           ? <EditorContextActions groupId={groupId} /> : null}
-        {markdownTab ? (
+        <div className="tide-tabbar-secondary-actions shrink-0 items-center">
+          {markdownTab ? (
+            <button
+              onClick={() => toggleMarkdownPreview(groupId, markdownTab.id)}
+              data-tip={
+                markdownPreviewOpen
+                  ? t('tabs.closeMarkdownPreview')
+                  : t('tabs.showMarkdownPreview')
+              }
+              className={`ml-1 flex h-6 w-6 shrink-0 items-center justify-center rounded-[var(--r-control)] transition-colors duration-fast hover:bg-hover hover:text-fg ${
+                markdownPreviewOpen ? 'text-accent' : 'text-muted'
+              }`}
+            >
+              <Icon name="eye" size={14} />
+            </button>
+          ) : null}
+
+          {/* Split editor to the right: creates a second pane so two files can sit side by side (⌘\) */}
+          {splitOrientation || groupActiveTab?.kind === 'git-graph' ? null : (
+            <button
+              onClick={() => void split('row', false)}
+              data-tip={splitTip}
+              className="ml-1 flex h-6 w-6 shrink-0 items-center justify-center rounded-[var(--r-control)] text-muted transition-colors duration-fast hover:bg-hover hover:text-fg"
+            >
+              <Icon name="split-right" size={14} />
+            </button>
+          )}
+
+          {svgTab ? (
+            <button
+              onClick={() => togglePreview(svgTab.id)}
+              data-tip={svgTab.preview ? t('tabs.editSource') : t('tabs.viewSvg')}
+              className={`ml-1 flex h-6 w-6 shrink-0 items-center justify-center rounded-[var(--r-control)] transition-colors duration-fast hover:bg-hover hover:text-fg ${
+                svgTab.preview ? 'text-accent' : 'text-muted'
+              }`}
+            >
+              <Icon name={svgTab.preview ? 'pen' : 'eye'} size={14} />
+            </button>
+          ) : null}
+        </div>
+        {secondaryItems.length > 0 ? (
           <button
-            onClick={() => toggleMarkdownPreview(groupId, markdownTab.id)}
-            data-tip={
-              markdownPreviewOpen
-                ? t('tabs.closeMarkdownPreview')
-                : t('tabs.showMarkdownPreview')
-            }
-            className={`ml-1 flex h-6 w-6 shrink-0 items-center justify-center rounded-[var(--r-control)] transition-colors duration-fast hover:bg-hover hover:text-fg ${
-              markdownPreviewOpen ? 'text-accent' : 'text-muted'
-            }`}
+            type="button"
+            aria-label={t('tabs.moreActions')}
+            data-tip={t('tabs.moreActions')}
+            onClick={(event) => setSecondaryMenu({ x: event.clientX, y: event.clientY })}
+            className="tide-tabbar-action-overflow ml-1 h-6 w-6 shrink-0 items-center justify-center rounded-[var(--r-control)] text-muted transition-colors duration-fast hover:bg-hover hover:text-fg"
           >
-            <Icon name="eye" size={14} />
+            <Icon name="more" size={14} />
           </button>
         ) : null}
-
-        {/* Split editor to the right: creates a second pane so two files can sit side by side (⌘\) */}
-        {splitOrientation || groupActiveTab?.kind === 'git-graph' ? null : (
-          <button
-            onClick={() => void split('row', false)}
-            data-tip={splitTip}
-            className="ml-1 flex h-6 w-6 shrink-0 items-center justify-center rounded-[var(--r-control)] text-muted transition-colors duration-fast hover:bg-hover hover:text-fg"
-          >
-            <Icon name="split-right" size={14} />
-          </button>
-        )}
-
-        {svgTab ? (
-          <button
-            onClick={() => togglePreview(svgTab.id)}
-            data-tip={svgTab.preview ? t('tabs.editSource') : t('tabs.viewSvg')}
-            className={`ml-1 flex h-6 w-6 shrink-0 items-center justify-center rounded-[var(--r-control)] transition-colors duration-fast hover:bg-hover hover:text-fg ${
-              svgTab.preview ? 'text-accent' : 'text-muted'
-            }`}
-          >
-            <Icon name={svgTab.preview ? 'pen' : 'eye'} size={14} />
-          </button>
-        ) : null}
-      </div>
+      </WindowCaptionRow>
 
       {menu ? (
         <ContextMenu x={menu.x} y={menu.y} items={menuItems} onClose={() => setMenu(null)} />
@@ -905,6 +946,14 @@ export function TabBar({
           y={blankMenu.y}
           items={blankItems}
           onClose={() => setBlankMenu(null)}
+        />
+      ) : null}
+      {secondaryMenu ? (
+        <ContextMenu
+          x={secondaryMenu.x}
+          y={secondaryMenu.y}
+          items={secondaryItems}
+          onClose={() => setSecondaryMenu(null)}
         />
       ) : null}
 

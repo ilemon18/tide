@@ -5,6 +5,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { RootNode, TreeReveal } from '../store/workspace'
 import type { MenuItem } from './ContextMenu'
 import type { GitStatus } from '../lib/ipc'
+import { setMemoryProfile } from '../lib/memoryBudget'
 
 const { workspace, settings, tabs, chains, git, ui, search, toggleRootCollapsed, openTerminal, newChat, openDirectory, shortcut } = vi.hoisted(() => ({
   workspace: {
@@ -51,12 +52,13 @@ vi.mock('./ContextMenu', () => ({ ContextMenu: ({ items }: { items: MenuItem[] }
   {items.map((item, index) => item.type === 'separator' ? <hr key={index} />
     : <button key={index} data-shortcut={item.shortcut} onClick={item.onClick}>{item.label}</button>)}
 </div> }))
-import { FileTree, ExplorerHeader, ROW_H, centeredTreeLeft, centeredTreeTop } from './FileTree'
+import { FileTree, ExplorerHeader, ProjectBadge, ROW_H, centeredTreeLeft, centeredTreeTop } from './FileTree'
 import { runtimeCommandAvailable } from '../lib/commandRuntime'
 import { deleteEntryFlow } from '../lib/actions'
 
 beforeEach(() => {
   vi.clearAllMocks()
+  setMemoryProfile('normal')
   settings.agentEnabled = true
   shortcut.agentAsk = ''
   shortcut.treeDelete = ''
@@ -74,7 +76,7 @@ beforeEach(() => {
   vi.stubGlobal('requestAnimationFrame', vi.fn(() => 1))
   vi.stubGlobal('cancelAnimationFrame', vi.fn())
 })
-afterEach(() => { cleanup(); vi.useRealTimers(); vi.restoreAllMocks(); vi.unstubAllGlobals() })
+afterEach(() => { cleanup(); setMemoryProfile('normal'); vi.useRealTimers(); vi.restoreAllMocks(); vi.unstubAllGlobals() })
 
 function sizeTree(
   tree: HTMLElement,
@@ -421,6 +423,15 @@ it('opens the root folder on label double-click and exposes the penultimate fold
   expect(screen.getByRole('button', { name: 'project.openNativeTerminal' })).toBeTruthy()
 })
 
+it('keeps the project badge out of the sidebar header and renders it for the rail slot', () => {
+  const header = render(<ExplorerHeader />)
+  expect(header.queryByRole('button', { name: 'titlebar.projectAria' })).toBeNull()
+  header.unmount()
+
+  render(<ProjectBadge />)
+  expect(screen.getByRole('button', { name: 'titlebar.projectAria' }).textContent).toBe('RE')
+})
+
 it('keeps refresh and expand/collapse in the explorer More menu', async () => {
   const { container } = render(<ExplorerHeader />)
   const buttons = [...container.querySelectorAll('button[data-tip]')]
@@ -546,4 +557,87 @@ it('registers tree.open for the tree and leaves the chat jump to the agent', () 
   tree.focus()
   expect(runtimeCommandAvailable('tree.open')).toBe(true)
   expect(runtimeCommandAvailable('context.openOrLatest')).toBe(false)
+})
+
+
+function media(reduced: boolean) {
+  vi.stubGlobal('matchMedia', vi.fn(() => ({
+    matches: reduced,
+    addEventListener: vi.fn(),
+    removeEventListener: vi.fn(),
+    addListener: vi.fn(),
+    removeListener: vi.fn(),
+  })))
+}
+
+function installAnimationApi() {
+  const original = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'animate')
+  const cancel = vi.fn()
+  const animate = vi.fn(() => ({ finished: new Promise<void>(() => {}), cancel }))
+  Object.defineProperty(HTMLElement.prototype, 'animate', { configurable: true, value: animate })
+  return {
+    animate,
+    cancel,
+    restore: () => {
+      if (original) Object.defineProperty(HTMLElement.prototype, 'animate', original)
+      else Reflect.deleteProperty(HTMLElement.prototype, 'animate')
+    },
+  }
+}
+
+function directory(open = false) {
+  return {
+    id: '/repo', name: 'Repo', isGitRepo: false, collapsed: false, expanded: open ? { docs: true } : {},
+    tree: {
+      '': { entries: [{ name: 'docs', path: 'docs', isDir: true, isSymlink: false, ignored: false, size: 0, mtime: 0 }], total: 1, hasMore: false, loading: false },
+      ...(open ? { docs: { entries: [{ name: 'child.ts', path: 'docs/child.ts', isDir: false, isSymlink: false, ignored: false, size: 1, mtime: 1 }], total: 1, hasMore: false, loading: false } } : {}),
+    },
+  }
+}
+
+it('animates a user folder expansion and cancels motion when the tree scrolls', async () => {
+  media(false)
+  const api = installAnimationApi()
+  try {
+    let finish!: () => void
+    workspace.toggleDir.mockReturnValueOnce(new Promise<void>((done) => { finish = done }))
+    workspace.roots = [directory(false)]
+    const view = render(<FileTree />)
+    fireEvent.click(screen.getByText('docs'))
+    workspace.roots = [directory(true)]
+    view.rerender(<FileTree />)
+    await act(async () => {
+      finish()
+      await Promise.resolve()
+      await Promise.resolve()
+    })
+    expect(api.animate).toHaveBeenCalled()
+    fireEvent.scroll(view.container.querySelector('.tree-pane')!)
+    expect(api.cancel).toHaveBeenCalled()
+  } finally {
+    api.restore()
+  }
+})
+
+it('toggles immediately without motion in lightweight mode or with reduced motion', () => {
+  media(false)
+  const api = installAnimationApi()
+  try {
+    setMemoryProfile('light')
+    workspace.roots = [directory(false)]
+    const view = render(<FileTree />)
+    fireEvent.click(screen.getByText('docs'))
+    expect(workspace.toggleDir).toHaveBeenCalledWith('/repo', 'docs')
+    expect(api.animate).not.toHaveBeenCalled()
+    view.unmount()
+
+    setMemoryProfile('normal')
+    media(true)
+    workspace.roots = [directory(false)]
+    render(<FileTree />)
+    fireEvent.click(screen.getByText('docs'))
+    expect(api.animate).not.toHaveBeenCalled()
+  } finally {
+    api.restore()
+  }
 })

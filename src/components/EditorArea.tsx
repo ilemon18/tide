@@ -9,6 +9,7 @@ import { Splitter } from './Splitter'
 import { TideMark } from './TideMark'
 import { ActiveBreadcrumbs } from './ActiveBreadcrumbs'
 import { Welcome } from './Welcome'
+import { WindowCaptionRow, WindowDragArea } from './WindowChrome'
 
 type PaneProps = {
   groupId: TabGroupId
@@ -18,11 +19,9 @@ type PaneProps = {
   onCloseSearch: () => void
   /** Show the welcome page when the window has no tabs at all */
   showWelcome: boolean
-  /** The pane whose card reaches the window's right edge reserves room for custom caption buttons. */
-  captionEdge?: boolean
 }
 
-function EditorPane({ groupId, searchOpen, searchFocus, onCloseSearch, showWelcome, captionEdge }: PaneProps) {
+function EditorPane({ groupId, searchOpen, searchFocus, onCloseSearch, showWelcome }: PaneProps) {
   const activeGroupId = useTabs((s) => s.activeGroupId)
   const tabCount = useTabs((s) => s.groups.find((g) => g.id === groupId)?.order.length ?? 0)
   const activeKind = useTabs((s) => {
@@ -39,10 +38,18 @@ function EditorPane({ groupId, searchOpen, searchFocus, onCloseSearch, showWelco
        Hit testing lives in lib/fileDragState.ts: matches on data-group, no event bubbling. */
     <div
       data-group={groupId}
-      data-caption-edge={captionEdge ? '' : undefined}
       className="tide-block relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-bg"
     >
-      <TabBar groupId={groupId} showEmptyBar={!showWelcome} />
+      {showWelcome ? (
+        <WindowCaptionRow
+          owner={groupId}
+          className="tide-editor-tabbar tide-chrome bg-tab-bar"
+        >
+          <WindowDragArea />
+        </WindowCaptionRow>
+      ) : (
+        <TabBar groupId={groupId} showEmptyBar />
+      )}
       {activeGroupId === groupId ? <ActiveBreadcrumbs /> : null}
       <div className="relative min-h-0 flex-1 overflow-hidden">
         <EditorHost groupId={groupId} />
@@ -123,7 +130,6 @@ export function EditorArea({
           searchFocus={searchFocus}
           onCloseSearch={onCloseSearch}
           showWelcome={showWelcome}
-          captionEdge={!splitOrientation || splitOrientation === 'column'}
         />
       </div>
       {splitOrientation ? (
@@ -136,7 +142,6 @@ export function EditorArea({
               searchFocus={searchFocus}
               onCloseSearch={onCloseSearch}
               showWelcome={false}
-              captionEdge={splitOrientation === 'row'}
             />
           </div>
         </>

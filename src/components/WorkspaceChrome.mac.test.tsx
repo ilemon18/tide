@@ -13,7 +13,14 @@ vi.mock('../i18n', () => ({ useT: () => (key: string) => key }))
 vi.mock('./Icon', () => ({ Icon: () => null }))
 vi.mock('./ProjectMenu', () => ({ ProjectMenu: () => null }))
 
-import { WindowCaptionControls, WindowDragStrip, WorkspaceNavigation } from './WorkspaceChrome'
+import {
+  WindowCaptionControls,
+  WindowCaptionRow,
+  WindowChromeProvider,
+  WindowDragArea,
+} from './WindowChrome'
+import { SidebarToggle } from './SidebarChrome'
+import { WorkspaceNavigation } from './WorkspaceChrome'
 import capabilities from '../../src-tauri/capabilities/default.json'
 import tauriConfig from '../../src-tauri/tauri.conf.json'
 
@@ -26,11 +33,11 @@ afterEach(() => {
   delete (window as Window & { __TAURI_INTERNALS__?: unknown }).__TAURI_INTERNALS__
 })
 
-it('uses native macOS controls and a deep drag strip inside the navigation card', () => {
-  const { container } = render(<WindowDragStrip />)
-  const strip = container.firstElementChild
-  expect(strip?.classList.contains('tide-window-drag-strip')).toBe(true)
-  expect(strip?.getAttribute('data-tauri-drag-region')).toBe('deep')
+it('uses native macOS controls and a deep drag area inside the shared caption row', () => {
+  const { container } = render(<WindowDragArea />)
+  const area = container.firstElementChild
+  expect(area?.classList.contains('tide-window-drag-area')).toBe(true)
+  expect(area?.getAttribute('data-tauri-drag-region')).toBe('deep')
 })
 
 it('centers native traffic lights on the primary caption row', () => {
@@ -47,26 +54,50 @@ it('keeps native dragging permitted without pointer-position control', () => {
   expect(capabilities.permissions).not.toContain('core:window:allow-set-position')
 })
 
-it('keeps the macOS toggle outside the hidden navigation card and its drag surface', () => {
+it('moves the macOS toggle into the primary caption row when the navigation card is hidden', () => {
   render(
-    <WorkspaceNavigation
-      sidebarVisible={false}
-      sidebarWidth={220}
-      onToggleSidebar={() => {}}
-      projectHeader={<div data-testid="project-header" />}
-      activityBar={<div data-testid="activity-bar" />}
-      sidebar={<div data-testid="sidebar" />}
-    />,
+    <WindowChromeProvider
+      slots={{
+        leadingOwner: 'primary',
+        trailingOwner: null,
+        leading: <SidebarToggle expanded={false} onToggle={() => {}} />,
+      }}
+    >
+      <WindowCaptionRow owner="primary">
+        <WindowDragArea />
+      </WindowCaptionRow>
+      <WorkspaceNavigation
+        sidebarVisible={false}
+        sidebarWidth={220}
+        projectBadge={<div data-testid="project-badge" />}
+        projectHeader={<div data-testid="project-header" />}
+        activityBar={<div data-testid="activity-bar" />}
+        sidebar={<div data-testid="sidebar" />}
+      />
+    </WindowChromeProvider>,
   )
 
   const nav = document.querySelector('[data-shell-nav]')
-  const strip = nav?.querySelector('[data-window-drag-strip]')
+  const row = document.querySelector('[data-window-caption-row]')
   const toggle = screen.getByRole('button', { name: 'sidebar.expand' })
-  expect(toggle.className).toContain('tide-sidebar-toggle-overlay')
+  expect(toggle.className).not.toContain('tide-sidebar-toggle-overlay')
+  expect(row?.contains(toggle)).toBe(true)
   expect(nav?.contains(toggle)).toBe(false)
-  expect(strip?.contains(toggle)).toBe(false)
   expect(nav?.classList.contains('hidden')).toBe(true)
   expect(nav?.getAttribute('aria-hidden')).toBe('true')
   expect(nav?.getAttribute('data-sidebar-collapsed')).toBe('true')
   expect(nav?.querySelector('.tide-project-bar')).toBeNull()
+})
+
+it('keeps a real macOS caption row on a projectless welcome window without a dead sidebar button', () => {
+  const view = render(
+    <WindowChromeProvider slots={{ leadingOwner: 'primary', trailingOwner: null, leading: null }}>
+      <WindowCaptionRow owner="primary">
+        <WindowDragArea />
+      </WindowCaptionRow>
+    </WindowChromeProvider>,
+  )
+  expect(view.container.querySelector('[data-window-caption-row]')).toBeTruthy()
+  expect(view.container.querySelector('.tide-caption-leading')).toBeTruthy()
+  expect(screen.queryByRole('button')).toBeNull()
 })

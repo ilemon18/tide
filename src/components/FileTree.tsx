@@ -24,6 +24,16 @@ import { basename, isUnder } from '../lib/paths'
 import { revealInFileManagerKey } from '../lib/revealLabel'
 import { t as translate, useLocale, useT } from '../i18n'
 import { copyText } from '../lib/clipboard'
+import {
+  FILE_TREE_MOTION_CLOSE_MS,
+  FILE_TREE_MOTION_EASE,
+  FILE_TREE_MOTION_OPEN_MS,
+  planTreeMotion,
+  registerFileTreeMotionHost,
+  runFileTreeMotion,
+  useFileTreeMotion,
+  type TreeMotionFrame,
+} from '../lib/fileTreeMotion'
 
 export const ROW_H = 24
 const OVERSCAN = 10
@@ -193,6 +203,9 @@ function chainMark(
   return best
 }
 
+type CapturedTreeRow = TreeMotionFrame & { clone: HTMLElement; left: number; width: number }
+type PendingTreeMotion = { before: Map<string, CapturedTreeRow>; opening: boolean; rootKey: string }
+
 type Row =
   | {
       kind: 'node'
@@ -272,6 +285,7 @@ function buildRows(
 
 export function FileTree() {
   const agentKeys = useShortcut('agent.ask')
+  const treeMotion = useFileTreeMotion()
   const renameKeys = useShortcut('tree.rename')
   const deleteKeys = useShortcut('tree.delete')
   const t = useT()
@@ -311,6 +325,13 @@ export function FileTree() {
   const rootKey = useMemo(() => roots.map((root) => root.id).join('|'), [roots])
 
   const containerRef = useRef<HTMLDivElement>(null)
+  const motionOverlayRef = useRef<HTMLDivElement>(null)
+  const motionAnimations = useRef<Animation[]>([])
+  const pendingTreeMotion = useRef<PendingTreeMotion | null>(null)
+  const motionToken = useRef(0)
+  const motionRequest = useRef(0)
+  const alive = useRef(true)
+  const [motionTick, setMotionTick] = useState(0)
   const scrollbarsRef = useRef<HTMLDivElement>(null)
   const scrollbarYRef = useRef<HTMLDivElement>(null)
   const scrollbarXRef = useRef<HTMLDivElement>(null)
@@ -357,6 +378,77 @@ export function FileTree() {
   rowsRef.current = rows
   settledChainsRef.current = settledChains
   chainsRef.current = chains
+
+  const cancelTreeMotion = useCallback(() => {
+    motionToken.current += 1
+    motionRequest.current += 1
+    pendingTreeMotion.current = null
+    for (const animation of motionAnimations.current) {
+      try { animation.cancel() } catch { /* already finished */ }
+    }
+    motionAnimations.current = []
+    motionOverlayRef.current?.replaceChildren()
+  }, [])
+
+  const captureTreeMotion = useCallback(() => {
+    const pane = containerRef.current
+    const overlay = motionOverlayRef.current
+    if (!pane || !overlay) return new Map<string, CapturedTreeRow>()
+    const overlayRect = overlay.getBoundingClientRect()
+    const captured = new Map<string, CapturedTreeRow>()
+    for (const element of pane.querySelectorAll<HTMLElement>('.tree-row[data-tree-row-key]')) {
+      const key = element.dataset.treeRowKey
+      if (!key) continue
+      const rect = element.getBoundingClientRect()
+      const clone = element.cloneNode(true) as HTMLElement
+      clone.querySelectorAll<HTMLElement>('[id]').forEach((node) => node.removeAttribute('id'))
+      clone.setAttribute('aria-hidden', 'true')
+      captured.set(key, {
+        top: rect.top - overlayRect.top,
+        left: rect.left - overlayRect.left,
+        width: rect.width,
+        clone,
+      })
+    }
+    return captured
+  }, [])
+
+  const findTreeChevron = useCallback((root: string, rel: string) => {
+    const pane = containerRef.current
+    if (!pane) return null
+    for (const row of pane.querySelectorAll<HTMLElement>('[data-tree-row-root]')) {
+      if (row.dataset.treeRowRoot === root && row.dataset.treeRowRel === rel) {
+        return row.querySelector<HTMLElement>('.tree-chevron')
+      }
+    }
+    return null
+  }, [])
+
+  const toggleDirAnimated = useCallback((root: string, rel: string) => {
+    if (!treeMotion) {
+      void toggleDir(root, rel)
+      return
+    }
+    cancelTreeMotion()
+    const request = motionRequest.current
+    const before = captureTreeMotion()
+    const node = useWorkspace.getState().roots.find((item) => item.id === root)
+    const opening = !node?.expanded[rel]
+    const chevron = findTreeChevron(root, rel)
+    if (chevron && typeof chevron.animate === 'function') {
+      motionAnimations.current.push(chevron.animate(opening
+        ? [{ transform: 'rotate(0deg)' }, { transform: 'rotate(90deg)' }]
+        : [{ transform: 'rotate(90deg)' }, { transform: 'rotate(0deg)' }],
+      { duration: opening ? FILE_TREE_MOTION_OPEN_MS : FILE_TREE_MOTION_CLOSE_MS, easing: FILE_TREE_MOTION_EASE }))
+    }
+    pendingTreeMotion.current = { before, opening, rootKey }
+    const finish = () => {
+      if (alive.current && motionRequest.current === request) setMotionTick((value) => value + 1)
+    }
+    const result = toggleDir(root, rel)
+    if (result && typeof result.then === 'function') void result.then(finish, finish)
+    else finish()
+  }, [cancelTreeMotion, captureTreeMotion, findTreeChevron, rootKey, toggleDir, treeMotion])
 
   /** Reset the single fade timer; the same timer also expires wheel intent when no scroll event follows. */
   const scheduleScrollbarHide = useCallback((overlay: HTMLDivElement) => {
@@ -589,6 +681,101 @@ export function FileTree() {
     syncScrollTop(el.scrollTop, true)
   }, [rows, rootKey, viewportH, scrollTreeTo, syncScrollTop])
 
+  useLayoutEffect(() => {
+    const pending = pendingTreeMotion.current
+    if (!pending) return
+    pendingTreeMotion.current = null
+    if (pending.rootKey !== rootKey) return
+    const pane = containerRef.current
+    const overlay = motionOverlayRef.current
+    if (!pane || !overlay) return
+    const overlayRect = overlay.getBoundingClientRect()
+    const afterElements = new Map<string, HTMLElement>()
+    const after = new Map<string, TreeMotionFrame>()
+    for (const element of pane.querySelectorAll<HTMLElement>('.tree-row[data-tree-row-key]')) {
+      const key = element.dataset.treeRowKey
+      if (!key) continue
+      afterElements.set(key, element)
+      after.set(key, { top: element.getBoundingClientRect().top - overlayRect.top })
+    }
+    const plan = planTreeMotion(pending.before, after)
+    const duration = pending.opening ? FILE_TREE_MOTION_OPEN_MS : FILE_TREE_MOTION_CLOSE_MS
+    const animations: Animation[] = [...motionAnimations.current]
+    const animate = (element: HTMLElement, keyframes: Keyframe[], options: KeyframeAnimationOptions) => {
+      if (typeof element.animate !== 'function') return
+      animations.push(element.animate(keyframes, options))
+    }
+    for (const { key, deltaY } of plan.moved) {
+      const element = afterElements.get(key)
+      if (!element) continue
+      animate(element, [
+        { transform: `translateY(${deltaY}px)` },
+        { transform: 'translateY(0)' },
+      ], { duration, easing: FILE_TREE_MOTION_EASE })
+    }
+    const enteredStart = pending.opening ? -6 : 6
+    for (const key of plan.entered) {
+      const element = afterElements.get(key)
+      if (!element) continue
+      const opacity = Number.parseFloat(getComputedStyle(element).opacity) || 1
+      animate(element, [
+        { opacity: 0, transform: `translateY(${enteredStart}px)` },
+        { opacity, transform: 'translateY(0)' },
+      ], { duration, easing: FILE_TREE_MOTION_EASE })
+    }
+    for (const key of plan.exited) {
+      const captured = pending.before.get(key)
+      if (!captured || typeof captured.clone.animate !== 'function') continue
+      const clone = captured.clone
+      clone.style.position = 'absolute'
+      clone.style.top = `${captured.top}px`
+      clone.style.left = `${captured.left}px`
+      clone.style.width = `${captured.width}px`
+      clone.style.minWidth = '0'
+      clone.style.margin = '0'
+      clone.style.pointerEvents = 'none'
+      clone.style.transformOrigin = 'center'
+      overlay.append(clone)
+      const opacity = Number.parseFloat(getComputedStyle(clone).opacity) || 1
+      animate(clone, [
+        { opacity, transform: 'translateY(0)' },
+        { opacity: 0, transform: `translateY(${pending.opening ? 6 : -6}px)` },
+      ], { duration, easing: FILE_TREE_MOTION_EASE })
+    }
+    if (animations.length === 0) {
+      overlay.replaceChildren()
+      return
+    }
+    motionAnimations.current = animations
+    const token = ++motionToken.current
+    void Promise.allSettled(animations.map((animation) => animation.finished)).then(() => {
+      if (token !== motionToken.current) return
+      motionAnimations.current = []
+      overlay.replaceChildren()
+    })
+  }, [motionTick])
+
+  useEffect(() => {
+    if (!treeMotion) cancelTreeMotion()
+  }, [cancelTreeMotion, treeMotion])
+
+  useEffect(() => registerFileTreeMotionHost((run, opening) => {
+    if (!treeMotion) {
+      run()
+      return
+    }
+    cancelTreeMotion()
+    const request = motionRequest.current
+    const before = captureTreeMotion()
+    pendingTreeMotion.current = { before, opening, rootKey }
+    run()
+    if (alive.current && motionRequest.current === request) setMotionTick((value) => value + 1)
+  }), [cancelTreeMotion, captureTreeMotion, rootKey, treeMotion])
+
+  useLayoutEffect(() => {
+    if (motionAnimations.current.length > 0 && !pendingTreeMotion.current) cancelTreeMotion()
+  }, [cancelTreeMotion, rows])
+
   // Chain results depend on whether hidden entries count: drop them when the setting flips
   const prevShowHidden = useRef(showHidden)
   useEffect(() => {
@@ -602,6 +789,7 @@ export function FileTree() {
     const el = containerRef.current
     if (!el) return
     const ro = new ResizeObserver(() => {
+      cancelTreeMotion()
       setViewportH(el.clientHeight)
       publishRowFillWidth()
       // A resize changes the track length; repaint geometry but keep the existing fade timer.
@@ -611,19 +799,21 @@ export function FileTree() {
     setViewportH(el.clientHeight)
     publishRowFillWidth()
     return () => ro.disconnect()
-  }, [paintScrollbars, publishRowFillWidth])
+  }, [cancelTreeMotion, paintScrollbars, publishRowFillWidth])
 
-  useEffect(
-    () => () => {
+  useEffect(() => {
+    alive.current = true
+    return () => {
+      alive.current = false
+      cancelTreeMotion()
       if (scrollFrame.current !== null) cancelAnimationFrame(scrollFrame.current)
       if (scrollIdleTimer.current !== null) clearTimeout(scrollIdleTimer.current)
       if (scrollbarHideTimer.current !== null) clearTimeout(scrollbarHideTimer.current)
       if (centerSettleTimer.current !== null) clearTimeout(centerSettleTimer.current)
       if (centerDeadlineTimer.current !== null) clearTimeout(centerDeadlineTimer.current)
       if (centerFrame.current !== null) cancelAnimationFrame(centerFrame.current)
-    },
-    [],
-  )
+    }
+  }, [cancelTreeMotion])
 
   // Coming back from search / Git: put the list where the user left it, before the first paint (a later
   // effect would draw the top of the tree for one frame and then jump). A different project has different
@@ -836,7 +1026,7 @@ export function FileTree() {
       useUi.getState().toast(t('error.fs.symlinkUnsupported'), 'error')
       return
     }
-    if (row.isDir) void toggleDir(row.root, row.rel)
+    if (row.isDir) toggleDirAnimated(row.root, row.rel)
     else void openFile(row.root, row.rel)
   }
 
@@ -936,7 +1126,7 @@ export function FileTree() {
       e.preventDefault()
       if (row.kind === 'node' && row.isDir) {
         const node = roots.find((r) => r.id === row.root)
-        if (node && !node.expanded[row.rel]) void toggleDir(row.root, row.rel)
+        if (node && !node.expanded[row.rel]) toggleDirAnimated(row.root, row.rel)
         else {
           const child = rows[index + 1]
           if (child) setSelected(child.key)
@@ -948,7 +1138,7 @@ export function FileTree() {
       e.preventDefault()
       if (row.kind === 'node') {
         const node = roots.find((r) => r.id === row.root)
-        if (row.isDir && node?.expanded[row.rel]) void toggleDir(row.root, row.rel)
+        if (row.isDir && node?.expanded[row.rel]) toggleDirAnimated(row.root, row.rel)
         else {
           const parent = rows
             .slice(0, index)
@@ -996,12 +1186,17 @@ export function FileTree() {
         ref={containerRef}
         tabIndex={0}
         onKeyDown={onKeyDown}
-        onPointerDown={cancelPendingCenter}
+        onPointerDown={() => {
+          cancelPendingCenter()
+          cancelTreeMotion()
+        }}
         onWheel={() => {
           cancelPendingCenter()
+          cancelTreeMotion()
           markUserScrolling()
         }}
         onScroll={(e) => {
+          cancelTreeMotion()
           const top = e.currentTarget.scrollTop
           // A vertical scroll that we did not request wins over a pending reveal.
           if (pendingCenter.current && Math.abs(top - latestScrollTop.current) > 0.5) cancelPendingCenter()
@@ -1047,6 +1242,9 @@ export function FileTree() {
                   paddingLeft,
                 }}
                 data-selected={selected === row.key}
+                data-tree-row-key={rowAnchorKey(row)}
+                data-tree-row-root={row.kind === 'node' ? row.root : undefined}
+                data-tree-row-rel={row.kind === 'node' ? row.rel : undefined}
                 /* Folder rows accept a dragged file / folder (move): resolved by lib/fileDragState via elementFromPoint */
                 data-drop-dir={row.kind === 'node' && row.isDir ? 'true' : undefined}
                 data-drop-root={row.kind === 'node' && row.isDir ? row.root : undefined}
@@ -1113,15 +1311,15 @@ export function FileTree() {
               >
                 {row.kind === 'node' ? (
                   row.isDir ? (
-                    <span data-tree-chevron="true" className="flex shrink-0 items-center">
+                    <span data-tree-chevron="true" data-open={isOpen} className="flex shrink-0 items-center">
                       <Icon
-                        name={isOpen ? 'chevron-down' : 'chevron-right'}
+                        name="chevron-right"
                         size={13}
-                        className="text-muted"
+                        className="tree-chevron text-muted"
                         onClick={(e) => {
                           e.stopPropagation()
                           setSelected(row.key)
-                          void toggleDir(row.root, row.rel)
+                          toggleDirAnimated(row.root, row.rel)
                         }}
                       />
                     </span>
@@ -1207,6 +1405,12 @@ export function FileTree() {
           </div>
         ) : null}
       </div>
+
+      <div
+        ref={motionOverlayRef}
+        className="pointer-events-none absolute inset-0 z-10 overflow-hidden"
+        aria-hidden="true"
+      />
 
       <div
         ref={scrollbarsRef}
@@ -1326,6 +1530,14 @@ function RenameInput({ initial, onDone }: { initial: string; onDone: (value: str
   )
 }
 
+/** Active project identity for the navigation rail slot, centered on the activity-bar icon axis below. */
+export function ProjectBadge() {
+  const roots = useWorkspace((s) => s.roots)
+  const activeRootId = useWorkspace((s) => s.activeRootId)
+  const root = roots.find((r) => r.id === activeRootId) ?? roots[0] ?? null
+  return root ? <ProjectChrome root={root} /> : null
+}
+
 /** Common actions in the sidebar header */
 export function ExplorerHeader() {
   const t = useT()
@@ -1339,7 +1551,9 @@ export function ExplorerHeader() {
   const [expanding, setExpanding] = useState(false)
   const [projectMenu, setProjectMenu] = useState<{ root: string; x: number; y: number } | null>(null)
   const [headerMenu, setHeaderMenu] = useState<{ x: number; y: number } | null>(null)
+  const headerChevronRef = useRef<HTMLSpanElement>(null)
   const root = roots.find((r) => r.id === activeRootId) ?? roots[0] ?? null
+  const treeMotion = useFileTreeMotion()
 
   // With any subdirectory expanded we treat the tree as expanded and switch the button to "collapse all"
   const expandedCount = root
@@ -1380,31 +1594,35 @@ export function ExplorerHeader() {
           ]}
         />
       ) : null}
-      <div className="flex min-w-0 flex-1 items-center gap-1">
-        {root ? <ProjectChrome root={root} /> : null}
-        {/* Project name: the tree's root row is gone, so this doubles as the whole tree's collapse toggle */}
-        <button
-          type="button"
-          onClick={() => {
-            if (root) toggleRootCollapsed(root.id)
-          }}
-          onDoubleClick={() => { if (root) void openProjectDirectory(root.id) }}
-          onContextMenu={event => { event.preventDefault(); setHeaderMenu(null); if (root) setProjectMenu({ root: root.id, x: event.clientX, y: event.clientY }) }}
-          data-tip={root?.id ?? t('app.project')}
-          data-tip-side="bottom"
-          aria-label={t('explorer.toggleProjectAria')}
-          className="flex min-w-0 items-center gap-1 rounded-[var(--r-control)] px-1.5 py-1 text-left text-sm font-medium text-fg/90 transition-colors duration-fast hover:bg-hover hover:text-fg"
-        >
-          <span data-explorer-project-label className="min-w-0 truncate">{root?.name ?? t('explorer.noProject')}</span>
-          {root ? (
-            <Icon
-              name={root.collapsed ? 'chevron-right' : 'chevron-down'}
-              size={12}
-              className="shrink-0 text-muted"
-            />
-          ) : null}
-        </button>
-      </div>
+      {/* Project name: the tree's root row is gone, so this doubles as the whole tree's collapse toggle */}
+      <button
+        type="button"
+        onClick={() => {
+          if (!root) return
+          const chevron = headerChevronRef.current?.querySelector<SVGElement>('.tree-chevron')
+          if (treeMotion && typeof chevron?.animate === 'function') {
+            const opening = root.collapsed
+            chevron.animate(opening
+              ? [{ transform: 'rotate(0deg)' }, { transform: 'rotate(90deg)' }]
+              : [{ transform: 'rotate(90deg)' }, { transform: 'rotate(0deg)' }],
+            { duration: opening ? FILE_TREE_MOTION_OPEN_MS : FILE_TREE_MOTION_CLOSE_MS, easing: FILE_TREE_MOTION_EASE })
+          }
+          runFileTreeMotion(() => toggleRootCollapsed(root.id), root.collapsed)
+        }}
+        onDoubleClick={() => { if (root) void openProjectDirectory(root.id) }}
+        onContextMenu={event => { event.preventDefault(); setHeaderMenu(null); if (root) setProjectMenu({ root: root.id, x: event.clientX, y: event.clientY }) }}
+        data-tip={root?.id ?? t('app.project')}
+        data-tip-side="bottom"
+        aria-label={t('explorer.toggleProjectAria')}
+        className="flex min-w-0 items-center gap-1 rounded-[var(--r-control)] px-1.5 py-1 text-left text-sm font-medium text-fg/90 transition-colors duration-fast hover:bg-hover hover:text-fg"
+      >
+        <span data-explorer-project-label className="min-w-0 truncate">{root?.name ?? t('explorer.noProject')}</span>
+        {root ? (
+          <span ref={headerChevronRef} data-tree-chevron="true" data-open={!root.collapsed} className="flex shrink-0 items-center">
+            <Icon name="chevron-right" size={12} className="tree-chevron shrink-0 text-muted" />
+          </span>
+        ) : null}
+      </button>
 
       <div className="ml-auto flex shrink-0 items-center gap-0.5">
         <HeaderButton icon="plus" tip={t('explorer.newFileTip')} onClick={() => void newEntry(root?.id ?? null, '', 'file')} disabled={!root} />

@@ -1,52 +1,15 @@
-import { forwardRef, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { getCurrentWindow } from '@tauri-apps/api/window'
+import { useMemo, useState, type ReactNode } from 'react'
 import { openProjectDirectory, revealInExplorer } from '../lib/actions'
-import { registerCommandHandlers } from '../lib/commandRuntime'
-import { useShortcutTip } from '../lib/useShortcut'
-import { isMac } from '../lib/paths'
-import { hasTauriWindow } from '../lib/windowDrag'
 import { useT } from '../i18n'
-import { Icon } from './Icon'
 import { ProjectMenu } from './ProjectMenu'
-
-export const WORKSPACE_SIDEBAR_ID = 'workspace-sidebar'
-
-/** Show or hide the workspace navigation card while keeping a persistent caption-row toggle. */
-export const SidebarToggle = forwardRef<HTMLButtonElement, {
-  expanded: boolean
-  controlsId?: string
-  onToggle: () => void
-  className?: string
-}>(function SidebarToggle(
-  { expanded, controlsId = WORKSPACE_SIDEBAR_ID, onToggle, className },
-  ref,
-) {
-  const t = useT()
-  const key = expanded ? 'sidebar.collapse' : 'sidebar.expand'
-  const label = t(key)
-  const tip = useShortcutTip('view.sidebar', key)
-  return (
-    <button
-      ref={ref}
-      type="button"
-      data-tip={tip}
-      data-tip-side="bottom"
-      aria-label={label}
-      aria-expanded={expanded}
-      aria-controls={controlsId}
-      onClick={onToggle}
-      className={`app-region-no-drag tide-sidebar-toggle flex h-6 w-6 shrink-0 items-center justify-center rounded-[var(--r-control)] text-muted transition-colors duration-fast hover:text-fg ${className ?? ''}`}
-    >
-      <Icon name="sidebar-left" size={16} />
-    </button>
-  )
-})
+import { WORKSPACE_SIDEBAR_ID } from './SidebarChrome'
+import { WindowCaptionRow, WindowDragArea } from './WindowChrome'
 
 /** Navigation chrome, activity rail, sidebar slot and its resize boundary in one layout contract. */
 export function WorkspaceNavigation({
   sidebarVisible,
   sidebarWidth,
-  onToggleSidebar,
+  projectBadge,
   projectHeader,
   activityBar,
   sidebar,
@@ -54,35 +17,16 @@ export function WorkspaceNavigation({
 }: {
   sidebarVisible: boolean
   sidebarWidth: number
-  onToggleSidebar: () => void
+  /** Project identity centered over the activity rail. */
+  projectBadge: ReactNode
+  /** Project label and header actions in the sidebar column, across the rail hairline. */
   projectHeader: ReactNode
   activityBar: ReactNode
   sidebar: ReactNode
   splitter?: ReactNode
 }) {
-  const toggleRef = useRef<HTMLButtonElement>(null)
-  const toggle = () => {
-    // Native WebKit does not focus buttons on pointer clicks. Move focus before hiding a focused sidebar.
-    if (sidebarVisible) toggleRef.current?.focus({ preventScroll: true })
-    onToggleSidebar()
-  }
-  useEffect(() => registerCommandHandlers({
-    'view.sidebar': { run: () => {
-      if (sidebarVisible && document.getElementById(WORKSPACE_SIDEBAR_ID)?.contains(document.activeElement)) {
-        toggleRef.current?.focus({ preventScroll: true })
-      }
-      onToggleSidebar()
-    } },
-  }), [sidebarVisible, onToggleSidebar])
-
   return (
     <>
-      <SidebarToggle
-        ref={toggleRef}
-        expanded={sidebarVisible}
-        onToggle={toggle}
-        className="tide-sidebar-toggle-overlay"
-      />
       <div
         data-shell-nav
         data-sidebar-collapsed={sidebarVisible ? 'false' : 'true'}
@@ -92,10 +36,23 @@ export function WorkspaceNavigation({
         }`}
       >
         <div className="tide-nav-heading relative shrink-0">
-          <WindowDragStrip />
+          <WindowCaptionRow
+            owner="nav"
+            className="tide-nav-caption tide-chrome bg-navigation"
+          >
+            <WindowDragArea />
+          </WindowCaptionRow>
           {sidebarVisible ? (
-            <div className="tide-project-bar flex h-[36px] shrink-0 items-center gap-1 px-2.5">
-              {projectHeader}
+            <div className="tide-project-bar flex h-[36px] shrink-0 items-stretch">
+              {/* Matches the activity rail's width and hairline below, centering the badge on its icons while
+                  the divider runs continuously up through the project row. */}
+              <div className="tide-project-rail flex w-[var(--shell-rail-width)] shrink-0 items-center justify-center border-r border-line-soft bg-activity-bar">
+                {projectBadge}
+              </div>
+              {/* 16px cell padding + the label's 6px inset lands on the tree's 22px first-level indent. */}
+              <div className="tide-project-header flex min-w-0 flex-1 items-center pl-4 pr-2.5">
+                {projectHeader}
+              </div>
             </div>
           ) : null}
         </div>
@@ -121,120 +78,7 @@ export function WorkspaceNavigation({
   )
 }
 
-/** Windows/Linux draw their own caption buttons because the native title bar is disabled. */
-export function usesCustomWindowControls(): boolean {
-  return !isMac() && hasTauriWindow()
-}
-
-/** A small non-interactive band at the top of a card, so window dragging stays inside the block layout. */
-export function WindowDragStrip({ className }: { className?: string }) {
-  const mac = isMac()
-  return (
-    <div
-      aria-hidden="true"
-      data-window-drag-strip
-      data-tauri-drag-region={mac ? 'deep' : ''}
-      className={`tide-window-drag-strip ${className ?? ''}`}
-    />
-  )
-}
-
-/** Windows/Linux caption buttons, overlaid inside whichever top card currently reaches the right edge. */
-export function WindowCaptionControls() {
-  const t = useT()
-  const [maximized, setMaximized] = useState(false)
-
-  useEffect(() => {
-    if (!usesCustomWindowControls()) return
-    let disposed = false
-    let unlisten: (() => void) | undefined
-    let syncTimer: ReturnType<typeof setTimeout> | null = null
-    try {
-      const win = getCurrentWindow()
-      const sync = () => {
-        void win
-          .isMaximized()
-          .then((value) => {
-            if (!disposed) setMaximized(value)
-          })
-          .catch(() => {})
-      }
-      const scheduleSync = () => {
-        if (syncTimer !== null) return
-        syncTimer = setTimeout(() => {
-          syncTimer = null
-          sync()
-        }, 120)
-      }
-      sync()
-      void win
-        .onResized(scheduleSync)
-        .then((stop) => {
-          if (disposed) stop()
-          else unlisten = stop
-        })
-        .catch(() => {})
-    } catch {
-      /* Plain browser preview: there is no native window to control */
-    }
-    return () => {
-      disposed = true
-      if (syncTimer !== null) clearTimeout(syncTimer)
-      unlisten?.()
-    }
-  }, [])
-
-  if (!usesCustomWindowControls()) return null
-
-  const control = (action: 'minimize' | 'toggle-maximize' | 'close') => {
-    try {
-      const win = getCurrentWindow()
-      const request =
-        action === 'minimize'
-          ? win.minimize()
-          : action === 'toggle-maximize'
-            ? win.toggleMaximize()
-            : win.close()
-      void request.catch(() => {})
-    } catch {
-      /* Plain browser preview */
-    }
-  }
-
-  return (
-    <div className="tide-caption-controls app-region-no-drag flex shrink-0 items-stretch">
-      <button
-        type="button"
-        data-tip={t('titlebar.minimizeTip')}
-        aria-label={t('titlebar.minimizeTip')}
-        onClick={() => control('minimize')}
-        className="flex w-[44px] items-center justify-center text-muted transition-colors duration-fast hover:bg-hover hover:text-fg"
-      >
-        <Icon name="window-minimize" size={12} strokeWidth={1.2} />
-      </button>
-      <button
-        type="button"
-        data-tip={maximized ? t('titlebar.restoreTip') : t('titlebar.maximizeTip')}
-        aria-label={maximized ? t('titlebar.restoreTip') : t('titlebar.maximizeTip')}
-        onClick={() => control('toggle-maximize')}
-        className="flex w-[44px] items-center justify-center text-muted transition-colors duration-fast hover:bg-hover hover:text-fg"
-      >
-        <Icon name={maximized ? 'window-restore' : 'window-maximize'} size={12} strokeWidth={1.2} />
-      </button>
-      <button
-        type="button"
-        data-tip={t('titlebar.closeTip')}
-        aria-label={t('titlebar.closeTip')}
-        onClick={() => control('close')}
-        className="flex w-[44px] items-center justify-center text-muted transition-colors duration-fast hover:bg-danger/15 hover:text-danger"
-      >
-        <Icon name="close" size={13} strokeWidth={1.2} />
-      </button>
-    </div>
-  )
-}
-
-/** Project identity and its menu, sized for the navigation header or collapsed rail. */
+/** Project identity and its menu, sized for the navigation rail slot above the activity icons. */
 export function ProjectChrome({
   root,
   className,

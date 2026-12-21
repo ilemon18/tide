@@ -7,7 +7,7 @@ import { useUi } from './ui'
 import { useFileIndex } from './fileIndex'
 import { useFolderChain } from './folderChain'
 import { useSettings } from './settings'
-import { feature } from '../lib/memoryBudget'
+import { budget, feature } from '../lib/memoryBudget'
 import { t } from '../i18n'
 
 /** Whether this window is the main one: only main restores / saves the session, so windows don't overwrite each other */
@@ -26,18 +26,8 @@ export const IS_PRIMARY_WINDOW = detectPrimaryWindow()
 const PAGE_SIZE = 200
 /** Reveal may skip many pages at once: use the backend's maximum page size to cut round-trips. */
 const REVEAL_PAGE_SIZE = 500
-/**
- * How many open folders are remembered per root. Each one costs a directory read on the next start, and
- * expanded folders keep their entries cached (pruneTree never drops them), so this stays modest.
- */
-const MAX_SAVED_EXPANDED = 40
-/** Dir cache cap (per root): beyond it, collapse-uncached dirs are evicted to bound memory */
-const MAX_CACHED_DIRS = 30
-/** Guard for "expand all": max dirs / depth per run, so a big repo is not read whole */
-const MAX_EXPAND_DIRS = 80
+/** Guard for "expand all": beyond this depth a large repository is not read whole. Counts are budgeted. */
 const MAX_EXPAND_DEPTH = 8
-/** New rows wait for their folder chains; this covers a tall viewport without probing a whole 200-row page. */
-const CHAIN_PRIME_DIRS = 64
 /** Heavy dirs not expanded automatically even without a .gitignore */
 const HEAVY_DIRS = new Set([
   '.git',
@@ -150,7 +140,7 @@ type WorkspaceStore = {
   /** Drag a file / folder into another folder; returns the new rel, or null when nothing moved */
   moveEntry: (root: string, from: string, toDir: string) => Promise<string | null>
   deleteEntry: (root: string, rel: string, mode: DeleteMode) => Promise<boolean>
-  pruneCaches: () => void
+  pruneCaches: (options?: { collapse?: boolean; keepRoot?: string; keepRel?: string }) => void
 }
 
 /** Concurrency-limited batch run: opening many dirs must not flood IPC at once */
@@ -178,7 +168,7 @@ async function mapLimit<T>(
 async function primeFolderChains(
   root: string,
   states: DirState[],
-  budget = CHAIN_PRIME_DIRS,
+  limit = budget.treeChainPrime(),
   hidden?: boolean,
 ) {
   const settings = useSettings.getState()
@@ -189,12 +179,12 @@ async function primeFolderChains(
   const rels: string[] = []
   for (const state of states) {
     for (const entry of state.entries) {
-      if (rels.length >= budget) break
+      if (rels.length >= limit) break
       if (!entry.isDir || entry.isSymlink) continue
       if (!showHidden && entry.name.startsWith('.')) continue
       rels.push(entry.path)
     }
-    if (rels.length >= budget) break
+    if (rels.length >= limit) break
   }
   if (rels.length > 0) await useFolderChain.getState().prime(root, rels, showHidden)
 }
@@ -210,7 +200,7 @@ function splitRecent(list: RecentWorkspace[], path: string, name: string): Recen
  */
 function pruneTree(node: RootNode): RootNode {
   const keys = Object.keys(node.tree)
-  if (keys.length <= MAX_CACHED_DIRS) return node
+  if (keys.length <= budget.treeCachedDirs()) return node
   const next: Record<string, DirState> = {}
   for (const rel of keys) {
     if (rel === '' || node.expanded[rel]) next[rel] = node.tree[rel]
@@ -427,7 +417,7 @@ export const useWorkspace = create<WorkspaceStore>((set, get) => {
     for (const root of roots) {
       expanded[root.id] = Object.keys(root.expanded)
         .filter((rel) => rel !== '')
-        .slice(0, MAX_SAVED_EXPANDED)
+        .slice(0, budget.treeSavedExpanded())
     }
     api
       .saveSession({
@@ -833,7 +823,7 @@ export const useWorkspace = create<WorkspaceStore>((set, get) => {
       const expanded: Record<string, boolean> = { ...node.expanded, '': true }
       const tree: Record<string, DirState> = { ...node.tree }
       const freshStates: DirState[] = []
-      let budget = MAX_EXPAND_DIRS
+      let expandBudget = budget.treeExpandAllDirs()
 
       const load = async (rel: string): Promise<DirState | null> => {
         const cached = tree[rel]
@@ -859,7 +849,7 @@ export const useWorkspace = create<WorkspaceStore>((set, get) => {
 
       // Expand level by level: read each level in parallel instead of waiting serially on a big tree
       let frontier: { rel: string; depth: number }[] = [{ rel: '', depth: 0 }]
-      while (frontier.length > 0 && budget > 0) {
+      while (frontier.length > 0 && expandBudget > 0) {
         const latest = get().roots.find(r => r.id === rootId)
         if (!latest || latest.lifetime !== node.lifetime || latest.expanded !== node.expanded || latest.tree !== node.tree) return
         const next: { rel: string; depth: number }[] = []
@@ -873,15 +863,15 @@ export const useWorkspace = create<WorkspaceStore>((set, get) => {
             if (!entry.isDir || HEAVY_DIRS.has(entry.name)) continue
             if (!showHidden && entry.name.startsWith('.')) continue
             if (entry.ignored) continue
-            if (budget <= 0) break
-            budget -= 1
+            if (expandBudget <= 0) break
+            expandBudget -= 1
             next.push({ rel: entry.path, depth: depth + 1 })
           }
         })
         frontier = next
       }
 
-      await primeFolderChains(rootId, freshStates, CHAIN_PRIME_DIRS, showHidden)
+      await primeFolderChains(rootId, freshStates, budget.treeChainPrime(), showHidden)
 
       patchRoot(rootId, (n) => {
         if (n.lifetime !== node.lifetime || n.expanded !== node.expanded || n.tree !== node.tree) return n
@@ -1037,8 +1027,34 @@ export const useWorkspace = create<WorkspaceStore>((set, get) => {
       return true
     },
 
-    pruneCaches: () => {
-      set({ roots: get().roots.map(pruneTree) })
+    pruneCaches: (options = {}) => {
+      const collapse = options.collapse === true
+      set({
+        roots: get().roots.map((original) => {
+          let node = pruneTree(original)
+          if (!collapse) return node
+          const expandedKeys = Object.keys(node.expanded).filter((rel) => rel && node.expanded[rel])
+          const keep = new Set<string>([''])
+          if (node.id === options.keepRoot && options.keepRel) {
+            for (const rel of parentChain(options.keepRel)) keep.add(rel)
+          }
+          const limit = Math.max(keep.size, budget.treeExpandedCached())
+          for (const rel of expandedKeys.sort((a, b) => a.split('/').length - b.split('/').length || a.localeCompare(b))) {
+            if (keep.size >= limit) break
+            keep.add(rel)
+          }
+          const expanded: Record<string, boolean> = {}
+          for (const [rel, open] of Object.entries(node.expanded)) {
+            if (!open || rel === '' || keep.has(rel)) expanded[rel] = open
+          }
+          const tree: Record<string, DirState> = {}
+          for (const [rel, state] of Object.entries(node.tree)) if (expanded[rel]) tree[rel] = state
+          if (Object.keys(expanded).length === Object.keys(node.expanded).length &&
+              Object.keys(tree).length === Object.keys(node.tree).length) return node
+          node = { ...node, expanded, tree }
+          return node
+        }),
+      })
     },
   }
 })

@@ -16,7 +16,9 @@ import { useAgent } from '../store/agent'
 import { formatBinding } from '../lib/shortcuts'
 import { isMac } from '../lib/paths'
 import { useShortcut } from '../lib/useShortcut'
+import { startWindowDragFromBlank } from '../lib/windowDrag'
 import type { Tool } from './TerminalTools'
+import { WindowCaptionRow } from './WindowChrome'
 
 const TerminalTools = lazy(() => import('./TerminalTools'))
 const TAB_GAP = 2
@@ -257,8 +259,11 @@ export default function TerminalPanel({ height }: { height: number }) {
       className="flex min-h-0 flex-col overflow-hidden bg-bg"
       style={{ height }}
     >
-      <div
-        className="tide-terminal-header flex h-[36px] shrink-0 items-center gap-1 bg-panel px-2"
+      <WindowCaptionRow
+        owner="terminal"
+        className="tide-terminal-header tide-chrome bg-panel"
+        contentClassName="gap-1 pl-2 pr-1"
+        onMouseDown={startWindowDragFromBlank}
         onClick={(event) => {
           if (
             event.detail !== 2 ||
@@ -457,7 +462,7 @@ export default function TerminalPanel({ height }: { height: number }) {
         >
           <Icon name="trash" size={14} />
         </button>
-      </div>
+      </WindowCaptionRow>
 
       <div
         className="relative min-h-0 flex-1"

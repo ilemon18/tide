@@ -481,7 +481,7 @@ export const ja: Messages = {
   'settings.favoriteFiles.visible': 'ステータスバーに表示',
   'settings.favoriteFiles.visibleHint': 'ショートカットとファイル一覧は引き続き使用できます。',
   'settings.memory.lightweight': '軽量モード',
-  'settings.memory.lightweightHint': 'バックグラウンド機能を停止してメモリを解放。開いているファイルは戻ると再読み込みされる場合があります。',
+  'settings.memory.lightweightHint': 'キャッシュとバックグラウンド処理を減らし、ファイルツリーの動き、インライン Git blame、インポートリンク、スマート補完を無効にします。実行中のタスクと未保存の変更は保持されます。',
   'settings.memory.lightweightOn':
     '軽量モードが有効です。常駐する文書が減り、一部のバックグラウンド機能が停止しています。',
 
@@ -763,6 +763,7 @@ export const ja: Messages = {
   'tabs.pinnedTip': '固定中 · 右クリックで解除',
   'tabs.closeTip': '閉じる',
   'tabs.splitTip': '右に分割',
+  'tabs.moreActions': 'タブのその他の操作',
   'tabs.editSource': 'ソースを編集',
   'tabs.viewSvg': 'SVG 画像を表示',
   'tabs.showMarkdownPreview': 'Markdown プレビューを表示',

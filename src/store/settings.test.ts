@@ -9,6 +9,7 @@ import {
 } from './settings'
 import { applyCodeFontStyle, applyUiFontStyle, watchSystemTheme } from '../theme/apply'
 import { setEditorLook } from '../editor/stateCache'
+import { currentMemoryProfile, setMemoryProfile, subscribeMemoryProfile } from '../lib/memoryBudget'
 
 vi.mock('../lib/ipc', () => ({
   api: { loadSettings: vi.fn(), saveSettings: vi.fn(), configRecovery: vi.fn().mockResolvedValue(undefined) },
@@ -29,12 +30,14 @@ beforeEach(async () => {
   // Each case starts beyond the settings broadcast echo window.
   vi.setSystemTime(testTime += 10_000)
   vi.clearAllMocks()
+  setMemoryProfile('normal')
   useSettings.setState({ ...DEFAULT_SETTINGS, loaded: false })
   vi.mocked(api.loadSettings).mockResolvedValue({ ...DEFAULT_SETTINGS })
   vi.mocked(api.saveSettings).mockResolvedValue(undefined)
   await useSettings.getState().load()
 })
 afterEach(async () => {
+  setMemoryProfile('normal')
   await vi.runAllTimersAsync()
   vi.useRealTimers()
 })
@@ -852,4 +855,15 @@ it('retires custom commit message templates from loaded, saved and exported sett
   useSettings.getState().patch({ tabSize: 4 })
   await vi.advanceTimersByTimeAsync(400)
   expect(vi.mocked(api.saveSettings).mock.calls.at(-1)?.[0]).not.toHaveProperty('commitMessageTemplates')
+})
+
+
+it('commits the memory profile before notifying settings subscribers', () => {
+  const order: string[] = []
+  const stopProfile = subscribeMemoryProfile(() => order.push(`profile:${currentMemoryProfile()}`))
+  const stopSettings = useSettings.subscribe(() => order.push(`setting:${useSettings.getState().lightweightMode}`))
+  useSettings.getState().patch({ lightweightMode: true })
+  stopSettings()
+  stopProfile()
+  expect(order.slice(0, 2)).toEqual(['profile:light', 'setting:true'])
 })

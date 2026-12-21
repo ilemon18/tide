@@ -3,9 +3,11 @@ import { listen } from '@tauri-apps/api/event'
 import { useGit } from '../store/git'
 import { useWorkspace } from '../store/workspace'
 import { budget } from '../lib/memoryBudget'
+import { useMemoryProfile } from '../lib/useMemoryProfile'
 
 /** One lazy serial remote sweep per visible window; no timer when disabled. */
 export function GitBackground() {
+  const memoryProfile = useMemoryProfile()
   const roots = useWorkspace((s) => s.roots)
   const projectPreferences = useGit((s) => s.projectPreferences)
   const fallback = useGit((s) => s.preferences.backgroundFetch)
@@ -88,7 +90,7 @@ export function GitBackground() {
       disposed = true
       clearTimeout(timer)
     }
-  }, [enabled])
+  }, [enabled, memoryProfile])
   useEffect(() => {
     if (!pollEnabled) return
     let disposed = false,
@@ -115,6 +117,6 @@ export function GitBackground() {
       disposed = true
       clearTimeout(timer)
     }
-  }, [pollEnabled])
+  }, [pollEnabled, memoryProfile])
   return null
 }

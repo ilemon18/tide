@@ -14,6 +14,8 @@ scope:
   - src/main.tsx
   - src/lib/contextMenu*.ts
   - src/components/WorkspaceChrome*.tsx
+  - src/components/WindowChrome*.tsx
+  - src/components/SidebarChrome*.tsx
   - src/lib/windowDrag*.ts
   - src/components/ActiveBreadcrumbs*.tsx
   - src/components/Splitter*.tsx
@@ -21,7 +23,9 @@ scope:
   - src/lib/breadcrumbLayout*.ts
   - src-tauri/src/window_cursor.rs
   - src-tauri/Cargo.toml
-  - src/lib/memoryBudget.ts
+  - src/lib/memoryBudget*.ts
+  - src/lib/memory.test.ts
+  - src/lib/useMemoryProfile.ts
   - src/lib/memoryDisplay*.ts
   - src/lib/displayScale.ts
   - src/lib/commandRegistry.ts
@@ -67,15 +71,15 @@ themes: [themes.md](./themes.md); updates: [updates.md](./updates.md).
 
 ## Windows and startup
 
-- Every Windows window passes one identical `additionalBrowserArgs` string to disable WebView2 render pause and
-  timer throttling; the shared data directory rejects mismatches. Dev/debug bundles use
-  `tauri.dev.conf.json`; releases use `tauri.conf.json`.
+- Every Windows window uses identical `additionalBrowserArgs` to disable WebView2 pause/throttling; the
+  shared data directory rejects mismatches. Dev uses `tauri.dev.conf.json`, releases `tauri.conf.json`.
 - Welcome lists Open file then folder. Recents exclude open roots and respect `RECENT_PROJECT_LIMIT`.
   `openWorkspace` handles dirty consent and window focus. Favorite files share a locked session list.
   `favoriteFilesVisible` hides only the status entry. Removal leaves disk intact.
-- Only projectless, tab-free Welcome omits navigation. Collapsing via `sidebarVisible` hides the nav card,
-  activity rail, splitter and gutter while keeping sidebar width and view. The fixed caption-row toggle
-  reopens it; activities and explorer/search/reveal also reopen it. Explorer/Search always show. Hidden
+- Only projectless, tab-free Welcome omits navigation and its toggle. Collapsing via `sidebarVisible` hides
+  the nav card, activity rail, splitter and gutter while keeping sidebar width and view. The caption-row
+  toggle moves to the primary row and reopens it; activities and explorer/search/reveal also reopen it.
+  Explorer/Search always show. Hidden
   views retain commands. Disabling the current view selects Explorer. Welcome opens or activates a tab
   without taking the view highlight.
 - Show up to three independently dismissible toasts. Wrap long paths within the shell.
@@ -85,43 +89,40 @@ themes: [themes.md](./themes.md); updates: [updates.md](./updates.md).
 - Mod+Shift+A opens Agent from any surface; Mod+A stays native. History keeps the workspace mounted but inert.
 - One window per project; `IS_PRIMARY_WINDOW` persists editor/chat state. Restore the last focused layout; blank
   windows never overwrite it. Focus refreshes Git; after a background gap it reconciles tabs and tree.
-- OS file launches use one exact path. A second launch queues it for the focused window; macOS Finder URLs use
-  the same queue. The queue deduplicates, caps at 32 paths and clears on close. macOS declares `public.folder` in
-  `CFBundleDocumentTypes`, so a folder dropped on the Dock icon (or Open With) also arrives through
-  `RunEvent::Opened`. With nothing open yet it is queued to the starting window and opened there as the sole
-  window, skipping the saved-project restore; once a project is open it opens or focuses that project's window.
+- OS launches use one exact path; a second launch queues it for the focused window, including Finder folders via
+  `public.folder` and `RunEvent::Opened`. Queue deduplicates, caps at 32, clears on close, and opens the
+  sole path when empty, skipping saved restore; once a project is open it opens or focuses that project window.
 - Status-bar branch/Pull/Fetch/Git Graph follow the active repository and stay available with Source Control
   hidden. Checkout keeps switching state until status refreshes.
 - Clicking activity-bar Source Control opens its panel and activates Git Graph for a Git repository; its
   keyboard shortcut opens the panel only. Ordinary directories keep the initialization hint, and leaving Graph
   restores the previous editor layout.
-- The navigation-card project badge menu groups window controls, a nested Git menu, project actions, Settings
-  and About; complete quit confirms, closes windows through the normal flush path, then lets `RunEvent::Exit` reap
-  live previews, watchers, Git reads, PTYs, Git Actions and Agent processes. The Git menu includes Sync Tags, Apply
-  previous stash, Undo last commit and Reset All. Double-clicking memory usage opens
-  Settings > About.
+- The project badge menu groups window controls, nested Git actions, project actions, Settings and About;
+  complete quit confirms, flushes windows, then lets `RunEvent::Exit` reap live previews, watchers, Git reads,
+  PTYs, Git Actions and Agent processes. Git includes Sync Tags, Apply previous stash, Undo last commit and
+  Reset All. Memory double-click opens About.
 - The focused card shows path and caret symbols below tabs only for file paths. Keep filename and inner
   symbols, fold middle crumbs into one `…` revealing the first hidden folder via `revealInExplorer`.
 - Rounded cards separate navigation (rail and sidebar with soft divider), editor panes, terminal and
   history. Use gaps and transparent splitters until hover/drag. The straight full-width status strip has
   a top hairline. Welcome keys sit below labels. Omit language on non-text tabs and the favorites title.
-- The expanded navigation card holds project identity above the rail; the rail holds new chat/window.
-  The borderless sidebar toggle stays in the caption row in both states, sharing the 40px primary tabbar
-  centerline with native macOS traffic lights and back/forward controls (or the Windows/Linux top-left row).
-  Hiding a focused sidebar focuses it; the collapsed primary tabbar or maximized terminal reserves matching
-  left clearance so tabs stay clear. AppKit owns the frame. Window commands require `core:window:allow-*`.
-  Windows/Linux keep the compact project row and reserve tab space for one custom caption group in the
-  top-right card. No full-width title bar.
-- Drag from blank Welcome, tab row, breadcrumb header or navigation drag strip. Preserve tab, button
-  and breadcrumb gestures.
+- The project badge aligns over rail icons along their hairline; label and header actions sit
+  in the sidebar column, label at the tree's first-level inset. The rail holds new chat/window. Top-edge
+  Welcome, navigation, editor, maximized terminal and history share 40px caption rows. macOS traffic lights
+  own the leading slot; the sidebar toggle follows when navigation can move, and focus follows collapse.
+  Windows/Linux caption buttons own the trailing slot of the actual top-right row (right row split, maximized
+  terminal/history) after tab actions, in flow, not overlays or padding. AppKit owns the frame; commands
+  require `core:window:allow-*`. No full-width title bar.
+- Tab strips are the only flexible caption content; narrow panes fold secondary tab actions into one overflow
+  while window controls stay fixed. Drag from blank Welcome/caption rows/tab/breadcrumb headers; preserve
+  tab, button and breadcrumb gestures.
 - Unsaved drafts use Save/Don't Save/Cancel; a failed save never closes the tab. macOS hides on close after
   flushing settings/session; `app:hidden` releases memory and Destroyed reaps PTYs, Git Actions and grants. The agent browser
   skips project flush and PTY/grant reaping ([browser.md](./browser.md)).
-- Modal dialogs share `DialogControls.tsx` for an opaque theme `bg-popup` surface, title, close/action buttons
-  and footer spacing. Dialogs with a custom fill start from `dialogFrame` and add exactly one background token.
-  Primary actions use accent, destructive primary actions use filled danger, and destructive secondary actions
-  use a danger outline; dialogs must not define one-off footer or button styles. Confirmation message bodies
-  cap long content to a scrollable viewport region while keeping the action row visible.
+- Dialogs share `DialogControls.tsx`: opaque theme `bg-popup`, title, close/action buttons and footer spacing.
+  Custom fills start at `dialogFrame` plus one background token. Primary uses accent, destructive primary
+  filled danger, destructive secondary a danger outline; no one-off footer or button styles. Confirmation
+  bodies scroll while actions remain visible.
 
 ## Keyboard shortcuts
 
@@ -137,9 +138,15 @@ themes: [themes.md](./themes.md); updates: [updates.md](./updates.md).
 
 ## Memory budget
 
-- Query `memoryBudget` at use time; never copy ceilings. Evict inactive states, keep active/dirty, and release
-  editor/search/quick-open/Git graph caches on `app:hidden`. Lightweight disables smart completion; reclaim
-  clears its cache.
+- `memoryBudget.ts` is the single profile clock and owns all ceilings, including tree directories/chains,
+  terminal backlog, Agent working windows/prefetch and the existing editor/Git/search limits. Query it at use
+  time; never copy ceilings. React reads the profile through `useMemoryProfile`, and settings commit changes
+  to that clock before notifying surface subscribers.
+- Reclamation has distinct levels: `profile` only trims safe caches while visible; `idle` drops rebuildable
+  caches after blur; `hidden` may release documents, search results, index/tree caches and idle Agent data.
+  Active, dirty, running, queued and drafted work stays resident. Agent prefixes persist before eviction, and
+  inactive persisted chats reload when selected. Lightweight disables smart completion, import links, inline
+  blame, eager Quick Open and decorative file-tree motion; functional loading feedback stays on.
 - StatusBar samples process memory on foreground entry and periodically while visible/focused, removing the
   timer in the background. The platform reader and rounding belong to `memoryDisplay.ts`; unavailable samples
   hide the indicator. The heartbeat is transform-only and respects reduced motion.

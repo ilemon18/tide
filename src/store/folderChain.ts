@@ -1,6 +1,7 @@
 import { create } from 'zustand'
 import { api } from '../lib/ipc'
 import { isUnder } from '../lib/paths'
+import { budget } from '../lib/memoryBudget'
 
 /**
  * Folder compaction cache (see settings.compactFolders).
@@ -43,6 +44,8 @@ const settle = (key: string) => {
  * shape; comparing ids drops that late answer instead of writing it over the fresh one.
  */
 const latest = new Map<string, number>()
+/** Settled cache entries in least-recently-used order; in-flight values are never trimmed. */
+const recent = new Map<string, true>()
 let nextId = 1
 let queue: QueueItem[] = []
 let active = 0
@@ -65,10 +68,39 @@ type FolderChainStore = {
   invalidate: (root: string, rel?: string) => void
   /** Remove entries on confirmed deletion / workspace release. */
   forget: (root: string, rel?: string) => void
+  /** Drop oldest settled entries after a smaller memory profile is selected. */
+  trim: () => void
   reset: () => void
 }
 
 export const useFolderChain = create<FolderChainStore>((set, get) => {
+  const remember = (key: string) => {
+    recent.delete(key)
+    recent.set(key, true)
+  }
+
+  const trim = () => {
+    const limit = Math.max(1, budget.folderChains())
+    if (recent.size <= limit) return
+    const current = get().chains
+    let chains = current
+    for (const key of [...recent.keys()]) {
+      if (recent.size <= limit) break
+      // A stale value may stay visible while its replacement is in flight. Never evict that one.
+      if (inFlight.has(key)) {
+        remember(key)
+        continue
+      }
+      recent.delete(key)
+      if (key in chains) {
+        if (chains === current) chains = { ...current }
+        delete chains[key]
+        stale.delete(key)
+      }
+    }
+    if (chains !== current) set({ chains })
+  }
+
   const pump = () => {
     while (active < CONCURRENCY && queue.length > 0) {
       const task = queue.shift()
@@ -96,10 +128,12 @@ export const useFolderChain = create<FolderChainStore>((set, get) => {
             return
           }
           stale.delete(key)
+          remember(key)
           // Cache even an unchanged folder: it is what makes the row repaint settle instead of re-probing
           if (get().chains[key] !== deepest) {
             set({ chains: { ...get().chains, [key]: deepest } })
           }
+          trim()
         } catch {
           // Browser dev / folder gone: remember it, otherwise the tree re-probes on every rebuild
           if (current()) failed.add(key)
@@ -127,6 +161,7 @@ export const useFolderChain = create<FolderChainStore>((set, get) => {
     resolve: (root, rel, showHidden) => {
       const key = keyOf(root, rel)
       if ((key in get().chains && !stale.has(key)) || failed.has(key)) {
+        if (key in get().chains) remember(key)
         settle(key)
         return
       }
@@ -190,8 +225,11 @@ export const useFolderChain = create<FolderChainStore>((set, get) => {
           changed = true
         }
       }
+      for (const key of [...recent.keys()]) if (!(key in chains)) recent.delete(key)
       if (changed) set({ chains })
     },
+
+    trim,
 
     reset: () => {
       queue = []
@@ -200,6 +238,7 @@ export const useFolderChain = create<FolderChainStore>((set, get) => {
       latest.clear()
       stale.clear()
       for (const key of [...waiters.keys()]) settle(key)
+      recent.clear()
       set({ chains: {}, revision: get().revision + 1 })
     },
   }

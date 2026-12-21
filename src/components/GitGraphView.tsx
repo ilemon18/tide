@@ -8,6 +8,7 @@ import { useUi } from '../store/ui'
 import { useWorkspace } from '../store/workspace'
 import { gitGraphNavigation as navigation, gitGraphJumpFilterCandidates, gitGraphJumpReferenceAllowed, jumpToGitCommit, trimGitGraphPages, prioritizeGitRefs, displayGitGraphRefs, gitGraphViewportChanged, resizeGitGraphColumn, gitGraphColumnBounds, gitGraphPaneSize, gitGraphPaneBounds, type GitGraphJumpRef, type GitGraphNavigation as ViewState } from '../lib/gitGraphState'
 import { budget, lightMemory } from '../lib/memoryBudget'
+import { useMemoryProfile } from '../lib/useMemoryProfile'
 import { graphColumnWidthForLanes, graphLaneX, graphNodeCenterY, graphRowPathsByRow, graphVisiblePaths, layoutGitGraphWithState, type GraphLaneSlots } from '../lib/gitGraphLayout'
 import { gitLaneColor, readGitLaneForegrounds, readGitTrackingForegrounds } from '../lib/gitGraphColors'
 import { copyText } from '../lib/clipboard'
@@ -187,6 +188,7 @@ const RefBadge = memo(function RefBadge({ ref, current, lane, foreground, tracki
 })
 
 export function GitGraphView({ root }: { root: string }) {
+  useMemoryProfile()
   const t = useT()
   const saved = navigation.get(root)
   const graphScope = useSettings(s => s.gitGraphScope), graphRemoteMode = useSettings(s => s.gitGraphRemoteMode ?? 'all')

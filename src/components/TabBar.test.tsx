@@ -18,6 +18,7 @@ vi.mock('../store/tabs', async () => {
       formatting: false, save: vi.fn().mockResolvedValue(true), saveAndFormat: vi.fn().mockResolvedValue(true),
       closeIn: vi.fn(), setActiveGroup: vi.fn(), activate: vi.fn(),
       openUntitled: vi.fn(), promoteTab: vi.fn(), reload: vi.fn(),
+      split: vi.fn(), unsplit: vi.fn(), togglePreview: vi.fn(), toggleMarkdownPreview: vi.fn(),
     })),
     groupTabs: (tabs: Tab[], group?: TabGroup) =>
       (group?.order ?? []).flatMap((id) => tabs.filter((tab) => tab.id === id)),
@@ -55,6 +56,7 @@ vi.mock('../lib/actions', () => ({ openFileDialog: vi.fn(), revealInExplorer: vi
 import { useTabs } from '../store/tabs'
 import { useAgent } from '../store/agent'
 import { TabBar } from './TabBar'
+import { WindowChromeProvider } from './WindowChrome'
 import { openFileDialog, revealInExplorer } from '../lib/actions'
 
 const tab = (id: string, kind: Tab['kind'] = 'chat', pinned = false): Tab => ({
@@ -332,4 +334,33 @@ it('exposes one pair of history controls and leaves the focused pane alone on po
   fireEvent.click(back)
   fireEvent.click(screen.getByRole('button', { name: 'commands.view.forward' }))
   expect(state.navigate).toHaveBeenCalledExactlyOnceWith('back')
+})
+
+it('keeps optional tab actions in one overflow menu while window controls stay outside the collapsible group', () => {
+  useTabs.setState({
+    tabs: [tab('example', 'file')],
+    groups: [{ id: 'primary', activeId: 'example', order: ['example'] }],
+    activeGroupId: 'primary', splitOrientation: null,
+  })
+  const { container } = render(
+    <WindowChromeProvider
+      slots={{
+        leadingOwner: null,
+        trailingOwner: 'primary',
+        trailing: <span data-testid="window-controls" />,
+      }}
+    >
+      <TabBar groupId="primary" />
+    </WindowChromeProvider>,
+  )
+  const row = container.querySelector('.tide-editor-tabbar')!
+  const secondary = row.querySelector('.tide-tabbar-secondary-actions')!
+  const overflow = screen.getByRole('button', { name: 'tabs.moreActions' })
+  const controls = screen.getByTestId('window-controls')
+  expect(row.hasAttribute('data-window-caption-row')).toBe(true)
+  expect(secondary.contains(overflow)).toBe(false)
+  expect(overflow.compareDocumentPosition(controls) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+
+  fireEvent.click(overflow)
+  expect(contextMenu.current?.items.map((item) => item.label)).toContain('tabs.splitRight')
 })

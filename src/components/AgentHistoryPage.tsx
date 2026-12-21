@@ -11,6 +11,8 @@ import { Icon } from './Icon'
 import { Picker } from './Picker'
 import { fixedRowOffsets, sliceForViewport } from './virtualRows'
 import { useRafViewport } from './useRafViewport'
+import { startWindowDragFromBlank } from '../lib/windowDrag'
+import { WindowCaptionRow } from './WindowChrome'
 
 // This page owns the search debounce; composing input is never submitted midway through an IME candidate.
 const SEARCH_DELAY_MS = 250
@@ -516,38 +518,43 @@ export function AgentHistoryPage() {
       onKeyDown={onKeyDown}
       className="tide-history-panel flex min-h-0 min-w-0 flex-1 flex-col bg-bg"
     >
-      <div className="flex min-h-0 flex-1 flex-col px-3 pt-3">
-        <header className="tide-history-header flex shrink-0 items-center justify-between gap-2">
-          <div className="min-w-0">
-            <h1 className="truncate text-base font-semibold text-fg">{t('agent.history.title')}</h1>
-          </div>
-          <div className="flex shrink-0 items-center gap-1">
-            <button
-              type="button"
-              aria-label={t('agent.history.moreActions')}
-              aria-haspopup="menu"
-              aria-expanded={!!headerMenu}
-              data-tip={t('agent.history.moreActions')}
-              disabled={!root}
-              onClick={event => {
-                const rect = event.currentTarget.getBoundingClientRect()
-                setHeaderMenu(menu => menu ? null : { x: rect.left, y: rect.bottom + 4, anchor: event.currentTarget })
-              }}
-              className="flex h-7 w-7 shrink-0 items-center justify-center rounded-[var(--r-control)] text-muted transition-colors duration-fast hover:bg-hover hover:text-fg disabled:cursor-not-allowed disabled:opacity-40"
-            >
-              <Icon name="more" size={14} />
-            </button>
-            <button
-              type="button"
-              aria-label={t('agent.history.close')}
-              data-tip={t('agent.history.close')}
-              onClick={() => useUi.getState().closeHistory()}
-              className="flex h-7 w-7 shrink-0 items-center justify-center rounded-[var(--r-control)] text-muted transition-colors duration-fast hover:bg-hover hover:text-fg"
-            >
-              <Icon name="close" size={14} />
-            </button>
-          </div>
-        </header>
+      <WindowCaptionRow
+        owner="history"
+        className="tide-history-header tide-chrome shrink-0 bg-bg"
+        contentClassName="justify-between gap-2 px-3"
+        onMouseDown={startWindowDragFromBlank}
+      >
+        <div className="min-w-0">
+          <h1 className="truncate text-base font-semibold text-fg">{t('agent.history.title')}</h1>
+        </div>
+        <div className="flex shrink-0 items-center gap-1">
+          <button
+            type="button"
+            aria-label={t('agent.history.moreActions')}
+            aria-haspopup="menu"
+            aria-expanded={!!headerMenu}
+            data-tip={t('agent.history.moreActions')}
+            disabled={!root}
+            onClick={event => {
+              const rect = event.currentTarget.getBoundingClientRect()
+              setHeaderMenu(menu => menu ? null : { x: rect.left, y: rect.bottom + 4, anchor: event.currentTarget })
+            }}
+            className="flex h-7 w-7 shrink-0 items-center justify-center rounded-[var(--r-control)] text-muted transition-colors duration-fast hover:bg-hover hover:text-fg disabled:cursor-not-allowed disabled:opacity-40"
+          >
+            <Icon name="more" size={14} />
+          </button>
+          <button
+            type="button"
+            aria-label={t('agent.history.close')}
+            data-tip={t('agent.history.close')}
+            onClick={() => useUi.getState().closeHistory()}
+            className="flex h-7 w-7 shrink-0 items-center justify-center rounded-[var(--r-control)] text-muted transition-colors duration-fast hover:bg-hover hover:text-fg"
+          >
+            <Icon name="close" size={14} />
+          </button>
+        </div>
+      </WindowCaptionRow>
+      <div className="flex min-h-0 flex-1 flex-col px-3 pt-2">
         {root ? <HistoryList key={historyKey.current.revision} root={root.id} /> : (
           <p role="status" className="py-16 text-center text-sm text-muted">{t('agent.history.noProject')}</p>
         )}

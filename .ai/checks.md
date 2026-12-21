@@ -106,10 +106,13 @@ contracts, not a test inventory.
   save-without-formatting bypass; `terminalClipboard.test.ts` guards the native read path. Complete quit flushes
   windows before `RunEvent::Exit` stops child processes. Their owners keep the editor, tab-bar, project-menu and
   status-bar coverage. Frontend shell tests guard block card and pane chrome order, file-path-only breadcrumb
-  visibility, the collapsible navigation card with a hidden rail and persistent toggle, the shared macOS
-  caption-row centerline, the unhighlighted Welcome tab shortcut, blank-area window dragging, the vertically
-  centered status-bar update entry, memory readout settings entry, one platform-specific caption source and
-  block-tone splitter drag deltas.
+  visibility, the collapsible navigation card with a hidden rail and a toggle that moves into the primary
+  caption row, the project badge centered over the rail with the header across its extended divider, shared
+  40px caption rows on Welcome/editor/terminal/history, single-owner caption slots across
+  split/history/maximized-terminal states, narrow-pane action overflow without folding window controls, the
+  shared macOS caption-row centerline, the unhighlighted Welcome tab shortcut, blank-area window dragging, the
+  vertically centered status-bar update entry, memory readout settings entry, one platform-specific caption
+  source and block-tone splitter drag deltas.
 - Shared dialog tests guard bounded, scrollable confirmation bodies with cancel/confirm controls remaining
   available for long scripts.
 - Toast tests guard warning notifications using the theme warning tone while keeping the shared card surface neutral.
@@ -133,6 +136,10 @@ contracts, not a test inventory.
 - Local acceptance cleanup tests guard removal of `dist/`, collected app bundles and Tauri installers while
   preserving Cargo's reusable target cache. `pnpm acceptance:dev` is the required local GUI start/restart path.
 - Git read cancellation is scoped by owner/root during release and global at app exit; the Graph command tests guard both scopes.
+- Memory-profile tests guard live budget changes, profile-before-settings notification, visible/idle/hidden
+  reclaim boundaries, persisted Agent eviction of idle chats, lightweight tree/chain/terminal caps and
+  preservation of active, dirty, running and drafted work. File-tree motion tests guard bounded visible-row
+  planning, scroll cancellation and disabling under lightweight or reduced motion.
 - Terminal tests guard output bounds, exit status precedence, workspace file links, approved preview text,
   command validation, script selection, single launch and project isolation. Search tests cover session
   recall, saved filters, exact file exclusion and revised replacement targets after confirmation.

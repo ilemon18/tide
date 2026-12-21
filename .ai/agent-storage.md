@@ -64,10 +64,12 @@ primary-window tabs. Keep transcript v:1 compatible. Shared agent flow: [agent.m
   while reloading the current history window. Failure reloads that window to reconcile any partial deletion.
 - Initial and loaded windows, eviction and persistence limits are owned by `memoryBudget`/agent store. Persist
   before eviction/navigation, retain cursors/anchor, scan pending cards across history and flush tab state on
-  hide/unload. Only completed questions persist a gate. In-place `/new` resets the message list and keeps chat
-  id. A chat title comes from the first user-authored prompt; clear-context plan execution keeps that title
-  across the reset, while `/new` still clears it. Pinning survives an in-place reset; a manual title follows
-  the existing keep-title rule, and a fork does not inherit the source pin.
+  hide/unload. Lightweight mode shrinks history/transcript caches and can unload idle persisted chats; running,
+  queued, drafted, loading and open-tab transcripts stay resident. Only completed questions persist a gate.
+  In-place `/new` resets the message list and keeps chat id. A chat title comes from the first user-authored
+  prompt; clear-context plan execution keeps that title across the reset, while `/new` still clears it. Pinning
+  survives an in-place reset; a manual title follows the existing keep-title rule, and a fork does not inherit
+  the source pin.
 
 ## Snapshot persistence
 

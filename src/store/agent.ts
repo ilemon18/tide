@@ -335,10 +335,7 @@ export function applyToolOutput(items: AgentItem[], toolId: string, text: string
 type Running = Record<string, number>
 // `agent_chat_list` clamps one summary page to 50.
 export const AGENT_HISTORY_PAGE_SIZE = 50
-/** Keep a little history cache across drawer closes without letting project switching grow it forever. */
-const AGENT_HISTORY_ROOT_LIMIT = 2
-/** A hovered history row is cheap to keep for a click, but the transcript may change while it waits. */
-const AGENT_PREFETCH_CHAT_LIMIT = 2
+/** A hovered history row is cheap for a while, but stale transcript copies still expire promptly. */
 const AGENT_PREFETCH_CHAT_TTL_MS = 30_000
 // Mirrors MAX_CHAT_TITLE_CHARS in src-tauri/src/agent/store.rs.
 const AGENT_CHAT_TITLE_MAX = 120
@@ -376,7 +373,7 @@ function withHistoryEntry(
 ): Record<string, AgentHistory> {
   const next = { ...current, [root]: entry }
   const roots = Object.keys(next)
-  while (roots.length > AGENT_HISTORY_ROOT_LIMIT) {
+  while (roots.length > budget.agentHistoryRoots()) {
     const oldest = roots.shift()
     if (oldest && oldest !== root) delete next[oldest]
   }
@@ -596,10 +593,12 @@ function boundWorkingSet(chatId: string) {
   if (!chat || evictions.has(chatId) || useAgent.getState().deletingChats[chatId]) return
   const epoch = chatEpoch(chatId)
   const sizes = chat.messages.map((message) => messageSize(message))
+  const maxMessages = budget.agentWorkingMessages()
+  const maxBytes = budget.agentWorkingBytes()
   let count = 0
   let bytes = 0
   for (let index = sizes.length - 1; index >= 0; index--) {
-    if (count && (count >= 160 || bytes + sizes[index] > 1024 * 1024)) break
+    if (count && (count >= maxMessages || bytes + sizes[index] > maxBytes)) break
     count++
     bytes += sizes[index]
   }
@@ -2208,6 +2207,7 @@ export const useAgent = create<AgentStore>((set, get) => {
     },
 
     preloadChat: async (id, root) => {
+      if (budget.agentTranscriptPrefetch() <= 0) return
       if (!id || !root || get().deletingChats[id] || bulkDeleteBlocks(id, root) || get().chats[id] || get().loadingChats[id] ||
         get().running[id] !== undefined) return
       if (prefetchedChats.has(id) || preloadingChats.has(id)) return
@@ -2217,8 +2217,10 @@ export const useAgent = create<AgentStore>((set, get) => {
         if (!page || get().deletingChats[id] || bulkDeleteBlocks(id, root)) return
         const chat = normalizeChat({ ...page.header, messages: page.messages }, true)
         if (!chat || chat.id !== id || chat.root !== root) return
+        const limit = budget.agentTranscriptPrefetch()
+        if (limit <= 0) return
         prefetchedChats.set(id, { page, chat, at: Date.now() })
-        while (prefetchedChats.size > AGENT_PREFETCH_CHAT_LIMIT) {
+        while (prefetchedChats.size > limit) {
           const oldest = prefetchedChats.keys().next().value
           if (typeof oldest !== 'string') break
           prefetchedChats.delete(oldest)
@@ -2273,7 +2275,9 @@ export const useAgent = create<AgentStore>((set, get) => {
           const combined = direction === 'earlier' ? [...normalized.messages, ...current.messages] : [...current.messages, ...normalized.messages]
           const unique = combined.filter((message, index) => combined.findIndex(item => item.id === message.id) === index)
           let trimmed = false
-          while (unique.length > 1 && (unique.length > 160 || messageBytes(unique) > 1024 * 1024)) {
+          const maxMessages = budget.agentWorkingMessages()
+          const maxBytes = budget.agentWorkingBytes()
+          while (unique.length > 1 && (unique.length > maxMessages || messageBytes(unique) > maxBytes)) {
             if (direction === 'earlier') unique.pop()
             else unique.shift()
             trimmed = true
@@ -3518,3 +3522,40 @@ export const useAgent = create<AgentStore>((set, get) => {
     },
   }
 })
+
+
+/**
+ * Release rebuildable Agent caches and trim idle transcripts to the current profile. Saves run before an
+ * older prefix leaves memory; running, queued, drafted and not-yet-persisted chats stay untouched.
+ */
+export function reclaimAgentMemory(level: 'profile' | 'idle' | 'hidden') {
+  prefetchedChats.clear()
+  let state = useAgent.getState()
+  if (level === 'profile') {
+    // Keep the visible transcript untouched. Only rebuildable history for other roots is trimmed.
+    const limit = Math.max(1, budget.agentHistoryRoots())
+    const entries = Object.entries(state.historyByRoot)
+    if (entries.length > limit) {
+      const current = activeRoot()?.id
+      entries.sort(([a], [b]) => Number(b === current) - Number(a === current))
+      useAgent.setState({ historyByRoot: Object.fromEntries(entries.slice(0, limit)) })
+    }
+    return
+  }
+  if (level === 'hidden') {
+    if (!useUi.getState().historyOpen && !state.deletingAllChats) state.clearHistory()
+    state = useAgent.getState()
+  }
+  const tabIds = new Set(useTabs.getState().tabs.filter((tab) => tab.kind === 'chat').map((tab) => tab.id))
+  for (const id of Object.keys(state.chats)) {
+    if (state.running[id] !== undefined || dirty.has(id) || writeQueues.has(id) || evictions.has(id) ||
+        resetLocks.has(id) || planActionLocks.has(id) || state.deletingChats[id] || state.loadingChats[id] ||
+        state.pageLoading[id] || state.queues[id]?.length || state.interjecting[id] || state.chatDrafts[id] ||
+        state.historyTarget?.chatId === id || state.localPicker?.chatId === id) continue
+    if (level === 'hidden' && !tabIds.has(chatTabId(id))) {
+      useAgent.getState().forgetChat(id)
+      continue
+    }
+    boundWorkingSet(id)
+  }
+}

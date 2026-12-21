@@ -26,7 +26,10 @@ vi.mock('../store/workspace', () => {
   return { useWorkspace: Object.assign((select: (value: unknown) => unknown) => select(state), { getState: () => state }) }
 })
 vi.mock('@tauri-apps/api/event', () => ({ listen }))
-vi.mock('../lib/memoryBudget', () => ({ budget: { gitFetchInterval: () => 300000 } }))
+vi.mock('../lib/memoryBudget', async () => {
+  const actual = await vi.importActual<typeof import('../lib/memoryBudget')>('../lib/memoryBudget')
+  return { ...actual, budget: { ...actual.budget, gitFetchInterval: () => 300000 } }
+})
 import { GitBackground } from './GitBackground'
 beforeEach(() => {
   vi.useFakeTimers()
