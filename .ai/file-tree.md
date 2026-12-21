@@ -84,9 +84,11 @@ Permission failures stay distinct from absence.
   the user scrolls by wheel or paged keys, both axes share one reveal/fade (about 700ms), and programmatic
   restores/reveals never flash it. Search, Git and Structure keep their resident sidebar scrollbars.
 - Only an explicit single-folder or project toggle animates. Virtual rows keep their fixed coordinates while
-  FLIP paints transform/opacity, and departing rows are cloned only from the current virtual window. Scroll,
-  resize, another toggle, data replacement, lightweight mode or reduced motion cancels immediately. Restores,
-  reveals, watcher refreshes, chain compaction and Expand/Collapse all stay instantaneous.
+  FLIP paints transform/opacity; departing rows clone only from the current virtual window. Pointer presses bind
+  the row through release. Directories toggle on every accepted click, including quick reversal; files keep
+  double-click promotion. Scroll, resize, blank-space press, another toggle, a file or load-more activation,
+  data replacement, lightweight mode or reduced motion cancels immediately. Restores, reveals, watcher
+  refreshes, chain compaction and Expand/Collapse stay instantaneous.
 - Search results and the Structure outline flatten their rows and window large lists with the shared fixed-row
   model; small lists stay fully rendered. Structure keyboard selection computes the row offset, so a selected
   row outside the window scrolls into view (shortcuts keep the same behavior).

@@ -585,14 +585,67 @@ it('opens Git Graph only through the dedicated action for a repository', () => {
   expect(tabs.openGitGraph).toHaveBeenCalledExactlyOnceWith('/repo')
 })
 
+it('places themed staged assistance controls beside history and the Staged header', () => {
+  git.statuses['/repo'].staged = [{ path: 'a.ts', status: 'M' }]
+  render(<GitPanel />)
+  const editor = screen.getByPlaceholderText('git.commitPlaceholder') as HTMLTextAreaElement
+  const generate = button('git.assist.generate')
+  const history = button('git.commitHistory')
+  const clear = button('git.clearCommitMessage')
+  const review = button('git.assist.review')
+
+  expect(editor.parentElement?.contains(generate)).toBe(true)
+  expect(generate.nextElementSibling).toBe(history)
+  expect(history.nextElementSibling).toBe(clear)
+  expect(generate.dataset.tip).toBe('git.assist.generateTip')
+  expect(review.dataset.tip).toBe('git.assist.reviewTip')
+  expect(generate.className).toContain('text-accent')
+  expect(history.className).toContain('text-warning')
+  expect(clear.className).toContain('text-muted')
+  expect(review.className).toContain('text-success')
+
+  const stagedTitle = screen.getByText('git.section.staged')
+  const stagedHeader = stagedTitle.closest('.group')!
+  expect(stagedHeader.contains(review)).toBe(true)
+  expect(review.parentElement).toBe(stagedHeader)
+  expect(stagedTitle.closest('button')!.compareDocumentPosition(review) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  expect(editor.className).toContain('pr-[86px]')
+})
+
 it('offers staged actions only with an enabled agent and staged changes', () => {
   const { rerender } = render(<GitPanel />)
-  expect(screen.queryByText('git.assist.generate')).toBeNull()
+  expect(screen.queryByRole('button', { name: 'git.assist.generate' })).toBeNull()
+  expect(screen.queryByRole('button', { name: 'git.assist.review' })).toBeNull()
   git.statuses['/repo'] = { ...git.statuses['/repo'], staged: [{ path: 'a.ts', status: 'M' }] }
   settings.agentEnabled = false
   rerender(<GitPanel key="disabled" />)
-  expect(screen.queryByText('git.assist.review')).toBeNull()
+  expect(screen.queryByRole('button', { name: 'git.assist.generate' })).toBeNull()
+  expect(screen.queryByRole('button', { name: 'git.assist.review' })).toBeNull()
   expect(actions.gitStagedContext).not.toHaveBeenCalled()
+})
+
+it('disables generate and review together while Git is busy', () => {
+  git.statuses['/repo'].staged = [{ path: 'a.ts', status: 'M' }]
+  git.busy = 'stage'
+  render(<GitPanel />)
+  expect(button('git.assist.generate').disabled).toBe(true)
+  expect(button('git.assist.review').disabled).toBe(true)
+})
+
+it('shares one pending lock between generate and review', async () => {
+  git.statuses['/repo'].staged = [{ path: 'a.ts', status: 'M' }]
+  let resolve!: (value: { patch: string; subjects: string[]; fingerprint: string; truncated: boolean }) => void
+  actions.gitStagedContext.mockReturnValueOnce(new Promise(resolveStaged => { resolve = resolveStaged }))
+  render(<GitPanel />)
+  fireEvent.click(button('git.assist.generate'))
+  await waitFor(() => expect(button('git.assist.generate').disabled).toBe(true))
+  expect(button('git.assist.review').disabled).toBe(true)
+  fireEvent.click(button('git.assist.review'))
+  expect(actions.gitStagedContext).toHaveBeenCalledTimes(1)
+  await act(async () => { resolve({ patch: 'staged', subjects: [], fingerprint: 'same', truncated: false }) })
+  await waitFor(() => expect(actions.startGitTask).toHaveBeenCalledWith('/repo', {
+    kind: 'commit', staged: expect.objectContaining({ patch: 'staged' }),
+  }))
 })
 
 it.each(['commit', 'review'])('captures the index only on explicit %s and leaves the editor untouched', async kind => {

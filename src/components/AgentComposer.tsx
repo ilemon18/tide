@@ -27,7 +27,7 @@ import {
 import { useT } from '../i18n'
 import { FileIcon } from './FileIcon'
 import { Icon } from './Icon'
-import { AgentPicker, EffortPicker, ModelPicker, PermissionPicker, CustomProviderPicker } from './AgentPickers'
+import { AgentPicker, ModelReasoningPicker, PermissionPicker, CustomProviderPicker } from './AgentPickers'
 import { COMMAND_DESCRIPTIONS, CommandChip, SkillChip, commandLabel } from './AgentTags'
 import { useAgentDropHover } from '../lib/agentDrop'
 
@@ -658,23 +658,15 @@ placeholder={placeholderText}
             onPick={onCustomProvider ?? (() => {})}
             disabled={running || disabled || blocked}
           />
-          <ModelPicker
+          <ModelReasoningPicker
             provider={provider}
             customProviderId={customProviderId}
-            value={model}
-            onPick={onModel}
+            model={model}
+            effort={effort}
+            onModel={onModel}
+            onEffort={onEffort}
             disabled={running || disabled || blocked}
           />
-          <span className="min-w-0 max-w-full shrink-0">
-            <EffortPicker
-              provider={provider}
-              customProviderId={customProviderId}
-              model={model}
-              value={effort}
-              onPick={onEffort}
-              disabled={running || disabled || blocked}
-            />
-          </span>
           {onPermission ? (
             <PermissionPicker provider={provider} value={permissionMode} onPick={onPermission}
               disabled={running || disabled || blocked} />

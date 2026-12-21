@@ -3,7 +3,16 @@ import { ProjectChrome } from './WorkspaceChrome'
 import { openProjectDirectory } from '../lib/actions'
 import { useShortcut } from '../lib/useShortcut'
 import { registerCommandHandlers } from '../lib/commandRuntime'
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent } from 'react'
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type MouseEvent as ReactMouseEvent,
+  type PointerEvent as ReactPointerEvent,
+} from 'react'
 import { useWorkspace, type DirState, type RootNode } from '../store/workspace'
 import { useSettings } from '../store/settings'
 import { useGit } from '../store/git'
@@ -411,6 +420,13 @@ export function FileTree() {
       })
     }
     return captured
+  }, [])
+
+  /** Keep a press bound to its original row while FLIP transforms are moving rows under the pointer. */
+  const releaseRowPointerCapture = useCallback((event: ReactPointerEvent<HTMLDivElement>) => {
+    if (event.currentTarget.hasPointerCapture?.(event.pointerId)) {
+      event.currentTarget.releasePointerCapture(event.pointerId)
+    }
   }, [])
 
   const findTreeChevron = useCallback((root: string, rel: string) => {
@@ -1019,15 +1035,20 @@ export function FileTree() {
 
   const openRow = (row: Row) => {
     if (row.kind === 'more') {
+      cancelTreeMotion()
       void loadMore(row.root, row.rel)
       return
     }
     if (row.isSymlink) {
+      cancelTreeMotion()
       useUi.getState().toast(t('error.fs.symlinkUnsupported'), 'error')
       return
     }
     if (row.isDir) toggleDirAnimated(row.root, row.rel)
-    else void openFile(row.root, row.rel)
+    else {
+      cancelTreeMotion()
+      void openFile(row.root, row.rel)
+    }
   }
 
   const searchInFolder = (root: string, rel: string, mode: 'replace' | 'add' = 'replace') => {
@@ -1186,9 +1207,11 @@ export function FileTree() {
         ref={containerRef}
         tabIndex={0}
         onKeyDown={onKeyDown}
-        onPointerDown={() => {
+        onPointerDown={(e) => {
           cancelPendingCenter()
-          cancelTreeMotion()
+          // Do not cancel a running FLIP before the row's click is committed. Pressing blank space
+          // still stops motion immediately; an accepted row action cancels after click dispatch.
+          if (!(e.target as HTMLElement).closest('.tree-row')) cancelTreeMotion()
         }}
         onWheel={() => {
           cancelPendingCenter()
@@ -1250,10 +1273,16 @@ export function FileTree() {
                 data-drop-root={row.kind === 'node' && row.isDir ? row.root : undefined}
                 data-drop-rel={row.kind === 'node' && row.isDir ? row.rel : undefined}
                 onPointerDown={(e) => {
+                  const target = e.target as HTMLElement
+                  // A moving virtual row must keep the browser's click target until pointerup. Capture
+                  // only primary presses outside real controls so rename inputs keep their own selection.
+                  if (e.button === 0 && !target.closest('button, input')) {
+                    e.currentTarget.setPointerCapture?.(e.pointerId)
+                  }
                   // Rows can be dragged: a file opens in a pane / moves into a folder, a folder only moves
                   if (row.kind !== 'node') return
-                  // Do not start a drag from the icon (expand arrow) or the rename input
-                  if ((e.target as HTMLElement).closest('button, input')) return
+                  // Do not start a drag from the expand arrow or the rename input
+                  if (target.closest('button, input, [data-tree-chevron]')) return
                   setSelected(row.key)
                   beginFilePointerDrag(
                     e,
@@ -1274,9 +1303,13 @@ export function FileTree() {
                     },
                   )
                 }}
+                onPointerUp={releaseRowPointerCapture}
+                onPointerCancel={releaseRowPointerCapture}
+                onLostPointerCapture={releaseRowPointerCapture}
                 onClick={(e) => {
-                  // The first click of a double-click opens or toggles the row; ignore the second.
-                  if (e.detail > 1) return
+                  // Files keep their first-click/double-click promotion split. Directories toggle on
+                  // every click, including a quick second click that immediately reverses the first.
+                  if (e.detail > 1 && (row.kind !== 'node' || !row.isDir || row.isSymlink)) return
                   // The last gesture was a drag: do not open the row again on release
                   if (wasFileDragJustFinished()) return
                   setSelected(row.key)

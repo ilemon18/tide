@@ -1,24 +1,54 @@
 // @vitest-environment jsdom
 import React from 'react'
-import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import type { AgentPermissionMode } from '../lib/ipc'
+import type { CustomProvider } from '../lib/customProviders'
+import type { AgentCatalog, AgentPermissionMode } from '../lib/ipc'
 import { applyLocale, awaitCatalog, t } from '../i18n'
 
-vi.mock('../store/agent', () => ({
-  useAgent: (select: (state: unknown) => unknown) => select({
+const { agentState, settingsState, ui } = vi.hoisted(() => ({
+  agentState: {
     providers: [
       { id: 'codex', name: 'Codex', installed: true, supported: true },
       { id: 'claude', name: 'Claude', installed: true, supported: true },
     ],
-  }),
+    catalogs: {
+      codex: {
+        provider: 'codex',
+        models: [
+          { id: 'model-a', label: 'Model A', efforts: ['low', 'high'], defaultEffort: 'high' },
+          { id: 'model-b', label: 'Model B', efforts: ['medium', 'max'], defaultEffort: 'medium' },
+          { id: 'model-plain', label: 'Plain model', efforts: [], defaultEffort: '' },
+        ],
+        efforts: ['low', 'high', 'medium', 'max'],
+        defaultModel: '',
+      } satisfies AgentCatalog,
+    } as Record<string, AgentCatalog>,
+  },
+  settingsState: { customProviders: [] as CustomProvider[] },
+  ui: { askText: vi.fn<(options: { value?: string }) => Promise<string | null>>() },
 }))
-vi.mock('../store/ui', () => ({ useUi: { getState: () => ({}) } }))
+
+vi.mock('../store/agent', () => ({
+  useAgent: (select: (state: unknown) => unknown) => select(agentState),
+}))
+vi.mock('../store/settings', () => ({
+  useSettings: (select: (state: unknown) => unknown) => select(settingsState),
+}))
+vi.mock('../store/ui', () => ({ useUi: { getState: () => ui } }))
 vi.mock('./Icon', () => ({ Icon: ({ name }: { name: string }) => <span data-icon={name} /> }))
 
-import { AgentPicker, PermissionPicker } from './AgentPickers'
+import {
+  AgentPicker,
+  ModelReasoningPicker,
+  PermissionPicker,
+} from './AgentPickers'
 
-beforeEach(() => applyLocale('en'))
+beforeEach(() => {
+  applyLocale('en')
+  settingsState.customProviders = []
+  ui.askText.mockReset()
+})
 afterEach(() => { cleanup(); applyLocale('en'); vi.restoreAllMocks(); vi.unstubAllGlobals() })
 
 const modes: { value: AgentPermissionMode; icon: string }[] = [
@@ -91,6 +121,176 @@ it('preserves the compact icon-only agent picker and its accessible provider nam
   fireEvent.click(button)
   fireEvent.click(screen.getByRole('button', { name: 'Claude' }))
   expect(onPick).toHaveBeenCalledExactlyOnceWith('claude')
+})
+
+function renderModelReasoning(overrides: Partial<React.ComponentProps<typeof ModelReasoningPicker>> = {}) {
+  const props: React.ComponentProps<typeof ModelReasoningPicker> = {
+    provider: 'codex',
+    model: 'model-a',
+    effort: '',
+    onModel: vi.fn(),
+    onEffort: vi.fn(),
+    ...overrides,
+  }
+  const view = render(<ModelReasoningPicker {...props} />)
+  return { ...props, view }
+}
+
+it('shows the model and effort as one trigger and omits an unsupported effort', () => {
+  const { view } = renderModelReasoning({ effort: 'high' })
+  const trigger = screen.getByRole('button', {
+    name: `${t('agent.picker.modelReasoning')}: Model A · ${t('agent.effort.high')}`,
+  })
+  expect(within(trigger).getByText('Model A')).toBeTruthy()
+  expect(within(trigger).getByText(t('agent.effort.high'))).toBeTruthy()
+  expect(trigger.getAttribute('aria-haspopup')).toBe('dialog')
+  expect(trigger.getAttribute('aria-expanded')).toBe('false')
+
+  view.rerender(
+    <ModelReasoningPicker
+      provider="codex"
+      model="model-plain"
+      effort=""
+      onModel={vi.fn()}
+      onEffort={vi.fn()}
+    />,
+  )
+  const plain = screen.getByRole('button', {
+    name: `${t('agent.picker.modelReasoning')}: Plain model`,
+  })
+  expect(within(plain).queryByText(t('agent.picker.defaultEffort'))).toBeNull()
+})
+
+it('keeps the dialog open when selecting a model and pins a hand-entered current model', () => {
+  const { onModel } = renderModelReasoning()
+  const trigger = screen.getByRole('button', {
+    name: `${t('agent.picker.modelReasoning')}: Model A · ${t('agent.picker.defaultEffort')}`,
+  })
+  fireEvent.click(trigger)
+  const dialog = screen.getByRole('dialog', { name: t('agent.picker.modelReasoning') })
+  expect(within(dialog).getByRole('button', { name: 'Model A' }).getAttribute('aria-pressed')).toBe(
+    'true',
+  )
+
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Model B' }))
+  expect(onModel).toHaveBeenCalledExactlyOnceWith('model-b')
+  expect(screen.getByRole('dialog', { name: t('agent.picker.modelReasoning') })).toBe(dialog)
+
+  cleanup()
+  renderModelReasoning({ model: 'hand-entered-model' })
+  fireEvent.click(screen.getByRole('button', {
+    name: `${t('agent.picker.modelReasoning')}: hand-entered-model · ${t('agent.picker.defaultEffort')}`,
+  }))
+  const group = screen.getByRole('group', { name: t('agent.picker.model') })
+  expect(within(group).getByRole('button', { name: 'hand-entered-model' }).getAttribute('aria-pressed')).toBe(
+    'true',
+  )
+})
+
+it('maps every slider stop to an exact effort value without inventing intermediate levels', () => {
+  const { onEffort } = renderModelReasoning()
+  fireEvent.click(screen.getByRole('button', {
+    name: `${t('agent.picker.modelReasoning')}: Model A · ${t('agent.picker.defaultEffort')}`,
+  }))
+  const slider = screen.getByRole('slider', { name: t('agent.picker.reasoning') }) as HTMLInputElement
+  expect(slider.min).toBe('0')
+  expect(slider.max).toBe('2')
+  expect(slider.value).toBe('0')
+  expect(slider.getAttribute('aria-valuetext')).toBe(t('agent.picker.defaultEffort'))
+
+  fireEvent.change(slider, { target: { value: '1' } })
+  fireEvent.change(slider, { target: { value: '2' } })
+  fireEvent.change(slider, { target: { value: '0' } })
+  expect(onEffort.mock.calls).toEqual([['low'], ['high'], ['']])
+})
+
+it('does not render a slider when the selected model reports no reasoning levels', () => {
+  renderModelReasoning({ model: 'model-plain' })
+  fireEvent.click(screen.getByRole('button', {
+    name: `${t('agent.picker.modelReasoning')}: Plain model`,
+  }))
+  expect(screen.getByText(t('agent.picker.reasoning'))).toBeTruthy()
+  expect(screen.queryByRole('slider', { name: t('agent.picker.reasoning') })).toBeNull()
+})
+
+it('uses a custom endpoint model and its configured reasoning levels', () => {
+  settingsState.customProviders = [{
+    id: 'proxy',
+    name: 'Proxy',
+    cli: 'codex',
+    enabled: true,
+    baseUrl: '',
+    hasApiKey: false,
+    wireApi: 'responses',
+    models: [{ id: 'proxy-model', label: 'Proxy Model', efforts: ['max', 'low'], enabled: true }],
+  }]
+  const { onEffort } = renderModelReasoning({
+    customProviderId: 'proxy',
+    model: 'proxy-model',
+  })
+  fireEvent.click(screen.getByRole('button', {
+    name: `${t('agent.picker.modelReasoning')}: Proxy Model · ${t('agent.picker.defaultEffort')}`,
+  }))
+  const group = screen.getByRole('group', { name: t('agent.picker.model') })
+  expect(within(group).queryByRole('button', { name: 'Model A' })).toBeNull()
+  expect(within(group).getByRole('button', { name: 'Proxy Model' }).getAttribute('aria-pressed')).toBe(
+    'true',
+  )
+
+  const slider = screen.getByRole('slider', { name: t('agent.picker.reasoning') }) as HTMLInputElement
+  expect(slider.max).toBe('2')
+  fireEvent.change(slider, { target: { value: '1' } })
+  fireEvent.change(slider, { target: { value: '2' } })
+  expect(onEffort.mock.calls).toEqual([['max'], ['low']])
+})
+
+it('closes before opening the custom-model prompt and applies the trimmed id', async () => {
+  ui.askText.mockResolvedValue('  typed-model  ')
+  const { onModel } = renderModelReasoning()
+  fireEvent.click(screen.getByRole('button', {
+    name: `${t('agent.picker.modelReasoning')}: Model A · ${t('agent.picker.defaultEffort')}`,
+  }))
+  fireEvent.click(screen.getByRole('button', { name: t('agent.picker.customModel') }))
+
+  expect(screen.queryByRole('dialog', { name: t('agent.picker.modelReasoning') })).toBeNull()
+  expect(ui.askText).toHaveBeenCalledWith(expect.objectContaining({ value: 'model-a' }))
+  await waitFor(() => expect(onModel).toHaveBeenCalledExactlyOnceWith('typed-model'))
+})
+
+it('closes on outside pointer or Escape, restores focus, and does not stop a running turn', () => {
+  renderModelReasoning()
+  const trigger = screen.getByRole('button', {
+    name: `${t('agent.picker.modelReasoning')}: Model A · ${t('agent.picker.defaultEffort')}`,
+  })
+  fireEvent.click(trigger)
+  expect(screen.getByRole('dialog', { name: t('agent.picker.modelReasoning') })).toBeTruthy()
+  fireEvent.pointerDown(document.body)
+  expect(screen.queryByRole('dialog', { name: t('agent.picker.modelReasoning') })).toBeNull()
+
+  fireEvent.click(trigger)
+  const windowEscape = vi.fn()
+  window.addEventListener('keydown', windowEscape)
+  fireEvent.keyDown(document, { key: 'Escape' })
+  window.removeEventListener('keydown', windowEscape)
+  expect(screen.queryByRole('dialog', { name: t('agent.picker.modelReasoning') })).toBeNull()
+  expect(document.activeElement).toBe(trigger)
+  expect(windowEscape).not.toHaveBeenCalled()
+})
+
+it('stays closed while disabled and closes an open dialog when it becomes disabled', () => {
+  const { view, ...props } = renderModelReasoning({ disabled: true })
+  const trigger = screen.getByRole('button', {
+    name: `${t('agent.picker.modelReasoning')}: Model A · ${t('agent.picker.defaultEffort')}`,
+  })
+  expect((trigger as HTMLButtonElement).disabled).toBe(true)
+  fireEvent.click(trigger)
+  expect(screen.queryByRole('dialog', { name: t('agent.picker.modelReasoning') })).toBeNull()
+
+  view.rerender(<ModelReasoningPicker {...props} disabled={false} />)
+  fireEvent.click(trigger)
+  expect(screen.getByRole('dialog', { name: t('agent.picker.modelReasoning') })).toBeTruthy()
+  view.rerender(<ModelReasoningPicker {...props} disabled />)
+  expect(screen.queryByRole('dialog', { name: t('agent.picker.modelReasoning') })).toBeNull()
 })
 
 function mockPermissionSizes(initialAvailable: number, initialRequired: number) {

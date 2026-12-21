@@ -64,10 +64,11 @@ commit.
 
 ## Agent and pull summaries
 
-- Source Control offers drafting and review for staged changes with Agent enabled and no conflicts or
-  operation. Drain the index queue. Read a workspace-scoped cached diff with external diff and text
-  conversion disabled. Reject incomplete input. Only generation includes recent subjects. Apply explicitly
-  after matching a fresh HEAD/diff fingerprint and confirming replacement of nonempty text. Never commit.
+- Source Control offers staged drafting and review when Agent is enabled and no operation or conflicts
+  exist. Generate sits before history; Review sits on the Staged header. One pending ticket prevents
+  overlap and invalidates stale work. Drain the index queue. Read cached diffs with external diff and
+  text conversion disabled; reject incomplete input. Only generation sends recent subjects. Apply after a
+  fresh HEAD/diff fingerprint matches and a nonempty replacement is confirmed. Never commit.
 - Current and branch pulls pin the pre-pull, fetched and resulting revisions. Count incoming commits against
   the fetched tip, and compare workspace files before and after integration. Read the summary after releasing
   editor locks. Preserve the selected branch's Pull trigger even if summary reads fail. A branch without an

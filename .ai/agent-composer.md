@@ -78,6 +78,23 @@ and queue gates. Rust parses questions and scans skills. Providers: [agent.md](.
 
 See [agent.md](./agent.md) for scan roots and limits.
 
+## Model and reasoning
+
+- The composer shows one model + reasoning control. Its anchored, non-modal dialog keeps model and
+  effort in one place; changing a model leaves the dialog open so the updated reasoning choices are
+  immediately available. Provider, endpoint and permissions stay separate controls.
+- The discrete slider contains only the empty CLI-default value followed by the exact levels from
+  `effortOptions` for the active model or custom endpoint, in their source order. Never interpolate
+  levels or infer order from the level ids. With no reported levels, keep the default read-only and
+  render no slider.
+- Empty effort means omit the CLI flag; it is a real slider stop, not a guessed model default. The
+  store's `setChatOptions` remains the single place that normalizes an effort after a model change.
+- The dialog handles Escape before the chat's turn-stop shortcut, closes on outside pointer/focus or
+  when disabled, and restores focus to its trigger on Escape. Native range semantics provide keyboard
+  control and `aria-valuetext`; visual ticks stay hidden from assistive technology.
+- `/model` keeps its model-only command picker. Both model pickers share the same option resolution
+  and custom-model prompt.
+
 ## Questions and plans
 
 - `<TIDE_QUESTION>` allows one marker per turn, nonempty header/question, 2–4 labelled/described options and

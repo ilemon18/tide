@@ -139,7 +139,8 @@ contracts, not a test inventory.
 - Memory-profile tests guard live budget changes, profile-before-settings notification, visible/idle/hidden
   reclaim boundaries, persisted Agent eviction of idle chats, lightweight tree/chain/terminal caps and
   preservation of active, dirty, running and drafted work. File-tree motion tests guard bounded visible-row
-  planning, scroll cancellation and disabling under lightweight or reduced motion.
+  planning, scroll cancellation, animation-time folder clicks and rapid reversal, file double-click
+  suppression, pointer-capture cleanup, drag suppression and disabling under lightweight or reduced motion.
 - Terminal tests guard output bounds, exit status precedence, workspace file links, approved preview text,
   command validation, script selection, single launch and project isolation. Search tests cover session
   recall, saved filters, exact file exclusion and revised replacement targets after confirmation.

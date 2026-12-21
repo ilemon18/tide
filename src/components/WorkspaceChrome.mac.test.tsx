@@ -41,7 +41,7 @@ it('uses native macOS controls and a deep drag area inside the shared caption ro
 })
 
 it('centers native traffic lights on the primary caption row', () => {
-  expect(tauriConfig.app.windows[0].trafficLightPosition).toEqual({ x: 32, y: 23 })
+  expect(tauriConfig.app.windows[0].trafficLightPosition).toEqual({ x: 32, y: 26 })
 })
 
 it('never mounts DOM caption buttons on macOS', () => {

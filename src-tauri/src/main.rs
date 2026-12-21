@@ -94,8 +94,10 @@ fn create_window(
     let builder = builder
         .title_bar_style(tauri::TitleBarStyle::Overlay)
         .hidden_title(true)
-        // Keep macOS traffic lights on the 40px primary tab bar centerline shared with the web controls.
-        .traffic_light_position(tauri::LogicalPosition::new(32.0, 23.0));
+        // The 14px AppKit buttons use y as extra title-bar inset: 26px puts their center 24px from
+        // the window top, matching the 4px shell inset plus the 40px caption row centerline shared
+        // with the web sidebar toggle.
+        .traffic_light_position(tauri::LogicalPosition::new(32.0, 26.0));
 
     #[cfg(windows)]
     let builder = builder.additional_browser_args(WEBVIEW_ARGS);

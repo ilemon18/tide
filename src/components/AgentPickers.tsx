@@ -1,12 +1,13 @@
-import { useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties } from 'react'
+import { createPortal } from 'react-dom'
 import { useAgent } from '../store/agent'
 import { useSettings } from '../store/settings'
-import { enabledCustomModels, findCustomProvider } from '../lib/customProviders'
+import { enabledCustomModels, findCustomProvider, type CustomProvider } from '../lib/customProviders'
 import { effortOptions } from '../lib/agentModelFallbacks'
 import { useUi } from '../store/ui'
 import { t, useT } from '../i18n'
 import { AgentProviderIcon } from './AgentProviderIcon'
-import type { AgentPermissionMode } from '../lib/ipc'
+import type { AgentCatalog, AgentPermissionMode } from '../lib/ipc'
 import { Icon } from './Icon'
 import { Picker, type PickerOption } from './Picker'
 export { Picker } from './Picker'
@@ -22,6 +23,62 @@ const EFFORT_KEYS = {
   max: 'agent.effort.max',
   ultra: 'agent.effort.ultra',
 } as const
+
+type ModelChoice = { id: string; label: string }
+
+/** The model list shared by the slash-command picker and the combined composer control. */
+function modelChoices(
+  provider: string,
+  customProviderId: string | undefined,
+  value: string,
+  catalog: AgentCatalog | undefined,
+  customProviders: readonly CustomProvider[],
+  defaultLabel: string,
+): ModelChoice[] {
+  const custom = findCustomProvider(customProviders, customProviderId)
+  // A saved endpoint's own list replaces the CLI catalog: the CLI's built-in names would point at
+  // the wrong service once a proxy is in use.
+  const customModels = custom && custom.cli === provider ? enabledCustomModels(custom) : []
+  const choices: ModelChoice[] = [
+    { id: '', label: defaultLabel },
+    ...(customModels.length > 0
+      ? customModels.map((model) => ({ id: model.id, label: model.label || model.id }))
+      : (catalog?.models ?? []).map((model) => ({ id: model.id, label: model.label }))),
+  ]
+  // A hand-entered id is still the current selection even when discovery cannot name it.
+  if (value && !choices.some((choice) => choice.id === value)) {
+    choices.push({ id: value, label: value })
+  }
+  return choices
+}
+
+function modelEfforts(
+  provider: string,
+  customProviderId: string | undefined,
+  model: string,
+  catalog: AgentCatalog | undefined,
+  customProviders: readonly CustomProvider[],
+): string[] {
+  const custom = findCustomProvider(customProviders, customProviderId)
+  const customModel =
+    custom && custom.cli === provider ? custom.models.find((item) => item.id === model) : undefined
+  return [...new Set(effortOptions(provider, model, catalog, customModel?.efforts).filter(Boolean))]
+}
+
+function askCustomModel(value: string, onPick: (id: string) => void) {
+  void useUi
+    .getState()
+    .askText({
+      title: t('agent.picker.customModel'),
+      message: t('agent.picker.customModelHint'),
+      value,
+      confirmText: t('common.continue'),
+    })
+    .then((next) => {
+      const id = next?.trim()
+      if (id) onPick(id)
+    })
+}
 
 export function effortLabel(id: string, fallback: string): string {
   if (!id) return fallback
@@ -117,15 +174,15 @@ export function ModelPicker({
   const t = useT()
   const catalog = useAgent((s) => s.catalogs[provider])
   const customProviders = useSettings((s) => s.customProviders)
-  const custom = findCustomProvider(customProviders, customProviderId)
-  // A saved endpoint's own list replaces the CLI catalog: the CLI's built-in names would point at
-  // the wrong service once a proxy is in use.
-  const customModels = custom && custom.cli === provider ? enabledCustomModels(custom) : []
   const options: PickerOption[] = [
-    { id: '', label: t('agent.picker.defaultModel') },
-    ...(customModels.length > 0
-      ? customModels.map((model) => ({ id: model.id, label: model.label || model.id }))
-      : (catalog?.models ?? []).map((model) => ({ id: model.id, label: model.label }))),
+    ...modelChoices(
+      provider,
+      customProviderId,
+      value,
+      catalog,
+      customProviders,
+      t('agent.picker.defaultModel'),
+    ),
     { id: '__custom', label: t('agent.picker.customModel') },
   ]
   return (
@@ -140,59 +197,266 @@ export function ModelPicker({
           onPick(id)
           return
         }
-        void useUi
-          .getState()
-          .askText({
-            title: t('agent.picker.customModel'),
-            message: t('agent.picker.customModelHint'),
-            value,
-            confirmText: t('common.continue'),
-          })
-          .then((next) => {
-            if (next && next.trim()) onPick(next.trim())
-          })
+        askCustomModel(value, onPick)
       }}
       disabled={disabled}
     />
   )
 }
 
-export function EffortPicker({
+export function ModelReasoningPicker({
   provider,
   customProviderId,
   model,
-  value,
-  onPick,
+  effort,
+  onModel,
+  onEffort,
   disabled,
 }: {
   provider: string
   customProviderId?: string
   model: string
-  value: string
-  onPick: (id: string) => void
+  effort: string
+  onModel: (id: string) => void
+  onEffort: (id: string) => void
   disabled?: boolean
 }) {
   const t = useT()
   const catalog = useAgent((s) => s.catalogs[provider])
   const customProviders = useSettings((s) => s.customProviders)
-  const custom = findCustomProvider(customProviders, customProviderId)
-  const customModel =
-    custom && custom.cli === provider ? custom.models.find((item) => item.id === model) : undefined
-  const levels = effortOptions(provider, model, catalog, customModel?.efforts)
-  const options: PickerOption[] = [
-    { id: '', label: t('agent.picker.defaultEffort') },
-    ...levels.map((level) => ({ id: level, label: effortLabel(level, level) })),
-  ]
+  const choices = modelChoices(
+    provider,
+    customProviderId,
+    model,
+    catalog,
+    customProviders,
+    t('agent.picker.defaultModel'),
+  )
+  const levels = modelEfforts(provider, customProviderId, model, catalog, customProviders)
+  const effortChoices = ['', ...levels]
+  const selectedEffort = effortChoices.includes(effort) ? effort : ''
+  const selectedIndex = effortChoices.indexOf(selectedEffort)
+  const defaultEffortLabel = t('agent.picker.defaultEffort')
+  const effortText = effortLabel(selectedEffort, defaultEffortLabel)
+  const modelLabel = choices.find((choice) => choice.id === model)?.label ?? model
+  const showEffort = levels.length > 0 && (model !== '' || selectedEffort !== '')
+  const accessibleLabel = showEffort
+    ? `${t('agent.picker.modelReasoning')}: ${modelLabel} · ${effortText}`
+    : `${t('agent.picker.modelReasoning')}: ${modelLabel}`
+  const [open, setOpen] = useState(false)
+  const [placement, setPlacement] = useState({ left: 8, top: 8, width: 324, maxHeight: 420 })
+  const triggerRef = useRef<HTMLButtonElement>(null)
+  const panelRef = useRef<HTMLDivElement>(null)
+  const panelId = useId()
+
+  useEffect(() => {
+    if (disabled) setOpen(false)
+  }, [disabled])
+
+  useEffect(() => {
+    if (!open || disabled) return
+    const selected = panelRef.current?.querySelector<HTMLElement>('[data-agent-model-selected="true"]')
+    ;(selected ?? panelRef.current)?.focus()
+  }, [open, model, disabled])
+
+  useEffect(() => {
+    if (!open) return
+    const onPointerDown = (event: PointerEvent) => {
+      const target = event.target
+      if (!(target instanceof Node)) return
+      if (panelRef.current?.contains(target) || triggerRef.current?.contains(target)) return
+      setOpen(false)
+    }
+    const onFocusIn = (event: FocusEvent) => {
+      const target = event.target
+      if (!(target instanceof Node)) return
+      if (panelRef.current?.contains(target) || triggerRef.current?.contains(target)) return
+      setOpen(false)
+    }
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return
+      event.preventDefault()
+      event.stopPropagation()
+      setOpen(false)
+      triggerRef.current?.focus()
+    }
+    const onWindowBlur = () => setOpen(false)
+    document.addEventListener('pointerdown', onPointerDown, true)
+    document.addEventListener('focusin', onFocusIn, true)
+    document.addEventListener('keydown', onKeyDown, true)
+    window.addEventListener('blur', onWindowBlur)
+    return () => {
+      document.removeEventListener('pointerdown', onPointerDown, true)
+      document.removeEventListener('focusin', onFocusIn, true)
+      document.removeEventListener('keydown', onKeyDown, true)
+      window.removeEventListener('blur', onWindowBlur)
+    }
+  }, [open])
+
+  useLayoutEffect(() => {
+    if (!open) return
+    const node = panelRef.current
+    const anchor = triggerRef.current
+    if (!node || !anchor) return
+    const place = () => {
+      const rect = anchor.getBoundingClientRect()
+      const margin = 8
+      const gap = 6
+      const width = Math.max(0, Math.min(324, window.innerWidth - margin * 2))
+      const viewportMax = Math.max(0, window.innerHeight - margin * 2)
+      const naturalHeight = Math.min(Math.max(node.scrollHeight, 0), 420, viewportMax)
+      const above = Math.max(0, rect.top - gap - margin)
+      const below = Math.max(0, window.innerHeight - rect.bottom - gap - margin)
+      const openAbove = above >= naturalHeight || above >= below
+      const available = openAbove ? above : below
+      const maxHeight = Math.min(420, viewportMax, available > 0 ? available : viewportMax)
+      const height = Math.min(naturalHeight, maxHeight)
+      const maxLeft = Math.max(margin, window.innerWidth - width - margin)
+      const left = Math.min(Math.max(margin, rect.left), maxLeft)
+      const idealTop = openAbove ? rect.top - gap - height : rect.bottom + gap
+      const maxTop = Math.max(margin, window.innerHeight - height - margin)
+      const top = Math.min(Math.max(margin, idealTop), maxTop)
+      setPlacement((current) =>
+        current.left === left &&
+        current.top === top &&
+        current.width === width &&
+        current.maxHeight === maxHeight
+          ? current
+          : { left, top, width, maxHeight },
+      )
+    }
+    place()
+    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(place)
+    observer?.observe(node)
+    observer?.observe(anchor)
+    window.addEventListener('resize', place)
+    document.addEventListener('scroll', place, true)
+    return () => {
+      observer?.disconnect()
+      window.removeEventListener('resize', place)
+      document.removeEventListener('scroll', place, true)
+    }
+  }, [open])
+
+  const sliderProgress = effortChoices.length > 1 ? (selectedIndex / (effortChoices.length - 1)) * 100 : 0
+  const sliderStyle = { '--agent-range-progress': `${sliderProgress}%` } as CSSProperties
+
   return (
-    <Picker
-      label={t('agent.picker.complexity')}
-      hideLabel
-      tip={t('agent.picker.complexityTip')}
-      value={value}
-      options={options}
-      onPick={onPick}
-      disabled={disabled}
-    />
+    <>
+      <button
+        ref={triggerRef}
+        type="button"
+        disabled={disabled}
+        aria-label={accessibleLabel}
+        aria-haspopup="dialog"
+        aria-expanded={open}
+        aria-controls={open ? panelId : undefined}
+        onClick={() => setOpen((current) => !current)}
+        className="flex h-6 min-w-0 max-w-[280px] items-center gap-1 rounded-[var(--r-control)] px-1.5 text-xs text-muted transition-colors duration-fast hover:bg-hover hover:text-fg disabled:cursor-not-allowed disabled:opacity-40"
+      >
+        <span className="min-w-0 truncate text-fg/80">{modelLabel}</span>
+        {showEffort ? (
+          <>
+            <span aria-hidden="true" className="shrink-0 text-muted/50">·</span>
+            <span className="shrink-0 text-muted">{effortText}</span>
+          </>
+        ) : null}
+        <Icon name="chevron-down" size={10} className="shrink-0 text-muted/70" />
+      </button>
+      {open
+        ? createPortal(
+            <div
+              ref={panelRef}
+              id={panelId}
+              role="dialog"
+              aria-modal="false"
+              aria-label={t('agent.picker.modelReasoning')}
+              tabIndex={-1}
+              className="fixed z-[var(--z-menu)] flex flex-col overflow-hidden rounded-popup border border-line-soft bg-popup p-2.5 shadow-popup"
+              style={placement}
+            >
+              <div className="shrink-0 px-1 pb-1 text-2xs font-medium text-muted">
+                {t('agent.picker.model')}
+              </div>
+              <div
+                role="group"
+                aria-label={t('agent.picker.model')}
+                className="min-h-0 overflow-y-auto"
+              >
+                {choices.map((choice) => {
+                  const selected = choice.id === model
+                  return (
+                    <button
+                      key={choice.id || '__default'}
+                      type="button"
+                      aria-pressed={selected}
+                      data-agent-model-selected={selected ? 'true' : undefined}
+                      onClick={() => { if (!selected) onModel(choice.id) }}
+                      className={`flex h-7 w-full items-center gap-2 rounded-[var(--r-row)] px-1.5 text-left text-xs transition-colors duration-fast ${
+                        selected
+                          ? 'bg-row-selected text-fg'
+                          : 'text-fg/80 hover:bg-hover hover:text-fg'
+                      }`}
+                    >
+                      <span className="min-w-0 flex-1 truncate">{choice.label}</span>
+                      {selected ? <Icon name="check" size={11} className="shrink-0 text-accent" /> : null}
+                    </button>
+                  )
+                })}
+                <div className="mt-1 border-t border-line-soft pt-1">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setOpen(false)
+                      askCustomModel(model, onModel)
+                    }}
+                    className="flex h-7 w-full items-center rounded-[var(--r-row)] px-1.5 text-left text-xs text-muted transition-colors duration-fast hover:bg-hover hover:text-fg"
+                  >
+                    {t('agent.picker.customModel')}
+                  </button>
+                </div>
+              </div>
+              <div className="mt-2 shrink-0 border-t border-line-soft pt-2">
+                <div className="flex items-baseline justify-between gap-3 px-1">
+                  <span className="text-2xs font-medium text-muted">{t('agent.picker.reasoning')}</span>
+                  <span className="min-w-0 truncate text-xs text-fg/80">{effortText}</span>
+                </div>
+                {levels.length > 0 ? (
+                  <>
+                    <input
+                      type="range"
+                      min={0}
+                      max={effortChoices.length - 1}
+                      step={1}
+                      value={selectedIndex}
+                      disabled={disabled}
+                      aria-label={t('agent.picker.reasoning')}
+                      aria-valuetext={effortText}
+                      onChange={(event) => {
+                        const next = effortChoices[Number(event.currentTarget.value)]
+                        if (next !== undefined) onEffort(next)
+                      }}
+                      className="agent-reasoning-range mt-2"
+                      style={sliderStyle}
+                    />
+                    <div aria-hidden="true" className="mt-1 flex items-center justify-between px-[5px]">
+                      {effortChoices.map((choice, index) => (
+                        <span
+                          key={choice || '__default'}
+                          className={`h-1 w-1 rounded-full ${
+                            index <= selectedIndex ? 'bg-accent' : 'bg-line'
+                          }`}
+                        />
+                      ))}
+                    </div>
+                  </>
+                ) : null}
+              </div>
+            </div>,
+            triggerRef.current?.closest('[role="dialog"][aria-modal="true"]') ?? document.body,
+          )
+        : null}
+    </>
   )
 }
 

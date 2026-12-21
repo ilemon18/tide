@@ -23,7 +23,12 @@ import { useSettings } from '../store/settings'
 import { Icon, type IconName } from './Icon'
 import { FileIcon } from './FileIcon'
 import { ContextMenu, type MenuItem } from './ContextMenu'
-import { GitStagedActions } from './GitStagedActions'
+import {
+  GitCommitProposal,
+  GitGenerateCommitAction,
+  GitReviewStagedAction,
+  useGitStagedActions,
+} from './GitStagedActions'
 import { GitCommitHistory } from './GitCommitHistory'
 import { GitDialogs, type GitDialog } from './GitDialogs'
 import { GitSettings } from './GitSettings'
@@ -525,6 +530,13 @@ const RepoSection = memo(function RepoSection({
 
   const operation = status?.operation ?? null
   const opKey = operation ? `${operation.kind}\u0000${status?.pendingMessage ?? ''}` : ''
+  const stagedAssistEnabled = Boolean(agentEnabled && !operation && !status?.conflicts.length && status?.staged.length)
+  const stagedActions = useGitStagedActions({
+    root: root.id,
+    message,
+    onApply: pickHistory,
+    enabled: stagedAssistEnabled,
+  })
 
   // A conflict operation is in progress: prefill the commit box with the message it expects.
   // Only write when the user has not touched it (empty or still the last auto value), so no refresh
@@ -658,6 +670,7 @@ const RepoSection = memo(function RepoSection({
     onClickFile: ClickFile,
     rowActions: RowActionFactory,
     conflictGroup = false,
+    headerAction?: React.ReactNode,
   ) => {
     if (files.length === 0) return null
     const isCollapsed = collapsed[key]
@@ -674,6 +687,7 @@ const RepoSection = memo(function RepoSection({
             </span>
             <span className="ml-1 min-w-4 rounded-full bg-hover-strong px-1 text-center text-2xs font-medium tabular-nums">{files.length}</span>
           </button>
+          {headerAction}
           <div className="invisible flex items-center gap-0.5 group-hover:visible group-focus-within:visible">
             {actions.map((action) => (
               <button
@@ -956,8 +970,7 @@ const RepoSection = memo(function RepoSection({
         <PullSummary key={pullSummary.range.after} root={root.id} summary={pullSummary} agentEnabled={agentEnabled} />
       </Suspense>}
       <div className="px-2 pb-1.5">
-        {agentEnabled && !operation && !status.conflicts.length && status.staged.length > 0 &&
-          <GitStagedActions root={root.id} message={message} onApply={pickHistory} />}
+        {stagedAssistEnabled && <GitCommitProposal controller={stagedActions} />}
         <div className="relative">
         <textarea
           ref={textareaRef}
@@ -979,12 +992,13 @@ const RepoSection = memo(function RepoSection({
           }
           rows={1}
           spellCheck={false}
-          className="block w-full resize-none rounded-[4px] border border-line bg-bg pl-2 pr-[60px] py-1.5 text-sm outline-none placeholder:text-muted/60 focus:border-accent"
+          className={`block w-full resize-none rounded-[4px] border border-line bg-bg pl-2 ${stagedAssistEnabled ? 'pr-[86px]' : 'pr-[60px]'} py-1.5 text-sm outline-none placeholder:text-muted/60 focus:border-accent`}
         />
         <div className="absolute right-1 top-1 flex items-center gap-0.5">
+        {stagedAssistEnabled && <GitGenerateCommitAction controller={stagedActions} />}
         <button type="button" aria-label={t('git.commitHistory')} data-tip={t('git.commitHistory')} aria-haspopup="dialog" aria-expanded={Boolean(historyMenu)} disabled={busy !== null}
           onClick={event => { const rect = event.currentTarget.getBoundingClientRect(); setMenu(null); setCommitMenu(null); setFileMenu(null); setHistoryMenu(previous => previous ? null : { x: rect.right, y: rect.bottom + 6 }) }}
-          className="flex h-6 w-6 cursor-pointer items-center justify-center rounded text-muted hover:bg-hover hover:text-fg disabled:cursor-not-allowed disabled:opacity-40"><Icon name="clock" size={13} /></button>
+          className="flex h-6 w-6 cursor-pointer items-center justify-center rounded text-warning hover:bg-warning/15 disabled:cursor-not-allowed disabled:opacity-40"><Icon name="clock" size={13} /></button>
         <button type="button" aria-label={t('git.clearCommitMessage')} data-tip={t('git.clearCommitMessage')} disabled={!message.length || busy !== null}
           onClick={() => { touched.current = true; autoFilled.current = ''; setHistoryMenu(null); setMessage(''); textareaRef.current?.focus() }}
           className="flex h-6 w-6 cursor-pointer items-center justify-center rounded text-muted hover:bg-hover hover:text-fg disabled:cursor-not-allowed disabled:opacity-40"><Icon name="close" size={12} /></button>
@@ -1025,9 +1039,9 @@ const RepoSection = memo(function RepoSection({
         [],
         onClickStagedFile,
         stagedRowActions,
+        false,
+        stagedAssistEnabled ? <GitReviewStagedAction controller={stagedActions} /> : null,
       )}
-
-      {status.staged.length > 0 && changes.length > 0 ? <div aria-hidden="true" className="mx-2 my-[2px] h-px bg-line" /> : null}
 
       {renderGroup(
         'changes',

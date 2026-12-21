@@ -6,8 +6,9 @@ import type { RootNode, TreeReveal } from '../store/workspace'
 import type { MenuItem } from './ContextMenu'
 import type { GitStatus } from '../lib/ipc'
 import { setMemoryProfile } from '../lib/memoryBudget'
+import { FILE_TREE_MOTION_CLOSE_MS } from '../lib/fileTreeMotion'
 
-const { workspace, settings, tabs, chains, git, ui, search, toggleRootCollapsed, openTerminal, newChat, openDirectory, shortcut } = vi.hoisted(() => ({
+const { workspace, settings, tabs, chains, git, ui, search, toggleRootCollapsed, openTerminal, newChat, openDirectory, shortcut, drag } = vi.hoisted(() => ({
   workspace: {
     roots: [] as RootNode[], activeRootId: '/repo' as string | null, treeReveal: null as TreeReveal | null,
     toggleDir: vi.fn(), loadMore: vi.fn(), moveEntry: vi.fn(),
@@ -23,6 +24,7 @@ const { workspace, settings, tabs, chains, git, ui, search, toggleRootCollapsed,
   toggleRootCollapsed: vi.fn(),
   openTerminal: vi.fn(), newChat: vi.fn(), openDirectory: vi.fn(),
   shortcut: { agentAsk: '', treeDelete: '' },
+  drag: { begin: vi.fn(), justFinished: false },
 }))
 vi.mock('../store/workspace', () => ({
   useWorkspace: Object.assign((select: (state: unknown) => unknown) => select({ ...workspace, toggleRootCollapsed }),
@@ -44,7 +46,7 @@ vi.mock('../store/terminal', () => ({ useTerminal: { getState: () => ({ open: op
 vi.mock('../lib/useShortcut', () => ({ useShortcut: (id: string) => id === 'tree.delete' ? shortcut.treeDelete : id === 'agent.ask' ? shortcut.agentAsk : '' }))
 vi.mock('../lib/actions', () => ({ deleteEntryFlow: vi.fn(), newEntry: vi.fn(), revealEntry: vi.fn(), openFolderDialog: vi.fn(), openProjectDirectory: openDirectory, openProjectTerminal: vi.fn(), revealInExplorer: vi.fn() }))
 vi.mock('../lib/clipboard', () => ({ copyText: vi.fn() }))
-vi.mock('../lib/fileDragState', () => ({ beginFilePointerDrag: vi.fn(), wasFileDragJustFinished: () => false }))
+vi.mock('../lib/fileDragState', () => ({ beginFilePointerDrag: drag.begin, wasFileDragJustFinished: () => drag.justFinished }))
 vi.mock('../i18n', () => ({ useT: () => (key: string) => key, useLocale: () => 'en', t: (key: string) => key }))
 vi.mock('./FileIcon', () => ({ FileIcon: () => null }))
 vi.mock('./Icon', () => ({ Icon: () => null }))
@@ -70,6 +72,7 @@ beforeEach(() => {
   workspace.treeReveal = null
   workspace.revealPath.mockReset()
   workspace.clearTreeReveal.mockReset()
+  drag.justFinished = false
   workspace.roots = [{ id: '/repo', name: 'Repo', isGitRepo: false, collapsed: false, expanded: {},
     tree: { '': { entries: [], total: 0, hasMore: false, loading: false } } }]
   vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} })
@@ -573,7 +576,10 @@ function media(reduced: boolean) {
 function installAnimationApi() {
   const original = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'animate')
   const cancel = vi.fn()
-  const animate = vi.fn(() => ({ finished: new Promise<void>(() => {}), cancel }))
+  const animate = vi.fn((_keyframes: Keyframe[], _options?: KeyframeAnimationOptions) => ({
+    finished: new Promise<void>(() => {}),
+    cancel,
+  }))
   Object.defineProperty(HTMLElement.prototype, 'animate', { configurable: true, value: animate })
   return {
     animate,
@@ -585,9 +591,10 @@ function installAnimationApi() {
   }
 }
 
-function directory(open = false) {
+function directory(open = false): RootNode {
   return {
-    id: '/repo', name: 'Repo', isGitRepo: false, collapsed: false, expanded: open ? { docs: true } : {},
+    id: '/repo', name: 'Repo', isGitRepo: false, collapsed: false,
+    expanded: open ? { docs: true } : {},
     tree: {
       '': { entries: [{ name: 'docs', path: 'docs', isDir: true, isSymlink: false, ignored: false, size: 0, mtime: 0 }], total: 1, hasMore: false, loading: false },
       ...(open ? { docs: { entries: [{ name: 'child.ts', path: 'docs/child.ts', isDir: false, isSymlink: false, ignored: false, size: 1, mtime: 1 }], total: 1, hasMore: false, loading: false } } : {}),
@@ -640,4 +647,99 @@ it('toggles immediately without motion in lightweight mode or with reduced motio
   } finally {
     api.restore()
   }
+})
+
+it('toggles a folder on a rapid second click but keeps file double-click suppression', () => {
+  media(false)
+  workspace.roots = [directory(false)]
+  const view = render(<FileTree />)
+  fireEvent.click(screen.getByText('docs'), { detail: 1 })
+  expect(workspace.toggleDir).toHaveBeenCalledTimes(1)
+
+  workspace.roots = [directory(true)]
+  view.rerender(<FileTree />)
+  fireEvent.click(screen.getByText('docs'), { detail: 2 })
+  expect(workspace.toggleDir).toHaveBeenCalledTimes(2)
+  expect(workspace.toggleDir).toHaveBeenLastCalledWith('/repo', 'docs')
+
+  workspace.roots = [{
+    id: '/repo', name: 'Repo', isGitRepo: false, collapsed: false, expanded: {},
+    tree: {
+      '': {
+        entries: [{ name: 'a.ts', path: 'a.ts', isDir: false, isSymlink: false, ignored: false, size: 1, mtime: 1 }],
+        total: 1, hasMore: false, loading: false,
+      },
+    },
+  }]
+  view.rerender(<FileTree />)
+  const file = screen.getByText('a.ts')
+  fireEvent.click(file, { detail: 1 })
+  fireEvent.click(file, { detail: 2 })
+  expect(tabs.openFile).toHaveBeenCalledTimes(1)
+})
+
+it('keeps active motion until an accepted row click, captures the pressed row and reverses direction', async () => {
+  media(false)
+  const api = installAnimationApi()
+  try {
+    let finish!: () => void
+    workspace.toggleDir.mockReturnValueOnce(new Promise<void>((done) => { finish = done }))
+    workspace.roots = [directory(false)]
+    const view = render(<FileTree />)
+    fireEvent.click(screen.getByText('docs'), { detail: 1 })
+    workspace.roots = [directory(true)]
+    view.rerender(<FileTree />)
+    await act(async () => {
+      finish()
+      await Promise.resolve()
+      await Promise.resolve()
+    })
+    const openAnimations = api.animate.mock.calls.length
+    expect(openAnimations).toBeGreaterThan(0)
+    expect(api.cancel).not.toHaveBeenCalled()
+
+    workspace.toggleDir.mockImplementationOnce(() => {
+      workspace.roots = [directory(false)]
+      return Promise.resolve()
+    })
+    const row = screen.getByText('docs').closest<HTMLElement>('.tree-row')!
+    const setPointerCapture = vi.fn()
+    const releasePointerCapture = vi.fn()
+    row.setPointerCapture = setPointerCapture
+    row.hasPointerCapture = vi.fn(() => true)
+    row.releasePointerCapture = releasePointerCapture
+
+    fireEvent.pointerDown(row, { button: 0, pointerId: 7 })
+    expect(setPointerCapture).toHaveBeenCalledWith(7)
+    expect(api.cancel).not.toHaveBeenCalled()
+    expect(workspace.toggleDir).toHaveBeenCalledTimes(1)
+
+    fireEvent.pointerUp(row, { pointerId: 7 })
+    expect(releasePointerCapture).toHaveBeenCalledWith(7)
+    expect(workspace.toggleDir).toHaveBeenCalledTimes(1)
+
+    fireEvent.click(row, { detail: 2 })
+    await act(async () => {
+      await Promise.resolve()
+      await Promise.resolve()
+    })
+    expect(workspace.toggleDir).toHaveBeenCalledTimes(2)
+    expect(api.cancel).toHaveBeenCalled()
+    expect(api.animate.mock.calls.length).toBeGreaterThan(openAnimations)
+    expect(api.animate.mock.calls.some(([, options]) => options?.duration === FILE_TREE_MOTION_CLOSE_MS)).toBe(true)
+
+    fireEvent.pointerDown(row, { button: 0, pointerId: 8 })
+    fireEvent.pointerCancel(row, { pointerId: 8 })
+    expect(releasePointerCapture).toHaveBeenLastCalledWith(8)
+  } finally {
+    api.restore()
+  }
+})
+
+it('does not toggle a folder when the click follows a completed drag', () => {
+  drag.justFinished = true
+  workspace.roots = [directory(true)]
+  render(<FileTree />)
+  fireEvent.click(screen.getByText('docs'), { detail: 1 })
+  expect(workspace.toggleDir).not.toHaveBeenCalled()
 })

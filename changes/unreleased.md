@@ -8,3 +8,5 @@
 - 将项目徽标居中于活动栏上方，把活动栏分割线延伸到项目行，并让项目名称与文件树对齐。
 - Animate explicit folder open/close in the file tree and tighten lightweight mode's responsive memory budgets, terminal/Agent caches and background scheduling.
 - 为文件树的显式文件夹展开与收起增加动效，并收紧轻量模式下的响应式内存预算、终端／Agent 缓存和后台调度。
+- Keep file-tree folder clicks responsive while motion is active, allowing a quick second click to collapse immediately.
+- 文件树动效播放时保持文件夹单击可靠，快速再次单击可立即收起。
