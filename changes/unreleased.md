@@ -12,3 +12,11 @@
 - 文件树动效播放时保持文件夹单击可靠，快速再次单击可立即收起。
 - Show file and folder actions in the project header only while Explorer is active.
 - 仅在资源管理器处于活动状态时，在项目栏中显示文件与文件夹操作。
+- Unify neutral light theme surfaces around `#F2F2F0`: use white chrome, warm off-white panels, and lighter hover,
+  selected and pressed fills across Tide, Light Modern, Light, GitHub Light, One Light and Xcode Light.
+- 将中性浅色主题的表面灰色统一到 `#F2F2F0` 附近：Tide、Light Modern、Light、GitHub Light、One Light 与 Xcode Light
+  改用白色框架、暖白面板以及更浅的悬停、选中与按下背景，同时保留各自强调色和彩色选区。
+- Speed up the macOS menu-bar Loading icon cycle slightly while preserving its 16-frame animation.
+- 略微加快 macOS 菜单栏 Loading 图标的转动速度，同时保留原有的 16 帧动画。
+- Move the favorite-files add action beside the search field and make it a compact icon button.
+- 将常用文件弹窗的添加按钮移到搜索框右侧，并改为紧凑图标按钮。

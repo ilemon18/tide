@@ -57,23 +57,12 @@ keywords:
 
 ## Guard map
 
-- `pnpm check` runs frontend guards; `pnpm verify` adds Rust and docs. `pnpm check:docs` validates metadata,
-  fixtures, budgets, indexes, wrappers, paths/links/scripts. `pnpm docs:route` finds exact docs or ranked candidates;
-  `pnpm docs:sync` writes only the marked table. Other gates live in `package.json` and beside their owners.
-- CI runs Ubuntu/Windows/macOS on tags and manual dispatch. Native accounts, IME, layout, scrolling and cursors
-  need manual checks; WebView2 uses [the Windows check](../docs/windows-responsiveness-check.md). Tests define
-  coverage beside owners; this page tracks commands and cross-module contracts, not a test inventory.
+- `pnpm check` runs frontend guards; `pnpm verify` adds Rust/docs; `pnpm check:docs` validates metadata, fixtures, budgets, indexes, wrappers and paths/links/scripts. `pnpm docs:route` ranks exact docs and `pnpm docs:sync` writes only the marked table; other gates live in `package.json` and owner docs.
+- CI runs Ubuntu/Windows/macOS on tags/manual dispatch. Native accounts, IME, layout, scrolling and cursors need manual checks; WebView2 follows [the Windows check](../docs/windows-responsiveness-check.md). Tests live beside owners.
 
 ## Documentation contract
 
-- Top-level `.ai` docs need a summary, nonempty scopes and short bilingual keywords. Scopes are repository-relative
-  POSIX globs matching real files and including the doc itself. Paths own routing; query keywords only advise.
-- `docs:sync` regenerates the context table. `check:docs` rejects stale tables, bad metadata/globs and missing
-  paths/links/scripts; repeated prose only warns.
-- Limits: routing bundle ≤30KB (`AGENTS.md` + `.ai/context.md` + matched docs), context ≤2.5KB and
-  `AGENTS.md` + context ≤4.5KB. Targets are 6KB per doc and 80KB for `.ai` Markdown; token counts are rough bytes/4.
-- Keep ownership, safety, compatibility, concurrency, cleanup and recovery contracts. Link to code/config/owning docs
-  instead of copying procedures, values or test names; numeric limits name their owner.
-- Skill wrappers keep directory name, canonical description verbatim and one canonical link without procedure.
-  `.ai/skills/README.md` indexes humans; `CLAUDE.md` imports `AGENTS.md`. Preserve triggers/gate behavior;
-  [tide-release](./skills/tide-release/SKILL.md) stays main-only and history policy belongs to `AGENTS.md`.
+- Top-level `.ai` docs need one-line summary, nonempty scopes and short bilingual keywords. Scopes are repository-relative POSIX globs matching real files and the doc itself; paths own routing and keywords only advise.
+- `docs:sync` regenerates context; `check:docs` rejects stale/invalid tables, metadata/globs and missing paths/links/scripts; repeated prose only warns.
+- Limits: routing bundle ≤30KB, context ≤2.5KB and resident ≤4.5KB; targets 6KB/doc and 80KB for `.ai`. Keep ownership, safety, compatibility, concurrency, cleanup and recovery contracts; cite code/config for limits.
+- Skill wrappers keep directory name, canonical description verbatim and one canonical link without procedure. `.ai/skills/README.md` indexes humans; `CLAUDE.md` imports `AGENTS.md`; [tide-release](./skills/tide-release/SKILL.md) stays main-only and history policy belongs to `AGENTS.md`.

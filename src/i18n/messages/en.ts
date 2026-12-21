@@ -533,6 +533,8 @@ export const en = {
   // ---------------------------------------------------------------- Settings: about
   'settings.about.version': 'Version',
   'settings.agent.history': 'Project chat history',
+  'settings.agent.menuBar': 'Show agent progress in menu bar',
+  'settings.agent.menuBarHint': 'Click the Tide icon in the menu bar to see tasks.',
   'settings.agent.browser': 'Browser window for the agent',
   'settings.agent.browserHint': 'Opens remote pages in their own window so a signed-in page can be read into a chat.',
   'settings.agent.customPrompt': 'Custom prompt',
@@ -843,6 +845,9 @@ export const en = {
   'favorites.remove': 'Remove from favorites',
   'favorites.search': 'Search favorite files',
   'favorites.clearSearch': 'Clear search',
+  'favorites.shortcutNavigate': 'Navigate',
+  'favorites.shortcutSelect': 'Select',
+  'favorites.shortcutClose': 'Close',
   'favorites.empty': 'No favorite files yet',
   'favorites.noMatch': 'No matching files',
   'favorites.deleteTitle': 'Delete local file?',

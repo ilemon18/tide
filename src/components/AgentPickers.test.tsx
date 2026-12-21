@@ -124,16 +124,18 @@ it('preserves the compact icon-only agent picker and its accessible provider nam
 })
 
 function renderModelReasoning(overrides: Partial<React.ComponentProps<typeof ModelReasoningPicker>> = {}) {
+  const onModel = vi.fn()
+  const onEffort = vi.fn()
   const props: React.ComponentProps<typeof ModelReasoningPicker> = {
     provider: 'codex',
     model: 'model-a',
     effort: '',
-    onModel: vi.fn(),
-    onEffort: vi.fn(),
+    onModel,
+    onEffort,
     ...overrides,
   }
   const view = render(<ModelReasoningPicker {...props} />)
-  return { ...props, view }
+  return { ...props, onModel, onEffort, view }
 }
 
 it('shows the model and effort as one trigger and omits an unsupported effort', () => {

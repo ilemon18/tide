@@ -18,6 +18,7 @@ use crate::agent::{self, providers, store, AgentEvent, AgentEventPayload, AgentT
 use crate::error::{AppError, AppResult};
 use crate::state::AppState;
 use crate::commands::secrets;
+use crate::menu_bar::{MenuBarQueuedTaskRequest, MenuBarTaskInput, MenuBarTaskKey, MenuBarTaskOutcome};
 
 #[derive(Clone)]
 struct TurnEvents {
@@ -129,6 +130,7 @@ pub struct AgentTurn {
     run_id: String,
     pid: Option<u32>,
     pub cancelled: Arc<AtomicBool>,
+    menu_bar_task: Option<MenuBarTaskKey>,
     transport: Arc<parking_lot::Mutex<agent::transport::Transport>>,
     events: SyncSender<AgentEvent>,
 }
@@ -157,15 +159,22 @@ fn kill_process_group(pid: u32) {
     }
 }
 
-fn release_turn(app: &AppHandle, chat_id: &str, run_id: &str) {
+fn finish_turn(app: &AppHandle, chat_id: &str, run_id: &str, outcome: MenuBarTaskOutcome, duration_ms: Option<u64>) {
     let state = app.state::<AppState>();
-    let mut turns = state.agent_turns.lock();
-    if turns.get(chat_id).is_some_and(|turn| turn.run_id == run_id) {
-        turns.remove(chat_id);
+    let finished = {
+        let mut turns = state.agent_turns.lock();
+        if turns.get(chat_id).is_some_and(|turn| turn.run_id == run_id) {
+            turns.remove(chat_id)
+        } else {
+            None
+        }
+    };
+    if let Some(key) = finished.and_then(|turn| turn.menu_bar_task.clone()) {
+        crate::menu_bar::task_finished(app, &key, outcome, duration_ms);
     }
 }
 
-pub fn kill_turns(turns: &mut HashMap<String, Arc<AgentTurn>>, owner: Option<&str>) {
+pub fn kill_turns(app: &AppHandle, turns: &mut HashMap<String, Arc<AgentTurn>>, owner: Option<&str>) {
     let ids: Vec<String> = turns
         .iter()
         .filter(|(_, turn)| owner.map_or(true, |owner| turn.owner.as_str() == owner))
@@ -175,7 +184,11 @@ pub fn kill_turns(turns: &mut HashMap<String, Arc<AgentTurn>>, owner: Option<&st
     for turn in killed {
         turn.cancelled.store(true, Ordering::Relaxed);
         turn.kill();
+        if let Some(key) = turn.menu_bar_task.as_ref() {
+            crate::menu_bar::task_finished(app, key, MenuBarTaskOutcome::Stopped, None);
+        }
     }
+    if let Some(owner) = owner { crate::menu_bar::owner_removed(app, owner); }
 }
 
 #[tauri::command(async)]
@@ -366,6 +379,16 @@ pub fn agent_send(
     }
     let (tx, rx) = sync_channel::<AgentEvent>(256);
     let cancelled = Arc::new(AtomicBool::new(false));
+    let menu_bar_task = MenuBarTaskInput::from_request(
+        window.label(),
+        &request.chat_id,
+        &request.run_id,
+        &request.root,
+        &request.provider,
+        request.menu_bar_task.as_ref().map(|display| display.title.as_str()),
+        request.menu_bar_task.as_ref(),
+    );
+    let menu_bar_key = menu_bar_task.key.clone();
     turns.insert(
         request.chat_id.clone(),
         Arc::new(AgentTurn {
@@ -373,11 +396,13 @@ pub fn agent_send(
             run_id: request.run_id.clone(),
             pid,
             cancelled: cancelled.clone(),
+            menu_bar_task: Some(menu_bar_key),
             transport: transport.clone(),
             events: tx.clone(),
         }),
     );
     drop(turns);
+    crate::menu_bar::task_started(&app, menu_bar_task);
 
     let chat_id = request.chat_id.clone();
     let provider_id = request.provider.clone();
@@ -601,9 +626,16 @@ pub fn agent_send(
                     emit_pending(&mut pending);
                     // Free the chat before the frontend sees Done: a retry (or the next message)
                     // must not race the cleanup and be rejected as "busy".
-                    if matches!(&event, AgentEvent::Done { .. }) {
+                    if let AgentEvent::Done { ok, cancelled, duration_ms, .. } = &event {
                         saw_done = true;
-                        release_turn(&app_for_events, &chat_id, &events.run_id);
+                        let outcome = if *cancelled {
+                            MenuBarTaskOutcome::Stopped
+                        } else if *ok {
+                            MenuBarTaskOutcome::Success
+                        } else {
+                            MenuBarTaskOutcome::Failed
+                        };
+                        finish_turn(&app_for_events, &chat_id, &events.run_id, outcome, Some(*duration_ms));
                     }
                     events.emit(event);
                     if saw_done { break; }
@@ -615,18 +647,55 @@ pub fn agent_send(
         emit_pending(&mut pending);
         // A parser panic drops the sender without a Done: never leave the chat spinning forever
         if !saw_done {
-            release_turn(&app_for_events, &chat_id, &events.run_id);
+            let duration_ms = started.elapsed().as_millis().min(u64::MAX as u128) as u64;
+            finish_turn(&app_for_events, &chat_id, &events.run_id, MenuBarTaskOutcome::Failed, Some(duration_ms));
             events.emit(AgentEvent::Done {
                 ok: false,
                 cancelled: false,
                 code: None,
-                duration_ms: started.elapsed().as_millis().min(u64::MAX as u128) as u64,
+                duration_ms,
                 completed_at: SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_millis().min(u64::MAX as u128) as u64,
             });
         }
         // Done already released this turn before notifying the view. Never remove a newer turn.
     });
 
+    Ok(())
+}
+
+#[tauri::command]
+pub fn agent_menu_bar_queue(
+    window: tauri::Window,
+    state: State<'_, AppState>,
+    request: MenuBarQueuedTaskRequest,
+) -> AppResult<()> {
+    if !store::valid_id(&request.chat_id) || !store::valid_id(&request.menu_bar_task.id) {
+        return Err(AppError::c("agent.invalidId"));
+    }
+    let _ = state.authorize(&request.root)?;
+    let Some(input) = MenuBarTaskInput::from_queued(
+        window.label(),
+        &request.chat_id,
+        &request.root,
+        &request.provider,
+        &request.menu_bar_task,
+    ) else {
+        return Err(AppError::c("agent.invalidId"));
+    };
+    crate::menu_bar::task_queued(window.app_handle(), input);
+    Ok(())
+}
+
+#[tauri::command]
+pub fn agent_menu_bar_unqueue(
+    window: tauri::Window,
+    chat_id: String,
+    task_id: String,
+) -> AppResult<()> {
+    if !store::valid_id(&chat_id) || !store::valid_id(&task_id) {
+        return Err(AppError::c("agent.invalidId"));
+    }
+    crate::menu_bar::task_unqueued(window.app_handle(), window.label(), &chat_id, &task_id);
     Ok(())
 }
 

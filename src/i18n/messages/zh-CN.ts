@@ -510,6 +510,8 @@ export const zhCN: Messages = {
 
   'settings.about.version': '版本',
   'settings.agent.history': '项目历史对话',
+  'settings.agent.menuBar': '在菜单栏中显示智能体进度',
+  'settings.agent.menuBarHint': '点按菜单栏中的 Tide 图标查看任务。',
   'settings.agent.browser': '智能体浏览器窗口',
   'settings.agent.browserHint': '在独立窗口打开网页，登录后可以把页面内容读进对话。',
   'settings.agent.customPrompt': '自定义提示词',
@@ -799,6 +801,9 @@ export const zhCN: Messages = {
   'favorites.remove': '从常用文件中移除',
   'favorites.search': '搜索常用文件',
   'favorites.clearSearch': '清空搜索',
+  'favorites.shortcutNavigate': '导航',
+  'favorites.shortcutSelect': '选择',
+  'favorites.shortcutClose': '关闭',
   'favorites.empty': '还没有常用文件',
   'favorites.noMatch': '没有匹配的文件',
   'favorites.deleteTitle': '删除本地文件？',

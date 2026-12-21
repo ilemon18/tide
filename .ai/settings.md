@@ -30,7 +30,8 @@ runtime: [runtime.md](./runtime.md).
 
 - Settings reuses `SettingsControls`. General owns favorite visibility/lightweight mode; About owns version/repo/
   updates; Configuration names `settings.json`; Appearance owns theme groups, palette slots and mono fonts; Files &
-  Icons writes `iconTheme`; Agent owns the global prompt. Formatting: [editor.md](./editor.md).
+  Icons writes `iconTheme`; Agent owns the global prompt and macOS menu-bar progress (default on, hidden elsewhere;
+  [menu-bar.md](./menu-bar.md)). Formatting: [editor.md](./editor.md).
 - `DEFAULT_SETTINGS` and Rust `Settings::default` stay identical. Fresh installs write schema-0 defaults, then
   `settings.json` wins. Migrations append, preserve unknown fields and reject invalid dates. Adding a key updates
   types/defaults, migration, UI and `SHARED_KEYS`; retirement removes defaults and records `RETIRED_KEYS`.
@@ -40,5 +41,6 @@ runtime: [runtime.md](./runtime.md).
 - Compatibility: migrate theme slots, Git filters and Boolean defaults without revealing hidden refs or losing
   explicit off values. Providers store only `hasApiKey`; browser access defaults off and repairs to off; temporary
   identity stays window-only. Retired commit templates leave state/export while recent messages remain separate.
-  `agentCustomPrompt` is empty by default and capped in frontend/Rust. Font defaults, independent weight/italic and
+  `agentCustomPrompt` is empty by default and capped in frontend/Rust; `agentMenuBarProgress` preserves an explicit off
+  across schema 33 → 34. Font defaults, independent weight/italic and
   legacy code-font compatibility stay in the settings and font owners.

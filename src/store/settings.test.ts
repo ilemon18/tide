@@ -78,6 +78,24 @@ describe('Unused import dimming preference', () => {
   })
 })
 
+describe('Menu-bar agent progress preference', () => {
+  it('defaults on for legacy settings and preserves an explicit off', async () => {
+    const { agentMenuBarProgress: _missing, ...legacy } = DEFAULT_SETTINGS
+    vi.mocked(api.loadSettings).mockResolvedValue({ ...legacy, schemaVersion: 33 } as Settings)
+    await useSettings.getState().load()
+    expect(useSettings.getState().agentMenuBarProgress).toBe(true)
+
+    vi.mocked(api.loadSettings).mockResolvedValue({ ...DEFAULT_SETTINGS, agentMenuBarProgress: false })
+    await useSettings.getState().load()
+    expect(useSettings.getState().agentMenuBarProgress).toBe(false)
+  })
+
+  it('syncs across windows', () => {
+    useSettings.getState().applyExternal({ ...DEFAULT_SETTINGS, agentMenuBarProgress: false })
+    expect(useSettings.getState().agentMenuBarProgress).toBe(false)
+  })
+})
+
 describe('Symbol ruler preference', () => {
   it('defaults on for legacy settings and preserves an explicit off', async () => {
     const legacy = { ...DEFAULT_SETTINGS } as Partial<Settings>

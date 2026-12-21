@@ -43,6 +43,7 @@ import { Icon } from './Icon'
 import type { IconName } from './Icon'
 import { TideMark } from './TideMark'
 import { formatVersion } from '../lib/version'
+import { isMac } from '../lib/paths'
 import {
   LOCALES,
   LOCALE_LABELS,
@@ -671,6 +672,19 @@ export function SettingsView() {
               onChange={(value) => set('agentHistoryEnabled', value)}
             />
           </Row>
+          {isMac() ? (
+            <Row label={t('settings.agent.menuBar')} hint={t('settings.agent.menuBarHint')}>
+              <Toggle
+                ariaLabel={t('settings.agent.menuBar')}
+                value={settings.agentMenuBarProgress}
+                disabled={!settings.agentEnabled}
+                onChange={(value) => {
+                  set('agentMenuBarProgress', value)
+                  useSettings.getState().flush()
+                }}
+              />
+            </Row>
+          ) : null}
           <Row label={t('settings.agent.browser')} hint={t('settings.agent.browserHint')}>
             <Toggle
               ariaLabel={t('settings.agent.browser')}

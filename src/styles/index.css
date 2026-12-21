@@ -388,8 +388,8 @@
 
   /* Tide (default): first-paint fallback matching src/theme/palettes.ts */
   --c-bg: #ffffff;
-  --c-panel: #fafafa;
-  --c-panel-alt: #f3f3f3;
+  --c-panel: #fafaf8;
+  --c-panel-alt: #f2f2f0;
   --c-navigation: #ffffff;
   --c-popup: #ffffff;
   --c-border: #e5e5e5;
@@ -397,9 +397,9 @@
   --c-muted: #666666;
   --c-accent: #0a726e;
   --c-accent-fg: #ffffff;
-  --c-hover: #f2f2f2;
-  --c-active: #eaeaea;
-  --c-selection: #e4e8ea;
+  --c-hover: #f2f2f0;
+  --c-active: #ebebe8;
+  --c-selection: #eeeeec;
   --c-success: #1a7d4a;
   --c-warning: #8a6403;
   --c-danger: #c4374b;
@@ -461,15 +461,17 @@
   --z-critical: 100; /* error dialog */
   --z-top: 1000; /* cursor-following drag ghost, chat token details */
 
-  /* ---- Derived semantic colors: all mixed from the current palette ---- */
+  /* ---- Derived semantic colors: shared neutral ramp or mixed from the current palette ---- */
   /* Frozen-at-root aliases of the palette fg/muted. Scoped overrides (see .tide-chrome below) must
      derive from these, not from --c-fg/--c-muted themselves: a custom property that references
      itself on the same element is a cycle and computes to the guaranteed-invalid value. */
+  /* Neutral light themes receive the shared ramp below at runtime; the first-paint fallback mirrors Tide. */
   /* Hover: translucent foreground overlay — airier than opaque gray and doesn't hide inline swatches */
-  --c-hover-soft: color-mix(in srgb, var(--c-fg) 6%, transparent);
-  --c-hover-strong: color-mix(in srgb, var(--c-fg) 10%, transparent);
+  --c-hover-soft: color-mix(in srgb, #2c2c2a 4%, transparent);
+  --c-hover-strong: color-mix(in srgb, #2c2c2a 7%, transparent);
   /* Solid equivalent of row hover: the explorer's hover overlay needs an opaque fill for gradients, so it must match the row background */
-  --c-row-hover-solid: color-mix(in srgb, var(--c-fg) 6%, var(--c-panel));
+  --c-row-hover-solid: #f2f2f0;
+  --c-row-hover-on-bg: #f2f2f0;
   /* Diff row tints: success/danger mixed into the surface, so all palettes read the same weight and the
      added / deleted lines stay visible without becoming heavy blocks of color */
   --c-diff-add: color-mix(in srgb, var(--c-success) 13%, var(--c-bg));
@@ -478,13 +480,14 @@
   --c-diff-del-strong: color-mix(in srgb, var(--c-danger) 28%, var(--c-bg));
   /* Agent user turn bubble: blue tint follows each palette; #d7e5fa on Tide's white background */
   --c-agent-user: color-mix(in srgb, #377de6 20%, var(--c-bg));
-  /* Selected: light accent tint; falls back to neutral when the window loses focus */
-  --c-row-selected: color-mix(in srgb, var(--c-accent) 18%, var(--c-panel));
-  --c-row-selected-inactive: color-mix(in srgb, var(--c-fg) 9%, var(--c-panel));
+  /* Neutral light themes use one shared selected fill; other palettes keep a palette-derived tint. */
+  --c-row-selected: #eeeeec;
+  --c-row-selected-inactive: #eeeeec;
+  --c-checker: #f2f2f0;
   /* 1px border for the selected tab */
   --c-tab-active-border: color-mix(in srgb, var(--c-accent) 26%, var(--c-border));
   --c-border-soft: color-mix(in srgb, var(--c-border) 70%, transparent);
-  --c-shell-canvas: color-mix(in srgb, var(--c-fg) 4%, var(--c-bg));
+  --c-shell-canvas: #f2f2f0;
   --c-shell-border: color-mix(in srgb, var(--c-fg) 10%, transparent);
   --c-scrollbar: color-mix(in srgb, var(--c-fg) 20%, transparent);
   --c-scrollbar-hover: color-mix(in srgb, var(--c-fg) 34%, transparent);
@@ -897,7 +900,7 @@
   }
 
   .diff-selectable [role='row']:hover > .diff-line-no {
-    background-color: color-mix(in srgb, var(--c-fg) 6%, var(--c-bg));
+    background-color: var(--c-row-hover-on-bg);
   }
 
   .diff-selectable [role='row'][aria-selected='true'] > .diff-line-no {
@@ -915,7 +918,7 @@
   }
 
   .blame-row:hover > .code-line-pin {
-    background-color: color-mix(in srgb, var(--c-fg) 6%, var(--c-bg));
+    background-color: var(--c-row-hover-on-bg);
   }
 
   /* CodeMirror base layout fallback: gutters and content side by side, scroller bounded by the container */
@@ -1225,7 +1228,7 @@
   }
 
   .tree-row[data-selected='true'] {
-    --row-fill: color-mix(in srgb, var(--c-fg) 7%, var(--c-panel));
+    --row-fill: var(--c-row-selected-inactive);
   }
 
   /* A file / folder is being dragged onto this folder row (move, not open) */
@@ -1970,15 +1973,6 @@
   color: var(--c-muted);
   margin-left: 12px;
   flex-shrink: 0;
-}
-
-/* ---- Tide: plain light island ---------------------------------------------
-   No decorative tint: the base is white with neutral, very light surfaces (panel #fafafa, borders #e5e5e5).
-   The accent stays functional only — buttons, focus rings, badges, links — so the window reads as a plain
-   light editor, not a tinted one. Selection and the active tab border are neutral greys here. */
-[data-theme='tide'] {
-  --c-row-selected: color-mix(in srgb, var(--c-fg) 8%, var(--c-panel));
-  --c-tab-active-border: color-mix(in srgb, var(--c-fg) 9%, var(--c-border));
 }
 
 /* Native pointer feedback follows semantics even inside selectable editor/preview content. */

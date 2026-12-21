@@ -11,7 +11,24 @@ import { useT } from '../i18n'
 import { ContextMenu, type MenuItem } from './ContextMenu'
 import { FileIcon } from './FileIcon'
 import { Icon } from './Icon'
-import { dialogHeader, dialogIconButton } from './DialogControls'
+import { dialogIconButton, dialogSurface } from './DialogControls'
+
+function Keycap({ children }: { children: React.ReactNode }) {
+  return (
+    <kbd className="inline-flex h-5 min-w-5 items-center justify-center rounded-[var(--r-control)] bg-panel px-1 text-2xs leading-none text-muted">
+      {children}
+    </kbd>
+  )
+}
+
+function ShortcutHint({ children, label }: { children: React.ReactNode; label: string }) {
+  return (
+    <span className="flex items-center gap-1.5 whitespace-nowrap">
+      <span className="flex items-center gap-0.5">{children}</span>
+      <span>{label}</span>
+    </span>
+  )
+}
 
 export function FavoriteFilesDialog() {
   const t = useT()
@@ -26,11 +43,19 @@ export function FavoriteFilesDialog() {
   const [index, setIndex] = useState(0)
   const [menu, setMenu] = useState<{ x: number; y: number; file: typeof favoriteFiles[number] } | null>(null)
   const listRef = useRef<HTMLDivElement>(null)
+  const restoreFocusRef = useRef(true)
+  const [previousFocus] = useState<HTMLElement | null>(() => {
+    const active = document.activeElement
+    return active instanceof HTMLElement && active !== document.body ? active : null
+  })
   const results = useMemo(() => filterFavoriteFiles(favoriteFiles, query), [favoriteFiles, query])
 
-  const close = () => setOverlay(null)
+  const close = (restoreFocus = true) => {
+    restoreFocusRef.current = restoreFocus
+    setOverlay(null)
+  }
   const open = (path: string) => {
-    close()
+    close(false)
     const workspace = useWorkspace.getState()
     const root = [...workspace.roots]
       .map(item => ({ item, rel: relFromAbsolute(item.id, path) }))
@@ -73,13 +98,32 @@ export function FavoriteFilesDialog() {
     listRef.current?.querySelector('[data-active="true"]')?.scrollIntoView?.({ block: 'nearest' })
   }, [index, results.length])
 
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.isComposing || event.keyCode === 229 || event.key !== 'Escape') return
+      const ui = useUi.getState()
+      if (ui.confirmReq || ui.unsavedReq || ui.promptReq || document.querySelector('[data-context-menu]')) return
+      event.preventDefault()
+      event.stopImmediatePropagation()
+      restoreFocusRef.current = true
+      ui.setOverlay(null)
+    }
+    window.addEventListener('keydown', onKeyDown, true)
+    return () => window.removeEventListener('keydown', onKeyDown, true)
+  }, [])
+
+  useEffect(() => () => {
+    if (!restoreFocusRef.current || !previousFocus?.isConnected) return
+    requestAnimationFrame(() => {
+      if (!previousFocus.isConnected) return
+      const active = document.activeElement
+      if (active === null || active === document.body) previousFocus.focus()
+    })
+  }, [previousFocus])
+
   const onKeyDown = (event: React.KeyboardEvent) => {
     if (event.nativeEvent.isComposing || event.keyCode === 229) return
-    if (event.key === 'Escape') {
-      event.preventDefault()
-      event.stopPropagation()
-      close()
-    } else if (event.key === 'ArrowDown') {
+    if (event.key === 'ArrowDown') {
       event.preventDefault()
       setIndex(current => results.length === 0 ? 0 : (current + 1) % results.length)
     } else if (event.key === 'ArrowUp') {
@@ -103,53 +147,46 @@ export function FavoriteFilesDialog() {
         role="dialog"
         aria-modal="true"
         aria-label={t('favorites.title')}
-        className="flex max-h-[80vh] w-[640px] max-w-full flex-col overflow-hidden rounded-dialog border border-line-soft bg-popup shadow-dialog"
+        aria-keyshortcuts="ArrowUp ArrowDown Enter Escape"
+        className={`${dialogSurface} flex h-[min(440px,72vh)] w-[640px] max-w-full flex-col`}
         onMouseDown={event => event.stopPropagation()}
         onKeyDown={onKeyDown}
       >
-        <div className={dialogHeader}>
-          <Icon name="bookmark" size={15} className="text-accent" />
-          <div className="min-w-0 flex-1" />
+        <div className="flex shrink-0 items-center gap-1.5 p-2">
+          <div className="flex h-8 min-w-0 flex-1 items-center gap-1.5 rounded-[var(--r-control)] bg-panel px-2">
+            <Icon name="search" size={13} className="shrink-0 text-muted" />
+            <input
+              autoFocus
+              value={query}
+              onChange={event => setQuery(event.target.value)}
+              placeholder={t('favorites.search')}
+              className="h-full min-w-0 flex-1 bg-transparent text-sm text-fg outline-none placeholder:text-muted/60"
+            />
+            {query ? (
+              <button
+                type="button"
+                onClick={() => setQuery('')}
+                aria-label={t('favorites.clearSearch')}
+                className="flex h-5 w-5 items-center justify-center rounded-[var(--r-row)] text-muted hover:bg-hover hover:text-fg"
+              >
+                <Icon name="close" size={11} />
+              </button>
+            ) : null}
+          </div>
           <button
-            onClick={() => void addFavoriteFilesDialog()}
+            type="button"
             aria-label={t('favorites.addFile')}
             data-tip={t('favorites.addFile')}
+            onClick={() => void addFavoriteFilesDialog()}
             className={dialogIconButton}
           >
             <Icon name="plus" size={14} />
           </button>
-          <button
-            onClick={close}
-            aria-label={t('common.close')}
-            className={dialogIconButton}
-          >
-            <Icon name="close" size={14} />
-          </button>
         </div>
 
-        <div className="flex h-10 shrink-0 items-center gap-2 border-b border-line px-3">
-          <Icon name="search" size={14} className="shrink-0 text-muted" />
-          <input
-            autoFocus
-            value={query}
-            onChange={event => setQuery(event.target.value)}
-            placeholder={t('favorites.search')}
-            className="h-full min-w-0 flex-1 bg-transparent text-sm text-fg outline-none placeholder:text-muted/60"
-          />
-          {query ? (
-            <button
-              onClick={() => setQuery('')}
-              aria-label={t('favorites.clearSearch')}
-              className="flex h-6 w-6 items-center justify-center rounded-[var(--r-row)] text-muted hover:bg-hover hover:text-fg"
-            >
-              <Icon name="close" size={12} />
-            </button>
-          ) : null}
-        </div>
-
-        <div ref={listRef} className="min-h-[120px] max-h-[56vh] overflow-y-auto py-1">
+        <div ref={listRef} aria-keyshortcuts="ArrowUp ArrowDown Enter" className="min-h-0 flex-1 overflow-y-auto px-1 pb-1">
           {results.length === 0 ? (
-            <div className="px-4 py-8 text-center text-sm text-muted">
+            <div className="flex h-full items-center justify-center px-4 text-center text-sm text-muted">
               {favoriteFiles.length === 0 ? t('favorites.empty') : t('favorites.noMatch')}
             </div>
           ) : results.map((file, row) => (
@@ -170,7 +207,7 @@ export function FavoriteFilesDialog() {
                 const rect = event.currentTarget.getBoundingClientRect()
                 setMenu({ file, x: rect.left, y: rect.bottom + 4 })
               }}
-              className={`flex min-h-10 w-full items-center gap-2 px-3 text-left transition-colors duration-fast ${row === index ? 'bg-active text-fg' : 'text-fg/90 hover:bg-hover'}`}
+              className={`flex min-h-10 w-full items-center gap-2 rounded-[var(--r-row)] px-2.5 py-1 text-left transition-colors duration-fast ${row === index ? 'bg-hover text-fg' : 'text-fg/90 hover:bg-hover'}`}
             >
               <FileIcon name={file.name} size={15} className="shrink-0" />
               <span className="flex min-w-0 flex-1 flex-col justify-center gap-0.5">
@@ -179,6 +216,19 @@ export function FavoriteFilesDialog() {
               </span>
             </button>
           ))}
+        </div>
+
+        <div aria-hidden="true" className="flex shrink-0 flex-wrap items-center justify-end gap-x-4 gap-y-1 px-3 pb-2.5 pt-1 text-2xs text-muted">
+          <ShortcutHint label={t('favorites.shortcutNavigate')}>
+            <Keycap><Icon name="arrow-up" size={11} /></Keycap>
+            <Keycap><Icon name="arrow-down" size={11} /></Keycap>
+          </ShortcutHint>
+          <ShortcutHint label={t('favorites.shortcutSelect')}>
+            <Keycap><Icon name="enter" size={12} /></Keycap>
+          </ShortcutHint>
+          <ShortcutHint label={t('favorites.shortcutClose')}>
+            <Keycap>Esc</Keycap>
+          </ShortcutHint>
         </div>
       </div>
       {menu ? <ContextMenu x={menu.x} y={menu.y} items={contextItems} onClose={() => setMenu(null)} /> : null}

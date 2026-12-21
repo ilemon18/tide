@@ -21,6 +21,7 @@ UI `src/`; Rust `src-tauri/`; IPC `src/lib/ipc.ts`; caps `src/lib/memoryBudget.t
 | [icons.md](./icons.md) | Functional UI icon masters, prompts and generated consumers |
 | [live-preview.md](./live-preview.md) | HTML preview and local service lifetimes |
 | [markdown.md](./markdown.md) | Markdown editing, preview and image containment |
+| [menu-bar.md](./menu-bar.md) | macOS menu-bar task progress, menu and native ownership |
 | [release.md](./release.md) | Changelog, versioning and publication |
 | [runtime.md](./runtime.md) | Window shell, lifecycle and memory budget |
 | [settings.md](./settings.md) | Settings page structure and persistence |

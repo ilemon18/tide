@@ -66,7 +66,7 @@ import { onUpdateFlush } from './lib/update'
 import { useT, onLocaleChange } from './i18n'
 import { refreshEditorDomLabels } from './editor/locale'
 import { ensureEditorState } from './editor/openState'
-import { useAgent } from './store/agent'
+import { chatTabId, useAgent } from './store/agent'
 import { installAgentEvents } from './lib/agentEvents'
 import { flushAgentTabs, installAgentBridge, restoreAgentChats } from './lib/agentSession'
 import { forgetGitGraph } from './lib/gitGraphState'
@@ -311,6 +311,33 @@ export function App() {
 
   // After a language switch, CodeMirror's own DOM (fold arrow titles) follows too
   useEffect(() => onLocaleChange(refreshEditorDomLabels), [])
+
+  // A menu-bar task row points at one concrete turn. Scope the listener to this
+  // window so only the native-selected owner activates the chat tab.
+  useEffect(() => {
+    let disposed = false
+    let unlisten: (() => void) | null = null
+    let windowLabel: string | null = null
+    try {
+      windowLabel = getCurrentWindow().label
+    } catch {
+      /* Non-Tauri environment */
+    }
+    void listen<{ chatId: string; root: string; title: string }>('menu-bar:open-chat', (event) => {
+      const payload = event.payload
+      const tabs = useTabs.getState()
+      const id = chatTabId(payload.chatId)
+      if (tabs.tabs.some((tab) => tab.id === id)) tabs.activate(id)
+      else tabs.openChatForHistory(payload.chatId, payload.root, payload.title)
+    }, windowLabel ? { target: windowLabel } : undefined).then((fn) => {
+      if (disposed) fn()
+      else unlisten = fn
+    }).catch(() => {})
+    return () => {
+      disposed = true
+      unlisten?.()
+    }
+  }, [])
 
   // Drag files / folders into the window. This is the only drop signal the DOM ever sees: the native
   // handler consumes the drop before WebKit gets it, so the composer reports its zone with

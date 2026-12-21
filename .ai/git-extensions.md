@@ -2,15 +2,9 @@
 summary: Git graph and environment tools
 scope:
   - .ai/git-extensions.md
-  - src/components/GitGraphView*.tsx
+  - src/components/GitGraph*.tsx
   - src/components/GitRepositoryDialog*.tsx
-  - src/components/GitGraphFiles*.tsx
-  - src/components/GitActionsDialog*.tsx
-  - src/components/GitActionTrigger*.tsx
-  - src/components/GitActionAdvancedSettings*.tsx
-  - src/components/GitActionsMenuButton*.tsx
-  - src/components/GitActionEnvironmentDialog*.tsx
-  - src/components/GitActionResultDialog*.tsx
+  - src/components/GitAction*.tsx
   - src/components/dialogBackdrop.ts
   - src/components/GitAvatar*.tsx
   - src/components/GitHistoryDialogs*.tsx
@@ -22,7 +16,6 @@ scope:
   - src/components/GitRepairDialog*.tsx
   - src/components/GitErrorDialog*.tsx
   - src/components/GitMenuController*.tsx
-  - src/components/GitMenuController*.test.tsx
   - src/components/Picker*.tsx
   - src/components/Checkbox*.tsx
   - src/lib/gitGraph*.ts
@@ -51,35 +44,13 @@ keywords:
 ---
 # Git extensions
 
-Workflow: [git-ui.md](./git-ui.md); mutations: [git.md](./git.md). GitGT is a visual reference only; never import its
-data or configuration.
+Workflow: [git-ui.md](./git-ui.md); mutations: [git.md](./git.md). GitGT is visual reference only; never import its data/config.
 
-- Source Control opens Graph for a Git repo; its shortcut opens only the panel. Graph is standalone, lazy and
-  project-deduplicated with no editor state; leaving restores [editor.md](./editor.md) layout. Caps live in
-  `gitUiLimits.json`.
-- Search is literal and bounded over message/SHA/tag/author/email. Reference jumps use a separate locate query, never
-  put SHAs in search and retain visible filters when possible; otherwise clear search and relax only required
-  scope/visibility. Filters use none/local/all globally, branch selection stays project-local and hiding tags keeps
-  tag search. Related remotes include local upstreams; remote tags use Tide's cache.
-- History pages both ways without moving the visible row, Back to Top reloads offset zero and Jump to Bottom fetches
-  only the final page. Filter/sort changes keep page/selection; explicit jumps outrank automatic locations and
-  worktree edits never move history. Verify WebView2 with
-  [the Windows check](../docs/windows-responsiveness-check.md).
-- Commit selection reads metadata/body/files concurrently; reads cancel on hide/replacement and reloads keep scroll.
-  Mutations validate full SHAs/fresh HEAD, serialize with index work and preserve buffers/undo. Tag/soft/mixed reset
-  allow dirty trees; hard reset confirms tracked loss; reset/rebase retain recovery refs; multi-ref actions preflight
-  and report partial completion.
-- Interactive rebase preflights dirty trees and shows newest-first while replaying oldest-first. Squash groups stay
-  contiguous and merges cannot be squashed/dropped; custom text uses `SQUASH_MSG`, while untouched automatic
-  summaries regenerate. Byte limits cover plans/messages; finish/abort clears markers. Hooks: [git.md](./git.md);
-  reset protects untracked files and follows saved recovery order.
-- Rust rereads line patches and rejects stale, binary, truncated, conflict or symlink targets; staged discard keeps
-  unrelated edits and rolls back the index on failure. Blame treats unborn/untracked as uncommitted and deleted files
-  through their parent.
-- Global config writes only changed keys, preserves unset values/includes and confirms unsafe downgrades. Helpers own
-  secrets; never read other apps' credentials or private keys.
-- Git Actions live under Tide config; Tide ships none. Exports include environment values/triggers that may contain a
-  secret. Project keys use stable local identity, migrate legacy paths and retain portable aliases across renames.
-  Triggers require unique complete combinations and obey `gitActionLimits.json`. Runs confirm, save edits and serialize
-  with Git mutations. Timeout or window/app close kills the process tree; explicit Push/Pull/Fetch may fire triggers,
-  quiet fetches never do. Manual prompts queue and close only by action, timeout or lifecycle.
+- Source Control opens Graph for Git repos; its shortcut opens only Source Control. Graph is standalone, lazy, project-deduplicated and editor-stateless; leaving restores [editor.md](./editor.md) layout; caps live in `gitUiLimits.json`.
+- Search is literal/bounded over metadata; reference jumps use separate locate queries. Keep visible filters when possible, else clear search and relax only required scope. Filters are global none/local/all, branch selection is project-local, hiding tags keeps tag search, related remotes include local upstreams and remote tags use Tide's cache.
+- History pages both ways without moving the row; filters preserve page/selection, explicit jumps outrank automatic locations and worktree edits never move history. WebView2 follows [the Windows check](../docs/windows-responsiveness-check.md).
+- Commit selection reads metadata/body/files concurrently; hidden/replaced reads cancel and reloads keep scroll. Mutations validate full SHAs/fresh HEAD, serialize with index work and preserve buffers/undo. Tag/soft/mixed reset allow dirty trees; hard reset confirms tracked loss; reset/rebase retain recovery refs and multi-ref actions report partial completion.
+- Rebase preflights dirty trees, displays newest-first and replays oldest-first. Squash groups stay contiguous, merges cannot squash/drop, `SQUASH_MSG` keeps custom summaries while untouched ones regenerate, and limits cover plans/messages. Finish/abort clears markers; hooks follow [git.md](./git.md); reset protects untracked files and uses saved recovery order.
+- Rust rereads line patches and rejects stale, binary, truncated, conflict or symlink targets; staged discard keeps unrelated edits and rolls back the index on failure. Blame treats unborn/untracked as uncommitted and deleted files through their parent.
+- Global config changes only written keys, preserves unset values/includes and confirms unsafe downgrades; helpers own secrets and never read other apps' credentials/private keys.
+- Git Actions stay under Tide config (none shipped). Exports include environment/triggers that may hold secrets; project keys use stable local identity, migrate legacy paths, keep portable aliases across renames, require unique complete triggers and obey `gitActionLimits.json`. Runs confirm/save and serialize with mutations; timeout or window/app close kills process trees. Explicit Push/Pull/Fetch may trigger, quiet fetches never do; manual prompts close only by action, timeout or lifecycle.

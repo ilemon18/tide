@@ -4,6 +4,12 @@ import { act, cleanup, fireEvent, render, screen, within } from '@testing-librar
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { SettingsSectionId } from '../lib/settingsSections'
 
+const platform = vi.hoisted(() => ({ mac: true }))
+vi.mock('../lib/paths', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../lib/paths')>()),
+  isMac: () => platform.mac,
+}))
+
 vi.mock('../store/settings', async () => {
   const { create } = await import('zustand')
   return { AGENT_CUSTOM_PROMPT_MAX_CHARS: 8000, useSettings: create(() => ({
@@ -15,12 +21,12 @@ lightweightMode: false, locale: 'en', appearance: 'light', themeLight: 'tide', t
     terminalFontSize: 13, terminalScrollback: 2000, terminalWebgl: false, agentEnabled: true,
     goLiveEnabled: true,
     agentCustomPrompt: '', agentDefaultProvider: '', agentDefaultModel: '', agentDefaultEffort: '',
-    agentDefaultPermissionMode: 'workspace-write', agentHistoryEnabled: true, autoUpdate: false,
+    agentDefaultPermissionMode: 'workspace-write', agentHistoryEnabled: true, agentMenuBarProgress: true, autoUpdate: false,
     browserEnabled: false,
     configBackupEnabled: false, configBackupFolder: '', configBackupInterval: 'daily', configBackupMode: 'dated', configBackupLastAt: 0,
     activityBarWelcomeVisible: true, activityBarGitVisible: true, activityBarStructureVisible: true,
     favoriteFilesVisible: true,
-    patch: vi.fn(), setThemeFor: vi.fn(), customProviders: [],
+    patch: vi.fn(), setThemeFor: vi.fn(), flush: vi.fn(), customProviders: [],
   })) }
 })
 vi.mock('../store/ui', async () => {
@@ -62,6 +68,7 @@ import { useUpdate } from '../store/update'
 
 const originalScrollTo = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'scrollTo')
 beforeEach(() => {
+  platform.mac = true
   applyLocale('en')
   useUi.setState({ settingsSection: 'general' })
   useUpdate.setState({ status: 'idle', info: null, percent: 0, error: null, installedTo: '' })
@@ -225,6 +232,24 @@ it('places the browser window preference under Agent and patches it when toggled
   expect(toggle.getAttribute('aria-pressed')).toBe('false')
   fireEvent.click(toggle)
   expect(useSettings.getState().patch).toHaveBeenCalledWith({ browserEnabled: true })
+})
+
+it('shows the menu-bar progress preference only on macOS and hides it while the agent is disabled', () => {
+  render(<SettingsView />)
+  selectSection('agent')
+  const toggle = screen.getByRole('button', { name: t('settings.agent.menuBar') })
+  expect(toggle.getAttribute('aria-pressed')).toBe('true')
+  fireEvent.click(toggle)
+  expect(useSettings.getState().patch).toHaveBeenCalledWith({ agentMenuBarProgress: false })
+  expect(useSettings.getState().flush).toHaveBeenCalled()
+
+  act(() => useSettings.setState({ agentEnabled: false }))
+  expect((screen.getByRole('button', { name: t('settings.agent.menuBar') }) as HTMLButtonElement).disabled).toBe(true)
+  cleanup()
+  platform.mac = false
+  render(<SettingsView />)
+  selectSection('agent')
+  expect(screen.queryByRole('button', { name: t('settings.agent.menuBar') })).toBeNull()
 })
 
 it('places the custom prompt under Agent with an 8000-character limit', () => {

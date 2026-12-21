@@ -200,6 +200,9 @@ pub struct AgentTurnRequest {
     #[serde(default)]
     pub read_only: bool,
     pub permission_mode: AgentPermissionMode,
+    /// Local-only display metadata for the macOS Dock; never interpreted by a provider adapter.
+    #[serde(default)]
+    pub menu_bar_task: Option<crate::menu_bar::MenuBarTaskDisplay>,
 }
 
 #[derive(Clone, Debug, Deserialize)]

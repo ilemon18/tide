@@ -10,6 +10,7 @@ mod commands;
 mod error;
 mod git_menu;
 mod i18n;
+mod menu_bar;
 mod paths;
 mod proc;
 mod state;
@@ -627,6 +628,8 @@ fn main() {
             commands::agent::agent_models,
             commands::agent::agent_skills,
             commands::agent::agent_send,
+            commands::agent::agent_menu_bar_queue,
+            commands::agent::agent_menu_bar_unqueue,
             commands::agent::agent_cancel,
             commands::agent::agent_permission_respond,
             commands::agent::agent_chat_open,
@@ -723,7 +726,7 @@ fn main() {
                 state.live.stop_matching(Some(label), None);
                 state.kill_window_ptys(label);
                 commands::git_graph::cancel_matching(&state, Some(label), None);
-                state.kill_window_agent_turns(label);
+                state.kill_window_agent_turns(window.app_handle(), label);
                 state.release_window(label);
             }
         })
@@ -747,6 +750,7 @@ fn main() {
             }
             // Dock context menu (recent projects); setup runs on the main thread, right for AppKit
             dock_menu::install(app.handle());
+            menu_bar::install(app.handle());
             git_menu::install(app.handle())?;
             Ok(())
         })
@@ -797,7 +801,8 @@ fn main() {
                 state.kill_all_watchers();
                 commands::git_graph::cancel_matching(&state, None, None);
                 state.kill_all_ptys();
-                state.kill_all_agent_turns();
+                menu_bar::shutdown(app);
+                state.kill_all_agent_turns(app);
                 state.kill_all_git_actions();
                 state.browser.clear_all();
             }

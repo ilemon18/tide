@@ -60,6 +60,23 @@ describe('applyTheme', () => {
     // null tells the native window to follow the OS instead of pinning a side
     expect(setTheme).toHaveBeenLastCalledWith(null)
   })
+
+  it('paints the shared neutral surface tokens while keeping a theme accent selection', () => {
+    applyTheme({ mode: 'light', light: 'github-light', dark: 'nord' })
+    const root = document.documentElement
+    expect(root.style.getPropertyValue('--c-panel')).toBe('#fafaf8')
+    expect(root.style.getPropertyValue('--c-panel-alt')).toBe('#f2f2f0')
+    expect(root.style.getPropertyValue('--c-active')).toBe('#ebebe8')
+    expect(root.style.getPropertyValue('--c-selection')).toBe('#add6ff')
+    expect(root.style.getPropertyValue('--c-hover-soft'))
+      .toBe('color-mix(in srgb, #2c2c2a 4%, transparent)')
+    expect(root.style.getPropertyValue('--c-row-hover-solid')).toBe('#f2f2f0')
+    expect(root.style.getPropertyValue('--c-row-hover-on-bg')).toBe('#f2f2f0')
+    expect(root.style.getPropertyValue('--c-row-selected')).toBe('#eeeeec')
+    expect(root.style.getPropertyValue('--c-row-selected-inactive')).toBe('#eeeeec')
+    expect(root.style.getPropertyValue('--c-shell-canvas')).toBe('#f2f2f0')
+    expect(root.style.getPropertyValue('--c-checker')).toBe('#f2f2f0')
+  })
 })
 
 describe('watchSystemTheme', () => {

@@ -3,7 +3,10 @@ import {
   DEFAULT_APPEARANCE,
   DEFAULT_DARK_THEME,
   DEFAULT_THEME,
+  NEUTRAL_LIGHT_SURFACES,
+  NEUTRAL_LIGHT_THEME_IDS,
   cssVars,
+  isNeutralLightTheme,
   normalizeThemeSlot,
   paletteFor,
   paletteForId,
@@ -40,12 +43,8 @@ const expected: Partial<
   },
   'light-modern': {
     ui: {
-      panelAlt: '#ffffff',
       muted: '#616161',
-      activityBar: '#ffffff',
-      titleBar: '#f8f8f8',
-      tabBar: '#f8f8f8',
-      statusBar: '#f8f8f8',
+      selection: '#add6ff',
     },
     syntax: {
       keyword: '#0000ff',
@@ -56,7 +55,7 @@ const expected: Partial<
     },
   },
   light: {
-    ui: { panel: '#f3f3f3', fg: '#000000', accent: '#007acc', selection: '#add6ff' },
+    ui: { fg: '#000000', accent: '#007acc', selection: '#add6ff' },
     syntax: { keywordControl: '#af00db', constant: '#0000ff', property: '#001080' },
     terminal: { green: '#00bc00', brightGreen: '#14ce14', brightWhite: '#a5a5a5' },
   },
@@ -155,9 +154,7 @@ const expected: Partial<
   },
   'github-light': {
     ui: {
-      panelAlt: '#ffffff',
-      tabBar: '#f6f8fa',
-      statusBar: '#ffffff',
+      selection: '#add6ff',
     },
     syntax: { type: '#116329', variable: '#1f2328', property: '#1f2328', invalid: '#82071e' },
     terminal: { foreground: '#1f2328', selectionBackground: '#add6ff' },
@@ -270,12 +267,8 @@ const expected: Partial<
   },
   'one-light': {
     ui: {
-      panel: '#eaeaeb',
-      panelAlt: '#ffffff',
       muted: '#9d9d9f',
       accent: '#526fff',
-      activityBar: '#ffffff',
-      tabBar: '#eaeaeb',
     },
     syntax: { property: '#e45649', heading: '#e45649' },
     terminal: { green: '#00bc00', brightGreen: '#14ce14', brightWhite: '#a5a5a5' },
@@ -351,28 +344,54 @@ describe('theme palettes', () => {
     expect(paletteForId('future-theme', 'dark').id).toBe('dark-modern')
   })
 
-  it('uses white navigation, rail and popup surfaces for neutral light themes without flattening panels', () => {
-    const whiteChrome = {
-      tide: '#fafafa',
-      'light-modern': '#f8f8f8',
-      light: '#f3f3f3',
-      'github-light': '#f6f8fa',
-      'one-light': '#eaeaeb',
-      'xcode-light': '#f5f5f7',
-    } as const
-    for (const [id, panel] of Object.entries(whiteChrome)) {
-      const palette = palettes[id as ThemeId]
-      expect(palette.ui.panel, id).toBe(panel)
+  it('gives every neutral light theme the shared warm surface ramp', () => {
+    expect([...NEUTRAL_LIGHT_THEME_IDS]).toEqual([
+      'tide',
+      'light-modern',
+      'light',
+      'github-light',
+      'one-light',
+      'xcode-light',
+    ])
+
+    for (const id of NEUTRAL_LIGHT_THEME_IDS) {
+      const palette = palettes[id]
+      const vars = cssVars(palette)
+      expect(palette.group, id).toBe('light')
+      expect(palette.ui.panel, id).toBe(NEUTRAL_LIGHT_SURFACES.panel)
+      expect(palette.ui.panelAlt, id).toBe(NEUTRAL_LIGHT_SURFACES.neutral)
       expect(palette.ui.navigation, id).toBe('#ffffff')
       expect(palette.ui.popup, id).toBe('#ffffff')
       expect(palette.ui.activityBar, id).toBe('#ffffff')
+      expect(palette.ui.titleBar, id).toBe(NEUTRAL_LIGHT_SURFACES.panel)
+      expect(palette.ui.tabBar, id).toBe(NEUTRAL_LIGHT_SURFACES.panel)
+      expect(palette.ui.statusBar, id).toBe(NEUTRAL_LIGHT_SURFACES.panel)
+      expect(palette.ui.hover, id).toBe(NEUTRAL_LIGHT_SURFACES.neutral)
+      expect(palette.ui.active, id).toBe(NEUTRAL_LIGHT_SURFACES.active)
       expect(cssVars(palette)['--c-navigation'], id).toBe('#ffffff')
       expect(cssVars(palette)['--c-popup'], id).toBe('#ffffff')
+      expect(vars['--c-hover-soft'], id).toBe('color-mix(in srgb, #2c2c2a 4%, transparent)')
+      expect(vars['--c-hover-strong'], id).toBe('color-mix(in srgb, #2c2c2a 7%, transparent)')
+      expect(vars['--c-row-hover-solid'], id).toBe(NEUTRAL_LIGHT_SURFACES.neutral)
+      expect(vars['--c-row-hover-on-bg'], id).toBe(NEUTRAL_LIGHT_SURFACES.neutral)
+      expect(vars['--c-row-selected'], id).toBe(NEUTRAL_LIGHT_SURFACES.selected)
+      expect(vars['--c-row-selected-inactive'], id).toBe(NEUTRAL_LIGHT_SURFACES.selected)
+      expect(vars['--c-shell-canvas'], id).toBe(NEUTRAL_LIGHT_SURFACES.neutral)
+      expect(vars['--c-checker'], id).toBe(NEUTRAL_LIGHT_SURFACES.neutral)
+      expect(isNeutralLightTheme(id), id).toBe(true)
     }
+
+    expect(palettes.tide.ui.selection).toBe(NEUTRAL_LIGHT_SURFACES.selected)
+    expect(palettes['one-light'].ui.selection).toBe(NEUTRAL_LIGHT_SURFACES.selected)
+    expect(palettes['light-modern'].ui.selection).toBe('#add6ff')
+    expect(palettes.light.ui.selection).toBe('#add6ff')
+    expect(palettes['github-light'].ui.selection).toBe('#add6ff')
+    expect(palettes['xcode-light'].ui.selection).toBe('#a4cdff')
 
     const tintedLight = ['solarized-light', 'catppuccin-latte', 'rose-pine-dawn', 'eyecare'] as const
     for (const id of tintedLight) {
       const palette = palettes[id]
+      expect(isNeutralLightTheme(id), id).toBe(false)
       expect(palette.ui.navigation, id).toBe(palette.ui.panel)
       expect(palette.ui.popup, id).toBe(palette.ui.panel)
       expect(palette.ui.activityBar, id).not.toBe('#ffffff')
@@ -383,6 +402,32 @@ describe('theme palettes', () => {
         expect(palette.ui.navigation, id).toBe(palette.ui.panel)
         expect(palette.ui.popup, id).toBe(palette.ui.panel)
       }
+    }
+  })
+
+  it('keeps palette-derived surface states outside neutral light themes unchanged', () => {
+    for (const palette of Object.values(palettes)) {
+      if (isNeutralLightTheme(palette.id)) continue
+      const vars = cssVars(palette)
+      expect(vars['--c-hover-soft'], palette.id)
+        .toBe(`color-mix(in srgb, ${palette.ui.fg} 6%, transparent)`)
+      expect(vars['--c-hover-strong'], palette.id)
+        .toBe(`color-mix(in srgb, ${palette.ui.fg} 10%, transparent)`)
+      expect(vars['--c-row-hover-solid'], palette.id)
+        .toBe(`color-mix(in srgb, ${palette.ui.fg} 6%, ${palette.ui.panel})`)
+      expect(vars['--c-row-hover-on-bg'], palette.id)
+        .toBe(`color-mix(in srgb, ${palette.ui.fg} 6%, ${palette.ui.bg})`)
+      expect(vars['--c-row-selected'], palette.id)
+        .toBe(`color-mix(in srgb, ${palette.ui.accent} 18%, ${palette.ui.panel})`)
+      expect(vars['--c-row-selected-inactive'], palette.id)
+        .toBe(`color-mix(in srgb, ${palette.ui.fg} 7%, ${palette.ui.panel})`)
+      expect(vars['--c-shell-canvas'], palette.id).toBe(
+        palette.dark
+          ? `color-mix(in srgb, black 18%, ${palette.ui.bg})`
+          : `color-mix(in srgb, ${palette.ui.fg} 4%, ${palette.ui.bg})`,
+      )
+      expect(vars['--c-checker'], palette.id)
+        .toBe(`color-mix(in srgb, ${palette.ui.fg} 7%, transparent)`)
     }
   })
 

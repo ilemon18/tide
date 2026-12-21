@@ -1,6 +1,7 @@
 use std::collections::{HashMap, HashSet};
 use std::path::{Component, Path, PathBuf};
 use std::sync::Arc;
+use std::sync::atomic::AtomicBool;
 
 use parking_lot::Mutex;
 
@@ -62,6 +63,10 @@ pub struct AppState {
     pub git_reads: Mutex<HashMap<String, Arc<crate::commands::git_graph::GitReadJob>>>,
     /// Running agent CLIs, keyed by chat id (one turn per chat)
     pub agent_turns: Mutex<HashMap<String, Arc<AgentTurn>>>,
+    /// Menu-bar task batch shared by every window; the display layer only reads immutable snapshots.
+    pub menu_bar: crate::menu_bar::SharedMenuBarModel,
+    /// One platform clock thread services menu-bar settle/outcome deadlines when a batch needs it.
+    pub menu_bar_clock: AtomicBool,
     /// User-defined Git scripts are owned by their starting window and reaped on close.
     pub git_action_processes:
         Mutex<HashMap<String, Arc<crate::commands::git_actions::GitActionProcess>>>,
@@ -390,15 +395,15 @@ impl AppState {
     }
 
     /// Stop every agent CLI (app exit).
-    pub fn kill_all_agent_turns(&self) {
+    pub fn kill_all_agent_turns(&self, app: &tauri::AppHandle) {
         let mut turns = self.agent_turns.lock();
-        kill_turns(&mut turns, None);
+        kill_turns(app, &mut turns, None);
     }
 
     /// Reap the agent turns a destroyed window started.
-    pub fn kill_window_agent_turns(&self, owner: &str) {
+    pub fn kill_window_agent_turns(&self, app: &tauri::AppHandle, owner: &str) {
         let mut turns = self.agent_turns.lock();
-        kill_turns(&mut turns, Some(owner));
+        kill_turns(app, &mut turns, Some(owner));
     }
 
     /// Reap user-defined Git scripts a destroyed window started.

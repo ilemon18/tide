@@ -11,7 +11,7 @@ const appIds = [
   'git-graph','files','bookmark','structure','git','git-branch','user','settings','terminal',
   'terminal-panel','search','locate','eye','edit','unlock','home','chevron-right','chevron-down',
   'plus','minus','folder-plus','refresh','download','collapse','expand','close','more','arrow-up',
-  'arrow-up-right','arrow-down','reply','fork','check','check-circle','alert-circle','info','clock',
+  'arrow-up-right','arrow-down','enter','reply','fork','check','check-circle','alert-circle','info','clock',
   'undo','trash','pen','sun','moon','leaf','monitor','dot','command','warning','spinner',
   'folder-open','filter','window','window-minimize','window-maximize','window-restore','external',
   'copy','clipboard','palette','format','split-right','pin','sparkle','list-check','play',
@@ -21,13 +21,13 @@ const appIds = [
 const svg = (inner, attrs = '') =>
   `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"${attrs}>${inner}</svg>`
 
-test('manifest pins all 80 app icons and the six website functional icons', () => {
+test('manifest pins all 81 app icons and the six website functional icons', () => {
   const manifest = loadIconSet(root)
   const apps = manifest.icons.filter((entry) => entry.consumers.includes('app')).map((entry) => entry.id)
   const site = manifest.icons.filter((entry) => entry.consumers.includes('site')).map((entry) => entry.id)
   assert.deepEqual(apps, appIds)
   assert.deepEqual([...site].sort(), ['arrow-right', 'close', 'external', 'moon', 'star', 'sun'])
-  assert.equal(manifest.icons.length, 82)
+  assert.equal(manifest.icons.length, 83)
 })
 
 test('the visual prompt catalog covers every manifest id and stages only ignored references', () => {

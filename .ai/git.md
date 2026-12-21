@@ -44,33 +44,12 @@ keywords:
 ---
 # Git, diff and conflicts
 
-The store owns status/actions; Rust owns mutations, paths and processes. UI: [git-ui.md](./git-ui.md); graph:
-[git-extensions.md](./git-extensions.md); previews: [git-tools.md](./git-tools.md). `DiffView`/`diffScroll` position
-views; `editor/conflicts` owns conflict edits.
+The store owns status/actions; Rust owns mutations, paths and processes. UI: [git-ui.md](./git-ui.md); graph: [git-extensions.md](./git-extensions.md); previews: [git-tools.md](./git-tools.md). `DiffView`/`diffScroll` position views; `editor/conflicts` owns conflict edits.
 
-- Stage/unstage/single discard update optimistically and queue per root so mutations never race `index.lock`; commit,
-  pull, push, fetch, undo and operations stay exclusive. Coalesce refreshes and retry once if a read changes itself.
-  Read NUL-delimited porcelain v2; filesystem/save/terminal/agent/focus events always refresh, `autoRefresh` gates
-  idle polling and pure `.git` batches never reload tree/files. `.git`, HEAD, branch and ahead/behind changes advance
-  history revisions; worktree diffs use revision/diff epochs and background reloads keep scroll. Branch payloads
-  carry full OIDs and separate checkout from Graph navigation.
-- Normal commits keep hooks. Tide-managed amend/merge/cherry-pick/revert/rebase suppress all hooks through a private
-  empty hooks path for every step including continue/skip/abort, without config changes. Explicit skip-checks keeps
-  `--no-verify` for ordinary commits.
-- Blame reads disk or dirty buffers via `blame --contents -`, rejects stale rows and preserves rename/previous
-  paths; background hover reads stay serialized and failure-silent.
-- Discard All confirms, snapshots, suspends refresh/save and validates paths/conflicts/placeholders before mutation;
-  drift rejects the snapshot. Restore tracked files from the index and check untracked paths first; stop at first
-  failure and restore only unprocessed rows. Stash excludes untitled buffers and Pop never uses `--index`. Undo last
-  commit is a confirmed soft reset; Reset All confirms tracked loss, keeps untracked files and reports
-  `git.noCommitToReset` without HEAD.
-- Turn snapshots use a disposable index and `turn_changes`/`git_turn_diff`. Undo pauses edits/saves, drains index
-  writes, validates full tree IDs/literal paths and checks selected paths including rename sides against
-  blob/mode/index. Restore only selected worktree/index deltas, never commits; missing trees fail with
-  `git.turnSnapshotMissing`.
-- Working previews compare HEAD to worktree; `/dev/null` applies only to unborn/untracked. Diff caps come from
-  `memoryBudget`/Rust. Only the after-pane of unstaged worktree diffs is editable; staged, binary, truncated,
-  over-limit, deleted and dirty-overlap cases stay read-only. Saving refreshes epochs and keeps unsaved-close
-  protection. Editable diffs/conflicts keep top line and mirrored panes suppress echo.
-- Git processes use `git -C`, no prompts/editor/pager, `LC_ALL=C` and closed stdin, with bounded timeouts and Windows
-  verbatim/UNC paths preserved.
+- Stage/unstage/single discard update optimistically and queue per root so mutations never race `index.lock`; commit, pull, push, fetch, undo and operations stay exclusive. Coalesce refreshes and retry once if a read changes itself. Read NUL-delimited porcelain v2; filesystem/save/terminal/agent/focus refresh, `autoRefresh` gates idle polling and pure `.git` batches never reload tree/files. `.git`/HEAD/branch/ahead-behind changes advance revisions; worktree diffs use revision/diff epochs and background reloads keep scroll. Branch payloads carry full OIDs and separate checkout from Graph navigation.
+- Normal commits keep hooks. Tide-managed amend/merge/cherry-pick/revert/rebase suppress all hooks through a private empty hooks path for every step including continue/skip/abort, without config changes. Explicit skip-checks keeps `--no-verify` for ordinary commits.
+- Blame reads disk or dirty buffers via `blame --contents -`, rejects stale rows and preserves rename/previous paths; hover reads are serialized and failure-silent.
+- Discard All confirms/snapshots, suspends refresh/save and validates paths/conflicts/placeholders before mutation; drift rejects the snapshot. Restore tracked files from the index, check untracked paths first, stop at first failure and restore only unprocessed rows. Stash excludes untitled buffers and Pop never uses `--index`. Undo last commit is a confirmed soft reset; Reset All confirms tracked loss, keeps untracked files and reports `git.noCommitToReset` without HEAD.
+- Turn snapshots use a disposable index and `turn_changes`/`git_turn_diff`. Undo pauses edits/saves, drains index writes, validates full tree IDs/literal paths and rename sides against blob/mode/index, restores only selected worktree/index deltas and never commits; missing trees fail with `git.turnSnapshotMissing`.
+- Previews compare HEAD to worktree; `/dev/null` applies only to unborn/untracked and caps live in `memoryBudget`/Rust. Only unstaged worktree after-panes are editable; staged, binary, truncated, over-limit, deleted and dirty-overlap cases stay read-only. Saving refreshes epochs and protects unsaved closes; editable diffs/conflicts keep top line and mirrored panes suppress echo.
+- Git processes use `git -C`, no prompts/editor/pager, `LC_ALL=C`, closed stdin, bounded timeouts and Windows verbatim/UNC path handling.

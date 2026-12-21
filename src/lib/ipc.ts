@@ -308,6 +308,8 @@ export type Settings = {
   goLiveEnabled: boolean
   /** Show the lazily loaded history list for this project */
   agentHistoryEnabled: boolean
+  /** Show agent progress in the macOS menu bar */
+  agentMenuBarProgress: boolean
   /** Extra user-authored instructions/context appended to every agent turn; empty = none */
   agentCustomPrompt: string
   /** Activity bar icons that can be hidden; Explorer and Search always stay visible */
@@ -664,6 +666,22 @@ export type AgentTurnRequest = {
   /** Planning turns and their question-answer follow-ups cannot modify the workspace. */
   readOnly: boolean
   permissionMode: AgentPermissionMode
+  /** Bounded, local-only metadata for the macOS menu bar; never persisted or sent to the CLI. */
+  menuBarTask?: AgentMenuBarTaskDisplay | null
+}
+
+export type AgentMenuBarTaskDisplay = {
+  id: string
+  summary: string
+  projectName: string
+  title: string
+}
+
+export type AgentMenuBarQueuedTaskRequest = {
+  chatId: string
+  root: string
+  provider: string
+  menuBarTask: AgentMenuBarTaskDisplay
 }
 
 /** A delivered message quoted by the next user turn. Text is a bounded excerpt, not a reference. */
@@ -1115,6 +1133,10 @@ export const api = {
   agentModelWindow: (providerId: string, model: string) =>
     invoke<AgentModelWindowResult>('agent_model_window', { providerId, model }),
   agentSend: (request: AgentTurnRequest) => invoke<void>('agent_send', { request }),
+  agentMenuBarQueue: (request: AgentMenuBarQueuedTaskRequest) =>
+    invoke<void>('agent_menu_bar_queue', { request }),
+  agentMenuBarUnqueue: (chatId: string, taskId: string) =>
+    invoke<void>('agent_menu_bar_unqueue', { chatId, taskId }),
   agentCancel: (chatId: string) => invoke<void>('agent_cancel', { chatId }),
   /** Open (or navigate) the agent's browser window so the user can sign in */
   browserOpen: (url: string) => invoke<void>('browser_open', { url }),

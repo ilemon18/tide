@@ -510,6 +510,8 @@ export const zhTW: Messages = {
 
   'settings.about.version': '版本',
   'settings.agent.history': '專案歷史對話',
+  'settings.agent.menuBar': '在選單列中顯示智慧代理進度',
+  'settings.agent.menuBarHint': '點按選單列中的 Tide 圖示查看任務。',
   'settings.agent.browser': '智慧代理瀏覽器視窗',
   'settings.agent.browserHint': '在獨立視窗開啟網頁，登入後可將頁面內容讀入對話。',
   'settings.agent.customPrompt': '自訂提示詞',
@@ -798,6 +800,9 @@ export const zhTW: Messages = {
   'favorites.remove': '從常用檔案移除',
   'favorites.search': '搜尋常用檔案',
   'favorites.clearSearch': '清除搜尋',
+  'favorites.shortcutNavigate': '導覽',
+  'favorites.shortcutSelect': '選擇',
+  'favorites.shortcutClose': '關閉',
   'favorites.empty': '尚無常用檔案',
   'favorites.noMatch': '沒有符合的檔案',
   'favorites.deleteTitle': '刪除本機檔案？',

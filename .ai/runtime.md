@@ -64,25 +64,10 @@ keywords:
 ---
 # Runtime, windows and lifecycle
 
-App owns hydration/windows; `memoryBudget.ts` owns ceilings. Settings: [settings.md](./settings.md); themes:
-[themes.md](./themes.md); updates: [updates.md](./updates.md). WebView2 arguments/data directories must match; dev and
-release use separate configs.
+`App` owns hydration/windows; `memoryBudget.ts` owns ceilings. Settings: [settings.md](./settings.md); themes: [themes.md](./themes.md); updates: [updates.md](./updates.md). WebView2 arguments/data directories must match; dev and release use separate configs.
 
-- `openWorkspace` owns dirty consent/focus; recents exclude open roots and never touch disk. Hidden navigation
-  preserves width/view; activities, Explorer or reveal reopen it. One window exists per project and only
-  `IS_PRIMARY_WINDOW` persists layout.
-- Git/Structure chunks load lazily and only the active chat mounts Agent UI. New file, new folder, open folder and
-  More appear beside the project label only while Explorer is active; the badge aligns over the rail. Native window
-  controls keep caption slots; tabs are the only flexible content and narrow panes fold secondary actions. Blank
-  caption/tab/path areas drag without stealing gestures. Focused file cards show path and active symbol below tabs.
-- Complete quit confirms, flushes windows and lets `RunEvent::Exit` reap previews, watchers, Git reads, PTYs, Actions
-  and Agent processes. Unsaved prompts keep Save / Don't Save / Cancel and failed save never closes. macOS hides after
-  flushing settings/session; `app:hidden` releases memory and destruction reaps child work. The browser skips project
-  flush and PTY/grant reaping ([browser.md](./browser.md)). Dialogs share `DialogControls` and keep actions visible.
-- `commandRegistry` owns defaults/scopes/tips/reset; `commandRuntime` dispatches before editor/terminal input with one
-  owner per stroke. Recording/reset is atomic, Escape cancels and IME/repeat are ignored. Preserve native editing and
-  terminal Ctrl+B. `shortcutOverrides` defaults `{}`; missing uses defaults, `[]` unbinds and unknown ids stay inert.
-- `memoryBudget.ts` is the live clock; never copy ceilings. Lightweight trims caches/optional analysis. `profile` trims
-  visible rebuildable caches, `idle` releases after blur and `hidden` may release documents/search/index/idle data.
-  Active, dirty, running, queued, drafted and open-tab work stays resident; persist Agent prefixes before eviction.
-  Memory samples only while visible/focused; CSP allows only documented Git avatar hosts.
+- `openWorkspace` owns dirty consent/focus; recents exclude open roots and never touch disk. Hidden navigation preserves width/view; activities, Explorer or reveal reopen it. One window exists per project and only `IS_PRIMARY_WINDOW` persists layout.
+- Git/Structure chunks load lazily and only the active chat mounts Agent UI. Native controls keep caption slots; blank caption/tab/path areas drag without stealing gestures.
+- Complete quit confirms, flushes windows and lets `RunEvent::Exit` reap previews, watchers, Git reads, PTYs, Actions and Agent processes. Unsaved prompts keep Save / Don't Save / Cancel and failed saves never close. macOS hides after flushing settings/session; `app:hidden` releases memory and destruction reaps child work. Browser skips project flush and PTY/grant cleanup ([browser.md](./browser.md)); dialogs share `DialogControls` with actions visible.
+- `commandRegistry` owns defaults/scopes/tips/reset; `commandRuntime` dispatches before editor/terminal input with one owner per stroke. Recording/reset is atomic, Escape cancels, IME/repeat are ignored, native editing and terminal Ctrl+B stay intact. `shortcutOverrides` defaults `{}`: missing uses defaults, `[]` unbinds and unknown ids stay inert.
+- `memoryBudget.ts` is the live clock; never copy ceilings. Lightweight trims caches/optional analysis; `profile` trims visible rebuildable caches, `idle` releases after blur and `hidden` may release documents/search/index/idle data. Active, dirty, running, queued, drafted and open-tab work stays resident; persist Agent prefixes before eviction. Memory samples only while visible/focused; CSP allows only documented Git avatar hosts.

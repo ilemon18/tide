@@ -512,6 +512,8 @@ export const ko: Messages = {
 
   'settings.about.version': '버전',
   'settings.agent.history': '프로젝트 채팅 기록',
+  'settings.agent.menuBar': '메뉴 막대에 에이전트 진행 상황 표시',
+  'settings.agent.menuBarHint': '메뉴 막대의 Tide 아이콘을 클릭하면 작업을 볼 수 있습니다.',
   'settings.agent.browser': '에이전트 브라우저 창',
   'settings.agent.browserHint': '별도 창에서 웹 페이지를 열고, 로그인한 뒤 페이지 내용을 채팅으로 가져옵니다.',
   'settings.agent.customPrompt': '사용자 지정 프롬프트',
@@ -809,6 +811,9 @@ export const ko: Messages = {
   'favorites.remove': '즐겨찾기에서 제거',
   'favorites.search': '즐겨찾는 파일 검색',
   'favorites.clearSearch': '검색 지우기',
+  'favorites.shortcutNavigate': '이동',
+  'favorites.shortcutSelect': '선택',
+  'favorites.shortcutClose': '닫기',
   'favorites.empty': '즐겨찾는 파일이 없습니다',
   'favorites.noMatch': '일치하는 파일이 없습니다',
   'favorites.deleteTitle': '로컬 파일을 삭제할까요?',

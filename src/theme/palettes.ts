@@ -135,6 +135,44 @@ type UiSpec = {
   statusBar?: string
 }
 
+/** Neutral light themes share app-owned UI surfaces while keeping their upstream accents and content colors. */
+export const NEUTRAL_LIGHT_THEME_IDS = [
+  'tide',
+  'light-modern',
+  'light',
+  'github-light',
+  'one-light',
+  'xcode-light',
+] as const satisfies readonly ThemeId[]
+
+/** Shared neutral surface ramp: white chrome, warm off-white panels, then restrained state fills. */
+export const NEUTRAL_LIGHT_SURFACES = {
+  chrome: '#ffffff',
+  panel: '#fafaf8',
+  neutral: '#f2f2f0',
+  selected: '#eeeeec',
+  active: '#ebebe8',
+} as const
+
+const NEUTRAL_LIGHT_THEME_SET: ReadonlySet<string> = new Set<string>(NEUTRAL_LIGHT_THEME_IDS)
+
+export function isNeutralLightTheme(id: string): boolean {
+  return NEUTRAL_LIGHT_THEME_SET.has(id)
+}
+
+const neutralLightUi = {
+  panel: NEUTRAL_LIGHT_SURFACES.panel,
+  panelAlt: NEUTRAL_LIGHT_SURFACES.neutral,
+  navigation: NEUTRAL_LIGHT_SURFACES.chrome,
+  popup: NEUTRAL_LIGHT_SURFACES.chrome,
+  activityBar: NEUTRAL_LIGHT_SURFACES.chrome,
+  titleBar: NEUTRAL_LIGHT_SURFACES.panel,
+  tabBar: NEUTRAL_LIGHT_SURFACES.panel,
+  statusBar: NEUTRAL_LIGHT_SURFACES.panel,
+  hover: NEUTRAL_LIGHT_SURFACES.neutral,
+  active: NEUTRAL_LIGHT_SURFACES.active,
+} satisfies Partial<UiSpec>
+
 function makeTheme(
   id: ThemeId,
   label: string,
@@ -720,11 +758,8 @@ const lightModern = makeTheme(
   'VSCode 默认浅色',
   'light',
   {
+    ...neutralLightUi,
     bg: '#ffffff',
-    panel: '#f8f8f8',
-    panelAlt: '#ffffff',
-    navigation: '#ffffff',
-    popup: '#ffffff',
     border: '#e5e5e5',
     fg: '#3b3b3b',
     muted: '#616161',
@@ -733,13 +768,7 @@ const lightModern = makeTheme(
     success: '#388a34',
     warning: '#bf8803',
     danger: '#e51400',
-    hover: '#f2f2f2',
-    active: '#e8e8e8',
     selection: '#add6ff',
-    activityBar: '#ffffff',
-    titleBar: '#f8f8f8',
-    tabBar: '#f8f8f8',
-    statusBar: '#f8f8f8',
   },
   {
     keyword: '#0000ff',
@@ -789,11 +818,8 @@ const light = makeTheme(
   '经典浅色',
   'light',
   {
+    ...neutralLightUi,
     bg: '#ffffff',
-    panel: '#f3f3f3',
-    panelAlt: '#ffffff',
-    navigation: '#ffffff',
-    popup: '#ffffff',
     border: '#e5e5e5',
     fg: '#000000',
     muted: '#616161',
@@ -802,13 +828,7 @@ const light = makeTheme(
     success: '#1a7f37',
     warning: '#9a6700',
     danger: '#cf222e',
-    hover: '#e8e8e8',
-    active: '#e4e6f1',
     selection: '#add6ff',
-    activityBar: '#ffffff',
-    titleBar: '#f3f3f3',
-    tabBar: '#f3f3f3',
-    statusBar: '#f3f3f3',
   },
   {
     keyword: '#0000ff',
@@ -853,10 +873,10 @@ const light = makeTheme(
 )
 
 /**
- * Tide default theme: plain white, like VS Code's Light. Surfaces stay within a few percent of white
- * (panel #fafafa, hover #f2f2f2, active #eaeaea, borders #e5e5e5) and carry no decorative tint — no washes,
- * no gradients. The accent #0a726e is functional only (buttons, focus rings, badges, links), and selection is a
- * neutral light grey. Syntax keeps its blue → cyan → green scale (numbers #0a5a92, strings #0d6d7d, tags #1a7d4a).
+ * Tide default theme: plain white, like VS Code's Light. It anchors the shared neutral light surface ramp
+ * (#f2f2f0 fills, #fafaf8 panels) with no decorative tint, no washes and no gradients. The accent #0a726e is
+ * functional only (buttons, focus rings, badges, links), and selection is a neutral light grey. Syntax keeps
+ * its blue → cyan → green scale (numbers #0a5a92, strings #0d6d7d, tags #1a7d4a).
  */
 const tide = makeTheme(
   'tide',
@@ -864,11 +884,8 @@ const tide = makeTheme(
   'Tide 原生浅色（纯白 · 极简）',
   'light',
   {
+    ...neutralLightUi,
     bg: '#ffffff',
-    panel: '#fafafa',
-    panelAlt: '#f3f3f3',
-    navigation: '#ffffff',
-    popup: '#ffffff',
     border: '#e5e5e5',
     fg: '#242424',
     muted: '#666666',
@@ -877,10 +894,7 @@ const tide = makeTheme(
     success: '#1a7d4a',
     warning: '#8a6403',
     danger: '#c4374b',
-    hover: '#f2f2f2',
-    active: '#eaeaea',
-    selection: '#e4e8ea',
-    activityBar: '#ffffff',
+    selection: NEUTRAL_LIGHT_SURFACES.selected,
   },
   {
     keyword: '#bb2f47',
@@ -930,11 +944,8 @@ const githubLight = makeTheme(
   'GitHub 浅色',
   'light',
   {
+    ...neutralLightUi,
     bg: '#ffffff',
-    panel: '#f6f8fa',
-    panelAlt: '#ffffff',
-    navigation: '#ffffff',
-    popup: '#ffffff',
     border: '#d0d7de',
     fg: '#1f2328',
     muted: '#656d76',
@@ -943,13 +954,7 @@ const githubLight = makeTheme(
     success: '#1a7f37',
     warning: '#9a6700',
     danger: '#cf222e',
-    hover: '#f0f3f6',
-    active: '#e8ebef',
     selection: '#add6ff',
-    activityBar: '#ffffff',
-    titleBar: '#ffffff',
-    tabBar: '#f6f8fa',
-    statusBar: '#ffffff',
   },
   {
     keyword: '#cf222e',
@@ -1398,11 +1403,8 @@ const oneLight = makeTheme(
   'Atom 经典浅色',
   'light',
   {
+    ...neutralLightUi,
     bg: '#fafafa',
-    panel: '#eaeaeb',
-    panelAlt: '#ffffff',
-    navigation: '#ffffff',
-    popup: '#ffffff',
     border: '#dbdbdc',
     fg: '#383a42',
     muted: '#9d9d9f',
@@ -1411,13 +1413,7 @@ const oneLight = makeTheme(
     success: '#50a14f',
     warning: '#c18401',
     danger: '#e45649',
-    hover: '#e4e4e5',
-    active: '#dbdbdc',
-    selection: '#e5e5e6',
-    activityBar: '#ffffff',
-    titleBar: '#eaeaeb',
-    tabBar: '#eaeaeb',
-    statusBar: '#eaeaeb',
+    selection: NEUTRAL_LIGHT_SURFACES.selected,
   },
   {
     keyword: '#a626a4',
@@ -1601,11 +1597,8 @@ const xcodeLight = makeTheme(
   '苹果 Xcode 经典浅色',
   'light',
   {
+    ...neutralLightUi,
     bg: '#ffffff',
-    panel: '#f5f5f7',
-    panelAlt: '#ececee',
-    navigation: '#ffffff',
-    popup: '#ffffff',
     border: '#d8d8dc',
     fg: '#1d1d1f',
     muted: '#6e6e73',
@@ -1614,10 +1607,7 @@ const xcodeLight = makeTheme(
     success: '#2e9f43',
     warning: '#b25000',
     danger: '#d70015',
-    hover: '#f2f2f4',
-    active: '#e8e8ea',
     selection: '#a4cdff',
-    activityBar: '#ffffff',
   },
   {
     keyword: '#9b2393',
@@ -1804,6 +1794,35 @@ export const THEME_GROUPS: { group: Palette['group']; titleKey: MessageKey; ids:
   { group: 'eyecare', titleKey: 'theme.group.eyecare', ids: ['eyecare'] },
 ]
 
+function derivedSurfaceVars(p: Palette): Record<string, string> {
+  if (isNeutralLightTheme(p.id)) {
+    return {
+      // A warm translucent ink lands near #f2f2f0 over the shared panel without hiding tinted selections.
+      '--c-hover-soft': 'color-mix(in srgb, #2c2c2a 4%, transparent)',
+      '--c-hover-strong': 'color-mix(in srgb, #2c2c2a 7%, transparent)',
+      '--c-row-hover-solid': NEUTRAL_LIGHT_SURFACES.neutral,
+      '--c-row-hover-on-bg': NEUTRAL_LIGHT_SURFACES.neutral,
+      '--c-row-selected': NEUTRAL_LIGHT_SURFACES.selected,
+      '--c-row-selected-inactive': NEUTRAL_LIGHT_SURFACES.selected,
+      '--c-shell-canvas': NEUTRAL_LIGHT_SURFACES.neutral,
+      '--c-checker': NEUTRAL_LIGHT_SURFACES.neutral,
+    }
+  }
+
+  return {
+    '--c-hover-soft': `color-mix(in srgb, ${p.ui.fg} 6%, transparent)`,
+    '--c-hover-strong': `color-mix(in srgb, ${p.ui.fg} 10%, transparent)`,
+    '--c-row-hover-solid': `color-mix(in srgb, ${p.ui.fg} 6%, ${p.ui.panel})`,
+    '--c-row-hover-on-bg': `color-mix(in srgb, ${p.ui.fg} 6%, ${p.ui.bg})`,
+    '--c-row-selected': `color-mix(in srgb, ${p.ui.accent} 18%, ${p.ui.panel})`,
+    '--c-row-selected-inactive': `color-mix(in srgb, ${p.ui.fg} 7%, ${p.ui.panel})`,
+    '--c-shell-canvas': p.dark
+      ? `color-mix(in srgb, black 18%, ${p.ui.bg})`
+      : `color-mix(in srgb, ${p.ui.fg} 4%, ${p.ui.bg})`,
+    '--c-checker': `color-mix(in srgb, ${p.ui.fg} 7%, transparent)`,
+  }
+}
+
 /** Flatten a palette into CSS variables for Tailwind semantic class names */
 export function cssVars(p: Palette): Record<string, string> {
   return {
@@ -1836,6 +1855,7 @@ export function cssVars(p: Palette): Record<string, string> {
     '--c-agent-field': p.dark
       ? p.ui.panel
       : `color-mix(in srgb, ${p.ui.panel} 40%, ${p.ui.bg})`,
+    ...derivedSurfaceVars(p),
     ...graphLanePaletteCssVars(p.ui.bg, p.dark),
   }
 }

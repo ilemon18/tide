@@ -31,25 +31,10 @@ keywords:
 ---
 # File tree and workspace refresh
 
-FileTree renders rows; workspace/fileIndex own data; `folderChain` owns chains. Rust owns watcher caps; the frontend
-coordinates refresh. `workspaceEntries` pages root-contained reads, keeps symlink metadata and cancels stale reads.
+FileTree renders rows; workspace/fileIndex own data; `folderChain` owns chains. Rust owns watcher caps; frontend coordinates refresh. `workspaceEntries` pages root-contained reads, keeps symlink metadata and cancels stale reads.
 
-- Empty loaded trees have no placeholder. Reveal pages ancestors in parallel, commits once and uses compact chains
-  for the deepest directory; caches invalidate on content/shape changes and obey `memoryBudget`. Probes share
-  hidden-file and `.DS_Store` filtering. Quick Open/tab double-click center one target; ordinary reveal scrolls only
-  if needed. Missing targets fall back to the deepest ancestor and report `io.notFound`.
-- Symlinks are leaves even for directories. Open/expand rejects them with `fs.symlinkUnsupported`; rename/delete/move
-  affect only the link. Delete moves to Trash without confirmation and never falls back to recursive removal; failure
-  reports `fs.trashFailed`. Favorites open in the deepest containing workspace or as an exact external file and never
-  grant their folder. Directory drops open a workspace; file drops open only the first file, never its parent.
-- Search scans the active project. Semicolon-separated includes treat bare/`./folder` entries as folders while globs
-  remain unchanged; recents stay in memory and only explicit bookmarks persist. Exclusions invalidate on condition
-  changes and recheck after confirmation. Large lists use fixed-row windows; user input, refresh, lightweight mode
-  and reduced motion cancel animation immediately.
-- Refresh updates fileIndex/workspace, Git ([git.md](./git.md)) and tabs through `refreshFromDisk`, compares metadata
-  before reads and advances diff epochs for matched roots. Sync changed `isRepo` so terminal `git init` is visible;
-  focus always refreshes Git and a background gap also reconciles tabs/tree/index.
-- Suppress pure `.git` batches while mixed paths refresh. Pending index work skips only Git status reads; rescan and
-  ignore changes always refresh. Status changes never close tabs; only confirmed disappearance does. Reject stale
-  refresh, paging and expand-all with lifetime/version tokens; worktree `.lock` files are watched while only
-  Git-internal paths are suppressed. The last root releases PTYs/watchers.
+- Empty loaded trees have no placeholder. Reveal pages ancestors in parallel, commits once and uses compact chains for the deepest directory; caches invalidate on content/shape changes under `memoryBudget`, while shared probes filter hidden files/.DS_Store. Missing targets fall back to the deepest ancestor and report `io.notFound`.
+- Symlinks are leaves even for directories: open/expand rejects with `fs.symlinkUnsupported`; rename/delete/move touch only the link. Delete uses Trash without confirmation and never falls back to recursive removal; failure reports `fs.trashFailed`. Favorites open in the deepest containing workspace or an exact external file and never grant folders. Directory drops open a workspace; file drops open only the first file, never its parent.
+- Search scans the active project. Semicolon-separated includes treat bare names and `./`-prefixed entries as folders; globs stay unchanged. Recents are memory-only and only explicit bookmarks persist. Exclusions invalidate on condition changes and recheck after confirmation. Large lists use fixed-row windows; input/refresh/lightweight/reduced-motion cancel animation.
+- Refresh updates fileIndex/workspace, Git ([git.md](./git.md)) and tabs via `refreshFromDisk`, compares metadata before reads and advances diff epochs per root. Changed `isRepo` surfaces terminal `git init`; focus refreshes Git and background gaps also reconcile tabs/tree/index.
+- Suppress pure `.git` batches while mixed paths refresh. Pending index work skips only Git status reads; rescan/ignore changes always refresh. Status changes never close tabs; only confirmed disappearance does. Lifetime/version tokens reject stale refresh/paging/expand-all; worktree `.lock` files are watched while only Git-internal paths are suppressed. The last root releases PTYs/watchers.

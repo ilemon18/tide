@@ -514,6 +514,8 @@ export const es: Messages = {
 
   'settings.about.version': 'Versión',
   'settings.agent.history': 'Historial de chats del proyecto',
+  'settings.agent.menuBar': 'Mostrar progreso del agente en la barra de menús',
+  'settings.agent.menuBarHint': 'Haz clic en el icono de Tide de la barra de menús para ver las tareas.',
   'settings.agent.browser': 'Ventana de navegador del agente',
   'settings.agent.browserHint': 'Abre páginas web en su propia ventana para poder leer una página con sesión iniciada en un chat.',
   'settings.agent.customPrompt': 'Prompt personalizado',
@@ -818,6 +820,9 @@ export const es: Messages = {
   'favorites.remove': 'Quitar de favoritos',
   'favorites.search': 'Buscar archivos favoritos',
   'favorites.clearSearch': 'Limpiar búsqueda',
+  'favorites.shortcutNavigate': 'Navegar',
+  'favorites.shortcutSelect': 'Seleccionar',
+  'favorites.shortcutClose': 'Cerrar',
   'favorites.empty': 'Aún no hay archivos favoritos',
   'favorites.noMatch': 'No hay archivos coincidentes',
   'favorites.deleteTitle': '¿Eliminar archivo local?',

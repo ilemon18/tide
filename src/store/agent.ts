@@ -49,6 +49,8 @@ import { activeRoot, useWorkspace } from './workspace'
 import { normalizeAgentUsage, replaceTurnUsage } from '../lib/agentUsage'
 import { agentBridge } from '../lib/agentBridge'
 import { buildReplyCarryContext, clipReplyText } from '../lib/agentReplyContext'
+import { basename } from '../lib/paths'
+import { agentMenuBarTaskDisplay } from '../lib/agentMenuBar'
 
 /**
  * One chat tab = one local CLI conversation.
@@ -223,6 +225,30 @@ function customModelsFor(cli: string, customProviderId: string | undefined): Cus
 
 /** Typed while a turn was running; sent as the next turn in the same chat */
 export type AgentQueuedMessage = { id: string } & AgentDraft
+
+function menuBarProjectName(root: string): string {
+  return useWorkspace.getState().roots.find((entry) => entry.id === root)?.name || basename(root)
+}
+
+function turnTitleFor(chat: AgentChat, draft: AgentDraft): string {
+  const pastedTitle = draft.attachments?.find((item) => item.kind === 'pasted-text')?.text ?? ''
+  return chat.title || titleFromPrompt(draft.text) || titleFromPrompt(pastedTitle) ||
+    (draft.skills?.[0]?.name ?? '')
+}
+
+function queueMenuBarTask(chat: AgentChat, taskId: string, draft: AgentDraft, title: string) {
+  const menuBarTask = agentMenuBarTaskDisplay(taskId, draft, title, menuBarProjectName(chat.root))
+  void api.agentMenuBarQueue({
+    chatId: chat.id,
+    root: chat.root,
+    provider: chat.provider,
+    menuBarTask,
+  }).catch(() => {})
+}
+
+function unqueueMenuBarTasks(chatId: string, taskIds: string[]) {
+  for (const taskId of taskIds) void api.agentMenuBarUnqueue(chatId, taskId).catch(() => {})
+}
 
 /** Keep the tab title readable; the transcript keeps the full prompt. */
 export function titleFromPrompt(text: string): string {
@@ -904,10 +930,11 @@ export const useAgent = create<AgentStore>((set, get) => {
     appendUser: boolean,
     composerDraft?: AgentDraft,
     readOnlyOverride?: boolean,
-    { compact = false, actionItemId, transientContext }: {
+    { compact = false, actionItemId, transientContext, menuBarTaskId }: {
       compact?: boolean
       actionItemId?: string
       transientContext?: string
+      menuBarTaskId?: string
     } = {},
   ) => {
     if (get().pages[chatId]?.hasLater) await get().loadPage(chatId, 'latest')
@@ -981,6 +1008,7 @@ export const useAgent = create<AgentStore>((set, get) => {
     }
     const assistantId = agentUid('a')
     const runId = agentUid('run')
+    const taskId = menuBarTaskId ?? agentUid('t')
     let finishLaunch!: () => void
     launches.set(runId, new Promise<void>(resolve => { finishLaunch = resolve }))
     messages.push({
@@ -994,9 +1022,14 @@ export const useAgent = create<AgentStore>((set, get) => {
       compact,
       ...(actionItemId ? { planActionId: actionItemId } : {}),
     })
-    const pastedTitle = draft.attachments?.find(item => item.kind === 'pasted-text')?.text ?? ''
-    const title = chat.title || titleFromPrompt(draft.text) || titleFromPrompt(pastedTitle) ||
-      (draft.skills?.[0]?.name ?? '')
+    const title = turnTitleFor(chat, draft)
+    const projectName = menuBarProjectName(chat.root)
+    const menuBarTask = agentMenuBarTaskDisplay(
+      taskId,
+      { text: draft.text, attachments: draft.attachments },
+      title,
+      projectName,
+    )
     set({
       chats: {
         ...get().chats,
@@ -1050,6 +1083,7 @@ export const useAgent = create<AgentStore>((set, get) => {
         attachments: draft.attachments,
         readOnly,
         permissionMode: readOnly ? 'read-only' : chat.permissionMode === 'full-access' ? 'full-access' : 'workspace-write',
+        menuBarTask,
       })
       if (actionItemId) {
         const current = get().chats[chatId]
@@ -1115,16 +1149,20 @@ export const useAgent = create<AgentStore>((set, get) => {
   const enqueueMessage = (chatId: string, draft: AgentDraft, composerDraft?: AgentDraft) => {
     if (!hasAgentDraftContent(draft)) return
     const queue = get().queues[chatId] ?? []
+    const id = agentUid('q')
+    const next = { id, ...snapshotAgentDraft(draft) }
     set({
       queues: {
         ...get().queues,
-        [chatId]: [...queue, { id: agentUid('q'), ...snapshotAgentDraft(draft) }],
+        [chatId]: [...queue, next],
       },
       // The message left the composer; a new draft typed meanwhile stays untouched
       ...(composerDraft && get().chatDrafts[chatId] === composerDraft ? {
         chatDrafts: Object.fromEntries(Object.entries(get().chatDrafts).filter(([id]) => id !== chatId)),
       } : {}),
     })
+    const chat = get().chats[chatId]
+    if (chat) queueMenuBarTask(chat, id, next, turnTitleFor(chat, next))
   }
 
   /** Start the oldest queued message after a successful turn. Stop retains the queue. */
@@ -1143,6 +1181,9 @@ export const useAgent = create<AgentStore>((set, get) => {
       chatId,
       snapshotAgentDraft(head),
       true,
+      undefined,
+      undefined,
+      { menuBarTaskId: head.id },
     ).then(accepted => {
       if (accepted || !get().chats[chatId]) return
       const remaining = get().queues[chatId] ?? []
@@ -2299,6 +2340,7 @@ export const useAgent = create<AgentStore>((set, get) => {
 
     forgetChat: (id) => {
       chatEpochs.delete(id)
+      const queuedMenuBarIds = (get().queues[id] ?? []).map((item) => item.id)
       const leaving = get().chats[id]
       const chats = { ...get().chats }
       delete chats[id]
@@ -2312,6 +2354,7 @@ export const useAgent = create<AgentStore>((set, get) => {
       delete queues[id]
       const interjecting = { ...get().interjecting }
       delete interjecting[id]
+      unqueueMenuBarTasks(id, queuedMenuBarIds)
       const timer = timers.get(id)
       if (timer) clearTimeout(timer)
       timers.delete(id)
@@ -2758,6 +2801,7 @@ export const useAgent = create<AgentStore>((set, get) => {
       if (queue.length > 0) queues[chatId] = queue
       else delete queues[chatId]
       set({ queues })
+      unqueueMenuBarTasks(chatId, [id])
     },
 
     editQueued: (chatId, id) => {
@@ -2793,6 +2837,7 @@ export const useAgent = create<AgentStore>((set, get) => {
         } },
         focusRequests: { ...get().focusRequests, [chatId]: (get().focusRequests[chatId] ?? 0) + 1 },
       })
+      unqueueMenuBarTasks(chatId, [id])
       return true
     },
 
@@ -2839,7 +2884,7 @@ export const useAgent = create<AgentStore>((set, get) => {
         if (!queues[chatId].length) delete queues[chatId]
         removed = { item, index }
         set({ queues })
-        accepted = await runTurn(chatId, snapshotAgentDraft(item), true)
+        accepted = await runTurn(chatId, snapshotAgentDraft(item), true, undefined, undefined, { menuBarTaskId: id })
         return accepted
       } catch (error) {
         const chat = get().chats[chatId]
@@ -3482,6 +3527,7 @@ export const useAgent = create<AgentStore>((set, get) => {
           interjecting,
           focusRequests: { ...get().focusRequests, [chatId]: (get().focusRequests[chatId] ?? 0) + 1 },
         })
+        unqueueMenuBarTasks(chatId, (queuedBeforeReset ?? []).map((item) => item.id))
         useTabs.getState().setTabName(chatTabId(chatId), next.title)
         return true
       } catch (error) {

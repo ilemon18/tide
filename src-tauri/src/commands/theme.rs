@@ -130,6 +130,9 @@ pub struct Settings {
     pub go_live_enabled: bool,
     /// Show the lazily loaded project agent history list
     pub agent_history_enabled: bool,
+    /// Show agent turn progress and recent tasks in the macOS menu bar
+    #[serde(default = "default_true", deserialize_with = "deserialize_visibility")]
+    pub agent_menu_bar_progress: bool,
     /// Extra user-authored instructions/context appended to every agent turn; empty = none
     pub agent_custom_prompt: String,
     /// Activity bar icons that can be hidden; Explorer and Search always stay visible
@@ -418,6 +421,7 @@ impl Default for Settings {
             agent_enabled: true,
             go_live_enabled: true,
             agent_history_enabled: true,
+            agent_menu_bar_progress: true,
             agent_custom_prompt: String::new(),
             activity_bar_welcome_visible: true,
             activity_bar_git_visible: true,
@@ -574,6 +578,7 @@ pub fn save_settings(app: AppHandle, mut settings: Settings) -> AppResult<()> {
     // Broadcast to other windows: appearance settings like appearance / palette slots / icon set must
     // stay global; windows only apply them and never write back, so they cannot overwrite each other
     // (outside the lock so others can write now).
+    crate::menu_bar::sync_enabled(&app, settings.agent_enabled && settings.agent_menu_bar_progress);
     let _ = app.emit("settings:changed", &settings);
     Ok(())
 }
@@ -909,6 +914,7 @@ assert!(out.get("theme").is_none(), "a retired key must not be written back");
         assert_eq!(settings.ui_font_size, 13);
         assert_eq!(settings.terminal_font_size, 13);
         assert!(settings.agent_history_enabled);
+        assert!(settings.agent_menu_bar_progress);
         assert!(settings.agent_custom_prompt.is_empty());
         assert!(settings.go_live_enabled);
         assert!(settings.activity_bar_welcome_visible);
@@ -1122,6 +1128,18 @@ assert!(out.get("theme").is_none(), "a retired key must not be written back");
                 .expect("settings");
         let out = serde_json::to_value(settings).expect("serialize settings");
         assert_eq!(out["agentHistoryEnabled"], false);
+    }
+
+    #[test]
+    fn agent_menu_bar_progress_defaults_on_and_round_trips_off() {
+        let legacy: Settings =
+            serde_json::from_str(r#"{"schemaVersion":33}"#).expect("legacy settings");
+        assert!(legacy.agent_menu_bar_progress);
+        let settings: Settings =
+            serde_json::from_value(serde_json::json!({ "agentMenuBarProgress": false }))
+                .expect("settings");
+        let out = serde_json::to_value(settings).expect("serialize settings");
+        assert_eq!(out["agentMenuBarProgress"], false);
     }
 
     #[test]

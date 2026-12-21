@@ -1,7 +1,7 @@
 import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest'
 import { api, type AgentContextAttachment, type AgentPlanAction, type AgentPermissionMode, type AgentProviderInfo } from '../lib/ipc'
 vi.mock('../lib/ipc', () => ({ api: { gitTurnDiff: vi.fn(), agentChatOpen: vi.fn(), agentChatApply: vi.fn(), agentSend: vi.fn(),
-  agentChatPage: vi.fn(), agentChatList: vi.fn(), agentChatDelete: vi.fn(), agentChatDeleteAll: vi.fn(), agentChatUpdateMeta: vi.fn(), agentChatClone: vi.fn(), agentChatReset: vi.fn(), agentCancel: vi.fn(), agentPermissionRespond: vi.fn(), agentModels: vi.fn(), agentProviders: vi.fn() }, errorCode: (error: unknown) => (error as { code?: string } | null)?.code ?? null, errorText: (error: unknown) => {
+  agentChatPage: vi.fn(), agentChatList: vi.fn(), agentChatDelete: vi.fn(), agentChatDeleteAll: vi.fn(), agentChatUpdateMeta: vi.fn(), agentChatClone: vi.fn(), agentChatReset: vi.fn(), agentMenuBarQueue: vi.fn().mockResolvedValue(undefined), agentMenuBarUnqueue: vi.fn().mockResolvedValue(undefined), agentCancel: vi.fn(), agentPermissionRespond: vi.fn(), agentModels: vi.fn(), agentProviders: vi.fn() }, errorCode: (error: unknown) => (error as { code?: string } | null)?.code ?? null, errorText: (error: unknown) => {
     // Mirrors the real `errorText`: a coded error carries its text in `params.message`, and the
     // overflow detection reads exactly that text.
     if (error instanceof Error) return error.message
@@ -21,7 +21,7 @@ const { setTabName, openChat, openChatInRight, openChatForHistory, replaceChatTa
   setTabName: vi.fn(), openChat: vi.fn(), openChatInRight: vi.fn(), openChatForHistory: vi.fn(), replaceChatTab: vi.fn(), closeTab: vi.fn(), closeTabs: vi.fn(),
   contextTabs: { activeId: null as string | null, tabs: [] as Array<{ id: string; kind: string; root: string }>, groups: [] as Array<{ activeId: string }> },
   ui: { historyOpen: false, historyEpoch: 0, openHistory: vi.fn(), closeHistory: vi.fn(), toast: vi.fn() },
-  workspace: { activeRootId: '/tmp/project', roots: [{ id: '/tmp/project', lifetime: 1 }] as Array<{ id: string; lifetime: number; isGitRepo?: boolean }>, setActiveRoot: vi.fn() },
+  workspace: { activeRootId: '/tmp/project', roots: [{ id: '/tmp/project', lifetime: 1 }] as Array<{ id: string; name?: string; lifetime: number; isGitRepo?: boolean }>, setActiveRoot: vi.fn() },
 }))
 vi.mock('./tabs', () => ({ useTabs: { getState: () => ({ ...contextTabs, setTabName, openChat, openChatInRight, openChatForHistory, replaceChatTab, close: closeTab, closeTabs }) } }))
 vi.mock('../lib/agentBridge', () => ({ agentBridge: { onChatDeleted: vi.fn() } }))
@@ -55,6 +55,57 @@ const pastedAttachment = (id = 'paste-1', text = 'one\ntwo'): AgentContextAttach
 })
 
 describe('context attachment flow', () => {
+  it('passes bounded visible context and the full project name to the native menu-bar task', async () => {
+    workspace.roots = [{ id: '/tmp/project', name: 'ds-web', lifetime: 1 }]
+    useAgent.setState({ chatDrafts: { 'chat-test': { text: '  Review   auth flow\nkeep the rest private', mentions: [] } } })
+    await useAgent.getState().sendMessage('chat-test', useAgent.getState().chatDrafts['chat-test'])
+    expect(api.agentSend).toHaveBeenLastCalledWith(expect.objectContaining({
+      menuBarTask: expect.objectContaining({
+        id: expect.stringMatching(/^t-/),
+        summary: 'Review auth flow',
+        projectName: 'ds-web',
+        title: 'test',
+      }),
+    }))
+  })
+
+  it('registers queued messages with a stable menu-bar id and reuses it when the queue drains', async () => {
+    workspace.roots = [{ id: '/tmp/project', name: 'ds-web', lifetime: 1 }]
+    useAgent.setState({
+      chats: { 'chat-test': { ...chat(), status: 'running', activeRunId: 'run-current', eventSequence: 0 } },
+      running: { 'chat-test': 1 },
+    })
+    await useAgent.getState().sendMessage('chat-test', { text: 'Queued follow-up', mentions: [] })
+    const queued = useAgent.getState().queues['chat-test'][0]
+    expect(api.agentMenuBarQueue).toHaveBeenCalledWith({
+      chatId: 'chat-test',
+      root: '/tmp/project',
+      provider: 'codex',
+      menuBarTask: { id: queued.id, summary: 'Queued follow-up', projectName: 'ds-web', title: 'test' },
+    })
+    useAgent.getState().applyEvent({
+      chatId: 'chat-test', runId: 'run-current', sequence: 1,
+      event: { kind: 'done', ok: true, cancelled: false, code: 0, durationMs: 1_000, completedAt: 1 },
+    })
+    await vi.advanceTimersByTimeAsync(0)
+    expect(api.agentSend).toHaveBeenLastCalledWith(expect.objectContaining({
+      menuBarTask: expect.objectContaining({ id: queued.id, summary: 'Queued follow-up' }),
+    }))
+  })
+
+  it('unregisters queued menu-bar tasks when removed, edited, or forgotten', () => {
+    const first = { id: 'queued-first', text: 'First', mentions: [] }
+    const second = { id: 'queued-second', text: 'Second', mentions: [] }
+    const last = { id: 'queued-last', text: 'Last', mentions: [] }
+    useAgent.setState({ queues: { 'chat-test': [first, second, last] } })
+    useAgent.getState().removeQueued('chat-test', first.id)
+    expect(api.agentMenuBarUnqueue).toHaveBeenCalledWith('chat-test', first.id)
+    expect(useAgent.getState().editQueued('chat-test', second.id)).toBe(true)
+    expect(api.agentMenuBarUnqueue).toHaveBeenCalledWith('chat-test', second.id)
+    useAgent.getState().forgetChat('chat-test')
+    expect(api.agentMenuBarUnqueue).toHaveBeenCalledWith('chat-test', last.id)
+  })
+
   it('inserts multiple pasted snapshots at their caret positions and sends them without typed text', async () => {
     useAgent.setState({ chatDrafts: { 'chat-test': { text: 'before after', mentions: [] } } })
     const first = useAgent.getState().insertPastedText('chat-test', 'first\nsnapshot', 7)
@@ -279,6 +330,8 @@ beforeEach(() => {
   vi.mocked(api.agentChatDeleteAll).mockResolvedValue([])
   vi.mocked(api.agentChatUpdateMeta).mockResolvedValue(undefined)
   vi.mocked(api.agentSend).mockResolvedValue(undefined)
+  vi.mocked(api.agentMenuBarQueue).mockResolvedValue(undefined)
+  vi.mocked(api.agentMenuBarUnqueue).mockResolvedValue(undefined)
   vi.mocked(api.agentCancel).mockResolvedValue(undefined)
 })
 

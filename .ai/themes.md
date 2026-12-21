@@ -4,6 +4,7 @@ scope:
   - .ai/themes.md
   - src/components/ThemeMenu.tsx
   - src/components/ThemeMenu.test.tsx
+  - src/components/ImageView.tsx
   - src/theme/**
   - src/lib/fonts.ts
   - src/lib/fonts.test.ts
@@ -44,10 +45,14 @@ owns file-icon ids. Persistence: [settings.md](./settings.md).
 - `apply.ts` writes `data-theme`, `data-scheme`, `color-scheme`; Tailwind `dark:` follows scheme. `theme-boot.js`
   restores first paint. CodeMirror/terminal/syntax themes project the same palette; PTY reporting:
   [terminal.md](./terminal.md).
-- Lifted surfaces, shell cards, navigation and popups use shared palette-derived tokens, not per-theme component
-  styles. Preserve semantic Agent surfaces, readable diff/graph colors and pinned palette projections. Built-ins
-  follow VS Code JSON; third-party themes follow official extensions; Tide/Eye Care are custom. Window focus never
-  dims signal colors.
+- Lifted surfaces, shell cards, navigation and popups use shared tokens, not per-theme component styles. The six
+  neutral light themes in `NEUTRAL_LIGHT_THEME_IDS` use the app-owned ramp (`#ffffff` chrome, `#fafaf8` panels and
+  bars, `#f2f2f0` fills/shell/hover, `#eeeeec` selection, `#ebebe8` active) while keeping their fg/muted, borders,
+  accents and colored text selections. Neutral state vars come from `cssVars`; do not add component color exceptions.
+- Preserve semantic Agent surfaces, readable diff/graph colors and each theme's non-neutral projection. Neutral
+  light themes intentionally replace the upstream neutral UI surfaces; other built-ins follow VS Code JSON,
+  third-party themes follow official extensions, and Tide/Eye Care remain custom. Window focus never dims signal
+  colors.
 - `fonts.ts` is the mono registry with CJK/system fallbacks; adding a font updates it and Settings with licenses.
   Preserve ids and licensed bundles; restyling never recreates PTYs.
 - `iconTheme.ts` exposes bundled file-icon sets plus none; the picker writes immediately. Sprites keep monochrome and

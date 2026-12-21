@@ -37,7 +37,7 @@ import previewLimits from '../lib/gitPreviewLimits.json'
 import { normalizeGitPreview } from '../lib/gitPreview'
 import { applyMemoryProfileChange, setMemoryProfile, setGitPreviewLimits } from '../lib/memoryBudget'
 
-export const SETTINGS_SCHEMA_VERSION = 33
+export const SETTINGS_SCHEMA_VERSION = 34
 export const AGENT_COMPOSER_MIN_HEIGHT = 90
 export const AGENT_COMPOSER_MAX_HEIGHT = 480
 export const AGENT_CUSTOM_PROMPT_MAX_CHARS = 8000
@@ -97,6 +97,7 @@ export const DEFAULT_SETTINGS: Settings = {
   agentEnabled: true,
   goLiveEnabled: true,
   agentHistoryEnabled: true,
+  agentMenuBarProgress: true,
   agentCustomPrompt: '',
   activityBarWelcomeVisible: true,
   activityBarGitVisible: true,
@@ -237,6 +238,7 @@ const SHARED_KEYS = [
   'agentEnabled',
   'goLiveEnabled',
   'agentHistoryEnabled',
+  'agentMenuBarProgress',
   'agentCustomPrompt',
   'activityBarWelcomeVisible',
   'activityBarGitVisible',
@@ -403,7 +405,8 @@ if (next.gitGraphScope !== 'all' && next.gitGraphScope !== 'current') next.gitGr
   if (raw.gitGraphTagMode === undefined) next.gitGraphTagMode = raw.gitGraphTags === false ? 'none' : 'all'
   else if (!['none', 'local', 'all'].includes(next.gitGraphTagMode ?? '')) next.gitGraphTagMode = DEFAULT_SETTINGS.gitGraphTagMode
   // v29 -> v30 adds local-only middle states for graph remote and tag filters; v31 -> v32 adds
-  // unused-import dimming; v32 -> v33 adds the right-edge symbol ruler. Both default on, and an
+  // unused-import dimming; v32 -> v33 adds the right-edge symbol ruler; v33 -> v34 adds the macOS
+  // menu-bar agent progress view. All default on, and an
   // explicit off is preserved by the boolean copy above.
   // v23 -> v24 adds saved custom providers; v25 -> v26 adds the agent browser window (off by default);
   // v26 -> v27 adds the favorite-files status-bar entry (on by default); v27 -> v28 turns inline Git
@@ -457,6 +460,7 @@ if (next.gitGraphScope !== 'all' && next.gitGraphScope !== 'current') next.gitGr
   if (typeof next.agentEnabled !== 'boolean') next.agentEnabled = true
   if (typeof next.goLiveEnabled !== 'boolean') next.goLiveEnabled = true
   if (typeof next.agentHistoryEnabled !== 'boolean') next.agentHistoryEnabled = true
+  if (typeof next.agentMenuBarProgress !== 'boolean') next.agentMenuBarProgress = true
   next.agentCustomPrompt = typeof next.agentCustomPrompt === 'string'
     ? next.agentCustomPrompt.slice(0, AGENT_CUSTOM_PROMPT_MAX_CHARS)
     : ''
@@ -611,6 +615,7 @@ export const useSettings = create<SettingsStore>((set, get) => ({
       patch.configBackupLastAt !== undefined ||
       patch.goLiveEnabled !== undefined ||
       patch.agentHistoryEnabled !== undefined ||
+      patch.agentMenuBarProgress !== undefined ||
       patch.agentCustomPrompt !== undefined ||
       patch.browserEnabled !== undefined ||
       patch.agentDefaultProvider !== undefined ||

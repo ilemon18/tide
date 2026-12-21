@@ -4,6 +4,7 @@ import { useT } from '../i18n'
 import { ProjectMenu } from './ProjectMenu'
 import { WORKSPACE_SIDEBAR_ID } from './SidebarChrome'
 import { WindowCaptionRow, WindowDragArea } from './WindowChrome'
+import { projectInitials } from '../lib/projectIdentity'
 
 /** Navigation chrome, activity rail, sidebar slot and its resize boundary in one layout contract. */
 export function WorkspaceNavigation({
@@ -88,16 +89,7 @@ export function ProjectChrome({
 }) {
   const t = useT()
   const [projectMenu, setProjectMenu] = useState<{ root: string; x: number; y: number } | null>(null)
-  const initials = useMemo(() => {
-    const words = root.name.split(/[^\p{L}\p{N}]+/u).filter(Boolean)
-    const first = Array.from(words[0] ?? '')
-    const two = Array.from(words[1] ?? '')
-    const raw =
-      words.length >= 2 && first[0] && two[0] ? first[0] + two[0] : first.slice(0, 2).join('')
-    if (!raw) return '·'
-    const wide = Array.from(raw).some((ch) => (ch.codePointAt(0) ?? 0) > 0x2e7f)
-    return (wide ? Array.from(raw)[0] : raw).toUpperCase()
-  }, [root.name])
+  const initials = useMemo(() => projectInitials(root.name), [root.name])
 
   return (
     <>

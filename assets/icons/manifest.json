@@ -280,6 +280,13 @@
       ]
     },
     {
+      "id": "enter",
+      "description": "Confirm a selection or insert a line break",
+      "consumers": [
+        "app"
+      ]
+    },
+    {
       "id": "reply",
       "description": "Reply to a message",
       "consumers": [

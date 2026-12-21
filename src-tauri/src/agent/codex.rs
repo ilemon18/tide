@@ -629,6 +629,7 @@ mod tests {
             mentions: Vec::new(), attachments: Vec::new(),
             read_only,
             permission_mode: super::super::AgentPermissionMode::WorkspaceWrite,
+            menu_bar_task: None,
         }
     }
 

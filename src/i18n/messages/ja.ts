@@ -512,6 +512,8 @@ export const ja: Messages = {
 
   'settings.about.version': 'バージョン',
   'settings.agent.history': 'プロジェクトのチャット履歴',
+  'settings.agent.menuBar': 'メニューバーにエージェントの進行状況を表示',
+  'settings.agent.menuBarHint': 'メニューバーの Tide アイコンをクリックするとタスクを確認できます。',
   'settings.agent.browser': 'エージェントのブラウザーウィンドウ',
   'settings.agent.browserHint': '独立したウィンドウで Web ページを開き、ログイン後にページ内容をチャットへ読み込みます。',
   'settings.agent.customPrompt': 'カスタムプロンプト',
@@ -808,6 +810,9 @@ export const ja: Messages = {
   'favorites.remove': 'お気に入りから削除',
   'favorites.search': 'お気に入りファイルを検索',
   'favorites.clearSearch': '検索をクリア',
+  'favorites.shortcutNavigate': '移動',
+  'favorites.shortcutSelect': '選択',
+  'favorites.shortcutClose': '閉じる',
   'favorites.empty': 'お気に入りファイルはありません',
   'favorites.noMatch': '一致するファイルはありません',
   'favorites.deleteTitle': 'ローカルファイルを削除しますか？',

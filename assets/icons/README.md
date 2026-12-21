@@ -1,6 +1,6 @@
 # Tide functional UI icons
 
-This directory is the single source of truth for Tide's functional UI icons: the desktop app's 79
+This directory is the single source of truth for Tide's functional UI icons: the desktop app's 81
 `IconName` entries and the six functional icons reused by the product website. Brand assets, the app icon,
 file-type icon themes (including `minimal`), and provider logos are intentionally owned elsewhere.
 
@@ -40,5 +40,5 @@ Generated PNGs are visual references, not runtime assets. Production output stay
   `fill="currentColor" stroke="none"`.
 - No text, background, gradient, shadow, filter, image, embedded style, or fixed color values.
 - Preserve existing ids so call sites do not change when a glyph is refined.
-- `scripts/ui-icons.test.mjs` pins the 79 app ids, website subset, prompt coverage, generator determinism, and
+- `scripts/ui-icons.test.mjs` pins the 81 app ids, website subset, prompt coverage, generator determinism, and
   rejected SVG content.

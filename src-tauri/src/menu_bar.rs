@@ -1,0 +1,2550 @@
+//! macOS menu-bar agent progress.
+//!
+//! One native `NSStatusItem` stays compact and icon-only: an idle Tide mark, a loading animation
+//! while queued or running work exists, and a brief success or alert frame that returns to idle.
+//! Clicking it opens a native task menu anchored directly under the status item. The state machine
+//! is independent of AppKit and aggregates queued and running turns from every Tide window; AppKit
+//! work is published to the main thread as immutable snapshots.
+//! Settled rows stay in the menu until the process exits so completed tasks remain clickable with
+//! their execution duration.
+
+#[cfg(target_os = "macos")]
+use std::cell::{Cell, RefCell};
+#[cfg(target_os = "macos")]
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::OnceLock;
+#[cfg(target_os = "macos")]
+use std::time::Duration;
+use std::time::Instant;
+
+use parking_lot::Mutex;
+use serde::{Deserialize, Serialize};
+use tauri::{AppHandle, Manager};
+
+use crate::state::AppState;
+
+pub const SETTLE_DELAY_MS: u64 = 450;
+pub const OUTCOME_HOLD_MS: u64 = 1600;
+pub const MAX_MENU_TASKS: usize = 8;
+const MAX_RETAINED_SETTLED_TASKS: usize = 32;
+const MAX_SUMMARY_CHARS: usize = 120;
+const MAX_PROJECT_CHARS: usize = 160;
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct MenuBarTaskKey {
+    pub owner: String,
+    pub chat_id: String,
+    pub task_id: String,
+    pub run_id: String,
+}
+
+#[derive(Clone, Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MenuBarTaskDisplay {
+    #[serde(default)]
+    pub id: String,
+    pub summary: String,
+    pub project_name: String,
+    #[serde(default)]
+    pub title: String,
+}
+
+#[derive(Clone, Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MenuBarQueuedTaskRequest {
+    pub chat_id: String,
+    pub root: String,
+    pub provider: String,
+    pub menu_bar_task: MenuBarTaskDisplay,
+}
+
+#[derive(Clone, Debug)]
+pub struct MenuBarTaskInput {
+    pub key: MenuBarTaskKey,
+    pub provider: String,
+    pub summary: String,
+    pub project_name: String,
+    pub root: String,
+    pub title: String,
+}
+
+impl MenuBarTaskInput {
+    pub fn from_request(
+        owner: &str,
+        chat_id: &str,
+        run_id: &str,
+        root: &str,
+        provider: &str,
+        fallback_title: Option<&str>,
+        display: Option<&MenuBarTaskDisplay>,
+    ) -> Self {
+        let project_fallback = root
+            .trim_end_matches(['/', '\\'])
+            .rsplit(['/', '\\'])
+            .next()
+            .unwrap_or("")
+            .to_string();
+        let project_name = clean_text(
+            display
+                .map(|value| value.project_name.as_str())
+                .unwrap_or(&project_fallback),
+            MAX_PROJECT_CHARS,
+        );
+        let title = display
+            .map(|value| value.title.as_str())
+            .filter(|value| !value.trim().is_empty())
+            .or(fallback_title)
+            .unwrap_or("");
+        let fallback_summary = display
+            .map(|value| value.summary.as_str())
+            .filter(|value| !value.trim().is_empty())
+            .unwrap_or(if title.is_empty() {
+                &project_name
+            } else {
+                title
+            });
+        let summary = clean_text(fallback_summary, MAX_SUMMARY_CHARS);
+        let summary = if summary.is_empty() {
+            if provider.trim().is_empty() {
+                "Agent".to_string()
+            } else {
+                provider.trim().to_string()
+            }
+        } else {
+            summary
+        };
+        let task_id = display
+            .map(|value| value.id.trim())
+            .filter(|value| crate::agent::store::valid_id(value))
+            .unwrap_or(run_id)
+            .to_string();
+        Self {
+            key: MenuBarTaskKey {
+                owner: owner.to_string(),
+                chat_id: chat_id.to_string(),
+                task_id,
+                run_id: run_id.to_string(),
+            },
+            provider: clean_text(provider, 64),
+            summary,
+            project_name: if project_name.is_empty() {
+                "·".into()
+            } else {
+                project_name
+            },
+            root: root.to_string(),
+            title: clean_text(title, MAX_SUMMARY_CHARS),
+        }
+    }
+
+    pub fn from_queued(
+        owner: &str,
+        chat_id: &str,
+        root: &str,
+        provider: &str,
+        display: &MenuBarTaskDisplay,
+    ) -> Option<Self> {
+        let task_id = display.id.trim();
+        if !crate::agent::store::valid_id(chat_id) || !crate::agent::store::valid_id(task_id) {
+            return None;
+        }
+        let mut input = Self::from_request(owner, chat_id, "", root, provider, None, Some(display));
+        input.key.task_id = task_id.to_string();
+        Some(input)
+    }
+}
+
+fn clean_text(value: &str, max_chars: usize) -> String {
+    let mut out = String::new();
+    let mut pending_space = false;
+    for ch in value.chars() {
+        if ch.is_control() && !ch.is_whitespace() {
+            continue;
+        }
+        if ch.is_whitespace() {
+            if !out.is_empty() {
+                pending_space = true;
+            }
+            continue;
+        }
+        if pending_space {
+            out.push(' ');
+            pending_space = false;
+        }
+        out.push(ch);
+    }
+    let mut characters = out.chars();
+    let prefix: String = characters
+        .by_ref()
+        .take(max_chars.saturating_sub(1))
+        .collect();
+    if characters.next().is_some() {
+        if max_chars == 0 {
+            String::new()
+        } else {
+            format!("{prefix}…")
+        }
+    } else {
+        out
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum MenuBarTaskOutcome {
+    Success,
+    Failed,
+    Stopped,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum MenuBarTaskState {
+    Queued,
+    Running,
+    Settled(MenuBarTaskOutcome),
+}
+
+impl MenuBarTaskState {
+    fn is_live(self) -> bool {
+        matches!(self, Self::Queued | Self::Running)
+    }
+}
+
+#[derive(Clone, Debug)]
+pub struct MenuBarTaskSnapshot {
+    pub key: MenuBarTaskKey,
+    pub provider: String,
+    pub summary: String,
+    pub project_name: String,
+    pub root: String,
+    pub title: String,
+    pub state: MenuBarTaskState,
+    pub duration_ms: Option<u64>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum MenuBarPhase {
+    Running,
+    Success,
+    Failure,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum MenuBarVisualState {
+    Hidden,
+    Idle,
+    Loading,
+    Success,
+    Failure,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum MenuBarTaskTone {
+    Queued,
+    Running,
+    Completed,
+    Failed,
+    Stopped,
+}
+
+impl MenuBarTaskState {
+    pub fn tone(self) -> MenuBarTaskTone {
+        match self {
+            Self::Queued => MenuBarTaskTone::Queued,
+            Self::Running => MenuBarTaskTone::Running,
+            Self::Settled(MenuBarTaskOutcome::Success) => MenuBarTaskTone::Completed,
+            Self::Settled(MenuBarTaskOutcome::Failed) => MenuBarTaskTone::Failed,
+            Self::Settled(MenuBarTaskOutcome::Stopped) => MenuBarTaskTone::Stopped,
+        }
+    }
+}
+
+#[derive(Clone, Debug)]
+pub struct MenuBarSnapshot {
+    pub enabled: bool,
+    pub total: usize,
+    pub running: usize,
+    pub completed: usize,
+    pub remaining: usize,
+    pub failed: usize,
+    pub stopped: usize,
+    pub phase: Option<MenuBarPhase>,
+    pub tasks: Vec<MenuBarTaskSnapshot>,
+    pub hidden: usize,
+}
+
+impl MenuBarSnapshot {
+    pub fn visual_state(&self) -> MenuBarVisualState {
+        if !self.enabled {
+            return MenuBarVisualState::Hidden;
+        }
+        if self.total == 0 {
+            return MenuBarVisualState::Idle;
+        }
+        if matches!(self.phase, Some(MenuBarPhase::Running))
+            || self.running > 0
+            || self.remaining > 0
+        {
+            return MenuBarVisualState::Loading;
+        }
+        if matches!(self.phase, Some(MenuBarPhase::Failure)) {
+            return MenuBarVisualState::Failure;
+        }
+        if matches!(self.phase, Some(MenuBarPhase::Success)) {
+            return MenuBarVisualState::Success;
+        }
+        MenuBarVisualState::Idle
+    }
+
+    pub fn is_visible(&self) -> bool {
+        self.visual_state() != MenuBarVisualState::Hidden
+    }
+}
+
+#[derive(Clone, Debug)]
+struct MenuBarTask {
+    input: MenuBarTaskInput,
+    order: u64,
+    state: MenuBarTaskState,
+    started_at: Option<u64>,
+    duration_ms: Option<u64>,
+}
+
+#[derive(Clone, Debug)]
+enum BatchPhase {
+    Running,
+    Settling { deadline: u64 },
+    Outcome { deadline: u64, success: bool },
+}
+
+#[derive(Clone, Copy, Debug, Default)]
+struct SettledCounts {
+    completed: usize,
+    failed: usize,
+    stopped: usize,
+}
+
+impl SettledCounts {
+    fn add(&mut self, other: Self) {
+        self.completed += other.completed;
+        self.failed += other.failed;
+        self.stopped += other.stopped;
+    }
+
+    fn record(&mut self, outcome: MenuBarTaskOutcome) {
+        match outcome {
+            MenuBarTaskOutcome::Success => self.completed += 1,
+            MenuBarTaskOutcome::Failed => self.failed += 1,
+            MenuBarTaskOutcome::Stopped => self.stopped += 1,
+        }
+    }
+}
+
+#[derive(Clone, Debug)]
+struct MenuBarBatch {
+    tasks: Vec<MenuBarTask>,
+    phase: BatchPhase,
+    dropped: SettledCounts,
+}
+
+impl MenuBarBatch {
+    fn has_live(&self) -> bool {
+        self.tasks.iter().any(|task| task.state.is_live())
+    }
+
+    fn counts(&self) -> (usize, usize, usize, usize, usize) {
+        let mut running = 0;
+        let mut completed = self.dropped.completed;
+        let mut remaining = 0;
+        let mut failed = self.dropped.failed;
+        let mut stopped = self.dropped.stopped;
+        for task in &self.tasks {
+            match task.state {
+                MenuBarTaskState::Queued => remaining += 1,
+                MenuBarTaskState::Running => running += 1,
+                MenuBarTaskState::Settled(MenuBarTaskOutcome::Success) => completed += 1,
+                MenuBarTaskState::Settled(MenuBarTaskOutcome::Failed) => failed += 1,
+                MenuBarTaskState::Settled(MenuBarTaskOutcome::Stopped) => stopped += 1,
+            }
+        }
+        (running, completed, remaining, failed, stopped)
+    }
+
+    fn total(&self) -> usize {
+        let (running, completed, remaining, failed, stopped) = self.counts();
+        running + completed + remaining + failed + stopped
+    }
+
+    fn record_dropped(&mut self, task: &MenuBarTask) {
+        if let MenuBarTaskState::Settled(outcome) = task.state {
+            self.dropped.record(outcome);
+        }
+    }
+}
+
+#[derive(Default)]
+pub struct MenuBarModel {
+    enabled: bool,
+    next_order: u64,
+    /// Tasks in the active/completing wave, used to derive the transient icon and tooltip.
+    batch: Option<MenuBarBatch>,
+    /// Settled tasks from completed waves, retained for this process session.
+    history: Vec<MenuBarTask>,
+    /// Counts for settled history evicted by the bounded retention cap.
+    dropped: SettledCounts,
+}
+
+impl MenuBarModel {
+    pub fn set_enabled(&mut self, enabled: bool, _now: u64) {
+        if self.enabled == enabled {
+            return;
+        }
+        self.enabled = enabled;
+        if !enabled {
+            self.archive_settled_from_batch();
+            return;
+        }
+        let stale = self
+            .batch
+            .as_ref()
+            .map_or(false, |batch| !batch.has_live());
+        if stale {
+            self.archive_batch();
+        } else if let Some(batch) = self.batch.as_mut() {
+            batch.phase = BatchPhase::Running;
+        }
+    }
+
+    fn next_task(
+        &mut self,
+        input: MenuBarTaskInput,
+        state: MenuBarTaskState,
+        started_at: Option<u64>,
+    ) -> MenuBarTask {
+        let order = self.next_order;
+        self.next_order = self.next_order.wrapping_add(1);
+        MenuBarTask {
+            input,
+            order,
+            state,
+            started_at,
+            duration_ms: None,
+        }
+    }
+
+    fn push_task(&mut self, task: MenuBarTask) {
+        match self.batch.as_mut() {
+            Some(batch) => {
+                batch.tasks.push(task);
+                batch.phase = BatchPhase::Running;
+            }
+            None => {
+                self.batch = Some(MenuBarBatch {
+                    tasks: vec![task],
+                    phase: BatchPhase::Running,
+                    dropped: SettledCounts::default(),
+                });
+            }
+        }
+    }
+
+    fn archive_tasks(&mut self, mut tasks: Vec<MenuBarTask>) {
+        tasks.retain(|task| matches!(task.state, MenuBarTaskState::Settled(_)));
+        self.history.extend(tasks);
+        self.history.sort_by_key(|task| task.order);
+        while self.history.len() > MAX_RETAINED_SETTLED_TASKS {
+            let dropped = self.history.remove(0);
+            if let MenuBarTaskState::Settled(outcome) = dropped.state {
+                self.dropped.record(outcome);
+            }
+        }
+    }
+
+    fn archive_batch(&mut self) {
+        let Some(batch) = self.batch.take() else {
+            return;
+        };
+        self.dropped.add(batch.dropped);
+        self.archive_tasks(batch.tasks);
+    }
+
+    fn archive_settled_from_batch(&mut self) {
+        let Some(batch) = self.batch.take() else {
+            return;
+        };
+        let mut live = Vec::new();
+        let mut settled = Vec::new();
+        for task in batch.tasks {
+            if task.state.is_live() {
+                live.push(task);
+            } else {
+                settled.push(task);
+            }
+        }
+        self.dropped.add(batch.dropped);
+        self.archive_tasks(settled);
+        if !live.is_empty() {
+            self.batch = Some(MenuBarBatch {
+                tasks: live,
+                phase: BatchPhase::Running,
+                dropped: SettledCounts::default(),
+            });
+        }
+    }
+
+    fn history_contains(&self, owner: &str, task_id: &str) -> bool {
+        self.history.iter().any(|task| {
+            task.input.key.owner == owner && task.input.key.task_id == task_id
+        })
+    }
+
+    fn session_counts(&self) -> (usize, usize, usize, usize, usize) {
+        let mut running = 0;
+        let mut completed = self.dropped.completed;
+        let mut remaining = 0;
+        let mut failed = self.dropped.failed;
+        let mut stopped = self.dropped.stopped;
+        for task in &self.history {
+            match task.state {
+                MenuBarTaskState::Queued => remaining += 1,
+                MenuBarTaskState::Running => running += 1,
+                MenuBarTaskState::Settled(MenuBarTaskOutcome::Success) => completed += 1,
+                MenuBarTaskState::Settled(MenuBarTaskOutcome::Failed) => failed += 1,
+                MenuBarTaskState::Settled(MenuBarTaskOutcome::Stopped) => stopped += 1,
+            }
+        }
+        if let Some(batch) = self.batch.as_ref() {
+            let (batch_running, batch_completed, batch_remaining, batch_failed, batch_stopped) =
+                batch.counts();
+            running += batch_running;
+            completed += batch_completed;
+            remaining += batch_remaining;
+            failed += batch_failed;
+            stopped += batch_stopped;
+        }
+        (running, completed, remaining, failed, stopped)
+    }
+
+    pub fn queue(&mut self, input: MenuBarTaskInput, _now: u64) -> bool {
+        if let Some(batch) = self.batch.as_mut() {
+            if let Some(task) = batch.tasks.iter_mut().find(|task| {
+                task.input.key.owner == input.key.owner
+                    && task.input.key.task_id == input.key.task_id
+            }) {
+                // A late queue notification must never demote a task that has already started.
+                if task.state == MenuBarTaskState::Queued {
+                    task.input = input;
+                }
+                return false;
+            }
+        }
+        if self.history_contains(&input.key.owner, &input.key.task_id) {
+            return false;
+        }
+        if matches!(
+            self.batch.as_ref(),
+            Some(batch) if matches!(&batch.phase, BatchPhase::Outcome { .. })
+        ) {
+            self.archive_batch();
+        }
+        let task = self.next_task(input, MenuBarTaskState::Queued, None);
+        self.push_task(task);
+        true
+    }
+
+    pub fn start(&mut self, input: MenuBarTaskInput, now: u64) -> bool {
+        if let Some(batch) = self.batch.as_mut() {
+            if let Some(task) = batch.tasks.iter_mut().find(|task| {
+                task.input.key.owner == input.key.owner
+                    && task.input.key.task_id == input.key.task_id
+            }) {
+                if task.state != MenuBarTaskState::Queued
+                    || task.input.key.chat_id != input.key.chat_id
+                {
+                    return false;
+                }
+                task.input = input;
+                task.state = MenuBarTaskState::Running;
+                task.started_at = Some(now);
+                task.duration_ms = None;
+                batch.phase = BatchPhase::Running;
+                return true;
+            }
+        }
+        if self.history_contains(&input.key.owner, &input.key.task_id) {
+            return false;
+        }
+        if matches!(
+            self.batch.as_ref(),
+            Some(batch) if matches!(&batch.phase, BatchPhase::Outcome { .. })
+        ) {
+            self.archive_batch();
+        }
+        let task = self.next_task(input, MenuBarTaskState::Running, Some(now));
+        self.push_task(task);
+        true
+    }
+
+    pub fn unqueue(&mut self, owner: &str, chat_id: &str, task_id: &str, now: u64) -> bool {
+        let Some(batch) = self.batch.as_mut() else {
+            return false;
+        };
+        let Some(index) = batch.tasks.iter().position(|task| {
+            task.input.key.owner == owner
+                && task.input.key.chat_id == chat_id
+                && task.input.key.task_id == task_id
+                && task.state == MenuBarTaskState::Queued
+        }) else {
+            return false;
+        };
+        batch.tasks.remove(index);
+        let archive = if batch.tasks.is_empty() {
+            true
+        } else {
+            if !batch.has_live() && self.enabled {
+                batch.phase = BatchPhase::Settling {
+                    deadline: now.saturating_add(SETTLE_DELAY_MS),
+                };
+            }
+            false
+        };
+        if archive {
+            self.archive_batch();
+        }
+        true
+    }
+
+    pub fn finish(
+        &mut self,
+        key: &MenuBarTaskKey,
+        outcome: MenuBarTaskOutcome,
+        duration_ms: Option<u64>,
+        now: u64,
+    ) -> bool {
+        let enabled = self.enabled;
+        {
+            let Some(batch) = self.batch.as_mut() else {
+                return false;
+            };
+            let Some(index) = batch.tasks.iter().position(|task| {
+                task.input.key.owner == key.owner
+                    && task.input.key.task_id == key.task_id
+                    && task.input.key.chat_id == key.chat_id
+                    && task.input.key.run_id == key.run_id
+                    && task.state == MenuBarTaskState::Running
+            }) else {
+                return false;
+            };
+            let task = &mut batch.tasks[index];
+            task.state = MenuBarTaskState::Settled(outcome);
+            task.duration_ms = Some(duration_ms.unwrap_or_else(|| {
+                task.started_at
+                    .map(|started| now.saturating_sub(started))
+                    .unwrap_or(0)
+            }));
+            if enabled {
+                trim_settled_tasks(batch);
+                if batch.has_live() {
+                    batch.phase = BatchPhase::Running;
+                } else if batch.total() > 0 {
+                    batch.phase = BatchPhase::Settling {
+                        deadline: now.saturating_add(SETTLE_DELAY_MS),
+                    };
+                }
+            }
+        }
+        if !enabled {
+            self.archive_settled_from_batch();
+        }
+        true
+    }
+
+    pub fn advance(&mut self, now: u64) {
+        if !self.enabled {
+            return;
+        }
+        let mut archive = false;
+        if let Some(batch) = self.batch.as_mut() {
+            match batch.phase.clone() {
+                BatchPhase::Running if batch.total() == 0 => archive = true,
+                BatchPhase::Running if !batch.has_live() => {
+                    batch.phase = BatchPhase::Settling {
+                        deadline: now.saturating_add(SETTLE_DELAY_MS),
+                    };
+                }
+                BatchPhase::Running => {}
+                BatchPhase::Settling { deadline } if now >= deadline => {
+                    let (_, completed, _, _, _) = batch.counts();
+                    batch.phase = BatchPhase::Outcome {
+                        deadline: now.saturating_add(OUTCOME_HOLD_MS),
+                        success: completed == batch.total(),
+                    };
+                }
+                BatchPhase::Outcome { deadline, .. } if now >= deadline => archive = true,
+                _ => {}
+            }
+        }
+        if archive {
+            self.archive_batch();
+        }
+    }
+
+    pub fn next_deadline(&self) -> Option<u64> {
+        if !self.enabled {
+            return None;
+        }
+        match self.batch.as_ref().map(|batch| &batch.phase)? {
+            BatchPhase::Running => None,
+            BatchPhase::Settling { deadline } | BatchPhase::Outcome { deadline, .. } => {
+                Some(*deadline)
+            }
+        }
+    }
+
+    pub fn clear(&mut self) {
+        self.enabled = false;
+        self.batch = None;
+        self.history.clear();
+        self.dropped = SettledCounts::default();
+    }
+
+    pub fn remove_owner(&mut self, owner: &str, now: u64) {
+        let mut archive = false;
+        if let Some(batch) = self.batch.as_mut() {
+            // Queued/running rows cannot survive their owner; settled rows stay in session history.
+            batch
+                .tasks
+                .retain(|task| task.input.key.owner != owner || !task.state.is_live());
+            if batch.tasks.is_empty() {
+                archive = true;
+            } else if !batch.has_live()
+                && !matches!(&batch.phase, BatchPhase::Outcome { .. })
+                && self.enabled
+            {
+                batch.phase = BatchPhase::Settling {
+                    deadline: now.saturating_add(SETTLE_DELAY_MS),
+                };
+            }
+        }
+        if archive {
+            self.archive_batch();
+        }
+    }
+
+    pub fn snapshot(&self) -> MenuBarSnapshot {
+        if !self.enabled {
+            return MenuBarSnapshot {
+                enabled: false,
+                total: 0,
+                running: 0,
+                completed: 0,
+                remaining: 0,
+                failed: 0,
+                stopped: 0,
+                phase: None,
+                tasks: Vec::new(),
+                hidden: 0,
+            };
+        }
+        let (running, completed, remaining, failed, stopped) = self.session_counts();
+        let total = running + completed + remaining + failed + stopped;
+        let phase = self.batch.as_ref().map(|batch| match &batch.phase {
+            BatchPhase::Running | BatchPhase::Settling { .. } => MenuBarPhase::Running,
+            BatchPhase::Outcome { success: true, .. } => MenuBarPhase::Success,
+            BatchPhase::Outcome { success: false, .. } => MenuBarPhase::Failure,
+        });
+        let current: &[MenuBarTask] = match self.batch.as_ref() {
+            Some(batch) => batch.tasks.as_slice(),
+            None => &[],
+        };
+        let tasks = menu_tasks(&self.history, current);
+        MenuBarSnapshot {
+            enabled: self.enabled,
+            total,
+            running,
+            completed,
+            remaining,
+            failed,
+            stopped,
+            phase,
+            hidden: total.saturating_sub(tasks.len()),
+            tasks,
+        }
+    }
+}
+
+fn trim_settled_tasks(batch: &mut MenuBarBatch) {
+    let mut settled = batch
+        .tasks
+        .iter()
+        .filter(|task| matches!(task.state, MenuBarTaskState::Settled(_)))
+        .count();
+    while settled > MAX_RETAINED_SETTLED_TASKS {
+        let Some(index) = batch
+            .tasks
+            .iter()
+            .position(|task| matches!(task.state, MenuBarTaskState::Settled(_)))
+        else {
+            break;
+        };
+        let dropped = batch.tasks.remove(index);
+        batch.record_dropped(&dropped);
+        settled -= 1;
+    }
+}
+
+fn menu_tasks(history: &[MenuBarTask], current: &[MenuBarTask]) -> Vec<MenuBarTaskSnapshot> {
+    let mut all: Vec<&MenuBarTask> = history.iter().chain(current.iter()).collect();
+    all.sort_by_key(|task| task.order);
+    let mut selected: Vec<&MenuBarTask> = all
+        .iter()
+        .copied()
+        .filter(|task| task.state == MenuBarTaskState::Running)
+        .take(MAX_MENU_TASKS)
+        .collect();
+    let queued_slots = MAX_MENU_TASKS.saturating_sub(selected.len());
+    selected.extend(
+        all.iter()
+            .copied()
+            .filter(|task| task.state == MenuBarTaskState::Queued)
+            .take(queued_slots),
+    );
+    let settled_slots = MAX_MENU_TASKS.saturating_sub(selected.len());
+    selected.extend(
+        all.iter()
+            .copied()
+            .filter(|task| matches!(task.state, MenuBarTaskState::Settled(_)))
+            .rev()
+            .take(settled_slots),
+    );
+    selected.sort_by_key(|task| task.order);
+    selected
+        .into_iter()
+        .map(|task| MenuBarTaskSnapshot {
+            key: task.input.key.clone(),
+            provider: task.input.provider.clone(),
+            summary: task.input.summary.clone(),
+            project_name: task.input.project_name.clone(),
+            root: task.input.root.clone(),
+            title: task.input.title.clone(),
+            state: task.state,
+            duration_ms: task.duration_ms,
+        })
+        .collect()
+}
+
+fn origin() -> Instant {
+    static ORIGIN: OnceLock<Instant> = OnceLock::new();
+    *ORIGIN.get_or_init(Instant::now)
+}
+
+pub fn now_ms() -> u64 {
+    origin().elapsed().as_millis().min(u64::MAX as u128) as u64
+}
+
+#[cfg(target_os = "macos")]
+fn pump(app: &AppHandle) -> Option<u64> {
+    let state = app.state::<AppState>();
+    let now = now_ms();
+    let (snapshot, next) = {
+        let mut model = state.menu_bar.lock();
+        model.advance(now);
+        (model.snapshot(), model.next_deadline())
+    };
+    publish(app, snapshot);
+    next
+}
+
+fn publish(app: &AppHandle, snapshot: MenuBarSnapshot) {
+    #[cfg(target_os = "macos")]
+    {
+        let pending = PENDING_PUBLISH.get_or_init(|| Mutex::new(None));
+        *pending.lock() = Some(snapshot);
+        schedule_publish(app);
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = (app, snapshot);
+    }
+}
+
+#[cfg(target_os = "macos")]
+static PENDING_PUBLISH: OnceLock<Mutex<Option<MenuBarSnapshot>>> = OnceLock::new();
+#[cfg(target_os = "macos")]
+static PUBLISH_SCHEDULED: AtomicBool = AtomicBool::new(false);
+
+#[cfg(target_os = "macos")]
+fn schedule_publish(app: &AppHandle) {
+    if PUBLISH_SCHEDULED
+        .compare_exchange(false, true, Ordering::AcqRel, Ordering::Acquire)
+        .is_err()
+    {
+        return;
+    }
+    let app = app.clone();
+    if app
+        .run_on_main_thread(move || loop {
+            let pending = PENDING_PUBLISH.get_or_init(|| Mutex::new(None));
+            let next = pending.lock().take();
+            if let Some(snapshot) = next {
+                macos::sync_status_item(&snapshot);
+                continue;
+            }
+            PUBLISH_SCHEDULED.store(false, Ordering::Release);
+            let raced = pending.lock().is_some()
+                && PUBLISH_SCHEDULED
+                    .compare_exchange(false, true, Ordering::AcqRel, Ordering::Acquire)
+                    .is_ok();
+            if raced {
+                continue;
+            }
+            break;
+        })
+        .is_err()
+    {
+        PUBLISH_SCHEDULED.store(false, Ordering::Release);
+    }
+}
+
+#[cfg(target_os = "macos")]
+fn ensure_clock(app: &AppHandle) {
+    let state = app.state::<AppState>();
+    let now = now_ms();
+    let deadline = {
+        let mut model = state.menu_bar.lock();
+        model.advance(now);
+        model.next_deadline()
+    };
+    if deadline.is_none() {
+        return;
+    }
+    if state
+        .menu_bar_clock
+        .compare_exchange(false, true, Ordering::AcqRel, Ordering::Acquire)
+        .is_err()
+    {
+        return;
+    }
+    let worker = app.clone();
+    std::thread::spawn(move || {
+        loop {
+            let wait = {
+                let state = worker.state::<AppState>();
+                let now = now_ms();
+                let mut model = state.menu_bar.lock();
+                model.advance(now);
+                model
+                    .next_deadline()
+                    .map(|deadline| deadline.saturating_sub(now))
+            };
+            let Some(wait) = wait else {
+                break;
+            };
+            std::thread::sleep(Duration::from_millis(wait.max(1)));
+            if pump(&worker).is_none() {
+                break;
+            }
+        }
+        let state = worker.state::<AppState>();
+        state.menu_bar_clock.store(false, Ordering::Release);
+        let now = now_ms();
+        let remaining = {
+            let mut model = state.menu_bar.lock();
+            model.advance(now);
+            model.next_deadline()
+        };
+        if remaining.is_some() {
+            ensure_clock(&worker);
+        }
+    });
+}
+
+fn update(app: &AppHandle, change: impl FnOnce(&mut MenuBarModel, u64)) {
+    let state = app.state::<AppState>();
+    let now = now_ms();
+    let (snapshot, next) = {
+        let mut model = state.menu_bar.lock();
+        change(&mut model, now);
+        model.advance(now);
+        (model.snapshot(), model.next_deadline())
+    };
+    publish(app, snapshot);
+    #[cfg(target_os = "macos")]
+    if next.is_some() {
+        ensure_clock(app);
+    }
+    #[cfg(not(target_os = "macos"))]
+    let _ = (state, next);
+}
+
+pub fn install(app: &AppHandle) {
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = app;
+    }
+    #[cfg(target_os = "macos")]
+    {
+        macos::install(app);
+        let settings = crate::commands::theme::read_settings(app);
+        sync_enabled(
+            app,
+            settings.agent_enabled && settings.agent_menu_bar_progress,
+        );
+    }
+}
+
+pub fn sync_enabled(app: &AppHandle, enabled: bool) {
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = (app, enabled);
+    }
+    #[cfg(target_os = "macos")]
+    update(app, |model, now| model.set_enabled(enabled, now));
+}
+
+pub fn task_queued(app: &AppHandle, input: MenuBarTaskInput) {
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = (app, input);
+    }
+    #[cfg(target_os = "macos")]
+    update(app, |model, now| {
+        let _ = model.queue(input, now);
+    });
+}
+
+pub fn task_unqueued(app: &AppHandle, owner: &str, chat_id: &str, task_id: &str) {
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = (app, owner, chat_id, task_id);
+    }
+    #[cfg(target_os = "macos")]
+    update(app, |model, now| {
+        let _ = model.unqueue(owner, chat_id, task_id, now);
+    });
+}
+
+pub fn task_started(app: &AppHandle, input: MenuBarTaskInput) {
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = (app, input);
+    }
+    #[cfg(target_os = "macos")]
+    update(app, |model, now| {
+        let _ = model.start(input, now);
+    });
+}
+
+pub fn task_finished(
+    app: &AppHandle,
+    key: &MenuBarTaskKey,
+    outcome: MenuBarTaskOutcome,
+    duration_ms: Option<u64>,
+) {
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = (app, key, outcome, duration_ms);
+    }
+    #[cfg(target_os = "macos")]
+    update(app, |model, now| {
+        let _ = model.finish(key, outcome, duration_ms, now);
+    });
+}
+
+pub fn owner_removed(app: &AppHandle, owner: &str) {
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = (app, owner);
+    }
+    #[cfg(target_os = "macos")]
+    update(app, |model, now| model.remove_owner(owner, now));
+}
+
+pub fn shutdown(app: &AppHandle) {
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = app;
+    }
+    #[cfg(target_os = "macos")]
+    update(app, |model, _now| model.clear());
+}
+
+pub fn snapshot(app: &AppHandle) -> MenuBarSnapshot {
+    let state = app.state::<AppState>();
+    let now = now_ms();
+    let mut model = state.menu_bar.lock();
+    model.advance(now);
+    model.snapshot()
+}
+
+pub type SharedMenuBarModel = Mutex<MenuBarModel>;
+
+/// Compact elapsed duration used by the agent transcript. Keep in sync with `src/lib/agentDuration.ts`.
+pub fn format_agent_duration(duration_ms: u64) -> String {
+    let seconds = duration_ms / 1000;
+    let hours = seconds / 3600;
+    let minutes = (seconds % 3600) / 60;
+    let rest = seconds % 60;
+    if hours > 0 {
+        format!("{hours}h {minutes:02}m {rest:02}s")
+    } else if minutes > 0 {
+        format!("{minutes}m {rest:02}s")
+    } else {
+        format!("{rest}s")
+    }
+}
+
+#[cfg(target_os = "macos")]
+mod macos {
+    use super::*;
+    use crate::i18n::Strings;
+    use crate::menu_bar::{
+        MenuBarSnapshot, MenuBarTaskOutcome, MenuBarTaskState, MenuBarTaskTone, MenuBarVisualState,
+    };
+    use objc2::rc::Retained;
+    use objc2::runtime::{AnyObject, ProtocolObject};
+    use objc2::{define_class, msg_send, sel, AnyThread, MainThreadMarker, MainThreadOnly};
+    use objc2_app_kit::{
+        NSCellImagePosition, NSColor, NSFont, NSFontAttributeName, NSForegroundColorAttributeName,
+        NSImage, NSImageScaling, NSMenu, NSMenuDelegate, NSMenuItem, NSMutableParagraphStyle,
+        NSParagraphStyleAttributeName, NSStatusBar, NSStatusBarButton, NSStatusItem,
+        NSStringDrawing, NSTextAlignment, NSTextTab, NSWorkspace,
+    };
+    use objc2_foundation::{
+        NSArray, NSAttributedString, NSAttributedStringKey, NSData, NSDictionary,
+        NSMutableAttributedString, NSNumber, NSObject, NSRange, NSRunLoop, NSRunLoopCommonModes,
+        NSSize, NSString, NSTimer,
+    };
+    use objc2_quartz_core::{
+        CABasicAnimation, CAMediaTiming, CAMediaTimingFunction,
+        kCAMediaTimingFunctionEaseInEaseOut,
+    };
+    use tauri::{Emitter, Manager};
+
+    const TASK_SUMMARY_WIDTH: f64 = 90.0;
+    const TASK_PROJECT_WIDTH: f64 = 76.0;
+    const TASK_STATUS_MIN_WIDTH: f64 = 52.0;
+    const TASK_STATUS_MAX_WIDTH: f64 = 96.0;
+    const TASK_DURATION_MIN_WIDTH: f64 = 40.0;
+    const TASK_DURATION_MAX_WIDTH: f64 = 64.0;
+    const TASK_OUTCOME_SEPARATOR: &str = " · ";
+    const TASK_COLUMN_GAP: f64 = 8.0;
+    const STATUS_ICON_SIZE: f64 = 20.0;
+    // Mirrored menu bars copy status-item images rather than a CA layer animation, so Loading
+    // advances pre-rendered template frames on the item itself to keep every display in sync.
+    const LOADING_FRAME_COUNT: usize = 16;
+    const LOADING_FRAME_INTERVAL_MS: u64 = 80;
+    const LOADING_FRAME_INTERVAL_SECS: f64 = LOADING_FRAME_INTERVAL_MS as f64 / 1000.0;
+    const LOADING_FRAME_BYTES: [&[u8]; LOADING_FRAME_COUNT] = [
+        include_bytes!("../../assets/status-bar/tide-loading-template.png"),
+        include_bytes!("../../assets/status-bar/tide-loading-01-template.png"),
+        include_bytes!("../../assets/status-bar/tide-loading-02-template.png"),
+        include_bytes!("../../assets/status-bar/tide-loading-03-template.png"),
+        include_bytes!("../../assets/status-bar/tide-loading-04-template.png"),
+        include_bytes!("../../assets/status-bar/tide-loading-05-template.png"),
+        include_bytes!("../../assets/status-bar/tide-loading-06-template.png"),
+        include_bytes!("../../assets/status-bar/tide-loading-07-template.png"),
+        include_bytes!("../../assets/status-bar/tide-loading-08-template.png"),
+        include_bytes!("../../assets/status-bar/tide-loading-09-template.png"),
+        include_bytes!("../../assets/status-bar/tide-loading-10-template.png"),
+        include_bytes!("../../assets/status-bar/tide-loading-11-template.png"),
+        include_bytes!("../../assets/status-bar/tide-loading-12-template.png"),
+        include_bytes!("../../assets/status-bar/tide-loading-13-template.png"),
+        include_bytes!("../../assets/status-bar/tide-loading-14-template.png"),
+        include_bytes!("../../assets/status-bar/tide-loading-15-template.png"),
+    ];
+    const STATE_REVEAL_DURATION: f64 = 0.22;
+
+    #[derive(Clone, Debug)]
+    struct TaskTarget {
+        owner: String,
+        chat_id: String,
+        root: String,
+        title: String,
+    }
+
+    #[derive(Clone, Serialize)]
+    #[serde(rename_all = "camelCase")]
+    struct MenuBarOpenChat {
+        chat_id: String,
+        root: String,
+        title: String,
+    }
+
+    #[derive(Clone, Debug, PartialEq, Eq)]
+    struct StatusVisual {
+        state: MenuBarVisualState,
+        tooltip: String,
+    }
+
+    struct StatusIcons {
+        idle: Option<Retained<NSImage>>,
+        loading: Option<Vec<Retained<NSImage>>>,
+        success: Option<Retained<NSImage>>,
+        failure: Option<Retained<NSImage>>,
+    }
+
+    #[derive(Clone, Copy, Debug, PartialEq)]
+    struct TaskRowLayout {
+        summary_width: f64,
+        project_width: f64,
+        project_right: f64,
+        outcome_right: f64,
+    }
+
+    impl TaskRowLayout {
+        fn from_widths(summary_width: f64, project_width: f64, outcome_width: f64) -> Self {
+            let project_right = summary_width + TASK_COLUMN_GAP + project_width;
+            let outcome_right = project_right + TASK_COLUMN_GAP + outcome_width;
+            Self {
+                summary_width,
+                project_width,
+                project_right,
+                outcome_right,
+            }
+        }
+    }
+
+    thread_local! {
+        static STATUS_ITEM: RefCell<Option<Retained<NSStatusItem>>> = RefCell::new(None);
+        static STATUS_MENU: RefCell<Option<Retained<NSMenu>>> = RefCell::new(None);
+        static STATUS_TARGET: RefCell<Option<Retained<StatusTarget>>> = RefCell::new(None);
+        static STATUS_DELEGATE: RefCell<Option<Retained<StatusMenuDelegate>>> = RefCell::new(None);
+        static STATUS_ICONS: RefCell<StatusIcons> = RefCell::new(StatusIcons {
+            idle: None,
+            loading: None,
+            success: None,
+            failure: None,
+        });
+        static STATUS_LOADING_TIMER: RefCell<Option<Retained<NSTimer>>> = RefCell::new(None);
+        static STATUS_LOADING_FRAME: Cell<usize> = const { Cell::new(0) };
+        static STATUS_LOADING_STARTED: Cell<Option<Instant>> = const { Cell::new(None) };
+        static STATUS_VISUAL: RefCell<Option<StatusVisual>> = RefCell::new(None);
+        static TASK_TARGETS: RefCell<Vec<TaskTarget>> = RefCell::new(Vec::new());
+        static MENU_OPEN: Cell<bool> = const { Cell::new(false) };
+        static MENU_KEYS: RefCell<Vec<(String, String)>> = RefCell::new(Vec::new());
+        static MENU_HIDDEN: Cell<usize> = const { Cell::new(0) };
+    }
+
+    define_class!(
+        #[unsafe(super(NSObject))]
+        #[thread_kind = MainThreadOnly]
+        #[name = "TideStatusTarget"]
+        #[ivars = ()]
+        struct StatusTarget;
+
+        impl StatusTarget {
+            #[unsafe(method(statusTick:))]
+            fn status_tick(&self, _timer: &NSTimer) {
+                advance_loading_motion();
+            }
+
+            #[unsafe(method(statusOpenTask:))]
+            fn open_task(&self, sender: &NSMenuItem) {
+                let index = sender.tag();
+                if index < 0 { return; }
+                let target = TASK_TARGETS.with(|list| list.borrow().get(index as usize).cloned());
+                let Some(target) = target else { return };
+                let Some(app) = APP.get().cloned() else { return };
+                let Some(window) = app.get_webview_window(&target.owner) else { return };
+                let _ = app.show();
+                let _ = window.unminimize();
+                let _ = window.show();
+                let _ = window.set_focus();
+                let _ = app.emit_to(target.owner.as_str(), "app:shown", ());
+                let _ = app.emit_to(
+                    target.owner.as_str(),
+                    "menu-bar:open-chat",
+                    MenuBarOpenChat {
+                        chat_id: target.chat_id,
+                        root: target.root,
+                        title: target.title,
+                    },
+                );
+            }
+        }
+    );
+
+    define_class!(
+        #[unsafe(super(NSObject))]
+        #[thread_kind = MainThreadOnly]
+        #[name = "TideStatusMenuDelegate"]
+        #[ivars = ()]
+        struct StatusMenuDelegate;
+
+        impl StatusMenuDelegate {
+            #[unsafe(method(menuNeedsUpdate:))]
+            fn menu_needs_update(&self, menu: &NSMenu) {
+                refresh_menu(menu);
+            }
+
+            #[unsafe(method(menuWillOpen:))]
+            fn menu_will_open(&self, _menu: &NSMenu) {
+                MENU_OPEN.set(true);
+                pause_status_animation();
+            }
+
+            #[unsafe(method(menuDidClose:))]
+            fn menu_did_close(&self, _menu: &NSMenu) {
+                MENU_OPEN.set(false);
+                resume_status_animation();
+            }
+        }
+    );
+
+    unsafe impl objc2_foundation::NSObjectProtocol for StatusMenuDelegate {}
+    unsafe impl NSMenuDelegate for StatusMenuDelegate {}
+
+    impl StatusTarget {
+        fn new(mtm: MainThreadMarker) -> Retained<Self> {
+            let this = mtm.alloc().set_ivars(());
+            unsafe { msg_send![super(this), init] }
+        }
+    }
+
+    impl StatusMenuDelegate {
+        fn new(mtm: MainThreadMarker) -> Retained<Self> {
+            let this = mtm.alloc().set_ivars(());
+            unsafe { msg_send![super(this), init] }
+        }
+    }
+
+    static APP: OnceLock<AppHandle> = OnceLock::new();
+
+    pub fn install(app: &AppHandle) {
+        let _ = APP.set(app.clone());
+    }
+
+    fn current_strings() -> &'static Strings {
+        let locale = APP
+            .get()
+            .map(|app| {
+                let tag = crate::commands::theme::read_settings(app).locale;
+                crate::i18n::Locale::from_tag(&tag)
+            })
+            .unwrap_or(crate::i18n::Locale::En);
+        crate::i18n::strings(locale)
+    }
+
+    fn loading_status_icon(frame: usize) -> Option<Retained<NSImage>> {
+        let index = frame % LOADING_FRAME_COUNT;
+        STATUS_ICONS.with(|slot| {
+            let mut icons = slot.borrow_mut();
+            if icons.loading.is_none() {
+                let mut frames = Vec::with_capacity(LOADING_FRAME_COUNT);
+                for bytes in LOADING_FRAME_BYTES {
+                    frames.push(template_image(bytes, STATUS_ICON_SIZE, STATUS_ICON_SIZE)?);
+                }
+                icons.loading = Some(frames);
+            }
+            icons.loading.as_ref()?.get(index).cloned()
+        })
+    }
+
+    fn status_icon(state: MenuBarVisualState) -> Option<Retained<NSImage>> {
+        if state == MenuBarVisualState::Loading {
+            return loading_status_icon(0);
+        }
+        STATUS_ICONS.with(|slot| {
+            let mut icons = slot.borrow_mut();
+            let cached = match state {
+                MenuBarVisualState::Idle => icons.idle.clone(),
+                MenuBarVisualState::Loading => None,
+                MenuBarVisualState::Success => icons.success.clone(),
+                MenuBarVisualState::Failure => icons.failure.clone(),
+                MenuBarVisualState::Hidden => None,
+            };
+            if cached.is_some() {
+                return cached;
+            }
+            let bytes: &'static [u8] = match state {
+                MenuBarVisualState::Idle => {
+                    include_bytes!("../../assets/status-bar/tide-template.png")
+                }
+                MenuBarVisualState::Loading => return None,
+                MenuBarVisualState::Success => {
+                    include_bytes!("../../assets/status-bar/tide-success-template.png")
+                }
+                MenuBarVisualState::Failure => {
+                    include_bytes!("../../assets/status-bar/tide-alert-template.png")
+                }
+                MenuBarVisualState::Hidden => return None,
+            };
+            let icon = template_image(bytes, STATUS_ICON_SIZE, STATUS_ICON_SIZE)?;
+            match state {
+                MenuBarVisualState::Idle => icons.idle = Some(icon.clone()),
+                MenuBarVisualState::Loading => {}
+                MenuBarVisualState::Success => icons.success = Some(icon.clone()),
+                MenuBarVisualState::Failure => icons.failure = Some(icon.clone()),
+                MenuBarVisualState::Hidden => {}
+            }
+            Some(icon)
+        })
+    }
+
+    fn template_image(bytes: &[u8], width: f64, height: f64) -> Option<Retained<NSImage>> {
+        let data = unsafe { NSData::dataWithBytes_length(bytes.as_ptr().cast(), bytes.len()) };
+        let image = NSImage::initWithData(NSImage::alloc(), &data)?;
+        image.setSize(NSSize::new(width, height));
+        image.setTemplate(true);
+        Some(image)
+    }
+
+    fn font_attributes(font: &NSFont) -> Retained<NSDictionary<NSAttributedStringKey, AnyObject>> {
+        NSDictionary::from_slices(
+            &[unsafe { NSFontAttributeName }],
+            &[font.as_ref() as &AnyObject],
+        )
+    }
+
+    fn text_width(text: &str, attributes: &NSDictionary<NSAttributedStringKey, AnyObject>) -> f64 {
+        let value = NSString::from_str(text);
+        unsafe { value.sizeWithAttributes(Some(attributes)).width }
+    }
+
+    fn ellipsize_to_width(
+        text: &str,
+        max_width: f64,
+        attributes: &NSDictionary<NSAttributedStringKey, AnyObject>,
+    ) -> String {
+        if text_width(text, attributes) <= max_width {
+            return text.to_string();
+        }
+        let ellipsis = "…";
+        if text_width(ellipsis, attributes) > max_width {
+            return String::new();
+        }
+        let source = NSString::from_str(text);
+        let mut kept = 0usize;
+        let mut index = 0usize;
+        while index < source.length() {
+            let range = source.rangeOfComposedCharacterSequenceAtIndex(index);
+            let end = range.location + range.length;
+            let prefix = source.substringWithRange(NSRange::new(0, end));
+            let candidate = format!("{}…", prefix);
+            if text_width(&candidate, attributes) > max_width {
+                break;
+            }
+            kept = end;
+            index = end;
+        }
+        let prefix = source.substringWithRange(NSRange::new(0, kept));
+        format!("{}…", prefix)
+    }
+
+    fn status_tooltip(snapshot: &MenuBarSnapshot, tr: &Strings) -> &'static str {
+        match snapshot.visual_state() {
+            MenuBarVisualState::Loading => tr.task_active,
+            MenuBarVisualState::Success => tr.task_success,
+            MenuBarVisualState::Failure => tr.task_failure,
+            MenuBarVisualState::Idle if snapshot.total > 0 => tr.agent_tasks,
+            MenuBarVisualState::Idle | MenuBarVisualState::Hidden => tr.no_agent_tasks,
+        }
+    }
+
+    fn reduce_motion_enabled() -> bool {
+        NSWorkspace::sharedWorkspace().accessibilityDisplayShouldReduceMotion()
+    }
+
+    fn status_button(mtm: MainThreadMarker) -> Option<Retained<NSStatusBarButton>> {
+        let item = STATUS_ITEM.with(|slot| slot.borrow().clone())?;
+        item.button(mtm)
+    }
+
+    fn loading_frame_index(elapsed: Duration) -> usize {
+        let step = elapsed.as_millis() / u128::from(LOADING_FRAME_INTERVAL_MS);
+        (step as usize) % LOADING_FRAME_COUNT
+    }
+
+    fn set_loading_frame(button: &NSStatusBarButton, frame: usize) {
+        let frame = frame % LOADING_FRAME_COUNT;
+        STATUS_LOADING_FRAME.set(frame);
+        if let Some(icon) = loading_status_icon(frame) {
+            button.setImage(Some(&icon));
+            button.setNeedsDisplay();
+        }
+    }
+
+    fn stop_status_motion(button: &NSStatusBarButton) {
+        let timer = STATUS_LOADING_TIMER.with(|slot| slot.borrow_mut().take());
+        if let Some(timer) = timer {
+            timer.invalidate();
+        }
+        STATUS_LOADING_STARTED.set(None);
+        STATUS_LOADING_FRAME.set(0);
+        if let Some(layer) = button.layer() {
+            layer.removeAllAnimations();
+            layer.setOpacity(1.0);
+        }
+    }
+
+    fn status_loading_active() -> bool {
+        STATUS_VISUAL.with(|slot| {
+            slot.borrow()
+                .as_ref()
+                .map_or(false, |visual| visual.state == MenuBarVisualState::Loading)
+        })
+    }
+
+    fn basic_status_animation(
+        key_path: &str,
+        from: f64,
+        to: f64,
+        duration: f64,
+        autoreverses: bool,
+    ) -> Retained<CABasicAnimation> {
+        let key_path = NSString::from_str(key_path);
+        let animation = CABasicAnimation::animationWithKeyPath(Some(&key_path));
+        let from = NSNumber::numberWithDouble(from);
+        let to = NSNumber::numberWithDouble(to);
+        unsafe {
+            animation.setFromValue(Some(from.as_ref() as &AnyObject));
+            animation.setToValue(Some(to.as_ref() as &AnyObject));
+        }
+        animation.setDuration(duration);
+        animation.setAutoreverses(autoreverses);
+        animation.setRepeatCount(if autoreverses { f32::INFINITY } else { 1.0 });
+        let timing = CAMediaTimingFunction::functionWithName(unsafe {
+            kCAMediaTimingFunctionEaseInEaseOut
+        });
+        animation.setTimingFunction(Some(&timing));
+        animation
+    }
+
+    fn advance_loading_motion() {
+        if MENU_OPEN.get() {
+            return;
+        }
+        let Some(mtm) = MainThreadMarker::new() else {
+            return;
+        };
+        let Some(button) = status_button(mtm) else {
+            return;
+        };
+        if !status_loading_active() {
+            stop_status_motion(&button);
+            return;
+        }
+        let Some(started) = STATUS_LOADING_STARTED.get() else {
+            return;
+        };
+        let frame = loading_frame_index(started.elapsed());
+        if frame != STATUS_LOADING_FRAME.get() {
+            set_loading_frame(&button, frame);
+        }
+    }
+
+    fn start_loading_motion(button: &NSStatusBarButton) {
+        stop_status_motion(button);
+        set_loading_frame(button, 0);
+        if MENU_OPEN.get() || reduce_motion_enabled() {
+            return;
+        }
+        let Some(target) = STATUS_TARGET.with(|slot| slot.borrow().clone()) else {
+            return;
+        };
+        let target_ref: &AnyObject =
+            unsafe { &*(Retained::as_ptr(&target) as *const AnyObject) };
+        let timer = unsafe {
+            NSTimer::timerWithTimeInterval_target_selector_userInfo_repeats(
+                LOADING_FRAME_INTERVAL_SECS,
+                target_ref,
+                sel!(statusTick:),
+                None,
+                true,
+            )
+        };
+        STATUS_LOADING_STARTED.set(Some(Instant::now()));
+        unsafe {
+            NSRunLoop::mainRunLoop().addTimer_forMode(&timer, NSRunLoopCommonModes);
+        }
+        STATUS_LOADING_TIMER.with(|slot| *slot.borrow_mut() = Some(timer));
+    }
+
+    fn play_status_reveal(button: &NSStatusBarButton) {
+        if MENU_OPEN.get() || reduce_motion_enabled() {
+            return;
+        }
+        let Some(layer) = button.layer() else {
+            return;
+        };
+        layer.removeAllAnimations();
+        layer.setOpacity(1.0);
+        let reveal = basic_status_animation(
+            "opacity",
+            0.35,
+            1.0,
+            STATE_REVEAL_DURATION,
+            false,
+        );
+        layer.addAnimation_forKey(&reveal, Some(&NSString::from_str("tide.state.reveal")));
+    }
+
+    fn apply_status_visual(button: &NSStatusBarButton, state: MenuBarVisualState) {
+        if state == MenuBarVisualState::Loading {
+            start_loading_motion(button);
+        } else {
+            stop_status_motion(button);
+            if let Some(icon) = status_icon(state) {
+                button.setImage(Some(&icon));
+            }
+        }
+        button.setTitle(&NSString::from_str(""));
+        match state {
+            MenuBarVisualState::Success | MenuBarVisualState::Failure => {
+                play_status_reveal(button)
+            }
+            MenuBarVisualState::Hidden | MenuBarVisualState::Idle | MenuBarVisualState::Loading => {}
+        }
+    }
+
+    fn pause_status_animation() {
+        let Some(mtm) = MainThreadMarker::new() else {
+            return;
+        };
+        if let Some(button) = status_button(mtm) {
+            stop_status_motion(&button);
+            if status_loading_active() {
+                set_loading_frame(&button, 0);
+            }
+        }
+    }
+
+    fn resume_status_animation() {
+        let Some(mtm) = MainThreadMarker::new() else {
+            return;
+        };
+        if status_loading_active() {
+            if let Some(button) = status_button(mtm) {
+                start_loading_motion(&button);
+            }
+        }
+    }
+
+    pub fn sync_status_item(snapshot: &MenuBarSnapshot) {
+        let Some(mtm) = MainThreadMarker::new() else {
+            return;
+        };
+        let tr = current_strings();
+        if MENU_OPEN.get() {
+            update_open_menu(snapshot, tr);
+        }
+        if !snapshot.is_visible() {
+            let item = STATUS_ITEM.with(|slot| slot.borrow().clone());
+            if let Some(item) = item {
+                if let Some(button) = item.button(mtm) {
+                    stop_status_motion(&button);
+                }
+                item.setVisible(false);
+            }
+            STATUS_VISUAL.with(|slot| *slot.borrow_mut() = None);
+            return;
+        }
+        let item = ensure_item(mtm);
+        let Some(button) = item.button(mtm) else {
+            return;
+        };
+        let visual = StatusVisual {
+            state: snapshot.visual_state(),
+            tooltip: status_tooltip(snapshot, tr).to_string(),
+        };
+        let previous = STATUS_VISUAL.with(|slot| slot.borrow().clone());
+        if previous.as_ref() == Some(&visual) {
+            item.setVisible(true);
+            return;
+        }
+        let state_changed = previous
+            .as_ref()
+            .map_or(true, |prior| prior.state != visual.state);
+        if state_changed {
+            apply_status_visual(&button, visual.state);
+        }
+        let label = NSString::from_str(&visual.tooltip);
+        let _: () = unsafe { msg_send![&button, setAccessibilityLabel: &*label] };
+        button.setToolTip(Some(&NSString::from_str(&visual.tooltip)));
+        item.setVisible(true);
+        STATUS_VISUAL.with(|slot| *slot.borrow_mut() = Some(visual));
+    }
+
+    fn ensure_item(mtm: MainThreadMarker) -> Retained<NSStatusItem> {
+        STATUS_ITEM.with(|slot| {
+            if let Some(item) = slot.borrow().as_ref() {
+                return item.clone();
+            }
+            let bar = NSStatusBar::systemStatusBar();
+            let item = bar.statusItemWithLength(bar.thickness());
+            if let Some(button) = item.button(mtm) {
+                if let Some(icon) = status_icon(MenuBarVisualState::Idle) {
+                    button.setImage(Some(&icon));
+                }
+                button.setTitle(&NSString::from_str(""));
+                button.setImagePosition(NSCellImagePosition::ImageOnly);
+                button.setImageHugsTitle(false);
+                button.setAlignment(NSTextAlignment::Center);
+                button.setImageScaling(NSImageScaling::ScaleProportionallyDown);
+                button.setWantsLayer(true);
+            }
+            let menu = NSMenu::new(mtm);
+            menu.setAutoenablesItems(false);
+            let target = StatusTarget::new(mtm);
+            let delegate = StatusMenuDelegate::new(mtm);
+            menu.setDelegate(Some(ProtocolObject::from_ref(&*delegate)));
+            item.setMenu(Some(&menu));
+            *slot.borrow_mut() = Some(item.clone());
+            STATUS_MENU.with(|held| *held.borrow_mut() = Some(menu));
+            STATUS_TARGET.with(|held| *held.borrow_mut() = Some(target));
+            STATUS_DELEGATE.with(|held| *held.borrow_mut() = Some(delegate));
+            item
+        })
+    }
+
+    fn task_status(state: MenuBarTaskState, tr: &Strings) -> &'static str {
+        match state {
+            MenuBarTaskState::Queued => tr.queued,
+            MenuBarTaskState::Running => tr.running,
+            MenuBarTaskState::Settled(MenuBarTaskOutcome::Success) => tr.completed,
+            MenuBarTaskState::Settled(MenuBarTaskOutcome::Failed) => tr.failed,
+            MenuBarTaskState::Settled(MenuBarTaskOutcome::Stopped) => tr.stopped,
+        }
+    }
+
+    struct TaskTitle {
+        plain: String,
+        attributed: Retained<NSAttributedString>,
+        accessible: String,
+    }
+
+    fn task_status_color(tone: MenuBarTaskTone) -> Retained<NSColor> {
+        match tone {
+            MenuBarTaskTone::Queued => NSColor::secondaryLabelColor(),
+            MenuBarTaskTone::Running => NSColor::systemOrangeColor(),
+            MenuBarTaskTone::Completed => NSColor::systemGreenColor(),
+            MenuBarTaskTone::Failed => NSColor::systemRedColor(),
+            MenuBarTaskTone::Stopped => NSColor::secondaryLabelColor(),
+        }
+    }
+
+    fn task_row_tabs(layout: TaskRowLayout) -> [(f64, NSTextAlignment); 2] {
+        [
+            (layout.project_right, NSTextAlignment::Right),
+            (layout.outcome_right, NSTextAlignment::Right),
+        ]
+    }
+
+    fn task_row_layout(tr: &Strings) -> TaskRowLayout {
+        let menu_font = NSFont::menuFontOfSize(0.0);
+        let attributes = font_attributes(&menu_font);
+        let status_width = [tr.queued, tr.running, tr.completed, tr.failed, tr.stopped]
+            .into_iter()
+            .map(|status| text_width(status, &attributes))
+            .fold(TASK_STATUS_MIN_WIDTH, f64::max)
+            .min(TASK_STATUS_MAX_WIDTH);
+        let longest_duration = format_agent_duration(3_661_000);
+        let duration_width = text_width(&longest_duration, &attributes)
+            .clamp(TASK_DURATION_MIN_WIDTH, TASK_DURATION_MAX_WIDTH);
+        let separator_width = text_width(TASK_OUTCOME_SEPARATOR, &attributes);
+        TaskRowLayout::from_widths(
+            TASK_SUMMARY_WIDTH,
+            TASK_PROJECT_WIDTH,
+            status_width + separator_width + duration_width,
+        )
+    }
+
+    fn task_title(
+        task: &crate::menu_bar::MenuBarTaskSnapshot,
+        tr: &Strings,
+        layout: TaskRowLayout,
+    ) -> TaskTitle {
+        let menu_font = NSFont::menuFontOfSize(0.0);
+        let attributes = font_attributes(&menu_font);
+        let summary = ellipsize_to_width(&task.summary, layout.summary_width, &attributes);
+        let project = ellipsize_to_width(&task.project_name, layout.project_width, &attributes);
+        let status = task_status(task.state, tr);
+        let duration = task
+            .duration_ms
+            .map(format_agent_duration)
+            .unwrap_or_default();
+        let outcome = if duration.is_empty() {
+            status.to_string()
+        } else {
+            format!("{status}{TASK_OUTCOME_SEPARATOR}{duration}")
+        };
+        let plain = format!("{summary} — {project} — {status} — {duration}");
+        let accessible = if duration.is_empty() {
+            format!(
+                "{} — {} — {} — {}",
+                provider_name(&task.provider),
+                task.summary,
+                task.project_name,
+                status
+            )
+        } else {
+            format!(
+                "{} — {} — {} — {} — {}",
+                provider_name(&task.provider),
+                task.summary,
+                task.project_name,
+                status,
+                duration
+            )
+        };
+        let options: Retained<NSDictionary<objc2_app_kit::NSTextTabOptionKey, AnyObject>> =
+            NSDictionary::new();
+        let tabs = task_row_tabs(layout).map(|(location, alignment)| unsafe {
+            NSTextTab::initWithTextAlignment_location_options(
+                NSTextTab::alloc(),
+                alignment,
+                location,
+                &options,
+            )
+        });
+        let tab_array = NSArray::from_retained_slice(&tabs);
+        let paragraph = NSMutableParagraphStyle::new();
+        paragraph.setTabStops(Some(&tab_array));
+        let text = NSString::from_str(&format!("{summary}\t{project}\t{outcome}"));
+        let text_attributes = NSDictionary::from_slices(
+            &[unsafe { NSParagraphStyleAttributeName }, unsafe {
+                NSFontAttributeName
+            }],
+            &[
+                paragraph.as_ref() as &AnyObject,
+                menu_font.as_ref() as &AnyObject,
+            ],
+        );
+        let attributed = unsafe {
+            NSMutableAttributedString::initWithString_attributes(
+                NSMutableAttributedString::alloc(),
+                &text,
+                Some(&text_attributes),
+            )
+        };
+        let status_location =
+            summary.encode_utf16().count() + 1 + project.encode_utf16().count() + 1;
+        let status_length = status.encode_utf16().count();
+        let status_color = task_status_color(task.state.tone());
+        unsafe {
+            attributed.addAttribute_value_range(
+                NSForegroundColorAttributeName,
+                status_color.as_ref() as &AnyObject,
+                NSRange::new(status_location, status_length),
+            );
+        }
+        if !duration.is_empty() {
+            let duration_location = status_location + status_length;
+            let duration_length = TASK_OUTCOME_SEPARATOR.encode_utf16().count()
+                + duration.encode_utf16().count();
+            let duration_color = NSColor::secondaryLabelColor();
+            unsafe {
+                attributed.addAttribute_value_range(
+                    NSForegroundColorAttributeName,
+                    duration_color.as_ref() as &AnyObject,
+                    NSRange::new(duration_location, duration_length),
+                );
+            }
+        }
+        let attributed: Retained<NSAttributedString> = attributed.into_super();
+        TaskTitle {
+            plain,
+            attributed,
+            accessible,
+        }
+    }
+
+    fn apply_task_item(
+        item: &NSMenuItem,
+        task: &crate::menu_bar::MenuBarTaskSnapshot,
+        tr: &Strings,
+        layout: TaskRowLayout,
+    ) {
+        let title = task_title(task, tr, layout);
+        item.setTitle(&NSString::from_str(&title.plain));
+        item.setAttributedTitle(Some(&title.attributed));
+        if let Some(image) = provider_image(&task.provider) {
+            item.setImage(Some(&image));
+        }
+        let label = NSString::from_str(&title.accessible);
+        let _: () = unsafe { msg_send![item, setAccessibilityLabel: &*label] };
+    }
+
+    fn update_open_menu(snapshot: &MenuBarSnapshot, tr: &Strings) {
+        if !snapshot.is_visible() || snapshot.tasks.is_empty() {
+            return;
+        }
+        let keys: Vec<(String, String)> = snapshot
+            .tasks
+            .iter()
+            .map(|task| (task.key.owner.clone(), task.key.task_id.clone()))
+            .collect();
+        let same_rows =
+            MENU_KEYS.with(|saved| *saved.borrow() == keys) && MENU_HIDDEN.get() == snapshot.hidden;
+        if !same_rows {
+            return;
+        }
+        let Some(menu) = STATUS_MENU.with(|slot| slot.borrow().clone()) else {
+            return;
+        };
+        let Some(app) = APP.get().cloned() else {
+            return;
+        };
+        let layout = task_row_layout(tr);
+        for (index, task) in snapshot.tasks.iter().enumerate() {
+            let Some(item) = menu.itemAtIndex(index as isize + 1) else {
+                continue;
+            };
+            apply_task_item(&item, task, tr, layout);
+            item.setEnabled(app.get_webview_window(&task.key.owner).is_some());
+            menu.itemChanged(&item);
+        }
+    }
+
+    fn refresh_menu(menu: &NSMenu) {
+        let Some(app) = APP.get().cloned() else {
+            return;
+        };
+        let Some(mtm) = MainThreadMarker::new() else {
+            return;
+        };
+        let tr = current_strings();
+        menu.removeAllItems();
+
+        let target = STATUS_TARGET.with(|slot| slot.borrow().clone());
+        let Some(target) = target else { return };
+        let target_ref: &AnyObject = unsafe { &*(Retained::as_ptr(&target) as *const AnyObject) };
+        let mut task_targets: Vec<TaskTarget> = Vec::new();
+        let layout = task_row_layout(tr);
+        let snapshot = crate::menu_bar::snapshot(&app);
+        if snapshot.is_visible() && !snapshot.tasks.is_empty() {
+            add_header(menu, mtm, tr.agent_tasks);
+            for task in &snapshot.tasks {
+                let tag = task_targets.len() as isize;
+                let alive = app.get_webview_window(&task.key.owner).is_some();
+                task_targets.push(TaskTarget {
+                    owner: task.key.owner.clone(),
+                    chat_id: task.key.chat_id.clone(),
+                    root: task.root.clone(),
+                    title: task.title.clone(),
+                });
+                let item = task_item(mtm, task, tag, target_ref, tr, layout);
+                item.setEnabled(alive);
+                menu.addItem(&item);
+            }
+            if snapshot.hidden > 0 {
+                let more = plain_item(mtm, tr.more_tasks);
+                more.setEnabled(false);
+                menu.addItem(&more);
+            }
+        } else {
+            let item = plain_item(mtm, tr.no_agent_tasks);
+            item.setEnabled(false);
+            menu.addItem(&item);
+        }
+        let keys = snapshot
+            .tasks
+            .iter()
+            .map(|task| (task.key.owner.clone(), task.key.task_id.clone()))
+            .collect();
+        MENU_KEYS.with(|slot| *slot.borrow_mut() = keys);
+        MENU_HIDDEN.set(snapshot.hidden);
+        TASK_TARGETS.with(|list| *list.borrow_mut() = task_targets);
+    }
+
+    fn task_item(
+        mtm: MainThreadMarker,
+        task: &crate::menu_bar::MenuBarTaskSnapshot,
+        tag: isize,
+        target: &AnyObject,
+        tr: &Strings,
+        layout: TaskRowLayout,
+    ) -> Retained<NSMenuItem> {
+        let item = unsafe {
+            NSMenuItem::initWithTitle_action_keyEquivalent(
+                mtm.alloc(),
+                &NSString::from_str(""),
+                Some(sel!(statusOpenTask:)),
+                &NSString::from_str(""),
+            )
+        };
+        apply_task_item(&item, task, tr, layout);
+        item.setTag(tag);
+        unsafe { item.setTarget(Some(target)) };
+        item
+    }
+
+    fn provider_name(provider: &str) -> &str {
+        match provider {
+            "claude" => "Claude",
+            "codex" => "Codex",
+            "copilot" => "GitHub Copilot",
+            "cursor" => "Cursor",
+            "gemini" => "Gemini",
+            "goose" => "Goose",
+            "opencode" => "OpenCode",
+            "qwen" => "Qwen",
+            other => other,
+        }
+    }
+
+    fn provider_image(provider: &str) -> Option<Retained<NSImage>> {
+        let (bytes, monochrome): (&'static [u8], bool) = match provider {
+            "claude" => (
+                include_bytes!("../../src/assets/agentIcons/claude.svg"),
+                false,
+            ),
+            "codex" => (
+                include_bytes!("../../src/assets/agentIcons/codex.svg"),
+                true,
+            ),
+            "copilot" => (
+                include_bytes!("../../src/assets/agentIcons/copilot.svg"),
+                true,
+            ),
+            "cursor" => (
+                include_bytes!("../../src/assets/agentIcons/cursor.svg"),
+                true,
+            ),
+            "gemini" => (
+                include_bytes!("../../src/assets/agentIcons/gemini.svg"),
+                false,
+            ),
+            "goose" => (
+                include_bytes!("../../src/assets/agentIcons/goose.svg"),
+                true,
+            ),
+            "opencode" => (
+                include_bytes!("../../src/assets/agentIcons/opencode.svg"),
+                true,
+            ),
+            "qwen" => (
+                include_bytes!("../../src/assets/agentIcons/qwen.svg"),
+                false,
+            ),
+            _ => (include_bytes!("../../assets/icons/ui/agent.svg"), true),
+        };
+        let data = unsafe { NSData::dataWithBytes_length(bytes.as_ptr().cast(), bytes.len()) };
+        let image = NSImage::initWithData(NSImage::alloc(), &data)?;
+        if monochrome {
+            image.setTemplate(true);
+        }
+        Some(image)
+    }
+
+    fn add_header(menu: &NSMenu, mtm: MainThreadMarker, title: &str) {
+        let item = plain_item(mtm, title);
+        item.setEnabled(false);
+        menu.addItem(&item);
+    }
+
+    fn plain_item(mtm: MainThreadMarker, title: &str) -> Retained<NSMenuItem> {
+        unsafe {
+            NSMenuItem::initWithTitle_action_keyEquivalent(
+                mtm.alloc(),
+                &NSString::from_str(title),
+                None,
+                &NSString::from_str(""),
+            )
+        }
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use super::*;
+        use crate::menu_bar::MenuBarPhase;
+
+        fn snapshot(
+            running: usize,
+            completed: usize,
+            remaining: usize,
+            failed: usize,
+            stopped: usize,
+        ) -> MenuBarSnapshot {
+            MenuBarSnapshot {
+                enabled: true,
+                total: running + completed + remaining + failed + stopped,
+                running,
+                completed,
+                remaining,
+                failed,
+                stopped,
+                phase: Some(MenuBarPhase::Running),
+                tasks: Vec::new(),
+                hidden: 0,
+            }
+        }
+
+        #[test]
+        fn status_tooltip_uses_state_copy_without_counts() {
+            let tr = crate::i18n::strings(crate::i18n::Locale::En);
+            let mut snap = snapshot(2, 5, 3, 0, 0);
+            assert_eq!(status_tooltip(&snap, tr), tr.task_active);
+
+            snap.phase = Some(MenuBarPhase::Success);
+            assert_eq!(status_tooltip(&snap, tr), tr.task_success);
+
+            snap.phase = Some(MenuBarPhase::Failure);
+            assert_eq!(status_tooltip(&snap, tr), tr.task_failure);
+
+            snap.phase = None;
+            assert_eq!(status_tooltip(&snap, tr), tr.agent_tasks);
+            assert_eq!(status_tooltip(&snapshot(0, 0, 0, 0, 0), tr), tr.no_agent_tasks);
+
+            let copy = [
+                tr.task_active,
+                tr.task_success,
+                tr.task_failure,
+                tr.agent_tasks,
+                tr.no_agent_tasks,
+            ];
+            assert!(copy
+                .iter()
+                .all(|text| !text.chars().any(|ch| ch.is_ascii_digit())));
+        }
+
+        #[test]
+        fn loading_frame_cycle_advances_and_wraps() {
+            let interval = LOADING_FRAME_INTERVAL_MS;
+            assert_eq!(loading_frame_index(Duration::ZERO), 0);
+            assert_eq!(loading_frame_index(Duration::from_millis(interval - 1)), 0);
+            assert_eq!(loading_frame_index(Duration::from_millis(interval)), 1);
+            let cycle = interval * LOADING_FRAME_COUNT as u64;
+            assert_eq!(loading_frame_index(Duration::from_millis(cycle)), 0);
+            assert_eq!(
+                loading_frame_index(Duration::from_millis(cycle + interval)),
+                1
+            );
+            assert_eq!(LOADING_FRAME_BYTES.len(), LOADING_FRAME_COUNT);
+        }
+
+        #[test]
+        fn task_row_tabs_right_align_project_and_outcome_without_trailing_gap() {
+            let layout = TaskRowLayout::from_widths(90.0, 76.0, 140.0);
+            let tabs = task_row_tabs(layout);
+            assert_eq!(tabs.len(), 2);
+            assert_eq!(
+                tabs[0].0,
+                TASK_SUMMARY_WIDTH + TASK_COLUMN_GAP + TASK_PROJECT_WIDTH
+            );
+            assert!(tabs[0].0 < tabs[1].0);
+            assert!(tabs
+                .iter()
+                .all(|(_, alignment)| alignment.0 == NSTextAlignment::Right.0));
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn display(id: &str, project: &str) -> MenuBarTaskDisplay {
+        MenuBarTaskDisplay {
+            id: id.into(),
+            summary: format!("Task {id}\nwith details"),
+            project_name: project.into(),
+            title: "Review login".into(),
+        }
+    }
+
+    fn queued(id: &str, owner: &str, project: &str) -> MenuBarTaskInput {
+        MenuBarTaskInput::from_queued(
+            owner,
+            id,
+            &format!("/work/{project}"),
+            "codex",
+            &display(id, project),
+        )
+        .expect("valid queued task")
+    }
+
+    fn running(id: &str, owner: &str, project: &str) -> MenuBarTaskInput {
+        MenuBarTaskInput::from_request(
+            owner,
+            id,
+            &format!("run-{id}"),
+            &format!("/work/{project}"),
+            "codex",
+            Some("Review login"),
+            Some(&display(id, project)),
+        )
+    }
+
+    fn key(id: &str, owner: &str) -> MenuBarTaskKey {
+        MenuBarTaskKey {
+            owner: owner.into(),
+            chat_id: id.into(),
+            task_id: id.into(),
+            run_id: format!("run-{id}"),
+        }
+    }
+
+    #[test]
+    fn queued_task_promotes_to_running_and_success_without_adding_a_second_total() {
+        let mut model = MenuBarModel::default();
+        model.set_enabled(true, 0);
+        assert!(model.queue(queued("a", "main", "ds-web"), 0));
+        let snap = model.snapshot();
+        assert_eq!(
+            (snap.running, snap.completed, snap.remaining, snap.total),
+            (0, 0, 1, 1)
+        );
+
+        assert!(model.start(running("a", "main", "ds-web"), 100));
+        let snap = model.snapshot();
+        assert_eq!(
+            (snap.running, snap.completed, snap.remaining, snap.total),
+            (1, 0, 0, 1)
+        );
+
+        assert!(model.finish(
+            &key("a", "main"),
+            MenuBarTaskOutcome::Success,
+            Some(65_000),
+            100
+        ));
+        let snap = model.snapshot();
+        assert_eq!(
+            (snap.running, snap.completed, snap.remaining, snap.total),
+            (0, 1, 0, 1)
+        );
+        assert_eq!(snap.tasks[0].duration_ms, Some(65_000));
+        assert_eq!(snap.phase, Some(MenuBarPhase::Running));
+        model.advance(100 + SETTLE_DELAY_MS);
+        assert_eq!(model.snapshot().phase, Some(MenuBarPhase::Success));
+        model.advance(100 + SETTLE_DELAY_MS + OUTCOME_HOLD_MS);
+        let snap = model.snapshot();
+        assert_eq!(snap.phase, None);
+        assert_eq!(snap.visual_state(), MenuBarVisualState::Idle);
+        assert_eq!(
+            (snap.total, snap.completed, snap.tasks.len()),
+            (1, 1, 1)
+        );
+        assert_eq!(
+            snap.tasks[0].state,
+            MenuBarTaskState::Settled(MenuBarTaskOutcome::Success)
+        );
+        assert_eq!(snap.tasks[0].key.owner, "main");
+        assert_eq!(snap.tasks[0].key.chat_id, "a");
+        assert_eq!(snap.tasks[0].duration_ms, Some(65_000));
+    }
+
+    #[test]
+    fn menu_bar_visual_state_tracks_idle_loading_success_failure_and_disabled() {
+        let mut model = MenuBarModel::default();
+        model.set_enabled(true, 0);
+        assert_eq!(model.snapshot().visual_state(), MenuBarVisualState::Idle);
+        assert!(model.snapshot().is_visible());
+
+        model.queue(queued("a", "main", "ds-web"), 0);
+        assert_eq!(model.snapshot().visual_state(), MenuBarVisualState::Loading);
+        model.start(running("a", "main", "ds-web"), 100);
+        assert_eq!(model.snapshot().visual_state(), MenuBarVisualState::Loading);
+        model.finish(&key("a", "main"), MenuBarTaskOutcome::Success, Some(60), 100);
+        assert_eq!(model.snapshot().visual_state(), MenuBarVisualState::Loading);
+        model.advance(100 + SETTLE_DELAY_MS);
+        assert_eq!(model.snapshot().visual_state(), MenuBarVisualState::Success);
+        model.advance(100 + SETTLE_DELAY_MS + OUTCOME_HOLD_MS);
+        assert_eq!(model.snapshot().visual_state(), MenuBarVisualState::Idle);
+        assert!(model.snapshot().is_visible());
+
+        let failed_at = 3_000;
+        model.start(running("b", "main", "tide"), failed_at);
+        model.finish(&key("b", "main"), MenuBarTaskOutcome::Failed, Some(60), failed_at);
+        model.advance(failed_at + SETTLE_DELAY_MS);
+        assert_eq!(model.snapshot().visual_state(), MenuBarVisualState::Failure);
+
+        model.set_enabled(false, failed_at + SETTLE_DELAY_MS);
+        assert_eq!(model.snapshot().visual_state(), MenuBarVisualState::Hidden);
+        assert!(!model.snapshot().is_visible());
+    }
+
+    #[test]
+    fn counts_are_disjoint_and_remaining_queue_keeps_the_batch_live() {
+        let mut model = MenuBarModel::default();
+        model.set_enabled(true, 0);
+        model.queue(queued("a", "main", "ds-web"), 0);
+        model.queue(queued("b", "second", "tide"), 1);
+        model.start(running("a", "main", "ds-web"), 2);
+        model.finish(
+            &key("a", "main"),
+            MenuBarTaskOutcome::Failed,
+            Some(1_000),
+            10,
+        );
+        let snap = model.snapshot();
+        assert_eq!(
+            (
+                snap.running,
+                snap.completed,
+                snap.remaining,
+                snap.failed,
+                snap.stopped,
+                snap.total
+            ),
+            (0, 0, 1, 1, 0, 2)
+        );
+        model.advance(10_000);
+        assert_eq!(model.snapshot().phase, Some(MenuBarPhase::Running));
+
+        assert!(model.unqueue("second", "b", "b", 10_100));
+        assert_eq!(model.snapshot().phase, Some(MenuBarPhase::Running));
+        model.advance(10_100 + SETTLE_DELAY_MS);
+        assert_eq!(model.snapshot().phase, Some(MenuBarPhase::Failure));
+    }
+
+    #[test]
+    fn late_queue_or_unqueue_requests_cannot_demote_or_remove_running_work() {
+        let mut model = MenuBarModel::default();
+        model.set_enabled(true, 0);
+        model.queue(queued("a", "main", "ds-web"), 0);
+        model.start(running("a", "main", "ds-web"), 1);
+        assert!(!model.queue(queued("a", "main", "ds-web"), 2));
+        assert!(!model.unqueue("main", "a", "a", 3));
+        let snap = model.snapshot();
+        assert_eq!(snap.tasks[0].state, MenuBarTaskState::Running);
+        assert_eq!((snap.running, snap.remaining, snap.total), (1, 0, 1));
+    }
+
+    #[test]
+    fn duplicate_or_mismatched_finish_is_ignored_and_fallback_duration_is_recorded() {
+        let mut model = MenuBarModel::default();
+        model.set_enabled(true, 0);
+        model.start(running("a", "main", "ds-web"), 100);
+        let mut wrong = key("a", "main");
+        wrong.run_id = "other-run".into();
+        assert!(!model.finish(&wrong, MenuBarTaskOutcome::Failed, Some(5), 200));
+        assert!(model.finish(&key("a", "main"), MenuBarTaskOutcome::Success, None, 250));
+        assert!(!model.finish(&key("a", "main"), MenuBarTaskOutcome::Failed, Some(5), 260));
+        let snap = model.snapshot();
+        assert_eq!(
+            snap.tasks[0].state,
+            MenuBarTaskState::Settled(MenuBarTaskOutcome::Success)
+        );
+        assert_eq!(snap.tasks[0].duration_ms, Some(150));
+    }
+
+    #[test]
+    fn failures_and_stops_are_distinct_and_never_count_as_completed() {
+        let mut model = MenuBarModel::default();
+        model.set_enabled(true, 0);
+        model.start(running("a", "main", "ds-web"), 0);
+        model.start(running("b", "main", "tide"), 1);
+        model.finish(&key("a", "main"), MenuBarTaskOutcome::Failed, Some(10), 10);
+        model.finish(&key("b", "main"), MenuBarTaskOutcome::Stopped, Some(11), 11);
+        model.advance(11 + SETTLE_DELAY_MS);
+        let snap = model.snapshot();
+        assert_eq!(snap.phase, Some(MenuBarPhase::Failure));
+        assert_eq!(
+            (
+                snap.completed,
+                snap.failed,
+                snap.stopped,
+                snap.total,
+                snap.failed + snap.stopped
+            ),
+            (0, 1, 1, 2, 2)
+        );
+    }
+
+    #[test]
+    fn new_task_during_hold_starts_a_fresh_batch() {
+        let mut model = MenuBarModel::default();
+        model.set_enabled(true, 0);
+        model.start(running("a", "main", "ds-web"), 0);
+        model.finish(&key("a", "main"), MenuBarTaskOutcome::Success, Some(10), 10);
+        model.advance(10 + SETTLE_DELAY_MS);
+        model.start(running("b", "main", "tide"), 2000);
+        let snap = model.snapshot();
+        assert_eq!(
+            (snap.completed, snap.running, snap.total, snap.phase),
+            (1, 1, 2, Some(MenuBarPhase::Running))
+        );
+        assert_eq!(snap.visual_state(), MenuBarVisualState::Loading);
+        assert_eq!(snap.tasks[0].key.chat_id, "a");
+        assert_eq!(
+            snap.tasks[0].state,
+            MenuBarTaskState::Settled(MenuBarTaskOutcome::Success)
+        );
+        assert_eq!(snap.tasks[0].duration_ms, Some(10));
+        assert_eq!(snap.tasks[1].key.chat_id, "b");
+    }
+
+    #[test]
+    fn hidden_mode_keeps_live_work_and_preserves_completed_history() {
+        let mut model = MenuBarModel::default();
+        model.set_enabled(true, 0);
+        model.queue(queued("q", "main", "ds-web"), 0);
+        model.start(running("a", "main", "ds-web"), 1);
+        assert_eq!(model.snapshot().visual_state(), MenuBarVisualState::Loading);
+        model.finish(&key("a", "main"), MenuBarTaskOutcome::Success, Some(3), 3);
+        model.set_enabled(false, 4);
+        assert_eq!(model.snapshot().total, 0);
+        assert_eq!(model.snapshot().visual_state(), MenuBarVisualState::Hidden);
+        model.set_enabled(true, 5);
+        assert_eq!(model.snapshot().visual_state(), MenuBarVisualState::Loading);
+        let snap = model.snapshot();
+        assert_eq!(
+            (snap.running, snap.completed, snap.remaining, snap.total),
+            (0, 1, 1, 2)
+        );
+        assert_eq!(snap.tasks[0].key.task_id, "q");
+        assert_eq!(
+            snap.tasks[1].state,
+            MenuBarTaskState::Settled(MenuBarTaskOutcome::Success)
+        );
+    }
+
+    #[test]
+    fn menu_keeps_live_rows_and_caps_settled_history() {
+        let mut model = MenuBarModel::default();
+        model.set_enabled(true, 0);
+        model.queue(queued("old", "main", "ds-web"), 0);
+        for index in 0..40 {
+            let id = format!("n{index}");
+            model.start(running(&id, "second", "tide"), index as u64 + 1);
+            model.finish(
+                &key(&id, "second"),
+                MenuBarTaskOutcome::Success,
+                Some(1),
+                index as u64 + 2,
+            );
+        }
+        let snap = model.snapshot();
+        assert_eq!(snap.tasks.len(), MAX_MENU_TASKS);
+        assert_eq!(snap.tasks[0].key.task_id, "old");
+        assert_eq!(snap.tasks[0].state, MenuBarTaskState::Queued);
+        assert_eq!(
+            (snap.total, snap.completed, snap.remaining, snap.hidden),
+            (41, 40, 1, 33)
+        );
+    }
+
+    #[test]
+    fn menu_caps_a_large_queue_without_losing_the_remaining_count() {
+        let mut model = MenuBarModel::default();
+        model.set_enabled(true, 0);
+        for index in 0..10 {
+            let id = format!("q{index}");
+            model.queue(queued(&id, "main", "ds-web"), index as u64);
+        }
+        let snap = model.snapshot();
+        assert_eq!(snap.tasks.len(), MAX_MENU_TASKS);
+        assert_eq!((snap.remaining, snap.total, snap.hidden), (10, 10, 2));
+        assert!(snap.tasks.iter().all(|task| task.state == MenuBarTaskState::Queued));
+    }
+
+    #[test]
+    fn owner_removal_drops_queued_work_but_keeps_settled_history() {
+        let mut model = MenuBarModel::default();
+        model.set_enabled(true, 0);
+        model.queue(queued("q", "closed", "ds-web"), 0);
+        model.start(running("a", "closed", "tide"), 1);
+        model.finish(&key("a", "closed"), MenuBarTaskOutcome::Stopped, None, 10);
+        assert_eq!(model.snapshot().total, 2);
+        model.remove_owner("closed", 11);
+        let snap = model.snapshot();
+        assert_eq!(
+            (snap.remaining, snap.stopped, snap.total),
+            (0, 1, 1)
+        );
+        assert_eq!(snap.tasks[0].key.task_id, "a");
+        model.advance(11 + SETTLE_DELAY_MS);
+        assert_eq!(model.snapshot().phase, Some(MenuBarPhase::Failure));
+        model.advance(11 + SETTLE_DELAY_MS + OUTCOME_HOLD_MS);
+        assert_eq!(model.snapshot().phase, None);
+        assert_eq!(model.snapshot().tasks[0].key.task_id, "a");
+    }
+
+    #[test]
+    fn settled_history_accumulates_across_waves_until_cleared() {
+        let mut model = MenuBarModel::default();
+        model.set_enabled(true, 0);
+        model.start(running("a", "main", "ds-web"), 0);
+        model.finish(&key("a", "main"), MenuBarTaskOutcome::Success, Some(1_000), 1_000);
+        model.advance(1_000 + SETTLE_DELAY_MS);
+        model.advance(1_000 + SETTLE_DELAY_MS + OUTCOME_HOLD_MS);
+
+        model.start(running("b", "main", "tide"), 3_100);
+        model.finish(&key("b", "main"), MenuBarTaskOutcome::Failed, Some(2_000), 5_100);
+        model.advance(5_100 + SETTLE_DELAY_MS);
+        assert_eq!(model.snapshot().phase, Some(MenuBarPhase::Failure));
+        model.advance(5_100 + SETTLE_DELAY_MS + OUTCOME_HOLD_MS);
+
+        let snap = model.snapshot();
+        assert_eq!(snap.phase, None);
+        assert_eq!(snap.visual_state(), MenuBarVisualState::Idle);
+        assert_eq!(
+            (snap.completed, snap.failed, snap.total, snap.tasks.len()),
+            (1, 1, 2, 2)
+        );
+        assert_eq!(snap.tasks[0].key.task_id, "a");
+        assert_eq!(snap.tasks[1].key.task_id, "b");
+        assert_eq!(snap.tasks[0].duration_ms, Some(1_000));
+        assert_eq!(snap.tasks[1].duration_ms, Some(2_000));
+
+        model.clear();
+        assert_eq!(model.snapshot().total, 0);
+        assert!(model.snapshot().tasks.is_empty());
+    }
+
+    #[test]
+    fn previous_failures_do_not_tint_a_later_success_outcome() {
+        let mut model = MenuBarModel::default();
+        model.set_enabled(true, 0);
+        model.start(running("a", "main", "ds-web"), 0);
+        model.finish(&key("a", "main"), MenuBarTaskOutcome::Failed, Some(10), 10);
+        model.advance(10 + SETTLE_DELAY_MS);
+        model.advance(10 + SETTLE_DELAY_MS + OUTCOME_HOLD_MS);
+        assert_eq!(model.snapshot().visual_state(), MenuBarVisualState::Idle);
+
+        model.start(running("b", "main", "tide"), 3_000);
+        model.finish(&key("b", "main"), MenuBarTaskOutcome::Success, Some(60), 3_060);
+        model.advance(3_060 + SETTLE_DELAY_MS);
+        let snap = model.snapshot();
+        assert_eq!(snap.phase, Some(MenuBarPhase::Success));
+        assert_eq!(snap.visual_state(), MenuBarVisualState::Success);
+        assert_eq!((snap.completed, snap.failed, snap.total), (1, 1, 2));
+    }
+
+    #[test]
+    fn display_text_is_cleaned_and_bounded() {
+        let input = MenuBarTaskInput::from_request(
+            "main",
+            "c",
+            "r",
+            "/work/ds-web",
+            "codex",
+            None,
+            Some(&MenuBarTaskDisplay {
+                id: "task-c".into(),
+                summary: format!("first\nline{}", "x".repeat(200)),
+                project_name: "ds-web".into(),
+                title: "Review".into(),
+            }),
+        );
+        assert!(!input.summary.contains('\n'));
+        assert_eq!(input.summary.chars().count(), MAX_SUMMARY_CHARS);
+        assert_eq!(input.project_name, "ds-web");
+        assert_eq!(input.key.task_id, "task-c");
+    }
+
+    #[test]
+    fn task_tones_distinguish_each_task_state() {
+        let tones = [
+            MenuBarTaskState::Queued.tone(),
+            MenuBarTaskState::Running.tone(),
+            MenuBarTaskState::Settled(MenuBarTaskOutcome::Success).tone(),
+            MenuBarTaskState::Settled(MenuBarTaskOutcome::Failed).tone(),
+            MenuBarTaskState::Settled(MenuBarTaskOutcome::Stopped).tone(),
+        ];
+        for (index, tone) in tones.iter().enumerate() {
+            assert!(tones[index + 1..].iter().all(|other| other != tone));
+        }
+    }
+
+    #[test]
+    fn duration_format_matches_the_agent_conversation() {
+        assert_eq!(format_agent_duration(0), "0s");
+        assert_eq!(format_agent_duration(999), "0s");
+        assert_eq!(format_agent_duration(42_999), "42s");
+        assert_eq!(format_agent_duration(65_000), "1m 05s");
+        assert_eq!(format_agent_duration(3_661_000), "1h 01m 01s");
+    }
+}

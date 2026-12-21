@@ -6,12 +6,12 @@ import type { Tab } from '../store/tabs'
 import { Icon } from './Icon'
 import { t } from '../i18n'
 
-/** Checkerboard behind transparent images: translucent gray works in light and dark themes */
+/** Checkerboard behind transparent images: neutral light themes use the shared #f2f2f0 surface. */
 const CHECKER: React.CSSProperties = {
   backgroundColor: 'var(--c-bg)',
   backgroundImage:
-    'linear-gradient(45deg, color-mix(in srgb, var(--c-fg) 7%, transparent) 25%, transparent 25%, transparent 75%, color-mix(in srgb, var(--c-fg) 7%, transparent) 75%),' +
-    'linear-gradient(45deg, color-mix(in srgb, var(--c-fg) 7%, transparent) 25%, transparent 25%, transparent 75%, color-mix(in srgb, var(--c-fg) 7%, transparent) 75%)',
+    'linear-gradient(45deg, var(--c-checker) 25%, transparent 25%, transparent 75%, var(--c-checker) 75%),' +
+    'linear-gradient(45deg, var(--c-checker) 25%, transparent 25%, transparent 75%, var(--c-checker) 75%)',
   backgroundSize: '16px 16px',
   backgroundPosition: '0 0, 8px 8px',
 }

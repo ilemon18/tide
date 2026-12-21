@@ -36,7 +36,7 @@ Status/actions: [git.md](./git.md); controls/graph: [git-extensions.md](./git-ex
 global, repository and window-only scope; new copy needs all six locales.
 
 - Amend and skip-checks default off and reset after success. Normal commits keep hooks; managed amendments/history
-  integrations follow [git.md](./git.md). The primary label carries the active option without duplicate warnings.
+  integrations follow [git.md](./git.md).
 - Temporary identity is window-only for the active project and never enters export or broadcasts. Effective identity
   reads inherited Git config; saved project identity writes that repo, global writes global config and `git_ui.rs`
   validates overrides without rewriting config.
