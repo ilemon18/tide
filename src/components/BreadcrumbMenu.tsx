@@ -8,6 +8,7 @@ import { useTabs } from '../store/tabs'
 import { useT } from '../i18n'
 import { FileIcon } from './FileIcon'
 import { Icon } from './Icon'
+import { useDismissLayer } from './overlay/useDismissLayer'
 
 /** A directory browser rooted in the workspace; every expansion uses the same authorized IPC as Explorer. */
 export function BreadcrumbMenu({
@@ -57,22 +58,13 @@ export function BreadcrumbMenu({
         y: Math.max(8, Math.min(y, window.innerHeight - rect.height - 8)),
       })
   }, [x, y, entries, expanded])
+  useDismissLayer({ kind: 'popover', layerRef: ref, onEscape: onClose })
   useEffect(() => {
     const outside = (event: MouseEvent) => {
       if (!ref.current?.contains(event.target as Node) && !(event.target as HTMLElement).closest('[data-breadcrumb-trigger]')) onClose()
     }
-    const escape = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape') return
-      event.preventDefault()
-      event.stopPropagation()
-      onClose()
-    }
     document.addEventListener('mousedown', outside)
-    document.addEventListener('keydown', escape, true)
-    return () => {
-      document.removeEventListener('mousedown', outside)
-      document.removeEventListener('keydown', escape, true)
-    }
+    return () => document.removeEventListener('mousedown', outside)
   }, [onClose])
   useEffect(() => {
     const selected = ref.current?.querySelector<HTMLElement>('[data-current="true"]')
@@ -132,7 +124,7 @@ export function BreadcrumbMenu({
       ref={ref}
       role="tree"
       aria-label={t('breadcrumbs.siblings')}
-      className="app-region-no-drag fixed z-[var(--z-popover)] max-h-[min(420px,70vh)] w-[360px] max-w-[calc(100vw-16px)] overflow-auto rounded-popup border border-line-soft bg-popup p-1 shadow-popup"
+      className="overlay-popover-surface app-region-no-drag fixed z-[var(--z-popover)] max-h-[min(420px,70vh)] w-[360px] max-w-[calc(100vw-16px)] overflow-auto p-1"
       style={{ left: pos.x, top: pos.y }}
       onKeyDown={(event) => {
         if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) return

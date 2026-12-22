@@ -11,6 +11,7 @@ scope:
   - src/lib/updateView.test.ts
   - src/store/update.ts
   - src/store/update.test.ts
+  - src/store/update.startup.test.ts
   - src-tauri/src/update.rs
   - src/App.tsx
   - src/components/SettingsView.tsx
@@ -28,12 +29,15 @@ keywords:
 
 Rust `src-tauri/src/update.rs` owns the state machine; store drives it. About and status badge share actions.
 
-- Debug builds never check/download/badge. Release quiet checks/downloads require automatic updates. Install needs
-  consent and restarts; accept only HTTPS GitHub URLs and verify size plus manifest SHA-256. Never commit
-  generated `latest.json`.
+- Debug builds never check/download/badge. Release quiet checks/downloads share one `loaded && autoUpdate` gate:
+  startup waits for the previous-install report (failure wins), hydration or enabling after launch triggers once, and
+  unrelated/off states dedupe. Install needs consent and restarts; accept only HTTPS GitHub URLs and verify size
+  plus manifest SHA-256. Never commit generated `latest.json`.
 - Manual checks bypass cache and never use stale data. Download never auto-installs; Install saves the window first.
-  Retry uses only the new asset, busy states dedupe, timeout returns to Install and failed downloads remove
-  partial files. Storage-full errors are localized.
+  Automatic downloads stay quiet on success and failure, leaving failures retryable in the badge/About without a
+  toast; manual failures still toast. Missing installer URLs stay a manual release-page action. Retry uses only the
+  new asset, busy states dedupe, timeout returns to Install and failed downloads remove partial files. Storage-full
+  errors are localized.
 - Notes show only for a newer checked release. Full history stays outside the app bundle; Markdown rejects
   HTML/images and opens only allowlisted links.
 

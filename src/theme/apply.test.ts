@@ -1,16 +1,101 @@
 // @vitest-environment jsdom
-import { afterEach, expect, it } from 'vitest'
-import { applyCodeFontStyle, applyUiFontStyle } from './apply'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-afterEach(() => { applyCodeFontStyle(400, false); applyUiFontStyle(400, false) })
-it('keeps the UI and code CSS styles independent and removes italic when disabled', () => {
-  applyCodeFontStyle(700, true)
-  applyUiFontStyle(300, false)
-  const root = document.documentElement.style
-  expect([root.getPropertyValue('--code-font-weight'), root.getPropertyValue('--code-font-style')]).toEqual(['700', 'italic'])
-  expect([root.getPropertyValue('--ui-font-weight'), root.getPropertyValue('--ui-font-style')]).toEqual(['300', 'normal'])
-  applyUiFontStyle(600, true)
-  applyCodeFontStyle(400, false)
-  expect(root.getPropertyValue('--code-font-style')).toBe('normal')
-  expect(root.getPropertyValue('--ui-font-style')).toBe('italic')
+const setTheme = vi.fn().mockResolvedValue(undefined)
+const listeners: ((e: { matches: boolean }) => void)[] = []
+let prefersDark = false
+
+// `apply.ts` reads matchMedia at import time, so the stub must exist before the module is loaded
+function stubMatchMedia() {
+  vi.stubGlobal('matchMedia', () => ({
+    get matches() {
+      return prefersDark
+    },
+    addEventListener: (_: string, handler: (e: { matches: boolean }) => void) => listeners.push(handler),
+    removeEventListener: (_: string, handler: (e: { matches: boolean }) => void) => {
+      const index = listeners.indexOf(handler)
+      if (index >= 0) listeners.splice(index, 1)
+    },
+  }))
+}
+
+stubMatchMedia()
+
+vi.mock('@tauri-apps/api/window', () => ({
+  getCurrentWindow: () => ({ setTheme }),
+}))
+
+const { applyTheme, watchSystemTheme } = await import('./apply')
+
+beforeEach(() => {
+  vi.clearAllMocks()
+  stubMatchMedia()
+  listeners.length = 0
+  prefersDark = false
+  document.documentElement.removeAttribute('data-theme')
+  document.documentElement.removeAttribute('data-scheme')
+})
+
+afterEach(() => {
+  listeners.length = 0
+})
+
+describe('applyTheme', () => {
+  it('paints the slot chosen by the mode and records the colour scheme for dark: variants', () => {
+    const light = applyTheme({ mode: 'light', light: 'github-light', dark: 'nord' })
+    expect(light.id).toBe('github-light')
+    expect(document.documentElement.dataset.theme).toBe('github-light')
+    expect(document.documentElement.dataset.scheme).toBe('light')
+    expect(setTheme).toHaveBeenLastCalledWith('light')
+
+    const dark = applyTheme({ mode: 'dark', light: 'github-light', dark: 'nord' })
+    expect(dark.id).toBe('nord')
+    expect(document.documentElement.dataset.theme).toBe('nord')
+    expect(document.documentElement.dataset.scheme).toBe('dark')
+    expect(setTheme).toHaveBeenLastCalledWith('dark')
+  })
+
+  it('hands the native window appearance back to the OS in system mode', () => {
+    applyTheme({ mode: 'system', light: 'tide', dark: 'dark-modern' })
+    // null tells the native window to follow the OS instead of pinning a side
+    expect(setTheme).toHaveBeenLastCalledWith(null)
+  })
+
+})
+
+describe('watchSystemTheme', () => {
+  it('repaints the system side when the OS changes while following it', () => {
+    const stop = watchSystemTheme(() => ({ mode: 'system', light: 'tide', dark: 'dracula' }), vi.fn())
+    prefersDark = true
+    for (const handler of [...listeners]) handler({ matches: true })
+    expect(document.documentElement.dataset.theme).toBe('dracula')
+    stop()
+  })
+
+  it('ignores OS changes while a side is pinned', () => {
+    const onChange = vi.fn()
+    const stop = watchSystemTheme(() => ({ mode: 'light', light: 'tide', dark: 'dracula' }), onChange)
+    prefersDark = true
+    for (const handler of [...listeners]) handler({ matches: true })
+    expect(document.documentElement.dataset.theme).not.toBe('dracula')
+    expect(onChange).not.toHaveBeenCalled()
+    stop()
+  })
+
+  it('notifies subscribers only while the selection follows the system, and unsubscribes', () => {
+    let mode: 'system' | 'light' | 'dark' = 'system'
+    const onChange = vi.fn()
+    const stop = watchSystemTheme(() => ({ mode, light: 'tide', dark: 'dracula' }), onChange)
+
+    prefersDark = true
+    for (const handler of [...listeners]) handler({ matches: true })
+    expect(onChange).toHaveBeenCalledTimes(1)
+
+    mode = 'light'
+    for (const handler of [...listeners]) handler({ matches: true })
+    expect(onChange).toHaveBeenCalledTimes(1)
+
+    stop()
+    expect(listeners).toHaveLength(0)
+  })
 })

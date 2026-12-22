@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { useDismissLayer } from './overlay/useDismissLayer'
 import { useUi } from '../store/ui'
 import { useSettings } from '../store/settings'
 import { Icon } from './Icon'
@@ -178,6 +179,8 @@ export function ThemeMenu() {
 
   useEffect(() => commit, [commit])
 
+  useDismissLayer({ kind: 'popover', enabled: Boolean(menu), layerRef: listRef, onEscape: cancelAndRestore })
+
   // Up/Down move the highlight and preview; Enter commits and closes; Esc cancels and restores
   useEffect(() => {
     if (!menu) return
@@ -206,10 +209,6 @@ export function ThemeMenu() {
           apply(activeItem)
         }
         close()
-      } else if (event.key === 'Escape') {
-        event.preventDefault()
-        event.stopPropagation()
-        cancelAndRestore()
       }
     }
     window.addEventListener('keydown', onKey, true)
@@ -247,7 +246,7 @@ export function ThemeMenu() {
       <div className="fixed inset-0 z-[var(--z-popover)]" onMouseDown={close} />
       <div
         ref={listRef}
-        className="fixed z-[var(--z-popover)] overflow-y-auto rounded-popup border border-line-soft bg-popup py-1 shadow-popup"
+        className="overlay-popover-surface fixed z-[var(--z-popover)] overflow-y-auto py-1"
         style={{
           left,
           bottom: menu.bottom,

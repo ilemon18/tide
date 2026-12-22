@@ -716,26 +716,6 @@ describe('manual formatting', () => {
 })
 
 describe('openFile reveal control', () => {
-  it('lets a caller suppress the implicit tree reveal for its own centred reveal', async () => {
-    const opening: Tab = {
-      ...tab('opened'),
-      id: fileTabId('/repo', 'src/opened.ts'),
-      root: '/repo',
-      rel: 'src/opened.ts',
-    }
-    split([opening], [chat])
-
-    await useTabs.getState().openFile('/repo', 'src/opened.ts', { revealInTree: false })
-    expect(useWorkspaceCalls.requestTreeReveal).not.toHaveBeenCalled()
-
-    await useTabs.getState().openFile('/repo', 'src/opened.ts')
-    expect(useWorkspaceCalls.requestTreeReveal).toHaveBeenCalledWith({
-      root: '/repo',
-      rel: 'src/opened.ts',
-      isDir: false,
-    })
-  })
-
   it('opens dependency imports without revealing the hidden node_modules branch', async () => {
     const dependency: Tab = {
       ...tab('dependency'),

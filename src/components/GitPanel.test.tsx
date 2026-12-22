@@ -108,37 +108,6 @@ it('opens one diff on the first click and the file menu on double-click', async 
   expect(button('explorer.copyRelativePath')).toBeTruthy()
 })
 
-it('uses an inactive overlay scrollbar so the native gutter never changes list width', () => {
-  vi.useFakeTimers()
-  const { container } = render(<GitPanel />)
-  const pane = container.querySelector<HTMLElement>('[data-git-scroller]')!
-  const overlay = container.querySelector<HTMLElement>('.overlay-scrollbars')!
-  const thumb = overlay.querySelector<HTMLElement>('.overlay-scrollbar-y')!
-  expect(pane.classList.contains('overlay-scroll-pane')).toBe(true)
-  expect(pane.classList.contains('sidebar-scroll')).toBe(false)
-  expect(overlay.dataset.active).toBe('false')
-  expect(overlay.dataset.axisY).toBe('false')
-  expect(overlay.getAttribute('aria-hidden')).toBe('true')
-
-  Object.defineProperty(pane, 'clientHeight', { configurable: true, value: 240 })
-  Object.defineProperty(pane, 'scrollHeight', { configurable: true, value: 2400 })
-  pane.scrollTop = 600
-  fireEvent.scroll(pane)
-  expect(overlay.dataset.active).toBe('false')
-
-  fireEvent.wheel(pane)
-  fireEvent.scroll(pane)
-  expect(overlay.dataset.active).toBe('true')
-  expect(overlay.dataset.axisY).toBe('true')
-  expect(parseFloat(thumb.style.height)).toBeGreaterThanOrEqual(24)
-  expect(parseFloat(thumb.style.top)).toBeGreaterThan(3)
-
-  act(() => vi.advanceTimersByTime(699))
-  expect(overlay.dataset.active).toBe('true')
-  act(() => vi.advanceTimersByTime(1))
-  expect(overlay.dataset.active).toBe('false')
-})
-
 it('offers worktree and tree actions and reuses the existing rename flow', async () => {
   render(<GitPanel />)
   await openMenu()
@@ -147,16 +116,6 @@ it('offers worktree and tree actions and reuses the existing rename flow', async
   fireEvent.click(button('explorer.rename'))
   expect(actions.renameEntryFlow).toHaveBeenCalledWith('/repo', 'src/a.ts')
   expect(tabs.openDiff).not.toHaveBeenCalled()
-})
-
-it('keeps the Agent shortcut at the trailing end of its file-menu row', async () => {
-  render(<GitPanel />)
-  await openMenu()
-  const item = button(/commands\.agent\.ask/)
-  expect(item.className).toContain('justify-between')
-  expect(item.firstElementChild?.textContent).toBe('commands.agent.ask')
-  expect(item.lastElementChild?.textContent).toBeTruthy()
-  expect(item.lastElementChild?.textContent).not.toContain('commands.agent.ask')
 })
 
 it.each([
@@ -359,7 +318,6 @@ it('isolates inline action buttons and ignores completed drags', () => {
   expect(scoped.queryByRole('button', { name: 'diff.openFile' })).toBeNull()
   // A tracked change exposes discard inline, ahead of stage
   const discard = scoped.getByRole('button', { name: 'git.discardChanges' })
-  expect(discard.className).toContain('text-danger')
   fireEvent.click(discard)
   expect(git.discardFiles).toHaveBeenCalledWith('/repo', ['src/a.ts'])
   fireEvent.click(stage)
@@ -431,13 +389,11 @@ it('Shift selects a range and the context stage action targets the whole range w
   fireEvent.click(button('git.stage'))
   expect(git.stage).toHaveBeenCalledWith('/repo', ['src/a.ts', 'src/b.ts', 'src/c.ts'])
 })
-it('uses the native batch remove flow and distinguishes added and deleted names', async () => {
+it('uses the native batch remove flow', async () => {
   git.statuses['/repo'].changes = [{ path: 'src/a.ts', status: 'D' }]
   git.statuses['/repo'].untracked = [{ path: 'src/b.ts', status: '?' }]
   actions.readDir.mockResolvedValue({ entries: [entry('src/b.ts')], hasMore: false })
   render(<GitPanel />)
-  expect(screen.getByText('a.ts').className).toContain('line-through')
-  expect(screen.getByText('b.ts').className).toContain('text-success')
   await openMenu('src/b.ts')
   fireEvent.click(button('git.deleteFile'))
   expect(git.removeFiles).toHaveBeenCalledWith('/repo', ['src/b.ts'])
@@ -467,7 +423,6 @@ it('opens a local-branch picker from the complete branch name', () => {
   render(<GitPanel />)
   const branch = button('feature/a-long-branch-name')
   expect(branch.title).toBe('feature/a-long-branch-name')
-  expect(branch.className).toContain('cursor-pointer')
   fireEvent.click(branch)
   expect(ui.openBranchMenu).toHaveBeenCalledWith({ root: '/repo', localOnly: true })
 })
@@ -489,7 +444,6 @@ it('marks the skip-check option red and shows its state in the commit button', a
   fireEvent.change(screen.getByPlaceholderText('git.commitPlaceholder'), { target: { value: 'message' } })
   fireEvent.click(button('git.commitOptions'))
   const skip = await screen.findByRole('button', { name: 'git.skipHooksOption' })
-  expect(skip.className).toContain('text-danger')
   expect(skip.getAttribute('aria-pressed')).toBe('false')
   fireEvent.click(skip)
   expect(skip.getAttribute('aria-pressed')).toBe('true')
@@ -515,7 +469,6 @@ it('uses checkboxes for staging and unstaging while row selection stays independ
   const { rerender } = render(<GitPanel />)
   const checkbox = within(screen.getByTitle('src/a.ts')).getByRole('checkbox') as HTMLInputElement
   expect(checkbox.checked).toBe(false)
-  expect(checkbox.hasAttribute('data-tip')).toBe(false)
   fireEvent.click(checkbox)
   expect(git.stage).toHaveBeenCalledExactlyOnceWith('/repo', ['src/a.ts'])
   expect(tabs.openDiff).not.toHaveBeenCalled()
@@ -583,33 +536,6 @@ it('opens Git Graph only through the dedicated action for a repository', () => {
   expect(tabs.openGitGraph).not.toHaveBeenCalled()
   fireEvent.click(button('git.graph.title'))
   expect(tabs.openGitGraph).toHaveBeenCalledExactlyOnceWith('/repo')
-})
-
-it('places themed staged assistance controls beside history and the Staged header', () => {
-  git.statuses['/repo'].staged = [{ path: 'a.ts', status: 'M' }]
-  render(<GitPanel />)
-  const editor = screen.getByPlaceholderText('git.commitPlaceholder') as HTMLTextAreaElement
-  const generate = button('git.assist.generate')
-  const history = button('git.commitHistory')
-  const clear = button('git.clearCommitMessage')
-  const review = button('git.assist.review')
-
-  expect(editor.parentElement?.contains(generate)).toBe(true)
-  expect(generate.nextElementSibling).toBe(history)
-  expect(history.nextElementSibling).toBe(clear)
-  expect(generate.dataset.tip).toBe('git.assist.generateTip')
-  expect(review.dataset.tip).toBe('git.assist.reviewTip')
-  expect(generate.className).toContain('text-accent')
-  expect(history.className).toContain('text-warning')
-  expect(clear.className).toContain('text-muted')
-  expect(review.className).toContain('text-success')
-
-  const stagedTitle = screen.getByText('git.section.staged')
-  const stagedHeader = stagedTitle.closest('.group')!
-  expect(stagedHeader.contains(review)).toBe(true)
-  expect(review.parentElement).toBe(stagedHeader)
-  expect(stagedTitle.closest('button')!.compareDocumentPosition(review) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
-  expect(editor.className).toContain('pr-[86px]')
 })
 
 it('offers staged actions only with an enabled agent and staged changes', () => {

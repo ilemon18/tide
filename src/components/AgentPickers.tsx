@@ -1,5 +1,6 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties } from 'react'
 import { createPortal } from 'react-dom'
+import { useDismissLayer } from './overlay/useDismissLayer'
 import { useAgent } from '../store/agent'
 import { useSettings } from '../store/settings'
 import { enabledCustomModels, findCustomProvider, type CustomProvider } from '../lib/customProviders'
@@ -253,6 +254,16 @@ export function ModelReasoningPicker({
     if (disabled) setOpen(false)
   }, [disabled])
 
+  useDismissLayer({
+    kind: 'popover',
+    enabled: open && !disabled,
+    layerRef: panelRef,
+    onEscape: () => {
+      setOpen(false)
+      triggerRef.current?.focus()
+    },
+  })
+
   useEffect(() => {
     if (!open || disabled) return
     const selected = panelRef.current?.querySelector<HTMLElement>('[data-agent-model-selected="true"]')
@@ -273,22 +284,13 @@ export function ModelReasoningPicker({
       if (panelRef.current?.contains(target) || triggerRef.current?.contains(target)) return
       setOpen(false)
     }
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape') return
-      event.preventDefault()
-      event.stopPropagation()
-      setOpen(false)
-      triggerRef.current?.focus()
-    }
     const onWindowBlur = () => setOpen(false)
     document.addEventListener('pointerdown', onPointerDown, true)
     document.addEventListener('focusin', onFocusIn, true)
-    document.addEventListener('keydown', onKeyDown, true)
     window.addEventListener('blur', onWindowBlur)
     return () => {
       document.removeEventListener('pointerdown', onPointerDown, true)
       document.removeEventListener('focusin', onFocusIn, true)
-      document.removeEventListener('keydown', onKeyDown, true)
       window.removeEventListener('blur', onWindowBlur)
     }
   }, [open])
@@ -372,7 +374,7 @@ export function ModelReasoningPicker({
               aria-modal="false"
               aria-label={t('agent.picker.modelReasoning')}
               tabIndex={-1}
-              className="fixed z-[var(--z-menu)] flex flex-col overflow-hidden rounded-popup border border-line-soft bg-popup p-2.5 shadow-popup"
+              className="overlay-popover-surface fixed z-[var(--z-menu)] flex flex-col overflow-hidden p-2.5"
               style={placement}
             >
               <div className="shrink-0 px-1 pb-1 text-2xs font-medium text-muted">
@@ -403,7 +405,7 @@ export function ModelReasoningPicker({
                     </button>
                   )
                 })}
-                <div className="mt-1 border-t border-line-soft pt-1">
+                <div className="mt-1 pt-1">
                   <button
                     type="button"
                     onClick={() => {
@@ -416,7 +418,7 @@ export function ModelReasoningPicker({
                   </button>
                 </div>
               </div>
-              <div className="mt-2 shrink-0 border-t border-line-soft pt-2">
+              <div className="mt-2 shrink-0 pt-2">
                 <div className="flex items-baseline justify-between gap-3 px-1">
                   <span className="text-2xs font-medium text-muted">{t('agent.picker.reasoning')}</span>
                   <span className="min-w-0 truncate text-xs text-fg/80">{effortText}</span>
@@ -453,7 +455,7 @@ export function ModelReasoningPicker({
                 ) : null}
               </div>
             </div>,
-            triggerRef.current?.closest('[role="dialog"][aria-modal="true"]') ?? document.body,
+            document.body,
           )
         : null}
     </>

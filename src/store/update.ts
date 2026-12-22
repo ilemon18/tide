@@ -50,8 +50,8 @@ type UpdateStore = {
   check: (manual?: boolean, force?: boolean) => Promise<void>
   /** Retry a failed step from a fresh check so a newly published release is downloaded instead. */
   retry: () => Promise<void>
-  /** User action: download and verify through Rust; installation stays a separate explicit action. */
-  download: () => Promise<void>
+  /** Download and verify through Rust; installation stays a separate explicit action. */
+  download: (options?: { quiet?: boolean }) => Promise<void>
   install: () => Promise<void>
   /** Opens the release page in the browser (the step after a release without an installer) */
   openPage: () => Promise<void>
@@ -61,6 +61,10 @@ let progressSubscription: (() => void) | null = null
 let started = false
 let installTimer: ReturnType<typeof setTimeout> | null = null
 let autoSettingsUnsubscribe: (() => void) | null = null
+
+function automaticUpdateAllowed(settings: { loaded: boolean; autoUpdate: boolean }) {
+  return settings.loaded && settings.autoUpdate
+}
 
 async function watchProgress() {
   if (progressSubscription) return
@@ -151,7 +155,7 @@ export const useUpdate = create<UpdateStore>((set, get) => ({
     if (get().status === 'available') await get().download()
   },
 
-  download: async () => {
+  download: async (options) => {
     const { info, status } = get()
     // Needs a package for the current platform; the UI only offers this when available, this blocks a double click
     if (!info?.available || !info.downloadUrl || (status !== 'available' && status !== 'error')) return
@@ -164,8 +168,9 @@ export const useUpdate = create<UpdateStore>((set, get) => ({
       unwatchProgress()
       set({ status: 'ready', percent: 100 })
     } catch (err) {
-      set({ status: 'error', error: errorText(err) })
-      useUi.getState().toast(errorText(err), 'error')
+      const message = errorText(err)
+      set({ status: 'error', error: message })
+      if (!options?.quiet) useUi.getState().toast(message, 'error')
       unwatchProgress()
     }
   },
@@ -264,12 +269,30 @@ async function reportStartup(): Promise<UpdateReport | null> {
 }
 
 async function runAutomaticUpdate() {
-  if (!useSettings.getState().autoUpdate) return
+  if (!automaticUpdateAllowed(useSettings.getState())) return
   await useUpdate.getState().check(false)
   const state = useUpdate.getState()
-  if (useSettings.getState().autoUpdate && state.status === 'available') {
-    await useUpdate.getState().download()
+  if (
+    automaticUpdateAllowed(useSettings.getState()) &&
+    state.status === 'available' &&
+    state.info?.downloadUrl
+  ) {
+    await useUpdate.getState().download({ quiet: true })
   }
+}
+
+function watchAutomaticUpdateSetting() {
+  autoSettingsUnsubscribe?.()
+  let wasEnabled = automaticUpdateAllowed(useSettings.getState())
+  autoSettingsUnsubscribe = useSettings.subscribe((state) => {
+    const enabled = automaticUpdateAllowed(state)
+    if (!enabled || wasEnabled) {
+      wasEnabled = enabled
+      return
+    }
+    wasEnabled = true
+    void runAutomaticUpdate()
+  })
 }
 
 /**
@@ -288,27 +311,17 @@ export function startUpdateWatcher() {
     }
     useUpdate.setState({ debugBuild })
 
-    autoSettingsUnsubscribe?.()
-    autoSettingsUnsubscribe = useSettings.subscribe((state, previous) => {
-      if (
-        debugBuild ||
-        !state.loaded ||
-        !state.autoUpdate ||
-        state.autoUpdate === previous.autoUpdate
-      ) {
-        return
-      }
-      void runAutomaticUpdate()
-    })
-
     // Debug builds keep Settings → About as the only update entry: no install report and no
     // startup network/cache read. Manual checks and their download/install flow remain available.
     if (debugBuild) return
 
     const report = await reportStartup()
+    // Install the listener after the startup report so a settings toggle during the report cannot
+    // start a quiet check that buries it. The baseline still lets hydration itself trigger once.
+    watchAutomaticUpdateSetting()
     // A "last install failed" report is the most important thing on screen:
     // a quiet check would replace it with "new version available" and bury it
     if (report && !report.ok) return
-    if (useSettings.getState().autoUpdate) await runAutomaticUpdate()
+    if (automaticUpdateAllowed(useSettings.getState())) await runAutomaticUpdate()
   })()
 }

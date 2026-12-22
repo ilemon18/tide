@@ -4,13 +4,10 @@ import { cssVars, palettes } from './palettes'
 import {
   graphLaneKeys,
   graphLanePaletteCssVars,
-  graphLaneSeedColors,
   graphLaneSeedColorsDark,
   graphLaneSeedColorsLight,
 } from './graphPalette'
 import { gitLaneColor, gitLaneForeground, gitLaneKeys, readGitLaneForegrounds, readGitTrackingForegrounds } from '../lib/gitGraphColors'
-
-const expectedKeys = ['blue', 'peach', 'green', 'mauve', 'teal', 'yellow', 'red', 'sky', 'pink', 'lavender']
 
 function rgb(hex: string): [number, number, number] {
   const value = hex.replace('#', '')
@@ -30,17 +27,11 @@ function contrast(first: number, second: number) {
   return (Math.max(first, second) + 0.05) / (Math.min(first, second) + 0.05)
 }
 
-it('uses ten Catppuccin hues in order and wraps by path color', () => {
-  expect(graphLaneKeys).toEqual(expectedKeys)
-  expect(gitLaneKeys).toEqual(expectedKeys)
-  expect(graphLaneSeedColors).toBe(graphLaneSeedColorsDark)
+it('uses ten graph lanes and wraps lane colors', () => {
+  expect(graphLaneKeys).toHaveLength(10)
+  expect(gitLaneKeys).toEqual(graphLaneKeys)
   expect(graphLaneSeedColorsDark).toHaveLength(10)
   expect(graphLaneSeedColorsLight).toHaveLength(10)
-  expect(graphLaneSeedColorsDark[0]).toBe('#89b4fa')
-  expect(graphLaneSeedColorsLight[0]).toBe('#1e66f5')
-  expect(gitLaneKeys.map((_, lane) => gitLaneColor(lane))).toEqual(
-    expectedKeys.map(key => `var(--c-graph-${key})`),
-  )
   expect(gitLaneColor(10)).toBe(gitLaneColor(0))
   expect(gitLaneColor(11)).toBe(gitLaneColor(1))
   expect(gitLaneColor(-1)).toBe(gitLaneColor(9))

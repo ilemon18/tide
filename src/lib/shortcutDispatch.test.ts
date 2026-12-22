@@ -172,3 +172,27 @@ it('toggles the sidebar once per stroke and respects custom ownership', () => {
   expect(press('b').defaultPrevented).toBe(false)
   expect(press('B', { shiftKey: true }).defaultPrevented).toBe(true)
 })
+
+it('blocks app shortcuts while the shared overlay stack owns a layer', async () => {
+  const { nextOverlayOrder, registerOverlay, unregisterOverlay } = await import('../components/overlay/overlayStack')
+  const layer = document.createElement('div')
+  document.body.append(layer)
+  const id = registerOverlay({
+    order: nextOverlayOrder(),
+    kind: 'modal',
+    modal: true,
+    layer,
+    content: () => null,
+    previousFocus: null,
+    trapFocus: true,
+    restoreFocus: false,
+    requestClose: () => {},
+  })
+  try {
+    expect(press('s').defaultPrevented).toBe(false)
+    expect(run).not.toHaveBeenCalled()
+  } finally {
+    unregisterOverlay(id)
+    layer.remove()
+  }
+})

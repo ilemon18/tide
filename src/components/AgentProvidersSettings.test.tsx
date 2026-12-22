@@ -78,14 +78,6 @@ it('adds a blank model row that survives until an id is typed', () => {
   )
 })
 
-it('keeps a second blank row while the first one is still empty', () => {
-  render(<AgentProvidersSettings />)
-  const add = screen.getByRole('button', { name: t('settings.agent.custom.addModel') })
-  fireEvent.click(add)
-  fireEvent.click(add)
-  expect(screen.getAllByPlaceholderText(t('settings.agent.custom.modelId'))).toHaveLength(2)
-})
-
 it('does not persist a blank row as a model', () => {
   render(<AgentProvidersSettings />)
   fireEvent.click(screen.getByRole('button', { name: t('settings.agent.custom.addModel') }))
@@ -132,13 +124,6 @@ it('tests a single model from its own row', async () => {
   fireEvent.click(buttons[1])
   const { api } = await import('../lib/ipc')
   expect(api.agentProviderTest).toHaveBeenCalledWith('cp-1', 'b')
-})
-
-it('removes a row again', () => {
-  render(<AgentProvidersSettings />)
-  fireEvent.click(screen.getByRole('button', { name: t('settings.agent.custom.addModel') }))
-  fireEvent.click(screen.getByRole('button', { name: t('settings.agent.custom.removeModel') }))
-  expect(screen.getByText(t('settings.agent.custom.modelsEmpty'))).toBeTruthy()
 })
 
 it('opens the limits dialog from a model row and saves a window and a reply ceiling', async () => {

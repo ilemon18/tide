@@ -147,7 +147,7 @@ export function CommitHoverCard() {
   return (
     <div
       ref={cardRef}
-      className="commit-hover-card fixed z-[var(--z-dialog)] flex flex-col gap-1.5 rounded-popup border border-line-soft bg-popup p-2.5 text-xs shadow-popup"
+      className="overlay-popover-surface commit-hover-card fixed z-[var(--z-popover)] flex flex-col gap-1.5 p-2.5 text-xs"
       style={{
         left: positioned ? pos.left : 0,
         top: positioned ? pos.top : 0,

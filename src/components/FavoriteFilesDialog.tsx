@@ -11,7 +11,8 @@ import { useT } from '../i18n'
 import { ContextMenu, type MenuItem } from './ContextMenu'
 import { FileIcon } from './FileIcon'
 import { Icon } from './Icon'
-import { dialogIconButton, dialogSurface } from './DialogControls'
+import { IconButton } from './Button'
+import { QuickOverlay } from './overlay/Overlay'
 
 function Keycap({ children }: { children: React.ReactNode }) {
   return (
@@ -98,20 +99,6 @@ export function FavoriteFilesDialog() {
     listRef.current?.querySelector('[data-active="true"]')?.scrollIntoView?.({ block: 'nearest' })
   }, [index, results.length])
 
-  useEffect(() => {
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.isComposing || event.keyCode === 229 || event.key !== 'Escape') return
-      const ui = useUi.getState()
-      if (ui.confirmReq || ui.unsavedReq || ui.promptReq || document.querySelector('[data-context-menu]')) return
-      event.preventDefault()
-      event.stopImmediatePropagation()
-      restoreFocusRef.current = true
-      ui.setOverlay(null)
-    }
-    window.addEventListener('keydown', onKeyDown, true)
-    return () => window.removeEventListener('keydown', onKeyDown, true)
-  }, [])
-
   useEffect(() => () => {
     if (!restoreFocusRef.current || !previousFocus?.isConnected) return
     requestAnimationFrame(() => {
@@ -138,20 +125,8 @@ export function FavoriteFilesDialog() {
   }
 
   return (
-    <div
-      className="fixed inset-0 z-[var(--z-dialog)] flex items-start justify-center bg-black/25 p-5 pt-[9vh]"
-      data-shortcut-dialog
-      onMouseDown={event => { if (event.target === event.currentTarget) close() }}
-    >
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-label={t('favorites.title')}
-        aria-keyshortcuts="ArrowUp ArrowDown Enter Escape"
-        className={`${dialogSurface} flex h-[min(440px,72vh)] w-[640px] max-w-full flex-col`}
-        onMouseDown={event => event.stopPropagation()}
-        onKeyDown={onKeyDown}
-      >
+    <QuickOverlay label={t('favorites.title')} ariaKeyShortcuts="ArrowUp ArrowDown Enter Escape" dismissOnBackdrop onClose={() => close()} restoreFocus={false}>
+      <div className="flex min-h-0 flex-1 flex-col" onKeyDown={onKeyDown}>
         <div className="flex shrink-0 items-center gap-1.5 p-2">
           <div className="flex h-8 min-w-0 flex-1 items-center gap-1.5 rounded-[var(--r-control)] bg-panel px-2">
             <Icon name="search" size={13} className="shrink-0 text-muted" />
@@ -173,15 +148,13 @@ export function FavoriteFilesDialog() {
               </button>
             ) : null}
           </div>
-          <button
-            type="button"
-            aria-label={t('favorites.addFile')}
+          <IconButton
+            label={t('favorites.addFile')}
             data-tip={t('favorites.addFile')}
             onClick={() => void addFavoriteFilesDialog()}
-            className={dialogIconButton}
           >
             <Icon name="plus" size={14} />
-          </button>
+          </IconButton>
         </div>
 
         <div ref={listRef} aria-keyshortcuts="ArrowUp ArrowDown Enter" className="min-h-0 flex-1 overflow-y-auto px-1 pb-1">
@@ -232,6 +205,6 @@ export function FavoriteFilesDialog() {
         </div>
       </div>
       {menu ? <ContextMenu x={menu.x} y={menu.y} items={contextItems} onClose={() => setMenu(null)} /> : null}
-    </div>
+    </QuickOverlay>
   )
 }

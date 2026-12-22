@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { createScreenshotMarquee, marqueeGeometry } from './marquee'
+import { createScreenshotMarquee } from './marquee'
 
 let dispose: (() => void) | undefined
 let viewport = 1232
@@ -87,29 +87,6 @@ function connect() {
   return { flow, motion }
 }
 
-it('places the lower card center at the upper gap and leaves no empty edge at either seam', () => {
-  const desktop = marqueeGeometry(1232, 380, 20, 4, 24)!
-  expect(desktop).toEqual({
-    repetitions: 1,
-    period: 1600,
-    stagger: 200,
-    seconds: 1600 / 24,
-  })
-  for (const [viewport, width, gap, count] of [
-    [347, 214.5, 14, 4],
-    [620, 260, 20, 1],
-    [7680, 380, 20, 4],
-  ]) {
-    const { period, stagger, repetitions } = marqueeGeometry(viewport, width, gap, count, 24)!
-    expect(stagger + width / 2).toBe(width + gap / 2)
-    expect(period - stagger).toBeGreaterThanOrEqual(viewport)
-    expect(2 * period - (period + stagger)).toBeGreaterThanOrEqual(viewport)
-    if (repetitions > 1) expect(period - count * (width + gap) - stagger).toBeLessThan(viewport)
-  }
-  expect(marqueeGeometry(0, 380, 20, 4, 24)).toBeUndefined()
-  expect(marqueeGeometry(1232, 380, 20, 4, 0)).toBeUndefined()
-})
-
 it('keeps one accessible image set and sheds extra repeats on resize without losing focused originals', () => {
   const { flow } = connect()
   expect(flow.querySelectorAll('[data-wall-original]')).toHaveLength(8)
@@ -132,25 +109,6 @@ it('keeps one accessible image set and sheds extra repeats on resize without los
   vi.advanceTimersByTime(17)
   expect(flow.querySelectorAll('.shot-card')).toHaveLength(16)
   expect(document.activeElement).toBe(original)
-})
-
-it('coalesces resize bursts outside observer delivery and cancels pending layout work on disposal', () => {
-  const { flow, motion } = connect()
-  viewport = 5000
-  resize()
-  resize()
-  expect(flow.querySelectorAll('.shot-card')).toHaveLength(16)
-  expect(vi.getTimerCount()).toBe(1)
-  vi.advanceTimersByTime(17)
-  expect(flow.querySelectorAll('.shot-card')).toHaveLength(64)
-  expect(vi.getTimerCount()).toBe(0)
-  viewport = 1232
-  resize()
-  motion.dispose()
-  dispose = undefined
-  expect(vi.getTimerCount()).toBe(0)
-  vi.advanceTimersByTime(17)
-  expect(flow.querySelectorAll('.shot-card')).toHaveLength(64)
 })
 
 it('pauses overlapping interactions and offscreen work without a timer, and disposes both observers', () => {

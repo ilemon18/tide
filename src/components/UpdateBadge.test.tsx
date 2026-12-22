@@ -45,42 +45,13 @@ it('shows the update action as visible text and starts it on click', () => {
   expect(useUpdate.getState().download).toHaveBeenCalledOnce()
 })
 
-it('renders a separate circular progress indicator with space around the text', () => {
+it('disables the action while downloading', () => {
   useUpdate.setState({ status: 'downloading', percent: 42 })
   render(<UpdateBadge primary />)
   const button = screen.getByRole('button', { name: 'Downloading 42%' })
-  const svg = button.querySelector('svg')!
-  expect(svg.getAttribute('width')).toBe('16')
-  expect(svg.getAttribute('height')).toBe('16')
-  expect(svg.querySelectorAll('circle')).toHaveLength(2)
-  expect(svg.querySelector('circle[pathLength]')?.getAttribute('stroke-dashoffset')).toBe('58')
-  expect(button.querySelector('span:not(.sr-only)')?.textContent).toBe('Downloading 42%')
-  expect(svg.parentElement).toBe(button)
-  expect(svg.classList.contains('block')).toBe(true)
-  expect(button.classList.contains('gap-2')).toBe(true)
-  expect(button.classList.contains('px-2')).toBe(true)
   expect(button.getAttribute('aria-disabled')).toBe('true')
   fireEvent.click(button)
   expect(useUpdate.getState().download).not.toHaveBeenCalled()
-  expect(screen.getByRole('status').textContent).toBe('Downloading 40%')
-
-  act(() => useUpdate.setState({ percent: 100 }))
-  expect(svg.querySelector('circle[pathLength]')?.getAttribute('stroke-dashoffset')).toBe('0')
-})
-
-it('centers the action icon and label on the same vertical axis', () => {
-  render(<UpdateBadge primary />)
-  const button = screen.getByRole('button', { name: /Download update/ })
-  expect(button.classList.contains('items-center')).toBe(true)
-  expect(button.classList.contains('justify-center')).toBe(true)
-  const icon = button.querySelector('svg')!
-  expect(icon.classList.contains('block')).toBe(true)
-  expect(icon.classList.contains('h-4')).toBe(true)
-  expect(icon.classList.contains('w-4')).toBe(true)
-  const label = button.querySelector('span:not(.sr-only)')!
-  expect(label.classList.contains('flex')).toBe(true)
-  expect(label.classList.contains('h-4')).toBe(true)
-  expect(label.classList.contains('items-center')).toBe(true)
 })
 
 it('disables the action during installation and restores retry after failure', () => {

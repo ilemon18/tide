@@ -5,7 +5,6 @@ scope:
   - src/components/GitGraph*.tsx
   - src/components/GitRepositoryDialog*.tsx
   - src/components/GitAction*.tsx
-  - src/components/dialogBackdrop.ts
   - src/components/GitAvatar*.tsx
   - src/components/GitHistoryDialogs*.tsx
   - src/components/GitPatchPreview*.tsx

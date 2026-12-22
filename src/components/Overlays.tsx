@@ -17,6 +17,7 @@ import { resolveLang } from '../editor/languages'
 import { computeOutline, flattenOutline, type FlatOutlineSymbol } from '../editor/outline'
 import { relativeTime } from '../lib/format'
 import { useT } from '../i18n'
+import { QuickOverlay } from './overlay/Overlay'
 
 const FavoriteFilesDialog = lazy(() => import('./FavoriteFilesDialog').then(module => ({ default: module.FavoriteFilesDialog })))
 
@@ -49,61 +50,17 @@ function parseFileLocation(raw: string): { fileQuery: string; line: number | nul
 function Shell({
   children,
   onClose,
-  width = 620,
+  label,
 }: {
   children: React.ReactNode
   onClose: () => void
+  label: string
   width?: number
 }) {
-  const shellRef = useRef<HTMLDivElement>(null)
-
-  useEffect(() => {
-    const previous = document.activeElement instanceof HTMLElement ? document.activeElement : null
-    return () => {
-      const active = document.activeElement
-      const insideShell = Boolean(shellRef.current && active && shellRef.current.contains(active))
-      if (
-        previous &&
-        previous.isConnected &&
-        (active === null || active === document.body || insideShell)
-      ) {
-        requestAnimationFrame(() => {
-          const current = document.activeElement
-          if (previous.isConnected && (current === null || current === document.body)) {
-            previous.focus()
-          }
-        })
-      }
-    }
-  }, [])
-
-  useEffect(() => {
-    const handler = (e: KeyboardEvent) => {
-      if (e.isComposing || e.keyCode === 229) return
-      if (e.key === 'Escape') {
-        e.preventDefault()
-        e.stopPropagation()
-        onClose()
-      }
-    }
-    window.addEventListener('keydown', handler, true)
-    return () => window.removeEventListener('keydown', handler, true)
-  }, [onClose])
-
   return (
-    <div
-      className="fixed inset-0 z-40 flex items-start justify-center bg-black/25 pt-[9vh]"
-      onMouseDown={onClose}
-    >
-      <div
-        ref={shellRef}
-        className="overflow-hidden rounded-dialog border border-line-soft bg-popup shadow-dialog"
-        style={{ width }}
-        onMouseDown={(e) => e.stopPropagation()}
-      >
-        {children}
-      </div>
-    </div>
+    <QuickOverlay label={label} dismissOnBackdrop onClose={onClose}>
+      {children}
+    </QuickOverlay>
   )
 }
 
@@ -272,8 +229,8 @@ function QuickOpen() {
   }
 
   return (
-    <Shell onClose={close}>
-      <div className="flex items-center gap-2 border-b border-line px-3">
+    <Shell label={t('quickopen.placeholder')} onClose={close}>
+      <div className="flex shrink-0 items-center gap-2 px-4">
         <Icon name="search" size={15} className="text-muted" />
         <input
           autoFocus
@@ -446,8 +403,8 @@ function CommandPalette() {
   }
 
   return (
-    <Shell onClose={close} width={640}>
-      <div className="flex items-center gap-2 border-b border-line px-3">
+    <Shell label={t('commands.placeholder')} onClose={close}>
+      <div className="flex shrink-0 items-center gap-2 px-4">
         <Icon name="command" size={15} className="text-muted" />
         <input
           autoFocus
@@ -553,8 +510,8 @@ function ProjectsPanel() {
   }, [items, index])
 
   return (
-    <Shell onClose={close} width={560}>
-      <div className="flex items-center gap-2 border-b border-line px-3 py-2">
+    <Shell label={t('projects.title')} onClose={close}>
+      <div className="flex shrink-0 items-center gap-2 px-4 py-2">
         <Icon name="files" size={15} className="text-muted" />
         <span className="flex-1 text-sm font-medium">{t('projects.title')}</span>
         <button

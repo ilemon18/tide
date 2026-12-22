@@ -9,6 +9,7 @@ import {
 } from 'react'
 import { Icon, type IconName } from './Icon'
 import { createPortal } from 'react-dom'
+import { useDismissLayer } from './overlay/useDismissLayer'
 
 export type MenuItem =
   | {
@@ -30,6 +31,8 @@ export type MenuItem =
       onContextMenu?: (position: { x: number; y: number }) => void
     }
   | { type: 'separator' }
+
+const MENU_ROW_HEIGHT = 28
 
 const menuToneClasses = {
   accent: 'text-accent',
@@ -68,13 +71,9 @@ export function ContextMenu({
   menuGroup,
 }: Props) {
   const ref = useRef<HTMLDivElement>(null)
-  const portalTarget = useRef<Element | null>(null)
+  const previousFocus = useRef<HTMLElement | null>(document.activeElement instanceof HTMLElement ? document.activeElement : null)
   const generatedGroup = useId()
   const group = menuGroup ?? generatedGroup
-  if (!portalTarget.current) {
-    portalTarget.current =
-      document.activeElement?.closest('[role="dialog"][aria-modal="true"]') ?? document.body
-  }
   const [pos, setPos] = useState({ x, y })
   const [scrollTop, setScrollTop] = useState(0)
   const [activeIndex, setActiveIndex] = useState(-1)
@@ -98,9 +97,9 @@ export function ContextMenu({
       visibleItems.length > 100 &&
       visibleItems.every((item) => item.type !== 'separator' && !item.description),
   )
-  const first = virtual ? Math.max(0, Math.floor(scrollTop / 24) - 4) : 0
+  const first = virtual ? Math.max(0, Math.floor(scrollTop / MENU_ROW_HEIGHT) - 4) : 0
   const last = virtual
-    ? Math.min(visibleItems.length, Math.ceil((scrollTop + listMaxHeight) / 24) + 4)
+    ? Math.min(visibleItems.length, Math.ceil((scrollTop + listMaxHeight) / MENU_ROW_HEIGHT) + 4)
     : visibleItems.length
 
   useLayoutEffect(() => {
@@ -119,6 +118,14 @@ export function ContextMenu({
     const rect = row.getBoundingClientRect()
     setSubmenu({ index, x: rect.right - 2, y: rect.top })
   }
+
+  useDismissLayer({ kind: 'menu', layerRef: ref, onEscape: onClose })
+
+  useEffect(() => () => {
+    const active = document.activeElement
+    const focusWasInside = active === null || active === document.body || Boolean(ref.current?.contains(active))
+    if (focusWasInside && previousFocus.current?.isConnected) previousFocus.current.focus({ preventScroll: true })
+  }, [])
 
   useEffect(() => {
     const enabledIndices = () => {
@@ -139,14 +146,6 @@ export function ContextMenu({
       // Parent and submenu menus share the document listener. While a submenu is open, let it
       // handle navigation and activation so one key press cannot trigger an item in both menus.
       if (submenu && e.key !== 'Escape' && e.key !== 'ArrowLeft') return
-      if (e.key === 'Escape') {
-        // Menus are a layer above the editor and agent. Escape dismisses the menu only; letting the
-        // same key reach the focused chat would also cancel a running turn.
-        e.preventDefault()
-        e.stopPropagation()
-        onClose()
-        return
-      }
       if (e.key === 'ArrowDown' || e.key === 'ArrowUp' || e.key === 'Home' || e.key === 'End') {
         if (searchLabel && e.target instanceof HTMLInputElement && (e.key === 'Home' || e.key === 'End')) return
         const enabled = enabledIndices()
@@ -207,7 +206,7 @@ export function ContextMenu({
   return createPortal(
     <div
       ref={ref}
-      className="fixed z-[var(--z-menu)] min-w-[190px] max-w-[calc(100vw-16px)] rounded-popup border border-line-soft bg-bg py-1 shadow-popup"
+      className="overlay-popover-surface fixed z-[var(--z-menu)] min-w-[190px] max-w-[calc(100vw-16px)] py-1"
       role="menu"
       data-context-menu
       data-context-menu-group={group}
@@ -257,7 +256,7 @@ export function ContextMenu({
           if (virtual && (footer || searchLabel)) setScrollTop(event.currentTarget.scrollTop)
         }}
       >
-      <div style={virtual ? { height: visibleItems.length * 24, position: 'relative' } : undefined}><div style={virtual ? { position: 'absolute', top: first * 24, left: 0, right: 0 } : undefined}>
+      <div style={virtual ? { height: visibleItems.length * MENU_ROW_HEIGHT, position: 'relative' } : undefined}><div style={virtual ? { position: 'absolute', top: first * MENU_ROW_HEIGHT, left: 0, right: 0 } : undefined}>
       {visibleItems.slice(first, last).map((item, local) => {
         const i = first + local
         if (item.type === 'separator') {
@@ -292,7 +291,7 @@ export function ContextMenu({
             }}
             aria-pressed={item.checked}
             onContextMenu={event => { event.preventDefault(); event.stopPropagation(); item.onContextMenu?.({ x: event.clientX, y: event.clientY }) }}
-            className={`mx-1 flex ${item.description ? 'min-h-6 py-1.5' : 'h-6'} w-[calc(100%_-_8px)] items-center justify-between gap-6 rounded-[var(--r-row)] px-2 text-left text-sm transition-colors duration-fast ${
+            className={`mx-1 flex ${item.description ? 'min-h-7 py-1.5' : 'h-7'} w-[calc(100%_-_8px)] items-center justify-between gap-6 rounded-[var(--r-row)] px-2 text-left text-sm transition-colors duration-fast ${
               item.disabled
                 ? checked && item.danger ? 'cursor-not-allowed bg-danger/10 text-danger' : 'cursor-not-allowed text-muted opacity-40'
                 : `${highlighted ? 'bg-hover' : 'hover:bg-hover'} ${checked && item.danger ? 'bg-danger/10 text-danger' : textTone}`
@@ -313,7 +312,7 @@ export function ContextMenu({
       })}
       </div></div>
       </div>
-      {footer ? <div className="mx-2 shrink-0 border-t border-line-soft py-1.5">{footer}</div> : null}
+      {footer ? <div className="mx-2 shrink-0 py-1.5">{footer}</div> : null}
       {submenu ? (
         <ContextMenu
           x={submenu.x}
@@ -323,6 +322,6 @@ export function ContextMenu({
           menuGroup={group}
         />
       ) : null}
-    </div>, portalTarget.current
+    </div>, document.body
   )
 }

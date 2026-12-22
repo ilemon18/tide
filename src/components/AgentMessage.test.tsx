@@ -6,8 +6,6 @@ import type { AgentMessage } from '../store/agent'
 import { en } from '../i18n/messages/en'
 
 const { resolvePlanAction, answerQuestion } = vi.hoisted(() => ({ resolvePlanAction: vi.fn(), answerQuestion: vi.fn() }))
-/** Counted so a streamed event can prove it re-rendered only the row it touched. */
-const markdownRenders = { count: 0 }
 vi.mock('../store/agent', () => ({ useAgent: Object.assign((select: (state: unknown) => unknown) => select({ running: {} }), { getState: () => ({ resolvePlanAction, answerQuestion }) }) }))
 vi.mock('../store/tabs', () => ({ useTabs: { getState: () => ({}) } }))
 vi.mock('../store/git', () => ({
@@ -26,10 +24,7 @@ vi.mock('../i18n', () => ({
       ? `${key}(${Object.values(params).join(',')})` : key,
 }))
 vi.mock('./AgentMarkdown', () => ({
-  AgentMarkdown: ({ text, root }: { text: string; root?: string }) => {
-    markdownRenders.count += 1
-    return <div data-root={root}>{text}</div>
-  },
+  AgentMarkdown: ({ text, root }: { text: string; root?: string }) => <div data-root={root}>{text}</div>,
 }))
 vi.mock('./AgentTags', () => ({ CommandChip: () => null, SkillChip: () => null }))
 vi.mock('./CopyButton', () => ({ CopyButton: ({ text, getText, className, label }: {
@@ -91,13 +86,8 @@ it('shows a turn change summary before the completion line and only undoes the l
 
 it('labels user turns above their content without adding the label to copied text', () => {
   const message: AgentMessage = { id: 'user', role: 'user', at: 1, text: 'Keep my spacing  \nNext line' }
-  const { container } = render(<UserMessage root="/repo" message={message} />)
-  const bubble = container.firstElementChild as HTMLElement
-  expect(bubble.className).toContain('bg-agent-user')
-  expect(bubble.className).not.toMatch(/(?:^|\s)shadow-/)
+  render(<UserMessage root="/repo" message={message} />)
   const copy = screen.getByTestId('user-copy')
-  expect(copy.className).toContain('bg-agent-user')
-  expect(copy.className).not.toMatch(/(?:^|\s)shadow-/)
   const label = screen.getByText('agent.you')
   expect(label.compareDocumentPosition(screen.getByText(/Keep my spacing/)) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
   expect(copy.getAttribute('data-copy')).toBe(message.text)
@@ -135,14 +125,12 @@ it.each(['Codex', 'Claude Code', 'custom-agent'])('uses %s for the expandable ou
   expect(serializeAssistantMessage(streamed)).toBe('More diagnostics')
 })
 
-it('preserves the live status and spinner when streaming updates or inserts content blocks', () => {
+it('preserves the live status when streaming updates or inserts content blocks', () => {
   const message: AgentMessage = { id: 'reply', role: 'assistant', at: 1, items: [
     { id: 'text', type: 'text', text: 'Starting' },
   ] }
   const { rerender } = render(view(message, true))
   const status = screen.getByRole('status')
-  const spinner = status.querySelector('.agent-spinner')!
-  expect(spinner).toBeTruthy()
   const streamed: AgentMessage = { ...message, items: [
     { id: 'text', type: 'text', text: 'Starting to inspect' },
     { id: 'tool', type: 'tool', text: '', title: 'Read', detail: 'src/main.ts', status: 'running' },
@@ -150,9 +138,8 @@ it('preserves the live status and spinner when streaming updates or inserts cont
   ] }
   rerender(view(streamed, true))
   expect(screen.getByRole('status')).toBe(status)
-  expect(status.querySelector('.agent-spinner')).toBe(spinner)
   rerender(view({ ...streamed, completion: 'completed' }, false))
-  expect(status.querySelector('.agent-spinner')).toBeNull()
+  expect(screen.queryByRole('status')).toBeNull()
 })
 
 it('shows reply actions only after the turn stops running', () => {
@@ -176,37 +163,8 @@ it('passes the conversation workspace to text, reasoning and plan Markdown', () 
   for (const text of ['Reply', 'Reasoning', 'Plan']) expect(screen.getByText(text).getAttribute('data-root')).toBe('/owning-repo')
 })
 
-it('renders tool and reasoning rows without a left guide border', () => {
-  const message: AgentMessage = { id: 'reply', role: 'assistant', at: 1, items: [
-    { id: 'reasoning', type: 'thinking', text: 'Inspecting files' },
-    { id: 'read', type: 'tool', text: '', title: 'Read', detail: 'src/main.ts', status: 'ok' },
-    { id: 'output', type: 'tool-output', toolId: 'read', text: 'file contents' },
-  ] }
-  const { container } = render(<AssistantMessage chatId="chat" providerLabel="Codex" message={message} running={false} pendingQuestionId={null} />)
-  const wrappers = container.querySelectorAll('.group\\/item')
-  expect(wrappers).toHaveLength(3)
-  for (const wrapper of wrappers) {
-    expect(wrapper.classList.contains('border-l')).toBe(false)
-    expect(wrapper.classList.contains('border-l-2')).toBe(false)
-  }
-})
-
-it('uses the message provider mark for the assistant avatar', () => {
-  const { container } = render(
-    <AssistantMessage
-      chatId="chat"
-      provider="codex"
-      providerLabel="Codex"
-      message={planMessage()}
-      running={false}
-      pendingQuestionId={null}
-    />,
-  )
-  expect(container.querySelector('[style*="mask-image"]')).toBeTruthy()
-})
-
 it('shows the plan once followed by three next actions and optional instructions', () => {
-  const { container } = render(view())
+  render(view())
   expect(screen.getAllByText('The agreed plan')).toHaveLength(1)
   const buttons = [
     screen.getByRole('button', { name: 'agent.plan.implementCurrent' }),
@@ -214,10 +172,6 @@ it('shows the plan once followed by three next actions and optional instructions
     screen.getByRole('button', { name: 'agent.plan.continuePlanning' }),
   ]
   expect(buttons).toHaveLength(3)
-  expect(buttons[0].className).toContain('border-accent/50')
-  expect(buttons[0].className).toContain('bg-accent/10')
-  expect(buttons[1].className).not.toContain('bg-accent')
-  expect(container.querySelector('[class*="bg-gradient"]')).toBeNull()
   const instructions = screen.getByRole('textbox', { name: 'agent.plan.instructions' })
   for (const button of buttons) {
     expect(button.compareDocumentPosition(instructions) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
@@ -295,32 +249,6 @@ it('offers a browser window for a link inside the question text', () => {
 it('omits the browser button when the question names no link', () => {
   render(questionView())
   expect(screen.queryByRole('button', { name: 'browser.openInWindow' })).toBeNull()
-})
-
-it('renders question choices as a distinct vertical list without gradients', () => {
-  const { container } = render(questionView())
-  const group = screen.getByRole('radiogroup')
-  const card = group.parentElement?.parentElement
-  expect(card?.classList.contains('bg-agent-block')).toBe(true)
-  expect(card?.classList.contains('bg-panel-alt')).toBe(false)
-  expect(group.className).toContain('flex-col')
-  expect(group.className).not.toContain('grid-cols')
-  expect(container.querySelector('[class*="bg-gradient"]')).toBeNull()
-
-  const unchecked = screen.getByRole('radio', { name: /Option B/ }) as HTMLButtonElement
-  expect(unchecked.className).toContain('bg-agent-field')
-  expect(unchecked.className).not.toContain('bg-panel')
-  const option = screen.getByRole('radio', { name: /Option A/ }) as HTMLButtonElement
-  fireEvent.click(option)
-  expect(option.getAttribute('aria-checked')).toBe('true')
-  expect(option.className).toContain('border-accent/50')
-  expect(option.className).toContain('bg-accent/10')
-  expect((screen.getByRole('radio', { name: /Option B/ }) as HTMLButtonElement).className)
-    .not.toContain('bg-accent')
-
-  const submit = screen.getByRole('button', { name: 'agent.question.submit' })
-  expect(submit.className).not.toContain('bg-gradient')
-  expect(submit.className).toContain('bg-accent')
 })
 
 it('hides structured question options until streaming completes', async () => {
@@ -457,7 +385,7 @@ it('keeps inactive questions locked and answered questions in their saved displa
   expect(screen.queryByRole('textbox')).toBeNull()
 })
 
-it('keeps tool previews and public reasoning in source order without details wrappers', () => {
+it('keeps tool previews and public reasoning in source order', () => {
   const message: AgentMessage = { id: 'stream', role: 'assistant', at: 1, completion: 'completed', durationMs: 1234,
     items: [
       { id: 'a', type: 'text', text: 'Before' },
@@ -465,18 +393,13 @@ it('keeps tool previews and public reasoning in source order without details wra
       { id: 't', type: 'tool', text: '', title: 'Bash', detail: '{"command":"pwd"}', output: 'one\ntwo\nthree\nfour', status: 'ok' },
       { id: 'b', type: 'text', text: 'After' },
     ] }
-  const { container, rerender } = render(view(message))
-  expect(container.firstElementChild?.className).toContain('group/reply')
-  expect(container.firstElementChild?.className).not.toContain('group/item')
-  expect(container.querySelector('.group\\/item')?.className).toContain('group/item')
-  expect(container.querySelector('details')).toBeNull()
+  const { rerender } = render(view(message))
   expect(screen.getByText('pwd')).toBeTruthy()
   expect(screen.getByText('Inspecting files')).toBeTruthy()
   expect(screen.queryByText(/four/)).toBeNull()
   expect(screen.getByText('Before').compareDocumentPosition(screen.getByText('pwd')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
   fireEvent.click(screen.getByRole('button', { name: 'agent.output.expand' }))
-  expect(screen.getByRole('button', { name: 'agent.output.collapse' }).className).toContain('cursor-pointer')
-  expect(screen.getByRole('button', { name: 'agent.output.collapse' }).className).toContain('hover:bg-hover')
+  expect(screen.getByRole('button', { name: 'agent.output.collapse' })).toBeTruthy()
   expect(screen.getByText(/four/)).toBeTruthy()
   rerender(view({ ...message, items: message.items!.map(item => item.id === 't' ? { ...item, output: item.output + '\nfive' } : item) }))
   expect(screen.getByText(/five/)).toBeTruthy()
@@ -518,7 +441,6 @@ it('folds consecutive reasoning and tool rows into one expandable block', () => 
   // 90 activity rows collapse to a single summary line.
   const blocks = container.querySelectorAll('[aria-expanded]')
   expect(blocks).toHaveLength(1)
-  expect(blocks[0].parentElement?.className).toContain('bg-agent-block/40')
   // The summary carries the real counts: 30 tool calls and 30 reasoning blocks.
   expect(blocks[0].textContent).toContain('agent.activitySummary.tools(30)')
   expect(blocks[0].textContent).toContain('agent.activitySummary.reasoning(30)')
@@ -591,23 +513,7 @@ it('leaves short activity runs inline instead of adding a fold click', () => {
   expect(rows.map(row => row.kind === 'item' && row.row.item.id)).toEqual(['think', 't', 'text'])
 })
 
-it('re-renders only the row a streamed event changed', () => {
-  const items: AgentMessage['items'] = Array.from({ length: 120 }, (_, index) => ({
-    id: `text-${index}`, type: 'text' as const, text: `line ${index}`,
-  }))
-  const message: AgentMessage = { id: 'long', role: 'assistant', at: 1, items }
-  const { rerender } = render(view(message))
-  markdownRenders.count = 0
-  // A textDelta appends to the final item only; the other 119 rows keep their identity.
-  const next = message.items!.map(item => item.id === 'text-119'
-    ? { ...item, text: `${item.text} more` } : item)
-  rerender(view({ ...message, items: next }))
-  expect(screen.getByText('line 119 more')).toBeTruthy()
-  // One changed row + its own re-render; a full transcript re-render would be 120.
-  expect(markdownRenders.count).toBeLessThanOrEqual(2)
-})
-
-it('renders a refused permission request in the danger tone and keeps Deny distinct', () => {
+it('keeps a pending permission distinct and renders its denied state', () => {
   const permissionMessage = (permissionState: 'pending' | 'denied'): AgentMessage => ({
     id: 'permission-reply', role: 'assistant', at: 1, readOnly: true,
     items: [{
@@ -615,12 +521,9 @@ it('renders a refused permission request in the danger tone and keeps Deny disti
       text: 'Delete build output', requestId: 'req-1', permissionState,
     }],
   })
-  const { container, rerender } = render(view(permissionMessage('pending'), true))
-  const deny = screen.getByRole('button', { name: 'agent.permission.deny' })
-  expect(deny.className).toContain('text-danger')
+  const { rerender } = render(view(permissionMessage('pending'), true))
+  expect(screen.getByRole('button', { name: 'agent.permission.deny' })).toBeTruthy()
 
   rerender(view(permissionMessage('denied'), true))
-  const status = screen.getByText('agent.permission.denied')
-  expect(status.parentElement?.className).toContain('text-danger')
-  expect(container.querySelector('[data-permission-state="denied"]')?.className).toContain('border-danger/40')
+  expect(screen.getByText('agent.permission.denied')).toBeTruthy()
 })

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { api, errorCode, type GitRepositoryRef, type GitRepositoryRefs } from '../lib/ipc'
 import { useT } from '../i18n'
 import { branchMutation, useGit } from '../store/git'
@@ -13,16 +13,9 @@ import { Checkbox } from './Checkbox'
 import { Picker } from './Picker'
 import { Icon } from './Icon'
 import { SettingsChoices, settingsInput } from './SettingsControls'
-import {
-  dialogDangerButton,
-  dialogFooter,
-  dialogHeader,
-  dialogIconButton,
-  dialogPrimaryButton,
-  dialogSecondaryButton,
-  dialogSurface,
-  dialogTitle,
-} from './DialogControls'
+import { Button } from './Button'
+import { DialogBody, DialogFooter, DialogHeader } from './DialogParts'
+import { ModalOverlay } from './overlay/Overlay'
 
 type Draft = { selected: boolean; remote: string; track: boolean }
 const id = (ref: GitRepositoryRef) => `${ref.kind}:${ref.name}`
@@ -46,6 +39,7 @@ export function GitRepositoryDialog({ root, mode, onClose, onChanged }: { root: 
   const [activeBranch, setActiveBranch] = useState('')
   const request = useRef(''), list = useRef<HTMLDivElement>(null), remoteRef = useRef(''), touched = useRef(new Set<string>())
   const title = t(mode === 'push' ? 'git.push' : 'git.graph.branchLabel'), locked = running || busy
+  const titleId = useId()
   const load = useCallback(async () => {
     if (request.current) void api.gitCancelRead(request.current).catch(() => {})
     const token = `repo-refs:${crypto.randomUUID()}`; request.current = token; setLoading(true)
@@ -66,7 +60,6 @@ export function GitRepositoryDialog({ root, mode, onClose, onChanged }: { root: 
   useEffect(() => { void load(); return () => { if (request.current) { void api.gitCancelRead(request.current).catch(() => {}); request.current = '' } } }, [load])
   useEffect(() => { const node = list.current; if (!node) return; const observer = new ResizeObserver(() => setViewport(current => ({ ...current, height: node.clientHeight }))); observer.observe(node); return () => observer.disconnect() }, [mode, tab, loading])
   useEffect(() => { if (list.current) list.current.scrollTop = 0; setViewport(current => ({ ...current, top: 0 })) }, [search, tab])
-  useEffect(() => { const key = (event: KeyboardEvent) => { if (event.key === 'Escape' && !locked && !useUi.getState().confirmReq && !document.querySelector('[data-context-menu]')) { event.preventDefault(); event.stopImmediatePropagation(); onClose() } }; window.addEventListener('keydown', key, true); return () => window.removeEventListener('keydown', key, true) }, [locked, onClose])
   const refs = useMemo(() => (snapshot?.refs ?? []).filter(ref => (mode !== 'push' || ref.kind === 'local') && ref.name.toLowerCase().includes(search.toLowerCase())), [snapshot, mode, search])
   useEffect(() => {
     setActiveBranch(current => {
@@ -182,11 +175,12 @@ export function GitRepositoryDialog({ root, mode, onClose, onChanged }: { root: 
   }
   const start = Math.max(0, Math.floor(viewport.top / 28) - 6), end = Math.min(refs.length, Math.ceil((viewport.top + viewport.height) / 28) + 6)
   const url = snapshot?.remotes.find(item => item.name === remote)?.url.replace(/(https?:\/\/)[^/]*@/, '$1') ?? ''
-  return <div className="fixed inset-0 z-[var(--z-popover)] flex items-center justify-center bg-black/35 p-5" data-shortcut-dialog>
-    <div role="dialog" aria-modal="true" aria-label={title} className={`${dialogSurface} flex h-[580px] max-h-[88vh] w-[760px] max-w-full flex-col`}>
-      <div className={dialogHeader}><h2 className={dialogTitle}>{title}</h2><button className={dialogIconButton} disabled={locked} onClick={onClose} aria-label={t('common.close')}><Icon name="close" size={14} /></button></div>
-      {mode === 'branches' ? <div className="flex justify-center border-b border-line px-4 py-2"><SettingsChoices value={tab} options={[{ value: 'create', label: t('git.repo.newBranch') }, { value: 'delete', label: t('git.repo.deleteBranches') }]} onChange={value => { setTab(value); setForce(false) }} label={t('git.graph.branchLabel')} disabled={locked} /></div> : null}
-      {loading ? <div role="status" className="flex flex-1 items-center justify-center gap-2 p-4 text-xs text-muted"><Icon name="spinner" size={14} className="animate-spin" />{t('diff.loading')}</div> : mode === 'branches' && tab === 'create' ? <div className="flex-1 space-y-4 overflow-auto p-4 text-sm">
+  return (
+    <ModalOverlay size="wide" height="tall" labelledBy={titleId} canDismiss={!locked} dismissOnBackdrop={!locked} onClose={onClose}>
+      <DialogHeader title={title} titleId={titleId} onClose={onClose} closeLabel={t('common.close')} closeDisabled={locked} />
+      {mode === 'branches' ? <div className="flex shrink-0 justify-center px-5 py-2"><SettingsChoices value={tab} options={[{ value: 'create', label: t('git.repo.newBranch') }, { value: 'delete', label: t('git.repo.deleteBranches') }]} onChange={value => { setTab(value); setForce(false) }} label={t('git.graph.branchLabel')} disabled={locked} /></div> : null}
+      <DialogBody padded={false} className="flex min-h-0 flex-col">
+      {loading ? <div role="status" className="flex flex-1 items-center justify-center gap-2 p-5 text-xs text-muted"><Icon name="spinner" size={14} className="animate-spin" />{t('diff.loading')}</div> : mode === 'branches' && tab === 'create' ? <div className="flex-1 space-y-4 overflow-auto p-5 text-sm">
         <label className="block text-xs text-muted">{t('git.repo.currentBranch')}<p className="mt-1 rounded border border-line bg-bg px-2 py-2 text-fg">{snapshot?.current || snapshot?.head.slice(0, 8)}</p></label>
         <label className="block text-xs text-muted">{t('git.graph.branchName')}<input autoFocus value={name} disabled={locked} onChange={event => setName(event.target.value)} autoComplete="off" autoCorrect="off" autoCapitalize="none" spellCheck={false} className={`${settingsInput} mt-1`} /></label>
         <label className="flex items-center gap-2"><Checkbox label={t('git.checkoutNewBranch')} checked={checkout} disabled={locked} onChange={setCheckout} />{t('git.checkoutNewBranch')}</label>
@@ -194,7 +188,7 @@ export function GitRepositoryDialog({ root, mode, onClose, onChanged }: { root: 
         {mode === 'push' ? <div className="flex shrink-0 items-center gap-2"><Picker label={t('git.repo.pushTo')} value={remote} onPick={changeRemote} disabled={locked} options={(snapshot?.remotes ?? []).map(item => ({ id: item.name, label: item.name }))} /><span className="min-w-0 flex-1 truncate text-xs text-muted" title={url}>{url}</span></div> : null}
         {mode === 'push' && !snapshot?.remotes.length ? <p className="text-xs text-muted">{t('error.git.noRemote')}</p> : null}
         <input className={settingsInput} value={search} aria-label={t('branch.searchPlaceholder')} placeholder={t('branch.searchPlaceholder')} disabled={locked} onChange={event => setSearch(event.target.value)} onKeyDown={onSearchKeyDown} autoFocus={mode === 'branches' && tab === 'delete'} autoComplete="off" autoCorrect="off" autoCapitalize="none" spellCheck={false} />
-        <div className="relative flex min-h-0 flex-1 flex-col overflow-hidden rounded border border-line" aria-busy={mode === 'push' && running}>
+        <div className="relative flex min-h-0 flex-1 flex-col overflow-hidden rounded-[var(--r-control)] bg-panel" aria-busy={mode === 'push' && running}>
           <div className={`grid h-8 shrink-0 items-center gap-2 border-b border-line bg-panel-alt px-2 text-xs font-semibold text-muted ${mode === 'push' ? 'grid-cols-[22px_minmax(0,1fr)_minmax(0,1fr)_48px]' : 'grid-cols-[22px_minmax(0,1fr)_80px]'}`}><Checkbox label={t('git.repo.selectAll')} checked={all} disabled={locked || !refs.length} onChange={checked => mode === 'push' ? setDrafts(current => { const next = { ...current }; for (const ref of refs) next[ref.name] = { ...next[ref.name], selected: checked }; return next }) : setSelected(current => { const next = new Set(current); for (const ref of refs.filter(eligible)) { if (checked) next.add(id(ref)); else next.delete(id(ref)) }; return next })} /><span>{t(mode === 'push' ? 'git.repo.localBranch' : 'git.graph.branchName')}</span><span>{t(mode === 'push' ? 'git.repo.remoteBranch' : 'git.repo.type')}</span>{mode === 'push' ? <span>{t('git.repo.track')}</span> : null}</div>
           <div ref={list} className="min-h-0 flex-1 overflow-auto" onScroll={event => { const top = event.currentTarget.scrollTop; setViewport(current => ({ ...current, top })) }}><div className="relative" style={{ height: refs.length * 28 }}><div className="absolute inset-x-0" style={{ top: start * 28 }}>{refs.slice(start, end).map(ref => <div
             key={id(ref)}
@@ -244,13 +238,24 @@ export function GitRepositoryDialog({ root, mode, onClose, onChanged }: { root: 
             <Checkbox label={ref.name} checked={mode === 'push' ? drafts[ref.name]?.selected ?? false : selected.has(id(ref))} disabled={locked || mode === 'branches' && !eligible(ref)} onChange={checked => mode === 'push' ? update(ref, { selected: checked }) : setSelected(current => { const next = new Set(current); if (checked) next.add(id(ref)); else next.delete(id(ref)); return next })} />
             <span className="flex min-w-0 items-center gap-1"><span className="min-w-0 truncate" title={ref.name}>{ref.name}</span>{mode === 'branches' ? <GitTrackingBadges ahead={ref.ahead} behind={ref.behind} /> : null}</span>{mode === 'push' ? <><input className={settingsInput.replace('h-8', 'h-6').replace('text-sm', 'text-xs')} value={drafts[ref.name]?.remote ?? ref.name} aria-label={t('git.repo.destination', { branch: ref.name })} disabled={locked} onChange={event => update(ref, { remote: event.target.value })} /><Checkbox label={t('git.repo.trackBranch', { branch: ref.name })} checked={drafts[ref.name]?.track ?? false} disabled={locked} onChange={checked => update(ref, { track: checked })} /></> : <span className="text-muted">{t(ref.kind === 'local' ? 'branch.local' : 'branch.remote')}</span>}
           </div>)}</div></div></div>
-          {mode === 'push' && running ? <div role="status" className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-2 bg-panel/80 text-xs font-medium text-accent backdrop-blur-[1px]"><Icon name="spinner" size={18} className="animate-spin" />{t('git.pushing')}</div> : null}
+          {mode === 'push' && running ? <div role="status" className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-2 bg-panel/90 text-xs font-medium text-accent"><Icon name="spinner" size={18} className="animate-spin" />{t('git.pushing')}</div> : null}
         </div>
         {mode === 'push' ? <label className="flex items-center gap-2 text-xs"><Checkbox checked={tags} disabled={locked} label={t('git.repo.pushTags')} onChange={setTags} />{t('git.repo.pushTags')}</label> : null}
         <label className="flex items-center gap-2 text-xs"><Checkbox checked={force} disabled={locked} label={t(mode === 'push' ? 'git.forcePush' : 'git.repo.forceDelete')} onChange={setForce} />{t(mode === 'push' ? 'git.forcePush' : 'git.repo.forceDelete')}</label>
       </div>}
-      <div className={dialogFooter}><button className={dialogSecondaryButton} disabled={locked} onClick={onClose}>{t('common.cancel')}</button><button className={(mode === 'push' && force) || (tab === 'delete' && mode === 'branches') ? dialogDangerButton : dialogPrimaryButton} disabled={locked || loading || !snapshot || (mode === 'push' ? !remote || !selection.length && !tags || selection.some(ref => !drafts[ref.name]?.remote.trim()) : tab === 'create' ? !name.trim() || !snapshot.head : !selection.length)} aria-busy={running} onClick={() => void submit()}>{running ? <Icon name="spinner" size={13} className="animate-spin" /> : null}{t(mode === 'push' && running ? 'git.pushing' : mode === 'push' ? 'git.push' : tab === 'create' ? 'git.repo.newBranch' : 'git.repo.deleteBranches')}</button></div>
-    </div>
-    {menu ? <ContextMenu {...menu} items={[{ label: t('git.copyBranchName'), onClick: () => void copyText(menu.branch.name, t('git.copyBranchName')) }]} onClose={() => setMenu(null)} /> : null}
-  </div>
+      </DialogBody>
+      <DialogFooter>
+        <Button variant="secondary" disabled={locked} onClick={onClose}>{t('common.cancel')}</Button>
+        <Button
+          variant={(mode === 'push' && force) || (tab === 'delete' && mode === 'branches') ? 'danger' : 'primary'}
+          loading={running}
+          disabled={locked || loading || !snapshot || (mode === 'push' ? !remote || !selection.length && !tags || selection.some(ref => !drafts[ref.name]?.remote.trim()) : tab === 'create' ? !name.trim() || !snapshot.head : !selection.length)}
+          onClick={() => void submit()}
+        >
+          {t(mode === 'push' && running ? 'git.pushing' : mode === 'push' ? 'git.push' : tab === 'create' ? 'git.repo.newBranch' : 'git.repo.deleteBranches')}
+        </Button>
+      </DialogFooter>
+      {menu ? <ContextMenu {...menu} items={[{ label: t('git.copyBranchName'), onClick: () => void copyText(menu.branch.name, t('git.copyBranchName')) }]} onClose={() => setMenu(null)} /> : null}
+    </ModalOverlay>
+  )
 }

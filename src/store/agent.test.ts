@@ -106,6 +106,22 @@ describe('context attachment flow', () => {
     expect(api.agentMenuBarUnqueue).toHaveBeenCalledWith('chat-test', last.id)
   })
 
+  it('keeps queued session controls out of the menu bar and can return /new to the composer', () => {
+    const control = { id: 'reset', action: 'reset-chat' as const, text: '/new', mentions: [] }
+    const prompt = { id: 'prompt', text: 'Later', mentions: [] }
+    useAgent.setState({ queues: { 'chat-test': [control, prompt] } })
+
+    useAgent.getState().removeQueued('chat-test', control.id)
+    expect(api.agentMenuBarUnqueue).not.toHaveBeenCalled()
+    expect(useAgent.getState().queues['chat-test']).toEqual([prompt])
+
+    useAgent.setState({ queues: { 'chat-test': [control] } })
+    expect(useAgent.getState().editQueued('chat-test', control.id)).toBe(true)
+    expect(useAgent.getState().chatDrafts['chat-test']).toEqual({ text: '/new', mentions: [] })
+    expect(useAgent.getState().queues['chat-test']).toBeUndefined()
+    expect(api.agentMenuBarUnqueue).not.toHaveBeenCalled()
+  })
+
   it('inserts multiple pasted snapshots at their caret positions and sends them without typed text', async () => {
     useAgent.setState({ chatDrafts: { 'chat-test': { text: 'before after', mentions: [] } } })
     const first = useAgent.getState().insertPastedText('chat-test', 'first\nsnapshot', 7)
@@ -1411,7 +1427,6 @@ describe('chat protocol state', () => {
     useAgent.setState({
       chats: { 'chat-test': { ...current, title: 'Keep provider', model: 'custom', effort: 'high', permissionMode: 'full-access', sessionUsage: { inputTokens: 1, cachedInputTokens: 0, cacheWriteInputTokens: 0, outputTokens: 2, reasoningOutputTokens: 0, totalTokens: 3, costUsd: null }, messages: [{ id: 'old', role: 'user', at: 1, text: 'old' }] } },
       chatDrafts: { 'chat-test': { text: 'draft', mentions: [{ rel: 'src', isDir: true }], skills: [{ name: 'audit', path: 'audit', source: 'project' }] } },
-      queues: { 'chat-test': [{ id: 'queued', text: 'later', mentions: [] }] },
     })
     vi.mocked(api.agentChatReset).mockResolvedValueOnce({
       ...page(),
@@ -1454,24 +1469,148 @@ describe('chat protocol state', () => {
     expect(setTabName).toHaveBeenLastCalledWith('chat:chat-test', 'Investigate a new issue')
     expect(api.agentSend).toHaveBeenCalledTimes(2)
   })
-  it('keeps the transcript, draft and queue when cancelling /new fails', async () => {
+  it('queues /new behind a running turn and drains it before the following prompt', async () => {
     const current = useAgent.getState().chats['chat-test']
     const running = { ...current, status: 'running' as const, activeRunId: 'run-1', eventSequence: 1,
       messages: [{ id: 'old', role: 'assistant' as const, at: 1, items: [{ id: 'text', type: 'text' as const, text: 'still working' }] }] }
     useAgent.setState({
       chats: { 'chat-test': running },
       chatDrafts: { 'chat-test': { text: '/new', mentions: [] } },
-      queues: { 'chat-test': [{ id: 'queued', text: 'later', mentions: [] }] },
     })
-    vi.mocked(api.agentCancel).mockRejectedValueOnce(new Error('cancel failed'))
 
     await useAgent.getState().sendMessage('chat-test', { text: '/new', mentions: [] })
+    expect(api.agentCancel).not.toHaveBeenCalled()
+    expect(api.agentChatReset).not.toHaveBeenCalled()
+    expect(api.agentMenuBarQueue).not.toHaveBeenCalled()
+    expect(useAgent.getState().chats['chat-test'].messages[0].id).toBe('old')
+    expect(useAgent.getState().chatDrafts['chat-test']).toBeUndefined()
+    expect(useAgent.getState().queues['chat-test']).toEqual([
+      expect.objectContaining({ action: 'reset-chat', text: '/new' }),
+    ])
+
+    await useAgent.getState().sendMessage('chat-test', { text: 'Follow up', mentions: [] })
+    expect(useAgent.getState().queues['chat-test']).toHaveLength(2)
+    expect(api.agentMenuBarQueue).toHaveBeenCalledTimes(1)
+
+    finishTurn()
+    await vi.advanceTimersByTimeAsync(0)
+
+    expect(api.agentCancel).not.toHaveBeenCalled()
+    expect(api.agentChatReset).toHaveBeenCalledTimes(1)
+    expect(api.agentSend).toHaveBeenCalledTimes(1)
+    expect(api.agentSend).toHaveBeenCalledWith(expect.objectContaining({
+      prompt: expect.stringContaining('Follow up'),
+      sessionAction: 'new',
+    }))
+    expect(vi.mocked(api.agentChatReset).mock.invocationCallOrder[0])
+      .toBeLessThan(vi.mocked(api.agentSend).mock.invocationCallOrder[0])
+    expect(useAgent.getState().chats['chat-test']).toMatchObject({ title: 'Follow up', sessionId: null })
+    expect(useAgent.getState().queues['chat-test']).toBeUndefined()
+  })
+
+  it('keeps FIFO order when queued work precedes /new', async () => {
+    const current = useAgent.getState().chats['chat-test']
+    useAgent.setState({
+      chats: { 'chat-test': { ...current, status: 'running', activeRunId: 'run-1', eventSequence: 1 } },
+      queues: { 'chat-test': [{ id: 'older', text: 'Older work', mentions: [] }] },
+    })
+
+    await useAgent.getState().sendMessage('chat-test', { text: '/new', mentions: [] })
+    expect(useAgent.getState().queues['chat-test'].map((item) => item.text)).toEqual(['Older work', '/new'])
+
+    finishTurn()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(api.agentSend).toHaveBeenCalledTimes(1)
+    expect(api.agentSend).toHaveBeenCalledWith(expect.objectContaining({ prompt: expect.stringContaining('Older work') }))
+    expect(api.agentChatReset).not.toHaveBeenCalled()
+
+    finishTurn()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(api.agentChatReset).toHaveBeenCalledTimes(1)
+    expect(api.agentSend).toHaveBeenCalledTimes(1)
+  })
+
+  it('restores a failed queued /new before later messages and does not launch them', async () => {
+    const current = useAgent.getState().chats['chat-test']
+    useAgent.setState({
+      chats: { 'chat-test': { ...current, status: 'running', activeRunId: 'run-1', eventSequence: 1 } },
+    })
+    await useAgent.getState().sendMessage('chat-test', { text: '/new', mentions: [] })
+    await useAgent.getState().sendMessage('chat-test', { text: 'After reset', mentions: [] })
+    vi.mocked(api.agentChatReset).mockRejectedValueOnce(new Error('reset failed'))
+
+    finishTurn()
+    await vi.advanceTimersByTimeAsync(0)
+
+    expect(useAgent.getState().queues['chat-test'].map((item) => item.text)).toEqual(['/new', 'After reset'])
+    expect(useAgent.getState().queues['chat-test'][0].action).toBe('reset-chat')
+    expect(api.agentSend).not.toHaveBeenCalled()
+    expect(useAgent.getState().chats['chat-test'].error).toBe('reset failed')
+  })
+
+  it.each([{ cancelled: false }, { cancelled: true }])('retains a queued /new when the active turn does not succeed: %j', async ({ cancelled }) => {
+    const current = useAgent.getState().chats['chat-test']
+    useAgent.setState({
+      chats: { 'chat-test': { ...current, status: 'running', activeRunId: 'run-1', eventSequence: 1 } },
+    })
+    await useAgent.getState().sendMessage('chat-test', { text: '/new', mentions: [] })
+
+    finishTurn(false, cancelled)
+    await vi.advanceTimersByTimeAsync(0)
 
     expect(api.agentChatReset).not.toHaveBeenCalled()
-    expect(useAgent.getState().chats['chat-test'].messages[0].id).toBe('old')
-    expect(useAgent.getState().chatDrafts['chat-test']).toMatchObject({ text: '/new' })
-    expect(useAgent.getState().queues['chat-test']).toEqual([{ id: 'queued', text: 'later', mentions: [] }])
-    expect(useAgent.getState().chats['chat-test'].error).toBe('cancel failed')
+    expect(useAgent.getState().queues['chat-test']).toEqual([
+      expect.objectContaining({ action: 'reset-chat', text: '/new' }),
+    ])
+  })
+
+  it('runs a queued /new after a successful turn even when a question is pending', async () => {
+    const current = useAgent.getState().chats['chat-test']
+    useAgent.setState({
+      chats: { 'chat-test': { ...current, status: 'running', activeRunId: 'run-1', eventSequence: 1,
+        messages: [{ id: 'source', role: 'assistant', at: 1, items: [{ id: 'question', type: 'question', text: '', header: 'Pick', question: 'Which?', complete: true,
+          options: [{ label: 'A', description: 'Use A' }, { label: 'B', description: 'Use B' }] }] }] } },
+    })
+    await useAgent.getState().sendMessage('chat-test', { text: '/new', mentions: [] })
+
+    finishTurn()
+    await vi.advanceTimersByTimeAsync(0)
+
+    expect(api.agentChatReset).toHaveBeenCalledTimes(1)
+    expect(useAgent.getState().chats['chat-test'].messages).toEqual([])
+    expect(useAgent.getState().queues['chat-test']).toBeUndefined()
+  })
+
+  it('queues header new-chat requests and keeps session controls out of interjection', async () => {
+    const current = useAgent.getState().chats['chat-test']
+    useAgent.setState({ chats: { 'chat-test': { ...current, status: 'running', activeRunId: 'run-1', eventSequence: 1 } } })
+
+    useAgent.getState().newChatFrom('chat-test')
+    const queued = useAgent.getState().queues['chat-test'][0]
+    expect(queued).toMatchObject({ action: 'reset-chat', text: '/new' })
+    expect(api.agentCancel).not.toHaveBeenCalled()
+    expect(api.agentChatReset).not.toHaveBeenCalled()
+    expect(await useAgent.getState().interjectQueued('chat-test', queued.id)).toBe(false)
+    expect(api.agentCancel).not.toHaveBeenCalled()
+    expect(api.agentSend).not.toHaveBeenCalled()
+  })
+
+  it('queues a fresh-session restart behind active work without clearing the transcript', async () => {
+    const current = useAgent.getState().chats['chat-test']
+    useAgent.setState({ chats: { 'chat-test': { ...current, status: 'running', activeRunId: 'run-1', eventSequence: 1 } } })
+
+    useAgent.getState().restartSession('chat-test')
+    expect(useAgent.getState().queues['chat-test']).toEqual([
+      expect.objectContaining({ action: 'restart-session', text: 'agent.local.restart' }),
+    ])
+    expect(useAgent.getState().chats['chat-test'].sessionId).toBe('session-1')
+
+    finishTurn()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(useAgent.getState().chats['chat-test']).toMatchObject({ sessionId: null, status: 'idle' })
+    expect(useAgent.getState().chats['chat-test'].messages.length).toBeGreaterThan(0)
+    expect(api.agentChatReset).not.toHaveBeenCalled()
+    expect(api.agentSend).not.toHaveBeenCalled()
   })
   it('does not start a new turn while the in-place reset is pending', async () => {
     let finishReset!: (value: ReturnType<typeof page>) => void

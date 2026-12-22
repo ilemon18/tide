@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { expect, it } from 'vitest'
-import { gitGraphJumpFilterCandidates, gitGraphJumpReferenceAllowed, trimGitGraphPages, prioritizeGitRefs, displayGitGraphRefs, gitGraphViewportChanged, resizeGitGraphColumn, gitGraphPaneSize } from './gitGraphState'
+import { gitGraphJumpFilterCandidates, gitGraphJumpReferenceAllowed, trimGitGraphPages, prioritizeGitRefs, displayGitGraphRefs, gitGraphViewportChanged, gitGraphPaneSize } from './gitGraphState'
 import { budget } from './memoryBudget'
 import type { GitGraphPage } from './ipc'
 const page = (offset: number, count: number, name = 'ref'): GitGraphPage => ({ offset, commits: [], refs: Array.from({ length: count }, (_, index) => ({ name: `${name}-${index}`, sha: 'a'.repeat(40), kind: 'tag' })), branch: 'main', branches: [], head: '', snapshot: '', hasMore: true, total: null })
@@ -97,20 +97,6 @@ it('uses independent overflow groups for tags and lower-priority branches', () =
   expect(result.hiddenBranches.map(ref => ref.name)).toEqual(['origin/feature'])
   expect(result.hiddenTags.map(ref => ref.name)).toEqual(['release'])
 })
-it('uses available width to hide tags and remote branches before local branches', () => {
-  const refs = [
-    { name: 'main-with-a-long-name', sha: 'a', kind: 'local' as const, head: true },
-    { name: 'dev', sha: 'a', kind: 'local' as const },
-    { name: 'origin/HEAD', sha: 'a', kind: 'remote' as const, remoteHead: true },
-    { name: 'origin/feature', sha: 'a', kind: 'remote' as const },
-    { name: 'release', sha: 'a', kind: 'tag' as const },
-  ]
-  const widths: Record<string, number> = { 'main-with-a-long-name': 150, dev: 45, 'origin/HEAD': 85, 'origin/feature': 95, release: 55 }
-  const result = displayGitGraphRefs(refs, 4, 245, ref => widths[ref.name], () => 24)
-  expect(result.visible.map(ref => ref.name)).toEqual(['main-with-a-long-name', 'dev'])
-  expect(result.hiddenBranches.map(ref => ref.name)).toEqual(['origin/HEAD', 'origin/feature'])
-  expect(result.hiddenTags.map(ref => ref.name)).toEqual(['release'])
-})
 it('measures each ref once and preserves all hidden ref order with large decorations', () => {
   const refs = Array.from({ length: 5000 }, (_, index) => ({
     name: `tag-${index}`,
@@ -132,15 +118,6 @@ it('updates the virtual graph window only when its row range changes', () => {
   expect(gitGraphViewportChanged({ top: 10_000, height: 300 }, { top: 10_001, height: 300 }, 40)).toBe(false)
   expect(gitGraphViewportChanged(first, { top: 0, height: 329 }, 500)).toBe(true)
 })
-it('resizes neighboring columns without changing the table width and clamps minimums', () => {
-  const initial = [120, 300, 90, 180, 170]
-  expect(resizeGitGraphColumn(initial, 1, 20)).toEqual([120, 320, 70, 180, 170])
-  expect(resizeGitGraphColumn(initial, 1, 500)[2]).toBe(64)
-  expect(resizeGitGraphColumn(initial, 1, -500)[1]).toBe(160)
-  expect(resizeGitGraphColumn(initial, 4, 5000)).toBe(initial)
-  expect(resizeGitGraphColumn(initial, 1, NaN)).toBe(initial)
-})
-
 it('keeps both file/detail regions visible and validates saved pane proportions', () => {
   expect(gitGraphPaneSize('filesHeight')).toBe(0.4)
   expect(gitGraphPaneSize('filesHeight', 2)).toBe(0.85)

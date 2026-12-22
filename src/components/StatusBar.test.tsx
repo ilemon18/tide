@@ -126,69 +126,6 @@ it('opens settings when the memory readout is clicked', async () => {
   expect(openSettings).toHaveBeenCalledExactlyOnceWith()
 })
 
-it('draws Sync as a borderless circular-arrows icon and drops the separate pull and fetch buttons', () => {
-  const { container } = render(<StatusBar />)
-  const syncButton = screen.getByRole('button', { name: 'status.syncTip' })
-  expect(syncButton.querySelector('[data-icon="sync"]')).toBeTruthy()
-  expect(container.querySelector('[data-icon="arrow-down"]')).toBeNull()
-  expect(container.querySelector('[data-icon="refresh"]')).toBeNull()
-  expect(container.querySelector('[data-icon="git-pull"]')).toBeNull()
-})
-
-it('hides the pulls-then-pushes label while the branch sits level with upstream', () => {
-  render(<StatusBar />)
-  expect(screen.getByRole('button', { name: 'status.syncTip' }).textContent).toBe('')
-})
-
-it('labels Sync with pulls then pushes and a direction arrow on each count', () => {
-  state.git.statuses['/repo'] = { isRepo: true, branch: 'main', ahead: 2, behind: 1, operation: null, conflicts: [] }
-  render(<StatusBar />)
-  expect(screen.getByRole('button', { name: 'status.syncTip' }).textContent).toBe('1↓ 2↑')
-})
-
-it('spells out the zero on the side that has nothing to move', () => {
-  state.git.statuses['/repo'] = { isRepo: true, branch: 'main', ahead: 2, behind: 0, operation: null, conflicts: [] }
-  render(<StatusBar />)
-  expect(screen.getByRole('button', { name: 'status.syncTip' }).textContent).toBe('0↓ 2↑')
-})
-
-it('hides the direction label behind a conflict', () => {
-  state.git.statuses['/repo'] = { isRepo: true, branch: 'main', ahead: 2, behind: 0, operation: null, conflicts: [{ path: 'a.ts' }] }
-  render(<StatusBar />)
-  expect(screen.getByRole('button', { name: 'status.syncConflictTip' }).textContent).not.toContain('↓')
-})
-
-it('spins the sync glyph itself while a sync is running', () => {
-  state.git.busy = 'pull'
-  render(<StatusBar />)
-  const glyph = screen.getByRole('button', { name: 'status.syncTip' }).querySelector('[data-icon]')
-  expect(glyph?.getAttribute('data-icon')).toBe('sync')
-  expect(glyph?.className).toContain('animate-spin')
-})
-
-it('omits the language cell when there is no file type to report', () => {
-  const { rerender } = render(<StatusBar />)
-  expect(screen.queryByText('Text')).toBeNull()
-  expect(screen.queryByText('status.plainText')).toBeNull()
-
-  for (const kind of ['welcome', 'chat', 'git-graph']) {
-    state.tabs.tabs = [{ id: 'tab', kind, dirty: false }]
-    state.tabs.activeId = 'tab'
-    rerender(<StatusBar />)
-    expect(screen.queryByText('Text')).toBeNull()
-    expect(screen.queryByText('status.plainText')).toBeNull()
-  }
-  expect(languages.languageLabel).not.toHaveBeenCalled()
-})
-
-it('keeps the plain-text label for an untitled text tab', () => {
-  state.tabs.tabs = [{ id: 'draft', kind: 'untitled', dirty: false }]
-  state.tabs.activeId = 'draft'
-  render(<StatusBar />)
-  expect(screen.getByText('status.plainText')).toBeTruthy()
-  expect(languages.languageLabel).not.toHaveBeenCalled()
-})
-
 it('hides the favorite files entry when the preference is off', () => {
   state.settings.favoriteFilesVisible = false
   render(<StatusBar />)

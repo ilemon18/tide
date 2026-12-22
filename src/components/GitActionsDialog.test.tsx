@@ -41,7 +41,6 @@ vi.mock('../lib/gitActions', () => ({
   validateGitActions: () => true,
 }))
 vi.mock('../lib/gitErrors', () => ({ reportGitError: vi.fn() }))
-vi.mock('./dialogBackdrop', () => ({ blockEscapeDismissal: vi.fn() }))
 vi.mock('./Icon', () => ({ Icon: () => null }))
 vi.mock('./Picker', () => ({ Picker: () => null }))
 vi.mock('./SettingsControls', () => ({

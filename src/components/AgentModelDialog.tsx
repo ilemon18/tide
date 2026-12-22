@@ -9,16 +9,9 @@ import {
 } from '../lib/customProviders'
 import { api, errorText } from '../lib/ipc'
 import { Icon } from './Icon'
-import {
-  dialogFooterBetween,
-  dialogGhostButton,
-  dialogHeader,
-  dialogIconButton,
-  dialogPrimaryButton,
-  dialogSecondaryButton,
-  dialogSurface,
-  dialogTitle,
-} from './DialogControls'
+import { Button } from './Button'
+import { DialogBody, DialogFooter, DialogHeader } from './DialogParts'
+import { ModalOverlay } from './overlay/Overlay'
 
 /**
  * Per-model limits, edited in a dialog rather than a row of inputs.
@@ -52,25 +45,12 @@ export function AgentModelDialog({
   const [lookupBusy, setLookupBusy] = useState(false)
   const [lookupError, setLookupError] = useState('')
   const idRef = useRef<HTMLInputElement>(null)
+  const titleId = useId()
   const lookupSeq = useRef(0)
   const contextHintId = useId()
   const outputHintId = useId()
 
-  useEffect(() => {
-    idRef.current?.focus()
-    return () => { lookupSeq.current += 1 }
-  }, [])
-
-  useEffect(() => {
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape') return
-      event.preventDefault()
-      event.stopPropagation()
-      onClose()
-    }
-    window.addEventListener('keydown', onKey, true)
-    return () => window.removeEventListener('keydown', onKey, true)
-  }, [onClose])
+  useEffect(() => () => { lookupSeq.current += 1 }, [])
 
   const save = () => {
     const next: CustomModel = { ...model, id: id.trim().slice(0, PROVIDER_LIMITS.modelIdChars) }
@@ -125,101 +105,71 @@ export function AgentModelDialog({
   }
 
   return (
-    <div className="fixed inset-0 z-[var(--z-dialog)] flex items-center justify-center bg-black/35 p-5"
-      onMouseDown={(event) => { if (event.target === event.currentTarget) onClose() }}>
-      <div role="dialog" aria-modal="true" aria-label={t('settings.agent.custom.modelDialog')}
-        className={`${dialogSurface} flex w-[520px] max-w-full flex-col`}>
-        <div className={`${dialogHeader} justify-between`}>
-          <span className={dialogTitle}>{t('settings.agent.custom.modelDialog')}</span>
-          <button type="button" aria-label={t('tabs.close')} onClick={onClose}
-            className={dialogIconButton}>
-            <Icon name="close" size={14} />
-          </button>
-        </div>
-
-        <div className="flex flex-col gap-3 px-4 py-3">
-          <label className="flex flex-col gap-1">
-            <span className="text-xs text-muted">{t('settings.agent.custom.modelId')}</span>
-            <input ref={idRef} value={id} maxLength={PROVIDER_LIMITS.modelIdChars}
-              onChange={(event) => changeId(event.target.value)}
-              className="rounded-[var(--r-control)] border border-line bg-bg px-2 py-1.5 font-mono text-xs text-fg outline-none focus:border-accent"
-            />
-          </label>
-          <label className="flex flex-col gap-1">
-            <span className="text-xs text-muted">{t('settings.agent.custom.modelLabel')}</span>
-            <input value={label} maxLength={PROVIDER_LIMITS.nameChars}
-              onChange={(event) => setLabel(event.target.value)}
-              className="rounded-[var(--r-control)] border border-line bg-bg px-2 py-1.5 text-xs text-fg outline-none focus:border-accent"
-            />
-          </label>
-          <div className="flex flex-col gap-1">
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-xs text-muted">{t('settings.agent.custom.contextWindow')}</span>
-              <button
-                type="button"
-                onClick={() => void lookupWindow()}
-                disabled={!id.trim() || lookupBusy}
-                className="flex shrink-0 items-center gap-1 rounded-[var(--r-control)] border border-line-soft px-2 py-0.5 text-2xs text-fg/80 transition-colors duration-fast hover:bg-hover disabled:cursor-not-allowed disabled:opacity-70 disabled:hover:bg-transparent"
-              >
-                {lookupBusy ? (
-                  <>
-                    <Icon name="spinner" size={11} className="animate-spin" />
-                    {t('settings.agent.custom.lookupWindowBusy')}
-                  </>
-                ) : (
-                  t('settings.agent.custom.lookupWindow')
-                )}
-              </button>
-            </div>
-            {/* An explicit name keeps the hint out of the accessible name. */}
-            <input value={windowText} inputMode="numeric"
-              aria-label={t('settings.agent.custom.contextWindow')}
-              aria-describedby={contextHintId}
-              onChange={(event) => {
-                setWindowText(digits(event.target.value))
-                if (lookupError) setLookupError('')
-              }}
-              placeholder={t('settings.agent.custom.contextWindowPlaceholder')}
-              className="rounded-[var(--r-control)] border border-line bg-bg px-2 py-1.5 font-mono text-xs text-fg outline-none focus:border-accent"
-            />
-            {/* The two CLIs honour this differently, so say which one this row is on. */}
-            <span id={contextHintId} className="text-2xs text-muted">
-              {t(cli === 'claude'
-                ? 'settings.agent.custom.contextWindowHintClaude'
-                : 'settings.agent.custom.contextWindowHintCodex')}
-            </span>
-            {lookupError ? <span role="alert" className="text-2xs text-danger">{lookupError}</span> : null}
+    <ModalOverlay size="form" labelledBy={titleId} initialFocusRef={idRef} dismissOnBackdrop onClose={onClose}>
+      <DialogHeader title={t('settings.agent.custom.modelDialog')} titleId={titleId} onClose={onClose} closeLabel={t('tabs.close')} />
+      <DialogBody className="flex flex-col gap-3">
+        <label className="flex flex-col gap-1">
+          <span className="text-xs text-muted">{t('settings.agent.custom.modelId')}</span>
+          <input ref={idRef} value={id} maxLength={PROVIDER_LIMITS.modelIdChars}
+            onChange={(event) => changeId(event.target.value)}
+            className="overlay-input font-mono"
+          />
+        </label>
+        <label className="flex flex-col gap-1">
+          <span className="text-xs text-muted">{t('settings.agent.custom.modelLabel')}</span>
+          <input value={label} maxLength={PROVIDER_LIMITS.nameChars}
+            onChange={(event) => setLabel(event.target.value)}
+            className="overlay-input"
+          />
+        </label>
+        <div className="flex flex-col gap-1">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-xs text-muted">{t('settings.agent.custom.contextWindow')}</span>
+            <Button
+              variant="quiet"
+              size="sm"
+              onClick={() => void lookupWindow()}
+              disabled={!id.trim()}
+              loading={lookupBusy}
+            >
+              {t(lookupBusy ? 'settings.agent.custom.lookupWindowBusy' : 'settings.agent.custom.lookupWindow')}
+            </Button>
           </div>
-          {/* Codex has no reply ceiling setting at all, so offering the field would do nothing. */}
-          {cli === 'claude' ? (
-            <label className="flex flex-col gap-1">
-              <span className="text-xs text-muted">{t('settings.agent.custom.maxOutput')}</span>
-              <input value={outputText} inputMode="numeric"
-                aria-label={t('settings.agent.custom.maxOutput')}
-                aria-describedby={outputHintId}
-                onChange={(event) => setOutputText(digits(event.target.value))}
-                placeholder={t('settings.agent.custom.maxOutputPlaceholder')}
-                className="rounded-[var(--r-control)] border border-line bg-bg px-2 py-1.5 font-mono text-xs text-fg outline-none focus:border-accent"
-              />
-              <span id={outputHintId} className="text-2xs text-muted">{t('settings.agent.custom.maxOutputHint')}</span>
-            </label>
-          ) : null}
+          <input value={windowText} inputMode="numeric"
+            aria-label={t('settings.agent.custom.contextWindow')}
+            aria-describedby={contextHintId}
+            onChange={(event) => {
+              setWindowText(digits(event.target.value))
+              if (lookupError) setLookupError('')
+            }}
+            placeholder={t('settings.agent.custom.contextWindowPlaceholder')}
+            className="overlay-input font-mono"
+          />
+          <span id={contextHintId} className="text-2xs text-muted">
+            {t(cli === 'claude'
+              ? 'settings.agent.custom.contextWindowHintClaude'
+              : 'settings.agent.custom.contextWindowHintCodex')}
+          </span>
+          {lookupError ? <span role="alert" className="text-2xs text-danger">{lookupError}</span> : null}
         </div>
-
-        <div className={dialogFooterBetween}>
-          <button type="button" onClick={onReset} className={dialogGhostButton}>
-            {t('settings.agent.custom.resetForm')}
-          </button>
-          <div className="ml-auto flex items-center gap-2">
-            <button type="button" onClick={onClose} className={dialogSecondaryButton}>
-              {t('common.cancel')}
-            </button>
-            <button type="button" onClick={save} disabled={!id.trim()} className={dialogPrimaryButton}>
-              {t('common.save')}
-            </button>
-          </div>
-        </div>
-      </div>
-    </div>
+        {cli === 'claude' ? (
+          <label className="flex flex-col gap-1">
+            <span className="text-xs text-muted">{t('settings.agent.custom.maxOutput')}</span>
+            <input value={outputText} inputMode="numeric"
+              aria-label={t('settings.agent.custom.maxOutput')}
+              aria-describedby={outputHintId}
+              onChange={(event) => setOutputText(digits(event.target.value))}
+              placeholder={t('settings.agent.custom.maxOutputPlaceholder')}
+              className="overlay-input font-mono"
+            />
+            <span id={outputHintId} className="text-2xs text-muted">{t('settings.agent.custom.maxOutputHint')}</span>
+          </label>
+        ) : null}
+      </DialogBody>
+      <DialogFooter leading={<Button variant="quiet" onClick={onReset}>{t('settings.agent.custom.resetForm')}</Button>}>
+        <Button variant="secondary" onClick={onClose}>{t('common.cancel')}</Button>
+        <Button variant="primary" onClick={save} disabled={!id.trim()}>{t('common.save')}</Button>
+      </DialogFooter>
+    </ModalOverlay>
   )
 }

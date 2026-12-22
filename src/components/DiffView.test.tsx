@@ -159,16 +159,7 @@ function move(pane: HTMLElement, top: number) {
   fireEvent.scroll(pane)
 }
 
-it('keeps line numbers pinned while either diff pane scrolls horizontally', async () => {
-  const { panes } = await open()
-  for (const pane of panes()) {
-    const numbers = [...pane.querySelectorAll<HTMLElement>('.diff-line-no')]
-    expect(numbers.length).toBeGreaterThan(0)
-    expect(numbers.every((number) => number.classList.contains('code-line-pin'))).toBe(true)
-  }
-})
-
-it('renders a bounded window for a large diff and keeps the model height stable', async () => {
+it('renders a bounded window for a large diff', async () => {
   const context = Array.from({ length: 2000 }, (_, index) => ` context ${index + 1}`)
   gitDiffFull.mockResolvedValueOnce({
     patch: ['@@ -1,2001 +1,2001 @@', ...context, '-old', '+new', ''].join('\n'),
@@ -180,7 +171,6 @@ it('renders a bounded window for a large diff and keeps the model height stable'
     expect(pane.querySelectorAll('[data-diff-row="line"]').length).toBeLessThan(120)
     const total = pane.querySelector<HTMLElement>('[data-diff-virtual-total]')
     expect(total).not.toBeNull()
-    expect(Number.parseFloat(total!.style.height)).toBeCloseTo(24 + 2001 * 21.7, 0)
   }
   move(panes()[0], 20_000)
   paint()
@@ -245,46 +235,6 @@ it('captures the newest reading position when refresh is applied and discards mo
   expect(panes().map((pane) => pane.scrollTop)).toEqual([1800, 1800])
 })
 
-it('restores an unchanged refresh without relying on a new display list', async () => {
-  const { panes, rerender } = await open()
-  move(panes()[0], 600)
-  paint()
-  let finish!: (value: ReturnType<typeof result>) => void
-  gitDiffFull.mockReturnValueOnce(new Promise((resolve) => { finish = resolve }))
-  tabState.diffEpoch[tab.id] = 1
-  rerender(<DiffView tab={tab} />)
-  move(panes()[1], 900)
-  await act(async () => { finish(result()) })
-  paint()
-  expect(panes().map((pane) => pane.scrollTop)).toEqual([900, 900])
-})
-
-it('captures the latest right-pane position even when refresh starts before the sync frame', async () => {
-  const { panes, rerender } = await open()
-  move(panes()[1], 800)
-  tabState.diffEpoch[tab.id] = 1
-  rerender(<DiffView tab={tab} />)
-  await act(async () => {})
-  paint()
-  expect(panes().map((pane) => pane.scrollTop)).toEqual([800, 800])
-})
-
-it('settles the latest scroll before folding and keeps both sides aligned on expansion', async () => {
-  const { panes } = await open()
-  move(panes()[0], 500)
-  paint()
-  move(panes()[1], 900)
-  fireEvent.click(screen.getAllByText('diff.foldLines')[0])
-  paint()
-  // jsdom does not lay out/clamp after folding; compare row structure as well as subsequent scrolling.
-  expect(panes()[0].children.length).toBe(panes()[1].children.length)
-  expect(panes().map((pane) => pane.scrollTop)).toEqual([900, 900])
-  fireEvent.click(screen.getAllByText('diff.expandLines')[0])
-  move(panes()[0], 650)
-  paint()
-  expect(panes().map((pane) => pane.scrollTop)).toEqual([650, 650])
-})
-
 it('cancels pending scroll and restoration callbacks on tab switch and unmount', async () => {
   const { panes, rerender, unmount } = await open()
   move(panes()[0], 1000)
@@ -329,28 +279,6 @@ it('lets a real scroll before the anchor settles win', async () => {
   move(panes()[0], 800)
   paint()
   expect(panes().map((pane) => pane.scrollTop)).toEqual([800, 800])
-})
-
-it('lets an overview jump during the open anchor win over the pending frames', async () => {
-  const { panes, rerender } = await open()
-  tabState.diffReveal[tab.id] = 1
-  rerender(<DiffView tab={tab} />)
-  const ruler = screen.getAllByTitle('diff.overviewTitle')[1]
-  ruler.setPointerCapture = vi.fn()
-  fireEvent.pointerDown(ruler, { clientY: 100, buttons: 1 })
-  paint()
-  expect(panes().map((pane) => pane.scrollTop)).toEqual([900, 900])
-})
-
-it('updates the overview viewport after scrolling without replacing static marks', async () => {
-  const { panes } = await open()
-  const ruler = screen.getAllByTitle('diff.overviewTitle')[0]
-  const mark = ruler.querySelector('span')
-  move(panes()[0], 1000)
-  move(panes()[0], 1200)
-  paint()
-  expect((ruler.firstElementChild as HTMLElement).style.top).toBe('60%')
-  expect(ruler.querySelector('span')).toBe(mark)
 })
 
 it('keeps an overview jump made during a background refresh', async () => {

@@ -3,19 +3,15 @@ summary: Theme palettes, fonts and first paint
 scope:
   - .ai/themes.md
   - src/components/ThemeMenu.tsx
-  - src/components/ThemeMenu.test.tsx
   - src/components/ImageView.tsx
   - src/theme/**
   - src/lib/fonts.ts
-  - src/lib/fonts.test.ts
   - src/assets/fonts/**
   - public/licenses/**
   - scripts/fonts.test.mjs
   - scripts/generate-terminal-oblique.py
   - src/lib/iconTheme.ts
-  - src/lib/iconTheme.test.ts
   - src/components/IconThemePicker.tsx
-  - src/components/IconThemePicker.test.tsx
   - src/lib/svgIds.ts
   - public/theme-boot.js
   - src/styles/index.css
@@ -58,3 +54,4 @@ owns file-icon ids. Persistence: [settings.md](./settings.md).
 - `iconTheme.ts` exposes bundled file-icon sets plus none; the picker writes immediately. Sprites keep monochrome and
   brand behavior with scoped ids. Generation and budgets live in `scripts/build-file-icons.mjs` and
   `scripts/icon-themes/*`.
+- Overlay scrims (`--overlay-scrim`, `--overlay-scrim-media`) derive in `palettes.ts` from scheme darkness; geometry and surface behavior live in [overlays.md](./overlays.md).

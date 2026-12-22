@@ -165,6 +165,15 @@ it('downloads a known update without installing until the user chooses install',
   expect(mocks.install).toHaveBeenCalledWith(availableInfo.latest)
 })
 
+it('does not start a download when the checked release has no installer URL', async () => {
+  useUpdate.setState({ status: 'available', info: { ...availableInfo, downloadUrl: '' } })
+
+  await useUpdate.getState().download()
+
+  expect(mocks.download).not.toHaveBeenCalled()
+  expect(useUpdate.getState().status).toBe('available')
+})
+
 it('waits for the settings write chain before installing', async () => {
   useUpdate.setState({ status: 'ready', info: availableInfo })
   let finish!: () => void
@@ -190,19 +199,35 @@ it('keeps the current app when the settings write chain fails', async () => {
   expect(useUpdate.getState().error).toBe('Error: settings')
 })
 
-it('leaves a background download ready without prompting, then installs on the explicit action', async () => {
-  mocks.autoUpdate = true
+it('completes a quiet download without prompting or toasting, then waits for the explicit install', async () => {
   useUpdate.setState({ status: 'available', info: availableInfo })
   mocks.download.mockResolvedValue('/tmp/Tide.exe')
 
-  await useUpdate.getState().download()
+  await useUpdate.getState().download({ quiet: true })
 
+  expect(mocks.toast).not.toHaveBeenCalled()
   expect(mocks.confirm).not.toHaveBeenCalled()
   expect(mocks.install).not.toHaveBeenCalled()
   expect(useUpdate.getState().status).toBe('ready')
 
   await useUpdate.getState().install()
   expect(mocks.install).toHaveBeenCalledWith(availableInfo.latest)
+})
+
+it('keeps a quiet download failure retryable without showing a toast', async () => {
+  useUpdate.setState({ status: 'available', info: availableInfo })
+  mocks.download.mockRejectedValueOnce(new Error('offline'))
+
+  await useUpdate.getState().download({ quiet: true })
+
+  expect(useUpdate.getState().status).toBe('error')
+  expect(useUpdate.getState().error).toBe('Error: offline')
+  expect(mocks.toast).not.toHaveBeenCalled()
+  expect(mocks.unlisten).toHaveBeenCalledOnce()
+
+  mocks.download.mockResolvedValueOnce('/tmp/Tide.exe')
+  await useUpdate.getState().download()
+  expect(useUpdate.getState().status).toBe('ready')
 })
 
 it('leaves a forced check as an error instead of using an old answer', async () => {

@@ -589,7 +589,7 @@ export function AgentChat({ chatId, visible = true }: { chatId: string; visible?
                     className="shrink-0 rounded-[var(--r-control)] border border-line-soft px-2 py-0.5 text-fg/80 transition-colors duration-fast hover:bg-hover disabled:cursor-not-allowed disabled:opacity-40">
                     {t('agent.context.compactNow')}
                   </button>
-                  <button type="button" disabled={running || pageLoading}
+                  <button type="button" disabled={pageLoading}
                     onClick={() => void useAgent.getState().resetChat(chatId)}
                     className="shrink-0 text-muted transition-colors duration-fast hover:text-fg disabled:cursor-not-allowed disabled:opacity-40">
                     {t('agent.context.startOver')}
@@ -704,20 +704,22 @@ export function AgentChat({ chatId, visible = true }: { chatId: string; visible?
                     <div className="min-w-0 flex-1 truncate text-fg/80">
                       <AgentInlineText text={item.text} attachments={item.attachments} className="block overflow-hidden text-ellipsis whitespace-nowrap" />
                     </div>
-                    <button
-                      type="button"
-                      data-tip={t('agent.queue.pending')}
-                      disabled={!!interjecting || !enabled || providerMissing || pageLoading ||
-                        !!pendingQuestion || !!pendingPlan || page?.hasPendingQuestion || page?.hasUnhandledPlanAction}
-                      onClick={() => {
-                        void useAgent.getState().interjectQueued(chatId, item.id).then(accepted => {
-                          if (accepted && displayedChat.current === chatId) resumeFollowing()
-                        })
-                      }}
-                      className="shrink-0 rounded-[3px] px-1 py-0.5 text-accent hover:bg-accent/10 disabled:cursor-not-allowed disabled:opacity-40"
-                    >
-                      {t('agent.queue.send')}
-                    </button>
+                    {item.action ? null : (
+                      <button
+                        type="button"
+                        data-tip={t('agent.queue.pending')}
+                        disabled={!!interjecting || !enabled || providerMissing || pageLoading ||
+                          !!pendingQuestion || !!pendingPlan || page?.hasPendingQuestion || page?.hasUnhandledPlanAction}
+                        onClick={() => {
+                          void useAgent.getState().interjectQueued(chatId, item.id).then(accepted => {
+                            if (accepted && displayedChat.current === chatId) resumeFollowing()
+                          })
+                        }}
+                        className="shrink-0 rounded-[3px] px-1 py-0.5 text-accent hover:bg-accent/10 disabled:cursor-not-allowed disabled:opacity-40"
+                      >
+                        {t('agent.queue.send')}
+                      </button>
+                    )}
                     <CopyButton
                       text={serializeQueuedMessage(item)}
                       label={t('agent.copy.queued')}
@@ -816,7 +818,7 @@ export function AgentChat({ chatId, visible = true }: { chatId: string; visible?
               <button onClick={() => useAgent.getState().restartSession(chatId)} className="text-xs text-accent">{t('agent.local.restart')}</button>
             ) : null}
             {localPicker ? (
-              <div role="dialog" aria-label={t(`agent.local.${localPicker.kind}.label`)} className="flex flex-col gap-1 rounded border border-line p-2">
+              <div role="dialog" aria-modal="false" aria-label={t(`agent.local.${localPicker.kind}.label`)} className="overlay-popover-surface flex flex-col gap-1 p-2">
                 <button className="self-end text-xs" onClick={() => useAgent.setState({ localPicker: null })}>{t('tabs.close')}</button>
                 {localPicker.kind === 'model' ? (
                   <ModelPicker provider={chat.provider} customProviderId={chat.customProviderId} value={chat.model} onPick={model => {

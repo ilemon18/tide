@@ -1,0 +1,7 @@
+interface:
+  display_name: "Compact AI Tests"
+  short_description: "Prune low-value tests and preserve core Tide contracts"
+  default_prompt: "Use $compact-ai-test to trim redundant Tide tests while preserving essential contracts."
+
+policy:
+  allow_implicit_invocation: false

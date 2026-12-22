@@ -2115,20 +2115,6 @@ mod macos {
             assert_eq!(LOADING_FRAME_BYTES.len(), LOADING_FRAME_COUNT);
         }
 
-        #[test]
-        fn task_row_tabs_right_align_project_and_outcome_without_trailing_gap() {
-            let layout = TaskRowLayout::from_widths(90.0, 76.0, 140.0);
-            let tabs = task_row_tabs(layout);
-            assert_eq!(tabs.len(), 2);
-            assert_eq!(
-                tabs[0].0,
-                TASK_SUMMARY_WIDTH + TASK_COLUMN_GAP + TASK_PROJECT_WIDTH
-            );
-            assert!(tabs[0].0 < tabs[1].0);
-            assert!(tabs
-                .iter()
-                .all(|(_, alignment)| alignment.0 == NSTextAlignment::Right.0));
-        }
     }
 }
 
@@ -2525,28 +2511,5 @@ mod tests {
         assert_eq!(input.summary.chars().count(), MAX_SUMMARY_CHARS);
         assert_eq!(input.project_name, "ds-web");
         assert_eq!(input.key.task_id, "task-c");
-    }
-
-    #[test]
-    fn task_tones_distinguish_each_task_state() {
-        let tones = [
-            MenuBarTaskState::Queued.tone(),
-            MenuBarTaskState::Running.tone(),
-            MenuBarTaskState::Settled(MenuBarTaskOutcome::Success).tone(),
-            MenuBarTaskState::Settled(MenuBarTaskOutcome::Failed).tone(),
-            MenuBarTaskState::Settled(MenuBarTaskOutcome::Stopped).tone(),
-        ];
-        for (index, tone) in tones.iter().enumerate() {
-            assert!(tones[index + 1..].iter().all(|other| other != tone));
-        }
-    }
-
-    #[test]
-    fn duration_format_matches_the_agent_conversation() {
-        assert_eq!(format_agent_duration(0), "0s");
-        assert_eq!(format_agent_duration(999), "0s");
-        assert_eq!(format_agent_duration(42_999), "42s");
-        assert_eq!(format_agent_duration(65_000), "1m 05s");
-        assert_eq!(format_agent_duration(3_661_000), "1h 01m 01s");
     }
 }

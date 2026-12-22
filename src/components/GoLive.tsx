@@ -6,6 +6,8 @@ import { useWorkspace } from '../store/workspace'
 import { useSettings } from '../store/settings'
 import { useT } from '../i18n'
 import { Icon } from './Icon'
+import { Button, IconButton } from './Button'
+import { useDismissLayer } from './overlay/useDismissLayer'
 
 export function GoLive() {
   const t = useT()
@@ -43,20 +45,10 @@ export function GoLive() {
       )
         setMenu(null)
     }
-    const escape = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
-        event.preventDefault()
-        event.stopPropagation()
-        setMenu(null)
-      }
-    }
     document.addEventListener('mousedown', outside)
-    document.addEventListener('keydown', escape, true)
-    return () => {
-      document.removeEventListener('mousedown', outside)
-      document.removeEventListener('keydown', escape, true)
-    }
+    return () => document.removeEventListener('mousedown', outside)
   }, [enabled, menu])
+  useDismissLayer({ kind: 'popover', enabled: Boolean(menu), layerRef: ref, onEscape: () => setMenu(null) })
   const show = (element: HTMLElement) => {
     const rect = element.getBoundingClientRect()
     setMenu((previous) =>
@@ -116,18 +108,14 @@ export function GoLive() {
               role="dialog"
               aria-label={t('live.running')}
               style={menu}
-              className="fixed z-[var(--z-popover)] w-[340px] max-w-[calc(100vw-16px)] rounded-popup border border-line-soft bg-popup p-2 shadow-popup"
+              className="overlay-popover-surface fixed z-[var(--z-popover)] w-[340px] max-w-[calc(100vw-16px)] p-2"
             >
               <div className="mb-2 flex items-center justify-between gap-2 px-1 text-xs">
                 <span className="text-fg">{t('live.running')}</span>
                 {servers.length ? (
-                  <button
-                    disabled={busy}
-                    className="rounded px-1.5 py-1 text-danger hover:bg-danger/10 disabled:opacity-40"
-                    onClick={() => void useGoLive.getState().stopAll()}
-                  >
+                  <Button variant="dangerQuiet" size="sm" disabled={busy} onClick={() => void useGoLive.getState().stopAll()}>
                     {t('live.stopAll')}
-                  </button>
+                  </Button>
                 ) : null}
               </div>
               <div className="max-h-[240px] overflow-auto">
@@ -148,16 +136,16 @@ export function GoLive() {
                       </span>
                       <Icon name="external" size={11} className="ml-auto shrink-0 text-muted" />
                     </button>
-                    <button
-                      type="button"
-                      disabled={busy}
-                      aria-label={t('live.stop', { port: server.port })}
+                    <IconButton
+                      size="sm"
+                      label={t('live.stop', { port: server.port })}
                       data-tip={t('live.stop', { port: server.port })}
+                      disabled={busy}
                       onClick={() => void useGoLive.getState().stop(server.id)}
-                      className="flex h-6 w-6 shrink-0 items-center justify-center rounded text-muted hover:bg-danger/10 hover:text-danger disabled:opacity-40"
+                      className="hover:bg-danger/10 hover:text-danger"
                     >
                       <Icon name="stop" size={12} />
-                    </button>
+                    </IconButton>
                   </div>
                 ))}
                 {!servers.length ? (
@@ -165,15 +153,10 @@ export function GoLive() {
                 ) : null}
               </div>
               {available && !current ? (
-                <button
-                  type="button"
-                  disabled={busy}
-                  onClick={() => void start()}
-                  className="mt-2 flex w-full items-center justify-center gap-2 rounded border border-line px-2 py-1.5 text-xs text-accent hover:bg-hover disabled:opacity-40"
-                >
+                <Button variant="secondary" size="sm" disabled={busy} onClick={() => void start()} className="mt-2 w-full">
                   <Icon name="plus" size={12} />
                   {t('live.startCurrent')}
-                </button>
+                </Button>
               ) : null}
               {active?.external ? (
                 <p className="mt-2 px-1 text-2xs leading-relaxed text-muted">

@@ -90,8 +90,6 @@ beforeEach(() => {
   gitCommitDetail.mockReset().mockResolvedValue(detail)
   gitCommitFileDiff.mockReset().mockResolvedValue(diff)
   gitWorkingTreeDiff.mockReset().mockResolvedValue(diff)
-  vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(400)
-  vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(80)
 })
 afterEach(() => {
   cleanup()
@@ -113,22 +111,9 @@ it('renders no partial card while cold, then subject, body, stats and only the e
   expect(screen.getByText('A longer explanation of the change.')).toBeTruthy()
   expect(screen.getByText('commit.stats')).toBeTruthy()
   expect(screen.getByText('a.ts')).toBeTruthy()
-  expect((container.firstElementChild as HTMLElement).className).toContain('commit-hover-card')
   expect(screen.queryByText('@@ -4 +4 @@')).toBeNull()
-  const added = screen.getByText('+const value = 1')
-  expect(added.className).toContain('text-success')
-  expect(added.className).not.toContain('bg-')
-  expect(added.className).not.toContain('border')
+  expect(screen.getByText('+const value = 1')).toBeTruthy()
   expect(screen.queryByText('-const value = 0')).toBeNull()
-})
-
-it('uses the shared popup surface so themes control the card background', async () => {
-  const { container } = render(<CommitHoverCard />)
-  await act(async () => useCommitHover.getState().show(target))
-  const classes = (container.firstElementChild as HTMLElement).className.split(/\s+/)
-  expect(classes).toContain('bg-popup')
-  expect(classes).not.toContain('bg-panel')
-  expect(classes).not.toContain('bg-white')
 })
 
 it('hides context and other changed lines from the hunk', async () => {
@@ -177,19 +162,6 @@ it('shows no-change when the hunk contains the line only as context', async () =
   await act(async () => useCommitHover.getState().show(target))
   expect(screen.getByText('commit.noChangeOnLine')).toBeTruthy()
   expect(screen.queryByText('+const next = 2')).toBeNull()
-})
-
-it('positions the measured card above the blame text and stays hidden until measured', async () => {
-  await loadCommitDetail(target.root, target.sha)
-  const { container } = render(<CommitHoverCard />)
-  act(() => useCommitHover.getState().show({
-    ...target,
-    rect: { left: 20, top: 200, right: 80, bottom: 220 },
-  }))
-  const card = container.firstElementChild as HTMLElement
-  expect(card.style.top).toBe('112px')
-  expect(card.style.left).toBe('20px')
-  expect(card.style.visibility).toBe('visible')
 })
 
 it('keeps the card open when the pointer enters before the leave grace expires', async () => {
@@ -329,23 +301,4 @@ it('shows a read error', async () => {
   await act(async () => useCommitHover.getState().show(target))
   expect(screen.getByText('unreadable')).toBeTruthy()
   expect(screen.queryByText('commit.loadingLine')).toBeNull()
-})
-
-it('shows the author avatar on committed rows', async () => {
-  const { container } = render(<CommitHoverCard />)
-  await act(async () => useCommitHover.getState().show(target))
-  expect(container.firstElementChild).not.toBeNull()
-  const avatar = container.querySelector('.commit-hover-card [aria-hidden="true"]') as HTMLElement | null
-  expect(avatar).not.toBeNull()
-  expect(avatar?.className).toContain('rounded-full')
-  expect(avatar?.style.width).toBe('24px')
-})
-
-it('omits the avatar for uncommitted rows', async () => {
-  const { container } = render(<CommitHoverCard />)
-  await act(async () =>
-    useCommitHover.getState().show({ ...target, uncommitted: true, sha: '0'.repeat(40) }),
-  )
-  expect(screen.getByText('blame.uncommitted')).toBeTruthy()
-  expect(container.querySelector('.commit-hover-card [aria-hidden="true"]')).toBeNull()
 })

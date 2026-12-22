@@ -1,3 +1,4 @@
+import { createPortal } from 'react-dom'
 import { useUi, type ToastKind } from '../store/ui'
 import { Icon, type IconName } from './Icon'
 import { useT } from '../i18n'
@@ -22,7 +23,7 @@ export function Toasts() {
 
   if (toasts.length === 0) return null
 
-  return (
+  return createPortal(
     <div className="pointer-events-none fixed inset-x-0 top-[38px] z-[var(--z-toast)] flex flex-col items-center gap-2 px-4">
       {toasts.slice(-MAX_VISIBLE).map((toast) => {
         const { icon, tone } = TONES[toast.kind] ?? TONES.info
@@ -59,6 +60,7 @@ export function Toasts() {
           </div>
         )
       })}
-    </div>
+    </div>,
+    document.body,
   )
 }

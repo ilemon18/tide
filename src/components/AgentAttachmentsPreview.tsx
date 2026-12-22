@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
-import { createPortal } from 'react-dom'
 import { api, errorText, type AgentContextAttachment } from '../lib/ipc'
 import { imageMime } from '../lib/media'
 import { useT } from '../i18n'
 import { Icon } from './Icon'
+import { IconButton } from './Button'
+import { MediaOverlay } from './overlay/Overlay'
 
 type FileAttachment = Extract<AgentContextAttachment, { kind: 'file' }>
 
@@ -17,25 +18,6 @@ export function AgentAttachmentsPreview({ item, onClose }: {
   const [error, setError] = useState<string | null>(null)
   const closeRef = useRef<HTMLButtonElement>(null)
   const name = item.label && item.label !== item.path ? item.label : item.path.split(/[\\/]/).pop() || item.path
-
-  useEffect(() => {
-    closeRef.current?.focus()
-  }, [])
-
-  useEffect(() => {
-    const keydown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
-        event.preventDefault()
-        event.stopImmediatePropagation()
-        onClose()
-      } else if (event.key === 'Tab') {
-        event.preventDefault()
-        closeRef.current?.focus()
-      }
-    }
-    window.addEventListener('keydown', keydown, true)
-    return () => window.removeEventListener('keydown', keydown, true)
-  }, [onClose])
 
   useEffect(() => {
     let alive = true
@@ -64,38 +46,25 @@ export function AgentAttachmentsPreview({ item, onClose }: {
     }
   }, [item.path])
 
-  return createPortal(
-    <div
-      role="dialog"
-      aria-modal="true"
-      aria-label={name}
-      aria-busy={!url && !error}
-      tabIndex={-1}
-      data-shortcut-dialog
-      className="fixed inset-0 z-[var(--z-dialog)] flex items-center justify-center bg-black/70 p-6"
-      onMouseDown={event => {
-        if (event.target === event.currentTarget) onClose()
-      }}
-    >
-      <button
+  return (
+    <MediaOverlay label={name} ariaBusy={!url && !error} initialFocusRef={closeRef} dismissOnBackdrop onClose={onClose}>
+      <IconButton
         ref={closeRef}
-        type="button"
-        aria-label={t('tabs.close')}
-        title={t('tabs.close')}
+        label={t('tabs.close')}
         onClick={onClose}
-        className="absolute right-4 top-4 flex h-8 w-8 items-center justify-center rounded-full bg-panel text-muted shadow-popup transition-colors duration-fast hover:bg-hover hover:text-fg"
+        className="absolute right-4 top-4 bg-panel shadow-popup"
       >
         <Icon name="close" size={14} />
-      </button>
+      </IconButton>
       {error ? (
-        <div role="alert" className="max-w-md rounded-[var(--r-popup)] border border-line-soft bg-popup px-4 py-3 text-center text-xs text-danger shadow-popup">
+        <div role="alert" className="max-w-md rounded-[var(--r-popup)] bg-popup px-4 py-3 text-center text-xs text-danger shadow-popup">
           {error}
         </div>
       ) : url ? (
         <img
           src={url}
           alt={name}
-          className="block h-auto max-h-[calc(100vh-64px)] w-auto max-w-[calc(100vw-64px)] object-contain shadow-popup"
+          className="block h-auto max-h-[calc(100dvh-64px)] w-auto max-w-[calc(100dvw-64px)] object-contain"
           onError={() => {
             setUrl(null)
             setError(t('image.previewFailed'))
@@ -106,7 +75,6 @@ export function AgentAttachmentsPreview({ item, onClose }: {
           <Icon name="refresh" size={18} className="animate-spin" />
         </div>
       )}
-    </div>,
-    document.body,
+    </MediaOverlay>
   )
 }

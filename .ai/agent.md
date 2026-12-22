@@ -68,7 +68,9 @@ transcripts and UI. Input: [agent-composer.md](./agent-composer.md); history: [a
   frontend+Rust capped and never stored in chat history.
 - Rust authorizes sends, owns one active turn per chat, caps output/stderr and reaps process groups on completion,
   cancel, close or exit. Run ids/sequences reject stale events and Unicode batches flush before completion. Sends
-  stay FIFO and restore a draft only if still owned. Questions/plans block sending; running chats cannot close.
+  stay FIFO and restore a draft only if still owned. Questions/plans block prompt sends; session reset/restart
+  controls join the same FIFO queue while work is active, run only at a successful turn boundary and never reach a
+  provider. Failed controls stay at the queue head and later prompts wait behind them.
   Queued and active turns may carry bounded local display metadata for the macOS menu bar; aggregation and retention belong to
   [menu-bar.md](./menu-bar.md), never to a provider adapter or transcript.
 - Permission modes are `read-only`, `workspace-write` and `full-access`. Explicit changes update defaults; restore,

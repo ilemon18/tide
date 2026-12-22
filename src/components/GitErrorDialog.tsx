@@ -1,29 +1,43 @@
-import { useEffect } from 'react'
+import { useId } from 'react'
 import { useUi } from '../store/ui'
 import { useT } from '../i18n'
 import { copyText } from '../lib/clipboard'
 import { Icon } from './Icon'
-import { dialogFooter, dialogHeader, dialogIconButton, dialogPrimaryButton, dialogSecondaryButton, dialogSurface, dialogTitle } from './DialogControls'
+import { Button } from './Button'
+import { DialogBody, DialogFooter, DialogHeader } from './DialogParts'
+import { AlertOverlay } from './overlay/Overlay'
 
 export function GitErrorDialog() {
   const t = useT()
   const failure = useUi(s => s.gitFailure)
   const close = useUi(s => s.closeGitFailure)
-  useEffect(() => {
-    if (!failure) return
-    const key = (event: KeyboardEvent) => { if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); close() } }
-    window.addEventListener('keydown', key, true)
-    return () => window.removeEventListener('keydown', key, true)
-  }, [failure, close])
+  const titleId = useId()
+  const detailId = useId()
   if (!failure) return null
   const text = [failure.operation, failure.root, failure.command, failure.exitCode ? `${t('git.error.exit')}: ${failure.exitCode}` : '', failure.message].filter(Boolean).join('\n\n')
-  return <div className="fixed inset-0 z-[var(--z-critical)] flex items-center justify-center bg-black/35 p-6" data-shortcut-dialog onMouseDown={event => { if (event.target === event.currentTarget) close() }}>
-    <div role="dialog" aria-modal="true" aria-label={t('git.error.title')} className={`${dialogSurface} flex max-h-[80vh] w-[680px] max-w-full flex-col`}>
-      <div className={dialogHeader}><Icon name="alert-circle" size={16} className="text-danger" /><h2 className={dialogTitle}>{t('git.error.title')}</h2>
-        <button autoFocus onClick={close} aria-label={t('common.close')} className={dialogIconButton}><Icon name="close" size={14} /></button></div>
-      <pre tabIndex={0} className="min-h-0 flex-1 select-text overflow-auto whitespace-pre-wrap break-words p-4 font-mono text-xs text-fg">{text}</pre>
-      {failure.truncated ? <p className="px-4 pb-2 text-xs text-warning">{t('git.error.truncated')}</p> : null}
-      <div className={dialogFooter}><button className={dialogSecondaryButton} onClick={() => void copyText(text, t('git.error.copy'))}>{t('git.error.copy')}</button><button className={dialogPrimaryButton} onClick={close}>{t('common.close')}</button></div>
-    </div>
-  </div>
+  return (
+    <AlertOverlay
+      size="standard"
+      labelledBy={titleId}
+      describedBy={detailId}
+      dismissOnBackdrop
+      onClose={close}
+    >
+      <DialogHeader
+        title={t('git.error.title')}
+        titleId={titleId}
+        icon={<Icon name="alert-circle" size={16} className="text-danger" />}
+      />
+      <DialogBody>
+        <div id={detailId}>
+          <pre tabIndex={0} className="select-text whitespace-pre-wrap break-words font-mono text-xs leading-relaxed text-fg">{text}</pre>
+          {failure.truncated ? <p className="mt-3 text-sm text-warning">{t('git.error.truncated')}</p> : null}
+        </div>
+      </DialogBody>
+      <DialogFooter>
+        <Button variant="secondary" onClick={() => void copyText(text, t('git.error.copy'))}>{t('git.error.copy')}</Button>
+        <Button variant="primary" onClick={close}>{t('common.close')}</Button>
+      </DialogFooter>
+    </AlertOverlay>
+  )
 }

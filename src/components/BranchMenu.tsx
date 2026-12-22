@@ -4,6 +4,9 @@ import { useUi } from '../store/ui'
 import { checkoutBranch, createBranch, fetchRemote } from '../lib/actions'
 import { relativeTime, shortSha } from '../lib/format'
 import { Icon } from './Icon'
+import { IconButton } from './Button'
+import { DialogBody } from './DialogParts'
+import { ModalOverlay } from './overlay/Overlay'
 import { ContextMenu, type MenuItem } from './ContextMenu'
 import { GitDialogs, type GitDialog } from './GitDialogs'
 import type { GitBranch } from '../lib/ipc'
@@ -411,10 +414,6 @@ export function BranchMenu() {
         e.preventDefault()
         openGraph(branch)
       }
-    } else if (e.key === 'Escape') {
-      e.preventDefault()
-      e.stopPropagation()
-      close()
     }
   }
 
@@ -448,18 +447,9 @@ export function BranchMenu() {
     })
   }
   return (
-    <div
-      className="fixed inset-0 z-[var(--z-popover)] flex items-center justify-center bg-black/25 p-4"
-      onMouseDown={() => { if (!dialog) { setContext(null); close() } }}
-    >
-      <div
-        role="dialog"
-        data-shortcut-dialog
-        aria-label={t('branch.searchPlaceholder')}
-        className="flex h-[480px] max-h-[calc(100dvh-32px)] w-[560px] max-w-[92vw] flex-col overflow-hidden rounded-dialog border border-line-soft bg-popup shadow-dialog"
-        onMouseDown={(e) => e.stopPropagation()}
-      >
-        <div className="flex shrink-0 items-center gap-1.5 border-b border-line px-3 py-2">
+    <ModalOverlay size="form" height="list" label={t('branch.searchPlaceholder')} initialFocusRef={inputRef} dismissOnBackdrop onRequestClose={reason => composing && reason === 'escape' ? false : undefined} onClose={() => { setContext(null); close() }}>
+      <DialogBody padded={false} className="flex min-h-0 flex-col">
+        <div className="flex shrink-0 items-center gap-1.5 px-4 py-2">
           <Icon name="search" size={14} className="text-muted" />
           <input
             ref={inputRef}
@@ -491,23 +481,19 @@ export function BranchMenu() {
               detached
             </span>
           ) : null}
-          <button
-            type="button"
-            aria-label={t('status.fetchTip')}
+          <IconButton
+            size="sm"
+            label={t('status.fetchTip')}
             data-tip={t('status.fetchTip')}
-            aria-disabled={busy !== null}
-            onClick={() => {
-              if (busy !== null) return
-              void fetchRemote(root)
-            }}
-            className="flex h-6 w-6 shrink-0 items-center justify-center rounded-[5px] text-muted hover:bg-hover hover:text-fg aria-disabled:cursor-not-allowed aria-disabled:opacity-40 aria-disabled:hover:bg-transparent aria-disabled:hover:text-muted"
+            disabled={busy !== null}
+            onClick={() => void fetchRemote(root)}
           >
             <Icon
               name={busy === 'fetch' ? 'spinner' : 'refresh'}
               size={14}
               className={busy === 'fetch' ? 'animate-spin' : ''}
             />
-          </button>
+          </IconButton>
         </div>
 
         <div ref={listRef} className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden py-1">
@@ -596,10 +582,9 @@ export function BranchMenu() {
             </div>
           ) : null}
         </div>
-
-      </div>
+      </DialogBody>
       {context ? <ContextMenu {...context} items={branchItems(context.branch)} onClose={() => setContext(null)} /> : null}
       {dialog ? <GitDialogs key={`${dialog.kind}:${'branch' in dialog ? dialog.branch.name : ''}`} dialog={dialog} onClose={() => setDialog(null)} /> : null}
-    </div>
+    </ModalOverlay>
   )
 }

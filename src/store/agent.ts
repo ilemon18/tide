@@ -223,8 +223,11 @@ function customModelsFor(cli: string, customProviderId: string | undefined): Cus
   return enabledCustomModels(custom)
 }
 
-/** Typed while a turn was running; sent as the next turn in the same chat */
-export type AgentQueuedMessage = { id: string } & AgentDraft
+/** Local control actions run at a turn boundary without ever reaching a provider. */
+export type AgentQueuedSessionAction = 'reset-chat' | 'restart-session'
+
+/** Typed while a turn was running; prompts run as turns and controls reset local state. */
+export type AgentQueuedMessage = { id: string; action?: AgentQueuedSessionAction } & AgentDraft
 
 function menuBarProjectName(root: string): string {
   return useWorkspace.getState().roots.find((entry) => entry.id === root)?.name || basename(root)
@@ -1145,12 +1148,134 @@ export const useAgent = create<AgentStore>((set, get) => {
     }
   }
 
-  /** Keep a message typed during a turn; it starts the next turn once the current one ends */
-  const enqueueMessage = (chatId: string, draft: AgentDraft, composerDraft?: AgentDraft) => {
+  const pendingSessionGate = (chatId: string) => {
+    const chat = get().chats[chatId]
+    if (!chat) return true
+    const page = get().pages[chatId]
+    return !!findPendingQuestion(chat.messages) || !!findPendingPlanAction(chat.messages) ||
+      !!page?.hasPendingQuestion || !!page?.hasUnhandledPlanAction
+  }
+
+  type ResetChatOptions = { keepTitle?: boolean; preserveQueue?: boolean }
+  const performResetChat = (chatId: string, options: ResetChatOptions = {}): Promise<boolean> => {
+    if (get().deletingChats[chatId]) return Promise.resolve(false)
+    const existing = resetLocks.get(chatId)
+    if (existing) return existing
+    const work = (async () => {
+      const chat = get().chats[chatId]
+      if (!chat || chat.status === 'running') return false
+      const preserveQueue = options.preserveQueue === true
+      const queuedBeforeReset = get().queues[chatId]
+      const restoreQueue = () => {
+        if (preserveQueue || !queuedBeforeReset?.length || get().queues[chatId]?.length) return
+        set({ queues: { ...get().queues, [chatId]: queuedBeforeReset } })
+      }
+
+      const timer = timers.get(chatId)
+      if (timer) clearTimeout(timer)
+      timers.delete(chatId)
+      dirty.delete(chatId)
+      try {
+        await writeQueues.get(chatId)
+      } catch {
+        // The reset below is the authoritative write; a failed older patch must not block it.
+      }
+
+      const choice = options.keepTitle ? null : projectChoice(chat.root)
+      const reset: AgentChat = {
+        ...chat,
+        ...(choice && projectChoiceAvailable(choice, get().providers)
+          ? { ...choice, customProviderId: choice.customProviderId } : {}),
+        title: options.keepTitle ? chat.title : '',
+        activeRunId: null,
+        eventSequence: undefined,
+        sessionId: null,
+        sessionUsage: undefined,
+        sessionCost: undefined,
+        currentContext: undefined,
+        compactSummary: undefined,
+        compactPending: false,
+        sessionAction: null,
+        carryContext: undefined,
+        forkedFrom: undefined,
+        planning: false,
+        messages: [],
+        status: 'idle',
+        error: null,
+        updatedAt: Date.now(),
+      }
+      const { messages: _messages, ...header } = reset
+      try {
+        const page = await api.agentChatReset(chatId, {
+          ...header,
+          customProviderId: header.customProviderId ?? null,
+          currentContext: null,
+          sessionUsage: null,
+          sessionCost: null,
+          compactSummary: null,
+          carryContext: null,
+          forkedFrom: null,
+          messages: [],
+        })
+        const normalized = normalizeChat({ ...page.header, messages: page.messages }) ?? reset
+        const next = options.keepTitle ? { ...normalized, title: reset.title } : normalized
+        const pages = { ...get().pages, [chatId]: page }
+        const chatDrafts = { ...get().chatDrafts }
+        delete chatDrafts[chatId]
+        const queues = { ...get().queues }
+        if (!preserveQueue) delete queues[chatId]
+        const interjecting = { ...get().interjecting }
+        delete interjecting[chatId]
+        set({
+          chats: { ...get().chats, [chatId]: { ...next, messages: [], status: 'idle', error: null } },
+          pages,
+          chatDrafts,
+          queues,
+          interjecting,
+          focusRequests: { ...get().focusRequests, [chatId]: (get().focusRequests[chatId] ?? 0) + 1 },
+        })
+        if (!preserveQueue) {
+          unqueueMenuBarTasks(chatId, (queuedBeforeReset ?? []).filter((item) => !item.action).map((item) => item.id))
+        }
+        useTabs.getState().setTabName(chatTabId(chatId), next.title)
+        return true
+      } catch (error) {
+        restoreQueue()
+        const current = get().chats[chatId]
+        if (current) {
+          set({ chats: { ...get().chats, [chatId]: { ...current, error: errorText(error) } } })
+          schedulePersist(chatId)
+        }
+        return false
+      }
+    })()
+    const result = work.finally(() => {
+      if (resetLocks.get(chatId) === result) resetLocks.delete(chatId)
+    })
+    resetLocks.set(chatId, result)
+    return result
+  }
+
+  const restartSessionNow = (chatId: string): boolean => {
+    const chat = get().chats[chatId]
+    if (!chat || get().deletingChats[chatId] || chat.status === 'running') return false
+    set({ chats: { ...get().chats, [chatId]: { ...chat, sessionId: null, sessionAction: null,
+      sessionUsage: undefined, sessionCost: undefined, currentContext: undefined, compactSummary: undefined, error: null, status: 'idle' } } })
+    schedulePersist(chatId)
+    return true
+  }
+
+  /** Keep a message or local session control behind active work in FIFO order. */
+  const enqueueMessage = (
+    chatId: string,
+    draft: AgentDraft,
+    composerDraft?: AgentDraft,
+    action?: AgentQueuedSessionAction,
+  ) => {
     if (!hasAgentDraftContent(draft)) return
     const queue = get().queues[chatId] ?? []
     const id = agentUid('q')
-    const next = { id, ...snapshotAgentDraft(draft) }
+    const next: AgentQueuedMessage = { id, ...snapshotAgentDraft(draft), ...(action ? { action } : {}) }
     set({
       queues: {
         ...get().queues,
@@ -1162,35 +1287,98 @@ export const useAgent = create<AgentStore>((set, get) => {
       } : {}),
     })
     const chat = get().chats[chatId]
-    if (chat) queueMenuBarTask(chat, id, next, turnTitleFor(chat, next))
+    if (chat && !action) queueMenuBarTask(chat, id, next, turnTitleFor(chat, next))
   }
 
-  /** Start the oldest queued message after a successful turn. Stop retains the queue. */
+  const queueDrains = new Set<string>()
+  const queueDrainRequests = new Set<string>()
+  const restoreQueueHead = (chatId: string, head: AgentQueuedMessage) => {
+    if (!get().chats[chatId]) return
+    const remaining = get().queues[chatId] ?? []
+    if (!remaining.some((item) => item.id === head.id)) {
+      set({ queues: { ...get().queues, [chatId]: [head, ...remaining] } })
+    }
+  }
+
+  /** Run queued controls and prompts one at a time. Stop and failures retain the queue. */
   const drainQueue = (chatId: string) => {
-    if (!useSettings.getState().agentEnabled || get().interjecting[chatId] || get().deletingChats[chatId]) return
-    const chat = get().chats[chatId]
-    if (!chat || findPendingQuestion(chat.messages) || findPendingPlanAction(chat.messages) || get().pages[chatId]?.hasPendingQuestion || get().pages[chatId]?.hasUnhandledPlanAction) return
-    const queue = get().queues[chatId] ?? []
-    if (queue.length === 0) return
-    const [head, ...rest] = queue
-    const queues = { ...get().queues }
-    if (rest.length > 0) queues[chatId] = rest
-    else delete queues[chatId]
-    set({ queues })
-    void runTurn(
-      chatId,
-      snapshotAgentDraft(head),
-      true,
-      undefined,
-      undefined,
-      { menuBarTaskId: head.id },
-    ).then(accepted => {
-      if (accepted || !get().chats[chatId]) return
-      const remaining = get().queues[chatId] ?? []
-      if (!remaining.some(item => item.id === head.id)) {
-        set({ queues: { ...get().queues, [chatId]: [head, ...remaining] } })
+    if (queueDrains.has(chatId)) {
+      queueDrainRequests.add(chatId)
+      return
+    }
+    const drain = async () => {
+      while (true) {
+        if (!useSettings.getState().agentEnabled || get().interjecting[chatId] || get().deletingChats[chatId] || resetLocks.has(chatId)) return
+        const chat = get().chats[chatId]
+        if (!chat || chat.status === 'running') return
+        const queue = get().queues[chatId] ?? []
+        if (queue.length === 0) return
+        const [head, ...rest] = queue
+        // Prompts wait for pending user decisions. Session controls can discard those gates safely.
+        if (!head.action && pendingSessionGate(chatId)) return
+        const queues = { ...get().queues }
+        if (rest.length > 0) queues[chatId] = rest
+        else delete queues[chatId]
+        set({ queues })
+
+        if (head.action) {
+          const accepted = head.action === 'reset-chat'
+            ? await performResetChat(chatId, { preserveQueue: true })
+            : restartSessionNow(chatId)
+          if (!accepted) {
+            restoreQueueHead(chatId, head)
+            return
+          }
+          continue
+        }
+
+        const accepted = await runTurn(
+          chatId,
+          snapshotAgentDraft(head),
+          true,
+          undefined,
+          undefined,
+          { menuBarTaskId: head.id },
+        )
+        if (!accepted) restoreQueueHead(chatId, head)
+        return
       }
+    }
+    queueDrains.add(chatId)
+    void drain().catch((error) => {
+      const current = get().chats[chatId]
+      if (current) set({ chats: { ...get().chats, [chatId]: { ...current, error: errorText(error) } } })
+    }).finally(() => {
+      queueDrains.delete(chatId)
+      if (queueDrainRequests.delete(chatId)) drainQueue(chatId)
     })
+  }
+
+  /** Queue a reset while a turn or older queue work is still active; otherwise reset immediately. */
+  const requestResetChat = (
+    chatId: string,
+    options?: { keepTitle?: boolean },
+    composerDraft?: AgentDraft,
+  ): Promise<boolean> => {
+    const chat = get().chats[chatId]
+    if (!chat || get().deletingChats[chatId] || resetLocks.has(chatId)) return Promise.resolve(false)
+    if (chat.status === 'running' || (get().queues[chatId]?.length ?? 0) > 0) {
+      enqueueMessage(chatId, { text: '/new', mentions: [] }, composerDraft, 'reset-chat')
+      if (chat.status !== 'running') drainQueue(chatId)
+      return Promise.resolve(true)
+    }
+    return performResetChat(chatId, options)
+  }
+
+  const requestRestartSession = (chatId: string) => {
+    const chat = get().chats[chatId]
+    if (!chat || get().deletingChats[chatId] || resetLocks.has(chatId)) return
+    if (chat.status === 'running' || (get().queues[chatId]?.length ?? 0) > 0) {
+      enqueueMessage(chatId, { text: t('agent.local.restart'), mentions: [] }, undefined, 'restart-session')
+      if (chat.status !== 'running') drainQueue(chatId)
+      return
+    }
+    restartSessionNow(chatId)
   }
 
   const patchLastAssistant = (
@@ -1345,13 +1533,7 @@ export const useAgent = create<AgentStore>((set, get) => {
   return {
     localPicker: null,
     focusRequests: {},
-    restartSession: (chatId) => {
-      const chat = get().chats[chatId]
-      if (!chat || get().deletingChats[chatId] || chat.status === 'running') return
-      set({ chats: { ...get().chats, [chatId]: { ...chat, sessionId: null, sessionAction: null,
-        sessionUsage: undefined, sessionCost: undefined, currentContext: undefined, compactSummary: undefined, error: null, status: 'idle' } } })
-      schedulePersist(chatId)
-    },
+    restartSession: requestRestartSession,
     pages: {},
     pageLoading: {},
     historyByRoot: {},
@@ -2340,7 +2522,7 @@ export const useAgent = create<AgentStore>((set, get) => {
 
     forgetChat: (id) => {
       chatEpochs.delete(id)
-      const queuedMenuBarIds = (get().queues[id] ?? []).map((item) => item.id)
+      const queuedMenuBarIds = (get().queues[id] ?? []).filter((item) => !item.action).map((item) => item.id)
       const leaving = get().chats[id]
       const chats = { ...get().chats }
       delete chats[id]
@@ -2478,9 +2660,13 @@ export const useAgent = create<AgentStore>((set, get) => {
       }
       if (local) {
         try {
-          if (chat.status === 'running' && !['new', 'resume', 'status', 'help'].includes(local.id)) throw new Error(t('agent.local.busy'))
           const noArgs = ['new', 'fork', 'compact', 'status', 'help']
           if (local.args && noArgs.includes(local.id)) throw new Error(t('agent.local.invalidArgs'))
+          if (local.id === 'new') {
+            await requestResetChat(chatId, undefined, composerDraft)
+            return
+          }
+          if (chat.status === 'running' && !['resume', 'status', 'help'].includes(local.id)) throw new Error(t('agent.local.busy'))
           const blocked = !!findPendingQuestion(chat.messages) || !!findPendingPlanAction(chat.messages) ||
             get().pages[chatId]?.hasPendingQuestion || get().pages[chatId]?.hasUnhandledPlanAction
           // Compacting is the way out of a full context, so it must not be gated by the very thing
@@ -2491,7 +2677,6 @@ export const useAgent = create<AgentStore>((set, get) => {
           if (['compact', 'fork', 'permissions'].includes(local.id) &&
             (local.id !== 'compact' || !full) &&
             (blocked || (get().queues[chatId]?.length ?? 0) > 0)) throw new Error(t('agent.local.busy'))
-          if (local.id === 'new') { await get().resetChat(chatId); return }
           get().setChatDraft(chatId, { text: '', command: undefined, quote: undefined })
           if (local.id === 'model') {
             if (local.args) {
@@ -2745,7 +2930,7 @@ export const useAgent = create<AgentStore>((set, get) => {
           return accepted
         }
         if (action === 'implement-fresh') {
-          const reset = await get().resetChat(chatId, { keepTitle: true })
+          const reset = await performResetChat(chatId, { keepTitle: true })
           if (!reset) {
             await updateCard(false, 'failed')
             return false
@@ -2796,12 +2981,14 @@ export const useAgent = create<AgentStore>((set, get) => {
 
     removeQueued: (chatId, id) => {
       if (get().deletingChats[chatId] || get().interjecting[chatId] === id) return
-      const queue = (get().queues[chatId] ?? []).filter((item) => item.id !== id)
+      const current = get().queues[chatId] ?? []
+      const target = current.find((item) => item.id === id)
+      const queue = current.filter((item) => item.id !== id)
       const queues = { ...get().queues }
       if (queue.length > 0) queues[chatId] = queue
       else delete queues[chatId]
       set({ queues })
-      unqueueMenuBarTasks(chatId, [id])
+      if (target && !target.action) unqueueMenuBarTasks(chatId, [id])
     },
 
     editQueued: (chatId, id) => {
@@ -2810,6 +2997,19 @@ export const useAgent = create<AgentStore>((set, get) => {
       const item = queue.find((entry) => entry.id === id)
       if (!item) return false
       const current: AgentDraft = get().chatDrafts[chatId] ?? { text: '', mentions: [] }
+      if (item.action) {
+        if (hasAgentDraftContent(current)) return false
+        const nextQueue = queue.filter((entry) => entry.id !== id)
+        const queues = { ...get().queues }
+        if (nextQueue.length > 0) queues[chatId] = nextQueue
+        else delete queues[chatId]
+        set({
+          queues,
+          chatDrafts: { ...get().chatDrafts, [chatId]: { text: item.text, mentions: [] } },
+          focusRequests: { ...get().focusRequests, [chatId]: (get().focusRequests[chatId] ?? 0) + 1 },
+        })
+        return true
+      }
       const text = current.text.trim() && item.text.trim()
         ? `${current.text.replace(/\s+$/, '')}\n\n${item.text.replace(/^\s+/, '')}`
         : current.text.trim() ? current.text : item.text
@@ -2849,7 +3049,8 @@ export const useAgent = create<AgentStore>((set, get) => {
           get().pages[chatId]?.hasPendingQuestion || get().pages[chatId]?.hasUnhandledPlanAction ||
           [...planActionLocks].some(key => key.startsWith(`${chatId}:`))
       }
-      if (blocked() || get().interjecting[chatId] || !get().queues[chatId]?.some(item => item.id === id)) return false
+      const selected = get().queues[chatId]?.find(item => item.id === id)
+      if (blocked() || get().interjecting[chatId] || !selected || selected.action) return false
       set({ interjecting: { ...get().interjecting, [chatId]: id } })
       let unsubscribe: (() => void) | undefined
       let accepted = false
@@ -2880,6 +3081,7 @@ export const useAgent = create<AgentStore>((set, get) => {
         const index = queue.findIndex(item => item.id === id)
         if (index < 0) return false
         const item = queue[index]
+        if (item.action) return false
         const queues = { ...get().queues, [chatId]: queue.filter(entry => entry.id !== id) }
         if (!queues[chatId].length) delete queues[chatId]
         removed = { item, index }
@@ -3414,138 +3616,7 @@ export const useAgent = create<AgentStore>((set, get) => {
       })
     },
 
-    resetChat: (chatId, options) => {
-      if (get().deletingChats[chatId]) return Promise.resolve(false)
-      const existing = resetLocks.get(chatId)
-      if (existing) return existing
-      const work = (async () => {
-      let chat = get().chats[chatId]
-      if (!chat) return false
-      const queuedBeforeReset = get().queues[chatId]
-      const restoreQueue = () => {
-        if (!queuedBeforeReset?.length || get().queues[chatId]?.length) return
-        set({ queues: { ...get().queues, [chatId]: queuedBeforeReset } })
-      }
-
-      // Subscribe before cancelling: the matching Done event may arrive before the IPC call
-      // resolves, and reset must never race the old process or its queued drain.
-      const runId = chat.status === 'running' ? chat.activeRunId : null
-      if (runId) {
-        let unsubscribe: (() => void) | undefined
-        const stopped = new Promise<boolean>((resolve) => {
-          unsubscribe = useAgent.subscribe((state) => {
-            const current = state.chats[chatId]
-            if (!current || current.activeRunId !== runId || current.status !== 'running') resolve(true)
-          })
-        })
-        try {
-          // Drop queued work before Done can automatically drain it.
-          const queues = { ...get().queues }
-          delete queues[chatId]
-          set({ queues })
-          await api.agentCancel(chatId)
-          if (!await stopped) {
-            restoreQueue()
-            return false
-          }
-        } catch (error) {
-          restoreQueue()
-          const current = get().chats[chatId]
-          if (current) {
-            set({ chats: { ...get().chats, [chatId]: { ...current, error: errorText(error) } } })
-            schedulePersist(chatId)
-          }
-          return false
-        } finally {
-          unsubscribe?.()
-        }
-      }
-
-      chat = get().chats[chatId]
-      if (!chat || get().deletingChats[chatId] || chat.status === 'running') return false
-
-      const timer = timers.get(chatId)
-      if (timer) clearTimeout(timer)
-      timers.delete(chatId)
-      dirty.delete(chatId)
-      try {
-        await writeQueues.get(chatId)
-      } catch {
-        // The reset below is the authoritative write; a failed older patch must not block it.
-      }
-
-      const choice = options?.keepTitle ? null : projectChoice(chat.root)
-      const reset: AgentChat = {
-        ...chat,
-        ...(choice && projectChoiceAvailable(choice, get().providers)
-          ? { ...choice, customProviderId: choice.customProviderId } : {}),
-        title: options?.keepTitle ? chat.title : '',
-        activeRunId: null,
-        eventSequence: undefined,
-        sessionId: null,
-        sessionUsage: undefined,
-        sessionCost: undefined,
-        currentContext: undefined,
-        compactSummary: undefined,
-        compactPending: false,
-        sessionAction: null,
-        carryContext: undefined,
-        forkedFrom: undefined,
-        planning: false,
-        messages: [],
-        status: 'idle',
-        error: null,
-        updatedAt: Date.now(),
-      }
-      const { messages: _messages, ...header } = reset
-      try {
-        const page = await api.agentChatReset(chatId, {
-          ...header,
-          customProviderId: header.customProviderId ?? null,
-          currentContext: null,
-          sessionUsage: null,
-          sessionCost: null,
-          compactSummary: null,
-          carryContext: null,
-          forkedFrom: null,
-          messages: [],
-        })
-        const normalized = normalizeChat({ ...page.header, messages: page.messages }) ?? reset
-        const next = options?.keepTitle ? { ...normalized, title: reset.title } : normalized
-        const pages = { ...get().pages, [chatId]: page }
-        const chatDrafts = { ...get().chatDrafts }
-        delete chatDrafts[chatId]
-        const queues = { ...get().queues }
-        delete queues[chatId]
-        const interjecting = { ...get().interjecting }
-        delete interjecting[chatId]
-        set({
-          chats: { ...get().chats, [chatId]: { ...next, messages: [], status: 'idle', error: null } },
-          pages,
-          chatDrafts,
-          queues,
-          interjecting,
-          focusRequests: { ...get().focusRequests, [chatId]: (get().focusRequests[chatId] ?? 0) + 1 },
-        })
-        unqueueMenuBarTasks(chatId, (queuedBeforeReset ?? []).map((item) => item.id))
-        useTabs.getState().setTabName(chatTabId(chatId), next.title)
-        return true
-      } catch (error) {
-        restoreQueue()
-        const current = get().chats[chatId]
-        if (current) {
-          set({ chats: { ...get().chats, [chatId]: { ...current, error: errorText(error) } } })
-          schedulePersist(chatId)
-        }
-        return false
-      }
-      })()
-      const result = work.finally(() => {
-        if (resetLocks.get(chatId) === result) resetLocks.delete(chatId)
-      })
-      resetLocks.set(chatId, result)
-      return result
-    },
+    resetChat: (chatId, options) => requestResetChat(chatId, options),
 
     newChatFrom: (chatId) => {
       const chat = get().chats[chatId]

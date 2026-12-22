@@ -6,7 +6,6 @@ scope:
   - scripts/build-ui-icons.mjs
   - scripts/ui-icons.test.mjs
   - src/components/Icon.tsx
-  - src/components/Icon.test.tsx
   - src/assets/uiIcons.generated.ts
   - site/src/uiIcons.generated.ts
 keywords:

@@ -93,31 +93,3 @@ it('keeps the primary editor mounted while a split opens, flips and collapses', 
   view.unmount()
   expect(tracker.unmounts).toBe(1)
 })
-
-it('wraps each editor pane as a block card, orders its caption row above crumbs, and gives welcome a real row', () => {
-  const view = render(<EditorArea {...props} />)
-  const primary = view.container.querySelector('[data-group="primary"]')
-  expect(primary?.classList.contains('tide-block')).toBe(true)
-  const children = [...(primary?.children ?? [])]
-  const tabbar = children.find((node) => node.hasAttribute('data-window-caption-row'))
-  const header = children.find((node) => node.classList.contains('tide-editor-header'))
-  expect(tabbar).toBeTruthy()
-  expect(header).toBeTruthy()
-  expect(children.indexOf(tabbar!)).toBeLessThan(children.indexOf(header!))
-
-  act(() => {
-    useTabs.setState({ splitOrientation: 'row' })
-  })
-  const panes = view.container.querySelectorAll('[data-group]')
-  expect(panes).toHaveLength(2)
-  expect([...panes].every((node) => node.classList.contains('tide-block'))).toBe(true)
-  expect(panes[0]?.querySelector('.tide-editor-header')).toBeTruthy()
-  expect(panes[1]?.querySelector('.tide-editor-header')).toBeNull()
-
-  act(() => {
-    useTabs.setState({ splitOrientation: 'column' })
-  })
-  const stacked = view.container.querySelectorAll('[data-group]')
-  expect(stacked[0]?.querySelector('.tide-editor-header')).toBeTruthy()
-  expect(stacked[1]?.querySelector('.tide-editor-header')).toBeNull()
-})

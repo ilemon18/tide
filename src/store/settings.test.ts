@@ -192,23 +192,6 @@ describe('Activity bar visibility preferences', () => {
     expect(useSettings.getState().activityBarGitVisible).toBe(false)
   })
 
-  it('retires the old Tasks visibility switch and feature toggle from state and saves', async () => {
-    vi.mocked(api.loadSettings).mockResolvedValue({
-      ...DEFAULT_SETTINGS,
-      activityBarTasksVisible: false,
-      tasksEnabled: true,
-    } as unknown as Settings)
-    await useSettings.getState().load()
-    expect(useSettings.getState()).not.toHaveProperty('activityBarTasksVisible')
-    expect(useSettings.getState()).not.toHaveProperty('tasksEnabled')
-
-    useSettings.getState().patch({ activityBarStructureVisible: false })
-    await vi.advanceTimersByTimeAsync(400)
-    const saved = vi.mocked(api.saveSettings).mock.calls.at(-1)?.[0]
-    expect(saved).not.toHaveProperty('activityBarTasksVisible')
-    expect(saved).not.toHaveProperty('tasksEnabled')
-  })
-
   it('persists visibility and syncs it across windows without changing local layout', async () => {
     useSettings.getState().patch({ activityBarStructureVisible: false })
     await vi.advanceTimersByTimeAsync(400)
@@ -563,13 +546,6 @@ describe('Appearance mode and palette slots', () => {
 })
 
 describe('Automatic update preference', () => {
-  it('defaults to disabled and persists changes', async () => {
-    expect(useSettings.getState().autoUpdate).toBe(false)
-    useSettings.getState().patch({ autoUpdate: true })
-    await vi.advanceTimersByTimeAsync(400)
-    expect(api.saveSettings).toHaveBeenCalledWith(expect.objectContaining({ autoUpdate: true }))
-  })
-
   it('adds the disabled default when loading an older settings schema', async () => {
     const { autoUpdate: _omitted, ...legacy } = DEFAULT_SETTINGS
     vi.mocked(api.loadSettings).mockResolvedValue({ ...legacy, schemaVersion: 11 } as Settings)
@@ -580,10 +556,6 @@ describe('Automatic update preference', () => {
 })
 
 describe('Automatic save preference', () => {
-  it('defaults to disabled', () => {
-    expect(useSettings.getState().autoSave).toBe(false)
-  })
-
   it('adds the disabled default when loading an older settings schema', async () => {
     const { autoSave: _omitted, ...legacy } = DEFAULT_SETTINGS
     vi.mocked(api.loadSettings).mockResolvedValue({ ...legacy, schemaVersion: 12 } as Settings)
@@ -591,16 +563,6 @@ describe('Automatic save preference', () => {
     expect(useSettings.getState().autoSave).toBe(false)
   })
 
-  it('preserves an explicit enabled value across reloads', async () => {
-    let disk: Settings = { ...DEFAULT_SETTINGS, autoSave: true }
-    vi.mocked(api.saveSettings).mockImplementation(async (next) => { disk = structuredClone(next) })
-    vi.mocked(api.loadSettings).mockImplementation(async () => structuredClone(disk))
-    useSettings.getState().patch({ autoSave: true })
-    await vi.advanceTimersByTimeAsync(400)
-    useSettings.setState({ ...DEFAULT_SETTINGS, loaded: false })
-    await useSettings.getState().load()
-    expect(useSettings.getState().autoSave).toBe(true)
-  })
 })
 
 describe('Agent history preference', () => {

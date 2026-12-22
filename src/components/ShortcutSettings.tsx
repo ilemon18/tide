@@ -1,11 +1,12 @@
 import { useEffect, useId, useRef, useState } from 'react'
-import { createPortal } from 'react-dom'
 import { useSettings } from '../store/settings'
 import { useUi } from '../store/ui'
 import { useT, type MessageKey } from '../i18n'
 import { COMMANDS, commandDefinition, defaultBindings, type ShortcutScope } from '../lib/commandRegistry'
 import { isMac } from '../lib/paths'
-import { dialogFooter, dialogPrimaryButton, dialogSecondaryButton, dialogSurface } from './DialogControls'
+import { Button } from './Button'
+import { DialogBody, DialogFooter, DialogHeader } from './DialogParts'
+import { ModalOverlay } from './overlay/Overlay'
 import {
   assignShortcuts, captureShortcutRecording, formatBinding, formatModifiers, isReservedShortcut,
   resolveShortcuts, shortcutConflicts, shortcutFromEvent, shortcutModifiers, startShortcutRecording,
@@ -135,21 +136,12 @@ export function ShortcutSettings() {
         <div className="text-sm text-fg">{gestureTitle}</div>
         <p className="mt-1 cursor-text select-text text-xs leading-relaxed text-muted">{gestureHint}</p>
       </section>}
-      {recording && createPortal(
-        <div className="fixed inset-0 z-[var(--z-dialog)] flex items-center justify-center bg-black/35 p-4"
-          onMouseDown={event => { if (event.target === event.currentTarget) setRecording(null) }}>
-          <div ref={recordingDialog} data-shortcut-dialog role="dialog" aria-modal="true" aria-labelledby={titleId}
-            className={`${dialogSurface} w-full max-w-[420px]`}
-            onKeyDownCapture={event => {
-              if (event.key !== 'Tab' || event.metaKey || event.ctrlKey || event.altKey) return
-              const controls = Array.from(recordingDialog.current?.querySelectorAll<HTMLElement>('input, button:not(:disabled)') ?? [])
-              const index = controls.indexOf(document.activeElement as HTMLElement)
-              event.preventDefault()
-              controls[(index + (event.shiftKey ? -1 : 1) + controls.length) % controls.length]?.focus()
-            }}>
-            <div className="px-4 pb-4 pt-4">
-              <h2 id={titleId} className="text-md font-semibold text-fg">{t('shortcuts.recordTitle')}</h2>
-              <p className="mt-2 text-sm text-fg">{t(commandDefinition(recording.id)!.titleKey)}</p>
+      {recording && (
+        <ModalOverlay size="form" labelledBy={titleId} initialFocusRef={recordingInput} dismissOnBackdrop onClose={() => setRecording(null)}>
+          <div ref={recordingDialog} className="flex min-h-0 flex-1 flex-col">
+            <DialogHeader title={t('shortcuts.recordTitle')} titleId={titleId} onClose={() => setRecording(null)} closeLabel={t('common.close')} />
+            <DialogBody>
+              <p className="text-sm text-fg">{t(commandDefinition(recording.id)!.titleKey)}</p>
               {recording.original && <p className="mt-2 text-xs text-muted">{t('shortcuts.currentBinding', {
                 keys: formatBinding(recording.original, mac, bindingOptions),
               })}</p>}
@@ -163,14 +155,13 @@ export function ShortcutSettings() {
               {conflicts.length > 0 && <p className="mt-3 text-xs text-warning" role="status">{t('shortcuts.conflict', {
                 commands: conflicts.map(id => t(commandDefinition(id)!.titleKey)).join(', '),
               })}</p>}
-            </div>
-            <div className={dialogFooter}>
-              <button type="button" className={dialogSecondaryButton} onClick={() => setRecording(null)}>{t('common.cancel')}</button>
-              <button type="button" className={dialogPrimaryButton}
-                disabled={!recording.candidate} onClick={save}>{t('shortcuts.save')}</button>
-            </div>
+            </DialogBody>
+            <DialogFooter>
+              <Button variant="secondary" onClick={() => setRecording(null)}>{t('common.cancel')}</Button>
+              <Button variant="primary" disabled={!recording.candidate} onClick={save}>{t('shortcuts.save')}</Button>
+            </DialogFooter>
           </div>
-        </div>, document.body,
+        </ModalOverlay>
       )}
       {groups.map(group => (
         <section key={group}>

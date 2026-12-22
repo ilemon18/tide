@@ -14,7 +14,7 @@ type TestTab = {
   preview?: boolean
 }
 
-const { state, actions, startDragging } = vi.hoisted(() => ({
+const { state, actions } = vi.hoisted(() => ({
   state: {
     workspace: {
       roots: [{ id: '/repo', name: 'flash' }],
@@ -27,13 +27,9 @@ const { state, actions, startDragging } = vi.hoisted(() => ({
     },
   },
   actions: {
-    revealInExplorer: vi.fn(),
     jumpToLine: vi.fn(),
   },
-  startDragging: vi.fn().mockResolvedValue(undefined),
 }))
-vi.mock('@tauri-apps/api/window', () => ({ getCurrentWindow: () => ({ startDragging }) }))
-
 let available = 1000
 
 const rect = (width: number): DOMRect =>
@@ -58,7 +54,6 @@ vi.mock('../store/tabs', () => ({
     { getState: () => ({ jumpToLine: actions.jumpToLine }) },
   ),
 }))
-vi.mock('../lib/actions', () => ({ revealInExplorer: actions.revealInExplorer }))
 vi.mock('../i18n', () => {
   const messages: Record<string, string> = {
     'titlebar.goToSymbol': 'Go to {name}',
@@ -77,7 +72,6 @@ vi.mock('./SymbolGlyph', () => ({ SymbolGlyph: () => null }))
 
 import { useCursorSymbol } from '../store/cursorSymbol'
 import { ActiveBreadcrumbs } from './ActiveBreadcrumbs'
-import { revealInExplorer } from '../lib/actions'
 
 function openFile(rel: string) {
   state.tabs.tabs = [{
@@ -118,31 +112,10 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup()
-  delete (window as Window & { __TAURI_INTERNALS__?: unknown }).__TAURI_INTERNALS__
-  startDragging.mockClear()
   useCursorSymbol.getState().clear()
   vi.clearAllMocks()
   vi.restoreAllMocks()
   vi.unstubAllGlobals()
-})
-
-it('folds the middle of a deep path and keeps the file name', () => {
-  openFile('src/components/agent/AgentChat.tsx')
-  available = 160
-  render(<ActiveBreadcrumbs />)
-
-  expect(screen.queryByRole('button', { name: 'src' })).toBeNull()
-  expect(screen.getByRole('button', { name: 'AgentChat.tsx' })).toBeTruthy()
-  expect(screen.getByRole('button', { name: 'Show src › components › agent in Explorer' })).toBeTruthy()
-})
-
-it('locates the first hidden folder from the overflow marker', () => {
-  openFile('src/components/agent/AgentChat.tsx')
-  available = 160
-  render(<ActiveBreadcrumbs />)
-
-  fireEvent.click(screen.getByRole('button', { name: 'Show src › components › agent in Explorer' }))
-  expect(revealInExplorer).toHaveBeenCalledWith('/repo', 'src', true, { center: true })
 })
 
 it('closes a directory menu when its crumb folds away', async () => {
@@ -155,31 +128,4 @@ it('closes a directory menu when its crumb folds away', async () => {
   fireEvent(window, new Event('resize'))
 
   await waitFor(() => expect(screen.queryByTestId('breadcrumb-menu-src')).toBeNull())
-})
-
-const hiddenPathTabs: Array<[string, TestTab | null]> = [
-  ['no active tab', null],
-  ['chat tab', { id: 't1', root: '/repo', rel: 'src/config.yaml', kind: 'chat' as const }],
-  ['untitled tab', { id: 't1', root: '/repo', rel: '', kind: 'untitled' as const }],
-  ['external file', { id: 't1', root: '/repo', rel: 'src/config.yaml', kind: 'file' as const, external: true }],
-]
-
-it.each(hiddenPathTabs)('hides the path header for %s', (_label, tab) => {
-  if (tab) {
-    state.tabs.tabs = [tab]
-    state.tabs.activeId = 't1'
-  }
-  const view = render(<ActiveBreadcrumbs />)
-  expect(view.container.querySelector('.tide-editor-header')).toBeNull()
-})
-
-it('renders a compact path header and starts window drags from its blank space', () => {
-  Object.defineProperty(window, '__TAURI_INTERNALS__', { value: {}, configurable: true })
-  openFile('src/config.yaml')
-  const view = render(<ActiveBreadcrumbs />)
-  const header = view.container.querySelector<HTMLElement>('.tide-editor-header')!
-  expect(header.classList.contains('h-7')).toBe(true)
-  expect(header.querySelector('[data-breadcrumb-trail]')).toBeTruthy()
-  fireEvent.mouseDown(header, { button: 0, detail: 1 })
-  expect(startDragging).toHaveBeenCalledOnce()
 })

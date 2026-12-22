@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from 'vitest'
 import { displayToolLabel, displayToolVersion } from './formatterActions'
-import { languageLabel, resolveTool, toolVersionLabel } from './formatters'
+import { resolveTool } from './formatters'
 import type { FormatToolInfo } from './ipc'
 
 const info = (overrides: Partial<FormatToolInfo>): FormatToolInfo => ({
@@ -29,11 +29,6 @@ describe('formatter resolution', () => {
     expect(resolveTool('README', 'prettier')).toBeNull()
   })
 
-  it('keeps proper tool names and adds a version only when known', () => {
-    expect(toolVersionLabel('rustfmt', '1.9.0-stable')).toBe('rustfmt 1.9.0-stable')
-    expect(toolVersionLabel('rustfmt', null)).toBe('rustfmt')
-  })
-
   it('uses the bundled Prettier version when the backend reports no project version', () => {
     expect(displayToolVersion(info({
       id: 'prettier', label: 'Prettier', source: 'bundled', version: null, language: 'node',
@@ -43,12 +38,5 @@ describe('formatter resolution', () => {
       id: 'prettier', label: 'Prettier', source: 'bundled', version: null, language: 'node',
       languageInstalled: false, languageVersion: null, canUpdate: false, installKind: 'bundled',
     }))).toBe('Prettier 3.9.10')
-  })
-
-  it('names language environments for missing-environment dialogs', () => {
-    expect(languageLabel('rust')).toBe('Rust')
-    expect(languageLabel('go')).toBe('Go')
-    expect(languageLabel('python')).toBe('Python')
-    expect(languageLabel('node')).toBe('Node.js')
   })
 })

@@ -1,18 +1,12 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { api, errorText, type GitIdentity, type GitPreferences, type GitRemote } from '../lib/ipc'
 import { useGit, waitForIndexQueue } from '../store/git'
 import { useUi } from '../store/ui'
 import { GIT_LOCALES, GIT_LOCALE_LABELS, useT, type MessageKey } from '../i18n'
 import { Card, Row, Toggle, SettingsChoices, settingsPicker, settingsInput as inputStyle } from './SettingsControls'
-import {
-  dialogDangerSecondaryButton,
-  dialogFrame,
-  dialogHeader,
-  dialogIconButton,
-  dialogPrimaryButton,
-  dialogSecondaryButton,
-  dialogTitle,
-} from './DialogControls'
+import { Button } from './Button'
+import { DialogBody, DialogHeader } from './DialogParts'
+import { ModalOverlay } from './overlay/Overlay'
 import { Picker } from './Picker'
 import { Icon } from './Icon'
 import { GitPreviewSettings } from './GitPreviewSettings'
@@ -55,7 +49,7 @@ export function GitSettings({ root, onClose }: { root: string | null; onClose: (
     [url, setUrl] = useState('')
   const [running, setRunning] = useState(false),
     [loaded, setLoaded] = useState(false)
-  const ref = useRef<HTMLDivElement>(null)
+  const titleId = useId()
   const identityTouched = useRef(false)
   useEffect(() => {
     let disposed = false
@@ -74,7 +68,6 @@ export function GitSettings({ root, onClose }: { root: string | null; onClose: (
       .finally(() => {
         if (!disposed) setLoaded(true)
       })
-    ref.current?.querySelector<HTMLElement>('button')?.focus()
     return () => {
       disposed = true
     }
@@ -86,35 +79,6 @@ export function GitSettings({ root, onClose }: { root: string | null; onClose: (
     setEmail(identity?.email ?? '')
     setUseGlobal(info?.useGlobal ?? true)
   }, [info, scope, globalIdentity])
-  useEffect(() => {
-    const keydown = (event: KeyboardEvent) => {
-      if (useUi.getState().confirmReq || document.querySelector('[data-context-menu]')) return
-      if (event.key === 'Escape') {
-        event.preventDefault()
-        event.stopPropagation()
-        if (!running && !gitBusy && !useUi.getState().confirmReq) onClose()
-      }
-      if (event.key !== 'Tab') return
-      const controls = [
-        ...(ref.current?.querySelectorAll<HTMLElement>(
-          'button:not(:disabled), input:not(:disabled)',
-        ) ?? []),
-      ]
-      if (!controls.length) {
-        event.preventDefault()
-        return
-      }
-      if (event.shiftKey && document.activeElement === controls[0]) {
-        event.preventDefault()
-        controls.at(-1)?.focus()
-      } else if (!event.shiftKey && document.activeElement === controls.at(-1)) {
-        event.preventDefault()
-        controls[0]?.focus()
-      }
-    }
-    window.addEventListener('keydown', keydown, true)
-    return () => window.removeEventListener('keydown', keydown, true)
-  }, [onClose, running, gitBusy])
   const run = async (operation: () => Promise<unknown>) => {
     const git = useGit.getState()
     if (running || git.busy) return
@@ -142,33 +106,10 @@ export function GitSettings({ root, onClose }: { root: string | null; onClose: (
       await useGit.getState().loadBranches(root, true)
     })
   return (
-    <div
-      className="fixed inset-0 z-[var(--z-dialog)] flex items-center justify-center bg-black/35 p-4"
-      onMouseDown={() => {
-        if (!running && !gitBusy && !useUi.getState().confirmReq) onClose()
-      }}
-    >
-      <div
-        ref={ref}
-        role="dialog"
-        aria-modal="true"
-        data-shortcut-dialog
-        aria-label={t('git.settings.title')}
-        onMouseDown={(event) => event.stopPropagation()}
-        className={`${dialogFrame} flex h-[680px] max-h-[calc(100vh-32px)] w-[760px] max-w-full flex-col bg-bg`}
-      >
-        <div className={dialogHeader}>
-          <h2 className={dialogTitle}>{t('git.settings.title')}</h2>
-          <button
-            aria-label={t('common.close')}
-            disabled={running || gitBusy}
-            className={dialogIconButton}
-            onClick={onClose}
-          >
-            <Icon name="close" size={14} />
-          </button>
-        </div>
-        <div className="flex shrink-0 justify-start overflow-x-auto border-b border-line px-4 py-2">
+    <ModalOverlay size="wide" height="tall" labelledBy={titleId} canDismiss={!running && !gitBusy} dismissOnBackdrop={!running && !gitBusy} onClose={onClose}>
+      <div className="flex min-h-0 flex-1 flex-col">
+        <DialogHeader title={t('git.settings.title')} titleId={titleId} onClose={onClose} closeLabel={t('common.close')} closeDisabled={running || gitBusy} />
+        <div className="flex shrink-0 justify-start overflow-x-auto px-5 py-2">
           <SettingsChoices
             value={section}
             className="max-w-none flex-nowrap justify-start"
@@ -184,7 +125,7 @@ export function GitSettings({ root, onClose }: { root: string | null; onClose: (
             ]}
           />
         </div>
-        <div className="min-h-0 flex-1 overflow-y-auto p-4">
+        <DialogBody>
           {section === 'preview' ? <GitPreviewSettings /> : null}
           {section === 'general' ? (
             <>
@@ -283,8 +224,8 @@ export function GitSettings({ root, onClose }: { root: string | null; onClose: (
                   />
                 </label>
                 <div className="flex justify-end">
-                  <button
-                    className={dialogPrimaryButton}
+                  <Button
+                    variant="primary"
                     disabled={
                       running ||
                       (!(scope === 'local' && useGlobal) &&
@@ -304,7 +245,7 @@ export function GitSettings({ root, onClose }: { root: string | null; onClose: (
                     }
                   >
                     {t('common.save')}
-                  </button>
+                  </Button>
                 </div>
               </div>
             </Card>
@@ -314,8 +255,8 @@ export function GitSettings({ root, onClose }: { root: string | null; onClose: (
               {remotes.map((remote) => (
                 <Row key={remote.name} label={remote.name} hint={remote.url}>
                   <div className="flex gap-1">
-                    <button
-                      className={dialogSecondaryButton}
+                    <Button
+                      variant="secondary"
                       disabled={running || gitBusy}
                       onClick={() => {
                         setOldRemote(remote.name)
@@ -324,9 +265,9 @@ export function GitSettings({ root, onClose }: { root: string | null; onClose: (
                       }}
                     >
                       {t('common.edit')}
-                    </button>
-                    <button
-                      className={dialogDangerSecondaryButton}
+                    </Button>
+                    <Button
+                      variant="dangerQuiet"
                       disabled={running || gitBusy}
                       onClick={() =>
                         void run(async () => {
@@ -348,7 +289,7 @@ export function GitSettings({ root, onClose }: { root: string | null; onClose: (
                       }
                     >
                       {t('common.delete')}
-                    </button>
+                    </Button>
                   </div>
                 </Row>
               ))}
@@ -375,8 +316,8 @@ export function GitSettings({ root, onClose }: { root: string | null; onClose: (
                 </label>
                 <div className="flex justify-end gap-2">
                   {oldRemote ? (
-                    <button
-                      className={dialogSecondaryButton}
+                    <Button
+                      variant="secondary"
                       disabled={running || gitBusy}
                       onClick={() => {
                         setOldRemote(null)
@@ -385,17 +326,17 @@ export function GitSettings({ root, onClose }: { root: string | null; onClose: (
                       }}
                     >
                       {t('common.cancel')}
-                    </button>
+                    </Button>
                   ) : null}
-                  <button
-                    className={dialogPrimaryButton}
+                  <Button
+                    variant="primary"
                     disabled={
                       running || gitBusy || !loaded || !root || !remoteName.trim() || !url.trim()
                     }
                     onClick={saveRemote}
                   >
                     {t(oldRemote ? 'common.save' : 'git.settings.addRemote')}
-                  </button>
+                  </Button>
                 </div>
               </div>
             </Card>
@@ -415,9 +356,9 @@ export function GitSettings({ root, onClose }: { root: string | null; onClose: (
               </div>
             </Card>
           ) : null}
-        </div>
+        </DialogBody>
       </div>
-    </div>
+    </ModalOverlay>
   )
 }
 

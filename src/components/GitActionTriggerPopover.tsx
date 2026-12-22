@@ -1,9 +1,9 @@
-import { useLayoutEffect, useRef, useState } from 'react'
+import { useId, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import type { GitActionTriggerPrompt } from '../lib/gitActionTriggers'
 import { useT } from '../i18n'
 import { Icon } from './Icon'
-import { settingsButton } from './SettingsControls'
+import { Button } from './Button'
 
 const TRIGGER_ARROW_SIZE = 10
 
@@ -19,6 +19,7 @@ export function GitActionTriggerPopover({
   onCancel: () => void
 }) {
   const t = useT()
+  const messageId = useId()
   const popover = useRef<HTMLDivElement>(null)
   const [position, setPosition] = useState({
     left: 8,
@@ -107,15 +108,15 @@ export function GitActionTriggerPopover({
       aria-modal="false"
       aria-live="polite"
       aria-label={t('git.actions.trigger.promptTitle')}
-      aria-describedby="git-action-trigger-message"
-      className="fixed z-[var(--z-menu)] w-[340px] max-w-[calc(100vw-16px)] rounded-popup border border-line bg-panel p-3 shadow-popup"
+      aria-describedby={messageId}
+      className="overlay-popover-surface fixed z-[var(--z-menu)] w-[340px] max-w-[calc(100vw-16px)] p-3"
       data-git-action-trigger-prompt
       style={{ left: position.left, top: position.top }}
     >
       {position.anchored ? (
         <span
           aria-hidden="true"
-          className={`pointer-events-none absolute h-2.5 w-2.5 rotate-45 border border-line bg-panel ${position.side === 'above' ? 'bottom-[-5px] border-l-0 border-t-0' : 'top-[-5px] border-b-0 border-r-0'}`}
+          className="pointer-events-none absolute h-2.5 w-2.5 rotate-45 bg-popup"
           data-git-action-trigger-arrow
           style={{ left: position.arrowLeft }}
         />
@@ -127,7 +128,7 @@ export function GitActionTriggerPopover({
         </span>
       </div>
       <p
-        id="git-action-trigger-message"
+        id={messageId}
         className="mt-2 break-words text-xs text-muted"
         title={message}
       >
@@ -137,16 +138,12 @@ export function GitActionTriggerPopover({
         <span className="mr-auto text-2xs text-muted">
           {t('git.actions.trigger.promptExpires')}
         </span>
-        <button type="button" className={settingsButton + ' cursor-pointer'} onClick={onCancel}>
+        <Button variant="secondary" onClick={onCancel}>
           {t('git.actions.trigger.cancel')}
-        </button>
-        <button
-          type="button"
-          className={settingsButton + ' git-button-primary cursor-pointer'}
-          onClick={onRun}
-        >
+        </Button>
+        <Button variant="primary" onClick={onRun}>
           {t('git.actions.trigger.run')}
-        </button>
+        </Button>
       </div>
     </div>,
     document.body,

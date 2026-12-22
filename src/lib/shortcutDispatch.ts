@@ -5,12 +5,13 @@ import { useUi } from '../store/ui'
 import { terminalFocused } from '../store/terminal'
 import { isMac } from './paths'
 import { captureShortcutRecording, resolveShortcuts, shortcutFromEvent, shortcutIdentity } from './shortcuts'
+import { hasOpenOverlay } from '../components/overlay/overlayStack'
 
 export function dispatchShortcut(event: KeyboardEvent): boolean {
   if (captureShortcutRecording(event)) return true
   if (event.defaultPrevented || event.key === 'Escape') return false
   const ui = useUi.getState()
-  if (ui.confirmReq || ui.promptReq || ui.unsavedReq || ui.overlay || document.querySelector('[data-shortcut-dialog]')) return false
+  if (ui.confirmReq || ui.promptReq || ui.unsavedReq || ui.overlay || hasOpenOverlay() || document.querySelector('[data-shortcut-dialog]')) return false
   const mac = isMac()
   const key = shortcutFromEvent(event, mac)
   if (!key) return false

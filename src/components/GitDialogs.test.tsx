@@ -171,11 +171,11 @@ it('shows project and global identities separately even when they are identical'
   const original = info.global
   info.global = { ...info.effective }
   try {
-    const { container } = render(<GitDialogs dialog={{ kind: 'identity', root: '/repo' }} onClose={vi.fn()} />)
+    render(<GitDialogs dialog={{ kind: 'identity', root: '/repo' }} onClose={vi.fn()} />)
     expect(screen.getByText('git.projectIdentity')).toBeTruthy()
     expect(screen.getByText('git.globalIdentity')).toBeTruthy()
     expect(screen.getAllByText('Project (p@example.invalid)')).toHaveLength(2)
-    expect(container.querySelector('[aria-label="git.identityMode"]')?.parentElement?.className).toContain('justify-center')
+    expect(document.querySelector('[aria-label="git.identityMode"]')?.parentElement?.className).toContain('justify-center')
   } finally { info.global = original }
 })
 

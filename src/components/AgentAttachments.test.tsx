@@ -112,8 +112,8 @@ it('loads and closes a viewport-fitted image preview with exact-file authorizati
   expect(dialog.hasAttribute('data-shortcut-dialog')).toBe(true)
   const image = await screen.findByRole('img', { name: 'shot.png' }) as HTMLImageElement
   expect(image.getAttribute('src')).toBe('blob:preview')
-  expect(image.className).toContain('max-h-[calc(100vh-64px)]')
-  expect(image.className).toContain('max-w-[calc(100vw-64px)]')
+  expect(image.className).toContain('max-h-[calc(100dvh-64px)]')
+  expect(image.className).toContain('max-w-[calc(100dvw-64px)]')
   expect(image.className).toContain('w-auto')
   expect(image.className).not.toContain('w-full')
   expect(image.className).not.toContain('h-full')
@@ -131,8 +131,8 @@ it('loads and closes a viewport-fitted image preview with exact-file authorizati
   expect(document.activeElement).toBe(trigger)
 
   fireEvent.click(trigger)
-  const backdrop = await screen.findByRole('dialog')
-  fireEvent.mouseDown(backdrop)
+  const reopenedDialog = await screen.findByRole('dialog')
+  fireEvent.mouseDown(reopenedDialog.parentElement!)
   await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
   expect(document.activeElement).toBe(trigger)
 })

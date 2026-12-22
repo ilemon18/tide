@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useId, useMemo, useState } from 'react'
 import { api, type GitAction, type GitActionTitleColor, type GitActions } from '../lib/ipc'
 import limits from '../lib/gitActionLimits.json'
 import { useT } from '../i18n'
@@ -11,10 +11,12 @@ import {
   gitActionConfigByteLength,
 } from '../lib/gitActionTriggers'
 import { reportGitError } from '../lib/gitErrors'
-import { blockEscapeDismissal } from './dialogBackdrop'
 import { Icon } from './Icon'
 import { Picker } from './Picker'
-import { settingsButton, settingsInput, settingsPicker, Toggle } from './SettingsControls'
+import { settingsInput, settingsPicker, Toggle } from './SettingsControls'
+import { Button, IconButton } from './Button'
+import { DialogBody, DialogFooter, DialogHeader } from './DialogParts'
+import { ModalOverlay } from './overlay/Overlay'
 import { GitActionEnvironmentDialog } from './GitActionEnvironmentDialog'
 import { GitActionAdvancedSettings, type GitActionProjectOption } from './GitActionAdvancedSettings'
 
@@ -34,6 +36,7 @@ export function GitActionsDialog({
   ) => Promise<void>
 }) {
   const t = useT()
+  const titleId = useId()
   const busy = useGit((state) => Boolean(state.busy))
   const workspaceRoots = useWorkspace((state) => state.roots)
   const projectSources = useMemo(() => {
@@ -117,16 +120,6 @@ export function GitActionsDialog({
     return () => { current = false }
   }, [projectSources, root, reload, t])
 
-  useEffect(() => {
-    const key = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape') return
-      const { confirmReq, promptReq } = useUi.getState()
-      if (!confirmReq && !promptReq && !environmentDialog && saving) blockEscapeDismissal(event)
-    }
-    window.addEventListener('keydown', key, true)
-    return () => window.removeEventListener('keydown', key, true)
-  }, [environmentDialog, saving])
-
   const persist = async (nextActions = actions, nextShowOutput = showOutput): Promise<GitActions | null> => {
     if (
       !config ||
@@ -172,32 +165,21 @@ export function GitActionsDialog({
   }
 
   return (
-    <div className="fixed inset-0 z-[var(--z-dialog)] flex items-center justify-center bg-black/35 p-5" data-shortcut-dialog>
-      <section
-        role="dialog"
-        data-git-dialog
-        aria-modal="true"
-        aria-label={t('git.actions.title')}
-        className="flex h-[560px] max-h-[88vh] w-[900px] max-w-full flex-col overflow-hidden rounded-popup border border-line bg-panel shadow-popup"
-      >
-        <header className="flex shrink-0 items-center border-b border-line px-4 py-3">
-          <h2 className="min-w-0 truncate font-semibold">{t('git.actions.title')}</h2>
-          <div className="ml-4 flex shrink-0 items-center gap-1 text-2xs text-muted">
+    <ModalOverlay size="wide" height="tall" labelledBy={titleId} canDismiss={!saving} dismissOnBackdrop={!saving} onClose={onClose}>
+      <DialogHeader
+        title={t('git.actions.title')}
+        titleId={titleId}
+        actions={(
+          <div className="flex shrink-0 items-center gap-1 text-2xs text-muted">
             <Toggle value={showOutput} onChange={(value) => void saveShowOutput(value)} disabled={locked} ariaLabel={t('git.actions.showOutput')} role="switch" />
             <span>{t('git.actions.showOutput')}</span>
           </div>
-          <button
-            type="button"
-            className="ml-auto shrink-0 cursor-pointer rounded p-1 hover:bg-hover disabled:cursor-not-allowed"
-            disabled={saving}
-            onClick={onClose}
-            aria-label={t('common.close')}
-            data-tip={t('common.close')}
-            title={t('common.close')}
-          >
-            <Icon name="close" size={14} />
-          </button>
-        </header>
+        )}
+        onClose={onClose}
+        closeLabel={t('common.close')}
+        closeDisabled={saving}
+      />
+      <DialogBody padded={false} className="flex min-h-0 flex-col">
         <div className="flex min-h-0 flex-1">
           <aside className="flex w-[230px] min-w-0 shrink-0 flex-col border-r border-line-soft">
             <div className="min-h-0 flex-1 overflow-auto py-1">
@@ -224,20 +206,18 @@ export function GitActionsDialog({
               ) : null}
               {loading ? <p className="px-3 py-4 text-xs text-muted">{t('branch.loading')}</p> : null}
             </div>
-            <div className="flex gap-1 border-t border-line p-2">
-              <button type="button" className={`${settingsButton} cursor-pointer`} disabled={locked || selectedIndex <= 0} aria-label={t('git.actions.moveUp')} data-tip={t('git.actions.moveUp')} title={t('git.actions.moveUp')} onClick={() => moveSelected(-1)}>
+            <div className="flex gap-1 p-2">
+              <IconButton size="sm" label={t('git.actions.moveUp')} data-tip={t('git.actions.moveUp')} disabled={locked || selectedIndex <= 0} onClick={() => moveSelected(-1)}>
                 <Icon name="arrow-up" size={13} />
-              </button>
-              <button type="button" className={`${settingsButton} cursor-pointer`} disabled={locked || selectedIndex < 0 || selectedIndex >= actions.length - 1} aria-label={t('git.actions.moveDown')} data-tip={t('git.actions.moveDown')} title={t('git.actions.moveDown')} onClick={() => moveSelected(1)}>
+              </IconButton>
+              <IconButton size="sm" label={t('git.actions.moveDown')} data-tip={t('git.actions.moveDown')} disabled={locked || selectedIndex < 0 || selectedIndex >= actions.length - 1} onClick={() => moveSelected(1)}>
                 <Icon name="arrow-down" size={13} />
-              </button>
-              <button
-                type="button"
-                className={`${settingsButton} cursor-pointer`}
-                disabled={locked || actions.length >= limits.limits.actions}
-                aria-label={t('git.actions.add')}
+              </IconButton>
+              <IconButton
+                size="sm"
+                label={t('git.actions.add')}
                 data-tip={t('git.actions.add')}
-                title={t('git.actions.add')}
+                disabled={locked || actions.length >= limits.limits.actions}
                 onClick={() => {
                   const id = crypto.randomUUID()
                   setActions((current) => [...current, { id, name: t('git.actions.new'), command: '' }])
@@ -245,14 +225,12 @@ export function GitActionsDialog({
                 }}
               >
                 <Icon name="plus" size={13} />
-              </button>
-              <button
-                type="button"
-                className={`${settingsButton} cursor-pointer`}
-                disabled={locked || !action}
-                aria-label={t('git.actions.remove')}
+              </IconButton>
+              <IconButton
+                size="sm"
+                label={t('git.actions.remove')}
                 data-tip={t('git.actions.remove')}
-                title={t('git.actions.remove')}
+                disabled={locked || !action}
                 onClick={() => {
                   const remaining = actions.filter((item) => item.id !== selected)
                   setActions(remaining)
@@ -260,7 +238,7 @@ export function GitActionsDialog({
                 }}
               >
                 <Icon name="minus" size={13} />
-              </button>
+              </IconButton>
             </div>
           </aside>
           <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-3 overflow-auto p-4">
@@ -344,53 +322,48 @@ export function GitActionsDialog({
           </div>
         </div>
         {actionConfigTooLarge ? (
-          <p className="shrink-0 border-t border-line-soft px-4 py-1.5 text-2xs text-danger" role="alert">
+          <p className="shrink-0 px-5 py-1.5 text-2xs text-danger" role="alert">
             {t('git.actions.configTooLarge', {
               count: actionConfigBytes,
               max: limits.limits.configBytes,
             })}
           </p>
         ) : null}
-        <footer className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-line px-4 py-3">
-          <button
-            type="button"
-            className="flex h-9 w-9 cursor-pointer items-center justify-center rounded-[var(--r-control)] border border-line bg-panel text-muted shadow-sm hover:bg-hover hover:text-fg focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent disabled:cursor-not-allowed disabled:opacity-40"
-            disabled={locked}
-            aria-label={t('git.actions.environmentVariables')}
-            data-tip={t('git.actions.environmentVariables')}
-            title={t('git.actions.environmentVariables')}
-            onClick={() => setEnvironmentDialog(true)}
-          >
-            <Icon name="settings" size={16} />
-          </button>
-          <div className="flex flex-wrap justify-end gap-2">
-            <button
-              type="button"
-              className={`${settingsButton} cursor-pointer gap-1.5`}
-              disabled={locked || !valid || !action}
-              aria-label={t('git.actions.run')}
-              data-tip={changed ? `${t('common.save')} → ${t('git.actions.run')}` : t('git.actions.run')}
-              title={changed ? `${t('common.save')} → ${t('git.actions.run')}` : t('git.actions.run')}
-              onClick={() => {
-                if (!action || !config) return
-                void onRun(
-                  action,
-                  { ...config, actions, showOutput },
-                  changed ? () => persist(actions, showOutput) : undefined,
-                )
-              }}
-            >
-              <Icon name="play" size={12} className="shrink-0 text-accent" />
-              <span className="whitespace-nowrap">{t('git.actions.run')}</span>
-            </button>
-            <button type="button" className={`${settingsButton} cursor-pointer`} disabled={saving} onClick={onClose}>{t('common.close')}</button>
-            <button type="button" className={`${settingsButton} git-button-primary cursor-pointer`} disabled={locked || !valid || !changed} onClick={() => void persist()}>
-              {t('common.save')}
-            </button>
-          </div>
-        </footer>
-      </section>
+      </DialogBody>
+      <DialogFooter leading={(
+        <IconButton
+          label={t('git.actions.environmentVariables')}
+          data-tip={t('git.actions.environmentVariables')}
+          disabled={locked}
+          onClick={() => setEnvironmentDialog(true)}
+        >
+          <Icon name="settings" size={16} />
+        </IconButton>
+      )}>
+        <Button
+          variant="secondary"
+          disabled={locked || !valid || !action}
+          aria-label={t('git.actions.run')}
+          data-tip={changed ? `${t('common.save')} → ${t('git.actions.run')}` : t('git.actions.run')}
+          title={changed ? `${t('common.save')} → ${t('git.actions.run')}` : t('git.actions.run')}
+          onClick={() => {
+            if (!action || !config) return
+            void onRun(
+              action,
+              { ...config, actions, showOutput },
+              changed ? () => persist(actions, showOutput) : undefined,
+            )
+          }}
+        >
+          <Icon name="play" size={12} className="shrink-0 text-accent" />
+          {t('git.actions.run')}
+        </Button>
+        <Button variant="quiet" disabled={saving} onClick={onClose}>{t('common.close')}</Button>
+        <Button variant="primary" loading={saving} disabled={locked || !valid || !changed} onClick={() => void persist()}>
+          {t('common.save')}
+        </Button>
+      </DialogFooter>
       {environmentDialog ? <GitActionEnvironmentDialog root={root} onClose={() => setEnvironmentDialog(false)} /> : null}
-    </div>
+    </ModalOverlay>
   )
 }

@@ -2,6 +2,8 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { api, errorText, type GitCommitHistory as History } from '../lib/ipc'
 import { useT } from '../i18n'
 import { Icon } from './Icon'
+import { IconButton } from './Button'
+import { useDismissLayer } from './overlay/useDismissLayer'
 import { COMMIT_MESSAGE_LIMITS as limits, recentCommitMessages } from '../lib/commitMessages'
 
 /** Only mounted while open; project history is released on dismissal. */
@@ -32,6 +34,7 @@ export function GitCommitHistory({
     history?.limit ?? limits.recent,
   ).filter(matches)
 
+  useDismissLayer({ kind: 'popover', layerRef: ref, onEscape: () => onClose(true) })
   useEffect(() => { setIndex(current => Math.min(current, Math.max(0, messages.length - 1))) }, [messages.length])
   useEffect(() => {
     let disposed = false
@@ -72,14 +75,9 @@ export function GitCommitHistory({
       role="dialog"
       data-shortcut-dialog
       aria-label={t('git.commitHistory')}
-      className="fixed z-[var(--z-popover)] w-[280px] max-w-[calc(100vw-16px)] overflow-hidden rounded-popup border border-line-soft bg-popup shadow-popup"
+      className="overlay-popover-surface fixed z-[var(--z-popover)] w-[280px] max-w-[calc(100vw-16px)] overflow-hidden"
       style={{ left: pos.x, top: pos.y }}
       onKeyDown={(event) => {
-        if (event.key === 'Escape') {
-          event.preventDefault()
-          event.stopPropagation()
-          onClose(true)
-        }
         if (event.key === 'ArrowDown') {
           event.preventDefault()
           setIndex((current) => Math.max(0, Math.min(current + 1, messages.length - 1)))
@@ -94,7 +92,7 @@ export function GitCommitHistory({
         }
       }}
     >
-      <div className="flex items-center gap-1 border-b border-line px-2 py-2">
+      <div className="flex items-center gap-1 px-2 py-2">
         <Icon name="search" size={13} className="shrink-0 text-muted" />
         <input
           autoFocus
@@ -107,14 +105,9 @@ export function GitCommitHistory({
           }}
           className="h-6 min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-muted/60"
         />
-        <button
-          type="button"
-          aria-label={t('common.close')}
-          className="flex h-6 w-6 shrink-0 cursor-pointer items-center justify-center rounded text-muted hover:bg-hover hover:text-fg"
-          onClick={() => onClose(true)}
-        >
+        <IconButton size="sm" label={t('common.close')} onClick={() => onClose(true)}>
           <Icon name="close" size={12} />
-        </button>
+        </IconButton>
       </div>
       <section
         aria-label={t('git.recentCommitMessages')}

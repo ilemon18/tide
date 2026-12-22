@@ -24,11 +24,11 @@ it('dismisses on outside clicks inside a dialog that stops event bubbling', () =
   fireEvent.click(trigger)
   expect(screen.queryByRole('menu')).toBeNull()
 })
-it('portals its menu inside an active modal and restores trigger focus on Escape', () => {
+it('layers its menu above an active modal and restores trigger focus on Escape', () => {
   render(<div role="dialog" aria-modal="true"><Picker label="Branches" value="main" options={[{ id: 'main', label: 'main' }, { id: 'dev', label: 'dev' }]} onPick={vi.fn()} /></div>)
   const trigger = screen.getByRole('button', { name: 'Branches' })
   trigger.focus(); fireEvent.click(trigger)
-  expect(screen.getByRole('menu').closest('[role="dialog"]')).toBe(screen.getByRole('dialog'))
+  expect(screen.getByRole('menu').closest('[role="dialog"]')).toBeNull()
   fireEvent.keyDown(document, { key: 'Escape' })
   expect(screen.queryByRole('menu')).toBeNull()
   expect(document.activeElement).toBe(trigger)
@@ -38,7 +38,7 @@ it('virtualizes large option lists and scrolls to later options', () => {
   fireEvent.click(screen.getByRole('button', { name: 'Branches' }))
   const menu = screen.getByRole('menu')
   expect(menu.querySelectorAll('button').length).toBeLessThan(30)
-  fireEvent.scroll(menu, { target: { scrollTop: 24000 } })
+  fireEvent.scroll(menu, { target: { scrollTop: 28000 } })
   expect(screen.getByRole('button', { name: 'Branch 1000' })).toBeTruthy()
   expect(menu.querySelectorAll('button').length).toBeLessThan(30)
 })

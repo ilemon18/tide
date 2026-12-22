@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { useGit, branchMutation } from '../store/git'
 import { createBranch } from '../lib/actions'
 import { api, errorText, type GitBranch, type GitStashEntry } from '../lib/ipc'
@@ -10,13 +10,9 @@ import { Checkbox } from './Checkbox'
 import { reportGitError } from '../lib/gitErrors'
 import { SettingsChoices, settingsInput as field } from './SettingsControls'
 import { GitStashBrowser } from './GitStashBrowser'
-import {
-  dialogDangerButton,
-  dialogFooter,
-  dialogPrimaryButton,
-  dialogSecondaryButton,
-  dialogSurface,
-} from './DialogControls'
+import { Button } from './Button'
+import { DialogBody, DialogFooter, DialogHeader } from './DialogParts'
+import { ModalOverlay } from './overlay/Overlay'
 
 export type GitDialog =
   | {
@@ -68,45 +64,14 @@ function GitDialogForm({ dialog, onClose }: { dialog: GitDialog; onClose: () => 
   const [listError, setListError] = useState('')
   const [running, setRunning] = useState(false)
   const ref = useRef<HTMLFormElement>(null)
+  const titleId = useId()
   const locked = busy || running
   const close = () => {
     if (!locked) onClose()
   }
   useEffect(() => {
-    ref.current?.querySelector<HTMLElement>('input:not(:disabled), button:not(:disabled)')?.focus()
     if (dialog.kind === 'identity') void useGit.getState().loadIdentity(dialog.root, true)
   }, [dialog.kind, dialog.root])
-  useEffect(() => {
-    const keydown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
-        if (document.querySelector('[data-context-menu]') || useUi.getState().confirmReq) return
-        event.preventDefault()
-        event.stopPropagation()
-        if (!locked) onClose()
-      }
-      if (event.key !== 'Tab') return
-      const controls = [
-        ...(ref.current?.querySelectorAll<HTMLElement>(
-          'button:not(:disabled), input:not(:disabled), select:not(:disabled)',
-        ) ?? []),
-      ]
-      if (!controls.length) {
-        event.preventDefault()
-        return
-      }
-      const first = controls[0],
-        last = controls.at(-1)
-      if (event.shiftKey && document.activeElement === first) {
-        event.preventDefault()
-        last?.focus()
-      } else if (!event.shiftKey && document.activeElement === last) {
-        event.preventDefault()
-        first?.focus()
-      }
-    }
-    window.addEventListener('keydown', keydown, true)
-    return () => window.removeEventListener('keydown', keydown, true)
-  }, [locked, onClose])
   const titles = {
     create: 'git.createBranch',
     identity: 'git.commitIdentity',
@@ -222,25 +187,24 @@ function GitDialogForm({ dialog, onClose }: { dialog: GitDialog; onClose: () => 
     }
   }
   return (
-    <div
-      className="fixed inset-0 z-[var(--z-dialog)] flex items-center justify-center bg-black/35 p-4"
-      onMouseDown={close}
+    <ModalOverlay
+      size={dialog.kind === 'identity' ? 'wide' : 'form'}
+      height={dialog.kind === 'identity' ? 'list' : 'auto'}
+      labelledBy={titleId}
+      canDismiss={!locked}
+      dismissOnBackdrop={!locked}
+      onClose={onClose}
     >
       <form
         ref={ref}
-        role="dialog"
-        aria-modal="true"
-        data-shortcut-dialog
-        aria-label={t(titles[dialog.kind])}
-        className={`${dialogSurface} ${dialog.kind === 'identity' ? 'flex h-[480px] w-[760px] max-h-[88vh] flex-col' : 'w-[420px]'} max-w-full`}
-        onMouseDown={(event) => event.stopPropagation()}
+        className="flex min-h-0 flex-1 flex-col"
         onSubmit={(event) => {
           event.preventDefault()
           void submit()
         }}
       >
-        <div className={`space-y-3 px-4 pb-4 pt-4 ${dialog.kind === 'identity' ? 'min-h-0 flex-1 overflow-auto' : ''}`}>
-          <h2 className="text-md font-semibold text-fg">{t(titles[dialog.kind])}</h2>
+        <DialogHeader title={t(titles[dialog.kind])} titleId={titleId} onClose={close} closeLabel={t('common.close')} closeDisabled={locked} />
+        <DialogBody className="space-y-3">
           {dialog.kind === 'identity' ? (
             <>
               <div className="flex justify-center">
@@ -431,20 +395,14 @@ function GitDialogForm({ dialog, onClose }: { dialog: GitDialog; onClose: () => 
               ) : null}
             </>
           )}
-        </div>
-        <div className={dialogFooter}>
-          <button
-            type="button"
-            onClick={close}
-            disabled={locked}
-            className={dialogSecondaryButton}
-          >
-            {t('common.cancel')}
-          </button>
-          <button
+        </DialogBody>
+        <DialogFooter>
+          <Button variant="secondary" onClick={close} disabled={locked}>{t('common.cancel')}</Button>
+          <Button
             type="submit"
+            variant={danger ? 'danger' : 'primary'}
+            loading={running}
             disabled={!valid}
-            className={danger ? dialogDangerButton : dialogPrimaryButton}
           >
             {locked
               ? t('git.processing')
@@ -455,9 +413,9 @@ function GitDialogForm({ dialog, onClose }: { dialog: GitDialog; onClose: () => 
                       ? 'common.save'
                       : titles[dialog.kind],
                 )}
-          </button>
-        </div>
+          </Button>
+        </DialogFooter>
       </form>
-    </div>
+    </ModalOverlay>
   )
 }

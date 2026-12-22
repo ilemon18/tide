@@ -45,7 +45,7 @@ export const ROUTING_FIXTURES = Object.freeze([
     paths: ['src/components/FileTree.test.tsx'],
     expected: ['file-tree.md'],
   },
-  { name: 'Git workflow dialogs', paths: ['src/components/GitDialogs.tsx', 'src/components/GitSettings.tsx', 'src-tauri/src/commands/project_tools.rs'], expected: ['git-ui.md'] },
+  { name: 'Git workflow dialogs', paths: ['src/components/GitDialogs.tsx', 'src/components/GitSettings.tsx', 'src-tauri/src/commands/project_tools.rs'], expected: ['git-ui.md', 'overlays.md'] },
   {
     name: 'Git file menu tests',
     paths: ['src/components/GitPanel.test.tsx'],

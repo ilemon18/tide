@@ -1,5 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
-import { createPortal } from 'react-dom'
+import { useEffect, useId, useState } from 'react'
 import { useT } from '../i18n'
 import { api, errorText, type GitPullSummary } from '../lib/ipc'
 import { jumpToGitCommit } from '../lib/gitGraphState'
@@ -8,7 +7,9 @@ import { useAgent } from '../store/agent'
 import { useGit } from '../store/git'
 import { useTabs } from '../store/tabs'
 import { useUi } from '../store/ui'
-import { dialogHeader, dialogIconButton, dialogSurface, dialogTitle, dialogSecondaryButton } from './DialogControls'
+import { Button } from './Button'
+import { DialogBody, DialogHeader } from './DialogParts'
+import { ModalOverlay } from './overlay/Overlay'
 import { GitPatchPreview } from './GitPatchPreview'
 import { Icon } from './Icon'
 
@@ -38,15 +39,10 @@ export default function PullSummary({ root, summary, agentEnabled }: Props) {
 
 function PullDetails({ root, summary, counts, agentEnabled, onClose }: Props & { counts: string; onClose: () => void }) {
   const t = useT()
-  const dialog = useRef<HTMLDialogElement>(null)
+  const titleId = useId()
   const { range, commits, files, fileCount, commitCount } = summary
   const [selected, setSelected] = useState(files[0] ?? '')
   const [result, setResult] = useState<{ path: string; patch?: string; info?: string }>()
-  useEffect(() => {
-    const node = dialog.current!
-    node.showModal()
-    return () => node.close()
-  }, [])
   useEffect(() => {
     if (!selected) return
     let active = true
@@ -83,53 +79,54 @@ function PullDetails({ root, summary, counts, agentEnabled, onClose }: Props & {
       </button>
     )
   }
-  return createPortal(
-    <dialog ref={dialog} data-shortcut-dialog aria-label={t('git.pullSummary.title')}
-      onCancel={event => { event.preventDefault(); onClose() }} onKeyDown={event => event.stopPropagation()}
-      className={dialogSurface + ' m-auto h-[76vh] w-[min(1080px,94vw)] flex-col p-0 text-fg open:flex backdrop:bg-black/35'}>
-      <div className={dialogHeader}>
-        <span className={dialogTitle}>{t('git.pullSummary.title')}</span>
-        {agentEnabled && <button type="button" className={dialogSecondaryButton}
-          data-tip={t('git.assist.summarizeTip')} onClick={() => void summarize()}>
-          <Icon name="agent" size={14} />{t('git.assist.summarize')}
-        </button>}
-        <button type="button" className={dialogIconButton} aria-label={t('common.close')} onClick={onClose}>
-          <Icon name="close" size={15} />
-        </button>
-      </div>
-      <div className="flex flex-wrap items-center gap-2 border-b border-line-soft px-4 py-2 text-xs">
-        <span className="min-w-0 truncate">{counts}</span>
-        <code className="ml-auto text-muted">{range.before.slice(0, 8)} → {range.after.slice(0, 8)}</code>
-      </div>
-      <div className="flex min-h-0 flex-1 text-xs">
-        <div className="w-[35%] min-w-0 overflow-auto border-r border-line-soft p-2">
-          <h3 className="px-2 py-1 font-semibold text-muted">{t('git.pullSummary.commits')}</h3>
-          {commits.map(commit => (
-            <button type="button" key={commit.sha} onClick={() => openCommit(commit.sha)} title={commit.subject}
-              className="flex w-full cursor-pointer items-start gap-2 rounded px-2 py-1 text-left hover:bg-hover">
-              <code className="text-accent">{commit.sha.slice(0, 7)}</code>
-              <span className="line-clamp-2 break-words">{commit.subject}</span>
-            </button>
-          ))}
-          {commitCount > commits.length && <button type="button" className="cursor-pointer px-2 py-1 text-accent hover:underline"
-            onClick={() => openCommit(range.upstream)}>{t('git.pullSummary.graph')}</button>}
-          <h3 className="mt-3 px-2 py-1 font-semibold text-muted">{t('git.pullSummary.files')}</h3>
-          {fileCount > files.length && <p className="px-2 py-1 text-muted">{t('git.pullSummary.partial', { shown: files.length, total: fileCount })}</p>}
-          {files.filter(needsAttention).map(fileButton)}
-          {files.filter(path => !needsAttention(path)).map(fileButton)}
+  return (
+    <ModalOverlay size="workspace" height="workspace" labelledBy={titleId} dismissOnBackdrop onClose={onClose}>
+      <DialogHeader
+        title={t('git.pullSummary.title')}
+        titleId={titleId}
+        actions={agentEnabled ? (
+          <Button variant="secondary" size="sm" data-tip={t('git.assist.summarizeTip')} onClick={() => void summarize()}>
+            <Icon name="agent" size={14} />
+            {t('git.assist.summarize')}
+          </Button>
+        ) : undefined}
+        onClose={onClose}
+        closeLabel={t('common.close')}
+      />
+      <DialogBody padded={false} className="flex min-h-0 flex-col">
+        <div className="flex shrink-0 flex-wrap items-center gap-2 px-5 py-2 text-xs">
+          <span className="min-w-0 truncate">{counts}</span>
+          <code className="ml-auto text-muted">{range.before.slice(0, 8)} → {range.after.slice(0, 8)}</code>
         </div>
-        <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-          {selected && <div className="truncate border-b border-line-soft px-3 py-2 font-mono" title={selected}>{selected}</div>}
-          {!selected || !current || current.info
-            ? <div role="status" className="break-words p-4 text-muted">
-                {!selected ? t('git.pullSummary.noFiles') : current?.info || t('diff.loading')}
-              </div>
-            : current.patch && /^@@ /m.test(current.patch)
-              ? <GitPatchPreview key={selected} patch={current.patch} />
-              : <pre className="overflow-auto p-3">{current.patch}</pre>}
+        <div className="flex min-h-0 flex-1 text-xs">
+          <div className="w-[35%] min-w-0 overflow-auto border-r border-line-soft p-2">
+            <h3 className="px-2 py-1 font-semibold text-muted">{t('git.pullSummary.commits')}</h3>
+            {commits.map(commit => (
+              <button type="button" key={commit.sha} onClick={() => openCommit(commit.sha)} title={commit.subject}
+                className="flex w-full cursor-pointer items-start gap-2 rounded px-2 py-1 text-left hover:bg-hover">
+                <code className="text-accent">{commit.sha.slice(0, 7)}</code>
+                <span className="line-clamp-2 break-words">{commit.subject}</span>
+              </button>
+            ))}
+            {commitCount > commits.length && <button type="button" className="cursor-pointer px-2 py-1 text-accent hover:underline"
+              onClick={() => openCommit(range.upstream)}>{t('git.pullSummary.graph')}</button>}
+            <h3 className="mt-3 px-2 py-1 font-semibold text-muted">{t('git.pullSummary.files')}</h3>
+            {fileCount > files.length && <p className="px-2 py-1 text-muted">{t('git.pullSummary.partial', { shown: files.length, total: fileCount })}</p>}
+            {files.filter(needsAttention).map(fileButton)}
+            {files.filter(path => !needsAttention(path)).map(fileButton)}
+          </div>
+          <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+            {selected && <div className="truncate px-4 py-2 font-mono" title={selected}>{selected}</div>}
+            {!selected || !current || current.info
+              ? <div role="status" className="break-words p-5 text-muted">
+                  {!selected ? t('git.pullSummary.noFiles') : current?.info || t('diff.loading')}
+                </div>
+              : current.patch && /^@@ /m.test(current.patch)
+                ? <GitPatchPreview key={selected} patch={current.patch} />
+                : <pre className="overflow-auto p-4">{current.patch}</pre>}
+          </div>
         </div>
-      </div>
-    </dialog>,
-    document.body,
+      </DialogBody>
+    </ModalOverlay>
   )
 }

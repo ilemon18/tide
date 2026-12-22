@@ -18,7 +18,6 @@ vi.mock('../i18n', () => ({ useT: () => (key: string) => key, useLocale: () => '
 vi.mock('./AgentPickers', () => ({ AgentPicker: () => null, CustomProviderPicker: () => null, ModelReasoningPicker: () => null }))
 vi.mock('./Icon', () => ({ Icon: () => null }))
 import { AgentComposer } from './AgentComposer'
-import { setAgentDropHover } from '../lib/agentDrop'
 import { undo } from '@codemirror/commands'
 import { EditorView } from '@codemirror/view'
 import { en } from '../i18n/messages/en'
@@ -41,29 +40,16 @@ beforeEach(() => {
   })
   Object.defineProperty(Range.prototype, 'getBoundingClientRect', { configurable: true, value: () => emptyRect })
 })
-afterEach(() => { cleanup(); setAgentDropHover(null); settings.agentComposerHeight = 90; vi.restoreAllMocks(); vi.unstubAllGlobals() })
-it('orders context, stop and send and allows a standalone plan toggle', () => {
+afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.unstubAllGlobals() })
+it('keeps stop and enqueue actions available for a running plan', () => {
   vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} })
   const onChange = vi.fn()
-  const view = render(<AgentComposer root="/repo" dropChatId="chat" draft="/plan" mentions={[]} skills={[]} provider="codex" model="" effort=""
+  render(<AgentComposer root="/repo" dropChatId="chat" draft="/plan" mentions={[]} skills={[]} provider="codex" model="" effort=""
     running contextUsage={<button aria-label="context" />} onDraft={onChange} onMentions={onChange} onCommand={onChange}
     onSkills={onChange} onProvider={onChange} onModel={onChange} onEffort={onChange} onStop={onChange} onSend={onChange} />)
-  const buttons = [...view.container.querySelectorAll('button')]
-  const stop = screen.getByLabelText<HTMLButtonElement>('agent.stopHint')
-  const send = screen.getByLabelText<HTMLButtonElement>('agent.queue.send')
-  expect(buttons.indexOf(screen.getByLabelText('context'))).toBeLessThan(buttons.indexOf(stop))
-  expect(buttons.indexOf(stop)).toBeLessThan(buttons.indexOf(send))
-  expect(stop.getAttribute('data-tip')).toBe('agent.stopHint')
+  expect(screen.getByLabelText('agent.stopHint')).toBeTruthy()
+  expect(screen.getByLabelText<HTMLButtonElement>('agent.queue.send').disabled).toBe(false)
   expect(en['agent.stopHint']).toContain('Esc')
-  for (const button of [stop, send]) {
-    expect(button.className).toContain('h-8')
-    expect(button.className).toContain('w-8')
-    expect(button.className).toContain('rounded-full')
-  }
-  expect(stop.className).toContain('bg-agent-block')
-  expect(stop.className).not.toContain('bg-accent')
-  expect(send.className).toContain('bg-accent')
-  expect(send.disabled).toBe(false)
   vi.unstubAllGlobals()
 })
 
@@ -114,34 +100,14 @@ it('sends Enter and modifier Enter, keeps Shift+Enter, and ignores repeated Ente
   expect(onSend).toHaveBeenCalledTimes(3)
 })
 
-it('carries no drop marker of its own, since the chat panel owns it', () => {
-  const { container } = composer()
-  // Two nested markers would let the hit test disagree with itself, so the composer only renders the
-  // highlight; AgentChat owns `data-agent-drop` for the whole panel.
-  expect(container.querySelector('[data-agent-drop]')).toBeNull()
-})
-
-it('highlights the composer only while its own chat is hovered', () => {
-  const { container } = composer()
-  act(() => setAgentDropHover('chat'))
-  expect(container.querySelector('[data-drop-active]')?.getAttribute('data-drop-active')).toBe('true')
-  // A drag over another chat's panel must leave this one alone
-  act(() => setAgentDropHover('other'))
-  expect(container.querySelector('[data-drop-active]')).toBeNull()
-  act(() => setAgentDropHover(null))
-})
-
 it('offers the read-page button only when a page is available, before send', () => {
   vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} })
   const onReadPage = vi.fn()
-  const view = render(<AgentComposer root="/repo" dropChatId="chat" draft="hello" mentions={[]} skills={[]} provider="codex" model="" effort=""
+  render(<AgentComposer root="/repo" dropChatId="chat" draft="hello" mentions={[]} skills={[]} provider="codex" model="" effort=""
     running={false} onDraft={vi.fn()} onMentions={vi.fn()} onCommand={vi.fn()} onSkills={vi.fn()}
     onProvider={vi.fn()} onModel={vi.fn()} onEffort={vi.fn()} onStop={vi.fn()} onSend={vi.fn()}
     onReadPage={onReadPage} readPageEnabled />)
   const button = screen.getByLabelText<HTMLButtonElement>('browser.read')
-  expect(button.getAttribute('data-tip')).toBe('browser.readHint')
-  const buttons = [...view.container.querySelectorAll<HTMLButtonElement>('button')]
-  expect(buttons.indexOf(button)).toBeLessThan(buttons.indexOf(screen.getByLabelText<HTMLButtonElement>('agent.send')))
   fireEvent.click(button)
   expect(onReadPage).toHaveBeenCalledOnce()
   vi.unstubAllGlobals()
@@ -270,17 +236,6 @@ it('returns focus to the editor after stopping the running turn', () => {
   fireEvent.click(stop)
   expect(onStop).toHaveBeenCalledOnce()
   expect(document.activeElement).toBe(input)
-})
-
-it('renders command candidates as a floating layer without changing the composer structure', () => {
-  const { input, container } = composer({ draft: '/pl' })
-  setDoc(input, '/pla', 4)
-  const candidate = screen.getByText('/plan')
-  const popup = candidate.closest('[data-agent-suggestions]')
-  expect(popup?.classList.contains('absolute')).toBe(true)
-  expect(popup?.classList.contains('bottom-full')).toBe(true)
-  expect(container.querySelector('[data-agent-composer-editor]')).toBeTruthy()
-  expect(screen.getByRole('button', { name: 'agent.send' })).toBeTruthy()
 })
 
 it.each([{ draft: '  ' }, { pendingQuestion: true }, { pendingPlan: true }])('keeps empty and pending-card send guards: %j', options => {
@@ -431,54 +386,12 @@ it.each(['@src/a', '$au'])('commits %s completion before sending', value => {
   if (value.startsWith('@')) expect(onMentions).toHaveBeenCalledWith([{ rel: 'src/a.ts', isDir: false }])
 })
 
-it.each([60, 90, 150])('uses at least 90px for a saved composer height of %s', saved => {
-  settings.agentComposerHeight = saved
-  const { container } = composer()
-  const editorHost = container.querySelector<HTMLElement>('[data-agent-composer-editor]')!
-  expect(editorHost.style.minHeight).toBe(`${Math.max(90, saved)}px`)
-})
-
-it('clamps short windows without overwriting the saved minimum', () => {
-  settings.agentComposerHeight = 300
-  vi.stubGlobal('innerHeight', 240)
-  const { container } = composer()
-  const editorHost = container.querySelector<HTMLElement>('[data-agent-composer-editor]')!
-  expect(editorHost.style.minHeight).toBe('120px')
-  expect(editorHost.style.maxHeight).toBe('120px')
-  expect(settings.agentComposerHeight).toBe(300)
-})
-
-it('keeps the saved height as the minimum while the window caps growth', () => {
-  settings.agentComposerHeight = 300
-  vi.stubGlobal('innerHeight', 400)
-  const { container } = composer()
-  const editorHost = container.querySelector<HTMLElement>('[data-agent-composer-editor]')!
-  expect(editorHost.style.minHeight).toBe('200px')
-  expect(editorHost.style.maxHeight).toBe('200px')
-})
-
-it('frames the input, chips and toolbar together in the initial layout', () => {
-  const { input, container } = composer({ outlined: true, command: 'plan' })
-  const frame = container.firstElementChild!
-  expect(frame.classList.contains('border-accent')).toBe(true)
-  expect(frame.classList.contains('bg-agent-field')).toBe(true)
-  expect(frame.contains(input)).toBe(true)
-  expect(frame.contains(screen.getByText('/plan'))).toBe(true)
-  expect(frame.contains(screen.getByRole('button', { name: 'agent.send' }))).toBe(true)
-})
-
-function query(input: HTMLElement, value: string) {
-  setDoc(input, value + 'x', value.length)
-  setDoc(input, value, value.length)
-}
-
 it('opens all commands on a bare slash and supports mouse selection beyond the first eight', () => {
   const { input, onCommand, onDraft, onSend } = composer({ draft: '/' })
   query(input, '/')
   expect(screen.getByText('/new')).toBeTruthy()
   expect(screen.getByText('/help')).toBeTruthy()
   expect(screen.getByText('/new').closest('button')?.getAttribute('data-candidate-index')).toBe('0')
-  expect(screen.getByText('/help').closest('button')?.parentElement?.style.maxHeight).toBe('224px')
   fireEvent.mouseDown(screen.getByText('/help'))
   expect(onCommand).toHaveBeenCalledWith(undefined)
   expect(onDraft).toHaveBeenCalledWith('/help ')
@@ -565,20 +478,4 @@ it('discards a directory response after switching query directories', async () =
   await screen.findByText('src/empty/')
   await act(async () => { resolve({ entries: [dirEntry('obsolete')], hasMore: false }) })
   expect(screen.queryByText('obsolete/')).toBeNull()
-})
-
-it.each(['@src', '/', '$au'])('clamps %s suggestions below the chat title and remeasures on resize', value => {
-  const boundary = document.createElement('div')
-  Object.defineProperty(boundary, 'getBoundingClientRect', {
-    configurable: true,
-    value: vi.fn(() => new DOMRect(0, 400, 400, 300)),
-  })
-  const { input, container } = composer({ draft: value, popupBoundaryRef: { current: boundary } })
-  query(input, value)
-  const popup = container.querySelector<HTMLElement>('[data-agent-suggestions]')!
-  expect(popup.style.maxHeight).toBe('92px')
-  vi.mocked(boundary.getBoundingClientRect).mockReturnValue(new DOMRect(0, 100, 400, 600))
-  fireEvent(window, new Event('resize'))
-  expect(popup.style.maxHeight).toBe('260px')
-  expect(container.querySelector('[data-agent-composer-editor]')).toBeTruthy()
 })

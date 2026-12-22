@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useId, useState } from 'react'
 import {
   api,
   errorCode,
@@ -9,7 +9,10 @@ import limits from '../lib/gitActionLimits.json'
 import { reportGitError } from '../lib/gitErrors'
 import { useT } from '../i18n'
 import { Icon } from './Icon'
-import { settingsButton, settingsInput } from './SettingsControls'
+import { settingsInput } from './SettingsControls'
+import { Button, IconButton } from './Button'
+import { DialogBody, DialogFooter, DialogHeader } from './DialogParts'
+import { ModalOverlay } from './overlay/Overlay'
 
 type DraftVariable = GitActionEnvironmentVariable & { key: string }
 type Drafts = Record<GitActionEnvironmentScopeName, DraftVariable[]>
@@ -56,6 +59,7 @@ export function GitActionEnvironmentDialog({
   onClose: () => void
 }) {
   const t = useT()
+  const titleId = useId()
   const [scope, setScope] = useState<GitActionEnvironmentScopeName>('project')
   const [saved, setSaved] = useState<Awaited<ReturnType<typeof api.gitActionEnvironments>> | null>(null)
   const [drafts, setDrafts] = useState<Drafts>({ project: [], global: [] })
@@ -157,132 +161,118 @@ export function GitActionEnvironmentDialog({
   }
 
   return (
-    <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/45 p-5">
-      <section
-        role="dialog"
-        aria-modal="true"
-        aria-label={t('git.actions.environmentVariables')}
-        className="flex h-[480px] max-h-[88vh] w-[680px] max-w-full flex-col overflow-hidden rounded-popup border border-line bg-panel shadow-popup"
-      >
-        <header className="flex shrink-0 items-center border-b border-line px-4 py-3">
-          <h2 className="min-w-0 truncate font-semibold">{t('git.actions.environmentVariables')}</h2>
+    <ModalOverlay size="wide" height="list" labelledBy={titleId} canDismiss={!saving} dismissOnBackdrop={!saving} onClose={onClose}>
+      <DialogHeader
+        title={t('git.actions.environmentVariables')}
+        titleId={titleId}
+        actions={(
           <span
             role="img"
             tabIndex={0}
-            className="ml-1 flex h-6 w-6 shrink-0 cursor-help items-center justify-center rounded text-muted hover:bg-hover hover:text-fg focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent"
+            className="flex h-7 w-7 shrink-0 cursor-help items-center justify-center rounded-[var(--r-control)] text-muted hover:bg-hover hover:text-fg focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent"
             aria-label={t('git.actions.environmentHelpTitle')}
             data-tip={t('git.actions.environmentHelp')}
             title={t('git.actions.environmentHelp')}
           >
             <Icon name="info" size={15} />
           </span>
+        )}
+        onClose={onClose}
+        closeLabel={t('common.close')}
+        closeDisabled={saving}
+      />
+      <nav className="flex shrink-0 gap-1 px-5 py-2" role="group" aria-label={t('git.actions.environmentVariables')}>
+        {(['project', 'global'] as const).map((item) => (
           <button
+            key={item}
             type="button"
-            className="ml-auto cursor-pointer rounded p-1 hover:bg-hover disabled:cursor-not-allowed"
-            disabled={saving}
-            aria-label={t('common.close')}
-            data-tip={t('common.close')}
-            title={t('common.close')}
-            onClick={onClose}
+            aria-pressed={scope === item}
+            disabled={loading || saving || conflict}
+            className={`cursor-pointer rounded-[var(--r-control)] px-3 py-1.5 text-sm disabled:cursor-not-allowed disabled:opacity-40 ${scope === item ? 'bg-accent/15 text-accent' : 'text-muted hover:bg-hover hover:text-fg'}`}
+            onClick={() => { setScope(item); setInvalid(false) }}
           >
-            <Icon name="close" size={14} />
+            {t(item === 'project' ? 'git.actions.environmentProject' : 'git.actions.environmentGlobal')}
           </button>
-        </header>
-        <nav className="flex shrink-0 gap-1 border-b border-line px-4 py-2" role="group" aria-label={t('git.actions.environmentVariables')}>
-          {(['project', 'global'] as const).map((item) => (
-            <button
-              key={item}
-              type="button"
-              aria-pressed={scope === item}
-              disabled={loading || saving || conflict}
-              className={`cursor-pointer rounded-[var(--r-control)] px-3 py-1.5 text-sm disabled:cursor-not-allowed disabled:opacity-40 ${scope === item ? 'bg-accent/15 text-accent' : 'text-muted hover:bg-hover hover:text-fg'}`}
-              onClick={() => { setScope(item); setInvalid(false) }}
-            >
-              {t(item === 'project' ? 'git.actions.environmentProject' : 'git.actions.environmentGlobal')}
-            </button>
-          ))}
-        </nav>
-        <div className="min-h-0 flex-1 overflow-auto p-4">
-          {loadFailed ? (
-            <p className="text-sm text-danger" role="alert">{t('git.actions.environmentLoadFailed')}</p>
-          ) : loading ? (
-            <p className="text-sm text-muted">{t('git.actions.environmentLoading')}</p>
-          ) : variables.length === 0 ? (
-            <p className="py-5 text-center text-sm text-muted">{t('git.actions.environmentEmpty')}</p>
-          ) : (
-            <div className="flex flex-col gap-2">
-              <div className="grid grid-cols-[minmax(0,0.85fr)_minmax(0,1.15fr)_32px] gap-2 px-1 text-xs text-muted">
-                <span>{t('git.actions.environmentName')}</span><span>{t('git.actions.environmentValue')}</span><span />
+        ))}
+      </nav>
+      <DialogBody>
+        {loadFailed ? (
+          <p className="text-sm text-danger" role="alert">{t('git.actions.environmentLoadFailed')}</p>
+        ) : loading ? (
+          <p className="text-sm text-muted">{t('git.actions.environmentLoading')}</p>
+        ) : variables.length === 0 ? (
+          <p className="py-5 text-center text-sm text-muted">{t('git.actions.environmentEmpty')}</p>
+        ) : (
+          <div className="flex flex-col gap-2">
+            <div className="grid grid-cols-[minmax(0,0.85fr)_minmax(0,1.15fr)_32px] gap-2 px-1 text-xs text-muted">
+              <span>{t('git.actions.environmentName')}</span><span>{t('git.actions.environmentValue')}</span><span />
+            </div>
+            {variables.map((variable, index) => (
+              <div key={variable.key} className="grid grid-cols-[minmax(0,0.85fr)_minmax(0,1.15fr)_32px] items-center gap-2">
+                <input
+                  className={settingsInput}
+                  value={variable.name}
+                  disabled={saving || conflict}
+                  maxLength={limits.limits.environmentNameBytes}
+                  autoCapitalize="none"
+                  autoCorrect="off"
+                  spellCheck={false}
+                  aria-label={`${t('git.actions.environmentName')} ${index + 1}`}
+                  onChange={(event) => updateVariable(variable.key, 'name', event.target.value)}
+                />
+                <input
+                  className={settingsInput}
+                  value={variable.value}
+                  disabled={saving || conflict}
+                  maxLength={limits.limits.environmentValueBytes}
+                  autoCapitalize="none"
+                  autoCorrect="off"
+                  spellCheck={false}
+                  aria-label={`${t('git.actions.environmentValue')} ${index + 1}`}
+                  onChange={(event) => updateVariable(variable.key, 'value', event.target.value)}
+                />
+                <IconButton
+                  size="sm"
+                  label={t('git.actions.removeEnvironmentVariable')}
+                  data-tip={t('git.actions.removeEnvironmentVariable')}
+                  disabled={saving || conflict}
+                  className="hover:bg-danger/10 hover:text-danger"
+                  onClick={() => { setInvalid(false); setDrafts((current) => ({ ...current, [scope]: current[scope].filter((item) => item.key !== variable.key) })) }}
+                >
+                  <Icon name="trash" size={14} />
+                </IconButton>
               </div>
-              {variables.map((variable, index) => (
-                <div key={variable.key} className="grid grid-cols-[minmax(0,0.85fr)_minmax(0,1.15fr)_32px] items-center gap-2">
-                  <input
-                    className={settingsInput}
-                    value={variable.name}
-                    disabled={saving || conflict}
-                    maxLength={limits.limits.environmentNameBytes}
-                    autoCapitalize="none"
-                    autoCorrect="off"
-                    spellCheck={false}
-                    aria-label={`${t('git.actions.environmentName')} ${index + 1}`}
-                    onChange={(event) => updateVariable(variable.key, 'name', event.target.value)}
-                  />
-                  <input
-                    className={settingsInput}
-                    value={variable.value}
-                    disabled={saving || conflict}
-                    maxLength={limits.limits.environmentValueBytes}
-                    autoCapitalize="none"
-                    autoCorrect="off"
-                    spellCheck={false}
-                    aria-label={`${t('git.actions.environmentValue')} ${index + 1}`}
-                    onChange={(event) => updateVariable(variable.key, 'value', event.target.value)}
-                  />
-                  <button
-                    type="button"
-                    className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-[var(--r-control)] text-danger hover:bg-hover disabled:cursor-not-allowed disabled:opacity-40"
-                    disabled={saving || conflict}
-                    aria-label={t('git.actions.removeEnvironmentVariable')}
-                    data-tip={t('git.actions.removeEnvironmentVariable')}
-                    title={t('git.actions.removeEnvironmentVariable')}
-                    onClick={() => { setInvalid(false); setDrafts((current) => ({ ...current, [scope]: current[scope].filter((item) => item.key !== variable.key) })) }}
-                  >
-                    <Icon name="trash" size={14} />
-                  </button>
-                </div>
-              ))}
-            </div>
-          )}
-          {invalid ? <p className="mt-3 text-sm text-danger" role="alert">{t('git.actions.environmentInvalid')}</p> : null}
-          {conflict ? (
-            <div className="mt-3 flex flex-wrap items-center gap-2 text-sm text-danger" role="alert">
-              <span>{t('git.actions.environmentConflict')}</span>
-              <button type="button" className={`${settingsButton} cursor-pointer`} disabled={loading || saving} onClick={() => void reloadLatest()}>
-                {t('git.actions.reloadEnvironment')}
-              </button>
-            </div>
-          ) : null}
-        </div>
-        <footer className="flex shrink-0 items-center justify-between gap-2 border-t border-line px-4 py-3">
-          <button
-            type="button"
-            className={`${settingsButton} cursor-pointer`}
-            disabled={loading || saving || conflict || !saved || variables.length >= limits.limits.environmentVariables}
-            aria-label={t('git.actions.addEnvironmentVariable')}
-            data-tip={t('git.actions.addEnvironmentVariable')}
-            title={t('git.actions.addEnvironmentVariable')}
-            onClick={() => { setInvalid(false); setDrafts((current) => ({ ...current, [scope]: [...current[scope], { key: crypto.randomUUID(), name: '', value: '' }] })) }}
-          >
-            <Icon name="plus" size={13} /><span className="ml-1">{t('git.actions.addEnvironmentVariable')}</span>
-          </button>
-          <div className="flex gap-2">
-            <button type="button" className={`${settingsButton} cursor-pointer`} disabled={saving} onClick={onClose}>{t('common.cancel')}</button>
-            <button type="button" className={`${settingsButton} git-button-primary cursor-pointer`} disabled={loading || saving || conflict || !changed} onClick={() => void save()}>
-              {saving ? t('git.actions.environmentSaving') : t('common.save')}
-            </button>
+            ))}
           </div>
-        </footer>
-      </section>
-    </div>
+        )}
+        {invalid ? <p className="mt-3 text-sm text-danger" role="alert">{t('git.actions.environmentInvalid')}</p> : null}
+        {conflict ? (
+          <div className="mt-3 flex flex-wrap items-center gap-2 text-sm text-danger" role="alert">
+            <span>{t('git.actions.environmentConflict')}</span>
+            <Button variant="secondary" size="sm" disabled={loading || saving} onClick={() => void reloadLatest()}>
+              {t('git.actions.reloadEnvironment')}
+            </Button>
+          </div>
+        ) : null}
+      </DialogBody>
+      <DialogFooter leading={(
+        <Button
+          variant="secondary"
+          size="sm"
+          disabled={loading || saving || conflict || !saved || variables.length >= limits.limits.environmentVariables}
+          aria-label={t('git.actions.addEnvironmentVariable')}
+          data-tip={t('git.actions.addEnvironmentVariable')}
+          onClick={() => { setInvalid(false); setDrafts((current) => ({ ...current, [scope]: [...current[scope], { key: crypto.randomUUID(), name: '', value: '' }] })) }}
+        >
+          <Icon name="plus" size={13} />
+          {t('git.actions.addEnvironmentVariable')}
+        </Button>
+      )}>
+        <Button variant="secondary" disabled={saving} onClick={onClose}>{t('common.cancel')}</Button>
+        <Button variant="primary" loading={saving} disabled={loading || conflict || !changed} onClick={() => void save()}>
+          {t(saving ? 'git.actions.environmentSaving' : 'common.save')}
+        </Button>
+      </DialogFooter>
+    </ModalOverlay>
   )
 }

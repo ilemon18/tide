@@ -65,22 +65,6 @@ it('keeps an accessible name without rendering a visible title', () => {
   expect(screen.queryByRole('button', { name: 'common.close' })).toBeNull()
 })
 
-it('places a compact icon-only add action to the right of search and keeps borderless shortcut hints', () => {
-  render(<FavoriteFilesDialog />)
-  const input = screen.getByPlaceholderText('favorites.search')
-  const add = screen.getByRole('button', { name: 'favorites.addFile' })
-  expect(add.getAttribute('data-tip')).toBe('favorites.addFile')
-  expect(add.textContent).toBe('')
-  expect(add.parentElement).toBe(input.parentElement?.parentElement)
-  expect(add.previousElementSibling).toBe(input.parentElement)
-  fireEvent.click(add)
-  expect(actions.addFavoriteFilesDialog).toHaveBeenCalledOnce()
-  expect(screen.getByText('favorites.shortcutNavigate')).toBeTruthy()
-  expect(screen.getByText('favorites.shortcutSelect')).toBeTruthy()
-  expect(screen.getByText('favorites.shortcutClose')).toBeTruthy()
-  expect(document.querySelectorAll('kbd')).toHaveLength(4)
-})
-
 it('filters the saved list and opens a selected file from the matching project', () => {
   render(<FavoriteFilesDialog />)
   fireEvent.change(screen.getByPlaceholderText('favorites.search'), { target: { value: 'beta' } })
@@ -107,7 +91,7 @@ it('closes with Escape from a focused control inside the dialog', () => {
   expect(ui.setOverlay).toHaveBeenCalledWith(null)
 })
 
-it('leaves Escape to an open context menu or confirmation before closing the dialog', async () => {
+it('leaves Escape to an open context menu before closing the dialog', async () => {
   render(<FavoriteFilesDialog />)
   const input = screen.getByPlaceholderText('favorites.search')
   const row = screen.getByText('Alpha.ts').closest('button')!
@@ -117,10 +101,8 @@ it('leaves Escape to an open context menu or confirmation before closing the dia
   fireEvent.keyDown(input, { key: 'Escape' })
   await waitFor(() => expect(screen.queryByRole('menu')).toBeNull())
   expect(ui.setOverlay).not.toHaveBeenCalled()
-
-  ui.confirmReq = { title: 'Confirm' }
   fireEvent.keyDown(input, { key: 'Escape' })
-  expect(ui.setOverlay).not.toHaveBeenCalled()
+  expect(ui.setOverlay).toHaveBeenLastCalledWith(null)
 })
 
 it('offers removal, path copying and confirmed local deletion from the context menu', async () => {

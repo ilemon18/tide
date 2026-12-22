@@ -1806,6 +1806,8 @@ function derivedSurfaceVars(p: Palette): Record<string, string> {
       '--c-row-selected-inactive': NEUTRAL_LIGHT_SURFACES.selected,
       '--c-shell-canvas': NEUTRAL_LIGHT_SURFACES.neutral,
       '--c-checker': NEUTRAL_LIGHT_SURFACES.neutral,
+      '--overlay-scrim': 'color-mix(in srgb, black 36%, transparent)',
+      '--overlay-scrim-media': 'color-mix(in srgb, black 74%, transparent)',
     }
   }
 
@@ -1820,6 +1822,8 @@ function derivedSurfaceVars(p: Palette): Record<string, string> {
       ? `color-mix(in srgb, black 18%, ${p.ui.bg})`
       : `color-mix(in srgb, ${p.ui.fg} 4%, ${p.ui.bg})`,
     '--c-checker': `color-mix(in srgb, ${p.ui.fg} 7%, transparent)`,
+    '--overlay-scrim': `color-mix(in srgb, black ${p.dark ? 52 : 36}%, transparent)`,
+    '--overlay-scrim-media': 'color-mix(in srgb, black 74%, transparent)',
   }
 }
 

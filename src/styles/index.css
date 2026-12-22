@@ -1,5 +1,6 @@
 @import 'tailwindcss';
 @import '@xterm/xterm/css/xterm.css';
+@import './overlays.css';
 
 /* Rotate the HTML wrapper, not the SVG: WebKit can keep this transform on the compositor
    while streamed Markdown and tool output repaint on the main thread. */
@@ -446,6 +447,11 @@
   --elev-block: 0 1px 2px color-mix(in srgb, var(--c-shadow) 24%, transparent),
     0 8px 22px color-mix(in srgb, var(--c-shadow) 12%, transparent);
 
+  /* Overlay geometry and scrims are shared by every dialog variant. */
+  --overlay-max-height: min(86dvh, 760px);
+  --overlay-scrim: color-mix(in srgb, black 36%, transparent);
+  --overlay-scrim-media: color-mix(in srgb, black 74%, transparent);
+
   /* ---- Layer scale: semantic z-index stages, lowest → highest ---- */
   --z-tab: 0;
   --z-tab-active: 1;
@@ -453,12 +459,10 @@
   --z-sticky: 5; /* editor edge rulers (conflict marks) */
   --z-popover-inline: 30; /* popovers inside a pane, over its content (find bar, drop overlay) */
   --z-popover: 50; /* dropdowns, hover popovers, toasts, overlay dialogs */
-  --z-dialog: 60; /* modal dialogs */
-  --z-picker: 70; /* pickers stacked on top of a dialog */
+  --z-dialog: 60; /* modal overlay stack base; nested layers add --overlay-depth */
   --z-menu: 80; /* context menus, above dialogs */
   --z-toast: 85; /* transient notifications, above dialogs and menus */
   --z-tooltip: 90;
-  --z-critical: 100; /* error dialog */
   --z-top: 1000; /* cursor-following drag ghost, chat token details */
 
   /* ---- Derived semantic colors: shared neutral ramp or mixed from the current palette ---- */
@@ -506,6 +510,7 @@
   --c-shell-border: color-mix(in srgb, var(--c-fg) 12%, transparent);
   /* Keep the rail close to its sidebar instead of letting a raised upstream slot read as a bright slab. */
   --c-activity-bar-surface: color-mix(in srgb, var(--c-activity-bar) 25%, var(--c-panel));
+  --overlay-scrim: color-mix(in srgb, black 52%, transparent);
 }
 
 @layer base {
