@@ -1,11 +1,11 @@
 // @vitest-environment jsdom
 import React from 'react'
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { AgentContextAttachment } from '../lib/ipc'
-const { settings, addContext } = vi.hoisted(() => ({ settings: { agentEnabled: true }, addContext: vi.fn() }))
+const { settings, addContext, newChat } = vi.hoisted(() => ({ settings: { agentEnabled: true }, addContext: vi.fn(), newChat: vi.fn() }))
 vi.mock('../store/settings', () => ({ useSettings: (select: (state: typeof settings) => unknown) => select(settings) }))
-vi.mock('../store/agent', () => ({ useAgent: { getState: () => ({ addContext }) } }))
+vi.mock('../store/agent', () => ({ useAgent: { getState: () => ({ addContext, newChat }) } }))
 vi.mock('../i18n', () => ({ useT: () => (key: string) => key }))
 vi.mock('./Icon', () => ({ Icon: () => null }))
 import { editorSelections } from '../editor/selectionRegistry'
@@ -29,6 +29,17 @@ it('captures the requested editor group before menu focus and retains that snaps
   current = source('changed after opening menu')
   fireEvent.click(screen.getByRole('button', { name: 'agent.context.explain' }))
   expect(addContext).toHaveBeenCalledWith('/repo', source('left').attachments, 'explain')
+})
+
+it('offers the ask-agent entry after the selection intents and opens a chat for the selection root', () => {
+  disposers.push(editorSelections.register('primary', () => source('left'), () => true))
+  render(<EditorContextActions groupId="primary" />)
+  fireEvent.mouseDown(screen.getByRole('button', { name: 'agent.context.add' }))
+  fireEvent.click(screen.getByRole('button', { name: 'agent.context.add' }))
+  const labels = within(screen.getByRole('menu')).getAllByRole('button').map(item => item.textContent)
+  expect(labels.at(-1)).toBe('commands.agent.ask')
+  fireEvent.click(screen.getByRole('button', { name: 'commands.agent.ask' }))
+  expect(newChat).toHaveBeenCalledWith('/repo')
 })
 
 it('disables empty editor selection and hides the action when AI is disabled', () => {

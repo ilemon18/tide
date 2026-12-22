@@ -1805,9 +1805,13 @@ mod macos {
         let outcome = if duration.is_empty() {
             status.to_string()
         } else {
-            format!("{status}{TASK_OUTCOME_SEPARATOR}{duration}")
+            format!("{duration}{TASK_OUTCOME_SEPARATOR}{status}")
         };
-        let plain = format!("{summary} — {project} — {status} — {duration}");
+        let plain = if duration.is_empty() {
+            format!("{summary} — {project} — {status}")
+        } else {
+            format!("{summary} — {project} — {duration} — {status}")
+        };
         let accessible = if duration.is_empty() {
             format!(
                 "{} — {} — {} — {}",
@@ -1822,8 +1826,8 @@ mod macos {
                 provider_name(&task.provider),
                 task.summary,
                 task.project_name,
-                status,
-                duration
+                duration,
+                status
             )
         };
         let options: Retained<NSDictionary<objc2_app_kit::NSTextTabOptionKey, AnyObject>> =
@@ -1856,21 +1860,14 @@ mod macos {
                 Some(&text_attributes),
             )
         };
-        let status_location =
+        let outcome_location =
             summary.encode_utf16().count() + 1 + project.encode_utf16().count() + 1;
+        let duration_length = duration.encode_utf16().count();
         let status_length = status.encode_utf16().count();
-        let status_color = task_status_color(task.state.tone());
-        unsafe {
-            attributed.addAttribute_value_range(
-                NSForegroundColorAttributeName,
-                status_color.as_ref() as &AnyObject,
-                NSRange::new(status_location, status_length),
-            );
-        }
-        if !duration.is_empty() {
-            let duration_location = status_location + status_length;
-            let duration_length = TASK_OUTCOME_SEPARATOR.encode_utf16().count()
-                + duration.encode_utf16().count();
+        let status_location = if duration.is_empty() {
+            outcome_location
+        } else {
+            let duration_location = outcome_location;
             let duration_color = NSColor::secondaryLabelColor();
             unsafe {
                 attributed.addAttribute_value_range(
@@ -1879,6 +1876,17 @@ mod macos {
                     NSRange::new(duration_location, duration_length),
                 );
             }
+            outcome_location
+                + duration_length
+                + TASK_OUTCOME_SEPARATOR.encode_utf16().count()
+        };
+        let status_color = task_status_color(task.state.tone());
+        unsafe {
+            attributed.addAttribute_value_range(
+                NSForegroundColorAttributeName,
+                status_color.as_ref() as &AnyObject,
+                NSRange::new(status_location, status_length),
+            );
         }
         let attributed: Retained<NSAttributedString> = attributed.into_super();
         TaskTitle {

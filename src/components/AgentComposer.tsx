@@ -600,7 +600,19 @@ export function AgentComposer({
                       <span className="truncate font-mono text-[11px] text-fg/90">{skill.name}</span>
                       <span className="truncate text-2xs text-muted">{skill.description}</span>
                     </span>
-                    <span className="shrink-0 rounded-[var(--r-row)] border border-line-soft px-1 text-2xs text-muted">
+                    <span
+                      className={`flex shrink-0 items-center gap-1 rounded-full border px-1.5 py-px text-2xs leading-none ${
+                        skill.source === 'project'
+                          ? 'border-accent/35 bg-accent/12 text-accent'
+                          : 'border-warning/35 bg-warning/12 text-warning'
+                      }`}
+                    >
+                      <span
+                        aria-hidden
+                        className={`h-1 w-1 rounded-full ${
+                          skill.source === 'project' ? 'bg-accent' : 'bg-warning'
+                        }`}
+                      />
                       {skill.source === 'project'
                         ? t('agent.skill.project')
                         : t('agent.skill.user')}

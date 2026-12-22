@@ -26,10 +26,18 @@ export function EditorContextActions({ groupId }: { groupId: TabGroupId }) {
         className="ml-1 flex h-6 w-6 shrink-0 items-center justify-center rounded-[var(--r-control)] text-muted transition-colors duration-fast hover:bg-hover hover:text-accent disabled:opacity-40">
         <Icon name="agent" size={14} />
       </button>
-      {menu ? <ContextMenu x={menu.x} y={menu.y} onClose={() => setMenu(null)} items={intents.map(intent => ({
-        label: t(intent === 'add' ? 'agent.context.add' : intent === 'explain' ? 'agent.context.explain' : 'agent.context.refactor'),
-        onClick: () => { if (menu.source) useAgent.getState().addContext(menu.source.root, menu.source.attachments, intent) },
-      }))} /> : null}
+      {menu ? <ContextMenu x={menu.x} y={menu.y} onClose={() => setMenu(null)} items={[
+        ...intents.map(intent => ({
+          label: t(intent === 'add' ? 'agent.context.add' : intent === 'explain' ? 'agent.context.explain' : 'agent.context.refactor'),
+          onClick: () => { if (menu.source) useAgent.getState().addContext(menu.source.root, menu.source.attachments, intent) },
+        })),
+        { type: 'separator' as const },
+        {
+          label: t('commands.agent.ask'),
+          icon: 'agent' as const,
+          onClick: () => { useAgent.getState().newChat(menu.source?.root) },
+        },
+      ]} /> : null}
     </>
   )
 }
