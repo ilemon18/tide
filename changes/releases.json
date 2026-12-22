@@ -2,6 +2,37 @@
   "schemaVersion": 1,
   "releases": [
     {
+      "version": "0.0.58",
+      "date": "2026-12-22T10:52:26+08:00",
+      "notes": "- Remove the redundant header titles from agent composer pickers.\n- 移除 Agent 输入框选择器里多余的标题。\n- The macOS menu bar tracks one row per open agent chat tab; closing a tab clears its row.\n- macOS 菜单栏按打开的 Agent 会话标签显示任务，每个标签一行；关闭标签会清除对应行。\n- Clickable directory paths in Agent replies open in the system file manager.\n- 点击 Agent 回复中的目录路径可直接在系统文件管理器中打开。\n- Unify dialogs, popovers and anchored overlays under one shared primitive with consistent focus, stacking and dismissal; queue session resets and restarts behind active agent work; harden update startup and keep automatic update checks quiet on success and failure.\n- 弹窗、浮层与锚定弹出层统一使用共享组件，焦点、层级与关闭行为一致；会话重置／重启在活跃的 Agent 任务之后按顺序执行；加固更新启动流程，自动更新检查成功或失败时不再打扰。\n- Remove the file-tree folder open/close animation.\n- 移除文件树文件夹展开／收起动画。\n\n- feat(ui): unify overlays and harden agent and update flows (bd22b87)\n- feat(agent): open reply folders in system file manager (e085ad8)\n- fix(ui): remove file-tree open/close animation (0759e27)\n- fix(agent): tie menu-bar tasks to open chat tabs (dd39f5b)\n- fix(agent): remove composer picker header titles (eda2077)\n- docs(changelog): note overlay, agent, menu bar and picker changes (4f08aa2)",
+      "commits": [
+        {
+          "sha": "bd22b87c128c343ceb7775312e72fed256bf5396",
+          "subject": "feat(ui): unify overlays and harden agent and update flows"
+        },
+        {
+          "sha": "e085ad897aab4483518391bbce88c6d57295e47f",
+          "subject": "feat(agent): open reply folders in system file manager"
+        },
+        {
+          "sha": "0759e273b6635a9e1b0dae168d04a3c858ea5f9f",
+          "subject": "fix(ui): remove file-tree open/close animation"
+        },
+        {
+          "sha": "dd39f5b50e660dc91e97fb87e66985f2f0e4b213",
+          "subject": "fix(agent): tie menu-bar tasks to open chat tabs"
+        },
+        {
+          "sha": "eda2077983fda2416f413e12f9f8899b04655e6f",
+          "subject": "fix(agent): remove composer picker header titles"
+        },
+        {
+          "sha": "4f08aa28f728626c07439ebc742aa593d5e1d69d",
+          "subject": "docs(changelog): note overlay, agent, menu bar and picker changes"
+        }
+      ]
+    },
+    {
       "version": "0.0.57",
       "date": "2026-12-21T18:10:03+08:00",
       "notes": "- Skip all Git hooks for Tide-managed amend, rebase, merge, cherry-pick and revert operations; keep normal hooks for direct commits.\n- Tide 发起的 amend、rebase、merge、cherry-pick 和 revert 操作跳过全部 Git hooks；直接提交仍按原配置运行 hooks。\n- Give every window state one in-flow caption row, keep Windows/Linux window buttons clear of tab actions, and collapse narrow-pane secondary tab actions into a menu.\n- 为所有窗口状态统一使用布局内的标题行，避免 Windows/Linux 窗口按钮与标签操作重叠，并在窄窗格中把次要标签操作收进菜单。\n- Center the project badge over the activity rail, carry the rail divider through the project row, and align the project label with the file tree.\n- 将项目徽标居中于活动栏上方，把活动栏分割线延伸到项目行，并让项目名称与文件树对齐。\n- Animate explicit folder open/close in the file tree and tighten lightweight mode's responsive memory budgets, terminal/Agent caches and background scheduling.\n- 为文件树的显式文件夹展开与收起增加动效，并收紧轻量模式下的响应式内存预算、终端／Agent 缓存和后台调度。\n- Keep file-tree folder clicks responsive while motion is active, allowing a quick second click to collapse immediately.\n- 文件树动效播放时保持文件夹单击可靠，快速再次单击可立即收起。\n- Show file and folder actions in the project header only while Explorer is active.\n- 仅在资源管理器处于活动状态时，在项目栏中显示文件与文件夹操作。\n- Unify neutral light theme surfaces around `#F2F2F0`: use white chrome, warm off-white panels, and lighter hover,\n  selected and pressed fills across Tide, Light Modern, Light, GitHub Light, One Light and Xcode Light.\n- 将中性浅色主题的表面灰色统一到 `#F2F2F0` 附近：Tide、Light Modern、Light、GitHub Light、One Light 与 Xcode Light\n  改用白色框架、暖白面板以及更浅的悬停、选中与按下背景，同时保留各自强调色和彩色选区。\n- Speed up the macOS menu-bar Loading icon cycle slightly while preserving its 16-frame animation.\n- 略微加快 macOS 菜单栏 Loading 图标的转动速度，同时保留原有的 16 帧动画。\n- Move the favorite-files add action beside the search field and make it a compact icon button.\n- 将常用文件弹窗的添加按钮移到搜索框右侧，并改为紧凑图标按钮。\n\n- fix(git): suppress hooks during history rewrites (0ea7356)\n- fix(git): align hooks for history integrations (b49fb17)\n- fix(git): limit automatic hook suppression to amend and rebase (e0b63a1)\n- fix(git): skip hooks when integrating existing commits (fa06aeb)\n- feat(ui): refine chrome, tree motion and lightweight mode (78d137e)\n- feat(ui): unify model reasoning picker and refine tree and Git actions (5d9c99e)\n- docs(ai): compact routed context and add maintenance skill (6d0d8f9)\n- feat: add macOS Agent menu bar and polish workspace UI (f651722)\n- fix(ui): repair lightweight budget limits and align test expectations (c7a9489)",
