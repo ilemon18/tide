@@ -16,6 +16,7 @@ import {
   type AgentPermissionMode,
   type AgentChatSummary,
   type AgentHistoryFilter,
+  type AgentHistoryGroup,
   type AgentProviderInfo,
   type AgentQuestionOption,
   type AgentReplyQuote,
@@ -143,6 +144,8 @@ export type AgentChat = {
   title: string
   /** Pinned chats stay at the top of project history; stored in the transcript header. */
   pinned?: boolean
+  /** Archived chats stay out of the pending-review list; stored in the transcript header. */
+  archived?: boolean
   provider: string
   /** Saved endpoint this chat spawns under; `provider` still names the CLI that drives the protocol */
   customProviderId?: string
@@ -379,7 +382,7 @@ export const AGENT_HISTORY_PAGE_SIZE = 50
 const AGENT_PREFETCH_CHAT_TTL_MS = 30_000
 // Mirrors MAX_CHAT_TITLE_CHARS in src-tauri/src/agent/store.rs.
 const AGENT_CHAT_TITLE_MAX = 120
-/** Pinned summaries lead every project list, then the normal newest-first order. */
+/** Pinned summaries lead each archive group, then the normal newest-first order. */
 const historySummaryOrder = (a: AgentChatSummary, b: AgentChatSummary) =>
   (b.pinned ? 1 : 0) - (a.pinned ? 1 : 0) ||
   b.updatedAt - a.updatedAt || (a.id < b.id ? 1 : a.id > b.id ? -1 : 0)
@@ -392,10 +395,8 @@ const preloadingChats = new Set<string>()
 /** Deduplicate the idle prefetch and a drawer opening the same first page. */
 const historyReads = new Map<string, Promise<void>>()
 
-export type AgentHistory = {
-  filter?: AgentHistoryFilter
+export type AgentHistorySection = {
   chats: AgentChatSummary[]
-  query: string
   total: number
   nextOffset: number | null
   loading: boolean
@@ -403,6 +404,23 @@ export type AgentHistory = {
   loaded: boolean
   error: boolean
 }
+
+export type AgentHistory = {
+  filter?: AgentHistoryFilter
+  query: string
+  pending: AgentHistorySection
+  archived: AgentHistorySection
+  /** Unfiltered unarchived chats in this project; drives the bulk-delete action. */
+  pendingTotal: number
+}
+
+const emptyHistorySection = (): AgentHistorySection => ({
+  chats: [], total: 0, nextOffset: null, loading: false, loadingMore: false, loaded: false, error: false,
+})
+
+const emptyHistory = (query = '', filter?: AgentHistoryFilter): AgentHistory => ({
+  query, filter, pending: emptyHistorySection(), archived: emptyHistorySection(), pendingTotal: 0,
+})
 
 function sameHistoryFilter(a?: AgentHistoryFilter, b?: AgentHistoryFilter) {
   return a?.task === b?.task && !!a?.body === !!b?.body
@@ -418,6 +436,64 @@ function withHistoryEntry(
     if (oldest && oldest !== root) delete next[oldest]
   }
   return next
+}
+
+function historyRowLocation(history: AgentHistory | undefined, id: string) {
+  if (!history) return null
+  for (const group of ['pending', 'archived'] as const) {
+    const item = history[group].chats.find(row => row.id === id)
+    if (item) return { group, item }
+  }
+  return null
+}
+
+function updateHistoryRow(history: AgentHistory, id: string, update: (item: AgentChatSummary) => AgentChatSummary) {
+  for (const group of ['pending', 'archived'] as const) {
+    const section = history[group]
+    if (!section.chats.some(item => item.id === id)) continue
+    return { ...history, [group]: {
+      ...section,
+      chats: section.chats.map(item => item.id === id ? update(item) : item).sort(historySummaryOrder),
+    } }
+  }
+  return history
+}
+
+function removeHistoryRow(history: AgentHistory, id: string) {
+  for (const group of ['pending', 'archived'] as const) {
+    const section = history[group]
+    if (!section.chats.some(item => item.id === id)) continue
+    return { ...history, [group]: {
+      ...section,
+      chats: section.chats.filter(item => item.id !== id),
+      total: Math.max(0, section.total - 1),
+      nextOffset: section.nextOffset === null ? null : Math.max(0, section.nextOffset - 1),
+    } }
+  }
+  return history
+}
+
+function insertHistoryRow(history: AgentHistory, group: AgentHistoryGroup, item: AgentChatSummary) {
+  const section = history[group]
+  const chats = section.loaded
+    ? [...section.chats.filter(row => row.id !== item.id), item].sort(historySummaryOrder)
+    : section.chats
+  return { ...history, [group]: {
+    ...section,
+    chats,
+    total: section.total + 1,
+    nextOffset: section.nextOffset === null ? null : section.nextOffset + 1,
+  } }
+}
+
+function moveHistoryRow(history: AgentHistory, id: string, archived: boolean) {
+  const location = historyRowLocation(history, id)
+  if (!location) return { ...history, pendingTotal: Math.max(0, history.pendingTotal + (archived ? -1 : 1)) }
+  const target: AgentHistoryGroup = archived ? 'archived' : 'pending'
+  if (location.group === target) return history
+  const next = removeHistoryRow(history, id)
+  const moved = insertHistoryRow(next, target, { ...location.item, archived })
+  return { ...moved, pendingTotal: Math.max(0, moved.pendingTotal + (archived ? -1 : 1)) }
 }
 
 type AgentStore = {
@@ -466,11 +542,12 @@ type AgentStore = {
   historyTarget: { chatId: string; messageId: string } | null
   loadHistory: (root: string, options?: {
     filter?: AgentHistoryFilter
-    offset?: number
     limit?: number
     query?: string
     silent?: boolean
     append?: boolean
+    group?: AgentHistoryGroup
+    refresh?: AgentHistoryGroup[]
   }) => Promise<void>
   /** Warm the first history page before the drawer opens; no-op when it is already cached. */
   prefetchHistory: (root: string) => Promise<void>
@@ -482,6 +559,7 @@ type AgentStore = {
   forkingChatId: string | null
   isBlankChat: (id: string, root: string) => boolean
   deletingChats: Record<string, boolean>
+  archivingChats: Record<string, boolean>
   deleteChat: (id: string, root: string) => Promise<boolean>
   /** True while the drawer's bulk delete is in flight. */
   deletingAllChats: boolean
@@ -489,6 +567,7 @@ type AgentStore = {
   deleteAllChats: (root: string) => Promise<boolean>
   renameChat: (id: string, root: string, title: string) => Promise<boolean>
   setChatPinned: (id: string, root: string, pinned: boolean) => Promise<boolean>
+  setChatArchived: (id: string, root: string, archived: boolean) => Promise<boolean>
 
   loadProviders: (force?: boolean) => Promise<void>
   loadCatalog: (provider: string, force?: boolean) => Promise<void>
@@ -560,10 +639,32 @@ let providerTicket = 0
 /** Concurrent callers share one scan; a forced refresh is coalesced and runs afterward. */
 let providerLoadPromise: Promise<void> | null = null
 let providerRefreshPromise: Promise<void> | null = null
+let historyEpoch = 0
 let historyTicket = 0
-function invalidateHistoryReads() {
-  historyTicket++
+const historyRootEpochs = new Map<string, number>()
+const historySectionTickets = new Map<string, number>()
+function historyEpochFor(root: string) {
+  return historyRootEpochs.get(root) ?? historyEpoch
+}
+function nextHistoryTicket(root: string, group: AgentHistoryGroup) {
+  const key = `${root}\0${group}`
+  const ticket = ++historyTicket
+  historySectionTickets.set(key, ticket)
+  return ticket
+}
+function invalidateHistoryReads(root?: string) {
   historyReads.clear()
+  if (root) {
+    historyRootEpochs.set(root, ++historyEpoch)
+  } else {
+    historyEpoch++
+    historyRootEpochs.clear()
+    historySectionTickets.clear()
+  }
+}
+function invalidateHistoryGroupReads(root: string, groups: AgentHistoryGroup[]) {
+  historyReads.clear()
+  for (const group of groups) nextHistoryTicket(root, group)
 }
 /** The project and chats protected by an in-flight bulk delete in this window. */
 let bulkDeleteGuard: { root: string; protectedIds: Set<string> } | null = null
@@ -824,6 +925,7 @@ function normalizeChat(raw: unknown, recover = false): AgentChat | null {
     root: value.root,
     title: typeof value.title === 'string' ? value.title : '',
     pinned: value.pinned === true ? true : value.pinned === false ? false : undefined,
+    archived: value.archived === true ? true : value.archived === false ? false : undefined,
     provider: typeof value.provider === 'string' ? value.provider : '',
     customProviderId:
       typeof value.customProviderId === 'string' && value.customProviderId.trim()
@@ -1563,7 +1665,8 @@ export const useAgent = create<AgentStore>((set, get) => {
       // An open drawer owns its current search; warming the default page must not replace it.
       if (useUi.getState().historyOpen) return
       const current = get().historyByRoot[root]
-      if (current?.loaded === true && current?.query === '' && !current.filter && current.error !== true) return
+      if (current?.query === '' && !current.filter && current.pending.loaded && current.archived.loaded &&
+        !current.pending.error && !current.archived.error) return
       await get().loadHistory(root, { query: '', silent: true, filter: {} })
     },
     loadHistory: (root, options = {}) => {
@@ -1571,28 +1674,34 @@ export const useAgent = create<AgentStore>((set, get) => {
       const current = get().historyByRoot[root]
       const query = (options.query ?? current?.query ?? '').trim()
       const append = options.append === true
+      const appendGroup = options.group ?? 'pending'
       const requested = options.filter ?? ((append || options.silent) ? current?.filter : undefined)
       const filter = requested?.body || requested?.task ? requested : undefined
       const sameFilter = sameHistoryFilter(current?.filter, filter)
-      if (append && (!current || !sameFilter || current.query !== query || current.loadingMore || current.nextOffset === null)) return Promise.resolve()
-      const rawOffset = append ? current!.nextOffset! : options.offset ?? 0
-      const offset = Number.isFinite(rawOffset) ? Math.max(0, Math.floor(rawOffset)) : 0
+      const sameContext = !!current && sameFilter && current.query === query
+      if (append && (!current || !sameContext || current[appendGroup].loadingMore ||
+        current[appendGroup].nextOffset === null)) return Promise.resolve()
+      const groups: AgentHistoryGroup[] = append
+        ? [appendGroup]
+        : !sameContext
+          ? ['pending', 'archived']
+          : [...new Set(options.refresh?.length ? options.refresh : ['pending', 'archived'] as AgentHistoryGroup[])]
       const rawLimit = options.limit ?? AGENT_HISTORY_PAGE_SIZE
       const limit = Number.isFinite(rawLimit) ? Math.min(50, Math.max(1, Math.floor(rawLimit))) : AGENT_HISTORY_PAGE_SIZE
       const silent = options.silent === true
-      const cached = sameFilter && !append && offset === 0 && current?.query === query && current?.loaded === true
-      const keepCurrent = (sameFilter && (append || silent) && current?.query === query) || cached
-      // A cached first page renders now and refreshes in place; only the first read needs a spinner.
-      set({ historyByRoot: withHistoryEntry(get().historyByRoot, root, {
-        chats: keepCurrent ? current!.chats : [],
-        query, filter,
-        total: keepCurrent ? current!.total : 0,
-        nextOffset: keepCurrent ? current!.nextOffset : null,
-        loaded: keepCurrent ? current!.loaded : false,
-        loading: !cached && !silent && !append,
-        loadingMore: append,
-        error: false,
-      }) })
+      const cached = !append && sameContext && groups.every(group => current![group].loaded)
+      const keepCurrent = !!current && sameContext && (append || silent || cached)
+      // A cached first page renders now and refreshes in place; only a first read needs a spinner.
+      const nextHistory: AgentHistory = keepCurrent
+        ? { ...current!, query, filter, pendingTotal: current!.pendingTotal }
+        : emptyHistory(query, filter)
+      for (const group of groups) {
+        const previous = keepCurrent ? current![group] : emptyHistorySection()
+        nextHistory[group] = append
+          ? { ...previous, loadingMore: true, error: false }
+          : { ...previous, loading: !cached && !silent, loadingMore: false, error: false }
+      }
+      set({ historyByRoot: withHistoryEntry(get().historyByRoot, root, nextHistory) })
 
       const live: Record<string, boolean> = Object.create(null)
       if (filter?.task) {
@@ -1602,16 +1711,27 @@ export const useAgent = create<AgentStore>((set, get) => {
             item.type === 'permission' && item.permissionState === 'pending' && item.runId === chat.activeRunId)
         }
       }
-      const read = (start: number) => filter
-        ? api.agentChatList(root, start, limit, query, { ...filter, ...(filter.task ? { live } : {}) })
-        : api.agentChatList(root, start, limit, query)
-      const key = JSON.stringify([root, query, offset, limit, append, filter, live])
+      const read = (overrides: Partial<Record<AgentHistoryGroup, number>> = {}) => {
+        const window = (group: AgentHistoryGroup) => ({
+          offset: overrides[group] ?? (append ? current![group].nextOffset! : 0),
+          limit,
+        })
+        return api.agentChatList(root, {
+          query,
+          ...(filter ? { filter: { ...filter, ...(filter.task ? { live } : {}) } } : {}),
+          ...(groups.includes('pending') ? { pending: window('pending') } : {}),
+          ...(groups.includes('archived') ? { archived: window('archived') } : {}),
+        })
+      }
+      const key = JSON.stringify([root, query, filter, live, groups.map(group => [group, append
+        ? current![group].nextOffset
+        : (cached || silent) ? current?.[group].nextOffset ?? 0 : 0]), limit, append])
       const inFlight = historyReads.get(key)
       if (inFlight) return inFlight
-      // Only the latest ticket can publish. A → B → A must start a fresh A read.
-      historyReads.clear()
-      const ticket = ++historyTicket
-      const isCurrent = () => ticket === historyTicket && useSettings.getState().agentHistoryEnabled
+      const epoch = historyEpochFor(root)
+      const tickets = new Map(groups.map(group => [group, nextHistoryTicket(root, group)]))
+      const isCurrent = (group: AgentHistoryGroup) => useSettings.getState().agentHistoryEnabled &&
+        historyEpochFor(root) === epoch && historySectionTickets.get(`${root}\0${group}`) === tickets.get(group)
       const task = (async () => {
         try {
           const ids = Object.values(get().chats).filter(chat => chat.root === root && !get().deletingChats[chat.id]).map(chat => chat.id)
@@ -1624,39 +1744,50 @@ export const useAgent = create<AgentStore>((set, get) => {
             })
           await Promise.all([...ids.map(id => persistChat(id)), ...closedWrites])
           await Promise.all(ids.map(id => writeQueues.get(id)))
-          if (!isCurrent()) return
-          const previousChats = keepCurrent ? current!.chats : []
-          let result = await read(offset)
-          if (!isCurrent()) return
+          const previousChats = new Map(groups.map(group => [group,
+            keepCurrent ? current![group].chats : []]))
+          let result = await read()
+          if (!groups.some(isCurrent)) return
           // A delete may have shortened the backend list while this append was in flight. Retry from
           // the current loaded length rather than accepting an empty tail and skipping rows.
-          if (append && result.chats.length === 0 && result.nextOffset === null &&
-            previousChats.length < result.total && previousChats.length !== offset) {
-            result = await read(previousChats.length)
-            if (!isCurrent()) return
+          const appendPage = append ? result[appendGroup] : undefined
+          const previousPage = previousChats.get(appendGroup) ?? []
+          if (append && appendPage && appendPage.chats.length === 0 && appendPage.nextOffset === null &&
+            previousPage.length < appendPage.total && previousPage.length !== current![appendGroup].nextOffset) {
+            result = await read({ [appendGroup]: previousPage.length })
+            if (!isCurrent(appendGroup)) return
           }
-          const rootChats = result.chats.filter(chat => chat.root === root)
-          const usable = rootChats.filter(chat => !get().deletingChats[chat.id])
-          const hiddenDeleting = rootChats.length - usable.length
-          // Pin/rename update the row in place without invalidating an append; prefer those local rows
-          // over the snapshot captured before the request so their optimistic state is not reverted.
           const latest = get().historyByRoot[root]
-          const baseChats = append && latest?.query === query ? latest.chats : previousChats
-          const seen = new Set(baseChats.map(chat => chat.id))
-          const chats = append ? [...baseChats, ...usable.filter(chat => !seen.has(chat.id))] : usable
-          set({ historyByRoot: withHistoryEntry(get().historyByRoot, root, {
-            chats, query, filter, total: Math.max(0, result.total - hiddenDeleting),
-            nextOffset: result.nextOffset, loaded: true,
-            loading: false, loadingMore: false, error: false,
-          }) })
+          if (!latest || latest.query !== query || !sameHistoryFilter(latest.filter, filter)) return
+          let updated: AgentHistory = { ...latest, query, filter, pendingTotal: result.pendingTotal }
+          for (const group of groups) {
+            if (!isCurrent(group)) continue
+            const page = result[group]
+            if (!page) continue
+            const rootChats = page.chats.filter(chat => chat.root === root)
+            const usable = rootChats.filter(chat => !get().deletingChats[chat.id] &&
+              historyRowLocation(latest, chat.id)?.group !== (group === 'pending' ? 'archived' : 'pending'))
+            const hidden = rootChats.length - usable.length
+            const baseChats = append ? latest[group].chats : previousChats.get(group) ?? []
+            const seen = new Set(baseChats.map(chat => chat.id))
+            const chats = append ? [...baseChats, ...usable.filter(chat => !seen.has(chat.id))] : usable
+            updated = { ...updated, [group]: {
+              ...updated[group], chats, total: Math.max(0, page.total - hidden),
+              nextOffset: page.nextOffset, loaded: true, loading: false, loadingMore: false, error: false,
+            } }
+          }
+          set({ historyByRoot: withHistoryEntry(get().historyByRoot, root, updated) })
         } catch (error) {
-          if (!isCurrent()) return
+          if (!groups.some(isCurrent)) return
           const latest = get().historyByRoot[root]
           if (latest) {
-            const keepRows = (silent || append || cached) && latest.loaded
-            set({ historyByRoot: withHistoryEntry(get().historyByRoot, root, {
-              ...latest, loading: false, loadingMore: false, error: !keepRows,
-            }) })
+            const updated = { ...latest }
+            for (const group of groups) {
+              if (!isCurrent(group)) continue
+              const keepRows = (silent || append || cached) && latest[group].loaded
+              updated[group] = { ...latest[group], loading: false, loadingMore: false, error: !keepRows }
+            }
+            set({ historyByRoot: withHistoryEntry(get().historyByRoot, root, updated) })
           }
           useUi.getState().toast(errorText(error), 'error')
         }
@@ -1775,6 +1906,7 @@ export const useAgent = create<AgentStore>((set, get) => {
         const forkedPage = await api.agentChatClone(id, {
           id: forkId,
           pinned: false,
+          archived: false,
           sessionAction: 'fork',
           currentContext: null,
           sessionUsage: null,
@@ -1797,6 +1929,7 @@ export const useAgent = create<AgentStore>((set, get) => {
       }
     },
     deletingChats: {},
+    archivingChats: {},
     deletingAllChats: false,
     deleteChat: async (id, root) => {
       if (get().deletingChats[id] || get().deletingAllChats) return false
@@ -1810,27 +1943,27 @@ export const useAgent = create<AgentStore>((set, get) => {
 
       // Optimistic removal: the drawer row disappears before disk writes and the IPC delete settle.
       const history = get().historyByRoot[root]
-      const historyWasLoading = Boolean(history?.loading)
-      const removedIndex = history?.chats.findIndex(item => item.id === id) ?? -1
-      const removed = removedIndex >= 0 ? history!.chats[removedIndex] : undefined
+      const location = historyRowLocation(history, id)
+      const removed = location?.item
+      const removedGroup: AgentHistoryGroup = location?.group ?? (chat?.archived === true ? 'archived' : 'pending')
+      const historyWasLoading = Boolean(history?.[removedGroup].loading)
       const originQuery = history?.query
-      const originNextOffset = history?.nextOffset
-      if (history) invalidateHistoryReads()
+      const originNextOffset = history?.[removedGroup].nextOffset
+      if (history) invalidateHistoryGroupReads(root, [removedGroup])
       prefetchedChats.delete(id)
       preloadingChats.delete(id)
+      const optimistic = history ? removeHistoryRow(history, id) : undefined
+      if (optimistic && (removed || chat)) {
+        optimistic.pendingTotal = Math.max(0, optimistic.pendingTotal - (removed?.archived === true || chat?.archived === true ? 0 : 1))
+      }
+      if (optimistic) optimistic[removedGroup] = {
+        ...optimistic[removedGroup], loading: false, loadingMore: false, error: false,
+      }
       set({
         deletingChats: { ...get().deletingChats, [id]: true },
         loadingChats: { ...get().loadingChats, [id]: false },
         pageLoading: { ...get().pageLoading, [id]: false },
-        ...(history ? { historyByRoot: withHistoryEntry(get().historyByRoot, root, {
-          ...history,
-          chats: removed ? history.chats.filter(item => item.id !== id) : history.chats,
-          total: removed ? Math.max(0, history.total - 1) : history.total,
-          nextOffset: removed && history.nextOffset !== null ? Math.max(0, history.nextOffset - 1) : history.nextOffset,
-          loading: false,
-          loadingMore: false,
-          error: false,
-        }) } : {}),
+        ...(optimistic ? { historyByRoot: withHistoryEntry(get().historyByRoot, root, optimistic) } : {}),
       })
       const epoch = chatEpochs.get(id)
       if (epoch) epoch.deleted = true
@@ -1850,14 +1983,14 @@ export const useAgent = create<AgentStore>((set, get) => {
         await useTabs.getState().close(chatTabId(id), true)
         agentBridge.onChatDeleted()
         const latest = get().historyByRoot[root]
-        if (latest && latest.chats.length === 0 && latest.total > 0) {
-          invalidateHistoryReads()
-          void get().loadHistory(root, { query: latest.query, silent: true })
+        if (latest && latest[removedGroup].chats.length === 0 && latest[removedGroup].total > 0) {
+          invalidateHistoryGroupReads(root, [removedGroup])
+          void get().loadHistory(root, { query: latest.query, silent: true, refresh: [removedGroup] })
         } else if (historyWasLoading && latest) {
-          invalidateHistoryReads()
+          invalidateHistoryGroupReads(root, [removedGroup])
           void get().loadHistory(root, {
-            query: latest.query, silent: true,
-            limit: Math.max(AGENT_HISTORY_PAGE_SIZE, latest.chats.length),
+            query: latest.query, silent: true, refresh: [removedGroup],
+            limit: Math.max(AGENT_HISTORY_PAGE_SIZE, latest[removedGroup].chats.length),
           })
         }
         return true
@@ -1866,19 +1999,18 @@ export const useAgent = create<AgentStore>((set, get) => {
         if (!deleted && removed && originQuery !== undefined && originNextOffset !== undefined) {
           const current = get().historyByRoot[root]
           if (current && current.query === originQuery && sameHistoryFilter(history?.filter, current.filter) &&
-            !current.chats.some(item => item.id === removed.id)) {
-            const chats = [...current.chats, removed].sort(historySummaryOrder)
-            set({ historyByRoot: withHistoryEntry(get().historyByRoot, root, {
-              ...current, chats, total: current.total + 1,
-              nextOffset: current.nextOffset === null ? null : current.nextOffset + 1,
-              loading: false, loadingMore: false, error: false,
-            }) })
+            !current[removedGroup].chats.some(item => item.id === removed.id)) {
+            const restored = insertHistoryRow(current, removedGroup, removed)
+            if (removed.archived !== true && chat?.archived !== true) restored.pendingTotal++
+            restored[removedGroup] = { ...restored[removedGroup], loading: false, loadingMore: false, error: false }
+            set({ historyByRoot: withHistoryEntry(get().historyByRoot, root, restored) })
           }
         } else if (!deleted && historyWasLoading) {
           const current = get().historyByRoot[root]
           if (current) {
-            invalidateHistoryReads()
-            void get().loadHistory(root, { query: current.query, silent: true, limit: Math.max(AGENT_HISTORY_PAGE_SIZE, current.chats.length) })
+            invalidateHistoryGroupReads(root, [removedGroup])
+            void get().loadHistory(root, { query: current.query, silent: true, refresh: [removedGroup],
+              limit: Math.max(AGENT_HISTORY_PAGE_SIZE, current[removedGroup].chats.length) })
           }
         }
         useUi.getState().toast(errorText(error), 'error')
@@ -1894,21 +2026,27 @@ export const useAgent = create<AgentStore>((set, get) => {
     deleteAllChats: async (root) => {
       const state = get()
       if (state.deletingAllChats || state.resumingChatId || state.forkingChatId ||
-        Object.keys(state.deletingChats).length > 0) return false
+        Object.keys(state.deletingChats).length > 0 || Object.keys(state.archivingChats).length > 0) return false
       const history = state.historyByRoot[root]
       const loaded = Object.values(state.chats).filter(chat => chat.root === root)
       const closed = [...unsavedClosedChats].filter(([, chat]) => chat.root === root)
+      const archivedKnown = new Set(history?.archived.chats.map(item => item.id) ?? [])
+      for (const chat of loaded) if (chat.archived === true) archivedKnown.add(chat.id)
+      for (const [id, chat] of closed) if (chat.archived === true) archivedKnown.add(id)
       const tabIds = useTabs.getState().tabs
         .filter(tab => tab.kind === 'chat' && tab.root === root)
         .map(tab => tab.id.slice('chat:'.length))
       const ids = new Set<string>([
         ...loaded.map(chat => chat.id),
-        ...(history?.chats.map(item => item.id) ?? []),
+        ...(history?.pending.chats.map(item => item.id) ?? []),
         ...tabIds,
         ...closed.map(([id]) => id),
       ])
       for (const [id, item] of prefetchedChats) {
-        if (item.chat.root === root) ids.add(id)
+        if (item.chat.root === root) {
+          ids.add(id)
+          if (item.chat.archived === true) archivedKnown.add(id)
+        }
       }
       const protectedIds = new Set<string>(tabIds)
       for (const id of ids) {
@@ -1919,13 +2057,12 @@ export const useAgent = create<AgentStore>((set, get) => {
       for (const id of Object.keys(state.running)) protectedIds.add(id)
       for (const id of Object.keys(state.interjecting)) protectedIds.add(id)
       for (const id of resetLocks.keys()) protectedIds.add(id)
-      const candidates = [...ids].filter(id => !protectedIds.has(id))
+      const candidates = [...ids].filter(id => !protectedIds.has(id) && !archivedKnown.has(id))
       const guard = { root, protectedIds }
       bulkDeleteGuard = guard
 
       // Wait only for writes belonging to chats the backend may remove. Open and active records stay
       // intact in memory while the backend applies the same protection set to unloaded files.
-      invalidateHistoryReads()
       for (const id of candidates) {
         prefetchedChats.delete(id)
         preloadingChats.delete(id)
@@ -1967,11 +2104,14 @@ export const useAgent = create<AgentStore>((set, get) => {
         }
         if (deletedIds.size > 0) {
           const latest = get().historyByRoot[root]
-          invalidateHistoryReads()
+          invalidateHistoryGroupReads(root, ['pending'])
           if (latest) {
+            set({ historyByRoot: withHistoryEntry(get().historyByRoot, root, {
+              ...latest, pendingTotal: Math.max(0, latest.pendingTotal - deletedIds.size),
+            }) })
             void get().loadHistory(root, {
-              query: latest.query, silent: true,
-              limit: Math.max(AGENT_HISTORY_PAGE_SIZE, latest.chats.length),
+              query: latest.query, silent: true, refresh: ['pending'],
+              limit: Math.max(AGENT_HISTORY_PAGE_SIZE, latest.pending.chats.length),
             })
           }
         }
@@ -1980,10 +2120,10 @@ export const useAgent = create<AgentStore>((set, get) => {
         useUi.getState().toast(errorText(error), 'error')
         const current = get().historyByRoot[root]
         if (current) {
-          invalidateHistoryReads()
+          invalidateHistoryGroupReads(root, ['pending'])
           void get().loadHistory(root, {
-            query: current.query, silent: true,
-            limit: Math.max(AGENT_HISTORY_PAGE_SIZE, current.chats.length),
+            query: current.query, silent: true, refresh: ['pending'],
+            limit: Math.max(AGENT_HISTORY_PAGE_SIZE, current.pending.chats.length),
           })
         }
         return false
@@ -2001,16 +2141,14 @@ export const useAgent = create<AgentStore>((set, get) => {
       const chat = get().chats[id]
       if (chat && chat.root !== root) return false
       const history = get().historyByRoot[root]
-      const row = history?.chats.find(item => item.id === id)
-      if (!chat && !row) return false
+      const location = historyRowLocation(history, id)
+      if (!chat && !location) return false
       prefetchedChats.delete(id)
-      const previousTitle = row?.title ?? chat?.title ?? ''
+      const previousTitle = location?.item.title ?? chat?.title ?? ''
       const applyRow = (value: string) => {
         const current = get().historyByRoot[root]
-        if (!current?.chats.some(item => item.id === id)) return
-        const chats = current.chats.map(item => item.id === id ? { ...item, title: value } : item)
-          .sort(historySummaryOrder)
-        set({ historyByRoot: { ...get().historyByRoot, [root]: { ...current, chats } } })
+        if (!current || !historyRowLocation(current, id)) return
+        set({ historyByRoot: { ...get().historyByRoot, [root]: updateHistoryRow(current, id, item => ({ ...item, title: value })) } })
       }
       applyRow(clean)
       if (chat) {
@@ -2031,15 +2169,12 @@ export const useAgent = create<AgentStore>((set, get) => {
         }
       }
       const active = get().historyByRoot[root]
+      const activeLocation = historyRowLocation(active, id)
       if (active?.query && !active.filter?.body && !clean.toLocaleLowerCase().includes(active.query.toLocaleLowerCase()) &&
-        active.chats.some(item => item.id === id)) {
+        activeLocation) {
         // The new name no longer matches the active keyword. Drop just this row instead of refetching
         // the whole window, which would discard rows appended beyond the first page.
-        const chats = active.chats.filter(item => item.id !== id)
-        set({ historyByRoot: { ...get().historyByRoot, [root]: {
-          ...active, chats, total: Math.max(0, active.total - 1),
-          nextOffset: active.nextOffset === null ? null : Math.max(0, active.nextOffset - 1),
-        } } })
+        set({ historyByRoot: { ...get().historyByRoot, [root]: removeHistoryRow(active, id) } })
       }
       return true
     },
@@ -2048,16 +2183,14 @@ export const useAgent = create<AgentStore>((set, get) => {
       const chat = get().chats[id]
       if (chat && chat.root !== root) return false
       const history = get().historyByRoot[root]
-      const row = history?.chats.find(item => item.id === id)
-      if (!chat && !row) return false
+      const location = historyRowLocation(history, id)
+      if (!chat && !location) return false
       prefetchedChats.delete(id)
-      const previous = row?.pinned === true
+      const previous = location?.item.pinned === true
       const applyRow = (value: boolean) => {
         const current = get().historyByRoot[root]
-        if (!current?.chats.some(item => item.id === id)) return
-        const chats = current.chats.map(item => item.id === id ? { ...item, pinned: value } : item)
-          .sort(historySummaryOrder)
-        set({ historyByRoot: { ...get().historyByRoot, [root]: { ...current, chats } } })
+        if (!current || !historyRowLocation(current, id)) return
+        set({ historyByRoot: { ...get().historyByRoot, [root]: updateHistoryRow(current, id, item => ({ ...item, pinned: value })) } })
       }
       if (chat) {
         // Keep the in-memory header authoritative while the chat is open; schedulePersist writes it.
@@ -2075,6 +2208,56 @@ export const useAgent = create<AgentStore>((set, get) => {
       }
       applyRow(pinned)
       return true
+    },
+    setChatArchived: async (id, root, archived) => {
+      const state = get()
+      if (!root || state.deletingChats[id] || state.archivingChats[id] || state.deletingAllChats ||
+        state.resumingChatId || state.forkingChatId || bulkDeleteBlocks(id, root)) return false
+      const openChat = state.chats[id]
+      const chat = openChat ?? unsavedClosedChats.get(id)
+      if (chat && chat.root !== root) return false
+      const history = state.historyByRoot[root]
+      const location = historyRowLocation(history, id)
+      if (!chat && !location) return false
+      const previous = chat?.archived === true || location?.item.archived === true
+      if (previous === archived) return true
+      prefetchedChats.delete(id)
+      const applyRow = (value: boolean) => {
+        const current = get().historyByRoot[root]
+        if (current) set({ historyByRoot: { ...get().historyByRoot, [root]: moveHistoryRow(current, id, value) } })
+      }
+      set({ archivingChats: { ...get().archivingChats, [id]: true } })
+      applyRow(archived)
+      if (openChat) set({ chats: { ...get().chats, [id]: { ...openChat, archived } } })
+      try {
+        await Promise.allSettled([writeQueues.get(id), evictions.get(id)])
+        if (openChat) {
+          const current = get().chats[id]
+          if (!current) throw new Error(t('agent.missingChat'))
+          const timer = timers.get(id)
+          if (timer) clearTimeout(timer)
+          timers.delete(id)
+          await queueChatSave(id, current)
+        } else {
+          await api.agentChatUpdateMeta(id, root, { archived })
+        }
+        return true
+      } catch (error) {
+        applyRow(previous)
+        if (openChat) {
+          const current = get().chats[id]
+          if (current) {
+            set({ chats: { ...get().chats, [id]: { ...current, archived: previous || undefined } } })
+            schedulePersist(id)
+          }
+        }
+        useUi.getState().toast(errorText(error), 'error')
+        return false
+      } finally {
+        const archivingChats = { ...get().archivingChats }
+        delete archivingChats[id]
+        set({ archivingChats })
+      }
     },
     providers: null,
     providersLoading: false,
@@ -2731,7 +2914,7 @@ export const useAgent = create<AgentStore>((set, get) => {
             if (!['claude', 'codex'].includes(chat.provider) || !chat.sessionId || !get().providers?.find(p => p.id === chat.provider)?.supportsFork) throw new Error(t('agent.local.forkUnsupported'))
             await queueChatSave(chatId, chat)
             const id = newChatId()
-            const page = await api.agentChatClone(chatId, { id, pinned: false, sessionAction: 'fork', currentContext: null, sessionUsage: null, sessionCost: null, createdAt: Date.now() })
+            const page = await api.agentChatClone(chatId, { id, pinned: false, archived: false, sessionAction: 'fork', currentContext: null, sessionUsage: null, sessionCost: null, createdAt: Date.now() })
             const cloned = normalizeChat({ ...page.header, messages: page.messages })
             if (cloned) {
               set({ chats: { ...get().chats, [id]: cloned }, pages: { ...get().pages, [id]: page } })

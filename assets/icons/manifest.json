@@ -507,6 +507,20 @@
       ]
     },
     {
+      "id": "archive",
+      "description": "Archive a conversation",
+      "consumers": [
+        "app"
+      ]
+    },
+    {
+      "id": "unarchive",
+      "description": "Restore an archived conversation",
+      "consumers": [
+        "app"
+      ]
+    },
+    {
       "id": "sparkle",
       "description": "Mark an AI-enhanced or special item",
       "consumers": [

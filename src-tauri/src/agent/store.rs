@@ -84,6 +84,7 @@ pub struct AgentChatPatch {
 pub struct AgentChatMetaPatch {
     pub title: Option<String>,
     pub pinned: Option<bool>,
+    pub archived: Option<bool>,
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -97,6 +98,7 @@ pub struct AgentChatSummary {
     pub updated_at: f64,
     pub message_count: usize,
     pub pinned: bool,
+    pub archived: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub task: Option<TaskInfo>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -109,6 +111,33 @@ pub struct AgentChatListPage {
     pub chats: Vec<AgentChatSummary>,
     pub next_offset: Option<usize>,
     pub total: usize,
+}
+
+#[derive(Clone, Copy, Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct HistoryWindow {
+    pub offset: usize,
+    pub limit: usize,
+}
+
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct HistoryListRequest {
+    pub query: Option<String>,
+    pub filter: Option<HistoryFilter>,
+    pub pending: Option<HistoryWindow>,
+    pub archived: Option<HistoryWindow>,
+}
+
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AgentChatListResult {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub pending: Option<AgentChatListPage>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub archived: Option<AgentChatListPage>,
+    /// Unfiltered unarchived chats in this project, used to gate bulk deletion.
+    pub pending_total: usize,
 }
 
 fn chat_list_page(chats: Vec<AgentChatSummary>, offset: usize, limit: usize) -> AgentChatListPage {
@@ -134,6 +163,8 @@ struct ChatListRecord {
     updated_at: f64,
     #[serde(default)]
     pinned: bool,
+    #[serde(default)]
+    archived: bool,
     #[serde(deserialize_with = "count_messages")]
     messages: usize,
 }
@@ -174,7 +205,8 @@ fn read_summary_unlocked(path: &Path) -> AppResult<Option<AgentChatSummary>> {
     let Some(id) = path.file_stem().and_then(|id| id.to_str()).filter(|id| valid_id(id)) else { return Ok(None); };
     Ok(Some(AgentChatSummary { id: id.into(), root: record.root, title: record.title,
         provider: record.provider, model: record.model, updated_at: record.updated_at,
-        message_count: record.messages, pinned: record.pinned, task: None, hit: None }))
+        message_count: record.messages, pinned: record.pinned, archived: record.archived,
+        task: None, hit: None }))
 }
 
 #[derive(Clone, Debug, Default)]
@@ -540,19 +572,22 @@ pub fn clone_chat(
     if target_path.exists() {
         return Err(AppError::c("agent.invalidId"));
     }
-    let mut cloned_header = source.header;
-    for (key, value) in header {
-        cloned_header.insert(key, value);
-    }
     let document = ChatDocument {
-        header: cloned_header,
+        header: cloned_chat_header(source.header, header),
         messages: source.messages,
     };
     write_document(&target_path, &document)?;
     Ok(recent_page(&document, DEFAULT_PAGE_LIMIT))
 }
 
-/// Rename or pin a chat without loading its transcript into the webview.
+fn cloned_chat_header(mut source: AgentChatRecord, overlay: AgentChatRecord) -> AgentChatRecord {
+    source.extend(overlay);
+    // A fork starts new work in the review list, even when its source is archived.
+    source.remove("archived");
+    source
+}
+
+/// Rename, pin or archive a chat without loading its transcript into the webview.
 ///
 /// Only the header changes; messages and unknown fields survive, and `updatedAt` is untouched so a
 /// rename does not reorder the list.
@@ -581,38 +616,73 @@ fn update_project_chat_meta(path: &Path, root: &str, patch: AgentChatMetaPatch) 
     if let Some(pinned) = patch.pinned {
         document.header.insert("pinned".into(), Value::Bool(pinned));
     }
+    if let Some(archived) = patch.archived {
+        document.header.insert("archived".into(), Value::Bool(archived));
+    }
     write_document(path, &document)
 }
 
-pub fn list_chats(app: &AppHandle, root: &str, offset: usize, limit: usize, query: &str, filter: HistoryFilter) -> AppResult<AgentChatListPage> {
+pub fn list_chats(app: &AppHandle, root: &str, request: HistoryListRequest) -> AppResult<AgentChatListResult> {
     let dir = agent_dir(app)?.join("chats");
     std::fs::create_dir_all(&dir)?;
-    filtered_chats(&dir, root, offset, limit, query, &filter)
+    filtered_chats(&dir, root, request)
 }
 
 #[cfg(test)]
 fn list_chats_in_dir(dir: &Path, root: &str, offset: usize, limit: usize, query: &str) -> AppResult<AgentChatListPage> {
-    filtered_chats(dir, root, offset, limit, query, &HistoryFilter::default())
+    filtered_page_in_dir(dir, root, offset, limit, query, &HistoryFilter::default())
 }
 
-fn filtered_chats(dir: &Path, root: &str, offset: usize, limit: usize, query: &str, filter: &HistoryFilter) -> AppResult<AgentChatListPage> {
-    let search = history::Search::new(query, filter)?;
-    let mut out = Vec::new();
+#[cfg(test)]
+fn filtered_page_in_dir(
+    dir: &Path,
+    root: &str,
+    offset: usize,
+    limit: usize,
+    query: &str,
+    filter: &HistoryFilter,
+) -> AppResult<AgentChatListPage> {
+    let result = filtered_chats(dir, root, HistoryListRequest {
+        query: Some(query.into()),
+        filter: Some(filter.clone()),
+        pending: Some(HistoryWindow { offset, limit }),
+        ..Default::default()
+    })?;
+    Ok(result.pending.expect("pending page requested"))
+}
+
+fn filtered_chats(dir: &Path, root: &str, request: HistoryListRequest) -> AppResult<AgentChatListResult> {
+    let filter = request.filter.unwrap_or_default();
+    let query = request.query.as_deref().unwrap_or_default();
+    let search = history::Search::new(query, &filter)?;
+    let mut pending = Vec::new();
+    let mut archived = Vec::new();
+    let mut pending_total = 0;
     for entry in std::fs::read_dir(dir)? {
         let entry = entry?;
         let path = entry.path();
         if path.extension().and_then(|ext| ext.to_str()) != Some("json") || !entry.file_type()?.is_file() {
             continue;
         }
-        if let Some(summary) = search.read(&path, root)? { out.push(summary); }
+        let (summary, project_pending) = search.read(&path, root)?;
+        if project_pending { pending_total += 1; }
+        if let Some(summary) = summary {
+            if summary.archived { archived.push(summary); } else { pending.push(summary); }
+        }
     }
-    out.sort_by(|a, b| {
+    let order = |a: &AgentChatSummary, b: &AgentChatSummary| {
         b.pinned
             .cmp(&a.pinned)
             .then_with(|| b.updated_at.total_cmp(&a.updated_at))
             .then_with(|| b.id.cmp(&a.id))
-    });
-    Ok(chat_list_page(out, offset, limit))
+    };
+    pending.sort_by(order);
+    archived.sort_by(order);
+    Ok(AgentChatListResult {
+        pending: request.pending.map(|window| chat_list_page(pending, window.offset, window.limit)),
+        archived: request.archived.map(|window| chat_list_page(archived, window.offset, window.limit)),
+        pending_total,
+    })
 }
 
 pub fn delete_chat(app: &AppHandle, id: &str, root: &str) -> AppResult<()> {
@@ -620,9 +690,9 @@ pub fn delete_chat(app: &AppHandle, id: &str, root: &str) -> AppResult<()> {
     delete_project_chat(&path, root)
 }
 
-/// Delete every readable chat owned by one project except chats protected by the caller or by a
-/// registered turn. Protected chats remain untouched so a bulk delete cannot remove an open or
-/// running conversation.
+/// Delete every unarchived chat owned by one project except chats protected by the caller or by a
+/// registered turn. Protected and archived chats remain untouched so a bulk delete cannot remove
+/// an open, running or deliberately kept conversation.
 pub fn delete_all_chats(
     app: &AppHandle,
     root: &str,
@@ -647,16 +717,43 @@ fn delete_project_chats_in_dir(
         let Some(summary) = read_summary(&path)? else {
             continue;
         };
-        if summary.root != root || protected.contains(&summary.id) {
+        if summary.root != root || summary.archived || protected.contains(&summary.id) {
             continue;
         }
         candidates.push((summary.id, path));
     }
     candidates.sort_by(|a, b| a.0.cmp(&b.0));
-    for (_, path) in &candidates {
-        delete_project_chat(path, root)?;
+    let mut deleted = Vec::new();
+    for (id, path) in &candidates {
+        if delete_unarchived_project_chat(path, root, protected)? {
+            deleted.push(id.clone());
+        }
     }
-    Ok(candidates.into_iter().map(|(id, _)| id).collect())
+    Ok(deleted)
+}
+
+/// Recheck under the same document lock used by archive and metadata edits. A chat archived after
+/// the directory scan must survive a bulk delete that is already in progress.
+fn delete_unarchived_project_chat(
+    path: &Path,
+    root: &str,
+    protected: &HashSet<String>,
+) -> AppResult<bool> {
+    let lock = document_lock(path);
+    let _guard = lock.lock();
+    match read_summary_unlocked(path)? {
+        Some(summary) if summary.root == root
+            && !summary.archived
+            && !protected.contains(&summary.id) => {},
+        None if !path.exists() => return Ok(false),
+        Some(_) => return Ok(false),
+        None => return Err(AppError::c("agent.invalidId")),
+    }
+    match std::fs::remove_file(path) {
+        Ok(()) => Ok(true),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(false),
+        Err(error) => Err(error.into()),
+    }
 }
 
 fn delete_project_chat(path: &Path, root: &str) -> AppResult<()> {
@@ -722,7 +819,7 @@ mod tests {
             let summaries: Vec<AgentChatSummary> = (0..total).map(|index| AgentChatSummary {
                 id: format!("chat-{index}"), root: "/tmp/project".into(), title: String::new(),
                 provider: "codex".into(), model: String::new(), updated_at: index as f64,
-                message_count: 0, pinned: false, task: None, hit: None,
+                message_count: 0, pinned: false, archived: false, task: None, hit: None,
             }).collect();
             for offset in [0, 15, 30] {
                 let page = chat_list_page(summaries.clone(), offset, 15);
@@ -774,13 +871,13 @@ mod tests {
         let filter: HistoryFilter = serde_json::from_value(json!({
             "body": true, "task": "idle", "live": { "chat-30": true }
         })).expect("filter");
-        let hits = filtered_chats(&dir, "/tmp/project", 15, 15, "BODY-only", &filter).expect("hits");
+        let hits = filtered_page_in_dir(&dir, "/tmp/project", 15, 15, "BODY-only", &filter).expect("hits");
         assert_eq!(hits.total, 30);
         assert_eq!(hits.chats[0].id, "chat-14");
         assert_eq!(hits.chats[0].hit.as_ref().unwrap().message_id, "m1");
         assert_eq!(hits.chats[0].task.as_ref().unwrap().stage, "idle");
         assert_eq!(hits.next_offset, None);
-        assert_eq!(filtered_chats(&dir, "/tmp/project", 0, 15, "needle", &filter).unwrap().total, 0);
+        assert_eq!(filtered_page_in_dir(&dir, "/tmp/project", 0, 15, "needle", &filter).unwrap().total, 0);
         assert_eq!(list_chats_in_dir(&dir, "/tmp/project", 0, 15, "codex").expect("provider excluded").total, 0);
         assert_eq!(list_chats_in_dir(&dir, "/tmp/project", 0, 15, "   ").expect("empty search").total, 31);
 
@@ -867,6 +964,11 @@ mod tests {
         closed.header.insert("id".into(), json!("chat-closed"));
         let closed_path = dir.join("chat-closed.json");
         write_document(&closed_path, &closed).expect("closed seed");
+        let mut archived = document();
+        archived.header.insert("id".into(), json!("chat-archived"));
+        archived.header.insert("archived".into(), json!(true));
+        let archived_path = dir.join("chat-archived.json");
+        write_document(&archived_path, &archived).expect("archived seed");
         let mut other = document();
         other.header.insert("id".into(), json!("chat-other"));
         other.header.insert("root".into(), json!("/other/project"));
@@ -885,6 +987,7 @@ mod tests {
         assert!(!closed_path.exists());
         assert!(open_path.exists());
         assert!(active_path.exists());
+        assert!(archived_path.exists());
         assert!(other_path.exists());
         assert!(corrupt.exists());
         assert!(delete_project_chats_in_dir(&dir, "/tmp/project", &protected)
@@ -912,13 +1015,61 @@ mod tests {
         let page = list_chats_in_dir(&dir, "/tmp/project", 0, 50, "").expect("list");
         assert_eq!(page.chats[0].id, "chat-pinned");
         assert!(page.chats[0].pinned);
+        assert!(!page.chats[0].archived);
         assert_eq!(page.chats[1].id, "chat-recent");
         assert!(!page.chats[1].pinned);
         std::fs::remove_dir_all(dir).expect("cleanup");
     }
 
     #[test]
-    fn meta_patch_renames_and_pins_without_touching_messages_or_unknown_fields() {
+    fn archive_groups_page_and_filter_independently() {
+        let dir = std::env::temp_dir().join(format!(
+            "tide-chat-archive-list-{}-{}", std::process::id(),
+            std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).expect("clock").as_nanos()
+        ));
+        std::fs::create_dir_all(&dir).expect("temp dir");
+        for (id, title, updated_at, pinned, archived) in [
+            ("pending-pin", "Pending Needle", 1, true, false),
+            ("pending-new", "Pending Other", 3, false, false),
+            ("archived-pin", "Archived Needle", 2, true, true),
+            ("archived-new", "Archived Other", 4, false, true),
+        ] {
+            let mut doc = document();
+            doc.header.insert("id".into(), json!(id));
+            doc.header.insert("title".into(), json!(title));
+            doc.header.insert("updatedAt".into(), json!(updated_at));
+            doc.header.insert("pinned".into(), json!(pinned));
+            doc.header.insert("archived".into(), json!(archived));
+            write_document(&dir.join(format!("{id}.json")), &doc).expect("seed");
+        }
+        let result = filtered_chats(&dir, "/tmp/project", HistoryListRequest {
+            pending: Some(HistoryWindow { offset: 0, limit: 1 }),
+            archived: Some(HistoryWindow { offset: 0, limit: 1 }),
+            ..Default::default()
+        }).expect("grouped list");
+        let pending = result.pending.expect("pending");
+        let archived = result.archived.expect("archived");
+        assert_eq!(result.pending_total, 2);
+        assert_eq!((pending.total, pending.next_offset), (2, Some(1)));
+        assert_eq!(pending.chats[0].id, "pending-pin");
+        assert_eq!((archived.total, archived.next_offset), (2, Some(1)));
+        assert_eq!(archived.chats[0].id, "archived-pin");
+        assert!(archived.chats[0].archived);
+
+        let searched = filtered_chats(&dir, "/tmp/project", HistoryListRequest {
+            query: Some("needle".into()),
+            pending: Some(HistoryWindow { offset: 0, limit: 10 }),
+            archived: Some(HistoryWindow { offset: 0, limit: 10 }),
+            ..Default::default()
+        }).expect("filtered groups");
+        assert_eq!(searched.pending_total, 2);
+        assert_eq!(searched.pending.expect("pending search").chats[0].id, "pending-pin");
+        assert_eq!(searched.archived.expect("archived search").chats[0].id, "archived-pin");
+        std::fs::remove_dir_all(dir).expect("cleanup");
+    }
+
+    #[test]
+    fn meta_patch_renames_pins_and_archives_without_touching_messages_or_unknown_fields() {
         let dir = std::env::temp_dir().join(format!(
             "tide-chat-meta-{}-{}", std::process::id(),
             std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).expect("clock").as_nanos()
@@ -931,20 +1082,21 @@ mod tests {
         let original = std::fs::read(&path).expect("original");
 
         assert!(update_project_chat_meta(&path, "/other/project", AgentChatMetaPatch {
-            title: Some("Other".into()), pinned: None,
+            title: Some("Other".into()), pinned: None, archived: None,
         }).is_err());
         assert_eq!(std::fs::read(&path).expect("preserved"), original);
         assert!(update_project_chat_meta(&path, "/tmp/project", AgentChatMetaPatch {
-            title: Some("   ".into()), pinned: None,
+            title: Some("   ".into()), pinned: None, archived: None,
         }).is_err());
         assert_eq!(std::fs::read(&path).expect("preserved empty title"), original);
 
         update_project_chat_meta(&path, "/tmp/project", AgentChatMetaPatch {
-            title: Some("  Renamed chat  ".into()), pinned: Some(true),
+            title: Some("  Renamed chat  ".into()), pinned: Some(true), archived: Some(true),
         }).expect("update meta");
         let doc = read_document(&path).expect("read").expect("document");
         assert_eq!(doc.header["title"], "Renamed chat");
         assert_eq!(doc.header["pinned"], true);
+        assert_eq!(doc.header["archived"], true);
         assert_eq!(doc.header["unknownHeader"], true);
         assert_eq!(doc.header["updatedAt"], 7);
         assert_eq!(doc.messages.len(), 3);
@@ -952,10 +1104,24 @@ mod tests {
 
         std::fs::write(&path, b"invalid json").expect("corrupt record");
         assert!(update_project_chat_meta(&path, "/tmp/project", AgentChatMetaPatch {
-            title: Some("No".into()), pinned: None,
+            title: Some("No".into()), pinned: None, archived: None,
         }).is_err());
         assert_eq!(std::fs::read(&path).expect("preserved corrupt"), b"invalid json");
         std::fs::remove_dir_all(dir).expect("cleanup");
+    }
+
+    #[test]
+    fn fork_header_drops_archive_but_keeps_unknown_fields() {
+        let source: AgentChatRecord = serde_json::from_value(json!({
+            "id": "source", "root": "/tmp/project", "archived": true, "future": 7
+        })).expect("source header");
+        let overlay: AgentChatRecord = serde_json::from_value(json!({
+            "id": "fork", "pinned": false
+        })).expect("overlay header");
+        let header = cloned_chat_header(source, overlay);
+        assert_eq!(header["id"], "fork");
+        assert_eq!(header["future"], 7);
+        assert!(!header.contains_key("archived"));
     }
 
     #[test]

@@ -802,6 +802,7 @@ export type AgentChatApply = {
 }
 export type AgentTaskStage = 'running' | 'waiting' | 'review' | 'completed' | 'failed' | 'stopped' | 'idle'
 export type AgentHistoryFilter = { body?: boolean; task?: 'all' | AgentTaskStage }
+export type AgentHistoryGroup = 'pending' | 'archived'
 export type AgentChatSummary = {
   task?: { stage: AgentTaskStage; files: number }
   hit?: { messageId: string; excerpt: string }
@@ -813,15 +814,29 @@ export type AgentChatSummary = {
   updatedAt: number
   messageCount: number
   pinned?: boolean
+  archived?: boolean
 }
 export type AgentChatMetaPatch = {
   title?: string
   pinned?: boolean
+  archived?: boolean
 }
 export type AgentChatListPage = {
   chats: AgentChatSummary[]
   nextOffset: number | null
   total: number
+}
+export type AgentHistoryWindow = { offset: number; limit: number }
+export type AgentChatListRequest = {
+  query?: string
+  filter?: AgentHistoryFilter & { live?: Record<string, boolean> }
+  pending?: AgentHistoryWindow
+  archived?: AgentHistoryWindow
+}
+export type AgentChatListResult = {
+  pending?: AgentChatListPage
+  archived?: AgentChatListPage
+  pendingTotal: number
 }
 
 export type LiveInfo = { id: string; root: string; rel: string; port: number; url: string }
@@ -1161,9 +1176,8 @@ export const api = {
     invoke<AgentChatPage>('agent_chat_apply', { id, patch }),
   agentChatReset: (id: string, header: AgentChatRecord) =>
     invoke<AgentChatPage>('agent_chat_reset', { id, header }),
-  agentChatList: (root: string, offset = 0, limit = 50, query = '',
-    filter?: AgentHistoryFilter & { live?: Record<string, boolean> }) =>
-    invoke<AgentChatListPage>('agent_chat_list', { root, offset, limit, query, filter }),
+  agentChatList: (root: string, request: AgentChatListRequest) =>
+    invoke<AgentChatListResult>('agent_chat_list', { root, request }),
   agentChatClone: (fromId: string, header: AgentChatRecord) =>
     invoke<AgentChatPage>('agent_chat_clone', { fromId, header }),
   agentChatDelete: (id: string, root: string) => invoke<void>('agent_chat_delete', { id, root }),

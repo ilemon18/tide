@@ -9,6 +9,7 @@ import {
   rowAtOffset,
   sliceForViewport,
   textDisplayColumns,
+  variableRowOffsets,
   type RowShape,
 } from './virtualRows'
 
@@ -124,4 +125,10 @@ it('builds offsets for uniform rows with optional top padding', () => {
   expect(fixedRowOffsets(3, 22)).toEqual([0, 22, 44, 66])
   expect(fixedRowOffsets(2, 24, 4)).toEqual([4, 28, 52])
   expect(fixedRowOffsets(0, 22)).toEqual([0])
+})
+
+it('builds offsets for mixed-height history rows', () => {
+  const rows = [{ height: 30 }, { height: 50 }, { height: 36 }]
+  expect(variableRowOffsets(rows, row => row.height)).toEqual([0, 30, 80, 116])
+  expect(variableRowOffsets([], () => 20)).toEqual([0])
 })

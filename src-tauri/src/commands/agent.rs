@@ -794,14 +794,10 @@ pub fn agent_chat_list(
     app: AppHandle,
     state: State<'_, AppState>,
     root: String,
-    offset: usize,
-    limit: usize,
-    query: Option<String>,
-    filter: Option<store::HistoryFilter>,
-) -> AppResult<store::AgentChatListPage> {
+    request: store::HistoryListRequest,
+) -> AppResult<store::AgentChatListResult> {
     let root = state.authorize(&root)?;
-    store::list_chats(&app, &root.to_string_lossy(), offset, limit,
-        query.as_deref().unwrap_or_default(), filter.unwrap_or_default())
+    store::list_chats(&app, &root.to_string_lossy(), request)
 }
 
 #[tauri::command(async)]

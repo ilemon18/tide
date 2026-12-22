@@ -852,6 +852,30 @@
     "out": "assets/icons/.generated/pin.png"
   },
   {
+    "name": "ui-archive",
+    "prompt": "A closed storage box with a shallow lid and a small centered label slot, representing a conversation kept out of the active list. Do not resemble a folder, trash can, or download tray.",
+    "style": "minimal monochrome functional UI icon for a calm professional desktop code editor; precise geometric construction with one clear visual idea; uniform 1.6px stroke on a 24x24 optical grid; rounded caps and joins, generous optical margin; modern editorial clarity, no Tide wave motif",
+    "constraints": "single centered symbol only, solid near-black #111827 strokes on a transparent background, unfilled geometry except tiny semantic dots and arrowheads, consistent line weight, crisp silhouette at 16px, no text, no letters, no frame, no shadow, no gradient, no 3D, no glow, no mockup, no neighboring icons, no watermark, do not crop",
+    "transparent": true,
+    "transparentMode": "native",
+    "size": "1024x1024",
+    "quality": "low",
+    "model": "gpt-image-2.6",
+    "out": "assets/icons/.generated/archive.png"
+  },
+  {
+    "name": "ui-unarchive",
+    "prompt": "An open storage box with an upward arrow rising from inside, representing restoration from the archive. Do not resemble a folder, upload tray, or trash can.",
+    "style": "minimal monochrome functional UI icon for a calm professional desktop code editor; precise geometric construction with one clear visual idea; uniform 1.6px stroke on a 24x24 optical grid; rounded caps and joins, generous optical margin; modern editorial clarity, no Tide wave motif",
+    "constraints": "single centered symbol only, solid near-black #111827 strokes on a transparent background, unfilled geometry except tiny semantic dots and arrowheads, consistent line weight, crisp silhouette at 16px, no text, no letters, no frame, no shadow, no gradient, no 3D, no glow, no mockup, no neighboring icons, no watermark, do not crop",
+    "transparent": true,
+    "transparentMode": "native",
+    "size": "1024x1024",
+    "quality": "low",
+    "model": "gpt-image-2.6",
+    "out": "assets/icons/.generated/unarchive.png"
+  },
+  {
     "name": "ui-sparkle",
     "prompt": "One single symmetrical four-point sparkle outline with slender concave sides. Do not resemble a faceted star, plus sign, or pair of sparkles.",
     "style": "minimal monochrome functional UI icon for a calm professional desktop code editor; precise geometric construction with one clear visual idea; uniform 1.6px stroke on a 24x24 optical grid; rounded caps and joins, generous optical margin; modern editorial clarity, no Tide wave motif",

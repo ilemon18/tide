@@ -11,7 +11,7 @@ use std::path::Path;
 
 const EXCERPT_CHARS: usize = 144;
 
-#[derive(Default, Deserialize)]
+#[derive(Clone, Debug, Default, Deserialize)]
 #[serde(default)]
 pub struct HistoryFilter {
     body: bool,
@@ -107,28 +107,35 @@ impl<'a> Search<'a> {
         Ok(Self { filter, title: query.to_lowercase(), body })
     }
 
-    pub fn read(&self, path: &Path, root: &str) -> AppResult<Option<AgentChatSummary>> {
+    /// Returns the matching summary, plus whether the file is an unarchived chat in this project.
+    /// The latter is counted before query/task filters so bulk deletion never depends on the
+    /// drawer's current search result.
+    pub fn read(&self, path: &Path, root: &str) -> AppResult<(Option<AgentChatSummary>, bool)> {
         let lock = document_lock(path);
         let _guard = lock.lock();
-        let Some(mut row) = read_summary_unlocked(path)? else { return Ok(None) };
-        if row.root != root || (self.body.is_none() && !self.title.is_empty()
-            && !row.title.to_lowercase().contains(&self.title)) {
-            return Ok(None);
+        let Some(mut row) = read_summary_unlocked(path)? else { return Ok((None, false)) };
+        if row.root != root { return Ok((None, false)) }
+        let project_pending = !row.archived;
+        if self.body.is_none() && !self.title.is_empty()
+            && !row.title.to_lowercase().contains(&self.title) {
+            return Ok((None, project_pending));
         }
-        if self.body.is_none() && self.filter.task.is_none() { return Ok(Some(row)); }
+        if self.body.is_none() && self.filter.task.is_none() { return Ok((Some(row), project_pending)); }
         // Only materialize one bounded, matching-project document, under the same lock as its header.
-        let Ok(Some(doc)) = read_document(path) else { return Ok(None) };
-        if doc.header.get("root").and_then(Value::as_str) != Some(root) { return Ok(None); }
+        let Ok(Some(doc)) = read_document(path) else { return Ok((None, project_pending)) };
+        if doc.header.get("root").and_then(Value::as_str) != Some(root) {
+            return Ok((None, project_pending));
+        }
         if let Some(stage) = self.filter.task.as_deref() {
             let task = task_info(&doc, self.filter.live.get(&row.id).copied());
-            if stage != "all" && stage != task.stage { return Ok(None); }
+            if stage != "all" && stage != task.stage { return Ok((None, project_pending)); }
             row.task = Some(task);
         }
         if let Some(pattern) = &self.body {
-            let Some(hit) = body_hit(&doc, pattern) else { return Ok(None) };
+            let Some(hit) = body_hit(&doc, pattern) else { return Ok((None, project_pending)) };
             row.hit = Some(hit);
         }
-        Ok(Some(row))
+        Ok((Some(row), project_pending))
     }
 }
 

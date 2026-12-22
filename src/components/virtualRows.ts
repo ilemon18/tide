@@ -28,6 +28,16 @@ export function fixedRowOffsets(count: number, rowHeight: number, padTop = 0): n
   return offsets
 }
 
+/** Prefix offsets for mixed-height rows while preserving exact fractional heights. */
+export function variableRowOffsets<T>(rows: readonly T[], heightOf: (row: T) => number): number[] {
+  const offsets = new Array<number>(rows.length + 1)
+  offsets[0] = 0
+  for (let index = 0; index < rows.length; index += 1) {
+    offsets[index + 1] = offsets[index] + Math.max(0, heightOf(rows[index]))
+  }
+  return offsets
+}
+
 /** First index whose offset is >= value, in [0, offsets.length - 1]. */
 export function offsetIndex(offsets: readonly number[], value: number): number {
   let low = 0

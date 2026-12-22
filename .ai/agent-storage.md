@@ -28,14 +28,16 @@ tabs. Keep transcript v:1 compatible. Runs: [agent.md](./agent.md).
 - Rust authorizes the root. Title search streams summaries; message search scans prompts/replies for the latest match,
   excluding thinking/tools/attachments. Search is literal and stable before filters/order/paging; only explicit task
   or message filters load same-root documents, one per lock. Task state combines active runs/approvals with questions,
-  plans and the latest reply; orphaned runs stop.
-- Rename/pin patch only header metadata, preserve messages/unknown fields and leave `updatedAt` unchanged. Open chats
-  update memory/tab name/save queue; closed chats use metadata IPC. Fork blocks running/pending chats and opens
-  unpinned. Restore locks duplicates and revalidates root/lifetime/epoch before reusing options/gates. It prefers an
+  plans and the latest reply; orphaned runs stop. One scan partitions matching chats into independently paged pending and
+  archived groups and returns an unfiltered pending count; filters apply inside both groups.
+- Rename/pin/archive patch only header metadata, preserve messages/unknown fields and leave `updatedAt` unchanged.
+  Missing `archived` means pending. Open chats update memory/name/save queue; closed chats use metadata IPC. Fork blocks
+  running/pending chats and opens unpinned and unarchived. Restore locks duplicates and revalidates root/lifetime/epoch before reusing options/gates. It prefers an
   existing chat, a same-root blank tab, else joins a chat pane; restored chats start at the newest message.
 - Single delete confirms, rejects running chats and validates project ownership under the file lock. Bulk delete
-  keeps every open, running, locally locked or registered-turn chat; only returned ids lose local state. Optimistic
-  removals shift offsets, preserve filters and reconcile affected rows on failure. Open tabs never close.
+  keeps every archived, open, running, locally locked or registered-turn chat and rechecks archive state under the
+  document lock before removal; only returned ids lose local state. Optimistic removals and archive moves adjust both
+  group totals/offsets, preserve filters and roll back only the affected row on failure. Open tabs never close.
 - Persist before eviction/navigation and flush on hide/unload. Lightweight may unload idle persisted chats; active,
   running, queued, drafted, loading and open-tab work stays resident. Limits live in the store and `memoryBudget`.
 - Provider attribution, reply `quote`, `forkedFrom` and one-shot `carryContext` are optional v:1 fields. Preserve

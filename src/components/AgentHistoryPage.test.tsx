@@ -2,7 +2,7 @@
 import React from 'react'
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import type { AgentHistory } from '../store/agent'
+import type { AgentHistory, AgentHistorySection } from '../store/agent'
 
 type MenuEntry = { type?: string; label?: string; disabled?: boolean; description?: string; onClick?: () => void }
 
@@ -14,12 +14,13 @@ const { state, actions, workspace, ui } = vi.hoisted(() => ({
     interjecting: {} as Record<string, string>,
     chats: {} as Record<string, { status: string }>,
     deletingChats: {} as Record<string, boolean>, deletingAllChats: false, resumingChatId: null as string | null,
+    archivingChats: {} as Record<string, boolean>,
     forkingChatId: null as string | null,
   },
   actions: {
     loadHistory: vi.fn(), clearHistory: vi.fn(), prefetchHistory: vi.fn(), preloadChat: vi.fn(), resumeChat: vi.fn(), deleteChat: vi.fn(),
     deleteAllChats: vi.fn(),
-    renameChat: vi.fn(), setChatPinned: vi.fn(), forkChat: vi.fn(),
+    renameChat: vi.fn(), setChatPinned: vi.fn(), setChatArchived: vi.fn(), forkChat: vi.fn(),
   },
   workspace: { activeRootId: '/repo', roots: [{ id: '/repo', name: 'Example project', lifetime: Symbol('/repo') }] },
   ui: {
@@ -51,13 +52,34 @@ import { AgentHistoryPage } from './AgentHistoryPage'
 import { WindowChromeProvider } from './WindowChrome'
 
 const NOW = Date.parse('2026-01-01T00:00:00Z')
-const summary = (id = 'saved', provider = 'codex', updatedAt = NOW - 30_000, pinned = false) => ({
-  id, provider, root: '/repo', title: 'Saved conversation', model: '', updatedAt, messageCount: 2, pinned,
+const summary = (id = 'saved', provider = 'codex', updatedAt = NOW - 30_000, pinned = false, archived = false) => ({
+  id, provider, root: '/repo', title: 'Saved conversation', model: '', updatedAt, messageCount: 2, pinned, archived,
 })
-const history = (patch: Partial<AgentHistory> = {}): AgentHistory => ({
-  chats: [summary()], query: '', total: 16, nextOffset: null, loaded: true,
+const section = (patch: Partial<AgentHistorySection> = {}): AgentHistorySection => ({
+  chats: [summary()], total: 16, nextOffset: null, loaded: true,
   loading: false, loadingMore: false, error: false, ...patch,
 })
+const history = (patch: Partial<Omit<AgentHistory, 'pending' | 'archived'>> & Partial<AgentHistorySection> & {
+  pending?: Partial<AgentHistorySection>
+  archived?: Partial<AgentHistorySection>
+} = {}): AgentHistory => {
+  const pending = section({
+    ...(patch.chats ? { chats: patch.chats } : {}),
+    ...(patch.total !== undefined ? { total: patch.total } : {}),
+    ...(patch.nextOffset !== undefined ? { nextOffset: patch.nextOffset } : {}),
+    ...(patch.loading !== undefined ? { loading: patch.loading } : {}),
+    ...(patch.loadingMore !== undefined ? { loadingMore: patch.loadingMore } : {}),
+    ...(patch.loaded !== undefined ? { loaded: patch.loaded } : {}),
+    ...(patch.error !== undefined ? { error: patch.error } : {}),
+    ...patch.pending,
+  })
+  return {
+    query: patch.query ?? '', filter: patch.filter,
+    pending,
+    archived: section({ chats: [], total: 0, ...patch.archived }),
+    pendingTotal: patch.pendingTotal ?? pending.total,
+  }
+}
 
 const openActions = () => fireEvent.click(screen.getByRole('button', { name: 'agent.history.actions Saved conversation' }))
 const openHeaderMenu = () => fireEvent.click(screen.getByRole('button', { name: 'agent.history.moreActions' }))
@@ -73,6 +95,7 @@ beforeEach(() => {
   state.interjecting = {}
   state.chats = {}
   state.deletingChats = {}
+  state.archivingChats = {}
   state.deletingAllChats = false
   state.resumingChatId = null
   state.forkingChatId = null
@@ -87,6 +110,7 @@ beforeEach(() => {
   actions.deleteAllChats.mockResolvedValue(true)
   actions.renameChat.mockResolvedValue(true)
   actions.setChatPinned.mockResolvedValue(true)
+  actions.setChatArchived.mockResolvedValue(true)
   actions.forkChat.mockResolvedValue(true)
 })
 afterEach(() => { cleanup(); vi.clearAllTimers(); vi.useRealTimers(); vi.restoreAllMocks() })
@@ -145,7 +169,7 @@ it('windows a long history list instead of mounting every loaded row', () => {
   expect(view.container.querySelector('[data-history-chat-id="chat-0"]')).toBeTruthy()
   expect(view.container.querySelector('[data-history-chat-id="chat-199"]')).toBeNull()
   const total = view.container.querySelector<HTMLElement>('[data-history-virtual-total]')
-  expect(total?.style.height).toBe(`${200 * 31 - 1}px`)
+  expect(total?.style.height).toBe(`${200 * 31 + 2 * 31 + 49 - 1}px`)
 })
 
 it('prefetches a transcript only after a row is hovered long enough', () => {
@@ -265,6 +289,43 @@ it('pins and unpins from the menu', async () => {
   openActions()
   await act(async () => { fireEvent.click(menuItem('agent.history.unpin')) })
   expect(actions.setChatPinned).toHaveBeenLastCalledWith('saved', '/repo', false)
+})
+
+it('renders pending and archived sections in order with their counts', () => {
+  state.historyByRoot['/repo'] = history({
+    chats: [summary('pending')], pending: { total: 3 },
+    archived: { chats: [summary('archived', 'codex', NOW - 60_000, false, true)], total: 2 },
+  })
+  render(<AgentHistoryPage />)
+  expect(screen.getAllByRole('heading', { level: 2 }).map(node => node.textContent)).toEqual([
+    'agent.history.pendingReview', 'agent.history.archived',
+  ])
+  expect(screen.getByText('3')).toBeTruthy()
+  expect(screen.getByText('2')).toBeTruthy()
+})
+
+it('archives and unarchives from the row context menu', async () => {
+  render(<AgentHistoryPage />)
+  openActions()
+  await act(async () => { fireEvent.click(menuItem('agent.history.archive')) })
+  expect(actions.setChatArchived).toHaveBeenLastCalledWith('saved', '/repo', true)
+
+  cleanup()
+  state.historyByRoot['/repo'] = history({
+    chats: [], pending: { total: 0 },
+    archived: { chats: [summary('saved', 'codex', NOW - 30_000, false, true)], total: 1 },
+  })
+  render(<AgentHistoryPage />)
+  openActions()
+  await act(async () => { fireEvent.click(menuItem('agent.history.unarchive')) })
+  expect(actions.setChatArchived).toHaveBeenLastCalledWith('saved', '/repo', false)
+})
+
+it('keeps archive actions disabled while a chat is running', () => {
+  state.running = { saved: 1 }
+  render(<AgentHistoryPage />)
+  openActions()
+  expect(menuItem('agent.history.archive').disabled).toBe(true)
 })
 
 it('forks a saved conversation from the actions menu without restoring it', async () => {
@@ -411,7 +472,18 @@ it('appends the next offset from Load more instead of replacing the list', () =>
   state.historyByRoot['/repo'] = history({ nextOffset: 50, total: 51 })
   render(<AgentHistoryPage />)
   fireEvent.click(screen.getByRole('button', { name: 'common.loadMore' }))
-  expect(actions.loadHistory).toHaveBeenLastCalledWith('/repo', { offset: 50, query: '', append: true })
+  expect(actions.loadHistory).toHaveBeenLastCalledWith('/repo', { query: '', append: true, group: 'pending' })
+})
+
+it('loads more from the archived sublist without reloading the pending list', () => {
+  state.historyByRoot['/repo'] = history({
+    pending: { nextOffset: 50, total: 51 },
+    archived: { chats: [summary('archived', 'codex', NOW - 60_000, false, true)], total: 2, nextOffset: 1 },
+  })
+  render(<AgentHistoryPage />)
+  const buttons = screen.getAllByRole('button', { name: 'common.loadMore' })
+  fireEvent.click(buttons[1])
+  expect(actions.loadHistory).toHaveBeenLastCalledWith('/repo', { query: '', append: true, group: 'archived' })
 })
 
 it('shows a loading spinner on Load more and hides it when the window is complete', () => {
@@ -439,7 +511,7 @@ it('focuses and selects the page search when Find is requested', () => {
 })
 
 it.each([
-  { patch: { chats: [], total: 0 }, label: 'agent.history.empty' },
+  { patch: { chats: [], total: 0 }, label: 'agent.history.pendingEmpty' },
   { patch: { chats: [], total: 0, error: true }, label: 'agent.history.retry' },
   { patch: { chats: [], total: 0, loading: true }, label: 'agent.history.loading' },
 ])('renders the $label state', ({ patch, label }) => {
@@ -453,11 +525,21 @@ it('shows no results for a keyword and retries with the active query', () => {
   const { rerender } = render(<AgentHistoryPage />)
   fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'missing' } })
   act(() => { vi.advanceTimersByTime(250) })
-  expect(screen.getByText('agent.history.noResults')).toBeTruthy()
+  expect(screen.getAllByText('agent.history.noResults')).toHaveLength(2)
   state.historyByRoot['/repo'] = history({ chats: [], total: 0, error: true })
   rerender(<AgentHistoryPage />)
   fireEvent.click(screen.getByRole('button', { name: 'agent.history.retry' }))
-  expect(actions.loadHistory).toHaveBeenLastCalledWith('/repo', { query: 'missing' })
+  expect(actions.loadHistory).toHaveBeenLastCalledWith('/repo', { query: 'missing', refresh: ['pending'] })
+})
+
+it('disables bulk deletion when the project only has archived chats', () => {
+  state.historyByRoot['/repo'] = history({
+    chats: [], pending: { total: 0 }, pendingTotal: 0,
+    archived: { chats: [summary('archived', 'codex', NOW - 60_000, false, true)], total: 1 },
+  })
+  render(<AgentHistoryPage />)
+  openHeaderMenu()
+  expect(menuItem('agent.history.deleteAll').disabled).toBe(true)
 })
 
 it('explains the missing project without querying history and can close the drawer', () => {
