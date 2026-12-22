@@ -259,7 +259,7 @@ fn open_item(
 }
 
 /// Name shown in the menu: prefer the recorded project name, fall back to the directory name
-fn display_name(name: &str, path: &str) -> String {
+pub(crate) fn display_name(name: &str, path: &str) -> String {
     if !name.trim().is_empty() {
         return name.to_string();
     }

@@ -672,19 +672,6 @@ export function SettingsView() {
               onChange={(value) => set('agentHistoryEnabled', value)}
             />
           </Row>
-          {isMac() ? (
-            <Row label={t('settings.agent.menuBar')} hint={t('settings.agent.menuBarHint')}>
-              <Toggle
-                ariaLabel={t('settings.agent.menuBar')}
-                value={settings.agentMenuBarProgress}
-                disabled={!settings.agentEnabled}
-                onChange={(value) => {
-                  set('agentMenuBarProgress', value)
-                  useSettings.getState().flush()
-                }}
-              />
-            </Row>
-          ) : null}
           <Row label={t('settings.agent.browser')} hint={t('settings.agent.browserHint')}>
             <Toggle
               ariaLabel={t('settings.agent.browser')}
@@ -718,6 +705,44 @@ export function SettingsView() {
             />
           </div>
         </Card>
+
+        {isMac() ? (
+          <Card title={t('settings.agent.menuBarCard')}>
+            <Row label={t('settings.agent.menuBar')} hint={t('settings.agent.menuBarHint')}>
+              <Toggle
+                ariaLabel={t('settings.agent.menuBar')}
+                value={settings.agentMenuBarProgress}
+                disabled={!settings.agentEnabled}
+                onChange={(value) => {
+                  set('agentMenuBarProgress', value)
+                  useSettings.getState().flush()
+                }}
+              />
+            </Row>
+            <Row label={t('settings.agent.menuBarWindows')} hint={t('settings.agent.menuBarWindowsHint')}>
+              <Toggle
+                ariaLabel={t('settings.agent.menuBarWindows')}
+                value={settings.agentMenuBarWindows}
+                disabled={!settings.agentEnabled}
+                onChange={(value) => {
+                  set('agentMenuBarWindows', value)
+                  useSettings.getState().flush()
+                }}
+              />
+            </Row>
+            <Row label={t('settings.agent.menuBarRecentFiles')} hint={t('settings.agent.menuBarRecentFilesHint')}>
+              <Toggle
+                ariaLabel={t('settings.agent.menuBarRecentFiles')}
+                value={settings.agentMenuBarRecentFiles}
+                disabled={!settings.agentEnabled}
+                onChange={(value) => {
+                  set('agentMenuBarRecentFiles', value)
+                  useSettings.getState().flush()
+                }}
+              />
+            </Row>
+          </Card>
+        ) : null}
 
         <AgentProvidersSettings />
 

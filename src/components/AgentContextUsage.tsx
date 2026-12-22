@@ -18,6 +18,7 @@ export function AgentContextUsage({ chatId }: Props) {
   const sessionUsage = useAgent(s => s.chats[chatId]?.sessionUsage)
   const cumulative = sessionUsage
   const latest = useAgent(s => s.chats[chatId]?.currentContext)
+  const running = useAgent(s => s.chats[chatId]?.status === 'running')
   const contextWindow = latest?.contextWindow
 
   useEffect(() => {
@@ -88,17 +89,32 @@ export function AgentContextUsage({ chatId }: Props) {
         <div id={detailsId} className="token-details">
           <div className="details-header">
             <span>{t('agent.usage.title')}</span>
-            <button
-              type="button"
-              aria-label={t('tabs.close')}
-              className="close-btn"
-              onClick={() => {
-                setShowDetails(false)
-                buttonRef.current?.focus()
-              }}
-            >
-              <Icon name="close" size={12} />
-            </button>
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                aria-label={t('agent.context.compactNow')}
+                disabled={running}
+                className="text-2xs text-muted transition-colors duration-fast hover:text-accent disabled:cursor-not-allowed disabled:opacity-40"
+                onClick={() => {
+                  setShowDetails(false)
+                  buttonRef.current?.focus()
+                  void useAgent.getState().sendMessage(chatId, { text: '/compact', mentions: [] })
+                }}
+              >
+                {t('agent.context.compactNow')}
+              </button>
+              <button
+                type="button"
+                aria-label={t('tabs.close')}
+                className="close-btn"
+                onClick={() => {
+                  setShowDetails(false)
+                  buttonRef.current?.focus()
+                }}
+              >
+                <Icon name="close" size={12} />
+              </button>
+            </div>
           </div>
           <div className="usage-section">
             <div className="usage-section-title">{summary}</div>

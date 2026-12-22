@@ -98,6 +98,8 @@ export const DEFAULT_SETTINGS: Settings = {
   goLiveEnabled: true,
   agentHistoryEnabled: true,
   agentMenuBarProgress: true,
+  agentMenuBarWindows: true,
+  agentMenuBarRecentFiles: true,
   agentCustomPrompt: '',
   activityBarWelcomeVisible: true,
   activityBarGitVisible: true,
@@ -239,6 +241,8 @@ const SHARED_KEYS = [
   'goLiveEnabled',
   'agentHistoryEnabled',
   'agentMenuBarProgress',
+  'agentMenuBarWindows',
+  'agentMenuBarRecentFiles',
   'agentCustomPrompt',
   'activityBarWelcomeVisible',
   'activityBarGitVisible',
@@ -461,6 +465,8 @@ if (next.gitGraphScope !== 'all' && next.gitGraphScope !== 'current') next.gitGr
   if (typeof next.goLiveEnabled !== 'boolean') next.goLiveEnabled = true
   if (typeof next.agentHistoryEnabled !== 'boolean') next.agentHistoryEnabled = true
   if (typeof next.agentMenuBarProgress !== 'boolean') next.agentMenuBarProgress = true
+  if (typeof next.agentMenuBarWindows !== 'boolean') next.agentMenuBarWindows = true
+  if (typeof next.agentMenuBarRecentFiles !== 'boolean') next.agentMenuBarRecentFiles = true
   next.agentCustomPrompt = typeof next.agentCustomPrompt === 'string'
     ? next.agentCustomPrompt.slice(0, AGENT_CUSTOM_PROMPT_MAX_CHARS)
     : ''
@@ -616,6 +622,8 @@ export const useSettings = create<SettingsStore>((set, get) => ({
       patch.goLiveEnabled !== undefined ||
       patch.agentHistoryEnabled !== undefined ||
       patch.agentMenuBarProgress !== undefined ||
+      patch.agentMenuBarWindows !== undefined ||
+      patch.agentMenuBarRecentFiles !== undefined ||
       patch.agentCustomPrompt !== undefined ||
       patch.browserEnabled !== undefined ||
       patch.agentDefaultProvider !== undefined ||

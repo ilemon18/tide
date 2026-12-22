@@ -45,6 +45,10 @@ pub struct Strings {
     pub task_failure: &'static str,
     pub more_tasks: &'static str,
     pub no_agent_tasks: &'static str,
+    /// Menu-bar popup: "Open Windows" section header
+    pub open_windows: &'static str,
+    /// Menu-bar popup: "Frequently Used Files" section header
+    pub recent_files: &'static str,
 }
 
 pub fn strings(locale: Locale) -> &'static Strings {
@@ -74,6 +78,8 @@ static EN: Strings = Strings {
     task_failure: "Agent tasks didn't all complete",
     more_tasks: "More tasks",
     no_agent_tasks: "No agent tasks",
+    open_windows: "Open Windows",
+    recent_files: "Frequently Used",
 };
 
 static ZH_CN: Strings = Strings {
@@ -92,6 +98,8 @@ static ZH_CN: Strings = Strings {
     task_failure: "智能体任务未全部完成",
     more_tasks: "更多任务",
     no_agent_tasks: "没有智能体任务",
+    open_windows: "打开的窗口",
+    recent_files: "常用文件",
 };
 
 static ZH_TW: Strings = Strings {
@@ -110,6 +118,8 @@ static ZH_TW: Strings = Strings {
     task_failure: "智慧代理任務未全部完成",
     more_tasks: "更多任務",
     no_agent_tasks: "沒有智慧代理任務",
+    open_windows: "開啟的視窗",
+    recent_files: "常用檔案",
 };
 
 static JA: Strings = Strings {
@@ -128,6 +138,8 @@ static JA: Strings = Strings {
     task_failure: "エージェントのタスクの一部が完了しませんでした",
     more_tasks: "その他のタスク",
     no_agent_tasks: "エージェントのタスクはありません",
+    open_windows: "開いているウィンドウ",
+    recent_files: "よく使うファイル",
 };
 
 static KO: Strings = Strings {
@@ -146,6 +158,8 @@ static KO: Strings = Strings {
     task_failure: "일부 에이전트 작업이 완료되지 않음",
     more_tasks: "작업 더 보기",
     no_agent_tasks: "에이전트 작업 없음",
+    open_windows: "열린 창",
+    recent_files: "자주 쓰는 파일",
 };
 
 static ES: Strings = Strings {
@@ -164,4 +178,6 @@ static ES: Strings = Strings {
     task_failure: "No se completaron todas las tareas del agente",
     more_tasks: "Más tareas",
     no_agent_tasks: "No hay tareas del agente",
+    open_windows: "Ventanas abiertas",
+    recent_files: "Archivos frecuentes",
 };

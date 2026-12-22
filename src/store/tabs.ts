@@ -46,6 +46,7 @@ import { useGit } from './git'
 import { useBlame } from './blame'
 import { t, tp } from '../i18n'
 import { tabTitle } from '../lib/tabTitle'
+import { noteRecentFile, syncRecentFiles } from '../lib/menuBarRecentFiles'
 import { budget } from '../lib/memoryBudget'
 import { useFileIndex } from './fileIndex'
 import { locationOf, mapLocations, visit, type Direction, type Location, type Navigation } from './tabNavigation'
@@ -1222,6 +1223,7 @@ export const useTabs = create<TabsStore>((set, get) => ({
             ? openInGroup(get().groups, groupId, id)
             : insertInGroup(get().groups, groupId, id, options.index)
         changeLayout({ activeId: id, activeGroupId: groupId, groups })
+        noteRecentFile(root, rel, existing.name)
         useWorkspace.getState().setActiveRoot(root)
         revealOpened(existing)
         // A conflicted file lands on its first conflict again when switched back, to keep working on it
@@ -1259,6 +1261,7 @@ export const useTabs = create<TabsStore>((set, get) => ({
           mtime: stat.mtime,
         }
         if (!commitOpenedTab(tab, groupId, options?.index, temporary, request.token, options?.navigation)) return
+        noteRecentFile(root, rel, tab.name)
         useWorkspace.getState().setActiveRoot(root)
         revealOpened(tab)
         if (!options?.keepDiffs) await closeDiffsFor(root, rel)
@@ -1312,6 +1315,7 @@ export const useTabs = create<TabsStore>((set, get) => ({
         useTabs: meta.useTabs,
       }
       if (!commitOpenedTab(tab, groupId, options?.index, temporary, request.token, options?.navigation)) return
+      noteRecentFile(root, rel, tab.name)
       useWorkspace.getState().setActiveRoot(root)
       revealOpened(tab)
       useBlame.getState().scheduleFetch(tab)
@@ -2434,6 +2438,11 @@ export const useTabs = create<TabsStore>((set, get) => ({
     if (target) revealInTree(target)
     if (target?.kind === 'file') useBlame.getState().scheduleFetch(target)
 
+    // Restored tabs bypass openFile, so seed the menu-bar 常用文件 list from the saved session order:
+    // most recently saved tab first (it is the file the session ends looking at).
+    const seed = [...restored].reverse().map((tab) => ({ root: tab.root, rel: tab.rel, name: tab.name }))
+    syncRecentFiles(seed)
+
     const savedTarget = list.find((item) => item.rel === targetRel)
     if (savedTarget && (savedTarget.line > 1 || savedTarget.col > 1)) {
       set({
@@ -2837,6 +2846,7 @@ export const useTabs = create<TabsStore>((set, get) => ({
         ),
       })
       signals.onSaved(tab.root, tab.rel)
+      noteRecentFile(tab.root, tab.rel, tab.name)
       // Auto-save skips blame: the content is not committed yet and results barely change,
       // but each run costs a new cache entry + a git subprocess
       if (!opts?.quiet && !tab.external) {

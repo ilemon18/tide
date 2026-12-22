@@ -67,6 +67,8 @@ pub struct AppState {
     pub menu_bar: crate::menu_bar::SharedMenuBarModel,
     /// One platform clock thread services menu-bar settle/outcome deadlines when a batch needs it.
     pub menu_bar_clock: AtomicBool,
+    /// Recently opened file tabs pushed by the frontend for the macOS menu-bar "Recent Files" section.
+    pub menu_bar_recent_files: Mutex<Vec<crate::menu_bar::RecentFile>>,
     /// User-defined Git scripts are owned by their starting window and reaped on close.
     pub git_action_processes:
         Mutex<HashMap<String, Arc<crate::commands::git_actions::GitActionProcess>>>,
@@ -249,6 +251,45 @@ impl AppState {
         let mut roots: Vec<PathBuf> = grants.counts.keys().cloned().collect();
         roots.sort();
         roots
+    }
+
+    /// Project roots open in any window, paired with the window label holding each one (one row
+    /// per root for the macOS menu-bar popup). Two windows sharing a root produce two rows.
+    pub fn window_entries(&self) -> Vec<(String, PathBuf)> {
+        let grants = self.grants.lock();
+        let mut entries: Vec<(String, PathBuf)> = grants
+            .owners
+            .iter()
+            .flat_map(|(owner, paths)| {
+                let mut owned: Vec<PathBuf> = paths.iter().cloned().collect();
+                owned.sort();
+                owned.into_iter().map(move |path| (owner.clone(), path))
+            })
+            .collect();
+        entries.sort_by(|a, b| a.1.cmp(&b.1).then(a.0.cmp(&b.0)));
+        entries
+    }
+
+    /// Replace the frontend-owned recent-file list, deduplicating by (root, rel) in arrival order.
+    pub fn set_menu_bar_recent_files(&self, files: Vec<crate::menu_bar::RecentFile>) {
+        let mut seen: HashSet<(String, String)> = HashSet::new();
+        let mut list: Vec<crate::menu_bar::RecentFile> = Vec::new();
+        for file in files {
+            let key = (file.root.clone(), file.rel.clone());
+            if file.root.is_empty() || file.rel.is_empty() || !seen.insert(key) {
+                continue;
+            }
+            list.push(file);
+            if list.len() >= crate::menu_bar::MAX_RECENT_FILES {
+                break;
+            }
+        }
+        *self.menu_bar_recent_files.lock() = list;
+    }
+
+    /// Snapshot of the recent-file list, most recent first.
+    pub fn menu_bar_recent_files(&self) -> Vec<crate::menu_bar::RecentFile> {
+        self.menu_bar_recent_files.lock().clone()
     }
 
     /// Which window has this directory open: a new window opening an open project just focuses it.
@@ -564,5 +605,60 @@ mod tests {
         assert!(state.authorize(sibling.to_string_lossy().as_ref()).is_err());
         state.release_window("w1");
         assert!(state.authorize(granted.to_string_lossy().as_ref()).is_err());
+    }
+
+    fn recent(root: &str, rel: &str, name: &str) -> crate::menu_bar::RecentFile {
+        crate::menu_bar::RecentFile {
+            root: root.into(),
+            rel: rel.into(),
+            name: name.into(),
+        }
+    }
+
+    #[test]
+    fn menu_bar_recent_files_dedupe_cap_and_drop_empty_entries() {
+        let state = super::AppState::default();
+        let mut files: Vec<crate::menu_bar::RecentFile> = (0..10)
+            .map(|i| recent("/repo", &format!("src/file{i}.ts"), &format!("file{i}.ts")))
+            .collect();
+        files.insert(4, recent("/repo", "src/file2.ts", "file2.ts"));
+        files.push(recent("/repo", "", "empty.ts"));
+        files.push(recent("", "src/x.ts", "x.ts"));
+        state.set_menu_bar_recent_files(files);
+
+        let kept = state.menu_bar_recent_files();
+        assert!(kept.len() <= super::super::menu_bar::MAX_RECENT_FILES);
+        // Deduplicated: one entry per (root, rel)
+        let mut seen = std::collections::HashSet::new();
+        for file in &kept {
+            assert!(!file.rel.is_empty() && !file.root.is_empty());
+            assert!(seen.insert((file.root.clone(), file.rel.clone())));
+        }
+        // Cap applied to deduped length
+        assert_eq!(kept.len(), super::super::menu_bar::MAX_RECENT_FILES);
+    }
+
+    #[test]
+    fn window_entries_list_one_row_per_open_project_window() {
+        let state = super::AppState::default();
+        let root_a = std::env::temp_dir().join(format!("tide-windows-a-{}", std::process::id()));
+        let root_b = std::env::temp_dir().join(format!("tide-windows-b-{}", std::process::id()));
+        std::fs::create_dir_all(&root_a).unwrap();
+        std::fs::create_dir_all(&root_b).unwrap();
+
+        assert!(state.window_entries().is_empty());
+        state.register_root("w1", &root_a).unwrap();
+        state.register_root("w2", &root_b).unwrap();
+        // Two windows sharing one root produce two rows
+        state.register_root("w2", &root_a).unwrap();
+        let entries = state.window_entries();
+        assert_eq!(entries.len(), 3);
+        assert!(entries.contains(&(format!("w2"), root_a.clone())));
+
+        state.release_window("w2");
+        assert_eq!(state.window_entries().len(), 1);
+
+        let _ = std::fs::remove_dir_all(&root_a);
+        let _ = std::fs::remove_dir_all(&root_b);
     }
 }

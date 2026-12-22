@@ -27,8 +27,19 @@ use crate::state::AppState;
 pub const SETTLE_DELAY_MS: u64 = 450;
 pub const OUTCOME_HOLD_MS: u64 = 1600;
 pub const MAX_MENU_TASKS: usize = 8;
+/// Maximum number of recent-file entries stored server-side (the menu shows only the top 3).
+pub const MAX_RECENT_FILES: usize = 8;
 const MAX_SUMMARY_CHARS: usize = 120;
 const MAX_PROJECT_CHARS: usize = 160;
+
+/// A recently opened file tab, as pushed by the frontend.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RecentFile {
+    pub root: String,
+    pub rel: String,
+    pub name: String,
+}
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct MenuBarTaskKey {
@@ -1154,6 +1165,15 @@ mod macos {
         title: String,
     }
 
+    /// Click target stored for each open-window / recent-file menu row.
+    #[derive(Clone, Debug)]
+    enum WindowTarget {
+        /// A project window row: focus it.
+        Window { owner: String },
+        /// A recent-file row: focus the owning window, then queue the file for opening.
+        File { owner: String, root: String, rel: String },
+    }
+
     #[derive(Clone, Serialize)]
     #[serde(rename_all = "camelCase")]
     struct MenuBarOpenChat {
@@ -1212,6 +1232,7 @@ mod macos {
         static STATUS_LOADING_STARTED: Cell<Option<Instant>> = const { Cell::new(None) };
         static STATUS_VISUAL: RefCell<Option<StatusVisual>> = RefCell::new(None);
         static TASK_TARGETS: RefCell<Vec<TaskTarget>> = RefCell::new(Vec::new());
+        static WINDOW_TARGETS: RefCell<Vec<WindowTarget>> = RefCell::new(Vec::new());
         static MENU_OPEN: Cell<bool> = const { Cell::new(false) };
         static MENU_KEYS: RefCell<Vec<(String, String)>> = RefCell::new(Vec::new());
         static MENU_HIDDEN: Cell<usize> = const { Cell::new(0) };
@@ -1252,6 +1273,32 @@ mod macos {
                         title: target.title,
                     },
                 );
+            }
+
+            #[unsafe(method(statusOpenWindow:))]
+            fn open_window(&self, sender: &NSMenuItem) {
+                let index = sender.tag();
+                if index < 0 { return; }
+                let target = WINDOW_TARGETS.with(|list| list.borrow().get(index as usize).cloned());
+                let Some(target) = target else { return };
+                let Some(app) = APP.get().cloned() else { return };
+                let owner = match &target {
+                    WindowTarget::Window { owner } => owner.clone(),
+                    WindowTarget::File { owner, .. } => owner.clone(),
+                };
+                let Some(window) = app.get_webview_window(&owner) else { return };
+                let _ = app.show();
+                let _ = window.unminimize();
+                let _ = window.show();
+                let _ = window.set_focus();
+                let _ = app.emit_to(owner.as_str(), "app:shown", ());
+                if let WindowTarget::File { root, rel, .. } = target {
+                    let full_path = std::path::Path::new(&root).join(&rel);
+                    let path_str = full_path.to_string_lossy().to_string();
+                    let state = app.state::<AppState>();
+                    state.queue_file_open(&owner, path_str);
+                    let _ = app.emit_to(owner.as_str(), "app:open-file", ());
+                }
             }
         }
     );
@@ -1937,6 +1984,71 @@ mod macos {
         MENU_KEYS.with(|slot| *slot.borrow_mut() = keys);
         MENU_HIDDEN.set(snapshot.hidden);
         TASK_TARGETS.with(|list| *list.borrow_mut() = task_targets);
+
+        // --- Open windows and recent files sections (macOS only, settings-gated) ---
+        let settings = crate::commands::theme::read_settings(&app);
+        let mut window_targets: Vec<WindowTarget> = Vec::new();
+
+        if settings.agent_menu_bar_windows {
+            let state = app.state::<AppState>();
+            let entries = state.window_entries();
+            if !entries.is_empty() {
+                let session = crate::commands::theme::read_session(&app);
+                menu.addItem(&NSMenuItem::separatorItem(mtm));
+                add_header(menu, mtm, tr.open_windows);
+                for (owner, path) in &entries {
+                    let path_str = path.to_string_lossy();
+                    let saved_name = session
+                        .recent
+                        .iter()
+                        .find(|rw| rw.path == path_str.as_ref())
+                        .map(|rw| rw.name.as_str())
+                        .unwrap_or("");
+                    let display =
+                        crate::dock_menu::display_name(saved_name, &path_str);
+                    let tag = window_targets.len() as isize;
+                    window_targets.push(WindowTarget::Window { owner: owner.clone() });
+                    let item = window_menu_item(mtm, &display, tag, target_ref);
+                    let alive = app.get_webview_window(owner).is_some();
+                    item.setEnabled(alive);
+                    menu.addItem(&item);
+                }
+            }
+        }
+
+        if settings.agent_menu_bar_recent_files {
+            let state = app.state::<AppState>();
+            let files: Vec<_> = state.menu_bar_recent_files().into_iter().take(3).collect();
+            if !files.is_empty() {
+                menu.addItem(&NSMenuItem::separatorItem(mtm));
+                add_header(menu, mtm, tr.recent_files);
+                for file in &files {
+                    // Determine which window owns this root (best-effort; may be None)
+                    let owner = state
+                        .owner_window_of(std::path::Path::new(&file.root))
+                        .unwrap_or_default();
+                    let parent = std::path::Path::new(&file.rel)
+                        .parent()
+                        .filter(|p| p.as_os_str() != "")
+                        .map(|p| p.to_string_lossy().to_string());
+                    let display = match parent {
+                        Some(p) => format!("{}  —  {}", file.name, p),
+                        None => file.name.clone(),
+                    };
+                    let tag = window_targets.len() as isize;
+                    window_targets.push(WindowTarget::File {
+                        owner: owner.clone(),
+                        root: file.root.clone(),
+                        rel: file.rel.clone(),
+                    });
+                    let item = window_menu_item(mtm, &display, tag, target_ref);
+                    item.setEnabled(!owner.is_empty() && app.get_webview_window(&owner).is_some());
+                    menu.addItem(&item);
+                }
+            }
+        }
+
+        WINDOW_TARGETS.with(|list| *list.borrow_mut() = window_targets);
     }
 
     fn task_item(
@@ -2034,6 +2146,26 @@ mod macos {
                 &NSString::from_str(""),
             )
         }
+    }
+
+    /// One clickable open-window / recent-file row: plain title plus the shared focus action.
+    fn window_menu_item(
+        mtm: MainThreadMarker,
+        title: &str,
+        tag: isize,
+        target: &AnyObject,
+    ) -> Retained<NSMenuItem> {
+        let item = unsafe {
+            NSMenuItem::initWithTitle_action_keyEquivalent(
+                mtm.alloc(),
+                &NSString::from_str(title),
+                Some(sel!(statusOpenWindow:)),
+                &NSString::from_str(""),
+            )
+        };
+        item.setTag(tag);
+        unsafe { item.setTarget(Some(target)) };
+        item
     }
 
     #[cfg(test)]

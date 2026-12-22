@@ -65,3 +65,26 @@ it('closes the popup on Escape while the history drawer is open', () => {
   expect(button.getAttribute('aria-expanded')).toBe('false')
   expect(document.activeElement).toBe(button)
 })
+
+it('sends /compact and closes the popup when the compact button is clicked', () => {
+  const sendMessage = vi.fn().mockResolvedValue(undefined)
+  getState.mockReturnValue({ sendMessage })
+  render(<AgentContextUsage chatId="chat" />)
+  fireEvent.click(screen.getByRole('button', { name: /0%/ }))
+  fireEvent.click(screen.getByText('agent.context.compactNow'))
+  expect(sendMessage).toHaveBeenCalledWith('chat', { text: '/compact', mentions: [] })
+  expect(screen.queryByText('agent.context.window')).toBeNull()
+})
+
+it('disables the compact button while the chat is running', () => {
+  vi.mocked(state.chats.chat).status = 'running'
+  try {
+    render(<AgentContextUsage chatId="chat" />)
+    fireEvent.click(screen.getByRole('button', { name: /0%/ }))
+    const compactBtn = screen.getByText('agent.context.compactNow').closest('button')
+    expect(compactBtn).toBeTruthy()
+    expect(compactBtn?.disabled).toBe(true)
+  } finally {
+    vi.mocked(state.chats.chat).status = 'idle'
+  }
+})

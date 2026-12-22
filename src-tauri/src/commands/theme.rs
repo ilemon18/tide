@@ -133,6 +133,12 @@ pub struct Settings {
     /// Show agent turn progress and recent tasks in the macOS menu bar
     #[serde(default = "default_true", deserialize_with = "deserialize_visibility")]
     pub agent_menu_bar_progress: bool,
+    /// List open project windows in the macOS menu bar popup
+    #[serde(default = "default_true", deserialize_with = "deserialize_visibility")]
+    pub agent_menu_bar_windows: bool,
+    /// List recently opened files in the macOS menu bar popup
+    #[serde(default = "default_true", deserialize_with = "deserialize_visibility")]
+    pub agent_menu_bar_recent_files: bool,
     /// Extra user-authored instructions/context appended to every agent turn; empty = none
     pub agent_custom_prompt: String,
     /// Activity bar icons that can be hidden; Explorer and Search always stay visible
@@ -422,6 +428,8 @@ impl Default for Settings {
             go_live_enabled: true,
             agent_history_enabled: true,
             agent_menu_bar_progress: true,
+            agent_menu_bar_windows: true,
+            agent_menu_bar_recent_files: true,
             agent_custom_prompt: String::new(),
             activity_bar_welcome_visible: true,
             activity_bar_git_visible: true,
@@ -1280,5 +1288,20 @@ assert!(out.get("theme").is_none(), "a retired key must not be written back");
         let out = serde_json::to_value(&session).expect("serialize");
         assert_eq!(out["lastWorkspace"], "/tmp/p");
         assert_eq!(out["futureField"][2], 3);
+    }
+
+    #[test]
+    fn agent_menu_bar_windows_defaults_on_and_round_trips_off() {
+        let legacy: Settings =
+            serde_json::from_str(r#"{"schemaVersion":34}"#).expect("legacy settings");
+        assert!(legacy.agent_menu_bar_windows);
+        assert!(legacy.agent_menu_bar_recent_files);
+        let settings: Settings = serde_json::from_value(
+            serde_json::json!({ "agentMenuBarWindows": false, "agentMenuBarRecentFiles": false }),
+        )
+        .expect("settings");
+        let out = serde_json::to_value(settings).expect("serialize settings");
+        assert_eq!(out["agentMenuBarWindows"], false);
+        assert_eq!(out["agentMenuBarRecentFiles"], false);
     }
 }

@@ -312,6 +312,10 @@ export type Settings = {
   agentHistoryEnabled: boolean
   /** Show agent progress in the macOS menu bar */
   agentMenuBarProgress: boolean
+  /** Show open project windows in the macOS menu bar popup */
+  agentMenuBarWindows: boolean
+  /** Show recently opened files in the macOS menu bar popup */
+  agentMenuBarRecentFiles: boolean
   /** Extra user-authored instructions/context appended to every agent turn; empty = none */
   agentCustomPrompt: string
   /** Activity bar icons that can be hidden; Explorer and Search always stay visible */
@@ -686,6 +690,12 @@ export type AgentMenuBarQueuedTaskRequest = {
   root: string
   provider: string
   menuBarTask: AgentMenuBarTaskDisplay
+}
+
+export type AgentMenuBarRecentFile = {
+  root: string
+  rel: string
+  name: string
 }
 
 /** A delivered message quoted by the next user turn. Text is a bounded excerpt, not a reference. */
@@ -1159,6 +1169,8 @@ export const api = {
     invoke<void>('agent_menu_bar_unqueue', { chatId, taskId }),
   agentMenuBarRemove: (chatId: string, revision: number) =>
     invoke<void>('agent_menu_bar_remove', { chatId, revision }),
+  agentMenuBarRecentFiles: (files: AgentMenuBarRecentFile[]) =>
+    invoke<void>('agent_menu_bar_recent_files', { files }),
   agentCancel: (chatId: string) => invoke<void>('agent_cancel', { chatId }),
   /** Open (or navigate) the agent's browser window so the user can sign in */
   browserOpen: (url: string) => invoke<void>('browser_open', { url }),
