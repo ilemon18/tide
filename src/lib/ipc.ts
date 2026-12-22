@@ -59,6 +59,8 @@ export type FileHit = { path: string }
 export type FileIndexPage = { files: FileHit[]; truncated: boolean }
 
 export type PathInfo = { isDir: boolean; isFile: boolean; name: string }
+/** A contained agent path either opens in the editor or has already opened as a directory. */
+export type AgentPathAction = 'file' | 'openedDirectory'
 /** Process launch target: explicit directories and at most one exact absolute file path. */
 export type StartTarget = { roots: string[]; file: string | null }
 
@@ -898,6 +900,7 @@ export const api = {
     invoke<void>('delete_entry', { root, rel, mode }),
   listFiles: (root: string, limit: number) => invoke<FileIndexPage>('list_files', { root, limit }),
   pathInfo: (path: string) => invoke<PathInfo>('path_info', { path }),
+  openAgentPath: (root: string, rel: string) => invoke<AgentPathAction>('open_agent_path', { root, rel }),
   startTarget: () => invoke<StartTarget>('start_target'),
   takePendingOpenFiles: () => invoke<string[]>('take_pending_file_opens'),
   takePendingOpenWorkspaces: () => invoke<string[]>('take_pending_workspace_opens'),

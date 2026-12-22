@@ -1,15 +1,21 @@
 // @vitest-environment jsdom
 import React from 'react'
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
-import { afterEach, expect, it, vi } from 'vitest'
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 
-const { openFile, openAt, openLinkInBrowser } = vi.hoisted(() => ({ openFile: vi.fn(), openAt: vi.fn(), openLinkInBrowser: vi.fn() }))
+const { openFile, openAt, openAgentPath, openLinkInBrowser } = vi.hoisted(() => ({
+  openFile: vi.fn(),
+  openAt: vi.fn(),
+  openAgentPath: vi.fn(),
+  openLinkInBrowser: vi.fn(),
+}))
 vi.mock('../store/tabs', () => ({ useTabs: { getState: () => ({ openFile, openAt }) } }))
-vi.mock('../lib/actions', () => ({ openLinkInBrowser }))
+vi.mock('../lib/actions', () => ({ openAgentPath, openLinkInBrowser }))
 vi.mock('../i18n', () => ({ useT: () => (key: string) => key }))
 vi.mock('./CopyButton', () => ({ CopyButton: ({ text }: { text: string }) => <button data-copy={text}>Copy</button> }))
 import { AgentMarkdown } from './AgentMarkdown'
 
+beforeEach(() => { openAgentPath.mockResolvedValue('file') })
 afterEach(() => { cleanup(); vi.clearAllMocks() })
 
 it('renders semantic GFM tables, nested lists, tasks, headings, quotes and inline formatting', () => {
@@ -32,17 +38,17 @@ it('renders semantic GFM tables, nested lists, tasks, headings, quotes and inlin
   expect(inlineCode.className).toContain('bg-agent-block')
 })
 
-it('opens relative and absolute file links with the owning root and optional position', () => {
+it('opens relative and absolute file links with the owning root and optional position', async () => {
   render(<AgentMarkdown root="/repo" text={'[relative](src/main.ts) [absolute](/repo/README.md:8:2) [fragment](src/main.ts#L3)'} />)
   const relative = screen.getByRole('link', { name: 'relative' })
   expect(relative.className).toContain('underline')
   expect(relative.className).toContain('text-blue-500')
   expect(fireEvent.click(relative)).toBe(false)
-  expect(openFile).toHaveBeenCalledWith('/repo', 'src/main.ts')
+  await waitFor(() => expect(openFile).toHaveBeenCalledWith('/repo', 'src/main.ts'))
   fireEvent.click(screen.getByRole('link', { name: 'absolute' }))
-  expect(openAt).toHaveBeenCalledWith('/repo', 'README.md', 8, 2)
+  await waitFor(() => expect(openAt).toHaveBeenCalledWith('/repo', 'README.md', 8, 2))
   fireEvent.click(screen.getByRole('link', { name: 'fragment' }))
-  expect(openAt).toHaveBeenCalledWith('/repo', 'src/main.ts', 3, 1)
+  await waitFor(() => expect(openAt).toHaveBeenCalledWith('/repo', 'src/main.ts', 3, 1))
 })
 
 it('blocks navigation and remote content while retaining readable output', () => {
@@ -53,12 +59,13 @@ it('blocks navigation and remote content while retaining readable output', () =>
   }
   expect(openFile).not.toHaveBeenCalled()
   expect(openAt).not.toHaveBeenCalled()
+  expect(openAgentPath).not.toHaveBeenCalled()
   expect(screen.getByText('bad').getAttribute('href')).toBe('')
   expect(container.querySelector('script, iframe, img')).toBeNull()
   expect(screen.getByText('image alt')).toBeTruthy()
 })
 
-it('renders incomplete fences and links safely as streamed text grows', () => {
+it('renders incomplete fences and links safely as streamed text grows', async () => {
   const { container, rerender } = render(<AgentMarkdown root="/repo" text={'```ts\nconst value = 1'} />)
   expect(container.querySelector('pre code')?.textContent).toBe('const value = 1')
   expect(container.querySelector('.group\\/code')?.className).toContain('bg-agent-field')
@@ -67,7 +74,7 @@ it('renders incomplete fences and links safely as streamed text grows', () => {
   expect(screen.queryByRole('link')).toBeNull()
   rerender(<AgentMarkdown root="/repo" text={'```ts\nconst value = 1\n```\n\n[File](src/main.ts)'} />)
   fireEvent.click(screen.getByRole('link', { name: 'File' }))
-  expect(openFile).toHaveBeenCalledWith('/repo', 'src/main.ts')
+  await waitFor(() => expect(openFile).toHaveBeenCalledWith('/repo', 'src/main.ts'))
 })
 
 it('routes an http link to the agent browser instead of navigating Tide', () => {
@@ -80,17 +87,44 @@ it('routes an http link to the agent browser instead of navigating Tide', () => 
   expect(openAt).not.toHaveBeenCalled()
 })
 
-it('opens inline-code file paths from replies at the recorded line', () => {
+it('opens inline-code file paths from replies at the recorded line', async () => {
   render(<AgentMarkdown root="/repo" text={'See `apps/ds/src/pages/AbnormalManagement/AddOrEditModal/index.service.ts:159` and `README.md`.'} />)
   const service = screen.getByRole('link', { name: 'apps/ds/src/pages/AbnormalManagement/AddOrEditModal/index.service.ts:159' })
   expect(service.getAttribute('title')).toBe('apps/ds/src/pages/AbnormalManagement/AddOrEditModal/index.service.ts:159')
   expect(fireEvent.click(service)).toBe(false)
-  expect(openAt).toHaveBeenCalledExactlyOnceWith('/repo', 'apps/ds/src/pages/AbnormalManagement/AddOrEditModal/index.service.ts', 159, 1)
+  await waitFor(() => expect(openAt).toHaveBeenCalledExactlyOnceWith('/repo', 'apps/ds/src/pages/AbnormalManagement/AddOrEditModal/index.service.ts', 159, 1))
 
   const readme = screen.getByRole('link', { name: 'README.md' })
   fireEvent.click(readme)
-  expect(openFile).toHaveBeenCalledExactlyOnceWith('/repo', 'README.md')
+  await waitFor(() => expect(openFile).toHaveBeenCalledExactlyOnceWith('/repo', 'README.md'))
   expect(openAt).toHaveBeenCalledTimes(1)
+})
+
+it('opens clickable markdown folders in the system file manager without opening a tab', async () => {
+  openAgentPath.mockResolvedValueOnce('openedDirectory')
+  render(<AgentMarkdown root="/repo" text={'[components](src/components)'} />)
+  fireEvent.click(screen.getByRole('link', { name: 'components' }))
+  await waitFor(() => expect(openAgentPath).toHaveBeenCalledExactlyOnceWith('/repo', 'src/components'))
+  expect(openFile).not.toHaveBeenCalled()
+  expect(openAt).not.toHaveBeenCalled()
+})
+
+it('opens inline-code folders in the system file manager', async () => {
+  openAgentPath.mockResolvedValueOnce('openedDirectory')
+  render(<AgentMarkdown root="/repo" text={'Open `README.md`.'} />)
+  fireEvent.click(screen.getByRole('link', { name: 'README.md' }))
+  await waitFor(() => expect(openAgentPath).toHaveBeenCalledExactlyOnceWith('/repo', 'README.md'))
+  expect(openFile).not.toHaveBeenCalled()
+  expect(openAt).not.toHaveBeenCalled()
+})
+
+it('does not fall back to the editor when the agent path action fails', async () => {
+  openAgentPath.mockResolvedValueOnce(null)
+  render(<AgentMarkdown root="/repo" text={'[README](README.md)'} />)
+  fireEvent.click(screen.getByRole('link', { name: 'README' }))
+  await waitFor(() => expect(openAgentPath).toHaveBeenCalledExactlyOnceWith('/repo', 'README.md'))
+  expect(openFile).not.toHaveBeenCalled()
+  expect(openAt).not.toHaveBeenCalled()
 })
 
 it('leaves routes, dotted identifiers and outside paths as plain inline code', () => {
@@ -99,12 +133,12 @@ it('leaves routes, dotted identifiers and outside paths as plain inline code', (
   expect(container.querySelectorAll('code')).toHaveLength(4)
 })
 
-it('keeps a code-styled path inside a markdown link as one link', () => {
+it('keeps a code-styled path inside a markdown link as one link', async () => {
   const { container } = render(<AgentMarkdown root="/repo" text={'[`src/main.ts`](src/main.ts)'} />)
   const links = screen.getAllByRole('link')
   expect(links).toHaveLength(1)
   expect(container.querySelectorAll('a a')).toHaveLength(0)
   fireEvent.click(links[0]!)
-  expect(openFile).toHaveBeenCalledExactlyOnceWith('/repo', 'src/main.ts')
+  await waitFor(() => expect(openFile).toHaveBeenCalledExactlyOnceWith('/repo', 'src/main.ts'))
   expect(openAt).not.toHaveBeenCalled()
 })

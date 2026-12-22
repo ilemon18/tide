@@ -77,7 +77,8 @@ transcripts and UI. Input: [agent-composer.md](./agent-composer.md); history: [a
   hydration and fallback never overwrite them. Follow-ups use read-only; runs lock model, effort and permissions.
   Allow cards validate window/run/request ownership, persist before replying and grant one turn.
 - Failures override completion. Replies are GFM with copyable code; HTML/remote images are rejected and links need a
-  contained root. Contained `path:line` inline code opens the file. Fork/hand-off clone through the selected reply
+  contained root. Contained `path:line` inline code opens the file; clickable paths that resolve to directories open
+  directly in the system file manager with no success message or editor tab. Fork/hand-off clone through the selected reply
   into an idle chat, carry bounded text once and preserve permissions; hand-off drops the source session and missing
   pages stop paging.
 - Write-capable turns snapshot before spawn and after reaping; `turnChanges` precedes completion and requests Git

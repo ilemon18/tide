@@ -10,20 +10,7 @@ use tauri::State;
 #[tauri::command(async)]
 pub fn project_open_directory(state: State<'_, AppState>, root: String) -> AppResult<()> {
     let root = state.authorize(&root)?;
-    open_directory(&root)
-}
-fn open_directory(root: &Path) -> AppResult<()> {
-    #[cfg(target_os = "macos")]
-    let status = proc::command("open").arg(&root).status();
-    #[cfg(windows)]
-    let status = proc::command("explorer").arg(&root).status();
-    #[cfg(all(unix, not(target_os = "macos")))]
-    let status = proc::command("xdg-open").arg(&root).status();
-    let status = status?;
-    if !cfg!(windows) && !status.success() {
-        return Err(AppError::c("fs.revealStatus"));
-    }
-    Ok(())
+    super::fs::open_directory_in_file_manager(&root)
 }
 fn git_directory(root: &Path) -> AppResult<PathBuf> {
     let (ok, text) = super::git::run_text_with_timeout(
@@ -41,7 +28,8 @@ fn git_directory(root: &Path) -> AppResult<PathBuf> {
 }
 #[tauri::command(async)]
 pub fn git_open_directory(state: State<'_, AppState>, root: String) -> AppResult<()> {
-    open_directory(&git_directory(&state.authorize(&root)?)?)
+    let directory = git_directory(&state.authorize(&root)?)?;
+    super::fs::open_directory_in_file_manager(&directory)
 }
 #[tauri::command(async)]
 pub fn git_open_terminal(state: State<'_, AppState>, root: String) -> AppResult<()> {

@@ -412,6 +412,16 @@ export async function revealEntry(root: string, rel: string): Promise<void> {
   }
 }
 
+/** Open a contained reply-path directory in the OS file manager; return 'file' for editor handling. */
+export async function openAgentPath(root: string, rel: string) {
+  try {
+    return await api.openAgentPath(root, rel)
+  } catch (e) {
+    useUi.getState().toast(errorText(e), 'error')
+    return null
+  }
+}
+
 /** Reveal a globally favorited file without requiring its project to be the active workspace. */
 export async function revealFavoriteFile(path: string): Promise<void> {
   try {

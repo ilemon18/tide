@@ -117,6 +117,13 @@ pub struct PathInfo {
     pub name: String,
 }
 
+#[derive(Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum AgentPathAction {
+    File,
+    OpenedDirectory,
+}
+
 #[derive(Serialize, Clone)]
 #[serde(rename_all = "camelCase")]
 pub struct StartTarget {
@@ -1089,6 +1096,59 @@ pub(crate) fn reveal_in_file_manager(path: &Path) -> AppResult<()> {
     Ok(())
 }
 
+#[cfg(target_os = "macos")]
+fn open_directory_process(path: &Path) -> std::io::Result<std::process::ExitStatus> {
+    proc::command("open").arg(path).status()
+}
+
+#[cfg(windows)]
+fn open_directory_process(path: &Path) -> std::io::Result<std::process::ExitStatus> {
+    proc::command("explorer").arg(path).status()
+}
+
+#[cfg(all(unix, not(target_os = "macos")))]
+fn open_directory_process(path: &Path) -> std::io::Result<std::process::ExitStatus> {
+    proc::command("xdg-open").arg(path).status()
+}
+
+/// Open a directory itself in the system file manager, unlike `reveal_in_file_manager`
+/// which selects it inside its parent.
+pub(crate) fn open_directory_in_file_manager(path: &Path) -> AppResult<()> {
+    let status = open_directory_process(path)
+        .map_err(|e| AppError::p("fs.revealFailed", [("error", e.to_string())]))?;
+    if !cfg!(windows) && !status.success() {
+        return Err(AppError::c("fs.revealStatus"));
+    }
+    Ok(())
+}
+
+/// Resolve a contained path and return it only when it is a real directory. Files, missing
+/// entries and symlinks keep going through the normal editor flow and its existing errors.
+fn contained_directory_target(root: &Path, rel: &str) -> AppResult<Option<PathBuf>> {
+    let path = resolve_in_root(root, rel)?;
+    assert_inside(root, &path)?;
+    match fs::symlink_metadata(&path) {
+        Ok(meta) if meta.file_type().is_dir() => Ok(Some(path)),
+        Ok(_) => Ok(None),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(error) => Err(AppError::io(&path, error)),
+    }
+}
+
+#[tauri::command(async)]
+pub fn open_agent_path(
+    state: State<'_, AppState>,
+    root: String,
+    rel: String,
+) -> AppResult<AgentPathAction> {
+    let root_path = state.authorize(&root)?;
+    let Some(directory) = contained_directory_target(&root_path, &rel)? else {
+        return Ok(AgentPathAction::File);
+    };
+    open_directory_in_file_manager(&directory)?;
+    Ok(AgentPathAction::OpenedDirectory)
+}
+
 #[tauri::command(async)]
 pub fn reveal_in_finder(state: State<'_, AppState>, root: String, rel: String) -> AppResult<()> {
     let root_path = state.authorize(&root)?;
@@ -1106,8 +1166,9 @@ pub fn reveal_in_finder(state: State<'_, AppState>, root: String, rel: String) -
 #[cfg(test)]
 mod tests {
     use super::{
-        delete_entry_in_root, is_attachment_name, parse_start_args, project_bucket,
-        prune_attachment_root, readable_metadata, DeleteMode, ATTACHMENT_RETENTION_DAYS,
+        contained_directory_target, delete_entry_in_root, is_attachment_name, parse_start_args,
+        project_bucket, prune_attachment_root, readable_metadata, DeleteMode,
+        ATTACHMENT_RETENTION_DAYS,
     };
     use std::path::{Path, PathBuf};
     use std::sync::atomic::{AtomicU64, Ordering};
@@ -1284,6 +1345,49 @@ mod tests {
 
         assert_eq!(target.roots, vec![project.to_string_lossy().to_string()]);
         assert_eq!(target.file.as_deref(), Some(first.to_string_lossy().as_ref()));
+    }
+
+    #[test]
+    fn agent_links_open_only_real_directories_inside_the_workspace() {
+        let dir = TestDir::new();
+        let folder = dir.root.join("src");
+        let file = dir.root.join("README.md");
+        std::fs::create_dir(&folder).unwrap();
+        std::fs::write(&file, "hello").unwrap();
+
+        assert_eq!(
+            contained_directory_target(&dir.root, "src").unwrap(),
+            Some(folder)
+        );
+        assert_eq!(contained_directory_target(&dir.root, "README.md").unwrap(), None);
+        assert_eq!(contained_directory_target(&dir.root, "missing").unwrap(), None);
+        assert_eq!(
+            contained_directory_target(&dir.root, "../outside").unwrap_err().code,
+            "path.invalid"
+        );
+        assert_eq!(
+            contained_directory_target(&dir.root, "/outside").unwrap_err().code,
+            "path.invalid"
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn agent_links_never_follow_directory_symlinks() {
+        use std::os::unix::fs::symlink;
+
+        let dir = TestDir::new();
+        let outside = TestDir::new();
+        std::fs::create_dir(dir.root.join("real-dir")).unwrap();
+        std::fs::create_dir(outside.root.join("outside-dir")).unwrap();
+        symlink("real-dir", dir.root.join("inside-link")).unwrap();
+        symlink(outside.root.join("outside-dir"), dir.root.join("escape-link")).unwrap();
+
+        assert_eq!(contained_directory_target(&dir.root, "inside-link").unwrap(), None);
+        assert_eq!(
+            contained_directory_target(&dir.root, "escape-link").unwrap_err().code,
+            "path.outsideWorkspace"
+        );
     }
 
     #[cfg(unix)]

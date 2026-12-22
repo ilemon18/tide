@@ -494,6 +494,7 @@ fn main() {
             commands::fs::delete_entry,
             commands::fs::list_files,
             commands::fs::path_info,
+            commands::fs::open_agent_path,
             commands::fs::start_target,
             take_pending_file_opens,
             take_pending_workspace_opens,

@@ -4,7 +4,7 @@ import remarkGfm from 'remark-gfm'
 import { useT } from '../i18n'
 import { useTabs } from '../store/tabs'
 import { resolveAgentCodeFileLink, resolveAgentFileLink, type AgentFileLink } from '../lib/agentLinks'
-import { openLinkInBrowser } from '../lib/actions'
+import { openAgentPath, openLinkInBrowser } from '../lib/actions'
 import { CopyButton } from './CopyButton'
 
 const plugins = [remarkGfm]
@@ -12,7 +12,8 @@ const AgentRootContext = createContext('')
 const InsideLinkContext = createContext(false)
 const INLINE_CODE_CLASS = 'rounded-[3px] bg-agent-block px-1 py-[1px] font-mono text-[0.92em]'
 
-function openAgentFileLink(root: string, file: AgentFileLink) {
+async function openAgentFileLink(root: string, file: AgentFileLink) {
+  if (await openAgentPath(root, file.rel) !== 'file') return
   const tabs = useTabs.getState()
   if (file.line) void tabs.openAt(root, file.rel, file.line, file.col ?? 1)
   else void tabs.openFile(root, file.rel)
@@ -41,7 +42,7 @@ function AgentInlineCode({ children }: { children?: ReactNode }) {
       className="cursor-pointer rounded-[3px] focus-visible:outline focus-visible:outline-1 focus-visible:outline-offset-2"
       onClick={event => {
         event.preventDefault()
-        openAgentFileLink(root, file)
+        void openAgentFileLink(root, file)
       }}
       onAuxClick={event => event.preventDefault()}
       onContextMenu={event => event.preventDefault()}
@@ -90,7 +91,7 @@ export const AgentMarkdown = memo(function AgentMarkdown({ text, root = '' }: { 
             void openLinkInBrowser(web)
             return
           }
-          if (file) openAgentFileLink(root, file)
+          if (file) void openAgentFileLink(root, file)
         }}
         onAuxClick={event => event.preventDefault()}
         onContextMenu={event => event.preventDefault()}
