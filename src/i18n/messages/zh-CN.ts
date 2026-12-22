@@ -480,7 +480,7 @@ export const zhCN: Messages = {
   'settings.favoriteFiles.visible': '在状态栏显示',
   'settings.favoriteFiles.visibleHint': '快捷键和常用文件列表仍然可用。',
   'settings.memory.lightweight': '轻量模式',
-  'settings.memory.lightweightHint': '缩小缓存并减少后台任务，同时关闭文件树动效、行内 Git blame、导入链接和智能补全。运行中的任务和未保存内容会保留。',
+  'settings.memory.lightweightHint': '缩小缓存并减少后台任务，同时关闭行内 Git blame、导入链接和智能补全。运行中的任务和未保存内容会保留。',
   'settings.memory.lightweightOn': '轻量模式已开启：常驻文档更少，部分后台功能已暂停。',
 
   'settings.files.iconTheme': '文件图标',

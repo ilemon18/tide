@@ -498,7 +498,7 @@ export const en = {
   'settings.favoriteFiles.visibleHint': 'The shortcut and file list stay available.',
   'settings.memory.lightweight': 'Lightweight mode',
   'settings.memory.lightweightHint':
-    'Shrinks caches and background work, and turns off file-tree motion, inline Git blame, import links and smart completion. Running tasks and unsaved changes stay intact.',
+    'Shrinks caches and background work, and turns off inline Git blame, import links and smart completion. Running tasks and unsaved changes stay intact.',
   'settings.memory.lightweightOn':
     'Lightweight mode is on: fewer documents stay in memory, and some background features are paused.',
 

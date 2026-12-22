@@ -5,8 +5,6 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { RootNode, TreeReveal } from '../store/workspace'
 import type { MenuItem } from './ContextMenu'
 import type { GitStatus } from '../lib/ipc'
-import { setMemoryProfile } from '../lib/memoryBudget'
-import { FILE_TREE_MOTION_CLOSE_MS } from '../lib/fileTreeMotion'
 
 const { workspace, settings, tabs, chains, git, ui, search, toggleRootCollapsed, openTerminal, newChat, openDirectory, shortcut, drag } = vi.hoisted(() => ({
   workspace: {
@@ -60,7 +58,6 @@ import { deleteEntryFlow } from '../lib/actions'
 
 beforeEach(() => {
   vi.clearAllMocks()
-  setMemoryProfile('normal')
   settings.agentEnabled = true
   shortcut.agentAsk = ''
   shortcut.treeDelete = ''
@@ -79,7 +76,7 @@ beforeEach(() => {
   vi.stubGlobal('requestAnimationFrame', vi.fn(() => 1))
   vi.stubGlobal('cancelAnimationFrame', vi.fn())
 })
-afterEach(() => { cleanup(); setMemoryProfile('normal'); vi.useRealTimers(); vi.restoreAllMocks(); vi.unstubAllGlobals() })
+afterEach(() => { cleanup(); vi.useRealTimers(); vi.restoreAllMocks(); vi.unstubAllGlobals() })
 
 function sizeTree(
   tree: HTMLElement,
@@ -573,34 +570,6 @@ it('registers tree.open for the tree and leaves the chat jump to the agent', () 
 })
 
 
-function media(reduced: boolean) {
-  vi.stubGlobal('matchMedia', vi.fn(() => ({
-    matches: reduced,
-    addEventListener: vi.fn(),
-    removeEventListener: vi.fn(),
-    addListener: vi.fn(),
-    removeListener: vi.fn(),
-  })))
-}
-
-function installAnimationApi() {
-  const original = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'animate')
-  const cancel = vi.fn()
-  const animate = vi.fn((_keyframes: Keyframe[], _options?: KeyframeAnimationOptions) => ({
-    finished: new Promise<void>(() => {}),
-    cancel,
-  }))
-  Object.defineProperty(HTMLElement.prototype, 'animate', { configurable: true, value: animate })
-  return {
-    animate,
-    cancel,
-    restore: () => {
-      if (original) Object.defineProperty(HTMLElement.prototype, 'animate', original)
-      else Reflect.deleteProperty(HTMLElement.prototype, 'animate')
-    },
-  }
-}
-
 function directory(open = false): RootNode {
   return {
     id: '/repo', name: 'Repo', isGitRepo: false, collapsed: false,
@@ -612,55 +581,7 @@ function directory(open = false): RootNode {
   }
 }
 
-it('animates a user folder expansion and cancels motion when the tree scrolls', async () => {
-  media(false)
-  const api = installAnimationApi()
-  try {
-    let finish!: () => void
-    workspace.toggleDir.mockReturnValueOnce(new Promise<void>((done) => { finish = done }))
-    workspace.roots = [directory(false)]
-    const view = render(<FileTree />)
-    fireEvent.click(screen.getByText('docs'))
-    workspace.roots = [directory(true)]
-    view.rerender(<FileTree />)
-    await act(async () => {
-      finish()
-      await Promise.resolve()
-      await Promise.resolve()
-    })
-    expect(api.animate).toHaveBeenCalled()
-    fireEvent.scroll(view.container.querySelector('.tree-pane')!)
-    expect(api.cancel).toHaveBeenCalled()
-  } finally {
-    api.restore()
-  }
-})
-
-it('toggles immediately without motion in lightweight mode or with reduced motion', () => {
-  media(false)
-  const api = installAnimationApi()
-  try {
-    setMemoryProfile('light')
-    workspace.roots = [directory(false)]
-    const view = render(<FileTree />)
-    fireEvent.click(screen.getByText('docs'))
-    expect(workspace.toggleDir).toHaveBeenCalledWith('/repo', 'docs')
-    expect(api.animate).not.toHaveBeenCalled()
-    view.unmount()
-
-    setMemoryProfile('normal')
-    media(true)
-    workspace.roots = [directory(false)]
-    render(<FileTree />)
-    fireEvent.click(screen.getByText('docs'))
-    expect(api.animate).not.toHaveBeenCalled()
-  } finally {
-    api.restore()
-  }
-})
-
 it('toggles a folder on a rapid second click but keeps file double-click suppression', () => {
-  media(false)
   workspace.roots = [directory(false)]
   const view = render(<FileTree />)
   fireEvent.click(screen.getByText('docs'), { detail: 1 })
@@ -686,64 +607,6 @@ it('toggles a folder on a rapid second click but keeps file double-click suppres
   fireEvent.click(file, { detail: 1 })
   fireEvent.click(file, { detail: 2 })
   expect(tabs.openFile).toHaveBeenCalledTimes(1)
-})
-
-it('keeps active motion until an accepted row click, captures the pressed row and reverses direction', async () => {
-  media(false)
-  const api = installAnimationApi()
-  try {
-    let finish!: () => void
-    workspace.toggleDir.mockReturnValueOnce(new Promise<void>((done) => { finish = done }))
-    workspace.roots = [directory(false)]
-    const view = render(<FileTree />)
-    fireEvent.click(screen.getByText('docs'), { detail: 1 })
-    workspace.roots = [directory(true)]
-    view.rerender(<FileTree />)
-    await act(async () => {
-      finish()
-      await Promise.resolve()
-      await Promise.resolve()
-    })
-    const openAnimations = api.animate.mock.calls.length
-    expect(openAnimations).toBeGreaterThan(0)
-    expect(api.cancel).not.toHaveBeenCalled()
-
-    workspace.toggleDir.mockImplementationOnce(() => {
-      workspace.roots = [directory(false)]
-      return Promise.resolve()
-    })
-    const row = screen.getByText('docs').closest<HTMLElement>('.tree-row')!
-    const setPointerCapture = vi.fn()
-    const releasePointerCapture = vi.fn()
-    row.setPointerCapture = setPointerCapture
-    row.hasPointerCapture = vi.fn(() => true)
-    row.releasePointerCapture = releasePointerCapture
-
-    fireEvent.pointerDown(row, { button: 0, pointerId: 7 })
-    expect(setPointerCapture).toHaveBeenCalledWith(7)
-    expect(api.cancel).not.toHaveBeenCalled()
-    expect(workspace.toggleDir).toHaveBeenCalledTimes(1)
-
-    fireEvent.pointerUp(row, { pointerId: 7 })
-    expect(releasePointerCapture).toHaveBeenCalledWith(7)
-    expect(workspace.toggleDir).toHaveBeenCalledTimes(1)
-
-    fireEvent.click(row, { detail: 2 })
-    await act(async () => {
-      await Promise.resolve()
-      await Promise.resolve()
-    })
-    expect(workspace.toggleDir).toHaveBeenCalledTimes(2)
-    expect(api.cancel).toHaveBeenCalled()
-    expect(api.animate.mock.calls.length).toBeGreaterThan(openAnimations)
-    expect(api.animate.mock.calls.some(([, options]) => options?.duration === FILE_TREE_MOTION_CLOSE_MS)).toBe(true)
-
-    fireEvent.pointerDown(row, { button: 0, pointerId: 8 })
-    fireEvent.pointerCancel(row, { pointerId: 8 })
-    expect(releasePointerCapture).toHaveBeenLastCalledWith(8)
-  } finally {
-    api.restore()
-  }
 })
 
 it('does not toggle a folder when the click follows a completed drag', () => {

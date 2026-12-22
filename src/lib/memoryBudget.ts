@@ -144,8 +144,6 @@ export const feature = {
   smartCompletion: () => !lightMemory(),
   /** Background quick-open index build on project open (still built on first ⌘P) */
   eagerFileIndex: () => !lightMemory(),
-  /** Decorative folder reveal motion in the file tree; functional loading feedback stays enabled. */
-  fileTreeMotion: () => !lightMemory(),
 }
 
 /**

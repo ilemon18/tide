@@ -480,7 +480,7 @@ export const zhTW: Messages = {
   'settings.favoriteFiles.visible': '在狀態列顯示',
   'settings.favoriteFiles.visibleHint': '快速鍵與常用檔案清單仍可使用。',
   'settings.memory.lightweight': '輕量模式',
-  'settings.memory.lightweightHint': '縮小快取並減少背景工作，同時關閉檔案樹動效、行內 Git blame、匯入連結和智慧補全。執行中的工作和未儲存的內容會保留。',
+  'settings.memory.lightweightHint': '縮小快取並減少背景工作，同時關閉行內 Git blame、匯入連結和智慧補全。執行中的工作和未儲存的內容會保留。',
   'settings.memory.lightweightOn': '輕量模式已開啟：常駐文件更少，部分背景功能已暫停。',
 
   'settings.files.iconTheme': '檔案圖示',

@@ -483,7 +483,7 @@ export const es: Messages = {
   'settings.favoriteFiles.visibleHint': 'El atajo y la lista de archivos siguen disponibles.',
   'settings.memory.lightweight': 'Modo ligero',
   'settings.memory.lightweightHint':
-    'Reduce las cachés y el trabajo en segundo plano, y desactiva la animación del árbol de archivos, Git blame en línea, los enlaces de importación y el autocompletado inteligente. Las tareas en curso y los cambios sin guardar se conservan.',
+    'Reduce las cachés y el trabajo en segundo plano, y desactiva Git blame en línea, los enlaces de importación y el autocompletado inteligente. Las tareas en curso y los cambios sin guardar se conservan.',
   'settings.memory.lightweightOn':
     'El modo ligero está activo: quedan menos documentos en memoria y algunas funciones de fondo están en pausa.',
 

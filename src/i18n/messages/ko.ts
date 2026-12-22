@@ -481,7 +481,7 @@ export const ko: Messages = {
   'settings.favoriteFiles.visible': '상태 표시줄에 표시',
   'settings.favoriteFiles.visibleHint': '단축키와 파일 목록은 계속 사용할 수 있습니다.',
   'settings.memory.lightweight': '라이트 모드',
-  'settings.memory.lightweightHint': '캐시와 백그라운드 작업을 줄이고 파일 트리 움직임, 인라인 Git blame, 가져오기 링크, 스마트 완성을 끕니다. 실행 중인 작업과 저장하지 않은 변경 사항은 유지됩니다.',
+  'settings.memory.lightweightHint': '캐시와 백그라운드 작업을 줄이고 인라인 Git blame, 가져오기 링크, 스마트 완성을 끕니다. 실행 중인 작업과 저장하지 않은 변경 사항은 유지됩니다.',
   'settings.memory.lightweightOn':
     '라이트 모드가 켜져 있습니다. 상주 문서가 줄고 일부 백그라운드 기능이 일시 중지됩니다.',
 

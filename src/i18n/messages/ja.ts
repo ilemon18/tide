@@ -481,7 +481,7 @@ export const ja: Messages = {
   'settings.favoriteFiles.visible': 'ステータスバーに表示',
   'settings.favoriteFiles.visibleHint': 'ショートカットとファイル一覧は引き続き使用できます。',
   'settings.memory.lightweight': '軽量モード',
-  'settings.memory.lightweightHint': 'キャッシュとバックグラウンド処理を減らし、ファイルツリーの動き、インライン Git blame、インポートリンク、スマート補完を無効にします。実行中のタスクと未保存の変更は保持されます。',
+  'settings.memory.lightweightHint': 'キャッシュとバックグラウンド処理を減らし、インライン Git blame、インポートリンク、スマート補完を無効にします。実行中のタスクと未保存の変更は保持されます。',
   'settings.memory.lightweightOn':
     '軽量モードが有効です。常駐する文書が減り、一部のバックグラウンド機能が停止しています。',
 

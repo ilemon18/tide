@@ -3,7 +3,6 @@ summary: Workspace tree, folder chains and watchers
 scope:
   - .ai/file-tree.md
   - src/components/FileTree*.tsx
-  - src/lib/fileTreeMotion*.ts
   - src/components/Welcome*.tsx
   - src/components/FavoriteFilesDialog*.tsx
   - src/components/BreadcrumbMenu*.tsx
@@ -35,6 +34,6 @@ FileTree renders rows; workspace/fileIndex own data; `folderChain` owns chains. 
 
 - Empty loaded trees have no placeholder. Reveal pages ancestors in parallel, commits once and uses compact chains for the deepest directory; caches invalidate on content/shape changes under `memoryBudget`, while shared probes filter hidden files/.DS_Store. Missing targets fall back to the deepest ancestor and report `io.notFound`.
 - Symlinks are leaves even for directories: open/expand rejects with `fs.symlinkUnsupported`; rename/delete/move touch only the link. Delete uses Trash without confirmation and never falls back to recursive removal; failure reports `fs.trashFailed`. Favorites open in the deepest containing workspace or an exact external file and never grant folders. Directory drops open a workspace; file drops open only the first file, never its parent.
-- Search scans the active project. Semicolon-separated includes treat bare names and `./`-prefixed entries as folders; globs stay unchanged. Recents are memory-only and only explicit bookmarks persist. Exclusions invalidate on condition changes and recheck after confirmation. Large lists use fixed-row windows; input/refresh/lightweight/reduced-motion cancel animation.
+- Search scans the active project. Semicolon-separated includes treat bare names and `./`-prefixed entries as folders; globs stay unchanged. Recents are memory-only and only explicit bookmarks persist. Exclusions invalidate on condition changes and recheck after confirmation. Large lists use fixed-row windows.
 - Refresh updates fileIndex/workspace, Git ([git.md](./git.md)) and tabs via `refreshFromDisk`, compares metadata before reads and advances diff epochs per root. Changed `isRepo` surfaces terminal `git init`; focus refreshes Git and background gaps also reconcile tabs/tree/index.
 - Suppress pure `.git` batches while mixed paths refresh. Pending index work skips only Git status reads; rescan/ignore changes always refresh. Status changes never close tabs; only confirmed disappearance does. Lifetime/version tokens reject stale refresh/paging/expand-all; worktree `.lock` files are watched while only Git-internal paths are suppressed. The last root releases PTYs/watchers.

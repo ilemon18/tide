@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { budget, feature, setMemoryProfile, subscribeMemoryProfile } from './memoryBudget'
+import { budget, setMemoryProfile, subscribeMemoryProfile } from './memoryBudget'
 
 afterEach(() => setMemoryProfile('normal'))
 
@@ -22,7 +22,6 @@ describe('memory profile', () => {
       backlog: budget.terminalBacklogChars(),
       messages: budget.agentWorkingMessages(),
       prefetch: budget.agentTranscriptPrefetch(),
-      motion: feature.fileTreeMotion(),
     }
     setMemoryProfile('light')
     expect(budget.treeCachedDirs()).toBeLessThan(normal.directories)
@@ -30,6 +29,5 @@ describe('memory profile', () => {
     expect(budget.terminalBacklogChars()).toBeLessThan(normal.backlog)
     expect(budget.agentWorkingMessages()).toBeLessThan(normal.messages)
     expect(budget.agentTranscriptPrefetch()).toBeLessThan(normal.prefetch)
-    expect(feature.fileTreeMotion()).toBe(false)
   })
 })
