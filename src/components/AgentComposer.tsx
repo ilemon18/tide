@@ -527,14 +527,6 @@ export function AgentComposer({
         // Keep suggestions out of the composer flow so opening a picker cannot resize the chat footer.
         <div ref={popupRef} data-agent-suggestions className="overlay-popover-surface absolute bottom-full left-0 z-20 mb-1 flex w-full flex-col overflow-hidden py-1"
           style={{ maxHeight: popupMaxHeight, visibility: popupMaxHeight > 0 ? undefined : 'hidden' }}>
-          <div className="shrink-0 px-2.5 pb-1 pt-0.5 text-2xs text-muted">
-            {trigger.kind === 'mention'
-              ? t('agent.mentionPick')
-              : trigger.kind === 'command'
-                ? t('agent.command.pick')
-                : t('agent.skill.pick')}
-          </div>
-
           <div className="min-h-0 overflow-y-auto" style={{ maxHeight: trigger.kind === 'command' ? COMMAND_PICKER_LIMIT * 28 : undefined }}>
             {trigger.kind === 'mention'
               ? mentionHits.map((hit, i) => (
