@@ -87,5 +87,6 @@ export function hasAgentDraftContent(draft: AgentDraft): boolean {
   return Boolean(stripPasteTokens(draft.text).trim()) ||
     referencedPasteIds(draft.text).length > 0 ||
     (draft.skills?.length ?? 0) > 0 ||
+    Boolean(draft.commandOption) ||
     (draft.attachments?.length ?? 0) > 0
 }

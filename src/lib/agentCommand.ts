@@ -1,3 +1,4 @@
+import type { MessageKey } from '../i18n'
 import type { AgentContextAttachment, AgentMention, AgentReplyQuote, AgentSkillInfo, AgentSkillSource } from './ipc'
 import { pasteReferences } from './agentPaste'
 
@@ -56,6 +57,58 @@ export const AGENT_COMMAND_ORDER: readonly AgentCommandId[] = [
   'help',
 ]
 
+/**
+ * A choice offered by a prompt command before its chip is committed. `prompt` is sent to the
+ * provider ahead of the composer text; an empty prompt means the choice only keeps the command
+ * chip and lets the typed text spell out the request.
+ */
+export type AgentCommandOption = {
+  id: string
+  labelKey: MessageKey
+  descriptionKey: MessageKey
+  prompt: string
+}
+
+/** Prompt commands that ask the user to pick an intent; commands without entries stay free-form. */
+export const AGENT_COMMAND_OPTIONS: Partial<Record<AgentPromptCommandId, readonly AgentCommandOption[]>> = {
+  review: [
+    { id: 'uncommitted', labelKey: 'agent.command.review.option.uncommitted.label', descriptionKey: 'agent.command.review.option.uncommitted.desc', prompt: 'Review the uncommitted changes in the working tree.' },
+    { id: 'branch', labelKey: 'agent.command.review.option.branch.label', descriptionKey: 'agent.command.review.option.branch.desc', prompt: 'Review the changes on the current branch against its base branch.' },
+    { id: 'commit', labelKey: 'agent.command.review.option.commit.label', descriptionKey: 'agent.command.review.option.commit.desc', prompt: 'Review the specified commit.' },
+    { id: 'custom', labelKey: 'agent.command.review.option.custom.label', descriptionKey: 'agent.command.review.option.custom.desc', prompt: '' },
+  ],
+  test: [
+    { id: 'changes', labelKey: 'agent.command.test.option.changes.label', descriptionKey: 'agent.command.test.option.changes.desc', prompt: 'Write tests covering the current changes.' },
+    { id: 'failing', labelKey: 'agent.command.test.option.failing.label', descriptionKey: 'agent.command.test.option.failing.desc', prompt: 'Find and fix the failing tests.' },
+    { id: 'edge', labelKey: 'agent.command.test.option.edge.label', descriptionKey: 'agent.command.test.option.edge.desc', prompt: 'Add tests for edge cases around the relevant code.' },
+  ],
+  explain: [
+    { id: 'changes', labelKey: 'agent.command.explain.option.changes.label', descriptionKey: 'agent.command.explain.option.changes.desc', prompt: 'Explain the current changes.' },
+    { id: 'code', labelKey: 'agent.command.explain.option.code.label', descriptionKey: 'agent.command.explain.option.code.desc', prompt: 'Explain the relevant code.' },
+    { id: 'flow', labelKey: 'agent.command.explain.option.flow.label', descriptionKey: 'agent.command.explain.option.flow.desc', prompt: 'Explain how the relevant flow works end to end.' },
+  ],
+}
+
+export function agentCommandOptions(command: AgentPromptCommandId | undefined): readonly AgentCommandOption[] {
+  return command ? (AGENT_COMMAND_OPTIONS[command] ?? []) : []
+}
+
+/** Resolve a stored option id; only preset options with a prompt are valid persisted choices. */
+export function agentCommandOption(
+  command: AgentPromptCommandId | undefined,
+  optionId: string | undefined,
+): AgentCommandOption | undefined {
+  if (!optionId) return undefined
+  return agentCommandOptions(command).find(option => option.id === optionId && option.prompt.length > 0)
+}
+
+export function isAgentCommandOption(
+  command: AgentPromptCommandId | undefined,
+  optionId: unknown,
+): optionId is string {
+  return typeof optionId === 'string' && agentCommandOption(command, optionId) !== undefined
+}
+
 /** A skill chip: `path` is what the prompt points the agent at. */
 export type AgentSkillRef = Pick<AgentSkillInfo, 'name' | 'path' | 'source'>
 
@@ -64,6 +117,8 @@ export type AgentDraft = {
   mentions: AgentMention[]
   attachments?: AgentContextAttachment[]
   command?: AgentPromptCommandId
+  /** Preset choice picked for `command`, e.g. what a review should target. */
+  commandOption?: string
   skills?: AgentSkillRef[]
   /** Reply strip above the composer; cleared when the turn is sent or cancelled. */
   quote?: AgentReplyQuote
@@ -139,7 +194,8 @@ export function buildAgentPrompt(
   readOnly = isReadOnlyAgentCommand(draft.command),
 ): string {
   const skills = draft.skills ?? []
-  const text = pasteReferences(draft.text, draft.attachments)
+  const option = agentCommandOption(draft.command, draft.commandOption)
+  const text = [option?.prompt, pasteReferences(draft.text, draft.attachments)].filter(Boolean).join('\n\n')
   const body =
     draft.command === 'plan'
       ? `<plan>\n${text}\n\n${PLAN_INSTRUCTIONS}\n</plan>`
@@ -160,13 +216,18 @@ export function buildAgentPrompt(
  */
 export function normalizeAgentDraft(draft: AgentDraft): AgentDraft {
   const text = draft.text
-  if (draft.command) return { ...draft, text }
+  if (draft.command) {
+    return isAgentCommandOption(draft.command, draft.commandOption)
+      ? { ...draft, text }
+      : { ...draft, text, commandOption: undefined }
+  }
   const match = /^\/([a-z][a-z-]*)(?:[ \t]|\r?\n|$)/.exec(text)
-  if (!match || !isAgentPromptCommandId(match[1])) return { ...draft, text }
+  if (!match || !isAgentPromptCommandId(match[1])) return { ...draft, text, commandOption: undefined }
   return {
     ...draft,
     text: text.slice(match[0].length),
     command: match[1],
+    commandOption: undefined,
   }
 }
 

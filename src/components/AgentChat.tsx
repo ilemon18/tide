@@ -16,6 +16,7 @@ import { attachBrowserPage, attachDroppedFile, openSettings } from '../lib/actio
 import { AgentComposer } from './AgentComposer'
 import { AgentProviderIcon } from './AgentProviderIcon'
 import { AssistantMessage, UserMessage } from './AgentMessage'
+import { commandOptionLabel } from './AgentTags'
 import { AgentSpinner } from './AgentSpinner'
 import { Icon } from './Icon'
 import { ModelPicker } from './AgentPickers'
@@ -52,7 +53,10 @@ function endGap(el: HTMLElement) {
 function serializeQueuedMessage(item: AgentDraft): string {
   const parts: string[] = []
   if (item.quote) parts.push(serializeReplyQuote(item.quote))
-  if (item.command) parts.push(`/${item.command}`)
+  if (item.command) {
+    const optionLabel = commandOptionLabel(item.command, item.commandOption)
+    parts.push(optionLabel ? `/${item.command} · ${optionLabel}` : `/${item.command}`)
+  }
   for (const skill of item.skills ?? []) parts.push(`$${skill.name} (${skill.path})`)
   for (const mention of item.mentions ?? []) parts.push(`@${mention.rel}`)
   const attachments = serializeInlineAttachments(item.text, item.attachments)
@@ -665,7 +669,9 @@ export function AgentChat({ chatId, visible = true }: { chatId: string; visible?
             {initialConversation && chat.error ? <div role="alert" className="text-xs text-danger">{chat.error}</div> : null}
             {queued && queued.length > 0 ? (
               <div className="flex max-h-[240px] flex-col gap-1 overflow-y-auto">
-                {queued.map((item) => (
+                {queued.map((item) => {
+                  const optionLabel = item.command ? commandOptionLabel(item.command, item.commandOption) : ''
+                  return (
                   <div
                     key={item.id}
                     className="flex flex-wrap items-center gap-1.5 rounded-[var(--r-row)] border border-line-soft bg-agent-field px-2 py-1 text-2xs text-muted"
@@ -685,7 +691,7 @@ export function AgentChat({ chatId, visible = true }: { chatId: string; visible?
                     <span className="shrink-0">{t('agent.queue.badge')}</span>
                     {item.command ? (
                       <span className="shrink-0 rounded-[3px] bg-accent/10 px-1 font-mono text-[10px] text-accent">
-                        /{item.command}
+                        /{item.command}{optionLabel ? ` · ${optionLabel}` : ''}
                       </span>
                     ) : null}
                     {(item.skills ?? []).slice(0, 2).map((skill) => (
@@ -748,7 +754,8 @@ export function AgentChat({ chatId, visible = true }: { chatId: string; visible?
                       <Icon name="close" size={10} />
                     </button>
                   </div>
-                ))}
+                  )
+                })}
               </div>
             ) : null}
             {draft.quote ? (
@@ -851,6 +858,7 @@ export function AgentChat({ chatId, visible = true }: { chatId: string; visible?
               }}
               onRemovePastedText={id => useAgent.getState().removePastedText(chatId, id)}
               command={draft.command}
+              commandOption={draft.commandOption}
               skills={draft.skills ?? []}
               provider={chat.provider}
               customProviderId={chat.customProviderId}
@@ -868,7 +876,7 @@ export function AgentChat({ chatId, visible = true }: { chatId: string; visible?
               autoFocusKey={focused ? `${chatId}:${focusRequest}` : undefined}
               onDraft={(text) => useAgent.getState().setComposerText(chatId, text)}
               onMentions={(mentions) => useAgent.getState().setChatDraft(chatId, { mentions })}
-              onCommand={(command) => useAgent.getState().setChatDraft(chatId, { command })}
+              onCommand={(command, option) => useAgent.getState().setChatDraft(chatId, { command, commandOption: option })}
               onSkills={(skills) => useAgent.getState().setChatDraft(chatId, { skills })}
 onPasteText={(text, from, to) => useAgent.getState().insertPastedText(chatId, text, from, to)}
               onAttachFile={(file) => attachDroppedFile(chatId, chat.root, file)}

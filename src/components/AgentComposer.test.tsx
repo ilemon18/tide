@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import React from 'react'
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { DirEntryInfo, DirPage } from '../lib/ipc'
 const { readDir, toast } = vi.hoisted(() => ({ readDir: vi.fn(), toast: vi.fn() }))
@@ -483,4 +483,40 @@ it('discards a directory response after switching query directories', async () =
   await screen.findByText('src/empty/')
   await act(async () => { resolve({ entries: [dirEntry('obsolete')], hasMore: false }) })
   expect(screen.queryByText('obsolete/')).toBeNull()
+})
+
+it('opens a choice picker for commands with options and commits the selected preset', () => {
+  const onSend = vi.fn()
+  const onCommand = vi.fn()
+  function Harness() {
+    const [draft, setDraft] = React.useState('')
+    const [command, setCommand] = React.useState<'review' | undefined>(undefined)
+    const [commandOption, setCommandOption] = React.useState<string | undefined>(undefined)
+    return (
+      <AgentComposer root="/repo" dropChatId="chat" draft={draft} mentions={[]} command={command} commandOption={commandOption}
+        skills={[]} provider="codex" model="" effort="" running={false}
+        onDraft={setDraft} onMentions={vi.fn()}
+        onCommand={(id, option) => { onCommand(id, option); setCommand(id); setCommandOption(option) }}
+        onSkills={vi.fn()} onProvider={vi.fn()} onModel={vi.fn()} onEffort={vi.fn()} onStop={vi.fn()} onSend={onSend} />
+    )
+  }
+  render(<Harness />)
+  const input = screen.getByRole('textbox')
+  query(input, '/rev')
+  fireEvent.keyDown(input, { key: 'Enter' })
+  expect(onCommand).toHaveBeenCalledWith('review')
+  expect(within(screen.getByRole('listbox')).getAllByRole('option')).toHaveLength(4)
+  fireEvent.keyDown(input, { key: 'ArrowDown' })
+  fireEvent.keyDown(input, { key: 'Enter' })
+  expect(onCommand).toHaveBeenLastCalledWith('review', 'branch')
+  expect(screen.queryByRole('listbox')).toBeNull()
+  expect(screen.getByText('· agent.command.review.option.branch.label')).toBeTruthy()
+  expect(onSend).not.toHaveBeenCalled()
+
+  fireEvent.click(screen.getByText('/review').closest('button')!)
+  expect(screen.getByRole('listbox')).toBeTruthy()
+  fireEvent.keyDown(input, { key: 'ArrowUp' })
+  fireEvent.keyDown(input, { key: 'Enter' })
+  expect(onCommand).toHaveBeenLastCalledWith('review', undefined)
+  expect(screen.queryByRole('listbox')).toBeNull()
 })

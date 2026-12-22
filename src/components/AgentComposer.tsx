@@ -2,8 +2,9 @@ import { type ReactNode, type RefObject, useEffect, useLayoutEffect, useMemo, us
 import { AgentComposerEditor, type AgentComposerEditorHandle } from './AgentComposerEditor'
 import { errorText, type AgentContextAttachment, type AgentMention, type AgentPermissionMode, type DirEntryInfo } from '../lib/ipc'
 import { AgentAttachments } from './AgentAttachments'
-import type { AgentCommandId, AgentPromptCommandId, AgentSkillRef, ComposerTrigger } from '../lib/agentCommand'
+import type { AgentCommandId, AgentCommandOption, AgentPromptCommandId, AgentSkillRef, ComposerTrigger } from '../lib/agentCommand'
 import {
+  agentCommandOptions,
   isAgentPromptCommandId,
   matchCommands,
   normalizeAgentDraft,
@@ -28,7 +29,7 @@ import { useT } from '../i18n'
 import { FileIcon } from './FileIcon'
 import { Icon } from './Icon'
 import { AgentPicker, ModelReasoningPicker, PermissionPicker, CustomProviderPicker } from './AgentPickers'
-import { COMMAND_DESCRIPTIONS, CommandChip, SkillChip, commandLabel } from './AgentTags'
+import { COMMAND_DESCRIPTIONS, CommandChip, SkillChip, commandLabel, commandOptionLabel } from './AgentTags'
 import { useAgentDropHover } from '../lib/agentDrop'
 
 const roundActionButton = 'flex h-8 w-8 shrink-0 items-center justify-center rounded-full p-1.5'
@@ -49,6 +50,7 @@ type Props = {
   attachments?: AgentContextAttachment[]
   onRemoveAttachment?: (id: string) => void
   command?: AgentPromptCommandId
+  commandOption?: string
   skills: AgentSkillRef[]
   provider: string
   /** Saved endpoint the chat spawns under; its models replace the CLI catalog in the pickers */
@@ -78,7 +80,8 @@ type Props = {
   readPageEnabled?: boolean
   onDraft: (text: string) => void
   onMentions: (mentions: AgentMention[]) => void
-  onCommand: (command: AgentPromptCommandId | undefined) => void
+  /** `option` is the chosen preset for commands with options; omitted clears it. */
+  onCommand: (command: AgentPromptCommandId | undefined, option?: string) => void
   onSkills: (skills: AgentSkillRef[]) => void
 /** Capture a clipboard snapshot at the caret; null inserts the plain-text paste. */
   onPasteText?: (text: string, from: number, to: number) => { token: string; text: string } | null
@@ -154,6 +157,7 @@ export function AgentComposer({
   attachments,
   onRemoveAttachment,
   command,
+  commandOption,
   skills,
   provider,
   customProviderId,
@@ -192,6 +196,7 @@ export function AgentComposer({
   const popupRef = useRef<HTMLDivElement>(null)
   const [popupMaxHeight, setPopupMaxHeight] = useState(POPUP_MAX_HEIGHT)
   const [trigger, setTrigger] = useState<ComposerTrigger | null>(null)
+  const [choice, setChoice] = useState<{ command: AgentPromptCommandId; highlight: number } | null>(null)
   const selectionRef = useRef({ root, draft, trigger })
   selectionRef.current = { root, draft, trigger }
   // A native file drag hovers this zone (App.tsx hit-tests `data-agent-drop`): show that the drop
@@ -307,14 +312,22 @@ export function AgentComposer({
     }
   }
 
+  const pickCommandOption = (command: AgentPromptCommandId, option: AgentCommandOption) => {
+    onCommand(command, option.prompt ? option.id : undefined)
+    setChoice(null)
+    editorRef.current?.focus()
+  }
+
   const pickCommand = (id: AgentCommandId) => {
     if (!trigger || trigger.kind !== 'command') return
     if (isAgentPromptCommandId(id)) {
       onCommand(id)
       replaceDraft(removeToken(trigger), trigger.start)
+      if (agentCommandOptions(id).length > 0) setChoice({ command: id, highlight: 0 })
     } else {
       onCommand(undefined)
       replaceDraft('/' + id + ' ' + removeToken(trigger).trim(), id.length + 2)
+      setChoice(null)
     }
     setTrigger(null)
   }
@@ -335,6 +348,9 @@ export function AgentComposer({
         ? commandHits.length > 0
         : trigger?.kind === 'skill'
 
+  const choiceOptions = choice && command === choice.command ? agentCommandOptions(choice.command) : []
+  const showChoice = choiceOptions.length > 0
+
   const popupCount =
     trigger?.kind === 'mention'
       ? mentionHits.length
@@ -343,7 +359,7 @@ export function AgentComposer({
         : skillHits.length
 
   useLayoutEffect(() => {
-    if (!showPopup) return
+    if (!showPopup && !showChoice) return
     const composer = composerRef.current
     const boundary = popupBoundaryRef?.current
     if (!composer) return
@@ -363,7 +379,7 @@ export function AgentComposer({
       window.removeEventListener('resize', measure)
       window.removeEventListener('scroll', measure, true)
     }
-  }, [showPopup, popupBoundaryRef, outlined, draft, mentions, attachments, skills, command, effectiveComposerHeight, maxComposerHeight])
+  }, [showPopup, showChoice, popupBoundaryRef, outlined, draft, mentions, attachments, skills, command, effectiveComposerHeight, maxComposerHeight])
 
   // `/plan` typed without committing the chip still counts as a command, not as text.
   // A pending plan may only send when the loaded card can be continued and the draft has real content.
@@ -414,6 +430,7 @@ export function AgentComposer({
 
   const handleEditorChange = (text: string, head: number, composing?: boolean) => {
     onDraft(text)
+    if (choice) setChoice(null)
     refreshTrigger(text, head, composing)
   }
 
@@ -433,6 +450,26 @@ export function AgentComposer({
     const composing = composingRef.current || event.isComposing || event.keyCode === 229
     if (composing) return false
     if (event.key === 'Enter' && event.repeat) return true
+    const choiceOptions = choice && command === choice.command ? agentCommandOptions(choice.command) : []
+    if (choice && choiceOptions.length > 0) {
+      if (event.key === 'Escape') {
+        setChoice(null)
+        return true
+      }
+      if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+        setChoice(current => {
+          if (!current) return current
+          const next = event.key === 'ArrowDown' ? current.highlight + 1 : current.highlight - 1
+          return { ...current, highlight: (next + choiceOptions.length) % choiceOptions.length }
+        })
+        return true
+      }
+      if (event.key === 'Enter' && !event.shiftKey) {
+        const option = choiceOptions[Math.min(choice.highlight, choiceOptions.length - 1)]
+        if (option) pickCommandOption(choice.command, option)
+        return true
+      }
+    }
     if (event.key === 'Escape' && trigger) {
       setTrigger(null)
       return true
@@ -504,7 +541,14 @@ export function AgentComposer({
       <AgentAttachments attachments={topAttachments(draft, attachments)} onRemove={onRemoveAttachment} previewImages />
       {command || skills.length > 0 || mentions.length > 0 ? (
         <div className="flex flex-wrap gap-1">
-          {command ? <CommandChip id={command} onRemove={() => onCommand(undefined)} /> : null}
+          {command ? (
+            <CommandChip
+              id={command}
+              optionLabel={commandOptionLabel(command, commandOption)}
+              onClick={agentCommandOptions(command).length > 0 ? () => setChoice({ command, highlight: 0 }) : undefined}
+              onRemove={() => { setChoice(null); onCommand(undefined) }}
+            />
+          ) : null}
           {skills.map((skill) => (
             <SkillChip
               key={skill.path}
@@ -621,6 +665,34 @@ export function AgentComposer({
                 ))
               )
             ) : null}
+          </div>
+        </div>
+      ) : null}
+
+      {showChoice && choice ? (
+        <div data-agent-choices className="overlay-popover-surface absolute bottom-full left-0 z-20 mb-1 flex w-full flex-col overflow-hidden py-1"
+          style={{ maxHeight: popupMaxHeight, visibility: popupMaxHeight > 0 ? undefined : 'hidden' }}>
+          <div role="listbox" aria-label={commandLabel(choice.command)} className="min-h-0 overflow-y-auto">
+            {choiceOptions.map((option, i) => (
+              <button
+                key={option.id}
+                type="button"
+                role="option"
+                aria-selected={i === choice.highlight}
+                data-choice-index={i}
+                onMouseEnter={() => setChoice(current => current ? { ...current, highlight: i } : current)}
+                onMouseDown={(e) => {
+                  e.preventDefault()
+                  pickCommandOption(choice.command, option)
+                }}
+                className={`flex w-full flex-col items-start gap-0.5 px-2 py-1 text-left ${
+                  i === choice.highlight ? 'bg-row-selected text-fg' : 'text-fg/80 hover:bg-hover'
+                }`}
+              >
+                <span className="text-xs">{t(option.labelKey)}</span>
+                <span className="text-2xs text-muted">{t(option.descriptionKey)}</span>
+              </button>
+            ))}
           </div>
         </div>
       ) : null}

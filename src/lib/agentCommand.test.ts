@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { normalizeAgentDraft, parseAgentLocalCommand, buildAgentPrompt, matchCommands, triggerAt } from './agentCommand'
+import { agentCommandOption, agentCommandOptions, normalizeAgentDraft, parseAgentLocalCommand, buildAgentPrompt, matchCommands, triggerAt } from './agentCommand'
 
 it.each(['/', 'text /', '\n/'])('opens slash commands immediately at a boundary: %j', text => {
   expect(triggerAt(text, text.length)).toEqual({ kind: 'command', start: text.length - 1, end: text.length, text: '' })
@@ -80,4 +80,26 @@ it('preserves user whitespace and indentation when normalizing plain text and co
   const text = '  first\n    nested\n'
   expect(normalizeAgentDraft({ text, mentions: [] }).text).toBe(text)
   expect(normalizeAgentDraft({ text: '/plan\n' + text, mentions: [] }).text).toBe(text)
+})
+
+describe('prompt command options', () => {
+  it('offers review, test and explain choices while leaving plan and goal free-form', () => {
+    expect(agentCommandOptions('review').length).toBeGreaterThanOrEqual(3)
+    expect(agentCommandOptions('test').length).toBeGreaterThan(0)
+    expect(agentCommandOptions('explain').length).toBeGreaterThan(0)
+    expect(agentCommandOptions('plan')).toEqual([])
+    expect(agentCommandOptions('goal')).toEqual([])
+    expect(agentCommandOption('review', 'custom')).toBeUndefined()
+  })
+
+  it('prepends the chosen option prompt inside the command tag before user text', () => {
+    const prompt = buildAgentPrompt({ text: 'focus on auth', mentions: [], command: 'review', commandOption: 'uncommitted' })
+    expect(prompt).toContain('<review>\nReview the uncommitted changes in the working tree.\n\nfocus on auth\n</review>')
+  })
+
+  it('drops an option that does not belong to the draft command', () => {
+    expect(normalizeAgentDraft({ text: 'x', mentions: [], command: 'review', commandOption: 'changes' }).commandOption).toBeUndefined()
+    expect(normalizeAgentDraft({ text: '/review x', mentions: [], commandOption: 'uncommitted' }).commandOption).toBeUndefined()
+    expect(normalizeAgentDraft({ text: 'x', mentions: [], command: 'review', commandOption: 'uncommitted' }).commandOption).toBe('uncommitted')
+  })
 })

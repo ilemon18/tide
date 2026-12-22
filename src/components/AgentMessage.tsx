@@ -18,7 +18,7 @@ import { AgentTurnStatus, formatMessageDateTime } from './AgentTurnStatus'
 import { AgentTurnChanges } from './AgentTurnChanges'
 import { AgentReplyActions } from './AgentReplyActions'
 import { AgentSpinner } from './AgentSpinner'
-import { CommandChip, SkillChip } from './AgentTags'
+import { CommandChip, SkillChip, commandOptionLabel } from './AgentTags'
 import { CopyButton } from './CopyButton'
 import { FileIcon } from './FileIcon'
 import { Icon } from './Icon'
@@ -53,7 +53,10 @@ function MentionRow({ root, mentions }: { root: string; mentions: AgentMention[]
 export function serializeUserMessage(message: Message): string {
   const parts: string[] = []
   if (message.quote) parts.push(serializeReplyQuote(message.quote))
-  if (message.command) parts.push(`/${message.command}`)
+  if (message.command) {
+    const optionLabel = commandOptionLabel(message.command, message.commandOption)
+    parts.push(optionLabel ? `/${message.command} · ${optionLabel}` : `/${message.command}`)
+  }
   for (const skill of message.skills ?? []) parts.push(`$${skill.name} (${skill.path})`)
   for (const mention of message.mentions ?? []) parts.push(`@${mention.rel}`)
   const attachments = serializeInlineAttachments(message.text ?? '', message.attachments)
@@ -912,7 +915,7 @@ export const UserMessage = memo(function UserMessage({
           ) : null}
           {message.command || (message.skills && message.skills.length > 0) ? (
             <div className="flex flex-wrap gap-1">
-              {message.command ? <CommandChip id={message.command} /> : null}
+              {message.command ? <CommandChip id={message.command} optionLabel={commandOptionLabel(message.command, message.commandOption)} /> : null}
               {(message.skills ?? []).map((skill) => (
                 <SkillChip key={skill.path} skill={skill} />
               ))}

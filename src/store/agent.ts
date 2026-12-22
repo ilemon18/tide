@@ -25,7 +25,9 @@ import {
   type AgentUsage,
 } from '../lib/ipc'
 import {
+  agentCommandOption,
   buildAgentPrompt,
+  isAgentCommandOption,
   isAgentPromptCommandId,
   isReadOnlyAgentCommand,
   parseAgentLocalCommand,
@@ -115,6 +117,8 @@ export type AgentMessage = {
   attachments?: AgentContextAttachment[]
   /** Tag sent around the text, e.g. plan → <plan>…</plan> */
   command?: AgentDraft['command']
+  /** Preset choice picked for `command`, e.g. what a review targets. */
+  commandOption?: string
   skills?: AgentDraft['skills']
   /** Message this user turn quoted; assistant turns never carry one. */
   quote?: AgentReplyQuote
@@ -238,8 +242,9 @@ function menuBarProjectName(root: string): string {
 
 function turnTitleFor(chat: AgentChat, draft: AgentDraft): string {
   const pastedTitle = draft.attachments?.find((item) => item.kind === 'pasted-text')?.text ?? ''
+  const option = agentCommandOption(draft.command, draft.commandOption)
   return chat.title || titleFromPrompt(draft.text) || titleFromPrompt(pastedTitle) ||
-    (draft.skills?.[0]?.name ?? '')
+    (draft.skills?.[0]?.name ?? '') || (option ? t(option.labelKey) : '')
 }
 
 function isMenuBarTabOpen(chatId: string): boolean {
@@ -908,11 +913,13 @@ function normalizeChat(raw: unknown, recover = false): AgentChat | null {
         return usage ? { ...message, usage, readOnly } : { ...message, usage: undefined, readOnly }
       }
       const command = isAgentPromptCommandId(message.command) ? message.command : undefined
+      const commandOption = isAgentCommandOption(command, message.commandOption) ? message.commandOption : undefined
       const rawSkills = Array.isArray(message.skills) ? message.skills : []
       const skills = rawSkills.filter(isAgentSkillRef)
       return {
         ...message,
         command,
+        commandOption,
         skills: skills.length > 0 ? skills : undefined,
         attachments: Array.isArray(message.attachments) ? message.attachments.filter(isContextAttachment) : undefined,
         quote: normalizeReplyQuote(message.quote),
@@ -1104,6 +1111,7 @@ export const useAgent = create<AgentStore>((set, get) => {
         mentions: draft.mentions,
         attachments: draft.attachments,
         command: draft.command,
+        commandOption: draft.commandOption,
         skills: draft.skills,
         quote: draft.quote,
       })
@@ -3218,6 +3226,9 @@ export const useAgent = create<AgentStore>((set, get) => {
       const skills = [...(current.skills ?? []), ...(item.skills ?? [])].filter((skill, index, all) =>
         all.findIndex((entry) => entry.path === skill.path) === index)
       const command = current.command ?? item.command
+      const commandOption = isAgentCommandOption(command, current.commandOption)
+        ? current.commandOption
+        : isAgentCommandOption(command, item.commandOption) ? item.commandOption : undefined
       const quote = current.quote ?? item.quote
       const nextQueue = queue.filter((entry) => entry.id !== id)
       const queues = { ...get().queues }
@@ -3230,6 +3241,7 @@ export const useAgent = create<AgentStore>((set, get) => {
           mentions,
           ...(attachments.length ? { attachments } : {}),
           ...(command ? { command } : {}),
+          ...(commandOption ? { commandOption } : {}),
           ...(skills.length ? { skills } : {}),
           ...(quote ? { quote } : {}),
         } },
@@ -3800,8 +3812,10 @@ export const useAgent = create<AgentStore>((set, get) => {
     setChatDraft: (chatId, patch) => {
       if (get().deletingChats[chatId]) return
       const current: AgentDraft = get().chatDrafts[chatId] ?? { text: '', mentions: [] }
+      const next: AgentDraft = { ...current, ...patch }
+      if (next.commandOption && !isAgentCommandOption(next.command, next.commandOption)) delete next.commandOption
       set({
-        chatDrafts: { ...get().chatDrafts, [chatId]: { ...current, ...patch } },
+        chatDrafts: { ...get().chatDrafts, [chatId]: next },
       })
     },
 

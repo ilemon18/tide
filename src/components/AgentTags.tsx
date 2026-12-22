@@ -1,5 +1,6 @@
 import type { MessageKey } from '../i18n'
 import { t, useT } from '../i18n'
+import { agentCommandOption } from '../lib/agentCommand'
 import type { AgentCommandId, AgentPromptCommandId, AgentSkillRef } from '../lib/agentCommand'
 import { Icon } from './Icon'
 
@@ -39,21 +40,40 @@ export function commandLabel(id: AgentCommandId): string {
   return t(COMMAND_LABELS[id])
 }
 
+export function commandOptionLabel(command: AgentPromptCommandId, optionId: string | undefined): string {
+  const option = agentCommandOption(command, optionId)
+  return option ? t(option.labelKey) : ''
+}
+
 export function CommandChip({
   id,
+  optionLabel,
+  onClick,
   onRemove,
 }: {
   id: AgentPromptCommandId
+  optionLabel?: string
+  onClick?: () => void
   onRemove?: () => void
 }) {
   const t = useT()
+  const content = (
+    <>
+      <Icon name="command" size={11} className="shrink-0" />
+      <span className="min-w-0 truncate font-mono text-[11px]">/{id}</span>
+      {optionLabel ? <span className="min-w-0 truncate text-[11px]">· {optionLabel}</span> : null}
+    </>
+  )
   return (
     <span
       data-tip={t(COMMAND_DESCRIPTIONS[id])}
       className="flex max-w-[240px] items-center gap-1 rounded-[var(--r-row)] border border-accent/30 bg-accent/10 py-0.5 pl-1 pr-0.5 text-2xs text-accent"
     >
-      <Icon name="command" size={11} className="shrink-0" />
-      <span className="min-w-0 truncate font-mono text-[11px]">/{id}</span>
+      {onClick ? (
+        <button type="button" onClick={onClick} className="flex min-w-0 items-center gap-1 rounded-[3px] text-left hover:bg-accent/15">
+          {content}
+        </button>
+      ) : content}
       {onRemove ? (
         <button
           type="button"
