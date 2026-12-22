@@ -7,12 +7,14 @@ import type { AgentItem, AgentMessage as Message } from '../store/agent'
 import type { AgentMention, AgentPlanAction } from '../lib/ipc'
 import { useTabs } from '../store/tabs'
 import { useAgent } from '../store/agent'
+import { useUi } from '../store/ui'
 import { openLinkInBrowser, revealInExplorer } from '../lib/actions'
 import { basename } from '../lib/paths'
-import { useT } from '../i18n'
+import { currentLocale, useT } from '../i18n'
+import { errorText } from '../lib/ipc'
 import { AgentStreamText } from './AgentStreamText'
 import { AgentInlineText } from './AgentInlineText'
-import { AgentTurnStatus } from './AgentTurnStatus'
+import { AgentTurnStatus, formatMessageDateTime } from './AgentTurnStatus'
 import { AgentTurnChanges } from './AgentTurnChanges'
 import { AgentReplyActions } from './AgentReplyActions'
 import { AgentSpinner } from './AgentSpinner'
@@ -103,8 +105,8 @@ function ToolStatus({ status }: { status?: AgentItem['status'] }) {
 const itemControlClass =
   'h-[22px] w-[22px] pointer-events-none group-hover/item:pointer-events-auto group-focus-within/item:pointer-events-auto opacity-0 transition-opacity duration-fast group-hover/item:opacity-100 group-focus-within/item:opacity-100'
 
-const userControlClass =
-  'h-[22px] w-[22px] pointer-events-none group-hover/user:pointer-events-auto group-focus-within/user:pointer-events-auto opacity-0 transition-opacity duration-fast group-hover/user:opacity-100 group-focus-within/user:opacity-100'
+const userActionClass =
+  'inline-flex h-[22px] w-[22px] shrink-0 items-center justify-center rounded-[var(--r-row)] text-muted/70 transition-colors duration-fast hover:bg-hover hover:text-fg focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-accent disabled:cursor-not-allowed disabled:opacity-40'
 
 const optionCardShellClass = 'relative overflow-hidden rounded-[7px] border border-line bg-agent-block'
 const optionCardHeaderClass = 'flex items-start gap-2.5 border-b border-line-soft bg-agent-field px-3 py-2.5'
@@ -840,18 +842,63 @@ function ActivityGroup({
 }
 
 export const UserMessage = memo(function UserMessage({
+  chatId,
   root,
   message,
 }: {
+  chatId: string
   root: string
   message: Message
 }) {
   const t = useT()
+  const locale = currentLocale()
+  const [forking, setForking] = useState(false)
+  const sentAtDate = new Date(message.at)
+  const sentAt = Number.isFinite(sentAtDate.getTime()) ? formatMessageDateTime(message.at, locale) : ''
+  const fork = () => {
+    if (forking) return
+    setForking(true)
+    void useAgent.getState().forkChatFrom(chatId, message.id).then((id) => {
+      if (!id) useUi.getState().toast(t('agent.reply.failed'), 'error')
+    }).catch((error) => {
+      useUi.getState().toast(errorText(error) || t('agent.reply.failed'), 'error')
+    }).finally(() => setForking(false))
+  }
   return (
-    <div className="group/user relative ml-auto flex w-fit min-w-0 max-w-[85%] flex-col gap-1.5 text-left rounded-[var(--r-popup)] border border-line-soft bg-agent-user px-3 py-2">
-      <div className="min-w-0">
+    <div className="group/user ml-auto flex w-fit min-w-0 max-w-[85%] flex-col items-end gap-1 text-left">
+      <div className="flex min-h-[22px] max-w-full flex-wrap items-center justify-end gap-x-1 gap-y-0.5 text-2xs text-muted select-none">
+        <div className="pointer-events-none flex items-center gap-0.5 opacity-0 transition-opacity duration-fast group-hover/user:pointer-events-auto group-hover/user:opacity-100 group-focus-within/user:pointer-events-auto group-focus-within/user:opacity-100">
+          <CopyButton
+            getText={() => serializeUserMessage(message)}
+            label={t('agent.copy.userTurn')}
+            tip={t('agent.copy.userTurn')}
+            iconOnly
+            className={userActionClass}
+          />
+          <button
+            type="button"
+            aria-label={t('agent.fork.userTurn')}
+            data-tip={t('agent.fork.userTurn')}
+            title={t('agent.fork.userTurn')}
+            disabled={forking}
+            onClick={fork}
+            className={userActionClass}
+          >
+            <Icon name="fork" size={13} />
+          </button>
+          {sentAt ? (
+            <time
+              dateTime={sentAtDate.toISOString()}
+              className="ml-0.5 whitespace-nowrap tabular-nums text-2xs text-muted/80"
+            >
+              {sentAt}
+            </time>
+          ) : null}
+        </div>
+        <span className="shrink-0 font-medium">{t('agent.you')}</span>
+      </div>
+      <div className="min-w-0 max-w-full rounded-[var(--r-popup)] border border-line-soft bg-agent-user px-3 py-2">
         <div className="flex min-w-0 flex-col gap-1.5">
-          <div className="pr-5 text-2xs font-medium text-muted">{t('agent.you')}</div>
           {message.quote ? (
             <div className="flex min-w-0 items-start gap-1.5 rounded-[var(--r-row)] border border-line-soft bg-agent-block px-2 py-1 text-2xs text-muted">
               <Icon name="reply" size={11} className="mt-0.5 shrink-0 text-accent" />
@@ -883,13 +930,6 @@ export const UserMessage = memo(function UserMessage({
             />
           ) : null}
         </div>
-        <CopyButton
-          getText={() => serializeUserMessage(message)}
-          label={t('agent.copy.userTurn')}
-          tip={t('agent.copy.userTurn')}
-          iconOnly
-          className={`${userControlClass} absolute right-1 top-1 bg-agent-user`}
-        />
       </div>
     </div>
   )

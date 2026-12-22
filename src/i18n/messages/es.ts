@@ -1451,6 +1451,7 @@ export const es: Messages = {
   'agent.copy.notice': 'Copiar aviso',
   'agent.copy.logs': 'Copiar registros',
   'agent.copy.queued': 'Copiar mensaje en cola',
+  'agent.fork.userTurn': 'Bifurcar desde este mensaje',
   'agent.reply.copy': 'Copiar respuesta',
   'agent.reply.reply': 'Responder a este mensaje',
   'agent.reply.fork': 'Bifurcar desde esta respuesta',

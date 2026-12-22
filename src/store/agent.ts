@@ -164,7 +164,7 @@ export type AgentChat = {
   sessionId: string | null
   /** One-shot transcript supplied to the first turn after a fork or hand-off. */
   carryContext?: string
-  /** Provenance for a chat created from an assistant reply. */
+  /** Provenance for a chat created from a selected transcript message. */
   forkedFrom?: { chatId: string; messageId: string }
   /**
    * Session a compact run left behind. Compacting starts a fresh session, so a failure there must

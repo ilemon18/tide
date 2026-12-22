@@ -3054,6 +3054,24 @@ describe('reply actions', () => {
     expect(openChatInRight).toHaveBeenCalledWith(id, source.root, branch.title)
   })
 
+  it('forks through the selected user message without including the following reply', async () => {
+    const source = replyChat()
+    const before = JSON.stringify(source)
+    useAgent.setState({ chats: { 'chat-test': source }, pages: { 'chat-test': { ...page(), hasEarlier: false } } })
+
+    const id = await useAgent.getState().forkChatFrom('chat-test', 'u2')
+
+    expect(id).toBeTruthy()
+    const branch = useAgent.getState().chats[id!]
+    expect(branch.messages.map(message => message.text ?? message.items?.[0]?.text))
+      .toEqual(['Do it', 'Implemented and tested', 'One more thing'])
+    expect(branch.forkedFrom).toEqual({ chatId: 'chat-test', messageId: 'u2' })
+    expect(branch.carryContext).toContain('One more thing')
+    expect(branch.carryContext).not.toContain('Done too')
+    expect(JSON.stringify(useAgent.getState().chats['chat-test'])).toBe(before)
+    expect(openChatInRight).toHaveBeenCalledWith(id, source.root, branch.title)
+  })
+
   it('uses the cached transcript through the selected reply when an earlier page is unavailable', async () => {
     const source = replyChat()
     useAgent.setState({ chats: { 'chat-test': source }, pages: { 'chat-test': { ...page(), hasEarlier: true } } })

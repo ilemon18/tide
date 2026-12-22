@@ -15,6 +15,7 @@ vi.mock('./ProjectMenu', () => ({ ProjectMenu: () => null }))
 
 import { WindowCaptionControls, WindowDragArea } from './WindowChrome'
 import capabilities from '../../src-tauri/capabilities/default.json'
+import tauriConfig from '../../src-tauri/tauri.conf.json'
 
 beforeEach(() => {
   Object.defineProperty(window, '__TAURI_INTERNALS__', { value: {}, configurable: true })
@@ -34,6 +35,10 @@ it('uses native macOS controls and a deep drag area inside the shared caption ro
 it('never mounts DOM caption buttons on macOS', () => {
   const { container } = render(<WindowCaptionControls />)
   expect(container.firstElementChild).toBeNull()
+})
+
+it('keeps the native macOS traffic-light inset on the caption-row centerline', () => {
+  expect(tauriConfig.app.windows[0].trafficLightPosition).toEqual({ x: 32, y: 22 })
 })
 
 it('keeps native dragging permitted without pointer-position control', () => {

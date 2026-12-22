@@ -64,7 +64,7 @@ vi.mock('./AgentMessage', async () => {
       replyRendering.markdown
         ? <AgentStreamText root={root} text={message.items?.find(item => item.type === 'text')?.text ?? ''} live={running} />
         : <div data-root={root} data-provider={providerLabel}>Latest output</div>,
-    UserMessage: () => null,
+    UserMessage: (_props: { chatId: string }) => null,
   }
 })
 vi.mock('./AgentContextUsage', () => ({ AgentContextUsage: () => null }))

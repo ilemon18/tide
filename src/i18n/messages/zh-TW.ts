@@ -1404,6 +1404,7 @@ export const zhTW: Messages = {
   'agent.copy.notice': '複製通知',
   'agent.copy.logs': '複製日誌',
   'agent.copy.queued': '複製排隊訊息',
+  'agent.fork.userTurn': '從此訊息分岔',
   'agent.reply.copy': '複製回覆',
   'agent.reply.reply': '回覆這則訊息',
   'agent.reply.fork': '從此回覆分岔',

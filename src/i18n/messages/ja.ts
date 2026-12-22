@@ -1426,6 +1426,7 @@ export const ja: Messages = {
   'agent.copy.notice': '通知をコピー',
   'agent.copy.logs': 'ログをコピー',
   'agent.copy.queued': '待機中メッセージをコピー',
+  'agent.fork.userTurn': 'このメッセージから分岐',
   'agent.reply.copy': '返信をコピー',
   'agent.reply.reply': 'このメッセージに返信',
   'agent.reply.fork': 'この返信から分岐',

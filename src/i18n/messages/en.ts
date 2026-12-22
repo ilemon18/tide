@@ -1483,6 +1483,7 @@ export const en = {
   'agent.copy.notice': 'Copy notice',
   'agent.copy.logs': 'Copy logs',
   'agent.copy.queued': 'Copy queued message',
+  'agent.fork.userTurn': 'Fork from this message',
   'agent.reply.copy': 'Copy reply',
   'agent.reply.reply': 'Reply to this message',
   'agent.reply.fork': 'Fork from this reply',

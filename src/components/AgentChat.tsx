@@ -616,7 +616,7 @@ export function AgentChat({ chatId, visible = true }: { chatId: string; visible?
                   className={`rounded-[var(--r-popup)] transition-colors duration-300 ${highlightId === message.id ? 'bg-accent/5' : ''}`}
                 >
                   {message.role === 'user' ? (
-                    <UserMessage key={message.id} root={chat.root} message={message} />
+                    <UserMessage key={message.id} chatId={chatId} root={chat.root} message={message} />
                   ) : (
                     <AssistantMessage
                       key={message.id}

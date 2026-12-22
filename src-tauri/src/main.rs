@@ -95,10 +95,10 @@ fn create_window(
     let builder = builder
         .title_bar_style(tauri::TitleBarStyle::Overlay)
         .hidden_title(true)
-        // The 14px AppKit buttons use y as extra title-bar inset: 26px puts their center 24px from
-        // the window top, matching the 4px shell inset plus the 40px caption row centerline shared
-        // with the web sidebar toggle.
-        .traffic_light_position(tauri::LogicalPosition::new(32.0, 26.0));
+        // Wry's y is an extra title-bar inset, not a button center. With the 4px shell inset and
+        // 40px caption row, 22px puts the AppKit button centers on the 24px caption-row centerline
+        // shared with the web sidebar toggle. Keep in sync with `trafficLightPosition` in tauri.conf.json.
+        .traffic_light_position(tauri::LogicalPosition::new(32.0, 22.0));
 
     #[cfg(windows)]
     let builder = builder.additional_browser_args(WEBVIEW_ARGS);

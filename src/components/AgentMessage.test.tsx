@@ -5,8 +5,10 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { AgentMessage } from '../store/agent'
 import { en } from '../i18n/messages/en'
 
-const { resolvePlanAction, answerQuestion } = vi.hoisted(() => ({ resolvePlanAction: vi.fn(), answerQuestion: vi.fn() }))
-vi.mock('../store/agent', () => ({ useAgent: Object.assign((select: (state: unknown) => unknown) => select({ running: {} }), { getState: () => ({ resolvePlanAction, answerQuestion }) }) }))
+const { resolvePlanAction, answerQuestion, forkChatFrom, toast } = vi.hoisted(() => ({
+  resolvePlanAction: vi.fn(), answerQuestion: vi.fn(), forkChatFrom: vi.fn(), toast: vi.fn(),
+}))
+vi.mock('../store/agent', () => ({ useAgent: Object.assign((select: (state: unknown) => unknown) => select({ running: {} }), { getState: () => ({ resolvePlanAction, answerQuestion, forkChatFrom }) }) }))
 vi.mock('../store/tabs', () => ({ useTabs: { getState: () => ({}) } }))
 vi.mock('../store/git', () => ({
   useGit: Object.assign(
@@ -14,10 +16,11 @@ vi.mock('../store/git', () => ({
     { getState: () => ({}) },
   ),
 }))
-vi.mock('../store/ui', () => ({ useUi: { getState: () => ({}) } }))
+vi.mock('../store/ui', () => ({ useUi: { getState: () => ({ toast }) } }))
 const { openLinkInBrowser } = vi.hoisted(() => ({ openLinkInBrowser: vi.fn() }))
 vi.mock('../lib/actions', () => ({ revealInExplorer: vi.fn(), openLinkInBrowser }))
 vi.mock('../i18n', () => ({
+  currentLocale: () => 'en',
   // Surface interpolation only for the activity summary; every other key stays bare as before.
   useT: () => (key: string, params?: Record<string, string | number>) =>
     params && key.startsWith('agent.activitySummary.')
@@ -34,7 +37,7 @@ vi.mock('./CopyButton', () => ({ CopyButton: ({ text, getText, className, label 
     ? <button data-testid="reply-copy" type="button" aria-label={label} className={className} />
     : label === 'agent.copy.userTurn' || label === 'agent.copy.logs'
       ? <button data-testid={label === 'agent.copy.userTurn' ? 'user-copy' : 'log-copy'}
-        data-copy={getText ? getText() : text} className={className} /> : null }))
+        aria-label={label} data-copy={getText ? getText() : text} className={className} /> : null }))
 vi.mock('./FileIcon', () => ({ FileIcon: () => null }))
 vi.mock('./Icon', () => ({ Icon: () => null }))
 import { AssistantMessage, UserMessage, groupActivity, serializeAssistantMessage, serializeUserMessage, toolCommand, toolPreview } from './AgentMessage'
@@ -53,6 +56,7 @@ const view = (message = planMessage(), running = false) => (
 beforeEach(() => {
   resolvePlanAction.mockReset(); resolvePlanAction.mockResolvedValue(true)
   answerQuestion.mockReset(); answerQuestion.mockResolvedValue(true)
+  forkChatFrom.mockReset(); toast.mockReset()
 })
 afterEach(cleanup)
 
@@ -86,11 +90,67 @@ it('shows a turn change summary before the completion line and only undoes the l
 
 it('labels user turns above their content without adding the label to copied text', () => {
   const message: AgentMessage = { id: 'user', role: 'user', at: 1, text: 'Keep my spacing  \nNext line' }
-  render(<UserMessage root="/repo" message={message} />)
+  render(<UserMessage chatId="chat" root="/repo" message={message} />)
   const copy = screen.getByTestId('user-copy')
   const label = screen.getByText('agent.you')
   expect(label.compareDocumentPosition(screen.getByText(/Keep my spacing/)) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
   expect(copy.getAttribute('data-copy')).toBe(message.text)
+})
+
+it('shows copy, fork, the send time, and You above the user bubble', () => {
+  const at = new Date(2026, 10, 17, 17, 1).getTime()
+  const message: AgentMessage = { id: 'user', role: 'user', at, text: '测试' }
+  const { container } = render(<UserMessage chatId="chat" root="/repo" message={message} />)
+  const copy = screen.getByTestId('user-copy')
+  const fork = screen.getByRole('button', { name: 'agent.fork.userTurn' })
+  const time = container.querySelector('time')!
+  const label = screen.getByText('agent.you')
+
+  expect(screen.getAllByRole('button')).toEqual([copy, fork])
+  expect(copy.compareDocumentPosition(fork) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  expect(fork.compareDocumentPosition(time) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  expect(time.compareDocumentPosition(label) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  expect(label.compareDocumentPosition(screen.getByText('测试')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  expect(time.getAttribute('dateTime')).toBe(new Date(at).toISOString())
+  expect(time.textContent).toContain('Nov 17, 17:01')
+
+  const actions = copy.parentElement!
+  expect(actions.classList.contains('opacity-0')).toBe(true)
+  expect(actions.classList.contains('group-hover/user:opacity-100')).toBe(true)
+  expect(actions.classList.contains('group-focus-within/user:opacity-100')).toBe(true)
+})
+
+it('omits the send time when the stored user-message timestamp is invalid', () => {
+  const message: AgentMessage = { id: 'user', role: 'user', at: Number.NaN, text: 'No time' }
+  const { container } = render(<UserMessage chatId="chat" root="/repo" message={message} />)
+  expect(container.querySelector('time')).toBeNull()
+  expect(screen.getByRole('button', { name: 'agent.fork.userTurn' })).toBeTruthy()
+})
+
+it('forks from the selected user message and prevents repeat clicks while opening', async () => {
+  let finish!: (id: string | null) => void
+  forkChatFrom.mockReturnValueOnce(new Promise(resolve => { finish = resolve }))
+  const message: AgentMessage = { id: 'user', role: 'user', at: 1, text: 'Fork me' }
+  render(<UserMessage chatId="chat" root="/repo" message={message} />)
+  const fork = screen.getByRole('button', { name: 'agent.fork.userTurn' }) as HTMLButtonElement
+
+  fireEvent.click(fork)
+  expect(forkChatFrom).toHaveBeenCalledWith('chat', 'user')
+  expect(fork.disabled).toBe(true)
+
+  await act(async () => { finish('forked') })
+  expect(fork.disabled).toBe(false)
+  expect(toast).not.toHaveBeenCalled()
+})
+
+it('reports when a user-message fork cannot open', async () => {
+  forkChatFrom.mockResolvedValueOnce(null)
+  const message: AgentMessage = { id: 'user', role: 'user', at: 1, text: 'Fork me' }
+  render(<UserMessage chatId="chat" root="/repo" message={message} />)
+
+  fireEvent.click(screen.getByRole('button', { name: 'agent.fork.userTurn' }))
+  await act(async () => {})
+  expect(toast).toHaveBeenCalledWith('agent.reply.failed', 'error')
 })
 
 it('renders pasted snapshots inline and copies their body in place', () => {
@@ -98,7 +158,7 @@ it('renders pasted snapshots inline and copies their body in place', () => {
     text: 'pasted body', label: 'Pasted text' }
   const message: AgentMessage = { id: 'user', role: 'user', at: 1,
     text: `Before ${pasteToken(attachment.id)} after`, attachments: [attachment] }
-  const { container } = render(<UserMessage root="/repo" message={message} />)
+  const { container } = render(<UserMessage chatId="chat" root="/repo" message={message} />)
   expect(screen.getByText('agent.context.pastedText')).toBeTruthy()
   expect(container.textContent).toContain('Before')
   expect(container.textContent).toContain('after')

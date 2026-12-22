@@ -24,6 +24,27 @@ export function formatClockTime(value: number): string {
   return `${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`
 }
 
+const shortDateTimeFormatters = new Map<string, Intl.DateTimeFormat>()
+
+/** Local short date/time for user transcript markers, following the active UI locale. */
+export function formatMessageDateTime(value: number, locale?: string): string {
+  const date = new Date(value)
+  if (!Number.isFinite(date.getTime())) return ''
+  const key = locale ?? ''
+  let formatter = shortDateTimeFormatters.get(key)
+  if (!formatter) {
+    formatter = new Intl.DateTimeFormat(locale, {
+      month: 'short',
+      day: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit',
+      hourCycle: 'h23',
+    })
+    shortDateTimeFormatters.set(key, formatter)
+  }
+  return formatter.format(date)
+}
+
 /** One clock per live turn; completed history never invents a missing duration.
  *
  * Keep the status input primitive. Assistant message objects are replaced for every streamed

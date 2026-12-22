@@ -1426,6 +1426,7 @@ export const ko: Messages = {
   'agent.copy.notice': '알림 복사',
   'agent.copy.logs': '로그 복사',
   'agent.copy.queued': '대기열 메시지 복사',
+  'agent.fork.userTurn': '이 메시지에서 분기',
   'agent.reply.copy': '응답 복사',
   'agent.reply.reply': '이 메시지에 답장',
   'agent.reply.fork': '이 응답에서 분기',

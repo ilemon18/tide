@@ -1413,6 +1413,7 @@ export const zhCN: Messages = {
   'agent.copy.notice': '复制通知',
   'agent.copy.logs': '复制日志',
   'agent.copy.queued': '复制排队消息',
+  'agent.fork.userTurn': '从此消息分叉',
   'agent.reply.copy': '复制回复',
   'agent.reply.reply': '回复这条消息',
   'agent.reply.fork': '从此回复分叉',

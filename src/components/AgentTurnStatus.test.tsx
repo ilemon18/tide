@@ -8,7 +8,7 @@ vi.mock('../i18n', () => ({ useT: () => (key: string, params?: { duration?: stri
   key === 'agent.completion.duration' ? `Duration ${params?.duration}`
     : key === 'agent.working.silent' ? `Silent ${params?.seconds}s` : key }))
 vi.mock('./Icon', () => ({ Icon: ({ className }: { className?: string }) => <svg data-testid="status-icon" className={className} /> }))
-import { AgentTurnStatus } from './AgentTurnStatus'
+import { AgentTurnStatus, formatMessageDateTime } from './AgentTurnStatus'
 
 const message: AgentMessage = {
   id: 'reply', role: 'assistant', at: 1, completion: 'completed', durationMs: 65_000,
@@ -22,6 +22,13 @@ const statusProps = {
 }
 
 afterEach(() => { cleanup(); vi.useRealTimers() })
+
+it('formats user-message timestamps with the active locale and a 24-hour clock', () => {
+  const at = new Date(2026, 10, 17, 17, 1).getTime()
+  expect(formatMessageDateTime(at, 'es')).toBe('17 nov, 17:01')
+  expect(formatMessageDateTime(at, 'en')).toBe('Nov 17, 17:01')
+  expect(formatMessageDateTime(Number.NaN, 'en')).toBe('')
+})
 
 it.each([
   { hours: 9, minutes: 5, time: '09:05' },
