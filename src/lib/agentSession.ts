@@ -1,5 +1,6 @@
 import type { AgentTabRef, AgentTabs } from './ipc'
 import { agentBridge } from './agentBridge'
+import { nextAgentMenuBarRevision } from './agentMenuBar'
 import { api } from './ipc'
 import { chatTabId, useAgent } from '../store/agent'
 import { useSettings } from '../store/settings'
@@ -105,6 +106,8 @@ export function installAgentBridge() {
   agentBridge.onChatDeleted = flushAgentTabs
   agentBridge.isChatRunning = (chatId) => useAgent.getState().chats[chatId]?.status === 'running' || !!useAgent.getState().deletingChats[chatId]
   agentBridge.onTabClosed = (chatId) => {
+    // The close is authoritative even when deletion already owns the chat record.
+    void api.agentMenuBarRemove(chatId, nextAgentMenuBarRevision()).catch(() => {})
     if (useAgent.getState().deletingChats[chatId]) return
     void useAgent.getState().stop(chatId)
     setTimeout(() => {

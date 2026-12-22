@@ -26,7 +26,9 @@ import { GitGraphView } from './GitGraphView'
 import { openGitGT } from '../lib/gitgt'
 import { gitGraphNavigation, jumpToGitCommit } from '../lib/gitGraphState'
 beforeEach(() => {
-  vi.clearAllMocks(); vi.spyOn(document, 'hasFocus').mockReturnValue(true); gitGraphNavigation.clear(); Object.assign(viewState, { sidebarVisible: true, activityView: 'explorer', activeRootId: '/repo', gitGraphScope: 'all', gitGraphAscending: false, gitGraphRemote: true, gitGraphTags: true, gitGraphRemoteMode: 'all', gitGraphTagMode: 'all' }); patch.mockImplementation((values: Partial<typeof viewState>) => { Object.assign(viewState, values) })
+  vi.clearAllMocks()
+  for (const fn of Object.values(api)) fn.mockReset()
+  vi.spyOn(document, 'hasFocus').mockReturnValue(true); gitGraphNavigation.clear(); Object.assign(viewState, { sidebarVisible: true, activityView: 'explorer', activeRootId: '/repo', gitGraphScope: 'all', gitGraphAscending: false, gitGraphRemote: true, gitGraphTags: true, gitGraphRemoteMode: 'all', gitGraphTagMode: 'all' }); patch.mockImplementation((values: Partial<typeof viewState>) => { Object.assign(viewState, values) })
   vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} })
   api.gitGraphPage.mockResolvedValue({ commits: [], refs: [], branches: ['dev', 'main'], branch: 'main', head: '', snapshot: 'snapshot', offset: 0, hasMore: false, total: null })
   api.gitCancelRead.mockResolvedValue(undefined)

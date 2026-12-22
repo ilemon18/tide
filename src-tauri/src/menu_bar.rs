@@ -3,15 +3,16 @@
 //! One native `NSStatusItem` stays compact and icon-only: an idle Tide mark, a loading animation
 //! while queued or running work exists, and a brief success or alert frame that returns to idle.
 //! Clicking it opens a native task menu anchored directly under the status item. The state machine
-//! is independent of AppKit and aggregates queued and running turns from every Tide window; AppKit
-//! work is published to the main thread as immutable snapshots.
-//! Settled rows stay in the menu until the process exits so completed tasks remain clickable with
-//! their execution duration.
+//! is independent of AppKit and keeps one row per open agent conversation tab from every Tide window;
+//! AppKit work is published to the main thread as immutable snapshots. Completed rows remain
+//! clickable with their execution duration while their tab is open, then disappear when that tab
+//! closes or its window is destroyed.
 
 #[cfg(target_os = "macos")]
 use std::cell::{Cell, RefCell};
 #[cfg(target_os = "macos")]
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::collections::{HashMap, VecDeque};
 use std::sync::OnceLock;
 #[cfg(target_os = "macos")]
 use std::time::Duration;
@@ -26,7 +27,6 @@ use crate::state::AppState;
 pub const SETTLE_DELAY_MS: u64 = 450;
 pub const OUTCOME_HOLD_MS: u64 = 1600;
 pub const MAX_MENU_TASKS: usize = 8;
-const MAX_RETAINED_SETTLED_TASKS: usize = 32;
 const MAX_SUMMARY_CHARS: usize = 120;
 const MAX_PROJECT_CHARS: usize = 160;
 
@@ -47,6 +47,8 @@ pub struct MenuBarTaskDisplay {
     pub project_name: String,
     #[serde(default)]
     pub title: String,
+    #[serde(default)]
+    pub revision: u64,
 }
 
 #[derive(Clone, Debug, Deserialize)]
@@ -61,6 +63,7 @@ pub struct MenuBarQueuedTaskRequest {
 #[derive(Clone, Debug)]
 pub struct MenuBarTaskInput {
     pub key: MenuBarTaskKey,
+    pub revision: u64,
     pub provider: String,
     pub summary: String,
     pub project_name: String,
@@ -125,6 +128,7 @@ impl MenuBarTaskInput {
                 task_id,
                 run_id: run_id.to_string(),
             },
+            revision: display.map_or(0, |value| value.revision),
             provider: clean_text(provider, 64),
             summary,
             project_name: if project_name.is_empty() {
@@ -201,12 +205,6 @@ pub enum MenuBarTaskState {
     Queued,
     Running,
     Settled(MenuBarTaskOutcome),
-}
-
-impl MenuBarTaskState {
-    fn is_live(self) -> bool {
-        matches!(self, Self::Queued | Self::Running)
-    }
 }
 
 #[derive(Clone, Debug)]
@@ -300,13 +298,80 @@ impl MenuBarSnapshot {
     }
 }
 
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+struct MenuBarTabKey {
+    owner: String,
+    chat_id: String,
+}
+
+impl MenuBarTabKey {
+    fn from_input(input: &MenuBarTaskInput) -> Self {
+        Self {
+            owner: input.key.owner.clone(),
+            chat_id: input.key.chat_id.clone(),
+        }
+    }
+}
+
+#[derive(Clone, Debug)]
+struct MenuBarRunning {
+    input: MenuBarTaskInput,
+    started_at: u64,
+}
+
+#[derive(Clone, Debug)]
+struct MenuBarSettled {
+    input: MenuBarTaskInput,
+    outcome: MenuBarTaskOutcome,
+    duration_ms: u64,
+}
+
 #[derive(Clone, Debug)]
 struct MenuBarTask {
-    input: MenuBarTaskInput,
+    tab: MenuBarTabKey,
     order: u64,
-    state: MenuBarTaskState,
-    started_at: Option<u64>,
-    duration_ms: Option<u64>,
+    revision: u64,
+    queued: VecDeque<MenuBarTaskInput>,
+    running: Option<MenuBarRunning>,
+    settled: Option<MenuBarSettled>,
+}
+
+impl MenuBarTask {
+    fn has_live(&self) -> bool {
+        self.running.is_some() || !self.queued.is_empty()
+    }
+
+    fn is_empty(&self) -> bool {
+        self.running.is_none() && self.queued.is_empty() && self.settled.is_none()
+    }
+
+    fn state(&self) -> Option<MenuBarTaskState> {
+        if self.running.is_some() {
+            Some(MenuBarTaskState::Running)
+        } else if !self.queued.is_empty() {
+            Some(MenuBarTaskState::Queued)
+        } else {
+            self.settled
+                .as_ref()
+                .map(|task| MenuBarTaskState::Settled(task.outcome))
+        }
+    }
+
+    fn display(&self) -> Option<(MenuBarTaskState, &MenuBarTaskInput, Option<u64>)> {
+        if let Some(running) = self.running.as_ref() {
+            Some((MenuBarTaskState::Running, &running.input, None))
+        } else if let Some(input) = self.queued.front() {
+            Some((MenuBarTaskState::Queued, input, None))
+        } else {
+            self.settled.as_ref().map(|task| {
+                (
+                    MenuBarTaskState::Settled(task.outcome),
+                    &task.input,
+                    Some(task.duration_ms),
+                )
+            })
+        }
+    }
 }
 
 #[derive(Clone, Debug)]
@@ -316,81 +381,18 @@ enum BatchPhase {
     Outcome { deadline: u64, success: bool },
 }
 
-#[derive(Clone, Copy, Debug, Default)]
-struct SettledCounts {
-    completed: usize,
-    failed: usize,
-    stopped: usize,
-}
-
-impl SettledCounts {
-    fn add(&mut self, other: Self) {
-        self.completed += other.completed;
-        self.failed += other.failed;
-        self.stopped += other.stopped;
-    }
-
-    fn record(&mut self, outcome: MenuBarTaskOutcome) {
-        match outcome {
-            MenuBarTaskOutcome::Success => self.completed += 1,
-            MenuBarTaskOutcome::Failed => self.failed += 1,
-            MenuBarTaskOutcome::Stopped => self.stopped += 1,
-        }
-    }
-}
-
-#[derive(Clone, Debug)]
-struct MenuBarBatch {
-    tasks: Vec<MenuBarTask>,
-    phase: BatchPhase,
-    dropped: SettledCounts,
-}
-
-impl MenuBarBatch {
-    fn has_live(&self) -> bool {
-        self.tasks.iter().any(|task| task.state.is_live())
-    }
-
-    fn counts(&self) -> (usize, usize, usize, usize, usize) {
-        let mut running = 0;
-        let mut completed = self.dropped.completed;
-        let mut remaining = 0;
-        let mut failed = self.dropped.failed;
-        let mut stopped = self.dropped.stopped;
-        for task in &self.tasks {
-            match task.state {
-                MenuBarTaskState::Queued => remaining += 1,
-                MenuBarTaskState::Running => running += 1,
-                MenuBarTaskState::Settled(MenuBarTaskOutcome::Success) => completed += 1,
-                MenuBarTaskState::Settled(MenuBarTaskOutcome::Failed) => failed += 1,
-                MenuBarTaskState::Settled(MenuBarTaskOutcome::Stopped) => stopped += 1,
-            }
-        }
-        (running, completed, remaining, failed, stopped)
-    }
-
-    fn total(&self) -> usize {
-        let (running, completed, remaining, failed, stopped) = self.counts();
-        running + completed + remaining + failed + stopped
-    }
-
-    fn record_dropped(&mut self, task: &MenuBarTask) {
-        if let MenuBarTaskState::Settled(outcome) = task.state {
-            self.dropped.record(outcome);
-        }
-    }
-}
-
 #[derive(Default)]
 pub struct MenuBarModel {
     enabled: bool,
     next_order: u64,
-    /// Tasks in the active/completing wave, used to derive the transient icon and tooltip.
-    batch: Option<MenuBarBatch>,
-    /// Settled tasks from completed waves, retained for this process session.
-    history: Vec<MenuBarTask>,
-    /// Counts for settled history evicted by the bounded retention cap.
-    dropped: SettledCounts,
+    /// One row per open agent conversation tab (`owner`, `chat_id`).
+    rows: Vec<MenuBarTask>,
+    /// Transient status-item phase, independent from row lifetime.
+    phase: Option<BatchPhase>,
+    /// Outcomes in the current live/outcome wave, used only for the status item.
+    wave_outcomes: Vec<MenuBarTaskOutcome>,
+    /// Last authoritative close revision per tab, retained to reject delayed IPC.
+    closed_revisions: HashMap<MenuBarTabKey, u64>,
 }
 
 impl MenuBarModel {
@@ -399,217 +401,197 @@ impl MenuBarModel {
             return;
         }
         self.enabled = enabled;
-        if !enabled {
-            self.archive_settled_from_batch();
-            return;
-        }
-        let stale = self
-            .batch
-            .as_ref()
-            .map_or(false, |batch| !batch.has_live());
-        if stale {
-            self.archive_batch();
-        } else if let Some(batch) = self.batch.as_mut() {
-            batch.phase = BatchPhase::Running;
-        }
+        self.wave_outcomes.clear();
+        self.phase = if enabled && self.rows.iter().any(MenuBarTask::has_live) {
+            Some(BatchPhase::Running)
+        } else {
+            None
+        };
     }
 
-    fn next_task(
-        &mut self,
-        input: MenuBarTaskInput,
-        state: MenuBarTaskState,
-        started_at: Option<u64>,
-    ) -> MenuBarTask {
+    fn allocate_order(&mut self) -> u64 {
         let order = self.next_order;
         self.next_order = self.next_order.wrapping_add(1);
-        MenuBarTask {
-            input,
-            order,
-            state,
-            started_at,
-            duration_ms: None,
-        }
+        order
     }
 
-    fn push_task(&mut self, task: MenuBarTask) {
-        match self.batch.as_mut() {
-            Some(batch) => {
-                batch.tasks.push(task);
-                batch.phase = BatchPhase::Running;
+    fn row_index(&self, tab: &MenuBarTabKey) -> Option<usize> {
+        self.rows.iter().position(|row| row.tab == *tab)
+    }
+
+    fn accept_revision(&mut self, tab: &MenuBarTabKey, revision: u64) -> bool {
+        if let Some(index) = self.row_index(tab) {
+            if revision < self.rows[index].revision {
+                return false;
             }
-            None => {
-                self.batch = Some(MenuBarBatch {
-                    tasks: vec![task],
-                    phase: BatchPhase::Running,
-                    dropped: SettledCounts::default(),
+            self.rows[index].revision = revision;
+            return true;
+        }
+        if let Some(closed) = self.closed_revisions.get(tab).copied() {
+            if revision <= closed {
+                return false;
+            }
+            self.closed_revisions.remove(tab);
+        }
+        true
+    }
+
+    fn begin_work(&mut self) {
+        if matches!(self.phase, Some(BatchPhase::Outcome { .. })) {
+            self.wave_outcomes.clear();
+        }
+        self.phase = Some(BatchPhase::Running);
+    }
+
+    fn sync_after_removal(&mut self, now: u64) {
+        if self.rows.iter().any(MenuBarTask::has_live) {
+            self.phase = Some(BatchPhase::Running);
+            return;
+        }
+        match self.phase.clone() {
+            Some(BatchPhase::Outcome { .. }) => {}
+            Some(BatchPhase::Running) | Some(BatchPhase::Settling { .. })
+                if !self.wave_outcomes.is_empty() =>
+            {
+                self.phase = Some(BatchPhase::Settling {
+                    deadline: now.saturating_add(SETTLE_DELAY_MS),
                 });
             }
+            _ => self.phase = None,
         }
     }
 
-    fn archive_tasks(&mut self, mut tasks: Vec<MenuBarTask>) {
-        tasks.retain(|task| matches!(task.state, MenuBarTaskState::Settled(_)));
-        self.history.extend(tasks);
-        self.history.sort_by_key(|task| task.order);
-        while self.history.len() > MAX_RETAINED_SETTLED_TASKS {
-            let dropped = self.history.remove(0);
-            if let MenuBarTaskState::Settled(outcome) = dropped.state {
-                self.dropped.record(outcome);
-            }
-        }
-    }
-
-    fn archive_batch(&mut self) {
-        let Some(batch) = self.batch.take() else {
-            return;
-        };
-        self.dropped.add(batch.dropped);
-        self.archive_tasks(batch.tasks);
-    }
-
-    fn archive_settled_from_batch(&mut self) {
-        let Some(batch) = self.batch.take() else {
-            return;
-        };
-        let mut live = Vec::new();
-        let mut settled = Vec::new();
-        for task in batch.tasks {
-            if task.state.is_live() {
-                live.push(task);
-            } else {
-                settled.push(task);
-            }
-        }
-        self.dropped.add(batch.dropped);
-        self.archive_tasks(settled);
-        if !live.is_empty() {
-            self.batch = Some(MenuBarBatch {
-                tasks: live,
-                phase: BatchPhase::Running,
-                dropped: SettledCounts::default(),
-            });
-        }
-    }
-
-    fn history_contains(&self, owner: &str, task_id: &str) -> bool {
-        self.history.iter().any(|task| {
-            task.input.key.owner == owner && task.input.key.task_id == task_id
-        })
-    }
-
-    fn session_counts(&self) -> (usize, usize, usize, usize, usize) {
+    fn counts(&self) -> (usize, usize, usize, usize, usize) {
         let mut running = 0;
-        let mut completed = self.dropped.completed;
+        let mut completed = 0;
         let mut remaining = 0;
-        let mut failed = self.dropped.failed;
-        let mut stopped = self.dropped.stopped;
-        for task in &self.history {
-            match task.state {
-                MenuBarTaskState::Queued => remaining += 1,
-                MenuBarTaskState::Running => running += 1,
-                MenuBarTaskState::Settled(MenuBarTaskOutcome::Success) => completed += 1,
-                MenuBarTaskState::Settled(MenuBarTaskOutcome::Failed) => failed += 1,
-                MenuBarTaskState::Settled(MenuBarTaskOutcome::Stopped) => stopped += 1,
+        let mut failed = 0;
+        let mut stopped = 0;
+        for row in &self.rows {
+            match row.state() {
+                Some(MenuBarTaskState::Queued) => remaining += 1,
+                Some(MenuBarTaskState::Running) => running += 1,
+                Some(MenuBarTaskState::Settled(MenuBarTaskOutcome::Success)) => completed += 1,
+                Some(MenuBarTaskState::Settled(MenuBarTaskOutcome::Failed)) => failed += 1,
+                Some(MenuBarTaskState::Settled(MenuBarTaskOutcome::Stopped)) => stopped += 1,
+                None => {}
             }
-        }
-        if let Some(batch) = self.batch.as_ref() {
-            let (batch_running, batch_completed, batch_remaining, batch_failed, batch_stopped) =
-                batch.counts();
-            running += batch_running;
-            completed += batch_completed;
-            remaining += batch_remaining;
-            failed += batch_failed;
-            stopped += batch_stopped;
         }
         (running, completed, remaining, failed, stopped)
     }
 
     pub fn queue(&mut self, input: MenuBarTaskInput, _now: u64) -> bool {
-        if let Some(batch) = self.batch.as_mut() {
-            if let Some(task) = batch.tasks.iter_mut().find(|task| {
-                task.input.key.owner == input.key.owner
-                    && task.input.key.task_id == input.key.task_id
-            }) {
-                // A late queue notification must never demote a task that has already started.
-                if task.state == MenuBarTaskState::Queued {
-                    task.input = input;
-                }
-                return false;
-            }
-        }
-        if self.history_contains(&input.key.owner, &input.key.task_id) {
+        let tab = MenuBarTabKey::from_input(&input);
+        if !self.accept_revision(&tab, input.revision) {
             return false;
         }
-        if matches!(
-            self.batch.as_ref(),
-            Some(batch) if matches!(&batch.phase, BatchPhase::Outcome { .. })
-        ) {
-            self.archive_batch();
+        let task_id = input.key.task_id.clone();
+        if let Some(index) = self.row_index(&tab) {
+            if self.rows[index]
+                .running
+                .as_ref()
+                .is_some_and(|task| task.input.key.task_id == task_id)
+                || self.rows[index]
+                    .settled
+                    .as_ref()
+                    .is_some_and(|task| task.input.key.task_id == task_id)
+            {
+                // A late queue notification must never demote or resurrect started work.
+                return false;
+            }
+            if let Some(existing) = self.rows[index]
+                .queued
+                .iter_mut()
+                .find(|task| task.key.task_id == task_id)
+            {
+                *existing = input;
+                return false;
+            }
+            if !self.rows[index].has_live() {
+                let order = self.allocate_order();
+                self.rows[index].order = order;
+            }
+            self.rows[index].queued.push_back(input);
+            self.begin_work();
+            return true;
         }
-        let task = self.next_task(input, MenuBarTaskState::Queued, None);
-        self.push_task(task);
+        let order = self.allocate_order();
+        let revision = input.revision;
+        self.rows.push(MenuBarTask {
+            tab,
+            order,
+            revision,
+            queued: VecDeque::from([input]),
+            running: None,
+            settled: None,
+        });
+        self.begin_work();
         true
     }
 
     pub fn start(&mut self, input: MenuBarTaskInput, now: u64) -> bool {
-        if let Some(batch) = self.batch.as_mut() {
-            if let Some(task) = batch.tasks.iter_mut().find(|task| {
-                task.input.key.owner == input.key.owner
-                    && task.input.key.task_id == input.key.task_id
-            }) {
-                if task.state != MenuBarTaskState::Queued
-                    || task.input.key.chat_id != input.key.chat_id
-                {
-                    return false;
-                }
-                task.input = input;
-                task.state = MenuBarTaskState::Running;
-                task.started_at = Some(now);
-                task.duration_ms = None;
-                batch.phase = BatchPhase::Running;
-                return true;
-            }
-        }
-        if self.history_contains(&input.key.owner, &input.key.task_id) {
+        let tab = MenuBarTabKey::from_input(&input);
+        if !self.accept_revision(&tab, input.revision) {
             return false;
         }
-        if matches!(
-            self.batch.as_ref(),
-            Some(batch) if matches!(&batch.phase, BatchPhase::Outcome { .. })
-        ) {
-            self.archive_batch();
+        if let Some(index) = self.row_index(&tab) {
+            if self.rows[index].running.is_some() {
+                return false;
+            }
+            let task_id = input.key.task_id.clone();
+            if let Some(position) = self.rows[index]
+                .queued
+                .iter()
+                .position(|task| task.key.task_id == task_id)
+            {
+                self.rows[index].queued.remove(position);
+            }
+            let order = self.allocate_order();
+            self.rows[index].order = order;
+            self.rows[index].running = Some(MenuBarRunning {
+                input,
+                started_at: now,
+            });
+            self.begin_work();
+            return true;
         }
-        let task = self.next_task(input, MenuBarTaskState::Running, Some(now));
-        self.push_task(task);
+        let order = self.allocate_order();
+        let revision = input.revision;
+        self.rows.push(MenuBarTask {
+            tab,
+            order,
+            revision,
+            queued: VecDeque::new(),
+            running: Some(MenuBarRunning {
+                input,
+                started_at: now,
+            }),
+            settled: None,
+        });
+        self.begin_work();
         true
     }
 
     pub fn unqueue(&mut self, owner: &str, chat_id: &str, task_id: &str, now: u64) -> bool {
-        let Some(batch) = self.batch.as_mut() else {
+        let tab = MenuBarTabKey {
+            owner: owner.to_string(),
+            chat_id: chat_id.to_string(),
+        };
+        let Some(index) = self.row_index(&tab) else {
             return false;
         };
-        let Some(index) = batch.tasks.iter().position(|task| {
-            task.input.key.owner == owner
-                && task.input.key.chat_id == chat_id
-                && task.input.key.task_id == task_id
-                && task.state == MenuBarTaskState::Queued
-        }) else {
+        let Some(position) = self.rows[index]
+            .queued
+            .iter()
+            .position(|task| task.key.task_id == task_id)
+        else {
             return false;
         };
-        batch.tasks.remove(index);
-        let archive = if batch.tasks.is_empty() {
-            true
-        } else {
-            if !batch.has_live() && self.enabled {
-                batch.phase = BatchPhase::Settling {
-                    deadline: now.saturating_add(SETTLE_DELAY_MS),
-                };
-            }
-            false
-        };
-        if archive {
-            self.archive_batch();
+        self.rows[index].queued.remove(position);
+        if self.rows[index].is_empty() {
+            self.rows.remove(index);
         }
+        self.sync_after_removal(now);
         true
     }
 
@@ -620,40 +602,38 @@ impl MenuBarModel {
         duration_ms: Option<u64>,
         now: u64,
     ) -> bool {
-        let enabled = self.enabled;
-        {
-            let Some(batch) = self.batch.as_mut() else {
-                return false;
-            };
-            let Some(index) = batch.tasks.iter().position(|task| {
-                task.input.key.owner == key.owner
-                    && task.input.key.task_id == key.task_id
-                    && task.input.key.chat_id == key.chat_id
-                    && task.input.key.run_id == key.run_id
-                    && task.state == MenuBarTaskState::Running
-            }) else {
-                return false;
-            };
-            let task = &mut batch.tasks[index];
-            task.state = MenuBarTaskState::Settled(outcome);
-            task.duration_ms = Some(duration_ms.unwrap_or_else(|| {
-                task.started_at
-                    .map(|started| now.saturating_sub(started))
-                    .unwrap_or(0)
-            }));
-            if enabled {
-                trim_settled_tasks(batch);
-                if batch.has_live() {
-                    batch.phase = BatchPhase::Running;
-                } else if batch.total() > 0 {
-                    batch.phase = BatchPhase::Settling {
-                        deadline: now.saturating_add(SETTLE_DELAY_MS),
-                    };
-                }
-            }
+        let tab = MenuBarTabKey {
+            owner: key.owner.clone(),
+            chat_id: key.chat_id.clone(),
+        };
+        let Some(index) = self.row_index(&tab) else {
+            return false;
+        };
+        let matches = self.rows[index].running.as_ref().is_some_and(|task| {
+            task.input.key.owner == key.owner
+                && task.input.key.chat_id == key.chat_id
+                && task.input.key.task_id == key.task_id
+                && task.input.key.run_id == key.run_id
+        });
+        if !matches {
+            return false;
         }
-        if !enabled {
-            self.archive_settled_from_batch();
+        let Some(running) = self.rows[index].running.take() else {
+            return false;
+        };
+        let duration_ms = duration_ms.unwrap_or_else(|| now.saturating_sub(running.started_at));
+        self.rows[index].settled = Some(MenuBarSettled {
+            input: running.input,
+            outcome,
+            duration_ms,
+        });
+        self.wave_outcomes.push(outcome);
+        if self.rows.iter().any(MenuBarTask::has_live) {
+            self.phase = Some(BatchPhase::Running);
+        } else {
+            self.phase = Some(BatchPhase::Settling {
+                deadline: now.saturating_add(SETTLE_DELAY_MS),
+            });
         }
         true
     }
@@ -662,29 +642,33 @@ impl MenuBarModel {
         if !self.enabled {
             return;
         }
-        let mut archive = false;
-        if let Some(batch) = self.batch.as_mut() {
-            match batch.phase.clone() {
-                BatchPhase::Running if batch.total() == 0 => archive = true,
-                BatchPhase::Running if !batch.has_live() => {
-                    batch.phase = BatchPhase::Settling {
-                        deadline: now.saturating_add(SETTLE_DELAY_MS),
-                    };
-                }
-                BatchPhase::Running => {}
-                BatchPhase::Settling { deadline } if now >= deadline => {
-                    let (_, completed, _, _, _) = batch.counts();
-                    batch.phase = BatchPhase::Outcome {
-                        deadline: now.saturating_add(OUTCOME_HOLD_MS),
-                        success: completed == batch.total(),
-                    };
-                }
-                BatchPhase::Outcome { deadline, .. } if now >= deadline => archive = true,
-                _ => {}
+        let has_live = self.rows.iter().any(MenuBarTask::has_live);
+        match self.phase.clone() {
+            Some(BatchPhase::Running) if has_live => {}
+            Some(BatchPhase::Running) if !self.wave_outcomes.is_empty() => {
+                self.phase = Some(BatchPhase::Settling {
+                    deadline: now.saturating_add(SETTLE_DELAY_MS),
+                });
             }
-        }
-        if archive {
-            self.archive_batch();
+            Some(BatchPhase::Running) => self.phase = None,
+            Some(BatchPhase::Settling { deadline }) if now >= deadline => {
+                if self.wave_outcomes.is_empty() {
+                    self.phase = None;
+                } else {
+                    self.phase = Some(BatchPhase::Outcome {
+                        deadline: now.saturating_add(OUTCOME_HOLD_MS),
+                        success: self
+                            .wave_outcomes
+                            .iter()
+                            .all(|outcome| *outcome == MenuBarTaskOutcome::Success),
+                    });
+                }
+            }
+            Some(BatchPhase::Outcome { deadline, .. }) if now >= deadline => {
+                self.phase = None;
+                self.wave_outcomes.clear();
+            }
+            _ => {}
         }
     }
 
@@ -692,7 +676,7 @@ impl MenuBarModel {
         if !self.enabled {
             return None;
         }
-        match self.batch.as_ref().map(|batch| &batch.phase)? {
+        match self.phase.as_ref()? {
             BatchPhase::Running => None,
             BatchPhase::Settling { deadline } | BatchPhase::Outcome { deadline, .. } => {
                 Some(*deadline)
@@ -702,32 +686,50 @@ impl MenuBarModel {
 
     pub fn clear(&mut self) {
         self.enabled = false;
-        self.batch = None;
-        self.history.clear();
-        self.dropped = SettledCounts::default();
+        self.rows.clear();
+        self.phase = None;
+        self.wave_outcomes.clear();
+        self.closed_revisions.clear();
+        self.next_order = 0;
+    }
+
+    pub fn remove_chat(
+        &mut self,
+        owner: &str,
+        chat_id: &str,
+        revision: u64,
+        now: u64,
+    ) -> bool {
+        let tab = MenuBarTabKey {
+            owner: owner.to_string(),
+            chat_id: chat_id.to_string(),
+        };
+        let Some(index) = self.row_index(&tab) else {
+            if revision > 0 {
+                self.closed_revisions
+                    .entry(tab)
+                    .and_modify(|closed| *closed = (*closed).max(revision))
+                    .or_insert(revision);
+            }
+            return false;
+        };
+        if revision < self.rows[index].revision {
+            return false;
+        }
+        let applied_revision = self.rows[index].revision.max(revision);
+        self.rows.remove(index);
+        if applied_revision > 0 {
+            self.closed_revisions.insert(tab, applied_revision);
+        }
+        self.sync_after_removal(now);
+        true
     }
 
     pub fn remove_owner(&mut self, owner: &str, now: u64) {
-        let mut archive = false;
-        if let Some(batch) = self.batch.as_mut() {
-            // Queued/running rows cannot survive their owner; settled rows stay in session history.
-            batch
-                .tasks
-                .retain(|task| task.input.key.owner != owner || !task.state.is_live());
-            if batch.tasks.is_empty() {
-                archive = true;
-            } else if !batch.has_live()
-                && !matches!(&batch.phase, BatchPhase::Outcome { .. })
-                && self.enabled
-            {
-                batch.phase = BatchPhase::Settling {
-                    deadline: now.saturating_add(SETTLE_DELAY_MS),
-                };
-            }
-        }
-        if archive {
-            self.archive_batch();
-        }
+        self.rows.retain(|row| row.tab.owner != owner);
+        self.closed_revisions
+            .retain(|tab, _| tab.owner != owner);
+        self.sync_after_removal(now);
     }
 
     pub fn snapshot(&self) -> MenuBarSnapshot {
@@ -745,18 +747,14 @@ impl MenuBarModel {
                 hidden: 0,
             };
         }
-        let (running, completed, remaining, failed, stopped) = self.session_counts();
-        let total = running + completed + remaining + failed + stopped;
-        let phase = self.batch.as_ref().map(|batch| match &batch.phase {
+        let (running, completed, remaining, failed, stopped) = self.counts();
+        let total = self.rows.len();
+        let phase = self.phase.as_ref().map(|phase| match phase {
             BatchPhase::Running | BatchPhase::Settling { .. } => MenuBarPhase::Running,
             BatchPhase::Outcome { success: true, .. } => MenuBarPhase::Success,
             BatchPhase::Outcome { success: false, .. } => MenuBarPhase::Failure,
         });
-        let current: &[MenuBarTask] = match self.batch.as_ref() {
-            Some(batch) => batch.tasks.as_slice(),
-            None => &[],
-        };
-        let tasks = menu_tasks(&self.history, current);
+        let tasks = menu_tasks(&self.rows);
         MenuBarSnapshot {
             enabled: self.enabled,
             total,
@@ -772,62 +770,45 @@ impl MenuBarModel {
     }
 }
 
-fn trim_settled_tasks(batch: &mut MenuBarBatch) {
-    let mut settled = batch
-        .tasks
-        .iter()
-        .filter(|task| matches!(task.state, MenuBarTaskState::Settled(_)))
-        .count();
-    while settled > MAX_RETAINED_SETTLED_TASKS {
-        let Some(index) = batch
-            .tasks
-            .iter()
-            .position(|task| matches!(task.state, MenuBarTaskState::Settled(_)))
-        else {
-            break;
-        };
-        let dropped = batch.tasks.remove(index);
-        batch.record_dropped(&dropped);
-        settled -= 1;
-    }
-}
-
-fn menu_tasks(history: &[MenuBarTask], current: &[MenuBarTask]) -> Vec<MenuBarTaskSnapshot> {
-    let mut all: Vec<&MenuBarTask> = history.iter().chain(current.iter()).collect();
+fn menu_tasks(rows: &[MenuBarTask]) -> Vec<MenuBarTaskSnapshot> {
+    let mut all: Vec<&MenuBarTask> = rows.iter().collect();
     all.sort_by_key(|task| task.order);
     let mut selected: Vec<&MenuBarTask> = all
         .iter()
         .copied()
-        .filter(|task| task.state == MenuBarTaskState::Running)
+        .filter(|task| task.state() == Some(MenuBarTaskState::Running))
         .take(MAX_MENU_TASKS)
         .collect();
     let queued_slots = MAX_MENU_TASKS.saturating_sub(selected.len());
     selected.extend(
         all.iter()
             .copied()
-            .filter(|task| task.state == MenuBarTaskState::Queued)
+            .filter(|task| task.state() == Some(MenuBarTaskState::Queued))
             .take(queued_slots),
     );
     let settled_slots = MAX_MENU_TASKS.saturating_sub(selected.len());
     selected.extend(
         all.iter()
             .copied()
-            .filter(|task| matches!(task.state, MenuBarTaskState::Settled(_)))
+            .filter(|task| matches!(task.state(), Some(MenuBarTaskState::Settled(_))))
             .rev()
             .take(settled_slots),
     );
     selected.sort_by_key(|task| task.order);
     selected
         .into_iter()
-        .map(|task| MenuBarTaskSnapshot {
-            key: task.input.key.clone(),
-            provider: task.input.provider.clone(),
-            summary: task.input.summary.clone(),
-            project_name: task.input.project_name.clone(),
-            root: task.input.root.clone(),
-            title: task.input.title.clone(),
-            state: task.state,
-            duration_ms: task.duration_ms,
+        .filter_map(|task| {
+            let (state, input, duration_ms) = task.display()?;
+            Some(MenuBarTaskSnapshot {
+                key: input.key.clone(),
+                provider: input.provider.clone(),
+                summary: input.summary.clone(),
+                project_name: input.project_name.clone(),
+                root: input.root.clone(),
+                title: input.title.clone(),
+                state,
+                duration_ms,
+            })
         })
         .collect()
 }
@@ -1047,6 +1028,17 @@ pub fn task_finished(
     #[cfg(target_os = "macos")]
     update(app, |model, now| {
         let _ = model.finish(key, outcome, duration_ms, now);
+    });
+}
+
+pub fn task_removed(app: &AppHandle, owner: &str, chat_id: &str, revision: u64) {
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = (app, owner, chat_id, revision);
+    }
+    #[cfg(target_os = "macos")]
+    update(app, |model, now| {
+        let _ = model.remove_chat(owner, chat_id, revision, now);
     });
 }
 
@@ -1872,7 +1864,7 @@ mod macos {
         let keys: Vec<(String, String)> = snapshot
             .tasks
             .iter()
-            .map(|task| (task.key.owner.clone(), task.key.task_id.clone()))
+            .map(|task| (task.key.owner.clone(), task.key.chat_id.clone()))
             .collect();
         let same_rows =
             MENU_KEYS.with(|saved| *saved.borrow() == keys) && MENU_HIDDEN.get() == snapshot.hidden;
@@ -1940,7 +1932,7 @@ mod macos {
         let keys = snapshot
             .tasks
             .iter()
-            .map(|task| (task.key.owner.clone(), task.key.task_id.clone()))
+            .map(|task| (task.key.owner.clone(), task.key.chat_id.clone()))
             .collect();
         MENU_KEYS.with(|slot| *slot.borrow_mut() = keys);
         MENU_HIDDEN.set(snapshot.hidden);
@@ -2122,36 +2114,61 @@ mod macos {
 mod tests {
     use super::*;
 
-    fn display(id: &str, project: &str) -> MenuBarTaskDisplay {
+    fn display(id: &str, project: &str, revision: u64) -> MenuBarTaskDisplay {
         MenuBarTaskDisplay {
             id: id.into(),
             summary: format!("Task {id}\nwith details"),
             project_name: project.into(),
             title: "Review login".into(),
+            revision,
         }
     }
 
-    fn queued(id: &str, owner: &str, project: &str) -> MenuBarTaskInput {
+    fn queued_task(
+        owner: &str,
+        chat: &str,
+        task: &str,
+        project: &str,
+        revision: u64,
+    ) -> MenuBarTaskInput {
         MenuBarTaskInput::from_queued(
             owner,
-            id,
+            chat,
             &format!("/work/{project}"),
             "codex",
-            &display(id, project),
+            &display(task, project, revision),
         )
         .expect("valid queued task")
     }
 
-    fn running(id: &str, owner: &str, project: &str) -> MenuBarTaskInput {
-        MenuBarTaskInput::from_request(
+    fn running_task(
+        owner: &str,
+        chat: &str,
+        task: &str,
+        run: &str,
+        project: &str,
+        revision: u64,
+    ) -> MenuBarTaskInput {
+        let mut input = MenuBarTaskInput::from_request(
             owner,
-            id,
-            &format!("run-{id}"),
+            chat,
+            run,
             &format!("/work/{project}"),
             "codex",
             Some("Review login"),
-            Some(&display(id, project)),
-        )
+            Some(&display(task, project, revision)),
+        );
+        input.key.task_id = task.into();
+        input.key.run_id = run.into();
+        input
+    }
+
+    fn queued(id: &str, owner: &str, project: &str) -> MenuBarTaskInput {
+        queued_task(owner, id, id, project, 0)
+    }
+
+    fn running(id: &str, owner: &str, project: &str) -> MenuBarTaskInput {
+        running_task(owner, id, id, &format!("run-{id}"), project, 0)
     }
 
     fn key(id: &str, owner: &str) -> MenuBarTaskKey {
@@ -2160,6 +2177,15 @@ mod tests {
             chat_id: id.into(),
             task_id: id.into(),
             run_id: format!("run-{id}"),
+        }
+    }
+
+    fn task_key(owner: &str, chat: &str, task: &str, run: &str) -> MenuBarTaskKey {
+        MenuBarTaskKey {
+            owner: owner.into(),
+            chat_id: chat.into(),
+            task_id: task.into(),
+            run_id: run.into(),
         }
     }
 
@@ -2200,10 +2226,7 @@ mod tests {
         let snap = model.snapshot();
         assert_eq!(snap.phase, None);
         assert_eq!(snap.visual_state(), MenuBarVisualState::Idle);
-        assert_eq!(
-            (snap.total, snap.completed, snap.tasks.len()),
-            (1, 1, 1)
-        );
+        assert_eq!((snap.total, snap.completed, snap.tasks.len()), (1, 1, 1));
         assert_eq!(
             snap.tasks[0].state,
             MenuBarTaskState::Settled(MenuBarTaskOutcome::Success)
@@ -2211,6 +2234,70 @@ mod tests {
         assert_eq!(snap.tasks[0].key.owner, "main");
         assert_eq!(snap.tasks[0].key.chat_id, "a");
         assert_eq!(snap.tasks[0].duration_ms, Some(65_000));
+    }
+
+    #[test]
+    fn one_chat_tab_updates_one_row_across_queue_and_completed_turns() {
+        let mut model = MenuBarModel::default();
+        model.set_enabled(true, 0);
+        assert!(model.queue(queued_task("main", "chat", "q1", "ds-web", 1), 0));
+        assert!(model.queue(queued_task("main", "chat", "q2", "ds-web", 2), 1));
+        let snap = model.snapshot();
+        assert_eq!((snap.remaining, snap.total, snap.tasks.len()), (1, 1, 1));
+        assert_eq!(snap.tasks[0].key.task_id, "q1");
+
+        assert!(model.start(
+            running_task("main", "chat", "q1", "run-1", "ds-web", 3),
+            2
+        ));
+        let snap = model.snapshot();
+        assert_eq!(
+            (snap.running, snap.remaining, snap.total, snap.tasks.len()),
+            (1, 0, 1, 1)
+        );
+        assert_eq!(snap.tasks[0].key.task_id, "q1");
+
+        assert!(model.finish(
+            &task_key("main", "chat", "q1", "run-1"),
+            MenuBarTaskOutcome::Success,
+            Some(1_000),
+            1_002
+        ));
+        let snap = model.snapshot();
+        assert_eq!(
+            (snap.running, snap.completed, snap.remaining, snap.total, snap.tasks.len()),
+            (0, 0, 1, 1, 1)
+        );
+        assert_eq!(snap.tasks[0].key.task_id, "q2");
+        assert_eq!(snap.tasks[0].state, MenuBarTaskState::Queued);
+
+        assert!(model.start(
+            running_task("main", "chat", "q2", "run-2", "ds-web", 4),
+            1_003
+        ));
+        assert!(model.finish(
+            &task_key("main", "chat", "q2", "run-2"),
+            MenuBarTaskOutcome::Failed,
+            Some(2_000),
+            3_003
+        ));
+        model.advance(3_003 + SETTLE_DELAY_MS);
+        let snap = model.snapshot();
+        assert_eq!(snap.phase, Some(MenuBarPhase::Failure));
+        assert_eq!(
+            (snap.failed, snap.completed, snap.total, snap.tasks.len()),
+            (1, 0, 1, 1)
+        );
+        assert_eq!(snap.tasks[0].key.task_id, "q2");
+        assert_eq!(snap.tasks[0].duration_ms, Some(2_000));
+        model.advance(3_003 + SETTLE_DELAY_MS + OUTCOME_HOLD_MS);
+        let snap = model.snapshot();
+        assert_eq!(snap.phase, None);
+        assert_eq!(snap.tasks.len(), 1);
+        assert_eq!(
+            snap.tasks[0].state,
+            MenuBarTaskState::Settled(MenuBarTaskOutcome::Failed)
+        );
     }
 
     #[test]
@@ -2272,7 +2359,7 @@ mod tests {
         assert_eq!(model.snapshot().phase, Some(MenuBarPhase::Running));
 
         assert!(model.unqueue("second", "b", "b", 10_100));
-        assert_eq!(model.snapshot().phase, Some(MenuBarPhase::Running));
+        assert_eq!(model.snapshot().total, 1);
         model.advance(10_100 + SETTLE_DELAY_MS);
         assert_eq!(model.snapshot().phase, Some(MenuBarPhase::Failure));
     }
@@ -2288,6 +2375,37 @@ mod tests {
         let snap = model.snapshot();
         assert_eq!(snap.tasks[0].state, MenuBarTaskState::Running);
         assert_eq!((snap.running, snap.remaining, snap.total), (1, 0, 1));
+    }
+
+    #[test]
+    fn unqueue_removes_only_one_pending_item_and_keeps_the_row_alive() {
+        let mut model = MenuBarModel::default();
+        model.set_enabled(true, 0);
+        model.queue(queued_task("main", "chat", "q1", "ds-web", 1), 0);
+        model.queue(queued_task("main", "chat", "q2", "ds-web", 2), 1);
+        model.queue(queued_task("main", "chat", "q3", "ds-web", 3), 2);
+        model.start(
+            running_task("main", "chat", "q1", "run-1", "ds-web", 4),
+            3,
+        );
+        assert!(model.unqueue("main", "chat", "q2", 4));
+        let snap = model.snapshot();
+        assert_eq!(
+            (snap.running, snap.remaining, snap.total, snap.tasks.len()),
+            (1, 0, 1, 1)
+        );
+        assert_eq!(snap.tasks[0].key.task_id, "q1");
+
+        model.finish(
+            &task_key("main", "chat", "q1", "run-1"),
+            MenuBarTaskOutcome::Success,
+            Some(10),
+            14,
+        );
+        let snap = model.snapshot();
+        assert_eq!(snap.tasks[0].key.task_id, "q3");
+        assert_eq!(snap.tasks[0].state, MenuBarTaskState::Queued);
+        assert_eq!((snap.total, snap.tasks.len()), (1, 1));
     }
 
     #[test]
@@ -2355,7 +2473,7 @@ mod tests {
     }
 
     #[test]
-    fn hidden_mode_keeps_live_work_and_preserves_completed_history() {
+    fn hidden_mode_keeps_live_work_and_preserves_rows() {
         let mut model = MenuBarModel::default();
         model.set_enabled(true, 0);
         model.queue(queued("q", "main", "ds-web"), 0);
@@ -2380,7 +2498,7 @@ mod tests {
     }
 
     #[test]
-    fn menu_keeps_live_rows_and_caps_settled_history() {
+    fn menu_keeps_live_rows_and_caps_settled_rows_by_chat() {
         let mut model = MenuBarModel::default();
         model.set_enabled(true, 0);
         model.queue(queued("old", "main", "ds-web"), 0);
@@ -2419,29 +2537,86 @@ mod tests {
     }
 
     #[test]
-    fn owner_removal_drops_queued_work_but_keeps_settled_history() {
+    fn remove_chat_drops_live_and_settled_rows_without_touching_other_tabs() {
         let mut model = MenuBarModel::default();
         model.set_enabled(true, 0);
-        model.queue(queued("q", "closed", "ds-web"), 0);
-        model.start(running("a", "closed", "tide"), 1);
-        model.finish(&key("a", "closed"), MenuBarTaskOutcome::Stopped, None, 10);
-        assert_eq!(model.snapshot().total, 2);
-        model.remove_owner("closed", 11);
-        let snap = model.snapshot();
-        assert_eq!(
-            (snap.remaining, snap.stopped, snap.total),
-            (0, 1, 1)
+        model.start(
+            running_task("main", "done", "t1", "run-done", "ds-web", 1),
+            0,
         );
-        assert_eq!(snap.tasks[0].key.task_id, "a");
-        model.advance(11 + SETTLE_DELAY_MS);
-        assert_eq!(model.snapshot().phase, Some(MenuBarPhase::Failure));
-        model.advance(11 + SETTLE_DELAY_MS + OUTCOME_HOLD_MS);
-        assert_eq!(model.snapshot().phase, None);
-        assert_eq!(model.snapshot().tasks[0].key.task_id, "a");
+        model.finish(
+            &task_key("main", "done", "t1", "run-done"),
+            MenuBarTaskOutcome::Success,
+            Some(10),
+            10,
+        );
+        model.start(
+            running_task("main", "live", "t2", "run-live", "ds-web", 2),
+            11,
+        );
+        model.queue(queued_task("main", "queued", "t3", "ds-web", 3), 12);
+
+        assert!(model.remove_chat("main", "done", 1, 20));
+        let snap = model.snapshot();
+        assert_eq!((snap.total, snap.tasks.len()), (2, 2));
+        assert!(snap.tasks.iter().all(|task| task.key.chat_id != "done"));
+
+        assert!(!model.remove_chat("main", "live", 1, 21));
+        let snap = model.snapshot();
+        assert!(snap.tasks.iter().any(|task| task.key.chat_id == "live"));
+        assert!(model.remove_chat("main", "live", 2, 22));
+        assert!(!model.finish(
+            &task_key("main", "live", "t2", "run-live"),
+            MenuBarTaskOutcome::Stopped,
+            None,
+            23
+        ));
+        let snap = model.snapshot();
+        assert_eq!((snap.total, snap.remaining), (1, 1));
+        assert_eq!(snap.tasks[0].key.chat_id, "queued");
     }
 
     #[test]
-    fn settled_history_accumulates_across_waves_until_cleared() {
+    fn closed_revision_rejects_delayed_queue_or_start_until_new_tab_work() {
+        let mut model = MenuBarModel::default();
+        model.set_enabled(true, 0);
+        model.queue(queued_task("main", "chat", "q1", "ds-web", 1), 0);
+        model.start(
+            running_task("main", "chat", "q1", "run-1", "ds-web", 2),
+            1,
+        );
+        assert!(model.remove_chat("main", "chat", 3, 2));
+        assert!(!model.queue(queued_task("main", "chat", "q2", "ds-web", 2), 3));
+        assert!(!model.start(
+            running_task("main", "chat", "q2", "run-2", "ds-web", 3),
+            4
+        ));
+        assert_eq!(model.snapshot().total, 0);
+
+        assert!(model.queue(queued_task("main", "chat", "q3", "ds-web", 4), 5));
+        let snap = model.snapshot();
+        assert_eq!((snap.remaining, snap.total, snap.tasks.len()), (1, 1, 1));
+        assert_eq!(snap.tasks[0].key.task_id, "q3");
+    }
+
+    #[test]
+    fn owner_removal_drops_live_and_settled_rows() {
+        let mut model = MenuBarModel::default();
+        model.set_enabled(true, 0);
+        model.start(running("a", "closed", "tide"), 1);
+        model.finish(&key("a", "closed"), MenuBarTaskOutcome::Stopped, None, 10);
+        model.queue(queued("q", "closed", "ds-web"), 11);
+        model.start(running("other", "open", "ds-web"), 12);
+        assert_eq!(model.snapshot().total, 3);
+        model.remove_owner("closed", 20);
+        let snap = model.snapshot();
+        assert_eq!((snap.total, snap.tasks.len()), (1, 1));
+        assert_eq!(snap.tasks[0].key.owner, "open");
+        assert_eq!(snap.tasks[0].state, MenuBarTaskState::Running);
+    }
+
+    #[test]
+    fn completed_rows_remain_until_cleared() {
         let mut model = MenuBarModel::default();
         model.set_enabled(true, 0);
         model.start(running("a", "main", "ds-web"), 0);
@@ -2505,11 +2680,13 @@ mod tests {
                 summary: format!("first\nline{}", "x".repeat(200)),
                 project_name: "ds-web".into(),
                 title: "Review".into(),
+                revision: 9,
             }),
         );
         assert!(!input.summary.contains('\n'));
         assert_eq!(input.summary.chars().count(), MAX_SUMMARY_CHARS);
         assert_eq!(input.project_name, "ds-web");
         assert_eq!(input.key.task_id, "task-c");
+        assert_eq!(input.revision, 9);
     }
 }

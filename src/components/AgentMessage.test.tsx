@@ -138,7 +138,7 @@ it('preserves the live status when streaming updates or inserts content blocks',
   ] }
   rerender(view(streamed, true))
   expect(screen.getByRole('status')).toBe(status)
-  rerender(view({ ...streamed, completion: 'completed' }, false))
+  rerender(view({ ...streamed, completion: 'completed', completedAt: 1 }, false))
   expect(screen.queryByRole('status')).toBeNull()
 })
 

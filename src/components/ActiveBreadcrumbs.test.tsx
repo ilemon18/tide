@@ -61,10 +61,17 @@ vi.mock('../i18n', () => {
     'titlebar.hiddenSymbols': 'Hidden enclosing symbols: {path}',
   }
   return {
+    DEFAULT_LOCALE: 'en',
+    DEFAULT_GIT_LOCALE: 'en',
+    applyLocale: vi.fn(),
+    applyGitLocale: vi.fn(),
+    isLocale: (value: unknown) => value === 'en',
+    isGitLocale: (value: unknown) => value === 'en',
     useT: () => (key: string, params: Record<string, string | number> = {}) =>
       (messages[key] ?? key).replace(/\{(\w+)\}/g, (_match: string, name: string) => String(params[name] ?? '')),
   }
 })
+vi.mock('../lib/actions', () => ({ revealInExplorer: vi.fn() }))
 vi.mock('./BreadcrumbMenu', () => ({
   BreadcrumbMenu: ({ rel }: { rel: string }) => <div data-testid={`breadcrumb-menu-${rel}`} />,
 }))

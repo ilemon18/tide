@@ -7,6 +7,15 @@ export type { AgentMenuBarTaskDisplay } from './ipc'
 export const AGENT_MENU_BAR_SUMMARY_MAX = 120
 export const AGENT_MENU_BAR_PROJECT_MAX = 160
 
+let lastRevision = 0
+
+/** Window-local ordering token: delayed queue/start IPC must not recreate a closed tab row. */
+export function nextAgentMenuBarRevision(): number {
+  const now = Date.now() * 1000
+  lastRevision = Math.max(lastRevision + 1, now)
+  return lastRevision
+}
+
 function cleanSummary(value: string, max: number): string {
   const text = value.replace(/\s+/g, ' ').trim()
   if (!text) return ''
@@ -32,6 +41,7 @@ export function agentMenuBarTaskDisplay(
   draft: Pick<AgentDraft, 'text' | 'attachments'>,
   fallbackSummary: string,
   projectName: string,
+  revision: number,
 ): AgentMenuBarTaskDisplay {
   const project = cleanSummary(projectName, AGENT_MENU_BAR_PROJECT_MAX) || '·'
   const summary = agentMenuBarSummary(draft, fallbackSummary)
@@ -40,5 +50,6 @@ export function agentMenuBarTaskDisplay(
     summary,
     projectName: project,
     title: cleanSummary(fallbackSummary, AGENT_MENU_BAR_SUMMARY_MAX) || summary,
+    revision,
   }
 }

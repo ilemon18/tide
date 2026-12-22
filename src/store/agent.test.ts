@@ -1,7 +1,7 @@
 import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest'
 import { api, type AgentContextAttachment, type AgentPlanAction, type AgentPermissionMode, type AgentProviderInfo } from '../lib/ipc'
 vi.mock('../lib/ipc', () => ({ api: { gitTurnDiff: vi.fn(), agentChatOpen: vi.fn(), agentChatApply: vi.fn(), agentSend: vi.fn(),
-  agentChatPage: vi.fn(), agentChatList: vi.fn(), agentChatDelete: vi.fn(), agentChatDeleteAll: vi.fn(), agentChatUpdateMeta: vi.fn(), agentChatClone: vi.fn(), agentChatReset: vi.fn(), agentMenuBarQueue: vi.fn().mockResolvedValue(undefined), agentMenuBarUnqueue: vi.fn().mockResolvedValue(undefined), agentCancel: vi.fn(), agentPermissionRespond: vi.fn(), agentModels: vi.fn(), agentProviders: vi.fn() }, errorCode: (error: unknown) => (error as { code?: string } | null)?.code ?? null, errorText: (error: unknown) => {
+  agentChatPage: vi.fn(), agentChatList: vi.fn(), agentChatDelete: vi.fn(), agentChatDeleteAll: vi.fn(), agentChatUpdateMeta: vi.fn(), agentChatClone: vi.fn(), agentChatReset: vi.fn(), agentMenuBarQueue: vi.fn().mockResolvedValue(undefined), agentMenuBarUnqueue: vi.fn().mockResolvedValue(undefined), agentMenuBarRemove: vi.fn().mockResolvedValue(undefined), agentCancel: vi.fn(), agentPermissionRespond: vi.fn(), agentModels: vi.fn(), agentProviders: vi.fn() }, errorCode: (error: unknown) => (error as { code?: string } | null)?.code ?? null, errorText: (error: unknown) => {
     // Mirrors the real `errorText`: a coded error carries its text in `params.message`, and the
     // overflow detection reads exactly that text.
     if (error instanceof Error) return error.message
@@ -57,6 +57,7 @@ const pastedAttachment = (id = 'paste-1', text = 'one\ntwo'): AgentContextAttach
 describe('context attachment flow', () => {
   it('passes bounded visible context and the full project name to the native menu-bar task', async () => {
     workspace.roots = [{ id: '/tmp/project', name: 'ds-web', lifetime: 1 }]
+    contextTabs.tabs = [{ id: 'chat:chat-test', kind: 'chat', root: '/tmp/project' }]
     useAgent.setState({ chatDrafts: { 'chat-test': { text: '  Review   auth flow\nkeep the rest private', mentions: [] } } })
     await useAgent.getState().sendMessage('chat-test', useAgent.getState().chatDrafts['chat-test'])
     expect(api.agentSend).toHaveBeenLastCalledWith(expect.objectContaining({
@@ -65,12 +66,34 @@ describe('context attachment flow', () => {
         summary: 'Review auth flow',
         projectName: 'ds-web',
         title: 'test',
+        revision: expect.any(Number),
       }),
     }))
   })
 
+  it('does not register a menu-bar task after the chat tab is already closed', async () => {
+    workspace.roots = [{ id: '/tmp/project', name: 'ds-web', lifetime: 1 }]
+    contextTabs.tabs = []
+    await useAgent.getState().sendMessage('chat-test', { text: 'Background run', mentions: [] })
+    expect(api.agentMenuBarQueue).not.toHaveBeenCalled()
+    expect(api.agentSend).toHaveBeenLastCalledWith(expect.objectContaining({ menuBarTask: null }))
+  })
+
+  it('does not register queued follow-ups after the chat tab is closed', async () => {
+    workspace.roots = [{ id: '/tmp/project', name: 'ds-web', lifetime: 1 }]
+    contextTabs.tabs = []
+    useAgent.setState({
+      chats: { 'chat-test': { ...chat(), status: 'running', activeRunId: 'run-current', eventSequence: 0 } },
+      running: { 'chat-test': 1 },
+    })
+    await useAgent.getState().sendMessage('chat-test', { text: 'Closed-tab follow-up', mentions: [] })
+    expect(useAgent.getState().queues['chat-test']).toHaveLength(1)
+    expect(api.agentMenuBarQueue).not.toHaveBeenCalled()
+  })
+
   it('registers queued messages with a stable menu-bar id and reuses it when the queue drains', async () => {
     workspace.roots = [{ id: '/tmp/project', name: 'ds-web', lifetime: 1 }]
+    contextTabs.tabs = [{ id: 'chat:chat-test', kind: 'chat', root: '/tmp/project' }]
     useAgent.setState({
       chats: { 'chat-test': { ...chat(), status: 'running', activeRunId: 'run-current', eventSequence: 0 } },
       running: { 'chat-test': 1 },
@@ -81,7 +104,7 @@ describe('context attachment flow', () => {
       chatId: 'chat-test',
       root: '/tmp/project',
       provider: 'codex',
-      menuBarTask: { id: queued.id, summary: 'Queued follow-up', projectName: 'ds-web', title: 'test' },
+      menuBarTask: { id: queued.id, summary: 'Queued follow-up', projectName: 'ds-web', title: 'test', revision: expect.any(Number) },
     })
     useAgent.getState().applyEvent({
       chatId: 'chat-test', runId: 'run-current', sequence: 1,
@@ -104,6 +127,7 @@ describe('context attachment flow', () => {
     expect(api.agentMenuBarUnqueue).toHaveBeenCalledWith('chat-test', second.id)
     useAgent.getState().forgetChat('chat-test')
     expect(api.agentMenuBarUnqueue).toHaveBeenCalledWith('chat-test', last.id)
+    expect(api.agentMenuBarRemove).toHaveBeenCalledWith('chat-test', expect.any(Number))
   })
 
   it('keeps queued session controls out of the menu bar and can return /new to the composer', () => {
@@ -348,6 +372,7 @@ beforeEach(() => {
   vi.mocked(api.agentSend).mockResolvedValue(undefined)
   vi.mocked(api.agentMenuBarQueue).mockResolvedValue(undefined)
   vi.mocked(api.agentMenuBarUnqueue).mockResolvedValue(undefined)
+  vi.mocked(api.agentMenuBarRemove).mockResolvedValue(undefined)
   vi.mocked(api.agentCancel).mockResolvedValue(undefined)
 })
 
@@ -1470,6 +1495,7 @@ describe('chat protocol state', () => {
     expect(api.agentSend).toHaveBeenCalledTimes(2)
   })
   it('queues /new behind a running turn and drains it before the following prompt', async () => {
+    contextTabs.tabs = [{ id: 'chat:chat-test', kind: 'chat', root: '/tmp/project' }]
     const current = useAgent.getState().chats['chat-test']
     const running = { ...current, status: 'running' as const, activeRunId: 'run-1', eventSequence: 1,
       messages: [{ id: 'old', role: 'assistant' as const, at: 1, items: [{ id: 'text', type: 'text' as const, text: 'still working' }] }] }

@@ -50,7 +50,7 @@ import { normalizeAgentUsage, replaceTurnUsage } from '../lib/agentUsage'
 import { agentBridge } from '../lib/agentBridge'
 import { buildReplyCarryContext, clipReplyText } from '../lib/agentReplyContext'
 import { basename } from '../lib/paths'
-import { agentMenuBarTaskDisplay } from '../lib/agentMenuBar'
+import { agentMenuBarTaskDisplay, nextAgentMenuBarRevision } from '../lib/agentMenuBar'
 
 /**
  * One chat tab = one local CLI conversation.
@@ -239,8 +239,19 @@ function turnTitleFor(chat: AgentChat, draft: AgentDraft): string {
     (draft.skills?.[0]?.name ?? '')
 }
 
+function isMenuBarTabOpen(chatId: string): boolean {
+  return useTabs.getState().tabs.some((tab) => tab.id === chatTabId(chatId))
+}
+
 function queueMenuBarTask(chat: AgentChat, taskId: string, draft: AgentDraft, title: string) {
-  const menuBarTask = agentMenuBarTaskDisplay(taskId, draft, title, menuBarProjectName(chat.root))
+  if (!isMenuBarTabOpen(chat.id)) return
+  const menuBarTask = agentMenuBarTaskDisplay(
+    taskId,
+    draft,
+    title,
+    menuBarProjectName(chat.root),
+    nextAgentMenuBarRevision(),
+  )
   void api.agentMenuBarQueue({
     chatId: chat.id,
     root: chat.root,
@@ -1027,12 +1038,15 @@ export const useAgent = create<AgentStore>((set, get) => {
     })
     const title = turnTitleFor(chat, draft)
     const projectName = menuBarProjectName(chat.root)
-    const menuBarTask = agentMenuBarTaskDisplay(
-      taskId,
-      { text: draft.text, attachments: draft.attachments },
-      title,
-      projectName,
-    )
+    const menuBarTask = isMenuBarTabOpen(chatId)
+      ? agentMenuBarTaskDisplay(
+          taskId,
+          { text: draft.text, attachments: draft.attachments },
+          title,
+          projectName,
+          nextAgentMenuBarRevision(),
+        )
+      : null
     set({
       chats: {
         ...get().chats,
@@ -2537,6 +2551,7 @@ export const useAgent = create<AgentStore>((set, get) => {
       const interjecting = { ...get().interjecting }
       delete interjecting[id]
       unqueueMenuBarTasks(id, queuedMenuBarIds)
+      void api.agentMenuBarRemove(id, nextAgentMenuBarRevision()).catch(() => {})
       const timer = timers.get(id)
       if (timer) clearTimeout(timer)
       timers.delete(id)

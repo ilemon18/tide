@@ -90,6 +90,11 @@ function setDoc(input: HTMLElement, value: string, caret = value.length) {
   })
 }
 
+function query(input: HTMLElement, value: string) {
+  setDoc(input, value + 'x', value.length)
+  setDoc(input, value, value.length)
+}
+
 it('sends Enter and modifier Enter, keeps Shift+Enter, and ignores repeated Enter', () => {
   const { input, onSend } = composer()
   fireEvent.keyDown(input, { key: 'Enter' })

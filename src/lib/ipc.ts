@@ -677,6 +677,8 @@ export type AgentMenuBarTaskDisplay = {
   summary: string
   projectName: string
   title: string
+  /** Monotonic window-local revision; a later tab close rejects older queued/started IPC. */
+  revision: number
 }
 
 export type AgentMenuBarQueuedTaskRequest = {
@@ -1140,6 +1142,8 @@ export const api = {
     invoke<void>('agent_menu_bar_queue', { request }),
   agentMenuBarUnqueue: (chatId: string, taskId: string) =>
     invoke<void>('agent_menu_bar_unqueue', { chatId, taskId }),
+  agentMenuBarRemove: (chatId: string, revision: number) =>
+    invoke<void>('agent_menu_bar_remove', { chatId, revision }),
   agentCancel: (chatId: string) => invoke<void>('agent_cancel', { chatId }),
   /** Open (or navigate) the agent's browser window so the user can sign in */
   browserOpen: (url: string) => invoke<void>('browser_open', { url }),

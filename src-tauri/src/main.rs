@@ -631,6 +631,7 @@ fn main() {
             commands::agent::agent_send,
             commands::agent::agent_menu_bar_queue,
             commands::agent::agent_menu_bar_unqueue,
+            commands::agent::agent_menu_bar_remove,
             commands::agent::agent_cancel,
             commands::agent::agent_permission_respond,
             commands::agent::agent_chat_open,

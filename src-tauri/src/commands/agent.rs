@@ -379,16 +379,18 @@ pub fn agent_send(
     }
     let (tx, rx) = sync_channel::<AgentEvent>(256);
     let cancelled = Arc::new(AtomicBool::new(false));
-    let menu_bar_task = MenuBarTaskInput::from_request(
-        window.label(),
-        &request.chat_id,
-        &request.run_id,
-        &request.root,
-        &request.provider,
-        request.menu_bar_task.as_ref().map(|display| display.title.as_str()),
-        request.menu_bar_task.as_ref(),
-    );
-    let menu_bar_key = menu_bar_task.key.clone();
+    let menu_bar_task = request.menu_bar_task.as_ref().map(|display| {
+        MenuBarTaskInput::from_request(
+            window.label(),
+            &request.chat_id,
+            &request.run_id,
+            &request.root,
+            &request.provider,
+            Some(display.title.as_str()),
+            Some(display),
+        )
+    });
+    let menu_bar_key = menu_bar_task.as_ref().map(|task| task.key.clone());
     turns.insert(
         request.chat_id.clone(),
         Arc::new(AgentTurn {
@@ -396,13 +398,15 @@ pub fn agent_send(
             run_id: request.run_id.clone(),
             pid,
             cancelled: cancelled.clone(),
-            menu_bar_task: Some(menu_bar_key),
+            menu_bar_task: menu_bar_key,
             transport: transport.clone(),
             events: tx.clone(),
         }),
     );
     drop(turns);
-    crate::menu_bar::task_started(&app, menu_bar_task);
+    if let Some(task) = menu_bar_task {
+        crate::menu_bar::task_started(&app, task);
+    }
 
     let chat_id = request.chat_id.clone();
     let provider_id = request.provider.clone();
@@ -696,6 +700,19 @@ pub fn agent_menu_bar_unqueue(
         return Err(AppError::c("agent.invalidId"));
     }
     crate::menu_bar::task_unqueued(window.app_handle(), window.label(), &chat_id, &task_id);
+    Ok(())
+}
+
+#[tauri::command]
+pub fn agent_menu_bar_remove(
+    window: tauri::Window,
+    chat_id: String,
+    revision: u64,
+) -> AppResult<()> {
+    if !store::valid_id(&chat_id) {
+        return Err(AppError::c("agent.invalidId"));
+    }
+    crate::menu_bar::task_removed(window.app_handle(), window.label(), &chat_id, revision);
     Ok(())
 }
 
