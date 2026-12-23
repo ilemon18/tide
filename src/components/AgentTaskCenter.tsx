@@ -9,6 +9,8 @@ import { useSettings } from '../store/settings'
 import { useTabs } from '../store/tabs'
 import { useUi } from '../store/ui'
 import { useWorkspace } from '../store/workspace'
+import { stopVerification, useVerification } from '../store/agentVerification'
+import { verificationLabels, verificationStatus } from '../lib/agentVerification'
 import { AgentProviderIcon } from './AgentProviderIcon'
 import { Button } from './Button'
 import { DialogBody, DialogFooter, DialogHeader } from './DialogParts'
@@ -28,7 +30,7 @@ async function openChat(task: OpenTask) {
   }
   if (ui.historyOpen && useWorkspace.getState().activeRootId !== root) ui.closeHistory()
   const restored = task.stage === 'review' ? await state.resumeChat(id, root, task.messageId, 'review')
-    : await state.resumeChat(id, root, task.messageId)
+    : await state.resumeChat(id, root, task.stage === 'completed' ? task.changeMessageId ?? task.messageId : task.messageId)
   if (!restored) ui.toast(t('agent.missingChat'), 'error')
 }
 
@@ -60,6 +62,7 @@ function watchAlerts(select: ReturnType<typeof createTaskSelector>, close: () =>
 function TaskList({ tasks, onOpen }: { tasks: OpenTask[]; onOpen: (task: OpenTask) => void }) {
   const translate = useT()
   const roots = useWorkspace(s => s.roots)
+  const batches = useVerification(s => s.batches)
   const busy = useAgent(s => !!(s.resumingChatId || s.forkingChatId))
   const [now, setNow] = useState(Date.now)
   const live = tasks.some(task => task.startedAt != null)
@@ -83,6 +86,9 @@ function TaskList({ tasks, onOpen }: { tasks: OpenTask[]; onOpen: (task: OpenTas
   if (!tasks.length) return <p className="py-6 text-center text-sm text-muted">{translate('agent.tasks.empty')}</p>
   return tasks.map(task => {
     const stage = taskStages[task.stage]
+    const batch = batches[task.id]
+    const verification = task.changeMessageId && batch?.root === task.root && batch.messageId === task.changeMessageId
+      ? verificationStatus(batch) : undefined
     const title = task.title || translate('agent.newChat')
     const seconds = task.startedAt != null ? elapsedSeconds(task.startedAt, now)
       : task.durationMs != null ? task.durationMs / 1000 : null
@@ -93,6 +99,7 @@ function TaskList({ tasks, onOpen }: { tasks: OpenTask[]; onOpen: (task: OpenTas
       task.truncated ? translate('agent.changes.truncated', { count: task.files })
         : task.files > 0 && translate('agent.tasks.files', { count: task.files }),
       task.remaining > 0 && translate('agent.tasks.remaining', { count: task.remaining }),
+      task.changeMessageId && !task.remaining && !task.truncated && translate('agent.review.reviewed'),
       task.queued > 0 && translate('agent.queue.badge') + ' ' + task.queued,
     ].filter(Boolean).join(' · ')
     return (
@@ -103,7 +110,13 @@ function TaskList({ tasks, onOpen }: { tasks: OpenTask[]; onOpen: (task: OpenTas
           <span className="block truncate text-sm font-medium text-fg" title={title}>{title}</span>
           <span className="mt-0.5 block truncate text-xs tabular-nums text-muted" title={details}>{details}</span>
         </span>
-        <span className={'shrink-0 text-xs ' + stage.color}>{translate(stage.label)}</span>
+        <span className="flex shrink-0 flex-col items-end gap-0.5 text-xs">
+          <span className={stage.color}>{translate(stage.label)}</span>
+          {task.changeMessageId && <span className={verification === 'failed' ? 'text-danger'
+            : verification === 'passed' ? 'text-success' : verification === 'stale' ? 'text-warning' : 'text-muted'}>
+            {translate(verification ? verificationLabels[verification] : 'agent.verify.unchecked')}
+          </span>}
+        </span>
       </button>
     )
   })
@@ -119,6 +132,8 @@ function AgentTaskCenter() {
     tabs.map(tab => ({ id: tab.id.slice(5), root: tab.root })),
   ), [tabs])
   const tasks = useAgent(select)
+  const checking = useVerification(s => Object.values(s.batches).find(batch => verificationStatus(batch) === 'running'))
+  const currentCheck = checking?.items.find(item => item.status === 'running' || item.status === 'queued')
   useEffect(() => {
     if (alerts) return watchAlerts(select, () => setOpen(false))
   }, [alerts, select])
@@ -129,8 +144,10 @@ function AgentTaskCenter() {
     return count ? [translate(taskStages[stage].label) + ' ' + count] : []
   })
   const title = translate('agent.tasks.center')
+  if (checking) counts.push(translate('agent.verify.running'))
   const label = [title, ...counts].join(' · ')
-  const active = sorted.filter(task => task.queued || ['waiting', 'failed', 'review', 'running'].includes(task.stage))
+  const active = sorted.filter(task => task.queued || task.id === checking?.chatId ||
+    ['waiting', 'failed', 'review', 'running'].includes(task.stage))
   const first = active[0]?.stage
   return (
     <>
@@ -145,6 +162,14 @@ function AgentTaskCenter() {
         <ModalOverlay label={title} onClose={() => setOpen(false)} dismissOnBackdrop size="form">
           <DialogHeader title={title} onClose={() => setOpen(false)} closeLabel={translate('common.close')} />
           <DialogBody>
+            {checking && currentCheck && (
+              <div className="mb-1 flex items-center gap-2 border-b border-line-soft px-2 pb-2 text-xs">
+                <span className="shrink-0 text-accent">{translate('agent.verify.running')}</span>
+                <code className="min-w-0 flex-1 truncate" title={currentCheck.command}>{currentCheck.command}</code>
+                <Button variant="dangerQuiet" size="sm" disabled={checking.stopping}
+                  onClick={() => stopVerification(checking.chatId)}>{translate('agent.stop')}</Button>
+              </div>
+            )}
             <TaskList tasks={sorted} onOpen={task => { setOpen(false); void openChat(task) }} />
           </DialogBody>
           {history && (

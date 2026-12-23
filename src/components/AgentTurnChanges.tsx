@@ -1,5 +1,8 @@
 import { lazy, memo, Suspense, useLayoutEffect, useState } from 'react'
 import { fileLabel, latestChangeMessage, reviewProgress } from '../lib/agentTurnChanges'
+import { AgentVerificationButton } from './AgentVerificationButton'
+import { invalidateVerifications, useVerification } from '../store/agentVerification'
+import { verificationStatus } from '../lib/agentVerification'
 import { Checkbox } from './Checkbox'
 import type { AgentTurnChangeFile, AgentTurnChanges as TurnChanges } from '../lib/ipc'
 import { useAgent } from '../store/agent'
@@ -56,6 +59,10 @@ export const AgentTurnChanges = memo(function AgentTurnChanges({
   const [excluded, setExcluded] = useState<Set<string>>(() => new Set())
   const [reviewing, setReviewing] = useState(false)
   const busy = useGit((s) => s.busy !== null)
+  const checking = useVerification(state => {
+    const batch = state.batches[chatId]
+    return !!batch && batch.root === root && verificationStatus(batch) === 'running'
+  })
   const currentHead = useGit((s) => s.statuses[root]?.head)
   const headChanged = Boolean(
     changes.headChanged ||
@@ -77,7 +84,7 @@ export const AgentTurnChanges = memo(function AgentTurnChanges({
   const allSelected = selected.length > 0 && selected.length === remaining.length
   const unavailable = !canPreview || changes.truncated || !changes.snapshot.index || !changes.snapshot.afterIndex
   const selectable = latest && !changes.revertedAt && !unavailable
-  const canUndoFile = selectable && !pending && !reviewing && !busy
+  const canUndoFile = selectable && !pending && !reviewing && !busy && !checking
   const canUndo = canUndoFile && selected.length > 0
   const canReview = latest && !changes.revertedAt && !pending && !reviewing && !busy
 
@@ -112,6 +119,7 @@ export const AgentTurnChanges = memo(function AgentTurnChanges({
     try {
       const result = await useGit.getState().revertTurnChanges(root, { ...changes, files: targets }, stillCurrent)
       if (result === 'ok') {
+        invalidateVerifications(root)
         useAgent.getState().markTurnChangesReverted(chatId, messageId, targets.map(file => file.path))
         useUi.getState().toast(targets.length === remaining.length ? t('toast.agentChangesReverted') : t('agent.changes.undoneSelected', { count: targets.length }), 'success')
       } else if (result === 'stale') {
@@ -182,6 +190,7 @@ export const AgentTurnChanges = memo(function AgentTurnChanges({
             </span>
           ) : latest ? (
             <>
+              <AgentVerificationButton root={root} chatId={chatId} messageId={messageId} disabled={pending || reviewing} />
               {unavailable ? (
                 <span className="text-muted">{t('agent.changes.unavailable')}</span>
               ) : (

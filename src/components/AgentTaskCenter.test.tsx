@@ -3,6 +3,7 @@ import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { useAgent, type AgentChat } from '../store/agent'
 import { useSettings } from '../store/settings'
+import { useVerification, invalidateVerifications } from '../store/agentVerification'
 import { useTabs } from '../store/tabs'
 import { useUi } from '../store/ui'
 import { api } from '../lib/ipc'
@@ -34,7 +35,7 @@ vi.mock('../store/workspace', async () => {
     roots: [{ id: '/repo', name: 'Project A' }, { id: '/other', name: 'Project B' }],
   })) }
 })
-vi.mock('../lib/ipc', () => ({ api: { requestTaskAttention: vi.fn().mockResolvedValue(undefined) } }))
+vi.mock('../lib/ipc', () => ({ api: { requestTaskAttention: vi.fn().mockResolvedValue(undefined), agentVerifyStop: vi.fn().mockResolvedValue(true) } }))
 vi.mock('../i18n', () => {
   const t = (key: string, params = {}) => [key, ...Object.values(params)].join(' ')
   return { t, useT: () => t }
@@ -60,6 +61,7 @@ beforeEach(() => {
   useSettings.setState({ agentTaskAlerts: true, agentHistoryEnabled: true })
   useAgent.setState({ chats: { a: chat() }, running: { a: 1000 } })
   useTabs.setState({ activeId: null })
+  useVerification.setState({ batches: {} })
 })
 
 afterEach(() => {
@@ -150,4 +152,42 @@ it('opens the change panel for an outstanding review instead of losing the revie
   open()
   fireEvent.click(screen.getByText('Task a'))
   expect(useAgent.getState().resumeChat).toHaveBeenCalledWith('a', '/repo', 'reply-a', 'review')
+})
+
+it('separates reviewed files from verification results and ignores an older turn', () => {
+  const source = chat()
+  source.status = 'idle'
+  source.messages[0].changes = {
+    snapshot: { worktree: 'before', afterWorktree: 'after' }, reviewedPaths: ['a.ts'],
+    files: [{ path: 'a.ts', status: 'M', additions: 1, deletions: 1, binary: false }],
+    additions: 1, deletions: 1, truncated: false,
+  }
+  useAgent.setState({ chats: { a: source }, running: {} })
+  const batch = { root: '/repo', chatId: 'a', messageId: 'reply-a', id: 'one', stopping: false, stale: false,
+    items: [{ command: 'cargo check', status: 'passed' as const }] }
+  useVerification.setState({ batches: { a: { ...batch, messageId: 'old' } } })
+  render(<AgentTaskCenter />)
+  open()
+  expect(screen.getByText(/agent.review.reviewed/)).toBeTruthy()
+  expect(screen.getByText('agent.verify.unchecked')).toBeTruthy()
+  act(() => useVerification.setState({ batches: { a: batch } }))
+  expect(screen.getByText('agent.verify.passed')).toBeTruthy()
+  act(() => invalidateVerifications('/repo'))
+  expect(screen.getByText('agent.verify.stale')).toBeTruthy()
+  expect(screen.queryByText('agent.verify.passed')).toBeNull()
+  expect(useUi.getState().toasts).toHaveLength(0)
+})
+
+it('can stop a background check even if the source chat moved to a later turn', () => {
+  useVerification.setState({ batches: { a: {
+    id: 'batch', chatId: 'a', root: '/repo', messageId: 'earlier', stale: false, stopping: false,
+    items: [{ command: 'pnpm run lint', status: 'running' }],
+  } } })
+  render(<AgentTaskCenter />)
+  open()
+  expect(screen.getByText('pnpm run lint')).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: 'agent.stop' }))
+  expect(api.agentVerifyStop).toHaveBeenCalledExactlyOnceWith('batch-0')
+  expect(useVerification.getState().batches.a.stopping).toBe(true)
+  expect(useAgent.getState().resumeChat).not.toHaveBeenCalled()
 })

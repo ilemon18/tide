@@ -55,4 +55,8 @@ Workflow: [git-ui.md](./git-ui.md); mutations: [git.md](./git.md). GitGT is visu
 - Rust rereads line patches and rejects stale, binary, truncated, conflict or symlink targets; staged discard keeps unrelated edits and rolls back the index on failure. Blame treats unborn/untracked as uncommitted and deleted files through their parent.
 - Global config changes only written keys, preserves unset values/includes and confirms unsafe downgrades; helpers own secrets and never read other apps' credentials/private keys.
 - Git Actions stay under Tide config (none shipped). Exports include environment/triggers that may hold secrets; project keys use stable local identity, migrate legacy paths, keep portable aliases across renames, require unique complete triggers and obey `gitActionLimits.json`. Runs confirm/save and serialize with mutations; timeout or window/app close kills process trees. Explicit Push/Pull/Fetch may trigger, quiet fetches never do; manual prompts close only by action, timeout or lifecycle.
+- `agent_verify_run` shares the per-window process guard and timeout, without Git Actions variables or triggers.
+  Allow portable package-run commands and fixed Cargo/Go commands only. Use window-authorized roots, match
+  cancellation by owner and execution id, and return the bounded output tail (`gitActionLimits.json`) to the
+  caller only. Never run manifest bodies or terminal output as shell input.
 - Windows rounds virtual row and SVG bounds outwards together. Page by exact offsets. Reuse branch options, defer picker actions until open and deduplicate working files in conflict/staged/modified/untracked order.

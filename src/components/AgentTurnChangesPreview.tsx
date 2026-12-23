@@ -8,6 +8,7 @@ import { useAgent } from '../store/agent'
 import { Button, IconButton } from './Button'
 import { DialogBody, DialogHeader } from './DialogParts'
 import { ModalOverlay } from './overlay/Overlay'
+import { AgentVerificationButton } from './AgentVerificationButton'
 import { GitPatchPreview } from './GitPatchPreview'
 import { FileIcon } from './FileIcon'
 import { Icon } from './Icon'
@@ -130,7 +131,7 @@ export default function AgentTurnChangesPreview({
     if (changed && value) move(nextOutstanding(progress.pending, index) ?? index)
   }
   const keys = (event: KeyboardEvent<HTMLDivElement>) => {
-    if (!event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || event.nativeEvent.isComposing ||
+    if (!event.currentTarget.contains(event.target as Node) || !event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || event.nativeEvent.isComposing ||
         event.defaultPrevented || event.target instanceof HTMLSelectElement) return
     if (!['ArrowUp', 'ArrowDown', 'Enter'].includes(event.key)) return
     event.preventDefault()
@@ -171,8 +172,13 @@ export default function AgentTurnChangesPreview({
               aria-keyshortcuts="Alt+ArrowDown" disabled={busy || next == null} onClick={() => move(next)}>
               <Icon name="arrow-down" size={14} />
             </IconButton>
+            {latest && !changes.revertedAt && (
+              <div className="ml-auto">
+                <AgentVerificationButton root={root} chatId={chatId} messageId={messageId} disabled={busy} onDraft={onClose} />
+              </div>
+            )}
             {actionable && (
-              <div className="ml-auto flex flex-wrap items-center gap-1.5">
+              <div className="flex flex-wrap items-center gap-1.5">
                 <Button variant="dangerQuiet" size="sm" disabled={!canUndo || !current || !!current.error}
                   data-tip={canUndo ? undefined : t('agent.changes.unavailable')}
                   onClick={() => onUndo(file)} icon={<Icon name="undo" size={12} />}>

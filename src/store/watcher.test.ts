@@ -3,10 +3,11 @@ import type { FsChanged } from '../lib/ipc'
 
 const mocks = vi.hoisted(() => ({
   listen: vi.fn(), refreshTree: vi.fn(), refreshDirs: vi.fn(), scheduleRefresh: vi.fn(),
-  isIndexPending: vi.fn(() => false),
+  isIndexPending: vi.fn(() => false), invalidateVerifications: vi.fn(),
   invalidateBranches: vi.fn(), touchRepo: vi.fn(), invalidateChain: vi.fn(), invalidateIndex: vi.fn(), refreshFromDisk: vi.fn(),
 }))
 vi.mock('@tauri-apps/api/event', () => ({ listen: mocks.listen }))
+vi.mock('./agentVerification', () => ({ invalidateVerifications: mocks.invalidateVerifications }))
 vi.mock('./workspace', () => ({ useWorkspace: { getState: () => workspace } }))
 vi.mock('./git', () => ({ useGit: { getState: () => mocks } }))
 vi.mock('./tabs', () => ({ useTabs: { getState: () => mocks } }))
@@ -159,4 +160,16 @@ it('refreshes cached descendants in one batch without matching sibling name pref
   } finally {
     root.tree = previous
   }
+})
+
+it('invalidates project checks for worktree edits and rescans, including during branch transitions', () => {
+  emit(event())
+  expect(mocks.invalidateVerifications).not.toHaveBeenCalled()
+  emit(event({ git: false, worktree: true, paths: ['src/one'] }))
+  expect(mocks.invalidateVerifications).toHaveBeenCalledExactlyOnceWith('/repo')
+  emit(event({ rescan: true }))
+  watcher.beginBranchTransition('/repo')
+  emit(event({ worktree: true, paths: ['src/one'] }))
+  expect(mocks.invalidateVerifications).toHaveBeenCalledTimes(3)
+  watcher.endBranchTransition('/repo')
 })

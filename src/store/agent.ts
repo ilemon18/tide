@@ -534,7 +534,7 @@ type AgentStore = {
    * Attach text with no caret position (a page snapshot): unlike `insertPastedText` this adds no
    * inline token, because the snapshot is not tied to a spot in what the user is typing.
    */
-  attachContextText: (chatId: string, text: string, label?: string, intent?: ContextIntent) => boolean
+  attachContextText: (chatId: string, text: string, label?: string, intent?: ContextIntent | 'fixVerification') => boolean
   /** Skill picker source, scanned once per root; missing = not scanned yet */
   skillsByRoot: Record<string, AgentSkillInfo[]>
   skillsLoading: Record<string, boolean>
@@ -982,9 +982,10 @@ function normalizeChat(raw: unknown, recover = false): AgentChat | null {
 
 export { findPendingQuestion, findPendingPlanAction, type PendingQuestion, type PendingPlanAction } from '../lib/agentTasks'
 
-function contextDraftText(text: string, intent: ContextIntent) {
+function contextDraftText(text: string, intent: ContextIntent | 'fixVerification') {
   if (intent === 'add') return text
-  const instruction = t(intent === 'explain' ? 'agent.context.explainPrompt' : 'agent.context.refactorPrompt')
+  const instruction = t(intent === 'fixVerification' ? 'agent.verify.fixPrompt'
+    : intent === 'explain' ? 'agent.context.explainPrompt' : 'agent.context.refactorPrompt')
   return [text, instruction].filter(Boolean).join('\n\n')
 }
 

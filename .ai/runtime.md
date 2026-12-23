@@ -74,4 +74,6 @@ keywords:
 - `memoryBudget.ts` is the live clock; never copy ceilings. Lightweight trims caches/optional analysis; `profile` trims visible rebuildable caches, `idle` releases after blur and `hidden` may release documents/search/index/idle data. Active, dirty, running, queued, drafted and open-tab work stays resident; persist Agent prefixes before eviction. Memory samples only while visible/focused; CSP allows only documented Git avatar hosts.
 - The status bar hosts [Agent tasks](./agent.md). Actionable toasts dismiss on navigation. Only unfocused project
   windows request informational OS attention through `api.requestTaskAttention`, without transmitting chat content.
+- Verification batches are session-only and bounded by `memoryBudget.ts`. App tab changes invalidate dirty
+  roots and stop and forget closed chats. Late results must match the run id. No automatic log persistence.
 - WelcomeGuide remembers folding and shows live shortcuts. On demand, `welcome_tools` checks known executables without launching them or disclosing paths.

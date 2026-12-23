@@ -63,6 +63,7 @@ export type OpenTask = {
   startedAt?: number
   durationMs?: number
   messageId?: string
+  changeMessageId?: string
   files: number
   remaining: number
   truncated: boolean
@@ -96,6 +97,7 @@ export function openTask(chat: AgentChat, page: AgentChatPage | undefined, start
     : last?.role === 'assistant' ? 'completed' : 'idle'
   if (stage === 'idle' && !queued) return null
   return { ...base, stage, files, remaining, truncated, durationMs: last?.durationMs,
+    changeMessageId: files && !changes?.revertedAt ? owner?.id : undefined,
     messageId: stage === 'review' ? owner?.id : last?.id }
 }
 

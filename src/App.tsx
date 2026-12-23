@@ -41,6 +41,7 @@ import { useUi } from './store/ui'
 import { useGit } from './store/git'
 import { setupPtyEvents, useTerminal } from './store/terminal'
 import { setupFsEvents } from './store/watcher'
+import { reconcileVerifications } from './store/agentVerification'
 import {
   openDroppedPaths,
   openFilePath,
@@ -289,6 +290,9 @@ export function App() {
     const revealTimer = setTimeout(() => setHydrated(true), 1500)
     void setupPtyEvents()
     void setupFsEvents()
+    const unsubscribeVerification = useTabs.subscribe((state, previous) => {
+      if (state.tabs !== previous.tabs) reconcileVerifications(state.tabs)
+    })
 
     // Global safety net: an uncaught error only toasts, never blanks the UI
     const onError = (event: ErrorEvent) => {
@@ -302,6 +306,7 @@ export function App() {
     return () => {
       cancelled = true
       clearTimeout(revealTimer)
+      unsubscribeVerification()
       unlistenOpenFile?.()
       unlistenOpenWorkspace?.()
       window.removeEventListener('error', onError)

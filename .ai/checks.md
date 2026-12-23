@@ -71,6 +71,9 @@ keywords:
   alert opt-out. Taskbar/Dock attention requires native acceptance.
 - `AgentTurnChanges.test.tsx`, `agentTurnChanges.test.ts` and `GitPatchPreview.test.tsx` guard filtered navigation,
   undo isolation, stale reads and selected rows. Task, history, chat and store tests cover review entry and draft limits.
+- `agentVerification.test.ts` (lib/store), `AgentVerificationDialog.test.tsx`, watcher, task and turn tests cover
+  command consent, reruns, expiry, cancellation, status and draft ownership. Rust `git_actions` tests guard
+  command syntax and tail limits. Native process teardown and Windows command discovery need manual acceptance.
 - Editor/session tests cover opt-in recovery, pin/wrap, lazy restoration, outline reuse and Windows edit timing. Quick Open, watcher and chain tests cover capped indexing, cancellation and one invalidation per batch.
 - Terminal tests cover idle/EOF flushing, window routing, early exits, Unicode tails, lightweight trimming and fit scheduling. Graph and picker tests cover Windows overscan and deferred menu work. Welcome tests guard on-demand tool detection.
 

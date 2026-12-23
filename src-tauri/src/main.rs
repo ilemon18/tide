@@ -600,6 +600,8 @@ fn main() {
             commands::git_actions::git_action_environment_revisions,
             commands::git_actions::git_import_action_environments,
             commands::git_actions::git_action_run,
+            commands::git_actions::agent_verify_run,
+            commands::git_actions::agent_verify_stop,
             commands::git::git_reset_all,
             commands::git::git_pull,
             commands::git_assist::git_staged_context,

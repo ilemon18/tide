@@ -7,6 +7,7 @@ import { useFolderChain } from './folderChain'
 import { dirname, hasPathOrAncestor } from '../lib/paths'
 
 import type { FsChanged } from '../lib/ipc'
+import { invalidateVerifications } from './agentVerification'
 
 let ready = false
 const diskTimers = new Map<string, ReturnType<typeof setTimeout>>()
@@ -113,6 +114,7 @@ export async function setupFsEvents() {
 }
 function processFsChanged(payload: FsChanged) {
   const { root, git, worktree, paths, rescan, ignoreChanged } = payload
+  if (worktree || rescan || ignoreChanged) invalidateVerifications(root)
   // checkout/create explicitly rebuild status, branches, tree and open files. Ignore the watcher's
   // duplicate .git/tree batch while that work is active (and through its debounce tail).
   const transition = branchTransitions.get(root)

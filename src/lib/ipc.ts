@@ -145,6 +145,7 @@ export type GitActionRunResult = {
   stopped: boolean
   timedOut: boolean
 }
+export type AgentVerificationResult = GitActionRunResult & { output: string; clipped: boolean }
 export type GitCommitResult = { output: string; historyError: CodedError | null }
 export type GitCommitHistory = { messages: string[]; limit: number }
 export type GitCommitOptions = { amend?: boolean; skipHooks?: boolean; identity?: GitIdentity | null; resetAuthor?: boolean }
@@ -1032,6 +1033,9 @@ export const api = {
   ) => invoke<GitActionEnvironmentRevisions>('git_import_action_environments', { transfer, revisions }),
   gitActionRun: (root: string, executionId: string, actionId: string) =>
     invoke<GitActionRunResult>('git_action_run', { root, executionId, actionId }),
+  agentVerifyRun: (root: string, executionId: string, command: string) =>
+    invoke<AgentVerificationResult>('agent_verify_run', { root, executionId, command }),
+  agentVerifyStop: (executionId: string) => invoke<boolean>('agent_verify_stop', { executionId }),
   /** `git reset --hard HEAD`: staged + unstaged tracked changes, untracked files kept */
   gitResetAll: (root: string) => invoke<void>('git_reset_all', { root }),
   gitStagedContext: (root: string, withExamples: boolean) =>

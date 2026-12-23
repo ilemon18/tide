@@ -428,3 +428,17 @@ it('shows truncation and prevents blind panel review or an unsafe single-file un
   expect(agent.setFileReviewed).not.toHaveBeenCalled()
   expect(git.revertTurnChanges).not.toHaveBeenCalled()
 })
+
+it('offers project verification from both current turn surfaces only', async () => {
+  const value = changes()
+  const { rerender } = render(view(value, false))
+  expect(screen.queryByRole('button', { name: 'agent.verify.title' })).toBeNull()
+  rerender(view(value))
+  expect(screen.getByRole('button', { name: 'agent.verify.title' })).toBeTruthy()
+  fireEvent.click(screen.getByText('agent.changes.diff'))
+  const dialog = within(await screen.findByRole('dialog'))
+  expect(dialog.getByRole('button', { name: 'agent.verify.title' })).toBeTruthy()
+  fireEvent.click(dialog.getByRole('button', { name: 'common.close' }))
+  rerender(view({ ...value, revertedAt: 5 }))
+  expect(screen.queryByRole('button', { name: 'agent.verify.title' })).toBeNull()
+})

@@ -10,6 +10,7 @@
     "environmentValueBytes": 8192,
     "environmentConfigBytes": 1048576,
     "outputBytes": 524288,
+    "verificationTailBytes": 24576,
     "runTimeoutSeconds": 300,
     "triggerBranches": 256,
     "triggerBranchBytes": 1024,

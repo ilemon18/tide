@@ -152,6 +152,7 @@ struct Limits {
     environment_value_bytes: usize,
     environment_config_bytes: u64,
     output_bytes: usize,
+    verification_tail_bytes: usize,
     run_timeout_seconds: u64,
     trigger_branches: usize,
     trigger_branch_bytes: usize,
@@ -1458,6 +1459,119 @@ fn valid_execution_id(id: &str) -> bool {
             .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'_' | b'-'))
 }
 
+/// Only project script identifiers cross the shell boundary. Never run manifest bodies or log text.
+fn valid_verification_command(command: &str) -> bool {
+    if matches!(
+        command,
+        "cargo check" | "cargo test" | "cargo build" | "go test ./..." | "go build ./..."
+    ) {
+        return true;
+    }
+    let Some((manager, script)) = command.split_once(" run ") else { return false };
+    matches!(manager, "npm" | "pnpm" | "yarn" | "bun")
+        && script.as_bytes().first().is_some_and(u8::is_ascii_alphanumeric)
+        && script.bytes().all(|c| c.is_ascii_alphanumeric() || b":./_-".contains(&c))
+}
+
+/// Keep the diagnostic end of both streams, without sending a UI event for each write.
+#[derive(Default)]
+struct VerificationTail {
+    bytes: std::collections::VecDeque<u8>,
+    clipped: bool,
+}
+
+impl VerificationTail {
+    fn push(&mut self, data: &[u8]) {
+        let limit = limits().verification_tail_bytes;
+        let excess = (self.bytes.len() + data.len()).saturating_sub(limit);
+        self.clipped |= excess > 0;
+        let drop_count = excess.min(self.bytes.len());
+        self.bytes.drain(..drop_count);
+        self.bytes.extend(&data[excess - drop_count..]);
+    }
+}
+
+fn read_verification_output(
+    mut reader: impl Read + Send + 'static,
+    tail: Arc<Mutex<VerificationTail>>,
+) -> JoinHandle<()> {
+    std::thread::spawn(move || {
+        let mut buf = [0u8; 8192];
+        loop {
+            match reader.read(&mut buf) {
+                Ok(0) => break,
+                Ok(size) => tail.lock().push(&buf[..size]),
+                Err(error) if error.kind() == std::io::ErrorKind::Interrupted => continue,
+                Err(_) => break,
+            }
+        }
+    })
+}
+
+#[derive(Serialize)]
+pub struct AgentVerificationResult {
+    #[serde(flatten)]
+    result: GitActionRunResult,
+    output: String,
+    clipped: bool,
+}
+
+#[tauri::command(async)]
+pub fn agent_verify_run(
+    app: AppHandle,
+    window: tauri::Window,
+    state: State<'_, crate::state::AppState>,
+    root: String,
+    execution_id: String,
+    command: String,
+) -> AppResult<AgentVerificationResult> {
+    let owner = window.label();
+    let root = state.authorize_window(owner, &root)?;
+    if !valid_execution_id(&execution_id)
+        || command.len() > limits().command_bytes
+        || !valid_verification_command(&command)
+    {
+        return Err(AppError::c("git.actionInvalid"));
+    }
+    // Use the app's shell path, never the user's Git Actions environment or trigger hooks.
+    let mut process = shell_command(&command, &root);
+    if let Some(path) = crate::toolpath::augmented_path() {
+        process.env("PATH", path);
+    }
+    process.env("NO_COLOR", "1");
+    let tail = Arc::new(Mutex::new(VerificationTail::default()));
+    let result = run_process(
+        app,
+        &state,
+        owner.to_owned(),
+        format!("verify:{owner}:{execution_id}"),
+        (process, None),
+        Some(tail.clone()),
+    )?;
+    let mut tail = tail.lock();
+    let output = String::from_utf8_lossy(tail.bytes.make_contiguous()).into_owned();
+    Ok(AgentVerificationResult { result, output, clipped: tail.clipped })
+}
+
+#[tauri::command(async)]
+pub fn agent_verify_stop(
+    window: tauri::Window,
+    state: State<'_, crate::state::AppState>,
+    execution_id: String,
+) -> bool {
+    if !valid_execution_id(&execution_id) {
+        return false;
+    }
+    let owner = window.label();
+    let key = format!("verify:{owner}:{execution_id}");
+    let process = state.git_action_processes.lock().get(&key).cloned();
+    if let Some(process) = process.filter(|p| p.owner == owner) {
+        process.stop();
+        return true;
+    }
+    false
+}
+
 #[tauri::command(async)]
 pub fn git_action_run(
     app: AppHandle,
@@ -1490,6 +1604,22 @@ pub fn git_action_run(
     let environment = effective_environment(&app, &root)?;
     let (mut process, script) = prepare_shell_command(action.command.trim(), &root)?;
     process.envs(environment);
+    run_process(app, &state, owner, execution_id, (process, script), None)
+}
+
+fn run_process(
+    app: AppHandle,
+    state: &crate::state::AppState,
+    owner: String,
+    execution_id: String,
+    (mut process, script): (Command, Option<ActionScript>),
+    capture: Option<Arc<Mutex<VerificationTail>>>,
+) -> AppResult<GitActionRunResult> {
+    // Reserve the window through registration so two concurrent starts cannot both run scripts.
+    let mut running = state.git_action_processes.lock();
+    if running.contains_key(&execution_id) || running.values().any(|other| other.owner == owner) {
+        return Err(AppError::c("git.actionRunning"));
+    }
     process.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped());
     let child = process.spawn().map_err(|error| {
         AppError::p("git.actionSpawnFailed", [("error", error.to_string())])
@@ -1515,14 +1645,8 @@ pub fn git_action_run(
         job: Mutex::new(job),
         _script: script,
     });
-    {
-        let mut running = state.git_action_processes.lock();
-        if running.values().any(|other| other.owner == owner) {
-            process.stop();
-            return Err(AppError::c("git.actionRunning"));
-        }
-        running.insert(execution_id.clone(), process.clone());
-    }
+    running.insert(execution_id.clone(), process.clone());
+    drop(running);
 
     let (stdout, stderr) = {
         let mut child = process.child.lock();
@@ -1530,23 +1654,21 @@ pub fn git_action_run(
     };
     let output_budget = Arc::new(Mutex::new((0_usize, false)));
     let mut readers = Vec::new();
-    if let Some(stdout) = stdout {
-        readers.push(read_output(
-            stdout,
+    let read = |pipe: Box<dyn Read + Send>| match &capture {
+        Some(tail) => read_verification_output(pipe, tail.clone()),
+        None => read_output(
+            pipe,
             app.clone(),
             owner.clone(),
             execution_id.clone(),
             output_budget.clone(),
-        ));
+        ),
+    };
+    if let Some(stdout) = stdout {
+        readers.push(read(Box::new(stdout)));
     }
     if let Some(stderr) = stderr {
-        readers.push(read_output(
-            stderr,
-            app.clone(),
-            owner.clone(),
-            execution_id.clone(),
-            output_budget,
-        ));
+        readers.push(read(Box::new(stderr)));
     }
 
     let deadline = Instant::now() + Duration::from_secs(limits().run_timeout_seconds);
@@ -1572,6 +1694,9 @@ pub fn git_action_run(
         }
     }
     while !timed_out && readers.iter().any(|reader| !reader.is_finished()) {
+        if process.cancelled.load(Ordering::Acquire) {
+            break;
+        }
         if Instant::now() >= deadline {
             timed_out = true;
             process.timeout();
@@ -1579,7 +1704,7 @@ pub fn git_action_run(
         }
         std::thread::sleep(Duration::from_millis(25));
     }
-    if timed_out {
+    if timed_out || process.cancelled.load(Ordering::Acquire) {
         let cleanup_deadline = Instant::now() + ACTION_OUTPUT_CLEANUP_GRACE;
         while readers.iter().any(|reader| !reader.is_finished())
             && Instant::now() < cleanup_deadline
@@ -1598,7 +1723,9 @@ pub fn git_action_run(
         if !timed_out && !stopped {
             process.release_job();
         }
-        running.remove(&execution_id);
+        if running.get(&execution_id).is_some_and(|entry| Arc::ptr_eq(entry, &process)) {
+            running.remove(&execution_id);
+        }
     }
     let exit_code = status.as_ref().and_then(std::process::ExitStatus::code);
     let success = status.is_some_and(|status| status.success()) && !stopped && !timed_out;
@@ -1623,6 +1750,28 @@ pub fn kill_processes(processes: &mut HashMap<String, Arc<GitActionProcess>>, ow
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn verification_only_runs_portable_commands() {
+        for value in ["pnpm run test:unit", "npm run type-check", "cargo test", "go test ./..."] {
+            assert!(valid_verification_command(value));
+        }
+        for value in ["pnpm run -v", "npm run test & echo hi", "npm run test\n", "yarn run ",
+                      "bun run x%PATH%", "cargo test; ls", "sh run foo", "npm run test|more"] {
+            assert!(!valid_verification_command(value));
+        }
+    }
+
+    #[test]
+    fn verification_keeps_the_tail_across_streams() {
+        let mut tail = VerificationTail::default();
+        let cap = limits().verification_tail_bytes;
+        tail.push(&vec![b'a'; cap + 1]);
+        tail.push(b"error");
+        assert!(tail.clipped);
+        assert_eq!(tail.bytes.len(), cap);
+        assert!(tail.bytes.make_contiguous().ends_with(b"error"));
+    }
 
     #[test]
     fn action_validation_accepts_empty_user_configuration_and_rejects_duplicates() {

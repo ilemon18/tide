@@ -2094,6 +2094,17 @@ describe('persistent modes, local commands and usage', () => {
     expect(api.agentSend).not.toHaveBeenCalled()
   })
 
+  it('adds a verification fix request to the originating draft without sending or replacing prior input', () => {
+    const { setChatDraft, attachContextText } = useAgent.getState()
+    setChatDraft('chat-test', { text: 'Existing notes', mentions: [] })
+    expect(attachContextText('chat-test', 'npm run test\nFailed', 'Test log', 'fixVerification')).toBe(true)
+    expect(useAgent.getState().chatDrafts['chat-test']).toMatchObject({
+      text: 'Existing notes\n\nagent.verify.fixPrompt',
+      attachments: [{ text: 'npm run test\nFailed', label: 'Test log', sourceRoot: '/tmp/project' }],
+    })
+    expect(api.agentSend).not.toHaveBeenCalled()
+  })
+
   it('persists manual review independently of undo, without reordering history or launching a turn', async () => {
     const id = 'chat-test'
     const source = { ...chat().messages[0], changes: turn() }
