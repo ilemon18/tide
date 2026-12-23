@@ -41,7 +41,7 @@ export function cursorSymbolExtension(options: CursorSymbolOptions): Extension {
         if (windows && update.docChanged) {
           this.pending ??= setTimeout(() => {
             this.pending = undefined
-            this.publish()
+            this.publish(true)
           }, EDIT_DELAY_MS)
           return
         }

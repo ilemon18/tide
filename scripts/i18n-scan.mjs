@@ -36,6 +36,8 @@ const ALLOW_FILES = new Set([
   'src/components/AgentMessage.test.tsx',
   // CJK and emoji code points are width fixtures, not UI copy.
   'src/components/virtualRows.test.ts',
+  'src/components/AgentContextDialog.test.tsx',
+  'src/lib/agentContextPreview.test.ts',
 ])
 
 const CJK = /[\u4e00-\u9fff]/

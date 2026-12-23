@@ -376,7 +376,7 @@ export function BranchMenu() {
   rowActionsRef.current = {
     click: handleBranchClick,
     graph: openGraph,
-    delete: (branch) => setDialog({ kind: 'delete', root, current: data?.current ?? '', branch }),
+    delete: (branch) => { if (root) setDialog({ kind: 'delete', root, current: data?.current ?? '', branch }) },
     context: (branch, x, y) => setContext({ x, y, branch }),
   }
 

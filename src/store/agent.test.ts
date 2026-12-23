@@ -2827,6 +2827,8 @@ describe('queue controls', () => {
     expect(useAgent.getState().queues[id][0]).toBe(second)
     expect(agent.setQueuePaused(id, second.id, false)).toBe(true)
     expect(useAgent.getState().pausedQueues[id]).toBeUndefined()
+    // Resuming persists the new head before launching it, so the send lands after the write queue settles.
+    await vi.advanceTimersByTimeAsync(0)
     expect(api.agentSend).toHaveBeenLastCalledWith(expect.objectContaining({
       prompt: expect.stringContaining('Second'), menuBarTask: expect.objectContaining({ id: 'second' }),
       attachments: second.attachments,

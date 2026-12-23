@@ -18,3 +18,7 @@
 - Agent 会话支持暂停自动发送、调整排队顺序和单独发送一条消息。暂停不会打断当前回合，任务停止后可直接继续队列。任务中心显示队列暂停状态，排队的会话重置会保留后来输入的草稿。
 - Opt in under Settings → Agent to restore unsent drafts, attachments, text selections and queued messages in the main window. Restored queues wait for you to resume them. Continue interrupted turns after confirmation or clear local copies without deleting chat history.
 - 在「设置 → Agent」中开启草稿和队列恢复，重启后可找回主窗口会话的未发送内容、附件、输入框选区和排队消息。恢复后的队列等待手动继续。意外中断的任务可在确认后续接，清除本地恢复副本不影响会话历史。
+- Open up to four favorite files from the macOS menu bar, ordered by latest edit and opened in the frontmost project window. Delete local non-current branches from the branch menu, refine Git decorations and panel spacing, and avoid forced editor parsing on caret moves or redundant inline-blame rebuilds.
+- macOS 菜单栏可从常用文件中显示最近编辑的 4 个文件，并在最前面的项目窗口打开。分支菜单可删除非当前本地分支，同时优化 Git 状态配色与面板间距；移动光标时避免强制解析编辑器语法树或重复重建行内 blame。
+- Arrange toast actions below the message, keep model-picker focus stable when opened by pointer, and tune light and dark elevation shadows.
+- 通知操作按钮移至消息下方，鼠标打开模型选择器时保持焦点稳定，并分别调整浅色和深色主题的浮层阴影。
