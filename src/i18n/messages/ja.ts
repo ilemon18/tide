@@ -571,7 +571,7 @@ export const ja: Messages = {
   'settings.agent.menuBarWindows': '開いているプロジェクトウィンドウを表示',
   'settings.agent.menuBarWindowsHint': 'Tide メニューに開いているプロジェクトウィンドウを一覧表示し、クリックで切り替えられます。',
   'settings.agent.menuBarRecentFiles': 'よく使うファイルを表示',
-  'settings.agent.menuBarRecentFilesHint': 'Tide メニューに最近よく使った 3 つのファイルを表示します。',
+  'settings.agent.menuBarRecentFilesHint': 'よく使うファイルから最近編集した 4 つのファイルを Tide メニューに表示します。',
   'settings.agent.browser': 'エージェントのブラウザーウィンドウ',
   'settings.agent.browserHint': '独立したウィンドウで Web ページを開き、ログイン後にページ内容をチャットへ読み込みます。',
   'settings.agent.customPrompt': 'カスタムプロンプト',

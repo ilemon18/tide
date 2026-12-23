@@ -19,7 +19,7 @@ use std::time::Duration;
 use std::time::Instant;
 
 use parking_lot::Mutex;
-use serde::{Deserialize, Serialize};
+use serde::Deserialize;
 use tauri::{AppHandle, Manager};
 
 use crate::state::AppState;
@@ -27,19 +27,10 @@ use crate::state::AppState;
 pub const SETTLE_DELAY_MS: u64 = 450;
 pub const OUTCOME_HOLD_MS: u64 = 1600;
 pub const MAX_MENU_TASKS: usize = 8;
-/// Maximum number of recent-file entries stored server-side (the menu shows only the top 3).
-pub const MAX_RECENT_FILES: usize = 8;
+/// The menu-bar 常用文件 section shows the most recently edited favorite files.
+pub const MAX_MENU_FAVORITE_FILES: usize = 4;
 const MAX_SUMMARY_CHARS: usize = 120;
 const MAX_PROJECT_CHARS: usize = 160;
-
-/// A recently opened file tab, as pushed by the frontend.
-#[derive(Clone, Debug, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct RecentFile {
-    pub root: String,
-    pub rel: String,
-    pub name: String,
-}
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct MenuBarTaskKey {
@@ -1081,6 +1072,104 @@ pub fn snapshot(app: &AppHandle) -> MenuBarSnapshot {
 
 pub type SharedMenuBarModel = Mutex<MenuBarModel>;
 
+/// Pick the `limit` favorite files edited most recently (newest on-disk modification time first).
+/// Missing or unreadable favorites are skipped; equal timestamps keep the session order, which is
+/// most recently added first. The macOS menu reads the same session favorites as the status-bar
+/// 常用文件 picker, so the two lists can never drift apart.
+#[allow(dead_code)] // macOS-only menu section; tests cover the selection on every host
+pub fn select_recent_favorites(
+    favorites: &[crate::commands::theme::FavoriteFile],
+    limit: usize,
+    modified: impl Fn(&std::path::Path) -> Option<std::time::SystemTime>,
+) -> Vec<crate::commands::theme::FavoriteFile> {
+    let mut rows: Vec<(std::time::SystemTime, crate::commands::theme::FavoriteFile)> = favorites
+        .iter()
+        .filter_map(|favorite| {
+            let edited = modified(std::path::Path::new(&favorite.path))?;
+            Some((edited, favorite.clone()))
+        })
+        .collect();
+    rows.sort_by(|a, b| b.0.cmp(&a.0));
+    rows.truncate(limit);
+    rows.into_iter().map(|(_, favorite)| favorite).collect()
+}
+
+/// A live Tide window as seen when a menu-bar file row is clicked.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct WindowCandidate {
+    pub label: String,
+    pub focused: bool,
+    pub visible: bool,
+    pub minimized: bool,
+}
+
+/// Where a menu-bar file click opens: the frontmost Tide window at click time. The key window wins;
+/// otherwise the window that last had focus (Tide may be in the background while its status menu is
+/// open), then any other visible non-minimized window.
+#[allow(dead_code)] // macOS-only menu section; tests cover the choice on every host
+pub fn pick_frontmost_window(
+    windows: &[WindowCandidate],
+    last_focused: Option<&str>,
+) -> Option<String> {
+    let mut ordered: Vec<&WindowCandidate> = windows.iter().collect();
+    ordered.sort_by(|a, b| a.label.cmp(&b.label));
+    if let Some(window) = ordered.iter().find(|window| window.focused) {
+        return Some(window.label.clone());
+    }
+    if let Some(last) = last_focused {
+        if let Some(window) = ordered.iter().find(|window| window.label == last && !window.minimized) {
+            return Some(window.label.clone());
+        }
+    }
+    if let Some(window) = ordered.iter().find(|window| window.visible && !window.minimized) {
+        return Some(window.label.clone());
+    }
+    if let Some(last) = last_focused {
+        if let Some(window) = ordered.iter().find(|window| window.label == last) {
+            return Some(window.label.clone());
+        }
+    }
+    ordered.first().map(|window| window.label.clone())
+}
+
+/// Last Tide project window that received focus. The status menu itself can open while Tide is in
+/// the background, when no webview window reports focus.
+static LAST_FOCUSED_WINDOW: Mutex<Option<String>> = Mutex::new(None);
+
+#[allow(dead_code)] // called from the window event handler on every platform
+pub fn note_focused_window(label: &str) {
+    *LAST_FOCUSED_WINDOW.lock() = Some(label.to_string());
+}
+
+#[allow(dead_code)] // called from the window event handler on every platform
+pub fn forget_focused_window(label: &str) {
+    let mut last = LAST_FOCUSED_WINDOW.lock();
+    if last.as_deref() == Some(label) {
+        *last = None;
+    }
+}
+
+#[allow(dead_code)] // macOS-only menu section; tests cover the selection on every host
+pub fn current_window_candidates(app: &AppHandle) -> Vec<WindowCandidate> {
+    app.webview_windows()
+        .into_iter()
+        .filter(|(label, _)| !label.starts_with(crate::browser::LABEL_PREFIX))
+        .map(|(label, window)| WindowCandidate {
+            focused: window.is_focused().unwrap_or(false),
+            visible: window.is_visible().unwrap_or(false),
+            minimized: window.is_minimized().unwrap_or(false),
+            label,
+        })
+        .collect()
+}
+
+#[allow(dead_code)] // macOS-only menu section
+fn frontmost_window_label(app: &AppHandle) -> Option<String> {
+    let windows = current_window_candidates(app);
+    let last = LAST_FOCUSED_WINDOW.lock().clone();
+    pick_frontmost_window(&windows, last.as_deref())
+}
+
 /// Compact elapsed duration used by the agent transcript. Keep in sync with `src/lib/agentDuration.ts`.
 pub fn format_agent_duration(duration_ms: u64) -> String {
     let seconds = duration_ms / 1000;
@@ -1099,6 +1188,7 @@ pub fn format_agent_duration(duration_ms: u64) -> String {
 #[cfg(target_os = "macos")]
 mod macos {
     use super::*;
+    use serde::Serialize;
     use crate::i18n::Strings;
     use crate::menu_bar::{
         MenuBarSnapshot, MenuBarTaskOutcome, MenuBarTaskState, MenuBarTaskTone, MenuBarVisualState,
@@ -1165,13 +1255,13 @@ mod macos {
         title: String,
     }
 
-    /// Click target stored for each open-window / recent-file menu row.
+    /// Click target stored for each open-window / favorite-file menu row.
     #[derive(Clone, Debug)]
     enum WindowTarget {
         /// A project window row: focus it.
         Window { owner: String },
-        /// A recent-file row: focus the owning window, then queue the file for opening.
-        File { owner: String, root: String, rel: String },
+        /// A favorite-file row: focus the frontmost window at click time and open the file there.
+        File { path: String },
     }
 
     #[derive(Clone, Serialize)]
@@ -1284,7 +1374,10 @@ mod macos {
                 let Some(app) = APP.get().cloned() else { return };
                 let owner = match &target {
                     WindowTarget::Window { owner } => owner.clone(),
-                    WindowTarget::File { owner, .. } => owner.clone(),
+                    WindowTarget::File { .. } => {
+                        let Some(label) = frontmost_window_label(&app) else { return };
+                        label
+                    }
                 };
                 let Some(window) = app.get_webview_window(&owner) else { return };
                 let _ = app.show();
@@ -1292,11 +1385,9 @@ mod macos {
                 let _ = window.show();
                 let _ = window.set_focus();
                 let _ = app.emit_to(owner.as_str(), "app:shown", ());
-                if let WindowTarget::File { root, rel, .. } = target {
-                    let full_path = std::path::Path::new(&root).join(&rel);
-                    let path_str = full_path.to_string_lossy().to_string();
+                if let WindowTarget::File { path } = target {
                     let state = app.state::<AppState>();
-                    state.queue_file_open(&owner, path_str);
+                    state.queue_file_open(&owner, path);
                     let _ = app.emit_to(owner.as_str(), "app:open-file", ());
                 }
             }
@@ -1993,15 +2084,15 @@ mod macos {
         MENU_HIDDEN.set(snapshot.hidden);
         TASK_TARGETS.with(|list| *list.borrow_mut() = task_targets);
 
-        // --- Open windows and recent files sections (macOS only, settings-gated) ---
+        // --- Open windows and favorite files sections (macOS only, settings-gated) ---
         let settings = crate::commands::theme::read_settings(&app);
+        let session = crate::commands::theme::read_session(&app);
         let mut window_targets: Vec<WindowTarget> = Vec::new();
 
         if settings.agent_menu_bar_windows {
             let state = app.state::<AppState>();
             let entries = state.window_entries();
             if !entries.is_empty() {
-                let session = crate::commands::theme::read_session(&app);
                 menu.addItem(&NSMenuItem::separatorItem(mtm));
                 add_header(menu, mtm, tr.open_windows);
                 for (owner, path) in &entries {
@@ -2025,32 +2116,28 @@ mod macos {
         }
 
         if settings.agent_menu_bar_recent_files {
-            let state = app.state::<AppState>();
-            let files: Vec<_> = state.menu_bar_recent_files().into_iter().take(3).collect();
+            let files = select_recent_favorites(
+                &session.favorite_files,
+                MAX_MENU_FAVORITE_FILES,
+                |path| std::fs::metadata(path).and_then(|meta| meta.modified()).ok(),
+            );
             if !files.is_empty() {
+                let has_window = !current_window_candidates(&app).is_empty();
                 menu.addItem(&NSMenuItem::separatorItem(mtm));
                 add_header(menu, mtm, tr.recent_files);
                 for file in &files {
-                    // Determine which window owns this root (best-effort; may be None)
-                    let owner = state
-                        .owner_window_of(std::path::Path::new(&file.root))
-                        .unwrap_or_default();
-                    let parent = std::path::Path::new(&file.rel)
+                    let parent = std::path::Path::new(&file.path)
                         .parent()
-                        .filter(|p| p.as_os_str() != "")
+                        .filter(|p| !p.as_os_str().is_empty())
                         .map(|p| p.to_string_lossy().to_string());
                     let display = match parent {
                         Some(p) => format!("{}  —  {}", file.name, p),
                         None => file.name.clone(),
                     };
                     let tag = window_targets.len() as isize;
-                    window_targets.push(WindowTarget::File {
-                        owner: owner.clone(),
-                        root: file.root.clone(),
-                        rel: file.rel.clone(),
-                    });
+                    window_targets.push(WindowTarget::File { path: file.path.clone() });
                     let item = window_menu_item(mtm, &display, tag, target_ref);
-                    item.setEnabled(!owner.is_empty() && app.get_webview_window(&owner).is_some());
+                    item.setEnabled(has_window);
                     menu.addItem(&item);
                 }
             }
@@ -2828,5 +2915,97 @@ mod tests {
         assert_eq!(input.project_name, "ds-web");
         assert_eq!(input.key.task_id, "task-c");
         assert_eq!(input.revision, 9);
+    }
+
+    fn favorite(path: &str, name: &str, added_at: i64) -> crate::commands::theme::FavoriteFile {
+        crate::commands::theme::FavoriteFile {
+            path: path.into(),
+            name: name.into(),
+            added_at,
+        }
+    }
+
+    fn at(seconds: u64) -> Option<std::time::SystemTime> {
+        Some(std::time::UNIX_EPOCH + std::time::Duration::from_secs(seconds))
+    }
+
+    #[test]
+    fn favorite_selection_uses_newest_edit_time_and_skips_missing_files() {
+        let favorites = vec![
+            favorite("/repo/a.ts", "a.ts", 3),
+            favorite("/repo/b.ts", "b.ts", 2),
+            favorite("/repo/c.ts", "c.ts", 1),
+            favorite("/repo/d.ts", "d.ts", 0),
+            favorite("/repo/deleted.ts", "deleted.ts", 9),
+        ];
+        let picked = select_recent_favorites(&favorites, MAX_MENU_FAVORITE_FILES, |path| match path.to_str().unwrap() {
+            "/repo/a.ts" => at(100),
+            "/repo/b.ts" => at(500),
+            "/repo/c.ts" => at(400),
+            "/repo/d.ts" => at(300),
+            _ => None,
+        });
+        let names: Vec<&str> = picked.iter().map(|file| file.name.as_str()).collect();
+        assert_eq!(names, vec!["b.ts", "c.ts", "d.ts", "a.ts"]);
+    }
+
+    #[test]
+    fn favorite_selection_keeps_session_order_for_equal_edit_times() {
+        let favorites = vec![
+            favorite("/repo/first-added.ts", "first-added.ts", 2),
+            favorite("/repo/second-added.ts", "second-added.ts", 1),
+        ];
+        let picked = select_recent_favorites(&favorites, MAX_MENU_FAVORITE_FILES, |_| at(100));
+        let names: Vec<&str> = picked.iter().map(|file| file.name.as_str()).collect();
+        assert_eq!(names, vec!["first-added.ts", "second-added.ts"]);
+    }
+
+    fn window(label: &str, focused: bool, visible: bool, minimized: bool) -> WindowCandidate {
+        WindowCandidate {
+            label: label.into(),
+            focused,
+            visible,
+            minimized,
+        }
+    }
+
+    #[test]
+    fn frontmost_window_prefers_focus_then_last_focused_then_visible() {
+        let windows = vec![
+            window("main", false, true, false),
+            window("win-2", false, true, false),
+        ];
+        assert_eq!(
+            pick_frontmost_window(
+                &[windows[0].clone(), window("win-2", true, true, false)],
+                Some("main")
+            )
+            .as_deref(),
+            Some("win-2")
+        );
+        // Menu open while Tide is in the background: no webview reports focus.
+        assert_eq!(
+            pick_frontmost_window(&windows, Some("main")).as_deref(),
+            Some("main")
+        );
+        assert_eq!(
+            pick_frontmost_window(&windows, None).as_deref(),
+            Some("main")
+        );
+        // A minimized last-focused window yields to the visible one.
+        let minimized = vec![
+            window("main", false, true, true),
+            window("win-2", false, true, false),
+        ];
+        assert_eq!(
+            pick_frontmost_window(&minimized, Some("main")).as_deref(),
+            Some("win-2")
+        );
+        // Stale last-focused label falls back cleanly.
+        assert_eq!(
+            pick_frontmost_window(&windows, Some("gone")).as_deref(),
+            Some("main")
+        );
+        assert_eq!(pick_frontmost_window(&[], Some("main")), None);
     }
 }

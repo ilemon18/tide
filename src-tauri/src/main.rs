@@ -635,7 +635,6 @@ fn main() {
             commands::agent::agent_menu_bar_queue,
             commands::agent::agent_menu_bar_unqueue,
             commands::agent::agent_menu_bar_remove,
-            commands::agent::agent_menu_bar_recent_files,
             commands::agent::agent_cancel,
             commands::agent::agent_permission_respond,
             commands::agent::agent_chat_open,
@@ -692,6 +691,11 @@ fn main() {
             {
                 window_cursor::install(window.app_handle(), label);
             }
+            // The menu-bar file rows open in whichever Tide window is in front, even while Tide is
+            // in the background; remember the last project window that actually had focus.
+            if matches!(event, tauri::WindowEvent::Focused(true)) && !is_browser {
+                menu_bar::note_focused_window(label);
+            }
 
             // Close: flush the frontend's debounced settings / session, then really destroy the
             // window (macOS keeps it in the Dock; Windows / Linux quit on the last closed window).
@@ -734,6 +738,7 @@ fn main() {
                 commands::git_graph::cancel_matching(&state, Some(label), None);
                 state.kill_window_agent_turns(window.app_handle(), label);
                 state.release_window(label);
+                menu_bar::forget_focused_window(label);
             }
         })
         .setup(|app| {

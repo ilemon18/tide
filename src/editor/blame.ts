@@ -388,9 +388,10 @@ const blamePlugin = ViewPlugin.fromClass(
       const blamed = update.transactions.some((tr) =>
         tr.effects.some((e) => e.is(setBlameEffect) || e.is(rebuildEffect)),
       )
+      // Blame only describes the head line: a drag inside the same line changes nothing to rebuild.
       if (
         blamed ||
-        update.selectionSet ||
+        lineChanged ||
         update.docChanged ||
         hasLocaleEffect(update)
       ) {

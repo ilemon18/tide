@@ -211,7 +211,10 @@ export function StatusBar() {
       ) : null}
 
       {agentEnabled && activeRoot && (
-        <Suspense fallback={null}><AgentTaskCenter /></Suspense>
+        // Icon-only actions cancel most of the bar's 12px group gap, matching the Git controls.
+        <div className="-ml-[9px] flex items-center">
+          <Suspense fallback={null}><AgentTaskCenter /></Suspense>
+        </div>
       )}
       <div className="flex-1" />
 

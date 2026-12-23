@@ -313,6 +313,11 @@
   --color-success: var(--c-success);
   --color-warning: var(--c-warning);
   --color-danger: var(--c-danger);
+  --color-git-modified: var(--c-git-modified);
+  --color-git-added: var(--c-git-added);
+  --color-git-deleted: var(--c-git-deleted);
+  --color-git-renamed: var(--c-git-renamed);
+  --color-git-conflicted: var(--c-git-conflicted);
 
   /* Hover is uniformly a translucent foreground overlay: works on panel / bg / menus,
      upgrades all 57 hover:bg-hover uses at once instead of touching each JSX site.
@@ -409,6 +414,11 @@
   --c-success: #1a7d4a;
   --c-warning: #8a6403;
   --c-danger: #c4374b;
+  --c-git-modified: color-mix(in srgb, var(--c-warning) 75%, var(--c-fg));
+  --c-git-added: color-mix(in srgb, var(--c-success) 80%, var(--c-fg));
+  --c-git-deleted: color-mix(in srgb, var(--c-danger) 78%, var(--c-fg));
+  --c-git-renamed: color-mix(in srgb, var(--c-accent) 78%, var(--c-fg));
+  --c-git-conflicted: color-mix(in srgb, var(--c-danger) 85%, var(--c-fg));
   --c-tab: #ffffff;
   --c-shadow: rgba(15, 15, 30, 0.12);
   --c-activity-bar: #ffffff;
@@ -440,17 +450,19 @@
   --dur: 140ms;
 
   /* Elevation: three levels — popovers use popup, dialogs use dialog. Each is layered as a tight
-     contact shadow plus wider ambient ones, so lifted elements read as objects, not stickers. */
-  --elev-tab: 0 1px 1px color-mix(in srgb, var(--c-shadow) 55%, transparent),
-    0 2px 4px color-mix(in srgb, var(--c-shadow) 30%, transparent);
-  --elev-popup: 0 1px 2px color-mix(in srgb, var(--c-shadow) 45%, transparent),
-    0 4px 10px color-mix(in srgb, var(--c-shadow) 38%, transparent),
-    0 12px 28px color-mix(in srgb, var(--c-shadow) 30%, transparent);
-  --elev-dialog: 0 2px 4px color-mix(in srgb, var(--c-shadow) 40%, transparent),
-    0 10px 24px color-mix(in srgb, var(--c-shadow) 35%, transparent),
-    0 24px 56px color-mix(in srgb, var(--c-shadow) 28%, transparent);
-  --elev-block: 0 1px 2px color-mix(in srgb, var(--c-shadow) 24%, transparent),
-    0 8px 22px color-mix(in srgb, var(--c-shadow) 12%, transparent);
+     contact shadow plus wider ambient ones, so lifted elements read as objects, not stickers.
+     Light schemes stay airy: the ambient layers are faint so white popups separate without a grey halo;
+     dark schemes deepen them in the override below. */
+  --elev-tab: 0 1px 1px color-mix(in srgb, var(--c-shadow) 45%, transparent),
+    0 2px 4px color-mix(in srgb, var(--c-shadow) 24%, transparent);
+  --elev-popup: 0 1px 2px color-mix(in srgb, var(--c-shadow) 32%, transparent),
+    0 4px 10px color-mix(in srgb, var(--c-shadow) 24%, transparent),
+    0 12px 28px color-mix(in srgb, var(--c-shadow) 16%, transparent);
+  --elev-dialog: 0 2px 4px color-mix(in srgb, var(--c-shadow) 30%, transparent),
+    0 10px 24px color-mix(in srgb, var(--c-shadow) 22%, transparent),
+    0 24px 56px color-mix(in srgb, var(--c-shadow) 14%, transparent);
+  --elev-block: 0 1px 2px color-mix(in srgb, var(--c-shadow) 22%, transparent),
+    0 8px 22px color-mix(in srgb, var(--c-shadow) 10%, transparent);
 
   /* Overlay geometry and scrims are shared by every dialog variant. */
   --overlay-max-height: min(86dvh, 760px);
@@ -516,6 +528,17 @@
   /* Keep the rail close to its sidebar instead of letting a raised upstream slot read as a bright slab. */
   --c-activity-bar-surface: color-mix(in srgb, var(--c-activity-bar) 25%, var(--c-panel));
   --overlay-scrim: color-mix(in srgb, black 52%, transparent);
+  /* Dark surfaces need stronger shadows to read as lifted. */
+  --elev-tab: 0 1px 1px color-mix(in srgb, var(--c-shadow) 55%, transparent),
+    0 2px 4px color-mix(in srgb, var(--c-shadow) 30%, transparent);
+  --elev-popup: 0 1px 2px color-mix(in srgb, var(--c-shadow) 45%, transparent),
+    0 4px 10px color-mix(in srgb, var(--c-shadow) 38%, transparent),
+    0 12px 28px color-mix(in srgb, var(--c-shadow) 30%, transparent);
+  --elev-dialog: 0 2px 4px color-mix(in srgb, var(--c-shadow) 40%, transparent),
+    0 10px 24px color-mix(in srgb, var(--c-shadow) 35%, transparent),
+    0 24px 56px color-mix(in srgb, var(--c-shadow) 28%, transparent);
+  --elev-block: 0 1px 2px color-mix(in srgb, var(--c-shadow) 24%, transparent),
+    0 8px 22px color-mix(in srgb, var(--c-shadow) 12%, transparent);
 }
 
 @layer base {

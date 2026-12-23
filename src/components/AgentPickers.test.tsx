@@ -142,9 +142,8 @@ it('keeps the dialog open when selecting a model and pins a hand-entered current
   })
   fireEvent.click(trigger)
   const dialog = screen.getByRole('dialog', { name: t('agent.picker.modelReasoning') })
-  expect(within(dialog).getByRole('button', { name: 'Model A' }).getAttribute('aria-pressed')).toBe(
-    'true',
-  )
+  const selected = within(dialog).getByRole('button', { name: 'Model A' })
+  expect(selected.getAttribute('aria-pressed')).toBe('true')
 
   fireEvent.click(within(dialog).getByRole('button', { name: 'Model B' }))
   expect(onModel).toHaveBeenCalledExactlyOnceWith('model-b')
@@ -159,6 +158,26 @@ it('keeps the dialog open when selecting a model and pins a hand-entered current
   expect(within(group).getByRole('button', { name: 'hand-entered-model' }).getAttribute('aria-pressed')).toBe(
     'true',
   )
+})
+
+it('focuses the dialog for pointer opens and the selected model for keyboard opens', () => {
+  renderModelReasoning()
+  const trigger = screen.getByRole('button', {
+    name: `${t('agent.picker.modelReasoning')}: Model A · ${t('agent.picker.defaultEffort')}`,
+  })
+
+  fireEvent.click(trigger, { detail: 1 })
+  const dialog = screen.getByRole('dialog', { name: t('agent.picker.modelReasoning') })
+  expect(document.activeElement).toBe(dialog)
+
+  fireEvent.click(trigger, { detail: 1 })
+  trigger.focus()
+  fireEvent.click(trigger, { detail: 0 })
+  const selected = within(screen.getByRole('dialog', { name: t('agent.picker.modelReasoning') }))
+    .getByRole('button', { name: 'Model A' })
+  expect(document.activeElement).toBe(selected)
+  expect(selected.className).not.toContain('outline-none')
+  expect(selected.className).toContain('focus-visible:outline-offset-[-2px]')
 })
 
 it('maps every slider stop to an exact effort value without inventing intermediate levels', () => {

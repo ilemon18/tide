@@ -11,6 +11,12 @@ export const FIRST_CHANGE_CONTEXT_ROWS = 3
 export type DiffScrollOptions = {
   /** Called for real pane input after the other pane was written; programmatic echoes never call it. */
   onInput?: (side: Side) => void
+  /**
+   * Called synchronously after a programmatic write moved `el`. A CodeMirror scroller normally re-renders
+   * its viewport only when its own scroll event arrives, which can be the next frame; listeners use this
+   * hook to refresh a virtual viewport before the browser paints the new offset.
+   */
+  onWrite?: (el: HTMLElement) => void
 }
 
 export type DiffScroll = {
@@ -116,11 +122,15 @@ export function createDiffScroll(options: DiffScrollOptions = {}): DiffScroll {
 
   const write = (el: HTMLElement, position: Partial<Position>) => {
     const asked: Position = requested.get(el) ?? read(el)
+    let moved = false
     for (const axis of AXES) {
       const value = position[axis]
       if (value === undefined) continue
       asked[axis] = value
-      if (el[axis] !== value) el[axis] = value
+      if (el[axis] !== value) {
+        el[axis] = value
+        moved = true
+      }
     }
     requested.set(el, asked)
     // Read back only when the request can reach the cached edge: a shorter or narrower pane clamps it and
@@ -133,6 +143,7 @@ export function createDiffScroll(options: DiffScrollOptions = {}): DiffScroll {
     const landed = bounded ? { ...asked } : read(el)
     suppressed.set(el, landed)
     observed.set(el, landed)
+    if (moved) options.onWrite?.(el)
   }
 
   const handle = (side: Side) => {

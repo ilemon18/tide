@@ -141,7 +141,9 @@ type BranchRowProps = {
   onEnter: (index: number) => void
   onClick: (branch: GitBranch, detail: number) => void
   onOpenGraph: (branch: GitBranch) => void
+  onDelete: (branch: GitBranch) => void
   onContextMenu: (branch: GitBranch, event: ReactMouseEvent) => void
+  busy: boolean
 }
 
 /** Memoized row: hover and arrow keys only repaint the rows whose highlight changed. */
@@ -152,12 +154,15 @@ const BranchRow = memo(function BranchRow({
   onEnter,
   onClick,
   onOpenGraph,
+  onDelete,
   onContextMenu,
+  busy,
 }: BranchRowProps) {
   const t = useT()
+  const canDelete = branch.kind === 'local' && !branch.current
   return (
     <div
-      className={`group flex items-center ${active ? 'bg-active' : ''}`}
+      className={`group relative flex items-center ${active ? 'bg-active' : ''}`}
       onMouseEnter={() => onEnter(index)}
     >
       <button
@@ -187,16 +192,32 @@ const BranchRow = memo(function BranchRow({
         ) : null}
         {branch.current ? <Icon name="check" size={11} className="shrink-0 text-accent" /> : null}
       </button>
-      <button
-        type="button"
-        disabled={!branch.sha}
-        aria-label={t('git.graph.viewCommit')}
-        data-tip={t('git.graph.viewCommit')}
-        onClick={event => { event.stopPropagation(); onOpenGraph(branch) }}
-        className="mr-1 flex h-6 w-6 shrink-0 items-center justify-center rounded-[var(--r-control)] text-muted pointer-events-none opacity-0 transition-opacity duration-fast hover:bg-hover hover:text-fg focus-visible:opacity-100 group-hover:pointer-events-auto group-hover:opacity-100 group-focus-within:pointer-events-auto group-focus-within:opacity-100 disabled:cursor-not-allowed disabled:opacity-40"
+      <div
+        className={`absolute inset-y-0 right-0 flex items-center gap-0.5 px-1 pointer-events-none opacity-0 transition-opacity duration-fast group-hover:pointer-events-auto group-hover:opacity-100 group-focus-within:pointer-events-auto group-focus-within:opacity-100 ${active ? 'bg-active' : 'bg-popup'}`}
       >
-        <Icon name="git-graph" size={13} />
-      </button>
+        <button
+          type="button"
+          disabled={!branch.sha}
+          aria-label={t('git.graph.viewCommit')}
+          data-tip={t('git.graph.viewCommit')}
+          onClick={event => { event.stopPropagation(); onOpenGraph(branch) }}
+          className="flex h-6 w-6 shrink-0 items-center justify-center rounded-[var(--r-control)] text-muted transition-colors duration-fast hover:bg-hover hover:text-fg disabled:cursor-not-allowed disabled:opacity-40"
+        >
+          <Icon name="git-graph" size={13} />
+        </button>
+        {canDelete ? (
+          <button
+            type="button"
+            disabled={busy}
+            aria-label={t('git.deleteBranch')}
+            data-tip={t('git.deleteBranch')}
+            onClick={event => { event.stopPropagation(); onDelete(branch) }}
+            className="flex h-6 w-6 shrink-0 items-center justify-center rounded-[var(--r-control)] text-muted transition-colors duration-fast hover:bg-hover hover:text-danger disabled:cursor-not-allowed disabled:opacity-40"
+          >
+            <Icon name="trash" size={13} />
+          </button>
+        ) : null}
+      </div>
     </div>
   )
 })
@@ -204,6 +225,7 @@ const BranchRow = memo(function BranchRow({
 type RowActions = {
   click: (branch: GitBranch, detail: number) => void
   graph: (branch: GitBranch) => void
+  delete: (branch: GitBranch) => void
   context: (branch: GitBranch, x: number, y: number) => void
 }
 
@@ -230,7 +252,7 @@ export function BranchMenu() {
   const hadNestedRef = useRef(false)
   const keyHandlerRef = useRef<(e: KeyboardEvent) => void>(() => {})
   const composingRef = useRef(false)
-  const rowActionsRef = useRef<RowActions>({ click: () => {}, graph: () => {}, context: () => {} })
+  const rowActionsRef = useRef<RowActions>({ click: () => {}, graph: () => {}, delete: () => {}, context: () => {} })
 
   const root = menu?.root ?? null
 
@@ -346,6 +368,7 @@ export function BranchMenu() {
   const handleRowEnter = useCallback((rowIndex: number) => setIndex(rowIndex), [])
   const handleRowClick = useCallback((branch: GitBranch, detail: number) => rowActionsRef.current.click(branch, detail), [])
   const handleRowGraph = useCallback((branch: GitBranch) => rowActionsRef.current.graph(branch), [])
+  const handleRowDelete = useCallback((branch: GitBranch) => rowActionsRef.current.delete(branch), [])
   const handleRowContext = useCallback((branch: GitBranch, event: ReactMouseEvent) => {
     event.preventDefault()
     rowActionsRef.current.context(branch, event.clientX, event.clientY)
@@ -353,6 +376,7 @@ export function BranchMenu() {
   rowActionsRef.current = {
     click: handleBranchClick,
     graph: openGraph,
+    delete: (branch) => setDialog({ kind: 'delete', root, current: data?.current ?? '', branch }),
     context: (branch, x, y) => setContext({ x, y, branch }),
   }
 
@@ -545,7 +569,9 @@ export function BranchMenu() {
                     onEnter={handleRowEnter}
                     onClick={handleRowClick}
                     onOpenGraph={handleRowGraph}
+                    onDelete={handleRowDelete}
                     onContextMenu={handleRowContext}
+                    busy={busy !== null}
                   />
                 )
               })}

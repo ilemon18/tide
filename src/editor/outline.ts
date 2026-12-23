@@ -105,16 +105,24 @@ function empty(supported: boolean): OutlineResult {
   return { symbols: [], supported, truncated: false }
 }
 
-/** Compute the structure of one editor state. Cheap enough to call on tab switch; debounce keystrokes. */
-export function computeOutline(state: EditorState, langKey: string | null): OutlineResult {
+/**
+ * Compute the structure of one editor state. Cheap enough to call on tab switch; debounce keystrokes.
+ * `force` synchronously fills the syntax tree; selection-path callers skip it so a long file never
+ * spends the full parse timeout on every caret move while the background parser is still advancing.
+ */
+export function computeOutline(
+  state: EditorState,
+  langKey: string | null,
+  force = true,
+): OutlineResult {
   if (!langKey || !SUPPORTED.has(langKey)) return empty(false)
   if (MARKDOWN.has(langKey)) {
-    return { symbols: markdownOutline(state), supported: true, truncated: false }
+    return { symbols: markdownOutline(state, force), supported: true, truncated: false }
   }
 
   const classify = classifierFor(langKey)
   if (!classify) return empty(false)
-  const top = parseTree(state)
+  const top = parseTree(state, force)
   const built = buildTree(state, top, classify, stopFor(langKey))
   return { ...built, supported: true }
 }
@@ -128,20 +136,24 @@ export function clearOutlineCache() {
   outlineCache = new WeakMap()
 }
 
-export function outlineFor(state: EditorState, langKey: string | null): OutlineResult {
+export function outlineFor(
+  state: EditorState,
+  langKey: string | null,
+  force = true,
+): OutlineResult {
   const tree = syntaxTree(state)
   const hit = outlineCache.get(state.doc)
   if (hit && hit.langKey === langKey && hit.tree === tree) return hit.result
-  const result = computeOutline(state, langKey)
+  const result = computeOutline(state, langKey, force)
   outlineCache.set(state.doc, { tree: syntaxTree(state), langKey, result })
   return result
 }
 
-function parseTree(state: EditorState): SyntaxNode {
+function parseTree(state: EditorState, force: boolean): SyntaxNode {
   const length = state.doc.length
   // ensureSyntaxTree gives a complete outline in normal files; on very large files it would parse the whole
   // document just to fill a sidebar, so use the incremental tree (possibly viewport-only) instead.
-  const forced = length <= FORCE_PARSE_LIMIT ? ensureSyntaxTree(state, length, PARSE_TIMEOUT) : null
+  const forced = force && length <= FORCE_PARSE_LIMIT ? ensureSyntaxTree(state, length, PARSE_TIMEOUT) : null
   return (forced?.topNode ?? syntaxTree(state).topNode) as unknown as SyntaxNode
 }
 
@@ -665,10 +677,10 @@ const yamlClassifier: Classifier = (node) => {
 
 // ---------------------------------------------------------------- Markdown
 
-function markdownOutline(state: EditorState): OutlineSymbol[] {
+function markdownOutline(state: EditorState, force: boolean): OutlineSymbol[] {
   const root: OutlineSymbol[] = []
   const stack: { level: number; symbol: OutlineSymbol }[] = []
-  const top = parseTree(state)
+  const top = parseTree(state, force)
 
   for (let node = top.firstChild; node; node = node.nextSibling) {
     const level = headingLevel(node.name)

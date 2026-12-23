@@ -34,40 +34,44 @@ export function Toasts() {
             onClick={() => dismiss(toast.id)}
             onMouseEnter={() => pause(toast.id)}
             onMouseLeave={() => resume(toast.id)}
-            className="pointer-events-auto flex w-[min(380px,100%)] cursor-pointer items-start gap-2 rounded-popup border border-line-soft bg-popup px-3 py-2 text-sm text-fg shadow-popup"
+            className="pointer-events-auto flex w-[min(380px,100%)] cursor-pointer flex-col gap-1.5 rounded-popup border border-line-soft bg-popup px-3 py-2 text-sm text-fg shadow-popup"
           >
-            <Icon
-              name={icon}
-              size={14}
-              strokeWidth={1.8}
-              className={`mt-[1px] shrink-0 ${tone}`}
-            />
-            <div className="min-w-0 flex-1 whitespace-pre-wrap break-words [overflow-wrap:anywhere]">
-              {toast.text}
+            <div className="flex items-start gap-2">
+              <Icon
+                name={icon}
+                size={14}
+                strokeWidth={1.8}
+                className={`mt-[2px] shrink-0 ${tone}`}
+              />
+              <div className="min-w-0 flex-1 whitespace-pre-wrap break-words [overflow-wrap:anywhere]">
+                {toast.text}
+              </div>
             </div>
-            {toast.action && (
-              <button type="button" className="shrink-0 rounded-[var(--r-row)] px-1 text-accent hover:bg-hover"
-                onFocus={() => pause(toast.id)} onBlur={() => resume(toast.id)}
-                onClick={event => {
-                  event.stopPropagation()
+            <div className="flex items-center justify-end gap-1">
+              {toast.action && (
+                <button type="button" className="h-6 shrink-0 rounded-[var(--r-row)] px-2 text-accent transition-colors duration-fast hover:bg-hover"
+                  onFocus={() => pause(toast.id)} onBlur={() => resume(toast.id)}
+                  onClick={event => {
+                    event.stopPropagation()
+                    dismiss(toast.id)
+                    toast.action?.run()
+                  }}>
+                  {toast.action.label}
+                </button>
+              )}
+              <button
+                type="button"
+                aria-label={t('toast.dismissTip')}
+                data-tip={t('toast.dismissTip')}
+                onClick={(e) => {
+                  e.stopPropagation()
                   dismiss(toast.id)
-                  toast.action?.run()
-                }}>
-                {toast.action.label}
+                }}
+                className="flex h-6 w-6 shrink-0 items-center justify-center rounded-[var(--r-row)] text-muted/70 transition-colors duration-fast hover:bg-hover hover:text-fg"
+              >
+                <Icon name="close" size={12} />
               </button>
-            )}
-            <button
-              type="button"
-              aria-label={t('toast.dismissTip')}
-              data-tip={t('toast.dismissTip')}
-              onClick={(e) => {
-                e.stopPropagation()
-                dismiss(toast.id)
-              }}
-              className="mt-[1px] flex h-4 w-4 shrink-0 items-center justify-center rounded-[3px] text-muted/70 transition-colors duration-fast hover:bg-hover hover:text-fg"
-            >
-              <Icon name="close" size={12} />
-            </button>
+            </div>
           </div>
         )
       })}

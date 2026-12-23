@@ -571,7 +571,7 @@ export const ko: Messages = {
   'settings.agent.menuBarWindows': '열린 프로젝트 창 표시',
   'settings.agent.menuBarWindowsHint': 'Tide 메뉴에 열려 있는 프로젝트 창을 표시하고 클릭하면 전환할 수 있습니다.',
   'settings.agent.menuBarRecentFiles': '자주 쓰는 파일 표시',
-  'settings.agent.menuBarRecentFilesHint': 'Tide 메뉴에 최근 자주 쓴 파일 3개를 표시합니다.',
+  'settings.agent.menuBarRecentFilesHint': '자주 쓰는 파일 중 최근에 편집한 파일 4개를 Tide 메뉴에 표시합니다.',
   'settings.agent.browser': '에이전트 브라우저 창',
   'settings.agent.browserHint': '별도 창에서 웹 페이지를 열고, 로그인한 뒤 페이지 내용을 채팅으로 가져옵니다.',
   'settings.agent.customPrompt': '사용자 지정 프롬프트',

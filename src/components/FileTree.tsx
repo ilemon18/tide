@@ -82,20 +82,20 @@ let remembered = { roots: '', top: 0, followed: '', selected: '' }
 type MarkKind = 'modified' | 'added' | 'deleted' | 'renamed' | 'conflicted'
 
 const MARK_CLASS: Record<MarkKind, string> = {
-  modified: 'text-warning',
-  added: 'text-success',
-  deleted: 'text-danger',
-  renamed: 'text-accent',
-  conflicted: 'text-danger',
+  modified: 'text-git-modified',
+  added: 'text-git-added',
+  deleted: 'text-git-deleted',
+  renamed: 'text-git-renamed',
+  conflicted: 'text-git-conflicted',
 }
 
 /** Dot on a directory's right side: same semantic colors as the file name coloring */
 const DOT_CLASS: Record<MarkKind, string> = {
-  modified: 'bg-warning',
-  added: 'bg-success',
-  deleted: 'bg-danger',
-  renamed: 'bg-accent',
-  conflicted: 'bg-danger',
+  modified: 'bg-git-modified',
+  added: 'bg-git-added',
+  deleted: 'bg-git-deleted',
+  renamed: 'bg-git-renamed',
+  conflicted: 'bg-git-conflicted',
 }
 
 /** Files: added wins (an M after an A still shows green); directories: deleted / modified rank higher */

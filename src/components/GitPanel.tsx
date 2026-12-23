@@ -45,19 +45,19 @@ import { useT, type MessageKey } from '../i18n'
 const PullSummary = lazy(() => import('./GitPullSummary'))
 
 const STATUS_COLOR: Record<string, string> = {
-  M: 'text-warning',
-  A: 'text-success',
-  D: 'text-danger',
-  R: 'text-accent',
-  C: 'text-accent',
-  U: 'text-danger',
-  '?': 'text-success',
-  T: 'text-warning',
+  M: 'text-git-modified',
+  A: 'text-git-added',
+  D: 'text-git-deleted',
+  R: 'text-git-renamed',
+  C: 'text-git-renamed',
+  U: 'text-git-conflicted',
+  '?': 'text-git-added',
+  T: 'text-git-modified',
 }
 
-/** Both letters of a conflict XY turn red; AA (added on both sides) uses the warning color */
+/** Both letters of a conflict XY turn red; AA (added on both sides) uses the modified color */
 function conflictColor(code: string): string {
-  return code === 'AA' ? 'text-warning' : 'text-danger'
+  return code === 'AA' ? 'text-git-modified' : 'text-git-conflicted'
 }
 
 const OP_SUBMIT_LABEL: Record<string, MessageKey> = {
@@ -103,7 +103,7 @@ function StatusBadge({ status, conflict }: { status: string; conflict?: boolean 
   return (
     <span
       className={`shrink-0 text-center font-semibold ${
-        conflict ? `w-5 ${conflictColor(status)}` : 'w-3'
+        conflict ? `w-5 ${conflictColor(status)}` : 'w-[18px]'
       } text-xs ${conflict ? '' : (STATUS_COLOR[status] ?? 'text-muted')}`}
       title={conflict ? t('git.conflictStatus', { status }) : undefined}
     >
@@ -676,7 +676,7 @@ const RepoSection = memo(function RepoSection({
     const isCollapsed = collapsed[key]
     return (
       <div>
-        <div className="group flex items-center gap-1.5 bg-hover px-2 py-[3px]">
+        <div className="group flex items-center gap-1.5 bg-hover pl-3 pr-2 py-[3px]">
           <StagingCheckbox showTip label={t(key === 'staged' ? 'git.unstageAll' : key === 'conflicts' ? 'git.markResolvedFirst' : 'git.stageAll')}
             checked={key === 'staged'} disabled={busy !== null || key === 'conflicts' || files.every(file => file.path.endsWith('/'))}
             onChange={() => { const paths = files.filter(file => !file.path.endsWith('/')).map(file => file.path); if (key === 'staged') void unstage(root.id, paths); else void stage(root.id, paths) }} />
@@ -688,7 +688,7 @@ const RepoSection = memo(function RepoSection({
             <span className="ml-1 min-w-4 rounded-full bg-hover-strong px-1 text-center text-2xs font-medium tabular-nums">{files.length}</span>
           </button>
           {headerAction}
-          <div className="invisible flex items-center gap-0.5 group-hover:visible group-focus-within:visible">
+          <div className="invisible flex items-center gap-0.5 group-hover:visible group-focus-within:visible empty:hidden">
             {actions.map((action) => (
               <button
                 key={action.label}

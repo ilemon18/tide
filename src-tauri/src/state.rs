@@ -67,8 +67,6 @@ pub struct AppState {
     pub menu_bar: crate::menu_bar::SharedMenuBarModel,
     /// One platform clock thread services menu-bar settle/outcome deadlines when a batch needs it.
     pub menu_bar_clock: AtomicBool,
-    /// Recently opened file tabs pushed by the frontend for the macOS menu-bar "Recent Files" section.
-    pub menu_bar_recent_files: Mutex<Vec<crate::menu_bar::RecentFile>>,
     /// User-defined Git scripts are owned by their starting window and reaped on close.
     pub git_action_processes:
         Mutex<HashMap<String, Arc<crate::commands::git_actions::GitActionProcess>>>,
@@ -268,28 +266,6 @@ impl AppState {
             .collect();
         entries.sort_by(|a, b| a.1.cmp(&b.1).then(a.0.cmp(&b.0)));
         entries
-    }
-
-    /// Replace the frontend-owned recent-file list, deduplicating by (root, rel) in arrival order.
-    pub fn set_menu_bar_recent_files(&self, files: Vec<crate::menu_bar::RecentFile>) {
-        let mut seen: HashSet<(String, String)> = HashSet::new();
-        let mut list: Vec<crate::menu_bar::RecentFile> = Vec::new();
-        for file in files {
-            let key = (file.root.clone(), file.rel.clone());
-            if file.root.is_empty() || file.rel.is_empty() || !seen.insert(key) {
-                continue;
-            }
-            list.push(file);
-            if list.len() >= crate::menu_bar::MAX_RECENT_FILES {
-                break;
-            }
-        }
-        *self.menu_bar_recent_files.lock() = list;
-    }
-
-    /// Snapshot of the recent-file list, most recent first.
-    pub fn menu_bar_recent_files(&self) -> Vec<crate::menu_bar::RecentFile> {
-        self.menu_bar_recent_files.lock().clone()
     }
 
     /// Which window has this directory open: a new window opening an open project just focuses it.
@@ -605,37 +581,6 @@ mod tests {
         assert!(state.authorize(sibling.to_string_lossy().as_ref()).is_err());
         state.release_window("w1");
         assert!(state.authorize(granted.to_string_lossy().as_ref()).is_err());
-    }
-
-    fn recent(root: &str, rel: &str, name: &str) -> crate::menu_bar::RecentFile {
-        crate::menu_bar::RecentFile {
-            root: root.into(),
-            rel: rel.into(),
-            name: name.into(),
-        }
-    }
-
-    #[test]
-    fn menu_bar_recent_files_dedupe_cap_and_drop_empty_entries() {
-        let state = super::AppState::default();
-        let mut files: Vec<crate::menu_bar::RecentFile> = (0..10)
-            .map(|i| recent("/repo", &format!("src/file{i}.ts"), &format!("file{i}.ts")))
-            .collect();
-        files.insert(4, recent("/repo", "src/file2.ts", "file2.ts"));
-        files.push(recent("/repo", "", "empty.ts"));
-        files.push(recent("", "src/x.ts", "x.ts"));
-        state.set_menu_bar_recent_files(files);
-
-        let kept = state.menu_bar_recent_files();
-        assert!(kept.len() <= super::super::menu_bar::MAX_RECENT_FILES);
-        // Deduplicated: one entry per (root, rel)
-        let mut seen = std::collections::HashSet::new();
-        for file in &kept {
-            assert!(!file.rel.is_empty() && !file.root.is_empty());
-            assert!(seen.insert((file.root.clone(), file.rel.clone())));
-        }
-        // Cap applied to deduped length
-        assert_eq!(kept.len(), super::super::menu_bar::MAX_RECENT_FILES);
     }
 
     #[test]

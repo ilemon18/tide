@@ -571,7 +571,7 @@ export const zhTW: Messages = {
   'settings.agent.menuBarWindows': '顯示已開啟的專案視窗',
   'settings.agent.menuBarWindowsHint': '在 Tide 選單中列出所有已開啟的專案視窗，點按即可切換至對應視窗。',
   'settings.agent.menuBarRecentFiles': '顯示常用檔案',
-  'settings.agent.menuBarRecentFilesHint': '在 Tide 選單中列出最近常用的 3 個檔案。',
+  'settings.agent.menuBarRecentFilesHint': '在 Tide 選單中列出常用檔案裡最近編輯的 4 個檔案。',
   'settings.agent.browser': '智慧代理瀏覽器視窗',
   'settings.agent.browserHint': '在獨立視窗開啟網頁，登入後可將頁面內容讀入對話。',
   'settings.agent.customPrompt': '自訂提示詞',

@@ -26,10 +26,10 @@ export function cursorSymbolExtension(options: CursorSymbolOptions): Extension {
 
       constructor(private readonly view: EditorView) {
         // The view may not be registered with its pane yet when the state is first mounted.
-        if (!this.publish()) {
+        if (!this.publish(true)) {
           this.frame = requestAnimationFrame(() => {
             this.frame = 0
-            this.publish()
+            this.publish(true)
           })
         }
       }
@@ -48,15 +48,17 @@ export function cursorSymbolExtension(options: CursorSymbolOptions): Extension {
         // Explicit caret navigation remains immediate.
         clearTimeout(this.pending)
         this.pending = undefined
-        this.publish()
+        // Caret/selection moves reuse whatever syntax tree exists: forcing a full parse here would
+        // spend the parse budget on every drag frame of a long file.
+        this.publish(false)
       }
 
-      private publish(): boolean {
+      private publish(force: boolean): boolean {
         const groupId = getGroupOfView(this.view)
         if (!groupId) return false
         const head = this.view.state.selection.main.head
         const path = symbolPathAt(
-          outlineFor(this.view.state, options.langKey()).symbols,
+          outlineFor(this.view.state, options.langKey(), force).symbols,
           head,
         )
         const store = useCursorSymbol.getState()

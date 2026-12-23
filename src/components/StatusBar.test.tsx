@@ -27,6 +27,7 @@ const { state, sync, languages } = vi.hoisted(() => ({
     },
     settings: {
       activityBarGitVisible: false,
+      agentEnabled: true,
       appearance: 'system',
       palette: { dark: true, ui: { accent: '#4488ff' } },
       formatMode: 'off',
@@ -92,6 +93,7 @@ vi.mock('../i18n', () => ({ useT: () => (key: string) => key }))
 vi.mock('./GoLive', () => ({ GoLive: () => null }))
 vi.mock('./UpdateBadge', () => ({ UpdateBadge: () => <span data-testid="update-badge" /> }))
 vi.mock('./Icon', () => ({ Icon: ({ name, className }: { name: string; className?: string }) => <span data-icon={name} className={className} /> }))
+vi.mock('./AgentTaskCenter', () => ({ default: () => <button data-testid="task-center" /> }))
 
 import { StatusBar } from './StatusBar'
 import { openSettings } from '../lib/actions'
@@ -135,4 +137,13 @@ it('hides the favorite files entry when the preference is off', () => {
 it('hosts the update badge at the right of the status bar', () => {
   render(<StatusBar />)
   expect(screen.getByTestId('update-badge')).toBeTruthy()
+})
+
+it('keeps the task center in the compact spacing group after the Git controls', async () => {
+  render(<StatusBar />)
+  const group = (await screen.findByTestId('task-center')).parentElement
+  const gitControls = group?.previousElementSibling
+
+  expect(group?.className).toContain('-ml-[9px]')
+  expect(gitControls?.className).toContain('-ml-[9px]')
 })

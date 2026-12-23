@@ -1827,6 +1827,21 @@ function derivedSurfaceVars(p: Palette): Record<string, string> {
   }
 }
 
+/** Git status decorations follow VS Code: a scheme-aware tone of each palette's semantic color,
+    deepened with the foreground on light schemes and softened toward it on dark schemes so the
+    status letters stay legible without shouting over file names. */
+function gitDecorationVars(p: Palette): Record<string, string> {
+  const mix = (color: string, weight: number) =>
+    `color-mix(in srgb, ${color} ${weight}%, ${p.ui.fg})`
+  return {
+    '--c-git-modified': mix(p.ui.warning, 75),
+    '--c-git-added': mix(p.ui.success, 80),
+    '--c-git-deleted': mix(p.ui.danger, 78),
+    '--c-git-renamed': mix(p.ui.accent, 78),
+    '--c-git-conflicted': mix(p.ui.danger, 85),
+  }
+}
+
 /** Flatten a palette into CSS variables for Tailwind semantic class names */
 export function cssVars(p: Palette): Record<string, string> {
   return {
@@ -1860,6 +1875,7 @@ export function cssVars(p: Palette): Record<string, string> {
       ? p.ui.panel
       : `color-mix(in srgb, ${p.ui.panel} 40%, ${p.ui.bg})`,
     ...derivedSurfaceVars(p),
+    ...gitDecorationVars(p),
     ...graphLanePaletteCssVars(p.ui.bg, p.dark),
   }
 }

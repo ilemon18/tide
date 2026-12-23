@@ -167,6 +167,28 @@ it('joins a pane that mounts after the other one already moved', () => {
   expect(right.element.scrollTop).toBe(600)
 })
 
+it('reports every pane moved by a programmatic write so virtual viewports can refresh before paint', () => {
+  const left = pane()
+  const right = pane()
+  const written: HTMLElement[] = []
+  const sync = createDiffScroll({ onWrite: (el) => written.push(el) })
+  sync.setPane('left', left.element)
+  sync.setPane('right', right.element)
+
+  left.element.scrollTop = 500
+  left.scroll()
+  expect(written).toEqual([right.element])
+
+  written.length = 0
+  sync.jumpTo(900)
+  expect(written).toEqual([left.element, right.element])
+
+  // Writing an unchanged offset does not move the pane, so it needs no extra measure.
+  written.length = 0
+  sync.jumpTo(900)
+  expect(written).toEqual([])
+})
+
 it('removes a detached pane listener and only releases the registered element', () => {
   const { left, sync } = setup()
   const other = pane()

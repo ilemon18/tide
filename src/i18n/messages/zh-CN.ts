@@ -571,7 +571,7 @@ export const zhCN: Messages = {
   'settings.agent.menuBarWindows': '显示已打开的项目窗口',
   'settings.agent.menuBarWindowsHint': '在 Tide 菜单中列出所有打开的项目窗口，点击可切换到对应窗口。',
   'settings.agent.menuBarRecentFiles': '显示常用文件',
-  'settings.agent.menuBarRecentFilesHint': '在 Tide 菜单中列出最近常用的 3 个文件。',
+  'settings.agent.menuBarRecentFilesHint': '在 Tide 菜单中列出常用文件里最近编辑的 4 个文件。',
   'settings.agent.browser': '智能体浏览器窗口',
   'settings.agent.browserHint': '在独立窗口打开网页，登录后可以把页面内容读进对话。',
   'settings.agent.customPrompt': '自定义提示词',

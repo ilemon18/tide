@@ -180,6 +180,20 @@ it('renders a bounded window for a large diff', async () => {
   expect(Number(first?.textContent)).toBeGreaterThan(800)
 })
 
+it('swaps the virtual window before paint when a fast scroll jumps past the old slice', async () => {
+  const context = Array.from({ length: 2000 }, (_, index) => ` context ${index + 1}`)
+  gitDiffFull.mockResolvedValueOnce({
+    patch: ['@@ -1,2001 +1,2001 @@', ...context, '-old', '+new', ''].join('\n'),
+    binary: false,
+    truncated: false,
+  })
+  const { panes } = await open()
+  // No paint(): the window must already cover the new offset when the scroll event returns.
+  move(panes()[0], 20_000)
+  const first = panes()[0].querySelector<HTMLElement>('.diff-line-no')
+  expect(Number(first?.textContent)).toBeGreaterThan(800)
+})
+
 it('opens at the first change with three context rows and follows the final fast-scroll position', async () => {
   const { panes } = await open()
   expect(gitDiffFull).toHaveBeenCalledWith('/repo', 'one.ts', true)
@@ -205,6 +219,19 @@ it('keeps the first-change anchor when the worktree editor mounts and measures i
   move(view.scrollDOM, 0)
   expect(panes()[0].scrollTop).toBeCloseTo(392.9)
   expect(view.scrollDOM.scrollTop).toBeCloseTo(392.9)
+})
+
+it('asks the worktree editor to measure in the same scroll event when the patch pane drives it', async () => {
+  const unstaged: Tab = { ...tab, id: 'diff:worktree', staged: false }
+  const { panes } = await open(unstaged)
+  await act(async () => {})
+  const content = screen.getByRole('textbox', { name: 'diff.editWorktree' })
+  const view = EditorView.findFromDOM(content)!
+  const measure = vi.spyOn(view, 'requestMeasure')
+  // jsdom fires no scroll event for a programmatic scrollTop write; the editor must be asked to refresh
+  // its viewport during this event instead of waiting for a scroll echo in the next frame.
+  move(panes()[0], 500)
+  expect(measure).toHaveBeenCalled()
 })
 
 it('overview click and drag override pending synchronization', async () => {

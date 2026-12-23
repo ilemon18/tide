@@ -8,6 +8,7 @@ import {
   type ReactNode,
   type RefObject,
 } from 'react'
+import { flushSync } from 'react-dom'
 import { EditorState } from '@codemirror/state'
 import { EditorView, keymap } from '@codemirror/view'
 import { api, errorText } from '../lib/ipc'
@@ -337,10 +338,16 @@ export function DiffView({ tab }: Props) {
     onInput: () => {
       pendingScroll.current = null
       pendingLocate.current = false
-      // The other pane was already mirrored synchronously; render its window in the same event so a fast
-      // scroll over the right pane never leaves the left pane with a one-frame blank slice.
+      // The other pane was already mirrored synchronously; commit its window before paint so a fast scroll
+      // over the right pane never leaves the left pane with a one-frame blank slice.
       const pane = leftRef.current ?? rightRef.current
-      if (pane) setViewportTop.current(pane.scrollTop)
+      if (pane) flushSync(() => setViewportTop.current(pane.scrollTop))
+    },
+    onWrite: (el) => {
+      // A CodeMirror scroller written by the sync only re-measures on its own scroll event, which arrives
+      // after this frame was painted; ask it to measure in this frame's animation step so the new offset is
+      // painted with its tinted lines instead of CodeMirror's blank viewport gap.
+      EditorView.findFromDOM(el)?.requestMeasure()
     },
   }), [])
   /** Which tab the current content belongs to: only a tab change clears the view, same-tab refreshes replace in place */

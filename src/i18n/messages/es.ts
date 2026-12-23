@@ -572,7 +572,7 @@ export const es: Messages = {
   'settings.agent.menuBarWindows': 'Mostrar ventanas de proyectos abiertos',
   'settings.agent.menuBarWindowsHint': 'Muestra todas las ventanas de proyectos abiertos en el menú de Tide para cambiar a ellas.',
   'settings.agent.menuBarRecentFiles': 'Mostrar archivos de uso frecuente',
-  'settings.agent.menuBarRecentFilesHint': 'Muestra los 3 archivos que has usado más recientemente en el menú de Tide.',
+  'settings.agent.menuBarRecentFilesHint': 'Muestra los 4 archivos favoritos editados más recientemente en el menú de Tide.',
   'settings.agent.browser': 'Ventana de navegador del agente',
   'settings.agent.browserHint': 'Abre páginas web en su propia ventana para poder leer una página con sesión iniciada en un chat.',
   'settings.agent.customPrompt': 'Prompt personalizado',

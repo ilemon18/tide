@@ -695,12 +695,6 @@ export type AgentMenuBarQueuedTaskRequest = {
   menuBarTask: AgentMenuBarTaskDisplay
 }
 
-export type AgentMenuBarRecentFile = {
-  root: string
-  rel: string
-  name: string
-}
-
 /** A delivered message quoted by the next user turn. Text is a bounded excerpt, not a reference. */
 export type AgentReplyQuote = {
   messageId: string
@@ -1190,8 +1184,6 @@ export const api = {
     invoke<void>('agent_menu_bar_unqueue', { chatId, taskId }),
   agentMenuBarRemove: (chatId: string, revision: number) =>
     invoke<void>('agent_menu_bar_remove', { chatId, revision }),
-  agentMenuBarRecentFiles: (files: AgentMenuBarRecentFile[]) =>
-    invoke<void>('agent_menu_bar_recent_files', { files }),
   agentCancel: (chatId: string) => invoke<void>('agent_cancel', { chatId }),
   /** Open (or navigate) the agent's browser window so the user can sign in */
   browserOpen: (url: string) => invoke<void>('browser_open', { url }),

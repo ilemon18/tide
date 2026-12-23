@@ -248,6 +248,7 @@ export function ModelReasoningPicker({
   const [placement, setPlacement] = useState({ left: 8, top: 8, width: 324, maxHeight: 420 })
   const triggerRef = useRef<HTMLButtonElement>(null)
   const panelRef = useRef<HTMLDivElement>(null)
+  const keyboardOpen = useRef(false)
   const panelId = useId()
 
   useEffect(() => {
@@ -266,9 +267,13 @@ export function ModelReasoningPicker({
 
   useEffect(() => {
     if (!open || disabled) return
-    const selected = panelRef.current?.querySelector<HTMLElement>('[data-agent-model-selected="true"]')
-    ;(selected ?? panelRef.current)?.focus()
-  }, [open, model, disabled])
+    const panel = panelRef.current
+    if (!panel) return
+    const selected = keyboardOpen.current
+      ? panel.querySelector<HTMLElement>('[data-agent-model-selected="true"]')
+      : null
+    ;(selected ?? panel).focus({ preventScroll: true })
+  }, [open, disabled])
 
   useEffect(() => {
     if (!open) return
@@ -353,7 +358,11 @@ export function ModelReasoningPicker({
         aria-haspopup="dialog"
         aria-expanded={open}
         aria-controls={open ? panelId : undefined}
-        onClick={() => setOpen((current) => !current)}
+        onClick={(event) => {
+          const opening = !open
+          keyboardOpen.current = opening && event.detail === 0
+          setOpen(opening)
+        }}
         className="flex h-6 min-w-0 max-w-[280px] items-center gap-1 rounded-[var(--r-control)] px-1.5 text-xs text-muted transition-colors duration-fast hover:bg-hover hover:text-fg disabled:cursor-not-allowed disabled:opacity-40"
       >
         <span className="min-w-0 truncate text-fg/80">{modelLabel}</span>
@@ -374,7 +383,7 @@ export function ModelReasoningPicker({
               aria-modal="false"
               aria-label={t('agent.picker.modelReasoning')}
               tabIndex={-1}
-              className="overlay-popover-surface fixed z-[var(--z-menu)] flex flex-col overflow-hidden p-2.5"
+              className="overlay-popover-surface fixed z-[var(--z-menu)] flex flex-col overflow-hidden p-2.5 outline-none"
               style={placement}
             >
               <div className="shrink-0 px-1 pb-1 text-2xs font-medium text-muted">
@@ -394,7 +403,7 @@ export function ModelReasoningPicker({
                       aria-pressed={selected}
                       data-agent-model-selected={selected ? 'true' : undefined}
                       onClick={() => { if (!selected) onModel(choice.id) }}
-                      className={`flex h-7 w-full items-center gap-2 rounded-[var(--r-row)] px-1.5 text-left text-xs transition-colors duration-fast ${
+                      className={`flex h-7 w-full items-center gap-2 rounded-[var(--r-row)] px-1.5 text-left text-xs transition-colors duration-fast focus-visible:outline-offset-[-2px] ${
                         selected
                           ? 'bg-row-selected text-fg'
                           : 'text-fg/80 hover:bg-hover hover:text-fg'

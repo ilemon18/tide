@@ -717,15 +717,6 @@ pub fn agent_menu_bar_remove(
 }
 
 #[tauri::command]
-pub fn agent_menu_bar_recent_files(
-    state: tauri::State<'_, AppState>,
-    files: Vec<crate::menu_bar::RecentFile>,
-) -> AppResult<()> {
-    state.set_menu_bar_recent_files(files);
-    Ok(())
-}
-
-#[tauri::command]
 pub fn agent_cancel(window: tauri::Window, state: State<'_, AppState>, chat_id: String) -> AppResult<()> {
     let turn = state.agent_turns.lock().get(&chat_id).cloned();
     if let Some(turn) = turn {

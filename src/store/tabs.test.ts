@@ -9,7 +9,6 @@ vi.mock('../lib/ipc', () => ({
     statFile: vi.fn(),
     writeFile: vi.fn(),
     createEntry: vi.fn(),
-    agentMenuBarRecentFiles: vi.fn().mockResolvedValue(undefined),
   },
   errorText: String,
 }))

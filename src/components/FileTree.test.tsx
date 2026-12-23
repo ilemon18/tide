@@ -208,7 +208,7 @@ it('pins directory change dots to the visible edge while row fill spans the scro
   expect(row.style.minWidth).toBe('var(--tree-row-fill, 100%)')
   expect(mark.style.position).toBe('sticky')
   expect(mark.style.right).toBe('8px')
-  expect(mark.querySelector('.bg-warning')).toBeTruthy()
+  expect(mark.querySelector('.bg-git-modified')).toBeTruthy()
 })
 
 it('reveals both scrollbar axes during a user scroll and fades them after 700ms', () => {

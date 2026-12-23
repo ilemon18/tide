@@ -591,7 +591,7 @@ export const en = {
   'settings.agent.menuBarWindows': 'Show open project windows',
   'settings.agent.menuBarWindowsHint': 'Lists every open project window in the Tide menu so you can switch to it.',
   'settings.agent.menuBarRecentFiles': 'Show frequently used files',
-  'settings.agent.menuBarRecentFilesHint': 'Lists the 3 files you have used most recently in the Tide menu.',
+  'settings.agent.menuBarRecentFilesHint': 'Lists the 4 most recently edited favorite files in the Tide menu.',
   'settings.agent.browser': 'Browser window for the agent',
   'settings.agent.browserHint': 'Opens remote pages in their own window so a signed-in page can be read into a chat.',
   'settings.agent.customPrompt': 'Custom prompt',
