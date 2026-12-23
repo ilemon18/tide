@@ -562,6 +562,18 @@ export const ja: Messages = {
 
 
   'settings.about.version': 'バージョン',
+  "settings.agent.recovery": "下書きとキューを復元",
+  "settings.agent.recoveryHint": "メインウィンドウの最大 {count} 件の会話の下書き、キュー、添付テキストとパスを端末に保存します。復元したキューは一時停止します。オフにすると保存したコピーを削除します。",
+  "settings.agent.clearRecovery": "保存したコピーを削除",
+  "settings.agent.clearRecoveryHint": "現在の下書き、キュー、会話履歴は残ります。次回の編集から再び保存します。",
+  "agent.recovery.cleared": "保存したコピーを削除しました。",
+  "agent.recovery.clearFailed": "コピーを削除できませんでした。空き容量を確認して再試行してください。",
+  "agent.recovery.incomplete": "一部の下書きやキューを保存または復元できませんでした。空き容量を確認し、添付サイズを減らしてください。",
+  "agent.recovery.restored": "{count} 件の会話の未送信内容を復元しました。キューは手動で再開してください。",
+  "agent.recovery.interrupted": "前のターンが中断されました。一部の変更は保存済みの可能性があります。",
+  "agent.recovery.continue": "タスクを続ける",
+  "agent.recovery.confirm": "前の会話の文脈を使って次のリクエストを送信しますか？下書きと一時停止中のキューは残ります。",
+  "agent.recovery.prompt": "前回のタスクが中断されました。プロジェクトの状態を確認し、未完了の作業だけを続けてください。結果が不明な操作を繰り返す前に確認してください。",
   "settings.agent.taskAlerts": "バックグラウンドタスクの通知",
   "settings.agent.taskAlertsHint": "入力が必要なときや、タスクが失敗または完了したときに通知します。",
   'settings.agent.history': 'プロジェクトのチャット履歴',

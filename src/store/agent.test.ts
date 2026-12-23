@@ -21,7 +21,7 @@ vi.mock('./settings', () => ({ useSettings: { getState: () => ({ ...settings, pa
 const { setTabName, openChat, openChatInRight, openChatForHistory, replaceChatTab, closeTab, closeTabs, contextTabs, ui, workspace } = vi.hoisted(() => ({
   setTabName: vi.fn(), openChat: vi.fn(), openChatInRight: vi.fn(), openChatForHistory: vi.fn(), replaceChatTab: vi.fn(), closeTab: vi.fn(), closeTabs: vi.fn(),
   contextTabs: { activeId: null as string | null, tabs: [] as Array<{ id: string; kind: string; root: string }>, groups: [] as Array<{ activeId: string }> },
-  ui: { historyOpen: false, historyEpoch: 0, openHistory: vi.fn(), closeHistory: vi.fn(), toast: vi.fn() },
+  ui: { historyOpen: false, historyEpoch: 0, openHistory: vi.fn(), closeHistory: vi.fn(), toast: vi.fn(), confirm: vi.fn() },
   workspace: { activeRootId: '/tmp/project', roots: [{ id: '/tmp/project', lifetime: 1 }] as Array<{ id: string; name?: string; lifetime: number; isGitRepo?: boolean }>, setActiveRoot: vi.fn() },
 }))
 vi.mock('./tabs', () => ({ useTabs: { getState: () => ({ ...contextTabs, setTabName, openChat, openChatInRight, openChatForHistory, replaceChatTab, close: closeTab, closeTabs }) } }))
@@ -2748,6 +2748,59 @@ it('restores a dequeued prompt after a failed provider resume without consuming 
   await vi.advanceTimersByTimeAsync(0)
   expect(useAgent.getState().queues['chat-test'].map(item => item.text)).toEqual(['queued first', 'queued second'])
   expect(useAgent.getState().chats['chat-test'].sessionId).toBe('session-1')
+})
+
+describe('interrupted task continuation', () => {
+  const id = 'chat-test'
+  const interrupted = () => {
+    const source = { ...chat(), status: 'cancelled' as const, sessionId: null,
+      messages: [
+        { id: 'original', at: 1, role: 'user' as const, text: 'Review the layout' },
+        { id: 'partial', at: 2, role: 'assistant' as const, readOnly: true, items: [] },
+      ] }
+    useAgent.setState({
+      chats: { [id]: source }, pages: { [id]: { ...page(), header: { ...source, status: 'running' } } },
+      chatDrafts: { [id]: { text: 'Keep me', mentions: [] } },
+      queues: { [id]: [{ id: 'later', text: 'Later', mentions: [] }] }, pausedQueues: { [id]: true },
+    })
+    return source
+  }
+
+  it('requires consent, preserves read-only access and never drains restored work', async () => {
+    interrupted()
+    const previous = useAgent.getState()
+    ui.confirm.mockResolvedValueOnce(false).mockResolvedValueOnce(true)
+    expect(await previous.continueInterrupted(id, 'partial')).toBe(false)
+    expect(api.agentSend).not.toHaveBeenCalled()
+    expect(await previous.continueInterrupted(id, 'partial')).toBe(true)
+    expect(api.agentSend).toHaveBeenCalledWith(expect.objectContaining({
+      readOnly: true, permissionMode: 'read-only', context: expect.stringContaining('Review the layout'),
+      prompt: expect.stringContaining('agent.recovery.prompt'),
+    }))
+    finishTurn()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(api.agentSend).toHaveBeenCalledOnce()
+    expect(useAgent.getState().chatDrafts[id]).toBe(previous.chatDrafts[id])
+    expect(useAgent.getState().queues[id]).toBe(previous.queues[id])
+    expect(useAgent.getState().pausedQueues[id]).toBe(true)
+  })
+
+  it('rechecks ownership after confirmation and rejects stopped, historical and gated turns', async () => {
+    const source = interrupted()
+    const run = () => useAgent.getState().continueInterrupted(id, 'partial')
+    ui.confirm.mockImplementationOnce(async () => {
+      useAgent.setState({ chats: { [id]: { ...source, model: 'changed' } } })
+      return true
+    })
+    expect(await run()).toBe(false)
+    for (const patch of [{ hasLater: true }, { hasPendingQuestion: true }, { hasUnhandledPlanAction: true },
+      { header: { ...source, status: 'cancelled' } }]) {
+      useAgent.setState({ pages: { [id]: { ...page(), header: { ...source, status: 'running' }, ...patch } } })
+      expect(await run()).toBe(false)
+    }
+    expect(ui.confirm).toHaveBeenCalledOnce()
+    expect(api.agentSend).not.toHaveBeenCalled()
+  })
 })
 
 describe('queue controls', () => {

@@ -37,7 +37,7 @@ import previewLimits from '../lib/gitPreviewLimits.json'
 import { normalizeGitPreview } from '../lib/gitPreview'
 import { applyMemoryProfileChange, setMemoryProfile, setGitPreviewLimits } from '../lib/memoryBudget'
 
-export const SETTINGS_SCHEMA_VERSION = 36
+export const SETTINGS_SCHEMA_VERSION = 37
 export const AGENT_COMPOSER_MIN_HEIGHT = 90
 export const AGENT_COMPOSER_MAX_HEIGHT = 480
 export const AGENT_CUSTOM_PROMPT_MAX_CHARS = 8000
@@ -99,6 +99,7 @@ export const DEFAULT_SETTINGS: Settings = {
   goLiveEnabled: true,
   agentHistoryEnabled: true,
   agentTaskAlerts: true,
+  agentRecovery: false,
   agentMenuBarProgress: true,
   agentMenuBarWindows: true,
   agentMenuBarRecentFiles: true,
@@ -244,6 +245,7 @@ const SHARED_KEYS = [
   'goLiveEnabled',
   'agentHistoryEnabled',
   'agentTaskAlerts',
+  'agentRecovery',
   'agentMenuBarProgress',
   'agentMenuBarWindows',
   'agentMenuBarRecentFiles',
@@ -403,6 +405,8 @@ export function migrateSettings(raw: Settings): Settings {
   // Keep larger stored heights when the current window is short: the composer clamps them for display only.
   // v34 -> v35: local copies of unsaved project text require explicit opt-in.
   next.editorRecovery = raw.editorRecovery === true
+  // v36 -> v37: unsent prompts and attachment text stay in memory unless explicitly enabled.
+  next.agentRecovery = raw.agentRecovery === true
   next.shortcutOverrides = normalizeOverrides(next.shortcutOverrides)
   next.schemaVersion = Math.max(SETTINGS_SCHEMA_VERSION, next.schemaVersion)
   next.fontWeight = normalizedFontWeight(next.fontWeight)
@@ -630,6 +634,7 @@ export const useSettings = create<SettingsStore>((set, get) => ({
       patch.goLiveEnabled !== undefined ||
       patch.agentHistoryEnabled !== undefined ||
       patch.agentTaskAlerts !== undefined ||
+      patch.agentRecovery !== undefined ||
       patch.agentMenuBarProgress !== undefined ||
       patch.agentMenuBarWindows !== undefined ||
       patch.agentMenuBarRecentFiles !== undefined ||

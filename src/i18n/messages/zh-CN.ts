@@ -562,6 +562,18 @@ export const zhCN: Messages = {
 
 
   'settings.about.version': '版本',
+  "settings.agent.recovery": "恢复草稿和队列",
+  "settings.agent.recoveryHint": "在本机保存主窗口中最多 {count} 个打开会话的草稿、队列、附件文本和文件路径。恢复后队列暂停，关闭此项会删除本地副本。",
+  "settings.agent.clearRecovery": "清除恢复副本",
+  "settings.agent.clearRecoveryHint": "保留当前草稿、排队消息和会话历史。再次编辑后会重新保存。",
+  "agent.recovery.cleared": "已清除恢复副本。",
+  "agent.recovery.clearFailed": "清除恢复副本失败，请检查本地存储后重试。",
+  "agent.recovery.incomplete": "部分草稿或队列未能保存或恢复。请检查本地存储空间，并减少附件内容。",
+  "agent.recovery.restored": "已恢复 {count} 个会话的未发送内容。排队消息需手动继续。",
+  "agent.recovery.interrupted": "上次任务意外中断，部分改动可能已写入磁盘。",
+  "agent.recovery.continue": "继续任务",
+  "agent.recovery.confirm": "使用之前的会话上下文发送以下请求？当前草稿和已暂停的队列会保留。",
+  "agent.recovery.prompt": "上次任务意外中断。请先确认项目现状，只继续未完成的工作。结果不明确的操作，请先向我确认再重试。",
   "settings.agent.taskAlerts": "后台任务提醒",
   "settings.agent.taskAlertsHint": "任务需要确认、失败或完成时提醒我。",
   'settings.agent.history': '项目历史对话',

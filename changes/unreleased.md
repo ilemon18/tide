@@ -16,3 +16,5 @@
 - 修复差异视图快速滚动时的闪烁：同步滚动会在绘制前刷新两侧视口，不再短暂露出空白区域。
 - Pause automatic sending in an Agent chat without interrupting the current turn. Reorder queued messages, send one while paused or resume a stopped queue. The task center shows paused queues. Queued resets keep newer drafts.
 - Agent 会话支持暂停自动发送、调整排队顺序和单独发送一条消息。暂停不会打断当前回合，任务停止后可直接继续队列。任务中心显示队列暂停状态，排队的会话重置会保留后来输入的草稿。
+- Opt in under Settings → Agent to restore unsent drafts, attachments, text selections and queued messages in the main window. Restored queues wait for you to resume them. Continue interrupted turns after confirmation or clear local copies without deleting chat history.
+- 在「设置 → Agent」中开启草稿和队列恢复，重启后可找回主窗口会话的未发送内容、附件、输入框选区和排队消息。恢复后的队列等待手动继续。意外中断的任务可在确认后续接，清除本地恢复副本不影响会话历史。

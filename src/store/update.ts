@@ -3,6 +3,7 @@ import { errorText } from '../lib/ipc'
 import { onUpdateProgress, updateApi, type UpdateInfo, type UpdateReport } from '../lib/update'
 import { useTabs } from './tabs'
 import { useSettings } from './settings'
+import { agentBridge } from '../lib/agentBridge'
 import { flushEditorSession } from '../lib/editorSession'
 import { useUi } from './ui'
 import { t } from '../i18n'
@@ -93,6 +94,7 @@ function clearInstallTimer() {
 export async function flushBeforeInstall() {
   await useSettings.getState().flushAsync()
   flushEditorSession()
+  await agentBridge.flushBeforeInstall()
   await useTabs.getState().saveAll()
 }
 

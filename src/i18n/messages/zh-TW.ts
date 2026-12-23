@@ -562,6 +562,18 @@ export const zhTW: Messages = {
 
 
   'settings.about.version': '版本',
+  "settings.agent.recovery": "還原草稿與佇列",
+  "settings.agent.recoveryHint": "在本機儲存主視窗中最多 {count} 個已開啟對話的草稿、佇列、附件文字和檔案路徑。還原後佇列暫停，關閉此選項會刪除本機副本。",
+  "settings.agent.clearRecovery": "清除還原副本",
+  "settings.agent.clearRecoveryHint": "保留目前草稿、佇列訊息與對話紀錄。再次編輯後會重新儲存。",
+  "agent.recovery.cleared": "已清除還原副本。",
+  "agent.recovery.clearFailed": "無法清除還原副本，請檢查本機儲存空間後重試。",
+  "agent.recovery.incomplete": "部分草稿或佇列無法儲存或還原。請檢查本機儲存空間並縮小附件。",
+  "agent.recovery.restored": "已還原 {count} 個對話的未傳送內容。佇列訊息需手動繼續。",
+  "agent.recovery.interrupted": "上次任務意外中斷，部分變更可能已寫入磁碟。",
+  "agent.recovery.continue": "繼續任務",
+  "agent.recovery.confirm": "要使用先前的對話內容傳送以下請求嗎？目前的草稿與暫停的佇列會保留。",
+  "agent.recovery.prompt": "上次任務意外中斷。請先確認專案現況，只繼續未完成的工作。結果不明的操作請先向我確認再重試。",
   "settings.agent.taskAlerts": "背景任務提醒",
   "settings.agent.taskAlertsHint": "任務需要確認、失敗或完成時提醒我。",
   'settings.agent.history': '專案歷史對話',

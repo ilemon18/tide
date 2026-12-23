@@ -701,6 +701,8 @@ export function AgentComposer({
 
       <div className="relative flex flex-col">
         <AgentComposerEditor
+          key={dropChatId}
+          chatId={dropChatId}
           ref={editorRef}
           value={draft}
           attachments={attachments}

@@ -12,6 +12,7 @@ import {
 } from '@codemirror/view'
 import { defaultKeymap, history, historyKeymap, isolateHistory } from '@codemirror/commands'
 import { UI_ICONS, type IconName } from '../assets/uiIcons.generated'
+import { composerRange, rememberComposerRange } from '../lib/agentRecoverySync'
 import type { AgentContextAttachment } from '../lib/ipc'
 import { expandPasteTokens, pastedTextLineCount, pasteToken } from '../lib/agentPaste'
 import { useLocale, useT } from '../i18n'
@@ -26,6 +27,7 @@ export type AgentComposerEditorHandle = {
 type PasteResult = { token: string; text: string }
 
 type Props = {
+  chatId?: string
   value: string
   attachments?: AgentContextAttachment[]
   disabled?: boolean
@@ -196,6 +198,7 @@ function pasteDecorations(
 }
 
 export const AgentComposerEditor = forwardRef<AgentComposerEditorHandle, Props>(function AgentComposerEditor({
+  chatId,
   value,
   attachments = EMPTY_ATTACHMENTS,
   disabled = false,
@@ -322,6 +325,7 @@ export const AgentComposerEditor = forwardRef<AgentComposerEditorHandle, Props>(
     if (!parent) return
     const state = EditorState.create({
       doc: value,
+      selection: chatId ? composerRange(chatId, value.length) : undefined,
       extensions: [
         history(),
         drawSelection(),
@@ -359,7 +363,10 @@ export const AgentComposerEditor = forwardRef<AgentComposerEditorHandle, Props>(
           // before the committed change or lose their end event, which must not disable pickers.
           const composing = update.view.compositionStarted
           if (update.docChanged) onChangeRef.current(text, head, composing)
-          if (update.docChanged || update.selectionSet) onSelectionRef.current(text, head, composing)
+          if (update.docChanged || update.selectionSet) {
+            if (chatId) rememberComposerRange(chatId, text, update.state.selection.main.anchor, head)
+            onSelectionRef.current(text, head, composing)
+          }
         }),
         EditorView.domEventHandlers({
           paste(event, view) {

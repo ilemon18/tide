@@ -3,6 +3,8 @@
  * `store/tabs` would import `store/agent` while the agent store imports `store/tabs`.
  */
 export const agentBridge = {
+  /** Bound by the primary session so the updater does not need to import the chat store. */
+  flushBeforeInstall: async (): Promise<void> => {},
   /** A chat tab was really closed (not just removed from one pane of a split) */
   onTabClosed: (_chatId: string) => {},
   /** Close requests use this callback to protect a chat while its current turn is running. */

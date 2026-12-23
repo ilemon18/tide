@@ -13,10 +13,12 @@ const mocks = vi.hoisted(() => ({
   saveAll: vi.fn(),
   flushAsync: vi.fn(),
   flushEditorSession: vi.fn(),
+  flushAgent: vi.fn(),
   unlisten: vi.fn(),
   tabs: [] as Tab[],
 }))
 
+vi.mock('../lib/agentBridge', () => ({ agentBridge: { flushBeforeInstall: mocks.flushAgent } }))
 vi.mock('../lib/update', () => ({
   updateApi: {
     check: mocks.check,
@@ -92,6 +94,7 @@ beforeEach(() => {
   mocks.saveAll.mockReset().mockResolvedValue(undefined)
   mocks.flushAsync.mockReset().mockResolvedValue(undefined)
   mocks.flushEditorSession.mockReset()
+  mocks.flushAgent.mockReset().mockResolvedValue(undefined)
 })
 
 afterEach(() => {
@@ -161,6 +164,7 @@ it('downloads a known update without installing until the user chooses install',
   await useUpdate.getState().install()
   expect(mocks.flushAsync).toHaveBeenCalledOnce()
   expect(mocks.flushEditorSession).toHaveBeenCalledOnce()
+  expect(mocks.flushAgent).toHaveBeenCalledOnce()
   expect(mocks.saveAll).toHaveBeenCalledOnce()
   expect(mocks.install).toHaveBeenCalledWith(availableInfo.latest)
 })

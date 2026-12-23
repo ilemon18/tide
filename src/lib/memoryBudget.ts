@@ -50,6 +50,10 @@ export const budget = {
   gitPreviewLines: () => Math.floor(preview.lines / (lightMemory() ? previewLimits.lightDivisor : 1)),
   /** Context snapshot limits; request hard limits mirror agent/mod.rs. */
   agentAttachments: () => 8,
+  /** Primary-window Agent session, matching the tab cap in agent/store.rs. */
+  agentSessionTabs: () => 8,
+  agentRecoveryChars: (existing = false) => !existing && lightMemory() ? 256_000 : 512_000,
+  agentRecoveryQueue: () => 64,
   /** Session-only verification batches. Native log tails are capped by gitActionLimits.json. */
   verificationCommands: () => 4,
   verificationBatches: () => lightMemory() ? 4 : 12,

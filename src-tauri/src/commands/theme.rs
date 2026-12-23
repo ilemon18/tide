@@ -135,6 +135,9 @@ pub struct Settings {
     /// Notify the owning window when a background task needs attention or finishes.
     #[serde(default = "default_true", deserialize_with = "deserialize_visibility")]
     pub agent_task_alerts: bool,
+    /// Save unsent drafts and queues in the primary webview only with user consent.
+    #[serde(default, deserialize_with = "deserialize_default_off")]
+    pub agent_recovery: bool,
     /// Show agent turn progress and recent tasks in the macOS menu bar
     #[serde(default = "default_true", deserialize_with = "deserialize_visibility")]
     pub agent_menu_bar_progress: bool,
@@ -434,6 +437,7 @@ impl Default for Settings {
             go_live_enabled: true,
             agent_history_enabled: true,
             agent_task_alerts: true,
+            agent_recovery: false,
             agent_menu_bar_progress: true,
             agent_menu_bar_windows: true,
             agent_menu_bar_recent_files: true,
@@ -951,6 +955,7 @@ assert!(out.get("theme").is_none(), "a retired key must not be written back");
         assert!(settings.agent_history_enabled);
         assert!(settings.agent_menu_bar_progress);
         assert!(settings.agent_task_alerts);
+        assert!(!settings.agent_recovery);
         assert!(settings.agent_custom_prompt.is_empty());
         assert!(settings.go_live_enabled);
         assert!(settings.activity_bar_welcome_visible);
@@ -1171,6 +1176,11 @@ assert!(out.get("theme").is_none(), "a retired key must not be written back");
     fn task_alerts_default_on_and_round_trip_off() {
         let legacy: Settings = serde_json::from_value(serde_json::json!({})).unwrap();
         assert!(legacy.agent_task_alerts);
+        assert!(!legacy.agent_recovery);
+        let enabled: Settings = serde_json::from_value(serde_json::json!({ "agentRecovery": true })).unwrap();
+        assert_eq!(serde_json::to_value(enabled).unwrap()["agentRecovery"], true);
+        let invalid: Settings = serde_json::from_value(serde_json::json!({ "agentRecovery": "true" })).unwrap();
+        assert!(!invalid.agent_recovery);
         let muted: Settings = serde_json::from_value(serde_json::json!({ "agentTaskAlerts": false })).unwrap();
         assert_eq!(serde_json::to_value(muted).unwrap()["agentTaskAlerts"], false);
     }

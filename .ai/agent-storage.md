@@ -2,7 +2,8 @@
 summary: History, paging and persistence
 scope:
   - .ai/agent-storage.md
-  - src/lib/agentSession.ts
+  - src/lib/agentSession*.ts
+  - src/lib/agentRecovery*.ts
   - src/components/AgentHistoryPage*.tsx
   - src-tauri/src/agent/store.rs
   - src-tauri/src/agent/store/history.rs
@@ -14,6 +15,9 @@ keywords:
   - storage
   - 历史
   - 恢复
+  - draft
+  - 草稿
+  - recovery
   - 分页
   - 持久化
 ---
@@ -48,5 +52,7 @@ tabs. Keep transcript v:1 compatible. Runs: [agent.md](./agent.md).
   running, queued, drafted, loading and open-tab work stays resident. Limits live in the store and `memoryBudget`.
 - Provider attribution, reply `quote`, `forkedFrom` and one-shot `carryContext` are optional v:1 fields. Preserve
   through paging/reopen/cloning, reject malformed values, retain `carryContext` on retry and clear after the first
-  accepted send or `/new`. Sent attachments preserve text/metadata; draft attachments stay in memory until close.
-  `normalizeChat` rejects malformed records and Rust preserves unknown fields.
+  accepted send or `/new`. Sent attachments preserve text/metadata. `normalizeChat` rejects malformed records and Rust preserves unknown fields.
+- `agentRecoverySync` checkpoints unsent work only with `agentRecovery` enabled in the primary window. One localStorage record per restored tab contains the draft, CodeMirror range, queue and pause flag. Store attachment snapshots and file paths, never image bytes or settings. Limits live in `memoryBudget.ts` and the native tab cap in `agent/store.rs`. Warn on invalid or oversized work. Never truncate a queue to fit.
+- Restore after loading a matching transcript and checking chat id, open root lifetime, references and window budget. Keep newer work. Always hold restored queues until explicit user action. Close forgets the copy, opt-out clears all, and manual clearing leaves open work intact. Flush pending writes on hide, unload and update.
+- Only a persisted running turn without a final result on the newest page can offer continuation. Exclude compact runs. Require confirmation, recheck ownership, decision gates and permissions, and keep drafts and paused queues. Without a provider session, supply bounded visible dialogue once. Never replay tool actions or approvals on restore.

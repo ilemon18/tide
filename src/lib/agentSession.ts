@@ -1,8 +1,12 @@
 import type { AgentTabRef, AgentTabs } from './ipc'
+import { t } from '../i18n'
+import { useUi } from '../store/ui'
+import { budget } from './memoryBudget'
 import { agentBridge } from './agentBridge'
+import { flushAgentWork, forgetAgentWork, pruneAgentWork, restoreAgentWork, watchAgentWork } from './agentRecoverySync'
 import { nextAgentMenuBarRevision } from './agentMenuBar'
 import { api } from './ipc'
-import { chatTabId, useAgent } from '../store/agent'
+import { chatTabId, flushAgentChatWrites, useAgent } from '../store/agent'
 import { useSettings } from '../store/settings'
 import { useTabs } from '../store/tabs'
 import { IS_PRIMARY_WINDOW, useWorkspace } from '../store/workspace'
@@ -20,8 +24,9 @@ let lastKey = ''
 
 function collect(): AgentTabs {
   const state = useTabs.getState()
-  const chats = state.tabs.filter((tab) => tab.kind === 'chat').slice(0, 8)
+  const chats = state.tabs.filter((tab) => tab.kind === 'chat').slice(0, budget.agentSessionTabs())
   const active = state.tabs.find((tab) => tab.id === state.activeId && tab.kind === 'chat')
+  if (active && !chats.includes(active)) chats[chats.length - 1] = active
   return {
     tabs: chats.map((tab) => ({ id: tab.id.slice('chat:'.length), root: tab.root })),
     active: active ? active.id.slice('chat:'.length) : null,
@@ -36,6 +41,7 @@ function schedule() {
   const key = JSON.stringify(payload)
   if (key === lastKey) return
   lastKey = key
+  watchAgentWork(payload.tabs)
   if (timer) clearTimeout(timer)
   timer = setTimeout(() => {
     timer = null
@@ -60,7 +66,11 @@ export function flushAgentTabs() {
   }
   const payload = collect()
   lastKey = JSON.stringify(payload)
-  void api.agentTabsSave(payload.tabs, payload.active).catch(() => {})
+  watchAgentWork(payload.tabs)
+  flushAgentWork()
+  return api.agentTabsSave(payload.tabs, payload.active).catch(() => {
+    if (useSettings.getState().agentRecovery) useUi.getState().toast(t('agent.recovery.incomplete'), 'warning')
+  })
 }
 
 /**
@@ -72,21 +82,28 @@ export async function restoreAgentChats() {
   try {
     if (useSettings.getState().agentEnabled) {
       const saved = await api.agentTabsLoad().catch(() => null)
+      if (saved && useSettings.getState().agentRecovery) pruneAgentWork(saved.tabs)
       if (saved && saved.tabs.length > 0) {
-        const roots = new Set(useWorkspace.getState().roots.map((root) => root.id))
-        const tabs: AgentTabRef[] = saved.tabs.filter((tab) => roots.has(tab.root)).slice(0, 8)
+        const roots = new Map(useWorkspace.getState().roots.map(root => [root.id, root.lifetime]))
+        const tabs: AgentTabRef[] = saved.tabs.filter(tab => roots.has(tab.root)).slice(0, budget.agentSessionTabs())
         if (tabs.length > 0) {
           // Opening a chat activates it; put the file the user was looking at back in front.
           const previousActive = useTabs.getState().activeId
           const restored: AgentTabRef[] = []
+          let recovered = 0
           for (const ref of tabs) {
-            await useAgent.getState().loadChat(ref.id)
+            if (!useSettings.getState().agentEnabled) break
+            const existed = !!useAgent.getState().chats[ref.id]
+            await useAgent.getState().loadChat(ref.id, ref.root)
             const chat = useAgent.getState().chats[ref.id]
-            // A transcript removed outside Tide must not come back as an empty, broken tab
-            if (!chat) continue
+            // Never bind work to a missing transcript, a different root or a reopened project.
+            if (!chat || chat.root !== ref.root || !useSettings.getState().agentEnabled ||
+                !useWorkspace.getState().roots.some(root => root.id === ref.root && root.lifetime === roots.get(ref.root))) continue
+            if (!existed && restoreAgentWork(ref)) recovered++
             useTabs.getState().openChat(ref.id, ref.root, chat.title)
             restored.push(ref)
           }
+          if (recovered) useUi.getState().toast(t('agent.recovery.restored', { count: recovered }), 'info')
           const active = restored.find((tab) => tab.id === saved.active)
           if (active) useTabs.getState().activate(chatTabId(active.id))
           else if (previousActive) useTabs.getState().activate(previousActive)
@@ -97,15 +114,20 @@ export async function restoreAgentChats() {
     // From now on, tab changes are persisted (an empty set would otherwise wipe the file
     // before the restore above has finished)
     armed = true
+    watchAgentWork(collect().tabs)
     installAgentTabSync()
   }
 }
 
 /** Closing a chat tab stops its process and lets its transcript settle before it leaves memory */
 export function installAgentBridge() {
+  agentBridge.flushBeforeInstall = async () => {
+    await Promise.all([flushAgentChatWrites(), flushAgentTabs()])
+  }
   agentBridge.onChatDeleted = flushAgentTabs
   agentBridge.isChatRunning = (chatId) => useAgent.getState().chats[chatId]?.status === 'running' || !!useAgent.getState().deletingChats[chatId]
   agentBridge.onTabClosed = (chatId) => {
+    if (IS_PRIMARY_WINDOW) forgetAgentWork(chatId)
     // The close is authoritative even when deletion already owns the chat record.
     void api.agentMenuBarRemove(chatId, nextAgentMenuBarRevision()).catch(() => {})
     if (useAgent.getState().deletingChats[chatId]) return

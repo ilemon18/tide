@@ -33,7 +33,7 @@ Rust `src-tauri/src/update.rs` owns the state machine; store drives it. About an
   startup waits for the previous-install report (failure wins), hydration or enabling after launch triggers once, and
   unrelated/off states dedupe. Install needs consent and restarts; accept only HTTPS GitHub URLs and verify size
   plus manifest SHA-256. Never commit generated `latest.json`.
-- Manual checks bypass cache and never use stale data. Download never auto-installs; Install saves the window first.
+- Manual checks bypass cache and never use stale data. Download never auto-installs; Install saves the window first, including [Agent drafts and chat writes](./agent-storage.md) via `agentBridge`.
   Automatic downloads stay quiet on success and failure, leaving failures retryable in the badge/About without a
   toast; manual failures still toast. Missing installer URLs stay a manual release-page action. Retry uses only the
   new asset, busy states dedupe, timeout returns to Install and failed downloads remove partial files. Storage-full

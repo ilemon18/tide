@@ -14,6 +14,7 @@ import { useSettings } from '../store/settings'
 import { useT } from '../i18n'
 import { attachBrowserPage, attachDroppedFile, openSettings } from '../lib/actions'
 import { hasAgentDraftContent } from '../lib/agentPaste'
+import { interruptedTurn } from '../lib/agentRecovery'
 import { AgentQueue } from './AgentQueue'
 import { AgentComposer } from './AgentComposer'
 import { AgentProviderIcon } from './AgentProviderIcon'
@@ -67,6 +68,7 @@ export function AgentChat({ chatId, visible = true }: { chatId: string; visible?
   const browserEnabled = useSettings((s) => s.browserEnabled)
   // The browser button only appears when the feature is on, so an off setting leaves no dead icon.
   const [browserOpen, setBrowserOpen] = useState(false)
+  const [dismissedTurn, setDismissedTurn] = useState<string>()
   const [highlightId, setHighlightId] = useState<string | null>(null)
   const highlightTimer = useRef<number | null>(null)
   useEffect(() => {
@@ -419,6 +421,7 @@ export function AgentChat({ chatId, visible = true }: { chatId: string; visible?
     )
   }
 
+  const interrupted = interruptedTurn(chat, page)
   const pendingQuestion = findPendingQuestion(chat.messages)
   const pendingPlan = findPendingPlanAction(chat.messages)
   const draft: AgentDraft = draftState ?? { text: '', mentions: [] }
@@ -651,6 +654,23 @@ export function AgentChat({ chatId, visible = true }: { chatId: string; visible?
               </div>
             ) : null}
             {initialConversation && chat.error ? <div role="alert" className="text-xs text-danger">{chat.error}</div> : null}
+            {interrupted && interrupted.id !== dismissedTurn && !contextFull && !pendingQuestion && !pendingPlan &&
+              !page?.hasPendingQuestion && !page?.hasUnhandledPlanAction && (
+              <div role="status" className="flex flex-wrap items-center gap-2 rounded-[var(--r-row)] bg-warning/10 px-2 py-1.5 text-xs">
+                <span className="min-w-0 flex-1">{t('agent.recovery.interrupted')}</span>
+                <button type="button" className="text-accent hover:underline disabled:opacity-40"
+                  disabled={!enabled || providerMissing || !!pageLoading || !!interjecting || (!!queued?.length && !queuePaused)}
+                  onClick={() => {
+                    void useAgent.getState().continueInterrupted(chatId, interrupted.id).then(accepted => {
+                      if (accepted) followQueue()
+                    })
+                  }}>{t('agent.recovery.continue')}</button>
+                <button type="button" aria-label={t('common.close')} className="rounded p-1 text-muted hover:bg-hover"
+                  onClick={() => setDismissedTurn(interrupted.id)}>
+                  <Icon name="close" size={12} />
+                </button>
+              </div>
+            )}
             {queued?.length ? (
               <AgentQueue key={chatId} chatId={chatId} items={queued} paused={queuePaused} running={running}
                 busy={!!interjecting} unavailable={!enabled || !!providerMissing || !!pageLoading}

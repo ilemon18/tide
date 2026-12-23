@@ -313,6 +313,8 @@ export type Settings = {
   agentHistoryEnabled: boolean
   /** Background task alerts in the owning window */
   agentTaskAlerts: boolean
+  /** Opt-in unsent work in the primary webview, separate from transcripts. */
+  agentRecovery: boolean
   /** Show agent progress in the macOS menu bar */
   agentMenuBarProgress: boolean
   /** Show open project windows in the macOS menu bar popup */

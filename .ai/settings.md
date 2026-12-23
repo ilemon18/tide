@@ -47,3 +47,4 @@ runtime: [runtime.md](./runtime.md).
 - Schema 35 adds shared `editorRecovery`, opt-in and independent of auto-save. Disabling clears local checkpoints.
 - Schema 36 adds shared `agentTaskAlerts` in Agent settings. Defaults on, preserves explicit off and works
   independently of history visibility and macOS menu-bar progress.
+- Schema 37 adds shared `agentRecovery`, off by default. The Agent section controls local recovery and clearing. [Agent storage](./agent-storage.md) owns the copies. Only the preference travels with settings.

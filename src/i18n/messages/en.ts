@@ -582,6 +582,18 @@ export const en = {
 
   // ---------------------------------------------------------------- Settings: about
   'settings.about.version': 'Version',
+  "settings.agent.recovery": "Restore drafts and queues",
+  "settings.agent.recoveryHint": "Save drafts, queues, attachment text and paths locally for up to {count} open chats in the main window. Restored queues start paused. Turning this off deletes saved copies.",
+  "settings.agent.clearRecovery": "Clear saved copies",
+  "settings.agent.clearRecoveryHint": "Open drafts, queued messages and chat history will stay intact. New edits will be saved again.",
+  "agent.recovery.cleared": "Saved copies cleared.",
+  "agent.recovery.clearFailed": "Could not clear saved copies. Check local storage and try again.",
+  "agent.recovery.incomplete": "Some drafts or queues could not be saved or restored. Check local storage and reduce attachment sizes.",
+  "agent.recovery.restored": "Restored unsent work in {count} chats. Queues stay paused until you resume them.",
+  "agent.recovery.interrupted": "The last turn was interrupted. Some changes may already be on disk.",
+  "agent.recovery.continue": "Continue task",
+  "agent.recovery.confirm": "Send this request with the previous conversation context? Your draft and paused queue will stay intact.",
+  "agent.recovery.prompt": "The previous turn was interrupted. Check the current project state and continue only the unfinished work. Ask me before repeating any action with an uncertain outcome.",
   "settings.agent.taskAlerts": "Background task alerts",
   "settings.agent.taskAlertsHint": "Notify me when a task needs input, fails, or finishes.",
   'settings.agent.history': 'Project chat history',

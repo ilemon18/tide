@@ -37,6 +37,7 @@ import {
   type AgentDraft,
   type AgentSkillInfo,
 } from '../lib/agentCommand'
+import { interruptedTurn } from '../lib/agentRecovery'
 import { isContextFull, isContextOverflow } from '../lib/agentContextLimit'
 import { buildCompactPrompt, compactInstruction } from '../lib/agentCompact'
 import { t } from '../i18n'
@@ -604,6 +605,7 @@ type AgentStore = {
   loadSkills: (root: string) => Promise<void>
   sendMessage: (chatId: string, draft: AgentDraft) => Promise<void>
   /** Start a read-only follow-up that reviews the files changed by the latest reply. */
+  continueInterrupted: (chatId: string, messageId: string) => Promise<boolean>
   reviewTurnChanges: (chatId: string, messageId: string) => Promise<boolean>
   answerQuestion: (chatId: string, itemId: string, answer: string) => Promise<boolean>
   resolvePlanAction: (chatId: string, itemId: string, action: AgentPlanAction, instructions?: string, draft?: AgentDraft) => Promise<boolean>
@@ -696,6 +698,12 @@ function chatEpoch(id: string) {
   let epoch = chatEpochs.get(id)
   if (!epoch) { epoch = { deleted: false }; chatEpochs.set(id, epoch) }
   return epoch
+}
+
+/** Installation can await IPC writes. The normal unload handler still checkpoints synchronously. */
+export async function flushAgentChatWrites() {
+  useAgent.getState().flushChats()
+  await Promise.all([...writeQueues.values()])
 }
 
 function queueChatSave(chatId: string, chat: AgentChat): Promise<void> {
@@ -1043,7 +1051,8 @@ export const useAgent = create<AgentStore>((set, get) => {
     appendUser: boolean,
     composerDraft?: AgentDraft,
     readOnlyOverride?: boolean,
-    { compact = false, actionItemId, transientContext, menuBarTaskId }: {
+    { compact = false, actionItemId, transientContext, menuBarTaskId, fallbackContext }: {
+      fallbackContext?: string
       compact?: boolean
       actionItemId?: string
       transientContext?: string
@@ -1106,7 +1115,8 @@ export const useAgent = create<AgentStore>((set, get) => {
         quote: draft.quote,
       })
     }
-    const { planning, readOnly, requestPrompt, requestChars } = prepareAgentRequest(chat, draft, {
+    const carryContext = chat.carryContext || fallbackContext
+    const { planning, readOnly, requestPrompt, requestChars } = prepareAgentRequest({ ...chat, carryContext }, draft, {
       compact, readOnlyOverride, transientContext,
     })
     if (requestChars > budget.agentCompactChars()) {
@@ -1184,7 +1194,7 @@ export const useAgent = create<AgentStore>((set, get) => {
         sessionId: compact ? null : chat.sessionId,
         model: chat.model || null,
         effort: chat.effort || null,
-        context: chat.carryContext ?? null,
+        context: carryContext ?? null,
         quote: draft.quote ?? null,
         // An old summary is not folded in: the request already carries the transcript tail, and
         // keeping both would spend the budget twice on the same history.
@@ -2990,6 +3000,33 @@ export const useAgent = create<AgentStore>((set, get) => {
         return
       }
       await runTurn(chatId, next, true, composerDraft)
+    },
+
+    continueInterrupted: async (chatId, messageId) => {
+      const chat = get().chats[chatId]
+      const source = chat && interruptedTurn(chat, get().pages[chatId])
+      const ready = () => {
+        const state = get()
+        return state.chats[chatId] === chat && useSettings.getState().agentEnabled &&
+          !state.deletingChats[chatId] && !state.pageLoading[chatId] && !state.interjecting[chatId] &&
+          !resetLocks.has(chatId) && !pendingSessionGate(chatId) && !chat.contextExhausted &&
+          !isContextFull(chat.currentContext) && (!state.queues[chatId]?.length || !!state.pausedQueues[chatId]) &&
+          ![...planActionLocks].some(key => key.startsWith(chatId + ':')) &&
+          interruptedTurn(chat, state.pages[chatId]) === source
+      }
+      if (!source || source.id !== messageId || !ready()) return false
+      const prompt = t('agent.recovery.prompt')
+      const confirmed = await useUi.getState().confirm({
+        title: t('agent.recovery.continue'),
+        message: t('agent.recovery.confirm') + '\n\n' + prompt,
+        confirmText: t('agent.send'),
+      })
+      if (!confirmed || !ready()) return false
+      // An interrupted first turn may not yet have a provider session. Carry visible dialogue once.
+      const fallbackContext = chat.sessionId || chat.carryContext || chat.compactSummary ? undefined
+        : buildReplyCarryContext(chat.messages, Math.floor(budget.agentCompactChars() / 2))
+      return runTurn(chatId, { text: prompt, mentions: [] }, true, undefined,
+        source.readOnly ? true : undefined, { fallbackContext })
     },
 
     reviewTurnChanges: async (chatId, messageId) => {

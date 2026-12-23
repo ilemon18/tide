@@ -563,6 +563,18 @@ export const es: Messages = {
 
 
   'settings.about.version': 'Versión',
+  "settings.agent.recovery": "Restaurar borradores y colas",
+  "settings.agent.recoveryHint": "Guarda localmente borradores, colas, texto adjunto y rutas de hasta {count} chats abiertos en la ventana principal. Las colas se restauran en pausa. Al desactivar esta opción se eliminan las copias.",
+  "settings.agent.clearRecovery": "Borrar copias guardadas",
+  "settings.agent.clearRecoveryHint": "Se conservan los borradores abiertos, la cola y el historial. Los cambios posteriores volverán a guardarse.",
+  "agent.recovery.cleared": "Se borraron las copias guardadas.",
+  "agent.recovery.clearFailed": "No se pudieron borrar las copias. Revisa el almacenamiento local y vuelve a intentarlo.",
+  "agent.recovery.incomplete": "No se pudieron guardar o restaurar algunos borradores o colas. Revisa el espacio local y reduce los adjuntos.",
+  "agent.recovery.restored": "Se recuperó el trabajo sin enviar de {count} chats. Las colas quedan en pausa hasta que las reanudes.",
+  "agent.recovery.interrupted": "Se interrumpió el último turno. Es posible que algunos cambios ya estén en el disco.",
+  "agent.recovery.continue": "Continuar tarea",
+  "agent.recovery.confirm": "¿Enviar esta solicitud con el contexto de la conversación anterior? Se conservarán el borrador y la cola en pausa.",
+  "agent.recovery.prompt": "Se interrumpió la tarea anterior. Comprueba el estado del proyecto y continúa solo el trabajo pendiente. Consúltame antes de repetir acciones cuyo resultado sea incierto.",
   "settings.agent.taskAlerts": "Avisos de tareas en segundo plano",
   "settings.agent.taskAlertsHint": "Avisarme cuando una tarea requiera mi intervención, falle o termine.",
   'settings.agent.history': 'Historial de chats del proyecto',

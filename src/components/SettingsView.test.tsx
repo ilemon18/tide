@@ -21,7 +21,7 @@ lightweightMode: false, locale: 'en', appearance: 'light', themeLight: 'tide', t
     terminalFontSize: 13, terminalScrollback: 2000, terminalWebgl: false, agentEnabled: true,
     goLiveEnabled: true,
     agentCustomPrompt: '', agentDefaultProvider: '', agentDefaultModel: '', agentDefaultEffort: '',
-    agentDefaultPermissionMode: 'workspace-write', agentHistoryEnabled: true, agentTaskAlerts: true, agentMenuBarProgress: true, autoUpdate: false,
+    agentDefaultPermissionMode: 'workspace-write', agentHistoryEnabled: true, agentTaskAlerts: true, agentRecovery: false, agentMenuBarProgress: true, autoUpdate: false,
     browserEnabled: false,
     configBackupEnabled: false, configBackupFolder: '', configBackupInterval: 'daily', configBackupMode: 'dated', configBackupLastAt: 0,
     activityBarWelcomeVisible: true, activityBarGitVisible: true, activityBarStructureVisible: true,
@@ -34,7 +34,7 @@ vi.mock('../store/ui', async () => {
   const useUi = create(() => ({
     settingsSection: 'general' as SettingsSectionId,
     setSettingsSection: (settingsSection: SettingsSectionId) => useUi.setState({ settingsSection }),
-    toast: vi.fn(),
+    toast: vi.fn(), confirm: vi.fn(),
   }))
   return { useUi }
 })
@@ -71,7 +71,7 @@ beforeEach(() => {
   applyLocale('en')
   useUi.setState({ settingsSection: 'general' })
   useUpdate.setState({ status: 'idle', info: null, percent: 0, error: null, installedTo: '' })
-  useSettings.setState({ configBackupEnabled: false, configBackupFolder: '', agentEnabled: true, agentTaskAlerts: true })
+  useSettings.setState({ configBackupEnabled: false, configBackupFolder: '', agentEnabled: true, agentTaskAlerts: true, agentRecovery: false })
   vi.clearAllMocks()
   Object.defineProperty(HTMLElement.prototype, 'scrollTo', { configurable: true, value: vi.fn() })
 })
@@ -84,6 +84,22 @@ afterEach(() => {
 function selectSection(section: SettingsSectionId) {
   fireEvent.click(screen.getByRole('button', { name: t(`settings.section.${section}.label`) }))
 }
+
+it('offers opt-in recovery and confirms clearing unsent copies independently of history', async () => {
+  render(<SettingsView />)
+  selectSection('agent')
+  fireEvent.click(screen.getByRole('button', { name: t('settings.agent.recovery') }))
+  expect(useSettings.getState().patch).toHaveBeenCalledWith({ agentRecovery: true })
+  act(() => useSettings.setState({ agentRecovery: true }))
+  const key = 'tide.agent.recovery.v1:test'
+  localStorage.setItem(key, 'saved')
+  vi.mocked(useUi.getState().confirm).mockResolvedValueOnce(false).mockResolvedValueOnce(true)
+  const clear = screen.getByRole('button', { name: t('settings.agent.clearRecovery') })
+  await act(async () => { fireEvent.click(clear) })
+  expect(localStorage.getItem(key)).toBe('saved')
+  await act(async () => { fireEvent.click(clear) })
+  expect(localStorage.getItem(key)).toBeNull()
+})
 
 it('allows background task alerts to be muted independently of macOS menu-bar progress', () => {
   platform.mac = false

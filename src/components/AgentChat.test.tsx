@@ -11,7 +11,7 @@ const { state, initialChat, actions, settings } = vi.hoisted(() => {
     status: 'running', sessionId: null, error: null, createdAt: 0, updatedAt: 0,
     messages: [{ id: 'reply', role: 'assistant', at: 0, items: [{ id: 'text', type: 'text', text: 'Latest output' }] }],
   }
-  const actions = { stop: vi.fn(), markChatFocused: vi.fn(), loadProviders: vi.fn(), loadCatalog: vi.fn(), loadPage: vi.fn(), loadHistory: vi.fn(), prefetchHistory: vi.fn().mockResolvedValue(undefined), clearHistory: vi.fn(), deleteChat: vi.fn().mockResolvedValue(true), resumeChat: vi.fn().mockResolvedValue(true), loadChat: vi.fn().mockResolvedValue(undefined), openChatTab: vi.fn(), sendMessage: vi.fn(), continuePlan: vi.fn(), setQueuePaused: vi.fn().mockReturnValue(true), moveQueued: vi.fn(), interjectQueued: vi.fn(), removeQueued: vi.fn(), editQueued: vi.fn().mockReturnValue(true), resetChat: vi.fn().mockResolvedValue(true), newChatFrom: vi.fn() }
+  const actions = { stop: vi.fn(), markChatFocused: vi.fn(), loadProviders: vi.fn(), loadCatalog: vi.fn(), loadPage: vi.fn(), loadHistory: vi.fn(), prefetchHistory: vi.fn().mockResolvedValue(undefined), clearHistory: vi.fn(), deleteChat: vi.fn().mockResolvedValue(true), resumeChat: vi.fn().mockResolvedValue(true), loadChat: vi.fn().mockResolvedValue(undefined), openChatTab: vi.fn(), sendMessage: vi.fn(), continuePlan: vi.fn(), continueInterrupted: vi.fn().mockResolvedValue(false), setQueuePaused: vi.fn().mockReturnValue(true), moveQueued: vi.fn(), interjectQueued: vi.fn(), removeQueued: vi.fn(), editQueued: vi.fn().mockReturnValue(true), resetChat: vi.fn().mockResolvedValue(true), newChatFrom: vi.fn() }
   const settings = { agentEnabled: true, agentHistoryEnabled: true, shortcutOverrides: {} }
   return { initialChat, actions, settings, state: {
     chats: { chat: initialChat } as Record<string, Chat>, pages: {} as Record<string, Partial<AgentChatPage>>,
@@ -918,6 +918,22 @@ it('shows a lighter queued card and interjects its selected message before resum
   expect((screen.getByRole('button', { name: 'agent.queue.send' }) as HTMLButtonElement).disabled).toBe(true)
   expect((screen.getByRole('button', { name: 'agent.queue.edit' }) as HTMLButtonElement).disabled).toBe(true)
   expect((screen.getByRole('button', { name: 'agent.queue.remove' }) as HTMLButtonElement).disabled).toBe(true)
+})
+
+it('offers explicit continuation only for an interrupted latest turn', async () => {
+  state.chats.chat = { ...initialChat, status: 'cancelled' }
+  state.pages.chat = { header: { id: 'chat', root: '/repo', status: 'cancelled' } }
+  const { rerender } = render(<AgentChat chatId="chat" />)
+  expect(screen.queryByText('agent.recovery.continue')).toBeNull()
+  state.pages.chat = { header: { id: 'chat', root: '/repo', status: 'running' } }
+  rerender(<AgentChat chatId="chat" />)
+  expect(actions.continueInterrupted).not.toHaveBeenCalled()
+  await act(async () => { fireEvent.click(screen.getByText('agent.recovery.continue')) })
+  expect(actions.continueInterrupted).toHaveBeenCalledWith('chat', 'reply')
+  expect(actions.sendMessage).not.toHaveBeenCalled()
+  state.pages.chat = { ...state.pages.chat, hasLater: true }
+  rerender(<AgentChat chatId="chat" />)
+  expect(screen.queryByText('agent.recovery.continue')).toBeNull()
 })
 
 it('pauses or resumes the displayed queue and keeps its controls available when collapsed', () => {

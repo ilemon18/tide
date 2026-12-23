@@ -860,6 +860,18 @@ it('commits the memory profile before notifying settings subscribers', () => {
   expect(order.slice(0, 2)).toEqual(['profile:light', 'setting:true'])
 })
 
+it('requires explicit opt-in to share Agent recovery preferences', () => {
+  expect(DEFAULT_SETTINGS.agentRecovery).toBe(false)
+  expect(migrateSettings({ schemaVersion: 36, editorRecovery: true } as Settings)).toMatchObject({
+    agentRecovery: false, editorRecovery: true, schemaVersion: SETTINGS_SCHEMA_VERSION,
+  })
+  expect(migrateSettings({ agentRecovery: 'true' } as unknown as Settings).agentRecovery).toBe(false)
+  useSettings.getState().applyExternal({ ...DEFAULT_SETTINGS, agentRecovery: true })
+  expect(useSettings.getState().agentRecovery).toBe(true)
+  useSettings.getState().applyExternal({ ...DEFAULT_SETTINGS, agentRecovery: false })
+  expect(useSettings.getState().agentRecovery).toBe(false)
+})
+
 it('migrates task alerts independently of history and preserves a shared opt-out', () => {
   expect(migrateSettings({ schemaVersion: 35, agentHistoryEnabled: false } as Settings)).toMatchObject({
     agentTaskAlerts: true, agentHistoryEnabled: false, schemaVersion: SETTINGS_SCHEMA_VERSION,

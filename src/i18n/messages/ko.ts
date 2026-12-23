@@ -562,6 +562,18 @@ export const ko: Messages = {
 
 
   'settings.about.version': '버전',
+  "settings.agent.recovery": "초안 및 대기열 복원",
+  "settings.agent.recoveryHint": "기본 창에 열린 대화 최대 {count}개의 초안, 대기열, 첨부 텍스트와 파일 경로를 기기에 저장합니다. 복원된 대기열은 일시 중지됩니다. 끄면 저장된 사본이 삭제됩니다.",
+  "settings.agent.clearRecovery": "저장된 사본 삭제",
+  "settings.agent.clearRecoveryHint": "열려 있는 초안, 대기 중인 메시지와 대화 기록은 유지됩니다. 다음 편집부터 다시 저장합니다.",
+  "agent.recovery.cleared": "저장된 사본을 삭제했습니다.",
+  "agent.recovery.clearFailed": "사본을 삭제하지 못했습니다. 저장 공간을 확인하고 다시 시도하세요.",
+  "agent.recovery.incomplete": "일부 초안 또는 대기열을 저장하거나 복원하지 못했습니다. 저장 공간을 확인하고 첨부 파일 크기를 줄이세요.",
+  "agent.recovery.restored": "대화 {count}개의 미전송 내용을 복원했습니다. 대기열을 직접 재개하세요.",
+  "agent.recovery.interrupted": "이전 작업이 중단되었습니다. 일부 변경 사항은 이미 디스크에 저장되었을 수 있습니다.",
+  "agent.recovery.continue": "작업 계속",
+  "agent.recovery.confirm": "이전 대화의 맥락을 포함해 다음 요청을 보낼까요? 초안과 일시 중지된 대기열은 유지됩니다.",
+  "agent.recovery.prompt": "이전 작업이 중단되었습니다. 프로젝트 상태를 먼저 확인하고 미완료 작업만 계속하세요. 결과가 불분명한 작업은 다시 실행하기 전에 제게 확인하세요.",
   "settings.agent.taskAlerts": "백그라운드 작업 알림",
   "settings.agent.taskAlertsHint": "입력이 필요하거나 작업이 실패 또는 완료되면 알립니다.",
   'settings.agent.history': '프로젝트 채팅 기록',
