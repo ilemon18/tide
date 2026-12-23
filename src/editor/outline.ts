@@ -133,7 +133,7 @@ export function outlineFor(state: EditorState, langKey: string | null): OutlineR
   const hit = outlineCache.get(state.doc)
   if (hit && hit.langKey === langKey && hit.tree === tree) return hit.result
   const result = computeOutline(state, langKey)
-  outlineCache.set(state.doc, { tree, langKey, result })
+  outlineCache.set(state.doc, { tree: syntaxTree(state), langKey, result })
   return result
 }
 

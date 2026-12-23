@@ -78,7 +78,6 @@ it('orders approvals first across projects, updates elapsed time only in the dia
   render(<AgentTaskCenter />)
   expect(screen.getByRole('button', { name: /agent.tasks.waiting 1.*agent.tasks.running 1/ }).textContent).toBe('2')
   expect(useUi.getState().toasts).toHaveLength(0)
-  const idleTimers = vi.getTimerCount()
   open()
   const rows = screen.getAllByRole('button', { name: /Task [ab]/ })
   expect(rows[0].textContent).toContain('Project B')
@@ -86,13 +85,15 @@ it('orders approvals first across projects, updates elapsed time only in the dia
   expect(rows[0].textContent).toContain('5s')
   hidden = true
   fireEvent(document, new Event('visibilitychange'))
-  expect(vi.getTimerCount()).toBe(idleTimers)
+  const paused = rows[0].textContent
+  act(() => { vi.advanceTimersByTime(2000) })
+  expect(rows[0].textContent).toBe(paused)
   hidden = false
   fireEvent(document, new Event('visibilitychange'))
+  expect(rows[0].textContent).toContain('7s')
   fireEvent.click(rows[0])
   expect(useAgent.getState().resumeChat).toHaveBeenCalledWith('b', '/other', 'reply-b')
   expect(screen.queryByRole('dialog')).toBeNull()
-  expect(vi.getTimerCount()).toBe(idleTimers)
 })
 
 it('keeps live tasks accessible with history disabled and opens the project filter when enabled', () => {

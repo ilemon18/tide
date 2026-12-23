@@ -22,3 +22,5 @@
 - 可以从自己发送的消息分叉会话，也可以在发送 `/review`、`/test` 或 `/explain` 前选择操作范围。
 - Switch project windows and open frequently used files from the compact macOS menu bar. Both sections can be hidden in Agent settings.
 - macOS 菜单栏支持切换项目窗口、打开常用文件，可在 Agent 设置中分别隐藏这两项。
+- Sharpen text and borders on low-DPI displays and resolve bare inline-code filenames in Agent replies.
+- 在低 DPI 显示器上锐化文字与边框，并解析 Agent 回复中仅含文件名的行内代码链接。

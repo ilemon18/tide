@@ -25,6 +25,15 @@ vi.mock('./GitBlameView', () => ({ GitBlameView: () => null }))
 import { GitGraphView } from './GitGraphView'
 import { openGitGT } from '../lib/gitgt'
 import { gitGraphNavigation, jumpToGitCommit } from '../lib/gitGraphState'
+
+async function findRow(text: string): Promise<HTMLElement> {
+  let row: HTMLElement | undefined
+  await waitFor(() => {
+    row = screen.getAllByRole('row').find(item => item.textContent?.includes(text))
+    expect(row).toBeTruthy()
+  })
+  return row!
+}
 beforeEach(() => {
   vi.clearAllMocks()
   for (const fn of Object.values(api)) fn.mockReset()
@@ -66,7 +75,7 @@ it.each([true, false])('locates a selected local branch tip after deep scrolling
     snapshot: 'snapshot', offset: 0, hasMore: false, total: query.scope === 'branch' ? branchCommits.length : 1,
   }))
   render(<GitGraphView root="/repo" />)
-  const headRow = await screen.findByText('Current HEAD')
+  const headRow = await findRow('Current HEAD')
   const scroller = headRow.closest('[role="row"]')?.closest('.overflow-auto') as HTMLDivElement
   scroller.scrollTo = ((options?: ScrollToOptions) => { scroller.scrollTop = options?.top ?? 0 }) as typeof scroller.scrollTo
   scroller.scrollTop = 560
@@ -101,7 +110,7 @@ it('locates a selected remote branch from the page baseline when cached branch d
     snapshot: 'snapshot', offset: 0, hasMore: false, total: query.scope === 'branch' ? branchCommits.length : 1,
   }))
   render(<GitGraphView root="/repo" />)
-  const headRow = await screen.findByText('Current HEAD')
+  const headRow = await findRow('Current HEAD')
   const scroller = headRow.closest('[role="row"]')?.closest('.overflow-auto') as HTMLDivElement
   scroller.scrollTo = ((options?: ScrollToOptions) => { scroller.scrollTop = options?.top ?? 0 }) as typeof scroller.scrollTo
   scroller.scrollTop = 420
@@ -130,7 +139,7 @@ it('prefers the selected branch snapshot tip when the cached branch list is stal
     snapshot: 'snapshot', offset: 0, hasMore: false, total: query.scope === 'branch' ? 2 : 1,
   }))
   render(<GitGraphView root="/repo" />)
-  const headRow = await screen.findByText('Current HEAD')
+  const headRow = await findRow('Current HEAD')
   const scroller = headRow.closest('[role="row"]')?.closest('.overflow-auto') as HTMLDivElement
   scroller.scrollTo = ((options?: ScrollToOptions) => { scroller.scrollTop = options?.top ?? 0 }) as typeof scroller.scrollTo
   scroller.scrollTop = 400
@@ -162,7 +171,7 @@ it.each([
     snapshot: 'snapshot', offset: 0, hasMore: false, total: commits.length,
   }))
   render(<GitGraphView root="/repo" />)
-  const row = await screen.findByText('Current HEAD')
+  const row = await findRow('Current HEAD')
   const scroller = row.closest('[role="row"]')?.closest('.overflow-auto') as HTMLDivElement
   scroller.scrollTo = ((options?: ScrollToOptions) => { scroller.scrollTop = options?.top ?? 0 }) as typeof scroller.scrollTo
   scroller.scrollTop = 420
@@ -221,7 +230,7 @@ it('keeps rendered history visible while a background reload is in flight', asyn
   })
   api.gitGraphPage.mockResolvedValueOnce(page(before, 'Before'))
   const view = render(<GitGraphView root="/repo" />)
-  await screen.findByText('Before')
+  await findRow('Before')
 
   let finish!: (value: unknown) => void
   api.gitGraphPage.mockImplementationOnce(() => new Promise(resolve => { finish = resolve }))
@@ -244,7 +253,7 @@ it('keeps the previous page visible with a loading state while graph filters rel
   })
   api.gitGraphPage.mockResolvedValueOnce(page(before, 'Before'))
   render(<GitGraphView root="/repo" />)
-  await screen.findByText('Before')
+  await findRow('Before')
 
   let finish!: (value: unknown) => void
   api.gitGraphPage.mockImplementationOnce(() => new Promise(resolve => { finish = resolve }))
@@ -381,8 +390,8 @@ it('anchors a selected commit before the working-tree row when sorting', async (
     refs: [], branches: ['main'], branch: 'main', head, snapshot: 'snapshot', offset: 0, hasMore: false, total: 2,
   })
   render(<GitGraphView root="/repo" />)
-  await screen.findByText('Selected commit')
-  await screen.findByText('git.graph.working')
+  await findRow('Selected commit')
+  await findRow('git.graph.working')
 
   fireEvent.click(screen.getAllByRole('row').find(row => row.textContent?.includes('Selected commit'))!)
   fireEvent.click(screen.getByRole('button', { name: 'git.graph.newest' }))
@@ -423,7 +432,7 @@ it('keeps an explicit graph jump through a pending scope and sort change', async
 
   finishJump(page)
   finishFilter(page)
-  await screen.findByText('Jump target')
+  await findRow('Jump target')
 })
 
 it('relocates to the filtered HEAD when oldest-first scope excludes the carried commit', async () => {
@@ -504,7 +513,7 @@ it('locates a newly refreshed HEAD before following it in the graph', async () =
   gitState.statuses = { '/repo': status(previousHead) }
   api.gitGraphPage.mockResolvedValueOnce(page(previousHead, 'Previous HEAD'))
   const view = render(<GitGraphView root="/repo" />)
-  await screen.findByText('Previous HEAD')
+  await findRow('Previous HEAD')
 
   api.gitGraphPage.mockResolvedValueOnce(page(nextHead, 'Updated HEAD'))
   gitState.statuses = { '/repo': status(nextHead) }
@@ -531,6 +540,7 @@ it('shows row metadata and starts file and diff reads before the full commit det
   gitGraphNavigation.set('/repo', { scope: 'all', branch: '', returnBranch: '', remote: true, ascending: false, tags: true, search: '', selected: first, offset: 0 })
   render(<GitGraphView root="/repo" />)
   await screen.findByText('First body', {}, { timeout: 10_000 })
+  expect(api.gitGraphDetail).toHaveBeenCalledTimes(1)
   const rows = await screen.findAllByRole('row')
 
   api.gitGraphDetail.mockClear()
@@ -584,14 +594,14 @@ it('clearing search locates HEAD, while double-clicking a search result locates 
     snapshot: 'snapshot', offset: 0, hasMore: false, total: query.search ? 1 : 2,
   }))
   render(<GitGraphView root="/repo" />)
-  await screen.findByText('Current HEAD')
+  await findRow('Current HEAD')
   const search = screen.getByRole('textbox', { name: 'git.graph.search' }) as HTMLInputElement
   fireEvent.change(search, { target: { value: 'needle' } })
   await waitFor(() => expect(api.gitGraphPage.mock.calls.at(-1)?.[2]).toMatchObject({ search: 'needle' }))
 
   fireEvent.click(screen.getByRole('button', { name: 'git.graph.clearSearch' }))
   await waitFor(() => expect(api.gitGraphPage.mock.calls.at(-1)?.[2]).toMatchObject({ search: '', locate: head }))
-  expect(await screen.findByText('Current HEAD')).toBeTruthy()
+  expect(await findRow('Current HEAD')).toBeTruthy()
 
   fireEvent.change(search, { target: { value: 'needle' } })
   await waitFor(() => expect(api.gitGraphPage.mock.calls.at(-1)?.[2]).toMatchObject({ search: 'needle' }))
@@ -633,7 +643,7 @@ it('jumps to the last matching commit across all graph pages', async () => {
     snapshot: 'snapshot', offset: query.toEnd ? 100 : 0, hasMore: !query.toEnd, total: query.toEnd ? 101 : null,
   }))
   render(<GitGraphView root="/repo" />)
-  const target = await screen.findByText('First loaded commit')
+  const target = await findRow('First loaded commit')
   const scroller = target.closest('[role="row"]')?.closest('.overflow-auto') as HTMLDivElement
   Object.defineProperty(scroller, 'scrollHeight', { configurable: true, value: 560 })
   Object.defineProperty(scroller, 'clientHeight', { configurable: true, value: 280 })
@@ -702,7 +712,7 @@ it('keeps the active scope, search and related-remote filter when a branch refer
     snapshot: 'snapshot', offset: 0, hasMore: false, total: 1,
   })
   render(<GitGraphView root="/repo" />)
-  await screen.findByText('Target commit')
+  await findRow('Target commit')
 
   jumpToGitCommit('/repo', sha, { ref: { name: ref.name, kind: ref.kind } })
 
@@ -798,7 +808,7 @@ it('widens the scope for a branch jump outside the current branch while preservi
   await waitFor(() => expect(api.gitGraphPage.mock.calls.at(-1)?.[2]).toMatchObject({
     scope: 'all', remote: false, tags: false, ascending: true, search: '', locate: target, includeLocateTarget: true,
   }))
-  await screen.findByText('Other branch target')
+  await findRow('Other branch target')
   expect(gitGraphNavigation.get('/repo')).toMatchObject({ scope: 'all', ascending: true, remoteMode: 'none', tagMode: 'none' })
 })
 
@@ -828,7 +838,7 @@ it('keeps detached HEAD recovery in the tools menu and offers both reset toolbar
   api.gitReturnPreview.mockResolvedValue({ branch: 'main', head, target: head, fingerprint: 'fingerprint' })
   gitGraphNavigation.set('/repo', { scope: 'all', branch: '', returnBranch: 'main', remote: true, ascending: false, search: '', selected: head, offset: 0 })
   render(<GitGraphView root="/repo" />)
-  await screen.findByText('Detached')
+  await findRow('Detached')
   expect(screen.queryByRole('button', { name: 'git.graph.return' })).toBeNull()
   fireEvent.click(screen.getByRole('button', { name: 'git.graph.resetLabel' }))
   expect(screen.getByRole('button', { name: 'git.undoLastCommit' })).toBeTruthy()
@@ -846,7 +856,7 @@ it('offers separate full-message and full-ID copies and keeps merge and branch a
   const sha = 'a'.repeat(40)
   api.gitGraphPage.mockResolvedValue({ commits: [{ sha, parents: [], subject: 'Commit', author: 'User', email: '', time: 0 }], refs: [], branches: ['main'], branch: 'main', head: sha, snapshot: 'snapshot', offset: 0, hasMore: false, total: null })
   render(<GitGraphView root="/repo" />)
-  const row = (await screen.findByText('Commit')).closest('[role="row"]')!
+  const row = await findRow('Commit')
   fireEvent.contextMenu(row)
   expect(screen.getByRole('button', { name: 'git.graph.merge' })).toBeTruthy()
   expect(screen.getByRole('button', { name: 'git.graph.branch' })).toBeTruthy()
@@ -867,7 +877,7 @@ it('copies full SHA and the eight-character Commit Id separately', async () => {
   const sha = 'a'.repeat(40)
   api.gitGraphPage.mockResolvedValue({ commits: [{ sha, parents: [], subject: 'Commit', author: 'User', email: '', time: 0 }], refs: [], branches: ['main'], branch: 'main', head: sha, snapshot: 'snapshot', offset: 0, hasMore: false, total: null })
   render(<GitGraphView root="/repo" />)
-  const row = (await screen.findByText('Commit')).closest('[role="row"]')!
+  const row = await findRow('Commit')
   fireEvent.contextMenu(row)
   fireEvent.click(screen.getByRole('button', { name: 'git.graph.copySha' }))
   expect(copy).toHaveBeenLastCalledWith(sha, 'git.graph.copySha')

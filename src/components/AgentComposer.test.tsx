@@ -3,6 +3,7 @@ import React from 'react'
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { DirEntryInfo, DirPage } from '../lib/ipc'
+import type { AgentPromptCommandId } from '../lib/agentCommand'
 const { readDir, toast } = vi.hoisted(() => ({ readDir: vi.fn(), toast: vi.fn() }))
 vi.mock('../lib/ipc', () => ({ api: { readDir }, errorText: (error: Error) => error.message, errorCode: (error: { code?: string }) => error.code ?? null }))
 vi.mock('../store/workspace', () => ({ useWorkspace: (select: (state: unknown) => unknown) => select({ roots: [] }) }))
@@ -490,7 +491,7 @@ it('opens a choice picker for commands with options and commits the selected pre
   const onCommand = vi.fn()
   function Harness() {
     const [draft, setDraft] = React.useState('')
-    const [command, setCommand] = React.useState<'review' | undefined>(undefined)
+    const [command, setCommand] = React.useState<AgentPromptCommandId | undefined>(undefined)
     const [commandOption, setCommandOption] = React.useState<string | undefined>(undefined)
     return (
       <AgentComposer root="/repo" dropChatId="chat" draft={draft} mentions={[]} command={command} commandOption={commandOption}
@@ -504,7 +505,7 @@ it('opens a choice picker for commands with options and commits the selected pre
   const input = screen.getByRole('textbox')
   query(input, '/rev')
   fireEvent.keyDown(input, { key: 'Enter' })
-  expect(onCommand).toHaveBeenCalledWith('review')
+  expect(onCommand).toHaveBeenCalledWith('review', undefined)
   expect(within(screen.getByRole('listbox')).getAllByRole('option')).toHaveLength(4)
   fireEvent.keyDown(input, { key: 'ArrowDown' })
   fireEvent.keyDown(input, { key: 'Enter' })

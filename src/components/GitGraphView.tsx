@@ -886,15 +886,20 @@ export function GitGraphView({ root }: { root: string }) {
       return
     }
     let alive = true; const id = `detail:${crypto.randomUUID()}`
-    setDetail(selectedCommit ? { ...selectedCommit, authorTime: selectedCommit.time, body: '' } : null)
-    setFiles([]); setFile(''); setParent(selectedCommit?.parents[0] ?? null)
+    setDetail(current => current?.sha === selected ? current : null)
+    setFiles([]); setFile(''); setParent(null)
     const timer = setTimeout(() => void api.gitGraphDetail(root, id, selected).then(detail => {
       if (!alive) return
-      setDetail(current => current?.sha === detail.sha ? detail : current)
-      if (!selectedCommit) setParent(detail.parents[0] ?? null)
+      setDetail(current => !current || current.sha === detail.sha ? detail : current)
+      setParent(detail.parents[0] ?? null)
     }).catch(error => { if (alive && errorCode(error) !== 'git.readCancelled') reportGitError(error, root, t('git.graph.title')) }), 100)
     return () => { alive = false; clearTimeout(timer); void api.gitCancelRead(id).catch(() => {}) }
-  }, [root, selected, selectedCommit, suspended])
+  }, [root, selected, suspended])
+  useEffect(() => {
+    if (suspended || !selected || selected === '*' || selectedCommit?.sha !== selected) return
+    setDetail(current => current?.sha === selected ? current : { ...selectedCommit, authorTime: selectedCommit.time, body: '' })
+    setParent(selectedCommit.parents[0] ?? null)
+  }, [selected, selectedCommit, suspended])
   useEffect(() => {
     if (suspended || selected !== '*') return
     setFiles(workingFiles)

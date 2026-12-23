@@ -645,6 +645,8 @@ mod tests {
         let root_b = std::env::temp_dir().join(format!("tide-windows-b-{}", std::process::id()));
         std::fs::create_dir_all(&root_a).unwrap();
         std::fs::create_dir_all(&root_b).unwrap();
+        let root_a = std::fs::canonicalize(root_a).unwrap();
+        let root_b = std::fs::canonicalize(root_b).unwrap();
 
         assert!(state.window_entries().is_empty());
         state.register_root("w1", &root_a).unwrap();
