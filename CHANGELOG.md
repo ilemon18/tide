@@ -2,6 +2,43 @@
 
 Generated from release tags and commit ranges. Missing version tags are not invented.
 
+## v0.0.59 — 2026-12-23
+
+- Remove the remaining 4px vertical offset between the macOS traffic lights and the caption-row sidebar toggle.
+- 消除 macOS 红绿灯与标题栏侧栏按钮之间剩余的 4px 纵向偏移。
+- Restore the active project file, tab order, caret, pins and line wrapping on restart. Enable crash recovery to reopen unsaved project text as separate local copies.
+- 重启后优先恢复当前项目文件，保留标签顺序、光标位置、固定状态和自动换行设置。开启异常退出恢复后，可将未保存的项目文本恢复为独立副本。
+- Find shortcut hints on the welcome page and check which local development tools Tide can find.
+- 欢迎页新增快速上手指南，可查看常用快捷键，按需检测本机开发工具。
+- Quick Open limits Git output, reuses sorted file paths and searches large projects in batches. Changing the query cancels the previous search.
+- 快速打开按上限读取 Git 文件列表，复用已排序的路径。大项目分批搜索，修改关键词后取消上一次搜索。
+- Terminal output stays in its own window. On Windows, Tide adjusts how much log output it processes at once and reuses rows while scrolling through Git Graph.
+- 终端输出仅发送到所属窗口。Windows 下，终端会根据处理耗时调整每批日志量，滚动 Git 提交图时会复用已渲染的行。
+- Tide reuses the code outline when you move the caret and groups directory refreshes when many files change together.
+- 移动光标时复用代码大纲，大量文件同时发生变化时合并刷新相关目录。
+- Open Agent tasks from the status bar to see which chats need input, failed or have changes to review. Jump to the relevant reply and check elapsed time and file counts.
+- 从状态栏打开 Agent 任务中心，查看等待确认、失败和待审查的会话，直接跳到对应回复，并查看耗时和改动文件数。
+- Mark individual files as reviewed without changing undo selection. Turn background task alerts on or off in Agent settings.
+- 逐个标记已审查的文件，不影响撤销选择。可在 Agent 设置中开关后台任务提醒。
+- Archive Agent conversations and restore them from the archive. Clearing unarchived history keeps archived, open and running chats.
+- Agent 会话支持归档和取消归档。清理未归档历史时会保留已归档、当前打开和正在运行的会话。
+- Fork a chat from your own message and choose a target for `/review`, `/test` or `/explain` before sending.
+- 可以从自己发送的消息分叉会话，也可以在发送 `/review`、`/test` 或 `/explain` 前选择操作范围。
+- Switch project windows and open frequently used files from the compact macOS menu bar. Both sections can be hidden in Agent settings.
+- macOS 菜单栏支持切换项目窗口、打开常用文件，可在 Agent 设置中分别隐藏这两项。
+- Sharpen text and borders on low-DPI displays and resolve bare inline-code filenames in Agent replies.
+- 在低 DPI 显示器上锐化文字与边框，并解析 Agent 回复中仅含文件名的行内代码链接。
+
+- feat(agent): archive chat history conversations (8072617)
+- feat: add agent user message actions and fix macOS caption alignment (bb245d9)
+- feat(menu-bar): add compact button, window and frequent-file sections (086686a)
+- feat(ui): refine agent pickers, menu-bar rows and workspace chrome (4c2a76b)
+- feat(agent): add prompt command choices and prune unused i18n keys (ac8d8b5)
+- feat(workspace): add crash recovery and improve Windows responsiveness (bec5821)
+- feat(agent): add task center, background alerts and file review tracking (6ba58e4)
+- fix(ui): sharpen low-DPI rendering and resolve bare file links (ff5d572)
+- fix: stabilize release checks and cached state (06922aa)
+
 ## v0.0.58 — 2026-12-22
 
 - Remove the redundant header titles from agent composer pickers.

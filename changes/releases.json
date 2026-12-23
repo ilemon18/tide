@@ -2,6 +2,49 @@
   "schemaVersion": 1,
   "releases": [
     {
+      "version": "0.0.59",
+      "date": "2026-12-23T10:30:22+08:00",
+      "notes": "- Remove the remaining 4px vertical offset between the macOS traffic lights and the caption-row sidebar toggle.\n- 消除 macOS 红绿灯与标题栏侧栏按钮之间剩余的 4px 纵向偏移。\n- Restore the active project file, tab order, caret, pins and line wrapping on restart. Enable crash recovery to reopen unsaved project text as separate local copies.\n- 重启后优先恢复当前项目文件，保留标签顺序、光标位置、固定状态和自动换行设置。开启异常退出恢复后，可将未保存的项目文本恢复为独立副本。\n- Find shortcut hints on the welcome page and check which local development tools Tide can find.\n- 欢迎页新增快速上手指南，可查看常用快捷键，按需检测本机开发工具。\n- Quick Open limits Git output, reuses sorted file paths and searches large projects in batches. Changing the query cancels the previous search.\n- 快速打开按上限读取 Git 文件列表，复用已排序的路径。大项目分批搜索，修改关键词后取消上一次搜索。\n- Terminal output stays in its own window. On Windows, Tide adjusts how much log output it processes at once and reuses rows while scrolling through Git Graph.\n- 终端输出仅发送到所属窗口。Windows 下，终端会根据处理耗时调整每批日志量，滚动 Git 提交图时会复用已渲染的行。\n- Tide reuses the code outline when you move the caret and groups directory refreshes when many files change together.\n- 移动光标时复用代码大纲，大量文件同时发生变化时合并刷新相关目录。\n- Open Agent tasks from the status bar to see which chats need input, failed or have changes to review. Jump to the relevant reply and check elapsed time and file counts.\n- 从状态栏打开 Agent 任务中心，查看等待确认、失败和待审查的会话，直接跳到对应回复，并查看耗时和改动文件数。\n- Mark individual files as reviewed without changing undo selection. Turn background task alerts on or off in Agent settings.\n- 逐个标记已审查的文件，不影响撤销选择。可在 Agent 设置中开关后台任务提醒。\n- Archive Agent conversations and restore them from the archive. Clearing unarchived history keeps archived, open and running chats.\n- Agent 会话支持归档和取消归档。清理未归档历史时会保留已归档、当前打开和正在运行的会话。\n- Fork a chat from your own message and choose a target for `/review`, `/test` or `/explain` before sending.\n- 可以从自己发送的消息分叉会话，也可以在发送 `/review`、`/test` 或 `/explain` 前选择操作范围。\n- Switch project windows and open frequently used files from the compact macOS menu bar. Both sections can be hidden in Agent settings.\n- macOS 菜单栏支持切换项目窗口、打开常用文件，可在 Agent 设置中分别隐藏这两项。\n- Sharpen text and borders on low-DPI displays and resolve bare inline-code filenames in Agent replies.\n- 在低 DPI 显示器上锐化文字与边框，并解析 Agent 回复中仅含文件名的行内代码链接。\n\n- feat(agent): archive chat history conversations (8072617)\n- feat: add agent user message actions and fix macOS caption alignment (bb245d9)\n- feat(menu-bar): add compact button, window and frequent-file sections (086686a)\n- feat(ui): refine agent pickers, menu-bar rows and workspace chrome (4c2a76b)\n- feat(agent): add prompt command choices and prune unused i18n keys (ac8d8b5)\n- feat(workspace): add crash recovery and improve Windows responsiveness (bec5821)\n- feat(agent): add task center, background alerts and file review tracking (6ba58e4)\n- fix(ui): sharpen low-DPI rendering and resolve bare file links (ff5d572)\n- fix: stabilize release checks and cached state (06922aa)",
+      "commits": [
+        {
+          "sha": "8072617b11d9b0a4e5a9cf825f23254e887dc335",
+          "subject": "feat(agent): archive chat history conversations"
+        },
+        {
+          "sha": "bb245d93b54fe7d82ffee8e9b90112f04f0107b2",
+          "subject": "feat: add agent user message actions and fix macOS caption alignment"
+        },
+        {
+          "sha": "086686a4cc3aa76c9f0f7c76e68bd4d97172793b",
+          "subject": "feat(menu-bar): add compact button, window and frequent-file sections"
+        },
+        {
+          "sha": "4c2a76bec59ff126b83219002e00b3f0ae8f07c6",
+          "subject": "feat(ui): refine agent pickers, menu-bar rows and workspace chrome"
+        },
+        {
+          "sha": "ac8d8b5073d750fe57eb7fe811b0c91a1963635e",
+          "subject": "feat(agent): add prompt command choices and prune unused i18n keys"
+        },
+        {
+          "sha": "bec58217d15de519c443e5e0c2b82772303a6888",
+          "subject": "feat(workspace): add crash recovery and improve Windows responsiveness"
+        },
+        {
+          "sha": "6ba58e42c3c3aee835f357d2437ccb0ac53227c5",
+          "subject": "feat(agent): add task center, background alerts and file review tracking"
+        },
+        {
+          "sha": "ff5d572eea0d05204f0cce160016a69a64a91024",
+          "subject": "fix(ui): sharpen low-DPI rendering and resolve bare file links"
+        },
+        {
+          "sha": "06922aada01fb39aeec7e445077f91e2c4648e32",
+          "subject": "fix: stabilize release checks and cached state"
+        }
+      ]
+    },
+    {
       "version": "0.0.58",
       "date": "2026-12-22T10:52:26+08:00",
       "notes": "- Remove the redundant header titles from agent composer pickers.\n- 移除 Agent 输入框选择器里多余的标题。\n- The macOS menu bar tracks one row per open agent chat tab; closing a tab clears its row.\n- macOS 菜单栏按打开的 Agent 会话标签显示任务，每个标签一行；关闭标签会清除对应行。\n- Clickable directory paths in Agent replies open in the system file manager.\n- 点击 Agent 回复中的目录路径可直接在系统文件管理器中打开。\n- Unify dialogs, popovers and anchored overlays under one shared primitive with consistent focus, stacking and dismissal; queue session resets and restarts behind active agent work; harden update startup and keep automatic update checks quiet on success and failure.\n- 弹窗、浮层与锚定弹出层统一使用共享组件，焦点、层级与关闭行为一致；会话重置／重启在活跃的 Agent 任务之后按顺序执行；加固更新启动流程，自动更新检查成功或失败时不再打扰。\n- Remove the file-tree folder open/close animation.\n- 移除文件树文件夹展开／收起动画。\n\n- feat(ui): unify overlays and harden agent and update flows (bd22b87)\n- feat(agent): open reply folders in system file manager (e085ad8)\n- fix(ui): remove file-tree open/close animation (0759e27)\n- fix(agent): tie menu-bar tasks to open chat tabs (dd39f5b)\n- fix(agent): remove composer picker header titles (eda2077)\n- docs(changelog): note overlay, agent, menu bar and picker changes (4f08aa2)",
