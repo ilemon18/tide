@@ -31,7 +31,7 @@ export function buildEditorTheme(p: Palette, look: EditorAppearance): Extension 
       },
       '.cm-scroller': {
         fontFamily: look.fontFamily,
-        fontWeight: String(look.fontWeight),
+        fontWeight: `calc(${look.fontWeight} + var(--code-low-dpi-weight-boost, 0))`,
         fontStyle: look.fontItalic ? 'italic' : 'normal',
         lineHeight: String(look.lineHeight),
         overflow: 'auto',
@@ -235,7 +235,7 @@ export function buildEditorTheme(p: Palette, look: EditorAppearance): Extension 
     SYNTAX_RULES.map((rule): TagStyle => {
       const spec: TagStyle = { tag: rule.tags }
       if (rule.color) spec.color = s[rule.color]
-      if (rule.bold) spec.fontWeight = String(Math.min(900, look.fontWeight + 200))
+      if (rule.bold) spec.fontWeight = `min(900, calc(${look.fontWeight} + var(--code-low-dpi-weight-boost, 0) + 200))`
       if (rule.italic) spec.fontStyle = 'italic'
       if (rule.underline) spec.textDecoration = 'underline'
       return spec

@@ -362,10 +362,11 @@
     'PingFang SC', 'Microsoft YaHei UI', 'Microsoft YaHei', 'Hiragino Sans', 'Hiragino Sans GB',
     'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif;
 
-  --font-weight-normal: var(--ui-font-weight);
-  --font-weight-medium: min(900, calc(var(--ui-font-weight) + 100));
-  --font-weight-semibold: min(900, calc(var(--ui-font-weight) + 200));
-  --font-weight-bold: min(900, calc(var(--ui-font-weight) + 300));
+  /* Low-DPI boost is additive: the user's chosen weight in --ui-font-weight stays untouched. */
+  --font-weight-normal: calc(var(--ui-font-weight) + var(--ui-low-dpi-weight-boost));
+  --font-weight-medium: min(900, calc(var(--ui-font-weight) + var(--ui-low-dpi-weight-boost) + 100));
+  --font-weight-semibold: min(900, calc(var(--ui-font-weight) + var(--ui-low-dpi-weight-boost) + 200));
+  --font-weight-bold: min(900, calc(var(--ui-font-weight) + var(--ui-low-dpi-weight-boost) + 300));
 
   /* One type scale: everything follows the "UI font size" setting instead of 9 scattered px values */
   --text-2xs: calc(var(--ui-fs) - 2px);
@@ -384,6 +385,12 @@
   --ui-fs: 13px;
   --ui-font-weight: 400;
   --ui-font-style: normal;
+  --ui-low-dpi-weight-boost: 0;
+  --code-low-dpi-weight-boost: 0;
+  /* Written by lib/displayScale: physical-pixel hairlines and a device-aligned splitter inset. */
+  --dpr: 1;
+  --hairline: 1px;
+  --splitter-line-offset: 1px;
   --code-font-weight: 400;
   --code-font-style: normal;
 
@@ -528,17 +535,17 @@
     color: var(--c-fg);
     font-family: var(--font-sans);
     font-size: var(--ui-fs);
-    font-weight: var(--ui-font-weight);
+    font-weight: calc(var(--ui-font-weight) + var(--ui-low-dpi-weight-boost));
     font-style: var(--ui-font-style);
     user-select: none;
     -webkit-user-select: none;
     cursor: default;
   }
 
-  /* Retina keeps the lighter grayscale smoothing it has always used. On a 1x display (an external
-     1080p monitor) the same setting strips too much weight from 12–13px text, so leave the platform
-     default there and let it render normally. */
-  @media (min-resolution: 1.5dppx) {
+  /* Only integer 2x displays keep the lighter grayscale smoothing. At 1x and at 125%/150% scaling
+     (common on external monitors) the same setting strips too much weight from 12–13px text, so leave
+     the platform default there; fractional scales still render a fuller glyph. */
+  @media (min-resolution: 2dppx) {
     body {
       -webkit-font-smoothing: antialiased;
     }
@@ -735,7 +742,7 @@
     z-index: 20;
     pointer-events: none;
     border-radius: inherit;
-    box-shadow: inset 0 0 0 1px var(--c-shell-border);
+    box-shadow: inset 0 0 0 var(--hairline) var(--c-shell-border);
   }
 
   .tide-window-caption-row {
@@ -869,7 +876,7 @@
   /* Diff panes are read-only, but their text must stay selectable so it can be copied. Line numbers are
      excluded so a copied range contains code only. */
   .diff-selectable {
-    font-weight: var(--code-font-weight);
+    font-weight: calc(var(--code-font-weight) + var(--code-low-dpi-weight-boost));
     font-style: var(--code-font-style);
     user-select: text;
     -webkit-user-select: text;
@@ -1548,16 +1555,14 @@
 
   .splitter-v[data-tone='editor']::after {
     inset-block: 0;
-    left: 50%;
-    width: 1px;
-    transform: translateX(-50%);
+    left: var(--splitter-line-offset);
+    width: var(--hairline);
   }
 
   .splitter-h[data-tone='editor']::after {
     inset-inline: 0;
-    top: 50%;
-    height: 1px;
-    transform: translateY(-50%);
+    top: var(--splitter-line-offset);
+    height: var(--hairline);
   }
 
   /* Hover / drag already paint the whole handle: the hairline underneath would only muddy it */
@@ -1604,17 +1609,15 @@
   .splitter-v[data-tone='block']::after {
     top: 10px;
     bottom: 10px;
-    left: 50%;
+    left: calc(50% - 1px);
     width: 2px;
-    transform: translateX(-50%);
   }
 
   .splitter-h[data-tone='block']::after {
-    top: 50%;
+    top: calc(50% - 1px);
     left: 10px;
     right: 10px;
     height: 2px;
-    transform: translateY(-50%);
   }
 
   .splitter-v[data-tone='block']:hover::after,
@@ -1991,3 +1994,9 @@ html[data-pointer-drag='true'] * { cursor: grabbing !important; }
 .release-notes ol { list-style: decimal; padding-left: 1.25rem; }
 .release-notes li + li, .release-notes p + p { margin-top: 0.4rem; }
 .release-notes button { cursor: pointer; }
+
+/* Rail dividers keep their utility styles/colors but shrink to one device pixel on fractional scales. */
+.tide-activity-bar,
+.tide-project-rail {
+  border-right-width: var(--hairline);
+}

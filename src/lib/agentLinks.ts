@@ -86,3 +86,18 @@ export function resolveAgentCodeFileLink(root: string, code: string): AgentFileL
   if (!root || !looksLikeCodeFilePath(code)) return null
   return resolveAgentFileLink(root, code)
 }
+
+/** Resolve a bare inline-code filename against an indexed workspace: root match first, then a unique nested match. */
+export function resolveIndexedBareFile(files: readonly string[], name: string): string | null {
+  if (!name || name.includes('/') || name.includes('\\')) return null
+  let nested: string | null = null
+  let ambiguous = false
+  for (const file of files) {
+    if (file === name) return name
+    if (!ambiguous && file.endsWith(`/${name}`)) {
+      if (nested === null) nested = file
+      else ambiguous = true
+    }
+  }
+  return ambiguous ? null : nested
+}

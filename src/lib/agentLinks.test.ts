@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { resolveAgentCodeFileLink, resolveAgentFileLink } from './agentLinks'
+import { resolveAgentCodeFileLink, resolveAgentFileLink, resolveIndexedBareFile } from './agentLinks'
 
 it.each([
   ['./src/main.ts', { rel: 'src/main.ts' }],
@@ -51,6 +51,15 @@ it.each([
   'src/main.ts,', '../private.ts', '/etc/nginx/nginx.conf', 'src/',
 ])('keeps non-file inline code as text: %s', code => {
   expect(resolveAgentCodeFileLink('/repo', code)).toBeNull()
+})
+
+it('resolves a bare filename from the workspace index only when it is unique', () => {
+  const files = ['package.json', 'src/lib/displayScale.test.ts', 'src/lib/a.ts', 'src/lib/a.ts']
+  expect(resolveIndexedBareFile(files, 'package.json')).toBe('package.json')
+  expect(resolveIndexedBareFile(files, 'displayScale.test.ts')).toBe('src/lib/displayScale.test.ts')
+  expect(resolveIndexedBareFile(['src/a/index.ts', 'src/b/index.ts'], 'index.ts')).toBeNull()
+  expect(resolveIndexedBareFile(files, 'missing.ts')).toBeNull()
+  expect(resolveIndexedBareFile(files, 'src/lib/a.ts')).toBeNull()
 })
 
 it('requires a chat root and resolves Windows inline-code paths', () => {

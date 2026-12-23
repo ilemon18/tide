@@ -3,7 +3,8 @@ import ReactMarkdown, { defaultUrlTransform, type Components } from 'react-markd
 import remarkGfm from 'remark-gfm'
 import { useT } from '../i18n'
 import { useTabs } from '../store/tabs'
-import { resolveAgentCodeFileLink, resolveAgentFileLink, type AgentFileLink } from '../lib/agentLinks'
+import { resolveAgentCodeFileLink, resolveAgentFileLink, resolveIndexedBareFile, type AgentFileLink } from '../lib/agentLinks'
+import { useFileIndex } from '../store/fileIndex'
 import { openAgentPath, openLinkInBrowser } from '../lib/actions'
 import { CopyButton } from './CopyButton'
 
@@ -12,11 +13,20 @@ const AgentRootContext = createContext('')
 const InsideLinkContext = createContext(false)
 const INLINE_CODE_CLASS = 'rounded-[3px] bg-agent-block px-1 py-[1px] font-mono text-[0.92em]'
 
+async function resolveBareFile(root: string, rel: string): Promise<string> {
+  if (rel.includes('/')) return rel
+  const index = useFileIndex.getState()
+  await index.ensure(root)
+  return resolveIndexedBareFile(index.byRoot[root]?.files ?? [], rel) ?? rel
+}
+
 async function openAgentFileLink(root: string, file: AgentFileLink) {
-  if (await openAgentPath(root, file.rel) !== 'file') return
+  // A bare filename may live in a subdirectory: prefer the root match, else the unique indexed match.
+  const rel = await resolveBareFile(root, file.rel)
+  if (await openAgentPath(root, rel) !== 'file') return
   const tabs = useTabs.getState()
-  if (file.line) void tabs.openAt(root, file.rel, file.line, file.col ?? 1)
-  else void tabs.openFile(root, file.rel)
+  if (file.line) void tabs.openAt(root, rel, file.line, file.col ?? 1)
+  else void tabs.openFile(root, rel)
 }
 
 function inlineCodeText(children: ReactNode): string {
