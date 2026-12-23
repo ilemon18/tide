@@ -18,7 +18,7 @@
     "docs:route": "node scripts/route-ai-docs.mjs",
     "docs:sync": "node scripts/sync-ai-docs.mjs",
     "check:docs": "node --test scripts/ai-docs.test.mjs scripts/clean-local-acceptance.test.mjs && node scripts/check-ai-docs.mjs",
-    "check": "pnpm icons:check && pnpm i18n && pnpm i18n:scan && pnpm check:workflows && pnpm check:overlays && pnpm typecheck",
+    "check": "node scripts/check-all.mjs",
     "verify": "pnpm check && pnpm check:rust && pnpm check:docs",
     "tauri": "node scripts/run-tauri.mjs",
     "acceptance:dev": "node scripts/clean-local-acceptance.mjs && pnpm tauri dev",

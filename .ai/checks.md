@@ -5,6 +5,7 @@ scope:
   - docs/windows-responsiveness-check.md
   - package.json
   - pnpm-lock.yaml
+  - vite.config.ts
   - .ai/context.md
   - .ai/skills/**
   - .claude/skills/**
@@ -59,7 +60,8 @@ keywords:
 
 ## Guard map
 
-- `pnpm check` runs frontend guards including `pnpm check:overlays`; `pnpm verify` adds Rust/docs; `pnpm check:docs` validates metadata, fixtures, budgets, indexes, wrappers and paths/links/scripts. `pnpm docs:route` ranks exact docs and `pnpm docs:sync` writes only the marked table; other gates live in `package.json` and owner docs.
+- `vite.config.ts` `test` block runs the frontend suite on `vmThreads` (jsdom created once per worker) with `maxWorkers` capped at 6; release still runs the full `pnpm test:frontend`.
+- `pnpm check` (`scripts/check-all.mjs`) runs the read-only frontend guards concurrently, including `pnpm check:overlays`, then `tsc --noEmit`; each guard keeps its own script; `pnpm verify` adds Rust/docs; `pnpm check:docs` validates metadata, fixtures, budgets, indexes, wrappers and paths/links/scripts. `pnpm docs:route` ranks exact docs and `pnpm docs:sync` writes only the marked table; other gates live in `package.json` and owner docs.
 - CI runs Ubuntu/Windows/macOS on tags/manual dispatch. Native accounts, IME, layout, scrolling and cursors need manual checks; WebView2 follows [the Windows check](../docs/windows-responsiveness-check.md). Tests live beside owners.
 - macOS caption alignment is owned by [runtime.md](./runtime.md); `WorkspaceChrome.mac.test.tsx` guards the native traffic-light inset and drag permissions, while moving between built-in/extended displays and leaving fullscreen remain manual checks.
 - Overlay behavior and styling are owned by [overlays.md](./overlays.md); `Overlay.test.tsx` covers stack/focus/dismiss and `pnpm check:overlays` rejects hand-written scrims, legacy dialog helpers, manual alert-dialog roles and modal z-indexes outside the shared layer.

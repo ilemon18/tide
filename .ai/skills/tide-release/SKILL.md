@@ -37,7 +37,8 @@ report `git pull --rebase origin main`; never auto-rebase a dirty or diverged tr
 
 Run the [release-check](../release-check/SKILL.md) Gate in fix mode with `--allow-dirty` while the tree is
 dirty; it owns the command order, verification gate, build and Rust tests. Then run the targeted tests from
-the [verify](../verify/SKILL.md) Tests section, and always run `pnpm test:frontend` for this release. Run
+the [verify](../verify/SKILL.md) Tests section that the release-check gate has not already run (it already runs
+the full `cargo test`), and always run `pnpm test:frontend` for this release. Run
 `sh scripts/test-install.sh` when installer files changed and
 `node --test scripts/dmg-contract.test.mjs` when DMG configuration, artwork, guards or the release workflow
 changed. Rerun a failed step after fixing it, then restart the whole gate. Fix root causes; never weaken a

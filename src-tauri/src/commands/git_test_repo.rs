@@ -1,5 +1,6 @@
 //! Isolated repositories only; never writes the user's global configuration.
 use std::{
+    io::Write,
     path::PathBuf,
     sync::atomic::{AtomicU64, Ordering},
 };
@@ -22,18 +23,17 @@ impl TestRepo {
         let repo = Self {
             root: crate::paths::canon(&root).unwrap(),
         };
-        repo.git(&["init", "-q", "-b", "main"]);
-        for (key, value) in [
-            ("user.name", "Tide tests"),
-            ("user.email", "tests@example.invalid"),
-            ("core.autocrlf", "false"),
-            ("core.ignorecase", "false"),
-            ("core.hooksPath", ".git/no-hooks"),
-            ("commit.gpgsign", "false"),
-            ("tag.gpgsign", "false"),
-        ] {
-            repo.git(&["config", "--local", key, value]);
-        }
+        // Skip the hook samples from the default template; fixtures never run hooks.
+        repo.git(&["init", "-q", "-b", "main", "--template="]);
+        // Write the local settings once instead of spawning seven `git config` processes per fixture.
+        let config = "\n[user]\n\tname = Tide tests\n\temail = tests@example.invalid\n\
+            [core]\n\tautocrlf = false\n\tignorecase = false\n\thooksPath = .git/no-hooks\n\
+            [commit]\n\tgpgsign = false\n[tag]\n\tgpgsign = false\n";
+        std::fs::OpenOptions::new()
+            .append(true)
+            .open(repo.root.join(".git/config"))
+            .and_then(|mut file| file.write_all(config.as_bytes()))
+            .unwrap();
         repo
     }
     pub fn path(&self) -> &str {
@@ -50,6 +50,20 @@ impl TestRepo {
     pub fn commit(&self, message: &str) -> String {
         self.git(&["add", "-A"]);
         self.git(&["commit", "-qm", message]);
+        self.head_sha()
+    }
+    fn head_sha(&self) -> String {
+        let git_dir = self.root.join(".git");
+        if let Ok(head) = std::fs::read_to_string(git_dir.join("HEAD")) {
+            let head = head.trim();
+            if let Some(reference) = head.strip_prefix("ref: ") {
+                if let Ok(sha) = std::fs::read_to_string(git_dir.join(reference)) {
+                    return sha.trim().to_string();
+                }
+            } else if head.len() == 40 || head.len() == 64 {
+                return head.to_string();
+            }
+        }
         self.git(&["rev-parse", "HEAD"]).trim().into()
     }
 }

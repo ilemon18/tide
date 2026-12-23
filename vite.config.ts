@@ -1,4 +1,5 @@
-import { defineConfig } from 'vite'
+import { availableParallelism } from 'node:os'
+import { defineConfig } from 'vitest/config'
 import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 
@@ -33,5 +34,12 @@ export default defineConfig({
         },
       },
     },
+  },
+  test: {
+    // vm pools create the jsdom environment once per worker instead of once per test file,
+    // cutting environment setup from ~57% of the suite to ~12%. Six workers (or fewer on
+    // smaller machines) keep peak RSS near the 12-fork default while cutting wall time.
+    pool: 'vmThreads',
+    maxWorkers: Math.min(6, availableParallelism()),
   },
 })

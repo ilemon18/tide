@@ -27,6 +27,8 @@ Run from the repository root, individually, continuing after failures so one pas
 
 After the six checks pass, run `cargo test --manifest-path src-tauri/Cargo.toml` when the full gate was
 requested, test code changed, or the change touches update, paths, settings, Git commands or agent providers.
+When [release-check](../release-check/SKILL.md) invokes this gate, skip `cargo test` here: release-check runs it
+once after `pnpm build`.
 Run `sh scripts/test-install.sh` when installer files changed. Docs-only or frontend-only changes without test
 edits leave tests to CI, and that decision is reported. Run `node --test scripts/dmg-contract.test.mjs` when
 DMG configuration, artwork, guards or the release workflow changed; it does not build an installer or
