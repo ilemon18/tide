@@ -161,7 +161,7 @@ export function GitActionEnvironmentDialog({
   }
 
   return (
-    <ModalOverlay size="wide" height="list" labelledBy={titleId} canDismiss={!saving} dismissOnBackdrop={!saving} onClose={onClose}>
+    <ModalOverlay size="standard" height="list" labelledBy={titleId} canDismiss={!saving} dismissOnBackdrop={!saving} onClose={onClose}>
       <DialogHeader
         title={t('git.actions.environmentVariables')}
         titleId={titleId}

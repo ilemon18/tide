@@ -23,7 +23,7 @@ export function GitRepairDialog({ root, onClose }: { root: string; onClose: () =
     catch (error) { reportGitError(error, root, t('git.repair.title')) } finally { setRunning(false) }
   }
   return (
-    <ModalOverlay size="wide" labelledBy={titleId} canDismiss={!running} dismissOnBackdrop={!running} onClose={onClose}>
+    <ModalOverlay size="form" labelledBy={titleId} canDismiss={!running} dismissOnBackdrop={!running} onClose={onClose}>
       <DialogHeader title={t('git.repair.title')} titleId={titleId} onClose={onClose} closeLabel={t('common.close')} closeDisabled={running} />
       <DialogBody className="text-xs">
         {locks.length ? locks.map(lock => <label key={lock.fingerprint} className="flex items-start gap-3 border-b border-line-soft py-2 last:border-b-0"><Checkbox label={lock.path} disabled={running || !lock.eligible} checked={selected.has(lock.fingerprint)} onChange={checked => setSelected(current => { const next = new Set(current); if (checked) next.add(lock.fingerprint); else next.delete(lock.fingerprint); return next })} /><span className="min-w-0 flex-1 break-all font-mono">{lock.path}</span>{!lock.eligible ? <span className="shrink-0 text-warning">{t('git.repair.active')}</span> : null}</label>) : <p className="text-muted">{running ? t('diff.loading') : t('git.repair.clean')}</p>}

@@ -19,7 +19,7 @@ export function GitCommitPicker({ root, onPick, onClose }: { root: string; onPic
     return () => { alive = false; clearTimeout(timer); void api.gitCancelRead(id).catch(() => {}) }
   }, [root, search, offset])
   return (
-    <ModalOverlay size="standard" height="list" labelledBy={titleId} dismissOnBackdrop onClose={onClose}>
+    <ModalOverlay size="form" height="list" labelledBy={titleId} dismissOnBackdrop onClose={onClose}>
       <DialogHeader
         title={t('git.tags.pickCommit')}
         titleId={titleId}

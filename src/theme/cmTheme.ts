@@ -20,6 +20,11 @@ export type EditorAppearance = {
 export function buildEditorTheme(p: Palette, look: EditorAppearance): Extension {
   const ui = p.ui
   const s = p.syntax
+  // Dark themes keep gutter text legible: lift the muted tone toward the foreground instead of
+  // dimming it with alpha, which left line numbers and fold arrows nearly invisible on dark surfaces.
+  const gutterColor = p.dark
+    ? `color-mix(in srgb, ${ui.muted} 85%, ${ui.fg})`
+    : `${ui.muted}66`
 
   const theme = EditorView.theme(
     {
@@ -50,7 +55,7 @@ export function buildEditorTheme(p: Palette, look: EditorAppearance): Extension 
       // Line numbers: one size smaller, gray, right-aligned, and as unobtrusive as in VSCode
       '.cm-gutters': {
         backgroundColor: ui.bg,
-        color: `${ui.muted}66`,
+        color: gutterColor,
         border: 'none',
         paddingLeft: '4px',
         paddingRight: '2px',
@@ -68,11 +73,11 @@ export function buildEditorTheme(p: Palette, look: EditorAppearance): Extension 
       },
       '.cm-activeLineGutter': {
         backgroundColor: 'transparent',
-        color: `${ui.fg}99`,
+        color: p.dark ? `${ui.fg}cc` : `${ui.fg}99`,
       },
       // Fold gutter: vertically centered, width is the arrow's own 16px hit area
       '.cm-foldGutter .cm-gutterElement': {
-        color: `${ui.muted}66`,
+        color: gutterColor,
         padding: '0',
         display: 'flex',
         alignItems: 'center',

@@ -27,3 +27,21 @@ it('lets each message be closed from its own button', () => {
   fireEvent.click(buttons[0]!)
   expect(useUi.getState().toasts.map((toast) => toast.id)).toEqual([2])
 })
+
+it('renders an action only when the toast provides one and runs it on click', () => {
+  const run = vi.fn()
+  useUi.setState({
+    toasts: [
+      { id: 3, kind: 'info', text: 'plain message' },
+      { id: 4, kind: 'success', text: 'done', action: { label: 'Undo', run } },
+    ],
+  })
+
+  const { getAllByRole } = render(<Toasts />)
+  expect(getAllByRole('button', { name: 'toast.dismissTip' })).toHaveLength(2)
+  const action = getAllByRole('button', { name: 'Undo' })
+  expect(action).toHaveLength(1)
+  fireEvent.click(action[0]!)
+  expect(run).toHaveBeenCalledOnce()
+  expect(useUi.getState().toasts.map((toast) => toast.id)).toEqual([3])
+})

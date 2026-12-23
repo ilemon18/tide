@@ -41,7 +41,7 @@ export function WelcomeGuide({ firstVisit }: { firstVisit: boolean }) {
   const action = 'cursor-pointer rounded-[var(--r-control)] px-2 py-1 text-xs text-accent hover:bg-hover disabled:cursor-wait'
 
   return (
-    <section aria-label={t('welcome.guide')} className="mt-4 border-t border-line/60 pt-3">
+    <section aria-label={t('welcome.guide')} className="mt-4">
       <div className="flex flex-wrap items-center justify-between gap-1">
         <button type="button" aria-expanded={expanded} onClick={toggle}
           className="flex cursor-pointer items-center gap-1 py-1 text-xs font-medium text-muted hover:text-fg">

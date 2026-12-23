@@ -110,6 +110,111 @@ function fullTooltip(range: BlameRange, data: BlameResult): string {
     .join(' — ')
 }
 
+type AuthorEntry = { key: string; label: string; you: boolean }
+
+function authorEntry(range: BlameRange, data: BlameResult): AuthorEntry {
+  const you = range.uncommitted || isCurrentUser(range, data)
+  if (you) {
+    const identity = (data.currentUserEmail || data.currentUserName || range.authorEmail || range.author).trim().toLowerCase()
+    return { key: `you:${identity}`, label: t('blame.you'), you: true }
+  }
+  const email = range.authorEmail.trim().toLowerCase()
+  return { key: email ? `mail:${email}` : `name:${range.author}`, label: range.author, you: false }
+}
+
+/** File-level summary shown above line 1: latest update plus a compact distinct-author summary. */
+export function fileBlameSummary(data: BlameResult): { latest: string; authorsLabel: string; authorsList: string } | null {
+  if (data.disabled || data.ranges.length === 0) return null
+  const entries = new Map<string, AuthorEntry>()
+  for (const range of data.ranges) {
+    const entry = authorEntry(range, data)
+    if (!entries.has(entry.key)) entries.set(entry.key, entry)
+  }
+  const all = [...entries.values()]
+  const you = all.find(entry => entry.you)
+  const ordered = you ? [you, ...all.filter(entry => entry !== you)] : all
+  const summary = ordered.length === 1
+    ? ordered[0].label
+    : you && ordered[0] === you
+      ? ordered.length === 2
+        ? t('blame.authorsYouAndOne')
+        : t('blame.authorsYouAndMore', { count: ordered.length - 1 })
+      : ordered.length === 2
+        ? t('blame.authorsNameAndOne', { name: ordered[0].label })
+        : t('blame.authorsNameAndMore', { name: ordered[0].label, count: ordered.length - 1 })
+  const authorsLabel = t('blame.authors', { summary })
+  const authorsList = ordered.map(entry => entry.label).join(', ')
+
+  if (data.ranges.some(range => range.uncommitted)) {
+    return { latest: `${t('blame.you')}, ${t('blame.uncommitted')}`, authorsLabel, authorsList }
+  }
+  let latest = data.ranges[0]
+  for (const range of data.ranges) if (range.authorTime > latest.authorTime) latest = range
+  const when = relativeTime(latest.authorTime)
+  const author = authorLabel(latest, data)
+  return { latest: when ? `${author}, ${when}` : author, authorsLabel, authorsList }
+}
+
+class FileBlameWidget extends WidgetType {
+  constructor(
+    readonly latest: string,
+    readonly authorsLabel: string,
+    readonly authorsList: string,
+  ) {
+    super()
+  }
+
+  eq(other: FileBlameWidget) {
+    return (
+      other.latest === this.latest &&
+      other.authorsLabel === this.authorsLabel &&
+      other.authorsList === this.authorsList
+    )
+  }
+
+  toDOM() {
+    const box = document.createElement('div')
+    box.className = 'cm-blame-file'
+    const latest = document.createElement('span')
+    latest.className = 'cm-blame-file-latest'
+    latest.textContent = this.latest
+    const sep = document.createElement('span')
+    sep.className = 'cm-blame-file-sep'
+    sep.setAttribute('aria-hidden', 'true')
+    sep.textContent = '|'
+    const authors = document.createElement('span')
+    authors.className = 'cm-blame-file-authors'
+    authors.textContent = this.authorsLabel
+    authors.setAttribute('data-tip', this.authorsList)
+    authors.setAttribute('data-tip-side', 'bottom')
+    authors.setAttribute('aria-label', this.authorsList)
+    box.append(latest, sep, authors)
+    return box
+  }
+
+  ignoreEvent() {
+    return true
+  }
+}
+
+function buildFileBlame(state: EditorState): DecorationSet {
+  if (isBlameAwaiting(state)) return EMPTY
+  const data = blameResultOf(state)
+  if (!data) return EMPTY
+  const summary = fileBlameSummary(data)
+  if (!summary) return EMPTY
+  return Decoration.set(
+    [
+      Decoration.widget({
+        widget: new FileBlameWidget(summary.latest, summary.authorsLabel, summary.authorsList),
+        block: true,
+        side: -1,
+      }).range(0),
+    ],
+    true,
+  )
+}
+
 class BlameWidget extends WidgetType {
   constructor(
     readonly text: string,
@@ -418,4 +523,26 @@ const blamePlugin = ViewPlugin.fromClass(
   { decorations: (v) => v.decorations },
 )
 
-export const blameExtension = [blameField, blamePlugin]
+/** File summary sits above line 1 whenever blame data exists; independent of the cursor-line idle delay. */
+const fileBlamePlugin = ViewPlugin.fromClass(
+  class {
+    decorations: DecorationSet
+
+    constructor(view: EditorView) {
+      this.decorations = buildFileBlame(view.state)
+    }
+
+    update(update: ViewUpdate) {
+      const relevant =
+        update.docChanged ||
+        hasLocaleEffect(update) ||
+        update.transactions.some(tr =>
+          tr.effects.some(effect => effect.is(setBlameEffect) || effect.is(rebuildEffect)),
+        )
+      if (relevant) this.decorations = buildFileBlame(update.state)
+    }
+  },
+  { decorations: v => v.decorations },
+)
+
+export const blameExtension = [blameField, blamePlugin, fileBlamePlugin]

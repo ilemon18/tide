@@ -1670,6 +1670,24 @@
   height: 0;
   vertical-align: baseline;
 }
+.cm-blame-file {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 0 2px 4px 6px;
+  font-size: 0.82em;
+  line-height: 1.4;
+  color: color-mix(in srgb, var(--c-muted) 85%, var(--c-fg));
+  white-space: nowrap;
+  user-select: none;
+}
+.cm-blame-file-sep {
+  opacity: 0.45;
+}
+.cm-blame-file-authors:hover {
+  color: var(--c-fg);
+}
 .cm-blame {
   position: absolute;
   left: 1.6em;

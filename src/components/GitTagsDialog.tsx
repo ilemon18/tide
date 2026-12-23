@@ -64,7 +64,7 @@ export function GitTagsDialog({ root, head, initialTarget, browse = false, onClo
   }
   const items: MenuItem[] = menu ? [{ label: t('git.tags.copyName'), onClick: () => void copyText(menu.tag.name, t('git.tags.copyName')) }, { label: t('git.graph.checkout'), disabled: locked || !menu.tag.commit, onClick: () => void tagAction(menu.tag, 'checkout') }, { label: t('git.tags.push'), disabled: locked || !remotes.length, onClick: () => setPushTarget(menu.tag) }, { type: 'separator' }, { label: t('git.tags.remove'), disabled: locked, danger: true, onClick: () => void remove([menu.tag]) }] : []
   return (
-    <ModalOverlay size="wide" height="list" labelledBy={titleId} canDismiss={!locked && !picker && !syncOpen} dismissOnBackdrop={!locked && !picker && !syncOpen} onClose={onClose}>
+    <ModalOverlay size="form" height="list" labelledBy={titleId} canDismiss={!locked && !picker && !syncOpen} dismissOnBackdrop={!locked && !picker && !syncOpen} onClose={onClose}>
       <DialogHeader title={t('git.tags.title')} titleId={titleId} actions={<Button variant="secondary" size="sm" disabled={locked} onClick={() => setSyncOpen(true)}>{t('git.tags.sync')}</Button>} onClose={onClose} closeLabel={t('common.close')} closeDisabled={locked} />
     {!browse ? <div className="flex justify-center px-5 pb-2"><SettingsChoices label={t('git.tags.title')} value={tab} onChange={setTab} disabled={locked} options={[{ value: 'add', label: t('git.tags.add') }, { value: 'remove', label: t('git.tags.remove') }]} /></div> : null}
       <DialogBody padded={false} className="flex min-h-0 flex-col">

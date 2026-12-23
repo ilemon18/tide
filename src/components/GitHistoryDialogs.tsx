@@ -303,7 +303,7 @@ export function GitHistoryDialogs({ dialog, onClose, onChanged }: { dialog: GitH
         </Button>
       </DialogFooter>
       {message ? (
-        <ModalOverlay size="standard" labelledBy={messageTitleId} dismissOnBackdrop onClose={() => setMessage(null)}>
+        <ModalOverlay size="form" labelledBy={messageTitleId} dismissOnBackdrop onClose={() => setMessage(null)}>
           <DialogHeader title={t('git.rebase.message')} titleId={messageTitleId} />
           <DialogBody>
             <textarea

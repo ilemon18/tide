@@ -1,8 +1,9 @@
 use std::collections::HashMap;
 use std::io::{Read, Write};
+use std::path::Path;
 use std::process::Stdio;
 use std::sync::{Mutex, OnceLock};
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use serde::Serialize;
 use tauri::State;
@@ -307,6 +308,82 @@ fn run_blame(root: &str, rel: &str, contents: Option<&str>) -> Result<String, St
     Ok(String::from_utf8_lossy(&stdout).to_string())
 }
 
+/// Untracked files have no HEAD entry for `git blame`; report every line as uncommitted by the
+/// current user instead of disabling blame. Returns `None` for tracked files and non-repositories
+/// so real failures keep their error.
+fn untracked_blame(root: &str, rel: &str, contents: Option<&str>, version: u64) -> Option<BlameResult> {
+    let run = |args: &[&str]| -> Option<std::process::Output> {
+        proc::command("git")
+            .arg("-C")
+            .arg(root)
+            .args(args)
+            .env("GIT_OPTIONAL_LOCKS", "0")
+            .env("GIT_TERMINAL_PROMPT", "0")
+            .env("LC_ALL", "C")
+            .stdin(Stdio::null())
+            .output()
+            .ok()
+    };
+    let inside = run(&["rev-parse", "--is-inside-work-tree"])
+        .filter(|out| out.status.success())
+        .map(|out| String::from_utf8_lossy(&out.stdout).trim() == "true")
+        .unwrap_or(false);
+    if !inside {
+        return None;
+    }
+    let tracked = run(&["--literal-pathspecs", "ls-files", "--error-unmatch", "--", rel])
+        .map(|out| out.status.success())
+        .unwrap_or(false);
+    if tracked {
+        return None;
+    }
+    let text = match contents {
+        Some(text) => text.to_string(),
+        None => std::fs::read_to_string(Path::new(root).join(rel)).ok()?,
+    };
+    if text.len() as u64 > MAX_FILE_BYTES {
+        return Some(disabled("File is large: inline blame is off", root, rel, version));
+    }
+    let line_count = text.lines().count();
+    if line_count > MAX_BLAME_LINES {
+        return Some(disabled("Too many lines: inline blame is off", root, rel, version));
+    }
+    let (current_user_name, current_user_email) = user_identity(root);
+    let author_time = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_secs() as i64)
+        .unwrap_or(0);
+    let ranges = if line_count == 0 {
+        Vec::new()
+    } else {
+        vec![BlameRange {
+            start_line: 1,
+            line_count: line_count as u32,
+            orig_line: 1,
+            orig_path: rel.to_string(),
+            sha: "0".repeat(40),
+            author: current_user_name.clone(),
+            author_email: current_user_email.clone(),
+            author_time,
+            summary: String::new(),
+            uncommitted: true,
+            previous_sha: None,
+            previous_path: None,
+        }]
+    };
+    Some(BlameResult {
+        disabled: false,
+        reason: None,
+        line_count: line_count as u32,
+        ranges,
+        root: root.to_string(),
+        rel: rel.to_string(),
+        current_user_name,
+        current_user_email,
+        version,
+    })
+}
+
 fn blame_file(root: &str, rel: &str, contents: Option<&str>, version: u64) -> BlameResult {
     if let Some(text) = contents {
         if text.len() as u64 > MAX_FILE_BYTES {
@@ -319,7 +396,12 @@ fn blame_file(root: &str, rel: &str, contents: Option<&str>, version: u64) -> Bl
 
     let text = match run_blame(root, rel, contents) {
         Ok(text) => text,
-        Err(reason) => return disabled(&reason, root, rel, version),
+        Err(reason) => {
+            if let Some(result) = untracked_blame(root, rel, contents, version) {
+                return result;
+            }
+            return disabled(&reason, root, rel, version);
+        }
     };
 
     let (line_count, ranges) = parse_blame_porcelain(&text, rel);
@@ -569,5 +651,36 @@ mod tests {
         let repo = TestRepo::new();
         let result = blame_file(repo.path(), "missing.txt", None, 0);
         assert!(result.disabled);
+    }
+
+    #[test]
+    fn blames_untracked_files_as_uncommitted_by_the_current_user() {
+        let repo = TestRepo::new();
+        repo.write("base.txt", "base\n");
+        repo.commit("initial");
+        repo.write("new.txt", "one\ntwo\nthree\n");
+
+        let result = blame_file(repo.path(), "new.txt", None, 0);
+        assert!(!result.disabled, "{:?}", result.reason);
+        assert_eq!(result.line_count, 3);
+        assert_eq!(result.ranges.len(), 1);
+        let range = &result.ranges[0];
+        assert!(range.uncommitted);
+        assert_eq!(range.start_line, 1);
+        assert_eq!(range.line_count, 3);
+        assert_eq!(range.author, "Tide tests");
+        assert_eq!(range.author_email, "tests@example.invalid");
+
+        let buffer = blame_file(repo.path(), "new.txt", Some("one\nchanged\n"), 4);
+        assert!(!buffer.disabled, "{:?}", buffer.reason);
+        assert_eq!(buffer.version, 4);
+        assert_eq!(buffer.line_count, 2);
+        assert!(buffer.ranges.iter().all(|range| range.uncommitted));
+
+        repo.write("staged.txt", "s\n");
+        repo.git(&["add", "staged.txt"]);
+        let staged = blame_file(repo.path(), "staged.txt", None, 0);
+        assert!(!staged.disabled, "{:?}", staged.reason);
+        assert!(staged.ranges.iter().all(|range| range.uncommitted));
     }
 }

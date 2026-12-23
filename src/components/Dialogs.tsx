@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import { useUi } from '../store/ui'
 import { useT } from '../i18n'
-import { Icon } from './Icon'
+import { StatusIcon } from './StatusIcon'
 import { Button } from './Button'
 import { DialogBody, DialogFooter, DialogHeader } from './DialogParts'
 import { AlertOverlay, ModalOverlay } from './overlay/Overlay'
@@ -84,7 +84,7 @@ export function UnsavedDialog() {
           <DialogHeader
             title={req.title}
             titleId={titleId}
-            icon={<Icon name="warning" size={18} className="text-warning" />}
+            icon={<StatusIcon tone="warning" size={18} />}
           />
           <DialogBody>
             <p id={messageId} className="text-sm leading-relaxed text-muted">{req.message}</p>

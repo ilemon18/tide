@@ -447,7 +447,7 @@ export function AgentChat({ chatId, visible = true }: { chatId: string; visible?
       onFocusCapture={() => { if (visible) useAgent.getState().markChatFocused(chatId) }}
       onPointerDownCapture={() => { if (visible) useAgent.getState().markChatFocused(chatId) }}>
       <div className="flex h-9 shrink-0 items-center gap-1.5 border-b border-line bg-bg px-2.5">
-        <div className="flex h-5 w-5 shrink-0 items-center justify-center rounded-[5px] bg-accent/15 text-accent">
+        <div className="flex h-5 w-5 shrink-0 items-center justify-center text-accent">
           <AgentProviderIcon provider={chat.provider} size={13} className="text-accent" />
         </div>
         <span className="min-w-0 max-w-[280px] truncate text-sm font-medium text-fg/90">

@@ -2,7 +2,7 @@ import { useId } from 'react'
 import { useUi } from '../store/ui'
 import { useT } from '../i18n'
 import { copyText } from '../lib/clipboard'
-import { Icon } from './Icon'
+import { StatusIcon } from './StatusIcon'
 import { Button } from './Button'
 import { DialogBody, DialogFooter, DialogHeader } from './DialogParts'
 import { AlertOverlay } from './overlay/Overlay'
@@ -17,7 +17,7 @@ export function GitErrorDialog() {
   const text = [failure.operation, failure.root, failure.command, failure.exitCode ? `${t('git.error.exit')}: ${failure.exitCode}` : '', failure.message].filter(Boolean).join('\n\n')
   return (
     <AlertOverlay
-      size="standard"
+      size="form"
       labelledBy={titleId}
       describedBy={detailId}
       dismissOnBackdrop
@@ -26,7 +26,7 @@ export function GitErrorDialog() {
       <DialogHeader
         title={t('git.error.title')}
         titleId={titleId}
-        icon={<Icon name="alert-circle" size={16} className="text-danger" />}
+        icon={<StatusIcon tone="error" size={18} />}
       />
       <DialogBody>
         <div id={detailId}>

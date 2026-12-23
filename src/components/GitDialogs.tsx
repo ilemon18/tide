@@ -188,8 +188,7 @@ function GitDialogForm({ dialog, onClose }: { dialog: GitDialog; onClose: () => 
   }
   return (
     <ModalOverlay
-      size={dialog.kind === 'identity' ? 'wide' : 'form'}
-      height={dialog.kind === 'identity' ? 'list' : 'auto'}
+      size="form"
       labelledBy={titleId}
       canDismiss={!locked}
       dismissOnBackdrop={!locked}

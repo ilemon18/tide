@@ -103,7 +103,7 @@ export function GitTagSyncDialog({ root, onClose, onChanged }: { root: string; o
   )
 
   return (
-    <ModalOverlay size="standard" height="list" labelledBy={titleId} canDismiss={!locked} dismissOnBackdrop={!locked} onClose={onClose}>
+    <ModalOverlay size="form" height="list" labelledBy={titleId} canDismiss={!locked} dismissOnBackdrop={!locked} onClose={onClose}>
       <DialogHeader title={t('git.tags.sync')} titleId={titleId} onClose={onClose} closeLabel={t('common.close')} closeDisabled={locked} />
       <DialogBody className="flex min-h-0 flex-col gap-3 text-sm">
         <div className="flex items-center justify-between gap-3">

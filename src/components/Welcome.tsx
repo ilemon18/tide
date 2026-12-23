@@ -110,8 +110,6 @@ export function Welcome() {
           </div>
         </div>
 
-        <WelcomeGuide firstVisit={!currentRoot && recent.length === 0} />
-
         {currentRoot || recentOnly.length > 0 ? (
           <section aria-label={t('welcome.recent')} className="welcome-projects mt-5 border-t border-line/60 pt-4">
             <div className="mb-3 flex items-center justify-between gap-3">
@@ -195,6 +193,8 @@ export function Welcome() {
             <p className="text-xs text-muted/70">{t('favorites.empty')}</p>
           )}
         </section>
+
+        <WelcomeGuide firstVisit={!currentRoot && recent.length === 0} />
       </div>
       {menu ? <ContextMenu x={menu.x} y={menu.y} onClose={() => setMenu(null)} items={[
         { label: t('projects.openInNewWindowTip'), onClick: () => void newWindow(menu.path) },

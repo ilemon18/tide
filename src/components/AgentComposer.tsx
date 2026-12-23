@@ -774,7 +774,7 @@ placeholder={placeholderText}
               aria-label={t('agent.stopHint')}
               className={subActionButton}
             >
-              <Icon name="stop" size={14} className="shrink-0 text-danger" />
+              <Icon name="stop" size={20} className="shrink-0 text-danger" />
             </button>
           ) : null}
           <button

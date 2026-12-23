@@ -13,14 +13,26 @@ vi.mock('../lib/ipc', () => ({
   errorText: (error: Error) => error.message,
 }))
 vi.mock('../i18n', () => ({
-  t: (key: string) =>
-    key === 'time.justNow'
+  t: (key: string, params?: Record<string, string | number>) => {
+    const raw = key === 'time.justNow'
       ? 'just now'
       : key === 'blame.you'
         ? 'You'
         : key === 'blame.uncommitted'
           ? 'Uncommitted changes'
-          : key,
+          : key === 'blame.authors'
+            ? 'Authors ({summary})'
+            : key === 'blame.authorsYouAndOne'
+              ? 'You and 1 other'
+              : key === 'blame.authorsYouAndMore'
+                ? 'You and {count} others'
+                : key === 'blame.authorsNameAndOne'
+                  ? '{name} and 1 other'
+                  : key === 'blame.authorsNameAndMore'
+                    ? '{name} and {count} others'
+                    : key
+    return params ? raw.replace(/\{(\w+)\}/g, (whole, name: string) => (params[name] === undefined ? whole : String(params[name]))) : raw
+  },
   currentLocale: () => 'en',
 }))
 vi.mock('./locale', () => ({ hasLocaleEffect: () => false, watchLocale: () => () => {} }))
@@ -276,4 +288,43 @@ it('opens an uncommitted card without a commit sha', async () => {
   const target = useCommitHover.getState().target
   expect(target?.uncommitted).toBe(true)
   expect(target?.rel).toBe('a.ts')
+})
+
+it('shows a file blame summary above line 1 with latest author, time and hover authors', async () => {
+  const view = createView()
+  const data = blame()
+  data.ranges = [
+    { ...data.ranges[0], startLine: 1, lineCount: 1, author: 'You', authorEmail: 'me@example.com', authorTime: 1_700_000_000 },
+    { ...data.ranges[0], startLine: 2, lineCount: 2, author: 'Yang', authorEmail: 'yang@example.com', authorTime: threeDaysAgo },
+  ]
+  await showBlame(view, data)
+  const box = view.dom.querySelector('.cm-blame-file')!
+  expect(box).not.toBeNull()
+  expect(box.querySelector('.cm-blame-file-latest')?.textContent).toBe('Yang, 3 days ago')
+  const authors = box.querySelector('.cm-blame-file-authors')!
+  expect(authors.textContent).toBe('Authors (You and 1 other)')
+  expect(authors.getAttribute('data-tip')).toBe('You, Yang')
+  // The summary is a block before the first line, not appended to line 1.
+  expect(view.contentDOM.firstElementChild?.classList.contains('cm-blame-file')).toBe(true)
+})
+
+it('hides the file summary while a changed buffer awaits fresh blame', async () => {
+  const view = createView()
+  await showBlame(view, blame())
+  expect(view.dom.querySelector('.cm-blame-file')).not.toBeNull()
+  view.dispatch({ changes: { from: 0, insert: 'x' } })
+  expect(view.dom.querySelector('.cm-blame-file')).toBeNull()
+})
+
+it('shows uncommitted file blame for a new file', async () => {
+  const view = createView()
+  const data = blame()
+  data.ranges[0].uncommitted = true
+  data.ranges[0].sha = '0'.repeat(40)
+  data.currentUserEmail = 'me@example.com'
+  await showBlame(view, data)
+  expect(view.dom.querySelector('.cm-blame-file-latest')?.textContent).toBe('You, Uncommitted changes')
+  const authors = view.dom.querySelector('.cm-blame-file-authors')!
+  expect(authors.textContent).toBe('Authors (You)')
+  expect(authors.getAttribute('data-tip')).toBe('You')
 })

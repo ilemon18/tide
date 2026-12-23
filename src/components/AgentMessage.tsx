@@ -900,7 +900,7 @@ export const UserMessage = memo(function UserMessage({
         </div>
         <span className="shrink-0 font-medium">{t('agent.you')}</span>
       </div>
-      <div className="min-w-0 max-w-full rounded-[var(--r-popup)] border border-line-soft bg-agent-user px-3 py-2">
+      <div className="min-w-0 max-w-full rounded-[var(--r-popup)] bg-agent-user px-3 py-2">
         <div className="flex min-w-0 flex-col gap-1.5">
           {message.quote ? (
             <div className="flex min-w-0 items-start gap-1.5 rounded-[var(--r-row)] border border-line-soft bg-agent-block px-2 py-1 text-2xs text-muted">
@@ -977,7 +977,7 @@ export const AssistantMessage = memo(function AssistantMessage({
   return (
     <div className="group/reply flex gap-2">
       {/* 22px box = one 22px reply line: the avatar centre and the first line centre coincide */}
-      <div className="flex h-[22px] w-[22px] shrink-0 items-center justify-center rounded-[5px] bg-accent/15 text-accent">
+      <div className="flex h-[22px] w-[22px] shrink-0 items-center justify-center text-accent">
         <AgentProviderIcon provider={provider} size={13} className="text-accent" />
       </div>
       <div className="relative flex min-w-0 flex-1 flex-col gap-2 pr-5">

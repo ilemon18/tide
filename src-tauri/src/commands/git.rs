@@ -3465,6 +3465,34 @@ pub fn git_working_tree_diff(
     crate::state::assert_inside(&root_path, &abs)?;
 
     let (head_ok, _) = run_text(&root_str, &["rev-parse", "--verify", "HEAD"])?;
+    let tracked = is_tracked(&root_str, &rel)?;
+    if !tracked {
+        // Untracked files have no HEAD side: diff against /dev/null so every line is an addition.
+        let (_, stdout, _) = run_bytes_with_deadline(
+            &root_str,
+            &[
+                "--literal-pathspecs",
+                "diff",
+                "--no-color",
+                "--no-ext-diff",
+                "--no-textconv",
+                "--no-index",
+                "--unified=3",
+                "--",
+                "/dev/null",
+                &rel,
+            ],
+            READ_TIMEOUT,
+            "git.readTimeout",
+            Some(preview.bytes + 1),
+        )?;
+        return Ok(Some(parse_file_diff_with_limits(
+            &String::from_utf8_lossy(&stdout),
+            &rel,
+            None,
+            &preview,
+        )));
+    }
     if !head_ok {
         return Ok(None);
     }
