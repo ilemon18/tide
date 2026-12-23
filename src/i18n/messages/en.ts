@@ -6,6 +6,16 @@
  * - Placeholders are written `{name}`; param names must match the call site (a check script verifies).
  */
 export const en = {
+  "agent.review.progress": "Reviewed {reviewed} of {total}",
+  "agent.review.reviewed": "Reviewed",
+  "agent.review.pendingOnly": "Unreviewed only",
+  "agent.review.previous": "Previous file",
+  "agent.review.next": "Next file",
+  "agent.review.undoFile": "Undo this file",
+  "agent.review.none": "No unreviewed files in this list.",
+  "agent.review.showAll": "Show all files",
+  "agent.review.selectHint": "Select changed lines to ask the agent about them.",
+  "agent.review.missing": "This turn’s snapshot is no longer available.",
   "agent.tasks.center": "Agent tasks",
   "agent.tasks.empty": "No open tasks in this window",
   "agent.tasks.project": "View all tasks in this project",

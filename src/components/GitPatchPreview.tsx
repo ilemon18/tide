@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { patchRows, selectDiffRows, type GitLineSelection } from '../lib/gitLineSelection'
+import { patchRows, selectDiffRows, type GitLineSelection, type PatchRow } from '../lib/gitLineSelection'
 import { budget } from '../lib/memoryBudget'
 import { useT } from '../i18n'
 import { gitPreviewTooLarge } from '../lib/gitPreview'
@@ -9,8 +9,10 @@ import { nearestLineAtOffset, sliceForViewport } from './virtualRows'
 import { useRafViewport } from './useRafViewport'
 
 /** A single bounded diff model and a viewport of DOM rows; no CodeMirror state for history. */
-export function GitPatchPreview({ patch, split = false, onSelection, onViewportLine, skipped = false, small = true, reveal }: {
+export function GitPatchPreview({ patch, split = false, onSelection, onSelectedRows, onViewportLine, skipped = false, small = true, reveal }: {
   patch: string; skipped?: boolean; small?: boolean; split?: boolean; onSelection?: (lines: GitLineSelection[]) => void
+  /** Only explicit selection exposes changed text to the turn review draft. */
+  onSelectedRows?: (rows: PatchRow[]) => void
   /** Reports the worktree line at the viewport top so Open File can land in the same region. */
   onViewportLine?: (line: number | null) => void
   /** Bumped when an explicit open asks to land on the first change; ordinary refreshes keep the position. */
@@ -30,7 +32,13 @@ export function GitPatchPreview({ patch, split = false, onSelection, onViewportL
   }, [onViewportLine, rows, offsets, viewport.top])
   const [selected, setSelected] = useState<Set<number>>(new Set())
   const anchor = useRef<number | null>(null)
-  useEffect(() => { setSelected(new Set()); anchor.current = null; onSelection?.([]) }, [patch, onSelection])
+  const selectable = !!(onSelection || onSelectedRows)
+  useEffect(() => {
+    setSelected(new Set())
+    anchor.current = null
+    onSelection?.([])
+    onSelectedRows?.([])
+  }, [patch, onSelection, onSelectedRows, limited])
   // Rows above the first change, from the same offset table the viewport slices with: no layout read needed.
   const revealed = useRef(0)
   useLayoutEffect(() => {
@@ -53,10 +61,12 @@ export function GitPatchPreview({ patch, split = false, onSelection, onViewportL
     setTop(node.scrollTop)
   }, [reveal, rows, offsets, setTop])
   const choose = (index: number, gesture: { ctrlKey: boolean; metaKey: boolean; shiftKey: boolean }) => {
-    if (!onSelection) return
+    if (!selectable) return
     const next = selectDiffRows(selected, anchor.current, index, gesture, row => Boolean(rows[row]?.changed))
     anchor.current = next.anchor; setSelected(next.selected)
-    onSelection([...next.selected].sort((a, b) => a - b).map(index => ({ oldLine: rows[index].oldLine, newLine: rows[index].newLine })))
+    const picked = [...next.selected].sort((a, b) => a - b).map(index => rows[index])
+    onSelection?.(picked.map(({ oldLine, newLine }) => ({ oldLine, newLine })))
+    onSelectedRows?.(picked)
   }
   const { start, end } = sliceForViewport(offsets, viewport.top, viewport.height, 12)
   const cell = (index: number, side: 'old' | 'new') => {
@@ -74,11 +84,11 @@ export function GitPatchPreview({ patch, split = false, onSelection, onViewportL
     <div className="w-max min-w-full" style={{ height: offsets[rows.length], position: 'relative' }}>
       <div style={{ position: 'absolute', top: offsets[start], left: 0, right: 0 }}>
         {rows.slice(start, end).map((row, local) => { const index = start + local
-          return <div key={index} role="row" aria-selected={onSelection ? selected.has(index) : undefined}
-            tabIndex={onSelection && row.changed ? 0 : undefined} style={{ minHeight: rowHeight, lineHeight: `${rowHeight}px` }}
-            className={`flex w-max min-w-full ${onSelection && row.changed ? 'cursor-text' : ''}`}
-            onMouseDown={event => { if (onSelection && (event.ctrlKey || event.metaKey || event.shiftKey)) event.preventDefault() }}
-            onClick={event => choose(index, event)} onKeyDown={event => { if (event.key === ' ' || event.key === 'Enter') { event.preventDefault(); choose(index, event) } }}>
+          return <div key={index} role="row" aria-selected={selectable ? selected.has(index) : undefined}
+            tabIndex={selectable && row.changed ? 0 : undefined} style={{ minHeight: rowHeight, lineHeight: `${rowHeight}px` }}
+            className={`flex w-max min-w-full ${selectable && row.changed ? 'cursor-text' : ''}`}
+            onMouseDown={event => { if (selectable && (event.ctrlKey || event.metaKey || event.shiftKey)) event.preventDefault() }}
+            onClick={event => choose(index, event)} onKeyDown={event => { if (selectable && !event.altKey && (event.key === ' ' || event.key === 'Enter')) { event.preventDefault(); choose(index, event) } }}>
             {row.header ? <span className="w-full select-none bg-panel-alt/60 px-3 text-muted">{row.header}</span>
               : split ? <>{cell(index, 'old')}<div className="w-px shrink-0 bg-line" />{cell(index, 'new')}</>
                 : <div className={`w-full ${selected.has(index) ? 'bg-row-selected text-fg' : ''}`}>

@@ -18,7 +18,7 @@ const { state, initialChat, actions, settings } = vi.hoisted(() => {
     pageLoading: {} as Record<string, boolean>, loadingChats: {} as Record<string, boolean>, deletingChats: {} as Record<string, boolean>,
     running: { chat: Date.now() } as Record<string, number>, chatDrafts: {} as Record<string, AgentDraft>,
     queues: {} as Record<string, AgentQueuedMessage[]>, interjecting: {} as Record<string, string>,
-    historyTarget: null as { chatId: string; messageId: string } | null,
+    historyTarget: null as { chatId: string; messageId: string; review?: true } | null,
     focusRequests: {}, localPicker: null, historyByRoot: {} as Record<string, import('../store/agent').AgentHistory>,
     providers: [{ id: 'codex', installed: true, supported: true }] as Array<{ id: string; name?: string; installed: boolean; supported: boolean }> | null,
   } }
@@ -29,7 +29,7 @@ const { ui, tabs, frames, observers, platform } = vi.hoisted(() => ({
 }))
 const { composerBoundary, replyRendering, planGate } = vi.hoisted(() => ({
   composerBoundary: { value: undefined as React.RefObject<HTMLDivElement | null> | undefined },
-  replyRendering: { markdown: false },
+  replyRendering: { markdown: false, review: vi.fn() },
   planGate: { value: null as unknown },
 }))
 vi.mock('../store/agent', () => ({
@@ -60,10 +60,12 @@ vi.mock('./AgentComposer', () => ({ AgentComposer: ({ outlined, draft, onSend, p
 vi.mock('./AgentMessage', async () => {
   const { AgentStreamText } = await import('./AgentStreamText')
   return {
-    AssistantMessage: ({ root, message, running, providerLabel }: { root: string; message: Message; running: boolean; providerLabel: string }) =>
-      replyRendering.markdown
+    AssistantMessage: ({ root, message, running, providerLabel, openReview }: { root: string; message: Message; running: boolean; providerLabel: string; openReview?: boolean }) => {
+      if (openReview) replyRendering.review(message.id)
+      return replyRendering.markdown
         ? <AgentStreamText root={root} text={message.items?.find(item => item.type === 'text')?.text ?? ''} live={running} />
-        : <div data-root={root} data-provider={providerLabel}>Latest output</div>,
+        : <div data-root={root} data-provider={providerLabel}>Latest output</div>
+    },
     UserMessage: (_props: { chatId: string }) => null,
   }
 })
@@ -138,6 +140,18 @@ it('lets the current project remember its choices only after the turn ends', () 
   fireEvent.click(toggle)
   expect(projectChoice('/repo')).toBeNull()
   expect(state.chats.chat.model).toBe('chosen')
+})
+
+it('forwards a review request only once when the matching pane becomes visible', () => {
+  state.chats.chat = { ...state.chats.chat, status: 'idle' }
+  state.historyTarget = { chatId: 'chat', messageId: 'reply', review: true }
+  const { container, rerender } = render(<AgentChat chatId="chat" visible={false} />)
+  expect(replyRendering.review).not.toHaveBeenCalled()
+  container.querySelector<HTMLElement>('[data-agent-message="reply"]')!.scrollIntoView = vi.fn()
+  rerender(<AgentChat chatId="chat" visible />)
+  expect(state.historyTarget).toBeNull()
+  rerender(<AgentChat chatId="chat" visible />)
+  expect(replyRendering.review).toHaveBeenCalledExactlyOnceWith('reply')
 })
 
 it('centers a search hit once when its pane becomes visible', () => {

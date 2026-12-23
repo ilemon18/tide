@@ -2,6 +2,16 @@ import type { Messages } from '../types'
 
 /** 简体中文。键必须和 `en.ts` 完全一致（类型会强制检查）。 */
 export const zhCN: Messages = {
+  "agent.review.progress": "已审查 {reviewed} / {total}",
+  "agent.review.reviewed": "已审查",
+  "agent.review.pendingOnly": "只看未审查",
+  "agent.review.previous": "上一个文件",
+  "agent.review.next": "下一个文件",
+  "agent.review.undoFile": "撤销此文件的改动",
+  "agent.review.none": "列表中没有待审查的文件。",
+  "agent.review.showAll": "显示全部文件",
+  "agent.review.selectHint": "点击改动行，可让 Agent 解释或重构所选代码。",
+  "agent.review.missing": "本轮快照已失效，无法查看差异。",
   "agent.tasks.center": "Agent 任务中心",
   "agent.tasks.empty": "当前窗口没有打开的任务",
   "agent.tasks.project": "查看当前项目的全部任务",

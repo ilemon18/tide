@@ -632,6 +632,7 @@ export function AgentChat({ chatId, visible = true }: { chatId: string; visible?
                       running={running && message.id === last?.id}
                       pendingQuestionId={pendingQuestion?.item.id ?? null}
                       latest={message.id === changeOwner}
+                      openReview={visible && historyTarget?.review && historyTarget.messageId === message.id}
                     />
                   )}
                 </div>

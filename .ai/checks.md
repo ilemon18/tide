@@ -67,6 +67,8 @@ keywords:
 - `AgentTaskCenter.test.tsx`, `agentTasks.test.ts` and `agent.test.ts` cover window ownership, timing, jump targets and alert transitions.
   Turn-card, history and Rust store tests guard review progress, paging and v:1 compatibility. Settings tests cover
   alert opt-out. Taskbar/Dock attention requires native acceptance.
+- `AgentTurnChanges.test.tsx`, `agentTurnChanges.test.ts` and `GitPatchPreview.test.tsx` guard filtered navigation,
+  undo isolation, stale reads and selected rows. Task, history, chat and store tests cover review entry and draft limits.
 - Editor/session tests cover opt-in recovery, pin/wrap, lazy restoration, outline reuse and Windows edit timing. Quick Open, watcher and chain tests cover capped indexing, cancellation and one invalidation per batch.
 - Terminal tests cover idle/EOF flushing, window routing, early exits, Unicode tails, lightweight trimming and fit scheduling. Graph and picker tests cover Windows overscan and deferred menu work. Welcome tests guard on-demand tool detection.
 

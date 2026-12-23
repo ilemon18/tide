@@ -2,6 +2,16 @@ import type { Messages } from '../types'
 
 /** 繁體中文（台灣用語）。鍵必須跟 `en.ts` 完全一致（型別會強制檢查）。 */
 export const zhTW: Messages = {
+  "agent.review.progress": "已審查 {reviewed} / {total}",
+  "agent.review.reviewed": "已審查",
+  "agent.review.pendingOnly": "只看未審查",
+  "agent.review.previous": "上一個檔案",
+  "agent.review.next": "下一個檔案",
+  "agent.review.undoFile": "復原此檔案的變更",
+  "agent.review.none": "清單中沒有待審查的檔案。",
+  "agent.review.showAll": "顯示所有檔案",
+  "agent.review.selectHint": "點選變更行，讓 Agent 解釋或重構所選程式碼。",
+  "agent.review.missing": "本輪快照已失效，無法查看差異。",
   "agent.tasks.center": "Agent 任務中心",
   "agent.tasks.empty": "目前視窗沒有開啟的任務",
   "agent.tasks.project": "查看目前專案的所有任務",

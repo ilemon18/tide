@@ -579,7 +579,7 @@ it('opens all project tasks from an existing drawer and jumps to the review sour
   expect(screen.getByText('1m 02s')).toBeTruthy()
   expect(screen.getByText('agent.tasks.files 3')).toBeTruthy()
   fireEvent.click(screen.getByRole('button', { name: 'agent.history.open Saved conversation' }))
-  expect(actions.resumeChat).toHaveBeenCalledWith('saved', '/repo', 'source')
+  expect(actions.resumeChat).toHaveBeenCalledWith('saved', '/repo', 'source', 'review')
 })
 
 it('batches rapid review changes behind a read-only review reply into one filtered reload', async () => {

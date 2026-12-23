@@ -1,3 +1,4 @@
+import type { AgentTurnChangeFile, AgentTurnChanges } from './ipc'
 import type { AgentMessage } from '../store/agent'
 
 /** Local notices (e.g. switching CLI) do not start a turn. */
@@ -23,4 +24,27 @@ export function latestChangeMessage(messages: AgentMessage[]): AgentMessage | un
     index = lastTurnIndex(messages, index - 2)
   }
   return messages[index]
+}
+
+export function fileLabel(file: AgentTurnChangeFile): string {
+  return file.oldPath ? file.oldPath + ' → ' + file.path : file.path
+}
+
+/** Keep original indices for rename pairs, filtered navigation and per-file undo. */
+export function reviewProgress(changes: AgentTurnChanges) {
+  const reviewed = new Set(changes.reviewedPaths)
+  const reverted = new Set(changes.revertedPaths)
+  const pending: number[] = []
+  let total = 0
+  changes.files.forEach((file, index) => {
+    if (changes.revertedAt || reverted.has(file.path)) return
+    total++
+    if (!reviewed.has(file.path)) pending.push(index)
+  })
+  return { pending, total, reviewed: total - pending.length }
+}
+
+/** Resume at the next outstanding file. A later selection may wrap once to earlier skipped files. */
+export function nextOutstanding(pending: number[], current: number): number | undefined {
+  return pending.find(index => index > current) ?? pending.find(index => index < current)
 }

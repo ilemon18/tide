@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import React from 'react'
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { AgentTurnChanges as TurnChanges } from '../lib/ipc'
 
@@ -8,11 +8,12 @@ const { agent, git, tabs, ui, gitTurnDiff } = vi.hoisted(() => ({
   gitTurnDiff: vi.fn(),
   agent: {
     setFileReviewed: vi.fn(),
+    attachContextText: vi.fn(),
     markTurnChangesReverted: vi.fn(),
     markTurnChangesStale: vi.fn(),
     reviewTurnChanges: vi.fn(),
     chats: { chat: { status: 'idle', root: '/repo', messages: [] as Array<{ id: string; changes: TurnChanges }> } },
-    pages: {}, pageLoading: {}, deletingChats: {}, queues: {},
+    pages: {}, pageLoading: {}, deletingChats: {}, queues: {}, interjecting: {},
   },
   git: { busy: null as string | null, statuses: {} as Record<string, { head?: string }>, revertTurnChanges: vi.fn() },
   tabs: { openDiff: vi.fn() },
@@ -30,7 +31,10 @@ vi.mock('../store/tabs', () => ({ useTabs: { getState: () => tabs } }))
 vi.mock('../store/ui', () => ({ useUi: { getState: () => ui } }))
 vi.mock('../i18n', () => ({ useT: () => (key: string) => key }))
 vi.mock('../lib/ipc', () => ({ api: { gitTurnDiff }, errorCode: (error: { code?: string }) => error.code, errorText: String }))
-vi.mock('./GitPatchPreview', () => ({ GitPatchPreview: ({ patch }: { patch: string }) => <pre>{patch}</pre> }))
+vi.mock('./GitPatchPreview', () => ({
+  GitPatchPreview: ({ patch, onSelectedRows }: { patch: string; onSelectedRows?: (rows: unknown[]) => void }) =>
+    <pre onClick={() => onSelectedRows?.([{ oldLine: 1, newLine: 1, oldText: 'old', newText: 'new' }])}>{patch}</pre>,
+}))
 vi.mock('./FileIcon', () => ({ FileIcon: () => null }))
 vi.mock('./Icon', () => ({ Icon: () => null }))
 import { AgentTurnChanges } from './AgentTurnChanges'
@@ -47,9 +51,9 @@ const changes = (overrides: Partial<TurnChanges> = {}): TurnChanges => ({
   ...overrides,
 })
 
-const view = (value = changes(), latest = true) => {
+const view = (value = changes(), latest = true, openReview = false) => {
   agent.chats.chat.messages = [{ id: 'm1', changes: value }]
-  return <AgentTurnChanges chatId="chat" root="/repo" messageId="m1" changes={value} latest={latest} />
+  return <AgentTurnChanges chatId="chat" root="/repo" messageId="m1" changes={value} latest={latest} openReview={openReview} />
 }
 
 const dialogPrototype = HTMLDialogElement.prototype
@@ -65,6 +69,8 @@ beforeEach(() => {
   git.statuses = {}
   git.revertTurnChanges.mockResolvedValue('ok')
   agent.reviewTurnChanges.mockResolvedValue(true)
+  agent.attachContextText.mockReturnValue(true)
+  agent.setFileReviewed.mockReturnValue(true)
   ui.confirm.mockResolvedValue(true)
 })
 afterEach(() => {
@@ -310,4 +316,115 @@ it('marks a pruned tree as stale without silently opening the working copy', asy
   fireEvent.click(screen.getByText('src/a.ts'))
   await vi.waitFor(() => expect(agent.markTurnChangesStale).toHaveBeenCalledWith('chat', 'm1'))
   expect(tabs.openDiff).not.toHaveBeenCalled()
+})
+
+it('opens a review target at the first outstanding file and keeps the final empty state reversible', async () => {
+  const value = changes({ reviewedPaths: ['src/a.ts'] })
+  const { rerender } = render(view(value, true, true))
+  const dialog = within(await screen.findByRole('dialog'))
+  await dialog.findByText(/-old/)
+  expect(gitTurnDiff).toHaveBeenCalledExactlyOnceWith('/repo', expect.anything(), [value.files[1]])
+  const filter = dialog.getByRole('button', { name: /agent.review.pendingOnly/ })
+  expect(filter.getAttribute('aria-pressed')).toBe('true')
+  expect(dialog.queryByRole('button', { name: /src\/a.ts/ })).toBeNull()
+  fireEvent.click(dialog.getByText('agent.tasks.mark'))
+  expect(agent.setFileReviewed).toHaveBeenCalledWith('chat', 'm1', 'src/b.ts', true)
+  rerender(view({ ...value, reviewedPaths: ['src/a.ts', 'src/b.ts'] }))
+  expect(dialog.getByText('agent.review.none')).toBeTruthy()
+  fireEvent.click(dialog.getByText('agent.review.showAll'))
+  await dialog.findByText(/-old/)
+  fireEvent.click(dialog.getByText('agent.tasks.unmark'))
+  expect(agent.setFileReviewed).toHaveBeenLastCalledWith('chat', 'm1', 'src/b.ts', false)
+  expect(git.revertTurnChanges).not.toHaveBeenCalled()
+})
+
+it('skips reviewed files on mark, and keeps keyboard navigation inside the panel', async () => {
+  const value = changes({ reviewedPaths: ['src/b.ts'] })
+  value.files.push({ ...value.files[0], path: 'src/c.ts' })
+  render(view(value))
+  fireEvent.click(screen.getByText('agent.changes.diff'))
+  const dialog = within(await screen.findByRole('dialog'))
+  await dialog.findByText(/-old/)
+  const next = dialog.getByRole('button', { name: 'agent.review.next' })
+  fireEvent.keyDown(next, { key: 'Enter', altKey: true })
+  await vi.waitFor(() => expect(gitTurnDiff).toHaveBeenLastCalledWith('/repo', expect.anything(), [value.files[2]]))
+  expect(agent.setFileReviewed).toHaveBeenCalledWith('chat', 'm1', 'src/a.ts', true)
+  fireEvent.keyDown(dialog.getByRole('button', { name: 'agent.review.previous' }), { key: 'ArrowUp', altKey: true })
+  await vi.waitFor(() => expect(gitTurnDiff).toHaveBeenLastCalledWith('/repo', expect.anything(), [value.files[1]]))
+  fireEvent.keyDown(next, { key: 'ArrowDown', altKey: true })
+  await vi.waitFor(() => expect(gitTurnDiff).toHaveBeenLastCalledWith('/repo', expect.anything(), [value.files[2]]))
+})
+
+it('confirms exactly one file in the panel even with a different bulk selection', async () => {
+  const value = changes({ headChanged: true })
+  render(view(value))
+  fireEvent.click(screen.getByRole('checkbox', { name: 'src/b.ts' }))
+  fireEvent.click(screen.getByText('src/b.ts'))
+  const dialog = within(await screen.findByRole('dialog'))
+  await dialog.findByText(/-old/)
+  fireEvent.click(dialog.getByText('agent.review.undoFile'))
+  await vi.waitFor(() => expect(agent.markTurnChangesReverted).toHaveBeenCalledWith('chat', 'm1', ['src/b.ts']))
+  expect(git.revertTurnChanges).toHaveBeenCalledWith('/repo', { ...value, files: [value.files[1]] }, expect.any(Function))
+  const confirmation = ui.confirm.mock.calls[0][0]
+  expect(confirmation).toMatchObject({ danger: true, confirmOnEnter: false })
+  expect(confirmation.message).toContain('src/b.ts')
+  expect(confirmation.message).not.toContain('src/a.ts')
+  expect(confirmation.message).toContain('dialog.agentRevert.messageWithCommit')
+})
+
+it('keeps old turn snapshots read-only and never auto-opens an obsolete target', async () => {
+  render(view(changes(), false, true))
+  expect(screen.queryByRole('dialog')).toBeNull()
+  fireEvent.click(screen.getByText('agent.changes.diff'))
+  const dialog = within(await screen.findByRole('dialog'))
+  await dialog.findByText(/-old/)
+  expect(dialog.queryByText('agent.review.undoFile')).toBeNull()
+  expect(dialog.queryByText('agent.tasks.mark')).toBeNull()
+})
+
+it('keeps a rejected draft visible, clears selection on navigation and sends only the selected file to the draft', async () => {
+  agent.attachContextText.mockReturnValueOnce(false)
+  render(view())
+  fireEvent.click(screen.getByText('agent.changes.diff'))
+  const dialog = within(await screen.findByRole('dialog'))
+  fireEvent.click(await dialog.findByText(/-old/))
+  fireEvent.click(dialog.getByText('agent.context.explain'))
+  expect(agent.attachContextText).toHaveBeenCalledWith('chat', expect.any(String), 'a.ts', 'explain')
+  fireEvent.click(dialog.getByRole('button', { name: 'agent.review.next' }))
+  const patch = await dialog.findByText(/-old/)
+  expect(dialog.queryByText('agent.context.explain')).toBeNull()
+  fireEvent.click(patch)
+  fireEvent.click(dialog.getByText('agent.context.refactor'))
+  expect(JSON.parse(agent.attachContextText.mock.calls[1][1])).toEqual({
+    path: 'src/b.ts', changes: [{ oldLine: 1, newLine: 1, oldText: 'old', newText: 'new' }],
+  })
+  expect(agent.attachContextText).toHaveBeenLastCalledWith('chat', expect.any(String), 'b.ts', 'refactor')
+  expect(screen.queryByRole('dialog')).toBeNull()
+})
+
+it('does not advance when a competing turn rejects the review edit', async () => {
+  agent.setFileReviewed.mockReturnValueOnce(false)
+  render(view())
+  fireEvent.click(screen.getByText('agent.changes.diff'))
+  const dialog = within(await screen.findByRole('dialog'))
+  await dialog.findByText(/-old/)
+  fireEvent.click(dialog.getByText('agent.tasks.mark'))
+  expect(agent.setFileReviewed).toHaveBeenCalledWith('chat', 'm1', 'src/a.ts', true)
+  expect(gitTurnDiff).toHaveBeenCalledTimes(1)
+  expect((dialog.getByRole('combobox') as HTMLSelectElement).value).toBe('0')
+})
+
+it('shows truncation and prevents blind panel review or an unsafe single-file undo', async () => {
+  gitTurnDiff.mockResolvedValueOnce({ patch: '', binary: false, truncated: true })
+  render(view(changes({ truncated: true })))
+  fireEvent.click(screen.getByText('agent.changes.diff'))
+  const dialog = within(await screen.findByRole('dialog'))
+  await dialog.findByText('agent.changes.tooLarge')
+  expect(dialog.getByText('agent.changes.truncated')).toBeTruthy()
+  expect((dialog.getByRole('button', { name: 'agent.review.undoFile' }) as HTMLButtonElement).disabled).toBe(true)
+  const mark = dialog.getByRole('button', { name: 'agent.tasks.mark' }) as HTMLButtonElement
+  expect(mark.disabled).toBe(true)
+  fireEvent.keyDown(dialog.getByRole('button', { name: 'agent.review.next' }), { key: 'Enter', altKey: true })
+  expect(agent.setFileReviewed).not.toHaveBeenCalled()
+  expect(git.revertTurnChanges).not.toHaveBeenCalled()
 })

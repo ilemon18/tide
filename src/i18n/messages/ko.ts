@@ -2,6 +2,16 @@ import type { Messages } from '../types'
 
 /** 한국어. 키는 `en.ts`와 완전히 일치해야 합니다(타입으로 강제). */
 export const ko: Messages = {
+  "agent.review.progress": "검토 완료 {reviewed} / {total}",
+  "agent.review.reviewed": "검토 완료",
+  "agent.review.pendingOnly": "미검토만 보기",
+  "agent.review.previous": "이전 파일",
+  "agent.review.next": "다음 파일",
+  "agent.review.undoFile": "이 파일의 변경 사항 실행 취소",
+  "agent.review.none": "목록에 미검토 파일이 없습니다.",
+  "agent.review.showAll": "모든 파일 보기",
+  "agent.review.selectHint": "변경된 줄을 선택하면 에이전트에 설명이나 리팩터링을 요청할 수 있습니다.",
+  "agent.review.missing": "이 작업의 스냅샷을 더 이상 사용할 수 없습니다.",
   "agent.tasks.center": "에이전트 작업",
   "agent.tasks.empty": "현재 창에 열린 작업이 없습니다",
   "agent.tasks.project": "현재 프로젝트의 모든 작업 보기",

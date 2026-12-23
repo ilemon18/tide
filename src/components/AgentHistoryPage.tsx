@@ -301,8 +301,10 @@ function HistoryList({ root }: { root: string }) {
     const chat = useAgent.getState().chats[item.id]
     const approval = item.task?.stage === 'waiting' && chat && hasPendingApproval(chat)
     const target = item.hit?.messageId ?? (approval ? chat.messages.at(-1)?.id : item.task?.messageId)
-    const restored = target ? await useAgent.getState().resumeChat(item.id, root, target)
-      : await useAgent.getState().resumeChat(item.id, root)
+    const { resumeChat } = useAgent.getState()
+    const restored = !target ? await resumeChat(item.id, root)
+      : !item.hit && item.task?.stage === 'review' ? await resumeChat(item.id, root, target, 'review')
+      : await resumeChat(item.id, root, target)
     if (!restored && searchRef.current?.isConnected && useUi.getState().historyOpen) {
       useUi.getState().toast(t('agent.missingChat'), 'error')
     }

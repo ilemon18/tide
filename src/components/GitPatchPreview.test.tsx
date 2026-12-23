@@ -116,3 +116,16 @@ it('keeps full blame identity and commit information available on hover', async 
   expect(row?.classList.contains('w-max')).toBe(true)
   expect(row?.classList.contains('min-w-full')).toBe(true)
 })
+
+it('reports selected changed rows with both sides and clears them when the patch changes', () => {
+  const selected = vi.fn()
+  const view = render(<GitPatchPreview patch={'@@ -1,2 +1,2 @@\n-old\n+new\n same'} onSelectedRows={selected} />)
+  fireEvent.click(screen.getByText('new'))
+  expect(selected).toHaveBeenLastCalledWith([expect.objectContaining({
+    oldLine: 1, newLine: 1, oldText: 'old', newText: 'new',
+  })])
+  fireEvent.click(screen.getByText('same'), { shiftKey: true })
+  expect(selected.mock.calls.at(-1)?.[0]).toHaveLength(1)
+  view.rerender(<GitPatchPreview patch={'@@ -1 +1 @@\n-other\n+changed'} onSelectedRows={selected} />)
+  expect(selected).toHaveBeenLastCalledWith([])
+})

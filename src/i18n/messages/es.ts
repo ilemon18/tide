@@ -2,6 +2,16 @@ import type { Messages } from '../types'
 
 /** Español. Las claves deben coincidir exactamente con `en.ts` (lo exige el tipo). */
 export const es: Messages = {
+  "agent.review.progress": "Revisados {reviewed} de {total}",
+  "agent.review.reviewed": "Revisado",
+  "agent.review.pendingOnly": "Solo pendientes",
+  "agent.review.previous": "Archivo anterior",
+  "agent.review.next": "Archivo siguiente",
+  "agent.review.undoFile": "Deshacer cambios de este archivo",
+  "agent.review.none": "No quedan archivos por revisar en esta lista.",
+  "agent.review.showAll": "Mostrar todos los archivos",
+  "agent.review.selectHint": "Selecciona líneas modificadas para pedir al agente que las explique o refactorice.",
+  "agent.review.missing": "La instantánea de este turno ya no está disponible.",
   "agent.tasks.center": "Tareas del agente",
   "agent.tasks.empty": "No hay tareas abiertas en esta ventana",
   "agent.tasks.project": "Ver todas las tareas de este proyecto",

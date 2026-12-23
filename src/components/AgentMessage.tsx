@@ -947,6 +947,7 @@ export const AssistantMessage = memo(function AssistantMessage({
   running,
   pendingQuestionId,
   latest = false,
+  openReview,
 }: {
   chatId: string
   provider?: string
@@ -957,6 +958,7 @@ export const AssistantMessage = memo(function AssistantMessage({
   pendingQuestionId: string | null
   /** The current change card stays actionable across read-only reviews */
   latest?: boolean
+  openReview?: boolean
 }) {
   const t = useT()
   const items = message.items ?? []
@@ -995,6 +997,7 @@ export const AssistantMessage = memo(function AssistantMessage({
             messageId={message.id}
             changes={message.changes}
             latest={latest && !running}
+            openReview={openReview}
           />
         ) : null}
         {footerTime ? null : (

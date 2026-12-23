@@ -534,7 +534,7 @@ type AgentStore = {
    * Attach text with no caret position (a page snapshot): unlike `insertPastedText` this adds no
    * inline token, because the snapshot is not tied to a spot in what the user is typing.
    */
-  attachContextText: (chatId: string, text: string, label?: string) => boolean
+  attachContextText: (chatId: string, text: string, label?: string, intent?: ContextIntent) => boolean
   /** Skill picker source, scanned once per root; missing = not scanned yet */
   skillsByRoot: Record<string, AgentSkillInfo[]>
   skillsLoading: Record<string, boolean>
@@ -545,7 +545,7 @@ type AgentStore = {
 
   chatDefaults: ChatDefaults
   historyByRoot: Record<string, AgentHistory>
-  historyTarget: { chatId: string; messageId: string } | null
+  historyTarget: { chatId: string; messageId: string; review?: true } | null
   loadHistory: (root: string, options?: {
     filter?: AgentHistoryFilter
     limit?: number
@@ -558,7 +558,7 @@ type AgentStore = {
   /** Warm the first history page before the drawer opens; no-op when it is already cached. */
   prefetchHistory: (root: string) => Promise<void>
   clearHistory: () => void
-  resumeChat: (id: string, root: string, messageId?: string) => Promise<boolean>
+  resumeChat: (id: string, root: string, messageId?: string, mode?: 'review') => Promise<boolean>
   /** Fork a saved history chat without opening its source; returns whether the fork opened. */
   forkChat: (id: string, root: string) => Promise<boolean>
   resumingChatId: string | null
@@ -610,7 +610,7 @@ type AgentStore = {
   applyEvent: (payload: AgentEventPayload) => void
   /** Omit paths for a full undo. Partial undos keep the remaining rows actionable. */
   markTurnChangesReverted: (chatId: string, messageId: string, paths?: string[]) => void
-  setFileReviewed: (chatId: string, messageId: string, path: string, reviewed: boolean) => void
+  setFileReviewed: (chatId: string, messageId: string, path: string, reviewed: boolean) => boolean
   /** The baseline snapshot was pruned: keep the summary, drop the undo action */
   markTurnChangesStale: (chatId: string, messageId: string) => void
   setChatProvider: (chatId: string, provider: string, options?: { remember?: boolean }) => void
@@ -981,6 +981,12 @@ function normalizeChat(raw: unknown, recover = false): AgentChat | null {
 }
 
 export { findPendingQuestion, findPendingPlanAction, type PendingQuestion, type PendingPlanAction } from '../lib/agentTasks'
+
+function contextDraftText(text: string, intent: ContextIntent) {
+  if (intent === 'add') return text
+  const instruction = t(intent === 'explain' ? 'agent.context.explainPrompt' : 'agent.context.refactorPrompt')
+  return [text, instruction].filter(Boolean).join('\n\n')
+}
 
 const hasDraftContent = hasAgentDraftContent
 
@@ -1798,7 +1804,7 @@ export const useAgent = create<AgentStore>((set, get) => {
         !state.deletingChats[id] && !state.interjecting[id] && !resetLocks.has(id) && !evictions.has(id) &&
         ![...planActionLocks].some(key => key.startsWith(`${id}:`)) && state.localPicker?.chatId !== id
     },
-    resumeChat: async (id, root, messageId) => {
+    resumeChat: async (id, root, messageId, mode) => {
       if (get().resumingChatId || get().forkingChatId || get().deletingChats[id] || bulkDeleteBlocks(id, root)) return false
       const workspace = useWorkspace.getState()
       const owner = workspace.roots.find(node => node.id === root)
@@ -1843,10 +1849,15 @@ export const useAgent = create<AgentStore>((set, get) => {
         if (messageId && !canJump && chat.status === 'running') {
           useUi.getState().toast(t('agent.history.hitRunning'), 'info')
         }
-        set({ historyTarget: messageId && canJump ? { chatId: id, messageId } : null })
+        const source = mode === 'review' && chat.status !== 'running' && !get().pages[id]?.hasLater &&
+          !get().pageLoading[id] && !get().queues[id]?.length && !get().interjecting[id]
+          ? latestChangeMessage(chat.messages) : undefined
+        const review = source && source.id === messageId && source.changes?.snapshot.afterWorktree &&
+          !source.changes.stale && !source.changes.revertedAt && source.changes.files.length > 0
+        set({ historyTarget: messageId && canJump ? { chatId: id, messageId, ...(review ? { review: true as const } : {}) } : null })
         useUi.getState().closeHistory()
         get().markChatFocused(id)
-        set({ focusRequests: { ...get().focusRequests, [id]: (get().focusRequests[id] ?? 0) + 1 } })
+        if (!review) set({ focusRequests: { ...get().focusRequests, [id]: (get().focusRequests[id] ?? 0) + 1 } })
         return true
       } finally {
         if (!alreadyLoaded && !useTabs.getState().tabs.some(tab => tab.id === chatTabId(id))) get().forgetChat(id)
@@ -2287,9 +2298,7 @@ export const useAgent = create<AgentStore>((set, get) => {
       const id = existingId ?? get().newChat(root)
       if (!id) return false
       const draft = get().chatDrafts[id] ?? { text: '', mentions: [] }
-      const instruction = intent === 'explain' ? t('agent.context.explainPrompt') : intent === 'refactor' ? t('agent.context.refactorPrompt') : ''
-      get().setChatDraft(id, { attachments: combined.map(item => ({ ...item })),
-        text: instruction ? [draft.text, instruction].filter(Boolean).join('\n\n') : draft.text })
+      get().setChatDraft(id, { attachments: combined.map(item => ({ ...item })), text: contextDraftText(draft.text, intent) })
       get().openChatTab(id)
       get().markChatFocused(id)
       set({ focusRequests: { ...get().focusRequests, [id]: (get().focusRequests[id] ?? 0) + 1 } })
@@ -2377,7 +2386,7 @@ export const useAgent = create<AgentStore>((set, get) => {
       get().setChatDraft(chatId, { attachments: combined })
       return true
     },
-    attachContextText: (chatId, text, label) => {
+    attachContextText: (chatId, text, label, intent = 'add') => {
       if (!useSettings.getState().agentEnabled || !text) return false
       const chat = get().chats[chatId]
       if (!chat || get().deletingChats[chatId]) return false
@@ -2396,7 +2405,10 @@ export const useAgent = create<AgentStore>((set, get) => {
       const unsentBytes = Object.values(get().chatDrafts).reduce((sum, draft) => sum + attachmentBytes(draft.attachments), 0) +
         Object.values(get().queues).flat().reduce((sum, draft) => sum + attachmentBytes(draft.attachments), 0)
       if (unsentBytes + attachmentBytes([item]) > budget.agentUnsentAttachmentBytes()) return fail('agent.context.memory')
-      get().setChatDraft(chatId, { attachments: combined })
+      get().setChatDraft(chatId, { attachments: combined, text: contextDraftText(previous.text, intent) })
+      if (intent !== 'add') {
+        set({ focusRequests: { ...get().focusRequests, [chatId]: (get().focusRequests[chatId] ?? 0) + 1 } })
+      }
       return true
     },
     chatDrafts: {},
@@ -3152,16 +3164,17 @@ export const useAgent = create<AgentStore>((set, get) => {
       const chat = state.chats[chatId]
       if (!chat || chat.status === 'running' || state.pages[chatId]?.hasLater ||
           state.pageLoading[chatId] || state.deletingChats[chatId] || state.interjecting[chatId] ||
-          resetLocks.has(chatId) || state.queues[chatId]?.length) return
+          resetLocks.has(chatId) || state.queues[chatId]?.length) return false
       const owner = latestChangeMessage(chat.messages)
       const changes = owner?.changes
       if (owner?.id !== messageId || !changes || changes.revertedAt || changes.revertedPaths?.includes(path) ||
-          !changes.files.some(file => file.path === path)) return
+          !changes.files.some(file => file.path === path)) return false
       const paths = new Set(changes.reviewedPaths)
-      if (paths.has(path) === reviewed) return
+      if (paths.has(path) === reviewed) return false
       if (reviewed) paths.add(path)
       else paths.delete(path)
       patchMessageChanges(chatId, messageId, { reviewedPaths: [...paths] })
+      return true
     },
 
     markTurnChangesReverted: (chatId, messageId, paths) => {

@@ -136,3 +136,18 @@ it('stays silent for a focused chat, muted alerts and replayed history', () => {
   expect(useUi.getState().toasts).toHaveLength(0)
   expect(api.requestTaskAttention).not.toHaveBeenCalled()
 })
+
+it('opens the change panel for an outstanding review instead of losing the review intent', () => {
+  const source = chat()
+  source.status = 'idle'
+  source.messages[0].changes = {
+    snapshot: { worktree: 'before', afterWorktree: 'after' },
+    files: [{ path: 'a.ts', status: 'M', additions: 1, deletions: 1, binary: false }],
+    additions: 1, deletions: 1, truncated: false,
+  }
+  useAgent.setState({ chats: { a: source }, running: {} })
+  render(<AgentTaskCenter />)
+  open()
+  fireEvent.click(screen.getByText('Task a'))
+  expect(useAgent.getState().resumeChat).toHaveBeenCalledWith('a', '/repo', 'reply-a', 'review')
+})

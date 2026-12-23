@@ -34,6 +34,8 @@ tabs. Keep transcript v:1 compatible. Runs: [agent.md](./agent.md).
   Only listed, non-reverted paths count. Skip local notices and trailing read-only `/review` pairs to find the
   source. Truncated lists remain pending review. Filtered history reconciles after save. Task metadata reports
   remaining and total files, duration and a question, plan or review target. Message search wins for navigation.
+  Task links carry a one-shot review intent for the latest available snapshot. Stale and historical targets
+  keep ordinary message navigation. The visible pane consumes the request.
 - Rename/pin/archive patch only header metadata, preserve messages/unknown fields and leave `updatedAt` unchanged.
   Missing `archived` means pending. Open chats update memory/name/save queue; closed chats use metadata IPC. Fork blocks
   running/pending chats and opens unpinned and unarchived. Restore locks duplicates and revalidates root/lifetime/epoch before reusing options/gates. It prefers an

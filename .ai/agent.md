@@ -82,6 +82,11 @@ transcripts and UI. Input: [agent-composer.md](./agent-composer.md); history: [a
   outrank results. Never treat older pages as the latest result. Task links reuse `resumeChat`.
 - Alert only on live background transitions to waiting, failure or completion, including review. Skip foreground
   chats, replay, cancellation and review edits. Settings own the opt-out. The macOS menu remains independent.
+- `AgentTurnChangesPreview` reads one snapshot file at a time and ignores superseded reads. `reviewProgress`
+  keeps original indices and counts only files still applied. An accepted mark advances to the next outstanding
+  file with wraparound. Alt+Up/Down navigate the displayed list and Alt+Enter toggles review. Single-file undo
+  shares the card confirmation and ownership guards without changing bulk selection. Selected rows go through
+  `attachContextText` to the originating draft with an editable instruction, never an automatic send.
 - Permission modes are `read-only`, `workspace-write` and `full-access`. Explicit changes update defaults; restore,
   hydration and fallback never overwrite them. Follow-ups use read-only; runs lock model, effort and permissions.
   Allow cards validate window/run/request ownership, persist before replying and grant one turn.

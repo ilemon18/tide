@@ -1,5 +1,5 @@
-import { lazy, memo, Suspense, useState } from 'react'
-import { latestChangeMessage } from '../lib/agentTurnChanges'
+import { lazy, memo, Suspense, useLayoutEffect, useState } from 'react'
+import { fileLabel, latestChangeMessage, reviewProgress } from '../lib/agentTurnChanges'
 import { Checkbox } from './Checkbox'
 import type { AgentTurnChangeFile, AgentTurnChanges as TurnChanges } from '../lib/ipc'
 import { useAgent } from '../store/agent'
@@ -24,11 +24,6 @@ function statusTone(status: string): string {
   return 'text-fg/55'
 }
 
-/** Renames show both paths; every other status shows the single path it touched */
-function fileLabel(file: AgentTurnChangeFile): string {
-  return file.oldPath ? `${file.oldPath} → ${file.path}` : file.path
-}
-
 type Props = {
   chatId: string
   root: string
@@ -36,6 +31,7 @@ type Props = {
   changes: TurnChanges
   /** The latest editable turn remains available through read-only reviews */
   latest: boolean
+  openReview?: boolean
 }
 
 /** What one finished agent turn changed, with per-file line counts, undo and review. */
@@ -45,11 +41,18 @@ export const AgentTurnChanges = memo(function AgentTurnChanges({
   messageId,
   changes,
   latest,
+  openReview,
 }: Props) {
   const t = useT()
   const [expanded, setExpanded] = useState(false)
   const [pending, setPending] = useState(false)
-  const [preview, setPreview] = useState<number | null>(null)
+  const [preview, setPreview] = useState<{ index: number; pendingOnly?: boolean } | null>(null)
+  const canPreview = Boolean(changes.snapshot.afterWorktree && !changes.stale)
+  useLayoutEffect(() => {
+    if (!openReview || !latest || !canPreview || !changes.files.length) return
+    const first = reviewProgress(changes).pending[0]
+    setPreview({ index: first ?? 0, pendingOnly: first != null })
+  }, [openReview, latest, canPreview, changes])
   const [excluded, setExcluded] = useState<Set<string>>(() => new Set())
   const [reviewing, setReviewing] = useState(false)
   const busy = useGit((s) => s.busy !== null)
@@ -72,19 +75,21 @@ export const AgentTurnChanges = memo(function AgentTurnChanges({
   const remaining = changes.files.filter(file => !done.has(file.path))
   const selected = remaining.filter(file => !excluded.has(file.path))
   const allSelected = selected.length > 0 && selected.length === remaining.length
-  const canPreview = Boolean(changes.snapshot.afterWorktree && !changes.stale)
   const unavailable = !canPreview || changes.truncated || !changes.snapshot.index || !changes.snapshot.afterIndex
   const selectable = latest && !changes.revertedAt && !unavailable
-  const canUndo = selectable && selected.length > 0 && !pending && !reviewing && !busy
+  const canUndoFile = selectable && !pending && !reviewing && !busy
+  const canUndo = canUndoFile && selected.length > 0
   const canReview = latest && !changes.revertedAt && !pending && !reviewing && !busy
 
-  const revert = async () => {
-    if (!canUndo) return
+  const revert = async (only?: AgentTurnChangeFile) => {
+    if (!canUndoFile || (only && !remaining.includes(only))) return
+    const targets = only ? [only] : selected
+    if (!targets.length) return
     const confirmed = await useUi.getState().confirm({
       title: t('dialog.agentRevert.title'),
       message: [
-        t('dialog.agentRevert.message', { count: selected.length }),
-        ...(selected.length <= VISIBLE_FILES ? [selected.map(fileLabel).join('\n')] : []),
+        t('dialog.agentRevert.message', { count: targets.length }),
+        ...(targets.length <= VISIBLE_FILES ? [targets.map(fileLabel).join('\n')] : []),
         headWarning,
       ].filter(Boolean).join('\n\n'),
       confirmText: t('dialog.agentRevert.confirm'),
@@ -99,16 +104,16 @@ export const AgentTurnChanges = memo(function AgentTurnChanges({
       const chat = state.chats[chatId]
       const owner = chat && latestChangeMessage(chat.messages)
       return Boolean(chat && chat.root === root && chat.status !== 'running' && !state.pages[chatId]?.hasLater &&
-        !state.pageLoading[chatId] && !state.deletingChats[chatId] && !state.queues[chatId]?.length &&
+        !state.pageLoading[chatId] && !state.deletingChats[chatId] && !state.queues[chatId]?.length && !state.interjecting[chatId] &&
         owner?.id === messageId && owner.changes === changes)
     }
     if (!stillCurrent()) return
     setPending(true)
     try {
-      const result = await useGit.getState().revertTurnChanges(root, { ...changes, files: selected }, stillCurrent)
+      const result = await useGit.getState().revertTurnChanges(root, { ...changes, files: targets }, stillCurrent)
       if (result === 'ok') {
-        useAgent.getState().markTurnChangesReverted(chatId, messageId, selected.map(file => file.path))
-        useUi.getState().toast(allSelected ? t('toast.agentChangesReverted') : t('agent.changes.undoneSelected', { count: selected.length }), 'success')
+        useAgent.getState().markTurnChangesReverted(chatId, messageId, targets.map(file => file.path))
+        useUi.getState().toast(targets.length === remaining.length ? t('toast.agentChangesReverted') : t('agent.changes.undoneSelected', { count: targets.length }), 'success')
       } else if (result === 'stale') {
         // The baseline was pruned by `git gc`: keep the summary, drop the dead action
         useAgent.getState().markTurnChangesStale(chatId, messageId)
@@ -166,7 +171,7 @@ export const AgentTurnChanges = memo(function AgentTurnChanges({
         ) : null}
         <span className="ml-auto flex flex-wrap items-center justify-end gap-1">
           {canPreview ? (
-            <button type="button" className={actionClass} onClick={() => setPreview(0)}>
+            <button type="button" className={actionClass} onClick={() => setPreview({ index: reviewProgress(changes).pending[0] ?? 0 })}>
               {t('agent.changes.diff')}
             </button>
           ) : <span className="text-muted">{t('agent.changes.currentDiff')}</span>}
@@ -225,7 +230,7 @@ export const AgentTurnChanges = memo(function AgentTurnChanges({
             <button
               type="button"
               title={fileLabel(file)}
-              onClick={() => canPreview ? setPreview(index) : void useTabs.getState().openDiff(root, file.path, false)}
+              onClick={() => canPreview ? setPreview({ index }) : void useTabs.getState().openDiff(root, file.path, false)}
               className="group flex min-w-0 flex-1 cursor-pointer items-center gap-1.5 rounded-[3px] px-1 py-1 text-left transition-colors duration-fast hover:bg-hover"
             >
               <FileIcon name={basename(file.path)} size={12} className="shrink-0" />
@@ -266,7 +271,9 @@ export const AgentTurnChanges = memo(function AgentTurnChanges({
       {preview !== null ? (
         <Suspense fallback={<span role="status">{t('diff.loading')}</span>}>
           <TurnPreview root={root} chatId={chatId} messageId={messageId}
-            changes={changes} initial={preview} onClose={() => setPreview(null)} />
+            changes={changes} initial={preview.index} pendingOnly={preview.pendingOnly}
+            latest={latest} busy={pending || reviewing} canUndo={canUndoFile}
+            onUndo={file => void revert(file)} onClose={() => setPreview(null)} />
         </Suspense>
       ) : null}
 

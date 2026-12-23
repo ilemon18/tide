@@ -2065,6 +2065,35 @@ describe('persistent modes, local commands and usage', () => {
     additions: 2, deletions: 2, truncated: false,
   })
 
+  it('requests a panel only for a current review snapshot and keeps search targets unchanged', async () => {
+    const source = { ...chat().messages[0], changes: turn() }
+    useAgent.setState({ chats: { 'chat-test': { ...chat(), messages: [source] } } })
+    const { resumeChat } = useAgent.getState()
+    expect(await resumeChat('chat-test', '/tmp/project', 'a1', 'review')).toBe(true)
+    expect(useAgent.getState().historyTarget).toEqual({ chatId: 'chat-test', messageId: 'a1', review: true })
+    expect(await resumeChat('chat-test', '/tmp/project', 'a1')).toBe(true)
+    expect(useAgent.getState().historyTarget).toEqual({ chatId: 'chat-test', messageId: 'a1' })
+    useAgent.getState().markTurnChangesStale('chat-test', 'a1')
+    expect(await resumeChat('chat-test', '/tmp/project', 'a1', 'review')).toBe(true)
+    expect(useAgent.getState().historyTarget).toEqual({ chatId: 'chat-test', messageId: 'a1' })
+  })
+
+  it('keeps the existing draft and adds the selected diff as context without sending it', () => {
+    const id = 'chat-test'
+    const { setChatDraft, attachContextText } = useAgent.getState()
+    setChatDraft(id, { text: 'Keep this', mentions: [] })
+    expect(attachContextText(id, 'selected diff', 'a.ts', 'explain')).toBe(true)
+    const draft = useAgent.getState().chatDrafts[id]
+    expect(draft.text).toBe('Keep this\n\nagent.context.explainPrompt')
+    expect(draft.attachments).toEqual([expect.objectContaining({
+      label: 'a.ts', kind: 'pasted-text', text: 'selected diff', sourceRoot: '/tmp/project',
+    })])
+    expect(useAgent.getState().focusRequests[id]).toBe(1)
+    expect(attachContextText(id, 'x'.repeat(100_000), 'b.ts', 'refactor')).toBe(false)
+    expect(useAgent.getState().chatDrafts[id]).toBe(draft)
+    expect(api.agentSend).not.toHaveBeenCalled()
+  })
+
   it('persists manual review independently of undo, without reordering history or launching a turn', async () => {
     const id = 'chat-test'
     const source = { ...chat().messages[0], changes: turn() }

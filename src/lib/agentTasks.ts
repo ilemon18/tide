@@ -1,6 +1,6 @@
 import { shallow } from 'zustand/shallow'
 import type { AgentChat, AgentMessage, AgentItem, useAgent } from '../store/agent'
-import { lastTurnIndex, latestChangeMessage } from './agentTurnChanges'
+import { lastTurnIndex, latestChangeMessage, reviewProgress } from './agentTurnChanges'
 import type { AgentChatPage, AgentTaskStage } from './ipc'
 
 export const taskStages = {
@@ -87,9 +87,8 @@ export function openTask(chat: AgentChat, page: AgentChatPage | undefined, start
   const last = page?.hasLater ? undefined : messages[lastTurnIndex(messages)]
   const owner = last?.role === 'assistant' ? latestChangeMessage(messages) : undefined
   const changes = owner?.changes
-  const handled = new Set([...(changes?.revertedPaths ?? []), ...(changes?.reviewedPaths ?? [])])
   const files = changes?.files.length ?? 0
-  const remaining = changes && !changes.revertedAt ? changes.files.filter(file => !handled.has(file.path)).length : 0
+  const remaining = changes ? reviewProgress(changes).pending.length : 0
   const truncated = !!changes?.truncated && !changes.revertedAt
   const stage = chat.status === 'error' || last?.completion === 'failed' ? 'failed'
     : chat.status === 'cancelled' || last?.completion === 'stopped' ? 'stopped'

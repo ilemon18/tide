@@ -2,6 +2,16 @@ import type { Messages } from '../types'
 
 /** 日本語。キーは `en.ts` と完全に一致している必要があります（型で強制）。 */
 export const ja: Messages = {
+  "agent.review.progress": "確認済み {reviewed} / {total}",
+  "agent.review.reviewed": "確認済み",
+  "agent.review.pendingOnly": "未確認のみ",
+  "agent.review.previous": "前のファイル",
+  "agent.review.next": "次のファイル",
+  "agent.review.undoFile": "このファイルの変更を元に戻す",
+  "agent.review.none": "一覧に未確認のファイルはありません。",
+  "agent.review.showAll": "すべてのファイルを表示",
+  "agent.review.selectHint": "変更行を選択すると、エージェントに説明やリファクタリングを依頼できます。",
+  "agent.review.missing": "このターンのスナップショットは利用できません。",
   "agent.tasks.center": "エージェントのタスク",
   "agent.tasks.empty": "このウィンドウに開いているタスクはありません",
   "agent.tasks.project": "現在のプロジェクトの全タスクを表示",

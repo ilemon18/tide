@@ -27,7 +27,9 @@ async function openChat(task: OpenTask) {
     return
   }
   if (ui.historyOpen && useWorkspace.getState().activeRootId !== root) ui.closeHistory()
-  if (!await state.resumeChat(id, root, task.messageId)) ui.toast(t('agent.missingChat'), 'error')
+  const restored = task.stage === 'review' ? await state.resumeChat(id, root, task.messageId, 'review')
+    : await state.resumeChat(id, root, task.messageId)
+  if (!restored) ui.toast(t('agent.missingChat'), 'error')
 }
 
 function watchAlerts(select: ReturnType<typeof createTaskSelector>, close: () => void) {
