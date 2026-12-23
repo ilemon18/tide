@@ -407,7 +407,7 @@ beforeEach(() => {
   contextTabs.groups = []
   Object.assign(settings, { agentEnabled: true, agentHistoryEnabled: true, agentDefaultProvider: '', agentDefaultModel: '', agentDefaultEffort: '',
     agentDefaultPermissionMode: 'workspace-write' })
-  useAgent.setState({ chatFocusOrder: {}, historyTarget: null, chats: { 'chat-test': chat() }, pages: {}, pageLoading: {}, loadingChats: {}, deletingChats: {}, archivingChats: {}, deletingAllChats: false, resumingChatId: null, forkingChatId: null, historyByRoot: {}, queues: {}, interjecting: {}, running: {}, chatDrafts: {}, focusRequests: {}, localPicker: null,
+  useAgent.setState({ chatFocusOrder: {}, historyTarget: null, chats: { 'chat-test': chat() }, pages: {}, pageLoading: {}, loadingChats: {}, deletingChats: {}, archivingChats: {}, deletingAllChats: false, resumingChatId: null, forkingChatId: null, historyByRoot: {}, queues: {}, pausedQueues: {}, interjecting: {}, running: {}, chatDrafts: {}, focusRequests: {}, localPicker: null,
     catalogs: {}, catalogLoading: {}, chatDefaults: { provider: '', model: '', effort: '' },
     providers: [{ id: 'codex', name: 'Codex', installed: true, supported: true, command: 'codex', version: '1', supportsFork: true }] })
   vi.mocked(api.agentModels).mockResolvedValue({ provider: 'codex', models: [], efforts: ['low', 'medium', 'high'], defaultModel: '' })
@@ -2748,6 +2748,159 @@ it('restores a dequeued prompt after a failed provider resume without consuming 
   await vi.advanceTimersByTimeAsync(0)
   expect(useAgent.getState().queues['chat-test'].map(item => item.text)).toEqual(['queued first', 'queued second'])
   expect(useAgent.getState().chats['chat-test'].sessionId).toBe('session-1')
+})
+
+describe('queue controls', () => {
+  const id = 'chat-test'
+  const first = { id: 'first', text: 'First', mentions: [] }
+  const second = { id: 'second', text: 'Second', mentions: [], attachments: [contextAttachment()] }
+  const reset = { id: 'reset', text: '/new', mentions: [], action: 'reset-chat' as const }
+  const last = { id: 'last', text: 'Last', mentions: [] }
+
+  it('finishes active work and holds even new messages until the user resumes the reordered queue', async () => {
+    const agent = useAgent.getState()
+    contextTabs.tabs = [{ id: 'chat:chat-test', kind: 'chat', root: '/tmp/project' }]
+    await agent.sendMessage(id, { text: 'Current', mentions: [] })
+    useAgent.setState({ queues: { [id]: [first, second] } })
+    expect(agent.setQueuePaused(id, first.id, true)).toBe(true)
+    expect(agent.moveQueued(id, second.id, -1)).toBe(true)
+    expect(agent.setQueuePaused(id, first.id, false)).toBe(false)
+    finishTurn()
+    await agent.sendMessage(id, { text: 'New', mentions: [] })
+    await vi.advanceTimersByTimeAsync(0)
+    expect(api.agentCancel).not.toHaveBeenCalled()
+    expect(api.agentSend).toHaveBeenCalledTimes(1)
+    expect(useAgent.getState().queues[id].map(item => item.text)).toEqual(['Second', 'First', 'New'])
+    expect(useAgent.getState().queues[id][0]).toBe(second)
+    expect(agent.setQueuePaused(id, second.id, false)).toBe(true)
+    expect(useAgent.getState().pausedQueues[id]).toBeUndefined()
+    expect(api.agentSend).toHaveBeenLastCalledWith(expect.objectContaining({
+      prompt: expect.stringContaining('Second'), menuBarTask: expect.objectContaining({ id: 'second' }),
+      attachments: second.attachments,
+    }))
+    await vi.advanceTimersByTimeAsync(0)
+    finishTurn()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(api.agentSend).toHaveBeenLastCalledWith(expect.objectContaining({ prompt: expect.stringContaining('First') }))
+    expect(useAgent.getState().queues[id].map(item => item.text)).toEqual(['New'])
+  })
+
+  it('resumes a stopped queue without adding a message and leaves a newer draft quote alone', async () => {
+    const draft: AgentDraft = { text: 'Draft', mentions: [], quote: { author: 'assistant', messageId: 'a1', text: 'Keep' } }
+    const queued = { ...first, quote: { author: 'assistant' as const, messageId: 'gone', text: 'Gone' } }
+    useAgent.setState({ chats: { [id]: { ...chat(), status: 'cancelled' } },
+      queues: { [id]: [queued, second] }, chatDrafts: { [id]: draft } })
+    expect(useAgent.getState().setQueuePaused(id, first.id, false)).toBe(true)
+    await vi.advanceTimersByTimeAsync(0)
+    expect(api.agentSend).toHaveBeenCalledWith(expect.objectContaining({ quote: null, prompt: expect.stringContaining('First') }))
+    expect(useAgent.getState().chatDrafts[id]).toBe(draft)
+    expect(useAgent.getState().queues[id]).toEqual([second])
+  })
+
+  it('cannot cross a reset or restart via ordering or interjection', async () => {
+    const agent = useAgent.getState()
+    for (const action of ['reset-chat', 'restart-session'] as const) {
+      const queue = [first, { ...reset, action }, second, last]
+      useAgent.setState({ queues: { [id]: queue } })
+      expect(agent.moveQueued(id, 'first', 1)).toBe(false)
+      expect(agent.moveQueued(id, 'reset', -1)).toBe(false)
+      expect(agent.moveQueued(id, 'second', -1)).toBe(false)
+      expect(agent.moveQueued(id, 'first', -1)).toBe(false)
+      expect(agent.moveQueued(id, 'missing', 1)).toBe(false)
+      expect(await agent.interjectQueued(id, 'last')).toBe(false)
+      expect(useAgent.getState().queues[id]).toBe(queue)
+      expect(agent.moveQueued(id, 'second', 1)).toBe(true)
+      expect(useAgent.getState().queues[id]).toEqual([first, queue[1], last, second])
+    }
+    expect(api.agentCancel).not.toHaveBeenCalled()
+    expect(api.agentSend).not.toHaveBeenCalled()
+  })
+
+  it('preserves drafts written while a queued reset waits and releases its pause on resume', async () => {
+    const agent = useAgent.getState()
+    const draft = { text: 'Newer edits', mentions: [], attachments: [contextAttachment()] }
+    useAgent.setState({ queues: { [id]: [reset, first] } })
+    agent.setQueuePaused(id, reset.id, true)
+    await agent.sendMessage(id, { text: 'Later', mentions: [] })
+    useAgent.setState({ chatDrafts: { [id]: draft } })
+    expect(api.agentChatReset).not.toHaveBeenCalled()
+    agent.setQueuePaused(id, reset.id, false)
+    await vi.advanceTimersByTimeAsync(0)
+    expect(api.agentChatReset).toHaveBeenCalledOnce()
+    expect(api.agentSend).toHaveBeenCalledOnce()
+    expect(useAgent.getState().chatDrafts[id]).toBe(draft)
+    expect(useAgent.getState().queues[id][0].text).toBe('Later')
+  })
+
+  it('sends a single chosen item while automatic dispatch stays paused, including after a failed launch', async () => {
+    const agent = useAgent.getState()
+    useAgent.setState({ queues: { [id]: [first, second] } })
+    agent.setQueuePaused(id, 'first', true)
+    expect(await agent.interjectQueued(id, 'second')).toBe(true)
+    finishTurn()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(api.agentSend).toHaveBeenCalledOnce()
+    expect(useAgent.getState().queues[id]).toEqual([first])
+    vi.mocked(api.agentSend).mockRejectedValueOnce(new Error('offline'))
+    expect(await agent.interjectQueued(id, 'first')).toBe(false)
+    expect(useAgent.getState().queues[id]).toEqual([first])
+    expect(useAgent.getState().pausedQueues[id]).toBe(true)
+    agent.removeQueued(id, first.id)
+    expect(useAgent.getState().pausedQueues[id]).toBeUndefined()
+  })
+
+  it('keeps the pause on pending decisions and restores the head on a thrown launch error', async () => {
+    const agent = useAgent.getState()
+    useAgent.setState({ queues: { [id]: [first, second] }, pages: { [id]: { ...page(), hasPendingQuestion: true } } })
+    agent.setQueuePaused(id, first.id, true)
+    expect(agent.setQueuePaused(id, first.id, false)).toBe(false)
+    expect(useAgent.getState().pausedQueues[id]).toBe(true)
+    useAgent.setState({ pages: {} })
+    settings.flush.mockImplementationOnce(() => { throw new Error('settings unavailable') })
+    expect(agent.setQueuePaused(id, first.id, false)).toBe(true)
+    await vi.advanceTimersByTimeAsync(0)
+    expect(useAgent.getState().queues[id]).toEqual([first, second])
+    expect(api.agentSend).not.toHaveBeenCalled()
+  })
+
+  it('honors a pause entered while fetching the latest page and retains the visible head', async () => {
+    const agent = useAgent.getState()
+    useAgent.setState({ queues: { [id]: [first, second] }, pages: { [id]: { ...page(), hasLater: true } } })
+    vi.mocked(api.agentChatOpen).mockResolvedValueOnce(page())
+    expect(agent.setQueuePaused(id, first.id, false)).toBe(true)
+    expect(useAgent.getState().pageLoading[id]).toBe(true)
+    expect(agent.setQueuePaused(id, first.id, true)).toBe(true)
+    await vi.advanceTimersByTimeAsync(0)
+    expect(useAgent.getState().pages[id].hasLater).toBe(false)
+    expect(useAgent.getState().queues[id]).toEqual([first, second])
+    expect(api.agentSend).not.toHaveBeenCalled()
+  })
+
+  it('rejects oversized draft merges and keeps the queue and original draft intact', () => {
+    const draft = { text: 'Draft', mentions: [], attachments: Array.from({ length: 8 }, (_, n) => contextAttachment('draft-' + n)) }
+    useAgent.setState({ queues: { [id]: [second] }, chatDrafts: { [id]: draft } })
+    expect(useAgent.getState().editQueued(id, second.id)).toBe(false)
+    expect(useAgent.getState().queues[id]).toEqual([second])
+    expect(useAgent.getState().chatDrafts[id]).toBe(draft)
+    expect(ui.toast).toHaveBeenCalledWith('agent.context.limit', 'error')
+  })
+
+  it('clears a pause only with its own queue and blocks mutations while interjecting', () => {
+    const agent = useAgent.getState()
+    useAgent.setState({ chats: { [id]: chat(), other: { ...chat(), id: 'other' } },
+      queues: { [id]: [first, last], other: [second] } })
+    agent.setQueuePaused(id, 'first', true)
+    agent.setQueuePaused('other', 'second', true)
+    useAgent.setState({ interjecting: { [id]: 'first' } })
+    expect(agent.moveQueued(id, 'last', -1)).toBe(false)
+    expect(agent.setQueuePaused(id, 'first', false)).toBe(false)
+    agent.removeQueued(id, 'last')
+    expect(useAgent.getState().queues[id]).toEqual([first, last])
+    expect(agent.editQueued('other', 'second')).toBe(true)
+    expect(useAgent.getState().pausedQueues).toEqual({ [id]: true })
+    agent.forgetChat(id)
+    expect(useAgent.getState().pausedQueues).toEqual({})
+  })
 })
 
 describe('queued message interjection', () => {

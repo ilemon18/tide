@@ -14,7 +14,7 @@ vi.mock('../store/agent', async () => {
   const { create } = await import('zustand')
   return {
     useAgent: create(() => ({
-      chats: {}, queues: {}, running: {}, pages: {}, deletingChats: {}, resumeChat: vi.fn().mockResolvedValue(true),
+      chats: {}, queues: {}, pausedQueues: {}, running: {}, pages: {}, deletingChats: {}, resumeChat: vi.fn().mockResolvedValue(true),
     })),
   }
 })
@@ -59,7 +59,7 @@ beforeEach(() => {
   vi.spyOn(document, 'visibilityState', 'get').mockImplementation(() => hidden ? 'hidden' : 'visible')
   vi.spyOn(document, 'hidden', 'get').mockImplementation(() => hidden)
   useSettings.setState({ agentTaskAlerts: true, agentHistoryEnabled: true })
-  useAgent.setState({ chats: { a: chat() }, running: { a: 1000 } })
+  useAgent.setState({ chats: { a: chat() }, running: { a: 1000 }, queues: {}, pausedQueues: {} })
   useTabs.setState({ activeId: null })
   useVerification.setState({ batches: {} })
 })
@@ -96,6 +96,18 @@ it('orders approvals first across projects, updates elapsed time only in the dia
   fireEvent.click(rows[0])
   expect(useAgent.getState().resumeChat).toHaveBeenCalledWith('b', '/other', 'reply-b')
   expect(screen.queryByRole('dialog')).toBeNull()
+})
+
+it('shows paused follow-ups separately from a still running task', () => {
+  useAgent.setState({ queues: { a: [{ id: 'q', text: 'Later', mentions: [] }] }, pausedQueues: { a: true } })
+  render(<AgentTaskCenter />)
+  open()
+  const row = screen.getByRole('button', { name: /Task a/ })
+  expect(row.textContent).toContain('agent.queue.paused 1')
+  expect(row.textContent).toContain('agent.tasks.running')
+  act(() => { useAgent.setState({ pausedQueues: {} }) })
+  expect(row.textContent).toContain('agent.queue.badge 1')
+  expect(useUi.getState().toasts).toHaveLength(0)
 })
 
 it('keeps live tasks accessible with history disabled and opens the project filter when enabled', () => {

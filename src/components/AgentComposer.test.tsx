@@ -49,7 +49,7 @@ it('keeps stop and enqueue actions available for a running plan', () => {
     running contextUsage={<button aria-label="context" />} onDraft={onChange} onMentions={onChange} onCommand={onChange}
     onSkills={onChange} onProvider={onChange} onModel={onChange} onEffort={onChange} onStop={onChange} onSend={onChange} />)
   expect(screen.getByLabelText('agent.stopHint')).toBeTruthy()
-  expect(screen.getByLabelText<HTMLButtonElement>('agent.queue.send').disabled).toBe(false)
+  expect(screen.getByLabelText<HTMLButtonElement>('agent.queue.enqueue').disabled).toBe(false)
   expect(en['agent.stopHint']).toContain('Esc')
   vi.unstubAllGlobals()
 })
@@ -261,6 +261,13 @@ it('keeps an empty pending-plan continuation blocked', () => {
   fireEvent.keyDown(input, { key: 'Enter' })
   expect(onSend).not.toHaveBeenCalled()
 })
+
+it.each([['paused', 'agent.queue.enqueue'], ['pending', 'agent.queue.enqueueResume']] as const)(
+  'explains the composer send effect when a queue is %s', (queueState, label) => {
+    composer({ queueState })
+    expect(screen.getByLabelText(label).getAttribute('data-tip')).toBe(label)
+  },
+)
 
 it('uses the same send action to enqueue while running', () => {
   const { input, onSend } = composer({ running: true })

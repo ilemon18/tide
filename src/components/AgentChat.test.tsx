@@ -11,12 +11,13 @@ const { state, initialChat, actions, settings } = vi.hoisted(() => {
     status: 'running', sessionId: null, error: null, createdAt: 0, updatedAt: 0,
     messages: [{ id: 'reply', role: 'assistant', at: 0, items: [{ id: 'text', type: 'text', text: 'Latest output' }] }],
   }
-  const actions = { stop: vi.fn(), markChatFocused: vi.fn(), loadProviders: vi.fn(), loadCatalog: vi.fn(), loadPage: vi.fn(), loadHistory: vi.fn(), prefetchHistory: vi.fn().mockResolvedValue(undefined), clearHistory: vi.fn(), deleteChat: vi.fn().mockResolvedValue(true), resumeChat: vi.fn().mockResolvedValue(true), loadChat: vi.fn().mockResolvedValue(undefined), openChatTab: vi.fn(), sendMessage: vi.fn(), continuePlan: vi.fn(), interjectQueued: vi.fn(), removeQueued: vi.fn(), editQueued: vi.fn().mockReturnValue(true), resetChat: vi.fn().mockResolvedValue(true), newChatFrom: vi.fn() }
+  const actions = { stop: vi.fn(), markChatFocused: vi.fn(), loadProviders: vi.fn(), loadCatalog: vi.fn(), loadPage: vi.fn(), loadHistory: vi.fn(), prefetchHistory: vi.fn().mockResolvedValue(undefined), clearHistory: vi.fn(), deleteChat: vi.fn().mockResolvedValue(true), resumeChat: vi.fn().mockResolvedValue(true), loadChat: vi.fn().mockResolvedValue(undefined), openChatTab: vi.fn(), sendMessage: vi.fn(), continuePlan: vi.fn(), setQueuePaused: vi.fn().mockReturnValue(true), moveQueued: vi.fn(), interjectQueued: vi.fn(), removeQueued: vi.fn(), editQueued: vi.fn().mockReturnValue(true), resetChat: vi.fn().mockResolvedValue(true), newChatFrom: vi.fn() }
   const settings = { agentEnabled: true, agentHistoryEnabled: true, shortcutOverrides: {} }
   return { initialChat, actions, settings, state: {
     chats: { chat: initialChat } as Record<string, Chat>, pages: {} as Record<string, Partial<AgentChatPage>>,
     pageLoading: {} as Record<string, boolean>, loadingChats: {} as Record<string, boolean>, deletingChats: {} as Record<string, boolean>,
     running: { chat: Date.now() } as Record<string, number>, chatDrafts: {} as Record<string, AgentDraft>,
+    pausedQueues: {} as Record<string, true>,
     queues: {} as Record<string, AgentQueuedMessage[]>, interjecting: {} as Record<string, string>,
     historyTarget: null as { chatId: string; messageId: string; review?: true } | null,
     focusRequests: {}, localPicker: null, historyByRoot: {} as Record<string, import('../store/agent').AgentHistory>,
@@ -103,7 +104,10 @@ beforeEach(() => {
   state.deletingChats = {}
   state.chatDrafts = {}
   state.queues = {}
+  state.pausedQueues = {}
   state.interjecting = {}
+  actions.moveQueued.mockClear()
+  actions.setQueuePaused.mockClear()
   state.historyByRoot = {}
   state.providers = [{ id: 'codex', installed: true, supported: true }]
   settings.agentEnabled = true
@@ -914,6 +918,44 @@ it('shows a lighter queued card and interjects its selected message before resum
   expect((screen.getByRole('button', { name: 'agent.queue.send' }) as HTMLButtonElement).disabled).toBe(true)
   expect((screen.getByRole('button', { name: 'agent.queue.edit' }) as HTMLButtonElement).disabled).toBe(true)
   expect((screen.getByRole('button', { name: 'agent.queue.remove' }) as HTMLButtonElement).disabled).toBe(true)
+})
+
+it('pauses or resumes the displayed queue and keeps its controls available when collapsed', () => {
+  state.queues.chat = [{ id: 'a', text: 'Next prompt', mentions: [] }, { id: 'b', text: 'Later prompt', mentions: [] }]
+  const { rerender } = render(<AgentChat chatId="chat" />)
+  const up = screen.getAllByRole('button', { name: 'agent.queue.up' }) as HTMLButtonElement[]
+  expect(up[0].disabled).toBe(true)
+  fireEvent.click(up[1])
+  expect(actions.moveQueued).toHaveBeenCalledWith('chat', 'b', -1)
+  fireEvent.click(screen.getByText('agent.queue.pause'))
+  expect(actions.setQueuePaused).toHaveBeenCalledWith('chat', 'a', true)
+  state.pausedQueues.chat = true
+  rerender(<AgentChat chatId="chat" />)
+  fireEvent.click(screen.getByText('agent.queue.paused'))
+  expect(screen.queryByText('Next prompt')).toBeNull()
+  fireEvent.click(screen.getByText('agent.queue.resume'))
+  expect(actions.setQueuePaused).toHaveBeenCalledWith('chat', 'a', false)
+  expect(actions.interjectQueued).not.toHaveBeenCalled()
+})
+
+it('keeps session controls fixed and waits for user decisions before sending', () => {
+  state.chats.chat = { ...initialChat, status: 'cancelled' }
+  state.queues.chat = [
+    { id: 'a', text: 'Now', mentions: [] },
+    { id: 'reset', action: 'reset-chat', text: '/new', mentions: [] },
+    { id: 'b', text: 'Later', mentions: [] },
+  ]
+  const { rerender } = render(<AgentChat chatId="chat" />)
+  expect(screen.queryByRole('button', { name: 'agent.queue.up' })).toBeNull()
+  expect(screen.queryByRole('button', { name: 'agent.queue.down' })).toBeNull()
+  expect(screen.getAllByText('agent.queue.now')).toHaveLength(1)
+  expect(screen.getByText('agent.queue.resume')).toBeTruthy()
+  state.pages.chat = { hasPendingQuestion: true }
+  state.pausedQueues.chat = true
+  rerender(<AgentChat chatId="chat" />)
+  expect(screen.getByText('agent.queue.waiting')).toBeTruthy()
+  expect((screen.getByRole('button', { name: 'agent.queue.resume' }) as HTMLButtonElement).disabled).toBe(true)
+  expect((screen.getByRole('button', { name: 'agent.queue.now' }) as HTMLButtonElement).disabled).toBe(true)
 })
 
 it('sends the header new-chat control through the store request instead of resetting directly', () => {

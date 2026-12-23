@@ -542,6 +542,10 @@ type AgentStore = {
   skillsLoading: Record<string, boolean>
   /** Messages queued behind the running turn, in send order */
   queues: Record<string, AgentQueuedMessage[]>
+  /** Per-chat opt-out from automatic dispatch, scoped to a nonempty in-memory queue. */
+  pausedQueues: Record<string, true>
+  setQueuePaused: (chatId: string, headId: string, paused: boolean) => boolean
+  moveQueued: (chatId: string, id: string, direction: -1 | 1) => boolean
   /** Selected queued message while stopping the old turn and launching its replacement. */
   interjecting: Record<string, string>
 
@@ -1074,7 +1078,7 @@ export const useAgent = create<AgentStore>((set, get) => {
     if (draft.quote && !chat.messages.some(message => message.id === draft.quote!.messageId)) {
       draft = { ...draft, quote: undefined }
       const currentComposer = get().chatDrafts[chatId]
-      if (currentComposer?.quote) {
+      if (currentComposer?.quote && currentComposer === composerDraft) {
         composerDraft = { ...currentComposer, quote: undefined }
         set({ chatDrafts: { ...get().chatDrafts, [chatId]: composerDraft } })
       }
@@ -1259,6 +1263,20 @@ export const useAgent = create<AgentStore>((set, get) => {
       !!page?.hasPendingQuestion || !!page?.hasUnhandledPlanAction
   }
 
+  const clearPause = (chatId: string) => {
+    if (!get().pausedQueues[chatId]) return {}
+    const pausedQueues = { ...get().pausedQueues }
+    delete pausedQueues[chatId]
+    return { pausedQueues }
+  }
+
+  const queueUpdate = (chatId: string, items: AgentQueuedMessage[]) => {
+    const queues = { ...get().queues }
+    if (items.length) queues[chatId] = items
+    else delete queues[chatId]
+    return { queues, ...(!items.length ? clearPause(chatId) : {}) }
+  }
+
   type ResetChatOptions = { keepTitle?: boolean; preserveQueue?: boolean }
   const performResetChat = (chatId: string, options: ResetChatOptions = {}): Promise<boolean> => {
     if (get().deletingChats[chatId]) return Promise.resolve(false)
@@ -1324,16 +1342,15 @@ export const useAgent = create<AgentStore>((set, get) => {
         const next = options.keepTitle ? { ...normalized, title: reset.title } : normalized
         const pages = { ...get().pages, [chatId]: page }
         const chatDrafts = { ...get().chatDrafts }
-        delete chatDrafts[chatId]
-        const queues = { ...get().queues }
-        if (!preserveQueue) delete queues[chatId]
+        // A queued /new already consumed its own draft. Keep anything written while it waited.
+        if (!preserveQueue) delete chatDrafts[chatId]
         const interjecting = { ...get().interjecting }
         delete interjecting[chatId]
         set({
           chats: { ...get().chats, [chatId]: { ...next, messages: [], status: 'idle', error: null } },
           pages,
           chatDrafts,
-          queues,
+          ...(!preserveQueue ? queueUpdate(chatId, []) : {}),
           interjecting,
           focusRequests: { ...get().focusRequests, [chatId]: (get().focusRequests[chatId] ?? 0) + 1 },
         })
@@ -1405,13 +1422,15 @@ export const useAgent = create<AgentStore>((set, get) => {
 
   /** Run queued controls and prompts one at a time. Stop and failures retain the queue. */
   const drainQueue = (chatId: string) => {
+    if (get().pausedQueues[chatId]) return
     if (queueDrains.has(chatId)) {
       queueDrainRequests.add(chatId)
       return
     }
     const drain = async () => {
       while (true) {
-        if (!useSettings.getState().agentEnabled || get().interjecting[chatId] || get().deletingChats[chatId] || resetLocks.has(chatId)) return
+        if (!useSettings.getState().agentEnabled || get().pausedQueues[chatId] || get().interjecting[chatId] ||
+            get().deletingChats[chatId] || resetLocks.has(chatId)) return
         const chat = get().chats[chatId]
         if (!chat || chat.status === 'running') return
         const queue = get().queues[chatId] ?? []
@@ -1419,10 +1438,13 @@ export const useAgent = create<AgentStore>((set, get) => {
         const [head, ...rest] = queue
         // Prompts wait for pending user decisions. Session controls can discard those gates safely.
         if (!head.action && pendingSessionGate(chatId)) return
-        const queues = { ...get().queues }
-        if (rest.length > 0) queues[chatId] = rest
-        else delete queues[chatId]
-        set({ queues })
+        // Keep the head visible and pausable during navigation. Re-read the queue and gates after it.
+        if (!head.action && get().pages[chatId]?.hasLater) {
+          await get().loadPage(chatId, 'latest')
+          if (get().pages[chatId]?.hasLater || get().pageLoading[chatId]) return
+          continue
+        }
+        set(queueUpdate(chatId, rest))
 
         if (head.action) {
           const accepted = head.action === 'reset-chat'
@@ -1435,15 +1457,12 @@ export const useAgent = create<AgentStore>((set, get) => {
           continue
         }
 
-        const accepted = await runTurn(
-          chatId,
-          snapshotAgentDraft(head),
-          true,
-          undefined,
-          undefined,
-          { menuBarTaskId: head.id },
-        )
-        if (!accepted) restoreQueueHead(chatId, head)
+        let accepted = false
+        try {
+          accepted = await runTurn(chatId, snapshotAgentDraft(head), true, undefined, undefined, { menuBarTaskId: head.id })
+        } finally {
+          if (!accepted) restoreQueueHead(chatId, head)
+        }
         return
       }
     }
@@ -2417,6 +2436,7 @@ export const useAgent = create<AgentStore>((set, get) => {
     },
     chatDrafts: {},
     queues: {},
+    pausedQueues: {},
     interjecting: {},
     skillsByRoot: {},
     skillsLoading: {},
@@ -2730,8 +2750,6 @@ export const useAgent = create<AgentStore>((set, get) => {
       delete chatDrafts[id]
       const chatFocusOrder = { ...get().chatFocusOrder }
       delete chatFocusOrder[id]
-      const queues = { ...get().queues }
-      delete queues[id]
       const interjecting = { ...get().interjecting }
       delete interjecting[id]
       unqueueMenuBarTasks(id, queuedMenuBarIds)
@@ -2749,7 +2767,7 @@ export const useAgent = create<AgentStore>((set, get) => {
       delete loadingChats[id]
       const focusRequests = { ...get().focusRequests }
       delete focusRequests[id]
-      set({ chats, running, chatDrafts, chatFocusOrder, queues, interjecting, pages, pageLoading, loadingChats, focusRequests,
+      set({ chats, running, chatDrafts, chatFocusOrder, ...queueUpdate(id, []), interjecting, pages, pageLoading, loadingChats, focusRequests,
         ...(get().historyTarget?.chatId === id ? { historyTarget: null } : {}),
         ...(get().localPicker?.chatId === id ? { localPicker: null } : {}) })
     },
@@ -3201,32 +3219,63 @@ export const useAgent = create<AgentStore>((set, get) => {
       patchMessageChanges(chatId, messageId, { stale: true })
     },
 
+    setQueuePaused: (chatId, headId, paused) => {
+      const state = get()
+      const chat = state.chats[chatId]
+      const head = state.queues[chatId]?.[0]
+      if (!chat || !head || head.id !== headId || state.deletingChats[chatId] || state.interjecting[chatId]) return false
+      if (paused) {
+        set({ pausedQueues: { ...state.pausedQueues, [chatId]: true } })
+        return true
+      }
+      if (!useSettings.getState().agentEnabled || state.pageLoading[chatId] || resetLocks.has(chatId) ||
+          (!head.action && pendingSessionGate(chatId)) ||
+          [...planActionLocks].some(key => key.startsWith(chatId + ':'))) return false
+      if (state.pausedQueues[chatId]) set(clearPause(chatId))
+      // Stopped and failed runs also leave a queue that can be resumed without a new message.
+      if (chat.status !== 'running') drainQueue(chatId)
+      return true
+    },
+
+    moveQueued: (chatId, id, direction) => {
+      const state = get()
+      const queue = state.queues[chatId]
+      if (!queue || !state.chats[chatId] || state.deletingChats[chatId] || state.interjecting[chatId] ||
+          resetLocks.has(chatId) || (direction !== -1 && direction !== 1)) return false
+      const index = queue.findIndex(item => item.id === id)
+      const neighbor = index + direction
+      // Session controls divide the queue into independent prompt groups.
+      if (index < 0 || queue[index].action || !queue[neighbor] || queue[neighbor].action) return false
+      const next = queue.slice()
+      next[index] = queue[neighbor]
+      next[neighbor] = queue[index]
+      set(queueUpdate(chatId, next))
+      return true
+    },
+
     removeQueued: (chatId, id) => {
-      if (get().deletingChats[chatId] || get().interjecting[chatId] === id) return
+      if (get().deletingChats[chatId] || get().interjecting[chatId]) return
       const current = get().queues[chatId] ?? []
-      const target = current.find((item) => item.id === id)
-      const queue = current.filter((item) => item.id !== id)
-      const queues = { ...get().queues }
-      if (queue.length > 0) queues[chatId] = queue
-      else delete queues[chatId]
-      set({ queues })
-      if (target && !target.action) unqueueMenuBarTasks(chatId, [id])
+      const target = current.find(item => item.id === id)
+      if (!target) return
+      set(queueUpdate(chatId, current.filter(item => item.id !== id)))
+      if (!target.action) unqueueMenuBarTasks(chatId, [id])
     },
 
     editQueued: (chatId, id) => {
-      if (get().deletingChats[chatId] || get().interjecting[chatId] === id) return false
+      if (!get().chats[chatId] || get().deletingChats[chatId] || get().interjecting[chatId]) return false
       const queue = get().queues[chatId] ?? []
       const item = queue.find((entry) => entry.id === id)
       if (!item) return false
       const current: AgentDraft = get().chatDrafts[chatId] ?? { text: '', mentions: [] }
       if (item.action) {
-        if (hasAgentDraftContent(current)) return false
-        const nextQueue = queue.filter((entry) => entry.id !== id)
-        const queues = { ...get().queues }
-        if (nextQueue.length > 0) queues[chatId] = nextQueue
-        else delete queues[chatId]
+        if (item.action !== 'reset-chat') return false
+        if (hasAgentDraftContent(current) || current.quote || current.mentions.length || current.command) {
+          useUi.getState().toast(t('agent.queue.draftBusy'), 'info')
+          return false
+        }
         set({
-          queues,
+          ...queueUpdate(chatId, queue.filter(entry => entry.id !== id)),
           chatDrafts: { ...get().chatDrafts, [chatId]: { text: item.text, mentions: [] } },
           focusRequests: { ...get().focusRequests, [chatId]: (get().focusRequests[chatId] ?? 0) + 1 },
         })
@@ -3239,6 +3288,11 @@ export const useAgent = create<AgentStore>((set, get) => {
         all.findIndex((entry) => entry.rel === mention.rel && entry.isDir === mention.isDir) === index)
       const attachments = [...(current.attachments ?? []), ...(item.attachments ?? [])].filter((attachment, index, all) =>
         all.findIndex((entry) => entry.id === attachment.id) === index)
+      const error = validateAttachments(get().chats[chatId].root, attachments)
+      if (error) {
+        useUi.getState().toast(t(error), 'error')
+        return false
+      }
       const skills = [...(current.skills ?? []), ...(item.skills ?? [])].filter((skill, index, all) =>
         all.findIndex((entry) => entry.path === skill.path) === index)
       const command = current.command ?? item.command
@@ -3246,12 +3300,8 @@ export const useAgent = create<AgentStore>((set, get) => {
         ? current.commandOption
         : isAgentCommandOption(command, item.commandOption) ? item.commandOption : undefined
       const quote = current.quote ?? item.quote
-      const nextQueue = queue.filter((entry) => entry.id !== id)
-      const queues = { ...get().queues }
-      if (nextQueue.length > 0) queues[chatId] = nextQueue
-      else delete queues[chatId]
       set({
-        queues,
+        ...queueUpdate(chatId, queue.filter(entry => entry.id !== id)),
         chatDrafts: { ...get().chatDrafts, [chatId]: {
           text,
           mentions,
@@ -3275,8 +3325,10 @@ export const useAgent = create<AgentStore>((set, get) => {
           get().pages[chatId]?.hasPendingQuestion || get().pages[chatId]?.hasUnhandledPlanAction ||
           [...planActionLocks].some(key => key.startsWith(`${chatId}:`))
       }
-      const selected = get().queues[chatId]?.find(item => item.id === id)
-      if (blocked() || get().interjecting[chatId] || !selected || selected.action) return false
+      const queue = get().queues[chatId] ?? []
+      const position = queue.findIndex(item => item.id === id)
+      if (blocked() || resetLocks.has(chatId) || get().interjecting[chatId] || position < 0 ||
+          queue.some((item, index) => index <= position && item.action)) return false
       set({ interjecting: { ...get().interjecting, [chatId]: id } })
       let unsubscribe: (() => void) | undefined
       let accepted = false
@@ -3331,7 +3383,7 @@ export const useAgent = create<AgentStore>((set, get) => {
         if (get().interjecting[chatId] === id) {
           const interjecting = { ...get().interjecting }
           delete interjecting[chatId]
-          set({ interjecting })
+          set({ interjecting, ...(!get().queues[chatId]?.length ? clearPause(chatId) : {}) })
         }
         if (accepted && get().chats[chatId]?.status === 'idle') drainQueue(chatId)
       }

@@ -14,3 +14,5 @@
 - 从 Agent 用量圆环打开「管理上下文」，发送前可预览草稿、查看附件占用并选择重复项。确认移除只影响当前草稿。从工具栏压缩会话时，保留未发送的正文和引用。
 - Keep diff pane tints stable while fast-scrolling: mirrored panes refresh their viewport before paint instead of flashing a blank slice.
 - 修复差异视图快速滚动时的闪烁：同步滚动会在绘制前刷新两侧视口，不再短暂露出空白区域。
+- Pause automatic sending in an Agent chat without interrupting the current turn. Reorder queued messages, send one while paused or resume a stopped queue. The task center shows paused queues. Queued resets keep newer drafts.
+- Agent 会话支持暂停自动发送、调整排队顺序和单独发送一条消息。暂停不会打断当前回合，任务停止后可直接继续队列。任务中心显示队列暂停状态，排队的会话重置会保留后来输入的草稿。

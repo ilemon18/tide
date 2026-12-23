@@ -13,22 +13,17 @@ import type { AgentDraft } from '../lib/agentCommand'
 import { useSettings } from '../store/settings'
 import { useT } from '../i18n'
 import { attachBrowserPage, attachDroppedFile, openSettings } from '../lib/actions'
+import { hasAgentDraftContent } from '../lib/agentPaste'
+import { AgentQueue } from './AgentQueue'
 import { AgentComposer } from './AgentComposer'
 import { AgentProviderIcon } from './AgentProviderIcon'
 import { AssistantMessage, UserMessage } from './AgentMessage'
-import { commandOptionLabel } from './AgentTags'
 import { AgentSpinner } from './AgentSpinner'
 import { Icon } from './Icon'
 import { ModelPicker } from './AgentPickers'
 import { AgentContextUsage } from './AgentContextUsage'
-import { CopyButton } from './CopyButton'
-import { AgentAttachments } from './AgentAttachments'
-import { serializeInlineAttachments } from '../lib/agentContext'
-import { expandPasteTokens, hasAgentDraftContent, topAttachments } from '../lib/agentPaste'
-import { AgentInlineText } from './AgentInlineText'
 import { agentContextPercent } from '../lib/agentUsage'
 import { isContextFull } from '../lib/agentContextLimit'
-import { serializeReplyQuote } from '../lib/agentReplyContext'
 
 const isTerminalFocused = () => Boolean(document.activeElement?.closest('.xterm, .xterm-helper-textarea'))
 
@@ -49,22 +44,6 @@ function endGap(el: HTMLElement) {
   return el.scrollHeight - el.scrollTop - el.clientHeight
 }
 
-/** Queued prompt plus the metadata that will be sent with it. */
-function serializeQueuedMessage(item: AgentDraft): string {
-  const parts: string[] = []
-  if (item.quote) parts.push(serializeReplyQuote(item.quote))
-  if (item.command) {
-    const optionLabel = commandOptionLabel(item.command, item.commandOption)
-    parts.push(optionLabel ? `/${item.command} · ${optionLabel}` : `/${item.command}`)
-  }
-  for (const skill of item.skills ?? []) parts.push(`$${skill.name} (${skill.path})`)
-  for (const mention of item.mentions ?? []) parts.push(`@${mention.rel}`)
-  const attachments = serializeInlineAttachments(item.text, item.attachments)
-  if (attachments) parts.push(attachments)
-  if (item.text) parts.push(expandPasteTokens(item.text, item.attachments))
-  return parts.join('\n')
-}
-
 /** A chat tab: transcript, per-chat options and the composer. */
 export function AgentChat({ chatId, visible = true }: { chatId: string; visible?: boolean }) {
   const t = useT()
@@ -80,6 +59,7 @@ export function AgentChat({ chatId, visible = true }: { chatId: string; visible?
   const localPicker = useAgent(s => s.localPicker?.chatId === chatId ? s.localPicker : null)
   const draftState = useAgent((s) => s.chatDrafts[chatId])
   const queued = useAgent((s) => s.queues[chatId])
+  const queuePaused = useAgent(s => !!s.pausedQueues[chatId])
   const interjecting = useAgent(s => s.interjecting[chatId])
   const providers = useAgent((s) => s.providers)
   const historyEnabled = useSettings((s) => s.agentHistoryEnabled)
@@ -211,6 +191,9 @@ export function AgentChat({ chatId, visible = true }: { chatId: string; visible?
     scrollToEnd()
     settleToEnd()
   }, [cancelAnchorCapture, markLayoutSettling, scrollToEnd, setFollowingIntent, settleToEnd])
+  const followQueue = useCallback(() => {
+    if (displayedChat.current === chatId) resumeFollowing()
+  }, [chatId, resumeFollowing])
   const jumpToLatest = useCallback(async () => {
     resumeFollowing()
     if (useAgent.getState().pages[chatId]?.hasLater) await useAgent.getState().loadPage(chatId, 'latest')
@@ -668,96 +651,11 @@ export function AgentChat({ chatId, visible = true }: { chatId: string; visible?
               </div>
             ) : null}
             {initialConversation && chat.error ? <div role="alert" className="text-xs text-danger">{chat.error}</div> : null}
-            {queued && queued.length > 0 ? (
-              <div className="flex max-h-[240px] flex-col gap-1 overflow-y-auto">
-                {queued.map((item) => {
-                  const optionLabel = item.command ? commandOptionLabel(item.command, item.commandOption) : ''
-                  return (
-                  <div
-                    key={item.id}
-                    className="flex flex-wrap items-center gap-1.5 rounded-[var(--r-row)] border border-line-soft bg-agent-field px-2 py-1 text-2xs text-muted"
-                  >
-                    {topAttachments(item.text, item.attachments).length ? (
-                      <div className="w-full min-w-0">
-                        <AgentAttachments attachments={topAttachments(item.text, item.attachments)} />
-                      </div>
-                    ) : null}
-                    {item.quote ? (
-                      <div className="flex w-full min-w-0 items-center gap-1 text-[10px] text-muted">
-                        <Icon name="reply" size={10} className="shrink-0 text-accent" />
-                        <span className="min-w-0 truncate">{item.quote.text}</span>
-                      </div>
-                    ) : null}
-                    <Icon name="clock" size={11} className="shrink-0" />
-                    <span className="shrink-0">{t('agent.queue.badge')}</span>
-                    {item.command ? (
-                      <span className="shrink-0 rounded-[3px] bg-accent/10 px-1 font-mono text-[10px] text-accent">
-                        /{item.command}{optionLabel ? ` · ${optionLabel}` : ''}
-                      </span>
-                    ) : null}
-                    {(item.skills ?? []).slice(0, 2).map((skill) => (
-                      <span
-                        key={skill.path}
-                        className="max-w-[110px] shrink-0 truncate rounded-[3px] bg-agent-field px-1 font-mono text-[10px] text-fg/70"
-                      >
-                        ${skill.name}
-                      </span>
-                    ))}
-                    {(item.skills?.length ?? 0) > 2 ? (
-                      <span className="shrink-0 text-[10px] text-muted">
-                        +{(item.skills?.length ?? 0) - 2}
-                      </span>
-                    ) : null}
-                    <div className="min-w-0 flex-1 truncate text-fg/80">
-                      <AgentInlineText text={item.text} attachments={item.attachments} className="block overflow-hidden text-ellipsis whitespace-nowrap" />
-                    </div>
-                    {item.action ? null : (
-                      <button
-                        type="button"
-                        data-tip={t('agent.queue.pending')}
-                        disabled={!!interjecting || !enabled || providerMissing || pageLoading ||
-                          !!pendingQuestion || !!pendingPlan || page?.hasPendingQuestion || page?.hasUnhandledPlanAction}
-                        onClick={() => {
-                          void useAgent.getState().interjectQueued(chatId, item.id).then(accepted => {
-                            if (accepted && displayedChat.current === chatId) resumeFollowing()
-                          })
-                        }}
-                        className="shrink-0 rounded-[3px] px-1 py-0.5 text-accent hover:bg-accent/10 disabled:cursor-not-allowed disabled:opacity-40"
-                      >
-                        {t('agent.queue.send')}
-                      </button>
-                    )}
-                    <CopyButton
-                      text={serializeQueuedMessage(item)}
-                      label={t('agent.copy.queued')}
-                      tip={t('agent.copy.queued')}
-                      iconOnly
-                      className="h-4 w-4"
-                    />
-                    <button
-                      type="button"
-                      aria-label={t('agent.queue.edit')}
-                      data-tip={t('agent.queue.edit')}
-                      disabled={interjecting === item.id}
-                      onClick={() => useAgent.getState().editQueued(chatId, item.id)}
-                      className="flex h-4 w-4 shrink-0 items-center justify-center rounded-[3px] text-muted/70 hover:bg-hover hover:text-fg disabled:cursor-not-allowed disabled:opacity-40"
-                    >
-                      <Icon name="edit" size={10} />
-                    </button>
-                    <button
-                      type="button"
-                      aria-label={t('agent.queue.remove')}
-                      data-tip={t('agent.queue.remove')}
-                      disabled={interjecting === item.id}
-                      onClick={() => useAgent.getState().removeQueued(chatId, item.id)}
-                      className="flex h-4 w-4 shrink-0 items-center justify-center rounded-[3px] text-muted/70 hover:bg-hover hover:text-fg"
-                    >
-                      <Icon name="close" size={10} />
-                    </button>
-                  </div>
-                  )
-                })}
-              </div>
+            {queued?.length ? (
+              <AgentQueue key={chatId} chatId={chatId} items={queued} paused={queuePaused} running={running}
+                busy={!!interjecting} unavailable={!enabled || !!providerMissing || !!pageLoading}
+                waiting={!!pendingQuestion || !!pendingPlan || !!page?.hasPendingQuestion || !!page?.hasUnhandledPlanAction}
+                onFollow={followQueue} />
             ) : null}
             {draft.quote ? (
               <div
@@ -869,6 +767,7 @@ export function AgentChat({ chatId, visible = true }: { chatId: string; visible?
               permissionMode={chat.permissionMode}
               onPermission={mode => useAgent.getState().setPermissionMode(chatId, mode)}
               running={running}
+              queueState={queuePaused ? 'paused' : queued?.length ? 'pending' : undefined}
               disabled={!enabled}
               blocked={providerMissing || !!interjecting}
               pendingQuestion={pendingQuestion !== null || page?.hasPendingQuestion}

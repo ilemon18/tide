@@ -63,6 +63,7 @@ function TaskList({ tasks, onOpen }: { tasks: OpenTask[]; onOpen: (task: OpenTas
   const translate = useT()
   const roots = useWorkspace(s => s.roots)
   const batches = useVerification(s => s.batches)
+  const pausedQueues = useAgent(s => s.pausedQueues)
   const busy = useAgent(s => !!(s.resumingChatId || s.forkingChatId))
   const [now, setNow] = useState(Date.now)
   const live = tasks.some(task => task.startedAt != null)
@@ -100,7 +101,7 @@ function TaskList({ tasks, onOpen }: { tasks: OpenTask[]; onOpen: (task: OpenTas
         : task.files > 0 && translate('agent.tasks.files', { count: task.files }),
       task.remaining > 0 && translate('agent.tasks.remaining', { count: task.remaining }),
       task.changeMessageId && !task.remaining && !task.truncated && translate('agent.review.reviewed'),
-      task.queued > 0 && translate('agent.queue.badge') + ' ' + task.queued,
+      task.queued > 0 && translate(pausedQueues[task.id] ? 'agent.queue.paused' : 'agent.queue.badge') + ' ' + task.queued,
     ].filter(Boolean).join(' · ')
     return (
       <button key={task.id} type="button" disabled={busy} onClick={() => onOpen(task)}

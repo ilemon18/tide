@@ -61,6 +61,7 @@ type Props = {
   permissionMode?: AgentPermissionMode
   onPermission?: (mode: AgentPermissionMode) => void
   running: boolean
+  queueState?: 'paused' | 'pending'
   disabled?: boolean
   /** An unanswered structured question owns the next turn */
   pendingQuestion?: boolean
@@ -167,6 +168,7 @@ export function AgentComposer({
   permissionMode = 'workspace-write',
   onPermission,
   running,
+  queueState,
   disabled,
   pendingQuestion,
   pendingPlan,
@@ -398,9 +400,9 @@ export function AgentComposer({
     ? t('agent.question.pendingHint')
     : pendingPlan
       ? t(canContinuePlan ? 'agent.plan.continueAction' : 'agent.plan.pendingHint')
-      : running
-        ? t('agent.queue.send')
-        : t('agent.send')
+      : running || queueState === 'paused'
+        ? t('agent.queue.enqueue')
+        : queueState === 'pending' ? t('agent.queue.enqueueResume') : t('agent.send')
 
   const placeholderText = disabled
     ? ''
@@ -777,7 +779,7 @@ placeholder={placeholderText}
             type="button"
             onClick={sendAndFocus}
             disabled={!canSend}
-            data-tip={t('agent.composer.sendHint')}
+            data-tip={queueState && !pendingQuestion && !pendingPlan ? sendTip : t('agent.composer.sendHint')}
             aria-label={sendTip}
             className={primaryActionButton}
           >
