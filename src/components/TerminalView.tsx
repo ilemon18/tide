@@ -16,8 +16,6 @@ import { budget } from '../lib/memoryBudget'
 import { useMemoryProfile } from '../lib/useMemoryProfile'
 import { TerminalOutput, terminalWriteSize } from '../lib/terminalOutput'
 import { createTerminalFitScheduler } from '../lib/terminalLayout'
-import { useLowDpi } from '../lib/useLowDpi'
-import { LOW_DPI_CODE_WEIGHT_BOOST } from '../lib/displayScale'
 import { isLayoutDragging, onLayoutDragging } from '../lib/layoutBus'
 import { isMac, isWindows } from '../lib/paths'
 import { shortcutKey } from '../lib/keys'
@@ -79,8 +77,7 @@ export function TerminalView({ tab, active }: Props) {
   const palette = useSettings((s) => s.palette)
   const fontSize = useSettings((s) => s.terminalFontSize)
   const fontFamily = useSettings((s) => s.fontFamily)
-  const lowDpi = useLowDpi()
-  const fontWeight = Math.min(900, useSettings(s => s.terminalFontWeight) + (lowDpi ? LOW_DPI_CODE_WEIGHT_BOOST : 0))
+  const fontWeight = useSettings((s) => s.terminalFontWeight)
   const fontItalic = useSettings(s => s.terminalFontItalic)
   const memoryProfile = useMemoryProfile()
   const scrollback = useSettings((s) => s.terminalScrollback)

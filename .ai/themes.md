@@ -49,7 +49,7 @@ owns file-icon ids. Persistence: [settings.md](./settings.md).
   light themes intentionally replace the upstream neutral UI surfaces; other built-ins follow VS Code JSON,
   third-party themes follow official extensions, and Tide/Eye Care remain custom. Window focus never dims signal
   colors.
-- `-webkit-font-smoothing: antialiased` applies only at ≥2dppx; low-DPI adds separate UI/code weight boosts (`--ui-low-dpi-weight-boost`, `--code-low-dpi-weight-boost`) without changing saved weights; terminal adds the code boost in JS. Fractional-scale hairlines use one device pixel via `--hairline`/`--splitter-line-offset`, not transforms.
+- `-webkit-font-smoothing: antialiased` applies only at ≥2dppx. DPR never rewrites UI, editor, diff or terminal weights: semantic weights stay derived from user settings so discrete font faces (e.g. Windows Microsoft YaHei) do not jump to bold on another scale. Fractional-scale hairlines use one device pixel via `--hairline`/`--splitter-line-offset`, not transforms.
 - `fonts.ts` is the mono registry with CJK/system fallbacks; adding a font updates it and Settings with licenses.
   Preserve ids and licensed bundles; restyling never recreates PTYs.
 - `iconTheme.ts` exposes bundled file-icon sets plus none; the picker writes immediately. Sprites keep monochrome and

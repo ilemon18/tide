@@ -362,11 +362,11 @@
     'PingFang SC', 'Microsoft YaHei UI', 'Microsoft YaHei', 'Hiragino Sans', 'Hiragino Sans GB',
     'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif;
 
-  /* Low-DPI boost is additive: the user's chosen weight in --ui-font-weight stays untouched. */
-  --font-weight-normal: calc(var(--ui-font-weight) + var(--ui-low-dpi-weight-boost));
-  --font-weight-medium: min(900, calc(var(--ui-font-weight) + var(--ui-low-dpi-weight-boost) + 100));
-  --font-weight-semibold: min(900, calc(var(--ui-font-weight) + var(--ui-low-dpi-weight-boost) + 200));
-  --font-weight-bold: min(900, calc(var(--ui-font-weight) + var(--ui-low-dpi-weight-boost) + 300));
+  /* DPR never rewrites weights: semantic weights stay stable across displays and font fallbacks. */
+  --font-weight-normal: var(--ui-font-weight);
+  --font-weight-medium: min(900, calc(var(--ui-font-weight) + 100));
+  --font-weight-semibold: min(900, calc(var(--ui-font-weight) + 200));
+  --font-weight-bold: min(900, calc(var(--ui-font-weight) + 300));
 
   /* One type scale: everything follows the "UI font size" setting instead of 9 scattered px values */
   --text-2xs: calc(var(--ui-fs) - 2px);
@@ -385,8 +385,6 @@
   --ui-fs: 13px;
   --ui-font-weight: 400;
   --ui-font-style: normal;
-  --ui-low-dpi-weight-boost: 0;
-  --code-low-dpi-weight-boost: 0;
   /* Written by lib/displayScale: physical-pixel hairlines and a device-aligned splitter inset. */
   --dpr: 1;
   --hairline: 1px;
@@ -535,7 +533,7 @@
     color: var(--c-fg);
     font-family: var(--font-sans);
     font-size: var(--ui-fs);
-    font-weight: calc(var(--ui-font-weight) + var(--ui-low-dpi-weight-boost));
+    font-weight: var(--ui-font-weight);
     font-style: var(--ui-font-style);
     user-select: none;
     -webkit-user-select: none;
@@ -876,7 +874,7 @@
   /* Diff panes are read-only, but their text must stay selectable so it can be copied. Line numbers are
      excluded so a copied range contains code only. */
   .diff-selectable {
-    font-weight: calc(var(--code-font-weight) + var(--code-low-dpi-weight-boost));
+    font-weight: var(--code-font-weight);
     font-style: var(--code-font-style);
     user-select: text;
     -webkit-user-select: text;
