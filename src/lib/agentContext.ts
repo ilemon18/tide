@@ -10,6 +10,16 @@ export const contextBytes = (text: string) => new TextEncoder().encode(text).byt
 export const attachmentBytes = (items: readonly AgentContextAttachment[] = []) =>
   items.reduce((sum, item) => sum + contextBytes(item.text), 0)
 
+/** Window budget covers unsent attachment text only, including all chat queues. */
+export function unsentAttachmentBytes(drafts: Record<string, AgentDraft>, queues: Record<string, AgentDraft[]>) {
+  let total = 0
+  for (const draft of Object.values(drafts)) total += attachmentBytes(draft.attachments)
+  for (const queue of Object.values(queues)) {
+    for (const draft of queue) total += attachmentBytes(draft.attachments)
+  }
+  return total
+}
+
 function relativePath(value: unknown, empty = false): value is string {
   return typeof value === 'string' && (empty || value.length > 0) &&
     !value.startsWith('/') && !value.includes('\\') && !value.includes(':') &&

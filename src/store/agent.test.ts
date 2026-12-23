@@ -43,7 +43,7 @@ import { zhCN } from '../i18n/messages/zh-CN'
 import { zhTW } from '../i18n/messages/zh-TW'
 import { setMemoryProfile } from '../lib/memoryBudget'
 import type { AgentDraft } from '../lib/agentCommand'
-import { referencedPasteIds } from '../lib/agentPaste'
+import { pasteToken, referencedPasteIds } from '../lib/agentPaste'
 
 const chat = (): AgentChat => ({ v: 1, id: 'chat-test', root: '/tmp/project', title: 'test', provider: 'codex',
   model: '', effort: '', sessionId: 'session-1', messages: [{ id: 'a1', role: 'assistant', at: 1, items: [] }],
@@ -342,6 +342,26 @@ describe('context attachment flow', () => {
     expect(useAgent.getState().chats['chat-test'].messages[1].attachments).toEqual([contextAttachment()])
   })
 
+  it('applies a context selection only to its original draft without touching queues or history', () => {
+    const draft: AgentDraft = { text: 'before' + pasteToken('paste-1') + 'after', mentions: [],
+      attachments: [pastedAttachment(), contextAttachment()] }
+    const queues = { 'chat-test': [{ ...draft, id: 'queued' }] }
+    useAgent.setState({ chatDrafts: { 'chat-test': draft, other: draft }, queues })
+    const { removeDraftContext, setChatDraft, chats } = useAgent.getState()
+    const keys = new Set(['attachment:paste-1'])
+    setChatDraft('chat-test', { text: draft.text + '!' })
+    const current = useAgent.getState().chatDrafts['chat-test']
+    expect(removeDraftContext('chat-test', draft, keys)).toBe(false)
+    expect(useAgent.getState().chatDrafts['chat-test']).toBe(current)
+    expect(removeDraftContext('chat-test', current, keys)).toBe(true)
+    const state = useAgent.getState()
+    expect(state.chatDrafts['chat-test']).toMatchObject({ text: 'beforeafter!', attachments: [contextAttachment()] })
+    expect(state.chatDrafts.other).toBe(draft)
+    expect(state.chats).toBe(chats)
+    expect(state.queues).toBe(queues)
+    expect(api.agentSend).not.toHaveBeenCalled()
+  })
+
   it('enforces the shared light-mode draft and queue budget without consuming an addition', () => {
     setMemoryProfile('light')
     try {
@@ -350,6 +370,7 @@ describe('context attachment flow', () => {
       })) } })
       const before = useAgent.getState().chatDrafts
       expect(useAgent.getState().addContext('/tmp/project', [contextAttachment()])).toBe(false)
+      expect(useAgent.getState().attachFile('chat-test', '/tmp/a.txt', 'a.txt', '中')).toBe(false)
       expect(useAgent.getState().chatDrafts).toBe(before)
       expect(useAgent.getState().queues.other).toHaveLength(4)
     } finally { setMemoryProfile('normal') }
@@ -2339,6 +2360,29 @@ describe('persistent modes, local commands and usage', () => {
     expect(await useAgent.getState().forkChat('saved', '/tmp/project')).toBe(false)
     expect(ui.toast).toHaveBeenLastCalledWith('agent.local.busy', 'error')
     expect(api.agentChatClone).not.toHaveBeenCalled()
+  })
+
+  it('keeps independent composer text, inline attachments and a quote while compacting from the toolbar', async () => {
+    const draft: AgentDraft = { text: 'Review ' + pasteToken('paste-1'), mentions: [], attachments: [pastedAttachment()],
+      quote: { messageId: 'u1', author: 'user', text: 'earlier' }, command: 'review', commandOption: 'branch' }
+    useAgent.setState({ chatDrafts: { 'chat-test': draft }, chats: { 'chat-test': { ...chat(), messages: [
+      { id: 'u1', role: 'user', at: 1, text: 'earlier', mentions: [] },
+    ] } } })
+    await useAgent.getState().sendMessage('chat-test', { text: '/compact', mentions: [] })
+    expect(api.agentSend).toHaveBeenCalledWith(expect.objectContaining({ readOnly: true, quote: null }))
+    expect(useAgent.getState().chatDrafts['chat-test']).toBe(draft)
+    streamPlan('Summary'); finishTurn()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(useAgent.getState().chatDrafts['chat-test']).toEqual(draft)
+  })
+
+  it('consumes the typed compact command itself', async () => {
+    const command = { text: '/compact', mentions: [] }
+    useAgent.setState({ chatDrafts: { 'chat-test': command }, chats: { 'chat-test': { ...chat(), messages: [
+      { id: 'u1', role: 'user', at: 1, text: 'earlier', mentions: [] },
+    ] } } })
+    await useAgent.getState().sendMessage('chat-test', command)
+    expect(useAgent.getState().chatDrafts['chat-test']?.text).toBe('')
   })
 
   it('compacts read-only, persists the summary before resetting the session, and uses it next turn', async () => {

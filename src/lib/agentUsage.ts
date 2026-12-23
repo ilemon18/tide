@@ -134,6 +134,12 @@ export function agentContextPercent(usage: AgentUsage | undefined): number | und
   return Math.max(0, Math.min(100, Math.round((usage.contextTokens / window) * 100)))
 }
 
+/** Use the provider snapshot only. A missing measurement differs from a full window. */
+export function remainingContextTokens(usage: AgentUsage | undefined): number | undefined {
+  if (usage?.contextWindow == null || usage.contextTokens == null || agentContextPercent(usage) == null) return undefined
+  return Math.max(0, usage.contextWindow - usage.contextTokens)
+}
+
 export function formatAgentTokens(count: number): string {
   if (count >= 1_000_000) return `${(count / 1_000_000).toFixed(1)}m`
   if (count >= 1_000) return `${(count / 1_000).toFixed(1)}k`

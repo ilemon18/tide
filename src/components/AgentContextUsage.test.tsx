@@ -13,6 +13,7 @@ vi.mock('../store/agent', () => ({ useAgent: Object.assign((select: (state: unkn
 }) }))
 vi.mock('../i18n', () => ({ useT: () => (key: string, params?: { percent: number }) => params ? `${params.percent}%` : key }))
 vi.mock('./Icon', () => ({ Icon: () => null }))
+vi.mock('./AgentContextDialog', () => ({ default: ({ chatId }: { chatId: string }) => <div role="dialog">{chatId}</div> }))
 import { AgentContextUsage } from './AgentContextUsage'
 import { useUi } from '../store/ui'
 beforeEach(() => { vi.clearAllMocks(); useUi.setState({ historyOpen: false }) })
@@ -26,6 +27,17 @@ it('uses the persisted zero context snapshot and supports popup click, Escape an
   fireEvent.keyDown(document, { key: 'Escape' })
   expect(button.getAttribute('aria-expanded')).toBe('false')
   expect(document.activeElement).toBe(button)
+})
+
+it('opens the draft manager from the measured usage panel without sending', async () => {
+  render(<AgentContextUsage chatId="chat" />)
+  fireEvent.click(screen.getByRole('button', { name: /0%/ }))
+  expect(screen.getByText('agent.context.remaining')).toBeTruthy()
+  expect(screen.queryByRole('dialog')).toBeNull()
+  fireEvent.click(screen.getByRole('button', { name: 'agent.context.manage' }))
+  expect((await screen.findByRole('dialog')).textContent).toBe('chat')
+  expect(screen.queryByText('agent.context.window')).toBeNull()
+  expect(getState).not.toHaveBeenCalled()
 })
 
 it('shows actual context and token usage without prices, estimates or a prompt breakdown', () => {

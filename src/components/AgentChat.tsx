@@ -845,7 +845,7 @@ export function AgentChat({ chatId, visible = true }: { chatId: string; visible?
               popupBoundaryRef={popupBoundaryRef}
               dropChatId={chatId}
               outlined={initialConversation}
-              contextUsage={<AgentContextUsage chatId={chatId} />}
+              contextUsage={<AgentContextUsage chatId={chatId} continuingPlan={!!pendingPlan} />}
               root={chat.root}
               draft={draft.text}
               mentions={draft.mentions}

@@ -1,16 +1,20 @@
-import { useEffect, useId, useRef, useState } from 'react'
+import { lazy, Suspense, useEffect, useId, useRef, useState } from 'react'
 import { useAgent } from '../store/agent'
 import { useT } from '../i18n'
 import type { AgentUsage } from '../lib/ipc'
-import { agentContextPercent, formatAgentTokens } from '../lib/agentUsage'
+import { agentContextPercent, formatAgentTokens, remainingContextTokens } from '../lib/agentUsage'
 import { Icon } from './Icon'
+
+const AgentContextDialog = lazy(() => import('./AgentContextDialog'))
 
 type Props = {
   chatId: string
+  continuingPlan?: boolean
 }
 
-export function AgentContextUsage({ chatId }: Props) {
+export function AgentContextUsage({ chatId, continuingPlan }: Props) {
   const t = useT()
+  const [manage, setManage] = useState(false)
   const [showDetails, setShowDetails] = useState(false)
   const containerRef = useRef<HTMLDivElement>(null)
   const buttonRef = useRef<HTMLButtonElement>(null)
@@ -43,6 +47,7 @@ export function AgentContextUsage({ chatId }: Props) {
     }
   }, [showDetails])
 
+  const remaining = remainingContextTokens(latest)
   const percent = agentContextPercent(latest)
   const statusClass =
     percent === undefined ? 'empty' : percent < 60 ? 'success' : percent < 85 ? 'warning' : 'danger'
@@ -126,6 +131,10 @@ export function AgentContextUsage({ chatId }: Props) {
                 }
               />
               <ContextRow
+                label={t('agent.context.remaining')}
+                value={remaining === undefined ? t('agent.context.unavailable') : formatAgentTokens(remaining)}
+              />
+              <ContextRow
                 label={t('agent.context.window')}
                 value={
                   contextWindow !== undefined
@@ -134,9 +143,26 @@ export function AgentContextUsage({ chatId }: Props) {
                 }
               />
             </div>
+            <button
+              type="button"
+              className="mx-3 my-2 flex h-7 w-[calc(100%-1.5rem)] items-center justify-center rounded-[var(--r-control)] bg-panel-alt text-xs text-fg hover:bg-hover"
+              aria-haspopup="dialog"
+              onClick={() => {
+                setShowDetails(false)
+                buttonRef.current?.focus()
+                setManage(true)
+              }}
+            >
+              {t('agent.context.manage')}
+            </button>
           </div>
           {cumulative ? <UsageSection title={t('agent.usage.cumulative')} usage={cumulative} /> : null}
         </div>
+      )}
+      {manage && (
+        <Suspense fallback={null}>
+          <AgentContextDialog key={chatId} chatId={chatId} continuingPlan={continuingPlan} onClose={() => setManage(false)} />
+        </Suspense>
       )}
     </div>
   )

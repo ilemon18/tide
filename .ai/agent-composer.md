@@ -18,6 +18,8 @@ scope:
   - src/lib/agentReplyContext*.ts
   - src/lib/commands*.ts
   - src/components/AgentAttachments*.tsx
+  - src/components/AgentContextDialog*.tsx
+  - src/components/AgentContextUsage*.tsx
 keywords:
   - composer
   - input
@@ -37,6 +39,8 @@ keywords:
   - inline
   - 粘贴
   - 拖入
+  - context
+  - 上下文
 ---
 # Agent input and planning
 
@@ -46,5 +50,7 @@ Composer/pickers own edits; `agentCommand` builds guidance; the store owns draft
 - Open `/`, `$`, `@` pickers at the nearest valid boundary, pause during IME and recheck after composition. Mentions use live metadata and `{rel,isDir}` chips. Sending appends messages, marks running and consumes the draft atomically; failure restores only an untouched owning draft. Reply targets live on the draft and clear on send/cancel/Esc.
 - Prompt commands with choices (`AGENT_COMMAND_OPTIONS` in `src/lib/agentCommand.ts`, e.g. `/review`, `/test`, `/explain`) open an option picker after selection; the chosen preset is kept as `draft.commandOption`, shown on the command chip (click to change), and its model-facing prompt precedes the composer text inside the command tag. A choice with an empty prompt (custom) only keeps the chip so typed text supplies the request; commands without options stay free-form, and `normalizeAgentDraft` drops options that do not match the command.
 - Pasted images become path-based cache attachments, never prompt bytes; dropped text files inline text. External attachments need existing absolute paths and preview through an exact-file grant. Editor/terminal snapshots append to eligible same-root drafts or open a chat and never send. Reject whole additions instead of truncating; caps live in `src/lib/memoryBudget.ts` and `agent/mod.rs`.
+- Open the draft manager on demand from context usage. Only provider snapshots supply used and remaining tokens. `prepareAgentRequest` shares the turn's character gate with preview, including instructions, fresh-session summary, carry and valid quote. Attachment text counts separately in UTF-8 bytes across drafts and queues per window. Show other chats only as an aggregate. Previewing never sends or fetches file contents. Image preview needs an explicit action.
+- `agentContextPreview` projects removal before confirmation. Match duplicate snapshots by kind, source, range and content, preserving inline positions and a remaining copy. Remove only selected draft entries and corresponding paste tokens after rechecking draft identity. Leave files, queued turns and history intact. Toolbar and banner compression preserve independent drafts.
 - Model/reasoning keeps its dialog open while switching models; efforts are empty default plus ordered `effortOptions`, empty omits the flag and model changes normalize them. Local commands never reach providers; `/new` and other transcript/session reset controls reset in place when idle, or queue FIFO behind active work without interrupting it (queued controls cannot interject), `/fork` probes support and `/compact` needs an idle unqueued chat then persists a read-only summary before reset.
 - A turn accepts one complete `<TIDE_QUESTION>` with nonempty header/question, 2–4 labelled options and optional multi-select/custom input. Hide partial markers, restore invalid markers and preserve order. Claim before submit, block duplicates and restore the pending gate without overwriting newer content. Plan cards take precedence: implement-current resumes writable, implement-fresh resets transcript/session and continue-planning stays read-only. Persist action/result/target before launch and restore on failure.

@@ -1,5 +1,5 @@
 import type { MessageKey } from '../i18n'
-import type { AgentContextAttachment, AgentMention, AgentReplyQuote, AgentSkillInfo, AgentSkillSource } from './ipc'
+import type { AgentContextAttachment, AgentMention, AgentPermissionMode, AgentReplyQuote, AgentSkillInfo, AgentSkillSource } from './ipc'
 import { pasteReferences } from './agentPaste'
 
 export type { AgentSkillInfo, AgentSkillSource }
@@ -229,6 +229,48 @@ export function normalizeAgentDraft(draft: AgentDraft): AgentDraft {
     command: match[1],
     commandOption: undefined,
   }
+}
+
+/** Shared by the sending gate and the on-demand draft preview. Attachment text has its own byte budget. */
+export type AgentPromptContext = {
+  sessionId: string | null
+  compactSummary?: string
+  carryContext?: string
+  planning?: boolean
+  permissionMode?: AgentPermissionMode
+}
+
+// Avoid allocating one array entry per character in large prompts.
+function codePoints(text = '') {
+  let count = 0
+  for (const _ of text) count++
+  return count
+}
+
+export function prepareAgentRequest(
+  chat: AgentPromptContext,
+  draft: AgentDraft,
+  { compact = false, readOnlyOverride, transientContext }: {
+    compact?: boolean; readOnlyOverride?: boolean; transientContext?: string
+  } = {},
+) {
+  const planning = !compact && draft.command !== 'review' &&
+    (draft.command === 'plan' || (readOnlyOverride !== false && chat.planning === true))
+  const readOnly = planning || isReadOnlyAgentCommand(draft.command) || readOnlyOverride === true ||
+    (readOnlyOverride !== false && chat.permissionMode === 'read-only')
+  // Transient patches belong only to the request, never to the persisted draft or the transcript.
+  const promptDraft = transientContext && readOnly
+    ? { ...draft, text: draft.text + '\n\n' + transientContext } : draft
+  const summary = !compact && !chat.sessionId ? chat.compactSummary : undefined
+  const body = compact ? draft.text
+    : buildAgentPrompt(planning ? { ...promptDraft, command: 'plan' } : promptDraft, readOnly)
+  const prefix = summary ? `Previous conversation summary:\n${summary}\n\n` : ''
+  const parts = {
+    body: codePoints(body), summary: codePoints(prefix),
+    carry: codePoints(chat.carryContext), quote: codePoints(draft.quote?.text),
+  }
+  const requestChars = parts.body + parts.summary + parts.carry + parts.quote
+  return { planning, readOnly, requestPrompt: prefix + body, requestChars, parts, body }
 }
 
 export type ComposerTrigger = {

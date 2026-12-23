@@ -30,7 +30,7 @@ import {
   buildAgentPrompt,
   isAgentCommandOption,
   isAgentPromptCommandId,
-  isReadOnlyAgentCommand,
+  prepareAgentRequest,
   parseAgentLocalCommand,
   isAgentSkillRef,
   normalizeAgentDraft,
@@ -40,7 +40,8 @@ import {
 import { isContextFull, isContextOverflow } from '../lib/agentContextLimit'
 import { buildCompactPrompt, compactInstruction } from '../lib/agentCompact'
 import { t } from '../i18n'
-import { attachmentBytes, isContextAttachment, snapshotAgentDraft, validateAttachments, type ContextIntent } from '../lib/agentContext'
+import { withoutContext } from '../lib/agentContextPreview'
+import { attachmentBytes, isContextAttachment, snapshotAgentDraft, unsentAttachmentBytes, validateAttachments, type ContextIntent } from '../lib/agentContext'
 import { hasAgentDraftContent, insertPasteToken, pasteToken, referencedPasteIds, removePasteToken, stripPasteTokens } from '../lib/agentPaste'
 import { budget } from '../lib/memoryBudget'
 import { projectChoice, saveProjectChoice, type ProjectAgentChoice } from '../lib/agentProjectDefaults'
@@ -526,6 +527,7 @@ type AgentStore = {
   /** Text edits prune pasted snapshots whose inline placeholder was removed. */
   setComposerText: (chatId: string, text: string) => void
   /** Remove one inline pasted snapshot and its placeholder. */
+  removeDraftContext: (chatId: string, expected: AgentDraft, removed: ReadonlySet<string>) => boolean
   removePastedText: (chatId: string, id: string) => void
   /** Attach a file by its absolute path. With `text` the content travels inline, so the model can
    * read a file outside its sandbox; without it the model opens the path itself. */
@@ -1100,16 +1102,9 @@ export const useAgent = create<AgentStore>((set, get) => {
         quote: draft.quote,
       })
     }
-    const planning = !compact && draft.command !== 'review' &&
-      (draft.command === 'plan' || (readOnlyOverride !== false && chat.planning === true))
-    const readOnly = planning || isReadOnlyAgentCommand(draft.command) || readOnlyOverride === true || (readOnlyOverride !== false && chat.permissionMode === 'read-only')
-    // Keep the raw patch out of persisted chat messages and composer drafts.
-    const promptDraft = transientContext && readOnly
-      ? { ...draft, text: draft.text + '\n\n' + transientContext } : draft
-    const requestPrompt = [!compact && !chat.sessionId && chat.compactSummary
-      ? `Previous conversation summary:\n${chat.compactSummary}` : '',
-      compact ? draft.text : buildAgentPrompt(planning ? { ...promptDraft, command: 'plan' } : promptDraft, readOnly)].filter(Boolean).join('\n\n')
-    const requestChars = Array.from(`${chat.carryContext ?? ''}${draft.quote?.text ?? ''}${requestPrompt}`).length
+    const { planning, readOnly, requestPrompt, requestChars } = prepareAgentRequest(chat, draft, {
+      compact, readOnlyOverride, transientContext,
+    })
     if (requestChars > budget.agentCompactChars()) {
       useUi.getState().toast(t('error.agent.requestTooLarge'), 'error')
       return false
@@ -2293,8 +2288,7 @@ export const useAgent = create<AgentStore>((set, get) => {
       const combined = [...(previous?.attachments ?? []), ...attachments]
       const error = validateAttachments(root, combined)
       if (error) return fail(error)
-      const unsentBytes = Object.values(get().chatDrafts).reduce((sum, draft) => sum + attachmentBytes(draft.attachments), 0) +
-        Object.values(get().queues).flat().reduce((sum, draft) => sum + attachmentBytes(draft.attachments), 0)
+      const unsentBytes = unsentAttachmentBytes(get().chatDrafts, get().queues)
       if (unsentBytes + attachmentBytes(attachments) > budget.agentUnsentAttachmentBytes()) return fail('agent.context.memory')
       const id = existingId ?? get().newChat(root)
       if (!id) return false
@@ -2321,8 +2315,7 @@ export const useAgent = create<AgentStore>((set, get) => {
       }
       const error = validateAttachments(chat.root, combined)
       if (error) return fail(error)
-      const unsentBytes = Object.values(get().chatDrafts).reduce((sum, draft) => sum + attachmentBytes(draft.attachments), 0) +
-        Object.values(get().queues).flat().reduce((sum, draft) => sum + attachmentBytes(draft.attachments), 0)
+      const unsentBytes = unsentAttachmentBytes(get().chatDrafts, get().queues)
       if (unsentBytes + attachmentBytes([item]) > budget.agentUnsentAttachmentBytes()) return fail('agent.context.memory')
       const token = pasteToken(item.id)
       const nextText = insertPasteToken(previous.text, item.id, from, to)
@@ -2354,6 +2347,13 @@ export const useAgent = create<AgentStore>((set, get) => {
         },
       })
     },
+    removeDraftContext: (chatId, expected, removed) => {
+      const state = get()
+      if (!removed.size || !state.chats[chatId] || state.chatDrafts[chatId] !== expected ||
+          state.deletingChats[chatId] || state.interjecting[chatId] || resetLocks.has(chatId)) return false
+      set({ chatDrafts: { ...state.chatDrafts, [chatId]: withoutContext(expected, removed) } })
+      return true
+    },
     removePastedText: (chatId, id) => {
       if (get().deletingChats[chatId]) return
       const current: AgentDraft = get().chatDrafts[chatId] ?? { text: '', mentions: [] }
@@ -2384,6 +2384,10 @@ export const useAgent = create<AgentStore>((set, get) => {
         useUi.getState().toast(t(error), 'error')
         return false
       }
+      if (unsentAttachmentBytes(get().chatDrafts, get().queues) + attachmentBytes([item]) > budget.agentUnsentAttachmentBytes()) {
+        useUi.getState().toast(t('agent.context.memory'), 'error')
+        return false
+      }
       get().setChatDraft(chatId, { attachments: combined })
       return true
     },
@@ -2403,8 +2407,7 @@ export const useAgent = create<AgentStore>((set, get) => {
       }
       const error = validateAttachments(chat.root, combined)
       if (error) return fail(error)
-      const unsentBytes = Object.values(get().chatDrafts).reduce((sum, draft) => sum + attachmentBytes(draft.attachments), 0) +
-        Object.values(get().queues).flat().reduce((sum, draft) => sum + attachmentBytes(draft.attachments), 0)
+      const unsentBytes = unsentAttachmentBytes(get().chatDrafts, get().queues)
       if (unsentBytes + attachmentBytes([item]) > budget.agentUnsentAttachmentBytes()) return fail('agent.context.memory')
       get().setChatDraft(chatId, { attachments: combined, text: contextDraftText(previous.text, intent) })
       if (intent !== 'add') {
@@ -2843,6 +2846,7 @@ export const useAgent = create<AgentStore>((set, get) => {
       if (get().interjecting[chatId]) return
       if ([...planActionLocks].some(key => key.startsWith(`${chatId}:`))) return
       const composerDraft = get().chatDrafts[chatId]
+      const fromComposer = composerDraft === draft
       draft = snapshotAgentDraft(draft)
       const local = parseAgentLocalCommand(draft.text)
       const normalized = normalizeAgentDraft(draft)
@@ -2873,7 +2877,10 @@ export const useAgent = create<AgentStore>((set, get) => {
           if (['compact', 'fork', 'permissions'].includes(local.id) &&
             (local.id !== 'compact' || !full) &&
             (blocked || (get().queues[chatId]?.length ?? 0) > 0)) throw new Error(t('agent.local.busy'))
-          get().setChatDraft(chatId, { text: '', command: undefined, quote: undefined })
+          // The usage popover and full-context banner invoke /compact independently of the composer.
+          if (local.id !== 'compact' || fromComposer) {
+            get().setChatDraft(chatId, { text: '', command: undefined, quote: undefined })
+          }
           if (local.id === 'model') {
             if (local.args) {
               if (/\s/.test(local.args)) throw new Error(t('agent.local.invalidArgs'))

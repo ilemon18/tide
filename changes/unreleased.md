@@ -10,3 +10,5 @@
 - 在不同像素密度的显示器之间移动 Tide 窗口时，保持字体粗细一致。
 - Run independent frontend checks in parallel and streamline the frontend and Rust test workflows.
 - 并行运行互不依赖的前端检查，优化前端和 Rust 测试流程。
+- Open Manage context from the Agent usage ring to preview the draft, inspect attachment sizes and select duplicates. Confirm removal to change only the current draft. Compacting from the toolbar keeps unsent text and quotes.
+- 从 Agent 用量圆环打开「管理上下文」，发送前可预览草稿、查看附件占用并选择重复项。确认移除只影响当前草稿。从工具栏压缩会话时，保留未发送的正文和引用。
