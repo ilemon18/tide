@@ -2,6 +2,14 @@ import type { Messages } from '../types'
 
 /** 한국어. 키는 `en.ts`와 완전히 일치해야 합니다(타입으로 강제). */
 export const ko: Messages = {
+  "agent.tasks.center": "에이전트 작업",
+  "agent.tasks.empty": "현재 창에 열린 작업이 없습니다",
+  "agent.tasks.project": "현재 프로젝트의 모든 작업 보기",
+  "agent.tasks.open": "채팅 열기",
+  "agent.tasks.remaining": "미검토 {count}개",
+  "agent.tasks.mark": "검토 완료로 표시",
+  "agent.tasks.unmark": "검토 완료 표시 해제",
+  "agent.tasks.markFile": "{path} 검토 완료로 표시",
   "agent.tasks.filter": "상태별 작업 필터링",
   "agent.tasks.history": "대화 목록",
   "agent.tasks.all": "모든 작업",
@@ -500,6 +508,8 @@ export const ko: Messages = {
 
 
   'settings.about.version': '버전',
+  "settings.agent.taskAlerts": "백그라운드 작업 알림",
+  "settings.agent.taskAlertsHint": "입력이 필요하거나 작업이 실패 또는 완료되면 알립니다.",
   'settings.agent.history': '프로젝트 채팅 기록',
   'settings.agent.menuBar': '메뉴 막대에 에이전트 진행 상황 표시',
   'settings.agent.menuBarHint': '메뉴 막대의 Tide 아이콘을 클릭하면 작업을 볼 수 있습니다.',

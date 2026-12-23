@@ -675,6 +675,14 @@ export function SettingsView() {
               onChange={(value) => set('agentHistoryEnabled', value)}
             />
           </Row>
+          <Row label={t('settings.agent.taskAlerts')} hint={t('settings.agent.taskAlertsHint')}>
+            <Toggle
+              ariaLabel={t('settings.agent.taskAlerts')}
+              value={settings.agentTaskAlerts}
+              disabled={!settings.agentEnabled}
+              onChange={(value) => set('agentTaskAlerts', value)}
+            />
+          </Row>
           <Row label={t('settings.agent.browser')} hint={t('settings.agent.browserHint')}>
             <Toggle
               ariaLabel={t('settings.agent.browser')}

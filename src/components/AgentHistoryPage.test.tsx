@@ -24,7 +24,7 @@ const { state, actions, workspace, ui } = vi.hoisted(() => ({
   },
   workspace: { activeRootId: '/repo', roots: [{ id: '/repo', name: 'Example project', lifetime: Symbol('/repo') }] },
   ui: {
-    historyOpen: true, historySearchFocus: 0, closeHistory: vi.fn(), toast: vi.fn(),
+    historyOpen: true, historyTasks: false, historyEpoch: 0, historySearchFocus: 0, closeHistory: vi.fn(), toast: vi.fn(),
     confirm: vi.fn(), askText: vi.fn(), focusHistorySearch: vi.fn(),
   },
 }))
@@ -102,6 +102,8 @@ beforeEach(() => {
   workspace.roots = [{ id: '/repo', name: 'Example project', lifetime: Symbol('/repo') }]
   workspace.activeRootId = '/repo'
   ui.historyOpen = true
+  ui.historyTasks = false
+  ui.historyEpoch = 0
   ui.historySearchFocus = 0
   ui.confirm.mockResolvedValue(false)
   ui.askText.mockResolvedValue(null)
@@ -565,6 +567,40 @@ it('closes the drawer from its close button and Escape, and restores the opener 
   opener.remove()
 })
 
+it('opens all project tasks from an existing drawer and jumps to the review source', () => {
+  const view = render(<AgentHistoryPage />)
+  ui.historyTasks = true
+  ui.historyEpoch++
+  state.historyByRoot['/repo'] = history({ filter: { task: 'all' }, chats: [{
+    ...summary(), task: { stage: 'review', files: 1, totalFiles: 3, durationMs: 62000, messageId: 'source' },
+  }] })
+  view.rerender(<AgentHistoryPage />)
+  expect(actions.loadHistory).toHaveBeenLastCalledWith('/repo', { query: '', filter: { task: 'all' } })
+  expect(screen.getByText('1m 02s')).toBeTruthy()
+  expect(screen.getByText('agent.tasks.files 3')).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: 'agent.history.open Saved conversation' }))
+  expect(actions.resumeChat).toHaveBeenCalledWith('saved', '/repo', 'source')
+})
+
+it('batches rapid review changes behind a read-only review reply into one filtered reload', async () => {
+  ui.historyTasks = true
+  const saved = (paths: string[]) => ({ id: 'saved', root: '/repo', status: 'idle', messages: [
+    { id: 'source', role: 'assistant', changes: { files: [{ path: 'a' }, { path: 'b' }], reviewedPaths: paths } },
+    { id: 'request', role: 'user', command: 'review' },
+    { id: 'answer', role: 'assistant', readOnly: true, completion: 'completed' },
+  ] })
+  state.chats.saved = saved([])
+  const view = render(<AgentHistoryPage />)
+  actions.loadHistory.mockClear()
+  for (const paths of [['a'], ['a', 'b']]) {
+    state.chats.saved = saved(paths)
+    view.rerender(<AgentHistoryPage />)
+  }
+  expect(actions.loadHistory).not.toHaveBeenCalled()
+  await act(async () => { await vi.advanceTimersByTimeAsync(250) })
+  expect(actions.loadHistory).toHaveBeenCalledExactlyOnceWith('/repo', { query: '', filter: { task: 'all' } })
+})
+
 it('combines a task filter with debounced message search and opens the matching message', async () => {
   const view = render(<AgentHistoryPage />)
   fireEvent.click(screen.getByRole('button', { name: 'agent.tasks.filter' }))
@@ -577,7 +613,7 @@ it('combines a task filter with debounced message search and opens the matching 
   const filter = { body: true, task: 'review' } as const
   expect(actions.loadHistory).toHaveBeenLastCalledWith('/repo', { query: 'keyword', filter })
   state.historyByRoot['/repo'] = history({ filter, query: 'keyword', chats: [{
-    ...summary(), hit: { messageId: 'older', excerpt: 'found keyword here' }, task: { stage: 'review', files: 2 },
+    ...summary(), hit: { messageId: 'older', excerpt: 'found keyword here' }, task: { stage: 'review', files: 2, messageId: 'review-source' },
   }] })
   view.rerender(<AgentHistoryPage />)
   expect(screen.getByText('found keyword here')).toBeTruthy()

@@ -6,6 +6,8 @@ scope:
   - src/store/agent.test.ts
   - src/lib/agentBridge.ts
   - src/lib/agentTurnChanges*.ts
+  - src/lib/agentTasks*.ts
+  - src/components/AgentTaskCenter*.tsx
   - src/lib/agentEvents*.ts
   - src/lib/agentUsage*.ts
   - src/lib/agentCompact*.ts
@@ -43,6 +45,8 @@ scope:
   - src-tauri/src/agent/transport.rs
 keywords:
   - agent
+  - tasks
+  - 任务中心
   - provider
   - turn
   - stream
@@ -73,6 +77,11 @@ transcripts and UI. Input: [agent-composer.md](./agent-composer.md); history: [a
   provider. Failed controls stay at the queue head and later prompts wait behind them.
   Queued and active turns may carry bounded local display metadata for the macOS menu bar; aggregation and retention belong to
   [menu-bar.md](./menu-bar.md), never to a provider adapter or transcript.
+- `agentTasks` derives open tasks from matching window tabs without transcript reads. Reuse unchanged rows during
+  streaming. Only the open task dialog ticks elapsed time. Current-run approvals, unanswered questions and plans
+  outrank results. Never treat older pages as the latest result. Task links reuse `resumeChat`.
+- Alert only on live background transitions to waiting, failure or completion, including review. Skip foreground
+  chats, replay, cancellation and review edits. Settings own the opt-out. The macOS menu remains independent.
 - Permission modes are `read-only`, `workspace-write` and `full-access`. Explicit changes update defaults; restore,
   hydration and fallback never overwrite them. Follow-ups use read-only; runs lock model, effort and permissions.
   Allow cards validate window/run/request ownership, persist before replying and grant one turn.

@@ -32,6 +32,7 @@ const { requestRepoReconcile } = vi.hoisted(() => ({ requestRepoReconcile: vi.fn
 vi.mock('../lib/repoReconcile', () => ({ requestRepoReconcile }))
 import { findPendingPlanAction, findPendingQuestion, reclaimAgentMemory, useAgent, type AgentChat,
   type AgentHistory, type AgentHistorySection } from './agent'
+import { openTask } from '../lib/agentTasks'
 import { projectChoice, saveProjectChoice } from '../lib/agentProjectDefaults'
 import { agentBridge } from '../lib/agentBridge'
 import { en } from '../i18n/messages/en'
@@ -2064,6 +2065,66 @@ describe('persistent modes, local commands and usage', () => {
     additions: 2, deletions: 2, truncated: false,
   })
 
+  it('persists manual review independently of undo, without reordering history or launching a turn', async () => {
+    const id = 'chat-test'
+    const source = { ...chat().messages[0], changes: turn() }
+    useAgent.setState({ chats: { [id]: { ...chat(), messages: [source] } } })
+    const { setFileReviewed, markTurnChangesReverted } = useAgent.getState()
+    const current = () => useAgent.getState().chats[id].messages[0].changes!
+    setFileReviewed(id, 'a1', 'unknown', true)
+    setFileReviewed(id, 'old', 'a.ts', true)
+    expect(current()).toBe(source.changes)
+    setFileReviewed(id, 'a1', 'a.ts', true)
+    setFileReviewed(id, 'a1', 'a.ts', true)
+    expect(current().reviewedPaths).toEqual(['a.ts'])
+    expect(current().revertedPaths).toBeUndefined()
+    expect(useAgent.getState().chats[id].updatedAt).toBe(1)
+    await vi.advanceTimersByTimeAsync(1000)
+    expect(api.agentChatApply).toHaveBeenCalledWith(id, expect.objectContaining({
+      upserts: [expect.objectContaining({ changes: expect.objectContaining({ reviewedPaths: ['a.ts'] }) })],
+    }))
+    expect(api.agentSend).not.toHaveBeenCalled()
+    expect(api.agentChatList).not.toHaveBeenCalled()
+    setFileReviewed(id, 'a1', 'a.ts', false)
+    expect(current().reviewedPaths).toEqual([])
+    setFileReviewed(id, 'a1', 'a.ts', true)
+    markTurnChangesReverted(id, 'a1', ['a.ts'])
+    setFileReviewed(id, 'a1', 'a.ts', true)
+    expect(current().reviewedPaths).toEqual([])
+    expect(current().revertedPaths).toEqual(['a.ts'])
+  })
+
+  it('refuses review edits during a run, on older pages or after a new ordinary turn', () => {
+    const source = { ...chat().messages[0], changes: turn() }
+    const state = { ...chat(), messages: [source] }
+    const mark = () => useAgent.getState().setFileReviewed(state.id, source.id, 'a.ts', true)
+    useAgent.setState({ chats: { [state.id]: { ...state, status: 'running' } } })
+    mark()
+    expect(useAgent.getState().chats[state.id].messages[0]).toBe(source)
+    useAgent.setState({ chats: { [state.id]: state }, pages: { [state.id]: { ...page(), hasLater: true } } })
+    mark()
+    expect(useAgent.getState().chats[state.id].messages[0]).toBe(source)
+    useAgent.setState({ pages: {}, chats: { [state.id]: { ...state, messages: [source, { ...source, id: 'next' }] } } })
+    mark()
+    expect(useAgent.getState().chats[state.id].messages[0]).toBe(source)
+  })
+
+  it('keeps manual review on its original reply across read-only reviews and local notices', () => {
+    const initial: AgentChat = { ...chat(), messages: [
+      { ...chat().messages[0], changes: { ...turn(), revertedPaths: ['a.ts'] } },
+      { id: 'u', role: 'user', command: 'review', at: 2 },
+      { id: 'r', role: 'assistant', readOnly: true, completion: 'completed', durationMs: 800, at: 3 },
+      { id: 'n', role: 'assistant', at: 4, items: [{ id: 'i', type: 'notice', text: 'CLI' }] },
+    ] }
+    const read = () => openTask(useAgent.getState().chats[initial.id], undefined, undefined, 0)
+    useAgent.setState({ chats: { [initial.id]: initial } })
+    expect(read()).toMatchObject({ stage: 'review', files: 2, remaining: 1, messageId: 'a1', durationMs: 800 })
+    useAgent.getState().setFileReviewed(initial.id, 'a1', 'b.ts', true)
+    expect(read()).toMatchObject({ stage: 'completed', remaining: 0 })
+    initial.messages[0].changes = { ...turn(), reviewedPaths: ['a.ts', 'b.ts'], truncated: true }
+    expect(openTask(initial, undefined, undefined, 0)?.stage).toBe('review')
+  })
+
   it('keeps the original card actionable across read-only reviews and only reviews remaining changes', async () => {
     const changes = turn()
     useAgent.setState({ chats: { 'chat-test': { ...chat(), messages: [{ ...chat().messages[0], changes }] } } })
@@ -2095,12 +2156,40 @@ describe('persistent modes, local commands and usage', () => {
     expect(await useAgent.getState().reviewTurnChanges('chat-test', 'a1')).toBe(false)
   })
 
-  it('restores both trees and only known undone paths when reopening a conversation', async () => {
-    const changes = { ...turn(), revertedPaths: ['a.ts', 'unknown', 'a.ts'] }
+  it('shows a run interrupted by restart as stopped without reactivating stale permissions', async () => {
+    const data = page()
+    data.header.status = 'running'
+    data.messages[0].items = [{ type: 'permission', id: 'old', runId: 'gone', permissionState: 'pending', text: '' }]
+    vi.mocked(api.agentChatOpen).mockResolvedValueOnce(data)
+    useAgent.setState({ chats: {} })
+    await useAgent.getState().loadChat('chat-test', '/tmp/project')
+    const restored = useAgent.getState().chats['chat-test']
+    expect(restored.messages[0].items?.[0].permissionState).toBe('expired')
+    expect(openTask(restored, data, undefined, 0)?.stage).toBe('stopped')
+  })
+
+  it('waits for an in-flight review save when its tab closes before a filtered history read', async () => {
+    let finish!: (result: ReturnType<typeof page>) => void
+    vi.mocked(api.agentChatApply).mockImplementationOnce(() => new Promise(resolve => { finish = resolve }))
+    useAgent.setState({ chats: { 'chat-test': { ...chat(), messages: [{ ...chat().messages[0], changes: turn() }] } } })
+    useAgent.getState().setFileReviewed('chat-test', 'a1', 'a.ts', true)
+    await vi.advanceTimersByTimeAsync(1000)
+    useAgent.getState().forgetChat('chat-test')
+    const reading = useAgent.getState().loadHistory('/tmp/project', { filter: { task: 'review' } })
+    await vi.advanceTimersByTimeAsync(0)
+    expect(api.agentChatList).not.toHaveBeenCalled()
+    expect(api.agentChatApply).toHaveBeenCalledOnce()
+    finish(page())
+    await reading
+    expect(api.agentChatList).toHaveBeenCalledOnce()
+  })
+
+  it('restores both trees and only known reviewed and undone paths when reopening a conversation', async () => {
+    const changes = { ...turn(), revertedPaths: ['a.ts', 'unknown', 'a.ts'], reviewedPaths: ['a.ts', 'b.ts', 'unknown', 'b.ts'] }
     vi.mocked(api.agentChatOpen).mockResolvedValueOnce({ ...page(), messages: [{ ...chat().messages[0], changes }] })
     useAgent.setState({ chats: {} })
     await useAgent.getState().loadChat('chat-test', '/tmp/project')
-    expect(useAgent.getState().chats['chat-test'].messages[0].changes).toEqual({ ...changes, revertedPaths: ['a.ts'] })
+    expect(useAgent.getState().chats['chat-test'].messages[0].changes).toEqual({ ...changes, revertedPaths: ['a.ts'], reviewedPaths: ['b.ts'] })
   })
 
   it('abandons a pending snapshot review if a newer ordinary reply takes its place', async () => {

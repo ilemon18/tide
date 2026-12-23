@@ -2,6 +2,14 @@ import type { Messages } from '../types'
 
 /** 日本語。キーは `en.ts` と完全に一致している必要があります（型で強制）。 */
 export const ja: Messages = {
+  "agent.tasks.center": "エージェントのタスク",
+  "agent.tasks.empty": "このウィンドウに開いているタスクはありません",
+  "agent.tasks.project": "現在のプロジェクトの全タスクを表示",
+  "agent.tasks.open": "チャットを開く",
+  "agent.tasks.remaining": "未確認 {count} 件",
+  "agent.tasks.mark": "確認済みにする",
+  "agent.tasks.unmark": "未確認に戻す",
+  "agent.tasks.markFile": "{path} を確認済みにする",
   "agent.tasks.filter": "タスクの状態で絞り込む",
   "agent.tasks.history": "チャット一覧",
   "agent.tasks.all": "すべてのタスク",
@@ -500,6 +508,8 @@ export const ja: Messages = {
 
 
   'settings.about.version': 'バージョン',
+  "settings.agent.taskAlerts": "バックグラウンドタスクの通知",
+  "settings.agent.taskAlertsHint": "入力が必要なときや、タスクが失敗または完了したときに通知します。",
   'settings.agent.history': 'プロジェクトのチャット履歴',
   'settings.agent.menuBar': 'メニューバーにエージェントの進行状況を表示',
   'settings.agent.menuBarHint': 'メニューバーの Tide アイコンをクリックするとタスクを確認できます。',

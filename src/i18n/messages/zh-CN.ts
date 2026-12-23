@@ -2,6 +2,14 @@ import type { Messages } from '../types'
 
 /** 简体中文。键必须和 `en.ts` 完全一致（类型会强制检查）。 */
 export const zhCN: Messages = {
+  "agent.tasks.center": "Agent 任务中心",
+  "agent.tasks.empty": "当前窗口没有打开的任务",
+  "agent.tasks.project": "查看当前项目的全部任务",
+  "agent.tasks.open": "打开会话",
+  "agent.tasks.remaining": "未审查 {count} 个",
+  "agent.tasks.mark": "标记为已审查",
+  "agent.tasks.unmark": "取消已审查标记",
+  "agent.tasks.markFile": "将 {path} 标记为已审查",
   "agent.tasks.filter": "筛选任务状态",
   "agent.tasks.history": "会话列表",
   "agent.tasks.all": "全部任务",
@@ -500,6 +508,8 @@ export const zhCN: Messages = {
 
 
   'settings.about.version': '版本',
+  "settings.agent.taskAlerts": "后台任务提醒",
+  "settings.agent.taskAlertsHint": "任务需要确认、失败或完成时提醒我。",
   'settings.agent.history': '项目历史对话',
   'settings.agent.menuBar': '在菜单栏中显示智能体进度',
   'settings.agent.menuBarHint': '点按菜单栏中的 Tide 图标查看任务。',

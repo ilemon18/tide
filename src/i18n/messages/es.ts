@@ -2,6 +2,14 @@ import type { Messages } from '../types'
 
 /** Español. Las claves deben coincidir exactamente con `en.ts` (lo exige el tipo). */
 export const es: Messages = {
+  "agent.tasks.center": "Tareas del agente",
+  "agent.tasks.empty": "No hay tareas abiertas en esta ventana",
+  "agent.tasks.project": "Ver todas las tareas de este proyecto",
+  "agent.tasks.open": "Abrir chat",
+  "agent.tasks.remaining": "Sin revisar · {count}",
+  "agent.tasks.mark": "Marcar como revisado",
+  "agent.tasks.unmark": "Marcar como pendiente de revisión",
+  "agent.tasks.markFile": "Marcar {path} como revisado",
   "agent.tasks.filter": "Filtrar tareas por estado",
   "agent.tasks.history": "Conversaciones",
   "agent.tasks.all": "Todas las tareas",
@@ -501,6 +509,8 @@ export const es: Messages = {
 
 
   'settings.about.version': 'Versión',
+  "settings.agent.taskAlerts": "Avisos de tareas en segundo plano",
+  "settings.agent.taskAlertsHint": "Avisarme cuando una tarea requiera mi intervención, falle o termine.",
   'settings.agent.history': 'Historial de chats del proyecto',
   'settings.agent.menuBar': 'Mostrar progreso del agente en la barra de menús',
   'settings.agent.menuBarHint': 'Haz clic en el icono de Tide de la barra de menús para ver las tareas.',

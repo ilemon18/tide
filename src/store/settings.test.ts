@@ -859,3 +859,12 @@ it('commits the memory profile before notifying settings subscribers', () => {
   stopProfile()
   expect(order.slice(0, 2)).toEqual(['profile:light', 'setting:true'])
 })
+
+it('migrates task alerts independently of history and preserves a shared opt-out', () => {
+  expect(migrateSettings({ schemaVersion: 35, agentHistoryEnabled: false } as Settings)).toMatchObject({
+    agentTaskAlerts: true, agentHistoryEnabled: false, schemaVersion: SETTINGS_SCHEMA_VERSION,
+  })
+  expect(migrateSettings({ ...DEFAULT_SETTINGS, agentTaskAlerts: false }).agentTaskAlerts).toBe(false)
+  useSettings.getState().applyExternal({ ...DEFAULT_SETTINGS, agentTaskAlerts: false })
+  expect(useSettings.getState().agentTaskAlerts).toBe(false)
+})

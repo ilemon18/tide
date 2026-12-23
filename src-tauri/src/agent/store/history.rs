@@ -28,47 +28,97 @@ pub struct HistoryHit {
 }
 
 #[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct TaskInfo {
     pub stage: &'static str,
     pub files: usize,
+    pub total_files: usize,
+    pub truncated: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub duration_ms: Option<u64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub message_id: Option<String>,
+}
+
+// Local notices do not start a new turn. Keep this in sync with agentTurnChanges.ts.
+fn last_turn(messages: &[Value]) -> Option<usize> {
+    messages.iter().rposition(|message| {
+        message["role"] != "assistant"
+            || !message["completion"].is_null()
+            || !message["changes"].is_null()
+            || !message["text"].is_null()
+            || message["items"].as_array().is_none_or(|items| {
+                items.is_empty() || items.iter().any(|item| item["type"] != "notice")
+            })
+    })
 }
 
 pub(super) fn task_info(doc: &ChatDocument, live: Option<bool>) -> TaskInfo {
-    let last = doc.messages.iter().rev().find(|message| {
-        message["role"] == "assistant" && (message.get("completion").is_some()
-            || message.get("changes").is_some() || message.get("text").is_some()
-            || message["items"].as_array().is_some_and(|items| {
-                items.iter().any(|item| item["type"] != "notice")
-            }))
-    });
-    let mut files = 0;
-    if let Some(changes) = last.and_then(|message| message.get("changes")) {
-        let reverted: HashSet<_> = changes["revertedPaths"].as_array().into_iter().flatten()
-            .filter_map(Value::as_str).collect();
-        if changes["revertedAt"].as_u64().is_none() {
-            files = changes["files"].as_array().into_iter().flatten()
-                .filter_map(|file| file["path"].as_str()).filter(|path| !reverted.contains(*path)).count();
-        }
+    // The saved transcript can still show the previous reply during a live run.
+    if let Some(approval) = live {
+        return TaskInfo {
+            stage: if approval { "waiting" } else { "running" },
+            files: 0,
+            total_files: 0,
+            truncated: false,
+            duration_ms: None,
+            message_id: None,
+        };
     }
+    let last_index = last_turn(&doc.messages);
+    let last = last_index.map(|i| &doc.messages[i]).filter(|reply| reply["role"] == "assistant");
+    // Read-only /review replies do not acknowledge their source files.
+    let mut owner = last_index;
+    while let Some(index) = owner {
+        let reply = &doc.messages[index];
+        if index < 2 || reply["role"] != "assistant" || reply["readOnly"] != true
+            || reply["changes"]["files"].as_array().is_some_and(|files| !files.is_empty())
+            || doc.messages[index - 1]["role"] != "user" || doc.messages[index - 1]["command"] != "review"
+        {
+            break;
+        }
+        owner = last_turn(&doc.messages[..index - 1]);
+    }
+    let source = owner.map(|i| &doc.messages[i]).filter(|reply| reply["role"] == "assistant");
+    let changes = source.and_then(|message| message.get("changes"));
+    let total_files = changes.and_then(|value| value["files"].as_array()).map_or(0, Vec::len);
+    let outstanding = changes.filter(|value| value["revertedAt"].is_null());
+    let truncated = outstanding.is_some_and(|value| value["truncated"] == true);
+    let files = outstanding.map_or(0, |changes| {
+        let handled: HashSet<_> = ["revertedPaths", "reviewedPaths"].into_iter()
+            .flat_map(|key| changes[key].as_array().into_iter().flatten())
+            .filter_map(Value::as_str).collect();
+        changes["files"].as_array().into_iter().flatten()
+            .filter_map(|file| file["path"].as_str()).filter(|path| !handled.contains(*path)).count()
+    });
+    let pending = doc.messages.iter().rev()
+        .find(|message| find_pending_question(std::slice::from_ref(*message)))
+        .or_else(|| doc.messages.iter().rev()
+            .find(|message| find_unhandled_plan_action(std::slice::from_ref(*message))));
     let status = doc.header.get("status").and_then(Value::as_str);
     let completion = last.and_then(|message| message["completion"].as_str());
-    let stage = if let Some(approval) = live {
-        if approval { "waiting" } else { "running" }
-    } else if find_pending_question(&doc.messages) || find_unhandled_plan_action(&doc.messages) {
+    let stage = if pending.is_some() {
         "waiting"
     } else if status == Some("error") || completion == Some("failed") {
         "failed"
     } else if matches!(status, Some("running" | "cancelled")) || completion == Some("stopped") {
         "stopped"
-    } else if files > 0 || last.is_some_and(|message| message["changes"]["truncated"] == true
-        && message["changes"]["revertedAt"].is_null()) {
+    } else if files > 0 || truncated {
         "review"
     } else if last.is_some() {
         "completed"
     } else {
         "idle"
     };
-    TaskInfo { stage, files }
+    let target = if stage == "review" { source } else { pending };
+    TaskInfo {
+        stage,
+        files,
+        total_files,
+        truncated,
+        duration_ms: pending.or(last).and_then(|message| message["durationMs"].as_u64()),
+        message_id: target.and_then(message_id).map(str::to_owned),
+    }
 }
 
 fn body_hit(doc: &ChatDocument, pattern: &Regex) -> Option<HistoryHit> {
@@ -180,8 +230,10 @@ mod tests {
         assert_eq!(task_info(&doc, None).stage, "stopped");
         assert_eq!(task_info(&doc, Some(false)).stage, "running");
         assert_eq!(task_info(&doc, Some(true)).stage, "waiting");
-        doc.messages.push(json!({"role":"assistant","items":[{"type":"question","complete":true}]}));
-        assert_eq!(task_info(&doc, None).stage, "waiting");
+        doc.messages.push(json!({"id":"q","role":"assistant","items":[{"type":"question","complete":true}]}));
+        let task = task_info(&doc, None);
+        assert_eq!(task.stage, "waiting");
+        assert_eq!(task.message_id.as_deref(), Some("q"));
         doc.messages[0]["items"][0]["answer"] = json!("ok");
         doc.messages.push(json!({"role":"assistant","items":[{"type":"plan","resolved":false}]}));
         assert_eq!(task_info(&doc, None).stage, "waiting");
@@ -206,5 +258,35 @@ mod tests {
         doc.messages.push(json!({"role":"assistant","completion":"completed"}));
         let task = task_info(&doc, None);
         assert_eq!((task.stage, task.files), ("completed", 0));
+    }
+
+    #[test]
+    fn review_is_per_reply_and_independent_of_undo_and_automated_review() {
+        let mut doc = ChatDocument::default();
+        doc.messages = vec![
+            json!({"id":"source","role":"assistant","changes":{
+                "files":[{"path":"a"},{"path":"b"},{"path":"c"}],
+                "revertedPaths":["a"], "reviewedPaths":["b","b",false]
+            }}),
+            json!({"id":"ask","role":"user","command":"review"}),
+            json!({"id":"review","role":"assistant","readOnly":true,"completion":"completed","durationMs":4000}),
+        ];
+        let task = task_info(&doc, None);
+        assert_eq!((task.stage, task.files), ("review", 1));
+        assert_eq!(task.message_id.as_deref(), Some("source"));
+        assert_eq!(task.duration_ms, Some(4000));
+        assert_eq!(task.total_files, 3);
+        let serialized = serde_json::to_value(task).unwrap();
+        assert_eq!(serialized["messageId"], "source");
+        assert_eq!(serialized["durationMs"], 4000);
+        assert_eq!(serialized["totalFiles"], 3);
+        let live = task_info(&doc, Some(false));
+        assert_eq!((live.total_files, live.duration_ms, live.message_id), (0, None, None));
+        doc.messages[0]["changes"]["reviewedPaths"] = json!(["b","c"]);
+        assert_eq!(task_info(&doc, None).stage, "completed");
+        doc.messages[0]["changes"]["truncated"] = json!(true);
+        assert_eq!(task_info(&doc, None).stage, "review");
+        doc.messages.push(json!({"id":"next","role":"assistant","changes":{"files":[{"path":"c"}]}}));
+        assert_eq!(task_info(&doc, None).files, 1);
     }
 }

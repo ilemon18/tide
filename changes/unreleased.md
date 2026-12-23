@@ -12,3 +12,13 @@
 - 终端输出仅发送到所属窗口。Windows 下，终端会根据处理耗时调整每批日志量，滚动 Git 提交图时会复用已渲染的行。
 - Tide reuses the code outline when you move the caret and groups directory refreshes when many files change together.
 - 移动光标时复用代码大纲，大量文件同时发生变化时合并刷新相关目录。
+- Open Agent tasks from the status bar to see which chats need input, failed or have changes to review. Jump to the relevant reply and check elapsed time and file counts.
+- 从状态栏打开 Agent 任务中心，查看等待确认、失败和待审查的会话，直接跳到对应回复，并查看耗时和改动文件数。
+- Mark individual files as reviewed without changing undo selection. Turn background task alerts on or off in Agent settings.
+- 逐个标记已审查的文件，不影响撤销选择。可在 Agent 设置中开关后台任务提醒。
+- Archive Agent conversations and restore them from the archive. Clearing unarchived history keeps archived, open and running chats.
+- Agent 会话支持归档和取消归档。清理未归档历史时会保留已归档、当前打开和正在运行的会话。
+- Fork a chat from your own message and choose a target for `/review`, `/test` or `/explain` before sending.
+- 可以从自己发送的消息分叉会话，也可以在发送 `/review`、`/test` 或 `/explain` 前选择操作范围。
+- Switch project windows and open frequently used files from the compact macOS menu bar. Both sections can be hidden in Agent settings.
+- macOS 菜单栏支持切换项目窗口、打开常用文件，可在 Agent 设置中分别隐藏这两项。

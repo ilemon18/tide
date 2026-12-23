@@ -1,7 +1,10 @@
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react'
 import { useT } from '../i18n'
 import { compactAge } from '../lib/format'
-import type { AgentChatSummary, AgentHistoryFilter, AgentHistoryGroup, AgentTaskStage } from '../lib/ipc'
+import { hasPendingApproval, taskStages as stages } from '../lib/agentTasks'
+import { latestChangeMessage } from '../lib/agentTurnChanges'
+import { formatAgentDuration } from '../lib/agentDuration'
+import type { AgentChatSummary, AgentHistoryFilter, AgentHistoryGroup } from '../lib/ipc'
 import { useAgent } from '../store/agent'
 import { useUi } from '../store/ui'
 import { useWorkspace } from '../store/workspace'
@@ -24,15 +27,6 @@ const DETAIL_HEIGHT = 50
 const SECTION_HEIGHT = 30
 const STATUS_HEIGHT = 48
 const MORE_HEIGHT = 36
-const stages = {
-  running: { label: 'agent.tasks.running', color: 'text-accent' },
-  waiting: { label: 'agent.tasks.waiting', color: 'text-warning' },
-  review: { label: 'agent.tasks.review', color: 'text-warning' },
-  completed: { label: 'agent.tasks.completed', color: 'text-success' },
-  failed: { label: 'agent.tasks.failed', color: 'text-danger' },
-  stopped: { label: 'agent.tasks.stopped', color: 'text-muted' },
-  idle: { label: 'agent.tasks.idle', color: 'text-muted' },
-} as const satisfies Record<AgentTaskStage, { label: string; color: string }>
 const ROW_GAP = 1
 /** Below this count the full list stays mounted for simple semantics. */
 const HISTORY_WINDOW_MIN = 80
@@ -110,7 +104,12 @@ const HistoryRow = memo(function HistoryRow({
             {item.task && <span className={'shrink-0 font-medium ' + stages[item.task.stage].color}>
               {t(stages[item.task.stage].label)}
             </span>}
-            {!!item.task?.files && <span className="shrink-0">{t('agent.tasks.files', { count: item.task.files })}</span>}
+            {item.task && (item.task.totalFiles ?? item.task.files) > 0 &&
+              <span className="shrink-0">{t(item.task.truncated ? 'agent.changes.truncated' : 'agent.tasks.files',
+                { count: item.task.totalFiles ?? item.task.files })}</span>}
+            {item.task?.durationMs != null && <span className="shrink-0 tabular-nums">
+              {formatAgentDuration(item.task.durationMs / 1000)}
+            </span>}
             <span className="truncate">{item.hit?.excerpt || item.model || item.provider}</span>
           </span>}
         </span>
@@ -190,14 +189,16 @@ function HistoryList({ root }: { root: string }) {
   const searchFocus = useUi(state => state.historySearchFocus)
   const [search, setSearch] = useState('')
   const [body, setBody] = useState(false)
-  const [task, setTask] = useState<AgentHistoryFilter['task']>()
+  const showTasks = useUi(state => state.historyTasks)
+  const [task, setTask] = useState<AgentHistoryFilter['task']>(showTasks ? 'all' : undefined)
   // React only to state transitions, not streaming text deltas.
   const taskRevision = useAgent(state => !task ? '' : Object.values(state.chats).flatMap(chat => {
     if (chat.root !== root) return []
     const last = chat.messages.at(-1)
-    const pending = chat.status === 'running' && last?.items?.some(item =>
-      item.type === 'permission' && item.permissionState === 'pending' && item.runId === chat.activeRunId)
-    return [`${chat.id}/${chat.status}/${pending}/${last?.id}/${last?.completion}/${last?.changes?.revertedPaths?.length}/${last?.changes?.revertedAt}`]
+    const pending = hasPendingApproval(chat)
+    const changes = chat.status === 'running' ? undefined : latestChangeMessage(chat.messages)?.changes
+    return [[chat.id, chat.status, pending, last?.id, last?.completion, changes?.revertedPaths?.length,
+      changes?.revertedAt, changes?.reviewedPaths?.length].join('/')]
   }).join('\n'))
   const [composing, setComposing] = useState(false)
   const [now, setNow] = useState(() => Date.now())
@@ -211,6 +212,7 @@ function HistoryList({ root }: { root: string }) {
   const options = useMemo(() => body || task
     ? { query, filter: { ...(body ? { body } : {}), ...(task ? { task } : {}) } }
     : { query }, [body, query, task])
+  const lastRequest = useRef<typeof options | null>(null)
   const detailed = !!task || (body && !!query)
   const busyChatId = resuming ?? forking
   const runningSet = useMemo(() => new Set(runningIds ? runningIds.split('\n') : []), [runningIds])
@@ -261,14 +263,16 @@ function HistoryList({ root }: { root: string }) {
 
   useEffect(() => {
     if (composing) return
+    // loadHistory flushes dirty transcripts before scanning. Batch rapid review toggles into one read.
+    const defer = !!query || (!!task && lastRequest.current === options)
+    lastRequest.current = options
     const load = () => { void useAgent.getState().loadHistory(root, options) }
-    // The first window and clearing search are immediate. Typing a keyword is debounced.
-    const timer = query ? setTimeout(load, SEARCH_DELAY_MS) : null
-    if (!query) load()
+    const timer = defer ? setTimeout(load, SEARCH_DELAY_MS) : null
+    if (!defer) load()
     return () => {
       if (timer !== null) clearTimeout(timer)
     }
-  }, [root, query, composing, options, taskRevision])
+  }, [root, query, composing, options, task, taskRevision])
 
   useEffect(() => () => {
     if (prefetchTimer.current !== null) clearTimeout(prefetchTimer.current)
@@ -294,7 +298,10 @@ function HistoryList({ root }: { root: string }) {
   }, [root])
 
   const openChat = useCallback(async (item: AgentChatSummary) => {
-    const restored = item.hit ? await useAgent.getState().resumeChat(item.id, root, item.hit.messageId)
+    const chat = useAgent.getState().chats[item.id]
+    const approval = item.task?.stage === 'waiting' && chat && hasPendingApproval(chat)
+    const target = item.hit?.messageId ?? (approval ? chat.messages.at(-1)?.id : item.task?.messageId)
+    const restored = target ? await useAgent.getState().resumeChat(item.id, root, target)
       : await useAgent.getState().resumeChat(item.id, root)
     if (!restored && searchRef.current?.isConnected && useUi.getState().historyOpen) {
       useUi.getState().toast(t('agent.missingChat'), 'error')
@@ -537,6 +544,7 @@ export function AgentHistoryPage() {
       if (target?.isConnected) target.focus()
     }
   }, [])
+  const historyEpoch = useUi(state => state.historyEpoch)
   const historyKey = useRef({ id: root?.id, lifetime: root?.lifetime, revision: 0 })
   if (historyKey.current.id !== root?.id || historyKey.current.lifetime !== root?.lifetime) {
     // Symbols with the same description still represent distinct workspace lifetimes.
@@ -613,7 +621,7 @@ export function AgentHistoryPage() {
         </div>
       </WindowCaptionRow>
       <div className="flex min-h-0 flex-1 flex-col px-3 pt-2">
-        {root ? <HistoryList key={historyKey.current.revision} root={root.id} /> : (
+        {root ? <HistoryList key={historyEpoch + '-' + historyKey.current.revision} root={root.id} /> : (
           <p role="status" className="py-16 text-center text-sm text-muted">{t('agent.history.noProject')}</p>
         )}
       </div>

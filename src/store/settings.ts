@@ -37,7 +37,7 @@ import previewLimits from '../lib/gitPreviewLimits.json'
 import { normalizeGitPreview } from '../lib/gitPreview'
 import { applyMemoryProfileChange, setMemoryProfile, setGitPreviewLimits } from '../lib/memoryBudget'
 
-export const SETTINGS_SCHEMA_VERSION = 35
+export const SETTINGS_SCHEMA_VERSION = 36
 export const AGENT_COMPOSER_MIN_HEIGHT = 90
 export const AGENT_COMPOSER_MAX_HEIGHT = 480
 export const AGENT_CUSTOM_PROMPT_MAX_CHARS = 8000
@@ -98,6 +98,7 @@ export const DEFAULT_SETTINGS: Settings = {
   agentEnabled: true,
   goLiveEnabled: true,
   agentHistoryEnabled: true,
+  agentTaskAlerts: true,
   agentMenuBarProgress: true,
   agentMenuBarWindows: true,
   agentMenuBarRecentFiles: true,
@@ -242,6 +243,7 @@ const SHARED_KEYS = [
   'agentEnabled',
   'goLiveEnabled',
   'agentHistoryEnabled',
+  'agentTaskAlerts',
   'agentMenuBarProgress',
   'agentMenuBarWindows',
   'agentMenuBarRecentFiles',
@@ -468,6 +470,8 @@ if (next.gitGraphScope !== 'all' && next.gitGraphScope !== 'current') next.gitGr
   if (typeof next.agentEnabled !== 'boolean') next.agentEnabled = true
   if (typeof next.goLiveEnabled !== 'boolean') next.goLiveEnabled = true
   if (typeof next.agentHistoryEnabled !== 'boolean') next.agentHistoryEnabled = true
+  // v35 -> v36 adds background task alerts, preserving an explicit opt-out.
+  if (typeof next.agentTaskAlerts !== 'boolean') next.agentTaskAlerts = true
   if (typeof next.agentMenuBarProgress !== 'boolean') next.agentMenuBarProgress = true
   if (typeof next.agentMenuBarWindows !== 'boolean') next.agentMenuBarWindows = true
   if (typeof next.agentMenuBarRecentFiles !== 'boolean') next.agentMenuBarRecentFiles = true
@@ -625,6 +629,7 @@ export const useSettings = create<SettingsStore>((set, get) => ({
       patch.configBackupLastAt !== undefined ||
       patch.goLiveEnabled !== undefined ||
       patch.agentHistoryEnabled !== undefined ||
+      patch.agentTaskAlerts !== undefined ||
       patch.agentMenuBarProgress !== undefined ||
       patch.agentMenuBarWindows !== undefined ||
       patch.agentMenuBarRecentFiles !== undefined ||

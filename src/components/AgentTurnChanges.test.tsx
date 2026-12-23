@@ -7,6 +7,7 @@ import type { AgentTurnChanges as TurnChanges } from '../lib/ipc'
 const { agent, git, tabs, ui, gitTurnDiff } = vi.hoisted(() => ({
   gitTurnDiff: vi.fn(),
   agent: {
+    setFileReviewed: vi.fn(),
     markTurnChangesReverted: vi.fn(),
     markTurnChangesStale: vi.fn(),
     reviewTurnChanges: vi.fn(),
@@ -125,6 +126,25 @@ it('puts review to the right of undo on the latest non-reverted reply', async ()
 
   rerender(view(changes({ revertedAt: 5 })))
   expect(screen.queryByRole('button', { name: 'agent.command.review.label' })).toBeNull()
+})
+
+it('tracks review independently of undo selection and hides it on old or reverted files', () => {
+  const { rerender } = render(view())
+  const marks = () => screen.queryAllByRole('button', { name: 'agent.tasks.markFile' })
+  expect(marks()).toHaveLength(2)
+  fireEvent.click(marks()[0])
+  expect(agent.setFileReviewed).toHaveBeenCalledWith('chat', 'm1', 'src/a.ts', true)
+  expect(git.revertTurnChanges).not.toHaveBeenCalled()
+  expect(agent.reviewTurnChanges).not.toHaveBeenCalled()
+  rerender(view(changes({ reviewedPaths: ['src/a.ts'] })))
+  expect(marks()[0].getAttribute('aria-pressed')).toBe('true')
+  expect(screen.getByRole('button', { name: 'agent.changes.revert' })).toBeTruthy()
+  fireEvent.click(marks()[0])
+  expect(agent.setFileReviewed).toHaveBeenLastCalledWith('chat', 'm1', 'src/a.ts', false)
+  rerender(view(changes({ revertedPaths: ['src/b.ts'] })))
+  expect(marks()).toHaveLength(1)
+  rerender(view(changes(), false))
+  expect(marks()).toHaveLength(0)
 })
 
 it('marks the turn undone only after the confirmation dialog accepts', async () => {

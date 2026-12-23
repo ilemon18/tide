@@ -37,6 +37,7 @@ scope:
   - src/components/ActivityBar.test.tsx
   - src/lib/activityBar.ts
   - src/components/StatusBar.tsx
+  - src/components/Toasts.tsx
   - src-tauri/src/commands/runtime.rs
   - src/lib/memory.ts
   - src/components/Welcome*.tsx
@@ -70,4 +71,6 @@ keywords:
 - Complete quit confirms, flushes windows and lets `RunEvent::Exit` reap previews, watchers, Git reads, PTYs, Actions and Agent processes. Unsaved prompts keep Save / Don't Save / Cancel and failed saves never close. macOS hides after flushing settings/session; `app:hidden` releases memory and destruction reaps child work. Browser skips project flush and PTY/grant cleanup ([browser.md](./browser.md)); dialogs share the overlay stack and keep their primary actions visible ([overlays.md](./overlays.md)).
 - `commandRegistry` owns defaults/scopes/tips/reset; `commandRuntime` dispatches before editor/terminal input with one owner per stroke. Recording/reset is atomic, Escape cancels, IME/repeat are ignored, native editing and terminal Ctrl+B stay intact. `shortcutOverrides` defaults `{}`: missing uses defaults, `[]` unbinds and unknown ids stay inert.
 - `memoryBudget.ts` is the live clock; never copy ceilings. Lightweight trims caches/optional analysis; `profile` trims visible rebuildable caches, `idle` releases after blur and `hidden` may release documents/search/index/idle data. Active, dirty, running, queued, drafted and open-tab work stays resident; persist Agent prefixes before eviction. Memory samples only while visible/focused; CSP allows only documented Git avatar hosts.
+- The status bar hosts [Agent tasks](./agent.md). Actionable toasts dismiss on navigation. Only unfocused project
+  windows request informational OS attention through `api.requestTaskAttention`, without transmitting chat content.
 - WelcomeGuide remembers folding and shows live shortcuts. On demand, `welcome_tools` checks known executables without launching them or disclosing paths.

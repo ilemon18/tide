@@ -45,6 +45,17 @@ export function Toasts() {
             <div className="min-w-0 flex-1 whitespace-pre-wrap break-words [overflow-wrap:anywhere]">
               {toast.text}
             </div>
+            {toast.action && (
+              <button type="button" className="shrink-0 rounded-[var(--r-row)] px-1 text-accent hover:bg-hover"
+                onFocus={() => pause(toast.id)} onBlur={() => resume(toast.id)}
+                onClick={event => {
+                  event.stopPropagation()
+                  dismiss(toast.id)
+                  toast.action?.run()
+                }}>
+                {toast.action.label}
+              </button>
+            )}
             <button
               type="button"
               aria-label={t('toast.dismissTip')}

@@ -1,5 +1,5 @@
 import { useShortcutTip } from '../lib/useShortcut'
-import { useEffect, useState } from 'react'
+import { lazy, Suspense, useEffect, useState } from 'react'
 import { memoryMegabytes, watchForegroundMemory } from '../lib/memoryDisplay'
 import { useTabs } from '../store/tabs'
 import { api, type FormatToolStatus } from '../lib/ipc'
@@ -16,6 +16,8 @@ import { UpdateBadge } from './UpdateBadge'
 import { languageLabel } from '../editor/languages'
 import { themeLabel } from '../theme/palettes'
 import { useT } from '../i18n'
+
+const AgentTaskCenter = lazy(() => import('./AgentTaskCenter'))
 
 export function StatusBar() {
   const t = useT()
@@ -37,6 +39,7 @@ export function StatusBar() {
   const formatMode = useSettings((s) => s.formatMode)
   const appearance = useSettings((s) => s.appearance)
   const palette = useSettings((s) => s.palette)
+  const agentEnabled = useSettings(s => s.agentEnabled)
   const favoriteFilesVisible = useSettings((s) => s.favoriteFilesVisible)
   const openThemeMenu = useUi((s) => s.openThemeMenu)
   const toggleAppearance = useSettings((s) => s.toggleAppearance)
@@ -207,6 +210,9 @@ export function StatusBar() {
         </div>
       ) : null}
 
+      {agentEnabled && activeRoot && (
+        <Suspense fallback={null}><AgentTaskCenter /></Suspense>
+      )}
       <div className="flex-1" />
 
       {dirtyCount > 0 ? (

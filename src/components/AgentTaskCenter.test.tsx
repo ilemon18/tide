@@ -1,0 +1,137 @@
+// @vitest-environment jsdom
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { useAgent, type AgentChat } from '../store/agent'
+import { useSettings } from '../store/settings'
+import { useTabs } from '../store/tabs'
+import { useUi } from '../store/ui'
+import { api } from '../lib/ipc'
+import AgentTaskCenter from './AgentTaskCenter'
+import { Toasts } from './Toasts'
+
+vi.mock('../store/agent', async () => {
+  const { create } = await import('zustand')
+  return {
+    useAgent: create(() => ({
+      chats: {}, queues: {}, running: {}, pages: {}, deletingChats: {}, resumeChat: vi.fn().mockResolvedValue(true),
+    })),
+  }
+})
+vi.mock('../store/tabs', async () => {
+  const { create } = await import('zustand')
+  return { useTabs: create(() => ({
+    activeId: null,
+    tabs: [{ id: 'chat:a', root: '/repo', kind: 'chat' }, { id: 'chat:b', root: '/other', kind: 'chat' }],
+  })) }
+})
+vi.mock('../store/settings', async () => {
+  const { create } = await import('zustand')
+  return { useSettings: create(() => ({ agentEnabled: true, agentTaskAlerts: true, agentHistoryEnabled: true })) }
+})
+vi.mock('../store/workspace', async () => {
+  const { create } = await import('zustand')
+  return { useWorkspace: create(() => ({ activeRootId: '/repo',
+    roots: [{ id: '/repo', name: 'Project A' }, { id: '/other', name: 'Project B' }],
+  })) }
+})
+vi.mock('../lib/ipc', () => ({ api: { requestTaskAttention: vi.fn().mockResolvedValue(undefined) } }))
+vi.mock('../i18n', () => {
+  const t = (key: string, params = {}) => [key, ...Object.values(params)].join(' ')
+  return { t, useT: () => t }
+})
+
+const chat = (id = 'a'): AgentChat => ({
+  id, v: 1, root: id === 'a' ? '/repo' : '/other', title: 'Task ' + id,
+  provider: 'codex', model: '', effort: '', sessionId: null, status: 'running', activeRunId: 'run',
+  createdAt: 1000, updatedAt: 1000, error: null,
+  messages: [{ id: 'reply-' + id, at: 1000, role: 'assistant' }],
+})
+let hidden = false
+const open = () => fireEvent.click(screen.getByRole('button', { name: /agent.tasks.center/ }))
+
+beforeEach(() => {
+  vi.useFakeTimers()
+  vi.setSystemTime(5000)
+  vi.clearAllMocks()
+  vi.spyOn(document, 'hasFocus').mockReturnValue(true)
+  hidden = false
+  vi.spyOn(document, 'visibilityState', 'get').mockImplementation(() => hidden ? 'hidden' : 'visible')
+  vi.spyOn(document, 'hidden', 'get').mockImplementation(() => hidden)
+  useSettings.setState({ agentTaskAlerts: true, agentHistoryEnabled: true })
+  useAgent.setState({ chats: { a: chat() }, running: { a: 1000 } })
+  useTabs.setState({ activeId: null })
+})
+
+afterEach(() => {
+  cleanup()
+  const ui = useUi.getState()
+  ui.toasts.forEach(toast => ui.dismissToast(toast.id))
+  ui.closeHistory()
+  vi.restoreAllMocks()
+  vi.useRealTimers()
+})
+
+it('orders approvals first across projects, updates elapsed time only in the dialog and jumps directly', () => {
+  const b = chat('b')
+  b.messages[0].items = [{ type: 'permission', id: 'p', text: '', runId: 'run', permissionState: 'pending' }]
+  useAgent.setState({ chats: { a: chat(), b } })
+  render(<AgentTaskCenter />)
+  expect(screen.getByRole('button', { name: /agent.tasks.waiting 1.*agent.tasks.running 1/ }).textContent).toBe('2')
+  expect(useUi.getState().toasts).toHaveLength(0)
+  const idleTimers = vi.getTimerCount()
+  open()
+  const rows = screen.getAllByRole('button', { name: /Task [ab]/ })
+  expect(rows[0].textContent).toContain('Project B')
+  act(() => { vi.advanceTimersByTime(1000) })
+  expect(rows[0].textContent).toContain('5s')
+  hidden = true
+  fireEvent(document, new Event('visibilitychange'))
+  expect(vi.getTimerCount()).toBe(idleTimers)
+  hidden = false
+  fireEvent(document, new Event('visibilitychange'))
+  fireEvent.click(rows[0])
+  expect(useAgent.getState().resumeChat).toHaveBeenCalledWith('b', '/other', 'reply-b')
+  expect(screen.queryByRole('dialog')).toBeNull()
+  expect(vi.getTimerCount()).toBe(idleTimers)
+})
+
+it('keeps live tasks accessible with history disabled and opens the project filter when enabled', () => {
+  useSettings.setState({ agentHistoryEnabled: false })
+  render(<AgentTaskCenter />)
+  open()
+  expect(screen.getByText('Task a')).toBeTruthy()
+  expect(screen.queryByText('agent.tasks.project')).toBeNull()
+  act(() => useSettings.setState({ agentHistoryEnabled: true }))
+  fireEvent.click(screen.getByText('agent.tasks.project'))
+  expect(useUi.getState()).toMatchObject({ historyOpen: true, historyTasks: true })
+  act(() => useUi.getState().closeHistory())
+  expect(useUi.getState().historyTasks).toBe(false)
+})
+
+it('alerts once for a background failure and opens the right reply from the toast', () => {
+  vi.mocked(document.hasFocus).mockReturnValue(false)
+  render(<><AgentTaskCenter /><Toasts /></>)
+  const failed: AgentChat = { ...chat(), status: 'error' }
+  act(() => useAgent.setState({ chats: { a: failed }, running: {} }))
+  act(() => useAgent.setState({ chats: { a: { ...failed } } }))
+  expect(api.requestTaskAttention).toHaveBeenCalledTimes(1)
+  expect(screen.getByRole('alert').textContent).toContain('Task a · agent.tasks.failed')
+  fireEvent.click(screen.getByText('agent.tasks.open'))
+  expect(useAgent.getState().resumeChat).toHaveBeenCalledWith('a', '/repo', 'reply-a')
+  expect(useUi.getState().toasts).toHaveLength(0)
+})
+
+it('stays silent for a focused chat, muted alerts and replayed history', () => {
+  useTabs.setState({ activeId: 'chat:a' })
+  render(<AgentTaskCenter />)
+  const finish = () => useAgent.setState({ chats: { a: { ...chat(), status: 'idle' } }, running: {} })
+  act(finish)
+  expect(useUi.getState().toasts).toHaveLength(0)
+  act(() => useSettings.setState({ agentTaskAlerts: false }))
+  vi.mocked(document.hasFocus).mockReturnValue(false)
+  act(() => useAgent.setState({ chats: { a: chat() }, running: { a: 1000 } }))
+  act(finish)
+  act(() => useSettings.setState({ agentTaskAlerts: true }))
+  expect(useUi.getState().toasts).toHaveLength(0)
+  expect(api.requestTaskAttention).not.toHaveBeenCalled()
+})

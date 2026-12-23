@@ -2,7 +2,7 @@ import { create } from 'zustand'
 import { DEFAULT_SETTINGS_SECTION, type SettingsSectionId } from '../lib/settingsSections'
 
 export type ToastKind = 'info' | 'warning' | 'error' | 'success'
-export type Toast = { id: number; text: string; kind: ToastKind }
+export type Toast = { id: number; text: string; kind: ToastKind; action?: { label: string; run: () => void } }
 export type GitFailure = { message: string; root: string; operation: string; command: string; exitCode: string; truncated: boolean }
 export type OverlayKind = 'quickopen' | 'commands' | 'projects' | 'favorites' | null
 
@@ -37,6 +37,8 @@ export type ActivityView = 'explorer' | 'search' | 'git' | 'structure'
 
 type UiStore = {
   historyOpen: boolean
+  historyTasks: boolean
+  openTaskHistory: () => void
   historyEpoch: number
   openHistory: () => void
   closeHistory: () => void
@@ -46,7 +48,7 @@ type UiStore = {
   setActivityView: (view: ActivityView) => void
 
   toasts: Toast[]
-  toast: (text: string, kind?: ToastKind) => void
+  toast: (text: string, kind?: ToastKind, action?: Toast['action']) => void
   dismissToast: (id: number) => void
   pauseToast: (id: number) => void
   resumeToast: (id: number) => void
@@ -94,6 +96,9 @@ const toastTimers = new Map<
 
 export const useUi = create<UiStore>((set, get) => ({
   historyOpen: false,
+  historyTasks: false,
+  openTaskHistory: () => set({ historyOpen: true, historyTasks: true, historyEpoch: get().historyEpoch + 1,
+    overlay: null, themeMenu: null, branchMenu: null }),
   historyEpoch: 0,
   openHistory: () => {
     if (get().historyOpen) {
@@ -104,7 +109,7 @@ export const useUi = create<UiStore>((set, get) => ({
   },
   closeHistory: () => {
     if (!get().historyOpen) return
-    set({ historyOpen: false, historyEpoch: get().historyEpoch + 1, overlay: null, themeMenu: null, branchMenu: null })
+    set({ historyOpen: false, historyTasks: false, historyEpoch: get().historyEpoch + 1, overlay: null, themeMenu: null, branchMenu: null })
   },
   historySearchFocus: 0,
   focusHistorySearch: () => set({ historySearchFocus: get().historySearchFocus + 1 }),
@@ -112,10 +117,10 @@ export const useUi = create<UiStore>((set, get) => ({
   setActivityView: (activityView) => set({ activityView }),
 
   toasts: [],
-  toast: (text, kind = 'info') => {
+  toast: (text, kind = 'info', action) => {
     const id = nextToastId++
-    const duration = kind === 'error' ? 6000 : 3000
-    set({ toasts: [...get().toasts, { id, text, kind }] })
+    const duration = action || kind === 'error' ? 6000 : 3000
+    set({ toasts: [...get().toasts, { id, text, kind, action }] })
     const timer = setTimeout(() => get().dismissToast(id), duration)
     toastTimers.set(id, { timer, remaining: duration, startedAt: Date.now() })
   },

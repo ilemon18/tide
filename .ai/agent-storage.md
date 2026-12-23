@@ -30,6 +30,10 @@ tabs. Keep transcript v:1 compatible. Runs: [agent.md](./agent.md).
   or message filters load same-root documents, one per lock. Task state combines active runs/approvals with questions,
   plans and the latest reply; orphaned runs stop. One scan partitions matching chats into independently paged pending and
   archived groups and returns an unfiltered pending count; filters apply inside both groups.
+- `changes.reviewedPaths` records manual per-reply acknowledgements independently of undo and `updatedAt`.
+  Only listed, non-reverted paths count. Skip local notices and trailing read-only `/review` pairs to find the
+  source. Truncated lists remain pending review. Filtered history reconciles after save. Task metadata reports
+  remaining and total files, duration and a question, plan or review target. Message search wins for navigation.
 - Rename/pin/archive patch only header metadata, preserve messages/unknown fields and leave `updatedAt` unchanged.
   Missing `archived` means pending. Open chats update memory/name/save queue; closed chats use metadata IPC. Fork blocks
   running/pending chats and opens unpinned and unarchived. Restore locks duplicates and revalidates root/lifetime/epoch before reusing options/gates. It prefers an

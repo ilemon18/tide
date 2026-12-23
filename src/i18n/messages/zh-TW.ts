@@ -2,6 +2,14 @@ import type { Messages } from '../types'
 
 /** 繁體中文（台灣用語）。鍵必須跟 `en.ts` 完全一致（型別會強制檢查）。 */
 export const zhTW: Messages = {
+  "agent.tasks.center": "Agent 任務中心",
+  "agent.tasks.empty": "目前視窗沒有開啟的任務",
+  "agent.tasks.project": "查看目前專案的所有任務",
+  "agent.tasks.open": "開啟對話",
+  "agent.tasks.remaining": "未審查 {count} 個",
+  "agent.tasks.mark": "標記為已審查",
+  "agent.tasks.unmark": "取消已審查標記",
+  "agent.tasks.markFile": "將 {path} 標記為已審查",
   "agent.tasks.filter": "篩選任務狀態",
   "agent.tasks.history": "對話清單",
   "agent.tasks.all": "全部任務",
@@ -500,6 +508,8 @@ export const zhTW: Messages = {
 
 
   'settings.about.version': '版本',
+  "settings.agent.taskAlerts": "背景任務提醒",
+  "settings.agent.taskAlertsHint": "任務需要確認、失敗或完成時提醒我。",
   'settings.agent.history': '專案歷史對話',
   'settings.agent.menuBar': '在選單列中顯示智慧代理進度',
   'settings.agent.menuBarHint': '點按選單列中的 Tide 圖示查看任務。',

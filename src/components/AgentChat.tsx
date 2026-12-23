@@ -334,7 +334,7 @@ export function AgentChat({ chatId, visible = true }: { chatId: string; visible?
 
   const chatLoaded = Boolean(chat)
   const last = chat && chat.messages.length > 0 ? chat.messages[chat.messages.length - 1] : undefined
-  const changeOwner = chat && !running && !pageLoading && !page?.hasLater
+  const changeOwner = chat && !running && !pageLoading && !page?.hasLater && !queued?.length && !interjecting
     ? latestChangeMessage(chat.messages)?.id : undefined
   // Switching chat tabs reuses this component instance: start the new transcript at its end
   useLayoutEffect(() => {

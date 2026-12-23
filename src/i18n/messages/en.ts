@@ -6,6 +6,14 @@
  * - Placeholders are written `{name}`; param names must match the call site (a check script verifies).
  */
 export const en = {
+  "agent.tasks.center": "Agent tasks",
+  "agent.tasks.empty": "No open tasks in this window",
+  "agent.tasks.project": "View all tasks in this project",
+  "agent.tasks.open": "Open chat",
+  "agent.tasks.remaining": "Unreviewed · {count}",
+  "agent.tasks.mark": "Mark as reviewed",
+  "agent.tasks.unmark": "Mark as unreviewed",
+  "agent.tasks.markFile": "Mark {path} as reviewed",
   "agent.tasks.filter": "Filter tasks by status",
   "agent.tasks.history": "Chat list",
   "agent.tasks.all": "All tasks",
@@ -520,6 +528,8 @@ export const en = {
 
   // ---------------------------------------------------------------- Settings: about
   'settings.about.version': 'Version',
+  "settings.agent.taskAlerts": "Background task alerts",
+  "settings.agent.taskAlertsHint": "Notify me when a task needs input, fails, or finishes.",
   'settings.agent.history': 'Project chat history',
   'settings.agent.menuBar': 'Show agent progress in menu bar',
   'settings.agent.menuBarHint': 'Click the Tide icon in the menu bar to see tasks.',

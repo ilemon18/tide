@@ -132,6 +132,9 @@ pub struct Settings {
     pub go_live_enabled: bool,
     /// Show the lazily loaded project agent history list
     pub agent_history_enabled: bool,
+    /// Notify the owning window when a background task needs attention or finishes.
+    #[serde(default = "default_true", deserialize_with = "deserialize_visibility")]
+    pub agent_task_alerts: bool,
     /// Show agent turn progress and recent tasks in the macOS menu bar
     #[serde(default = "default_true", deserialize_with = "deserialize_visibility")]
     pub agent_menu_bar_progress: bool,
@@ -430,6 +433,7 @@ impl Default for Settings {
             agent_enabled: true,
             go_live_enabled: true,
             agent_history_enabled: true,
+            agent_task_alerts: true,
             agent_menu_bar_progress: true,
             agent_menu_bar_windows: true,
             agent_menu_bar_recent_files: true,
@@ -946,6 +950,7 @@ assert!(out.get("theme").is_none(), "a retired key must not be written back");
         assert_eq!(settings.terminal_font_size, 13);
         assert!(settings.agent_history_enabled);
         assert!(settings.agent_menu_bar_progress);
+        assert!(settings.agent_task_alerts);
         assert!(settings.agent_custom_prompt.is_empty());
         assert!(settings.go_live_enabled);
         assert!(settings.activity_bar_welcome_visible);
@@ -1160,6 +1165,14 @@ assert!(out.get("theme").is_none(), "a retired key must not be written back");
                 .expect("settings");
         let out = serde_json::to_value(settings).expect("serialize settings");
         assert_eq!(out["agentHistoryEnabled"], false);
+    }
+
+    #[test]
+    fn task_alerts_default_on_and_round_trip_off() {
+        let legacy: Settings = serde_json::from_value(serde_json::json!({})).unwrap();
+        assert!(legacy.agent_task_alerts);
+        let muted: Settings = serde_json::from_value(serde_json::json!({ "agentTaskAlerts": false })).unwrap();
+        assert_eq!(serde_json::to_value(muted).unwrap()["agentTaskAlerts"], false);
     }
 
     #[test]

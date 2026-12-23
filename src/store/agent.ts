@@ -1,5 +1,6 @@
 import { create } from 'zustand'
 import { gitTaskContext, type GitAgentTask } from '../lib/gitAssist'
+import { findPendingQuestion, findPendingPlanAction, hasPendingApproval } from '../lib/agentTasks'
 import { latestChangeMessage } from '../lib/agentTurnChanges'
 import { fallbackEfforts, normalizeEffort } from '../lib/agentModelFallbacks'
 import {
@@ -609,6 +610,7 @@ type AgentStore = {
   applyEvent: (payload: AgentEventPayload) => void
   /** Omit paths for a full undo. Partial undos keep the remaining rows actionable. */
   markTurnChangesReverted: (chatId: string, messageId: string, paths?: string[]) => void
+  setFileReviewed: (chatId: string, messageId: string, path: string, reviewed: boolean) => void
   /** The baseline snapshot was pruned: keep the summary, drop the undo action */
   markTurnChangesStale: (chatId: string, messageId: string) => void
   setChatProvider: (chatId: string, provider: string, options?: { remember?: boolean }) => void
@@ -826,11 +828,15 @@ async function persistChat(chatId: string) {
 
 /** Write a chat that is leaving memory; `persistChat` reads the store, which no longer has it. */
 function persistLeavingChat(chatId: string, chat: AgentChat) {
-  if (!dirty.has(chatId) || useAgent.getState().deletingChats[chatId]) return
+  if (useAgent.getState().deletingChats[chatId]) return
+  // A debounced save may already have cleared dirty when the tab closes. Keep its promise visible
+  // to history and its snapshot available for retry, without writing the same transcript twice.
+  const write = dirty.delete(chatId) ? queueChatSave(chatId, chat)
+    : unsavedClosedChats.has(chatId) ? undefined : writeQueues.get(chatId)
+  if (!write) return
   const epoch = chatEpoch(chatId)
-  dirty.delete(chatId)
   unsavedClosedChats.set(chatId, chat)
-  void queueChatSave(chatId, chat).then(() => {
+  void write.then(() => {
     if (unsavedClosedChats.get(chatId) === chat) unsavedClosedChats.delete(chatId)
     if (chatEpochs.get(chatId) === epoch && !useAgent.getState().chats[chatId]) chatEpochs.delete(chatId)
   }).catch(error => {
@@ -876,6 +882,8 @@ function normalizeTurnChanges(raw: unknown): AgentTurnChanges | undefined {
   })
   const reverted = new Set(Array.isArray(value.revertedPaths) ? value.revertedPaths : [])
   const revertedPaths = files.filter(file => reverted.has(file.path)).map(file => file.path)
+  const reviewed = new Set(Array.isArray(value.reviewedPaths) ? value.reviewedPaths : [])
+  const reviewedPaths = files.filter(file => reviewed.has(file.path) && !reverted.has(file.path)).map(file => file.path)
   return {
     snapshot: {
       worktree,
@@ -884,6 +892,7 @@ function normalizeTurnChanges(raw: unknown): AgentTurnChanges | undefined {
       ...(typeof snapshot?.afterIndex === 'string' && snapshot.afterIndex ? { afterIndex: snapshot.afterIndex } : {}),
     },
     ...(revertedPaths.length ? { revertedPaths } : {}),
+    ...(reviewedPaths.length ? { reviewedPaths } : {}),
     ...(typeof value.head === 'string' && value.head ? { head: value.head } : {}),
     ...(value.headChanged === true ? { headChanged: true } : {}),
     files,
@@ -957,8 +966,9 @@ function normalizeChat(raw: unknown, recover = false): AgentChat | null {
       ? { chatId: value.forkedFrom.chatId, messageId: value.forkedFrom.messageId }
       : undefined,
     messages,
-    // A process cannot survive a restart: show the old turn as finished, not spinning forever
-    status: value.status === 'error' ? 'error' : value.status === 'cancelled' ? 'cancelled' : 'idle',
+    // A restored transcript cannot own a running process.
+    status: value.status === 'error' ? 'error'
+      : value.status === 'cancelled' || (recover && value.status === 'running') ? 'cancelled' : 'idle',
     error: typeof value.error === 'string' ? value.error : null,
     // Survives a reload: the condition lives in the provider's session, not in this window.
     contextExhausted: value.contextExhausted === true ? true : undefined,
@@ -970,42 +980,9 @@ function normalizeChat(raw: unknown, recover = false): AgentChat | null {
   }
 }
 
-export type PendingQuestion = { message: AgentMessage; item: AgentItem }
-
-/** Scan the whole transcript: a notice or later assistant item must not hide an unanswered question. */
-export function findPendingQuestion(messages: AgentMessage[]): PendingQuestion | null {
-  for (let messageIndex = messages.length - 1; messageIndex >= 0; messageIndex -= 1) {
-    const message = messages[messageIndex]
-    if (message.role !== 'assistant') continue
-    const items = message.items ?? []
-    for (let itemIndex = items.length - 1; itemIndex >= 0; itemIndex -= 1) {
-      const item = items[itemIndex]
-      // A question item is streamed before the provider's final turn event. Keep it out of
-      // the pending gate until that turn completes; legacy records without `complete` remain
-      // actionable for backwards compatibility.
-      if (item.type === 'question' && item.complete !== false && !item.answer?.trim()) return { message, item }
-    }
-  }
-  return null
-}
-
-export type PendingPlanAction = { message: AgentMessage; item: AgentItem }
+export { findPendingQuestion, findPendingPlanAction, type PendingQuestion, type PendingPlanAction } from '../lib/agentTasks'
 
 const hasDraftContent = hasAgentDraftContent
-
-/** Find unresolved plan action in the transcript. */
-export function findPendingPlanAction(messages: AgentMessage[]): PendingPlanAction | null {
-  for (let messageIndex = messages.length - 1; messageIndex >= 0; messageIndex -= 1) {
-    const message = messages[messageIndex]
-    if (message.role !== 'assistant') continue
-    const items = message.items ?? []
-    for (let itemIndex = items.length - 1; itemIndex >= 0; itemIndex -= 1) {
-      const item = items[itemIndex]
-      if (item.type === 'plan' && (!item.resolved || item.actionState === 'launching')) return { message, item }
-    }
-  }
-  return null
-}
 
 export const useAgent = create<AgentStore>((set, get) => {
   // Cancellation must wait until agentSend has actually registered the old run in Rust.
@@ -1610,7 +1587,8 @@ export const useAgent = create<AgentStore>((set, get) => {
       return { ...message, changes: { ...message.changes, ...patch } }
     })
     if (!touched) return
-    set({ chats: { ...get().chats, [chatId]: { ...chat, messages, updatedAt: Date.now() } } })
+    const updatedAt = patch.reviewedPaths && !patch.revertedPaths ? chat.updatedAt : Date.now()
+    set({ chats: { ...get().chats, [chatId]: { ...chat, messages, updatedAt } } })
     schedulePersist(chatId)
   }
 
@@ -1715,8 +1693,7 @@ export const useAgent = create<AgentStore>((set, get) => {
       if (filter?.task) {
         for (const chat of Object.values(get().chats)) {
           if (chat.root !== root || chat.status !== 'running') continue
-          live[chat.id] = !!chat.messages.at(-1)?.items?.some(item =>
-            item.type === 'permission' && item.permissionState === 'pending' && item.runId === chat.activeRunId)
+          live[chat.id] = hasPendingApproval(chat)
         }
       }
       const read = (overrides: Partial<Record<AgentHistoryGroup, number>> = {}) => {
@@ -3170,6 +3147,23 @@ export const useAgent = create<AgentStore>((set, get) => {
     continuePlan: async (chatId, itemId, draft) =>
       get().resolvePlanAction(chatId, itemId, 'continue-planning', draft.text, draft),
 
+    setFileReviewed: (chatId, messageId, path, reviewed) => {
+      const state = get()
+      const chat = state.chats[chatId]
+      if (!chat || chat.status === 'running' || state.pages[chatId]?.hasLater ||
+          state.pageLoading[chatId] || state.deletingChats[chatId] || state.interjecting[chatId] ||
+          resetLocks.has(chatId) || state.queues[chatId]?.length) return
+      const owner = latestChangeMessage(chat.messages)
+      const changes = owner?.changes
+      if (owner?.id !== messageId || !changes || changes.revertedAt || changes.revertedPaths?.includes(path) ||
+          !changes.files.some(file => file.path === path)) return
+      const paths = new Set(changes.reviewedPaths)
+      if (paths.has(path) === reviewed) return
+      if (reviewed) paths.add(path)
+      else paths.delete(path)
+      patchMessageChanges(chatId, messageId, { reviewedPaths: [...paths] })
+    },
+
     markTurnChangesReverted: (chatId, messageId, paths) => {
       const changes = get().chats[chatId]?.messages.find(item => item.id === messageId)?.changes
       if (!changes || changes.revertedAt) return
@@ -3177,6 +3171,7 @@ export const useAgent = create<AgentStore>((set, get) => {
       const revertedPaths = changes.files.filter(file => done.has(file.path)).map(file => file.path)
       patchMessageChanges(chatId, messageId, {
         revertedPaths,
+        ...(changes.reviewedPaths ? { reviewedPaths: changes.reviewedPaths.filter(path => !done.has(path)) } : {}),
         ...(revertedPaths.length === changes.files.length ? { revertedAt: Date.now() } : {}),
       })
     },

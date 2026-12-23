@@ -68,6 +68,7 @@ export const AgentTurnChanges = memo(function AgentTurnChanges({
   const files = expanded ? changes.files : changes.files.slice(0, VISIBLE_FILES)
   const hidden = changes.files.length - files.length
   const done = new Set(changes.revertedPaths)
+  const reviewed = new Set(changes.reviewedPaths)
   const remaining = changes.files.filter(file => !done.has(file.path))
   const selected = remaining.filter(file => !excluded.has(file.path))
   const allSelected = selected.length > 0 && selected.length === remaining.length
@@ -247,6 +248,18 @@ export const AgentTurnChanges = memo(function AgentTurnChanges({
                 </span>
               )}
             </button>
+            {latest && !changes.revertedAt && !done.has(file.path) && (
+              <button type="button"
+                aria-pressed={reviewed.has(file.path)}
+                aria-label={t('agent.tasks.markFile', { path: file.path })}
+                data-tip={t(reviewed.has(file.path) ? 'agent.tasks.unmark' : 'agent.tasks.mark')}
+                disabled={pending || reviewing}
+                onClick={() => useAgent.getState().setFileReviewed(chatId, messageId, file.path, !reviewed.has(file.path))}
+                className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-[var(--r-control)] hover:bg-hover disabled:opacity-50 ${reviewed.has(file.path) ? 'text-success' : 'text-muted'}`}
+              >
+                <Icon name={reviewed.has(file.path) ? 'check-circle' : 'eye'} size={13} />
+              </button>
+            )}
           </div>
         ))}
       </div>

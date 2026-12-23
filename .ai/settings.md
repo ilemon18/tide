@@ -45,3 +45,5 @@ runtime: [runtime.md](./runtime.md).
   across schema 33 → 34. Font defaults, independent weight/italic and
   legacy code-font compatibility stay in the settings and font owners.
 - Schema 35 adds shared `editorRecovery`, opt-in and independent of auto-save. Disabling clears local checkpoints.
+- Schema 36 adds shared `agentTaskAlerts` in Agent settings. Defaults on, preserves explicit off and works
+  independently of history visibility and macOS menu-bar progress.

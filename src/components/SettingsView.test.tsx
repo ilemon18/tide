@@ -21,7 +21,7 @@ lightweightMode: false, locale: 'en', appearance: 'light', themeLight: 'tide', t
     terminalFontSize: 13, terminalScrollback: 2000, terminalWebgl: false, agentEnabled: true,
     goLiveEnabled: true,
     agentCustomPrompt: '', agentDefaultProvider: '', agentDefaultModel: '', agentDefaultEffort: '',
-    agentDefaultPermissionMode: 'workspace-write', agentHistoryEnabled: true, agentMenuBarProgress: true, autoUpdate: false,
+    agentDefaultPermissionMode: 'workspace-write', agentHistoryEnabled: true, agentTaskAlerts: true, agentMenuBarProgress: true, autoUpdate: false,
     browserEnabled: false,
     configBackupEnabled: false, configBackupFolder: '', configBackupInterval: 'daily', configBackupMode: 'dated', configBackupLastAt: 0,
     activityBarWelcomeVisible: true, activityBarGitVisible: true, activityBarStructureVisible: true,
@@ -71,7 +71,7 @@ beforeEach(() => {
   applyLocale('en')
   useUi.setState({ settingsSection: 'general' })
   useUpdate.setState({ status: 'idle', info: null, percent: 0, error: null, installedTo: '' })
-  useSettings.setState({ configBackupEnabled: false, configBackupFolder: '' })
+  useSettings.setState({ configBackupEnabled: false, configBackupFolder: '', agentEnabled: true, agentTaskAlerts: true })
   vi.clearAllMocks()
   Object.defineProperty(HTMLElement.prototype, 'scrollTo', { configurable: true, value: vi.fn() })
 })
@@ -84,6 +84,17 @@ afterEach(() => {
 function selectSection(section: SettingsSectionId) {
   fireEvent.click(screen.getByRole('button', { name: t(`settings.section.${section}.label`) }))
 }
+
+it('allows background task alerts to be muted independently of macOS menu-bar progress', () => {
+  platform.mac = false
+  render(<SettingsView />)
+  selectSection('agent')
+  const toggle = screen.getByRole('button', { name: t('settings.agent.taskAlerts') })
+  fireEvent.click(toggle)
+  expect(useSettings.getState().patch).toHaveBeenCalledWith({ agentTaskAlerts: false })
+  act(() => useSettings.setState({ agentEnabled: false }))
+  expect((toggle as HTMLButtonElement).disabled).toBe(true)
+})
 
 it('shows the menu-bar progress preference only on macOS and hides it while the agent is disabled', () => {
   render(<SettingsView />)

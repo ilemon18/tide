@@ -310,6 +310,8 @@ export type Settings = {
   goLiveEnabled: boolean
   /** Show the lazily loaded history list for this project */
   agentHistoryEnabled: boolean
+  /** Background task alerts in the owning window */
+  agentTaskAlerts: boolean
   /** Show agent progress in the macOS menu bar */
   agentMenuBarProgress: boolean
   /** Show open project windows in the macOS menu bar popup */
@@ -773,6 +775,8 @@ export type AgentTurnChanges = {
   truncated: boolean
   /** New-side paths already undone, including both sides of each rename as one row. */
   revertedPaths?: string[]
+  /** Explicit user acknowledgements for this reply only, independent of undo. */
+  reviewedPaths?: string[]
   /** All files undone. */
   revertedAt?: number
   /** The baseline snapshot is gone (e.g. pruned by `git gc`); undo is unavailable */
@@ -814,7 +818,15 @@ export type AgentTaskStage = 'running' | 'waiting' | 'review' | 'completed' | 'f
 export type AgentHistoryFilter = { body?: boolean; task?: 'all' | AgentTaskStage }
 export type AgentHistoryGroup = 'pending' | 'archived'
 export type AgentChatSummary = {
-  task?: { stage: AgentTaskStage; files: number }
+  task?: {
+    stage: AgentTaskStage
+    /** Outstanding files after undo and manual review. */
+    files: number
+    totalFiles?: number
+    truncated?: boolean
+    durationMs?: number
+    messageId?: string
+  }
   hit?: { messageId: string; excerpt: string }
   id: string
   root: string
@@ -852,6 +864,10 @@ export type AgentChatListResult = {
 export type LiveInfo = { id: string; root: string; rel: string; port: number; url: string }
 
 export const api = {
+  requestTaskAttention: async () => {
+    const { getCurrentWindow, UserAttentionType } = await import('@tauri-apps/api/window')
+    if (!document.hasFocus()) await getCurrentWindow().requestUserAttention(UserAttentionType.Informational)
+  },
   appMemoryBytes: () => invoke<number | null>('app_memory_bytes'),
   welcomeTools: () => invoke<[string, boolean][]>('welcome_tools'),
   gitGlobalConfiguration: (requestId: string) => invoke<GitGlobalConfiguration>('git_global_configuration', { requestId }),
