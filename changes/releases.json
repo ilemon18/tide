@@ -2,6 +2,49 @@
   "schemaVersion": 1,
   "releases": [
     {
+      "version": "0.0.60",
+      "date": "2026-12-23T16:33:54+08:00",
+      "notes": "- Open a pending Agent review directly from tasks or history. Browse the file list alongside the turn diff, filter to unreviewed files and undo one file after confirmation.\n- 从任务中心或历史会话直接进入待审查改动。文件列表与本轮差异并排显示，支持只看未审查文件，确认后可单独撤销当前文件的改动。\n- Use Alt+↑/↓ to change files and Alt+Enter to toggle review. Marking a file advances to the next outstanding change. Select changed lines to draft an explanation or refactoring request.\n- 按 Alt+↑/↓ 切换文件，Alt+Enter 切换审查标记。标记后自动跳到下一个未审查文件。选中改动行，可将解释或重构请求加入当前会话草稿。\n- Run selected project checks from an Agent change card or review. Track results separately from review progress, see when changes require another run, and edit failure logs before drafting a fix request.\n- 从 Agent 改动卡片或审查面板运行所选项目命令。任务中心分别显示审查和验证状态，项目变化后提示重新验证。验证失败时，可以编辑日志并在原会话起草修复请求。\n- Keep font weights consistent when moving Tide between displays with different pixel densities.\n- 在不同像素密度的显示器之间移动 Tide 窗口时，保持字体粗细一致。\n- Run independent frontend checks in parallel and streamline the frontend and Rust test workflows.\n- 并行运行互不依赖的前端检查，优化前端和 Rust 测试流程。\n- Open Manage context from the Agent usage ring to preview the draft, inspect attachment sizes and select duplicates. Confirm removal to change only the current draft. Compacting from the toolbar keeps unsent text and quotes.\n- 从 Agent 用量圆环打开「管理上下文」，发送前可预览草稿、查看附件占用并选择重复项。确认移除只影响当前草稿。从工具栏压缩会话时，保留未发送的正文和引用。\n- Keep diff pane tints stable while fast-scrolling: mirrored panes refresh their viewport before paint instead of flashing a blank slice.\n- 修复差异视图快速滚动时的闪烁：同步滚动会在绘制前刷新两侧视口，不再短暂露出空白区域。\n- Pause automatic sending in an Agent chat without interrupting the current turn. Reorder queued messages, send one while paused or resume a stopped queue. The task center shows paused queues. Queued resets keep newer drafts.\n- Agent 会话支持暂停自动发送、调整排队顺序和单独发送一条消息。暂停不会打断当前回合，任务停止后可直接继续队列。任务中心显示队列暂停状态，排队的会话重置会保留后来输入的草稿。\n- Opt in under Settings → Agent to restore unsent drafts, attachments, text selections and queued messages in the main window. Restored queues wait for you to resume them. Continue interrupted turns after confirmation or clear local copies without deleting chat history.\n- 在「设置 → Agent」中开启草稿和队列恢复，重启后可找回主窗口会话的未发送内容、附件、输入框选区和排队消息。恢复后的队列等待手动继续。意外中断的任务可在确认后续接，清除本地恢复副本不影响会话历史。\n- Open up to four favorite files from the macOS menu bar, ordered by latest edit and opened in the frontmost project window. Delete local non-current branches from the branch menu, refine Git decorations and panel spacing, and avoid forced editor parsing on caret moves or redundant inline-blame rebuilds.\n- macOS 菜单栏可从常用文件中显示最近编辑的 4 个文件，并在最前面的项目窗口打开。分支菜单可删除非当前本地分支，同时优化 Git 状态配色与面板间距；移动光标时避免强制解析编辑器语法树或重复重建行内 blame。\n- Arrange toast actions below the message, keep model-picker focus stable when opened by pointer, and tune light and dark elevation shadows.\n- 通知操作按钮移至消息下方，鼠标打开模型选择器时保持焦点稳定，并分别调整浅色和深色主题的浮层阴影。\n\n- feat(agent): review turn diffs file by file and draft follow-ups (58087b9)\n- perf: speed up frontend, Rust and verification pipelines (f30135e)\n- fix(ui): stop low-DPI scaling from changing font weights (32e0ca4)\n- feat(agent): run project checks and draft fixes from failure logs (d89d9fa)\n- feat(agent): preview and clean up draft context before sending (8b1610a)\n- feat(ui): refine menu-bar favorites, git panel and editor interactions (295d489)\n- feat(agent): pause, resume and reorder queued messages (bb03719)\n- feat(agent): recover unsent work and resume interrupted tasks (ad5da22)\n- fix: resolve release check blockers and document UI updates (90abca0)",
+      "commits": [
+        {
+          "sha": "58087b9b744afd2e3c7de2572a1241dbab77067d",
+          "subject": "feat(agent): review turn diffs file by file and draft follow-ups"
+        },
+        {
+          "sha": "f30135ef7ddc8ce235f64c7e0e56991589c55b86",
+          "subject": "perf: speed up frontend, Rust and verification pipelines"
+        },
+        {
+          "sha": "32e0ca4e77bc8f64bdef210562e84af4ea4c9eaf",
+          "subject": "fix(ui): stop low-DPI scaling from changing font weights"
+        },
+        {
+          "sha": "d89d9fa5ec629d98c057a6d193de5ffb32a73727",
+          "subject": "feat(agent): run project checks and draft fixes from failure logs"
+        },
+        {
+          "sha": "8b1610a70e2ae42945ec337312276e65d1b02e5e",
+          "subject": "feat(agent): preview and clean up draft context before sending"
+        },
+        {
+          "sha": "295d489877fd3fa03d1a7859ff587349ac5f3ae2",
+          "subject": "feat(ui): refine menu-bar favorites, git panel and editor interactions"
+        },
+        {
+          "sha": "bb0371915c0da21d22ae26309037e95b3ec4ea62",
+          "subject": "feat(agent): pause, resume and reorder queued messages"
+        },
+        {
+          "sha": "ad5da226d0e1bae2fd315cd3915febf66ad93995",
+          "subject": "feat(agent): recover unsent work and resume interrupted tasks"
+        },
+        {
+          "sha": "90abca057c3fb41aae2e7dd9a548f335bdefcae8",
+          "subject": "fix: resolve release check blockers and document UI updates"
+        }
+      ]
+    },
+    {
       "version": "0.0.59",
       "date": "2026-12-23T10:30:22+08:00",
       "notes": "- Remove the remaining 4px vertical offset between the macOS traffic lights and the caption-row sidebar toggle.\n- 消除 macOS 红绿灯与标题栏侧栏按钮之间剩余的 4px 纵向偏移。\n- Restore the active project file, tab order, caret, pins and line wrapping on restart. Enable crash recovery to reopen unsaved project text as separate local copies.\n- 重启后优先恢复当前项目文件，保留标签顺序、光标位置、固定状态和自动换行设置。开启异常退出恢复后，可将未保存的项目文本恢复为独立副本。\n- Find shortcut hints on the welcome page and check which local development tools Tide can find.\n- 欢迎页新增快速上手指南，可查看常用快捷键，按需检测本机开发工具。\n- Quick Open limits Git output, reuses sorted file paths and searches large projects in batches. Changing the query cancels the previous search.\n- 快速打开按上限读取 Git 文件列表，复用已排序的路径。大项目分批搜索，修改关键词后取消上一次搜索。\n- Terminal output stays in its own window. On Windows, Tide adjusts how much log output it processes at once and reuses rows while scrolling through Git Graph.\n- 终端输出仅发送到所属窗口。Windows 下，终端会根据处理耗时调整每批日志量，滚动 Git 提交图时会复用已渲染的行。\n- Tide reuses the code outline when you move the caret and groups directory refreshes when many files change together.\n- 移动光标时复用代码大纲，大量文件同时发生变化时合并刷新相关目录。\n- Open Agent tasks from the status bar to see which chats need input, failed or have changes to review. Jump to the relevant reply and check elapsed time and file counts.\n- 从状态栏打开 Agent 任务中心，查看等待确认、失败和待审查的会话，直接跳到对应回复，并查看耗时和改动文件数。\n- Mark individual files as reviewed without changing undo selection. Turn background task alerts on or off in Agent settings.\n- 逐个标记已审查的文件，不影响撤销选择。可在 Agent 设置中开关后台任务提醒。\n- Archive Agent conversations and restore them from the archive. Clearing unarchived history keeps archived, open and running chats.\n- Agent 会话支持归档和取消归档。清理未归档历史时会保留已归档、当前打开和正在运行的会话。\n- Fork a chat from your own message and choose a target for `/review`, `/test` or `/explain` before sending.\n- 可以从自己发送的消息分叉会话，也可以在发送 `/review`、`/test` 或 `/explain` 前选择操作范围。\n- Switch project windows and open frequently used files from the compact macOS menu bar. Both sections can be hidden in Agent settings.\n- macOS 菜单栏支持切换项目窗口、打开常用文件，可在 Agent 设置中分别隐藏这两项。\n- Sharpen text and borders on low-DPI displays and resolve bare inline-code filenames in Agent replies.\n- 在低 DPI 显示器上锐化文字与边框，并解析 Agent 回复中仅含文件名的行内代码链接。\n\n- feat(agent): archive chat history conversations (8072617)\n- feat: add agent user message actions and fix macOS caption alignment (bb245d9)\n- feat(menu-bar): add compact button, window and frequent-file sections (086686a)\n- feat(ui): refine agent pickers, menu-bar rows and workspace chrome (4c2a76b)\n- feat(agent): add prompt command choices and prune unused i18n keys (ac8d8b5)\n- feat(workspace): add crash recovery and improve Windows responsiveness (bec5821)\n- feat(agent): add task center, background alerts and file review tracking (6ba58e4)\n- fix(ui): sharpen low-DPI rendering and resolve bare file links (ff5d572)\n- fix: stabilize release checks and cached state (06922aa)",
