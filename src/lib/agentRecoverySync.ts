@@ -1,3 +1,4 @@
+import { create } from 'zustand'
 import { t } from '../i18n'
 import { useAgent } from '../store/agent'
 import { useSettings } from '../store/settings'
@@ -5,8 +6,9 @@ import { useUi } from '../store/ui'
 import type { AgentTabRef } from './ipc'
 import { unsentAttachmentBytes } from './agentContext'
 import { budget } from './memoryBudget'
+import { runRuntimeCommand } from './commandRuntime'
 import {
-  clearAgentWork, discardAgentWork, hasUnsentDraft, readAgentWork, writeAgentWork, type ComposerRange,
+  clearAgentWork, discardAgentWork, hasUnsentDraft, readAgentWork, writeAgentWork, type AgentRecoveryError, type ComposerRange,
 } from './agentRecovery'
 
 // Installed only by primary-window session restore, after loading the saved tabs.
@@ -18,6 +20,20 @@ const dirty = new Set<string>()
 const cleared = new Set<string>()
 let timer: ReturnType<typeof setTimeout> | undefined
 let warned = false
+
+// Keep only ownership and reason. Retrying always takes a fresh snapshot of the live composer.
+type RecoveryFailure = { root: string; reason: AgentRecoveryError }
+export const useAgentRecoveryFailures = create<ReadonlyMap<string, RecoveryFailure>>(() => new Map())
+
+function setFailure(id: string, failure?: RecoveryFailure) {
+  const failures = useAgentRecoveryFailures.getState()
+  const previous = failures.get(id)
+  if (previous?.root === failure?.root && previous?.reason === failure?.reason) return
+  const next = new Map(failures)
+  if (failure) next.set(id, failure)
+  else next.delete(id)
+  useAgentRecoveryFailures.setState(next, true)
+}
 
 function warn() {
   if (!warned) useUi.getState().toast(t('agent.recovery.incomplete'), 'warning')
@@ -32,7 +48,7 @@ function enabled() {
 function mark(id: string) {
   dirty.add(id)
   // Throttle instead of restarting a debounce during continuous typing.
-  timer ??= setTimeout(flushAgentWork, 450)
+  timer ??= setTimeout(flushDirty, 450)
 }
 
 export function composerRange(id: string, length: number) {
@@ -48,21 +64,63 @@ export function rememberComposerRange(id: string, text: string, anchor: number, 
   if (!cleared.has(id)) mark(id)
 }
 
-export function flushAgentWork() {
+function saveCurrentWork(id: string, root: string) {
+  const state = useAgent.getState()
+  if (watched.get(id) !== root || cleared.has(id) || state.chats[id]?.root !== root || state.deletingChats[id]) return
+  const draft = state.chatDrafts[id]
+  const queue = state.queues[id] ?? []
+  const hasWork = hasUnsentDraft(draft) || queue.length > 0
+  const result = writeAgentWork(id, root, {
+    draft, queue, selection: draft && composerRange(id, draft.text.length), paused: !!state.pausedQueues[id],
+  })
+  if (!hasWork) {
+    setFailure(id)
+    if (result !== 'saved') warn()
+    return
+  }
+  setFailure(id, result === 'saved' ? undefined : { root, reason: result })
+  return result
+}
+
+function flushDirty(notify = true) {
   clearTimeout(timer)
   timer = undefined
   if (!dirty.size || !enabled()) return
-  const state = useAgent.getState()
+  const hadFailures = useAgentRecoveryFailures.getState().size > 0
   for (const id of dirty) {
     const root = watched.get(id)
-    if (!root || state.chats[id]?.root !== root || state.deletingChats[id]) continue
-    const draft = state.chatDrafts[id]
-    const queue = state.queues[id] ?? []
-    if (!writeAgentWork(id, root, {
-      draft, queue, selection: draft && composerRange(id, draft.text.length), paused: !!state.pausedQueues[id],
-    })) warn()
+    if (root) saveCurrentWork(id, root)
   }
   dirty.clear()
+  if (notify && !hadFailures && useAgentRecoveryFailures.getState().size) {
+    useUi.getState().toast(t('agent.recovery.saveFailed'), 'warning', {
+      label: t('agent.tasks.center'), run: () => { void runRuntimeCommand('agent.tasks') },
+    })
+  }
+}
+
+/** Lifecycle flushes retry transient failures once. Typing in another chat never triggers these retries. */
+export function flushAgentWork(source: 'session' | 'install' = 'session') {
+  if (!enabled()) return
+  for (const [id, failure] of useAgentRecoveryFailures.getState()) {
+    if (failure.reason === 'storage' && watched.get(id) === failure.root) dirty.add(id)
+  }
+  // The installer shows its own actionable warning if the final check fails.
+  flushDirty(source !== 'install')
+}
+
+/** The session flush has already retried storage errors. Include edits made during Save As. */
+export function recoveryReadyForRestart() {
+  if (!enabled()) return true
+  flushDirty(false)
+  return useAgentRecoveryFailures.getState().size === 0
+}
+
+export function retryAgentWork(id: string, root: string) {
+  if (!enabled() || useAgentRecoveryFailures.getState().get(id)?.root !== root) return
+  const result = saveCurrentWork(id, root)
+  if (result) dirty.delete(id)
+  return result
 }
 
 export function forgetAgentWork(id: string) {
@@ -70,6 +128,7 @@ export function forgetAgentWork(id: string) {
   cleared.delete(id)
   dirty.delete(id)
   watched.delete(id)
+  setFailure(id)
   if (installed && useSettings.getState().agentRecovery && !discardAgentWork(id)) warn()
 }
 
@@ -82,6 +141,7 @@ export function clearSavedAgentWork() {
   timer = undefined
   dirty.clear()
   ranges.clear()
+  if (useAgentRecoveryFailures.getState().size) useAgentRecoveryFailures.setState(new Map(), true)
   for (const id of watched.keys()) cleared.add(id)
   warned = false
   return clearAgentWork()
@@ -143,7 +203,7 @@ export function watchAgentWork(tabs: AgentTabRef[]) {
       mark(id)
       // Cross the launch boundary with the new queue, not a stale copy of an already-sent prompt.
       if (current.queues[id] !== previous.queues[id] ||
-          (hasUnsentDraft(previous.chatDrafts[id]) && !hasUnsentDraft(draft))) queueMicrotask(flushAgentWork)
+          (hasUnsentDraft(previous.chatDrafts[id]) && !hasUnsentDraft(draft))) queueMicrotask(flushDirty)
     }
   })
   useSettings.subscribe((current, previous) => {

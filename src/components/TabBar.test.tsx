@@ -55,6 +55,7 @@ vi.mock('../lib/actions', () => ({ openFileDialog: vi.fn(), revealInExplorer: vi
 
 import { useTabs } from '../store/tabs'
 import { useAgent } from '../store/agent'
+import { agentBridge } from '../lib/agentBridge'
 import { TabBar } from './TabBar'
 import { WindowChromeProvider } from './WindowChrome'
 import { openFileDialog, revealInExplorer } from '../lib/actions'
@@ -83,6 +84,7 @@ beforeEach(() => {
 })
 afterEach(() => {
   cleanup()
+  vi.restoreAllMocks()
   vi.unstubAllGlobals()
   delete (window as Window & { __TAURI_INTERNALS__?: unknown }).__TAURI_INTERNALS__
 })
@@ -175,6 +177,21 @@ it('keeps inactive running agents protected and missing sessions closable until 
   act(() => useAgent.setState({ chats: { one: chat('running') } }))
   expect(within(item).queryByRole('button')).toBeNull()
   expect(screen.getByRole('img', { name: 'agent.working' })).toBeTruthy()
+})
+
+it('disables Close Unmodified when only an unsent draft is open', () => {
+  useTabs.setState({
+    tabs: [tab('chat:one')],
+    groups: [{ id: 'primary', activeId: 'chat:one', order: ['chat:one'] }],
+  })
+  useAgent.setState({ chats: { one: chat('idle') } })
+  vi.spyOn(agentBridge, 'unsentWork').mockReturnValue({ draft: {} })
+  const { container } = render(<TabBar groupId="primary" />)
+  const item = container.querySelector<HTMLElement>('[data-tab-id="chat:one"]')!
+  fireEvent.contextMenu(item, { clientX: 20, clientY: 20 })
+  const items = contextMenu.current!.items
+  expect(items.find(entry => entry.label === 'tabs.closeUnmodified')?.disabled).toBe(true)
+  expect(items.find(entry => entry.label === 'tabs.close')?.disabled).toBeFalsy()
 })
 
 it('disables context-menu closes that would remove a running Agent tab', () => {

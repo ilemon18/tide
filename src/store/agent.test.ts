@@ -145,6 +145,25 @@ describe('context attachment flow', () => {
     }))
   })
 
+  it('discards only the closed composer and queue while its transcript settles', () => {
+    const draft = { text: 'private', mentions: [] }
+    const queue = [{ id: 'queued', text: 'later', mentions: [] }]
+    const chats = useAgent.getState().chats
+    useAgent.setState({
+      chatDrafts: { 'chat-test': draft, other: draft },
+      queues: { 'chat-test': queue, other: queue },
+      pausedQueues: { 'chat-test': true, other: true },
+    })
+    useAgent.getState().discardUnsentWork('chat-test')
+    expect(useAgent.getState().chats).toBe(chats)
+    expect(useAgent.getState().chatDrafts).toEqual({ other: draft })
+    expect(useAgent.getState().queues).toEqual({ other: queue })
+    expect(useAgent.getState().pausedQueues).toEqual({ other: true })
+    expect(api.agentMenuBarUnqueue).toHaveBeenCalledExactlyOnceWith('chat-test', 'queued')
+    expect(api.agentSend).not.toHaveBeenCalled()
+    expect(api.agentChatDelete).not.toHaveBeenCalled()
+  })
+
   it('unregisters queued menu-bar tasks when removed, edited, or forgotten', () => {
     const first = { id: 'queued-first', text: 'First', mentions: [] }
     const second = { id: 'queued-second', text: 'Second', mentions: [] }
@@ -1122,6 +1141,7 @@ describe('project chat history', () => {
   it.each([
     { name: 'text', draft: { text: 'unsent', mentions: [] } },
     { name: 'whitespace', draft: { text: ' ', mentions: [] } },
+    { name: 'quote', draft: { text: '', mentions: [], quote: { messageId: 'a1', author: 'assistant' as const, text: 'earlier' } } },
     { name: 'attachment', draft: { text: '', mentions: [], attachments: [contextAttachment()] } },
     { name: 'mention', draft: { text: '', mentions: [{ rel: 'src', isDir: true }] } },
     { name: 'command', draft: { text: '', mentions: [], command: 'plan' as const } },

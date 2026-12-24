@@ -4,6 +4,7 @@ import { onUpdateProgress, updateApi, type UpdateInfo, type UpdateReport } from 
 import { useTabs } from './tabs'
 import { useSettings } from './settings'
 import { agentBridge } from '../lib/agentBridge'
+import { runRuntimeCommand } from '../lib/commandRuntime'
 import { flushEditorSession } from '../lib/editorSession'
 import { useUi } from './ui'
 import { t } from '../i18n'
@@ -187,6 +188,15 @@ export const useUpdate = create<UpdateStore>((set, get) => ({
       // Save As can be cancelled and individual saves may fail without rejecting saveAll.
       if (useTabs.getState().tabs.some((tab) => tab.dirty)) {
         throw new Error(t('update.unsavedEdits'))
+      }
+      if (!agentBridge.recoveryReadyForRestart()) {
+        // Keep the verified download. Saving a draft later never opts the user into a restart.
+        const message = t('update.unsavedAgentWork')
+        set({ status: 'ready', error: message })
+        useUi.getState().toast(message, 'warning', {
+          label: t('agent.tasks.center'), run: () => { void runRuntimeCommand('agent.tasks') },
+        })
+        return
       }
       const outcome = await updateApi.install(info?.latest ?? '')
       set({ installedTo: outcome.installedTo, logPath: outcome.logPath })

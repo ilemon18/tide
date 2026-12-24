@@ -20,19 +20,35 @@ import {
 } from '../store/watcher'
 import type { SettingsSectionId } from './settingsSections'
 import { contextBytes } from './agentContext'
+import { captureAgentClose } from './agentSessionClose'
 import { budget } from './memoryBudget'
 import { t } from '../i18n'
 
-/** Confirm unsaved changes can be discarded before replacing the project */
-async function confirmReplaceWorkspace(): Promise<boolean> {
-  const dirty = useTabs.getState().tabs.some((t) => t.dirty)
-  if (!dirty) return true
-  return useUi.getState().confirm({
-    title: t('dialog.switchProject.title'),
-    message: t('dialog.switchProject.message'),
-    confirmText: t('dialog.switchProject.confirm'),
-    danger: true,
-  })
+/** Confirm both kinds of discard before tearing down any pane or stopping a chat. */
+async function closeProjectTabs(copy: { title: string; message: string; confirmText: string }, rootId?: string) {
+  // A recovery copy has no write target but still belongs to its original project.
+  const targets = () => useTabs.getState().tabs.filter(tab =>
+    rootId === undefined || tab.root === rootId || tab.recoveredFrom?.root === rootId)
+  let tabs = targets()
+  const dirty = new Set(tabs.filter(tab => tab.dirty))
+  const work = captureAgentClose(tabs)
+  const message = [dirty.size ? copy.message : '', work.message].filter(Boolean).join('\n\n')
+  if (message) {
+    const ui = useUi.getState()
+    const roots = useWorkspace.getState().roots
+    if (ui.confirmReq || ui.unsavedReq || !(await ui.confirm({ ...copy, message, danger: true }))) return false
+    tabs = targets()
+    const latest = useWorkspace.getState().roots
+    const changed = latest.length !== roots.length || roots.some((root, index) =>
+      root.id !== latest[index].id || root.lifetime !== latest[index].lifetime)
+    if (changed || !work.matches(tabs) || tabs.some(tab => tab.dirty && !dirty.has(tab))) {
+      ui.toast(t('agent.close.changed'), 'warning')
+      return false
+    }
+  }
+  if (rootId === undefined) await useTabs.getState().closeEverything({ force: true })
+  else await useTabs.getState().closeTabs(tabs.map(tab => tab.id), { force: true })
+  return true
 }
 
 /**
@@ -71,9 +87,12 @@ export async function openWorkspace(path: string): Promise<string | null> {
   let opened = false
   try {
     if (workspace.roots.length > 0) {
-      if (!(await confirmReplaceWorkspace())) return null
-      // Split view: tabs in the other pane must close too, closeAll only covers the current panel
-      await useTabs.getState().closeEverything({ force: true })
+      const closed = await closeProjectTabs({
+        title: t('dialog.switchProject.title'),
+        message: t('dialog.switchProject.message'),
+        confirmText: t('dialog.switchProject.confirm'),
+      })
+      if (!closed) return null
       useGit.getState().reset()
       useBlame.getState().clear()
       await workspace.closeWorkspace()
@@ -305,18 +324,12 @@ export async function fetchRemote(root: string): Promise<void> {
 }
 
 export async function closeWorkspaceDialog(): Promise<void> {
-  const dirty = useTabs.getState().tabs.some((t) => t.dirty)
-  if (dirty) {
-    const ok = await useUi.getState().confirm({
-      title: t('dialog.closeProject.title'),
-      message: t('dialog.closeProject.message'),
-      confirmText: t('dialog.closeProject.confirm'),
-      danger: true,
-    })
-    if (!ok) return
-  }
-  // Unsaved files were confirmed above; close directly to avoid a second prompt
-  await useTabs.getState().closeEverything({ force: true })
+  const closed = await closeProjectTabs({
+    title: t('dialog.closeProject.title'),
+    message: t('dialog.closeProject.message'),
+    confirmText: t('dialog.closeProject.confirm'),
+  })
+  if (!closed) return
   await useWorkspace.getState().closeWorkspace()
   useGit.getState().reset()
   // The old root is no longer authorized; the terminal goes back to no-project (shell reopens in home)
@@ -324,21 +337,12 @@ export async function closeWorkspaceDialog(): Promise<void> {
 }
 
 export async function removeRoot(rootId: string): Promise<void> {
-  // Recovery copies have no write target, but still belong to this project's discard prompt.
-  const openTabs = useTabs.getState().tabs.filter((t) => t.root === rootId || t.recoveredFrom?.root === rootId)
-  if (openTabs.some((t) => t.dirty)) {
-    const ok = await useUi.getState().confirm({
-      title: t('dialog.removeProject.title'),
-      message: t('dialog.removeProject.message'),
-      confirmText: t('dialog.removeProject.confirm'),
-      danger: true,
-    })
-    if (!ok) return
-  }
-  await useTabs.getState().closeTabs(
-    openTabs.map((tab) => tab.id),
-    { force: true },
-  )
+  const closed = await closeProjectTabs({
+    title: t('dialog.removeProject.title'),
+    message: t('dialog.removeProject.message'),
+    confirmText: t('dialog.removeProject.confirm'),
+  }, rootId)
+  if (!closed) return
   useTabs.getState().forgetNavigation(rootId)
   await useWorkspace.getState().removeRoot(rootId)
   // Project list is empty: reset the terminal, otherwise the shell sits in a removed workspace

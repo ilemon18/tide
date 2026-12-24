@@ -1,20 +1,19 @@
-import { beforeEach, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import type { Tab } from '../store/tabs'
 
-const { workspace, tabs, git, ui } = vi.hoisted(() => ({
-  workspace: { deleteEntry: vi.fn(), removeRoot: vi.fn(), roots: [{ id: '/other' }] },
+const { workspace, tabs, git, ui, api } = vi.hoisted(() => ({
+  api: { claimProject: vi.fn(), releaseProjectClaim: vi.fn() },
+  workspace: { deleteEntry: vi.fn(), removeRoot: vi.fn(), closeWorkspace: vi.fn(), roots: [{ id: '/other' }] },
   tabs: {
-    onDeleted: vi.fn(), closeTabs: vi.fn(), forgetNavigation: vi.fn(),
-    tabs: [
-      { id: 'copy', root: '', recoveredFrom: { root: '/repo', rel: 'a.ts' }, dirty: true },
-      { id: 'other', root: '', dirty: true },
-    ],
+    onDeleted: vi.fn(), closeTabs: vi.fn(), closeEverything: vi.fn(), forgetNavigation: vi.fn(),
+    tabs: [] as Partial<Tab>[],
   },
   git: { scheduleRefresh: vi.fn() },
-  ui: { confirm: vi.fn() },
+  ui: { confirm: vi.fn(), toast: vi.fn() },
 }))
 
 vi.mock('@tauri-apps/plugin-dialog', () => ({ open: vi.fn() }))
-vi.mock('./ipc', () => ({ api: {}, errorText: (error: unknown) => String(error) }))
+vi.mock('./ipc', () => ({ api, errorText: (error: unknown) => String(error) }))
 vi.mock('./paths', () => ({
   basename: (path: string) => path.split('/').pop() ?? path,
   dirname: vi.fn(),
@@ -37,7 +36,8 @@ vi.mock('../store/watcher', () => ({
 }))
 vi.mock('../i18n', () => ({ t: (key: string) => key }))
 
-import { deleteEntryFlow, removeRoot } from './actions'
+import { closeWorkspaceDialog, deleteEntryFlow, openWorkspace, removeRoot } from './actions'
+import { agentBridge } from './agentBridge'
 
 function deferred<T>() {
   let resolve!: (value: T | PromiseLike<T>) => void
@@ -47,9 +47,17 @@ function deferred<T>() {
 
 beforeEach(() => {
   vi.clearAllMocks()
+  tabs.tabs = [
+    { id: 'copy', root: '', recoveredFrom: { root: '/repo', rel: 'a.ts' }, dirty: true },
+    { id: 'other', root: '', dirty: true },
+  ]
+  api.claimProject.mockResolvedValue(false)
+  api.releaseProjectClaim.mockResolvedValue(undefined)
   workspace.deleteEntry.mockResolvedValue(true)
   ui.confirm.mockResolvedValue(true)
 })
+
+afterEach(() => { vi.restoreAllMocks() })
 
 it('moves to Trash without asking for confirmation', async () => {
   await deleteEntryFlow('/repo', 'src/notes.txt')
@@ -113,4 +121,48 @@ it('includes recovery copies when confirming project removal and leaves ordinary
   await removeRoot('/repo')
   expect(tabs.closeTabs).toHaveBeenCalledExactlyOnceWith(['copy'], { force: true })
   expect(workspace.removeRoot).toHaveBeenCalledExactlyOnceWith('/repo')
+})
+
+it('combines recovery copies and chat work in one discard prompt scoped to the removed root', async () => {
+  tabs.tabs.push(
+    { id: 'chat:one', root: '/repo', kind: 'chat' },
+    { id: 'chat:two', root: '/other', kind: 'chat' },
+  )
+  const work = vi.spyOn(agentBridge, 'unsentWork').mockReturnValue({ draft: {} })
+  await removeRoot('/repo')
+  expect(ui.confirm).toHaveBeenCalledExactlyOnceWith({
+    title: 'dialog.removeProject.title', message: 'dialog.removeProject.message\n\nagent.close.unsent',
+    confirmText: 'dialog.removeProject.confirm', danger: true,
+  })
+  expect(work).not.toHaveBeenCalledWith('two')
+  expect(tabs.closeTabs).toHaveBeenCalledExactlyOnceWith(['copy', 'chat:one'], { force: true })
+  expect(workspace.removeRoot).toHaveBeenCalledExactlyOnceWith('/repo')
+})
+
+it('releases a claimed project when a queue-only switch is canceled', async () => {
+  tabs.tabs = [{ id: 'chat:one', root: '/other', kind: 'chat' }]
+  vi.spyOn(agentBridge, 'unsentWork').mockReturnValue({ queue: [{}] })
+  ui.confirm.mockResolvedValueOnce(false)
+  expect(await openWorkspace('/new')).toBeNull()
+  expect(ui.confirm).toHaveBeenCalledExactlyOnceWith({
+    title: 'dialog.switchProject.title', message: 'agent.close.unsent',
+    confirmText: 'dialog.switchProject.confirm', danger: true,
+  })
+  expect(tabs.closeEverything).not.toHaveBeenCalled()
+  expect(workspace.closeWorkspace).not.toHaveBeenCalled()
+  expect(api.releaseProjectClaim).toHaveBeenCalledExactlyOnceWith('/new')
+})
+
+it('aborts a project close when a new draft appears during the file prompt', async () => {
+  tabs.tabs.push({ id: 'chat:one', root: '/other', kind: 'chat' })
+  const work = vi.spyOn(agentBridge, 'unsentWork')
+  const prompt = deferred<boolean>()
+  ui.confirm.mockReturnValueOnce(prompt.promise)
+  const closing = closeWorkspaceDialog()
+  work.mockReturnValue({ draft: {} })
+  prompt.resolve(true)
+  await closing
+  expect(tabs.closeEverything).not.toHaveBeenCalled()
+  expect(workspace.closeWorkspace).not.toHaveBeenCalled()
+  expect(ui.toast).toHaveBeenCalledWith('agent.close.changed', 'warning')
 })

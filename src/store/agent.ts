@@ -37,7 +37,7 @@ import {
   type AgentDraft,
   type AgentSkillInfo,
 } from '../lib/agentCommand'
-import { interruptedTurn } from '../lib/agentRecovery'
+import { hasUnsentDraft, interruptedTurn } from '../lib/agentRecovery'
 import { isContextFull, isContextOverflow } from '../lib/agentContextLimit'
 import { buildCompactPrompt, compactInstruction } from '../lib/agentCompact'
 import { t } from '../i18n'
@@ -596,6 +596,7 @@ type AgentStore = {
   loadChat: (id: string, expectedRoot?: string) => Promise<void>
   /** Read a transcript on row hover/focus so a click can promote it without another IPC read. */
   preloadChat: (id: string, root: string) => Promise<void>
+  discardUnsentWork: (id: string) => void
   forgetChat: (id: string) => void
   openChatTab: (id: string) => void
   /** Open a chat tab; mentions seed the composer with @file / @folder chips */
@@ -1287,6 +1288,15 @@ export const useAgent = create<AgentStore>((set, get) => {
     return { queues, ...(!items.length ? clearPause(chatId) : {}) }
   }
 
+  const discardWork = (id: string) => {
+    const { chatDrafts: drafts, queues, pausedQueues } = get()
+    if (!drafts[id] && !queues[id] && !pausedQueues[id]) return
+    const chatDrafts = { ...drafts }
+    delete chatDrafts[id]
+    unqueueMenuBarTasks(id, (queues[id] ?? []).filter(item => !item.action).map(item => item.id))
+    return { chatDrafts, ...queueUpdate(id, []) }
+  }
+
   type ResetChatOptions = { keepTitle?: boolean; preserveQueue?: boolean }
   const performResetChat = (chatId: string, options: ResetChatOptions = {}): Promise<boolean> => {
     if (get().deletingChats[chatId]) return Promise.resolve(false)
@@ -1824,7 +1834,7 @@ export const useAgent = create<AgentStore>((set, get) => {
         !chat.messages.length && !chat.sessionId && !chat.sessionAction && !chat.compactSummary && !chat.compactPending &&
         !chat.activeRunId && !chat.currentContext && !chat.sessionUsage && !chat.sessionCost &&
         !(page?.total || page?.hasEarlier || page?.hasLater || page?.hasPendingQuestion || page?.hasUnhandledPlanAction || page?.pendingMessageId) &&
-        !draft?.text && !draft?.command && !draft?.attachments?.length && !draft?.mentions?.length && !draft?.skills?.length &&
+        !hasUnsentDraft(draft) &&
         !state.queues[id]?.length && state.running[id] === undefined && !state.loadingChats[id] && !state.pageLoading[id] &&
         !state.deletingChats[id] && !state.interjecting[id] && !resetLocks.has(id) && !evictions.has(id) &&
         ![...planActionLocks].some(key => key.startsWith(`${id}:`)) && state.localPicker?.chatId !== id
@@ -2748,21 +2758,24 @@ export const useAgent = create<AgentStore>((set, get) => {
       }
     },
 
+    discardUnsentWork: (id) => {
+      if (get().deletingChats[id]) return
+      const discarded = discardWork(id)
+      if (discarded) set(discarded)
+    },
+
     forgetChat: (id) => {
       chatEpochs.delete(id)
-      const queuedMenuBarIds = (get().queues[id] ?? []).filter((item) => !item.action).map((item) => item.id)
       const leaving = get().chats[id]
       const chats = { ...get().chats }
       delete chats[id]
       const running = { ...get().running }
       delete running[id]
-      const chatDrafts = { ...get().chatDrafts }
-      delete chatDrafts[id]
       const chatFocusOrder = { ...get().chatFocusOrder }
       delete chatFocusOrder[id]
       const interjecting = { ...get().interjecting }
       delete interjecting[id]
-      unqueueMenuBarTasks(id, queuedMenuBarIds)
+      const discarded = discardWork(id)
       void api.agentMenuBarRemove(id, nextAgentMenuBarRevision()).catch(() => {})
       const timer = timers.get(id)
       if (timer) clearTimeout(timer)
@@ -2777,7 +2790,7 @@ export const useAgent = create<AgentStore>((set, get) => {
       delete loadingChats[id]
       const focusRequests = { ...get().focusRequests }
       delete focusRequests[id]
-      set({ chats, running, chatDrafts, chatFocusOrder, ...queueUpdate(id, []), interjecting, pages, pageLoading, loadingChats, focusRequests,
+      set({ chats, running, chatFocusOrder, ...discarded, interjecting, pages, pageLoading, loadingChats, focusRequests,
         ...(get().historyTarget?.chatId === id ? { historyTarget: null } : {}),
         ...(get().localPicker?.chatId === id ? { localPicker: null } : {}) })
     },

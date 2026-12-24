@@ -3,7 +3,10 @@ import { t } from '../i18n'
 import { useUi } from '../store/ui'
 import { budget } from './memoryBudget'
 import { agentBridge } from './agentBridge'
-import { flushAgentWork, forgetAgentWork, pruneAgentWork, restoreAgentWork, watchAgentWork } from './agentRecoverySync'
+import { hasUnsentDraft } from './agentRecovery'
+import {
+  flushAgentWork, forgetAgentWork, pruneAgentWork, recoveryReadyForRestart, restoreAgentWork, watchAgentWork,
+} from './agentRecoverySync'
 import { nextAgentMenuBarRevision } from './agentMenuBar'
 import { api } from './ipc'
 import { chatTabId, flushAgentChatWrites, useAgent } from '../store/agent'
@@ -57,7 +60,7 @@ export function installAgentTabSync() {
 }
 
 /** Write now (window hide / close): otherwise a just-open chat tab disappears on restart */
-export function flushAgentTabs() {
+export function flushAgentTabs(source: 'session' | 'install' = 'session') {
   if (!armed || !IS_PRIMARY_WINDOW) return
   if (!useSettings.getState().agentEnabled) return
   if (timer) {
@@ -67,7 +70,7 @@ export function flushAgentTabs() {
   const payload = collect()
   lastKey = JSON.stringify(payload)
   watchAgentWork(payload.tabs)
-  flushAgentWork()
+  flushAgentWork(source)
   return api.agentTabsSave(payload.tabs, payload.active).catch(() => {
     if (useSettings.getState().agentRecovery) useUi.getState().toast(t('agent.recovery.incomplete'), 'warning')
   })
@@ -122,15 +125,25 @@ export async function restoreAgentChats() {
 /** Closing a chat tab stops its process and lets its transcript settle before it leaves memory */
 export function installAgentBridge() {
   agentBridge.flushBeforeInstall = async () => {
-    await Promise.all([flushAgentChatWrites(), flushAgentTabs()])
+    await Promise.all([flushAgentChatWrites(), flushAgentTabs('install')])
   }
+  agentBridge.recoveryReadyForRestart = () => !IS_PRIMARY_WINDOW || recoveryReadyForRestart()
   agentBridge.onChatDeleted = flushAgentTabs
   agentBridge.isChatRunning = (chatId) => useAgent.getState().chats[chatId]?.status === 'running' || !!useAgent.getState().deletingChats[chatId]
+  agentBridge.unsentWork = chatId => {
+    const state = useAgent.getState()
+    const draft = state.chatDrafts[chatId]
+    const queue = state.queues[chatId]
+    const hasDraft = hasUnsentDraft(draft)
+    if (hasDraft || queue?.length) return { draft: hasDraft ? draft : undefined, queue: queue?.length ? queue : undefined }
+  }
   agentBridge.onTabClosed = (chatId) => {
     if (IS_PRIMARY_WINDOW) forgetAgentWork(chatId)
     // The close is authoritative even when deletion already owns the chat record.
     void api.agentMenuBarRemove(chatId, nextAgentMenuBarRevision()).catch(() => {})
     if (useAgent.getState().deletingChats[chatId]) return
+    // Reopening during the transcript grace period must not revive a discarded draft or queue.
+    useAgent.getState().discardUnsentWork(chatId)
     void useAgent.getState().stop(chatId)
     setTimeout(() => {
       if (!useTabs.getState().tabs.some((tab) => tab.id === chatTabId(chatId))) {

@@ -2,6 +2,7 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { AgentChat } from '../store/agent'
 import { readAgentWork, writeAgentWork, type AgentWork } from './agentRecovery'
+import { budget } from './memoryBudget'
 
 const root = '/repo'
 const ref = { id: 'chat-a', root }
@@ -38,7 +39,7 @@ vi.mock('../store/tabs', () => ({ useTabs: {
 } }))
 vi.mock('../store/agent', async () => {
   const { create } = await import('zustand')
-  return { chatTabId: (id: string) => 'chat:' + id, useAgent: create(() => ({
+  return { chatTabId: (id: string) => 'chat:' + id, flushAgentChatWrites: vi.fn(), useAgent: create(() => ({
     loadChat: mocks.load, sendMessage: mocks.send, chats: {}, chatDrafts: {}, queues: {},
     interjecting: {}, deletingChats: {}, pausedQueues: {},
   })) }
@@ -53,6 +54,7 @@ beforeEach(() => {
   writeAgentWork(ref.id, root, work)
 })
 afterEach(async () => {
+  vi.restoreAllMocks()
   const { watchAgentWork } = await import('./agentRecoverySync')
   if (mocks.primary) watchAgentWork([])
   vi.useRealTimers()
@@ -138,5 +140,112 @@ it('forgets a closed tab and never checkpoints a queued copy after it was consum
   expect(readAgentWork(ref.id, root)?.queue).toEqual([])
   sync.forgetAgentWork(ref.id)
   await vi.advanceTimersByTimeAsync(500)
+  expect(readAgentWork(ref.id, root)).toBeUndefined()
+})
+
+it('retries the latest owned draft and held queue without retaining the old text or launching a turn', async () => {
+  const { session, sync, useAgent } = await setup()
+  await session.restoreAgentChats()
+  mocks.toast.mockClear()
+  const write = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new Error('quota') })
+  useAgent.setState({ chatDrafts: { [ref.id]: { text: 'private draft', mentions: [] } } })
+  await vi.advanceTimersByTimeAsync(500)
+  const failed = sync.useAgentRecoveryFailures.getState()
+  expect(failed).toEqual(new Map([[ref.id, { root, reason: 'storage' }]]))
+  expect(readAgentWork(ref.id, root)).toBeUndefined()
+  expect(mocks.toast).toHaveBeenCalledExactlyOnceWith('agent.recovery.saveFailed', 'warning',
+    expect.objectContaining({ label: 'agent.tasks.center' }))
+  expect(sync.retryAgentWork(ref.id, '/other')).toBeUndefined()
+  await vi.advanceTimersByTimeAsync(5000)
+  expect(write).toHaveBeenCalledOnce()
+  expect(sync.retryAgentWork(ref.id, root)).toBe('storage')
+  expect(sync.useAgentRecoveryFailures.getState()).toBe(failed)
+  expect(mocks.toast).toHaveBeenCalledOnce()
+  write.mockRestore()
+
+  const draft = { text: 'edited before retry', mentions: [] }
+  useAgent.setState({ chatDrafts: { [ref.id]: draft } })
+  sync.rememberComposerRange(ref.id, draft.text, 8, 3)
+  expect(sync.retryAgentWork(ref.id, root)).toBe('saved')
+  expect(readAgentWork(ref.id, root)).toEqual({ draft, queue: work.queue, paused: true, selection: { anchor: 8, head: 3 } })
+  expect(sync.useAgentRecoveryFailures.getState().size).toBe(0)
+  expect(sync.retryAgentWork(ref.id, root)).toBeUndefined()
+  expect(useAgent.getState().pausedQueues[ref.id]).toBe(true)
+  expect(mocks.send).not.toHaveBeenCalled()
+})
+
+it('retries storage failures on session flush without retrying them on unrelated edits', async () => {
+  const { session, sync, useAgent } = await setup()
+  await session.restoreAgentChats()
+  const write = vi.spyOn(Storage.prototype, 'setItem').mockImplementationOnce(() => { throw new Error('quota') })
+  useAgent.setState({ chatDrafts: { [ref.id]: { text: 'latest', mentions: [] } } })
+  await vi.advanceTimersByTimeAsync(500)
+  sync.watchAgentWork([ref, { id: 'second', root }])
+  useAgent.setState(state => ({
+    chats: { ...state.chats, second: { ...chat, id: 'second' } },
+    chatDrafts: { ...state.chatDrafts, second: { text: 'unrelated', mentions: [] } },
+  }))
+  await vi.advanceTimersByTimeAsync(500)
+  expect(write).toHaveBeenCalledTimes(2)
+  expect(readAgentWork(ref.id, root)).toBeUndefined()
+  expect(readAgentWork('second', root)?.draft?.text).toBe('unrelated')
+  await session.flushAgentTabs()
+  expect(readAgentWork(ref.id, root)?.draft?.text).toBe('latest')
+  expect(sync.useAgentRecoveryFailures.getState().size).toBe(0)
+  expect(mocks.send).not.toHaveBeenCalled()
+})
+
+it('checks the latest edits before restart and respects disabled recovery', async () => {
+  const { session, sync, useAgent, useSettings } = await setup()
+  await session.restoreAgentChats()
+  session.installAgentBridge()
+  const { agentBridge } = await import('./agentBridge')
+  mocks.toast.mockClear()
+  await agentBridge.flushBeforeInstall()
+  vi.spyOn(Storage.prototype, 'setItem').mockImplementationOnce(() => { throw new Error('quota') })
+  useAgent.setState({ chatDrafts: { [ref.id]: { text: 'late edit', mentions: [] } } })
+  expect(agentBridge.recoveryReadyForRestart()).toBe(false)
+  expect(agentBridge.recoveryReadyForRestart()).toBe(false)
+  expect(mocks.toast).not.toHaveBeenCalled()
+  await agentBridge.flushBeforeInstall()
+  expect(agentBridge.recoveryReadyForRestart()).toBe(true)
+  expect(readAgentWork(ref.id, root)?.draft?.text).toBe('late edit')
+  useSettings.setState({ agentRecovery: false })
+  expect(sync.recoveryReadyForRestart()).toBe(true)
+  expect(readAgentWork(ref.id, root)).toBeUndefined()
+})
+
+it('clears size failures on a successful edit without truncating or replaying the queue', async () => {
+  const { session, sync, useAgent } = await setup()
+  await session.restoreAgentChats()
+  const text = 'x'.repeat(budget.agentRecoveryChars() + 1)
+  useAgent.setState({ chatDrafts: { [ref.id]: { text, mentions: [] } } })
+  await vi.advanceTimersByTimeAsync(500)
+  expect(sync.useAgentRecoveryFailures.getState().get(ref.id)?.reason).toBe('limit')
+  expect(useAgent.getState().chatDrafts[ref.id].text).toBe(text)
+  expect(readAgentWork(ref.id, root)).toBeUndefined()
+  useAgent.setState({ chatDrafts: { [ref.id]: { text: 'shorter', mentions: [] } } })
+  await vi.advanceTimersByTimeAsync(500)
+  expect(sync.useAgentRecoveryFailures.getState().size).toBe(0)
+  expect(readAgentWork(ref.id, root)?.queue).toEqual(work.queue)
+  expect(mocks.send).not.toHaveBeenCalled()
+})
+
+it.each(['forget', 'clear', 'opt-out', 'consumed'] as const)('invalidates failed copies after %s', async action => {
+  const { session, sync, useAgent, useSettings } = await setup()
+  await session.restoreAgentChats()
+  const write = vi.spyOn(Storage.prototype, 'setItem').mockImplementationOnce(() => { throw new Error('quota') })
+  useAgent.setState({ chatDrafts: {} })
+  await vi.advanceTimersByTimeAsync(0)
+  expect(sync.useAgentRecoveryFailures.getState().get(ref.id)?.reason).toBe('storage')
+  if (action === 'forget') sync.forgetAgentWork(ref.id)
+  if (action === 'clear') sync.clearSavedAgentWork()
+  if (action === 'opt-out') useSettings.setState({ agentRecovery: false })
+  if (action === 'consumed') useAgent.setState({ queues: {}, pausedQueues: {} })
+  await vi.advanceTimersByTimeAsync(500)
+  expect(sync.retryAgentWork(ref.id, root)).toBeUndefined()
+  expect(sync.useAgentRecoveryFailures.getState().size).toBe(0)
+  sync.flushAgentWork()
+  expect(write).toHaveBeenCalledOnce()
   expect(readAgentWork(ref.id, root)).toBeUndefined()
 })

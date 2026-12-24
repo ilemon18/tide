@@ -22,6 +22,7 @@ vi.mock('../store/agent', () => ({ useAgent: { getState: () => ({ addContext, ch
 import { editorSelections } from '../editor/selectionRegistry'
 import { terminalSelections } from './terminalSelection'
 import { buildCommands, commandAvailable } from './commands'
+import { agentBridge } from './agentBridge'
 import { registerCommandHandlers } from './commandRuntime'
 const disposers: Array<() => void> = []
 afterEach(() => {
@@ -33,6 +34,7 @@ afterEach(() => {
   state.tabs = []
   state.activeId = 'terminal'
   state.chats = {}
+  vi.restoreAllMocks()
   vi.clearAllMocks()
 })
 
@@ -98,6 +100,17 @@ it('blocks close commands while the active chat is running', () => {
   expect(commandAvailable('tab.close')).toBe(false)
   expect(commandAvailable('tab.closeCurrent')).toBe(false)
   expect(buildCommands().some(command => command.id === 'tab.close')).toBe(false)
+})
+
+it('offers Close Unmodified only when something besides the protected chat can close', () => {
+  state.tabs = [{ id: 'chat:one', kind: 'chat' }]
+  state.activeId = 'chat:one'
+  state.chats = { one: { status: 'running' } }
+  vi.spyOn(agentBridge, 'unsentWork').mockReturnValue({ queue: [{}] })
+  expect(commandAvailable('tab.closeUnmodified')).toBe(false)
+  state.tabs.push({ id: 'file', kind: 'file' })
+  expect(commandAvailable('tab.closeUnmodified')).toBe(true)
+  expect(commandAvailable('tab.closeAll')).toBe(false)
 })
 
 it('blocks bulk close commands when their target set contains a running chat', () => {

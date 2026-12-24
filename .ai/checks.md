@@ -75,7 +75,8 @@ keywords:
 - `AgentTurnChanges.test.tsx`, `agentTurnChanges.test.ts` and `GitPatchPreview.test.tsx` guard filtered navigation,
   undo isolation, stale reads and selected rows. Task, history, chat and store tests cover review entry and draft limits.
 - `agent.test.ts`, `AgentChat.test.tsx`, `AgentComposer.test.tsx` and `AgentTaskCenter.test.tsx` cover queue pause, ordering, control boundaries, draft ownership, launch recovery and status labels.
-- `agentRecovery.test.ts` and `agentRecoverySync.test.ts` cover snapshot validation, primary ownership, queue holds, selection and clearing. Agent, settings and update tests guard interrupted turns, consent, migration and install flushing.
+- `agentRecovery.test.ts` and `agentRecoverySync.test.ts` cover snapshots, primary ownership, queue holds, selection, clearing and retry. Agent, task center, settings and update tests guard interruptions, privacy, consent, migration and install retry.
+- `agentSession.test.ts`, `tabs.test.ts`, `actions.delete.test.ts`, Agent, TabBar and command tests guard unsent close consent, stale prompts, project scope and immediate discard.
 - `agentContextPreview.test.ts`, `AgentContextDialog.test.tsx`, usage and store tests guard prompt counts, duplicate selection, window limits, stale drafts and compression without losing edits.
 - `agentVerification.test.ts` (lib/store), `AgentVerificationDialog.test.tsx`, watcher, task and turn tests cover
   command consent, reruns, expiry, cancellation, status and draft ownership. Rust `git_actions` tests guard

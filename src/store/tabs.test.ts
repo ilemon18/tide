@@ -12,7 +12,10 @@ vi.mock('../lib/ipc', () => ({
   },
   errorText: String,
 }))
-vi.mock('../i18n', () => ({ t: (key: string) => key, tp: (key: string) => key }))
+vi.mock('../i18n', () => ({
+  t: (key: string, params?: unknown) => key === 'agent.close.unsent' ? JSON.stringify(params) : key,
+  tp: (key: string) => key,
+}))
 vi.mock('../editor/stateCache', () => ({
   cacheEditorState: vi.fn(), clearEditorStates: vi.fn(), createFileState: vi.fn(),
   dropEditorState: vi.fn(), getEditorState: vi.fn(), markCleanDoc: vi.fn(),
@@ -27,7 +30,7 @@ vi.mock('../editor/scrollMemory', () => ({
 }))
 vi.mock('../editor/conflicts', () => ({ conflictField: {}, looksLikeConflict: () => false }))
 vi.mock('../lib/formatting', () => ({ formatWithSelectedTool: vi.fn() }))
-const { testSettings, useWorkspaceCalls, confirmUnsaved, confirm, toast, onTabClosed, isChatRunning } = vi.hoisted(() => ({
+const { testSettings, useWorkspaceCalls, confirmUnsaved, confirm, toast, onTabClosed, isChatRunning, unsentWork } = vi.hoisted(() => ({
   testSettings: {
     autoSave: false,
     formatTool: 'auto',
@@ -41,6 +44,7 @@ const { testSettings, useWorkspaceCalls, confirmUnsaved, confirm, toast, onTabCl
   toast: vi.fn(),
   onTabClosed: vi.fn(),
   isChatRunning: vi.fn<(id: string) => boolean>(() => false),
+  unsentWork: vi.fn<(id: string) => { draft?: object; queue?: readonly object[] } | undefined>(),
 }))
 vi.mock('./settings', () => ({ useSettings: { getState: () => testSettings } }))
 vi.mock('./workspace', () => ({
@@ -58,7 +62,7 @@ vi.mock('./git', () => ({ useGit: { getState: () => ({ statuses: {}, scheduleRef
 vi.mock('./blame', () => ({ useBlame: { getState: () => ({ invalidate: vi.fn(), scheduleFetch: vi.fn() }) } }))
 vi.mock('./fileIndex', () => ({ useFileIndex: { getState: () => ({ invalidate: vi.fn() }) } }))
 vi.mock('./ui', () => ({ useUi: { getState: () => ({ confirmUnsaved, confirm, toast }) } }))
-vi.mock('../lib/agentBridge', () => ({ agentBridge: { onTabClosed, isChatRunning } }))
+vi.mock('../lib/agentBridge', () => ({ agentBridge: { onTabClosed, isChatRunning, unsentWork } }))
 
 import { save as saveDialog } from '@tauri-apps/plugin-dialog'
 import { createFileState, dropEditorState, getEditorState } from '../editor/stateCache'
@@ -112,6 +116,7 @@ beforeEach(() => {
   })
   useWorkspaceCalls.roots = []
   isChatRunning.mockReset().mockReturnValue(false)
+  unsentWork.mockReset()
   confirmUnsaved.mockResolvedValue('discard')
   confirm.mockResolvedValue(true)
   useTabs.setState({ graphReturn: null, navigation: { back: [], forward: [] }, reveal: null, opening: false })
@@ -472,6 +477,104 @@ describe('collapse empty panes', () => {
     expect(useTabs.getState().tabs).toBe(before.tabs)
     expect(useTabs.getState().splitOrientation).toBe('row')
     expect(dropEditorState).not.toHaveBeenCalled()
+  })
+})
+
+describe('unsent Agent close protection', () => {
+  it('keeps the last tab on cancel and discards only after consent', async () => {
+    unsentWork.mockReturnValue({ draft: { text: 'private text' } })
+    confirm.mockResolvedValueOnce(false)
+    const before = useTabs.getState()
+    await before.closeActive()
+    expect(confirm).toHaveBeenCalledExactlyOnceWith({
+      title: 'agent.close.title', message: JSON.stringify({ chats: 1, drafts: 1, queued: 0 }),
+      confirmText: 'agent.close.discard', danger: true,
+    })
+    expect(useTabs.getState().groups).toBe(before.groups)
+    expect(onTabClosed).not.toHaveBeenCalled()
+    expect(dropEditorState).not.toHaveBeenCalled()
+    await useTabs.getState().close(chat.id)
+    expect(onTabClosed).toHaveBeenCalledExactlyOnceWith('one')
+    expect(useTabs.getState().tabs).toEqual([file])
+  })
+
+  it('counts drafts and queue entries once and preserves the batch if either dialog is canceled', async () => {
+    const draft = { text: 'private draft' }
+    const queue = [{ text: 'private item' }, { action: 'reset-chat' }]
+    unsentWork.mockImplementation(id => id === 'one' ? { draft } : { queue })
+    split([file], [chat, tab('chat:two', 'chat'), { ...tab('unsaved'), dirty: true }])
+    const before = useTabs.getState()
+    confirm.mockResolvedValueOnce(false)
+    await before.closeAll()
+    expect(confirm).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
+      message: JSON.stringify({ chats: 2, drafts: 1, queued: 2 }),
+    }))
+    expect(confirmUnsaved).not.toHaveBeenCalled()
+    confirmUnsaved.mockResolvedValueOnce('cancel')
+    await before.closeAll()
+    expect(confirmUnsaved).toHaveBeenCalledOnce()
+    expect(useTabs.getState().tabs).toBe(before.tabs)
+    expect(onTabClosed).not.toHaveBeenCalled()
+    expect(dropEditorState).not.toHaveBeenCalled()
+  })
+
+  it('skips drafted and queued chats in Close Unmodified while closing clean files', async () => {
+    const second = tab('chat:two', 'chat')
+    unsentWork.mockImplementation(id => id === 'one' ? { draft: {} } : { queue: [{}] })
+    split([file], [chat, second, tab('clean')])
+    await useTabs.getState().closeUnmodified()
+    expect(useTabs.getState().tabs).toEqual([file, chat, second])
+    expect(confirm).not.toHaveBeenCalled()
+    expect(onTabClosed).not.toHaveBeenCalled()
+  })
+
+  it('closes just one view of a shared chat without discarding its work', async () => {
+    split([file, chat], [chat])
+    unsentWork.mockReturnValue({ queue: [{}] })
+    await useTabs.getState().closeAll()
+    expectSinglePane([file.id, chat.id])
+    expect(onTabClosed).not.toHaveBeenCalled()
+    expect(confirm).not.toHaveBeenCalled()
+  })
+
+  it.each(['draft', 'queue'] as const)('rejects consent if the %s changes without a count change', async kind => {
+    const work = () => kind === 'draft' ? { draft: {} } : { queue: [{}] }
+    unsentWork.mockReturnValue(work())
+    confirm.mockImplementationOnce(async () => {
+      unsentWork.mockReturnValue(work())
+      return true
+    })
+    await useTabs.getState().closeActive()
+    expect(useTabs.getState().tabs).toEqual([file, chat])
+    expect(onTabClosed).not.toHaveBeenCalled()
+    expect(toast).toHaveBeenCalledWith('agent.close.changed', 'warning')
+  })
+
+  it('keeps a chat moved to a different pane during confirmation', async () => {
+    unsentWork.mockReturnValue({ draft: {} })
+    confirm.mockImplementationOnce(async () => {
+      split([chat], [file])
+      return true
+    })
+    await useTabs.getState().closeActive()
+    expect(useTabs.getState().groups[0].order).toEqual([chat.id])
+    expect(onTabClosed).not.toHaveBeenCalled()
+    expect(toast).toHaveBeenCalledWith('agent.close.changed', 'warning')
+  })
+
+  it.each(['draft', 'run'] as const)('preserves new %s activity during file confirmation', async kind => {
+    split([file], [chat, { ...tab('unsaved'), dirty: true }])
+    const before = useTabs.getState()
+    confirmUnsaved.mockImplementationOnce(async () => {
+      if (kind === 'draft') unsentWork.mockReturnValue({ draft: {} })
+      else isChatRunning.mockReturnValue(true)
+      return 'discard'
+    })
+    await before.closeAll()
+    expect(useTabs.getState().tabs).toBe(before.tabs)
+    expect(onTabClosed).not.toHaveBeenCalled()
+    expect(dropEditorState).not.toHaveBeenCalled()
+    expect(toast).toHaveBeenCalledWith('agent.close.changed', 'warning')
   })
 })
 

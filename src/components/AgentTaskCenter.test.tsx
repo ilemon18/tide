@@ -7,6 +7,8 @@ import { useVerification, invalidateVerifications } from '../store/agentVerifica
 import { useTabs } from '../store/tabs'
 import { useUi } from '../store/ui'
 import { runRuntimeCommand, runtimeCommandAvailable } from '../lib/commandRuntime'
+import { readAgentWork } from '../lib/agentRecovery'
+import { flushAgentWork, useAgentRecoveryFailures, watchAgentWork } from '../lib/agentRecoverySync'
 import { api } from '../lib/ipc'
 import AgentTaskCenter from './AgentTaskCenter'
 import { Toasts } from './Toasts'
@@ -198,6 +200,64 @@ it('orders approvals first across projects, updates elapsed time only in the dia
   fireEvent.click(rows[0])
   expect(useAgent.getState().resumeChat).toHaveBeenCalledWith('b', '/other', 'reply-b')
   expect(screen.queryByRole('dialog')).toBeNull()
+})
+
+it('opens the task center from a recovery warning and retries only the selected local copy', () => {
+  useSettings.setState({ agentRecovery: true })
+  const idle = (id: string): AgentChat => ({ ...chat(id), status: 'idle', activeRunId: undefined, messages: [] })
+  const a = idle('a')
+  const b = idle('b')
+  const draft = { text: 'Private unfinished work', mentions: [] }
+  useAgent.setState({ chats: { a, b }, running: {}, chatDrafts: { a: draft, b: draft } })
+  watchAgentWork([a, b])
+  try {
+    render(<><AgentTaskCenter /><Toasts /></>)
+    const write = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new Error('quota') })
+    act(() => flushAgentWork())
+    expect(screen.getByText('agent.recovery.saveFailed')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'agent.tasks.center' }))
+    fireEvent.click(screen.getByRole('button', { name: 'agent.tasks.attention 2' }))
+    fireEvent.click(screen.getByRole('button', { name: 'agent.tasks.currentOnly' }))
+    expect(screen.getByText('agent.recovery.storage')).toBeTruthy()
+    expect(screen.queryByText('Task b')).toBeNull()
+    expect(document.body.textContent).not.toContain(draft.text)
+    write.mockRestore()
+    fireEvent.click(screen.getByRole('button', { name: 'agent.recovery.retry' }))
+    expect(readAgentWork(a.id, a.root)?.draft).toEqual(draft)
+    expect(readAgentWork(b.id, b.root)).toBeUndefined()
+    expect(screen.getByText('agent.recovery.saved')).toBeTruthy()
+    expect(screen.queryByText('agent.recovery.retry')).toBeNull()
+    expect(screen.getByRole('button', { name: 'agent.tasks.attention 0' })).toBeTruthy()
+    expect(document.activeElement).toBe(screen.getByRole('searchbox'))
+    fireEvent.click(screen.getByRole('button', { name: 'agent.tasks.unsent 1' }))
+    expect(screen.getByText('Task a')).toBeTruthy()
+    expect(useAgent.getState().resumeChat).not.toHaveBeenCalled()
+    expect(useAgent.getState().sendMessage).not.toHaveBeenCalled()
+    expect(useAgent.getState().setQueuePaused).not.toHaveBeenCalled()
+    expect(api.requestTaskAttention).not.toHaveBeenCalled()
+  } finally {
+    act(() => {
+      watchAgentWork([])
+      useSettings.setState({ agentRecovery: false })
+    })
+  }
+})
+
+it('ignores a recovery warning from a different project or a consumed draft', () => {
+  useAgent.setState({ chatDrafts: { a: { text: 'private', mentions: [] } } })
+  try {
+    useAgentRecoveryFailures.setState(new Map([['a', { root: '/elsewhere', reason: 'invalid' as const }]]), true)
+    render(<AgentTaskCenter />)
+    open()
+    expect(screen.queryByText('agent.recovery.retry')).toBeNull()
+    act(() => useAgentRecoveryFailures.setState(new Map([['a', { root: '/repo', reason: 'limit' as const }]]), true))
+    expect(screen.getByText('agent.recovery.limit')).toBeTruthy()
+    act(() => useAgent.setState({ chatDrafts: {} }))
+    expect(screen.queryByText('agent.recovery.retry')).toBeNull()
+    expect(screen.getByRole('button', { name: 'agent.tasks.attention 0' })).toBeTruthy()
+  } finally {
+    act(() => useAgentRecoveryFailures.setState(new Map(), true))
+  }
 })
 
 it('finds draft-only chats across projects without displaying or sending their contents', () => {

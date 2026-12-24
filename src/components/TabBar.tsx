@@ -1,4 +1,5 @@
 import { useShortcut, useShortcutTip } from '../lib/useShortcut'
+import { isUnmodifiedCloseTarget } from '../lib/agentSessionClose'
 import {
   memo,
   useCallback,
@@ -454,7 +455,7 @@ export function TabBar({
   const closeOthersTargets = menuTab ? tabs.filter((tab) => tab.id !== menuTab.id && !tab.pinned) : []
   const closeLeftTargets = index > 0 ? tabs.slice(0, index).filter((tab) => !tab.pinned) : []
   const closeRightTargets = index >= 0 ? tabs.slice(index + 1).filter((tab) => !tab.pinned) : []
-  const closeUnmodifiedTargets = tabs.filter((tab) => !tab.dirty && !tab.pinned)
+  const closeUnmodifiedTargets = menu ? tabs.filter(isUnmodifiedCloseTarget) : []
   const reloadFromDisk = useCallback(async (tab: Tab) => {
     const ok = await useUi.getState().confirm({
       title: t('dialog.reloadFromDisk.title'),
@@ -498,7 +499,7 @@ export function TabBar({
           disabled: hasRunning(tabs),
           onClick: () => void closeAll(),
         },
-        { label: t('tabs.closeUnmodified'), disabled: hasRunning(closeUnmodifiedTargets), onClick: () => void closeUnmodified() },
+        { label: t('tabs.closeUnmodified'), disabled: !closeUnmodifiedTargets.length || hasRunning(closeUnmodifiedTargets), onClick: () => void closeUnmodified() },
         ...(reloadChangedTab
           ? [
               { type: 'separator' as const },

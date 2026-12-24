@@ -29,13 +29,13 @@ afterEach(() => { vi.restoreAllMocks(); localStorage.clear() })
 
 it('round-trips the complete unsent draft and ordered queue and binds them to their chat and root', () => {
   const before = work()
-  expect(writeAgentWork('chat-a', root, before)).toBe(true)
+  expect(writeAgentWork('chat-a', root, before)).toBe('saved')
   expect(readAgentWork('chat-a', root)).toEqual(before)
   expect(readAgentWork('chat-b', root)).toBeUndefined()
   expect(() => readAgentWork('chat-a', '/other')).toThrow()
   expect(hasUnsentDraft({ text: '', mentions: [], quote: before.draft?.quote })).toBe(true)
   expect(hasUnsentDraft({ text: '', mentions: [], command: 'plan' })).toBe(true)
-  expect(writeAgentWork('chat-a', root, { queue: [], paused: false })).toBe(true)
+  expect(writeAgentWork('chat-a', root, { queue: [], paused: false })).toBe('saved')
   expect(readAgentWork('chat-a', root)).toBeUndefined()
 })
 
@@ -59,13 +59,22 @@ it('rejects damaged snapshots atomically instead of restoring a partial queue', 
   expect(() => readAgentWork('chat-a', root)).toThrow()
 })
 
-it('removes stale work on oversized writes and handles unavailable storage', () => {
-  expect(writeAgentWork('chat-a', root, work())).toBe(true)
+it('distinguishes size, validation and storage failures without leaving a stale recovery copy', () => {
+  expect(writeAgentWork('chat-a', root, work())).toBe('saved')
   const large = { ...work(), draft: { text: 'x'.repeat(budget.agentRecoveryChars()), mentions: [] } }
-  expect(writeAgentWork('chat-a', root, large)).toBe(false)
+  expect(writeAgentWork('chat-a', root, large)).toBe('limit')
   expect(readAgentWork('chat-a', root)).toBeUndefined()
+  const entries = Array.from({ length: budget.agentRecoveryQueue() + 1 }, (_, i) => ({
+    id: 'item-' + i, text: 'later', mentions: [],
+  }))
+  expect(writeAgentWork('chat-a', root, { ...work(), queue: entries })).toBe('limit')
+  expect(writeAgentWork('chat-a', root, work())).toBe('saved')
+  expect(writeAgentWork('chat-a', root, { ...work(), queue: [entries[0], entries[0]] })).toBe('invalid')
+  expect(readAgentWork('chat-a', root)).toBeUndefined()
+  expect(writeAgentWork('chat-a', root, work())).toBe('saved')
   vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new Error('quota') })
-  expect(writeAgentWork('chat-a', root, work())).toBe(false)
+  expect(writeAgentWork('chat-a', root, work())).toBe('storage')
+  expect(readAgentWork('chat-a', root)).toBeUndefined()
 })
 
 it('clears only Agent copies and can retain the current tab list', () => {

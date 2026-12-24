@@ -82,8 +82,8 @@ transcripts and UI. Input: [agent-composer.md](./agent-composer.md); history: [a
   [menu-bar.md](./menu-bar.md), never to a provider adapter or transcript.
 - Tasks use owned tabs, no I/O. Cache draft presence only. Reuse rows on typing/streaming. Tick visible rows only.
   Filter by title/project name, count once, keep selection by chat ID. Decisions outrank latest-page results.
-  Attention includes interruptions, held queues and same-turn check issues. `resumeChat` never sends. Unsent
-  targets the composer. Reply jumps can reveal dismissed continuation.
+  Attention includes interruptions, held queues, recovery failures and same-turn check issues. `resumeChat` never
+  sends. Unsent opens the composer. Reply jumps can reveal dismissed continuation.
 - Alert only on live background transitions to waiting, failure or completion, including review. Skip foreground
   chats, replay, cancellation and review edits. Settings own the opt-out. The macOS menu remains independent.
 - Preview one snapshot file, ignore late reads. Keep original indices, count applied files only, wrap to next

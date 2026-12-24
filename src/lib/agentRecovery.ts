@@ -58,20 +58,33 @@ export function hasUnsentDraft(draft?: AgentDraft) {
     draft.attachments?.length || draft.command || draft.quote))
 }
 
+export type AgentRecoveryError = 'limit' | 'invalid' | 'storage'
+
 /** Each key is replaced atomically. Never truncate a queue, text snapshot or inline paste. */
-export function writeAgentWork(id: string, root: string, work: AgentWork): boolean {
-  if (!validId(id)) return false
-  if (!hasUnsentDraft(work.draft) && !work.queue.length) return discardAgentWork(id)
-  try {
-    if (!validWork(work, root)) throw new Error('invalid')
-    const raw = JSON.stringify({ v: 1, id, root, ...work })
-    if (raw.length > budget.agentRecoveryChars()) throw new Error('oversized')
-    localStorage.setItem(prefix + id, raw)
-    return true
-  } catch {
-    // A stale entry could otherwise bring an already-sent message back after a quota failure.
+export function writeAgentWork(id: string, root: string, work: AgentWork): 'saved' | AgentRecoveryError {
+  if (!validId(id)) return 'invalid'
+  if (!hasUnsentDraft(work.draft) && !work.queue.length) return discardAgentWork(id) ? 'saved' : 'storage'
+  // A stale entry could otherwise bring back a prompt that has already been sent.
+  const reject = (reason: AgentRecoveryError) => {
     discardAgentWork(id)
-    return false
+    return reason
+  }
+  let raw: string
+  try {
+    const limit = budget.agentRecoveryChars()
+    if (work.queue.length > budget.agentRecoveryQueue() || (work.draft?.text.length ?? 0) > limit ||
+        work.queue.some(item => item.text.length > limit)) return reject('limit')
+    if (!validWork(work, root)) return reject('invalid')
+    raw = JSON.stringify({ v: 1, id, root, ...work })
+    if (raw.length > limit) return reject('limit')
+  } catch {
+    return reject('invalid')
+  }
+  try {
+    localStorage.setItem(prefix + id, raw)
+    return 'saved'
+  } catch {
+    return reject('storage')
   }
 }
 

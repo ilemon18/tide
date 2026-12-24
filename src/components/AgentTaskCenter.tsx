@@ -1,7 +1,9 @@
-import { memo, useEffect, useId, useMemo, useRef, useState } from 'react'
+import { Fragment, memo, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { useShallow } from 'zustand/react/shallow'
 import { t, useT } from '../i18n'
 import { elapsedSeconds, formatAgentDuration } from '../lib/agentDuration'
+import type { AgentRecoveryError } from '../lib/agentRecovery'
+import { retryAgentWork, useAgentRecoveryFailures } from '../lib/agentRecoverySync'
 import { createTaskSelector, taskNotice, taskStages, type OpenTask } from '../lib/agentTasks'
 import { registerCommandHandlers } from '../lib/commandRuntime'
 import { api } from '../lib/ipc'
@@ -27,6 +29,9 @@ const stages = {
 const waitingLabels = {
   approval: 'agent.tasks.approval', question: 'agent.tasks.question', plan: 'agent.tasks.plan',
 } as const
+const recoveryLabels = {
+  limit: 'agent.recovery.limit', storage: 'agent.recovery.storage', invalid: 'agent.recovery.invalid',
+} as const
 const order: (keyof typeof stages)[] = ['waiting', 'failed', 'interrupted', 'review', 'running', 'idle', 'draft', 'stopped', 'completed']
 const filters = [
   { id: 'all', label: 'agent.tasks.all' },
@@ -35,16 +40,18 @@ const filters = [
 ] as const
 type Filter = typeof filters[number]['id']
 
-function taskRow(task: OpenTask, paused: boolean, batch?: VerificationBatch) {
+function taskRow(task: OpenTask, paused: boolean, batch?: VerificationBatch, failure?: AgentRecoveryError) {
   const stage: keyof typeof stages = task.interrupted ? 'interrupted'
     : task.stage === 'idle' && task.hasDraft ? 'draft' : task.stage
   const verification = batch && task.changeMessageId && sameTurn(batch, {
     chatId: task.id, root: task.root, messageId: task.changeMessageId,
   }) ? verificationStatus(batch) : undefined
   const held = task.queued > 0 && (paused || stage === 'stopped')
-  const attention = held || stage === 'waiting' || stage === 'interrupted' || stage === 'failed' || stage === 'review' ||
+  const unsent = task.hasDraft || task.queued > 0
+  const recovery = unsent ? failure : undefined
+  const attention = !!recovery || held || stage === 'waiting' || stage === 'interrupted' || stage === 'failed' || stage === 'review' ||
     verification === 'failed' || verification === 'stale' || verification === 'unknown'
-  return { task, stage, paused, verification, attention, unsent: task.hasDraft || task.queued > 0 }
+  return { task, stage, paused, verification, attention, unsent, recovery }
 }
 type TaskRow = ReturnType<typeof taskRow>
 
@@ -142,6 +149,16 @@ function TaskList({ rows, checking, onOpen }: {
     setSelectedId(undefined)
     searchRef.current?.focus()
   }
+  const retry = ({ id, root }: OpenTask) => {
+    const result = retryAgentWork(id, root)
+    if (!result) return
+    if (result === 'saved') {
+      searchRef.current?.focus()
+      useUi.getState().toast(translate('agent.recovery.saved'), 'success')
+    } else {
+      useUi.getState().toast(translate(recoveryLabels[result]), 'warning')
+    }
+  }
   if (!rows.length && !checking && !query) {
     return <DialogBody><p className="py-6 text-center text-sm text-muted">{translate('agent.tasks.empty')}</p></DialogBody>
   }
@@ -202,7 +219,7 @@ function TaskList({ rows, checking, onOpen }: {
         <div id={listId} role="group" aria-label={translate('agent.tasks.center')}>
           {results.length
             ? <TaskRows rows={results} busy={busy} listId={listId} selectedId={selected?.id}
-                onSelect={setSelectedId} onOpen={task => onOpen(task, filter)} />
+                onSelect={setSelectedId} onOpen={task => onOpen(task, filter)} onRetry={retry} />
             : <p role="status" className="py-6 text-center text-sm text-muted">{translate('search.noResults')}</p>}
         </div>
       </DialogBody>
@@ -210,13 +227,14 @@ function TaskList({ rows, checking, onOpen }: {
   )
 }
 
-function TaskRows({ rows, busy, listId, selectedId, onSelect, onOpen }: {
+function TaskRows({ rows, busy, listId, selectedId, onSelect, onOpen, onRetry }: {
   rows: TaskRow[]
   busy: boolean
   listId: string
   selectedId?: string
   onSelect: (id: string) => void
   onOpen: (task: OpenTask) => void
+  onRetry: (task: OpenTask) => void
 }) {
   const translate = useT()
   const roots = useWorkspace(s => s.roots)
@@ -239,8 +257,9 @@ function TaskRows({ rows, busy, listId, selectedId, onSelect, onOpen }: {
     }
   }, [live])
 
-  return rows.map(({ task, stage, paused, verification }) => {
+  return rows.map(({ task, stage, paused, verification, recovery }) => {
     const title = task.title || translate('agent.newChat')
+    const rowId = listId + '-' + task.id
     const seconds = task.startedAt != null ? elapsedSeconds(task.startedAt, now)
       : task.durationMs != null ? task.durationMs / 1000 : null
     const details = [
@@ -255,22 +274,33 @@ function TaskRows({ rows, busy, listId, selectedId, onSelect, onOpen }: {
       task.changeMessageId && !task.remaining && !task.truncated && translate('agent.review.reviewed'),
     ].filter(Boolean).join(' · ')
     return (
-      <button key={task.id} id={listId + '-' + task.id} type="button" disabled={busy}
-        data-active={selectedId === task.id} onFocus={() => onSelect(task.id)} onClick={() => onOpen(task)}
-        className="flex w-full items-center gap-2.5 rounded-[var(--r-row)] px-2 py-2 text-left hover:bg-hover focus-visible:outline-accent disabled:opacity-50 data-[active=true]:bg-row-selected">
-        <AgentProviderIcon provider={task.provider} size={16} className="shrink-0 text-accent" />
-        <span className="min-w-0 flex-1">
-          <span className="block truncate text-sm font-medium text-fg" title={title}>{title}</span>
-          <span className="mt-0.5 block truncate text-xs tabular-nums text-muted" title={details}>{details}</span>
-        </span>
-        <span className="flex shrink-0 flex-col items-end gap-0.5 text-xs">
-          <span className={stages[stage].color}>{translate(task.waitingFor ? waitingLabels[task.waitingFor] : stages[stage].label)}</span>
-          {task.changeMessageId && <span className={verification === 'failed' ? 'text-danger'
-            : verification === 'passed' ? 'text-success' : verification === 'stale' || verification === 'unknown' ? 'text-warning' : 'text-muted'}>
-            {translate(verification ? verificationLabels[verification] : 'agent.verify.unchecked')}
-          </span>}
-        </span>
-      </button>
+      <Fragment key={task.id}>
+        <button id={rowId} type="button" disabled={busy} aria-describedby={recovery ? rowId + ':error' : undefined}
+          data-active={selectedId === task.id} onFocus={() => onSelect(task.id)} onClick={() => onOpen(task)}
+          className="flex w-full items-center gap-2.5 rounded-[var(--r-row)] px-2 py-2 text-left hover:bg-hover focus-visible:outline-accent disabled:opacity-50 data-[active=true]:bg-row-selected">
+          <AgentProviderIcon provider={task.provider} size={16} className="shrink-0 text-accent" />
+          <span className="min-w-0 flex-1">
+            <span id={rowId + ':title'} className="block truncate text-sm font-medium text-fg" title={title}>{title}</span>
+            <span className="mt-0.5 block truncate text-xs tabular-nums text-muted" title={details}>{details}</span>
+          </span>
+          <span className="flex shrink-0 flex-col items-end gap-0.5 text-xs">
+            <span className={stages[stage].color}>{translate(task.waitingFor ? waitingLabels[task.waitingFor] : stages[stage].label)}</span>
+            {task.changeMessageId && <span className={verification === 'failed' ? 'text-danger'
+              : verification === 'passed' ? 'text-success' : verification === 'stale' || verification === 'unknown' ? 'text-warning' : 'text-muted'}>
+              {translate(verification ? verificationLabels[verification] : 'agent.verify.unchecked')}
+            </span>}
+          </span>
+        </button>
+        {recovery && (
+          <div className="mb-1 ml-7 flex items-center gap-2 px-2 pb-1 text-xs text-warning">
+            <span id={rowId + ':error'} className="min-w-0 flex-1">{translate(recoveryLabels[recovery])}</span>
+            <Button size="sm" variant="secondary" aria-describedby={rowId + ':title ' + rowId + ':error'}
+              onFocus={() => onSelect(task.id)} onClick={() => onRetry(task)}>
+              {translate('agent.recovery.retry')}
+            </Button>
+          </div>
+        )}
+      </Fragment>
     )
   })
 }
@@ -286,6 +316,7 @@ function AgentTaskCenter() {
   ), [tabs])
   const tasks = useAgent(select)
   const pausedQueues = useAgent(s => s.pausedQueues)
+  const failures = useAgentRecoveryFailures()
   const batches = useVerification(s => s.batches)
   const checking = Object.values(batches).find(batch => verificationStatus(batch) === 'running')
   useEffect(() => {
@@ -293,9 +324,12 @@ function AgentTaskCenter() {
   }, [alerts, select])
 
   const rows = useMemo(() => tasks
-    .map(task => taskRow(task, !!pausedQueues[task.id], batches[task.id]))
+    .map(task => {
+      const failure = failures.get(task.id)
+      return taskRow(task, !!pausedQueues[task.id], batches[task.id], failure?.root === task.root ? failure.reason : undefined)
+    })
     .sort((a, b) => Number(b.attention) - Number(a.attention) || order.indexOf(a.stage) - order.indexOf(b.stage)),
-    [tasks, pausedQueues, batches])
+    [tasks, pausedQueues, batches, failures])
   const pending = useMemo(() => rows.filter(row => row.attention), [rows])
   useEffect(() => registerCommandHandlers({
     'agent.tasks': { run: () => setOpen(true) },

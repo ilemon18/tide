@@ -1,4 +1,5 @@
 import { commandDefinition } from './commandRegistry'
+import { isUnmodifiedCloseTarget } from './agentSessionClose'
 import { captureRuntimeCommand, runtimeCommandAvailable, runRuntimeCommand } from './commandRuntime'
 import { shortcutLabel } from './useShortcut'
 import { api } from './ipc'
@@ -55,7 +56,7 @@ function isRunningChatTab(tab: { id: string; kind: string } | undefined): boolea
   return tab?.kind === 'chat' && useAgent.getState().chats[tab.id.slice('chat:'.length)]?.status === 'running'
 }
 
-/** Returns true when a close command would remove any chat whose turn is still running. */
+/** Guard running turns and keep Close Unmodified scoped to eligible tabs. */
 function closeCommandBlocked(id: string): boolean {
   if (!closeCommandIds.has(id)) return false
   if (id === 'tab.closeCurrent' && terminalFocused()) return false
@@ -69,7 +70,10 @@ function closeCommandBlocked(id: string): boolean {
   if (id === 'tab.closeOthers') return list.some((tab) => tab.id !== current?.id && !tab.pinned && isRunningChatTab(tab))
   if (id === 'tab.closeLeft') return index > 0 && list.slice(0, index).some((tab) => !tab.pinned && isRunningChatTab(tab))
   if (id === 'tab.closeRight') return index >= 0 && list.slice(index + 1).some((tab) => !tab.pinned && isRunningChatTab(tab))
-  if (id === 'tab.closeUnmodified') return list.some((tab) => !tab.dirty && !tab.pinned && isRunningChatTab(tab))
+  if (id === 'tab.closeUnmodified') {
+    const targets = list.filter(isUnmodifiedCloseTarget)
+    return !targets.length || targets.some(isRunningChatTab)
+  }
   return list.some(isRunningChatTab)
 }
 

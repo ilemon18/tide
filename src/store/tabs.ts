@@ -51,6 +51,7 @@ import { noteEditorChange } from '../lib/editorRecovery'
 import { useFileIndex } from './fileIndex'
 import { locationOf, mapLocations, visit, type Direction, type Location, type Navigation } from './tabNavigation'
 import { agentBridge } from '../lib/agentBridge'
+import { captureAgentClose, isUnmodifiedCloseTarget } from '../lib/agentSessionClose'
 import {
   flushUntitledDrafts,
   loadUntitledDrafts,
@@ -2094,7 +2095,10 @@ export const useTabs = create<TabsStore>((set, get) => ({
   close: async (id, force = false) => {
     const tab = get().tabs.find((t) => t.id === id)
     if (!tab) return
-    if (!force && tab.kind === 'chat' && agentBridge.isChatRunning(tab.id.slice('chat:'.length))) return
+    if (tab.kind === 'chat') {
+      await closeMany([id], force)
+      return
+    }
     if (tab.dirty && !force) {
       const choice = await useUi.getState().confirmUnsaved({
         title: t('dialog.unsaved.title'),
@@ -2108,7 +2112,6 @@ export const useTabs = create<TabsStore>((set, get) => ({
         if (get().tabs.find((candidate) => candidate.id === id)?.dirty) return
       }
     }
-    if (tab.kind === 'chat') agentBridge.onTabClosed(tab.id.slice('chat:'.length))
     cancelAutoSave(id)
     untitledSeed.delete(id)
     dropEditorState(id)
@@ -2175,7 +2178,9 @@ export const useTabs = create<TabsStore>((set, get) => ({
       }, 'close')
       return
     }
-    await get().close(id)
+    if (tab.kind === 'chat' && !owners.includes(groupId)) return
+    if (tab.kind === 'chat') await closeMany([id], false, groupId)
+    else await get().close(id)
   },
 
   closeActive: async () => {
@@ -2253,7 +2258,7 @@ export const useTabs = create<TabsStore>((set, get) => ({
     const state = get()
     const group = state.groups.find((g) => g.id === state.activeGroupId)
     const ids = groupTabs(state.tabs, group)
-      .filter((t) => !t.dirty && !t.pinned)
+      .filter(isUnmodifiedCloseTarget)
       .map((t) => t.id)
     if (ids.length === 0) return
     await closeMany(ids, options?.force, state.activeGroupId)
@@ -3091,9 +3096,24 @@ async function closeMany(ids: string[], force?: boolean, groupId?: TabGroupId): 
     (t) => !groupId || !owners(t.id).includes(groupId) || owners(t.id).length <= 1,
   )
 
+  const work = !force && targets.some(tab => tab.kind === 'chat') ? captureAgentClose(fullyClosing) : undefined
+  if (work?.message) {
+    const ui = useUi.getState()
+    if (ui.confirmReq || ui.unsavedReq) return false
+    const accepted = await ui.confirm({
+      title: t('agent.close.title'),
+      message: work.message,
+      confirmText: t('agent.close.discard'),
+      danger: true,
+    })
+    if (!accepted) return false
+  }
+
   const dirty = fullyClosing.filter((candidate) => candidate.dirty)
   if (dirty.length > 0 && !force) {
-    const choice = await useUi.getState().confirmUnsaved({
+    const ui = useUi.getState()
+    if (ui.confirmReq || ui.unsavedReq) return false
+    const choice = await ui.confirmUnsaved({
       title: t('dialog.unsaved.title'),
       message:
         dirty.length === 1
@@ -3111,6 +3131,25 @@ async function closeMany(ids: string[], force?: boolean, groupId?: TabGroupId): 
       if (dirty.some((tab) => snapshot.tabs.find((candidate) => candidate.id === tab.id)?.dirty)) {
         return false
       }
+    }
+  }
+
+  // File save prompts can also outlive a chat edit, a new run or a change of split ownership.
+  if (work && (work.message || dirty.length)) {
+    const current = useTabs.getState()
+    const closing = new Set(fullyClosing.map(tab => tab.id))
+    const confirmedDirty = new Set(dirty)
+    const currentTargets = current.tabs.filter(tab => closing.has(tab.id))
+    const changed = targets.some(tab => {
+      if (tab.kind !== 'chat') return false
+      if (agentBridge.isChatRunning(tab.id.slice('chat:'.length))) return true
+      if (!groupId) return false
+      const panes = groupsWith(current.groups, tab.id)
+      return !panes.includes(groupId) || panes.length !== owners(tab.id).length
+    })
+    if (changed || !work.matches(currentTargets) || currentTargets.some(tab => tab.dirty && !confirmedDirty.has(tab))) {
+      useUi.getState().toast(t('agent.close.changed'), 'warning')
+      return false
     }
   }
 

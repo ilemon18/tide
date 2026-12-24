@@ -43,7 +43,8 @@ tabs. Keep transcript v:1 compatible. Runs: [agent.md](./agent.md).
 - Rename/pin/archive patch only header metadata, preserve messages/unknown fields and leave `updatedAt` unchanged.
   Missing `archived` means pending. Open chats update memory/name/save queue; closed chats use metadata IPC. Fork blocks
   running/pending chats and opens unpinned and unarchived. Restore locks duplicates and revalidates root/lifetime/epoch before reusing options/gates. It prefers an
-  existing chat, a same-root blank tab, else joins a chat pane; restored chats start at the newest message.
+  existing chat, a same-root blank tab, else joins a chat pane. Even a quote-only draft prevents reuse.
+  Restored chats start at the newest message.
 - Single delete confirms, rejects running chats and validates project ownership under the file lock. Bulk delete
   keeps every archived, open, running, locally locked or registered-turn chat and rechecks archive state under the
   document lock before removal; only returned ids lose local state. Optimistic removals and archive moves adjust both
@@ -54,5 +55,13 @@ tabs. Keep transcript v:1 compatible. Runs: [agent.md](./agent.md).
   through paging/reopen/cloning, reject malformed values, retain `carryContext` on retry and clear after the first
   accepted send or `/new`. Sent attachments preserve text/metadata. `normalizeChat` rejects malformed records and Rust preserves unknown fields.
 - `agentRecoverySync` checkpoints unsent work only with `agentRecovery` enabled in the primary window. One localStorage record per restored tab contains the draft, CodeMirror range, queue and pause flag. Store attachment snapshots and file paths, never image bytes or settings. Limits live in `memoryBudget.ts` and the native tab cap in `agent/store.rs`. Warn on invalid or oversized work. Never truncate a queue to fit.
-- Restore after loading a matching transcript and checking chat id, open root lifetime, references and window budget. Keep newer work. Always hold restored queues until explicit user action. Close forgets the copy, opt-out clears all, and manual clearing leaves open work intact. Flush pending writes on hide, unload and update.
+- On a failed write, remove the stale copy and track only chat id, root and reason (limit, invalid content or storage).
+  Notify on the first outstanding failure. The task center retries just that owned chat from live state, including
+  selection and queue order, without sending or resuming. Session flushes retry storage failures once. Ordinary
+  edits only retry changed chats. Success, consumption, close, manual clear and opt-out remove failure state.
+- Restore after loading a matching transcript and checking chat id, open root lifetime, references and window budget. Keep newer work. Always hold restored queues until explicit user action. Opt-out clears all copies, and manual clearing leaves open work intact. Flush pending writes on hide, unload and update.
+- `agentSessionClose` uses `agentBridge.unsentWork` in every window, independent of recovery settings. Count
+  affected chats, drafts and queue entries without showing content. After a prompt, match tab, draft and queue
+  identities even when counts are unchanged. Final close drops local recovery, draft, queue and pause immediately.
+  The transcript can finish saving during the grace period in `agentSession.ts`.
 - Only a persisted running turn without a final result on the newest page can offer continuation. Exclude compact runs. Require confirmation, recheck ownership, decision gates and permissions, and keep drafts and paused queues. Without a provider session, supply bounded visible dialogue once. Never replay tool actions or approvals on restore.

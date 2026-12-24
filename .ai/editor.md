@@ -53,7 +53,10 @@ keywords:
 Tabs own open/save/restore; panes own EditorViews; `stateCache` belongs to tabs. Markdown: [markdown.md](./markdown.md).
 
 - Opening restores language/state/caret/scroll; failed reads keep the tab. Containment precedes symlink rejection for Quick Open, mentions and Markdown images. External tabs need an exact grant, omit project features and close on project switch. Save restores EOL, clears dirty only on success and uses a project root for untitled files; plain save skips formatting hooks. Changed disk baselines pause auto-save pending overwrite/reload.
-- One clean unpinned preview may exist per pane; edit/pin/drag/split promotes it and close releases unused state. Running Agent tabs block every close path. Back/Forward restore pane/caret/scroll within the `memoryBudget` cap.
+- One clean unpinned preview may exist per pane; edit/pin/drag/split promotes it and close releases unused state. Back/Forward restore pane/caret/scroll within the `memoryBudget` cap.
+- Running Agent tabs block ordinary closes. Confirm [unsent work](./agent-storage.md) once per batch for final
+  views only, before the file save prompt. Cancel or changed ownership preserves the batch. Close Unmodified
+  skips chats with drafts or queued items in the store, menu and commands.
 - Selection moves stay off forced parsing: the caret breadcrumb reuses the incremental syntax tree (`outlineFor(..., false)`), and inline blame rebuilds only when the head line changes. When inline blame is on, a file summary block above line 1 shows the latest author and time plus a hover list of distinct authors; it hides while an edited buffer awaits fresh blame.
 - One EditorView per pane swaps states via `stateCache`; views/states never live in general stores. Mirrors forward ChangeSets; gutter offsets, diff marks, blame and wrap survive swaps and rebuilds preserve undo. Import links use bounded contained scanning and aliases; blame hides on edits and rejects stale rows, while heuristics dim unused imports only for supported safe full-tier cases.
 - Context actions target the selected tab, preserve selection and use the native clipboard so undo/mirrors/dirty state stay connected.
