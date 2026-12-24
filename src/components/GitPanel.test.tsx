@@ -824,7 +824,7 @@ it('explains the missing stage or message without changing submission gates', ()
   expect(button('git.commit').disabled).toBe(true)
   fireEvent.change(input, { target: { value: '' } })
   git.statuses['/repo'].staged = [{ path: 'other.ts', status: 'A' }]
-  rerender(<GitPanel />)
+  refreshRepo(rerender)
   expect(screen.getByText('git.needMessage')).toBeTruthy()
   expect(button('git.commit').disabled).toBe(true)
   expect(git.commit).not.toHaveBeenCalled()

@@ -1,5 +1,4 @@
-import { describe, expect, it } from 'vitest'
-import glassCss from '../styles/liquid-glass.css?raw'
+import { describe, expect, it, vi } from 'vitest'
 import {
   cssVars,
   DEFAULT_APPEARANCE,
@@ -14,7 +13,10 @@ import {
 } from './palettes'
 
 describe('theme palettes', () => {
-  it('keeps Liquid Glass highlights off vertical edges', () => {
+  it('keeps Liquid Glass highlights off vertical edges', async () => {
+    // Vitest stubs stylesheet imports, including ?raw.
+    const fs = await vi.importActual<{ readFileSync(path: string, encoding: 'utf8'): string }>('node:fs')
+    const glassCss = fs.readFileSync('src/styles/liquid-glass.css', 'utf8')
     expect(glassCss).toContain('.tide-nav-block')
     expect(glassCss).not.toMatch(
       /linear-gradient\(\s*(?:90deg|270deg|to right|to left)\s*,[^;]*?var\(--glass-highlight\)/i,
