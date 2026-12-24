@@ -87,6 +87,22 @@ it('leaves maximize mode when hidden or when the last terminal closes', () => {
   expect(useTerminal.getState().visible).toBe(false)
 })
 
+it('distinguishes new, hide and terminate controls by accessible name', () => {
+  render(<TerminalPanel height={240} />)
+  for (const name of ['terminal.newTip', 'terminal.hideTip', 'terminal.killTip']) {
+    expect(screen.getByRole('button', { name }).getAttribute('data-tip')).toBe(name)
+  }
+})
+
+it('starts a terminal from the empty panel only after the user clicks', () => {
+  useTerminal.setState({ tabs: [], activeId: null })
+  const open = vi.spyOn(useTerminal.getState(), 'open').mockReturnValue('new')
+  render(<TerminalPanel height={240} />)
+  expect(open).not.toHaveBeenCalled()
+  fireEvent.click(screen.getByText('terminal.newTip'))
+  expect(open).toHaveBeenCalledOnce()
+})
+
 it('hides the panel without ending the shell or unmounting xterm', () => {
   render(<TerminalPanel height={240} />)
   fireEvent.click(screen.getByLabelText('terminal.hideTip'))

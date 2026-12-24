@@ -88,6 +88,11 @@ beforeEach(() => {
 
 afterEach(() => cleanup())
 
+it('identifies the current navigation item independently of the terminal toggle', () => {
+  renderBar({ view: 'search' })
+  expect(screen.getByRole('button', { current: true }).getAttribute('aria-label')).toBe('activity.searchTip')
+})
+
 it('opens the welcome tab once and ignores the second click of a double-click', () => {
   renderBar()
   const welcome = screen.getByRole('button', { name: 'activity.welcomeTip' })

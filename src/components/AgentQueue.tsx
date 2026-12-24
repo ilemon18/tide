@@ -65,7 +65,7 @@ export const AgentQueue = memo(function AgentQueue({
           onClick={() => setExpanded(value => !value)}>
           <Icon name={expanded ? 'chevron-down' : 'chevron-right'} size={12} className="shrink-0" />
           <span className={paused ? 'truncate text-warning' : 'truncate'}>{t(paused ? 'agent.queue.paused' : 'agent.queue.badge')}</span>
-          <span className="tabular-nums">{items.length}</span>
+          <span className="rounded-full bg-hover-strong px-1.5 font-medium tabular-nums text-fg">{items.length}</span>
         </button>
         <span className="flex-1 truncate">{blocked && t('agent.queue.waiting')}</span>
         <button type="button" className={actionButton} disabled={busy || (resume && (unavailable || blocked))}
@@ -74,7 +74,7 @@ export const AgentQueue = memo(function AgentQueue({
         </button>
       </div>
       {expanded && (
-        <ol id={listId} className="max-h-[min(220px,30vh)] overflow-y-auto overscroll-contain">
+        <ol id={listId} className="max-h-[min(220px,24dvh)] overflow-y-auto overscroll-contain">
           {items.map((item, index) => {
             const attachments = topAttachments(item.text, item.attachments)
             const option = item.command ? commandOptionLabel(item.command, item.commandOption) : ''

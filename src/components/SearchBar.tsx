@@ -33,9 +33,11 @@ function OptionToggle({
 }) {
   return (
     <button
+      aria-pressed={active}
+      aria-label={tip}
       data-tip={tip}
       onClick={onClick}
-      className={`flex h-[19px] min-w-[19px] items-center justify-center rounded-[var(--r-control)] px-1 text-2xs transition-colors duration-fast ${
+      className={`flex h-5 min-w-5 items-center justify-center rounded-[var(--r-control)] px-1 text-2xs transition-colors duration-fast ${
         active ? 'bg-accent/20 text-accent' : 'text-muted hover:bg-hover hover:text-fg'
       }`}
     >
@@ -193,6 +195,8 @@ export function SearchBar({ onClose, focusSeq }: Props) {
             setShowReplace(next)
             requestAnimationFrame(() => (next ? replaceRef.current : inputRef.current)?.focus())
           }}
+          aria-expanded={showReplace}
+          aria-label={showReplace ? t('findbar.collapseReplace') : t('findbar.expandReplace')}
           data-tip={showReplace ? t('findbar.collapseReplace') : t('findbar.expandReplace')}
           className="flex h-[22px] w-[18px] shrink-0 items-center justify-center rounded-[var(--r-control)] text-muted transition-colors duration-fast hover:bg-hover hover:text-fg"
         >
@@ -243,22 +247,25 @@ export function SearchBar({ onClose, focusSeq }: Props) {
 
         <button
           onClick={() => step(-1)}
+          aria-label={t('findbar.prev')}
           data-tip={t('findbar.prev')}
-          className="flex h-[22px] w-[22px] items-center justify-center rounded-[var(--r-control)] text-muted transition-colors duration-fast hover:bg-hover hover:text-fg"
+          className="toolbar-icon"
         >
           <Icon name="arrow-up" size={12} />
         </button>
         <button
           onClick={() => step(1)}
+          aria-label={t('findbar.next')}
           data-tip={t('findbar.next')}
-          className="flex h-[22px] w-[22px] items-center justify-center rounded-[var(--r-control)] text-muted transition-colors duration-fast hover:bg-hover hover:text-fg"
+          className="toolbar-icon"
         >
           <Icon name="arrow-down" size={12} />
         </button>
         <button
           onClick={close}
+          aria-label={t('findbar.close')}
           data-tip={t('findbar.close')}
-          className="flex h-[22px] w-[22px] items-center justify-center rounded-[var(--r-control)] text-muted transition-colors duration-fast hover:bg-hover hover:text-fg"
+          className="toolbar-icon"
         >
           <Icon name="close" size={12} />
         </button>

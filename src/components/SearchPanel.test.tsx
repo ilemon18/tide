@@ -80,7 +80,7 @@ beforeEach(() => {
   useWorkspace.setState({ roots: [root], activeRootId: root.id })
   useSearch.setState({
     query: 'search',
-    recent: [], omitted: [],
+    recent: [], omitted: [], searchError: null,
     include: '',
     exclude: '',
     showFilters: false,
@@ -138,6 +138,16 @@ it('shows several stacked folders in the include box as one editable semicolon l
   expect(include.value).toBe('./src; ./docs')
   fireEvent.change(include, { target: { value: './src; ./docs; ./packages' } })
   expect(useSearch.getState().setInclude).toHaveBeenCalledWith('./src; ./docs; ./packages')
+})
+
+it('offers a retry instead of reporting no matches after a failed search', () => {
+  const run = vi.fn()
+  useSearch.setState({ results: [], total: 0, searchError: 'invalid pattern', run })
+  render(<SearchPanel focusSeq={0} />)
+  expect(screen.queryByText('No matches')).toBeNull()
+  expect(screen.getByRole('alert').textContent).toContain('invalid pattern')
+  fireEvent.click(screen.getByRole('button', { name: 'Retry' }))
+  expect(run).toHaveBeenCalledOnce()
 })
 
 it('shows the empty state only in the list, without a duplicate footer', () => {

@@ -30,7 +30,8 @@ traps or top-level Escape listeners.
 - **Alert**: irreversible or otherwise important decisions. They use `role="alertdialog"`, describe the consequence
   and focus Cancel by default when destructive. Enter shortcuts never confirm a dangerous action.
 - **Quick**: top-anchored keyboard pickers such as Quick Open, command palette, projects and favorites. They keep
-  search focus and arrow/Enter behavior while sharing the modal layer stack.
+  search focus and arrow/Enter behavior while sharing the modal layer stack. In the project picker, Enter on a
+  focused row action activates that button without switching projects.
 - **Popover/menu**: anchored, non-modal choices and context menus. They use `popup` surface/shadow tokens without
   an outer border, register Escape ordering through `useDismissLayer`, and do not trap Tab. The timed Git action
   prompt remains Run/Cancel-only by intentional contract.

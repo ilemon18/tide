@@ -949,11 +949,13 @@ export function SettingsView() {
 
   return (
     <div className="absolute inset-0 flex overflow-hidden bg-bg">
-      <nav className="flex w-[212px] shrink-0 flex-col border-r border-line-soft bg-panel px-2 py-3">
+      <nav className="flex w-[min(32%,212px)] shrink-0 flex-col border-r border-line-soft bg-panel px-2 py-3">
         <div className="flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto">
           {SETTINGS_SECTIONS.map((item) => (
             <button
               key={item.id}
+              aria-current={section === item.id ? 'page' : undefined}
+              title={t(item.labelKey)}
               onClick={() => setSection(item.id)}
               className={`flex items-center gap-2 rounded-[var(--r-control)] px-2.5 py-1.5 text-left text-sm transition-colors duration-fast ${
                 section === item.id
@@ -973,7 +975,7 @@ export function SettingsView() {
       </nav>
 
       <div ref={contentRef} className="min-w-0 flex-1 overflow-y-auto">
-        <div className="mx-auto w-full max-w-[820px] px-8 py-6">
+        <div className="mx-auto w-full max-w-[820px] px-[clamp(12px,4%,32px)] py-6">
           <header className="mb-5">
             <h2 className="text-lg font-semibold text-fg">{t(current.labelKey)}</h2>
           </header>

@@ -11,7 +11,7 @@ import { Icon } from './Icon'
 import { formatClockTime } from './AgentTurnStatus'
 import { formatAgentDuration } from '../lib/agentDuration'
 
-const actionClass = 'inline-flex h-[22px] w-[22px] shrink-0 items-center justify-center rounded-[var(--r-row)] text-muted/70 transition-colors duration-fast hover:bg-hover hover:text-fg focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-accent disabled:cursor-not-allowed disabled:opacity-40'
+const actionClass = 'inline-flex h-[22px] w-[22px] shrink-0 items-center justify-center rounded-[var(--r-row)] text-muted transition-colors duration-fast enabled:hover:bg-hover enabled:hover:text-fg enabled:active:bg-hover-strong focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-accent disabled:cursor-not-allowed disabled:opacity-40'
 
 type Props = {
   chatId: string
@@ -46,7 +46,7 @@ export function AgentReplyActions({ chatId, message, chatProvider, getText }: Pr
   }
 
   return (
-    <div className="flex min-h-[22px] items-center gap-0.5 text-2xs text-muted">
+    <div className="flex min-h-[22px] flex-wrap items-center gap-0.5 text-2xs text-muted">
       <CopyButton
         getText={getText}
         label={t('agent.reply.copy')}
@@ -106,7 +106,7 @@ export function AgentReplyActions({ chatId, message, chatProvider, getText }: Pr
         </button>
       ) : null}
       {time ? (
-        <span className="ml-1 flex shrink-0 items-center gap-1 text-2xs text-muted/80">
+        <span className="ml-1 flex min-w-0 flex-wrap items-center gap-1 text-2xs tabular-nums text-muted">
           {duration ? <span>{duration}</span> : null}
           {duration ? <span aria-hidden="true">·</span> : null}
           <time dateTime={new Date(message.completedAt!).toISOString()}>{time}</time>

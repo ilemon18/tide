@@ -35,6 +35,7 @@ type SearchStore = {
   exclude: string
   showFilters: boolean
   showReplace: boolean
+  searchError: string | null
   results: SearchFile[]
   total: number
   scanned: number
@@ -96,7 +97,6 @@ let runId = 0
 /** Single entry after conditions change: typed input is debounced, toggles re-run at once */
 function scheduleRun() {
   if (debounce) clearTimeout(debounce)
-  useSearch.setState({ pending: true })
   debounce = setTimeout(() => {
     debounce = null
     void useSearch.getState().run()
@@ -115,6 +115,7 @@ function clearResults(pending: boolean) {
     debounce = null
   }
   useSearch.setState({
+    searchError: null,
     results: [],
     total: 0,
     scanned: 0,
@@ -164,6 +165,7 @@ export const useSearch = create<SearchStore>((set, get) => ({
   exclude: '',
   showFilters: false,
   showReplace: false,
+  searchError: null,
   results: [],
   total: 0,
   scanned: 0,
@@ -242,18 +244,18 @@ export const useSearch = create<SearchStore>((set, get) => ({
       debounce = null
     }
     if (!query.trim()) {
-      set({ results: [], total: 0, scanned: 0, truncated: false, running: false, pending: false })
+      set({ searchError: null, results: [], total: 0, scanned: 0, truncated: false, running: false, pending: false })
       return
     }
 
     const root = activeRoot()
     if (!root) {
-      set({ results: [], total: 0, scanned: 0, truncated: false, running: false, pending: false })
+      set({ searchError: null, results: [], total: 0, scanned: 0, truncated: false, running: false, pending: false })
       return
     }
 
     const current = ++runId
-    set({ running: true, pending: false })
+    set({ running: true, pending: false, searchError: null })
 
     try {
       const response = await api.searchFiles(root.id, query, {
@@ -284,9 +286,10 @@ export const useSearch = create<SearchStore>((set, get) => ({
         running: false,
       })
     } catch (e) {
-      if (current !== runId) return
-      set({ running: false })
-      useUi.getState().toast(errorText(e), 'error')
+      if (current !== runId || activeRoot()?.id !== root.id) return
+      const searchError = errorText(e) || t('common.unknownError')
+      set({ running: false, searchError })
+      useUi.getState().toast(searchError, 'error')
     }
   },
 
@@ -397,6 +400,7 @@ export const useSearch = create<SearchStore>((set, get) => ({
     runId += 1
     set({
       omitted: [],
+      searchError: null,
       results: [],
       total: 0,
       scanned: 0,
@@ -414,6 +418,7 @@ export const useSearch = create<SearchStore>((set, get) => ({
     set({
       omitted: [],
       query: '',
+      searchError: null,
       results: [],
       total: 0,
       scanned: 0,

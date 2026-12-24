@@ -77,7 +77,10 @@ export const AgentTurnStatus = memo(function AgentTurnStatus({
   const completionTime = completedAt && Number.isFinite(completedAt.getTime())
     ? formatClockTime(completedAt.getTime())
     : null
-  return <div role="status" className="flex min-h-5 items-center gap-1.5 text-2xs text-muted">
+  const tone = running
+    ? waiting || stalled ? 'text-warning' : 'text-fg/85'
+    : completion === 'failed' ? 'text-danger' : 'text-muted'
+  return <div role="status" className={`flex min-h-5 items-center gap-1.5 text-2xs tabular-nums ${tone}`}>
     {running ? <AgentSpinner /> : null}
     <span>{running
       // A pending approval blocks the turn on the user; that outranks "no output" and must stay visible.

@@ -53,14 +53,18 @@ function Commands({ root, command, close }: Props) {
   const [favorites, setFavorites] = useState(() => readBookmarks(root, 'commands'))
   const [data, setData] = useState<Awaited<ReturnType<typeof projectScripts>>>()
   const [error, setError] = useState(false)
+  const [readError, setReadError] = useState<string | null>(null)
+  const [attempt, setAttempt] = useState(0)
   const saved = favorites.includes(draft)
   const valid = validCommand(draft)
   useEffect(() => {
     let active = true
+    setData(undefined)
+    setReadError(null)
     void projectScripts(root, api).then(result => { if (active) setData(result) })
-      .catch(() => { if (active) setData(null) })
+      .catch(reason => { if (active) setReadError(errorText(reason)) })
     return () => { active = false }
-  }, [root])
+  }, [root, attempt])
   const choose = (value: string, body?: string) => <button key={value}
     className={row} aria-pressed={draft === value} onClick={() => setDraft(value)} title={body ?? value}>
     <code className="w-full truncate text-xs">{value}</code>
@@ -87,7 +91,15 @@ function Commands({ root, command, close }: Props) {
           </>}
           <h3 className="px-2 py-1 text-muted">{t('terminal.scripts')}</h3>
           {data?.scripts.map(item => choose(item.command, item.body))}
-          {!data?.scripts.length && <p className="px-2 py-1 text-muted">{t(data === undefined ? 'terminal.readingScripts' : 'terminal.noScripts')}</p>}
+          {readError !== null ? (
+            <div role="alert" className="px-2 py-1">
+              <p className="select-text break-words text-danger">{readError || t('common.unknownError')}</p>
+              <button type="button" className="mt-1 text-accent hover:underline"
+                onClick={() => setAttempt(value => value + 1)}>{t('common.retry')}</button>
+            </div>
+          ) : !data?.scripts.length && (
+            <p role="status" className="px-2 py-1 text-muted">{t(data === undefined ? 'terminal.readingScripts' : 'terminal.noScripts')}</p>
+          )}
           {data?.partial && <p className="px-2 py-1 text-muted">{t('terminal.partialScripts')}</p>}
         </div>
         <div className="shrink-0 px-5 py-3">

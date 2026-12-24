@@ -33,8 +33,8 @@ import { COMMAND_DESCRIPTIONS, CommandChip, SkillChip, commandLabel, commandOpti
 import { useAgentDropHover } from '../lib/agentDrop'
 
 const roundActionButton = 'flex h-8 w-8 shrink-0 items-center justify-center rounded-full p-1.5'
-const subActionButton = `${roundActionButton} bg-agent-block text-muted transition-colors duration-fast hover:bg-hover hover:text-fg`
-const primaryActionButton = `${roundActionButton} bg-accent text-accent-fg transition-opacity duration-fast hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-35`
+const subActionButton = `${roundActionButton} bg-agent-block text-muted transition-colors duration-fast enabled:hover:bg-danger/10 enabled:active:bg-danger/15`
+const primaryActionButton = `${roundActionButton} bg-accent text-accent-fg transition-opacity duration-fast enabled:hover:opacity-90 enabled:active:opacity-80 disabled:cursor-not-allowed disabled:opacity-35`
 
 type Props = {
   root: string
@@ -539,7 +539,7 @@ export function AgentComposer({
     // highlight for a drop the panel already claimed.
     <div ref={composerRef}
       data-drop-active={dropActive ? 'true' : undefined}
-      className={`relative flex min-w-0 flex-col gap-1.5 ${outlined ? 'rounded-[var(--r-popup)] border border-accent bg-agent-field p-3' : ''} ${dropActive ? 'ring-1 ring-accent/60' : ''}`}>
+      className={`relative flex min-w-0 flex-col gap-1.5 ${outlined ? 'rounded-[var(--r-popup)] border border-line bg-agent-field p-3 focus-within:border-accent' : ''} ${dropActive ? 'ring-1 ring-accent/60' : ''}`}>
       <AgentAttachments attachments={topAttachments(draft, attachments)} onRemove={onRemoveAttachment} previewImages />
       {command || skills.length > 0 || mentions.length > 0 ? (
         <div className="flex flex-wrap gap-1">
@@ -585,7 +585,7 @@ export function AgentComposer({
                       void pickMention(hit)
                     }}
                     className={`flex h-6 w-full items-center gap-1.5 px-2 text-left text-xs ${
-                      i === highlight ? 'bg-row-selected text-fg' : 'text-fg/80 hover:bg-hover'
+                      i === highlight ? 'picker-current bg-row-selected text-fg' : 'text-fg/80 hover:bg-hover'
                     }`}
                   >
                     <FileIcon name={hit.name} isDir={hit.isDir} size={13} />
@@ -605,7 +605,7 @@ export function AgentComposer({
                       pickCommand(id)
                     }}
                     className={`flex h-7 w-full items-center gap-2 px-2 text-left text-xs ${
-                      i === highlight ? 'bg-row-selected text-fg' : 'text-fg/80 hover:bg-hover'
+                      i === highlight ? 'picker-current bg-row-selected text-fg' : 'text-fg/80 hover:bg-hover'
                     }`}
                   >
                     <Icon name="command" size={12} className="shrink-0 text-accent" />
@@ -638,7 +638,7 @@ export function AgentComposer({
                       pickSkill(skill)
                     }}
                     className={`flex w-full items-center gap-2 px-2 py-1 text-left ${
-                      i === highlight ? 'bg-row-selected text-fg' : 'text-fg/80 hover:bg-hover'
+                      i === highlight ? 'picker-current bg-row-selected text-fg' : 'text-fg/80 hover:bg-hover'
                     }`}
                   >
                     <Icon name="sparkle" size={12} className="shrink-0 text-accent" />
@@ -688,7 +688,7 @@ export function AgentComposer({
                   pickCommandOption(choice.command, option)
                 }}
                 className={`flex w-full flex-col items-start gap-0.5 px-2 py-1 text-left ${
-                  i === choice.highlight ? 'bg-row-selected text-fg' : 'text-fg/80 hover:bg-hover'
+                  i === choice.highlight ? 'picker-current bg-row-selected text-fg' : 'text-fg/80 hover:bg-hover'
                 }`}
               >
                 <span className="text-xs">{t(option.labelKey)}</span>
@@ -727,8 +727,8 @@ placeholder={placeholderText}
         />
       </div>
 
-      <div className="flex min-w-0 items-center gap-0.5">
-        <div className="flex min-w-0 flex-1 items-center gap-0.5">
+      <div className="flex min-w-0 flex-wrap items-center gap-1">
+        <div className="flex min-w-0 flex-[1_1_13rem] flex-wrap items-center gap-0.5">
           {showAgentPicker ? (
             <AgentPicker value={provider} onPick={onProvider} disabled={running || disabled} />
           ) : null}
@@ -761,7 +761,7 @@ placeholder={placeholderText}
               disabled={!readPageEnabled || running || disabled}
               data-tip={t('browser.readHint')}
               aria-label={t('browser.read')}
-              className="flex h-7 w-7 shrink-0 items-center justify-center rounded-[var(--r-control)] border border-line-soft text-muted transition-colors duration-fast hover:border-line hover:bg-hover hover:text-fg disabled:cursor-not-allowed disabled:opacity-35"
+              className="flex h-7 w-7 shrink-0 items-center justify-center rounded-[var(--r-control)] border border-line-soft text-muted transition-colors duration-fast enabled:hover:border-line enabled:hover:bg-hover enabled:hover:text-fg disabled:cursor-not-allowed disabled:opacity-35"
             >
               <Icon name="external" size={14} />
             </button>

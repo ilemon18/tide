@@ -3,11 +3,13 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 
 const mocks = vi.hoisted(() => ({
+  overlay: 'quickopen' as 'quickopen' | 'projects',
   byRoot: { '/repo': { files: ['src/a.ts'], building: false, truncated: false } },
   openFile: vi.fn().mockResolvedValue(undefined),
   openAt: vi.fn().mockResolvedValue(undefined),
   revealInExplorer: vi.fn(),
   setOverlay: vi.fn(),
+  setActiveRoot: vi.fn(),
 }))
 
 vi.mock('../lib/useShortcut', () => ({ shortcutLabel: () => '' }))
@@ -15,10 +17,12 @@ vi.mock('../store/settings', () => ({
   useSettings: (select: (state: { shortcutOverrides: Record<string, never> }) => unknown) =>
     select({ shortcutOverrides: {} }),
 }))
-vi.mock('../store/workspace', () => ({
-  useWorkspace: (select: (state: { roots: { id: string; name: string }[] }) => unknown) =>
-    select({ roots: [{ id: '/repo', name: 'Repo' }] }),
-}))
+vi.mock('../store/workspace', () => {
+  const state = { roots: [{ id: '/repo', name: 'Repo' }], recent: [], setActiveRoot: mocks.setActiveRoot }
+  return { useWorkspace: Object.assign((select: (value: typeof state) => unknown) => select(state), {
+    getState: () => state,
+  }) }
+})
 vi.mock('../store/tabs', () => ({
   editorStateKey: () => 'state',
   useTabs: (select: (state: {
@@ -42,11 +46,11 @@ vi.mock('../store/tabs', () => ({
 }))
 vi.mock('../store/ui', () => ({
   useUi: (select: (state: {
-    overlay: 'quickopen'
+    overlay: typeof mocks.overlay
     setOverlay: typeof mocks.setOverlay
     quickOpenSeed: string
   }) => unknown) =>
-    select({ overlay: 'quickopen', setOverlay: mocks.setOverlay, quickOpenSeed: '' }),
+    select({ overlay: mocks.overlay, setOverlay: mocks.setOverlay, quickOpenSeed: '' }),
 }))
 vi.mock('../store/fileIndex', () => ({
   useFileIndex: (select: (state: {
@@ -85,10 +89,24 @@ beforeEach(() => {
 })
 afterEach(() => {
   cleanup()
+  mocks.overlay = 'quickopen'
   mocks.byRoot['/repo'].files = ['src/a.ts']
   vi.clearAllMocks()
   if (originalScrollIntoView) Element.prototype.scrollIntoView = originalScrollIntoView
   else Reflect.deleteProperty(Element.prototype, 'scrollIntoView')
+})
+
+it('leaves Enter to the focused project action and preserves list navigation', () => {
+  mocks.overlay = 'projects'
+  render(<Overlays />)
+  const action = screen.getByRole('button', { name: 'projects.closeTip' })
+  action.focus()
+  expect(fireEvent.keyDown(action, { key: 'Enter' })).toBe(true)
+  expect(mocks.setOverlay).not.toHaveBeenCalled()
+  expect(mocks.setActiveRoot).not.toHaveBeenCalled()
+  fireEvent.keyDown(window, { key: 'Enter' })
+  expect(mocks.setActiveRoot).toHaveBeenCalledWith('/repo')
+  expect(mocks.setOverlay).toHaveBeenCalledWith(null)
 })
 
 it('opens a Quick Open file with one centred Explorer reveal', async () => {

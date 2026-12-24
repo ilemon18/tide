@@ -31,6 +31,22 @@ beforeEach(() => {
   })
 })
 
+it('clears a failed search on retry and ignores late errors from an older query', async () => {
+  searchFiles.mockRejectedValueOnce('invalid pattern')
+  await useSearch.getState().run()
+  expect(useSearch.getState().searchError).toBe('invalid pattern')
+  await useSearch.getState().run()
+  expect(useSearch.getState().searchError).toBeNull()
+  let reject!: (reason: string) => void
+  searchFiles.mockImplementationOnce(() => new Promise((_, fail) => { reject = fail }))
+  const stale = useSearch.getState().run()
+  useSearch.getState().clear()
+  reject('old failure')
+  await stale
+  expect(useSearch.getState().searchError).toBeNull()
+  expect(toast).not.toHaveBeenCalledWith('old failure', 'error')
+})
+
 it('folds a searched folder into the files-to-include input instead of a scope', async () => {
   useSearch.getState().searchInFolder('ds-web/.gitlab/')
   expect(useSearch.getState().include).toBe('./ds-web/.gitlab')

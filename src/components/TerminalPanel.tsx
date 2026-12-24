@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { ContextMenu, type MenuItem } from './ContextMenu'
 import { lockTextSelection } from '../lib/fileDragState'
 import { terminalFocused, useTerminal } from '../store/terminal'
@@ -83,7 +83,7 @@ export default function TerminalPanel({ height }: { height: number }) {
     }
   }
 
-  const tabOrder = JSON.stringify(tabs.map(tab => tab.id))
+  const tabOrder = useMemo(() => JSON.stringify(tabs.map(tab => tab.id)), [tabs])
   useLayoutEffect(() => {
     const track = trackRef.current
     if (!track) return
@@ -113,12 +113,16 @@ export default function TerminalPanel({ height }: { height: number }) {
     return () => observer.disconnect()
   }, [tabOrder])
 
-  const positions = new Map<string, number>()
-  let trackWidth = 0
-  for (const tab of tabs) {
-    positions.set(tab.id, trackWidth)
-    trackWidth += (widths[tab.id] ?? INITIAL_TAB_WIDTH) + TAB_GAP
-  }
+  // Pointer movement changes the dragged offset, not the measured positions of its peers.
+  const { positions, trackWidth } = useMemo(() => {
+    const positions = new Map<string, number>()
+    let trackWidth = 0
+    for (const tab of tabs) {
+      positions.set(tab.id, trackWidth)
+      trackWidth += (widths[tab.id] ?? INITIAL_TAB_WIDTH) + TAB_GAP
+    }
+    return { positions, trackWidth }
+  }, [tabs, widths])
   useLayoutEffect(() => {
     if (drag || !shownId) return
     const strip = stripRef.current
@@ -409,7 +413,7 @@ export default function TerminalPanel({ height }: { height: number }) {
         </div>
         {activeTab?.root && <>
           <button type="button" onMouseDown={e => e.preventDefault()} aria-label={t('terminal.commands')} data-tip={t('terminal.commands')}
-            className="flex h-6 w-6 shrink-0 cursor-pointer items-center justify-center rounded text-muted hover:bg-hover hover:text-fg"
+            className="toolbar-icon"
             onClick={() => showTool('commands')}><Icon name="play" size={14} /></button>
           <button type="button" onMouseDown={e => e.preventDefault()} aria-label={t('terminal.output')} data-tip={t('terminal.output')}
             className={`flex h-6 w-6 shrink-0 cursor-pointer items-center justify-center rounded hover:bg-hover ${activeTab.failed ? 'bg-warning/10 text-warning' : 'text-muted hover:text-fg'}`}
@@ -417,10 +421,11 @@ export default function TerminalPanel({ height }: { height: number }) {
         </>}
         <TerminalContextAction tabId={shownId} />
         <button
+          aria-label={t('terminal.newTip')}
           data-tip={t('terminal.newTip')}
           onMouseDown={(e) => e.preventDefault()}
           onClick={() => open()}
-          className="flex h-6 w-6 items-center justify-center rounded-[var(--r-control)] text-muted transition-colors duration-fast hover:bg-hover hover:text-fg"
+          className="toolbar-icon"
         >
           <Icon name="plus" size={15} />
         </button>
@@ -432,7 +437,7 @@ export default function TerminalPanel({ height }: { height: number }) {
             useTerminal.getState().setMaximized(!maximized)
             useTerminal.getState().requestFocus()
           }}
-          className="flex h-6 w-6 shrink-0 items-center justify-center rounded text-muted hover:bg-hover hover:text-fg"
+          className="toolbar-icon"
         >
           <Icon name={maximized ? 'window-restore' : 'window-maximize'} size={14} />
         </button>
@@ -452,13 +457,15 @@ export default function TerminalPanel({ height }: { height: number }) {
         </button>
         <span className="mx-0.5 h-4 w-px shrink-0 bg-line" />
         <button
+          aria-label={t('terminal.killTip')}
           data-tip={t('terminal.killTip')}
           disabled={!activeTab}
           onMouseDown={(e) => e.preventDefault()}
           onClick={() => {
             if (activeTab) close(activeTab.id)
           }}
-          className="flex h-6 w-6 items-center justify-center rounded-[var(--r-control)] text-muted transition-colors duration-fast hover:bg-hover hover:text-danger disabled:opacity-30 disabled:hover:bg-transparent"
+          data-danger=""
+          className="toolbar-icon"
         >
           <Icon name="trash" size={14} />
         </button>
@@ -474,7 +481,10 @@ export default function TerminalPanel({ height }: { height: number }) {
       >
         {tabs.length === 0 ? (
           <div className="flex h-full flex-col items-center justify-center gap-2 text-sm text-muted">
-            <span>{t('terminal.empty')}</span>
+            <button type="button" className="flex items-center gap-1.5 rounded-[var(--r-control)] bg-panel-alt px-3 py-1.5 text-fg hover:bg-hover-strong"
+              onClick={() => open()}>
+              <Icon name="plus" size={14} />{t('terminal.newTip')}
+            </button>
           </div>
         ) : null}
         {/* One resident xterm per tab; inactive ones are only hidden, so sizes stay and rendering isn't interrupted */}
@@ -504,7 +514,7 @@ export default function TerminalPanel({ height }: { height: number }) {
             agentEnabled={agentEnabled} tool={tool.value} close={() => setTool(null)} />
         </Suspense>}
       {activeTab?.exited ? (
-        <div className="flex shrink-0 items-center gap-2 border-t border-line bg-panel px-2.5 py-1 text-xs text-muted">
+        <div role="status" className="flex shrink-0 items-center gap-2 border-t border-line bg-panel px-2.5 py-1 text-xs text-muted">
           <Icon name="warning" size={12} className="text-warning" />
           <span>{t('terminal.exited')}</span>
           <button

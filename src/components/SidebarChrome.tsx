@@ -30,7 +30,7 @@ export const SidebarToggle = forwardRef<HTMLButtonElement, {
       aria-expanded={expanded}
       aria-controls={controlsId}
       onClick={onToggle}
-      className={`app-region-no-drag tide-sidebar-toggle flex h-6 w-6 shrink-0 items-center justify-center rounded-[var(--r-control)] text-muted transition-colors duration-fast hover:text-fg ${className ?? ''}`}
+      className={`app-region-no-drag tide-sidebar-toggle toolbar-icon ${className ?? ''}`}
     >
       <Icon name="sidebar-left" size={16} />
     </button>

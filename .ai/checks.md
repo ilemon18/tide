@@ -64,7 +64,7 @@ keywords:
 - `pnpm check` (`scripts/check-all.mjs`) runs the read-only frontend guards concurrently, including `pnpm check:overlays`, then `tsc --noEmit`; each guard keeps its own script; `pnpm verify` adds Rust/docs; `pnpm check:docs` validates metadata, fixtures, budgets, indexes, wrappers and paths/links/scripts. `pnpm docs:route` ranks exact docs and `pnpm docs:sync` writes only the marked table; other gates live in `package.json` and owner docs.
 - CI runs Ubuntu/Windows/macOS on tags/manual dispatch. Native accounts, IME, layout, scrolling and cursors need manual checks; WebView2 follows [the Windows check](../docs/windows-responsiveness-check.md). Tests live beside owners.
 - macOS caption alignment is owned by [runtime.md](./runtime.md); `WorkspaceChrome.mac.test.tsx` guards the native traffic-light inset and drag permissions, while moving between built-in/extended displays and leaving fullscreen remain manual checks.
-- Overlay behavior and styling are owned by [overlays.md](./overlays.md); `Overlay.test.tsx` covers stack/focus/dismiss and `pnpm check:overlays` rejects hand-written scrims, legacy dialog helpers, manual alert-dialog roles and modal z-indexes outside the shared layer.
+- [Overlays](./overlays.md): `Overlay.test.tsx` covers stack/focus/dismiss, `Overlays.test.tsx` project action keys. `pnpm check:overlays` rejects custom scrims, alert roles, modal z-indexes and legacy dialog helpers outside the shared layer.
 
 - `AgentTaskCenter.test.tsx`, `agentTasks.test.ts`, `AgentChat.test.tsx` and `agent.test.ts` cover window/project scope,
   decision priority, attention and unsent filters, private drafts, search, keyboard selection on reorder, timing,
@@ -82,7 +82,8 @@ keywords:
   command consent, reruns, expiry, cancellation, status and draft ownership. Rust `git_actions` tests guard
   command syntax and tail limits. Native process teardown and Windows command discovery need manual acceptance.
 - Editor/session tests cover opt-in recovery, pin/wrap, lazy restoration, outline reuse and Windows edit timing. Quick Open, watcher and chain tests cover capped indexing, cancellation and one invalidation per batch.
-- Terminal tests cover idle/EOF flushing, window routing, early exits, Unicode tails, lightweight trimming and fit scheduling. Graph and picker tests cover Windows overscan and deferred menu work. Welcome tests guard on-demand tool detection.
+- AgentChat, GitPanel, SearchPanel, search and TerminalTools tests guard retry and draft isolation.
+- Terminal tests cover idle/EOF, routing, exits, Unicode tails, trims and fit. Graph/picker tests cover Windows overscan and deferred menus. Welcome tests guard lazy tool detection.
 
 ## Documentation contract
 

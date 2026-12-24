@@ -1330,7 +1330,7 @@ function RenameInput({ initial, onDone }: { initial: string; onDone: (value: str
           finish(null)
         }
       }}
-      className="min-w-[100px] flex-1 rounded-[4px] border border-accent bg-bg px-1 py-[1px] text-sm outline-none"
+      className="min-w-[100px] flex-1 rounded-[var(--r-control)] border border-accent bg-bg px-1 py-[1px] text-sm outline-none"
     />
   )
 }
@@ -1473,7 +1473,7 @@ export function HeaderButton({
       aria-label={tip}
       disabled={disabled}
       onClick={onClick}
-      className={`flex h-6 w-6 items-center justify-center rounded-[var(--r-control)] text-muted transition-colors duration-fast hover:bg-hover hover:text-fg disabled:opacity-30 disabled:hover:bg-transparent ${className ?? ''}`}
+      className={`toolbar-icon ${className ?? ''}`}
     >
       <Icon name={icon} size={16} />
     </button>

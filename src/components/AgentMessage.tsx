@@ -119,10 +119,10 @@ const permissionAllowClass = `${permissionActionClass} border-accent bg-accent t
 const permissionDenyClass = `${permissionActionClass} border-danger/30 bg-agent-field text-danger hover:border-danger/50 hover:bg-danger/10`
 const optionRowBaseClass =
   'flex w-full gap-2 rounded-[4px] border px-2.5 py-2 text-left text-xs font-medium text-fg/85 transition-colors duration-fast disabled:cursor-not-allowed disabled:opacity-55'
-const questionOptionClass = `${optionRowBaseClass} items-start border-line-soft bg-agent-field hover:border-line hover:bg-hover`
-const questionOptionSelectedClass = `${optionRowBaseClass} items-start border-accent/50 bg-accent/10`
-const planOptionClass = `${optionRowBaseClass} items-center border-line-soft bg-agent-field hover:border-line hover:bg-hover`
-const planPrimaryOptionClass = `${optionRowBaseClass} items-center border-accent/50 bg-accent/10 hover:border-accent/70 hover:bg-accent/20`
+const questionOptionClass = `${optionRowBaseClass} items-start border-line-soft bg-agent-field enabled:hover:border-line enabled:hover:bg-hover`
+const questionOptionSelectedClass = `${optionRowBaseClass} items-start border-accent/75 bg-accent/10`
+const planOptionClass = `${optionRowBaseClass} items-center border-line-soft bg-agent-field enabled:hover:border-line enabled:hover:bg-hover`
+const planPrimaryOptionClass = `${optionRowBaseClass} items-center border-accent/65 bg-accent/10 enabled:hover:border-accent enabled:hover:bg-accent/20`
 /** Some WebKit IMEs emit compositionend before the candidate-confirming Enter keydown. */
 const COMPOSITION_ENTER_GUARD_MS = 100
 
@@ -424,7 +424,7 @@ function QuestionCard({
             })}
           </div>
 
-          <label className="flex items-center gap-2 rounded-[4px] border border-line-soft bg-agent-field px-2.5 transition-colors duration-fast focus-within:border-accent/50">
+          <label className="flex items-center gap-2 rounded-[4px] border border-line-soft bg-agent-field px-2.5 transition-colors duration-fast focus-within:border-accent">
             <span aria-hidden className="shrink-0 text-muted">
               <Icon name="edit" size={12} />
             </span>
@@ -814,7 +814,7 @@ function ActivityGroup({
     : []
   const open = expanded || previewRows.length > 0
   return (
-    <div className="group/item min-w-0 rounded-[var(--r-row)] border border-line-soft bg-agent-block/40">
+    <div className="group/item min-w-0 rounded-[var(--r-row)] bg-agent-block/60 focus-within:ring-1 focus-within:ring-inset focus-within:ring-accent/50">
       <button
         type="button"
         aria-expanded={expanded}

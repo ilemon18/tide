@@ -247,7 +247,7 @@ export function StructurePanel() {
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <div className="flex shrink-0 items-center gap-1.5 border-b border-line-soft px-2 py-1.5">
+      <div className="flex shrink-0 items-center gap-1.5 border-b border-line-soft px-2 py-1.5 focus-within:border-accent">
         <Icon name="filter" size={12} className="shrink-0 text-muted" />
         <input
           value={filter}
@@ -347,7 +347,7 @@ const OutlineRow = memo(function OutlineRow({
       aria-expanded={!filtering && row.symbol.children.length > 0 ? !collapsed : undefined}
       onClick={() => onChoose(row)}
       className={`flex cursor-pointer items-center gap-1 pr-2 text-xs ${
-        highlighted ? 'bg-row-selected text-fg' : 'text-fg/85 hover:bg-hover'
+        highlighted ? 'picker-current bg-row-selected text-fg' : 'text-fg/85 hover:bg-hover'
       }`}
       style={{ height: STRUCTURE_ROW_HEIGHT, paddingLeft: 6 + row.depth * 12 }}
     >

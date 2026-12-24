@@ -30,7 +30,11 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .status-memory-pulse { animation: none; }
+  .status-memory-pulse, .agent-spinner, .animate-spin { animation: none !important; }
+  :is(button, .tab-pill, .tree-chevron),
+  .tree-row::before, .splitter-v::after, .splitter-h::after {
+    transition: none !important;
+  }
 }
 
 /* Bundled mono font: one variable file covers 100–800 so system fonts don't look different across machines */
@@ -1101,6 +1105,59 @@
     background-color: transparent !important;
   }
 
+  .toolbar-icon {
+    display: flex;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    width: 24px;
+    height: 24px;
+    border-radius: var(--r-control);
+    color: var(--c-muted);
+    transition: color var(--dur-fast), background-color var(--dur-fast);
+  }
+
+  .toolbar-icon:enabled:is(:hover, :focus-visible) {
+    background-color: var(--c-hover-soft);
+    color: var(--c-fg);
+  }
+
+  .toolbar-icon:enabled:active {
+    background-color: var(--c-hover-strong);
+  }
+
+  .toolbar-icon[data-danger]:enabled:is(:hover, :focus-visible, :active) {
+    color: var(--c-danger);
+    background-color: color-mix(in srgb, var(--c-danger) 12%, transparent);
+  }
+
+  .toolbar-icon:disabled { opacity: 0.4; }
+
+  :is(.toolbar-icon, .tab-pill button, .tide-status-bar button, .row-hover button,
+      .tide-editor-header button, .overlay-quick-surface button):focus-visible {
+    outline-offset: -2px;
+  }
+
+  .settings-card { container: settings-card / inline-size; }
+
+  .settings-row { align-items: center; }
+  .settings-row > :first-child { flex: 1 1 15rem; }
+
+  @container settings-card (max-width: 28rem) {
+    .settings-row {
+      flex-direction: column;
+      align-items: stretch;
+    }
+
+    .settings-row > :first-child { flex: none; }
+    .settings-row > :last-child > * { max-width: 100%; }
+    .settings-row [role='group'] { justify-content: flex-start; }
+  }
+
+  .picker-current {
+    box-shadow: inset 2px 0 var(--c-accent);
+  }
+
   .row-hover {
     background-color: transparent;
   }
@@ -1126,6 +1183,7 @@
     background-image: linear-gradient(to right, transparent, var(--c-row-hover-solid) 16px);
   }
 
+  .git-file-row-active .row-actions-float,
   .git-file-row-selected .row-actions-float {
     background-image: linear-gradient(to right, transparent, var(--c-row-selected) 16px);
   }
@@ -1162,7 +1220,7 @@
     z-index: var(--z-tab-active);
     background-color: var(--c-bg);
     box-shadow:
-      inset 0 0 0 1px var(--c-tab-active-border),
+      inset 0 0 0 1px color-mix(in srgb, var(--c-accent) 20%, var(--c-tab-active-border)),
       var(--elev-tab);
   }
 
@@ -1175,7 +1233,7 @@
 
   .tab-pill[data-active='true'][data-dragging='true'] {
     box-shadow:
-      inset 0 0 0 1px var(--c-tab-active-border),
+      inset 0 0 0 1px color-mix(in srgb, var(--c-accent) 20%, var(--c-tab-active-border)),
       var(--elev-popup);
   }
 
@@ -1287,6 +1345,10 @@
 
   .tree-pane:focus-within .tree-row[data-selected='true'] {
     --row-fill: color-mix(in srgb, var(--c-accent) 12%, var(--c-panel));
+  }
+
+  .tree-pane:focus-visible .tree-row[data-selected='true']:not([data-drop-active='true'])::before {
+    box-shadow: inset 2px 0 var(--c-accent);
   }
 
   .tree-guide {

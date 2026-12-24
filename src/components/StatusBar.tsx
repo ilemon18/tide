@@ -155,10 +155,10 @@ export function StatusBar() {
       {roots.length > 0 ? (
         <button
           onClick={() => setOverlay('projects')}
-          className="flex items-center gap-1 rounded-[var(--r-row)] px-1.5 py-0.5 transition-colors duration-fast hover:bg-hover hover:text-fg"
+          className="flex min-w-7 items-center gap-1 rounded-[var(--r-row)] px-1.5 py-0.5 transition-colors duration-fast hover:bg-hover hover:text-fg"
           data-tip={projectTip}
         >
-          <Icon name="folder-open" size={12} />
+          <Icon name="folder-open" size={12} className="shrink-0" />
           <span className="max-w-[160px] truncate text-fg">
             {roots.length > 1
               ? t('status.projectCount', { count: roots.length })
@@ -171,10 +171,10 @@ export function StatusBar() {
         <div className="-ml-[9px] flex items-center gap-1">
           <button
             onClick={() => openBranchMenu({ root: activeRoot.id })}
-            className="flex items-center gap-1 rounded-[var(--r-row)] px-1.5 py-0.5 transition-colors duration-fast hover:bg-hover hover:text-fg"
+            className="flex min-w-7 items-center gap-1 rounded-[var(--r-row)] px-1.5 py-0.5 transition-colors duration-fast hover:bg-hover hover:text-fg"
             data-tip={t('status.switchBranchTip')}
           >
-            <Icon name="git" size={14} />
+            <Icon name="git" size={14} className="shrink-0" />
             <span className="max-w-[130px] truncate text-fg">
               {busy === 'checkout' ? t('status.checkingOut') : status.branch}
             </span>
@@ -322,14 +322,14 @@ export function StatusBar() {
               maxHeight: Math.max(200, rect.top - 12),
             })
           }}
-          className="flex items-center gap-1 rounded-[var(--r-row)] px-1.5 py-0.5 transition-colors duration-fast hover:bg-hover hover:text-fg"
+          className="flex min-w-7 items-center gap-1 rounded-[var(--r-row)] px-1.5 py-0.5 transition-colors duration-fast hover:bg-hover hover:text-fg"
           data-tip={themeTip}
         >
           <span
-            className="h-2.5 w-2.5 rounded-full border border-black/20"
+            className="h-2.5 w-2.5 shrink-0 rounded-full border border-black/20"
             style={{ background: palette.ui.accent }}
           />
-          {appearance === 'system' ? t('status.themeSystem') : themeLabel(palette, t)}
+          <span className="truncate">{appearance === 'system' ? t('status.themeSystem') : themeLabel(palette, t)}</span>
         </button>
         {memoryLabel ? (
           <button

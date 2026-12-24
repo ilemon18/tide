@@ -5,12 +5,13 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import TerminalTools from './TerminalTools'
 
 const calls = vi.hoisted(() => ({
-  open: vi.fn(), close: vi.fn(), analyze: vi.fn(), openAt: vi.fn(), maximize: vi.fn(),
+  read: vi.fn(), open: vi.fn(), close: vi.fn(), analyze: vi.fn(), openAt: vi.fn(), maximize: vi.fn(),
 }))
 vi.mock('../lib/ipc', () => ({ errorText: String, api: {
-  statFile: async () => ({ size: 20 }), readFile: async () => ({
-    content: JSON.stringify({ packageManager: 'pnpm@9', scripts: { dev: 'vite' } }), size: 100, binary: false,
-  }),
+  statFile: async () => ({ size: 20 }), readFile: async () => {
+    await calls.read()
+    return { content: JSON.stringify({ packageManager: 'pnpm@9', scripts: { dev: 'vite' } }), size: 100, binary: false }
+  },
 } }))
 vi.mock('../store/workspace', () => ({ useWorkspace: { getState: () => ({ roots: [{ id: '/repo' }] }) } }))
 vi.mock('../store/terminal', () => ({ useTerminal: { getState: () => ({ open: calls.open, setMaximized: calls.maximize }) } }))
@@ -32,6 +33,18 @@ beforeEach(() => {
   proto.close = function (this: HTMLDialogElement) { this.open = false }
 })
 afterEach(() => { cleanup(); Object.assign(proto, original); localStorage.clear() })
+
+it('retries script reads without losing or executing the command draft', async () => {
+  calls.read.mockRejectedValueOnce('read failed')
+  render(<TerminalTools {...props} tool={{ kind: 'commands' }} />)
+  expect((await screen.findByRole('alert')).textContent).toContain('read failed')
+  expect(screen.queryByText('terminal.noScripts')).toBeNull()
+  fireEvent.change(screen.getByRole('textbox'), { target: { value: 'pnpm test' } })
+  fireEvent.click(screen.getByText('common.retry'))
+  await screen.findByText('pnpm run dev')
+  expect(screen.getByDisplayValue('pnpm test')).toBeTruthy()
+  expect(calls.open).not.toHaveBeenCalled()
+})
 
 it('requires an explicit run even when selecting or saving a package script', async () => {
   render(<TerminalTools {...props} tool={{ kind: 'commands' }} />)

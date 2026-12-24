@@ -43,6 +43,8 @@ function Item({
       data-tip={label}
       data-tip-side="right"
       aria-label={label}
+      aria-current={icon === 'terminal-panel' ? undefined : active || undefined}
+      aria-pressed={icon === 'terminal-panel' ? active : undefined}
       onClick={(event) => {
         // A double-click opens the visibility menu. Do not run the button twice on its second click.
         if (event.detail <= 1) onClick()
@@ -58,7 +60,7 @@ function Item({
         <Icon name={icon} size={24} strokeWidth={1.8} />
         {badge && badge > 0 ? (
           // Bottom-right, overlapping the glyph corner — the VS Code / Cursor badge spot
-          <span className="absolute -bottom-1.5 -right-1.5 min-w-[12px] rounded-full bg-accent px-0.5 text-[9px] font-semibold leading-[12px] text-accent-fg ring-2 ring-activity-bar">
+          <span className="absolute -bottom-2 -right-2 min-w-[12px] rounded-full bg-accent px-0.5 text-[9px] font-semibold tabular-nums leading-[12px] text-accent-fg ring-2 ring-activity-bar">
             {badge > 99 ? '99+' : badge}
           </span>
         ) : null}

@@ -2,15 +2,15 @@ import type { ReactNode } from 'react'
 
 export const settingsInput = 'h-8 w-full rounded-[var(--r-control)] border border-line bg-bg px-2 text-sm text-fg outline-none focus:border-accent disabled:cursor-not-allowed disabled:opacity-40'
 export const settingsTextarea = 'min-h-[140px] w-full resize-y rounded-[var(--r-control)] border border-line bg-bg px-2 py-2 text-sm text-fg outline-none focus:border-accent disabled:cursor-not-allowed disabled:opacity-40'
-export const settingsPicker = 'flex h-8 min-w-0 items-center justify-between gap-2 rounded-[var(--r-control)] border border-line bg-bg px-2 text-sm text-fg outline-none hover:bg-hover focus-visible:border-accent disabled:cursor-not-allowed disabled:opacity-40'
+export const settingsPicker = 'flex h-8 min-w-0 items-center justify-between gap-2 rounded-[var(--r-control)] border border-line bg-bg px-2 text-sm text-fg outline-none enabled:hover:bg-hover focus-visible:border-accent disabled:cursor-not-allowed disabled:opacity-40'
 export function Row({ label, hint, children }: { label: ReactNode; hint?: string; children: ReactNode }) {
   return (
-    <div className="flex items-center justify-between gap-8 border-b border-line/60 px-4 py-3 last:border-b-0">
-      <div className="min-w-0">
+    <div className="settings-row flex flex-wrap justify-between gap-x-5 gap-y-2 border-b border-line/60 px-4 py-3 last:border-b-0">
+      <div className="min-w-0 [overflow-wrap:anywhere]">
         <div className="text-sm text-fg">{label}</div>
         {hint ? <div className="mt-0.5 text-xs leading-relaxed text-muted">{hint}</div> : null}
       </div>
-      <div className="flex shrink-0 items-center">{children}</div>
+      <div className="flex min-w-0 max-w-full flex-wrap items-center gap-1.5">{children}</div>
     </div>
   )
 }
@@ -21,10 +21,10 @@ export function Card({ title, children }: { title?: string; children: ReactNode 
     <section className="mb-5">
       {title ? (
         <div className="mb-1.5 px-1">
-          <h3 className="text-xs font-medium text-fg/80">{title}</h3>
+          <h3 className="text-xs font-semibold text-fg/90">{title}</h3>
         </div>
       ) : null}
-      <div className="overflow-hidden rounded-[var(--r-popup)] border border-line-soft bg-panel">
+      <div className="settings-card overflow-hidden rounded-[var(--r-popup)] border border-line-soft bg-panel">
         {children}
       </div>
     </section>
@@ -52,14 +52,14 @@ export function Toggle({
       role={role}
       aria-label={ariaLabel}
       className={`cursor-pointer relative h-[18px] w-[32px] rounded-full transition-colors disabled:cursor-not-allowed disabled:opacity-40 ${
-        value ? 'bg-accent' : 'bg-active'
+        value ? 'bg-accent' : 'bg-muted/60'
       }`}
       aria-pressed={role ? undefined : value}
       aria-checked={role ? value : undefined}
     >
       <span
-        className={`absolute top-[2px] h-[14px] w-[14px] rounded-full bg-white transition-all ${
-          value ? 'left-[16px]' : 'left-[2px]'
+        className={`absolute left-[2px] top-[2px] h-[14px] w-[14px] rounded-full bg-white transition-transform motion-reduce:transition-none ${
+          value ? 'translate-x-[14px]' : ''
         }`}
       />
     </button>
@@ -67,14 +67,14 @@ export function Toggle({
 }
 
 
-export const settingsButton = 'flex h-7 items-center justify-center rounded-[var(--r-control)] border border-line px-3 text-sm leading-none hover:bg-hover disabled:cursor-not-allowed disabled:opacity-40'
+export const settingsButton = 'flex h-7 items-center justify-center rounded-[var(--r-control)] border border-line px-3 text-sm leading-none enabled:hover:bg-hover disabled:cursor-not-allowed disabled:opacity-40'
 
 export function SettingsChoices<T extends string>({ value, options, onChange, disabled, label, className }: {
   value: T; options: { value: T; label: string }[]; onChange: (value: T) => void; disabled?: boolean; label: string; className?: string
 }) {
   return <div role="group" aria-label={label} className={`flex gap-1 ${className ?? 'max-w-[300px] flex-wrap justify-end'}`}>
     {options.map(option => <button type="button" key={option.value} aria-pressed={value === option.value} disabled={disabled}
-      className={`cursor-pointer rounded-[var(--r-control)] px-2 py-[3px] text-xs disabled:cursor-not-allowed disabled:opacity-40 ${value === option.value ? 'bg-accent/20 text-accent' : 'text-muted hover:bg-hover hover:text-fg'}`}
+      className={`cursor-pointer rounded-[var(--r-control)] px-2 py-[3px] text-xs disabled:cursor-not-allowed disabled:opacity-40 ${value === option.value ? 'bg-accent/20 text-accent' : 'text-muted enabled:hover:bg-hover hover:text-fg'}`}
       onClick={() => onChange(option.value)}>{option.label}</button>)}
   </div>
 }

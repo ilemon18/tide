@@ -131,7 +131,7 @@ function ActionButton({
       aria-label={tip}
       disabled={disabled}
       onClick={onClick}
-      className="flex h-6 w-6 cursor-pointer items-center justify-center rounded-[5px] text-muted hover:bg-hover hover:text-fg disabled:cursor-not-allowed disabled:opacity-40"
+      className="toolbar-icon"
     >
       <Icon name={icon} size={14} />
     </button>
@@ -274,8 +274,8 @@ const GitFileRow = memo(function GitFileRow({
                 event.stopPropagation()
                 item.run()
               }}
-              className={`flex h-[18px] w-[18px] shrink-0 cursor-pointer self-center items-center justify-center rounded-[4px] disabled:cursor-not-allowed disabled:opacity-40 ${
-                item.danger ? 'text-danger hover:bg-danger/15' : 'text-muted hover:bg-hover-strong hover:text-fg'
+              className={`flex h-5 w-5 shrink-0 cursor-pointer self-center items-center justify-center rounded-[4px] disabled:cursor-not-allowed disabled:opacity-40 ${
+                item.danger ? 'text-danger enabled:hover:bg-danger/15' : 'text-muted enabled:hover:bg-hover-strong enabled:hover:text-fg'
               }`}
             >
               <Icon name={item.icon} size={12} />
@@ -287,7 +287,7 @@ const GitFileRow = memo(function GitFileRow({
             aria-label={t('git.moreActions')}
             aria-haspopup="menu"
             onClick={openMore}
-            className="flex h-[18px] w-[18px] shrink-0 cursor-pointer self-center items-center justify-center rounded-[4px] text-muted hover:bg-hover-strong hover:text-fg"
+            className="flex h-5 w-5 shrink-0 cursor-pointer self-center items-center justify-center rounded-[4px] text-muted hover:bg-hover-strong hover:text-fg"
           >
             <Icon name="more" size={12} />
           </button>
@@ -313,7 +313,9 @@ type VirtualFileRowsProps = {
   label: string
 }
 
-function VirtualFileRows({
+const emptySelection: ReadonlySet<string> = new Set()
+
+const VirtualFileRows = memo(function VirtualFileRows({
   rootId,
   reviewPaths,
   files,
@@ -397,7 +399,7 @@ function VirtualFileRows({
       })}
     </div>
   )
-}
+})
 
 const RepoSection = memo(function RepoSection({
   root,
@@ -408,6 +410,7 @@ const RepoSection = memo(function RepoSection({
 }) {
   const t = useT()
   const status = useGit((s) => s.statuses[root.id])
+  const loading = useGit(s => s.statuses[root.id] ? undefined : s.loading?.[root.id])
   const busy = useGit((s) => s.busy)
   const refresh = useGit((s) => s.refresh)
   const stage = useGit((s) => s.stage)
@@ -736,7 +739,7 @@ const RepoSection = memo(function RepoSection({
             <span className="truncate text-2xs font-semibold">
               {title}
             </span>
-            <span className="ml-1 min-w-4 rounded-full bg-hover-strong px-1 text-center text-2xs font-medium tabular-nums">{files.length}</span>
+            <span className="ml-1 min-w-4 shrink-0 rounded-full bg-hover-strong px-1 text-center text-2xs font-medium tabular-nums">{files.length}</span>
           </button>
           {headerAction}
           <div className="invisible flex items-center gap-0.5 group-hover:visible group-focus-within:visible empty:hidden">
@@ -747,7 +750,7 @@ const RepoSection = memo(function RepoSection({
                 aria-label={action.label}
                 disabled={busy !== null || action.disabled}
                 onClick={action.run}
-                className={`flex h-[18px] w-[18px] shrink-0 cursor-pointer self-center items-center justify-center rounded-[4px] disabled:cursor-not-allowed disabled:opacity-40 ${action.danger ? 'text-danger hover:bg-danger/15' : 'text-muted hover:bg-hover hover:text-fg'}`}
+                className={`flex h-5 w-5 shrink-0 cursor-pointer self-center items-center justify-center rounded-[4px] disabled:cursor-not-allowed disabled:opacity-40 ${action.danger ? 'text-danger enabled:hover:bg-danger/15' : 'text-muted enabled:hover:bg-hover enabled:hover:text-fg'}`}
               >
                 <Icon name={action.icon} size={action.danger ? 14 : 12} />
               </button>
@@ -766,7 +769,7 @@ const RepoSection = memo(function RepoSection({
             onClickFile={onClickFile}
             group={key}
             onFileMenu={onFileMenu}
-            selectedPaths={selection.group === key ? selectedPaths : new Set()}
+            selectedPaths={selection.group === key ? selectedPaths : emptySelection}
             onSelectFile={onSelectFile}
             onToggleStaging={onToggleStaging}
             label={title}
@@ -780,7 +783,19 @@ const RepoSection = memo(function RepoSection({
     return (
       <div className="px-3 py-2 text-xs text-muted">
         <div className="mb-1 truncate font-semibold text-fg/80">{root.name}</div>
-        {t('git.loading')}
+        {loading === false ? (
+          <div role="alert" className="flex flex-wrap items-center gap-2">
+            <span className="text-danger">{t('git.error.title')}</span>
+            <button type="button" className="flex items-center gap-1 text-accent hover:underline"
+              onClick={() => void refresh(root.id, true)}>
+              <Icon name="refresh" size={12} />{t('common.retry')}
+            </button>
+          </div>
+        ) : (
+          <span role="status" className="flex items-center gap-1.5">
+            <Icon name="spinner" size={12} className="animate-spin" />{t('git.loading')}
+          </span>
+        )}
       </div>
     )
   }
@@ -1048,7 +1063,7 @@ const RepoSection = memo(function RepoSection({
           }
           rows={1}
           spellCheck={false}
-          className={`block w-full resize-none rounded-[4px] border border-line bg-bg pl-2 ${stagedAssistEnabled ? 'pr-[86px]' : 'pr-[60px]'} py-1.5 text-sm outline-none placeholder:text-muted/60 focus:border-accent`}
+          className={`block w-full resize-none rounded-[var(--r-control)] border border-line bg-bg pl-2 ${stagedAssistEnabled ? 'pr-[86px]' : 'pr-[60px]'} py-1.5 text-sm outline-none placeholder:text-muted/60 focus:border-accent`}
         />
         <div className="absolute right-1 top-1 flex items-center gap-0.5">
         {stagedAssistEnabled && <GitGenerateCommitAction controller={stagedActions} />}
@@ -1064,7 +1079,7 @@ const RepoSection = memo(function RepoSection({
           <button
             disabled={!canSubmit}
             onClick={doCommit}
-            className="min-w-0 flex-1 truncate cursor-pointer bg-accent px-2 py-1 text-xs font-medium text-accent-fg disabled:cursor-not-allowed disabled:opacity-40"
+            className="min-w-0 flex-1 truncate cursor-pointer bg-accent px-2 py-1 text-xs font-medium text-accent-fg enabled:hover:brightness-105 enabled:active:brightness-95 disabled:cursor-not-allowed disabled:opacity-40"
           >
             {busy === 'commit' || busy === 'continue' ? t('git.processing') : submitLabel}
           </button>
@@ -1073,6 +1088,14 @@ const RepoSection = memo(function RepoSection({
             className="flex w-7 shrink-0 cursor-pointer items-center justify-center bg-accent text-accent-fg hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-40"><Icon name="chevron-down" size={12} /></button>
         </div>
       </div>
+
+      {status.isRepo && !status.error && !operation && !busy && !status.conflicts.length &&
+        !indexPending && !turn && !status.staged.length && !changes.length ? (
+        <div role="status" className="flex items-center justify-center gap-1.5 px-3 py-4 text-xs text-muted">
+          <Icon name="check" size={14} className="shrink-0 text-success" />
+          {t('git.pullSummary.noFiles')}
+        </div>
+      ) : null}
 
       {renderGroup(
         'conflicts',

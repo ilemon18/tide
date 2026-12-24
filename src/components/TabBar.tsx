@@ -153,7 +153,7 @@ const TabItem = memo(function TabItem({
       ) : tab.dirty ? (
         /* Dirty marker: dot at rest, yields to the × on hover/focus (dot ↔ × swap, like VSCode) */
         <span
-          className="h-1.5 w-1.5 shrink-0 rounded-full bg-warning transition-opacity duration-fast group-hover:opacity-0 group-focus-within:opacity-0"
+          className={`h-1.5 w-1.5 shrink-0 rounded-full bg-warning transition-opacity duration-fast ${tab.pinned || running ? '' : 'group-hover:opacity-0 group-focus-within:opacity-0'}`}
           data-tip={t('tabs.unsavedTip')}
         />
       ) : null}
@@ -174,7 +174,7 @@ const TabItem = memo(function TabItem({
           }}
           className={`ml-auto flex h-5 w-5 shrink-0 items-center justify-center rounded-[var(--r-row)] transition-[opacity,background-color] duration-fast hover:bg-hover-strong ${
             active && !tab.dirty
-              ? 'opacity-60 group-hover:opacity-100'
+              ? 'opacity-60 group-hover:opacity-100 group-focus-within:opacity-100'
               : 'opacity-0 group-hover:opacity-100 group-focus-within:opacity-100'
           }`}
           data-tip={closeTip}
@@ -205,7 +205,7 @@ function NavigationButtons() {
             data-tip={tip}
             aria-label={tip}
             onClick={() => void useTabs.getState().navigate(direction)}
-            className="flex h-6 w-6 cursor-pointer items-center justify-center rounded-[var(--r-control)] text-muted hover:bg-hover hover:text-fg disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent"
+            className="toolbar-icon"
           >
             <Icon name={isBack ? 'chevron-left' : 'chevron-right'} size={15} />
           </button>
@@ -906,8 +906,9 @@ export function TabBar({
           {splitOrientation || groupActiveTab?.kind === 'git-graph' ? null : (
             <button
               onClick={() => void split('row', false)}
+              aria-label={splitTip}
               data-tip={splitTip}
-              className="ml-1 flex h-6 w-6 shrink-0 items-center justify-center rounded-[var(--r-control)] text-muted transition-colors duration-fast hover:bg-hover hover:text-fg"
+              className="ml-1 toolbar-icon"
             >
               <Icon name="split-right" size={14} />
             </button>

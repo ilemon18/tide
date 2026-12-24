@@ -278,7 +278,7 @@ function QuickOpen() {
                 onMouseEnter={() => setIndex(i)}
                 onClick={() => goToSymbol(row)}
                 className={`flex w-full items-center gap-2 py-[5px] pr-3 text-left text-sm ${
-                  i === index ? 'bg-active text-fg' : 'text-fg/90'
+                  i === index ? 'picker-current bg-active text-fg' : 'text-fg/90'
                 }`}
                 style={{ paddingLeft: 12 + row.depth * 10 }}
               >
@@ -317,7 +317,7 @@ function QuickOpen() {
               // Same row language as the search panel: the name keeps the room, the path trails it
               data-tip={joinRel(entry.root, entry.path)}
               className={`flex w-full items-center gap-2 px-3 py-[5px] text-left text-sm ${
-                i === index ? 'bg-active text-fg' : 'text-fg/90'
+                i === index ? 'picker-current bg-active text-fg' : 'text-fg/90'
               }`}
             >
               <FileIcon name={basename(entry.path)} size={15} />
@@ -414,7 +414,7 @@ function CommandPalette() {
             onMouseEnter={() => setIndex(i)}
             onClick={() => run(cmd)}
             className={`flex w-full items-center gap-3 px-3 py-[6px] text-left text-sm ${
-              i === index ? 'bg-active text-fg' : 'text-fg/90'
+              i === index ? 'picker-current bg-active text-fg' : 'text-fg/90'
             }`}
           >
             <span className="w-[96px] shrink-0 truncate text-2xs font-medium text-muted">
@@ -476,6 +476,8 @@ function ProjectsPanel() {
         e.preventDefault()
         setIndex((i) => stepIndex(i, -1, items.length))
       } else if (e.key === 'Enter') {
+        // A focused row action owns Enter, even if the pointer highlights another project.
+        if (e.target instanceof HTMLButtonElement && listRef.current?.contains(e.target)) return
         e.preventDefault()
         const item = items[index]
         if (item) choose(item)
@@ -520,7 +522,7 @@ function ProjectsPanel() {
             onMouseEnter={() => setIndex(i)}
             onClick={() => choose(item)}
             className={`group flex cursor-pointer items-center gap-2 px-3 py-[6px] text-sm ${
-              i === index ? 'bg-active text-fg' : 'text-fg/90'
+              i === index ? 'picker-current bg-active text-fg' : 'text-fg/90'
             }`}
           >
             <Icon name="folder-open" size={14} className="shrink-0 text-accent" />
@@ -531,8 +533,9 @@ function ProjectsPanel() {
                 e.stopPropagation()
                 void removeRoot(item.id)
               }}
+              aria-label={t('projects.closeTip')}
               data-tip={t('projects.closeTip')}
-              className="ml-auto invisible flex h-5 w-5 shrink-0 items-center justify-center rounded text-muted hover:bg-hover hover:text-danger group-hover:visible"
+              className="ml-auto pointer-events-none flex h-5 w-5 shrink-0 items-center justify-center rounded text-muted hover:bg-hover hover:text-danger opacity-0 group-hover:pointer-events-auto group-hover:opacity-100 group-focus-within:pointer-events-auto group-focus-within:opacity-100"
             >
               <Icon name="close" size={11} />
             </button>
@@ -553,7 +556,7 @@ function ProjectsPanel() {
               onMouseEnter={() => setIndex(globalIndex)}
               onClick={() => choose(item)}
               className={`group flex cursor-pointer items-center gap-2 px-3 py-[6px] text-sm ${
-                globalIndex === index ? 'bg-active text-fg' : 'text-fg/90'
+                globalIndex === index ? 'picker-current bg-active text-fg' : 'text-fg/90'
               }`}
             >
               <FileIcon name={item.name} isDir isOpen={false} size={14} />
@@ -565,8 +568,9 @@ function ProjectsPanel() {
                   close()
                   void newWindow(item.path)
                 }}
+                aria-label={t('projects.openInNewWindowTip')}
                 data-tip={t('projects.openInNewWindowTip')}
-                className="ml-auto invisible flex h-5 w-5 shrink-0 items-center justify-center rounded text-muted hover:bg-hover hover:text-fg group-hover:visible"
+                className="ml-auto pointer-events-none flex h-5 w-5 shrink-0 items-center justify-center rounded text-muted hover:bg-hover hover:text-fg opacity-0 group-hover:pointer-events-auto group-hover:opacity-100 group-focus-within:pointer-events-auto group-focus-within:opacity-100"
               >
                 <Icon name="window" size={12} />
               </button>
@@ -575,8 +579,9 @@ function ProjectsPanel() {
                   e.stopPropagation()
                   useWorkspace.getState().removeRecent(item.path)
                 }}
+                aria-label={t('projects.removeRecentTip')}
                 data-tip={t('projects.removeRecentTip')}
-                className="invisible flex h-5 w-5 shrink-0 items-center justify-center rounded text-muted hover:bg-hover hover:text-danger group-hover:visible group-focus-within:visible"
+                className="pointer-events-none flex h-5 w-5 shrink-0 items-center justify-center rounded text-muted hover:bg-hover hover:text-danger opacity-0 group-hover:pointer-events-auto group-hover:opacity-100 group-focus-within:pointer-events-auto group-focus-within:opacity-100"
               >
                 <Icon name="close" size={11} />
               </button>

@@ -20,7 +20,7 @@ const { git, workspace, settings, tabs, actions, drag, ui, source, reviewPaths }
     loadIdentity: vi.fn(), loadPreferences: vi.fn(), loadProjectPreferences: vi.fn(), setTemporaryIdentity: vi.fn(),
     fetch: vi.fn(), clearStash: vi.fn(), commit: vi.fn(),
     removeFiles: vi.fn(), ignoreFiles: vi.fn(), discardFiles: vi.fn(),
-    refresh: vi.fn(), stage: vi.fn(), unstage: vi.fn(), discard: vi.fn(), resetConflict: vi.fn(),
+    loading: {} as Record<string, boolean>, refresh: vi.fn(), stage: vi.fn(), unstage: vi.fn(), discard: vi.fn(), resetConflict: vi.fn(),
     stashChanges: vi.fn(), popStash: vi.fn(), applyPreviousStash: vi.fn(), resetAll: vi.fn(),
   },
   workspace: { roots: [{ id: '/repo', name: 'Repo', isGitRepo: true }] },
@@ -71,6 +71,7 @@ beforeEach(() => {
   actions.gitStashCount.mockReset().mockResolvedValue(2)
   actions.gitRemotes.mockReset().mockResolvedValue([])
   git.busy = null
+  git.loading = {}
   git.commitSuggestions = {}
   actions.gitStagedContext.mockResolvedValue({ patch: 'staged', subjects: [], fingerprint: 'same', truncated: false })
   actions.startGitTask.mockResolvedValue('task')
@@ -118,6 +119,14 @@ function selectTurn(patch: Partial<AgentTurnChanges> = {}) {
   source.messages = [{ id: 'reply', role: 'assistant', changes }]
   return changes
 }
+
+it('does not report a clean workspace when the turn filter hides changes', () => {
+  selectTurn()
+  git.statuses['/repo'].changes = [{ path: 'outside.ts', status: 'M' }]
+  render(<GitPanel />)
+  expect(screen.queryByTitle('outside.ts')).toBeNull()
+  expect(screen.queryByText('git.pullSummary.noFiles')).toBeNull()
+})
 
 it('filters both Git lists without replacing the commit draft or staging hidden files', () => {
   const status = git.statuses['/repo']
@@ -338,9 +347,19 @@ it('offers Apply previous stash and Reset All in the more-actions menu', async (
   expect(git.resetAll).toHaveBeenCalledWith('/repo')
 })
 
+it('offers a refresh after an initial status read ends without a snapshot', () => {
+  git.statuses = {}
+  git.loading['/repo'] = false
+  render(<GitPanel />)
+  expect(screen.queryByText('git.loading')).toBeNull()
+  fireEvent.click(button('common.retry'))
+  expect(git.refresh).toHaveBeenCalledWith('/repo', true)
+})
+
 it('keeps Apply previous stash available but disables Reset All without tracked changes', async () => {
   git.statuses['/repo'].changes = []
   const { container } = render(<GitPanel />)
+  expect(screen.getByText('git.pullSummary.noFiles')).toBeTruthy()
   fireEvent.click(container.querySelector('[data-tip="git.moreActions"]') as HTMLElement)
   await screen.findByRole('button', { name: 'git.resetAll' })
   expect(button('git.stash.applyPrevious').disabled).toBe(false)

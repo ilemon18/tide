@@ -363,7 +363,7 @@ export function ModelReasoningPicker({
           keyboardOpen.current = opening && event.detail === 0
           setOpen(opening)
         }}
-        className="flex h-6 min-w-0 max-w-[280px] items-center gap-1 rounded-[var(--r-control)] px-1.5 text-xs text-muted transition-colors duration-fast hover:bg-hover hover:text-fg disabled:cursor-not-allowed disabled:opacity-40"
+        className="flex h-6 min-w-0 max-w-[280px] items-center gap-1 rounded-[var(--r-control)] px-1.5 text-xs text-muted transition-colors duration-fast enabled:hover:bg-hover enabled:hover:text-fg disabled:cursor-not-allowed disabled:opacity-40"
       >
         <span className="min-w-0 truncate text-fg/80">{modelLabel}</span>
         {showEffort ? (
@@ -405,7 +405,7 @@ export function ModelReasoningPicker({
                       onClick={() => { if (!selected) onModel(choice.id) }}
                       className={`flex h-7 w-full items-center gap-2 rounded-[var(--r-row)] px-1.5 text-left text-xs transition-colors duration-fast focus-visible:outline-offset-[-2px] ${
                         selected
-                          ? 'bg-row-selected text-fg'
+                          ? 'picker-current bg-row-selected text-fg'
                           : 'text-fg/80 hover:bg-hover hover:text-fg'
                       }`}
                     >

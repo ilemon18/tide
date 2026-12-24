@@ -1,6 +1,6 @@
 import { registerCommandHandlers } from '../lib/commandRuntime'
 import { matchesShortcut, useShortcutTip } from '../lib/useShortcut'
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { listen } from '@tauri-apps/api/event'
 import { api } from '../lib/ipc'
 import { AgentProjectDefaults } from './AgentProjectDefaults'
@@ -137,9 +137,10 @@ export function AgentChat({ chatId, visible = true }: { chatId: string; visible?
     if (!el) return
     const height = el.scrollHeight
     el.scrollTop = height
+    const top = el.scrollTop
     lastScrollHeight.current = height
-    autoScrollTop.current = el.scrollTop
-    lastScrollTop.current = el.scrollTop
+    autoScrollTop.current = top
+    lastScrollTop.current = top
     setAtBottom(endGap(el) <= END_EPSILON)
   }, [])
   const scrollToEnd = useCallback(() => {
@@ -319,8 +320,10 @@ export function AgentChat({ chatId, visible = true }: { chatId: string; visible?
 
   const chatLoaded = Boolean(chat)
   const last = chat && chat.messages.length > 0 ? chat.messages[chat.messages.length - 1] : undefined
-  const changeOwner = chat && !running && !pageLoading && !page?.hasLater && !queued?.length && !interjecting
-    ? latestChangeMessage(chat.messages)?.id : undefined
+  const canShowChanges = !running && !pageLoading && !page?.hasLater && !queued?.length && !interjecting
+  const messages = chat?.messages
+  const changeOwner = useMemo(() => canShowChanges && messages ? latestChangeMessage(messages)?.id : undefined,
+    [canShowChanges, messages])
   // Switching chat tabs reuses this component instance: start the new transcript at its end
   useLayoutEffect(() => {
     if (!visible || !chatLoaded) return
@@ -379,7 +382,7 @@ export function AgentChat({ chatId, visible = true }: { chatId: string; visible?
     const content = el?.firstElementChild
     if (!el || !content) return
     const followRenderedContent = () => {
-      if (following.current) settleToEnd()
+      if (following.current && scrollFrame.current === null) settleToEnd()
     }
     // Folded rows can shrink the content without a gesture. Mark that layout move so its upward
     // scroll event is not mistaken for a scrollbar drag; growth alone must not extend the window.
@@ -408,30 +411,78 @@ export function AgentChat({ chatId, visible = true }: { chatId: string; visible?
     }
   }, [chatId, chatLoaded, visible, markLayoutSettling, settleToEnd])
 
+  const root = chat?.root
+  const defaultProvider = chat?.provider ?? ''
+  const fallbackName = t('agent.noAgents')
+  const providerName = useCallback((provider: string) => providers?.find(item => item.id === provider)?.name ||
+    (provider === 'codex' ? 'Codex' : provider === 'claude' ? 'Claude Code' : provider) || fallbackName, [providers, fallbackName])
+  const pendingQuestion = useMemo(() => messages ? findPendingQuestion(messages) : null, [messages])
+  const pendingPlan = useMemo(() => messages ? findPendingPlanAction(messages) : null, [messages])
+  const pendingQuestionId = pendingQuestion?.item.id ?? null
+  const reviewId = visible && historyTarget?.review ? historyTarget.messageId : undefined
+  const lastId = last?.id
+  // Draft edits and scroll intent changes leave the transcript elements intact.
+  const messageRows = useMemo(() => {
+    if (!messages || root === undefined) return null
+    return messages.map((message) => (
+      // Every loaded row participates in layout: estimated intrinsic sizes made scrollHeight
+      // (and therefore the native scrollbar) jump as history rendered. The store caps the
+      // loaded transcript, so rendering it fully is the stable tradeoff.
+      <div
+        key={message.id}
+        data-agent-message={message.id}
+        className={`rounded-[var(--r-popup)] transition-colors duration-300 ${highlightId === message.id ? 'bg-accent/5' : ''}`}
+      >
+        {message.role === 'user' ? (
+          <UserMessage key={message.id} chatId={chatId} root={root} message={message} />
+        ) : (
+          <AssistantMessage
+            key={message.id}
+            chatId={chatId}
+            root={root}
+            message={message}
+            provider={message.provider || defaultProvider}
+            providerLabel={providerName(message.provider || defaultProvider)}
+            running={running && message.id === lastId}
+            pendingQuestionId={pendingQuestionId}
+            latest={message.id === changeOwner}
+            openReview={reviewId === message.id}
+          />
+        )}
+      </div>
+    ))
+  }, [messages, root, chatId, defaultProvider, providerName, running, lastId, pendingQuestionId, changeOwner, reviewId, highlightId])
+
+  const restoreRoot = useTabs(s => chat ? undefined : s.tabs.find(tab => tab.id === chatTabId(chatId))?.root)
   if (!chat) {
     return (
       <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-bg text-xs text-muted">
         {loading ? (
           <>
             <AgentSpinner size={18} />
-            {t('agent.loading')}
+            <span role="status">{t('agent.loading')}</span>
           </>
         ) : (
-          <>{t('agent.missingChat')}</>
+          <>
+            <span role="alert">{t('agent.missingChat')}</span>
+            {restoreRoot && <button type="button" className="text-accent hover:underline"
+              onClick={() => void useAgent.getState().loadChat(chatId, restoreRoot)}>{t('common.retry')}</button>}
+          </>
         )}
       </div>
     )
   }
 
+  const errorNotice = chat.error ? (
+    <div role="alert" className="max-h-36 select-text overflow-y-auto whitespace-pre-wrap break-words rounded-[var(--r-row)] bg-danger/10 px-3 py-2 text-xs text-danger">
+      {chat.error}
+    </div>
+  ) : null
   const interrupted = interruptedTurn(chat, page)
-  const pendingQuestion = findPendingQuestion(chat.messages)
-  const pendingPlan = findPendingPlanAction(chat.messages)
   const draft: AgentDraft = draftState ?? { text: '', mentions: [] }
   const providerInfo = providers?.find((provider) => provider.id === chat.provider)
   const providerMissing =
     providers !== null && (!providerInfo || !providerInfo.installed || !providerInfo.supported)
-  const providerName = (provider: string) => providers?.find(item => item.id === provider)?.name ||
-    (provider === 'codex' ? 'Codex' : provider === 'claude' ? 'Claude Code' : provider) || t('agent.noAgents')
   const providerLabel = providerName(chat.provider)
   const initialConversation =
     chat.messages.length === 0 &&
@@ -459,6 +510,11 @@ export function AgentChat({ chatId, visible = true }: { chatId: string; visible?
           {providerLabel}
         </span>
         <div className="ml-auto flex shrink-0 items-center gap-1.5">
+          {pageLoading && (
+            <span role="status" className="flex items-center" data-tip={t('agent.loading')}>
+              <AgentSpinner /><span className="sr-only">{t('agent.loading')}</span>
+            </span>
+          )}
           <AgentProjectDefaults root={chat.root} chatId={chatId} disabled={running || !enabled} hasProvider={!!chat.provider} />
           {historyEnabled ? (
             <button
@@ -560,7 +616,7 @@ export function AgentChat({ chatId, visible = true }: { chatId: string; visible?
             className="h-full select-text overflow-y-auto"
           >
             <div className="mx-auto flex w-full max-w-[820px] flex-col gap-4 px-4 py-4">
-              {!initialConversation && chat.error ? <div role="alert" className="text-xs text-danger">{chat.error}</div> : null}
+              {!initialConversation && errorNotice}
               {contextFull ? (
                 // Sending again would resend the same oversized prompt and fail the same way, so the
                 // banner offers the only way forward instead of leaving a chat that silently cannot
@@ -598,33 +654,7 @@ export function AgentChat({ chatId, visible = true }: { chatId: string; visible?
                   {t('agent.history.earlier')}
                 </button>
               ) : null}
-              {chat.messages.map((message) => (
-                // Every loaded row participates in layout: estimated intrinsic sizes made scrollHeight
-                // (and therefore the native scrollbar) jump as history rendered. The store caps the
-                // loaded transcript, so rendering it fully is the stable tradeoff.
-                <div
-                  key={message.id}
-                  data-agent-message={message.id}
-                  className={`rounded-[var(--r-popup)] transition-colors duration-300 ${highlightId === message.id ? 'bg-accent/5' : ''}`}
-                >
-                  {message.role === 'user' ? (
-                    <UserMessage key={message.id} chatId={chatId} root={chat.root} message={message} />
-                  ) : (
-                    <AssistantMessage
-                      key={message.id}
-                      chatId={chatId}
-                      root={chat.root}
-                      message={message}
-                      provider={message.provider || chat.provider}
-                      providerLabel={providerName(message.provider || chat.provider)}
-                      running={running && message.id === last?.id}
-                      pendingQuestionId={pendingQuestion?.item.id ?? null}
-                      latest={message.id === changeOwner}
-                      openReview={visible && historyTarget?.review && historyTarget.messageId === message.id}
-                    />
-                  )}
-                </div>
-              ))}
+              {messageRows}
 
               {page?.hasLater ? (
                 <button disabled={running || pageLoading} onClick={() => navigate('later')} className="text-xs text-accent">
@@ -647,7 +677,7 @@ export function AgentChat({ chatId, visible = true }: { chatId: string; visible?
           ) : null}
         </div>
 
-        <div className={initialConversation ? 'my-auto shrink-0 bg-bg py-6' : 'shrink-0 border-t border-line-soft bg-bg py-2'}>
+        <div className={initialConversation ? 'my-auto shrink-0 bg-bg py-6' : 'shrink-0 border-t border-line-soft bg-bg py-2 transition-colors duration-fast focus-within:border-accent/60'}>
           <div className="mx-auto flex w-full max-w-[820px] flex-col gap-1.5 px-4">
             {initialConversation ? (
               <div className="mb-4 flex flex-col items-center gap-3 text-center">
@@ -655,7 +685,7 @@ export function AgentChat({ chatId, visible = true }: { chatId: string; visible?
                 <h1 className="text-xl font-medium text-fg">{t('agent.empty')}</h1>
               </div>
             ) : null}
-            {initialConversation && chat.error ? <div role="alert" className="text-xs text-danger">{chat.error}</div> : null}
+            {initialConversation && errorNotice}
             {interrupted && interrupted.id !== dismissedTurn && !contextFull && !pendingQuestion && !pendingPlan &&
               !page?.hasPendingQuestion && !page?.hasUnhandledPlanAction && (
               <div role="status" className="flex flex-wrap items-center gap-2 rounded-[var(--r-row)] bg-warning/10 px-2 py-1.5 text-xs">
@@ -685,7 +715,7 @@ export function AgentChat({ chatId, visible = true }: { chatId: string; visible?
                 aria-label={t('agent.reply.replyingTo', {
                   name: t(draft.quote.author === 'assistant' ? 'agent.reply.assistant' : 'agent.you'),
                 })}
-                className="flex items-center gap-2 rounded-[var(--r-row)] border border-line-soft bg-agent-block px-2 py-1.5 text-2xs text-muted"
+                className="flex items-center gap-2 rounded-[var(--r-row)] border-l-2 border-accent/60 bg-agent-block px-2 py-1 text-2xs text-muted"
               >
                 <Icon name="reply" size={12} className="shrink-0 text-accent" />
                 <button
@@ -730,7 +760,7 @@ export function AgentChat({ chatId, visible = true }: { chatId: string; visible?
               </div>
             ) : null}
             {!enabled ? (
-              <div className="flex items-center gap-1.5 text-2xs text-muted">
+              <div className="flex flex-wrap items-center gap-1.5 text-2xs text-muted">
                 <Icon name="info" size={11} className="shrink-0" />
                 {t('agent.disabled')}
                 <button

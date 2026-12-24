@@ -25,12 +25,12 @@ const { state, initialChat, actions, settings } = vi.hoisted(() => {
   } }
 })
 const { ui, tabs, frames, observers, platform } = vi.hoisted(() => ({
-  ui: { historyOpen: false, openHistory: vi.fn(), closeHistory: vi.fn(), overlay: false, confirmReq: null as object | null, confirm: vi.fn<(options: unknown) => Promise<boolean>>(), toast: vi.fn() }, tabs: { activeId: 'chat:chat' }, platform: { mac: false },
+  ui: { historyOpen: false, openHistory: vi.fn(), closeHistory: vi.fn(), overlay: false, confirmReq: null as object | null, confirm: vi.fn<(options: unknown) => Promise<boolean>>(), toast: vi.fn() }, tabs: { activeId: 'chat:chat', tabs: [{ id: 'chat:chat', root: '/repo' }] }, platform: { mac: false },
   frames: new Map<number, FrameRequestCallback>(), observers: [] as Array<{ callback: () => void; targets: Element[] }>,
 }))
 const { composerBoundary, replyRendering, planGate } = vi.hoisted(() => ({
   composerBoundary: { value: undefined as React.RefObject<HTMLDivElement | null> | undefined },
-  replyRendering: { markdown: false, review: vi.fn() },
+  replyRendering: { markdown: false, render: vi.fn(), review: vi.fn() },
   planGate: { value: null as unknown },
 }))
 vi.mock('../store/agent', () => ({
@@ -62,6 +62,7 @@ vi.mock('./AgentMessage', async () => {
   const { AgentStreamText } = await import('./AgentStreamText')
   return {
     AssistantMessage: ({ root, message, running, providerLabel, openReview }: { root: string; message: Message; running: boolean; providerLabel: string; openReview?: boolean }) => {
+      replyRendering.render(message.id)
       if (openReview) replyRendering.review(message.id)
       return replyRendering.markdown
         ? <AgentStreamText root={root} text={message.items?.find(item => item.type === 'text')?.text ?? ''} live={running} />
@@ -613,6 +614,24 @@ it('opens a restored idle history at the newest message and stays pinned until t
   act(() => observers.find(entry => entry.targets.includes(el))!.callback())
   flushFrames()
   expect(metrics.top).toBe(2200)
+})
+
+it('retries a missing chat only in its tab project', () => {
+  delete state.chats.chat
+  render(<AgentChat chatId="chat" />)
+  fireEvent.click(screen.getByRole('button', { name: 'common.retry' }))
+  expect(actions.loadChat).toHaveBeenCalledWith('chat', '/repo')
+})
+
+it('reuses transcript rows across draft edits and refreshes them on new output', () => {
+  const { rerender } = render(<AgentChat chatId="chat" />)
+  replyRendering.render.mockClear()
+  state.chatDrafts.chat = { text: 'draft', mentions: [] }
+  rerender(<AgentChat chatId="chat" />)
+  expect(replyRendering.render).not.toHaveBeenCalled()
+  state.chats.chat = { ...initialChat, messages: structuredClone(initialChat.messages) }
+  rerender(<AgentChat chatId="chat" />)
+  expect(replyRendering.render).toHaveBeenCalledWith('reply')
 })
 
 it('starts at the end when chat data arrives after the component mounts', () => {

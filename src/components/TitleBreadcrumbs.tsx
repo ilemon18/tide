@@ -50,12 +50,12 @@ function frameClass(item: TrailItem): string {
 
 function pathButtonClass(file: boolean): string {
   return file
-    ? 'min-w-[96px] max-w-full truncate rounded-[var(--r-row)] px-1 text-sm text-fg/85 transition-colors duration-fast hover:bg-hover hover:text-fg'
-    : 'min-w-[48px] truncate rounded-[var(--r-row)] px-1 text-sm text-muted transition-colors duration-fast hover:bg-hover hover:text-fg'
+    ? 'min-w-[96px] max-w-full truncate rounded-[var(--r-row)] px-1 text-sm font-medium text-fg transition-colors duration-fast hover:bg-hover hover:text-fg aria-expanded:bg-row-selected aria-expanded:text-fg'
+    : 'min-w-[48px] truncate rounded-[var(--r-row)] px-1 text-sm text-muted transition-colors duration-fast hover:bg-hover hover:text-fg aria-expanded:bg-row-selected aria-expanded:text-fg'
 }
 
 function symbolButtonClass(): string {
-  return 'flex min-w-[40px] max-w-[180px] items-center gap-1 rounded-[var(--r-row)] px-1 text-sm text-muted transition-colors duration-fast hover:bg-hover hover:text-fg'
+  return 'flex min-w-[40px] max-w-[180px] items-center gap-1 rounded-[var(--r-row)] px-1 text-sm text-muted transition-colors duration-fast hover:bg-hover hover:text-fg aria-expanded:bg-row-selected aria-expanded:text-fg'
 }
 
 const separator = <span className="text-xs text-muted/50">›</span>
@@ -288,7 +288,7 @@ export function TitleBreadcrumbs({
               onOpenMenu(null)
               onReveal(root, item.crumb.rel, true, { center: true })
             }}
-            className="flex h-5 min-w-[24px] shrink-0 items-center justify-center rounded-[var(--r-row)] px-1 text-sm text-muted transition-colors duration-fast hover:bg-hover hover:text-fg"
+            className="flex h-5 min-w-[24px] shrink-0 items-center justify-center rounded-[var(--r-row)] px-1 text-sm text-muted transition-colors duration-fast hover:bg-hover hover:text-fg aria-expanded:bg-row-selected aria-expanded:text-fg"
           >
             …
           </button>

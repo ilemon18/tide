@@ -95,6 +95,7 @@ transcripts and UI. Input: [agent-composer.md](./agent-composer.md); history: [a
 - Permission modes are `read-only`, `workspace-write` and `full-access`. Explicit changes update defaults; restore,
   hydration and fallback never overwrite them. Follow-ups use read-only; runs lock model, effort and permissions.
   Allow cards validate window/run/request ownership, persist before replying and grant one turn.
+- Reuse transcript rows on draft edits. Retry missing chats with the owning tab root.
 - Failures override completion. Replies are GFM with copyable code; HTML/remote images are rejected and links need a
   contained root. Contained `path:line` inline code opens the file; a bare filename resolves at the root first, then to a unique indexed match (ambiguous names never guess); clickable paths that resolve to directories open
   directly in the system file manager with no success message or editor tab. Fork clones through a selected message and hand-off through a selected reply

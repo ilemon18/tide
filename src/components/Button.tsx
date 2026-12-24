@@ -13,11 +13,11 @@ const sizes: Record<ButtonSize, string> = {
 }
 
 const variants: Record<ButtonVariant, string> = {
-  primary: 'bg-accent font-semibold text-accent-fg hover:brightness-105 active:brightness-95',
-  secondary: 'bg-panel-alt text-fg hover:bg-hover-strong active:bg-active',
-  quiet: 'bg-transparent text-muted hover:bg-hover hover:text-fg active:bg-active',
-  danger: 'bg-danger font-semibold text-accent-fg hover:brightness-105 active:brightness-95',
-  dangerQuiet: 'bg-transparent text-danger hover:bg-danger/10 active:bg-danger/15',
+  primary: 'bg-accent font-semibold text-accent-fg enabled:hover:brightness-105 enabled:active:brightness-95',
+  secondary: 'bg-panel-alt text-fg enabled:hover:bg-hover-strong enabled:active:bg-active',
+  quiet: 'bg-transparent text-muted enabled:hover:bg-hover enabled:hover:text-fg enabled:active:bg-active',
+  danger: 'bg-danger font-semibold text-accent-fg enabled:hover:brightness-105 enabled:active:brightness-95',
+  dangerQuiet: 'bg-transparent text-danger enabled:hover:bg-danger/10 enabled:active:bg-danger/15',
 }
 
 export function buttonClassName(variant: ButtonVariant = 'secondary', size: ButtonSize = 'md', className = ''): string {
@@ -63,7 +63,7 @@ export const IconButton = forwardRef<HTMLButtonElement, ButtonHTMLAttributes<HTM
         type={type}
         aria-label={label}
         title={label}
-        className={`inline-flex ${dimensions} shrink-0 items-center justify-center rounded-[var(--r-control)] text-muted transition-colors duration-fast hover:bg-hover hover:text-fg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:cursor-not-allowed disabled:opacity-40 ${className}`}
+        className={`inline-flex ${dimensions} shrink-0 items-center justify-center rounded-[var(--r-control)] text-muted transition-colors duration-fast enabled:hover:bg-hover enabled:hover:text-fg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:cursor-not-allowed disabled:opacity-40 ${className}`}
       >
         {children}
       </button>
