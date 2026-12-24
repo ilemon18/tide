@@ -11,7 +11,7 @@ it('uses original indices and excludes undone files from the review total', () =
   const state = { ...changes, reviewedPaths: ['b', 'c', 'b', 'unrelated'], revertedPaths: ['c'] }
   expect(reviewProgress(state)).toEqual({ pending: [0, 3], total: 3, reviewed: 1 })
   expect(reviewProgress({ ...state, revertedAt: 12 })).toEqual({ pending: [], total: 0, reviewed: 0 })
-  expect(fileLabel({ ...changes.files[0], status: 'R', oldPath: 'before' })).toBe('before → a')
+  expect(fileLabel({ path: changes.files[0].path, oldPath: 'before' })).toBe('before → a')
 })
 
 it('advances after the current file and wraps without choosing it again', () => {

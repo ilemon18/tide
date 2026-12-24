@@ -1,6 +1,9 @@
 #![cfg_attr(windows, windows_subsystem = "windows")]
 
 mod live_preview;
+#[cfg(target_os = "macos")]
+mod window_caption;
+#[cfg(target_os = "macos")]
 mod window_cursor;
 
 mod agent;
@@ -95,10 +98,7 @@ fn create_window(
     let builder = builder
         .title_bar_style(tauri::TitleBarStyle::Overlay)
         .hidden_title(true)
-        // Wry's y is an extra title-bar inset, not a button center. With the 4px shell inset and
-        // 40px caption row, 22px puts the AppKit button centers on the 24px caption-row centerline
-        // shared with the web sidebar toggle. Keep in sync with `trafficLightPosition` in tauri.conf.json.
-        .traffic_light_position(tauri::LogicalPosition::new(32.0, 22.0));
+        .visible(false);
 
     #[cfg(windows)]
     let builder = builder.additional_browser_args(WEBVIEW_ARGS);
@@ -109,7 +109,8 @@ fn create_window(
     let builder = builder.decorations(false);
 
     let window = builder.build().map_err(|e| e.to_string())?;
-    window_cursor::install(app, window.label());
+    #[cfg(target_os = "macos")]
+    window_caption::show(&window).map_err(|e| e.to_string())?;
     Ok(window)
 }
 
@@ -690,14 +691,9 @@ fn main() {
         .on_window_event(|window, event| {
             let label = window.label();
             let is_browser = label.starts_with(browser::LABEL_PREFIX);
-            if matches!(
-                event,
-                tauri::WindowEvent::Focused(true)
-                    | tauri::WindowEvent::Resized(_)
-                    | tauri::WindowEvent::ScaleFactorChanged { .. }
-            ) && !is_browser
-            {
-                window_cursor::install(window.app_handle(), label);
+            #[cfg(target_os = "macos")]
+            if !is_browser {
+                window_caption::on_event(window, event);
             }
             // The menu-bar file rows open in whichever Tide window is in front, even while Tide is
             // in the background; remember the last project window that actually had focus.
@@ -760,12 +756,13 @@ fn main() {
             let theme = commands::theme::native_theme(&settings);
             if let Some(window) = app.get_webview_window("main") {
                 let _ = window.set_theme(theme);
-                window_cursor::install(app.handle(), window.label());
-                // The main window is created hidden: drop the native title bar per platform before
-                // showing it, or Windows flashes it first. macOS uses Overlay and needs nothing.
+                #[cfg(target_os = "macos")]
+                window_caption::show(&window)?;
                 #[cfg(not(target_os = "macos"))]
-                let _ = window.set_decorations(false);
-                let _ = window.show();
+                {
+                    let _ = window.set_decorations(false);
+                    let _ = window.show();
+                }
                 let _ = window.set_focus();
             }
             // Dock context menu (recent projects); setup runs on the main thread, right for AppKit

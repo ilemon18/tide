@@ -4344,8 +4344,10 @@ dependencies = [
 
 [[package]]
 name = "tide"
-version = "0.0.54"
+version = "0.0.61"
 dependencies = [
+ "block2",
+ "dispatch2",
  "dunce",
  "ignore",
  "libc",

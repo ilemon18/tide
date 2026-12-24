@@ -20,6 +20,7 @@ scope:
   - src/components/Splitter*.tsx
   - src/components/TitleBreadcrumbs*.tsx
   - src/lib/breadcrumbLayout*.ts
+  - src-tauri/src/window_caption.rs
   - src-tauri/src/window_cursor.rs
   - src-tauri/Cargo.toml
   - src/lib/memoryBudget*.ts
@@ -71,7 +72,8 @@ keywords:
   dirty files, recovery copies and [unsent Agent work](./agent-storage.md) before switching, closing or removing
   a project. Scope removal to its root and recheck ownership before forced teardown.
 - Recents exclude open roots and never touch disk. Hidden navigation preserves width/view; activities, Explorer or reveal reopen it. One window exists per project and any project window may save the last project. Only main restores the session and consumes [update windows](./updates.md).
-- Git/Structure chunks load lazily and only the active chat mounts Agent UI. Native controls keep caption slots; macOS traffic lights target the 4px inset + 40px caption-row centerline, and Wry's `trafficLightPosition.y` is a title-bar inset, not a button center, so `tauri.conf.json` and `create_window` stay in sync. Blank caption/tab/path areas drag without stealing gestures.
+- Git/Structure chunks load lazily and only the active chat mounts Agent UI. Native controls keep caption slots. Blank caption/tab/path areas drag without stealing gestures.
+- On macOS `window_caption.rs` alone positions native buttons before showing project windows. Match the center of `--shell-caption-height` plus `--shell-inset` in `src/styles/index.css`. Coalesce AppKit frame changes, suspend during fullscreen and release observers on destruction. Keep Wry insets disabled.
 - `displayScale` owns display DPR: before first paint and on cross-screen changes it writes only `--dpr`, `--hairline` and `--splitter-line-offset` to the root for physical-pixel hairlines; it never changes font weights ([themes.md](./themes.md)).
 - Complete quit confirms, flushes windows and lets `RunEvent::Exit` reap previews, watchers, Git reads, PTYs, Actions and Agent processes. Unsaved prompts keep Save / Don't Save / Cancel and failed saves never close. macOS hides after flushing settings/session; `app:hidden` releases memory and destruction reaps child work. Browser skips project flush and PTY/grant cleanup ([browser.md](./browser.md)); dialogs share the overlay stack and keep their primary actions visible ([overlays.md](./overlays.md)).
 - `commandRegistry` owns defaults/scopes/tips/reset; `commandRuntime` dispatches before editor/terminal input with one owner per stroke. Recording/reset is atomic, Escape cancels, IME/repeat are ignored, native editing and terminal Ctrl+B stay intact. `shortcutOverrides` defaults `{}`: missing uses defaults, `[]` unbinds and unknown ids stay inert.

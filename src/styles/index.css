@@ -441,6 +441,7 @@
   --r-block: 12px; /* top-level shell cards */
 
   /* Shell frame metrics: spacing owns card separation, not border lines. */
+  /* window_caption.rs aligns the native controls to inset + half the caption height. */
   --shell-inset: 4px;
   --shell-gap: 4px;
   --shell-rail-width: 52px;

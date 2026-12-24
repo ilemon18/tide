@@ -1,12 +1,11 @@
-//! Native caption cursor rectangles; AppKit still owns button layout, drawing and actions.
+//! Native caption cursor rectangles; AppKit owns drawing and actions.
 
 #[cfg(target_os = "macos")]
 mod mac {
     use objc2::runtime::{AnyClass, AnyObject, ClassBuilder, Sel};
     use objc2::{msg_send, sel};
-    use objc2_app_kit::{NSButton, NSCursor, NSWindow, NSWindowButton};
+    use objc2_app_kit::{NSButton, NSCursor, NSWindow};
     use std::ffi::CString;
-    use tauri::Manager;
 
     const CLASS_PREFIX: &[u8] = b"TideCaptionPointer_";
 
@@ -57,39 +56,20 @@ mod mac {
         button.addCursorRect_cursor(button.bounds(), &cursor);
     }
 
-    pub fn install(app: &tauri::AppHandle, label: &str) {
-        let handle = app.clone();
-        let label = label.to_string();
-        let _ = app.run_on_main_thread(move || {
-            let Some(window) = handle.get_webview_window(&label) else {
+    pub fn install(native: &NSWindow, button: &NSButton, moved: bool) {
+        unsafe {
+            let object = &*(std::ptr::from_ref(button) as *const AnyObject);
+            if native_parent(object.class()).is_none() {
+                let Some(class) = cursor_class(object.class()) else {
+                    return;
+                };
+                // No ivars added, and only resetCursorRects changes; preserve all native actions.
+                AnyObject::set_class(object, class);
+            } else if !moved {
                 return;
-            };
-            let Ok(pointer) = window.ns_window() else {
-                return;
-            };
-            // Look up live objects only on the main thread. No retained windows/buttons or tracking timers.
-            unsafe {
-                let native = &*(pointer as *const NSWindow);
-                for kind in [
-                    NSWindowButton::CloseButton,
-                    NSWindowButton::MiniaturizeButton,
-                    NSWindowButton::ZoomButton,
-                ] {
-                    let Some(button) = native.standardWindowButton(kind) else {
-                        continue;
-                    };
-                    let object = &*(std::ptr::from_ref(&*button) as *const AnyObject);
-                    if native_parent(object.class()).is_none() {
-                        let Some(class) = cursor_class(object.class()) else {
-                            continue;
-                        };
-                        // No ivars added, and only resetCursorRects changes; preserve all native actions.
-                        AnyObject::set_class(object, class);
-                    }
-                    native.invalidateCursorRectsForView(&button);
-                }
             }
-        });
+            native.invalidateCursorRectsForView(button);
+        }
     }
 
     #[cfg(test)]
@@ -123,6 +103,3 @@ mod mac {
 
 #[cfg(target_os = "macos")]
 pub use mac::install;
-
-#[cfg(not(target_os = "macos"))]
-pub fn install(_app: &tauri::AppHandle, _label: &str) {}

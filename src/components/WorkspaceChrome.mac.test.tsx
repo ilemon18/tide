@@ -15,6 +15,8 @@ vi.mock('./ProjectMenu', () => ({ ProjectMenu: () => null }))
 
 import { WindowCaptionControls, WindowDragArea } from './WindowChrome'
 import capabilities from '../../src-tauri/capabilities/default.json'
+import nativeCaption from '../../src-tauri/src/window_caption.rs?raw'
+import main from '../../src-tauri/src/main.rs?raw'
 import tauriConfig from '../../src-tauri/tauri.conf.json'
 
 beforeEach(() => {
@@ -37,8 +39,24 @@ it('never mounts DOM caption buttons on macOS', () => {
   expect(container.firstElementChild).toBeNull()
 })
 
-it('keeps the native macOS traffic-light inset on the caption-row centerline', () => {
-  expect(tauriConfig.app.windows[0].trafficLightPosition).toEqual({ x: 32, y: 22 })
+it('lets Tide position the native lights before showing either window kind', () => {
+  const config = tauriConfig.app.windows[0]
+  expect(config).toMatchObject({ titleBarStyle: 'Overlay', visible: false })
+  expect(config).not.toHaveProperty('trafficLightPosition')
+  expect(main).not.toContain('.traffic_light_position(')
+  expect(main.match(/window_caption::show\(/g)).toHaveLength(2)
+})
+
+it('matches the native center in points to the shared caption row in CSS pixels', async () => {
+  // Vitest stubs stylesheet imports in jsdom, including ?raw.
+  const fs = await vi.importActual<{ readFileSync(path: string, encoding: 'utf8'): string }>('node:fs')
+  const css = fs.readFileSync('src/styles/index.css', 'utf8')
+  const pixels = (token: string) => Number(css.match(new RegExp(token + ': ([0-9]+)px'))?.[1])
+  const center = pixels('--shell-inset') + pixels('--shell-caption-height') / 2
+  expect(center).toBe(24)
+  expect(pixels('--shell-mac-caption-safe-width')).toBe(128)
+  expect(nativeCaption).toContain(`const CENTER: f64 = ${center}.0;`)
+  expect(nativeCaption).toContain('const LEFT: f64 = 32.0;')
 })
 
 it('keeps native dragging permitted without pointer-position control', () => {

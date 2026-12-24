@@ -24,3 +24,5 @@
 - 应用内更新重启后，Tide 会重新打开更新前的项目窗口和空白编辑器窗口。
 - In Agent tasks, mark all remaining files in a turn as reviewed without opening the chat. Verification results stay unchanged.
 - 在 Agent 任务中心，无需打开会话即可将本轮剩余文件全部标为已审查。验证结果保持不变。
+- Fixed an intermittent macOS issue where the window controls moved out of alignment with the sidebar toggle.
+- 修复了 macOS 窗口红绿灯与侧边栏折叠按钮偶尔不对齐的问题。

@@ -141,6 +141,7 @@ it('hides navigation and moves the toggle to the caption row, restoring focus wi
   const sidebar = document.getElementById('workspace-sidebar')
   expect(toggle.getAttribute('aria-expanded')).toBe('true')
   expect(toggle.getAttribute('aria-controls')).toBe('workspace-sidebar')
+  expect(toggle.closest('.tide-nav-caption .tide-caption-leading')).toBeTruthy()
   expect(nav?.contains(toggle)).toBe(true)
   expect(sidebar?.hidden).toBe(false)
 
@@ -149,6 +150,10 @@ it('hides navigation and moves the toggle to the caption row, restoring focus wi
 
   const expand = screen.getByRole('button', { name: 'Expand sidebar' })
   expect(expand.getAttribute('aria-expanded')).toBe('false')
+  expect(expand.closest('[data-window-caption-row]')).toBe(
+    screen.getByTestId('primary-caption').closest('[data-window-caption-row]'),
+  )
+  expect(document.querySelectorAll('.tide-caption-leading .tide-sidebar-toggle')).toHaveLength(1)
   expect(document.activeElement).toBe(expand)
   expect(nav?.getAttribute('aria-hidden')).toBe('true')
   expect(nav?.getAttribute('data-sidebar-collapsed')).toBe('true')

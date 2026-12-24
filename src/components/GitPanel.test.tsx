@@ -160,6 +160,13 @@ it('filters both Git lists without replacing the commit draft or staging hidden 
   expect(box.value).toBe('draft')
 })
 
+// The selector mocks have no store subscriptions. Give memoized RepoSection
+// fresh props so it reads changes without remounting or losing the commit draft.
+function refreshRepo(rerender: (element: React.ReactElement) => void) {
+  workspace.roots = workspace.roots.map(root => ({ ...root }))
+  rerender(<GitPanel />)
+}
+
 it('shows partial staging and unsaved edits without changing snapshot review marks', () => {
   const turn = selectTurn({ reviewedPaths: ['src/a.ts'] })
   git.statuses['/repo'].staged = [{ path: 'src/a.ts', status: 'M' }, { path: 'extra.ts', status: 'A' }]
@@ -169,7 +176,7 @@ it('shows partial staging and unsaved edits without changing snapshot review mar
   expect(git.unstage).toHaveBeenCalledExactlyOnceWith('/repo', ['src/a.ts'])
   git.statuses['/repo'] = { ...git.statuses['/repo'], changes: [] }
   tabs.tabs = [{ root: '/repo', rel: 'src/a.ts', kind: 'file', dirty: true }]
-  rerender(<GitPanel />)
+  refreshRepo(rerender)
   expect(screen.getAllByLabelText('git.turn.reviewFile')).toHaveLength(1)
   expect(turn.reviewedPaths).toEqual(['src/a.ts'])
   fireEvent.click(screen.getByTitle('src/a.ts'), { detail: 1 })
@@ -183,17 +190,17 @@ it('refreshes a dirty path on revision changes and ignores old snapshot reads', 
   const { rerender } = render(<GitPanel />)
   await waitFor(() => expect(reviewPaths).toHaveBeenCalledWith('/repo', turn.snapshot, turn.files, true))
   git.revisions['/repo'] = 1
-  rerender(<GitPanel />)
+  refreshRepo(rerender)
   await act(async () => finish(['src/a.ts']))
   await waitFor(() => expect(reviewPaths).toHaveBeenCalledTimes(2))
   expect(screen.queryByText('git.turn.reviewCount')).toBeNull()
   reviewPaths.mockResolvedValueOnce(['src/a.ts'])
   git.revisions['/repo'] = 2
-  rerender(<GitPanel />)
+  refreshRepo(rerender)
   expect(await screen.findByText('git.turn.reviewCount')).toBeTruthy()
   expect(screen.getByLabelText('git.turn.reviewFile')).toBeTruthy()
   source.status = 'running'
-  rerender(<GitPanel />)
+  refreshRepo(rerender)
   expect(screen.queryByText('git.turn.files')).toBeNull()
   expect(git.setTurnFilter).toHaveBeenCalledWith(null)
 })
@@ -204,7 +211,7 @@ it('explains missing snapshots and truncated lists, and preserves conflicts when
   expect(screen.getByText('git.turn.unavailable')).toBeTruthy()
   expect(screen.getByText('git.turn.truncated')).toBeTruthy()
   git.statuses['/repo'] = { ...git.statuses['/repo'], changes: [], conflicts: [{ path: 'other.ts', status: 'UU' }] }
-  rerender(<GitPanel />)
+  refreshRepo(rerender)
   expect(screen.getByText('git.turn.empty')).toBeTruthy()
   expect(screen.getByTitle('other.ts')).toBeTruthy()
   expect(reviewPaths).not.toHaveBeenCalled()
@@ -232,7 +239,7 @@ it('confirms hidden staged files for shortcut and button commits and rejects an 
   await act(async () => { fireEvent.click(button('git.commit')) })
   expect(git.commit).not.toHaveBeenCalled()
   expect(ui.toast).toHaveBeenCalledWith('error.git.stagedChanged', 'info')
-  rerender(<GitPanel />)
+  refreshRepo(rerender)
   ui.confirm.mockResolvedValueOnce(true)
   await act(async () => { fireEvent.click(button('git.commit')) })
   expect(git.commit).toHaveBeenCalledExactlyOnceWith('/repo', 'draft', { amend: false, skipHooks: false, expectedStaged: 'new' })
