@@ -72,6 +72,9 @@ vi.mock('./AgentMessage', async () => {
   }
 })
 vi.mock('./AgentContextUsage', () => ({ AgentContextUsage: () => null }))
+vi.mock('./AgentTaskSummaryDialog', () => ({
+  default: ({ id, hasEarlier }: { id: string; hasEarlier: boolean }) => <div role="dialog">{id + '-' + hasEarlier}</div>,
+}))
 vi.mock('./AgentPickers', () => ({ ModelPicker: () => null, CustomProviderPicker: () => null }))
 vi.mock('./Icon', () => ({ Icon: () => null }))
 import { AgentChat } from './AgentChat'
@@ -123,6 +126,23 @@ beforeEach(() => {
   actions.sendMessage.mockReset()
 })
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.useRealTimers() })
+it('opens summaries only for idle chats and releases the dialog when the pane is hidden', async () => {
+  const { rerender } = render(<AgentChat chatId="chat" />)
+  const button = () => screen.getByRole('button', { name: 'agent.summary.title' })
+  expect(button().hasAttribute('disabled')).toBe(true)
+  state.chats.chat = { ...initialChat, status: 'idle' }
+  state.pages.chat = { hasEarlier: true }
+  settings.agentHistoryEnabled = false
+  rerender(<AgentChat chatId="chat" />)
+  fireEvent.click(button())
+  expect((await screen.findByRole('dialog')).textContent).toBe('chat-true')
+  rerender(<AgentChat chatId="chat" visible={false} />)
+  rerender(<AgentChat chatId="chat" />)
+  expect(screen.queryByRole('dialog')).toBeNull()
+  expect(actions.loadPage).not.toHaveBeenCalled()
+  expect(actions.sendMessage).not.toHaveBeenCalled()
+})
+
 it('requests composer focus only for the active pane after a split is restored', () => {
   tabs.activeId = 'file'
   const { rerender } = render(<AgentChat chatId="chat" />)

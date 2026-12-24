@@ -13,9 +13,15 @@ export type VerificationItem = {
   output?: string
   clipped?: boolean
 }
+export type VerificationRecord = {
+  messageId: string
+  items: Pick<VerificationItem, 'command' | 'status'>[]
+  stale: boolean
+}
 export type VerificationBatch = VerificationTarget & {
   id: string
   items: VerificationItem[]
+  history?: VerificationRecord[]
   stale: boolean
   stopping: boolean
 }
@@ -31,7 +37,7 @@ export const verificationLabels = {
   stale: 'agent.verify.stale',
 } as const satisfies Record<CheckState | 'stale', MessageKey>
 
-export function verificationStatus(batch: VerificationBatch): Exclude<CheckState, 'queued' | 'timeout'> | 'stale' {
+export function verificationStatus(batch: VerificationRecord): Exclude<CheckState, 'queued' | 'timeout'> | 'stale' {
   const has = (status: CheckState) => batch.items.some(item => item.status === status)
   if (has('running') || has('queued')) return 'running'
   if (batch.stale) return 'stale'

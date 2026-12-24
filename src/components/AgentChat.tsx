@@ -1,6 +1,6 @@
 import { registerCommandHandlers } from '../lib/commandRuntime'
 import { matchesShortcut, useShortcutTip } from '../lib/useShortcut'
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { listen } from '@tauri-apps/api/event'
 import { api } from '../lib/ipc'
 import { AgentProjectDefaults } from './AgentProjectDefaults'
@@ -26,6 +26,7 @@ import { AgentContextUsage } from './AgentContextUsage'
 import { agentContextPercent } from '../lib/agentUsage'
 import { isContextFull } from '../lib/agentContextLimit'
 
+const AgentTaskSummaryDialog = lazy(() => import('./AgentTaskSummaryDialog'))
 const isTerminalFocused = () => Boolean(document.activeElement?.closest('.xterm, .xterm-helper-textarea'))
 
 /** Subpixel scroll offsets must not leave the jump control visible at the end. */
@@ -244,13 +245,19 @@ export function AgentChat({ chatId, visible = true }: { chatId: string; visible?
   }, [])
 
   const running = chat?.status === 'running'
+  const [summaryFor, setSummaryFor] = useState<string>()
+  const canSummarize = visible && !running && !loading && !pageLoading && !!chat?.messages.length
+  const summaryOpen = canSummarize && summaryFor === chatId
+  useEffect(() => {
+    if (!summaryOpen) setSummaryFor(undefined)
+  }, [summaryOpen, chatId])
   const replyQuote = draftState?.quote
   const jumpTip = useShortcutTip('context.openOrLatest', 'agent.jumpToLatest')
 
   // Escape clears a pending quote first, then stops the turn. Pickers and the context-usage popup
   // handle Escape first and stop propagation, so dismissing them must not cancel either action.
   useEffect(() => {
-    if (!focused || (!running && !replyQuote)) return
+    if (!focused || summaryOpen || (!running && !replyQuote)) return
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key !== 'Escape' || e.repeat || e.isComposing || e.defaultPrevented) return
       const ui = useUi.getState()
@@ -265,7 +272,7 @@ export function AgentChat({ chatId, visible = true }: { chatId: string; visible?
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [chatId, focused, running, replyQuote])
+  }, [chatId, focused, running, replyQuote, summaryOpen])
 
   useEffect(() => () => {
     if (highlightTimer.current !== null) window.clearTimeout(highlightTimer.current)
@@ -300,7 +307,7 @@ export function AgentChat({ chatId, visible = true }: { chatId: string; visible?
   }, [visible, historyEnabled, chat?.root, running])
 
   useEffect(() => {
-    if (!focused) return
+    if (!focused || summaryOpen) return
     const unregister = registerCommandHandlers({
       'context.openOrLatest': { available: () => focused && !document.activeElement?.closest('[data-shortcut-tree]') && !document.activeElement?.closest('[data-history-drawer]') && !isTerminalFocused(), run: jumpToLatest },
     })
@@ -316,7 +323,7 @@ export function AgentChat({ chatId, visible = true }: { chatId: string; visible?
     }
     window.addEventListener('keydown', handler)
     return () => { unregister(); window.removeEventListener('keydown', handler) }
-  }, [focused, jumpToLatest])
+  }, [focused, jumpToLatest, summaryOpen])
 
   const chatLoaded = Boolean(chat)
   const last = chat && chat.messages.length > 0 ? chat.messages[chat.messages.length - 1] : undefined
@@ -516,6 +523,13 @@ export function AgentChat({ chatId, visible = true }: { chatId: string; visible?
             </span>
           )}
           <AgentProjectDefaults root={chat.root} chatId={chatId} disabled={running || !enabled} hasProvider={!!chat.provider} />
+          {!!chat.messages.length && (
+            <button type="button" aria-haspopup="dialog" data-tip={t('agent.summary.title')}
+              aria-label={t('agent.summary.title')} disabled={!canSummarize} onClick={() => setSummaryFor(chatId)}
+              className="flex h-6 w-6 items-center justify-center rounded-[var(--r-control)] text-muted enabled:hover:bg-hover enabled:hover:text-fg disabled:opacity-40">
+              <Icon name="list-check" size={14} />
+            </button>
+          )}
           {historyEnabled ? (
             <button
               type="button"
@@ -544,6 +558,13 @@ export function AgentChat({ chatId, visible = true }: { chatId: string; visible?
         </div>
       </div>
 
+      {summaryOpen && (
+        <Suspense fallback={null}>
+          <AgentTaskSummaryDialog key={chat.root + ':' + chatId} id={chatId} root={chat.root} messages={chat.messages}
+            hasEarlier={!!page?.hasEarlier} hasLater={!!page?.hasLater} interruptedId={interrupted?.id}
+            enabled={enabled} onClose={() => setSummaryFor(undefined)} />
+        </Suspense>
+      )}
       <div ref={popupBoundaryRef} data-agent-content className={`flex min-h-0 flex-1 flex-col ${initialConversation ? 'overflow-y-auto' : ''}`}>
         <div className={initialConversation ? 'hidden' : 'relative min-h-0 flex-1'}>
           <div

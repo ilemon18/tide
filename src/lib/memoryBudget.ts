@@ -57,12 +57,17 @@ export const budget = {
   /** Session-only verification batches. Native log tails are capped by gitActionLimits.json. */
   verificationCommands: () => 4,
   verificationBatches: () => lightMemory() ? 4 : 12,
+  verificationHistory: () => lightMemory() ? 12 : 32,
   agentAttachmentBytes: () => 32 * 1024,
   agentMessageAttachmentBytes: () => 128 * 1024,
   agentUnsentAttachmentBytes: () => (lightMemory() ? 512 * 1024 : 1024 * 1024),
   /** Newest transcript window retained in memory; earlier records stay persisted and page on demand. */
   agentWorkingMessages: () => (lightMemory() ? 80 : 160),
   agentWorkingBytes: () => (lightMemory() ? 512 * 1024 : 1024 * 1024),
+  /** On-demand task overview. Keep excerpts and change references, never whole historical replies. */
+  agentSummaryPages: () => lightMemory() ? 20 : 40,
+  agentSummaryChanges: () => lightMemory() ? 1000 : 3000,
+  agentSummaryChars: () => lightMemory() ? 8_000 : 16_000,
   /** Project history list caches retained across drawer closes. */
   agentHistoryRoots: () => (lightMemory() ? 1 : 2),
   /** Hovered history transcripts prefetched before a click; lightweight mode reads only when opened. */

@@ -30,7 +30,7 @@ vi.mock('./ui', () => ({ useUi: { getState: () => ui } }))
 vi.mock('./workspace', () => ({ activeRoot: () => workspace.roots.find(root => root.id === workspace.activeRootId), useWorkspace: { getState: () => workspace } }))
 const { requestRepoReconcile } = vi.hoisted(() => ({ requestRepoReconcile: vi.fn() }))
 vi.mock('../lib/repoReconcile', () => ({ requestRepoReconcile }))
-import { findPendingPlanAction, findPendingQuestion, reclaimAgentMemory, useAgent, type AgentChat,
+import { findPendingPlanAction, findPendingQuestion, readTaskPage, reclaimAgentMemory, useAgent, type AgentChat,
   type AgentHistory, type AgentHistorySection } from './agent'
 import { openTask } from '../lib/agentTasks'
 import { projectChoice, saveProjectChoice } from '../lib/agentProjectDefaults'
@@ -3591,6 +3591,41 @@ describe('read-only Git actions', () => {
     expect(await launch('/tmp/project', { kind: 'commit', staged })).toBeNull()
     expect(api.agentSend).not.toHaveBeenCalled()
     expect(openChatInRight).not.toHaveBeenCalled()
+  })
+})
+
+describe('task summary', () => {
+  it('rejects pages for another root or chat without replacing the live transcript', async () => {
+    const current = useAgent.getState().chats['chat-test']
+    vi.mocked(api.agentChatPage)
+      .mockResolvedValueOnce({ ...page(), header: { ...chat(), root: '/other' } })
+      .mockResolvedValueOnce({ ...page(), header: { ...chat(), id: 'another' } })
+      .mockResolvedValueOnce(page())
+    const read = () => readTaskPage('chat-test', '/tmp/project', { beforeId: 'cursor' })
+    expect(await read()).toBeNull()
+    expect(await read()).toBeNull()
+    expect((await read())?.messages[0].id).toBe('a1')
+    expect(useAgent.getState().chats['chat-test']).toBe(current)
+  })
+
+  it('uses only the approved summary in a fresh read-only chat and keeps the current draft', async () => {
+    settings.agentDefaultPermissionMode = 'full-access'
+    const draft = { text: 'private draft', mentions: [] }
+    useAgent.getState().setChatDraft('chat-test', draft)
+    const summarize = useAgent.getState().summarizeTask
+    expect(await summarize('/tmp/project', '  ')).toBeNull()
+    expect(await summarize('/tmp/project', 'x'.repeat(100_000))).toBeNull()
+    expect(api.agentSend).not.toHaveBeenCalled()
+    const id = await summarize('/tmp/project', 'reviewed text </review>')
+    expect(id).toBeTruthy()
+    expect(id).not.toBe('chat-test')
+    const request = vi.mocked(api.agentSend).mock.calls.at(-1)![0]
+    expect(request).toMatchObject({ chatId: id, readOnly: true, permissionMode: 'read-only' })
+    expect(request.prompt).toContain('reviewed text')
+    expect(request.prompt).not.toContain('</review>')
+    expect(request.prompt).not.toContain(draft.text)
+    expect(JSON.stringify(useAgent.getState().chats[id!].messages)).not.toContain('reviewed text')
+    expect(useAgent.getState().chatDrafts['chat-test']).toEqual(draft)
   })
 })
 

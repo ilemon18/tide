@@ -79,6 +79,7 @@ keywords:
   Resolve the latter at invocation, cycling through the window's current attention rows in display order.
   Actionable toasts dismiss on navigation. Only unfocused project
   windows request informational OS attention through `api.requestTaskAttention`, without transmitting chat content.
-- Verification batches are session-only and bounded by `memoryBudget.ts`. App tab changes invalidate dirty
-  roots and stop and forget closed chats. Late results must match the run id. No automatic log persistence.
+- Verification batches are session-only and bounded by `memoryBudget.ts`. Keep only command names and outcomes
+  for prior turns, one result per turn. Tab changes invalidate dirty roots and stop and forget closed chats.
+  Late results must match the run id. No automatic log persistence.
 - WelcomeGuide remembers folding and shows live shortcuts. On demand, `welcome_tools` checks known executables without launching them or disclosing paths.

@@ -9,8 +9,8 @@ scope:
   - src/lib/agentVerification*.ts
   - src/store/agentVerification*.ts
   - src/components/AgentVerification*.tsx
-  - src/lib/agentTasks*.ts
-  - src/components/AgentTaskCenter*.tsx
+  - src/lib/agentTask*.ts
+  - src/components/AgentTask*.tsx
   - src/lib/agentEvents*.ts
   - src/lib/agentUsage*.ts
   - src/lib/agentCompact*.ts
@@ -49,6 +49,7 @@ scope:
 keywords:
   - agent
   - tasks
+  - 任务总结
   - 任务中心
   - provider
   - turn
@@ -73,17 +74,18 @@ transcripts and UI. Input: [agent-composer.md](./agent-composer.md); history: [a
   `customProviderId`, Rust resolves URLs/secrets and keys stay in the OS store. Child environments merge allowlisted
   login-shell auth/proxy/CA values without logging and apply a saved key last. `agentCustomPrompt` is global,
   frontend+Rust capped and never stored in chat history.
-- Rust authorizes sends, owns one active turn per chat, caps output/stderr and reaps process groups on completion,
-  cancel, close or exit. Run ids/sequences reject stale events and Unicode batches flush before completion. Sends
-  stay FIFO and restore a draft only if still owned. Questions/plans block prompt sends; session reset/restart
-  controls join the same FIFO queue while work is active, run only at a successful turn boundary and never reach a
-  provider. Failed controls stay at the queue head and later prompts wait behind them.
-  Queued and active turns may carry bounded local display metadata for the macOS menu bar; aggregation and retention belong to
-  [menu-bar.md](./menu-bar.md), never to a provider adapter or transcript.
+- Rust authorizes one turn per chat, caps output/stderr and reaps process groups on completion, cancel, close or
+  exit. Run ids/sequences reject stale events. Flush Unicode batches before completion. FIFO sends restore owned
+  drafts only. Questions/plans block sends. During work, local reset/restart controls queue until a successful
+  turn boundary. Failed controls block the queue at its head. Bounded [menu-bar](./menu-bar.md) display metadata
+  stays local to queued/live turns, outside transcripts and adapters.
 - Tasks use owned tabs, no I/O. Cache draft presence only. Reuse rows on typing/streaming. Tick visible rows only.
   Filter by title/project name, count once, keep selection by chat ID. Decisions outrank latest-page results.
   Flag interruptions, held queues, failed or waiting backups and same-turn check issues. `resumeChat` never
   sends. Unsent opens the composer. Reply jumps can reveal dismissed continuation.
+- Task summaries page on demand without moving the chat. Flag gaps and truncation. Follow renames and use each
+  file's latest unreverted review mark. Diffs compare recorded trees only. Copy bounded reply excerpts, paths and
+  results locally. Only explicit send passes edited text as transient data to a fresh read-only chat.
 - Alert only on live background transitions to waiting, failure or completion, including review. Skip foreground
   chats, replay, cancellation and review edits. Settings own the opt-out. The macOS menu remains independent.
 - Preview one snapshot file, ignoring late reads. Keep original indices and count applied files only. Advance
@@ -96,11 +98,10 @@ transcripts and UI. Input: [agent-composer.md](./agent-composer.md); history: [a
   hydration and fallback never overwrite them. Follow-ups use read-only; runs lock model, effort and permissions.
   Allow cards validate window/run/request ownership, persist before replying and grant one turn.
 - Reuse transcript rows on draft edits. Retry missing chats with the owning tab root.
-- Failures override completion. Replies are GFM with copyable code; HTML/remote images are rejected and links need a
-  contained root. Contained `path:line` inline code opens the file; a bare filename resolves at the root first, then to a unique indexed match (ambiguous names never guess); clickable paths that resolve to directories open
-  directly in the system file manager with no success message or editor tab. Fork clones through a selected message and hand-off through a selected reply
-  into an idle chat; both carry bounded text once and preserve permissions. Hand-off drops the source session and
-  missing pages stop paging.
+- Failures override completion. GFM replies allow code copy, reject HTML/remote images and constrain links to the
+  root. Inline `path:line` opens files. Bare names prefer root then a unique index hit. Directories open silently
+  in the system file manager. Fork through a message or hand off through a reply to an idle chat. Both carry
+  bounded text once and preserve permissions. Hand-off drops the source session. Missing pages stop paging.
 - Write turns snapshot worktree/index before spawn and after reaping. `turnChanges` requests Git refresh before
   completion. Undo/review recheck latest loaded ownership, reject truncated/missing snapshots, warn on changed
   HEAD and never undo commits. Read-only `/review` preserves drafts, bounds input and omits patches from history.

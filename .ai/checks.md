@@ -66,12 +66,12 @@ keywords:
 - macOS caption alignment is owned by [runtime.md](./runtime.md); `WorkspaceChrome.mac.test.tsx` guards the native traffic-light inset and drag permissions, while moving between built-in/extended displays and leaving fullscreen remain manual checks.
 - [Overlays](./overlays.md): `Overlay.test.tsx` covers stack/focus/dismiss, `Overlays.test.tsx` project action keys. `pnpm check:overlays` rejects custom scrims, alert roles, modal z-indexes and legacy dialog helpers outside the shared layer.
 
-- `AgentTaskCenter.test.tsx`, `agentTasks.test.ts`, `AgentChat.test.tsx` and `agent.test.ts` cover window/project scope,
-  decision priority, attention and unsent filters, private drafts, search, keyboard selection on reorder, timing,
-  jump targets, interruptions and alerts. `commands.test.ts`, `shortcuts.test.ts` and `shortcutDispatch.test.ts`
-  cover live task handlers, custom bindings, IME and repeat suppression.
-  Turn-card, history and Rust store tests guard review progress, paging and v:1 compatibility. Settings tests cover
-  alert opt-out. Taskbar/Dock attention requires native acceptance.
+- AgentTaskCenter, agentTasks, AgentChat and agent tests cover project/window scope, decision priority, filters,
+  draft privacy, search, keyboard reorder, timing, jumps, interruptions and alerts. Command and shortcut tests cover
+  live handlers, custom bindings, IME and repeat suppression. Turn, history and Rust store tests guard review,
+  paging and v:1. Settings tests cover alert opt-out. Taskbar/Dock attention needs native acceptance.
+- `agentTaskSummary.test.ts`, `AgentTaskSummaryDialog.test.tsx` and store tests cover page gaps, renames, undo,
+  snapshot scope, per-turn checks, bounded copying and read-only consent.
 - Turn-card, `agentTurnChanges` and `GitPatchPreview` tests guard review navigation, undo isolation and selected rows.
   `GitPanel.test.tsx`, `git.test.ts` and Rust `commands/git.rs` cover turn scope, stale reads, renames and mixed commits.
 - Agent store, chat, composer and task tests cover queue pause, ordering, controls, draft limits and ownership, launch recovery and status labels.

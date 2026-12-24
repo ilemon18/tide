@@ -49,6 +49,19 @@ it('serializes the selected commands, retains a failure and rejects a second sim
   expect(batch().items[0].output).toBe('')
 })
 
+it('keeps only check names and outcomes for earlier turns, replaces reruns and drops them on close', async () => {
+  run.mockResolvedValueOnce({ ...ok, output: 'old log' })
+  await launch()
+  const next = { ...owner, messageId: 'second' }
+  await runVerifications(next, checks, () => true)
+  await runVerifications(next, checks, () => true)
+  expect(batch().history).toEqual([{ messageId: owner.messageId, stale: false,
+    items: checks.map(({ command }) => ({ command, status: 'passed' })) }])
+  expect(JSON.stringify(batch())).not.toContain('old log')
+  reconcileVerifications([])
+  expect(batch()).toBeUndefined()
+})
+
 it('stops the queue when a displayed command has been replaced or a different turn takes ownership', async () => {
   await runVerifications(owner, [{ ...checks[0], body: 'old' }], () => true)
   expect(run).not.toHaveBeenCalled()

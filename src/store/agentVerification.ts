@@ -72,6 +72,14 @@ export async function runVerifications(target: VerificationTarget, scripts: Proj
     ...target, id: crypto.randomUUID(), stale: false, stopping: false,
     items: scripts.map(({ command }) => ({ command, status: 'queued' })),
   }
+  // Keep the last outcome per earlier turn only while its chat's batch is resident.
+  const prior = previous.find(row => row.chatId === target.chatId && row.root === target.root)
+  if (prior) {
+    const record = { messageId: prior.messageId, stale: prior.stale,
+      items: prior.items.map(({ command, status }) => ({ command, status })) }
+    batch.history = [record, ...(prior.history ?? [])].filter(row => row.messageId !== target.messageId)
+      .slice(0, budget.verificationHistory())
+  }
   const recent = previous.filter(row => row.chatId !== target.chatId).slice(1 - budget.verificationBatches())
   useVerification.setState({ batches: Object.fromEntries([...recent, batch].map(row => [row.chatId, row])) })
   function current() {

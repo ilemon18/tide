@@ -18,3 +18,5 @@
 - 从 Agent 本轮改动卡片前往 Git，筛选涉及的文件并逐行暂存。Tide 会标出需重新审查的文件，提交时若还包含筛选外的暂存内容，会先请你确认。
 - Workspace controls now show keyboard focus more clearly, and settings and Agent controls adapt to narrow panes. Retry failed chat, Git status, search and terminal script reads in place.
 - 工作区控件的键盘焦点更清晰，设置和 Agent 工具栏可适应窄面板。会话恢复、Git 状态读取、搜索或终端脚本读取失败时，可在原处重试。
+- Open Task summary in an Agent chat to trace edits across turns, inspect recorded diffs and see review and verification results. Copy the summary locally or edit it before sending it to AI in a new read-only chat.
+- 在 Agent 会话顶部打开「任务总结」，按文件或轮次回看改动、差异和审查状态，查看近期验证结果。可直接复制开发总结，也可编辑后发送到新的只读会话，让 AI 归纳成果和待处理事项。
