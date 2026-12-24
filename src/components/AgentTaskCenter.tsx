@@ -194,6 +194,7 @@ function TaskList({ rows, checking, onOpen }: {
       <div className="mx-5 mt-2 flex shrink-0 flex-wrap items-center gap-1" role="group" aria-label={translate('agent.tasks.filter')}>
         {filters.map(({ id, label }) => (
           <Button key={id} size="sm" variant={filter === id ? 'secondary' : 'quiet'}
+            aria-label={`${translate(label)} ${groups[id].length}`}
             aria-pressed={filter === id} onClick={() => { setFilter(id); resetSelection() }}>
             {translate(label)}
             <span className="tabular-nums text-muted">{groups[id].length}</span>

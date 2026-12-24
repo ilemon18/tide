@@ -35,7 +35,10 @@ vi.mock('../i18n', () => ({
   },
   currentLocale: () => 'en',
 }))
-vi.mock('./locale', () => ({ hasLocaleEffect: () => false, watchLocale: () => () => {} }))
+vi.mock('./locale', async () => {
+  const { StateEffect } = await import('@codemirror/state')
+  return { hasLocaleEffect: () => false, watchLocale: () => () => {}, localeEffect: StateEffect.define<null>() }
+})
 import { clearCommitDetails, useCommitHover } from '../store/commitHover'
 import {
   blameExtension,

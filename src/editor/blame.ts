@@ -16,7 +16,7 @@ import {
   type CommitHoverTarget,
 } from '../store/commitHover'
 import { currentLocale, t } from '../i18n'
-import { hasLocaleEffect, watchLocale } from './locale'
+import { hasLocaleEffect, localeEffect, watchLocale } from './locale'
 
 /** Long commit subjects must not push the code sideways. Counted in graphemes, not UTF-16 units. */
 const MAX_SUMMARY_GRAPHEMES = 50
@@ -523,26 +523,21 @@ const blamePlugin = ViewPlugin.fromClass(
   { decorations: (v) => v.decorations },
 )
 
-/** File summary sits above line 1 whenever blame data exists; independent of the cursor-line idle delay. */
-const fileBlamePlugin = ViewPlugin.fromClass(
-  class {
-    decorations: DecorationSet
-
-    constructor(view: EditorView) {
-      this.decorations = buildFileBlame(view.state)
-    }
-
-    update(update: ViewUpdate) {
-      const relevant =
-        update.docChanged ||
-        hasLocaleEffect(update) ||
-        update.transactions.some(tr =>
-          tr.effects.some(effect => effect.is(setBlameEffect) || effect.is(rebuildEffect)),
-        )
-      if (relevant) this.decorations = buildFileBlame(update.state)
-    }
+/**
+ * File summary sits above line 1 whenever blame data exists; independent of the cursor-line idle delay.
+ * It is a block widget, so it must come from a StateField: CodeMirror rejects block decorations
+ * provided by a ViewPlugin. Rebuild when the blame state, the relative-time clock or the locale changes.
+ */
+const fileBlameDecorations = StateField.define<DecorationSet>({
+  create: buildFileBlame,
+  update(value, tr) {
+    const blameChanged = tr.startState.field(blameField, false) !== tr.state.field(blameField, false)
+    const localeChanged = tr.effects.some((effect) => effect.is(localeEffect))
+    const clockTicked = tr.effects.some((effect) => effect.is(rebuildEffect))
+    if (!blameChanged && !localeChanged && !clockTicked) return value
+    return buildFileBlame(tr.state)
   },
-  { decorations: v => v.decorations },
-)
+  provide: (field) => EditorView.decorations.from(field),
+})
 
-export const blameExtension = [blameField, blamePlugin, fileBlamePlugin]
+export const blameExtension = [blameField, blamePlugin, fileBlameDecorations]
