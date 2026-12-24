@@ -57,6 +57,27 @@ it('omits context commands when there is no selection or AI is disabled', () => 
   expect(buildCommands().some(command => command.id.startsWith('agent.context.'))).toBe(false)
 })
 
+it('uses the current task center handlers even if attention changes while the palette is open', () => {
+  expect(commandAvailable('agent.tasks')).toBe(false)
+  const open = vi.fn(), oldTarget = vi.fn(), newTarget = vi.fn()
+  const remove = registerCommandHandlers({
+    'agent.tasks': { run: open }, 'agent.nextTask': { run: oldTarget },
+  })
+  disposers.push(remove)
+  const palette = buildCommands()
+  palette.find(command => command.id === 'agent.tasks')!.run()
+  expect(open).toHaveBeenCalledOnce()
+  const next = palette.find(command => command.id === 'agent.nextTask')!
+  remove()
+  expect(commandAvailable('agent.nextTask')).toBe(false)
+  disposers.push(registerCommandHandlers({ 'agent.nextTask': { run: newTarget } }))
+  next.run()
+  expect(newTarget).toHaveBeenCalledOnce()
+  expect(oldTarget).not.toHaveBeenCalled()
+  state.agentEnabled = false
+  expect(commandAvailable('agent.nextTask')).toBe(false)
+})
+
 it('retains a runtime action captured before palette autofocus and reads current key labels', () => {
   let focused = true
   const clear = vi.fn()

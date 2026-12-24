@@ -11,7 +11,9 @@ vi.mock('../store/ui', () => ({ useUi: { getState: () => ui } }))
 vi.mock('../store/terminal', () => ({ terminalFocused: () => terminal.focused }))
 vi.mock('./paths', () => ({ isMac: () => platform.mac }))
 vi.mock('./commands', () => ({ commandAvailable: (id: string) => !['tab.closeCurrent', 'tab.close'].includes(id) || !state.closeBlocked,
-  buildCommands: () => ['view.sidebar', 'view.back', 'view.forward', 'agent.ask', 'file.save', 'view.commands', 'view.quickOpen', 'view.structure', 'tree.rename', 'editor.zoomIn', 'view.wordWrap', 'tab.closeCurrent', 'editor.find'].map(id => ({ id, run: () => run(id) })) }))
+  buildCommands: () => ['view.sidebar', 'view.back', 'view.forward', 'agent.ask', 'agent.tasks', 'agent.nextTask', 'file.save',
+    'view.commands', 'view.quickOpen', 'view.structure', 'tree.rename', 'editor.zoomIn', 'view.wordWrap', 'tab.closeCurrent',
+    'editor.find'].map(id => ({ id, run: () => run(id) })) }))
 import { dispatchShortcut } from './shortcutDispatch'
 
 afterEach(() => { state.shortcutOverrides = {}; state.closeBlocked = false; ui.historyOpen = false; ui.overlay = null; ui.confirmReq = null; ui.promptReq = null; ui.unsavedReq = null;
@@ -30,6 +32,20 @@ it('opens Agent in an input, keeps native select-all, and requires exact modifie
   expect(press('A', { shiftKey: true }).defaultPrevented).toBe(true)
   expect(run).toHaveBeenCalledExactlyOnceWith('agent.ask')
   expect(press('A', { shiftKey: true, altKey: true }).defaultPrevented).toBe(false)
+})
+
+it.each([true, false])('opens tasks and advances once per keystroke outside IME and dialogs (mac=%s)', mac => {
+  platform.mac = mac
+  const mods = { metaKey: mac, ctrlKey: !mac, shiftKey: true }
+  for (const key of ['J', '>']) {
+    expect(press(key, { ...mods, isComposing: true }).defaultPrevented).toBe(false)
+    expect(press(key, { ...mods, repeat: true }).defaultPrevented).toBe(false)
+    ui.overlay = 'commands' as never
+    expect(press(key, mods).defaultPrevented).toBe(false)
+    ui.overlay = null
+    expect(press(key, mods).defaultPrevented).toBe(true)
+  }
+  expect(run.mock.calls).toEqual([['agent.tasks'], ['agent.nextTask']])
 })
 
 it('executes only the new owner and disables old bindings immediately', () => {

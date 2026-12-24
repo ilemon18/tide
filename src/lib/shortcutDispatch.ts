@@ -22,6 +22,8 @@ export function dispatchShortcut(event: KeyboardEvent): boolean {
   const resolved = resolveShortcuts(useSettings.getState().shortcutOverrides, mac)
   const definition = COMMANDS.find(command => resolved[command.id]?.some(binding => shortcutIdentity(binding, mac) === identity))
   if (!definition || !commandAvailable(definition.id)) return false
+  if ((definition.id === 'agent.tasks' || definition.id === 'agent.nextTask') &&
+    (event.repeat || event.isComposing || event.keyCode === 229)) return false
   if (definition.id === 'context.openOrLatest' && (event.isComposing || event.keyCode === 229)) return false
   const target = event.target instanceof Element ? event.target : null
   const terminal = terminalFocused()

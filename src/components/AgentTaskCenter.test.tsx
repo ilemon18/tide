@@ -6,6 +6,7 @@ import { useSettings } from '../store/settings'
 import { useVerification, invalidateVerifications } from '../store/agentVerification'
 import { useTabs } from '../store/tabs'
 import { useUi } from '../store/ui'
+import { runRuntimeCommand, runtimeCommandAvailable } from '../lib/commandRuntime'
 import { api } from '../lib/ipc'
 import AgentTaskCenter from './AgentTaskCenter'
 import { Toasts } from './Toasts'
@@ -14,7 +15,8 @@ vi.mock('../store/agent', async () => {
   const { create } = await import('zustand')
   return {
     useAgent: create(() => ({
-      chats: {}, queues: {}, pausedQueues: {}, running: {}, pages: {}, deletingChats: {}, resumeChat: vi.fn().mockResolvedValue(true),
+      chats: {}, chatDrafts: {}, queues: {}, pausedQueues: {}, running: {}, pages: {}, deletingChats: {},
+      resumeChat: vi.fn().mockResolvedValue(true), setQueuePaused: vi.fn(), continueInterrupted: vi.fn(), sendMessage: vi.fn(),
     })),
   }
 })
@@ -58,8 +60,9 @@ beforeEach(() => {
   hidden = false
   vi.spyOn(document, 'visibilityState', 'get').mockImplementation(() => hidden ? 'hidden' : 'visible')
   vi.spyOn(document, 'hidden', 'get').mockImplementation(() => hidden)
-  useSettings.setState({ agentTaskAlerts: true, agentHistoryEnabled: true })
-  useAgent.setState({ chats: { a: chat() }, running: { a: 1000 }, queues: {}, pausedQueues: {} })
+  useSettings.setState({ agentTaskAlerts: true, agentHistoryEnabled: true, shortcutOverrides: {} })
+  useAgent.setState({ chats: { a: chat() }, running: { a: 1000 }, pages: {}, chatDrafts: {}, queues: {}, pausedQueues: {},
+    resumingChatId: null, forkingChatId: null })
   useTabs.setState({ activeId: null })
   useVerification.setState({ batches: {} })
 })
@@ -73,6 +76,104 @@ afterEach(() => {
   vi.useRealTimers()
 })
 
+it('opens from the command, reflects custom bindings and searches only titles and project names', () => {
+  const b = { ...chat('b'), title: 'Fix layout' }
+  b.messages[0].text = 'Transcript detail'
+  useAgent.setState({ chats: { a: chat(), b },
+    chatDrafts: { b: { text: 'Private draft', mentions: [] } },
+    queues: { b: [{ id: 'q', text: 'Queued follow-up', mentions: [] }] },
+  })
+  const { unmount } = render(<AgentTaskCenter />)
+  expect(runtimeCommandAvailable('agent.tasks')).toBe(true)
+  expect(runtimeCommandAvailable('agent.nextTask')).toBe(false)
+  act(() => useSettings.setState({ shortcutOverrides: { 'agent.tasks': ['f6'] } }))
+  expect(screen.getByRole('button', { name: /agent.tasks.center/ }).getAttribute('data-tip')).toContain('F6')
+  act(() => { runRuntimeCommand('agent.tasks') })
+  const search = screen.getByRole('searchbox', { name: 'agent.tasks.search' })
+  expect(document.activeElement).toBe(search)
+  for (const value of ['private', 'queued', 'transcript']) {
+    fireEvent.change(search, { target: { value } })
+    expect(screen.getByText('search.noResults')).toBeTruthy()
+    expect(search.hasAttribute('aria-activedescendant')).toBe(false)
+    fireEvent.keyDown(search, { key: 'Enter' })
+  }
+  expect(useAgent.getState().resumeChat).not.toHaveBeenCalled()
+  fireEvent.change(search, { target: { value: '  PROJECT   LayOUT ' } })
+  expect(screen.queryByText('Task a')).toBeNull()
+  expect(screen.getByText('Fix layout')).toBeTruthy()
+  expect(screen.getByRole('button', { name: 'agent.tasks.all 1' })).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: 'agent.tasks.unsent 1' }))
+  fireEvent.click(screen.getByRole('button', { name: 'agent.tasks.currentOnly' }))
+  expect(screen.getByText('search.noResults')).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: 'agent.tasks.currentOnly' }))
+  expect(document.activeElement).toBe(search)
+  fireEvent.keyDown(search, { key: 'Enter' })
+  expect(useAgent.getState().resumeChat).toHaveBeenCalledExactlyOnceWith('b', '/other')
+  expect(useAgent.getState().sendMessage).not.toHaveBeenCalled()
+  unmount()
+  expect(runtimeCommandAvailable('agent.tasks')).toBe(false)
+})
+
+it('wraps keyboard selection, respects IME and keeps the chosen chat through a live reorder', () => {
+  useAgent.setState({ chats: { a: chat(), b: chat('b') } })
+  render(<AgentTaskCenter />)
+  open()
+  const search = screen.getByRole('searchbox')
+  const selected = () => document.getElementById(search.getAttribute('aria-activedescendant')!)?.textContent
+  expect(selected()).toContain('Task a')
+  fireEvent.compositionStart(search)
+  fireEvent.keyDown(search, { key: 'ArrowDown' })
+  fireEvent.keyDown(search, { key: 'Enter' })
+  fireEvent.compositionEnd(search)
+  fireEvent.keyDown(search, { key: 'Enter', keyCode: 229 })
+  fireEvent.keyDown(search, { key: 'Enter', repeat: true })
+  fireEvent.keyDown(search, { key: 'ArrowDown', shiftKey: true })
+  expect(selected()).toContain('Task a')
+  expect(useAgent.getState().resumeChat).not.toHaveBeenCalled()
+  fireEvent.keyDown(search, { key: 'ArrowUp' })
+  expect(selected()).toContain('Task b')
+  fireEvent.keyDown(search, { key: 'ArrowDown' })
+  expect(selected()).toContain('Task a')
+  fireEvent.keyDown(search, { key: 'ArrowDown' })
+  act(() => useAgent.setState({ queues: { b: [{ id: 'q', text: 'Later', mentions: [] }] }, pausedQueues: { b: true } }))
+  expect(screen.getAllByRole('button', { name: /Task [ab]/ })[0].textContent).toContain('Task b')
+  expect(selected()).toContain('Task b')
+  expect(document.activeElement).toBe(search)
+  fireEvent.keyDown(search, { key: 'Enter' })
+  expect(useAgent.getState().resumeChat).toHaveBeenCalledExactlyOnceWith('b', '/other', 'reply-b')
+  expect(useAgent.getState().setQueuePaused).not.toHaveBeenCalled()
+})
+
+it('cycles only through live attention rows in priority order and suspends navigation while busy', async () => {
+  const a: AgentChat = { ...chat(), status: 'error', activeRunId: undefined }
+  const b = chat('b')
+  b.messages[0].items = [{ type: 'permission', id: 'p', text: '', runId: 'run', permissionState: 'pending' }]
+  useAgent.setState({ chats: { a, b }, running: { b: 1000 } })
+  const { unmount } = render(<AgentTaskCenter />)
+  const next = () => runRuntimeCommand('agent.nextTask')
+  const resume = useAgent.getState().resumeChat
+  await next()
+  expect(resume).toHaveBeenCalledExactlyOnceWith('b', '/other', 'reply-b')
+  act(() => useTabs.setState({ activeId: 'chat:b' }))
+  await next()
+  expect(resume).toHaveBeenLastCalledWith('a', '/repo', 'reply-a')
+  act(() => useTabs.setState({ activeId: 'chat:a' }))
+  await next()
+  expect(resume).toHaveBeenLastCalledWith('b', '/other', 'reply-b')
+  act(() => useAgent.setState({ resumingChatId: 'b' }))
+  expect(runtimeCommandAvailable('agent.nextTask')).toBe(false)
+  await next()
+  act(() => useAgent.setState({ resumingChatId: null, chats: { a: chat(), b: chat('b') } }))
+  expect(runtimeCommandAvailable('agent.nextTask')).toBe(false)
+  await next()
+  expect(resume).toHaveBeenCalledTimes(3)
+  expect(useAgent.getState().continueInterrupted).not.toHaveBeenCalled()
+  expect(useAgent.getState().sendMessage).not.toHaveBeenCalled()
+  expect(screen.queryByRole('dialog')).toBeNull()
+  unmount()
+  expect(runtimeCommandAvailable('agent.nextTask')).toBe(false)
+})
+
 it('orders approvals first across projects, updates elapsed time only in the dialog and jumps directly', () => {
   const b = chat('b')
   b.messages[0].items = [{ type: 'permission', id: 'p', text: '', runId: 'run', permissionState: 'pending' }]
@@ -83,6 +184,7 @@ it('orders approvals first across projects, updates elapsed time only in the dia
   open()
   const rows = screen.getAllByRole('button', { name: /Task [ab]/ })
   expect(rows[0].textContent).toContain('Project B')
+  expect(rows[0].textContent).toContain('agent.tasks.approval')
   act(() => { vi.advanceTimersByTime(1000) })
   expect(rows[0].textContent).toContain('5s')
   hidden = true
@@ -96,6 +198,72 @@ it('orders approvals first across projects, updates elapsed time only in the dia
   fireEvent.click(rows[0])
   expect(useAgent.getState().resumeChat).toHaveBeenCalledWith('b', '/other', 'reply-b')
   expect(screen.queryByRole('dialog')).toBeNull()
+})
+
+it('finds draft-only chats across projects without displaying or sending their contents', () => {
+  const draft: AgentChat = { ...chat('b'), status: 'idle', activeRunId: undefined, messages: [] }
+  useAgent.setState({ chats: { a: chat(), b: draft }, chatDrafts: { b: { text: 'Private text', mentions: [] } } })
+  render(<AgentTaskCenter />)
+  expect(screen.getByRole('button', { name: /agent.tasks.center/ }).textContent).toBe('1')
+  open()
+  fireEvent.click(screen.getByRole('button', { name: 'agent.tasks.unsent 1' }))
+  expect(screen.queryByText('Task a')).toBeNull()
+  expect(screen.getByRole('button', { name: /Task b/ }).textContent).toContain('agent.tasks.draft')
+  expect(document.body.textContent).not.toContain('Private text')
+  const scope = screen.getByRole('button', { name: 'agent.tasks.currentOnly' })
+  fireEvent.click(scope)
+  expect(screen.getByRole('button', { name: 'agent.tasks.unsent 0' }).getAttribute('aria-pressed')).toBe('true')
+  expect(screen.getByText('search.noResults')).toBeTruthy()
+  expect(screen.queryByText('Task b')).toBeNull()
+  fireEvent.click(scope)
+  fireEvent.click(screen.getByText('Task b'))
+  expect(useAgent.getState().resumeChat).toHaveBeenCalledExactlyOnceWith('b', '/other')
+  expect(useAgent.getState().sendMessage).not.toHaveBeenCalled()
+  open()
+  expect(screen.getByRole('button', { name: 'agent.tasks.all 2' }).getAttribute('aria-pressed')).toBe('true')
+  act(() => useAgent.setState({ chatDrafts: {} }))
+  expect(screen.queryByText('Task b')).toBeNull()
+  expect(useUi.getState().toasts).toHaveLength(0)
+})
+
+it('prioritizes interrupted turns over manual stops and only navigates to the interrupted reply', () => {
+  const a: AgentChat = { ...chat(), status: 'cancelled', activeRunId: undefined }
+  const b: AgentChat = { ...chat('b'), status: 'cancelled', activeRunId: undefined }
+  const page = { messages: [], hasPendingQuestion: false, hasUnhandledPlanAction: false, pendingMessageId: null,
+    hasEarlier: false, hasLater: false, total: 1 }
+  useAgent.setState({ chats: { a, b }, running: {}, pages: {
+    a: { ...page, header: { ...a, status: 'cancelled' } }, b: { ...page, header: { ...b, status: 'running' } },
+  } })
+  render(<AgentTaskCenter />)
+  expect(screen.getByRole('button', { name: /agent.tasks.interrupted 1.*agent.tasks.stopped 1/ }).textContent).toBe('1')
+  open()
+  expect(screen.getAllByRole('button', { name: /Task [ab]/ })[0].textContent).toContain('agent.tasks.interrupted')
+  fireEvent.click(screen.getByRole('button', { name: 'agent.tasks.attention 1' }))
+  expect(screen.queryByText('Task a')).toBeNull()
+  fireEvent.click(screen.getByText('Task b'))
+  expect(useAgent.getState().resumeChat).toHaveBeenCalledExactlyOnceWith('b', '/other', 'reply-b')
+  expect(useAgent.getState().continueInterrupted).not.toHaveBeenCalled()
+  expect(api.requestTaskAttention).not.toHaveBeenCalled()
+})
+
+it('counts a paused queue with a draft once per filter and keeps automatic follow-ups out of attention', () => {
+  useAgent.setState({
+    chatDrafts: { a: { text: 'Draft', mentions: [] } },
+    queues: { a: [{ id: 'q', text: 'Queued', mentions: [] }] }, pausedQueues: { a: true },
+  })
+  render(<AgentTaskCenter />)
+  open()
+  fireEvent.click(screen.getByRole('button', { name: 'agent.tasks.attention 1' }))
+  expect(screen.getByText('Task a')).toBeTruthy()
+  act(() => useAgent.setState({ pausedQueues: {} }))
+  expect(screen.queryByText('Task a')).toBeNull()
+  expect(screen.getByRole('button', { name: 'agent.tasks.attention 0' })).toBeTruthy()
+  act(() => useAgent.setState({ chatDrafts: {}, pausedQueues: { a: true } }))
+  fireEvent.click(screen.getByRole('button', { name: 'agent.tasks.unsent 1' }))
+  fireEvent.click(screen.getByText('Task a'))
+  expect(useAgent.getState().resumeChat).toHaveBeenCalledExactlyOnceWith('a', '/repo')
+  expect(useAgent.getState().setQueuePaused).not.toHaveBeenCalled()
+  expect(useAgent.getState().sendMessage).not.toHaveBeenCalled()
 })
 
 it('shows paused follow-ups separately from a still running task', () => {
@@ -151,7 +319,7 @@ it('stays silent for a focused chat, muted alerts and replayed history', () => {
   expect(api.requestTaskAttention).not.toHaveBeenCalled()
 })
 
-it('opens the change panel for an outstanding review instead of losing the review intent', () => {
+it('navigates to the composer from unsent and to review from attention for the same task', () => {
   const source = chat()
   source.status = 'idle'
   source.messages[0].changes = {
@@ -159,11 +327,16 @@ it('opens the change panel for an outstanding review instead of losing the revie
     files: [{ path: 'a.ts', status: 'M', additions: 1, deletions: 1, binary: false }],
     additions: 1, deletions: 1, truncated: false,
   }
-  useAgent.setState({ chats: { a: source }, running: {} })
+  useAgent.setState({ chats: { a: source }, running: {}, chatDrafts: { a: { text: '', mentions: [], command: 'plan' } } })
   render(<AgentTaskCenter />)
   open()
+  fireEvent.click(screen.getByRole('button', { name: 'agent.tasks.unsent 1' }))
   fireEvent.click(screen.getByText('Task a'))
-  expect(useAgent.getState().resumeChat).toHaveBeenCalledWith('a', '/repo', 'reply-a', 'review')
+  expect(useAgent.getState().resumeChat).toHaveBeenCalledExactlyOnceWith('a', '/repo')
+  open()
+  fireEvent.click(screen.getByRole('button', { name: 'agent.tasks.attention 1' }))
+  fireEvent.click(screen.getByText('Task a'))
+  expect(useAgent.getState().resumeChat).toHaveBeenLastCalledWith('a', '/repo', 'reply-a', 'review')
 })
 
 it('separates reviewed files from verification results and ignores an older turn', () => {
@@ -182,12 +355,39 @@ it('separates reviewed files from verification results and ignores an older turn
   open()
   expect(screen.getByText(/agent.review.reviewed/)).toBeTruthy()
   expect(screen.getByText('agent.verify.unchecked')).toBeTruthy()
+  expect(screen.getByRole('button', { name: 'agent.tasks.attention 0' })).toBeTruthy()
   act(() => useVerification.setState({ batches: { a: batch } }))
   expect(screen.getByText('agent.verify.passed')).toBeTruthy()
   act(() => invalidateVerifications('/repo'))
   expect(screen.getByText('agent.verify.stale')).toBeTruthy()
   expect(screen.queryByText('agent.verify.passed')).toBeNull()
+  fireEvent.click(screen.getByRole('button', { name: 'agent.tasks.attention 1' }))
+  expect(screen.getByText('Task a')).toBeTruthy()
+  const failed = { ...batch, items: [{ command: 'cargo check', status: 'failed' as const }] }
+  act(() => useVerification.setState({ batches: { a: failed } }))
+  expect(screen.getByText('agent.verify.failed')).toBeTruthy()
+  for (const wrong of [{ root: '/other' }, { chatId: 'b' }, { messageId: 'older' }]) {
+    act(() => useVerification.setState({ batches: { a: { ...failed, ...wrong } } }))
+    expect(screen.queryByText('Task a')).toBeNull()
+    expect(screen.getByRole('button', { name: 'agent.tasks.attention 0' })).toBeTruthy()
+  }
   expect(useUi.getState().toasts).toHaveLength(0)
+})
+
+it('hides the command and stop control for a check outside the selected project', () => {
+  useAgent.setState({ chats: { a: chat(), b: chat('b') } })
+  useVerification.setState({ batches: { b: {
+    id: 'batch', chatId: 'b', root: '/other', messageId: 'earlier', stale: false, stopping: false,
+    items: [{ command: 'cargo check', status: 'running' }],
+  } } })
+  render(<AgentTaskCenter />)
+  open()
+  expect(screen.getByText('cargo check')).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: 'agent.tasks.currentOnly' }))
+  expect(screen.queryByText('cargo check')).toBeNull()
+  expect(screen.queryByRole('button', { name: 'agent.stop' })).toBeNull()
+  expect(api.agentVerifyStop).not.toHaveBeenCalled()
+  expect(useVerification.getState().batches.b.stopping).toBe(false)
 })
 
 it('can stop a background check even if the source chat moved to a later turn', () => {

@@ -80,9 +80,10 @@ transcripts and UI. Input: [agent-composer.md](./agent-composer.md); history: [a
   provider. Failed controls stay at the queue head and later prompts wait behind them.
   Queued and active turns may carry bounded local display metadata for the macOS menu bar; aggregation and retention belong to
   [menu-bar.md](./menu-bar.md), never to a provider adapter or transcript.
-- `agentTasks` derives open tasks from matching window tabs without transcript reads. Reuse unchanged rows during
-  streaming. Only the open task dialog ticks elapsed time. Current-run approvals, unanswered questions and plans
-  outrank results. Never treat older pages as the latest result. Task links reuse `resumeChat`.
+- Tasks use owned tabs, no I/O. Cache draft presence only. Reuse rows on typing/streaming. Tick visible rows only.
+  Filter by title/project name, count once, keep selection by chat ID. Decisions outrank latest-page results.
+  Attention includes interruptions, held queues and same-turn check issues. `resumeChat` never sends. Unsent
+  targets the composer. Reply jumps can reveal dismissed continuation.
 - Alert only on live background transitions to waiting, failure or completion, including review. Skip foreground
   chats, replay, cancellation and review edits. Settings own the opt-out. The macOS menu remains independent.
 - Preview one snapshot file, ignore late reads. Keep original indices, count applied files only, wrap to next

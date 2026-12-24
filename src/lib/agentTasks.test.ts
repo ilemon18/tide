@@ -13,7 +13,7 @@ describe('open task summaries', () => {
     const live: AgentChat = { ...chat(), status: 'running', activeRunId: 'run' }
     const select = createTaskSelector([{ root: live.root, id: live.id }])
     const state = { chats: { [live.id]: live, other: chat() }, running: { [live.id]: 123 },
-      pages: {}, queues: {}, deletingChats: {} }
+      pages: {}, queues: {}, chatDrafts: {}, deletingChats: {} }
     const rows = select(state)
     expect(rows).toHaveLength(1)
     expect(rows[0]).toMatchObject({ stage: 'running', startedAt: 123 })
@@ -26,6 +26,36 @@ describe('open task summaries', () => {
     expect(openTask({ ...chat(), messages: [] }, undefined, undefined, 2)?.queued).toBe(2)
   })
 
+  it('tracks draft presence on owned tabs without retaining text or invalidating the list while typing', () => {
+    const empty = { ...chat(), messages: [] }
+    const select = createTaskSelector([{ id: empty.id, root: empty.root }])
+    const state = { chats: { [empty.id]: empty }, running: {}, pages: {}, queues: {}, deletingChats: {} }
+    const read = (text: string) => select({ ...state, chatDrafts: {
+      [empty.id]: { text, mentions: [] }, other: { text: 'Closed', mentions: [] },
+    } })
+    expect(read('')).toHaveLength(0)
+    const rows = read('Private draft')
+    expect(rows).toHaveLength(1)
+    expect(rows[0]).toMatchObject({ id: empty.id, stage: 'idle', hasDraft: true })
+    expect(JSON.stringify(rows)).not.toContain('Private draft')
+    expect(read('Updated draft')).toBe(rows)
+    expect(select({ ...state, chatDrafts: { [empty.id]: { text: '', mentions: [], command: 'plan' } } })).toBe(rows)
+    expect(read('')).toHaveLength(0)
+  })
+
+  it('distinguishes an interrupted reply from a stop without overriding off-page decisions or sending alerts', () => {
+    const cancelled: AgentChat = { ...chat(), status: 'cancelled' }
+    const restored = { ...page(), header: { ...chat(), status: 'running' } }
+    const task = openTask(cancelled, restored, undefined, 0)!
+    expect(task).toMatchObject({ stage: 'stopped', interrupted: true, messageId: 'a1' })
+    expect(taskNotice(undefined, task)).toBeUndefined()
+    expect(openTask(cancelled, { ...restored, hasLater: true }, undefined, 0)?.interrupted).toBe(false)
+    expect(openTask(cancelled, page(), undefined, 0)?.interrupted).toBe(false)
+    const pending = openTask(cancelled, { ...restored, hasUnhandledPlanAction: true, pendingMessageId: 'plan' }, undefined, 0)
+    expect(pending).toMatchObject({ stage: 'waiting', waitingFor: 'plan', messageId: 'plan' })
+    expect(pending?.interrupted).toBeFalsy()
+  })
+
   it('recognizes only active permissions, complete questions and unresolved plans, including off-page targets', () => {
     const gate = (runId: string): AgentChat => ({
       ...chat(), status: 'running', activeRunId: 'run', messages: [{ ...chat().messages[0],
@@ -34,18 +64,18 @@ describe('open task summaries', () => {
     const live = openTask(gate('old'), undefined, 100, 0)!
     const waiting = openTask(gate('run'), undefined, 100, 0)!
     expect(live.stage).toBe('running')
-    expect(waiting).toMatchObject({ stage: 'waiting', messageId: 'a1' })
+    expect(waiting).toMatchObject({ stage: 'waiting', waitingFor: 'approval', messageId: 'a1' })
     expect(taskNotice(live, waiting)).toBe('waiting')
     expect(taskNotice(waiting, waiting)).toBeUndefined()
     const reply = chat()
     reply.messages[0].items = [{ id: 'q', text: '', type: 'question', complete: false }]
     expect(openTask(reply, undefined, undefined, 0)?.stage).not.toBe('waiting')
     reply.messages[0].items[0].complete = true
-    expect(openTask(reply, undefined, undefined, 0)).toMatchObject({ stage: 'waiting', messageId: 'a1' })
+    expect(openTask(reply, undefined, undefined, 0)).toMatchObject({ stage: 'waiting', waitingFor: 'question', messageId: 'a1' })
     reply.messages[0].items = [{ id: 'p', text: '', type: 'plan', resolved: false }]
-    expect(openTask(reply, undefined, undefined, 0)?.stage).toBe('waiting')
+    expect(openTask(reply, undefined, undefined, 0)).toMatchObject({ stage: 'waiting', waitingFor: 'plan' })
     const earlier = { ...page(), hasLater: true, hasPendingQuestion: true, pendingMessageId: 'question' }
-    expect(openTask(reply, earlier, undefined, 0)).toMatchObject({ stage: 'waiting', messageId: 'question' })
+    expect(openTask(reply, earlier, undefined, 0)).toMatchObject({ stage: 'waiting', waitingFor: 'question', messageId: 'question' })
     expect(openTask(chat(), { ...page(), hasLater: true }, undefined, 0)).toBeNull()
   })
 

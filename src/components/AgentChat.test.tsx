@@ -936,6 +936,21 @@ it('offers explicit continuation only for an interrupted latest turn', async () 
   expect(screen.queryByText('agent.recovery.continue')).toBeNull()
 })
 
+it('reveals a dismissed continuation on a direct jump to the interrupted reply without starting it', () => {
+  state.chats.chat = { ...initialChat, status: 'cancelled' }
+  state.pages.chat = { header: { id: 'chat', root: '/repo', status: 'running' } }
+  const { container, rerender } = render(<AgentChat chatId="chat" />)
+  fireEvent.click(screen.getByRole('button', { name: 'common.close' }))
+  expect(screen.queryByText('agent.recovery.continue')).toBeNull()
+  container.querySelector<HTMLElement>('[data-agent-message="reply"]')!.scrollIntoView = vi.fn()
+  state.historyTarget = { chatId: 'chat', messageId: 'reply' }
+  rerender(<AgentChat chatId="chat" />)
+  expect(screen.getByText('agent.recovery.continue')).toBeTruthy()
+  expect(state.historyTarget).toBeNull()
+  expect(actions.continueInterrupted).not.toHaveBeenCalled()
+  expect(actions.sendMessage).not.toHaveBeenCalled()
+})
+
 it('pauses or resumes the displayed queue and keeps its controls available when collapsed', () => {
   state.queues.chat = [{ id: 'a', text: 'Next prompt', mentions: [] }, { id: 'b', text: 'Later prompt', mentions: [] }]
   const { rerender } = render(<AgentChat chatId="chat" />)

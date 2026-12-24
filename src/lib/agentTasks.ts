@@ -1,5 +1,6 @@
 import { shallow } from 'zustand/shallow'
 import type { AgentChat, AgentMessage, AgentItem, useAgent } from '../store/agent'
+import { hasUnsentDraft, interruptedTurn } from './agentRecovery'
 import { lastTurnIndex, latestChangeMessage, reviewProgress } from './agentTurnChanges'
 import type { AgentChatPage, AgentTaskStage } from './ipc'
 
@@ -59,6 +60,9 @@ export type OpenTask = {
   title: string
   provider: string
   stage: AgentTaskStage
+  waitingFor?: 'approval' | 'question' | 'plan'
+  interrupted?: boolean
+  hasDraft: boolean
   queued: number
   startedAt?: number
   durationMs?: number
@@ -69,19 +73,21 @@ export type OpenTask = {
   truncated: boolean
 }
 
-export function openTask(chat: AgentChat, page: AgentChatPage | undefined, startedAt: number | undefined, queued: number): OpenTask | null {
+export function openTask(chat: AgentChat, page: AgentChatPage | undefined, startedAt: number | undefined, queued: number, hasDraft = false): OpenTask | null {
   const { id, root, title, provider, messages } = chat
-  const base = { id, root, title, provider, queued, files: 0, remaining: 0, truncated: false }
+  const base = { id, root, title, provider, queued, hasDraft, files: 0, remaining: 0, truncated: false }
   if (chat.status === 'running') {
     const last = messages.at(-1)
     const approval = hasPendingApproval(chat)
-    return { ...base, startedAt: startedAt ?? last?.at, stage: approval ? 'waiting' : 'running', messageId: last?.id }
+    return { ...base, startedAt: startedAt ?? last?.at, stage: approval ? 'waiting' : 'running',
+      waitingFor: approval ? 'approval' : undefined, messageId: last?.id }
   }
 
   const pending = findPendingQuestion(messages) ??
     (page?.hasPendingQuestion ? null : findPendingPlanAction(messages))
   if (pending || page?.hasPendingQuestion || page?.hasUnhandledPlanAction) {
     return { ...base, stage: 'waiting', durationMs: pending?.message.durationMs,
+      waitingFor: pending?.item.type === 'question' || page?.hasPendingQuestion ? 'question' : 'plan',
       messageId: pending?.message.id ?? page?.pendingMessageId ?? undefined }
   }
   // Browsing an earlier result must never promote it to the current turn.
@@ -95,13 +101,15 @@ export function openTask(chat: AgentChat, page: AgentChatPage | undefined, start
     : chat.status === 'cancelled' || last?.completion === 'stopped' ? 'stopped'
     : remaining || truncated ? 'review'
     : last?.role === 'assistant' ? 'completed' : 'idle'
-  if (stage === 'idle' && !queued) return null
+  if (stage === 'idle' && !queued && !hasDraft) return null
+  const interrupted = interruptedTurn(chat, page)
   return { ...base, stage, files, remaining, truncated, durationMs: last?.durationMs,
+    interrupted: !!interrupted,
     changeMessageId: files && !changes?.revertedAt ? owner?.id : undefined,
-    messageId: stage === 'review' ? owner?.id : last?.id }
+    messageId: interrupted?.id ?? (stage === 'review' ? owner?.id : last?.id) }
 }
 
-type TaskState = Pick<ReturnType<typeof useAgent.getState>, 'chats' | 'running' | 'queues' | 'pages' | 'deletingChats'>
+type TaskState = Pick<ReturnType<typeof useAgent.getState>, 'chats' | 'running' | 'queues' | 'chatDrafts' | 'pages' | 'deletingChats'>
 
 /** A streaming delta only inspects the live reply. Reuse the list when no displayed field changed. */
 export function createTaskSelector(tabs: { id: string; root: string }[]) {
@@ -110,6 +118,7 @@ export function createTaskSelector(tabs: { id: string; root: string }[]) {
     let page: AgentChatPage | undefined
     let start: number | undefined
     let queued = 0
+    let hasDraft = false
     let row: OpenTask | null = null
     return (state: TaskState) => {
       const chat = state.chats[id]
@@ -120,12 +129,15 @@ export function createTaskSelector(tabs: { id: string; root: string }[]) {
         return null
       }
       const count = state.queues[id]?.length ?? 0
-      if (chat !== previous || page !== state.pages[id] || start !== state.running[id] || queued !== count) {
+      // Typing must not rescan the transcript or expose draft text in task summaries.
+      const draft = hasUnsentDraft(state.chatDrafts[id])
+      if (chat !== previous || page !== state.pages[id] || start !== state.running[id] || queued !== count || hasDraft !== draft) {
         previous = chat
         page = state.pages[id]
         start = state.running[id]
         queued = count
-        const next = openTask(chat, page, start, queued)
+        hasDraft = draft
+        const next = openTask(chat, page, start, queued, hasDraft)
         if (!shallow(row, next)) row = next
       }
       return row

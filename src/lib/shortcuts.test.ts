@@ -15,6 +15,16 @@ describe.each([true, false])('shortcut ownership (mac=%s)', mac => {
     expect(new Set(COMMANDS.map(command => command.id)).size).toBe(COMMANDS.length)
   })
 
+  it('exposes both task shortcuts and preserves existing user bindings over the new defaults', () => {
+    const resolved = resolveShortcuts({}, mac)
+    expect(resolved['agent.tasks']).toEqual(['Mod+Shift+j'])
+    expect(resolved['agent.nextTask']).toEqual(['Mod+Shift+.'])
+    const custom = resolveShortcuts({ 'file.open': ['Mod+Shift+j'], 'agent.nextTask': [] }, mac)
+    expect(custom['agent.tasks']).toEqual([])
+    expect(custom['file.open']).toEqual(['Mod+Shift+j'])
+    expect(custom['agent.nextTask']).toEqual([])
+  })
+
   it('persists replacement of defaults and preserves other bindings after reload', () => {
     const first = assignShortcuts('agent.ask', ['Mod+Shift+p'], {}, mac)
     expect(first['view.commands']).toEqual([])

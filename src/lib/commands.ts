@@ -105,6 +105,9 @@ export function buildCommands(includeUnavailable = false, captureSources = true)
       id: 'agent.ask',
       run: () => void useAgent.getState().newChat(),
     },
+    { id: 'agent.tasks', run: () => runRuntimeCommand('agent.tasks') },
+    // The set of pending tasks can change while the palette is open.
+    { id: 'agent.nextTask', run: () => runRuntimeCommand('agent.nextTask') },
     { id: 'browser.open', run: () => void openBrowserFlow() },
 
     {
@@ -284,6 +287,9 @@ export function commandAvailable(id: string): boolean {
     return useTabs.getState().canNavigate(id === 'view.back' ? 'back' : 'forward')
   }
   if (id === 'agent.ask') return useSettings.getState().agentEnabled && Boolean(activeRoot())
+  if (id === 'agent.tasks' || id === 'agent.nextTask') {
+    return useSettings.getState().agentEnabled && Boolean(activeRoot()) && runtimeCommandAvailable(id)
+  }
   if (id === 'browser.open') return useSettings.getState().browserEnabled
   if (['editor.find', 'tree.rename', 'tree.delete', 'tree.open', 'terminal.clear', 'context.openOrLatest', 'view.search', 'view.sidebar'].includes(id)) {
     return runtimeCommandAvailable(id)

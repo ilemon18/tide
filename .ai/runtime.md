@@ -72,7 +72,9 @@ keywords:
 - Complete quit confirms, flushes windows and lets `RunEvent::Exit` reap previews, watchers, Git reads, PTYs, Actions and Agent processes. Unsaved prompts keep Save / Don't Save / Cancel and failed saves never close. macOS hides after flushing settings/session; `app:hidden` releases memory and destruction reaps child work. Browser skips project flush and PTY/grant cleanup ([browser.md](./browser.md)); dialogs share the overlay stack and keep their primary actions visible ([overlays.md](./overlays.md)).
 - `commandRegistry` owns defaults/scopes/tips/reset; `commandRuntime` dispatches before editor/terminal input with one owner per stroke. Recording/reset is atomic, Escape cancels, IME/repeat are ignored, native editing and terminal Ctrl+B stay intact. `shortcutOverrides` defaults `{}`: missing uses defaults, `[]` unbinds and unknown ids stay inert.
 - `memoryBudget.ts` is the live clock; never copy ceilings. Lightweight trims caches/optional analysis; `profile` trims visible rebuildable caches, `idle` releases after blur and `hidden` may release documents/search/index/idle data. Active, dirty, running, queued, drafted and open-tab work stays resident; persist Agent prefixes before eviction. Memory samples only while visible/focused; CSP allows only documented Git avatar hosts.
-- The status bar hosts [Agent tasks](./agent.md). Actionable toasts dismiss on navigation. Only unfocused project
+- The status bar hosts [Agent tasks](./agent.md) and registers `agent.tasks` and `agent.nextTask` while mounted.
+  Resolve the latter at invocation, cycling through the window's current attention rows in display order.
+  Actionable toasts dismiss on navigation. Only unfocused project
   windows request informational OS attention through `api.requestTaskAttention`, without transmitting chat content.
 - Verification batches are session-only and bounded by `memoryBudget.ts`. App tab changes invalidate dirty
   roots and stop and forget closed chats. Late results must match the run id. No automatic log persistence.

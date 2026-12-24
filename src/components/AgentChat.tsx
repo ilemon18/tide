@@ -344,12 +344,14 @@ export function AgentChat({ chatId, visible = true }: { chatId: string; visible?
 
   useLayoutEffect(() => {
     if (!visible || !historyTarget || !chat?.messages.some(item => item.id === historyTarget.messageId)) return
+    // Explicit navigation back to an interrupted reply should reveal its continuation action again.
+    if (historyTarget.messageId === dismissedTurn) setDismissedTurn(undefined)
     pauseFollowing()
     setFollowingUi(false)
     jumpToMessage(historyTarget.messageId, 'auto')
     captureAnchor()
     useAgent.setState({ historyTarget: null })
-  }, [visible, historyTarget, chat?.messages, pauseFollowing, jumpToMessage, captureAnchor])
+  }, [visible, historyTarget, dismissedTurn, chat?.messages, pauseFollowing, jumpToMessage, captureAnchor])
 
   // Completion can change the final reply layout. Settle only a transcript that is still
   // following; a paused reader keeps its anchor and the jump control tracks the gap.
