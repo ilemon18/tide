@@ -539,7 +539,7 @@ export function AgentComposer({
     // highlight for a drop the panel already claimed.
     <div ref={composerRef}
       data-drop-active={dropActive ? 'true' : undefined}
-      className={`relative flex min-w-0 flex-col gap-1.5 ${outlined ? 'rounded-[var(--r-popup)] border border-line bg-agent-field p-3 focus-within:border-accent' : ''} ${dropActive ? 'ring-1 ring-accent/60' : ''}`}>
+      className={`tide-composer relative flex min-w-0 flex-col gap-1.5 ${outlined ? 'rounded-[var(--r-popup)] border border-line bg-agent-field p-3 focus-within:border-accent' : ''} ${dropActive ? 'ring-1 ring-accent/60' : ''}`}>
       <AgentAttachments attachments={topAttachments(draft, attachments)} onRemove={onRemoveAttachment} previewImages />
       {command || skills.length > 0 || mentions.length > 0 ? (
         <div className="flex flex-wrap gap-1">
@@ -647,18 +647,12 @@ export function AgentComposer({
                       <span className="truncate text-2xs text-muted">{skill.description}</span>
                     </span>
                     <span
-                      className={`flex shrink-0 items-center gap-1 rounded-full border px-1.5 py-px text-2xs leading-none ${
+                      className={`shrink-0 rounded-full border px-1.5 py-px text-2xs leading-none ${
                         skill.source === 'project'
                           ? 'border-accent/35 bg-accent/12 text-accent'
                           : 'border-warning/35 bg-warning/12 text-warning'
                       }`}
                     >
-                      <span
-                        aria-hidden
-                        className={`h-1 w-1 rounded-full ${
-                          skill.source === 'project' ? 'bg-accent' : 'bg-warning'
-                        }`}
-                      />
                       {skill.source === 'project'
                         ? t('agent.skill.project')
                         : t('agent.skill.user')}

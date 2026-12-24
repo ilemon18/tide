@@ -31,18 +31,26 @@ export function activePalette(): Palette {
 /** First-paint fallback: public/theme-boot.js reads this cache synchronously before the bundle */
 const APPEARANCE_KEY = 'tide:appearance'
 
-function rememberAppearance(p: Palette, mode: ThemeSelection['mode']) {
+function paintColors(p: Palette) {
+  return { theme: p.id, bg: p.ui.bg, fg: p.ui.fg, dark: p.dark }
+}
+
+function rememberAppearance(p: Palette, selection: ThemeSelection) {
   try {
     localStorage.setItem(
       APPEARANCE_KEY,
-      JSON.stringify({ theme: p.id, mode, bg: p.ui.bg, fg: p.ui.fg, dark: p.dark }),
+      JSON.stringify({
+        ...paintColors(p),
+        mode: selection.mode,
+        alternate: selection.mode === 'system' ? paintColors(paletteFor(selection, !p.dark)) : undefined,
+      }),
     )
   } catch {
     /* Cannot write in private mode; only the first-paint fallback is affected */
   }
 }
 
-function paint(p: Palette, mode: ThemeSelection['mode']) {
+function paint(p: Palette, selection: ThemeSelection) {
   const root = document.documentElement
   const vars = cssVars(p)
   for (const [k, v] of Object.entries(vars)) root.style.setProperty(k, v)
@@ -51,14 +59,14 @@ function paint(p: Palette, mode: ThemeSelection['mode']) {
   root.dataset.scheme = p.dark ? 'dark' : 'light'
   root.style.colorScheme = p.dark ? 'dark' : 'light'
   currentPalette = p
-  rememberAppearance(p, mode)
+  rememberAppearance(p, selection)
 }
 
 /** Apply a theme: CSS variables + native window appearance + editor/terminal colors (handled by subscribers) */
 export function applyTheme(selection: ThemeSelection): Palette {
   systemDark = systemPrefersDark()
   const p = paletteFor(selection, systemDark)
-  paint(p, selection.mode)
+  paint(p, selection)
   // Make the macOS native title bar, scrollbars and traffic lights follow the theme.
   // In system mode the OS owns that appearance, so hand it back instead of pinning one side.
   getCurrentWindow()

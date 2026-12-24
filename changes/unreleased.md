@@ -26,3 +26,7 @@
 - 在 Agent 任务中心，无需打开会话即可将本轮剩余文件全部标为已审查。验证结果保持不变。
 - Fixed an intermittent macOS issue where the window controls moved out of alignment with the sidebar toggle.
 - 修复了 macOS 窗口红绿灯与侧边栏折叠按钮偶尔不对齐的问题。
+- Choose light and dark versions of Liquid Glass and One UI 9 independently. Tide restores the matching palette at startup when following the system appearance.
+- 液态玻璃和 One UI 9 均提供亮色与暗色版本，可分别设置。跟随系统时，Tide 启动后会直接显示与系统外观匹配的配色。
+- Diff line numbers now match the editor size. Git file status letters align in one column, and skill source labels no longer show a decorative dot.
+- 差异视图的行号字号与编辑器保持一致，Git 文件状态字母按列居中对齐，技能来源标签移除了装饰圆点。

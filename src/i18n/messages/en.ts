@@ -584,6 +584,10 @@ export const en = {
   'theme.group.light': 'Light',
   'theme.group.dark': 'Dark',
   'theme.group.eyecare': 'Eye care',
+  'theme.name.glassLight': 'Liquid Glass Light',
+  'theme.name.glassDark': 'Liquid Glass Dark',
+  'theme.name.oneUiLight': 'One UI 9 Light',
+  'theme.name.oneUiDark': 'One UI 9 Dark',
   'theme.name.eyecare': 'Eye care',
 
   // ---------------------------------------------------------------- Settings: editor

@@ -569,6 +569,10 @@ export const ja: Messages = {
   'theme.group.light': 'ライト',
   'theme.group.dark': 'ダーク',
   'theme.group.eyecare': 'アイケア',
+  'theme.name.glassLight': '液体ガラス・ライト',
+  'theme.name.glassDark': '液体ガラス・ダーク',
+  'theme.name.oneUiLight': 'One UI 9・ライト',
+  'theme.name.oneUiDark': 'One UI 9・ダーク',
   'theme.name.eyecare': 'アイケア',
 
   'settings.editor.edit': '編集',

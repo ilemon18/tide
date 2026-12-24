@@ -4,6 +4,8 @@ import type { Extension } from '@codemirror/state'
 import type { Palette } from './palettes'
 import { SYNTAX_RULES } from './syntax'
 
+export const LINE_NUMBER_FONT_SIZE = '0.82em'
+
 export type EditorAppearance = {
   fontFamily: string
   fontSize: number
@@ -63,11 +65,11 @@ export function buildEditorTheme(p: Palette, look: EditorAppearance): Extension 
       },
       '.cm-lineNumbers .cm-gutterElement': {
         // One size smaller than the text, right-aligned. The line height must be spelled out in px
-        // matching the text, otherwise a 0.82em font with a relative line height puts the digits
+        // matching the text, otherwise a smaller font with a relative line height puts the digits
         // high or low in the line box and they no longer line up with the code.
         padding: '0 8px 0 6px',
         minWidth: '34px',
-        fontSize: '0.82em',
+        fontSize: LINE_NUMBER_FONT_SIZE,
         lineHeight: `${Math.round(look.fontSize * look.lineHeight)}px`,
         textAlign: 'right',
       },

@@ -536,6 +536,25 @@ describe('Appearance mode and palette slots', () => {
     expect(useSettings.getState().appearance).toBe('system')
   })
 
+  it.each([
+    ['liquid-glass-light', 'liquid-glass-dark'],
+    ['one-ui-9-light', 'one-ui-9-dark'],
+  ] as const)('persists %s and %s and accepts them from another window', async (themeLight, themeDark) => {
+    useSettings.getState().setThemeFor('light', themeLight)
+    useSettings.getState().setThemeFor('dark', themeDark)
+    useSettings.getState().setAppearance('system')
+    await vi.advanceTimersByTimeAsync(0)
+    const saved = vi.mocked(api.saveSettings).mock.calls.at(-1)![0]
+    const pair = { appearance: 'system', themeLight, themeDark }
+    expect(saved).toMatchObject(pair)
+    // Simulate a later broadcast, outside the store's self-echo window.
+    await vi.advanceTimersByTimeAsync(10_000)
+    useSettings.getState().applyExternal(DEFAULT_SETTINGS)
+    expect(useSettings.getState().themeLight).toBe('tide')
+    useSettings.getState().applyExternal(saved)
+    expect(useSettings.getState()).toMatchObject(pair)
+  })
+
   it('repaints with the selected slot and stops persisting the retired theme key', async () => {
     useSettings.getState().setThemeFor('dark', 'gruvbox-dark')
     await vi.advanceTimersByTimeAsync(0)

@@ -389,6 +389,12 @@ it('ignores native composition flags and keyCode 229 even without composition li
   fireEvent.keyDown(input, { key: 'Enter', keyCode: 229, metaKey: true })
   expect(onSend).not.toHaveBeenCalled()
 })
+it('shows the skill source as text without a decorative dot', () => {
+  const { input } = composer({ draft: '$au' })
+  query(input, '$au')
+  expect(screen.getByText('agent.skill.project').childElementCount).toBe(0)
+})
+
 it.each(['@src/a', '$au'])('commits %s completion before sending', value => {
   const { input, onSend, onMentions } = composer({ draft: value })
   setDoc(input, value + 'd', value.length)

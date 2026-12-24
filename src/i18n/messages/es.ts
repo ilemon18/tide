@@ -569,6 +569,10 @@ export const es: Messages = {
   'theme.group.light': 'Claro',
   'theme.group.dark': 'Oscuro',
   'theme.group.eyecare': 'Descanso visual',
+  'theme.name.glassLight': 'Cristal líquido claro',
+  'theme.name.glassDark': 'Cristal líquido oscuro',
+  'theme.name.oneUiLight': 'One UI 9 claro',
+  'theme.name.oneUiDark': 'One UI 9 oscuro',
   'theme.name.eyecare': 'Descanso visual',
 
   'settings.editor.edit': 'Edición',

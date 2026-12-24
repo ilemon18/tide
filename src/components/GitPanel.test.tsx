@@ -120,6 +120,17 @@ function selectTurn(patch: Partial<AgentTurnChanges> = {}) {
   return changes
 }
 
+it('centers file status letters in a fixed-width column under the review action', () => {
+  git.statuses['/repo'].staged = [{ path: 'staged.ts', status: 'M' }]
+  render(<GitPanel />)
+  const badge = within(screen.getByTitle('staged.ts')).getByText('M')
+  expect(badge.classList.contains('block')).toBe(true)
+  expect(badge.classList.contains('text-center')).toBe(true)
+  for (const element of [badge, button('git.assist.review')]) {
+    expect(element.classList.contains('w-[18px]')).toBe(true)
+  }
+})
+
 it('does not report a clean workspace when the turn filter hides changes', () => {
   selectTurn()
   git.statuses['/repo'].changes = [{ path: 'outside.ts', status: 'M' }]

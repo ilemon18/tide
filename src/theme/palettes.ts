@@ -24,6 +24,10 @@ export type ThemeId =
   | 'xcode-light'
   | 'eyecare'
   | 'tide'
+  | 'liquid-glass-light'
+  | 'one-ui-9-light'
+  | 'liquid-glass-dark'
+  | 'one-ui-9-dark'
 
 /** Appearance mode: follow the OS day/night switch, or pin one side */
 export type AppearanceMode = 'system' | 'light' | 'dark'
@@ -79,7 +83,7 @@ export type TerminalColors = {
 export type Palette = {
   id: ThemeId
   label: string
-  /** Catalog key: takes precedence over label when translated (only the eyecare theme needs it today) */
+  /** Catalog key: takes precedence over label when translated */
   labelKey?: MessageKey
   hint: string
   group: 'dark' | 'light' | 'eyecare'
@@ -1651,6 +1655,95 @@ const xcodeLight = makeTheme(
   },
 )
 
+// Reading surfaces stay opaque. Only the shell and lifted controls composite glass.
+const glassLight = makeTheme(
+  'liquid-glass-light', 'Liquid Glass Light', 'Ice blue', 'light',
+  {
+    bg: '#f9fbfe', panel: '#edf3fb', panelAlt: '#e1eaf7', popup: '#f6faff',
+    navigation: '#e8f0fa', border: '#bccde3', fg: '#172033', muted: '#536179',
+    accent: '#0066d6', accentFg: '#ffffff', success: '#09684e', warning: '#855000',
+    danger: '#b32444', hover: '#deebfc', active: '#c5dbf9', selection: '#bedaff',
+  },
+  {
+    keyword: '#7131b5', keywordControl: '#ac265d', string: '#006559', number: '#985009',
+    constant: '#884313', comment: '#576981', function: '#124fc1', type: '#00617d',
+    variable: '#172033', operator: '#445375', punctuation: '#475870', tag: '#a52c59',
+    attribute: '#6e3b94', property: '#115891', heading: '#114fa8', invalid: '#b32444',
+  },
+  {
+    background: '#f9fbfe', foreground: '#172033', cursor: '#0066d6', selectionBackground: '#bedaff',
+    black: '#172033', red: '#ae203d', green: '#09684e', yellow: '#835000',
+    blue: '#134ebb', magenta: '#7a349c', cyan: '#006174', white: '#52627b',
+    brightBlack: '#5a6980', brightRed: '#c42b50', brightGreen: '#007650', brightYellow: '#965600',
+    brightBlue: '#0066d6', brightMagenta: '#9736b4', brightCyan: '#007080', brightWhite: '#657087',
+  },
+  'theme.name.glassLight',
+)
+
+const glassDark = makeTheme(
+  'liquid-glass-dark', 'Liquid Glass Dark', 'Smoked blue', 'dark',
+  {
+    bg: '#171d29', panel: '#202938', panelAlt: '#2a364b', popup: '#242f41',
+    navigation: '#1b2435', border: '#414f67', fg: '#f1f5fc', muted: '#a4b1c7',
+    accent: '#58abff', accentFg: '#08172a', success: '#61deb2', warning: '#ffca75',
+    danger: '#ff829b', hover: '#2c3b54', active: '#35547e', selection: '#304e75',
+  },
+  {
+    keyword: '#c2a1ff', keywordControl: '#ff95bf', string: '#7de6c6', number: '#ffbe80',
+    constant: '#ffd08c', comment: '#96a7c2', function: '#83baff', type: '#76d9ed',
+    variable: '#f1f5fc', operator: '#b9c6df', punctuation: '#afc2dd', tag: '#ff96b7',
+    attribute: '#d6afff', property: '#95ceff', heading: '#98caff', invalid: '#ff829b',
+  },
+  {
+    background: '#171d29', foreground: '#f1f5fc', cursor: '#58abff', selectionBackground: '#304e75',
+    black: '#101622', red: '#ff829b', green: '#61deb2', yellow: '#ffca75',
+    blue: '#70b4ff', magenta: '#cea3ff', cyan: '#67d5ed', white: '#deebff',
+    brightBlack: '#96a7c2', brightRed: '#ffa6b8', brightGreen: '#91f6cf', brightYellow: '#ffe09f',
+    brightBlue: '#9aceff', brightMagenta: '#e5c4ff', brightCyan: '#95efff', brightWhite: '#ffffff',
+  },
+  'theme.name.glassDark',
+)
+
+const oneUiLight = makeTheme(
+  'one-ui-9-light', 'One UI 9 Light', 'Blue on white', 'light',
+  {
+    bg: '#ffffff', panel: '#ffffff', panelAlt: '#f2f2f7', popup: '#ffffff',
+    navigation: '#ffffff', border: '#dcdce2', fg: '#171717', muted: '#606068',
+    accent: '#0072de', accentFg: '#ffffff', success: '#08734a', warning: '#925300',
+    danger: '#bf2341', hover: '#efeff4', active: '#e1efff', selection: '#badbff',
+    tabBar: '#f2f2f7', statusBar: '#f2f2f7',
+  },
+  {
+    ...glassLight.syntax, variable: '#171717', comment: '#68686f', function: '#005bbc',
+    keyword: '#7334af', string: '#08734a', invalid: '#bf2341',
+  },
+  {
+    ...glassLight.terminal, background: '#ffffff', foreground: '#171717', cursor: '#0072de',
+    selectionBackground: '#badbff', black: '#171717', blue: '#005bbc', brightBlue: '#0072de',
+  },
+  'theme.name.oneUiLight',
+)
+
+const oneUiDark = makeTheme(
+  'one-ui-9-dark', 'One UI 9 Dark', 'Blue on charcoal', 'dark',
+  {
+    bg: '#171717', panel: '#171717', panelAlt: '#29292c', popup: '#232325',
+    navigation: '#171717', border: '#39393d', fg: '#f5f5f5', muted: '#acacb4',
+    accent: '#6ea8ff', accentFg: '#07192e', success: '#65dda2', warning: '#ffbd66',
+    danger: '#ff8090', hover: '#27272b', active: '#192d49', selection: '#294d78',
+    tabBar: '#101010', statusBar: '#101010',
+  },
+  {
+    ...glassDark.syntax, variable: '#f5f5f5', comment: '#a2a2ac', function: '#88baff',
+    keyword: '#cea6ff', string: '#65dda2', invalid: '#ff8090',
+  },
+  {
+    ...glassDark.terminal, background: '#171717', foreground: '#f5f5f5', cursor: '#6ea8ff',
+    selectionBackground: '#294d78', black: '#000000', blue: '#6ea8ff', brightWhite: '#ffffff',
+  },
+  'theme.name.oneUiDark',
+)
+
 /**
  * Upstream sources (pinned 2026-11-27). Built-ins come from the VS Code app bundle; third-party
  * values come from the official VS Code extension package for the named variant.
@@ -1661,7 +1754,7 @@ const xcodeLight = makeTheme(
  * tokyo-night: Tokyo Night 1.1.2 | catppuccin-*: Catppuccin 3.19.0
  * gruvbox-dark: Gruvbox 1.29.2 Dark Medium | rose-pine*: Rosé Pine 2.15.2
  * one-light: Atom One Light 2.3.0 | xcode-light: Xcode Default (Light).xccolortheme
- * tide/eyecare: Tide-owned custom palettes, no upstream theme.
+ * tide/eyecare/liquid-glass-*, one-ui-9-*: Tide-owned custom palettes, no upstream theme.
  */
 export const palettes: Record<ThemeId, Palette> = {
   'dark-modern': darkModern,
@@ -1686,6 +1779,10 @@ export const palettes: Record<ThemeId, Palette> = {
   'xcode-light': xcodeLight,
   eyecare,
   tide,
+  'liquid-glass-light': glassLight,
+  'one-ui-9-light': oneUiLight,
+  'liquid-glass-dark': glassDark,
+  'one-ui-9-dark': oneUiDark,
 }
 
 /** Theme display name: use the catalog when there is a key, otherwise the label for brand names and themes without an entry */
@@ -1763,6 +1860,8 @@ export const THEME_GROUPS: { group: Palette['group']; titleKey: MessageKey; ids:
     titleKey: 'theme.group.light',
     ids: [
       'tide',
+      'liquid-glass-light',
+      'one-ui-9-light',
       'light-modern',
       'light',
       'github-light',
@@ -1778,6 +1877,8 @@ export const THEME_GROUPS: { group: Palette['group']; titleKey: MessageKey; ids:
     titleKey: 'theme.group.dark',
     ids: [
       'dark-modern',
+      'liquid-glass-dark',
+      'one-ui-9-dark',
       'dracula',
       'dracula-soft',
       'one-dark',
@@ -1811,14 +1912,15 @@ function derivedSurfaceVars(p: Palette): Record<string, string> {
     }
   }
 
+  const oneUi = p.id === 'one-ui-9-light' || p.id === 'one-ui-9-dark'
   return {
     '--c-hover-soft': `color-mix(in srgb, ${p.ui.fg} 6%, transparent)`,
     '--c-hover-strong': `color-mix(in srgb, ${p.ui.fg} 10%, transparent)`,
     '--c-row-hover-solid': `color-mix(in srgb, ${p.ui.fg} 6%, ${p.ui.panel})`,
     '--c-row-hover-on-bg': `color-mix(in srgb, ${p.ui.fg} 6%, ${p.ui.bg})`,
-    '--c-row-selected': `color-mix(in srgb, ${p.ui.accent} 18%, ${p.ui.panel})`,
+    '--c-row-selected': oneUi ? p.ui.active : `color-mix(in srgb, ${p.ui.accent} 18%, ${p.ui.panel})`,
     '--c-row-selected-inactive': `color-mix(in srgb, ${p.ui.fg} 7%, ${p.ui.panel})`,
-    '--c-shell-canvas': p.dark
+    '--c-shell-canvas': oneUi ? (p.dark ? '#000000' : '#f2f2f7') : p.dark
       ? `color-mix(in srgb, black 18%, ${p.ui.bg})`
       : `color-mix(in srgb, ${p.ui.fg} 4%, ${p.ui.bg})`,
     '--c-checker': `color-mix(in srgb, ${p.ui.fg} 7%, transparent)`,

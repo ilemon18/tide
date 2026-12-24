@@ -1,0 +1,149 @@
+/* Static ambient light behind the windows. Reading surfaces retain the palette's solid RGB. */
+:root[data-theme='liquid-glass-light'] {
+  --glass-canvas: #e8f0fa;
+  --glass-sky: #a6d6ff;
+  --glass-horizon: #c9baf8;
+  --glass-tint: #fff;
+  --glass-highlight: rgb(255 255 255 / 80%);
+  --glass-shadow: rgb(39 72 129 / 13%);
+  --glass-opacity: 68%;
+  --glass-blur: 24px;
+  --glass-saturation: 160%;
+}
+
+:root[data-theme='liquid-glass-dark'] {
+  --glass-canvas: #101622;
+  --glass-sky: #204779;
+  --glass-horizon: #403366;
+  --glass-tint: #202b40;
+  --glass-highlight: rgb(255 255 255 / 18%);
+  --glass-shadow: rgb(0 5 18 / 40%);
+  --glass-opacity: 72%;
+  --glass-blur: 28px;
+  --glass-saturation: 145%;
+}
+
+:root:is([data-theme='liquid-glass-light'], [data-theme='liquid-glass-dark']) {
+  --r-block: 16px;
+  --r-dialog: 20px;
+  --r-popup: 14px;
+  --r-row: 8px;
+  --r-sel: 8px;
+  --r-control: 10px;
+  --glass-field: radial-gradient(ellipse at 0% 0%, var(--glass-sky), transparent 54%),
+    radial-gradient(ellipse at 92% 100%, var(--glass-horizon), transparent 60%), var(--glass-canvas);
+  --glass-sheen: linear-gradient(122deg, color-mix(in srgb, var(--glass-highlight) 45%, transparent),
+    transparent 30%, transparent 72%, color-mix(in srgb, var(--glass-highlight) 16%, transparent));
+  /* Keep highlights in the gradient. A white inset reads as a gap on hover. */
+  --glass-edge: inset 0 calc(-1 * var(--hairline)) var(--hairline) var(--glass-shadow);
+  --glass-surface: var(--c-navigation);
+  --glass-raised: var(--c-panel);
+  --glass-popup: var(--c-popup);
+  --glass-filter: none;
+  --glass-hover: var(--c-hover);
+  --glass-selected: color-mix(in srgb, var(--c-accent) 19%, var(--c-panel));
+  --elev-block: 0 3px 12px var(--glass-shadow);
+  --elev-tab: var(--glass-edge), 0 2px 5px var(--glass-shadow);
+  --elev-popup: var(--glass-edge), 0 5px 12px var(--glass-shadow), 0 18px 42px var(--glass-shadow);
+  --elev-dialog: var(--glass-edge), 0 10px 24px var(--glass-shadow), 0 28px 70px var(--glass-shadow);
+
+  /* Opt in only after hydration. Keep blur off scrolling rows and nested controls. */
+  @supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
+    &[data-memory-profile='normal'] {
+      --glass-surface: color-mix(in srgb, var(--glass-tint) var(--glass-opacity), transparent);
+      --glass-raised: color-mix(in srgb, var(--glass-tint) 78%, transparent);
+      --glass-popup: color-mix(in srgb, var(--c-popup) 90%, transparent);
+      --glass-filter: blur(var(--glass-blur)) saturate(var(--glass-saturation));
+    }
+  }
+
+  @media (prefers-reduced-transparency: reduce) {
+    &[data-memory-profile] {
+      --glass-surface: var(--c-navigation);
+      --glass-raised: var(--c-panel);
+      --glass-popup: var(--c-popup);
+      --glass-filter: none;
+    }
+  }
+
+  & .tide-shell, & .tide-welcome, & .tide-settings {
+    background: var(--glass-field);
+  }
+
+  & .tide-block::before {
+    box-shadow: var(--glass-edge), inset 0 0 0 var(--hairline) var(--c-shell-border);
+  }
+
+  & .tide-settings > nav {
+    background: var(--glass-sheen), var(--glass-surface);
+  }
+
+  /* A single tint spans the badge and tools. Side highlights look like gaps
+     along the full height of this narrow rail. */
+  & .tide-nav-block {
+    --rail-size: var(--shell-rail-width) calc(100% - var(--shell-caption-height));
+    background:
+      linear-gradient(165deg, color-mix(in srgb, var(--glass-sky) 56%, transparent),
+        transparent 55%, color-mix(in srgb, var(--glass-horizon) 38%, transparent))
+        left bottom / var(--rail-size) no-repeat,
+      var(--glass-sheen), var(--glass-surface);
+  }
+
+  & .tide-sidebar, & .tide-nav-caption, & .tide-activity-bar, & .tide-project-rail {
+    background: transparent;
+  }
+
+  & .tide-activity-bar button {
+    border-radius: 999px;
+  }
+
+  & .tide-activity-bar .bg-row-selected {
+    background: var(--glass-sheen), var(--glass-selected);
+    box-shadow: var(--elev-tab);
+  }
+
+  & .tide-editor-tabbar, & .tide-status-bar, & [data-agent-content] > .border-t {
+    background: linear-gradient(110deg, var(--glass-surface), var(--glass-raised)),
+      linear-gradient(125deg, var(--glass-sky), var(--glass-canvas) 50%, var(--glass-horizon));
+    box-shadow: var(--glass-edge);
+  }
+
+  & .tab-pill[data-active='true'] {
+    background-color: var(--glass-tint);
+  }
+
+  & .settings-card, & .tide-welcome button.bg-panel, & .tide-composer.bg-agent-field:not([data-drop-active]) {
+    background-image: var(--glass-sheen);
+    background-color: var(--glass-raised);
+    box-shadow: var(--glass-edge), 0 3px 10px var(--glass-shadow);
+  }
+
+  & .tide-welcome button.bg-panel:enabled:hover, & .tide-activity-bar button:not(.bg-row-selected):enabled:hover {
+    background-color: var(--glass-hover);
+  }
+
+  & :is(input, textarea).border, & .tide-composer.bg-agent-field {
+    border-radius: 12px;
+  }
+
+  & button:is(.bg-accent, .bg-danger, .bg-panel-alt):enabled {
+    background-image: linear-gradient(rgb(255 255 255 / 12%), transparent 55%);
+    box-shadow: var(--glass-edge);
+  }
+
+  & :is(.overlay-dialog, .overlay-quick-surface, .overlay-popover-surface, .bg-popup.shadow-popup) {
+    background: var(--glass-sheen), var(--glass-popup);
+    -webkit-backdrop-filter: var(--glass-filter);
+    backdrop-filter: var(--glass-filter);
+  }
+
+  & :is(.tide-welcome, .tide-activity-bar) button:enabled:active {
+    box-shadow: inset 0 2px 5px var(--glass-shadow);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    & :is(.tab-pill, .tide-chrome button, .tide-welcome button, .settings-card button) {
+      transition: none;
+    }
+  }
+}

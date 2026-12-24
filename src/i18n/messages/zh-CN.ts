@@ -569,6 +569,10 @@ export const zhCN: Messages = {
   'theme.group.light': '浅色',
   'theme.group.dark': '深色',
   'theme.group.eyecare': '护眼',
+  'theme.name.glassLight': '液态玻璃 · 亮色',
+  'theme.name.glassDark': '液态玻璃 · 暗色',
+  'theme.name.oneUiLight': 'One UI 9 · 亮色',
+  'theme.name.oneUiDark': 'One UI 9 · 暗色',
   'theme.name.eyecare': '护眼',
 
   'settings.editor.edit': '编辑',

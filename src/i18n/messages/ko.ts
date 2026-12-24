@@ -569,6 +569,10 @@ export const ko: Messages = {
   'theme.group.light': '라이트',
   'theme.group.dark': '다크',
   'theme.group.eyecare': '아이케어',
+  'theme.name.glassLight': '리퀴드 글라스 라이트',
+  'theme.name.glassDark': '리퀴드 글라스 다크',
+  'theme.name.oneUiLight': 'One UI 9 라이트',
+  'theme.name.oneUiDark': 'One UI 9 다크',
   'theme.name.eyecare': '아이케어',
 
   'settings.editor.edit': '편집',

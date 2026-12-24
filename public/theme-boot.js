@@ -9,6 +9,11 @@
     var raw = window.localStorage.getItem('tide:appearance')
     if (!raw) return
     var appearance = JSON.parse(raw)
+    // The OS may have changed sides while all Tide windows were closed.
+    if (appearance.mode === 'system' && appearance.alternate && window.matchMedia &&
+        window.matchMedia('(prefers-color-scheme: dark)').matches === appearance.alternate.dark) {
+      appearance = appearance.alternate
+    }
     var root = document.documentElement
     if (appearance.theme) root.setAttribute('data-theme', appearance.theme)
     if (appearance.bg) {

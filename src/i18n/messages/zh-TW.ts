@@ -569,6 +569,10 @@ export const zhTW: Messages = {
   'theme.group.light': '淺色',
   'theme.group.dark': '深色',
   'theme.group.eyecare': '護眼',
+  'theme.name.glassLight': '液態玻璃 · 淺色',
+  'theme.name.glassDark': '液態玻璃 · 深色',
+  'theme.name.oneUiLight': 'One UI 9 · 淺色',
+  'theme.name.oneUiDark': 'One UI 9 · 深色',
   'theme.name.eyecare': '護眼',
 
   'settings.editor.edit': '編輯',

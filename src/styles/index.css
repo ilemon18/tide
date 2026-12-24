@@ -1,6 +1,8 @@
 @import 'tailwindcss';
 @import '@xterm/xterm/css/xterm.css';
 @import './overlays.css';
+@import './liquid-glass.css';
+@import './one-ui.css';
 
 /* Rotate the HTML wrapper, not the SVG: WebKit can keep this transform on the compositor
    while streamed Markdown and tool output repaint on the main thread. */
@@ -435,7 +437,7 @@
   --r-row: 4px; /* rows, menu items */
   --r-sel: 5px; /* list selection block */
   --r-control: 4px; /* buttons, inputs, segmented controls */
-  --r-tab: 6px; /* tab pills */
+  --r-tab: 12px; /* tab pills */
   --r-popup: 8px; /* menus, dropdowns, popovers */
   --r-dialog: 10px; /* dialogs, settings panel */
   --r-block: 12px; /* top-level shell cards */

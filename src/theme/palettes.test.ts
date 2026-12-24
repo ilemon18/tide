@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest'
+import glassCss from '../styles/liquid-glass.css?raw'
 import {
+  cssVars,
   DEFAULT_APPEARANCE,
   DEFAULT_DARK_THEME,
   DEFAULT_THEME,
@@ -12,11 +14,39 @@ import {
 } from './palettes'
 
 describe('theme palettes', () => {
+  it('keeps Liquid Glass highlights off vertical edges', () => {
+    expect(glassCss).toContain('.tide-nav-block')
+    expect(glassCss).not.toMatch(
+      /linear-gradient\(\s*(?:90deg|270deg|to right|to left)\s*,[^;]*?var\(--glass-highlight\)/i,
+    )
+    expect(glassCss).not.toMatch(/inset\s+[^;]*?var\(--glass-highlight\)/i)
+  })
+
   it('keeps all theme ids and the default theme stable', () => {
     expect(DEFAULT_THEME).toBe('tide')
     expect(DEFAULT_DARK_THEME).toBe('dark-modern')
     expect(DEFAULT_APPEARANCE).toBe('system')
-    expect(Object.keys(palettes)).toHaveLength(22)
+    expect(Object.keys(palettes)).toHaveLength(26)
+  })
+
+  it.each(['liquid-glass-light', 'liquid-glass-dark', 'one-ui-9-light', 'one-ui-9-dark'] as const)(
+    'keeps %s reading surfaces opaque and aligned', id => {
+      const p = palettes[id]
+      expect(themeIdsFor(p.dark ? 'dark' : 'light')).toContain(p.id)
+      expect(p.labelKey).toBeDefined()
+      expect(p.terminal.background).toBe(p.ui.bg)
+      expect(p.terminal.foreground).toBe(p.ui.fg)
+      expect(p.terminal.selectionBackground).toBe(p.ui.selection)
+    },
+  )
+
+  it.each([
+    ['one-ui-9-light', '#f2f2f7', '#ffffff', '#e1efff'],
+    ['one-ui-9-dark', '#000000', '#171717', '#192d49'],
+  ] as const)('separates the %s canvas, cards and selected rows', (id, canvas, card, selected) => {
+    expect(cssVars(palettes[id])).toMatchObject({
+      '--c-shell-canvas': canvas, '--c-panel': card, '--c-row-selected': selected,
+    })
   })
 
   it('offers every palette through the slot it belongs to', () => {

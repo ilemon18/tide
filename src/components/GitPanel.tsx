@@ -104,7 +104,7 @@ function StatusBadge({ status, conflict }: { status: string; conflict?: boolean 
   const t = useT()
   return (
     <span
-      className={`shrink-0 text-center font-semibold ${
+      className={`block text-center font-semibold ${
         conflict ? `w-5 ${conflictColor(status)}` : 'w-[18px]'
       } text-xs ${conflict ? '' : (STATUS_COLOR[status] ?? 'text-muted')}`}
       title={conflict ? t('git.conflictStatus', { status }) : undefined}

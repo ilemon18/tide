@@ -15,6 +15,8 @@ scope:
   - src/lib/svgIds.ts
   - public/theme-boot.js
   - src/styles/index.css
+  - src/styles/liquid-glass.css
+  - src/styles/one-ui.css
 keywords:
   - theme
   - palette
@@ -41,6 +43,11 @@ owns file-icon ids. Persistence: [settings.md](./settings.md).
 - `apply.ts` writes `data-theme`, `data-scheme`, `color-scheme`; Tailwind `dark:` follows scheme. `theme-boot.js`
   restores first paint. CodeMirror/terminal/syntax themes project the same palette; PTY reporting:
   [terminal.md](./terminal.md).
+- System first paint caches both resolved sides for offline OS changes. Liquid Glass uses independent light/dark
+  slots. Keep reading surfaces opaque and scope materials to the two theme ids in `liquid-glass.css`.
+  Keep highlights diagonal to avoid vertical seams. Only supported normal profiles blur floating surfaces.
+  Reduced transparency and lightweight use solid fills.
+- One UI 9 uses opaque cards, a separate shell canvas and blue row selections in both slots. Keep shared radii and control styles scoped to its ids in `one-ui.css`.
 - Lifted surfaces, shell cards, navigation and popups use shared tokens, not per-theme component styles. The six
   neutral light themes in `NEUTRAL_LIGHT_THEME_IDS` use the app-owned ramp (`#ffffff` chrome, `#fafaf8` panels and
   bars, `#f2f2f0` fills/shell/hover, `#eeeeec` selection, `#ebebe8` active) while keeping their fg/muted, borders,

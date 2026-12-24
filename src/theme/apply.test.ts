@@ -55,6 +55,27 @@ describe('applyTheme', () => {
     expect(setTheme).toHaveBeenLastCalledWith('dark')
   })
 
+  it.each([
+    ['liquid-glass', '#171d29'],
+    ['one-ui-9', '#171717'],
+  ])('caches both %s sides and drops the alternate for a pinned theme', (family, bg) => {
+    const selection = { mode: 'system' as const, light: `${family}-light`, dark: `${family}-dark` }
+    const cached = () => JSON.parse(localStorage.getItem('tide:appearance') ?? '{}')
+    applyTheme(selection)
+    expect(cached()).toMatchObject({
+      theme: selection.light, alternate: { theme: selection.dark, dark: true, bg },
+    })
+    const stop = watchSystemTheme(() => selection, vi.fn())
+    prefersDark = true
+    for (const handler of [...listeners]) handler({ matches: true })
+    stop()
+    expect(document.documentElement.dataset.theme).toBe(selection.dark)
+    expect(cached().alternate.theme).toBe(selection.light)
+    applyTheme({ ...selection, mode: 'light', light: 'tide' })
+    expect(document.documentElement.dataset.theme).toBe('tide')
+    expect(cached()).not.toHaveProperty('alternate')
+  })
+
   it('hands the native window appearance back to the OS in system mode', () => {
     applyTheme({ mode: 'system', light: 'tide', dark: 'dark-modern' })
     // null tells the native window to follow the OS instead of pinning a side

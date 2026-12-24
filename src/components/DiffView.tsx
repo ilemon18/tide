@@ -18,6 +18,7 @@ import { useGit } from '../store/git'
 import { useSettings } from '../store/settings'
 import { basename } from '../lib/paths'
 import type { SyntaxColors } from '../theme/palettes'
+import { LINE_NUMBER_FONT_SIZE } from '../theme/cmTheme'
 import { diffTokenStyle } from '../theme/syntax'
 import { Icon } from './Icon'
 import { useT } from '../i18n'
@@ -972,7 +973,7 @@ export function DiffView({ tab }: Props) {
           setSelection([...next.selected].map(index => { const selected = parsed.rows[index]; return selected.kind === 'gap' ? { oldLine: null, newLine: null } : { oldLine: selected.left?.no ?? null, newLine: selected.right?.no ?? null } }))
         }}
       >
-        <LineNo no={cell?.no ?? null} tone={tone} />
+        <LineNo no={cell?.no ?? null} tone={tone} lineHeight={lineHeight} />
         <Cell
           text={cell?.text ?? ''}
           tone={tone}
@@ -1431,13 +1432,14 @@ function useProbeWidth(
   return [ref, width]
 }
 
-function LineNo({ no, tone }: { no: number | null; tone: Tone }) {
+function LineNo({ no, tone, lineHeight }: { no: number | null; tone: Tone; lineHeight: number }) {
   const color =
     tone === 'del' ? 'text-danger/70' : tone === 'add' ? 'text-success/70' : 'text-muted/50'
   const bg = tone === 'del' ? 'bg-diff-del' : tone === 'add' ? 'bg-diff-add' : ''
   return (
     <span
       className={`diff-line-no code-line-pin w-11 shrink-0 pr-2 text-right tabular-nums ${color} ${bg}`}
+      style={{ fontSize: LINE_NUMBER_FONT_SIZE, lineHeight: `${lineHeight}px` }}
     >
       {no ?? ''}
     </span>

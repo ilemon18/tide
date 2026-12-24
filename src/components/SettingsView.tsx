@@ -948,7 +948,7 @@ export function SettingsView() {
   }
 
   return (
-    <div className="absolute inset-0 flex overflow-hidden bg-bg">
+    <div className="tide-settings absolute inset-0 flex overflow-hidden bg-bg">
       <nav className="flex w-[min(32%,212px)] shrink-0 flex-col border-r border-line-soft bg-panel px-2 py-3">
         <div className="flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto">
           {SETTINGS_SECTIONS.map((item) => (

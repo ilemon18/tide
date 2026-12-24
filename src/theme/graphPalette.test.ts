@@ -27,6 +27,18 @@ function contrast(first: number, second: number) {
   return (Math.max(first, second) + 0.05) / (Math.min(first, second) + 0.05)
 }
 
+it('keeps Liquid Glass and One UI 9 body and syntax text readable on solid surfaces', () => {
+  for (const p of [palettes['liquid-glass-light'], palettes['liquid-glass-dark'], palettes['one-ui-9-light'], palettes['one-ui-9-dark']]) {
+    for (const text of [p.ui.fg, p.ui.muted, ...Object.values(p.syntax)]) {
+      expect(contrast(luminance(text), luminance(p.ui.bg)), p.id + text).toBeGreaterThanOrEqual(4.5)
+    }
+    for (const surface of [p.ui.panel, p.ui.popup, p.ui.selection, p.ui.active]) {
+      expect(contrast(luminance(p.ui.fg), luminance(surface))).toBeGreaterThanOrEqual(4.5)
+    }
+    expect(contrast(luminance(p.ui.accentFg), luminance(p.ui.accent))).toBeGreaterThanOrEqual(4.5)
+  }
+})
+
 it('uses ten graph lanes and wraps lane colors', () => {
   expect(graphLaneKeys).toHaveLength(10)
   expect(gitLaneKeys).toEqual(graphLaneKeys)
