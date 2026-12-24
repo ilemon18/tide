@@ -55,6 +55,9 @@ tabs. Keep transcript v:1 compatible. Runs: [agent.md](./agent.md).
   through paging/reopen/cloning, reject malformed values, retain `carryContext` on retry and clear after the first
   accepted send or `/new`. Sent attachments preserve text/metadata. `normalizeChat` rejects malformed records and Rust preserves unknown fields.
 - `agentRecoverySync` checkpoints unsent work only with `agentRecovery` enabled in the primary window. One localStorage record per restored tab contains the draft, CodeMirror range, queue and pause flag. Store attachment snapshots and file paths, never image bytes or settings. Limits live in `memoryBudget.ts` and the native tab cap in `agent/store.rs`. Warn on invalid or oversized work. Never truncate a queue to fit.
+- Within the cap, `agentSessionSelection` keeps covered drafts and queues, then waiting work, the active chat and
+  other tabs in layout order. Focus never displaces unsent work. Show overflow in tasks and promote automatically
+  when space opens. Track manual clearing across all open chats until the next edit, including those outside the cap.
 - On a failed write, remove the stale copy and track only chat id, root and reason (limit, invalid content or storage).
   Notify on the first outstanding failure. The task center retries just that owned chat from live state, including
   selection and queue order, without sending or resuming. Session flushes retry storage failures once. Ordinary

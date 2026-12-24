@@ -14,13 +14,13 @@ const mocks = vi.hoisted(() => ({
   flushAsync: vi.fn(),
   flushEditorSession: vi.fn(),
   flushAgent: vi.fn(),
-  recoveryReadyForRestart: vi.fn(),
+  restartBlocker: vi.fn(),
   unlisten: vi.fn(),
   tabs: [] as Tab[],
 }))
 
 vi.mock('../lib/agentBridge', () => ({ agentBridge: {
-  flushBeforeInstall: mocks.flushAgent, recoveryReadyForRestart: mocks.recoveryReadyForRestart,
+  flushBeforeInstall: mocks.flushAgent, restartBlocker: mocks.restartBlocker,
 } }))
 vi.mock('../lib/update', () => ({
   updateApi: {
@@ -98,7 +98,7 @@ beforeEach(() => {
   mocks.flushAsync.mockReset().mockResolvedValue(undefined)
   mocks.flushEditorSession.mockReset()
   mocks.flushAgent.mockReset().mockResolvedValue(undefined)
-  mocks.recoveryReadyForRestart.mockReset().mockReturnValue(true)
+  mocks.restartBlocker.mockReset().mockReturnValue(null)
 })
 
 afterEach(() => {
@@ -198,18 +198,30 @@ it('waits for the settings write chain before installing', async () => {
 
 it('keeps the downloaded installer when local recovery fails and waits for a new install request', async () => {
   useUpdate.setState({ status: 'ready', info: availableInfo })
-  mocks.saveAll.mockImplementationOnce(async () => { mocks.recoveryReadyForRestart.mockReturnValue(false) })
+  mocks.saveAll.mockImplementationOnce(async () => { mocks.restartBlocker.mockReturnValue('work') })
   await useUpdate.getState().install()
   expect(mocks.install).not.toHaveBeenCalled()
   expect(useUpdate.getState()).toMatchObject({ status: 'ready', error: 'update.unsavedAgentWork' })
   expect(mocks.toast).toHaveBeenCalledWith('update.unsavedAgentWork', 'warning',
     expect.objectContaining({ label: 'agent.tasks.center' }))
-  mocks.recoveryReadyForRestart.mockReturnValue(true)
+  mocks.restartBlocker.mockReturnValue(null)
   expect(mocks.install).not.toHaveBeenCalled()
   await useUpdate.getState().install()
   expect(mocks.download).not.toHaveBeenCalled()
   expect(mocks.install).toHaveBeenCalledExactlyOnceWith(availableInfo.latest)
   expect(useUpdate.getState().error).toBeNull()
+})
+
+it('keeps the installer ready when the chat list needs a new save without offering a draft retry', async () => {
+  useUpdate.setState({ status: 'ready', info: availableInfo })
+  mocks.restartBlocker.mockReturnValueOnce('session')
+  await useUpdate.getState().install()
+  expect(mocks.install).not.toHaveBeenCalled()
+  expect(useUpdate.getState()).toMatchObject({ status: 'ready', error: 'update.unsavedAgentTabs' })
+  expect(mocks.toast).toHaveBeenCalledWith('update.unsavedAgentTabs', 'warning', undefined)
+  await useUpdate.getState().install()
+  expect(mocks.download).not.toHaveBeenCalled()
+  expect(mocks.install).toHaveBeenCalledExactlyOnceWith(availableInfo.latest)
 })
 
 it('keeps the current app when the settings write chain fails', async () => {

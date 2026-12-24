@@ -5,7 +5,7 @@ import { budget } from './memoryBudget'
 import { agentBridge } from './agentBridge'
 import { hasUnsentDraft } from './agentRecovery'
 import {
-  flushAgentWork, forgetAgentWork, pruneAgentWork, recoveryReadyForRestart, restoreAgentWork, watchAgentWork,
+  flushAgentWork, forgetAgentWork, pruneAgentWork, restartBlocker, restoreAgentWork, watchAgentWork,
 } from './agentRecoverySync'
 import { nextAgentMenuBarRevision } from './agentMenuBar'
 import { api } from './ipc'
@@ -24,39 +24,54 @@ let installed = false
 let armed = false
 let timer: ReturnType<typeof setTimeout> | null = null
 let lastKey = ''
+let savedTabs = new Map<string, string>()
+let saveRevision = 0
 
-function collect(): AgentTabs {
+function syncSession(): AgentTabs {
   const state = useTabs.getState()
-  const chats = state.tabs.filter((tab) => tab.kind === 'chat').slice(0, budget.agentSessionTabs())
-  const active = state.tabs.find((tab) => tab.id === state.activeId && tab.kind === 'chat')
-  if (active && !chats.includes(active)) chats[chats.length - 1] = active
-  return {
-    tabs: chats.map((tab) => ({ id: tab.id.slice('chat:'.length), root: tab.root })),
-    active: active ? active.id.slice('chat:'.length) : null,
-  }
+  const chats = state.tabs.filter(tab => tab.kind === 'chat')
+    .map(tab => ({ id: tab.id.slice('chat:'.length), root: tab.root }))
+  const active = state.activeId?.startsWith('chat:') ? state.activeId.slice('chat:'.length) : null
+  return watchAgentWork(chats, active, schedule)
+}
+
+/** A local copy is only restorable if the native tab list also names its owning chat and root. */
+function saveSession(payload: AgentTabs, notify: boolean) {
+  const revision = ++saveRevision
+  savedTabs.clear()
+  return api.agentTabsSave(payload.tabs, payload.active).then(() => {
+    if (revision !== saveRevision) return
+    savedTabs = new Map(payload.tabs.map(tab => [tab.id, tab.root]))
+  }).catch(() => {
+    if (revision !== saveRevision) return
+    lastKey = ''
+    if (notify && useSettings.getState().agentRecovery) useUi.getState().toast(t('agent.recovery.incomplete'), 'warning')
+  })
 }
 
 function schedule() {
   if (!armed || !IS_PRIMARY_WINDOW) return
   // A disabled feature must not overwrite the open-chat list with an empty set
   if (!useSettings.getState().agentEnabled) return
-  const payload = collect()
+  // Overflow can change even if the saved tab list stays exactly the same.
+  const payload = syncSession()
   const key = JSON.stringify(payload)
   if (key === lastKey) return
   lastKey = key
-  watchAgentWork(payload.tabs)
   if (timer) clearTimeout(timer)
   timer = setTimeout(() => {
     timer = null
     if (!useSettings.getState().agentEnabled) return
-    void api.agentTabsSave(payload.tabs, payload.active).catch(() => {})
+    void saveSession(payload, false)
   }, SAVE_DELAY)
 }
 
 export function installAgentTabSync() {
   if (installed || !IS_PRIMARY_WINDOW) return
   installed = true
-  useTabs.subscribe(() => schedule())
+  useTabs.subscribe((state, previous) => {
+    if (state.tabs !== previous.tabs || state.activeId !== previous.activeId) schedule()
+  })
 }
 
 /** Write now (window hide / close): otherwise a just-open chat tab disappears on restart */
@@ -67,13 +82,10 @@ export function flushAgentTabs(source: 'session' | 'install' = 'session') {
     clearTimeout(timer)
     timer = null
   }
-  const payload = collect()
+  const payload = syncSession()
   lastKey = JSON.stringify(payload)
-  watchAgentWork(payload.tabs)
   flushAgentWork(source)
-  return api.agentTabsSave(payload.tabs, payload.active).catch(() => {
-    if (useSettings.getState().agentRecovery) useUi.getState().toast(t('agent.recovery.incomplete'), 'warning')
-  })
+  return saveSession(payload, source !== 'install')
 }
 
 /**
@@ -117,7 +129,7 @@ export async function restoreAgentChats() {
     // From now on, tab changes are persisted (an empty set would otherwise wipe the file
     // before the restore above has finished)
     armed = true
-    watchAgentWork(collect().tabs)
+    syncSession()
     installAgentTabSync()
   }
 }
@@ -127,7 +139,7 @@ export function installAgentBridge() {
   agentBridge.flushBeforeInstall = async () => {
     await Promise.all([flushAgentChatWrites(), flushAgentTabs('install')])
   }
-  agentBridge.recoveryReadyForRestart = () => !IS_PRIMARY_WINDOW || recoveryReadyForRestart()
+  agentBridge.restartBlocker = () => IS_PRIMARY_WINDOW ? restartBlocker(savedTabs) : null
   agentBridge.onChatDeleted = flushAgentTabs
   agentBridge.isChatRunning = (chatId) => useAgent.getState().chats[chatId]?.status === 'running' || !!useAgent.getState().deletingChats[chatId]
   agentBridge.unsentWork = chatId => {

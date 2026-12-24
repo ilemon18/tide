@@ -10,3 +10,5 @@
 - 关闭会话的最后一个标签页、批量关闭标签页，或切换、关闭、移除项目时，Tide 会在丢弃 Agent 草稿和排队项前请你确认。「关闭未修改」会跳过有未发送内容的会话。
 - With local Agent recovery enabled, failed saves appear in Agent tasks. Retry the latest draft and queue without sending anything. If a copy still fails to save when installing an update from the primary window, Tide keeps the download ready for another attempt.
 - 开启 Agent 本地恢复后，任务中心会标出恢复副本保存失败的会话。可单独重试保存最新草稿和队列，不会发送消息。在主窗口安装更新时，如果副本仍未保存，Tide 会暂停安装并保留已下载的更新。
+- With local recovery enabled, switching tabs keeps existing Agent drafts and queues backed up. Agent tasks identifies chats waiting for a backup. They are backed up automatically as slots open. Update installation also waits for the saved session list to include those chats.
+- 开启本地恢复后，切换标签页会优先保留已有草稿和队列的恢复副本。超过上限的会话会在 Agent 任务中心标为「暂未备份」，有空位后自动备份。安装更新前还会确认恢复列表已包含相应会话。

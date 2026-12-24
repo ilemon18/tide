@@ -8,6 +8,7 @@ import { useTabs } from '../store/tabs'
 import { useUi } from '../store/ui'
 import { runRuntimeCommand, runtimeCommandAvailable } from '../lib/commandRuntime'
 import { readAgentWork } from '../lib/agentRecovery'
+import { budget } from '../lib/memoryBudget'
 import { flushAgentWork, useAgentRecoveryFailures, watchAgentWork } from '../lib/agentRecoverySync'
 import { api } from '../lib/ipc'
 import AgentTaskCenter from './AgentTaskCenter'
@@ -240,6 +241,37 @@ it('opens the task center from a recovery warning and retries only the selected 
       watchAgentWork([])
       useSettings.setState({ agentRecovery: false })
     })
+  }
+})
+
+it('links waiting chats to all unsent work without retrying, leaking text or opening a chat', () => {
+  const draft = { text: 'private content', mentions: [] }
+  useAgent.setState({ chats: { a: chat(), b: chat('b') }, chatDrafts: { a: draft, b: draft } })
+  try {
+    useAgentRecoveryFailures.setState(new Map([['a', { root: '/repo', reason: 'capacity' as const }]]), true)
+    render(<AgentTaskCenter />)
+    open()
+    fireEvent.click(screen.getByRole('button', { name: 'agent.tasks.attention 1' }))
+    fireEvent.click(screen.getByRole('button', { name: 'agent.tasks.currentOnly' }))
+    const search = screen.getByRole('searchbox')
+    fireEvent.change(search, { target: { value: 'Project A' } })
+    expect(screen.getByText('agent.recovery.capacity ' + budget.agentSessionTabs())).toBeTruthy()
+    expect(screen.getByText('agent.recovery.waiting')).toBeTruthy()
+    expect(screen.queryByText('agent.recovery.retry')).toBeNull()
+    expect(screen.queryByText('Task b')).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'agent.recovery.showUnsent' }))
+    expect(screen.getByRole('button', { name: 'agent.tasks.unsent 2' }).getAttribute('aria-pressed')).toBe('true')
+    expect(document.activeElement).toBe(search)
+    expect(screen.getByText('Task b')).toBeTruthy()
+    expect(screen.queryByText('agent.recovery.showUnsent')).toBeNull()
+    expect(document.body.textContent).not.toContain(draft.text)
+    expect(useAgent.getState().resumeChat).not.toHaveBeenCalled()
+    expect(useAgent.getState().sendMessage).not.toHaveBeenCalled()
+    act(() => useAgentRecoveryFailures.setState(new Map(), true))
+    expect(screen.queryByText('agent.recovery.waiting')).toBeNull()
+    expect(screen.getByRole('button', { name: 'agent.tasks.attention 0' })).toBeTruthy()
+  } finally {
+    act(() => useAgentRecoveryFailures.setState(new Map(), true))
   }
 })
 

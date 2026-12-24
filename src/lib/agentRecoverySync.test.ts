@@ -17,12 +17,15 @@ const work: AgentWork = {
 const mocks = vi.hoisted(() => ({
   open: vi.fn(), activate: vi.fn(), load: vi.fn(), send: vi.fn(), toast: vi.fn(), primary: true,
   tabs: [{ id: 'chat-a', root: '/repo' }],
+  openTabs: [{ id: 'chat-a', root: '/repo' }],
+  active: 'chat-a',
+  saveTabs: vi.fn().mockResolvedValue(undefined),
 }))
 vi.mock('../i18n', () => ({ t: (key: string) => key }))
 vi.mock('../store/ui', () => ({ useUi: { getState: () => ({ toast: mocks.toast }) } }))
 vi.mock('./ipc', () => ({ api: {
   agentTabsLoad: async () => ({ tabs: mocks.tabs, active: 'chat-a' }),
-  agentTabsSave: vi.fn().mockResolvedValue(undefined),
+  agentTabsSave: mocks.saveTabs,
 } }))
 vi.mock('../store/workspace', () => ({
   get IS_PRIMARY_WINDOW() { return mocks.primary },
@@ -33,8 +36,8 @@ vi.mock('../store/settings', async () => {
   return { useSettings: create(() => ({ agentEnabled: true, agentRecovery: true })) }
 })
 vi.mock('../store/tabs', () => ({ useTabs: {
-  getState: () => ({ tabs: [{ kind: 'chat', id: 'chat:chat-a', root: '/repo' }],
-    openChat: mocks.open, activate: mocks.activate, activeId: 'chat:chat-a' }),
+  getState: () => ({ tabs: mocks.openTabs.map(tab => ({ ...tab, kind: 'chat', id: 'chat:' + tab.id })),
+    openChat: mocks.open, activate: mocks.activate, activeId: 'chat:' + mocks.active }),
   subscribe: vi.fn(),
 } }))
 vi.mock('../store/agent', async () => {
@@ -51,6 +54,8 @@ beforeEach(() => {
   vi.useFakeTimers()
   mocks.primary = true
   mocks.tabs = [ref]
+  mocks.openTabs = [ref]
+  mocks.active = ref.id
   writeAgentWork(ref.id, root, work)
 })
 afterEach(async () => {
@@ -71,6 +76,110 @@ async function setup() {
   mocks.load.mockImplementation(async () => useAgent.setState({ chats: { [ref.id]: chat } }))
   return { useAgent, useSettings, session, sync }
 }
+
+async function fullSession() {
+  const stores = await setup()
+  const first = Array.from({ length: budget.agentSessionTabs() }, (_, i) => ({ id: 'draft-' + i, root }))
+  const extra = { id: 'extra', root }
+  mocks.tabs = []
+  mocks.openTabs = [...first, extra]
+  mocks.active = first[0].id
+  const drafts = Object.fromEntries(first.map(tab => [tab.id, { text: 'draft ' + tab.id, mentions: [] }]))
+  stores.useAgent.setState({
+    chats: Object.fromEntries(mocks.openTabs.map(tab => [tab.id, { ...chat, id: tab.id }])),
+    chatDrafts: drafts,
+  })
+  await stores.session.restoreAgentChats()
+  stores.session.installAgentBridge()
+  const { agentBridge } = await import('./agentBridge')
+  await stores.session.flushAgentTabs()
+  return { ...stores, agentBridge, first, extra, drafts }
+}
+
+it('keeps full recovery slots stable on focus changes, then saves waiting work when a slot opens', async () => {
+  const { first, extra, drafts, session, sync, useAgent, agentBridge } = await fullSession()
+  mocks.active = extra.id
+  await session.flushAgentTabs()
+  expect(mocks.saveTabs).toHaveBeenLastCalledWith(first, null)
+  const draft = { text: 'private', mentions: [] }
+  useAgent.setState({ chatDrafts: { ...drafts, [extra.id]: draft } })
+  sync.rememberComposerRange(extra.id, draft.text, 5, 1)
+  useAgent.setState({ queues: { [extra.id]: work.queue }, pausedQueues: { [extra.id]: true } })
+  await vi.advanceTimersByTimeAsync(500)
+  expect(sync.useAgentRecoveryFailures.getState()).toEqual(new Map([[extra.id, { root, reason: 'capacity' }]]))
+  expect(sync.retryAgentWork(extra.id, root)).toBeUndefined()
+  expect(mocks.toast).toHaveBeenCalledExactlyOnceWith('agent.recovery.capacity', 'warning',
+    expect.objectContaining({ label: 'agent.tasks.center' }))
+  await agentBridge.flushBeforeInstall()
+  expect(agentBridge.restartBlocker()).toBe('work')
+  expect(readAgentWork(extra.id, root)).toBeUndefined()
+  for (const tab of first) expect(readAgentWork(tab.id, root)?.draft).toEqual(drafts[tab.id])
+
+  const remaining = { ...drafts }
+  delete remaining[first[0].id]
+  useAgent.setState({ chatDrafts: { ...remaining, [extra.id]: draft } })
+  await vi.advanceTimersByTimeAsync(500)
+  expect(mocks.saveTabs).toHaveBeenLastCalledWith([...first.slice(1), extra], extra.id)
+  expect(readAgentWork(first[0].id, root)).toBeUndefined()
+  expect(readAgentWork(extra.id, root)).toEqual({
+    draft, selection: { anchor: 5, head: 1 }, queue: work.queue, paused: true,
+  })
+  expect(sync.useAgentRecoveryFailures.getState().size).toBe(0)
+  expect(agentBridge.restartBlocker()).toBeNull()
+  expect(mocks.send).not.toHaveBeenCalled()
+})
+
+it('promotes a background queue without a tab change and waits for the updated native tab list', async () => {
+  const { first, extra, drafts, useAgent, agentBridge } = await fullSession()
+  await agentBridge.flushBeforeInstall()
+  const remaining = { ...drafts }
+  delete remaining[first[1].id]
+  useAgent.setState({ chatDrafts: remaining, queues: { [extra.id]: work.queue } })
+  expect(agentBridge.restartBlocker()).toBe('session')
+  expect(readAgentWork(extra.id, root)?.queue).toEqual(work.queue)
+  mocks.saveTabs.mockRejectedValueOnce(new Error('cannot save tabs'))
+  await agentBridge.flushBeforeInstall()
+  expect(agentBridge.restartBlocker()).toBe('session')
+  await agentBridge.flushBeforeInstall()
+  expect(agentBridge.restartBlocker()).toBeNull()
+  expect(mocks.send).not.toHaveBeenCalled()
+})
+
+it('does not accept a late save acknowledgement after the latest session write fails', async () => {
+  const { session, agentBridge } = await fullSession()
+  let finish!: () => void
+  mocks.saveTabs.mockReturnValueOnce(new Promise<void>(resolve => { finish = resolve }))
+  const earlier = session.flushAgentTabs()
+  mocks.saveTabs.mockRejectedValueOnce(new Error('session unavailable'))
+  await agentBridge.flushBeforeInstall()
+  finish()
+  await earlier
+  expect(agentBridge.restartBlocker()).toBe('session')
+  await agentBridge.flushBeforeInstall()
+  expect(agentBridge.restartBlocker()).toBeNull()
+})
+
+it('does not recreate manually cleared copies on focus, and restores ordinary tab priority on opt-out', async () => {
+  const { session, sync, useAgent, useSettings, first, extra, drafts } = await fullSession()
+  useAgent.setState({ chatDrafts: { ...drafts, [extra.id]: { text: 'private', mentions: [] } } })
+  expect(sync.useAgentRecoveryFailures.getState().size).toBe(1)
+  sync.clearSavedAgentWork()
+  mocks.active = extra.id
+  await session.flushAgentTabs()
+  mocks.active = first[0].id
+  await session.flushAgentTabs()
+  expect(sync.useAgentRecoveryFailures.getState().size).toBe(0)
+  for (const { id } of mocks.openTabs) expect(readAgentWork(id, root)).toBeUndefined()
+  useAgent.setState({ chatDrafts: { ...drafts, [extra.id]: { text: 'edited', mentions: [] } } })
+  await vi.advanceTimersByTimeAsync(500)
+  expect(readAgentWork(extra.id, root)?.draft?.text).toBe('edited')
+  for (const { id } of first) expect(readAgentWork(id, root)).toBeUndefined()
+  useSettings.setState({ agentRecovery: false })
+  await session.flushAgentTabs()
+  expect(mocks.saveTabs).toHaveBeenLastCalledWith(first, first[0].id)
+  expect(readAgentWork(extra.id, root)).toBeUndefined()
+  expect(useAgent.getState().chatDrafts[extra.id].text).toBe('edited')
+})
 
 it('restores the range, active tab and paused queue before opening the chat, without launching anything', async () => {
   const { useAgent, session, sync } = await setup()
@@ -196,7 +305,7 @@ it('retries storage failures on session flush without retrying them on unrelated
 })
 
 it('checks the latest edits before restart and respects disabled recovery', async () => {
-  const { session, sync, useAgent, useSettings } = await setup()
+  const { session, useAgent, useSettings } = await setup()
   await session.restoreAgentChats()
   session.installAgentBridge()
   const { agentBridge } = await import('./agentBridge')
@@ -204,14 +313,14 @@ it('checks the latest edits before restart and respects disabled recovery', asyn
   await agentBridge.flushBeforeInstall()
   vi.spyOn(Storage.prototype, 'setItem').mockImplementationOnce(() => { throw new Error('quota') })
   useAgent.setState({ chatDrafts: { [ref.id]: { text: 'late edit', mentions: [] } } })
-  expect(agentBridge.recoveryReadyForRestart()).toBe(false)
-  expect(agentBridge.recoveryReadyForRestart()).toBe(false)
+  expect(agentBridge.restartBlocker()).toBe('work')
+  expect(agentBridge.restartBlocker()).toBe('work')
   expect(mocks.toast).not.toHaveBeenCalled()
   await agentBridge.flushBeforeInstall()
-  expect(agentBridge.recoveryReadyForRestart()).toBe(true)
+  expect(agentBridge.restartBlocker()).toBeNull()
   expect(readAgentWork(ref.id, root)?.draft?.text).toBe('late edit')
   useSettings.setState({ agentRecovery: false })
-  expect(sync.recoveryReadyForRestart()).toBe(true)
+  expect(agentBridge.restartBlocker()).toBeNull()
   expect(readAgentWork(ref.id, root)).toBeUndefined()
 })
 

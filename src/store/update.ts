@@ -189,13 +189,14 @@ export const useUpdate = create<UpdateStore>((set, get) => ({
       if (useTabs.getState().tabs.some((tab) => tab.dirty)) {
         throw new Error(t('update.unsavedEdits'))
       }
-      if (!agentBridge.recoveryReadyForRestart()) {
+      const blocker = agentBridge.restartBlocker()
+      if (blocker) {
         // Keep the verified download. Saving a draft later never opts the user into a restart.
-        const message = t('update.unsavedAgentWork')
+        const message = blocker === 'session' ? t('update.unsavedAgentTabs') : t('update.unsavedAgentWork')
         set({ status: 'ready', error: message })
-        useUi.getState().toast(message, 'warning', {
+        useUi.getState().toast(message, 'warning', blocker === 'work' ? {
           label: t('agent.tasks.center'), run: () => { void runRuntimeCommand('agent.tasks') },
-        })
+        } : undefined)
         return
       }
       const outcome = await updateApi.install(info?.latest ?? '')

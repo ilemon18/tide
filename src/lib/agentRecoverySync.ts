@@ -3,7 +3,8 @@ import { t } from '../i18n'
 import { useAgent } from '../store/agent'
 import { useSettings } from '../store/settings'
 import { useUi } from '../store/ui'
-import type { AgentTabRef } from './ipc'
+import type { AgentTabRef, AgentTabs } from './ipc'
+import { selectAgentSession } from './agentSessionSelection'
 import { unsentAttachmentBytes } from './agentContext'
 import { budget } from './memoryBudget'
 import { runRuntimeCommand } from './commandRuntime'
@@ -13,6 +14,7 @@ import {
 
 // Installed only by primary-window session restore, after loading the saved tabs.
 let installed = false
+let opened = new Map<string, string>()
 let watched = new Map<string, string>()
 const ranges = new Map<string, ComposerRange>()
 const dirty = new Set<string>()
@@ -22,7 +24,8 @@ let timer: ReturnType<typeof setTimeout> | undefined
 let warned = false
 
 // Keep only ownership and reason. Retrying always takes a fresh snapshot of the live composer.
-type RecoveryFailure = { root: string; reason: AgentRecoveryError }
+export type RecoveryIssue = AgentRecoveryError | 'capacity'
+type RecoveryFailure = { root: string; reason: RecoveryIssue }
 export const useAgentRecoveryFailures = create<ReadonlyMap<string, RecoveryFailure>>(() => new Map())
 
 function setFailure(id: string, failure?: RecoveryFailure) {
@@ -33,6 +36,29 @@ function setFailure(id: string, failure?: RecoveryFailure) {
   if (failure) next.set(id, failure)
   else next.delete(id)
   useAgentRecoveryFailures.setState(next, true)
+}
+
+function reportOverflow(overflow: AgentTabRef[]) {
+  const failures = useAgentRecoveryFailures.getState()
+  if (!overflow.length && !failures.size) return
+  const next = new Map(failures)
+  let alreadyFull = false
+  for (const [id, failure] of failures) {
+    if (failure.reason !== 'capacity') continue
+    alreadyFull = true
+    next.delete(id)
+  }
+  for (const { id, root } of overflow) next.set(id, { root, reason: 'capacity' })
+  if (next.size === failures.size && overflow.every(({ id, root }) => {
+    const issue = failures.get(id)
+    return issue?.reason === 'capacity' && issue.root === root
+  })) return
+  useAgentRecoveryFailures.setState(next, true)
+  if (!alreadyFull && overflow.length) {
+    useUi.getState().toast(t('agent.recovery.capacity', { count: budget.agentSessionTabs() }), 'warning', {
+      label: t('agent.tasks.center'), run: () => { void runRuntimeCommand('agent.tasks') },
+    })
+  }
 }
 
 function warn() {
@@ -57,11 +83,11 @@ export function composerRange(id: string, length: number) {
 }
 
 export function rememberComposerRange(id: string, text: string, anchor: number, head: number) {
-  if (!watched.has(id) || !enabled() || useAgent.getState().chatDrafts[id]?.text !== text) return
+  if (!opened.has(id) || !enabled() || useAgent.getState().chatDrafts[id]?.text !== text) return
   const previous = ranges.get(id)
   if (previous?.anchor === anchor && previous.head === head) return
   ranges.set(id, { anchor, head })
-  if (!cleared.has(id)) mark(id)
+  if (watched.has(id) && !cleared.has(id)) mark(id)
 }
 
 function saveCurrentWork(id: string, root: string) {
@@ -110,26 +136,38 @@ export function flushAgentWork(source: 'session' | 'install' = 'session') {
 }
 
 /** The session flush has already retried storage errors. Include edits made during Save As. */
-export function recoveryReadyForRestart() {
-  if (!enabled()) return true
+export function restartBlocker(savedTabs: ReadonlyMap<string, string>): 'work' | 'session' | null {
+  if (!enabled()) return null
   flushDirty(false)
-  return useAgentRecoveryFailures.getState().size === 0
+  if (useAgentRecoveryFailures.getState().size) return 'work'
+  const state = useAgent.getState()
+  for (const [id, root] of opened) {
+    if (!cleared.has(id) && state.chats[id]?.root === root && hasWork(state, id) &&
+        (watched.get(id) !== root || savedTabs.get(id) !== root)) return 'session'
+  }
+  return null
 }
 
 export function retryAgentWork(id: string, root: string) {
-  if (!enabled() || useAgentRecoveryFailures.getState().get(id)?.root !== root) return
+  const failure = useAgentRecoveryFailures.getState().get(id)
+  if (!enabled() || failure?.root !== root || failure.reason === 'capacity') return
   const result = saveCurrentWork(id, root)
   if (result) dirty.delete(id)
   return result
 }
 
-export function forgetAgentWork(id: string) {
-  ranges.delete(id)
-  cleared.delete(id)
+function releaseCopy(id: string) {
   dirty.delete(id)
   watched.delete(id)
   setFailure(id)
   if (installed && useSettings.getState().agentRecovery && !discardAgentWork(id)) warn()
+}
+
+export function forgetAgentWork(id: string) {
+  ranges.delete(id)
+  opened.delete(id)
+  cleared.delete(id)
+  releaseCopy(id)
 }
 
 export function pruneAgentWork(saved: AgentTabRef[]) {
@@ -142,7 +180,7 @@ export function clearSavedAgentWork() {
   dirty.clear()
   ranges.clear()
   if (useAgentRecoveryFailures.getState().size) useAgentRecoveryFailures.setState(new Map(), true)
-  for (const id of watched.keys()) cleared.add(id)
+  for (const id of opened.keys()) cleared.add(id)
   warned = false
   return clearAgentWork()
 }
@@ -178,33 +216,60 @@ export function restoreAgentWork({ id, root }: AgentTabRef) {
   }
 }
 
-export function watchAgentWork(tabs: AgentTabRef[]) {
-  const next = new Map(tabs.map(tab => [tab.id, tab.root]))
-  for (const [id, root] of watched) {
-    if (next.get(id) !== root) forgetAgentWork(id)
+type AgentState = ReturnType<typeof useAgent.getState>
+
+function hasWork(state: AgentState, id: string) {
+  return !!state.queues[id]?.length || hasUnsentDraft(state.chatDrafts[id])
+}
+
+/** Observe all open chats for eligibility, but checkpoint only the native session's bounded subset. */
+export function watchAgentWork(tabs: AgentTabRef[], active: string | null = null, reselect?: () => void): AgentTabs {
+  const all = new Map(tabs.map(tab => [tab.id, tab.root]))
+  for (const [id, root] of opened) {
+    if (all.get(id) !== root) forgetAgentWork(id)
   }
+  opened = all
   const state = useAgent.getState()
-  for (const { id } of tabs) {
-    if (enabled() && !watched.has(id) && (hasUnsentDraft(state.chatDrafts[id]) || state.queues[id]?.length)) mark(id)
+  const pending = new Set<string>()
+  if (enabled()) {
+    for (const [id, root] of opened) {
+      if (!cleared.has(id) && state.chats[id]?.root === root && hasWork(state, id)) pending.add(id)
+    }
+  }
+  const { session, overflow } = selectAgentSession(tabs, active, pending, watched)
+  const next = new Map(session.tabs.map(tab => [tab.id, tab.root]))
+  for (const [id, root] of watched) {
+    if (next.get(id) !== root) releaseCopy(id)
+  }
+  for (const { id } of session.tabs) {
+    if (pending.has(id) && !watched.has(id)) mark(id)
   }
   watched = next
-  if (installed) return
+  reportOverflow(overflow)
+  if (!installed) installWorkSync(reselect)
+  return session
+}
+
+function installWorkSync(reselect?: () => void) {
   installed = true
   useAgent.subscribe((current, previous) => {
     if (current.chatDrafts === previous.chatDrafts && current.queues === previous.queues &&
         current.pausedQueues === previous.pausedQueues) return
     if (!enabled()) return
-    for (const id of watched.keys()) {
+    let priorityChanged = false
+    for (const id of opened.keys()) {
       const draft = current.chatDrafts[id]
       if (draft?.text !== previous.chatDrafts[id]?.text) ranges.delete(id)
       if (draft === previous.chatDrafts[id] && current.queues[id] === previous.queues[id] &&
           current.pausedQueues[id] === previous.pausedQueues[id]) continue
-      cleared.delete(id)
+      if (cleared.delete(id) || hasWork(current, id) !== hasWork(previous, id)) priorityChanged = true
+      if (!watched.has(id)) continue
       mark(id)
       // Cross the launch boundary with the new queue, not a stale copy of an already-sent prompt.
       if (current.queues[id] !== previous.queues[id] ||
           (hasUnsentDraft(previous.chatDrafts[id]) && !hasUnsentDraft(draft))) queueMicrotask(flushDirty)
     }
+    if (priorityChanged && opened.size > budget.agentSessionTabs()) reselect?.()
   })
   useSettings.subscribe((current, previous) => {
     if (current.agentRecovery === previous.agentRecovery && current.agentEnabled === previous.agentEnabled) return
@@ -214,5 +279,6 @@ export function watchAgentWork(tabs: AgentTabRef[]) {
       cleared.clear()
       for (const id of watched.keys()) mark(id)
     }
+    if (current.agentEnabled && (opened.size > budget.agentSessionTabs() || !previous.agentEnabled)) reselect?.()
   })
 }

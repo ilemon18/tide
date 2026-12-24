@@ -6,7 +6,7 @@ export const agentBridge = {
   /** Bound by the primary session so the updater does not need to import the chat store. */
   flushBeforeInstall: async (): Promise<void> => {},
   /** Recheck local recovery after any file save prompts and before starting the installer. */
-  recoveryReadyForRestart: () => true,
+  restartBlocker: (): 'work' | 'session' | null => null,
   /** A chat tab was really closed (not just removed from one pane of a split) */
   onTabClosed: (_chatId: string) => {},
   /** Close requests use this callback to protect a chat while its current turn is running. */
