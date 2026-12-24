@@ -20,3 +20,7 @@
 - 工作区控件的键盘焦点更清晰，设置和 Agent 工具栏可适应窄面板。会话恢复、Git 状态读取、搜索或终端脚本读取失败时，可在原处重试。
 - Open Task summary in an Agent chat to trace edits across turns, inspect recorded diffs and see review and verification results. Copy the summary locally or edit it before sending it to AI in a new read-only chat.
 - 在 Agent 会话顶部打开「任务总结」，按文件或轮次回看改动、差异和审查状态，查看近期验证结果。可直接复制开发总结，也可编辑后发送到新的只读会话，让 AI 归纳成果和待处理事项。
+- Tide reopens project and blank editor windows after an in-app update.
+- 应用内更新重启后，Tide 会重新打开更新前的项目窗口和空白编辑器窗口。
+- In Agent tasks, mark all remaining files in a turn as reviewed without opening the chat. Verification results stay unchanged.
+- 在 Agent 任务中心，无需打开会话即可将本轮剩余文件全部标为已审查。验证结果保持不变。

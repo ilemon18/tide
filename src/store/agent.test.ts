@@ -2146,6 +2146,37 @@ describe('persistent modes, local commands and usage', () => {
     expect(api.agentSend).not.toHaveBeenCalled()
   })
 
+  it('marks the current task in one save, excluding reverted files and preserving history order', async () => {
+    const { id, root } = chat()
+    const changes = { ...turn(), revertedPaths: ['a.ts'] }
+    const source = { ...chat().messages[0], changes }
+    useAgent.setState({ chats: { [id]: { ...chat(), messages: [source] } } })
+    const mark = useAgent.getState().markAllReviewed
+    expect(mark(id, '/other', source.id)).toBe(false)
+    expect(mark(id, root, 'old')).toBe(false)
+    expect(mark(id, root, source.id)).toBe(true)
+    expect(mark(id, root, source.id)).toBe(false)
+    const updated = useAgent.getState().chats[id]
+    expect(updated.updatedAt).toBe(1)
+    expect(updated.messages[0].changes).toEqual({ ...changes, reviewedPaths: ['b.ts'] })
+    expect(openTask(updated, undefined, undefined, 0)?.stage).toBe('completed')
+    await vi.advanceTimersByTimeAsync(1000)
+    expect(api.agentChatApply).toHaveBeenCalledOnce()
+    expect(api.agentSend).not.toHaveBeenCalled()
+  })
+
+  it('rejects incomplete review snapshots and marks all files once the snapshot is complete', () => {
+    const { id, root } = chat()
+    const mark = useAgent.getState().markAllReviewed
+    for (const truncated of [true, false]) {
+      const source = { ...chat().messages[0], changes: { ...turn(), truncated } }
+      useAgent.setState({ chats: { [id]: { ...chat(), messages: [source] } } })
+      expect(mark(id, root, source.id)).toBe(!truncated)
+      expect(useAgent.getState().chats[id].messages[0].changes?.reviewedPaths)
+        .toEqual(truncated ? undefined : ['a.ts', 'b.ts'])
+    }
+  })
+
   it('persists manual review independently of undo, without reordering history or launching a turn', async () => {
     const id = 'chat-test'
     const source = { ...chat().messages[0], changes: turn() }

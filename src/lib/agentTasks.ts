@@ -68,6 +68,7 @@ export type OpenTask = {
   durationMs?: number
   messageId?: string
   changeMessageId?: string
+  reviewAllMessageId?: string
   files: number
   remaining: number
   truncated: boolean
@@ -105,6 +106,8 @@ export function openTask(chat: AgentChat, page: AgentChatPage | undefined, start
   const interrupted = interruptedTurn(chat, page)
   return { ...base, stage, files, remaining, truncated, durationMs: last?.durationMs,
     interrupted: !!interrupted,
+    reviewAllMessageId: stage === 'review' && !interrupted && !queued && !truncated &&
+      changes?.snapshot.afterWorktree && !changes.stale ? owner?.id : undefined,
     changeMessageId: files && !changes?.revertedAt ? owner?.id : undefined,
     messageId: interrupted?.id ?? (stage === 'review' ? owner?.id : last?.id) }
 }

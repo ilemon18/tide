@@ -199,6 +199,8 @@ struct PendingUpdate {
     previous: String,
     log_path: String,
     at: u64,
+    #[serde(default)]
+    windows: Vec<Option<String>>,
 }
 
 // --------------------------------------------------------------- release data
@@ -493,13 +495,53 @@ fn clear_pending<R: Runtime>(app: &AppHandle<R>) {
     }
 }
 
-fn write_pending<R: Runtime>(app: &AppHandle<R>, pending: &PendingUpdate) {
-    let Some(file) = pending_file(app) else {
-        return;
-    };
-    if let Ok(text) = serde_json::to_vec_pretty(pending) {
-        let _ = crate::paths::write_atomic(&file, &text);
+fn restart_windows<R: Runtime>(app: &AppHandle<R>) -> Vec<Option<String>> {
+    app.state::<crate::state::AppState>()
+        .restart_windows(app.webview_windows().into_keys().collect())
+}
+
+fn write_pending<R: Runtime>(app: &AppHandle<R>, pending: &PendingUpdate) -> AppResult<()> {
+    let file = pending_file(app).ok_or_else(|| AppError::c("update.state"))?;
+    let text = serde_json::to_vec_pretty(pending).map_err(|_| AppError::c("update.state"))?;
+    if let Some(dir) = file.parent() {
+        std::fs::create_dir_all(dir).map_err(|err| update_io_error(err, "update.writeFailed"))?;
     }
+    crate::paths::write_atomic(&file, &text).map_err(|err| update_io_error(err, "update.writeFailed"))
+}
+
+// Session hydration and the update watcher start independently. Consume the marker
+// before either can run and give each its own one-shot payload.
+#[derive(Default)]
+struct Startup {
+    report: Option<PendingUpdate>,
+    windows: Vec<Option<String>>,
+}
+
+impl Startup {
+    fn take(file: &Path) -> Option<Self> {
+        let bytes = std::fs::read(file).ok()?;
+        std::fs::remove_file(file).ok()?;
+        let mut pending: PendingUpdate = serde_json::from_slice(&bytes).ok()?;
+        Some(Self {
+            windows: std::mem::take(&mut pending.windows),
+            report: Some(pending),
+        })
+    }
+}
+
+pub fn prepare_startup(app: &AppHandle) {
+    let startup = pending_file(app).and_then(|file| Startup::take(&file));
+    app.manage(parking_lot::Mutex::new(startup.unwrap_or_default()));
+}
+
+#[tauri::command]
+pub fn take_update_windows(window: tauri::Window) -> Vec<Option<String>> {
+    if window.label() != "main" {
+        return Vec::new();
+    }
+    let startup = window.state::<parking_lot::Mutex<Startup>>();
+    let mut startup = startup.lock();
+    std::mem::take(&mut startup.windows)
 }
 
 /// `v0.0.2` and `0.0.2` name the same build; anything else must match exactly.
@@ -1029,22 +1071,15 @@ pub async fn update_install<R: Runtime>(
     }
 }
 
-/// Read (and clear) the marker `update_install` left, so the launch after "restart to install"
+/// Consume the report saved during setup so the launch after "restart to install"
 /// can tell the user whether the update actually took effect.
 ///
 /// `None` = no install attempt; `Some(report)` with `ok: false` = the helper ran, but this launch
 /// is still the old build (the "restarted and nothing changed" silent failure).
 #[tauri::command]
 pub async fn update_startup_report<R: Runtime>(app: AppHandle<R>) -> AppResult<Option<UpdateReport>> {
-    let Some(file) = pending_file(&app) else {
-        return Ok(None);
-    };
-    let Ok(bytes) = std::fs::read(&file) else {
-        return Ok(None);
-    };
-    // Read once: reporting twice nags about an install that is already over
-    let _ = std::fs::remove_file(&file);
-    let Ok(pending) = serde_json::from_slice::<PendingUpdate>(&bytes) else {
+    let startup = app.state::<parking_lot::Mutex<Startup>>();
+    let Some(pending) = startup.lock().report.take() else {
         return Ok(None);
     };
 
@@ -1398,8 +1433,9 @@ fn macos_install<R: Runtime>(
             previous: previous.clone(),
             log_path: log.to_string(),
             at: now_ms(),
+            windows: restart_windows(app),
         },
-    );
+    )?;
 
     let script = fill(
         INSTALL_SCRIPT,
@@ -1640,8 +1676,9 @@ fn windows_install<R: Runtime>(
             previous: String::new(),
             log_path: log.to_string(),
             at: now_ms(),
+            windows: restart_windows(app),
         },
-    );
+    )?;
 
     let script = fill(
         INSTALL_SCRIPT_PS1,
@@ -1707,6 +1744,25 @@ fn windows_install<R: Runtime>(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn restart_marker_is_consumed_once_and_report_does_not_discard_windows() {
+        let file = std::env::temp_dir().join(format!("tide-restart-{}.json", std::process::id()));
+        let mut marker = serde_json::json!({
+            "attempted": "1.2.3", "installedTo": "", "previous": "", "logPath": "", "at": 0
+        });
+        std::fs::write(&file, marker.to_string()).unwrap();
+        let legacy = Startup::take(&file).unwrap();
+        assert!(legacy.windows.is_empty());
+        assert_eq!(legacy.report.unwrap().attempted, "1.2.3");
+
+        marker["windows"] = serde_json::json!([null, "/project"]);
+        std::fs::write(&file, marker.to_string()).unwrap();
+        let mut startup = Startup::take(&file).unwrap();
+        assert!(Startup::take(&file).is_none());
+        assert!(startup.report.take().is_some());
+        assert_eq!(startup.windows, vec![None, Some("/project".to_string())]);
+    }
 
     #[test]
     fn storage_full_errors_use_the_recovery_message() {

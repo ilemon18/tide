@@ -19,6 +19,7 @@ vi.mock('../store/agent', async () => {
   return {
     useAgent: create(() => ({
       chats: {}, chatDrafts: {}, queues: {}, pausedQueues: {}, running: {}, pages: {}, deletingChats: {},
+      markAllReviewed: vi.fn().mockReturnValue(true),
       resumeChat: vi.fn().mockResolvedValue(true), setQueuePaused: vi.fn(), continueInterrupted: vi.fn(), sendMessage: vi.fn(),
     })),
   }
@@ -429,6 +430,27 @@ it('navigates to the composer from unsent and to review from attention for the s
   fireEvent.click(screen.getByRole('button', { name: 'agent.tasks.attention 1' }))
   fireEvent.click(screen.getByText('Task a'))
   expect(useAgent.getState().resumeChat).toHaveBeenLastCalledWith('a', '/repo', 'reply-a', 'review')
+})
+
+it('marks just the selected task without opening its chat or dismissing the center', () => {
+  const source = chat()
+  source.status = 'idle'
+  const changes = {
+    snapshot: { worktree: 'before', afterWorktree: 'after' },
+    files: [{ path: 'a.ts', status: 'M' as const, additions: 1, deletions: 1, binary: false }],
+    additions: 1, deletions: 1, truncated: false,
+  }
+  source.messages[0].changes = changes
+  const other = chat('b')
+  other.status = 'idle'
+  other.messages[0].changes = { ...changes, truncated: true }
+  useAgent.setState({ chats: { a: source, b: other }, running: {} })
+  render(<AgentTaskCenter />)
+  open()
+  fireEvent.click(screen.getByRole('button', { name: 'agent.tasks.markAllReviewed' }))
+  expect(useAgent.getState().markAllReviewed).toHaveBeenCalledExactlyOnceWith('a', '/repo', 'reply-a')
+  expect(useAgent.getState().resumeChat).not.toHaveBeenCalled()
+  expect(screen.getByText('Task b')).toBeTruthy()
 })
 
 it('separates reviewed files from verification results and ignores an older turn', () => {

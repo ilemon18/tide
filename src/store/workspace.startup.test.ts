@@ -1,8 +1,10 @@
 import { beforeEach, expect, it, vi } from 'vitest'
 
-const { loadSession, takePendingOpenWorkspaces, openFolder, readDir, rememberRecent, closeFolder, saveSession, toast, prime, gitActionProjectKey } =
+const { loadSession, takeUpdateWindows, newWindow, takePendingOpenWorkspaces, openFolder, readDir, rememberRecent, closeFolder, saveSession, toast, prime, gitActionProjectKey } =
   vi.hoisted(() => ({
     loadSession: vi.fn(),
+    takeUpdateWindows: vi.fn(),
+    newWindow: vi.fn(),
     takePendingOpenWorkspaces: vi.fn(),
     openFolder: vi.fn(),
     readDir: vi.fn(),
@@ -16,7 +18,7 @@ const { loadSession, takePendingOpenWorkspaces, openFolder, readDir, rememberRec
 
 vi.mock('@tauri-apps/api/window', () => ({ getCurrentWindow: () => ({ label: 'main' }) }))
 vi.mock('../lib/ipc', () => ({
-  api: { loadSession, takePendingOpenWorkspaces, openFolder, readDir, rememberRecent, closeFolder, saveSession, gitActionProjectKey },
+  api: { loadSession, takeUpdateWindows, newWindow, takePendingOpenWorkspaces, openFolder, readDir, rememberRecent, closeFolder, saveSession, gitActionProjectKey },
   errorCode: (error: { code?: string }) => error.code,
   errorText: String,
 }))
@@ -36,7 +38,9 @@ const page = { entries: [], total: 0, hasMore: false, truncated: false }
 
 beforeEach(() => {
   loadSession.mockReset()
-  takePendingOpenWorkspaces.mockReset()
+  takeUpdateWindows.mockReset().mockResolvedValue([])
+  newWindow.mockReset().mockResolvedValue(false)
+  takePendingOpenWorkspaces.mockReset().mockResolvedValue([])
   openFolder.mockReset()
   readDir.mockReset().mockResolvedValue(page)
   rememberRecent.mockReset()
@@ -82,4 +86,28 @@ it('migrates a Git project Actions identity before publishing the opened workspa
 
   expect(gitActionProjectKey).toHaveBeenCalledWith('/repo')
   expect(useWorkspace.getState().roots.map((node) => node.id)).toEqual(['/repo'])
+})
+
+it('restores the main project and continues after a secondary window fails on update restart', async () => {
+  loadSession.mockResolvedValue({ roots: ['/last'] })
+  takeUpdateWindows.mockResolvedValue(['/main', '/failed', '/last', null])
+  openFolder.mockResolvedValue({ root: '/main', name: 'main', isGitRepo: false })
+  rememberRecent.mockResolvedValue([])
+  newWindow.mockRejectedValueOnce(new Error('window failed'))
+
+  await useWorkspace.getState().initSession()
+
+  expect(openFolder.mock.calls).toEqual([['/main']])
+  expect(newWindow.mock.calls).toEqual([['/failed', false], ['/last', false], [null, true]])
+  expect(toast).toHaveBeenCalledWith('Error: window failed', 'error')
+})
+
+it('preserves a blank main window when another project saved the ordinary session', async () => {
+  loadSession.mockResolvedValue({ roots: ['/other'] })
+  takeUpdateWindows.mockResolvedValue([null, '/other', null, null])
+
+  await useWorkspace.getState().initSession()
+
+  expect(openFolder).not.toHaveBeenCalled()
+  expect(newWindow.mock.calls).toEqual([['/other', false], [null, true], [null, true]])
 })

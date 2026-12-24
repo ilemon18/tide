@@ -10,7 +10,7 @@ import { useSettings } from './settings'
 import { budget, feature } from '../lib/memoryBudget'
 import { t } from '../i18n'
 
-/** Whether this window is the main one: only main restores / saves the session, so windows don't overwrite each other */
+/** Whether this window is the main one: only main restores the startup session */
 function detectPrimaryWindow(): boolean {
   try {
     const label = getCurrentWindow().label
@@ -453,7 +453,22 @@ export const useWorkspace = create<WorkspaceStore>((set, get) => {
         } catch {
           /* older backend or no queued drop */
         }
+        // Update restarts preserve the main project even if a secondary window saved last.
+        // A null entry represents an editor window without a project.
+        const windows = await api.takeUpdateWindows().catch(() => [])
         if (startupRoots.length > 0 && (await get().openFolder(startupRoots[0]))) return
+        if (windows.length > 0) {
+          const [main, ...others] = windows
+          if (main) await get().openFolder(main)
+          for (const path of others) {
+            try {
+              await api.newWindow(path, path === null)
+            } catch (error) {
+              useUi.getState().toast(errorText(error), 'error')
+            }
+          }
+          return
+        }
         const roots = session.roots ?? []
         if (roots.length > 0) {
           // Old sessions may hold several roots: prefer activeRoot, else the last one

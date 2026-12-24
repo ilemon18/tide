@@ -83,6 +83,7 @@ transcripts and UI. Input: [agent-composer.md](./agent-composer.md); history: [a
   Filter by title/project name, count once, keep selection by chat ID. Decisions outrank latest-page results.
   Flag interruptions, held queues, failed or waiting backups and same-turn check issues. `resumeChat` never
   sends. Unsent opens the composer. Reply jumps can reveal dismissed continuation.
+  Task rows may mark all applied files in one complete current turn reviewed without changing verification.
 - Task summaries page on demand without moving the chat. Flag gaps and truncation. Follow renames and use each
   file's latest unreverted review mark. Diffs compare recorded trees only. Copy bounded reply excerpts, paths and
   results locally. Only explicit send passes edited text as transient data to a fresh read-only chat.

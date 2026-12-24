@@ -104,6 +104,7 @@ export const ja: Messages = {
   "agent.tasks.plan": "プランの確認待ち",
   "agent.tasks.running": "実行中",
   "agent.tasks.waiting": "確認待ち",
+  "agent.tasks.markAllReviewed": "すべてレビュー済みにする",
   "agent.tasks.review": "レビュー待ち",
   "agent.tasks.completed": "完了",
   "agent.tasks.failed": "失敗",

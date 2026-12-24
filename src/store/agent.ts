@@ -1,6 +1,6 @@
 import { create } from 'zustand'
 import { gitTaskContext, type GitAgentTask } from '../lib/gitAssist'
-import { findPendingQuestion, findPendingPlanAction, hasPendingApproval } from '../lib/agentTasks'
+import { findPendingQuestion, findPendingPlanAction, hasPendingApproval, openTask } from '../lib/agentTasks'
 import { latestChangeMessage } from '../lib/agentTurnChanges'
 import { fallbackEfforts, normalizeEffort } from '../lib/agentModelFallbacks'
 import {
@@ -620,6 +620,7 @@ type AgentStore = {
   applyEvent: (payload: AgentEventPayload) => void
   /** Omit paths for a full undo. Partial undos keep the remaining rows actionable. */
   markTurnChangesReverted: (chatId: string, messageId: string, paths?: string[]) => void
+  markAllReviewed: (chatId: string, root: string, messageId: string) => boolean
   setFileReviewed: (chatId: string, messageId: string, path: string, reviewed: boolean) => boolean
   /** The baseline snapshot was pruned: keep the summary, drop the undo action */
   markTurnChangesStale: (chatId: string, messageId: string) => void
@@ -1623,6 +1624,15 @@ export const useAgent = create<AgentStore>((set, get) => {
     useTabs.getState().openChatInRight(id, source.root, title)
     if (provider) void get().loadCatalog(provider)
     return id
+  }
+
+  const editableReviewChat = (chatId: string) => {
+    const state = get()
+    const chat = state.chats[chatId]
+    if (!chat || chat.status === 'running' || state.pages[chatId]?.hasLater ||
+        state.pageLoading[chatId] || state.deletingChats[chatId] || state.interjecting[chatId] ||
+        resetLocks.has(chatId) || state.queues[chatId]?.length) return undefined
+    return chat
   }
 
   /** Patch the change summary of one message; no-op when it has none */
@@ -3257,12 +3267,22 @@ export const useAgent = create<AgentStore>((set, get) => {
     continuePlan: async (chatId, itemId, draft) =>
       get().resolvePlanAction(chatId, itemId, 'continue-planning', draft.text, draft),
 
+    markAllReviewed: (chatId, root, messageId) => {
+      const chat = editableReviewChat(chatId)
+      if (!chat || chat.root !== root) return false
+      const task = openTask(chat, get().pages[chatId], undefined, 0)
+      if (task?.reviewAllMessageId !== messageId) return false
+      const changes = latestChangeMessage(chat.messages)?.changes
+      if (!changes) return false
+      const reverted = new Set(changes.revertedPaths)
+      const reviewedPaths = changes.files.filter(file => !reverted.has(file.path)).map(file => file.path)
+      patchMessageChanges(chatId, messageId, { reviewedPaths })
+      return true
+    },
+
     setFileReviewed: (chatId, messageId, path, reviewed) => {
-      const state = get()
-      const chat = state.chats[chatId]
-      if (!chat || chat.status === 'running' || state.pages[chatId]?.hasLater ||
-          state.pageLoading[chatId] || state.deletingChats[chatId] || state.interjecting[chatId] ||
-          resetLocks.has(chatId) || state.queues[chatId]?.length) return false
+      const chat = editableReviewChat(chatId)
+      if (!chat) return false
       const owner = latestChangeMessage(chat.messages)
       const changes = owner?.changes
       if (owner?.id !== messageId || !changes || changes.revertedAt || changes.revertedPaths?.includes(path) ||

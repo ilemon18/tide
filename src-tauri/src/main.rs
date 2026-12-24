@@ -240,15 +240,21 @@ pub(crate) fn open_empty_window(
 
 /// New window: with path, switch to the project if open, else open it in a new window; without
 /// path, reuse a blank window. true = no new window, just switched to an existing one.
-#[tauri::command]
+#[tauri::command(async)]
 fn new_window(
     app: tauri::AppHandle,
     window: tauri::Window,
     path: Option<String>,
+    fresh_blank: Option<bool>,
 ) -> Result<bool, String> {
     let target = path.as_deref().map(str::trim).filter(|p| !p.is_empty());
     match target {
         Some(target) => open_project(&app, target),
+        // Several project windows may have been cleared before the update.
+        None if fresh_blank == Some(true) => {
+            create_window(&app, next_window_label(), None, None)?;
+            Ok(false)
+        }
         None => open_empty_window(&app, Some(window.label())),
     }
 }
@@ -678,6 +684,7 @@ fn main() {
             update::update_download,
             update::update_install,
             update::update_startup_report,
+            update::take_update_windows,
             update::update_open_page,
         ])
         .on_window_event(|window, event| {
@@ -743,6 +750,7 @@ fn main() {
             }
         })
         .setup(|app| {
+            update::prepare_startup(app.handle());
             // Expired agent attachments are swept once per launch: no timer, and the cache never
             // grows across sessions the user never pasted anything in.
             commands::fs::prune_attachments(app.handle());

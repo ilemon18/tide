@@ -104,6 +104,7 @@ export const es: Messages = {
   "agent.tasks.plan": "Plan por confirmar",
   "agent.tasks.running": "En curso",
   "agent.tasks.waiting": "En espera de respuesta",
+  "agent.tasks.markAllReviewed": "Marcar todo como revisado",
   "agent.tasks.review": "Por revisar",
   "agent.tasks.completed": "Completada",
   "agent.tasks.failed": "Fallida",

@@ -104,6 +104,7 @@ export const zhCN: Messages = {
   "agent.tasks.plan": "待确认计划",
   "agent.tasks.running": "运行中",
   "agent.tasks.waiting": "等待确认",
+  "agent.tasks.markAllReviewed": "全部标为已审查",
   "agent.tasks.review": "待审查",
   "agent.tasks.completed": "已完成",
   "agent.tasks.failed": "失败",

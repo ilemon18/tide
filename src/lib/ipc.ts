@@ -946,6 +946,7 @@ export const api = {
   openAgentPath: (root: string, rel: string) => invoke<AgentPathAction>('open_agent_path', { root, rel }),
   startTarget: () => invoke<StartTarget>('start_target'),
   takePendingOpenFiles: () => invoke<string[]>('take_pending_file_opens'),
+  takeUpdateWindows: () => invoke<(string | null)[]>('take_update_windows'),
   takePendingOpenWorkspaces: () => invoke<string[]>('take_pending_workspace_opens'),
   revealInFinder: (root: string, rel: string) => invoke<void>('reveal_in_finder', { root, rel }),
   revealFavoriteFile: (path: string) => invoke<void>('reveal_favorite_file', { path }),
@@ -1079,7 +1080,7 @@ export const api = {
   /** Focus the next Tide window in label order, wrapping at the end */
   cycleWindow: () => invoke<void>('cycle_window'),
   /** true = no new window was opened, an existing one was focused instead */
-  newWindow: (path?: string | null) => invoke<boolean>('new_window', { path: path ?? null }),
+  newWindow: (path?: string | null, freshBlank = false) => invoke<boolean>('new_window', { path: path ?? null, freshBlank }),
   hideApplication: () => invoke<void>('hide_application'),
   quitApp: () => invoke<void>('quit_app'),
   /**

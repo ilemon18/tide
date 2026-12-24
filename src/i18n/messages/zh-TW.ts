@@ -104,6 +104,7 @@ export const zhTW: Messages = {
   "agent.tasks.plan": "待確認計畫",
   "agent.tasks.running": "執行中",
   "agent.tasks.waiting": "等待確認",
+  "agent.tasks.markAllReviewed": "全部標為已審查",
   "agent.tasks.review": "待審查",
   "agent.tasks.completed": "已完成",
   "agent.tasks.failed": "失敗",

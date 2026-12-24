@@ -108,6 +108,7 @@ export const en = {
   "agent.tasks.plan": "Awaiting plan decision",
   "agent.tasks.running": "Running",
   "agent.tasks.waiting": "Waiting for input",
+  "agent.tasks.markAllReviewed": "Mark all as reviewed",
   "agent.tasks.review": "Needs review",
   "agent.tasks.completed": "Completed",
   "agent.tasks.failed": "Failed",

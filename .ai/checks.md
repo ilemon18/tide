@@ -63,6 +63,7 @@ keywords:
 - `vite.config.ts` `test` block runs the frontend suite on `vmThreads` (jsdom created once per worker) with `maxWorkers` capped at 6; release still runs the full `pnpm test:frontend`.
 - `pnpm check` (`scripts/check-all.mjs`) runs the read-only frontend guards concurrently, including `pnpm check:overlays`, then `tsc --noEmit`; each guard keeps its own script; `pnpm verify` adds Rust/docs; `pnpm check:docs` validates metadata, fixtures, budgets, indexes, wrappers and paths/links/scripts. `pnpm docs:route` ranks exact docs and `pnpm docs:sync` writes only the marked table; other gates live in `package.json` and owner docs.
 - CI runs Ubuntu/Windows/macOS on tags/manual dispatch. Native accounts, IME, layout, scrolling and cursors need manual checks; WebView2 follows [the Windows check](../docs/windows-responsiveness-check.md). Tests live beside owners.
+- Rust state/update and `workspace.startup.test.ts` guard update window order, one-shot restore and legacy fallback.
 - macOS caption alignment is owned by [runtime.md](./runtime.md); `WorkspaceChrome.mac.test.tsx` guards the native traffic-light inset and drag permissions, while moving between built-in/extended displays and leaving fullscreen remain manual checks.
 - [Overlays](./overlays.md): `Overlay.test.tsx` covers stack/focus/dismiss, `Overlays.test.tsx` project action keys. `pnpm check:overlays` rejects custom scrims, alert roles, modal z-indexes and legacy dialog helpers outside the shared layer.
 
@@ -72,6 +73,7 @@ keywords:
   paging and v:1. Settings tests cover alert opt-out. Taskbar/Dock attention needs native acceptance.
 - `agentTaskSummary.test.ts`, `AgentTaskSummaryDialog.test.tsx` and store tests cover page gaps, renames, undo,
   snapshot scope, per-turn checks, bounded copying and read-only consent.
+- Task center/store tests guard one-click review scope and persistence.
 - Turn-card, `agentTurnChanges` and `GitPatchPreview` tests guard review navigation, undo isolation and selected rows.
   `GitPanel.test.tsx`, `git.test.ts` and Rust `commands/git.rs` cover turn scope, stale reads, renames and mixed commits.
 - Agent store, chat, composer and task tests cover queue pause, ordering, controls, draft limits and ownership, launch recovery and status labels.

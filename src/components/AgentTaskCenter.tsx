@@ -237,7 +237,8 @@ function TaskList({ rows, checking, onOpen }: {
         <div id={listId} role="group" aria-label={translate('agent.tasks.center')}>
           {results.length
             ? <TaskRows rows={results} busy={busy} listId={listId} selectedId={selected?.id}
-                onSelect={setSelectedId} onOpen={task => onOpen(task, filter)} onRetry={retry} />
+                onSelect={setSelectedId} onOpen={task => onOpen(task, filter)} onRetry={retry}
+                onReviewed={() => searchRef.current?.focus()} />
             : <p role="status" className="py-6 text-center text-sm text-muted">{translate('search.noResults')}</p>}
         </div>
       </DialogBody>
@@ -245,7 +246,7 @@ function TaskList({ rows, checking, onOpen }: {
   )
 }
 
-function TaskRows({ rows, busy, listId, selectedId, onSelect, onOpen, onRetry }: {
+function TaskRows({ rows, busy, listId, selectedId, onSelect, onOpen, onRetry, onReviewed }: {
   rows: TaskRow[]
   busy: boolean
   listId: string
@@ -253,6 +254,7 @@ function TaskRows({ rows, busy, listId, selectedId, onSelect, onOpen, onRetry }:
   onSelect: (id: string) => void
   onOpen: (task: OpenTask) => void
   onRetry: (task: OpenTask) => void
+  onReviewed: () => void
 }) {
   const translate = useT()
   const roots = useWorkspace(s => s.roots)
@@ -278,6 +280,7 @@ function TaskRows({ rows, busy, listId, selectedId, onSelect, onOpen, onRetry }:
   return rows.map(({ task, stage, paused, verification, recovery }) => {
     const title = task.title || translate('agent.newChat')
     const rowId = listId + '-' + task.id
+    const reviewId = task.reviewAllMessageId
     const seconds = task.startedAt != null ? elapsedSeconds(task.startedAt, now)
       : task.durationMs != null ? task.durationMs / 1000 : null
     const details = [
@@ -293,24 +296,36 @@ function TaskRows({ rows, busy, listId, selectedId, onSelect, onOpen, onRetry }:
     ].filter(Boolean).join(' · ')
     return (
       <Fragment key={task.id}>
-        <button id={rowId} type="button" disabled={busy}
-          aria-describedby={recovery === 'capacity' ? listId + ':capacity' : recovery ? rowId + ':error' : undefined}
-          data-active={selectedId === task.id} onFocus={() => onSelect(task.id)} onClick={() => onOpen(task)}
-          className="flex w-full items-center gap-2.5 rounded-[var(--r-row)] px-2 py-2 text-left hover:bg-hover focus-visible:outline-accent disabled:opacity-50 data-[active=true]:bg-row-selected">
-          <AgentProviderIcon provider={task.provider} size={16} className="shrink-0 text-accent" />
-          <span className="min-w-0 flex-1">
-            <span id={rowId + ':title'} className="block truncate text-sm font-medium text-fg" title={title}>{title}</span>
-            <span className="mt-0.5 block truncate text-xs tabular-nums text-muted" title={details}>{details}</span>
-          </span>
-          <span className="flex shrink-0 flex-col items-end gap-0.5 text-xs">
-            <span className={stages[stage].color}>{translate(task.waitingFor ? waitingLabels[task.waitingFor] : stages[stage].label)}</span>
-            {recovery === 'capacity' && <span className="text-warning">{translate('agent.recovery.waiting')}</span>}
-            {task.changeMessageId && <span className={verification === 'failed' ? 'text-danger'
-              : verification === 'passed' ? 'text-success' : verification === 'stale' || verification === 'unknown' ? 'text-warning' : 'text-muted'}>
-              {translate(verification ? verificationLabels[verification] : 'agent.verify.unchecked')}
-            </span>}
-          </span>
-        </button>
+        <div className="flex items-center gap-1">
+          <button id={rowId} type="button" disabled={busy}
+            aria-describedby={recovery === 'capacity' ? listId + ':capacity' : recovery ? rowId + ':error' : undefined}
+            data-active={selectedId === task.id} onFocus={() => onSelect(task.id)} onClick={() => onOpen(task)}
+            className="flex min-w-0 flex-1 items-center gap-2.5 rounded-[var(--r-row)] px-2 py-2 text-left hover:bg-hover focus-visible:outline-accent disabled:opacity-50 data-[active=true]:bg-row-selected">
+            <AgentProviderIcon provider={task.provider} size={16} className="shrink-0 text-accent" />
+            <span className="min-w-0 flex-1">
+              <span id={rowId + ':title'} className="block truncate text-sm font-medium text-fg" title={title}>{title}</span>
+              <span className="mt-0.5 block truncate text-xs tabular-nums text-muted" title={details}>{details}</span>
+            </span>
+            <span className="flex shrink-0 flex-col items-end gap-0.5 text-xs">
+              <span className={stages[stage].color}>{translate(task.waitingFor ? waitingLabels[task.waitingFor] : stages[stage].label)}</span>
+              {recovery === 'capacity' && <span className="text-warning">{translate('agent.recovery.waiting')}</span>}
+              {task.changeMessageId && <span className={verification === 'failed' ? 'text-danger'
+                : verification === 'passed' ? 'text-success' : verification === 'stale' || verification === 'unknown' ? 'text-warning' : 'text-muted'}>
+                {translate(verification ? verificationLabels[verification] : 'agent.verify.unchecked')}
+              </span>}
+            </span>
+          </button>
+          {reviewId && (
+            <Button size="sm" variant="secondary" className="shrink-0" disabled={busy}
+              aria-describedby={rowId + ':title'} onFocus={() => onSelect(task.id)}
+              onClick={() => {
+                if (useAgent.getState().markAllReviewed(task.id, task.root, reviewId)) onReviewed()
+              }}>
+              <Icon name="check" size={12} />
+              {translate('agent.tasks.markAllReviewed')}
+            </Button>
+          )}
+        </div>
         {recovery && recovery !== 'capacity' && (
           <div className="mb-1 ml-7 flex items-center gap-2 px-2 pb-1 text-xs text-warning">
             <span id={rowId + ':error'} className="min-w-0 flex-1">{translate(recoveryLabels[recovery])}</span>

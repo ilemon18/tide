@@ -268,6 +268,20 @@ impl AppState {
         entries
     }
 
+    /// Include projects whose new window is still loading at install time.
+    pub fn restart_windows(&self, mut labels: Vec<String>) -> Vec<Option<String>> {
+        labels.retain(|label| !label.starts_with(crate::browser::LABEL_PREFIX));
+        labels.sort_by(|a, b| crate::window_cycle_key(a).cmp(&crate::window_cycle_key(b)));
+        let mut roots: HashMap<_, _> = self.window_entries().into_iter().collect();
+        for (path, owner) in self.pending.lock().iter() {
+            roots.insert(owner.clone(), path.clone());
+        }
+        labels
+            .into_iter()
+            .map(|label| roots.remove(&label).map(|path| path.to_string_lossy().into_owned()))
+            .collect()
+    }
+
     /// Which window has this directory open: a new window opening an open project just focuses it.
     /// Exact root only — a subdirectory is another project; use split tabs to view one repo twice.
     pub fn owner_window_of(&self, path: &Path) -> Option<String> {
@@ -581,6 +595,22 @@ mod tests {
         assert!(state.authorize(sibling.to_string_lossy().as_ref()).is_err());
         state.release_window("w1");
         assert!(state.authorize(granted.to_string_lossy().as_ref()).is_err());
+    }
+
+    #[test]
+    fn restart_keeps_editor_order_including_blank_and_loading_windows() {
+        let state = super::AppState::default();
+        let main = state.register_root("main", std::path::Path::new(".")).unwrap().0;
+        let loading = state.reserve_root("win-7-10", std::path::Path::new("..")).unwrap();
+        let labels = ["win-7-10", "browser-7-1", "main", "win-7-2"];
+        assert_eq!(
+            state.restart_windows(labels.into_iter().map(String::from).collect()),
+            vec![
+                Some(main.to_string_lossy().into_owned()),
+                None,
+                Some(loading.to_string_lossy().into_owned()),
+            ]
+        );
     }
 
     #[test]

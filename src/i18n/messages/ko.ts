@@ -104,6 +104,7 @@ export const ko: Messages = {
   "agent.tasks.plan": "계획 확인 대기 중",
   "agent.tasks.running": "실행 중",
   "agent.tasks.waiting": "확인 대기 중",
+  "agent.tasks.markAllReviewed": "모두 검토 완료로 표시",
   "agent.tasks.review": "검토 필요",
   "agent.tasks.completed": "완료",
   "agent.tasks.failed": "실패",

@@ -41,6 +41,9 @@ Rust `src-tauri/src/update.rs` owns the state machine; store drives it. About an
   toast; manual failures still toast. Missing installer URLs stay a manual release-page action. Retry uses only the
   new asset, busy states dedupe, timeout returns to Install and failed downloads remove partial files. Storage-full
   errors are localized.
+- Automatic installers atomically record editor windows in cycle order, including blank windows and pending
+  projects. Setup consumes the marker once and separates the report from main-window restoration. Legacy
+  markers retain ordinary startup behavior. Browser windows are excluded.
 - Notes show only for a newer checked release. Full history stays outside the app bundle; Markdown rejects
   HTML/images and opens only allowlisted links.
 
