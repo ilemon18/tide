@@ -63,7 +63,7 @@ export type AgentPathAction = 'file' | 'openedDirectory'
 /** Process launch target: explicit directories and at most one exact absolute file path. */
 export type StartTarget = { roots: string[]; file: string | null }
 
-export type GitFile = { path: string; status: string }
+export type GitFile = { path: string; status: string; oldPath?: string }
 
 export type GitBranch = {
   /** Local branches use short names (main), remote ones carry the remote (origin/main) */
@@ -148,7 +148,7 @@ export type GitActionRunResult = {
 export type AgentVerificationResult = GitActionRunResult & { output: string; clipped: boolean }
 export type GitCommitResult = { output: string; historyError: CodedError | null }
 export type GitCommitHistory = { messages: string[]; limit: number }
-export type GitCommitOptions = { amend?: boolean; skipHooks?: boolean; identity?: GitIdentity | null; resetAuthor?: boolean }
+export type GitCommitOptions = { amend?: boolean; skipHooks?: boolean; identity?: GitIdentity | null; resetAuthor?: boolean; expectedStaged?: string }
 export type GitBranchTarget = { name: string; kind: 'local' | 'remote' }
 export type GitGraphRef = {
   name: string
@@ -216,6 +216,8 @@ export type GitStatus = {
   ahead: number
   behind: number
   staged: GitFile[]
+  stagedOutsideRoot?: number
+  stagedFingerprint?: string
   changes: GitFile[]
   untracked: GitFile[]
   /** Conflicted files; status is the two-letter XY: UU / AA / DU / UD / AU / UA / DD */
@@ -1067,6 +1069,8 @@ export const api = {
     invoke<void>('git_conflict_reset', { root, rel }),
   gitTurnDiff: (root: string, snapshot: AgentTurnChanges['snapshot'], files: AgentTurnChangeFile[]) =>
     invoke<{ patch: string; binary: boolean; truncated: boolean }>('git_turn_diff', { root, snapshot, files }),
+  gitTurnReviewPaths: (root: string, snapshot: AgentTurnChanges['snapshot'], files: AgentTurnChangeFile[], hasHead: boolean) =>
+    invoke<string[]>('git_turn_review_paths', { root, snapshot, files, hasHead }),
   /** Restore one agent turn's files (and their index entries) to the recorded baseline */
   gitTurnRevert: (root: string, snapshot: AgentTurnChanges['snapshot'], files: AgentTurnChangeFile[]) =>
     invoke<GitTurnRevertResult>('git_turn_revert', { root, snapshot, files }),

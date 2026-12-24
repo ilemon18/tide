@@ -2,6 +2,20 @@ import type { GitMessages } from '../types'
 
 /** Git configuration and common Git actions; untranslated history details retain the English fallback. */
 export const gitFr: GitMessages = {
+  "git.turn.files": "Fichiers du tour · {count}",
+  "git.turn.showAll": "Tout afficher",
+  "git.turn.showAllToContinue": "Tout afficher pour continuer",
+  "git.turn.truncated": "Seuls les fichiers de la fiche de modifications sont inclus.",
+  "git.turn.empty": "Aucune modification en attente dans ces fichiers.",
+  "git.turn.lineHint": "Ces fichiers peuvent contenir d’autres modifications. Ouvrez le diff pour indexer ligne par ligne.",
+  "git.turn.unavailable": "Comparaison impossible avec l’instantané du tour. Vérifiez le diff actuel.",
+  "git.turn.reviewCount": "{count} fichier à revérifier | {count} fichiers à revérifier",
+  "git.turn.reviewFile": "À revérifier. Les modifications diffèrent de l’instantané du tour.",
+  "git.turn.outside": "Le commit inclura aussi {count} fichier indexé hors du filtre. | Le commit inclura aussi {count} fichiers indexés hors du filtre.",
+  "git.turn.outsideRoot": "Le commit inclura {count} fichier indexé hors du dossier ouvert. | Le commit inclura {count} fichiers indexés hors du dossier ouvert.",
+  "git.turn.confirm": "Inclure toutes les modifications indexées ?",
+  "git.turn.stage": "Indexer les fichiers de la liste",
+  "git.turn.unstage": "Désindexer les fichiers de la liste",
   "git.assist.generate": "Générer le message",
   "git.assist.generateTip": "Envoyer les différences indexées et les titres récents à un agent en lecture seule pour créer un brouillon.",
   "git.assist.review": "Examiner les changements indexés",

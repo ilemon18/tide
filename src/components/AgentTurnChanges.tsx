@@ -1,5 +1,5 @@
-import { lazy, memo, Suspense, useLayoutEffect, useState } from 'react'
-import { fileLabel, latestChangeMessage, reviewProgress } from '../lib/agentTurnChanges'
+import { lazy, memo, Suspense, useLayoutEffect, useMemo, useState } from 'react'
+import { fileLabel, latestChangeMessage, outsideStaged, reviewProgress, turnFileScope, VISIBLE_TURN_FILES } from '../lib/agentTurnChanges'
 import { AgentVerificationButton } from './AgentVerificationButton'
 import { invalidateVerifications, useVerification } from '../store/agentVerification'
 import { verificationStatus } from '../lib/agentVerification'
@@ -7,6 +7,7 @@ import { Checkbox } from './Checkbox'
 import type { AgentTurnChangeFile, AgentTurnChanges as TurnChanges } from '../lib/ipc'
 import { useAgent } from '../store/agent'
 import { useGit } from '../store/git'
+import { useSettings } from '../store/settings'
 import { useTabs } from '../store/tabs'
 import { useUi } from '../store/ui'
 import { useT } from '../i18n'
@@ -16,8 +17,6 @@ import { Icon } from './Icon'
 
 const TurnPreview = lazy(() => import('./AgentTurnChangesPreview'))
 
-/** Rows shown before the "show more" toggle; the rest stay one click away */
-const VISIBLE_FILES = 6
 const actionClass = 'flex cursor-pointer items-center gap-1 rounded-[3px] border border-line-soft px-1.5 py-0.5 text-fg/80 transition-colors duration-fast hover:bg-hover hover:text-fg disabled:cursor-not-allowed disabled:opacity-40'
 
 function statusTone(status: string): string {
@@ -63,7 +62,11 @@ export const AgentTurnChanges = memo(function AgentTurnChanges({
     const batch = state.batches[chatId]
     return !!batch && batch.root === root && verificationStatus(batch) === 'running'
   })
-  const currentHead = useGit((s) => s.statuses[root]?.head)
+  const status = useGit(s => latest ? s.statuses[root] : undefined)
+  const scope = useMemo(() => turnFileScope(changes), [changes])
+  const progress = useMemo(() => reviewProgress(changes), [changes])
+  const outside = useMemo(() => status?.staged ? outsideStaged(status, scope) : 0, [status, scope])
+  const currentHead = status?.head
   const headChanged = Boolean(
     changes.headChanged ||
     (changes.head && currentHead && changes.head !== currentHead),
@@ -75,11 +78,11 @@ export const AgentTurnChanges = memo(function AgentTurnChanges({
       : ''
   if (changes.files.length === 0) return null
 
-  const files = expanded ? changes.files : changes.files.slice(0, VISIBLE_FILES)
+  const files = expanded ? changes.files : changes.files.slice(0, VISIBLE_TURN_FILES)
   const hidden = changes.files.length - files.length
   const done = new Set(changes.revertedPaths)
   const reviewed = new Set(changes.reviewedPaths)
-  const remaining = changes.files.filter(file => !done.has(file.path))
+  const remaining = scope.files
   const selected = remaining.filter(file => !excluded.has(file.path))
   const allSelected = selected.length > 0 && selected.length === remaining.length
   const unavailable = !canPreview || changes.truncated || !changes.snapshot.index || !changes.snapshot.afterIndex
@@ -87,6 +90,13 @@ export const AgentTurnChanges = memo(function AgentTurnChanges({
   const canUndoFile = selectable && !pending && !reviewing && !busy && !checking
   const canUndo = canUndoFile && selected.length > 0
   const canReview = latest && !changes.revertedAt && !pending && !reviewing && !busy
+
+  const openGit = () => {
+    useGit.getState().setTurnFilter({ root, chatId, messageId })
+    useUi.getState().setActivityView('git')
+    const settings = useSettings.getState()
+    if (!settings.sidebarVisible) settings.patch({ sidebarVisible: true })
+  }
 
   const revert = async (only?: AgentTurnChangeFile) => {
     if (!canUndoFile || (only && !remaining.includes(only))) return
@@ -96,7 +106,7 @@ export const AgentTurnChanges = memo(function AgentTurnChanges({
       title: t('dialog.agentRevert.title'),
       message: [
         t('dialog.agentRevert.message', { count: targets.length }),
-        ...(targets.length <= VISIBLE_FILES ? [targets.map(fileLabel).join('\n')] : []),
+        ...(targets.length <= VISIBLE_TURN_FILES ? [targets.map(fileLabel).join('\n')] : []),
         headWarning,
       ].filter(Boolean).join('\n\n'),
       confirmText: t('dialog.agentRevert.confirm'),
@@ -179,7 +189,7 @@ export const AgentTurnChanges = memo(function AgentTurnChanges({
         ) : null}
         <span className="ml-auto flex flex-wrap items-center justify-end gap-1">
           {canPreview ? (
-            <button type="button" className={actionClass} onClick={() => setPreview({ index: reviewProgress(changes).pending[0] ?? 0 })}>
+            <button type="button" className={actionClass} onClick={() => setPreview({ index: progress.pending[0] ?? 0 })}>
               {t('agent.changes.diff')}
             </button>
           ) : <span className="text-muted">{t('agent.changes.currentDiff')}</span>}
@@ -296,7 +306,7 @@ export const AgentTurnChanges = memo(function AgentTurnChanges({
           {t('agent.changes.showMore', { count: hidden })}
         </button>
       ) : null}
-      {expanded && changes.files.length > VISIBLE_FILES ? (
+      {expanded && changes.files.length > VISIBLE_TURN_FILES ? (
         <button
           type="button"
           onClick={() => setExpanded(false)}
@@ -309,6 +319,24 @@ export const AgentTurnChanges = memo(function AgentTurnChanges({
       {changes.truncated ? (
         <span className="px-1 text-muted">{t('agent.changes.truncated', { count: changes.files.length })}</span>
       ) : null}
+      {latest && remaining.length > 0 && (
+        <div className="mt-0.5 flex flex-wrap items-center gap-1.5 border-t border-line-soft pt-1.5">
+          {canPreview && <span className="tabular-nums text-muted">
+            {t('agent.review.progress', { reviewed: progress.reviewed, total: progress.total })}
+          </span>}
+          {canPreview && progress.pending.length > 0 && progress.reviewed > 0 && (
+            <button type="button" className="cursor-pointer text-accent hover:underline"
+              onClick={() => setPreview({ index: progress.pending[0], pendingOnly: true })}>
+              {t('agent.changes.resumeReview')}
+            </button>
+          )}
+          {outside > 0 && <span className="text-warning">{t('agent.changes.outsideStaged', { count: outside })}</span>}
+          <button type="button" className={actionClass + ' ml-auto'} disabled={pending} onClick={openGit}>
+            <Icon name="git" size={11} />
+            {t('agent.changes.openGit')}
+          </button>
+        </div>
+      )}
     </div>
   )
 })

@@ -2,6 +2,20 @@ import type { GitMessages } from '../types'
 
 /** Git configuration and common Git actions; untranslated history details retain the English fallback. */
 export const gitRu: GitMessages = {
+  "git.turn.files": "Файлы этого хода · {count}",
+  "git.turn.showAll": "Показать все",
+  "git.turn.showAllToContinue": "Показать все для продолжения",
+  "git.turn.truncated": "Показаны только файлы из карточки изменений.",
+  "git.turn.empty": "В этих файлах нет изменений для коммита.",
+  "git.turn.lineHint": "В файле могут быть и другие правки. В сравнении можно добавить в индекс отдельные строки.",
+  "git.turn.unavailable": "Не удалось сравнить со снимком хода. Проверьте текущие изменения.",
+  "git.turn.reviewCount": "Файлов для повторной проверки — {count}",
+  "git.turn.reviewFile": "Проверьте ещё раз. Изменения отличаются от снимка хода.",
+  "git.turn.outside": "В коммит также войдут файлы из индекса вне фильтра — {count}.",
+  "git.turn.outsideRoot": "В коммит войдут файлы из индекса за пределами открытой папки — {count}.",
+  "git.turn.confirm": "Включить в коммит все изменения из индекса?",
+  "git.turn.stage": "Добавить в индекс файлы из списка",
+  "git.turn.unstage": "Убрать из индекса файлы из списка",
   "git.assist.generate": "Создать сообщение",
   "git.assist.generateTip": "Отправить индексированные изменения и последние заголовки агенту в режиме чтения для подготовки черновика.",
   "git.assist.review": "Проверить изменения в индексе",

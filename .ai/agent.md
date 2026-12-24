@@ -86,9 +86,10 @@ transcripts and UI. Input: [agent-composer.md](./agent-composer.md); history: [a
   sends. Unsent opens the composer. Reply jumps can reveal dismissed continuation.
 - Alert only on live background transitions to waiting, failure or completion, including review. Skip foreground
   chats, replay, cancellation and review edits. Settings own the opt-out. The macOS menu remains independent.
-- Preview one snapshot file, ignore late reads. Keep original indices, count applied files only, wrap to next
-  pending on accepted mark. Alt+Up/Down navigate, Alt+Enter toggles. Undo shares card guards and confirmation,
-  preserving bulk selection. Selected rows and edited failure logs append to the source draft without sending.
+- Preview one snapshot file, ignoring late reads. Keep original indices and count applied files only. Advance
+  and wrap on accepted marks. Alt+Up/Down navigate, Alt+Enter toggles. Share undo guards and confirmation,
+  preserving bulk selection. Append selected rows or edited failure logs to the draft without sending.
+  The latest card resumes review or opens [Git](./git.md) independently of undo selection.
 - Verify separately from review. Confirm root commands, recheck script and turn before each launch. Require
   zero exit for success. Reuse commands only. [Execution](./git-extensions.md), [retention](./runtime.md).
 - Permission modes are `read-only`, `workspace-write` and `full-access`. Explicit changes update defaults; restore,
@@ -99,9 +100,8 @@ transcripts and UI. Input: [agent-composer.md](./agent-composer.md); history: [a
   directly in the system file manager with no success message or editor tab. Fork clones through a selected message and hand-off through a selected reply
   into an idle chat; both carry bounded text once and preserve permissions. Hand-off drops the source session and
   missing pages stop paging.
-- Write-capable turns snapshot before spawn and after reaping; `turnChanges` precedes completion and requests Git
-  reconciliation. Snapshots retain worktree/index tree IDs and allow bounded previews. Only the latest loaded turn
-  can undo/review; recheck ownership, reject truncated/missing snapshots, warn on changed HEAD and never undo
-  commits. Review keeps the draft, sends bounded changes to read-only `/review` and leaves patches out of history.
+- Write turns snapshot worktree/index before spawn and after reaping. `turnChanges` requests Git refresh before
+  completion. Undo/review recheck latest loaded ownership, reject truncated/missing snapshots, warn on changed
+  HEAD and never undo commits. Read-only `/review` preserves drafts, bounds input and omits patches from history.
   Git/terminal requests use separate read-only chats and preserve drafts. Attachments are validated before provider
   setup and encoded as quoted JSON; caps live in `src/lib/memoryBudget.ts`.

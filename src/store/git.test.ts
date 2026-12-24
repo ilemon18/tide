@@ -129,6 +129,21 @@ beforeEach(() => {
   })
 })
 
+it('keeps a turn filter local to its root and refreshes identical rows after restaging', async () => {
+  const filter = { root: '/repo', chatId: 'chat', messageId: 'reply' }
+  useGit.getState().setTurnFilter(filter)
+  useGit.getState().forget('/other')
+  expect(useGit.getState().turnFilter).toBe(filter)
+  const staged = [{ path: 'a.ts', status: 'M' }]
+  api.gitStatus.mockResolvedValueOnce(status({ staged, stagedFingerprint: 'first' }))
+    .mockResolvedValueOnce(status({ staged, stagedFingerprint: 'second' }))
+  await useGit.getState().refresh('/repo', true)
+  await useGit.getState().refresh('/repo', false, true)
+  expect(useGit.getState().statuses['/repo'].stagedFingerprint).toBe('second')
+  useGit.getState().forget('/repo')
+  expect(useGit.getState().turnFilter).toBeNull()
+})
+
 it('moves staged rows optimistically without taking the global busy lock', async () => {
   const write = deferred()
   api.gitStage.mockReturnValue(write.promise)

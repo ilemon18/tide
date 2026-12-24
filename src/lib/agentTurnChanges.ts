@@ -1,4 +1,4 @@
-import type { AgentTurnChangeFile, AgentTurnChanges } from './ipc'
+import type { AgentTurnChangeFile, AgentTurnChanges, GitFile, GitStatus } from './ipc'
 import type { AgentMessage } from '../store/agent'
 
 /** Local notices (e.g. switching CLI) do not start a turn. */
@@ -26,8 +26,27 @@ export function latestChangeMessage(messages: AgentMessage[]): AgentMessage | un
   return messages[index]
 }
 
-export function fileLabel(file: AgentTurnChangeFile): string {
+/** Maximum number of paths listed inline on a card or in a confirmation. */
+export const VISIBLE_TURN_FILES = 6
+
+export function fileLabel(file: Pick<AgentTurnChangeFile, 'path' | 'oldPath'>): string {
   return file.oldPath ? file.oldPath + ' → ' + file.path : file.path
+}
+
+export type TurnFilter = { root: string; chatId: string; messageId: string }
+
+/** Git may show a rename as a deletion and an untracked file. Never infer line ownership. */
+export function turnFileScope(changes: AgentTurnChanges) {
+  const reverted = new Set(changes.revertedPaths)
+  const files = changes.revertedAt ? [] : changes.files.filter(file => !reverted.has(file.path))
+  const paths = new Set(files.flatMap(file => file.oldPath ? [file.oldPath, file.path] : [file.path]))
+  const includes = (file: GitFile) => paths.has(file.path) &&
+    (file.status !== 'R' || !!file.oldPath && paths.has(file.oldPath))
+  return { files, paths, includes }
+}
+
+export function outsideStaged(status: Pick<GitStatus, 'staged' | 'stagedOutsideRoot'>, scope: ReturnType<typeof turnFileScope>) {
+  return status.staged.reduce((count, file) => scope.includes(file) ? count : count + 1, status.stagedOutsideRoot ?? 0)
 }
 
 /** Keep original indices for rename pairs, filtered navigation and per-file undo. */

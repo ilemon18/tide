@@ -358,6 +358,7 @@ pub struct GitIdentityInfo {
 #[serde(default, rename_all = "camelCase")]
 pub struct GitCommitOptions {
     pub amend: bool,
+    pub expected_staged: Option<String>,
     pub skip_hooks: bool,
     pub identity: Option<GitIdentity>,
     pub reset_author: bool,

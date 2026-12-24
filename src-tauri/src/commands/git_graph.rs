@@ -1357,6 +1357,7 @@ pub fn git_graph_files(
                 if seen >= offset {
                     files.push(super::git::GitFile {
                         path: String::from_utf8_lossy(&path).into_owned(),
+                        old_path: None,
                         status: String::from_utf8_lossy(&status).into_owned(),
                     });
                 }

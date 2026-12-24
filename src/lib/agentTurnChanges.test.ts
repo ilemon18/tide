@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { fileLabel, nextOutstanding, reviewProgress } from './agentTurnChanges'
+import { fileLabel, nextOutstanding, outsideStaged, reviewProgress, turnFileScope } from './agentTurnChanges'
 import type { AgentTurnChanges } from './ipc'
 
 const changes: AgentTurnChanges = {
@@ -19,4 +19,18 @@ it('advances after the current file and wraps without choosing it again', () => 
   expect(nextOutstanding([0, 2, 3], 3)).toBe(0)
   expect(nextOutstanding([2], 2)).toBeUndefined()
   expect(nextOutstanding([], 1)).toBeUndefined()
+})
+
+it('matches literal paths on both sides of a rename and counts staged work outside the list', () => {
+  const rename = { ...changes.files[0], status: 'R' as const, oldPath: 'before', path: '[a]' }
+  const scope = turnFileScope({ ...changes, files: [rename, ...changes.files.slice(1)], revertedPaths: ['b'] })
+  expect(scope.includes({ path: 'before', status: 'D' })).toBe(true)
+  expect(scope.includes({ path: '[a]', status: '?' })).toBe(true)
+  expect(scope.includes({ path: 'a', status: 'M' })).toBe(false)
+  expect(scope.includes({ path: 'b', status: 'M' })).toBe(false)
+  expect(scope.includes({ path: 'c/x', status: 'M' })).toBe(false)
+  expect(scope.includes({ path: '[a]', status: 'R', oldPath: 'outside' })).toBe(false)
+  expect(scope.includes({ path: '[a]', status: 'R' })).toBe(false)
+  expect(outsideStaged({ staged: [rename, { path: 'b', status: 'A' }], stagedOutsideRoot: 2 }, scope)).toBe(3)
+  expect(turnFileScope({ ...changes, revertedAt: 5 }).files).toEqual([])
 })

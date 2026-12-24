@@ -2,9 +2,9 @@
 import React from 'react'
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import type { AgentTurnChanges as TurnChanges } from '../lib/ipc'
+import type { AgentTurnChanges as TurnChanges, GitStatus } from '../lib/ipc'
 
-const { agent, git, tabs, ui, gitTurnDiff } = vi.hoisted(() => ({
+const { agent, git, tabs, ui, settings, gitTurnDiff } = vi.hoisted(() => ({
   gitTurnDiff: vi.fn(),
   agent: {
     setFileReviewed: vi.fn(),
@@ -15,9 +15,10 @@ const { agent, git, tabs, ui, gitTurnDiff } = vi.hoisted(() => ({
     chats: { chat: { status: 'idle', root: '/repo', messages: [] as Array<{ id: string; changes: TurnChanges }> } },
     pages: {}, pageLoading: {}, deletingChats: {}, queues: {}, interjecting: {},
   },
-  git: { busy: null as string | null, statuses: {} as Record<string, { head?: string }>, revertTurnChanges: vi.fn() },
+  git: { busy: null as string | null, statuses: {} as Record<string, Partial<GitStatus>>, revertTurnChanges: vi.fn(), setTurnFilter: vi.fn() },
   tabs: { openDiff: vi.fn() },
-  ui: { confirm: vi.fn(), toast: vi.fn() },
+  settings: { sidebarVisible: false, patch: vi.fn() },
+  ui: { confirm: vi.fn(), toast: vi.fn(), setActivityView: vi.fn() },
 }))
 
 vi.mock('../store/agent', () => ({ useAgent: { getState: () => agent } }))
@@ -28,6 +29,7 @@ vi.mock('../store/git', () => ({
   ),
 }))
 vi.mock('../store/tabs', () => ({ useTabs: { getState: () => tabs } }))
+vi.mock('../store/settings', () => ({ useSettings: { getState: () => settings } }))
 vi.mock('../store/ui', () => ({ useUi: { getState: () => ui } }))
 vi.mock('../i18n', () => ({ useT: () => (key: string) => key }))
 vi.mock('../lib/ipc', () => ({ api: { gitTurnDiff }, errorCode: (error: { code?: string }) => error.code, errorText: String }))
@@ -109,6 +111,35 @@ it('omits zero totals and zero per-file counts', () => {
   expect(container.querySelector('[data-changes-deletions]')).toBeNull()
   expect(screen.queryByText('+0')).toBeNull()
   expect(screen.queryByText('−0')).toBeNull()
+})
+
+it('opens the Git sidebar with the turn identity independently of undo selection', () => {
+  git.statuses['/repo'] = { staged: [{ path: 'other.ts', status: 'M' }] }
+  const { rerender } = render(view())
+  expect(screen.getByText('agent.changes.outsideStaged')).toBeTruthy()
+  fireEvent.click(screen.getByRole('checkbox', { name: 'agent.changes.selectAll' }))
+  fireEvent.click(screen.getByRole('button', { name: 'agent.changes.openGit' }))
+  expect(git.setTurnFilter).toHaveBeenCalledExactlyOnceWith({ root: '/repo', chatId: 'chat', messageId: 'm1' })
+  expect(ui.setActivityView).toHaveBeenCalledWith('git')
+  expect(settings.patch).toHaveBeenCalledExactlyOnceWith({ sidebarVisible: true })
+  expect(git.revertTurnChanges).not.toHaveBeenCalled()
+  expect(tabs.openDiff).not.toHaveBeenCalled()
+  rerender(view(changes(), false))
+  expect(screen.queryByText('agent.changes.openGit')).toBeNull()
+  rerender(view(changes({ revertedAt: 5 })))
+  expect(screen.queryByText('agent.changes.openGit')).toBeNull()
+})
+
+it('resumes review from the card at the next unreviewed file without sending', async () => {
+  const value = changes({ reviewedPaths: ['src/a.ts'] })
+  render(view(value))
+  expect(screen.getByText('agent.review.progress')).toBeTruthy()
+  fireEvent.click(screen.getByText('agent.changes.resumeReview'))
+  const dialog = within(await screen.findByRole('dialog'))
+  await dialog.findByText(/-old/)
+  expect(gitTurnDiff).toHaveBeenCalledExactlyOnceWith('/repo', expect.anything(), [value.files[1]])
+  expect(dialog.getByRole('button', { name: /agent.review.pendingOnly/ }).getAttribute('aria-pressed')).toBe('true')
+  expect(agent.reviewTurnChanges).not.toHaveBeenCalled()
 })
 
 it('offers undo only on the latest reply', () => {

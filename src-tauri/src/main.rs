@@ -621,6 +621,7 @@ fn main() {
             commands::git::git_skip,
             commands::git::git_conflict_reset,
             commands::git::git_turn_diff,
+            commands::git::git_turn_review_paths,
             commands::git::git_turn_revert,
             // terminal
             commands::terminal::pty_open,

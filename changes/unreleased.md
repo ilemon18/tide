@@ -12,3 +12,7 @@
 - 开启 Agent 本地恢复后，任务中心会标出恢复副本保存失败的会话。可单独重试保存最新草稿和队列，不会发送消息。在主窗口安装更新时，如果副本仍未保存，Tide 会暂停安装并保留已下载的更新。
 - With local recovery enabled, switching tabs keeps existing Agent drafts and queues backed up. Agent tasks identifies chats waiting for a backup. They are backed up automatically as slots open. Update installation also waits for the saved session list to include those chats.
 - 开启本地恢复后，切换标签页会优先保留已有草稿和队列的恢复副本。超过上限的会话会在 Agent 任务中心标为「暂未备份」，有空位后自动备份。安装更新前还会确认恢复列表已包含相应会话。
+- Fixed the editor error when showing the file’s Git blame summary. Screen readers now announce the name and task count for each Agent task filter.
+- 修复了显示文件顶部 Git 归属信息时的编辑器报错。读屏软件现在可以读出 Agent 任务筛选项的名称和任务数量。
+- Open Git from the latest Agent reply to review files from that turn and stage individual lines. Tide flags files that need another look and asks before including other staged files in a commit.
+- 从 Agent 本轮改动卡片前往 Git，筛选涉及的文件并逐行暂存。Tide 会标出需重新审查的文件，提交时若还包含筛选外的暂存内容，会先请你确认。

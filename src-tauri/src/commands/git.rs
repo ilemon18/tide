@@ -6,6 +6,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
 use tauri::{AppHandle, State};
 
 use crate::error::{AppError, AppResult};
@@ -23,6 +24,8 @@ pub(super) static STASH_LOCK: parking_lot::Mutex<()> = parking_lot::Mutex::new((
 #[serde(rename_all = "camelCase")]
 pub struct GitFile {
     pub path: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub old_path: Option<String>,
     /// Single-char status: M A D R C T U
     pub status: String,
 }
@@ -45,6 +48,9 @@ pub struct GitStatus {
     pub ahead: i32,
     pub behind: i32,
     pub staged: Vec<GitFile>,
+    /// A commit includes the entire index, even when only a subdirectory is open.
+    pub staged_outside_root: usize,
+    pub staged_fingerprint: String,
     pub changes: Vec<GitFile>,
     pub untracked: Vec<GitFile>,
     /// Unmerged (conflicted) files; status is porcelain v2 two-letter XY: UU/AA/DU/UD/AU/UA/DD
@@ -66,6 +72,8 @@ impl GitStatus {
             ahead: 0,
             behind: 0,
             staged: Vec::new(),
+            staged_outside_root: 0,
+            staged_fingerprint: String::new(),
             changes: Vec::new(),
             untracked: Vec::new(),
             conflicts: Vec::new(),
@@ -519,10 +527,8 @@ fn to_workspace_rel(path: &str, prefix: &str) -> Option<String> {
     if prefix.is_empty() {
         return Some(path.to_string());
     }
-    if path.len() < prefix.len() {
-        return None;
-    }
-    let (head, rest) = path.split_at(prefix.len());
+    let head = path.get(..prefix.len())?;
+    let rest = &path[prefix.len()..];
     let same = if cfg!(windows) {
         head.eq_ignore_ascii_case(prefix)
     } else {
@@ -532,27 +538,35 @@ fn to_workspace_rel(path: &str, prefix: &str) -> Option<String> {
 }
 
 fn push_pair(
-    staged: &mut Vec<GitFile>,
-    changes: &mut Vec<GitFile>,
+    status: &mut GitStatus,
     xy: &str,
     path: &str,
+    original: Option<&[u8]>,
     prefix: &str,
 ) {
-    let Some(rel) = to_workspace_rel(path, prefix) else {
-        return;
-    };
     let mut chars = xy.chars();
     let x = chars.next().unwrap_or('.');
     let y = chars.next().unwrap_or('.');
-    if x != '.' && x != ' ' {
-        staged.push(GitFile {
+    let staged = x != '.' && x != ' ';
+    let Some(rel) = to_workspace_rel(path, prefix) else {
+        if staged {
+            status.staged_outside_root += 1;
+        }
+        return;
+    };
+    if staged {
+        status.staged.push(GitFile {
             path: rel.clone(),
+            old_path: original
+                .filter(|_| x == 'R')
+                .and_then(|bytes| to_workspace_rel(&String::from_utf8_lossy(bytes), prefix)),
             status: x.to_string(),
         });
     }
     if y != '.' && y != ' ' {
-        changes.push(GitFile {
+        status.changes.push(GitFile {
             path: rel,
+            old_path: None,
             status: y.to_string(),
         });
     }
@@ -614,6 +628,8 @@ pub(super) fn read_status(root_path: &Path) -> AppResult<GitStatus> {
         ahead: 0,
         behind: 0,
         staged: Vec::new(),
+        staged_outside_root: 0,
+        staged_fingerprint: String::new(),
         changes: Vec::new(),
         untracked: Vec::new(),
         conflicts: Vec::new(),
@@ -623,6 +639,7 @@ pub(super) fn read_status(root_path: &Path) -> AppResult<GitStatus> {
     };
 
     let records: Vec<&[u8]> = stdout.split(|b| *b == 0).collect();
+    let mut staged = Sha256::new();
     let mut i = 0usize;
     while i < records.len() {
         let raw = records[i];
@@ -630,7 +647,7 @@ pub(super) fn read_status(root_path: &Path) -> AppResult<GitStatus> {
         if raw.is_empty() {
             continue;
         }
-        let line = String::from_utf8_lossy(raw).to_string();
+        let line = String::from_utf8_lossy(raw);
 
         if let Some(rest) = line.strip_prefix("# branch.head ") {
             status.branch = rest.to_string();
@@ -658,32 +675,33 @@ pub(super) fn read_status(root_path: &Path) -> AppResult<GitStatus> {
             continue;
         }
 
-        if line.starts_with("1 ") {
-            let mut it = line.splitn(9, ' ');
-            it.next();
-            let xy = it.next().unwrap_or("..").to_string();
-            for _ in 0..6 {
-                it.next();
+        let pair = line.starts_with("2 ");
+        if pair || line.starts_with("1 ") {
+            let original = if pair {
+                i += 1;
+                records.get(i - 1).copied()
+            } else {
+                None
+            };
+            // 1/2 XY sub mH mI mW hH hI [score] path. Hash only the index side,
+            // including raw filenames outside the workspace. An unstaged edit can change Y and mW.
+            let mut fields = raw.splitn(if pair { 10 } else { 9 }, |byte| *byte == b' ');
+            let Some(xy) = fields.nth(1).filter(|xy| xy.len() == 2) else { continue };
+            let Some(index_mode) = fields.nth(2) else { continue };
+            let Some(index_oid) = fields.nth(2) else { continue };
+            let Some(path) = fields.nth(usize::from(pair)) else { continue };
+            if xy[0] != b'.' {
+                staged.update([xy[0]]);
+                staged.update(index_mode);
+                staged.update(index_oid);
+                staged.update(path);
+                staged.update([0]);
+                if let Some(source) = original {
+                    staged.update(source);
+                    staged.update([0]);
+                }
             }
-            if let Some(path) = it.next() {
-                push_pair(&mut status.staged, &mut status.changes, &xy, path, &prefix);
-            }
-            continue;
-        }
-
-        if line.starts_with("2 ") {
-            let mut it = line.splitn(10, ' ');
-            it.next();
-            let xy = it.next().unwrap_or("..").to_string();
-            for _ in 0..6 {
-                it.next();
-            }
-            it.next(); // rename/copy similarity score
-            if let Some(path) = it.next() {
-                push_pair(&mut status.staged, &mut status.changes, &xy, path, &prefix);
-            }
-            // In -z mode the original path is its own record, so skip it
-            i += 1;
+            push_pair(&mut status, &String::from_utf8_lossy(xy), &String::from_utf8_lossy(path), original, &prefix);
             continue;
         }
 
@@ -701,6 +719,7 @@ pub(super) fn read_status(root_path: &Path) -> AppResult<GitStatus> {
                     // "stage all" mark a file still holding <<<<<<< as resolved
                     status.conflicts.push(GitFile {
                         path: rel,
+                        old_path: None,
                         status: xy,
                     });
                 }
@@ -713,6 +732,7 @@ pub(super) fn read_status(root_path: &Path) -> AppResult<GitStatus> {
             if let Some(rel) = to_workspace_rel(path.trim_end_matches('/'), &prefix) {
                 status.untracked.push(GitFile {
                     path: rel,
+                    old_path: None,
                     status: "?".to_string(),
                 });
             }
@@ -723,6 +743,8 @@ pub(super) fn read_status(root_path: &Path) -> AppResult<GitStatus> {
     if status.branch.is_empty() {
         status.branch = "(detached)".to_string();
     }
+    staged.update(status.head.as_bytes());
+    status.staged_fingerprint = format!("{:x}", staged.finalize());
     status.staged.sort_by(|a, b| a.path.cmp(&b.path));
     status.changes.sort_by(|a, b| a.path.cmp(&b.path));
     status.untracked.sort_by(|a, b| a.path.cmp(&b.path));
@@ -1816,6 +1838,7 @@ fn check_turn_files(
     paths: &[&str],
     files: &[TurnRevertTarget],
     entries: &mut std::collections::HashMap<String, TurnEntry>,
+    mut changed: impl FnMut(&str) -> AppResult<()>,
 ) -> AppResult<()> {
     let mut present = Vec::new();
     for &rel in paths {
@@ -1824,14 +1847,18 @@ fn check_turn_files(
         let stamp = turn_file_stamp(root, &abs, rel)?;
         if entry.after.is_none() {
             if stamp.is_some() && !turn_rename_alias(&abs, rel, files)? {
-                return Err(turn_conflict(rel));
+                changed(rel)?;
             }
             continue;
         }
-        let stamp = stamp.ok_or_else(|| turn_conflict(rel))?;
+        let Some(stamp) = stamp else {
+            changed(rel)?;
+            continue;
+        };
         #[cfg(unix)]
         if (stamp.mode & 0o100 != 0) != entry.after_executable {
-            return Err(turn_conflict(rel));
+            changed(rel)?;
+            continue;
         }
         entry.checked = Some(stamp);
         present.push(rel);
@@ -1844,11 +1871,60 @@ fn check_turn_files(
         let mut lines = hashes.lines();
         for rel in present {
             if lines.next() != entries[rel].after.as_deref() {
-                return Err(turn_conflict(rel));
+                changed(rel)?;
             }
         }
     }
     Ok(())
+}
+
+/// A file needs another look if the current Git diff starts before or ends after
+/// the captured turn. Compare the actual files, including untracked additions.
+fn turn_review_paths(
+    root: &Path,
+    snapshot: &TurnSnapshot,
+    files: &[TurnRevertTarget],
+    has_head: bool,
+) -> AppResult<Vec<String>> {
+    let paths = turn_paths(root, files)?;
+    let cwd = root.to_string_lossy();
+    let from = turn_tree(&cwd, Some(&snapshot.worktree))?;
+    let to = turn_tree(&cwd, snapshot.after_worktree.as_deref())?;
+    let mut entries = turn_entries(&cwd, from, to, &paths)?;
+    let mut changed = std::collections::HashSet::new();
+    if has_head {
+        let raw = turn_output(&cwd, vec![
+            "--literal-pathspecs", "diff", "--relative", "--name-only", "--no-renames",
+            "--no-ext-diff", "--no-textconv", "-z", from, "HEAD",
+        ], &paths)?;
+        for path in String::from_utf8_lossy(&raw).split_terminator('\0') {
+            if !paths.contains(&path) {
+                return Err(turn_conflict(path));
+            }
+            changed.insert(path.to_owned());
+        }
+    } else {
+        // An unborn branch starts from an empty tree.
+        changed.extend(entries.iter().filter(|(_, entry)| entry.before.is_some()).map(|(path, _)| path.clone()));
+    }
+    check_turn_files(root, &paths, files, &mut entries, |rel| {
+        changed.insert(rel.to_owned());
+        Ok(())
+    })?;
+    Ok(files.iter().filter(|file| changed.contains(&file.path)
+        || file.old_path.as_ref().is_some_and(|old| changed.contains(old)))
+        .map(|file| file.path.clone()).collect())
+}
+
+#[tauri::command(async)]
+pub fn git_turn_review_paths(
+    state: State<'_, AppState>,
+    root: String,
+    snapshot: TurnSnapshot,
+    files: Vec<TurnRevertTarget>,
+    has_head: bool,
+) -> AppResult<Vec<String>> {
+    turn_review_paths(&state.authorize(&root)?, &snapshot, &files, has_head)
 }
 
 fn revert_turn(
@@ -1904,7 +1980,7 @@ fn revert_turn(
         }
         Ok(())
     };
-    check_turn_files(root, &paths, files, &mut entries)?;
+    check_turn_files(root, &paths, files, &mut entries, |rel| Err(turn_conflict(rel)))?;
     check_index()?;
     let checked_path = |rel: &str| {
         let abs = crate::state::resolve_in_root(root, rel)?;
@@ -2612,6 +2688,14 @@ pub(super) fn commit_with_options(
             .env("GIT_COMMITTER_EMAIL", &identity.email)
             .env("GIT_AUTHOR_NAME", &identity.name)
             .env("GIT_AUTHOR_EMAIL", &identity.email);
+    }
+    if let Some(expected) = &options.expected_staged {
+        let current = read_status(root_path)?;
+        if !current.is_repo || current.error.is_some() || current.operation.is_some()
+            || !current.conflicts.is_empty() || &current.staged_fingerprint != expected
+        {
+            return Err(AppError::c("git.stagedChanged"));
+        }
     }
     command.args(["commit", "-F", "-"]);
     if options.amend {
@@ -4369,6 +4453,40 @@ mod tests {
     }
 
     #[test]
+    fn filtered_commit_tracks_renames_and_rejects_restaging_outside_the_workspace() {
+        let repo = TestRepo::new();
+        let root = repo.root.join("app");
+        std::fs::create_dir(&root).unwrap();
+        repo.git(&["config", "status.renames", "true"]);
+        repo.git(&["config", "commit.gpgsign", "false"]);
+        repo.write("app/old name", "move me\n");
+        repo.write("other", "base\n");
+        repo.commit();
+        repo.git(&["mv", "app/old name", "app/new name"]);
+        repo.write("other", "first\n");
+        repo.git(&["add", "other"]);
+        let status = super::read_status(&root).unwrap();
+        assert_eq!(status.staged.len(), 1);
+        assert_eq!(status.staged[0].path, "new name");
+        assert_eq!(status.staged[0].old_path.as_deref(), Some("old name"));
+        assert_eq!(status.staged_outside_root, 1);
+        repo.write("other", "unstaged edit\n");
+        assert_eq!(super::read_status(&root).unwrap().staged_fingerprint, status.staged_fingerprint);
+        let mut options = super::super::git_ui::GitCommitOptions {
+            expected_staged: Some(status.staged_fingerprint),
+            ..Default::default()
+        };
+        repo.write("other", "second version\n");
+        repo.git(&["add", "other"]);
+        let error = super::commit_with_options(&root, "stale", &options).unwrap_err();
+        assert_eq!(error.code, "git.stagedChanged");
+        assert_eq!(repo.git(&["show", "HEAD:other"]), "base\n");
+        options.expected_staged = Some(super::read_status(&root).unwrap().staged_fingerprint);
+        super::commit_with_options(&root, "confirmed", &options).unwrap();
+        assert_eq!(repo.git(&["show", "HEAD:other"]), "second version\n");
+    }
+
+    #[test]
     fn undo_commit_returns_message_and_fresh_status() {
         let repo = TestRepo::new();
         repo.write("a.txt", "one\n");
@@ -4900,6 +5018,54 @@ mod tests {
     }
 
     #[test]
+    fn turn_review_finds_preexisting_edits_and_later_changes_without_touching_the_index() {
+        let repo = TestRepo::new();
+        let root = repo.root.join("app");
+        std::fs::create_dir(&root).unwrap();
+        repo.write("app/a", "base\n");
+        repo.write("app/old", "renamed\n");
+        repo.write("app/delete", "remove\n");
+        repo.commit();
+        repo.write("app/a", "before turn\n");
+        let start = turn_snapshot(&root).unwrap();
+        repo.write("app/a", "turn update\n");
+        repo.write("app/[a]", "one\n");
+        std::fs::rename(root.join("old"), root.join("new")).unwrap();
+        std::fs::remove_file(root.join("delete")).unwrap();
+        let end = turn_snapshot(&root).unwrap();
+        let changes = turn_changes(&root, &start, &end).unwrap();
+        let files = turn_targets(&changes);
+        let review = || {
+            let mut paths = super::turn_review_paths(&root, &changes.snapshot, &files, true).unwrap();
+            paths.sort();
+            paths
+        };
+        assert_eq!(review(), vec!["a"]);
+        repo.write("app/[a]", "two\n");
+        repo.write("app/old", "restored source\n");
+        repo.write("app/delete", "recreated\n");
+        repo.write("outside", "ignore\n");
+        repo.git(&["add", "outside"]);
+        let index = repo.git(&["write-tree"]);
+        assert_eq!(review(), vec!["[a]", "a", "delete", "new"]);
+        assert_eq!(repo.git(&["write-tree"]), index);
+        assert_eq!(repo.read("app/[a]"), "two\n");
+    }
+
+    #[test]
+    fn turn_review_on_an_unborn_branch_distinguishes_new_and_preexisting_files() {
+        let repo = TestRepo::new();
+        repo.write("existing", "before\n");
+        let start = turn_snapshot(&repo.root).unwrap();
+        repo.write("existing", "updated\n");
+        repo.write("added", "new\n");
+        let end = turn_snapshot(&repo.root).unwrap();
+        let changes = turn_changes(&repo.root, &start, &end).unwrap();
+        let files = turn_targets(&changes);
+        assert_eq!(super::turn_review_paths(&repo.root, &changes.snapshot, &files, false).unwrap(), vec!["existing"]);
+    }
+
+    #[test]
     fn turn_undo_checks_the_entire_selection_including_same_size_untracked_edits() {
         let repo = TestRepo::new();
         repo.write("a.txt", "base\n");
@@ -5066,6 +5232,7 @@ mod tests {
         };
         let error = revert_turn(&repo.root, &pruned, &turn_targets(&changes)).unwrap_err();
         assert_eq!(error.code, "git.turnSnapshotMissing");
+        assert_eq!(super::turn_review_paths(&repo.root, &pruned, &turn_targets(&changes), true).unwrap_err().code, "git.turnSnapshotMissing");
 
         for after_worktree in [None, Some("--help".to_string()), Some("HEAD".to_string())] {
             let invalid = TurnSnapshot { after_worktree, ..changes.snapshot.clone() };
@@ -5081,6 +5248,7 @@ mod tests {
         }];
         let error = revert_turn(&repo.root, &changes.snapshot, &escaping).unwrap_err();
         assert_eq!(error.code, "path.invalid");
+        assert_eq!(super::turn_review_paths(&repo.root, &changes.snapshot, &escaping, true).unwrap_err().code, "path.invalid");
     }
 
     #[test]

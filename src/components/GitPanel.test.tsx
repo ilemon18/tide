@@ -2,10 +2,14 @@
 import React from 'react'
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import type { DirEntryInfo, DirPage, GitIdentity, GitStatus, GitIdentityInfo } from '../lib/ipc'
+import type { AgentTurnChanges, DirEntryInfo, DirPage, GitIdentity, GitStatus, GitIdentityInfo } from '../lib/ipc'
+import type { TurnFilter } from '../lib/agentTurnChanges'
 
-const { git, workspace, settings, tabs, actions, drag, ui } = vi.hoisted(() => ({
+const { git, workspace, settings, tabs, actions, drag, ui, source, reviewPaths } = vi.hoisted(() => ({
+  source: { root: '/repo', status: 'idle', messages: [] as { id: string; role: string; changes: AgentTurnChanges }[] },
+  reviewPaths: vi.fn(),
   git: {
+    revisions: {} as Record<string, number>, turnFilter: null as TurnFilter | null, setTurnFilter: vi.fn(),
     statuses: {} as Record<string, GitStatus>, busy: null as string | null,
     pullSummaries: {}, indexPending: {},
     commitSuggestions: {} as Record<string, { chatId: string; messageId: string; fingerprint: string }>,
@@ -21,7 +25,7 @@ const { git, workspace, settings, tabs, actions, drag, ui } = vi.hoisted(() => (
   },
   workspace: { roots: [{ id: '/repo', name: 'Repo', isGitRepo: true }] },
   settings: { agentEnabled: true },
-  tabs: { tabs: [], activeId: null, openGitGraph: vi.fn(), openDiff: vi.fn(), openFile: vi.fn(), refreshFromDisk: vi.fn() },
+  tabs: { tabs: [] as { root: string; rel: string; kind: string; dirty: boolean }[], activeId: null, openGitGraph: vi.fn(), openDiff: vi.fn(), openFile: vi.fn(), refreshFromDisk: vi.fn() },
   actions: { startGitTask: vi.fn(), gitStagedContext: vi.fn(), readDir: vi.fn(), renameEntryFlow: vi.fn(), deleteEntryFlow: vi.fn(), revealEntry: vi.fn(), openRemoteRepository: vi.fn(), copyText: vi.fn(), newChat: vi.fn(), gitStashCount: vi.fn(), gitStashList: vi.fn(), gitCommitHistory: vi.fn(), gitRemotes: vi.fn() },
   ui: { confirm: vi.fn(), openBranchMenu: vi.fn(), toast: vi.fn(), confirmReq: null },
   drag: { finished: false, begin: vi.fn() },
@@ -33,13 +37,13 @@ vi.mock('../store/settings', () => ({ useSettings: (select: (state: unknown) => 
 vi.mock('../store/tabs', () => ({ useTabs: Object.assign((select: (state: unknown) => unknown) => select(tabs), { getState: () => tabs }) }))
 vi.mock('../store/blame', () => ({ useBlame: { getState: () => ({ clear: vi.fn(), scheduleFetch: vi.fn() }) } }))
 vi.mock('../store/agent', () => {
-  const state = { newChat: actions.newChat, startGitTask: actions.startGitTask, chats: {
+  const state = { newChat: actions.newChat, startGitTask: actions.startGitTask, pages: {}, chats: { source,
     task: { root: '/repo', messages: [{ role: 'assistant', id: 'reply', readOnly: true, completion: 'completed',
       items: [{ type: 'text', text: 'fix: generated message' }] }] },
   } }
   return { useAgent: Object.assign((select: (state: unknown) => unknown) => select(state), { getState: () => state }) }
 })
-vi.mock('../lib/ipc', () => ({ errorText: String, api: { gitStagedContext: actions.gitStagedContext, readDir: actions.readDir, gitStashCount: actions.gitStashCount, gitStashList: actions.gitStashList, gitCommitHistory: actions.gitCommitHistory, gitGraphDetail: vi.fn().mockResolvedValue({ parents: ['base'] }), gitGraphFiles: vi.fn().mockResolvedValue({ files: [], hasMore: false }), gitCancelRead: vi.fn().mockResolvedValue(undefined), gitRemotes: actions.gitRemotes }, errorCode: (error: { code?: string }) => error.code ?? null }))
+vi.mock('../lib/ipc', () => ({ errorText: String, api: { gitTurnReviewPaths: reviewPaths, gitStagedContext: actions.gitStagedContext, readDir: actions.readDir, gitStashCount: actions.gitStashCount, gitStashList: actions.gitStashList, gitCommitHistory: actions.gitCommitHistory, gitGraphDetail: vi.fn().mockResolvedValue({ parents: ['base'] }), gitGraphFiles: vi.fn().mockResolvedValue({ files: [], hasMore: false }), gitCancelRead: vi.fn().mockResolvedValue(undefined), gitRemotes: actions.gitRemotes }, errorCode: (error: { code?: string }) => error.code ?? null }))
 vi.mock('../lib/actions', () => ({ renameEntryFlow: actions.renameEntryFlow, deleteEntryFlow: actions.deleteEntryFlow, revealEntry: actions.revealEntry, createBranch: vi.fn(), openRemoteRepository: actions.openRemoteRepository }))
 vi.mock('../lib/clipboard', () => ({ copyText: actions.copyText }))
 vi.mock('../lib/fileDragState', () => ({ beginFilePointerDrag: drag.begin, wasFileDragJustFinished: () => drag.finished }))
@@ -56,6 +60,13 @@ const entry = (path = 'src/a.ts', extra: Partial<DirEntryInfo> = {}): DirEntryIn
 })
 beforeEach(() => {
   vi.clearAllMocks()
+  git.turnFilter = null
+  git.revisions = {}
+  git.setTurnFilter.mockImplementation((target: TurnFilter | null) => { git.turnFilter = target })
+  source.messages = []
+  source.status = 'idle'
+  tabs.tabs = []
+  reviewPaths.mockReset().mockResolvedValue([])
   actions.readDir.mockReset().mockResolvedValue({ entries: [entry()], hasMore: false })
   actions.gitStashCount.mockReset().mockResolvedValue(2)
   actions.gitRemotes.mockReset().mockResolvedValue([])
@@ -95,6 +106,156 @@ async function openMenu(path = 'src/a.ts') {
   await act(async () => {})
 }
 const button = (name: string | RegExp) => screen.getByRole('button', { name }) as HTMLButtonElement
+
+function selectTurn(patch: Partial<AgentTurnChanges> = {}) {
+  git.turnFilter = { root: '/repo', chatId: 'source', messageId: 'reply' }
+  git.statuses['/repo'].stagedFingerprint = 'index'
+  const changes: AgentTurnChanges = {
+    snapshot: { worktree: 'before', afterWorktree: 'after' },
+    files: [{ path: 'src/a.ts', status: 'M', additions: 1, deletions: 1, binary: false }],
+    additions: 1, deletions: 1, truncated: false, ...patch,
+  }
+  source.messages = [{ id: 'reply', role: 'assistant', changes }]
+  return changes
+}
+
+it('filters both Git lists without replacing the commit draft or staging hidden files', () => {
+  const status = git.statuses['/repo']
+  status.changes.push({ path: 'src/b.ts', status: 'M' })
+  status.staged = [{ path: 'other.ts', status: 'A' }]
+  status.untracked = [{ path: 'new.ts', status: '?' }]
+  const { rerender } = render(<GitPanel />)
+  const box = screen.getByPlaceholderText('git.commitPlaceholder') as HTMLTextAreaElement
+  fireEvent.change(box, { target: { value: 'draft' } })
+  const turn = selectTurn()
+  turn.files.push({ ...turn.files[0], path: 'src/b.ts' }, { ...turn.files[0], path: 'new.ts', status: 'A' })
+  turn.revertedPaths = ['src/b.ts']
+  rerender(<GitPanel />)
+  expect(screen.queryByTitle('src/b.ts')).toBeNull()
+  expect(screen.queryByTitle('other.ts')).toBeNull()
+  expect(screen.getByText('git.turn.outside')).toBeTruthy()
+  expect(screen.queryByRole('button', { name: 'git.discardAllChanges' })).toBeNull()
+  expect(screen.queryByRole('button', { name: 'git.assist.generate' })).toBeNull()
+  expect(button('git.commit').disabled).toBe(true)
+  expect(git.stage).not.toHaveBeenCalled()
+  expect(git.commit).not.toHaveBeenCalled()
+  fireEvent.click(screen.getByTitle('src/a.ts'), { detail: 1 })
+  expect(tabs.openDiff).toHaveBeenCalledWith('/repo', 'src/a.ts', false)
+  fireEvent.click(screen.getByRole('checkbox', { name: 'git.turn.stage' }))
+  expect(git.stage).toHaveBeenCalledExactlyOnceWith('/repo', ['src/a.ts', 'new.ts'])
+  fireEvent.click(button('git.turn.showAll'))
+  rerender(<GitPanel />)
+  expect(screen.getByTitle('other.ts')).toBeTruthy()
+  expect(screen.getByTitle('src/b.ts')).toBeTruthy()
+  expect(screen.getByPlaceholderText('git.commitPlaceholder')).toBe(box)
+  expect(box.value).toBe('draft')
+})
+
+it('shows partial staging and unsaved edits without changing snapshot review marks', () => {
+  const turn = selectTurn({ reviewedPaths: ['src/a.ts'] })
+  git.statuses['/repo'].staged = [{ path: 'src/a.ts', status: 'M' }, { path: 'extra.ts', status: 'A' }]
+  const { rerender } = render(<GitPanel />)
+  expect(screen.getAllByLabelText('git.turn.reviewFile')).toHaveLength(2)
+  fireEvent.click(screen.getByRole('checkbox', { name: 'git.turn.unstage' }))
+  expect(git.unstage).toHaveBeenCalledExactlyOnceWith('/repo', ['src/a.ts'])
+  git.statuses['/repo'] = { ...git.statuses['/repo'], changes: [] }
+  tabs.tabs = [{ root: '/repo', rel: 'src/a.ts', kind: 'file', dirty: true }]
+  rerender(<GitPanel />)
+  expect(screen.getAllByLabelText('git.turn.reviewFile')).toHaveLength(1)
+  expect(turn.reviewedPaths).toEqual(['src/a.ts'])
+  fireEvent.click(screen.getByTitle('src/a.ts'), { detail: 1 })
+  expect(tabs.openDiff).toHaveBeenCalledWith('/repo', 'src/a.ts', true)
+})
+
+it('refreshes a dirty path on revision changes and ignores old snapshot reads', async () => {
+  const turn = selectTurn()
+  let finish!: (paths: string[]) => void
+  reviewPaths.mockReturnValueOnce(new Promise<string[]>(resolve => { finish = resolve }))
+  const { rerender } = render(<GitPanel />)
+  await waitFor(() => expect(reviewPaths).toHaveBeenCalledWith('/repo', turn.snapshot, turn.files, true))
+  git.revisions['/repo'] = 1
+  rerender(<GitPanel />)
+  await act(async () => finish(['src/a.ts']))
+  await waitFor(() => expect(reviewPaths).toHaveBeenCalledTimes(2))
+  expect(screen.queryByText('git.turn.reviewCount')).toBeNull()
+  reviewPaths.mockResolvedValueOnce(['src/a.ts'])
+  git.revisions['/repo'] = 2
+  rerender(<GitPanel />)
+  expect(await screen.findByText('git.turn.reviewCount')).toBeTruthy()
+  expect(screen.getByLabelText('git.turn.reviewFile')).toBeTruthy()
+  source.status = 'running'
+  rerender(<GitPanel />)
+  expect(screen.queryByText('git.turn.files')).toBeNull()
+  expect(git.setTurnFilter).toHaveBeenCalledWith(null)
+})
+
+it('explains missing snapshots and truncated lists, and preserves conflicts when the turn is clean', () => {
+  selectTurn({ stale: true, truncated: true })
+  const { rerender } = render(<GitPanel />)
+  expect(screen.getByText('git.turn.unavailable')).toBeTruthy()
+  expect(screen.getByText('git.turn.truncated')).toBeTruthy()
+  git.statuses['/repo'] = { ...git.statuses['/repo'], changes: [], conflicts: [{ path: 'other.ts', status: 'UU' }] }
+  rerender(<GitPanel />)
+  expect(screen.getByText('git.turn.empty')).toBeTruthy()
+  expect(screen.getByTitle('other.ts')).toBeTruthy()
+  expect(reviewPaths).not.toHaveBeenCalled()
+})
+
+it('confirms hidden staged files for shortcut and button commits and rejects an intervening restage', async () => {
+  selectTurn()
+  const status = git.statuses['/repo']
+  status.changes = []
+  status.staged = [{ path: 'src/a.ts', status: 'M' }, { path: 'other.ts', status: 'M' }]
+  status.stagedOutsideRoot = 1
+  const { rerender } = render(<GitPanel />)
+  const box = screen.getByPlaceholderText('git.commitPlaceholder')
+  fireEvent.change(box, { target: { value: 'draft' } })
+  ui.confirm.mockResolvedValueOnce(false)
+  await act(async () => { fireEvent.keyDown(box, { key: 'Enter', ctrlKey: true }) })
+  expect(ui.confirm).toHaveBeenCalledWith(expect.objectContaining({
+    title: 'git.turn.confirm', confirmOnEnter: false, message: expect.stringContaining('other.ts\ngit.turn.outsideRoot'),
+  }))
+  expect(git.commit).not.toHaveBeenCalled()
+  ui.confirm.mockImplementationOnce(async () => {
+    git.statuses['/repo'] = { ...status, stagedFingerprint: 'new' }
+    return true
+  })
+  await act(async () => { fireEvent.click(button('git.commit')) })
+  expect(git.commit).not.toHaveBeenCalled()
+  expect(ui.toast).toHaveBeenCalledWith('error.git.stagedChanged', 'info')
+  rerender(<GitPanel />)
+  ui.confirm.mockResolvedValueOnce(true)
+  await act(async () => { fireEvent.click(button('git.commit')) })
+  expect(git.commit).toHaveBeenCalledExactlyOnceWith('/repo', 'draft', { amend: false, skipHooks: false, expectedStaged: 'new' })
+  expect(git.setTurnFilter).toHaveBeenCalledWith(null)
+})
+
+it('keeps a failed commit draft and filter when only turn files are staged', async () => {
+  selectTurn()
+  git.statuses['/repo'].changes = []
+  git.statuses['/repo'].staged = [{ path: 'src/a.ts', status: 'M' }]
+  git.commit.mockResolvedValueOnce(false)
+  reviewPaths.mockRejectedValueOnce(new Error('snapshot unavailable'))
+  render(<GitPanel />)
+  expect(await screen.findByText('git.turn.unavailable')).toBeTruthy()
+  const box = screen.getByPlaceholderText('git.commitPlaceholder') as HTMLTextAreaElement
+  fireEvent.change(box, { target: { value: 'draft' } })
+  await act(async () => { fireEvent.click(button('git.commit')) })
+  expect(ui.confirm).not.toHaveBeenCalled()
+  expect(git.commit).toHaveBeenCalledExactlyOnceWith('/repo', 'draft', { amend: false, skipHooks: false, expectedStaged: 'index' })
+  expect(git.setTurnFilter).not.toHaveBeenCalled()
+  expect(box.value).toBe('draft')
+})
+
+it('does not reuse a turn from another project even with the same file names', () => {
+  selectTurn()
+  git.turnFilter = { root: '/other', chatId: 'source', messageId: 'reply' }
+  render(<GitPanel />)
+  expect(git.setTurnFilter).toHaveBeenCalledWith(null)
+  expect(screen.queryByText('git.turn.files')).toBeNull()
+  expect(screen.getByTitle('src/a.ts')).toBeTruthy()
+  expect(reviewPaths).not.toHaveBeenCalled()
+})
 
 it('opens one diff on the first click and the file menu on double-click', async () => {
   render(<GitPanel />)

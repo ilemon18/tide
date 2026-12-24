@@ -10,6 +10,7 @@ const { resolvePlanAction, answerQuestion, forkChatFrom, toast } = vi.hoisted(()
 }))
 vi.mock('../store/agent', () => ({ useAgent: Object.assign((select: (state: unknown) => unknown) => select({ running: {} }), { getState: () => ({ resolvePlanAction, answerQuestion, forkChatFrom }) }) }))
 vi.mock('../store/tabs', () => ({ useTabs: { getState: () => ({}) } }))
+vi.mock('../store/settings', () => ({ useSettings: { getState: () => ({ sidebarVisible: true }) } }))
 vi.mock('../store/git', () => ({
   useGit: Object.assign(
     (select: (state: { busy: string | null; statuses: Record<string, { head?: string }> }) => unknown) => select({ busy: null, statuses: {} }),

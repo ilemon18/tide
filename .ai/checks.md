@@ -72,9 +72,9 @@ keywords:
   cover live task handlers, custom bindings, IME and repeat suppression.
   Turn-card, history and Rust store tests guard review progress, paging and v:1 compatibility. Settings tests cover
   alert opt-out. Taskbar/Dock attention requires native acceptance.
-- `AgentTurnChanges.test.tsx`, `agentTurnChanges.test.ts` and `GitPatchPreview.test.tsx` guard filtered navigation,
-  undo isolation, stale reads and selected rows. Task, history, chat and store tests cover review entry and draft limits.
-- `agent.test.ts`, `AgentChat.test.tsx`, `AgentComposer.test.tsx` and `AgentTaskCenter.test.tsx` cover queue pause, ordering, control boundaries, draft ownership, launch recovery and status labels.
+- Turn-card, `agentTurnChanges` and `GitPatchPreview` tests guard review navigation, undo isolation and selected rows.
+  `GitPanel.test.tsx`, `git.test.ts` and Rust `commands/git.rs` cover turn scope, stale reads, renames and mixed commits.
+- Agent store, chat, composer and task tests cover queue pause, ordering, controls, draft limits and ownership, launch recovery and status labels.
 - `agentRecovery.test.ts`, `agentRecoverySync.test.ts` and `agentSessionSelection.test.ts` cover snapshots, ownership, held queues, ranges, clearing, retry and slot priority. Agent, task center, settings and update tests guard interruptions, privacy, consent, migration, overflow and restart safety.
 - `agentSession.test.ts`, `tabs.test.ts`, `actions.delete.test.ts`, Agent, TabBar and command tests guard unsent close consent, stale prompts, project scope and immediate discard.
 - `agentContextPreview.test.ts`, `AgentContextDialog.test.tsx`, usage and store tests guard prompt counts, duplicate selection, window limits, stale drafts and compression without losing edits.

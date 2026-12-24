@@ -16,6 +16,7 @@ import gitPreferenceDefaults from '../lib/gitPreferenceDefaults.json'
 import { forgetGitGraph } from '../lib/gitGraphState'
 import { reportGitError } from '../lib/gitErrors'
 import type { GitLineSelection } from '../lib/gitLineSelection'
+import type { TurnFilter } from '../lib/agentTurnChanges'
 import { dispatchGitActionOperation, type GitActionOperation } from '../lib/gitActionTriggers'
 
 export const DEFAULT_GIT_PREFERENCES: GitPreferences = gitPreferenceDefaults
@@ -25,6 +26,8 @@ let preferencesPromise: Promise<void> | null = null
 type CommitSuggestion = { chatId: string; messageId: string; fingerprint: string }
 
 type GitStore = {
+  turnFilter: TurnFilter | null
+  setTurnFilter: (filter: TurnFilter | null) => void
   pullSummaries: Record<string, GitPullSummary>
   dismissPullSummary: (root: string) => void
   commitSuggestions: Record<string, CommitSuggestion>
@@ -258,7 +261,7 @@ function signatureOf(s: GitStatus): string {
   // Operation state and the pending message must be compared too, else conflict resolution / cherry-pick
   // progress is swallowed by the "no change" short circuit
   const op = s.operation ? `${s.operation.kind}:${s.pendingMessage}` : ''
-  return `${s.head}|${s.branch}|${s.ahead}|${s.behind}|${part(s.staged)}|${part(s.changes)}|${part(s.untracked)}|${part(s.conflicts)}|${op}|${s.error ?? ''}`
+  return `${s.head}|${s.branch}|${s.ahead}|${s.behind}|${s.stagedFingerprint ?? ''}|${part(s.staged)}|${part(s.changes)}|${part(s.untracked)}|${part(s.conflicts)}|${op}|${s.error ?? ''}`
 }
 
 function sortFiles(files: GitFile[]): GitFile[] {
@@ -283,6 +286,7 @@ function stageStatus(status: GitStatus, paths: readonly string[]): GitStatus {
   }
   return {
     ...status,
+    stagedFingerprint: undefined,
     staged: mergeFiles(staged),
     changes: status.changes.filter((file) => !selected.has(file.path)),
     untracked: status.untracked.filter((file) => !selected.has(file.path)),
@@ -312,6 +316,7 @@ function unstageStatus(status: GitStatus, paths: readonly string[]): GitStatus {
   }
   return {
     ...status,
+    stagedFingerprint: undefined,
     staged: status.staged.filter((file) => !selected.has(file.path)),
     changes: mergeFiles(changes),
     untracked: mergeFiles(untracked),
@@ -411,6 +416,8 @@ async function integratePull(root: string, run: () => Promise<GitPullOutcome>, b
 }
 
 export const useGit = create<GitStore>((set, get) => ({
+  turnFilter: null,
+  setTurnFilter: turnFilter => set({ turnFilter }),
   pullSummaries: {},
   dismissPullSummary: root => {
     const pullSummaries = { ...get().pullSummaries }
@@ -566,7 +573,7 @@ export const useGit = create<GitStore>((set, get) => ({
     const isOpen = (id: string) => useWorkspace.getState().roots.some((r) => r.id === id)
     if (targets.length === 0) {
       signatures.clear()
-      set({ statuses: {}, revisions: {} })
+      set({ statuses: {}, revisions: {}, turnFilter: null })
       return
     }
 
@@ -656,6 +663,7 @@ export const useGit = create<GitStore>((set, get) => ({
 
         // Not a repo: nothing to show, don't cache an empty state
         if (!status.isRepo) {
+          if (get().turnFilter?.root === target) set({ turnFilter: null })
           signatures.delete(target)
           if (get().statuses[target]) {
             const statuses = { ...get().statuses }
@@ -708,6 +716,7 @@ export const useGit = create<GitStore>((set, get) => ({
   isIndexPending: (root) => (get().indexPending[root] ?? 0) > 0,
 
   forget: (root) => {
+    if (get().turnFilter?.root === root) set({ turnFilter: null })
     forgetGitGraph(root)
     pullTickets.delete(root)
     get().dismissPullSummary(root)
@@ -1095,6 +1104,7 @@ export const useGit = create<GitStore>((set, get) => ({
       return true
     } catch (e) {
       reportGitError(e, root)
+      if (options?.expectedStaged) await get().refresh(root, true)
       return false
     } finally {
       get().setBusy(null)
@@ -1505,6 +1515,7 @@ export const useGit = create<GitStore>((set, get) => ({
     pullTickets.clear()
     set({
       pullSummaries: {},
+      turnFilter: null,
       commitSuggestions: {},
       statuses: {},
       loading: {},
@@ -1528,6 +1539,7 @@ export const useGit = create<GitStore>((set, get) => ({
 useWorkspace.subscribe((state, previous) => {
   if (state.activeRootId !== previous.activeRootId) {
     const git = useGit.getState()
+    if (git.turnFilter) git.setTurnFilter(null)
     if (git.temporaryIdentity) git.setTemporaryIdentity(null, null)
   }
 })

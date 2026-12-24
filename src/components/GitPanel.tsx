@@ -30,6 +30,8 @@ import {
   useGitStagedActions,
 } from './GitStagedActions'
 import { GitCommitHistory } from './GitCommitHistory'
+import { GitPanelTurnFilter, isCurrentTurn, useGitPanelTurn, useTurnReview, type PanelTurn } from './GitPanelTurnFilter'
+import { fileLabel, VISIBLE_TURN_FILES } from '../lib/agentTurnChanges'
 import { GitDialogs, type GitDialog } from './GitDialogs'
 import { GitSettings } from './GitSettings'
 import { OverlayScrollbar } from './OverlayScrollbar'
@@ -140,6 +142,7 @@ const StagingCheckbox = Checkbox
 
 type GitFileRowProps = {
   index: number
+  needsReview: boolean
   file: GitFile
   active: boolean
   busy: boolean
@@ -157,6 +160,7 @@ type GitFileRowProps = {
 /** A fixed-height row so only the visible slice needs to exist. Actions are created after hover/focus. */
 const GitFileRow = memo(function GitFileRow({
   index,
+  needsReview,
   file,
   active,
   busy,
@@ -244,6 +248,8 @@ const GitFileRow = memo(function GitFileRow({
       <StagingCheckbox checked={group === 'staged'} label={t(group === 'staged' ? 'git.unstageFile' : 'git.stageFile', { path: file.path })} disabled={busy || file.path.endsWith('/')}
         onChange={() => onToggleStaging(file, group)} />
       <FileIcon name={basename(file.path)} size={14} className="shrink-0" />
+      {needsReview && <span role="img" aria-label={t('git.turn.reviewFile')} data-tip={t('git.turn.reviewFile')}
+        className="shrink-0 text-warning"><Icon name="warning" size={12} /></span>}
       {/* The name comes first and keeps priority: the directory only gets leftover room,
           shrinks away far sooner, and what stays visible is its closest segments */}
       <span className={`min-w-0 shrink truncate ${!conflictGroup && (file.status === 'A' || file.status === '?') ? 'text-success' : !conflictGroup && file.status === 'D' ? 'text-danger line-through decoration-danger/60' : ''}`}>{basename(file.path)}</span>
@@ -293,6 +299,7 @@ const GitFileRow = memo(function GitFileRow({
 
 type VirtualFileRowsProps = {
   rootId: string
+  reviewPaths: ReadonlySet<string>
   files: GitFile[]
   busy: boolean
   conflictGroup: boolean
@@ -308,6 +315,7 @@ type VirtualFileRowsProps = {
 
 function VirtualFileRows({
   rootId,
+  reviewPaths,
   files,
   busy,
   conflictGroup,
@@ -371,6 +379,7 @@ function VirtualFileRows({
           <GitFileRow
             key={file.path}
             index={index}
+            needsReview={reviewPaths.has(file.path)}
             file={file}
             active={activeRel === file.path}
             busy={busy}
@@ -392,8 +401,10 @@ function VirtualFileRows({
 
 const RepoSection = memo(function RepoSection({
   root,
+  turn,
 }: {
   root: { id: string; name: string }
+  turn?: PanelTurn
 }) {
   const t = useT()
   const status = useGit((s) => s.statuses[root.id])
@@ -452,8 +463,17 @@ const RepoSection = memo(function RepoSection({
   const [menu, setMenu] = useState<{ x: number; y: number } | null>(null)
   /** null = not asked yet; only read when the more-actions menu opens */
   const [stashCount, setStashCount] = useState<number | null>(null)
-  const groups = useMemo<Record<FileGroup, GitFile[]>>(() => ({ conflicts: status?.conflicts ?? [], staged: status?.staged ?? [],
-    changes: [...(status?.changes ?? []), ...(status?.untracked ?? [])] }), [status])
+  const groups = useMemo<Record<FileGroup, GitFile[]>>(() => {
+    const staged = status?.staged ?? []
+    const changes = [...(status?.changes ?? []), ...(status?.untracked ?? [])]
+    // Conflicts always remain reachable, including those blocking an operation outside this turn.
+    return { conflicts: status?.conflicts ?? [], staged: turn ? staged.filter(turn.includes) : staged,
+      changes: turn ? changes.filter(turn.includes) : changes }
+  }, [status, turn])
+  const review = useTurnReview(turn, groups, status?.head)
+  const hiddenStaged = (status?.staged.length ?? 0) - groups.staged.length
+  const outside = hiddenStaged + (status?.stagedOutsideRoot ?? 0)
+  const indexPending = useGit(s => !!s.indexPending[root.id])
   const [selection, setSelection] = useState<FileSelection>({ group: null, paths: [], anchor: null })
   const onToggleStaging = useCallback((file: GitFile, group: FileGroup) => { if (group === 'staged') void unstage(root.id, [file.path]); else void stage(root.id, [file.path]) }, [root.id, stage, unstage])
   const selectedPaths = useMemo(() => new Set(selection.paths), [selection.paths])
@@ -461,6 +481,12 @@ const RepoSection = memo(function RepoSection({
     x: number; y: number; file: GitFile; files: GitFile[]; group: FileGroup; request: symbol; entry?: DirEntryInfo; loading: boolean; metadataFailed?: boolean
   } | null>(null)
   const textareaRef = useRef<HTMLTextAreaElement>(null)
+  useLayoutEffect(() => {
+    setFileMenu(null)
+    setMenu(null)
+    setSelection(previous => previous.group ? { group: null, paths: [], anchor: null } : previous)
+    if (turn?.target) setCollapsed(previous => Object.keys(previous).length ? {} : previous)
+  }, [turn?.target])
   useEffect(() => {
     const restoreMessage = (event: Event) => {
       const detail = (event as CustomEvent<{ root: string; message: string }>).detail
@@ -522,15 +548,14 @@ const RepoSection = memo(function RepoSection({
   }, [root.id, menuPath, menuRequest])
 
   useEffect(() => {
-    if (!fileMenu || !status) return
-    const files = fileMenu.group === 'conflicts' ? status.conflicts : fileMenu.group === 'staged'
-      ? status.staged : [...status.changes, ...status.untracked]
+    if (!fileMenu) return
+    const files = groups[fileMenu.group]
     if (fileMenu.files.some(target => !files.some(file => file.path === target.path && file.status === target.status))) setFileMenu(null)
-  }, [status, fileMenu])
+  }, [groups, fileMenu])
 
   const operation = status?.operation ?? null
   const opKey = operation ? `${operation.kind}\u0000${status?.pendingMessage ?? ''}` : ''
-  const stagedAssistEnabled = Boolean(agentEnabled && !operation && !status?.conflicts.length && status?.staged.length)
+  const stagedAssistEnabled = Boolean(agentEnabled && (!turn || !outside) && !operation && !status?.conflicts.length && status?.staged.length)
   const stagedActions = useGitStagedActions({
     root: root.id,
     message,
@@ -596,8 +621,15 @@ const RepoSection = memo(function RepoSection({
     refreshBlame()
   }
 
-  const doCommit = () => {
-    if (!status) return
+  // Optimistic rows have no confirmed index fingerprint. Never commit only hidden files.
+  const canCommitTurn = !turn || Boolean(status?.stagedFingerprint && !status.conflicts.length &&
+    !indexPending && (groups.staged.length || !outside))
+  const canSubmit = operation
+    ? !turn && status?.conflicts.length === 0 && status.staged.length > 0 && busy === null
+    : Boolean(status && message.trim() && (status.staged.length > 0 || (amend && status.head)) && busy === null && canCommitTurn)
+
+  const doCommit = async () => {
+    if (!status || !canSubmit) return
     if (operation) {
       if (status.conflicts.length > 0) return
       void continueOperation(root.id, message).then((ok) => {
@@ -608,15 +640,33 @@ const RepoSection = memo(function RepoSection({
       })
       return
     }
-    if (!message.trim() || (status.staged.length === 0 && !(amend && status.head))) return
-    void commit(root.id, message, { amend, skipHooks }).then((ok) => {
-      if (ok) afterCommit()
-    })
+    if (turn) {
+      const ui = useUi.getState()
+      if (ui.confirmReq) return
+      if (outside) {
+        const names = hiddenStaged <= VISIBLE_TURN_FILES ? status.staged.filter(file => !turn.includes(file)).map(fileLabel) : []
+        const ok = await ui.confirm({
+          title: t('git.turn.confirm'),
+          message: [hiddenStaged ? t('git.turn.outside', { count: hiddenStaged }) : '', ...names,
+            status.stagedOutsideRoot ? t('git.turn.outsideRoot', { count: status.stagedOutsideRoot }) : ''].filter(Boolean).join('\n'),
+          confirmText: submitLabel,
+          confirmOnEnter: false,
+        })
+        if (!ok) return
+      }
+      const git = useGit.getState()
+      if (!isCurrentTurn(turn) || git.busy || git.indexPending[root.id] ||
+          git.statuses[root.id]?.stagedFingerprint !== status.stagedFingerprint) {
+        ui.toast(t('error.git.stagedChanged'), 'info')
+        return
+      }
+    }
+    const ok = await commit(root.id, message, { amend, skipHooks, ...(turn ? { expectedStaged: status.stagedFingerprint } : {}) })
+    if (ok) {
+      afterCommit()
+      if (turn && useGit.getState().turnFilter === turn.target) useGit.getState().setTurnFilter(null)
+    }
   }
-
-  const canSubmit = operation
-    ? status?.conflicts.length === 0 && status.staged.length > 0 && busy === null
-    : Boolean(status && message.trim() && (status.staged.length > 0 || (amend && status.head)) && busy === null)
 
   const baseSubmitLabel = operation
     ? t(OP_SUBMIT_LABEL[operation.kind] ?? 'common.continue')
@@ -677,7 +727,8 @@ const RepoSection = memo(function RepoSection({
     return (
       <div>
         <div className="group flex items-center gap-1.5 bg-hover pl-3 pr-2 py-[3px]">
-          <StagingCheckbox showTip label={t(key === 'staged' ? 'git.unstageAll' : key === 'conflicts' ? 'git.markResolvedFirst' : 'git.stageAll')}
+          <StagingCheckbox showTip label={t(key === 'conflicts' ? 'git.markResolvedFirst' : key === 'staged'
+            ? turn ? 'git.turn.unstage' : 'git.unstageAll' : turn ? 'git.turn.stage' : 'git.stageAll')}
             checked={key === 'staged'} disabled={busy !== null || key === 'conflicts' || files.every(file => file.path.endsWith('/'))}
             onChange={() => { const paths = files.filter(file => !file.path.endsWith('/')).map(file => file.path); if (key === 'staged') void unstage(root.id, paths); else void stage(root.id, paths) }} />
           <button aria-expanded={!isCollapsed} onClick={() => toggle(key)} className={`flex min-w-0 flex-1 items-center gap-1 text-left ${conflictGroup ? 'text-danger' : key === 'staged' ? 'text-accent' : 'text-fg/90'}`}>
@@ -707,6 +758,7 @@ const RepoSection = memo(function RepoSection({
         {!isCollapsed ? (
           <VirtualFileRows
             rootId={root.id}
+            reviewPaths={review.paths}
             files={files}
             busy={busy !== null}
             conflictGroup={conflictGroup}
@@ -822,7 +874,7 @@ const RepoSection = memo(function RepoSection({
     {
       label: t('git.resetAll'),
       danger: true,
-      disabled: busy !== null || Boolean(operation) || !status.head || trackedChanges === 0,
+      disabled: !!turn || busy !== null || Boolean(operation) || !status.head || trackedChanges === 0,
       onClick: () => void resetAll(root.id),
     },
     { type: 'separator' },
@@ -969,6 +1021,10 @@ const RepoSection = memo(function RepoSection({
       {pullSummary && <Suspense fallback={null}>
         <PullSummary key={pullSummary.range.after} root={root.id} summary={pullSummary} agentEnabled={agentEnabled} />
       </Suspense>}
+      {turn && <GitPanelTurnFilter turn={turn} outside={hiddenStaged} review={review} operation={!!operation} />}
+      {!!status.stagedOutsideRoot && <div className="px-2 pb-1.5 text-2xs text-warning">
+        {t('git.turn.outsideRoot', { count: status.stagedOutsideRoot })}
+      </div>}
       <div className="px-2 pb-1.5">
         {stagedAssistEnabled && <GitCommitProposal controller={stagedActions} />}
         <div className="relative">
@@ -1035,7 +1091,7 @@ const RepoSection = memo(function RepoSection({
       {renderGroup(
         'staged',
         t('git.section.staged'),
-        status.staged,
+        groups.staged,
         [],
         onClickStagedFile,
         stagedRowActions,
@@ -1047,7 +1103,7 @@ const RepoSection = memo(function RepoSection({
         'changes',
         t('git.section.changes'),
         changes,
-        [
+        turn ? [] : [
           {
             label: t('git.discardAllChanges'),
             icon: 'trash',
@@ -1065,6 +1121,7 @@ const RepoSection = memo(function RepoSection({
 
 export function GitPanel() {
   const t = useT()
+  const turn = useGitPanelTurn()
   const roots = useWorkspace((s) => s.roots)
   const refresh = useGit((s) => s.refresh)
   const scrollerRef = useRef<HTMLDivElement>(null)
@@ -1076,6 +1133,11 @@ export function GitPanel() {
   // Probe non-repo projects too: after a git init in the terminal this must discover it by itself
   // (the watcher is the main path; the 10s poll below only covers missed events)
   const probeKey = roots.map((r) => `${r.id}:${r.isGitRepo}`).join('|')
+
+  useLayoutEffect(() => {
+    if (scrollerRef.current) scrollerRef.current.scrollTop = 0
+    setScroll(previous => previous.scrollTop ? { ...previous, scrollTop: 0 } : previous)
+  }, [turn?.target])
 
   useLayoutEffect(() => {
     const scroller = scrollerRef.current
@@ -1133,9 +1195,8 @@ export function GitPanel() {
 
   useEffect(() => {
     if (!probeKey) return
-    void refresh(undefined, true)
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [probeKey])
+    void refresh(turn?.target.root, true)
+  }, [probeKey, turn?.target, refresh])
 
   if (roots.length === 0) {
     return (
@@ -1161,7 +1222,9 @@ export function GitPanel() {
         <div ref={scrollerRef} data-git-scroller className="overlay-scroll-pane min-h-0 flex-1 overflow-y-auto">
           <div ref={contentRef}>
             {gitRoots.map((root) => (
-              <RepoSection key={root.id} root={root} />
+              <div key={root.id} hidden={!!turn && root.id !== turn.target.root}>
+                <RepoSection root={root} turn={turn?.target.root === root.id ? turn : undefined} />
+              </div>
             ))}
           </div>
         </div>
