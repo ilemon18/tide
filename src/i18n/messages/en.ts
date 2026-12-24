@@ -484,6 +484,12 @@ export const en = {
   'app.settings': 'Settings',
   'app.imagePreview': 'Image preview',
   'app.svgPreview': 'SVG preview',
+  'common.loading': "Loading…",
+  'settings.search': "Search settings",
+  'layout.resize': "Resize {panel}",
+  'git.needStage': "Stage changes to commit",
+  'git.needMessage': "Enter a commit message",
+  'git.needResolve': "Resolve conflicts first",
   'app.editor': 'Editor',
   'app.project': 'Project',
 

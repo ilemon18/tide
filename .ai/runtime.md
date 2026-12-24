@@ -39,6 +39,7 @@ scope:
   - src/lib/activityBar.ts
   - src/components/StatusBar.tsx
   - src/components/Toasts.tsx
+  - src/components/PanelState*.tsx
   - src-tauri/src/commands/runtime.rs
   - src/lib/memory.ts
   - src/components/Welcome*.tsx
@@ -86,3 +87,4 @@ keywords:
   for prior turns, one result per turn. Tab changes invalidate dirty roots and stop and forget closed chats.
   Late results must match the run id. No automatic log persistence.
 - WelcomeGuide remembers folding and shows live shortcuts. On demand, `welcome_tools` checks known executables without launching them or disclosing paths.
+- Shell and editor splitters reuse pointer resize callbacks for keyboard steps and delegate double-click reset to the owner. Viewport caps never persist on window resize. PanelState delays lazy loading feedback. Toast timers pause while hovered or focused.

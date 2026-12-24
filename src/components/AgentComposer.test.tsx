@@ -364,11 +364,14 @@ it('cannot convert a pasted snapshot while the composer is disabled', () => {
 })
 
 it.each([{}, { running: true }, { pendingQuestion: true }, { pendingPlan: true }])(
-  'keeps only the short Enter hint on the send button: %j', options => {
+  'shows the current send action: %j', options => {
     const { container } = composer(options)
-    const button = container.querySelector('button[data-tip="agent.composer.sendHint"]')!
+    const tip = 'pendingQuestion' in options ? 'agent.question.pendingHint'
+      : 'pendingPlan' in options ? 'agent.plan.pendingHint'
+      : 'running' in options ? 'agent.queue.enqueue' : 'agent.composer.sendHint'
+    const button = container.querySelector(`button[data-tip="${tip}"]`)!
     expect(button).toBeTruthy()
-    expect(button.getAttribute('data-tip')).toBe('agent.composer.sendHint')
+    expect(button.getAttribute('data-tip')).toBe(tip)
     expect(en['agent.composer.sendHint']).toBe('Press Enter to send')
     expect(zhCN['agent.composer.sendHint']).toBe(String.fromCodePoint(0x70b9, 0x51fb) + 'Enter' + String.fromCodePoint(0x53d1, 0x9001))
     if ('pendingQuestion' in options) expect(screen.getByRole('textbox').getAttribute('aria-placeholder')).toBe('agent.question.pendingHint')
@@ -379,7 +382,7 @@ it.each([{}, { running: true }, { pendingQuestion: true }, { pendingPlan: true }
 it('advertises composer continuation when the loaded plan card can continue', () => {
   const { container } = composer({ draft: '', pendingPlan: true, canContinuePlan: true })
   expect(screen.getByRole('textbox').getAttribute('aria-placeholder')).toBe('agent.plan.continuePlaceholder')
-  const button = container.querySelector('button[data-tip="agent.composer.sendHint"]')!
+  const button = container.querySelector('button[data-tip="agent.plan.continueAction"]')!
   expect(button.getAttribute('aria-label')).toBe('agent.plan.continueAction')
 })
 

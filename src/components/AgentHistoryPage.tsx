@@ -77,7 +77,7 @@ const HistoryRow = memo(function HistoryRow({
         aria-label={t('agent.history.open', { title })}
         title={item.hit ? title + '\n' + item.hit.excerpt : title}
         aria-describedby={detailed ? 'agent-detail-' + item.id : undefined}
-        className="flex h-full w-full min-w-0 items-center gap-2 px-2 text-left disabled:opacity-50"
+        className="flex h-full w-full min-w-0 items-center gap-2 px-2 text-left focus-visible:-outline-offset-2 disabled:opacity-50"
         onPointerEnter={() => onPrefetch(item)}
         onPointerLeave={onPrefetchCancel}
         onFocus={() => onPrefetch(item)}

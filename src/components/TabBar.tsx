@@ -69,6 +69,7 @@ type Measurements = {
 
 type TabItemProps = {
   tab: Tab
+  parent?: string
   x: number
   active: boolean
   dragging: boolean
@@ -82,6 +83,7 @@ type TabItemProps = {
 
 const TabItem = memo(function TabItem({
   tab,
+  parent,
   x,
   active,
   dragging,
@@ -99,6 +101,10 @@ const TabItem = memo(function TabItem({
   )
   return (
     <div
+      role="tab"
+      aria-label={tabTooltip(tab)}
+      aria-selected={active}
+      tabIndex={active ? 0 : -1}
       data-tab-id={tab.id}
       onPointerDown={(event) => onPointerDown(event, tab.id)}
       onContextMenu={(event) => onContextMenu(event, tab.id)}
@@ -135,6 +141,7 @@ const TabItem = memo(function TabItem({
       {/* Pinned tabs show the file name like normal ones; only the right slot becomes a pin
          (no close button to avoid accidental closes; unpin via the context menu). Same look as VSCode. */}
       <span className={`min-w-0 truncate ${tab.temporary ? 'italic' : ''}`}>{tabTitle(tab)}</span>
+      {parent && <span className="max-w-24 truncate text-2xs text-muted">{parent}</span>}
       {tab.kind === 'chat' ? <AgentTabStatus chatId={tab.id.slice('chat:'.length)} /> : null}
       {tab.diskChanged ? (
         <button
@@ -241,6 +248,13 @@ export function TabBar({
   const splitOrientation = useTabs((s) => s.splitOrientation)
   const group = useTabs((s) => s.groups.find((g) => g.id === groupId))
   const tabs = groupTabs(allTabs, group)
+  const fileNames = new Set<string>()
+  const duplicates = new Set<string>()
+  for (const tab of tabs) {
+    if (tab.kind !== 'file') continue
+    if (fileNames.has(tab.name)) duplicates.add(tab.name)
+    fileNames.add(tab.name)
+  }
   const groupActiveId = group?.activeId ?? null
   const activate = useTabs((s) => s.activate)
   const closeIn = useTabs((s) => s.closeIn)
@@ -856,7 +870,23 @@ export function TabBar({
           style={{ maskImage: stripMask, WebkitMaskImage: stripMask }}
           onScroll={onStripScroll}
         >
-          <div ref={trackRef} className="relative h-full" style={{ width: Math.max(cursor, 1) }}>
+          <div ref={trackRef} role="tablist" aria-label={t('app.editor')}
+            onKeyDown={event => {
+              const target = event.target as HTMLElement
+              if (!target.dataset.tabId || event.metaKey || event.ctrlKey || event.altKey || event.nativeEvent.isComposing || event.keyCode === 229) return
+              const index = tabs.findIndex(tab => tab.id === target.dataset.tabId)
+              if (index < 0) return
+              const next = event.key === 'ArrowLeft' ? (index + tabs.length - 1) % tabs.length
+                : event.key === 'ArrowRight' ? (index + 1) % tabs.length
+                : event.key === 'Home' ? 0 : event.key === 'End' ? tabs.length - 1
+                : event.key === 'Enter' || event.key === ' ' ? index : -1
+              if (next < 0) return
+              event.preventDefault()
+              event.stopPropagation()
+              activate(tabs[next].id, groupId)
+              event.currentTarget.querySelectorAll<HTMLElement>('[data-tab-id]')[next]?.focus()
+            }}
+            className="relative h-full" style={{ width: Math.max(cursor, 1) }}>
             {tabs.map((tab) => {
               const box = layout.get(tab.id)
               if (!box) return null
@@ -868,6 +898,8 @@ export function TabBar({
                 <TabItem
                   key={tab.id}
                   tab={tab}
+                  parent={tab.kind === 'file' && duplicates.has(tab.name)
+                    ? tab.rel.split('/').at(-2) ?? tab.root.split('/').at(-1) : undefined}
                   x={x}
                   active={tab.id === groupActiveId}
                   dragging={dragging}
@@ -889,6 +921,8 @@ export function TabBar({
           {markdownTab ? (
             <button
               onClick={() => toggleMarkdownPreview(groupId, markdownTab.id)}
+              aria-label={t(markdownPreviewOpen ? 'tabs.closeMarkdownPreview' : 'tabs.showMarkdownPreview')}
+              aria-pressed={markdownPreviewOpen}
               data-tip={
                 markdownPreviewOpen
                   ? t('tabs.closeMarkdownPreview')
@@ -917,6 +951,8 @@ export function TabBar({
           {svgTab ? (
             <button
               onClick={() => togglePreview(svgTab.id)}
+              aria-label={t(svgTab.preview ? 'tabs.editSource' : 'tabs.viewSvg')}
+              aria-pressed={!!svgTab.preview}
               data-tip={svgTab.preview ? t('tabs.editSource') : t('tabs.viewSvg')}
               className={`ml-1 flex h-6 w-6 shrink-0 items-center justify-center rounded-[var(--r-control)] transition-colors duration-fast hover:bg-hover hover:text-fg ${
                 svgTab.preview ? 'text-accent' : 'text-muted'

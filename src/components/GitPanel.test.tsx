@@ -815,3 +815,17 @@ it('rejects a draft if the index changed during generation', async () => {
   expect(git.setCommitSuggestion).toHaveBeenCalledWith('/repo', null)
   expect(git.commit).not.toHaveBeenCalled()
 })
+
+it('explains the missing stage or message without changing submission gates', () => {
+  const { rerender } = render(<GitPanel />)
+  const input = screen.getByPlaceholderText('git.commitPlaceholder')
+  fireEvent.change(input, { target: { value: 'draft' } })
+  expect(screen.getByText('git.needStage')).toBeTruthy()
+  expect(button('git.commit').disabled).toBe(true)
+  fireEvent.change(input, { target: { value: '' } })
+  git.statuses['/repo'].staged = [{ path: 'other.ts', status: 'A' }]
+  rerender(<GitPanel />)
+  expect(screen.getByText('git.needMessage')).toBeTruthy()
+  expect(button('git.commit').disabled).toBe(true)
+  expect(git.commit).not.toHaveBeenCalled()
+})

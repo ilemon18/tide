@@ -154,7 +154,20 @@ export function SearchPanel({ focusSeq }: { focusSeq: number }) {
     ? Math.min(resultRows.length, Math.ceil((listTop + viewport.height) / RESULT_ROW_HEIGHT) + RESULT_OVERSCAN)
     : resultRows.length
 
-  const fileRow = (file: SearchFile) => {
+  const [cursor, setCursor] = useState(-1)
+  useLayoutEffect(() => { setCursor(-1) }, [results, project?.id, query])
+  const moveTo = (index: number) => {
+    const list = listRef.current
+    if (!list || !resultRows.length) return
+    const next = Math.max(0, Math.min(resultRows.length - 1, index))
+    setCursor(next)
+    list.focus({ preventScroll: true })
+    const top = noticeHeight + next * RESULT_ROW_HEIGHT
+    if (top < list.scrollTop) list.scrollTop = top
+    else if (top + RESULT_ROW_HEIGHT > list.scrollTop) list.scrollTop = top + RESULT_ROW_HEIGHT - list.clientHeight
+  }
+  const current = resultRows[cursor]
+  const fileRow = (file: SearchFile, rowIndex: number) => {
     if (!project) return null
     const open = expanded[file.file] ?? true
     const name = basename(file.file)
@@ -163,7 +176,12 @@ export function SearchPanel({ focusSeq }: { focusSeq: number }) {
       <div
         key={`file:${file.file}`}
         data-search-row="file"
-        onClick={() => toggleExpanded(file.file)}
+        data-current={current?.kind === 'file' && current.file === file}
+        aria-expanded={open}
+        onClick={() => {
+          setCursor(rowIndex)
+          toggleExpanded(file.file)
+        }}
         // The full path stays one hover away: the row only has room for the tail of the name
         data-tip={joinRel(project.id, file.file)}
         className="group flex h-[22px] cursor-pointer select-none items-center gap-1.5 px-2 text-sm row-hover"
@@ -221,6 +239,7 @@ export function SearchPanel({ focusSeq }: { focusSeq: number }) {
       <div
         key={`match:${file.file}:${match.line}:${match.column}:${index}`}
         data-search-row="match"
+        data-current={current?.kind === 'match' && current.match === match}
         onClick={() =>
           void openAt(project.id, file.file, match.line, match.column, match.length)
         }
@@ -293,7 +312,17 @@ export function SearchPanel({ focusSeq }: { focusSeq: number }) {
               ref={queryRef}
               value={query}
               onChange={(e) => { setHistoryRoot(null); setQuery(e.target.value) }}
-              onKeyDown={event => { if (event.key === 'Escape' && historyOpen) { event.stopPropagation(); closeHistory() } }}
+              onKeyDown={event => {
+                if (event.nativeEvent.isComposing || event.keyCode === 229 || event.altKey || event.metaKey || event.ctrlKey || event.shiftKey) return
+                if (event.key === 'ArrowDown' && !historyOpen && !searching && !searchError && resultRows.length) {
+                  event.preventDefault()
+                  moveTo(0)
+                } else if (event.key === 'Escape' && historyOpen) {
+                  event.stopPropagation()
+                  closeHistory()
+                }
+              }}
+              aria-label={t('search.placeholder')}
               placeholder={t('search.placeholder')}
               spellCheck={false}
               className="h-[26px] min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-muted/60"
@@ -371,7 +400,30 @@ export function SearchPanel({ focusSeq }: { focusSeq: number }) {
 
       {omitted.length > 0 && <button type="button" className="mx-2 mb-1 shrink-0 cursor-pointer truncate rounded bg-hover px-2 py-1 text-left text-xs text-accent"
         onClick={() => useSearch.getState().restoreFiles()}>{t('search.restore', { count: omitted.length })}</button>}
-      <div ref={listRef} className="sidebar-scroll min-h-0 flex-1 overflow-y-auto">
+      {current && <span className="sr-only" role="status">
+        {current.kind === 'file' ? current.file.file : t('search.matchTip', { line: current.match.line, text: current.match.preview })}
+      </span>}
+      <div ref={listRef} tabIndex={resultRows.length ? 0 : -1}
+        role="group" aria-busy={searching}
+        onKeyDown={event => {
+          if (event.target !== event.currentTarget || event.nativeEvent.isComposing || event.keyCode === 229 || searchError || event.ctrlKey || event.altKey || event.metaKey || searching || !project) return
+          const key = event.key
+          if (key === 'ArrowDown' || key === 'ArrowUp') moveTo(cursor + (key === 'ArrowDown' ? 1 : -1))
+          else if (key === 'Home' || key === 'End') moveTo(key === 'Home' ? 0 : resultRows.length - 1)
+          else if (key === 'Escape') queryRef.current?.focus()
+          else if (current && key === 'Enter' && current.kind === 'match') {
+            const { file, match } = current
+            void openAt(project.id, file.file, match.line, match.column, match.length)
+          } else if (current && key === 'ArrowLeft' && current.kind === 'match') moveTo(cursor - current.index - 1)
+          else if (current?.kind === 'file' && ['Enter', 'ArrowRight', 'ArrowLeft'].includes(key)) {
+            const open = expanded[current.file.file] ?? true
+            if (key === 'Enter' || open === (key === 'ArrowLeft')) toggleExpanded(current.file.file)
+            else if (open && current.file.matches.length) moveTo(cursor + 1)
+          } else return
+          event.preventDefault()
+          event.stopPropagation()
+        }}
+        className="sidebar-scroll min-h-0 flex-1 overflow-y-auto">
         {searching && query.trim() ? (
           <div ref={noticeRef} role="status" className="flex items-center justify-center gap-1.5 px-3 py-4 text-xs text-muted">
             <Icon name="spinner" size={12} className="animate-spin" />
@@ -400,8 +452,8 @@ export function SearchPanel({ focusSeq }: { focusSeq: number }) {
             style={{ height: resultRows.length * RESULT_ROW_HEIGHT }}
           >
             <div style={{ position: 'absolute', top: start * RESULT_ROW_HEIGHT, left: 0, right: 0 }}>
-              {resultRows.slice(start, end).map((row) =>
-                row.kind === 'file' ? fileRow(row.file) : matchRow(row.file, row.match, row.index),
+              {resultRows.slice(start, end).map((row, offset) =>
+                row.kind === 'file' ? fileRow(row.file, start + offset) : matchRow(row.file, row.match, row.index),
               )}
             </div>
           </div>

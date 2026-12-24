@@ -204,3 +204,17 @@ it('excludes an individual file without opening its row', () => {
   expect(useSearch.getState().omitFile).toHaveBeenCalledWith(file.file)
   expect(toggleExpanded).not.toHaveBeenCalled()
 })
+
+it('opens a keyboard-selected result and returns to its file without triggering replace', () => {
+  const { container } = render(<SearchPanel focusSeq={0} />)
+  const list = container.querySelector('.sidebar-scroll')!
+  fireEvent.keyDown(list, { key: 'ArrowDown' })
+  fireEvent.keyDown(list, { key: 'ArrowRight' })
+  fireEvent.keyDown(list, { key: 'Enter', isComposing: true })
+  expect(openAt).not.toHaveBeenCalled()
+  fireEvent.keyDown(list, { key: 'Enter' })
+  expect(openAt).toHaveBeenCalledWith('/repo', file.file, match.line, match.column, match.length)
+  fireEvent.keyDown(list, { key: 'ArrowLeft' })
+  fireEvent.keyDown(list, { key: 'ArrowLeft' })
+  expect(toggleExpanded).toHaveBeenCalledWith(file.file)
+})

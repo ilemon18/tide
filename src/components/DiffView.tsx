@@ -1052,9 +1052,12 @@ export function DiffView({ tab }: Props) {
 
   return (
     <div className="absolute inset-0 flex flex-col bg-bg">
-      <div className="flex h-8 shrink-0 items-center gap-2 border-b border-line/60 px-3 text-2xs text-muted">
+      <div className="flex h-8 shrink-0 items-center gap-2 overflow-x-auto whitespace-nowrap border-b border-line/60 px-3 text-2xs text-muted">
         <Icon name="git" size={12} className="shrink-0" />
-        <span className="min-w-0 truncate text-fg/80">{tab.rel}</span>
+        <span data-tip={tab.rel} className="min-w-12 truncate text-fg/80">{tab.rel}</span>
+        {parsed && !canEditWorktree && !truncated && !parsed.overLimit && (
+          <span className="shrink-0 text-muted">{t('editor.formatReadOnly')}</span>
+        )}
         {tab.diskChanged ? (
           <span className="flex shrink-0 items-center gap-1 text-2xs text-danger">
             <Icon name="warning" size={11} />

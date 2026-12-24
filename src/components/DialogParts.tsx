@@ -24,7 +24,7 @@ export function DialogHeader({
   return (
     <div className="overlay-dialog-header">
       {icon ? <span className="shrink-0" aria-hidden="true">{icon}</span> : null}
-      <h2 id={titleId} className="overlay-dialog-title">{title}</h2>
+      <h2 id={titleId} className="overlay-dialog-title" data-tip={typeof title === 'string' ? title : undefined}>{title}</h2>
       {actions ? <div className="overlay-dialog-header-actions">{actions}</div> : null}
       {onClose ? (
         <IconButton

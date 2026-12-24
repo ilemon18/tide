@@ -288,3 +288,14 @@ it('prevents header buttons from stealing focus on mousedown and restores editor
     xterm.remove()
   }
 })
+
+it('switches terminals with arrows without consuming keys on the close button', () => {
+  const first = useTerminal.getState().tabs[0]
+  useTerminal.setState({ tabs: [first, { ...first, ordinal: 2, id: 'other', ptyId: 'second' }] })
+  render(<TerminalPanel height={240} />)
+  const tabs = screen.getAllByRole('tab')
+  fireEvent.keyDown(tabs[0], { key: 'ArrowRight' })
+  expect(useTerminal.getState().activeId).toBe('other')
+  expect(fireEvent.keyDown(tabs[0].querySelector('button')!, { key: 'Enter' })).toBe(true)
+  expect(useTerminal.getState().activeId).toBe('other')
+})

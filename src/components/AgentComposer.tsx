@@ -721,8 +721,10 @@ placeholder={placeholderText}
         />
       </div>
 
-      <div className="flex min-w-0 flex-wrap items-center gap-1">
-        <div className="flex min-w-0 flex-[1_1_13rem] flex-wrap items-center gap-0.5">
+      <div className="agent-input-tools flex min-w-0 flex-wrap items-center gap-1">
+        <div className="flex min-w-0 flex-[1_1_13rem] flex-wrap items-center gap-0.5"
+          data-tip={running ? t('agent.tasks.running') : pendingQuestion ? t('agent.question.pendingHint')
+            : pendingPlan && blocked ? t('agent.plan.pendingHint') : undefined}>
           {showAgentPicker ? (
             <AgentPicker value={provider} onPick={onProvider} disabled={running || disabled} />
           ) : null}
@@ -775,8 +777,9 @@ placeholder={placeholderText}
             type="button"
             onClick={sendAndFocus}
             disabled={!canSend}
-            data-tip={queueState && !pendingQuestion && !pendingPlan ? sendTip : t('agent.composer.sendHint')}
+            data-tip={pendingQuestion || pendingPlan || running || queueState ? sendTip : t('agent.composer.sendHint')}
             aria-label={sendTip}
+            data-queued={!pendingQuestion && !pendingPlan && !!(running || queueState)}
             className={primaryActionButton}
           >
             <Icon name="arrow-up" size={16} className="shrink-0" />

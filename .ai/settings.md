@@ -8,6 +8,7 @@ scope:
   - src/components/SettingsControls.tsx
   - src/components/AgentProvidersSettings.tsx
   - src/lib/settingsSections.ts
+  - src/lib/settingsSearch.ts
   - src/store/settings.ts
   - src/store/settings.test.ts
   - src-tauri/src/commands/theme.rs
@@ -48,3 +49,4 @@ runtime: [runtime.md](./runtime.md).
 - Schema 36 adds shared `agentTaskAlerts` in Agent settings. Defaults on, preserves explicit off and works
   independently of history visibility and macOS menu-bar progress.
 - Schema 37 adds shared `agentRecovery`, off by default. The Agent section controls local recovery and clearing. [Agent storage](./agent-storage.md) owns the copies. Only the preference travels with settings.
+- Settings search reads localized Row and Card labels, row hints and categories from SettingsView without mounting inactive content. Query, jump and highlight are local UI state.

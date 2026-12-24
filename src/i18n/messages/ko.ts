@@ -478,6 +478,12 @@ export const ko: Messages = {
   'app.settings': '설정',
   'app.imagePreview': '이미지 미리보기',
   'app.svgPreview': 'SVG 미리보기',
+  'common.loading': "불러오는 중…",
+  'settings.search': "설정 검색",
+  'layout.resize': "{panel} 크기 조절",
+  'git.needStage': "변경 사항을 스테이징하세요",
+  'git.needMessage': "커밋 메시지를 입력하세요",
+  'git.needResolve': "먼저 충돌을 해결하세요",
   'app.editor': '편집기',
   'app.project': '프로젝트',
 

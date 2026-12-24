@@ -178,3 +178,26 @@ it('offers opt-in recovery independently from automatic file saves', () => {
   fireEvent.click(toggle)
   expect(useSettings.getState().patch).toHaveBeenLastCalledWith({ editorRecovery: true })
 })
+
+it('finds an editor preference without toggling it', () => {
+  render(<SettingsView />)
+  const before = useSettings.getState().wordWrap
+  const search = screen.getByRole('searchbox', { name: t('settings.search') })
+  fireEvent.change(search, { target: { value: t('settings.editor.wordWrap') } })
+  fireEvent.keyDown(search, { key: 'Enter', isComposing: true })
+  expect(useUi.getState().settingsSection).toBe('general')
+  fireEvent.keyDown(search, { key: 'Enter' })
+  expect(useUi.getState().settingsSection).toBe('editor')
+  expect(screen.getByRole('button', { name: t('settings.editor.wordWrap') }).closest('[data-highlight]')).toBeTruthy()
+  expect(useSettings.getState().wordWrap).toBe(before)
+})
+
+it('finds nested configuration controls without saving or importing', () => {
+  render(<SettingsView />)
+  const search = screen.getByRole('searchbox', { name: t('settings.search') })
+  fireEvent.change(search, { target: { value: 'settings.json' } })
+  fireEvent.keyDown(search, { key: 'Enter' })
+  expect(useUi.getState().settingsSection).toBe('config')
+  expect(screen.getByText('settings.json').closest('[data-highlight]')).toBeTruthy()
+  expect(useSettings.getState().patch).not.toHaveBeenCalled()
+})

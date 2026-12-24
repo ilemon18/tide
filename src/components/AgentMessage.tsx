@@ -342,7 +342,7 @@ function QuestionCard({
   }
 
   return (
-    <div className={optionCardShellClass}>
+    <div className={optionCardShellClass} data-awaiting-choice={ready && !answered}>
       <div className={optionCardHeaderClass}>
         <Icon name="message-question" size={13} className="mt-0.5 shrink-0 text-muted" />
         <div className="flex min-w-0 flex-1 flex-col gap-1">
@@ -529,7 +529,7 @@ function PlanCard({
   ] as const
 
   return (
-    <div className={optionCardShellClass}>
+    <div className={optionCardShellClass} data-awaiting-choice={!resolved && item.complete}>
       <div className={optionCardHeaderClass}>
         <Icon name="list-check" size={13} className="mt-0.5 shrink-0 text-accent" />
         <div className="flex min-w-0 flex-1 flex-col gap-1">

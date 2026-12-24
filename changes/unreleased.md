@@ -30,3 +30,7 @@
 - 液态玻璃和 One UI 9 均提供亮色与暗色版本，可分别设置。跟随系统时，Tide 启动后会直接显示与系统外观匹配的配色。
 - Diff line numbers now match the editor size. Git file status letters align in one column, and skill source labels no longer show a decorative dot.
 - 差异视图的行号字号与编辑器保持一致，Git 文件状态字母按列居中对齐，技能来源标签移除了装饰圆点。
+- Search settings and jump to a matching control. Use the arrow keys to navigate editor tabs, terminal tabs and search results, or to resize a focused pane divider. Double-click a divider to restore its default position.
+- 在设置中搜索并跳转到对应选项。用方向键切换编辑器和终端标签、浏览搜索结果，或调整已聚焦的分隔条。双击分隔条可恢复默认位置。
+- Agent send hints now reflect queued messages and pending decisions. Git explains when a commit needs staged changes or a message. Notifications stay visible while a button has keyboard focus.
+- Agent 发送提示会随排队状态和待确认事项变化。Git 会提示是否需要暂存更改或填写提交信息。键盘焦点停留在通知按钮上时，通知会保持显示。

@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react'
+import { useT } from '../i18n'
 import { useTabs, type TabGroupId } from '../store/tabs'
 import { useWorkspace } from '../store/workspace'
 import { setFocusedGroup } from '../editor/viewRef'
@@ -82,6 +83,7 @@ export function EditorArea({
   searchFocus: number
   onCloseSearch: () => void
 }) {
+  const t = useT()
   const splitOrientation = useTabs((s) => s.splitOrientation)
   const splitRatio = useTabs((s) => s.splitRatio)
   const setSplitRatio = useTabs((s) => s.setSplitRatio)
@@ -134,7 +136,8 @@ export function EditorArea({
       </div>
       {splitOrientation ? (
         <>
-          <Splitter direction={splitOrientation === 'row' ? 'v' : 'h'} onDrag={onDrag} tone="block" />
+          <Splitter direction={splitOrientation === 'row' ? 'v' : 'h'} resize={{ label: t('layout.resize', { panel: t('app.editor') }), value: splitRatio * 100, reset: () => setSplitRatio(0.5) }}
+            onDrag={onDrag} tone="block" />
           <div className="flex min-h-0 min-w-0 flex-col overflow-hidden" style={secondaryStyle}>
             <EditorPane
               groupId="secondary"

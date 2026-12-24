@@ -140,7 +140,7 @@ export function StatusBar() {
             ? t('status.plainText')
             : languageLabel(active.external ? (active.name ?? '') : (active.rel ?? ''))
   return (
-    <div className="tide-status-bar tide-chrome flex h-[28px] shrink-0 items-center gap-3 overflow-hidden whitespace-nowrap bg-status-bar px-2.5 text-xs text-muted">
+    <div className="tide-status-bar tide-chrome flex h-[28px] shrink-0 items-center gap-3 overflow-x-auto overflow-y-hidden whitespace-nowrap bg-status-bar px-2.5 text-xs text-muted">
       {favoriteFilesVisible ? (
         <button
           onClick={() => setOverlay('favorites')}
@@ -212,7 +212,7 @@ export function StatusBar() {
 
       {agentEnabled && activeRoot && (
         // Icon-only actions cancel most of the bar's 12px group gap, matching the Git controls.
-        <div className="-ml-[9px] flex items-center">
+        <div className="-ml-[9px] flex shrink-0 items-center">
           <Suspense fallback={null}><AgentTaskCenter /></Suspense>
         </div>
       )}

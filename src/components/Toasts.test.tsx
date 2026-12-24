@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render } from '@testing-library/react'
+import { act, cleanup, fireEvent, render } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 
 vi.mock('../i18n', () => ({ useT: () => (key: string) => key }))
@@ -44,4 +44,22 @@ it('renders an action only when the toast provides one and runs it on click', ()
   fireEvent.click(action[0]!)
   expect(run).toHaveBeenCalledOnce()
   expect(useUi.getState().toasts.map((toast) => toast.id)).toEqual([3])
+})
+
+it('pauses dismissal on keyboard focus even after the pointer leaves', () => {
+  vi.useFakeTimers()
+  try {
+    useUi.getState().toast('keyboard')
+    const { getByRole } = render(<Toasts />)
+    const button = getByRole('button')
+    button.focus()
+    fireEvent.mouseLeave(getByRole('status'))
+    act(() => { vi.advanceTimersByTime(10000) })
+    expect(useUi.getState().toasts).toHaveLength(1)
+    button.blur()
+    act(() => { vi.advanceTimersByTime(10000) })
+    expect(useUi.getState().toasts).toHaveLength(0)
+  } finally {
+    vi.useRealTimers()
+  }
 })

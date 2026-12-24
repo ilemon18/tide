@@ -133,7 +133,7 @@ function ActionButton({
       onClick={onClick}
       className="toolbar-icon"
     >
-      <Icon name={icon} size={14} />
+      <Icon name={icon} size={14} className={icon === 'spinner' ? 'motion-safe:animate-spin' : undefined} />
     </button>
   )
 }
@@ -410,7 +410,7 @@ const RepoSection = memo(function RepoSection({
 }) {
   const t = useT()
   const status = useGit((s) => s.statuses[root.id])
-  const loading = useGit(s => s.statuses[root.id] ? undefined : s.loading?.[root.id])
+  const loading = useGit(s => s.loading?.[root.id])
   const busy = useGit((s) => s.busy)
   const refresh = useGit((s) => s.refresh)
   const stage = useGit((s) => s.stage)
@@ -630,6 +630,14 @@ const RepoSection = memo(function RepoSection({
   const canSubmit = operation
     ? !turn && status?.conflicts.length === 0 && status.staged.length > 0 && busy === null
     : Boolean(status && message.trim() && (status.staged.length > 0 || (amend && status.head)) && busy === null && canCommitTurn)
+
+  const submitHint = canSubmit || !status ? undefined
+    : busy ? undefined
+    : status.conflicts.length && (operation || turn) ? t('git.needResolve')
+    : !status.staged.length && !(amend && status.head && !operation) ? t('git.needStage')
+    : !operation && !message.trim() ? t('git.needMessage') : undefined
+  const remoteAction = busy === 'push' ? t('git.pushing')
+    : busy === 'pull' ? t('git.pull') : busy === 'fetch' ? t('git.fetchAllTip') : undefined
 
   const doCommit = async () => {
     if (!status || !canSubmit) return
@@ -940,9 +948,9 @@ const RepoSection = memo(function RepoSection({
         { label: t('git.amendOption'), checked: amend, keepOpen: true, disabled: busy !== null || Boolean(operation) || !status.head, onClick: () => setAmend(!amend) },
         { label: t('git.skipHooksOption'), danger: true, checked: skipHooks, keepOpen: true, disabled: busy !== null || Boolean(operation), onClick: () => setSkipHooks(!skipHooks) },
       ]} /> : null}
-      <div className="flex items-center gap-1.5 px-2 py-1.5">
+      <div className="git-panel-tools flex flex-wrap items-center gap-1.5 px-2 py-1.5">
         {status.isRepo ? <ActionButton icon="git-graph" tip={t('git.graph.title')} onClick={() => useTabs.getState().openGitGraph(root.id)} /> : null}
-        <button type="button" aria-label={status.branch} title={status.branch} data-tip={status.branch}
+        <button type="button" style={{ flex: "1 1 5rem" }} aria-label={status.branch} title={status.branch} data-tip={status.branch}
           aria-haspopup="dialog" disabled={busy !== null || !status.head}
           onClick={() => useUi.getState().openBranchMenu({ root: root.id, localOnly: true })}
           className="flex min-w-0 cursor-pointer items-center gap-1.5 rounded text-left text-xs font-semibold text-fg/85 hover:bg-hover hover:text-fg disabled:cursor-not-allowed disabled:opacity-40">
@@ -954,7 +962,7 @@ const RepoSection = memo(function RepoSection({
           <ActionButton icon="arrow-down" tip={t('git.pull')} disabled={busy !== null} onClick={() => void pull(root.id)} />
           <ActionButton icon="arrow-up" tip={t('git.push')} disabled={busy !== null} onClick={() => void push(root.id)} />
           <ActionButton icon="download" tip={t('git.fetchAllTip')} disabled={busy !== null} onClick={() => void fetch(root.id)} />
-          <ActionButton icon="refresh" tip={t('git.refreshTip')} onClick={() => void refresh(root.id, true)} />
+          <ActionButton icon={loading ? 'spinner' : 'refresh'} tip={t('git.refreshTip')} onClick={() => void refresh(root.id, true)} />
           <ActionButton
             icon="more"
             tip={t('git.moreActions')}
@@ -1033,6 +1041,9 @@ const RepoSection = memo(function RepoSection({
         </div>
       ) : null}
 
+      {remoteAction && <div role="status" className="flex items-center gap-1.5 px-2 pb-1.5 text-xs text-muted">
+        <Icon name="spinner" size={12} className="motion-safe:animate-spin" />{remoteAction}
+      </div>}
       {pullSummary && <Suspense fallback={null}>
         <PullSummary key={pullSummary.range.after} root={root.id} summary={pullSummary} agentEnabled={agentEnabled} />
       </Suspense>}
@@ -1075,7 +1086,10 @@ const RepoSection = memo(function RepoSection({
           className="flex h-6 w-6 cursor-pointer items-center justify-center rounded text-muted hover:bg-hover hover:text-fg disabled:cursor-not-allowed disabled:opacity-40"><Icon name="close" size={12} /></button>
         </div>
         </div>
-        <div className="mt-1 flex items-stretch gap-px overflow-hidden rounded-[4px] bg-accent/60">
+        {submitHint && (message.trim() || status.staged.length > 0 || operation) && (
+          <div className="mt-1 text-2xs text-muted">{submitHint}</div>
+        )}
+        <div data-tip={submitHint} className="mt-1 flex items-stretch gap-px overflow-hidden rounded-[4px] bg-accent/60">
           <button
             disabled={!canSubmit}
             onClick={doCommit}
@@ -1089,7 +1103,7 @@ const RepoSection = memo(function RepoSection({
         </div>
       </div>
 
-      {status.isRepo && !status.error && !operation && !busy && !status.conflicts.length &&
+      {status.isRepo && !status.error && !loading && !operation && !busy && !status.conflicts.length &&
         !indexPending && !turn && !status.staged.length && !changes.length ? (
         <div role="status" className="flex items-center justify-center gap-1.5 px-3 py-4 text-xs text-muted">
           <Icon name="check" size={14} className="shrink-0 text-success" />

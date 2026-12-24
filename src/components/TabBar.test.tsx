@@ -381,3 +381,12 @@ it('keeps optional tab actions in one overflow menu while window controls stay o
   fireEvent.click(overflow)
   expect(contextMenu.current?.items.map((item) => item.label)).toContain('tabs.splitRight')
 })
+
+it('navigates only from a tab, leaving its buttons alone', () => {
+  const { getAllByRole } = render(<TabBar groupId="primary" />)
+  const [first, second] = getAllByRole('tab')
+  fireEvent.keyDown(first, { key: 'ArrowRight' })
+  expect(useTabs.getState().activate).toHaveBeenCalledWith('example', 'primary')
+  fireEvent.keyDown(second.querySelector('button')!, { key: 'Enter' })
+  expect(useTabs.getState().activate).toHaveBeenCalledOnce()
+})

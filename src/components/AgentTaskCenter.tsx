@@ -303,8 +303,8 @@ function TaskRows({ rows, busy, listId, selectedId, onSelect, onOpen, onRetry, o
             className="flex min-w-0 flex-1 items-center gap-2.5 rounded-[var(--r-row)] px-2 py-2 text-left hover:bg-hover focus-visible:outline-accent disabled:opacity-50 data-[active=true]:bg-row-selected">
             <AgentProviderIcon provider={task.provider} size={16} className="shrink-0 text-accent" />
             <span className="min-w-0 flex-1">
-              <span id={rowId + ':title'} className="block truncate text-sm font-medium text-fg" title={title}>{title}</span>
-              <span className="mt-0.5 block truncate text-xs tabular-nums text-muted" title={details}>{details}</span>
+              <span id={rowId + ':title'} data-tip={title} className="block truncate text-sm font-medium text-fg">{title}</span>
+              <span className="mt-0.5 block truncate text-xs tabular-nums text-muted" data-tip={details}>{details}</span>
             </span>
             <span className="flex shrink-0 flex-col items-end gap-0.5 text-xs">
               <span className={stages[stage].color}>{translate(task.waitingFor ? waitingLabels[task.waitingFor] : stages[stage].label)}</span>

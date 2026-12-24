@@ -1054,6 +1054,7 @@ export function FileTree() {
                   height: ROW_H,
                   paddingLeft,
                 }}
+                aria-current={row.kind === 'node' && !row.isDir && row.root === activeRoot && row.rel === activeRel ? 'page' : undefined}
                 data-selected={selected === row.key}
                 /* Folder rows accept a dragged file / folder (move): resolved by lib/fileDragState via elementFromPoint */
                 data-drop-dir={row.kind === 'node' && row.isDir ? 'true' : undefined}
@@ -1211,7 +1212,10 @@ export function FileTree() {
                 {t('explorer.collapsed')}
               </button>
             ) : (
-              t('explorer.reading')
+              <span role="status" className="inline-flex items-center gap-1.5">
+                <Icon name="spinner" size={12} className="motion-safe:animate-spin" />
+                {t('explorer.reading')}
+              </span>
             )}
           </div>
         ) : null}

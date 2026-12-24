@@ -478,6 +478,12 @@ export const zhTW: Messages = {
   'app.settings': '設定',
   'app.imagePreview': '圖片預覽',
   'app.svgPreview': 'SVG 預覽',
+  'common.loading': "載入中…",
+  'settings.search': "搜尋設定",
+  'layout.resize': "調整{panel}大小",
+  'git.needStage': "請先暫存變更",
+  'git.needMessage': "請輸入提交訊息",
+  'git.needResolve': "請先解決衝突",
   'app.editor': '編輯器',
   'app.project': '專案',
 

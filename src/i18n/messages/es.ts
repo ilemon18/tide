@@ -478,6 +478,12 @@ export const es: Messages = {
   'app.settings': 'Ajustes',
   'app.imagePreview': 'Vista previa de imagen',
   'app.svgPreview': 'Vista previa de SVG',
+  'common.loading': "Cargando…",
+  'settings.search': "Buscar ajustes",
+  'layout.resize': "Cambiar tamaño de {panel}",
+  'git.needStage': "Prepara cambios para confirmar",
+  'git.needMessage': "Escribe un mensaje de commit",
+  'git.needResolve': "Resuelve los conflictos primero",
   'app.editor': 'Editor',
   'app.project': 'Proyecto',
 

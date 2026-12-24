@@ -63,6 +63,7 @@ import { ChatPaneHost } from './ChatPaneHost'
 import { DiffRuler } from './DiffRuler'
 import { SymbolRuler } from './SymbolRuler'
 import { MarkdownPreview } from './MarkdownPreview'
+import { PanelLoading } from './PanelState'
 import { Splitter } from './Splitter'
 import { useT } from '../i18n'
 import { tabTitle } from '../lib/tabTitle'
@@ -807,7 +808,7 @@ export function EditorHost({ groupId }: { groupId: TabGroupId }) {
           <ImageView tab={activeTab} svgText={svgText} />
         ) : null}
         {activeTab?.kind === 'diff' ? <DiffView tab={activeTab} /> : null}
-        {activeTab?.kind === 'git-graph' ? <Suspense fallback={null}><GitGraphView root={activeTab.root} /></Suspense> : null}
+        {activeTab?.kind === 'git-graph' ? <Suspense fallback={<PanelLoading />}><GitGraphView root={activeTab.root} /></Suspense> : null}
         {editorMenu && (activeTab?.kind === 'file' || activeTab?.kind === 'untitled') && !activeTab.preview ? (
           <EditorContextMenu
             x={editorMenu.x}
@@ -905,6 +906,8 @@ export function EditorHost({ groupId }: { groupId: TabGroupId }) {
           <Splitter
             direction="v"
             tone="editor"
+            resize={{ label: t('layout.resize', { panel: t('app.editor') }), value: ratio * 100,
+              reset: () => setMarkdownPreviewRatio(groupId, activeTab.id, 0.5) }}
             onDrag={onMarkdownSplitterDrag}
             onCommit={() => viewRef.current?.requestMeasure()}
           />

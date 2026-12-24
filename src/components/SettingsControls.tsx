@@ -5,7 +5,7 @@ export const settingsTextarea = 'min-h-[140px] w-full resize-y rounded-[var(--r-
 export const settingsPicker = 'flex h-8 min-w-0 items-center justify-between gap-2 rounded-[var(--r-control)] border border-line bg-bg px-2 text-sm text-fg outline-none enabled:hover:bg-hover focus-visible:border-accent disabled:cursor-not-allowed disabled:opacity-40'
 export function Row({ label, hint, children }: { label: ReactNode; hint?: string; children: ReactNode }) {
   return (
-    <div className="settings-row flex flex-wrap justify-between gap-x-5 gap-y-2 border-b border-line/60 px-4 py-3 last:border-b-0">
+    <div data-setting={typeof label === 'string' ? label : undefined} className="settings-row flex flex-wrap justify-between gap-x-5 gap-y-2 border-b border-line/60 px-4 py-3 last:border-b-0">
       <div className="min-w-0 [overflow-wrap:anywhere]">
         <div className="text-sm text-fg">{label}</div>
         {hint ? <div className="mt-0.5 text-xs leading-relaxed text-muted">{hint}</div> : null}
@@ -18,7 +18,7 @@ export function Row({ label, hint, children }: { label: ReactNode; hint?: string
 /** A settings group: title + an outlined card (cards keep a page from stretching into one long row) */
 export function Card({ title, children }: { title?: string; children: ReactNode }) {
   return (
-    <section className="mb-5">
+    <section data-setting={title} className="mb-5">
       {title ? (
         <div className="mb-1.5 px-1">
           <h3 className="text-xs font-semibold text-fg/90">{title}</h3>

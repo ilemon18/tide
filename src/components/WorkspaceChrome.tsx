@@ -67,7 +67,7 @@ export function WorkspaceNavigation({
             className={`tide-sidebar min-h-0 shrink-0 flex-col overflow-hidden bg-navigation ${
               sidebarVisible ? 'flex' : 'hidden'
             }`}
-            style={{ width: sidebarWidth }}
+            style={{ width: sidebarWidth, maxWidth: 'max(180px, 36vw)' }}
           >
             {sidebar}
           </aside>

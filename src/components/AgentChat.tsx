@@ -741,8 +741,7 @@ export function AgentChat({ chatId, visible = true }: { chatId: string; visible?
                 <Icon name="reply" size={12} className="shrink-0 text-accent" />
                 <button
                   type="button"
-                  data-tip={t('agent.reply.jumpToQuote')}
-                  title={t('agent.reply.jumpToQuote')}
+                  aria-label={t('agent.reply.jumpToQuote')} data-tip={t('agent.reply.jumpToQuote')}
                   onClick={() => jumpToMessage(draft.quote!.messageId)}
                   className="flex min-w-0 flex-1 items-center gap-1.5 text-left"
                 >

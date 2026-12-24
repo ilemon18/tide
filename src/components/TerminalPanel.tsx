@@ -266,7 +266,7 @@ export default function TerminalPanel({ height }: { height: number }) {
       <WindowCaptionRow
         owner="terminal"
         className="tide-terminal-header tide-chrome bg-panel"
-        contentClassName="gap-1 pl-2 pr-1"
+        contentClassName="terminal-tools gap-1 pl-2 pr-1"
         onMouseDown={startWindowDragFromBlank}
         onClick={(event) => {
           if (
@@ -278,18 +278,30 @@ export default function TerminalPanel({ height }: { height: number }) {
         }}
       >
         <div ref={stripRef} className="tab-strip h-full min-w-0 flex-1 overflow-x-auto overflow-y-hidden">
-          <div ref={trackRef} className="relative h-full min-w-full" style={{ width: Math.max(trackWidth, 1) }}>
-          {tabs.map((tab) => {
+          <div ref={trackRef} role="tablist" aria-label={t('settings.section.terminal.label')} className="relative h-full min-w-full" style={{ width: Math.max(trackWidth, 1) }}>
+          {tabs.map((tab, index) => {
             const active = tab.id === shownId
             return (
               <div
                 key={tab.id}
                 data-terminal-tab={tab.id}
+                data-tip={terminalTitle(tab, t)}
+                data-exited={tab.exited}
+                data-failed={tab.failed}
                 role="tab"
                 aria-selected={active}
                 tabIndex={active ? 0 : -1}
                 onKeyDown={(event) => {
-                  if (event.key === 'Enter' || event.key === ' ') {
+                  if (event.target !== event.currentTarget || event.metaKey || event.ctrlKey || event.altKey || event.nativeEvent.isComposing || event.keyCode === 229) return
+                  const next = event.key === 'ArrowLeft' ? (index + tabs.length - 1) % tabs.length
+                    : event.key === 'ArrowRight' ? (index + 1) % tabs.length
+                    : event.key === 'Home' ? 0 : event.key === 'End' ? tabs.length - 1 : -1
+                  if (next >= 0) {
+                    event.preventDefault()
+                    event.stopPropagation()
+                    activate(tabs[next].id)
+                    trackRef.current?.querySelectorAll<HTMLElement>('[data-terminal-tab]')[next]?.focus()
+                  } else if (event.key === 'Enter' || event.key === ' ') {
                     event.preventDefault()
                     activate(tab.id)
                     useTerminal.getState().requestFocus()

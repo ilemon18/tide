@@ -478,6 +478,12 @@ export const ja: Messages = {
   'app.settings': '設定',
   'app.imagePreview': '画像プレビュー',
   'app.svgPreview': 'SVG プレビュー',
+  'common.loading': "読み込み中…",
+  'settings.search': "設定を検索",
+  'layout.resize': "{panel}のサイズを変更",
+  'git.needStage': "変更をステージしてください",
+  'git.needMessage': "コミットメッセージを入力してください",
+  'git.needResolve': "先に競合を解決してください",
   'app.editor': 'エディター',
   'app.project': 'プロジェクト',
 

@@ -478,6 +478,12 @@ export const zhCN: Messages = {
   'app.settings': '设置',
   'app.imagePreview': '图片预览',
   'app.svgPreview': 'SVG 预览',
+  'common.loading': "加载中…",
+  'settings.search': "搜索设置",
+  'layout.resize': "调整{panel}大小",
+  'git.needStage': "请先暂存更改",
+  'git.needMessage': "请输入提交信息",
+  'git.needResolve': "请先解决冲突",
   'app.editor': '编辑器',
   'app.project': '项目',
 

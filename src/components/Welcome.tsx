@@ -112,7 +112,7 @@ export function Welcome() {
 
         {currentRoot || recentOnly.length > 0 ? (
           <section aria-label={t('welcome.recent')} className="welcome-projects mt-5 border-t border-line/60 pt-4">
-            <div className="mb-3 flex items-center justify-between gap-3">
+            <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
               <h2 className="shrink-0 text-2xs font-medium uppercase tracking-[0.05em] text-muted">{t('welcome.recent')}</h2>
               {currentRoot ? <div className="flex min-w-0 max-w-[70%] items-center justify-end gap-2">
                 <span className="welcome-current-label shrink-0 text-2xs text-muted">{t('welcome.currentProject')}</span>
@@ -145,7 +145,10 @@ export function Welcome() {
                   data-tip={item.path}
                 >
                   <FileIcon name={item.name} isDir isOpen={false} size={13} className="shrink-0" />
-                  <span className="min-w-0 truncate">{item.name}</span>
+                  <span className="min-w-0 truncate font-medium text-fg">{item.name}</span>
+                  <span aria-hidden="true" dir="rtl" className="min-w-0 max-w-[45%] truncate text-2xs text-muted">
+                    <bdi dir="ltr">{item.path.slice(0, -item.name.length)}</bdi>
+                  </span>
                 </button>
               ))}
             </div> : null}

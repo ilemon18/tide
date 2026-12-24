@@ -23,6 +23,7 @@ import { GitErrorDialog } from './components/GitErrorDialog'
 import { GitActionTriggerHost } from './components/GitActionTriggerHost'
 import { EditorArea } from './components/EditorArea'
 import { StatusBar } from './components/StatusBar'
+import { PanelLoading } from './components/PanelState'
 import { Splitter } from './components/Splitter'
 import { Overlays } from './components/Overlays'
 import { ThemeMenu } from './components/ThemeMenu'
@@ -34,7 +35,7 @@ import { FileDragGhost } from './components/FileDragGhost'
 import { TooltipLayer } from './components/Tooltip'
 import { ErrorBoundary } from './components/ErrorBoundary'
 import { FileIconSprite } from './components/FileIconSprite'
-import { useSettings } from './store/settings'
+import { DEFAULT_SETTINGS, useSettings } from './store/settings'
 import { useTabs } from './store/tabs'
 import { IS_PRIMARY_WINDOW, useWorkspace } from './store/workspace'
 import { useUi } from './store/ui'
@@ -778,7 +779,7 @@ export function App() {
                   ) : null}
                   <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
                     <ErrorBoundary label={sidebarTitle}>
-                      <Suspense fallback={null}>
+                      <Suspense fallback={<PanelLoading />}>
                         {activityView === 'explorer' ? (
                           <FileTree />
                         ) : activityView === 'search' ? (
@@ -797,10 +798,12 @@ export function App() {
                 <Splitter
                   direction="v"
                   tone="block"
+                  resize={{ label: t('layout.resize', { panel: t('app.project') }), value: sidebarWidth, min: 180, max: 560,
+                    reset: () => patchSettings({ sidebarWidth: DEFAULT_SETTINGS.sidebarWidth }) }}
                   onDrag={(dx) =>
                     patchSettings({
                       // Read the store directly: React may not have committed the previous frame's width yet
-                      sidebarWidth: clamp(useSettings.getState().sidebarWidth + dx, 180, 560),
+                      sidebarWidth: clamp(Math.min(useSettings.getState().sidebarWidth, Math.max(180, window.innerWidth * 0.36)) + dx, 180, 560),
                     })
                   }
                   onCommit={() => useSettings.getState().flush()}
@@ -824,6 +827,12 @@ export function App() {
                 <Splitter
                   direction="h"
                   tone="block"
+                  resize={{ label: t('layout.resize', { panel: t('settings.section.terminal.label') }),
+                    value: terminalMaximized ? editorRegionHeight : normalPanelHeight, max: Math.max(editorRegionHeight, normalPanelHeight),
+                    reset: () => {
+                      useTerminal.getState().setMaximized(false)
+                      patchSettings({ panelHeight: DEFAULT_SETTINGS.panelHeight })
+                    } }}
                   onDrag={(dy) => {
                     const next = dragTerminalHeight(useSettings.getState().panelHeight,
                       useTerminal.getState().maximized, dy, editorRegionRef.current?.getBoundingClientRect().height ?? 0)
@@ -844,7 +853,7 @@ export function App() {
                 data-terminal-maximized={terminalMaximized && panelVisible ? 'true' : undefined}
                 className={panelVisible ? 'tide-block shrink-0 overflow-hidden bg-bg' : 'hidden'}
               >
-                <Suspense fallback={null}>
+                <Suspense fallback={<PanelLoading />}>
                   <TerminalPanel height={terminalMaximized ? Math.max(120, editorRegionHeight) : Math.min(normalPanelHeight, terminalAvailableHeight(editorRegionHeight))} />
                 </Suspense>
               </div>
@@ -856,15 +865,17 @@ export function App() {
               <Splitter
                 direction="v"
                 tone="block"
-                onDrag={(dx) => setHistoryWidth(width => clamp(width - dx, 300, 640))}
+                resize={{ label: t('layout.resize', { panel: t('agent.history.title') }), value: historyWidth,
+                  min: 300, max: 640, reset: () => setHistoryWidth(380) }}
+                onDrag={(dx) => setHistoryWidth(width => clamp(Math.min(width, Math.max(300, window.innerWidth * 0.4)) - dx, 300, 640))}
               />
               <div
                 data-shell-history
-                style={{ width: historyWidth, minWidth: 300, maxWidth: '60vw' }}
+                style={{ width: historyWidth, minWidth: 300, maxWidth: 'max(300px, 40vw)' }}
                 className="tide-block flex min-h-0 shrink-0 overflow-hidden bg-bg"
               >
                 <ErrorBoundary label={t('agent.history.title')}>
-                  <Suspense fallback={null}>
+                  <Suspense fallback={<PanelLoading />}>
                     <AgentHistoryPage />
                   </Suspense>
                 </ErrorBoundary>

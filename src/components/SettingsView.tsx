@@ -37,6 +37,7 @@ import { Picker, effortLabel } from './AgentPickers'
 import { effortOptions, normalizeEffort } from '../lib/agentModelFallbacks'
 import { AgentProviderIcon } from './AgentProviderIcon'
 import { FONT_WEIGHTS, MONO_FONT_OPTIONS, monoStack, terminalStack } from '../lib/fonts'
+import { settingsSearch, type SettingsHit } from '../lib/settingsSearch'
 import { SETTINGS_SECTIONS, type SettingsSectionId } from '../lib/settingsSections'
 import { ACTIVITY_BAR_ITEMS } from '../lib/activityBar'
 import { AgentProvidersSettings } from './AgentProvidersSettings'
@@ -109,6 +110,8 @@ export function SettingsView() {
   const t = useT()
   const section = useUi((s) => s.settingsSection)
   const setSection = useUi((s) => s.setSettingsSection)
+  const [query, setQuery] = useState('')
+  const [destination, setDestination] = useState<SettingsHit | null>(null)
   const settings = useSettings()
   const patch = useSettings((s) => s.patch)
   const setThemeFor = useSettings((s) => s.setThemeFor)
@@ -124,6 +127,29 @@ export function SettingsView() {
   useEffect(() => {
     contentRef.current?.scrollTo({ top: 0 })
   }, [section])
+
+  useEffect(() => {
+    if (!destination || destination.section !== section) return
+    const container = contentRef.current
+    const target = Array.from(container?.querySelectorAll<HTMLElement>('[data-setting]') ?? [])
+      .find(element => element.dataset.setting === destination.target)
+    if (!target) {
+      container?.scrollTo({ top: 0 })
+      setDestination(null)
+      return
+    }
+    target.scrollIntoView?.({ block: 'center' })
+    // Focus the row itself so holding Enter cannot toggle a preference or run an action.
+    if (!target.matches('input')) target.tabIndex = -1
+    target.focus({ preventScroll: true })
+    target.dataset.highlight = 'true'
+    const timer = setTimeout(() => setDestination(null), 1600)
+    return () => {
+      clearTimeout(timer)
+      delete target.dataset.highlight
+      if (!target.matches('input')) target.removeAttribute('tabindex')
+    }
+  }, [destination, section])
 
   useEffect(() => {
     if (section !== 'editor') return
@@ -229,7 +255,7 @@ export function SettingsView() {
       <>
         <Card title={t('settings.memory.card')}>
           <Row label={t('settings.memory.lightweight')} hint={t('settings.memory.lightweightHint')}>
-            <Toggle
+            <Toggle ariaLabel={t('settings.memory.lightweight')}
               value={settings.lightweightMode}
               onChange={(v) => set('lightweightMode', v)}
             />
@@ -447,13 +473,13 @@ export function SettingsView() {
       <>
         <Card title={t('settings.editor.edit')}>
           <Row label={t('settings.editor.autoSave')} hint={t('settings.editor.autoSaveHint')}>
-            <Toggle value={settings.autoSave} onChange={(v) => set('autoSave', v)} />
+            <Toggle ariaLabel={t('settings.editor.autoSave')} value={settings.autoSave} onChange={(v) => set('autoSave', v)} />
           </Row>
           <Row label={t('settings.editor.recovery')} hint={t('settings.editor.recoveryHint')}>
             <Toggle role="switch" ariaLabel={t('settings.editor.recovery')} value={settings.editorRecovery} onChange={(v) => set('editorRecovery', v)} />
           </Row>
           <Row label={t('settings.editor.wordWrap')} hint={t('settings.editor.wordWrapHint')}>
-            <Toggle value={settings.wordWrap} onChange={(v) => set('wordWrap', v)} />
+            <Toggle ariaLabel={t('settings.editor.wordWrap')} value={settings.wordWrap} onChange={(v) => set('wordWrap', v)} />
           </Row>
           <Row label={t('settings.editor.tabSize')} hint={t('settings.editor.tabSizeHint')}>
             <Stepper value={settings.tabSize} min={1} max={8} onChange={(v) => set('tabSize', v)} />
@@ -530,10 +556,10 @@ export function SettingsView() {
 
         <Card title={t('settings.editor.display')}>
           <Row label={t('settings.editor.inlineBlame')}>
-            <Toggle value={settings.inlineBlame} onChange={(v) => set('inlineBlame', v)} />
+            <Toggle ariaLabel={t('settings.editor.inlineBlame')} value={settings.inlineBlame} onChange={(v) => set('inlineBlame', v)} />
           </Row>
           <Row label={t('settings.editor.indentGuides')}>
-            <Toggle value={settings.indentGuides} onChange={(v) => set('indentGuides', v)} />
+            <Toggle ariaLabel={t('settings.editor.indentGuides')} value={settings.indentGuides} onChange={(v) => set('indentGuides', v)} />
           </Row>
           <Row label={t('settings.editor.symbolRuler')} hint={t('settings.editor.symbolRulerHint')}>
             <Toggle role="switch" ariaLabel={t('settings.editor.symbolRuler')} value={settings.symbolRuler} onChange={value => set('symbolRuler', value)} />
@@ -548,13 +574,13 @@ export function SettingsView() {
 
         <Card title={t('settings.editor.onSave')}>
           <Row label={t('settings.editor.trimTrailingWhitespace')}>
-            <Toggle
+            <Toggle ariaLabel={t('settings.editor.trimTrailingWhitespace')}
               value={settings.trimTrailingWhitespace}
               onChange={(v) => set('trimTrailingWhitespace', v)}
             />
           </Row>
           <Row label={t('settings.editor.insertFinalNewline')}>
-            <Toggle value={settings.insertFinalNewline} onChange={(v) => set('insertFinalNewline', v)} />
+            <Toggle ariaLabel={t('settings.editor.insertFinalNewline')} value={settings.insertFinalNewline} onChange={(v) => set('insertFinalNewline', v)} />
           </Row>
         </Card>
       </>
@@ -567,10 +593,10 @@ export function SettingsView() {
           onChange={(iconTheme) => set('iconTheme', iconTheme)}
         />
         <Row label={t('settings.files.showHidden')}>
-          <Toggle value={settings.showHidden} onChange={(v) => set('showHidden', v)} />
+          <Toggle ariaLabel={t('settings.files.showHidden')} value={settings.showHidden} onChange={(v) => set('showHidden', v)} />
         </Row>
         <Row label={t('settings.files.compactFolders')}>
-          <Toggle value={settings.compactFolders} onChange={(v) => set('compactFolders', v)} />
+          <Toggle ariaLabel={t('settings.files.compactFolders')} value={settings.compactFolders} onChange={(v) => set('compactFolders', v)} />
         </Row>
       </Card>
     ),
@@ -611,7 +637,7 @@ export function SettingsView() {
           </div>
         </Row>
         <Row label={t('settings.terminal.webgl')}>
-          <Toggle value={settings.terminalWebgl} onChange={(v) => set('terminalWebgl', v)} />
+          <Toggle ariaLabel={t('settings.terminal.webgl')} value={settings.terminalWebgl} onChange={(v) => set('terminalWebgl', v)} />
         </Row>
       </Card>
     ),
@@ -620,7 +646,7 @@ export function SettingsView() {
       <>
         <Card title={t('settings.agent.card')}>
           <Row label={t('settings.agent.enable')}>
-            <Toggle value={settings.agentEnabled} onChange={(v) => set('agentEnabled', v)} />
+            <Toggle ariaLabel={t('settings.agent.enable')} value={settings.agentEnabled} onChange={(v) => set('agentEnabled', v)} />
           </Row>
           <Row label={t('settings.agent.defaultAgent')}>
             <Picker
@@ -947,11 +973,38 @@ export function SettingsView() {
     ),
   }
 
+  const hits = query.trim() ? settingsSearch(query, SETTINGS_SECTIONS.map(item => ({
+    section: item.id, category: t(item.labelKey), content: content[item.id],
+  })), Row, Card, t) : null
+  const jump = (hit: SettingsHit) => {
+    setSection(hit.section)
+    setDestination(hit)
+    setQuery('')
+  }
+
   return (
     <div className="tide-settings absolute inset-0 flex overflow-hidden bg-bg">
-      <nav className="flex w-[min(32%,212px)] shrink-0 flex-col border-r border-line-soft bg-panel px-2 py-3">
+      <nav className="settings-nav flex w-[min(32%,212px)] shrink-0 flex-col border-r border-line-soft bg-panel px-2 py-3">
+        <input type="search" className="mb-2 w-full shrink-0 rounded-[var(--r-control)] border border-line bg-bg px-2 py-1.5 text-xs"
+          value={query} aria-label={t('settings.search')} placeholder={t('settings.search')}
+          onChange={event => setQuery(event.target.value)}
+          onKeyDown={event => {
+            if (event.nativeEvent.isComposing || event.keyCode === 229) return
+            if (event.key === 'Enter' && hits?.length) {
+              event.preventDefault()
+              jump(hits[0])
+            }
+            if (event.key === 'Escape' && query) { event.stopPropagation(); setQuery('') }
+          }} />
         <div className="flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto">
-          {SETTINGS_SECTIONS.map((item) => (
+          {hits?.length === 0 && <span role="status" className="p-2 text-xs text-muted">{t('search.noResults')}</span>}
+          {hits ? hits.map(hit => (
+            <button key={hit.section + hit.label} type="button" onClick={() => jump(hit)}
+              className="shrink-0 rounded-[var(--r-control)] px-2 py-1.5 text-left text-sm break-words hover:bg-hover">
+              {hit.target && <span className="block text-2xs text-muted">{hit.category}</span>}
+              {hit.label}
+            </button>
+          )) : SETTINGS_SECTIONS.map((item) => (
             <button
               key={item.id}
               aria-current={section === item.id ? 'page' : undefined}
