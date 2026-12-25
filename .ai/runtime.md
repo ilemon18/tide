@@ -73,6 +73,8 @@ keywords:
 - One window per project. Any may save the last project. Only main restores sessions and consumes [update windows](./updates.md). Recents exclude open roots. Hover/focus removal clears history only.
 - Quit confirms and flushes windows. Keep Save / Don't Save / Cancel and block close on save failure. `RunEvent::Exit` reaps previews, watchers, Git reads, PTYs, Actions and Agent processes. macOS flushes settings/session before hiding. `app:hidden` releases memory, destruction reaps child work. [Browser](./browser.md) skips project flush and PTY/grant cleanup. [Dialogs](./overlays.md) share the stack and keep primary actions visible.
 
+- [Compare](./editor.md) cancels the pending overwrite and stops bulk save or close. Keep only the tab ID in UI state.
+
 ## Shell
 
 - Preserve hidden navigation width/view. Activities, Explorer and reveal reopen it. Only Explorer uses the project header row. Other views reclaim it without moving the rail. Lazy-load Git/Structure. Mount only active chat UI. Drag blank caption/tab/path areas without stealing gestures.

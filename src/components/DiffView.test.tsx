@@ -5,6 +5,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { Tab } from '../store/tabs'
 import { EditorView } from '@codemirror/view'
 import { LINE_NUMBER_FONT_SIZE } from '../theme/cmTheme'
+import { getDiffDraft } from '../lib/diffDraftRegistry'
 
 const { gitDiffFull, readFile, writeFile, tabState, switchDiffToFile, setState, openFile, openAt, refresh, toast, confirm, confirmUnsaved, checkDiskChanged } = vi.hoisted(() => ({
   gitDiffFull: vi.fn(),
@@ -373,6 +374,20 @@ it('shows the unstaged worktree as an editable pane immediately and saves it', a
   expect(toast).toHaveBeenCalledWith('diff.saved', 'success')
 })
 
+it('applies a reviewed merge to the inline draft and preserves the disk EOL on explicit save', async () => {
+  const unstaged: Tab = { ...tab, id: 'diff:worktree', staged: false }
+  await open(unstaged)
+  await act(async () => {})
+  const draft = getDiffDraft(unstaged.id)!
+  expect(draft.read()).toBe('old\nnew\n')
+  act(() => draft.apply('mine\ntheirs\n', 'theirs\r\n'))
+  expect(draft.read()).toBe('mine\ntheirs\n')
+  expect(writeFile).not.toHaveBeenCalled()
+  fireEvent.click(screen.getByRole('button', { name: 'diff.saveWorktree' }))
+  await act(async () => {})
+  expect(writeFile).toHaveBeenCalledWith('/repo', 'one.ts', 'mine\r\ntheirs\r\n')
+})
+
 it('confirms before an inline diff save overwrites an externally changed file', async () => {
   const unstaged: Tab = { ...tab, id: 'diff:worktree', staged: false }
   await open(unstaged)
@@ -384,7 +399,7 @@ it('confirms before an inline diff save overwrites an externally changed file', 
   confirm.mockResolvedValueOnce(false)
   fireEvent.click(screen.getByRole('button', { name: 'diff.saveWorktree' }))
   await act(async () => {})
-  expect(confirm).toHaveBeenCalled()
+  expect(confirm).toHaveBeenCalledWith(expect.objectContaining({ compareTabId: unstaged.id }))
   expect(writeFile).not.toHaveBeenCalled()
 
   confirm.mockResolvedValueOnce(true)

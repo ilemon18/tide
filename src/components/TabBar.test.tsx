@@ -41,7 +41,8 @@ vi.mock('../i18n', () => ({ t: (key: string) => key, useT: () => (key: string) =
 vi.mock('./EditorContextActions', () => ({ EditorContextActions: () => null }))
 vi.mock('./AgentProviderIcon', () => ({ AgentProviderIcon: () => <span data-provider-icon /> }))
 vi.mock('./FileIcon', () => ({ FileIcon: () => <span data-file-icon /> }))
-const { contextMenu, confirm } = vi.hoisted(() => ({
+const { contextMenu, confirm, compareDisk } = vi.hoisted(() => ({
+  compareDisk: vi.fn(),
   contextMenu: { current: null as { items: Array<{ type?: string; label?: string; disabled?: boolean; onClick?: () => void }> } | null },
   confirm: vi.fn(),
 }))
@@ -49,7 +50,7 @@ vi.mock('./ContextMenu', () => ({ ContextMenu: (props: { items: Array<{ label: s
   contextMenu.current = props
   return null
 } }))
-vi.mock('../store/ui', () => ({ useUi: { getState: () => ({ confirm }) } }))
+vi.mock('../store/ui', () => ({ useUi: { getState: () => ({ confirm, compareDisk }) } }))
 vi.mock('../lib/groupDrop', () => ({ groupUnderPointer: vi.fn(), highlightPane: vi.fn(), insertionIndex: vi.fn() }))
 vi.mock('../lib/actions', () => ({ openFileDialog: vi.fn(), revealInExplorer: vi.fn() }))
 
@@ -322,24 +323,26 @@ it('reveals a file near the top every time another tab is selected and selected 
   vi.mocked(useTabs.getState().activate).mockReset()
 })
 
-it('marks externally changed tabs and reloads them after confirmation', async () => {
+it('compares changed tabs from the marker and keeps confirmed reload in the menu', async () => {
   useTabs.setState({
     tabs: [{ ...tab('example', 'file'), dirty: true, diskChanged: true }],
     groups: [{ id: 'primary', activeId: 'example', order: ['example'] }],
     activeGroupId: 'primary', splitOrientation: null,
   })
   const { container } = render(<TabBar groupId="primary" />)
-  const marker = container.querySelector<HTMLButtonElement>('[aria-label="tabs.reloadFromDisk"]')!
+  const marker = container.querySelector<HTMLButtonElement>('[aria-label="diskCompare.title"]')!
   expect(marker).toBeTruthy()
 
   fireEvent.click(marker)
-  await act(async () => { await Promise.resolve(); await Promise.resolve() })
-  expect(confirm).toHaveBeenCalled()
-  expect(useTabs.getState().reload).toHaveBeenCalledWith('/repo', 'example.ts')
+  expect(compareDisk).toHaveBeenCalledExactlyOnceWith('example')
+  expect(confirm).not.toHaveBeenCalled()
 
   const item = container.querySelector<HTMLElement>('[data-tab-id="example"]')!
   fireEvent.contextMenu(item)
-  expect(contextMenu.current?.items.some((entry) => entry.label === 'tabs.reloadFromDisk')).toBe(true)
+  expect(contextMenu.current?.items.some((entry) => entry.label === 'diskCompare.title')).toBe(true)
+  await act(async () => { contextMenu.current?.items.find(entry => entry.label === 'tabs.reloadFromDisk')?.onClick?.() })
+  expect(confirm).toHaveBeenCalled()
+  expect(useTabs.getState().reload).toHaveBeenCalledWith('/repo', 'example.ts')
 })
 
 it('keeps history buttons in place and disabled during chat without changing pane focus', () => {

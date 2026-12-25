@@ -64,7 +64,7 @@ keywords:
 Keep tests beside owners. Use [Windows compatibility](../docs/windows-compatibility-check.md) and [WebView2 responsiveness](../docs/windows-responsiveness-check.md) for native acceptance. Exercise accounts, command discovery/teardown, Taskbar/Dock attention, IME, narrow panes, focus return, cursors and scrolling on supported platforms.
 
 - [Runtime](./runtime.md) and [themes](./themes.md) cover the continuous badge rail and Explorer-only header. Check macOS caption alignment and dragging across displays with navigation open/closed. Watch for flicker and offset changes after launch, focus, resize, restore, theme or fullscreen changes.
-- [Editor](./editor.md) owns chat-disabled history and split focus. [Git](./git.md) owns trailing alignment and sync. [Agent](./agent.md) owns scoped review, accessible controls and verification. Keep empty states accessible and outside virtual rows.
+- [Editor](./editor.md) owns chat-disabled history, split focus and disk conflicts. Guard block selection, stale drafts, EOL and auto-save resumption. [Git](./git.md) owns trailing alignment and sync. [Agent](./agent.md) owns scoped review, accessible controls and verification. Keep empty states accessible and outside virtual rows.
 - `scripts/check-all.mjs` runs frontend guards concurrently before TypeScript. [Overlays](./overlays.md) reject custom scrims, alert roles, modal z-indexes and legacy dialog helpers outside the shared layer. `vite.config.ts` bounds vmThreads workers with one jsdom per worker. Release runs full `pnpm test:frontend`. CI targets Ubuntu, Windows and macOS on tags/manual dispatch.
 
 ## Routing

@@ -5,16 +5,26 @@
  */
 type DraftSaver = () => Promise<boolean>
 
-const savers = new Map<string, DraftSaver>()
+export type DiffDraft = {
+  read: () => string | null
+  apply: (next: string, disk: string) => void
+}
 
-export function registerDiffDraft(tabId: string, save: DraftSaver): () => void {
-  savers.set(tabId, save)
+const savers = new Map<string, { save: DraftSaver; draft: DiffDraft }>()
+
+export function registerDiffDraft(tabId: string, save: DraftSaver, draft: DiffDraft): () => void {
+  const entry = { save, draft }
+  savers.set(tabId, entry)
   return () => {
-    if (savers.get(tabId) === save) savers.delete(tabId)
+    if (savers.get(tabId) === entry) savers.delete(tabId)
   }
 }
 
+export function getDiffDraft(tabId: string) {
+  return savers.get(tabId)?.draft
+}
+
 export async function saveDiffDraft(tabId: string): Promise<boolean> {
-  const save = savers.get(tabId)
-  return save ? save() : false
+  const entry = savers.get(tabId)
+  return entry ? entry.save() : false
 }

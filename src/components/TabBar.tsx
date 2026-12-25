@@ -78,7 +78,6 @@ type TabItemProps = {
   onContextMenu: (event: React.MouseEvent<HTMLDivElement>, id: string) => void
   onDoubleClick: (event: React.MouseEvent<HTMLDivElement>, id: string) => void
   onClose: (id: string) => void
-  onReload: (tab: Tab) => void
 }
 
 const TabItem = memo(function TabItem({
@@ -92,7 +91,6 @@ const TabItem = memo(function TabItem({
   onContextMenu,
   onDoubleClick,
   onClose,
-  onReload,
 }: TabItemProps) {
   const t = useT()
   const closeTip = useShortcutTip('tab.closeCurrent', 'tabs.closeTip')
@@ -147,12 +145,12 @@ const TabItem = memo(function TabItem({
         <button
           type="button"
           className="flex h-[18px] w-[18px] shrink-0 items-center justify-center rounded-[var(--r-row)] text-danger hover:bg-danger/15 focus-visible:bg-danger/15"
-          aria-label={t('tabs.reloadFromDisk')}
-          data-tip={`${t('tabs.diskChangedTip')} · ${t('tabs.reloadFromDisk')}`}
+          aria-label={t('diskCompare.title')}
+          data-tip={`${t('tabs.diskChangedTip')} · ${t('diskCompare.title')}`}
           onPointerDown={(event) => event.stopPropagation()}
           onClick={(event) => {
             event.stopPropagation()
-            onReload(tab)
+            useUi.getState().compareDisk(tab.id)
           }}
         >
           <Icon name="warning" size={12} />
@@ -517,6 +515,7 @@ export function TabBar({
         ...(reloadChangedTab
           ? [
               { type: 'separator' as const },
+              { label: t('diskCompare.title'), onClick: () => useUi.getState().compareDisk(reloadChangedTab.id) },
               { label: t('tabs.reloadFromDisk'), onClick: () => { if (reloadChangedTab) void reloadFromDisk(reloadChangedTab) } },
             ]
           : []),
@@ -908,7 +907,6 @@ export function TabBar({
                   onContextMenu={onContextMenu}
                   onDoubleClick={onDoubleClick}
                   onClose={onClose}
-                  onReload={reloadFromDisk}
                 />
               )
             })}

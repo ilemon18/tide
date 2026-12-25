@@ -46,7 +46,9 @@ import { GitPatchPreview } from './GitPatchPreview'
 import { GitBlameView } from './GitBlameView'
 import { selectDiffRows, type GitLineSelection } from '../lib/gitLineSelection'
 import { useUi } from '../store/ui'
-import { registerDiffDraft } from '../lib/diffDraftRegistry'
+import { getDiffDraft, registerDiffDraft } from '../lib/diffDraftRegistry'
+import { editorText } from '../lib/diskComparison'
+import { detectEol } from '../lib/textMeta'
 import { Picker } from './Picker'
 import { diffChangeLinesEffect, diffChangeLinesExtension, type DiffChangeLine } from './diffLines'
 
@@ -303,7 +305,14 @@ export function DiffView({ tab }: Props) {
   const [selection, setSelection] = useState<GitLineSelection[]>([])
   const [selectedRows, setSelectedRows] = useState<Set<number>>(new Set())
   /** The "after" pane of an unstaged diff is a live worktree buffer, not a read-only patch. */
-  const [worktreeText, setWorktreeText] = useState<string | null>(null)
+  const [worktreeText, setText] = useState<string | null>(null)
+  const liveText = useRef<string | null>(null)
+  const worktreeEol = useRef<'lf' | 'crlf'>('lf')
+  const writing = useRef(false)
+  const setWorktreeText = useCallback((text: string | null) => {
+    liveText.current = text
+    setText(text)
+  }, [])
   const [savedWorktreeText, setSavedWorktreeText] = useState('')
   const [editError, setEditError] = useState<string | null>(null)
   const [savingWorktree, setSavingWorktree] = useState(false)
@@ -773,8 +782,10 @@ export function DiffView({ tab }: Props) {
       .readFile(tab.root, tab.rel)
       .then((payload) => {
         if (!alive) return
-        setWorktreeText(payload.content)
-        setSavedWorktreeText(payload.content)
+        worktreeEol.current = detectEol(payload.content)
+        const text = editorText(payload.content)
+        setWorktreeText(text)
+        setSavedWorktreeText(text)
         setEditError(null)
         worktreeLoadedEpoch.current = key
         // Keep the conflict baseline on the tab so a later external edit can be detected while this
@@ -809,6 +820,9 @@ export function DiffView({ tab }: Props) {
 
   const saveWorktreeEdit = async (): Promise<boolean> => {
     if (worktreeText === null || worktreeText === savedWorktreeText) return true
+    const owner = getDiffDraft(tab.id)
+    if (!owner || savingWorktree || !canEditWorktree || writing.current) return false
+    let startedWrite = false
     setSavingWorktree(true)
     setEditError(null)
     try {
@@ -817,17 +831,24 @@ export function DiffView({ tab }: Props) {
           title: t('dialog.diskChanged.title'),
           message: t('dialog.diskChanged.message', { name: tab.name }),
           confirmText: t('dialog.diskChanged.confirm'),
+          compareTabId: tab.id,
           danger: true,
         })
         if (!overwrite) return false
       }
-      const saved = await api.writeFile(tab.root, tab.rel, worktreeText)
+      if (getDiffDraft(tab.id) !== owner || owner.read() !== worktreeText) return false
+      writing.current = true
+      startedWrite = true
+      const content = worktreeEol.current === 'crlf' ? worktreeText.replace(/\n/g, '\r\n') : worktreeText
+      const saved = await api.writeFile(tab.root, tab.rel, content)
+      if (getDiffDraft(tab.id) !== owner) return false
+      const dirty = liveText.current !== worktreeText
       setSavedWorktreeText(worktreeText)
-      // Clear the tab's dirty flag synchronously so a close dialog can trust the result.
+      // A pending close must still see edits made while the write was in progress.
       useTabs.setState((state) => ({
         tabs: state.tabs.map((candidate) =>
           candidate.id === tab.id && candidate.kind === 'diff'
-            ? { ...candidate, dirty: false, diskChanged: false, mtime: saved.mtime, size: saved.size }
+            ? { ...candidate, dirty, diskChanged: false, mtime: saved.mtime, size: saved.size }
             : candidate,
         ),
         diffEpoch: {
@@ -842,12 +863,13 @@ export function DiffView({ tab }: Props) {
         void git.refresh(tab.root)
       }
       useUi.getState().toast(t('diff.saved'), 'success')
-      return true
+      return !dirty
     } catch (e) {
       setEditError(errorText(e))
       useUi.getState().toast(errorText(e), 'error')
       return false
     } finally {
+      if (startedWrite) writing.current = false
       setSavingWorktree(false)
     }
   }
@@ -855,7 +877,15 @@ export function DiffView({ tab }: Props) {
   /** The tab store calls this when the shared unsaved dialog's Save button is chosen. */
   const saveRef = useRef(saveWorktreeEdit)
   saveRef.current = saveWorktreeEdit
-  useEffect(() => registerDiffDraft(tab.id, () => saveRef.current()), [tab.id])
+  useLayoutEffect(() => registerDiffDraft(tab.id, () => saveRef.current(), {
+    read: () => canEditWorktree && !writing.current ? liveText.current : null,
+    apply: (next, disk) => {
+      worktreeEol.current = detectEol(disk)
+      setSavedWorktreeText(editorText(disk))
+      setWorktreeText(next)
+      setEditError(null)
+    },
+  }), [tab.id, canEditWorktree, setWorktreeText])
 
   const openWorkingFile = () => {
     // Land on the code currently at the top of the diff. Before a fresh view settles, or when no
@@ -1059,10 +1089,11 @@ export function DiffView({ tab }: Props) {
           <span className="shrink-0 text-muted">{t('editor.formatReadOnly')}</span>
         )}
         {tab.diskChanged ? (
-          <span className="flex shrink-0 items-center gap-1 text-2xs text-danger">
+          <button type="button" className="flex shrink-0 items-center gap-1 text-2xs text-danger hover:underline"
+            data-tip={t('diskCompare.title')} onClick={() => useUi.getState().compareDisk(tab.id)}>
             <Icon name="warning" size={11} />
             {t('diff.diskChanged')}
-          </span>
+          </button>
         ) : null}
         {tab.staged ? (
           <span className="shrink-0 rounded bg-panel-alt px-1 text-2xs text-muted">

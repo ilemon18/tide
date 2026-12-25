@@ -35,13 +35,14 @@ import { signals } from '../editor/signals'
 import { useSettings } from './settings'
 import { isImagePath, isSvgPath } from '../lib/media'
 import { isConflictedFile } from '../lib/conflictFiles'
-import { detectTextMeta, tidyText, type Eol } from '../lib/textMeta'
+import { detectEol, detectTextMeta, tidyText, type Eol } from '../lib/textMeta'
 import { isMarkdownPath } from '../lib/markdown'
 import { formatWithSelectedTool } from '../lib/formatting'
 import { resolveTool, sourceLabel } from '../lib/formatters'
 import { conflictField } from '../editor/conflicts'
 import { useUi } from './ui'
-import { saveDiffDraft } from '../lib/diffDraftRegistry'
+import { getDiffDraft, saveDiffDraft } from '../lib/diffDraftRegistry'
+import { compareDiskText, editorText, type DiskComparison } from '../lib/diskComparison'
 import { useWorkspace, activeRoot } from './workspace'
 import { useGit } from './git'
 import { useBlame } from './blame'
@@ -98,7 +99,7 @@ export type Tab = {
   rel: string
   name: string
   dirty: boolean
-  /** Disk content changed while the buffer has unsaved edits; auto-save is paused until reload/overwrite. */
+  /** Disk content changed while the buffer has edits. Pause auto-save until resolved. */
   diskChanged?: boolean
   readOnly: boolean
   tier: DocTier
@@ -498,6 +499,81 @@ const pendingWrites = new Map<string, Set<Promise<unknown>>>()
 
 function fileSaveKey(root: string, rel: string) {
   return JSON.stringify([root, rel])
+}
+
+export type DiskSnapshot = {
+  comparison: DiskComparison
+  name: string
+  file: boolean
+  apply: (text: string) => Promise<boolean>
+}
+
+/** A comparison lives only in its dialog. Recheck both owners after every asynchronous read. */
+export async function loadDiskComparison(id: string): Promise<DiskSnapshot | {
+  error: 'diskCompare.stale' | 'diskCompare.large' | 'diff.binary'
+}> {
+  const tab = useTabs.getState().tabs.find(item => item.id === id)
+  if (!tab?.diskChanged || (tab.kind !== 'file' && tab.kind !== 'diff') ||
+      (tab.kind === 'file' ? tab.readOnly : tab.staged)) return { error: 'diskCompare.stale' } as const
+  const { root, rel, kind } = tab
+  const key = fileSaveKey(root, rel)
+  const version = saveVersions.get(key) ?? 0
+  const source = tab.kind === 'file' ? getEditorState(id) : null
+  const draft = tab.kind === 'diff' ? getDiffDraft(id) : undefined
+  if (source && (source.doc.length > budget.largeFileBytes() || source.doc.lines > budget.diffRows() + 1)) {
+    return { error: 'diskCompare.large' }
+  }
+  const local = source?.doc.toString() ?? draft?.read()
+  if (local == null) return { error: 'diskCompare.stale' } as const
+  function current() {
+    const live = useTabs.getState().tabs.find(item => item.id === id)
+    return live?.diskChanged && live.root === root && live.rel === rel && live.kind === kind &&
+      !suspendedSaves.has(key) && !pendingWrites.has(key) && (saveVersions.get(key) ?? 0) === version &&
+      (source ? !live.readOnly && getEditorState(id)?.doc === source.doc
+        : draft && getDiffDraft(id) === draft && draft.read() === local)
+  }
+  if (!current()) return { error: 'diskCompare.stale' } as const
+  const stat = await api.statFile(root, rel)
+  if (stat.size > budget.largeFileBytes()) return { error: 'diskCompare.large' } as const
+  if (!current()) return { error: 'diskCompare.stale' } as const
+  const disk = await api.readFile(root, rel)
+  if (!current()) return { error: 'diskCompare.stale' } as const
+  if (disk.binary) return { error: 'diff.binary' } as const
+  const baseline = editorText(disk.content)
+  const comparison = compareDiskText(local, baseline)
+  if (!comparison) return { error: 'diskCompare.large' } as const
+
+  const apply = async (next: string) => {
+    if (!current()) return false
+    const metadata = await api.statFile(root, rel)
+    if (!current() || metadata.mtime !== disk.mtime || metadata.size !== disk.size) return false
+    const latest = await api.readFile(root, rel)
+    if (!current() || latest.binary || latest.mtime !== disk.mtime ||
+        latest.size !== disk.size || latest.content !== disk.content) return false
+    // Accept the reviewed baseline, never a newer disk version. Preserve undo and linked panes.
+    saveVersions.set(key, version + 1)
+    cancelAutoSave(id)
+    if (source) {
+      replaceDocText(id, next)
+      markCleanDoc(id, source.toText(baseline))
+    } else if (draft) draft.apply(next, disk.content)
+    const dirty = next !== baseline
+    useTabs.setState(state => ({
+      tabs: state.tabs.map(item => item.id === id ? {
+        ...item, mtime: disk.mtime, size: disk.size, diskChanged: false, dirty, eol: detectEol(disk.content),
+      } : item),
+    }))
+    if (source) {
+      if (dirty) useTabs.getState().markDirty(id)
+      else if (!tab.external) {
+        useBlame.getState().invalidate(id)
+        const updated = useTabs.getState().tabs.find(item => item.id === id)
+        if (updated) useBlame.getState().scheduleFetch(updated)
+      }
+    }
+    return true
+  }
+  return { comparison, apply, name: rel || tab.name, file: !!source } as const
 }
 
 export async function suspendFileSaves(
@@ -1841,7 +1917,8 @@ export const useTabs = create<TabsStore>((set, get) => ({
         content: payload.content,
         tier,
         readOnly: tier === 'preview',
-        conflicted: await isConflictedFile(root, rel, payload.content),
+        conflicted: !tab.external && await isConflictedFile(root, rel, payload.content),
+        importLinks: !tab.external,
         tabSize: meta.indentSize ?? settings.tabSize,
         useTabs: meta.useTabs,
         wordWrap: tab.wordWrap ?? settings.wordWrap,
@@ -1870,8 +1947,10 @@ export const useTabs = create<TabsStore>((set, get) => ({
         stateEpoch: get().stateEpoch + 1,
       })
       // A manual "Reload from disk" keeps the reader's position: the state swap restores the visible line.
-      useBlame.getState().invalidate(id)
-      useBlame.getState().scheduleFetch({ ...tab, mtime: payload.mtime })
+      if (!tab.external) {
+        useBlame.getState().invalidate(id)
+        useBlame.getState().scheduleFetch({ ...tab, mtime: payload.mtime })
+      }
     } catch (e) {
       useUi.getState().toast(errorText(e), 'error')
     }
@@ -2553,7 +2632,7 @@ export const useTabs = create<TabsStore>((set, get) => ({
   checkDiskChanged: async (id) => {
     const tab = get().tabs.find((candidate) => candidate.id === id)
     if (!tab || tab.diskChanged) return Boolean(tab?.diskChanged)
-    if ((tab.kind !== 'file' && tab.kind !== 'diff') || !tab.rel || !tab.mtime) return false
+    if ((tab.kind !== 'file' && tab.kind !== 'diff') || (!tab.rel && !tab.external) || !tab.mtime) return false
     let differs = false
     try {
       const stat = await api.statFile(tab.root, tab.rel)
@@ -2562,7 +2641,9 @@ export const useTabs = create<TabsStore>((set, get) => ({
       // Missing/unreadable on disk is still an external change; never let a later save clobber it silently.
       differs = true
     }
-    if (!differs) return false
+    const live = get().tabs.find(candidate => candidate.id === id)
+    if (!live || live.mtime !== tab.mtime || live.size !== tab.size) return Boolean(live?.diskChanged)
+    if (!differs) return !!live.diskChanged
     get().flagDiskChanged(id)
     return true
   },
@@ -2789,12 +2870,16 @@ export const useTabs = create<TabsStore>((set, get) => ({
     const state = getEditorState(id)
     if (!state) return false
     const settings = useSettings.getState()
+    // A conflict comparison must show the untouched draft, even with format-on-save enabled.
+    const mayEdit = settings.formatMode === 'onSave' || settings.trimTrailingWhitespace || settings.insertFinalNewline
+    const prepare = !opts?.skipFormatting && !tab.diskChanged && !(tab.dirty && mayEdit && await get().checkDiskChanged(id))
+    if (saveCancelled()) return false
 
     // Format on save: only for files with a formatter, not too big, not read-only. The backend picks a tool by
     // extension and pipes text through stdin → stdout; a failure just means unformatted. Manual-only mode
     // never rewrites files here.
     if (
-      !opts?.skipFormatting &&
+      prepare &&
       settings.formatMode === 'onSave' &&
       !tab.readOnly &&
       state.doc.length <= FORMAT_MAX_CHARS
@@ -2806,7 +2891,8 @@ export const useTabs = create<TabsStore>((set, get) => ({
         // If typing continued while the formatter ran, save the live text unformatted rather
         // than replacing it with a result computed from an older document.
         const live = getEditorState(id)
-        if (result.changed && result.text !== null && live?.doc === state.doc) {
+        if (result.changed && result.text !== null && live?.doc === state.doc &&
+            !get().tabs.find(item => item.id === id)?.diskChanged) {
           replaceDocText(id, result.text)
         }
       } catch {
@@ -2817,7 +2903,7 @@ export const useTabs = create<TabsStore>((set, get) => ({
     // Tidy before save (optional in settings): edits the buffer itself,
     // else the trimmed whitespace stays in the editor and the next save writes it back
     if (saveCancelled()) return false
-    if (!opts?.skipFormatting) {
+    if (prepare && !get().tabs.find(item => item.id === id)?.diskChanged) {
       replaceDocText(
         id,
         tidyText((getEditorState(id) ?? state).doc.toString(), {
@@ -2839,9 +2925,10 @@ export const useTabs = create<TabsStore>((set, get) => ({
         title: t('dialog.diskChanged.title'),
         message: t('dialog.diskChanged.message', { name: tab.name }),
         confirmText: t('dialog.diskChanged.confirm'),
+        compareTabId: id,
         danger: true,
       })
-      if (!overwrite) return false
+      if (!overwrite || getEditorState(id)?.doc.toString() !== text) return false
     }
     if (saveCancelled()) return false
     try {
@@ -2950,6 +3037,7 @@ export const useTabs = create<TabsStore>((set, get) => ({
 
   saveAll: async () => {
     for (const tab of get().tabs) {
+      if (useUi.getState().diskCompareId) return
       if (tab.dirty) await get().save(tab.id)
     }
   },
@@ -3113,7 +3201,7 @@ async function closeMany(ids: string[], force?: boolean, groupId?: TabGroupId): 
   const work = !force && targets.some(tab => tab.kind === 'chat') ? captureAgentClose(fullyClosing) : undefined
   if (work?.message) {
     const ui = useUi.getState()
-    if (ui.confirmReq || ui.unsavedReq) return false
+    if (ui.confirmReq || ui.unsavedReq || ui.diskCompareId) return false
     const accepted = await ui.confirm({
       title: t('agent.close.title'),
       message: work.message,
@@ -3126,7 +3214,7 @@ async function closeMany(ids: string[], force?: boolean, groupId?: TabGroupId): 
   const dirty = fullyClosing.filter((candidate) => candidate.dirty)
   if (dirty.length > 0 && !force) {
     const ui = useUi.getState()
-    if (ui.confirmReq || ui.unsavedReq) return false
+    if (ui.confirmReq || ui.unsavedReq || ui.diskCompareId) return false
     const choice = await ui.confirmUnsaved({
       title: t('dialog.unsaved.title'),
       message:
@@ -3139,6 +3227,7 @@ async function closeMany(ids: string[], force?: boolean, groupId?: TabGroupId): 
       for (const tab of dirty) {
         if (tab.kind === 'diff') await saveDiffDraft(tab.id)
         else await useTabs.getState().save(tab.id)
+        if (useUi.getState().diskCompareId) return false
       }
       // A failed write is not a silent discard: keep the tab open so the user can retry.
       const snapshot = useTabs.getState()

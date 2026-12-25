@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from 'react'
+import { lazy, Suspense, useEffect, useId, useRef, useState } from 'react'
 import { useUi } from '../store/ui'
 import { useT } from '../i18n'
 import { StatusIcon } from './StatusIcon'
@@ -6,9 +6,26 @@ import { Button } from './Button'
 import { DialogBody, DialogFooter, DialogHeader } from './DialogParts'
 import { AlertOverlay, ModalOverlay } from './overlay/Overlay'
 
+const DiskComparisonDialog = lazy(() => import('./DiskComparisonDialog'))
+
 export function ConfirmDialog() {
+  const diskCompareId = useUi(s => s.diskCompareId)
+  const compareDisk = useUi(s => s.compareDisk)
+  return <>
+    {diskCompareId && (
+      <Suspense fallback={null}>
+        <DiskComparisonDialog key={diskCompareId} id={diskCompareId} onClose={() => compareDisk(null)} />
+      </Suspense>
+    )}
+    <Confirmation />
+  </>
+}
+
+function Confirmation() {
   const t = useT()
   const req = useUi((s) => s.confirmReq)
+  const compareTabId = req?.compareTabId
+  const compareDisk = useUi(s => s.compareDisk)
   const answer = useUi((s) => s.answerConfirm)
   const confirmRef = useRef<HTMLButtonElement>(null)
   const cancelRef = useRef<HTMLButtonElement>(null)
@@ -29,7 +46,7 @@ export function ConfirmDialog() {
   return (
     <AlertOverlay
       open={Boolean(req)}
-      size="confirm"
+      size={compareTabId ? 'form' : 'confirm'}
       labelledBy={titleId}
       describedBy={req?.message ? messageId : undefined}
       initialFocusRef={req?.danger ? cancelRef : confirmRef}
@@ -46,6 +63,12 @@ export function ConfirmDialog() {
             <Button ref={cancelRef} variant="secondary" data-dialog-cancel="" onClick={() => answer(false)}>
               {t('common.cancel')}
             </Button>
+            {compareTabId && (
+              <Button variant="primary" onClick={() => {
+                answer(false)
+                compareDisk(compareTabId)
+              }}>{t('diskCompare.title')}</Button>
+            )}
             <Button
               ref={confirmRef}
               variant={req.danger ? 'danger' : 'primary'}

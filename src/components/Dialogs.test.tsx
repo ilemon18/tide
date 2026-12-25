@@ -11,9 +11,11 @@ const { ui } = vi.hoisted(() => ({
       confirmText?: string
       danger?: boolean
       confirmOnEnter?: boolean
+      compareTabId?: string
       resolve: (ok: boolean) => void
     },
     answerConfirm: vi.fn(),
+    compareDisk: vi.fn(),
     unsavedReq: null as null | {
       title: string
       message: string
@@ -78,6 +80,15 @@ it('focuses Cancel and ignores the Enter shortcut for destructive confirmations'
   expect(document.activeElement).toBe(cancel)
   fireEvent.keyDown(screen.getByRole('button', { name: 'dialog.confirm' }), { key: 'Enter' })
   expect(ui.answerConfirm).not.toHaveBeenCalled()
+})
+
+it('cancels the overwrite before opening a comparison for its tab', () => {
+  ui.confirmReq = { title: 'changed', message: 'changed', danger: true, compareTabId: 'one', resolve: vi.fn() }
+  render(<ConfirmDialog />)
+  expect(document.activeElement).toBe(screen.getByText('common.cancel'))
+  fireEvent.click(screen.getByText('diskCompare.title'))
+  expect(ui.answerConfirm).toHaveBeenCalledExactlyOnceWith(false)
+  expect(ui.compareDisk).toHaveBeenCalledExactlyOnceWith('one')
 })
 
 it('keeps Escape as cancel through the shared overlay stack', () => {

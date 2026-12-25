@@ -1,4 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { EditorState } from '@codemirror/state'
+import { registerDiffDraft } from '../lib/diffDraftRegistry'
 import type { Tab, TabGroup, TabGroupId, SplitOrientation } from './tabs'
 
 vi.mock('@tauri-apps/plugin-dialog', () => ({ save: vi.fn() }))
@@ -65,14 +67,14 @@ vi.mock('./ui', () => ({ useUi: { getState: () => ({ confirmUnsaved, confirm, to
 vi.mock('../lib/agentBridge', () => ({ agentBridge: { onTabClosed, isChatRunning, unsentWork } }))
 
 import { save as saveDialog } from '@tauri-apps/plugin-dialog'
-import { createFileState, dropEditorState, getEditorState } from '../editor/stateCache'
+import { cacheEditorState, createFileState, dropEditorState, getEditorState, markCleanDoc } from '../editor/stateCache'
 import { signals } from '../editor/signals'
 import { getLinkedView } from '../editor/mirror'
 import { captureScrollSpot } from '../editor/scrollMemory'
 import { budget } from '../lib/memoryBudget'
 import { api } from '../lib/ipc'
 import { formatWithSelectedTool } from '../lib/formatting'
-import { diffTabId, fileTabId, recoveryDocument, useTabs } from './tabs'
+import { diffTabId, fileTabId, loadDiskComparison, recoveryDocument, useTabs } from './tabs'
 
 const tab = (id: string, kind: Tab['kind'] = 'file'): Tab => ({
   id, kind, root: '/repo', rel: kind === 'file' ? `${id}.ts` : '', name: id,
@@ -1048,6 +1050,119 @@ it('confirms before a manual save overwrites an externally changed file', async 
   expect(confirm).toHaveBeenCalledWith(expect.objectContaining({ danger: true }))
   expect(api.writeFile).toHaveBeenCalledWith('/repo', 'dirty.ts', 'new')
   expect(useTabs.getState().tabs[0]).toMatchObject({ mtime: 20, size: 5, diskChanged: false })
+})
+
+describe('external change comparison', () => {
+  const id = fileTabId('/repo', 'draft.ts')
+  const dirty: Tab = { ...tab(id), rel: 'draft.ts', mtime: 5, size: 3, dirty: true, diskChanged: true }
+  const disk = { content: 'disk\r\n', size: 6, mtime: 10, binary: false }
+  beforeEach(() => {
+    split([dirty], [])
+    vi.mocked(api.statFile).mockResolvedValue({ size: disk.size, mtime: disk.mtime })
+    vi.mocked(api.readFile).mockResolvedValue(disk)
+    vi.mocked(getEditorState).mockReturnValue(EditorState.create({ doc: 'mine\n' }))
+  })
+  async function compare() {
+    const result = await loadDiskComparison(id)
+    if ('error' in result) throw new Error(result.error)
+    return result
+  }
+
+  it('prevents formatting from mutating a draft before a user can compare it', async () => {
+    Object.assign(testSettings, { formatMode: 'onSave', insertFinalNewline: true })
+    split([{ ...dirty, diskChanged: false }], [])
+    confirm.mockResolvedValueOnce(false)
+    expect(await useTabs.getState().save(id)).toBe(false)
+    expect(confirm).toHaveBeenCalledWith(expect.objectContaining({ compareTabId: id }))
+    expect(formatWithSelectedTool).not.toHaveBeenCalled()
+    expect(api.writeFile).not.toHaveBeenCalled()
+  })
+
+  it('installs the reviewed disk baseline and leaves a mixed result dirty and unwritten', async () => {
+    const snapshot = await compare()
+    expect(snapshot.comparison.disk).toEqual(['disk\n'])
+    expect(await snapshot.apply('mine\ndisk\n')).toBe(true)
+    expect(vi.mocked(cacheEditorState).mock.calls.at(-1)?.[1].doc.toString()).toBe('mine\ndisk\n')
+    expect(vi.mocked(markCleanDoc).mock.calls.at(-1)?.[1].toString()).toBe('disk\n')
+    expect(useTabs.getState().tabs[0]).toMatchObject({ dirty: true, diskChanged: false, eol: 'crlf', mtime: 10 })
+    expect(api.writeFile).not.toHaveBeenCalled()
+    expect(await snapshot.apply('mine\n')).toBe(false)
+  })
+
+  it('accepts the disk version without writing and clears both flags', async () => {
+    expect(await (await compare()).apply('disk\n')).toBe(true)
+    expect(useTabs.getState().tabs[0]).toMatchObject({ dirty: false, diskChanged: false, size: 6 })
+    expect(api.writeFile).not.toHaveBeenCalled()
+  })
+
+  it('compares an externally granted file using its exact path, without opening its directory', async () => {
+    const root = '/elsewhere/single.ts'
+    const external = { ...dirty, id: fileTabId(root, ''), root, rel: '', external: true, diskChanged: false }
+    split([external], [])
+    expect(await useTabs.getState().checkDiskChanged(external.id)).toBe(true)
+    const snapshot = await loadDiskComparison(external.id)
+    expect(snapshot).toHaveProperty('comparison')
+    expect(api.statFile).toHaveBeenCalledWith(root, '')
+    expect(api.readFile).toHaveBeenCalledExactlyOnceWith(root, '')
+    expect(api.writeFile).not.toHaveBeenCalled()
+  })
+
+  it('resumes enabled auto-save only after accepting the reviewed baseline', async () => {
+    vi.useFakeTimers()
+    try {
+      testSettings.autoSave = true
+      vi.mocked(api.writeFile).mockResolvedValue({ size: 6, mtime: 20 })
+      const snapshot = await compare()
+      await vi.advanceTimersByTimeAsync(2000)
+      expect(api.writeFile).not.toHaveBeenCalled()
+      expect(await snapshot.apply('mine\n')).toBe(true)
+      expect(api.writeFile).not.toHaveBeenCalled()
+      await vi.advanceTimersByTimeAsync(2000)
+      expect(api.writeFile).toHaveBeenCalledExactlyOnceWith('/repo', 'draft.ts', 'mine\r\n')
+      expect(useTabs.getState().tabs[0].dirty).toBe(false)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('rejects disk drift even when size and timestamp match, and rejects changed or closed buffers', async () => {
+    const snapshot = await compare()
+    vi.mocked(api.readFile).mockResolvedValueOnce({ ...disk, content: 'next\r\n' })
+    expect(await snapshot.apply('mixed')).toBe(false)
+    const pending = snapshot.apply('mixed')
+    vi.mocked(getEditorState).mockReturnValue(EditorState.create({ doc: 'later' }))
+    expect(await pending).toBe(false)
+    expect(useTabs.getState().tabs[0].diskChanged).toBe(true)
+    const latest = await compare()
+    split([], [])
+    expect(await latest.apply('mixed')).toBe(false)
+    expect(markCleanDoc).not.toHaveBeenCalled()
+    expect(api.writeFile).not.toHaveBeenCalled()
+  })
+
+  it('does not replace a remounted diff draft with the result for its former owner', async () => {
+    split([{ ...dirty, kind: 'diff', staged: false }], [])
+    const draft = { read: () => 'mine', apply: vi.fn() }
+    const release = registerDiffDraft(id, vi.fn(), draft)
+    const snapshot = await compare()
+    const remove = registerDiffDraft(id, vi.fn(), { ...draft })
+    release()
+    try {
+      expect(await snapshot.apply('merged')).toBe(false)
+      expect(draft.apply).not.toHaveBeenCalled()
+    } finally {
+      remove()
+    }
+  })
+
+  it('refuses binary or oversized snapshots without clearing the conflict marker', async () => {
+    vi.mocked(api.readFile).mockResolvedValueOnce({ ...disk, binary: true })
+    expect(await loadDiskComparison(id)).toEqual({ error: 'diff.binary' })
+    vi.mocked(api.statFile).mockResolvedValueOnce({ size: budget.largeFileBytes() + 1, mtime: 11 })
+    expect(await loadDiskComparison(id)).toEqual({ error: 'diskCompare.large' })
+    expect(api.readFile).toHaveBeenCalledOnce()
+    expect(useTabs.getState().tabs[0].diskChanged).toBe(true)
+  })
 })
 
 it('saves the buffer verbatim when asked to skip all formatting', async () => {

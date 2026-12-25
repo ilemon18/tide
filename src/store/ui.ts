@@ -11,6 +11,8 @@ export type ConfirmRequest = {
   message: string
   confirmText?: string
   danger?: boolean
+  /** Choosing Compare cancels this save before opening the conflict dialog. */
+  compareTabId?: string
   /** Enter confirms this dialog unless focus is on its cancel button. Reserved for destructive history actions. */
   confirmOnEnter?: boolean
   resolve: (ok: boolean) => void
@@ -76,6 +78,8 @@ type UiStore = {
   closeBranchMenu: () => void
 
   confirmReq: ConfirmRequest | null
+  diskCompareId: string | null
+  compareDisk: (id: string | null) => void
   confirm: (opts: Omit<ConfirmRequest, 'resolve'>) => Promise<boolean>
   answerConfirm: (ok: boolean) => void
 
@@ -168,6 +172,8 @@ export const useUi = create<UiStore>((set, get) => ({
   closeBranchMenu: () => set({ branchMenu: null }),
 
   confirmReq: null,
+  diskCompareId: null,
+  compareDisk: diskCompareId => set({ diskCompareId }),
   confirm: (opts) =>
     new Promise<boolean>((resolve) => {
       set({ confirmReq: { ...opts, resolve } })

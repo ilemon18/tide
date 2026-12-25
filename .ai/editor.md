@@ -13,6 +13,8 @@ scope:
   - src/components/EditorArea.test.tsx
   - src/components/TabBar.tsx
   - src/components/TabBar.test.tsx
+  - src/components/DiskComparisonDialog*.tsx
+  - src/lib/diskComparison*.ts
   - src/components/SearchBar*
   - src/editor/[!m]*
   - src/editor/m[!a]*
@@ -43,6 +45,8 @@ keywords:
   - codemirror
   - formatting
   - save
+  - disk
+  - 外部修改
   - 编辑器
   - 标签
   - 保存
@@ -52,7 +56,12 @@ keywords:
 
 Tabs own open/save/restore; panes own EditorViews; `stateCache` belongs to tabs. Markdown: [markdown.md](./markdown.md).
 
-- Opening restores language/state/caret/scroll; failed reads keep the tab. Containment precedes symlink rejection for Quick Open, mentions and Markdown images. External tabs need an exact grant, omit project features and close on project switch. Save restores EOL, clears dirty only on success and uses a project root for untitled files; plain save skips formatting hooks. Changed disk baselines pause auto-save pending overwrite/reload.
+- Opening restores language/state/caret/scroll. Failed reads keep the tab. Containment precedes symlink rejection for Quick Open, mentions and Markdown images. External tabs need an exact grant, omit project features and close on project switch. Save restores EOL, clears dirty only on success and uses a project root for untitled files. Plain save skips formatting hooks.
+- Disk changes pause auto-save. Compare cancels the pending overwrite and reads the current tab and disk on demand.
+  Bound both inputs by `largeFileBytes` and `diffRows` in `memoryBudget.ts`. Require a choice for each block,
+  with editor lines first for Both. Recheck draft ownership and disk text/metadata before applying. Set the
+  reviewed disk baseline and EOL, preserve undo, and resume configured auto-save only for dirty ordinary files.
+  Failed reads, cancellation and stale comparisons leave edits and overwrite protection intact.
 - One clean unpinned preview may exist per pane; edit/pin/drag/split promotes it and close releases unused state. Back/Forward restore pane/caret/scroll within the `memoryBudget` cap.
 - Agent chats stay out of Back/Forward history. While a chat is active, keep both controls visible and disable them and their commands. Returning to the same editor preserves both stacks. Opening a different file from chat records the prior editor position.
 - Running Agent tabs block ordinary closes. Confirm [unsent work](./agent-storage.md) once per batch for final
