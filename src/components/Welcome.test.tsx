@@ -81,12 +81,23 @@ it('shares the heading with the current project, caps recents at twelve and dele
   const current = within(region).getByRole('button', { name: 'welcome.currentProject: Current' })
   expect(current.getAttribute('aria-current')).toBe('true')
   expect(within(region).getByRole('heading', { name: 'welcome.recent' }).parentElement?.contains(current)).toBe(true)
-  const projects = within(region.querySelector<HTMLElement>('.welcome-project-grid')!).getAllByRole('button')
+  const projects = within(region.querySelector<HTMLElement>('.welcome-project-grid')!).getAllByRole('button', { name: /^Project / })
   expect(projects.map(button => button.textContent)).toEqual(Array.from({ length: 12 }, (_, index) => `Project ${index}`))
   expect(projects[0].getAttribute('data-tip')).toBe('/repo-0')
   fireEvent.click(projects[0])
   expect(openWorkspace).toHaveBeenCalledExactlyOnceWith('/repo-0')
   expect(workspace.setActiveRoot).not.toHaveBeenCalled()
+})
+
+it('removes only the selected recent folder without opening it', () => {
+  workspace.recent = [{ path: '/one', name: 'One' }, { path: '/two', name: 'Two' }]
+  render(<Welcome />)
+  const remove = screen.getByRole('button', { name: 'projects.removeRecentTip Two' })
+  expect(remove.classList.contains('opacity-0')).toBe(true)
+  expect(remove.classList.contains('group-hover:opacity-100')).toBe(true)
+  fireEvent.click(remove)
+  expect(workspace.removeRecent).toHaveBeenCalledExactlyOnceWith('/two')
+  expect(openWorkspace).not.toHaveBeenCalled()
 })
 
 it('keeps new-window and removal actions separate from a normal project switch', () => {
@@ -127,7 +138,7 @@ it('shows up to eight user-added favorite files and exposes add and more actions
   }))
   render(<Welcome />)
   const region = screen.getByRole('region', { name: 'favorites.title' })
-  const cards = within(region.querySelector<HTMLElement>('.welcome-project-grid')!).getAllByRole('button')
+  const cards = within(region.querySelector<HTMLElement>('.welcome-project-grid')!).getAllByRole('button', { name: /^Project / })
   expect(cards.map(card => card.textContent)).toEqual(Array.from({ length: 8 }, (_, index) => `file-${index}.ts`))
 
   fireEvent.click(within(region).getByRole('button', { name: 'favorites.addFile' }))

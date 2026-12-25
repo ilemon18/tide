@@ -1,3 +1,4 @@
+import { TideEmptyState } from './TideMark'
 import { Checkbox } from './Checkbox'
 import { useShortcut } from '../lib/useShortcut'
 import {
@@ -14,6 +15,7 @@ import {
   useState,
 } from 'react'
 import { useWorkspace } from '../store/workspace'
+import { GitSyncButton } from './GitSyncButton'
 import { useGit } from '../store/git'
 import { useTabs } from '../store/tabs'
 import { useBlame } from '../store/blame'
@@ -868,6 +870,10 @@ const RepoSection = memo(function RepoSection({
   const identityName = (temporaryIdentity ?? identityInfo?.effective)?.name ?? t('git.identityUnset')
   const identityDescription = temporaryIdentity ? `${identityName} · ${t('git.temporaryIdentity')}` : identityName
   const moreItems: MenuItem[] = [
+    { label: t('git.pull'), disabled: busy !== null, onClick: () => void pull(root.id) },
+    { label: t('git.push'), disabled: busy !== null, onClick: () => void push(root.id) },
+    { label: t('git.fetchAllTip'), disabled: busy !== null, onClick: () => void fetch(root.id) },
+    { type: 'separator' },
     { label: t('git.createBranch'), disabled: busy !== null || Boolean(operation) || !status.head,
       onClick: () => setDialog({ kind: 'create', root: root.id, current: status.branch }) },
     { label: t('git.forcePush'), danger: true, disabled: busy !== null || Boolean(operation) || !status.head,
@@ -939,8 +945,11 @@ const RepoSection = memo(function RepoSection({
     )
   }
 
+  const empty = status.isRepo && !status.error && !loading && !operation && !busy && !indexPending &&
+    !status.conflicts.length && !groups.staged.length && !changes.length
+
   return (
-    <div>
+    <div className={empty ? 'flex flex-auto flex-col' : undefined}>
       {historyMenu ? <GitCommitHistory root={root.id} {...historyMenu} onClose={closeHistory} onPick={pickHistory} /> : null}
       {dialog ? <GitDialogs key={`${dialog.kind}:${dialog.root}`} dialog={dialog} onClose={() => setDialog(null)} /> : null}
       {settingsOpen ? <GitSettings root={root.id} onClose={() => setSettingsOpen(false)} /> : null}
@@ -956,12 +965,8 @@ const RepoSection = memo(function RepoSection({
           className="flex min-w-0 cursor-pointer items-center gap-1.5 rounded text-left text-xs font-semibold text-fg/85 hover:bg-hover hover:text-fg disabled:cursor-not-allowed disabled:opacity-40">
           <span className="min-w-0 truncate">{status.branch}</span>
         </button>
-        {status.ahead > 0 ? <span className="text-2xs text-muted">↑{status.ahead}</span> : null}
-        {status.behind > 0 ? <span className="text-2xs text-muted">↓{status.behind}</span> : null}
         <div className="ml-auto flex items-center gap-0.5">
-          <ActionButton icon="arrow-down" tip={t('git.pull')} disabled={busy !== null} onClick={() => void pull(root.id)} />
-          <ActionButton icon="arrow-up" tip={t('git.push')} disabled={busy !== null} onClick={() => void push(root.id)} />
-          <ActionButton icon="download" tip={t('git.fetchAllTip')} disabled={busy !== null} onClick={() => void fetch(root.id)} />
+          {status.isRepo && <GitSyncButton root={root.id} status={status} busy={busy} />}
           <ActionButton icon={loading ? 'spinner' : 'refresh'} tip={t('git.refreshTip')} onClick={() => void refresh(root.id, true)} />
           <ActionButton
             icon="more"
@@ -1041,9 +1046,13 @@ const RepoSection = memo(function RepoSection({
         </div>
       ) : null}
 
-      {remoteAction && <div role="status" className="flex items-center gap-1.5 px-2 pb-1.5 text-xs text-muted">
-        <Icon name="spinner" size={12} className="motion-safe:animate-spin" />{remoteAction}
-      </div>}
+      {busy === 'fetch' ? (
+        <span role="status" className="sr-only">{remoteAction}</span>
+      ) : remoteAction && (
+        <div role="status" className="flex items-center gap-1.5 px-2 pb-1.5 text-xs text-muted">
+          <Icon name="spinner" size={12} className="motion-safe:animate-spin" />{remoteAction}
+        </div>
+      )}
       {pullSummary && <Suspense fallback={null}>
         <PullSummary key={pullSummary.range.after} root={root.id} summary={pullSummary} agentEnabled={agentEnabled} />
       </Suspense>}
@@ -1086,11 +1095,10 @@ const RepoSection = memo(function RepoSection({
           className="flex h-6 w-6 cursor-pointer items-center justify-center rounded text-muted hover:bg-hover hover:text-fg disabled:cursor-not-allowed disabled:opacity-40"><Icon name="close" size={12} /></button>
         </div>
         </div>
-        {submitHint && (message.trim() || status.staged.length > 0 || operation) && (
-          <div className="mt-1 text-2xs text-muted">{submitHint}</div>
-        )}
-        <div data-tip={submitHint} className="mt-1 flex items-stretch gap-px overflow-hidden rounded-[4px] bg-accent/60">
+        <div className="tide-commit-actions mt-1 flex items-stretch gap-px overflow-hidden rounded-[4px] bg-accent/60">
           <button
+            data-tip={submitHint}
+            aria-description={submitHint}
             disabled={!canSubmit}
             onClick={doCommit}
             className="min-w-0 flex-1 truncate cursor-pointer bg-accent px-2 py-1 text-xs font-medium text-accent-fg enabled:hover:brightness-105 enabled:active:brightness-95 disabled:cursor-not-allowed disabled:opacity-40"
@@ -1103,13 +1111,7 @@ const RepoSection = memo(function RepoSection({
         </div>
       </div>
 
-      {status.isRepo && !status.error && !loading && !operation && !busy && !status.conflicts.length &&
-        !indexPending && !turn && !status.staged.length && !changes.length ? (
-        <div role="status" className="flex items-center justify-center gap-1.5 px-3 py-4 text-xs text-muted">
-          <Icon name="check" size={14} className="shrink-0 text-success" />
-          {t('git.pullSummary.noFiles')}
-        </div>
-      ) : null}
+      {empty && <TideEmptyState label={t(turn ? 'git.turn.empty' : 'git.pullSummary.noFiles')} />}
 
       {renderGroup(
         'conflicts',
@@ -1236,30 +1238,20 @@ export function GitPanel() {
   }, [probeKey, turn?.target, refresh])
 
   if (roots.length === 0) {
-    return (
-      <div className="flex h-full items-center justify-center px-4 text-center text-sm text-muted">
-        {t('git.openProjectFirst')}
-      </div>
-    )
+    return <TideEmptyState className="h-full" label={t('git.openProjectFirst')} />
   }
 
   if (gitRoots.length === 0) {
-    return (
-      <div className="flex h-full flex-col items-center justify-center gap-2 px-5 text-center">
-        <Icon name="git" size={26} className="text-muted/60" />
-        <p className="text-sm text-muted">{t('git.notRepo')}</p>
-        <p className="text-2xs text-muted/70">{t('git.gitInitHint')}</p>
-      </div>
-    )
+    return <TideEmptyState className="h-full" label={`${t('git.notRepo')} ${t('git.gitInitHint')}`} />
   }
 
   return (
     <GitScrollContext.Provider value={scrollValue}>
       <div className="relative flex h-full min-h-0 flex-col">
         <div ref={scrollerRef} data-git-scroller className="overlay-scroll-pane min-h-0 flex-1 overflow-y-auto">
-          <div ref={contentRef}>
+          <div ref={contentRef} className="flex min-h-full flex-col">
             {gitRoots.map((root) => (
-              <div key={root.id} hidden={!!turn && root.id !== turn.target.root}>
+              <div key={root.id} className={turn && root.id !== turn.target.root ? 'hidden' : 'contents'}>
                 <RepoSection root={root} turn={turn?.target.root === root.id ? turn : undefined} />
               </div>
             ))}

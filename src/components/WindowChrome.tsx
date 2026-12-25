@@ -93,7 +93,12 @@ export function WindowCaptionRow({
       className={`tide-window-caption-row ${className ?? ''}`}
     >
       {slots.leadingOwner === owner ? (
-        <div className="tide-caption-leading">{leading}</div>
+        <div className="tide-caption-leading">
+          {owner === 'nav' && isMac() && (
+            <WindowDragArea className="tide-project-rail mr-auto w-[var(--shell-rail-width)] flex-none self-stretch bg-activity-bar" />
+          )}
+          {leading}
+        </div>
       ) : null}
       <div className={`tide-caption-row-content ${contentClassName ?? ''}`}>{children}</div>
       {trailing ? <div className="tide-caption-trailing">{trailing}</div> : null}

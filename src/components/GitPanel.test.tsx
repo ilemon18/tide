@@ -18,7 +18,7 @@ const { git, workspace, settings, tabs, actions, drag, ui, source, reviewPaths }
     temporaryIdentityRoot: null as string | null,
     preferences: {} as Record<string, unknown>, projectPreferences: {} as Record<string, unknown>,
     loadIdentity: vi.fn(), loadPreferences: vi.fn(), loadProjectPreferences: vi.fn(), setTemporaryIdentity: vi.fn(),
-    fetch: vi.fn(), clearStash: vi.fn(), commit: vi.fn(),
+    sync: vi.fn(), pull: vi.fn(), push: vi.fn(), fetch: vi.fn(), clearStash: vi.fn(), commit: vi.fn(),
     removeFiles: vi.fn(), ignoreFiles: vi.fn(), discardFiles: vi.fn(),
     loading: {} as Record<string, boolean>, refresh: vi.fn(), stage: vi.fn(), unstage: vi.fn(), discard: vi.fn(), resetConflict: vi.fn(),
     stashChanges: vi.fn(), popStash: vi.fn(), applyPreviousStash: vi.fn(), resetAll: vi.fn(),
@@ -126,7 +126,9 @@ it('centers file status letters in a fixed-width column under the review action'
   const badge = within(screen.getByTitle('staged.ts')).getByText('M')
   expect(badge.classList.contains('block')).toBe(true)
   expect(badge.classList.contains('text-center')).toBe(true)
-  for (const element of [badge, button('git.assist.review')]) {
+  const review = button('git.assist.review')
+  expect(review.classList.contains('tide-review-staged')).toBe(true)
+  for (const element of [badge, review]) {
     expect(element.classList.contains('w-[18px]')).toBe(true)
   }
 })
@@ -136,7 +138,8 @@ it('does not report a clean workspace when the turn filter hides changes', () =>
   git.statuses['/repo'].changes = [{ path: 'outside.ts', status: 'M' }]
   render(<GitPanel />)
   expect(screen.queryByTitle('outside.ts')).toBeNull()
-  expect(screen.queryByText('git.pullSummary.noFiles')).toBeNull()
+  expect(screen.queryByRole('status', { name: 'git.pullSummary.noFiles' })).toBeNull()
+  expect(screen.getByRole('status', { name: 'git.turn.empty' }).textContent).toBe('')
 })
 
 it('filters both Git lists without replacing the commit draft or staging hidden files', () => {
@@ -223,7 +226,7 @@ it('explains missing snapshots and truncated lists, and preserves conflicts when
   expect(screen.getByText('git.turn.truncated')).toBeTruthy()
   git.statuses['/repo'] = { ...git.statuses['/repo'], changes: [], conflicts: [{ path: 'other.ts', status: 'UU' }] }
   refreshRepo(rerender)
-  expect(screen.getByText('git.turn.empty')).toBeTruthy()
+  expect(screen.queryByRole('status', { name: 'git.turn.empty' })).toBeNull()
   expect(screen.getByTitle('other.ts')).toBeTruthy()
   expect(reviewPaths).not.toHaveBeenCalled()
 })
@@ -377,7 +380,11 @@ it('offers a refresh after an initial status read ends without a snapshot', () =
 it('keeps Apply previous stash available but disables Reset All without tracked changes', async () => {
   git.statuses['/repo'].changes = []
   const { container } = render(<GitPanel />)
-  expect(screen.getByText('git.pullSummary.noFiles')).toBeTruthy()
+  const empty = screen.getByRole('status', { name: 'git.pullSummary.noFiles' })
+  expect(empty.textContent).toBe('')
+  expect(empty.querySelector('svg path')?.getAttribute('stroke')).toBe('currentColor')
+  expect(empty.classList.contains('items-center')).toBe(true)
+  expect(empty.classList.contains('justify-center')).toBe(true)
   fireEvent.click(container.querySelector('[data-tip="git.moreActions"]') as HTMLElement)
   await screen.findByRole('button', { name: 'git.resetAll' })
   expect(button('git.stash.applyPrevious').disabled).toBe(false)
@@ -596,12 +603,48 @@ it('uses the native batch remove flow', async () => {
   fireEvent.click(button('git.deleteFile'))
   expect(git.removeFiles).toHaveBeenCalledWith('/repo', ['src/b.ts'])
 })
-it('fetches all remotes through the source control toolbar', () => {
+it('combines incoming and outgoing counts in the repository sync button', () => {
+  git.statuses['/repo'] = { ...git.statuses['/repo'], behind: 1, ahead: 2 }
+  render(<GitPanel />)
+  const sync = button('status.syncTip')
+  expect(sync.textContent).toBe('1↓ 2↑')
+  fireEvent.click(sync)
+  expect(git.sync).toHaveBeenCalledExactlyOnceWith('/repo')
+  expect(button('git.refreshTip')).toBeTruthy()
+})
+
+it('keeps fetch progress accessible without a second visible status row', () => {
+  git.busy = 'fetch'
+  render(<GitPanel />)
+  const status = screen.getByText('git.fetchAllTip')
+  expect(status.getAttribute('role')).toBe('status')
+  expect(status.classList.contains('sr-only')).toBe(true)
+  expect(button('status.syncTip').getAttribute('aria-disabled')).toBe('true')
+})
+
+it('hides sync counts and prevents sync during a merge', () => {
+  git.statuses['/repo'] = {
+    ...git.statuses['/repo'], behind: 1, operation: { kind: 'merge', label: 'Merge', canSkip: false },
+  }
+  render(<GitPanel />)
+  const sync = button('status.syncConflictTip')
+  expect(sync.textContent).toBe('')
+  fireEvent.click(sync)
+  expect(git.sync).not.toHaveBeenCalled()
+})
+
+it.each([
+  ['git.pull', 'pull'],
+  ['git.push', 'push'],
+  ['git.fetchAllTip', 'fetch'],
+] as const)('keeps %s available through the repository menu only', async (label, action) => {
   const { container } = render(<GitPanel />)
-  expect(container.querySelector('[data-tip="git.pull"]')).toBeTruthy()
-  expect(container.querySelector('[data-tip="git.push"]')).toBeTruthy()
-  fireEvent.click(container.querySelector('[data-tip="git.fetchAllTip"]')!)
-  expect(git.fetch).toHaveBeenCalledWith('/repo')
+  const toolbar = within(container.querySelector<HTMLElement>('.git-panel-tools')!)
+  expect(toolbar.queryByRole('button', { name: label })).toBeNull()
+  fireEvent.click(toolbar.getByRole('button', { name: 'git.moreActions' }))
+  fireEvent.click(await screen.findByRole('button', { name: label }))
+  expect(git[action]).toHaveBeenCalledExactlyOnceWith('/repo')
+  expect(git.sync).not.toHaveBeenCalled()
 })
 
 it('disables all path and filename copies for a multi-file selection', async () => {
@@ -633,6 +676,17 @@ it('reads history only on opening and does not requery when the panel rerenders'
   fireEvent.click(screen.getByRole('button', { name: 'saved message' }))
   expect(actions.gitCommitHistory).toHaveBeenCalledExactlyOnceWith('/repo')
   expect((screen.getByPlaceholderText('git.commitPlaceholder') as HTMLTextAreaElement).value).toBe('saved message')
+})
+
+it('keeps commit options available beside a disabled commit button', () => {
+  git.statuses['/repo'].changes = []
+  git.statuses['/repo'].staged = [{ path: 'src/a.ts', status: 'M' }]
+  render(<GitPanel />)
+  const commit = button('git.commit')
+  const options = button('git.commitOptions')
+  expect(Array.from(commit.closest('.tide-commit-actions')?.children ?? [])).toEqual([commit, options])
+  expect(commit.disabled).toBe(true)
+  expect(options.disabled).toBe(false)
 })
 
 it('marks the skip-check option red and shows its state in the commit button', async () => {
@@ -816,16 +870,22 @@ it('rejects a draft if the index changed during generation', async () => {
   expect(git.commit).not.toHaveBeenCalled()
 })
 
-it('explains the missing stage or message without changing submission gates', () => {
+it('shows missing commit requirements in the submit tooltip without an inline hint', () => {
   const { rerender } = render(<GitPanel />)
   const input = screen.getByPlaceholderText('git.commitPlaceholder')
   fireEvent.change(input, { target: { value: 'draft' } })
-  expect(screen.getByText('git.needStage')).toBeTruthy()
+  expect(screen.queryByText('git.needStage')).toBeNull()
+  expect(button('git.commit').getAttribute('data-tip')).toBe('git.needStage')
   expect(button('git.commit').disabled).toBe(true)
   fireEvent.change(input, { target: { value: '' } })
   git.statuses['/repo'].staged = [{ path: 'other.ts', status: 'A' }]
   refreshRepo(rerender)
-  expect(screen.getByText('git.needMessage')).toBeTruthy()
+  expect(screen.queryByText('git.needMessage')).toBeNull()
+  expect(button('git.commit').getAttribute('data-tip')).toBe('git.needMessage')
+  expect(button('git.commitOptions').getAttribute('data-tip')).toBe('git.commitOptions')
   expect(button('git.commit').disabled).toBe(true)
+  fireEvent.change(input, { target: { value: 'draft' } })
+  expect(button('git.commit').getAttribute('data-tip')).toBeNull()
+  expect(button('git.commit').disabled).toBe(false)
   expect(git.commit).not.toHaveBeenCalled()
 })

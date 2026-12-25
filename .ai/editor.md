@@ -54,6 +54,7 @@ Tabs own open/save/restore; panes own EditorViews; `stateCache` belongs to tabs.
 
 - Opening restores language/state/caret/scroll; failed reads keep the tab. Containment precedes symlink rejection for Quick Open, mentions and Markdown images. External tabs need an exact grant, omit project features and close on project switch. Save restores EOL, clears dirty only on success and uses a project root for untitled files; plain save skips formatting hooks. Changed disk baselines pause auto-save pending overwrite/reload.
 - One clean unpinned preview may exist per pane; edit/pin/drag/split promotes it and close releases unused state. Back/Forward restore pane/caret/scroll within the `memoryBudget` cap.
+- Agent chats stay out of Back/Forward history. While a chat is active, hide both controls and disable their commands. Returning to the same editor preserves both stacks. Opening a different file from chat records the prior editor position.
 - Running Agent tabs block ordinary closes. Confirm [unsent work](./agent-storage.md) once per batch for final
   views only, before the file save prompt. Cancel or changed ownership preserves the batch. Close Unmodified
   skips chats with drafts or queued items in the store, menu and commands.

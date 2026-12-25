@@ -47,7 +47,7 @@ vi.mock('../lib/clipboard', () => ({ copyText: vi.fn() }))
 vi.mock('../lib/fileDragState', () => ({ beginFilePointerDrag: drag.begin, wasFileDragJustFinished: () => drag.justFinished }))
 vi.mock('../i18n', () => ({ useT: () => (key: string) => key, useLocale: () => 'en', t: (key: string) => key }))
 vi.mock('./FileIcon', () => ({ FileIcon: () => null }))
-vi.mock('./Icon', () => ({ Icon: () => null }))
+vi.mock('./Icon', () => ({ Icon: ({ name }: { name: string }) => <span aria-hidden="true" data-icon={name} /> }))
 vi.mock('./ContextMenu', () => ({ ContextMenu: ({ items }: { items: MenuItem[] }) => <div data-testid="tree-menu">
   {items.map((item, index) => item.type === 'separator' ? <hr key={index} />
     : <button key={index} data-shortcut={item.shortcut} onClick={item.onClick}>{item.label}</button>)}
@@ -94,13 +94,14 @@ function runAnimationFramesImmediately() {
   })
 }
 
-it.each([false, true])('leaves a loaded tree blank without a placeholder (hidden entries=%s)', hidden => {
+it.each([false, true])('centers the empty mark outside the virtual tree (hidden entries=%s)', hidden => {
   if (hidden) workspace.roots[0].tree[''].entries = [{
     name: '.hidden', path: '.hidden', isDir: false, isSymlink: false, ignored: false, size: 0, mtime: 0,
   }]
   const { container } = render(<FileTree />)
   const tree = container.querySelector('.tree-pane')!
   expect(tree.textContent).toBe('')
+  expect(tree.nextElementSibling?.querySelector('svg path')?.getAttribute('stroke')).toBe('currentColor')
   // Only the virtual row spacer remains; an empty-state container must not occupy space.
   expect(tree.childElementCount).toBe(1)
   expect(screen.queryByText('explorer.reading')).toBeNull()
@@ -139,7 +140,9 @@ it('keeps the collapsed hint actionable even when the roots have not been read',
   }))
   render(<FileTree />)
   expect(screen.queryByText('explorer.reading')).toBeNull()
-  fireEvent.click(screen.getByRole('button', { name: 'explorer.collapsed' }))
+  const expand = screen.getByRole('button', { name: 'explorer.collapsed' })
+  expect(expand.querySelector('[data-icon="chevron-right"]')).toBeTruthy()
+  fireEvent.click(expand)
   expect(toggleRootCollapsed.mock.calls).toEqual([['/repo'], ['/other']])
 })
 
@@ -184,6 +187,7 @@ it('fills the selected row across the pane\'s whole scrollable width', () => {
   expect(pane.style.getPropertyValue('--tree-row-fill')).toBe('420px')
   const row = container.querySelector<HTMLElement>('.tree-row')!
   expect(row.style.minWidth).toBe('var(--tree-row-fill, 100%)')
+  expect(row.style.paddingLeft).toBe('var(--shell-nav-inset)')
 })
 
 it('pins directory change dots to the visible edge while row fill spans the scroll width', () => {
@@ -208,6 +212,7 @@ it('pins directory change dots to the visible edge while row fill spans the scro
   expect(row.style.minWidth).toBe('var(--tree-row-fill, 100%)')
   expect(mark.style.position).toBe('sticky')
   expect(mark.style.right).toBe('8px')
+  expect(mark.style.paddingRight).toBe('6px')
   expect(mark.querySelector('.bg-git-modified')).toBeTruthy()
 })
 
@@ -504,6 +509,12 @@ it('extends a folder expansion downward instead of pinning the new bottom', asyn
   // The rows above dir stay put; the child is allowed to appear below the old viewport.
   expect(tree.scrollTop).toBe(oldMax)
   expect(tree.scrollTop).toBeLessThan((entries.length + 1) * ROW_H - 240)
+})
+
+it('keeps the current file label free of underlines', async () => {
+  const fs = await vi.importActual<{ readFileSync(path: string, encoding: 'utf8'): string }>('node:fs')
+  const css = fs.readFileSync('src/styles/index.css', 'utf8')
+  expect(css).not.toMatch(/\.tree-row[^{}]*\[data-tree-label\][^{]*\{[^}]*text-decoration[^:]*:\s*underline/)
 })
 
 it('pages the tree with ⌘/Ctrl arrows without moving the selection', () => {

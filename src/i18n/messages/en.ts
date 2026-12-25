@@ -993,7 +993,7 @@ export const en = {
   'explorer.loadMore': 'Load more ({loaded}/{total})',
   'explorer.empty': 'No project open',
   'explorer.openFolder': 'Open folder',
-  'explorer.collapsed': 'Collapsed · click to expand',
+  'explorer.collapsed': 'Expand project',
   'explorer.reading': 'Reading…',
   'explorer.newFile': 'New file…',
   'explorer.newFolder': 'New folder…',
@@ -1780,7 +1780,7 @@ export const en = {
   'agent.plan.continueAction': 'Continue planning',
 
   // Configuration transfer, release history and terminal tab actions.
-  "settings.section.config.label": "Configuration export",
+  "settings.section.config.label": "Configuration",
   "config.transfer": "Import & export configuration",
   "config.transferHint": "Includes all preferences and keyboard shortcuts. Missing or invalid values use defaults; unknown fields are retained. Import saves settings.before-import.json for recovery. Workspace sessions and chat transcripts are stored separately.",
   "config.export": "Export JSON",

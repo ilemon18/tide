@@ -203,15 +203,16 @@ describe('return from Git Graph', () => {
 
   it('keeps a single graph on the strip through back, forward and Explorer', async () => {
     const tabs = useTabs.getState()
+    tabs.activate(file.id)
     tabs.openGitGraph('/repo')
     await tabs.navigate('back')
     expect(useTabs.getState().groups.map(group => group.order)).toEqual([[file.id, graphId], [chat.id]])
-    expect(useTabs.getState().activeId).toBe(chat.id)
+    expect(useTabs.getState().activeId).toBe(file.id)
     await tabs.navigate('forward')
     expect(useTabs.getState().splitOrientation).toBeNull()
     expect(useTabs.getState().activeId).toBe(graphId)
     expect(tabs.openRecentFile('/repo')).toBe(true)
-    expect(useTabs.getState()).toMatchObject({ activeId: chat.id, activeGroupId: 'secondary', splitOrientation: 'row' })
+    expect(useTabs.getState()).toMatchObject({ activeId: file.id, activeGroupId: 'primary', splitOrientation: 'row' })
     expect(useTabs.getState().tabs.filter(item => item.id === graphId)).toHaveLength(1)
   })
 
@@ -251,8 +252,9 @@ describe('return from Git Graph', () => {
 
   it('does not show a background graph beside a chat after the last file closes', async () => {
     const tabs = useTabs.getState()
+    tabs.activate(file.id)
     tabs.openGitGraph('/repo')
-    await tabs.navigate('back')
+    tabs.activate(chat.id)
     await tabs.close(file.id)
     expectSinglePane([graphId, chat.id], chat.id)
     expect(useTabs.getState().graphReturn).toBeNull()
@@ -261,12 +263,13 @@ describe('return from Git Graph', () => {
   it('keeps the return layout and history when closing the workspace is cancelled', async () => {
     split([{ ...file, dirty: true }], [chat])
     const tabs = useTabs.getState()
+    tabs.activate(file.id)
     tabs.openGitGraph('/repo')
     confirmUnsaved.mockResolvedValueOnce('cancel')
     await tabs.closeEverything()
     expect(useTabs.getState().activeId).toBe(graphId)
     await tabs.navigate('back')
-    expect(useTabs.getState()).toMatchObject({ activeId: chat.id, splitOrientation: 'row' })
+    expect(useTabs.getState()).toMatchObject({ activeId: file.id, splitOrientation: 'row' })
   })
 
   it('keeps the chat and places a newly opened diff in the code pane', async () => {
@@ -285,6 +288,47 @@ describe('navigation history', () => {
     useWorkspaceCalls.roots = [{ id: '/repo', isGitRepo: true }]
     split([b, a], [chat])
     useTabs.setState({ activeGroupId: 'primary', activeId: a.id })
+  })
+
+  it('suspends both history directions across focused chats and resumes in the same editor', async () => {
+    const tabs = useTabs.getState()
+    tabs.jumpToLine(8)
+    tabs.activate(b.id)
+    await tabs.navigate('back')
+    const history = useTabs.getState().navigation
+    expect(tabs.canNavigate('back')).toBe(true)
+    expect(tabs.canNavigate('forward')).toBe(true)
+    tabs.setActiveGroup('secondary')
+    tabs.openChat('two', '/repo', 'Two')
+    for (const direction of ['back', 'forward'] as const) {
+      expect(tabs.canNavigate(direction)).toBe(false)
+      await tabs.navigate(direction)
+      expect(useTabs.getState().activeId).toBe('chat:two')
+    }
+    tabs.activate(a.id)
+    expect(useTabs.getState().navigation).toEqual(history)
+    await tabs.navigate('forward')
+    expect(useTabs.getState().activeId).toBe(b.id)
+  })
+
+  it('keeps same-file jumps when closing a chat returns to the editor', async () => {
+    const tabs = useTabs.getState()
+    tabs.jumpToLine(8)
+    tabs.activate(chat.id)
+    await tabs.close(chat.id)
+    expect(useTabs.getState().activeId).toBe(a.id)
+    await tabs.navigate('back')
+    expect(useTabs.getState().reveal).toMatchObject({ tabId: a.id, line: 1 })
+  })
+
+  it('returns directly to the departing file when another file opens from chat', async () => {
+    const tabs = useTabs.getState()
+    tabs.markCursor(a.id, 9, 3)
+    tabs.activate(chat.id)
+    tabs.activate(b.id)
+    await tabs.navigate('back')
+    expect(useTabs.getState().reveal).toMatchObject({ tabId: a.id, line: 9, col: 3 })
+    expect(tabs.canNavigate('back')).toBe(false)
   })
 
   it('records jumps and tab changes once, not each cursor movement, and branches after back', async () => {
@@ -346,8 +390,9 @@ describe('navigation history', () => {
   })
 
   it.each(['missing', 'binary'])('keeps earlier history reachable after a preview becomes %s', async reason => {
-    split([{ ...a, temporary: true }], [chat])
+    split([file, { ...a, temporary: true }], [chat])
     const tabs = useTabs.getState()
+    tabs.activate(file.id)
     tabs.activate(a.id)
     const payload = { content: 'b', binary: false, size: 1, mtime: 1 }
     vi.mocked(api.readFile).mockResolvedValueOnce(payload)
@@ -358,7 +403,8 @@ describe('navigation history', () => {
     expect(useTabs.getState().activeId).toBe(b.id)
     expect(tabs.canNavigate('forward')).toBe(false)
     await tabs.navigate('back')
-    expect(useTabs.getState().activeId).toBe(chat.id)
+    expect(useTabs.getState().activeId).toBe(file.id)
+    expect(tabs.canNavigate('back')).toBe(false)
   })
 
   it('does not steal focus from a newer tab when a preview read arrives late', async () => {

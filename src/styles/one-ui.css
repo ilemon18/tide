@@ -31,6 +31,20 @@
     color: var(--c-fg);
   }
 
+  & .tide-commit-actions {
+    gap: 6px;
+    overflow: visible;
+    background-color: transparent;
+  }
+
+  & .tide-review-staged {
+    color: var(--c-accent);
+
+    &:hover {
+      background-color: var(--c-row-selected);
+    }
+  }
+
   & :is(.tide-activity-bar button, button.bg-accent, button.bg-danger, button.bg-panel-alt) {
     border-radius: 999px;
 

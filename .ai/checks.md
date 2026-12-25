@@ -60,6 +60,14 @@ keywords:
 
 ## Guard map
 
+- ActivityBar, WorkspaceChrome and palette tests guard the borderless activity rail and its shared project badge surface.
+
+- GitPanel and StatusBar tests cover repository sync, screen-reader-only Fetch progress, incoming/outgoing counts and individual remote actions in the repository menu.
+
+- GitPanel, FileTree, SearchPanel and AgentTaskCenter tests cover monochrome empty states, accessible labels and isolation from virtual rows.
+
+- `tabs.test.ts` and `TabBar.test.tsx` guard Agent chat exclusion from Back/Forward, command availability, split focus and editor history restoration.
+
 - Keyboard and feedback regressions live in the adjacent Splitter, Toasts, TabBar, TerminalPanel, SearchPanel, SettingsView, GitPanel and AgentComposer component tests. Manually exercise narrow panes, focus return and IME on both desktop engines.
 
 - `vite.config.ts` `test` block runs the frontend suite on `vmThreads` (jsdom created once per worker) with `maxWorkers` capped at 6; release still runs the full `pnpm test:frontend`.
@@ -67,7 +75,7 @@ keywords:
 - CI runs Ubuntu/Windows/macOS on tags/manual dispatch. Native accounts, IME, layout, scrolling and cursors need manual checks; WebView2 follows [the Windows check](../docs/windows-responsiveness-check.md). Tests live beside owners.
 - Rust state/update and `workspace.startup.test.ts` guard update window order, one-shot restore and legacy fallback.
 - [Themes](./themes.md) — `palettes.test.ts`, `graphPalette.test.ts`, `apply.test.ts` and `settings.test.ts` cover glass edges, theme slots, contrast, system paint cache and sync.
-- [Runtime](./runtime.md) owns macOS caption alignment. `window_caption.rs` tests geometry and scheduling. `WorkspaceChrome*.test.tsx` guards caption ownership, dimensions and drag permissions. Manually compare centers within one physical pixel on the built-in display after launch, new windows, sidebar changes, focus, restore, resize, theme changes, fullscreen exit and display changes.
+- [Runtime](./runtime.md) owns macOS caption alignment. `window_caption.rs` tests native group offsets and scheduling. `WorkspaceChrome*.test.tsx` guards caption ownership, matching native, project label and FileTree offsets (with `FileTree.test.tsx`), badge hit testing, activity bar placement and rail dragging. Manually compare centers within one physical pixel on the built-in display after launch, new windows, sidebar changes, focus, restore, resize, theme changes, fullscreen exit and display changes.
 - [Overlays](./overlays.md): `Overlay.test.tsx` covers stack/focus/dismiss, `Overlays.test.tsx` project action keys. `pnpm check:overlays` rejects custom scrims, alert roles, modal z-indexes and legacy dialog helpers outside the shared layer.
 
 - AgentTaskCenter, agentTasks, AgentChat and agent tests cover project/window scope, decision priority, filters,
@@ -88,7 +96,7 @@ keywords:
   command syntax and tail limits. Native process teardown and Windows command discovery need manual acceptance.
 - Editor/session tests cover opt-in recovery, pin/wrap, lazy restoration, outline reuse and Windows edit timing. Quick Open, watcher and chain tests cover capped indexing, cancellation and one invalidation per batch.
 - AgentChat, GitPanel, SearchPanel, search and TerminalTools tests guard retry and draft isolation.
-- Terminal tests cover idle/EOF, routing, exits, Unicode tails, trims and fit. Graph/picker tests cover Windows overscan and deferred menus. Welcome tests guard lazy tool detection.
+- Terminal tests cover idle/EOF, routing, exits, Unicode tails, trims and fit. Graph/picker tests cover Windows overscan and deferred menus. Welcome tests guard lazy tool detection and recent folder removal without switching.
 
 ## Documentation contract
 

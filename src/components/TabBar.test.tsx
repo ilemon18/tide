@@ -76,6 +76,7 @@ beforeEach(() => {
   vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} })
   useTabs.setState({
     tabs: [tab('chat:one'), tab('example', 'file'), tab('chat:pinned', 'chat', true)],
+    activeId: 'chat:one',
     groups: [{ id: 'primary', activeId: 'chat:one', order: ['chat:one', 'example', 'chat:pinned'] }],
     activeGroupId: 'primary', splitOrientation: null,
   })
@@ -345,6 +346,12 @@ it('exposes one pair of history controls and leaves the focused pane alone on po
   const state = useTabs.getState()
   vi.mocked(state.canNavigate).mockImplementation(direction => direction === 'back')
   render(<TabBar groupId="primary" />)
+  expect(screen.queryByRole('button', { name: 'commands.view.back' })).toBeNull()
+  expect(screen.queryByRole('button', { name: 'commands.view.forward' })).toBeNull()
+  act(() => useTabs.setState({
+    activeId: 'example',
+    groups: state.groups.map(group => ({ ...group, activeId: 'example' })),
+  }))
   const back = screen.getByRole('button', { name: 'commands.view.back' })
   fireEvent.pointerDown(back)
   expect(state.setActiveGroup).not.toHaveBeenCalled()

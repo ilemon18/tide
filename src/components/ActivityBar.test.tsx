@@ -90,7 +90,10 @@ afterEach(() => cleanup())
 
 it('identifies the current navigation item independently of the terminal toggle', () => {
   renderBar({ view: 'search' })
-  expect(screen.getByRole('button', { current: true }).getAttribute('aria-label')).toBe('activity.searchTip')
+  const current = screen.getByRole('button', { current: true })
+  expect(current.getAttribute('aria-label')).toBe('activity.searchTip')
+  expect(current.className).toContain('bg-row-selected')
+  expect(current.querySelector('.left-0.bg-accent')).toBeNull()
 })
 
 it('opens the welcome tab once and ignores the second click of a double-click', () => {
@@ -155,12 +158,12 @@ it('keeps Source Control available for an ordinary directory without opening a g
   expect(actions.openGitGraph).not.toHaveBeenCalled()
 })
 
-it('draws the fixed-width rail divider when navigation is visible', () => {
+it('keeps the fixed-width activity rail borderless', () => {
   const { container } = renderBar()
   const rail = container.querySelector('.tide-activity-bar')
   expect(rail?.className).toContain('bg-activity-bar')
-  expect(rail?.className).toContain('border-r')
-  expect(rail?.className).toContain('border-line-soft')
+  expect(rail?.className).toContain('w-[var(--shell-rail-width)]')
+  expect(rail?.className).not.toContain('border-r')
   expect(screen.queryByRole('button', { name: 'titlebar.projectAria' })).toBeNull()
 })
 

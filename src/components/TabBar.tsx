@@ -14,6 +14,7 @@ import { useWorkspace } from '../store/workspace'
 import { errorText } from '../lib/ipc'
 import { sameFavoritePath } from '../lib/favoriteFiles'
 import { groupTabs, useTabs, type Tab, type TabGroupId } from '../store/tabs'
+import { chatActive } from '../store/tabNavigation'
 import { isSvgPath } from '../lib/media'
 import { basename } from '../lib/paths'
 import { isMarkdownPath } from '../lib/markdown'
@@ -195,10 +196,12 @@ const TabItem = memo(function TabItem({
 })
 
 function NavigationButtons() {
+  const inChat = useTabs(chatActive)
   const back = useTabs(state => state.canNavigate('back'))
   const forward = useTabs(state => state.canNavigate('forward'))
   const backTip = useShortcutTip('view.back', 'commands.view.back')
   const forwardTip = useShortcutTip('view.forward', 'commands.view.forward')
+  if (inChat) return null
   return (
     <div className="mr-1 flex shrink-0 items-center" onPointerDown={event => event.stopPropagation()}>
       {(['back', 'forward'] as const).map(direction => {

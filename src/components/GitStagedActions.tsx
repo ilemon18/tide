@@ -119,7 +119,7 @@ export function GitReviewStagedAction({ controller }: { controller: GitStagedAct
     <button type="button" aria-label={t('git.assist.review')} data-tip={t('git.assist.reviewTip')}
       disabled={controller.locked || !!controller.pending}
       onClick={() => void controller.run('review')}
-      className={`${groupIconAction} text-success hover:bg-success/15`}>
+      className={`${groupIconAction} tide-review-staged text-success hover:bg-success/15`}>
       <Icon name={controller.pending === 'review' ? 'refresh' : 'eye'} size={12}
         className={controller.pending === 'review' ? 'animate-spin' : undefined} />
     </button>

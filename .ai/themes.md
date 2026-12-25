@@ -47,6 +47,7 @@ owns file-icon ids. Persistence: [settings.md](./settings.md).
   slots. Keep reading surfaces opaque and scope materials to the two theme ids in `liquid-glass.css`.
   Keep highlights diagonal to avoid vertical seams. Only supported normal profiles blur floating surfaces.
   Reduced transparency and lightweight use solid fills.
+- The project badge and activity bar share a borderless rail. `derivedSurfaceVars` in `palettes.ts` supplies its tint. Liquid Glass paints a continuous gradient on the navigation parent.
 - One UI 9 uses opaque cards, a separate shell canvas and blue row selections in both slots. Keep shared radii and control styles scoped to its ids in `one-ui.css`.
 - Lifted surfaces, shell cards, navigation and popups use shared tokens, not per-theme component styles. The six
   neutral light themes in `NEUTRAL_LIGHT_THEME_IDS` use the app-owned ramp (`#ffffff` chrome, `#fafaf8` panels and

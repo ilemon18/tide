@@ -4,6 +4,7 @@ import {
   DEFAULT_APPEARANCE,
   DEFAULT_DARK_THEME,
   DEFAULT_THEME,
+  isNeutralLightTheme,
   normalizeThemeSlot,
   paletteFor,
   paletteForId,
@@ -13,6 +14,23 @@ import {
 } from './palettes'
 
 describe('theme palettes', () => {
+  it('derives the activity rail from each theme’s navigation surfaces', () => {
+    for (const palette of Object.values(palettes)) {
+      const vars = cssVars(palette)
+      const rail = vars['--c-activity-bar-surface']
+      if (isNeutralLightTheme(palette.id)) {
+        expect(rail).toBe(vars['--c-panel'])
+        expect(rail).not.toBe(vars['--c-navigation'])
+      } else if (palette.id.startsWith('one-ui-')) {
+        expect(rail).toBe('var(--c-shell-canvas)')
+        expect(vars['--c-shell-canvas']).not.toBe(vars['--c-navigation'])
+      } else {
+        expect(rail).toContain('color-mix(')
+        expect(rail).toContain(vars['--c-navigation'])
+      }
+    }
+  })
+
   it('keeps Liquid Glass highlights off vertical edges', async () => {
     // Vitest stubs stylesheet imports, including ?raw.
     const fs = await vi.importActual<{ readFileSync(path: string, encoding: 'utf8'): string }>('node:fs')

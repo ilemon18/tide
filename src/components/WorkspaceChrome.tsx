@@ -44,14 +44,12 @@ export function WorkspaceNavigation({
             <WindowDragArea />
           </WindowCaptionRow>
           {sidebarVisible ? (
-            <div className="tide-project-bar flex h-[36px] shrink-0 items-stretch">
-              {/* Matches the activity rail's width and hairline below, centering the badge on its icons while
-                  the divider runs continuously up through the project row. */}
-              <div className="tide-project-rail flex w-[var(--shell-rail-width)] shrink-0 items-center justify-center border-r border-line-soft bg-activity-bar">
+            <div className="tide-project-bar flex h-[var(--shell-project-height)] shrink-0 items-stretch">
+              {/* Continue the activity rail through the project badge. */}
+              <div className="tide-project-rail flex w-[var(--shell-rail-width)] shrink-0 items-center justify-center bg-activity-bar">
                 {projectBadge}
               </div>
-              {/* 16px cell padding + the label's 6px inset lands on the tree's 22px first-level indent. */}
-              <div className="tide-project-header flex min-w-0 flex-1 items-center pl-4 pr-2.5">
+              <div className="tide-project-header flex min-w-0 flex-1 items-center pr-2.5">
                 {projectHeader}
               </div>
             </div>

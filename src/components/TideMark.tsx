@@ -1,7 +1,14 @@
-/**
- * Tide's wave mark: `brand` = dark teal gradient rounded block + white double wave (welcome page);
- * `muted` = no background, plain currentColor gray (empty editor pane).
- */
+/** Match the empty editor pane and keep the reason available to screen readers. */
+export function TideEmptyState({ label, className = '' }: { label?: string; className?: string }) {
+  return (
+    <div role={label ? 'status' : undefined} aria-label={label} aria-hidden={label ? undefined : true}
+      className={`flex min-h-0 flex-auto items-center justify-center overflow-hidden ${className}`}>
+      <TideMark size={96} tone="muted" />
+    </div>
+  )
+}
+
+/** The welcome mark uses a gradient. Empty panes use the monochrome wave. */
 type Props = {
   size?: number
   tone?: 'brand' | 'muted'

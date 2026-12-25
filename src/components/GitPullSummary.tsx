@@ -1,3 +1,4 @@
+import { TideEmptyState } from './TideMark'
 import { useEffect, useId, useState } from 'react'
 import { useT } from '../i18n'
 import { api, errorText, type GitPullSummary } from '../lib/ipc'
@@ -117,13 +118,12 @@ function PullDetails({ root, summary, counts, agentEnabled, onClose }: Props & {
           </div>
           <div className="flex min-h-0 min-w-0 flex-1 flex-col">
             {selected && <div className="truncate px-4 py-2 font-mono" title={selected}>{selected}</div>}
-            {!selected || !current || current.info
-              ? <div role="status" className="break-words p-5 text-muted">
-                  {!selected ? t('git.pullSummary.noFiles') : current?.info || t('diff.loading')}
-                </div>
-              : current.patch && /^@@ /m.test(current.patch)
-                ? <GitPatchPreview key={selected} patch={current.patch} />
-                : <pre className="overflow-auto p-4">{current.patch}</pre>}
+            {!selected ? <TideEmptyState label={t('git.pullSummary.noFiles')} />
+              : !current || current.info
+                ? <div role="status" className="break-words p-5 text-muted">{current?.info || t('diff.loading')}</div>
+                : current.patch && /^@@ /m.test(current.patch)
+                  ? <GitPatchPreview key={selected} patch={current.patch} />
+                  : <pre className="overflow-auto p-4">{current.patch}</pre>}
           </div>
         </div>
       </DialogBody>

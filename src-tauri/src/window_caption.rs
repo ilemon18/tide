@@ -18,6 +18,16 @@ use tauri::WindowEvent;
 // Window coordinates in points, measured from the top. See index.css and WorkspaceChrome.mac.test.
 const CENTER: f64 = 24.0;
 const LEFT: f64 = 32.0;
+// Shell inset + activity rail + project label padding, in window points.
+const NAV_LEFT: f64 = 68.0;
+
+fn caption_left(navigation: bool) -> f64 {
+    if navigation {
+        NAV_LEFT
+    } else {
+        LEFT
+    }
+}
 
 fn target(mut rect: NSRect, top: f64, x: f64, scale: f64) -> Option<NSRect> {
     let snap = |v: f64| (v * scale).round() / scale;
@@ -48,6 +58,7 @@ fn align(
     lights: &[Retained<NSButton>; 3],
     container: &NSView,
     spacing: &Cell<Option<f64>>,
+    left: f64,
 ) -> Option<bool> {
     // All superviews here belong to the live window hierarchy on the AppKit thread.
     let scale = window.backingScaleFactor();
@@ -82,7 +93,7 @@ fn align(
     let mut changed = resized;
     for (i, button) in lights.iter().enumerate() {
         let current = bounds(button);
-        let x = LEFT + spacing * i as f64;
+        let x = left + spacing * i as f64;
         let dest = target(current, top, x, scale);
         if let Some(rect) = dest {
             let parent = unsafe { button.superview() }?;
@@ -128,6 +139,7 @@ impl Gate {
 
 struct Caption {
     id: u64,
+    navigation: Cell<bool>,
     window: Weak<NSWindow>,
     spacing: Cell<Option<f64>>,
     gate: Gate,
@@ -216,7 +228,13 @@ impl Caption {
             }
         }
         drop(frames);
-        align(window, &lights, &container, &self.spacing)
+        align(
+            window,
+            &lights,
+            &container,
+            &self.spacing,
+            caption_left(self.navigation.get()),
+        )
     }
 
     fn apply(&self) -> bool {
@@ -235,7 +253,7 @@ impl Caption {
         retry
     }
 
-    fn attach(window: &NSWindow, label: String) {
+    fn attach(window: &NSWindow, label: String, navigation: bool) {
         static NEXT: AtomicU64 = AtomicU64::new(1);
         let id = NEXT.fetch_add(1, Ordering::Relaxed);
         let mut events = Observers::default();
@@ -265,6 +283,7 @@ impl Caption {
         }
         let caption = Rc::new(Self {
             id,
+            navigation: Cell::new(navigation),
             window: Weak::new(window),
             spacing: Cell::new(None),
             gate: Gate::default(),
@@ -277,7 +296,19 @@ impl Caption {
     }
 }
 
-pub fn show(window: &tauri::WebviewWindow) -> tauri::Result<()> {
+pub fn set_navigation(window: &tauri::Window, navigation: bool) -> tauri::Result<()> {
+    let label = window.label().to_owned();
+    window.run_on_main_thread(move || {
+        let caption = WINDOWS.with(|all| all.borrow().get(&label).cloned());
+        if let Some(caption) = caption {
+            if caption.navigation.replace(navigation) != navigation {
+                caption.schedule(true);
+            }
+        }
+    })
+}
+
+pub fn show(window: &tauri::WebviewWindow, navigation: bool) -> tauri::Result<()> {
     let handle = window.clone();
     window.run_on_main_thread(move || {
         if let Ok(ptr) = handle.ns_window() {
@@ -285,6 +316,7 @@ pub fn show(window: &tauri::WebviewWindow) -> tauri::Result<()> {
             Caption::attach(
                 unsafe { &*ptr.cast::<NSWindow>() },
                 handle.label().to_owned(),
+                navigation,
             );
         }
         let _ = handle.show();
@@ -338,6 +370,19 @@ mod tests {
                     assert!(target(fixed, 840., x, scale).is_none());
                 }
             }
+        }
+    }
+
+    #[test]
+    fn toggling_navigation_moves_the_native_group_without_resizing_it() {
+        for i in 0..3 {
+            let x = caption_left(false) + i as f64 * 23.;
+            let rect = NSRect::new(NSPoint::new(x, 809.), NSSize::new(14., 14.));
+            let shifted = target(rect, 840., caption_left(true) + i as f64 * 23., 2.).unwrap();
+            assert_eq!(shifted.origin.x - x, 36.);
+            assert_eq!(shifted.origin.y, rect.origin.y);
+            assert_eq!(shifted.size, rect.size);
+            assert_eq!(target(shifted, 840., x, 2.), Some(rect));
         }
     }
 

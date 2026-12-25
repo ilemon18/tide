@@ -97,7 +97,7 @@ it('opens from the command, reflects custom bindings and searches only titles an
   expect(document.activeElement).toBe(search)
   for (const value of ['private', 'queued', 'transcript']) {
     fireEvent.change(search, { target: { value } })
-    expect(screen.getByText('search.noResults')).toBeTruthy()
+    expect(screen.getByRole('status', { name: 'search.noResults' }).textContent).toBe('')
     expect(search.hasAttribute('aria-activedescendant')).toBe(false)
     fireEvent.keyDown(search, { key: 'Enter' })
   }
@@ -108,7 +108,7 @@ it('opens from the command, reflects custom bindings and searches only titles an
   expect(screen.getByRole('button', { name: 'agent.tasks.all 1' })).toBeTruthy()
   fireEvent.click(screen.getByRole('button', { name: 'agent.tasks.unsent 1' }))
   fireEvent.click(screen.getByRole('button', { name: 'agent.tasks.currentOnly' }))
-  expect(screen.getByText('search.noResults')).toBeTruthy()
+  expect(screen.getByRole('status', { name: 'search.noResults' }).textContent).toBe('')
   fireEvent.click(screen.getByRole('button', { name: 'agent.tasks.currentOnly' }))
   expect(document.activeElement).toBe(search)
   fireEvent.keyDown(search, { key: 'Enter' })
@@ -306,7 +306,7 @@ it('finds draft-only chats across projects without displaying or sending their c
   const scope = screen.getByRole('button', { name: 'agent.tasks.currentOnly' })
   fireEvent.click(scope)
   expect(screen.getByRole('button', { name: 'agent.tasks.unsent 0' }).getAttribute('aria-pressed')).toBe('true')
-  expect(screen.getByText('search.noResults')).toBeTruthy()
+  expect(screen.getByRole('status', { name: 'search.noResults' }).textContent).toBe('')
   expect(screen.queryByText('Task b')).toBeNull()
   fireEvent.click(scope)
   fireEvent.click(screen.getByText('Task b'))

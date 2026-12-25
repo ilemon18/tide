@@ -127,29 +127,42 @@ export function Welcome() {
             </div>
             {recentOnly.length > 0 ? <div className="welcome-project-grid">
               {recentOnly.map((item) => (
-                <button
+                <div
                   key={item.path}
-                  type="button"
-                  onClick={() => void openWorkspace(item.path)}
-                  onContextMenu={(event) => {
-                    event.preventDefault()
-                    setMenu({ path: item.path, x: event.clientX, y: event.clientY })
-                  }}
-                  onKeyDown={(event) => {
-                    if (event.key !== 'ContextMenu' && !(event.shiftKey && event.key === 'F10')) return
-                    event.preventDefault()
-                    const rect = event.currentTarget.getBoundingClientRect()
-                    setMenu({ path: item.path, x: rect.left, y: rect.bottom + 4 })
-                  }}
-                  className="flex h-8 min-w-0 cursor-pointer items-center gap-1.5 rounded-[var(--r-popup)] bg-panel px-2 text-left text-xs text-muted transition-colors duration-fast hover:bg-hover hover:text-fg"
-                  data-tip={item.path}
+                  className="group flex h-8 min-w-0 items-center gap-1 rounded-[var(--r-popup)] bg-panel pr-1 transition-colors duration-fast hover:bg-hover"
                 >
-                  <FileIcon name={item.name} isDir isOpen={false} size={13} className="shrink-0" />
-                  <span className="min-w-0 truncate font-medium text-fg">{item.name}</span>
-                  <span aria-hidden="true" dir="rtl" className="min-w-0 max-w-[45%] truncate text-2xs text-muted">
-                    <bdi dir="ltr">{item.path.slice(0, -item.name.length)}</bdi>
-                  </span>
-                </button>
+                  <button
+                    type="button"
+                    onClick={() => void openWorkspace(item.path)}
+                    onContextMenu={(event) => {
+                      event.preventDefault()
+                      setMenu({ path: item.path, x: event.clientX, y: event.clientY })
+                    }}
+                    onKeyDown={(event) => {
+                      if (event.key !== 'ContextMenu' && !(event.shiftKey && event.key === 'F10')) return
+                      event.preventDefault()
+                      const rect = event.currentTarget.getBoundingClientRect()
+                      setMenu({ path: item.path, x: rect.left, y: rect.bottom + 4 })
+                    }}
+                    className="flex h-full min-w-0 flex-1 cursor-pointer items-center gap-1.5 rounded-[var(--r-popup)] pl-2 text-left text-xs text-muted"
+                    data-tip={item.path}
+                  >
+                    <FileIcon name={item.name} isDir isOpen={false} size={13} className="shrink-0" />
+                    <span className="min-w-0 truncate font-medium text-fg">{item.name}</span>
+                    <span aria-hidden="true" dir="rtl" className="min-w-0 max-w-[45%] truncate text-2xs text-muted">
+                      <bdi dir="ltr">{item.path.slice(0, -item.name.length)}</bdi>
+                    </span>
+                  </button>
+                  <button
+                    type="button"
+                    aria-label={`${t('projects.removeRecentTip')} ${item.name}`}
+                    data-tip={t('projects.removeRecentTip')}
+                    onClick={() => void useWorkspace.getState().removeRecent(item.path)}
+                    className="pointer-events-none flex h-6 w-6 shrink-0 items-center justify-center rounded-[var(--r-control)] text-muted opacity-0 group-hover:pointer-events-auto group-hover:opacity-100 hover:text-danger focus-visible:pointer-events-auto focus-visible:opacity-100"
+                  >
+                    <Icon name="close" size={12} />
+                  </button>
+                </div>
               ))}
             </div> : null}
           </section>

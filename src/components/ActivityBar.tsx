@@ -53,9 +53,6 @@ function Item({
         active ? 'bg-row-selected text-fg' : 'text-muted hover:bg-hover hover:text-fg'
       }`}
     >
-      {active ? (
-        <span aria-hidden="true" className="absolute left-0 top-2.5 bottom-2.5 w-[2px] rounded-r bg-accent" />
-      ) : null}
       <span className="relative">
         <Icon name={icon} size={24} strokeWidth={1.8} />
         {badge && badge > 0 ? (
@@ -123,7 +120,7 @@ export function ActivityBar({
 
   return (
     <div
-      className="tide-activity-bar tide-chrome relative flex w-[var(--shell-rail-width)] shrink-0 flex-col items-center justify-between overflow-y-auto border-r border-line-soft bg-activity-bar py-2"
+      className="tide-activity-bar tide-chrome relative flex w-[var(--shell-rail-width)] shrink-0 flex-col items-center justify-between overflow-y-auto bg-activity-bar py-2"
       onContextMenu={(event) => {
         event.preventDefault()
         const rect = event.currentTarget.getBoundingClientRect()

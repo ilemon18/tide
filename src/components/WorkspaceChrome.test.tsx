@@ -134,6 +134,14 @@ function SidebarLayoutHarness() {
   )
 }
 
+it('continues the borderless activity rail behind the project badge', () => {
+  render(<SidebarLayoutHarness />)
+  const rail = screen.getByTestId('project-badge').closest('.tide-project-rail')
+  expect(rail?.className).toContain('bg-activity-bar')
+  expect(rail?.className).toContain('w-[var(--shell-rail-width)]')
+  expect(rail?.className).not.toContain('border-r')
+})
+
 it('hides navigation and moves the toggle to the caption row, restoring focus with the sidebar', () => {
   render(<SidebarLayoutHarness />)
   const toggle = screen.getByRole('button', { name: 'Collapse sidebar' })

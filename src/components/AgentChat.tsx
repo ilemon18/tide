@@ -698,7 +698,7 @@ export function AgentChat({ chatId, visible = true }: { chatId: string; visible?
           ) : null}
         </div>
 
-        <div className={initialConversation ? 'my-auto shrink-0 bg-bg py-6' : 'shrink-0 border-t border-line-soft bg-bg py-2 transition-colors duration-fast focus-within:border-accent/60'}>
+        <div className={initialConversation ? 'my-auto shrink-0 bg-bg py-6' : 'shrink-0 border-t border-line-soft bg-bg py-2'}>
           <div className="mx-auto flex w-full max-w-[820px] flex-col gap-1.5 px-4">
             {initialConversation ? (
               <div className="mb-4 flex flex-col items-center gap-3 text-center">

@@ -19,6 +19,7 @@ scope:
   - src/components/virtualRows*.ts
   - src/components/useRafViewport*.ts
   - src/components/GitPanel*.tsx
+  - src/components/GitSyncButton.tsx
   - src/components/BranchMenu.tsx
   - src/components/BranchMenu*.test.*
   - src/components/DiffRuler.tsx
@@ -44,6 +45,8 @@ keywords:
 ---
 # Git, diff and conflicts
 
+- Source Control and the status bar share `GitSyncButton` and the store's repository-scoped sync. During Fetch, the sync icon shows progress and the status text stays screen-reader only. Keep individual Pull, Push and Fetch actions in the repository menu.
+
 The store owns status/actions; Rust owns mutations, paths and processes. UI: [git-ui.md](./git-ui.md); graph: [git-extensions.md](./git-extensions.md); previews: [git-tools.md](./git-tools.md). `DiffView`/`diffScroll` position views; `editor/conflicts` owns conflict edits.
 
 - Offer Retry after an initial status read ends without a snapshot. Keep existing rows through background refresh.
@@ -62,4 +65,4 @@ The store owns status/actions; Rust owns mutations, paths and processes. UI: [gi
   porcelain fingerprint immediately before commit. Never stage, commit or push on navigation.
 - Previews compare HEAD to worktree; `/dev/null` applies only to unborn/untracked and caps live in `memoryBudget`/Rust. Only unstaged worktree after-panes are editable; staged, binary, truncated, over-limit, deleted and dirty-overlap cases stay read-only. Saving refreshes epochs and protects unsaved closes; editable diffs/conflicts keep top line and mirrored panes suppress echo. Mirrored panes refresh their viewport inside the same scroll event (virtual rows commit synchronously, CodeMirror requests a measure before paint) so fast scrolling never exposes a blank slice.
 - Git processes use `git -C`, no prompts/editor/pager, `LC_ALL=C`, closed stdin, bounded timeouts and Windows verbatim/UNC path handling.
-- GitPanel derives submit guidance from the existing commit gates. During status reads preserve cached rows and suppress the clean-state message.
+- GitPanel derives submit guidance from the existing commit gates. Empty change lists center the monochrome Tide mark below the controls, with distinct accessible labels for filtered and clean states. During status reads preserve cached rows and suppress the empty mark.

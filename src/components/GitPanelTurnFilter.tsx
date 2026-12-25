@@ -113,7 +113,7 @@ export function GitPanelTurnFilter({ turn, outside, review, operation }: {
           onClick={() => useGit.getState().setTurnFilter(null)}>{t(operation ? 'git.turn.showAllToContinue' : 'git.turn.showAll')}</button>
       </div>
       {turn.changes.truncated && <div className="text-warning">{t('git.turn.truncated')}</div>}
-      <div className="text-muted">{t(review.empty ? 'git.turn.empty' : 'git.turn.lineHint')}</div>
+      {!review.empty && <div className="text-muted">{t('git.turn.lineHint')}</div>}
       <div aria-live="polite" className="space-y-1 text-warning">
         {review.unavailable && <div>{t('git.turn.unavailable')}</div>}
         {review.count > 0 && <div>{t('git.turn.reviewCount', { count: review.count })}</div>}

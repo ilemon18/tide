@@ -110,7 +110,8 @@ fn create_window(
 
     let window = builder.build().map_err(|e| e.to_string())?;
     #[cfg(target_os = "macos")]
-    window_caption::show(&window).map_err(|e| e.to_string())?;
+    window_caption::show(&window, settings.sidebar_visible && path.is_some())
+        .map_err(|e| e.to_string())?;
     Ok(window)
 }
 
@@ -153,6 +154,17 @@ fn claim_project(
     }
     state.reserve_root(window.label(), Path::new(&path));
     false
+}
+
+#[tauri::command]
+fn set_caption_navigation(window: tauri::Window, visible: bool) -> Result<(), String> {
+    #[cfg(target_os = "macos")]
+    return window_caption::set_navigation(&window, visible).map_err(|e| e.to_string());
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = (window, visible);
+        Ok(())
+    }
 }
 
 /// Drop the claim: hand the project back on cancel or open failure so other windows can open it
@@ -481,6 +493,7 @@ fn main() {
             live_preview::live_open,
             // window
             new_window,
+            set_caption_navigation,
             hide_application,
             quit_app,
             cycle_window,
@@ -757,7 +770,7 @@ fn main() {
             if let Some(window) = app.get_webview_window("main") {
                 let _ = window.set_theme(theme);
                 #[cfg(target_os = "macos")]
-                window_caption::show(&window)?;
+                window_caption::show(&window, settings.sidebar_visible)?;
                 #[cfg(not(target_os = "macos"))]
                 {
                     let _ = window.set_decorations(false);

@@ -74,6 +74,7 @@ import { flushAgentTabs, installAgentBridge, restoreAgentChats } from './lib/age
 import { forgetGitGraph } from './lib/gitGraphState'
 import { noteWindowBlur, recoverAfterFocus } from './lib/focusRecovery'
 import { isMac } from './lib/paths'
+import { hasTauriWindow } from './lib/windowDrag'
 
 // The terminal is heavy (xterm + webgl): load on demand so the first screen does not carry it
 const TerminalPanel = lazy(() => import('./components/TerminalPanel'))
@@ -717,10 +718,16 @@ export function App() {
     onChange: (visible) => patchSettings({ sidebarVisible: visible }),
   })
 
+  const mac = isMac()
+  const captionNavigation = leadingOwner === 'nav'
+  useLayoutEffect(() => {
+    if (!mac || !hydrated || !hasTauriWindow()) return
+    void api.setCaptionNavigation(captionNavigation).catch(error => console.warn('Window caption alignment failed', error))
+  }, [mac, hydrated, captionNavigation])
+
   // Before the first frame: themed background only, no half-restored layout (see `hydrated`)
   if (!hydrated) return <div className="tide-shell h-full w-full" />
 
-  const mac = isMac()
   const customWindowControls = usesCustomWindowControls()
   const windowChrome = {
     leadingOwner,

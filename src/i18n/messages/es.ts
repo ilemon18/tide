@@ -967,7 +967,7 @@ export const es: Messages = {
   'explorer.loadMore': 'Cargar más ({loaded}/{total})',
   'explorer.empty': 'Ningún proyecto abierto',
   'explorer.openFolder': 'Abrir carpeta',
-  'explorer.collapsed': 'Contraído · clic para expandir',
+  'explorer.collapsed': 'Expandir proyecto',
   'explorer.reading': 'Leyendo…',
   'explorer.newFile': 'Nuevo archivo…',
   'explorer.newFolder': 'Nueva carpeta…',
@@ -1748,7 +1748,7 @@ export const es: Messages = {
   'agent.plan.continueAction': 'Seguir planificando',
 
   // Configuration transfer, release history and terminal tab actions.
-  "settings.section.config.label": "Exportar configuración",
+  "settings.section.config.label": "Configuración",
   "config.transfer": "Importar y exportar configuración",
   "config.transferHint": "Incluye preferencias y atajos. Los valores ausentes o inválidos usan los predeterminados y se conservan los campos desconocidos. Antes de importar se guarda settings.before-import.json. Las sesiones y los chats se almacenan por separado.",
   "config.export": "Exportar JSON",

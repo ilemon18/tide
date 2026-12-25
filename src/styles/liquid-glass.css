@@ -83,10 +83,14 @@
   & .tide-nav-block {
     --rail-size: var(--shell-rail-width) calc(100% - var(--shell-caption-height));
     background:
-      linear-gradient(165deg, color-mix(in srgb, var(--glass-sky) 56%, transparent),
-        transparent 55%, color-mix(in srgb, var(--glass-horizon) 38%, transparent))
+      linear-gradient(165deg, color-mix(in srgb, var(--glass-sky) 18%, transparent),
+        color-mix(in srgb, var(--glass-horizon) 12%, transparent))
         left bottom / var(--rail-size) no-repeat,
       var(--glass-sheen), var(--glass-surface);
+  }
+
+  & .tide-shell[data-platform='mac'] .tide-nav-block {
+    --rail-size: var(--shell-rail-width) 100%;
   }
 
   & .tide-sidebar, & .tide-nav-caption, & .tide-activity-bar, & .tide-project-rail {

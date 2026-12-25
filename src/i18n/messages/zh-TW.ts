@@ -950,7 +950,7 @@ export const zhTW: Messages = {
   'explorer.loadMore': '載入更多（{loaded}/{total}）',
   'explorer.empty': '還沒有開啟專案',
   'explorer.openFolder': '開啟資料夾',
-  'explorer.collapsed': '已收合 · 點擊展開',
+  'explorer.collapsed': '展開專案',
   'explorer.reading': '正在讀取…',
   'explorer.newFile': '新增檔案…',
   'explorer.newFolder': '新增資料夾…',
@@ -1708,7 +1708,7 @@ export const zhTW: Messages = {
 
 
   // Configuration transfer, release history and terminal tab actions.
-  "settings.section.config.label": "設定匯出",
+  "settings.section.config.label": "設定",
   "config.transfer": "設定匯入與匯出",
   "config.transferHint": "包含所有偏好設定與快捷鍵。缺少或無效欄位使用預設值，未知欄位保留。匯入前儲存 settings.before-import.json 供還原。工作區工作階段與聊天記錄分開儲存。",
   "config.export": "匯出 JSON",

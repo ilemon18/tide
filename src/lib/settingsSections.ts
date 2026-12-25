@@ -37,7 +37,7 @@ export const SETTINGS_SECTIONS: readonly SettingsSection[] = [
   {
     id: 'editor',
     labelKey: 'settings.section.editor.label',
-    icon: 'pen',
+    icon: 'edit',
   },
   {
     id: 'files',
@@ -59,7 +59,7 @@ export const SETTINGS_SECTIONS: readonly SettingsSection[] = [
     labelKey: 'settings.section.keys.label',
     icon: 'command',
   },
-  { id: 'config', labelKey: 'settings.section.config.label', icon: 'download' },
+  { id: 'config', labelKey: 'settings.section.config.label', icon: 'sync' },
   {
     id: 'about',
     labelKey: 'settings.section.about.label',

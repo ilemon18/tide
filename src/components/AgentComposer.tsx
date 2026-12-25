@@ -539,7 +539,7 @@ export function AgentComposer({
     // highlight for a drop the panel already claimed.
     <div ref={composerRef}
       data-drop-active={dropActive ? 'true' : undefined}
-      className={`tide-composer relative flex min-w-0 flex-col gap-1.5 ${outlined ? 'rounded-[var(--r-popup)] border border-line bg-agent-field p-3 focus-within:border-accent' : ''} ${dropActive ? 'ring-1 ring-accent/60' : ''}`}>
+      className={`tide-composer relative flex min-w-0 flex-col gap-1.5 ${outlined ? 'rounded-[var(--r-popup)] border border-line bg-agent-field p-3' : ''} ${dropActive ? 'ring-1 ring-accent/60' : ''}`}>
       <AgentAttachments attachments={topAttachments(draft, attachments)} onRemove={onRemoveAttachment} previewImages />
       {command || skills.length > 0 || mentions.length > 0 ? (
         <div className="flex flex-wrap gap-1">

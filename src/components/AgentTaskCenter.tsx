@@ -1,3 +1,4 @@
+import { TideEmptyState } from './TideMark'
 import { Fragment, memo, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { useShallow } from 'zustand/react/shallow'
 import { t, useT } from '../i18n'
@@ -161,7 +162,7 @@ function TaskList({ rows, checking, onOpen }: {
     }
   }
   if (!rows.length && !checking && !query) {
-    return <DialogBody><p className="py-6 text-center text-sm text-muted">{translate('agent.tasks.empty')}</p></DialogBody>
+    return <DialogBody className="flex flex-col"><TideEmptyState label={translate('agent.tasks.empty')} /></DialogBody>
   }
   return (
     <>
@@ -208,7 +209,7 @@ function TaskList({ rows, checking, onOpen }: {
           </Button>
         )}
       </div>
-      <DialogBody>
+      <DialogBody className="flex flex-col">
         {atCapacity && (
           <div className="mb-1 flex flex-wrap items-center gap-2 border-b border-line-soft px-2 pb-2 text-xs text-warning">
             <Icon name="alert-circle" size={14} className="shrink-0" />
@@ -234,12 +235,12 @@ function TaskList({ rows, checking, onOpen }: {
               onClick={() => stopVerification(checking.chatId)}>{translate('agent.stop')}</Button>
           </div>
         )}
-        <div id={listId} role="group" aria-label={translate('agent.tasks.center')}>
+        <div id={listId} className={results.length ? undefined : 'flex flex-auto flex-col'} role="group" aria-label={translate('agent.tasks.center')}>
           {results.length
             ? <TaskRows rows={results} busy={busy} listId={listId} selectedId={selected?.id}
                 onSelect={setSelectedId} onOpen={task => onOpen(task, filter)} onRetry={retry}
                 onReviewed={() => searchRef.current?.focus()} />
-            : <p role="status" className="py-6 text-center text-sm text-muted">{translate('search.noResults')}</p>}
+            : <TideEmptyState label={translate('search.noResults')} />}
         </div>
       </DialogBody>
     </>

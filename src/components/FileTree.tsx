@@ -1,3 +1,4 @@
+import { TideEmptyState } from './TideMark'
 import { ProjectMenu } from './ProjectMenu'
 import { ProjectChrome } from './WorkspaceChrome'
 import { openProjectDirectory } from '../lib/actions'
@@ -734,7 +735,7 @@ export function FileTree() {
     }
   }, [visible, chains, chainRevision, compactFolders, scrollIdle, showHidden])
 
-  // Loaded empty trees stay blank; collapsed and unread roots retain their actionable/loading hints.
+  // Keep the empty mark outside the virtual rows so it never affects scroll geometry.
   const allCollapsed = roots.length > 0 && roots.every((root) => root.collapsed)
   const rootLoaded = roots.every((root) => root.collapsed || Boolean(root.tree['']))
 
@@ -985,8 +986,8 @@ export function FileTree() {
 
   if (roots.length === 0) {
     return (
-      <div className="flex h-full flex-col items-center justify-center gap-3 px-4 text-center">
-        <p className="text-sm text-muted">{t('explorer.empty')}</p>
+      <div className="flex h-full flex-col items-center px-4 pb-3">
+        <TideEmptyState label={t('explorer.empty')} />
         <button
           onClick={() => void openFolderDialog()}
           className="rounded bg-accent px-3 py-1.5 text-sm font-medium text-accent-fg"
@@ -1035,9 +1036,8 @@ export function FileTree() {
             const baseName = row.kind === 'node' ? basename(row.rel) : row.label
 
             const isOpen = row.kind === 'node' && row.isDir && Boolean(roots.find((r) => r.id === row.root)?.expanded[row.rel])
-            // 6px of the old horizontal inset moved into the padding: the row itself now spans the full
-            // X axis while the indentation and label keep their previous position.
-            const paddingLeft = 6 + 4 + (row.kind === 'more' ? row.depth + 1 : row.depth) * INDENT + 12
+            const depth = row.kind === 'more' ? row.depth + 1 : row.depth
+            const paddingLeft = depth ? `calc(var(--shell-nav-inset) + ${depth * INDENT}px)` : 'var(--shell-nav-inset)'
 
             return (
               <div
@@ -1184,7 +1184,7 @@ export function FileTree() {
                   // visible right edge instead of letting a long row elsewhere push it off-screen.
                   <span
                     data-tree-mark="true"
-                    style={{ position: 'sticky', right: 8 }}
+                    style={{ position: 'sticky', right: 8, paddingRight: 6 }}
                     className="tree-row-mark ml-auto flex shrink-0 items-center self-stretch"
                   >
                     <span
@@ -1207,8 +1207,9 @@ export function FileTree() {
                 onClick={() => {
                   for (const root of roots) if (root.collapsed) toggleRootCollapsed(root.id)
                 }}
-                className="rounded-[var(--r-row)] px-2 py-1 transition-colors duration-fast hover:bg-hover hover:text-fg"
+                className="inline-flex cursor-pointer items-center gap-1 rounded-[var(--r-row)] px-2 py-1 text-muted transition-colors duration-fast hover:bg-hover hover:text-fg"
               >
+                <Icon name="chevron-right" size={12} className="shrink-0" />
                 {t('explorer.collapsed')}
               </button>
             ) : (
@@ -1221,6 +1222,7 @@ export function FileTree() {
         ) : null}
       </div>
 
+      {!rows.length && rootLoaded && !allCollapsed && <TideEmptyState className="pointer-events-none absolute inset-0" />}
       <div
         ref={scrollbarsRef}
         className="tree-scrollbars"

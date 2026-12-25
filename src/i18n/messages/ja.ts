@@ -958,7 +958,7 @@ export const ja: Messages = {
   'explorer.loadMore': 'さらに読み込む（{loaded}/{total}）',
   'explorer.empty': 'まだプロジェクトを開いていません',
   'explorer.openFolder': 'フォルダーを開く',
-  'explorer.collapsed': '折りたたまれています · クリックで展開',
+  'explorer.collapsed': 'プロジェクトを展開',
   'explorer.reading': '読み込み中…',
   'explorer.newFile': '新規ファイル…',
   'explorer.newFolder': '新規フォルダー…',
@@ -1730,7 +1730,7 @@ export const ja: Messages = {
   'agent.plan.continueAction': '計画を続ける',
 
   // Configuration transfer, release history and terminal tab actions.
-  "settings.section.config.label": "設定のエクスポート",
+  "settings.section.config.label": "設定",
   "config.transfer": "設定のインポートとエクスポート",
   "config.transferHint": "すべての設定とショートカットを含みます。欠落・不正な値には既定値を使用し、未知の項目を保持します。インポート前に settings.before-import.json に保存します。ワークスペースとチャット履歴は別に保存されます。",
   "config.export": "JSON をエクスポート",

@@ -132,6 +132,7 @@ afterEach(() => {
 it('renders the complete path when it fits', () => {
   const { container } = renderTrail()
 
+  expect(screen.getByTestId('title-breadcrumbs').textContent).toMatch(/^src›components›agent›AgentChat\.tsx/)
   expect(screen.getByRole('button', { name: 'src' })).toBeTruthy()
   expect(screen.getByRole('button', { name: 'components' })).toBeTruthy()
   expect(screen.getByRole('button', { name: 'agent' })).toBeTruthy()
@@ -143,6 +144,7 @@ it('folds the middle and keeps the file name when space shrinks', () => {
   available = 160
   renderTrail()
 
+  expect(screen.getByTestId('title-breadcrumbs').textContent).toMatch(/^…›AgentChat\.tsx/)
   expect(screen.queryByRole('button', { name: 'src' })).toBeNull()
   expect(screen.getByRole('button', { name: 'AgentChat.tsx' })).toBeTruthy()
   expect(

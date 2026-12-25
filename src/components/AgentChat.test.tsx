@@ -350,7 +350,9 @@ it('centers the welcome title above the framed composer and reuses its input aft
   expect(screen.getByRole('textbox')).toBe(input)
   expect(document.activeElement).toBe(input)
   expect(input.getAttribute('data-outlined')).toBe('false')
-  expect(input.closest('.border-t')).toBeTruthy()
+  const divider = input.closest('.border-t')
+  expect(divider?.classList.contains('border-line-soft')).toBe(true)
+  expect(divider?.className).not.toContain('focus-within:border-')
 })
 
 it.each([

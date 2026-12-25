@@ -428,7 +428,7 @@
   --c-tab: #ffffff;
   --c-shadow: rgba(15, 15, 30, 0.12);
   --c-activity-bar: #ffffff;
-  --c-activity-bar-surface: var(--c-activity-bar);
+  --c-activity-bar-surface: var(--c-panel);
   --c-title-bar: var(--c-panel);
   --c-tab-bar: var(--c-panel);
   --c-status-bar: var(--c-panel);
@@ -447,7 +447,9 @@
   --shell-inset: 4px;
   --shell-gap: 4px;
   --shell-rail-width: 52px;
+  --shell-nav-inset: 22px;
   --shell-caption-height: 40px;
+  --shell-project-height: 36px;
   --shell-caption-control-width: 44px;
   --shell-caption-control-height: 32px;
   --shell-caption-controls-width: calc(var(--shell-caption-control-width) * 3);
@@ -532,8 +534,6 @@
   /* A darker well lets unchanged editor/panel surfaces sit above the shell canvas. */
   --c-shell-canvas: color-mix(in srgb, black 18%, var(--c-bg));
   --c-shell-border: color-mix(in srgb, var(--c-fg) 12%, transparent);
-  /* Keep the rail close to its sidebar instead of letting a raised upstream slot read as a bright slab. */
-  --c-activity-bar-surface: color-mix(in srgb, var(--c-activity-bar) 25%, var(--c-panel));
   --overlay-scrim: color-mix(in srgb, black 52%, transparent);
   /* Dark surfaces need stronger shadows to read as lifted. */
   --elev-tab: 0 1px 1px color-mix(in srgb, var(--c-shadow) 55%, transparent),
@@ -811,11 +811,45 @@
   .tide-shell[data-platform='mac'] {
     /* Native traffic lights plus the borderless sidebar toggle share this leading safe area. */
     --shell-mac-caption-safe-width: 128px;
+    /* Match NAV_LEFT - LEFT in window_caption.rs when the project rail is visible. */
+    --shell-mac-nav-shift: 36px;
+    --shell-nav-inset: 12px;
+  }
+
+  .tide-project-header {
+    /* Account for the project button's horizontal padding. */
+    padding-left: calc(var(--shell-nav-inset) - 6px);
   }
 
   .tide-shell[data-platform='mac'] .tide-caption-leading {
     width: var(--shell-mac-caption-safe-width);
     padding-right: 8px;
+  }
+
+  .tide-shell[data-platform='mac'] .tide-nav-caption .tide-caption-leading {
+    width: calc(var(--shell-mac-caption-safe-width) + var(--shell-mac-nav-shift));
+  }
+
+  /* The badge sits over the caption drag area. Only its button takes pointer events. */
+  .tide-shell[data-platform='mac'] .tide-project-bar > .tide-project-rail {
+    position: absolute;
+    top: 0;
+    left: 0;
+    height: var(--shell-caption-height);
+    pointer-events: none;
+  }
+
+  .tide-shell[data-platform='mac'] .tide-project-rail > button {
+    pointer-events: auto;
+  }
+
+  .tide-shell[data-platform='mac'] .tide-project-bar {
+    padding-left: var(--shell-rail-width);
+  }
+
+  /* Stretch upward through the project row while keeping the bottom controls anchored. */
+  .tide-shell[data-platform='mac'] .tide-activity-bar {
+    margin-top: calc(-1 * var(--shell-project-height));
   }
 
   .tide-shell:not([data-platform='mac']) .tide-caption-leading {
@@ -2099,20 +2133,9 @@ html[data-pointer-drag='true'] * { cursor: grabbing !important; }
 .release-notes li + li, .release-notes p + p { margin-top: 0.4rem; }
 .release-notes button { cursor: pointer; }
 
-/* Rail dividers keep their utility styles/colors but shrink to one device pixel on fractional scales. */
-.tide-activity-bar,
-.tide-project-rail {
-  border-right-width: var(--hairline);
-}
-
 /* Keep keyboard focus inside clipped rows and preserve the selected state on hover. */
 :is(.tab-pill, .tree-pane, [data-search-row] button, .tide-status-bar button):focus-visible {
   outline-offset: -2px;
-}
-.tree-row[aria-current='page'] [data-tree-label] {
-  text-decoration: underline;
-  text-decoration-color: var(--c-accent);
-  text-underline-offset: 3px;
 }
 .tree-row:has(input:focus) { box-shadow: inset 0 0 0 1px var(--c-accent); }
 .sidebar-scroll:focus [data-search-row][data-current='true'] {

@@ -49,7 +49,7 @@ import { tabTitle } from '../lib/tabTitle'
 import { budget } from '../lib/memoryBudget'
 import { noteEditorChange } from '../lib/editorRecovery'
 import { useFileIndex } from './fileIndex'
-import { locationOf, mapLocations, visit, type Direction, type Location, type Navigation } from './tabNavigation'
+import { chatActive, locationOf, mapLocations, visit, type Direction, type Location, type Navigation } from './tabNavigation'
 import { agentBridge } from '../lib/agentBridge'
 import { captureAgentClose, isUnmodifiedCloseTarget } from '../lib/agentSessionClose'
 import {
@@ -963,7 +963,7 @@ function revealLocation(request: RevealRequest, record: boolean) {
 
 function currentLocation(state: TabsStore): Location | undefined {
   const tab = state.tabs.find(item => item.id === state.activeId)
-  if (!tab) return undefined
+  if (!tab || tab.kind === 'chat') return undefined
   const entry = locationOf(tab, state.activeGroupId, state.cursors[tab.id])
   if (entry.cursor) {
     const view = getLinkedView(tab.id, state.activeGroupId)
@@ -1035,9 +1035,17 @@ function changeLayout(patch: Partial<TabsStore> & { activeId: string | null }, a
     const closed = new Set(state.tabs.filter(tab => !live.has(tab.id)).map(tab => tab.id))
     next.navigation = mapLocations(next.navigation, entry => closed.has(entry.id) ? null : entry)
     // Closing a tab often returns to the preceding place without a history command.
-    if (moved && next.navigation.back.at(-1)?.id === next.activeId) {
+    if (moved && !chatActive(state) && next.navigation.back.at(-1)?.id === next.activeId) {
       next.navigation.back.pop()
     }
+    if (!chatActive(next)) delete next.navigation.beforeChat
+  } else if (moved && chatActive(next)) {
+    const source = currentLocation(state)
+    if (source) next.navigation = { ...state.navigation, beforeChat: source }
+  } else if (moved && chatActive(state)) {
+    const { beforeChat, ...history } = state.navigation
+    const returning = beforeChat?.id === next.activeId && beforeChat?.groupId === next.activeGroupId
+    next.navigation = beforeChat && !returning ? visit(history, beforeChat) : history
   } else if (moved || action) {
     const destination = action && state.navigation[action].at(-1)
     const source = currentLocation(state)
@@ -1061,7 +1069,10 @@ export const useTabs = create<TabsStore>((set, get) => ({
   splitRatio: SPLIT_RATIO_DEFAULT,
   graphReturn: null,
   navigation: { back: [], forward: [] },
-  canNavigate: direction => !get().opening && get().navigation[direction].length > 0,
+  canNavigate: direction => {
+    const state = get()
+    return !state.opening && state.navigation[direction].length > 0 && !chatActive(state)
+  },
   navigate: async direction => {
     const state = get()
     if (!state.canNavigate(direction)) return

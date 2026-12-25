@@ -1,3 +1,4 @@
+import { TideEmptyState } from './TideMark'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useSearch } from '../store/search'
 import { useTabs } from '../store/tabs'
@@ -432,7 +433,7 @@ export function SearchPanel({ focusSeq }: { focusSeq: number }) {
         ) : null}
 
         {!searching && query.trim() && !project ? (
-          <p role="status" className="px-3 py-4 text-center text-xs text-muted">{t('git.openProjectFirst')}</p>
+          <TideEmptyState className="h-full" label={t('git.openProjectFirst')} />
         ) : null}
         {!searching && project && searchError ? (
           <div role="alert" className="px-3 py-3 text-xs">
@@ -441,8 +442,8 @@ export function SearchPanel({ focusSeq }: { focusSeq: number }) {
               onClick={() => void useSearch.getState().run()}>{t('common.retry')}</button>
           </div>
         ) : null}
-        {!searching && project && !searchError && query.trim() && !omitted.length && results.length === 0 ? (
-          <div role="status" className="px-3 py-4 text-center text-xs text-muted">{t('search.noResults')}</div>
+        {!searching && project && !searchError && !omitted.length && results.length === 0 ? (
+          <TideEmptyState className="h-full" label={query.trim() ? t('search.noResults') : undefined} />
         ) : null}
 
         {project && !searchError && resultRows.length > 0 ? (

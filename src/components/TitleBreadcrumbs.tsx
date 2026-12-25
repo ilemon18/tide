@@ -140,10 +140,14 @@ export function TitleBreadcrumbs({
         hidden.querySelectorAll<HTMLElement>('[data-breadcrumb-measure-item]'),
       ).map((node) => node.getBoundingClientRect().width)
       const overflow = hidden.querySelector<HTMLElement>('[data-breadcrumb-measure-overflow]')
+      // Every measured frame includes a separator and gap, but the first visible frame omits both.
+      const frame = overflow?.getBoundingClientRect()
+      const marker = overflow?.lastElementChild?.getBoundingClientRect()
+      const leadingWidth = frame && marker ? marker.left - frame.left : 0
       const next: Metrics = {
         widths: measured,
-        overflowWidth: overflow?.getBoundingClientRect().width ?? 0,
-        available: container.clientWidth,
+        overflowWidth: frame?.width ?? 0,
+        available: container.clientWidth + leadingWidth,
       }
       setMetrics((previous) => (sameMetrics(previous, next) ? previous : next))
     }
@@ -234,11 +238,12 @@ export function TitleBreadcrumbs({
     )
   }
 
+  const rendered: React.ReactNode[] = []
   const renderItem = (item: TrailItem) => {
     if (item.kind === 'path') {
       return (
         <span key={item.key} className={frameClass(item)}>
-          {separator}
+          {rendered.length > 0 && separator}
           <button
             type="button"
             data-breadcrumb-trigger
@@ -255,7 +260,7 @@ export function TitleBreadcrumbs({
     }
     return (
       <span key={item.key} className={frameClass(item)}>
-        {separator}
+        {rendered.length > 0 && separator}
         <button
           type="button"
           aria-label={t('titlebar.goToSymbol', { name: item.symbol.name })}
@@ -274,7 +279,7 @@ export function TitleBreadcrumbs({
     if (hiddenDirs.length > 0) {
       return (
         <span key="overflow" className="flex shrink-0 items-center gap-1.5 pr-1.5">
-          {separator}
+          {rendered.length > 0 && separator}
           <button
             type="button"
             data-breadcrumb-overflow
@@ -297,7 +302,7 @@ export function TitleBreadcrumbs({
     }
     return (
       <span key="overflow" className="flex shrink-0 items-center gap-1.5 pr-1.5">
-        {separator}
+        {rendered.length > 0 && separator}
         <span
           data-breadcrumb-overflow
           role="img"
@@ -311,7 +316,6 @@ export function TitleBreadcrumbs({
     )
   }
 
-  const rendered: React.ReactNode[] = []
   if (!fit.showOverflow) {
     items.forEach((item) => rendered.push(renderItem(item)))
   } else {

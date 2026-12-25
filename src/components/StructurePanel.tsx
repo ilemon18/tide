@@ -1,3 +1,4 @@
+import { TideEmptyState } from './TideMark'
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { editorStateKey, useTabs } from '../store/tabs'
 import { getEditorState } from '../editor/stateCache'
@@ -269,10 +270,7 @@ export function StructurePanel() {
       ) : null}
 
       {rows.length === 0 ? (
-        <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-2 px-4 text-center">
-          <Icon name="structure" size={24} className="text-muted/40" />
-          <p className="text-xs leading-relaxed text-muted">{emptyText}</p>
-        </div>
+        <TideEmptyState label={emptyText} />
       ) : (
         <div
           ref={treeRef}

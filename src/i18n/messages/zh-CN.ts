@@ -951,7 +951,7 @@ export const zhCN: Messages = {
   'explorer.loadMore': '加载更多（{loaded}/{total}）',
   'explorer.empty': '还没有打开项目',
   'explorer.openFolder': '打开文件夹',
-  'explorer.collapsed': '已收起 · 点击展开',
+  'explorer.collapsed': '展开项目',
   'explorer.reading': '正在读取…',
   'explorer.newFile': '新建文件…',
   'explorer.newFolder': '新建文件夹…',
@@ -1713,7 +1713,7 @@ export const zhCN: Messages = {
   'agent.plan.continueAction': '继续规划',
 
   // Configuration transfer, release history and terminal tab actions.
-  "settings.section.config.label": "配置导出",
+  "settings.section.config.label": "配置",
   "config.transfer": "配置导入与导出",
   "config.transferHint": "包含所有偏好设置和快捷键。缺失或无效字段使用默认值，未知字段保留。导入前保存 settings.before-import.json 供恢复。工作区会话和聊天记录单独存储。",
   "config.export": "导出 JSON",

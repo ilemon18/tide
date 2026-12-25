@@ -144,7 +144,7 @@ it('offers a retry instead of reporting no matches after a failed search', () =>
   const run = vi.fn()
   useSearch.setState({ results: [], total: 0, searchError: 'invalid pattern', run })
   render(<SearchPanel focusSeq={0} />)
-  expect(screen.queryByText('No matches')).toBeNull()
+  expect(screen.queryByRole('status', { name: 'No matches' })).toBeNull()
   expect(screen.getByRole('alert').textContent).toContain('invalid pattern')
   fireEvent.click(screen.getByRole('button', { name: 'Retry' }))
   expect(run).toHaveBeenCalledOnce()
@@ -153,7 +153,9 @@ it('offers a retry instead of reporting no matches after a failed search', () =>
 it('shows the empty state only in the list, without a duplicate footer', () => {
   useSearch.setState({ results: [], total: 0 })
   render(<SearchPanel focusSeq={0} />)
-  expect(screen.getAllByText('No matches')).toHaveLength(1)
+  const empty = screen.getByRole('status', { name: 'No matches' })
+  expect(screen.queryByText('No matches')).toBeNull()
+  expect(empty.querySelector('svg')).toBeTruthy()
 })
 
 it('collapses a file from its header row', () => {

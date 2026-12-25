@@ -5,6 +5,7 @@ import { useTabs } from '../store/tabs'
 import { api, type FormatToolStatus } from '../lib/ipc'
 import { resolveTool, sourceLabel, toolVersionLabel } from '../lib/formatters'
 import { BUNDLED_PRETTIER_VERSION } from '../lib/prettier'
+import { GitSyncButton } from './GitSyncButton'
 import { useGit } from '../store/git'
 import { useSettings } from '../store/settings'
 import { useUi } from '../store/ui'
@@ -117,13 +118,6 @@ export function StatusBar() {
 
   const activeRoot = roots.find((r) => r.id === activeRootId) ?? roots[0] ?? null
   const status = activeRoot ? statuses[activeRoot.id] : undefined
-  const gitActionDisabled = busy !== null || Boolean(status?.operation)
-  // Sync button (Cursor-style): any network git op spins the icon; conflicts or an in-progress
-  // merge turn it warning-colored and hide the ahead/behind hint
-  const syncing = busy === 'pull' || busy === 'push' || busy === 'fetch'
-  const conflictCount = status?.conflicts?.length ?? 0
-  const syncAttention = conflictCount > 0 || Boolean(status?.operation)
-  const syncTip = syncAttention ? t('status.syncConflictTip') : t('status.syncTip')
   // Welcome, chat, Git Graph and an empty window have no file type to report.
   const languageText = !active ||
     active.kind === 'welcome' ||
@@ -179,32 +173,7 @@ export function StatusBar() {
               {busy === 'checkout' ? t('status.checkingOut') : status.branch}
             </span>
           </button>
-          <button
-            type="button"
-            onClick={() => {
-              if (gitActionDisabled) return
-              void useGit.getState().sync(activeRoot.id)
-            }}
-            aria-disabled={gitActionDisabled}
-            aria-label={syncTip}
-            data-tip={syncTip}
-            className="flex h-[22px] items-center justify-center gap-1 rounded-[var(--r-row)] px-1 text-muted transition-colors duration-fast hover:bg-hover hover:text-fg aria-disabled:cursor-not-allowed aria-disabled:opacity-40 aria-disabled:hover:bg-transparent aria-disabled:hover:text-muted"
-          >
-            {/* The sync glyph spins in place (Cursor's sync~spin): its two arrowheads keep the turn readable */}
-            <Icon
-              name="sync"
-              size={14}
-              className={`${syncing ? 'animate-spin' : ''} ${syncAttention ? 'text-warning' : ''}`}
-            />
-            {!syncAttention && (status.ahead > 0 || status.behind > 0) ? (
-              // Cursor's sync label: pulls first, then pushes, both counts spelled out with their
-              // direction arrows ("0↓ 2↑"). Hidden entirely while the branch sits level with upstream —
-              // "0↓ 0↑" would only be noise.
-              <span className="text-2xs tabular-nums">
-                {status.behind}↓ {status.ahead}↑
-              </span>
-            ) : null}
-          </button>
+          <GitSyncButton root={activeRoot.id} status={status} busy={busy} />
           <button onClick={() => useTabs.getState().openGitGraph(activeRoot.id)} aria-label={t('git.graph.title')} data-tip={t('git.graph.title')}
             className="flex h-[22px] w-[22px] items-center justify-center rounded-[var(--r-row)] text-muted transition-colors duration-fast hover:bg-hover hover:text-fg"><Icon name="git-graph" size={14} className="text-accent" /></button>
         </div>

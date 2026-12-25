@@ -1,3 +1,4 @@
+import { TideEmptyState } from './TideMark'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { addFavoriteFilesDialog, revealFavoriteFile } from '../lib/actions'
 import { copyText } from '../lib/clipboard'
@@ -159,9 +160,7 @@ export function FavoriteFilesDialog() {
 
         <div ref={listRef} aria-keyshortcuts="ArrowUp ArrowDown Enter" className="min-h-0 flex-1 overflow-y-auto px-1 pb-1">
           {results.length === 0 ? (
-            <div className="flex h-full items-center justify-center px-4 text-center text-sm text-muted">
-              {favoriteFiles.length === 0 ? t('favorites.empty') : t('favorites.noMatch')}
-            </div>
+            <TideEmptyState className="h-full" label={t(favoriteFiles.length === 0 ? 'favorites.empty' : 'favorites.noMatch')} />
           ) : results.map((file, row) => (
             <button
               key={file.path}

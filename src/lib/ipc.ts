@@ -1079,6 +1079,7 @@ export const api = {
   // ---- Window ----
   /** Focus the next Tide window in label order, wrapping at the end */
   cycleWindow: () => invoke<void>('cycle_window'),
+  setCaptionNavigation: (visible: boolean) => invoke<void>('set_caption_navigation', { visible }),
   /** true = no new window was opened, an existing one was focused instead */
   newWindow: (path?: string | null, freshBlank = false) => invoke<boolean>('new_window', { path: path ?? null, freshBlank }),
   hideApplication: () => invoke<void>('hide_application'),

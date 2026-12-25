@@ -1906,6 +1906,7 @@ function derivedSurfaceVars(p: Palette): Record<string, string> {
       '--c-row-selected': NEUTRAL_LIGHT_SURFACES.selected,
       '--c-row-selected-inactive': NEUTRAL_LIGHT_SURFACES.selected,
       '--c-shell-canvas': NEUTRAL_LIGHT_SURFACES.neutral,
+      '--c-activity-bar-surface': NEUTRAL_LIGHT_SURFACES.panel,
       '--c-checker': NEUTRAL_LIGHT_SURFACES.neutral,
       '--overlay-scrim': 'color-mix(in srgb, black 36%, transparent)',
       '--overlay-scrim-media': 'color-mix(in srgb, black 74%, transparent)',
@@ -1914,6 +1915,9 @@ function derivedSurfaceVars(p: Palette): Record<string, string> {
 
   const oneUi = p.id === 'one-ui-9-light' || p.id === 'one-ui-9-dark'
   return {
+    '--c-activity-bar-surface': oneUi ? 'var(--c-shell-canvas)' : p.dark
+      ? `color-mix(in srgb, black 20%, ${p.ui.navigation})`
+      : `color-mix(in srgb, ${p.ui.fg} 4%, ${p.ui.navigation})`,
     '--c-hover-soft': `color-mix(in srgb, ${p.ui.fg} 6%, transparent)`,
     '--c-hover-strong': `color-mix(in srgb, ${p.ui.fg} 10%, transparent)`,
     '--c-row-hover-solid': `color-mix(in srgb, ${p.ui.fg} 6%, ${p.ui.panel})`,

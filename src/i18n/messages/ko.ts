@@ -959,7 +959,7 @@ export const ko: Messages = {
   'explorer.loadMore': '더 불러오기({loaded}/{total})',
   'explorer.empty': '아직 프로젝트를 열지 않았습니다',
   'explorer.openFolder': '폴더 열기',
-  'explorer.collapsed': '접힘 · 클릭하여 펼치기',
+  'explorer.collapsed': '프로젝트 펼치기',
   'explorer.reading': '읽는 중…',
   'explorer.newFile': '새 파일…',
   'explorer.newFolder': '새 폴더…',
@@ -1728,7 +1728,7 @@ export const ko: Messages = {
 
 
   // Configuration transfer, release history and terminal tab actions.
-  "settings.section.config.label": "설정 내보내기",
+  "settings.section.config.label": "설정",
   "config.transfer": "설정 가져오기 및 내보내기",
   "config.transferHint": "모든 환경설정과 단축키를 포함합니다. 누락되거나 잘못된 값은 기본값을 사용하고 알 수 없는 필드는 유지합니다. 가져오기 전에 settings.before-import.json에 저장합니다. 작업 공간과 채팅 기록은 별도로 저장됩니다.",
   "config.export": "JSON 내보내기",

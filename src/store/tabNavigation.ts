@@ -11,7 +11,14 @@ export type Location = {
   /** Only project text files can be reopened after preview replacement. */
   file?: { root: string; rel: string }
 }
-export type Navigation = Record<Direction, Location[]>
+export type Navigation = Record<Direction, Location[]> & {
+  /** Hold the departing editor position without branching either stack while chatting. */
+  beforeChat?: Location
+}
+
+export function chatActive(state: { activeId: string | null; tabs: Tab[] }) {
+  return state.tabs.some(tab => tab.id === state.activeId && tab.kind === 'chat')
+}
 
 export function locationOf(tab: Tab, groupId: TabGroupId, cursor?: CursorInfo): Location {
   const text = (tab.kind === 'file' || tab.kind === 'untitled') && !tab.preview
@@ -44,5 +51,6 @@ export function visit(history: Navigation, from: Location | undefined, direction
 
 export function mapLocations(history: Navigation, map: (entry: Location) => Location | null): Navigation {
   const filter = (stack: Location[]) => stack.flatMap(entry => map(entry) ?? [])
-  return { back: filter(history.back), forward: filter(history.forward) }
+  const beforeChat = history.beforeChat && map(history.beforeChat)
+  return { back: filter(history.back), forward: filter(history.forward), ...(beforeChat && { beforeChat }) }
 }
