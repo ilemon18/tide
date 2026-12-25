@@ -199,8 +199,16 @@ struct PendingUpdate {
     previous: String,
     log_path: String,
     at: u64,
-    #[serde(default)]
+    #[serde(flatten)]
+    restart: Restart,
+}
+
+// Keep the path array readable if a failed install relaunches an older binary.
+#[derive(Debug, Default, Clone, Serialize, Deserialize)]
+#[serde(default)]
+struct Restart {
     windows: Vec<Option<String>>,
+    placements: Vec<Option<Placement>>,
 }
 
 // --------------------------------------------------------------- release data
@@ -495,9 +503,92 @@ fn clear_pending<R: Runtime>(app: &AppHandle<R>) {
     }
 }
 
-fn restart_windows<R: Runtime>(app: &AppHandle<R>) -> Vec<Option<String>> {
-    app.state::<crate::state::AppState>()
-        .restart_windows(app.webview_windows().into_keys().collect())
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub(crate) struct Placement {
+    monitor: Option<String>,
+    origin: (i32, i32),
+    // Logical coordinates relative to the display's usable area.
+    offset: (f64, f64),
+    size: (f64, f64),
+    maximized: bool,
+}
+
+impl Placement {
+    fn capture<R: Runtime>(window: &tauri::WebviewWindow<R>) -> Option<Self> {
+        let monitor = window.current_monitor().ok()??;
+        let area = monitor.work_area();
+        let scale = monitor.scale_factor();
+        let pos = window.outer_position().ok()?;
+        let size = window.inner_size().ok()?.to_logical::<f64>(scale);
+        Some(Self {
+            monitor: monitor.name().cloned(),
+            origin: (monitor.position().x, monitor.position().y),
+            offset: (
+                (f64::from(pos.x) - f64::from(area.position.x)) / scale,
+                (f64::from(pos.y) - f64::from(area.position.y)) / scale,
+            ),
+            size: (size.width, size.height),
+            maximized: window.is_maximized().unwrap_or(false),
+        })
+    }
+
+    fn bounds(&self, area: &tauri::PhysicalRect<i32, u32>, scale: f64) -> (f64, f64, f64, f64) {
+        let available = area.size.to_logical::<f64>(scale);
+        let w = self.size.0.min(available.width);
+        let h = self.size.1.min(available.height);
+        let x = self.offset.0.clamp(0.0, available.width - w);
+        let y = self.offset.1.clamp(0.0, available.height - h);
+        (
+            f64::from(area.position.x) / scale + x,
+            f64::from(area.position.y) / scale + y,
+            w,
+            h,
+        )
+    }
+
+    pub(crate) fn apply(&self, window: &tauri::WebviewWindow) {
+        let Ok(monitors) = window.available_monitors() else {
+            return;
+        };
+        let mut matches = monitors.iter().filter(|m| m.name() == self.monitor.as_ref());
+        // Identical display models can share a name. Prefer their old desktop origin.
+        let same_origin = matches.clone().find(|m| (m.position().x, m.position().y) == self.origin);
+        let Some(monitor) = same_origin.or_else(|| {
+            let first = matches.next()?;
+            matches.next().is_none().then_some(first)
+        }) else {
+            return;
+        };
+        let scale = monitor.scale_factor();
+        let area = monitor.work_area();
+        if area.size.width == 0 || area.size.height == 0 || self.size.0 <= 0.0 || self.size.1 <= 0.0 {
+            return;
+        }
+        let (x, y, w, h) = self.bounds(area, scale);
+        // AppKit interprets physical coordinates using the window's *current* screen.
+        let position = tauri::LogicalPosition::new(x, y);
+        #[cfg(not(target_os = "macos"))]
+        let position = position.to_physical::<i32>(scale);
+        if window.set_position(position).is_ok() {
+            let _ = window.set_size(tauri::LogicalSize::new(w, h));
+            // Resizing can move the top edge on macOS.
+            let _ = window.set_position(position);
+            if self.maximized {
+                let _ = window.maximize();
+            }
+        }
+    }
+}
+
+fn restart_windows<R: Runtime>(app: &AppHandle<R>) -> Restart {
+    let editors = app.webview_windows();
+    let (windows, placements) = app
+        .state::<crate::state::AppState>()
+        .restart_windows(editors.keys().cloned().collect())
+        .into_iter()
+        .map(|(label, root)| (root, editors.get(&label).and_then(Placement::capture)))
+        .unzip();
+    Restart { windows, placements }
 }
 
 fn write_pending<R: Runtime>(app: &AppHandle<R>, pending: &PendingUpdate) -> AppResult<()> {
@@ -514,7 +605,7 @@ fn write_pending<R: Runtime>(app: &AppHandle<R>, pending: &PendingUpdate) -> App
 #[derive(Default)]
 struct Startup {
     report: Option<PendingUpdate>,
-    windows: Vec<Option<String>>,
+    restart: Restart,
 }
 
 impl Startup {
@@ -523,7 +614,7 @@ impl Startup {
         std::fs::remove_file(file).ok()?;
         let mut pending: PendingUpdate = serde_json::from_slice(&bytes).ok()?;
         Some(Self {
-            windows: std::mem::take(&mut pending.windows),
+            restart: std::mem::take(&mut pending.restart),
             report: Some(pending),
         })
     }
@@ -534,6 +625,12 @@ pub fn prepare_startup(app: &AppHandle) {
     app.manage(parking_lot::Mutex::new(startup.unwrap_or_default()));
 }
 
+pub(crate) fn take_placement(app: &AppHandle, index: usize) -> Option<Placement> {
+    let startup = app.state::<parking_lot::Mutex<Startup>>();
+    let mut startup = startup.lock();
+    startup.restart.placements.get_mut(index)?.take()
+}
+
 #[tauri::command]
 pub fn take_update_windows(window: tauri::Window) -> Vec<Option<String>> {
     if window.label() != "main" {
@@ -541,7 +638,7 @@ pub fn take_update_windows(window: tauri::Window) -> Vec<Option<String>> {
     }
     let startup = window.state::<parking_lot::Mutex<Startup>>();
     let mut startup = startup.lock();
-    std::mem::take(&mut startup.windows)
+    std::mem::take(&mut startup.restart.windows)
 }
 
 /// `v0.0.2` and `0.0.2` name the same build; anything else must match exactly.
@@ -1433,7 +1530,7 @@ fn macos_install<R: Runtime>(
             previous: previous.clone(),
             log_path: log.to_string(),
             at: now_ms(),
-            windows: restart_windows(app),
+            restart: restart_windows(app),
         },
     )?;
 
@@ -1676,7 +1773,7 @@ fn windows_install<R: Runtime>(
             previous: String::new(),
             log_path: log.to_string(),
             at: now_ms(),
-            windows: restart_windows(app),
+            restart: restart_windows(app),
         },
     )?;
 
@@ -1753,7 +1850,7 @@ mod tests {
         });
         std::fs::write(&file, marker.to_string()).unwrap();
         let legacy = Startup::take(&file).unwrap();
-        assert!(legacy.windows.is_empty());
+        assert!(legacy.restart.windows.is_empty());
         assert_eq!(legacy.report.unwrap().attempted, "1.2.3");
 
         marker["windows"] = serde_json::json!([null, "/project"]);
@@ -1761,7 +1858,28 @@ mod tests {
         let mut startup = Startup::take(&file).unwrap();
         assert!(Startup::take(&file).is_none());
         assert!(startup.report.take().is_some());
-        assert_eq!(startup.windows, vec![None, Some("/project".to_string())]);
+        assert_eq!(startup.restart.windows, vec![None, Some("/project".to_string())]);
+        assert!(startup.restart.placements.is_empty());
+
+        marker["placements"] = serde_json::json!([null, {
+            "monitor": "external", "origin": [-1920, 0], "offset": [120, 50],
+            "size": [900, 600], "maximized": true
+        }]);
+        std::fs::write(&file, marker.to_string()).unwrap();
+        let mut startup = Startup::take(&file).unwrap();
+        assert!(startup.report.take().is_some());
+        let placement = startup.restart.placements[1].take().unwrap();
+        assert!(placement.maximized);
+        assert_eq!(placement.monitor.as_deref(), Some("external"));
+
+        // The same display is now above and left of main, at 2x scale.
+        let mut area = tauri::PhysicalRect {
+            position: tauri::PhysicalPosition::new(-3000, -200),
+            size: tauri::PhysicalSize::new(3000, 2000),
+        };
+        assert_eq!(placement.bounds(&area, 2.0), (-1380.0, -50.0, 900.0, 600.0));
+        area.size = tauri::PhysicalSize::new(1900, 1100);
+        assert_eq!(placement.bounds(&area, 2.0), (-1450.0, -100.0, 900.0, 550.0));
     }
 
     #[test]

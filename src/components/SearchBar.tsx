@@ -203,7 +203,7 @@ export function SearchBar({ onClose, focusSeq }: Props) {
           <Icon name={showReplace ? 'chevron-down' : 'chevron-right'} size={12} />
         </button>
 
-        <div className="flex min-w-0 flex-1 items-center gap-1 rounded-[var(--r-control)] border border-line bg-bg px-1.5 focus-within:border-accent">
+        <div className="flex min-w-0 flex-1 items-center gap-1 rounded-[var(--r-field)] border border-line bg-bg px-1.5 focus-within:border-accent">
           <input
             ref={inputRef}
             value={query}
@@ -273,7 +273,7 @@ export function SearchBar({ onClose, focusSeq }: Props) {
 
       {showReplace ? (
         <div className="flex items-center gap-1 px-1.5 pb-1.5 pl-[26px]">
-          <div className="flex min-w-0 flex-1 items-center rounded-[var(--r-control)] border border-line bg-bg px-1.5 focus-within:border-accent">
+          <div className="flex min-w-0 flex-1 items-center rounded-[var(--r-field)] border border-line bg-bg px-1.5 focus-within:border-accent">
             <input
               ref={replaceRef}
               value={replacement}

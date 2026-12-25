@@ -43,8 +43,9 @@ global, repository and window-only scope; new copy needs all six locales.
 - Recent messages load only while open, snapshot atomically and survive input clearing. Limits live in
   `commitMessageLimits.json`; retired templates leave state/export. History failures report separately.
 - Agent drafting/review require no pending operation/conflicts, drain index work, disable external diff conversion
-  and send only bounded subjects. Apply only after a matching HEAD/diff fingerprint and confirmed replacement; never
-  commit. Pull summaries pin pre-pull/fetched/result SHAs and discard stale results; upstream-less branches are not up
+  and bound recent subjects. When the patch exceeds preview or prompt limits, ask the read-only Agent to inspect
+  workspace-scoped cached diffs in batches. Exclude marked incomplete replies from proposals. Apply only after
+  a matching HEAD/full diff fingerprint and confirmed replacement; never commit. Pull summaries pin pre-pull/fetched/result SHAs and discard stale results; upstream-less branches are not up
   to date.
 - Targets are validated full refs; branch names keep literal text. Checkout stays busy until status updates. Local
   rename keeps the worktree; remote rename uses lease/absence checks and updates tracking. Delete rejects the current

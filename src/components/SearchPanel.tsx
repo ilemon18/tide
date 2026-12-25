@@ -307,7 +307,7 @@ export function SearchPanel({ focusSeq }: { focusSeq: number }) {
           >
             <Icon name={showReplace ? 'chevron-down' : 'chevron-right'} size={12} />
           </button>
-          <div className="flex min-w-0 flex-1 items-center gap-1 rounded-[var(--r-control)] border border-line bg-bg px-1.5 focus-within:border-accent">
+          <div className="flex min-w-0 flex-1 items-center gap-1 rounded-[var(--r-field)] border border-line bg-bg px-1.5 focus-within:border-accent">
             <button type="button" disabled={!project} aria-expanded={historyOpen}
               className={`shrink-0 cursor-pointer rounded p-0.5 hover:bg-hover ${historyOpen ? 'text-accent' : 'text-muted'}`}
               aria-label={t('search.history')} data-tip={t('search.history')}
@@ -356,7 +356,7 @@ export function SearchPanel({ focusSeq }: { focusSeq: number }) {
 
         {showFilters ? (
           <div className="mt-1 flex flex-col gap-1 pl-[22px]">
-            <div className="flex min-w-0 items-center gap-1 rounded-[var(--r-control)] border border-line bg-bg px-1.5 focus-within:border-accent">
+            <div className="flex min-w-0 items-center gap-1 rounded-[var(--r-field)] border border-line bg-bg px-1.5 focus-within:border-accent">
               <span className="shrink-0 text-2xs text-muted">{t('search.include')}</span>
               <input
                 aria-label={t('search.include')}
@@ -367,7 +367,7 @@ export function SearchPanel({ focusSeq }: { focusSeq: number }) {
                 className="h-[24px] min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-muted/50"
               />
             </div>
-            <div className="flex min-w-0 items-center gap-1 rounded-[var(--r-control)] border border-line bg-bg px-1.5 focus-within:border-accent">
+            <div className="flex min-w-0 items-center gap-1 rounded-[var(--r-field)] border border-line bg-bg px-1.5 focus-within:border-accent">
               <span className="shrink-0 text-2xs text-muted">{t('search.exclude')}</span>
               <input
                 aria-label={t('search.exclude')}
@@ -384,7 +384,7 @@ export function SearchPanel({ focusSeq }: { focusSeq: number }) {
         {historyOpen && project && <SearchPanelShortcuts key={project.id} root={project.id} close={closeHistory} />}
         {showReplace ? (
           <div className="mt-1 flex items-center gap-1 pl-[22px]">
-            <div className="flex min-w-0 flex-1 items-center rounded-[var(--r-control)] border border-line bg-bg px-1.5 focus-within:border-accent">
+            <div className="flex min-w-0 flex-1 items-center rounded-[var(--r-field)] border border-line bg-bg px-1.5 focus-within:border-accent">
               <input
                 value={replacement}
                 onChange={(e) => setReplacement(e.target.value)}

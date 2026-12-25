@@ -314,7 +314,6 @@ export type Settings = {
   /** Show the lazily loaded history list for this project */
   agentHistoryEnabled: boolean
   /** Background task alerts in the owning window */
-  focusModeEnabled: boolean
   notificationCenterEnabled: boolean
   agentTaskAlerts: boolean
   agentTaskSounds: boolean
@@ -874,7 +873,6 @@ export const api = {
     if (!document.hasFocus()) await getCurrentWindow().requestUserAttention(UserAttentionType.Informational)
   },
   appMemoryBytes: () => invoke<number | null>('app_memory_bytes'),
-  welcomeTools: () => invoke<[string, boolean][]>('welcome_tools'),
   gitGlobalConfiguration: (requestId: string) => invoke<GitGlobalConfiguration>('git_global_configuration', { requestId }),
   gitEditGlobalEntry: (key: string, value: string, remove = false) => invoke<void>('git_edit_global_entry', { key, value, remove }),
   gitGlobalOptions: () => invoke<Record<string, string>>('git_global_options'),
@@ -1088,7 +1086,8 @@ export const api = {
   cycleWindow: () => invoke<void>('cycle_window'),
   setCaptionNavigation: (visible: boolean) => invoke<void>('set_caption_navigation', { visible }),
   /** true = no new window was opened, an existing one was focused instead */
-  newWindow: (path?: string | null, freshBlank = false) => invoke<boolean>('new_window', { path: path ?? null, freshBlank }),
+  newWindow: (path?: string | null, freshBlank = false, updateIndex?: number) =>
+    invoke<boolean>('new_window', { path: path ?? null, freshBlank, updateIndex }),
   hideApplication: () => invoke<void>('hide_application'),
   quitApp: () => invoke<void>('quit_app'),
   /**

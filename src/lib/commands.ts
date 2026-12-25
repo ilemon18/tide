@@ -178,7 +178,7 @@ export function buildCommands(includeUnavailable = false, captureSources = true)
       run: () => useTabs.getState().toggleWordWrap(),
     },
     { id: 'view.explorer', run: () => {
-      if (root && tabs.graphReturn) tabs.openRecentFile(root.id)
+      if (root && tabs.activeId === `git-graph:${root.id}`) tabs.openRecentFile(root.id)
       ui.setActivityView('explorer')
       useSettings.getState().patch({ sidebarVisible: true })
     } },
@@ -247,7 +247,7 @@ export function buildCommands(includeUnavailable = false, captureSources = true)
     { id: 'editor.zoomOut', run: () => { const s = useSettings.getState(); s.patch({ fontSize: Math.max(10, s.fontSize - 1) }) } },
     { id: 'panel.show', run: () => { terminal.setVisible(true) } },
   )
-  for (const id of ['view.focus', 'view.maxPane', 'editor.find', 'tree.rename', 'tree.delete', 'tree.open', 'terminal.clear', 'context.openOrLatest']) {
+  for (const id of ['view.maxPane', 'editor.find', 'tree.rename', 'tree.delete', 'tree.open', 'terminal.clear', 'context.openOrLatest']) {
     const run = captureRuntimeCommand(id)
     actions.push({ id, run: () => run?.() })
   }
@@ -279,7 +279,6 @@ export function buildCommands(includeUnavailable = false, captureSources = true)
 
 /** Availability is shared by the palette and dispatch. Focus-specific runtime actions retain their owners. */
 export function commandAvailable(id: string): boolean {
-  if (id === 'view.focus' && !useSettings.getState().focusModeEnabled) return false
   if (id === 'view.notifications') return useSettings.getState().notificationCenterEnabled
   if (closeCommandBlocked(id)) return false
   if (id.startsWith('agent.context.')) {
@@ -298,7 +297,7 @@ export function commandAvailable(id: string): boolean {
     return useSettings.getState().agentEnabled && Boolean(activeRoot()) && runtimeCommandAvailable(id)
   }
   if (id === 'browser.open') return useSettings.getState().browserEnabled
-  if (['view.focus', 'view.maxPane', 'editor.find', 'tree.rename', 'tree.delete', 'tree.open', 'terminal.clear', 'context.openOrLatest', 'view.search', 'view.sidebar'].includes(id)) {
+  if (['view.maxPane', 'editor.find', 'tree.rename', 'tree.delete', 'tree.open', 'terminal.clear', 'context.openOrLatest', 'view.search', 'view.sidebar'].includes(id)) {
     return runtimeCommandAvailable(id)
   }
   const definition = commandDefinition(id)

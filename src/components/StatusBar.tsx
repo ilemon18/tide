@@ -21,8 +21,8 @@ import { useT } from '../i18n'
 
 const AgentTaskCenter = lazy(() => import('./AgentTaskCenter'))
 
-export function StatusBar({ focusMode, onFocusMode, zoomed, onZoom }: {
-  focusMode?: boolean; onFocusMode?: () => void; zoomed?: boolean; onZoom?: () => void
+export function StatusBar({ zoomed, onZoom }: {
+  zoomed?: boolean; onZoom?: () => void
 }) {
   const t = useT()
   const [more, setMore] = useState<{ anchor: HTMLButtonElement; x: number; y: number } | null>(null)
@@ -39,7 +39,6 @@ export function StatusBar({ focusMode, onFocusMode, zoomed, onZoom }: {
   const formatActive = useTabs((s) => s.formatActive)
   const formatting = useTabs((s) => s.formatting)
   const cursor = useTabs((s) => (s.activeId ? s.cursors[s.activeId] : undefined))
-  const focusEnabled = useSettings(s => s.focusModeEnabled)
   const notificationsEnabled = useSettings(s => s.notificationCenterEnabled)
   const tabSize = useSettings((s) => s.tabSize)
   const formatTool = useSettings((s) => s.formatTool)
@@ -289,16 +288,11 @@ export function StatusBar({ focusMode, onFocusMode, zoomed, onZoom }: {
         {languageText ? <span className="text-fg/75">{languageText}</span> : null}
       </div>
       <div className="status-trailing flex shrink-0 items-center gap-1.5">
-        {(onZoom || (focusEnabled && onFocusMode) || notificationsEnabled) && <div className="flex items-center gap-0.5">
+        {(onZoom || notificationsEnabled) && <div className="flex items-center gap-0.5">
           {onZoom && <button type="button" className="toolbar-icon aria-pressed:bg-accent/10 aria-pressed:text-accent"
             aria-label={t(zoomed ? 'layout.restorePane' : 'layout.maxPane')} aria-pressed={zoomed}
             data-tip={t(zoomed ? 'layout.restorePane' : 'layout.maxPane')} onClick={onZoom}>
             <Icon name={zoomed ? 'window-restore' : 'window-maximize'} size={12} />
-          </button>}
-          {focusEnabled && onFocusMode && <button type="button" className="toolbar-icon aria-pressed:bg-accent/10 aria-pressed:text-accent"
-            aria-label={t(focusMode ? 'layout.exitFocus' : 'layout.focus')} aria-pressed={focusMode}
-            data-tip={t(focusMode ? 'layout.exitFocus' : 'layout.focus')} onClick={onFocusMode}>
-            <Icon name={focusMode ? 'collapse' : 'expand'} size={13} />
           </button>}
           {notificationsEnabled && <button type="button" className="toolbar-icon" aria-label={t('notifications.title')}
             data-tip={t('notifications.title')} aria-haspopup="dialog" onClick={() => setOverlay('notifications')}>

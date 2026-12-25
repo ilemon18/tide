@@ -121,7 +121,7 @@ beforeEach(() => {
   unsentWork.mockReset()
   confirmUnsaved.mockResolvedValue('discard')
   confirm.mockResolvedValue(true)
-  useTabs.setState({ graphReturn: null, navigation: { back: [], forward: [] }, reveal: null, opening: false })
+  useTabs.setState({ navigation: { back: [], forward: [] }, reveal: null, opening: false })
   split()
 })
 
@@ -146,24 +146,31 @@ describe('recent project file', () => {
 })
 
 describe('Git graph page', () => {
-  it('opens as a standalone page and collapses an existing editor split', () => {
+  it('opens in the code pane while the focused Agent stays visible', () => {
     const graph = tab('git-graph:/repo', 'git-graph')
     useWorkspaceCalls.roots = [{ id: '/repo', isGitRepo: true }]
     split([file], [chat])
 
     useTabs.getState().openGitGraph('/repo')
 
-    expectSinglePane([file.id, chat.id, graph.id], graph.id)
+    expect(useTabs.getState()).toMatchObject({
+      activeGroupId: 'primary', splitOrientation: 'row',
+      groups: [{ order: [file.id, graph.id], activeId: graph.id }, { order: [chat.id], activeId: chat.id }],
+    })
     expect(useTabs.getState().tabs.find(item => item.id === graph.id)).toMatchObject({ kind: 'git-graph', root: '/repo' })
   })
 
-  it('collapses a split when an existing graph tab becomes active', () => {
+  it('reactivates an existing graph in its own pane without disturbing the other chat', () => {
     const graph = tab('git-graph:/repo', 'git-graph')
-    split([file, graph], [chat])
+    split([chat], [graph, file])
+    useTabs.getState().activate(chat.id)
 
     useTabs.getState().activate(graph.id)
 
-    expectSinglePane([file.id, graph.id, chat.id], graph.id)
+    expect(useTabs.getState()).toMatchObject({
+      activeGroupId: 'secondary', splitOrientation: 'row',
+      groups: [{ order: [chat.id], activeId: chat.id }, { order: [graph.id, file.id], activeId: graph.id }],
+    })
   })
 
   it('does not split or move the graph into another pane', async () => {
@@ -188,17 +195,23 @@ describe('return from Git Graph', () => {
   const graphId = 'git-graph:/repo'
   beforeEach(() => { useWorkspaceCalls.roots = [{ id: '/repo', isGitRepo: true }] })
 
-  it.each(['row', 'column'] as const)('restores the %s split, pane focus, ratios and markdown preview on close', async orientation => {
+  it.each(['row', 'column'] as const)('keeps the %s split, ratios and markdown preview during graph use and close', async orientation => {
     split([file, tab('doc')], [chat], orientation)
     const groups = useTabs.getState().groups.map(group => group.id === 'primary'
       ? { ...group, markdownPreview: { doc: 0.4 } } : group)
     useTabs.setState({ groups, splitRatio: 0.72 })
     useTabs.getState().openGitGraph('/repo')
     useTabs.getState().openGitGraph('/repo')
+    expect(useTabs.getState()).toMatchObject({
+      groups: [{ order: [file.id, 'doc', graphId], activeId: graphId }, groups[1]],
+      splitRatio: 0.72, splitOrientation: orientation,
+    })
+    useTabs.getState().activate(chat.id)
+    expect(useTabs.getState().groups[0].activeId).toBe(graphId)
     await useTabs.getState().closeIn(graphId, 'primary')
     expect(useTabs.getState()).toMatchObject({
       groups, activeId: chat.id, activeGroupId: 'secondary', splitOrientation: orientation,
-      splitRatio: 0.72, graphReturn: null, navigation: { back: [], forward: [] },
+      splitRatio: 0.72, navigation: { back: [], forward: [] },
     })
     expect(onTabClosed).not.toHaveBeenCalled()
   })
@@ -211,7 +224,8 @@ describe('return from Git Graph', () => {
     expect(useTabs.getState().groups.map(group => group.order)).toEqual([[file.id, graphId], [chat.id]])
     expect(useTabs.getState().activeId).toBe(file.id)
     await tabs.navigate('forward')
-    expect(useTabs.getState().splitOrientation).toBeNull()
+    expect(useTabs.getState().splitOrientation).toBe('row')
+    expect(useTabs.getState().groups.map(group => group.activeId)).toEqual([graphId, chat.id])
     expect(useTabs.getState().activeId).toBe(graphId)
     expect(tabs.openRecentFile('/repo')).toBe(true)
     expect(useTabs.getState()).toMatchObject({ activeId: file.id, activeGroupId: 'primary', splitOrientation: 'row' })
@@ -252,17 +266,32 @@ describe('return from Git Graph', () => {
     expect(useTabs.getState().tabs[0]).toMatchObject({ id: moved, dirty: true })
   })
 
-  it('does not show a background graph beside a chat after the last file closes', async () => {
+  it('keeps the graph beside a focused chat after the last file closes', async () => {
     const tabs = useTabs.getState()
     tabs.activate(file.id)
     tabs.openGitGraph('/repo')
     tabs.activate(chat.id)
     await tabs.close(file.id)
-    expectSinglePane([graphId, chat.id], chat.id)
-    expect(useTabs.getState().graphReturn).toBeNull()
+    expect(useTabs.getState()).toMatchObject({
+      splitOrientation: 'row', activeGroupId: 'secondary', activeId: chat.id,
+      groups: [{ order: [graphId], activeId: graphId }, { order: [chat.id], activeId: chat.id }],
+    })
   })
 
-  it('keeps the return layout and history when closing the workspace is cancelled', async () => {
+  it('keeps Explorer in the graph pane when its previous tab was closed', async () => {
+    const other = tab('other')
+    split([file], [other])
+    const tabs = useTabs.getState()
+    tabs.openGitGraph('/repo')
+    await tabs.close(other.id)
+    expect(tabs.openRecentFile('/repo')).toBe(false)
+    expect(useTabs.getState()).toMatchObject({
+      activeGroupId: 'secondary', activeId: graphId,
+      groups: [{ activeId: file.id }, { activeId: graphId }],
+    })
+  })
+
+  it('keeps the split and history when closing the workspace is cancelled', async () => {
     split([{ ...file, dirty: true }], [chat])
     const tabs = useTabs.getState()
     tabs.activate(file.id)

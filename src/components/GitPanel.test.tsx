@@ -864,6 +864,7 @@ it('requires confirmation and a matching staged snapshot before replacing a draf
   await waitFor(() => expect(button('git.assist.apply').disabled).toBe(false))
   expect(editor.value).toBe('draft')
   expect(actions.gitStagedContext).not.toHaveBeenCalled()
+  actions.gitStagedContext.mockResolvedValueOnce({ patch: '', subjects: [], fingerprint: 'same', truncated: true })
   fireEvent.click(button('git.assist.apply'))
   await waitFor(() => expect(editor.value).toBe('fix: generated message'))
   expect(git.commit).not.toHaveBeenCalled()

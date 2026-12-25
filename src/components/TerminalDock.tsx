@@ -9,10 +9,9 @@ import { Splitter } from './Splitter'
 
 const TerminalPanel = lazy(loadTerminalPanel)
 
-export function TerminalDock({ panelVisible, terminalMaximized, focusMode }: {
+export function TerminalDock({ panelVisible, terminalMaximized }: {
   panelVisible: boolean
   terminalMaximized: boolean
-  focusMode: boolean
 }) {
   const t = useT()
   const panelRef = useRef<HTMLDivElement>(null)
@@ -67,7 +66,7 @@ export function TerminalDock({ panelVisible, terminalMaximized, focusMode }: {
         className={panelVisible ? 'tide-block shrink-0 overflow-hidden bg-bg' : 'hidden'}
       >
         <Suspense fallback={<PanelLoading />}>
-          <TerminalPanel suspended={focusMode} height={terminalMaximized ? Math.max(120, editorRegionHeight) : Math.min(normalPanelHeight, terminalAvailableHeight(editorRegionHeight))} />
+          <TerminalPanel height={terminalMaximized ? Math.max(120, editorRegionHeight) : Math.min(normalPanelHeight, terminalAvailableHeight(editorRegionHeight))} />
         </Suspense>
       </div>
     </>

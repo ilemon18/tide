@@ -1336,7 +1336,7 @@ function RenameInput({ initial, onDone }: { initial: string; onDone: (value: str
           finish(null)
         }
       }}
-      className="min-w-[100px] flex-1 rounded-[var(--r-control)] border border-accent bg-bg px-1 py-[1px] text-sm outline-none"
+      className="h-[20px] min-w-[100px] flex-1 rounded-[var(--r-control)] border border-accent bg-bg px-1.5 text-sm leading-none outline-none"
     />
   )
 }

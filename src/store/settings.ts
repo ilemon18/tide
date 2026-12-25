@@ -98,7 +98,6 @@ export const DEFAULT_SETTINGS: Settings = {
   agentEnabled: true,
   goLiveEnabled: true,
   agentHistoryEnabled: true,
-  focusModeEnabled: true,
   notificationCenterEnabled: true,
   agentTaskAlerts: true,
   agentTaskSounds: false,
@@ -250,7 +249,6 @@ const SHARED_KEYS = [
   'agentEnabled',
   'goLiveEnabled',
   'agentHistoryEnabled',
-  'focusModeEnabled',
   'notificationCenterEnabled',
   'agentTaskAlerts',
   'agentTaskSounds',
@@ -294,7 +292,7 @@ function settingsEqual(a: Settings, b: Settings): boolean {
 let unknownFields: Record<string, unknown> = {}
 
 /** Retired settings: unknown and no longer written back. Without this list old keys stay "unknown" forever. */
-const RETIRED_KEYS = new Set(['breadcrumbs', 'activityBarTasksVisible', 'tasksEnabled', 'theme', 'commitMessageTemplates'])
+const RETIRED_KEYS = new Set(['breadcrumbs', 'activityBarTasksVisible', 'tasksEnabled', 'theme', 'commitMessageTemplates', 'focusModeEnabled'])
 
 /** Pick the keys this version does not know from the loaded config */
 function pickUnknownFields(raw: Settings): Record<string, unknown> {
@@ -420,7 +418,6 @@ export function migrateSettings(raw: Settings): Settings {
   // v36 -> v37: unsent prompts and attachment text stay in memory unless explicitly enabled.
   next.agentRecovery = raw.agentRecovery === true
   // v37 -> v38: keep existing workspace features enabled unless explicitly disabled.
-  next.focusModeEnabled = raw.focusModeEnabled !== false
   next.notificationCenterEnabled = raw.notificationCenterEnabled !== false
   // v38 -> v39: sounds require opt-in. Preserve individual mutes while disabled.
   next.agentTaskSounds = raw.agentTaskSounds === true
@@ -653,7 +650,6 @@ export const useSettings = create<SettingsStore>((set, get) => ({
       patch.configBackupLastAt !== undefined ||
       patch.goLiveEnabled !== undefined ||
       patch.agentHistoryEnabled !== undefined ||
-      patch.focusModeEnabled !== undefined ||
       patch.notificationCenterEnabled !== undefined ||
       patch.agentTaskAlerts !== undefined ||
       patch.agentTaskSounds !== undefined ||

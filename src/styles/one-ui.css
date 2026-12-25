@@ -5,6 +5,7 @@
   --r-row: 10px;
   --r-sel: 12px;
   --r-control: 12px;
+  --r-field: 8px;
 
   & .tide-commit-actions {
     gap: 6px;
@@ -12,8 +13,16 @@
     background-color: transparent;
   }
 
-  & .tide-composer.bg-agent-field, & :is(input, textarea).border {
+  & .tide-composer.bg-agent-field {
     border-radius: 16px;
+  }
+
+  & :is(input, textarea).border {
+    border-radius: var(--r-field);
+  }
+
+  & .tree-row input.border {
+    border-radius: 6px;
   }
 
   & :is(.tide-activity-bar button, button.bg-accent, button.bg-danger, button.bg-panel-alt) {

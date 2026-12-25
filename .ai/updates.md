@@ -42,8 +42,9 @@ Rust `src-tauri/src/update.rs` owns the state machine; store drives it. About an
   new asset, busy states dedupe, timeout returns to Install and failed downloads remove partial files. Storage-full
   errors are localized.
 - Automatic installers atomically record editor windows in cycle order, including blank windows and pending
-  projects. Setup consumes the marker once and separates the report from main-window restoration. Legacy
-  markers retain ordinary startup behavior. Browser windows are excluded.
+  projects, excluding browser windows. Setup consumes the marker once, independently of reporting.
+  Restore each window by its original index before show, using display-relative logical bounds and
+  maximization. Keep windows reachable after display changes. Missing placements retain default centering.
 - About starts with installed notes collapsed and shows newer release notes separately. Vite bundles only the matching version’s notes from changes/releases.json; Markdown rejects
   HTML/images and opens only allowlisted links.
 

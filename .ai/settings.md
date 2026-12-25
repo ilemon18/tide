@@ -49,6 +49,6 @@ runtime: [runtime.md](./runtime.md).
 - Schema 36 adds shared `agentTaskAlerts` in Agent settings. Defaults on, preserves explicit off and works
   independently of history visibility and macOS menu-bar progress.
 - Schema 37 adds shared `agentRecovery`, off by default. The Agent section controls local recovery and clearing. [Agent storage](./agent-storage.md) owns the copies. Only the preference travels with settings.
-- Schema 38 defaults shared General preferences `focusModeEnabled` and `notificationCenterEnabled` on. Disabling removes the corresponding status action and command. Exit focus on disable. Close and clear disabled notification history while preserving live toasts and task alerts.
+- Schema 38 defaults the shared General preference `notificationCenterEnabled` on. Disabling it removes the status action and command, closes and clears notification history and preserves live toasts and task alerts.
 - Schema 39 adds shared task sounds, off by default. Hide and preserve individual completion, input and failure choices while off. Preview enabled completion audio only on local activation.
 - Settings search reads localized Row and Card labels, row hints and categories from SettingsView without mounting inactive content. Query, modified filter, jump and highlight stay local. Only resettable preferences differing from DEFAULT_SETTINGS appear as modified. Preserve custom records. Reset dependent model and effort with the provider.

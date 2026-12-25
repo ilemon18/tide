@@ -286,10 +286,6 @@ export function SettingsView() {
         </Card>
 
         <Card title={t('settings.workspace.tools')}>
-          <Row reset={resetFor('focusModeEnabled')} label={t('layout.focus')}>
-            <Toggle role="switch" ariaLabel={t('layout.focus')} value={settings.focusModeEnabled}
-              onChange={value => set('focusModeEnabled', value)} />
-          </Row>
           <Row reset={resetFor('notificationCenterEnabled')} label={t('settings.workspace.notifications')}
             hint={t('settings.workspace.notificationsHint')}>
             <Toggle role="switch" ariaLabel={t('settings.workspace.notifications')} value={settings.notificationCenterEnabled}

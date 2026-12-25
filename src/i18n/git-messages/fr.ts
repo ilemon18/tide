@@ -25,7 +25,6 @@ export const gitFr: GitMessages = {
   "git.assist.replace": "Remplacer le brouillon ?",
   "git.assist.replaceHint": "La suggestion remplacera votre texte. Vous pourrez la modifier avant le commit.",
   "git.assist.draftChanged": "Le brouillon a changé. Vérifiez-le avant de réessayer.",
-  "git.assist.tooLarge": "La différence est trop volumineuse. Indexez moins de modifications et réessayez.",
   "git.assist.scanning": "Recherche des agents en cours. Réessayez dans un instant.",
   "git.assist.summarize": "Résumer le pull avec l’IA",
   "git.assist.summarizeTip": "Envoyer les titres, chemins et totaux à un agent en lecture seule.",

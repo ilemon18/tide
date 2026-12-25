@@ -57,7 +57,6 @@ export const COMMANDS: readonly CommandDefinition[] = [
   {id: 'view.git', groupKey: 'commands.group.view', titleKey: 'commands.view.git', scope: 'app', defaults: ['Mod+Shift+g']},
   {id: 'view.structure', groupKey: 'commands.group.view', titleKey: 'commands.view.structure', scope: 'app', defaults: ['Mod+u']},
   {id: 'view.goToSymbol', groupKey: 'commands.group.view', titleKey: 'commands.view.goToSymbol', scope: 'app', defaults: []},
-  {id: 'view.focus', groupKey: 'commands.group.view', titleKey: 'layout.focus', scope: 'app', defaults: []},
   {id: 'view.maxPane', groupKey: 'commands.group.view', titleKey: 'layout.maxPane', scope: 'app', defaults: []},
   {id: 'view.notifications', groupKey: 'commands.group.view', titleKey: 'notifications.title', scope: 'app', defaults: []},
   {id: 'view.sidebar', groupKey: 'commands.group.view', titleKey: 'commands.view.sidebar', scope: 'app', defaults: ['Mod+b']},

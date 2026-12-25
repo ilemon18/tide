@@ -96,12 +96,7 @@ export function App() {
   }, [memoryProfile])
   // Subscribe only to fields actually used: a splitter drag changes height every frame, and subscribing to
   // the whole settings object would re-render the entire tree
-  const [focusMode, setFocusMode] = useState(false)
-  const focusEnabled = useSettings(s => s.focusModeEnabled)
   const notificationsEnabled = useSettings(s => s.notificationCenterEnabled)
-  useLayoutEffect(() => {
-    if (!focusEnabled) setFocusMode(false)
-  }, [focusEnabled])
   useLayoutEffect(() => {
     useUi.getState().setNotificationsEnabled(notificationsEnabled)
   }, [notificationsEnabled])
@@ -129,14 +124,9 @@ export function App() {
   const zoomedPane = zoom && splitOrientation ? activePane : null
   useLayoutEffect(() => { if (!splitOrientation) setZoom(false) }, [splitOrientation])
   const terminalVisible = useTerminal((s) => s.visible)
-  const panelRequested = panelVisibleSetting && terminalVisible
-  const panelVisible = !focusMode && panelRequested
-  const terminalFocus = useTerminal(s => s.focusSeq)
-  const historyEpoch = useUi(s => s.historyEpoch)
-  useLayoutEffect(() => { setFocusMode(false) }, [terminalFocus, historyEpoch])
+  const panelVisible = panelVisibleSetting && terminalVisible
   const terminalCount = useTerminal((s) => s.tabs.length)
   const activityView = useUi((s) => s.activityView)
-  useLayoutEffect(() => { setFocusMode(false) }, [activityView])
   const setActivityView = useUi((s) => s.setActivityView)
   const [searchOpen, setSearchOpen] = useState(false)
   /** Bumped on every ⌘F: an already open find bar takes focus back (and selects) instead of ignoring the key */
@@ -150,8 +140,8 @@ export function App() {
     if (tab && !tab.external && (tab.kind === 'file' || tab.kind === 'image')) rememberFile(tab.root, tab.rel)
   }, [hydrated, activeTabId])
   useEffect(() => {
-    if (!panelRequested) useTerminal.getState().setMaximized(false)
-  }, [panelRequested])
+    if (!panelVisible) useTerminal.getState().setMaximized(false)
+  }, [panelVisible])
   const [searchFocus, setSearchFocus] = useState(0)
   /** Same for the sidebar's search view (⌘⇧F / activity-bar search entry): land in the query box, not just on the list */
   const [panelSearchFocus, setPanelSearchFocus] = useState(0)
@@ -615,11 +605,7 @@ export function App() {
   }, [])
 
   useEffect(() => registerCommandHandlers({
-    'view.focus': { run: () => {
-      if (useSettings.getState().focusModeEnabled) setFocusMode(value => !value)
-    } },
     'view.search': { run: () => {
-      setFocusMode(false)
       useUi.getState().setActivityView('search')
       if (!useSettings.getState().sidebarVisible) useSettings.getState().patch({ sidebarVisible: true })
       setPanelSearchFocus(n => n + 1)
@@ -721,19 +707,18 @@ export function App() {
     },
   }), [terminalWorkspaceHost])
   const chrome = resolveWindowChromeOwners({
-    showNavigation: showNavigation && !focusMode,
+    showNavigation,
     sidebarVisible,
     terminalHost: terminalWorkspaceHost,
-    historyOpen: historyOpen && !focusMode,
+    historyOpen,
     splitOrientation: zoomedPane ? null : splitOrientation,
   })
   const leadingOwner = chrome.leadingOwner === 'primary' && zoomedPane ? zoomedPane : chrome.leadingOwner
   const trailingOwner = chrome.trailingOwner === 'primary' && zoomedPane ? zoomedPane : chrome.trailingOwner
   const sidebarChrome = useSidebarChrome({
     available: showNavigation,
-    expanded: sidebarVisible && !focusMode,
+    expanded: sidebarVisible,
     onChange: (visible) => {
-      setFocusMode(false)
       patchSettings({ sidebarVisible: visible })
     },
   })
@@ -752,7 +737,7 @@ export function App() {
   const windowChrome = {
     leadingOwner,
     trailingOwner,
-    leading: showNavigation && !focusMode ? (
+    leading: showNavigation ? (
       <SidebarToggle
         ref={sidebarChrome.buttonRef}
         expanded={sidebarVisible}
@@ -773,7 +758,7 @@ export function App() {
         <FileIconSprite />
         <GitBackground /><GitMenuController /><GitErrorDialog /><GitActionTriggerHost />
 
-        <div data-workspace data-focus-mode={focusMode || undefined} className="flex min-h-0 min-w-0 flex-1 p-[var(--shell-inset)]">
+        <div className="flex min-h-0 min-w-0 flex-1 p-[var(--shell-inset)]">
           {showNavigation ? (
             <WorkspaceNavigation
               sidebarVisible={sidebarVisible}
@@ -840,7 +825,7 @@ export function App() {
             />
           ) : null}
 
-          <div data-editor-region className="relative flex min-h-0 min-w-0 flex-1 flex-col">
+          <div className="relative flex min-h-0 min-w-0 flex-1 flex-col">
             <div className={terminalMaximized && panelVisible ? 'hidden' : 'flex min-h-0 flex-1 flex-col'}>
               <ErrorBoundary label={t('app.editor')}>
                 <EditorArea zoomedPane={zoomedPane}
@@ -851,7 +836,7 @@ export function App() {
               </ErrorBoundary>
             </div>
             {terminalCount > 0 && (
-              <TerminalDock panelVisible={panelVisible} terminalMaximized={terminalMaximized} focusMode={focusMode} />
+              <TerminalDock panelVisible={panelVisible} terminalMaximized={terminalMaximized} />
             )}
           </div>
 
@@ -880,7 +865,7 @@ export function App() {
         </div>
 
         <div data-shell-status className="shrink-0 border-t border-line-soft bg-status-bar">
-          <StatusBar focusMode={focusMode} onFocusMode={() => setFocusMode(value => !value)}
+          <StatusBar
             zoomed={!!zoomedPane} onZoom={splitOrientation && !terminalWorkspaceHost ? () => setZoom(value => !value) : undefined} />
         </div>
 

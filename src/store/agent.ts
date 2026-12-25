@@ -2830,7 +2830,7 @@ export const useAgent = create<AgentStore>((set, get) => {
       const overhead = buildAgentPrompt({ ...draft, text: text + '\n\n' }, true).length
       const context = gitTaskContext(task, budget.agentCompactChars() - overhead)
       if (!context) {
-        useUi.getState().toast(t(task.kind === 'pull' ? 'error.agent.requestTooLarge' : 'git.assist.tooLarge'), 'error')
+        useUi.getState().toast(t('error.agent.requestTooLarge'), 'error')
         return null
       }
       return launchReadOnly(root, draft, context)

@@ -9,6 +9,7 @@ use crate::error::{AppError, AppResult};
 use crate::state::AppState;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
+use std::io::Read;
 use tauri::{AppHandle, State};
 
 fn bounded(root: &str, args: &[&str], limit: usize) -> AppResult<String> {
@@ -35,10 +36,26 @@ fn staged_context(root: &str, preview: &PreviewValues, with_examples: bool) -> A
     }
     let head = || run_text_with_timeout(root, &["rev-parse", "--verify", "--quiet", "HEAD"]);
     let (has_head, before) = head()?;
-    let patch = bounded(root, &[
+    // Hash the entire stream so changes beyond the preview invalidate a proposal too.
+    let mut digest = Sha256::new();
+    digest.update(before.as_bytes());
+    let limit = preview.bytes + 1;
+    let (patch, fingerprint) = super::git::read_git_output(root, &[
         "diff", "--cached", "--relative", "--full-index", "--no-color", "--no-ext-diff",
         "--no-textconv", "--ita-invisible-in-index", "-M", "--", ".",
-    ], preview.bytes + 1)?;
+    ], move |mut stdout| {
+        let mut bytes = Vec::new();
+        let mut buffer = [0; 16384];
+        loop {
+            let n = stdout.read(&mut buffer)?;
+            if n == 0 {
+                break;
+            }
+            digest.update(&buffer[..n]);
+            bytes.extend_from_slice(&buffer[..n.min(limit - bytes.len())]);
+        }
+        Ok((String::from_utf8_lossy(&bytes).into_owned(), format!("{:x}", digest.finalize())))
+    })?;
     if patch.is_empty() {
         return Err(AppError::c("git.nothingStaged"));
     }
@@ -47,10 +64,7 @@ fn staged_context(root: &str, preview: &PreviewValues, with_examples: bool) -> A
         return Err(AppError::c("git.stagedChanged"));
     }
     let truncated = preview_too_large(&patch, preview);
-    let mut digest = Sha256::new();
-    digest.update(before.as_bytes());
-    digest.update(patch.as_bytes());
-    let subjects = if with_examples && has_head && !truncated {
+    let subjects = if with_examples && has_head {
         let recent = format!("-{}", limits().recent);
         bounded(root, &["log", "--no-show-signature", "--format=%s", &recent, "--", "."],
             preview.bytes.min(4096)).unwrap_or_default()
@@ -60,7 +74,7 @@ fn staged_context(root: &str, preview: &PreviewValues, with_examples: bool) -> A
     };
     Ok(StagedContext {
         patch: if truncated { String::new() } else { patch },
-        fingerprint: format!("{:x}", digest.finalize()),
+        fingerprint,
         subjects,
         truncated,
     })
@@ -260,6 +274,11 @@ mod tests {
         let small = PreviewValues { bytes: 20, lines: 2 };
         let limited = staged_context(repo.path(), &small, true).unwrap();
         assert!(limited.truncated && limited.patch.is_empty());
+        assert_eq!(limited.fingerprint, draft.fingerprint);
+        repo.write("first.txt", "changed beyond the preview\n");
+        repo.git(&["add", "first.txt"]);
+        let changed = staged_context(repo.path(), &small, false).unwrap();
+        assert_ne!(limited.fingerprint, changed.fingerprint);
     }
 
     #[test]

@@ -436,7 +436,8 @@
   /* ---- Metric tokens (Islands style): palette-independent, shared by all 21 themes ---- */
   --r-row: 4px; /* rows, menu items */
   --r-sel: 5px; /* list selection block */
-  --r-control: 4px; /* buttons, inputs, segmented controls */
+  --r-control: 4px; /* buttons, segmented controls */
+  --r-field: var(--r-control);
   --r-tab: 12px; /* tab pills */
   --r-popup: 8px; /* menus, dropdowns, popovers */
   --r-dialog: 10px; /* dialogs, settings panel */
@@ -2140,7 +2141,6 @@ html[data-pointer-drag='true'] * { cursor: grabbing !important; }
 :is(.tab-pill, .tree-pane, [data-search-row] button, .tide-status-bar button):focus-visible {
   outline-offset: -2px;
 }
-.tree-row:has(input:focus) { box-shadow: inset 0 0 0 1px var(--c-accent); }
 .sidebar-scroll:focus [data-search-row][data-current='true'] {
   background: var(--c-row-selected);
   box-shadow: inset 2px 0 var(--c-accent);
@@ -2185,7 +2185,6 @@ html[data-pointer-drag='true'] * { cursor: grabbing !important; }
   outline-offset: -2px;
   box-shadow: inset 3px 0 var(--c-accent);
 }
-[data-workspace][data-focus-mode] > :not([data-editor-region]) { display: none; }
 .tide-status-bar { scrollbar-width: none; }
 .tide-status-bar .status-overflow { display: none; }
 @media (max-width: 1080px) {

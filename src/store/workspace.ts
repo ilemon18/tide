@@ -460,9 +460,9 @@ export const useWorkspace = create<WorkspaceStore>((set, get) => {
         if (windows.length > 0) {
           const [main, ...others] = windows
           if (main) await get().openFolder(main)
-          for (const path of others) {
+          for (const [index, path] of others.entries()) {
             try {
-              await api.newWindow(path, path === null)
+              await api.newWindow(path, path === null, index + 1)
             } catch (error) {
               useUi.getState().toast(errorText(error), 'error')
             }

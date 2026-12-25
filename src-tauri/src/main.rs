@@ -60,25 +60,17 @@ fn encode_query(value: &str) -> String {
     out
 }
 
-/// Open a new window from any window: optional project to open, plus optional extra query
-/// (e.g. projects=1)
 fn create_window(
     app: &tauri::AppHandle,
     label: String,
     path: Option<&str>,
-    extra_query: Option<&str>,
+    placement: Option<update::Placement>,
 ) -> Result<tauri::WebviewWindow, String> {
-    let mut query: Vec<String> = Vec::new();
-    if let Some(target) = path.filter(|p| !p.trim().is_empty()) {
-        query.push(format!("open={}", encode_query(target)));
-    }
-    if let Some(extra) = extra_query {
-        query.push(extra.to_string());
-    }
-    let url = if query.is_empty() {
-        tauri::WebviewUrl::App("index.html".into())
-    } else {
-        tauri::WebviewUrl::App(format!("index.html?{}", query.join("&")).into())
+    let url = match path.filter(|p| !p.trim().is_empty()) {
+        Some(target) => {
+            tauri::WebviewUrl::App(format!("index.html?open={}", encode_query(target)).into())
+        }
+        None => tauri::WebviewUrl::App("index.html".into()),
     };
 
     let mut builder = tauri::WebviewWindowBuilder::new(app, label, url)
@@ -106,9 +98,14 @@ fn create_window(
     // Windows / Linux: `titleBarStyle` is macOS-only, and the native title bar would stack on top
     // of the frontend one. Drop native decorations; workspace cards draw the drag areas and caption buttons.
     #[cfg(not(target_os = "macos"))]
-    let builder = builder.decorations(false);
+    let builder = builder.decorations(false).visible(placement.is_none());
 
     let window = builder.build().map_err(|e| e.to_string())?;
+    if let Some(placement) = placement {
+        placement.apply(&window);
+        #[cfg(not(target_os = "macos"))]
+        window.show().map_err(|e| e.to_string())?;
+    }
     #[cfg(target_os = "macos")]
     window_caption::show(&window, settings.sidebar_visible && path.is_some())
         .map_err(|e| e.to_string())?;
@@ -203,6 +200,14 @@ fn next_window_label() -> String {
 /// Open a project's window: one project per window, focus it if already open.
 /// true = no new window, just switched.
 pub(crate) fn open_project(app: &tauri::AppHandle, path: &str) -> Result<bool, String> {
+    open_project_at(app, path, None)
+}
+
+fn open_project_at(
+    app: &tauri::AppHandle,
+    path: &str,
+    placement: Option<update::Placement>,
+) -> Result<bool, String> {
     let state = app.state::<AppState>();
     let _open = state.begin_open();
     if let Some(label) = state.owner_window_of(Path::new(path)) {
@@ -216,7 +221,7 @@ pub(crate) fn open_project(app: &tauri::AppHandle, path: &str) -> Result<bool, S
     // Claim before building: the new window needs a few hundred ms to load, and in that gap
     // another window clicking the same project should switch to it, not open another copy
     state.reserve_root(&label, Path::new(path));
-    if let Err(e) = create_window(app, label.clone(), Some(path), None) {
+    if let Err(e) = create_window(app, label.clone(), Some(path), placement) {
         state.release_window(&label);
         return Err(e);
     }
@@ -259,13 +264,17 @@ fn new_window(
     window: tauri::Window,
     path: Option<String>,
     fresh_blank: Option<bool>,
+    update_index: Option<usize>,
 ) -> Result<bool, String> {
     let target = path.as_deref().map(str::trim).filter(|p| !p.is_empty());
+    let placement = update_index
+        .filter(|&index| index > 0 && window.label() == "main")
+        .and_then(|index| update::take_placement(&app, index));
     match target {
-        Some(target) => open_project(&app, target),
+        Some(target) => open_project_at(&app, target, placement),
         // Several project windows may have been cleared before the update.
         None if fresh_blank == Some(true) => {
-            create_window(&app, next_window_label(), None, None)?;
+            create_window(&app, next_window_label(), None, placement)?;
             Ok(false)
         }
         None => open_empty_window(&app, Some(window.label())),
@@ -485,7 +494,6 @@ fn main() {
             commands::config::config_export,
             commands::config::config_recovery,
             commands::runtime::app_memory_bytes,
-            commands::runtime::welcome_tools,
             live_preview::live_start,
             live_preview::live_list,
             live_preview::live_stop,
@@ -769,11 +777,15 @@ fn main() {
             let theme = commands::theme::native_theme(&settings);
             if let Some(window) = app.get_webview_window("main") {
                 let _ = window.set_theme(theme);
+                #[cfg(not(target_os = "macos"))]
+                let _ = window.set_decorations(false);
+                if let Some(placement) = update::take_placement(app.handle(), 0) {
+                    placement.apply(&window);
+                }
                 #[cfg(target_os = "macos")]
                 window_caption::show(&window, settings.sidebar_visible)?;
                 #[cfg(not(target_os = "macos"))]
                 {
-                    let _ = window.set_decorations(false);
                     let _ = window.show();
                 }
                 let _ = window.set_focus();

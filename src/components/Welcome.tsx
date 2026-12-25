@@ -5,7 +5,6 @@ import { useWorkspace } from '../store/workspace'
 import { addFavoriteFilesDialog, newWindow, openFileDialog, openFolderDialog, openWorkspace } from '../lib/actions'
 import { Icon } from './Icon'
 import { FileIcon } from './FileIcon'
-import { WelcomeGuide } from './WelcomeGuide'
 import { TideMark } from './TideMark'
 import { ContextMenu } from './ContextMenu'
 import { useUi } from '../store/ui'
@@ -13,7 +12,6 @@ import { useT } from '../i18n'
 import { useTabs } from '../store/tabs'
 import { startWindowDragFromBlank } from '../lib/windowDrag'
 
-/** Up to three rows of four cards; narrow panes use two columns without growing the data limit. */
 const RECENT_PROJECT_LIMIT = 12
 
 /** Welcome page: the empty state with all tabs closed, also a normal tab opened from the home icon (closes via its ×). */
@@ -122,11 +120,11 @@ export function Welcome() {
                 </button>
               </div> : null}
             </div>
-            {recentOnly.length > 0 ? <div className="welcome-project-grid">
+            {recentOnly.length > 0 ? <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,180px),1fr))] gap-1.5">
               {recentOnly.map((item) => (
                 <div
                   key={item.path}
-                  className="group flex h-8 min-w-0 items-center gap-1 rounded-[var(--r-popup)] bg-panel pr-1 transition-colors duration-fast hover:bg-hover"
+                  className="group relative flex h-8 min-w-0 items-center rounded-[var(--r-popup)] bg-panel transition-colors duration-fast hover:bg-hover"
                 >
                   <button
                     type="button"
@@ -141,13 +139,15 @@ export function Welcome() {
                       const rect = event.currentTarget.getBoundingClientRect()
                       setMenu({ path: item.path, x: rect.left, y: rect.bottom + 4 })
                     }}
-                    className="flex h-full min-w-0 flex-1 cursor-pointer items-center gap-1.5 rounded-[var(--r-popup)] pl-2 text-left text-xs text-muted"
+                    className="flex h-full min-w-0 flex-1 cursor-pointer items-center gap-1.5 rounded-[var(--r-popup)] px-2 text-left text-xs text-muted"
                     data-tip={item.path}
                   >
                     <FileIcon name={item.name} isDir isOpen={false} size={13} className="shrink-0" />
-                    <span className="min-w-0 truncate font-medium text-fg">{item.name}</span>
-                    <span aria-hidden="true" dir="rtl" className="min-w-0 max-w-[45%] truncate text-2xs text-muted">
-                      <bdi dir="ltr">{item.path.slice(0, -item.name.length)}</bdi>
+                    <span className="flex min-w-0 flex-1 items-center gap-2">
+                      <span className="max-w-[calc(100%-1.5rem)] shrink-0 truncate font-medium text-fg">{item.name}</span>
+                      <span aria-hidden="true" dir="rtl" className="min-w-0 flex-1 truncate text-right text-2xs group-hover:mr-6 group-focus-within:mr-6">
+                        <bdi dir="ltr">{item.path.slice(0, -item.name.length)}</bdi>
+                      </span>
                     </span>
                   </button>
                   <button
@@ -155,7 +155,7 @@ export function Welcome() {
                     aria-label={`${t('projects.removeRecentTip')} ${item.name}`}
                     data-tip={t('projects.removeRecentTip')}
                     onClick={() => void useWorkspace.getState().removeRecent(item.path)}
-                    className="pointer-events-none flex h-6 w-6 shrink-0 items-center justify-center rounded-[var(--r-control)] text-muted opacity-0 group-hover:pointer-events-auto group-hover:opacity-100 hover:text-danger focus-visible:pointer-events-auto focus-visible:opacity-100"
+                    className="pointer-events-none absolute right-1 flex h-6 w-6 items-center justify-center rounded-[var(--r-control)] text-muted opacity-0 group-hover:pointer-events-auto group-hover:opacity-100 hover:text-danger focus-visible:pointer-events-auto focus-visible:opacity-100"
                   >
                     <Icon name="close" size={12} />
                   </button>
@@ -206,8 +206,6 @@ export function Welcome() {
             <p className="text-xs text-muted/70">{t('favorites.empty')}</p>
           )}
         </section>
-
-        <WelcomeGuide firstVisit={!currentRoot && recent.length === 0} />
       </div>
       {menu ? <ContextMenu x={menu.x} y={menu.y} onClose={() => setMenu(null)} items={[
         { label: t('projects.openInNewWindowTip'), onClick: () => void newWindow(menu.path) },

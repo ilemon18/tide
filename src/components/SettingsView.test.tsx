@@ -12,14 +12,14 @@ vi.mock('../lib/paths', async (importOriginal) => ({
 
 vi.mock('../store/settings', async () => {
   const { create } = await import('zustand')
-  return { DEFAULT_SETTINGS: { agentTaskSounds: false, agentFailedSound: true, agentWaitingSound: true, agentCompletedSound: true, focusModeEnabled: true, notificationCenterEnabled: true, tabSize: 2, autoSave: false, wordWrap: false }, AGENT_CUSTOM_PROMPT_MAX_CHARS: 8000, useSettings: create(() => ({
+  return { DEFAULT_SETTINGS: { agentTaskSounds: false, agentFailedSound: true, agentWaitingSound: true, agentCompletedSound: true, notificationCenterEnabled: true, tabSize: 2, autoSave: false, wordWrap: false }, AGENT_CUSTOM_PROMPT_MAX_CHARS: 8000, useSettings: create(() => ({
 lightweightMode: false, locale: 'en', appearance: 'light', themeLight: 'tide', themeDark: 'dark-modern', fontFamily: 'default', uiFontSize: 13,
     fontWeight: 400, fontItalic: false, uiFontWeight: 400, uiFontItalic: false, rainbowBrackets: true, dimUnusedImports: true,
     fontSize: 14, ligatures: false, autoSave: false, editorRecovery: false, wordWrap: true, tabSize: 4, formatMode: 'off',
     formatTool: 'auto', inlineBlame: false, indentGuides: false, symbolRuler: true, trimTrailingWhitespace: false,
     insertFinalNewline: true, iconTheme: 'material', showHidden: false, compactFolders: false,
     terminalFontSize: 13, terminalScrollback: 2000, terminalWebgl: false, agentEnabled: true,
-    goLiveEnabled: true, focusModeEnabled: true, notificationCenterEnabled: true,
+    goLiveEnabled: true, notificationCenterEnabled: true,
     agentCustomPrompt: '', agentDefaultProvider: '', agentDefaultModel: '', agentDefaultEffort: '',
     agentDefaultPermissionMode: 'workspace-write', agentHistoryEnabled: true, agentTaskAlerts: true, agentRecovery: false, agentMenuBarProgress: true, autoUpdate: false,
     browserEnabled: false,
@@ -261,10 +261,8 @@ it('filters modified preferences and resets only the selected setting', () => {
   expect(useSettings.getState().patch).toHaveBeenLastCalledWith({ tabSize: 2 })
 })
 
-it('offers independent workspace switches in General', () => {
+it('offers the notification center switch in General', () => {
   render(<SettingsView />)
-  fireEvent.click(screen.getByRole('switch', { name: t('layout.focus'), checked: true }))
-  expect(useSettings.getState().patch).toHaveBeenLastCalledWith({ focusModeEnabled: false })
   fireEvent.click(screen.getByRole('switch', { name: t('settings.workspace.notifications'), checked: true }))
   expect(useSettings.getState().patch).toHaveBeenLastCalledWith({ notificationCenterEnabled: false })
 })

@@ -3614,9 +3614,19 @@ describe('read-only Git actions', () => {
     expect(JSON.stringify(useAgent.getState().chats[id!].messages)).not.toContain('migrations/002.sql')
   })
 
-  it('does not launch the provider for oversized inputs, disabled agents or closed roots', async () => {
+  it('opens a read-only review when Git omitted the oversized patch', async () => {
+    const id = await useAgent.getState().startGitTask('/tmp/project', {
+      kind: 'review', staged: { ...staged, patch: '', truncated: true },
+    })
+    expect(id).toBeTruthy()
+    expect(api.agentSend).toHaveBeenCalledWith(expect.objectContaining({
+      permissionMode: 'read-only', prompt: expect.stringContaining('diff --cached'),
+    }))
+  })
+
+  it('does not launch the provider for empty inputs, disabled agents or closed roots', async () => {
     const launch = useAgent.getState().startGitTask
-    expect(await launch('/tmp/project', { kind: 'review', staged: { ...staged, truncated: true } })).toBeNull()
+    expect(await launch('/tmp/project', { kind: 'review', staged: { ...staged, patch: '' } })).toBeNull()
     expect(await launch('/closed', { kind: 'commit', staged })).toBeNull()
     settings.agentEnabled = false
     expect(await launch('/tmp/project', { kind: 'commit', staged })).toBeNull()

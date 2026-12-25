@@ -53,7 +53,7 @@ it('keeps xterm and the PTY across maximize, restore, hide and reopen', async ()
     disconnect() {}
   })
   const dock = (panelVisible: boolean) => (
-    <TerminalDock panelVisible={panelVisible} terminalMaximized={useTerminal.getState().maximized} focusMode={false} />
+    <TerminalDock panelVisible={panelVisible} terminalMaximized={useTerminal.getState().maximized} />
   )
   const { rerender } = render(dock(true))
   fireEvent.click(await screen.findByLabelText('terminal.maximize'))

@@ -45,7 +45,7 @@ function terminalTitle(
  * programs (vim, less) blank until a key is pressed. A few MB per terminal is a fair price. PTYs live
  * in the backend, so collapsing or switching tabs never respawns the shell.
  */
-export default function TerminalPanel({ height, suspended }: { height: number; suspended?: boolean }) {
+export default function TerminalPanel({ height }: { height: number }) {
   const t = useT()
   const [menu, setMenu] = useState<{ id: string; kind: 'tab' | 'body'; x: number; y: number } | null>(null)
   const [drag, setDrag] = useState<{ id: string; x: number } | null>(null)
@@ -65,7 +65,7 @@ export default function TerminalPanel({ height, suspended }: { height: number; s
   const visible = useTerminal((s) => s.visible)
   const panelVisible = useSettings((s) => s.panelVisible)
   /** TerminalView must know the panel is collapsed so it can fit + repaint fully on expand */
-  const shown = visible && panelVisible && !suspended
+  const shown = visible && panelVisible
 
   const activeTab = tabs.find((tab) => tab.id === activeId) ?? tabs[0] ?? null
   /** activeId should never be null with tabs present; fall back to the first to avoid a blank panel */

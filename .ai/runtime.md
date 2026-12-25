@@ -83,11 +83,11 @@ keywords:
 - `displayScale` writes only root `--dpr`, `--hairline` and `--splitter-line-offset` before paint and across displays. Rearm on change, ignore stale startup reads and preserve [theme fonts](./themes.md).
 - `commandRegistry` owns defaults/scopes/tips/reset. `commandRuntime` dispatches once before editor/terminal. Atomic recording/reset ignores IME/repeat and cancels on Escape. Preserve native editing, AltGr and terminal Ctrl+B. `shortcutOverrides` defaults to `{}`. Missing entries inherit defaults, [] unbinds and unknown ids stay inert.
 - `workspaceLayout.ts` restores sidebar view, visibility and sizes per project, including terminal, history and split sizes. Flush on switch. Never launch PTYs or split to restore. Keep compact status actions reachable.
-- Share splitter callbacks across keys and pointer. Double-click resets. Never save viewport caps. Delay PanelState loading. WelcomeGuide retains folding, live shortcuts and last good tools on rescan/failure. `welcome_tools` probes known executables on demand without launching or revealing paths.
+- Share splitter callbacks across keys and pointer. Double-click resets. Never save viewport caps. Delay PanelState loading.
 
 ## Lifetime
 
 - `memoryBudget.ts` owns live ceilings. Lightweight trims caches/optional analysis. Profile trims visible rebuildable caches, idle releases after blur and hidden may release documents/search/index/idle data. Retain active, dirty, running, queued, drafted and open-tab work. Persist Agent prefixes before eviction. Sample only visible focused windows. CSP restricts Git avatars to documented hosts.
 - Status bar scopes `agent.tasks` and `agent.nextTask` to live window order. Pause toasts on hover/focus. Dismiss actions on navigation. Only unfocused projects call `api.requestTaskAttention` without chat content.
-- Keep deduplicated notifications (`ui.ts`) and palette recency window-local. Retry only current failures. Focus hides panels transiently.
+- Keep deduplicated notifications (`ui.ts`) and palette recency window-local. Retry only current failures.
 - Bound session verification by memoryBudget. Retain one result per prior turn, command names/outcomes only. Never auto-save logs. Tab changes invalidate dirty roots and stop/forget closed chats. Reject stale run ids.

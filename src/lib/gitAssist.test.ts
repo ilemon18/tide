@@ -26,17 +26,24 @@ describe('Git assistant inputs', () => {
     expect(context).not.toContain('private-')
   })
 
-  it('refuses clipped, oversized or empty patches', () => {
-    expect(gitTaskContext({ kind: 'commit', staged }, 10)).toBeNull()
-    for (const patch of [{ truncated: true }, { patch: ' ' }]) {
-      expect(gitTaskContext({ kind: 'commit', staged: { ...staged, ...patch } })).toBeNull()
+  it.each(['commit', 'review'] as const)('requests only staged Git reads for large %s inputs', kind => {
+    for (const sample of [{ truncated: true }, { patch: '<'.repeat(1000) }]) {
+      const context = gitTaskContext({ kind, staged: { ...staged, ...sample } }, 2000)
+      expect(context).toContain('diff --cached --relative')
+      expect(context).toContain('--no-ext-diff --no-textconv')
+      expect(context).not.toContain('staged sample')
+      expect(context?.includes('feat: recent')).toBe(kind === 'commit')
+      expect(context?.length).toBeLessThanOrEqual(2000)
     }
+    expect(gitTaskContext({ kind, staged }, 10)).toBeNull()
+    expect(gitTaskContext({ kind, staged: { ...staged, patch: ' ' } })).toBeNull()
   })
 
   it('extracts only the final answer of a successful read-only generation', () => {
     const message: AgentMessage = { id: 'm', at: 1, role: 'assistant', readOnly: true, completion: 'completed',
       items: [{ id: '1', type: 'text', text: 'checking' }, { id: '2', type: 'text', text: '```text\nfeat: title\n\nbody\n```' }] }
     expect(commitProposal(message)).toBe('feat: title\n\nbody')
+    expect(commitProposal({ ...message, items: [], text: '[TIDE_INCOMPLETE_STAGED_DIFF] Git unavailable' })).toBe('')
     expect(commitProposal({ ...message, completion: 'stopped' })).toBe('')
     expect(commitProposal({ ...message, readOnly: false })).toBe('')
   })

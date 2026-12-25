@@ -67,7 +67,7 @@ export function useGitStagedActions({ root, message, onApply, enabled }: {
       if (!current()) return
       if (kind === 'apply') {
         if (useGit.getState().commitSuggestions[root] !== suggestion) return
-        if (staged.truncated || suggestion?.fingerprint !== staged.fingerprint) {
+        if (suggestion?.fingerprint !== staged.fingerprint) {
           dismiss()
           useUi.getState().toast(t('error.git.stagedChanged'), 'error')
           return

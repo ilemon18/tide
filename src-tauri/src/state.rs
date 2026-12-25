@@ -269,7 +269,7 @@ impl AppState {
     }
 
     /// Include projects whose new window is still loading at install time.
-    pub fn restart_windows(&self, mut labels: Vec<String>) -> Vec<Option<String>> {
+    pub fn restart_windows(&self, mut labels: Vec<String>) -> Vec<(String, Option<String>)> {
         labels.retain(|label| !label.starts_with(crate::browser::LABEL_PREFIX));
         labels.sort_by(|a, b| crate::window_cycle_key(a).cmp(&crate::window_cycle_key(b)));
         let mut roots: HashMap<_, _> = self.window_entries().into_iter().collect();
@@ -278,7 +278,10 @@ impl AppState {
         }
         labels
             .into_iter()
-            .map(|label| roots.remove(&label).map(|path| path.to_string_lossy().into_owned()))
+            .map(|label| {
+                let root = roots.remove(&label).map(|path| path.to_string_lossy().into_owned());
+                (label, root)
+            })
             .collect()
     }
 
@@ -606,9 +609,9 @@ mod tests {
         assert_eq!(
             state.restart_windows(labels.into_iter().map(String::from).collect()),
             vec![
-                Some(main.to_string_lossy().into_owned()),
-                None,
-                Some(loading.to_string_lossy().into_owned()),
+                ("main".into(), Some(main.to_string_lossy().into_owned())),
+                ("win-7-2".into(), None),
+                ("win-7-10".into(), Some(loading.to_string_lossy().into_owned())),
             ]
         );
     }

@@ -3,8 +3,8 @@ import { afterEach, expect, it, vi } from 'vitest'
 const { state, addContext } = vi.hoisted(() => ({
   state: {
     canNavigate: vi.fn((_direction: string) => false), navigate: vi.fn(),
-    graphReturn: null as object | null, openRecentFile: vi.fn(), setActivityView: vi.fn(), patch: vi.fn(),
-    focusModeEnabled: true, notificationCenterEnabled: true,
+    openRecentFile: vi.fn(), setActivityView: vi.fn(), patch: vi.fn(),
+    notificationCenterEnabled: true,
     historyOpen: false, agentEnabled: true, activeGroupId: 'primary', activeId: 'terminal', visible: true,
     tabs: [] as Array<{ id: string; kind: string; pinned?: boolean; dirty?: boolean }>,
     chats: {} as Record<string, { status: string }>, shortcutOverrides: {} as Record<string, string[]> }, addContext: vi.fn(),
@@ -28,9 +28,8 @@ import { registerCommandHandlers } from './commandRuntime'
 const disposers: Array<() => void> = []
 afterEach(() => {
   disposers.splice(0).forEach(dispose => dispose())
-  state.graphReturn = null
   state.canNavigate.mockReturnValue(false)
-  state.focusModeEnabled = state.notificationCenterEnabled = true
+  state.notificationCenterEnabled = true
   state.historyOpen = false
   state.agentEnabled = true
   state.tabs = []
@@ -148,7 +147,7 @@ it('keeps workspace commands available while the history drawer is open', () => 
 it('returns from Git Graph with the Explorer shortcut and leaves ordinary editors in place', () => {
   buildCommands().find(command => command.id === 'view.explorer')!.run()
   expect(state.openRecentFile).not.toHaveBeenCalled()
-  state.graphReturn = {}
+  state.activeId = 'git-graph:/repo'
   buildCommands().find(command => command.id === 'view.explorer')!.run()
   expect(state.openRecentFile).toHaveBeenCalledExactlyOnceWith('/repo')
   expect(state.setActivityView).toHaveBeenLastCalledWith('explorer')
@@ -163,12 +162,10 @@ it('offers available navigation directions in the palette', () => {
   expect(state.navigate).toHaveBeenCalledExactlyOnceWith('back')
 })
 
-it('respects workspace settings in the palette and shortcut dispatch', () => {
-  disposers.push(registerCommandHandlers({ 'view.focus': { run: vi.fn() } }))
-  expect(commandAvailable('view.focus')).toBe(true)
-  state.focusModeEnabled = false
+it('omits the retired focus command and respects notification settings in the palette and shortcut dispatch', () => {
   expect(commandAvailable('view.focus')).toBe(false)
   expect(commandAvailable('view.notifications')).toBe(true)
   state.notificationCenterEnabled = false
+  expect(commandAvailable('view.notifications')).toBe(false)
   expect(buildCommands().filter(c => ['view.focus', 'view.notifications'].includes(c.id))).toEqual([])
 })

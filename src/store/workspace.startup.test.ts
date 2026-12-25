@@ -98,7 +98,7 @@ it('restores the main project and continues after a secondary window fails on up
   await useWorkspace.getState().initSession()
 
   expect(openFolder.mock.calls).toEqual([['/main']])
-  expect(newWindow.mock.calls).toEqual([['/failed', false], ['/last', false], [null, true]])
+  expect(newWindow.mock.calls).toEqual([['/failed', false, 1], ['/last', false, 2], [null, true, 3]])
   expect(toast).toHaveBeenCalledWith('Error: window failed', 'error')
 })
 
@@ -109,5 +109,5 @@ it('preserves a blank main window when another project saved the ordinary sessio
   await useWorkspace.getState().initSession()
 
   expect(openFolder).not.toHaveBeenCalled()
-  expect(newWindow.mock.calls).toEqual([['/other', false], [null, true], [null, true]])
+  expect(newWindow.mock.calls).toEqual([['/other', false, 1], [null, true, 2], [null, true, 3]])
 })

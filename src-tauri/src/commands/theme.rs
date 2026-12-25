@@ -133,8 +133,6 @@ pub struct Settings {
     /// Show the lazily loaded project agent history list
     pub agent_history_enabled: bool,
     #[serde(default = "default_true", deserialize_with = "deserialize_visibility")]
-    pub focus_mode_enabled: bool,
-    #[serde(default = "default_true", deserialize_with = "deserialize_visibility")]
     pub notification_center_enabled: bool,
     /// Notify the owning window when a background task needs attention or finishes.
     #[serde(default = "default_true", deserialize_with = "deserialize_visibility")]
@@ -448,7 +446,6 @@ impl Default for Settings {
             agent_enabled: true,
             go_live_enabled: true,
             agent_history_enabled: true,
-            focus_mode_enabled: true,
             notification_center_enabled: true,
             agent_task_alerts: true,
             agent_task_sounds: false,
@@ -624,7 +621,7 @@ pub fn save_settings(app: AppHandle, mut settings: Settings) -> AppResult<()> {
 }
 
 /// Settings this version dropped; mirrors `RETIRED_KEYS` in src/store/settings.ts
-const RETIRED_SETTING_KEYS: &[&str] = &["breadcrumbs", "activityBarTasksVisible", "tasksEnabled", "theme"];
+const RETIRED_SETTING_KEYS: &[&str] = &["breadcrumbs", "activityBarTasksVisible", "tasksEnabled", "theme", "focusModeEnabled"];
 
 /// Appearance mode -> native window appearance (titlebar / scrollbars / traffic lights).
 /// `system` returns None so macOS keeps following the OS instead of pinning one side.
@@ -927,6 +924,7 @@ mod compat {
         let raw = r#"{
             "schemaVersion": 6,
             "theme": "dracula",
+            "focusModeEnabled": false,
             "formatMode": "off",
             "futureFeatureFlag": true,
             "futureNested": { "a": 1 }
@@ -943,7 +941,8 @@ mod compat {
         assert_eq!(out["appearance"], "system");
         assert_eq!(out["futureFeatureFlag"], true);
         assert_eq!(out["futureNested"]["a"], 1);
-assert!(out.get("theme").is_none(), "a retired key must not be written back");
+        assert!(out.get("focusModeEnabled").is_none());
+        assert!(out.get("theme").is_none(), "a retired key must not be written back");
         assert!(
             out.get("extra").is_none(),
             "flatten must not add an extra key"
@@ -1200,11 +1199,11 @@ assert!(out.get("theme").is_none(), "a retired key must not be written back");
             "agentTaskSounds": true, "agentWaitingSound": false
         })).unwrap();
         assert!(sounds.agent_task_sounds && !sounds.agent_waiting_sound);
-        assert!(legacy.focus_mode_enabled && legacy.notification_center_enabled);
+        assert!(legacy.notification_center_enabled);
         let disabled: Settings = serde_json::from_value(serde_json::json!({
-            "focusModeEnabled": false, "notificationCenterEnabled": false
+            "notificationCenterEnabled": false
         })).unwrap();
-        assert!(!disabled.focus_mode_enabled && !disabled.notification_center_enabled);
+        assert!(!disabled.notification_center_enabled);
         assert!(!legacy.agent_recovery);
         let enabled: Settings = serde_json::from_value(serde_json::json!({ "agentRecovery": true })).unwrap();
         assert_eq!(serde_json::to_value(enabled).unwrap()["agentRecovery"], true);

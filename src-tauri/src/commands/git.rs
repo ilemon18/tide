@@ -229,22 +229,7 @@ fn run_command_with_deadline(
     timeout_code: &'static str,
     stdout_limit: Option<usize>,
 ) -> AppResult<(bool, Vec<u8>, String)> {
-    let mut child = command
-        .args(args)
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()
-        .map_err(spawn_error)?;
-
-    let mut stdout_pipe = child
-        .stdout
-        .take()
-        .ok_or_else(|| AppError::new("Git stdout pipe is unavailable"))?;
-    let mut stderr_pipe = child
-        .stderr
-        .take()
-        .ok_or_else(|| AppError::new("Git stderr pipe is unavailable"))?;
-    let stdout_reader = std::thread::spawn(move || {
+    read_command_with_deadline(command, args, timeout, timeout_code, move |mut stdout_pipe| {
         let mut bytes = Vec::new();
         if let Some(limit) = stdout_limit {
             (&mut stdout_pipe)
@@ -255,7 +240,46 @@ fn run_command_with_deadline(
         } else {
             stdout_pipe.read_to_end(&mut bytes).map(|_| bytes)
         }
-    });
+    })
+}
+
+pub(super) fn read_git_output<T: Send + 'static>(
+    root: &str,
+    args: &[&str],
+    read: impl FnOnce(std::process::ChildStdout) -> std::io::Result<T> + Send + 'static,
+) -> AppResult<T> {
+    let (ok, output, error) = read_command_with_deadline(
+        &mut git_cmd(root), args, READ_TIMEOUT, "git.readTimeout", read,
+    )?;
+    if !ok {
+        return Err(AppError::new(error.trim().to_owned()));
+    }
+    Ok(output)
+}
+
+fn read_command_with_deadline<T: Send + 'static>(
+    command: &mut Command,
+    args: &[&str],
+    timeout: Duration,
+    timeout_code: &'static str,
+    read: impl FnOnce(std::process::ChildStdout) -> std::io::Result<T> + Send + 'static,
+) -> AppResult<(bool, T, String)> {
+    let mut child = command
+        .args(args)
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .map_err(spawn_error)?;
+
+    let stdout_pipe = child
+        .stdout
+        .take()
+        .ok_or_else(|| AppError::new("Git stdout pipe is unavailable"))?;
+    let mut stderr_pipe = child
+        .stderr
+        .take()
+        .ok_or_else(|| AppError::new("Git stderr pipe is unavailable"))?;
+    let stdout_reader = std::thread::spawn(move || read(stdout_pipe));
     let stderr_reader = std::thread::spawn(move || {
         let mut bytes = Vec::new();
         (&mut stderr_pipe).take(64 * 1024).read_to_end(&mut bytes)?;

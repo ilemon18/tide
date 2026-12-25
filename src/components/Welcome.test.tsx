@@ -20,7 +20,6 @@ vi.mock('../lib/actions', () => ({
   newWindow: vi.fn(),
   openFileDialog: vi.fn(),
   openFolderDialog: vi.fn(),
-  openSettings: vi.fn(),
   openWorkspace: vi.fn(),
 }))
 vi.mock('../store/workspace', () => ({
@@ -35,16 +34,11 @@ vi.mock('../i18n', async (importOriginal) => ({
   useT: () => (key: string) => key,
 }))
 
-import { addFavoriteFilesDialog, newWindow, openFileDialog, openSettings, openWorkspace } from '../lib/actions'
-import { api } from '../lib/ipc'
+import { addFavoriteFilesDialog, newWindow, openFileDialog, openWorkspace } from '../lib/actions'
 import { Welcome } from './Welcome'
 
 beforeEach(() => { vi.clearAllMocks(); workspace.roots = []; workspace.recent = []; workspace.favoriteFiles = []; workspace.activeRootId = null })
-afterEach(() => {
-  cleanup()
-  vi.restoreAllMocks()
-  localStorage.removeItem('tide.welcome.guide.v1')
-})
+afterEach(cleanup)
 
 it('opens the native file picker and exposes quick-open bindings', () => {
   render(<Welcome />)
@@ -71,6 +65,16 @@ it('identifies the current project, caps recents at twelve and delegates switchi
   expect(workspace.setActiveRoot).not.toHaveBeenCalled()
 })
 
+it('keeps the full project name and path available for long recent entries', () => {
+  const name = 'workspace-configuration-editor'
+  const path = `/projects/team/development/${name}`
+  workspace.recent = [{ path, name }]
+  render(<Welcome />)
+  const project = within(screen.getByRole('region', { name: 'welcome.recent' })).getByRole('button', { name })
+  expect(project.getAttribute('data-tip')).toBe(path)
+  expect(project.textContent).toContain('/projects/team/development/')
+})
+
 it('removes only the selected recent folder without opening it', () => {
   workspace.recent = [{ path: '/one', name: 'One' }, { path: '/two', name: 'Two' }]
   render(<Welcome />)
@@ -94,12 +98,12 @@ it('keeps new-window and removal actions separate from a normal project switch',
   expect(openWorkspace).not.toHaveBeenCalled()
 })
 
-it('retains current project status without an empty grid when every recent project is open here', () => {
+it('shows only the current project when every recent project is open here', () => {
   workspace.roots = [{ id: '/current', name: 'Current', isGitRepo: false }]
   workspace.recent = [{ path: '/current', name: 'Current' }]
   render(<Welcome />)
   const region = screen.getByRole('region', { name: 'welcome.recent' })
-  expect(region.querySelector('.welcome-project-grid')).toBeNull()
+  expect(within(region).queryByRole('button', { name: /projects.removeRecentTip/ })).toBeNull()
   expect(within(region).getAllByRole('button')).toHaveLength(1)
 })
 
@@ -125,48 +129,4 @@ it('shows up to eight user-added favorite files and exposes add and more actions
   expect(addFavoriteFilesDialog).toHaveBeenCalledOnce()
   fireEvent.click(within(region).getByRole('button', { name: 'favorites.more' }))
   expect(ui.setOverlay).toHaveBeenCalledWith('favorites')
-})
-
-it('shows first-use shortcuts and scans local tools only on request, with retry', async () => {
-  const scan = vi.spyOn(api, 'welcomeTools').mockRejectedValueOnce(new Error('offline'))
-    .mockResolvedValueOnce([['Git', true], ['Python', false]])
-  render(<Welcome />)
-  const guide = within(screen.getByRole('region', { name: 'welcome.guide' }))
-  expect(guide.getByText('commands.view.search')).toBeTruthy()
-  expect(scan).not.toHaveBeenCalled()
-  fireEvent.click(guide.getByRole('button', { name: 'welcome.scan' }))
-  expect(await guide.findByText('welcome.scanFailed')).toBeTruthy()
-  fireEvent.click(guide.getByRole('button', { name: 'welcome.rescan' }))
-  expect((await guide.findByText('Git')).textContent).toContain('welcome.found')
-  expect(guide.getByText('Python').textContent).toContain('welcome.missing')
-  expect(guide.queryByText('welcome.scanFailed')).toBeNull()
-  let finish!: (tools: [string, boolean][]) => void
-  scan.mockImplementationOnce(() => new Promise(resolve => { finish = resolve }))
-  fireEvent.click(guide.getByRole('button', { name: 'welcome.rescan' }))
-  expect(guide.getByText('Python').textContent).toContain('welcome.missing')
-  finish([['Git', true], ['Python', false]])
-  await guide.findByRole('button', { name: 'welcome.rescan' })
-  expect(guide.getByText('Python').textContent).toContain('welcome.missing')
-
-  scan.mockRejectedValueOnce(new Error('offline'))
-  fireEvent.click(guide.getByRole('button', { name: 'welcome.rescan' }))
-  await guide.findByText('welcome.scanFailed')
-  expect(guide.getByText('Python').textContent).toContain('welcome.missing')
-  scan.mockResolvedValueOnce([['Git', true], ['Python', true]])
-  fireEvent.click(guide.getByRole('button', { name: 'welcome.rescan' }))
-  await guide.findByRole('button', { name: 'welcome.rescan' })
-  expect(guide.getByText('Python').textContent).toContain('welcome.found')
-  expect(guide.queryByText('welcome.scanFailed')).toBeNull()
-  fireEvent.click(guide.getByRole('button', { name: 'settings.editor.recovery' }))
-  expect(openSettings).toHaveBeenCalledWith('editor')
-})
-
-it('remembers hiding the first-use guide and keeps the toggle available', () => {
-  const first = render(<Welcome />)
-  fireEvent.click(screen.getByRole('button', { name: 'welcome.guide' }))
-  first.unmount()
-  render(<Welcome />)
-  expect(screen.queryByText('welcome.guideHint')).toBeNull()
-  fireEvent.click(screen.getByRole('button', { name: 'welcome.guide' }))
-  expect(screen.getByText('welcome.guideHint')).toBeTruthy()
 })
