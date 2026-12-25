@@ -90,3 +90,11 @@ that Windows is smooth.
   passing across 151 files; Rust tests reported 302 passing. Windows GUI interaction was checked in this Dev
   run. No pre-change timing baseline or matching macOS run exists, so no percentage gain or parity claim is
   recorded.
+
+## 2026-12-25 • 0.0.61 acceptance pending
+
+The [compatibility report](windows-compatibility-check.md) covers source-level regressions.
+No Windows host was available for this revision. No timings, memory figures or parity claims are recorded.
+Collect matched before/after samples using the procedure above for Graph, indexing, typing, terminal output,
+long Agent histories and multi-window sleep/resume. Record median and worst latency, long tasks, dropped
+frames, process and handle counts, and private bytes before load, at peak and after idle/close.

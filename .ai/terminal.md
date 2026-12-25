@@ -43,3 +43,4 @@ Rust owns PTY lifetime and reaping; frontend sends input/resize/close and consum
 - Register owner-targeted `pty:data:<owner>` and `pty:exit:<owner>` before opening. Preserve early output/exits during concurrent opens, then drop orphan data. Rust blocks on idle and flushes decoded UTF-8 by fixed deadline, size or EOF.
 - `TerminalOutput` trims hidden and unmounted tails to the current profile. Visible writes drain in order, adapting to callback latency on Windows. Coalesce visible fits and wait on resize or drag end for valid geometry.
 - TerminalPanel switches header tabs with arrows, Home and End. Enter and Space on a tab focus its terminal. Nested actions own their own keys.
+- Drive-qualified trace locations retain spaces before workspace matching, including Python and JS frames.

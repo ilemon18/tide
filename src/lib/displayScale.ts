@@ -1,7 +1,5 @@
 import { getCurrentWindow } from '@tauri-apps/api/window'
 
-/** Trigger a DPR refresh when the window crosses common display-scale boundaries. */
-const SCALE_PROBE = '(min-resolution: 1.5dppx)'
 /** Must match `.splitter-v` / `.splitter-h` (both 4px) in styles/index.css. */
 const SPLITTER_TRACK_PX = 4
 
@@ -50,18 +48,30 @@ export function watchDisplayScale(): void {
   started = true
 
   const readDpr = () => window.devicePixelRatio || current.dpr
-  const probe = window.matchMedia(SCALE_PROBE)
-  probe.addEventListener('change', () => publish(readDpr()))
+  let changed = false
+  const update = (factor: number) => {
+    changed = true
+    publish(factor)
+  }
+  // A fixed threshold misses moves such as 150% to 175%. Watch the current DPR instead.
+  const watchDpr = () => {
+    const probe = window.matchMedia(`(resolution: ${readDpr()}dppx)`)
+    probe.addEventListener('change', () => {
+      update(readDpr())
+      watchDpr()
+    }, { once: true })
+  }
+  watchDpr()
   publish(readDpr())
 
   try {
     const win = getCurrentWindow()
     void win
       .scaleFactor()
-      .then((factor) => publish(factor))
+      .then((factor) => { if (!changed) publish(factor) })
       .catch(() => {})
     void win
-      .onScaleChanged(({ payload }) => publish(payload.scaleFactor))
+      .onScaleChanged(({ payload }) => update(payload.scaleFactor))
       .catch(() => {})
   } catch {
     /* Plain browser dev server: matchMedia already follows the display */

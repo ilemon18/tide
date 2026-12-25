@@ -65,3 +65,4 @@ Tabs own open/save/restore; panes own EditorViews; `stateCache` belongs to tabs.
 - Persist ordered project tabs, pins, wrap and caret in the primary window after restore. Keep the active file within both caps. Opt-in recovery stores bounded whole unsaved project texts as untitled copies without write targets. Exclude external, read-only and diff tabs. Clear on save/discard and disable.
 - Quick Open cancels superseded scans. Completion, crumbs and symbol search share outlines by text, tree and language. Windows batches breadcrumb edits and applies caret moves immediately.
 - TabBar handles unmodified arrows, Home and End on tab surfaces only. Child controls keep their keys and activation stays in the owning group.
+- Save As rechecks the draft after the picker and before closing. Edits during a write keep the draft open.

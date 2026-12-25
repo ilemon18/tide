@@ -1,9 +1,10 @@
+import { resolveFileOpenDestination } from '../lib/fileOpen'
 import type { EditorState } from '@codemirror/state'
 import { EditorView } from '@codemirror/view'
 import { save as saveDialog } from '@tauri-apps/plugin-dialog'
 import { create } from 'zustand'
 import { api, errorText, type GitStatus, type SavedTab } from '../lib/ipc'
-import { basename, dirname, isUnder, relFromAbsolute } from '../lib/paths'
+import { basename, dirname, isUnder } from '../lib/paths'
 import {
   cacheEditorState,
   clearEditorStates,
@@ -1647,6 +1648,9 @@ export const useTabs = create<TabsStore>((set, get) => ({
     const document = recoveryDocument(id)
     if (tab.recoveredFrom && document === undefined) return false
     const text = document?.toString() ?? ''
+    // The dialog and disk write can outlive the snapshot. Never discard newer edits.
+    const unchanged = () => get().tabs.some(item => item.id === id)
+      && (recoveryDocument(id)?.toString() ?? '') === text
     const suggested = t('tab.untitledFileName', { count: tab.seq ?? 1 })
     const current = activeRoot()
     let picked: string | null = null
@@ -1660,13 +1664,10 @@ export const useTabs = create<TabsStore>((set, get) => ({
       useUi.getState().toast(errorText(e), 'error')
       return false
     }
-    if (!picked) return false
+    if (!picked || !unchanged()) return false
 
-    const inside = useWorkspace
-      .getState()
-      .roots.map((root) => ({ root: root.id, rel: relFromAbsolute(root.id, picked!) }))
-      .find((candidate) => Boolean(candidate.rel))
-    if (inside?.rel) {
+    const inside = resolveFileOpenDestination(picked, useWorkspace.getState().roots)
+    if (inside.kind === 'workspace') {
       try {
         const dir = dirname(inside.rel)
         // Nested target folder: create_dir_all, and an existing folder is not an error
@@ -1676,6 +1677,7 @@ export const useTabs = create<TabsStore>((set, get) => ({
         useUi.getState().toast(errorText(e), 'error')
         return false
       }
+      if (!unchanged()) return false
       // The buffer becomes a normal file: close it and open the file from disk (language pack, EOL, blame)
       await get().close(id, true)
       await useWorkspace.getState().refreshDir(inside.root, dirname(inside.rel)).catch(() => {})
@@ -1697,6 +1699,7 @@ export const useTabs = create<TabsStore>((set, get) => ({
       useUi.getState().toast(errorText(e), 'error')
       return false
     }
+    if (!unchanged()) return false
     await get().close(id, true)
     await get().openExternalFile(externalPath)
     useUi.getState().toast(t('toast.savedAs', { name: basename(externalPath) }), 'success')

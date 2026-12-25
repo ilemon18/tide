@@ -128,7 +128,7 @@ export type SourceLocation = { rel: string; line: number; column: number }
 /** Resolve common JS, TypeScript, Rust and Python locations within the terminal's startup project. */
 export function sourceLocations(text: string, root: string, startup: string): SourceLocation[] {
   const found = new Map<string, SourceLocation>()
-  const pattern = /(?:^|[\s("'`])((?:[a-zA-Z]:)?[^\s"'`<>():]+?\.[\w-]+)(?::(\d+)(?::(\d+))?|\((\d+),\s*(\d+)\)|", line (\d+))/g
+  const pattern = /(?:^|[\s("'`])((?:[a-zA-Z]:[\\/][^\r\n"'`<>():]*?|[^\s"'`<>():]+?)\.[\w-]+)(?::(\d+)(?::(\d+))?|\((\d+),\s*(\d+)\)|", line (\d+))/g
   for (const match of text.matchAll(pattern)) {
     const path = match[1].replaceAll('\\', '/')
     const line = Number(match[2] ?? match[4] ?? match[6])

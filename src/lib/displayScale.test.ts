@@ -79,3 +79,28 @@ describe('watchDisplayScale', () => {
     expect(document.documentElement.getAttribute('style')).not.toMatch(/weight/i)
   })
 })
+
+it('keeps the latest display event when the startup scale arrives late', async () => {
+  const { watchDisplayScale } = await import('./displayScale')
+  watchDisplayScale()
+  scaleHandler!({ payload: { scaleFactor: 1.75 } })
+  await Promise.resolve()
+  expect(document.documentElement.style.getPropertyValue('--dpr')).toBe('1.75')
+})
+
+it('rearms the media query after moves between fractional scales', async () => {
+  const probes: string[] = []
+  let change: () => void = () => {}
+  vi.stubGlobal('matchMedia', (query: string) => {
+    probes.push(query)
+    return { addEventListener: (_: string, callback: () => void) => { change = callback } }
+  })
+  const { watchDisplayScale } = await import('./displayScale')
+  watchDisplayScale()
+  for (const value of [1.5, 1.75]) {
+    Object.defineProperty(window, 'devicePixelRatio', { configurable: true, value })
+    change()
+  }
+  expect(probes).toEqual(['(resolution: 1.25dppx)', '(resolution: 1.5dppx)', '(resolution: 1.75dppx)'])
+  expect(document.documentElement.style.getPropertyValue('--hairline')).toBe('0.5714px')
+})

@@ -32,13 +32,21 @@ export function hasPathOrAncestor(rel: string, paths: ReadonlySet<string>): bool
   return false
 }
 
-/**
- * Absolute path → path relative to a workspace root, or null when it lives outside the project.
- * Used by "save untitled as": the native dialog returns an absolute path, the backend only accepts (root, rel).
- */
+// Compare equivalent Windows prefixes only. A case-sensitive directory can contain
+// two different files, so never fold the remaining path or rewrite the selected name.
+function comparablePath(path: string): string {
+  return path.replace(/\\/g, '/')
+    .replace(/^\/\/\?\/UNC\//i, '//')
+    .replace(/^\/\/\?\/(?=[a-z]:\/)/i, '')
+    .replace(/^[a-z](?=:\/)/, drive => drive.toUpperCase())
+    .replace(/\/+$/, '')
+}
+
+/** Lexical workspace routing only. Native code still authorizes and canonicalizes every read/write. */
 export function relFromAbsolute(root: string, absolute: string): string | null {
-  const normalized = absolute.replace(/\\/g, '/').replace(/\/+$/, '')
-  const base = root.replace(/\\/g, '/').replace(/\/+$/, '')
+  const normalized = comparablePath(absolute)
+  const base = comparablePath(root)
+  if (normalized.split('/').includes('..')) return null
   if (!base) return null
   if (normalized === base) return ''
   if (!normalized.startsWith(`${base}/`)) return null

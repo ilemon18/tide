@@ -5,8 +5,7 @@ type Root = { id: string }
 
 /** Compare canonical favorite paths across platforms where separator spelling can differ. */
 export function sameFavoritePath(left: string, right: string): boolean {
-  const normalize = (path: string) => path.replace(/\\/g, '/').replace(/\/+$/, '')
-  return normalize(left) === normalize(right)
+  return left === right || relFromAbsolute(left, right) === ''
 }
 
 /** Prefer the deepest known workspace so nested projects get a useful relative path. */
@@ -18,7 +17,7 @@ export function relativeFavoritePath(
   const candidates = [...roots.map(root => root.id), ...recent.map(item => item.path)]
     .map(root => ({ root, relative: relFromAbsolute(root, filePath) }))
     .filter((entry): entry is { root: string; relative: string } => Boolean(entry.relative))
-    .sort((a, b) => b.root.length - a.root.length)
+    .sort((a, b) => a.relative.length - b.relative.length)
   return candidates[0]?.relative ?? basename(filePath.replace(/\\/g, '/'))
 }
 

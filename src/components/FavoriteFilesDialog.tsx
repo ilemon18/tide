@@ -1,3 +1,4 @@
+import { resolveFileOpenDestination } from '../lib/fileOpen'
 import { TideEmptyState } from './TideMark'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { addFavoriteFilesDialog, revealFavoriteFile } from '../lib/actions'
@@ -59,11 +60,8 @@ export function FavoriteFilesDialog() {
   const open = (path: string) => {
     close(false)
     const workspace = useWorkspace.getState()
-    const root = [...workspace.roots]
-      .map(item => ({ item, rel: relFromAbsolute(item.id, path) }))
-      .filter((entry): entry is { item: typeof workspace.roots[number]; rel: string } => Boolean(entry.rel))
-      .sort((a, b) => b.item.id.length - a.item.id.length)[0]
-    if (root) void useTabs.getState().openFile(root.item.id, root.rel)
+    const target = resolveFileOpenDestination(path, workspace.roots)
+    if (target.kind === 'workspace') void useTabs.getState().openFile(target.root, target.rel)
     else void useTabs.getState().openExternalFile(path)
   }
 

@@ -88,3 +88,4 @@ keywords:
   Late results must match the run id. No automatic log persistence.
 - WelcomeGuide remembers folding and shows live shortcuts. On demand, `welcome_tools` checks known executables without launching them or disclosing paths.
 - Shell and editor splitters reuse pointer resize callbacks for keyboard steps and delegate double-click reset to the owner. Viewport caps never persist on window resize. PanelState delays lazy loading feedback. Toast timers pause while hovered or focused.
+- Rearm the DPR probe on each change and ignore stale startup scale reads. AltGr text stays with the keyboard layout.

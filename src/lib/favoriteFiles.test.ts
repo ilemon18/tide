@@ -24,3 +24,8 @@ it('uses the deepest known workspace for relative copies and falls back to the f
   ])).toBe('src/App.tsx')
   expect(relativeFavoritePath('/notes/todo.md', [], [])).toBe('todo.md')
 })
+
+it('uses the same Windows prefix rules for favorite identity and nested labels', () => {
+  expect(sameFavoritePath('//?/C:/Work/ui/file.ts', 'c:/Work/ui/file.ts')).toBe(true)
+  expect(relativeFavoritePath('C:/Work/ui/file.ts', [{ id: '//?/C:/Work' }, { id: 'C:/Work/ui' }], [])).toBe('file.ts')
+})

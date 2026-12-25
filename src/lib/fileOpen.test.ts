@@ -56,3 +56,8 @@ describe('native drop routing', () => {
     expect(routeDroppedPaths([])).toEqual({ attach: [], open: null, workspace: null, refused: [] })
   })
 })
+
+it('ignores extended prefix length when choosing a nested Windows workspace', () => {
+  expect(resolveFileOpenDestination('C:/Work/ui/test.ts', [{ id: '//?/C:/Work' }, { id: 'C:/Work/ui' }]))
+    .toEqual({ kind: 'workspace', root: 'C:/Work/ui', rel: 'test.ts' })
+})

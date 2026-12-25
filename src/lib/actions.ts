@@ -1,6 +1,6 @@
 import { open as openDialog } from '@tauri-apps/plugin-dialog'
 import { api, errorText } from './ipc'
-import { basename, dirname, relFromAbsolute } from './paths'
+import { basename, dirname } from './paths'
 import { resolveFileOpenDestination, routeDroppedPaths } from './fileOpen'
 import { activeRoot, useWorkspace } from '../store/workspace'
 import { useTabs, type TabGroupId } from '../store/tabs'
@@ -146,11 +146,8 @@ export async function openFileDialog(options?: { groupId?: TabGroupId }): Promis
     for (const path of paths) {
       if (!path || seen.has(path)) continue
       seen.add(path)
-      const inside = useWorkspace
-        .getState()
-        .roots.map((root) => ({ root: root.id, rel: relFromAbsolute(root.id, path) }))
-        .find((candidate) => Boolean(candidate.rel))
-      if (inside?.rel) {
+      const inside = resolveFileOpenDestination(path, useWorkspace.getState().roots)
+      if (inside.kind === 'workspace') {
         await useTabs
           .getState()
           .openFile(inside.root, inside.rel, {

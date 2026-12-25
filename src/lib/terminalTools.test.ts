@@ -94,3 +94,14 @@ it('uses only supported managers and safe script names, never the body as termin
   expect(await projectScripts('/repo', api)).toBeNull()
   expect(api.readFile).not.toHaveBeenCalled()
 })
+
+it('keeps Windows stack paths with spaces intact, including outside paths', () => {
+  expect(sourceLocations([
+    'at fn (C:/My Project/src/a.ts:12:2)',
+    'File "c:/My Project/my script.py", line 5',
+    'at fn (D:/Other Project/src/a.ts:1:1)',
+  ].join('\n'), 'C:/My Project', 'ui')).toEqual([
+    { rel: 'src/a.ts', line: 12, column: 2 },
+    { rel: 'my script.py', line: 5, column: 1 },
+  ])
+})

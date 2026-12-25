@@ -4,6 +4,7 @@ import { shortcutKey } from './keys'
 /** Canonical single strokes, e.g. Mod+Shift+a. Empty arrays explicitly disable defaults. */
 export type ShortcutOverrides = Record<string, string[]>
 export type ShortcutEvent = {
+  getModifierState?: (key: string) => boolean
   key: string; code?: string; keyCode?: number
   metaKey: boolean; ctrlKey: boolean; altKey: boolean; shiftKey: boolean
 }
@@ -50,6 +51,8 @@ export function shortcutModifiers(event: ShortcutEvent, mac: boolean): string[] 
 }
 
 export function shortcutFromEvent(event: ShortcutEvent, mac: boolean): string | null {
+  // WebView2 can report AltGr text as Ctrl+Alt plus a physical key.
+  if (!mac && event.altKey && event.getModifierState?.('AltGraph')) return null
   if (['Meta', 'Control', 'Alt', 'Shift', 'AltGraph'].includes(event.key)) return null
   // Option may produce a different printable letter on macOS. Preserve its physical shortcut key.
   const key = event.altKey && /^Key[A-Z]$/.test(event.code ?? '')

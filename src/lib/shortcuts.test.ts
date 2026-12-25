@@ -129,3 +129,10 @@ it.each([true, false])('applies platform history defaults and lets a custom comm
   const overrides = assignShortcuts('view.back', defaults['view.forward'], {}, mac)
   expect(resolveShortcuts(overrides, mac)['view.forward']).toEqual([])
 })
+
+it('leaves AltGr text to the keyboard layout without disabling ordinary Ctrl+Alt shortcuts', () => {
+  const event = { key: '@', code: 'KeyQ', ctrlKey: true, altKey: true, metaKey: false, shiftKey: false,
+    getModifierState: (key: string) => key === 'AltGraph' }
+  expect(shortcutFromEvent(event, false)).toBeNull()
+  expect(shortcutFromEvent({ ...event, getModifierState: () => false }, false)).toBe('Mod+Alt+q')
+})

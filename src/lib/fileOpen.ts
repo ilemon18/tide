@@ -10,7 +10,7 @@ export function resolveFileOpenDestination(path: string, roots: readonly FileOpe
   const match = roots
     .map((root) => ({ root: root.id, rel: relFromAbsolute(root.id, path) }))
     .filter((candidate): candidate is { root: string; rel: string } => Boolean(candidate.rel))
-    .sort((a, b) => b.root.length - a.root.length)[0]
+    .sort((a, b) => a.rel.length - b.rel.length)[0]
 
   return match
     ? { kind: 'workspace', root: match.root, rel: match.rel }

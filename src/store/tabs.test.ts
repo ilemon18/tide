@@ -753,6 +753,19 @@ describe('external files', () => {
     expect(useWorkspaceCalls.requestTreeReveal).not.toHaveBeenCalled()
   })
 
+  it('keeps edits made while Save As writes the previous snapshot', async () => {
+    const id = useTabs.getState().openUntitled({ text: 'before' })
+    vi.mocked(saveDialog).mockResolvedValue('/tmp/notes.txt')
+    vi.mocked(api.grantFile).mockResolvedValue({ path: '/tmp/notes.txt', size: 0, mtime: 0, exists: false })
+    vi.mocked(api.writeFile).mockImplementationOnce(async () => {
+      vi.mocked(getEditorState).mockReturnValue(editorDoc('after'))
+      return { size: 6, mtime: 1 }
+    })
+    expect(await useTabs.getState().saveAs(id)).toBe(false)
+    expect(useTabs.getState().tabs.find(tab => tab.id === id)?.dirty).toBe(true)
+    expect(recoveryDocument(id)?.toString()).toBe('after')
+  })
+
   it('saves an Untitled buffer outside the project and reopens it as an external tab', async () => {
     vi.mocked(saveDialog).mockResolvedValue('/tmp/tide-untitled.txt')
     vi.mocked(api.grantFile).mockResolvedValue({

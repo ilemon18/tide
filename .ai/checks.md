@@ -3,6 +3,7 @@ summary: Guards and documentation contracts
 scope:
   - .ai/checks.md
   - docs/windows-responsiveness-check.md
+  - docs/windows-compatibility-check.md
   - package.json
   - pnpm-lock.yaml
   - vite.config.ts
@@ -59,6 +60,8 @@ keywords:
 # Checks and documentation
 
 ## Guard map
+
+- [Windows matrix](../docs/windows-compatibility-check.md) tracks native checks. paths, fileOpen, favoriteFiles and terminalTools tests cover Windows path routing. tabs tests protect concurrent Save As edits. displayScale and shortcuts tests guard cross-screen updates and AltGr.
 
 - ActivityBar, WorkspaceChrome and palette tests guard the borderless activity rail and its shared project badge surface.
 

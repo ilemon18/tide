@@ -1,3 +1,4 @@
+import { resolveFileOpenDestination } from '../lib/fileOpen'
 import { useState } from 'react'
 import { useShortcut, useShortcutTip } from '../lib/useShortcut'
 import { useWorkspace } from '../store/workspace'
@@ -10,7 +11,6 @@ import { ContextMenu } from './ContextMenu'
 import { useUi } from '../store/ui'
 import { useT } from '../i18n'
 import { useTabs } from '../store/tabs'
-import { relFromAbsolute } from '../lib/paths'
 import { startWindowDragFromBlank } from '../lib/windowDrag'
 
 /** Up to three rows of four cards; narrow panes use two columns without growing the data limit. */
@@ -37,11 +37,8 @@ export function Welcome() {
   const setOverlay = useUi((s) => s.setOverlay)
   const openQuickOpen = useUi((s) => s.openQuickOpen)
   const openFavorite = (path: string) => {
-    const root = [...roots]
-      .map(item => ({ item, rel: relFromAbsolute(item.id, path) }))
-      .filter((entry): entry is { item: typeof roots[number]; rel: string } => Boolean(entry.rel))
-      .sort((a, b) => b.item.id.length - a.item.id.length)[0]
-    if (root) void useTabs.getState().openFile(root.item.id, root.rel)
+    const target = resolveFileOpenDestination(path, roots)
+    if (target.kind === 'workspace') void useTabs.getState().openFile(target.root, target.rel)
     else void useTabs.getState().openExternalFile(path)
   }
   return (
