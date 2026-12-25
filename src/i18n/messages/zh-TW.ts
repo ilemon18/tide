@@ -748,7 +748,11 @@ export const zhTW: Messages = {
   'icons.deviconHint': '語言與框架標誌',
   'icons.fluent': 'Fluent',
   'icons.fluentHint': '微軟 Fluent 圓潤風格',
-  'icons.none': '不顯示',
+  'icons.classic': '經典',
+  'icons.classicHint': '黃色資料夾與摺角文件',
+  'icons.pastel': '柔彩',
+  'icons.pastelHint': '柔和配色與圓角圖形',
+  'icons.none': '無圖示',
   'icons.noneHint': '只留檔案名稱',
 
   'fonts.jetbrains': 'JetBrains Mono',

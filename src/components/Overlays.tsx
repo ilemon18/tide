@@ -4,6 +4,7 @@ import { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react'
 import { useWorkspace } from '../store/workspace'
 import { editorStateKey, useTabs } from '../store/tabs'
 import { useUi } from '../store/ui'
+import { useShallow } from 'zustand/react/shallow'
 import { useFileIndex } from '../store/fileIndex'
 import { fuzzyMatch } from '../lib/fuzzy'
 import { MAX_RESULTS, quickOpenSearch, type QuickEntry as Entry } from '../lib/quickOpenSearch'
@@ -83,7 +84,7 @@ function QuickOpen() {
   const groups = useTabs((s) => s.groups)
   const activeTab = useTabs((s) => s.tabs.find((item) => item.id === s.activeId) ?? null)
 
-  const byRoot = useFileIndex((s) => s.byRoot)
+  const paths = useFileIndex(useShallow(s => roots.map(({ id }) => s.byRoot[id]?.files)))
   const ensureIndex = useFileIndex((s) => s.ensure)
 
   const [query, setQuery] = useState(seed)
@@ -125,17 +126,17 @@ function QuickOpen() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [rootsKey, fileMode])
 
-  const indexing = fileMode && roots.some(({ id }) => {
-    const cached = byRoot[id]
-    return !cached || (cached.building && !cached.files.length)
-  })
-  const truncated = fileMode && roots.some(root => byRoot[root.id]?.truncated)
+  const indexing = useFileIndex(s => fileMode && roots.some(({ id }) => {
+    const cached = s.byRoot[id]
+    return !cached || (cached.building && !cached.builtAt)
+  }))
+  const truncated = useFileIndex(s => fileMode && roots.some(root => s.byRoot[root.id]?.truncated))
   const search = useMemo(() => {
     if (!fileMode || indexing) return null
-    return quickOpenSearch(roots.map(({ id, name }) => ({ id, name, files: byRoot[id].files })), fileLocation.fileQuery)
+    return quickOpenSearch(roots.map(({ id, name }, i) => ({ id, name, files: paths[i] })), fileLocation.fileQuery)
     // Tree expansion and unrelated workspace updates must not restart a large scan.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [rootsKey, byRoot, fileMode, indexing, fileLocation.fileQuery])
+  }, [rootsKey, paths, fileMode, indexing, fileLocation.fileQuery])
   const [finished, setFinished] = useState<{ token: symbol; entries: Entry[] } | null>(null)
   useEffect(() => {
     if (!search?.start) return

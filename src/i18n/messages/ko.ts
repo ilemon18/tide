@@ -749,7 +749,11 @@ export const ko: Messages = {
   'icons.deviconHint': '언어 및 프레임워크 로고',
   'icons.fluent': 'Fluent',
   'icons.fluentHint': 'Microsoft Fluent의 둥근 스타일',
-  'icons.none': '표시 안 함',
+  'icons.classic': '클래식',
+  'icons.classicHint': '노란 폴더와 모서리가 접힌 문서',
+  'icons.pastel': '파스텔',
+  'icons.pastelHint': '부드러운 색상과 둥근 모양',
+  'icons.none': '아이콘 없음',
   'icons.noneHint': '파일 이름만 표시',
 
   'fonts.jetbrains': 'JetBrains Mono',

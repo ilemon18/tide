@@ -391,6 +391,24 @@ it('skips automatic status refresh when disabled but allows explicit refresh', a
   expect(api.gitStatus).toHaveBeenCalledWith('/repo')
 })
 
+it('keeps a clean snapshot steady on focus and publishes external changes when they arrive', async () => {
+  const manual = useGit.getState().refresh('/repo', true)
+  expect(useGit.getState().loading['/repo']).toBe(true)
+  await manual
+  const clean = useGit.getState()
+  const focus = clean.refresh(undefined, false, true)
+  expect(useGit.getState().loading['/repo']).toBe(false)
+  await focus
+  expect(useGit.getState().statuses).toBe(clean.statuses)
+  expect(useGit.getState().revisions).toBe(clean.revisions)
+  expect(useGit.getState().loading).toBe(clean.loading)
+
+  const changed = status({ untracked: [{ path: 'new.ts', status: '?' }] })
+  api.gitStatus.mockResolvedValueOnce(changed)
+  await clean.refresh(undefined, false, true)
+  expect(useGit.getState().statuses['/repo']).toEqual(changed)
+})
+
 it('refreshes status for local events even while background polling is disabled', async () => {
   useGit.setState({ preferences: { ...DEFAULT_GIT_PREFERENCES, autoRefresh: false } })
   await useGit.getState().refresh('/repo', false, true)

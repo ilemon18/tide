@@ -6,7 +6,9 @@ use objc2::{
     runtime::{AnyObject, ProtocolObject},
 };
 use objc2_app_kit::*;
-use objc2_foundation::{NSNotificationCenter, NSNotificationName, NSObjectProtocol, NSRect};
+use objc2_foundation::{
+    NSNotificationCenter, NSNotificationName, NSObjectProtocol, NSPoint, NSRect, NSSize,
+};
 use std::{
     cell::{Cell, RefCell},
     collections::HashMap,
@@ -53,12 +55,20 @@ fn buttons<T>(get: impl Fn(NSWindowButton) -> Option<T>) -> Option<[T; 3]> {
     ])
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Pass {
+    // AppKit may still be laying out the title bar, one view at a time.
+    Notification,
+    Settled,
+}
+
 fn align(
     window: &NSWindow,
     lights: &[Retained<NSButton>; 3],
     container: &NSView,
     spacing: &Cell<Option<f64>>,
     left: f64,
+    pass: Pass,
 ) -> Option<bool> {
     // All superviews here belong to the live window hierarchy on the AppKit thread.
     let scale = window.backingScaleFactor();
@@ -69,7 +79,10 @@ fn align(
     let middle = bounds(&lights[1]).origin.x;
     let gap = middle - first.origin.x;
     let other = bounds(&lights[2]).origin.x - middle;
-    if gap >= first.size.width && (gap - other).abs() * scale <= 1. {
+    if (pass == Pass::Settled || spacing.get().is_none())
+        && gap >= first.size.width
+        && (gap - other).abs() * scale <= 1.
+    {
         spacing.set(Some(gap));
     }
     let spacing = spacing.get()?;
@@ -88,7 +101,10 @@ fn align(
         bar.size.height = height;
         bar.origin.y = top - height;
         container.setFrame(unsafe { container.superview() }?.convertRect_fromView(bar, None));
-        container.layoutSubtreeIfNeeded();
+        // Never force a nested layout from a synchronous frame notification.
+        if pass == Pass::Settled {
+            container.layoutSubtreeIfNeeded();
+        }
     }
     let mut changed = resized;
     for (i, button) in lights.iter().enumerate() {
@@ -107,7 +123,7 @@ fn align(
                 );
             }
         }
-        crate::window_cursor::install(window, button, resized || dest.is_some());
+        crate::window_cursor::install(window, button, resized || dest.is_some(), i == 2);
     }
     Some(changed)
 }
@@ -129,11 +145,24 @@ impl Drop for Observers {
 struct Gate {
     pending: Cell<bool>,
     applying: Cell<bool>,
+    live_resize: Cell<bool>,
     transition: Cell<bool>,
 }
 impl Gate {
-    fn begin_apply(&self) -> bool {
-        !self.transition.get() && !self.applying.replace(true)
+    fn apply(&self, layout: impl FnOnce() -> bool) -> bool {
+        if self.transition.get() || self.applying.replace(true) {
+            return false;
+        }
+        let changed = layout();
+        self.applying.set(false);
+        changed
+    }
+
+    fn pinned_origin(&self, frame: NSRect, size: NSSize) -> Option<NSPoint> {
+        ((self.live_resize.get() || !self.applying.get())
+            && !self.transition.get()
+            && size == frame.size)
+            .then_some(frame.origin)
     }
 
     fn enqueue(&self) -> bool {
@@ -146,6 +175,7 @@ struct Caption {
     navigation: Cell<bool>,
     window: Weak<NSWindow>,
     spacing: Cell<Option<f64>>,
+    zoom_frame: Cell<Option<NSRect>>,
     gate: Gate,
     _events: Observers,
     frames: RefCell<(Vec<Weak<NSView>>, Observers)>,
@@ -157,6 +187,36 @@ thread_local! {
 
 fn lookup(id: u64) -> Option<Rc<Caption>> {
     WINDOWS.with(|all| all.borrow().values().find(|c| c.id == id).cloned())
+}
+
+// Frame notifications come after the native write. Keep the last aligned
+// parent-local origin for position-only writes to the live zoom button.
+pub(crate) fn zoom_origin(button: &NSButton, size: NSSize) -> Option<NSPoint> {
+    // Read the live parent on the AppKit thread. A replacement title bar
+    // has a different coordinate space, even if it reused the same button.
+    let parent = unsafe { button.superview() }?;
+    let caption = WINDOWS
+        .try_with(|all| {
+            let all = all.try_borrow().ok()?;
+            all.values().find(|c| {
+                let Ok(frames) = c.frames.try_borrow() else {
+                    return false;
+                };
+                let [_, owner, _, _, zoom] = frames.0.as_slice() else {
+                    return false;
+                };
+                let view: &NSView = button;
+                zoom.load().is_some_and(|v| std::ptr::eq(&*v, view))
+                    && owner.load().is_some_and(|v| std::ptr::eq(&*v, &*parent))
+            }).cloned()
+        })
+        .ok()??;
+    let origin = caption.gate.pinned_origin(caption.zoom_frame.get()?, size)?;
+    let window = caption.window.load()?;
+    if window.isMiniaturized() || window.styleMask().contains(NSWindowStyleMask::FullScreen) {
+        return None;
+    }
+    Some(origin)
 }
 
 impl Observers {
@@ -186,10 +246,10 @@ impl Observers {
 }
 
 impl Caption {
-    fn moved(&self) {
-        // AppKit can reset the title bar during drag tracking. The main queue may
-        // run after that frame is visible, even if a frame observer already queued work.
-        if self.apply() {
+    fn geometry_changed(&self) {
+        // A move can be followed by separate container and button resets before
+        // the main queue drains. Repair each reset inline, coalesce only the follow-up.
+        if self.apply(Pass::Notification) {
             self.schedule(false);
         }
     }
@@ -202,14 +262,19 @@ impl Caption {
         DispatchQueue::main().exec_async(move || {
             if let Some(c) = lookup(id) {
                 c.gate.pending.set(false);
-                if c.apply() && retry {
+                if c.apply(Pass::Settled) && retry {
                     c.schedule(false);
                 }
             }
         });
     }
 
-    fn layout(&self, window: &NSWindow) -> Option<bool> {
+    fn layout(&self, window: &NSWindow, pass: Pass) -> Option<bool> {
+        // Resizing changes the window height while AppKit is still updating
+        // the title bar. Never cache those intermediate parent coordinates.
+        if !self.gate.live_resize.get() {
+            self.zoom_frame.set(None);
+        }
         let lights = buttons(|kind| window.standardWindowButton(kind))?;
         // Read and retain both parents synchronously while the window owns the buttons.
         let parent = unsafe { lights[0].superview() }?;
@@ -224,6 +289,7 @@ impl Caption {
                 .zip(views)
                 .any(|(old, new)| !old.load().is_some_and(|view| std::ptr::eq(&*view, new)))
         {
+            self.zoom_frame.set(None);
             *frames = Default::default();
             for view in views {
                 view.setPostsFrameChangedNotifications(true);
@@ -232,33 +298,37 @@ impl Caption {
                     view,
                     unsafe { NSViewFrameDidChangeNotification },
                     self.id,
-                    |c| c.schedule(true),
+                    Caption::geometry_changed,
                 );
             }
         }
         drop(frames);
-        align(
+        let changed = align(
             window,
             &lights,
             &container,
             &self.spacing,
             caption_left(self.navigation.get()),
-        )
+            pass,
+        )?;
+        if !self.gate.live_resize.get() || self.zoom_frame.get().is_none() {
+            self.zoom_frame.set(Some(lights[2].frame()));
+        }
+        Some(changed)
     }
 
-    fn apply(&self) -> bool {
-        let Some(window) = self.window.load() else {
-            return false;
-        };
-        if window.styleMask().contains(NSWindowStyleMask::FullScreen)
-            || window.isMiniaturized()
-            || !self.gate.begin_apply()
-        {
-            return false;
-        }
-        let retry = self.layout(&window).unwrap_or(true);
-        self.gate.applying.set(false);
-        retry
+    fn apply(&self, pass: Pass) -> bool {
+        self.gate.apply(|| {
+            let Some(window) = self.window.load() else {
+                return false;
+            };
+            if window.styleMask().contains(NSWindowStyleMask::FullScreen)
+                || window.isMiniaturized()
+            {
+                return false;
+            }
+            self.layout(&window, pass).unwrap_or(true)
+        })
     }
 
     fn attach(window: &NSWindow, label: String, navigation: bool) {
@@ -267,10 +337,23 @@ impl Caption {
         let mut events = Observers::default();
         // AppKit notification names are immutable framework globals.
         unsafe {
-            events.watch(window, NSWindowDidMoveNotification, id, Caption::moved);
+            events.watch(
+                window,
+                NSWindowDidMoveNotification,
+                id,
+                Caption::geometry_changed,
+            );
+            events.watch(window, NSWindowWillStartLiveResizeNotification, id, |c| {
+                c.gate.live_resize.set(true);
+            });
+            events.watch(window, NSWindowDidResizeNotification, id, Caption::geometry_changed);
+            events.watch(window, NSWindowDidEndLiveResizeNotification, id, |c| {
+                c.gate.live_resize.set(false);
+                c.apply(Pass::Settled);
+                c.schedule(true);
+            });
             for name in [
                 NSWindowDidDeminiaturizeNotification,
-                NSWindowDidEndLiveResizeNotification,
                 NSWindowDidChangeScreenNotification,
                 NSWindowDidChangeBackingPropertiesNotification,
                 NSWindowDidChangeOcclusionStateNotification,
@@ -281,7 +364,11 @@ impl Caption {
                 NSWindowWillEnterFullScreenNotification,
                 NSWindowWillExitFullScreenNotification,
             ] {
-                events.watch(window, name, id, |c| c.gate.transition.set(true));
+                events.watch(window, name, id, |c| {
+                    c.gate.live_resize.set(false);
+                    c.zoom_frame.set(None);
+                    c.gate.transition.set(true);
+                });
             }
             for name in [
                 NSWindowDidEnterFullScreenNotification,
@@ -298,12 +385,13 @@ impl Caption {
             navigation: Cell::new(navigation),
             window: Weak::new(window),
             spacing: Cell::new(None),
+            zoom_frame: Cell::new(None),
             gate: Gate::default(),
             _events: events,
             frames: Default::default(),
         });
         WINDOWS.with(|all| all.borrow_mut().insert(label, caption.clone()));
-        caption.apply();
+        caption.apply(Pass::Settled);
         caption.schedule(true);
     }
 }
@@ -363,7 +451,6 @@ pub fn on_event(window: &tauri::Window, event: &WindowEvent) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use objc2_foundation::{NSPoint, NSSize};
 
     #[test]
     fn restores_default_frames_without_accumulating_pixel_rounding() {
@@ -404,18 +491,50 @@ mod tests {
     }
 
     #[test]
-    fn drag_can_align_before_queued_frame_work_without_reentering_layout() {
+    fn live_resize_keeps_zoom_pinned_through_layout_but_releases_size_and_fullscreen_changes() {
+        let gate = Gate::default();
+        let frame = NSRect::new(NSPoint::new(108., 17.), NSSize::new(14., 14.));
+        assert!(gate.enqueue());
+        assert_eq!(gate.pinned_origin(frame, frame.size), Some(frame.origin));
+        assert_eq!(gate.pinned_origin(frame, NSSize::new(16., 16.)), None);
+        gate.apply(|| {
+            assert_eq!(gate.pinned_origin(frame, frame.size), None);
+            gate.live_resize.set(true);
+            assert_eq!(gate.pinned_origin(frame, frame.size), Some(frame.origin));
+            assert_eq!(gate.pinned_origin(frame, NSSize::new(16., 16.)), None);
+            gate.live_resize.set(false);
+            assert_eq!(gate.pinned_origin(frame, frame.size), None);
+            false
+        });
+        gate.live_resize.set(true);
+        gate.transition.set(true);
+        assert_eq!(gate.pinned_origin(frame, frame.size), None);
+    }
+
+    #[test]
+    fn drag_repairs_each_late_button_reset_before_the_queue_drains() {
         let gate = Gate::default();
         assert!(gate.enqueue());
-        assert!(gate.begin_apply());
-        assert!(!gate.begin_apply());
-        gate.applying.set(false);
-        assert!(gate.pending.get());
-        assert!(!gate.enqueue());
+        for i in 0..3 {
+            let x = NAV_LEFT + i as f64 * 20.;
+            let reset = NSRect::new(
+                NSPoint::new(8. + i as f64 * 20., 820.),
+                NSSize::new(14., 14.),
+            );
+            let mut frame = reset;
+            assert!(gate.apply(|| {
+                frame = target(reset, 840., x, 2.).unwrap();
+                assert!(!gate.apply(|| panic!("recursive frame notification")));
+                true
+            }));
+            assert_eq!(frame.origin, NSPoint::new(x, 809.));
+            assert!(gate.pending.get());
+            assert!(!gate.enqueue());
+        }
         gate.transition.set(true);
-        assert!(!gate.begin_apply());
+        assert!(!gate.apply(|| panic!("fullscreen transition")));
         gate.transition.set(false);
-        assert!(gate.begin_apply());
+        assert!(gate.apply(|| true));
     }
 
     #[test]

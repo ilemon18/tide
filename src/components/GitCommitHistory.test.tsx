@@ -23,7 +23,7 @@ const popup = () => <GitCommitHistory root="/repo" x={400} y={40} onPick={pick} 
 it('shows deduplicated recent project commits and fills the selected message', async () => {
   const { rerender } = render(popup())
   const recent = await screen.findByRole('region', { name: 'git.recentCommitMessages' })
-  expect(within(recent).getAllByRole('button')).toHaveLength(2)
+  expect(await within(recent).findAllByRole('button')).toHaveLength(2)
   expect(within(recent).getByRole('button', { name: 'second' }).title).toBe('second\n\nbody')
   rerender(popup())
   fireEvent.mouseEnter(within(recent).getByRole('button', { name: 'second' }))

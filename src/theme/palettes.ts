@@ -1704,18 +1704,19 @@ const glassDark = makeTheme(
   'theme.name.glassDark',
 )
 
+const oneUiLightDanger = '#c43d40'
 const oneUiLight = makeTheme(
   'one-ui-9-light', 'One UI 9 Light', 'Blue on white', 'light',
   {
     bg: '#ffffff', panel: '#ffffff', panelAlt: '#f2f2f7', popup: '#ffffff',
     navigation: '#ffffff', border: '#dcdce2', fg: '#171717', muted: '#606068',
     accent: '#0072de', accentFg: '#ffffff', success: '#08734a', warning: '#925300',
-    danger: '#bf2341', hover: '#efeff4', active: '#e1efff', selection: '#badbff',
+    danger: oneUiLightDanger, hover: '#efeff4', active: '#e1efff', selection: '#badbff',
     tabBar: '#f2f2f7', statusBar: '#f2f2f7',
   },
   {
     ...glassLight.syntax, variable: '#171717', comment: '#68686f', function: '#005bbc',
-    keyword: '#7334af', string: '#08734a', invalid: '#bf2341',
+    keyword: '#7334af', string: '#08734a', invalid: oneUiLightDanger,
   },
   {
     ...glassLight.terminal, background: '#ffffff', foreground: '#171717', cursor: '#0072de',

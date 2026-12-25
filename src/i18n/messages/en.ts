@@ -773,7 +773,11 @@ export const en = {
   'icons.deviconHint': 'Language and framework logos',
   'icons.fluent': 'Fluent',
   'icons.fluentHint': 'Rounded Microsoft Fluent style',
-  'icons.none': 'Hidden',
+  'icons.classic': 'Classic',
+  'icons.classicHint': 'Yellow folders and folded pages',
+  'icons.pastel': 'Pastel',
+  'icons.pastelHint': 'Soft colors and rounded shapes',
+  'icons.none': 'No icons',
   'icons.noneHint': 'File names only',
 
   // ---------------------------------------------------------------- Fonts

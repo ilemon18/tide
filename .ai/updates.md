@@ -44,6 +44,6 @@ Rust `src-tauri/src/update.rs` owns the state machine; store drives it. About an
 - Automatic installers atomically record editor windows in cycle order, including blank windows and pending
   projects. Setup consumes the marker once and separates the report from main-window restoration. Legacy
   markers retain ordinary startup behavior. Browser windows are excluded.
-- Notes show only for a newer checked release. Full history stays outside the app bundle; Markdown rejects
+- About starts with installed notes collapsed and shows newer release notes separately. Vite bundles only the matching version’s notes from changes/releases.json; Markdown rejects
   HTML/images and opens only allowlisted links.
 

@@ -782,9 +782,7 @@ pub fn git_diff(
         return Ok(text);
     }
 
-    // Same as above: a tracked file with no changes, or no staged change for the file, must not
-    // be treated as a whole-file addition
-    if staged || is_tracked(&root_str, &rel_owned)? {
+    if staged || !is_untracked_addition(&root_str, &rel_owned)? {
         if !stderr.trim().is_empty() {
             return Err(AppError::new(stderr.trim().to_string()));
         }
@@ -961,10 +959,23 @@ const MAX_PATCH_BYTES: usize = 512 * 1024;
 /// Probe both sides before asking git for a whole-file patch; a big file only needs nearby context
 const MAX_FULL_CONTEXT_FILE_BYTES: u64 = 1024 * 1024;
 
-/// Whether the file is already in the index (= tracked by git).
-///
-/// This is the only way to tell "untracked": `git diff` outputs nothing both for a tracked file
-/// with no changes and for a new untracked file, and the difference shows up only here.
+/// An empty diff can also mean a clean tracked file or an ignored file.
+fn is_untracked_addition(root: &str, rel: &str) -> AppResult<bool> {
+    let (ok, paths, _) = run_bytes_with_timeout(
+        root,
+        &[
+            "--literal-pathspecs",
+            "ls-files",
+            "--others",
+            "--exclude-standard",
+            "-z",
+            "--",
+            rel,
+        ],
+    )?;
+    Ok(ok && !paths.is_empty())
+}
+
 fn is_tracked(root: &str, rel: &str) -> AppResult<bool> {
     let (ok, _, _) = run_bytes(
         root,
@@ -1090,6 +1101,9 @@ fn read_diff_full_with_mode(
             args.push("HEAD");
         }
         if against_head && !has_head {
+            if !is_tracked(&root_str, &rel_owned)? && !is_untracked_addition(&root_str, &rel_owned)? {
+                return Ok(String::new());
+            }
             args.push("--no-index");
         }
         args.push("--");
@@ -1114,10 +1128,7 @@ fn read_diff_full_with_mode(
             return Ok(text);
         }
 
-        // Empty diff != whole file added: an unchanged tracked file also gives an empty `git diff`,
-        // so diffing /dev/null again would treat the whole file as added (a full-height green bar).
-        // Only untracked files take the fallback.
-        if staged || has_head && is_tracked(&root_str, &rel_owned)? {
+        if staged || !has_head || !is_untracked_addition(&root_str, &rel_owned)? {
             if !stderr.trim().is_empty() {
                 return Err(AppError::new(stderr.trim().to_string()));
             }
@@ -3551,6 +3562,9 @@ pub fn git_working_tree_diff(
     let (head_ok, _) = run_text(&root_str, &["rev-parse", "--verify", "HEAD"])?;
     let tracked = is_tracked(&root_str, &rel)?;
     if !tracked {
+        if !is_untracked_addition(&root_str, &rel)? {
+            return Ok(None);
+        }
         // Untracked files have no HEAD side: diff against /dev/null so every line is an addition.
         let (_, stdout, _) = run_bytes_with_deadline(
             &root_str,
@@ -3998,6 +4012,28 @@ mod tests {
             branches.branches.iter().find(|branch| branch.name == "main").unwrap().sha,
             sha
         );
+    }
+
+    #[test]
+    fn diff_marks_skip_ignored_files_but_keep_new_and_tracked_changes() {
+        let repo = super::super::git_test_repo::TestRepo::new();
+        repo.write(".gitignore", "*.json\n!new.json\n");
+        repo.write("local.json", "local\n");
+        repo.write("new.json", "new\n");
+        for against_head in [false, true] {
+            let diff = super::read_diff_full_with_base(&repo.root, "local.json", false, against_head)
+                .unwrap();
+            assert!(diff.patch.is_empty());
+        }
+        let new = super::read_diff_full(&repo.root, "new.json", false).unwrap();
+        assert!(new.patch.contains("+new"));
+
+        repo.git(&["add", "-f", "local.json"]);
+        let staged = super::read_diff_full(&repo.root, "local.json", true).unwrap();
+        assert!(staged.patch.contains("+local"));
+        repo.write("local.json", "edited\n");
+        let edited = super::read_diff_full(&repo.root, "local.json", false).unwrap();
+        assert!(edited.patch.contains("-local") && edited.patch.contains("+edited"));
     }
 
     #[test]

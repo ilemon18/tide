@@ -24,7 +24,7 @@ const PREVIEW_FILES: PreviewFile[] = [
 const PREVIEW = Object.fromEntries(
   ICON_SET_ORDER.map((setId) => {
     const icons = new Map<string, { icon: string; viewBox: string; body: string }>()
-    const files = PREVIEW_FILES.map((file) => {
+    const samples = PREVIEW_FILES.map((file) => {
       const icon = resolveIconName(file.name, !!file.isDir, !!file.isOpen, setId)
       if (!icons.has(icon)) {
         icons.set(icon, {
@@ -33,11 +33,11 @@ const PREVIEW = Object.fromEntries(
           body: scopeSvgIds(ICON_SETS[setId].sprite[icon], `icon-preview-${setId}-${icon}`),
         })
       }
-      return { ...file, icon }
+      return icon
     })
-    return [setId, { files, icons: [...icons.values()] }]
+    return [setId, { samples, icons: [...icons.values()] }]
   }),
-) as Record<IconSetId, { files: (PreviewFile & { icon: string })[]; icons: { icon: string; viewBox: string; body: string }[] }>
+) as Record<IconSetId, { samples: string[]; icons: { icon: string; viewBox: string; body: string }[] }>
 
 function PreviewIcon({ setId, icon, isDir }: { setId: IconSetId; icon: string; isDir?: boolean }) {
   const color = ICON_SETS[setId].mono ? (isDir ? 'var(--c-accent)' : 'var(--c-muted)') : undefined
@@ -50,8 +50,6 @@ function PreviewIcon({ setId, icon, isDir }: { setId: IconSetId; icon: string; i
 
 export function IconThemePicker({ value, onChange }: Props) {
   const t = useT()
-  const themes = ICON_THEME_OPTIONS.filter((option) => option.id !== 'none')
-  const none = ICON_THEME_OPTIONS.find((option) => option.id === 'none')
 
   return (
     <div className="border-b border-line/60 px-4 py-3">
@@ -76,13 +74,14 @@ export function IconThemePicker({ value, onChange }: Props) {
         aria-label={t('settings.files.iconTheme')}
         className="grid grid-cols-2 gap-2 lg:grid-cols-3"
       >
-        {themes.map((option) => {
+        {ICON_THEME_OPTIONS.map((option) => {
           const active = value === option.id
-          const preview = PREVIEW[option.id as IconSetId]
+          const setId = option.id
           return (
             <button
               key={option.id}
               type="button"
+              aria-label={t(option.labelKey)}
               aria-pressed={active}
               onClick={() => onChange(option.id)}
               className={`min-w-0 rounded-[var(--r-control)] border p-2 text-left transition-colors duration-fast focus-visible:border-accent ${
@@ -99,10 +98,12 @@ export function IconThemePicker({ value, onChange }: Props) {
                   {active ? <Icon name="check" size={11} /> : null}
                 </span>
               </div>
-              <div className="mt-1.5 grid grid-cols-3 gap-1 rounded-[4px] border border-line/50 bg-bg/50 p-1.5">
-                {preview.files.map((file) => (
-                  <div key={file.name} className="flex min-w-0 flex-col items-center gap-0.5">
-                    <PreviewIcon setId={option.id as IconSetId} icon={file.icon} isDir={file.isDir} />
+              <div aria-hidden="true" className="mt-1.5 grid grid-cols-3 gap-1 rounded-[4px] border border-line/50 bg-bg/50 p-1.5">
+                {PREVIEW_FILES.map((file, index) => (
+                  <div key={file.name} className="flex min-h-[25px] min-w-0 flex-col items-center justify-center gap-0.5">
+                    {setId !== 'none' && (
+                      <PreviewIcon setId={setId} icon={PREVIEW[setId].samples[index]} isDir={file.isDir} />
+                    )}
                     <span className="max-w-full truncate text-[9px] leading-none text-muted/70">{file.name}</span>
                   </div>
                 ))}
@@ -112,22 +113,6 @@ export function IconThemePicker({ value, onChange }: Props) {
           )
         })}
       </div>
-
-      {none ? (
-        <button
-          type="button"
-          aria-pressed={value === 'none'}
-          onClick={() => onChange('none')}
-          className={`mt-2 flex w-full items-center justify-between gap-3 rounded-[var(--r-control)] border px-3 py-2 text-left transition-colors duration-fast ${
-            value === 'none'
-              ? 'border-accent bg-accent/12 text-accent'
-              : 'border-line text-muted hover:bg-hover hover:text-fg'
-          }`}
-        >
-          <span className="text-xs">{t(none.labelKey)}</span>
-          <span className="truncate text-2xs text-muted/70">{t(none.hintKey)}</span>
-        </button>
-      ) : null}
     </div>
   )
 }

@@ -31,12 +31,14 @@ it('does not repopulate a reclaimed index when an older request resolves after r
 })
 
 it('remembers a watcher invalidation during a build and retries on next use', async () => {
-  vi.mocked(api.listFiles).mockResolvedValue({ files: ['a'], truncated: false })
+  vi.mocked(api.listFiles).mockImplementation(async () => ({ files: ['a'], truncated: false }))
   const first = store.ensure(root)
   store.invalidate(root)
   await first
+  const paths = current().files
   expect(current().stale).toBe(true)
   await store.ensure(root)
+  expect(current().files).toBe(paths)
   expect(current().stale).toBe(false)
   expect(api.listFiles).toHaveBeenCalledTimes(2)
 })

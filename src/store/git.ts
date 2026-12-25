@@ -39,7 +39,6 @@ type GitStore = {
   gitActionRunning: boolean
   /** Number of queued Git index mutations per root. Index work is optimistic and coalesces its status refresh. */
   indexPending: Record<string, number>
-  lastRefresh: number
   /** Bumped when repository-visible state changes; views that do not own diff tabs follow this. */
   revisions: Record<string, number>
   /** Bumped only when commit history or refs may have changed; worktree edits must not reload the graph. */
@@ -436,7 +435,6 @@ export const useGit = create<GitStore>((set, get) => ({
   busy: null,
   gitActionRunning: false,
   indexPending: {},
-  lastRefresh: 0,
   revisions: {},
   historyRevisions: {},
   branches: {},
@@ -613,7 +611,9 @@ export const useGit = create<GitStore>((set, get) => ({
       })
       statusRefreshes.set(target, completed)
       if (force) pendingBusyRefreshes.delete(target)
-      set({ loading: { ...get().loading, [target]: true } })
+      // Keep cached rows and the clean-worktree mark stable during focus, watcher and poll reads.
+      const showLoading = force || !get().statuses[target]
+      if (showLoading) set({ loading: { ...get().loading, [target]: true } })
       try {
         const status = await api.gitStatus(target)
         // The project was switched away / closed before git status finished: the result belongs to the previous
@@ -622,12 +622,9 @@ export const useGit = create<GitStore>((set, get) => ({
           get().forget(target)
           continue
         }
+        if (showLoading) set({ loading: { ...get().loading, [target]: false } })
         // A status request that started before the optimistic mutation must not overwrite it.
-        if (optimisticDiscards.has(target) || (get().indexPending[target] ?? 0) > 0) {
-          set({ loading: { ...get().loading, [target]: false } })
-          continue
-        }
-        set({ loading: { ...get().loading, [target]: false }, lastRefresh: Date.now() })
+        if (optimisticDiscards.has(target) || (get().indexPending[target] ?? 0) > 0) continue
 
         // git reported an error itself (concurrent index write, lock conflict): keep the last good state.
         // Must not flip the repo flag with isRepo=false, nor treat an empty list as a stale diff tab.
@@ -698,7 +695,7 @@ export const useGit = create<GitStore>((set, get) => ({
           get().forget(target)
           continue
         }
-        set({ loading: { ...get().loading, [target]: false } })
+        if (showLoading) set({ loading: { ...get().loading, [target]: false } })
         if (optimisticDiscards.has(target)) continue
         if (force) reportGitError(e, root)
       } finally {

@@ -4,7 +4,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 
 const mocks = vi.hoisted(() => ({
   overlay: 'quickopen' as 'quickopen' | 'projects',
-  byRoot: { '/repo': { files: ['src/a.ts'], building: false, truncated: false } },
+  byRoot: { '/repo': { files: ['src/a.ts'], builtAt: 1, building: false, truncated: false } },
   openFile: vi.fn().mockResolvedValue(undefined),
   openAt: vi.fn().mockResolvedValue(undefined),
   revealInExplorer: vi.fn(),
@@ -133,10 +133,14 @@ it('opens a file and its line as one navigation step', async () => {
 
 it('does not open an old result when Enter is pressed during a new large search', async () => {
   mocks.byRoot['/repo'].files = Array.from({ length: 1000 }, (_, i) => `src/${i}.ts`)
-  render(<Overlays />)
+  const view = render(<Overlays />)
   const input = screen.getByRole('textbox')
   fireEvent.change(input, { target: { value: 'old' } })
   await screen.findByText('0.ts')
+  mocks.byRoot = { '/repo': { ...mocks.byRoot['/repo'], building: true } }
+  view.rerender(<Overlays />)
+  expect(screen.getByText('0.ts')).toBeTruthy()
+  mocks.byRoot['/repo'].building = false
   fireEvent.change(input, { target: { value: 'new' } })
   expect(screen.getByText('quickopen.searching')).toBeTruthy()
   fireEvent.keyDown(input, { key: 'Enter' })

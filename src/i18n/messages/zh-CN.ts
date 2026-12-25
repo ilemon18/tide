@@ -748,7 +748,11 @@ export const zhCN: Messages = {
   'icons.deviconHint': '语言与框架标志',
   'icons.fluent': 'Fluent',
   'icons.fluentHint': '微软 Fluent 圆润风格',
-  'icons.none': '不显示',
+  'icons.classic': '经典',
+  'icons.classicHint': '黄色文件夹与折角文档',
+  'icons.pastel': '柔彩',
+  'icons.pastelHint': '柔和配色与圆角图形',
+  'icons.none': '无图标',
   'icons.noneHint': '只留文件名',
 
   'fonts.jetbrains': 'JetBrains Mono',

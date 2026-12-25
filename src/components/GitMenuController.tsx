@@ -41,12 +41,15 @@ export function GitMenuController() {
   const root = roots.find(root => root.id === active && root.isGitRepo)
   const status = useGit(s => root ? s.statuses[root.id] : undefined), busy = useGit(s => s.busy)
   const revision = useGit(s => root ? s.revisions[root.id] ?? 0 : 0)
-  const [settings, setSettings] = useState<string | null | undefined>(), [dialog, setDialog] = useState<GitDialog | null>(null), [tagSyncRoot, setTagSyncRoot] = useState<string | null>(null), [hasStash, setHasStash] = useState(false)
+  const [settings, setSettings] = useState<string | null | undefined>(), [dialog, setDialog] = useState<GitDialog | null>(null), [tagSyncRoot, setTagSyncRoot] = useState<string | null>(null), [stashRoot, setStashRoot] = useState<string | null>(null)
+  const hasStash = Boolean(status?.isRepo && stashRoot === root?.id)
   useEffect(() => {
     let alive = true
-    setHasStash(false)
-    if (!root || !status?.isRepo) return () => { alive = false }
-    void api.gitStashCount(root.id).then(count => { if (alive) setHasStash(count > 0) }).catch(() => { if (alive) setHasStash(false) })
+    if (!root || !status?.isRepo) {
+      setStashRoot(null)
+      return
+    }
+    void api.gitStashCount(root.id).then(count => { if (alive) setStashRoot(count > 0 ? root.id : null) }).catch(() => { if (alive) setStashRoot(null) })
     return () => { alive = false }
   }, [root?.id, status?.isRepo, revision])
   useEffect(() => {

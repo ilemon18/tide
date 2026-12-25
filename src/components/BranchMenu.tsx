@@ -499,7 +499,6 @@ export function BranchMenu() {
             placeholder={t('branch.searchPlaceholder')}
             className="h-7 min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-muted/60"
           />
-          {loading && data ? <Icon name="spinner" size={12} className="shrink-0 animate-spin text-muted" /> : null}
           {data?.detached ? (
             <span className="shrink-0 rounded-full bg-panel-alt px-1.5 text-2xs text-warning">
               detached

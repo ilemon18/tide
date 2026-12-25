@@ -17,10 +17,12 @@ const ICON_THEME_TEXT: Record<IconThemeId, IconThemeText> = {
   catppuccin: { labelKey: 'icons.catppuccin', hintKey: 'icons.catppuccinHint' },
   devicon: { labelKey: 'icons.devicon', hintKey: 'icons.deviconHint' },
   fluent: { labelKey: 'icons.fluent', hintKey: 'icons.fluentHint' },
+  classic: { labelKey: 'icons.classic', hintKey: 'icons.classicHint' },
+  pastel: { labelKey: 'icons.pastel', hintKey: 'icons.pastelHint' },
   none: { labelKey: 'icons.none', hintKey: 'icons.noneHint' },
 }
 
-/** Display order for the settings card grid; `none` is the final utility option. */
+/** Display order for the settings card grid. */
 export const ICON_THEME_ORDER: IconThemeId[] = [...ICON_SET_ORDER, 'none']
 
 export const ICON_THEME_OPTIONS: ({ id: IconThemeId } & IconThemeText)[] =

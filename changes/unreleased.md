@@ -10,3 +10,11 @@
 - 仅项目视图显示项目名，为搜索、源代码管理和结构视图留出更多空间。Git 面板右侧按钮与文件状态标记对齐，任务中心为长标题留出更多空间。
 - When another app changes a file you’re editing, compare both versions side by side from the tab warning or overwrite prompt. Choose which lines to keep in each block, preview the result and apply it to the editor. Tide checks both versions again before resuming any enabled auto-save.
 - 编辑中的文件在磁盘上发生变化时，可从标签页警告或覆盖提示打开「对比并合并」。并排查看两个版本，逐块选择保留编辑、采用磁盘版本或都保留。预览后应用时，Tide 会再次核对两个版本，普通文件会按原设置恢复自动保存。
+- Choose Classic or Pastel file icons, or hide icons entirely. One UI 9 uses a softer red for destructive actions and errors in light mode.
+- 文件图标新增「经典」和「柔彩」两种风格，也可选择「无图标」。One UI 9 浅色模式下，危险操作和错误提示改用更柔和的红色。
+- Expand the changelog in Settings → About to read the installed version’s release notes, even offline.
+- 在「设置 → 关于」中展开更新日志，离线也能查看当前版本的更新内容。
+- Quick Open results, Git previews and editor change markers stay visible during background refreshes. Ignored, untracked files no longer show change markers.
+- 后台刷新时，快速打开的结果、Git 预览和编辑器改动标记保持可见。已被 Git 忽略的未跟踪文件不再显示改动标记。
+- On macOS, the zoom button stays in place when you resize a window from an edge or corner.
+- 在 macOS 上，拖动窗口边缘或角落调整大小时，缩放按钮保持在原位。

@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import React from 'react'
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { SettingsSectionId } from '../lib/settingsSections'
 
@@ -71,7 +71,7 @@ beforeEach(() => {
   applyLocale('en')
   useUi.setState({ settingsSection: 'general' })
   useUpdate.setState({ status: 'idle', info: null, percent: 0, error: null, installedTo: '' })
-  useSettings.setState({ configBackupEnabled: false, configBackupFolder: '', agentEnabled: true, agentTaskAlerts: true, agentRecovery: false })
+  useSettings.setState({ iconTheme: 'material', configBackupEnabled: false, configBackupFolder: '', agentEnabled: true, agentTaskAlerts: true, agentRecovery: false })
   vi.clearAllMocks()
   Object.defineProperty(HTMLElement.prototype, 'scrollTo', { configurable: true, value: vi.fn() })
 })
@@ -84,6 +84,22 @@ afterEach(() => {
 function selectSection(section: SettingsSectionId) {
   fireEvent.click(screen.getByRole('button', { name: t(`settings.section.${section}.label`) }))
 }
+
+it('restores the names-only card and switches file icon themes in the same group', () => {
+  useSettings.setState({ iconTheme: 'none' })
+  render(<SettingsView />)
+  selectSection('files')
+  const themes = within(screen.getByRole('group', { name: t('settings.files.iconTheme') }))
+  expect(themes.getAllByRole('button')).toHaveLength(9)
+  expect(themes.getByRole('button', { pressed: true }).getAttribute('aria-label')).toBe(t('icons.none'))
+  for (const iconTheme of ['classic', 'pastel', 'none'] as const) {
+    const card = themes.getByRole('button', { name: t(`icons.${iconTheme}`), pressed: false })
+    fireEvent.click(card)
+    expect(useSettings.getState().patch).toHaveBeenLastCalledWith({ iconTheme })
+    act(() => useSettings.setState({ iconTheme }))
+    expect(themes.getByRole('button', { pressed: true })).toBe(card)
+  }
+})
 
 it('offers opt-in recovery and confirms clearing unsent copies independently of history', async () => {
   render(<SettingsView />)
@@ -162,12 +178,18 @@ it('shows incoming release notes from the update manifest in About', () => {
   expect(screen.getByText('Export preferences to JSON')).toBeTruthy()
 })
 
-it('does not show release notes while up to date or before checking updates', () => {
+it('keeps installed release notes collapsed until requested, even after an update check', () => {
   render(<SettingsView />)
   selectSection('about')
-  expect(screen.queryByRole('heading', { name: t('settings.about.changelog') })).toBeNull()
-  act(() => useUpdate.setState({ info: { available: false, hasRelease: true, current: '1.0.0', latest: '1.0.0', publishedAt: '2026-11-27', notes: '- Old changes' } as never }))
-  expect(screen.queryByRole('heading', { name: t('settings.about.changelog') })).toBeNull()
+  const toggle = () => screen.getByRole('button', { name: new RegExp(t('settings.about.changelog')) })
+  expect(toggle().getAttribute('aria-expanded')).toBe('false')
+  act(() => useUpdate.setState({ info: { available: false, hasRelease: true, current: '1.0.0', latest: '1.0.0', publishedAt: '2026-11-27', notes: '- Installed changes' } as never }))
+  expect(screen.queryByText('Installed changes')).toBeNull()
+  fireEvent.click(toggle())
+  expect(toggle().getAttribute('aria-expanded')).toBe('true')
+  expect(screen.getByText('Installed changes')).toBeTruthy()
+  fireEvent.click(toggle())
+  expect(screen.queryByText('Installed changes')).toBeNull()
 })
 
 it('offers opt-in recovery independently from automatic file saves', () => {

@@ -216,7 +216,8 @@ export function GitGraphView({ root }: { root: string }) {
   const [selected, setSelected] = useState(saved?.selected ?? ''), [pages, setPages] = useState<GitGraphViewPage[]>([])
   const [loading, setLoading] = useState(false), [error, setError] = useState(''), [reload, setReload] = useState(0)
   const [detail, setDetail] = useState<GitGraphDetail | null>(null), [files, setFiles] = useState<GitFile[]>([]), [moreFiles, setMoreFiles] = useState(false)
-  const [file, setFile] = useState(''), [parent, setParent] = useState<string | null>(null), [patch, setPatch] = useState(''), [diffError, setDiffError] = useState('')
+  const [file, setFile] = useState(''), [parent, setParent] = useState<string | null>(null)
+  const [preview, setPreview] = useState<{ key: string; patch: string; error: string } | null>(null)
   const [view, setView] = useState<'unified' | 'split' | 'blame'>('unified'), [height, setHeight] = useState(gitGraphPaneSize('history', saved?.history)), [width, setWidth] = useState(gitGraphPaneSize('detailsWidth', saved?.detailsWidth)), [filesHeight, setFilesHeight] = useState(gitGraphPaneSize('filesHeight', saved?.filesHeight))
   const [viewport, setViewport] = useState({ top: 0, height: 300 }), [menu, setMenu] = useState<{ x: number; y: number; commit: GitGraphCommit } | null>(null)
   const viewportRef = useRef(viewport)
@@ -823,12 +824,14 @@ export function GitGraphView({ root }: { root: string }) {
     return () => window.removeEventListener('git:graph-jump', jump);
   }, [root]);
   useEffect(() => {
-    const release = onMemoryReclaim(() => {
+    const release = onMemoryReclaim(level => {
+      // An idle window can still be visible. Release the mounted graph only when hidden.
+      if (level !== 'hidden') return
       generation.current++; filesVersion.current++; if (copyId.current) { void api.gitCancelRead(copyId.current).catch(() => {}); copyId.current = '' }
       if (queryId.current) void api.gitCancelRead(queryId.current).catch(() => {})
       if (filesId.current) void api.gitCancelRead(filesId.current).catch(() => {})
       setSuspended(document.visibilityState === 'hidden' || !document.hasFocus());
-      setPages([]); clearExtraRefsTimer(); setExtraRefs(null); setMenu(null); setInfo(null); setDetail(null); setFiles([]); setPatch(''); setMoreFiles(false); setLoading(false);
+      setPages([]); clearExtraRefsTimer(); setExtraRefs(null); setMenu(null); setInfo(null); setDetail(null); setFiles([]); setPreview(null); setMoreFiles(false); setLoading(false);
       if (document.hasFocus()) setReload(value => value + 1);
     });
     const wake = () => { if (document.visibilityState !== 'hidden') setSuspended(false) };
@@ -932,15 +935,26 @@ export function GitGraphView({ root }: { root: string }) {
     void loadFiles();
     return () => { filesVersion.current++; if (filesId.current) void api.gitCancelRead(filesId.current).catch(() => {}) };
   }, [detail?.sha, loadFiles, selected]);
+  const previewKey = JSON.stringify([root, selected, parent, file])
+  const { patch = '', error: diffError = '' } = preview?.key === previewKey ? preview : {}
   useEffect(() => {
-    setPatch(''); setDiffError('')
-    if (suspended || !file || !selected || view === 'blame') return
+    if (suspended || !file || !selected || view === 'blame') {
+      setPreview(null)
+      return
+    }
     let alive = true; const id = `diff:${crypto.randomUUID()}`
     const read = selected === '*' ? api.gitDiffFull(root, file, false, true, true) : api.gitGraphDiff(root, id, selected, parent, file)
-    void read.then(diff => { if (alive) { setPatch(diff.patch); if (diff.truncated) setDiffError(t('diff.previewTooLarge')); else if (diff.binary) setDiffError(t('diff.binary')) } })
-      .catch(error => { if (alive && errorCode(error) !== 'git.readCancelled') setDiffError(errorText(error)) })
+    void read.then(diff => {
+      if (!alive) return
+      const error = diff.truncated ? t('diff.previewTooLarge') : diff.binary ? t('diff.binary') : ''
+      setPreview({ key: previewKey, patch: diff.patch, error })
+    }).catch(error => {
+      if (alive && errorCode(error) !== 'git.readCancelled') {
+        setPreview({ key: previewKey, patch: '', error: errorText(error) })
+      }
+    })
     return () => { alive = false; void api.gitCancelRead(id).catch(() => {}) }
-  }, [root, selected, parent, file, view === 'blame', workingDiffEpoch, suspended])
+  }, [root, selected, parent, file, view === 'blame', workingDiffEpoch, suspended, previewKey])
   const openAction = (commit: GitGraphCommit, action: GitHistoryDialog['action']) => {
     if (!metadata || busy) return; if (metadata.branch && action !== 'return') setReturnBranch(metadata.branch);
     if (action === 'tag') { setTagsDialog({ browse: false, target: commit.sha }); setMenu(null); return }

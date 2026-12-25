@@ -20,7 +20,7 @@ vi.mock('./GitDialogs', () => ({ GitDialogs: () => null }))
 vi.mock('./GitAvatar', () => ({ GitAvatar: () => null }))
 vi.mock('./GitSettings', () => ({ GitSettings: () => null }))
 vi.mock('./FileIcon', () => ({ FileIcon: () => null }))
-vi.mock('./GitPatchPreview', () => ({ GitPatchPreview: () => null }))
+vi.mock('./GitPatchPreview', () => ({ GitPatchPreview: ({ patch }: { patch: string }) => patch }))
 vi.mock('./GitBlameView', () => ({ GitBlameView: () => null }))
 import { GitGraphView } from './GitGraphView'
 import { openGitGT } from '../lib/gitgt'
@@ -296,15 +296,27 @@ it('refreshes the working diff tree when status changes', async () => {
     staged: [], changes: [{ path, status: 'M' }], untracked: [], conflicts: [],
     operation: null, pendingMessage: '', error: null,
   })
+  api.gitDiffFull.mockResolvedValue({ patch: 'first patch' })
   gitState.statuses = { '/repo': status('src/a.ts') }
   const view = render(<GitGraphView root="/repo" />)
   await waitFor(() => expect(api.gitGraphPage).toHaveBeenCalled())
   fireEvent.click(screen.getByText('git.graph.working'))
   expect((await screen.findAllByText('src/a.ts')).length).toBeGreaterThan(0)
 
+  await screen.findByText('first patch')
+  let finish!: (value: { patch: string }) => void
+  api.gitDiffFull.mockReturnValueOnce(new Promise(done => { finish = done }))
+  gitState.revisions = { '/repo': 1 }
+  view.rerender(<GitGraphView root="/repo" />)
+  expect(screen.getByText('first patch')).toBeTruthy()
+  finish({ patch: 'new patch' })
+  await screen.findByText('new patch')
+
+  api.gitDiffFull.mockReturnValueOnce(new Promise(() => {}))
   gitState.statuses = { '/repo': status('src/b.ts') }
   view.rerender(<GitGraphView root="/repo" />)
   expect((await screen.findAllByText('src/b.ts')).length).toBeGreaterThan(0)
+  expect(screen.queryByText('new patch')).toBeNull()
 })
 
 it('defaults to all history, newest first, with remotes and tags visible', async () => {

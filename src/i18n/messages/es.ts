@@ -753,7 +753,11 @@ export const es: Messages = {
   'icons.deviconHint': 'Logotipos de lenguajes y frameworks',
   'icons.fluent': 'Fluent',
   'icons.fluentHint': 'Estilo redondeado de Microsoft Fluent',
-  'icons.none': 'Ocultos',
+  'icons.classic': 'Clásico',
+  'icons.classicHint': 'Carpetas amarillas y hojas dobladas',
+  'icons.pastel': 'Pastel',
+  'icons.pastelHint': 'Tonos suaves y formas redondeadas',
+  'icons.none': 'Sin iconos',
   'icons.noneHint': 'Solo el nombre del archivo',
 
   'fonts.jetbrains': 'JetBrains Mono',

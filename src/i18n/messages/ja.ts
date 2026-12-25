@@ -749,7 +749,11 @@ export const ja: Messages = {
   'icons.deviconHint': '言語・フレームワークのロゴ',
   'icons.fluent': 'Fluent',
   'icons.fluentHint': 'Microsoft Fluent の丸みあるスタイル',
-  'icons.none': '非表示',
+  'icons.classic': 'クラシック',
+  'icons.classicHint': '黄色いフォルダーと角を折った書類',
+  'icons.pastel': 'パステル',
+  'icons.pastelHint': '淡い色と丸みのある形',
+  'icons.none': 'アイコンなし',
   'icons.noneHint': 'ファイル名のみ表示',
 
   'fonts.jetbrains': 'JetBrains Mono',

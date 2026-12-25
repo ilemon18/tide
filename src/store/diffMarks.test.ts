@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { renderHook, waitFor } from '@testing-library/react'
 import { beforeEach, expect, it, vi } from 'vitest'
 
 const { api } = vi.hoisted(() => ({
@@ -7,7 +8,7 @@ const { api } = vi.hoisted(() => ({
 
 vi.mock('../lib/ipc', () => ({ api }))
 
-import { useDiffMarks } from './diffMarks'
+import { useDiffMarks, useFileDiffMarks } from './diffMarks'
 
 function patchFor(firstAddedLine: number, count = 1): string {
   return [`@@ -0,0 +${firstAddedLine},${count} @@`, ...Array.from({ length: count }, (_, i) => `+line ${i}`)].join('\n')
@@ -31,6 +32,24 @@ it('dedupes concurrent loads for the same signature', async () => {
   expect(useDiffMarks.getState().byFile['/repo\u0000a.ts'].marks).toEqual([
     { from: 2, to: 2, kind: 'add' },
   ])
+})
+
+it('keeps the gutter through an epoch refresh only for the same buffer', async () => {
+  api.gitDiffFull.mockResolvedValueOnce({ patch: patchFor(2) })
+  await useDiffMarks.getState().load('/repo', 'a.ts', '1|0|0')
+  let finish!: (value: { patch: string }) => void
+  api.gitDiffFull.mockReturnValueOnce(new Promise(done => { finish = done }))
+  const hook = renderHook(({ mtime, epoch }) => useFileDiffMarks('/repo', 'a.ts', true, false, mtime, epoch),
+    { initialProps: { mtime: 1, epoch: 0 } })
+  hook.rerender({ mtime: 1, epoch: 1 })
+  expect(hook.result.current?.marks[0].from).toBe(2)
+  finish({ patch: patchFor(4) })
+  await waitFor(() => expect(hook.result.current?.marks[0].from).toBe(4))
+  api.gitDiffFull.mockResolvedValueOnce({ patch: patchFor(5) })
+  hook.rerender({ mtime: 2, epoch: 1 })
+  expect(hook.result.current).toBeNull()
+  await waitFor(() => expect(hook.result.current?.marks[0].from).toBe(5))
+  hook.unmount()
 })
 
 it('does not refetch an unchanged signature', async () => {

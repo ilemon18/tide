@@ -968,7 +968,7 @@ export function SettingsView() {
             ) : null}
           </div>
         </Card>
-        <ReleaseNotes />
+        <ReleaseNotes installedVersion={version} />
       </>
     ),
   }

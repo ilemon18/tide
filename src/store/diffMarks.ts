@@ -130,12 +130,14 @@ export function useFileDiffMarks(
 ): FileDiffMarks | null {
   const key = root && rel ? diffMarksKey(root, rel) : ''
   const entry = useDiffMarks((state) => (key ? state.byFile[key] : undefined))
-  const signature = `${mtime}|${dirty ? 1 : 0}|${epoch}`
+  const baseline = `${mtime}|${dirty ? 1 : 0}|`
+  const signature = baseline + epoch
 
   useEffect(() => {
     if (!enabled || !root || !rel) return
     void useDiffMarks.getState().load(root, rel, signature)
   }, [enabled, root, rel, signature])
 
-  return entry && entry.signature === signature ? entry : null
+  // A new epoch rechecks Git without changing the editor buffer.
+  return enabled && entry?.signature.startsWith(baseline) ? entry : null
 }

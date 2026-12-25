@@ -82,7 +82,10 @@ export const useFileIndex = create<FileIndexStore>((set, get) => {
         const page = await api.listFiles(root, budget.quickOpenFiles())
         if (builds.get(root) !== build) return
         patchRoot(root, {
-          files: page.files,
+          // Preserve the search input when focus recovery returns the same sorted paths.
+          files: current && current.files.length === page.files.length &&
+            current.files.every((path, index) => path === page.files[index])
+            ? current.files : page.files,
           truncated: page.truncated,
           builtAt: Date.now(),
           building: false,

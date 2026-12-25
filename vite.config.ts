@@ -2,11 +2,17 @@ import { availableParallelism } from 'node:os'
 import { defineConfig } from 'vitest/config'
 import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
+import { version } from './package.json'
+import { releases } from './changes/releases.json'
 
+const installedRelease = releases.find((release) => release.version === version)
 const host = process.env.TAURI_DEV_HOST
 
 // https://vite.dev/config/
 export default defineConfig({
+  define: {
+    __TIDE_RELEASE_NOTES__: JSON.stringify(installedRelease?.notes ?? ''),
+  },
   plugins: [react(), tailwindcss()],
   // Tauri expects a fixed port; don't auto-switch ports in dev
   clearScreen: false,

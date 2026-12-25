@@ -14,3 +14,5 @@ The generator reads these packages at build time and emits only the icons in `ma
 Catppuccin uses the package's 16px outline shapes with a fixed Latte color remap so generic folders and text
 remain readable on Tide's light default theme. Devicon has no file/folder fallbacks; its neutral categories reuse
 the hand-drawn minimal glyphs with fixed colors.
+
+Classic and Pastel use original Tide SVGs with shared category marks in `scripts/build-file-icons.mjs`.
