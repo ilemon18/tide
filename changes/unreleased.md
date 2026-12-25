@@ -24,3 +24,5 @@
 - 在「设置 → Agent」中开启后台任务提示音，可分别选择任务完成、需要确认和失败时是否播放。默认关闭。
 - Load large diffs on demand and request Git history for an individual line. Markdown previews preserve README alignment and image sizes. Reopening the terminal keeps its view in place.
 - 可按需加载大型差异，单独查询某行的 Git 历史。Markdown 预览保留 README 的对齐方式和图片尺寸。重新打开终端时保留原有视图。
+- Large dialogs and search panels keep a minimum height when content is sparse. Compare and Merge keeps the same height throughout loading and review.
+- 大型弹窗和搜索面板在内容较少时保留最小高度。「对比并合并」从加载到查看结果始终保持相同高度。

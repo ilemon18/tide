@@ -3,7 +3,7 @@ import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { useRef, useState } from 'react'
 import { afterEach, expect, it, vi } from 'vitest'
 import { Button } from '../Button'
-import { ModalOverlay } from './Overlay'
+import { AlertOverlay, ModalOverlay } from './Overlay'
 import { useDismissLayer } from './useDismissLayer'
 
 afterEach(cleanup)
@@ -36,6 +36,16 @@ it('renders in a portal with accessible labelling and moves initial focus into t
   expect(dialog.getAttribute('aria-modal')).toBe('true')
   expect(dialog.getAttribute('aria-describedby')).toBe('example-description')
   expect(document.activeElement).toBe(screen.getByRole('textbox', { name: 'Field' }))
+})
+
+it('keeps prompts and alerts compact at the same width as task forms', () => {
+  const props = { size: 'form', label: 'Example', onClose: vi.fn(), children: 'Content' } as const
+  const { rerender } = render(<ModalOverlay {...props} />)
+  expect(screen.getByRole('dialog').dataset.height).toBe('auto')
+  rerender(<ModalOverlay {...props} height="compact" />)
+  expect(screen.getByRole('dialog').dataset.height).toBe('compact')
+  rerender(<AlertOverlay {...props} />)
+  expect(screen.getByRole('alertdialog').dataset.height).toBe('compact')
 })
 
 it('traps Tab and Shift+Tab inside the top dialog', () => {

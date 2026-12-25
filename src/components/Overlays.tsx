@@ -286,11 +286,11 @@ function QuickOpen() {
       <div
         ref={listRef}
         aria-busy={pending || indexing}
-        className={`min-h-0 max-h-[52vh] overflow-y-auto py-1 ${fileMode ? 'h-[min(420px,52dvh)]' : ''}`}
+        className={`min-h-0 grow max-h-[52vh] overflow-y-auto py-1 ${fileMode ? 'h-[min(420px,52dvh)]' : ''}`}
       >
         {symbolMode ? (
           symbolResults.length === 0 ? (
-            <div className="px-3 py-6 text-center text-sm text-muted">{symbolEmptyText}</div>
+            <div className="grid h-full place-items-center px-3 py-6 text-center text-sm text-muted">{symbolEmptyText}</div>
           ) : (
             symbolResults.map((row, i) => (
               <button
@@ -325,7 +325,7 @@ function QuickOpen() {
             <span className="ml-auto shrink-0 text-xs text-muted">{t('quickopen.enter')}</span>
           </button>
         ) : visibleRows.length === 0 ? (
-          <div className="px-3 py-6 text-center text-sm text-muted">
+          <div className="grid h-full place-items-center px-3 py-6 text-center text-sm text-muted">
             {indexing ? t('quickopen.building') : pending ? null : t('quickopen.noResults')}
           </div>
         ) : (
@@ -376,8 +376,8 @@ function NotificationCenter() {
         onClick={() => useUi.getState().clearNotifications()}>{t('notifications.clear')}</button>}
       <button className="toolbar-icon" aria-label={t('common.close')} onClick={close}><Icon name="close" size={13} /></button>
     </div>
-    <div className="max-h-[52vh] overflow-y-auto overscroll-contain px-2 py-1">
-      {!rows.length && <p className="py-10 text-center text-sm text-muted">{t('notifications.empty')}</p>}
+    <div className="grow max-h-[52vh] overflow-y-auto overscroll-contain px-2 py-1">
+      {!rows.length && <p className="grid h-full place-items-center py-10 text-center text-sm text-muted">{t('notifications.empty')}</p>}
       {rows.map(row => <div key={row.id} className="flex items-start gap-2.5 border-b border-line-soft px-2 py-3 last:border-0">
         <StatusIcon tone={row.kind} size={15} className="mt-0.5 shrink-0" />
         <div className="min-w-0 flex-1">
@@ -488,7 +488,7 @@ function CommandPalette() {
         />
       </div>
 
-      <div ref={listRef} className="max-h-[56vh] overflow-y-auto py-1">
+      <div ref={listRef} className="grow max-h-[56vh] overflow-y-auto py-1">
         {results.map((cmd, i) => (
           <button
             key={cmd.id}
@@ -511,7 +511,7 @@ function CommandPalette() {
           </button>
         ))}
         {results.length === 0 ? (
-          <div className="px-3 py-6 text-center text-sm text-muted">{t('commands.noResults')}</div>
+          <div className="grid h-full place-items-center px-3 py-6 text-center text-sm text-muted">{t('commands.noResults')}</div>
         ) : null}
       </div>
     </Shell>
@@ -589,9 +589,9 @@ function ProjectsPanel() {
         </button>
       </div>
 
-      <div ref={listRef} className="max-h-[52vh] overflow-y-auto py-1">
+      <div ref={listRef} className="grow max-h-[52vh] overflow-y-auto py-1">
         {items.length === 0 ? (
-          <div className="px-3 py-6 text-center text-sm text-muted">{t('projects.empty')}</div>
+          <div className="grid h-full place-items-center px-3 py-6 text-center text-sm text-muted">{t('projects.empty')}</div>
         ) : null}
 
         {openItems.length > 0 ? (

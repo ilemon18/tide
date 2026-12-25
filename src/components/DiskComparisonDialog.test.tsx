@@ -63,10 +63,14 @@ it('warns before resuming auto-save or dropping edits, and cancel applies neithe
 it('discards old decisions on retry after a stale result', async () => {
   apply.mockResolvedValue(false)
   dialog()
+  const height = () => screen.getByRole('dialog').dataset.height
+  expect(height()).toBe('workspace')
   await screen.findByText('file.ts')
+  expect(height()).toBe('workspace')
   fireEvent.click(button('allLocal'))
   fireEvent.click(button('apply'))
   expect((await screen.findByRole('alert')).textContent).toBe('diskCompare.stale')
+  expect(height()).toBe('workspace')
   expect(close).not.toHaveBeenCalled()
   fireEvent.click(screen.getByText('common.retry'))
   await screen.findByText('file.ts')

@@ -37,17 +37,20 @@
   }
 
   .overlay-dialog[data-size='confirm'] { --overlay-dialog-width: 380px; }
-  .overlay-dialog[data-size='form'] { --overlay-dialog-width: 480px; }
-  .overlay-dialog[data-size='standard'] { --overlay-dialog-width: 640px; }
-  .overlay-dialog[data-size='wide'] { --overlay-dialog-width: 800px; }
-  .overlay-dialog[data-size='workspace'] { --overlay-dialog-width: 1000px; }
+  .overlay-dialog[data-size='form'] { --overlay-dialog-width: 480px; --overlay-dialog-min-height: 280px; }
+  .overlay-dialog[data-size='standard'] { --overlay-dialog-width: 640px; --overlay-dialog-min-height: 360px; }
+  .overlay-dialog[data-size='wide'] { --overlay-dialog-width: 800px; --overlay-dialog-min-height: 440px; }
+  .overlay-dialog[data-size='workspace'] { --overlay-dialog-width: 1000px; --overlay-dialog-min-height: 520px; }
+
+  .overlay-dialog[role='dialog'][data-height='auto'] {
+    min-height: min(var(--overlay-dialog-min-height, 0px), var(--overlay-max-height), 100dvh - 32px);
+  }
 
   .overlay-dialog[data-height='list'] { height: min(70dvh, 520px); }
   .overlay-dialog[data-height='tall'] { height: min(86dvh, 640px); }
   .overlay-dialog[data-height='workspace'] { height: min(86dvh, 680px); }
 
-  .overlay-dialog[data-size='confirm'][data-height='auto'],
-  .overlay-dialog[data-size='form'][data-height='auto'] {
+  .overlay-dialog:is([data-size='confirm'], [data-size='form']):is([data-height='auto'], [data-height='compact']) {
     max-height: min(86dvh, 600px);
   }
 
@@ -79,6 +82,10 @@
   }
 
   .overlay-dialog[data-height='auto'] .overlay-dialog-body {
+    flex: 1 1 auto;
+  }
+
+  .overlay-dialog[data-height='compact'] .overlay-dialog-body {
     flex: 0 1 auto;
   }
 
@@ -151,6 +158,7 @@
   .overlay-quick-surface {
     display: flex;
     width: min(620px, calc(100dvw - 32px));
+    min-height: min(70dvh, 320px);
     max-height: min(70dvh, 620px);
     flex-direction: column;
     overflow: hidden;

@@ -162,6 +162,7 @@ export function PromptDialog() {
   return (
     <ModalOverlay
       size="form"
+      height="compact"
       labelledBy={titleId}
       describedBy={req.message ? messageId : undefined}
       initialFocusRef={inputRef}

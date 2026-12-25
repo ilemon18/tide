@@ -11,7 +11,7 @@ import {
 } from './overlayStack'
 
 export type OverlaySize = 'confirm' | 'form' | 'standard' | 'wide' | 'workspace'
-export type OverlayHeight = 'auto' | 'list' | 'tall' | 'workspace'
+export type OverlayHeight = 'auto' | 'compact' | 'list' | 'tall' | 'workspace'
 export type OverlayVariant = 'modal' | 'quick' | 'media'
 export type DialogRole = 'dialog' | 'alertdialog'
 
@@ -46,7 +46,7 @@ export function Overlay({
   variant = 'modal',
   role = 'dialog',
   size = 'standard',
-  height = 'auto',
+  height = role === 'alertdialog' || size === 'confirm' ? 'compact' : 'auto',
   label,
   labelledBy,
   describedBy,

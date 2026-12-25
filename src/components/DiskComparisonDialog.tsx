@@ -52,7 +52,7 @@ function Resolution({ snapshot, busy, onApply, onClose }: {
   return <>
     <DialogBody className="flex min-h-0 flex-col gap-3 text-xs">
       <div className="shrink-0 truncate font-mono text-muted" title={snapshot.name}>{snapshot.name}</div>
-      {!block ? <p role="status">{t('diskCompare.equal')}</p> : <>
+      {!block ? <p role="status" className="m-auto">{t('diskCompare.equal')}</p> : <>
         <div className="flex shrink-0 flex-wrap items-center gap-1.5">
           <Button size="sm" disabled={busy || preview || !index} onClick={() => setIndex(index - 1)}>{t('diskCompare.previous')}</Button>
           <span className="px-1 tabular-nums" aria-live="polite">{index + 1} / {blocks.length}</span>
@@ -141,19 +141,19 @@ export default function DiskComparisonDialog({ id, onClose }: { id: string; onCl
     }
   }
   return (
-    <ModalOverlay size="workspace" height={snapshot && !error && snapshot.comparison.blocks.length ? 'workspace' : 'auto'}
+    <ModalOverlay size="workspace" height="workspace"
       labelledBy={titleId} canDismiss={!busy} onClose={onClose}>
       <DialogHeader titleId={titleId} title={t('diskCompare.title')} onClose={onClose}
         closeLabel={t('common.close')} closeDisabled={busy} />
       {error ? <>
-        <DialogBody><p role="alert" className="break-words text-sm text-warning">{error}</p></DialogBody>
+        <DialogBody className="grid place-items-center"><p role="alert" className="break-words text-sm text-warning">{error}</p></DialogBody>
         <DialogFooter>
           <Button variant="quiet" onClick={onClose}>{t('common.close')}</Button>
           <Button onClick={() => setAttempt(attempt + 1)}>{t('common.retry')}</Button>
         </DialogFooter>
       </> : snapshot
         ? <Resolution snapshot={snapshot} busy={busy} onApply={apply} onClose={onClose} />
-        : <DialogBody><p role="status" className="text-xs text-muted">{t('diff.loading')}</p></DialogBody>}
+        : <DialogBody className="grid place-items-center"><p role="status" className="text-xs text-muted">{t('diff.loading')}</p></DialogBody>}
     </ModalOverlay>
   )
 }

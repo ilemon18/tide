@@ -44,7 +44,10 @@ dismissal is opt-in and unsafe for dirty forms. Global shortcut dispatch checks 
 returns focus to the trigger when it still exists.
 
 Visual limits live in `src/styles/overlays.css`: widths are confirm 380, form 480, standard 640, wide 800 and
-workspace 1000; the standard maximum height is `min(86dvh, 760px)`; buttons are 32 px (28 px compact). Surfaces use
+workspace 1000. Auto-height task dialogs have viewport-capped minimum heights of 280, 360, 440 and 520 px
+for form through workspace. Quick panels start at 320 px within their viewport cap. Confirmations, alerts,
+simple prompts and shortcut recording stay compact. Keep fixed presets across loading, error and result states.
+The standard maximum height is `min(86dvh, 760px)`. Buttons are 32 px (28 px compact). Surfaces use
 background, elevation and spacing instead of decorative borders; separators are reserved for structural data rows
 and editable fields. Busy buttons retain their dimensions and accessible name. Button variants are primary, secondary, quiet, danger and danger-quiet, with one primary action
 per view. `scripts/overlay-guards.mjs` (`pnpm check:overlays`) and `Overlay.test.tsx` protect the shared ownership and interaction contract.

@@ -137,7 +137,7 @@ export function ShortcutSettings() {
         <p className="mt-1 cursor-text select-text text-xs leading-relaxed text-muted">{gestureHint}</p>
       </section>}
       {recording && (
-        <ModalOverlay size="form" labelledBy={titleId} initialFocusRef={recordingInput} dismissOnBackdrop onClose={() => setRecording(null)}>
+        <ModalOverlay size="form" height="compact" labelledBy={titleId} initialFocusRef={recordingInput} dismissOnBackdrop onClose={() => setRecording(null)}>
           <div ref={recordingDialog} className="flex min-h-0 flex-1 flex-col">
             <DialogHeader title={t('shortcuts.recordTitle')} titleId={titleId} onClose={() => setRecording(null)} closeLabel={t('common.close')} />
             <DialogBody>
