@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef } from 'react'
 import { Terminal } from '@xterm/xterm'
 import { FitAddon } from '@xterm/addon-fit'
 import { SerializeAddon } from '@xterm/addon-serialize'
-import { WebglAddon } from '@xterm/addon-webgl'
+import type { WebglAddon } from '@xterm/addon-webgl'
 import { api, errorText } from '../lib/ipc'
 import { useSettings } from '../store/settings'
 import { useUi } from '../store/ui'
@@ -15,7 +15,7 @@ import { noteTerminalCommand } from '../lib/terminalGitSync'
 import { budget } from '../lib/memoryBudget'
 import { useMemoryProfile } from '../lib/useMemoryProfile'
 import { TerminalOutput, terminalWriteSize } from '../lib/terminalOutput'
-import { createTerminalFitScheduler } from '../lib/terminalLayout'
+import { createTerminalFitCache, createTerminalFitScheduler } from '../lib/terminalLayout'
 import { isLayoutDragging, onLayoutDragging } from '../lib/layoutBus'
 import { isMac, isWindows } from '../lib/paths'
 import { shortcutKey } from '../lib/keys'
@@ -75,6 +75,8 @@ export function TerminalView({ tab, active }: Props) {
   const focusSeq = useTerminal((s) => s.focusSeq)
 
   const palette = useSettings((s) => s.palette)
+  const appliedPalette = useRef(palette)
+  const fitRevision = useRef(0)
   const fontSize = useSettings((s) => s.terminalFontSize)
   const fontFamily = useSettings((s) => s.fontFamily)
   const fontWeight = useSettings((s) => s.terminalFontWeight)
@@ -99,6 +101,7 @@ export function TerminalView({ tab, active }: Props) {
     themeReportRef.current = { enabled: false, tail: '' }
     const mac = isMac()
 
+    appliedPalette.current = palette
     const term = new Terminal({
       fontFamily: terminalStack(fontFamily, fontItalic),
       fontWeight,
@@ -151,34 +154,38 @@ export function TerminalView({ tab, active }: Props) {
       }
     }
 
-    // The WebGL renderer uses GPU memory; off by default, can be enabled in settings
     if (useWebgl) {
-      try {
-        webglAddon = new WebglAddon()
-        webglAddon.onContextLoss(() => {
-          try {
-            webglAddon?.dispose()
-          } catch {
-            /* ignore */
-          }
+      void import('@xterm/addon-webgl').then(({ WebglAddon }) => {
+        if (disposed) return
+        const addon = new WebglAddon()
+        webglAddon = addon
+        addon.onContextLoss(() => {
+          if (disposed || webglAddon !== addon) return
           webglAddon = null
-          // Force one repaint after falling back to the DOM renderer, else half the screen may stay blank
-          try {
-            term.refresh(0, term.rows - 1)
-          } catch {
-            /* ignore */
-          }
+          addon.dispose()
+          fitRevision.current++
+          layout.request('repaint')
         })
-        term.loadAddon(webglAddon)
-      } catch {
+        term.loadAddon(addon)
+        fitRevision.current++
+        layout.request('repaint')
+      }).catch(() => {
+        // Keep the DOM renderer when WebGL is unavailable.
+        try { webglAddon?.dispose() } catch { /* incomplete activation */ }
         webglAddon = null
-      }
+      })
     }
 
     const canMeasure = () => !disposed && host.clientWidth > 0 && host.clientHeight > 0
+    const grid = createTerminalFitCache(() => fit.fit())
+    let revision = fitRevision.current
     const safeFit = () => {
+      if (revision !== fitRevision.current) {
+        grid.invalidate()
+        revision = fitRevision.current
+      }
       try {
-        fit.fit()
+        grid.measure(host.clientWidth, host.clientHeight, window.devicePixelRatio)
       } catch {
         /* ignore odd container sizes */
       }
@@ -546,7 +553,6 @@ export function TerminalView({ tab, active }: Props) {
     const offDrag = onLayoutDragging(dragging => {
       if (!dragging) layout.request('resize')
     })
-    void document.fonts?.ready.then(() => layout.request('repaint'))
 
     const restore = () => {
       documentVisibleRef.current = document.visibilityState !== 'hidden'
@@ -626,7 +632,8 @@ export function TerminalView({ tab, active }: Props) {
 
   useEffect(() => {
     const term = termRef.current
-    if (!term) return
+    if (!term || palette === appliedPalette.current) return
+    appliedPalette.current = palette
     term.options.theme = buildTerminalTheme(palette)
     // Set the theme first: the notified app re-queries OSC 11 and must receive the new background.
     notifyThemeRef.current(palette.dark)
@@ -637,26 +644,39 @@ export function TerminalView({ tab, active }: Props) {
     if (!term) return
     let disposed = false
     const stack = terminalStack(fontFamily, fontItalic)
-    term.options.fontSize = fontSize
-    term.options.fontFamily = stack
-    term.options.fontWeight = fontWeight
-    term.options.fontWeightBold = Math.min(900, fontWeight + 300)
-    layoutRef.current?.request('repaint')
-    if (document.fonts?.load) void Promise.all([
-      document.fonts.load(`${fontWeight} ${fontSize}px ${stack}`),
-      document.fonts.load(`${Math.min(900, fontWeight + 300)} ${fontSize}px ${stack}`),
-    ]).then(() => {
-      if (disposed || termRef.current !== term) return
-      term.clearTextureAtlas()
+    const bold = Math.min(900, fontWeight + 300)
+    const options = term.options
+    if (options.fontSize !== fontSize || options.fontFamily !== stack ||
+        options.fontWeight !== fontWeight || options.fontWeightBold !== bold) {
+      if (options.fontSize !== fontSize) options.fontSize = fontSize
+      if (options.fontFamily !== stack) options.fontFamily = stack
+      if (options.fontWeight !== fontWeight) options.fontWeight = fontWeight
+      if (options.fontWeightBold !== bold) options.fontWeightBold = bold
+      fitRevision.current++
       layoutRef.current?.request('repaint')
-    }).catch(() => {})
+    }
+    const fonts = document.fonts
+    if (fonts?.load) {
+      const pending = [fontWeight, bold].map(weight => `${weight} ${fontSize}px ${stack}`)
+        .filter(font => !fonts.check?.(font))
+      if (pending.length) void Promise.allSettled(pending.map(font => fonts.load(font))).then(() => {
+        if (disposed || termRef.current !== term) return
+        term.clearTextureAtlas()
+        fitRevision.current++
+        layoutRef.current?.request('repaint')
+      })
+    }
     return () => { disposed = true }
   }, [fontFamily, fontWeight, fontItalic, fontSize])
 
   useEffect(() => {
     const term = termRef.current
     // Setting scrollback trims the buffer right away, so switching lightweight mode on releases terminal memory
-    if (term) term.options.scrollback = effectiveScrollback
+    if (term && term.options.scrollback !== effectiveScrollback) {
+      term.options.scrollback = effectiveScrollback
+      fitRevision.current++
+      layoutRef.current?.request('resize')
+    }
   }, [effectiveScrollback])
 
   return (

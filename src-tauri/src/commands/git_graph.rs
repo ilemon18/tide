@@ -1386,8 +1386,16 @@ pub fn git_graph_diff(
     sha: String,
     parent: Option<String>,
     rel: String,
+    expanded: Option<bool>,
 ) -> AppResult<super::git::GitDiffFull> {
-    let preview = super::git::preview_limits(window.app_handle());
+    let expanded = expanded.unwrap_or(false);
+    let preview = super::git::diff_preview_limits(window.app_handle(), expanded);
+    // A small patch can come from large blobs. Bound Git's inputs separately from its output.
+    let blob_limit = if expanded {
+        preview.bytes * super::git::preview_defaults().expanded_blob_multiplier
+    } else {
+        profile(false).output_bytes
+    };
     let root_path = state.authorize(&root)?;
     valid_sha(&sha)?;
     let abs = crate::state::resolve_in_root(&root_path, &rel)?;
@@ -1405,7 +1413,7 @@ pub fn git_graph_diff(
                     .trim()
                     .parse::<usize>()
                     .unwrap_or(0)
-                    > profile(false).output_bytes
+                    > blob_limit
                 {
                     return Ok(super::git::GitDiffFull {
                         patch: String::new(),

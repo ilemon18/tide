@@ -270,7 +270,10 @@ export const useTerminal = create<TerminalStore>((set, get) => ({
   toggle: () => {
     const state = get()
     if (!state.visible) {
-      if (state.tabs.length === 0) state.open()
+      if (state.tabs.length === 0) {
+        state.open()
+        return
+      }
       set({ visible: true, focusSeq: get().focusSeq + 1 })
     } else {
       // Collapsing only hides it: the shell keeps running and the xterm instance stays mounted,

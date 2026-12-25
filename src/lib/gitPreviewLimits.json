@@ -1,4 +1,6 @@
 {
+  "expandedBlobMultiplier": 8,
+  "expanded": { "bytes": 1048576, "lines": 10000 },
   "defaults": { "bytes": 204800, "lines": 2000 },
   "bytes": { "min": 16384, "max": 524288 },
   "lines": { "min": 100, "max": 3000 },

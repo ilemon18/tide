@@ -1,3 +1,4 @@
+import { preloadTerminalPanel } from '../lib/terminalPanelLoader'
 import { useState } from 'react'
 import { useShortcut, useShortcutTip } from '../lib/useShortcut'
 import { Icon, type IconName } from './Icon'
@@ -43,6 +44,8 @@ function Item({
       data-tip={label}
       data-tip-side="right"
       aria-label={label}
+      onMouseEnter={icon === 'terminal-panel' ? preloadTerminalPanel : undefined}
+      onFocus={icon === 'terminal-panel' ? preloadTerminalPanel : undefined}
       aria-current={icon === 'terminal-panel' ? undefined : active || undefined}
       aria-pressed={icon === 'terminal-panel' ? active : undefined}
       onClick={(event) => {

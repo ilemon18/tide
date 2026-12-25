@@ -5,6 +5,7 @@ import { useUi } from '../store/ui'
 import { branchMutation, commitIdentity } from '../store/git'
 import { budget } from '../lib/memoryBudget'
 import { reportGitError } from '../lib/gitErrors'
+import { usePreviewExpansion } from './GitPreviewExpansion'
 import { GitPatchPreview } from './GitPatchPreview'
 import { settingsInput, settingsPicker } from './SettingsControls'
 import { Button, IconButton, buttonSecondaryClass } from './Button'
@@ -105,13 +106,14 @@ export function GitHistoryDialogs({ dialog, onClose, onChanged }: { dialog: GitH
     }).catch(error => { if (alive) reportGitError(error, dialog.root, title) });
     return () => { alive = false; fileGeneration.current++; void api.gitCancelRead(id).catch(() => {}); if (filesRequest.current) { void api.gitCancelRead(filesRequest.current).catch(() => {}); filesRequest.current = '' } };
   }, [dialog.root, preview?.sha, preview?.parents[0]]);
+  const expansion = usePreviewExpansion(JSON.stringify([dialog.root, preview?.sha, preview?.parents[0], file]))
   useEffect(() => {
-    const entry = preview; setPatch(''); if (!entry || !file) return;
+    const entry = preview; setPatch(''); setPreviewSkipped(false); if (!entry || !file) return;
     let alive = true; const id = `rebase-diff:${crypto.randomUUID()}`;
-    void api.gitGraphDiff(dialog.root, id, entry.sha, entry.parents[0] ?? null, file).then(diff => { if (alive) { setPatch(diff.patch); setPreviewSkipped(diff.truncated) } })
+    void api.gitGraphDiff(dialog.root, id, entry.sha, entry.parents[0] ?? null, file, ...expansion.args).then(diff => { if (alive) { setPatch(diff.patch); setPreviewSkipped(diff.truncated) } })
       .catch(error => { if (alive) reportGitError(error, dialog.root, title) });
     return () => { alive = false; void api.gitCancelRead(id).catch(() => {}) };
-  }, [dialog.root, preview?.sha, preview?.parents[0], file]);
+  }, [dialog.root, preview?.sha, preview?.parents[0], file, expansion.expanded]);
   const loadMoreFiles = async () => {
     const entry = preview; if (!entry || filesLoading || filesRequest.current) return;
     const version = fileGeneration.current; const id = `rebase-more-files:${crypto.randomUUID()}`; filesRequest.current = id; setFilesLoading(true);
@@ -282,7 +284,7 @@ export function GitHistoryDialogs({ dialog, onClose, onChanged }: { dialog: GitH
           <button className={buttonSecondaryClass} disabled={!canDrop || running} onClick={drop} data-tip={t('git.rebase.drop')}>{t('git.rebase.drop')}</button>
           <IconButton size="sm" label={t('git.rebase.moveUp')} data-tip={t('git.rebase.moveUp')} disabled={!moveUp || running} onClick={() => moveUp && applyMove(moveUp)}><Icon name="arrow-up" size={12} /></IconButton>
           <IconButton size="sm" label={t('git.rebase.moveDown')} data-tip={t('git.rebase.moveDown')} disabled={!moveDown || running} onClick={() => moveDown && applyMove(moveDown)}><Icon name="arrow-down" size={12} /></IconButton>
-        </div><div className="flex min-h-0 flex-1"><div className="flex w-[30%] min-w-[200px] flex-col border-r border-line-soft"><div className="select-text border-b border-line-soft p-3 text-xs"><p className="font-semibold" data-tip={previewTitle}>{previewTitle?.split('\n', 1)[0]}</p><p className="mt-2 break-all font-mono text-muted">{preview?.sha}</p></div><div className="min-h-0 flex-1 overflow-auto py-1">{files.map(item => <button key={item.path} className={`flex h-6 w-full items-center gap-2 px-3 text-left text-xs ${item.path === file ? 'bg-row-selected' : 'hover:bg-hover'}`} data-tip={item.path} onClick={() => setFile(item.path)}><span className="min-w-0 flex-1 truncate">{item.path}</span><span className="text-muted">{item.status}</span></button>)}{moreFiles ? <button className="px-3 py-1 text-xs text-muted hover:text-fg" disabled={filesLoading} onClick={() => void loadMoreFiles()}>{t('git.graph.more')}</button> : null}</div></div><GitPatchPreview patch={patch} skipped={previewSkipped} /></div>
+        </div><div className="flex min-h-0 flex-1"><div className="flex w-[30%] min-w-[200px] flex-col border-r border-line-soft"><div className="select-text border-b border-line-soft p-3 text-xs"><p className="font-semibold" data-tip={previewTitle}>{previewTitle?.split('\n', 1)[0]}</p><p className="mt-2 break-all font-mono text-muted">{preview?.sha}</p></div><div className="min-h-0 flex-1 overflow-auto py-1">{files.map(item => <button key={item.path} className={`flex h-6 w-full items-center gap-2 px-3 text-left text-xs ${item.path === file ? 'bg-row-selected' : 'hover:bg-hover'}`} data-tip={item.path} onClick={() => setFile(item.path)}><span className="min-w-0 flex-1 truncate">{item.path}</span><span className="text-muted">{item.status}</span></button>)}{moreFiles ? <button className="px-3 py-1 text-xs text-muted hover:text-fg" disabled={filesLoading} onClick={() => void loadMoreFiles()}>{t('git.graph.more')}</button> : null}</div></div><GitPatchPreview patch={patch} expansion={expansion} skipped={previewSkipped} /></div>
       </> : <div className="space-y-3 p-4 text-sm"><p className="break-words">{dialog.commit.subject}</p><p className="font-mono text-xs text-muted">{dialog.commit.sha}</p>
         {['tag', 'branch', 'checkout-as'].includes(dialog.action) ? <label className="block text-xs text-muted">{t(dialog.action !== 'tag' ? 'git.graph.branchName' : 'git.graph.tagName')}<input autoFocus value={name} onChange={event => setName(event.target.value)} autoComplete="off" autoCorrect="off" autoCapitalize="none" spellCheck={false} className={`${settingsInput} mt-1`} /></label> : null}
         {dialog.action === 'checkout' && checkoutBranches && checkoutBranches.length > 0 ? <Picker label={t('git.graph.branchName')} value={name} onPick={setName} disabled={running} options={checkoutBranches.map(branch => ({ id: branch, label: branch }))} /> : null}

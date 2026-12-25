@@ -47,3 +47,17 @@ export function createTerminalFitScheduler(
 
   return { request, cancel }
 }
+
+/** Reuse a fitted grid across activation and resize notifications. */
+export function createTerminalFitCache(fit: () => void) {
+  let previous: { width: number; height: number; scale: number } | undefined
+  return {
+    invalidate() { previous = undefined },
+    measure(width: number, height: number, scale: number) {
+      if (width <= 0 || height <= 0) return
+      if (previous?.width === width && previous.height === height && previous.scale === scale) return
+      fit()
+      previous = { width, height, scale }
+    },
+  }
+}

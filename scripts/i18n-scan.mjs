@@ -81,6 +81,8 @@ for (const file of walk(SRC)) {
     const line = stripLineComment(raw)
     for (const match of line.matchAll(STRING_LITERAL)) {
       const text = match[1] ?? match[2] ?? match[3] ?? ''
+      // Link text from the README fixture, independent of the app locale.
+      if (normalize(rel) === 'src/components/MarkdownRenderer.test.tsx' && text === '简体中文') continue
       if (CJK.test(text)) {
         findings.push(
           `${normalize(rel)}:${index + 1}  ${text.length > 60 ? `${text.slice(0, 60)}…` : text}`,

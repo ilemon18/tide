@@ -208,10 +208,11 @@ pub fn git_pull_patch(
     root: String,
     range: PullRange,
     rel: String,
+    expanded: Option<bool>,
 ) -> AppResult<GitDiffFull> {
     let root = state.authorize(&root)?;
     crate::state::resolve_in_root(&root, &rel)?;
-    pull_patch(&root.to_string_lossy(), &range, &rel, &preview_limits(&app))
+    pull_patch(&root.to_string_lossy(), &range, &rel, &super::git::diff_preview_limits(&app, expanded.unwrap_or(false)))
 }
 
 #[cfg(test)]

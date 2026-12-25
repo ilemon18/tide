@@ -561,6 +561,8 @@ it('shows row metadata and starts file and diff reads before the full commit det
   api.gitGraphDetail.mockClear()
   api.gitGraphFiles.mockClear()
   api.gitGraphDiff.mockClear()
+  api.gitGraphDiff.mockResolvedValueOnce({ patch: '', truncated: true })
+    .mockResolvedValueOnce({ patch: 'expanded commit patch', truncated: false })
   let finishDetail!: (detail: { sha: string; parents: string[]; subject: string; author: string; email: string; time: number; authorTime: number; body: string }) => void
   let detailResolved = false
   api.gitGraphDetail.mockImplementationOnce(() => new Promise(resolve => {
@@ -572,6 +574,9 @@ it('shows row metadata and starts file and diff reads before the full commit det
   await waitFor(() => expect(api.gitGraphDetail).toHaveBeenCalledWith('/repo', expect.any(String), selected))
   await waitFor(() => expect(api.gitGraphFiles).toHaveBeenCalledWith('/repo', expect.any(String), selected, parent, 0, expect.any(Number)))
   await waitFor(() => expect(api.gitGraphDiff).toHaveBeenCalledWith('/repo', expect.any(String), selected, parent, file))
+  fireEvent.click(await screen.findByRole('button', { name: 'diff.loadLarge' }))
+  expect(await screen.findByText('expanded commit patch')).toBeTruthy()
+  expect(api.gitGraphDiff).toHaveBeenLastCalledWith('/repo', expect.any(String), selected, parent, file, true)
   expect(detailResolved).toBe(false)
   expect(screen.getByRole('button', { name: parent.slice(0, 8) })).toBeTruthy()
 

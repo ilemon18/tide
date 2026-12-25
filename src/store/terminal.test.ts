@@ -135,3 +135,14 @@ it('shares scoped listeners, replays early output and discards data after close'
   stopped.unregister()
   active.unregister()
 })
+
+it('opens and focuses the first terminal in one store update', () => {
+  const before = useTerminal.getState().focusSeq
+  const update = vi.fn()
+  const unsubscribe = useTerminal.subscribe(update)
+  useTerminal.getState().toggle()
+  unsubscribe()
+  expect(update).toHaveBeenCalledOnce()
+  expect(useTerminal.getState()).toMatchObject({ visible: true, focusSeq: before + 1 })
+  expect(useTerminal.getState().tabs).toHaveLength(1)
+})

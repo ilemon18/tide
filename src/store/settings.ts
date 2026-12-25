@@ -37,7 +37,7 @@ import previewLimits from '../lib/gitPreviewLimits.json'
 import { normalizeGitPreview } from '../lib/gitPreview'
 import { applyMemoryProfileChange, setMemoryProfile, setGitPreviewLimits } from '../lib/memoryBudget'
 
-export const SETTINGS_SCHEMA_VERSION = 38
+export const SETTINGS_SCHEMA_VERSION = 39
 export const AGENT_COMPOSER_MIN_HEIGHT = 90
 export const AGENT_COMPOSER_MAX_HEIGHT = 480
 export const AGENT_CUSTOM_PROMPT_MAX_CHARS = 8000
@@ -101,6 +101,10 @@ export const DEFAULT_SETTINGS: Settings = {
   focusModeEnabled: true,
   notificationCenterEnabled: true,
   agentTaskAlerts: true,
+  agentTaskSounds: false,
+  agentCompletedSound: true,
+  agentWaitingSound: true,
+  agentFailedSound: true,
   agentRecovery: false,
   agentMenuBarProgress: true,
   agentMenuBarWindows: true,
@@ -249,6 +253,10 @@ const SHARED_KEYS = [
   'focusModeEnabled',
   'notificationCenterEnabled',
   'agentTaskAlerts',
+  'agentTaskSounds',
+  'agentCompletedSound',
+  'agentWaitingSound',
+  'agentFailedSound',
   'agentRecovery',
   'agentMenuBarProgress',
   'agentMenuBarWindows',
@@ -414,6 +422,11 @@ export function migrateSettings(raw: Settings): Settings {
   // v37 -> v38: keep existing workspace features enabled unless explicitly disabled.
   next.focusModeEnabled = raw.focusModeEnabled !== false
   next.notificationCenterEnabled = raw.notificationCenterEnabled !== false
+  // v38 -> v39: sounds require opt-in. Preserve individual mutes while disabled.
+  next.agentTaskSounds = raw.agentTaskSounds === true
+  next.agentCompletedSound = raw.agentCompletedSound !== false
+  next.agentWaitingSound = raw.agentWaitingSound !== false
+  next.agentFailedSound = raw.agentFailedSound !== false
   next.shortcutOverrides = normalizeOverrides(next.shortcutOverrides)
   next.schemaVersion = Math.max(SETTINGS_SCHEMA_VERSION, next.schemaVersion)
   next.fontWeight = normalizedFontWeight(next.fontWeight)
@@ -643,6 +656,10 @@ export const useSettings = create<SettingsStore>((set, get) => ({
       patch.focusModeEnabled !== undefined ||
       patch.notificationCenterEnabled !== undefined ||
       patch.agentTaskAlerts !== undefined ||
+      patch.agentTaskSounds !== undefined ||
+      patch.agentCompletedSound !== undefined ||
+      patch.agentWaitingSound !== undefined ||
+      patch.agentFailedSound !== undefined ||
       patch.agentRecovery !== undefined ||
       patch.agentMenuBarProgress !== undefined ||
       patch.agentMenuBarWindows !== undefined ||

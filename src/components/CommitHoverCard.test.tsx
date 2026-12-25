@@ -116,6 +116,17 @@ it('renders no partial card while cold, then subject, body, stats and only the e
   expect(screen.queryByText('-const value = 0')).toBeNull()
 })
 
+it('loads a truncated line on demand without replacing the cached file diff', async () => {
+  gitCommitFileDiff.mockResolvedValueOnce({ ...diff, hunks: [], truncated: true })
+  render(<CommitHoverCard />)
+  await act(async () => useCommitHover.getState().show(target))
+  expect(gitCommitFileDiff).toHaveBeenCalledTimes(1)
+  fireEvent.click(screen.getByRole('button', { name: 'commit.loadLine' }))
+  expect(await screen.findByText('+const value = 1')).toBeTruthy()
+  expect(gitCommitFileDiff).toHaveBeenLastCalledWith(target.root, target.sha, target.path, target.origLine)
+  expect((await loadCommitDiff(target.root, target.sha, target.path)).truncated).toBe(true)
+})
+
 it('hides context and other changed lines from the hunk', async () => {
   gitCommitFileDiff.mockResolvedValueOnce({
     ...diff,

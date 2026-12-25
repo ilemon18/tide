@@ -61,9 +61,16 @@ keywords:
 
 ## Guard map
 
+- Guard [diff previews](./git-tools.md) against automatic expansion, stale reads and partial review.
+
+- Guard [Markdown preview](./markdown.md) HTML formatting, image containment and blocked navigation.
+
+- Guard [terminal](./terminal.md) preload isolation, single-open focus, view retention across dock visibility changes and grid invalidation.
+
 - [Website](./website.md) guards the latest release display across live and archived data.
 
 - Guard [workspace switches](./settings.md) across migration, shared updates, status actions, command availability and history clearing.
+- Guard [task sounds](./agent.md) across opt-in, per-event muting, background transitions, priority and cooldown.
 - Guard [notification](./runtime.md) deduplication, stale retry rejection, palette ranking, transient pane restoration, [setting resets](./settings.md) and [chat search](./agent.md) across pages and live runs.
 - Guard [project layout](./runtime.md) isolation and compact actions, [tab search](./editor.md) scope, [search](./file-tree.md) selection and [busy button](./overlays.md) accessibility.
 

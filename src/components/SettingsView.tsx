@@ -1,3 +1,4 @@
+import { playTaskSound } from '../lib/agentTaskSounds'
 import { Row, Card, Toggle, SettingReset, settingsTextarea } from './SettingsControls'
 import { ReleaseNotes } from './ReleaseNotes'
 import { ConfigSettings } from './ConfigSettings'
@@ -752,6 +753,24 @@ export function SettingsView() {
               onChange={(value) => set('agentTaskAlerts', value)}
             />
           </Row>
+          <Row reset={resetFor('agentTaskSounds')} label={t('settings.agent.taskSounds')} hint={t('settings.agent.taskSoundsHint')}>
+            <Toggle ariaLabel={t('settings.agent.taskSounds')} value={settings.agentTaskSounds}
+              disabled={!settings.agentEnabled}
+              onChange={value => {
+                set('agentTaskSounds', value)
+                if (value) playTaskSound(new Set(['completed']), { ...settings, agentTaskSounds: true })
+              }} />
+          </Row>
+          {settings.agentTaskSounds && ([
+            ['agentCompletedSound', 'settings.agent.completedSound'],
+            ['agentWaitingSound', 'settings.agent.waitingSound'],
+            ['agentFailedSound', 'settings.agent.failedSound'],
+          ] as const).map(([key, label]) => (
+            <Row key={key} reset={resetFor(key)} label={t(label)}>
+              <Toggle ariaLabel={t(label)} value={settings[key]} disabled={!settings.agentEnabled}
+                onChange={value => set(key, value)} />
+            </Row>
+          ))}
           <Row reset={resetFor('browserEnabled')} label={t('settings.agent.browser')} hint={t('settings.agent.browserHint')}>
             <Toggle
               ariaLabel={t('settings.agent.browser')}

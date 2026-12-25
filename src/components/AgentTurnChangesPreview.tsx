@@ -9,6 +9,7 @@ import { Button, IconButton } from './Button'
 import { DialogBody, DialogHeader } from './DialogParts'
 import { ModalOverlay } from './overlay/Overlay'
 import { AgentVerificationButton } from './AgentVerificationButton'
+import { usePreviewExpansion, PreviewLimit, type PreviewExpansion } from './GitPreviewExpansion'
 import { GitPatchPreview } from './GitPatchPreview'
 import { FileIcon } from './FileIcon'
 import { Icon } from './Icon'
@@ -36,7 +37,8 @@ type Result = {
 }
 
 /** The selected rows belong to this exact patch. Changing files unmounts them. */
-function ReviewPatch({ patch, file, chatId, root, busy, onClose }: Pick<Props, 'chatId' | 'root' | 'busy' | 'onClose'> & {
+function ReviewPatch({ expansion, patch, file, chatId, root, busy, onClose }: Pick<Props, 'chatId' | 'root' | 'busy' | 'onClose'> & {
+  expansion: PreviewExpansion
   patch: string
   file: AgentTurnChangeFile
 }) {
@@ -53,7 +55,7 @@ function ReviewPatch({ patch, file, chatId, root, busy, onClose }: Pick<Props, '
   }
   return (
     <>
-      <GitPatchPreview patch={patch} onSelectedRows={setRows} reveal={1} />
+      <GitPatchPreview expansion={expansion} patch={patch} onSelectedRows={setRows} reveal={1} />
       <div className="flex min-h-10 shrink-0 flex-wrap items-center gap-1 border-t border-line-soft px-3 py-1 text-xs text-muted">
         {rows.length ? (
           <>
@@ -86,15 +88,16 @@ export default function AgentTurnChangesPreview({
   const indices = useMemo(() => filtered ? progress.pending : files.map((_, i) => i), [files, filtered, progress])
   const index = indices.find(i => i >= cursor) ?? indices[0]
   const file = files[index]
+  const expansion = usePreviewExpansion(JSON.stringify([root, worktree, afterWorktree, file?.path, file?.oldPath]))
   const current = file && result?.file === file ? result : undefined
   const info = changes.stale ? t('agent.review.missing') : !current ? t('diff.loading') : current.error ||
-    (current.truncated ? t('agent.changes.tooLarge') : current.binary ? t('diff.binary') : '')
+    (current.binary ? t('diff.binary') : '')
   const undone = useMemo(() => new Set(changes.revertedPaths), [changes.revertedPaths])
   const seen = useMemo(() => new Set(changes.reviewedPaths), [changes.reviewedPaths])
   const reverted = (path: string) => !!changes.revertedAt || undone.has(path)
   const reviewed = (path: string) => seen.has(path)
   const actionable = file && latest && !reverted(file.path) && !changes.stale
-  const canMark = actionable && !busy && !!current && !info
+  const canMark = actionable && !busy && !!current && !current.truncated && !info
   const at = indices.indexOf(index)
   const previous = indices[at - 1]
   const next = indices[at + 1]
@@ -104,8 +107,9 @@ export default function AgentTurnChangesPreview({
       setResult(undefined)
       return
     }
+    setResult(undefined)
     let active = true
-    void api.gitTurnDiff(root, { worktree, afterWorktree }, [file])
+    void api.gitTurnDiff(root, { worktree, afterWorktree }, [file], ...expansion.args)
       .then(diff => { if (active) setResult({ file, ...diff }) })
       .catch(error => {
         if (!active) return
@@ -113,7 +117,7 @@ export default function AgentTurnChangesPreview({
         if (errorCode(error) === 'git.turnSnapshotMissing') useAgent.getState().markTurnChangesStale(chatId, messageId)
       })
     return () => { active = false }
-  }, [root, chatId, messageId, file, worktree, afterWorktree, changes.stale])
+  }, [root, chatId, messageId, file, worktree, afterWorktree, changes.stale, expansion.expanded])
 
   useLayoutEffect(() => {
     activeRow.current?.scrollIntoView?.({ block: 'nearest' })
@@ -234,8 +238,9 @@ export default function AgentTurnChangesPreview({
                   <span className="text-danger">−{file.deletions}</span>
                 </div>
                 {info ? <div role="status" className="break-words p-5 text-xs text-muted">{info}</div>
+                  : current?.truncated ? <PreviewLimit expansion={expansion} />
                   : current?.patch && /^@@ /m.test(current.patch)
-                    ? <ReviewPatch key={file.path} patch={current.patch} file={file} chatId={chatId}
+                    ? <ReviewPatch expansion={expansion} key={file.path} patch={current.patch} file={file} chatId={chatId}
                         root={root} busy={busy} onClose={onClose} />
                     : <pre className="diff-selectable min-h-0 flex-1 overflow-auto p-5 font-mono text-xs">{current?.patch}</pre>}
               </section>

@@ -1,3 +1,4 @@
+import { playTaskSound } from '../lib/agentTaskSounds'
 import { TideEmptyState } from './TideMark'
 import { Fragment, memo, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { useShallow } from 'zustand/react/shallow'
@@ -82,11 +83,15 @@ function watchAlerts(select: ReturnType<typeof createTaskSelector>, close: () =>
     previous = tasks
     const focused = document.hasFocus() && document.visibilityState !== 'hidden'
     const active = useTabs.getState().activeId
+    const settings = useSettings.getState()
+    const notices = new Set<NonNullable<ReturnType<typeof taskNotice>>>()
     let attention = false
     for (const task of tasks) {
       if (focused && active === 'chat:' + task.id) continue
       const notice = taskNotice(before.get(task.id), task)
       if (!notice) continue
+      if (settings.agentTaskSounds && !((notice === 'review' || notice === 'completed') && task.queued)) notices.add(notice)
+      if (!settings.agentTaskAlerts) continue
       attention = true
       useUi.getState().toast(
         (task.title || t('agent.newChat')) + ' · ' + t(taskStages[notice].label),
@@ -94,6 +99,7 @@ function watchAlerts(select: ReturnType<typeof createTaskSelector>, close: () =>
         { label: t('agent.tasks.open'), run: () => { close(); void openChat(task) } },
       )
     }
+    if (notices.size) playTaskSound(notices, settings)
     if (attention && !focused) void api.requestTaskAttention().catch(() => {})
   })
 }
@@ -347,7 +353,7 @@ function AgentTaskCenter() {
   const [open, setOpen] = useState(false)
   const tabs = useTabs(useShallow(s => s.tabs.filter(tab => tab.kind === 'chat')))
   const history = useSettings(s => s.agentHistoryEnabled)
-  const alerts = useSettings(s => s.agentTaskAlerts)
+  const alerts = useSettings(s => s.agentTaskAlerts || s.agentTaskSounds)
   const select = useMemo(() => createTaskSelector(
     tabs.map(tab => ({ id: tab.id.slice(5), root: tab.root })),
   ), [tabs])

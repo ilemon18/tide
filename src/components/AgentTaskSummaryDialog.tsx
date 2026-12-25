@@ -12,6 +12,7 @@ import { readTaskPage, useAgent } from '../store/agent'
 import { useVerification } from '../store/agentVerification'
 import { Button } from './Button'
 import { DialogBody, DialogFooter, DialogHeader } from './DialogParts'
+import { usePreviewExpansion, PreviewLimit } from './GitPreviewExpansion'
 import { GitPatchPreview } from './GitPatchPreview'
 import { ModalOverlay } from './overlay/Overlay'
 
@@ -42,28 +43,33 @@ function Snapshot({ root, change, onClose }: { root: string; change: TaskChange;
   const [result, setResult] = useState<Awaited<ReturnType<typeof api.gitTurnDiff>>>()
   const [error, setError] = useState<string>()
   const { file, snapshot } = change
+  const expansion = usePreviewExpansion(JSON.stringify([root, snapshot?.worktree, snapshot?.afterWorktree, file.path, file.oldPath]))
   useEffect(() => {
     if (!snapshot?.afterWorktree || file.binary) return
+    setResult(undefined)
+    setError(undefined)
     let disposed = false
     const { worktree, afterWorktree } = snapshot
-    void api.gitTurnDiff(root, { worktree, afterWorktree }, [file]).then(
+    void api.gitTurnDiff(root, { worktree, afterWorktree }, [file], ...expansion.args).then(
       value => { if (!disposed) setResult(value) },
       reason => { if (!disposed) setError(errorText(reason)) },
     )
     return () => { disposed = true }
-  }, [root, file, snapshot])
+  }, [root, file, snapshot, expansion.expanded])
+  const limited = result && (result.truncated || gitPreviewTooLarge(result.patch,
+    budget.gitPreviewBytes(expansion.expanded), budget.gitPreviewLines(expansion.expanded)))
   const hint = error || (file.binary || result?.binary ? t('diff.binary')
     : !snapshot?.afterWorktree ? t('agent.review.missing')
     : !result ? t('diff.loading')
-    : result.truncated || gitPreviewTooLarge(result.patch, budget.gitPreviewBytes(), budget.gitPreviewLines())
-      ? t('agent.changes.tooLarge') : !result.patch ? t('agent.review.missing') : '')
+    : !limited && !result.patch ? t('agent.review.missing') : '')
   return (
     <ModalOverlay size="workspace" height="workspace" labelledBy={titleId} onClose={onClose} dismissOnBackdrop>
       <DialogHeader titleId={titleId} title={t('agent.summary.turn', { number: change.turn }) + ' · ' + fileLabel(file)}
         onClose={onClose} closeLabel={t('common.close')} />
       <DialogBody padded={false} className="flex min-h-0 flex-col">
         {hint ? <p role="status" className="p-4 text-xs text-muted">{hint}</p>
-          : result && (/^@@/m.test(result.patch) ? <GitPatchPreview patch={result.patch} reveal={1} />
+          : limited ? <PreviewLimit expansion={expansion} />
+          : result && (/^@@/m.test(result.patch) ? <GitPatchPreview expansion={expansion} patch={result.patch} reveal={1} />
             : <pre className="overflow-auto p-4 text-xs">{result.patch}</pre>)}
       </DialogBody>
     </ModalOverlay>

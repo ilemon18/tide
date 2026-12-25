@@ -319,11 +319,16 @@ it('ignores a late diff after choosing another file', async () => {
   fireEvent.click(screen.getByText('agent.changes.diff'))
   const picker = await screen.findByRole('combobox')
   fireEvent.change(picker, { target: { value: '1' } })
-  expect(await screen.findByText('agent.changes.tooLarge')).toBeTruthy()
+  expect(await screen.findByText('diff.loadLarge')).toBeTruthy()
   finish({ patch: 'stale patch' })
   await Promise.resolve()
   expect(screen.queryByText('stale patch')).toBeNull()
-  expect(screen.getByText('agent.changes.tooLarge')).toBeTruthy()
+  gitTurnDiff.mockResolvedValueOnce({ patch: 'expanded patch', binary: false, truncated: false })
+  fireEvent.click(screen.getByText('diff.loadLarge'))
+  expect(await screen.findByText('expanded patch')).toBeTruthy()
+  expect(gitTurnDiff).toHaveBeenLastCalledWith('/repo', expect.anything(), [changes().files[1]], true)
+  fireEvent.change(picker, { target: { value: '0' } })
+  await vi.waitFor(() => expect(gitTurnDiff).toHaveBeenLastCalledWith('/repo', expect.anything(), [changes().files[0]]))
 })
 
 it('keeps the card actionable after a file conflict without claiming success', async () => {
@@ -448,7 +453,7 @@ it('shows truncation and prevents blind panel review or an unsafe single-file un
   render(view(changes({ truncated: true })))
   fireEvent.click(screen.getByText('agent.changes.diff'))
   const dialog = within(await screen.findByRole('dialog'))
-  await dialog.findByText('agent.changes.tooLarge')
+  await dialog.findByText('diff.loadLarge')
   expect(dialog.getByText('agent.changes.truncated')).toBeTruthy()
   expect((dialog.getByRole('button', { name: 'agent.review.undoFile' }) as HTMLButtonElement).disabled).toBe(true)
   const mark = dialog.getByRole('button', { name: 'agent.tasks.mark' }) as HTMLButtonElement

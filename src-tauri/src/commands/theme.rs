@@ -139,6 +139,14 @@ pub struct Settings {
     /// Notify the owning window when a background task needs attention or finishes.
     #[serde(default = "default_true", deserialize_with = "deserialize_visibility")]
     pub agent_task_alerts: bool,
+    #[serde(default, deserialize_with = "deserialize_default_off")]
+    pub agent_task_sounds: bool,
+    #[serde(default = "default_true", deserialize_with = "deserialize_visibility")]
+    pub agent_completed_sound: bool,
+    #[serde(default = "default_true", deserialize_with = "deserialize_visibility")]
+    pub agent_waiting_sound: bool,
+    #[serde(default = "default_true", deserialize_with = "deserialize_visibility")]
+    pub agent_failed_sound: bool,
     /// Save unsent drafts and queues in the primary webview only with user consent.
     #[serde(default, deserialize_with = "deserialize_default_off")]
     pub agent_recovery: bool,
@@ -443,6 +451,10 @@ impl Default for Settings {
             focus_mode_enabled: true,
             notification_center_enabled: true,
             agent_task_alerts: true,
+            agent_task_sounds: false,
+            agent_completed_sound: true,
+            agent_waiting_sound: true,
+            agent_failed_sound: true,
             agent_recovery: false,
             agent_menu_bar_progress: true,
             agent_menu_bar_windows: true,
@@ -1182,6 +1194,12 @@ assert!(out.get("theme").is_none(), "a retired key must not be written back");
     fn task_alerts_default_on_and_round_trip_off() {
         let legacy: Settings = serde_json::from_value(serde_json::json!({})).unwrap();
         assert!(legacy.agent_task_alerts);
+        assert!(!legacy.agent_task_sounds);
+        assert!(legacy.agent_completed_sound && legacy.agent_waiting_sound && legacy.agent_failed_sound);
+        let sounds: Settings = serde_json::from_value(serde_json::json!({
+            "agentTaskSounds": true, "agentWaitingSound": false
+        })).unwrap();
+        assert!(sounds.agent_task_sounds && !sounds.agent_waiting_sound);
         assert!(legacy.focus_mode_enabled && legacy.notification_center_enabled);
         let disabled: Settings = serde_json::from_value(serde_json::json!({
             "focusModeEnabled": false, "notificationCenterEnabled": false

@@ -85,8 +85,8 @@ CLIs own auth/models/tools. Rust owns adapters/processes. The store owns queues/
 - Summaries and search page in place. Flag gaps/caps. Search loaded text during runs. Follow renames and use each
   file's latest unreverted review mark. Diffs compare recorded trees only. Copy bounded reply excerpts, paths and
   results locally. Only explicit send passes edited text as transient data to a fresh read-only chat.
-- Alert only on live background transitions to waiting, failure or completion, including review. Skip foreground
-  chats, replay, cancellation and review edits. Settings own the opt-out. The macOS menu is independent.
+- Live background alerts skip replay, cancellation and review edits. Independent [sounds](../src/lib/agentTaskSounds.ts)
+  skip muted events and queued completions. Prefer input, failure, then completion/review. Limit one per window per 2s.
 - Preview one snapshot file, ignoring late reads. Keep original indices and count applied files only. Advance
   and wrap on accepted marks. Alt+Up/Down navigate, Alt+Enter toggles. Share undo guards and confirmation,
   preserving bulk selection. Append selected rows or edited failure logs to the draft without sending.

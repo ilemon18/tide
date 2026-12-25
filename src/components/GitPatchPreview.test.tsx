@@ -32,6 +32,19 @@ function paint() {
   })
 }
 afterEach(() => { cleanup(); vi.unstubAllGlobals() })
+it('expands virtual rows past the automatic cap and resets for a different patch', () => {
+  const patch = '@@ -0,0 +1,4000 @@\n' + '+same\n'.repeat(3999) + '+last\n'
+  const view = render(<GitPatchPreview patch={patch} />)
+  fireEvent.click(screen.getByRole('button', { name: 'diff.loadLarge' }))
+  fireEvent.scroll(view.container.firstElementChild!, { target: { scrollTop: 4000 * 22 } })
+  paint()
+  expect(screen.getByText('last')).toBeTruthy()
+  view.rerender(<GitPatchPreview patch={'+too large\n'.repeat(10001)} />)
+  fireEvent.click(screen.getByRole('button', { name: 'diff.loadLarge' }))
+  expect(screen.getByRole('status').textContent).toBe('diff.previewTooLarge')
+  expect(screen.queryByRole('button')).toBeNull()
+})
+
 it('survives batched rapid diff scrolling after each event has been released', () => {
   const patch = '@@ -0,0 +1,1000 @@\n' + Array.from({ length: 1000 }, (_, index) => `+line-${index + 1}\n`).join('')
   const view = render(<GitPatchPreview patch={patch} />)

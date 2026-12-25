@@ -1591,6 +1591,11 @@
     border-radius: var(--r-control);
   }
 
+  .markdown-preview [align] .markdown-image {
+    display: inline-block;
+    margin: 0;
+  }
+
   .markdown-preview .markdown-image-fallback {
     display: inline-block;
     max-width: 100%;

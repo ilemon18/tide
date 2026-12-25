@@ -3,12 +3,14 @@ summary: PTY output, keyboard, IME and geometry
 scope:
   - .ai/terminal.md
   - src/components/TerminalView.tsx
+  - src/components/TerminalDock.tsx
   - src/components/TerminalPanel.tsx
   - src/components/TerminalPanel.test.tsx
   - src/components/TerminalTools*.tsx
   - src/lib/terminalTools*.ts
   - src/lib/projectShortcuts*.ts
   - src/lib/terminalLayout*.ts
+  - src/lib/terminalPanelLoader.ts
   - src/lib/terminalOutput*.ts
   - src/lib/terminalGitSync*.ts
   - src/lib/terminalInput*.ts
@@ -34,6 +36,7 @@ keywords:
 
 Rust owns PTY lifetime and reaping; frontend sends input/resize/close and consumes events. Hidden terminals pause parsing/writes and retain a bounded surrogate-safe tail; activation replays without recreating xterm. Limits live in `memoryBudget`/settings.
 
+- Hover/focus may preload panel code only. Load WebGL only when enabled. Reuse unchanged grids across activation while preserving repaint and focus.
 - Header controls create/maximize/hide/kill. Hide keeps shells/ids/views; only tab close or kill ends processes. A submitted command plus quiet output requests one repo reconciliation; exit flushes and teardown clears it.
 - Spawned shells drop `GIT_EDITOR`/`GIT_SEQUENCE_EDITOR` unless profile overrides. PTYs get a UTF-8 locale from macOS hints, inherited variables or `en_US.UTF-8`; never transcode echo. `COLORFGBG` reports only to enabled apps. Shared shortcuts precede xterm, terminal Ctrl+B stays local and WebKit's trailing IME Enter never writes `
 `.

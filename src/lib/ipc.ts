@@ -317,6 +317,10 @@ export type Settings = {
   focusModeEnabled: boolean
   notificationCenterEnabled: boolean
   agentTaskAlerts: boolean
+  agentTaskSounds: boolean
+  agentCompletedSound: boolean
+  agentWaitingSound: boolean
+  agentFailedSound: boolean
   /** Opt-in unsent work in the primary webview, separate from transcripts. */
   agentRecovery: boolean
   /** Show agent progress in the macOS menu bar */
@@ -888,7 +892,7 @@ export const api = {
   gitGraphPage: (root: string, requestId: string, query: GitGraphQuery) => invoke<GitGraphPage>('git_graph_page', { root, requestId, query }),
   gitGraphDetail: (root: string, requestId: string, sha: string) => invoke<GitGraphDetail>('git_graph_detail', { root, requestId, sha }),
   gitGraphFiles: (root: string, requestId: string, sha: string, parent: string | null, offset: number, limit: number) => invoke<GitGraphFiles>('git_graph_files', { root, requestId, sha, parent, offset, limit }),
-  gitGraphDiff: (root: string, requestId: string, sha: string, parent: string | null, rel: string) => invoke<{ patch: string; binary: boolean; truncated: boolean }>('git_graph_diff', { root, requestId, sha, parent, rel }),
+  gitGraphDiff: (root: string, requestId: string, sha: string, parent: string | null, rel: string, expanded = false) => invoke<{ patch: string; binary: boolean; truncated: boolean }>('git_graph_diff', { root, requestId, sha, parent, rel, expanded }),
   gitGraphBlame: (root: string, requestId: string, sha: string | null, rel: string, light: boolean, staged = false) => invoke<GitFileBlame>('git_graph_blame', { root, requestId, sha, rel, light, staged }),
   gitCancelRead: (requestId: string) => invoke<void>('git_cancel_read', { requestId }),
   gitHistoryAction: (root: string, request: GitHistoryAction) => invoke<string>('git_history_action', { root, request }),
@@ -958,13 +962,14 @@ export const api = {
   gitDiff: (root: string, rel: string, staged: boolean) =>
     invoke<string>('git_diff', { root, rel, staged }),
   /** For side-by-side diff: patch with the whole file as context */
-  gitDiffFull: (root: string, rel: string, staged: boolean, againstHead = false, preview = false) =>
+  gitDiffFull: (root: string, rel: string, staged: boolean, againstHead = false, preview = false, expanded = false) =>
     invoke<{ patch: string; binary: boolean; truncated: boolean }>('git_diff_full', {
       root,
       rel,
       staged,
       againstHead,
       preview,
+      expanded,
     }),
   gitStage: (root: string, paths: string[]) => invoke<void>('git_stage', { root, paths }),
   gitUnstage: (root: string, paths: string[]) => invoke<void>('git_unstage', { root, paths }),
@@ -1043,8 +1048,8 @@ export const api = {
     invoke<GitStagedContext>('git_staged_context', { root, withExamples }),
   gitPull: (root: string, identity?: GitIdentity | null) => invoke<GitPullOutcome>('git_pull', { root, identity }),
   gitPullSummary: (root: string, range: GitPullRange) => invoke<GitPullSummary>('git_pull_summary', { root, range }),
-  gitPullPatch: (root: string, range: GitPullRange, rel: string) =>
-    invoke<{ patch: string; binary: boolean; truncated: boolean }>('git_pull_patch', { root, range, rel }),
+  gitPullPatch: (root: string, range: GitPullRange, rel: string, expanded = false) =>
+    invoke<{ patch: string; binary: boolean; truncated: boolean }>('git_pull_patch', { root, range, rel, expanded }),
   gitPush: (root: string) => invoke<string>('git_push', { root }),
   gitFetch: (root: string) => invoke<string>('git_fetch', { root }),
   gitBlame: (root: string, rel: string, contents: string | null = null, version = 0) =>
@@ -1055,8 +1060,8 @@ export const api = {
   gitCommitFileDiff: (root: string, sha: string, path: string, line: number | null = null) =>
     invoke<CommitFileDiff>('git_commit_file_diff', { root, sha, path, targetLine: line }),
   /** Working-tree diff for uncommitted rows; null when the repository has no HEAD yet */
-  gitWorkingTreeDiff: (root: string, rel: string) =>
-    invoke<CommitFileDiff | null>('git_working_tree_diff', { root, rel }),
+  gitWorkingTreeDiff: (root: string, rel: string, targetLine: number | null = null) =>
+    invoke<CommitFileDiff | null>('git_working_tree_diff', { root, rel, targetLine }),
   gitBranches: (root: string) => invoke<GitBranches>('git_branches', { root }),
   gitCheckout: (root: string, branch: string, kind: string) =>
     invoke<string>('git_checkout', { root, branch, kind }),
@@ -1070,8 +1075,8 @@ export const api = {
   gitSkip: (root: string) => invoke<string>('git_skip', { root }),
   gitConflictReset: (root: string, rel: string) =>
     invoke<void>('git_conflict_reset', { root, rel }),
-  gitTurnDiff: (root: string, snapshot: AgentTurnChanges['snapshot'], files: AgentTurnChangeFile[]) =>
-    invoke<{ patch: string; binary: boolean; truncated: boolean }>('git_turn_diff', { root, snapshot, files }),
+  gitTurnDiff: (root: string, snapshot: AgentTurnChanges['snapshot'], files: AgentTurnChangeFile[], expanded = false) =>
+    invoke<{ patch: string; binary: boolean; truncated: boolean }>('git_turn_diff', { root, snapshot, files, expanded }),
   gitTurnReviewPaths: (root: string, snapshot: AgentTurnChanges['snapshot'], files: AgentTurnChangeFile[], hasHead: boolean) =>
     invoke<string[]>('git_turn_review_paths', { root, snapshot, files, hasHead }),
   /** Restore one agent turn's files (and their index entries) to the recorded baseline */

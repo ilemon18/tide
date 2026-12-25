@@ -11,6 +11,7 @@ import { useUi } from '../store/ui'
 import { Button } from './Button'
 import { DialogBody, DialogHeader } from './DialogParts'
 import { ModalOverlay } from './overlay/Overlay'
+import { usePreviewExpansion, PreviewLimit } from './GitPreviewExpansion'
 import { GitPatchPreview } from './GitPatchPreview'
 import { Icon } from './Icon'
 
@@ -43,16 +44,18 @@ function PullDetails({ root, summary, counts, agentEnabled, onClose }: Props & {
   const titleId = useId()
   const { range, commits, files, fileCount, commitCount } = summary
   const [selected, setSelected] = useState(files[0] ?? '')
-  const [result, setResult] = useState<{ path: string; patch?: string; info?: string }>()
+  const [result, setResult] = useState<{ path: string; patch?: string; info?: string; truncated?: boolean }>()
+  const expansion = usePreviewExpansion(JSON.stringify([root, range.before, range.after, selected]))
   useEffect(() => {
+    setResult(undefined)
     if (!selected) return
     let active = true
-    void api.gitPullPatch(root, range, selected).then(diff => {
+    void api.gitPullPatch(root, range, selected, ...expansion.args).then(diff => {
       if (active) setResult({ path: selected, patch: diff.patch,
-        info: diff.truncated ? t('agent.changes.tooLarge') : diff.binary ? t('diff.binary') : undefined })
+        truncated: diff.truncated, info: diff.binary ? t('diff.binary') : undefined })
     }).catch(error => { if (active) setResult({ path: selected, info: errorText(error) }) })
     return () => { active = false }
-  }, [selected, root, range, t])
+  }, [selected, root, range, t, expansion.expanded])
   const current = result?.path === selected ? result : undefined
   const openCommit = (sha: string) => {
     onClose()
@@ -119,10 +122,11 @@ function PullDetails({ root, summary, counts, agentEnabled, onClose }: Props & {
           <div className="flex min-h-0 min-w-0 flex-1 flex-col">
             {selected && <div className="truncate px-4 py-2 font-mono" title={selected}>{selected}</div>}
             {!selected ? <TideEmptyState label={t('git.pullSummary.noFiles')} />
+              : current?.truncated ? <PreviewLimit expansion={expansion} />
               : !current || current.info
                 ? <div role="status" className="break-words p-5 text-muted">{current?.info || t('diff.loading')}</div>
                 : current.patch && /^@@ /m.test(current.patch)
-                  ? <GitPatchPreview key={selected} patch={current.patch} />
+                  ? <GitPatchPreview key={selected} expansion={expansion} patch={current.patch} />
                   : <pre className="overflow-auto p-4">{current.patch}</pre>}
           </div>
         </div>

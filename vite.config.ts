@@ -34,6 +34,7 @@ export default defineConfig({
         // Language packs aren't grouped manually: let Vite split them by dynamic import into their own chunks,
         // so opening a .rs file only downloads the rust pack instead of every pack.
         manualChunks(id) {
+          if (id.includes('@xterm/addon-webgl')) return 'xterm-webgl'
           if (id.includes('@xterm')) return 'xterm'
           if (id.includes('@codemirror') && !id.includes('/lang-') && !id.includes('legacy-modes'))
             return 'codemirror'

@@ -17,7 +17,7 @@ vi.mock('../store/workspace', () => ({
   }),
 }))
 vi.mock('../store/settings', () => ({ useSettings: Object.assign(
-  (select: (state: unknown) => unknown) => select({ panelVisible: true, agentEnabled: false }),
+  (select: (state: unknown) => unknown) => select({ panelVisible: true, panelHeight: 240, agentEnabled: false }),
   { getState: () => ({ panelVisible: true, agentEnabled: false, shortcutOverrides: {} }) },
 ) }))
 vi.mock('../i18n', () => ({ useT: () => (key: string) => key }))
@@ -30,6 +30,7 @@ vi.mock('./TerminalView', () => ({ TerminalView: function View() {
   return <div data-testid="resident-terminal" />
 } }))
 import TerminalPanel from './TerminalPanel'
+import { TerminalDock } from './TerminalDock'
 import { WindowChromeProvider } from './WindowChrome'
 import { useTerminal } from '../store/terminal'
 import { api } from '../lib/ipc'
@@ -46,13 +47,23 @@ beforeEach(() => {
   ] })
 })
 afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.unstubAllGlobals() })
-it('maximizes and restores without remounting xterm or replacing the PTY identity', () => {
-  const { rerender } = render(<TerminalPanel height={240} />)
-  fireEvent.click(screen.getByLabelText('terminal.maximize'))
+it('keeps xterm and the PTY across maximize, restore, hide and reopen', async () => {
+  vi.stubGlobal('ResizeObserver', class {
+    observe() {}
+    disconnect() {}
+  })
+  const dock = (panelVisible: boolean) => (
+    <TerminalDock panelVisible={panelVisible} terminalMaximized={useTerminal.getState().maximized} focusMode={false} />
+  )
+  const { rerender } = render(dock(true))
+  fireEvent.click(await screen.findByLabelText('terminal.maximize'))
   expect(useTerminal.getState().maximized).toBe(true)
-  rerender(<TerminalPanel height={696} />)
+  rerender(dock(true))
   fireEvent.click(screen.getByLabelText('terminal.restore'))
-  rerender(<TerminalPanel height={240} />)
+  expect(useTerminal.getState().maximized).toBe(false)
+  rerender(dock(true))
+  rerender(dock(false))
+  rerender(dock(true))
   expect(mounts).toHaveBeenCalledOnce()
   expect(useTerminal.getState().tabs[0].ptyId).toBe('pty')
   expect(useTerminal.getState().tabs[0].generation).toBe(0)
@@ -294,4 +305,15 @@ it('switches terminals with arrows without consuming keys on the close button', 
   expect(useTerminal.getState().activeId).toBe('other')
   expect(fireEvent.keyDown(tabs[0].querySelector('button')!, { key: 'Enter' })).toBe(true)
   expect(useTerminal.getState().activeId).toBe('other')
+})
+
+it('shares speculative loading with open without launching a terminal', async () => {
+  const { loadTerminalPanel, preloadTerminalPanel } = await import('../lib/terminalPanelLoader')
+  useTerminal.setState({ visible: false, tabs: [], activeId: null })
+  preloadTerminalPanel()
+  const opening = loadTerminalPanel()
+  expect(loadTerminalPanel()).toBe(opening)
+  expect((await opening).default).toBe(TerminalPanel)
+  expect(useTerminal.getState().tabs).toHaveLength(0)
+  expect(mounts).not.toHaveBeenCalled()
 })

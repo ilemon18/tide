@@ -891,6 +891,25 @@ it('requires explicit opt-in to share Agent recovery preferences', () => {
   expect(useSettings.getState().agentRecovery).toBe(false)
 })
 
+it('keeps task sounds opt-in and shares individual mutes even while off', async () => {
+  expect(migrateSettings({ schemaVersion: 38 } as Settings)).toMatchObject({
+    agentTaskSounds: false, agentCompletedSound: true, agentWaitingSound: true, agentFailedSound: true,
+  })
+  const saved = { ...DEFAULT_SETTINGS, agentCompletedSound: false, agentWaitingSound: false, agentFailedSound: false }
+  expect(migrateSettings(saved)).toMatchObject({
+    agentTaskSounds: false, agentCompletedSound: false, agentWaitingSound: false, agentFailedSound: false,
+  })
+  useSettings.getState().applyExternal({ ...saved, agentTaskSounds: true })
+  expect(useSettings.getState()).toMatchObject({
+    agentTaskSounds: true, agentCompletedSound: false, agentWaitingSound: false, agentFailedSound: false,
+  })
+  useSettings.getState().patch({ agentTaskSounds: false })
+  await vi.advanceTimersByTimeAsync(0)
+  expect(api.saveSettings).toHaveBeenLastCalledWith(expect.objectContaining({
+    agentTaskSounds: false, agentCompletedSound: false, agentWaitingSound: false, agentFailedSound: false,
+  }))
+})
+
 it('migrates task alerts independently of history and preserves a shared opt-out', () => {
   expect(migrateSettings({ schemaVersion: 35, agentHistoryEnabled: false } as Settings)).toMatchObject({
     agentTaskAlerts: true, agentHistoryEnabled: false, schemaVersion: SETTINGS_SCHEMA_VERSION,

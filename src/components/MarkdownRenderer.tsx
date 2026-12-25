@@ -5,7 +5,9 @@ import {
   useState,
   type ComponentPropsWithoutRef,
 } from 'react'
-import ReactMarkdown, { type Components, type ExtraProps } from 'react-markdown'
+import ReactMarkdown, { type Components, type ExtraProps, type Options } from 'react-markdown'
+import rehypeRaw from 'rehype-raw'
+import rehypeSanitize, { defaultSchema, type Options as Schema } from 'rehype-sanitize'
 import remarkGfm from 'remark-gfm'
 
 export type MarkdownImageLoader = (src: string) => Promise<string | null>
@@ -89,11 +91,29 @@ const components: Components = {
 
 const plugins = [remarkGfm]
 
+// A <source srcset> could load images without going through MarkdownImage.
+const previewSchema: Schema = {
+  ...defaultSchema,
+  tagNames: defaultSchema.tagNames?.filter((tag) => tag !== 'source' && tag !== 'picture'),
+  strip: ['script', 'style', 'iframe'],
+  attributes: {
+    ...defaultSchema.attributes,
+    '*': ['align', 'title', 'colSpan', 'rowSpan', 'start', 'checked', 'open', 'dir', 'id'],
+    img: ['src', 'alt', 'width', 'height'],
+    a: ['href', 'ariaLabel', 'ariaDescribedBy', 'dataFootnoteBackref', 'dataFootnoteRef'],
+  },
+}
+const htmlPlugins: Options['rehypePlugins'] = [rehypeRaw, [rehypeSanitize, previewSchema]]
+
 /** Statically imports the Markdown renderer and GFM plugin; MarkdownPreview loads this module on first use. */
 export function MarkdownRenderer({ source, loadImage }: Props) {
   return (
     <ImageLoaderContext.Provider value={loadImage}>
-      <ReactMarkdown remarkPlugins={plugins} skipHtml components={components}>
+      <ReactMarkdown
+        remarkPlugins={plugins}
+        rehypePlugins={source.includes('<') ? htmlPlugins : undefined}
+        components={components}
+      >
         {source}
       </ReactMarkdown>
     </ImageLoaderContext.Provider>

@@ -18,3 +18,9 @@
 - 后台刷新时，快速打开的结果、Git 预览和编辑器改动标记保持可见。已被 Git 忽略的未跟踪文件不再显示改动标记。
 - On macOS, the zoom button stays in place when you resize a window from an edge or corner.
 - 在 macOS 上，拖动窗口边缘或角落调整大小时，缩放按钮保持在原位。
+- Search open tabs or the current Agent chat, enter focus mode, and review recent notifications. Filter modified settings to reset individual preferences.
+- 支持搜索已打开的标签页或当前 Agent 对话、进入专注模式和查看最近通知。设置中可筛选已修改的选项并逐项重置。
+- Turn on background task sounds in Settings → Agent and choose whether to hear completion, input requests or failures. Sounds are off by default.
+- 在「设置 → Agent」中开启后台任务提示音，可分别选择任务完成、需要确认和失败时是否播放。默认关闭。
+- Load large diffs on demand and request Git history for an individual line. Markdown previews preserve README alignment and image sizes. Reopening the terminal keeps its view in place.
+- 可按需加载大型差异，单独查询某行的 Git 历史。Markdown 预览保留 README 的对齐方式和图片尺寸。重新打开终端时保留原有视图。

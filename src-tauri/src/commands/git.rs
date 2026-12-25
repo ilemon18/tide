@@ -836,6 +836,8 @@ pub(super) struct PreviewRange {
 #[serde(rename_all = "camelCase")]
 pub(super) struct PreviewDefaults {
     pub defaults: PreviewValues,
+    pub expanded: PreviewValues,
+    pub expanded_blob_multiplier: usize,
     pub bytes: PreviewRange,
     pub lines: PreviewRange,
     light_divisor: usize,
@@ -848,6 +850,10 @@ pub(super) fn preview_defaults() -> &'static PreviewDefaults {
     })
 }
 pub(super) fn preview_limits(app: &AppHandle) -> PreviewValues {
+    diff_preview_limits(app, false)
+}
+
+pub(super) fn diff_preview_limits(app: &AppHandle, expanded: bool) -> PreviewValues {
     let settings = super::theme::read_settings(app);
     let defaults = preview_defaults();
     let divisor = if settings.lightweight_mode {
@@ -855,6 +861,12 @@ pub(super) fn preview_limits(app: &AppHandle) -> PreviewValues {
     } else {
         1
     };
+    if expanded {
+        return PreviewValues {
+            bytes: defaults.expanded.bytes / divisor,
+            lines: defaults.expanded.lines / divisor,
+        };
+    }
     PreviewValues {
         bytes: (settings.git_diff_preview_bytes as usize)
             .clamp(defaults.bytes.min, defaults.bytes.max)
@@ -889,6 +901,13 @@ mod preview_memory_tests {
         .unwrap();
         assert!(diff.truncated);
         assert!(diff.patch.is_empty());
+        let expanded = &preview_defaults().expanded;
+        let larger = read_diff_full_with_mode(
+            &repo.root, "a", false, false,
+            Some(PreviewValues { bytes: expanded.bytes, lines: expanded.lines }),
+        ).unwrap();
+        assert!(!larger.truncated);
+        assert_eq!(larger.patch.matches("+line\n").count(), 2001);
         repo.write("a", &"x".repeat(204801));
         let diff = read_diff_full_with_mode(
             &repo.root,
@@ -1058,6 +1077,7 @@ pub fn git_diff_full(
     staged: bool,
     against_head: Option<bool>,
     preview: Option<bool>,
+    expanded: Option<bool>,
 ) -> AppResult<GitDiffFull> {
     let root_path = state.authorize(&root)?;
     read_diff_full_with_mode(
@@ -1065,7 +1085,7 @@ pub fn git_diff_full(
         &rel,
         staged,
         against_head.unwrap_or(false) && !staged,
-        preview.unwrap_or(false).then(|| preview_limits(&app)),
+        preview.unwrap_or(false).then(|| diff_preview_limits(&app, expanded.unwrap_or(false))),
     )
 }
 
@@ -1188,7 +1208,7 @@ fn read_diff_full_with_mode(
         patch = collect("-U3")?;
         truncated = true;
     }
-    if patch.len() > MAX_PATCH_BYTES {
+    if preview.is_none() && patch.len() > MAX_PATCH_BYTES {
         patch = truncate_patch(&patch, MAX_PATCH_BYTES);
         truncated = true;
     }
@@ -1698,9 +1718,10 @@ pub fn git_turn_diff(
     root: String,
     snapshot: TurnSnapshot,
     files: Vec<TurnRevertTarget>,
+    expanded: Option<bool>,
 ) -> AppResult<GitDiffFull> {
     let root = state.authorize(&root)?;
-    turn_diff(&root, &snapshot, &files, &preview_limits(&app))
+    turn_diff(&root, &snapshot, &files, &diff_preview_limits(&app, expanded.unwrap_or(false)))
 }
 
 fn turn_conflict(rel: &str) -> AppError {
@@ -3332,6 +3353,10 @@ fn parse_file_diff_with_limits(
             if !hunk_contains(&hunk, target) {
                 continue;
             }
+            // A targeted hover must still find a line beyond the cached hunk prefix.
+            if hunk.lines.len() > MAX_HUNK_LINES {
+                hunk.lines.retain(|line| line.new_line == Some(target));
+            }
         }
         if hunk.lines.len() > MAX_HUNK_LINES || emitted + hunk.lines.len() > MAX_DIFF_LINES {
             truncated = true;
@@ -3474,7 +3499,7 @@ pub fn git_commit_file_diff(
     path: String,
     target_line: Option<u32>,
 ) -> AppResult<CommitFileDiff> {
-    let preview = preview_limits(&app);
+    let preview = diff_preview_limits(&app, target_line.is_some());
     let root_path = state.authorize(&root)?;
     let root_str = root_path.to_string_lossy().to_string();
     let sha = sha.trim();
@@ -3552,8 +3577,9 @@ pub fn git_working_tree_diff(
     state: State<'_, AppState>,
     root: String,
     rel: String,
+    target_line: Option<u32>,
 ) -> AppResult<Option<CommitFileDiff>> {
-    let preview = preview_limits(&app);
+    let preview = diff_preview_limits(&app, target_line.is_some());
     let root_path = state.authorize(&root)?;
     let root_str = root_path.to_string_lossy().to_string();
     let abs = crate::state::resolve_in_root(&root_path, &rel)?;
@@ -3587,7 +3613,7 @@ pub fn git_working_tree_diff(
         return Ok(Some(parse_file_diff_with_limits(
             &String::from_utf8_lossy(&stdout),
             &rel,
-            None,
+            target_line,
             &preview,
         )));
     }
@@ -3616,7 +3642,7 @@ pub fn git_working_tree_diff(
     Ok(Some(parse_file_diff_with_limits(
         &String::from_utf8_lossy(&stdout),
         &rel,
-        None,
+        target_line,
         &preview,
     )))
 }
@@ -5368,6 +5394,11 @@ index 111..222 100644\n\
         // The stats still describe the whole file's changes, not only the shown hunk.
         assert_eq!(hit.additions, 2);
         assert_eq!(hit.deletions, 2);
+
+        let long = format!("@@ -0,0 +1,301 @@\n{}+last\n", "+first\n".repeat(300));
+        let exact = parse_file_diff(&long, "a.ts", Some(301));
+        assert_eq!(exact.hunks[0].lines[0].text, "last");
+        assert!(!exact.truncated);
 
         let miss = parse_file_diff(patch, "a.ts", Some(7));
         assert!(miss.hunks.is_empty());

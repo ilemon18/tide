@@ -28,6 +28,7 @@ import { type GraphLayoutRow } from '../lib/gitGraphLayout'
 import { branchMutation } from '../store/git'
 import { Splitter } from './Splitter'
 import { ContextMenu, type MenuItem } from './ContextMenu'
+import { usePreviewExpansion, PreviewLimit } from './GitPreviewExpansion'
 import { GitPatchPreview } from './GitPatchPreview'
 import { GitBlameView } from './GitBlameView'
 import { GitHistoryDialogs, type GitHistoryDialog } from './GitHistoryDialogs'
@@ -217,7 +218,7 @@ export function GitGraphView({ root }: { root: string }) {
   const [loading, setLoading] = useState(false), [error, setError] = useState(''), [reload, setReload] = useState(0)
   const [detail, setDetail] = useState<GitGraphDetail | null>(null), [files, setFiles] = useState<GitFile[]>([]), [moreFiles, setMoreFiles] = useState(false)
   const [file, setFile] = useState(''), [parent, setParent] = useState<string | null>(null)
-  const [preview, setPreview] = useState<{ key: string; patch: string; error: string } | null>(null)
+  const [preview, setPreview] = useState<{ key: string; patch: string; error: string; truncated?: boolean } | null>(null)
   const [view, setView] = useState<'unified' | 'split' | 'blame'>('unified'), [height, setHeight] = useState(gitGraphPaneSize('history', saved?.history)), [width, setWidth] = useState(gitGraphPaneSize('detailsWidth', saved?.detailsWidth)), [filesHeight, setFilesHeight] = useState(gitGraphPaneSize('filesHeight', saved?.filesHeight))
   const [viewport, setViewport] = useState({ top: 0, height: 300 }), [menu, setMenu] = useState<{ x: number; y: number; commit: GitGraphCommit } | null>(null)
   const viewportRef = useRef(viewport)
@@ -935,19 +936,20 @@ export function GitGraphView({ root }: { root: string }) {
     void loadFiles();
     return () => { filesVersion.current++; if (filesId.current) void api.gitCancelRead(filesId.current).catch(() => {}) };
   }, [detail?.sha, loadFiles, selected]);
-  const previewKey = JSON.stringify([root, selected, parent, file])
-  const { patch = '', error: diffError = '' } = preview?.key === previewKey ? preview : {}
+  const expansion = usePreviewExpansion(JSON.stringify([root, selected, parent, file, suspended]))
+  const previewKey = JSON.stringify([root, selected, parent, file, expansion.expanded])
+  const { patch = '', truncated, error: diffError = '' } = preview?.key === previewKey ? preview : {}
   useEffect(() => {
     if (suspended || !file || !selected || view === 'blame') {
       setPreview(null)
       return
     }
     let alive = true; const id = `diff:${crypto.randomUUID()}`
-    const read = selected === '*' ? api.gitDiffFull(root, file, false, true, true) : api.gitGraphDiff(root, id, selected, parent, file)
+    const read = selected === '*' ? api.gitDiffFull(root, file, false, true, true, ...expansion.args) : api.gitGraphDiff(root, id, selected, parent, file, ...expansion.args)
     void read.then(diff => {
       if (!alive) return
-      const error = diff.truncated ? t('diff.previewTooLarge') : diff.binary ? t('diff.binary') : ''
-      setPreview({ key: previewKey, patch: diff.patch, error })
+      const error = diff.binary ? t('diff.binary') : ''
+      setPreview({ key: previewKey, patch: diff.patch, truncated: diff.truncated, error })
     }).catch(error => {
       if (alive && errorCode(error) !== 'git.readCancelled') {
         setPreview({ key: previewKey, patch: '', error: errorText(error) })
@@ -1290,7 +1292,11 @@ export function GitGraphView({ root }: { root: string }) {
       <div className="flex min-h-0 min-w-0 flex-1 flex-col"><div className="flex h-7 shrink-0 items-center gap-2 border-b border-line-soft bg-panel px-3 text-xs"><span className="min-w-0 flex-1 truncate text-muted" title={file}>{file}</span>
         {detail && detail.parents.length > 1 ? <Picker label={t('git.graph.parent')} hideLabel className={dropdown} value={parent ?? ''} onPick={setParent} options={detail.parents.map((sha, index) => ({ id: sha, label: `${index + 1}: ${sha.slice(0, 8)}` }))} /> : null}
         <Picker label={t('diff.view')} hideLabel value={view} onPick={value => setView(value as typeof view)} options={[{ id: 'unified', label: t('diff.unified') }, { id: 'split', label: t('diff.split') }, { id: 'blame', label: t('diff.blame') }]} />
-      </div>{!suspended && file && view === 'blame' ? <GitBlameView root={root} rel={file} sha={selected === '*' ? null : files.find(item => item.path === file)?.status === 'D' ? parent : selected} /> : diffError ? <div className="p-4 text-xs text-danger">{diffError}</div> : <GitPatchPreview patch={patch} split={view === 'split'} />}</div>
+      </div>{!suspended && file && view === 'blame' ? <GitBlameView root={root} rel={file} sha={selected === '*' ? null : files.find(item => item.path === file)?.status === 'D' ? parent : selected} />
+        : expansion.expanded && preview?.key !== previewKey ? <div role="status" className="p-4 text-xs text-muted">{t('diff.loading')}</div>
+        : truncated ? <PreviewLimit expansion={expansion} />
+        : diffError ? <div className="p-4 text-xs text-danger">{diffError}</div>
+        : <GitPatchPreview patch={patch} expansion={expansion} split={view === 'split'} />}</div>
     </div>
     {extraRefs ? createPortal(<div id={`git-ref-overflow-${extraRefs.id}-${extraRefs.kind}`} role="tooltip" className="fixed z-[var(--z-tooltip)] max-h-[280px] overflow-auto whitespace-pre-wrap break-all rounded-[var(--r-control)] border border-line-soft bg-panel-alt px-2 py-1.5 text-2xs leading-5 text-fg shadow-popup" style={{ left: extraRefs.x, top: extraRefs.y, maxWidth: Math.min(420, window.innerWidth - 16) }} onPointerEnter={clearExtraRefsTimer} onPointerLeave={hideExtraRefsSoon}>{extraRefs.names}</div>, document.body) : null}
     {toolsMenu ? (

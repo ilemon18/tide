@@ -9,17 +9,19 @@
 
 ## AI agents
 
-Tide automatically detects supported **agent CLIs** on your machine so you can work with AI directly in the editor.
+Tide automatically detects locally installed **AI agents**.
 
-- **Share context** — Mention project files with `@` or add selected code, terminal errors, and screenshots to the chat.
-- **Plan before editing** — Ask follow-up questions and refine the plan in read-only mode. Start implementation when you’re ready.
-- **Review each file** — Compare changes from the current turn, mark files as reviewed, and undo unwanted edits.
+- **Share context** — Mention files with `@` or attach code selections, terminal errors, and screenshots.
+- **Plan first** — Refine a plan in read-only mode, then let the agent edit.
+- **Review and stage** — Review or undo edits file by file. Open the latest turn’s files in Git to stage individual lines.
+- **Task summary** — Trace changes across turns by file and see review status and verification results.
 
-## Features
+## Highlights
 
 - **Low memory usage** — Built with Rust and Tauri, Tide loads panels on demand and releases inactive views.
-- **Editor and icon themes** — Choose from 20+ editor themes and 8 file icon sets in light and dark workspaces.
-- **Git and terminal** — Browse the commit graph, compare changes, manage branches, and run multiple terminal sessions.
+- **Live previews** — Preview Markdown beside the source. Go Live reloads HTML pages on save.
+- **Git and terminal** — Browse the commit graph, manage branches, and run multiple terminal sessions.
+- **Themes** — Choose from 20+ editor themes and 8 file icon sets for light and dark workspaces.
 
 For a dedicated Git client, see [GitGT](https://github.com/biugle/gitgt).
 

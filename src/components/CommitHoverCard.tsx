@@ -43,7 +43,7 @@ function targetLineFor(content: CommitHoverContent, target: CommitHoverTarget) {
 
 /** Inline blame hover card: commit metadata plus the exact added line at the cursor line */
 export function CommitHoverCard() {
-  const { target, content, cancelHide, hide } = useCommitHover()
+  const { target, content, cancelHide, hide, loadLine } = useCommitHover()
 
   const cardRef = useRef<HTMLDivElement>(null)
   const pointerInsideRef = useRef(false)
@@ -142,7 +142,7 @@ export function CommitHoverCard() {
   const { source, changed } = targetLineFor(content, target)
   const showNoHead = target.uncommitted && content.workLoaded && content.work === null
   const showNoChange =
-    Boolean(source) && !changed && !source?.renamedFrom && !content.loadingDiff && !error
+    Boolean(source) && !changed && (!source?.renamedFrom || source.truncated) && !content.loadingDiff && !error
 
   return (
     <div
@@ -232,7 +232,7 @@ export function CommitHoverCard() {
 
       <div className="flex min-w-0 items-center gap-1.5 text-2xs">
         <span className="min-w-0 truncate font-mono text-muted/80">{target.rel}</span>
-        {source ? (
+        {source && (!source.truncated || source.hunks.length > 0) ? (
           <span className="ml-auto shrink-0 font-mono text-muted">
             {t('commit.stats', {
               additions: String(source.additions),
@@ -249,7 +249,7 @@ export function CommitHoverCard() {
 
       {error ? <div className="text-danger">{error}</div> : null}
 
-      {content.loadingDiff && !source ? (
+      {content.loadingDiff ? (
         <div className="px-1 text-2xs text-muted">{t('commit.loadingLine')}</div>
       ) : null}
 
@@ -263,7 +263,10 @@ export function CommitHoverCard() {
         </div>
       ) : null}
 
-      {showNoChange ? (
+      {showNoChange && source?.truncated && !content.expanded ? (
+        <button type="button" className="self-start px-1 text-2xs text-accent hover:underline"
+          onClick={() => void loadLine()}>{t('commit.loadLine')}</button>
+      ) : showNoChange ? (
         <div className="px-1 text-2xs text-muted">{t(source?.truncated ? 'diff.previewTooLarge' : 'commit.noChangeOnLine')}</div>
       ) : null}
     </div>

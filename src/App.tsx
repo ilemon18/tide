@@ -3,8 +3,7 @@ import { rememberFile } from './lib/quickOpenSearch'
 import { startConfigBackups } from './lib/configBackup'
 import { dispatchShortcut } from './lib/shortcutDispatch'
 import { registerCommandHandlers } from './lib/commandRuntime'
-import { dragTerminalHeight, terminalAvailableHeight } from './lib/terminalLayout'
-import { Suspense, lazy, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { Suspense, lazy, useEffect, useLayoutEffect, useState } from 'react'
 import { getCurrentWebview } from '@tauri-apps/api/webview'
 import { getCurrentWindow } from '@tauri-apps/api/window'
 import { listen } from '@tauri-apps/api/event'
@@ -24,6 +23,7 @@ import { GitMenuController } from './components/GitMenuController'
 import { GitErrorDialog } from './components/GitErrorDialog'
 import { GitActionTriggerHost } from './components/GitActionTriggerHost'
 import { EditorArea } from './components/EditorArea'
+import { TerminalDock } from './components/TerminalDock'
 import { StatusBar } from './components/StatusBar'
 import { PanelLoading } from './components/PanelState'
 import { Splitter } from './components/Splitter'
@@ -78,8 +78,6 @@ import { noteWindowBlur, recoverAfterFocus } from './lib/focusRecovery'
 import { isMac } from './lib/paths'
 import { hasTauriWindow } from './lib/windowDrag'
 
-// The terminal is heavy (xterm + webgl): load on demand so the first screen does not carry it
-const TerminalPanel = lazy(() => import('./components/TerminalPanel'))
 const GitPanel = lazy(() => import('./components/GitPanel').then(({ GitPanel }) => ({ default: GitPanel })))
 const StructurePanel = lazy(() => import('./components/StructurePanel').then(({ StructurePanel }) => ({ default: StructurePanel })))
 const AgentHistoryPage = lazy(() => import('./components/AgentHistoryPage').then(({ AgentHistoryPage }) => ({ default: AgentHistoryPage })))
@@ -142,10 +140,7 @@ export function App() {
   const setActivityView = useUi((s) => s.setActivityView)
   const [searchOpen, setSearchOpen] = useState(false)
   /** Bumped on every ⌘F: an already open find bar takes focus back (and selects) instead of ignoring the key */
-  const editorRegionRef = useRef<HTMLDivElement>(null)
-  const [editorRegionHeight, setEditorRegionHeight] = useState(0)
   const terminalMaximized = useTerminal(state => state.maximized)
-  const normalPanelHeight = useSettings(state => state.panelHeight)
   const [hydrated, setHydrated] = useState(false)
   const layoutRoot = useWorkspace(s => s.activeRootId)
   const [historyWidth, setHistoryWidth] = useWorkspaceLayout(hydrated ? layoutRoot : null)
@@ -154,22 +149,6 @@ export function App() {
     const tab = useTabs.getState().tabs.find(item => item.id === activeTabId)
     if (tab && !tab.external && (tab.kind === 'file' || tab.kind === 'image')) rememberFile(tab.root, tab.rel)
   }, [hydrated, activeTabId])
-  // Only the terminal panel consumes this height. Keeping the observer on while no terminal exists made
-  // every window-resize frame re-render the whole app for a value nothing read.
-  const measureEditorRegion = panelVisible && terminalCount > 0
-  useLayoutEffect(() => {
-    if (!measureEditorRegion) return
-    const region = editorRegionRef.current
-    if (!region) return
-    const measure = () => {
-      const next = region.getBoundingClientRect().height
-      setEditorRegionHeight((prev) => (Math.abs(prev - next) < 0.5 ? prev : next))
-    }
-    const observer = new ResizeObserver(measure)
-    observer.observe(region)
-    measure()
-    return () => observer.disconnect()
-  }, [hydrated, measureEditorRegion])
   useEffect(() => {
     if (!panelRequested) useTerminal.getState().setMaximized(false)
   }, [panelRequested])
@@ -861,7 +840,7 @@ export function App() {
             />
           ) : null}
 
-          <div data-editor-region ref={editorRegionRef} className="relative flex min-h-0 min-w-0 flex-1 flex-col">
+          <div data-editor-region className="relative flex min-h-0 min-w-0 flex-1 flex-col">
             <div className={terminalMaximized && panelVisible ? 'hidden' : 'flex min-h-0 flex-1 flex-col'}>
               <ErrorBoundary label={t('app.editor')}>
                 <EditorArea zoomedPane={zoomedPane}
@@ -871,42 +850,9 @@ export function App() {
                 />
               </ErrorBoundary>
             </div>
-            {panelVisible && terminalCount > 0 ? (
-              <div className={terminalMaximized ? 'absolute inset-x-0 top-0 z-10' : 'shrink-0'}>
-                <Splitter
-                  direction="h"
-                  tone="block"
-                  resize={{ label: t('layout.resize', { panel: t('settings.section.terminal.label') }),
-                    value: terminalMaximized ? editorRegionHeight : normalPanelHeight, max: Math.max(editorRegionHeight, normalPanelHeight),
-                    reset: () => {
-                      useTerminal.getState().setMaximized(false)
-                      patchSettings({ panelHeight: DEFAULT_SETTINGS.panelHeight })
-                    } }}
-                  onDrag={(dy) => {
-                    const next = dragTerminalHeight(useSettings.getState().panelHeight,
-                      useTerminal.getState().maximized, dy, editorRegionRef.current?.getBoundingClientRect().height ?? 0)
-                    useTerminal.getState().setMaximized(next.maximized)
-                    if (!next.maximized) patchSettings({ panelHeight: next.height })
-                  }}
-                  onCommit={() => useSettings.getState().flush()}
-                />
-              </div>
-            ) : null}
-
-            {/* Don't unmount the terminal when the panel collapses: the xterm instance (scrollback and glyph
-                cache) stays, so reopening shows the same screen. Hidden via display:none; on expand the
-                ResizeObserver / active change triggers a fit + full redraw */}
-            {terminalCount > 0 ? (
-              <div
-                data-shell-terminal
-                data-terminal-maximized={terminalMaximized && panelVisible ? 'true' : undefined}
-                className={panelVisible ? 'tide-block shrink-0 overflow-hidden bg-bg' : 'hidden'}
-              >
-                <Suspense fallback={<PanelLoading />}>
-                  <TerminalPanel suspended={focusMode} height={terminalMaximized ? Math.max(120, editorRegionHeight) : Math.min(normalPanelHeight, terminalAvailableHeight(editorRegionHeight))} />
-                </Suspense>
-              </div>
-            ) : null}
+            {terminalCount > 0 && (
+              <TerminalDock panelVisible={panelVisible} terminalMaximized={terminalMaximized} focusMode={focusMode} />
+            )}
           </div>
 
           {historyOpen ? (

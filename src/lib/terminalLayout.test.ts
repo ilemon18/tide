@@ -1,5 +1,5 @@
 import { expect, it, vi } from 'vitest'
-import { createTerminalFitScheduler, dragTerminalHeight, terminalAvailableHeight } from './terminalLayout'
+import { createTerminalFitCache, createTerminalFitScheduler, dragTerminalHeight, terminalAvailableHeight } from './terminalLayout'
 
 it('maximizes at the region top without overwriting the restore height', () => {
   expect(dragTerminalHeight(240, false, -500, 700)).toEqual({ maximized: true, height: 240 })
@@ -50,4 +50,18 @@ it('coalesces terminal geometry requests and waits for a visible, measurable hos
   } finally {
     vi.unstubAllGlobals()
   }
+})
+
+it('reuses valid grids until geometry, display scale or font metrics change', () => {
+  const fit = vi.fn()
+  const grid = createTerminalFitCache(fit)
+  grid.measure(800, 240, 1)
+  grid.measure(0, 0, 1)
+  grid.measure(800, 240, 1)
+  expect(fit).toHaveBeenCalledOnce()
+  grid.measure(810, 240, 1)
+  grid.measure(810, 240, 2)
+  grid.invalidate()
+  grid.measure(810, 240, 2)
+  expect(fit).toHaveBeenCalledTimes(4)
 })

@@ -266,6 +266,7 @@ export type CommitHoverContent = {
   work: CommitFileDiff | null
   workLoaded: boolean
   error: string | null
+  expanded?: boolean
   loadingDiff: boolean
 }
 
@@ -283,6 +284,7 @@ type CommitHoverStore = {
   target: CommitHoverTarget | null
   content: CommitHoverContent | null
   show: (target: CommitHoverTarget) => void
+  loadLine: () => Promise<void>
   hide: () => void
   hideSoon: () => void
   cancelHide: () => void
@@ -375,6 +377,24 @@ export const useCommitHover = create<CommitHoverStore>((set, get) => ({
         }
       },
     )
+  },
+
+  loadLine: async () => {
+    const { target, content } = get()
+    if (!target || !content || content.loadingDiff || content.expanded) return
+    const sequence = hoverSequence
+    const next = { ...content, expanded: true }
+    set({ content: { ...next, loadingDiff: true } })
+    // A single-line response must never replace the shared file cache.
+    try {
+      const result = target.uncommitted
+        ? await api.gitWorkingTreeDiff(target.root, target.rel, target.line)
+        : await api.gitCommitFileDiff(target.root, target.sha, target.path, target.origLine)
+      if (sequence !== hoverSequence) return
+      set({ content: target.uncommitted ? { ...next, work: result } : { ...next, diff: result } })
+    } catch (error) {
+      if (sequence === hoverSequence) set({ content: { ...next, error: errorText(error) } })
+    }
   },
 
   hide: () => {

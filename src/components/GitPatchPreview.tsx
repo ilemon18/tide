@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { patchRows, selectDiffRows, type GitLineSelection, type PatchRow } from '../lib/gitLineSelection'
+import { PreviewLimit, usePreviewExpansion, type PreviewExpansion } from './GitPreviewExpansion'
 import { budget } from '../lib/memoryBudget'
-import { useT } from '../i18n'
 import { gitPreviewTooLarge } from '../lib/gitPreview'
 import { useSettings } from '../store/settings'
 import { FIRST_CHANGE_CONTEXT_ROWS } from './diffScroll'
@@ -9,8 +9,8 @@ import { nearestLineAtOffset, sliceForViewport } from './virtualRows'
 import { useRafViewport } from './useRafViewport'
 
 /** A single bounded diff model and a viewport of DOM rows; no CodeMirror state for history. */
-export function GitPatchPreview({ patch, split = false, onSelection, onSelectedRows, onViewportLine, skipped = false, small = true, reveal }: {
-  patch: string; skipped?: boolean; small?: boolean; split?: boolean; onSelection?: (lines: GitLineSelection[]) => void
+export function GitPatchPreview({ patch, split = false, onSelection, onSelectedRows, onViewportLine, skipped = false, expansion, small = true, reveal }: {
+  patch: string; skipped?: boolean; expansion?: PreviewExpansion; small?: boolean; split?: boolean; onSelection?: (lines: GitLineSelection[]) => void
   /** Only explicit selection exposes changed text to the turn review draft. */
   onSelectedRows?: (rows: PatchRow[]) => void
   /** Reports the worktree line at the viewport top so Open File can land in the same region. */
@@ -19,9 +19,12 @@ export function GitPatchPreview({ patch, split = false, onSelection, onSelectedR
   reveal?: number
 }) {
   const fontSize = useSettings(s => s.fontSize) ?? 14, rowHeight = Math.max(22, Math.ceil(fontSize * 1.6))
-  const t = useT(), limitKey = useSettings(s => `${s.gitDiffPreviewBytes}:${s.gitDiffPreviewLines}:${s.lightweightMode}`)
-  const limited = useMemo(() => skipped || small && gitPreviewTooLarge(patch, budget.gitPreviewBytes(), budget.gitPreviewLines()), [patch, skipped, small, limitKey])
-  const rows = useMemo(() => limited ? [] : patchRows(patch, budget.diffRows()), [patch, limited])
+  const limitKey = useSettings(s => `${s.gitDiffPreviewBytes}:${s.gitDiffPreviewLines}:${s.lightweightMode}`)
+  const local = usePreviewExpansion(expansion || !small ? '' : patch)
+  const mode = expansion ?? local
+  const expanded = small && mode.expanded
+  const limited = useMemo(() => skipped || small && gitPreviewTooLarge(patch, budget.gitPreviewBytes(expanded), budget.gitPreviewLines(expanded)), [patch, skipped, small, expanded, limitKey])
+  const rows = useMemo(() => limited ? [] : patchRows(patch, expanded ? budget.gitPreviewLines(true) : budget.diffRows()), [patch, limited, expanded, limitKey])
   const offsets = useMemo(() => { const offsets = [0]; for (const row of rows) offsets.push(offsets[offsets.length - 1] + (!split && row.changed && row.oldText !== null && row.newText !== null ? rowHeight * 2 : rowHeight)); return offsets }, [rows, split, rowHeight])
   const ref = useRef<HTMLDivElement>(null)
   const { viewport, setTop } = useRafViewport(ref, [rows, rowHeight])
@@ -79,7 +82,7 @@ export function GitPatchPreview({ patch, split = false, onSelection, onSelectedR
       <span className="whitespace-pre pr-4">{text ?? ''}</span>
     </div>
   }
-  if (limited) return <div className="min-h-0 flex-1 p-4 text-xs text-muted">{t('diff.previewTooLarge')}</div>
+  if (limited) return <PreviewLimit expansion={mode} />
   return <div ref={ref} className="diff-selectable min-h-0 min-w-0 flex-1 overflow-auto font-mono" style={{ fontSize }}>
     <div className="w-max min-w-full" style={{ height: offsets[rows.length], position: 'relative' }}>
       <div style={{ position: 'absolute', top: offsets[start], left: 0, right: 0 }}>

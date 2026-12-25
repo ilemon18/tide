@@ -6,6 +6,7 @@ scope:
   - src/components/GitTagsDialog*.tsx
   - src/components/GitCommitPicker*.tsx
   - src/components/GitStashBrowser*.tsx
+  - src/components/GitPreviewExpansion.tsx
   - src/components/GitPreviewSettings*.tsx
   - src/lib/gitPreview*.ts
   - src/lib/gitPreviewLimits.json
@@ -31,4 +32,4 @@ Graph/history: [git-extensions.md](./git-extensions.md). Mutations: [git.md](./g
   SHA and drops only after success; Clear confirms and Apply/Delete are row actions. Apply previous stash never drops.
   Checkout-as/cherry-pick validate fresh HEAD/OIDs; `-x` is omitted with `--no-commit` and merges require mainline.
 - `gitPreviewLimits.json` owns byte/line defaults and lightweight scaling. Native caps and UTF-8/line scans precede
-  hunk parsing. Over-limit previews return empty `truncated` content, never partial patches.
+  hunk parsing. Only explicit expansion uses the larger budget for the selected file and revision. Over-limit previews return empty `truncated` content, never partial patches.

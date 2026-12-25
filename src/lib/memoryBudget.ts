@@ -46,8 +46,8 @@ let preview = previewLimits.defaults
 export function setGitPreviewLimits(bytes: number, lines: number) { preview = normalizeGitPreview(bytes, lines) }
 
 export const budget = {
-  gitPreviewBytes: () => Math.floor(preview.bytes / (lightMemory() ? previewLimits.lightDivisor : 1)),
-  gitPreviewLines: () => Math.floor(preview.lines / (lightMemory() ? previewLimits.lightDivisor : 1)),
+  gitPreviewBytes: (expanded = false) => Math.floor((expanded ? previewLimits.expanded : preview).bytes / (lightMemory() ? previewLimits.lightDivisor : 1)),
+  gitPreviewLines: (expanded = false) => Math.floor((expanded ? previewLimits.expanded : preview).lines / (lightMemory() ? previewLimits.lightDivisor : 1)),
   /** Context snapshot limits; request hard limits mirror agent/mod.rs. */
   agentAttachments: () => 8,
   /** Primary-window Agent session, matching the tab cap in agent/store.rs. */

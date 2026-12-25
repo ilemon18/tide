@@ -1,0 +1,9 @@
+Interface Sounds 1.0 by Kenney (https://kenney.nl/assets/interface-sounds)
+CC0 1.0 https://creativecommons.org/publicdomain/zero/1.0/
+Source archive https://opengameart.org/content/interface-sounds
+
+completed.wav from confirmation_001.ogg
+waiting.wav from question_002.ogg (two pitches)
+failed.wav from question_004.ogg
+
+Resampled, low-pass filtered, faded and level adjusted for Tide.

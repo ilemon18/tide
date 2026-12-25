@@ -64,7 +64,7 @@ beforeEach(() => {
   hidden = false
   vi.spyOn(document, 'visibilityState', 'get').mockImplementation(() => hidden ? 'hidden' : 'visible')
   vi.spyOn(document, 'hidden', 'get').mockImplementation(() => hidden)
-  useSettings.setState({ agentTaskAlerts: true, agentHistoryEnabled: true, shortcutOverrides: {} })
+  useSettings.setState({ agentTaskAlerts: true, agentTaskSounds: false, agentHistoryEnabled: true, shortcutOverrides: {} })
   useAgent.setState({ chats: { a: chat() }, running: { a: 1000 }, pages: {}, chatDrafts: {}, queues: {}, pausedQueues: {},
     resumingChatId: null, forkingChatId: null })
   useTabs.setState({ activeId: null })
@@ -382,6 +382,23 @@ it('keeps live tasks accessible with history disabled and opens the project filt
   expect(useUi.getState()).toMatchObject({ historyOpen: true, historyTasks: true })
   act(() => useUi.getState().closeHistory())
   expect(useUi.getState().historyTasks).toBe(false)
+})
+
+it('plays background sounds without visual alerts and ignores focused or replayed completions', () => {
+  const play = vi.spyOn(HTMLMediaElement.prototype, 'play').mockResolvedValue()
+  useSettings.setState({ agentTaskAlerts: false, agentTaskSounds: true, agentCompletedSound: true })
+  useTabs.setState({ activeId: 'chat:a' })
+  render(<AgentTaskCenter />)
+  const finish = () => useAgent.setState({ chats: { a: { ...chat(), status: 'idle' } }, running: {} })
+  act(finish)
+  hidden = true
+  act(finish)
+  expect(play).not.toHaveBeenCalled()
+  act(() => useAgent.setState({ chats: { a: chat() }, running: { a: 6000 } }))
+  act(finish)
+  expect(play).toHaveBeenCalledTimes(1)
+  expect(useUi.getState().toasts).toHaveLength(0)
+  expect(api.requestTaskAttention).not.toHaveBeenCalled()
 })
 
 it('alerts once for a background failure and opens the right reply from the toast', () => {
