@@ -31,7 +31,8 @@ detection only seeds the primary selector: unsupported systems start with a disa
 but manual macOS/Windows selection and both platform download cards remain available on every
 device.
 
-Release history is limited to six records. English historical summaries use actual commit subjects;
+The site displays only the latest release. The newest archived entry provides a fallback.
+English summaries use actual commit subjects;
 Chinese uses the recorded notes. Notes use an escaped Markdown subset and cannot activate external
 HTML or images. Versions, installer URLs, dates, sizes, and checksums are never invented.
 

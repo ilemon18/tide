@@ -158,7 +158,7 @@ const TabItem = memo(function TabItem({
       ) : tab.dirty ? (
         /* Dirty marker: dot at rest, yields to the × on hover/focus (dot ↔ × swap, like VSCode) */
         <span
-          className={`h-1.5 w-1.5 shrink-0 rounded-full bg-warning transition-opacity duration-fast ${tab.pinned || running ? '' : 'group-hover:opacity-0 group-focus-within:opacity-0'}`}
+          className={`h-1.5 w-1.5 shrink-0 rounded-full bg-warning transition-opacity duration-fast ${tab.pinned || running ? '' : 'absolute right-[11px] pointer-events-none group-hover:opacity-0 group-focus-within:opacity-0'}`}
           data-tip={t('tabs.unsavedTip')}
         />
       ) : null}
@@ -279,6 +279,7 @@ export function TabBar({
   const stopDragRef = useRef<(() => void) | null>(null)
   const [menu, setMenu] = useState<MenuState | null>(null)
   const [blankMenu, setBlankMenu] = useState<{ x: number; y: number } | null>(null)
+  const [tabList, setTabList] = useState<{ anchor: HTMLButtonElement; x: number; y: number } | null>(null)
   const [secondaryMenu, setSecondaryMenu] = useState<{ x: number; y: number } | null>(null)
   /** Tab ghost that follows the pointer when dragging across panes (null = dragging inside its own strip) */
   const [ghost, setGhost] = useState<{ x: number; y: number } | null>(null)
@@ -286,6 +287,9 @@ export function TabBar({
   const [stripFade, setStripFade] = useState({ left: false, right: false })
   const fadeFrameRef = useRef<number | null>(null)
 
+  useEffect(() => {
+    if (tabs.length < 2) setTabList(null)
+  }, [tabs.length])
   const tabOrder = JSON.stringify(tabs.map((tab) => tab.id))
   const hasTabs = tabs.length > 0
   const measuredOnceRef = useRef(false)
@@ -915,6 +919,17 @@ export function TabBar({
 
         {(groupActiveTab?.kind === 'file' && !groupActiveTab.preview) || groupActiveTab?.kind === 'untitled'
           ? <EditorContextActions groupId={groupId} /> : null}
+        {tabs.length > 1 && (
+          <button type="button" className="toolbar-icon ml-1 shrink-0" aria-label={t('tabs.searchOpen')}
+            aria-haspopup="menu" aria-expanded={!!tabList} data-tip={t('tabs.searchOpen')}
+            onClick={event => {
+              const anchor = event.currentTarget
+              const rect = anchor.getBoundingClientRect()
+              setTabList(tabList ? null : { anchor, x: rect.right - 320, y: rect.bottom + 4 })
+            }}>
+            <Icon name="chevron-down" size={14} className={stripFade.left || stripFade.right ? 'text-accent' : ''} />
+          </button>
+        )}
         <div className="tide-tabbar-secondary-actions shrink-0 items-center">
           {markdownTab ? (
             <button
@@ -983,6 +998,18 @@ export function TabBar({
           items={blankItems}
           onClose={() => setBlankMenu(null)}
         />
+      ) : null}
+      {tabList && tabs.length > 1 ? (
+        <ContextMenu {...tabList}
+          minWidth={Math.min(320, window.innerWidth - 16)} maxHeight={Math.min(360, window.innerHeight - 16)}
+          searchLabel={t('tabs.searchOpen')} onClose={() => setTabList(null)}
+          items={tabs.map(tab => ({
+            label: [tabTitle(tab), tab.kind === 'file' && duplicates.has(tab.name) ? tab.external ? tab.root : tab.rel : '',
+              tab.dirty ? t('tabs.unsavedTip') : '', isRunningTab(tab) ? t('agent.tasks.running') : ''].filter(Boolean).join(' · '),
+            icon: tab.pinned ? 'pin' : undefined,
+            checked: groupActiveId === tab.id,
+            onClick: () => activate(tab.id, groupId),
+          }))} />
       ) : null}
       {secondaryMenu ? (
         <ContextMenu

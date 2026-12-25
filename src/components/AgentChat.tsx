@@ -26,6 +26,7 @@ import { AgentContextUsage } from './AgentContextUsage'
 import { agentContextPercent } from '../lib/agentUsage'
 import { isContextFull } from '../lib/agentContextLimit'
 
+const AgentChatSearch = lazy(() => import('./AgentChatSearch'))
 const AgentTaskSummaryDialog = lazy(() => import('./AgentTaskSummaryDialog'))
 const isTerminalFocused = () => Boolean(document.activeElement?.closest('.xterm, .xterm-helper-textarea'))
 
@@ -245,6 +246,11 @@ export function AgentChat({ chatId, visible = true }: { chatId: string; visible?
   }, [])
 
   const running = chat?.status === 'running'
+  const [findFor, setFindFor] = useState<string>()
+  const findOpen = visible && findFor === chatId
+  useEffect(() => {
+    if (!visible || findFor !== chatId) setFindFor(undefined)
+  }, [visible, chatId, findFor])
   const [summaryFor, setSummaryFor] = useState<string>()
   const canSummarize = visible && !running && !loading && !pageLoading && !!chat?.messages.length
   const summaryOpen = canSummarize && summaryFor === chatId
@@ -257,7 +263,7 @@ export function AgentChat({ chatId, visible = true }: { chatId: string; visible?
   // Escape clears a pending quote first, then stops the turn. Pickers and the context-usage popup
   // handle Escape first and stop propagation, so dismissing them must not cancel either action.
   useEffect(() => {
-    if (!focused || summaryOpen || (!running && !replyQuote)) return
+    if (!focused || summaryOpen || findOpen || (!running && !replyQuote)) return
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key !== 'Escape' || e.repeat || e.isComposing || e.defaultPrevented) return
       const ui = useUi.getState()
@@ -272,7 +278,7 @@ export function AgentChat({ chatId, visible = true }: { chatId: string; visible?
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [chatId, focused, running, replyQuote, summaryOpen])
+  }, [chatId, focused, running, replyQuote, summaryOpen, findOpen])
 
   useEffect(() => () => {
     if (highlightTimer.current !== null) window.clearTimeout(highlightTimer.current)
@@ -307,8 +313,13 @@ export function AgentChat({ chatId, visible = true }: { chatId: string; visible?
   }, [visible, historyEnabled, chat?.root, running])
 
   useEffect(() => {
-    if (!focused || summaryOpen) return
+    if (!focused || summaryOpen || findOpen) return
     const unregister = registerCommandHandlers({
+      'editor.find': {
+        available: () => !document.activeElement?.closest('[data-history-drawer]') &&
+          !!useAgent.getState().chats[chatId]?.messages.length && !useAgent.getState().pageLoading[chatId],
+        run: () => setFindFor(chatId),
+      },
       'context.openOrLatest': { available: () => focused && !document.activeElement?.closest('[data-shortcut-tree]') && !document.activeElement?.closest('[data-history-drawer]') && !isTerminalFocused(), run: jumpToLatest },
     })
     // A standalone chat also uses the shared configuration. App capture consumes this first when mounted.
@@ -323,7 +334,7 @@ export function AgentChat({ chatId, visible = true }: { chatId: string; visible?
     }
     window.addEventListener('keydown', handler)
     return () => { unregister(); window.removeEventListener('keydown', handler) }
-  }, [focused, jumpToLatest, summaryOpen])
+  }, [chatId, focused, jumpToLatest, summaryOpen, findOpen])
 
   const chatLoaded = Boolean(chat)
   const last = chat && chat.messages.length > 0 ? chat.messages[chat.messages.length - 1] : undefined
@@ -522,6 +533,9 @@ export function AgentChat({ chatId, visible = true }: { chatId: string; visible?
               <AgentSpinner /><span className="sr-only">{t('agent.loading')}</span>
             </span>
           )}
+          {!!chat.messages.length && <button type="button" aria-haspopup="dialog" className="toolbar-icon"
+            aria-label={t('agent.findChat')} data-tip={t('agent.findChat')} disabled={pageLoading}
+            onClick={() => setFindFor(chatId)}><Icon name="search" size={13} /></button>}
           <AgentProjectDefaults root={chat.root} chatId={chatId} disabled={running || !enabled} hasProvider={!!chat.provider} />
           {!!chat.messages.length && (
             <button type="button" aria-haspopup="dialog" data-tip={t('agent.summary.title')}
@@ -558,6 +572,11 @@ export function AgentChat({ chatId, visible = true }: { chatId: string; visible?
         </div>
       </div>
 
+      {findOpen && <Suspense fallback={null}>
+        <AgentChatSearch key={chatId} source={{ id: chatId, root: chat.root, messages: chat.messages,
+          hasEarlier: !!page?.hasEarlier, hasLater: !!page?.hasLater }} running={running}
+          onClose={() => setFindFor(undefined)} />
+      </Suspense>}
       {summaryOpen && (
         <Suspense fallback={null}>
           <AgentTaskSummaryDialog key={chat.root + ':' + chatId} id={chatId} root={chat.root} messages={chat.messages}
@@ -691,7 +710,7 @@ export function AgentChat({ chatId, visible = true }: { chatId: string; visible?
               aria-label={t('agent.jumpToLatest')}
               data-tip={jumpTip}
               onClick={() => void jumpToLatest()}
-              className="absolute bottom-2 left-1/2 z-10 flex h-8 w-8 -translate-x-1/2 items-center justify-center rounded-full border border-line bg-agent-field p-1.5 text-muted shadow-popup transition-colors duration-fast hover:bg-hover hover:text-fg"
+              className="absolute bottom-2 left-1/2 z-10 flex h-8 w-8 -translate-x-1/2 items-center justify-center rounded-full border border-line bg-agent-field p-1.5 text-muted shadow-popup transition-colors duration-fast hover:bg-[color-mix(in_srgb,var(--c-agent-field)_95%,var(--c-fg))]"
             >
               <Icon name="arrow-down" size={14} className="shrink-0" />
             </button>

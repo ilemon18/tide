@@ -1,5 +1,5 @@
 import { fuzzyMatch } from './fuzzy'
-import { basename } from './paths'
+import { basename, relFromAbsolute } from './paths'
 
 export type QuickEntry = { root: string; rootName: string; path: string }
 export type QuickSource = { id: string; name: string; files: readonly string[] }
@@ -7,7 +7,7 @@ type QuickSearch =
   | { immediate: QuickEntry[]; token?: undefined; start?: undefined }
   | { immediate?: undefined; token: symbol; start: (publish: (entries: QuickEntry[]) => void) => () => void }
 export const MAX_RESULTS = 60
-const SYNC_FILES = 800
+const SEARCH_DELAY_MS = 200
 const SLICE_MS = 4
 
 /** Keep only the visible candidates. A job borrows the index and never copies the full path list. */
@@ -48,9 +48,9 @@ function createScan(sources: QuickSource[], query: string) {
   return { advance, results }
 }
 
-/** Small projects and the empty query stay immediate. Larger queries yield between slices. */
+/** Show initial files immediately. The same cancellation handle covers the delay and every scan slice. */
 export function quickOpenSearch(sources: QuickSource[], query: string): QuickSearch {
-  if (!query.trim() || sources.reduce((total, source) => total + source.files.length, 0) <= SYNC_FILES) {
+  if (!query.trim()) {
     const scan = createScan(sources, query)
     scan.advance(Infinity)
     return { immediate: scan.results() }
@@ -63,8 +63,54 @@ export function quickOpenSearch(sources: QuickSource[], query: string): QuickSea
         if (scan.advance(performance.now() + SLICE_MS)) publish(scan.results())
         else timer = setTimeout(step, 0)
       }
-      let timer = setTimeout(step, 0)
+      let timer = setTimeout(step, SEARCH_DELAY_MS)
       return () => clearTimeout(timer)
     },
   }
+}
+
+// Window-local only. Closed files must still be present in the current sorted index.
+let recent: { root: string; path: string }[] = []
+export function rememberFile(root: string, path: string) {
+  recent = [{ root, path }, ...recent.filter(file => file.root !== root || file.path !== path)].slice(0, MAX_RESULTS)
+}
+
+function indexed(files: readonly string[], path: string) {
+  let low = 0, high = files.length
+  while (low < high) {
+    const mid = (low + high) >>> 1
+    if (files[mid] < path) low = mid + 1
+    else high = mid
+  }
+  return files[low] === path
+}
+
+export function quickOpenDefaults(sources: QuickSource[], open: { root: string; rel: string }[], favorites: readonly { path: string }[] = []) {
+  const rows = new Map<string, QuickEntry>()
+  const key = (root: string, path: string) => root + '\0' + path
+  const opened = new Set(open.map(tab => key(tab.root, tab.rel)))
+  const add = (root: string, path: string) => {
+    const source = sources.find(item => item.id === root)
+    if (source && (opened.has(key(root, path)) || indexed(source.files, path))) {
+      rows.set(key(root, path), { root, rootName: source.name, path })
+    }
+  }
+  for (const file of recent) add(file.root, file.path)
+  for (const tab of open) {
+    if (rows.size >= MAX_RESULTS) break
+    add(tab.root, tab.rel)
+  }
+  for (const favorite of favorites) {
+    if (rows.size >= MAX_RESULTS) break
+    const owner = sources.filter(source => relFromAbsolute(source.id, favorite.path))
+      .sort((a, b) => b.id.length - a.id.length)[0]
+    if (owner) add(owner.id, relFromAbsolute(owner.id, favorite.path)!)
+  }
+  if (rows.size < MAX_RESULTS) {
+    for (const entry of quickOpenSearch(sources, '').immediate ?? []) {
+      rows.set(key(entry.root, entry.path), entry)
+      if (rows.size === MAX_RESULTS) break
+    }
+  }
+  return [...rows.values()]
 }

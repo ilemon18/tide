@@ -114,7 +114,7 @@ export function ProjectChrome({
           setProjectMenu({ root: root.id, x: event.clientX, y: event.clientY })
         }}
         aria-label={t('titlebar.projectAria', { name: root.name })}
-        className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-[4px] bg-accent p-0 text-[10px] font-semibold uppercase leading-none tracking-[0.02em] text-accent-fg ${className ?? ''}`}
+        className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-[4px] [[data-theme=tide]_&]:rounded-full bg-accent p-0 text-[10px] font-semibold uppercase leading-none tracking-[0.02em] text-accent-fg ${className ?? ''}`}
       >
         {initials}
       </button>

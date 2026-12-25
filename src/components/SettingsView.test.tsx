@@ -12,14 +12,14 @@ vi.mock('../lib/paths', async (importOriginal) => ({
 
 vi.mock('../store/settings', async () => {
   const { create } = await import('zustand')
-  return { AGENT_CUSTOM_PROMPT_MAX_CHARS: 8000, useSettings: create(() => ({
+  return { DEFAULT_SETTINGS: { focusModeEnabled: true, notificationCenterEnabled: true, tabSize: 2, autoSave: false, wordWrap: false }, AGENT_CUSTOM_PROMPT_MAX_CHARS: 8000, useSettings: create(() => ({
 lightweightMode: false, locale: 'en', appearance: 'light', themeLight: 'tide', themeDark: 'dark-modern', fontFamily: 'default', uiFontSize: 13,
     fontWeight: 400, fontItalic: false, uiFontWeight: 400, uiFontItalic: false, rainbowBrackets: true, dimUnusedImports: true,
     fontSize: 14, ligatures: false, autoSave: false, editorRecovery: false, wordWrap: true, tabSize: 4, formatMode: 'off',
     formatTool: 'auto', inlineBlame: false, indentGuides: false, symbolRuler: true, trimTrailingWhitespace: false,
     insertFinalNewline: true, iconTheme: 'material', showHidden: false, compactFolders: false,
     terminalFontSize: 13, terminalScrollback: 2000, terminalWebgl: false, agentEnabled: true,
-    goLiveEnabled: true,
+    goLiveEnabled: true, focusModeEnabled: true, notificationCenterEnabled: true,
     agentCustomPrompt: '', agentDefaultProvider: '', agentDefaultModel: '', agentDefaultEffort: '',
     agentDefaultPermissionMode: 'workspace-write', agentHistoryEnabled: true, agentTaskAlerts: true, agentRecovery: false, agentMenuBarProgress: true, autoUpdate: false,
     browserEnabled: false,
@@ -222,4 +222,24 @@ it('finds nested configuration controls without saving or importing', () => {
   expect(useUi.getState().settingsSection).toBe('config')
   expect(screen.getByText('settings.json').closest('[data-highlight]')).toBeTruthy()
   expect(useSettings.getState().patch).not.toHaveBeenCalled()
+})
+
+it('filters modified preferences and resets only the selected setting', () => {
+  useSettings.setState({ tabSize: 4, autoSave: false })
+  render(<SettingsView />)
+  fireEvent.click(screen.getByRole('button', { name: t('settings.modified') }))
+  const nav = within(screen.getByRole('navigation'))
+  expect(nav.queryByText(t('settings.editor.autoSave'))).toBeNull()
+  const label = t('settings.editor.tabSize')
+  fireEvent.click(nav.getByText(label))
+  fireEvent.click(screen.getByRole('button', { name: t('settings.resetOne', { label }) }))
+  expect(useSettings.getState().patch).toHaveBeenLastCalledWith({ tabSize: 2 })
+})
+
+it('offers independent workspace switches in General', () => {
+  render(<SettingsView />)
+  fireEvent.click(screen.getByRole('switch', { name: t('layout.focus'), checked: true }))
+  expect(useSettings.getState().patch).toHaveBeenLastCalledWith({ focusModeEnabled: false })
+  fireEvent.click(screen.getByRole('switch', { name: t('settings.workspace.notifications'), checked: true }))
+  expect(useSettings.getState().patch).toHaveBeenLastCalledWith({ notificationCenterEnabled: false })
 })

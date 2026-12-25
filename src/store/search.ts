@@ -289,7 +289,12 @@ export const useSearch = create<SearchStore>((set, get) => ({
       if (current !== runId || activeRoot()?.id !== root.id) return
       const searchError = errorText(e) || t('common.unknownError')
       set({ running: false, searchError })
-      useUi.getState().toast(searchError, 'error')
+      const rootId = root.id
+      useUi.getState().toast(searchError, 'error', undefined, () => {
+        if (runId !== current || activeRoot()?.id !== rootId || get().searchError !== searchError) return false
+        void get().run()
+        return true
+      })
     }
   },
 

@@ -14,7 +14,7 @@ const nested: Partial<Record<SettingsSectionId, MessageKey[]>> = {
 
 // Inspect declared labels only. Never mount inactive sections or index user-entered values.
 export function settingsSearch(query: string, sections: { section: SettingsSectionId; category: string; content: ReactNode }[],
-  row: unknown, card: unknown, translate: (key: MessageKey) => string): SettingsHit[] {
+  row: unknown, card: unknown, translate: (key: MessageKey) => string, modifiedOnly = false): SettingsHit[] {
   const words = query.trim().toLocaleLowerCase().split(/\s+/)
   const hits: SettingsHit[] = []
   for (const { section, category, content } of sections) {
@@ -27,17 +27,19 @@ export function settingsSearch(query: string, sections: { section: SettingsSecti
     }
     function visit(nodes: ReactNode) {
       Children.forEach(nodes, child => {
-        if (!isValidElement<{ label?: string; hint?: string; title?: string; children?: ReactNode }>(child)) return
+        if (!isValidElement<{ reset?: () => void; label?: string; hint?: string; title?: string; children?: ReactNode }>(child)) return
         const { label, hint, title, children } = child.props
-        if (child.type === row && typeof label === 'string') add(label, hint, label)
-        else {
-          if (child.type === card && title) add(title, '', title)
+        if ((child.type === row || 'reset' in child.props) && typeof label === 'string') {
+          if (!modifiedOnly || child.props.reset) add(label, hint, label)
+        } else {
+          if ((!modifiedOnly || child.props.reset) && child.type === card && title) add(title, '', title)
           visit(children)
         }
       })
     }
-    add(category)
+    if (!modifiedOnly) add(category)
     visit(content)
+    if (modifiedOnly) continue
     for (const key of nested[section] ?? []) {
       const label = translate(key)
       add(label, key === 'config.settingsFile' ? 'settings.json' : '', label)

@@ -81,11 +81,11 @@ function project(messages: AgentMessage[], interruptedId: string | undefined, re
 }
 
 /** The live window wins. Project each adjacent page immediately, without retaining the raw transcript. */
-export async function loadTaskSummary(source: SummarySource, read: typeof readTaskPage, signal: AbortSignal) {
+export async function projectChatPages<T>(source: SummarySource, read: typeof readTaskPage, signal: AbortSignal,
+  collect: (messages: AgentMessage[], interruptedId?: string) => T[]) {
   const { messages, id, root } = source
   const seen = new Set(messages.map(message => message.id))
-  const remaining = { changes: budget.agentSummaryChanges() }
-  const chunks = [project(messages, source.interruptedId, remaining)]
+  const chunks = [collect(messages, source.interruptedId)]
   let incomplete = false
   let capped = false
   for (const earlier of [false, true]) {
@@ -111,7 +111,7 @@ export async function loadTaskSummary(source: SummarySource, read: typeof readTa
           incomplete = true
           break
         }
-        const chunk = project(page.messages, page.interruptedId, remaining)
+        const chunk = collect(page.messages, page.interruptedId)
         if (earlier) chunks.unshift(chunk)
         else chunks.push(chunk)
         more = earlier ? page.hasEarlier : page.hasLater
@@ -123,6 +123,15 @@ export async function loadTaskSummary(source: SummarySource, read: typeof readTa
     }
   }
   if (signal.aborted) return
+  return { chunks, incomplete, capped }
+}
+
+export async function loadTaskSummary(source: SummarySource, read: typeof readTaskPage, signal: AbortSignal) {
+  const remaining = { changes: budget.agentSummaryChanges() }
+  const pages = await projectChatPages(source, read, signal, (messages, interruptedId) => project(messages, interruptedId, remaining))
+  if (!pages) return
+  const { chunks, incomplete, capped } = pages
+  const { id, root } = source
   const turns = chunks.flat()
   const byPath = new Map<string, TaskFile>()
   const files: TaskFile[] = []

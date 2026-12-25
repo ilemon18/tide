@@ -314,6 +314,8 @@ export type Settings = {
   /** Show the lazily loaded history list for this project */
   agentHistoryEnabled: boolean
   /** Background task alerts in the owning window */
+  focusModeEnabled: boolean
+  notificationCenterEnabled: boolean
   agentTaskAlerts: boolean
   /** Opt-in unsent work in the primary webview, separate from transcripts. */
   agentRecovery: boolean

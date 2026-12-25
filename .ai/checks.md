@@ -61,16 +61,23 @@ keywords:
 
 ## Guard map
 
+- [Website](./website.md) guards the latest release display across live and archived data.
+
+- Guard [workspace switches](./settings.md) across migration, shared updates, status actions, command availability and history clearing.
+- Guard [notification](./runtime.md) deduplication, stale retry rejection, palette ranking, transient pane restoration, [setting resets](./settings.md) and [chat search](./agent.md) across pages and live runs.
+- Guard [project layout](./runtime.md) isolation and compact actions, [tab search](./editor.md) scope, [search](./file-tree.md) selection and [busy button](./overlays.md) accessibility.
+
 - [Updates](./updates.md) covers offline installed notes and separate incoming release notes in About.
 
-- [Git](./git.md) covers ignored-file diff marks and focus recovery for status, branch and stash controls. Preserve same-buffer [editor](./editor.md) marks, [graph](./git-extensions.md) previews and unchanged [Quick Open](./file-tree.md) results during background reads.
+- [Git](./git.md) covers ignored-file diff marks and focus recovery for status, branch and stash controls. Preserve [welcome scan results](./runtime.md), Git panel and graph empty states, same-buffer [editor](./editor.md) marks, [graph](./git-extensions.md) previews and unchanged [Quick Open](./file-tree.md) results during background reads.
 
+- [UI icons](./icons.md) guard app and website selections in the shared manifest.
 - [File icon themes](./themes.md) share category mappings in `scripts/icon-themes/mappings.mjs`. Regenerate with `node scripts/build-file-icons.mjs` and respect its sprite budget.
 
 Keep tests beside owners. Use [Windows compatibility](../docs/windows-compatibility-check.md) and [WebView2 responsiveness](../docs/windows-responsiveness-check.md) for native acceptance. Exercise accounts, command discovery/teardown, Taskbar/Dock attention, IME, narrow panes, focus return, cursors and scrolling on supported platforms.
 
-- [Runtime](./runtime.md) and [themes](./themes.md) cover the continuous badge rail and Explorer-only header. Check macOS caption alignment throughout dragging across displays with navigation open/closed, including zoom-button stability throughout edge and corner resizing. Watch for flicker and offset changes after launch, focus, resize, restore, theme or fullscreen changes.
-- [Editor](./editor.md) owns chat-disabled history, split focus and disk conflicts. Guard block selection, stale drafts, EOL and auto-save resumption. [Git](./git.md) owns trailing alignment and sync. [Agent](./agent.md) owns scoped review, accessible controls and verification. Keep empty states accessible and outside virtual rows.
+- [Runtime](./runtime.md) and [themes](./themes.md) cover consistent corners and separate Git commit controls in Tide and One UI, Tide palette alignment across the shell and terminal, the continuous badge rail and Explorer-only header. Check macOS caption alignment throughout dragging across displays with navigation open/closed, including zoom-button stability throughout edge and corner resizing. Watch for flicker and offset changes after launch, focus, resize, restore, theme or fullscreen changes.
+- [Editor](./editor.md) owns chat-disabled history, split focus and disk conflicts. Guard [Quick Open](./editor.md) against stale results during debounce and scanning. Guard block selection, stale drafts, EOL and auto-save resumption. [Git](./git.md) owns trailing alignment and sync. [Agent](./agent.md) owns scoped review, accessible controls and verification. Keep empty states accessible and outside virtual rows.
 - `scripts/check-all.mjs` runs frontend guards concurrently before TypeScript. [Overlays](./overlays.md) reject custom scrims, alert roles, modal z-indexes and legacy dialog helpers outside the shared layer. `vite.config.ts` bounds vmThreads workers with one jsdom per worker. Release runs full `pnpm test:frontend`. CI targets Ubuntu, Windows and macOS on tags/manual dispatch.
 
 ## Routing

@@ -4,6 +4,7 @@ const { state, addContext } = vi.hoisted(() => ({
   state: {
     canNavigate: vi.fn((_direction: string) => false), navigate: vi.fn(),
     graphReturn: null as object | null, openRecentFile: vi.fn(), setActivityView: vi.fn(), patch: vi.fn(),
+    focusModeEnabled: true, notificationCenterEnabled: true,
     historyOpen: false, agentEnabled: true, activeGroupId: 'primary', activeId: 'terminal', visible: true,
     tabs: [] as Array<{ id: string; kind: string; pinned?: boolean; dirty?: boolean }>,
     chats: {} as Record<string, { status: string }>, shortcutOverrides: {} as Record<string, string[]> }, addContext: vi.fn(),
@@ -29,6 +30,7 @@ afterEach(() => {
   disposers.splice(0).forEach(dispose => dispose())
   state.graphReturn = null
   state.canNavigate.mockReturnValue(false)
+  state.focusModeEnabled = state.notificationCenterEnabled = true
   state.historyOpen = false
   state.agentEnabled = true
   state.tabs = []
@@ -159,4 +161,14 @@ it('offers available navigation directions in the palette', () => {
   expect(commands.some(command => command.id === 'view.forward')).toBe(false)
   commands.find(command => command.id === 'view.back')!.run()
   expect(state.navigate).toHaveBeenCalledExactlyOnceWith('back')
+})
+
+it('respects workspace settings in the palette and shortcut dispatch', () => {
+  disposers.push(registerCommandHandlers({ 'view.focus': { run: vi.fn() } }))
+  expect(commandAvailable('view.focus')).toBe(true)
+  state.focusModeEnabled = false
+  expect(commandAvailable('view.focus')).toBe(false)
+  expect(commandAvailable('view.notifications')).toBe(true)
+  state.notificationCenterEnabled = false
+  expect(buildCommands().filter(c => ['view.focus', 'view.notifications'].includes(c.id))).toEqual([])
 })

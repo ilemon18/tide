@@ -1,10 +1,27 @@
-:root:is([data-theme='one-ui-9-light'], [data-theme='one-ui-9-dark']) {
+:root:is([data-theme='tide'], [data-theme='one-ui-9-light'], [data-theme='one-ui-9-dark']) {
   --r-block: 18px;
   --r-dialog: 24px;
   --r-popup: 16px;
   --r-row: 10px;
   --r-sel: 12px;
   --r-control: 12px;
+
+  & .tide-commit-actions {
+    gap: 6px;
+    overflow: visible;
+    background-color: transparent;
+  }
+
+  & .tide-composer.bg-agent-field, & :is(input, textarea).border {
+    border-radius: 16px;
+  }
+
+  & :is(.tide-activity-bar button, button.bg-accent, button.bg-danger, button.bg-panel-alt) {
+    border-radius: 999px;
+  }
+}
+
+:root:is([data-theme='one-ui-9-light'], [data-theme='one-ui-9-dark']) {
   --elev-block: 0 1px 4px color-mix(in srgb, var(--c-shadow) 40%, transparent);
   --elev-popup: 0 4px 18px var(--c-shadow);
   --elev-dialog: 0 10px 36px var(--c-shadow);
@@ -22,19 +39,9 @@
     box-shadow: var(--elev-block);
   }
 
-  & .tide-composer.bg-agent-field, & :is(input, textarea).border {
-    border-radius: 16px;
-  }
-
   & .tab-pill[data-active='true'] {
     background-color: var(--c-row-selected);
     color: var(--c-fg);
-  }
-
-  & .tide-commit-actions {
-    gap: 6px;
-    overflow: visible;
-    background-color: transparent;
   }
 
   & .tide-review-staged {
@@ -46,8 +53,6 @@
   }
 
   & :is(.tide-activity-bar button, button.bg-accent, button.bg-danger, button.bg-panel-alt) {
-    border-radius: 999px;
-
     @media (prefers-reduced-motion: no-preference) {
       transition: background-color 140ms ease-out, filter 100ms ease-out;
     }

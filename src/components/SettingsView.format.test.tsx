@@ -16,7 +16,7 @@ const { confirm, toast, patch, formatToolInfo, formatToolInstall, formatToolUpda
 vi.mock('../store/settings', async () => {
   const { create } = await import('zustand')
   return {
-    AGENT_CUSTOM_PROMPT_MAX_CHARS: 8000,
+    DEFAULT_SETTINGS: { tabSize: 2, autoSave: false, wordWrap: false }, AGENT_CUSTOM_PROMPT_MAX_CHARS: 8000,
     useSettings: create(() => ({
       lightweightMode: false, locale: 'en', appearance: 'light', themeLight: 'tide', themeDark: 'dark-modern', fontFamily: 'default', uiFontSize: 13,
       fontSize: 14, ligatures: false, autoSave: false, wordWrap: true, tabSize: 4, formatMode: 'off',

@@ -1,10 +1,10 @@
-import { Row, Card, Toggle, settingsTextarea } from './SettingsControls'
+import { Row, Card, Toggle, SettingReset, settingsTextarea } from './SettingsControls'
 import { ReleaseNotes } from './ReleaseNotes'
 import { ConfigSettings } from './ConfigSettings'
 import { ShortcutSettings } from './ShortcutSettings'
 import { useEffect, useRef, useState } from 'react'
 import { useUi } from '../store/ui'
-import { AGENT_CUSTOM_PROMPT_MAX_CHARS, useSettings } from '../store/settings'
+import { AGENT_CUSTOM_PROMPT_MAX_CHARS, DEFAULT_SETTINGS, useSettings } from '../store/settings'
 import { useUpdate } from '../store/update'
 import { updateAction, updateDetail, runUpdateAction, type UpdateView } from '../lib/updateView'
 import { updateApi } from '../lib/update'
@@ -110,6 +110,7 @@ export function SettingsView() {
   const t = useT()
   const section = useUi((s) => s.settingsSection)
   const setSection = useUi((s) => s.setSettingsSection)
+  const [modified, setModified] = useState(false)
   const [query, setQuery] = useState('')
   const [destination, setDestination] = useState<SettingsHit | null>(null)
   const settings = useSettings()
@@ -186,6 +187,15 @@ export function SettingsView() {
   const set = <K extends keyof Settings>(key: K, value: Settings[K]) =>
     patch({ [key]: value } as Partial<Settings>)
 
+  const resetFor = (key: keyof Settings) => {
+    if (settings[key] === DEFAULT_SETTINGS[key]) return undefined
+    return () => {
+      if (key === 'agentDefaultProvider') patch({ agentDefaultProvider: '', agentDefaultModel: '', agentDefaultEffort: '' })
+      else if (key === 'agentDefaultModel') patch({ agentDefaultModel: '', agentDefaultEffort: '' })
+      else set(key, DEFAULT_SETTINGS[key])
+    }
+  }
+
   // Agent page: the provider scan is lazy (first open of the page / new chat), never at startup
   const agentProviders = useAgent((s) => s.providers)
   const agentProvidersLoading = useAgent((s) => s.providersLoading)
@@ -254,7 +264,7 @@ export function SettingsView() {
     general: (
       <>
         <Card title={t('settings.memory.card')}>
-          <Row label={t('settings.memory.lightweight')} hint={t('settings.memory.lightweightHint')}>
+          <Row reset={resetFor('lightweightMode')} label={t('settings.memory.lightweight')} hint={t('settings.memory.lightweightHint')}>
             <Toggle ariaLabel={t('settings.memory.lightweight')}
               value={settings.lightweightMode}
               onChange={(v) => set('lightweightMode', v)}
@@ -264,7 +274,7 @@ export function SettingsView() {
 
         <Card title={t('settings.activityBar.card')}>
           {ACTIVITY_BAR_ITEMS.map((item) => (
-            <Row key={item.id} label={t(item.labelKey)}>
+            <Row reset={resetFor(item.settingKey)} key={item.id} label={t(item.labelKey)}>
               <Toggle
                 value={settings[item.settingKey]}
                 onChange={(value) => set(item.settingKey, value)}
@@ -274,8 +284,20 @@ export function SettingsView() {
           ))}
         </Card>
 
+        <Card title={t('settings.workspace.tools')}>
+          <Row reset={resetFor('focusModeEnabled')} label={t('layout.focus')}>
+            <Toggle role="switch" ariaLabel={t('layout.focus')} value={settings.focusModeEnabled}
+              onChange={value => set('focusModeEnabled', value)} />
+          </Row>
+          <Row reset={resetFor('notificationCenterEnabled')} label={t('settings.workspace.notifications')}
+            hint={t('settings.workspace.notificationsHint')}>
+            <Toggle role="switch" ariaLabel={t('settings.workspace.notifications')} value={settings.notificationCenterEnabled}
+              onChange={value => set('notificationCenterEnabled', value)} />
+          </Row>
+        </Card>
+
         <Card title={t('favorites.title')}>
-          <Row
+          <Row reset={resetFor('favoriteFilesVisible')}
             label={t('settings.favoriteFiles.visible')}
             hint={t('settings.favoriteFiles.visibleHint')}
           >
@@ -288,7 +310,7 @@ export function SettingsView() {
         </Card>
 
         <Card title={t('settings.live.card')}>
-          <Row label={t('settings.live.enabled')} hint={t('settings.live.enabledHint')}>
+          <Row reset={resetFor('goLiveEnabled')} label={t('settings.live.enabled')} hint={t('settings.live.enabledHint')}>
             <Toggle
               value={settings.goLiveEnabled}
               onChange={(value) => set('goLiveEnabled', value)}
@@ -297,7 +319,7 @@ export function SettingsView() {
           </Row>
         </Card>
 
-        <Card title={t('settings.language.card')}>
+        <Card title={t('settings.language.card')} reset={resetFor('locale')}>
         <div className="grid grid-cols-2 gap-1.5 px-4 py-3">
           {LOCALES.map((locale) => {
             const active = settings.locale === locale
@@ -327,7 +349,7 @@ export function SettingsView() {
     appearance: (
       <>
         <Card title={t('settings.appearance.mode')}>
-          <Row label={t('settings.appearance.mode')} hint={t('settings.appearance.modeHint')}>
+          <Row reset={resetFor('appearance')} label={t('settings.appearance.mode')} hint={t('settings.appearance.modeHint')}>
             <div className="flex flex-wrap justify-end gap-1">
               {APPEARANCE_MODES.map((mode) => (
                 <button
@@ -349,12 +371,12 @@ export function SettingsView() {
           <div className="px-4 pt-3">
             {/* Slots are named up front so the groups below only describe palette families */}
             <div className="mb-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-2xs text-muted">
-              <span>
-                {t('settings.appearance.daySlot')}
+              <span data-setting={t('settings.appearance.daySlot')}>
+                {t('settings.appearance.daySlot')}<SettingReset label={t('settings.appearance.daySlot')} reset={resetFor('themeLight')} />
                 <span className="ml-1 text-fg/80">{themeLabel(paletteForId(settings.themeLight, 'light'), t)}</span>
               </span>
-              <span>
-                {t('settings.appearance.nightSlot')}
+              <span data-setting={t('settings.appearance.nightSlot')}>
+                {t('settings.appearance.nightSlot')}<SettingReset label={t('settings.appearance.nightSlot')} reset={resetFor('themeDark')} />
                 <span className="ml-1 text-fg/80">{themeLabel(paletteForId(settings.themeDark, 'dark'), t)}</span>
               </span>
             </div>
@@ -406,7 +428,7 @@ export function SettingsView() {
         </Card>
 
         <Card>
-          <Row label={t('settings.appearance.fontFamily')} hint={settings.fontFamily === 'consolas' ? t('fonts.consolasHint') : settings.fontFamily === 'smiley-sans' ? t('fonts.smileyHint') : undefined}>
+          <Row reset={resetFor('fontFamily')} label={t('settings.appearance.fontFamily')} hint={settings.fontFamily === 'consolas' ? t('fonts.consolasHint') : settings.fontFamily === 'smiley-sans' ? t('fonts.smileyHint') : undefined}>
             <div className="flex max-w-[320px] flex-wrap justify-end gap-1">
               {MONO_FONT_OPTIONS.map((option) => (
                 <button
@@ -421,18 +443,18 @@ export function SettingsView() {
           </Row>
         </Card>
         <Card title={t('settings.appearance.codeFont')}>
-          <Row label={t('settings.appearance.editorFontSize')}>
+          <Row reset={resetFor('fontSize')} label={t('settings.appearance.editorFontSize')}>
             <Stepper value={settings.fontSize} min={10} max={24} onChange={(v) => set('fontSize', v)} />
           </Row>
-          <Row label={t('settings.appearance.codeFontWeight')}>
+          <Row reset={resetFor('fontWeight')} label={t('settings.appearance.codeFontWeight')}>
             <Picker label={t('settings.appearance.codeFontWeight')} hideLabel value={String(settings.fontWeight)}
               options={FONT_WEIGHTS.map(weight => ({ id: String(weight), label: String(weight) }))}
               onPick={weight => set('fontWeight', Number(weight))} />
           </Row>
-          <Row label={t('settings.appearance.codeFontItalic')}>
+          <Row reset={resetFor('fontItalic')} label={t('settings.appearance.codeFontItalic')}>
             <Toggle role="switch" ariaLabel={t('settings.appearance.codeFontItalic')} value={settings.fontItalic} onChange={value => set('fontItalic', value)} />
           </Row>
-          <Row label={t('settings.appearance.ligatures')}>
+          <Row reset={resetFor('ligatures')} label={t('settings.appearance.ligatures')}>
             <Toggle role="switch" ariaLabel={t('settings.appearance.ligatures')} value={settings.ligatures} onChange={(v) => set('ligatures', v)} />
           </Row>
           <div className="border-b border-line/60 px-4 py-3">
@@ -445,7 +467,7 @@ export function SettingsView() {
           </div>
         </Card>
         <Card title={t('settings.appearance.uiFont')}>
-          <Row label={t('settings.appearance.uiFontSize')}>
+          <Row reset={resetFor('uiFontSize')} label={t('settings.appearance.uiFontSize')}>
             <Stepper
               value={settings.uiFontSize}
               min={11}
@@ -453,12 +475,12 @@ export function SettingsView() {
               onChange={(v) => set('uiFontSize', v)}
             />
           </Row>
-          <Row label={t('settings.appearance.uiFontWeight')}>
+          <Row reset={resetFor('uiFontWeight')} label={t('settings.appearance.uiFontWeight')}>
             <Picker label={t('settings.appearance.uiFontWeight')} hideLabel value={String(settings.uiFontWeight)}
               options={FONT_WEIGHTS.map(weight => ({ id: String(weight), label: String(weight) }))}
               onPick={weight => set('uiFontWeight', Number(weight))} />
           </Row>
-          <Row label={t('settings.appearance.uiFontItalic')}>
+          <Row reset={resetFor('uiFontItalic')} label={t('settings.appearance.uiFontItalic')}>
             <Toggle role="switch" ariaLabel={t('settings.appearance.uiFontItalic')} value={settings.uiFontItalic} onChange={value => set('uiFontItalic', value)} />
           </Row>
           <div className="border-b border-line/60 px-4 py-3">
@@ -472,22 +494,22 @@ export function SettingsView() {
     editor: (
       <>
         <Card title={t('settings.editor.edit')}>
-          <Row label={t('settings.editor.autoSave')} hint={t('settings.editor.autoSaveHint')}>
+          <Row reset={resetFor('autoSave')} label={t('settings.editor.autoSave')} hint={t('settings.editor.autoSaveHint')}>
             <Toggle ariaLabel={t('settings.editor.autoSave')} value={settings.autoSave} onChange={(v) => set('autoSave', v)} />
           </Row>
-          <Row label={t('settings.editor.recovery')} hint={t('settings.editor.recoveryHint')}>
+          <Row reset={resetFor('editorRecovery')} label={t('settings.editor.recovery')} hint={t('settings.editor.recoveryHint')}>
             <Toggle role="switch" ariaLabel={t('settings.editor.recovery')} value={settings.editorRecovery} onChange={(v) => set('editorRecovery', v)} />
           </Row>
-          <Row label={t('settings.editor.wordWrap')} hint={t('settings.editor.wordWrapHint')}>
+          <Row reset={resetFor('wordWrap')} label={t('settings.editor.wordWrap')} hint={t('settings.editor.wordWrapHint')}>
             <Toggle ariaLabel={t('settings.editor.wordWrap')} value={settings.wordWrap} onChange={(v) => set('wordWrap', v)} />
           </Row>
-          <Row label={t('settings.editor.tabSize')} hint={t('settings.editor.tabSizeHint')}>
+          <Row reset={resetFor('tabSize')} label={t('settings.editor.tabSize')} hint={t('settings.editor.tabSizeHint')}>
             <Stepper value={settings.tabSize} min={1} max={8} onChange={(v) => set('tabSize', v)} />
           </Row>
         </Card>
 
         <Card title={t('settings.editor.format')}>
-          <Row label={t('settings.editor.formatMode')}>
+          <Row reset={resetFor('formatMode')} label={t('settings.editor.formatMode')}>
             <div className="flex flex-wrap justify-end gap-1">
               {FORMAT_MODES.map((mode) => (
                 <button
@@ -501,8 +523,8 @@ export function SettingsView() {
               ))}
             </div>
           </Row>
-          <Row label={t('settings.editor.formatTool')}>
-            <div className="flex max-w-[340px] flex-wrap justify-end gap-1">
+          <Row reset={resetFor('formatTool')} label={t('settings.editor.formatTool')} compactLabel>
+            <div className="flex w-full flex-wrap justify-end gap-1">
               <button
                 onClick={selectAutoFormat}
                 data-tip={t('settings.editor.formatToolAutoHint')}
@@ -555,31 +577,31 @@ export function SettingsView() {
         </Card>
 
         <Card title={t('settings.editor.display')}>
-          <Row label={t('settings.editor.inlineBlame')}>
+          <Row reset={resetFor('inlineBlame')} label={t('settings.editor.inlineBlame')}>
             <Toggle ariaLabel={t('settings.editor.inlineBlame')} value={settings.inlineBlame} onChange={(v) => set('inlineBlame', v)} />
           </Row>
-          <Row label={t('settings.editor.indentGuides')}>
+          <Row reset={resetFor('indentGuides')} label={t('settings.editor.indentGuides')}>
             <Toggle ariaLabel={t('settings.editor.indentGuides')} value={settings.indentGuides} onChange={(v) => set('indentGuides', v)} />
           </Row>
-          <Row label={t('settings.editor.symbolRuler')} hint={t('settings.editor.symbolRulerHint')}>
+          <Row reset={resetFor('symbolRuler')} label={t('settings.editor.symbolRuler')} hint={t('settings.editor.symbolRulerHint')}>
             <Toggle role="switch" ariaLabel={t('settings.editor.symbolRuler')} value={settings.symbolRuler} onChange={value => set('symbolRuler', value)} />
           </Row>
-          <Row label={t('settings.editor.rainbowBrackets')} hint={t('settings.editor.rainbowBracketsHint')}>
+          <Row reset={resetFor('rainbowBrackets')} label={t('settings.editor.rainbowBrackets')} hint={t('settings.editor.rainbowBracketsHint')}>
             <Toggle role="switch" ariaLabel={t('settings.editor.rainbowBrackets')} value={settings.rainbowBrackets} onChange={value => set('rainbowBrackets', value)} />
           </Row>
-          <Row label={t('settings.editor.dimUnusedImports')} hint={t('settings.editor.dimUnusedImportsHint')}>
+          <Row reset={resetFor('dimUnusedImports')} label={t('settings.editor.dimUnusedImports')} hint={t('settings.editor.dimUnusedImportsHint')}>
             <Toggle role="switch" ariaLabel={t('settings.editor.dimUnusedImports')} value={settings.dimUnusedImports} onChange={value => set('dimUnusedImports', value)} />
           </Row>
         </Card>
 
         <Card title={t('settings.editor.onSave')}>
-          <Row label={t('settings.editor.trimTrailingWhitespace')}>
+          <Row reset={resetFor('trimTrailingWhitespace')} label={t('settings.editor.trimTrailingWhitespace')}>
             <Toggle ariaLabel={t('settings.editor.trimTrailingWhitespace')}
               value={settings.trimTrailingWhitespace}
               onChange={(v) => set('trimTrailingWhitespace', v)}
             />
           </Row>
-          <Row label={t('settings.editor.insertFinalNewline')}>
+          <Row reset={resetFor('insertFinalNewline')} label={t('settings.editor.insertFinalNewline')}>
             <Toggle ariaLabel={t('settings.editor.insertFinalNewline')} value={settings.insertFinalNewline} onChange={(v) => set('insertFinalNewline', v)} />
           </Row>
         </Card>
@@ -588,14 +610,14 @@ export function SettingsView() {
 
     files: (
       <Card>
-        <IconThemePicker
+        <IconThemePicker label={t('settings.files.iconTheme')} reset={resetFor('iconTheme')}
           value={isIconThemeId(settings.iconTheme) ? settings.iconTheme : DEFAULT_ICON_THEME}
           onChange={(iconTheme) => set('iconTheme', iconTheme)}
         />
-        <Row label={t('settings.files.showHidden')}>
+        <Row reset={resetFor('showHidden')} label={t('settings.files.showHidden')}>
           <Toggle ariaLabel={t('settings.files.showHidden')} value={settings.showHidden} onChange={(v) => set('showHidden', v)} />
         </Row>
-        <Row label={t('settings.files.compactFolders')}>
+        <Row reset={resetFor('compactFolders')} label={t('settings.files.compactFolders')}>
           <Toggle ariaLabel={t('settings.files.compactFolders')} value={settings.compactFolders} onChange={(v) => set('compactFolders', v)} />
         </Row>
       </Card>
@@ -603,7 +625,7 @@ export function SettingsView() {
 
     terminal: (
       <Card>
-        <Row label={t('settings.terminal.fontSize')}>
+        <Row reset={resetFor('terminalFontSize')} label={t('settings.terminal.fontSize')}>
           <Stepper
             value={settings.terminalFontSize}
             min={9}
@@ -611,19 +633,19 @@ export function SettingsView() {
             onChange={(v) => set('terminalFontSize', v)}
           />
         </Row>
-        <Row label={t('settings.terminal.fontWeight')}>
+        <Row reset={resetFor('terminalFontWeight')} label={t('settings.terminal.fontWeight')}>
           <Picker label={t('settings.terminal.fontWeight')} hideLabel value={String(settings.terminalFontWeight)}
             options={FONT_WEIGHTS.map(weight => ({ id: String(weight), label: String(weight) }))}
             onPick={weight => set('terminalFontWeight', Number(weight))} />
         </Row>
-        <Row label={t('settings.terminal.fontItalic')}>
+        <Row reset={resetFor('terminalFontItalic')} label={t('settings.terminal.fontItalic')}>
           <Toggle role="switch" ariaLabel={t('settings.terminal.fontItalic')} value={settings.terminalFontItalic} onChange={value => set('terminalFontItalic', value)} />
         </Row>
         <div className="border-b border-line/60 px-4 py-3">
           <div className="truncate rounded-[var(--r-control)] border border-line/70 bg-bg/60 px-3 py-2 text-xs text-fg/80"
             style={{ fontFamily: terminalStack(settings.fontFamily, settings.terminalFontItalic), fontWeight: settings.terminalFontWeight, fontStyle: 'normal' }}>{t('fonts.terminalPreview')}</div>
         </div>
-        <Row label={t('settings.terminal.scrollback')}>
+        <Row reset={resetFor('terminalScrollback')} label={t('settings.terminal.scrollback')}>
           <div className="flex items-center gap-1">
             {[1000, 2000, 5000].map((value) => (
               <button
@@ -636,7 +658,7 @@ export function SettingsView() {
             ))}
           </div>
         </Row>
-        <Row label={t('settings.terminal.webgl')}>
+        <Row reset={resetFor('terminalWebgl')} label={t('settings.terminal.webgl')}>
           <Toggle ariaLabel={t('settings.terminal.webgl')} value={settings.terminalWebgl} onChange={(v) => set('terminalWebgl', v)} />
         </Row>
       </Card>
@@ -645,10 +667,10 @@ export function SettingsView() {
     agent: (
       <>
         <Card title={t('settings.agent.card')}>
-          <Row label={t('settings.agent.enable')}>
+          <Row reset={resetFor('agentEnabled')} label={t('settings.agent.enable')}>
             <Toggle ariaLabel={t('settings.agent.enable')} value={settings.agentEnabled} onChange={(v) => set('agentEnabled', v)} />
           </Row>
-          <Row label={t('settings.agent.defaultAgent')}>
+          <Row reset={resetFor('agentDefaultProvider')} label={t('settings.agent.defaultAgent')}>
             <Picker
               label=""
               value={settings.agentDefaultProvider}
@@ -661,7 +683,7 @@ export function SettingsView() {
               }}
             />
           </Row>
-          <Row label={t('settings.agent.defaultModel')}>
+          <Row reset={resetFor('agentDefaultModel')} label={t('settings.agent.defaultModel')}>
             <Picker
               label=""
               value={settings.agentDefaultModel}
@@ -684,7 +706,7 @@ export function SettingsView() {
               disabled={!settings.agentDefaultProvider}
             />
           </Row>
-          <Row label={t('settings.agent.defaultComplexity')}>
+          <Row reset={resetFor('agentDefaultEffort')} label={t('settings.agent.defaultComplexity')}>
             <Picker
               label=""
               value={settings.agentDefaultEffort}
@@ -696,14 +718,14 @@ export function SettingsView() {
               disabled={!settings.agentDefaultProvider}
             />
           </Row>
-          <Row label={t('settings.agent.history')}>
+          <Row reset={resetFor('agentHistoryEnabled')} label={t('settings.agent.history')}>
             <Toggle
               ariaLabel={t('settings.agent.history')}
               value={settings.agentHistoryEnabled}
               onChange={(value) => set('agentHistoryEnabled', value)}
             />
           </Row>
-          <Row label={t('settings.agent.recovery')} hint={t('settings.agent.recoveryHint', { count: budget.agentSessionTabs() })}>
+          <Row reset={resetFor('agentRecovery')} label={t('settings.agent.recovery')} hint={t('settings.agent.recoveryHint', { count: budget.agentSessionTabs() })}>
             {settings.agentRecovery && IS_PRIMARY_WINDOW && (
               <button type="button" className="mr-3 rounded-[var(--r-control)] px-2 py-1 text-xs text-danger hover:bg-danger/10"
                 onClick={async () => {
@@ -722,7 +744,7 @@ export function SettingsView() {
               disabled={!settings.agentEnabled && !settings.agentRecovery}
               onChange={value => set('agentRecovery', value)} />
           </Row>
-          <Row label={t('settings.agent.taskAlerts')} hint={t('settings.agent.taskAlertsHint')}>
+          <Row reset={resetFor('agentTaskAlerts')} label={t('settings.agent.taskAlerts')} hint={t('settings.agent.taskAlertsHint')}>
             <Toggle
               ariaLabel={t('settings.agent.taskAlerts')}
               value={settings.agentTaskAlerts}
@@ -730,7 +752,7 @@ export function SettingsView() {
               onChange={(value) => set('agentTaskAlerts', value)}
             />
           </Row>
-          <Row label={t('settings.agent.browser')} hint={t('settings.agent.browserHint')}>
+          <Row reset={resetFor('browserEnabled')} label={t('settings.agent.browser')} hint={t('settings.agent.browserHint')}>
             <Toggle
               ariaLabel={t('settings.agent.browser')}
               value={settings.browserEnabled}
@@ -766,7 +788,7 @@ export function SettingsView() {
 
         {isMac() ? (
           <Card title={t('settings.agent.menuBarCard')}>
-            <Row label={t('settings.agent.menuBar')} hint={t('settings.agent.menuBarHint')}>
+            <Row reset={resetFor('agentMenuBarProgress')} label={t('settings.agent.menuBar')} hint={t('settings.agent.menuBarHint')}>
               <Toggle
                 ariaLabel={t('settings.agent.menuBar')}
                 value={settings.agentMenuBarProgress}
@@ -777,7 +799,7 @@ export function SettingsView() {
                 }}
               />
             </Row>
-            <Row label={t('settings.agent.menuBarWindows')} hint={t('settings.agent.menuBarWindowsHint')}>
+            <Row reset={resetFor('agentMenuBarWindows')} label={t('settings.agent.menuBarWindows')} hint={t('settings.agent.menuBarWindowsHint')}>
               <Toggle
                 ariaLabel={t('settings.agent.menuBarWindows')}
                 value={settings.agentMenuBarWindows}
@@ -788,7 +810,7 @@ export function SettingsView() {
                 }}
               />
             </Row>
-            <Row label={t('settings.agent.menuBarRecentFiles')} hint={t('settings.agent.menuBarRecentFilesHint')}>
+            <Row reset={resetFor('agentMenuBarRecentFiles')} label={t('settings.agent.menuBarRecentFiles')} hint={t('settings.agent.menuBarRecentFilesHint')}>
               <Toggle
                 ariaLabel={t('settings.agent.menuBarRecentFiles')}
                 value={settings.agentMenuBarRecentFiles}
@@ -925,7 +947,7 @@ export function SettingsView() {
         </Card>
 
         <Card title={t('settings.about.updates')}>
-          <Row label={t('settings.about.autoUpdate')}>
+          <Row reset={resetFor('autoUpdate')} label={t('settings.about.autoUpdate')}>
             <Toggle
               ariaLabel={t('settings.about.autoUpdate')}
               value={settings.autoUpdate}
@@ -973,9 +995,9 @@ export function SettingsView() {
     ),
   }
 
-  const hits = query.trim() ? settingsSearch(query, SETTINGS_SECTIONS.map(item => ({
+  const hits = modified || query.trim() ? settingsSearch(query, SETTINGS_SECTIONS.map(item => ({
     section: item.id, category: t(item.labelKey), content: content[item.id],
-  })), Row, Card, t) : null
+  })), Row, Card, t, modified) : null
   const jump = (hit: SettingsHit) => {
     setSection(hit.section)
     setDestination(hit)
@@ -996,6 +1018,11 @@ export function SettingsView() {
             }
             if (event.key === 'Escape' && query) { event.stopPropagation(); setQuery('') }
           }} />
+        <button type="button" aria-label={t('settings.modified')} aria-pressed={modified} onClick={() => setModified(value => !value)}
+          className="mb-2 flex shrink-0 items-center gap-2 rounded-[var(--r-control)] px-2.5 py-1.5 text-xs text-muted hover:bg-hover aria-pressed:bg-accent/10 aria-pressed:text-accent">
+          <Icon name="filter" size={13} />{t('settings.modified')}
+          {modified && <span className="ml-auto tabular-nums">{hits?.length}</span>}
+        </button>
         <div className="flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto">
           {hits?.length === 0 && <span role="status" className="p-2 text-xs text-muted">{t('search.noResults')}</span>}
           {hits ? hits.map(hit => (

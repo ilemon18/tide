@@ -75,7 +75,12 @@ it('keeps the primary editor mounted while a split opens, flips and collapses', 
   })
   expect(tracker.mounts).toBe(1)
   expect(tracker.unmounts).toBe(0)
-  expect(screen.getByTestId('editor-secondary')).toBeTruthy()
+  const secondary = screen.getByTestId('editor-secondary')
+  view.rerender(<EditorArea {...props} zoomedPane="secondary" />)
+  view.rerender(<EditorArea {...props} zoomedPane="primary" />)
+  view.rerender(<EditorArea {...props} />)
+  expect(screen.getByTestId('editor-secondary')).toBe(secondary)
+  expect(tracker.unmounts).toBe(0)
 
   act(() => {
     useTabs.setState({ splitOrientation: 'column' })

@@ -101,6 +101,14 @@ it('shows saved conversation titles and retains provider icons and execution sta
   expect(within(item).queryByText('agent.tabLabel')).toBeNull()
 })
 
+it('switches tabs in the owning pane from the open tab list', () => {
+  render(<TabBar groupId="primary" />)
+  fireEvent.click(screen.getByRole('button', { name: 'tabs.searchOpen' }))
+  expect(contextMenu.current?.items[0].label).toContain('agent.tasks.running')
+  contextMenu.current?.items[1].onClick?.()
+  expect(useTabs.getState().activate).toHaveBeenCalledWith('example', 'primary')
+})
+
 it('promotes a file tab and reveals it centred in the explorer on double-click', () => {
   const { container } = render(<TabBar groupId="primary" />)
   const item = container.querySelector<HTMLElement>('[data-tab-id="example"]')!

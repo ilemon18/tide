@@ -3,7 +3,8 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 
 const mocks = vi.hoisted(() => ({
-  overlay: 'quickopen' as 'quickopen' | 'projects',
+  overlay: 'quickopen' as 'quickopen' | 'projects' | 'commands',
+  command: vi.fn(),
   byRoot: { '/repo': { files: ['src/a.ts'], builtAt: 1, building: false, truncated: false } },
   openFile: vi.fn().mockResolvedValue(undefined),
   openAt: vi.fn().mockResolvedValue(undefined),
@@ -63,7 +64,10 @@ vi.mock('../store/fileIndex', () => ({
     }),
 }))
 vi.mock('../lib/fuzzy', () => ({ fuzzyMatch: () => ({ score: 1 }) }))
-vi.mock('../lib/commands', () => ({ buildCommands: () => [] }))
+vi.mock('../lib/commands', () => ({ buildCommands: () => [
+  { id: 'one', titleKey: 'First', groupKey: 'Group', run: vi.fn() },
+  { id: 'two', titleKey: 'Second', groupKey: 'Group', run: mocks.command },
+] }))
 vi.mock('../lib/actions', () => ({
   newWindow: vi.fn(),
   openFolderDialog: vi.fn(),
@@ -125,7 +129,11 @@ it('opens a Quick Open file with one centred Explorer reveal', async () => {
 
 it('opens a file and its line as one navigation step', async () => {
   render(<Overlays />)
-  fireEvent.change(screen.getByRole('textbox'), { target: { value: 'a.ts:42:7' } })
+  const input = screen.getByRole('textbox')
+  fireEvent.change(input, { target: { value: 'a.ts:42:7' } })
+  fireEvent.keyDown(input, { key: 'Enter' })
+  expect(mocks.openAt).not.toHaveBeenCalled()
+  await waitFor(() => expect(screen.queryByText('quickopen.searching')).toBeNull())
   fireEvent.click(await screen.findByText('a.ts'))
   expect(mocks.openAt).toHaveBeenCalledExactlyOnceWith('/repo', 'src/a.ts', 42, 7, undefined, { caret: true })
   expect(mocks.openFile).not.toHaveBeenCalled()
@@ -136,14 +144,26 @@ it('does not open an old result when Enter is pressed during a new large search'
   const view = render(<Overlays />)
   const input = screen.getByRole('textbox')
   fireEvent.change(input, { target: { value: 'old' } })
-  await screen.findByText('0.ts')
+  await waitFor(() => expect(screen.queryByText('quickopen.searching')).toBeNull())
+  expect(screen.getByText('0.ts')).toBeTruthy()
   mocks.byRoot = { '/repo': { ...mocks.byRoot['/repo'], building: true } }
   view.rerender(<Overlays />)
   expect(screen.getByText('0.ts')).toBeTruthy()
   mocks.byRoot['/repo'].building = false
   fireEvent.change(input, { target: { value: 'new' } })
   expect(screen.getByText('quickopen.searching')).toBeTruthy()
+  fireEvent.click(screen.getByText('0.ts'))
   fireEvent.keyDown(input, { key: 'Enter' })
   expect(mocks.openFile).not.toHaveBeenCalled()
   expect(mocks.setOverlay).not.toHaveBeenCalled()
+})
+
+it('prioritizes recently executed commands when the palette reopens', () => {
+  mocks.overlay = 'commands'
+  const first = render(<Overlays />)
+  fireEvent.click(screen.getByText('Second'))
+  first.unmount()
+  render(<Overlays />)
+  fireEvent.keyDown(screen.getByRole('textbox'), { key: 'Enter' })
+  expect(mocks.command).toHaveBeenCalledTimes(2)
 })

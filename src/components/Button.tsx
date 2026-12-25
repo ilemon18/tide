@@ -44,8 +44,14 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button
       aria-busy={loading || undefined}
       className={buttonClassName(variant, size, className)}
     >
-      {loading ? <Icon name="spinner" size={size === 'sm' ? 12 : 14} className="animate-spin" /> : icon}
-      {children}
+      {loading ? (
+        <span className="relative inline-flex items-center justify-center gap-1.5">
+          <span className="inline-flex items-center gap-1.5 opacity-0">{icon}{children}</span>
+          <span className="absolute inset-0 flex items-center justify-center" aria-hidden="true">
+            <Icon name="spinner" size={size === 'sm' ? 12 : 14} className="animate-spin" />
+          </span>
+        </span>
+      ) : <>{icon}{children}</>}
     </button>
   )
 })

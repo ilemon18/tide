@@ -42,7 +42,7 @@ let explicitTheme = storage('theme')
 let theme = explicitTheme === 'dark' || (!explicitTheme && scheme.matches) ? 'dark' : 'light'
 let platform = defaultPlatform(navigator.userAgent, navigator.maxTouchPoints)
 let release: Release | null = null,
-  history: HistoryEntry[] = [],
+  fallback: HistoryEntry | undefined,
   state: 'loading' | 'ready' | 'error' = 'loading'
 let stars: number | undefined
 let keyboard = false
@@ -80,7 +80,7 @@ function screenshotWall(): string {
 }
 function downloads(): string {
   const c = copy()
-  return `<section id="download" class="downloads"><div class="section-heading"><h2>${h(c.downloadsTitle)}</h2><p>${h(c.downloadsIntro)}</p></div><p class="release-state" role="status">${h(state === 'loading' ? c.loading : state === 'error' ? c.unavailable : `${c.latest} · v${release?.version}`)}${state === 'error' ? `<button class="text-link" data-retry>${h(c.retry)}</button>` : ''}</p><div class="platforms">${(
+  return `<section id="download" class="downloads"><div class="section-heading"><h2>${h(c.downloadsTitle)}</h2></div><p class="release-state" role="status">${h(state === 'loading' ? c.loading : state === 'error' ? c.unavailable : `${c.latest} · v${release?.version}`)}${state === 'error' ? `<button class="text-link" data-retry>${h(c.retry)}</button>` : ''}</p><div class="platforms">${(
     ['macos', 'windows'] as const
   )
     .map((key) => {
@@ -88,35 +88,17 @@ function downloads(): string {
         label = key === 'macos' ? 'macOS' : 'Windows'
       return `<article class="platform"><h3>${label}</h3><p>${h(key === 'macos' ? c.mac : c.windows)}</p><a class="download-link" href="${h(asset?.url ?? releasesUrl)}"><span>${h(asset ? c.download : c.viewReleases)}${asset?.size ? `<small>${(asset.size / 1024 / 1024).toFixed(1)} ${c.size}</small>` : ''}</span>${icon('arrow-right')}</a>${asset?.sha256 ? `<button class="checksum" data-checksum="${asset.sha256}"><span>${h(c.checksum)}</span><code>${asset.sha256.slice(0, 12)}…</code></button>` : ''}</article>`
     })
-    .join('')}</div><p class="requirements">${h(c.requirements)}</p></section>`
+    .join('')}</div></section>`
 }
 function updates(): string {
   const c = copy()
-  const entries: HistoryEntry[] = [
-    ...(release
-      ? [
-          {
-            version: release.version,
-            date: release.date,
-            notes:
-              release.notes ||
-              history.find((item) => item.version === release!.version)?.notes ||
-              '',
-            notesEn: history.find((item) => item.version === release!.version)?.notesEn,
-          },
-        ]
-      : []),
-    ...history.filter((item) => item.version !== release?.version),
-  ].slice(0, 6)
-  return `<section id="updates" class="updates"><div class="section-heading"><h2>${h(c.updates)}</h2><a class="text-link" href="${repository}/releases">${h(c.allVersions)}${icon('external')}</a></div>${
-    entries
-      .map((item, index) => {
-        const notes = locale === 'en' && item.notesEn ? item.notesEn : item.notes
-        const date = new Date(item.date)
-        return `<details class="release-entry" ${index === 0 ? 'open' : ''}><summary><strong>v${h(item.version)}</strong>${Number.isFinite(date.getTime()) ? `<time datetime="${h(item.date)}">${date.toLocaleDateString(locale, { year: 'numeric', month: 'short', day: 'numeric' })}</time>` : ''}<span>＋</span></summary><div class="release-notes">${notes ? renderNotes(notes) : `<p>${h(c.noNotes)}</p>`}<a class="text-link" href="${repository}/releases/tag/v${h(item.version)}">${h(c.originalNotes)}${icon('external')}</a></div></details>`
-      })
-      .join('') || `<p>${h(c.loading)}</p>`
-  }</section>`
+  const heading = `<section id="updates" class="updates"><div class="section-heading"><h2>${h(c.updates)}</h2><a class="text-link" href="${repository}/releases">${h(c.allVersions)}${icon('external')}</a></div>`
+  const item = release ?? fallback
+  if (!item) return `${heading}<p>${h(state === 'error' ? c.unavailable : c.loading)}</p></section>`
+  const local = fallback?.version === item.version ? fallback : undefined
+  const notes = (locale === 'en' && local?.notesEn) || item.notes || local?.notes
+  const date = new Date(item.date)
+  return `${heading}<details class="release-entry" open><summary><strong>v${h(item.version)}</strong>${Number.isFinite(date.getTime()) ? `<time datetime="${h(item.date)}">${date.toLocaleDateString(locale, { year: 'numeric', month: 'short', day: 'numeric' })}</time>` : ''}<span>＋</span></summary><div class="release-notes">${notes ? renderNotes(notes) : `<p>${h(c.noNotes)}</p>`}<a class="text-link" href="${repository}/releases/tag/v${h(item.version)}">${h(c.originalNotes)}${icon('external')}</a></div></details></section>`
 }
 function render(): void {
   marquee?.dispose()
@@ -127,13 +109,11 @@ function render(): void {
   document.querySelector('meta[name="description"]')?.setAttribute('content', c.description)
   document
     .querySelector('meta[name="theme-color"]')
-    ?.setAttribute('content', theme === 'dark' ? '#182321' : '#f8faf9')
-  root.innerHTML = `<a class="skip-link" href="#content">${h(c.skip)}</a><header class="site-header"><a class="wordmark" href="#home"><img src="icon.png" alt="" width="30" height="30"/>Tide</a><nav>${['showcase', 'features', 'download', 'updates'].map((id, index) => `<a href="#${id}">${h(c.nav[index])}</a>`).join('')}</nav><div class="header-tools"><a class="repository-link" href="${repository}" aria-label="${h(c.github)}"> ${icon('github')}<span>GitHub</span><span class="repository-stars" title="${h(c.stars)}: ${stars ?? '—'}">${icon('star')}<span data-star-count>${stars === undefined ? '—' : new Intl.NumberFormat(locale, { notation: 'compact' }).format(stars)}</span></span></a><select data-locale aria-label="${h(c.language)}"><option value="zh-CN" ${locale === 'zh-CN' ? 'selected' : ''}>简体中文</option><option value="en" ${locale === 'en' ? 'selected' : ''}>English</option></select><button class="icon-button" data-theme aria-label="${h(c.theme)}">${icon(theme === 'dark' ? 'moon' : 'sun')}</button></div></header><main id="content"><section id="home" class="hero"><div class="hero-top"><div class="hero-copy"><span class="eyebrow">${h(c.eyebrow)}</span><h1>${c.hero
+    ?.setAttribute('content', theme === 'dark' ? '#1f1f1f' : '#f6f8fc')
+  root.innerHTML = `<a class="skip-link" href="#content">${h(c.skip)}</a><header class="site-header"><a class="wordmark" href="#home"><img src="icon.png" alt="" width="30" height="30"/>Tide</a><nav>${['showcase', 'features', 'download', 'updates'].map((id, index) => `<a href="#${id}">${h(c.nav[index])}</a>`).join('')}</nav><div class="header-tools"><a class="repository-link" href="${repository}" aria-label="${h(c.github)}"> ${icon('github')}<span>GitHub</span><span class="repository-stars" title="${h(c.stars)}: ${stars ?? '—'}">${icon('star')}<span data-star-count>${stars === undefined ? '—' : new Intl.NumberFormat(locale, { notation: 'compact' }).format(stars)}</span></span></a><span class="picker"><select data-locale aria-label="${h(c.language)}"><option value="zh-CN" ${locale === 'zh-CN' ? 'selected' : ''}>简体中文</option><option value="en" ${locale === 'en' ? 'selected' : ''}>English</option></select>${icon('chevron-down')}</span><button class="icon-button" data-theme aria-label="${h(c.theme)}">${icon(theme === 'dark' ? 'moon' : 'sun')}</button></div></header><main id="content"><section id="home" class="hero"><div class="hero-top"><div class="hero-copy"><h1>${c.hero
     .split('\n')
     .map((line) => `<span>${h(line)}</span>`)
-    .join(
-      '',
-    )}</h1><p>${h(c.intro)}</p></div><div class="hero-download"><label for="platform">${h(c.platform)}</label><select id="platform" data-platform><option value="" disabled ${!platform ? 'selected' : ''}>${h(c.selectPlatform)}</option><option value="macos" ${platform === 'macos' ? 'selected' : ''}>macOS</option><option value="windows" ${platform === 'windows' ? 'selected' : ''}>Windows</option></select>${downloadButton()}<small>${release ? `${h(c.latest)} · v${h(release.version)}` : 'macOS · Windows'}</small></div></div>${screenshotWall()}</section><section id="features" class="features"><h2>${h(c.featuresTitle)}</h2>${c.features.map(([title, description], index) => `<article class="feature-row"><span class="feature-number">${String(index + 1).padStart(2, '0')}</span><h3>${h(title)}</h3><p>${h(description)}</p></article>`).join('')}</section>${downloads()}${updates()}<section class="faq"><h2>${h(c.faq)}</h2>${c.questions.map(([question, answer]) => `<details><summary>${h(question)}<span>＋</span></summary><p>${h(answer)}</p></details>`).join('')}</section></main><footer><a class="wordmark" href="#home">Tide</a><p>${h(c.footer)}</p><a href="${repository}/blob/main/LICENSE">${h(c.license)}</a><a href="https://github.com/biugle/gitgt">${h(c.related)}${icon('external')}</a></footer><div class="sr-only" role="status" data-copy-status></div><dialog class="lightbox" aria-label="${h(c.zoom)}"><div class="lightbox-bar"><span data-shot-title></span><div><button class="icon-button" data-shot-prev aria-label="${h(c.previous)}">←</button><span data-shot-count></span><button class="icon-button" data-shot-next aria-label="${h(c.next)}">→</button><button class="icon-button" data-close aria-label="${h(c.close)}">${icon('close')}</button></div></div><div class="lightbox-image"></div></dialog>`
+    .join(' ')}</h1><p>${h(c.intro)}</p></div><div class="hero-download"><label for="platform">${h(c.platform)}</label><span class="picker"><select id="platform" data-platform><option value="" disabled ${!platform ? 'selected' : ''}>${h(c.selectPlatform)}</option><option value="macos" ${platform === 'macos' ? 'selected' : ''}>macOS</option><option value="windows" ${platform === 'windows' ? 'selected' : ''}>Windows</option></select>${icon('chevron-down')}</span>${downloadButton()}<small>${release ? `${h(c.latest)} · v${h(release.version)}` : 'macOS · Windows'}</small></div></div>${screenshotWall()}</section><section id="features" class="features"><h2>${h(c.featuresTitle)}</h2>${c.features.map(([title, description], index) => `<article class="feature-row"><span class="feature-number">${String(index + 1).padStart(2, '0')}</span><h3>${h(title)}</h3><p>${h(description)}</p></article>`).join('')}</section>${downloads()}${updates()}<section class="faq"><h2>${h(c.faq)}</h2>${c.questions.map(([question, answer]) => `<details><summary>${h(question)}<span>＋</span></summary><p>${h(answer)}</p></details>`).join('')}</section></main><footer><a class="wordmark" href="#home">Tide</a><a href="${repository}">GitHub</a><a href="${repository}/blob/main/LICENSE">${h(c.license)}</a><a href="https://github.com/biugle/gitgt">${h(c.related)}${icon('external')}</a></footer><div class="sr-only" role="status" data-copy-status></div><dialog class="lightbox" aria-label="${h(c.zoom)}"><div class="lightbox-bar"><span data-shot-title></span><div><button class="icon-button" data-shot-prev aria-label="${h(c.previous)}">←</button><span data-shot-count></span><button class="icon-button" data-shot-next aria-label="${h(c.next)}">→</button><button class="icon-button" data-close aria-label="${h(c.close)}">${icon('close')}</button></div></div><div class="lightbox-image"></div></dialog>`
   marquee = createScreenshotMarquee(root.querySelector<HTMLElement>('.screenshot-flow')!, {
     speed: config.screenshotSpeed,
     reducedMotion,
@@ -295,7 +275,7 @@ render()
 void fetchPublic('release-history.json')
   .then((value) => {
     if (lifecycle.signal.aborted) return
-    history = parseHistory(value)
+    fallback = parseHistory(value)[0]
     render()
   })
   .catch(() => {})

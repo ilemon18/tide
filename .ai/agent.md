@@ -82,7 +82,7 @@ CLIs own auth/models/tools. Rust owns adapters/processes. The store owns queues/
   Flag interruptions, held queues, failed or waiting backups and same-turn check issues. `resumeChat` never
   sends. Unsent opens the composer. Reply jumps can reveal dismissed continuation.
   Labeled review icon with tooltip marks only applied files of one complete current turn. Preserve verification.
-- Task summaries page on demand without moving the chat. Flag gaps and truncation. Follow renames and use each
+- Summaries and search page in place. Flag gaps/caps. Search loaded text during runs. Follow renames and use each
   file's latest unreverted review mark. Diffs compare recorded trees only. Copy bounded reply excerpts, paths and
   results locally. Only explicit send passes edited text as transient data to a fresh read-only chat.
 - Alert only on live background transitions to waiting, failure or completion, including review. Skip foreground

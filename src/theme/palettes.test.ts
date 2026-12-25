@@ -36,6 +36,16 @@ describe('theme palettes', () => {
     },
   )
 
+  it('keeps Tide selections and terminal colors aligned with its blue accent', () => {
+    const p = palettes.tide
+    expect(p.ui.accent).toBe('#3867a6')
+    expect(cssVars(p)['--c-row-selected']).toContain(p.ui.accent)
+    expect(p.terminal.cursor).toBe(p.ui.accent)
+    expect(p.terminal.selectionBackground).toBe(p.ui.selection)
+    expect(p.terminal.foreground).toBe(p.ui.fg)
+    expect(p.terminal.background).toBe(p.ui.bg)
+  })
+
   it('offers every palette through the slot it belongs to', () => {
     const lightSlots = themeIdsFor('light')
     const darkSlots = themeIdsFor('dark')

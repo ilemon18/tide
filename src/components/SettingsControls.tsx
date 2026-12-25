@@ -1,27 +1,48 @@
+import { useT } from '../i18n'
+import { Icon } from './Icon'
 import type { ReactNode } from 'react'
 
 export const settingsInput = 'h-8 w-full rounded-[var(--r-control)] border border-line bg-bg px-2 text-sm text-fg outline-none focus:border-accent disabled:cursor-not-allowed disabled:opacity-40'
 export const settingsTextarea = 'min-h-[140px] w-full resize-y rounded-[var(--r-control)] border border-line bg-bg px-2 py-2 text-sm text-fg outline-none focus:border-accent disabled:cursor-not-allowed disabled:opacity-40'
 export const settingsPicker = 'flex h-8 min-w-0 items-center justify-between gap-2 rounded-[var(--r-control)] border border-line bg-bg px-2 text-sm text-fg outline-none enabled:hover:bg-hover focus-visible:border-accent disabled:cursor-not-allowed disabled:opacity-40'
-export function Row({ label, hint, children }: { label: ReactNode; hint?: string; children: ReactNode }) {
+export function SettingReset({ label, reset }: { label: string; reset?: () => void }) {
+  const t = useT()
+  const name = t('settings.resetOne', { label })
+  return reset ? <button type="button" aria-label={name} data-tip={name} onClick={reset}
+    className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-[var(--r-row)] align-middle text-accent hover:bg-accent/10">
+    <Icon name="rotate-ccw" size={12} />
+  </button> : null
+}
+
+export function Row({ label, hint, compactLabel, children, reset }: {
+  label: ReactNode
+  hint?: string
+  compactLabel?: boolean
+  reset?: () => void
+  children: ReactNode
+}) {
   return (
     <div data-setting={typeof label === 'string' ? label : undefined} className="settings-row flex flex-wrap justify-between gap-x-5 gap-y-2 border-b border-line/60 px-4 py-3 last:border-b-0">
-      <div className="min-w-0 [overflow-wrap:anywhere]">
-        <div className="text-sm text-fg">{label}</div>
+      <div className={`min-w-0 [overflow-wrap:anywhere] ${compactLabel ? 'flex-none' : ''}`}>
+        <div className="flex min-h-5 items-center gap-1 text-sm text-fg">
+          {label}
+          {reset && typeof label === 'string' && <SettingReset label={label} reset={reset} />}
+        </div>
         {hint ? <div className="mt-0.5 text-xs leading-relaxed text-muted">{hint}</div> : null}
       </div>
-      <div className="flex min-w-0 max-w-full flex-wrap items-center gap-1.5">{children}</div>
+      <div className={`flex min-w-0 max-w-full flex-wrap items-center gap-1.5 ${compactLabel ? 'flex-1' : ''}`}>{children}</div>
     </div>
   )
 }
 
 /** A settings group: title + an outlined card (cards keep a page from stretching into one long row) */
-export function Card({ title, children }: { title?: string; children: ReactNode }) {
+export function Card({ title, children, reset }: { title?: string; children: ReactNode; reset?: () => void }) {
   return (
     <section data-setting={title} className="mb-5">
       {title ? (
-        <div className="mb-1.5 px-1">
+        <div className="mb-1.5 flex items-center gap-1 px-1">
           <h3 className="text-xs font-semibold text-fg/90">{title}</h3>
+          {reset && <SettingReset label={title} reset={reset} />}
         </div>
       ) : null}
       <div className="settings-card overflow-hidden rounded-[var(--r-popup)] border border-line-soft bg-panel">

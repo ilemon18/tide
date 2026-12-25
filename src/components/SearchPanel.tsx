@@ -128,13 +128,6 @@ export function SearchPanel({ focusSeq }: { focusSeq: number }) {
   const closeHistory = () => { setHistoryRoot(null); queryRef.current?.focus() }
   const historyOpen = !!project && historyRoot === project.id
   const listRef = useRef<HTMLDivElement>(null)
-  const noticeRef = useRef<HTMLDivElement>(null)
-  const [noticeHeight, setNoticeHeight] = useState(0)
-  // The searching banner sits above the list inside the same scroller; subtract its height from scrollTop.
-  useLayoutEffect(() => {
-    setNoticeHeight(noticeRef.current?.offsetHeight ?? 0)
-  }, [searching, query, results.length])
-
   const resultRows = useMemo(() => {
     const rows: ResultRow[] = []
     for (const file of results) {
@@ -147,7 +140,7 @@ export function SearchPanel({ focusSeq }: { focusSeq: number }) {
   }, [results, expanded])
   const { viewport } = useRafViewport(listRef, [resultRows])
   const windowed = resultRows.length > RESULT_WINDOW_MIN
-  const listTop = Math.max(0, viewport.top - noticeHeight)
+  const listTop = Math.max(0, viewport.top)
   // Uniform rows need no per-match offset array when a result group expands or collapses.
   const first = Math.min(resultRows.length, Math.ceil(listTop / RESULT_ROW_HEIGHT))
   const start = windowed ? Math.max(0, first - RESULT_OVERSCAN) : 0
@@ -156,14 +149,26 @@ export function SearchPanel({ focusSeq }: { focusSeq: number }) {
     : resultRows.length
 
   const [cursor, setCursor] = useState(-1)
-  useLayoutEffect(() => { setCursor(-1) }, [results, project?.id, query])
+  const previousRows = useRef(resultRows)
+  useLayoutEffect(() => { setCursor(-1) }, [project?.id, query])
+  useLayoutEffect(() => {
+    const before = previousRows.current[cursor]
+    const after = resultRows[cursor]
+    previousRows.current = resultRows
+    if (!before || !after || before.file.file !== after.file.file || before.kind !== after.kind ||
+        (before.kind === 'match' && after.kind === 'match' &&
+          (before.match.line !== after.match.line || before.match.column !== after.match.column ||
+            before.match.preview !== after.match.preview || before.match.length !== after.match.length))) {
+      setCursor(-1)
+    }
+  }, [resultRows, cursor])
   const moveTo = (index: number) => {
     const list = listRef.current
     if (!list || !resultRows.length) return
     const next = Math.max(0, Math.min(resultRows.length - 1, index))
     setCursor(next)
     list.focus({ preventScroll: true })
-    const top = noticeHeight + next * RESULT_ROW_HEIGHT
+    const top = next * RESULT_ROW_HEIGHT
     if (top < list.scrollTop) list.scrollTop = top
     else if (top + RESULT_ROW_HEIGHT > list.scrollTop) list.scrollTop = top + RESULT_ROW_HEIGHT - list.clientHeight
   }
@@ -425,8 +430,8 @@ export function SearchPanel({ focusSeq }: { focusSeq: number }) {
           event.stopPropagation()
         }}
         className="sidebar-scroll min-h-0 flex-1 overflow-y-auto">
-        {searching && query.trim() ? (
-          <div ref={noticeRef} role="status" className="flex items-center justify-center gap-1.5 px-3 py-4 text-xs text-muted">
+        {searching && !results.length && query.trim() ? (
+          <div role="status" className="flex items-center justify-center gap-1.5 px-3 py-4 text-xs text-muted">
             <Icon name="spinner" size={12} className="animate-spin" />
             {t('search.searching')}
           </div>
@@ -466,6 +471,9 @@ export function SearchPanel({ focusSeq }: { focusSeq: number }) {
           <span className="min-w-0 truncate tabular-nums">
             {tp('search.results', results.length, { matches: total })}
           </span>
+          {searching && <span role="status" className="ml-auto shrink-0" aria-label={t('search.searching')}>
+            <Icon name="spinner" size={12} className="animate-spin" />
+          </span>}
           {truncated ? <span className="text-warning">{t('search.truncated')}</span> : null}
         </div>
       ) : null}

@@ -191,7 +191,8 @@
       "id": "chevron-down",
       "description": "Open a dropdown or expand downward",
       "consumers": [
-        "app"
+        "app",
+        "site"
       ]
     },
     {

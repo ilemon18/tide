@@ -32,10 +32,13 @@ export function WelcomeGuide({ firstVisit }: { firstVisit: boolean }) {
   const scan = async () => {
     if (scanning) return
     setScanning(true)
-    setFailed(false)
-    setTools(null)
-    try { setTools(await api.welcomeTools()) }
-    catch { setFailed(true) }
+    try {
+      const next = await api.welcomeTools()
+      const unchanged = tools?.length === next.length &&
+        tools.every(([name, found], i) => name === next[i][0] && found === next[i][1])
+      if (!unchanged) setTools(next)
+      setFailed(false)
+    } catch { setFailed(true) }
     finally { setScanning(false) }
   }
   const action = 'cursor-pointer rounded-[var(--r-control)] px-2 py-1 text-xs text-accent hover:bg-hover disabled:cursor-wait'

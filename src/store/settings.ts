@@ -37,7 +37,7 @@ import previewLimits from '../lib/gitPreviewLimits.json'
 import { normalizeGitPreview } from '../lib/gitPreview'
 import { applyMemoryProfileChange, setMemoryProfile, setGitPreviewLimits } from '../lib/memoryBudget'
 
-export const SETTINGS_SCHEMA_VERSION = 37
+export const SETTINGS_SCHEMA_VERSION = 38
 export const AGENT_COMPOSER_MIN_HEIGHT = 90
 export const AGENT_COMPOSER_MAX_HEIGHT = 480
 export const AGENT_CUSTOM_PROMPT_MAX_CHARS = 8000
@@ -98,6 +98,8 @@ export const DEFAULT_SETTINGS: Settings = {
   agentEnabled: true,
   goLiveEnabled: true,
   agentHistoryEnabled: true,
+  focusModeEnabled: true,
+  notificationCenterEnabled: true,
   agentTaskAlerts: true,
   agentRecovery: false,
   agentMenuBarProgress: true,
@@ -244,6 +246,8 @@ const SHARED_KEYS = [
   'agentEnabled',
   'goLiveEnabled',
   'agentHistoryEnabled',
+  'focusModeEnabled',
+  'notificationCenterEnabled',
   'agentTaskAlerts',
   'agentRecovery',
   'agentMenuBarProgress',
@@ -407,6 +411,9 @@ export function migrateSettings(raw: Settings): Settings {
   next.editorRecovery = raw.editorRecovery === true
   // v36 -> v37: unsent prompts and attachment text stay in memory unless explicitly enabled.
   next.agentRecovery = raw.agentRecovery === true
+  // v37 -> v38: keep existing workspace features enabled unless explicitly disabled.
+  next.focusModeEnabled = raw.focusModeEnabled !== false
+  next.notificationCenterEnabled = raw.notificationCenterEnabled !== false
   next.shortcutOverrides = normalizeOverrides(next.shortcutOverrides)
   next.schemaVersion = Math.max(SETTINGS_SCHEMA_VERSION, next.schemaVersion)
   next.fontWeight = normalizedFontWeight(next.fontWeight)
@@ -633,6 +640,8 @@ export const useSettings = create<SettingsStore>((set, get) => ({
       patch.configBackupLastAt !== undefined ||
       patch.goLiveEnabled !== undefined ||
       patch.agentHistoryEnabled !== undefined ||
+      patch.focusModeEnabled !== undefined ||
+      patch.notificationCenterEnabled !== undefined ||
       patch.agentTaskAlerts !== undefined ||
       patch.agentRecovery !== undefined ||
       patch.agentMenuBarProgress !== undefined ||

@@ -3,8 +3,13 @@ import { DEFAULT_SETTINGS_SECTION, type SettingsSectionId } from '../lib/setting
 
 export type ToastKind = 'info' | 'warning' | 'error' | 'success'
 export type Toast = { id: number; text: string; kind: ToastKind; action?: { label: string; run: () => void } }
+export type NotificationEntry = Pick<Toast, 'id' | 'text' | 'kind'> & {
+  at: number
+  count: number
+  retry?: () => boolean
+}
 export type GitFailure = { message: string; root: string; operation: string; command: string; exitCode: string; truncated: boolean }
-export type OverlayKind = 'quickopen' | 'commands' | 'projects' | 'favorites' | null
+export type OverlayKind = 'quickopen' | 'commands' | 'projects' | 'favorites' | 'notifications' | null
 
 export type ConfirmRequest = {
   title: string
@@ -49,8 +54,12 @@ type UiStore = {
   activityView: ActivityView
   setActivityView: (view: ActivityView) => void
 
+  notificationsEnabled: boolean
+  setNotificationsEnabled: (enabled: boolean) => void
+  notifications: NotificationEntry[]
+  clearNotifications: () => void
   toasts: Toast[]
-  toast: (text: string, kind?: ToastKind, action?: Toast['action']) => void
+  toast: (text: string, kind?: ToastKind, action?: Toast['action'], retry?: () => boolean) => void
   dismissToast: (id: number) => void
   pauseToast: (id: number) => void
   resumeToast: (id: number) => void
@@ -120,11 +129,25 @@ export const useUi = create<UiStore>((set, get) => ({
   activityView: 'explorer',
   setActivityView: (activityView) => set({ activityView }),
 
+  notificationsEnabled: true,
+  setNotificationsEnabled: enabled => set(state => ({
+    notificationsEnabled: enabled,
+    notifications: enabled ? state.notifications : [],
+    overlay: !enabled && state.overlay === 'notifications' ? null : state.overlay,
+  })),
+  notifications: [],
+  clearNotifications: () => set({ notifications: [] }),
   toasts: [],
-  toast: (text, kind = 'info', action) => {
+  toast: (text, kind = 'info', action, retry) => {
     const id = nextToastId++
     const duration = action || kind === 'error' ? 6000 : 3000
-    set({ toasts: [...get().toasts, { id, text, kind, action }] })
+    // Retain only explicit, guarded retries. A toast action may own a transient draft.
+    const detail = text.length > 4096 ? text.slice(0, 4095) + '…' : text
+    const rows = get().notifications
+    const previous = rows.find(row => row.text === detail && row.kind === kind)
+    const entry = { id, kind, text: detail, at: Date.now(), count: (previous?.count ?? 0) + 1, retry }
+    set({ toasts: [...get().toasts, { id, text, kind, action }],
+      notifications: get().notificationsEnabled ? [entry, ...rows.filter(row => row !== previous).slice(0, 49)] : rows })
     const timer = setTimeout(() => get().dismissToast(id), duration)
     toastTimers.set(id, { timer, remaining: duration, startedAt: Date.now() })
   },
@@ -156,7 +179,9 @@ export const useUi = create<UiStore>((set, get) => ({
   closeGitFailure: () => set({ gitFailure: null }),
 
   overlay: null,
-  setOverlay: (overlay) => set({ overlay }),
+  setOverlay: (overlay) => {
+    if (overlay !== 'notifications' || get().notificationsEnabled) set({ overlay })
+  },
 
   settingsSection: DEFAULT_SETTINGS_SECTION,
   setSettingsSection: (settingsSection) => set({ settingsSection }),

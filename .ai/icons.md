@@ -17,7 +17,7 @@ keywords:
 ---
 # Functional UI icons
 
-`assets/icons/manifest.json` and `assets/icons/ui/*.svg` own app glyphs and the site's six-icon subset. Brand/app
+`assets/icons/manifest.json` and `assets/icons/ui/*.svg` own app glyphs and the site's icon subset. Brand/app
 icons, file-type themes, the site GitHub mark and provider logos stay outside. `scripts/build-ui-icons.mjs` is the
 only generator for `src/assets/uiIcons.generated.ts` and `site/src/uiIcons.generated.ts`; generated files are checked
 in. Desktop keeps the `Icon` API; the site uses a small string renderer.

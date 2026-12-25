@@ -52,6 +52,7 @@ it('keeps untrusted release HTML inactive and bounds history records', () => {
         null,
         { version: '1.0.0', date: 123, notes: 'bad' },
         { version: '1.0.0', date: '2026-12-03', notes: 'Good', notesEn: 7 },
+        { version: '0.9.0', date: '2026-12-01', notes: 'Earlier' },
       ],
     }),
   ).toEqual([{ version: '1.0.0', date: '2026-12-03', notes: 'Good', notesEn: undefined }])

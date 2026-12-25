@@ -21,12 +21,12 @@ const appIds = [
 const svg = (inner, attrs = '') =>
   `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"${attrs}>${inner}</svg>`
 
-test('manifest pins all 83 app icons and the six website functional icons', () => {
+test('manifest pins all 83 app icons and the website functional icons', () => {
   const manifest = loadIconSet(root)
   const apps = manifest.icons.filter((entry) => entry.consumers.includes('app')).map((entry) => entry.id)
   const site = manifest.icons.filter((entry) => entry.consumers.includes('site')).map((entry) => entry.id)
   assert.deepEqual(apps, appIds)
-  assert.deepEqual([...site].sort(), ['arrow-right', 'close', 'external', 'moon', 'star', 'sun'])
+  assert.deepEqual([...site].sort(), ['arrow-right', 'chevron-down', 'close', 'external', 'moon', 'star', 'sun'])
   assert.equal(manifest.icons.length, 85)
 })
 

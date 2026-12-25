@@ -26,7 +26,12 @@ it('filters searchable menu entries and selects the first match with the keyboar
   expect(screen.queryByRole('button', { name: 'Alpha' })).toBeNull()
   expect(screen.getByRole('button', { name: 'Beta' })).toBeDefined()
 
+  fireEvent.keyDown(search, { key: 'Enter' })
+  expect(selectBeta).toHaveBeenCalledOnce()
+  selectBeta.mockClear()
   fireEvent.keyDown(search, { key: 'ArrowDown' })
+  fireEvent.keyDown(search, { key: 'Enter', isComposing: true })
+  expect(selectBeta).not.toHaveBeenCalled()
   fireEvent.keyDown(search, { key: 'Enter' })
   expect(selectBeta).toHaveBeenCalledOnce()
 })

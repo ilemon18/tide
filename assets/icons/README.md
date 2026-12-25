@@ -1,7 +1,7 @@
 # Tide functional UI icons
 
 This directory is the single source of truth for Tide's functional UI icons: the desktop app's 83
-`IconName` entries and the six functional icons reused by the product website. Brand assets, the app icon,
+`IconName` entries and the functional icons reused by the product website. Brand assets, the app icon,
 file-type icon themes (including `minimal`), and provider logos are intentionally owned elsewhere.
 
 ## Layout

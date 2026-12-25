@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest'
-import { MAX_RESULTS, quickOpenSearch, type QuickEntry } from './quickOpenSearch'
+import { MAX_RESULTS, quickOpenDefaults, rememberFile, quickOpenSearch, type QuickEntry } from './quickOpenSearch'
 
 const source = (files: string[]) => ({ id: '/repo', name: 'repo', files })
 const many = Array.from({ length: 1400 }, (_, i) => `src/other-${i}.ts`)
@@ -9,12 +9,24 @@ afterEach(() => {
   vi.useRealTimers()
 })
 
-it('keeps empty and small queries synchronous and bounds the visible list', () => {
+it('shows a bounded initial list immediately', () => {
   const empty = quickOpenSearch([source(many)], '  ').immediate!
   expect(empty).toHaveLength(MAX_RESULTS)
   expect(empty.map(item => item.path)).toEqual(many.slice(0, MAX_RESULTS))
-  expect(quickOpenSearch([source(['lib/main.ts', 'other.ts'])], 'main').immediate)
-    .toEqual([{ root: '/repo', rootName: 'repo', path: 'lib/main.ts' }])
+})
+
+it('waits 200 ms after the last keystroke even for small indexes', () => {
+  vi.useFakeTimers()
+  const sources = [source(['lib/main.ts', 'other.ts'])]
+  const publish = vi.fn()
+  const cancel = quickOpenSearch(sources, 'm').start!(publish)
+  vi.advanceTimersByTime(150)
+  cancel()
+  quickOpenSearch(sources, 'main').start!(publish)
+  vi.advanceTimersByTime(199)
+  expect(publish).not.toHaveBeenCalled()
+  vi.advanceTimersByTime(1)
+  expect(publish).toHaveBeenCalledExactlyOnceWith([{ root: '/repo', rootName: 'repo', path: 'lib/main.ts' }])
 })
 
 it('yields even when no files match and publishes a late match only on completion', () => {
@@ -40,4 +52,14 @@ it('cancels a superseded search between slices', () => {
   cancel()
   vi.runAllTimers()
   expect(publish).not.toHaveBeenCalled()
+})
+
+it('prioritizes recent files, skips vanished paths and keeps open tabs available during indexing', () => {
+  rememberFile('/repo', 'gone.ts')
+  rememberFile('/repo', 'z.ts')
+  rememberFile('/other', 'a.ts')
+  const open = [{ root: '/repo', rel: 'b.ts' }]
+  expect(quickOpenDefaults([source([])], open).map(row => row.path)).toEqual(['b.ts'])
+  expect(quickOpenDefaults([source(['a.ts', 'b.ts', 'c.ts', 'z.ts'])], open, [{ path: '/repo/c.ts' }]).map(row => row.path))
+    .toEqual(['z.ts', 'b.ts', 'c.ts', 'a.ts'])
 })

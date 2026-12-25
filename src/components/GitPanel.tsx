@@ -945,7 +945,7 @@ const RepoSection = memo(function RepoSection({
     )
   }
 
-  const empty = status.isRepo && !status.error && !loading && !operation && !busy && !indexPending &&
+  const empty = status.isRepo && !status.error && !operation && !busy && !indexPending &&
     !status.conflicts.length && !groups.staged.length && !changes.length
 
   return (

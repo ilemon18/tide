@@ -9,7 +9,7 @@ mkdirSync(target, { recursive: true })
 cpSync(resolve(root, 'site/public'), target, { recursive: true })
 cpSync(resolve(root, 'assets/icon.png'), resolve(target, 'icon.png'))
 const history = JSON.parse(readFileSync(resolve(root, 'changes/releases.json'), 'utf8'))
-const releases = history.releases.slice(0, 6).map((release) => ({
+const releases = history.releases.slice(0, 1).map((release) => ({
   version: release.version,
   date: release.date,
   notes: release.notes.slice(0, 48000),

@@ -75,10 +75,12 @@ function EditorPane({ groupId, searchOpen, searchFocus, onCloseSearch, showWelco
 }
 
 export function EditorArea({
+  zoomedPane,
   searchOpen,
   searchFocus,
   onCloseSearch,
 }: {
+  zoomedPane?: TabGroupId | null
   searchOpen: boolean
   searchFocus: number
   onCloseSearch: () => void
@@ -125,7 +127,7 @@ export function EditorArea({
         splitOrientation === 'column' ? 'flex-col' : 'flex-row'
       }`}
     >
-      <div className="flex min-h-0 min-w-0 flex-col overflow-hidden" style={primaryStyle}>
+      <div className="flex min-h-0 min-w-0 flex-col overflow-hidden" style={zoomedPane ? { display: zoomedPane === 'primary' ? 'flex' : 'none', flex: 1 } : primaryStyle}>
         <EditorPane
           groupId="primary"
           searchOpen={searchOpen}
@@ -136,9 +138,9 @@ export function EditorArea({
       </div>
       {splitOrientation ? (
         <>
-          <Splitter direction={splitOrientation === 'row' ? 'v' : 'h'} resize={{ label: t('layout.resize', { panel: t('app.editor') }), value: splitRatio * 100, reset: () => setSplitRatio(0.5) }}
-            onDrag={onDrag} tone="block" />
-          <div className="flex min-h-0 min-w-0 flex-col overflow-hidden" style={secondaryStyle}>
+          {!zoomedPane && <Splitter direction={splitOrientation === 'row' ? 'v' : 'h'} resize={{ label: t('layout.resize', { panel: t('app.editor') }), value: splitRatio * 100, reset: () => setSplitRatio(0.5) }}
+            onDrag={onDrag} tone="block" />}
+          <div className="flex min-h-0 min-w-0 flex-col overflow-hidden" style={zoomedPane ? { display: zoomedPane === 'secondary' ? 'flex' : 'none', flex: 1 } : secondaryStyle}>
             <EditorPane
               groupId="secondary"
               searchOpen={searchOpen}

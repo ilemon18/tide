@@ -405,18 +405,18 @@
 
   /* Tide (default): first-paint fallback matching src/theme/palettes.ts */
   --c-bg: #ffffff;
-  --c-panel: #fafaf8;
-  --c-panel-alt: #f2f2f0;
+  --c-panel: #f6f8fc;
+  --c-panel-alt: #edf2f8;
   --c-navigation: #ffffff;
   --c-popup: #ffffff;
-  --c-border: #e5e5e5;
-  --c-fg: #242424;
-  --c-muted: #666666;
-  --c-accent: #0a726e;
+  --c-border: #dce3ed;
+  --c-fg: #243247;
+  --c-muted: #586980;
+  --c-accent: #3867a6;
   --c-accent-fg: #ffffff;
-  --c-hover: #f2f2f0;
-  --c-active: #ebebe8;
-  --c-selection: #eeeeec;
+  --c-hover: #edf2f8;
+  --c-active: #dce8f7;
+  --c-selection: #ccdef6;
   --c-success: #1a7d4a;
   --c-warning: #8a6403;
   --c-danger: #c4374b;
@@ -428,7 +428,7 @@
   --c-tab: #ffffff;
   --c-shadow: rgba(15, 15, 30, 0.12);
   --c-activity-bar: #ffffff;
-  --c-activity-bar-surface: var(--c-panel);
+  --c-activity-bar-surface: color-mix(in srgb, var(--c-fg) 4%, var(--c-navigation));
   --c-title-bar: var(--c-panel);
   --c-tab-bar: var(--c-panel);
   --c-status-bar: var(--c-panel);
@@ -495,13 +495,12 @@
   /* Frozen-at-root aliases of the palette fg/muted. Scoped overrides (see .tide-chrome below) must
      derive from these, not from --c-fg/--c-muted themselves: a custom property that references
      itself on the same element is a cycle and computes to the guaranteed-invalid value. */
-  /* Neutral light themes receive the shared ramp below at runtime; the first-paint fallback mirrors Tide. */
   /* Hover: translucent foreground overlay — airier than opaque gray and doesn't hide inline swatches */
-  --c-hover-soft: color-mix(in srgb, #2c2c2a 4%, transparent);
-  --c-hover-strong: color-mix(in srgb, #2c2c2a 7%, transparent);
+  --c-hover-soft: color-mix(in srgb, var(--c-fg) 6%, transparent);
+  --c-hover-strong: color-mix(in srgb, var(--c-fg) 10%, transparent);
   /* Solid equivalent of row hover: the explorer's hover overlay needs an opaque fill for gradients, so it must match the row background */
-  --c-row-hover-solid: #f2f2f0;
-  --c-row-hover-on-bg: #f2f2f0;
+  --c-row-hover-solid: color-mix(in srgb, var(--c-fg) 6%, var(--c-panel));
+  --c-row-hover-on-bg: color-mix(in srgb, var(--c-fg) 6%, var(--c-bg));
   /* Diff row tints: success/danger mixed into the surface, so all palettes read the same weight and the
      added / deleted lines stay visible without becoming heavy blocks of color */
   --c-diff-add: color-mix(in srgb, var(--c-success) 13%, var(--c-bg));
@@ -510,14 +509,13 @@
   --c-diff-del-strong: color-mix(in srgb, var(--c-danger) 28%, var(--c-bg));
   /* Agent user turn bubble: blue tint follows each palette; #d7e5fa on Tide's white background */
   --c-agent-user: color-mix(in srgb, #377de6 20%, var(--c-bg));
-  /* Neutral light themes use one shared selected fill; other palettes keep a palette-derived tint. */
-  --c-row-selected: #eeeeec;
-  --c-row-selected-inactive: #eeeeec;
-  --c-checker: #f2f2f0;
+  --c-row-selected: color-mix(in srgb, var(--c-accent) 18%, var(--c-panel));
+  --c-row-selected-inactive: color-mix(in srgb, var(--c-fg) 7%, var(--c-panel));
+  --c-checker: color-mix(in srgb, var(--c-fg) 7%, transparent);
   /* 1px border for the selected tab */
   --c-tab-active-border: color-mix(in srgb, var(--c-accent) 26%, var(--c-border));
   --c-border-soft: color-mix(in srgb, var(--c-border) 70%, transparent);
-  --c-shell-canvas: #f2f2f0;
+  --c-shell-canvas: color-mix(in srgb, var(--c-fg) 4%, var(--c-bg));
   --c-shell-border: color-mix(in srgb, var(--c-fg) 10%, transparent);
   --c-scrollbar: color-mix(in srgb, var(--c-fg) 20%, transparent);
   --c-scrollbar-hover: color-mix(in srgb, var(--c-fg) 34%, transparent);
@@ -2182,10 +2180,16 @@ html[data-pointer-drag='true'] * { cursor: grabbing !important; }
   outline-offset: -2px;
   box-shadow: inset 3px 0 var(--c-accent);
 }
+[data-workspace][data-focus-mode] > :not([data-editor-region]) { display: none; }
 .tide-status-bar { scrollbar-width: none; }
+.tide-status-bar .status-overflow { display: none; }
+@media (max-width: 1080px) {
+  .tide-status-bar .status-details { display: none; }
+  .tide-status-bar .status-trailing { position: sticky; right: 0; background: var(--c-status-bar); }
+  .tide-status-bar .status-overflow { display: inline-flex; }
+}
 .tide-status-bar::-webkit-scrollbar { display: none; }
 @media (max-width: 960px) {
-  .tide-status-bar .status-memory-pulse { display: none; }
   .tide-status-bar button > span.truncate { max-width: 12vw; }
 }
 @media (max-width: 720px) {

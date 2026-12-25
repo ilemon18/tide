@@ -1,3 +1,4 @@
+import { SettingReset } from './SettingsControls'
 import { ICON_SET_ORDER, ICON_SETS, type IconSetId } from '../assets/fileIcons.generated'
 import { ICON_THEME_OPTIONS, resolveIconName, type IconThemeId } from '../lib/iconTheme'
 import { scopeSvgIds } from '../lib/svgIds'
@@ -5,6 +6,8 @@ import { useT } from '../i18n'
 import { Icon } from './Icon'
 
 type Props = {
+  label?: string
+  reset?: () => void
   value: IconThemeId
   onChange: (id: IconThemeId) => void
 }
@@ -48,11 +51,11 @@ function PreviewIcon({ setId, icon, isDir }: { setId: IconSetId; icon: string; i
   )
 }
 
-export function IconThemePicker({ value, onChange }: Props) {
+export function IconThemePicker({ value, onChange, label, reset }: Props) {
   const t = useT()
 
   return (
-    <div className="border-b border-line/60 px-4 py-3">
+    <div data-setting={label} className="border-b border-line/60 px-4 py-3">
       <svg aria-hidden="true" style={{ position: 'absolute', width: 0, height: 0, overflow: 'hidden' }}>
         <defs>
           {ICON_SET_ORDER.flatMap((setId) =>
@@ -68,7 +71,9 @@ export function IconThemePicker({ value, onChange }: Props) {
         </defs>
       </svg>
 
-      <div className="mb-2 text-sm text-fg">{t('settings.files.iconTheme')}</div>
+      <div className="mb-2 flex min-h-5 items-center gap-1 text-sm text-fg">{t('settings.files.iconTheme')}
+        {label && <SettingReset label={label} reset={reset} />}
+      </div>
       <div
         role="group"
         aria-label={t('settings.files.iconTheme')}

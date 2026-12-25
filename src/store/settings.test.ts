@@ -899,3 +899,14 @@ it('migrates task alerts independently of history and preserves a shared opt-out
   useSettings.getState().applyExternal({ ...DEFAULT_SETTINGS, agentTaskAlerts: false })
   expect(useSettings.getState().agentTaskAlerts).toBe(false)
 })
+
+it('preserves independent workspace opt-outs across migration and shared updates', () => {
+  expect(migrateSettings({ schemaVersion: 37 } as Settings)).toMatchObject({
+    focusModeEnabled: true, notificationCenterEnabled: true,
+  })
+  const disabled = migrateSettings({ ...DEFAULT_SETTINGS, focusModeEnabled: false, notificationCenterEnabled: false })
+  useSettings.getState().applyExternal(disabled)
+  expect(useSettings.getState()).toMatchObject({ focusModeEnabled: false, notificationCenterEnabled: false })
+  useSettings.getState().applyExternal({ ...disabled, focusModeEnabled: true })
+  expect(useSettings.getState()).toMatchObject({ focusModeEnabled: true, notificationCenterEnabled: false })
+})

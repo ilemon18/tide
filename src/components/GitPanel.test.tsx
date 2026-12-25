@@ -386,12 +386,15 @@ it('offers a refresh after an initial status read ends without a snapshot', () =
 
 it('keeps Apply previous stash available but disables Reset All without tracked changes', async () => {
   git.statuses['/repo'].changes = []
-  const { container } = render(<GitPanel />)
+  const { container, rerender } = render(<GitPanel />)
   const empty = screen.getByRole('status', { name: 'git.pullSummary.noFiles' })
   expect(empty.textContent).toBe('')
   expect(empty.querySelector('svg path')?.getAttribute('stroke')).toBe('currentColor')
   expect(empty.classList.contains('items-center')).toBe(true)
   expect(empty.classList.contains('justify-center')).toBe(true)
+  git.loading['/repo'] = true
+  rerender(<GitPanel />)
+  expect(screen.getByRole('status', { name: 'git.pullSummary.noFiles' })).toBe(empty)
   fireEvent.click(container.querySelector('[data-tip="git.moreActions"]') as HTMLElement)
   await screen.findByRole('button', { name: 'git.resetAll' })
   expect(button('git.stash.applyPrevious').disabled).toBe(false)

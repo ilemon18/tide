@@ -120,7 +120,7 @@ export function parseHistory(value: unknown): HistoryEntry[] {
         typeof item.date === 'string' &&
         typeof item.notes === 'string',
     )
-    .slice(0, 6)
+    .slice(0, 1)
     .map((item) => ({
       version: item.version as string,
       date: item.date as string,

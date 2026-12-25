@@ -63,3 +63,35 @@ it('pauses dismissal on keyboard focus even after the pointer leaves', () => {
     vi.useRealTimers()
   }
 })
+
+it('coalesces notification history without retaining transient actions after dismissal', () => {
+  const ui = useUi.getState()
+  ui.clearNotifications()
+  for (let i = 0; i < 2; i++) {
+    ui.toast('offline', 'error', { label: 'Open', run: vi.fn() })
+    ui.dismissToast(useUi.getState().toasts.at(-1)!.id)
+  }
+  const rows = useUi.getState().notifications
+  expect(rows).toHaveLength(1)
+  expect(rows[0]).toMatchObject({ text: 'offline', count: 2, kind: 'error' })
+  expect(rows[0]).not.toHaveProperty('action')
+  ui.clearNotifications()
+  expect(useUi.getState().notifications).toEqual([])
+})
+
+it('closes and forgets disabled history while keeping immediate errors visible', () => {
+  const ui = useUi.getState()
+  ui.toast('before')
+  ui.setOverlay('notifications')
+  try {
+    ui.setNotificationsEnabled(false)
+    expect(useUi.getState().overlay).toBeNull()
+    ui.setOverlay('notifications')
+    ui.toast('offline', 'error')
+    expect(useUi.getState()).toMatchObject({ overlay: null, notifications: [] })
+    expect(useUi.getState().toasts.at(-1)?.text).toBe('offline')
+  } finally {
+    ui.setNotificationsEnabled(true)
+    useUi.getState().toasts.forEach(toast => ui.dismissToast(toast.id))
+  }
+})

@@ -216,9 +216,12 @@ it('reloads history only when the graph revision advances, not on worktree edits
   view.rerender(<GitGraphView root="/repo" />)
   await new Promise(resolve => setTimeout(resolve, 0))
   expect(api.gitGraphPage).toHaveBeenCalledTimes(1)
+  const empty = await screen.findByRole('status', { name: 'git.graph.empty' })
+  api.gitGraphPage.mockImplementationOnce(() => new Promise(() => {}))
   gitState.historyRevisions = { '/repo': 1 }
   view.rerender(<GitGraphView root="/repo" />)
   await waitFor(() => expect(api.gitGraphPage).toHaveBeenCalledTimes(2))
+  expect(screen.getByRole('status', { name: 'git.graph.empty' })).toBe(empty)
 })
 
 it('keeps rendered history visible while a background reload is in flight', async () => {

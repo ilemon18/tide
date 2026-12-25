@@ -31,7 +31,7 @@ beforeEach(() => {
   }
   read.mockImplementation(async (url: string) =>
     url === 'release-history.json'
-      ? { releases: [] }
+      ? { releases: [{ version: '0.9.0', date: '2026-12-01', notes: 'Earlier release' }] }
       : {
           version: '1.0.0',
           publishedAt: '2026-12-03',
@@ -71,11 +71,28 @@ it('disables only the unsupported default and lets a mobile visitor select eithe
   expect(document.querySelector('[data-primary-download]')?.getAttribute('href')).toContain(
     'tide-win.exe',
   )
+  const language = document.querySelector<HTMLSelectElement>('[data-locale]')!
+  expect(document.querySelector('a[href="#features"]')?.textContent).toBe('Features')
+  expect(document.querySelector('#features')?.textContent).toContain('local agent CLI')
+  language.value = 'zh-CN'
+  language.dispatchEvent(new Event('change', { bubbles: true }))
+  expect(document.title).toContain('VS Code 替代方案')
+  expect(document.querySelector('a[href="#features"]')?.textContent).toBe('功能')
+  expect(document.querySelector('#features')?.textContent).toContain('本地 Agent CLI')
+  expect(document.querySelector('[data-primary-download]')?.getAttribute('href')).toContain(
+    'tide-win.exe',
+  )
   document.querySelector<HTMLButtonElement>('[data-theme]')!.click()
   expect(document.querySelector('[data-primary-download]')?.getAttribute('href')).toContain(
     'tide-win.exe',
   )
 })
+it('shows the latest release without appending archived notes', async () => {
+  await import('./main')
+  await vi.waitFor(() => expect(document.querySelector('#updates')?.textContent).toContain('Sample release'))
+  expect(document.querySelector('#updates')?.textContent).not.toContain('Earlier release')
+})
+
 it('mounts only the current enlarged screenshot and releases it on close', async () => {
   await import('./main')
   await vi.waitFor(() =>

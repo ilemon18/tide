@@ -2,6 +2,7 @@
 import React from 'react'
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { readTaskPage } from '../store/agent'
 import type { AgentChat as Chat, AgentMessage as Message, AgentQueuedMessage } from '../store/agent'
 import { projectChoice } from '../lib/agentProjectDefaults'
 import type { AgentDraft } from '../lib/agentCommand'
@@ -37,6 +38,7 @@ vi.mock('../store/agent', () => ({
   useAgent: Object.assign((select: (state: unknown) => unknown) => select(state), {
     getState: () => ({ ...state, ...actions }), setState: (patch: Partial<typeof state>) => Object.assign(state, patch),
   }),
+  readTaskPage: vi.fn(),
   chatTabId: (id: string) => `chat:${id}`, findPendingQuestion: () => null, findPendingPlanAction: () => planGate.value,
 }))
 vi.mock('../store/tabs', () => ({ useTabs: (select: (state: unknown) => unknown) => select(tabs) }))
@@ -1065,4 +1067,36 @@ it.each(['expansion', 'touch', 'keyboard'])('pauses following for %s reading ges
   flushFrames()
   expect(metrics.top).toBe(top)
   expect(screen.getByRole('button', { name: 'agent.jumpToLatest' })).toBeTruthy()
+})
+
+it('navigates questions and searches visible reply text without stopping the running turn', async () => {
+  state.chats.chat.messages.unshift({ id: 'question', role: 'user', at: 1, text: 'Explain the update' })
+  render(<AgentChat chatId="chat" />)
+  fireEvent.click(screen.getByRole('button', { name: 'agent.findChat' }))
+  const input = await screen.findByRole('searchbox')
+  expect(await screen.findByText('Explain the update')).toBeTruthy()
+  fireEvent.change(input, { target: { value: 'output' } })
+  const hit = await screen.findByRole('button', { name: /Latest output/ })
+  fireEvent.click(hit)
+  expect(screen.queryByRole('searchbox')).toBeNull()
+  expect(actions.stop).not.toHaveBeenCalled()
+  expect(actions.loadPage).not.toHaveBeenCalled()
+})
+
+it('searches earlier messages without moving the chat until a result is selected', async () => {
+  state.chats.chat.status = 'idle'
+  state.running = {}
+  state.pages.chat = { hasEarlier: true }
+  const previous: Message = { id: 'earlier', role: 'user', text: 'Earlier request', at: 1 }
+  vi.mocked(readTaskPage).mockResolvedValueOnce({ messages: [previous], hasEarlier: false, hasLater: true })
+  actions.loadPage.mockImplementationOnce(async () => {
+    state.chats.chat = { ...state.chats.chat, messages: [previous] }
+  })
+  render(<AgentChat chatId="chat" />)
+  fireEvent.click(screen.getByRole('button', { name: 'agent.findChat' }))
+  const hit = await screen.findByText('Earlier request')
+  expect(actions.loadPage).not.toHaveBeenCalled()
+  await act(async () => { fireEvent.click(hit) })
+  expect(actions.loadPage).toHaveBeenCalledWith('chat', 'pending', expect.objectContaining({ messageId: 'earlier' }))
+  expect(screen.queryByRole('searchbox')).toBeNull()
 })

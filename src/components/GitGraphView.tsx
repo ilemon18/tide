@@ -1266,7 +1266,7 @@ export function GitGraphView({ root }: { root: string }) {
           </div>
           {error ? <div className="p-4 text-xs text-danger">{error}</div> : null}
         </div>
-        {!error && !loading && !rows.length && !renderWorking && (
+        {!error && pages.length > 0 && !rows.length && !renderWorking && (
           <TideEmptyState className="sticky left-0" label={t('git.graph.empty')} />
         )}
       </div>

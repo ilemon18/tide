@@ -35,7 +35,10 @@ it('clears a failed search on retry and ignores late errors from an older query'
   searchFiles.mockRejectedValueOnce('invalid pattern')
   await useSearch.getState().run()
   expect(useSearch.getState().searchError).toBe('invalid pattern')
-  await useSearch.getState().run()
+  const retry = toast.mock.calls.at(-1)![3]
+  expect(retry()).toBe(true)
+  await Promise.resolve()
+  expect(retry()).toBe(false)
   expect(useSearch.getState().searchError).toBeNull()
   let reject!: (reason: string) => void
   searchFiles.mockImplementationOnce(() => new Promise((_, fail) => { reject = fail }))
@@ -44,7 +47,7 @@ it('clears a failed search on retry and ignores late errors from an older query'
   reject('old failure')
   await stale
   expect(useSearch.getState().searchError).toBeNull()
-  expect(toast).not.toHaveBeenCalledWith('old failure', 'error')
+  expect(toast.mock.calls.some(([text]) => text === 'old failure')).toBe(false)
 })
 
 it('folds a searched folder into the files-to-include input instead of a scope', async () => {

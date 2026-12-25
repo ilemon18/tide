@@ -2,6 +2,7 @@
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { useRef, useState } from 'react'
 import { afterEach, expect, it, vi } from 'vitest'
+import { Button } from '../Button'
 import { ModalOverlay } from './Overlay'
 import { useDismissLayer } from './useDismissLayer'
 
@@ -210,4 +211,13 @@ it('gives an always-mounted dialog a fresh layer order when it opens later', () 
   fireEvent.keyDown(window, { key: 'Escape' })
   expect(screen.queryByRole('dialog', { name: 'Confirm' })).toBeNull()
   expect(screen.getByRole('dialog', { name: 'Existing' })).toBeTruthy()
+})
+
+it('retains the action name and blocks repeated clicks while a button is busy', () => {
+  const run = vi.fn()
+  render(<Button loading onClick={run}>Apply</Button>)
+  const button = screen.getByRole('button', { name: 'Apply' })
+  expect(button.getAttribute('aria-busy')).toBe('true')
+  fireEvent.click(button)
+  expect(run).not.toHaveBeenCalled()
 })

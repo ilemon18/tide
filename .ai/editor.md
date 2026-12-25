@@ -72,7 +72,8 @@ Tabs own open/save/restore; panes own EditorViews; `stateCache` belongs to tabs.
 - Context actions target the selected tab, preserve selection and use the native clipboard so undo/mirrors/dirty state stay connected.
 - Full-tier completions are heuristic unless lightweight; preview/large omit them. Choosing a formatter enables Manual; Prettier uses project/bundled copies and settings install formatters only. Apply only to an unchanged snapshot. Auto-save defaults off, saves named writable tabs after idle and rechecks the switch; `selectionRegistry` rejects hidden/stale views and cleans up on teardown.
 - Persist ordered project tabs, pins, wrap and caret in the primary window after restore. Keep the active file within both caps. Opt-in recovery stores bounded whole unsaved project texts as untitled copies without write targets. Exclude external, read-only and diff tabs. Clear on save/discard and disable.
-- Quick Open cancels superseded scans. Completion, crumbs and symbol search share outlines by text, tree and language. Windows batches breadcrumb edits and applies caret moves immediately.
-- TabBar handles unmodified arrows, Home and End on tab surfaces only. Child controls keep their keys and activation stays in the owning group.
+- Quick Open ranks window recents, open tabs and indexed favorites first, disables stale rows, debounces file searches for 200 ms and cancels superseded timers and scans. Completion, crumbs and symbol search share outlines by text, tree and language. Windows batches breadcrumb edits and applies caret moves immediately.
+- Maximizing follows the active pane. Keep both panes mounted and preserve split geometry until restored.
+- Tab search activates within its pane. TabBar handles unmodified arrows, Home and End on tab surfaces only. Child controls keep their keys and activation stays in the owning group.
 - Save As rechecks the draft after the picker and before closing. Edits during a write keep the draft open.
 - Keep Git gutter and ruler marks while rechecking the same file, mtime and dirty state. Never carry them across buffers.

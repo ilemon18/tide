@@ -132,6 +132,10 @@ pub struct Settings {
     pub go_live_enabled: bool,
     /// Show the lazily loaded project agent history list
     pub agent_history_enabled: bool,
+    #[serde(default = "default_true", deserialize_with = "deserialize_visibility")]
+    pub focus_mode_enabled: bool,
+    #[serde(default = "default_true", deserialize_with = "deserialize_visibility")]
+    pub notification_center_enabled: bool,
     /// Notify the owning window when a background task needs attention or finishes.
     #[serde(default = "default_true", deserialize_with = "deserialize_visibility")]
     pub agent_task_alerts: bool,
@@ -436,6 +440,8 @@ impl Default for Settings {
             agent_enabled: true,
             go_live_enabled: true,
             agent_history_enabled: true,
+            focus_mode_enabled: true,
+            notification_center_enabled: true,
             agent_task_alerts: true,
             agent_recovery: false,
             agent_menu_bar_progress: true,
@@ -1176,6 +1182,11 @@ assert!(out.get("theme").is_none(), "a retired key must not be written back");
     fn task_alerts_default_on_and_round_trip_off() {
         let legacy: Settings = serde_json::from_value(serde_json::json!({})).unwrap();
         assert!(legacy.agent_task_alerts);
+        assert!(legacy.focus_mode_enabled && legacy.notification_center_enabled);
+        let disabled: Settings = serde_json::from_value(serde_json::json!({
+            "focusModeEnabled": false, "notificationCenterEnabled": false
+        })).unwrap();
+        assert!(!disabled.focus_mode_enabled && !disabled.notification_center_enabled);
         assert!(!legacy.agent_recovery);
         let enabled: Settings = serde_json::from_value(serde_json::json!({ "agentRecovery": true })).unwrap();
         assert_eq!(serde_json::to_value(enabled).unwrap()["agentRecovery"], true);

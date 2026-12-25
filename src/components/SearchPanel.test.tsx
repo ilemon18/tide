@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import React from 'react'
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 
 // vi.mock factories are hoisted above the module body, so the spies have to be hoisted with them
@@ -212,6 +212,10 @@ it('opens a keyboard-selected result and returns to its file without triggering 
   const list = container.querySelector('.sidebar-scroll')!
   fireEvent.keyDown(list, { key: 'ArrowDown' })
   fireEvent.keyDown(list, { key: 'ArrowRight' })
+  act(() => useSearch.setState({ running: true }))
+  fireEvent.keyDown(list, { key: 'Enter' })
+  expect(openAt).not.toHaveBeenCalled()
+  act(() => useSearch.setState({ running: false, results: [{ ...file, matches: [{ ...match }] }] }))
   fireEvent.keyDown(list, { key: 'Enter', isComposing: true })
   expect(openAt).not.toHaveBeenCalled()
   fireEvent.keyDown(list, { key: 'Enter' })

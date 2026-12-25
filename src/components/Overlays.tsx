@@ -7,11 +7,13 @@ import { useUi } from '../store/ui'
 import { useShallow } from 'zustand/react/shallow'
 import { useFileIndex } from '../store/fileIndex'
 import { fuzzyMatch } from '../lib/fuzzy'
-import { MAX_RESULTS, quickOpenSearch, type QuickEntry as Entry } from '../lib/quickOpenSearch'
+import { MAX_RESULTS, quickOpenDefaults, quickOpenSearch, type QuickEntry as Entry } from '../lib/quickOpenSearch'
 import { buildCommands, type Command } from '../lib/commands'
 import { basename, dirname, joinRel } from '../lib/paths'
 import { newWindow, openFolderDialog, openWorkspace, removeRoot, revealInExplorer } from '../lib/actions'
 import { Icon } from './Icon'
+import { StatusIcon } from './StatusIcon'
+import { CopyButton } from './CopyButton'
 import { FileIcon } from './FileIcon'
 import { SymbolGlyph } from './SymbolGlyph'
 import { getEditorState } from '../editor/stateCache'
@@ -26,6 +28,7 @@ const FavoriteFilesDialog = lazy(() => import('./FavoriteFilesDialog').then(modu
 export function Overlays() {
   const overlay = useUi((s) => s.overlay)
   if (overlay === 'quickopen') return <QuickOpen />
+  if (overlay === 'notifications') return <NotificationCenter />
   if (overlay === 'commands') return <CommandPalette />
   if (overlay === 'projects') return <ProjectsPanel />
   if (overlay === 'favorites') return <Suspense fallback={null}><FavoriteFilesDialog /></Suspense>
@@ -84,6 +87,10 @@ function QuickOpen() {
   const groups = useTabs((s) => s.groups)
   const activeTab = useTabs((s) => s.tabs.find((item) => item.id === s.activeId) ?? null)
 
+  const tabs = useTabs(s => s.tabs)
+  const favorites = useWorkspace(s => s.favoriteFiles)
+  const openFiles = useMemo(() => tabs.filter(tab => !tab.external && (tab.kind === 'file' || tab.kind === 'image')), [tabs])
+  const openPaths = useMemo(() => new Set(openFiles.map(tab => tab.root + '\0' + tab.rel)), [openFiles])
   const paths = useFileIndex(useShallow(s => roots.map(({ id }) => s.byRoot[id]?.files)))
   const ensureIndex = useFileIndex((s) => s.ensure)
 
@@ -131,8 +138,11 @@ function QuickOpen() {
     return !cached || (cached.building && !cached.builtAt)
   }))
   const truncated = useFileIndex(s => fileMode && roots.some(root => s.byRoot[root.id]?.truncated))
+  const defaults = useMemo(() => !fileMode || fileLocation.fileQuery.trim() ? [] :
+    quickOpenDefaults(roots.map(({ id, name }, i) => ({ id, name, files: paths[i] ?? [] })), openFiles, favorites),
+    [fileMode, fileLocation.fileQuery, roots, paths, openFiles, favorites])
   const search = useMemo(() => {
-    if (!fileMode || indexing) return null
+    if (!fileMode || indexing || !fileLocation.fileQuery.trim()) return null
     return quickOpenSearch(roots.map(({ id, name }, i) => ({ id, name, files: paths[i] })), fileLocation.fileQuery)
     // Tree expansion and unrelated workspace updates must not restart a large scan.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -145,7 +155,12 @@ function QuickOpen() {
   }, [search])
   // Do not let a fast Enter select a result from the preceding query.
   const pending = !!search?.start && search.token !== finished?.token
-  const results = search?.immediate ?? (search && !pending ? finished?.entries ?? [] : [])
+  const results = search?.immediate ?? (search && !pending ? finished?.entries ?? [] : defaults)
+  const lastList = useRef<{ roots: string; rows: Entry[] } | null>(null)
+  useEffect(() => {
+    if (!pending) lastList.current = fileMode ? { roots: rootsKey, rows: results } : null
+  }, [pending, fileMode, rootsKey, results])
+  const visibleRows = pending && lastList.current?.roots === rootsKey ? lastList.current.rows : results
 
   const activePath = activeTab ? (activeTab.external ? activeTab.name : activeTab.rel) : ''
   const activeState = useMemo(() => {
@@ -183,8 +198,9 @@ function QuickOpen() {
 
   useEffect(() => setIndex(0), [query])
   useEffect(() => {
+    if (pending) return
     listRef.current?.querySelector('[data-active="true"]')?.scrollIntoView({ block: 'nearest' })
-  }, [index])
+  }, [index, pending])
 
   const close = () => setOverlay(null)
   const choose = (entry: Entry) => {
@@ -256,7 +272,7 @@ function QuickOpen() {
           placeholder={t('quickopen.placeholder')}
           className="h-11 flex-1 bg-transparent text-md outline-none placeholder:text-muted/60"
         />
-        {indexing ? (
+        {pending ? <span role="status" className="text-xs text-muted">{t('quickopen.searching')}</span> : indexing ? (
           <span className="text-xs text-muted">{t('quickopen.indexing')}</span>
         ) : null}
       </div>
@@ -267,7 +283,11 @@ function QuickOpen() {
         </div>
       ) : null}
 
-      <div ref={listRef} className="max-h-[52vh] overflow-y-auto py-1">
+      <div
+        ref={listRef}
+        aria-busy={pending || indexing}
+        className={`min-h-0 max-h-[52vh] overflow-y-auto py-1 ${fileMode ? 'h-[min(420px,52dvh)]' : ''}`}
+      >
         {symbolMode ? (
           symbolResults.length === 0 ? (
             <div className="px-3 py-6 text-center text-sm text-muted">{symbolEmptyText}</div>
@@ -304,25 +324,28 @@ function QuickOpen() {
             <span className="truncate">{t('quickopen.gotoLine', { line: gotoLocation.line })}</span>
             <span className="ml-auto shrink-0 text-xs text-muted">{t('quickopen.enter')}</span>
           </button>
-        ) : results.length === 0 ? (
+        ) : visibleRows.length === 0 ? (
           <div className="px-3 py-6 text-center text-sm text-muted">
-            {indexing ? t('quickopen.building') : pending ? t('quickopen.searching') : t('quickopen.noResults')}
+            {indexing ? t('quickopen.building') : pending ? null : t('quickopen.noResults')}
           </div>
         ) : (
-          results.map((entry, i) => (
+          visibleRows.map((entry, i) => (
             <button
               key={`${entry.root}:${entry.path}`}
-              data-active={i === index}
-              onMouseEnter={() => setIndex(i)}
-              onClick={() => choose(entry)}
+              data-active={!pending && i === index}
+              onMouseMove={() => { if (!pending) setIndex(i) }}
+              disabled={pending}
+              onClick={() => { if (!pending) choose(entry) }}
               // Same row language as the search panel: the name keeps the room, the path trails it
               data-tip={joinRel(entry.root, entry.path)}
-              className={`flex w-full items-center gap-2 px-3 py-[5px] text-left text-sm ${
-                i === index ? 'picker-current bg-active text-fg' : 'text-fg/90'
+              className={`flex w-full items-center gap-2 px-3 py-[5px] text-left text-sm disabled:cursor-wait ${
+                !pending && i === index ? 'picker-current bg-active text-fg' : 'text-fg/90'
               }`}
             >
               <FileIcon name={basename(entry.path)} size={15} />
               <span className="min-w-0 shrink truncate">{basename(entry.path)}</span>
+              {openPaths.has(entry.root + '\0' + entry.path) &&
+                <Icon name="check" size={12} className="shrink-0 text-accent" />}
               {dirname(entry.path) ? (
                 <span className="min-w-0 max-w-[60%] shrink-[999] truncate text-xs text-muted">
                   {dirname(entry.path)}
@@ -341,6 +364,60 @@ function QuickOpen() {
   )
 }
 
+function NotificationCenter() {
+  const t = useT()
+  const rows = useUi(s => s.notifications)
+  const close = () => useUi.getState().setOverlay(null)
+  return <Shell label={t('notifications.title')} onClose={close}>
+    <div className="flex h-11 shrink-0 items-center gap-2 border-b border-line-soft px-4">
+      <Icon name="clock" size={15} className="text-accent" />
+      <h2 className="flex-1 text-sm font-semibold">{t('notifications.title')}</h2>
+      {rows.length > 0 && <button className="rounded-[var(--r-control)] px-2 py-1 text-xs text-muted hover:bg-hover hover:text-fg"
+        onClick={() => useUi.getState().clearNotifications()}>{t('notifications.clear')}</button>}
+      <button className="toolbar-icon" aria-label={t('common.close')} onClick={close}><Icon name="close" size={13} /></button>
+    </div>
+    <div className="max-h-[52vh] overflow-y-auto overscroll-contain px-2 py-1">
+      {!rows.length && <p className="py-10 text-center text-sm text-muted">{t('notifications.empty')}</p>}
+      {rows.map(row => <div key={row.id} className="flex items-start gap-2.5 border-b border-line-soft px-2 py-3 last:border-0">
+        <StatusIcon tone={row.kind} size={15} className="mt-0.5 shrink-0" />
+        <div className="min-w-0 flex-1">
+          <div className="select-text whitespace-pre-wrap text-sm leading-relaxed [overflow-wrap:anywhere]">{row.text}</div>
+          <div className="mt-1 flex items-center gap-2 text-2xs text-muted">
+            {relativeTime(row.at / 1000)}
+            {row.count > 1 && <span className="rounded-full bg-hover px-1.5 tabular-nums">×{row.count}</span>}
+            {row.retry && <button className="rounded px-1 text-xs text-accent hover:bg-hover" onClick={() => {
+              close()
+              if (!row.retry?.()) useUi.getState().toast(t('notifications.expired'), 'warning')
+            }}>{t('common.retry')}</button>}
+          </div>
+        </div>
+        <CopyButton text={row.text} label={t('agent.copy')} tip={t('agent.copy')} iconOnly iconSize={13} className="h-6 w-6" />
+      </div>)}
+    </div>
+  </Shell>
+}
+
+// Keep identifiers only. Command closures capture the current selection and must expire on dismissal.
+let recentCommands: string[] = []
+
+function commandTitle(title: string, query: string) {
+  if (!query) return title
+  const indices = new Set<number>()
+  const chars = Array.from(title)
+  for (const term of query.toLocaleLowerCase().split(/\s+/)) {
+    let cursor = 0
+    const matched: number[] = []
+    for (const char of term) {
+      while (cursor < chars.length && chars[cursor].toLocaleLowerCase() !== char) cursor++
+      if (cursor === chars.length) break
+      matched.push(cursor++)
+    }
+    if (matched.length === Array.from(term).length) matched.forEach(index => indices.add(index))
+  }
+  return chars.map((char, index) => indices.has(index)
+    ? <span key={index} className="font-semibold text-accent">{char}</span> : char)
+}
+
 function CommandPalette() {
   const t = useT()
   const setOverlay = useUi((s) => s.setOverlay)
@@ -348,7 +425,10 @@ function CommandPalette() {
   const [index, setIndex] = useState(0)
   const listRef = useRef<HTMLDivElement>(null)
 
-  const capturedCommands = useMemo<Command[]>(() => buildCommands(), [])
+  const capturedCommands = useMemo<Command[]>(() => {
+    const rank = (id: string) => recentCommands.indexOf(id) < 0 ? recentCommands.length : recentCommands.indexOf(id)
+    return buildCommands().sort((a, b) => rank(a.id) - rank(b.id))
+  }, [])
   const shortcutOverrides = useSettings(state => state.shortcutOverrides)
   const commands = useMemo(() => capturedCommands.map(command => ({ ...command, shortcut: shortcutLabel(command.id) })), [capturedCommands, shortcutOverrides])
 
@@ -377,6 +457,7 @@ function CommandPalette() {
   const close = () => setOverlay(null)
   const run = (command: Command) => {
     close()
+    recentCommands = [command.id, ...recentCommands.filter(id => id !== command.id)].slice(0, 12)
     void command.run()
   }
 
@@ -411,6 +492,7 @@ function CommandPalette() {
         {results.map((cmd, i) => (
           <button
             key={cmd.id}
+            aria-label={`${t(cmd.groupKey)} ${t(cmd.titleKey)}`}
             data-active={i === index}
             onMouseEnter={() => setIndex(i)}
             onClick={() => run(cmd)}
@@ -421,7 +503,8 @@ function CommandPalette() {
             <span className="w-[96px] shrink-0 truncate text-2xs font-medium text-muted">
               {t(cmd.groupKey)}
             </span>
-            <span className="truncate">{t(cmd.titleKey)}</span>
+            <span className="truncate">{commandTitle(t(cmd.titleKey), q)}</span>
+            {!q && recentCommands.includes(cmd.id) && <Icon name="clock" size={11} className="shrink-0 text-muted" />}
             {cmd.shortcut ? (
               <span className="ml-auto shrink-0 text-xs text-muted">{cmd.shortcut}</span>
             ) : null}

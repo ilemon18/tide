@@ -4,25 +4,25 @@
   line-height: 1.65;
   color: var(--fg);
   background: var(--bg);
-  --bg: #f8faf9;
-  --fg: #213632;
-  --muted: #65746e;
-  --line: #dde5e1;
-  --support: #eef3f0;
-  --accent: #2a6560;
+  --bg: #f6f8fc;
+  --fg: #243247;
+  --muted: #586980;
+  --line: #dce3ed;
+  --support: #edf2f8;
+  --accent: #3867a6;
   --accent-fg: #fff;
-  --shadow: #153b3124;
+  --shadow: #24324724;
   color-scheme: light;
   scroll-behavior: smooth;
 }
 :root[data-theme='dark'] {
-  --bg: #182321;
-  --fg: #e6eeeb;
-  --muted: #a0b1aa;
-  --line: #344540;
-  --support: #233530;
-  --accent: #8ac5b5;
-  --accent-fg: #182a23;
+  --bg: #1f1f1f;
+  --fg: #cccccc;
+  --muted: #9d9d9d;
+  --line: #313131;
+  --support: #2a2d2e;
+  --accent: #75beff;
+  --action-bg: #0078d4;
   --shadow: #0006;
   color-scheme: dark;
 }
@@ -80,7 +80,7 @@ h2 {
   text-wrap: balance;
 }
 h1 {
-  font-size: clamp(42px, 6.2vw, 84px);
+  font-size: clamp(32px, 9cqi, 76px);
 }
 h2 {
   font-size: clamp(28px, 3.4vw, 44px);
@@ -141,13 +141,37 @@ footer a:hover {
   font-size: 13px;
   white-space: nowrap;
 }
-select {
+.picker {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+.picker select {
+  appearance: none;
   border: 1px solid var(--line);
-  border-radius: 6px;
-  padding: 7px 10px;
   background: var(--bg);
   font-size: 13px;
   min-width: 95px;
+  height: 34px;
+  padding: 0 32px 0 12px;
+  border-radius: 8px;
+  font-weight: 500;
+  line-height: 1.4;
+}
+.picker svg {
+  position: absolute;
+  right: 10px;
+  width: 15px;
+  height: 15px;
+  color: var(--muted);
+  pointer-events: none;
+}
+.picker select:is(:hover, :focus-visible) {
+  background: var(--support);
+  border-color: var(--accent);
+}
+.picker select:is(:hover, :focus-visible) + svg {
+  color: var(--accent);
 }
 .icon-button {
   display: inline-flex;
@@ -175,13 +199,8 @@ main {
   align-items: end;
   padding: 0 24px 56px;
 }
-.eyebrow {
-  display: block;
-  margin-bottom: 20px;
-  font-size: 11px;
-  letter-spacing: 0.16em;
-  color: var(--accent);
-  font-weight: 650;
+.hero-copy {
+  container-type: inline-size;
 }
 h1 span {
   display: block;
@@ -202,6 +221,9 @@ h1 span {
   font-size: 13px;
   color: var(--muted);
 }
+.hero-download .picker {
+  min-width: 0;
+}
 .hero-download select {
   width: 100%;
 }
@@ -217,11 +239,11 @@ h1 span {
   font-weight: 550;
 }
 .primary {
-  background: var(--accent);
+  background: var(--action-bg, var(--accent));
   color: var(--accent-fg);
 }
 .primary:hover:not(:disabled) {
-  filter: brightness(1.08);
+  filter: brightness(0.92);
 }
 .hero-download .button,
 .hero-download small {
@@ -245,10 +267,6 @@ h1 span {
 }
 .section-heading h2 {
   max-width: 20ch;
-}
-.section-heading p {
-  font-size: 14px;
-  max-width: 40ch;
 }
 .showcase h2 {
   font-size: clamp(26px, 3vw, 38px);
@@ -487,11 +505,6 @@ h1 span {
 .checksum:hover {
   color: var(--accent);
 }
-.requirements {
-  font-size: 12px;
-  margin-top: 28px;
-  max-width: 90ch;
-}
 .release-entry,
 .faq details {
   border-bottom: 1px solid var(--line);
@@ -572,10 +585,8 @@ footer {
   font-size: 12px;
 }
 footer .wordmark {
-  font-size: 18px;
-}
-footer p {
   margin-right: auto;
+  font-size: 18px;
 }
 footer > a:last-child {
   display: flex;
@@ -596,7 +607,7 @@ footer svg {
   color: var(--fg);
 }
 .lightbox::backdrop {
-  background: #102a22c9;
+  background: #000000bd;
 }
 .lightbox-bar {
   display: flex;
@@ -641,7 +652,7 @@ footer svg {
   left: 16px;
   top: -100px;
   z-index: 30;
-  background: var(--accent);
+  background: var(--action-bg, var(--accent));
   color: var(--accent-fg);
   padding: 8px 12px;
 }
@@ -678,6 +689,12 @@ footer svg {
     padding-inline: 0;
   }
 }
+@media (min-width: 641px) and (max-width: 760px) {
+  .hero-top {
+    grid-template-columns: 1fr 210px;
+    gap: 24px;
+  }
+}
 @media (max-width: 640px) {
   main {
     padding: 0 20px;
@@ -688,7 +705,8 @@ footer svg {
   }
   .site-header nav {
     font-size: 12px;
-    gap: 12px;
+    gap: 8px;
+    flex-wrap: wrap;
   }
   .header-tools {
     gap: 7px;
@@ -699,10 +717,13 @@ footer svg {
   .repository-link svg {
     display: none;
   }
-  select {
+  .picker select {
     min-width: 82px;
-    padding: 6px;
     font-size: 12px;
+    padding-inline: 8px 26px;
+  }
+  .picker svg {
+    right: 7px;
   }
   .wordmark {
     font-size: 18px;
@@ -719,6 +740,9 @@ footer svg {
     gap: 28px;
     padding-bottom: 32px;
   }
+  h1 {
+    font-size: clamp(28px, 9cqi, 48px);
+  }
   .hero-copy p {
     font-size: 14px;
     margin-top: 18px;
@@ -729,17 +753,11 @@ footer svg {
   .hero-download small {
     text-align: left;
   }
-  .eyebrow {
-    margin-bottom: 14px;
-  }
   .showcase {
     padding: 24px 0 32px;
   }
   .section-heading {
     display: block;
-  }
-  .section-heading p {
-    margin-top: 14px;
   }
   .shot-card {
     flex-basis: 82vw;
@@ -781,9 +799,6 @@ footer svg {
   .faq {
     padding-block: 44px;
   }
-  .requirements {
-    font-size: 11px;
-  }
   .updates .section-heading {
     display: flex;
     align-items: center;
@@ -810,10 +825,6 @@ footer svg {
   footer {
     padding: 24px 20px;
     gap: 16px;
-  }
-  footer p {
-    flex-basis: calc(100% - 80px);
-    margin-right: 0;
   }
 }
 @media (prefers-reduced-motion: reduce) {

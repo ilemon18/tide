@@ -112,6 +112,19 @@ export function ContextMenu({
     })
   }, [x, y, visibleItems, maxHeight, minWidth])
 
+  useLayoutEffect(() => {
+    if (!searchLabel || activeIndex < 0) return
+    const list = listRef.current
+    if (!list) return
+    if (virtual) {
+      const top = activeIndex * MENU_ROW_HEIGHT
+      if (top < list.scrollTop) list.scrollTop = top
+      else if (top + MENU_ROW_HEIGHT > list.scrollTop + list.clientHeight)
+        list.scrollTop = top + MENU_ROW_HEIGHT - list.clientHeight
+      setScrollTop(list.scrollTop)
+    } else rowRefs.current[activeIndex]?.scrollIntoView?.({ block: 'nearest' })
+  }, [activeIndex, searchLabel, virtual])
+
   const openSubmenu = (index: number, row = rowRefs.current[index]) => {
     const item = visibleItems[index]
     if (!item || item.type === 'separator' || !item.submenu?.length || !row) return
@@ -143,6 +156,7 @@ export function ContextMenu({
       if (!ref.current?.contains(target as Node) && !anchor?.contains(target as Node)) onClose()
     }
     const onKey = (e: KeyboardEvent) => {
+      if (e.isComposing || e.keyCode === 229) return
       // Parent and submenu menus share the document listener. While a submenu is open, let it
       // handle navigation and activation so one key press cannot trigger an item in both menus.
       if (submenu && e.key !== 'Escape' && e.key !== 'ArrowLeft') return
@@ -178,12 +192,15 @@ export function ContextMenu({
         setSubmenu(null)
         return
       }
-      if (e.key === 'Enter' && activeIndex >= 0) {
-        const item = visibleItems[activeIndex]
+      if (e.key === 'Enter') {
+        const target = activeIndex >= 0 ? activeIndex :
+          searchLabel && search.trim() && e.target instanceof HTMLInputElement ? enabledIndices()[0] : undefined
+        if (target === undefined) return
+        const item = visibleItems[target]
         if (item && item.type !== 'separator' && !item.disabled) {
           e.preventDefault()
           e.stopPropagation()
-          if (item.submenu?.length) openSubmenu(activeIndex)
+          if (item.submenu?.length) openSubmenu(target)
           else {
             if (!item.keepOpen) onClose()
             item.onClick?.()
@@ -198,7 +215,7 @@ export function ContextMenu({
       document.removeEventListener('mousedown', onDown, true)
       document.removeEventListener('keydown', onKey, true)
     }
-  }, [onClose, anchor, visibleItems, activeIndex, submenu, group, searchLabel])
+  }, [onClose, anchor, visibleItems, activeIndex, submenu, group, searchLabel, search])
 
   const parentItem = submenu ? visibleItems[submenu.index] : undefined
   const submenuItems = parentItem && parentItem.type !== 'separator' ? parentItem.submenu ?? [] : []

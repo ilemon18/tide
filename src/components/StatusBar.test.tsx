@@ -27,7 +27,7 @@ const { state, sync, languages } = vi.hoisted(() => ({
     },
     settings: {
       activityBarGitVisible: false,
-      agentEnabled: true,
+      agentEnabled: true, focusModeEnabled: true, notificationCenterEnabled: true,
       appearance: 'system',
       palette: { dark: true, ui: { accent: '#4488ff' } },
       formatMode: 'off',
@@ -100,6 +100,7 @@ import { openSettings } from '../lib/actions'
 
 beforeEach(() => {
   vi.spyOn(document, 'hasFocus').mockReturnValue(true)
+  state.settings.focusModeEnabled = state.settings.notificationCenterEnabled = true
   state.settings.favoriteFilesVisible = true
   state.tabs.tabs = []
   state.tabs.activeId = null
@@ -121,6 +122,13 @@ it('keeps branch controls available with Source Control hidden and syncs the act
   expect(sync).toHaveBeenCalledExactlyOnceWith('/repo')
 })
 
+it('keeps appearance controls accessible from the compact menu', () => {
+  render(<StatusBar />)
+  fireEvent.click(screen.getByRole('button', { name: 'status.more' }))
+  fireEvent.click(screen.getByText('status.appearanceToggleTip'))
+  expect(state.settings.toggleAppearance).toHaveBeenCalledOnce()
+})
+
 it('opens settings when the memory readout is clicked', async () => {
   render(<StatusBar />)
   const memory = await screen.findByRole('button', { name: /status.openSettingsTip/ })
@@ -138,4 +146,26 @@ it('hosts the update badge and task center', async () => {
   render(<StatusBar />)
   expect(screen.getByTestId('update-badge')).toBeTruthy()
   expect(await screen.findByTestId('task-center')).toBeTruthy()
+})
+
+it('offers reversible focus and split controls alongside notifications', () => {
+  const focus = vi.fn(), zoom = vi.fn()
+  const view = render(<StatusBar onFocusMode={focus} onZoom={zoom} />)
+  fireEvent.click(screen.getByRole('button', { name: 'layout.focus' }))
+  fireEvent.click(screen.getByRole('button', { name: 'layout.maxPane' }))
+  expect(focus).toHaveBeenCalledOnce()
+  expect(zoom).toHaveBeenCalledOnce()
+  view.rerender(<StatusBar focusMode zoomed onFocusMode={focus} onZoom={zoom} />)
+  expect(screen.getByRole('button', { name: 'layout.exitFocus', pressed: true })).toBeTruthy()
+  expect(screen.getByRole('button', { name: 'layout.restorePane', pressed: true })).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: 'notifications.title' }))
+  expect(state.ui.setOverlay).toHaveBeenCalledWith('notifications')
+  state.settings.focusModeEnabled = false
+  view.rerender(<StatusBar onFocusMode={focus} onZoom={zoom} />)
+  expect(screen.queryByRole('button', { name: 'layout.focus' })).toBeNull()
+  expect(screen.getByRole('button', { name: 'notifications.title' })).toBeTruthy()
+  state.settings.notificationCenterEnabled = false
+  view.rerender(<StatusBar onFocusMode={focus} onZoom={zoom} />)
+  expect(screen.queryByRole('button', { name: 'notifications.title' })).toBeNull()
+  expect(screen.getByRole('button', { name: 'layout.maxPane' })).toBeTruthy()
 })
