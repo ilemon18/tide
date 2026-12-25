@@ -138,7 +138,7 @@ it('shows up to eight user-added favorite files and exposes add and more actions
   }))
   render(<Welcome />)
   const region = screen.getByRole('region', { name: 'favorites.title' })
-  const cards = within(region.querySelector<HTMLElement>('.welcome-project-grid')!).getAllByRole('button', { name: /^Project / })
+  const cards = within(region.querySelector<HTMLElement>('.welcome-project-grid')!).getAllByRole('button', { name: /^file-\d+\.ts$/ })
   expect(cards.map(card => card.textContent)).toEqual(Array.from({ length: 8 }, (_, index) => `file-${index}.ts`))
 
   fireEvent.click(within(region).getByRole('button', { name: 'favorites.addFile' }))
