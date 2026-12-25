@@ -2,6 +2,18 @@
 
 Generated from release tags and commit ranges. Missing version tags are not invented.
 
+## v0.0.63 — 2026-12-25
+
+- On macOS, the project badge sits beside the native window controls. The controls align with the project name and file tree when the sidebar is open.
+- 在 macOS 上，项目徽标移至原生窗口按钮旁。展开侧栏时，红绿灯与项目名和文件树左侧对齐。
+- Sync from Source Control or the status bar and see incoming and outgoing commit counts. Pull, Push and Fetch remain available in the repository menu.
+- 在源代码管理面板或状态栏同步仓库，查看待拉取和待推送的提交数。仍可在仓库菜单中单独拉取、推送或获取更新。
+- Back and Forward skip Agent chats and preserve editor history. Remove recent projects from Welcome without opening them.
+- 后退和前进会跳过 Agent 会话，保留编辑器导航历史。可直接在欢迎页移除最近项目记录，无需打开项目。
+
+- feat(ui): refine workspace navigation and unify Git sync controls (a3cae49)
+- test(welcome): match favorite file buttons by filename (df8b5e4)
+
 ## v0.0.62 — 2026-12-24
 
 - Fixed the editor error when showing the file’s Git blame summary. Screen readers now announce the name and task count for each Agent task filter.
