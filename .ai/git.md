@@ -45,24 +45,22 @@ keywords:
 ---
 # Git, diff and conflicts
 
-- Source Control and the status bar share `GitSyncButton` and the store's repository-scoped sync. During Fetch, the sync icon shows progress and the status text stays screen-reader only. Keep individual Pull, Push and Fetch actions in the repository menu.
+Store owns status/actions. Rust owns mutations, paths and processes. See [UI](./git-ui.md), [graph](./git-extensions.md), [previews](./git-tools.md). Use `git -C`, LC_ALL=C, closed stdin, bounded timeouts, no prompts/editor/pager and Windows verbatim/UNC handling.
 
-The store owns status/actions; Rust owns mutations, paths and processes. UI: [git-ui.md](./git-ui.md); graph: [git-extensions.md](./git-extensions.md); previews: [git-tools.md](./git-tools.md). `DiffView`/`diffScroll` position views; `editor/conflicts` owns conflict edits.
+- Share repository-scoped GitSyncButton across GitPanel/status bar. Fetch uses icon progress and screen-reader text. Keep individual Pull/Push/Fetch in repository menu. Align trailing actions, review and status under commit options. Derive hints from commit gates. Distinguish clean/filtered empty labels on the centered Tide mark. Hide it while reading, retain cached rows and offer Retry after initial failure without snapshot.
+- Serialize optimistic stage/unstage/single discard per root against index.lock. Keep commit/pull/push/fetch/undo/operations exclusive. Coalesce NUL porcelain v2 reads, retry once on drift. Refresh on filesystem/save/terminal/Agent/focus. Gate idle polling on autoRefresh. Pure .git batches skip tree/file reloads. Advance revisions on .git/HEAD/branch/ahead-behind changes. Preserve scroll across revision/diff epochs. Separate Graph navigation from checkout with full OIDs.
+- Ordinary commits retain hooks. Explicit skip-checks uses --no-verify. Managed amend/merge/cherry-pick/revert/rebase use a private empty hooks path throughout, including continue/skip/abort. Never change config.
+- Discard All confirms, snapshots, suspends refresh/save and rejects drift, unsafe paths, conflicts or placeholders before mutation. Check untracked paths first. Restore tracked from index. Stop on failure and restore only unprocessed rows. Stash excludes untitled, Pop omits --index. Confirm soft reset for Undo Last Commit. Reset All confirms tracked loss, preserves untracked and reports git.noCommitToReset without HEAD.
 
-- Offer Retry after an initial status read ends without a snapshot. Keep existing rows through background refresh.
-- Stage/unstage/single discard update optimistically and queue per root so mutations never race `index.lock`; commit, pull, push, fetch, undo and operations stay exclusive. Coalesce refreshes and retry once if a read changes itself. Read NUL-delimited porcelain v2; filesystem/save/terminal/agent/focus refresh, `autoRefresh` gates idle polling and pure `.git` batches never reload tree/files. `.git`/HEAD/branch/ahead-behind changes advance revisions; worktree diffs use revision/diff epochs and background reloads keep scroll. Branch payloads carry full OIDs and separate checkout from Graph navigation.
-- Normal commits keep hooks. Tide-managed amend/merge/cherry-pick/revert/rebase suppress all hooks through a private empty hooks path for every step including continue/skip/abort, without config changes. Explicit skip-checks keeps `--no-verify` for ordinary commits.
-- Blame reads disk or dirty buffers via `blame --contents -`, rejects stale rows and preserves rename/previous paths; untracked new files are synthesized as uncommitted lines by the current user, and their working-tree hover diff compares against `/dev/null`; when inline blame is enabled, a file-level summary above line 1 shows the latest author and time with a hover list of distinct authors; hover reads are serialized and failure-silent.
-- Discard All confirms/snapshots, suspends refresh/save and validates paths/conflicts/placeholders before mutation; drift rejects the snapshot. Restore tracked files from the index, check untracked paths first, stop at first failure and restore only unprocessed rows. Stash excludes untitled buffers and Pop never uses `--index`. Undo last commit is a confirmed soft reset; Reset All confirms tracked loss, keeps untracked files and reports `git.noCommitToReset` without HEAD.
-- Turn snapshots use a disposable index and `turn_changes`/`git_turn_diff`. Undo pauses edits/saves, drains index writes, validates full tree IDs/literal paths and rename sides against blob/mode/index, restores only selected worktree/index deltas and never commits; missing trees fail with `git.turnSnapshotMissing`.
-- The session-only Agent filter follows the latest loaded card by root/chat/message. Match both rename paths,
-  exclude undone rows, keep conflicts visible and restrict group actions to listed files. File membership never
-  implies line ownership. Keep normal diff tabs and line staging. On Git revisions, `git_turn_review_paths`
-  compares HEAD and disk to the two trees for visible files within `MAX_TURN_FILES` in `commands/git.rs`.
-  Ignore late results and flag unsaved or partially staged files separately from snapshot review marks.
-- A filtered commit still includes the full index. Count hidden staged rows including outside the workspace,
-  require explicit confirmation for mixed scope and hide staged Agent actions there. Recheck the HEAD and
-  porcelain fingerprint immediately before commit. Never stage, commit or push on navigation.
-- Previews compare HEAD to worktree; `/dev/null` applies only to unborn/untracked and caps live in `memoryBudget`/Rust. Only unstaged worktree after-panes are editable; staged, binary, truncated, over-limit, deleted and dirty-overlap cases stay read-only. Saving refreshes epochs and protects unsaved closes; editable diffs/conflicts keep top line and mirrored panes suppress echo. Mirrored panes refresh their viewport inside the same scroll event (virtual rows commit synchronously, CodeMirror requests a measure before paint) so fast scrolling never exposes a blank slice.
-- Git processes use `git -C`, no prompts/editor/pager, `LC_ALL=C`, closed stdin, bounded timeouts and Windows verbatim/UNC path handling.
-- GitPanel derives submit guidance from the existing commit gates. Empty change lists center the monochrome Tide mark below the controls, with distinct accessible labels for filtered and clean states. During status reads preserve cached rows and suppress the empty mark.
+## Agent changes
+
+- Disposable index snapshots use turn_changes/git_turn_diff. Undo pauses edits/saves, drains index writes, checks full tree IDs, literal paths and rename sides against blob/mode/index. Restore selected worktree/index deltas only. Missing trees fail with git.turnSnapshotMissing. Never commit on undo.
+- Session filter follows latest loaded root/chat/message card. Match both rename paths, omit undone rows, retain conflicts and limit group actions to listed files. File scope grants no line ownership. Preserve diff tabs and line staging.
+- On revisions, git_turn_review_paths compares visible HEAD/disk files with both trees within MAX_TURN_FILES in commands/git.rs. Reject stale results. Separate unsaved/partial staging flags from review.
+- Filtered commits include the full index. Count hidden staged files even outside workspace. Mixed scope requires confirmation and hides staged Agent actions. Recheck HEAD/porcelain fingerprint immediately before commit. Navigation never stages, commits or pushes.
+
+## Diff
+
+- Blame uses disk or dirty buffers via `blame --contents -`. Reject stale rows, preserve rename/previous paths. Untracked lines belong to current user, uncommitted. Inline summary shows latest author/time and distinct authors on hover. Serialize hover reads and suppress failures.
+- Compare HEAD/worktree with /dev/null only for unborn/untracked. Caps belong to memoryBudget/Rust. Edit only unstaged worktree after-panes. Lock binary, truncated, oversized, deleted and dirty-overlap cases. Refresh epochs on save and guard unsaved closes.
+- DiffView/diffScroll and editor/conflicts preserve top line through edits. Suppress mirror echo. Update both viewports on the same scroll event, committing virtual rows synchronously and requesting CodeMirror measurement before paint.

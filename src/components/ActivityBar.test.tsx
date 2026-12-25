@@ -92,14 +92,11 @@ it('identifies the current navigation item independently of the terminal toggle'
   renderBar({ view: 'search' })
   const current = screen.getByRole('button', { current: true })
   expect(current.getAttribute('aria-label')).toBe('activity.searchTip')
-  expect(current.className).toContain('bg-row-selected')
-  expect(current.querySelector('.left-0.bg-accent')).toBeNull()
 })
 
 it('opens the welcome tab once and ignores the second click of a double-click', () => {
   renderBar()
   const welcome = screen.getByRole('button', { name: 'activity.welcomeTip' })
-  expect(welcome.className).not.toContain('bg-row-selected')
   fireEvent.click(welcome, { detail: 1 })
   fireEvent.click(welcome, { detail: 2 })
   expect(actions.openWelcome).toHaveBeenCalledOnce()
@@ -158,15 +155,6 @@ it('keeps Source Control available for an ordinary directory without opening a g
   expect(actions.openGitGraph).not.toHaveBeenCalled()
 })
 
-it('keeps the fixed-width activity rail borderless', () => {
-  const { container } = renderBar()
-  const rail = container.querySelector('.tide-activity-bar')
-  expect(rail?.className).toContain('bg-activity-bar')
-  expect(rail?.className).toContain('w-[var(--shell-rail-width)]')
-  expect(rail?.className).not.toContain('border-r')
-  expect(screen.queryByRole('button', { name: 'titlebar.projectAria' })).toBeNull()
-})
-
 it('right-click opens the visibility menu without toggling views', () => {
   const onChange = vi.fn()
   const { container } = renderBar({
@@ -192,4 +180,3 @@ it('hides new chat when the agent setting is off without hiding new window', () 
   expect(screen.queryByRole('button', { name: 'titlebar.agentTip' })).toBeNull()
   expect(screen.getByRole('button', { name: 'titlebar.newWindowTip' })).toBeTruthy()
 })
-

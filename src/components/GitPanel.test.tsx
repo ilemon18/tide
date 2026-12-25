@@ -120,14 +120,21 @@ function selectTurn(patch: Partial<AgentTurnChanges> = {}) {
   return changes
 }
 
-it('centers file status letters in a fixed-width column under the review action', () => {
+it('aligns trailing Git controls, staged review and file status in one column', () => {
   git.statuses['/repo'].staged = [{ path: 'staged.ts', status: 'M' }]
-  render(<GitPanel />)
+  const { container } = render(<GitPanel />)
   const badge = within(screen.getByTitle('staged.ts')).getByText('M')
   expect(badge.classList.contains('block')).toBe(true)
   expect(badge.classList.contains('text-center')).toBe(true)
   const review = button('git.assist.review')
   expect(review.classList.contains('tide-review-staged')).toBe(true)
+  const toolbar = within(container.querySelector<HTMLElement>('.git-panel-tools')!)
+  const clear = button('git.clearCommitMessage')
+  expect(clear.parentElement?.classList.contains('right-0')).toBe(true)
+  for (const slot of [toolbar.getByRole('button', { name: 'git.moreActions' }), clear,
+    button('git.commitOptions'), review.parentElement, badge.parentElement]) {
+    expect(slot?.classList.contains('w-7')).toBe(true)
+  }
   for (const element of [badge, review]) {
     expect(element.classList.contains('w-[18px]')).toBe(true)
   }

@@ -66,8 +66,7 @@ keywords:
 ---
 # Agent execution and replies
 
-CLIs own auth/models/tools; Rust owns process lifetime, provider adapters and cleanup; the store owns queues,
-transcripts and UI. Input: [agent-composer.md](./agent-composer.md); history: [agent-storage.md](./agent-storage.md).
+CLIs own auth/models/tools. Rust owns adapters/processes. The store owns queues/transcripts/UI. See [input](./agent-composer.md) and [history](./agent-storage.md).
 
 - Discovery merges GUI/login-shell PATH and ranks supported CLIs by version unless overridden. Project defaults are
   opt-in per root and store only CLI, provider, model and effort. A provider is an endpoint plus `cli`; IPC sends
@@ -77,18 +76,17 @@ transcripts and UI. Input: [agent-composer.md](./agent-composer.md); history: [a
 - Rust authorizes one turn per chat, caps output/stderr and reaps process groups on completion, cancel, close or
   exit. Run ids/sequences reject stale events. Flush Unicode batches before completion. FIFO sends restore owned
   drafts only. Questions/plans block sends. During work, local reset/restart controls queue until a successful
-  turn boundary. Failed controls block the queue at its head. Bounded [menu-bar](./menu-bar.md) display metadata
-  stays local to queued/live turns, outside transcripts and adapters.
-- Tasks use owned tabs, no I/O. Cache draft presence only. Reuse rows on typing/streaming. Tick visible rows only.
+  turn boundary. Failed controls block the queue at its head. Keep [menu-bar](./menu-bar.md) metadata out of transcripts and adapters.
+- Tasks read owned tabs without I/O. Cache only draft presence. Reuse typing/streaming rows. Tick visible rows only.
   Filter by title/project name, count once, keep selection by chat ID. Decisions outrank latest-page results.
   Flag interruptions, held queues, failed or waiting backups and same-turn check issues. `resumeChat` never
   sends. Unsent opens the composer. Reply jumps can reveal dismissed continuation.
-  Task rows may mark all applied files in one complete current turn reviewed without changing verification.
+  Labeled review icon with tooltip marks only applied files of one complete current turn. Preserve verification.
 - Task summaries page on demand without moving the chat. Flag gaps and truncation. Follow renames and use each
   file's latest unreverted review mark. Diffs compare recorded trees only. Copy bounded reply excerpts, paths and
   results locally. Only explicit send passes edited text as transient data to a fresh read-only chat.
 - Alert only on live background transitions to waiting, failure or completion, including review. Skip foreground
-  chats, replay, cancellation and review edits. Settings own the opt-out. The macOS menu remains independent.
+  chats, replay, cancellation and review edits. Settings own the opt-out. The macOS menu is independent.
 - Preview one snapshot file, ignoring late reads. Keep original indices and count applied files only. Advance
   and wrap on accepted marks. Alt+Up/Down navigate, Alt+Enter toggles. Share undo guards and confirmation,
   preserving bulk selection. Append selected rows or edited failure logs to the draft without sending.

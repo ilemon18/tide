@@ -132,6 +132,10 @@ struct Gate {
     transition: Cell<bool>,
 }
 impl Gate {
+    fn begin_apply(&self) -> bool {
+        !self.transition.get() && !self.applying.replace(true)
+    }
+
     fn enqueue(&self) -> bool {
         !self.transition.get() && !self.applying.get() && !self.pending.replace(true)
     }
@@ -161,16 +165,13 @@ impl Observers {
         object: &AnyObject,
         name: &NSNotificationName,
         id: u64,
-        transition: Option<bool>,
+        notify: fn(&Caption),
     ) {
         // AppKit delivers these view/window notifications synchronously on the main thread.
         // Capture only the generation so a queued callback cannot keep a window alive.
         let block = RcBlock::new(move |_| {
             if let Some(c) = lookup(id) {
-                if let Some(active) = transition {
-                    c.gate.transition.set(active);
-                }
-                c.schedule(true);
+                notify(&c);
             }
         });
         self.0.push(unsafe {
@@ -185,6 +186,14 @@ impl Observers {
 }
 
 impl Caption {
+    fn moved(&self) {
+        // AppKit can reset the title bar during drag tracking. The main queue may
+        // run after that frame is visible, even if a frame observer already queued work.
+        if self.apply() {
+            self.schedule(false);
+        }
+    }
+
     fn schedule(&self, retry: bool) {
         if !self.gate.enqueue() {
             return;
@@ -223,7 +232,7 @@ impl Caption {
                     view,
                     unsafe { NSViewFrameDidChangeNotification },
                     self.id,
-                    None,
+                    |c| c.schedule(true),
                 );
             }
         }
@@ -241,10 +250,9 @@ impl Caption {
         let Some(window) = self.window.load() else {
             return false;
         };
-        if self.gate.transition.get()
-            || window.styleMask().contains(NSWindowStyleMask::FullScreen)
+        if window.styleMask().contains(NSWindowStyleMask::FullScreen)
             || window.isMiniaturized()
-            || self.gate.applying.replace(true)
+            || !self.gate.begin_apply()
         {
             return false;
         }
@@ -259,6 +267,7 @@ impl Caption {
         let mut events = Observers::default();
         // AppKit notification names are immutable framework globals.
         unsafe {
+            events.watch(window, NSWindowDidMoveNotification, id, Caption::moved);
             for name in [
                 NSWindowDidDeminiaturizeNotification,
                 NSWindowDidEndLiveResizeNotification,
@@ -266,19 +275,22 @@ impl Caption {
                 NSWindowDidChangeBackingPropertiesNotification,
                 NSWindowDidChangeOcclusionStateNotification,
             ] {
-                events.watch(window, name, id, None);
+                events.watch(window, name, id, |c| c.schedule(true));
             }
             for name in [
                 NSWindowWillEnterFullScreenNotification,
                 NSWindowWillExitFullScreenNotification,
             ] {
-                events.watch(window, name, id, Some(true));
+                events.watch(window, name, id, |c| c.gate.transition.set(true));
             }
             for name in [
                 NSWindowDidEnterFullScreenNotification,
                 NSWindowDidExitFullScreenNotification,
             ] {
-                events.watch(window, name, id, Some(false));
+                events.watch(window, name, id, |c| {
+                    c.gate.transition.set(false);
+                    c.schedule(true);
+                });
             }
         }
         let caption = Rc::new(Self {
@@ -389,6 +401,21 @@ mod tests {
     #[test]
     fn missing_button_skips_the_entire_group() {
         assert!(buttons(|kind| (kind != NSWindowButton::ZoomButton).then_some(kind)).is_none());
+    }
+
+    #[test]
+    fn drag_can_align_before_queued_frame_work_without_reentering_layout() {
+        let gate = Gate::default();
+        assert!(gate.enqueue());
+        assert!(gate.begin_apply());
+        assert!(!gate.begin_apply());
+        gate.applying.set(false);
+        assert!(gate.pending.get());
+        assert!(!gate.enqueue());
+        gate.transition.set(true);
+        assert!(!gate.begin_apply());
+        gate.transition.set(false);
+        assert!(gate.begin_apply());
     }
 
     #[test]

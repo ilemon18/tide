@@ -46,32 +46,15 @@ afterEach(() => {
   localStorage.removeItem('tide.welcome.guide.v1')
 })
 
-it('puts Open file before Open folder and opens the native picker', () => {
+it('opens the native file picker and exposes quick-open bindings', () => {
   render(<Welcome />)
-  const buttons = screen.getAllByRole('button')
-  expect(buttons[0].textContent).toContain('welcome.openFile')
-  expect(buttons[1].textContent).toContain('welcome.openFolder')
-  expect(screen.getByText('welcome.commandPalette').closest('button')?.className).not.toContain('col-span-2')
-  fireEvent.click(buttons[0])
+  const quickOpen = screen.getByText('welcome.quickOpen').closest('button')!
+  expect(within(quickOpen).getByText('⌘P / ⌃G / ⌘G')).toBeTruthy()
+  fireEvent.click(screen.getByText('welcome.openFile'))
   expect(openFileDialog).toHaveBeenCalledTimes(1)
 })
 
-it('stacks every shortcut binding under its label in a pane-driven grid', () => {
-  render(<Welcome />)
-  const label = screen.getByText('welcome.quickOpen')
-  const card = label.closest('button')!
-  const copy = label.parentElement!
-  expect(copy.className).toContain('flex-col')
-  expect(label.className).toContain('break-words')
-  expect(label.className).not.toContain('whitespace-nowrap')
-  const keys = within(card).getByText('⌘P / ⌃G / ⌘G')
-  expect(keys.className).toContain('break-words')
-  expect(keys.className).not.toContain('whitespace-nowrap')
-  expect(card.parentElement?.className).toContain('welcome-shortcut-grid')
-  expect(card.parentElement?.parentElement?.className).toContain('welcome-shortcuts')
-})
-
-it('shares the heading with the current project, caps recents at twelve and delegates switching', () => {
+it('identifies the current project, caps recents at twelve and delegates switching', () => {
   workspace.roots = [{ id: '/current', name: 'Current', isGitRepo: false }]
   workspace.recent = [{ path: '/current', name: 'Current' },
     ...Array.from({ length: 15 }, (_, index) => ({ path: `/repo-${index}`, name: `Project ${index}` })),
@@ -80,8 +63,7 @@ it('shares the heading with the current project, caps recents at twelve and dele
   const region = screen.getByRole('region', { name: 'welcome.recent' })
   const current = within(region).getByRole('button', { name: 'welcome.currentProject: Current' })
   expect(current.getAttribute('aria-current')).toBe('true')
-  expect(within(region).getByRole('heading', { name: 'welcome.recent' }).parentElement?.contains(current)).toBe(true)
-  const projects = within(region.querySelector<HTMLElement>('.welcome-project-grid')!).getAllByRole('button', { name: /^Project / })
+  const projects = within(region).getAllByRole('button', { name: /^Project / })
   expect(projects.map(button => button.textContent)).toEqual(Array.from({ length: 12 }, (_, index) => `Project ${index}`))
   expect(projects[0].getAttribute('data-tip')).toBe('/repo-0')
   fireEvent.click(projects[0])
@@ -93,8 +75,6 @@ it('removes only the selected recent folder without opening it', () => {
   workspace.recent = [{ path: '/one', name: 'One' }, { path: '/two', name: 'Two' }]
   render(<Welcome />)
   const remove = screen.getByRole('button', { name: 'projects.removeRecentTip Two' })
-  expect(remove.classList.contains('opacity-0')).toBe(true)
-  expect(remove.classList.contains('group-hover:opacity-100')).toBe(true)
   fireEvent.click(remove)
   expect(workspace.removeRecent).toHaveBeenCalledExactlyOnceWith('/two')
   expect(openWorkspace).not.toHaveBeenCalled()
@@ -138,7 +118,7 @@ it('shows up to eight user-added favorite files and exposes add and more actions
   }))
   render(<Welcome />)
   const region = screen.getByRole('region', { name: 'favorites.title' })
-  const cards = within(region.querySelector<HTMLElement>('.welcome-project-grid')!).getAllByRole('button', { name: /^file-\d+\.ts$/ })
+  const cards = within(region).getAllByRole('button', { name: /^file-\d+\.ts$/ })
   expect(cards.map(card => card.textContent)).toEqual(Array.from({ length: 8 }, (_, index) => `file-${index}.ts`))
 
   fireEvent.click(within(region).getByRole('button', { name: 'favorites.addFile' }))

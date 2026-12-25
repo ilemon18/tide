@@ -1,16 +1,15 @@
 # Tide — Agent Rules (mandatory)
 
-1. This policy is always active. Read [context](./.ai/context.md); route known paths with `pnpm docs:route <paths>` and load matching docs.
-2. Before paths are known, use `pnpm docs:route --query "task"`, then locate code, confirm scopes and load only relevant linked docs.
-3. Load skills only on explicit triggers or required UI-copy checks; search targeted paths first.
-4. For UI copy, follow [polish-ui-copy](./.ai/skills/polish-ui-copy/SKILL.md): preserve actions, decisions, recovery and risk; remove repetition and decoration.
+1. Always read [context](./.ai/context.md). For unknown paths start with `pnpm docs:route --query "task"` and locate code.
+2. Run `pnpm docs:route <paths>`. Load matching docs and only relevant links.
+3. Search targeted paths first. Load skills only on explicit triggers or required UI-copy checks.
+4. Follow [polish-ui-copy](./.ai/skills/polish-ui-copy/SKILL.md) for UI text. Keep actions, decisions, recovery and risk. Cut repetition and decoration.
 
 ## Run policy
 
-Edit code/docs/tests; run checks, builds or tests only on explicit request. Requested GUI acceptance uses
-`pnpm acceptance:dev` to clean prior outputs/installers, preserve Cargo's cache and start Tauri dev; leave smoke
-tests to the user. Write tests with implementation; run only on an explicit gate or CI. Routing is read-only;
-`pnpm docs:sync` only regenerates the index.
+Run checks, builds or tests only on explicit request. CI may run tests. For requested GUI acceptance use
+`pnpm acceptance:dev` to clean outputs/installers, keep Cargo's cache and start Tauri dev. Leave smoke
+tests to the user. Routing is read-only. `pnpm docs:sync` only regenerates the index.
 
 ## User-triggered gates
 
@@ -19,10 +18,13 @@ tests to the user. Write tests with implementation; run only on an explicit gate
 - Release check / 发布前检查 / 打包前检查: run [release-check](./.ai/skills/release-check/SKILL.md); it never
   commits/tags/pushes/publishes, and installers need separate agreement. `pnpm release:check` requires this trigger.
 
-## Maintenance
+## Writing defaults
 
 Update the owning routed doc and [checks](./.ai/checks.md) guard map when paths, guards or contracts change.
-Keep one source per rule and cite code owners for numeric limits.
+Document each durable rule once. Cite code for limits. Omit implementation notes and test inventories.
+Write tests with implementation. Extend existing cases for distinct behavior or risks. Avoid duplicate coverage,
+CSS snapshots and DOM structure assertions. Preserve safety, recovery, race and migration guards.
+Run `compact-ai-docs` or `compact-ai-test` cleanup only on request.
 
 ## Development standards
 

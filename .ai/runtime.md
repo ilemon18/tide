@@ -67,25 +67,22 @@ keywords:
 ---
 # Runtime, windows and lifecycle
 
-`App` owns hydration/windows; `memoryBudget.ts` owns ceilings. Settings: [settings.md](./settings.md); themes: [themes.md](./themes.md); updates: [updates.md](./updates.md). WebView2 arguments/data directories must match; dev and release use separate configs.
+`App` hydrates windows. Match WebView2 arguments/data directories and separate dev/release configs. See [settings](./settings.md).
 
-- `openWorkspace` claims before switching and releases on cancel. In `actions.ts`, `closeProjectTabs` combines
-  dirty files, recovery copies and [unsent Agent work](./agent-storage.md) before switching, closing or removing
-  a project. Scope removal to its root and recheck ownership before forced teardown.
-- Recents exclude open roots. Welcome shows removal on hover or keyboard focus. Removal only clears history. Hidden navigation preserves width/view; activities, Explorer or reveal reopen it. One window exists per project and any project window may save the last project. Only main restores the session and consumes [update windows](./updates.md).
-- Git/Structure chunks load lazily and only the active chat mounts Agent UI. Native controls keep caption slots. Blank caption/tab/path areas drag without stealing gestures.
-- On macOS `window_caption.rs` positions native buttons before show. After hydration `App` sends each window's navigation visibility via `setCaptionNavigation`. Align the first light with the project label and top-level tree inset (`--shell-nav-inset` in `index.css`) when visible and shift the caption slot by the same amount in `index.css`. Preserve native spacing, vertical center, frame coalescing, fullscreen suspension and observer cleanup. Keep Wry insets disabled. Center the project badge in the macOS caption with draggable space around it. Extend the activity bar upward by the project row height defined in `index.css` and keep bottom controls anchored.
-- `displayScale` owns display DPR: before first paint and on cross-screen changes it writes only `--dpr`, `--hairline` and `--splitter-line-offset` to the root for physical-pixel hairlines; it never changes font weights ([themes.md](./themes.md)).
-- Complete quit confirms, flushes windows and lets `RunEvent::Exit` reap previews, watchers, Git reads, PTYs, Actions and Agent processes. Unsaved prompts keep Save / Don't Save / Cancel and failed saves never close. macOS hides after flushing settings/session; `app:hidden` releases memory and destruction reaps child work. Browser skips project flush and PTY/grant cleanup ([browser.md](./browser.md)); dialogs share the overlay stack and keep their primary actions visible ([overlays.md](./overlays.md)).
-- `commandRegistry` owns defaults/scopes/tips/reset; `commandRuntime` dispatches before editor/terminal input with one owner per stroke. Recording/reset is atomic, Escape cancels, IME/repeat are ignored, native editing and terminal Ctrl+B stay intact. `shortcutOverrides` defaults `{}`: missing uses defaults, `[]` unbinds and unknown ids stay inert.
-- `memoryBudget.ts` is the live clock; never copy ceilings. Lightweight trims caches/optional analysis; `profile` trims visible rebuildable caches, `idle` releases after blur and `hidden` may release documents/search/index/idle data. Active, dirty, running, queued, drafted and open-tab work stays resident; persist Agent prefixes before eviction. Memory samples only while visible/focused; CSP allows only documented Git avatar hosts.
-- The status bar hosts [Agent tasks](./agent.md) and registers `agent.tasks` and `agent.nextTask` while mounted.
-  Resolve the latter at invocation, cycling through the window's current attention rows in display order.
-  Actionable toasts dismiss on navigation. Only unfocused project
-  windows request informational OS attention through `api.requestTaskAttention`, without transmitting chat content.
-- Verification batches are session-only and bounded by `memoryBudget.ts`. Keep only command names and outcomes
-  for prior turns, one result per turn. Tab changes invalidate dirty roots and stop and forget closed chats.
-  Late results must match the run id. No automatic log persistence.
-- WelcomeGuide remembers folding and shows live shortcuts. On demand, `welcome_tools` checks known executables without launching them or disclosing paths.
-- Shell and editor splitters reuse pointer resize callbacks for keyboard steps and delegate double-click reset to the owner. Viewport caps never persist on window resize. PanelState delays lazy loading feedback. Toast timers pause while hovered or focused.
-- Rearm the DPR probe on each change and ignore stale startup scale reads. AltGr text stays with the keyboard layout.
+- `openWorkspace` claims before switching and releases on cancel. Before switch/close/removal, `actions.ts` closeProjectTabs combines dirty files, recovery copies and [unsent work](./agent-storage.md). Limit removal to its root and recheck ownership before forced teardown.
+- One window per project. Any may save the last project. Only main restores sessions and consumes [update windows](./updates.md). Recents exclude open roots. Hover/focus removal clears history only.
+- Quit confirms and flushes windows. Keep Save / Don't Save / Cancel and block close on save failure. `RunEvent::Exit` reaps previews, watchers, Git reads, PTYs, Actions and Agent processes. macOS flushes settings/session before hiding. `app:hidden` releases memory, destruction reaps child work. [Browser](./browser.md) skips project flush and PTY/grant cleanup. [Dialogs](./overlays.md) share the stack and keep primary actions visible.
+
+## Shell
+
+- Preserve hidden navigation width/view. Activities, Explorer and reveal reopen it. Only Explorer uses the project header row. Other views reclaim it without moving the rail. Lazy-load Git/Structure. Mount only active chat UI. Drag blank caption/tab/path areas without stealing gestures.
+- macOS `window_caption.rs` positions native controls before show. Keep Wry insets off. After hydration send per-window visibility via `setCaptionNavigation`. Align first light to visible label/tree inset (`--shell-nav-inset`) and shift caption slot equally (`index.css`). Correct native moves synchronously despite queued frames. Preserve spacing, centering, frame coalescing, fullscreen suspension and observer cleanup. Center badge over draggable caption, extend rail through project row and anchor bottom tools.
+- `displayScale` writes only root `--dpr`, `--hairline` and `--splitter-line-offset` before paint and across displays. Rearm on change, ignore stale startup reads and preserve [theme fonts](./themes.md).
+- `commandRegistry` owns defaults/scopes/tips/reset. `commandRuntime` dispatches once before editor/terminal. Atomic recording/reset ignores IME/repeat and cancels on Escape. Preserve native editing, AltGr and terminal Ctrl+B. `shortcutOverrides` defaults to `{}`. Missing entries inherit defaults, [] unbinds and unknown ids stay inert.
+- Keyboard splitters reuse pointer callbacks. Owner resets on double-click. Never persist viewport caps on resize. PanelState delays loading feedback. WelcomeGuide remembers folding and live shortcuts. `welcome_tools` probes known executables on demand without launching or revealing paths.
+
+## Lifetime
+
+- `memoryBudget.ts` owns live ceilings. Lightweight trims caches/optional analysis. Profile trims visible rebuildable caches, idle releases after blur and hidden may release documents/search/index/idle data. Retain active, dirty, running, queued, drafted and open-tab work. Persist Agent prefixes before eviction. Sample only visible focused windows. CSP restricts Git avatars to documented hosts.
+- Status bar registers [Agent](./agent.md) commands `agent.tasks` and `agent.nextTask` while mounted. Cycle current window attention rows in display order at invocation. Pause toast timers on hover/focus and dismiss actionable toasts on navigation. Only unfocused project windows call `api.requestTaskAttention` without chat content.
+- Bound session verification by memoryBudget. Retain one result per prior turn, command names/outcomes only. Never auto-save logs. Tab changes invalidate dirty roots and stop/forget closed chats. Reject stale run ids.

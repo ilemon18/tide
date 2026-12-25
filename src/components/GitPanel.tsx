@@ -133,7 +133,7 @@ function ActionButton({
       aria-label={tip}
       disabled={disabled}
       onClick={onClick}
-      className="toolbar-icon"
+      className={icon === 'more' ? 'toolbar-icon w-7' : 'toolbar-icon'}
     >
       <Icon name={icon} size={14} className={icon === 'spinner' ? 'motion-safe:animate-spin' : undefined} />
     </button>
@@ -261,11 +261,11 @@ const GitFileRow = memo(function GitFileRow({
         </span>
       ) : null}
       {/* The status letter keeps its slot at the row end but fades on hover: action buttons cover it */}
-      <span className="ml-auto shrink-0 transition-opacity group-hover:opacity-0 group-focus-within:opacity-0">
+      <span className="ml-auto flex w-7 shrink-0 justify-center transition-opacity group-hover:opacity-0 group-focus-within:opacity-0">
         <StatusBadge status={file.status} conflict={conflictGroup} />
       </span>
       {actionsVisible ? (
-        <span className="row-actions-float absolute inset-y-0 right-[2px] flex items-center self-center gap-0.5 pl-5">
+        <span className="row-actions-float absolute inset-y-0 right-2 flex items-center self-center gap-0.5 pl-5">
           {actions.map((item) => (
             <button
               key={item.title}
@@ -289,7 +289,7 @@ const GitFileRow = memo(function GitFileRow({
             aria-label={t('git.moreActions')}
             aria-haspopup="menu"
             onClick={openMore}
-            className="flex h-5 w-5 shrink-0 cursor-pointer self-center items-center justify-center rounded-[4px] text-muted hover:bg-hover-strong hover:text-fg"
+            className="flex h-5 w-7 shrink-0 cursor-pointer self-center items-center justify-center rounded-[4px] text-muted hover:bg-hover-strong hover:text-fg"
           >
             <Icon name="more" size={12} />
           </button>
@@ -751,8 +751,8 @@ const RepoSection = memo(function RepoSection({
             </span>
             <span className="ml-1 min-w-4 shrink-0 rounded-full bg-hover-strong px-1 text-center text-2xs font-medium tabular-nums">{files.length}</span>
           </button>
-          {headerAction}
-          <div className="invisible flex items-center gap-0.5 group-hover:visible group-focus-within:visible empty:hidden">
+          {headerAction && <div className="flex w-7 shrink-0 justify-center">{headerAction}</div>}
+          <div className="invisible flex items-center gap-0.5 pr-1 group-hover:visible group-focus-within:visible empty:hidden">
             {actions.map((action) => (
               <button
                 key={action.label}
@@ -1085,14 +1085,14 @@ const RepoSection = memo(function RepoSection({
           spellCheck={false}
           className={`block w-full resize-none rounded-[var(--r-control)] border border-line bg-bg pl-2 ${stagedAssistEnabled ? 'pr-[86px]' : 'pr-[60px]'} py-1.5 text-sm outline-none placeholder:text-muted/60 focus:border-accent`}
         />
-        <div className="absolute right-1 top-1 flex items-center gap-0.5">
+        <div className="absolute right-0 top-1 flex items-center gap-0.5">
         {stagedAssistEnabled && <GitGenerateCommitAction controller={stagedActions} />}
         <button type="button" aria-label={t('git.commitHistory')} data-tip={t('git.commitHistory')} aria-haspopup="dialog" aria-expanded={Boolean(historyMenu)} disabled={busy !== null}
           onClick={event => { const rect = event.currentTarget.getBoundingClientRect(); setMenu(null); setCommitMenu(null); setFileMenu(null); setHistoryMenu(previous => previous ? null : { x: rect.right, y: rect.bottom + 6 }) }}
           className="flex h-6 w-6 cursor-pointer items-center justify-center rounded text-warning hover:bg-warning/15 disabled:cursor-not-allowed disabled:opacity-40"><Icon name="clock" size={13} /></button>
         <button type="button" aria-label={t('git.clearCommitMessage')} data-tip={t('git.clearCommitMessage')} disabled={!message.length || busy !== null}
           onClick={() => { touched.current = true; autoFilled.current = ''; setHistoryMenu(null); setMessage(''); textareaRef.current?.focus() }}
-          className="flex h-6 w-6 cursor-pointer items-center justify-center rounded text-muted hover:bg-hover hover:text-fg disabled:cursor-not-allowed disabled:opacity-40"><Icon name="close" size={12} /></button>
+          className="flex h-6 w-7 cursor-pointer items-center justify-center rounded text-muted hover:bg-hover hover:text-fg disabled:cursor-not-allowed disabled:opacity-40"><Icon name="close" size={12} /></button>
         </div>
         </div>
         <div className="tide-commit-actions mt-1 flex items-stretch gap-px overflow-hidden rounded-[4px] bg-accent/60">

@@ -2,6 +2,7 @@
 import React, { useState } from 'react'
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import type { ActivityView } from './ActivityBar'
 
 const { actions, win } = vi.hoisted(() => ({
   actions: {
@@ -99,7 +100,7 @@ it('draws one custom caption group only for a Windows/Linux Tauri window', async
   expect(win.close).toHaveBeenCalledOnce()
 })
 
-function SidebarLayoutHarness() {
+function SidebarLayoutHarness({ view = 'explorer' }: { view?: ActivityView }) {
   const [visible, setVisible] = useState(true)
   const chrome = useSidebarChrome({ available: true, expanded: visible, onChange: setVisible })
   return (
@@ -125,6 +126,7 @@ function SidebarLayoutHarness() {
         sidebarVisible={visible}
         sidebarWidth={333}
         projectBadge={<div data-testid="project-badge" />}
+        activityView={view}
         projectHeader={<div data-testid="project-header" />}
         activityBar={<div data-testid="activity-bar" />}
         sidebar={<button type="button">Tree item</button>}
@@ -140,6 +142,18 @@ it('continues the borderless activity rail behind the project badge', () => {
   expect(rail?.className).toContain('bg-activity-bar')
   expect(rail?.className).toContain('w-[var(--shell-rail-width)]')
   expect(rail?.className).not.toContain('border-r')
+})
+
+it.each(['git', 'search', 'structure'] as const)('reclaims the project row for %s without moving the activity rail', view => {
+  const { rerender } = render(<SidebarLayoutHarness view={view} />)
+  const sidebar = screen.getByRole('complementary')
+  const badge = screen.getByTestId('project-badge')
+  expect(document.querySelector('.tide-project-header')).toBeNull()
+  expect(sidebar.classList.contains('-mt-[var(--shell-project-height)]')).toBe(true)
+  rerender(<SidebarLayoutHarness />)
+  expect(screen.getByTestId('project-header')).toBeTruthy()
+  expect(sidebar.classList.contains('-mt-[var(--shell-project-height)]')).toBe(false)
+  expect(screen.getByTestId('project-badge')).toBe(badge)
 })
 
 it('hides navigation and moves the toggle to the caption row, restoring focus with the sidebar', () => {

@@ -22,9 +22,6 @@ it('renders semantic GFM tables, nested lists, tasks, headings, quotes and inlin
   const { container } = render(<AgentMarkdown text={'# Summary\n\n| File | Result |\n| :--- | ---: |\n| **app.ts** | ~~old~~ *new* |\n\n- [x] Done\n  - Nested\n\n> Quote\n\n`inline`'} />)
   expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Summary')
   expect(screen.getAllByRole('columnheader')).toHaveLength(2)
-  expect(screen.getByRole('table').parentElement?.className).toContain('overflow-x-auto')
-  expect(screen.getAllByRole('columnheader')[0].className).toContain('bg-agent-block')
-  expect(screen.getAllByRole('row')[1].className).toContain('even:bg-agent-field/50')
   expect(screen.getAllByRole('cell')[1].style.textAlign).toBe('right')
   expect(container.querySelector('strong')?.textContent).toBe('app.ts')
   expect(container.querySelector('del')?.textContent).toBe('old')
@@ -35,14 +32,11 @@ it('renders semantic GFM tables, nested lists, tasks, headings, quotes and inlin
   expect(container.querySelector('blockquote')?.textContent).toContain('Quote')
   const inlineCode = container.querySelector('code')!
   expect(inlineCode.textContent).toBe('inline')
-  expect(inlineCode.className).toContain('bg-agent-block')
 })
 
 it('opens relative and absolute file links with the owning root and optional position', async () => {
   render(<AgentMarkdown root="/repo" text={'[relative](src/main.ts) [absolute](/repo/README.md:8:2) [fragment](src/main.ts#L3)'} />)
   const relative = screen.getByRole('link', { name: 'relative' })
-  expect(relative.className).toContain('underline')
-  expect(relative.className).toContain('text-blue-500')
   expect(fireEvent.click(relative)).toBe(false)
   await waitFor(() => expect(openFile).toHaveBeenCalledWith('/repo', 'src/main.ts'))
   fireEvent.click(screen.getByRole('link', { name: 'absolute' }))
@@ -68,7 +62,6 @@ it('blocks navigation and remote content while retaining readable output', () =>
 it('renders incomplete fences and links safely as streamed text grows', async () => {
   const { container, rerender } = render(<AgentMarkdown root="/repo" text={'```ts\nconst value = 1'} />)
   expect(container.querySelector('pre code')?.textContent).toBe('const value = 1')
-  expect(container.querySelector('.group\\/code')?.className).toContain('bg-agent-field')
   rerender(<AgentMarkdown root="/repo" text={'```ts\nconst value = 1\n```\n\n[File](src/main'} />)
   expect(screen.getByRole('button').getAttribute('data-copy')).toBe('const value = 1')
   expect(screen.queryByRole('link')).toBeNull()

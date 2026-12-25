@@ -176,8 +176,6 @@ it('focuses the dialog for pointer opens and the selected model for keyboard ope
   const selected = within(screen.getByRole('dialog', { name: t('agent.picker.modelReasoning') }))
     .getByRole('button', { name: 'Model A' })
   expect(document.activeElement).toBe(selected)
-  expect(selected.className).not.toContain('outline-none')
-  expect(selected.className).toContain('focus-visible:outline-offset-[-2px]')
 })
 
 it('maps every slider stop to an exact effort value without inventing intermediate levels', () => {

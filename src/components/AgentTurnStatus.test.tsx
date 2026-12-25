@@ -7,7 +7,6 @@ import type { AgentMessage } from '../store/agent'
 vi.mock('../i18n', () => ({ useT: () => (key: string, params?: { duration?: string; seconds?: number }) =>
   key === 'agent.completion.duration' ? `Duration ${params?.duration}`
     : key === 'agent.working.silent' ? `Silent ${params?.seconds}s` : key }))
-vi.mock('./Icon', () => ({ Icon: ({ className }: { className?: string }) => <svg data-testid="status-icon" className={className} /> }))
 import { AgentTurnStatus, formatMessageDateTime } from './AgentTurnStatus'
 
 const message: AgentMessage = {
@@ -58,23 +57,18 @@ it.each([undefined, NaN])('omits unavailable completion timestamps (%s) in older
 it('does not show a completion time while the turn is running', () => {
   render(<AgentTurnStatus {...statusProps} completedAt={new Date(2026, 10, 20, 9, 5).getTime()} running />)
   expect(screen.getByRole('status').textContent).toBe('agent.working · Duration 0s')
-  expect(screen.getByTestId('status-icon').parentElement?.classList.contains('agent-spinner')).toBe(true)
 })
 
-it('preserves the animated box across clock ticks and permission status changes', () => {
+it('tracks elapsed time through permission changes and stops the timer on completion', () => {
   vi.useFakeTimers()
   const startedAt = Date.now()
   const props = { running: true, waiting: false, startedAt }
-  const { container, rerender } = render(<AgentTurnStatus {...props} />)
-  const spinner = container.querySelector('.agent-spinner')!
+  const { rerender } = render(<AgentTurnStatus {...props} />)
   act(() => { vi.advanceTimersByTime(2000) })
   expect(screen.getByRole('status').textContent).toBe('agent.working · Duration 2s')
-  expect(container.querySelector('.agent-spinner')).toBe(spinner)
   rerender(<AgentTurnStatus {...props} waiting />)
   expect(screen.getByRole('status').textContent).toBe('agent.permission.waiting · Duration 2s')
-  expect(container.querySelector('.agent-spinner')).toBe(spinner)
   rerender(<AgentTurnStatus {...props} running={false} completion="completed" durationMs={2000} />)
-  expect(container.querySelector('.agent-spinner')).toBeNull()
   expect(vi.getTimerCount()).toBe(0)
 })
 

@@ -63,13 +63,6 @@ function composer(overrides: Partial<React.ComponentProps<typeof AgentComposer>>
   return { ...view, input: screen.getByRole('textbox'), onSend, onCommand, onMentions, onDraft }
 }
 
-it('keeps the welcome composer border neutral on focus', () => {
-  const { input } = composer({ outlined: true, draft: '' })
-  const frame = input.closest('.tide-composer')
-  expect(frame?.classList.contains('border-line')).toBe(true)
-  expect(frame?.className).not.toContain('focus-within:border-')
-})
-
 function editor(input: HTMLElement) {
   const content = input.classList.contains('cm-content') ? input : input.querySelector<HTMLElement>('.cm-content') ?? input
   return EditorView.findFromDOM(content)!

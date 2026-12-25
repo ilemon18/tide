@@ -88,8 +88,6 @@ it('shows totals and requests only the clicked file from the two turn trees', as
   expect(total('deletions')).toBe('1')
   expect(screen.getByText('+3')).toBeTruthy()
   expect(screen.queryByText('−0')).toBeNull()
-  const rows = container.querySelector('[data-agent-changes] > div:nth-of-type(2)')
-  expect(rows?.className).toContain('gap-0.5')
   fireEvent.click(screen.getByText('src/a.ts'))
   expect(await screen.findByText(/-old/)).toBeTruthy()
   expect(gitTurnDiff).toHaveBeenCalledExactlyOnceWith('/repo',

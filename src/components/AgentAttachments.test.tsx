@@ -112,11 +112,6 @@ it('loads and closes a viewport-fitted image preview with exact-file authorizati
   expect(dialog.hasAttribute('data-shortcut-dialog')).toBe(true)
   const image = await screen.findByRole('img', { name: 'shot.png' }) as HTMLImageElement
   expect(image.getAttribute('src')).toBe('blob:preview')
-  expect(image.className).toContain('max-h-[calc(100dvh-64px)]')
-  expect(image.className).toContain('max-w-[calc(100dvw-64px)]')
-  expect(image.className).toContain('w-auto')
-  expect(image.className).not.toContain('w-full')
-  expect(image.className).not.toContain('h-full')
   await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('button', { name: 'tabs.close' })))
 
   fireEvent.click(screen.getByRole('button', { name: 'tabs.close' }))

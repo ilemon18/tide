@@ -1,6 +1,7 @@
 import { useMemo, useState, type ReactNode } from 'react'
 import { openProjectDirectory, revealInExplorer } from '../lib/actions'
 import { useT } from '../i18n'
+import type { ActivityView } from './ActivityBar'
 import { ProjectMenu } from './ProjectMenu'
 import { WORKSPACE_SIDEBAR_ID } from './SidebarChrome'
 import { WindowCaptionRow, WindowDragArea } from './WindowChrome'
@@ -10,6 +11,7 @@ import { projectInitials } from '../lib/projectIdentity'
 export function WorkspaceNavigation({
   sidebarVisible,
   sidebarWidth,
+  activityView,
   projectBadge,
   projectHeader,
   activityBar,
@@ -18,6 +20,7 @@ export function WorkspaceNavigation({
 }: {
   sidebarVisible: boolean
   sidebarWidth: number
+  activityView: ActivityView
   /** Project identity centered over the activity rail. */
   projectBadge: ReactNode
   /** Project label and header actions in the sidebar column, across the rail hairline. */
@@ -26,6 +29,7 @@ export function WorkspaceNavigation({
   sidebar: ReactNode
   splitter?: ReactNode
 }) {
+  const showProjectHeader = activityView === 'explorer'
   return (
     <>
       <div
@@ -49,9 +53,11 @@ export function WorkspaceNavigation({
               <div className="tide-project-rail flex w-[var(--shell-rail-width)] shrink-0 items-center justify-center bg-activity-bar">
                 {projectBadge}
               </div>
-              <div className="tide-project-header flex min-w-0 flex-1 items-center pr-2.5">
-                {projectHeader}
-              </div>
+              {showProjectHeader && (
+                <div className="tide-project-header flex min-w-0 flex-1 items-center pr-2.5">
+                  {projectHeader}
+                </div>
+              )}
             </div>
           ) : null}
         </div>
@@ -62,7 +68,8 @@ export function WorkspaceNavigation({
             id={WORKSPACE_SIDEBAR_ID}
             hidden={!sidebarVisible}
             aria-hidden={sidebarVisible ? undefined : true}
-            className={`tide-sidebar min-h-0 shrink-0 flex-col overflow-hidden bg-navigation ${
+            // Reclaim the project row in the sidebar only. Keep the rail and badge anchored.
+            className={`tide-sidebar ${showProjectHeader ? '' : 'relative -mt-[var(--shell-project-height)]'} min-h-0 shrink-0 flex-col overflow-hidden bg-navigation ${
               sidebarVisible ? 'flex' : 'hidden'
             }`}
             style={{ width: sidebarWidth, maxWidth: 'max(180px, 36vw)' }}

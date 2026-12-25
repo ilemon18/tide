@@ -759,7 +759,8 @@ export function App() {
               sidebarVisible={sidebarVisible}
               sidebarWidth={sidebarWidth}
               projectBadge={<ProjectBadge />}
-              projectHeader={<ExplorerHeader showExplorerActions={activityView === 'explorer'} />}
+              activityView={activityView}
+              projectHeader={<ExplorerHeader />}
               activityBar={
                 <ActivityBar
                   view={activityView}

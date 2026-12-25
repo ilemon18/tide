@@ -297,17 +297,18 @@ function TaskRows({ rows, busy, listId, selectedId, onSelect, onOpen, onRetry, o
     ].filter(Boolean).join(' · ')
     return (
       <Fragment key={task.id}>
-        <div className="flex items-center gap-1">
+        <div data-active={selectedId === task.id}
+          className="flex items-center rounded-[var(--r-row)] pr-2 hover:bg-hover data-[active=true]:bg-row-selected">
           <button id={rowId} type="button" disabled={busy}
             aria-describedby={recovery === 'capacity' ? listId + ':capacity' : recovery ? rowId + ':error' : undefined}
-            data-active={selectedId === task.id} onFocus={() => onSelect(task.id)} onClick={() => onOpen(task)}
-            className="flex min-w-0 flex-1 items-center gap-2.5 rounded-[var(--r-row)] px-2 py-2 text-left hover:bg-hover focus-visible:outline-accent disabled:opacity-50 data-[active=true]:bg-row-selected">
+            onFocus={() => onSelect(task.id)} onClick={() => onOpen(task)}
+            className="flex min-w-0 flex-1 items-center gap-3 rounded-[var(--r-row)] py-3 pl-3 pr-1 text-left focus-visible:outline-accent disabled:opacity-50">
             <AgentProviderIcon provider={task.provider} size={16} className="shrink-0 text-accent" />
             <span className="min-w-0 flex-1">
               <span id={rowId + ':title'} data-tip={title} className="block truncate text-sm font-medium text-fg">{title}</span>
-              <span className="mt-0.5 block truncate text-xs tabular-nums text-muted" data-tip={details}>{details}</span>
+              <span className="mt-1 block truncate text-xs tabular-nums text-muted" data-tip={details}>{details}</span>
             </span>
-            <span className="flex shrink-0 flex-col items-end gap-0.5 text-xs">
+            <span className="flex max-w-[36%] shrink-0 flex-col items-end gap-1 text-right text-xs">
               <span className={stages[stage].color}>{translate(task.waitingFor ? waitingLabels[task.waitingFor] : stages[stage].label)}</span>
               {recovery === 'capacity' && <span className="text-warning">{translate('agent.recovery.waiting')}</span>}
               {task.changeMessageId && <span className={verification === 'failed' ? 'text-danger'
@@ -317,18 +318,18 @@ function TaskRows({ rows, busy, listId, selectedId, onSelect, onOpen, onRetry, o
             </span>
           </button>
           {reviewId && (
-            <Button size="sm" variant="secondary" className="shrink-0" disabled={busy}
+            <button type="button" className="toolbar-icon ml-2 shrink-0" disabled={busy}
+              aria-label={translate('agent.tasks.markAllReviewed')} data-tip={translate('agent.tasks.markAllReviewed')}
               aria-describedby={rowId + ':title'} onFocus={() => onSelect(task.id)}
               onClick={() => {
                 if (useAgent.getState().markAllReviewed(task.id, task.root, reviewId)) onReviewed()
               }}>
-              <Icon name="check" size={12} />
-              {translate('agent.tasks.markAllReviewed')}
-            </Button>
+              <Icon name="list-check" size={16} />
+            </button>
           )}
         </div>
         {recovery && recovery !== 'capacity' && (
-          <div className="mb-1 ml-7 flex items-center gap-2 px-2 pb-1 text-xs text-warning">
+          <div className="mb-1 ml-8 flex items-center gap-2 px-2 pb-1 text-xs text-warning">
             <span id={rowId + ':error'} className="min-w-0 flex-1">{translate(recoveryLabels[recovery])}</span>
             <Button size="sm" variant="secondary" aria-describedby={rowId + ':title ' + rowId + ':error'}
               onFocus={() => onSelect(task.id)} onClick={() => onRetry(task)}>

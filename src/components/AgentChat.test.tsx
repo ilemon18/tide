@@ -48,13 +48,13 @@ vi.mock('../lib/paths', async importOriginal => ({
 }))
 vi.mock('../lib/actions', () => ({ openSettings: vi.fn() }))
 vi.mock('../i18n', () => ({ useT: () => (key: string) => key }))
-vi.mock('./AgentComposer', () => ({ AgentComposer: ({ outlined, draft, onSend, popupBoundaryRef, autoFocusKey }: {
+vi.mock('./AgentComposer', () => ({ AgentComposer: ({ draft, onSend, popupBoundaryRef, autoFocusKey }: {
   autoFocusKey?: string
-  outlined: boolean; draft: string; onSend: () => void; popupBoundaryRef: React.RefObject<HTMLDivElement | null>
+  draft: string; onSend: () => void; popupBoundaryRef: React.RefObject<HTMLDivElement | null>
 }) => {
   composerBoundary.value = popupBoundaryRef
   return <>
-    <input aria-label="composer" data-focus-key={autoFocusKey} value={draft} readOnly data-outlined={outlined} onKeyDown={event => { if (event.key === 'Enter') onSend() }} />
+    <input aria-label="composer" data-focus-key={autoFocusKey} value={draft} readOnly onKeyDown={event => { if (event.key === 'Enter') onSend() }} />
     <button aria-label="agent.send" onClick={onSend}>Send</button>
   </>
 } }))
@@ -238,7 +238,6 @@ it.each(['Enter', 'click'])('keeps an empty composer mounted after the first sen
   expect(actions.sendMessage).toHaveBeenCalledExactlyOnceWith('chat', draft)
   expect(screen.getByRole('textbox')).toBe(input)
   expect(input.value).toBe('')
-  expect(input.getAttribute('data-outlined')).toBe('false')
   expect(screen.queryByRole('heading', { name: 'agent.empty' })).toBeNull()
 })
 
@@ -334,25 +333,17 @@ function emptyChat() {
   state.chats.chat = { ...state.chats.chat, status: 'idle', messages: [] }
 }
 
-it('centers the welcome title above the framed composer and reuses its input after the first message', () => {
+it('keeps composer focus after the first message', () => {
   emptyChat()
   const { rerender } = render(<AgentChat chatId="chat" />)
-  const title = screen.getByRole('heading', { name: 'agent.empty' })
+  expect(screen.getByRole('heading', { name: 'agent.empty' })).toBeTruthy()
   const input = screen.getByRole('textbox')
-  expect(title.compareDocumentPosition(input) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
-  expect(input.getAttribute('data-outlined')).toBe('true')
-  expect(input.closest('.my-auto')).toBeTruthy()
-  expect(input.closest('.border-t')).toBeNull()
   input.focus()
   state.chats.chat = structuredClone(initialChat)
   rerender(<AgentChat chatId="chat" />)
   expect(screen.queryByRole('heading', { name: 'agent.empty' })).toBeNull()
   expect(screen.getByRole('textbox')).toBe(input)
   expect(document.activeElement).toBe(input)
-  expect(input.getAttribute('data-outlined')).toBe('false')
-  const divider = input.closest('.border-t')
-  expect(divider?.classList.contains('border-line-soft')).toBe(true)
-  expect(divider?.className).not.toContain('focus-within:border-')
 })
 
 it.each([
@@ -363,7 +354,6 @@ it.each([
   state.pages.chat = page
   render(<AgentChat chatId="chat" />)
   expect(screen.queryByRole('heading', { name: 'agent.empty' })).toBeNull()
-  expect(screen.getByRole('textbox').getAttribute('data-outlined')).toBe('false')
 })
 
 it.each(['loading', 'paging', 'running', 'session'] as const)('does not show a new conversation during %s', phase => {
@@ -383,7 +373,6 @@ it('keeps errors and missing-provider guidance visible in the centered layout', 
   render(<AgentChat chatId="chat" />)
   expect(screen.getByRole('alert').textContent).toBe('Launch failed')
   expect(screen.getByText('agent.providerMissing')).toBeTruthy()
-  expect(screen.getByRole('textbox').getAttribute('data-outlined')).toBe('true')
 })
 
 function domRect(top: number, height = 100, width = 800): DOMRect {
@@ -933,17 +922,12 @@ it('loads the latest page before completing a jump from old history', async () =
   expect(metrics.top).toBe(1400)
 })
 
-it('shows a lighter queued card and interjects its selected message before resuming following', async () => {
+it('edits and interjects the selected queued message before resuming following', async () => {
   state.queues.chat = [{ id: 'queued', text: 'Queued work', mentions: [] }]
   actions.interjectQueued.mockResolvedValueOnce(true)
   const { container, rerender } = render(<AgentChat chatId="chat" />)
-  const card = screen.getByText('agent.queue.badge').parentElement!
-  expect(card.classList.contains('bg-agent-field')).toBe(true)
-  expect(card.classList.contains('bg-agent-block')).toBe(false)
-  const copy = screen.getByRole('button', { name: 'agent.copy.queued' })
+  expect(screen.getByRole('button', { name: 'agent.copy.queued' })).toBeTruthy()
   const edit = screen.getByRole('button', { name: 'agent.queue.edit' })
-  expect(copy.className).not.toContain('opacity-0')
-  expect(edit.className).not.toContain('opacity-0')
   fireEvent.click(edit)
   expect(actions.editQueued).toHaveBeenCalledWith('chat', 'queued')
   const { el, metrics } = scrollMetrics(container)

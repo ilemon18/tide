@@ -437,16 +437,6 @@ it('keeps the project badge out of the sidebar header and renders it for the rai
   expect(screen.getByRole('button', { name: 'titlebar.projectAria' }).textContent).toBe('RE')
 })
 
-it('hides explorer header actions outside the explorer while keeping the project label', () => {
-  const { container, rerender } = render(<ExplorerHeader showExplorerActions={false} />)
-  expect(screen.getByRole('button', { name: 'explorer.toggleProjectAria' })).toBeTruthy()
-  for (const tip of ['explorer.newFileTip', 'explorer.newFolderTip', 'project.openDirectory', 'explorer.moreActions']) {
-    expect(screen.queryByRole('button', { name: tip })).toBeNull()
-  }
-  rerender(<ExplorerHeader showExplorerActions />)
-  expect(container.querySelectorAll('button[data-tip]')).toHaveLength(5)
-})
-
 it('keeps refresh and expand/collapse in the explorer More menu', async () => {
   const { container } = render(<ExplorerHeader />)
   const buttons = [...container.querySelectorAll('button[data-tip]')]

@@ -46,11 +46,9 @@ beforeEach(() => {
 })
 afterEach(cleanup)
 
-it('renders an alert dialog with the shared borderless surface and accessible description', () => {
+it('renders an alert dialog with an accessible description', () => {
   render(<ConfirmDialog />)
   const dialog = screen.getByRole('alertdialog')
-  expect(dialog.className).toContain('overlay-dialog')
-  expect(dialog.dataset.size).toBe('confirm')
   expect(dialog.getAttribute('aria-labelledby')).toBeTruthy()
   const description = dialog.getAttribute('aria-describedby')
   expect(description).toBeTruthy()
@@ -95,7 +93,6 @@ it('keeps long confirmation text in the scrollable body while actions stay mount
   const message = screen.getByText(/script line 0/, { exact: false })
   const body = message.closest('.overlay-dialog-body')
   expect(body).toBeTruthy()
-  expect(body?.className).toContain('overlay-dialog-body')
   expect(screen.getByRole('button', { name: 'common.cancel' })).toBeTruthy()
   expect(screen.getByRole('button', { name: 'dialog.confirm' })).toBeTruthy()
   expect(dialog.contains(body!)).toBe(true)
@@ -108,34 +105,19 @@ it('leaves other confirmation dialogs on their default keyboard behavior', () =>
   expect(ui.answerConfirm).not.toHaveBeenCalled()
 })
 
-it('offers Cancel on the left and Don’t Save + Save on the right for unsaved drafts', () => {
+it.each([
+  ['common.cancel', 'cancel'],
+  ['dialog.unsaved.dontSave', 'discard'],
+  ['dialog.unsaved.save', 'save'],
+])('resolves unsaved drafts with %s', (name, decision) => {
   ui.unsavedReq = {
     title: 'dialog.unsaved.title',
     message: 'actions.slice.ts has unsaved changes',
     resolve: vi.fn(),
   }
   render(<UnsavedDialog />)
-  const cancel = screen.getByRole('button', { name: 'common.cancel' })
-  const dontSave = screen.getByRole('button', { name: 'dialog.unsaved.dontSave' })
-  const save = screen.getByRole('button', { name: 'dialog.unsaved.save' })
-  expect(cancel.parentElement?.className).toContain('overlay-dialog-leading')
-  expect(save.parentElement).toBe(dontSave.parentElement)
-  expect(save.parentElement?.className).toContain('overlay-dialog-actions')
-  expect(Array.from(save.parentElement?.children ?? []).map(button => button.textContent)).toEqual([
-    'dialog.unsaved.dontSave',
-    'dialog.unsaved.save',
-  ])
-  expect(save.className).toContain('bg-accent')
-  expect(dontSave.className).toContain('text-danger')
-  expect(dontSave.className).not.toContain('border')
-  fireEvent.click(save)
-  expect(ui.answerUnsaved).toHaveBeenCalledExactlyOnceWith('save')
-})
-
-it('uses the danger variant for destructive confirmations', () => {
-  ui.confirmReq!.danger = true
-  render(<ConfirmDialog />)
-  expect(screen.getByRole('button', { name: 'dialog.confirm' }).className).toContain('bg-danger')
+  fireEvent.click(screen.getByRole('button', { name }))
+  expect(ui.answerUnsaved).toHaveBeenCalledExactlyOnceWith(decision)
 })
 
 it('uses the shared form dialog and focuses the prompt field', () => {

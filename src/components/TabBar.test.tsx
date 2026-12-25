@@ -342,21 +342,28 @@ it('marks externally changed tabs and reloads them after confirmation', async ()
   expect(contextMenu.current?.items.some((entry) => entry.label === 'tabs.reloadFromDisk')).toBe(true)
 })
 
-it('exposes one pair of history controls and leaves the focused pane alone on pointer down', () => {
+it('keeps history buttons in place and disabled during chat without changing pane focus', () => {
   const state = useTabs.getState()
-  vi.mocked(state.canNavigate).mockImplementation(direction => direction === 'back')
+  vi.mocked(state.canNavigate).mockImplementation(direction =>
+    useTabs.getState().activeId === 'example' && direction === 'back')
   render(<TabBar groupId="primary" />)
-  expect(screen.queryByRole('button', { name: 'commands.view.back' })).toBeNull()
-  expect(screen.queryByRole('button', { name: 'commands.view.forward' })).toBeNull()
+  const back = screen.getByRole<HTMLButtonElement>('button', { name: 'commands.view.back' })
+  const forward = screen.getByRole<HTMLButtonElement>('button', { name: 'commands.view.forward' })
+  expect(back.disabled).toBe(true)
+  expect(forward.disabled).toBe(true)
+  fireEvent.click(back)
+  fireEvent.click(forward)
+  expect(state.navigate).not.toHaveBeenCalled()
   act(() => useTabs.setState({
     activeId: 'example',
     groups: state.groups.map(group => ({ ...group, activeId: 'example' })),
   }))
-  const back = screen.getByRole('button', { name: 'commands.view.back' })
+  expect(back.disabled).toBe(false)
+  expect(forward.disabled).toBe(true)
   fireEvent.pointerDown(back)
   expect(state.setActiveGroup).not.toHaveBeenCalled()
   fireEvent.click(back)
-  fireEvent.click(screen.getByRole('button', { name: 'commands.view.forward' }))
+  fireEvent.click(forward)
   expect(state.navigate).toHaveBeenCalledExactlyOnceWith('back')
 })
 

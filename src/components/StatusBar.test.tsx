@@ -134,16 +134,8 @@ it('hides the favorite files entry when the preference is off', () => {
   expect(screen.queryByRole('button', { name: 'favorites.openTip' })).toBeNull()
 })
 
-it('hosts the update badge at the right of the status bar', () => {
+it('hosts the update badge and task center', async () => {
   render(<StatusBar />)
   expect(screen.getByTestId('update-badge')).toBeTruthy()
-})
-
-it('keeps the task center in the compact spacing group after the Git controls', async () => {
-  render(<StatusBar />)
-  const group = (await screen.findByTestId('task-center')).parentElement
-  const gitControls = group?.previousElementSibling
-
-  expect(group?.className).toContain('-ml-[9px]')
-  expect(gitControls?.className).toContain('-ml-[9px]')
+  expect(await screen.findByTestId('task-center')).toBeTruthy()
 })

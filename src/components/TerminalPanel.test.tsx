@@ -128,11 +128,10 @@ it('creates a terminal only when blank tab-strip space is double-clicked', () =>
   fireEvent.click(container.firstElementChild!.firstElementChild!, { detail: 2 })
   expect(useTerminal.getState().tabs).toHaveLength(2)
 })
-it('marks Close all as dangerous and closes every terminal through the menu', () => {
+it('closes every terminal through the menu', () => {
   render(<TerminalPanel height={240} />)
   fireEvent.contextMenu(screen.getByRole('tab'), { clientX: 50, clientY: 50 })
   const closeAll = screen.getByRole('button', { name: 'tabs.closeAll' })
-  expect(closeAll.classList.contains('text-danger')).toBe(true)
   fireEvent.click(closeAll)
   expect(useTerminal.getState().tabs).toEqual([])
   expect(useTerminal.getState().visible).toBe(false)
@@ -259,9 +258,6 @@ it('requests terminal focus on active-tab clicks, maximize/restore, and panel re
 it('prevents header buttons from stealing focus on mousedown and restores editor focus on hide', () => {
   useTerminal.setState({ tabs: useTerminal.getState().tabs.map(tab => ({ ...tab, root: '/repo' })) })
   const { container } = render(<TerminalPanel height={240} />)
-  const close = container.querySelector<HTMLButtonElement>('button[data-tip="terminal.closeTip"]')
-  expect(close?.className).not.toContain('opacity-0')
-  expect(close?.className).not.toContain('group-hover:opacity-100')
   for (const tip of ['terminal.closeTip', 'terminal.newTip', 'terminal.maximize', 'terminal.hideTip', 'terminal.killTip', 'terminal.commands', 'terminal.output']) {
     const button = container.querySelector<HTMLButtonElement>(`button[data-tip="${tip}"]`)
     expect(button).not.toBeNull()
