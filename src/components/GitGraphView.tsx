@@ -883,7 +883,7 @@ export function GitGraphView({ root }: { root: string }) {
     const observer = new ResizeObserver(update)
     observer.observe(node)
     return () => observer.disconnect()
-  }, [columnWidths, validRoot])
+  }, [validRoot])
   useEffect(() => {
     if (suspended || !selected || selected === '*') {
       setDetail(null)

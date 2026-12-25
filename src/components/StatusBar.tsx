@@ -21,6 +21,29 @@ import { useT } from '../i18n'
 
 const AgentTaskCenter = lazy(() => import('./AgentTaskCenter'))
 
+function CursorPosition() {
+  const t = useT()
+  const cursor = useTabs(s => s.activeId ? s.cursors[s.activeId] : undefined)
+  const openQuickOpen = useUi(s => s.openQuickOpen)
+  if (!cursor) return null
+  return (
+    <button
+      type="button"
+      onClick={() => openQuickOpen?.(':')}
+      className="rounded-[var(--r-row)] px-1.5 py-0.5 tabular-nums transition-colors duration-fast hover:bg-hover hover:text-fg"
+    >
+      {t('status.cursor', { line: cursor.line, col: cursor.col })}
+    </button>
+  )
+}
+
+function UnsavedCount() {
+  const t = useT()
+  const tabs = useTabs(s => s.tabs)
+  const count = tabs.filter(tab => tab.dirty).length
+  return count ? <span className="text-warning">{t('status.unsaved', { count })}</span> : null
+}
+
 export function StatusBar({ zoomed, onZoom }: {
   zoomed?: boolean; onZoom?: () => void
 }) {
@@ -32,13 +55,10 @@ export function StatusBar({ zoomed, onZoom }: {
   const appearanceTip = useShortcutTip('appearance.toggle', 'status.appearanceToggleTip')
   const roots = useWorkspace((s) => s.roots)
   const activeRootId = useWorkspace((s) => s.activeRootId)
-  const statuses = useGit((s) => s.statuses)
   const busy = useGit((s) => s.busy)
-  const tabs = useTabs((s) => s.tabs)
-  const activeId = useTabs((s) => s.activeId)
+  const active = useTabs(s => s.tabs.find(tab => tab.id === s.activeId))
   const formatActive = useTabs((s) => s.formatActive)
   const formatting = useTabs((s) => s.formatting)
-  const cursor = useTabs((s) => (s.activeId ? s.cursors[s.activeId] : undefined))
   const notificationsEnabled = useSettings(s => s.notificationCenterEnabled)
   const tabSize = useSettings((s) => s.tabSize)
   const formatTool = useSettings((s) => s.formatTool)
@@ -50,11 +70,8 @@ export function StatusBar({ zoomed, onZoom }: {
   const openThemeMenu = useUi((s) => s.openThemeMenu)
   const toggleAppearance = useSettings((s) => s.toggleAppearance)
   const openBranchMenu = useUi((s) => s.openBranchMenu)
-  const openQuickOpen = useUi((s) => s.openQuickOpen)
   const setOverlay = useUi((s) => s.setOverlay)
 
-  const active = tabs.find((t) => t.id === activeId)
-  const dirtyCount = tabs.filter((t) => t.dirty).length
   /** Indent/wrap for text tabs comes from what the file itself reports; global settings are only the fallback */
   const textTab = active && (active.kind === 'file' || active.kind === 'untitled') ? active : null
   const indentSize = textTab?.indentSize ?? tabSize
@@ -122,7 +139,7 @@ export function StatusBar({ zoomed, onZoom }: {
   }, [formatterRoot, formatterRel, resolvedTool, formatMode, formatting])
 
   const activeRoot = roots.find((r) => r.id === activeRootId) ?? roots[0] ?? null
-  const status = activeRoot ? statuses[activeRoot.id] : undefined
+  const status = useGit(s => activeRoot ? s.statuses[activeRoot.id] : undefined)
   // Welcome, chat, Git Graph and an empty window have no file type to report.
   const languageText = !active ||
     active.kind === 'welcome' ||
@@ -208,19 +225,9 @@ export function StatusBar({ zoomed, onZoom }: {
       )}
       <div className="flex-1" />
 
-      {dirtyCount > 0 ? (
-        <span className="text-warning">{t('status.unsaved', { count: dirtyCount })}</span>
-      ) : null}
+      <UnsavedCount />
 
-      {active && active.kind !== 'image' && !active.preview && cursor ? (
-        <button
-          type="button"
-          onClick={() => openQuickOpen?.(':')}
-          className="rounded-[var(--r-row)] px-1.5 py-0.5 tabular-nums transition-colors duration-fast hover:bg-hover hover:text-fg"
-        >
-          {t('status.cursor', { line: cursor.line, col: cursor.col })}
-        </button>
-      ) : null}
+      {active && active.kind !== 'image' && !active.preview ? <CursorPosition /> : null}
 
       <div className="status-details contents">
         {!active ||

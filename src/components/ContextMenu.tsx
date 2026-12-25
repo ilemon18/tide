@@ -75,7 +75,8 @@ export function ContextMenu({
   const generatedGroup = useId()
   const group = menuGroup ?? generatedGroup
   const [pos, setPos] = useState({ x, y })
-  const [scrollTop, setScrollTop] = useState(0)
+  const [topRow, setTopRow] = useState(0)
+  const setScrollTop = (top: number) => setTopRow(Math.max(0, Math.floor(top / MENU_ROW_HEIGHT)))
   const [activeIndex, setActiveIndex] = useState(-1)
   const [search, setSearch] = useState('')
   const [submenu, setSubmenu] = useState<{ index: number; x: number; y: number } | null>(null)
@@ -92,14 +93,14 @@ export function ContextMenu({
         item.label.toLocaleLowerCase().includes(query),
     )
   }, [items, search, searchLabel])
-  const virtual = Boolean(
+  const virtual = useMemo(() => Boolean(
     maxHeight &&
       visibleItems.length > 100 &&
       visibleItems.every((item) => item.type !== 'separator' && !item.description),
-  )
-  const first = virtual ? Math.max(0, Math.floor(scrollTop / MENU_ROW_HEIGHT) - 4) : 0
+  ), [maxHeight, visibleItems])
+  const first = virtual ? Math.max(0, topRow - 4) : 0
   const last = virtual
-    ? Math.min(visibleItems.length, Math.ceil((scrollTop + listMaxHeight) / MENU_ROW_HEIGHT) + 4)
+    ? Math.min(visibleItems.length, topRow + Math.ceil(listMaxHeight / MENU_ROW_HEIGHT) + 5)
     : visibleItems.length
 
   useLayoutEffect(() => {

@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 
 const { state, sync, languages } = vi.hoisted(() => ({
@@ -51,12 +51,10 @@ vi.mock('../store/git', () => ({
     { getState: () => ({ sync }) },
   ),
 }))
-vi.mock('../store/tabs', () => ({
-  useTabs: Object.assign(
-    (select: (value: typeof state.tabs) => unknown) => select(state.tabs),
-    { getState: () => ({ openGitGraph: vi.fn() }) },
-  ),
-}))
+vi.mock('../store/tabs', async () => {
+  const { create } = await import('zustand')
+  return { useTabs: create(() => ({ ...state.tabs, openGitGraph: vi.fn() })) }
+})
 vi.mock('../store/settings', () => ({
   useSettings: Object.assign(
     (select?: (value: typeof state.settings) => unknown) =>
@@ -95,6 +93,7 @@ vi.mock('./UpdateBadge', () => ({ UpdateBadge: () => <span data-testid="update-b
 vi.mock('./Icon', () => ({ Icon: ({ name, className }: { name: string; className?: string }) => <span data-icon={name} className={className} /> }))
 vi.mock('./AgentTaskCenter', () => ({ default: () => <button data-testid="task-center" /> }))
 
+import { useTabs, type Tab } from '../store/tabs'
 import { StatusBar } from './StatusBar'
 import { openSettings } from '../lib/actions'
 
@@ -102,14 +101,25 @@ beforeEach(() => {
   vi.spyOn(document, 'hasFocus').mockReturnValue(true)
   state.settings.notificationCenterEnabled = true
   state.settings.favoriteFilesVisible = true
-  state.tabs.tabs = []
-  state.tabs.activeId = null
+  useTabs.setState({ tabs: [], activeId: null, cursors: {} })
   state.git.busy = null
   state.git.statuses['/repo'] = { isRepo: true, branch: 'main', ahead: 0, behind: 0, operation: null, conflicts: [] }
 })
 afterEach(() => {
   cleanup()
   vi.clearAllMocks()
+})
+
+it('updates the caret without recomputing the active file details', async () => {
+  useTabs.setState({ activeId: 'a', tabs: [{ id: 'a', kind: 'file', rel: 'a.ts', dirty: true } as Tab] })
+  render(<StatusBar />)
+  await screen.findByRole('button', { name: /status.openSettingsTip/ })
+  expect(screen.getByText('status.unsaved')).toBeTruthy()
+  expect(languages.languageLabel).toHaveBeenCalled()
+  languages.languageLabel.mockClear()
+  act(() => useTabs.setState({ cursors: { a: { line: 4, col: 2 } } }))
+  expect(screen.getByRole('button', { name: 'status.cursor' })).toBeTruthy()
+  expect(languages.languageLabel).not.toHaveBeenCalled()
 })
 
 it('keeps branch controls available with Source Control hidden and syncs the active repository', () => {

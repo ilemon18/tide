@@ -33,7 +33,7 @@ scope:
   - src/components/AgentTurnChanges*.tsx
   - src/components/AgentReplyActions*.tsx
   - src/lib/agentReplyContext*.ts
-  - src/components/ContextMenu.tsx
+  - src/components/ContextMenu*.tsx
   - src-tauri/src/commands/agent.rs
   - src-tauri/src/agent/mod.rs
   - src-tauri/src/agent/providers.rs
@@ -96,7 +96,7 @@ CLIs own auth/models/tools. Rust owns adapters/processes. The store owns queues/
 - Permission modes are `read-only`, `workspace-write` and `full-access`. Explicit changes update defaults; restore,
   hydration and fallback never overwrite them. Follow-ups use read-only; runs lock model, effort and permissions.
   Allow cards validate window/run/request ownership, persist before replying and grant one turn.
-- Reuse transcript rows on draft edits. Retry missing chats with the owning tab root.
+- Isolate draft and stream renders. Retry missing chats with the tab root.
 - Failures override completion. GFM replies allow code copy, reject HTML/remote images and constrain links to the
   root. Inline `path:line` opens files. Bare names prefer root then a unique index hit. Directories open silently
   in the system file manager. Fork through a message or hand off through a reply to an idle chat. Both carry

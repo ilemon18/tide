@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { stubDragFrames } from '../lib/dragFrameTestUtils'
 import React from 'react'
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
@@ -16,7 +17,7 @@ vi.mock('../store/tabs', async () => {
       tabs: [] as Tab[], groups: [] as TabGroup[], activeGroupId: 'primary', splitOrientation: null,
       canNavigate: vi.fn((_direction: string) => false), navigate: vi.fn(),
       formatting: false, save: vi.fn().mockResolvedValue(true), saveAndFormat: vi.fn().mockResolvedValue(true),
-      closeIn: vi.fn(), setActiveGroup: vi.fn(), activate: vi.fn(),
+      closeIn: vi.fn(), moveTabToGroup: vi.fn(), moveTab: vi.fn(), setActiveGroup: vi.fn(), activate: vi.fn(),
       openUntitled: vi.fn(), promoteTab: vi.fn(), reload: vi.fn(),
       split: vi.fn(), unsplit: vi.fn(), togglePreview: vi.fn(), toggleMarkdownPreview: vi.fn(),
     })),
@@ -54,6 +55,7 @@ vi.mock('../store/ui', () => ({ useUi: { getState: () => ({ confirm, compareDisk
 vi.mock('../lib/groupDrop', () => ({ groupUnderPointer: vi.fn(), highlightPane: vi.fn(), insertionIndex: vi.fn() }))
 vi.mock('../lib/actions', () => ({ openFileDialog: vi.fn(), revealInExplorer: vi.fn() }))
 
+import { groupUnderPointer, highlightPane, insertionIndex } from '../lib/groupDrop'
 import { useTabs } from '../store/tabs'
 import { useAgent } from '../store/agent'
 import { agentBridge } from '../lib/agentBridge'
@@ -264,6 +266,45 @@ it('opens the same blank menu on an empty-area right-click', () => {
     'tabs.newTextFile',
     'tabs.openFile',
   ])
+})
+
+it('coalesces tab movement, highlights once per crossing and drops at the release point', () => {
+  const frames = stubDragFrames()
+  vi.mocked(groupUnderPointer).mockReturnValueOnce('secondary').mockReturnValueOnce('secondary').mockReturnValueOnce('secondary')
+  vi.mocked(insertionIndex).mockReturnValueOnce(1)
+  useTabs.setState({
+    splitOrientation: 'row',
+    groups: [
+      { id: 'primary', activeId: 'example', order: ['example', 'chat:one'] },
+      { id: 'secondary', activeId: 'chat:pinned', order: ['chat:pinned'] },
+    ],
+  })
+  render(<TabBar groupId="primary" />)
+  const file = screen.getAllByRole('tab')[0]
+  const pointer = (type: string, clientX: number) => fireEvent(type === 'pointerdown' ? file : window,
+    new MouseEvent(type, { bubbles: true, clientX, clientY: 10 }))
+  pointer('pointerdown', 10)
+  pointer('pointermove', 400)
+  pointer('pointermove', 450)
+  act(frames.paint)
+  expect(groupUnderPointer).toHaveBeenCalledOnce()
+  expect(groupUnderPointer).toHaveBeenCalledWith(450, 10)
+  pointer('pointermove', 480)
+  act(frames.paint)
+  expect(highlightPane).toHaveBeenCalledOnce()
+  expect(highlightPane).toHaveBeenCalledWith('secondary')
+  pointer('pointermove', 500)
+  pointer('pointerup', 510)
+  expect(insertionIndex).toHaveBeenCalledWith('secondary', 510, 10)
+  expect(useTabs.getState().moveTabToGroup).toHaveBeenCalledWith('example', 'secondary', 1)
+  expect(highlightPane).toHaveBeenLastCalledWith(null)
+  expect(frames.size).toBe(0)
+
+  pointer('pointerdown', 10)
+  pointer('pointermove', 420)
+  fireEvent.keyDown(window, { key: 'Escape' })
+  expect(frames.size).toBe(0)
+  expect(useTabs.getState().moveTabToGroup).toHaveBeenCalledOnce()
 })
 
 it('drags the window from blank tab-strip space without hijacking tabs or blank menus', () => {

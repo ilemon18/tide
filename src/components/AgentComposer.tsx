@@ -201,7 +201,7 @@ export function AgentComposer({
   const [choice, setChoice] = useState<{ command: AgentPromptCommandId; highlight: number } | null>(null)
   const selectionRef = useRef({ root, draft, trigger })
   selectionRef.current = { root, draft, trigger }
-  // A native file drag hovers this zone (App.tsx hit-tests `data-agent-drop`): show that the drop
+  // A native file drag hovers this zone (useWindowEvents hit-tests `data-agent-drop`): show that the drop
   // will attach rather than open the file.
   const dropHover = useAgentDropHover((state) => state.chatId)
   const dropActive = dropHover === dropChatId

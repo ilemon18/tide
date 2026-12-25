@@ -86,6 +86,22 @@ function selectSection(section: SettingsSectionId) {
   fireEvent.click(screen.getByRole('button', { name: t(`settings.section.${section}.label`) }))
 }
 
+it('ignores panel resizing and background download progress on General', async () => {
+  const onRender = vi.fn()
+  await act(async () => {
+    render(<React.Profiler id="settings" onRender={onRender}><SettingsView /></React.Profiler>)
+  })
+  onRender.mockClear()
+  act(() => {
+    useSettings.setState({ sidebarWidth: 321, panelHeight: 310 })
+    useUpdate.setState({ percent: 25 })
+  })
+  expect(onRender).not.toHaveBeenCalled()
+  act(() => useSettings.setState({ favoriteFilesVisible: false }))
+  expect(onRender).toHaveBeenCalled()
+  act(() => useSettings.setState({ favoriteFilesVisible: true }))
+})
+
 it('restores the names-only card and switches file icon themes in the same group', () => {
   useSettings.setState({ iconTheme: 'none' })
   render(<SettingsView />)

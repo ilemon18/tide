@@ -1,3 +1,4 @@
+import { useShallow } from 'zustand/react/shallow'
 import { playTaskSound } from '../lib/agentTaskSounds'
 import { Row, Card, Toggle, SettingReset, settingsTextarea } from './SettingsControls'
 import { ReleaseNotes } from './ReleaseNotes'
@@ -114,14 +115,13 @@ export function SettingsView() {
   const [modified, setModified] = useState(false)
   const [query, setQuery] = useState('')
   const [destination, setDestination] = useState<SettingsHit | null>(null)
-  const settings = useSettings()
+  const searching = modified || query.trim().length > 0
+  const settings = useSettings(useShallow(({ sidebarWidth, panelHeight, ...values }) => values))
   const patch = useSettings((s) => s.patch)
   const setThemeFor = useSettings((s) => s.setThemeFor)
   const contentRef = useRef<HTMLDivElement>(null)
   const [showAllAgents, setShowAllAgents] = useState(false)
-  const roots = useWorkspace((s) => s.roots)
-  const activeRootId = useWorkspace((s) => s.activeRootId)
-  const activeRoot = roots.find((root) => root.id === activeRootId)?.id ?? roots[0]?.id ?? null
+  const activeRoot = useWorkspace(s => s.roots.find(root => root.id === s.activeRootId)?.id ?? s.roots[0]?.id ?? null)
   const [toolInfos, setToolInfos] = useState<FormatToolInfos>({})
   const [toolBusy, setToolBusy] = useState<FormatToolIdValue | null>(null)
 
@@ -188,7 +188,7 @@ export function SettingsView() {
   const set = <K extends keyof Settings>(key: K, value: Settings[K]) =>
     patch({ [key]: value } as Partial<Settings>)
 
-  const resetFor = (key: keyof Settings) => {
+  const resetFor = (key: Exclude<keyof Settings, 'sidebarWidth' | 'panelHeight'>) => {
     if (settings[key] === DEFAULT_SETTINGS[key]) return undefined
     return () => {
       if (key === 'agentDefaultProvider') patch({ agentDefaultProvider: '', agentDefaultModel: '', agentDefaultEffort: '' })
@@ -198,9 +198,10 @@ export function SettingsView() {
   }
 
   // Agent page: the provider scan is lazy (first open of the page / new chat), never at startup
-  const agentProviders = useAgent((s) => s.providers)
-  const agentProvidersLoading = useAgent((s) => s.providersLoading)
-  const agentCatalog = useAgent((s) => s.catalogs[settings.agentDefaultProvider])
+  const showAgent = searching || section === 'agent'
+  const agentProviders = useAgent(s => showAgent ? s.providers : null)
+  const agentProvidersLoading = useAgent(s => showAgent && s.providersLoading)
+  const agentCatalog = useAgent(s => showAgent ? s.catalogs[settings.agentDefaultProvider] : undefined)
   const agentEfforts = effortOptions(settings.agentDefaultProvider, settings.agentDefaultModel, agentCatalog)
   const usableAgents = (agentProviders ?? []).filter(
     (provider) => provider.installed && provider.supported,
@@ -243,7 +244,7 @@ export function SettingsView() {
   // Update state: the status-bar badge and this page share one state machine (see lib/updateView.ts)
   const updateStatus = useUpdate((s) => s.status)
   const updateInfo = useUpdate((s) => s.info)
-  const updatePercent = useUpdate((s) => s.percent)
+  const updatePercent = useUpdate(s => section === 'about' || searching ? s.percent : 0)
   const updateError = useUpdate((s) => s.error)
   const installedTo = useUpdate((s) => s.installedTo)
 
@@ -262,7 +263,7 @@ export function SettingsView() {
   const current = SETTINGS_SECTIONS.find((item) => item.id === section) ?? SETTINGS_SECTIONS[0]
 
   const content: Record<SettingsSectionId, React.ReactNode> = {
-    general: (
+    general: (searching || section === 'general') && (
       <>
         <Card title={t('settings.memory.card')}>
           <Row reset={resetFor('lightweightMode')} label={t('settings.memory.lightweight')} hint={t('settings.memory.lightweightHint')}>
@@ -343,7 +344,7 @@ export function SettingsView() {
       </>
     ),
 
-    appearance: (
+    appearance: (searching || section === 'appearance') && (
       <>
         <Card title={t('settings.appearance.mode')}>
           <Row reset={resetFor('appearance')} label={t('settings.appearance.mode')} hint={t('settings.appearance.modeHint')}>
@@ -488,7 +489,7 @@ export function SettingsView() {
       </>
     ),
 
-    editor: (
+    editor: (searching || section === 'editor') && (
       <>
         <Card title={t('settings.editor.edit')}>
           <Row reset={resetFor('autoSave')} label={t('settings.editor.autoSave')} hint={t('settings.editor.autoSaveHint')}>
@@ -605,7 +606,7 @@ export function SettingsView() {
       </>
     ),
 
-    files: (
+    files: (searching || section === 'files') && (
       <Card>
         <IconThemePicker label={t('settings.files.iconTheme')} reset={resetFor('iconTheme')}
           value={isIconThemeId(settings.iconTheme) ? settings.iconTheme : DEFAULT_ICON_THEME}
@@ -620,7 +621,7 @@ export function SettingsView() {
       </Card>
     ),
 
-    terminal: (
+    terminal: (searching || section === 'terminal') && (
       <Card>
         <Row reset={resetFor('terminalFontSize')} label={t('settings.terminal.fontSize')}>
           <Stepper
@@ -661,7 +662,7 @@ export function SettingsView() {
       </Card>
     ),
 
-    agent: (
+    agent: showAgent && (
       <>
         <Card title={t('settings.agent.card')}>
           <Row reset={resetFor('agentEnabled')} label={t('settings.agent.enable')}>
@@ -754,7 +755,7 @@ export function SettingsView() {
               disabled={!settings.agentEnabled}
               onChange={value => {
                 set('agentTaskSounds', value)
-                if (value) playTaskSound(new Set(['completed']), { ...settings, agentTaskSounds: true })
+                if (value) playTaskSound(new Set(['completed']), { ...useSettings.getState(), agentTaskSounds: true })
               }} />
           </Row>
           {settings.agentTaskSounds && ([
@@ -930,8 +931,8 @@ export function SettingsView() {
 
     keys: section === 'keys' ? <ShortcutSettings /> : null,
 
-    config: <ConfigSettings />,
-    about: (
+    config: (searching || section === 'config') && <ConfigSettings />,
+    about: (searching || section === 'about') && (
       <>
         <Card>
           <div className="flex min-h-[88px] items-center justify-between gap-6 border-b border-line/60 px-5 py-4">
@@ -1010,7 +1011,7 @@ export function SettingsView() {
     ),
   }
 
-  const hits = modified || query.trim() ? settingsSearch(query, SETTINGS_SECTIONS.map(item => ({
+  const hits = searching ? settingsSearch(query, SETTINGS_SECTIONS.map(item => ({
     section: item.id, category: t(item.labelKey), content: content[item.id],
   })), Row, Card, t, modified) : null
   const jump = (hit: SettingsHit) => {

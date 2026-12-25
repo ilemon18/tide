@@ -1,6 +1,6 @@
 import { registerCommandHandlers } from '../lib/commandRuntime'
 import { matchesShortcut, useShortcutTip } from '../lib/useShortcut'
-import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { type ComponentProps, lazy, memo, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { listen } from '@tauri-apps/api/event'
 import { api } from '../lib/ipc'
 import { AgentProjectDefaults } from './AgentProjectDefaults'
@@ -497,7 +497,6 @@ export function AgentChat({ chatId, visible = true }: { chatId: string; visible?
     </div>
   ) : null
   const interrupted = interruptedTurn(chat, page)
-  const draft: AgentDraft = draftState ?? { text: '', mentions: [] }
   const providerInfo = providers?.find((provider) => provider.id === chat.provider)
   const providerMissing =
     providers !== null && (!providerInfo || !providerInfo.installed || !providerInfo.supported)
@@ -749,11 +748,11 @@ export function AgentChat({ chatId, visible = true }: { chatId: string; visible?
                 waiting={!!pendingQuestion || !!pendingPlan || !!page?.hasPendingQuestion || !!page?.hasUnhandledPlanAction}
                 onFollow={followQueue} />
             ) : null}
-            {draft.quote ? (
+            {replyQuote ? (
               <div
                 role="group"
                 aria-label={t('agent.reply.replyingTo', {
-                  name: t(draft.quote.author === 'assistant' ? 'agent.reply.assistant' : 'agent.you'),
+                  name: t(replyQuote.author === 'assistant' ? 'agent.reply.assistant' : 'agent.you'),
                 })}
                 className="flex items-center gap-2 rounded-[var(--r-row)] border-l-2 border-accent/60 bg-agent-block px-2 py-1 text-2xs text-muted"
               >
@@ -761,13 +760,13 @@ export function AgentChat({ chatId, visible = true }: { chatId: string; visible?
                 <button
                   type="button"
                   aria-label={t('agent.reply.jumpToQuote')} data-tip={t('agent.reply.jumpToQuote')}
-                  onClick={() => jumpToMessage(draft.quote!.messageId)}
+                  onClick={() => jumpToMessage(replyQuote.messageId)}
                   className="flex min-w-0 flex-1 items-center gap-1.5 text-left"
                 >
                   <span className="shrink-0 font-medium text-fg/80">
-                    {t(draft.quote.author === 'assistant' ? 'agent.reply.assistant' : 'agent.you')}
+                    {t(replyQuote.author === 'assistant' ? 'agent.reply.assistant' : 'agent.you')}
                   </span>
-                  <span className="min-w-0 truncate text-muted">{draft.quote.text}</span>
+                  <span className="min-w-0 truncate text-muted">{replyQuote.text}</span>
                 </button>
                 <button
                   type="button"
@@ -830,33 +829,20 @@ export function AgentChat({ chatId, visible = true }: { chatId: string; visible?
                 ))}
               </div>
             ) : null}
-            <AgentComposer
+            <ChatComposer
+              chatId={chatId}
+              draftState={draftState}
+              planId={pendingPlan?.item.id}
+              resumeFollowing={resumeFollowing}
+              browserEnabled={browserEnabled}
               popupBoundaryRef={popupBoundaryRef}
-              dropChatId={chatId}
               outlined={initialConversation}
-              contextUsage={<AgentContextUsage chatId={chatId} continuingPlan={!!pendingPlan} />}
               root={chat.root}
-              draft={draft.text}
-              mentions={draft.mentions}
-              attachments={draft.attachments}
-              onRemoveAttachment={id => {
-                const item = draft.attachments?.find(attachment => attachment.id === id)
-                if (item?.kind === 'pasted-text') useAgent.getState().removePastedText(chatId, id)
-                else useAgent.getState().setChatDraft(chatId, {
-                  attachments: draft.attachments?.filter(attachment => attachment.id !== id),
-                })
-              }}
-              onRemovePastedText={id => useAgent.getState().removePastedText(chatId, id)}
-              command={draft.command}
-              commandOption={draft.commandOption}
-              skills={draft.skills ?? []}
               provider={chat.provider}
               customProviderId={chat.customProviderId}
-              onCustomProvider={(id) => useAgent.getState().setChatCustomProvider(chatId, id)}
               model={chat.model}
               effort={chat.effort}
               permissionMode={chat.permissionMode}
-              onPermission={mode => useAgent.getState().setPermissionMode(chatId, mode)}
               running={running}
               queueState={queuePaused ? 'paused' : queued?.length ? 'pending' : undefined}
               disabled={!enabled}
@@ -865,29 +851,7 @@ export function AgentChat({ chatId, visible = true }: { chatId: string; visible?
               pendingPlan={pendingPlan !== null || page?.hasUnhandledPlanAction}
               canContinuePlan={pendingPlan !== null && pendingPlan.item.actionState !== 'launching' && !running}
               autoFocusKey={focused ? `${chatId}:${focusRequest}` : undefined}
-              onDraft={(text) => useAgent.getState().setComposerText(chatId, text)}
-              onMentions={(mentions) => useAgent.getState().setChatDraft(chatId, { mentions })}
-              onCommand={(command, option) => useAgent.getState().setChatDraft(chatId, { command, commandOption: option })}
-              onSkills={(skills) => useAgent.getState().setChatDraft(chatId, { skills })}
-onPasteText={(text, from, to) => useAgent.getState().insertPastedText(chatId, text, from, to)}
-              onAttachFile={(file) => attachDroppedFile(chatId, chat.root, file)}
-              onReadPage={browserEnabled ? () => void attachBrowserPage(chatId) : undefined}
               readPageEnabled={browserOpen}
-              onProvider={(provider) => useAgent.getState().setChatProvider(chatId, provider)}
-              onModel={(model) => useAgent.getState().setChatOptions(chatId, { model })}
-              onEffort={(effort) => useAgent.getState().setChatOptions(chatId, { effort })}
-              onStop={() => void useAgent.getState().stop(chatId)}
-              onSend={() => {
-                if (pendingPlan) {
-                  if (!hasAgentDraftContent(draft)) return
-                  resumeFollowing()
-                  void useAgent.getState().continuePlan(chatId, pendingPlan.item.id, draft)
-                  return
-                }
-                if (!hasAgentDraftContent(draft) && draft.command !== 'plan') return
-                resumeFollowing()
-                void useAgent.getState().sendMessage(chatId, draft)
-              }}
             />
           </div>
         </div>
@@ -895,3 +859,66 @@ onPasteText={(text, from, to) => useAgent.getState().insertPastedText(chatId, te
     </div>
   )
 }
+
+// Keep callbacks and the usage popup stable while only transcript output changes.
+type ChatComposerProps = Pick<ComponentProps<typeof AgentComposer>,
+  'popupBoundaryRef' | 'outlined' | 'root' | 'provider' | 'customProviderId' | 'model' | 'effort' |
+  'permissionMode' | 'running' | 'queueState' | 'disabled' | 'blocked' | 'pendingQuestion' |
+  'pendingPlan' | 'canContinuePlan' | 'autoFocusKey' | 'readPageEnabled'> & {
+  chatId: string
+  draftState?: AgentDraft
+  planId?: string
+  resumeFollowing: () => void
+  browserEnabled: boolean
+}
+
+const ChatComposer = memo(function ChatComposer({
+  chatId, draftState, planId, resumeFollowing, browserEnabled, ...props
+}: ChatComposerProps) {
+  const draft: AgentDraft = draftState ?? { text: '', mentions: [] }
+  return (
+    <AgentComposer
+      {...props}
+      dropChatId={chatId}
+      contextUsage={<AgentContextUsage chatId={chatId} continuingPlan={planId !== undefined} />}
+      draft={draft.text}
+      mentions={draft.mentions}
+      attachments={draft.attachments}
+      onRemoveAttachment={id => {
+        const item = draft.attachments?.find(attachment => attachment.id === id)
+        if (item?.kind === 'pasted-text') useAgent.getState().removePastedText(chatId, id)
+        else useAgent.getState().setChatDraft(chatId, {
+          attachments: draft.attachments?.filter(attachment => attachment.id !== id),
+        })
+      }}
+      onRemovePastedText={id => useAgent.getState().removePastedText(chatId, id)}
+      command={draft.command}
+      commandOption={draft.commandOption}
+      skills={draft.skills ?? []}
+      onCustomProvider={(id) => useAgent.getState().setChatCustomProvider(chatId, id)}
+      onPermission={mode => useAgent.getState().setPermissionMode(chatId, mode)}
+      onDraft={(text) => useAgent.getState().setComposerText(chatId, text)}
+      onMentions={(mentions) => useAgent.getState().setChatDraft(chatId, { mentions })}
+      onCommand={(command, option) => useAgent.getState().setChatDraft(chatId, { command, commandOption: option })}
+      onSkills={(skills) => useAgent.getState().setChatDraft(chatId, { skills })}
+      onPasteText={(text, from, to) => useAgent.getState().insertPastedText(chatId, text, from, to)}
+      onAttachFile={(file) => attachDroppedFile(chatId, props.root, file)}
+      onReadPage={browserEnabled ? () => void attachBrowserPage(chatId) : undefined}
+      onProvider={(provider) => useAgent.getState().setChatProvider(chatId, provider)}
+      onModel={(model) => useAgent.getState().setChatOptions(chatId, { model })}
+      onEffort={(effort) => useAgent.getState().setChatOptions(chatId, { effort })}
+      onStop={() => void useAgent.getState().stop(chatId)}
+      onSend={() => {
+        if (planId !== undefined) {
+          if (!hasAgentDraftContent(draft)) return
+          resumeFollowing()
+          void useAgent.getState().continuePlan(chatId, planId, draft)
+          return
+        }
+        if (!hasAgentDraftContent(draft) && draft.command !== 'plan') return
+        resumeFollowing()
+        void useAgent.getState().sendMessage(chatId, draft)
+      }}
+    />
+  )
+})

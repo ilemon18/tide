@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react'
+import { memo, useEffect, useRef } from 'react'
 import { useT } from '../i18n'
 import { useTabs, type TabGroupId } from '../store/tabs'
 import { useWorkspace } from '../store/workspace'
@@ -22,7 +22,7 @@ type PaneProps = {
   showWelcome: boolean
 }
 
-function EditorPane({ groupId, searchOpen, searchFocus, onCloseSearch, showWelcome }: PaneProps) {
+const EditorPane = memo(function EditorPane({ groupId, searchOpen, searchFocus, onCloseSearch, showWelcome }: PaneProps) {
   const activeGroupId = useTabs((s) => s.activeGroupId)
   const tabCount = useTabs((s) => s.groups.find((g) => g.id === groupId)?.order.length ?? 0)
   const activeKind = useTabs((s) => {
@@ -72,7 +72,7 @@ function EditorPane({ groupId, searchOpen, searchFocus, onCloseSearch, showWelco
       </div>
     </div>
   )
-}
+})
 
 export function EditorArea({
   zoomedPane,

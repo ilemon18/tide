@@ -1,6 +1,6 @@
 import { registerCommandHandlers } from '../lib/commandRuntime'
 import { terminalFocused } from '../store/terminal'
-import { useEffect, useMemo, useRef } from 'react'
+import { memo, useEffect, useMemo, useRef } from 'react'
 import { Terminal } from '@xterm/xterm'
 import { FitAddon } from '@xterm/addon-fit'
 import { SerializeAddon } from '@xterm/addon-serialize'
@@ -54,7 +54,7 @@ type Props = {
   active: boolean
 }
 
-export function TerminalView({ tab, active }: Props) {
+export const TerminalView = memo(function TerminalView({ tab, active }: Props) {
   const hostRef = useRef<HTMLDivElement>(null)
   const termRef = useRef<Terminal | null>(null)
   const layoutRef = useRef<ReturnType<typeof createTerminalFitScheduler> | null>(null)
@@ -72,7 +72,7 @@ export function TerminalView({ tab, active }: Props) {
   const pendingThemeReportRef = useRef<string | null>(null)
   const notifyThemeRef = useRef<(dark: boolean) => void>(() => {})
   const panelOpen = useTerminal((s) => s.visible)
-  const focusSeq = useTerminal((s) => s.focusSeq)
+  const focusSeq = useTerminal(s => active ? s.focusSeq : 0)
 
   const palette = useSettings((s) => s.palette)
   const appliedPalette = useRef(palette)
@@ -698,4 +698,4 @@ export function TerminalView({ tab, active }: Props) {
       }}
     />
   )
-}
+})

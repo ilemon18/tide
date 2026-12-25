@@ -42,8 +42,10 @@ it('accepts the position scaled either way, since platforms disagree on the unit
   zone('chat-1', { left: 0, top: 0, right: 400, bottom: 800 })
   // Reported in logical points (macOS / GTK): used as-is
   expect(agentChatAt({ x: 200, y: 400 })).toBe('chat-1')
+  const measure = vi.spyOn(document.querySelector('[data-agent-drop]')!, 'getBoundingClientRect')
   // Reported in device pixels (Windows): divided by the ratio
   expect(agentChatAt({ x: 400, y: 800 })).toBe('chat-1')
+  expect(measure).toHaveBeenCalledOnce()
 })
 
 it('returns null for a drop outside every chat instead of guessing', () => {

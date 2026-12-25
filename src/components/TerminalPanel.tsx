@@ -1,4 +1,5 @@
-import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { dragFrame } from '../lib/dragFrame'
+import { lazy, memo, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { ContextMenu, type MenuItem } from './ContextMenu'
 import { lockTextSelection } from '../lib/fileDragState'
 import { terminalFocused, useTerminal } from '../store/terminal'
@@ -46,9 +47,17 @@ function terminalTitle(
  * in the backend, so collapsing or switching tabs never respawns the shell.
  */
 export default function TerminalPanel({ height }: { height: number }) {
+  return (
+    <div className="flex min-h-0 flex-col overflow-hidden bg-bg" style={{ height }}>
+      <TerminalContents />
+    </div>
+  )
+}
+
+const TerminalContents = memo(function TerminalContents() {
   const t = useT()
   const [menu, setMenu] = useState<{ id: string; kind: 'tab' | 'body'; x: number; y: number } | null>(null)
-  const [drag, setDrag] = useState<{ id: string; x: number } | null>(null)
+  const [drag, setDrag] = useState<string | null>(null)
   const stopDrag = useRef<(() => void) | null>(null)
   const stripRef = useRef<HTMLDivElement>(null)
   const trackRef = useRef<HTMLDivElement>(null)
@@ -134,7 +143,7 @@ export default function TerminalPanel({ height }: { height: number }) {
     else if (right > strip.scrollLeft + strip.clientWidth) strip.scrollLeft = right - strip.clientWidth
   }, [shownId, tabOrder, widths, drag])
   useEffect(() => {
-    if (drag && !tabs.some(tab => tab.id === drag.id)) stopDrag.current?.()
+    if (drag && !tabs.some(tab => tab.id === drag)) stopDrag.current?.()
   }, [tabs, drag])
 
   const selected = tabs.find((tab) => tab.id === menu?.id)
@@ -259,10 +268,7 @@ export default function TerminalPanel({ height }: { height: number }) {
   const menuItems = bodyMenu ? bodyMenuItems : tabMenuItems
 
   return (
-    <div
-      className="flex min-h-0 flex-col overflow-hidden bg-bg"
-      style={{ height }}
-    >
+    <>
       <WindowCaptionRow
         owner="terminal"
         className="tide-terminal-header tide-chrome bg-panel"
@@ -327,18 +333,15 @@ export default function TerminalPanel({ height }: { height: number }) {
                   const startY = event.clientY
                   const grabX = event.clientX - event.currentTarget.getBoundingClientRect().left
                   let unlock: (() => void) | null = null
-                  const move = (pointer: PointerEvent) => {
+                  const element = event.currentTarget
+                  const movement = dragFrame((clientX: number) => {
                     const track = trackRef.current
                     const strip = stripRef.current
                     if (!track || !strip) return
-                    if (!unlock && Math.abs(pointer.clientX - startX) < 4 && Math.abs(pointer.clientY - startY) < 4) return
-                    if (!unlock) {
-                      unlock = lockTextSelection()
-                    }
                     const stripRect = strip.getBoundingClientRect()
                     if (strip.clientWidth > 0) {
-                      if (pointer.clientX < stripRect.left + 24) strip.scrollLeft = Math.max(0, strip.scrollLeft - 16)
-                      else if (pointer.clientX > stripRect.right - 24) strip.scrollLeft += 16
+                      if (clientX < stripRect.left + 24) strip.scrollLeft = Math.max(0, strip.scrollLeft - 16)
+                      else if (clientX > stripRect.right - 24) strip.scrollLeft += 16
                     }
                     const order = useTerminal.getState().tabs
                     const self = order.findIndex(item => item.id === tab.id)
@@ -357,8 +360,8 @@ export default function TerminalPanel({ height }: { height: number }) {
                       }
                       offset += width + TAB_GAP
                     })
-                    const x = Math.max(partitionStart, Math.min(partitionEnd - widthOf(tab.id), pointer.clientX - track.getBoundingClientRect().left - grabX))
-                    setDrag({ id: tab.id, x })
+                    const x = Math.max(partitionStart, Math.min(partitionEnd - widthOf(tab.id), clientX - track.getBoundingClientRect().left - grabX))
+                    element.style.setProperty('--terminal-drag-x', `${x}px`)
                     const center = x + widthOf(tab.id) / 2
                     let target = self
                     for (let i = 0; i < order.length; i++) {
@@ -367,15 +370,29 @@ export default function TerminalPanel({ height }: { height: number }) {
                       if (i > self && center >= centers[i]) target = i
                     }
                     if (target !== self) useTerminal.getState().reorder(tab.id, order[target].id, target > self)
+                  })
+                  const move = (pointer: PointerEvent) => {
+                    if (!unlock && Math.abs(pointer.clientX - startX) < 4 && Math.abs(pointer.clientY - startY) < 4) return
+                    if (!unlock) {
+                      unlock = lockTextSelection()
+                      setDrag(tab.id)
+                    }
+                    movement.request(pointer.clientX)
+                  }
+                  const release = () => {
+                    movement.flush()
+                    stop()
                   }
                   const stop = () => {
+                    movement.cancel()
                     window.removeEventListener('pointermove', move)
-                    window.removeEventListener('pointerup', stop)
+                    window.removeEventListener('pointerup', release)
                     window.removeEventListener('pointercancel', stop)
                     window.removeEventListener('blur', stop)
                     window.removeEventListener('keydown', key, true)
                     unlock?.()
                     unlock = null
+                    element.style.removeProperty('--terminal-drag-x')
                     setDrag(null)
                     stopDrag.current = null
                   }
@@ -384,14 +401,16 @@ export default function TerminalPanel({ height }: { height: number }) {
                   }
                   stopDrag.current = stop
                   window.addEventListener('pointermove', move)
-                  window.addEventListener('pointerup', stop)
+                  window.addEventListener('pointerup', release)
                   window.addEventListener('pointercancel', stop)
                   window.addEventListener('blur', stop)
                   window.addEventListener('keydown', key, true)
                 }}
                 data-active={active}
-                data-dragging={drag?.id === tab.id}
-                style={{ transform: `translate(${drag?.id === tab.id ? drag.x : positions.get(tab.id)}px, -50%)` }}
+                data-dragging={drag === tab.id}
+                style={{ transform: drag === tab.id
+                  ? `translate(var(--terminal-drag-x, ${positions.get(tab.id)}px), -50%)`
+                  : `translate(${positions.get(tab.id)}px, -50%)` }}
                 className={`tab-pill terminal-tab group absolute left-0 top-1/2 flex h-[26px] cursor-pointer items-center gap-1.5 px-2 text-xs ${
                   active ? 'text-fg' : 'text-muted hover:bg-hover'
                 }`}
@@ -541,6 +560,6 @@ export default function TerminalPanel({ height }: { height: number }) {
       {menu && selected ? (
         <ContextMenu x={menu.x} y={menu.y} items={menuItems} onClose={() => setMenu(null)} />
       ) : null}
-    </div>
+    </>
   )
-}
+})

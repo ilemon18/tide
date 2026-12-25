@@ -1,3 +1,4 @@
+import { useShallow } from 'zustand/react/shallow'
 import { useT } from '../i18n'
 import { useEffect, useState } from 'react'
 import { useSettings } from '../store/settings'
@@ -12,7 +13,13 @@ function PreviewNumber({ value, min, max, label, onSave }: { value: number; min:
 }
 
 export function GitPreviewSettings() {
-  const t = useT(), settings = useSettings()
+  const t = useT()
+  const settings = useSettings(useShallow(s => ({
+    patch: s.patch,
+    gitDiffPreviewBytes: s.gitDiffPreviewBytes,
+    gitDiffPreviewLines: s.gitDiffPreviewLines,
+    lightweightMode: s.lightweightMode,
+  })))
   return <Card title={t('git.preview.title')}>
     <Row label={t('git.preview.size')}><label className="flex items-center gap-2 text-xs text-muted"><PreviewNumber label={t('git.preview.size')} min={limits.bytes.min / 1024} max={limits.bytes.max / 1024} value={settings.gitDiffPreviewBytes / 1024} onSave={value => settings.patch({ gitDiffPreviewBytes: value * 1024 })} />KB</label></Row>
     <Row label={t('git.preview.lines')}><PreviewNumber label={t('git.preview.lines')} min={limits.lines.min} max={limits.lines.max} value={settings.gitDiffPreviewLines} onSave={value => settings.patch({ gitDiffPreviewLines: value })} /></Row>

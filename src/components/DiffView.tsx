@@ -1,3 +1,4 @@
+import { dragFrame } from '../lib/dragFrame'
 import {
   useCallback,
   useEffect,
@@ -1344,6 +1345,11 @@ function DiffRuler({
     onJump(Math.min(1, Math.max(0, (clientY - rect.top) / rect.height)))
   }
 
+  const jumpRef = useRef(jump)
+  useLayoutEffect(() => { jumpRef.current = jump })
+  const movement = useMemo(() => dragFrame((y: number) => jumpRef.current(y)), [marks])
+  useLayoutEffect(() => movement.cancel, [movement])
+
   return (
     <div
       ref={ref}
@@ -1355,8 +1361,11 @@ function DiffRuler({
       }}
       onPointerMove={(event) => {
         if (event.buttons !== 1) return
-        jump(event.clientY)
+        movement.request(event.clientY)
       }}
+      onPointerUp={movement.flush}
+      onPointerCancel={movement.cancel}
+      onLostPointerCapture={movement.cancel}
       className="relative w-[10px] shrink-0 cursor-pointer border-l border-line/40 bg-panel/40"
     >
       {/* Current viewport, a reference for "where am I in the file" */}

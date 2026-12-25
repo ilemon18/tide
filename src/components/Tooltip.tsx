@@ -71,6 +71,7 @@ export function TooltipLayer() {
     }
 
     const onOver = (event: PointerEvent) => {
+      if (event.buttons) return
       const target = (event.target as Element | null)?.closest?.('[data-tip]') as HTMLElement | null
       if (!target) return
       if (target === anchor.current) return
@@ -86,6 +87,7 @@ export function TooltipLayer() {
     }
 
     const onOut = (event: PointerEvent) => {
+      if (!anchor.current) return
       const target = (event.target as Element | null)?.closest?.('[data-tip]')
       if (!target) return
       const next = (event.relatedTarget as Element | null)?.closest?.('[data-tip]')

@@ -1,27 +1,23 @@
-import { lazy, Suspense } from 'react'
+import { lazy, memo, Suspense } from 'react'
+import type { Tab } from '../store/tabs'
 import { useSettings } from '../store/settings'
 
 const AgentChat = lazy(() => import('./AgentChat').then(({ AgentChat }) => ({ default: AgentChat })))
 
 /** Keep only the visible chat pane mounted; transcript and execution state belong to the agent store. */
-export function ChatPaneHost({
-  activeTabId,
-  openChatTabIds,
+export const ChatPaneHost = memo(function ChatPaneHost({
+  activeTab,
+  openTabIds,
 }: {
-  activeTabId: string | null
-  /** Chat tabs in this pane, in tab order. */
-  openChatTabIds: string[]
+  activeTab: Pick<Tab, 'id' | 'kind'> | null
+  openTabIds?: string[]
 }) {
-  const enabled = useSettings((s) => s.agentEnabled)
-  const activeChatTabId = enabled && activeTabId && openChatTabIds.includes(activeTabId)
-    ? activeTabId
-    : null
-
-  if (!activeChatTabId) return null
+  const enabled = useSettings(s => s.agentEnabled)
+  if (!enabled || activeTab?.kind !== 'chat' || !openTabIds?.includes(activeTab.id)) return null
 
   return (
     <Suspense fallback={null}>
-      <AgentChat chatId={activeChatTabId.slice('chat:'.length)} visible />
+      <AgentChat chatId={activeTab.id.slice('chat:'.length)} visible />
     </Suspense>
   )
-}
+})

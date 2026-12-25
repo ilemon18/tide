@@ -938,6 +938,13 @@ export const UserMessage = memo(function UserMessage({
   )
 })
 
+// Only the live footer needs event timestamps. History rows have no clock subscription.
+const LiveTurnStatus = memo(function LiveTurnStatus({ chatId, waiting }: { chatId: string; waiting: boolean }) {
+  const startedAt = useAgent(s => s.running[chatId])
+  const lastEventAt = useAgent(s => s.lastEventAt)
+  return <AgentTurnStatus running waiting={waiting} startedAt={startedAt} lastEventAt={lastEventAt} />
+})
+
 export const AssistantMessage = memo(function AssistantMessage({
   chatId,
   provider = '',
@@ -962,9 +969,6 @@ export const AssistantMessage = memo(function AssistantMessage({
 }) {
   const t = useT()
   const items = message.items ?? []
-  const startedAt = useAgent(state => state.running[chatId])
-  // Subscribed only while running: a finished turn must not re-render when another chat streams.
-  const lastEventAt = useAgent(state => (running ? state.lastEventAt : 0))
   const waiting = items.some(item => item.type === 'permission' &&
     (item.permissionState === 'pending' || item.permissionState === 'submitting'))
   // One pass instead of a scan per row: a long turn carries hundreds of tool rows.
@@ -1000,15 +1004,15 @@ export const AssistantMessage = memo(function AssistantMessage({
             openReview={openReview}
           />
         ) : null}
-        {footerTime ? null : (
+        {running ? (
+          <LiveTurnStatus chatId={chatId} waiting={waiting} />
+        ) : footerTime ? null : (
           <AgentTurnStatus
             completion={message.completion}
             durationMs={message.durationMs}
             completedAt={message.completedAt}
             waiting={waiting}
-            running={running}
-            startedAt={startedAt}
-            lastEventAt={running ? lastEventAt : undefined}
+            running={false}
           />
         )}
         {hasActionRow && !running ? (

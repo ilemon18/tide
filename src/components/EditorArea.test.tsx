@@ -3,7 +3,7 @@ import React from 'react'
 import { act, cleanup, render, screen } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 
-const tracker = vi.hoisted(() => ({ mounts: 0, unmounts: 0 }))
+const tracker = vi.hoisted(() => ({ mounts: 0, unmounts: 0, renders: 0 }))
 
 // A minimal reactive tabs store: only the layout fields EditorArea reads are needed here.
 vi.mock('../store/tabs', async () => {
@@ -38,6 +38,7 @@ vi.mock('./EditorHost', async () => {
   const { useEffect } = await import('react')
   return {
     EditorHost: ({ groupId }: { groupId: string }) => {
+      tracker.renders += 1
       useEffect(() => {
         if (groupId !== 'primary') return
         tracker.mounts += 1
@@ -76,6 +77,9 @@ it('keeps the primary editor mounted while a split opens, flips and collapses', 
   expect(tracker.mounts).toBe(1)
   expect(tracker.unmounts).toBe(0)
   const secondary = screen.getByTestId('editor-secondary')
+  const renders = tracker.renders
+  act(() => useTabs.setState({ splitRatio: 0.65 }))
+  expect(tracker.renders).toBe(renders)
   view.rerender(<EditorArea {...props} zoomedPane="secondary" />)
   view.rerender(<EditorArea {...props} zoomedPane="primary" />)
   view.rerender(<EditorArea {...props} />)

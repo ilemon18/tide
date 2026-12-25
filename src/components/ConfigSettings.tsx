@@ -1,3 +1,4 @@
+import { useShallow } from 'zustand/react/shallow'
 import { Row, Card, Toggle, SettingsChoices, settingsButton } from './SettingsControls'
 import { useState } from 'react'
 import { api, errorText } from '../lib/ipc'
@@ -8,7 +9,16 @@ import { useT } from '../i18n'
 
 export function ConfigSettings() {
   const t = useT()
-  const settings = useSettings()
+  const settings = useSettings(useShallow(s => ({
+    patch: s.patch,
+    flushAsync: s.flushAsync,
+    configBackupEnabled: s.configBackupEnabled,
+    configBackupFolder: s.configBackupFolder,
+    configBackupInterval: s.configBackupInterval,
+    configBackupMode: s.configBackupMode,
+    configBackupLastAt: s.configBackupLastAt,
+    locale: s.locale,
+  })))
   const [url, setUrl] = useState('')
   const [busy, setBusy] = useState(false)
   const run = async (action: () => Promise<void>) => {

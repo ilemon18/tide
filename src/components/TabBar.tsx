@@ -18,6 +18,7 @@ import { isSvgPath } from '../lib/media'
 import { basename } from '../lib/paths'
 import { isMarkdownPath } from '../lib/markdown'
 import { groupUnderPointer, highlightPane, insertionIndex } from '../lib/groupDrop'
+import { dragFrame } from '../lib/dragFrame'
 import { lockTextSelection } from '../lib/fileDragState'
 import { ContextMenu, type MenuItem } from './ContextMenu'
 import { FileIcon } from './FileIcon'
@@ -51,14 +52,7 @@ function ChatTabIcon({ tabId }: { tabId: string }) {
   return <AgentProviderIcon provider={provider} size={14} className="shrink-0 text-accent" />
 }
 
-type DragState = {
-  id: string
-  startClientX: number
-  startClientY: number
-  grabX: number
-  pointerX: number
-  active: boolean
-}
+type DragState = { id: string; floating: boolean }
 
 type MenuState = { x: number; y: number; tabId: string }
 
@@ -116,7 +110,7 @@ const TabItem = memo(function TabItem({
       className={`tab-pill group absolute left-0 top-[6px] flex h-[28px] cursor-pointer items-center gap-1.5 overflow-hidden pl-2.5 pr-1.5 text-sm ${
         active ? 'text-fg' : 'text-muted hover:bg-hover hover:text-fg/90'
       } ${dragging ? 'cursor-grabbing' : ''}`}
-      style={{ transform: `translateX(${x}px)` }}
+      style={{ transform: dragging && !away ? `translateX(var(--tab-drag-x, ${x}px))` : `translateX(${x}px)` }}
     >
       {tab.kind === 'chat' ? (
         <ChatTabIcon tabId={tab.id} />
@@ -275,14 +269,16 @@ export function TabBar({
   const [measurements, setMeasurements] = useState<Measurements>({ widths: {}, viewportWidth: 0 })
   const measurementsRef = useRef(measurements)
   const [drag, setDrag] = useState<DragState | null>(null)
-  const dragRef = useRef<DragState | null>(null)
   const stopDragRef = useRef<(() => void) | null>(null)
   const [menu, setMenu] = useState<MenuState | null>(null)
   const [blankMenu, setBlankMenu] = useState<{ x: number; y: number } | null>(null)
   const [tabList, setTabList] = useState<{ anchor: HTMLButtonElement; x: number; y: number } | null>(null)
   const [secondaryMenu, setSecondaryMenu] = useState<{ x: number; y: number } | null>(null)
-  /** Tab ghost that follows the pointer when dragging across panes (null = dragging inside its own strip) */
-  const [ghost, setGhost] = useState<{ x: number; y: number } | null>(null)
+  const ghostRef = useRef<HTMLDivElement>(null)
+  const ghostTransform = useRef('')
+  useLayoutEffect(() => {
+    if (ghostRef.current) ghostRef.current.style.transform = ghostTransform.current
+  }, [drag])
   /** Which strip edges have hidden tabs; drives the fade masks (the scrollbar itself is hidden) */
   const [stripFade, setStripFade] = useState({ left: false, right: false })
   const fadeFrameRef = useRef<number | null>(null)
@@ -444,10 +440,11 @@ export function TabBar({
   // Scroll the active tab into view (the scrollbar is hidden once tabs overflow, so this is the only way).
   // Do it in the layout phase: a newly opened tab is already inside the viewport on the current frame,
   // instead of painting in place and then jumping.
+  const draggingTab = drag !== null
   useLayoutEffect(() => {
     updateStripFade()
     const strip = stripRef.current
-    if (!strip || !groupActiveId || drag?.active) return
+    if (!strip || !groupActiveId || draggingTab) return
     // Tabs are absolutely positioned at left:0 and moved with translateX, so `offsetLeft` is 0 for every
     // one. Use the cached layout instead of reading geometry from each node.
     const box = layout.get(groupActiveId)
@@ -460,7 +457,7 @@ export function TabBar({
     // No smooth behavior: switching files should snap, not animate
     if (left < strip.scrollLeft) strip.scrollLeft = left
     else strip.scrollLeft = right - measurements.viewportWidth
-  }, [drag?.active, groupActiveId, layout, measurements, updateStripFade])
+  }, [draggingTab, groupActiveId, layout, measurements, updateStripFade])
 
   const index = menu ? tabs.findIndex((t) => t.id === menu.tabId) : -1
   const menuTab = index >= 0 ? tabs[index] : null
@@ -600,70 +597,34 @@ export function TabBar({
       useWorkspace.getState().requestTreeReveal({ root: tab.root, rel: tab.rel, isDir: false, upper: true })
     }
     stopDragRef.current?.()
-    const track = trackRef.current
-    const tabRect = event.currentTarget.getBoundingClientRect()
-    const trackLeft = track?.getBoundingClientRect().left ?? 0
-    const start: DragState = {
-      id,
-      startClientX: event.clientX,
-      startClientY: event.clientY,
-      grabX: event.clientX - tabRect.left,
-      pointerX: event.clientX - trackLeft,
-      active: false,
-    }
-    dragRef.current = start
-
-    // Dragging a tab across the editor also paints text as a selection, so lock it
+    const startX = event.clientX
+    const startY = event.clientY
+    const grabX = startX - event.currentTarget.getBoundingClientRect().left
+    let active = false
+    const element = event.currentTarget
+    let floating: boolean | undefined
+    let highlighted: TabGroupId | null = null
     let unlockSelection: (() => void) | null = null
 
-    const onMove = (ev: PointerEvent) => {
-      const current = dragRef.current
-      const trackEl = trackRef.current
-      if (!current || !trackEl) return
-      if (!current.active) {
-        // Vertical split means vertical dragging, so check both axes
-        if (
-          Math.abs(ev.clientX - current.startClientX) < 4 &&
-          Math.abs(ev.clientY - current.startClientY) < 4
-        )
-          return
-        current.active = true
-        promoteTab(current.id)
-        unlockSelection = lockTextSelection()
-      }
-      const trackLeftNow = trackEl.getBoundingClientRect().left
-      current.pointerX = ev.clientX - trackLeftNow
-      setDrag({ ...current })
+    const stripPosition = (x: number, y: number) => {
+      const rect = stripRef.current?.getBoundingClientRect()
+      const track = trackRef.current
+      if (!rect || !track || x < rect.left || x > rect.right || y < rect.top || y > rect.bottom) return null
+      return x - track.getBoundingClientRect().left - grabX
+    }
 
-      // Pointer left its own strip = possibly changing group: stop moving it here and show the ghost
-      const stripRect = stripRef.current?.getBoundingClientRect()
-      const outside =
-        !stripRect ||
-        ev.clientX < stripRect.left ||
-        ev.clientX > stripRect.right ||
-        ev.clientY < stripRect.top ||
-        ev.clientY > stripRect.bottom
-      const targetGroup = outside ? groupUnderPointer(ev.clientX, ev.clientY) : null
-      const other = targetGroup && targetGroup !== groupId ? targetGroup : null
-      setGhost(other ? { x: ev.clientX, y: ev.clientY } : null)
-      highlightPane(other)
-      if (outside) return
-
-      // Visual center of the dragged tab decides the insertion point (other tabs yield when it passes their center)
-      const snapshot = useTabs.getState()
-      const order = groupTabs(
-        snapshot.tabs,
-        snapshot.groups.find((g) => g.id === groupId),
-      )
-      const self = order.findIndex((t) => t.id === current.id)
+    const reorder = (x: number) => {
+      const order = useTabs.getState().groups.find(g => g.id === groupId)?.order
+      if (!order) return
+      const self = order.indexOf(id)
       if (self < 0) return
-      const draggedWidth = measurementsRef.current.widths[current.id] ?? TAB_W
-      const center = current.pointerX - current.grabX + draggedWidth / 2
+      const draggedWidth = measurementsRef.current.widths[id] ?? TAB_W
+      const center = x + draggedWidth / 2
 
       let target = self
       let offset = 0
       for (let i = 0; i < order.length; i += 1) {
-        const width = measurementsRef.current.widths[order[i].id] ?? TAB_W
+        const width = measurementsRef.current.widths[order[i]] ?? TAB_W
         if (i !== self) {
           const mid = offset + width / 2
           if (i < self && center < mid) {
@@ -677,11 +638,43 @@ export function TabBar({
       if (target !== self) useTabs.getState().moveTab(groupId, self, target)
     }
 
+    const movement = dragFrame(({ clientX: latestX, clientY: latestY }: PointerEvent) => {
+      const x = stripPosition(latestX, latestY)
+      const target = x === null ? groupUnderPointer(latestX, latestY) : null
+      const other = target === groupId ? null : target
+      if (other !== highlighted) {
+        highlighted = other
+        highlightPane(other)
+      }
+      if (x === null) {
+        // Keep following the pointer across the source editor and splitter too.
+        ghostTransform.current = `translate3d(${latestX + 10}px, ${latestY - 16}px, 0)`
+        if (ghostRef.current) ghostRef.current.style.transform = ghostTransform.current
+        if (!floating) setDrag({ id, floating: true })
+        floating = true
+        return
+      }
+      element.style.setProperty('--tab-drag-x', `${x}px`)
+      if (floating !== false) setDrag({ id, floating: false })
+      floating = false
+      reorder(x)
+    })
+
+    const onMove = (ev: PointerEvent) => {
+      if (!active) {
+        if (Math.abs(ev.clientX - startX) < 4 && Math.abs(ev.clientY - startY) < 4) return
+        active = true
+        promoteTab(id)
+        unlockSelection = lockTextSelection()
+      }
+      movement.request(ev)
+    }
+
     const cleanup = () => {
-      dragRef.current = null
+      movement.cancel()
+      element.style.removeProperty('--tab-drag-x')
       setDrag(null)
-      setGhost(null)
-      highlightPane(null)
+      if (highlighted) highlightPane(null)
       unlockSelection?.()
       unlockSelection = null
       window.removeEventListener('pointermove', onMove)
@@ -693,10 +686,15 @@ export function TabBar({
     }
 
     const onUp = (ev: PointerEvent) => {
-      const current = dragRef.current
-      const targetGroup = groupUnderPointer(ev.clientX, ev.clientY)
-      if (current?.active && targetGroup && targetGroup !== groupId) {
-        moveTabToGroup(current.id, targetGroup, insertionIndex(targetGroup, ev.clientX, ev.clientY))
+      if (active) {
+        // A quick drop can beat the next animation frame.
+        const target = groupUnderPointer(ev.clientX, ev.clientY)
+        if (target && target !== groupId) {
+          moveTabToGroup(id, target, insertionIndex(target, ev.clientX, ev.clientY))
+        } else if (movement.pending) {
+          const x = stripPosition(ev.clientX, ev.clientY)
+          if (x !== null) reorder(x)
+        }
       }
       cleanup()
     }
@@ -893,17 +891,16 @@ export function TabBar({
             {tabs.map((tab) => {
               const box = layout.get(tab.id)
               if (!box) return null
-              const dragging = Boolean(drag?.active && drag.id === tab.id)
+              const dragging = drag?.id === tab.id
               // When dragged onto another pane, this one in the source strip yields to the ghost
-              const away = dragging && ghost !== null
-              const x = dragging ? drag!.pointerX - drag!.grabX : box.x
+              const away = dragging && drag.floating
               return (
                 <TabItem
                   key={tab.id}
                   tab={tab}
                   parent={tab.kind === 'file' && duplicates.has(tab.name)
                     ? tab.rel.split('/').at(-2) ?? tab.root.split('/').at(-1) : undefined}
-                  x={x}
+                  x={box.x}
                   active={tab.id === groupActiveId}
                   dragging={dragging}
                   away={away}
@@ -1022,11 +1019,12 @@ export function TabBar({
 
       {/* Ghost that follows the pointer while dragging across panes: mount on body, or the tab strip's
           overflow would clip it */}
-      {ghost && drag?.active
+      {drag?.floating
         ? createPortal(
             <div
               className="tab-drag-ghost"
-              style={{ left: ghost.x + 10, top: ghost.y - 16 }}
+              ref={ghostRef}
+              style={{ left: 0, top: 0 }}
             >
               {(() => {
                 const tab = allTabs.find((t) => t.id === drag.id)

@@ -30,7 +30,7 @@ const { ui, tabs, frames, observers, platform } = vi.hoisted(() => ({
   frames: new Map<number, FrameRequestCallback>(), observers: [] as Array<{ callback: () => void; targets: Element[] }>,
 }))
 const { composerBoundary, replyRendering, planGate } = vi.hoisted(() => ({
-  composerBoundary: { value: undefined as React.RefObject<HTMLDivElement | null> | undefined },
+  composerBoundary: { render: vi.fn(), value: undefined as React.RefObject<HTMLDivElement | null> | undefined },
   replyRendering: { markdown: false, render: vi.fn(), review: vi.fn() },
   planGate: { value: null as unknown },
 }))
@@ -54,6 +54,7 @@ vi.mock('./AgentComposer', () => ({ AgentComposer: ({ draft, onSend, popupBounda
   autoFocusKey?: string
   draft: string; onSend: () => void; popupBoundaryRef: React.RefObject<HTMLDivElement | null>
 }) => {
+  composerBoundary.render(draft)
   composerBoundary.value = popupBoundaryRef
   return <>
     <input aria-label="composer" data-focus-key={autoFocusKey} value={draft} readOnly onKeyDown={event => { if (event.key === 'Enter') onSend() }} />
@@ -642,9 +643,15 @@ it('reuses transcript rows across draft edits and refreshes them on new output',
   state.chatDrafts.chat = { text: 'draft', mentions: [] }
   rerender(<AgentChat chatId="chat" />)
   expect(replyRendering.render).not.toHaveBeenCalled()
+  expect(composerBoundary.render).toHaveBeenLastCalledWith('draft')
+  composerBoundary.render.mockClear()
   state.chats.chat = { ...initialChat, messages: structuredClone(initialChat.messages) }
   rerender(<AgentChat chatId="chat" />)
   expect(replyRendering.render).toHaveBeenCalledWith('reply')
+  expect(composerBoundary.render).not.toHaveBeenCalled()
+  state.chats.chat = { ...state.chats.chat, model: 'next' }
+  rerender(<AgentChat chatId="chat" />)
+  expect(composerBoundary.render).toHaveBeenCalledWith('draft')
 })
 
 it('starts at the end when chat data arrives after the component mounts', () => {

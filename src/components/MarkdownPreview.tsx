@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useRef, useState } from 'react'
+import { memo, lazy, Suspense, useEffect, useRef, useState } from 'react'
 import type { Text } from '@codemirror/state'
 import { api } from '../lib/ipc'
 import { imageMime, isImagePath } from '../lib/media'
@@ -71,13 +71,12 @@ type Props = {
  * The source editor stays mounted beside this pane. Markdown parsing is lazy-loaded, document updates are
  * coalesced to one render per 100ms with a guaranteed trailing render, and preview scrolling is independent.
  */
-export function MarkdownPreview({ root, rel, tabId, stateKey, stateEpoch }: Props) {
+export const MarkdownPreview = memo(function MarkdownPreview({ root, rel, tabId, stateKey, stateEpoch }: Props) {
   const cacheRef = useRef<ImageCache | null>(null)
   if (!cacheRef.current) cacheRef.current = createImageCache(root, rel)
 
-  const initial = stateKey ? (getEditorState(stateKey)?.doc.toString() ?? '') : ''
-  const [source, setSource] = useState(initial)
-  const sourceRef = useRef(initial)
+  const [source, setSource] = useState(() => stateKey ? (getEditorState(stateKey)?.doc.toString() ?? '') : '')
+  const sourceRef = useRef(source)
 
   useEffect(() => {
     return () => cacheRef.current?.dispose()
@@ -125,4 +124,4 @@ export function MarkdownPreview({ root, rel, tabId, stateKey, stateEpoch }: Prop
       </div>
     </div>
   )
-}
+})

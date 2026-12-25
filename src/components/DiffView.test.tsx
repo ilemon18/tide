@@ -252,9 +252,15 @@ it('overview click and drag override pending synchronization', async () => {
   ruler.setPointerCapture = vi.fn()
   move(panes()[0], 900)
   fireEvent.pointerDown(ruler, { clientY: 100, buttons: 1 })
+  fireEvent.pointerMove(ruler, { clientY: 120, buttons: 1 })
   fireEvent.pointerMove(ruler, { clientY: 150, buttons: 1 })
+  expect(panes().map(pane => pane.scrollTop)).toEqual([900, 900])
   paint()
   expect(panes().map((pane) => pane.scrollTop)).toEqual([1400, 1400])
+  fireEvent.pointerMove(ruler, { clientY: 50, buttons: 1 })
+  fireEvent.pointerCancel(ruler)
+  paint()
+  expect(panes().map(pane => pane.scrollTop)).toEqual([1400, 1400])
 })
 
 it('captures the newest reading position when refresh is applied and discards movement queued for the old layout', async () => {

@@ -3,6 +3,9 @@ summary: Window shell, lifecycle and memory budget
 scope:
   - .ai/runtime.md
   - src/App.tsx
+  - src/lib/useAppStartup*.ts
+  - src/lib/useWindowEvents.ts
+  - src/lib/useWorkspaceLifecycle.ts
   - src/lib/workspaceLayout*.ts
   - src/App.test.tsx
   - src/store/ui.ts
@@ -17,6 +20,9 @@ scope:
   - src/components/WindowChrome*.tsx
   - src/components/SidebarChrome*.tsx
   - src/lib/windowDrag*.ts
+  - src/lib/dragFrame*.ts
+  - src/lib/agentDrop*.ts
+  - src/components/Tooltip.tsx
   - src/components/ActiveBreadcrumbs*.tsx
   - src/components/Splitter*.tsx
   - src/components/TitleBreadcrumbs*.tsx
@@ -38,7 +44,7 @@ scope:
   - src/components/ActivityBar.tsx
   - src/components/ActivityBar.test.tsx
   - src/lib/activityBar.ts
-  - src/components/StatusBar.tsx
+  - src/components/StatusBar*.tsx
   - src/components/Toasts.tsx
   - src/components/PanelState*.tsx
   - src-tauri/src/commands/runtime.rs
@@ -68,7 +74,7 @@ keywords:
 ---
 # Runtime, windows and lifecycle
 
-`App` hydrates windows. Match WebView2 arguments/data directories and separate dev/release configs. See [settings](./settings.md).
+Startup may reveal the shell early. Arm session writes only after restore. Match WebView2 arguments/data directories and separate dev/release configs. See [settings](./settings.md).
 
 - `openWorkspace` claims before switching and releases on cancel. Before switch/close/removal, `actions.ts` closeProjectTabs combines dirty files, recovery copies and [unsent work](./agent-storage.md). Limit removal to its root and recheck ownership before forced teardown.
 - One window per project. Any may save the last project. Only main restores sessions and consumes [update windows](./updates.md). Recents exclude open roots. Hover/focus removal clears history only.
@@ -83,6 +89,7 @@ keywords:
 - `displayScale` writes only root `--dpr`, `--hairline` and `--splitter-line-offset` before paint and across displays. Rearm on change, ignore stale startup reads and preserve [theme fonts](./themes.md).
 - `commandRegistry` owns defaults/scopes/tips/reset. `commandRuntime` dispatches once before editor/terminal. Atomic recording/reset ignores IME/repeat and cancels on Escape. Preserve native editing, AltGr and terminal Ctrl+B. `shortcutOverrides` defaults to `{}`. Missing entries inherit defaults, [] unbinds and unknown ids stay inert.
 - `workspaceLayout.ts` restores sidebar view, visibility and sizes per project, including terminal, history and split sizes. Flush on switch. Never launch PTYs or split to restore. Keep compact status actions reachable.
+- Coalesce drag movement per frame. Discard queued work on cancellation. Keep resize and caret updates local and prefer raw native drop coordinates over scaled matches.
 - Share splitter callbacks across keys and pointer. Double-click resets. Never save viewport caps. Delay PanelState loading.
 
 ## Lifetime

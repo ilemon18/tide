@@ -13,7 +13,7 @@ scope:
   - src/store/update.test.ts
   - src/store/update.startup.test.ts
   - src-tauri/src/update.rs
-  - src/App.tsx
+  - src/lib/useWindowEvents.ts
   - src/components/SettingsView.tsx
   - src/components/SettingsView.test.tsx
   - src/components/StatusBar.tsx

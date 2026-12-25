@@ -1,7 +1,8 @@
 import type { PointerEvent as ReactPointerEvent } from 'react'
 import { create } from 'zustand'
-import { useTabs } from '../store/tabs'
-import { groupUnderPointer, highlightPane, insertionIndex, normalizeDropIndex } from './groupDrop'
+import { dragFrame } from './dragFrame'
+import { useTabs, type TabGroupId } from '../store/tabs'
+import { groupFromElement, highlightPane, insertionIndex, normalizeDropIndex } from './groupDrop'
 
 /**
  * Pointer drag from explorer / source control into an editor pane. Not HTML5 drag & drop: the
@@ -40,8 +41,8 @@ const THRESHOLD = 4
 export type DirDropTarget = { root: string; rel: string; el: HTMLElement }
 
 /** Resolve the folder row under the pointer (rows mark themselves with data-drop-dir) */
-function dirTargetAt(x: number, y: number): DirDropTarget | null {
-  const el = document.elementFromPoint(x, y)?.closest<HTMLElement>('[data-drop-dir="true"]')
+function dirTargetAt(target: Element | null): DirDropTarget | null {
+  const el = target?.closest<HTMLElement>('[data-drop-dir="true"]')
   if (!el) return null
   const root = el.dataset.dropRoot
   const rel = el.dataset.dropRel
@@ -133,8 +134,9 @@ export function beginFilePointerDrag(
     window.removeEventListener('pointercancel', onCancel)
     window.removeEventListener('blur', onCancel)
     window.removeEventListener('keydown', onKey, true)
-    useFileDragGhost.setState({ ghost: null })
-    highlightPane(null)
+    movement.cancel()
+    if (started) useFileDragGhost.setState({ ghost: null })
+    if (highlighted) highlightPane(null)
     setHoverRow(null)
     if (started) {
       unlockSelection?.()
@@ -154,27 +156,35 @@ export function beginFilePointerDrag(
       grabX = ev.clientX > window.innerWidth - 240 ? -230 : 12
       grabY = ev.clientY > window.innerHeight - 60 ? -34 : 8
     }
+    movement.request(ev)
+  }
+
+  let highlighted: TabGroupId | null = null
+  const targetAt = (ev: PointerEvent) => {
+    const element = document.elementFromPoint(ev.clientX, ev.clientY)
+    const dir = options?.onDropDir ? dirTargetAt(element) : null
+    const dirDrop = dir && dir.root === root && !isBadDropTarget(rel, dir.rel) ? dir : null
+    const group = dirDrop || !canOpenInPane ? null : groupFromElement(element)
+    return { dirDrop, group }
+  }
+
+  const movement = dragFrame((ev: PointerEvent) => {
+    const { dirDrop, group } = targetAt(ev)
+    setHoverRow(dirDrop?.el ?? null)
+    if (highlighted !== group) {
+      highlighted = group
+      highlightPane(group)
+    }
     useFileDragGhost.setState({
       ghost: { x: ev.clientX + grabX, y: ev.clientY + grabY, name },
     })
-    // A folder row in the tree wins over the editor pane: that is a move, not an open
-    const dir = options?.onDropDir ? dirTargetAt(ev.clientX, ev.clientY) : null
-    // Never offer the current folder, the item itself, or one of its own subfolders
-    const valid = Boolean(dir) && dir!.root === root && !isBadDropTarget(rel, dir!.rel)
-    setHoverRow(valid ? dir!.el : null)
-    highlightPane(valid || !canOpenInPane ? null : groupUnderPointer(ev.clientX, ev.clientY))
-  }
+  })
 
   const onUp = (ev: PointerEvent) => {
-    const dir = started && options?.onDropDir ? dirTargetAt(ev.clientX, ev.clientY) : null
-    const dirDrop =
-      dir && dir.root === root && !isBadDropTarget(rel, dir.rel) ? dir : null
-    const group = started && !dirDrop && canOpenInPane ? groupUnderPointer(ev.clientX, ev.clientY) : null
+    if (!started) return stop()
+    const { dirDrop, group } = targetAt(ev)
     const index = group ? normalizeDropIndex(insertionIndex(group, ev.clientX, ev.clientY)) : undefined
     stop()
-    // Never dragged (just a click) or released outside a target: do nothing, so a
-    // slip in the sidebar cannot open or move a file by accident.
-    if (!started) return
     if (dirDrop) {
       options?.onDropDir?.({ root: dirDrop.root, rel: dirDrop.rel })
       return

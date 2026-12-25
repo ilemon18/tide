@@ -73,7 +73,9 @@ keywords:
 - Guard [notification center settings](./settings.md) across migration, shared updates, status actions, command availability and history clearing. Drop retired preferences on save and keep obsolete shortcuts inert.
 - Guard [task sounds](./agent.md) across opt-in, per-event muting, background transitions, priority and cooldown.
 - Guard [notification](./runtime.md) deduplication, stale retry rejection, palette ranking, transient pane restoration, [setting resets](./settings.md) and [chat search](./agent.md) across pages and live runs.
-- Guard [project layout](./runtime.md) isolation and compact actions, [tab search](./editor.md) scope, [search](./file-tree.md) selection and [busy button](./overlays.md) accessibility.
+- Guard [startup](./runtime.md) reveal, deferred session writes and queued workspace/file order.
+- Guard local caret updates, virtual menu row boundaries, [settings](./settings.md) resize isolation and [composer](./agent.md) reuse during streaming.
+- Guard [drag](./runtime.md) cancellation, native drop targeting, terminal pin boundaries and diff ruler synchronization. Guard project layout isolation and compact actions, [tab search](./editor.md) scope, [search](./file-tree.md) selection and [busy button](./overlays.md) accessibility.
 
 - [Updates](./updates.md) covers offline installed notes and separate incoming release notes in About. Guard restart placement across display changes, blank windows, failed opens and legacy markers.
 
@@ -85,7 +87,7 @@ keywords:
 Keep tests beside owners. Use [Windows compatibility](../docs/windows-compatibility-check.md) and [WebView2 responsiveness](../docs/windows-responsiveness-check.md) for native acceptance. Exercise accounts, command discovery/teardown, Taskbar/Dock attention, IME, narrow panes, focus return, cursors and scrolling on supported platforms.
 
 - [Runtime](./runtime.md) and [themes](./themes.md) cover consistent corners and separate Git commit controls in Tide and One UI, Tide palette alignment across the shell and terminal, the continuous badge rail and Explorer-only header. Check macOS caption alignment throughout dragging across displays with navigation open/closed, including zoom-button stability throughout edge and corner resizing. Watch for flicker and offset changes after launch, focus, resize, restore, theme or fullscreen changes.
-- [Editor](./editor.md) owns chat-disabled history, split focus and disk conflicts. Preserve both panes through Git Graph activation, navigation and close. Guard [Quick Open](./editor.md) against stale results during debounce and scanning. Guard block selection, stale drafts, EOL and auto-save resumption. [Git](./git.md) owns trailing alignment and sync. [Agent](./agent.md) owns scoped review, accessible controls and verification. Keep empty states accessible and outside virtual rows.
+- [Editor](./editor.md) owns chat-disabled history, split focus, cross-pane tab drops, folder moves and disk conflicts. Preserve both panes through Git Graph activation, navigation and close. Guard [Quick Open](./editor.md) against stale results during debounce and scanning. Guard block selection, stale drafts, EOL and auto-save resumption. [Git](./git.md) owns trailing alignment and sync. [Agent](./agent.md) owns scoped review, accessible controls and verification. Keep empty states accessible and outside virtual rows.
 - `scripts/check-all.mjs` runs frontend guards concurrently before TypeScript. [Overlays](./overlays.md) guard task sizing and compact exceptions. They reject custom scrims, alert roles, modal z-indexes and legacy dialog helpers outside the shared layer. `vite.config.ts` bounds vmThreads workers with one jsdom per worker. Release runs full `pnpm test:frontend`. CI targets Ubuntu, Windows and macOS on tags/manual dispatch.
 
 ## Routing

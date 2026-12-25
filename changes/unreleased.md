@@ -10,3 +10,5 @@
 - 重启更新后，各编辑器窗口会回到原来的显示器，并恢复原有大小和位置。
 - Removed focus mode and adjusted the corner radius of search and rename fields.
 - 移除了专注模式，并调整了搜索框和重命名输入框的圆角。
+- Reduced redraws when dragging files, rearranging editor and terminal tabs, and resizing panes.
+- 拖动文件、调整编辑器和终端标签顺序或改变分栏大小时，减少了界面重绘。

@@ -1,12 +1,8 @@
 import { useWorkspaceLayout } from './lib/workspaceLayout'
 import { rememberFile } from './lib/quickOpenSearch'
-import { startConfigBackups } from './lib/configBackup'
 import { dispatchShortcut } from './lib/shortcutDispatch'
 import { registerCommandHandlers } from './lib/commandRuntime'
-import { Suspense, lazy, useEffect, useLayoutEffect, useState } from 'react'
-import { getCurrentWebview } from '@tauri-apps/api/webview'
-import { getCurrentWindow } from '@tauri-apps/api/window'
-import { listen } from '@tauri-apps/api/event'
+import { type ComponentProps, type ReactNode, Suspense, lazy, useEffect, useLayoutEffect, useState } from 'react'
 import { WorkspaceNavigation } from './components/WorkspaceChrome'
 import {
   WindowChromeProvider,
@@ -39,42 +35,19 @@ import { ErrorBoundary } from './components/ErrorBoundary'
 import { FileIconSprite } from './components/FileIconSprite'
 import { DEFAULT_SETTINGS, useSettings } from './store/settings'
 import { useTabs } from './store/tabs'
-import { IS_PRIMARY_WINDOW, useWorkspace } from './store/workspace'
+import { useWorkspace } from './store/workspace'
 import { useUi } from './store/ui'
-import { useGit } from './store/git'
-import { setupPtyEvents, useTerminal } from './store/terminal'
-import { setupFsEvents } from './store/watcher'
-import { reconcileVerifications } from './store/agentVerification'
-import {
-  openDroppedPaths,
-  openFilePath,
-  openFolderDialog,
-  openSettings,
-  openWorkspace,
-} from './lib/actions'
-import { agentChatAt, setAgentDropHover } from './lib/agentDrop'
-import { api, errorText, type FavoriteFile, type RecentWorkspace, type Settings } from './lib/ipc'
-import { activityBarVisibility } from './lib/activityBar'
-import { installMemoryLifecycle } from './lib/memory'
-import { useMemoryProfile } from './lib/useMemoryProfile'
-import {
-  armEditorSession,
-  flushEditorSession,
-  installEditorSession,
-  restoreEditorSession,
-  restoreExternalTabs,
-} from './lib/editorSession'
+import { useTerminal } from './store/terminal'
 import { useSearch } from './store/search'
-import { flushBeforeInstall, startUpdateWatcher } from './store/update'
-import { onUpdateFlush } from './lib/update'
-import { useT, onLocaleChange } from './i18n'
-import { refreshEditorDomLabels } from './editor/locale'
-import { ensureEditorState } from './editor/openState'
-import { chatTabId, useAgent } from './store/agent'
-import { installAgentEvents } from './lib/agentEvents'
-import { flushAgentTabs, installAgentBridge, restoreAgentChats } from './lib/agentSession'
-import { forgetGitGraph } from './lib/gitGraphState'
-import { noteWindowBlur, recoverAfterFocus } from './lib/focusRecovery'
+import { useAgent } from './store/agent'
+import { openSettings } from './lib/actions'
+import { api } from './lib/ipc'
+import { activityBarVisibility } from './lib/activityBar'
+import { useMemoryProfile } from './lib/useMemoryProfile'
+import { useAppStartup } from './lib/useAppStartup'
+import { useWindowEvents } from './lib/useWindowEvents'
+import { useWorkspaceLifecycle } from './lib/useWorkspaceLifecycle'
+import { useT } from './i18n'
 import { isMac } from './lib/paths'
 import { hasTauriWindow } from './lib/windowDrag'
 
@@ -83,6 +56,69 @@ const StructurePanel = lazy(() => import('./components/StructurePanel').then(({ 
 const AgentHistoryPage = lazy(() => import('./components/AgentHistoryPage').then(({ AgentHistoryPage }) => ({ default: AgentHistoryPage })))
 
 const clamp = (v: number, min: number, max: number) => Math.min(max, Math.max(min, v))
+
+// Keep width subscriptions local so dragging a gutter doesn't rebuild the window.
+function ResizableNavigation(props: Omit<ComponentProps<typeof WorkspaceNavigation>, 'sidebarWidth' | 'splitter'>) {
+  const t = useT()
+  const sidebarWidth = useSettings(s => s.sidebarWidth)
+  const patchSettings = useSettings(s => s.patch)
+  return (
+    <WorkspaceNavigation {...props} sidebarWidth={sidebarWidth}
+      splitter={
+        <Splitter
+          direction="v"
+          tone="block"
+          resize={{ label: t('layout.resize', { panel: t('app.project') }), value: sidebarWidth, min: 180, max: 560,
+            reset: () => patchSettings({ sidebarWidth: DEFAULT_SETTINGS.sidebarWidth }) }}
+          onDrag={(dx) => {
+            const current = useSettings.getState().sidebarWidth
+            const width = clamp(Math.min(current, Math.max(180, window.innerWidth * 0.36)) + dx, 180, 560)
+            if (width !== current) patchSettings({ sidebarWidth: width })
+          }}
+          onCommit={() => useSettings.getState().flush()}
+        />
+      }
+    />
+  )
+}
+
+function WorkspaceHistory({ open, children }: { open: boolean; children: ReactNode }) {
+  const t = useT()
+  const root = useWorkspace(s => s.activeRootId)
+  // Project layout restoration and persistence stay mounted even with history closed.
+  const [historyWidth, setHistoryWidth] = useWorkspaceLayout(root)
+  if (!open) return null
+  return (
+    <>
+      <Splitter
+        direction="v"
+        tone="block"
+        resize={{ label: t('layout.resize', { panel: t('agent.history.title') }), value: historyWidth,
+          min: 300, max: 640, reset: () => setHistoryWidth(380) }}
+        onDrag={(dx) => setHistoryWidth(width => clamp(Math.min(width, Math.max(300, window.innerWidth * 0.4)) - dx, 300, 640))}
+      />
+      <div
+        data-shell-history
+        style={{ width: historyWidth, minWidth: 300, maxWidth: 'max(300px, 40vw)' }}
+        className="tide-block flex min-h-0 shrink-0 overflow-hidden bg-bg"
+      >
+        {children}
+      </div>
+    </>
+  )
+}
+
+// A tab change updates recents and closes Find without invalidating the entire shell.
+function ActiveTabEffects({ setSearchOpen }: { setSearchOpen: (open: boolean) => void }) {
+  const activeId = useTabs(s => s.activeId)
+  useEffect(() => {
+    setSearchOpen(false)
+    if (!activeId) return
+    const tab = useTabs.getState().tabs.find(item => item.id === activeId)
+    if (tab && !tab.external && (tab.kind === 'file' || tab.kind === 'image')) rememberFile(tab.root, tab.rel)
+  }, [activeId, setSearchOpen])
+  return null
+}
 
 export function App() {
   const t = useT()
@@ -102,7 +138,6 @@ export function App() {
   }, [notificationsEnabled])
   const [zoom, setZoom] = useState(false)
   const panelVisibleSetting = useSettings((s) => s.panelVisible)
-  const sidebarWidth = useSettings((s) => s.sidebarWidth)
   const sidebarVisible = useSettings((s) => s.sidebarVisible)
   const agentEnabled = useSettings((s) => s.agentEnabled)
   const historyEnabled = useSettings(s => s.agentHistoryEnabled)
@@ -117,11 +152,9 @@ export function App() {
     }
   }, [historyEnabled])
   const patchSettings = useSettings((s) => s.patch)
-  const activeTabId = useTabs((s) => s.activeId)
   const hasTabs = useTabs((s) => s.tabs.length > 0)
   const splitOrientation = useTabs((s) => s.splitOrientation)
-  const activePane = useTabs(s => s.activeGroupId)
-  const zoomedPane = zoom && splitOrientation ? activePane : null
+  const zoomedPane = useTabs(s => zoom && s.splitOrientation ? s.activeGroupId : null)
   useLayoutEffect(() => { if (!splitOrientation) setZoom(false) }, [splitOrientation])
   const terminalVisible = useTerminal((s) => s.visible)
   const panelVisible = panelVisibleSetting && terminalVisible
@@ -129,480 +162,18 @@ export function App() {
   const activityView = useUi((s) => s.activityView)
   const setActivityView = useUi((s) => s.setActivityView)
   const [searchOpen, setSearchOpen] = useState(false)
-  /** Bumped on every ⌘F: an already open find bar takes focus back (and selects) instead of ignoring the key */
   const terminalMaximized = useTerminal(state => state.maximized)
-  const [hydrated, setHydrated] = useState(false)
-  const layoutRoot = useWorkspace(s => s.activeRootId)
-  const [historyWidth, setHistoryWidth] = useWorkspaceLayout(hydrated ? layoutRoot : null)
-  useEffect(() => {
-    if (!hydrated || !activeTabId) return
-    const tab = useTabs.getState().tabs.find(item => item.id === activeTabId)
-    if (tab && !tab.external && (tab.kind === 'file' || tab.kind === 'image')) rememberFile(tab.root, tab.rel)
-  }, [hydrated, activeTabId])
   useEffect(() => {
     if (!panelVisible) useTerminal.getState().setMaximized(false)
   }, [panelVisible])
+  // Repeated ⌘F returns focus to the open find bar.
   const [searchFocus, setSearchFocus] = useState(0)
   /** Same for the sidebar's search view (⌘⇧F / activity-bar search entry): land in the query box, not just on the list */
   const [panelSearchFocus, setPanelSearchFocus] = useState(0)
 
-  useEffect(() => {
-    // Release editor documents and caches on blur / hide
-    installMemoryLifecycle()
-    installEditorSession()
-    installAgentEvents()
-    installAgentBridge()
-    let cancelled = false
-    let startupFile: string | null = null
-    let startupFinished = false
-    let drainingOpenFiles = false
-    let openFilesQueued = false
-    let unlistenOpenFile: (() => void) | null = null
-    let drainingWorkspaces = false
-    let workspacesQueued = false
-    let unlistenOpenWorkspace: (() => void) | null = null
-    const drainOpenFiles = async () => {
-      if (cancelled) return
-      if (!startupFinished || drainingOpenFiles) {
-        openFilesQueued = true
-        return
-      }
-      drainingOpenFiles = true
-      try {
-        do {
-          openFilesQueued = false
-          const paths = await api.takePendingOpenFiles()
-          for (const path of paths) await openFilePath(path)
-        } while (openFilesQueued && !cancelled)
-      } catch (error) {
-        console.error('[Tide] pending file open failed', error)
-      } finally {
-        drainingOpenFiles = false
-        if (openFilesQueued && startupFinished && !cancelled) void drainOpenFiles()
-      }
-    }
-    void listen('app:open-file', () => {
-      openFilesQueued = true
-      void drainOpenFiles()
-    })
-      .then((unlisten) => {
-        if (cancelled) unlisten()
-        else {
-          unlistenOpenFile = unlisten
-          void drainOpenFiles()
-        }
-      })
-      .catch((error) => console.error('[Tide] file-open listener failed', error))
-    // A folder drop / Open With that arrived before startup finished was queued for this window.
-    // initSession usually consumes it; this covers a window that was already blank or a late event.
-    const openStartupWorkspace = async (path: string) => {
-      if (useWorkspace.getState().roots.length === 0) await openWorkspace(path)
-      else await api.newWindow(path)
-    }
-    const drainOpenWorkspaces = async () => {
-      if (cancelled) return
-      if (!startupFinished || drainingWorkspaces) {
-        workspacesQueued = true
-        return
-      }
-      drainingWorkspaces = true
-      try {
-        do {
-          workspacesQueued = false
-          const paths = await api.takePendingOpenWorkspaces()
-          for (const path of paths) await openStartupWorkspace(path)
-        } while (workspacesQueued && !cancelled)
-      } catch (error) {
-        console.error('[Tide] pending workspace open failed', error)
-      } finally {
-        drainingWorkspaces = false
-        if (workspacesQueued && startupFinished && !cancelled) void drainOpenWorkspaces()
-      }
-    }
-    void listen('app:open-workspace', () => {
-      workspacesQueued = true
-      void drainOpenWorkspaces()
-    })
-      .then((unlisten) => {
-        if (cancelled) unlisten()
-        else {
-          unlistenOpenWorkspace = unlisten
-          void drainOpenWorkspaces()
-        }
-      })
-      .catch((error) => console.error('[Tide] workspace-open listener failed', error))
-    void (async () => {
-      try {
-        await useWorkspace.getState().initSession()
-        if (cancelled) return
-        const params = new URLSearchParams(window.location.search)
-        // A new window can pass ?open= with the project to open. The backend already reserved it for this
-        // window, so the placeholder check here recognizes "our own" and opens it as usual.
-        const target = params.get('open')
-        if (target) {
-          await openWorkspace(target)
-          return
-        }
-        if (!IS_PRIMARY_WINDOW) return
-        // Command line / Finder launch args take priority over restoring the last session
-        try {
-          const started = await api.startTarget()
-          if (cancelled) return
-          if (started.roots.length > 0 || started.file) {
-            if (started.roots.length > 0) {
-              await useWorkspace.getState().openFolders(started.roots)
-            }
-            startupFile = started.file
-            return
-          }
-        } catch {
-          /* No launch args */
-        }
-        if (!cancelled) await restoreEditorSession()
-        if (!cancelled) useTabs.getState().restoreUntitledDrafts()
-        if (!cancelled) await restoreExternalTabs()
-      } finally {
-        // Chat tabs are restored on every startup path (launch args / saved project / blank):
-        // they are filtered by the roots that are actually open.
-        if (!cancelled) await restoreAgentChats()
-        if (!cancelled) {
-          startupFinished = true
-          // A queued workspace opens first so a launch or queued file can land inside it.
-          await drainOpenWorkspaces()
-          // File-manager opens take focus over restored chats and the previous editor session.
-          if (startupFile) await openFilePath(startupFile)
-          await drainOpenFiles()
-        }
-        // Warm the active file's state before the first frame: the gate below opens on an editor that already
-        // has its text (and its language pack), instead of an empty pane that fills in a frame later
-        const snapshot = useTabs.getState()
-        const activeTab = snapshot.tabs.find((tab) => tab.id === snapshot.activeId)
-        if (activeTab) await ensureEditorState(activeTab, snapshot.activeGroupId).catch(() => null)
-        // Startup (including restore) is done: only from here on may open files be written back to the session
-        armEditorSession()
-        setHydrated(true)
-      }
-    })()
-    // Safety net: a stalled restore must not leave the window blank
-    const revealTimer = setTimeout(() => setHydrated(true), 1500)
-    void setupPtyEvents()
-    void setupFsEvents()
-    const unsubscribeVerification = useTabs.subscribe((state, previous) => {
-      if (state.tabs !== previous.tabs) reconcileVerifications(state.tabs)
-    })
-
-    // Global safety net: an uncaught error only toasts, never blanks the UI
-    const onError = (event: ErrorEvent) => {
-      console.error('[Tide] uncaught', event.error ?? event.message)
-    }
-    const onRejection = (event: PromiseRejectionEvent) => {
-      console.error('[Tide] unhandled rejection', event.reason)
-    }
-    window.addEventListener('error', onError)
-    window.addEventListener('unhandledrejection', onRejection)
-    return () => {
-      cancelled = true
-      clearTimeout(revealTimer)
-      unsubscribeVerification()
-      unlistenOpenFile?.()
-      unlistenOpenWorkspace?.()
-      window.removeEventListener('error', onError)
-      window.removeEventListener('unhandledrejection', onRejection)
-    }
-  }, [])
-
-  // After a language switch, CodeMirror's own DOM (fold arrow titles) follows too
-  useEffect(() => onLocaleChange(refreshEditorDomLabels), [])
-
-  // A menu-bar task row points at one concrete turn. Scope the listener to this
-  // window so only the native-selected owner activates the chat tab.
-  useEffect(() => {
-    let disposed = false
-    let unlisten: (() => void) | null = null
-    let windowLabel: string | null = null
-    try {
-      windowLabel = getCurrentWindow().label
-    } catch {
-      /* Non-Tauri environment */
-    }
-    void listen<{ chatId: string; root: string; title: string }>('menu-bar:open-chat', (event) => {
-      const payload = event.payload
-      const tabs = useTabs.getState()
-      const id = chatTabId(payload.chatId)
-      if (tabs.tabs.some((tab) => tab.id === id)) tabs.activate(id)
-      else tabs.openChatForHistory(payload.chatId, payload.root, payload.title)
-    }, windowLabel ? { target: windowLabel } : undefined).then((fn) => {
-      if (disposed) fn()
-      else unlisten = fn
-    }).catch(() => {})
-    return () => {
-      disposed = true
-      unlisten?.()
-    }
-  }, [])
-
-  // Drag files / folders into the window. This is the only drop signal the DOM ever sees: the native
-  // handler consumes the drop before WebKit gets it, so the composer reports its zone with
-  // `data-agent-drop` and the position here decides whether the drop attaches or opens a file.
-  useEffect(() => {
-    let disposed = false
-    let unlisten: (() => void) | null = null
-    void getCurrentWebview()
-      .onDragDropEvent((event) => {
-        const { payload } = event
-        if (payload.type === 'leave') {
-          setAgentDropHover(null)
-          return
-        }
-        const chatId = agentChatAt(payload.position)
-        // Left in on purpose: the reported position is the one thing that differs per platform, and a
-        // drop that lands in the wrong place is otherwise indistinguishable from one that never fired.
-        console.debug('[Tide] native drop', {
-          type: payload.type,
-          position: payload.position,
-          dpr: window.devicePixelRatio,
-          chatId,
-          paths: 'paths' in payload ? payload.paths : undefined,
-        })
-        if (payload.type !== 'drop') {
-          setAgentDropHover(chatId)
-          return
-        }
-        setAgentDropHover(null)
-        void openDroppedPaths(payload.paths, chatId)
-      })
-      .then((fn) => {
-        if (disposed) fn()
-        else unlisten = fn
-      })
-      .catch(() => {})
-    return () => {
-      disposed = true
-      setAgentDropHover(null)
-      unlisten?.()
-    }
-  }, [])
-
-  // Sync recent-workspace add/remove from any window to the others
-  useEffect(() => {
-    let disposed = false
-    let unlisten: (() => void) | null = null
-    void listen<RecentWorkspace[]>('session:recent-changed', (event) => {
-      useWorkspace.setState({ recent: event.payload })
-    })
-      .then((fn) => {
-        if (disposed) fn()
-        else unlisten = fn
-      })
-      .catch(() => {})
-    return () => {
-      disposed = true
-      unlisten?.()
-    }
-  }, [])
-
-  useEffect(() => {
-    let disposed = false
-    let unlisten: (() => void) | null = null
-    void listen<FavoriteFile[]>('session:favorite-files-changed', (event) => {
-      useWorkspace.setState({ favoriteFiles: event.payload })
-    })
-      .then((fn) => {
-        if (disposed) fn()
-        else unlisten = fn
-      })
-      .catch(() => {})
-    return () => { disposed = true; unlisten?.() }
-  }, [])
-
-  // Appearance settings (theme / icon set / font size) sync across windows: this one follows immediately
-  useEffect(() => {
-    let disposed = false
-    let unlisten: (() => void) | null = null
-    void listen<Settings>('settings:changed', (event) => {
-      useSettings.getState().applyExternal(event.payload)
-    })
-      .then((fn) => {
-        if (disposed) fn()
-        else unlisten = fn
-      })
-      .catch(() => {})
-    return () => {
-      disposed = true
-      unlisten?.()
-    }
-  }, [])
-
-  useEffect(() => {
-    if (!IS_PRIMARY_WINDOW) return
-    return startConfigBackups()
-  }, [])
-
-  // In-app update: release builds report the last install and run one quiet check at startup; debug
-  // builds leave Settings → About as the manual entry. Only the main window starts this watcher.
-  // `startUpdateWatcher` guards itself once, safe for StrictMode double mounts / HMR reloads.
-  useEffect(() => {
-    if (!IS_PRIMARY_WINDOW) return
-    startUpdateWatcher()
-  }, [])
-
-  // Installing a new version ends the whole process: when Rust broadcasts `update:flush`,
-  // every window flushes its settings / session / unsaved edits like a normal quit
-  useEffect(() => {
-    let disposed = false
-    let unlisten: (() => void) | null = null
-    void onUpdateFlush(() => {
-      // Same flush as a normal quit: settings (400ms debounced) + editor session + unsaved edits.
-      // A failed settings write must not become an unhandled rejection in secondary windows.
-      void flushBeforeInstall().catch(error => console.error('保存更新前数据失败', errorText(error)))
-    })
-      .then((fn) => {
-        if (disposed) fn()
-        else unlisten = fn
-      })
-      .catch(() => {})
-    return () => {
-      disposed = true
-      unlisten?.()
-    }
-  }, [])
-
-  // Settings may still be in the 400ms debounce: flush on window hide / unload, so "edit then quit" keeps config
-  useEffect(() => {
-    let disposed = false
-    const flush = () => {
-      useSettings.getState().flush()
-      // Flush the editor session (open files + caret) too
-      flushEditorSession()
-      // Layout (roots + which folders are open): the next start paints the same tree
-      useWorkspace.getState().flushSession()
-      // Agent transcripts and open chat tabs
-      useAgent.getState().flushChats()
-      flushAgentTabs()
-    }
-    let unlisten: (() => void) | null = null
-    void listen('app:hidden', flush)
-      .then((fn) => {
-        if (disposed) fn()
-        else unlisten = fn
-      })
-      .catch(() => {})
-    window.addEventListener('beforeunload', flush)
-    return () => {
-      disposed = true
-      unlisten?.()
-      window.removeEventListener('beforeunload', flush)
-    }
-  }, [])
-
-  // Turning the agent off must not leave a CLI writing into the project behind
-  useEffect(() => {
-    return useSettings.subscribe((state, previous) => {
-      if (!previous.agentEnabled || state.agentEnabled) return
-      const running = useAgent.getState().running
-      for (const chatId of Object.keys(running)) void useAgent.getState().stop(chatId)
-    })
-  }, [])
-
-  // Detect local agent CLIs after the first paint: a new chat then starts with a usable agent
-  // instead of showing an empty picker for a couple of seconds
-  useEffect(() => {
-    if (!hydrated || !agentEnabled) return
-    const timer = setTimeout(() => void useAgent.getState().loadProviders(), 1200)
-    return () => clearTimeout(timer)
-  }, [hydrated, agentEnabled])
-
-  // Keep git caches in sync on project switch / close: the old project's state is dropped at once and the
-  // new one probed immediately, so the Source Control badge does not keep the previous project's count.
-  // (openWorkspace resets on switch; this covers close, startup restore, remove and other entries)
-  useEffect(() => {
-    let ids = useWorkspace.getState().roots.map((r) => r.id)
-    return useWorkspace.subscribe((state) => {
-      const next = state.roots.map((r) => r.id)
-      if (next.length === ids.length && next.every((id, i) => id === ids[i])) return
-      const git = useGit.getState()
-      for (const id of ids) if (!next.includes(id)) {
-        git.forget(id); forgetGitGraph(id)
-        for (const tab of useTabs.getState().tabs) if (tab.kind === 'git-graph' && tab.root === id) void useTabs.getState().close(tab.id)
-      }
-      const added = next.filter((id) => !ids.includes(id))
-      ids = next
-      for (const id of added) void git.refresh(id, true)
-
-      // The branch menu is bound to a workspace: after a switch its root is unregistered
-      const branchMenu = useUi.getState().branchMenu
-      if (branchMenu && !next.includes(branchMenu.root)) useUi.getState().closeBranchMenu()
-
-      // Search results belong to the previous project too: otherwise the list still shows old paths and a
-      // click looks for a missing file in the new project.
-      const search = useSearch.getState()
-      search.dropResults()
-      if (useUi.getState().activityView === 'search' && search.query.trim()) {
-        void useSearch.getState().run()
-      }
-    })
-  }, [])
-
-  // Incremental git refresh on focus / visibility recovery, plus a bounded recovery of open files and
-  // the tree after the window was in the background long enough that watcher events may have been missed.
-  useEffect(() => {
-    let disposed = false
-    let unlistenShown: (() => void) | null = null
-    let unlistenFocus: (() => void) | null = null
-    const reconcileGit = () => {
-      // Focus is a recovery path for missed watcher events; it must ignore the idle-poll opt-out.
-      recoverAfterFocus()
-    }
-    // Inactive-window look lives in CSS (html[data-window-focus]): the chrome's text recedes while
-    // surfaces stay, mirroring macOS's key/inactive window distinction. Plain DOM write, no re-render.
-    const paintWindowFocus = (focused: boolean) => {
-      document.documentElement.dataset.windowFocus = focused ? 'active' : 'inactive'
-    }
-    const onFocus = () => {
-      paintWindowFocus(true)
-      // The last focused project window owns what startup reopens, including secondary windows after
-      // the original main window was closed. Blank windows must not erase the saved project.
-      if (useWorkspace.getState().activeRootId) useWorkspace.getState().flushSession()
-      reconcileGit()
-    }
-    const onVisibilityChange = () => {
-      if (document.visibilityState === 'visible') reconcileGit()
-    }
-    const onBlur = () => {
-      paintWindowFocus(false)
-      noteWindowBlur()
-    }
-    window.addEventListener('focus', onFocus)
-    document.addEventListener('visibilitychange', onVisibilityChange)
-    void listen('app:shown', reconcileGit)
-      .then((fn) => {
-        if (disposed) fn()
-        else unlistenShown = fn
-      })
-      .catch(() => {})
-    try {
-      void getCurrentWindow()
-        .onFocusChanged(({ payload: focused }) => {
-          paintWindowFocus(focused)
-          if (focused) reconcileGit()
-        })
-        .then((fn) => {
-          if (disposed) fn()
-          else unlistenFocus = fn
-        })
-        .catch(() => {})
-    } catch {
-      /* Non-Tauri environment */
-    }
-    return () => {
-      disposed = true
-      window.removeEventListener('focus', onFocus)
-      window.removeEventListener('blur', onBlur)
-      document.removeEventListener('visibilitychange', onVisibilityChange)
-      unlistenShown?.()
-      unlistenFocus?.()
-    }
-  }, [])
+  const hydrated = useAppStartup()
+  useWindowEvents()
+  useWorkspaceLifecycle(hydrated, agentEnabled)
 
   useEffect(() => registerCommandHandlers({
     'view.search': { run: () => {
@@ -658,11 +229,6 @@ export function App() {
     if (terminalVisible && !panelVisibleSetting) patchSettings({ panelVisible: true })
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [terminalVisible])
-
-  // Collapse the search bar on tab switch (it must not show on an unrelated file)
-  useEffect(() => {
-    setSearchOpen(false)
-  }, [activeTabId])
 
   // Drop results when leaving the search view: hundreds of matches with preview text need not stay in memory.
   // Coming back with a query reruns it, so an empty list is not read as "no matches".
@@ -755,14 +321,14 @@ export function App() {
         data-sidebar-collapsed={sidebarVisible ? 'false' : 'true'}
         className="tide-shell flex h-full w-full flex-col overflow-hidden text-fg"
       >
+        <ActiveTabEffects setSearchOpen={setSearchOpen} />
         <FileIconSprite />
         <GitBackground /><GitMenuController /><GitErrorDialog /><GitActionTriggerHost />
 
         <div className="flex min-h-0 min-w-0 flex-1 p-[var(--shell-inset)]">
           {showNavigation ? (
-            <WorkspaceNavigation
+            <ResizableNavigation
               sidebarVisible={sidebarVisible}
-              sidebarWidth={sidebarWidth}
               projectBadge={<ProjectBadge />}
               activityView={activityView}
               projectHeader={<ExplorerHeader />}
@@ -807,21 +373,6 @@ export function App() {
                   </div>
                 </>
               }
-              splitter={
-                <Splitter
-                  direction="v"
-                  tone="block"
-                  resize={{ label: t('layout.resize', { panel: t('app.project') }), value: sidebarWidth, min: 180, max: 560,
-                    reset: () => patchSettings({ sidebarWidth: DEFAULT_SETTINGS.sidebarWidth }) }}
-                  onDrag={(dx) =>
-                    patchSettings({
-                      // Read the store directly: React may not have committed the previous frame's width yet
-                      sidebarWidth: clamp(Math.min(useSettings.getState().sidebarWidth, Math.max(180, window.innerWidth * 0.36)) + dx, 180, 560),
-                    })
-                  }
-                  onCommit={() => useSettings.getState().flush()}
-                />
-              }
             />
           ) : null}
 
@@ -840,28 +391,13 @@ export function App() {
             )}
           </div>
 
-          {historyOpen ? (
-            <>
-              <Splitter
-                direction="v"
-                tone="block"
-                resize={{ label: t('layout.resize', { panel: t('agent.history.title') }), value: historyWidth,
-                  min: 300, max: 640, reset: () => setHistoryWidth(380) }}
-                onDrag={(dx) => setHistoryWidth(width => clamp(Math.min(width, Math.max(300, window.innerWidth * 0.4)) - dx, 300, 640))}
-              />
-              <div
-                data-shell-history
-                style={{ width: historyWidth, minWidth: 300, maxWidth: 'max(300px, 40vw)' }}
-                className="tide-block flex min-h-0 shrink-0 overflow-hidden bg-bg"
-              >
-                <ErrorBoundary label={t('agent.history.title')}>
-                  <Suspense fallback={<PanelLoading />}>
-                    <AgentHistoryPage />
-                  </Suspense>
-                </ErrorBoundary>
-              </div>
-            </>
-          ) : null}
+          <WorkspaceHistory open={historyOpen}>
+            <ErrorBoundary label={t('agent.history.title')}>
+              <Suspense fallback={<PanelLoading />}>
+                <AgentHistoryPage />
+              </Suspense>
+            </ErrorBoundary>
+          </WorkspaceHistory>
         </div>
 
         <div data-shell-status className="shrink-0 border-t border-line-soft bg-status-bar">

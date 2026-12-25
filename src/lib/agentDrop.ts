@@ -9,15 +9,6 @@ import { create } from 'zustand'
  */
 
 /**
- * Every reading of the reported position that could be the right one.
- *
- * The JS type labels the value `PhysicalPosition`, but the three platforms disagree: wry forwards
- * `draggingLocation` on macOS (logical points, y flipped from the window's bottom-left) and widget
- * coordinates on GTK (logical), while Windows passes `ScreenToClient` device pixels. Rather than
- * guess a unit and be wrong on two platforms, try the raw value and both scalings — a hit is
- * unambiguous, and the zone is a whole panel, so a stray hit is not a realistic risk.
- */
-/**
  * The two readings of the reported position that the platforms actually produce.
  *
  * The JS type labels the value `PhysicalPosition`, but only Windows matches that: wry forwards
@@ -41,18 +32,19 @@ function candidatePoints(position: { x: number; y: number }): Array<{ x: number;
 export function agentChatAt(position: { x: number; y: number }): string | null {
   const zones = document.querySelectorAll<HTMLElement>('[data-agent-drop]')
   if (zones.length === 0) return null
-  for (const point of candidatePoints(position)) {
-    for (const zone of zones) {
-      const rect = zone.getBoundingClientRect()
-      const inside =
-        point.x >= rect.left && point.x <= rect.right &&
-        point.y >= rect.top && point.y <= rect.bottom
-      if (!inside) continue
-      const chatId = zone.dataset.agentDrop
-      if (chatId) return chatId
-    }
+  const [raw, scaled] = candidatePoints(position)
+  let fallback: string | null = null
+  for (const zone of zones) {
+    const chatId = zone.dataset.agentDrop
+    if (!chatId) continue
+    const rect = zone.getBoundingClientRect()
+    const inside = (point: { x: number; y: number }) =>
+      point.x >= rect.left && point.x <= rect.right && point.y >= rect.top && point.y <= rect.bottom
+    // A raw hit in any panel outranks a scaled hit in an earlier panel.
+    if (inside(raw)) return chatId
+    if (!fallback && scaled && inside(scaled)) fallback = chatId
   }
-  return null
+  return fallback
 }
 
 /** Chat whose panel sits under the cursor during a native drag; drives the drop affordance. */

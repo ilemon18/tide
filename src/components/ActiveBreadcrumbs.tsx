@@ -10,11 +10,10 @@ import { startWindowDragFromBlank } from '../lib/windowDrag'
 export function ActiveBreadcrumbs() {
   const roots = useWorkspace((state) => state.roots)
   const activeRootId = useWorkspace((state) => state.activeRootId)
-  const activeId = useTabs((state) => state.activeId)
-  const tabs = useTabs((state) => state.tabs)
+  const active = useTabs(s => s.tabs.find(tab => tab.id === s.activeId))
+  const activeId = active?.id
   const [menu, setMenu] = useState<BreadcrumbMenuState | null>(null)
 
-  const active = tabs.find((tab) => tab.id === activeId)
   const root = roots.find((item) => item.id === active?.root) ?? roots.find((item) => item.id === activeRootId) ?? roots[0]
 
   const crumbs = useMemo<TitleBreadcrumb[]>(() => {

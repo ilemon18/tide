@@ -13,7 +13,10 @@ export function isGroupId(value: string | undefined | null): value is TabGroupId
 
 /** The pane under the pointer */
 export function groupUnderPointer(x: number, y: number): TabGroupId | null {
-  const el = document.elementFromPoint(x, y) as HTMLElement | null
+  return groupFromElement(document.elementFromPoint(x, y))
+}
+
+export function groupFromElement(el: Element | null): TabGroupId | null {
   const id = el?.closest<HTMLElement>('[data-group]')?.dataset.group
   return isGroupId(id) ? id : null
 }

@@ -46,10 +46,11 @@ export function TerminalDock({ panelVisible, terminalMaximized }: {
                 patchSettings({ panelHeight: DEFAULT_SETTINGS.panelHeight })
               } }}
             onDrag={(dy) => {
-              const next = dragTerminalHeight(useSettings.getState().panelHeight,
-                useTerminal.getState().maximized, dy, panelRef.current?.parentElement?.getBoundingClientRect().height ?? 0)
-              useTerminal.getState().setMaximized(next.maximized)
-              if (!next.maximized) patchSettings({ panelHeight: next.height })
+              const height = useSettings.getState().panelHeight
+              const maximized = useTerminal.getState().maximized
+              const next = dragTerminalHeight(height, maximized, dy, editorRegionHeight)
+              if (maximized !== next.maximized) useTerminal.getState().setMaximized(next.maximized)
+              if (!next.maximized && height !== next.height) patchSettings({ panelHeight: next.height })
             }}
             onCommit={() => useSettings.getState().flush()}
           />

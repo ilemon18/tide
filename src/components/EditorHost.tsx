@@ -199,7 +199,7 @@ export function EditorHost({ groupId }: { groupId: TabGroupId }) {
 
   const group = useTabs((s) => s.groups.find((g) => g.id === groupId))
   const activeId = group?.activeId ?? null
-  const tabs = useTabs((s) => s.tabs)
+  const tabCount = useTabs(s => s.tabs.length)
   const setMarkdownPreviewRatio = useTabs((s) => s.setMarkdownPreviewRatio)
   const reveal = useTabs((s) => s.reveal)
   const stateEpoch = useTabs((s) => s.stateEpoch)
@@ -214,7 +214,7 @@ export function EditorHost({ groupId }: { groupId: TabGroupId }) {
   const inlineBlame = useSettings((s) => s.inlineBlame)
   const blameData = useBlame((s) => (activeId ? s.byTab[activeId] : null))
   const blameSource = useBlame((s) => (activeId ? s.source[activeId] : undefined))
-  const activeTab = tabs.find((t) => t.id === activeId) ?? null
+  const activeTab = useTabs(s => s.tabs.find(tab => tab.id === activeId) ?? null)
   const activeFilePath = activeTab?.kind === 'file'
     ? activeTab.external
       ? activeTab.root
@@ -222,10 +222,6 @@ export function EditorHost({ groupId }: { groupId: TabGroupId }) {
     : null
   const isFavoriteFile = useWorkspace(state => Boolean(activeFilePath && state.favoriteFiles.some(file => sameFavoritePath(file.path, activeFilePath))))
   const hidden = isEditorHidden(activeTab)
-  const chatTabIds = useMemo(
-    () => group?.order.filter(id => tabs.some(tab => tab.id === id && tab.kind === 'chat')) ?? [],
-    [group?.order, tabs],
-  )
   /** Plain files inside a Git repo get the right-edge ruler and the matching line-number gutter. */
   const isGitRepo = useWorkspace(
     (s) => s.roots.find((root) => root.id === activeTab?.root)?.isGitRepo ?? false,
@@ -244,22 +240,18 @@ export function EditorHost({ groupId }: { groupId: TabGroupId }) {
     activeTab?.mtime ?? 0,
     diffEpoch,
   )
-  const groups = useTabs((s) => s.groups)
   const markdownPreviewRatio =
     activeTab?.kind === 'file' && isMarkdownPath(activeTab.rel)
       ? group?.markdownPreview?.[activeTab.id]
       : undefined
   const markdownPreviewOpen = markdownPreviewRatio !== undefined
   /** Mirror state for a split of the same file (the two panes cannot share one EditorState) */
-  const stateKey = activeId ? editorStateKey(activeId, groupId, groups) : null
+  const stateKey = useTabs(s => activeId ? editorStateKey(activeId, groupId, s.groups) : null)
   /** Scroll positions are keyed by "pane + tab", so each pane scrolls on its own */
   const scrollKey = (id: string) => `${groupId}:${id}`
   /** Whether the same file is also open in the other pane (decides if mirror sync is attached) */
-  const shared = Boolean(
-    activeId &&
-      groups.length > 1 &&
-      groups.every((g) => g.order.includes(activeId)),
-  )
+  const shared = useTabs(s => Boolean(activeId && s.groups.length > 1 &&
+    s.groups.every(g => g.order.includes(activeId))))
 
   /**
    * SVG preview renders the editor's current text (incl. unsaved edits). null = no state available;
@@ -395,6 +387,7 @@ export function EditorHost({ groupId }: { groupId: TabGroupId }) {
       view.contentDOM.blur()
       return
     }
+    const tabs = useTabs.getState().tabs
     const tab = tabs.find((t) => t.id === activeId)
     if (!tab) {
       forgetShown()
@@ -558,10 +551,10 @@ export function EditorHost({ groupId }: { groupId: TabGroupId }) {
     return () => {
       cancelled = true
     }
-    // Deps: tabs.length (close then reopen the same file), stateEpoch (disk content reloaded),
+    // Deps: tabCount (close then reopen the same file), stateEpoch (disk content reloaded),
     // activeTab.preview (source / preview toggle), stateKey + shared (attach / detach mirror across panes)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [activeId, tabs.length, stateEpoch, activeTab?.preview, stateKey, shared])
+  }, [activeId, tabCount, stateEpoch, activeTab?.preview, stateKey, shared])
 
   useEffect(() => {
     const view = viewRef.current
@@ -802,7 +795,7 @@ export function EditorHost({ groupId }: { groupId: TabGroupId }) {
         ) : null}
         {activeTab?.kind === 'welcome' ? <Welcome /> : null}
         {activeTab?.kind === 'settings' ? <SettingsView /> : null}
-        <ChatPaneHost activeTabId={activeId} openChatTabIds={chatTabIds} />
+        <ChatPaneHost activeTab={activeTab} openTabIds={group?.order} />
         {activeTab?.kind === 'image' ? <ImageView tab={activeTab} /> : null}
         {activeTab?.kind === 'file' && activeTab.preview ? (
           <ImageView tab={activeTab} svgText={svgText} />

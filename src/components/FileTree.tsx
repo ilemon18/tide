@@ -1,3 +1,4 @@
+import { useShallow } from 'zustand/react/shallow'
 import { TideEmptyState } from './TideMark'
 import { ProjectMenu } from './ProjectMenu'
 import { ProjectChrome } from './WorkspaceChrome'
@@ -301,7 +302,13 @@ export function FileTree() {
   const moveEntry = useWorkspace((s) => s.moveEntry)
   const treeReveal = useWorkspace((s) => s.treeReveal)
   const openFile = useTabs((s) => s.openFile)
-  const activeTab = useTabs((s) => s.tabs.find((t) => t.id === s.activeId) ?? null)
+  const { activeRoot, activeRel } = useTabs(useShallow(s => {
+    const tab = s.tabs.find(t => t.id === s.activeId)
+    return {
+      activeRoot: tab?.root ?? null,
+      activeRel: tab && tab.kind !== 'welcome' && tab.kind !== 'settings' ? tab.rel : null,
+    }
+  }))
 
   const [selected, setSelected] = useState<string | null>(remembered.selected || null)
   const [renaming, setRenaming] = useState<{ root: string; rel: string } | null>(null)
@@ -332,9 +339,6 @@ export function FileTree() {
   const followed = useRef(remembered.followed)
   /** The first run of "scroll the selection into view" must not move the list: the restored offset wins */
   const skipSelectScroll = useRef(true)
-  const activeRoot = activeTab?.root ?? null
-  const activeRel =
-    activeTab && activeTab.kind !== 'welcome' && activeTab.kind !== 'settings' ? activeTab.rel : null
   const activeKey = activeRoot && activeRel ? `${activeRoot}:${activeRel}` : null
   // Freeze the chain snapshot only while scrolling; once idle, use the live cache so rows committed
   // together with freshly primed chains never paint the uncompacted folder first.
