@@ -2,6 +2,41 @@
   "schemaVersion": 1,
   "releases": [
     {
+      "version": "0.0.64",
+      "date": "2026-12-25T17:24:39+08:00",
+      "notes": "- Save As keeps the draft open if you make more edits while the file is being written.\n- 另存为写入文件期间，如果继续编辑，草稿会保持打开，保留最新修改。\n- On Windows, files open in the closest matching project, and terminal links handle drive paths with spaces. Moving between displays updates scaling, and AltGr typing no longer triggers app shortcuts.\n- 在 Windows 上，打开文件时会选中最内层的匹配项目，终端链接支持带空格的盘符路径。跨屏移动窗口时会更新缩放比例，使用 AltGr 输入字符时不再误触应用快捷键。\n- On macOS, window controls now realign during dragging to reduce flicker. Back and Forward stay visible but disabled in Agent chats.\n- 在 macOS 上，拖动窗口时同步调整红绿灯位置，减少闪烁。切换到 Agent 会话时，后退和前进按钮保留在原位并禁用。\n- Only Explorer shows the project name, leaving more room for Search, Source Control and Structure. Git controls line up with file status indicators, and Task Center gives long titles more space.\n- 仅项目视图显示项目名，为搜索、源代码管理和结构视图留出更多空间。Git 面板右侧按钮与文件状态标记对齐，任务中心为长标题留出更多空间。\n- When another app changes a file you’re editing, compare both versions side by side from the tab warning or overwrite prompt. Choose which lines to keep in each block, preview the result and apply it to the editor. Tide checks both versions again before resuming any enabled auto-save.\n- 编辑中的文件在磁盘上发生变化时，可从标签页警告或覆盖提示打开「对比并合并」。并排查看两个版本，逐块选择保留编辑、采用磁盘版本或都保留。预览后应用时，Tide 会再次核对两个版本，普通文件会按原设置恢复自动保存。\n- Choose Classic or Pastel file icons, or hide icons entirely. One UI 9 uses a softer red for destructive actions and errors in light mode.\n- 文件图标新增「经典」和「柔彩」两种风格，也可选择「无图标」。One UI 9 浅色模式下，危险操作和错误提示改用更柔和的红色。\n- Expand the changelog in Settings → About to read the installed version’s release notes, even offline.\n- 在「设置 → 关于」中展开更新日志，离线也能查看当前版本的更新内容。\n- Quick Open results, Git previews and editor change markers stay visible during background refreshes. Ignored, untracked files no longer show change markers.\n- 后台刷新时，快速打开的结果、Git 预览和编辑器改动标记保持可见。已被 Git 忽略的未跟踪文件不再显示改动标记。\n- On macOS, the zoom button stays in place when you resize a window from an edge or corner.\n- 在 macOS 上，拖动窗口边缘或角落调整大小时，缩放按钮保持在原位。\n- Search open tabs or the current Agent chat, enter focus mode, and review recent notifications. Filter modified settings to reset individual preferences.\n- 支持搜索已打开的标签页或当前 Agent 对话、进入专注模式和查看最近通知。设置中可筛选已修改的选项并逐项重置。\n- Turn on background task sounds in Settings → Agent and choose whether to hear completion, input requests or failures. Sounds are off by default.\n- 在「设置 → Agent」中开启后台任务提示音，可分别选择任务完成、需要确认和失败时是否播放。默认关闭。\n- Load large diffs on demand and request Git history for an individual line. Markdown previews preserve README alignment and image sizes. Reopening the terminal keeps its view in place.\n- 可按需加载大型差异，单独查询某行的 Git 历史。Markdown 预览保留 README 的对齐方式和图片尺寸。重新打开终端时保留原有视图。\n- Large dialogs and search panels keep a minimum height when content is sparse. Compare and Merge keeps the same height throughout loading and review.\n- 大型弹窗和搜索面板在内容较少时保留最小高度。「对比并合并」从加载到查看结果始终保持相同高度。\n\n- fix: handle Windows paths, scaling and AltGr and preserve Save As edits (7412b4d)\n- fix(ui): stabilize macOS window controls and sidebar navigation (f413848)\n- feat(editor): compare and merge external file changes by block (20c69cb)\n- feat(ui): add file icon themes and offline release notes (b3b508e)\n- feat(ui): add workspace controls and chat search and refresh the site (31fe84e)\n- feat(ui): add task sounds and improve diff, Markdown and terminal views (9ec402e)\n- fix(ui): stabilize the height of task dialogs and quick panels (53207b2)",
+      "commits": [
+        {
+          "sha": "7412b4d8b5730d5dd8d6940698b9cf89f8948e7f",
+          "subject": "fix: handle Windows paths, scaling and AltGr and preserve Save As edits"
+        },
+        {
+          "sha": "f4138485a72d9f798012d5270cc65ae3be11bc72",
+          "subject": "fix(ui): stabilize macOS window controls and sidebar navigation"
+        },
+        {
+          "sha": "20c69cbdb59ee48d81ca7a13c57967ed7cce19e6",
+          "subject": "feat(editor): compare and merge external file changes by block"
+        },
+        {
+          "sha": "b3b508e80789ce14513cc409e1bb261bf4ee0d53",
+          "subject": "feat(ui): add file icon themes and offline release notes"
+        },
+        {
+          "sha": "31fe84efd1d0efa18116738a51f17e3cf4768ef3",
+          "subject": "feat(ui): add workspace controls and chat search and refresh the site"
+        },
+        {
+          "sha": "9ec402e42071e9a31d18526c479ef3cc8dc556ec",
+          "subject": "feat(ui): add task sounds and improve diff, Markdown and terminal views"
+        },
+        {
+          "sha": "53207b2eb142110a543f09f402cf45a51301bfae",
+          "subject": "fix(ui): stabilize the height of task dialogs and quick panels"
+        }
+      ]
+    },
+    {
       "version": "0.0.63",
       "date": "2026-12-25T11:17:03+08:00",
       "notes": "- On macOS, the project badge sits beside the native window controls. The controls align with the project name and file tree when the sidebar is open.\n- 在 macOS 上，项目徽标移至原生窗口按钮旁。展开侧栏时，红绿灯与项目名和文件树左侧对齐。\n- Sync from Source Control or the status bar and see incoming and outgoing commit counts. Pull, Push and Fetch remain available in the repository menu.\n- 在源代码管理面板或状态栏同步仓库，查看待拉取和待推送的提交数。仍可在仓库菜单中单独拉取、推送或获取更新。\n- Back and Forward skip Agent chats and preserve editor history. Remove recent projects from Welcome without opening them.\n- 后退和前进会跳过 Agent 会话，保留编辑器导航历史。可直接在欢迎页移除最近项目记录，无需打开项目。\n\n- feat(ui): refine workspace navigation and unify Git sync controls (a3cae49)\n- test(welcome): match favorite file buttons by filename (df8b5e4)",
