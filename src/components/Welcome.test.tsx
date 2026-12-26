@@ -75,6 +75,16 @@ it('keeps the full project name and path available for long recent entries', () 
   expect(project.textContent).toContain('/projects/team/development/')
 })
 
+it('distinguishes same-name projects and favorites by their closest unique parents', () => {
+  workspace.recent = ['one', 'two'].map(dir => ({ path: '/' + dir + '/repo', name: 'repo' }))
+  workspace.favoriteFiles = workspace.recent.map(item => ({
+    path: item.path + '/main.ts', name: 'main.ts', addedAt: 1,
+  }))
+  render(<Welcome />)
+  expect(screen.getByRole('button', { name: '/one/repo' })).toBeTruthy()
+  expect(screen.getByText('two/repo')).toBeTruthy()
+})
+
 it('removes only the selected recent folder without opening it', () => {
   workspace.recent = [{ path: '/one', name: 'One' }, { path: '/two', name: 'Two' }]
   render(<Welcome />)

@@ -31,6 +31,8 @@ keywords:
 ---
 # File tree and workspace refresh
 
+Parent suffixes disambiguate identical names for display only. Actions always use the original path.
+
 FileTree renders rows; workspace/fileIndex own data; `folderChain` owns chains. Rust owns watcher caps; frontend coordinates refresh. `workspaceEntries` pages root-contained reads, keeps symlink metadata and cancels stale reads.
 
 - Loaded empty trees overlay the monochrome Tide mark outside the virtual rows. Reveal pages ancestors in parallel, commits once and uses compact chains for the deepest directory; caches invalidate on content/shape changes under `memoryBudget`, while shared probes filter hidden files/.DS_Store. Missing targets fall back to the deepest ancestor and report `io.notFound`.

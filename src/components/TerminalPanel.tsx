@@ -420,7 +420,7 @@ const TerminalContents = memo(function TerminalContents() {
                   size={13}
                   className={tab.failed ? 'text-warning' : tab.exited ? 'text-muted' : 'text-success'}
                 />
-                <span className="max-w-[170px] truncate">{terminalTitle(tab, t)}</span>
+                <span className="max-w-[min(170px,24vw)] truncate">{terminalTitle(tab, t)}</span>
                 {tab.pinned ? <Icon name="pin" size={11} className="text-muted" /> : null}
                 {/* × kills this terminal including its process group, leaving nothing behind */}
                 {!tab.pinned ? (
@@ -430,9 +430,10 @@ const TerminalContents = memo(function TerminalContents() {
                       e.stopPropagation()
                       close(tab.id)
                     }}
-                    className="ml-0.5 flex h-4 w-4 items-center justify-center rounded-[var(--r-row)] transition-colors duration-fast hover:bg-hover-strong"
-                    data-tip={t('terminal.closeTip')}
-                    aria-label={t('terminal.closeTip')}
+                    className="ml-0.5 toolbar-icon h-5 w-5"
+                    data-danger={tab.exited ? undefined : ''}
+                    data-tip={t(tab.exited ? 'terminal.closeTip' : 'terminal.endTab')}
+                    aria-label={t(tab.exited ? 'terminal.closeTip' : 'terminal.endTab')}
                   >
                     <Icon name="close" size={11} strokeWidth={2} />
                   </button>
@@ -488,14 +489,14 @@ const TerminalContents = memo(function TerminalContents() {
         </button>
         <span className="mx-0.5 h-4 w-px shrink-0 bg-line" />
         <button
-          aria-label={t('terminal.killTip')}
-          data-tip={t('terminal.killTip')}
+          aria-label={t(activeTab?.exited ? 'terminal.closeTip' : 'terminal.killTip')}
+          data-tip={t(activeTab?.exited ? 'terminal.closeTip' : 'terminal.killTip')}
           disabled={!activeTab}
           onMouseDown={(e) => e.preventDefault()}
           onClick={() => {
             if (activeTab) close(activeTab.id)
           }}
-          data-danger=""
+          data-danger={activeTab?.exited ? undefined : ''}
           className="toolbar-icon"
         >
           <Icon name="trash" size={14} />

@@ -255,6 +255,30 @@ it('finds an editor preference without toggling it', () => {
   expect(useSettings.getState().wordWrap).toBe(before)
 })
 
+it('moves through search hits and restores the selected result without changing settings', () => {
+  render(<SettingsView />)
+  const nav = within(screen.getByRole('navigation'))
+  const search = nav.getByRole('searchbox') as HTMLInputElement
+  const query = t('settings.section.editor.label')
+  fireEvent.change(search, { target: { value: query } })
+  const options = nav.getAllByRole('option')
+  fireEvent.keyDown(search, { key: 'ArrowDown', isComposing: true })
+  expect(nav.getByRole('option', { selected: true })).toBe(options[0])
+  fireEvent.keyDown(search, { key: 'ArrowDown' })
+  expect(nav.getByRole('option', { selected: true })).toBe(options[1])
+  fireEvent.keyDown(search, { key: 'Enter' })
+  expect(search.value).toBe('')
+  fireEvent.click(nav.getByText(t('settings.returnResults')))
+  expect(search.value).toBe(query)
+  expect(nav.getByRole('option', { selected: true }).textContent).toBe(options[1]!.textContent)
+  fireEvent.keyDown(search, { key: 'ArrowUp' })
+  expect(nav.getByRole('option', { selected: true }).textContent).toBe(options[0]!.textContent)
+  fireEvent.change(search, { target: { value: 'zzzz-no-match' } })
+  fireEvent.click(nav.getByText(t('commands.search.clear')))
+  expect(search.value).toBe('')
+  expect(useSettings.getState().patch).not.toHaveBeenCalled()
+})
+
 it('finds nested configuration controls without saving or importing', () => {
   render(<SettingsView />)
   const search = screen.getByRole('searchbox', { name: t('settings.search') })

@@ -1,3 +1,4 @@
+import { distinguishingParents } from '../lib/paths'
 import { resolveFileOpenDestination } from '../lib/fileOpen'
 import { useState } from 'react'
 import { useShortcut, useShortcutTip } from '../lib/useShortcut'
@@ -32,6 +33,9 @@ export function Welcome() {
   // Current project status lives in the heading; recents only contain other projects.
   const recentOnly = recent.filter((item) => !roots.some((root) => root.id === item.path))
     .slice(0, RECENT_PROJECT_LIMIT)
+  const favorites = favoriteFiles.slice(0, 8)
+  const favoriteParents = distinguishingParents(favorites.map(file => file.path))
+  const recentParents = distinguishingParents(recentOnly.map(item => item.path))
   const setOverlay = useUi((s) => s.setOverlay)
   const openQuickOpen = useUi((s) => s.openQuickOpen)
   const openFavorite = (path: string) => {
@@ -56,30 +60,32 @@ export function Welcome() {
               className="flex min-w-0 items-start gap-2 rounded-[var(--r-popup)] bg-panel px-3 py-2 text-left text-sm transition-[background-color,box-shadow] duration-fast hover:bg-hover hover:shadow-lift"
             >
               <Icon name="files" size={16} className="mt-0.5 shrink-0 text-accent" />
-              <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+              <span className="flex min-w-0 flex-1 flex-col gap-0.5 self-stretch justify-between">
                 <span className="min-w-0 break-words">{t('welcome.openFile')}</span>
                 {fileKeys ? <span className="min-w-0 break-words text-xs leading-tight tabular-nums text-muted">{fileKeys}</span> : null}
               </span>
             </button>
             <button
+              data-primary={!currentRoot}
               onClick={() => void openFolderDialog()}
               className="flex min-w-0 items-start gap-2 rounded-[var(--r-popup)] bg-panel px-3 py-2 text-left text-sm transition-[background-color,box-shadow] duration-fast hover:bg-hover hover:shadow-lift"
             >
               <Icon name="folder-open" size={16} className="mt-0.5 shrink-0 text-accent" />
-              <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+              <span className="flex min-w-0 flex-1 flex-col gap-0.5 self-stretch justify-between">
                 <span className="min-w-0 break-words">{t('welcome.openFolder')}</span>
-                <span className="min-w-0 break-words text-xs leading-tight tabular-nums text-muted">{folderKeys}</span>
+                {folderKeys ? <span className="min-w-0 break-words text-xs leading-tight tabular-nums text-muted">{folderKeys}</span> : null}
               </span>
             </button>
             <button
+              data-primary={!!currentRoot}
               onClick={() => openQuickOpen()}
               disabled={roots.length === 0}
               className="flex min-w-0 items-start gap-2 rounded-[var(--r-popup)] bg-panel px-3 py-2 text-left text-sm transition-[background-color,box-shadow] duration-fast hover:bg-hover disabled:opacity-40 disabled:hover:shadow-none"
             >
               <Icon name="search" size={16} className="mt-0.5 shrink-0 text-accent" />
-              <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+              <span className="flex min-w-0 flex-1 flex-col gap-0.5 self-stretch justify-between">
                 <span className="min-w-0 break-words">{t('welcome.quickOpen')}</span>
-                <span className="min-w-0 break-words text-xs leading-tight tabular-nums text-muted">{quickKeys}</span>
+                {quickKeys ? <span className="min-w-0 break-words text-xs leading-tight tabular-nums text-muted">{quickKeys}</span> : null}
               </span>
             </button>
             <button
@@ -87,9 +93,9 @@ export function Welcome() {
               className="flex min-w-0 items-start gap-2 rounded-[var(--r-popup)] bg-panel px-3 py-2 text-left text-sm transition-[background-color,box-shadow] duration-fast hover:bg-hover hover:shadow-lift"
             >
               <Icon name="window" size={16} className="mt-0.5 shrink-0 text-accent" />
-              <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+              <span className="flex min-w-0 flex-1 flex-col gap-0.5 self-stretch justify-between">
                 <span className="min-w-0 break-words">{t('welcome.newWindow')}</span>
-                <span className="min-w-0 break-words text-xs leading-tight tabular-nums text-muted">{windowKeys}</span>
+                {windowKeys ? <span className="min-w-0 break-words text-xs leading-tight tabular-nums text-muted">{windowKeys}</span> : null}
               </span>
             </button>
             <button
@@ -97,9 +103,9 @@ export function Welcome() {
               className="flex min-w-0 items-start gap-2 rounded-[var(--r-popup)] bg-panel px-3 py-2 text-left text-sm transition-[background-color,box-shadow] duration-fast hover:bg-hover hover:shadow-lift"
             >
               <Icon name="command" size={16} className="mt-0.5 shrink-0 text-accent" />
-              <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+              <span className="flex min-w-0 flex-1 flex-col gap-0.5 self-stretch justify-between">
                 <span className="min-w-0 break-words">{t('welcome.commandPalette')}</span>
-                <span className="min-w-0 break-words text-xs leading-tight tabular-nums text-muted">{commandKeys}</span>
+                {commandKeys ? <span className="min-w-0 break-words text-xs leading-tight tabular-nums text-muted">{commandKeys}</span> : null}
               </span>
             </button>
           </div>
@@ -140,13 +146,14 @@ export function Welcome() {
                       setMenu({ path: item.path, x: rect.left, y: rect.bottom + 4 })
                     }}
                     className="flex h-full min-w-0 flex-1 cursor-pointer items-center gap-1.5 rounded-[var(--r-popup)] px-2 text-left text-xs text-muted"
+                    aria-label={recentParents.has(item.path) ? item.path : undefined}
                     data-tip={item.path}
                   >
                     <FileIcon name={item.name} isDir isOpen={false} size={13} className="shrink-0" />
                     <span className="flex min-w-0 flex-1 items-center gap-2">
                       <span className="max-w-[calc(100%-1.5rem)] shrink-0 truncate font-medium text-fg">{item.name}</span>
                       <span aria-hidden="true" dir="rtl" className="min-w-0 flex-1 truncate text-right text-2xs group-hover:mr-6 group-focus-within:mr-6">
-                        <bdi dir="ltr">{item.path.slice(0, -item.name.length)}</bdi>
+                        <bdi dir="ltr">{recentParents.get(item.path) ?? item.path.slice(0, -item.name.length)}</bdi>
                       </span>
                     </span>
                   </button>
@@ -189,7 +196,7 @@ export function Welcome() {
           </div>
           {favoriteFiles.length > 0 ? (
             <div className="welcome-project-grid">
-              {favoriteFiles.slice(0, 8).map(file => (
+              {favorites.map(file => (
                 <button
                   key={file.path}
                   type="button"
@@ -199,6 +206,9 @@ export function Welcome() {
                 >
                   <FileIcon name={file.name} size={13} className="shrink-0" />
                   <span className="min-w-0 truncate">{file.name}</span>
+                  {favoriteParents.has(file.path) && (
+                    <bdi className="max-w-[50%] truncate text-2xs">{favoriteParents.get(file.path)}</bdi>
+                  )}
                 </button>
               ))}
             </div>

@@ -77,6 +77,6 @@ Tabs own open/save/restore; panes own EditorViews; `stateCache` belongs to tabs.
 - Quick Open ranks window recents, open tabs and indexed favorites first, disables stale rows, debounces file searches for 200 ms and cancels superseded timers and scans. Completion, crumbs and symbol search share outlines by text, tree and language. Windows batches breadcrumb edits and applies caret moves immediately.
 - Maximizing follows the active pane. Keep both panes mounted and preserve split geometry until restored.
 - Resolve tab and file drops at release. Valid folder moves take priority over pane opens.
-- Tab search activates within its pane. TabBar handles unmodified arrows, Home and End on tab surfaces only. Child controls keep their keys and activation stays in the owning group.
+- Keep unsaved markers visible alongside close and disk-change controls. Tab search activates within its pane. TabBar handles unmodified arrows, Home and End on tab surfaces only. Child controls keep their keys and activation stays in the owning group.
 - Save As rechecks the draft after the picker and before closing. Edits during a write keep the draft open.
 - Keep Git gutter and ruler marks while rechecking the same file, mtime and dirty state. Never carry them across buffers.

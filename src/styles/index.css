@@ -288,10 +288,24 @@
 .welcome-shortcuts {
   container-type: inline-size;
 }
+.welcome-shortcut-grid > button[data-primary='true'] > span > :first-child {
+  color: var(--c-accent);
+  font-weight: 600;
+}
+.welcome-shortcut-grid > button[data-primary='true'] {
+  background-color: color-mix(in srgb, var(--c-accent) 12%, var(--c-panel));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--c-accent) 36%, transparent);
+}
+.welcome-shortcut-grid > button[data-primary='true']:hover {
+  background-color: color-mix(in srgb, var(--c-accent) 18%, var(--c-panel));
+}
 .welcome-shortcut-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 6px;
+}
+@container (max-width: 280px) {
+  .welcome-shortcut-grid { grid-template-columns: minmax(0, 1fr); }
 }
 @container (min-width: 560px) {
   .welcome-shortcut-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
@@ -1141,6 +1155,12 @@
     background-color: transparent !important;
   }
 
+  [data-selectable='true'] .toast-body {
+    cursor: text;
+    user-select: text;
+    -webkit-user-select: text;
+  }
+
   .toolbar-icon {
     display: flex;
     flex: none;
@@ -1150,7 +1170,7 @@
     height: 26px;
     border-radius: var(--r-control);
     color: var(--c-muted);
-    transition: color var(--dur-fast), background-color var(--dur-fast);
+    transition: color 120ms, background-color 120ms;
   }
 
   .toolbar-icon:enabled:is(:hover, :focus-visible) {
@@ -1187,7 +1207,8 @@
 
     .settings-row > :first-child { flex: none; }
     .settings-row > :last-child > * { max-width: 100%; }
-    .settings-row [role='group'] { justify-content: flex-start; }
+    .settings-row [role='group'] { justify-content: flex-start; flex-wrap: wrap; }
+    .settings-row > :first-child { overflow-wrap: anywhere; }
   }
 
   .picker-current {
@@ -1211,22 +1232,14 @@
     box-shadow: inset 1px 0 0 var(--c-accent);
   }
 
-  /* Git panel file rows: the trailing action buttons float absolutely over the name without taking row width,
-     and the 16px gradient on the left fades the text out so long names can run to the row end */
-  .row-actions-float {
-    align-items: center;
-    height: 100%;
-    background-image: linear-gradient(to right, transparent, var(--c-row-hover-solid) 16px);
+  .git-file-row { container: git-file / inline-size; }
+  @container git-file (max-width: 240px) {
+    .git-row-actions > button[data-secondary] { display: none !important; }
   }
 
-  .git-file-row-active .row-actions-float,
-  .git-file-row-selected .row-actions-float {
-    background-image: linear-gradient(to right, transparent, var(--c-row-selected) 16px);
-  }
-
-  /* Git panel rows: the directory suffix is secondary. It is truncated from its left, so what stays
+  /* The directory suffix is secondary. It is truncated from its left, so what stays
      visible is the parent folder closest to the file, not the top of the path */
-  .git-file-dir {
+  .path-suffix {
     direction: rtl;
     text-align: left;
     white-space: nowrap;
@@ -1234,7 +1247,7 @@
     text-overflow: ellipsis;
   }
 
-  .git-file-dir > span {
+  .path-suffix > span {
     direction: ltr;
     unicode-bidi: isolate;
   }
@@ -1256,7 +1269,7 @@
     z-index: var(--z-tab-active);
     background-color: var(--c-bg);
     box-shadow:
-      inset 0 0 0 1px color-mix(in srgb, var(--c-accent) 20%, var(--c-tab-active-border)),
+      inset 0 0 0 1px color-mix(in srgb, var(--c-accent) 36%, var(--c-tab-active-border)),
       var(--elev-tab);
   }
 
@@ -1269,7 +1282,7 @@
 
   .tab-pill[data-active='true'][data-dragging='true'] {
     box-shadow:
-      inset 0 0 0 1px color-mix(in srgb, var(--c-accent) 20%, var(--c-tab-active-border)),
+      inset 0 0 0 1px color-mix(in srgb, var(--c-accent) 36%, var(--c-tab-active-border)),
       var(--elev-popup);
   }
 
@@ -2141,7 +2154,7 @@ html[data-pointer-drag='true'] * { cursor: grabbing !important; }
 :is(.tab-pill, .tree-pane, [data-search-row] button, .tide-status-bar button):focus-visible {
   outline-offset: -2px;
 }
-.sidebar-scroll:focus [data-search-row][data-current='true'] {
+.sidebar-scroll:focus-within [data-search-row][data-current='true'] {
   background: var(--c-row-selected);
   box-shadow: inset 2px 0 var(--c-accent);
 }
@@ -2171,7 +2184,7 @@ html[data-pointer-drag='true'] * { cursor: grabbing !important; }
 }
 @container settings-view (max-width: 480px) {
   .settings-nav { padding-inline: 4px; }
-  .settings-nav button { padding-inline: 5px; }
+  .settings-nav button { padding-inline: 5px; overflow-wrap: anywhere; flex-wrap: wrap; }
   .settings-nav button svg { display: none; }
   .settings-nav button span { white-space: normal; overflow-wrap: anywhere; }
 }
@@ -2211,4 +2224,5 @@ html[data-pointer-drag='true'] * { cursor: grabbing !important; }
   .terminal-tools { gap: 1px; padding-inline: 2px; }
   .terminal-tools > button { width: 22px; height: 24px; }
   .terminal-tools > span { display: none; }
+  .terminal-tab > span.truncate { max-width: 22cqi; }
 }

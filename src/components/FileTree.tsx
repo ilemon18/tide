@@ -30,7 +30,7 @@ import { useTerminal } from '../store/terminal'
 import { useFolderChain } from '../store/folderChain'
 import { openFolderDialog } from '../lib/actions'
 import { beginFilePointerDrag, wasFileDragJustFinished } from '../lib/fileDragState'
-import { basename, isUnder } from '../lib/paths'
+import { basename, isUnder, joinRel } from '../lib/paths'
 import { revealInFileManagerKey } from '../lib/revealLabel'
 import { t as translate, useLocale, useT } from '../i18n'
 import { copyText } from '../lib/clipboard'
@@ -727,6 +727,7 @@ export function FileTree() {
   const start = Math.max(0, Math.floor(windowTop / ROW_H) - OVERSCAN)
   const end = Math.min(rows.length, Math.ceil((windowTop + viewportH) / ROW_H) + OVERSCAN)
   const visible = rows.slice(start, end)
+  const selectedRow = visible.find(row => row.key === selected)
 
   // Folder chains are resolved only for the rows on screen: an "expand all" tree can hold hundreds of
   // folders, and each probe costs one round-trip even though it never leaves the disk cache
@@ -1006,6 +1007,8 @@ export function FileTree() {
     <div className="relative flex min-h-0 flex-1 flex-col overflow-hidden">
       <div
         data-shortcut-tree
+        role="group"
+        aria-label={selectedRow?.kind === 'node' ? joinRel(selectedRow.root, selectedRow.rel) : undefined}
         ref={containerRef}
         tabIndex={0}
         onKeyDown={onKeyDown}
@@ -1060,6 +1063,7 @@ export function FileTree() {
                 }}
                 aria-current={row.kind === 'node' && !row.isDir && row.root === activeRoot && row.rel === activeRel ? 'page' : undefined}
                 data-selected={selected === row.key}
+                data-tip={row.kind === 'node' ? joinRel(row.root, row.rel) : undefined}
                 /* Folder rows accept a dragged file / folder (move): resolved by lib/fileDragState via elementFromPoint */
                 data-drop-dir={row.kind === 'node' && row.isDir ? 'true' : undefined}
                 data-drop-root={row.kind === 'node' && row.isDir ? row.root : undefined}

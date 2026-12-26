@@ -501,6 +501,9 @@ export function AgentChat({ chatId, visible = true }: { chatId: string; visible?
   const providerMissing =
     providers !== null && (!providerInfo || !providerInfo.installed || !providerInfo.supported)
   const providerLabel = providerName(chat.provider)
+  const providerWarning = providerMissing
+    ? chat.provider ? t('agent.providerMissing', { name: providerLabel }) : t('agent.noAgentsHint')
+    : undefined
   const initialConversation =
     chat.messages.length === 0 &&
     (page?.total ?? 0) === 0 &&
@@ -784,9 +787,7 @@ export function AgentChat({ chatId, visible = true }: { chatId: string; visible?
               <div className="flex flex-wrap items-center gap-1.5 text-2xs text-warning">
                 <Icon name="alert-circle" size={11} className="shrink-0" />
                 <span className="min-w-0">
-                  {chat.provider
-                    ? t('agent.providerMissing', { name: providerLabel })
-                    : t('agent.noAgentsHint')}
+                  {providerWarning}
                 </span>
                 <button
                   type="button"
@@ -847,6 +848,7 @@ export function AgentChat({ chatId, visible = true }: { chatId: string; visible?
               queueState={queuePaused ? 'paused' : queued?.length ? 'pending' : undefined}
               disabled={!enabled}
               blocked={providerMissing || !!interjecting}
+              blockedReason={providerWarning ?? (interjecting ? t('agent.queue.interjecting') : undefined)}
               pendingQuestion={pendingQuestion !== null || page?.hasPendingQuestion}
               pendingPlan={pendingPlan !== null || page?.hasUnhandledPlanAction}
               canContinuePlan={pendingPlan !== null && pendingPlan.item.actionState !== 'launching' && !running}
@@ -863,7 +865,7 @@ export function AgentChat({ chatId, visible = true }: { chatId: string; visible?
 // Keep callbacks and the usage popup stable while only transcript output changes.
 type ChatComposerProps = Pick<ComponentProps<typeof AgentComposer>,
   'popupBoundaryRef' | 'outlined' | 'root' | 'provider' | 'customProviderId' | 'model' | 'effort' |
-  'permissionMode' | 'running' | 'queueState' | 'disabled' | 'blocked' | 'pendingQuestion' |
+  'permissionMode' | 'running' | 'queueState' | 'disabled' | 'blocked' | 'blockedReason' | 'pendingQuestion' |
   'pendingPlan' | 'canContinuePlan' | 'autoFocusKey' | 'readPageEnabled'> & {
   chatId: string
   draftState?: AgentDraft

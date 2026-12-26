@@ -4,7 +4,7 @@ import { Row, Card, Toggle, SettingReset, settingsTextarea } from './SettingsCon
 import { ReleaseNotes } from './ReleaseNotes'
 import { ConfigSettings } from './ConfigSettings'
 import { ShortcutSettings } from './ShortcutSettings'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { useUi } from '../store/ui'
 import { AGENT_CUSTOM_PROMPT_MAX_CHARS, DEFAULT_SETTINGS, useSettings } from '../store/settings'
 import { useUpdate } from '../store/update'
@@ -114,6 +114,15 @@ export function SettingsView() {
   const setSection = useUi((s) => s.setSettingsSection)
   const [modified, setModified] = useState(false)
   const [query, setQuery] = useState('')
+  const [cursor, setCursor] = useState(0)
+  const [previous, setPrevious] = useState<{ query: string; cursor: number }>()
+  const searchRef = useRef<HTMLInputElement>(null)
+  const resultsId = useId()
+  const changeQuery = (value: string) => {
+    setCursor(0)
+    setPrevious(undefined)
+    setQuery(value)
+  }
   const [destination, setDestination] = useState<SettingsHit | null>(null)
   const searching = modified || query.trim().length > 0
   const settings = useSettings(useShallow(({ sidebarWidth, panelHeight, ...values }) => values))
@@ -260,7 +269,7 @@ export function SettingsView() {
   const detail = updateDetail(updateView)
   const busy = action.kind === 'wait'
 
-  const current = SETTINGS_SECTIONS.find((item) => item.id === section) ?? SETTINGS_SECTIONS[0]
+  const activeSection = SETTINGS_SECTIONS.find((item) => item.id === section) ?? SETTINGS_SECTIONS[0]
 
   const content: Record<SettingsSectionId, React.ReactNode> = {
     general: (searching || section === 'general') && (
@@ -1014,7 +1023,15 @@ export function SettingsView() {
   const hits = searching ? settingsSearch(query, SETTINGS_SECTIONS.map(item => ({
     section: item.id, category: t(item.labelKey), content: content[item.id],
   })), Row, Card, t, modified) : null
-  const jump = (hit: SettingsHit) => {
+  const count = hits?.length ?? 0
+  const current = Math.min(cursor, count - 1)
+  const currentId = current >= 0 ? resultsId + '-' + current : undefined
+  useEffect(() => {
+    if (currentId) document.getElementById(currentId)?.scrollIntoView?.({ block: 'nearest' })
+  }, [currentId, query, modified])
+  const jump = (hit: SettingsHit, index: number) => {
+    if (query.trim()) setPrevious({ query, cursor: index })
+    setCursor(0)
     setSection(hit.section)
     setDestination(hit)
     setQuery('')
@@ -1023,31 +1040,61 @@ export function SettingsView() {
   return (
     <div className="tide-settings absolute inset-0 flex overflow-hidden bg-bg">
       <nav className="settings-nav flex w-[min(32%,212px)] shrink-0 flex-col border-r border-line-soft bg-panel px-2 py-3">
-        <input type="search" className="mb-2 w-full shrink-0 rounded-[var(--r-control)] border border-line bg-bg px-2 py-1.5 text-xs"
+        <input type="search" ref={searchRef} aria-controls={hits ? resultsId : undefined}
+          aria-activedescendant={currentId} className="mb-2 w-full shrink-0 rounded-[var(--r-control)] border border-line bg-bg px-2 py-1.5 text-xs"
           value={query} aria-label={t('settings.search')} placeholder={t('settings.search')}
-          onChange={event => setQuery(event.target.value)}
+          onChange={event => changeQuery(event.target.value)}
           onKeyDown={event => {
             if (event.nativeEvent.isComposing || event.keyCode === 229) return
+            if (count && !event.altKey && !event.metaKey && !event.ctrlKey && !event.shiftKey && (event.key === 'ArrowDown' || event.key === 'ArrowUp')) {
+              event.preventDefault()
+              setCursor(Math.max(0, Math.min(count - 1, current + (event.key === 'ArrowDown' ? 1 : -1))))
+            }
             if (event.key === 'Enter' && hits?.length) {
               event.preventDefault()
-              jump(hits[0])
+              if (!event.repeat) jump(hits[current]!, current)
             }
-            if (event.key === 'Escape' && query) { event.stopPropagation(); setQuery('') }
+            if (event.key === 'Escape' && query) { event.stopPropagation(); changeQuery('') }
           }} />
-        <button type="button" aria-label={t('settings.modified')} aria-pressed={modified} onClick={() => setModified(value => !value)}
+        <button type="button" aria-label={t('settings.modified')} aria-pressed={modified} onClick={() => { setModified(value => !value); setCursor(0); setPrevious(undefined) }}
           className="mb-2 flex shrink-0 items-center gap-2 rounded-[var(--r-control)] px-2.5 py-1.5 text-xs text-muted hover:bg-hover aria-pressed:bg-accent/10 aria-pressed:text-accent">
           <Icon name="filter" size={13} />{t('settings.modified')}
-          {modified && <span className="ml-auto tabular-nums">{hits?.length}</span>}
+          {modified && <span className="ml-auto tabular-nums">{count}</span>}
         </button>
         <div className="flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto">
-          {hits?.length === 0 && <span role="status" className="p-2 text-xs text-muted">{t('search.noResults')}</span>}
-          {hits ? hits.map(hit => (
-            <button key={hit.section + hit.label} type="button" onClick={() => jump(hit)}
-              className="shrink-0 rounded-[var(--r-control)] px-2 py-1.5 text-left text-sm break-words hover:bg-hover">
-              {hit.target && <span className="block text-2xs text-muted">{hit.category}</span>}
-              {hit.label}
-            </button>
-          )) : SETTINGS_SECTIONS.map((item) => (
+          {previous && <button type="button" className="p-2 text-left text-xs text-accent" onClick={() => {
+            setQuery(previous.query)
+            setCursor(previous.cursor)
+            setPrevious(undefined)
+            searchRef.current?.focus()
+          }}>{t('settings.returnResults')}</button>}
+          {query.trim() && <div className="flex flex-wrap items-center justify-between gap-1 px-2 text-xs text-muted">
+            <button type="button" className="py-1 text-accent" onClick={() => {
+              changeQuery('')
+              searchRef.current?.focus()
+            }}>{t('commands.search.clear')}</button>
+            {!modified && <span role="status" className="tabular-nums">{count}</span>}
+          </div>}
+          {hits?.length === 0 && <span role="status" className="p-2 text-xs text-muted">
+            {t(modified && !query.trim() ? 'settings.noneModified' : 'search.noResults')}
+          </span>}
+          {hits ? <div id={resultsId} role="listbox" aria-label={t('settings.search')} className="flex flex-col gap-0.5">
+            {hits.map((hit, index) => (
+              <button key={hit.section + hit.label} id={resultsId + '-' + index} type="button" role="option" tabIndex={current === index ? 0 : -1}
+                onFocus={() => setCursor(index)}
+                onKeyDown={event => {
+                  if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return
+                  event.preventDefault()
+                  const next = index + (event.key === 'ArrowDown' ? 1 : -1)
+                  document.getElementById(resultsId + '-' + next)?.focus()
+                }}
+                aria-selected={current === index} onClick={() => jump(hit, index)}
+                className="shrink-0 rounded-[var(--r-control)] px-2 py-1.5 text-left text-sm break-words aria-selected:bg-row-selected aria-selected:text-fg aria-[selected=false]:hover:bg-hover">
+                {hit.target && <span className="block text-2xs text-muted">{hit.category}</span>}
+                {hit.label}
+              </button>
+            ))}
+          </div> : SETTINGS_SECTIONS.map((item) => (
             <button
               key={item.id}
               aria-current={section === item.id ? 'page' : undefined}
@@ -1073,7 +1120,7 @@ export function SettingsView() {
       <div ref={contentRef} className="min-w-0 flex-1 overflow-y-auto">
         <div className="mx-auto w-full max-w-[820px] px-[clamp(12px,4%,32px)] py-6">
           <header className="mb-5">
-            <h2 className="text-lg font-semibold text-fg">{t(current.labelKey)}</h2>
+            <h2 className="text-lg font-semibold text-fg">{t(activeSection.labelKey)}</h2>
           </header>
           {content[section]}
         </div>

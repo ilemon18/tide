@@ -275,10 +275,17 @@ it('requests terminal focus on active-tab clicks, maximize/restore, and panel re
   expect(useTerminal.getState().focusSeq).toBe(4)
 })
 
+it('offers close instead of process termination after exit', () => {
+  useTerminal.setState({ tabs: useTerminal.getState().tabs.map(tab => ({ ...tab, exited: true })) })
+  render(<TerminalPanel height={240} />)
+  expect(screen.getAllByLabelText('terminal.closeTip')).toHaveLength(2)
+  expect(screen.queryByLabelText('terminal.killTip')).toBeNull()
+})
+
 it('prevents header buttons from stealing focus on mousedown and restores editor focus on hide', () => {
   useTerminal.setState({ tabs: useTerminal.getState().tabs.map(tab => ({ ...tab, root: '/repo' })) })
   const { container } = render(<TerminalPanel height={240} />)
-  for (const tip of ['terminal.closeTip', 'terminal.newTip', 'terminal.maximize', 'terminal.hideTip', 'terminal.killTip', 'terminal.commands', 'terminal.output']) {
+  for (const tip of ['terminal.endTab', 'terminal.newTip', 'terminal.maximize', 'terminal.hideTip', 'terminal.killTip', 'terminal.commands', 'terminal.output']) {
     const button = container.querySelector<HTMLButtonElement>(`button[data-tip="${tip}"]`)
     expect(button).not.toBeNull()
     const event = new MouseEvent('mousedown', { bubbles: true, cancelable: true })

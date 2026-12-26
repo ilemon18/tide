@@ -15,7 +15,7 @@ import { errorText } from '../lib/ipc'
 import { sameFavoritePath } from '../lib/favoriteFiles'
 import { groupTabs, useTabs, type Tab, type TabGroupId } from '../store/tabs'
 import { isSvgPath } from '../lib/media'
-import { basename } from '../lib/paths'
+import { basename, distinguishingParents, joinRel } from '../lib/paths'
 import { isMarkdownPath } from '../lib/markdown'
 import { groupUnderPointer, highlightPane, insertionIndex } from '../lib/groupDrop'
 import { dragFrame } from '../lib/dragFrame'
@@ -61,6 +61,10 @@ type Measurements = {
   viewportWidth: number
 }
 
+function filePath(tab: Tab) {
+  return tab.external ? tab.root : joinRel(tab.root, tab.rel)
+}
+
 type TabItemProps = {
   tab: Tab
   parent?: string
@@ -101,7 +105,7 @@ const TabItem = memo(function TabItem({
       onPointerDown={(event) => onPointerDown(event, tab.id)}
       onContextMenu={(event) => onContextMenu(event, tab.id)}
       onDoubleClick={(event) => onDoubleClick(event, tab.id)}
-      data-tip={tabTooltip(tab)}
+      data-tip={tab.kind === 'file' && !tab.external ? joinRel(tab.root, tabTooltip(tab)) : tabTooltip(tab)}
       data-active={active}
       data-dragging={dragging}
       data-away={away}
@@ -149,10 +153,11 @@ const TabItem = memo(function TabItem({
         >
           <Icon name="warning" size={12} />
         </button>
-      ) : tab.dirty ? (
-        /* Dirty marker: dot at rest, yields to the × on hover/focus (dot ↔ × swap, like VSCode) */
+      ) : null}
+      {tab.dirty ? (
         <span
-          className={`h-1.5 w-1.5 shrink-0 rounded-full bg-warning transition-opacity duration-fast ${tab.pinned || running ? '' : 'absolute right-[11px] pointer-events-none group-hover:opacity-0 group-focus-within:opacity-0'}`}
+          className="h-1.5 w-1.5 shrink-0 rounded-full bg-warning"
+          role="img" aria-label={t('tabs.unsavedTip')}
           data-tip={t('tabs.unsavedTip')}
         />
       ) : null}
@@ -164,8 +169,7 @@ const TabItem = memo(function TabItem({
           <Icon name="pin" size={12} />
         </span>
       ) : running ? null : (
-        /* Running agents have no close target, including on hover or keyboard focus. The rest target
-           hides while the dirty dot is showing, so a tab never displays both at once. */
+        /* Running agents have no close target, including on hover or keyboard focus. */
         <button
           onClick={(event) => {
             event.stopPropagation()
@@ -239,14 +243,8 @@ export function TabBar({
   const activeGroupId = useTabs((s) => s.activeGroupId)
   const splitOrientation = useTabs((s) => s.splitOrientation)
   const group = useTabs((s) => s.groups.find((g) => g.id === groupId))
-  const tabs = groupTabs(allTabs, group)
-  const fileNames = new Set<string>()
-  const duplicates = new Set<string>()
-  for (const tab of tabs) {
-    if (tab.kind !== 'file') continue
-    if (fileNames.has(tab.name)) duplicates.add(tab.name)
-    fileNames.add(tab.name)
-  }
+  const tabs = useMemo(() => groupTabs(allTabs, group), [allTabs, group])
+  const parents = useMemo(() => distinguishingParents(tabs.filter(tab => tab.kind === 'file').map(filePath)), [tabs])
   const groupActiveId = group?.activeId ?? null
   const activate = useTabs((s) => s.activate)
   const closeIn = useTabs((s) => s.closeIn)
@@ -898,8 +896,7 @@ export function TabBar({
                 <TabItem
                   key={tab.id}
                   tab={tab}
-                  parent={tab.kind === 'file' && duplicates.has(tab.name)
-                    ? tab.rel.split('/').at(-2) ?? tab.root.split('/').at(-1) : undefined}
+                  parent={tab.kind === 'file' ? parents.get(filePath(tab)) : undefined}
                   x={box.x}
                   active={tab.id === groupActiveId}
                   dragging={dragging}

@@ -73,6 +73,7 @@ keywords:
 - Guard [notification center settings](./settings.md) across migration, shared updates, status actions, command availability and history clearing. Drop retired preferences on save and keep obsolete shortcuts inert.
 - Guard [task sounds](./agent.md) across opt-in, per-event muting, background transitions, priority and cooldown.
 - Guard [notification](./runtime.md) deduplication, stale retry rejection, palette ranking, transient pane restoration, [setting resets](./settings.md) and [chat search](./agent.md) across pages and live runs.
+- Guard [terminal](./terminal.md) exit labels, [Git](./git.md) row status, [unsaved markers](./editor.md), [path labels](./file-tree.md), [send hints](./agent-composer.md), [notification copying](./runtime.md) and [settings search](./settings.md) restoration.
 - Guard [startup](./runtime.md) reveal, deferred session writes and queued workspace/file order.
 - Guard local caret updates, virtual menu row boundaries, [settings](./settings.md) resize isolation and [composer](./agent.md) reuse during streaming.
 - Guard [drag](./runtime.md) cancellation, native drop targeting, terminal pin boundaries and diff ruler synchronization. Guard project layout isolation and compact actions, [tab search](./editor.md) scope, [search](./file-tree.md) selection and [busy button](./overlays.md) accessibility.

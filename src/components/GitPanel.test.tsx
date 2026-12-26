@@ -529,6 +529,8 @@ it('isolates inline action buttons and ignores completed drags', () => {
   fireEvent.pointerEnter(row)
   const scoped = within(row)
   const stage = scoped.getByRole('button', { name: 'git.stage' })
+  fireEvent.focus(stage)
+  expect(scoped.getByText('M')).toBeTruthy()
   expect(scoped.getByRole('button', { name: 'git.moreActions' })).toBeTruthy()
   expect(scoped.queryByRole('button', { name: 'diff.openFile' })).toBeNull()
   // A tracked change exposes discard inline, ahead of stage

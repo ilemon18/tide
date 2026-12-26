@@ -250,6 +250,13 @@ it.each([{ draft: '  ' }, { pendingQuestion: true }, { pendingPlan: true }])('ke
   expect(onSend).not.toHaveBeenCalled()
 })
 
+it('explains why a blocked draft cannot be queued', () => {
+  const { input, onSend } = composer({ running: true, blocked: true, blockedReason: 'agent.queue.interjecting' })
+  expect(screen.getByRole<HTMLButtonElement>('button', { name: 'agent.queue.interjecting' }).disabled).toBe(true)
+  fireEvent.keyDown(input, { key: 'Enter' })
+  expect(onSend).not.toHaveBeenCalled()
+})
+
 it('sends a loaded pending plan continuation with a non-empty draft', () => {
   const { input, onSend } = composer({ draft: 'Cover failures', pendingPlan: true, canContinuePlan: true })
   fireEvent.keyDown(input, { key: 'Enter' })
@@ -262,7 +269,7 @@ it('keeps an empty pending-plan continuation blocked', () => {
   expect(onSend).not.toHaveBeenCalled()
 })
 
-it.each([['paused', 'agent.queue.enqueue'], ['pending', 'agent.queue.enqueueResume']] as const)(
+it.each([['paused', 'agent.queue.enqueuePaused'], ['pending', 'agent.queue.enqueueResume']] as const)(
   'explains the composer send effect when a queue is %s', (queueState, label) => {
     composer({ queueState })
     expect(screen.getByLabelText(label).getAttribute('data-tip')).toBe(label)
@@ -373,7 +380,7 @@ it.each([{}, { running: true }, { pendingQuestion: true }, { pendingPlan: true }
     expect(button).toBeTruthy()
     expect(button.getAttribute('data-tip')).toBe(tip)
     expect(en['agent.composer.sendHint']).toBe('Press Enter to send')
-    expect(zhCN['agent.composer.sendHint']).toBe(String.fromCodePoint(0x70b9, 0x51fb) + 'Enter' + String.fromCodePoint(0x53d1, 0x9001))
+    expect(zhCN['agent.composer.sendHint']).toBe(String.fromCodePoint(0x6309) + ' Enter ' + String.fromCodePoint(0x53d1, 0x9001))
     if ('pendingQuestion' in options) expect(screen.getByRole('textbox').getAttribute('aria-placeholder')).toBe('agent.question.pendingHint')
     if ('pendingPlan' in options) expect(screen.getByRole('textbox').getAttribute('aria-placeholder')).toBe('agent.plan.pendingHint')
   },

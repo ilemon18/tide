@@ -71,6 +71,7 @@ type Props = {
   canContinuePlan?: boolean
   /** The current agent is missing: keep the agent picker usable so the user can switch */
   blocked?: boolean
+  blockedReason?: string
   /** Bumped when the panel opens or the active chat changes: the editor takes focus */
   autoFocusKey?: number | string
   /** Chats keep the agent that started them: hide the picker there */
@@ -174,6 +175,7 @@ export function AgentComposer({
   pendingPlan,
   canContinuePlan,
   blocked,
+  blockedReason,
   autoFocusKey,
   showAgentPicker = true,
   onReadPage,
@@ -396,21 +398,17 @@ export function AgentComposer({
     !pendingQuestion &&
     (!pendingPlan || canContinuePlan === true)
 
-  const sendTip = pendingQuestion
-    ? t('agent.question.pendingHint')
-    : pendingPlan
-      ? t(canContinuePlan ? 'agent.plan.continueAction' : 'agent.plan.pendingHint')
-      : running || queueState === 'paused'
-        ? t('agent.queue.enqueue')
-        : queueState === 'pending' ? t('agent.queue.enqueueResume') : t('agent.send')
-
-  const placeholderText = disabled
-    ? ''
-    : pendingQuestion
-      ? t('agent.question.pendingHint')
-      : pendingPlan
-        ? t(canContinuePlan ? 'agent.plan.continuePlaceholder' : 'agent.plan.pendingHint')
-        : t('agent.composer.placeholder')
+  const unavailable = disabled ? t('agent.disabled')
+    : blocked ? blockedReason ?? t('agent.noAgentsHint')
+    : !root ? t('explorer.noProject') : !provider ? t('agent.noAgentsHint') : undefined
+  const waiting = pendingQuestion ? t('agent.question.pendingHint')
+    : pendingPlan && !canContinuePlan ? t('agent.plan.pendingHint') : undefined
+  const queueAction = queueState === 'paused' ? t('agent.queue.enqueuePaused')
+    : running ? t('agent.queue.enqueue')
+    : queueState === 'pending' ? t('agent.queue.enqueueResume') : undefined
+  const action = unavailable ?? waiting ?? (pendingPlan ? t('agent.plan.continueAction') : queueAction)
+  const placeholderText = disabled ? '' : waiting ?? (pendingPlan
+    ? t('agent.plan.continuePlaceholder') : t('agent.composer.placeholder'))
 
   const refreshTrigger = (text: string, head: number, composing = false) => {
     // CodeMirror's composition flag keeps the ref from sticking after a missed compositionend.
@@ -723,8 +721,7 @@ placeholder={placeholderText}
 
       <div className="agent-input-tools flex min-w-0 flex-wrap items-center gap-1">
         <div className="flex min-w-0 flex-[1_1_13rem] flex-wrap items-center gap-0.5"
-          data-tip={running ? t('agent.tasks.running') : pendingQuestion ? t('agent.question.pendingHint')
-            : pendingPlan && blocked ? t('agent.plan.pendingHint') : undefined}>
+          data-tip={unavailable ?? waiting ?? (running ? t('agent.tasks.running') : undefined)}>
           {showAgentPicker ? (
             <AgentPicker value={provider} onPick={onProvider} disabled={running || disabled} />
           ) : null}
@@ -762,28 +759,30 @@ placeholder={placeholderText}
               <Icon name="external" size={14} />
             </button>
           ) : null}
-          {running ? (
+          <div className="flex shrink-0 items-center gap-1">
+            {running ? (
+              <button
+                type="button"
+                onClick={stopAndFocus}
+                data-tip={t('agent.stopHint')}
+                aria-label={t('agent.stopHint')}
+                className={subActionButton}
+              >
+                <Icon name="stop" size={20} className="shrink-0 text-danger" />
+              </button>
+            ) : null}
             <button
               type="button"
-              onClick={stopAndFocus}
-              data-tip={t('agent.stopHint')}
-              aria-label={t('agent.stopHint')}
-              className={subActionButton}
+              onClick={sendAndFocus}
+              disabled={!canSend}
+              data-tip={action ?? (canSend ? t('agent.composer.sendHint') : t('agent.send'))}
+              aria-label={action ?? t('agent.send')}
+              data-queued={!unavailable && !pendingQuestion && !pendingPlan && !!(running || queueState)}
+              className={primaryActionButton}
             >
-              <Icon name="stop" size={20} className="shrink-0 text-danger" />
+              <Icon name="arrow-up" size={16} className="shrink-0" />
             </button>
-          ) : null}
-          <button
-            type="button"
-            onClick={sendAndFocus}
-            disabled={!canSend}
-            data-tip={pendingQuestion || pendingPlan || running || queueState ? sendTip : t('agent.composer.sendHint')}
-            aria-label={sendTip}
-            data-queued={!pendingQuestion && !pendingPlan && !!(running || queueState)}
-            className={primaryActionButton}
-          >
-            <Icon name="arrow-up" size={16} className="shrink-0" />
-          </button>
+          </div>
         </div>
       </div>
     </div>

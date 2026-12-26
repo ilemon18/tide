@@ -93,3 +93,29 @@ export function modKey(): string {
 export function formatShortcut(keys: string): string {
   return keys.replace(/Mod/g, modKey()).replace(/Shift/g, '⇧').replace(/Alt/g, isMac() ? '⌥' : 'Alt')
 }
+
+/** Display only. For collisions, extend parent suffixes until each name is distinct. */
+export function distinguishingParents(paths: readonly string[]): Map<string, string> {
+  const labels = new Map<string, string>()
+  let groups = new Map<string, string[]>()
+  const add = (key: string, path: string) => {
+    const group = groups.get(key)
+    if (group) group.push(path)
+    else groups.set(key, [path])
+  }
+  for (const path of paths) add(basename(path.replace(/\\/g, '/')), path)
+  for (let depth = 1; groups.size; depth++) {
+    const previous = groups
+    groups = new Map()
+    for (const group of previous.values()) {
+      if (group.length < 2) continue
+      for (const path of group) {
+        const parts = path.replace(/\\/g, '/').split('/')
+        const label = parts.slice(-depth - 1, -1).join('/') || (path.startsWith('/') ? '/' : '.')
+        labels.set(path, label)
+        if (parts.length >= depth + 1) add(parts.slice(-depth - 1).join('/'), path)
+      }
+    }
+  }
+  return labels
+}

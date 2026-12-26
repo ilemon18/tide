@@ -6,7 +6,7 @@ import { useWorkspace } from '../store/workspace'
 import { SearchPanelShortcuts } from './SearchPanelShortcuts'
 import { FileIcon } from './FileIcon'
 import { Icon } from './Icon'
-import { basename, dirname, joinRel } from '../lib/paths'
+import { basename, dirname, distinguishingParents, joinRel } from '../lib/paths'
 import { tp, useT } from '../i18n'
 import type { SearchFile, SearchMatch } from '../lib/ipc'
 import { useRafViewport } from './useRafViewport'
@@ -128,6 +128,7 @@ export function SearchPanel({ focusSeq }: { focusSeq: number }) {
   const closeHistory = () => { setHistoryRoot(null); queryRef.current?.focus() }
   const historyOpen = !!project && historyRoot === project.id
   const listRef = useRef<HTMLDivElement>(null)
+  const parents = useMemo(() => distinguishingParents(results.map(file => file.file)), [results])
   const resultRows = useMemo(() => {
     const rows: ResultRow[] = []
     for (const file of results) {
@@ -177,7 +178,7 @@ export function SearchPanel({ focusSeq }: { focusSeq: number }) {
     if (!project) return null
     const open = expanded[file.file] ?? true
     const name = basename(file.file)
-    const dir = dirname(file.file)
+    const dir = parents.get(file.file) ?? dirname(file.file)
     return (
       <div
         key={`file:${file.file}`}
@@ -202,14 +203,14 @@ export function SearchPanel({ focusSeq }: { focusSeq: number }) {
         <span className="min-w-0 shrink truncate text-fg/90">{name}</span>
         {dir ? (
           // Keeps a sliver of directory even next to a long name: the name truncates instead
-          <span className="min-w-[40px] max-w-[60%] shrink-[999] truncate text-2xs text-muted/70">
-            {dir}
+          <span className="path-suffix min-w-[40px] max-w-[60%] shrink-[999] text-2xs text-muted">
+            <span>{dir}</span>
           </span>
         ) : null}
         <button type="button" aria-label={t('search.omit', { file: file.file })}
           data-tip={t('search.omit', { file: file.file })} disabled={searching}
           onClick={event => { event.stopPropagation(); useSearch.getState().omitFile(file.file) }}
-          className="ml-auto flex h-[18px] w-[18px] shrink-0 cursor-pointer items-center justify-center rounded text-muted opacity-0 hover:bg-hover hover:text-fg focus-visible:opacity-100 group-hover:opacity-100 group-focus-within:opacity-100">
+          className="ml-auto flex h-5 w-5 shrink-0 cursor-pointer items-center justify-center rounded text-muted pointer-events-none group-hover:pointer-events-auto group-focus-within:pointer-events-auto opacity-0 hover:bg-hover hover:text-fg focus-visible:opacity-100 group-hover:opacity-100 group-focus-within:opacity-100">
           <Icon name="close" size={12} />
         </button>
         {showReplace ? (
@@ -220,7 +221,7 @@ export function SearchPanel({ focusSeq }: { focusSeq: number }) {
               e.stopPropagation()
               void replaceInFile(file.file)
             }}
-            className="flex h-[18px] w-[18px] shrink-0 items-center justify-center rounded-[4px] text-muted opacity-0 transition-opacity duration-fast hover:bg-hover hover:text-fg group-hover:opacity-100 group-focus-within:opacity-100"
+            className="flex h-5 w-5 shrink-0 items-center justify-center rounded-[4px] text-muted pointer-events-none group-hover:pointer-events-auto group-focus-within:pointer-events-auto opacity-0 transition-opacity duration-fast hover:bg-hover hover:text-fg group-hover:opacity-100 group-focus-within:opacity-100"
           >
             <Icon name="replace" size={12} />
           </button>
@@ -245,6 +246,7 @@ export function SearchPanel({ focusSeq }: { focusSeq: number }) {
       <div
         key={`match:${file.file}:${match.line}:${match.column}:${index}`}
         data-search-row="match"
+        data-focus-path={joinRel(project.id, file.file)}
         data-current={current?.kind === 'match' && current.match === match}
         onClick={() =>
           void openAt(project.id, file.file, match.line, match.column, match.length)
@@ -285,7 +287,7 @@ export function SearchPanel({ focusSeq }: { focusSeq: number }) {
               e.stopPropagation()
               void replaceMatchInFile(file.file, match.line, match.column)
             }}
-            className="flex h-[16px] w-[16px] shrink-0 items-center justify-center rounded-[4px] text-muted opacity-0 transition-opacity duration-fast hover:bg-hover hover:text-fg group-hover:opacity-100 group-focus-within:opacity-100"
+            className="flex h-5 w-5 shrink-0 items-center justify-center rounded-[4px] text-muted pointer-events-none group-hover:pointer-events-auto group-focus-within:pointer-events-auto opacity-0 transition-opacity duration-fast hover:bg-hover hover:text-fg group-hover:opacity-100 group-focus-within:opacity-100"
           >
             <Icon name="replace" size={11} />
           </button>
@@ -411,6 +413,7 @@ export function SearchPanel({ focusSeq }: { focusSeq: number }) {
       </span>}
       <div ref={listRef} tabIndex={resultRows.length ? 0 : -1}
         role="group" aria-busy={searching}
+        aria-label={current && project ? joinRel(project.id, current.file.file) : undefined}
         onKeyDown={event => {
           if (event.target !== event.currentTarget || event.nativeEvent.isComposing || event.keyCode === 229 || searchError || event.ctrlKey || event.altKey || event.metaKey || searching || !project) return
           const key = event.key

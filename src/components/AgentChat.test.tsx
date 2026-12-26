@@ -50,7 +50,8 @@ vi.mock('../lib/paths', async importOriginal => ({
 }))
 vi.mock('../lib/actions', () => ({ openSettings: vi.fn() }))
 vi.mock('../i18n', () => ({ useT: () => (key: string) => key }))
-vi.mock('./AgentComposer', () => ({ AgentComposer: ({ draft, onSend, popupBoundaryRef, autoFocusKey }: {
+vi.mock('./AgentComposer', () => ({ AgentComposer: ({ draft, onSend, popupBoundaryRef, autoFocusKey, blockedReason }: {
+  blockedReason?: string
   autoFocusKey?: string
   draft: string; onSend: () => void; popupBoundaryRef: React.RefObject<HTMLDivElement | null>
 }) => {
@@ -58,7 +59,7 @@ vi.mock('./AgentComposer', () => ({ AgentComposer: ({ draft, onSend, popupBounda
   composerBoundary.value = popupBoundaryRef
   return <>
     <input aria-label="composer" data-focus-key={autoFocusKey} value={draft} readOnly onKeyDown={event => { if (event.key === 'Enter') onSend() }} />
-    <button aria-label="agent.send" onClick={onSend}>Send</button>
+    <button aria-label="agent.send" aria-description={blockedReason} onClick={onSend}>Send</button>
   </>
 } }))
 vi.mock('./AgentMessage', async () => {
@@ -376,6 +377,7 @@ it('keeps errors and missing-provider guidance visible in the centered layout', 
   render(<AgentChat chatId="chat" />)
   expect(screen.getByRole('alert').textContent).toBe('Launch failed')
   expect(screen.getByText('agent.providerMissing')).toBeTruthy()
+  expect(screen.getByLabelText('agent.send').getAttribute('aria-description')).toBe('agent.providerMissing')
 })
 
 function domRect(top: number, height = 100, width = 800): DOMRect {

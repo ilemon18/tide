@@ -28,6 +28,24 @@ it('lets each message be closed from its own button', () => {
   expect(useUi.getState().toasts.map((toast) => toast.id)).toEqual([2])
 })
 
+it.each(['warning', 'error'] as const)('copies a %s without dismissing it or stacking a toast', async kind => {
+  const writeText = vi.fn().mockResolvedValue(undefined)
+  const clipboard = Object.getOwnPropertyDescriptor(navigator, 'clipboard')
+  Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } })
+  try {
+    useUi.setState({ toasts: [{ id: 1, kind, text: 'first line\nsecond line' }] })
+    const view = render(<Toasts />)
+    fireEvent.click(view.getByText(/first line/))
+    fireEvent.click(view.getByRole('button', { name: 'agent.copy.text' }))
+    expect(await view.findByRole('button', { name: 'agent.copied' })).toBeTruthy()
+    expect(writeText).toHaveBeenCalledWith('first line\nsecond line')
+    expect(useUi.getState().toasts.map(item => item.id)).toEqual([1])
+  } finally {
+    if (clipboard) Object.defineProperty(navigator, 'clipboard', clipboard)
+    else Reflect.deleteProperty(navigator, 'clipboard')
+  }
+})
+
 it('renders an action only when the toast provides one and runs it on click', () => {
   const run = vi.fn()
   useUi.setState({

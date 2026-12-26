@@ -49,9 +49,9 @@ export function TooltipLayer() {
       setPlace(null)
     }
 
-    const show = (el: HTMLElement) => {
+    const show = (el: HTMLElement, focusPath?: string) => {
       if (!el.isConnected) return
-      const text = el.getAttribute('data-tip')
+      const text = focusPath ?? el.getAttribute('data-tip')
       if (!text) return
       const side = (el.getAttribute('data-tip-side') as Side | null) ?? 'bottom'
       const r = el.getBoundingClientRect()
@@ -100,18 +100,36 @@ export function TooltipLayer() {
     }
 
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') hide()
+      if (event.key === 'Escape' || (event.target instanceof HTMLElement &&
+        event.target.matches('.tree-pane, .sidebar-scroll') && event.key.startsWith('Arrow'))) hide()
+    }
+
+    // Virtual lists keep focus on the scroller as the active row changes.
+    const showFocused = (target: HTMLElement) => {
+      if (!target.matches(':focus-visible')) return
+      const row = target.matches('.tree-pane, .sidebar-scroll')
+        ? target.querySelector<HTMLElement>('.tree-row[data-selected="true"], [data-search-row][data-current="true"]')
+        : target
+      if (!row || (!row.dataset.focusPath && !row.dataset.tip)) return
+      clearTimer()
+      anchor.current = row
+      show(row, row.dataset.focusPath)
     }
 
     const onFocusIn = (event: FocusEvent) => {
-      const target = (event.target as Element | null)?.closest?.('[data-tip]') as HTMLElement | null
-      if (!target || !target.matches(':focus-visible')) return
-      clearTimer()
-      anchor.current = target
-      show(target)
+      if (event.target instanceof HTMLElement) showFocused(event.target)
+    }
+
+    const onKeyUp = (event: KeyboardEvent) => {
+      if (event.isComposing || !['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return
+      if (event.target instanceof HTMLElement && event.target.matches('.tree-pane, .sidebar-scroll')) showFocused(event.target)
     }
 
     const onFocusOut = (event: FocusEvent) => {
+      if (event.target instanceof HTMLElement && event.target.matches('.tree-pane, .sidebar-scroll, [data-focus-path]')) {
+        hide()
+        return
+      }
       const target = (event.target as Element | null)?.closest?.('[data-tip]')
       if (!target) return
       const next = (event.relatedTarget as Element | null)?.closest?.('[data-tip]')
@@ -125,6 +143,7 @@ export function TooltipLayer() {
     document.addEventListener('pointerdown', hide, true)
     document.addEventListener('keydown', onKeyDown, true)
     document.addEventListener('focusin', onFocusIn, true)
+    document.addEventListener('keyup', onKeyUp, true)
     document.addEventListener('focusout', onFocusOut, true)
     document.addEventListener('scroll', hide, true)
     window.addEventListener('blur', hide)
@@ -136,6 +155,7 @@ export function TooltipLayer() {
       document.removeEventListener('pointerdown', hide, true)
       document.removeEventListener('keydown', onKeyDown, true)
       document.removeEventListener('focusin', onFocusIn, true)
+      document.removeEventListener('keyup', onKeyUp, true)
       document.removeEventListener('focusout', onFocusOut, true)
       document.removeEventListener('scroll', hide, true)
       window.removeEventListener('blur', hide)

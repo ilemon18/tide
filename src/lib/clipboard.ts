@@ -19,23 +19,19 @@ function legacyCopy(text: string): boolean {
   return ok
 }
 
-/** Copy text and report the result through the shared toast channel. */
+export async function writeClipboardText(text: string): Promise<boolean> {
+  if (!text) return false
+  if (!navigator.clipboard?.writeText) return legacyCopy(text)
+  try {
+    await navigator.clipboard.writeText(text)
+    return true
+  } catch {
+    return legacyCopy(text)
+  }
+}
+
 export async function copyText(text: string, label: string): Promise<boolean> {
-  if (!text) {
-    useUi.getState().toast(t('copy.failed', { label }), 'error')
-    return false
-  }
-  let copied = false
-  if (navigator.clipboard?.writeText) {
-    try {
-      await navigator.clipboard.writeText(text)
-      copied = true
-    } catch {
-      copied = legacyCopy(text)
-    }
-  } else {
-    copied = legacyCopy(text)
-  }
+  const copied = await writeClipboardText(text)
   if (copied) {
     useUi.getState().toast(t('copy.copied', { label }), 'success')
   } else {

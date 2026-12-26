@@ -38,7 +38,7 @@ import { GitDialogs, type GitDialog } from './GitDialogs'
 import { GitSettings } from './GitSettings'
 import { OverlayScrollbar } from './OverlayScrollbar'
 import { api, type DirEntryInfo, type GitFile } from '../lib/ipc'
-import { basename, dirname } from '../lib/paths'
+import { basename, dirname, distinguishingParents, joinRel } from '../lib/paths'
 import { revealInFileManagerKey } from '../lib/revealLabel'
 import { readWorkspaceEntry } from '../lib/workspaceEntries'
 import { openRemoteRepository, renameEntryFlow, revealEntry } from '../lib/actions'
@@ -143,6 +143,7 @@ function ActionButton({
 const StagingCheckbox = Checkbox
 
 type GitFileRowProps = {
+  directory: string
   index: number
   needsReview: boolean
   file: GitFile
@@ -164,6 +165,7 @@ const GitFileRow = memo(function GitFileRow({
   index,
   needsReview,
   file,
+  directory,
   active,
   busy,
   conflictGroup,
@@ -241,10 +243,12 @@ const GitFileRow = memo(function GitFileRow({
       role="option"
       aria-selected={selected}
       data-active={active}
-      className={`group absolute left-0 right-0 top-0 flex h-7 cursor-pointer items-center gap-1.5 overflow-hidden pl-3 pr-2 text-sm text-fg/90 row-hover ${
+      className={`git-file-row group absolute left-0 right-0 top-0 flex h-7 cursor-pointer items-center gap-1.5 overflow-hidden pl-3 pr-2 text-sm text-fg/90 row-hover ${
         selected ? 'git-file-row-selected' : active ? 'git-file-row-active' : ''
       }`}
       style={{ transform: `translateY(${index * FILE_ROW_H}px)` }}
+      data-focus-path={joinRel(rootId, file.path)}
+      aria-description={joinRel(rootId, file.path)}
       title={file.path}
     >
       <StagingCheckbox checked={group === 'staged'} label={t(group === 'staged' ? 'git.unstageFile' : 'git.stageFile', { path: file.path })} disabled={busy || file.path.endsWith('/')}
@@ -255,20 +259,20 @@ const GitFileRow = memo(function GitFileRow({
       {/* The name comes first and keeps priority: the directory only gets leftover room,
           shrinks away far sooner, and what stays visible is its closest segments */}
       <span className={`min-w-0 shrink truncate ${!conflictGroup && (file.status === 'A' || file.status === '?') ? 'text-success' : !conflictGroup && file.status === 'D' ? 'text-danger line-through decoration-danger/60' : ''}`}>{basename(file.path)}</span>
-      {dirname(file.path) ? (
-        <span className="git-file-dir min-w-0 max-w-[60%] shrink-[999] text-2xs text-muted/70">
-          <span>{dirname(file.path)}</span>
+      {directory ? (
+        <span className="path-suffix min-w-0 max-w-[60%] shrink-[999] text-2xs text-muted/70">
+          <span>{directory}</span>
         </span>
       ) : null}
-      {/* The status letter keeps its slot at the row end but fades on hover: action buttons cover it */}
-      <span className="ml-auto flex w-7 shrink-0 justify-center transition-opacity group-hover:opacity-0 group-focus-within:opacity-0">
+      <span className="ml-auto flex w-7 shrink-0 justify-center">
         <StatusBadge status={file.status} conflict={conflictGroup} />
       </span>
       {actionsVisible ? (
-        <span className="row-actions-float absolute inset-y-0 right-2 flex items-center self-center gap-0.5 pl-5">
+        <span className="git-row-actions flex shrink-0 items-center gap-0.5">
           {actions.map((item) => (
             <button
               key={item.title}
+              data-secondary={item.danger || undefined}
               disabled={busy || item.disabled}
               data-tip={item.title}
               aria-label={item.title}
@@ -332,6 +336,7 @@ const VirtualFileRows = memo(function VirtualFileRows({
   onToggleStaging,
   label,
 }: VirtualFileRowsProps) {
+  const parents = useMemo(() => distinguishingParents(files.map(file => file.path)), [files])
   const scroll = useContext(GitScrollContext)
   const activeRel = useTabs((state) => {
     const active = state.tabs.find((tab) => tab.id === state.activeId)
@@ -385,6 +390,7 @@ const VirtualFileRows = memo(function VirtualFileRows({
             index={index}
             needsReview={reviewPaths.has(file.path)}
             file={file}
+            directory={parents.get(file.path) ?? dirname(file.path)}
             active={activeRel === file.path}
             busy={busy}
             conflictGroup={conflictGroup}

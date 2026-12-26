@@ -211,6 +211,7 @@ it('opens a keyboard-selected result and returns to its file without triggering 
   const { container } = render(<SearchPanel focusSeq={0} />)
   const list = container.querySelector('.sidebar-scroll')!
   fireEvent.keyDown(list, { key: 'ArrowDown' })
+  expect(list.getAttribute('aria-label')).toBe('/repo/src/components/SearchPanel.tsx')
   fireEvent.keyDown(list, { key: 'ArrowRight' })
   act(() => useSearch.setState({ running: true }))
   fireEvent.keyDown(list, { key: 'Enter' })

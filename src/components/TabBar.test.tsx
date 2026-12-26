@@ -381,6 +381,7 @@ it('compares changed tabs from the marker and keeps confirmed reload in the menu
   const { container } = render(<TabBar groupId="primary" />)
   const marker = container.querySelector<HTMLButtonElement>('[aria-label="diskCompare.title"]')!
   expect(marker).toBeTruthy()
+  expect(screen.getByLabelText('tabs.unsavedTip')).toBeTruthy()
 
   fireEvent.click(marker)
   expect(compareDisk).toHaveBeenCalledExactlyOnceWith('example')
