@@ -76,7 +76,13 @@ export function ContextMenu({
   const group = menuGroup ?? generatedGroup
   const [pos, setPos] = useState({ x, y })
   const [topRow, setTopRow] = useState(0)
-  const setScrollTop = (top: number) => setTopRow(Math.max(0, Math.floor(top / MENU_ROW_HEIGHT)))
+  const requestedRow = useRef(0)
+  const setScrollTop = (top: number) => {
+    const next = Math.max(0, Math.floor(top / MENU_ROW_HEIGHT))
+    if (next === requestedRow.current) return
+    requestedRow.current = next
+    setTopRow(next)
+  }
   const [activeIndex, setActiveIndex] = useState(-1)
   const [search, setSearch] = useState('')
   const [submenu, setSubmenu] = useState<{ index: number; x: number; y: number } | null>(null)

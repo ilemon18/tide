@@ -22,3 +22,9 @@
 - 窗口较窄时，主题选择器和其他操作仍在状态栏中，可横向滚动查看。
 - Tooltips preserve file names and paths as written. Clearing a search with no matches returns focus to the search field.
 - 工具提示会原样显示文件名和路径。搜索无结果时，清空搜索会让焦点回到搜索框。
+- Settings adapt to narrower panels. Language and icon theme grids use fewer columns, and model controls wrap so the input fields stay readable.
+- 设置面板变窄时，语言和图标主题会减少列数，模型操作按钮会换行，为输入框留出空间。
+- When you scroll up in an Agent chat, new content and reply completion indicators appear without moving your reading position.
+- 在 Agent 对话中向上翻阅时，新内容和回复完成提示会出现，阅读位置保持不变。
+- Fixed an error when opening tab search. Files with the same name show their paths in the results.
+- 修复了打开标签搜索时报错的问题。搜索结果会显示同名文件的路径。

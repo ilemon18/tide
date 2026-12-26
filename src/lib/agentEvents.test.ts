@@ -58,3 +58,14 @@ it('does not merge a previously delivered duplicate into a newer buffered suffix
   buffer.flush()
   expect(deliver).toHaveBeenCalledTimes(3)
 })
+
+it('keeps interleaved chat batches separate', () => {
+  vi.useFakeTimers()
+  const deliver = vi.fn()
+  const buffer = createAgentEventBuffer(deliver)
+  buffer.push(delta(1, 'a'))
+  buffer.push({ ...delta(1, 'b'), chatId: 'other' })
+  buffer.push(delta(2, 'c'))
+  vi.advanceTimersByTime(100)
+  expect(deliver.mock.calls.map(([payload]) => payload.event.text)).toEqual(['ac', 'b'])
+})

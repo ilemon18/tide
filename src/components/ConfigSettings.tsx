@@ -66,9 +66,9 @@ export function ConfigSettings() {
       </Row>
       <div data-setting={t('config.url')} className="px-4 py-3">
         <label className="block text-sm text-fg" htmlFor="config-url">{t('config.url')}</label>
-        <form className="mt-2 flex items-center gap-2" onSubmit={event => { event.preventDefault(); if (url.trim()) void run(async () => importDocument(await api.configImportUrl(url.trim()))) }}>
+        <form className="mt-2 flex flex-wrap items-center gap-2" onSubmit={event => { event.preventDefault(); if (url.trim()) void run(async () => importDocument(await api.configImportUrl(url.trim()))) }}>
           <Input id="config-url" type="url" required value={url} onChange={event => setUrl(event.target.value)} placeholder="https://example.com/tide-config.json"
-            className="min-w-0 flex-1 px-3" />
+            className="min-w-0 flex-[1_1_10rem] px-3" />
           <button className={settingsButton} disabled={busy || !url.trim()}>{t('config.importUrl')}</button>
         </form>
       </div>
@@ -80,7 +80,7 @@ export function ConfigSettings() {
           onChange={enabled => { if (enabled) void run(() => chooseFolder(true)); else settings.patch({ configBackupEnabled: false }) }} />
       </Row>
       <Row label={t('config.folder')}>
-        <div className="flex max-w-[330px] items-center gap-2">
+        <div className="flex max-w-[330px] flex-wrap items-center gap-2">
           <span className="min-w-0 max-w-[190px] truncate text-xs text-muted" title={settings.configBackupFolder}>{settings.configBackupFolder || t('config.noFolder')}</span>
           <button type="button" className={settingsButton} disabled={automaticLocked} onClick={() => void run(() => chooseFolder(settings.configBackupEnabled))}>{t('config.folder')}</button>
         </div>

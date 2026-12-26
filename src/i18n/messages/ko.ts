@@ -1552,6 +1552,8 @@ export const ko: Messages = {
   'agent.switched': '{name}(으)로 전환했습니다. 다음 턴은 새 세션으로 시작합니다.',
   'agent.disabled': '에이전트가 설정에서 꺼져 있습니다.',
   'agent.providerMissing': '{name}이(가) 이 컴퓨터에 설치되어 있지 않습니다.',
+  'agent.newContent': '새 내용',
+  'agent.replyComplete': '답변 완료',
   'agent.jumpToLatest': '최신으로 이동',
   'agent.mentionRemove': '참조 제거',
   'agent.command.remove': '명령 제거',

@@ -1,4 +1,4 @@
-import { createContext, memo, useContext, useMemo, type ReactNode } from 'react'
+import { Fragment, createContext, memo, useContext, useMemo, type ReactNode } from 'react'
 import ReactMarkdown, { defaultUrlTransform, type Components } from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import { useT } from '../i18n'
@@ -82,8 +82,35 @@ function CodeBlock({ lang, code }: { lang: string; code: string }) {
   )
 }
 
-/** GFM replies keep their original source for streaming, persistence and copying. */
-export const AgentMarkdown = memo(function AgentMarkdown({ text, root = '' }: { text: string; root?: string }) {
+// Only split after a blank line in simple prose or a finished table. Once a
+// list, fence, HTML block or reference can cross the boundary, keep the rest intact.
+export function streamingBlocks(text: string): string[] {
+  const blocks: string[] = []
+  let start = 0
+  for (;;) {
+    const at = text.indexOf('\n\n', start + 4096)
+    if (at < 0) break
+    const block = text.slice(start, at + 2)
+    if (/[<\[\r]|^(?:[ \t>`~+*-]|\d+[.)])/m.test(block)) break
+    blocks.push(block)
+    start = at + 2
+  }
+  blocks.push(text.slice(start))
+  return blocks
+}
+
+const MarkdownBlock = memo(function MarkdownBlock({ text, components, root }: {
+  text: string; components: Components; root: string
+}) {
+  return <ReactMarkdown remarkPlugins={plugins} skipHtml components={components}
+    urlTransform={url => resolveAgentFileLink(root, url) ? url : defaultUrlTransform(url)}>
+    {text}
+  </ReactMarkdown>
+})
+
+export const AgentMarkdown = memo(function AgentMarkdown({ text, root = '', live }: {
+  text: string; root?: string; live?: boolean
+}) {
   const components = useMemo<Components>(() => ({
     a: ({ href, children, title }) => {
       const file = resolveAgentFileLink(root, href ?? '')
@@ -126,10 +153,11 @@ export const AgentMarkdown = memo(function AgentMarkdown({ text, root = '' }: { 
   return (
     <AgentRootContext.Provider value={root}>
       <div className="min-w-0 space-y-2 whitespace-normal break-words text-sm leading-[22px] text-fg/90 [&>:first-child]:mt-0 [&>:last-child]:mb-0 [&_li>p]:my-1 [&_p]:my-2 [&_h1:not(:first-child)]:mt-4 [&_h2:not(:first-child)]:mt-4 [&_h3:not(:first-child)]:mt-3 [&_p]:whitespace-pre-wrap [&_h1]:text-lg [&_h2]:text-base [&_h3]:text-[15px] [&_h4]:text-sm [&_h5]:text-sm [&_h6]:text-xs [&_h1]:font-semibold [&_h2]:font-semibold [&_h3]:font-semibold [&_h4]:font-semibold [&_h5]:font-semibold [&_h6]:font-semibold [&_ul]:list-disc [&_ol]:list-decimal [&_ul]:pl-5 [&_ol]:pl-5 [&_li]:my-1 [&_blockquote]:border-l-2 [&_blockquote]:border-line [&_blockquote]:pl-3 [&_blockquote]:text-muted [&_hr]:border-line-soft [&_input]:mr-1.5">
-        <ReactMarkdown remarkPlugins={plugins} skipHtml components={components}
-          urlTransform={url => resolveAgentFileLink(root, url) ? url : defaultUrlTransform(url)}>
-          {text}
-        </ReactMarkdown>
+        {(live ? streamingBlocks(text) : [text]).map((block, index) =>
+          <Fragment key={index}>
+            {index > 0 && block.trim() ? '\n' : null}
+            <MarkdownBlock text={block} components={components} root={root} />
+          </Fragment>)}
       </div>
     </AgentRootContext.Provider>
   )

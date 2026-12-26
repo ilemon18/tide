@@ -41,6 +41,7 @@ export default function AgentChatSearch({ source, running, onClose }: {
 }) {
   const t = useT()
   const [query, setQuery] = useState('')
+  const [composing, setComposing] = useState(false)
   const [index, setIndex] = useState(0)
   const [result, setResult] = useState<{ query: string; rows: Hit[]; partial: boolean }>()
   const [opening, setOpening] = useState(false)
@@ -54,6 +55,7 @@ export default function AgentChatSearch({ source, running, onClose }: {
   // Snapshot on open. Streaming tokens must not restart a scan or reorder the list.
   const [snapshot] = useState(source)
   useEffect(() => {
+    if (composing) return
     const controller = new AbortController()
     const timer = setTimeout(async () => {
       const pages = await projectChatPages(running ? { ...snapshot, hasEarlier: false, hasLater: false } : snapshot,
@@ -63,10 +65,10 @@ export default function AgentChatSearch({ source, running, onClose }: {
         (running && (snapshot.hasEarlier || snapshot.hasLater)) })
     }, query ? 180 : 0)
     return () => { clearTimeout(timer); controller.abort() }
-  }, [query, snapshot, running])
+  }, [query, snapshot, running, composing])
   const rows = result?.rows ?? []
   const selected = Math.max(0, Math.min(index, rows.length - 1))
-  const busy = opening || result?.query !== query
+  const busy = composing || opening || result?.query !== query
   const start = Math.floor(selected / 40) * 40
   useLayoutEffect(() => {
     list.current?.querySelector('[data-active="true"]')?.scrollIntoView?.({ block: 'nearest' })
@@ -98,6 +100,8 @@ export default function AgentChatSearch({ source, running, onClose }: {
       <Icon name="search" size={15} className="text-muted" />
       <input autoFocus data-dialog-initial-focus type="search" aria-label={t('agent.findChat')} placeholder={t('agent.findChat')}
         className="min-w-0 flex-1 bg-transparent text-sm outline-none" readOnly={opening} value={query}
+        onCompositionStart={() => setComposing(true)}
+        onCompositionEnd={e => { setQuery(e.currentTarget.value); setComposing(false) }}
         onChange={e => { setQuery(e.target.value); setIndex(0); setFailed(false) }}
         onKeyDown={e => {
           if (busy || !rows.length || e.nativeEvent.isComposing || e.keyCode === 229) return
@@ -107,7 +111,7 @@ export default function AgentChatSearch({ source, running, onClose }: {
             setIndex((selected + (e.key === 'ArrowDown' ? 1 : -1) + rows.length) % rows.length)
           }
         }} />
-      {busy ? <Icon name="spinner" size={13} className="animate-spin text-muted" /> :
+      {busy ? <span role="status" className="text-xs text-muted">{opening ? t('agent.loading') : t('search.searching')}</span> :
         <span className="text-xs tabular-nums text-muted">{rows.length ? selected + 1 : 0} / {rows.length}</span>}
       <button className="toolbar-icon" aria-label={t('common.close')} onClick={onClose}><Icon name="close" size={13} /></button>
     </div>
@@ -124,7 +128,7 @@ export default function AgentChatSearch({ source, running, onClose }: {
         </span>
       </button>)}
     </div>
-    {(failed || result?.partial) && <p role="status" className="px-4 py-2 text-xs text-warning">{t(failed ? 'agent.findGone' : 'agent.findPartial')}</p>}
+    {!busy && (failed || result?.partial) && <p role="status" className="px-4 py-2 text-xs text-warning">{t(failed ? 'agent.findGone' : 'agent.findPartial')}</p>}
     {rows.length > 40 && <div className="flex justify-between border-t border-line-soft px-4 py-2 text-xs text-accent">
       <button disabled={busy || !start} className="disabled:opacity-40" onClick={() => setIndex(start - 40)}>{t('agent.summary.previous')}</button>
       <button disabled={busy || start + 40 >= rows.length} className="disabled:opacity-40" onClick={() => setIndex(start + 40)}>{t('agent.summary.next')}</button>

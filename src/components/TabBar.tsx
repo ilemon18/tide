@@ -998,7 +998,7 @@ export function TabBar({
           minWidth={Math.min(320, window.innerWidth - 16)} maxHeight={Math.min(360, window.innerHeight - 16)}
           searchLabel={t('tabs.searchOpen')} onClose={() => setTabList(null)}
           items={tabs.map(tab => ({
-            label: [tabTitle(tab), tab.kind === 'file' && duplicates.has(tab.name) ? tab.external ? tab.root : tab.rel : '',
+            label: [tabTitle(tab), tab.kind === 'file' && parents.has(filePath(tab)) ? tab.external ? tab.root : tab.rel : '',
               tab.dirty ? t('tabs.unsavedTip') : '', isRunningTab(tab) ? t('agent.tasks.running') : ''].filter(Boolean).join(' · '),
             icon: tab.pinned ? 'pin' : undefined,
             checked: groupActiveId === tab.id,

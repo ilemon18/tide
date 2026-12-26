@@ -160,6 +160,7 @@ export type AgentChat = {
   effort: string
   activeRunId?: string | null
   eventSequence?: number
+  lastEventAt?: number
   sessionUsage?: AgentUsage
   sessionCost?: { knownUsd: number; unpricedTurns: number }
   currentContext?: AgentUsage
@@ -512,9 +513,6 @@ type AgentStore = {
 
   chats: Record<string, AgentChat>
   running: Running
-  /** Wall clock of the last event from any running turn; the tail reads it to show a stall. */
-  lastEventAt: number
-  markEvent: () => void
   loadingChats: Record<string, boolean>
   /** Per-chat composer text: switching tabs must not throw a half-written prompt away */
   chatDrafts: Record<string, AgentDraft>
@@ -711,7 +709,7 @@ export async function flushAgentChatWrites() {
 
 function queueChatSave(chatId: string, chat: AgentChat): Promise<void> {
   if (useAgent.getState().deletingChats[chatId]) return Promise.resolve()
-  const { messages, ...header } = chat
+  const { messages, lastEventAt: _activity, ...header } = chat
   // Undefined is omitted by JSON IPC; use null to clear known fields in Rust's merge store.
   const persistedHeader = { ...header, customProviderId: header.customProviderId ?? null,
     currentContext: header.currentContext ?? null,
@@ -1177,6 +1175,7 @@ export const useAgent = create<AgentStore>((set, get) => {
           compactPending: compact,
           activeRunId: runId,
           eventSequence: 0,
+          lastEventAt: now,
           error: null,
           // A new turn is the attempt this flag was warning about; only its own failure resets it.
           contextExhausted: undefined,
@@ -1187,8 +1186,6 @@ export const useAgent = create<AgentStore>((set, get) => {
         },
       },
       running: { ...get().running, [chatId]: now },
-      // Start the stall clock at launch: a slow first token is exactly the case it must reveal.
-      lastEventAt: now,
       ...(clearedDraft ? { chatDrafts: { ...get().chatDrafts, [chatId]: clearedDraft } } : {}),
     })
     if (title) useTabs.getState().setTabName(chatTabId(chatId), title)
@@ -1261,6 +1258,7 @@ export const useAgent = create<AgentStore>((set, get) => {
           [chatId]: {
             ...current,
             messages: nextMessages,
+            lastEventAt: undefined,
             status: 'error',
             compactPending: false,
             error: text,
@@ -1343,6 +1341,7 @@ export const useAgent = create<AgentStore>((set, get) => {
         title: options.keepTitle ? chat.title : '',
         activeRunId: null,
         eventSequence: undefined,
+        lastEventAt: undefined,
         sessionId: null,
         sessionUsage: undefined,
         sessionCost: undefined,
@@ -2319,11 +2318,6 @@ export const useAgent = create<AgentStore>((set, get) => {
 
     chats: {},
     running: {},
-    lastEventAt: 0,
-    markEvent: () => {
-      // One field, no transcript copy: safe to call on every IPC event.
-      if (get().running && Object.keys(get().running).length > 0) set({ lastEventAt: Date.now() })
-    },
     loadingChats: {},
     chatFocusOrder: {},
     markChatFocused: (chatId) => {
@@ -3492,15 +3486,18 @@ export const useAgent = create<AgentStore>((set, get) => {
     applyEvent: ({ chatId, runId, sequence, event }) => {
       const current = get().chats[chatId]
       if (!current || current.status !== 'running' || current.activeRunId !== runId || sequence <= (current.eventSequence ?? 0)) return
-      const chat = { ...current, eventSequence: sequence }
-      set({ chats: { ...get().chats, [chatId]: chat } })
+      const chat = { ...current, eventSequence: sequence, lastEventAt: Date.now() }
+      // Deltas commit their watermark together with the patched message below.
+      if (event.kind === 'session' || event.kind === 'usage' || event.kind === 'turnChanges' || event.kind === 'done') {
+        set({ chats: { ...get().chats, [chatId]: chat } })
+      }
 
       if (event.kind === 'session') {
         if (chat.sessionAction === 'fork' && chat.sessionId === event.sessionId) {
           void get().stop(chatId)
           const running = { ...get().running }
           delete running[chatId]
-          set({ chats: { ...get().chats, [chatId]: { ...chat, status: 'error', error: t('agent.local.forkUnsupported') } }, running })
+          set({ chats: { ...get().chats, [chatId]: { ...chat, lastEventAt: undefined, status: 'error', error: t('agent.local.forkUnsupported') } }, running })
           schedulePersist(chatId)
           return
         }
@@ -3607,7 +3604,7 @@ export const useAgent = create<AgentStore>((set, get) => {
           return items.map(item => item.type === 'question'
             ? { ...item, complete: event.ok && !event.cancelled } : item)
         })
-        next = { ...next, status, error: failure, compactPending: false, updatedAt: Date.now(),
+        next = { ...next, lastEventAt: undefined, status, error: failure, compactPending: false, updatedAt: Date.now(),
           contextExhausted: exhausted ? true : undefined,
           // A compact run that produced no summary must not leave the chat pointing at a session it
           // never finished starting: hand back the one the transcript still matches.

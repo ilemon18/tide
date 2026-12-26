@@ -96,7 +96,7 @@ CLIs own auth/models/tools. Rust owns adapters/processes. The store owns queues/
 - Permission modes are `read-only`, `workspace-write` and `full-access`. Explicit changes update defaults; restore,
   hydration and fallback never overwrite them. Follow-ups use read-only; runs lock model, effort and permissions.
   Allow cards validate window/run/request ownership, persist before replying and grant one turn.
-- Isolate draft and stream renders. Retry missing chats with the tab root.
+- Scope silence to accepted events of the active run. Preserve reading position and signal new output until following resumes. Search after IME confirmation. Stream only independent Markdown blocks separately. Retry missing chats with the tab root.
 - Failures override completion. GFM replies allow code copy, reject HTML/remote images and constrain links to the
   root. Inline `path:line` opens files. Bare names prefer root then a unique index hit. Directories open silently
   in the system file manager. Fork through a message or hand off through a reply to an idle chat. Both carry

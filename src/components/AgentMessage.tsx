@@ -2,7 +2,7 @@ import { AgentAttachments } from './AgentAttachments'
 import { AgentProviderIcon } from './AgentProviderIcon'
 import { serializeInlineAttachments } from '../lib/agentContext'
 import { expandPasteTokens, topAttachments } from '../lib/agentPaste'
-import { memo, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react'
+import { memo, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react'
 import type { AgentItem, AgentMessage as Message } from '../store/agent'
 import type { AgentMention, AgentPlanAction } from '../lib/ipc'
 import { useTabs } from '../store/tabs'
@@ -729,7 +729,18 @@ type RowGroup =
  * the reader only ever scans the few text answers between them. Text, questions, plans and errors stay
  * top-level: they are what the turn actually said.
  */
-export function groupActivity(items: AgentItem[]): RowGroup[] {
+export function groupActivity(items: AgentItem[], previous?: { items: AgentItem[]; groups: RowGroup[] }): RowGroup[] {
+  // A streaming answer replaces only the last text item. Tool/output pairs can
+  // affect earlier rows, so any other edit recomputes the full grouping.
+  const tail = items.at(-1)
+  const last = previous?.groups.at(-1)
+  if (previous && tail?.type === 'text' && last?.kind === 'item' && last.row.item.type === 'text' &&
+      last.id === tail.id && previous.items.length === items.length &&
+      items.every((item, i) => i === items.length - 1 || item === previous.items[i])) {
+    const groups = previous.groups.slice()
+    groups[groups.length - 1] = { ...last, row: { ...last.row, item: tail } }
+    return groups
+  }
   const outputs = new Map<string, string>()
   const withOutputRow = new Set<string>()
   for (const item of items) {
@@ -786,7 +797,7 @@ function activitySummary(rows: Row[], t: ReturnType<typeof useT>) {
  * One summary line per run of reasoning/tool rows. The full list mounts only on demand; a live run
  * mounts its newest row so the folded turn costs one card instead of one per command.
  */
-function ActivityGroup({
+const ActivityGroup = memo(function ActivityGroup({
   chatId,
   providerLabel,
   root,
@@ -842,7 +853,7 @@ function ActivityGroup({
       ) : null}
     </div>
   )
-}
+})
 
 export const UserMessage = memo(function UserMessage({
   chatId,
@@ -940,7 +951,7 @@ export const UserMessage = memo(function UserMessage({
 // Only the live footer needs event timestamps. History rows have no clock subscription.
 const LiveTurnStatus = memo(function LiveTurnStatus({ chatId, waiting }: { chatId: string; waiting: boolean }) {
   const startedAt = useAgent(s => s.running[chatId])
-  const lastEventAt = useAgent(s => s.lastEventAt)
+  const lastEventAt = useAgent(s => s.chats[chatId]?.lastEventAt)
   return <AgentTurnStatus running waiting={waiting} startedAt={startedAt} lastEventAt={lastEventAt} />
 })
 
@@ -971,7 +982,9 @@ export const AssistantMessage = memo(function AssistantMessage({
   const waiting = items.some(item => item.type === 'permission' &&
     (item.permissionState === 'pending' || item.permissionState === 'submitting'))
   // One pass instead of a scan per row: a long turn carries hundreds of tool rows.
-  const groups = useMemo(() => groupActivity(items), [items])
+  const previous = useRef<{ items: AgentItem[]; groups: RowGroup[] } | undefined>(undefined)
+  const groups = useMemo(() => groupActivity(items, previous.current), [items])
+  useLayoutEffect(() => { previous.current = running ? { items, groups } : undefined }, [items, groups, running])
   // A successful reply folds its completion line into the Orca-style action row. Failures, stops and
   // live status keep the full text because it carries recovery information.
   const hasActionRow = items.length > 0 || Boolean(message.text)

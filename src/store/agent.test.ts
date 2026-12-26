@@ -1585,16 +1585,23 @@ describe('chat protocol state', () => {
     expect(setTabName).toHaveBeenCalledWith('chat:chat-test', 'test')
   })
   it('rejects duplicate and stale events and completion', () => {
-    useAgent.setState({ chats: { 'chat-test': { ...chat(), status: 'running', activeRunId: 'run-1' } } })
+    useAgent.setState({ chats: { other: { ...chat(), id: 'other', status: 'running', activeRunId: 'r2', lastEventAt: 1 }, 'chat-test': { ...chat(), status: 'running', activeRunId: 'run-1' } } })
     const event = { chatId: 'chat-test', runId: 'run-1', sequence: 1,
       event: { kind: 'textDelta' as const, itemId: 'text', text: 'one' } }
+    const notify = vi.fn()
+    const unsubscribe = useAgent.subscribe(notify)
     useAgent.getState().applyEvent(event)
     useAgent.getState().applyEvent(event)
     useAgent.getState().applyEvent({ ...event, runId: 'old', sequence: 100 })
+    unsubscribe()
+    expect(notify).toHaveBeenCalledTimes(1)
+    expect(useAgent.getState().chats.other.lastEventAt).toBe(1)
+    expect(useAgent.getState().chats['chat-test'].lastEventAt).toEqual(expect.any(Number))
     expect(useAgent.getState().chats['chat-test'].messages[0].items?.[0].text).toBe('one')
     useAgent.getState().applyEvent({ ...event, sequence: 2, event: { kind: 'done', ok: false, cancelled: false, code: 1 } })
     useAgent.getState().applyEvent({ ...event, sequence: 3 })
     expect(useAgent.getState().chats['chat-test'].status).toBe('error')
+    expect(useAgent.getState().chats['chat-test'].lastEventAt).toBeUndefined()
     expect(api.agentSend).not.toHaveBeenCalled()
   })
   it('blocks sends for an unloaded pending question', async () => {

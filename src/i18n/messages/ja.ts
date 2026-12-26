@@ -1552,6 +1552,8 @@ export const ja: Messages = {
   'agent.switched': '{name} に切り替えました。次のターンは新しいセッションで開始します。',
   'agent.disabled': 'エージェントは設定でオフになっています。',
   'agent.providerMissing': '{name} はこのマシンにインストールされていません。',
+  'agent.newContent': '新しい内容',
+  'agent.replyComplete': '返信完了',
   'agent.jumpToLatest': '最新へ移動',
   'agent.mentionRemove': '参照を削除',
   'agent.command.remove': 'コマンドを外す',

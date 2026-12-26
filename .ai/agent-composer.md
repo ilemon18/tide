@@ -47,7 +47,7 @@ keywords:
 ---
 # Agent input and planning
 
-Composer/pickers own edits; `agentCommand` builds guidance; the store owns drafts/queues/cards; Rust parses questions and scans skills. Providers: [agent.md](./agent.md); storage: [agent-storage.md](./agent-storage.md).
+Subscribe to draft edits inside the composer. Composer/pickers own edits; `agentCommand` builds guidance; the store owns drafts/queues/cards; Rust parses questions and scans skills. Providers: [agent.md](./agent.md); storage: [agent-storage.md](./agent-storage.md).
 
 - Focus only the active chat; terminal focus wins after split restore. Enter sends, Shift+Enter adds a newline and candidates commit first. Keys precede CodeMirror/xterm while preserving WebKit IME confirmation; Escape stops the focused chat and restores focus/caret. Preserve whitespace and prevent duplicate queued sends.
 - Open `/`, `$`, `@` pickers at the nearest valid boundary, pause during IME and recheck after composition. Mentions use live metadata and `{rel,isDir}` chips. Sending appends messages, marks running and consumes the draft atomically; failure restores only an untouched owning draft. Reply targets live on the draft and clear on send/cancel/Esc.

@@ -40,7 +40,7 @@ export function Card({ title, children, reset }: { title?: string; children: Rea
     <section data-setting={title} className="mb-5">
       {title ? (
         <div className="mb-1.5 flex items-center gap-1 px-1">
-          <h3 className="text-xs font-semibold text-fg/90">{title}</h3>
+          <h3 className="text-xs font-semibold text-fg/90 [overflow-wrap:anywhere]">{title}</h3>
           {reset && <SettingReset label={title} reset={reset} />}
         </div>
       ) : null}
@@ -71,7 +71,7 @@ export function Toggle({
       type="button"
       role={role}
       aria-label={ariaLabel}
-      className={`cursor-pointer relative h-[18px] w-[32px] rounded-full transition-colors disabled:cursor-not-allowed disabled:opacity-40 ${
+      className={`cursor-pointer relative h-[18px] w-[32px] shrink-0 rounded-full transition-colors disabled:cursor-not-allowed disabled:opacity-40 ${
         value ? 'bg-accent' : 'bg-muted/60'
       }`}
       aria-pressed={role ? undefined : value}

@@ -1602,6 +1602,8 @@ export const en = {
   'agent.switched': 'Switched to {name}. The next turn starts a new session.',
   'agent.disabled': 'The agent is turned off in Settings.',
   'agent.providerMissing': '{name} is not installed on this machine.',
+  'agent.newContent': 'New content',
+  'agent.replyComplete': 'Reply complete',
   'agent.jumpToLatest': 'Jump to latest',
   'agent.mentionRemove': 'Remove mention',
   'agent.context.tokenDetails': 'Context usage and token details',

@@ -8,7 +8,7 @@ import { en } from '../i18n/messages/en'
 const { resolvePlanAction, answerQuestion, forkChatFrom, toast } = vi.hoisted(() => ({
   resolvePlanAction: vi.fn(), answerQuestion: vi.fn(), forkChatFrom: vi.fn(), toast: vi.fn(),
 }))
-vi.mock('../store/agent', () => ({ useAgent: Object.assign((select: (state: unknown) => unknown) => select({ running: {} }), { getState: () => ({ resolvePlanAction, answerQuestion, forkChatFrom }) }) }))
+vi.mock('../store/agent', () => ({ useAgent: Object.assign((select: (state: unknown) => unknown) => select({ running: {}, chats: {} }), { getState: () => ({ resolvePlanAction, answerQuestion, forkChatFrom }) }) }))
 vi.mock('../store/tabs', () => ({ useTabs: { getState: () => ({}) } }))
 vi.mock('../store/settings', () => ({ useSettings: { getState: () => ({ sidebarVisible: true }) } }))
 vi.mock('../store/git', () => ({
@@ -577,4 +577,14 @@ it('keeps a pending permission distinct and renders its denied state', () => {
 
   rerender(view(permissionMessage('denied'), true))
   expect(screen.getByText('agent.permission.denied')).toBeTruthy()
+})
+
+it('reuses folded tools only while the reply tail alone changes', () => {
+  const items = [...Array.from({ length: 5 }, (_, i) => ({ id: String(i), type: 'tool' as const, text: 'run' })),
+    { id: 'reply', type: 'text' as const, text: 'start' }]
+  const groups = groupActivity(items)
+  const next = [...items.slice(0, -1), { ...items[5], text: 'more' }]
+  expect(groupActivity(next, { items, groups })[0]).toBe(groups[0])
+  next[0] = { ...next[0], text: 'changed' }
+  expect(groupActivity(next, { items, groups })).toEqual(groupActivity(next))
 })

@@ -1535,6 +1535,8 @@ export const zhCN: Messages = {
   'agent.switched': '已切换到 {name}，下一轮将开始新会话。',
   'agent.disabled': '智能体已在设置中关闭。',
   'agent.providerMissing': '本机未安装 {name}。',
+  'agent.newContent': '有新内容',
+  'agent.replyComplete': '回复已完成',
   'agent.jumpToLatest': '跳到最新',
   'agent.mentionRemove': '移除引用',
   'agent.context.tokenDetails': '上下文占用与 Token 详情',

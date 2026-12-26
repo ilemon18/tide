@@ -77,7 +77,7 @@ export function IconThemePicker({ value, onChange, label, reset }: Props) {
       <div
         role="group"
         aria-label={t('settings.files.iconTheme')}
-        className="grid grid-cols-2 gap-2 lg:grid-cols-3"
+        className="settings-icon-themes grid gap-2"
       >
         {ICON_THEME_OPTIONS.map((option) => {
           const active = value === option.id

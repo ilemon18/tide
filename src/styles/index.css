@@ -1172,10 +1172,17 @@
 
   .settings-card { container: settings-card / inline-size; }
 
+  .settings-languages { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .settings-icon-themes { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .settings-model > input { flex: 1 1 0; }
   .settings-row { align-items: center; }
   .settings-row > :first-child { flex: 1 1 15rem; }
 
   @container settings-card (max-width: 28rem) {
+    .settings-icon-themes { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .settings-model > input { flex-basis: calc(50% - 0.25rem); }
+    .settings-model + .settings-model { border-top: 1px solid var(--c-border); padding-top: 0.5rem; }
+
     .settings-row {
       flex-direction: column;
       align-items: stretch;
@@ -1185,6 +1192,11 @@
     .settings-row > :last-child > * { max-width: 100%; }
     .settings-row [role='group'] { justify-content: flex-start; flex-wrap: wrap; }
     .settings-row > :first-child { overflow-wrap: anywhere; }
+  }
+
+  @container settings-card (max-width: 21rem) {
+    .settings-icon-themes, .settings-languages { grid-template-columns: minmax(0, 1fr); }
+    .settings-model > input { flex-basis: 100%; }
   }
 
   .picker-current {

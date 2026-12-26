@@ -60,7 +60,7 @@ export function AgentChat({ chatId, visible = true }: { chatId: string; visible?
   const historyTarget = useAgent(s => s.historyTarget?.chatId === chatId ? s.historyTarget : null)
   const focusRequest = useAgent(s => s.focusRequests[chatId] ?? 0)
   const localPicker = useAgent(s => s.localPicker?.chatId === chatId ? s.localPicker : null)
-  const draftState = useAgent((s) => s.chatDrafts[chatId])
+  const replyQuote = useAgent(s => s.chatDrafts[chatId]?.quote)
   const queued = useAgent((s) => s.queues[chatId])
   const queuePaused = useAgent(s => !!s.pausedQueues[chatId])
   const interjecting = useAgent(s => s.interjecting[chatId])
@@ -100,6 +100,8 @@ export function AgentChat({ chatId, visible = true }: { chatId: string; visible?
     if (focused) useAgent.getState().markChatFocused(chatId)
   }, [focused, chatId])
 
+  const [nodes] = useState(() => new Map<string, HTMLDivElement>())
+  const [notice, setNotice] = useState<'agent.newContent' | 'agent.replyComplete'>()
   const scrollRef = useRef<HTMLDivElement>(null)
   const popupBoundaryRef = useRef<HTMLDivElement>(null)
   const [atBottom, setAtBottom] = useState(true)
@@ -121,9 +123,10 @@ export function AgentChat({ chatId, visible = true }: { chatId: string; visible?
   const layoutSettling = useRef(false)
   const layoutSettleTimer = useRef<number | null>(null)
   const displayedChat = useRef(chatId)
-  const completionState = useRef<{ chatId: string; status: string | undefined }>({ chatId, status: chat?.status })
-  const anchor = useRef<{ id: string; offset: number } | null>(null)
+  const completionState = useRef({ chatId, status: chat?.status, items: chat?.messages.at(-1)?.items })
+  const anchor = useRef<{ id: string; offset: number; scrollTop: number } | null>(null)
   const setFollowingIntent = useCallback((value: boolean) => {
+    if (value) setNotice(undefined)
     following.current = value
   }, [])
   const markLayoutSettling = useCallback(() => {
@@ -171,9 +174,20 @@ export function AgentChat({ chatId, visible = true }: { chatId: string; visible?
     const el = scrollRef.current
     if (!el) return
     const top = el.getBoundingClientRect().top
-    const row = [...el.querySelectorAll<HTMLElement>('[data-agent-message]')].find(row => row.getBoundingClientRect().bottom > top)
-    anchor.current = row ? { id: row.dataset.agentMessage!, offset: row.getBoundingClientRect().top - top } : null
-  }, [])
+    const messages = useAgent.getState().chats[displayedChat.current]?.messages ?? []
+    // Rows are laid out in transcript order, including collapsed activities.
+    let low = 0
+    let high = messages.length
+    while (low < high) {
+      const mid = (low + high) >>> 1
+      const node = nodes.get(messages[mid].id)
+      if (!node) return
+      if (node.getBoundingClientRect().bottom > top) high = mid
+      else low = mid + 1
+    }
+    const row = low < messages.length ? nodes.get(messages[low].id) : undefined
+    anchor.current = row ? { id: row.dataset.agentMessage!, scrollTop: el.scrollTop, offset: row.getBoundingClientRect().top - top } : null
+  }, [nodes])
   /** Coalesce scroll-driven anchor reads; a drag can emit several scroll events in one frame. */
   const scheduleAnchorCapture = useCallback(() => {
     if (anchorFrame.current !== null) return
@@ -224,11 +238,17 @@ export function AgentChat({ chatId, visible = true }: { chatId: string; visible?
     const el = scrollRef.current
     const saved = anchor.current
     if (!el || !saved || following.current) return
-    const row = [...el.querySelectorAll<HTMLElement>('[data-agent-message]')].find(row => row.dataset.agentMessage === saved.id)
-    if (row) el.scrollTop += row.getBoundingClientRect().top - el.getBoundingClientRect().top - saved.offset
-    lastScrollTop.current = el.scrollTop
-    captureAnchor()
-  }, [chat?.messages, chat?.status, atBottom, visible, captureAnchor])
+    if (anchorFrame.current !== null && saved.scrollTop !== el.scrollTop) return
+    const row = nodes.get(saved.id)
+    if (!row) return captureAnchor()
+    const rect = row.getBoundingClientRect()
+    const delta = rect.top - el.getBoundingClientRect().top - saved.offset
+    if (Math.abs(delta) > END_EPSILON) {
+      el.scrollTop += delta
+      lastScrollTop.current = el.scrollTop
+      scheduleAnchorCapture()
+    } else if (rect.height + saved.offset <= 0) captureAnchor()
+  }, [chat?.messages, chat?.status, atBottom, visible, captureAnchor, nodes, scheduleAnchorCapture])
   const navigate = (direction: 'earlier' | 'later' | 'pending') => {
     pauseFollowing()
     void useAgent.getState().loadPage(chatId, direction)
@@ -236,14 +256,13 @@ export function AgentChat({ chatId, visible = true }: { chatId: string; visible?
   const jumpToMessage = useCallback((messageId: string, behavior: ScrollBehavior = 'smooth') => {
     const el = scrollRef.current
     if (!el) return
-    const row = [...el.querySelectorAll<HTMLElement>('[data-agent-message]')]
-      .find(item => item.dataset.agentMessage === messageId)
+    const row = nodes.get(messageId)
     if (!row) return
     row.scrollIntoView?.({ block: 'center', behavior })
     setHighlightId(messageId)
     if (highlightTimer.current !== null) window.clearTimeout(highlightTimer.current)
     highlightTimer.current = window.setTimeout(() => setHighlightId(null), 1200)
-  }, [])
+  }, [nodes])
 
   const running = chat?.status === 'running'
   const [findFor, setFindFor] = useState<string>()
@@ -257,7 +276,6 @@ export function AgentChat({ chatId, visible = true }: { chatId: string; visible?
   useEffect(() => {
     if (!summaryOpen) setSummaryFor(undefined)
   }, [summaryOpen, chatId])
-  const replyQuote = draftState?.quote
   const jumpTip = useShortcutTip('context.openOrLatest', 'agent.jumpToLatest')
 
   // Escape clears a pending quote first, then stops the turn. Pickers and the context-usage popup
@@ -380,12 +398,18 @@ export function AgentChat({ chatId, visible = true }: { chatId: string; visible?
     const previous = completionState.current
     const status = chat?.status
     const completed = previous.chatId === chatId && previous.status === 'running' && status !== 'running'
-    completionState.current = { chatId, status }
-    if (!visible || !completed || !following.current) return
-    markLayoutSettling()
-    scrollToEnd()
-    settleToEnd()
-  }, [chatId, chat?.status, markLayoutSettling, visible, settleToEnd, scrollToEnd])
+    completionState.current = { chatId, status, items: last?.items }
+    if (!visible || previous.chatId !== chatId) return
+    if (following.current) {
+      if (completed) markLayoutSettling()
+    } else if (completed && last?.completion === 'completed') {
+      setNotice('agent.replyComplete')
+    } else if (running && last?.items?.length && previous.items !== last.items) {
+      setNotice('agent.newContent')
+    }
+  }, [chatId, chat?.status, last?.items, last?.completion, running, visible, markLayoutSettling])
+
+  const jumpLabel = page?.hasLater ? t('agent.jumpToLatest') : notice ? t(notice) : ''
 
   // Run after the new transcript commits, then again after deferred content/layout settles.
   useLayoutEffect(() => {
@@ -446,9 +470,9 @@ export function AgentChat({ chatId, visible = true }: { chatId: string; visible?
       // Every loaded row participates in layout: estimated intrinsic sizes made scrollHeight
       // (and therefore the native scrollbar) jump as history rendered. The store caps the
       // loaded transcript, so rendering it fully is the stable tradeoff.
-      <div
+      <MessageRow
         key={message.id}
-        data-agent-message={message.id}
+        nodes={nodes} id={message.id}
         className={`rounded-[var(--r-popup)] transition-colors duration-300 ${highlightId === message.id ? 'bg-accent/5' : ''}`}
       >
         {message.role === 'user' ? (
@@ -467,9 +491,9 @@ export function AgentChat({ chatId, visible = true }: { chatId: string; visible?
             openReview={reviewId === message.id}
           />
         )}
-      </div>
+      </MessageRow>
     ))
-  }, [messages, root, chatId, defaultProvider, providerName, running, lastId, pendingQuestionId, changeOwner, reviewId, highlightId])
+  }, [nodes, messages, root, chatId, defaultProvider, providerName, running, lastId, pendingQuestionId, changeOwner, reviewId, highlightId])
 
   const restoreRoot = useTabs(s => chat ? undefined : s.tabs.find(tab => tab.id === chatTabId(chatId))?.root)
   if (!chat) {
@@ -719,9 +743,10 @@ export function AgentChat({ chatId, visible = true }: { chatId: string; visible?
               aria-label={t('agent.jumpToLatest')}
               data-tip-keys data-tip={jumpTip}
               onClick={() => void jumpToLatest()}
-              className="absolute bottom-2 left-1/2 z-10 flex h-8 w-8 -translate-x-1/2 items-center justify-center rounded-full border border-line bg-agent-field p-1.5 text-muted shadow-popup transition-colors duration-fast hover:bg-[color-mix(in_srgb,var(--c-agent-field)_95%,var(--c-fg))]"
+              className="absolute bottom-2 left-1/2 z-10 flex h-8 min-w-8 -translate-x-1/2 items-center justify-center rounded-full border border-line bg-agent-field p-1.5 text-muted shadow-popup transition-colors duration-fast hover:bg-[color-mix(in_srgb,var(--c-agent-field)_95%,var(--c-fg))]"
             >
               <Icon name="arrow-down" size={14} className="shrink-0" />
+              {jumpLabel && <span className="px-1 text-xs">{jumpLabel}</span>}
             </button>
           ) : null}
         </div>
@@ -838,7 +863,6 @@ export function AgentChat({ chatId, visible = true }: { chatId: string; visible?
             ) : null}
             <ChatComposer
               chatId={chatId}
-              draftState={draftState}
               planId={pendingPlan?.item.id}
               resumeFollowing={resumeFollowing}
               popupBoundaryRef={popupBoundaryRef}
@@ -872,15 +896,14 @@ type ChatComposerProps = Pick<ComponentProps<typeof AgentComposer>,
   'permissionMode' | 'running' | 'queueState' | 'disabled' | 'blocked' | 'blockedReason' | 'pendingQuestion' |
   'pendingPlan' | 'canContinuePlan' | 'autoFocusKey'> & {
   chatId: string
-  draftState?: AgentDraft
   planId?: string
   resumeFollowing: () => void
 }
 
 const ChatComposer = memo(function ChatComposer({
-  chatId, draftState, planId, resumeFollowing, ...props
+  chatId, planId, resumeFollowing, ...props
 }: ChatComposerProps) {
-  const draft: AgentDraft = draftState ?? { text: '', mentions: [] }
+  const draft: AgentDraft = useAgent(s => s.chatDrafts[chatId]) ?? { text: '', mentions: [] }
   return (
     <AgentComposer
       {...props}
@@ -926,3 +949,13 @@ const ChatComposer = memo(function ChatComposer({
     />
   )
 })
+
+function MessageRow({ nodes, id, ...props }: ComponentProps<'div'> & {
+  nodes: Map<string, HTMLDivElement>; id: string
+}) {
+  const register = useCallback((node: HTMLDivElement | null) => {
+    if (node) nodes.set(id, node)
+    else nodes.delete(id)
+  }, [nodes, id])
+  return <div {...props} data-agent-message={id} ref={register} />
+}

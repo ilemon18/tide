@@ -220,7 +220,7 @@ export function AgentProvidersSettings() {
   return (
     <>
       <Card title={t('settings.agent.custom.card')}>
-        <div className="flex items-center justify-between gap-2 border-b border-line/60 px-4 py-2">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line/60 px-4 py-2">
           <span className="min-w-0 text-2xs text-muted">{t('settings.agent.custom.hint')}</span>
           <button
             type="button"
@@ -356,7 +356,7 @@ export function AgentProvidersSettings() {
               />
             </Row>
             <div className="border-b border-line/60 px-4 py-2">
-              <div className="flex items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="text-sm text-fg">{t('settings.agent.custom.models')}</span>
                 <button
                   type="button"
@@ -373,20 +373,20 @@ export function AgentProvidersSettings() {
               ) : (
                 <div className="mt-2 flex flex-col gap-1">
                   {draftModels.map((model, index) => (
-                    <div key={index} className="flex items-center gap-1.5">
+                    <div key={index} className="settings-model flex flex-wrap items-center gap-1.5">
                       <Input density="compact"
                         value={model.id}
                         maxLength={PROVIDER_LIMITS.modelIdChars}
                         placeholder={t('settings.agent.custom.modelId')}
                         onChange={(e) => setModel(current, index, { id: e.target.value })}
-                        className="min-w-0 flex-1 font-mono"
+                        className="min-w-0 font-mono"
                       />
                       <Input density="compact"
                         value={model.label ?? ''}
                         maxLength={PROVIDER_LIMITS.nameChars}
                         placeholder={t('settings.agent.custom.modelLabel')}
                         onChange={(e) => setModel(current, index, { label: e.target.value })}
-                        className="min-w-0 flex-1"
+                        className="min-w-0"
                       />
                       {/* Limits need a labelled field each, so they live in a dialog; the row keeps
                           only what identifies the model. */}

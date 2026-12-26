@@ -1570,6 +1570,8 @@ export const es: Messages = {
   'agent.switched': 'Se cambió a {name}. El siguiente turno iniciará una sesión nueva.',
   'agent.disabled': 'El agente está desactivado en Ajustes.',
   'agent.providerMissing': '{name} no está instalado en este equipo.',
+  'agent.newContent': 'Contenido nuevo',
+  'agent.replyComplete': 'Respuesta completa',
   'agent.jumpToLatest': 'Ir a lo más reciente',
   'agent.mentionRemove': 'Quitar referencia',
   'agent.context.tokenDetails': 'Uso del contexto y detalles de tokens',

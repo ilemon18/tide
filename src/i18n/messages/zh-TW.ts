@@ -1532,6 +1532,8 @@ export const zhTW: Messages = {
   'agent.switched': '已切換到 {name}，下一輪將開始新的工作階段。',
   'agent.disabled': '智慧代理已在設定中關閉。',
   'agent.providerMissing': '本機未安裝 {name}。',
+  'agent.newContent': '有新內容',
+  'agent.replyComplete': '回覆已完成',
   'agent.jumpToLatest': '跳到最新',
   'agent.mentionRemove': '移除引用',
   'agent.command.remove': '移除指令',

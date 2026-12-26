@@ -76,7 +76,7 @@ keywords:
 - Guard [terminal](./terminal.md) exit labels, [Git](./git.md) row status, [unsaved markers](./editor.md), [path labels](./file-tree.md), [send hints](./agent-composer.md), [notification copying](./runtime.md) and [settings search](./settings.md) restoration.
 - Guard [shared controls](./overlays.md) during loading, [shortcut hints](./runtime.md) alongside literal paths and [search](./file-tree.md) focus after clearing empty results.
 - Guard [startup](./runtime.md) reveal, deferred session writes and queued workspace/file order.
-- Guard local caret updates, virtual menu row boundaries, [settings](./settings.md) resize isolation and [composer](./agent.md) reuse during streaming.
+- Guard local caret updates, virtual menu row boundaries, [settings](./settings.md) resize isolation and [composer](./agent.md) reuse during streaming. Guard per-run silence, batched commits, reading anchors, IME search and Markdown boundaries.
 - Guard [drag](./runtime.md) cancellation, native drop targeting, terminal pin boundaries and diff ruler synchronization. Guard project layout isolation and [direct status bar theme selection](./runtime.md), [tab search](./editor.md) scope, [search](./file-tree.md) selection and [busy button](./overlays.md) accessibility.
 
 - [Updates](./updates.md) covers offline installed notes and separate incoming release notes in About. Guard restart placement across display changes, blank windows, failed opens and legacy markers.

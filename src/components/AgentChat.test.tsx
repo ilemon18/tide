@@ -8,6 +8,7 @@ import { projectChoice } from '../lib/agentProjectDefaults'
 import type { AgentDraft } from '../lib/agentCommand'
 import { attachBrowserPage } from '../lib/actions'
 import { api, type AgentChatPage } from '../lib/ipc'
+const listeners = vi.hoisted(() => new Set<() => void>())
 const { state, initialChat, actions, settings } = vi.hoisted(() => {
   const initialChat: Chat = { v: 1, id: 'chat', title: 'Example', root: '/repo', provider: 'codex', model: '', effort: '',
     status: 'running', sessionId: null, error: null, createdAt: 0, updatedAt: 0,
@@ -36,7 +37,9 @@ const { composerBoundary, replyRendering, planGate } = vi.hoisted(() => ({
   planGate: { value: null as unknown },
 }))
 vi.mock('../store/agent', () => ({
-  useAgent: Object.assign((select: (state: unknown) => unknown) => select(state), {
+  useAgent: Object.assign((select: (state: unknown) => unknown) => React.useSyncExternalStore(
+    listener => { listeners.add(listener); return () => { listeners.delete(listener) } },
+    () => select(state)), {
     getState: () => ({ ...state, ...actions }), setState: (patch: Partial<typeof state>) => Object.assign(state, patch),
   }),
   readTaskPage: vi.fn(),
@@ -667,7 +670,7 @@ it('reuses transcript rows across draft edits and refreshes them on new output',
   const { rerender } = render(<AgentChat chatId="chat" />)
   replyRendering.render.mockClear()
   state.chatDrafts.chat = { text: 'draft', mentions: [] }
-  rerender(<AgentChat chatId="chat" />)
+  act(() => { for (const listener of [...listeners]) listener() })
   expect(replyRendering.render).not.toHaveBeenCalled()
   expect(composerBoundary.render).toHaveBeenLastCalledWith('draft')
   composerBoundary.render.mockClear()
@@ -1108,7 +1111,10 @@ it('navigates questions and searches visible reply text without stopping the run
   fireEvent.click(screen.getByRole('button', { name: 'agent.findChat' }))
   const input = await screen.findByRole('searchbox')
   expect(await screen.findByText('Explain the update')).toBeTruthy()
+  fireEvent.compositionStart(input)
   fireEvent.change(input, { target: { value: 'output' } })
+  expect(screen.getByText('search.searching')).toBeTruthy()
+  fireEvent.compositionEnd(input)
   const hit = await screen.findByRole('button', { name: /Latest output/ })
   fireEvent.click(hit)
   expect(screen.queryByRole('searchbox')).toBeNull()
@@ -1132,4 +1138,24 @@ it('searches earlier messages without moving the chat until a result is selected
   await act(async () => { fireEvent.click(hit) })
   expect(actions.loadPage).toHaveBeenCalledWith('chat', 'pending', expect.objectContaining({ messageId: 'earlier' }))
   expect(screen.queryByRole('searchbox')).toBeNull()
+})
+
+it('signals new output and completion without moving a paused reader', () => {
+  const { container, rerender } = render(<AgentChat chatId="chat" />)
+  const { el, metrics } = scrollMetrics(container)
+  flushFrames()
+  fireEvent.wheel(el, { deltaY: -100 })
+  metrics.top = 200
+  fireEvent.scroll(el)
+  flushFrames()
+  state.chats.chat = { ...initialChat, messages: [{ ...initialChat.messages[0],
+    items: [{ id: 'text', type: 'text', text: 'more' }] }] }
+  rerender(<AgentChat chatId="chat" />)
+  expect(screen.getByText('agent.newContent')).toBeTruthy()
+  state.chats.chat = { ...state.chats.chat, status: 'idle',
+    messages: [{ ...state.chats.chat.messages[0], completion: 'completed' }] }
+  rerender(<AgentChat chatId="chat" />)
+  expect(metrics.top).toBe(200)
+  fireEvent.click(screen.getByText('agent.replyComplete'))
+  expect(metrics.top).toBe(800)
 })

@@ -104,9 +104,15 @@ it('shows saved conversation titles and retains provider icons and execution sta
 })
 
 it('switches tabs in the owning pane from the open tab list', () => {
+  const { tabs, groups } = useTabs.getState()
+  useTabs.setState({
+    tabs: [...tabs, { ...tab('other', 'file'), rel: 'other/example.ts' }],
+    groups: [{ ...groups[0], order: [...groups[0].order, 'other'] }],
+  })
   render(<TabBar groupId="primary" />)
   fireEvent.click(screen.getByRole('button', { name: 'tabs.searchOpen' }))
   expect(contextMenu.current?.items[0].label).toContain('agent.tasks.running')
+  expect(contextMenu.current?.items[3].label).toContain('other/example.ts')
   contextMenu.current?.items[1].onClick?.()
   expect(useTabs.getState().activate).toHaveBeenCalledWith('example', 'primary')
 })

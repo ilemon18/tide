@@ -126,10 +126,10 @@ export function ShortcutSettings() {
 
   return (
     <div className="space-y-4">
-      <div className="flex items-center gap-3">
+      <div className="flex flex-wrap items-center gap-3">
         <SearchField type="text" density="standard" data-setting={t('shortcuts.search')} aria-label={t('shortcuts.search')} placeholder={t('shortcuts.search')} value={query}
           onChange={event => setQuery(event.target.value)}
-          className="min-w-0 flex-1 px-3" />
+          className="min-w-0 flex-[1_1_10rem] px-3" />
         <button className={buttonClass} disabled={Object.keys(overrides).length === 0}
           onClick={() => void resetAll()}>{t('shortcuts.resetAll')}</button>
       </div>
@@ -173,13 +173,13 @@ export function ShortcutSettings() {
               const modified = Object.prototype.hasOwnProperty.call(overrides, command.id)
               return (
                 <div key={command.id} data-command-id={command.id} className="flex flex-wrap items-center justify-between gap-3 border-b border-line/40 px-4 py-3 last:border-b-0">
-                  <div className="min-w-0">
+                  <div className="min-w-0 [overflow-wrap:anywhere]">
                     <div className="text-sm">{t(command.titleKey)}{modified && <span className="ml-2 text-xs text-accent">{t('shortcuts.modified')}</span>}</div>
                     <div className="mt-1 text-xs text-muted">{t(SCOPE_KEYS[command.scope])} · <span className="font-mono">{command.id}</span></div>
                   </div>
                   <div className="flex flex-wrap items-center gap-2">
                     {!keys.length && <span className="text-xs text-muted">{t('shortcuts.unbound')}</span>}
-                    {keys.map((key, index) => <span key={key} className="flex items-center rounded border border-line">
+                    {keys.map((key, index) => <span key={key} className="flex max-w-full items-center rounded border border-line [overflow-wrap:anywhere]">
                       <button data-binding-index={index} className="px-2 py-1 font-mono text-xs hover:bg-hover" aria-label={t('shortcuts.editBinding', { keys: formatBinding(key, mac, bindingOptions) })}
                         onClick={event => beginRecording(command.id, index, event.currentTarget)}>{formatBinding(key, mac, bindingOptions)}</button>
                       <button className="border-l border-line px-2 py-1 text-xs text-muted hover:text-danger" aria-label={t('shortcuts.removeBinding', { keys: formatBinding(key, mac, bindingOptions) })}

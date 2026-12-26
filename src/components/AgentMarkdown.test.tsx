@@ -13,7 +13,7 @@ vi.mock('../store/tabs', () => ({ useTabs: { getState: () => ({ openFile, openAt
 vi.mock('../lib/actions', () => ({ openAgentPath, openLinkInBrowser }))
 vi.mock('../i18n', () => ({ useT: () => (key: string) => key }))
 vi.mock('./CopyButton', () => ({ CopyButton: ({ text }: { text: string }) => <button data-copy={text}>Copy</button> }))
-import { AgentMarkdown } from './AgentMarkdown'
+import { AgentMarkdown, streamingBlocks } from './AgentMarkdown'
 
 beforeEach(() => { openAgentPath.mockResolvedValue('file') })
 afterEach(() => { cleanup(); vi.clearAllMocks() })
@@ -134,4 +134,19 @@ it('keeps a code-styled path inside a markdown link as one link', async () => {
   fireEvent.click(links[0]!)
   await waitFor(() => expect(openFile).toHaveBeenCalledExactlyOnceWith('/repo', 'src/main.ts'))
   expect(openAt).not.toHaveBeenCalled()
+})
+
+it('reuses only independent Markdown prefixes and preserves unfinished fences and references', () => {
+  const prose = 'A long **paragraph**.\n\n'.repeat(200)
+  const fence = '```ts\n' + prose
+  expect(streamingBlocks(fence)).toEqual([fence])
+  const linked = '[read][file]\n\n' + prose + '[file]: src/main.ts'
+  expect(streamingBlocks(linked)).toEqual([linked])
+  const parts = streamingBlocks(prose + fence)
+  expect(parts.length).toBeGreaterThan(1)
+  expect(parts.join('')).toBe(prose + fence)
+  const { container, rerender } = render(<AgentMarkdown live text={prose + fence} />)
+  const output = container.textContent
+  rerender(<AgentMarkdown text={prose + fence} />)
+  expect(container.textContent).toBe(output)
 })

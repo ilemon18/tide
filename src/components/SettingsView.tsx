@@ -328,7 +328,7 @@ export function SettingsView() {
         </Card>
 
         <Card title={t('settings.language.card')} reset={resetFor('locale')}>
-        <div className="grid grid-cols-2 gap-1.5 px-4 py-3">
+        <div className="settings-languages grid gap-1.5 px-4 py-3">
           {LOCALES.map((locale) => {
             const active = settings.locale === locale
             return (
@@ -377,16 +377,20 @@ export function SettingsView() {
 
         <Card title={t('settings.appearance.colors')}>
           <div className="px-4 pt-3">
-            {/* Slots are named up front so the groups below only describe palette families */}
-            <div className="mb-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-2xs text-muted">
-              <span data-setting={t('settings.appearance.daySlot')}>
-                {t('settings.appearance.daySlot')}<SettingReset label={t('settings.appearance.daySlot')} reset={resetFor('themeLight')} />
-                <span className="ml-1 text-fg/80">{themeLabel(paletteForId(settings.themeLight, 'light'), t)}</span>
-              </span>
-              <span data-setting={t('settings.appearance.nightSlot')}>
-                {t('settings.appearance.nightSlot')}<SettingReset label={t('settings.appearance.nightSlot')} reset={resetFor('themeDark')} />
-                <span className="ml-1 text-fg/80">{themeLabel(paletteForId(settings.themeDark, 'dark'), t)}</span>
-              </span>
+            <div className="mb-3 flex flex-wrap items-center gap-x-6 gap-y-2 border-b border-line/60 pb-3">
+              {(['light', 'dark'] as const).map((side) => {
+                const label = t(side === 'light' ? 'settings.appearance.daySlot' : 'settings.appearance.nightSlot')
+                const key = side === 'light' ? 'themeLight' : 'themeDark'
+                return (
+                  <div key={side} data-setting={label} className="flex min-h-5 min-w-0 items-center gap-2">
+                    <span className="shrink-0 text-2xs text-muted">{label}</span>
+                    <span className="min-w-0 text-xs font-medium text-fg [overflow-wrap:anywhere]">
+                      {themeLabel(paletteForId(settings[key], side), t)}
+                    </span>
+                    <SettingReset label={label} reset={resetFor(key)} />
+                  </div>
+                )
+              })}
             </div>
             {THEME_GROUPS.map((group) => {
               const side = themeGroupSide(group.group)
@@ -410,13 +414,13 @@ export function SettingsView() {
                           key={id}
                           onClick={() => setThemeFor(side, id)}
                           aria-pressed={active}
-                          className={`flex items-center gap-1.5 rounded-[var(--r-control)] border px-2 py-1 text-xs ${
+                          className={`flex max-w-full items-center gap-1.5 rounded-[var(--r-control)] border px-2 py-1 text-xs [overflow-wrap:anywhere] ${
                             active
                               ? 'border-accent bg-accent/12 text-accent'
                               : 'border-line text-muted hover:bg-hover hover:text-fg'
                           }`}
                         >
-                          <span className="flex overflow-hidden rounded-inline border border-black/20">
+                          <span className="flex shrink-0 overflow-hidden rounded-inline border border-black/20">
                             {[p.ui.bg, p.ui.accent, p.syntax.string, p.syntax.keyword].map(
                               (color, i) => (
                                 <span key={i} style={{ background: color, width: 5, height: 11 }} />
@@ -654,7 +658,7 @@ export function SettingsView() {
             style={{ fontFamily: terminalStack(settings.fontFamily, settings.terminalFontItalic), fontWeight: settings.terminalFontWeight, fontStyle: 'normal' }}>{t('fonts.terminalPreview')}</div>
         </div>
         <Row reset={resetFor('terminalScrollback')} label={t('settings.terminal.scrollback')}>
-          <div className="flex items-center gap-1">
+          <div className="flex flex-wrap items-center gap-1">
             {[1000, 2000, 5000].map((value) => (
               <button
                 key={value}
@@ -786,7 +790,7 @@ export function SettingsView() {
             />
           </Row>
           <div className="px-4 py-3">
-            <div className="flex items-baseline justify-between gap-3">
+            <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
               <label htmlFor="agent-custom-prompt" className="text-sm text-fg">
                 {t('settings.agent.customPrompt')}
               </label>
@@ -964,7 +968,7 @@ export function SettingsView() {
                   useUi.getState().toast(errorText(e), 'error')
                 })
               }}
-              className="flex items-center gap-1 text-xs text-accent hover:underline"
+              className="flex min-w-0 items-center gap-1 text-xs text-accent [overflow-wrap:anywhere] hover:underline"
             >
               <span>github.com/ilemon18/tide</span>
               <Icon name="external" size={11} />
