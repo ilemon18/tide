@@ -1,10 +1,10 @@
+import { SearchField } from './Fields'
 import { useEffect, useState, useId } from 'react'
 import { api, errorCode, type GitGraphCommit, type GitGraphPage } from '../lib/ipc'
 import { budget, lightMemory } from '../lib/memoryBudget'
 import { useT } from '../i18n'
 import { reportGitError } from '../lib/gitErrors'
 import { Icon } from './Icon'
-import { settingsInput } from './SettingsControls'
 import { Button, IconButton } from './Button'
 import { DialogBody, DialogFooter, DialogHeader } from './DialogParts'
 import { ModalOverlay } from './overlay/Overlay'
@@ -26,7 +26,7 @@ export function GitCommitPicker({ root, onPick, onClose }: { root: string; onPic
         actions={<IconButton size="sm" label={t('common.close')} onClick={onClose}><Icon name="close" size={14} /></IconButton>}
       />
       <DialogBody padded={false} className="flex min-h-0 flex-col">
-        <div className="px-5 pb-2"><input data-dialog-initial-focus className="overlay-input" aria-label={t('git.graph.search')} placeholder={t('git.graph.search')} value={search} onChange={event => { setOffset(0); setSearch(event.target.value) }} /></div>
+        <div className="px-5 pb-2"><SearchField type="text" density="standard" data-dialog-initial-focus className="px-2.5" aria-label={t('git.graph.search')} placeholder={t('git.graph.search')} value={search} onChange={event => { setOffset(0); setSearch(event.target.value) }} /></div>
         <div className="min-h-0 flex-1 overflow-auto py-1">{loading ? <p className="p-3 text-xs text-muted">{t('diff.loading')}</p> : page?.commits.map(commit => <button key={commit.sha} className="flex h-8 w-full items-center gap-3 px-5 text-left text-xs hover:bg-hover" title={`${commit.subject}\n${commit.sha}`} onClick={() => onPick(commit)}><span className="w-16 shrink-0 font-mono text-accent">{commit.sha.slice(0, 8)}</span><span className="min-w-0 flex-1 truncate">{commit.subject}</span><span className="max-w-28 truncate text-muted">{commit.author}</span></button>)}</div>
       </DialogBody>
       <DialogFooter>

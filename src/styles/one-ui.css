@@ -17,7 +17,7 @@
     border-radius: 16px;
   }
 
-  & :is(input, textarea).border {
+  & :is(input, textarea):is(.border, .ui-field) {
     border-radius: var(--r-field);
   }
 
@@ -25,7 +25,7 @@
     border-radius: 6px;
   }
 
-  & :is(.tide-activity-bar button, button.bg-accent, button.bg-danger, button.bg-panel-alt) {
+  & :is(.tide-activity-bar button, button.ui-filled) {
     border-radius: 999px;
   }
 }
@@ -43,7 +43,7 @@
     box-shadow: none;
   }
 
-  & :is(.settings-card, .tide-welcome button.bg-panel) {
+  & :is(.settings-card, .tide-welcome .welcome-card) {
     border-color: transparent;
     box-shadow: var(--elev-block);
   }
@@ -61,7 +61,7 @@
     }
   }
 
-  & :is(.tide-activity-bar button, button.bg-accent, button.bg-danger, button.bg-panel-alt) {
+  & :is(.tide-activity-bar button, button.ui-filled) {
     @media (prefers-reduced-motion: no-preference) {
       transition: background-color 140ms ease-out, filter 100ms ease-out;
     }

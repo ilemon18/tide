@@ -172,7 +172,6 @@ export function GitActionEnvironmentDialog({
             className="flex h-7 w-7 shrink-0 cursor-help items-center justify-center rounded-[var(--r-control)] text-muted hover:bg-hover hover:text-fg focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent"
             aria-label={t('git.actions.environmentHelpTitle')}
             data-tip={t('git.actions.environmentHelp')}
-            title={t('git.actions.environmentHelp')}
           >
             <Icon name="info" size={15} />
           </span>

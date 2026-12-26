@@ -60,7 +60,6 @@ export function AgentReplyActions({ chatId, message, chatProvider, getText }: Pr
           type="button"
           aria-label={t('agent.reply.reply')}
           data-tip={t('agent.reply.reply')}
-          title={t('agent.reply.reply')}
           onClick={() => {
             const quote = replyQuoteFromMessage(message)
             if (quote) useAgent.getState().setReplyTarget(chatId, quote)
@@ -75,7 +74,6 @@ export function AgentReplyActions({ chatId, message, chatProvider, getText }: Pr
           type="button"
           aria-label={t('agent.reply.fork')}
           data-tip={t('agent.reply.fork')}
-          title={t('agent.reply.fork')}
           disabled={busy}
           onClick={() => {
             setBusy(true)
@@ -93,7 +91,6 @@ export function AgentReplyActions({ chatId, message, chatProvider, getText }: Pr
           type="button"
           aria-label={handOffHint}
           data-tip={handOffHint}
-          title={handOffHint}
           disabled={handOffDisabled}
           onClick={(event) => {
             if (handOffDisabled) return

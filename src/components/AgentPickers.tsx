@@ -368,11 +368,11 @@ export function ModelReasoningPicker({
         <span className="min-w-0 truncate text-fg/80">{modelLabel}</span>
         {showEffort ? (
           <>
-            <span aria-hidden="true" className="shrink-0 text-muted/50">·</span>
+            <span aria-hidden="true" className="shrink-0 text-subtle">·</span>
             <span className="shrink-0 text-muted">{effortText}</span>
           </>
         ) : null}
-        <Icon name="chevron-down" size={10} className="shrink-0 text-muted/70" />
+        <Icon name="chevron-down" size={10} className="shrink-0 text-subtle" />
       </button>
       {open
         ? createPortal(
@@ -401,9 +401,10 @@ export function ModelReasoningPicker({
                       key={choice.id || '__default'}
                       type="button"
                       aria-pressed={selected}
+                      data-selected={selected}
                       data-agent-model-selected={selected ? 'true' : undefined}
                       onClick={() => { if (!selected) onModel(choice.id) }}
-                      className={`flex h-7 w-full items-center gap-2 rounded-[var(--r-row)] px-1.5 text-left text-xs transition-colors duration-fast focus-visible:outline-offset-[-2px] ${
+                      className={`ui-menu-item h-7 w-full gap-2 px-1.5 text-xs focus-visible:outline-offset-[-2px] ${
                         selected
                           ? 'picker-current bg-row-selected text-fg'
                           : 'text-fg/80 hover:bg-hover hover:text-fg'

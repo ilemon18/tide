@@ -34,7 +34,7 @@ import { useAgentDropHover } from '../lib/agentDrop'
 
 const roundActionButton = 'flex h-8 w-8 shrink-0 items-center justify-center rounded-full p-1.5'
 const subActionButton = `${roundActionButton} bg-agent-block text-muted transition-colors duration-fast enabled:hover:bg-danger/10 enabled:active:bg-danger/15`
-const primaryActionButton = `${roundActionButton} bg-accent text-accent-fg transition-opacity duration-fast enabled:hover:opacity-90 enabled:active:opacity-80 disabled:cursor-not-allowed disabled:opacity-35`
+const primaryActionButton = `${roundActionButton} ui-filled bg-accent text-accent-fg transition-opacity duration-fast enabled:hover:opacity-90 enabled:active:opacity-80 disabled:cursor-not-allowed disabled:opacity-40`
 
 type Props = {
   root: string
@@ -76,10 +76,6 @@ type Props = {
   autoFocusKey?: number | string
   /** Chats keep the agent that started them: hide the picker there */
   showAgentPicker?: boolean
-  /** Pull the agent browser's current page into this draft; absent = the browser is unavailable */
-  onReadPage?: () => void
-  /** A page is ready to read (window open and not empty) */
-  readPageEnabled?: boolean
   onDraft: (text: string) => void
   onMentions: (mentions: AgentMention[]) => void
   /** `option` is the chosen preset for commands with options; omitted clears it. */
@@ -113,12 +109,12 @@ function MentionChip({
   return (
     <span className="flex max-w-[240px] items-center gap-1 rounded-[var(--r-row)] border border-line-soft bg-agent-block py-0.5 pl-1 pr-0.5 text-xs">
       <FileIcon name={basename(label)} isDir={mention.isDir} size={13} />
-      <span className="min-w-0 truncate font-mono text-[11px] text-fg/80">{label}</span>
+      <span className="min-w-0 truncate font-mono text-2xs text-fg/80">{label}</span>
       <button
         type="button"
         aria-label={t('agent.mentionRemove')}
         onClick={onRemove}
-        className="flex h-4 w-4 items-center justify-center rounded-[3px] text-muted/70 hover:bg-hover hover:text-fg"
+        className="flex h-4 w-4 items-center justify-center rounded-inline text-muted/70 hover:bg-hover hover:text-fg"
       >
         <Icon name="close" size={10} />
       </button>
@@ -178,8 +174,6 @@ export function AgentComposer({
   blockedReason,
   autoFocusKey,
   showAgentPicker = true,
-  onReadPage,
-  readPageEnabled = false,
   onDraft,
   onMentions,
   onCommand,
@@ -587,7 +581,7 @@ export function AgentComposer({
                     }`}
                   >
                     <FileIcon name={hit.name} isDir={hit.isDir} size={13} />
-                    <span className="truncate font-mono text-[11px]">{hit.path}{hit.isDir ? '/' : ''}</span>
+                    <span className="truncate font-mono text-2xs">{hit.path}{hit.isDir ? '/' : ''}</span>
                   </button>
                 ))
               : null}
@@ -607,7 +601,7 @@ export function AgentComposer({
                     }`}
                   >
                     <Icon name="command" size={12} className="shrink-0 text-accent" />
-                    <span className="shrink-0 font-mono text-[11px]">/{id}</span>
+                    <span className="shrink-0 font-mono text-2xs">/{id}</span>
                     <span className="min-w-0 flex-1 truncate text-2xs text-muted">
                       {commandLabel(id)}
                       {' · '}
@@ -641,7 +635,7 @@ export function AgentComposer({
                   >
                     <Icon name="sparkle" size={12} className="shrink-0 text-accent" />
                     <span className="flex min-w-0 flex-1 flex-col">
-                      <span className="truncate font-mono text-[11px] text-fg/90">{skill.name}</span>
+                      <span className="truncate font-mono text-2xs text-fg/90">{skill.name}</span>
                       <span className="truncate text-2xs text-muted">{skill.description}</span>
                     </span>
                     <span
@@ -747,18 +741,6 @@ placeholder={placeholderText}
         </div>
         <div className="ml-auto flex shrink-0 items-center gap-1">
           {contextUsage}
-          {onReadPage ? (
-            <button
-              type="button"
-              onClick={onReadPage}
-              disabled={!readPageEnabled || running || disabled}
-              data-tip={t('browser.readHint')}
-              aria-label={t('browser.read')}
-              className="flex h-7 w-7 shrink-0 items-center justify-center rounded-[var(--r-control)] border border-line-soft text-muted transition-colors duration-fast enabled:hover:border-line enabled:hover:bg-hover enabled:hover:text-fg disabled:cursor-not-allowed disabled:opacity-35"
-            >
-              <Icon name="external" size={14} />
-            </button>
-          ) : null}
           <div className="flex shrink-0 items-center gap-1">
             {running ? (
               <button

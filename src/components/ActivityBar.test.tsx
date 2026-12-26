@@ -102,13 +102,14 @@ it('opens the welcome tab once and ignores the second click of a double-click', 
   expect(actions.openWelcome).toHaveBeenCalledOnce()
 })
 
-it('opens Source Control and Git Graph from the sidebar click', () => {
+it('opens Source Control and Git Graph when clicking the change count', () => {
+  state.git.statuses['/repo'] = { changes: Array(87).fill({}), staged: [], untracked: [], conflicts: [] }
   const onChange = vi.fn()
   renderBar({ onChange })
   fireEvent.click(screen.getByRole('button', { name: 'activity.explorerTip' }))
   expect(actions.openRecentFile).toHaveBeenCalledExactlyOnceWith('/repo')
   expect(onChange).toHaveBeenCalledExactlyOnceWith('explorer')
-  fireEvent.click(screen.getByRole('button', { name: 'activity.gitTip' }))
+  fireEvent.click(screen.getByText('87'))
   expect(actions.openGitGraph).toHaveBeenCalledExactlyOnceWith('/repo')
   expect(onChange).toHaveBeenLastCalledWith('git')
 })

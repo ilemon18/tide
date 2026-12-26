@@ -4,6 +4,7 @@ scope:
   - .ai/overlays.md
   - src/components/overlay/**
   - src/components/Button.tsx
+  - src/components/Fields.tsx
   - src/components/DialogParts.tsx
   - src/components/Dialogs.tsx
   - src/components/*Dialog*.tsx
@@ -49,5 +50,5 @@ for form through workspace. Quick panels start at 320 px within their viewport c
 simple prompts and shortcut recording stay compact. Keep fixed presets across loading, error and result states.
 The standard maximum height is `min(86dvh, 760px)`. Buttons are 32 px (28 px compact). Surfaces use
 background, elevation and spacing instead of decorative borders; separators are reserved for structural data rows
-and editable fields. Busy buttons retain their dimensions and accessible name. Button variants are primary, secondary, quiet, danger and danger-quiet, with one primary action
+and editable fields. Busy buttons retain their dimensions and accessible name. Button variants are primary, secondary, outline, quiet, danger and danger-quiet, with one primary action
 per view. `scripts/overlay-guards.mjs` (`pnpm check:overlays`) and `Overlay.test.tsx` protect the shared ownership and interaction contract.

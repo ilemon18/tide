@@ -20,7 +20,7 @@ export function AgentVerificationButton({ root, chatId, messageId, disabled, onD
   return (
     <>
       <button type="button" aria-haspopup="dialog" disabled={disabled} onClick={() => setOpen(true)}
-        className={'inline-flex h-6 cursor-pointer items-center gap-1 rounded-[var(--r-control)] border border-line-soft px-2 text-xs hover:bg-hover disabled:opacity-50 ' + tone}>
+        className={'inline-flex h-6 cursor-pointer items-center gap-1 rounded-[var(--r-control)] border border-line-soft px-2 text-xs hover:bg-hover disabled:opacity-40 ' + tone}>
         <Icon name={status === 'running' ? 'spinner' : status === 'passed' ? 'check-circle' : 'play'} size={12} />
         {t(status ? verificationLabels[status] : 'agent.verify.title')}
       </button>

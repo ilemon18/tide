@@ -1,4 +1,3 @@
-import { ContextMenu, type MenuItem } from './ContextMenu'
 import { useShortcutTip } from '../lib/useShortcut'
 import { lazy, Suspense, useEffect, useState } from 'react'
 import { memoryMegabytes, watchForegroundMemory } from '../lib/memoryDisplay'
@@ -48,11 +47,9 @@ export function StatusBar({ zoomed, onZoom }: {
   zoomed?: boolean; onZoom?: () => void
 }) {
   const t = useT()
-  const [more, setMore] = useState<{ anchor: HTMLButtonElement; x: number; y: number } | null>(null)
   const projectTip = useShortcutTip('view.projects', 'status.switchProjectTip')
   const themeTip = useShortcutTip('appearance.menu', 'status.themeTip')
   const favoriteFilesTip = useShortcutTip('view.favoriteFiles', 'favorites.openTip')
-  const appearanceTip = useShortcutTip('appearance.toggle', 'status.appearanceToggleTip')
   const roots = useWorkspace((s) => s.roots)
   const activeRootId = useWorkspace((s) => s.activeRootId)
   const busy = useGit((s) => s.busy)
@@ -68,7 +65,6 @@ export function StatusBar({ zoomed, onZoom }: {
   const agentEnabled = useSettings(s => s.agentEnabled)
   const favoriteFilesVisible = useSettings((s) => s.favoriteFilesVisible)
   const openThemeMenu = useUi((s) => s.openThemeMenu)
-  const toggleAppearance = useSettings((s) => s.toggleAppearance)
   const openBranchMenu = useUi((s) => s.openBranchMenu)
   const setOverlay = useUi((s) => s.setOverlay)
 
@@ -160,24 +156,13 @@ export function StatusBar({ zoomed, onZoom }: {
     openThemeMenu({ left: Math.max(8, rect.right - 188), bottom: window.innerHeight - rect.top + 6,
       maxHeight: Math.max(200, rect.top - 12) })
   }
-  const extra: MenuItem[] = []
-  if (more) {
-    if (textTab) extra.push({ label: [languageText, textTab.eol === 'crlf' ? 'UTF-8 · CRLF' : 'UTF-8', indentLabel].filter(Boolean).join(' · '),
-      onClick: () => openSettings('editor') })
-    if (toolStatus?.rule) extra.push({ label: toolStatus.rule + ' · ' + toolStatusText,
-      description: toolStatus.available ? undefined : t('status.formatUnavailable'), disabled: formatting,
-      onClick: () => toolStatus.available ? void formatActive() : openSettings('editor') })
-    extra.push({ label: appearanceTip, onClick: () => toggleAppearance() },
-      { label: themeTip, onClick: () => showTheme(more.anchor) })
-    if (memoryLabel) extra.push({ label: memoryLabel, onClick: () => openSettings() })
-  }
   return (
     <div className="tide-status-bar tide-chrome flex h-[28px] shrink-0 items-center gap-3 overflow-x-auto overflow-y-hidden whitespace-nowrap bg-status-bar px-2.5 text-xs text-muted">
       {favoriteFilesVisible ? (
         <button
           onClick={() => setOverlay('favorites')}
           aria-label={favoriteFilesTip}
-          data-tip={favoriteFilesTip}
+          data-tip-keys data-tip={favoriteFilesTip}
           className="-mr-[9px] flex h-[20px] w-[20px] items-center justify-center rounded-[var(--r-row)] text-muted transition-colors duration-fast hover:bg-hover hover:text-fg"
         >
           <Icon name="bookmark" size={12} className="text-accent" />
@@ -188,7 +173,7 @@ export function StatusBar({ zoomed, onZoom }: {
         <button
           onClick={() => setOverlay('projects')}
           className="flex min-w-7 items-center gap-1 rounded-[var(--r-row)] px-1.5 py-0.5 transition-colors duration-fast hover:bg-hover hover:text-fg"
-          data-tip={projectTip}
+          data-tip-keys data-tip={projectTip}
         >
           <Icon name="folder-open" size={12} className="shrink-0" />
           <span className="max-w-[160px] truncate text-fg">
@@ -229,71 +214,69 @@ export function StatusBar({ zoomed, onZoom }: {
 
       {active && active.kind !== 'image' && !active.preview ? <CursorPosition /> : null}
 
-      <div className="status-details contents">
-        {!active ||
-        active.kind === 'diff' ||
-        active.kind === 'image' ||
-        active.kind === 'welcome' ||
-        active.kind === 'settings' ||
-        active.kind === 'git-graph' ||
-        active.kind === 'chat' ? null : (
-          <span data-tip={textTab?.eol === 'crlf' ? t('status.crlfTip') : undefined}>
-            UTF-8{textTab?.eol === 'crlf' ? ' · CRLF' : ''}
-          </span>
-        )}
-        {textTab ? (
-          <button
-            type="button"
-            onClick={() => openSettings('editor')}
-            className="rounded-[var(--r-row)] px-1.5 py-0.5 transition-colors duration-fast hover:bg-hover hover:text-fg"
-          >
-            {indentLabel}
-          </button>
-        ) : null}
-        {toolStatus?.rule ? (
-          <button
-            type="button"
-            onClick={() => {
-              if (formatting) return
-              if (toolStatus.available) void formatActive()
-              else openSettings('editor')
-            }}
-            aria-disabled={formatting}
-            className={`flex items-center gap-1 rounded-[var(--r-row)] px-1.5 py-0.5 transition-colors duration-fast hover:bg-hover hover:text-fg aria-disabled:cursor-not-allowed aria-disabled:opacity-40 aria-disabled:hover:bg-transparent aria-disabled:hover:text-muted ${
-              toolStatus.available && formatMode === 'onSave' ? 'text-fg/75' : 'text-muted/60'
-            }`}
-            data-tip={
-              toolStatus.available
-                ? t(
-                    formatMode === 'onSave' ? 'status.formatTipOnSave' : 'status.formatTip',
-                    {
-                      rule: toolStatus.rule,
-                      tool: toolStatusText,
-                      source: sourceLabel(toolStatus.source),
-                    },
-                  )
-                : t('status.formatUnavailableTip', {
+      {!active ||
+      active.kind === 'diff' ||
+      active.kind === 'image' ||
+      active.kind === 'welcome' ||
+      active.kind === 'settings' ||
+      active.kind === 'git-graph' ||
+      active.kind === 'chat' ? null : (
+        <span data-tip={textTab?.eol === 'crlf' ? t('status.crlfTip') : undefined}>
+          UTF-8{textTab?.eol === 'crlf' ? ' · CRLF' : ''}
+        </span>
+      )}
+      {textTab ? (
+        <button
+          type="button"
+          onClick={() => openSettings('editor')}
+          className="rounded-[var(--r-row)] px-1.5 py-0.5 transition-colors duration-fast hover:bg-hover hover:text-fg"
+        >
+          {indentLabel}
+        </button>
+      ) : null}
+      {toolStatus?.rule ? (
+        <button
+          type="button"
+          onClick={() => {
+            if (formatting) return
+            if (toolStatus.available) void formatActive()
+            else openSettings('editor')
+          }}
+          aria-disabled={formatting}
+          className={`flex items-center gap-1 rounded-[var(--r-row)] px-1.5 py-0.5 transition-colors duration-fast hover:bg-hover hover:text-fg aria-disabled:cursor-not-allowed aria-disabled:opacity-40 aria-disabled:hover:bg-transparent aria-disabled:hover:text-muted ${
+            toolStatus.available && formatMode === 'onSave' ? 'text-fg/75' : 'text-muted/60'
+          }`}
+          data-tip={
+            toolStatus.available
+              ? t(
+                  formatMode === 'onSave' ? 'status.formatTipOnSave' : 'status.formatTip',
+                  {
                     rule: toolStatus.rule,
                     tool: toolStatusText,
-                  })
-            }
-          >
-            <Icon
-              name={formatting ? 'spinner' : 'format'}
-              size={12}
-              className={formatting ? 'animate-spin' : formatMode === 'onSave' ? 'text-accent' : ''}
-            />
-            <span className="tabular-nums">{toolStatus.rule}</span>
-            <span className="text-muted/50">·</span>
-            <span>{toolStatusText}</span>
-            {toolStatus.available ? null : (
-              <span className="text-warning">{t('status.formatUnavailable')}</span>
-            )}
-          </button>
-        ) : null}
+                    source: sourceLabel(toolStatus.source),
+                  },
+                )
+              : t('status.formatUnavailableTip', {
+                  rule: toolStatus.rule,
+                  tool: toolStatusText,
+                })
+          }
+        >
+          <Icon
+            name={formatting ? 'spinner' : 'format'}
+            size={12}
+            className={formatting ? 'animate-spin' : formatMode === 'onSave' ? 'text-accent' : ''}
+          />
+          <span className="tabular-nums">{toolStatus.rule}</span>
+          <span className="text-muted/50">·</span>
+          <span>{toolStatusText}</span>
+          {toolStatus.available ? null : (
+            <span className="text-warning">{t('status.formatUnavailable')}</span>
+          )}
+        </button>
+      ) : null}
 
-        {languageText ? <span className="text-fg/75">{languageText}</span> : null}
-      </div>
+      {languageText ? <span className="text-fg/75">{languageText}</span> : null}
       <div className="status-trailing flex shrink-0 items-center gap-1.5">
         {(onZoom || notificationsEnabled) && <div className="flex items-center gap-0.5">
           {onZoom && <button type="button" className="toolbar-icon aria-pressed:bg-accent/10 aria-pressed:text-accent"
@@ -308,53 +291,30 @@ export function StatusBar({ zoomed, onZoom }: {
         </div>}
         <UpdateBadge primary={IS_PRIMARY_WINDOW} />
         <GoLive />
-        <button type="button" className="status-overflow toolbar-icon" aria-label={t('status.more')}
-          aria-haspopup="menu" aria-expanded={!!more} data-tip={t('status.more')}
-          onClick={event => {
-            const anchor = event.currentTarget
-            const rect = anchor.getBoundingClientRect()
-            setMore(more ? null : { anchor, x: rect.right - 260, y: rect.top })
-          }}>
-          <Icon name="more" size={14} />
+        <button
+          type="button"
+          onClick={event => showTheme(event.currentTarget)}
+          aria-label={themeTip}
+          className="flex min-w-7 items-center gap-1 rounded-[var(--r-row)] px-1.5 py-0.5 transition-colors duration-fast hover:bg-hover hover:text-fg"
+          data-tip-keys data-tip={themeTip}
+        >
+          <span
+            className="h-2.5 w-2.5 shrink-0 rounded-full border border-black/20"
+            style={{ background: palette.ui.accent }}
+          />
+          <span className="truncate">{appearance === 'system' ? t('status.themeSystem') : themeLabel(palette, t)}</span>
         </button>
-        {more && <ContextMenu {...more} items={extra} onClose={() => setMore(null)} />}
-        <div className="status-details contents">
+        {memoryLabel ? (
           <button
             type="button"
-            onClick={() => toggleAppearance()}
-            className="flex items-center justify-center rounded-[var(--r-row)] px-1.5 py-0.5 transition-colors duration-fast hover:bg-hover hover:text-fg"
-            data-tip={appearanceTip}
-            aria-label={appearanceTip}
-            aria-pressed={appearance !== 'system'}
+            aria-label={`${memoryLabel} · ${t('status.openSettingsTip')}`}
+            data-tip={t('status.openSettingsTip')}
+            onClick={() => openSettings()}
+            className="status-memory-pulse inline-block cursor-pointer px-0.5 text-2xs tabular-nums text-fg/85 hover:text-accent"
           >
-            <Icon name={palette.dark ? 'moon' : 'sun'} size={12} />
+            {memoryLabel}
           </button>
-
-          <button
-            type="button"
-            onClick={event => showTheme(event.currentTarget)}
-            aria-label={themeTip}
-            className="flex min-w-7 items-center gap-1 rounded-[var(--r-row)] px-1.5 py-0.5 transition-colors duration-fast hover:bg-hover hover:text-fg"
-            data-tip={themeTip}
-          >
-            <span
-              className="h-2.5 w-2.5 shrink-0 rounded-full border border-black/20"
-              style={{ background: palette.ui.accent }}
-            />
-            <span className="truncate">{appearance === 'system' ? t('status.themeSystem') : themeLabel(palette, t)}</span>
-          </button>
-          {memoryLabel ? (
-            <button
-              type="button"
-              aria-label={`${memoryLabel} · ${t('status.openSettingsTip')}`}
-              data-tip={t('status.openSettingsTip')}
-              onClick={() => openSettings()}
-              className="status-memory-pulse inline-block cursor-pointer px-0.5 text-2xs tabular-nums text-fg/85 hover:text-accent"
-            >
-              {memoryLabel}
-            </button>
-          ) : null}
-        </div>
+        ) : null}
       </div>
     </div>
   )

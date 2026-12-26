@@ -1,3 +1,4 @@
+import { IconButton } from './Button'
 import { TideEmptyState } from './TideMark'
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent } from 'react'
 import { createPortal } from 'react-dom'
@@ -34,7 +35,6 @@ import { GitBlameView } from './GitBlameView'
 import { GitHistoryDialogs, type GitHistoryDialog } from './GitHistoryDialogs'
 import { RefVisibilityCheckbox } from './RefVisibilityCheckbox'
 import { Picker, type PickerOption } from './Picker'
-import { settingsInput, settingsPicker } from './SettingsControls'
 import { onMemoryReclaim } from '../lib/memory'
 import { listen } from '@tauri-apps/api/event'
 import { openGitGT } from '../lib/gitgt'
@@ -43,9 +43,8 @@ import { isWindows } from '../lib/paths'
 const ROW_HEIGHT = 28
 const OVERSCAN = 12
 const WINDOWS = isWindows()
-const control = `${settingsInput} h-7 shrink-0 text-xs`
-const dropdown = `${settingsPicker} h-7 shrink-0 text-xs`
-const iconButton = 'flex h-7 w-7 shrink-0 items-center justify-center rounded text-muted hover:bg-hover hover:text-fg disabled:opacity-40'
+const control = 'ui-field h-7 w-full shrink-0 text-xs'
+const dropdown = 'ui-field ui-picker flex h-7 min-w-0 shrink-0 items-center justify-between gap-2 text-xs enabled:hover:bg-hover'
 type GitGraphPageDirection = 'replace' | 'append' | 'prepend'
 type GitGraphViewPage = Omit<GitGraphPage, 'layoutLanes'> & {
   layoutLanes?: GraphLaneSlots
@@ -1148,9 +1147,9 @@ export function GitGraphView({ root }: { root: string }) {
       ].map((action, index) => <button key={action.label} className={`flex h-11 min-w-12 shrink-0 flex-col items-center justify-center gap-1 rounded px-1 hover:bg-hover hover:text-fg disabled:opacity-40 ${index === 1 || index === 4 ? 'ml-4' : ''} ${index === 0 && commitOpen ? 'bg-row-selected text-fg' : 'text-muted'}`} aria-pressed={index === 0 ? commitOpen : undefined} aria-label={action.label} data-tip={action.label} disabled={action.disabled} onClick={event => action.label === t('git.graph.resetLabel') ? openResetMenu(event) : action.run()}><Icon name={action.icon} size={22} /><span className="text-2xs leading-none">{action.label}</span></button>)}
       <div className="ml-auto flex shrink-0 items-center gap-0.5">
         <GitActionsMenuButton root={root} />
-        <button type="button" className={iconButton} aria-label={t('git.graph.stashLabel')} data-tip={t('git.graph.stashLabel')} disabled={Boolean(busy)} onClick={() => setWorkflowDialog({ kind: 'popStash', root, current: metadata?.branch ?? '' })}><Icon name="git-stash" size={15} /></button>
-        <button className={iconButton} aria-label={t('git.tags.title')} data-tip={t('git.tags.title')} onClick={() => setTagsDialog({ browse: true })}><Icon name="git-tag" size={15} /></button>
-        <button className={iconButton} aria-label={t('git.graph.tools')} data-tip={t('git.graph.tools')} onClick={event => { const rect = event.currentTarget.getBoundingClientRect(); setToolsMenu({ x: rect.right, y: rect.bottom + 4 }) }}><Icon name="more" size={14} /></button>
+        <IconButton size="sm" label={t('git.graph.stashLabel')} disabled={Boolean(busy)} onClick={() => setWorkflowDialog({ kind: 'popStash', root, current: metadata?.branch ?? '' })}><Icon name="git-stash" size={15} /></IconButton>
+        <IconButton size="sm" label={t('git.tags.title')} onClick={() => setTagsDialog({ browse: true })}><Icon name="git-tag" size={15} /></IconButton>
+        <IconButton size="sm" label={t('git.graph.tools')} onClick={event => { const rect = event.currentTarget.getBoundingClientRect(); setToolsMenu({ x: rect.right, y: rect.bottom + 4 }) }}><Icon name="more" size={14} /></IconButton>
       </div>
     </div>
     <div className="flex min-h-10 shrink-0 items-center gap-2 overflow-x-auto border-b border-line-soft bg-panel px-2 py-1" style={{ containerType: 'inline-size' }}>
@@ -1164,11 +1163,11 @@ export function GitGraphView({ root }: { root: string }) {
           pendingScopeLocation.current = null
           preserveGraphPosition(true, !value.trim())
           setSearch(value)
-        }} placeholder={t('git.graph.search')} aria-label={t('git.graph.search')} data-tip={search || t('git.graph.search')} title={search || t('git.graph.search')} autoComplete="off" autoCorrect="off" autoCapitalize="none" spellCheck={false} className={`${control} pr-7`} />
+        }} placeholder={t('git.graph.search')} aria-label={t('git.graph.search')} data-tip={search || t('git.graph.search')} autoComplete="off" autoCorrect="off" autoCapitalize="none" spellCheck={false} className={`${control} pr-7`} />
         {search ? <button type="button" aria-label={t('git.graph.clearSearch')} data-tip={t('git.graph.clearSearch')} className="absolute right-1 top-1/2 flex h-5 w-5 -translate-y-1/2 items-center justify-center rounded text-muted hover:bg-hover hover:text-fg" onMouseDown={event => event.preventDefault()} onClick={() => { clearSearchAndLocateHead(); searchInput.current?.focus() }}><Icon name="close" size={12} /></button> : null}
       </div>
-      <button type="button" className={iconButton} aria-label={t('git.graph.locateBranch')} data-tip={t('git.graph.locateBranch')} disabled={!metadata?.head} onClick={locateCurrentBranch}><Icon name="locate" size={15} /></button>
-      <button type="button" className={iconButton} aria-label={t('git.graph.backToTop')} data-tip={t('git.graph.backToTop')} disabled={loading} onClick={scrollToTop}><Icon name="arrow-up" size={15} /></button>
+      <IconButton size="sm" label={t('git.graph.locateBranch')} disabled={!metadata?.head} onClick={locateCurrentBranch}><Icon name="locate" size={15} /></IconButton>
+      <IconButton size="sm" label={t('git.graph.backToTop')} disabled={loading} onClick={scrollToTop}><Icon name="arrow-up" size={15} /></IconButton>
       <div className="ml-auto flex shrink-0 items-center gap-1.5">
         <Picker label={t('git.graph.graph')} hideLabel className={`${dropdown} w-[clamp(120px,16cqi,190px)] !min-w-[120px] !max-w-[190px]`} tip={graphScopeTip} value={graphScopeValue}
           onPick={value => {
@@ -1220,7 +1219,7 @@ export function GitGraphView({ root }: { root: string }) {
         else if (!loading && last?.hasMore && next.top + next.height >= node.scrollHeight - ROW_HEIGHT * 6) void load(last.offset + last.commits.length, 'append')
       }}>
         <div className="min-w-[820px] shrink-0" style={columnWidths ? { minWidth: Math.max(820, columnWidths.reduce((sum, width) => sum + width, 0)) } : undefined}>
-          <div ref={header} role="row" className="sticky top-0 z-10 grid h-7 items-center border-b border-line-soft bg-panel text-2xs font-semibold text-muted" style={{ gridTemplateColumns: columns }}>{[t('git.graph.graph'), t('git.graph.message'), t('git.graph.commitId'), t('git.graph.author'), t('git.graph.date')].map((label, index) => <span key={label} role="columnheader" aria-sort={index === 4 ? (ascending ? 'ascending' : 'descending') : undefined} className={`relative min-w-0 ${index === 4 ? 'h-full p-0' : 'px-2'}`}>{index === 4 ? <button type="button" className="absolute inset-0 flex min-w-0 items-center justify-between gap-1 rounded px-2 text-left text-muted hover:bg-hover hover:text-fg focus-visible:outline focus-visible:outline-1 focus-visible:outline-accent" aria-label={t(ascending ? 'git.graph.oldest' : 'git.graph.newest')} data-tip={t(ascending ? 'git.graph.oldest' : 'git.graph.newest')} title={t(ascending ? 'git.graph.oldest' : 'git.graph.newest')} onClick={() => setAscending(!ascending)}><span className="min-w-0 truncate" title={label}>{label}</span><Icon name={ascending ? 'arrow-down' : 'arrow-up'} size={14} /></button> : <span className="block truncate">{label}</span>}{index < 4 ? <div role="separator" aria-orientation="vertical" aria-label={t('git.graph.resizeColumn', { column: label })} aria-valuenow={columnWidths?.[index]} aria-valuemin={gitGraphColumnBounds.minWidths[index]} aria-valuemax={gitGraphColumnBounds.maxWidth} tabIndex={0} className="absolute inset-y-0 -right-1 z-20 flex w-2 justify-center outline-none focus-visible:bg-accent/30" onPointerDownCapture={event => event.currentTarget.focus()} onDoubleClick={() => setColumnWidths(null)} onKeyDown={event => { if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') { event.preventDefault(); resizeColumn(index, (event.key === 'ArrowRight' ? 1 : -1) * (event.shiftKey ? 50 : 10)) } }}><Splitter direction="v" tone="editor" onDrag={delta => resizeColumn(index, delta)} /></div> : null}</span>)}</div>
+          <div ref={header} role="row" className="sticky top-0 z-10 grid h-7 items-center border-b border-line-soft bg-panel text-2xs font-semibold text-muted" style={{ gridTemplateColumns: columns }}>{[t('git.graph.graph'), t('git.graph.message'), t('git.graph.commitId'), t('git.graph.author'), t('git.graph.date')].map((label, index) => <span key={label} role="columnheader" aria-sort={index === 4 ? (ascending ? 'ascending' : 'descending') : undefined} className={`relative min-w-0 ${index === 4 ? 'h-full p-0' : 'px-2'}`}>{index === 4 ? <button type="button" className="absolute inset-0 flex min-w-0 items-center justify-between gap-1 rounded px-2 text-left text-muted hover:bg-hover hover:text-fg focus-visible:outline focus-visible:outline-1 focus-visible:outline-accent" aria-label={t(ascending ? 'git.graph.oldest' : 'git.graph.newest')} data-tip={t(ascending ? 'git.graph.oldest' : 'git.graph.newest')} onClick={() => setAscending(!ascending)}><span className="min-w-0 truncate" title={label}>{label}</span><Icon name={ascending ? 'arrow-down' : 'arrow-up'} size={14} /></button> : <span className="block truncate">{label}</span>}{index < 4 ? <div role="separator" aria-orientation="vertical" aria-label={t('git.graph.resizeColumn', { column: label })} aria-valuenow={columnWidths?.[index]} aria-valuemin={gitGraphColumnBounds.minWidths[index]} aria-valuemax={gitGraphColumnBounds.maxWidth} tabIndex={0} className="absolute inset-y-0 -right-1 z-20 flex w-2 justify-center outline-none focus-visible:bg-accent/30" onPointerDownCapture={event => event.currentTarget.focus()} onDoubleClick={() => setColumnWidths(null)} onKeyDown={event => { if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') { event.preventDefault(); resizeColumn(index, (event.key === 'ArrowRight' ? 1 : -1) * (event.shiftKey ? 50 : 10)) } }}><Splitter direction="v" tone="editor" onDrag={delta => resizeColumn(index, delta)} /></div> : null}</span>)}</div>
           <div className="relative" style={{ height: (renderWorking ? ROW_HEIGHT : 0) + rows.length * ROW_HEIGHT }}>
           {renderWorking ? <div data-git-working-row role="row" className={`grid h-7 cursor-pointer items-center text-xs ${selected === '*' ? 'bg-row-selected' : 'hover:bg-hover'}`} style={{ gridTemplateColumns: columns }} onClick={() => { setSelected('*'); setFiles(workingFiles); setFile(current => (current && workingFiles.some(item => item.path === current) ? current : workingFiles[0]?.path ?? '')) }}><GraphCell /><span className="font-semibold">{workingCommit.subject}</span></div> : null}
           <div className="relative" style={{ height: rows.length * ROW_HEIGHT }}><div className="absolute inset-x-0" style={{ top: start * ROW_HEIGHT }}>
@@ -1274,7 +1273,7 @@ export function GitGraphView({ root }: { root: string }) {
       </div>
       <div className="flex h-7 shrink-0 items-center gap-2 border-t border-line-soft px-3 text-2xs text-muted"><span className="tabular-nums">{pages[0]?.offset ?? 0}–{(pages[0]?.offset ?? 0) + rows.length}</span>
         {(pages[0]?.offset ?? 0) > 0 ? <button className="hover:text-fg" disabled={loading} onClick={() => { pendingLocateSha.current = ''; pendingExplicitLocateSha.current = ''; pendingJumpRef.current = null; pendingGraphScroll.current = null; setSelected(''); const offset = Math.max(0, pages[0].offset - pageSize); void load(offset, 'replace', true, pages[0].offset - offset) }}>{t('git.graph.previous')}</button> : null}
-        {pages.some(page => page.commits.length > 0) ? <><button type="button" className={`${iconButton} ml-auto`} aria-label={t('git.graph.backToBottom')} data-tip={t('git.graph.backToBottom')} title={t('git.graph.backToBottom')} disabled={loading} onClick={scrollToBottom}><Icon name="arrow-down" size={13} /></button>{pages.at(-1)?.hasMore ? <button className="hover:text-fg" disabled={loading} onClick={() => void load((pages.at(-1)?.offset ?? 0) + (pages.at(-1)?.commits.length ?? 0), 'append')}>{loading ? t('diff.loading') : t('git.graph.more')}</button> : loading ? <span>{t('diff.loading')}</span> : null}</> : loading ? <span className="ml-auto">{t('diff.loading')}</span> : null}
+        {pages.some(page => page.commits.length > 0) ? <><IconButton size="sm" className="ml-auto" label={t('git.graph.backToBottom')} disabled={loading} onClick={scrollToBottom}><Icon name="arrow-down" size={13} /></IconButton>{pages.at(-1)?.hasMore ? <button className="hover:text-fg" disabled={loading} onClick={() => void load((pages.at(-1)?.offset ?? 0) + (pages.at(-1)?.commits.length ?? 0), 'append')}>{loading ? t('diff.loading') : t('git.graph.more')}</button> : loading ? <span>{t('diff.loading')}</span> : null}</> : loading ? <span className="ml-auto">{t('diff.loading')}</span> : null}
       </div>
     </div>
     <Splitter direction="h" tone="editor" resize={{ label: t('layout.resize', { panel: t('git.graph.title') }), value: height * 100, reset: () => setHeight(gitGraphPaneSize('history')) }} onDrag={delta => setHeight(value => gitGraphPaneSize('history', value + delta / (container.current?.clientHeight || 1)))} />

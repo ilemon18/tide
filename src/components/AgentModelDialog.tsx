@@ -1,3 +1,4 @@
+import { Input } from './Fields'
 import { useEffect, useId, useRef, useState } from 'react'
 import { useT } from '../i18n'
 import {
@@ -110,16 +111,16 @@ export function AgentModelDialog({
       <DialogBody className="flex flex-col gap-3">
         <label className="flex flex-col gap-1">
           <span className="text-xs text-muted">{t('settings.agent.custom.modelId')}</span>
-          <input ref={idRef} value={id} maxLength={PROVIDER_LIMITS.modelIdChars}
+          <Input ref={idRef} value={id} maxLength={PROVIDER_LIMITS.modelIdChars}
             onChange={(event) => changeId(event.target.value)}
-            className="overlay-input font-mono"
+            className="px-2.5 font-mono"
           />
         </label>
         <label className="flex flex-col gap-1">
           <span className="text-xs text-muted">{t('settings.agent.custom.modelLabel')}</span>
-          <input value={label} maxLength={PROVIDER_LIMITS.nameChars}
+          <Input value={label} maxLength={PROVIDER_LIMITS.nameChars}
             onChange={(event) => setLabel(event.target.value)}
-            className="overlay-input"
+            className="px-2.5"
           />
         </label>
         <div className="flex flex-col gap-1">
@@ -135,7 +136,7 @@ export function AgentModelDialog({
               {t(lookupBusy ? 'settings.agent.custom.lookupWindowBusy' : 'settings.agent.custom.lookupWindow')}
             </Button>
           </div>
-          <input value={windowText} inputMode="numeric"
+          <Input value={windowText} inputMode="numeric"
             aria-label={t('settings.agent.custom.contextWindow')}
             aria-describedby={contextHintId}
             onChange={(event) => {
@@ -143,7 +144,7 @@ export function AgentModelDialog({
               if (lookupError) setLookupError('')
             }}
             placeholder={t('settings.agent.custom.contextWindowPlaceholder')}
-            className="overlay-input font-mono"
+            className="px-2.5 font-mono"
           />
           <span id={contextHintId} className="text-2xs text-muted">
             {t(cli === 'claude'
@@ -155,12 +156,12 @@ export function AgentModelDialog({
         {cli === 'claude' ? (
           <label className="flex flex-col gap-1">
             <span className="text-xs text-muted">{t('settings.agent.custom.maxOutput')}</span>
-            <input value={outputText} inputMode="numeric"
+            <Input value={outputText} inputMode="numeric"
               aria-label={t('settings.agent.custom.maxOutput')}
               aria-describedby={outputHintId}
               onChange={(event) => setOutputText(digits(event.target.value))}
               placeholder={t('settings.agent.custom.maxOutputPlaceholder')}
-              className="overlay-input font-mono"
+              className="px-2.5 font-mono"
             />
             <span id={outputHintId} className="text-2xs text-muted">{t('settings.agent.custom.maxOutputHint')}</span>
           </label>

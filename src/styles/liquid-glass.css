@@ -116,21 +116,21 @@
     background-color: var(--glass-tint);
   }
 
-  & .settings-card, & .tide-welcome button.bg-panel, & .tide-composer.bg-agent-field:not([data-drop-active]) {
+  & .settings-card, & .tide-welcome .welcome-card, & .tide-composer.bg-agent-field:not([data-drop-active]) {
     background-image: var(--glass-sheen);
     background-color: var(--glass-raised);
     box-shadow: var(--glass-edge), 0 3px 10px var(--glass-shadow);
   }
 
-  & .tide-welcome button.bg-panel:enabled:hover, & .tide-activity-bar button:not(.bg-row-selected):enabled:hover {
+  & .tide-welcome .welcome-card:enabled:hover, & .tide-activity-bar button:not(.bg-row-selected):enabled:hover {
     background-color: var(--glass-hover);
   }
 
-  & :is(input, textarea).border, & .tide-composer.bg-agent-field {
+  & :is(input, textarea):is(.border, .ui-field), & .tide-composer.bg-agent-field {
     border-radius: 12px;
   }
 
-  & button:is(.bg-accent, .bg-danger, .bg-panel-alt):enabled {
+  & button.ui-filled:enabled {
     background-image: linear-gradient(rgb(255 255 255 / 12%), transparent 55%);
     box-shadow: var(--glass-edge);
   }

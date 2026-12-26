@@ -54,7 +54,7 @@ export function RefVisibilityCheckbox({
         onChange(next)
       }}
     >
-      <span className={`flex h-4 w-4 items-center justify-center rounded-[3px] border ${shown === 'none' ? 'border-line bg-bg' : 'border-accent bg-accent text-accent-fg'}`}>
+      <span className={`flex h-4 w-4 items-center justify-center rounded-inline border ${shown === 'none' ? 'border-line bg-bg' : 'border-accent bg-accent text-accent-fg'}`}>
         {shown === 'local' ? <Icon name="minus" size={12} strokeWidth={3} /> : shown === 'all' ? <Icon name="check" size={12} strokeWidth={3} /> : null}
       </span>
       {label}

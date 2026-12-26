@@ -1,3 +1,4 @@
+import { Textarea } from './Fields'
 import { useEffect, useId, useMemo, useState } from 'react'
 import { api, type GitAction, type GitActionTitleColor, type GitActions } from '../lib/ipc'
 import limits from '../lib/gitActionLimits.json'
@@ -191,7 +192,6 @@ export function GitActionsDialog({
                   disabled={locked}
                   onClick={() => setSelected(item.id)}
                   data-tip={item.name}
-                  title={item.name}
                 >
                   <span className={`truncate ${gitActionTitleClass(item.titleColor)}`}>{item.name}</span>
                 </button>
@@ -281,8 +281,8 @@ export function GitActionsDialog({
                 </label>
                 <label className="flex shrink-0 flex-col text-xs text-muted">
                   {t('git.actions.command')}
-                  <textarea
-                    className={`${settingsInput.replace('h-8', 'h-[160px]')} mt-1 shrink-0 resize-none font-mono`}
+                  <Textarea
+                    className="h-[160px] mt-1 shrink-0 resize-none font-mono"
                     value={action.command}
                     disabled={locked}
                     maxLength={limits.limits.commandBytes}
@@ -345,7 +345,6 @@ export function GitActionsDialog({
           disabled={locked || !valid || !action}
           aria-label={t('git.actions.run')}
           data-tip={changed ? `${t('common.save')} → ${t('git.actions.run')}` : t('git.actions.run')}
-          title={changed ? `${t('common.save')} → ${t('git.actions.run')}` : t('git.actions.run')}
           onClick={() => {
             if (!action || !config) return
             void onRun(

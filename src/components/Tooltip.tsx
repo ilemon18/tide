@@ -20,6 +20,7 @@ type Side = 'top' | 'bottom' | 'right'
 type Rect = { left: number; top: number; right: number; bottom: number; width: number; height: number }
 
 type Tip = {
+  shortcut?: string
   text: string
   side: Side
   rect: Rect
@@ -56,8 +57,11 @@ export function TooltipLayer() {
       const side = (el.getAttribute('data-tip-side') as Side | null) ?? 'bottom'
       const r = el.getBoundingClientRect()
       setPlace(null)
+      // Only shortcut labels opt in. Paths and user text may also end in parentheses.
+      const shortcut = el.hasAttribute('data-tip-keys') ? / \(([^()]+)\)(?= · |$)/.exec(text) : null
       setTip({
-        text,
+        text: shortcut ? text.slice(0, shortcut.index) + text.slice(shortcut.index + shortcut[0].length) : text,
+        shortcut: shortcut?.[1],
         side,
         rect: {
           left: r.left,
@@ -223,7 +227,12 @@ export function TooltipLayer() {
       className="pointer-events-none fixed z-[var(--z-tooltip)] w-max break-words rounded-[var(--r-control)] border border-line-soft bg-panel-alt px-2 py-[3px] text-2xs leading-[1.35] text-fg shadow-popup"
       style={style}
     >
-      {tip.text}
+      {tip.shortcut ? (
+        <span className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+          <span>{tip.text}</span>
+          <kbd className="ui-badge ml-auto min-w-0 whitespace-normal font-sans">{tip.shortcut}</kbd>
+        </span>
+      ) : tip.text}
     </div>
   )
 }

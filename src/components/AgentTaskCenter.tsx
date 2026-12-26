@@ -308,7 +308,7 @@ function TaskRows({ rows, busy, listId, selectedId, onSelect, onOpen, onRetry, o
           <button id={rowId} type="button" disabled={busy}
             aria-describedby={recovery === 'capacity' ? listId + ':capacity' : recovery ? rowId + ':error' : undefined}
             onFocus={() => onSelect(task.id)} onClick={() => onOpen(task)}
-            className="flex min-w-0 flex-1 items-center gap-3 rounded-[var(--r-row)] py-3 pl-3 pr-1 text-left focus-visible:outline-accent disabled:opacity-50">
+            className="flex min-w-0 flex-1 items-center gap-3 rounded-[var(--r-row)] py-3 pl-3 pr-1 text-left focus-visible:outline-accent disabled:opacity-40">
             <AgentProviderIcon provider={task.provider} size={16} className="shrink-0 text-accent" />
             <span className="min-w-0 flex-1">
               <span id={rowId + ':title'} data-tip={title} className="block truncate text-sm font-medium text-fg">{title}</span>
@@ -406,7 +406,7 @@ function AgentTaskCenter() {
     : first?.attention ? 'text-warning' : first ? 'text-accent' : 'hover:text-fg'
   return (
     <>
-      <button type="button" aria-label={label} data-tip={[tip, ...counts].join(' · ')} aria-haspopup="dialog" aria-expanded={open}
+      <button type="button" aria-label={label} data-tip-keys data-tip={[tip, ...counts].join(' · ')} aria-haspopup="dialog" aria-expanded={open}
         onClick={() => setOpen(true)}
         className={'flex shrink-0 items-center gap-1 rounded-[var(--r-row)] px-1.5 py-0.5 tabular-nums hover:bg-hover ' + color}>
         <Icon name={attention ? 'alert-circle' : 'agent'} size={14} />

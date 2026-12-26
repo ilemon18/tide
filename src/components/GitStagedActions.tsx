@@ -7,9 +7,9 @@ import { useGit, waitForIndexQueue } from '../store/git'
 import { useUi } from '../store/ui'
 import { Icon } from './Icon'
 
-const textAction = 'flex min-w-0 cursor-pointer items-center gap-1 rounded-[4px] px-1.5 py-1 hover:bg-hover hover:text-fg disabled:cursor-not-allowed disabled:opacity-50'
+const textAction = 'flex min-w-0 cursor-pointer items-center gap-1 rounded-inline px-1.5 py-1 hover:bg-hover hover:text-fg disabled:cursor-not-allowed disabled:opacity-40'
 const iconAction = 'flex h-6 w-6 shrink-0 cursor-pointer items-center justify-center rounded disabled:cursor-not-allowed disabled:opacity-40'
-const groupIconAction = 'flex h-[18px] w-[18px] shrink-0 cursor-pointer items-center justify-center rounded-[4px] disabled:cursor-not-allowed disabled:opacity-40'
+const groupIconAction = 'flex h-[18px] w-[18px] shrink-0 cursor-pointer items-center justify-center rounded-inline disabled:cursor-not-allowed disabled:opacity-40'
 
 /** Staged text is read only on request and again before adoption. Never submit a commit here. */
 export function useGitStagedActions({ root, message, onApply, enabled }: {
@@ -131,7 +131,7 @@ export function GitCommitProposal({ controller }: { controller: GitStagedActions
   if (!controller.proposal) return null
   return (
     <div className="mb-1 text-2xs text-fg/80">
-      <div className="mb-1 rounded-[4px] border border-line-soft bg-panel p-1.5">
+      <div className="mb-1 rounded-inline border border-line-soft bg-panel p-1.5">
         <pre className="max-h-28 overflow-auto whitespace-pre-wrap break-words font-mono text-xs text-fg">{controller.proposal}</pre>
         <div className="mt-1 flex justify-end gap-1">
           <button type="button" className={textAction} disabled={!!controller.pending} onClick={controller.dismiss}>{t('git.assist.dismiss')}</button>

@@ -41,7 +41,7 @@ function Item({
   return (
     <button
       type="button"
-      data-tip={label}
+      data-tip-keys data-tip={label}
       data-tip-side="right"
       aria-label={label}
       onMouseEnter={icon === 'terminal-panel' ? preloadTerminalPanel : undefined}
@@ -56,15 +56,12 @@ function Item({
         active ? 'bg-row-selected text-fg' : 'text-muted hover:bg-hover hover:text-fg'
       }`}
     >
-      <span className="relative">
-        <Icon name={icon} size={24} strokeWidth={1.8} />
-        {badge && badge > 0 ? (
-          // Bottom-right, overlapping the glyph corner — the VS Code / Cursor badge spot
-          <span className="absolute -bottom-2 -right-2 min-w-[12px] rounded-full bg-accent px-0.5 text-[9px] font-semibold tabular-nums leading-[12px] text-accent-fg ring-2 ring-activity-bar">
-            {badge > 99 ? '99+' : badge}
-          </span>
-        ) : null}
-      </span>
+      <Icon name={icon} size={icon === 'git-branch' ? 22 : 24} strokeWidth={1.8} />
+      {badge && badge > 0 ? (
+        <span className="absolute -bottom-0.5 -right-0.5 min-w-[12px] rounded-full bg-accent px-0.5 text-[9px] font-semibold tabular-nums leading-[12px] text-accent-fg ring-1 ring-activity-bar">
+          {badge > 99 ? '99+' : badge}
+        </span>
+      ) : null}
     </button>
   )
 }
@@ -138,7 +135,7 @@ export function ActivityBar({
         setMenu({ x: rect.right + 6, y: event.clientY })
       }}
     >
-      <div className="flex flex-col items-center gap-1">
+      <div className="flex flex-col items-center gap-1.5">
         {visibility.welcome ? (
           <Item
             icon="home"
@@ -182,7 +179,7 @@ export function ActivityBar({
           />
         ) : null}
       </div>
-      <div className="flex w-full flex-col items-center gap-1">
+      <div className="flex w-full flex-col items-center gap-1.5">
         {agentEnabled ? (
           <Item
             icon="agent"

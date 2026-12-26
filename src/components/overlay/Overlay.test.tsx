@@ -2,7 +2,7 @@
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { useRef, useState } from 'react'
 import { afterEach, expect, it, vi } from 'vitest'
-import { Button } from '../Button'
+import { Button, IconButton } from '../Button'
 import { AlertOverlay, ModalOverlay } from './Overlay'
 import { useDismissLayer } from './useDismissLayer'
 
@@ -225,9 +225,17 @@ it('gives an always-mounted dialog a fresh layer order when it opens later', () 
 
 it('retains the action name and blocks repeated clicks while a button is busy', () => {
   const run = vi.fn()
-  render(<Button loading onClick={run}>Apply</Button>)
+  const view = render(<Button loading onClick={run}>Apply</Button>)
   const button = screen.getByRole('button', { name: 'Apply' })
   expect(button.getAttribute('aria-busy')).toBe('true')
   fireEvent.click(button)
+  const action = (loading: boolean) => <IconButton label="Retry" onClick={run} loading={loading}>↻</IconButton>
+  view.rerender(action(true))
+  const retry = screen.getByRole('button', { name: 'Retry' })
+  expect(retry.getAttribute('aria-busy')).toBe('true')
+  fireEvent.click(retry)
   expect(run).not.toHaveBeenCalled()
+  view.rerender(action(false))
+  fireEvent.click(screen.getByRole('button', { name: 'Retry' }))
+  expect(run).toHaveBeenCalledOnce()
 })

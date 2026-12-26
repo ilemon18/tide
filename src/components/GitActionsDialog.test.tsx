@@ -99,7 +99,7 @@ it('offers Run task in the editor and saves pending edits only when that run is 
     target: { value: 'Publish' },
   })
   expect(runButton.textContent).toBe('git.actions.run')
-  expect(runButton.getAttribute('title')).toBe('common.save → git.actions.run')
+  expect(runButton.getAttribute('data-tip')).toBe('common.save → git.actions.run')
 
   fireEvent.click(runButton)
   await waitFor(() => expect(mocks.onRun).toHaveBeenCalledOnce())

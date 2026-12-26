@@ -1,3 +1,4 @@
+import { Input } from './Fields'
 import { useShallow } from 'zustand/react/shallow'
 import { Row, Card, Toggle, SettingsChoices, settingsButton } from './SettingsControls'
 import { useState } from 'react'
@@ -66,8 +67,8 @@ export function ConfigSettings() {
       <div data-setting={t('config.url')} className="px-4 py-3">
         <label className="block text-sm text-fg" htmlFor="config-url">{t('config.url')}</label>
         <form className="mt-2 flex items-center gap-2" onSubmit={event => { event.preventDefault(); if (url.trim()) void run(async () => importDocument(await api.configImportUrl(url.trim()))) }}>
-          <input id="config-url" type="url" required value={url} onChange={event => setUrl(event.target.value)} placeholder="https://example.com/tide-config.json"
-            className="h-7 min-w-0 flex-1 rounded-[var(--r-control)] border border-line bg-bg px-3 text-sm" />
+          <Input id="config-url" type="url" required value={url} onChange={event => setUrl(event.target.value)} placeholder="https://example.com/tide-config.json"
+            className="min-w-0 flex-1 px-3" />
           <button className={settingsButton} disabled={busy || !url.trim()}>{t('config.importUrl')}</button>
         </form>
       </div>

@@ -33,7 +33,6 @@ const { state, sync, languages } = vi.hoisted(() => ({
       formatMode: 'off',
       tabSize: 2,
       favoriteFilesVisible: true,
-      toggleAppearance: vi.fn(),
     },
     ui: { openThemeMenu: vi.fn(), openBranchMenu: vi.fn(), setOverlay: vi.fn() },
     workspace: {
@@ -132,11 +131,12 @@ it('keeps branch controls available with Source Control hidden and syncs the act
   expect(sync).toHaveBeenCalledExactlyOnceWith('/repo')
 })
 
-it('keeps appearance controls accessible from the compact menu', () => {
+it('opens the theme picker directly without a more menu or a light/dark toggle', () => {
   render(<StatusBar />)
-  fireEvent.click(screen.getByRole('button', { name: 'status.more' }))
-  fireEvent.click(screen.getByText('status.appearanceToggleTip'))
-  expect(state.settings.toggleAppearance).toHaveBeenCalledOnce()
+  expect(screen.queryByRole('button', { name: 'status.more' })).toBeNull()
+  expect(screen.queryByRole('button', { name: 'status.appearanceToggleTip' })).toBeNull()
+  fireEvent.click(screen.getByRole('button', { name: 'status.themeTip' }))
+  expect(state.ui.openThemeMenu).toHaveBeenCalledOnce()
 })
 
 it('opens settings when the memory readout is clicked', async () => {

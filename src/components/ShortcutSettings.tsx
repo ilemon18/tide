@@ -1,10 +1,11 @@
+import { SearchField } from './Fields'
 import { useEffect, useId, useRef, useState } from 'react'
 import { useSettings } from '../store/settings'
 import { useUi } from '../store/ui'
 import { useT, type MessageKey } from '../i18n'
 import { COMMANDS, commandDefinition, defaultBindings, type ShortcutScope } from '../lib/commandRegistry'
 import { isMac } from '../lib/paths'
-import { Button } from './Button'
+import { Button, buttonClassName } from './Button'
 import { DialogBody, DialogFooter, DialogHeader } from './DialogParts'
 import { ModalOverlay } from './overlay/Overlay'
 import {
@@ -18,7 +19,7 @@ const SCOPE_KEYS: Record<ShortcutScope, MessageKey> = {
 }
 
 type Recording = { id: string; original: string | null; candidate: string | null; modifiers: string[]; invalid: boolean }
-const buttonClass = 'rounded border border-line px-2 py-1 text-xs text-muted hover:bg-hover hover:text-fg disabled:opacity-40'
+const buttonClass = buttonClassName('outline', 'compact')
 const bindingOptions = { spaced: true } as const
 
 export function ShortcutSettings() {
@@ -126,9 +127,9 @@ export function ShortcutSettings() {
   return (
     <div className="space-y-4">
       <div className="flex items-center gap-3">
-        <input data-setting={t('shortcuts.search')} aria-label={t('shortcuts.search')} placeholder={t('shortcuts.search')} value={query}
+        <SearchField type="text" density="standard" data-setting={t('shortcuts.search')} aria-label={t('shortcuts.search')} placeholder={t('shortcuts.search')} value={query}
           onChange={event => setQuery(event.target.value)}
-          className="min-w-0 flex-1 rounded border border-line bg-panel px-3 py-2 text-sm outline-none focus:border-accent" />
+          className="min-w-0 flex-1 px-3" />
         <button className={buttonClass} disabled={Object.keys(overrides).length === 0}
           onClick={() => void resetAll()}>{t('shortcuts.resetAll')}</button>
       </div>

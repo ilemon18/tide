@@ -60,8 +60,8 @@ export function CommandChip({
   const content = (
     <>
       <Icon name="command" size={11} className="shrink-0" />
-      <span className="min-w-0 truncate font-mono text-[11px]">/{id}</span>
-      {optionLabel ? <span className="min-w-0 truncate text-[11px]">· {optionLabel}</span> : null}
+      <span className="min-w-0 truncate font-mono text-2xs">/{id}</span>
+      {optionLabel ? <span className="min-w-0 truncate text-2xs">· {optionLabel}</span> : null}
     </>
   )
   return (
@@ -70,7 +70,7 @@ export function CommandChip({
       className="flex max-w-[240px] items-center gap-1 rounded-[var(--r-row)] border border-accent/30 bg-accent/10 py-0.5 pl-1 pr-0.5 text-2xs text-accent"
     >
       {onClick ? (
-        <button type="button" onClick={onClick} className="flex min-w-0 items-center gap-1 rounded-[3px] text-left hover:bg-accent/15">
+        <button type="button" onClick={onClick} className="flex min-w-0 items-center gap-1 rounded-inline text-left hover:bg-accent/15">
           {content}
         </button>
       ) : content}
@@ -79,7 +79,7 @@ export function CommandChip({
           type="button"
           aria-label={t('agent.command.remove')}
           onClick={onRemove}
-          className="flex h-4 w-4 shrink-0 items-center justify-center rounded-[3px] text-accent/70 hover:bg-accent/15 hover:text-accent"
+          className="flex h-4 w-4 shrink-0 items-center justify-center rounded-inline text-accent/70 hover:bg-accent/15 hover:text-accent"
         >
           <Icon name="close" size={10} />
         </button>
@@ -102,13 +102,13 @@ export function SkillChip({
       className="flex max-w-[260px] items-center gap-1 rounded-[var(--r-row)] border border-line-soft bg-agent-block py-0.5 pl-1 pr-0.5 text-2xs text-fg/80"
     >
       <Icon name="sparkle" size={11} className="shrink-0 text-accent" />
-      <span className={`min-w-0 font-mono text-[11px] ${onRemove ? 'truncate' : 'whitespace-pre-wrap break-all'}`}>{skill.name}</span>
+      <span className={`min-w-0 font-mono text-2xs ${onRemove ? 'truncate' : 'whitespace-pre-wrap break-all'}`}>{skill.name}</span>
       {onRemove ? (
         <button
           type="button"
           aria-label={t('agent.skill.remove')}
           onClick={onRemove}
-          className="flex h-4 w-4 shrink-0 items-center justify-center rounded-[3px] text-muted/70 hover:bg-hover hover:text-fg"
+          className="flex h-4 w-4 shrink-0 items-center justify-center rounded-inline text-subtle hover:bg-hover hover:text-fg"
         >
           <Icon name="close" size={10} />
         </button>

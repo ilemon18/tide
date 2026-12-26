@@ -1,3 +1,4 @@
+import { IconButton } from './Button'
 import { memo, useId, useState } from 'react'
 import { useT } from '../i18n'
 import { useAgent, type AgentQueuedMessage } from '../store/agent'
@@ -38,8 +39,7 @@ type Props = {
   onFollow: () => void
 }
 
-const iconButton = 'flex h-5 w-5 shrink-0 items-center justify-center rounded-[3px] text-muted hover:bg-hover hover:text-fg disabled:cursor-not-allowed disabled:opacity-35'
-const actionButton = 'shrink-0 rounded-[3px] px-1.5 py-0.5 text-accent hover:bg-accent/10 disabled:cursor-not-allowed disabled:opacity-40'
+const actionButton = 'shrink-0 rounded-inline px-1.5 py-0.5 text-accent hover:bg-accent/10 disabled:cursor-not-allowed disabled:opacity-40'
 
 /** Streaming updates leave the queue alone. Build attachment copy text only on demand. */
 export const AgentQueue = memo(function AgentQueue({
@@ -61,7 +61,7 @@ export const AgentQueue = memo(function AgentQueue({
     <div className="min-w-0 rounded-[var(--r-row)] border border-line-soft bg-agent-field text-2xs text-muted">
       <div className="flex items-center gap-1 px-1 py-0.5">
         <button type="button" aria-expanded={expanded} aria-controls={expanded ? listId : undefined}
-          className="flex min-w-0 items-center gap-1 rounded-[3px] bg-agent-field px-1 py-1 hover:bg-hover"
+          className="flex min-w-0 items-center gap-1 rounded-inline bg-agent-field px-1 py-1 hover:bg-hover"
           onClick={() => setExpanded(value => !value)}>
           <Icon name={expanded ? 'chevron-down' : 'chevron-right'} size={12} className="shrink-0" />
           <span className={paused ? 'truncate text-warning' : 'truncate'}>{t(paused ? 'agent.queue.paused' : 'agent.queue.badge')}</span>
@@ -94,7 +94,7 @@ export const AgentQueue = memo(function AgentQueue({
                   <span className="tabular-nums">{index + 1}</span>
                   <div className="flex min-w-16 flex-1 items-center gap-1 overflow-hidden">
                     {item.command && (
-                      <span className="max-w-[50%] shrink-0 truncate rounded-[3px] bg-accent/10 px-1 font-mono text-accent">
+                      <span className="max-w-[50%] shrink-0 truncate rounded-inline bg-accent/10 px-1 font-mono text-accent">
                         /{item.command}{option ? ' · ' + option : ''}
                       </span>
                     )}
@@ -109,11 +109,11 @@ export const AgentQueue = memo(function AgentQueue({
                     {!item.action && (canUp || canDown) && ([-1, 1] as const).map(direction => {
                       const label = t(direction < 0 ? 'agent.queue.up' : 'agent.queue.down')
                       return (
-                        <button key={direction} type="button" className={iconButton} aria-label={label} data-tip={label}
+                        <IconButton key={direction} size="xs" label={label}
                           disabled={busy || !(direction < 0 ? canUp : canDown)}
                           onClick={() => useAgent.getState().moveQueued(chatId, item.id, direction)}>
                           <Icon name={direction < 0 ? 'arrow-up' : 'arrow-down'} size={12} />
-                        </button>
+                        </IconButton>
                       )
                     })}
                     {beforeBarrier && (
@@ -130,15 +130,15 @@ export const AgentQueue = memo(function AgentQueue({
                     <CopyButton getText={() => serializeQueuedMessage(item)} label={t('agent.copy.queued')}
                       tip={t('agent.copy.queued')} iconOnly className="h-5 w-5" />
                     {item.action !== 'restart-session' && (
-                      <button type="button" aria-label={t('agent.queue.edit')} data-tip={t('agent.queue.edit')}
-                        className={iconButton} disabled={busy} onClick={() => useAgent.getState().editQueued(chatId, item.id)}>
+                      <IconButton size="xs" label={t('agent.queue.edit')}
+                        disabled={busy} onClick={() => useAgent.getState().editQueued(chatId, item.id)}>
                         <Icon name="edit" size={11} />
-                      </button>
+                      </IconButton>
                     )}
-                    <button type="button" aria-label={t('agent.queue.remove')} data-tip={t('agent.queue.remove')}
-                      className={iconButton} disabled={busy} onClick={() => useAgent.getState().removeQueued(chatId, item.id)}>
+                    <IconButton size="xs" label={t('agent.queue.remove')}
+                      disabled={busy} onClick={() => useAgent.getState().removeQueued(chatId, item.id)}>
                       <Icon name="close" size={12} />
-                    </button>
+                    </IconButton>
                   </div>
                 </div>
               </li>

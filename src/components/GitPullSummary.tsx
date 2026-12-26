@@ -24,7 +24,7 @@ export default function PullSummary({ root, summary, agentEnabled }: Props) {
     branch: summary.range.branch, commits: summary.commitCount, files: summary.fileCount,
   })
   return (
-    <div className="mx-2 mb-1 flex items-center gap-1 rounded-[4px] bg-hover px-1.5 text-2xs">
+    <div className="mx-2 mb-1 flex items-center gap-1 rounded-inline bg-hover px-1.5 text-2xs">
       <button type="button" className="flex min-w-0 flex-1 cursor-pointer items-center gap-1.5 py-1.5 text-left hover:text-accent"
         aria-haspopup="dialog" data-tip={t('git.pullSummary.title')} onClick={() => setOpen(true)}>
         <Icon name="arrow-down" size={12} className="shrink-0 text-success" />

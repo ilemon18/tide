@@ -625,10 +625,14 @@ it('combines incoming and outgoing counts in the repository sync button', () => 
   expect(button('git.refreshTip')).toBeTruthy()
 })
 
-it('keeps fetch progress accessible without a second visible status row', () => {
-  git.busy = 'fetch'
+it.each([
+  ['fetch', 'git.fetchAllTip'],
+  ['pull', 'git.pull'],
+  ['push', 'git.pushing'],
+] as const)('keeps %s progress accessible without a second visible status row', (action, label) => {
+  git.busy = action
   render(<GitPanel />)
-  const status = screen.getByText('git.fetchAllTip')
+  const status = screen.getByText(label)
   expect(status.getAttribute('role')).toBe('status')
   expect(status.classList.contains('sr-only')).toBe(true)
   expect(button('status.syncTip').getAttribute('aria-disabled')).toBe('true')
@@ -675,7 +679,7 @@ it('opens a local-branch picker from the complete branch name', () => {
   git.statuses['/repo'].branch = 'feature/a-long-branch-name'
   render(<GitPanel />)
   const branch = button('feature/a-long-branch-name')
-  expect(branch.title).toBe('feature/a-long-branch-name')
+  expect(branch.dataset.tip).toBe('feature/a-long-branch-name')
   fireEvent.click(branch)
   expect(ui.openBranchMenu).toHaveBeenCalledWith({ root: '/repo', localOnly: true })
 })

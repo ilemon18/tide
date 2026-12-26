@@ -1,5 +1,6 @@
 @import 'tailwindcss';
 @import '@xterm/xterm/css/xterm.css';
+@import './controls.css';
 @import './overlays.css';
 @import './liquid-glass.css';
 @import './one-ui.css';
@@ -325,6 +326,7 @@
   --color-status-bar: var(--c-status-bar);
   --color-line: var(--c-border);
   --color-fg: var(--c-fg);
+  --color-subtle: color-mix(in srgb, var(--c-muted) 88%, var(--c-bg));
   --color-muted: var(--c-muted);
   --color-accent: var(--c-accent);
   --color-accent-fg: var(--c-accent-fg);
@@ -360,6 +362,7 @@
   --color-line-soft: var(--c-border-soft);
 
   /* Metric tokens: radii, motion (palette-independent) */
+  --radius-inline: var(--r-inline);
   --radius-row: var(--r-row);
   --radius-sel: var(--r-sel);
   --radius-control: var(--r-control);
@@ -448,6 +451,7 @@
   --c-status-bar: var(--c-panel);
 
   /* ---- Metric tokens (Islands style): palette-independent, shared by all 21 themes ---- */
+  --r-inline: min(6px, var(--r-row));
   --r-row: 4px; /* rows, menu items */
   --r-sel: 5px; /* list selection block */
   --r-control: 4px; /* buttons, segmented controls */
@@ -1160,34 +1164,6 @@
     user-select: text;
     -webkit-user-select: text;
   }
-
-  .toolbar-icon {
-    display: flex;
-    flex: none;
-    align-items: center;
-    justify-content: center;
-    width: 26px;
-    height: 26px;
-    border-radius: var(--r-control);
-    color: var(--c-muted);
-    transition: color 120ms, background-color 120ms;
-  }
-
-  .toolbar-icon:enabled:is(:hover, :focus-visible) {
-    background-color: var(--c-hover-soft);
-    color: var(--c-fg);
-  }
-
-  .toolbar-icon:enabled:active {
-    background-color: var(--c-hover-strong);
-  }
-
-  .toolbar-icon[data-danger]:enabled:is(:hover, :focus-visible, :active) {
-    color: var(--c-danger);
-    background-color: color-mix(in srgb, var(--c-danger) 12%, transparent);
-  }
-
-  .toolbar-icon:disabled { opacity: 0.4; }
 
   :is(.toolbar-icon, .tab-pill button, .tide-status-bar button, .row-hover button,
       .tide-editor-header button, .overlay-quick-surface button):focus-visible {
@@ -2199,11 +2175,8 @@ html[data-pointer-drag='true'] * { cursor: grabbing !important; }
   box-shadow: inset 3px 0 var(--c-accent);
 }
 .tide-status-bar { scrollbar-width: none; }
-.tide-status-bar .status-overflow { display: none; }
 @media (max-width: 1080px) {
-  .tide-status-bar .status-details { display: none; }
   .tide-status-bar .status-trailing { position: sticky; right: 0; background: var(--c-status-bar); }
-  .tide-status-bar .status-overflow { display: inline-flex; }
 }
 .tide-status-bar::-webkit-scrollbar { display: none; }
 @media (max-width: 960px) {

@@ -151,7 +151,6 @@ export function GitActionsMenuButton({ root }: { root: string }) {
         aria-busy={loading || running || actionRunning}
         data-git-action-root={root}
         data-tip={t('git.actions.title')}
-        title={t('git.actions.title')}
         disabled={busy || loading || running || actionRunning}
         onClick={(event) => void openMenu(event)}
       >

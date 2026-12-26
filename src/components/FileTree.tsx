@@ -995,7 +995,7 @@ export function FileTree() {
         <TideEmptyState label={t('explorer.empty')} />
         <button
           onClick={() => void openFolderDialog()}
-          className="rounded bg-accent px-3 py-1.5 text-sm font-medium text-accent-fg"
+          className="rounded ui-filled bg-accent px-3 py-1.5 text-sm font-medium text-accent-fg"
         >
           {t('explorer.openFolder')}
         </button>

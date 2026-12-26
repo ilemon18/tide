@@ -1,6 +1,7 @@
+import { SearchField, Textarea } from './Fields'
 import { useShallow } from 'zustand/react/shallow'
 import { playTaskSound } from '../lib/agentTaskSounds'
-import { Row, Card, Toggle, SettingReset, settingsTextarea } from './SettingsControls'
+import { Row, Card, Toggle, SettingReset } from './SettingsControls'
 import { ReleaseNotes } from './ReleaseNotes'
 import { ConfigSettings } from './ConfigSettings'
 import { ShortcutSettings } from './ShortcutSettings'
@@ -392,9 +393,9 @@ export function SettingsView() {
               const slot = side === 'dark' ? settings.themeDark : settings.themeLight
               return (
                 <div key={group.group} className="mb-2.5 last:mb-0">
-                  <div className="mb-1 flex items-baseline gap-1.5 text-2xs text-muted/70">
+                  <div className="mb-1 flex items-baseline gap-1.5 text-2xs text-subtle">
                     <span>{t(group.titleKey)}</span>
-                    <span className="text-muted/50">
+                    <span className="text-subtle">
                       {side === 'dark'
                         ? t('settings.appearance.nightSlot')
                         : t('settings.appearance.daySlot')}
@@ -415,7 +416,7 @@ export function SettingsView() {
                               : 'border-line text-muted hover:bg-hover hover:text-fg'
                           }`}
                         >
-                          <span className="flex overflow-hidden rounded-[3px] border border-black/20">
+                          <span className="flex overflow-hidden rounded-inline border border-black/20">
                             {[p.ui.bg, p.ui.accent, p.syntax.string, p.syntax.keyword].map(
                               (color, i) => (
                                 <span key={i} style={{ background: color, width: 5, height: 11 }} />
@@ -430,7 +431,7 @@ export function SettingsView() {
                 </div>
               )
             })}
-            <div className="pb-3 text-2xs text-muted/70">{t('settings.appearance.slotHint')}</div>
+            <div className="pb-3 text-2xs text-subtle">{t('settings.appearance.slotHint')}</div>
           </div>
         </Card>
 
@@ -557,7 +558,7 @@ export function SettingsView() {
                     key={tool.id}
                     onClick={() => void chooseTool(tool.id)}
                     disabled={busy}
-                    className={`flex items-center gap-1 ${pill(selected)} disabled:opacity-60`}
+                    className={`flex items-center gap-1 ${pill(selected)} disabled:opacity-40`}
                     data-tip={`${t(tool.hintKey)}${status ? ` · ${status}` : ''}`}
                   >
                     {busy ? (
@@ -567,12 +568,12 @@ export function SettingsView() {
                     ) : null}
                     {tool.label}
                     {!tool.bundled ? (
-                      <span className="text-2xs text-muted/70">
+                      <span className="text-2xs text-subtle">
                         {t('settings.editor.formatSystemBadge')}
                       </span>
                     ) : null}
                     {status ? (
-                      <span className={`text-2xs ${info?.installed ? 'text-muted/70' : 'text-warning'}`}>
+                      <span className={`text-2xs ${info?.installed ? 'text-subtle' : 'text-warning'}`}>
                         {status}
                       </span>
                     ) : null}
@@ -796,7 +797,7 @@ export function SettingsView() {
             <p id="agent-custom-prompt-hint" className="mt-0.5 text-xs leading-relaxed text-muted">
               {t('settings.agent.customPromptHint')}
             </p>
-            <textarea
+            <Textarea
               id="agent-custom-prompt"
               aria-label={t('settings.agent.customPrompt')}
               aria-describedby="agent-custom-prompt-hint"
@@ -806,7 +807,7 @@ export function SettingsView() {
                 'agentCustomPrompt',
                 event.target.value.slice(0, AGENT_CUSTOM_PROMPT_MAX_CHARS),
               )}
-              className={`${settingsTextarea} mt-2`}
+              className="min-h-[140px] resize-y mt-2"
             />
           </div>
         </Card>
@@ -870,7 +871,7 @@ export function SettingsView() {
                   }
                 })
               }}
-              className="flex shrink-0 items-center gap-1 rounded-[var(--r-control)] border border-line-soft px-2 py-0.5 text-2xs text-fg/80 transition-colors duration-fast hover:bg-hover disabled:cursor-not-allowed disabled:opacity-70 disabled:hover:bg-transparent"
+              className="flex shrink-0 items-center gap-1 rounded-[var(--r-control)] border border-line-soft px-2 py-0.5 text-2xs text-fg/80 transition-colors duration-fast hover:bg-hover disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent"
             >
               {agentProvidersLoading ? (
                 <>
@@ -902,7 +903,7 @@ export function SettingsView() {
                       <AgentProviderIcon
                         provider={provider.id}
                         size={14}
-                        className={provider.installed ? 'shrink-0 text-fg/80' : 'shrink-0 text-muted/50'}
+                        className={provider.installed ? 'shrink-0 text-fg/80' : 'shrink-0 text-subtle'}
                       />
                       <span className="truncate text-sm text-fg/90">{provider.name}</span>
                       <span className="min-w-0 truncate font-mono text-2xs text-muted">
@@ -1040,8 +1041,8 @@ export function SettingsView() {
   return (
     <div className="tide-settings absolute inset-0 flex overflow-hidden bg-bg">
       <nav className="settings-nav flex w-[min(32%,212px)] shrink-0 flex-col border-r border-line-soft bg-panel px-2 py-3">
-        <input type="search" ref={searchRef} aria-controls={hits ? resultsId : undefined}
-          aria-activedescendant={currentId} className="mb-2 w-full shrink-0 rounded-[var(--r-control)] border border-line bg-bg px-2 py-1.5 text-xs"
+        <SearchField ref={searchRef} aria-controls={hits ? resultsId : undefined}
+          aria-activedescendant={currentId} className="mb-2 shrink-0"
           value={query} aria-label={t('settings.search')} placeholder={t('settings.search')}
           onChange={event => changeQuery(event.target.value)}
           onKeyDown={event => {

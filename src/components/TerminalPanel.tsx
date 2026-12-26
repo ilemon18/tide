@@ -513,7 +513,7 @@ const TerminalContents = memo(function TerminalContents() {
       >
         {tabs.length === 0 ? (
           <div className="flex h-full flex-col items-center justify-center gap-2 text-sm text-muted">
-            <button type="button" className="flex items-center gap-1.5 rounded-[var(--r-control)] bg-panel-alt px-3 py-1.5 text-fg hover:bg-hover-strong"
+            <button type="button" className="flex items-center gap-1.5 rounded-[var(--r-control)] ui-filled bg-panel-alt px-3 py-1.5 text-fg hover:bg-hover-strong"
               onClick={() => open()}>
               <Icon name="plus" size={14} />{t('terminal.newTip')}
             </button>
@@ -551,7 +551,7 @@ const TerminalContents = memo(function TerminalContents() {
           <span>{t('terminal.exited')}</span>
           <button
             onClick={() => restart(activeTab.id)}
-            className="ml-auto flex items-center gap-1 rounded-[4px] border border-line px-2 py-[2px] text-muted hover:bg-hover hover:text-fg"
+            className="ml-auto flex items-center gap-1 rounded-inline border border-line px-2 py-[2px] text-muted hover:bg-hover hover:text-fg"
           >
             <Icon name="refresh" size={11} />
             {t('terminal.restart')}

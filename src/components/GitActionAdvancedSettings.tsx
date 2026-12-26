@@ -1,3 +1,4 @@
+import { Input } from './Fields'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type {
   GitAction,
@@ -167,7 +168,6 @@ export function GitActionAdvancedSettings({
             disabled={disabled}
             aria-label={t('git.actions.trigger.resetOutput')}
             data-tip={t('git.actions.trigger.resetOutput')}
-            title={t('git.actions.trigger.resetOutput')}
             onClick={() => onActionChange({ ...action, showOutput: undefined })}
           >
             {t('git.actions.trigger.resetOutput')}
@@ -190,7 +190,6 @@ export function GitActionAdvancedSettings({
             className={`flex h-4 w-4 shrink-0 cursor-pointer items-center justify-center rounded transition-colors duration-fast hover:bg-hover ${triggerConflict ? 'text-danger' : triggerIssue ? 'text-warning' : 'text-muted hover:text-accent'}`}
             aria-label={t('git.actions.trigger.helpLabel')}
             data-tip={triggerTip}
-            title={triggerTip}
           >
             <Icon name="message-question" size={13} />
           </button>
@@ -278,8 +277,8 @@ export function GitActionAdvancedSettings({
           {trigger.enabled && !trigger.autoRun ? (
             <label className="flex shrink-0 items-center gap-1.5 whitespace-nowrap text-2xs text-muted">
               {t('git.actions.trigger.promptSeconds')}
-              <input
-                className={settingsInput.replace('w-full', 'w-[88px]') + ' px-1 text-center'}
+              <Input
+                className="w-[88px] px-1 text-center"
                 type="number"
                 min={limits.limits.triggerPromptSecondsMin}
                 max={limits.limits.triggerPromptSecondsMax}
@@ -353,7 +352,6 @@ function GitActionMultiPicker({
         aria-haspopup="menu"
         aria-expanded={Boolean(menu)}
         data-tip={title}
-        title={title}
         onClick={() => {
           if (menu) {
             setMenu(null)

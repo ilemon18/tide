@@ -156,6 +156,9 @@ it('shows the empty state only in the list, without a duplicate footer', () => {
   const empty = screen.getByRole('status', { name: 'No matches' })
   expect(screen.queryByText('No matches')).toBeNull()
   expect(empty.querySelector('svg')).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: 'Clear search' }))
+  expect(useSearch.getState().setQuery).toHaveBeenCalledWith('')
+  expect(document.activeElement).toBe(screen.getByRole('textbox', { name: 'Search' }))
 })
 
 it('collapses a file from its header row', () => {

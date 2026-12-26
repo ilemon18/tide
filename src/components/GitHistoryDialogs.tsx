@@ -1,3 +1,4 @@
+import { Textarea } from './Fields'
 import { useEffect, useId, useRef, useState, type MouseEvent as ReactMouseEvent } from 'react'
 import { api, type GitGraphCommit, type GitHistoryAction, type GitRebaseEntry, type GitRebasePlan, type GitFile } from '../lib/ipc'
 import { useT } from '../i18n'
@@ -308,13 +309,13 @@ export function GitHistoryDialogs({ dialog, onClose, onChanged }: { dialog: GitH
         <ModalOverlay size="form" height="compact" labelledBy={messageTitleId} dismissOnBackdrop onClose={() => setMessage(null)}>
           <DialogHeader title={t('git.rebase.message')} titleId={messageTitleId} />
           <DialogBody>
-            <textarea
+            <Textarea
               data-dialog-initial-focus
               aria-label={t('git.graph.message')}
               value={message.value}
               maxLength={budget.gitRebaseMessageBytes()}
               onChange={event => setMessage({ ...message, value: event.target.value })}
-              className={`${settingsInput} h-[260px] resize-none font-mono`}
+              className="h-[260px] resize-none font-mono"
             />
             {!messageFits(message.value) ? <p role="alert" className="mt-2 text-xs text-danger">{t('error.git.outputLimit')}</p> : null}
           </DialogBody>

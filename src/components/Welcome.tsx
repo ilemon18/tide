@@ -57,7 +57,7 @@ export function Welcome() {
           <div className="welcome-shortcut-grid">
             <button
               onClick={() => void openFileDialog()}
-              className="flex min-w-0 items-start gap-2 rounded-[var(--r-popup)] bg-panel px-3 py-2 text-left text-sm transition-[background-color,box-shadow] duration-fast hover:bg-hover hover:shadow-lift"
+              className="flex min-w-0 items-start gap-2 rounded-[var(--r-popup)] welcome-card bg-panel px-3 py-2 text-left text-sm transition-[background-color,box-shadow] duration-fast hover:bg-hover hover:shadow-lift"
             >
               <Icon name="files" size={16} className="mt-0.5 shrink-0 text-accent" />
               <span className="flex min-w-0 flex-1 flex-col gap-0.5 self-stretch justify-between">
@@ -68,7 +68,7 @@ export function Welcome() {
             <button
               data-primary={!currentRoot}
               onClick={() => void openFolderDialog()}
-              className="flex min-w-0 items-start gap-2 rounded-[var(--r-popup)] bg-panel px-3 py-2 text-left text-sm transition-[background-color,box-shadow] duration-fast hover:bg-hover hover:shadow-lift"
+              className="flex min-w-0 items-start gap-2 rounded-[var(--r-popup)] welcome-card bg-panel px-3 py-2 text-left text-sm transition-[background-color,box-shadow] duration-fast hover:bg-hover hover:shadow-lift"
             >
               <Icon name="folder-open" size={16} className="mt-0.5 shrink-0 text-accent" />
               <span className="flex min-w-0 flex-1 flex-col gap-0.5 self-stretch justify-between">
@@ -80,7 +80,7 @@ export function Welcome() {
               data-primary={!!currentRoot}
               onClick={() => openQuickOpen()}
               disabled={roots.length === 0}
-              className="flex min-w-0 items-start gap-2 rounded-[var(--r-popup)] bg-panel px-3 py-2 text-left text-sm transition-[background-color,box-shadow] duration-fast hover:bg-hover disabled:opacity-40 disabled:hover:shadow-none"
+              className="flex min-w-0 items-start gap-2 rounded-[var(--r-popup)] welcome-card bg-panel px-3 py-2 text-left text-sm transition-[background-color,box-shadow] duration-fast hover:bg-hover disabled:opacity-40 disabled:hover:shadow-none"
             >
               <Icon name="search" size={16} className="mt-0.5 shrink-0 text-accent" />
               <span className="flex min-w-0 flex-1 flex-col gap-0.5 self-stretch justify-between">
@@ -90,7 +90,7 @@ export function Welcome() {
             </button>
             <button
               onClick={() => void newWindow()}
-              className="flex min-w-0 items-start gap-2 rounded-[var(--r-popup)] bg-panel px-3 py-2 text-left text-sm transition-[background-color,box-shadow] duration-fast hover:bg-hover hover:shadow-lift"
+              className="flex min-w-0 items-start gap-2 rounded-[var(--r-popup)] welcome-card bg-panel px-3 py-2 text-left text-sm transition-[background-color,box-shadow] duration-fast hover:bg-hover hover:shadow-lift"
             >
               <Icon name="window" size={16} className="mt-0.5 shrink-0 text-accent" />
               <span className="flex min-w-0 flex-1 flex-col gap-0.5 self-stretch justify-between">
@@ -100,7 +100,7 @@ export function Welcome() {
             </button>
             <button
               onClick={() => setOverlay('commands')}
-              className="flex min-w-0 items-start gap-2 rounded-[var(--r-popup)] bg-panel px-3 py-2 text-left text-sm transition-[background-color,box-shadow] duration-fast hover:bg-hover hover:shadow-lift"
+              className="flex min-w-0 items-start gap-2 rounded-[var(--r-popup)] welcome-card bg-panel px-3 py-2 text-left text-sm transition-[background-color,box-shadow] duration-fast hover:bg-hover hover:shadow-lift"
             >
               <Icon name="command" size={16} className="mt-0.5 shrink-0 text-accent" />
               <span className="flex min-w-0 flex-1 flex-col gap-0.5 self-stretch justify-between">
@@ -130,7 +130,7 @@ export function Welcome() {
               {recentOnly.map((item) => (
                 <div
                   key={item.path}
-                  className="group relative flex h-8 min-w-0 items-center rounded-[var(--r-popup)] bg-panel transition-colors duration-fast hover:bg-hover"
+                  className="group relative flex h-8 min-w-0 items-center rounded-[var(--r-popup)] welcome-card bg-panel transition-colors duration-fast hover:bg-hover"
                 >
                   <button
                     type="button"
@@ -187,7 +187,7 @@ export function Welcome() {
             <button
               type="button"
               aria-label={t('favorites.more')}
-              data-tip={favoriteFilesTip}
+              data-tip-keys data-tip={favoriteFilesTip}
               onClick={() => setOverlay('favorites')}
               className="flex h-6 w-6 shrink-0 items-center justify-center rounded-[var(--r-control)] text-muted transition-colors duration-fast hover:bg-hover hover:text-fg"
             >
@@ -201,7 +201,7 @@ export function Welcome() {
                   key={file.path}
                   type="button"
                   onClick={() => openFavorite(file.path)}
-                  className="flex h-8 min-w-0 cursor-pointer items-center gap-1.5 rounded-[var(--r-popup)] bg-panel px-2 text-left text-xs text-muted transition-colors duration-fast hover:bg-hover hover:text-fg"
+                  className="flex h-8 min-w-0 cursor-pointer items-center gap-1.5 rounded-[var(--r-popup)] welcome-card bg-panel px-2 text-left text-xs text-muted transition-colors duration-fast hover:bg-hover hover:text-fg"
                   data-tip={file.path}
                 >
                   <FileIcon name={file.name} size={13} className="shrink-0" />
@@ -213,7 +213,7 @@ export function Welcome() {
               ))}
             </div>
           ) : (
-            <p className="text-xs text-muted/70">{t('favorites.empty')}</p>
+            <p className="text-xs text-subtle">{t('favorites.empty')}</p>
           )}
         </section>
       </div>

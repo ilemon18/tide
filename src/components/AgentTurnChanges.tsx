@@ -17,7 +17,7 @@ import { Icon } from './Icon'
 
 const TurnPreview = lazy(() => import('./AgentTurnChangesPreview'))
 
-const actionClass = 'flex cursor-pointer items-center gap-1 rounded-[3px] border border-line-soft px-1.5 py-0.5 text-fg/80 transition-colors duration-fast hover:bg-hover hover:text-fg disabled:cursor-not-allowed disabled:opacity-40'
+const actionClass = 'flex cursor-pointer items-center gap-1 rounded-inline border border-line-soft px-1.5 py-0.5 text-fg/80 transition-colors duration-fast hover:bg-hover hover:text-fg disabled:cursor-not-allowed disabled:opacity-40'
 
 function statusTone(status: string): string {
   if (status === 'A') return 'text-success'
@@ -250,13 +250,13 @@ export const AgentTurnChanges = memo(function AgentTurnChanges({
               type="button"
               title={fileLabel(file)}
               onClick={() => canPreview ? setPreview({ index }) : void useTabs.getState().openDiff(root, file.path, false)}
-              className="group flex min-w-0 flex-1 cursor-pointer items-center gap-1.5 rounded-[3px] px-1 py-1 text-left transition-colors duration-fast hover:bg-hover"
+              className="group flex min-w-0 flex-1 cursor-pointer items-center gap-1.5 rounded-inline px-1 py-1 text-left transition-colors duration-fast hover:bg-hover"
             >
               <FileIcon name={basename(file.path)} size={12} className="shrink-0" />
               <span className={`w-[10px] shrink-0 font-mono ${statusTone(file.status)}`}>
                 {file.status}
               </span>
-              <span className="min-w-0 flex-1 truncate font-mono text-[11px] text-fg/75 group-hover:text-fg">
+              <span className="min-w-0 flex-1 truncate font-mono text-2xs text-fg/75 group-hover:text-fg">
                 {fileLabel(file)}
               </span>
               {file.binary ? (
@@ -279,7 +279,7 @@ export const AgentTurnChanges = memo(function AgentTurnChanges({
                 data-tip={t(reviewed.has(file.path) ? 'agent.tasks.unmark' : 'agent.tasks.mark')}
                 disabled={pending || reviewing}
                 onClick={() => useAgent.getState().setFileReviewed(chatId, messageId, file.path, !reviewed.has(file.path))}
-                className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-[var(--r-control)] hover:bg-hover disabled:opacity-50 ${reviewed.has(file.path) ? 'text-success' : 'text-muted'}`}
+                className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-[var(--r-control)] hover:bg-hover disabled:opacity-40 ${reviewed.has(file.path) ? 'text-success' : 'text-muted'}`}
               >
                 <Icon name={reviewed.has(file.path) ? 'check-circle' : 'eye'} size={13} />
               </button>
@@ -300,7 +300,7 @@ export const AgentTurnChanges = memo(function AgentTurnChanges({
         <button
           type="button"
           onClick={() => setExpanded(true)}
-          className="flex w-fit items-center gap-1 rounded-[3px] px-1 text-accent hover:underline"
+          className="flex w-fit items-center gap-1 rounded-inline px-1 text-accent hover:underline"
         >
           <Icon name="chevron-down" size={10} />
           {t('agent.changes.showMore', { count: hidden })}
@@ -310,7 +310,7 @@ export const AgentTurnChanges = memo(function AgentTurnChanges({
         <button
           type="button"
           onClick={() => setExpanded(false)}
-          className="flex w-fit items-center gap-1 rounded-[3px] px-1 text-accent hover:underline"
+          className="flex w-fit items-center gap-1 rounded-inline px-1 text-accent hover:underline"
         >
           <Icon name="chevron-right" size={10} />
           {t('agent.changes.showLess')}

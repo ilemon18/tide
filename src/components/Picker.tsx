@@ -58,6 +58,7 @@ export function Picker({
   return (
     <>
       <button
+        data-ui="picker"
         ref={buttonRef}
         type="button"
         disabled={disabled}
@@ -72,7 +73,7 @@ export function Picker({
         }}
         className={className ?? (
           trigger
-            ? 'flex h-6 w-6 shrink-0 items-center justify-center rounded-[var(--r-control)] text-muted transition-colors duration-fast hover:bg-hover hover:text-fg disabled:cursor-not-allowed disabled:opacity-40'
+            ? 'ui-icon-button h-6 w-6'
             : `flex h-6 min-w-0 ${icon ? '' : 'max-w-[190px]'} items-center gap-1 rounded-[var(--r-control)] px-1.5 text-xs text-muted transition-colors duration-fast hover:bg-hover hover:text-fg disabled:cursor-not-allowed disabled:opacity-40`
         )}
       >
@@ -80,10 +81,10 @@ export function Picker({
           <>
             {icon ? <span aria-hidden="true" className="flex shrink-0 items-center">{icon}</span> : null}
             {label && !hideLabel ? (
-              <span className="shrink-0 text-muted/70">{label}</span>
+              <span className="shrink-0 text-subtle">{label}</span>
             ) : null}
             <span className={`min-w-0 truncate ${valueClassName ?? 'text-fg/80'}`}>{current?.label ?? value}</span>
-            <Icon name="chevron-down" size={10} className="shrink-0 text-muted/70" />
+            <Icon name="chevron-down" size={10} className="shrink-0 text-subtle" />
           </>
         )}
       </button>

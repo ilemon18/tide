@@ -1,3 +1,4 @@
+import { Input } from './Fields'
 import { useState } from 'react'
 import { useSettings } from '../store/settings'
 import { useUi } from '../store/ui'
@@ -225,7 +226,7 @@ export function AgentProvidersSettings() {
             type="button"
             onClick={add}
             disabled={providers.length >= PROVIDER_LIMITS.providers}
-            className="flex shrink-0 items-center gap-1 rounded-[var(--r-control)] border border-line-soft px-2 py-0.5 text-2xs text-fg/80 transition-colors duration-fast hover:bg-hover disabled:cursor-not-allowed disabled:opacity-70 disabled:hover:bg-transparent"
+            className="flex shrink-0 items-center gap-1 rounded-[var(--r-control)] border border-line-soft px-2 py-0.5 text-2xs text-fg/80 transition-colors duration-fast hover:bg-hover disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent"
           >
             <Icon name="plus" size={11} />
             {t('settings.agent.custom.add')}
@@ -271,12 +272,12 @@ export function AgentProvidersSettings() {
         {current ? (
           <>
             <Row label={t('settings.agent.custom.name')}>
-              <input
+              <Input density="compact"
                 value={current.name}
                 maxLength={PROVIDER_LIMITS.nameChars}
                 placeholder={current.id}
                 onChange={(e) => update(current.id, { name: e.target.value })}
-                className="w-[220px] rounded-[var(--r-control)] border border-line bg-bg px-2 py-1 text-xs text-fg outline-none focus:border-accent"
+                className="w-[220px]"
               />
             </Row>
             <Row label={t('settings.agent.custom.cli')} hint={t('settings.agent.custom.cliHint')}>
@@ -290,14 +291,13 @@ export function AgentProvidersSettings() {
               </Row>
             ) : null}
             <Row label={t('settings.agent.custom.baseUrl')} hint={urlInvalid ? t('settings.agent.custom.baseUrlInvalid') : undefined}>
-              <input
+              <Input density="compact"
                 value={current.baseUrl}
                 maxLength={PROVIDER_LIMITS.urlChars}
                 placeholder="https://api.example.com/v1"
                 onChange={(e) => update(current.id, { baseUrl: e.target.value })}
-                className={`w-[260px] rounded-[var(--r-control)] border bg-bg px-2 py-1 text-xs text-fg outline-none focus:border-accent ${
-                  urlInvalid ? 'border-danger' : 'border-line'
-                }`}
+                aria-invalid={urlInvalid}
+                className="w-[260px]"
               />
             </Row>
             <Row label={t('settings.agent.custom.apiKey')} hint={t('settings.agent.custom.apiKeyHint')}>
@@ -312,20 +312,20 @@ export function AgentProvidersSettings() {
                       type="button"
                       disabled={busy}
                       onClick={() => void clearKey(current)}
-                      className="rounded-[var(--r-control)] px-1.5 py-0.5 text-2xs text-muted hover:bg-hover hover:text-danger disabled:opacity-50"
+                      className="rounded-[var(--r-control)] px-1.5 py-0.5 text-2xs text-muted hover:bg-hover hover:text-danger disabled:opacity-40"
                     >
                       {t('settings.agent.custom.keyClear')}
                     </button>
                   </>
                 ) : (
                   <>
-                    <input
+                    <Input density="compact"
                       type={keyVisible ? 'text' : 'password'}
                       value={keyDraft}
                       maxLength={PROVIDER_LIMITS.keyChars}
                       placeholder={t('settings.agent.custom.apiKeyPlaceholder')}
                       onChange={(e) => setKeyDraft(e.target.value)}
-                      className="w-[200px] rounded-[var(--r-control)] border border-line bg-bg px-2 py-1 text-xs text-fg outline-none focus:border-accent"
+                      className="w-[200px]"
                     />
                     <button
                       type="button"
@@ -340,7 +340,7 @@ export function AgentProvidersSettings() {
                       type="button"
                       disabled={busy || !keyDraft.trim()}
                       onClick={() => void commitKey(current)}
-                      className="rounded-[var(--r-control)] px-1.5 py-0.5 text-2xs text-accent hover:bg-accent/10 disabled:cursor-not-allowed disabled:opacity-50"
+                      className="rounded-[var(--r-control)] px-1.5 py-0.5 text-2xs text-accent hover:bg-accent/10 disabled:cursor-not-allowed disabled:opacity-40"
                     >
                       {t('settings.agent.custom.keySave')}
                     </button>
@@ -362,7 +362,7 @@ export function AgentProvidersSettings() {
                   type="button"
                   onClick={() => addModel(current)}
                   disabled={draftModels.length >= PROVIDER_LIMITS.models}
-                  className="flex shrink-0 items-center gap-1 rounded-[var(--r-control)] border border-line-soft px-2 py-0.5 text-2xs text-fg/80 transition-colors duration-fast hover:bg-hover disabled:cursor-not-allowed disabled:opacity-70 disabled:hover:bg-transparent"
+                  className="flex shrink-0 items-center gap-1 rounded-[var(--r-control)] border border-line-soft px-2 py-0.5 text-2xs text-fg/80 transition-colors duration-fast hover:bg-hover disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent"
                 >
                   <Icon name="plus" size={11} />
                   {t('settings.agent.custom.addModel')}
@@ -374,19 +374,19 @@ export function AgentProvidersSettings() {
                 <div className="mt-2 flex flex-col gap-1">
                   {draftModels.map((model, index) => (
                     <div key={index} className="flex items-center gap-1.5">
-                      <input
+                      <Input density="compact"
                         value={model.id}
                         maxLength={PROVIDER_LIMITS.modelIdChars}
                         placeholder={t('settings.agent.custom.modelId')}
                         onChange={(e) => setModel(current, index, { id: e.target.value })}
-                        className="min-w-0 flex-1 rounded-[var(--r-control)] border border-line bg-bg px-2 py-1 font-mono text-xs text-fg outline-none focus:border-accent"
+                        className="min-w-0 flex-1 font-mono"
                       />
-                      <input
+                      <Input density="compact"
                         value={model.label ?? ''}
                         maxLength={PROVIDER_LIMITS.nameChars}
                         placeholder={t('settings.agent.custom.modelLabel')}
                         onChange={(e) => setModel(current, index, { label: e.target.value })}
-                        className="min-w-0 flex-1 rounded-[var(--r-control)] border border-line bg-bg px-2 py-1 text-xs text-fg outline-none focus:border-accent"
+                        className="min-w-0 flex-1"
                       />
                       {/* Limits need a labelled field each, so they live in a dialog; the row keeps
                           only what identifies the model. */}
@@ -469,7 +469,7 @@ export function AgentProvidersSettings() {
                   type="button"
                   disabled={testing || !current.baseUrl.trim() || enabledCustomModels(current).length === 0}
                   onClick={() => void runTest(current)}
-                  className="flex shrink-0 items-center gap-1 rounded-[var(--r-control)] border border-line-soft px-2 py-0.5 text-2xs text-fg/80 transition-colors duration-fast hover:bg-hover disabled:cursor-not-allowed disabled:opacity-70 disabled:hover:bg-transparent"
+                  className="flex shrink-0 items-center gap-1 rounded-[var(--r-control)] border border-line-soft px-2 py-0.5 text-2xs text-fg/80 transition-colors duration-fast hover:bg-hover disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent"
                 >
                   {testing ? (
                     <>

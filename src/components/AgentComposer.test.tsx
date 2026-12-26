@@ -106,29 +106,6 @@ it('sends Enter and modifier Enter, keeps Shift+Enter, and ignores repeated Ente
   expect(onSend).toHaveBeenCalledTimes(3)
 })
 
-it('offers the read-page button only when a page is available, before send', () => {
-  vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} })
-  const onReadPage = vi.fn()
-  render(<AgentComposer root="/repo" dropChatId="chat" draft="hello" mentions={[]} skills={[]} provider="codex" model="" effort=""
-    running={false} onDraft={vi.fn()} onMentions={vi.fn()} onCommand={vi.fn()} onSkills={vi.fn()}
-    onProvider={vi.fn()} onModel={vi.fn()} onEffort={vi.fn()} onStop={vi.fn()} onSend={vi.fn()}
-    onReadPage={onReadPage} readPageEnabled />)
-  const button = screen.getByLabelText<HTMLButtonElement>('browser.read')
-  fireEvent.click(button)
-  expect(onReadPage).toHaveBeenCalledOnce()
-  vi.unstubAllGlobals()
-})
-
-it('disables the read-page button while no page is loaded and hides it without a handler', () => {
-  vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} })
-  const first = composer({ onReadPage: vi.fn(), readPageEnabled: false })
-  expect((screen.getByLabelText('browser.read') as HTMLButtonElement).disabled).toBe(true)
-  first.unmount()
-  composer()
-  expect(screen.queryByLabelText('browser.read')).toBeNull()
-  vi.unstubAllGlobals()
-})
-
 it.each(['中文', '日本語'])('prioritizes %s composition over sends and tag removal including WebKit end ordering', text => {
   const { input, onSend, onMentions } = composer({ draft: 'hello', mentions: [{ rel: 'a.ts', isDir: false }] })
   fireEvent.compositionStart(input)

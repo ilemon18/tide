@@ -256,7 +256,7 @@ export function ContextMenu({
             placeholder={searchLabel}
             spellCheck={false}
             value={search}
-            className="h-7 w-full rounded border border-line bg-bg px-2 text-xs text-fg"
+            className="ui-field h-7 text-xs"
             onChange={(event) => {
               setSearch(event.target.value)
               setActiveIndex(-1)
@@ -308,11 +308,14 @@ export function ContextMenu({
               item.onClick?.()
             }}
             aria-pressed={item.checked}
+            data-selected={(checked && !item.danger) || undefined}
+            data-highlighted={highlighted || undefined}
             onContextMenu={event => { event.preventDefault(); event.stopPropagation(); item.onContextMenu?.({ x: event.clientX, y: event.clientY }) }}
-            className={`mx-1 flex ${item.description ? 'min-h-7 py-1.5' : 'h-7'} w-[calc(100%_-_8px)] items-center justify-between gap-6 rounded-[var(--r-row)] px-2 text-left text-sm transition-colors duration-fast ${
+            className={`ui-menu-item mx-1 ${item.description ? 'min-h-7 py-1.5' : 'h-7'} w-[calc(100%_-_8px)] justify-between gap-6 px-2 text-sm ${
               item.disabled
                 ? checked && item.danger ? 'cursor-not-allowed bg-danger/10 text-danger' : 'cursor-not-allowed text-muted opacity-40'
-                : `${highlighted ? 'bg-hover' : 'hover:bg-hover'} ${checked && item.danger ? 'bg-danger/10 text-danger' : textTone}`
+                : checked ? item.danger ? 'bg-danger/10 text-danger' : textTone
+                : `${highlighted ? 'bg-hover' : 'hover:bg-hover'} ${textTone}`
             }`}
           >
             <span className="flex min-w-0 items-center gap-2">{item.icon ? <Icon name={item.icon} size={14} className="shrink-0" /> : null}<span className="min-w-0"><span className="block truncate">{item.label}</span>{item.description ? <span className="block whitespace-normal text-xs text-muted">{item.description}</span> : null}</span></span>
@@ -321,7 +324,7 @@ export function ContextMenu({
                 {item.checked ? <Icon name="check" size={11} /> : null}
               </span>
             ) : item.shortcut ? (
-              <span className="ml-auto shrink-0 whitespace-nowrap text-xs text-muted/70">{item.shortcut}</span>
+              <span className="ml-auto shrink-0 whitespace-nowrap text-xs text-subtle">{item.shortcut}</span>
             ) : item.submenu?.length ? (
               <span className="shrink-0 text-sm text-muted" aria-hidden="true">›</span>
             ) : null}

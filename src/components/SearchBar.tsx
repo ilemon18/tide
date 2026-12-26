@@ -203,7 +203,7 @@ export function SearchBar({ onClose, focusSeq }: Props) {
           <Icon name={showReplace ? 'chevron-down' : 'chevron-right'} size={12} />
         </button>
 
-        <div className="flex min-w-0 flex-1 items-center gap-1 rounded-[var(--r-field)] border border-line bg-bg px-1.5 focus-within:border-accent">
+        <div className="flex min-w-0 flex-1 items-center gap-1 ui-field-group px-1.5">
           <input
             ref={inputRef}
             value={query}
@@ -220,7 +220,7 @@ export function SearchBar({ onClose, focusSeq }: Props) {
             }}
             placeholder={t('findbar.placeholder')}
             spellCheck={false}
-            className="h-[24px] min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-muted/60"
+            className="h-[24px] min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-muted"
           />
           <span className="shrink-0 whitespace-nowrap text-2xs text-muted">
             {query ? (count === 0 ? t('findbar.noResults') : `${index || 1} / ${count}`) : ''}
@@ -273,7 +273,7 @@ export function SearchBar({ onClose, focusSeq }: Props) {
 
       {showReplace ? (
         <div className="flex items-center gap-1 px-1.5 pb-1.5 pl-[26px]">
-          <div className="flex min-w-0 flex-1 items-center rounded-[var(--r-field)] border border-line bg-bg px-1.5 focus-within:border-accent">
+          <div className="flex min-w-0 flex-1 items-center ui-field-group px-1.5">
             <input
               ref={replaceRef}
               value={replacement}
@@ -290,7 +290,7 @@ export function SearchBar({ onClose, focusSeq }: Props) {
               }}
               placeholder={t('findbar.replacePlaceholder')}
               spellCheck={false}
-              className="h-[24px] min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-muted/60"
+              className="h-[24px] min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-muted"
             />
           </div>
           <button

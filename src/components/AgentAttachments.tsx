@@ -30,7 +30,7 @@ export function AgentAttachments({ attachments = [], onRemove, previewImages = f
         {attachments.map(item => {
           const remove = onRemove ? (
             <button type="button" onClick={() => onRemove(item.id)} aria-label={t('agent.context.remove')}
-              className="flex h-4 w-4 shrink-0 items-center justify-center rounded-[3px] text-muted/70 hover:bg-hover hover:text-fg">
+              className="flex h-4 w-4 shrink-0 items-center justify-center rounded-inline text-subtle hover:bg-hover hover:text-fg">
               <Icon name="close" size={10} />
             </button>
           ) : null
@@ -58,7 +58,7 @@ export function AgentAttachments({ attachments = [], onRemove, previewImages = f
                   previewTriggerRef.current = event.currentTarget
                   setPreviewImage(item)
                 }}
-                className="flex h-4 w-4 shrink-0 items-center justify-center rounded-[3px] text-muted/70 hover:bg-hover hover:text-fg"
+                className="flex h-4 w-4 shrink-0 items-center justify-center rounded-inline text-subtle hover:bg-hover hover:text-fg"
               >
                 <Icon name="eye" size={12} />
               </button>
@@ -66,7 +66,7 @@ export function AgentAttachments({ attachments = [], onRemove, previewImages = f
             return (
               <div key={item.id} className="flex min-w-0 items-center gap-1 rounded-[var(--r-row)] border border-line-soft bg-agent-block px-2 py-1 text-xs">
                 <FileIcon name={item.path} size={13} />
-                <span className="min-w-0 flex-1 truncate font-mono text-[11px] text-fg/80" title={item.path}>
+                <span className="min-w-0 flex-1 truncate font-mono text-2xs text-fg/80" title={item.path}>
                   {item.label && item.label !== item.path ? item.label : item.path.split('/').pop()}
                 </span>
                 {item.text
@@ -95,7 +95,7 @@ export function AgentAttachments({ attachments = [], onRemove, previewImages = f
                     ? <span>{t('agent.context.startup', { path: item.startupRel === null ? t('agent.context.locationUnavailable') : item.startupRel || '.' })}</span> : null}
                   <CopyButton text={item.text} label={t('agent.context.copy')} tip={t('agent.context.copy')} iconOnly />
                 </div>
-                <pre className="mt-1 max-h-[140px] overflow-auto whitespace-pre-wrap break-words font-mono text-[11px] text-fg/80">{item.text}</pre>
+                <pre className="mt-1 max-h-[140px] overflow-auto whitespace-pre-wrap break-words font-mono text-2xs text-fg/80">{item.text}</pre>
               </details>
               {onRemove ? (
                 <button type="button" onClick={() => onRemove(item.id)} aria-label={t('agent.context.remove')}

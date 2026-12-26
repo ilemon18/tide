@@ -6,14 +6,15 @@ import { readTaskPage } from '../store/agent'
 import type { AgentChat as Chat, AgentMessage as Message, AgentQueuedMessage } from '../store/agent'
 import { projectChoice } from '../lib/agentProjectDefaults'
 import type { AgentDraft } from '../lib/agentCommand'
-import type { AgentChatPage } from '../lib/ipc'
+import { attachBrowserPage } from '../lib/actions'
+import { api, type AgentChatPage } from '../lib/ipc'
 const { state, initialChat, actions, settings } = vi.hoisted(() => {
   const initialChat: Chat = { v: 1, id: 'chat', title: 'Example', root: '/repo', provider: 'codex', model: '', effort: '',
     status: 'running', sessionId: null, error: null, createdAt: 0, updatedAt: 0,
     messages: [{ id: 'reply', role: 'assistant', at: 0, items: [{ id: 'text', type: 'text', text: 'Latest output' }] }],
   }
   const actions = { stop: vi.fn(), markChatFocused: vi.fn(), loadProviders: vi.fn(), loadCatalog: vi.fn(), loadPage: vi.fn(), loadHistory: vi.fn(), prefetchHistory: vi.fn().mockResolvedValue(undefined), clearHistory: vi.fn(), deleteChat: vi.fn().mockResolvedValue(true), resumeChat: vi.fn().mockResolvedValue(true), loadChat: vi.fn().mockResolvedValue(undefined), openChatTab: vi.fn(), sendMessage: vi.fn(), continuePlan: vi.fn(), continueInterrupted: vi.fn().mockResolvedValue(false), setQueuePaused: vi.fn().mockReturnValue(true), moveQueued: vi.fn(), interjectQueued: vi.fn(), removeQueued: vi.fn(), editQueued: vi.fn().mockReturnValue(true), resetChat: vi.fn().mockResolvedValue(true), newChatFrom: vi.fn() }
-  const settings = { agentEnabled: true, agentHistoryEnabled: true, shortcutOverrides: {} }
+  const settings = { browserEnabled: false, agentEnabled: true, agentHistoryEnabled: true, shortcutOverrides: {} }
   return { initialChat, actions, settings, state: {
     chats: { chat: initialChat } as Record<string, Chat>, pages: {} as Record<string, Partial<AgentChatPage>>,
     pageLoading: {} as Record<string, boolean>, loadingChats: {} as Record<string, boolean>, deletingChats: {} as Record<string, boolean>,
@@ -48,7 +49,8 @@ vi.mock('../store/workspace', () => ({ useWorkspace: { getState: () => ({ setAct
 vi.mock('../lib/paths', async importOriginal => ({
   ...await importOriginal<typeof import('../lib/paths')>(), isMac: () => platform.mac,
 }))
-vi.mock('../lib/actions', () => ({ openSettings: vi.fn() }))
+vi.mock('../lib/actions', () => ({ openSettings: vi.fn(), attachBrowserPage: vi.fn() }))
+vi.mock('@tauri-apps/api/event', () => ({ listen: async () => () => {} }))
 vi.mock('../i18n', () => ({ useT: () => (key: string) => key }))
 vi.mock('./AgentComposer', () => ({ AgentComposer: ({ draft, onSend, popupBoundaryRef, autoFocusKey, blockedReason }: {
   blockedReason?: string
@@ -118,6 +120,7 @@ beforeEach(() => {
   actions.setQueuePaused.mockClear()
   state.historyByRoot = {}
   state.providers = [{ id: 'codex', installed: true, supported: true }]
+  settings.browserEnabled = false
   settings.agentEnabled = true
   settings.agentHistoryEnabled = true
   planGate.value = null
@@ -130,6 +133,27 @@ beforeEach(() => {
   actions.sendMessage.mockReset()
 })
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.useRealTimers() })
+it('attaches a browser page to the current draft only when the browser is open and the chat is idle', async () => {
+  state.chats.chat.status = 'idle'
+  const { rerender } = render(<AgentChat chatId="chat" />)
+  expect(screen.queryByLabelText('browser.read')).toBeNull()
+
+  const browser = vi.spyOn(api, 'browserState').mockResolvedValue({ open: true, url: 'https://example.com' })
+  settings.browserEnabled = true
+  rerender(<AgentChat chatId="chat" />)
+  const button = screen.getByLabelText<HTMLButtonElement>('browser.read')
+  expect(button.disabled).toBe(true)
+  await act(async () => { await Promise.resolve() })
+  browser.mockRestore()
+  fireEvent.click(button)
+  expect(attachBrowserPage).toHaveBeenCalledWith('chat')
+  expect(actions.sendMessage).not.toHaveBeenCalled()
+
+  state.chats.chat.status = 'running'
+  rerender(<AgentChat chatId="chat" />)
+  expect(button.disabled).toBe(true)
+})
+
 it('opens summaries only for idle chats and releases the dialog when the pane is hidden', async () => {
   const { rerender } = render(<AgentChat chatId="chat" />)
   const button = () => screen.getByRole('button', { name: 'agent.summary.title' })

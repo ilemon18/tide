@@ -15,6 +15,7 @@ scope:
   - src/lib/svgIds.ts
   - public/theme-boot.js
   - src/styles/index.css
+  - src/styles/controls.css
   - src/styles/liquid-glass.css
   - src/styles/one-ui.css
 keywords:
@@ -49,6 +50,7 @@ owns file-icon ids. Persistence: [settings.md](./settings.md).
   Reduced transparency and lightweight use solid fills.
 - The project badge and activity bar share a borderless rail. `derivedSurfaceVars` in `palettes.ts` supplies its tint. Liquid Glass paints a continuous gradient on the navigation parent.
 - One UI 9 uses opaque cards, a separate shell canvas and blue row selections in both slots. Tide shares its corner radii and separate Git commit and options buttons in `one-ui.css`.
+- `controls.css` shares field, menu, badge and icon button states. Theme filled actions via `.ui-filled` and welcome surfaces via `.welcome-card`. Keep inline radii and metadata sizes tied to the theme and UI font. Preserve measured row heights.
 - Lifted surfaces, shell cards, navigation and popups use shared tokens, not per-theme component styles. Tide uses cool panels and blue selections. The five
   neutral light themes in `NEUTRAL_LIGHT_THEME_IDS` use the app-owned ramp (`#ffffff` chrome, `#fafaf8` panels and
   bars, `#f2f2f0` fills/shell/hover, `#eeeeec` selection, `#ebebe8` active) while keeping their fg/muted, borders,

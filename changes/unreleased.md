@@ -18,3 +18,7 @@
 - 可直接复制错误和警告，通知会保持显示。操作 Git 文件行和编辑器标签时，文件状态和未保存标记仍然可见。
 - Terminal controls explain when processes will end. Agent send hints identify paused queues and explain what is blocking a message.
 - 终端按钮会提示哪些操作将结束进程。Agent 发送提示会标明队列暂停状态和无法发送的原因。
+- The status bar keeps the theme picker and other actions visible in narrow windows. Scroll horizontally to reach them.
+- 窗口较窄时，主题选择器和其他操作仍在状态栏中，可横向滚动查看。
+- Tooltips preserve file names and paths as written. Clearing a search with no matches returns focus to the search field.
+- 工具提示会原样显示文件名和路径。搜索无结果时，清空搜索会让焦点回到搜索框。

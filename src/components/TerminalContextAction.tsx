@@ -17,7 +17,7 @@ export function TerminalContextAction({ tabId }: { tabId: string | null }) {
         const source = tabId ? terminalSelections.read(tabId) : null
         if (source) useAgent.getState().addContext(source.root, source.attachments)
       }}
-      className="flex h-6 w-6 shrink-0 items-center justify-center rounded text-muted hover:bg-hover hover:text-accent disabled:opacity-30">
+      className="flex h-6 w-6 shrink-0 items-center justify-center rounded text-muted hover:bg-hover hover:text-accent disabled:opacity-40">
       <Icon name="agent" size={15} />
     </button>
   )

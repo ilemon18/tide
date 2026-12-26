@@ -36,7 +36,7 @@ export class ErrorBoundary extends Component<Props, State> {
           </button>
           <button
             onClick={() => window.location.reload()}
-            className="rounded bg-accent px-3 py-1 text-sm font-medium text-accent-fg"
+            className="rounded ui-filled bg-accent px-3 py-1 text-sm font-medium text-accent-fg"
           >
             {t('errorBoundary.reload')}
           </button>

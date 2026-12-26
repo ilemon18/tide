@@ -145,7 +145,7 @@ export function AgentContextUsage({ chatId, continuingPlan }: Props) {
             </div>
             <button
               type="button"
-              className="mx-3 my-2 flex h-7 w-[calc(100%-1.5rem)] items-center justify-center rounded-[var(--r-control)] bg-panel-alt text-xs text-fg hover:bg-hover"
+              className="mx-3 my-2 flex h-7 w-[calc(100%-1.5rem)] items-center justify-center rounded-[var(--r-control)] ui-filled bg-panel-alt text-xs text-fg hover:bg-hover"
               aria-haspopup="dialog"
               onClick={() => {
                 setShowDetails(false)

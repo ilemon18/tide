@@ -1,3 +1,5 @@
+import { IconButton } from './Button'
+import { PanelError, PanelLoading } from './PanelState'
 import { TideEmptyState } from './TideMark'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useSearch } from '../store/search'
@@ -37,7 +39,7 @@ function OptionButton({
       data-tip={tip}
       aria-label={tip}
       onClick={onClick}
-      className={`flex h-[20px] min-w-[20px] items-center justify-center rounded-[4px] px-1 text-xs ${
+      className={`flex h-[20px] min-w-[20px] items-center justify-center rounded-inline px-1 text-xs ${
         active ? 'bg-accent/20 text-accent' : 'text-muted hover:bg-hover hover:text-fg'
       }`}
     >
@@ -62,7 +64,7 @@ function IconOptionButton({
       data-tip={tip}
       aria-label={tip}
       onClick={onClick}
-      className={`flex h-[20px] w-[20px] items-center justify-center rounded-[4px] ${
+      className={`flex h-[20px] w-[20px] items-center justify-center rounded-inline ${
         active ? 'bg-accent/20 text-accent' : 'text-muted hover:bg-hover hover:text-fg'
       }`}
     >
@@ -207,26 +209,24 @@ export function SearchPanel({ focusSeq }: { focusSeq: number }) {
             <span>{dir}</span>
           </span>
         ) : null}
-        <button type="button" aria-label={t('search.omit', { file: file.file })}
-          data-tip={t('search.omit', { file: file.file })} disabled={searching}
+        <IconButton size="xs" label={t('search.omit', { file: file.file })} disabled={searching}
           onClick={event => { event.stopPropagation(); useSearch.getState().omitFile(file.file) }}
-          className="ml-auto flex h-5 w-5 shrink-0 cursor-pointer items-center justify-center rounded text-muted pointer-events-none group-hover:pointer-events-auto group-focus-within:pointer-events-auto opacity-0 hover:bg-hover hover:text-fg focus-visible:opacity-100 group-hover:opacity-100 group-focus-within:opacity-100">
+          className="ml-auto ui-row-action">
           <Icon name="close" size={12} />
-        </button>
+        </IconButton>
         {showReplace ? (
-          <button
-            data-tip={t('search.replaceFile')}
-            aria-label={t('search.replaceFile')}
+          <IconButton size="xs"
+            label={t('search.replaceFile')}
             onClick={(e) => {
               e.stopPropagation()
               void replaceInFile(file.file)
             }}
-            className="flex h-5 w-5 shrink-0 items-center justify-center rounded-[4px] text-muted pointer-events-none group-hover:pointer-events-auto group-focus-within:pointer-events-auto opacity-0 transition-opacity duration-fast hover:bg-hover hover:text-fg group-hover:opacity-100 group-focus-within:opacity-100"
+            className="ui-row-action"
           >
             <Icon name="replace" size={12} />
-          </button>
+          </IconButton>
         ) : null}
-        <span className="flex h-[15px] min-w-[15px] shrink-0 items-center justify-center rounded-[3px] bg-panel-alt px-1 text-2xs tabular-nums text-muted">
+        <span className="ui-badge h-[15px] min-w-[15px] shrink-0">
           {file.matches.length}
         </span>
       </div>
@@ -271,7 +271,7 @@ export function SearchPanel({ focusSeq }: { focusSeq: number }) {
           </span>
           {previewingReplace ? (
             <>
-              <span className="mx-1 text-muted/50">→</span>
+              <span className="mx-1 text-subtle">→</span>
               <span className="rounded-[2px] bg-success/15 px-0.5 text-fg">
                 {replacement}
               </span>
@@ -280,17 +280,16 @@ export function SearchPanel({ focusSeq }: { focusSeq: number }) {
           {after}
         </span>
         {showReplace ? (
-          <button
-            data-tip={t('search.replaceOne')}
-            aria-label={t('search.replaceOne')}
+          <IconButton size="xs"
+            label={t('search.replaceOne')}
             onClick={(e) => {
               e.stopPropagation()
               void replaceMatchInFile(file.file, match.line, match.column)
             }}
-            className="flex h-5 w-5 shrink-0 items-center justify-center rounded-[4px] text-muted pointer-events-none group-hover:pointer-events-auto group-focus-within:pointer-events-auto opacity-0 transition-opacity duration-fast hover:bg-hover hover:text-fg group-hover:opacity-100 group-focus-within:opacity-100"
+            className="ui-row-action"
           >
             <Icon name="replace" size={11} />
-          </button>
+          </IconButton>
         ) : null}
       </div>
     )
@@ -309,7 +308,7 @@ export function SearchPanel({ focusSeq }: { focusSeq: number }) {
           >
             <Icon name={showReplace ? 'chevron-down' : 'chevron-right'} size={12} />
           </button>
-          <div className="flex min-w-0 flex-1 items-center gap-1 rounded-[var(--r-field)] border border-line bg-bg px-1.5 focus-within:border-accent">
+          <div className="flex min-w-0 flex-1 items-center gap-1 ui-field-group px-1.5">
             <button type="button" disabled={!project} aria-expanded={historyOpen}
               className={`shrink-0 cursor-pointer rounded p-0.5 hover:bg-hover ${historyOpen ? 'text-accent' : 'text-muted'}`}
               aria-label={t('search.history')} data-tip={t('search.history')}
@@ -333,7 +332,7 @@ export function SearchPanel({ focusSeq }: { focusSeq: number }) {
               aria-label={t('search.placeholder')}
               placeholder={t('search.placeholder')}
               spellCheck={false}
-              className="h-[26px] min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-muted/60"
+              className="h-[26px] min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-muted"
             />
             <OptionButton
               active={caseSensitive}
@@ -358,7 +357,7 @@ export function SearchPanel({ focusSeq }: { focusSeq: number }) {
 
         {showFilters ? (
           <div className="mt-1 flex flex-col gap-1 pl-[22px]">
-            <div className="flex min-w-0 items-center gap-1 rounded-[var(--r-field)] border border-line bg-bg px-1.5 focus-within:border-accent">
+            <div className="flex min-w-0 items-center gap-1 ui-field-group px-1.5">
               <span className="shrink-0 text-2xs text-muted">{t('search.include')}</span>
               <input
                 aria-label={t('search.include')}
@@ -366,10 +365,10 @@ export function SearchPanel({ focusSeq }: { focusSeq: number }) {
                 onChange={(e) => setInclude(e.target.value)}
                 placeholder={t('search.includePlaceholder')}
                 spellCheck={false}
-                className="h-[24px] min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-muted/50"
+                className="h-[24px] min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-muted"
               />
             </div>
-            <div className="flex min-w-0 items-center gap-1 rounded-[var(--r-field)] border border-line bg-bg px-1.5 focus-within:border-accent">
+            <div className="flex min-w-0 items-center gap-1 ui-field-group px-1.5">
               <span className="shrink-0 text-2xs text-muted">{t('search.exclude')}</span>
               <input
                 aria-label={t('search.exclude')}
@@ -377,7 +376,7 @@ export function SearchPanel({ focusSeq }: { focusSeq: number }) {
                 onChange={(e) => setExclude(e.target.value)}
                 placeholder={t('search.excludePlaceholder')}
                 spellCheck={false}
-                className="h-[24px] min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-muted/50"
+                className="h-[24px] min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-muted"
               />
             </div>
           </div>
@@ -386,13 +385,13 @@ export function SearchPanel({ focusSeq }: { focusSeq: number }) {
         {historyOpen && project && <SearchPanelShortcuts key={project.id} root={project.id} close={closeHistory} />}
         {showReplace ? (
           <div className="mt-1 flex items-center gap-1 pl-[22px]">
-            <div className="flex min-w-0 flex-1 items-center rounded-[var(--r-field)] border border-line bg-bg px-1.5 focus-within:border-accent">
+            <div className="flex min-w-0 flex-1 items-center ui-field-group px-1.5">
               <input
                 value={replacement}
                 onChange={(e) => setReplacement(e.target.value)}
                 placeholder={t('search.replacePlaceholder')}
                 spellCheck={false}
-                className="h-[26px] min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-muted/60"
+                className="h-[26px] min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-muted"
               />
             </div>
             <button
@@ -434,24 +433,23 @@ export function SearchPanel({ focusSeq }: { focusSeq: number }) {
         }}
         className="sidebar-scroll min-h-0 flex-1 overflow-y-auto">
         {searching && !results.length && query.trim() ? (
-          <div role="status" className="flex items-center justify-center gap-1.5 px-3 py-4 text-xs text-muted">
-            <Icon name="spinner" size={12} className="animate-spin" />
-            {t('search.searching')}
-          </div>
+          <PanelLoading label={t('search.searching')} />
         ) : null}
 
         {!searching && query.trim() && !project ? (
           <TideEmptyState className="h-full" label={t('git.openProjectFirst')} />
         ) : null}
         {!searching && project && searchError ? (
-          <div role="alert" className="px-3 py-3 text-xs">
-            <p className="select-text break-words text-danger">{searchError}</p>
-            <button type="button" className="mt-2 text-accent hover:underline"
-              onClick={() => void useSearch.getState().run()}>{t('common.retry')}</button>
+          <div className="p-3">
+            <PanelError message={searchError} onRetry={() => void useSearch.getState().run()} />
           </div>
         ) : null}
         {!searching && project && !searchError && !omitted.length && results.length === 0 ? (
-          <TideEmptyState className="h-full" label={query.trim() ? t('search.noResults') : undefined} />
+          <div className="flex h-full flex-col items-center justify-center gap-2">
+            <TideEmptyState className="flex-none" label={query.trim() ? t('search.noResults') : undefined} />
+            {query.trim() && <button type="button" className="rounded-control px-2 py-1 text-xs text-accent hover:bg-hover"
+              onClick={() => { setQuery(''); queryRef.current?.focus() }}>{t('commands.search.clear')}</button>}
+          </div>
         ) : null}
 
         {project && !searchError && resultRows.length > 0 ? (

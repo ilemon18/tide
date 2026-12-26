@@ -22,7 +22,7 @@ scope:
   - src/lib/windowDrag*.ts
   - src/lib/dragFrame*.ts
   - src/lib/agentDrop*.ts
-  - src/components/Tooltip.tsx
+  - src/components/Tooltip*.tsx
   - src/components/ActiveBreadcrumbs*.tsx
   - src/components/Splitter*.tsx
   - src/components/TitleBreadcrumbs*.tsx
@@ -84,11 +84,13 @@ Startup may reveal the shell early. Arm session writes only after restore. Match
 
 ## Shell
 
+- Only shortcut hints opt into `data-tip-keys`. Preserve literal filenames and paths. Shared icon controls use one tooltip and retain their accessible name while busy.
+
 - Retain hidden nav width/view. Activities and reveal reopen it. Reserve project header for Explorer. Keep rail fixed. Lazy-load Git/Structure. Mount only active chat UI. Drag blank caption/tab/path areas without stealing gestures.
 - macOS `window_caption.rs` positions native controls before show. Keep Wry insets off. After hydration send per-window visibility via `setCaptionNavigation`. Align first light to visible label/tree inset (`--shell-nav-inset`) and shift caption slot equally (`index.css`). Correct moves and subsequent native frame resets synchronously without forcing nested layout. During live resize retain the aligned zoom origin across layout passes, then realign at resize end. Release on parent, button size or fullscreen changes. Preserve spacing, centering, frame coalescing, fullscreen suspension and observer cleanup. Center badge over draggable caption, extend rail through project row and anchor bottom tools.
 - `displayScale` writes only root `--dpr`, `--hairline` and `--splitter-line-offset` before paint and across displays. Rearm on change, ignore stale startup reads and preserve [theme fonts](./themes.md).
 - `commandRegistry` owns defaults/scopes/tips/reset. `commandRuntime` dispatches once before editor/terminal. Atomic recording/reset ignores IME/repeat and cancels on Escape. Preserve native editing, AltGr and terminal Ctrl+B. `shortcutOverrides` defaults to `{}`. Missing entries inherit defaults, [] unbinds and unknown ids stay inert.
-- `workspaceLayout.ts` restores sidebar view, visibility and sizes per project, including terminal, history and split sizes. Flush on switch. Never launch PTYs or split to restore. Keep compact status actions reachable.
+- `workspaceLayout.ts` restores sidebar view, visibility and sizes per project, including terminal, history and split sizes. Flush on switch. Never launch PTYs or split to restore. Keep status items inline at every width. The theme picker is the only appearance control in the status bar.
 - Coalesce drag movement per frame. Discard queued work on cancellation. Keep resize and caret updates local and prefer raw native drop coordinates over scaled matches.
 - Share splitter callbacks across keys and pointer. Double-click resets. Never save viewport caps. Delay PanelState loading.
 

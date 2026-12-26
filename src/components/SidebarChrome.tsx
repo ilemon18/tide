@@ -24,7 +24,7 @@ export const SidebarToggle = forwardRef<HTMLButtonElement, {
     <button
       ref={ref}
       type="button"
-      data-tip={tip}
+      data-tip-keys data-tip={tip}
       data-tip-side="bottom"
       aria-label={label}
       aria-expanded={expanded}

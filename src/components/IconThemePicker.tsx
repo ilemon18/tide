@@ -103,7 +103,7 @@ export function IconThemePicker({ value, onChange, label, reset }: Props) {
                   {active ? <Icon name="check" size={11} /> : null}
                 </span>
               </div>
-              <div aria-hidden="true" className="mt-1.5 grid grid-cols-3 gap-1 rounded-[4px] border border-line/50 bg-bg/50 p-1.5">
+              <div aria-hidden="true" className="mt-1.5 grid grid-cols-3 gap-1 rounded-inline border border-line/50 bg-bg/50 p-1.5">
                 {PREVIEW_FILES.map((file, index) => (
                   <div key={file.name} className="flex min-h-[25px] min-w-0 flex-col items-center justify-center gap-0.5">
                     {setId !== 'none' && (

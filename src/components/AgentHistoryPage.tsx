@@ -77,7 +77,7 @@ const HistoryRow = memo(function HistoryRow({
         aria-label={t('agent.history.open', { title })}
         title={item.hit ? title + '\n' + item.hit.excerpt : title}
         aria-describedby={detailed ? 'agent-detail-' + item.id : undefined}
-        className="flex h-full w-full min-w-0 items-center gap-2 px-2 text-left focus-visible:-outline-offset-2 disabled:opacity-50"
+        className="flex h-full w-full min-w-0 items-center gap-2 px-2 text-left focus-visible:-outline-offset-2 disabled:opacity-40"
         onPointerEnter={() => onPrefetch(item)}
         onPointerLeave={onPrefetchCancel}
         onFocus={() => onPrefetch(item)}
@@ -124,7 +124,7 @@ const HistoryRow = memo(function HistoryRow({
           ) : (
             <span
               title={formatDate(item.updatedAt)}
-              className={`text-[11px] tabular-nums text-muted transition-opacity ${
+              className={`text-2xs tabular-nums text-muted transition-opacity ${
                 menuOpen ? 'opacity-0' : 'group-hover:opacity-0 group-focus-within:opacity-0'
               }`}
             >
@@ -439,7 +439,7 @@ function HistoryList({ root }: { root: string }) {
             setSearch(event.currentTarget.value)
             setComposing(false)
           }}
-          className="h-10 w-full rounded-[var(--r-control)] border border-line bg-panel pl-9 pr-3 text-sm text-fg outline-none placeholder:text-muted focus:border-accent"
+          className="ui-field h-10 bg-panel pl-9 pr-3"
         />
       </div>
 
@@ -485,7 +485,7 @@ function HistoryList({ root }: { root: string }) {
                         onClick={() => void useAgent.getState().loadHistory(root, {
                           ...options, append: true, group: row.group,
                         })}
-                        className="flex items-center gap-2 rounded-[var(--r-control)] px-3 py-1.5 text-xs text-muted hover:bg-hover hover:text-fg disabled:cursor-wait disabled:opacity-60"
+                        className="flex items-center gap-2 rounded-[var(--r-control)] px-3 py-1.5 text-xs text-muted hover:bg-hover hover:text-fg disabled:cursor-wait disabled:opacity-40"
                       >
                         {history?.[row.group].loadingMore ? <Icon name="spinner" size={12} className="animate-spin" /> : null}
                         {t(history?.[row.group].loadingMore ? 'agent.history.loading' : 'common.loadMore')}

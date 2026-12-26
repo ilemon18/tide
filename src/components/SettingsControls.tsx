@@ -1,17 +1,16 @@
+import { buttonClassName, IconButton } from './Button'
 import { useT } from '../i18n'
 import { Icon } from './Icon'
 import type { ReactNode } from 'react'
 
-export const settingsInput = 'h-8 w-full rounded-[var(--r-control)] border border-line bg-bg px-2 text-sm text-fg outline-none focus:border-accent disabled:cursor-not-allowed disabled:opacity-40'
-export const settingsTextarea = 'min-h-[140px] w-full resize-y rounded-[var(--r-control)] border border-line bg-bg px-2 py-2 text-sm text-fg outline-none focus:border-accent disabled:cursor-not-allowed disabled:opacity-40'
-export const settingsPicker = 'flex h-8 min-w-0 items-center justify-between gap-2 rounded-[var(--r-control)] border border-line bg-bg px-2 text-sm text-fg outline-none enabled:hover:bg-hover focus-visible:border-accent disabled:cursor-not-allowed disabled:opacity-40'
+export const settingsInput = 'ui-field h-8 w-full'
+export const settingsPicker = 'ui-field ui-picker flex h-8 min-w-0 items-center justify-between gap-2 enabled:hover:bg-hover'
 export function SettingReset({ label, reset }: { label: string; reset?: () => void }) {
   const t = useT()
   const name = t('settings.resetOne', { label })
-  return reset ? <button type="button" aria-label={name} data-tip={name} onClick={reset}
-    className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-[var(--r-row)] align-middle text-accent hover:bg-accent/10">
+  return reset ? <IconButton size="xs" label={name} onClick={reset} className="text-accent">
     <Icon name="rotate-ccw" size={12} />
-  </button> : null
+  </IconButton> : null
 }
 
 export function Row({ label, hint, compactLabel, children, reset }: {
@@ -88,7 +87,7 @@ export function Toggle({
 }
 
 
-export const settingsButton = 'flex h-7 items-center justify-center rounded-[var(--r-control)] border border-line px-3 text-sm leading-none enabled:hover:bg-hover disabled:cursor-not-allowed disabled:opacity-40'
+export const settingsButton = buttonClassName('outline', 'sm')
 
 export function SettingsChoices<T extends string>({ value, options, onChange, disabled, label, className }: {
   value: T; options: { value: T; label: string }[]; onChange: (value: T) => void; disabled?: boolean; label: string; className?: string

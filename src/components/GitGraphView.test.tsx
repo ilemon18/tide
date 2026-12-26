@@ -330,7 +330,7 @@ it('defaults to all history, newest first, with remotes and tags visible', async
   expect(screen.getByRole('checkbox', { name: 'git.graph.tags' }).getAttribute('aria-checked')).toBe('true')
   expect(screen.queryByRole('button', { name: 'git.tags.sync' })).toBeNull()
   const search = screen.getByRole('textbox', { name: 'git.graph.search' }) as HTMLInputElement
-  expect(search.title).toBe('git.graph.search')
+  expect(search.dataset.tip).toBe('git.graph.search')
   expect(screen.getByRole('button', { name: 'git.graph.graph' })).toBeTruthy()
   const id = api.gitGraphPage.mock.calls[0][1]
   view.unmount()

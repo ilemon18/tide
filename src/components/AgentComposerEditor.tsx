@@ -129,7 +129,7 @@ class PasteWidget extends WidgetType {
     const editButton = document.createElement('button')
     editButton.type = 'button'
     editButton.disabled = this.disabled
-    editButton.className = 'flex h-4 w-4 shrink-0 items-center justify-center rounded-[3px] text-muted/70 hover:bg-hover hover:text-fg disabled:cursor-not-allowed'
+    editButton.className = 'flex h-4 w-4 shrink-0 items-center justify-center rounded-inline text-muted/70 hover:bg-hover hover:text-fg disabled:cursor-not-allowed'
     editButton.setAttribute('aria-label', this.editLabel)
     editButton.title = this.editLabel
     editButton.append(uiIcon('edit'))
@@ -145,7 +145,7 @@ class PasteWidget extends WidgetType {
     const removeButton = document.createElement('button')
     removeButton.type = 'button'
     removeButton.disabled = this.disabled
-    removeButton.className = 'flex h-4 w-4 shrink-0 items-center justify-center rounded-[3px] text-muted/70 hover:bg-hover hover:text-fg disabled:cursor-not-allowed'
+    removeButton.className = 'flex h-4 w-4 shrink-0 items-center justify-center rounded-inline text-muted/70 hover:bg-hover hover:text-fg disabled:cursor-not-allowed'
     removeButton.setAttribute('aria-label', this.removeLabel)
     removeButton.textContent = '×'
     removeButton.addEventListener('mousedown', keepEditorFocus)

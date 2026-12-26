@@ -231,29 +231,3 @@
     }
   }
 }
-
-@layer components {
-  .overlay-input {
-    width: 100%;
-    height: 32px;
-    border: 1px solid var(--c-border);
-    border-radius: var(--r-field);
-    background: var(--c-bg);
-    padding: 0 10px;
-    color: var(--c-fg);
-    font-size: var(--text-sm);
-    line-height: var(--text-sm--line-height);
-    outline: none;
-  }
-
-  .overlay-input::placeholder {
-    color: var(--c-muted);
-  }
-
-  .overlay-input:focus { border-color: var(--c-accent); }
-
-  .overlay-input:focus-visible {
-    outline: 2px solid var(--c-accent);
-    outline-offset: -2px;
-  }
-}

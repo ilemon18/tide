@@ -180,7 +180,7 @@ const TabItem = memo(function TabItem({
               ? 'opacity-60 group-hover:opacity-100 group-focus-within:opacity-100'
               : 'opacity-0 group-hover:opacity-100 group-focus-within:opacity-100'
           }`}
-          data-tip={closeTip}
+          data-tip-keys data-tip={closeTip}
           aria-label={closeTip}
         >
           <Icon name="close" size={12} />
@@ -205,7 +205,7 @@ function NavigationButtons() {
             key={direction}
             type="button"
             disabled={isBack ? !back : !forward}
-            data-tip={tip}
+            data-tip-keys data-tip={tip}
             aria-label={tip}
             onClick={() => void useTabs.getState().navigate(direction)}
             className="toolbar-icon"
@@ -948,7 +948,7 @@ export function TabBar({
             <button
               onClick={() => void split('row', false)}
               aria-label={splitTip}
-              data-tip={splitTip}
+              data-tip-keys data-tip={splitTip}
               className="ml-1 toolbar-icon"
             >
               <Icon name="split-right" size={14} />

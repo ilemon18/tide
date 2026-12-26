@@ -1,3 +1,5 @@
+import { IconButton } from './Button'
+import { PanelError, PanelLoading } from './PanelState'
 import { TideEmptyState } from './TideMark'
 import { Checkbox } from './Checkbox'
 import { useShortcut } from '../lib/useShortcut'
@@ -260,7 +262,7 @@ const GitFileRow = memo(function GitFileRow({
           shrinks away far sooner, and what stays visible is its closest segments */}
       <span className={`min-w-0 shrink truncate ${!conflictGroup && (file.status === 'A' || file.status === '?') ? 'text-success' : !conflictGroup && file.status === 'D' ? 'text-danger line-through decoration-danger/60' : ''}`}>{basename(file.path)}</span>
       {directory ? (
-        <span className="path-suffix min-w-0 max-w-[60%] shrink-[999] text-2xs text-muted/70">
+        <span className="path-suffix min-w-0 max-w-[60%] shrink-[999] text-2xs text-subtle">
           <span>{directory}</span>
         </span>
       ) : null}
@@ -270,22 +272,20 @@ const GitFileRow = memo(function GitFileRow({
       {actionsVisible ? (
         <span className="git-row-actions flex shrink-0 items-center gap-0.5">
           {actions.map((item) => (
-            <button
+            <IconButton size="xs"
               key={item.title}
               data-secondary={item.danger || undefined}
               disabled={busy || item.disabled}
-              data-tip={item.title}
-              aria-label={item.title}
+              danger={item.danger}
+              label={item.title}
               onClick={(event) => {
                 event.stopPropagation()
                 item.run()
               }}
-              className={`flex h-5 w-5 shrink-0 cursor-pointer self-center items-center justify-center rounded-[4px] disabled:cursor-not-allowed disabled:opacity-40 ${
-                item.danger ? 'text-danger enabled:hover:bg-danger/15' : 'text-muted enabled:hover:bg-hover-strong enabled:hover:text-fg'
-              }`}
+              className={item.danger ? 'text-danger' : undefined}
             >
               <Icon name={item.icon} size={12} />
-            </button>
+            </IconButton>
           ))}
           <button
             type="button"
@@ -293,7 +293,7 @@ const GitFileRow = memo(function GitFileRow({
             aria-label={t('git.moreActions')}
             aria-haspopup="menu"
             onClick={openMore}
-            className="flex h-5 w-7 shrink-0 cursor-pointer self-center items-center justify-center rounded-[4px] text-muted hover:bg-hover-strong hover:text-fg"
+            className="flex h-5 w-7 shrink-0 cursor-pointer self-center items-center justify-center rounded-inline text-muted hover:bg-hover-strong hover:text-fg"
           >
             <Icon name="more" size={12} />
           </button>
@@ -755,21 +755,21 @@ const RepoSection = memo(function RepoSection({
             <span className="truncate text-2xs font-semibold">
               {title}
             </span>
-            <span className="ml-1 min-w-4 shrink-0 rounded-full bg-hover-strong px-1 text-center text-2xs font-medium tabular-nums">{files.length}</span>
+            <span className="ui-badge ml-1 min-w-4 shrink-0 bg-hover-strong font-medium">{files.length}</span>
           </button>
           {headerAction && <div className="flex w-7 shrink-0 justify-center">{headerAction}</div>}
           <div className="invisible flex items-center gap-0.5 pr-1 group-hover:visible group-focus-within:visible empty:hidden">
             {actions.map((action) => (
-              <button
+              <IconButton size="xs"
                 key={action.label}
-                data-tip={action.label}
-                aria-label={action.label}
+                danger={action.danger}
+                label={action.label}
                 disabled={busy !== null || action.disabled}
                 onClick={action.run}
-                className={`flex h-5 w-5 shrink-0 cursor-pointer self-center items-center justify-center rounded-[4px] disabled:cursor-not-allowed disabled:opacity-40 ${action.danger ? 'text-danger enabled:hover:bg-danger/15' : 'text-muted enabled:hover:bg-hover enabled:hover:text-fg'}`}
+                className={action.danger ? 'text-danger' : undefined}
               >
                 <Icon name={action.icon} size={action.danger ? 14 : 12} />
-              </button>
+              </IconButton>
             ))}
           </div>
         </div>
@@ -800,17 +800,9 @@ const RepoSection = memo(function RepoSection({
       <div className="px-3 py-2 text-xs text-muted">
         <div className="mb-1 truncate font-semibold text-fg/80">{root.name}</div>
         {loading === false ? (
-          <div role="alert" className="flex flex-wrap items-center gap-2">
-            <span className="text-danger">{t('git.error.title')}</span>
-            <button type="button" className="flex items-center gap-1 text-accent hover:underline"
-              onClick={() => void refresh(root.id, true)}>
-              <Icon name="refresh" size={12} />{t('common.retry')}
-            </button>
-          </div>
+          <PanelError message={t('git.error.title')} onRetry={() => void refresh(root.id, true)} />
         ) : (
-          <span role="status" className="flex items-center gap-1.5">
-            <Icon name="spinner" size={12} className="animate-spin" />{t('git.loading')}
-          </span>
+          <PanelLoading label={t('git.loading')} />
         )}
       </div>
     )
@@ -965,7 +957,7 @@ const RepoSection = memo(function RepoSection({
       ]} /> : null}
       <div className="git-panel-tools flex flex-wrap items-center gap-1.5 px-2 py-1.5">
         {status.isRepo ? <ActionButton icon="git-graph" tip={t('git.graph.title')} onClick={() => useTabs.getState().openGitGraph(root.id)} /> : null}
-        <button type="button" style={{ flex: "1 1 5rem" }} aria-label={status.branch} title={status.branch} data-tip={status.branch}
+        <button type="button" style={{ flex: "1 1 5rem" }} aria-label={status.branch} data-tip={status.branch}
           aria-haspopup="dialog" disabled={busy !== null || !status.head}
           onClick={() => useUi.getState().openBranchMenu({ root: root.id, localOnly: true })}
           className="flex min-w-0 cursor-pointer items-center gap-1.5 rounded text-left text-xs font-semibold text-fg/85 hover:bg-hover hover:text-fg disabled:cursor-not-allowed disabled:opacity-40">
@@ -1004,7 +996,7 @@ const RepoSection = memo(function RepoSection({
       ) : null}
 
       {operation && status.conflicts.length > 0 ? (
-        <div className="mx-2 mb-1.5 rounded-[5px] border border-warning/40 bg-warning/10 px-2 py-1.5">
+        <div className="mx-2 mb-1.5 rounded-control border border-warning/40 bg-warning/10 px-2 py-1.5">
           <div className="flex items-center gap-1.5 text-xs">
             <Icon name="git" size={12} className="shrink-0 text-warning" />
             <span className="truncate text-fg/90">{operation.label}</span>
@@ -1017,7 +1009,7 @@ const RepoSection = memo(function RepoSection({
               disabled={status.conflicts.length > 0 || busy !== null}
               title={status.conflicts.length > 0 ? t('git.markResolvedFirst') : undefined}
               onClick={doCommit}
-              className="rounded-[4px] border border-line px-2 py-[2px] text-2xs text-fg/90 hover:bg-hover disabled:cursor-not-allowed disabled:opacity-40"
+              className="rounded-inline border border-line px-2 py-[2px] text-2xs text-fg/90 hover:bg-hover disabled:cursor-not-allowed disabled:opacity-40"
             >
               {t('common.continue')}
             </button>
@@ -1029,7 +1021,7 @@ const RepoSection = memo(function RepoSection({
                     if (ok) void refreshFromDisk(root.id, { force: true })
                   })
                 }}
-                className="rounded-[4px] border border-line px-2 py-[2px] text-2xs text-muted hover:bg-hover hover:text-fg disabled:opacity-40"
+                className="rounded-inline border border-line px-2 py-[2px] text-2xs text-muted hover:bg-hover hover:text-fg disabled:opacity-40"
               >
                 {t('common.skip')}
               </button>
@@ -1044,7 +1036,7 @@ const RepoSection = memo(function RepoSection({
                   }
                 })
               }}
-              className="ml-auto rounded-[4px] px-2 py-[2px] text-2xs text-danger hover:bg-danger/15 disabled:opacity-40"
+              className="ml-auto rounded-inline px-2 py-[2px] text-2xs text-danger hover:bg-danger/15 disabled:opacity-40"
             >
               {t('common.abort')}
             </button>
@@ -1052,13 +1044,7 @@ const RepoSection = memo(function RepoSection({
         </div>
       ) : null}
 
-      {busy === 'fetch' ? (
-        <span role="status" className="sr-only">{remoteAction}</span>
-      ) : remoteAction && (
-        <div role="status" className="flex items-center gap-1.5 px-2 pb-1.5 text-xs text-muted">
-          <Icon name="spinner" size={12} className="motion-safe:animate-spin" />{remoteAction}
-        </div>
-      )}
+      {remoteAction && <span role="status" className="sr-only">{remoteAction}</span>}
       {pullSummary && <Suspense fallback={null}>
         <PullSummary key={pullSummary.range.after} root={root.id} summary={pullSummary} agentEnabled={agentEnabled} />
       </Suspense>}
@@ -1101,19 +1087,19 @@ const RepoSection = memo(function RepoSection({
           className="flex h-6 w-7 cursor-pointer items-center justify-center rounded text-muted hover:bg-hover hover:text-fg disabled:cursor-not-allowed disabled:opacity-40"><Icon name="close" size={12} /></button>
         </div>
         </div>
-        <div className="tide-commit-actions mt-1 flex items-stretch gap-px overflow-hidden rounded-[4px] bg-accent/60">
+        <div className="tide-commit-actions mt-1 flex items-stretch gap-px overflow-hidden rounded-inline bg-accent/60">
           <button
             data-tip={submitHint}
             aria-description={submitHint}
             disabled={!canSubmit}
             onClick={doCommit}
-            className="min-w-0 flex-1 truncate cursor-pointer bg-accent px-2 py-1 text-xs font-medium text-accent-fg enabled:hover:brightness-105 enabled:active:brightness-95 disabled:cursor-not-allowed disabled:opacity-40"
+            className="min-w-0 flex-1 truncate cursor-pointer ui-filled bg-accent px-2 py-1 text-xs font-medium text-accent-fg enabled:hover:brightness-105 enabled:active:brightness-95 disabled:cursor-not-allowed disabled:opacity-40"
           >
             {busy === 'commit' || busy === 'continue' ? t('git.processing') : submitLabel}
           </button>
           <button type="button" aria-label={t('git.commitOptions')} data-tip={t('git.commitOptions')} disabled={busy !== null || Boolean(operation)}
             onClick={event => { const rect = event.currentTarget.getBoundingClientRect(); setMenu(null); setFileMenu(null); setCommitMenu({ x: rect.right - 200, y: rect.bottom + 4 }) }}
-            className="flex w-7 shrink-0 cursor-pointer items-center justify-center bg-accent text-accent-fg hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-40"><Icon name="chevron-down" size={12} /></button>
+            className="flex w-7 shrink-0 cursor-pointer items-center justify-center ui-filled bg-accent text-accent-fg hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-40"><Icon name="chevron-down" size={12} /></button>
         </div>
       </div>
 

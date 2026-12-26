@@ -25,7 +25,7 @@ type Props = {
 }
 
 const row = 'flex min-w-0 w-full cursor-pointer flex-col gap-0.5 rounded px-2 py-1.5 text-left hover:bg-hover aria-pressed:bg-row-selected'
-const input = 'min-w-0 rounded-[var(--r-control)] border border-line bg-bg p-2 font-mono text-xs outline-none focus:border-accent'
+const input = 'ui-field p-2 font-mono text-xs'
 
 export default function TerminalTools(props: Props) {
   const { root, tool, close } = props

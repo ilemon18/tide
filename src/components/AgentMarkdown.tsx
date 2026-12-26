@@ -11,7 +11,7 @@ import { CopyButton } from './CopyButton'
 const plugins = [remarkGfm]
 const AgentRootContext = createContext('')
 const InsideLinkContext = createContext(false)
-const INLINE_CODE_CLASS = 'rounded-[3px] bg-agent-block px-1 py-[1px] font-mono text-[0.92em]'
+const INLINE_CODE_CLASS = 'rounded-inline bg-agent-block px-1 py-[1px] font-mono text-[0.92em]'
 
 async function resolveBareFile(root: string, rel: string): Promise<string> {
   if (rel.includes('/')) return rel
@@ -49,7 +49,7 @@ function AgentInlineCode({ children }: { children?: ReactNode }) {
       href={text}
       title={file.line ? `${file.rel}:${file.line}` : file.rel}
       draggable={false}
-      className="cursor-pointer rounded-[3px] focus-visible:outline focus-visible:outline-1 focus-visible:outline-offset-2"
+      className="cursor-pointer rounded-inline focus-visible:outline focus-visible:outline-1 focus-visible:outline-offset-2"
       onClick={event => {
         event.preventDefault()
         void openAgentFileLink(root, file)

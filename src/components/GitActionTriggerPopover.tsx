@@ -123,7 +123,7 @@ export function GitActionTriggerPopover({
       ) : null}
       <div className="flex items-center gap-2 text-sm font-medium text-fg">
         <Icon name="play" size={14} className="shrink-0 text-accent" />
-        <span className="min-w-0 truncate" data-tip={prompt.action.name} title={prompt.action.name}>
+        <span className="min-w-0 truncate" data-tip={prompt.action.name}>
           {prompt.action.name}
         </span>
       </div>

@@ -1,3 +1,4 @@
+import { Input } from './Fields'
 import { lazy, Suspense, useEffect, useId, useRef, useState } from 'react'
 import { useUi } from '../store/ui'
 import { useT } from '../i18n'
@@ -177,7 +178,7 @@ export function PromptDialog() {
       />
       <DialogBody>
         {req.message ? <p id={messageId} className="text-sm leading-relaxed text-muted">{req.message}</p> : null}
-        <input
+        <Input
           ref={inputRef}
           value={value}
           onChange={(event) => setValue(event.target.value)}
@@ -190,7 +191,7 @@ export function PromptDialog() {
             }
           }}
           spellCheck={false}
-          className="overlay-input mt-3"
+          className="px-2.5 mt-3"
         />
       </DialogBody>
       <DialogFooter>

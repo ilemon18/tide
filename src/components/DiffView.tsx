@@ -1023,7 +1023,7 @@ export function DiffView({ tab }: Props) {
         {/* Pane header: does not scroll with the content, so it survives narrow windows */}
         <div className="flex h-7 shrink-0 items-center gap-1.5 border-b border-line/60 bg-panel px-2 text-2xs">
           <span
-            className={`shrink-0 rounded-[3px] px-1 font-semibold ${
+            className={`shrink-0 rounded-inline px-1 font-semibold ${
               isLeft ? 'bg-danger/15 text-danger' : 'bg-success/15 text-success'
             }`}
           >
@@ -1032,11 +1032,11 @@ export function DiffView({ tab }: Props) {
           <span className="shrink-0 font-semibold text-fg/85">
             {isLeft ? t('diff.before') : t('diff.after')}
           </span>
-          <span className="shrink-0 rounded-[3px] bg-panel-alt px-1 text-muted">
+          <span className="ui-badge shrink-0">
             {isLeft ? before : after}
           </span>
           {editor ? (
-            <span className="shrink-0 rounded-[3px] bg-panel-alt px-1 text-muted">
+            <span className="ui-badge shrink-0">
               {t('diff.editWorktree')}
             </span>
           ) : null}

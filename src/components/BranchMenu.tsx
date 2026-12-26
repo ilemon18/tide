@@ -181,12 +181,12 @@ const BranchRow = memo(function BranchRow({
         <span className="min-w-0 shrink-0 max-w-[46%] truncate text-sm text-fg">
           {branch.name}
         </span>
-        <span className="min-w-0 flex-1 truncate text-2xs text-muted/60">
+        <span className="min-w-0 flex-1 truncate text-2xs text-subtle">
           {branch.subject || branch.sha}
         </span>
         <GitTrackingBadges ahead={branch.ahead} behind={branch.behind} />
         {branch.time ? (
-          <span className="shrink-0 text-2xs text-muted/45">
+          <span className="shrink-0 text-2xs text-subtle">
             {shortSha(branch.sha)} · {relativeTime(branch.time)}
           </span>
         ) : null}
@@ -195,27 +195,21 @@ const BranchRow = memo(function BranchRow({
       <div
         className={`absolute inset-y-0 right-0 flex items-center gap-0.5 px-1 pointer-events-none opacity-0 transition-opacity duration-fast group-hover:pointer-events-auto group-hover:opacity-100 group-focus-within:pointer-events-auto group-focus-within:opacity-100 ${active ? 'bg-active' : 'bg-popup'}`}
       >
-        <button
-          type="button"
+        <IconButton size="compact"
           disabled={!branch.sha}
-          aria-label={t('git.graph.viewCommit')}
-          data-tip={t('git.graph.viewCommit')}
+          label={t('git.graph.viewCommit')}
           onClick={event => { event.stopPropagation(); onOpenGraph(branch) }}
-          className="flex h-6 w-6 shrink-0 items-center justify-center rounded-[var(--r-control)] text-muted transition-colors duration-fast hover:bg-hover hover:text-fg disabled:cursor-not-allowed disabled:opacity-40"
         >
           <Icon name="git-graph" size={13} />
-        </button>
+        </IconButton>
         {canDelete ? (
-          <button
-            type="button"
+          <IconButton size="compact" danger
             disabled={busy}
-            aria-label={t('git.deleteBranch')}
-            data-tip={t('git.deleteBranch')}
+            label={t('git.deleteBranch')}
             onClick={event => { event.stopPropagation(); onDelete(branch) }}
-            className="flex h-6 w-6 shrink-0 items-center justify-center rounded-[var(--r-control)] text-muted transition-colors duration-fast hover:bg-hover hover:text-danger disabled:cursor-not-allowed disabled:opacity-40"
           >
             <Icon name="trash" size={13} />
-          </button>
+          </IconButton>
         ) : null}
       </div>
     </div>
@@ -538,7 +532,7 @@ export function BranchMenu() {
               onMouseEnter={() => setIndex(0)}
               onClick={() => setDialog({ kind: 'create', root, current: data?.current ?? '' })}
               disabled={busy !== null}
-              className={`flex w-full items-center gap-2 whitespace-nowrap px-3 py-[6px] text-left disabled:opacity-60 ${
+              className={`flex w-full items-center gap-2 whitespace-nowrap px-3 py-[6px] text-left disabled:opacity-40 ${
                 activeIndex === 0 ? 'bg-active' : ''
               }`}
               data-tip={t('branch.newBranchTip')}
@@ -547,7 +541,7 @@ export function BranchMenu() {
               <span className="min-w-0 flex-1 truncate text-sm text-accent">
                 {t('branch.newBranch')}
               </span>
-              <span className="shrink-0 text-2xs text-muted/45">{t('branch.fromHead')}</span>
+              <span className="shrink-0 text-2xs text-subtle">{t('branch.fromHead')}</span>
             </button>
           ) : null}
 
@@ -584,7 +578,7 @@ export function BranchMenu() {
               onMouseEnter={() => setIndex(shown.length + createRowOffset)}
               onClick={runCreate}
               disabled={creating || busy !== null}
-              className={`flex w-full items-center gap-2 whitespace-nowrap px-3 py-[6px] text-left disabled:opacity-60 ${
+              className={`flex w-full items-center gap-2 whitespace-nowrap px-3 py-[6px] text-left disabled:opacity-40 ${
                 activeIndex === shown.length + createRowOffset ? 'bg-active' : ''
               }`}
               data-tip={t('branch.createTip', { name: createName })}
@@ -597,12 +591,12 @@ export function BranchMenu() {
               <span className="min-w-0 flex-1 truncate text-sm text-accent">
                 {t('branch.create', { name: createName })}
               </span>
-              <span className="shrink-0 text-2xs text-muted/45">{t('branch.fromHead')}</span>
+              <span className="shrink-0 text-2xs text-subtle">{t('branch.fromHead')}</span>
             </button>
           ) : null}
 
           {truncated ? (
-            <div className="px-3 py-2 text-center text-2xs text-muted/50">
+            <div className="px-3 py-2 text-center text-2xs text-subtle">
               {t('branch.truncated', { count: SEARCH_LIMIT })}
             </div>
           ) : null}

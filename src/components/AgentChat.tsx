@@ -535,6 +535,13 @@ export function AgentChat({ chatId, visible = true }: { chatId: string; visible?
               <AgentSpinner /><span className="sr-only">{t('agent.loading')}</span>
             </span>
           )}
+          {browserEnabled && (
+            <button type="button" className="toolbar-icon"
+              aria-label={t('browser.read')} data-tip={t('browser.readHint')}
+              disabled={!browserOpen || running || !enabled} onClick={() => void attachBrowserPage(chatId)}>
+              <Icon name="external" size={14} />
+            </button>
+          )}
           {!!chat.messages.length && <button type="button" aria-haspopup="dialog" className="toolbar-icon"
             aria-label={t('agent.findChat')} data-tip={t('agent.findChat')} disabled={pageLoading}
             onClick={() => setFindFor(chatId)}><Icon name="search" size={13} /></button>}
@@ -710,7 +717,7 @@ export function AgentChat({ chatId, visible = true }: { chatId: string; visible?
             <button
               type="button"
               aria-label={t('agent.jumpToLatest')}
-              data-tip={jumpTip}
+              data-tip-keys data-tip={jumpTip}
               onClick={() => void jumpToLatest()}
               className="absolute bottom-2 left-1/2 z-10 flex h-8 w-8 -translate-x-1/2 items-center justify-center rounded-full border border-line bg-agent-field p-1.5 text-muted shadow-popup transition-colors duration-fast hover:bg-[color-mix(in_srgb,var(--c-agent-field)_95%,var(--c-fg))]"
             >
@@ -775,7 +782,6 @@ export function AgentChat({ chatId, visible = true }: { chatId: string; visible?
                   type="button"
                   aria-label={t('agent.reply.cancel')}
                   data-tip={t('agent.reply.cancel')}
-                  title={t('agent.reply.cancel')}
                   onClick={() => useAgent.getState().setReplyTarget(chatId, null)}
                   className="flex h-5 w-5 shrink-0 items-center justify-center rounded-[var(--r-row)] text-muted/70 hover:bg-hover hover:text-fg"
                 >
@@ -835,7 +841,6 @@ export function AgentChat({ chatId, visible = true }: { chatId: string; visible?
               draftState={draftState}
               planId={pendingPlan?.item.id}
               resumeFollowing={resumeFollowing}
-              browserEnabled={browserEnabled}
               popupBoundaryRef={popupBoundaryRef}
               outlined={initialConversation}
               root={chat.root}
@@ -853,7 +858,6 @@ export function AgentChat({ chatId, visible = true }: { chatId: string; visible?
               pendingPlan={pendingPlan !== null || page?.hasUnhandledPlanAction}
               canContinuePlan={pendingPlan !== null && pendingPlan.item.actionState !== 'launching' && !running}
               autoFocusKey={focused ? `${chatId}:${focusRequest}` : undefined}
-              readPageEnabled={browserOpen}
             />
           </div>
         </div>
@@ -866,16 +870,15 @@ export function AgentChat({ chatId, visible = true }: { chatId: string; visible?
 type ChatComposerProps = Pick<ComponentProps<typeof AgentComposer>,
   'popupBoundaryRef' | 'outlined' | 'root' | 'provider' | 'customProviderId' | 'model' | 'effort' |
   'permissionMode' | 'running' | 'queueState' | 'disabled' | 'blocked' | 'blockedReason' | 'pendingQuestion' |
-  'pendingPlan' | 'canContinuePlan' | 'autoFocusKey' | 'readPageEnabled'> & {
+  'pendingPlan' | 'canContinuePlan' | 'autoFocusKey'> & {
   chatId: string
   draftState?: AgentDraft
   planId?: string
   resumeFollowing: () => void
-  browserEnabled: boolean
 }
 
 const ChatComposer = memo(function ChatComposer({
-  chatId, draftState, planId, resumeFollowing, browserEnabled, ...props
+  chatId, draftState, planId, resumeFollowing, ...props
 }: ChatComposerProps) {
   const draft: AgentDraft = draftState ?? { text: '', mentions: [] }
   return (
@@ -905,7 +908,6 @@ const ChatComposer = memo(function ChatComposer({
       onSkills={(skills) => useAgent.getState().setChatDraft(chatId, { skills })}
       onPasteText={(text, from, to) => useAgent.getState().insertPastedText(chatId, text, from, to)}
       onAttachFile={(file) => attachDroppedFile(chatId, props.root, file)}
-      onReadPage={browserEnabled ? () => void attachBrowserPage(chatId) : undefined}
       onProvider={(provider) => useAgent.getState().setChatProvider(chatId, provider)}
       onModel={(model) => useAgent.getState().setChatOptions(chatId, { model })}
       onEffort={(effort) => useAgent.getState().setChatOptions(chatId, { effort })}
