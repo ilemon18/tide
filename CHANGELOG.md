@@ -2,6 +2,43 @@
 
 Generated from release tags and commit ranges. Missing version tags are not invented.
 
+## v0.0.65 — 2026-12-26
+
+- Opening Git Graph keeps split panes and Agent chats in place.
+- 打开 Git 提交图时保留分栏布局和另一栏的 Agent 对话。
+- When staged changes exceed the preview or prompt limit, the read-only Agent can inspect them in batches to draft a commit message or review the changes.
+- 暂存改动超出预览或请求上限时，只读 Agent 可分批读取差异，生成提交信息或审查改动。
+- Welcome gives recent project names more room and aligns paths to the right. The Getting Started section and its local tool check have been removed.
+- 欢迎页为最近打开的项目名留出更多空间，路径靠右显示。移除了「快速上手」区域及其中的本机工具检测功能。
+- Restarting to update restores each editor window on its previous display, including its size and position.
+- 重启更新后，各编辑器窗口会回到原来的显示器，并恢复原有大小和位置。
+- Removed focus mode and adjusted the corner radius of search and rename fields.
+- 移除了专注模式，并调整了搜索框和重命名输入框的圆角。
+- Reduced redraws when dragging files, rearranging editor and terminal tabs, and resizing panes.
+- 拖动文件、调整编辑器和终端标签顺序或改变分栏大小时，减少了界面重绘。
+- Use the arrow keys to navigate Settings search results and return to your last search. Parent folders help distinguish files and projects with the same name.
+- 在设置中可用方向键选择搜索结果，也可返回上次搜索。文件和项目同名时会显示父目录，方便区分。
+- Copy errors and warnings without dismissing them. Git status and unsaved changes stay visible while you use row and tab actions.
+- 可直接复制错误和警告，通知会保持显示。操作 Git 文件行和编辑器标签时，文件状态和未保存标记仍然可见。
+- Terminal controls explain when processes will end. Agent send hints identify paused queues and explain what is blocking a message.
+- 终端按钮会提示哪些操作将结束进程。Agent 发送提示会标明队列暂停状态和无法发送的原因。
+- The status bar keeps the theme picker and other actions visible in narrow windows. Scroll horizontally to reach them.
+- 窗口较窄时，主题选择器和其他操作仍在状态栏中，可横向滚动查看。
+- Tooltips preserve file names and paths as written. Clearing a search with no matches returns focus to the search field.
+- 工具提示会原样显示文件名和路径。搜索无结果时，清空搜索会让焦点回到搜索框。
+- Settings adapt to narrower panels. Language and icon theme grids use fewer columns, and model controls wrap so the input fields stay readable.
+- 设置面板变窄时，语言和图标主题会减少列数，模型操作按钮会换行，为输入框留出空间。
+- When you scroll up in an Agent chat, new content and reply completion indicators appear without moving your reading position.
+- 在 Agent 对话中向上翻阅时，新内容和回复完成提示会出现，阅读位置保持不变。
+- Fixed an error when opening tab search. Files with the same name show their paths in the results.
+- 修复了打开标签搜索时报错的问题。搜索结果会显示同名文件的路径。
+
+- fix(ui): preserve window and pane layouts and handle large staged diffs (93e2844)
+- perf(ui): reduce redraws during drag and pane resize (57c3b52)
+- feat(ui): improve settings search and clarify workspace actions (3f27521)
+- refactor(ui): unify workspace controls and simplify the status bar (3189158)
+- fix(ui): adapt settings to narrow panels and preserve chat scroll position (0eeffbb)
+
 ## v0.0.64 — 2026-12-25
 
 - Save As keeps the draft open if you make more edits while the file is being written.
