@@ -1073,6 +1073,11 @@ export function FileTree() {
                   if (row.kind !== 'node') return
                   // Do not start a drag from the expand arrow or the rename input
                   if ((e.target as HTMLElement).closest('button, input, [data-tree-chevron]')) return
+                  // WebKit otherwise autoscrolls wide trees during the native mouse selection gesture.
+                  if (e.button === 0 && e.pointerType === 'mouse' && !e.ctrlKey) {
+                    e.preventDefault()
+                    containerRef.current?.focus({ preventScroll: true })
+                  }
                   setSelected(row.key)
                   beginFilePointerDrag(
                     e,

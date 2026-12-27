@@ -42,7 +42,7 @@ import { loadLanguage } from '../editor/languages'
 import { buildBaseExtensions } from '../editor/setup'
 import { captureScrollSpot } from '../editor/scrollMemory'
 import { lineStartAt } from '../editor/docText'
-import { currentThemeExtension, EDITOR_LINE_HEIGHT, themeCompartment } from '../editor/stateCache'
+import { currentThemeExtension, EDITOR_LINE_HEIGHT, reconfigureTheme, themeCompartment } from '../editor/stateCache'
 import { GitPatchPreview } from './GitPatchPreview'
 import { GitBlameView } from './GitBlameView'
 import { selectDiffRows, type GitLineSelection } from '../lib/gitLineSelection'
@@ -1021,7 +1021,7 @@ export function DiffView({ tab }: Props) {
     return (
       <div className="flex min-w-0 flex-1 flex-col">
         {/* Pane header: does not scroll with the content, so it survives narrow windows */}
-        <div className="flex h-7 shrink-0 items-center gap-1.5 border-b border-line/60 bg-panel px-2 text-2xs">
+        <div className="flex h-7 shrink-0 items-center gap-1.5 overflow-x-auto whitespace-nowrap border-b border-line/60 bg-panel px-2 text-2xs">
           <span
             className={`shrink-0 rounded-inline px-1 font-semibold ${
               isLeft ? 'bg-danger/15 text-danger' : 'bg-success/15 text-success'
@@ -1148,16 +1148,16 @@ export function DiffView({ tab }: Props) {
         </div>
       </div>
 
-      <div className="flex h-8 shrink-0 items-center gap-2 border-b border-line-soft bg-panel px-3 text-xs">
+      <div className="flex min-h-8 shrink-0 flex-wrap items-center gap-x-1 gap-y-0.5 border-b border-line-soft bg-panel px-2 py-1 text-xs">
         <Picker label={t('diff.view')} hideLabel value={view} onPick={value => setView(value as typeof view)}
           options={[{ id: 'split', label: t('diff.split') }, { id: 'unified', label: t('diff.unified') }, { id: 'blame', label: t('diff.blame') }]}
           className="flex h-6 shrink-0 cursor-pointer items-center gap-2 rounded-[var(--r-control)] border border-line-soft bg-panel px-2 text-xs text-muted transition-colors hover:bg-hover hover:text-fg" />
         <div className="flex-1" />
-        {view !== 'blame' ? <><button disabled={busy || (canEditWorktree && worktreeText !== null) || !selection.length || binary || truncated || Boolean(parsed?.overLimit)} className="h-6 rounded px-2 text-muted hover:bg-hover hover:text-fg disabled:cursor-not-allowed disabled:opacity-40"
+        {view !== 'blame' ? <><button disabled={busy || (canEditWorktree && worktreeText !== null) || !selection.length || binary || truncated || Boolean(parsed?.overLimit)} className="min-h-6 max-w-full rounded px-2 [overflow-wrap:anywhere] text-muted hover:bg-hover hover:text-fg disabled:cursor-not-allowed disabled:opacity-40"
           onClick={() => { if (patch) void useGit.getState().applyLines(tab.root, tab.rel, Boolean(tab.staged), tab.staged ? 'unstage' : 'stage', patch, selection) }}>
           {t(tab.staged ? 'diff.unstageLines' : 'diff.stageLines')}
         </button>
-        <button disabled={busy || (canEditWorktree && worktreeText !== null) || !selection.length || binary || truncated || Boolean(parsed?.overLimit)} className="h-6 rounded px-2 text-danger hover:bg-danger/10 disabled:cursor-not-allowed disabled:opacity-40"
+        <button disabled={busy || (canEditWorktree && worktreeText !== null) || !selection.length || binary || truncated || Boolean(parsed?.overLimit)} className="min-h-6 max-w-full rounded px-2 [overflow-wrap:anywhere] text-danger hover:bg-danger/10 disabled:cursor-not-allowed disabled:opacity-40"
           onClick={() => void useUi.getState().confirm({ title: t('diff.discardLines'), message: t('diff.discardConfirm', { count: selection.length, path: tab.rel }), danger: true }).then(ok => { if (ok && patch) void useGit.getState().applyLines(tab.root, tab.rel, Boolean(tab.staged), 'discard', patch, selection) })}>{t('diff.discardLines')}</button>
         </> : null}
       </div>
@@ -1205,6 +1205,15 @@ function WorktreeEditor({
   const t = useT()
   const hostRef = useRef<HTMLDivElement>(null)
   const viewRef = useRef<EditorView | null>(null)
+  const palette = useSettings(s => s.palette)
+  const fontFamily = useSettings(s => s.fontFamily)
+  const fontSize = useSettings(s => s.fontSize)
+  const fontWeight = useSettings(s => s.fontWeight)
+  const fontItalic = useSettings(s => s.fontItalic)
+  useEffect(() => {
+    if (viewRef.current) reconfigureTheme(viewRef.current)
+  }, [palette, fontFamily, fontSize, fontWeight, fontItalic])
+
   const valueRef = useRef(value)
   const syncingRef = useRef(false)
   const onChangeRef = useRef(onChange)

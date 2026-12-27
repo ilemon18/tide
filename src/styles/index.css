@@ -2139,7 +2139,7 @@ html[data-pointer-drag='true'] * { cursor: grabbing !important; }
 .release-notes button { cursor: pointer; }
 
 /* Keep keyboard focus inside clipped rows and preserve the selected state on hover. */
-:is(.tab-pill, .tree-pane, [data-search-row] button, .tide-status-bar button):focus-visible {
+:is(.tab-pill [role="tab"], .tree-pane, [data-search-row] button, .tide-status-bar button):focus-visible {
   outline-offset: -2px;
 }
 .sidebar-scroll:focus-within [data-search-row][data-current='true'] {
@@ -2163,7 +2163,13 @@ html[data-pointer-drag='true'] * { cursor: grabbing !important; }
   outline: none;
   box-shadow: inset 0 0 0 2px var(--c-accent);
 }
-.tide-settings { container: settings-view / inline-size; }
+.tide-settings {
+  container: settings-view / inline-size;
+  grid-template-columns: min(32%, 212px) minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr);
+}
+.settings-nav { min-width: 0; grid-row: 1 / 3; }
+.tide-settings > div { grid-column: 2; grid-row: 1 / 3; }
 [data-setting][data-highlight='true'] {
   background-color: color-mix(in srgb, var(--c-accent) 10%, var(--c-panel));
   outline: 2px solid var(--c-accent);
@@ -2175,6 +2181,23 @@ html[data-pointer-drag='true'] * { cursor: grabbing !important; }
   .settings-nav button { padding-inline: 5px; overflow-wrap: anywhere; flex-wrap: wrap; }
   .settings-nav button svg { display: none; }
   .settings-nav button span { white-space: normal; overflow-wrap: anywhere; }
+}
+@container settings-view (max-width: 360px) {
+  .settings-nav {
+    grid-area: 1 / 1 / 2 / 3;
+    width: 100%;
+    padding-block: 4px;
+    border-right: 0;
+    border-bottom: 1px solid var(--c-border-soft);
+  }
+  .settings-links { flex: none; max-height: 92px; }
+  .settings-links:not(:has([role="listbox"])) {
+    flex-direction: row;
+    overflow-x: auto;
+  }
+  .settings-links button { flex-shrink: 0; }
+  .settings-links button[aria-current], .settings-links button span { white-space: nowrap; }
+  .tide-settings > div { grid-area: 2 / 1 / 3 / 3; }
 }
 .agent-input-tools { container: agent-tools / inline-size; }
 .agent-input-tools [data-queued='true'] { box-shadow: 0 0 0 2px var(--c-agent-field), 0 0 0 3px var(--c-accent); }

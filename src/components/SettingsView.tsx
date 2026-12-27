@@ -1043,8 +1043,8 @@ export function SettingsView() {
   }
 
   return (
-    <div className="tide-settings absolute inset-0 flex overflow-hidden bg-bg">
-      <nav className="settings-nav flex w-[min(32%,212px)] shrink-0 flex-col border-r border-line-soft bg-panel px-2 py-3">
+    <div className="tide-settings absolute inset-0 grid overflow-hidden bg-bg">
+      <nav className="settings-nav flex shrink-0 flex-col border-r border-line-soft bg-panel px-2 py-3">
         <SearchField ref={searchRef} aria-controls={hits ? resultsId : undefined}
           aria-activedescendant={currentId} className="mb-2 shrink-0"
           value={query} aria-label={t('settings.search')} placeholder={t('settings.search')}
@@ -1066,7 +1066,7 @@ export function SettingsView() {
           <Icon name="filter" size={13} />{t('settings.modified')}
           {modified && <span className="ml-auto tabular-nums">{count}</span>}
         </button>
-        <div className="flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto">
+        <div className="settings-links flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto">
           {previous && <button type="button" className="p-2 text-left text-xs text-accent" onClick={() => {
             setQuery(previous.query)
             setCursor(previous.cursor)

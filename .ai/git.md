@@ -61,6 +61,8 @@ Store owns status/actions. Rust owns mutations, paths and processes. See [UI](./
 
 ## Diff
 
+- Retheme the mounted worktree editor in place so palette and font changes preserve drafts and undo history.
+
 - Blame uses disk or dirty buffers via `blame --contents -`. Reject stale rows, preserve rename/previous paths. Untracked lines belong to current user, uncommitted. Inline summary shows latest author/time and distinct authors on hover. Serialize hover reads and suppress failures. Keep explicit line reads out of the file cache.
 - Use /dev/null for non-ignored untracked files and indexed files without HEAD. Ignore rules never hide tracked edits. Caps belong to memoryBudget/Rust. Edit only unstaged worktree after-panes. Lock binary, truncated, oversized, deleted and dirty-overlap cases. Refresh epochs on save and guard unsaved closes.
 - DiffView/diffScroll and editor/conflicts preserve top line through edits. Suppress mirror echo. Update both viewports on the same scroll event, committing virtual rows synchronously and requesting CodeMirror measurement before paint.

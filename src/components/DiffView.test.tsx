@@ -4,6 +4,8 @@ import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { Tab } from '../store/tabs'
 import { EditorView } from '@codemirror/view'
+import { paletteForId } from '../theme/palettes'
+import { setEditorLook } from '../editor/stateCache'
 import { LINE_NUMBER_FONT_SIZE } from '../theme/cmTheme'
 import { getDiffDraft } from '../lib/diffDraftRegistry'
 
@@ -35,8 +37,9 @@ vi.mock('../store/git', () => ({
   }),
 }))
 vi.mock('../store/ui', () => ({ useUi: { getState: () => ({ toast, confirm, confirmUnsaved }) } }))
+const look = vi.hoisted(() => ({ palette: { syntax: {} } }))
 vi.mock('../store/settings', () => ({
-  useSettings: Object.assign((select: (state: unknown) => unknown) => select({ palette: { syntax: {} } }), {
+  useSettings: Object.assign((select: (state: unknown) => unknown) => select(look), {
     getState: () => ({ tabSize: 2, indentGuides: true }),
   }),
 }))
@@ -360,6 +363,28 @@ it('keeps a staged diff read-only', async () => {
   await open()
   expect(screen.queryByRole('textbox', { name: 'diff.editWorktree' })).toBeNull()
   expect(readFile).not.toHaveBeenCalled()
+})
+
+it('updates the mounted worktree theme without losing unsaved edits', async () => {
+  const unstaged: Tab = { ...tab, id: 'diff:worktree', staged: false }
+  const { rerender } = await open(unstaged)
+  const editor = () => EditorView.findFromDOM(screen.getByRole('textbox', { name: 'diff.editWorktree' }))!
+  const view = editor()
+  const original = look.palette
+  try {
+    act(() => view.dispatch({ changes: { from: 0, insert: 'draft' } }))
+    expect(view.state.facet(EditorView.darkTheme)).toBe(true)
+    const light = paletteForId('tide')
+    look.palette = light
+    setEditorLook(light, 13)
+    rerender(<DiffView tab={unstaged} />)
+    expect(editor()).toBe(view)
+    expect(view.state.facet(EditorView.darkTheme)).toBe(false)
+    expect(view.state.doc.toString()).toBe('draftold\nnew\n')
+  } finally {
+    look.palette = original
+    setEditorLook(paletteForId('dark-modern'), 13)
+  }
 })
 
 it('shows the unstaged worktree as an editable pane immediately and saves it', async () => {

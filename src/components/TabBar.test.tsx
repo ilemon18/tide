@@ -177,6 +177,9 @@ it.each(['idle', 'error', 'cancelled'] as const)('restores closing when a runnin
 it('keeps ordinary files closable and pinned agents pinned', () => {
   const { container } = render(<TabBar groupId="primary" />)
   const file = container.querySelector<HTMLElement>('[data-tab-id="example"]')!
+  fireEvent.click(within(file).getByRole('tab'))
+  expect(useTabs.getState().activate).toHaveBeenCalledWith('example', 'primary')
+  expect(useTabs.getState().closeIn).not.toHaveBeenCalled()
   fireEvent.click(within(file).getByRole('button', { name: 'tabs.closeTip' }))
   expect(useTabs.getState().closeIn).toHaveBeenCalledWith('example', 'primary')
   const pinned = container.querySelector<HTMLElement>('[data-tab-id="chat:pinned"]')!
@@ -457,9 +460,9 @@ it('keeps optional tab actions in one overflow menu while window controls stay o
 
 it('navigates only from a tab, leaving its buttons alone', () => {
   const { getAllByRole } = render(<TabBar groupId="primary" />)
-  const [first, second] = getAllByRole('tab')
+  const [first] = getAllByRole('tab')
   fireEvent.keyDown(first, { key: 'ArrowRight' })
   expect(useTabs.getState().activate).toHaveBeenCalledWith('example', 'primary')
-  fireEvent.keyDown(second.querySelector('button')!, { key: 'Enter' })
+  fireEvent.keyDown(screen.getAllByRole('button', { name: 'tabs.closeTip' })[0], { key: 'Enter' })
   expect(useTabs.getState().activate).toHaveBeenCalledOnce()
 })

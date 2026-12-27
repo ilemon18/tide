@@ -61,6 +61,10 @@ keywords:
 
 ## Guard map
 
+- Guard [tab activation](./editor.md) through assistive input without closing the tab.
+- Guard [file tree](./file-tree.md) focus and horizontal scroll during file drags.
+- Guard [editable diffs](./git.md) against stale themes and draft loss on appearance changes.
+
 - Guard [staged Agent actions](./git-ui.md) against partial input, incomplete proposals and index drift beyond the preview.
 - Guard [diff previews](./git-tools.md) against automatic expansion, stale reads and partial review.
 

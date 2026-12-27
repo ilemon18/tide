@@ -610,6 +610,16 @@ it('toggles a folder on a rapid second click but keeps file double-click suppres
   expect(tabs.openFile).toHaveBeenCalledTimes(1)
 })
 
+it('keeps keyboard focus in the tree without native mouse selection during a drag', () => {
+  workspace.roots = [directory(true)]
+  render(<FileTree />)
+  const folder = screen.getByText('docs')
+  const press = (button: number) => fireEvent.pointerDown(folder, { pointerType: 'mouse', button })
+  expect(press(0)).toBe(false)
+  expect(document.activeElement).toBe(screen.getByRole('group'))
+  expect(press(2)).toBe(true)
+})
+
 it('does not toggle a folder when the click follows a completed drag', () => {
   drag.justFinished = true
   workspace.roots = [directory(true)]

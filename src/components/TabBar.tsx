@@ -66,6 +66,7 @@ function filePath(tab: Tab) {
 }
 
 type TabItemProps = {
+  groupId: TabGroupId
   tab: Tab
   parent?: string
   x: number
@@ -79,6 +80,7 @@ type TabItemProps = {
 }
 
 const TabItem = memo(function TabItem({
+  groupId,
   tab,
   parent,
   x,
@@ -97,10 +99,6 @@ const TabItem = memo(function TabItem({
   )
   return (
     <div
-      role="tab"
-      aria-label={tabTooltip(tab)}
-      aria-selected={active}
-      tabIndex={active ? 0 : -1}
       data-tab-id={tab.id}
       onPointerDown={(event) => onPointerDown(event, tab.id)}
       onContextMenu={(event) => onContextMenu(event, tab.id)}
@@ -116,29 +114,43 @@ const TabItem = memo(function TabItem({
       } ${dragging ? 'cursor-grabbing' : ''}`}
       style={{ transform: dragging && !away ? `translateX(var(--tab-drag-x, ${x}px))` : `translateX(${x}px)` }}
     >
-      {tab.kind === 'chat' ? (
-        <ChatTabIcon tabId={tab.id} />
-      ) : tab.kind === 'welcome' ? (
-        <Icon name="home" size={14} className="shrink-0 text-muted" />
-      ) : tab.kind === 'settings' ? (
-        <Icon name="settings" size={14} className="shrink-0 text-muted" />
-      ) : tab.kind === 'git-graph' ? (
-        <Icon name="git-graph" size={14} className="shrink-0 text-accent" />
-      ) : tab.kind === 'untitled' ? (
-        <Icon name="pen" size={14} className="shrink-0 text-muted" />
-      ) : (
-        // Use the real relative path so file and diff tabs resolve the same file icon.
-        <FileIcon
-          name={basename(tab.rel) || tab.name}
-          size={14}
-          className={`shrink-0 ${tab.kind === 'diff' ? 'opacity-70' : ''}`}
-        />
-      )}
-      {/* Pinned tabs show the file name like normal ones; only the right slot becomes a pin
-         (no close button to avoid accidental closes; unpin via the context menu). Same look as VSCode. */}
-      <span className={`min-w-0 truncate ${tab.temporary ? 'italic' : ''}`}>{tabTitle(tab)}</span>
-      {parent && <span className="max-w-24 truncate text-2xs text-muted">{parent}</span>}
-      {tab.kind === 'chat' ? <AgentTabStatus chatId={tab.id.slice('chat:'.length)} /> : null}
+      {/* Keep AXPress on the tab separate from the close and compare buttons. */}
+      <div
+        role="tab"
+        aria-label={tabTooltip(tab)}
+        aria-selected={active}
+        tabIndex={active ? 0 : -1}
+        data-tab-key={tab.id}
+        className="flex h-full min-w-0 flex-1 items-center gap-1.5"
+        onClick={event => {
+          // Pointer activation already ran on press, before any drag.
+          if (event.detail === 0) useTabs.getState().activate(tab.id, groupId)
+        }}
+      >
+        {tab.kind === 'chat' ? (
+          <ChatTabIcon tabId={tab.id} />
+        ) : tab.kind === 'welcome' ? (
+          <Icon name="home" size={14} className="shrink-0 text-muted" />
+        ) : tab.kind === 'settings' ? (
+          <Icon name="settings" size={14} className="shrink-0 text-muted" />
+        ) : tab.kind === 'git-graph' ? (
+          <Icon name="git-graph" size={14} className="shrink-0 text-accent" />
+        ) : tab.kind === 'untitled' ? (
+          <Icon name="pen" size={14} className="shrink-0 text-muted" />
+        ) : (
+          // Use the real relative path so file and diff tabs resolve the same file icon.
+          <FileIcon
+            name={basename(tab.rel) || tab.name}
+            size={14}
+            className={`shrink-0 ${tab.kind === 'diff' ? 'opacity-70' : ''}`}
+          />
+        )}
+        {/* Pinned tabs show the file name like normal ones; only the right slot becomes a pin
+           (no close button to avoid accidental closes; unpin via the context menu). Same look as VSCode. */}
+        <span className={`min-w-0 truncate ${tab.temporary ? 'italic' : ''}`}>{tabTitle(tab)}</span>
+        {parent && <span className="max-w-24 truncate text-2xs text-muted">{parent}</span>}
+        {tab.kind === 'chat' ? <AgentTabStatus chatId={tab.id.slice('chat:'.length)} /> : null}
+      </div>
       {tab.diskChanged ? (
         <button
           type="button"
@@ -872,8 +884,8 @@ export function TabBar({
           <div ref={trackRef} role="tablist" aria-label={t('app.editor')}
             onKeyDown={event => {
               const target = event.target as HTMLElement
-              if (!target.dataset.tabId || event.metaKey || event.ctrlKey || event.altKey || event.nativeEvent.isComposing || event.keyCode === 229) return
-              const index = tabs.findIndex(tab => tab.id === target.dataset.tabId)
+              if (!target.dataset.tabKey || event.metaKey || event.ctrlKey || event.altKey || event.nativeEvent.isComposing || event.keyCode === 229) return
+              const index = tabs.findIndex(tab => tab.id === target.dataset.tabKey)
               if (index < 0) return
               const next = event.key === 'ArrowLeft' ? (index + tabs.length - 1) % tabs.length
                 : event.key === 'ArrowRight' ? (index + 1) % tabs.length
@@ -883,7 +895,7 @@ export function TabBar({
               event.preventDefault()
               event.stopPropagation()
               activate(tabs[next].id, groupId)
-              event.currentTarget.querySelectorAll<HTMLElement>('[data-tab-id]')[next]?.focus()
+              event.currentTarget.querySelectorAll<HTMLElement>('[data-tab-key]')[next]?.focus()
             }}
             className="relative h-full" style={{ width: Math.max(cursor, 1) }}>
             {tabs.map((tab) => {
@@ -895,6 +907,7 @@ export function TabBar({
               return (
                 <TabItem
                   key={tab.id}
+                  groupId={groupId}
                   tab={tab}
                   parent={tab.kind === 'file' ? parents.get(filePath(tab)) : undefined}
                   x={box.x}
