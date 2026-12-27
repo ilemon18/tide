@@ -26,7 +26,7 @@ preserves curated notes, fetches published descriptions with the workflow token,
 assigns the summary to the requested version. `changes/releases.json` and `CHANGELOG.md` are generated; never invent
 tags.
 
-Tag runs of CI and Release can restore Rust caches but skip Rust cache writes and pnpm caching. Branch runs retain both caches.
+On tags, CI and Release can restore Rust caches but skip cache writes and disable caching for pnpm. Branch runs retain both caches.
 
 Direct runs of `release-compile.yml` warm caches only. Main pushes touching Cargo inputs or the compile workflow
 trigger warming. Cache hits skip dependency installation only during warming. Each platform compiles and packages

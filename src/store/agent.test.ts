@@ -433,7 +433,7 @@ beforeEach(() => {
   vi.mocked(api.agentProviders).mockResolvedValue([])
   vi.mocked(api.agentChatApply).mockResolvedValue(page())
   vi.mocked(api.agentChatReset).mockResolvedValue({ ...page(), header: { ...chat(), title: '', sessionId: null, messages: [] }, messages: [], total: 0 })
-  vi.mocked(api.agentChatOpen).mockResolvedValue(page())
+  vi.mocked(api.agentChatOpen).mockReset().mockResolvedValue(page())
   vi.mocked(api.agentChatList).mockResolvedValue(listResult())
   vi.mocked(api.agentChatDelete).mockResolvedValue(undefined)
   vi.mocked(api.agentChatDeleteAll).mockResolvedValue([])
@@ -2105,8 +2105,11 @@ describe('plan completion and actions', () => {
   it('preserves unresolved plan choices through persistence and reopening', async () => {
     let saved = page()
     vi.mocked(api.agentChatApply).mockImplementation(async (_id, patch) => {
+      const messages = new Map(saved.messages.map(message => [message.id, message]))
+      for (const id of patch.removeMessageIds) messages.delete(id)
+      for (const message of patch.upserts as AgentChat['messages']) messages.set(message.id, message)
       saved = { ...page(), header: patch.header as AgentChat,
-        messages: patch.upserts as AgentChat['messages'], hasUnhandledPlanAction: true, pendingMessageId: null }
+        messages: [...messages.values()], total: messages.size, hasUnhandledPlanAction: true, pendingMessageId: null }
       return saved
     })
     vi.mocked(api.agentChatOpen).mockImplementation(async () => saved)

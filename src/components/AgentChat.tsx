@@ -144,6 +144,7 @@ export function AgentChat({ chatId, visible = true }: { chatId: string; visible?
     lastScrollHeight.current = height
     // A deferred layout notification often arrives after the synchronous follow already landed.
     if (settling && height - el.scrollTop - el.clientHeight <= END_EPSILON) {
+      lastScrollTop.current = el.scrollTop
       setAtBottom(true)
       return true
     }

@@ -991,7 +991,7 @@ export function GitGraphView({ root }: { root: string }) {
     window.addEventListener('focus', refresh)
     return () => window.removeEventListener('focus', refresh)
   }, [])
-  const date = (commit: GitGraphCommit) => graphDateLabels(commit, graphLocale, graphTimeZone).full
+  const date = useCallback((commit: GitGraphCommit) => graphDateLabels(commit, graphLocale, graphTimeZone).full, [graphLocale, graphTimeZone])
   const shortDate = (commit: GitGraphCommit) => {
     const day = gitCommitDay(commit.time), labels = graphDateLabels(commit, graphLocale, graphTimeZone)
     return day ? t(`git.graph.${day}`, { time: labels.time }) : labels.full
@@ -1150,6 +1150,16 @@ export function GitGraphView({ root }: { root: string }) {
     return resizeGitGraphColumn(widths, index, delta)
   })
   const closeDialog = useCallback(() => setDialog(null), [])
+  const selectedDetails = useMemo(() => detail ? (
+    <>
+      <div className="mb-3 flex items-start gap-3"><GitAvatar email={detail.email} name={detail.author} /><p className="min-w-0 flex-1 break-words font-semibold">{detail.subject}</p></div>
+      <p className="break-all font-mono text-muted"><span className="text-fg">{detail.sha.slice(0, 8)}</span>{detail.sha.slice(8)}</p>
+      <p className={`mt-2 break-words ${identityEmail && detail.email.trim().toLowerCase() === identityEmail ? 'font-semibold text-accent' : ''}`}>{detail.author} &lt;{detail.email}&gt;</p>
+      <p className="mt-1 text-muted">{date(detail)}</p>
+      <div className="mt-2 flex flex-wrap items-center gap-1"><span className="text-muted">{t('git.graph.parent')}:</span>{detail.parents.map(sha => <button key={sha} className="font-mono text-accent hover:underline" onClick={() => { pendingLocateSha.current = sha; pendingGraphScroll.current = { sha, offset: 0, ready: false }; setSearch(''); setSelected(sha); setReload(value => value + 1) }}>{sha.slice(0, 8)}</button>)}</div>
+      <pre className="mt-3 whitespace-pre-wrap break-words font-sans">{detail.body}</pre>
+    </>
+  ) : null, [detail, identityEmail, date, t])
   if (!validRoot) return null
   return <div ref={container} className="absolute inset-0 flex min-h-0 flex-col bg-bg" data-git-graph>
     <div className="flex h-14 shrink-0 items-center overflow-x-auto gap-1 border-b border-line-soft bg-panel px-1">
@@ -1306,7 +1316,7 @@ export function GitGraphView({ root }: { root: string }) {
           {moreFiles ? <button className="shrink-0 px-3 py-1 text-left text-xs text-muted hover:text-fg" onClick={() => void loadFiles(true)}>{t('git.graph.more')}</button> : null}
         </div>
         <div role="separator" aria-orientation="horizontal" aria-label={t('git.graph.resizeFileDetails')} aria-valuenow={Math.round(filesHeight * 100)} aria-valuemin={gitGraphPaneBounds.filesHeight.min * 100} aria-valuemax={gitGraphPaneBounds.filesHeight.max * 100} tabIndex={0} className="shrink-0 outline-none focus-visible:bg-accent/30" onPointerDownCapture={event => event.currentTarget.focus()} onDoubleClick={() => setFilesHeight(gitGraphPaneSize('filesHeight'))} onKeyDown={event => { if (event.key === 'ArrowUp' || event.key === 'ArrowDown') { event.preventDefault(); setFilesHeight(value => gitGraphPaneSize('filesHeight', value + (event.key === 'ArrowDown' ? 0.03 : -0.03))) } }}><Splitter direction="h" tone="editor" onDrag={delta => setFilesHeight(value => gitGraphPaneSize('filesHeight', value + delta / (fileDetails.current?.clientHeight || 1)))} /></div>
-        <div className="min-h-[40px] flex-1 select-text overflow-auto p-3 text-xs">{detail ? <><div className="mb-3 flex items-start gap-3"><GitAvatar email={detail.email} name={detail.author} /><p className="min-w-0 flex-1 break-words font-semibold">{detail.subject}</p></div><p className="break-all font-mono text-muted"><span className="text-fg">{detail.sha.slice(0, 8)}</span>{detail.sha.slice(8)}</p><p className={`mt-2 break-words ${identityEmail && detail.email.trim().toLowerCase() === identityEmail ? 'font-semibold text-accent' : ''}`}>{detail.author} &lt;{detail.email}&gt;</p><p className="mt-1 text-muted">{date(detail)}</p><div className="mt-2 flex flex-wrap items-center gap-1"><span className="text-muted">{t('git.graph.parent')}:</span>{detail.parents.map(sha => <button key={sha} className="font-mono text-accent hover:underline" onClick={() => { pendingLocateSha.current = sha; pendingGraphScroll.current = { sha, offset: 0, ready: false }; setSearch(''); setSelected(sha); setReload(value => value + 1) }}>{sha.slice(0, 8)}</button>)}</div><pre className="mt-3 whitespace-pre-wrap break-words font-sans">{detail.body}</pre></> : selected === '*' ? <p className="text-muted">{t('git.graph.working')}</p> : <TideEmptyState className="h-full" label={t('git.graph.select')} />}</div>
+        <div className="min-h-[40px] flex-1 select-text overflow-auto p-3 text-xs">{detail ? selectedDetails : selected === '*' ? <p className="text-muted">{t('git.graph.working')}</p> : <TideEmptyState className="h-full" label={t('git.graph.select')} />}</div>
       </div>
       <Splitter direction="v" resize={{ label: t('layout.resize', { panel: t('git.graph.title') }), value: width * 100, reset: () => setWidth(gitGraphPaneSize('detailsWidth')) }} onDrag={delta => setWidth(value => gitGraphPaneSize('detailsWidth', value + delta / (container.current?.clientWidth || 1)))} />
       <div className="flex min-h-0 min-w-0 flex-1 flex-col"><div className="flex h-7 shrink-0 items-center gap-2 border-b border-line-soft bg-panel px-3 text-xs"><span className="min-w-0 flex-1 truncate text-muted" title={file}>{file}</span>

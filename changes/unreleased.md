@@ -20,3 +20,5 @@
 - 更改搜索词时，项目搜索会停止上一次扫描。窗口隐藏时暂停 Git 轮询和聊天计时显示更新。
 - In Source Control, hovering over a modified file hides its M badge to make room for actions. Conflict badges stay visible.
 - 在源代码管理中，鼠标悬停在已修改的文件上时，M 标记会让出空间显示操作按钮。冲突标记始终可见。
+- Scrolling up in Agent chat keeps your reading position as replies arrive. Scrolling through Git history no longer redraws the selected commit details.
+- 在 Agent 对话中向上翻阅时，新回复不会打断阅读。滚动 Git 历史记录时，已选提交的详情不再重复渲染。
