@@ -181,11 +181,10 @@ const GitFileRow = memo(function GitFileRow({
   onToggleStaging,
 }: GitFileRowProps) {
   const t = useT()
-  const [actionsVisible, setActionsVisible] = useState(false)
-  const hovered = useRef(false)
-  const focused = useRef(false)
-
-  const updateActions = () => setActionsVisible(hovered.current || focused.current)
+  const [hovered, setHovered] = useState(false)
+  const [focused, setFocused] = useState(false)
+  const actionsVisible = hovered || focused
+  const hideStatus = hovered && !conflictGroup && file.status === 'M'
   const actions = rowActions(file)
   const openMore = (event: React.MouseEvent<HTMLButtonElement>) => {
     event.stopPropagation()
@@ -214,22 +213,10 @@ const GitFileRow = memo(function GitFileRow({
         if ((event.target as HTMLElement).closest('button,input')) return
         onFileMenu(file, group, event.clientX, event.clientY)
       }}
-      onPointerEnter={() => {
-        hovered.current = true
-        updateActions()
-      }}
-      onPointerLeave={() => {
-        hovered.current = false
-        updateActions()
-      }}
-      onFocusCapture={() => {
-        focused.current = true
-        updateActions()
-      }}
-      onBlurCapture={(event) => {
-        focused.current = event.currentTarget.contains(event.relatedTarget)
-        updateActions()
-      }}
+      onPointerEnter={() => setHovered(true)}
+      onPointerLeave={() => setHovered(false)}
+      onFocusCapture={() => setFocused(true)}
+      onBlurCapture={(event) => setFocused(event.currentTarget.contains(event.relatedTarget))}
       onKeyDown={(event) => {
         if (event.target === event.currentTarget && (event.key === 'ContextMenu' || (event.shiftKey && event.key === 'F10'))) {
           event.preventDefault()
@@ -266,11 +253,13 @@ const GitFileRow = memo(function GitFileRow({
           <span>{directory}</span>
         </span>
       ) : null}
-      <span className="ml-auto flex w-7 shrink-0 justify-center">
-        <StatusBadge status={file.status} conflict={conflictGroup} />
-      </span>
+      {!hideStatus && (
+        <span className="ml-auto flex w-7 shrink-0 justify-center">
+          <StatusBadge status={file.status} conflict={conflictGroup} />
+        </span>
+      )}
       {actionsVisible ? (
-        <span className="git-row-actions flex shrink-0 items-center gap-0.5">
+        <span className={`git-row-actions flex shrink-0 items-center gap-0.5 ${hideStatus ? 'ml-auto' : ''}`}>
           {actions.map((item) => (
             <IconButton size="xs"
               key={item.title}

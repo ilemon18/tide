@@ -17,9 +17,10 @@
     "check:rust": "cargo check --manifest-path src-tauri/Cargo.toml",
     "docs:route": "node scripts/route-ai-docs.mjs",
     "docs:sync": "node scripts/sync-ai-docs.mjs",
-    "check:docs": "node --test scripts/ai-docs.test.mjs scripts/clean-local-acceptance.test.mjs && node scripts/check-ai-docs.mjs",
+    "check:docs": "node scripts/check-all.mjs --docs",
     "check": "node scripts/check-all.mjs",
-    "verify": "pnpm check && pnpm check:rust && pnpm check:docs",
+    "verify:fast": "node scripts/check-all.mjs --fast",
+    "verify": "node scripts/check-all.mjs --verify",
     "tauri": "node scripts/run-tauri.mjs",
     "acceptance:dev": "node scripts/clean-local-acceptance.mjs && pnpm tauri dev",
     "app:build": "pnpm tauri build --debug --bundles app && node scripts/collect-app.mjs",
@@ -33,6 +34,8 @@
     "icon": "node scripts/make-icon.mjs && tauri icon assets/icon.png",
     "icons:build": "node scripts/build-ui-icons.mjs",
     "icons:check": "node scripts/build-ui-icons.mjs --check",
+    "test:changed": "node scripts/check-all.mjs --changed",
+    "test:watch": "vitest watch --dir src",
     "test:frontend": "vitest run src"
   },
   "dependencies": {

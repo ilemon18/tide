@@ -26,7 +26,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-          cache: pnpm
+          # A new tag cannot restore another tag's cache.
+          cache: ${{ github.ref_type == 'branch' && 'pnpm' || '' }}
 
       - run: pnpm install --frozen-lockfile
       # `pnpm check` = icon snapshots + word-list check + hardcoded-Chinese scan + tsc --noEmit.
@@ -54,6 +55,7 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: src-tauri
+          save-if: ${{ github.ref_type == 'branch' }}
           key: ${{ runner.os }}
 
       # Tauri needs WebKitGTK headers even for `cargo test`. Windows needs nothing extra:

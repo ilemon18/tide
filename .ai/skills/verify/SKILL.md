@@ -6,13 +6,12 @@ description: Run Tide's full verification gate after the user explicitly asks to
 # Tide verification gate
 
 Use only when the user explicitly asks for verification. Inspect `git status --short` and `git diff --stat`
-first, run checks one at a time (Rust and TypeScript are memory-heavy), and never build, package or launch the
-GUI.
+first. Keep Rust and TypeScript separate. Never build, package or launch the GUI.
 
 ## Gate
 
-Run from the repository root, individually, continuing after failures so one pass collects every error.
-`pnpm verify` is the fail-fast shortcut for the same steps.
+Run `pnpm verify` from the repository root. If it fails, run any skipped checks individually to collect every error.
+The runner also checks icons and overlays. Keep both guards in the full rerun.
 
 | # | Command | Fix when it fails |
 |---|---|---|

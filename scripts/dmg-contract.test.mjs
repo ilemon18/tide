@@ -8,7 +8,7 @@ import { renderDmgBackground } from './make-dmg-background.mjs'
 const configUrl = new URL('../src-tauri/tauri.conf.json', import.meta.url)
 const dmg = JSON.parse(readFileSync(configUrl, 'utf8')).bundle.macOS.dmg
 const png = readFileSync(new URL(dmg.background, configUrl))
-const workflow = readFileSync(new URL('../.github/workflows/release.yml', import.meta.url), 'utf8')
+const workflow = readFileSync(new URL('../.github/workflows/release-compile.yml', import.meta.url), 'utf8')
 
 test('committed DMG artwork matches the configured layout and its generator', () => {
   assert.deepEqual(dmgConfigIssues(dmg, (path) => readFileSync(new URL(path, configUrl))), [])
@@ -65,15 +65,31 @@ test('missing, malformed and stale background resources prevent release prefligh
   assert.match(dmgConfigIssues({ ...dmg, windowSize: { width: 800, height: 500 } }, () => png)[0], /dimensions.*do not match/)
 })
 
+test('cache warming cannot package and each platform finishes before publication', () => {
+  const release = readFileSync(new URL('../.github/workflows/release.yml', import.meta.url), 'utf8')
+  assert.match(release, /platform: \$\{\{ toJSON\(matrix\) \}\}/)
+  assert.match(release, /\n  release:\s+name: [^\n]+\s+needs: \[version, build\]/)
+  assert.match(workflow, /target: .*fromJSON\(inputs\.platform\)\.rust_targets/)
+  assert.match(workflow, /\n  bundle:\s+name: [^\n]+\s+needs: compile\s+if: inputs\.version != ''/)
+  const compile = workflow.split('\n  bundle:')[0]
+  for (const command of ['pnpm install --frozen-lockfile', 'pnpm tauri build --no-bundle']) {
+    const step = compile.split(/^      - /m).find(block => block.includes(command))
+    assert.ok(step?.includes("if: inputs.version != '' || steps.rust.outputs.cache-hit != 'true'"))
+  }
+})
+
 test('release builds opt into Finder layout only on macOS before invoking Tauri', () => {
   assert.deepEqual(dmgWorkflowIssues(workflow), [])
   const optIn = 'export TAURI_BUNDLER_DMG_IGNORE_CI=true'
   for (const invalid of [
+    workflow.replace('binary-aarch64-apple-darwin/tide', 'binary-x86_64-apple-darwin/tide'),
+    workflow.replace('-verify_arch arm64 x86_64', '-verify_arch x86_64'),
+    workflow.replace('pnpm tauri bundle', 'pnpm tauri build'),
     workflow.replace(optIn, ''),
     workflow.replace(optIn, '# ' + optIn),
     workflow.replace(optIn, 'export TAURI_BUNDLER_DMG_IGNORE_CI=false'),
     workflow.replace('if [ "${RUNNER_OS}" = "macOS" ]; then', 'if [ "${RUNNER_OS}" = "Windows" ]; then'),
-    workflow.replace(optIn, '').replace('          pnpm tauri build "${args[@]}"', '          pnpm tauri build "${args[@]}"\n          ' + optIn),
+    workflow.replace(optIn, '').replace('          pnpm tauri bundle "${args[@]}"', '          pnpm tauri bundle "${args[@]}"\n          ' + optIn),
     workflow.replace('      - name: Build release installers', '      - name: Another step'),
     workflow.replaceAll('set -euo pipefail', 'set -uo pipefail'),
   ]) {

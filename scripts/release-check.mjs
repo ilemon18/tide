@@ -29,6 +29,7 @@ import { dmgConfigIssues, dmgWorkflowIssues } from './dmg-contract.mjs'
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const WORKFLOW_CI = '.github/workflows/ci.yml'
+const WORKFLOW_COMPILE = '.github/workflows/release-compile.yml'
 const WORKFLOW_RELEASE = '.github/workflows/release.yml'
 const PACKAGE_JSON = 'package.json'
 const TAURI_CONF = 'src-tauri/tauri.conf.json'
@@ -487,12 +488,15 @@ function stripWorkflowComments(text) {
 
 function checkWorkflows() {
   const releaseText = readText(WORKFLOW_RELEASE)
+  const compileText = readText(WORKFLOW_COMPILE)
+  if (compileText === null) return
+  const compileCode = stripWorkflowComments(compileText)
   const ciText = readText(WORKFLOW_CI)
   if (releaseText === null || ciText === null) return
   const releaseCode = stripWorkflowComments(releaseText)
   const ciCode = stripWorkflowComments(ciText)
 
-  const dmgIssues = dmgWorkflowIssues(releaseCode)
+  const dmgIssues = dmgWorkflowIssues(compileCode)
   if (dmgIssues.length === 0) pass('macOS release build enables Finder DMG layout and fails on layout errors')
   else for (const issue of dmgIssues) fail(issue, 'restore the macOS-only DMG layout opt-in in the installer build step')
 
@@ -500,9 +504,8 @@ function checkWorkflows() {
     [/tags:\s*\["v\*"\]/, 'v* tag trigger', 'restore the tag trigger in release.yml'],
     [/workflow_dispatch:/, 'workflow_dispatch trigger', 'restore manual dispatch'],
     [/description:\s*"?Version to build and publish/, 'workflow_dispatch version input', 'restore the version input'],
-    [/node scripts\/set-version\.mjs/, 'set-version step', 'the build must set the version from the tag'],
-    [/pnpm check\b/, 'pnpm check step', 'run the frontend guards before packaging'],
-    [/pnpm tauri build\b/, 'tauri build step', 'restore the release build step'],
+    [/platform: \$\{\{ toJSON\(matrix\) \}\}/, 'platform input', 'pass each platform to its own workflow call'],
+    [/uses: \.\/\.github\/workflows\/release-compile\.yml/, 'compile workflow', 'restore the shared compile job'],
     [/node scripts\/make-latest-json\.mjs/, 'latest.json generation', 'restore manifest generation'],
     [/dist\/latest\.json/, 'latest.json upload', 'latest.json must ship with the installers'],
     [/(?:^|\n)\s+install\.sh\s*(?=\n|$)/, 'install.sh upload', 'the macOS curl installer must ship with the release'],
@@ -511,12 +514,26 @@ function checkWorkflows() {
     [/softprops\/action-gh-release@v2/, 'GitHub release action', 'restore the publish step'],
     [/actions\/upload-artifact@v4/, 'artifact upload', 'restore artifact upload'],
     [/actions\/download-artifact@v4/, 'artifact download', 'restore artifact download'],
-    [/pnpm install --frozen-lockfile/, 'frozen lockfile install', 'CI must install from the lockfile'],
     [/src-tauri\/icons\/icon\.ico/, 'Windows icon prerequisite', 'Windows packaging requires icon.ico'],
     [/needs:\s*version/, 'build depends on version', 'the version job must run first'],
     [/needs:\s*\[version, build\]/, 'release depends on build', 'do not publish before both builds finish'],
     [/tag_name:\s*v\$\{\{\s*needs\.version\.outputs\.value\s*\}\}/, 'tag_name from version', 'the release tag must come from the resolved version'],
     [/contains\(needs\.version\.outputs\.value,\s*'-'\)/, 'prerelease detection', 'prerelease versions must not become latest'],
+  ])
+
+  const [compileJob, bundleJob = ''] = compileCode.split(/\n  bundle:/)
+  for (const [job, code] of [['compile', compileJob], ['bundle', bundleJob]]) {
+    checkWorkflowPatterns(WORKFLOW_COMPILE + ': ' + job, code, [
+      [/node scripts\/set-version\.mjs/, 'set-version step', 'stamp the same release version in both jobs'],
+      [/pnpm install --frozen-lockfile/, 'frozen lockfile install', 'install from the lockfile'],
+    ])
+  }
+  checkWorkflowPatterns(WORKFLOW_COMPILE, compileCode, [
+    [/fromJSON\(inputs\.platform\)\.rust_targets/, 'platform targets', 'limit release builds to the requested platform'],
+    [/needs: compile\s+if: inputs\.version != ''/, 'bundle after compilation', 'never package cache warming runs'],
+    [/pnpm tauri bundle\b/, 'bundle step', 'package the compiled binaries'],
+    [/pnpm check\b/, 'pnpm check step', 'run frontend guards before compiling'],
+    [/pnpm tauri build --no-bundle\b/, 'compile step', 'compile without signing or bundling'],
   ])
 
   checkWorkflowPatterns(WORKFLOW_CI, ciCode, [
@@ -546,7 +563,7 @@ function checkWorkflows() {
       [new RegExp('bundle_dir:\\s*' + escapeRe(target.bundleDir)), 'bundle_dir ' + target.bundleDir],
       [new RegExp('asset_prefix:\\s*' + escapeRe(target.assetPrefix)), 'asset_prefix ' + target.assetPrefix],
       [new RegExp('extension:\\s*' + escapeRe(target.extension)), 'extension ' + target.extension],
-      [new RegExp('rust_targets:\\s*' + escapeRe(target.rustTargets.join(','))), 'rust_targets ' + target.rustTargets.join(',')],
+      [new RegExp('rust_targets:\\s*\\[' + target.rustTargets.map(escapeRe).join(',\\s*') + '\\]'), 'rust_targets ' + target.rustTargets.join(',')],
     ]
     for (const [pattern, labelText] of patterns) {
       if (pattern.test(releaseCode)) pass(label + ': ' + labelText)
@@ -556,6 +573,7 @@ function checkWorkflows() {
 
   for (const [file, text] of [
     [WORKFLOW_RELEASE, releaseCode],
+    [WORKFLOW_COMPILE, compileCode],
     [WORKFLOW_CI, ciCode],
   ]) {
     for (const match of text.matchAll(/node\s+(scripts\/[\w.-]+\.mjs)/g)) {
@@ -573,6 +591,7 @@ function checkWorkflows() {
     'require "yaml"; ARGV.each { |f| YAML.load_file(f) }',
     join(ROOT, WORKFLOW_CI),
     join(ROOT, WORKFLOW_RELEASE),
+    join(ROOT, WORKFLOW_COMPILE),
   ])
   if (ruby.ok) pass('workflow YAML parses')
   else if (ruby.error && ruby.error.code === 'ENOENT') {

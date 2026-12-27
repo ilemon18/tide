@@ -1,28 +1,9 @@
-// Runs the frontend guards behind `pnpm check` without spawning a nested package manager per script.
-// The five read-only guards run concurrently; typecheck waits for them so memory-heavy work stays single.
 import { spawn } from 'node:child_process'
-import { dirname, join, resolve } from 'node:path'
+import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const NODE = process.execPath
-
-function run(label, script, args) {
-  return new Promise((done) => {
-    const child = spawn(NODE, [join(ROOT, script), ...args], { cwd: ROOT, stdio: ['ignore', 'pipe', 'pipe'] })
-    let stdout = ''
-    let stderr = ''
-    child.stdout.on('data', (chunk) => { stdout += chunk })
-    child.stderr.on('data', (chunk) => { stderr += chunk })
-    child.on('error', (error) => done({ label, code: 1, stdout, stderr: stderr + error.message + '\n' }))
-    child.on('close', (code, signal) => done({
-      label,
-      code: code ?? 1,
-      stdout,
-      stderr: signal ? stderr + `terminated by ${signal}\n` : stderr,
-    }))
-  })
-}
 
 const guards = [
   ['icons:check', 'scripts/build-ui-icons.mjs', ['--check']],
@@ -32,20 +13,49 @@ const guards = [
   ['check:overlays', 'scripts/overlay-guards.mjs', []],
 ]
 
-const results = await Promise.all(guards.map(([label, script, args]) => run(label, script, args)))
-let failed = false
-for (const result of results) {
-  if (result.stdout) process.stdout.write(result.stdout)
-  if (result.stderr) process.stderr.write(result.stderr)
-  if (result.code !== 0) {
-    failed = true
-    console.error(`[check] ${result.label} failed`)
-  }
+async function run(label, script, args = []) {
+  const started = performance.now()
+  const command = script === 'cargo' ? 'cargo' : NODE
+  const argv = script === 'cargo' ? args : [script, ...args]
+  const code = await new Promise(resolveCode => {
+    const child = spawn(command, argv, { cwd: ROOT, stdio: 'inherit' })
+    child.on('error', error => {
+      console.error(`[check] ${label}: ${error.message}`)
+      resolveCode(1)
+    })
+    child.on('close', status => resolveCode(status ?? 1))
+  })
+  console.error(`[check] ${label}${code ? ' failed' : ''} ${Math.round(performance.now() - started)} ms`)
+  return code
 }
-if (failed) process.exit(1)
 
-const typecheck = await run('typecheck', 'node_modules/typescript/bin/tsc', ['--noEmit'])
-if (typecheck.stdout) process.stdout.write(typecheck.stdout)
-if (typecheck.stderr) process.stderr.write(typecheck.stderr)
-if (typecheck.code !== 0) console.error('[check] typecheck failed')
-process.exit(typecheck.code)
+export async function runChecks(mode, execute = run) {
+  async function docs() {
+    const tests = await execute('docs tests', '--test', [
+      'scripts/ai-docs.test.mjs', 'scripts/clean-local-acceptance.test.mjs', 'scripts/check-all.test.mjs',
+    ])
+    return tests || execute('check:docs', 'scripts/check-ai-docs.mjs')
+  }
+
+  const changed = () => execute('test:changed', 'node_modules/vitest/vitest.mjs', [
+    'run', '--dir', 'src', '--changed', '--passWithNoTests',
+  ])
+
+  if (mode === '--changed') return changed()
+  if (mode === '--docs') return docs()
+  const results = await Promise.all(guards.map(args => execute(...args)))
+  if (results.some(Boolean)) return 1
+
+  // Let documentation checks overlap TypeScript, but keep Cargo and tsc apart.
+  const typecheck = execute('typecheck', 'node_modules/typescript/bin/tsc', ['--noEmit'])
+  if (mode === '--fast') return (await typecheck) || changed()
+  if (mode !== '--verify') return typecheck
+  const [types, documentation] = await Promise.all([typecheck, docs()])
+  return types || documentation || execute('check:rust', 'cargo', ['check', '--manifest-path', 'src-tauri/Cargo.toml'])
+}
+
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  const started = performance.now()
+  process.exitCode = await runChecks(process.argv[2])
+  console.error(`[check] total ${Math.round(performance.now() - started)} ms`)
+}

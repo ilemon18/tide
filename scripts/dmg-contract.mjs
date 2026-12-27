@@ -56,11 +56,16 @@ export function dmgWorkflowIssues(workflow) {
   const lines = workflow.split(/\r?\n/).filter((line) => !line.trim().startsWith('#'))
   const start = lines.findIndex((line) => /^      - name: Build release installers\s*$/.test(line))
   if (start < 0) return ['release workflow is missing the installer build step']
+  const assemble = lines.findIndex(line => /^\s+lipo -create .*binary-aarch64-apple-darwin\/tide .*binary-x86_64-apple-darwin\/tide /.test(line))
+  const verify = lines.findIndex(line => /^\s+lipo "\$dest\/tide" -verify_arch arm64 x86_64/.test(line))
+  if (assemble < 0 || verify <= assemble || verify >= start) {
+    return ['merge and verify both macOS architectures before bundling']
+  }
   const next = lines.findIndex((line, index) => index > start && /^      - /.test(line))
   const step = lines.slice(start, next < 0 ? undefined : next).join('\n')
   const optIn = /if \[ "\$\{RUNNER_OS\}" = "macOS" \]; then\s+export TAURI_BUNDLER_DMG_IGNORE_CI=true\s+fi/.exec(step)
-  if (!optIn || !/pnpm tauri build\b/.test(step.slice(optIn.index + optIn[0].length))) {
-    return ['macOS installer build must export TAURI_BUNDLER_DMG_IGNORE_CI=true before tauri build']
+  if (!optIn || !/pnpm tauri bundle\b/.test(step.slice(optIn.index + optIn[0].length))) {
+    return ['macOS installer build must export TAURI_BUNDLER_DMG_IGNORE_CI=true before tauri bundle']
   }
   if (!/set -euo pipefail\b/.test(step)) {
     return ['installer build must stop when DMG layout creation fails']

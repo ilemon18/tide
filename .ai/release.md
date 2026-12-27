@@ -6,6 +6,7 @@ scope:
   - CHANGELOG.md
   - changes/**
   - .github/workflows/release.yml
+  - .github/workflows/release-compile.yml
   - scripts/release-*.mjs
   - scripts/archive-release-history.cjs
   - scripts/make-latest-json.mjs
@@ -24,6 +25,13 @@ keywords:
 preserves curated notes, fetches published descriptions with the workflow token, keeps records if tags disappear and
 assigns the summary to the requested version. `changes/releases.json` and `CHANGELOG.md` are generated; never invent
 tags.
+
+Tag runs of CI and Release can restore Rust caches but skip Rust cache writes and pnpm caching. Branch runs retain both caches.
+
+Direct runs of `release-compile.yml` warm caches only. Main pushes touching Cargo inputs or the compile workflow
+trigger warming. Cache hits skip dependency installation only during warming. Each platform compiles and packages
+independently with the stamped version and shared notes. Publication requires both platforms to succeed.
+Merge and verify both macOS slices before signing. Only installers and notes reach publication.
 
 One version artifact feeds builds and publication. `make-latest-json` carries notes; full history stays archived.
 `scripts/archive-release-history.cjs` performs non-forced retrying updates and preserves concurrent entries.

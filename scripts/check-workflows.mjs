@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Guard: a `$var` in a workflow must not be immediately followed by a non-ASCII character
+ * Guard tag cache policy and shell variables. A `$var` in a workflow must not be immediately followed by a non-ASCII character
  * (Chinese punctuation, Han characters).
  *
  * When bash parses `$apple_cert，`, the full-width comma bytes may be counted as part of the variable
@@ -41,7 +41,19 @@ const findings = []
 
 for (const file of walk(WORKFLOWS)) {
   const rel = relative(ROOT, file)
-  readFileSync(file, 'utf8')
+  const workflow = readFileSync(file, 'utf8')
+  if (['ci.yml', 'release.yml', 'release-compile.yml'].includes(relative(WORKFLOWS, file))) {
+    for (const step of workflow.split(/^ +- /m)) {
+      if (step.includes('uses: Swatinem/rust-cache@') &&
+          !step.includes("save-if: ${{ github.ref_type == 'branch' }}")) {
+        findings.push(`${rel}: restrict Rust cache saves to branch runs`)
+      }
+      if (/^\s*cache:\s*['"]?pnpm\b/m.test(step)) {
+        findings.push(`${rel}: restrict pnpm caching to branch runs`)
+      }
+    }
+  }
+  workflow
     .split(/\r?\n/)
     .forEach((line, index) => {
       // Comments are not expanded by bash, skip them
@@ -56,10 +68,10 @@ for (const file of walk(WORKFLOWS)) {
 }
 
 if (findings.length === 0) {
-  console.log('No `$variable` immediately followed by Chinese in workflows.')
+  console.log('Workflow guards passed.')
   process.exit(0)
 }
 
-console.error(`Found ${findings.length} place(s) where \`$variable\` is immediately followed by a non-ASCII character (use \${variable}):`)
+console.error('Workflow guard failures')
 for (const finding of findings) console.error(`  ${finding}`)
 process.exit(1)
