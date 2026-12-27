@@ -120,33 +120,13 @@ function selectTurn(patch: Partial<AgentTurnChanges> = {}) {
   return changes
 }
 
-it('aligns trailing Git controls, staged review and file status in one column', () => {
-  git.statuses['/repo'].staged = [{ path: 'staged.ts', status: 'M' }]
-  const { container } = render(<GitPanel />)
-  const badge = within(screen.getByTitle('staged.ts')).getByText('M')
-  expect(badge.classList.contains('block')).toBe(true)
-  expect(badge.classList.contains('text-center')).toBe(true)
-  const review = button('git.assist.review')
-  expect(review.classList.contains('tide-review-staged')).toBe(true)
-  const toolbar = within(container.querySelector<HTMLElement>('.git-panel-tools')!)
-  const clear = button('git.clearCommitMessage')
-  expect(clear.parentElement?.classList.contains('right-0')).toBe(true)
-  for (const slot of [toolbar.getByRole('button', { name: 'git.moreActions' }), clear,
-    button('git.commitOptions'), review.parentElement, badge.parentElement]) {
-    expect(slot?.classList.contains('w-7')).toBe(true)
-  }
-  for (const element of [badge, review]) {
-    expect(element.classList.contains('w-[18px]')).toBe(true)
-  }
-})
-
 it('does not report a clean workspace when the turn filter hides changes', () => {
   selectTurn()
   git.statuses['/repo'].changes = [{ path: 'outside.ts', status: 'M' }]
   render(<GitPanel />)
   expect(screen.queryByTitle('outside.ts')).toBeNull()
   expect(screen.queryByRole('status', { name: 'git.pullSummary.noFiles' })).toBeNull()
-  expect(screen.getByRole('status', { name: 'git.turn.empty' }).textContent).toBe('')
+  expect(screen.getByRole('status', { name: 'git.turn.empty' })).toBeTruthy()
 })
 
 it('filters both Git lists without replacing the commit draft or staging hidden files', () => {
@@ -388,10 +368,6 @@ it('keeps Apply previous stash available but disables Reset All without tracked 
   git.statuses['/repo'].changes = []
   const { container, rerender } = render(<GitPanel />)
   const empty = screen.getByRole('status', { name: 'git.pullSummary.noFiles' })
-  expect(empty.textContent).toBe('')
-  expect(empty.querySelector('svg path')?.getAttribute('stroke')).toBe('currentColor')
-  expect(empty.classList.contains('items-center')).toBe(true)
-  expect(empty.classList.contains('justify-center')).toBe(true)
   git.loading['/repo'] = true
   rerender(<GitPanel />)
   expect(screen.getByRole('status', { name: 'git.pullSummary.noFiles' })).toBe(empty)

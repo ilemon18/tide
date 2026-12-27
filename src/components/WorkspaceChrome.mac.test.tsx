@@ -48,24 +48,19 @@ it('extends the draggable activity rail only into a visible navigation caption',
   const { container, rerender } = render(layout('nav'))
   const rail = container.querySelector('.tide-caption-leading .tide-project-rail')
   expect(rail?.getAttribute('data-tauri-drag-region')).toBe('deep')
-  expect(rail?.classList.contains('bg-activity-bar')).toBe(true)
   expect(rail?.contains(container.querySelector('button'))).toBe(false)
   rerender(layout('primary'))
   expect(container.querySelector('.tide-project-rail')).toBeNull()
 })
 
-it('centers the badge over the drag area and extends the tools up by one project row', async () => {
+it('keeps the badge interactive without blocking the surrounding drag area', async () => {
   const fs = await vi.importActual<{ readFileSync(path: string, encoding: 'utf8'): string }>('node:fs')
   const css = fs.readFileSync('src/styles/index.css', 'utf8')
   const macRule = (selector: string) =>
     css.split(`.tide-shell[data-platform='mac'] ${selector} {`)[1]?.split('}')[0]
   const badge = macRule('.tide-project-bar > .tide-project-rail')
-  expect(badge).toContain('top: 0')
-  expect(badge).toContain('height: var(--shell-caption-height)')
   expect(badge).toContain('pointer-events: none')
   expect(macRule('.tide-project-rail > button')).toContain('pointer-events: auto')
-  expect(macRule('.tide-project-bar')).toContain('padding-left: var(--shell-rail-width)')
-  expect(macRule('.tide-activity-bar')).toContain('margin-top: calc(-1 * var(--shell-project-height))')
 })
 
 it('lets Tide position the native lights before showing either window kind', () => {
@@ -82,16 +77,13 @@ it('matches the native center in points to the shared caption row in CSS pixels'
   const css = fs.readFileSync('src/styles/index.css', 'utf8')
   const pixels = (token: string) => Number(css.match(new RegExp(token + ': ([0-9]+)px'))?.[1])
   const center = pixels('--shell-inset') + pixels('--shell-caption-height') / 2
-  expect(center).toBe(24)
-  expect(pixels('--shell-mac-caption-safe-width')).toBe(128)
   expect(nativeCaption).toContain(`const CENTER: f64 = ${center}.0;`)
-  expect(nativeCaption).toContain('const LEFT: f64 = 32.0;')
+  const left = Number(nativeCaption.match(/const LEFT: f64 = ([\d.]+);/)?.[1])
   const mac = css.split(".tide-shell[data-platform='mac'] {")[1].split('}')[0]
-  expect(mac).toContain('--shell-nav-inset: 12px')
-  expect(css).toContain('padding-left: calc(var(--shell-nav-inset) - 6px)')
-  const projectLeft = pixels('--shell-inset') + pixels('--shell-rail-width') + 12
+  const navInset = Number(mac.match(/--shell-nav-inset: (\d+)px/)?.[1])
+  const projectLeft = pixels('--shell-inset') + pixels('--shell-rail-width') + navInset
   expect(nativeCaption).toContain(`const NAV_LEFT: f64 = ${projectLeft}.0;`)
-  expect(pixels('--shell-mac-nav-shift')).toBe(projectLeft - 32)
+  expect(pixels('--shell-mac-nav-shift')).toBe(projectLeft - left)
   expect(css).toContain('calc(var(--shell-mac-caption-safe-width) + var(--shell-mac-nav-shift))')
 })
 

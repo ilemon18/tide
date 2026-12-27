@@ -784,6 +784,22 @@ describe('external files', () => {
     expect(useWorkspaceCalls.requestTreeReveal).not.toHaveBeenCalled()
   })
 
+  it('reads a granted restore file ahead but waits for the previous tab before activation', async () => {
+    const path = '/tmp/next.md'
+    vi.mocked(api.grantFile).mockResolvedValue({ path, size: 2, mtime: 7, exists: true })
+    vi.mocked(api.readFile).mockResolvedValue({ content: 'hi', size: 2, mtime: 7, binary: false })
+    let finish!: () => void
+    const restoreAfter = new Promise<void>(resolve => { finish = resolve })
+    const opening = useTabs.getState().openExternalFile(path, { quiet: true, restoreAfter })
+    await Promise.resolve()
+    expect(api.readFile).toHaveBeenCalledWith(path, '')
+    expect(createFileState).not.toHaveBeenCalled()
+    finish()
+    await opening
+    expect(api.readFile).toHaveBeenCalledOnce()
+    expect(useTabs.getState().activeId).toBe(fileTabId(path, ''))
+  })
+
   it('keeps edits made while Save As writes the previous snapshot', async () => {
     const id = useTabs.getState().openUntitled({ text: 'before' })
     vi.mocked(saveDialog).mockResolvedValue('/tmp/notes.txt')

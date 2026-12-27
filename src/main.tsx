@@ -1,6 +1,7 @@
 import { createRoot } from 'react-dom/client'
 import './styles/index.css'
 import { App } from './App'
+import { startWelcomeSession } from './lib/useAppStartup'
 import { useSettings } from './store/settings'
 import { monoFontOption } from './lib/fonts'
 import { awaitCatalog } from './i18n'
@@ -18,24 +19,25 @@ trackFocusModality(window)
 watchDisplayScale()
 
 async function boot() {
-  // Read the theme before rendering so the first paint does not flash the default palette
+  const welcomeSession = startWelcomeSession(window.location.search)
   await useSettings.getState().load()
-  // Locale catalogs are fetched on demand: wait for this window's language, otherwise it paints in English first
-  await awaitCatalog(useSettings.getState().locale)
-  // Render only once the code font is ready: otherwise the editor/terminal lay out with the fallback font width first
-  const { fontFamily, fontSize } = useSettings.getState()
+  const { locale, fontFamily, fontSize } = useSettings.getState()
+  const catalog = awaitCatalog(locale)
+  // Warm code fonts alongside translations. Only restored editors need metrics before first paint.
   const family = monoFontOption(fontFamily).family
-  if (family) {
-    await document.fonts?.load(`13px "${family}"`).catch(() => {})
-    // Bold is used by syntax highlighting for keywords, so wait for it too
-    await document.fonts?.load(`${fontSize}px "${family}"`).catch(() => {})
+  if (family && document.fonts) {
+    const fonts = Promise.all([...new Set([13, fontSize])].map(size =>
+      document.fonts.load(`${size}px "${family}"`).catch(() => {}),
+    ))
+    if (!welcomeSession) await fonts
   }
+  await catalog
   void setupPtyEvents()
   void setupFsEvents()
 
   const container = document.getElementById('root')
   if (!container) throw new Error('#root element is missing')
-  createRoot(container).render(<App />)
+  createRoot(container).render(<App welcomeSession={welcomeSession} />)
 }
 
 void boot()

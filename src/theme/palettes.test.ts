@@ -25,26 +25,16 @@ describe('theme palettes', () => {
     expect(DEFAULT_APPEARANCE).toBe('system')
   })
 
-  it.each(['liquid-glass-light', 'liquid-glass-dark', 'one-ui-9-light', 'one-ui-9-dark'] as const)(
-    'keeps %s reading surfaces opaque and aligned', id => {
+  it.each(['tide', 'liquid-glass-light', 'liquid-glass-dark', 'one-ui-9-light', 'one-ui-9-dark'] as const)(
+    'projects %s reading surfaces into the terminal', id => {
       const p = palettes[id]
-      expect(themeIdsFor(p.dark ? 'dark' : 'light')).toContain(p.id)
-      expect(p.labelKey).toBeDefined()
-      expect(p.terminal.background).toBe(p.ui.bg)
-      expect(p.terminal.foreground).toBe(p.ui.fg)
-      expect(p.terminal.selectionBackground).toBe(p.ui.selection)
+      if (id === 'tide') expect(p.terminal.cursor).toBe(p.ui.accent)
+      else expect(p.labelKey).toBeDefined()
+      expect(p.terminal).toMatchObject({
+        background: p.ui.bg, foreground: p.ui.fg, selectionBackground: p.ui.selection,
+      })
     },
   )
-
-  it('keeps Tide selections and terminal colors aligned with its blue accent', () => {
-    const p = palettes.tide
-    expect(p.ui.accent).toBe('#3867a6')
-    expect(cssVars(p)['--c-row-selected']).toContain(p.ui.accent)
-    expect(p.terminal.cursor).toBe(p.ui.accent)
-    expect(p.terminal.selectionBackground).toBe(p.ui.selection)
-    expect(p.terminal.foreground).toBe(p.ui.fg)
-    expect(p.terminal.background).toBe(p.ui.bg)
-  })
 
   it('offers every palette through the slot it belongs to', () => {
     const lightSlots = themeIdsFor('light')

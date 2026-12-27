@@ -26,6 +26,7 @@ vi.mock('@tauri-apps/api/window', () => ({
 }))
 
 const { applyTheme, watchSystemTheme } = await import('./apply')
+const { paletteForId } = await import('./palettes')
 
 beforeEach(() => {
   vi.clearAllMocks()
@@ -55,15 +56,12 @@ describe('applyTheme', () => {
     expect(setTheme).toHaveBeenLastCalledWith('dark')
   })
 
-  it.each([
-    ['liquid-glass', '#171d29'],
-    ['one-ui-9', '#171717'],
-  ])('caches both %s sides and drops the alternate for a pinned theme', (family, bg) => {
+  it.each(['liquid-glass', 'one-ui-9'])('caches both %s sides and drops the alternate for a pinned theme', family => {
     const selection = { mode: 'system' as const, light: `${family}-light`, dark: `${family}-dark` }
     const cached = () => JSON.parse(localStorage.getItem('tide:appearance') ?? '{}')
     applyTheme(selection)
     expect(cached()).toMatchObject({
-      theme: selection.light, alternate: { theme: selection.dark, dark: true, bg },
+      theme: selection.light, alternate: { theme: selection.dark, dark: true, bg: paletteForId(selection.dark).ui.bg },
     })
     const stop = watchSystemTheme(() => selection, vi.fn())
     prefersDark = true

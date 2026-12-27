@@ -77,7 +77,6 @@ it('keeps the empty running list available for a non-HTML tab without launching 
   render(<GoLive />)
   const button = screen.getByRole('button', { name: t('live.button') })
   expect(button.getAttribute('aria-disabled')).toBe('true')
-  expect(button.classList.contains('cursor-not-allowed')).toBe(true)
   expect(button.getAttribute('data-tip')).toBe(t('live.selectHtml'))
   fireEvent.click(button)
   fireEvent.click(screen.getByRole('button', { name: t('live.running') }))

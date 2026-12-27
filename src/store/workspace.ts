@@ -1,6 +1,6 @@
 import { create } from 'zustand'
 import { getCurrentWindow } from '@tauri-apps/api/window'
-import { api, errorText, type DeleteMode, type DirEntryInfo, type DirPage, type FavoriteFile, type RecentWorkspace } from '../lib/ipc'
+import { api, errorText, type DeleteMode, type DirEntryInfo, type DirPage, type FavoriteFile, type RecentWorkspace, type Session } from '../lib/ipc'
 import { errorCode } from '../lib/ipc'
 import { basename, dirname, isUnder, joinRel, parentChain } from '../lib/paths'
 import { useUi } from './ui'
@@ -94,7 +94,7 @@ type WorkspaceStore = {
   /** Explorer reveal request (breadcrumb click) */
   treeReveal: TreeReveal | null
 
-  initSession: () => Promise<void>
+  initSession: () => Promise<Session | undefined>
   openFolder: (path: string) => Promise<RootNode | null>
   openFolders: (paths: string[]) => Promise<void>
   closeWorkspace: () => Promise<void>
@@ -456,7 +456,7 @@ export const useWorkspace = create<WorkspaceStore>((set, get) => {
         // Update restarts preserve the main project even if a secondary window saved last.
         // A null entry represents an editor window without a project.
         const windows = await api.takeUpdateWindows().catch(() => [])
-        if (startupRoots.length > 0 && (await get().openFolder(startupRoots[0]))) return
+        if (startupRoots.length > 0 && (await get().openFolder(startupRoots[0]))) return session
         if (windows.length > 0) {
           const [main, ...others] = windows
           if (main) await get().openFolder(main)
@@ -467,7 +467,7 @@ export const useWorkspace = create<WorkspaceStore>((set, get) => {
               useUi.getState().toast(errorText(error), 'error')
             }
           }
-          return
+          return session
         }
         const roots = session.roots ?? []
         if (roots.length > 0) {
@@ -478,6 +478,7 @@ export const useWorkspace = create<WorkspaceStore>((set, get) => {
               : roots[roots.length - 1]
           await get().openFolder(target)
         }
+        return session
       } catch {
         /* No session file on first launch */
       }
@@ -497,6 +498,14 @@ export const useWorkspace = create<WorkspaceStore>((set, get) => {
       set({ loading: true })
       try {
         const info = await api.openFolder(path)
+        // The session file and Git Actions settings have independent locks. Never overwrite
+        // a newer recent-list event from another window with a late IPC response.
+        const previousRecent = get().recent
+        const remember = api.rememberRecent(info.root, info.name)
+          .catch(() => splitRecent(previousRecent, info.root, info.name))
+          .then(recent => {
+            if (get().recent === previousRecent) set({ recent })
+          })
         if (info.isGitRepo) {
           // Migrate path-keyed Actions settings while the original root is still known, so a later
           // folder rename keeps its project environment and trigger bindings.
@@ -518,18 +527,10 @@ export const useWorkspace = create<WorkspaceStore>((set, get) => {
           }
         }
         const node = emptyRoot(info.root, info.name, info.isGitRepo)
-        // The recent list is maintained by the backend (shared across windows, writable from any)
-        let recent = splitRecent(get().recent, info.root, info.name)
-        try {
-          recent = await api.rememberRecent(info.root, info.name)
-        } catch {
-          /* Fall back to the local list when the backend is unavailable */
-        }
         set({
           roots: [node],
           activeRootId: info.root,
           loading: false,
-          recent,
         })
         // Drop the other projects' search indexes on switch, to save memory
         for (const old of oldRootIds) useFileIndex.getState().forget(old)
@@ -537,7 +538,7 @@ export const useWorkspace = create<WorkspaceStore>((set, get) => {
         // first ⌘P instead of riding along with opening a project. Lightweight mode never prebuilds.
         if (feature.eagerFileIndex()) void useFileIndex.getState().ensure(info.root)
         saveSession()
-        await get().refreshDir(info.root, '')
+        await Promise.all([get().refreshDir(info.root, ''), remember])
         return node
       } catch (e) {
         set({ loading: false })

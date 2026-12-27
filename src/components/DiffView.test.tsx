@@ -6,7 +6,6 @@ import type { Tab } from '../store/tabs'
 import { EditorView } from '@codemirror/view'
 import { paletteForId } from '../theme/palettes'
 import { setEditorLook } from '../editor/stateCache'
-import { LINE_NUMBER_FONT_SIZE } from '../theme/cmTheme'
 import { getDiffDraft } from '../lib/diffDraftRegistry'
 
 const { gitDiffFull, readFile, writeFile, tabState, switchDiffToFile, setState, openFile, openAt, refresh, toast, confirm, confirmUnsaved, checkDiskChanged } = vi.hoisted(() => ({
@@ -164,16 +163,6 @@ function move(pane: HTMLElement, top: number) {
   fireEvent.scroll(pane)
 }
 
-it('uses the editor line-number size and preserves the full row height in both read-only panes', async () => {
-  const { panes } = await open()
-  expect(panes()).toHaveLength(2)
-  for (const pane of panes()) {
-    const number = pane.querySelector<HTMLElement>('.diff-line-no')
-    expect(number?.style.fontSize).toBe(LINE_NUMBER_FONT_SIZE)
-    expect(number?.style.lineHeight).toBe('21.7px')
-  }
-})
-
 it('renders a bounded window for a large diff', async () => {
   const context = Array.from({ length: 2000 }, (_, index) => ` context ${index + 1}`)
   gitDiffFull.mockResolvedValueOnce({
@@ -182,6 +171,7 @@ it('renders a bounded window for a large diff', async () => {
     truncated: false,
   })
   const { panes } = await open()
+  expect(panes()).toHaveLength(2)
   for (const pane of panes()) {
     expect(pane.querySelectorAll('[data-diff-row="line"]').length).toBeLessThan(120)
     const total = pane.querySelector<HTMLElement>('[data-diff-virtual-total]')

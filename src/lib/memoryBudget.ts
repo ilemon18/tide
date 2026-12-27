@@ -106,6 +106,8 @@ export const budget = {
   treeExpandedCached: () => (lightMemory() ? 24 : 80),
   /** Compacted folder chains cached per window. */
   folderChains: () => (lightMemory() ? 256 : 1024),
+  /** Concurrent startup reads of external documents or chat transcripts. */
+  restoreConcurrency: () => (lightMemory() ? 1 : 2),
   /** Files restored into tabs at startup */
   restoredTabs: () => (lightMemory() ? 4 : 12),
   /** Bounded project recovery snapshots in the primary webview's local storage. */

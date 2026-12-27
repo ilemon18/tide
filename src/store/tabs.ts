@@ -3,7 +3,7 @@ import type { EditorState } from '@codemirror/state'
 import { EditorView } from '@codemirror/view'
 import { save as saveDialog } from '@tauri-apps/plugin-dialog'
 import { create } from 'zustand'
-import { api, errorText, type GitStatus, type SavedTab } from '../lib/ipc'
+import { api, errorText, type ExternalFileInfo, type FilePayload, type GitStatus, type SavedTab } from '../lib/ipc'
 import { basename, dirname, isUnder } from '../lib/paths'
 import {
   cacheEditorState,
@@ -335,7 +335,7 @@ type TabsStore = {
   /** Open a file outside every workspace; the backend grants exactly this path. */
   openExternalFile: (
     path: string,
-    options?: { groupId?: TabGroupId; index?: number; quiet?: boolean },
+    options?: { groupId?: TabGroupId; index?: number; quiet?: boolean; restoreAfter?: Promise<void> },
   ) => Promise<void>
   openFile: (
     root: string,
@@ -1128,9 +1128,21 @@ export const useTabs = create<TabsStore>((set, get) => ({
   formatting: false,
 
   openExternalFile: async (path, options) => {
-    let info
+    const epoch = openRequestEpoch
+    let prepared: FilePayload | undefined
+    let info: ExternalFileInfo
     try {
       info = await api.grantFile(path)
+      if (epoch !== openRequestEpoch) return
+      if (options?.restoreAfter) {
+        // Read a small document ahead, but serialize request tokens, cache ownership and activation.
+        if (info.exists && info.size <= budget.largeFileBytes() && !isImagePath(info.path) &&
+            !get().tabs.some(tab => tab.id === fileTabId(info.path, ''))) {
+          prepared = await api.readFile(info.path, '')
+        }
+        await options.restoreAfter
+        if (epoch !== openRequestEpoch) return
+      }
     } catch (e) {
       if (!options?.quiet) useUi.getState().toast(errorText(e), 'error')
       return
@@ -1174,7 +1186,7 @@ export const useTabs = create<TabsStore>((set, get) => ({
         return
       }
 
-      const payload = await api.readFile(info.path, '')
+      const payload = prepared ?? (await api.readFile(info.path, ''))
       if (!isCurrentOpenRequest(request)) return
       if (payload.binary) {
         if (!options?.quiet) useUi.getState().toast(t('toast.binaryFile'), 'error')

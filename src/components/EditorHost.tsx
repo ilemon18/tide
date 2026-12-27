@@ -22,7 +22,6 @@ import { useBlame } from '../store/blame'
 import { useCommitHover } from '../store/commitHover'
 import { navigateSymbol } from '../editor/navigation'
 import { symbolForMenu, type CursorSymbol, type SymbolReference } from '../editor/references'
-const GitGraphView = lazy(() => import('./GitGraphView'))
 import {
   applyBlameToView,
   getEditorState,
@@ -56,9 +55,7 @@ import { Icon } from './Icon'
 import { EditorContextMenu } from './EditorContextMenu'
 import { ContextMenu, type MenuItem } from './ContextMenu'
 import { ImageView } from './ImageView'
-import { DiffView } from './DiffView'
 import { Welcome } from './Welcome'
-import { SettingsView } from './SettingsView'
 import { ChatPaneHost } from './ChatPaneHost'
 import { DiffRuler } from './DiffRuler'
 import { SymbolRuler } from './SymbolRuler'
@@ -71,6 +68,10 @@ import { isMarkdownPath } from '../lib/markdown'
 import { captureEditorContext } from '../editor/agentContext'
 import { editorSelections } from '../editor/selectionRegistry'
 import { activeRoot } from '../store/workspace'
+
+const SettingsView = lazy(() => import('./SettingsView').then(m => ({ default: m.SettingsView })))
+const DiffView = lazy(() => import('./DiffView').then(m => ({ default: m.DiffView })))
+const GitGraphView = lazy(() => import('./GitGraphView'))
 
 /**
  * Swap the state and its scroll position together: a new file starts at the top, switching back to a
@@ -853,13 +854,13 @@ export function EditorHost({ groupId }: { groupId: TabGroupId }) {
           />
         ) : null}
         {activeTab?.kind === 'welcome' ? <Welcome /> : null}
-        {activeTab?.kind === 'settings' ? <SettingsView /> : null}
+        {activeTab?.kind === 'settings' ? <Suspense fallback={<PanelLoading />}><SettingsView /></Suspense> : null}
         <ChatPaneHost activeTab={activeTab} openTabIds={group?.order} />
         {activeTab?.kind === 'image' ? <ImageView tab={activeTab} /> : null}
         {activeTab?.kind === 'file' && activeTab.preview ? (
           <ImageView tab={activeTab} svgText={svgText} />
         ) : null}
-        {activeTab?.kind === 'diff' ? <DiffView tab={activeTab} /> : null}
+        {activeTab?.kind === 'diff' ? <Suspense fallback={<PanelLoading />}><DiffView tab={activeTab} /></Suspense> : null}
         {activeTab?.kind === 'git-graph' ? <Suspense fallback={<PanelLoading />}><GitGraphView root={activeTab.root} /></Suspense> : null}
         {editorMenu && (activeTab?.kind === 'file' || activeTab?.kind === 'untitled') && !activeTab.preview ? (
           <EditorContextMenu

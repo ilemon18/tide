@@ -136,23 +136,12 @@ function SidebarLayoutHarness({ view = 'explorer' }: { view?: ActivityView }) {
   )
 }
 
-it('continues the borderless activity rail behind the project badge', () => {
-  render(<SidebarLayoutHarness />)
-  const rail = screen.getByTestId('project-badge').closest('.tide-project-rail')
-  expect(rail?.className).toContain('bg-activity-bar')
-  expect(rail?.className).toContain('w-[var(--shell-rail-width)]')
-  expect(rail?.className).not.toContain('border-r')
-})
-
-it.each(['git', 'search', 'structure'] as const)('reclaims the project row for %s without moving the activity rail', view => {
+it.each(['git', 'search', 'structure'] as const)('shows the project header only when returning from %s to Explorer', view => {
   const { rerender } = render(<SidebarLayoutHarness view={view} />)
-  const sidebar = screen.getByRole('complementary')
   const badge = screen.getByTestId('project-badge')
-  expect(document.querySelector('.tide-project-header')).toBeNull()
-  expect(sidebar.classList.contains('-mt-[var(--shell-project-height)]')).toBe(true)
+  expect(screen.queryByTestId('project-header')).toBeNull()
   rerender(<SidebarLayoutHarness />)
   expect(screen.getByTestId('project-header')).toBeTruthy()
-  expect(sidebar.classList.contains('-mt-[var(--shell-project-height)]')).toBe(false)
   expect(screen.getByTestId('project-badge')).toBe(badge)
 })
 

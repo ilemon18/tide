@@ -1,4 +1,4 @@
-import { memo, useEffect, useRef } from 'react'
+import { memo, useEffect, useRef, useState } from 'react'
 import { useT } from '../i18n'
 import { useTabs, type TabGroupId } from '../store/tabs'
 import { useWorkspace } from '../store/workspace'
@@ -25,6 +25,9 @@ type PaneProps = {
 const EditorPane = memo(function EditorPane({ groupId, searchOpen, searchFocus, onCloseSearch, showWelcome }: PaneProps) {
   const activeGroupId = useTabs((s) => s.activeGroupId)
   const tabCount = useTabs((s) => s.groups.find((g) => g.id === groupId)?.order.length ?? 0)
+  // Skip the hidden CodeMirror view until this pane has work. Keep it through later tab and split changes.
+  const [started, setStarted] = useState(tabCount > 0)
+  if (!started && tabCount > 0) setStarted(true)
   const activeKind = useTabs((s) => {
     const group = s.groups.find((g) => g.id === groupId)
     return s.tabs.find((t) => t.id === group?.activeId)?.kind ?? null
@@ -53,7 +56,7 @@ const EditorPane = memo(function EditorPane({ groupId, searchOpen, searchFocus, 
       )}
       {activeGroupId === groupId ? <ActiveBreadcrumbs /> : null}
       <div className="relative min-h-0 flex-1 overflow-hidden">
-        <EditorHost groupId={groupId} />
+        {started && <EditorHost groupId={groupId} />}
         {tabCount === 0 ? (
           showWelcome ? (
             <Welcome />

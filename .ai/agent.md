@@ -64,52 +64,27 @@ keywords:
   - 供应商
   - endpoint
 ---
-# Agent execution and replies
+# Agent execution
 
-CLIs own auth/models/tools. Rust owns adapters/processes. The store owns queues/transcripts/UI. See [input](./agent-composer.md) and [history](./agent-storage.md).
+CLIs own auth/models/tools. Rust owns adapters/processes. The store owns queues/transcripts/UI. See [input](./agent-composer.md), [history](./agent-storage.md) and [voice](./voice.md).
 
-- Discovery merges GUI/login-shell PATH and ranks supported CLIs by version unless overridden. Project defaults are
-  opt-in per root and store only CLI, provider, model and effort. A provider is an endpoint plus `cli`; IPC sends
-  `customProviderId`, Rust resolves URLs/secrets and keys stay in the OS store. Child environments merge allowlisted
-  login-shell auth/proxy/CA values without logging and apply a saved key last. `agentCustomPrompt` is global,
-  frontend+Rust capped and never stored in chat history.
-- Rust authorizes one turn per chat, caps output/stderr and reaps process groups on completion, cancel, close or
-  exit. Run ids/sequences reject stale events. Flush Unicode batches before completion. FIFO sends restore owned
-  drafts only. Questions/plans block sends. During work, local reset/restart controls queue until a successful
-  turn boundary. Failed controls block the queue at its head. Keep [menu-bar](./menu-bar.md) metadata out of transcripts and adapters.
-- Keep chat search, enabled history and new chat in the header. More groups summary, browser attachment and
-  project defaults. Dismissing it must preserve the running turn and reply quote.
-- Tasks read owned tabs without I/O. Cache only draft presence. Reuse typing/streaming rows. Tick visible rows only.
-  Filter by title/project name, count once, keep selection by chat ID. Decisions outrank latest-page results.
-  Flag interruptions, held queues, failed or waiting backups and same-turn check issues. `resumeChat` never
-  sends. Unsent opens the composer. Reply jumps can reveal dismissed continuation.
-  Labeled review icon with tooltip marks only applied files of one complete current turn. Preserve verification.
-- Summaries and search page in place. Flag gaps/caps. Search loaded text during runs. Follow renames and use each
-  file's latest unreverted review mark. Diffs compare recorded trees only. Copy bounded reply excerpts, paths and
-  results locally. Only explicit send passes edited text as transient data to a fresh read-only chat.
-- Live background alerts skip replay, cancellation and review edits. Independent [sounds](../src/lib/agentTaskSounds.ts)
-  skip muted events and queued completions. Prioritize Plan questions and plan actions, then ordinary input (including approvals), failure and completion/review. Limit one per window per 2s.
-- Preview one snapshot file, ignoring late reads. Keep original indices and count applied files only. Advance
-  and wrap on accepted marks. Alt+Up/Down navigate, Alt+Enter toggles. Share undo guards and confirmation,
-  preserving bulk selection. Append selected rows or edited failure logs to the draft without sending.
-  The latest card resumes review or opens [Git](./git.md) independently of undo selection.
-- Verify separately from review. Confirm root commands, recheck script and turn before each launch. Require
-  zero exit for success. Reuse commands only. [Execution](./git-extensions.md), [retention](./runtime.md).
-- Permission modes are `read-only`, `workspace-write` and `full-access`. Explicit changes update defaults; restore,
-  hydration and fallback never overwrite them. Follow-ups use read-only; runs lock model, effort and permissions.
-  Allow cards validate window/run/request ownership, persist before replying and grant one turn.
-- Scope silence to accepted events of the active run. Preserve reading position and signal new output until following resumes. Search after IME confirmation. Stream only independent Markdown blocks separately. Retry missing chats with the tab root.
-- Failures override completion. GFM replies allow code copy, reject HTML/remote images and constrain links to the
-  root. Inline `path:line` opens files. Bare names prefer root then a unique index hit. Directories open silently
-  in the system file manager. Fork through a message or hand off through a reply to an idle chat. Both carry
-  bounded text once and preserve permissions. Hand-off drops the source session. Missing pages stop paging.
-- Local audio links and inline paths play only on request. Use authorized binary reads bounded by
-  `MAX_READ_BYTES` in `src-tauri/src/commands/fs.rs`. Keep one preview per window and release its blob on
-  replacement or teardown. Web links retain browser routing.
-- Write turns snapshot worktree/index before spawn and after reaping. `turnChanges` requests Git refresh before
-  completion. Undo/review recheck latest loaded ownership, reject truncated/missing snapshots, warn on changed
-  HEAD and never undo commits. Read-only `/review` preserves drafts, bounds input and omits patches from history.
-  Git/terminal requests use separate read-only chats and preserve drafts. Attachments are validated before provider
-  setup and encoded as quoted JSON; caps live in `src/lib/memoryBudget.ts`.
+- Merge GUI/login-shell PATH. Rank supported CLIs by version unless overridden. Opt-in root defaults store only CLI/provider/model/effort. Providers pair endpoints with `cli`. IPC sends `customProviderId`. Rust resolves URLs/secrets, keys stay in OS storage. Merge allowlisted shell auth/proxy/CA into child environments without logging. Apply saved key last. Cap global `agentCustomPrompt` on both sides and exclude from history.
+- Rust authorizes one turn/chat, limits output/stderr and reaps groups on finish/cancel/close/exit. Reject stale run ids/sequences. Flush Unicode batches before completion. Failure wins. FIFO restores owned drafts only. Questions/plans block sends. Queue local reset/restart until successful turn boundary. Failed controls block FIFO. Exclude [menu-bar](./menu-bar.md) metadata from transcripts/adapters.
+- Only explicit changes set permission defaults (`read-only`, `workspace-write`, `full-access`). Preserve across restore/hydration/fallback. Follow-ups read-only. Lock model/effort/permissions during runs. Allow cards verify window/run/request, persist before replying and grant one turn.
+- Validate attachments before setup. Quote as JSON within `src/lib/memoryBudget.ts` caps. Write turns snapshot worktree/index before spawn and after reaping. `turnChanges` requests Git refresh before completion. Undo/review require latest loaded ownership and complete snapshots. Warn on changed HEAD. Never undo commits. Read-only `/review` bounds input and excludes patches from history. Git/terminal requests use separate read-only chats. Preserve drafts.
 
-- [Voice input](./voice.md) owns recording, upload and draft insertion.
+## Tasks and review
+
+- Header keeps search/history (if enabled)/new chat. More holds summary/browser attachment/project defaults. Dismissal keeps turn/quote.
+- Tasks use owned tabs without I/O. Cache draft presence only. Reuse typing/streaming rows. Tick visible rows. Filter title/project, count once and select by chat ID. Decisions outrank latest-page results. Flag interruptions, held queues, failed/waiting backups and same-turn check issues. `resumeChat` never sends. Unsent opens composer. Reply jumps reveal dismissed continuation.
+- Page summaries/search in place. Flag gaps/caps. Search loaded text mid-run. Track renames and latest unreverted marks. Diff recorded trees only. Copy bounded excerpts/paths/results locally. Only explicit send passes transient edits to fresh read-only chat.
+- Labeled review icon with tooltip marks only applied files of a complete current turn. Preserve verification. Preview one snapshot file, reject late reads, retain indices, count applied only and wrap after accepted marks. Alt+Up/Down navigates, Alt+Enter toggles. Share undo guards/confirmation. Preserve bulk selection. Append rows/edited failure logs without sending. Latest card resumes review or opens [Git](./git.md) independently.
+- Verify separately. Confirm root commands, recheck script/turn each launch, require zero exit and reuse commands only. See [execution](./git-extensions.md) and [retention](./runtime.md).
+
+## Replies
+
+- Live background alerts exclude replay, cancellation and review edits. [Sounds](../src/lib/agentTaskSounds.ts) skip muted events and queued completions. Per-window cooldown. Prioritize Plan questions/actions, input/approvals, failure, completion/review.
+- Scope silence to accepted active-run events. Preserve reading anchors and signal new output until following. Search after IME confirmation. Split only independent Markdown blocks. Retry missing chats with tab root. Missing pages stop paging.
+- GFM allows code copy, rejects HTML/remote images and confines paths to root. Open `path:line` inline. Resolve bare names at root then unique index hit. Open directories silently in system file manager. Web links retain browser routing.
+- Play local audio links/paths on request only. Bound authorized binary reads by `src-tauri/src/commands/fs.rs` `MAX_READ_BYTES`. One preview/window. Revoke blob on replacement/teardown.
+- Fork through message or hand off through reply to idle chat. Carry bounded text once, retain permissions. Hand-off drops source session.

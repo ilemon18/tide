@@ -13,8 +13,17 @@ import { armEditorSession, installEditorSession, restoreEditorSession, restoreEx
 import { api } from './ipc'
 import { installMemoryLifecycle } from './memory'
 
+/** Only explicit blank windows can read recents before settings and listeners are ready. */
+export function startWelcomeSession(search: string) {
+  const params = new URLSearchParams(search)
+  if (IS_PRIMARY_WINDOW || !params.has('welcome') || params.has('open')) return
+  return useWorkspace.getState().initSession()
+}
+
+export type WelcomeSession = ReturnType<typeof startWelcomeSession>
+
 /** Reveal the shell after restore or the fallback timeout. Session writes still wait for restore. */
-export function useAppStartup() {
+export function useAppStartup(welcomeSession?: WelcomeSession) {
   const [hydrated, setHydrated] = useState(false)
 
   useEffect(() => {
@@ -104,8 +113,10 @@ export function useAppStartup() {
       .catch((error) => console.error('[Tide] workspace-open listener failed', error))
     void (async () => {
       try {
-        await useWorkspace.getState().initSession()
+        const session = await (welcomeSession ?? useWorkspace.getState().initSession())
         if (cancelled) return
+        // Recents and favorites are ready. Keep draining native opens before arming writes.
+        if (welcomeSession) setHydrated(true)
         const params = new URLSearchParams(window.location.search)
         // A new window can pass ?open= with the project to open. The backend already reserved it for this
         // window, so the placeholder check here recognizes "our own" and opens it as usual.
@@ -129,7 +140,7 @@ export function useAppStartup() {
         } catch {
           /* No launch args */
         }
-        if (!cancelled) await restoreEditorSession()
+        if (!cancelled && session) await restoreEditorSession(session)
         if (!cancelled) useTabs.getState().restoreUntitledDrafts()
         if (!cancelled) await restoreExternalTabs()
       } finally {
@@ -180,7 +191,7 @@ export function useAppStartup() {
       window.removeEventListener('error', onError)
       window.removeEventListener('unhandledrejection', onRejection)
     }
-  }, [])
+  }, [welcomeSession])
 
   return hydrated
 }

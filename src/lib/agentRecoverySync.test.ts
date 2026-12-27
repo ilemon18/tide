@@ -200,6 +200,25 @@ it('restores the range, active tab and paused queue before opening the chat, wit
   expect(readAgentWork(ref.id, root)).toEqual({ ...work, draft, paused: true, selection: { anchor: 7, head: 2 } })
 })
 
+it('loads transcripts concurrently and opens tabs in saved order when the first read finishes last', async () => {
+  const { useAgent, session } = await setup()
+  mocks.tabs = [ref, { id: 'chat-b', root }, { id: 'chat-c', root }]
+  let finish!: () => void
+  const first = new Promise<void>(resolve => { finish = resolve })
+  mocks.load.mockImplementation(async (id: string) => {
+    if (id === ref.id) await first
+    useAgent.setState(s => ({ chats: { ...s.chats, [id]: { ...chat, id } } }))
+  })
+  const restoring = session.restoreAgentChats()
+  await vi.advanceTimersByTimeAsync(0)
+  expect(mocks.load).toHaveBeenCalledTimes(budget.restoreConcurrency())
+  expect(mocks.open).not.toHaveBeenCalled()
+  finish()
+  await restoring
+  expect(mocks.open.mock.calls.map(([id]) => id)).toEqual(mocks.tabs.map(tab => tab.id))
+  expect(mocks.activate).toHaveBeenLastCalledWith('chat:chat-a')
+})
+
 it('does not replace live edits and skips missing, foreign or inactive workspaces', async () => {
   const { useAgent, session } = await setup()
   mocks.tabs = [ref, { id: 'closed', root: '/elsewhere' }, { id: 'foreign', root }, { id: 'missing', root }]

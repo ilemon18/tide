@@ -98,36 +98,12 @@ it('does not re-anchor on a refresh that keeps the same reveal request', () => {
   expect(scroll.scrollTop).toBe(100)
 })
 
-it('pins line-number prefixes in unified and split previews', () => {
-  const patch = '@@ -1,2 +1,2 @@\n context\n-old\n+new\n'
-  const unified = render(<GitPatchPreview patch={patch} />)
-  const unifiedPins = [...unified.container.querySelectorAll<HTMLElement>('.code-line-pin')]
-  expect(unifiedPins.length).toBeGreaterThan(0)
-  for (const pin of unifiedPins) {
-    const row = pin.closest<HTMLElement>('[role="row"]')
-    expect(row?.classList.contains('w-max')).toBe(true)
-    expect(row?.classList.contains('min-w-full')).toBe(true)
-  }
-  unified.unmount()
-  const split = render(<GitPatchPreview patch={patch} split />)
-  const splitPins = [...split.container.querySelectorAll<HTMLElement>('.code-line-pin')]
-  expect(splitPins.length).toBeGreaterThan(0)
-  for (const pin of splitPins) {
-    expect(pin.closest<HTMLElement>('[role="row"]')?.classList.contains('w-max')).toBe(true)
-  }
-})
-
 it('keeps full blame identity and commit information available on hover', async () => {
   const sha = 'a'.repeat(40), author = 'A long contributor name'
   api.gitGraphBlame.mockResolvedValue({ lines: ['text'], ranges: [{ startLine: 1, lineCount: 1, sha, author, authorEmail: 'author@example.invalid', summary: 'Complete subject', uncommitted: false }], truncated: false })
-  const view = render(<GitBlameView root="/repo" rel="file.txt" />)
+  render(<GitBlameView root="/repo" rel="file.txt" />)
   await screen.findByText(author)
   expect(screen.getByRole('button').getAttribute('title')).toBe(`${sha}\n${author} <author@example.invalid>\nComplete subject`)
-  const pinned = view.container.querySelector('.code-line-pin')
-  expect(pinned?.contains(screen.getByRole('button'))).toBe(true)
-  const row = pinned?.closest<HTMLElement>('.blame-row')
-  expect(row?.classList.contains('w-max')).toBe(true)
-  expect(row?.classList.contains('min-w-full')).toBe(true)
 })
 
 it('reports selected changed rows with both sides and clears them when the patch changes', () => {

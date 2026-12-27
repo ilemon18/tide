@@ -71,8 +71,10 @@ it('restores the last project when no folder was queued', async () => {
   openFolder.mockResolvedValue({ root: '/last', name: 'last', isGitRepo: false })
   rememberRecent.mockResolvedValue([{ path: '/last', name: 'last' }])
 
-  await useWorkspace.getState().initSession()
+  const session = await useWorkspace.getState().initSession()
 
+  expect(loadSession).toHaveBeenCalledOnce()
+  expect(session?.activeRoot).toBe('/last')
   expect(openFolder).toHaveBeenCalledTimes(1)
   expect(openFolder).toHaveBeenCalledWith('/last')
   expect(useWorkspace.getState().roots.map((node) => node.id)).toEqual(['/last'])
@@ -80,11 +82,23 @@ it('restores the last project when no folder was queued', async () => {
 
 it('migrates a Git project Actions identity before publishing the opened workspace', async () => {
   openFolder.mockResolvedValue({ root: '/repo', name: 'repo', isGitRepo: true })
-  rememberRecent.mockResolvedValue([{ path: '/repo', name: 'repo' }])
+  let migrated!: () => void
+  gitActionProjectKey.mockReturnValueOnce(new Promise<void>(resolve => { migrated = resolve }))
+  let recorded!: () => void
+  rememberRecent.mockReturnValueOnce(new Promise<void>(resolve => { recorded = resolve }).then(() => []))
 
-  await useWorkspace.getState().openFolder('/repo')
-
+  const opening = useWorkspace.getState().openFolder('/repo')
+  await Promise.resolve()
   expect(gitActionProjectKey).toHaveBeenCalledWith('/repo')
+  expect(rememberRecent).toHaveBeenCalledWith('/repo', 'repo')
+  expect(useWorkspace.getState().roots).toEqual([])
+  migrated()
+  await vi.waitFor(() => expect(readDir).toHaveBeenCalled())
+  const newer = [{ path: '/another', name: 'another', openedAt: 42 }]
+  useWorkspace.setState({ recent: newer })
+  recorded()
+  await opening
+  expect(useWorkspace.getState().recent).toEqual(newer)
   expect(useWorkspace.getState().roots.map((node) => node.id)).toEqual(['/repo'])
 })
 

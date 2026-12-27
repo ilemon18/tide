@@ -73,35 +73,23 @@ keywords:
   - 内存
   - 快捷键
 ---
-# Runtime, windows and lifecycle
+# Window lifecycle
 
-Startup may reveal the shell early. Arm session writes only after restore. Match WebView2 arguments/data directories and separate dev/release configs. See [settings](./settings.md).
-
-- `openWorkspace` claims before switching and releases on cancel. Before switch/close/removal, `actions.ts` closeProjectTabs combines dirty files, recovery copies and [unsent work](./agent-storage.md). Limit removal to its root and recheck ownership before forced teardown.
-- One window per project. Any may save the last project. Only main restores sessions and consumes [update windows](./updates.md). Recents exclude open roots. Hover/focus removal clears history only.
-- Quit confirms and flushes windows. Keep Save / Don't Save / Cancel and block close on save failure. `RunEvent::Exit` reaps previews, watchers, Git reads, PTYs, Actions and Agent processes. macOS flushes settings/session before hiding. `app:hidden` releases memory, destruction reaps child work. [Browser](./browser.md) skips project flush and PTY/grant cleanup. [Dialogs](./overlays.md) share the stack and keep primary actions visible.
-
-- [Compare](./editor.md) cancels the pending overwrite and stops bulk save or close. Keep only the tab ID in UI state.
+- Only secondary `?welcome` without `open` may load recents with [settings](./settings.md) and reveal before fonts/pending opens. Keep slow-restore fallback. Drain workspaces before files. Defer writes until restored. Match WebView2 args/data dirs per dev/release config.
+- One window per project. Any can save the last project. Only main restores sessions and [update windows](./updates.md). Recents may overlap Git Actions migration and tree reads. Publish Git roots after migration. Preserve newer events. Exclude open roots. Hover/focus removal clears history only.
+- `openWorkspace` claims before switching and releases on cancel. `actions.ts` `closeProjectTabs` groups dirty files, recovery copies and [unsent work](./agent-storage.md) before switch/close/removal. Remove by root. Recheck owner before teardown. [Compare](./editor.md) interrupts bulk save/close. UI retains only tab ID.
+- Confirm quit (Save/Don't Save/Cancel). Flush windows. Failed saves block close. `RunEvent::Exit` reaps previews, watchers, Git reads, PTYs, Actions and Agent processes. macOS flushes settings/session before hide. `app:hidden` releases memory. Destruction reaps child work. [Browser](./browser.md) skips project flush and PTY/grant cleanup.
 
 ## Shell
 
-- Pointer presses suppress action focus rings across the window, including automatic focus in portals. Keep text field feedback and actual focus intact. Keyboard input restores native focus visibility before shortcuts and Tab handling.
+- Pointer hides action rings even on portal autofocus. Keep focus and field feedback. Keyboard restores rings before shortcuts/Tab. [Dialogs](./overlays.md) share stack and keep primary actions visible. Busy icons keep names and shared tooltips. Reserve `data-tip-keys` for shortcuts. Keep paths literal.
+- Activities/reveal restore nav width/view. Keep Explorer-only header, fixed rail through project row, anchored tools and centered badge. Lazy-load Git/Structure. Mount active chat only. Drag blank caption/tab/path only.
+- macOS `window_caption.rs` aligns controls before show without Wry insets. Hydrate then send per-window `setCaptionNavigation`. Align first light/slot to `--shell-nav-inset` (`index.css`). Fix moves/resets synchronously without nested layout. Pin zoom origin during resize, realign afterward. Release on parent/size/fullscreen changes. Keep spacing/centering. Coalesce frames, pause in fullscreen, clean observers.
+- `displayScale` writes only root `--dpr`, `--hairline` and `--splitter-line-offset` before paint and across displays. Rearm changes, reject stale reads and preserve [fonts](./themes.md).
+- `commandRegistry` owns defaults/scopes/tips/reset. `commandRuntime` dispatches once before editor/terminal. Atomic recording/reset ignores IME/repeat. Escape cancels. Preserve native editing, AltGr and terminal Ctrl+B. `shortcutOverrides` defaults to `{}`. Missing inherits, `[]` unbinds, unknown ids stay inert.
+- `workspaceLayout.ts` restores per-project nav view/visibility and nav/terminal/history/split sizes. Never spawn PTYs or split. Flush on switch. Inline status items. Theme picker alone controls appearance.
+- Coalesce drags per frame, discard on cancel, prefer native drop coordinates. Local resize/caret updates. Share splitter key/pointer handlers. Double-click resets. Never save viewport caps. Delay PanelState loading.
 
-- Only shortcut hints opt into `data-tip-keys`. Preserve literal filenames and paths. Shared icon controls use one tooltip and retain their accessible name while busy.
-
-- Retain hidden nav width/view. Activities and reveal reopen it. Reserve project header for Explorer. Keep rail fixed. Lazy-load Git/Structure. Mount only active chat UI. Drag blank caption/tab/path areas without stealing gestures.
-- macOS `window_caption.rs` positions native controls before show. Keep Wry insets off. After hydration send per-window visibility via `setCaptionNavigation`. Align first light to visible label/tree inset (`--shell-nav-inset`) and shift caption slot equally (`index.css`). Correct moves and subsequent native frame resets synchronously without forcing nested layout. During live resize retain the aligned zoom origin across layout passes, then realign at resize end. Release on parent, button size or fullscreen changes. Preserve spacing, centering, frame coalescing, fullscreen suspension and observer cleanup. Center badge over draggable caption, extend rail through project row and anchor bottom tools.
-- `displayScale` writes only root `--dpr`, `--hairline` and `--splitter-line-offset` before paint and across displays. Rearm on change, ignore stale startup reads and preserve [theme fonts](./themes.md).
-- `commandRegistry` owns defaults/scopes/tips/reset. `commandRuntime` dispatches once before editor/terminal. Atomic recording/reset ignores IME/repeat and cancels on Escape. Preserve native editing, AltGr and terminal Ctrl+B. `shortcutOverrides` defaults to `{}`. Missing entries inherit defaults, [] unbinds and unknown ids stay inert.
-- `workspaceLayout.ts` restores sidebar view, visibility and sizes per project, including terminal, history and split sizes. Flush on switch. Never launch PTYs or split to restore. Keep status items inline at every width. The theme picker is the only appearance control in the status bar.
-- Coalesce drag movement per frame. Discard queued work on cancellation. Keep resize and caret updates local and prefer raw native drop coordinates over scaled matches.
-- Share splitter callbacks across keys and pointer. Double-click resets. Never save viewport caps. Delay PanelState loading.
-
-## Lifetime
-
-- `memoryBudget.ts` owns live ceilings. Lightweight trims caches/optional analysis. Profile trims visible rebuildable caches, idle releases after blur and hidden may release documents/search/index/idle data. Retain active, dirty, running, queued, drafted and open-tab work. Persist Agent prefixes before eviction. Sample only visible focused windows. CSP restricts Git avatars to documented hosts.
-- Status bar scopes `agent.tasks` and `agent.nextTask` to live window order. Pause toasts on hover/focus. Selecting or copying warning and error text keeps the toast and its action intact. Copy feedback stays local. Dismiss actions on navigation. Only unfocused projects call `api.requestTaskAttention` without chat content.
-- Keep deduplicated notifications (`ui.ts`) and palette recency window-local. Retry only current failures.
-- Bound session verification by memoryBudget. Retain one result per prior turn, command names/outcomes only. Never auto-save logs. Tab changes invalidate dirty roots and stop/forget closed chats. Reject stale run ids.
-
-- [Voice input](./voice.md) owns recording, upload and draft insertion.
+- `memoryBudget.ts` caps caches and verification. Lightweight trims optional analysis. Trim visible rebuildable caches, release idle data after blur and documents/search/index when hidden. Retain active, dirty, running, queued, drafted and open-tab work. Persist Agent prefixes before eviction. Sample visible focused windows only. CSP limits Git avatar hosts.
+- `agent.tasks`/`agent.nextTask` follow live window order. Scope `ui.ts` deduplication and palette recency per window. Pause toasts on hover/focus. Preserve warning/error actions during selection/copy with local feedback. Dismiss on navigation. Retry current failures only. Unfocused projects only, `api.requestTaskAttention` excludes chat content.
+- Keep one result per verified turn (command names/outcomes only). No log auto-save. Tab changes invalidate dirty roots and stop/forget closed chats. Reject stale run ids. [Voice](./voice.md).

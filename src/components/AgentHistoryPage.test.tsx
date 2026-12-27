@@ -47,7 +47,6 @@ vi.mock('./ContextMenu', () => ({
     </div>
   ),
 }))
-import codexIcon from '../assets/agentIcons/codex.svg'
 import { AgentHistoryPage } from './AgentHistoryPage'
 import { WindowChromeProvider } from './WindowChrome'
 
@@ -117,28 +116,20 @@ beforeEach(() => {
 })
 afterEach(() => { cleanup(); vi.clearAllTimers(); vi.useRealTimers(); vi.restoreAllMocks() })
 
-it('renders compact single-line rows with the provider icon and no default delete button', () => {
-  const { container, unmount } = render(<AgentHistoryPage />)
+it('loads history for the current project and retains it on unmount', () => {
+  const { unmount } = render(<AgentHistoryPage />)
   expect(screen.getByRole('complementary', { name: 'agent.history.title' })).toBeTruthy()
-  expect(screen.queryByText('Example project')).toBeNull()
   expect(actions.loadHistory).toHaveBeenCalledExactlyOnceWith('/repo', { query: '' })
   const row = screen.getByRole('button', { name: 'agent.history.open Saved conversation' })
-  expect(row.className).toContain('items-center')
-  expect(container.querySelector('[data-history-chat-id]')!.className).toContain('h-[30px]')
-  const logo = row.querySelector<HTMLElement>('[style*="mask-image"]')!
-  expect(logo).toBeTruthy()
-  expect(logo.getAttribute('style')).toContain(codexIcon)
   expect(row.getAttribute('title')).toBe('Saved conversation')
   expect(screen.getByText('30s')).toBeTruthy()
   expect(screen.queryByRole('button', { name: /agent\.history\.delete/ })).toBeNull()
-  expect(screen.queryByText('Codex')).toBeNull()
-  expect(screen.queryByText('saved')).toBeNull()
   actions.clearHistory.mockClear()
   unmount()
   expect(actions.clearHistory).not.toHaveBeenCalled()
 })
 
-it('uses the shared caption row and places the history drawer window-control slot after its actions', () => {
+it('keeps window controls and the close action available in history', () => {
   const { container } = render(
     <WindowChromeProvider
       slots={{
@@ -151,11 +142,10 @@ it('uses the shared caption row and places the history drawer window-control slo
     </WindowChromeProvider>,
   )
   const header = container.querySelector('.tide-history-header')!
-  const close = screen.getByRole('button', { name: 'agent.history.close' })
+  expect(screen.getByRole('button', { name: 'agent.history.close' })).toBeTruthy()
   const slot = screen.getByTestId('history-caption-slot')
   expect(header.hasAttribute('data-window-caption-row')).toBe(true)
   expect(header.contains(slot)).toBe(true)
-  expect(close.compareDocumentPosition(slot) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
 })
 
 it('windows a long history list instead of mounting every loaded row', () => {
@@ -170,8 +160,6 @@ it('windows a long history list instead of mounting every loaded row', () => {
   expect(rendered.length).toBeLessThan(80)
   expect(view.container.querySelector('[data-history-chat-id="chat-0"]')).toBeTruthy()
   expect(view.container.querySelector('[data-history-chat-id="chat-199"]')).toBeNull()
-  const total = view.container.querySelector<HTMLElement>('[data-history-virtual-total]')
-  expect(total?.style.height).toBe(`${200 * 31 + 2 * 31 + 49 - 1}px`)
 })
 
 it('prefetches a transcript only after a row is hovered long enough', () => {

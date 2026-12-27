@@ -1,5 +1,5 @@
 import { SettingReset } from './SettingsControls'
-import { ICON_SET_ORDER, ICON_SETS, type IconSetId } from '../assets/fileIcons.generated'
+import { ICON_PREVIEW_FILES as PREVIEW_FILES, ICON_SET_ORDER, ICON_SETS, type IconSetId } from '../assets/fileIcons.generated'
 import { ICON_THEME_OPTIONS, resolveIconName, type IconThemeId } from '../lib/iconTheme'
 import { scopeSvgIds } from '../lib/svgIds'
 import { useT } from '../i18n'
@@ -12,17 +12,6 @@ type Props = {
   onChange: (id: IconThemeId) => void
 }
 
-type PreviewFile = { name: string; isDir?: boolean; isOpen?: boolean }
-
-const PREVIEW_FILES: PreviewFile[] = [
-  { name: 'index.ts' },
-  { name: 'styles.css' },
-  { name: 'README.md' },
-  { name: 'package.json' },
-  { name: 'notes.txt' },
-  { name: 'src', isDir: true, isOpen: true },
-]
-
 /** One symbol per distinct icon in the six-sample strip, so the picker never mounts a full set. */
 const PREVIEW = Object.fromEntries(
   ICON_SET_ORDER.map((setId) => {
@@ -33,7 +22,7 @@ const PREVIEW = Object.fromEntries(
         icons.set(icon, {
           icon,
           viewBox: ICON_SETS[setId].viewBoxes[icon] ?? '0 0 16 16',
-          body: scopeSvgIds(ICON_SETS[setId].sprite[icon], `icon-preview-${setId}-${icon}`),
+          body: scopeSvgIds(ICON_SETS[setId].preview[icon], `icon-preview-${setId}-${icon}`),
         })
       }
       return icon

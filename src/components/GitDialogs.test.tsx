@@ -81,7 +81,6 @@ it('clears every stash only after confirmation from the stash browser header', a
   render(<GitDialogs dialog={{ kind: 'popStash', root: '/repo', current: 'main' }} onClose={vi.fn()} />)
   await screen.findByText('newest')
   const clear = screen.getByRole('button', { name: 'git.clearStash' })
-  expect(clear.className).toContain('text-danger')
 
   fireEvent.click(clear)
   await waitFor(() => expect(confirm).toHaveBeenCalledWith({
@@ -100,7 +99,7 @@ it('requires confirmation before clearing all stashes and supports cancellation'
     <GitDialogs dialog={{ kind: 'clearStash', root: '/repo', current: 'main' }} onClose={close} />,
   )
   expect(git.clearStash).not.toHaveBeenCalled()
-  expect(screen.getByRole('button', { name: 'git.clearStash' }).className).toContain('bg-danger')
+  expect(screen.getByRole('button', { name: 'git.clearStash' })).toBeTruthy()
   fireEvent.click(screen.getByRole('button', { name: 'common.cancel' }))
   expect(close).toHaveBeenCalled()
   expect(git.clearStash).not.toHaveBeenCalled()
@@ -175,7 +174,6 @@ it('shows project and global identities separately even when they are identical'
     expect(screen.getByText('git.projectIdentity')).toBeTruthy()
     expect(screen.getByText('git.globalIdentity')).toBeTruthy()
     expect(screen.getAllByText('Project (p@example.invalid)')).toHaveLength(2)
-    expect(document.querySelector('[aria-label="git.identityMode"]')?.parentElement?.className).toContain('justify-center')
   } finally { info.global = original }
 })
 

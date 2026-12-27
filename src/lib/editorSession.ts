@@ -1,4 +1,5 @@
-import { api, type SavedTab } from './ipc'
+import { budget } from './memoryBudget'
+import { api, type SavedTab, type Session } from './ipc'
 import { IS_PRIMARY_WINDOW, useWorkspace } from '../store/workspace'
 import { recoveryDocument, useTabs, type Tab } from '../store/tabs'
 import { useSettings } from '../store/settings'
@@ -185,14 +186,8 @@ export function armEditorSession() {
 }
 
 /** Restore on startup: only when the current project equals the recorded one, to avoid mismatches */
-export async function restoreEditorSession() {
+export async function restoreEditorSession(session: Session) {
   if (!IS_PRIMARY_WINDOW) return
-  let session
-  try {
-    session = await api.loadSession()
-  } catch {
-    return
-  }
   const root = session.openRoot
   if (!root) return
   const current = useWorkspace.getState().roots[0]
@@ -219,14 +214,24 @@ export async function restoreExternalTabs() {
   if (entries.length === 0) return
   const previousActive = useTabs.getState().activeId
   let activeId: string | null = null
-  for (const entry of entries) {
-    await useTabs.getState().openExternalFile(entry.path, { quiet: true })
-    const tab = useTabs.getState().tabs.find((item) => item.external && item.root === entry.path)
-    if (!tab) continue
-    useTabs.setState((state) => ({
-      cursors: { ...state.cursors, [tab.id]: { line: entry.line, col: entry.col } },
-    }))
-    if (entry.active) activeId = tab.id
+  const width = budget.restoreConcurrency()
+  for (let i = 0; i < entries.length; i += width) {
+    const batch = entries.slice(i, i + width)
+    let previous: Promise<void> | undefined
+    const opens = batch.map(entry => {
+      const open = useTabs.getState().openExternalFile(entry.path, { quiet: true, restoreAfter: previous })
+      previous = open
+      return open
+    })
+    await Promise.all(opens)
+    for (const entry of batch) {
+      const tab = useTabs.getState().tabs.find((item) => item.external && item.root === entry.path)
+      if (!tab) continue
+      useTabs.setState((state) => ({
+        cursors: { ...state.cursors, [tab.id]: { line: entry.line, col: entry.col } },
+      }))
+      if (entry.active) activeId = tab.id
+    }
   }
   // Opening each tab activates it, so restore the saved active tab only after the whole list.
   // If no external tab was active, put the startup focus back where it was (project/untitled).

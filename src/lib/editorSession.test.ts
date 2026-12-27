@@ -3,7 +3,7 @@ import { afterEach, expect, it, vi } from 'vitest'
 import { useTabs, type Tab } from '../store/tabs'
 import { useSettings } from '../store/settings'
 import { api } from './ipc'
-import { armEditorSession, installEditorSession } from './editorSession'
+import { armEditorSession, installEditorSession, restoreEditorSession } from './editorSession'
 import { checkpoint, readRecovery, setRecoveryWriter } from './editorRecovery'
 
 vi.mock('./ipc', () => ({ api: { saveOpenTabs: vi.fn().mockResolvedValue(undefined) } }))
@@ -22,7 +22,7 @@ vi.mock('../store/tabs', async () => {
   return {
     recoveryDocument: () => 'current text',
     useTabs: createStore(() => ({
-      tabs: [], groups: [], activeId: null, cursors: {}, openUntitled: vi.fn(), activate: vi.fn(),
+      tabs: [], groups: [], activeId: null, cursors: {}, openUntitled: vi.fn(), activate: vi.fn(), restoreOpenTabs: vi.fn(),
     })),
   }
 })
@@ -31,6 +31,18 @@ afterEach(() => {
   setRecoveryWriter()
   vi.useRealTimers()
   localStorage.clear()
+})
+
+it('restores tabs from the startup snapshot only for the current project', async () => {
+  const session = {
+    roots: ['/repo'], activeRoot: '/repo', lastWorkspace: '/repo', recent: [],
+    openRoot: '/repo', activeTab: 'a.ts', tabs: [{ rel: 'a.ts', line: 2, col: 1 }],
+  }
+  const restore = useTabs.getState().restoreOpenTabs
+  await restoreEditorSession({ ...session, openRoot: '/other' })
+  expect(restore).not.toHaveBeenCalled()
+  await restoreEditorSession(session)
+  expect(restore).toHaveBeenCalledExactlyOnceWith('/repo', session.tabs, 'a.ts')
 })
 
 it('arms after startup, recovers copies and checkpoints cursor-only changes past the tab limit', () => {

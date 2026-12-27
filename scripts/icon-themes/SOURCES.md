@@ -9,7 +9,7 @@
 | fluent | `@fluentui/svg-icons` · https://github.com/microsoft/fluentui-system-icons | 1.1.347 | MIT |
 
 The generator reads these packages at build time and emits only the icons in `mappings.mjs` into
-`src/assets/fileIcons.generated.ts`. License texts ship from `public/licenses/`.
+`src/assets/fileIcons.generated.ts` and per-theme modules in `src/assets/fileIcons/`. License texts ship from `public/licenses/`.
 
 Catppuccin uses the package's 16px outline shapes with a fixed Latte color remap so generic folders and text
 remain readable on Tide's light default theme. Devicon has no file/folder fallbacks; its neutral categories reuse

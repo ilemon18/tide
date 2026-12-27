@@ -59,20 +59,29 @@ const props = { searchOpen: false, searchFocus: 0, onCloseSearch: () => {} }
 afterEach(() => {
   cleanup()
   act(() => {
-    useTabs.setState({ splitOrientation: null })
+    useTabs.setState(useTabs.getInitialState())
   })
 })
 
-it('keeps the primary editor mounted while a split opens, flips and collapses', () => {
+it('defers editor views until the first tab and keeps them mounted across split changes', () => {
   tracker.mounts = 0
   tracker.unmounts = 0
   const view = render(<EditorArea {...props} />)
+  expect(tracker.mounts).toBe(0)
+  act(() => useTabs.setState({
+    tabs: [{ id: 'a', root: '/repo', kind: 'file', rel: 'a', name: 'a', dirty: false, readOnly: false,
+      tier: 'full', pinned: false, temporary: false, mtime: 0 }],
+    groups: [{ id: 'primary', activeId: 'a', order: ['a'] }],
+  }))
   expect(tracker.mounts).toBe(1)
   expect(screen.getByTestId('editor-primary')).toBeTruthy()
   expect(screen.queryByTestId('editor-secondary')).toBeNull()
 
   act(() => {
-    useTabs.setState({ splitOrientation: 'row' })
+    useTabs.setState({
+      splitOrientation: 'row',
+      groups: [...useTabs.getState().groups, { id: 'secondary', activeId: 'a', order: ['a'] }],
+    })
   })
   expect(tracker.mounts).toBe(1)
   expect(tracker.unmounts).toBe(0)
@@ -93,7 +102,7 @@ it('keeps the primary editor mounted while a split opens, flips and collapses', 
   expect(screen.getByTestId('editor-secondary')).toBeTruthy()
 
   act(() => {
-    useTabs.setState({ splitOrientation: null })
+    useTabs.setState({ splitOrientation: null, groups: useTabs.getState().groups.slice(0, 1) })
   })
   expect(tracker.unmounts).toBe(0)
   expect(screen.getByTestId('editor-primary')).toBeTruthy()

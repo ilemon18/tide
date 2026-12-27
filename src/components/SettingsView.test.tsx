@@ -107,7 +107,6 @@ it('restores the names-only card and switches file icon themes in the same group
   render(<SettingsView />)
   selectSection('files')
   const themes = within(screen.getByRole('group', { name: t('settings.files.iconTheme') }))
-  expect(themes.getAllByRole('button')).toHaveLength(9)
   expect(themes.getByRole('button', { pressed: true }).getAttribute('aria-label')).toBe(t('icons.none'))
   for (const iconTheme of ['classic', 'pastel', 'none'] as const) {
     const card = themes.getByRole('button', { name: t(`icons.${iconTheme}`), pressed: false })

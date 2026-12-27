@@ -56,32 +56,26 @@ keywords:
 ---
 # Editor, tabs and CodeMirror
 
-Tabs own open/save/restore; panes own EditorViews; `stateCache` belongs to tabs. Markdown: [markdown.md](./markdown.md).
+Tabs own open/save/restore and `stateCache`. Each pane mounts one EditorView on its first tab. Lazy-load Settings and Diff. Keep views/states out of general stores. See [Markdown](./markdown.md).
 
-- Opening restores language/state/caret/scroll. Failed reads keep the tab. Containment precedes symlink rejection for Quick Open, mentions and Markdown images. External tabs need an exact grant, omit project features and close on project switch. Save restores EOL, clears dirty only on success and uses a project root for untitled files. Plain save skips formatting hooks.
-- Disk changes pause auto-save. Compare cancels the pending overwrite and reads the current tab and disk on demand.
-  Bound both inputs by `largeFileBytes` and `diffRows` in `memoryBudget.ts`. Require a choice for each block,
-  with editor lines first for Both. Recheck draft ownership and disk text/metadata before applying. Set the
-  reviewed disk baseline and EOL, preserve undo, and resume configured auto-save only for dirty ordinary files.
-  Failed reads, cancellation and stale comparisons leave edits and overwrite protection intact.
-- One clean unpinned preview may exist per pane; edit/pin/drag/split promotes it and close releases unused state. Back/Forward restore pane/caret/scroll within the `memoryBudget` cap.
-- Agent chats stay out of Back/Forward history. While a chat is active, keep both controls visible and disable them and their commands. Returning to the same editor preserves both stacks. Opening a different file from chat records the prior editor position.
-- Running Agent tabs block ordinary closes. Confirm [unsent work](./agent-storage.md) once per batch for final
-  views only, before the file save prompt. Cancel or changed ownership preserves the batch. Close Unmodified
-  skips chats with drafts or queued items in the store, menu and commands.
-- Selection moves stay off forced parsing: the caret breadcrumb reuses the incremental syntax tree (`outlineFor(..., false)`), and inline blame rebuilds only when the head line changes. When inline blame is on, a file summary block above line 1 shows the latest author and time plus a hover list of distinct authors; it hides while an edited buffer awaits fresh blame.
-- Definition and reference commands belong to the active project editor. Prefer the clicked member and live buffers.
-  JS/TS navigation runs in a disposable worker over bounded snapshots (see `memoryBudget.ts` and `navigation.ts`).
-  Use outline candidates or import bindings for fallback definitions. Label text references and partial results.
-  Ignore obsolete requests after supersession, cancellation, pane, document or selection changes.
-- One EditorView per pane swaps states via `stateCache`; views/states never live in general stores. Mirrors forward ChangeSets; gutter offsets, diff marks, blame and wrap survive swaps and rebuilds preserve undo. Import links use bounded contained scanning and aliases; blame hides on edits and rejects stale rows, while heuristics dim unused imports only for supported safe full-tier cases.
-- Context actions target the selected tab, preserve selection and use the native clipboard so undo/mirrors/dirty state stay connected.
-- Full-tier completions are heuristic unless lightweight; preview/large omit them. Choosing a formatter enables Manual; Prettier uses project/bundled copies and settings install formatters only. Apply only to an unchanged snapshot. Auto-save defaults off, saves named writable tabs after idle and rechecks the switch; `selectionRegistry` rejects hidden/stale views and cleans up on teardown.
-- Keep tab activation separate from close and disk comparison in the accessibility tree.
-- Persist ordered project tabs, pins, wrap and caret in the primary window after restore. Keep the active file within both caps. Opt-in recovery stores bounded whole unsaved project texts as untitled copies without write targets. Exclude external, read-only and diff tabs. Clear on save/discard and disable.
-- Quick Open ranks window recents, open tabs and indexed favorites first, disables stale rows, debounces file searches for 200 ms and cancels superseded timers and scans. Completion, crumbs and symbol search share outlines by text, tree and language. Windows batches breadcrumb edits and applies caret moves immediately.
-- Maximizing follows the active pane. Keep both panes mounted and preserve split geometry until restored.
-- Resolve tab and file drops at release. Valid folder moves take priority over pane opens.
-- Keep unsaved markers visible alongside close and disk-change controls. Tab search activates within its pane. TabBar handles unmodified arrows, Home and End on tab surfaces only. Child controls keep their keys and activation stays in the owning group.
-- Save As rechecks the draft after the picker and before closing. Edits during a write keep the draft open.
-- Keep Git gutter and ruler marks while rechecking the same file, mtime and dirty state. Never carry them across buffers.
+## Files and recovery
+
+- Restore language, state, caret and scroll. Keep tabs on failed reads. Check containment before rejecting symlinks for Quick Open, mentions and Markdown images. External tabs require exact grants, omit project features and close on project switch. Overlap reads within `memoryBudget.restoreConcurrency`, activate in saved order.
+- Restore project tabs only for the initial snapshot's matching root. After restore, main persists order, pins, wrap and caret. Keep active file within both caps. Opt-in recovery saves bounded whole unsaved project texts as untitled copies without write targets. Exclude external, read-only and diff tabs. Clear on save/discard/disable.
+- Preserve EOL. Clear dirty only on success. Use a project root for untitled saves. Plain save skips formatting. Save As rechecks after picker and before close. Keep edits during writes open.
+- Auto-save defaults off. Recheck enabled after idle on named writable tabs. Disk changes pause it. Compare cancels overwrite and reads current buffer/disk within `memoryBudget.ts` limits `largeFileBytes` and `diffRows`. Require each block choice, editor first for Both. Recheck draft ownership and disk text/metadata before apply. Adopt reviewed baseline/EOL, preserve undo and resume only for dirty ordinary files. Failure, cancellation or stale comparisons retain edits and overwrite protection.
+- Block ordinary close of running chats. Confirm final-view [unsent work](./agent-storage.md) once per batch before file prompts. Cancellation or ownership changes preserve the batch. Close Unmodified skips drafts/queues across store, menus and commands.
+
+## Panes and navigation
+
+- One clean unpinned preview per pane. Edit/pin/drag/split promotes it. Close releases unused state. Maximize the active pane, retaining both mounts and split sizes. Resolve drops on release, preferring valid folder moves.
+- Keep activation, close and disk comparison accessible separately. Show unsaved markers beside controls. Tab search and activation stay in pane. TabBar owns plain arrows/Home/End only on tabs. Children keep their keys.
+- Bounded Back/Forward restores pane/caret/scroll. Exclude chats and disable commands and visible controls there. Returning preserves stacks. Switching files from chat records the prior position.
+- Quick Open prioritizes window recents, open tabs and indexed favorites. Disable stale rows. Debounce per `quickOpenSearch.ts` and cancel superseded timers/scans. Completion, crumbs and symbol search share outlines by text/tree/language. Windows batches breadcrumb edits, applying caret moves immediately.
+- Active project definitions/references prefer clicked members and live buffers. `navigation.ts` uses a disposable JS/TS worker with `memoryBudget` snapshots. Fall back to outlines/import bindings. Label textual and partial results. Reject cancelled, superseded or stale pane/document/selection requests.
+
+## Editor state
+
+- Mirrors forward ChangeSets. Preserve gutter offsets, marks, blame and wrap across swaps and undo across rebuilds. Keep Git gutter/ruler marks only for matching buffer, mtime and dirty state. Native clipboard actions target selected tabs and preserve selection, undo, mirrors and dirty tracking. `selectionRegistry` rejects hidden/stale views and cleans up.
+- Caret moves reuse `outlineFor(..., false)` and rebuild inline blame only on head-line changes. File blame shows latest author/time and distinct authors on hover. Hide on edits until fresh. Reject stale rows.
+- Bound and contain import scans with aliases. Dim unused imports only in safe supported full-tier cases. Heuristic completions require full tier outside lightweight. Choosing a formatter enables Manual. Settings install formatters only. Use project/bundled Prettier and apply to unchanged snapshots only.

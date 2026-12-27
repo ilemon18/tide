@@ -106,17 +106,25 @@ export async function restoreAgentChats() {
           const previousActive = useTabs.getState().activeId
           const restored: AgentTabRef[] = []
           let recovered = 0
-          for (const ref of tabs) {
+          const width = budget.restoreConcurrency()
+          for (let i = 0; i < tabs.length; i += width) {
             if (!useSettings.getState().agentEnabled) break
-            const existed = !!useAgent.getState().chats[ref.id]
-            await useAgent.getState().loadChat(ref.id, ref.root)
-            const chat = useAgent.getState().chats[ref.id]
-            // Never bind work to a missing transcript, a different root or a reopened project.
-            if (!chat || chat.root !== ref.root || !useSettings.getState().agentEnabled ||
-                !useWorkspace.getState().roots.some(root => root.id === ref.root && root.lifetime === roots.get(ref.root))) continue
-            if (!existed && restoreAgentWork(ref)) recovered++
-            useTabs.getState().openChat(ref.id, ref.root, chat.title)
-            restored.push(ref)
+            const batch = tabs.slice(i, i + width)
+            const loaded = await Promise.all(batch.map(async ref => {
+              const existed = !!useAgent.getState().chats[ref.id]
+              await useAgent.getState().loadChat(ref.id, ref.root)
+              return { ref, existed }
+            }))
+            // The transcript reads may finish in any order. Apply recovery and focus in layout order.
+            for (const { ref, existed } of loaded) {
+              const chat = useAgent.getState().chats[ref.id]
+              // Never bind work to a missing transcript, a different root or a reopened project.
+              if (!chat || chat.root !== ref.root || !useSettings.getState().agentEnabled ||
+                  !useWorkspace.getState().roots.some(root => root.id === ref.root && root.lifetime === roots.get(ref.root))) continue
+              if (!existed && restoreAgentWork(ref)) recovered++
+              useTabs.getState().openChat(ref.id, ref.root, chat.title)
+              restored.push(ref)
+            }
           }
           if (recovered) useUi.getState().toast(t('agent.recovery.restored', { count: recovered }), 'info')
           const active = restored.find((tab) => tab.id === saved.active)

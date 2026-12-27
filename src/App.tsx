@@ -44,7 +44,7 @@ import { openSettings } from './lib/actions'
 import { api } from './lib/ipc'
 import { activityBarVisibility } from './lib/activityBar'
 import { useMemoryProfile } from './lib/useMemoryProfile'
-import { useAppStartup } from './lib/useAppStartup'
+import { useAppStartup, type WelcomeSession } from './lib/useAppStartup'
 import { useWindowEvents } from './lib/useWindowEvents'
 import { useWorkspaceLifecycle } from './lib/useWorkspaceLifecycle'
 import { useT } from './i18n'
@@ -120,7 +120,7 @@ function ActiveTabEffects({ setSearchOpen }: { setSearchOpen: (open: boolean) =>
   return null
 }
 
-export function App() {
+export function App({ welcomeSession }: { welcomeSession?: WelcomeSession }) {
   const t = useT()
   const memoryProfile = useMemoryProfile()
   useLayoutEffect(() => {
@@ -171,7 +171,7 @@ export function App() {
   /** Same for the sidebar's search view (⌘⇧F / activity-bar search entry): land in the query box, not just on the list */
   const [panelSearchFocus, setPanelSearchFocus] = useState(0)
 
-  const hydrated = useAppStartup()
+  const hydrated = useAppStartup(welcomeSession)
   useWindowEvents()
   useWorkspaceLifecycle(hydrated, agentEnabled)
 

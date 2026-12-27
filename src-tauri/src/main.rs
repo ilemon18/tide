@@ -61,18 +61,25 @@ fn encode_query(value: &str) -> String {
     out
 }
 
+enum WindowStart<'a> {
+    Welcome,
+    Project(&'a str),
+    // Main session restore or a file already queued for this window.
+    RestoreOrOpen,
+}
+
 fn create_window(
     app: &tauri::AppHandle,
     label: String,
-    path: Option<&str>,
+    start: WindowStart<'_>,
     placement: Option<update::Placement>,
 ) -> Result<tauri::WebviewWindow, String> {
-    let url = match path.filter(|p| !p.trim().is_empty()) {
-        Some(target) => {
-            tauri::WebviewUrl::App(format!("index.html?open={}", encode_query(target)).into())
-        }
-        None => tauri::WebviewUrl::App("index.html".into()),
+    let url = match start {
+        WindowStart::Welcome => "index.html?welcome".to_owned(),
+        WindowStart::Project(target) => format!("index.html?open={}", encode_query(target)),
+        WindowStart::RestoreOrOpen => "index.html".to_owned(),
     };
+    let url = tauri::WebviewUrl::App(url.into());
 
     let mut builder = tauri::WebviewWindowBuilder::new(app, label, url)
         .title("Tide")
@@ -108,8 +115,11 @@ fn create_window(
         window.show().map_err(|e| e.to_string())?;
     }
     #[cfg(target_os = "macos")]
-    window_caption::show(&window, settings.sidebar_visible && path.is_some())
-        .map_err(|e| e.to_string())?;
+    window_caption::show(
+        &window,
+        settings.sidebar_visible && matches!(start, WindowStart::Project(_)),
+    )
+    .map_err(|e| e.to_string())?;
     Ok(window)
 }
 
@@ -222,7 +232,7 @@ fn open_project_at(
     // Claim before building: the new window needs a few hundred ms to load, and in that gap
     // another window clicking the same project should switch to it, not open another copy
     state.reserve_root(&label, Path::new(path));
-    if let Err(e) = create_window(app, label.clone(), Some(path), placement) {
+    if let Err(e) = create_window(app, label.clone(), WindowStart::Project(path), placement) {
         state.release_window(&label);
         return Err(e);
     }
@@ -253,7 +263,7 @@ pub(crate) fn open_empty_window(
             return Ok(true);
         }
     }
-    create_window(app, next_window_label(), None, None)?;
+    create_window(app, next_window_label(), WindowStart::Welcome, None)?;
     Ok(false)
 }
 
@@ -275,7 +285,7 @@ fn new_window(
         Some(target) => open_project_at(&app, target, placement),
         // Several project windows may have been cleared before the update.
         None if fresh_blank == Some(true) => {
-            create_window(&app, next_window_label(), None, placement)?;
+            create_window(&app, next_window_label(), WindowStart::Welcome, placement)?;
             Ok(false)
         }
         None => open_empty_window(&app, Some(window.label())),
@@ -408,7 +418,8 @@ fn handle_second_instance(app: &tauri::AppHandle, argv: Vec<String>) {
             None => {
                 let label = next_window_label();
                 state.queue_file_open(&label, file);
-                if let Err(e) = create_window(app, label.clone(), None, None) {
+                if let Err(e) = create_window(app, label.clone(), WindowStart::RestoreOrOpen, None)
+                {
                     state.release_window(&label);
                     eprintln!("[Tide] second launch: opening a blank window failed: {e}");
                     return;
@@ -449,7 +460,7 @@ fn handle_second_instance(app: &tauri::AppHandle, argv: Vec<String>) {
                 let _ = window.set_focus();
             }
             None => {
-                let _ = create_window(app, next_window_label(), None, None);
+                let _ = create_window(app, next_window_label(), WindowStart::Welcome, None);
             }
         }
         return;
@@ -886,7 +897,8 @@ fn main() {
                     }
                     None => {
                         // No windows left: open a blank one
-                        let _ = create_window(app, "main".to_string(), None, None);
+                        let _ =
+                            create_window(app, "main".to_string(), WindowStart::RestoreOrOpen, None);
                     }
                 }
             }

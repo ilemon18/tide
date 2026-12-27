@@ -65,50 +65,24 @@ describe('Git interface language', () => {
   })
 })
 
-describe('Unused import dimming preference', () => {
-  it('defaults on for legacy settings and preserves an explicit off', async () => {
-    const legacy = { ...DEFAULT_SETTINGS } as Partial<Settings>
-    delete legacy.dimUnusedImports
+it.each(['dimUnusedImports', 'symbolRuler', 'agentMenuBarProgress'] as const)(
+  'defaults missing %s on and preserves an explicit off', async key => {
+    const legacy: Partial<Settings> = { ...DEFAULT_SETTINGS }
+    if (key === 'agentMenuBarProgress') legacy.schemaVersion = 33
+    delete legacy[key]
     vi.mocked(api.loadSettings).mockResolvedValue(legacy as Settings)
     await useSettings.getState().load()
-    expect(useSettings.getState().dimUnusedImports).toBe(true)
+    expect(useSettings.getState()[key]).toBe(true)
 
-    vi.mocked(api.loadSettings).mockResolvedValue({ ...DEFAULT_SETTINGS, dimUnusedImports: false })
+    vi.mocked(api.loadSettings).mockResolvedValue({ ...DEFAULT_SETTINGS, [key]: false })
     await useSettings.getState().load()
-    expect(useSettings.getState().dimUnusedImports).toBe(false)
-  })
-})
+    expect(useSettings.getState()[key]).toBe(false)
+  },
+)
 
-describe('Menu-bar agent progress preference', () => {
-  it('defaults on for legacy settings and preserves an explicit off', async () => {
-    const { agentMenuBarProgress: _missing, ...legacy } = DEFAULT_SETTINGS
-    vi.mocked(api.loadSettings).mockResolvedValue({ ...legacy, schemaVersion: 33 } as Settings)
-    await useSettings.getState().load()
-    expect(useSettings.getState().agentMenuBarProgress).toBe(true)
-
-    vi.mocked(api.loadSettings).mockResolvedValue({ ...DEFAULT_SETTINGS, agentMenuBarProgress: false })
-    await useSettings.getState().load()
-    expect(useSettings.getState().agentMenuBarProgress).toBe(false)
-  })
-
-  it('syncs across windows', () => {
-    useSettings.getState().applyExternal({ ...DEFAULT_SETTINGS, agentMenuBarProgress: false })
-    expect(useSettings.getState().agentMenuBarProgress).toBe(false)
-  })
-})
-
-describe('Symbol ruler preference', () => {
-  it('defaults on for legacy settings and preserves an explicit off', async () => {
-    const legacy = { ...DEFAULT_SETTINGS } as Partial<Settings>
-    delete legacy.symbolRuler
-    vi.mocked(api.loadSettings).mockResolvedValue(legacy as Settings)
-    await useSettings.getState().load()
-    expect(useSettings.getState().symbolRuler).toBe(true)
-
-    vi.mocked(api.loadSettings).mockResolvedValue({ ...DEFAULT_SETTINGS, symbolRuler: false })
-    await useSettings.getState().load()
-    expect(useSettings.getState().symbolRuler).toBe(false)
-  })
+it('syncs menu-bar agent progress across windows', () => {
+  useSettings.getState().applyExternal({ ...DEFAULT_SETTINGS, agentMenuBarProgress: false })
+  expect(useSettings.getState().agentMenuBarProgress).toBe(false)
 })
 
 describe('Font styling and rainbow preferences', () => {

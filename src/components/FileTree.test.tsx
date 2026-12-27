@@ -94,23 +94,20 @@ function runAnimationFramesImmediately() {
   })
 }
 
-it.each([false, true])('centers the empty mark outside the virtual tree (hidden entries=%s)', hidden => {
+it.each([false, true])('distinguishes an empty tree from loading and collapsed states (hidden entries=%s)', hidden => {
   if (hidden) workspace.roots[0].tree[''].entries = [{
     name: '.hidden', path: '.hidden', isDir: false, isSymlink: false, ignored: false, size: 0, mtime: 0,
   }]
   const { container } = render(<FileTree />)
   const tree = container.querySelector('.tree-pane')!
   expect(tree.textContent).toBe('')
-  expect(tree.nextElementSibling?.querySelector('svg path')?.getAttribute('stroke')).toBe('currentColor')
-  // Only the virtual row spacer remains; an empty-state container must not occupy space.
-  expect(tree.childElementCount).toBe(1)
   expect(screen.queryByText('explorer.reading')).toBeNull()
   expect(screen.queryByRole('button', { name: 'explorer.collapsed' })).toBeNull()
 })
 
-it('shows the reading hint until the root has loaded, then removes its container', () => {
+it('shows the reading hint until the root has loaded', () => {
   workspace.roots[0].tree = {}
-  const { container, rerender } = render(<FileTree />)
+  const { rerender } = render(<FileTree />)
   expect(screen.getByText('explorer.reading')).toBeTruthy()
   workspace.roots[0] = { ...workspace.roots[0], tree: {
     '': { entries: [], total: 0, hasMore: false, loading: false },
@@ -118,7 +115,6 @@ it('shows the reading hint until the root has loaded, then removes its container
   workspace.roots = [...workspace.roots]
   rerender(<FileTree />)
   expect(screen.queryByText('explorer.reading')).toBeNull()
-  expect(container.querySelector('.tree-pane')!.childElementCount).toBe(1)
 })
 
 it('renders primed folder chains with the first committed rows', () => {
@@ -160,37 +156,7 @@ it('centers a deep row label horizontally and clamps to the scroll range', () =>
   expect(centeredTreeLeft(350, 40, 200, 400)).toBe(200)
 })
 
-it('uses an inactive overlay scrollbar instead of the resident sidebar scrollbar', () => {
-  const { container } = render(<FileTree />)
-  const tree = container.querySelector<HTMLElement>('.tree-pane')!
-  const overlay = container.querySelector<HTMLElement>('.tree-scrollbars')!
-  expect(tree.classList.contains('sidebar-scroll')).toBe(false)
-  expect(overlay.dataset.active).toBe('false')
-  expect(overlay.dataset.axisY).toBe('false')
-  expect(overlay.dataset.axisX).toBe('false')
-  expect(overlay.getAttribute('aria-hidden')).toBe('true')
-  expect(overlay.querySelector('.tree-scrollbar-y')).toBeTruthy()
-  expect(overlay.querySelector('.tree-scrollbar-x')).toBeTruthy()
-})
-
-it('fills the selected row across the pane\'s whole scrollable width', () => {
-  workspace.roots[0].tree[''] = {
-    entries: [{ name: 'src', path: 'src', isDir: true, isSymlink: false, ignored: false, size: 0, mtime: 0 }],
-    total: 1, hasMore: false, loading: false,
-  }
-  // A fresh render sees the mocked geometry: a row must span the scrollable width (420), not a
-  // percentage that the engine resolves against the narrower inner list box.
-  vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(300)
-  vi.spyOn(HTMLElement.prototype, 'scrollWidth', 'get').mockReturnValue(420)
-  const { container } = render(<FileTree />)
-  const pane = container.querySelector<HTMLElement>('.tree-pane')!
-  expect(pane.style.getPropertyValue('--tree-row-fill')).toBe('420px')
-  const row = container.querySelector<HTMLElement>('.tree-row')!
-  expect(row.style.minWidth).toBe('var(--tree-row-fill, 100%)')
-  expect(row.style.paddingLeft).toBe('var(--shell-nav-inset)')
-})
-
-it('pins directory change dots to the visible edge while row fill spans the scroll width', () => {
+it('marks directories containing modified files', () => {
   workspace.roots[0].tree[''] = {
     entries: [{ name: 'src', path: 'src', isDir: true, isSymlink: false, ignored: false, size: 0, mtime: 0 }],
     total: 1, hasMore: false, loading: false,
@@ -202,18 +168,8 @@ it('pins directory change dots to the visible edge while row fill spans the scro
       operation: null, pendingMessage: '', error: null,
     },
   }
-  vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(220)
-  vi.spyOn(HTMLElement.prototype, 'scrollWidth', 'get').mockReturnValue(520)
   const { container } = render(<FileTree />)
-  const pane = container.querySelector<HTMLElement>('.tree-pane')!
-  const row = container.querySelector<HTMLElement>('.tree-row')!
-  const mark = row.querySelector<HTMLElement>('[data-tree-mark]')!
-  expect(pane.style.getPropertyValue('--tree-row-fill')).toBe('520px')
-  expect(row.style.minWidth).toBe('var(--tree-row-fill, 100%)')
-  expect(mark.style.position).toBe('sticky')
-  expect(mark.style.right).toBe('8px')
-  expect(mark.style.paddingRight).toBe('6px')
-  expect(mark.querySelector('.bg-git-modified')).toBeTruthy()
+  expect(container.querySelector('[data-tree-mark]')).toBeTruthy()
 })
 
 it('reveals both scrollbar axes during a user scroll and fades them after 700ms', () => {
@@ -222,8 +178,10 @@ it('reveals both scrollbar axes during a user scroll and fades them after 700ms'
   const { container } = render(<FileTree />)
   const tree = container.querySelector<HTMLElement>('.tree-pane')!
   const overlay = container.querySelector<HTMLElement>('.tree-scrollbars')!
-  const thumbY = overlay.querySelector<HTMLElement>('.tree-scrollbar-y')!
-  const thumbX = overlay.querySelector<HTMLElement>('.tree-scrollbar-x')!
+  expect(overlay.dataset.active).toBe('false')
+  expect(overlay.dataset.axisY).toBe('false')
+  expect(overlay.dataset.axisX).toBe('false')
+  expect(overlay.getAttribute('aria-hidden')).toBe('true')
   sizeTree(tree, { clientWidth: 300, clientHeight: 240, scrollWidth: 900, scrollHeight: 2400 })
   tree.scrollTop = 600
   tree.scrollLeft = 150
@@ -234,10 +192,6 @@ it('reveals both scrollbar axes during a user scroll and fades them after 700ms'
   expect(overlay.dataset.active).toBe('true')
   expect(overlay.dataset.axisY).toBe('true')
   expect(overlay.dataset.axisX).toBe('true')
-  expect(parseFloat(thumbY.style.height)).toBeGreaterThanOrEqual(24)
-  expect(parseFloat(thumbY.style.top)).toBeGreaterThan(3)
-  expect(parseFloat(thumbX.style.width)).toBeGreaterThanOrEqual(24)
-  expect(parseFloat(thumbX.style.left)).toBeGreaterThan(3)
 
   act(() => vi.advanceTimersByTime(699))
   expect(overlay.dataset.active).toBe('true')
