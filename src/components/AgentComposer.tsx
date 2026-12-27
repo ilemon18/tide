@@ -413,6 +413,7 @@ export function AgentComposer({
   const showVoice = useSettings(s => s.agentVoice?.showButton !== false)
   const range = useRef<VoiceRange | undefined>(undefined)
   const original = useRef<unknown>(undefined)
+  const voiceTab = `chat:${dropChatId}`
   const voice = useVoiceInput(autoFocusKey && !disabled ? JSON.stringify([root,dropChatId]) : '', (text,manual) => {
     const state = useAgent.getState()
     const chat = state.chats[dropChatId]
@@ -424,7 +425,7 @@ export function AgentComposer({
       prepareAgentRequest(chat,{...current,mentions:current?.mentions ?? [],text:next}).requestChars <= budget.agentCompactChars())
     if (inserted) setTrigger(null)
     return !!inserted
-  })
+  }, voiceTab)
   const phase = voice.state.phase
   const activeVoice = phase !== 'idle'
   function record() {
@@ -436,14 +437,14 @@ export function AgentComposer({
     void voice.start()
   }
   useEffect(() => {
-    if (!autoFocusKey || disabled || !showVoice || activeVoice) return
+    if (!autoFocusKey || disabled || !showVoice || (activeVoice && phase !== 'recording')) return
     return registerCommandHandlers({'agent.voice': {
       available: () => !document.activeElement?.closest('.xterm, [data-history-drawer]'),
-      run: record,
+      run: phase === 'recording' ? voice.finish : record,
     }})
-  }, [autoFocusKey,disabled,showVoice,activeVoice,dropChatId,root])
+  }, [autoFocusKey,disabled,showVoice,activeVoice,phase,dropChatId,root])
   useEffect(() => {
-    if (!activeVoice) return
+    if (!activeVoice || !autoFocusKey || disabled) return
     function escape(e: KeyboardEvent) {
       if (e.key !== 'Escape' || e.isComposing || composingRef.current || useUi.getState().confirmReq) return
       e.preventDefault()
@@ -453,7 +454,7 @@ export function AgentComposer({
     }
     window.addEventListener('keydown',escape,true)
     return () => window.removeEventListener('keydown',escape,true)
-  }, [activeVoice])
+  }, [activeVoice, autoFocusKey, disabled, voiceTab])
   const canSend = !activeVoice &&
     (hasContent || (!pendingPlan && pending.command === 'plan')) &&
     Boolean(root) &&
@@ -790,9 +791,9 @@ placeholder={placeholderText}
       </div>
 
       <div className="agent-input-tools flex min-w-0 flex-wrap items-center gap-1">
-        {phase === 'setup' ? <div className="max-h-64 min-w-0 flex-1 overflow-auto">
-          <AgentVoiceSettings providerId={customProviderId} onRecord={record} onCancel={voice.cancel}/>
-        </div> : activeVoice ? <AgentVoiceInput voice={voice}/> :
+        {phase === 'setup' ? <div className="min-w-0 flex-1 rounded-lg bg-panel-alt">
+          <AgentVoiceSettings tabId={voiceTab} providerId={customProviderId} onRecord={record} onCancel={voice.cancel}/>
+        </div> : activeVoice ? <AgentVoiceInput voice={voice} onRecord={record}/> :
         <div className="flex min-w-0 flex-[1_1_13rem] flex-wrap items-center gap-0.5"
           data-tip={unavailable ?? waiting ?? (running ? t('agent.tasks.running') : undefined)}>
           {showAgentPicker ? (
@@ -820,11 +821,18 @@ placeholder={placeholderText}
         </div>}
         <div className="ml-auto flex shrink-0 items-center gap-1">
           {!activeVoice && contextUsage}
-          {!activeVoice && showVoice && <button type="button" disabled={disabled}
-            onMouseDown={e=>e.preventDefault()} onClick={record} aria-label={t('voice.title')}
-            data-tip={t('voice.title')} className={roundActionButton + ' text-muted hover:bg-hover hover:text-fg'}>
-            <Icon name="microphone" size={16}/>
-          </button>}
+          {!activeVoice && showVoice && <div className="flex items-center rounded-full bg-panel-alt text-fg">
+            <button type="button" disabled={disabled}
+              onMouseDown={e=>e.preventDefault()} onClick={record} aria-label={t('voice.title')}
+              data-tip={t('voice.title')} className={roundActionButton + ' text-muted hover:bg-hover hover:text-fg'}>
+              <Icon name="microphone" size={16}/>
+            </button>
+            <button type="button" disabled={disabled} onClick={voice.setup}
+              aria-label={t('voice.configure')} data-tip={t('voice.configure')}
+              className="flex h-8 w-6 items-center justify-center rounded-full text-muted hover:bg-hover hover:text-fg">
+              <Icon name="chevron-down" size={12}/>
+            </button>
+          </div>}
           <div className="flex shrink-0 items-center gap-1">
             {running ? (
               <button

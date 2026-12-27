@@ -68,6 +68,16 @@ function composer(overrides: Partial<React.ComponentProps<typeof AgentComposer>>
   return { ...view, input: screen.getByRole('textbox'), onSend, onCommand, onMentions, onDraft }
 }
 
+it('opens voice setup directly and allows saving without recording', () => {
+  vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} })
+  composer()
+  fireEvent.click(screen.getByLabelText('voice.configure'))
+  expect(screen.getByLabelText('settings.agent.custom.modelId')).toBeTruthy()
+  expect(screen.getByText('common.save')).toBeTruthy()
+  fireEvent.click(screen.getByText('common.cancel'))
+  expect(screen.getByLabelText('voice.title')).toBeTruthy()
+})
+
 function editor(input: HTMLElement) {
   const content = input.classList.contains('cm-content') ? input : input.querySelector<HTMLElement>('.cm-content') ?? input
   return EditorView.findFromDOM(content)!

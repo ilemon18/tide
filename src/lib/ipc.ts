@@ -874,8 +874,8 @@ export type AgentChatListResult = {
 export type LiveInfo = { id: string; root: string; rel: string; port: number; url: string }
 
 export const api = {
-  voiceStart: (id: string, expected: VoiceSettings, base: string, retry = false) =>
-    invoke<string>('voice_start', { id, expected, base, retry }),
+  voiceStart: (id: string, expected: VoiceSettings, base: string, retry = false, preview = false) =>
+    invoke<string>('voice_start', { id, expected, base, retry, preview }),
   voicePrivacy: () => invoke<void>('voice_privacy'),
   voiceFinish: (id: string) => invoke<void>('voice_finish', { id }),
   voiceCancel: (id: string) => invoke<void>('voice_cancel', { id }),

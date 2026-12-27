@@ -2,6 +2,9 @@ import type { Messages } from '../types'
 
 /** 한국어. 키는 `en.ts`와 완전히 일치해야 합니다(타입으로 강제). */
 export const ko: Messages = {
+  "voice.preview": "말하면서 미리 보기(현재 창)",
+  "voice.previewConsent": "녹음 중에는 오디오를 나누어 {host}에 보내고, 녹음 후에는 전체를 보내 {model}로 변환합니다. 추가 요금이 발생할 수 있습니다. 취소해도 이미 보낸 오디오는 회수할 수 없습니다.",
+  "voice.previewFailed": "미리 보기가 중단되었습니다. 녹음을 마치면 텍스트로 변환합니다.",
   "voice.title": "음성 입력",
   "voice.show": "마이크 표시",
   "voice.provider": "공급자",
@@ -16,6 +19,11 @@ export const ko: Messages = {
   "voice.test": "저장 후 음성 입력 테스트",
   "voice.record": "녹음 시작",
   "voice.consent": "녹음 완료 시 오디오를 {host}에 보내 {model}로 변환합니다. 요금이 발생할 수 있습니다.",
+  "voice.recording": "녹음 중",
+  "voice.options": "연결 및 텍스트 변환 옵션",
+  "error.voice.billing": "API 잔액과 지출 한도를 확인하거나 음성 서비스를 변경하세요.",
+  "error.voice.rateLimit": "요청이 너무 많습니다. 잠시 후 다시 시도하세요.",
+  "voice.retry": "텍스트 변환 재시도",
   "voice.finish": "녹음 완료 및 변환",
   "voice.processing": "변환 중…",
   "voice.waiting": "마이크 시작 중…",

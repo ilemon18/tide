@@ -44,6 +44,20 @@ impl Encoder {
                 .extend_from_slice(&((s * 32767.) as i16).to_le_bytes());
         }
     }
+    fn preview(&self, offset: &mut usize) -> Option<Vec<u8>> {
+        let pcm = &self.bytes[*offset..];
+        if pcm.len() < RATE as usize * 2 * 4 {
+            return None;
+        }
+        *offset = self.bytes.len();
+        if !pcm.chunks_exact(2).any(|b| i16::from_le_bytes([b[0], b[1]]).unsigned_abs() > 32) {
+            return None;
+        }
+        let mut wav = vec![0; 44];
+        wav.extend_from_slice(pcm);
+        Self::header(&mut wav);
+        Some(wav)
+    }
     fn finish(mut self) -> AppResult<Vec<u8>> {
         let n = self.bytes.len() as u32 - 44;
         if n < RATE {
@@ -52,7 +66,11 @@ impl Encoder {
         if !self.heard {
             return Err(AppError::c("voice.silent"));
         }
-        let b = &mut self.bytes;
+        Self::header(&mut self.bytes);
+        Ok(self.bytes)
+    }
+    fn header(b: &mut [u8]) {
+        let n = b.len() as u32 - 44;
         b[..4].copy_from_slice(b"RIFF");
         b[8..16].copy_from_slice(b"WAVEfmt ");
         b[36..40].copy_from_slice(b"data");
@@ -67,7 +85,6 @@ impl Encoder {
         ] {
             b[at..at + 4].copy_from_slice(&val.to_le_bytes())
         }
-        Ok(self.bytes)
     }
 }
 fn device() -> AppError {
@@ -78,6 +95,7 @@ pub fn record(
     window: WebviewWindow,
     id: String,
     signal: std::sync::Arc<AtomicU8>,
+    previews: Option<tokio::sync::mpsc::Sender<Vec<u8>>>,
 ) -> AppResult<Vec<u8>> {
     use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
     use std::sync::{atomic::AtomicBool, mpsc, Arc};
@@ -130,6 +148,7 @@ pub fn record(
     stream.play().map_err(|_| device())?;
     let mut enc = Encoder::new();
     let start = Instant::now();
+    let mut offset = 44;
     let mut last = start;
     let mut received = start;
     loop {
@@ -155,6 +174,12 @@ pub fn record(
             if !window.is_focused().unwrap_or(false) || !window.is_visible().unwrap_or(false) {
                 return Err(device());
             }
+            if let Some(tx) = &previews {
+                if let Some(wav) = enc.preview(&mut offset) {
+                    // A slow preview must never block capture or queue unbounded audio.
+                    let _ = tx.try_send(wav);
+                }
+            }
             let progress = serde_json::json!({
                 "id": id, "ms": start.elapsed().as_millis() as u64, "level": enc.peak
             });
@@ -171,7 +196,12 @@ pub fn record(
     enc.finish()
 }
 #[cfg(not(any(target_os = "macos", windows)))]
-pub fn record(_: WebviewWindow, _: String, _: std::sync::Arc<AtomicU8>) -> AppResult<Vec<u8>> {
+pub fn record(
+    _: WebviewWindow,
+    _: String,
+    _: std::sync::Arc<AtomicU8>,
+    _: Option<tokio::sync::mpsc::Sender<Vec<u8>>>,
+) -> AppResult<Vec<u8>> {
     Err(device())
 }
 #[test]
@@ -184,4 +214,25 @@ fn mono_resample() {
     assert_eq!(b.len(), 32044);
     assert_eq!(&b[8..12], b"WAVE");
     assert!(Encoder::new().finish().is_err());
+}
+
+#[test]
+fn preview_skips_silence_and_preserves_full_recording() {
+    let mut enc = Encoder::new();
+    let mut offset = 44;
+    for sample in [0., 0.25] {
+        for _ in 0..RATE * 4 {
+            enc.push(sample, RATE);
+        }
+        let part = enc.preview(&mut offset);
+        if sample == 0. {
+            assert!(part.is_none());
+        } else {
+            let wav = part.unwrap();
+            assert_eq!(&wav[8..12], b"WAVE");
+            assert_eq!(wav.len(), 44 + 8 * RATE as usize);
+        }
+        assert!(enc.preview(&mut offset).is_none());
+    }
+    assert_eq!(enc.finish().unwrap().len(), 44 + 16 * RATE as usize);
 }

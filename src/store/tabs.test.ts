@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { EditorState } from '@codemirror/state'
+import { setVoiceDraft, useVoiceDrafts } from '../lib/agentVoiceDraft'
 import { registerDiffDraft } from '../lib/diffDraftRegistry'
 import type { Tab, TabGroup, TabGroupId, SplitOrientation } from './tabs'
 
@@ -570,6 +571,7 @@ describe('collapse empty panes', () => {
 
 describe('unsent Agent close protection', () => {
   it('keeps the last tab on cancel and discards only after consent', async () => {
+    setVoiceDraft(chat.id, { key: 'temporary' })
     unsentWork.mockReturnValue({ draft: { text: 'private text' } })
     confirm.mockResolvedValueOnce(false)
     const before = useTabs.getState()
@@ -581,7 +583,9 @@ describe('unsent Agent close protection', () => {
     expect(useTabs.getState().groups).toBe(before.groups)
     expect(onTabClosed).not.toHaveBeenCalled()
     expect(dropEditorState).not.toHaveBeenCalled()
+    expect(useVoiceDrafts.getState().has(chat.id)).toBe(true)
     await useTabs.getState().close(chat.id)
+    expect(useVoiceDrafts.getState().has(chat.id)).toBe(false)
     expect(onTabClosed).toHaveBeenCalledExactlyOnceWith('one')
     expect(useTabs.getState().tabs).toEqual([file])
   })

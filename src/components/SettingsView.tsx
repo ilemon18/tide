@@ -1,3 +1,4 @@
+import { setVoiceDraft } from '../lib/agentVoiceDraft'
 import { AgentVoiceSettings } from './AgentVoiceSettings'
 import { SearchField, Textarea } from './Fields'
 import { useShallow } from 'zustand/react/shallow'
@@ -206,6 +207,7 @@ export function SettingsView() {
     if (key === 'agentVoice' && JSON.stringify(settings[key]) === JSON.stringify(DEFAULT_SETTINGS[key])) return undefined
     if (settings[key] === DEFAULT_SETTINGS[key]) return undefined
     return () => {
+      if (key === 'agentVoice') setVoiceDraft('settings')
       if (key === 'agentDefaultProvider') patch({ agentDefaultProvider: '', agentDefaultModel: '', agentDefaultEffort: '' })
       else if (key === 'agentDefaultModel') patch({ agentDefaultModel: '', agentDefaultEffort: '' })
       else set(key, DEFAULT_SETTINGS[key])

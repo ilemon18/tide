@@ -2,6 +2,9 @@ import type { Messages } from '../types'
 
 /** Español. Las claves deben coincidir exactamente con `en.ts` (lo exige el tipo). */
 export const es: Messages = {
+  "voice.preview": "Vista previa en directo en esta ventana",
+  "voice.previewConsent": "¿Enviar fragmentos de audio a {host} mientras grabas y después la grabación completa para transcribirla con {model}? Puede haber cargos adicionales. Cancelar no retira los fragmentos enviados.",
+  "voice.previewFailed": "Vista previa interrumpida. Termina de grabar para transcribir.",
   "voice.title": "Entrada de voz",
   "voice.show": "Mostrar micrófono",
   "voice.provider": "Proveedor",
@@ -16,6 +19,11 @@ export const es: Messages = {
   "voice.test": "Guardar y probar el micrófono",
   "voice.record": "Grabar",
   "voice.consent": "Al terminar, el audio se envía a {host} para usar {model}. Puede tener coste.",
+  "voice.recording": "Grabando",
+  "voice.options": "Conexión y transcripción",
+  "error.voice.billing": "Revisa el saldo y el límite de gasto de la API o cambia de servicio de voz.",
+  "error.voice.rateLimit": "Demasiadas solicitudes. Espera antes de volver a intentarlo.",
+  "voice.retry": "Reintentar transcripción",
   "voice.finish": "Terminar y transcribir",
   "voice.processing": "Transcribiendo…",
   "voice.waiting": "Iniciando micrófono…",

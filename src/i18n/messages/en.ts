@@ -6,6 +6,9 @@
  * - Placeholders are written `{name}`; param names must match the call site (a check script verifies).
  */
 export const en = {
+  "voice.preview": "Live preview in this window",
+  "voice.previewConsent": "Send audio clips to {host} while recording, then the full recording for transcription by {model}? Extra charges may apply. Canceling cannot recall sent clips.",
+  "voice.previewFailed": "Preview stopped. Finish recording to transcribe.",
   "voice.title": "Voice input",
   "voice.show": "Show microphone",
   "voice.provider": "Provider",
@@ -20,6 +23,11 @@ export const en = {
   "voice.test": "Save and test voice input",
   "voice.record": "Start recording",
   "voice.consent": "Finishing sends audio to {host} for {model}. Charges may apply.",
+  "voice.recording": "Recording",
+  "voice.options": "Connection and transcription options",
+  "error.voice.billing": "Check your API balance and spending limit or switch voice services.",
+  "error.voice.rateLimit": "Too many requests. Try again shortly.",
+  "voice.retry": "Retry transcription",
   "voice.finish": "Finish and transcribe",
   "voice.processing": "Transcribing…",
   "voice.waiting": "Starting microphone…",

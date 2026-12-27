@@ -96,6 +96,7 @@ pub async fn voice_start(
     expected: provider::Voice,
     base: String,
     retry: bool,
+    preview: bool,
 ) -> AppResult<String> {
     allowed(&window)?;
     let (signal, cancel, previous) = {
@@ -136,9 +137,38 @@ pub async fn voice_start(
             let w = window.clone();
             let task = id.clone();
             let flag = signal.clone();
-            tauri::async_runtime::spawn_blocking(move || capture::record(w, task, flag))
-                .await
-                .map_err(|_| stale())??
+            let (tx, mut rx) = tokio::sync::mpsc::channel::<Vec<u8>>(1);
+            let mut recording = tauri::async_runtime::spawn_blocking(move || {
+                capture::record(w, task, flag, preview.then_some(tx))
+            });
+            let previews = async {
+                while let Some(part) = rx.recv().await {
+                    if signal.load(Ordering::Acquire) != 0 {
+                        break;
+                    }
+                    let result = transcribe::send(window.app_handle(), &t, &part, &signal).await;
+                    let text = match result {
+                        Ok(text) => text.chars().take(512).collect::<String>(),
+                        Err(e) if e.code == "voice.silent" => continue,
+                        Err(_) => String::new(),
+                    };
+                    let _ = window.emit_to(
+                        window.label(),
+                        "voice:progress",
+                        serde_json::json!({"id":id,"preview":text}),
+                    );
+                    if text.is_empty() {
+                        break;
+                    }
+                }
+            };
+            // Drop any in-flight preview as soon as capture ends.
+            tokio::select! {
+                biased;
+                result = &mut recording => result,
+                _ = previews => recording.await,
+            }
+            .map_err(|_| stale())??
         };
         if signal.load(Ordering::Acquire) == 2 {
             return Err(stale());
@@ -149,7 +179,7 @@ pub async fn voice_start(
             serde_json::json!({"id":id,"processing":true}),
         );
         let result = transcribe::send(window.app_handle(), &t, &wav, &signal).await;
-        if matches!(&result,Err(e) if matches!(e.code,"voice.network"|"voice.timeout")) {
+        if matches!(&result,Err(e) if matches!(e.code,"voice.network"|"voice.timeout"|"voice.rateLimit")) {
             retain = Some((t, wav))
         }
         result

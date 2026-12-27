@@ -34,6 +34,7 @@ import {
 import { lineStartAt, mapSelectionByLine } from '../editor/docText'
 import { tierFor, type DocTier } from '../editor/largeFile'
 import { signals } from '../editor/signals'
+import { setVoiceDraft, useVoiceDrafts } from '../lib/agentVoiceDraft'
 import { useSettings } from './settings'
 import { isImagePath, isSvgPath } from '../lib/media'
 import { isConflictedFile } from '../lib/conflictFiles'
@@ -3343,6 +3344,14 @@ function scheduleAutoSave(id: string) {
     }, delay),
   )
 }
+
+useTabs.subscribe((state, previous) => {
+  if (state.tabs === previous.tabs) return
+  for (const id of useVoiceDrafts.getState().keys()) {
+    const tabId = id === 'settings' ? SETTINGS_TAB_ID : id
+    if (!state.tabs.some(tab => tab.id === tabId)) setVoiceDraft(id)
+  }
+})
 
 // Editor callbacks wired into the store (one-way dependency, avoids an import cycle)
 signals.onDirty = (id) => useTabs.getState().markDirty(id)

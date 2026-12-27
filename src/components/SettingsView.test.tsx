@@ -59,6 +59,7 @@ vi.mock('./Icon', () => ({ Icon: () => <span /> }))
 vi.mock('./TideMark', () => ({ TideMark: () => <span /> }))
 vi.mock('./AgentProviderIcon', () => ({ AgentProviderIcon: () => <span /> }))
 
+import { setVoiceDraft } from '../lib/agentVoiceDraft'
 import { SettingsView } from './SettingsView'
 import { applyLocale, t } from '../i18n'
 import { useUi } from '../store/ui'
@@ -85,6 +86,25 @@ afterEach(() => {
 function selectSection(section: SettingsSectionId) {
   fireEvent.click(screen.getByRole('button', { name: t(`settings.section.${section}.label`) }))
 }
+
+it('keeps unsaved voice fields across settings sections without saving credentials', () => {
+  render(<SettingsView />)
+  selectSection('agent')
+  const model = () => screen.getByLabelText<HTMLInputElement>(t('settings.agent.custom.modelId'))
+  const key = () => screen.getByLabelText<HTMLInputElement>(t('settings.agent.custom.apiKey'))
+  fireEvent.change(model(), { target: { value: 'unfinished' } })
+  fireEvent.change(key(), { target: { value: 'temporary' } })
+  selectSection('general')
+  selectSection('agent')
+  expect(model().value).toBe('unfinished')
+  expect(key().value).toBe('temporary')
+  expect(useSettings.getState().patch).not.toHaveBeenCalled()
+  fireEvent.change(screen.getByPlaceholderText('https://api.openai.com/v1'), {
+    target: { value: 'https://example.org' },
+  })
+  expect(key().value).toBe('')
+  act(() => setVoiceDraft('settings'))
+})
 
 it('ignores panel resizing and background download progress on General', async () => {
   const onRender = vi.fn()

@@ -2,6 +2,9 @@ import type { Messages } from '../types'
 
 /** 简体中文。键必须和 `en.ts` 完全一致（类型会强制检查）。 */
 export const zhCN: Messages = {
+  "voice.preview": "边说边预览（当前窗口）",
+  "voice.previewConsent": "录音时将分段发送音频至 {host}，结束后再发送完整录音，由 {model} 转写，可能额外收费。取消无法撤回已发送的片段。",
+  "voice.previewFailed": "预览中断，完成录音后仍会转写。",
   "voice.title": "语音输入",
   "voice.show": "显示麦克风",
   "voice.provider": "供应商",
@@ -16,6 +19,11 @@ export const zhCN: Messages = {
   "voice.test": "保存并测试语音输入",
   "voice.record": "开始录音",
   "voice.consent": "完成录音后将音频发送至 {host}，由 {model} 转写，可能产生费用。",
+  "voice.recording": "录音中",
+  "voice.options": "连接与转写选项",
+  "error.voice.billing": "请检查 API 余额和用量上限，或切换语音服务。",
+  "error.voice.rateLimit": "请求过于频繁，请稍后重试。",
+  "voice.retry": "重试转写",
   "voice.finish": "完成录音并转写",
   "voice.processing": "正在转写…",
   "voice.waiting": "正在启动麦克风…",

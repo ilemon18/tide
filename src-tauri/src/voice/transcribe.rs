@@ -14,6 +14,24 @@ fn network(e: reqwest::Error) -> AppError {
         AppError::c("voice.network")
     }
 }
+// Only classify known codes. Provider messages may contain private request data.
+fn quota_error(bytes: &[u8]) -> AppError {
+    let body = serde_json::from_slice::<Value>(bytes).unwrap_or(Value::Null);
+    let error = &body["error"];
+    for field in ["code", "type"] {
+        match error[field].as_str() {
+            Some("insufficient_quota" | "billing_hard_limit_reached") => {
+                return AppError::c("voice.billing")
+            }
+            Some("rate_limit_exceeded" | "rate_limit_error") => {
+                return AppError::c("voice.rateLimit")
+            }
+            _ => {}
+        }
+    }
+    AppError::c("voice.quota")
+}
+
 fn parse(protocol: &str, v: &Value) -> AppResult<String> {
     let text = match protocol {
         "transcriptions" => v["text"].as_str().ok_or_else(unsupported)?.to_owned(),
@@ -131,7 +149,17 @@ pub async fn send(
     match res.status().as_u16() {
         200..=299 => {}
         401 | 403 => return Err(AppError::c("voice.auth")),
-        402 | 429 => return Err(AppError::c("voice.quota")),
+        402 => return Err(AppError::c("voice.billing")),
+        429 => {
+            let mut body = Vec::new();
+            while let Ok(Some(chunk)) = res.chunk().await {
+                if body.len() + chunk.len() > 16 * 1024 {
+                    break;
+                }
+                body.extend_from_slice(&chunk);
+            }
+            return Err(quota_error(&body));
+        }
         500..=599 => return Err(AppError::c("voice.network")),
         _ => return Err(unsupported()),
     }
@@ -162,4 +190,11 @@ fn complete_text_only() {
     assert_eq!(parse("responses", &v).unwrap(), "hi");
     v["output"][0]["type"] = json!("function_call");
     assert!(parse("responses", &v).is_err());
+}
+
+#[test]
+fn quota_recovery_depends_on_provider_code() {
+    assert_eq!(quota_error(br#"{"error":{"code":"insufficient_quota"}}"#).code, "voice.billing");
+    assert_eq!(quota_error(br#"{"error":{"type":"rate_limit_error"}}"#).code, "voice.rateLimit");
+    assert_eq!(quota_error(b"unknown").code, "voice.quota");
 }

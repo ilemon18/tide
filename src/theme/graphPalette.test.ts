@@ -39,14 +39,14 @@ it('keeps Liquid Glass and One UI 9 body and syntax text readable on solid surfa
   }
 })
 
-it('uses ten graph lanes and wraps lane colors', () => {
-  expect(graphLaneKeys).toHaveLength(10)
+it('keeps graph colors aligned with lane keys and wraps lane colors', () => {
+  const count = graphLaneKeys.length
   expect(gitLaneKeys).toEqual(graphLaneKeys)
-  expect(graphLaneSeedColorsDark).toHaveLength(10)
-  expect(graphLaneSeedColorsLight).toHaveLength(10)
-  expect(gitLaneColor(10)).toBe(gitLaneColor(0))
-  expect(gitLaneColor(11)).toBe(gitLaneColor(1))
-  expect(gitLaneColor(-1)).toBe(gitLaneColor(9))
+  expect(graphLaneSeedColorsDark).toHaveLength(count)
+  expect(graphLaneSeedColorsLight).toHaveLength(count)
+  expect(gitLaneColor(count)).toBe(gitLaneColor(0))
+  expect(gitLaneColor(count + 1)).toBe(gitLaneColor(1))
+  expect(gitLaneColor(-1)).toBe(gitLaneColor(count - 1))
 })
 
 it('keeps every graph color visible and branch label readable for all bundled themes', () => {

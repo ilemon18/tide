@@ -2,6 +2,9 @@ import type { Messages } from '../types'
 
 /** 日本語。キーは `en.ts` と完全に一致している必要があります（型で強制）。 */
 export const ja: Messages = {
+  "voice.preview": "話しながらプレビュー（このウィンドウ）",
+  "voice.previewConsent": "録音中に音声を分割して {host} に送信し、終了時に録音全体を送信して {model} で文字起こしします。追加料金がかかる場合があります。キャンセルしても送信済みの音声は取り消せません。",
+  "voice.previewFailed": "プレビューが停止しました。録音終了後に文字起こしします。",
   "voice.title": "音声入力",
   "voice.show": "マイクを表示",
   "voice.provider": "プロバイダー",
@@ -16,6 +19,11 @@ export const ja: Messages = {
   "voice.test": "保存して音声入力をテスト",
   "voice.record": "録音を開始",
   "voice.consent": "録音終了後、音声を {host} に送信し {model} で変換します。料金が発生する場合があります。",
+  "voice.recording": "録音中",
+  "voice.options": "接続と文字起こしの設定",
+  "error.voice.billing": "API の残高と利用上限を確認するか、音声サービスを変更してください。",
+  "error.voice.rateLimit": "リクエストが多すぎます。しばらくしてから再試行してください。",
+  "voice.retry": "文字起こしを再試行",
   "voice.finish": "録音を終了して変換",
   "voice.processing": "文字起こし中…",
   "voice.waiting": "マイクを起動中…",

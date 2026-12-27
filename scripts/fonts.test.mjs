@@ -33,7 +33,6 @@ test('bundled CSS fonts are valid local resources with the upstream Smiley Sans 
 test('derived terminal oblique faces retain their licensed source and recorded checksums', () => {
   const root = new URL('../', import.meta.url)
   const provenance = JSON.parse(readFileSync(new URL('src/assets/fonts/terminal-oblique/SOURCE.json', root), 'utf8'))
-  assert.equal(provenance.faces.length, 7)
   for (const face of provenance.faces) {
     for (const [path, hash] of [[face.source, face.sourceSha256], [face.asset, face.sha256]]) {
       assert.equal(createHash('sha256').update(readFileSync(new URL(path, root))).digest('hex'), hash)

@@ -2,6 +2,9 @@ import type { Messages } from '../types'
 
 /** 繁體中文（台灣用語）。鍵必須跟 `en.ts` 完全一致（型別會強制檢查）。 */
 export const zhTW: Messages = {
+  "voice.preview": "邊說邊預覽（目前視窗）",
+  "voice.previewConsent": "錄音時將分段傳送音訊至 {host}，結束後再傳送完整錄音，由 {model} 轉寫，可能額外收費。取消無法撤回已傳送的片段。",
+  "voice.previewFailed": "預覽中斷，完成錄音後仍會轉寫。",
   "voice.title": "語音輸入",
   "voice.show": "顯示麥克風",
   "voice.provider": "供應商",
@@ -16,6 +19,11 @@ export const zhTW: Messages = {
   "voice.test": "儲存並測試語音輸入",
   "voice.record": "開始錄音",
   "voice.consent": "完成錄音後會將音訊傳送至 {host}，由 {model} 轉寫，可能產生費用。",
+  "voice.recording": "錄音中",
+  "voice.options": "連線與轉寫選項",
+  "error.voice.billing": "請檢查 API 餘額與用量上限，或切換語音服務。",
+  "error.voice.rateLimit": "請求過於頻繁，請稍後再試。",
+  "voice.retry": "重試轉寫",
   "voice.finish": "完成錄音並轉寫",
   "voice.processing": "正在轉寫…",
   "voice.waiting": "正在啟動麥克風…",

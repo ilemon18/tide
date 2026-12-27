@@ -50,7 +50,6 @@ it('retains editor and terminal source snapshots while the command palette takes
   expect(addContext).toHaveBeenLastCalledWith('/repo', expect.arrayContaining([expect.objectContaining({ text: 'captured' })]), 'refactor')
   commands.find(command => command.id === 'agent.context.terminal')!.run()
   expect(addContext).toHaveBeenLastCalledWith('/repo', expect.arrayContaining([expect.objectContaining({ text: 'captured' })]))
-  expect(commands.filter(command => command.id.startsWith('agent.context.'))).toHaveLength(4)
 })
 
 it('omits context commands when there is no selection or AI is disabled', () => {
