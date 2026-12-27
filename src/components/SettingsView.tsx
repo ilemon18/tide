@@ -1,6 +1,7 @@
+import { AgentVoiceSettings } from './AgentVoiceSettings'
 import { SearchField, Textarea } from './Fields'
 import { useShallow } from 'zustand/react/shallow'
-import { playTaskSound } from '../lib/agentTaskSounds'
+import { playClip } from '../lib/agentTaskSounds'
 import { Row, Card, Toggle, SettingReset } from './SettingsControls'
 import { ReleaseNotes } from './ReleaseNotes'
 import { ConfigSettings } from './ConfigSettings'
@@ -199,6 +200,7 @@ export function SettingsView() {
     patch({ [key]: value } as Partial<Settings>)
 
   const resetFor = (key: Exclude<keyof Settings, 'sidebarWidth' | 'panelHeight'>) => {
+    if (key === 'agentVoice' && JSON.stringify(settings[key]) === JSON.stringify(DEFAULT_SETTINGS[key])) return undefined
     if (settings[key] === DEFAULT_SETTINGS[key]) return undefined
     return () => {
       if (key === 'agentDefaultProvider') patch({ agentDefaultProvider: '', agentDefaultModel: '', agentDefaultEffort: '' })
@@ -769,17 +771,21 @@ export function SettingsView() {
               disabled={!settings.agentEnabled}
               onChange={value => {
                 set('agentTaskSounds', value)
-                if (value) playTaskSound(new Set(['completed']), { ...useSettings.getState(), agentTaskSounds: true })
+                if (value && useSettings.getState().agentCompletedSound) playClip('completed')
               }} />
           </Row>
           {settings.agentTaskSounds && ([
-            ['agentCompletedSound', 'settings.agent.completedSound'],
-            ['agentWaitingSound', 'settings.agent.waitingSound'],
-            ['agentFailedSound', 'settings.agent.failedSound'],
-          ] as const).map(([key, label]) => (
+            ['agentCompletedSound', 'settings.agent.completedSound', 'completed'],
+            ['agentWaitingSound', 'settings.agent.waitingSound', 'waiting'],
+            ['agentPlanSound', 'settings.agent.planSound', 'plan'],
+            ['agentFailedSound', 'settings.agent.failedSound', 'failed'],
+          ] as const).map(([key, label, sound]) => (
             <Row key={key} reset={resetFor(key)} label={t(label)}>
               <Toggle ariaLabel={t(label)} value={settings[key]} disabled={!settings.agentEnabled}
-                onChange={value => set(key, value)} />
+                onChange={value => {
+                  set(key, value)
+                  if (value) playClip(sound)
+                }} />
             </Row>
           ))}
           <Row reset={resetFor('browserEnabled')} label={t('settings.agent.browser')} hint={t('settings.agent.browserHint')}>
@@ -854,6 +860,9 @@ export function SettingsView() {
           </Card>
         ) : null}
 
+        <Card title={t('voice.title')} reset={resetFor('agentVoice')}>
+          <AgentVoiceSettings />
+        </Card>
         <AgentProvidersSettings />
 
         <Card title={t('settings.agent.detected')}>

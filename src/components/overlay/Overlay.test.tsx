@@ -2,6 +2,7 @@
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { useRef, useState } from 'react'
 import { afterEach, expect, it, vi } from 'vitest'
+import { trackFocusModality } from '../../lib/focusModality'
 import { Button, IconButton } from '../Button'
 import { AlertOverlay, ModalOverlay } from './Overlay'
 import { useDismissLayer } from './useDismissLayer'
@@ -46,6 +47,29 @@ it('keeps prompts and alerts compact at the same width as task forms', () => {
   expect(screen.getByRole('dialog').dataset.height).toBe('compact')
   rerender(<AlertOverlay {...props} />)
   expect(screen.getByRole('alertdialog').dataset.height).toBe('compact')
+})
+
+it('keeps pointer-opened dialog focus quiet until keyboard navigation', () => {
+  const stop = trackFocusModality(window)
+  const pointerFocus = () => document.documentElement.hasAttribute('data-pointer-focus')
+  try {
+    fireEvent.pointerDown(document.body)
+    render(<ModalOverlay label="Actions" onClose={vi.fn()}>
+      <button>Clear</button>
+      <button>Close</button>
+    </ModalOverlay>)
+    const first = screen.getByRole('button', { name: 'Clear' })
+    expect(document.activeElement).toBe(first)
+    fireEvent.keyDown(first, { key: 'Shift' })
+    expect(pointerFocus()).toBe(true)
+    fireEvent.keyDown(first, { key: 'Tab' })
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Close' }))
+    expect(pointerFocus()).toBe(false)
+    fireEvent.pointerDown(first)
+    expect(pointerFocus()).toBe(true)
+  } finally {
+    stop()
+  }
 })
 
 it('traps Tab and Shift+Tab inside the top dialog', () => {

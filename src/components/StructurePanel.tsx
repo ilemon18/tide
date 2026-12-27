@@ -345,7 +345,7 @@ const OutlineRow = memo(function OutlineRow({
       aria-expanded={!filtering && row.symbol.children.length > 0 ? !collapsed : undefined}
       onClick={() => onChoose(row)}
       className={`flex cursor-pointer items-center gap-1 pr-2 text-xs ${
-        highlighted ? 'picker-current bg-row-selected text-fg' : 'text-fg/85 hover:bg-hover'
+        highlighted ? 'bg-row-selected text-fg' : 'text-fg/85 hover:bg-hover'
       }`}
       style={{ height: STRUCTURE_ROW_HEIGHT, paddingLeft: 6 + row.depth * 12 }}
     >

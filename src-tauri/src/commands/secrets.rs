@@ -6,7 +6,7 @@
 //!
 //! - macOS: `security add-generic-password` (Keychain), `/usr/bin/security` ships with the OS
 //! - Linux: `secret-tool` (libsecret), when installed
-//! - Windows: no built-in CLI; the key stays unset and the UI tells the user to export the env var
+//! - Windows: Credential Manager
 //!
 //! Using the OS tool instead of a Rust crate keeps the dependency tree unchanged and avoids a
 //! per-platform keychain crate, at the cost of one short-lived process per key operation. Keys are
@@ -146,18 +146,21 @@ mod backend {
 mod backend {
     use crate::error::{AppError, AppResult};
 
-    /// Windows has no built-in secret CLI. Storing a key on disk would defeat the point, so the
-    /// provider stays on the CLI's own login and the settings page explains how to set an env var.
-    pub fn set(_provider_id: &str, _key: &str) -> AppResult<()> {
-        Err(AppError::c("agent.secretFailedNoStore"))
+    fn entry(id: &str) -> AppResult<keyring::Entry> {
+        keyring::Entry::new(super::SERVICE, super::account(id)?)
+            .map_err(|_| AppError::c("agent.secretFailedNoStore"))
     }
-
-    pub fn get(_provider_id: &str) -> Option<String> {
-        None
+    pub fn set(id: &str, key: &str) -> AppResult<()> {
+        entry(id)?.set_password(key).map_err(|_| AppError::c("agent.secretFailedNoStore"))
     }
-
-    pub fn delete(_provider_id: &str) -> AppResult<()> {
-        Ok(())
+    pub fn get(id: &str) -> Option<String> {
+        entry(id).ok()?.get_password().ok()
+    }
+    pub fn delete(id: &str) -> AppResult<()> {
+        match entry(id)?.delete_credential() {
+            Ok(()) | Err(keyring::Error::NoEntry) => Ok(()),
+            _ => Err(AppError::c("agent.secretFailedNoStore")),
+        }
     }
 }
 

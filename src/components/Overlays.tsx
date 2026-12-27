@@ -299,7 +299,7 @@ function QuickOpen() {
                 onMouseEnter={() => setIndex(i)}
                 onClick={() => goToSymbol(row)}
                 className={`flex w-full items-center gap-2 py-[5px] pr-3 text-left text-sm ${
-                  i === index ? 'picker-current bg-active text-fg' : 'text-fg/90'
+                  i === index ? 'bg-active text-fg' : 'text-fg/90'
                 }`}
                 style={{ paddingLeft: 12 + row.depth * 10 }}
               >
@@ -339,7 +339,7 @@ function QuickOpen() {
               // Same row language as the search panel: the name keeps the room, the path trails it
               data-tip={joinRel(entry.root, entry.path)}
               className={`flex w-full items-center gap-2 px-3 py-[5px] text-left text-sm disabled:cursor-wait ${
-                !pending && i === index ? 'picker-current bg-active text-fg' : 'text-fg/90'
+                !pending && i === index ? 'bg-active text-fg' : 'text-fg/90'
               }`}
             >
               <FileIcon name={basename(entry.path)} size={15} />
@@ -497,7 +497,7 @@ function CommandPalette() {
             onMouseEnter={() => setIndex(i)}
             onClick={() => run(cmd)}
             className={`flex w-full items-center gap-3 px-3 py-[6px] text-left text-sm ${
-              i === index ? 'picker-current bg-active text-fg' : 'text-fg/90'
+              i === index ? 'bg-active text-fg' : 'text-fg/90'
             }`}
           >
             <span className="w-[96px] shrink-0 truncate text-2xs font-medium text-muted">
@@ -606,7 +606,7 @@ function ProjectsPanel() {
             onMouseEnter={() => setIndex(i)}
             onClick={() => choose(item)}
             className={`group flex cursor-pointer items-center gap-2 px-3 py-[6px] text-sm ${
-              i === index ? 'picker-current bg-active text-fg' : 'text-fg/90'
+              i === index ? 'bg-active text-fg' : 'text-fg/90'
             }`}
           >
             <Icon name="folder-open" size={14} className="shrink-0 text-accent" />
@@ -640,7 +640,7 @@ function ProjectsPanel() {
               onMouseEnter={() => setIndex(globalIndex)}
               onClick={() => choose(item)}
               className={`group flex cursor-pointer items-center gap-2 px-3 py-[6px] text-sm ${
-                globalIndex === index ? 'picker-current bg-active text-fg' : 'text-fg/90'
+                globalIndex === index ? 'bg-active text-fg' : 'text-fg/90'
               }`}
             >
               <FileIcon name={item.name} isDir isOpen={false} size={14} />

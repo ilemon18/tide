@@ -33,3 +33,5 @@ Settings: [settings.md](./settings.md). Automatic controls stay disabled until e
   Calendar schedules clamp month-end, use UTC dated names and keep one overwrite name. Advance time only after
   success, ignore changed destinations and retry failures with bounded delay; URL sources never enable network sync.
 
+
+- [Voice input](./voice.md) owns recording, upload and draft insertion.

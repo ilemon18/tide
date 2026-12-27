@@ -20,6 +20,7 @@ type Props = {
   onSaveWithoutFormatting: () => void
   onSaveAndFormat: () => void
   onFormat: () => void
+  onDefinition: () => void
   onFindReferences: () => void
   onCopy: () => void
   onCut: () => void
@@ -33,11 +34,13 @@ type Props = {
 /** Editor actions and file operations for the active text tab. */
 export function EditorContextMenu({
   x, y, tab, editingDisabled, formatting, symbol, hasSelection, canFavorite, isFavorite,
-  onToggleFavorite, onSave, onSaveWithoutFormatting, onSaveAndFormat, onFormat, onFindReferences,
+  onToggleFavorite, onSave, onSaveWithoutFormatting, onSaveAndFormat, onFormat, onDefinition, onFindReferences,
   onCopy, onCut, onPaste, onCopyRelativePath, onCopyAbsolutePath, onRevealInFolder, onClose,
 }: Props) {
   const t = useT()
   const shortcut = useShortcut('editor.format')
+  const definitionKey = useShortcut('editor.definition')
+  const referencesKey = useShortcut('editor.findReferences')
   const disabled = formatting || editingDisabled
   return (
     <ContextMenu
@@ -65,7 +68,14 @@ export function EditorContextMenu({
         { label: t(revealInFileManagerKey()), disabled: !tab.root, onClick: onRevealInFolder },
         { type: 'separator' },
         {
+          label: t('commands.editor.definition'),
+          shortcut: definitionKey || undefined,
+          disabled: !symbol,
+          onClick: onDefinition,
+        },
+        {
           label: t('commands.editor.findReferences'),
+          shortcut: referencesKey || undefined,
           description: symbol ? symbol.name : t('editor.referencesNoSymbol'),
           disabled: !symbol,
           onClick: onFindReferences,

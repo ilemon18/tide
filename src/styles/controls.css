@@ -83,7 +83,6 @@
   .ui-menu-item:enabled:active { background-color: var(--c-hover-strong); }
   .ui-menu-item[data-selected='true'] {
     background-color: var(--c-row-selected);
-    box-shadow: inset 2px 0 var(--c-accent);
   }
   .ui-menu-item[data-highlighted='true'][aria-pressed='true'] {
     outline: 1px solid var(--c-accent);

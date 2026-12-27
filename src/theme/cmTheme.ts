@@ -146,15 +146,12 @@ export function buildEditorTheme(p: Palette, look: EditorAppearance): Extension 
       // Conflict resolution view: current (ours) greenish, incoming (theirs) bluish, base in gray
       '.cm-conflict-ours': {
         backgroundColor: `${p.terminal.green}2b`,
-        borderLeft: `3px solid ${p.terminal.green}`,
       },
       '.cm-conflict-theirs': {
         backgroundColor: `${p.terminal.blue}2b`,
-        borderLeft: `3px solid ${p.terminal.blue}`,
       },
       '.cm-conflict-base': {
         backgroundColor: `${ui.muted}18`,
-        borderLeft: `3px solid ${ui.muted}66`,
         color: `${ui.fg}bb`,
       },
       '.cm-conflict-marker': {

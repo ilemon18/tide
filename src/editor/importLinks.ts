@@ -1,3 +1,4 @@
+import { syntaxTree } from '@codemirror/language'
 import { RangeSetBuilder, type Extension } from '@codemirror/state'
 import {
   Decoration,
@@ -7,6 +8,7 @@ import {
   type ViewUpdate,
 } from '@codemirror/view'
 import { signals } from './signals'
+import { symbolForMenu } from './references'
 import { jumpToImport } from './importJump'
 import { coverageFor, rangesCovered, type CoverageRange } from './viewportCoverage'
 import {
@@ -180,7 +182,14 @@ export function importLinkExtension(
         if (pos == null) return false
         const spec = specAt(view, pos)
         if (!spec) {
-          // Not on an import path: a symbol that comes from an import jumps to that binding's line.
+          const token = symbolForMenu(view.state.doc, pos, pos, pos)
+          if (token && /\.[cm]?[jt]sx?$/i.test(readCtx().rel)) {
+            const node = syntaxTree(view.state).resolveInner(token.from, 1)
+            if (/Comment|String|TemplateString|RegExp/.test(node.name)) return false
+            event.preventDefault()
+            signals.navigate(true, view, pos)
+            return true
+          }
           // Anything else falls through to normal editing.
           if (!jumpToImport(view, pos)) return false
           event.preventDefault()

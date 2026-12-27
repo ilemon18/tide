@@ -1,11 +1,13 @@
-import { Fragment, createContext, memo, useContext, useMemo, type ReactNode } from 'react'
+import { Fragment, createContext, memo, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import ReactMarkdown, { defaultUrlTransform, type Components } from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import { useT } from '../i18n'
 import { useTabs } from '../store/tabs'
-import { resolveAgentCodeFileLink, resolveAgentFileLink, resolveIndexedBareFile, type AgentFileLink } from '../lib/agentLinks'
+import { agentAudioType, resolveAgentCodeFileLink, resolveAgentFileLink, resolveIndexedBareFile, type AgentFileLink } from '../lib/agentLinks'
 import { useFileIndex } from '../store/fileIndex'
 import { openAgentPath, openLinkInBrowser } from '../lib/actions'
+import { api, errorText } from '../lib/ipc'
+import { Icon } from './Icon'
 import { CopyButton } from './CopyButton'
 
 const plugins = [remarkGfm]
@@ -18,6 +20,78 @@ async function resolveBareFile(root: string, rel: string): Promise<string> {
   const index = useFileIndex.getState()
   await index.ensure(root)
   return resolveIndexedBareFile(index.byRoot[root]?.files ?? [], rel) ?? rel
+}
+
+// Keep one preview per window, including across split chats. Rendering a reply never reads audio.
+let closeAudio: (() => void) | undefined
+
+function AudioLink({ root, rel, mime, children }: {
+  root: string; rel: string; mime: string; children: ReactNode
+}) {
+  const t = useT()
+  const [open, setOpen] = useState(false)
+  const [loading, setLoading] = useState(false)
+  const [error, setError] = useState('')
+  const player = useRef<HTMLAudioElement>(null)
+
+  useEffect(() => {
+    if (!open) return
+    const audio = player.current!
+    const close = () => setOpen(false)
+    closeAudio?.()
+    closeAudio = close
+    let url: string | undefined
+    let disposed = false
+    const load = async () => {
+      const path = await resolveBareFile(root, rel)
+      if (disposed) return
+      if (await openAgentPath(root, path) !== 'file') {
+        if (!disposed) close()
+        return
+      }
+      if (disposed) return
+      const bytes = await api.readAudio(root, path)
+      if (disposed) return
+      const buffer = bytes instanceof ArrayBuffer ? bytes : new Uint8Array(bytes as unknown as number[])
+      url = URL.createObjectURL(new Blob([buffer], { type: mime }))
+      audio.src = url
+      setLoading(false)
+      // WebKit may require another gesture after async IPC. Keep native controls available.
+      void audio.play().catch(() => {})
+    }
+    void load().catch(reason => {
+      if (!disposed) setError(errorText(reason))
+    })
+    return () => {
+      disposed = true
+      if (closeAudio === close) closeAudio = undefined
+      audio.pause()
+      audio.removeAttribute('src')
+      if (url) URL.revokeObjectURL(url)
+    }
+  }, [open, root, rel, mime])
+
+  if (!open) return (
+    <button type="button" title={rel} className="inline-flex max-w-full items-center gap-1 align-middle text-accent hover:underline"
+      onClick={() => { setError(''); setLoading(true); setOpen(true) }}>
+      <Icon name="play" size={13} className="shrink-0" />
+      <span className="min-w-0 truncate">{children}</span>
+    </button>
+  )
+  return (
+    <span className="inline-flex w-full max-w-sm flex-col gap-1 rounded-[var(--r-row)] bg-agent-block px-2 py-1 align-middle">
+      <span className="flex items-center gap-2 text-xs text-muted">
+        <span className="min-w-0 flex-1 truncate" title={rel}>{rel}</span>
+        <button type="button" className="toolbar-icon" aria-label={t('common.close')} onClick={() => setOpen(false)}>
+          <Icon name="close" size={13} />
+        </button>
+      </span>
+      {error ? <span role="alert" className="text-xs text-danger">{error}</span>
+        : loading && <span role="status" className="text-xs text-muted">{t('common.loading')}</span>}
+      <audio ref={player} controls hidden={loading || !!error} aria-label={rel} className="h-9 w-full"
+        onError={() => setError(t('error.fs.audioUnsupported'))} />
+    </span>
+  )
 }
 
 async function openAgentFileLink(root: string, file: AgentFileLink) {
@@ -44,6 +118,8 @@ function AgentInlineCode({ children }: { children?: ReactNode }) {
   const text = inlineCodeText(children)
   const file = !insideLink && text ? resolveAgentCodeFileLink(root, text) : null
   if (!file || !text) return <code className={`${INLINE_CODE_CLASS} text-fg/90`}>{children}</code>
+  const mime = agentAudioType(file.rel)
+  if (mime) return <AudioLink key={root + ':' + file.rel} root={root} rel={file.rel} mime={mime}>{text}</AudioLink>
   return (
     <a
       href={text}
@@ -114,6 +190,12 @@ export const AgentMarkdown = memo(function AgentMarkdown({ text, root = '', live
   const components = useMemo<Components>(() => ({
     a: ({ href, children, title }) => {
       const file = resolveAgentFileLink(root, href ?? '')
+      const mime = file && agentAudioType(file.rel)
+      if (file && mime) return (
+        <AudioLink key={root + ':' + file.rel} root={root} rel={file.rel} mime={mime}>
+          <InsideLinkContext.Provider value={true}>{children}</InsideLinkContext.Provider>
+        </AudioLink>
+      )
       // A reply often names the page the agent could not read. Clicking it must open the agent
       // browser (where the user's session lives), never navigate Tide's own webview.
       const web = !file && /^https?:\/\//i.test(href ?? '') ? (href as string) : null
@@ -152,7 +234,7 @@ export const AgentMarkdown = memo(function AgentMarkdown({ text, root = '', live
   }), [root])
   return (
     <AgentRootContext.Provider value={root}>
-      <div className="min-w-0 space-y-2 whitespace-normal break-words text-sm leading-[22px] text-fg/90 [&>:first-child]:mt-0 [&>:last-child]:mb-0 [&_li>p]:my-1 [&_p]:my-2 [&_h1:not(:first-child)]:mt-4 [&_h2:not(:first-child)]:mt-4 [&_h3:not(:first-child)]:mt-3 [&_p]:whitespace-pre-wrap [&_h1]:text-lg [&_h2]:text-base [&_h3]:text-[15px] [&_h4]:text-sm [&_h5]:text-sm [&_h6]:text-xs [&_h1]:font-semibold [&_h2]:font-semibold [&_h3]:font-semibold [&_h4]:font-semibold [&_h5]:font-semibold [&_h6]:font-semibold [&_ul]:list-disc [&_ol]:list-decimal [&_ul]:pl-5 [&_ol]:pl-5 [&_li]:my-1 [&_blockquote]:border-l-2 [&_blockquote]:border-line [&_blockquote]:pl-3 [&_blockquote]:text-muted [&_hr]:border-line-soft [&_input]:mr-1.5">
+      <div className="min-w-0 space-y-2 whitespace-normal break-words text-sm leading-[22px] text-fg/90 [&>:first-child]:mt-0 [&>:last-child]:mb-0 [&_li>p]:my-1 [&_p]:my-2 [&_h1:not(:first-child)]:mt-4 [&_h2:not(:first-child)]:mt-4 [&_h3:not(:first-child)]:mt-3 [&_p]:whitespace-pre-wrap [&_h1]:text-lg [&_h2]:text-base [&_h3]:text-[15px] [&_h4]:text-sm [&_h5]:text-sm [&_h6]:text-xs [&_h1]:font-semibold [&_h2]:font-semibold [&_h3]:font-semibold [&_h4]:font-semibold [&_h5]:font-semibold [&_h6]:font-semibold [&_ul]:list-disc [&_ol]:list-decimal [&_ul]:pl-5 [&_ol]:pl-5 [&_li]:my-1 [&_blockquote]:rounded-[var(--r-row)] [&_blockquote]:bg-agent-block [&_blockquote]:px-3 [&_blockquote]:py-px [&_blockquote]:text-muted [&_hr]:border-line-soft [&_input]:mr-1.5">
         {(live ? streamingBlocks(text) : [text]).map((block, index) =>
           <Fragment key={index}>
             {index > 0 && block.trim() ? '\n' : null}

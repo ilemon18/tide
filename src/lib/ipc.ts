@@ -1,3 +1,4 @@
+import type { VoiceSettings } from './agentVoice'
 import type { ShortcutOverrides } from './shortcuts'
 import { invoke } from '@tauri-apps/api/core'
 import type { GitLocale, Locale } from '../i18n/types'
@@ -316,9 +317,11 @@ export type Settings = {
   /** Background task alerts in the owning window */
   notificationCenterEnabled: boolean
   agentTaskAlerts: boolean
+  agentVoice: VoiceSettings
   agentTaskSounds: boolean
   agentCompletedSound: boolean
   agentWaitingSound: boolean
+  agentPlanSound: boolean
   agentFailedSound: boolean
   /** Opt-in unsent work in the primary webview, separate from transcripts. */
   agentRecovery: boolean
@@ -868,6 +871,13 @@ export type AgentChatListResult = {
 export type LiveInfo = { id: string; root: string; rel: string; port: number; url: string }
 
 export const api = {
+  voiceStart: (id: string, expected: VoiceSettings, base: string, retry = false) =>
+    invoke<string>('voice_start', { id, expected, base, retry }),
+  voicePrivacy: () => invoke<void>('voice_privacy'),
+  voiceFinish: (id: string) => invoke<void>('voice_finish', { id }),
+  voiceCancel: (id: string) => invoke<void>('voice_cancel', { id }),
+  voiceKey: (expected: VoiceSettings, base: string, key: string) =>
+    invoke<void>('voice_key', { expected, base, key }),
   requestTaskAttention: async () => {
     const { getCurrentWindow, UserAttentionType } = await import('@tauri-apps/api/window')
     if (!document.hasFocus()) await getCurrentWindow().requestUserAttention(UserAttentionType.Informational)
@@ -933,6 +943,8 @@ export const api = {
   /** Raw image bytes; the backend returns them over binary IPC straight into a Blob */
   readImage: (root: string, rel: string) =>
     invoke<ArrayBuffer>('read_image_file', { root, rel }),
+  readAudio: (root: string, rel: string) =>
+    invoke<ArrayBuffer>('read_audio_file', { root, rel }),
   statFile: (root: string, rel: string) => invoke<FileStat>('stat_file', { root, rel }),
   writeFile: (root: string, rel: string, content: string) =>
     invoke<SavedFile>('write_text_file', { root, rel, content }),

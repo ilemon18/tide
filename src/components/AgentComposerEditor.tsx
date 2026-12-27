@@ -17,7 +17,10 @@ import type { AgentContextAttachment } from '../lib/ipc'
 import { expandPasteTokens, pastedTextLineCount, pasteToken } from '../lib/agentPaste'
 import { useLocale, useT } from '../i18n'
 
+export type VoiceRange = { from: number; to: number; doc: EditorState['doc'] }
 export type AgentComposerEditorHandle = {
+  voiceRange: () => VoiceRange | undefined
+  insertVoice: (range: VoiceRange, text: string, fits: (next: string) => boolean) => boolean
   focus: () => void
   setValue: (text: string, caret?: number) => void
   /** Re-run selection callbacks with the current text/caret after an IME composition ends. */
@@ -295,6 +298,25 @@ export const AgentComposerEditor = forwardRef<AgentComposerEditorHandle, Props>(
 
   useImperativeHandle(ref, () => ({
     focus: () => viewRef.current?.focus(),
+    voiceRange: () => {
+      const state = viewRef.current?.state
+      if (state) return { from: state.selection.main.from, to: state.selection.main.to, doc: state.doc }
+    },
+    insertVoice: ({from,to,doc}, text, fits) => {
+      const view = viewRef.current
+      if (!view || view.state.readOnly || view.compositionStarted || view.state.doc !== doc) return false
+      if (text.includes('{{tide-paste:')) return false
+      const current = doc.toString()
+      for (const token of current.matchAll(/\{\{tide-paste:[A-Za-z0-9_-]+\}\}/g)) {
+        if (from < token.index + token[0].length && to > token.index) return false
+      }
+      const insert = text.replace(/\r\n?/g, '\n')
+      if (!fits(current.slice(0,from) + insert + current.slice(to))) return false
+      view.dispatch({ changes: {from,to,insert}, selection: {anchor:from + insert.length},
+        annotations: isolateHistory.of('full'), scrollIntoView:true })
+      view.focus()
+      return true
+    },
     setValue: (text, caret) => {
       const view = viewRef.current
       if (!view) return

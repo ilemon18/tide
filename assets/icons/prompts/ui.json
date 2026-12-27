@@ -1,5 +1,17 @@
 [
   {
+    "name": "ui-microphone",
+    "prompt": "A vertical capsule microphone in a U-shaped cradle with a short stem and foot.",
+    "style": "minimal monochrome functional UI icon for a calm professional desktop code editor; precise geometric construction with one clear visual idea; uniform 1.6px stroke on a 24x24 optical grid; rounded caps and joins, generous optical margin; modern editorial clarity, no Tide wave motif",
+    "constraints": "single centered symbol only, solid near-black #111827 strokes on a transparent background, unfilled geometry except tiny semantic dots and arrowheads, consistent line weight, crisp silhouette at 16px, no text, no letters, no frame, no shadow, no gradient, no 3D, no glow, no mockup, no neighboring icons, no watermark, do not crop",
+    "transparent": true,
+    "transparentMode": "native",
+    "size": "1024x1024",
+    "quality": "low",
+    "model": "gpt-image-2.6",
+    "out": "assets/icons/.generated/microphone.png"
+  },
+  {
     "name": "ui-git-pull",
     "prompt": "A circular update symbol with a single downward arrow, indicating pulling remote changes. Do not resemble a download tray or a two-arrow synchronization loop.",
     "style": "minimal monochrome functional UI icon for a calm professional desktop code editor; precise geometric construction with one clear visual idea; uniform 1.6px stroke on a 24x24 optical grid; rounded caps and joins, generous optical margin; modern editorial clarity, no Tide wave motif",

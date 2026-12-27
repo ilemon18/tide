@@ -46,6 +46,8 @@ let preview = previewLimits.defaults
 export function setGitPreviewLimits(bytes: number, lines: number) { preview = normalizeGitPreview(bytes, lines) }
 
 export const budget = {
+  voiceSeconds: () => 300,
+  voiceLevels: () => 28,
   gitPreviewBytes: (expanded = false) => Math.floor((expanded ? previewLimits.expanded : preview).bytes / (lightMemory() ? previewLimits.lightDivisor : 1)),
   gitPreviewLines: (expanded = false) => Math.floor((expanded ? previewLimits.expanded : preview).lines / (lightMemory() ? previewLimits.lightDivisor : 1)),
   /** Context snapshot limits; request hard limits mirror agent/mod.rs. */
@@ -148,7 +150,10 @@ export const budget = {
   rainbowDepth: () => 128,
   /** Imported files parsed for member completion */
   completionFiles: () => (lightMemory() ? 8 : 24),
-  /** Per-file source cap before smart completion skips imported members */
+  /** Per-query snapshot limits for code navigation */
+  navigationFiles: () => lightMemory() ? 12 : 48,
+  navigationChars: () => (lightMemory() ? 512 : 2048) * 1024,
+  /** Per-file source cap for completion and navigation */
   completionFileBytes: () => (lightMemory() ? 128 * 1024 : 256 * 1024),
 }
 

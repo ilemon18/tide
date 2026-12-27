@@ -1,9 +1,16 @@
+import { AgentVoiceSettings } from './AgentVoiceSettings'
+import { AgentVoiceInput } from './AgentVoiceInput'
+import { useVoiceInput } from '../lib/useVoiceInput'
+import { registerCommandHandlers } from '../lib/commandRuntime'
+import { budget } from '../lib/memoryBudget'
+import type { VoiceRange } from './AgentComposerEditor'
 import { type ReactNode, type RefObject, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { AgentComposerEditor, type AgentComposerEditorHandle } from './AgentComposerEditor'
 import { errorText, type AgentContextAttachment, type AgentMention, type AgentPermissionMode, type DirEntryInfo } from '../lib/ipc'
 import { AgentAttachments } from './AgentAttachments'
 import type { AgentCommandId, AgentCommandOption, AgentPromptCommandId, AgentSkillRef, ComposerTrigger } from '../lib/agentCommand'
 import {
+  prepareAgentRequest,
   agentCommandOptions,
   isAgentPromptCommandId,
   matchCommands,
@@ -383,7 +390,51 @@ export function AgentComposer({
   // A pending plan may only send when the loaded card can be continued and the draft has real content.
   const pending = normalizeAgentDraft({ text: draft, mentions, command, skills, attachments })
   const hasContent = hasAgentDraftContent(pending)
-  const canSend =
+  const showVoice = useSettings(s => s.agentVoice?.showButton !== false)
+  const range = useRef<VoiceRange | undefined>(undefined)
+  const original = useRef<unknown>(undefined)
+  const voice = useVoiceInput(autoFocusKey && !disabled ? JSON.stringify([root,dropChatId]) : '', (text,manual) => {
+    const state = useAgent.getState()
+    const chat = state.chats[dropChatId]
+    const current = state.chatDrafts[dropChatId]
+    const target = manual ? editorRef.current?.voiceRange() : range.current
+    if (!target || !chat || chat.root !== root || (!manual && original.current !== current) ||
+      target.doc.toString() !== (current?.text ?? '')) return false
+    const inserted = editorRef.current?.insertVoice(target,text,next =>
+      prepareAgentRequest(chat,{...current,mentions:current?.mentions ?? [],text:next}).requestChars <= budget.agentCompactChars())
+    if (inserted) setTrigger(null)
+    return !!inserted
+  })
+  const phase = voice.state.phase
+  const activeVoice = phase !== 'idle'
+  function record() {
+    if (composingRef.current) return
+    range.current = editorRef.current?.voiceRange()
+    original.current = useAgent.getState().chatDrafts[dropChatId]
+    setTrigger(null)
+    setChoice(null)
+    void voice.start()
+  }
+  useEffect(() => {
+    if (!autoFocusKey || disabled || !showVoice || activeVoice) return
+    return registerCommandHandlers({'agent.voice': {
+      available: () => !document.activeElement?.closest('.xterm, [data-history-drawer]'),
+      run: record,
+    }})
+  }, [autoFocusKey,disabled,showVoice,activeVoice,dropChatId,root])
+  useEffect(() => {
+    if (!activeVoice) return
+    function escape(e: KeyboardEvent) {
+      if (e.key !== 'Escape' || e.isComposing || composingRef.current || useUi.getState().confirmReq) return
+      e.preventDefault()
+      e.stopPropagation()
+      voice.cancel()
+      editorRef.current?.focus()
+    }
+    window.addEventListener('keydown',escape,true)
+    return () => window.removeEventListener('keydown',escape,true)
+  }, [activeVoice])
+  const canSend = !activeVoice &&
     (hasContent || (!pendingPlan && pending.command === 'plan')) &&
     Boolean(root) &&
     Boolean(provider) &&
@@ -444,6 +495,10 @@ export function AgentComposer({
     const composing = composingRef.current || event.isComposing || event.keyCode === 229
     if (composing) return false
     if (event.key === 'Enter' && event.repeat) return true
+    if (activeVoice && event.key === 'Enter' && !event.shiftKey) {
+      voice.finish()
+      return true
+    }
     const choiceOptions = choice && command === choice.command ? agentCommandOptions(choice.command) : []
     if (choice && choiceOptions.length > 0) {
       if (event.key === 'Escape') {
@@ -577,7 +632,7 @@ export function AgentComposer({
                       void pickMention(hit)
                     }}
                     className={`flex h-6 w-full items-center gap-1.5 px-2 text-left text-xs ${
-                      i === highlight ? 'picker-current bg-row-selected text-fg' : 'text-fg/80 hover:bg-hover'
+                      i === highlight ? 'bg-row-selected text-fg' : 'text-fg/80 hover:bg-hover'
                     }`}
                   >
                     <FileIcon name={hit.name} isDir={hit.isDir} size={13} />
@@ -597,7 +652,7 @@ export function AgentComposer({
                       pickCommand(id)
                     }}
                     className={`flex h-7 w-full items-center gap-2 px-2 text-left text-xs ${
-                      i === highlight ? 'picker-current bg-row-selected text-fg' : 'text-fg/80 hover:bg-hover'
+                      i === highlight ? 'bg-row-selected text-fg' : 'text-fg/80 hover:bg-hover'
                     }`}
                   >
                     <Icon name="command" size={12} className="shrink-0 text-accent" />
@@ -630,7 +685,7 @@ export function AgentComposer({
                       pickSkill(skill)
                     }}
                     className={`flex w-full items-center gap-2 px-2 py-1 text-left ${
-                      i === highlight ? 'picker-current bg-row-selected text-fg' : 'text-fg/80 hover:bg-hover'
+                      i === highlight ? 'bg-row-selected text-fg' : 'text-fg/80 hover:bg-hover'
                     }`}
                   >
                     <Icon name="sparkle" size={12} className="shrink-0 text-accent" />
@@ -674,7 +729,7 @@ export function AgentComposer({
                   pickCommandOption(choice.command, option)
                 }}
                 className={`flex w-full flex-col items-start gap-0.5 px-2 py-1 text-left ${
-                  i === choice.highlight ? 'picker-current bg-row-selected text-fg' : 'text-fg/80 hover:bg-hover'
+                  i === choice.highlight ? 'bg-row-selected text-fg' : 'text-fg/80 hover:bg-hover'
                 }`}
               >
                 <span className="text-xs">{t(option.labelKey)}</span>
@@ -714,6 +769,9 @@ placeholder={placeholderText}
       </div>
 
       <div className="agent-input-tools flex min-w-0 flex-wrap items-center gap-1">
+        {phase === 'setup' ? <div className="max-h-64 min-w-0 flex-1 overflow-auto">
+          <AgentVoiceSettings providerId={customProviderId} onRecord={record} onCancel={voice.cancel}/>
+        </div> : activeVoice ? <AgentVoiceInput voice={voice}/> :
         <div className="flex min-w-0 flex-[1_1_13rem] flex-wrap items-center gap-0.5"
           data-tip={unavailable ?? waiting ?? (running ? t('agent.tasks.running') : undefined)}>
           {showAgentPicker ? (
@@ -738,9 +796,14 @@ placeholder={placeholderText}
             <PermissionPicker provider={provider} value={permissionMode} onPick={onPermission}
               disabled={running || disabled || blocked} />
           ) : null}
-        </div>
+        </div>}
         <div className="ml-auto flex shrink-0 items-center gap-1">
-          {contextUsage}
+          {!activeVoice && contextUsage}
+          {!activeVoice && showVoice && <button type="button" disabled={disabled}
+            onMouseDown={e=>e.preventDefault()} onClick={record} aria-label={t('voice.title')}
+            data-tip={t('voice.title')} className={roundActionButton + ' text-muted hover:bg-hover hover:text-fg'}>
+            <Icon name="microphone" size={16}/>
+          </button>}
           <div className="flex shrink-0 items-center gap-1">
             {running ? (
               <button
@@ -753,7 +816,7 @@ placeholder={placeholderText}
                 <Icon name="stop" size={20} className="shrink-0 text-danger" />
               </button>
             ) : null}
-            <button
+            {!activeVoice && <button
               type="button"
               onClick={sendAndFocus}
               disabled={!canSend}
@@ -763,7 +826,7 @@ placeholder={placeholderText}
               className={primaryActionButton}
             >
               <Icon name="arrow-up" size={16} className="shrink-0" />
-            </button>
+            </button>}
           </div>
         </div>
       </div>

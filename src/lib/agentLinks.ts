@@ -41,8 +41,19 @@ export function resolveAgentFileLink(root: string, href: string): AgentFileLink 
   return { rel: parts.join('/'), line, col }
 }
 
+const audioTypes = new Map([
+  ['wav', 'audio/wav'], ['mp3', 'audio/mpeg'], ['m4a', 'audio/mp4'], ['aac', 'audio/aac'],
+  ['ogg', 'audio/ogg'], ['opus', 'audio/ogg'], ['flac', 'audio/flac'], ['weba', 'audio/webm'],
+])
+
+export function agentAudioType(rel: string) {
+  const ext = /\.([a-z0-9]+)$/i.exec(rel)?.[1]
+  return ext && audioTypes.get(ext.toLowerCase())
+}
+
 /** Extensions that identify a bare `name.ext` span as a file without a directory prefix. */
 const BARE_FILE_EXTENSIONS = new Set([
+  ...audioTypes.keys(),
   'astro', 'bash', 'bat', 'c', 'cc', 'cfg', 'cjs', 'cmd', 'conf', 'cpp', 'cs', 'css', 'cts', 'csv',
   'dart', 'erl', 'ex', 'exs', 'fish', 'fs', 'fsx', 'gif', 'go', 'gradle', 'graphql', 'gql', 'h', 'hbs',
   'hh', 'hpp', 'htm', 'html', 'ico', 'ini', 'ipynb', 'java', 'jpeg', 'jpg', 'js', 'json', 'json5',

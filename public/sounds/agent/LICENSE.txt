@@ -7,3 +7,5 @@ waiting.wav from question_002.ogg (two pitches)
 failed.wav from question_004.ogg
 
 Resampled, low-pass filtered, faded and level adjusted for Tide.
+
+plan.wav is an original synthesized chime for Tide, covered by the repository license.

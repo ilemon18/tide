@@ -12,7 +12,7 @@ vi.mock('../lib/paths', async (importOriginal) => ({
 
 vi.mock('../store/settings', async () => {
   const { create } = await import('zustand')
-  return { DEFAULT_SETTINGS: { agentTaskSounds: false, agentFailedSound: true, agentWaitingSound: true, agentCompletedSound: true, notificationCenterEnabled: true, tabSize: 2, autoSave: false, wordWrap: false }, AGENT_CUSTOM_PROMPT_MAX_CHARS: 8000, useSettings: create(() => ({
+  return { DEFAULT_SETTINGS: { agentTaskSounds: false, agentFailedSound: true, agentWaitingSound: true, agentPlanSound: true, agentCompletedSound: true, notificationCenterEnabled: true, tabSize: 2, autoSave: false, wordWrap: false }, AGENT_CUSTOM_PROMPT_MAX_CHARS: 8000, useSettings: create(() => ({
 lightweightMode: false, locale: 'en', appearance: 'light', themeLight: 'tide', themeDark: 'dark-modern', fontFamily: 'default', uiFontSize: 13,
     fontWeight: 400, fontItalic: false, uiFontWeight: 400, uiFontItalic: false, rainbowBrackets: true, dimUnusedImports: true,
     fontSize: 14, ligatures: false, autoSave: false, editorRecovery: false, wordWrap: true, tabSize: 4, formatMode: 'off',
@@ -72,7 +72,7 @@ beforeEach(() => {
   useUi.setState({ settingsSection: 'general' })
   useUpdate.setState({ status: 'idle', info: null, percent: 0, error: null, installedTo: '' })
   useSettings.setState({ iconTheme: 'material', configBackupEnabled: false, configBackupFolder: '', agentEnabled: true, agentTaskAlerts: true, agentRecovery: false,
-    agentTaskSounds: false, agentCompletedSound: true, agentWaitingSound: true, agentFailedSound: true })
+    agentTaskSounds: false, agentCompletedSound: true, agentWaitingSound: true, agentPlanSound: true, agentFailedSound: true })
   vi.clearAllMocks()
   Object.defineProperty(HTMLElement.prototype, 'scrollTo', { configurable: true, value: vi.fn() })
 })
@@ -135,6 +135,7 @@ it('offers opt-in recovery and confirms clearing unsent copies independently of 
 })
 
 it('hides event choices until enabled and previews only on local activation', () => {
+  const pause = vi.spyOn(HTMLMediaElement.prototype, 'pause').mockImplementation(() => {})
   const play = vi.spyOn(HTMLMediaElement.prototype, 'play').mockResolvedValue()
   try {
     render(<SettingsView />)
@@ -144,6 +145,12 @@ it('hides event choices until enabled and previews only on local activation', ()
     fireEvent.click(screen.getByRole('button', { name: t('settings.agent.taskSounds') }))
     expect(useSettings.getState().patch).toHaveBeenCalledWith({ agentTaskSounds: true })
     act(() => useSettings.setState({ agentTaskSounds: true }))
+    const plan = () => screen.getByRole('button', { name: t('settings.agent.planSound') })
+    fireEvent.click(plan())
+    expect(useSettings.getState().patch).toHaveBeenCalledWith({ agentPlanSound: false })
+    act(() => useSettings.setState({ agentPlanSound: false }))
+    fireEvent.click(plan())
+    expect(useSettings.getState().patch).toHaveBeenCalledWith({ agentPlanSound: true })
     fireEvent.click(event()!)
     expect(useSettings.getState().patch).toHaveBeenCalledWith({ agentFailedSound: false })
     act(() => useSettings.setState({ agentFailedSound: false }))
@@ -152,8 +159,9 @@ it('hides event choices until enabled and previews only on local activation', ()
     expect(useSettings.getState().patch).toHaveBeenLastCalledWith({ agentFailedSound: true })
     act(() => useSettings.setState({ agentTaskSounds: false }))
     expect(event()).toBeNull()
-    expect(play).toHaveBeenCalledTimes(1)
+    expect(play).toHaveBeenCalledTimes(2)
   } finally {
+    pause.mockRestore()
     play.mockRestore()
   }
 })

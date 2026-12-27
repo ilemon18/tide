@@ -136,15 +136,34 @@ beforeEach(() => {
   actions.sendMessage.mockReset()
 })
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.useRealTimers() })
+function openMore() {
+  fireEvent.click(screen.getByRole('button', { name: 'agent.moreActions' }))
+}
+
+it('keeps frequent actions visible and dismisses extra actions before stopping a turn', () => {
+  render(<AgentChat chatId="chat" />)
+  for (const name of ['agent.findChat', 'agent.history.title', 'agent.newChat']) {
+    expect(screen.getByRole('button', { name })).toBeTruthy()
+  }
+  expect(screen.queryByRole('button', { name: 'agent.summary.title' })).toBeNull()
+  expect(screen.queryByRole('button', { name: 'agent.project.label' })).toBeNull()
+  openMore()
+  expect(screen.getByRole('menu')).toBeTruthy()
+  fireEvent.keyDown(window, { key: 'Escape' })
+  expect(screen.queryByRole('menu')).toBeNull()
+  expect(actions.stop).not.toHaveBeenCalled()
+})
+
 it('attaches a browser page to the current draft only when the browser is open and the chat is idle', async () => {
   state.chats.chat.status = 'idle'
   const { rerender } = render(<AgentChat chatId="chat" />)
-  expect(screen.queryByLabelText('browser.read')).toBeNull()
+  openMore()
+  expect(screen.queryByRole('button', { name: 'browser.read' })).toBeNull()
 
   const browser = vi.spyOn(api, 'browserState').mockResolvedValue({ open: true, url: 'https://example.com' })
   settings.browserEnabled = true
   rerender(<AgentChat chatId="chat" />)
-  const button = screen.getByLabelText<HTMLButtonElement>('browser.read')
+  const button = screen.getByRole<HTMLButtonElement>('button', { name: 'browser.read' })
   expect(button.disabled).toBe(true)
   await act(async () => { await Promise.resolve() })
   browser.mockRestore()
@@ -154,11 +173,13 @@ it('attaches a browser page to the current draft only when the browser is open a
 
   state.chats.chat.status = 'running'
   rerender(<AgentChat chatId="chat" />)
-  expect(button.disabled).toBe(true)
+  openMore()
+  expect(screen.getByRole<HTMLButtonElement>('button', { name: 'browser.read' }).disabled).toBe(true)
 })
 
 it('opens summaries only for idle chats and releases the dialog when the pane is hidden', async () => {
   const { rerender } = render(<AgentChat chatId="chat" />)
+  openMore()
   const button = () => screen.getByRole('button', { name: 'agent.summary.title' })
   expect(button().hasAttribute('disabled')).toBe(true)
   state.chats.chat = { ...initialChat, status: 'idle' }
@@ -185,6 +206,7 @@ it('requests composer focus only for the active pane after a split is restored',
 
 it('lets the current project remember its choices only after the turn ends', () => {
   const { rerender } = render(<AgentChat chatId="chat" />)
+  openMore()
   const toggle = screen.getByRole('button', { name: 'agent.project.label' }) as HTMLButtonElement
   expect(toggle.disabled).toBe(true)
   state.chats.chat = { ...initialChat, status: 'idle', model: 'chosen', effort: 'high' }
@@ -192,8 +214,8 @@ it('lets the current project remember its choices only after the turn ends', () 
   rerender(<AgentChat chatId="chat" />)
   fireEvent.click(toggle)
   expect(projectChoice('/repo')).toEqual({ provider: 'codex', model: 'chosen', effort: 'high' })
-  expect(toggle.getAttribute('aria-pressed')).toBe('true')
-  fireEvent.click(toggle)
+  openMore()
+  fireEvent.click(screen.getByRole('button', { name: 'agent.project.label', pressed: true }))
   expect(projectChoice('/repo')).toBeNull()
   expect(state.chats.chat.model).toBe('chosen')
 })

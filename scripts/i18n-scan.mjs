@@ -82,6 +82,7 @@ for (const file of walk(SRC)) {
     for (const match of line.matchAll(STRING_LITERAL)) {
       const text = match[1] ?? match[2] ?? match[3] ?? ''
       // Link text from the README fixture, independent of the app locale.
+      if (normalize(rel) === 'src/editor/references.test.ts' && ['对象.方法()', '方法'].includes(text)) continue
       if (normalize(rel) === 'src/components/MarkdownRenderer.test.tsx' && text === '简体中文') continue
       if (CJK.test(text)) {
         findings.push(

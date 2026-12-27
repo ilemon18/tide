@@ -521,3 +521,24 @@ it('opens a choice picker for commands with options and commits the selected pre
   expect(onCommand).toHaveBeenLastCalledWith('review', undefined)
   expect(screen.queryByRole('listbox')).toBeNull()
 })
+
+import { AgentComposerEditor, type AgentComposerEditorHandle } from './AgentComposerEditor'
+it('inserts dictation as one undoable edit and rejects stale selections', () => {
+  const ref = React.createRef<AgentComposerEditorHandle>()
+  const noop = vi.fn()
+  render(<AgentComposerEditor ref={ref} value="hello" attachments={[]} disabled={false}
+    placeholder="" minHeight={90} maxHeight={200} onChange={noop} onSelection={noop}
+    onKeyDown={()=>false} onCompositionStart={noop} onCompositionEnd={noop} onBlur={noop}
+    onRemovePastedText={noop}/>)
+  const view = editor(screen.getByRole('textbox'))
+  act(()=>view.dispatch({selection:{anchor:1,head:4}}))
+  const selection = ref.current!.voiceRange()!
+  act(()=>{
+    expect(ref.current!.insertVoice(selection,'i',()=>false)).toBe(false)
+    expect(ref.current!.insertVoice(selection,'i',()=>true)).toBe(true)
+    expect(ref.current!.insertVoice(selection,'late',()=>true)).toBe(false)
+  })
+  expect(view.state.doc.toString()).toBe('hio')
+  act(()=>{undo(view)})
+  expect(view.state.doc.toString()).toBe('hello')
+})

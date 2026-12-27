@@ -535,6 +535,48 @@ pub fn read_text_file(state: State<'_, AppState>, root: String, rel: String) -> 
     })
 }
 
+#[tauri::command(async)]
+pub fn read_audio_file(
+    state: State<'_, AppState>,
+    root: String,
+    rel: String,
+) -> AppResult<tauri::ipc::Response> {
+    let root_path = state.authorize(&root)?;
+    read_audio_in_root(&root_path, &rel).map(tauri::ipc::Response::new)
+}
+
+fn read_audio_in_root(root: &Path, rel: &str) -> AppResult<Vec<u8>> {
+    use std::io::Read;
+
+    let path = resolve_in_root(root, rel)?;
+    let meta = readable_metadata(root, &path)?;
+    let ext = path.extension().and_then(|e| e.to_str()).unwrap_or_default().to_ascii_lowercase();
+    if !meta.is_file()
+        || !matches!(
+            ext.as_str(),
+            "wav" | "mp3" | "m4a" | "aac" | "ogg" | "opus" | "flac" | "weba"
+        )
+    {
+        return Err(AppError::c("fs.audioUnsupported"));
+    }
+    let too_large = |size| AppError::p(
+        "fs.tooLarge",
+        [("size", human_size(size)), ("limit", human_size(MAX_READ_BYTES))],
+    );
+    if meta.len() > MAX_READ_BYTES {
+        return Err(too_large(meta.len()));
+    }
+    // A file can grow between stat and read. Bound the actual transfer as well.
+    let mut bytes = Vec::with_capacity(meta.len() as usize);
+    fs::File::open(&path)
+        .and_then(|file| file.take(MAX_READ_BYTES + 1).read_to_end(&mut bytes))
+        .map_err(|e| AppError::io(&path, e))?;
+    if bytes.len() as u64 > MAX_READ_BYTES {
+        return Err(too_large(bytes.len() as u64));
+    }
+    Ok(bytes)
+}
+
 /// Raw image bytes for the frontend preview. Uses binary IPC (`tauri::ipc::Response`), not base64,
 /// saving a third of the payload; the frontend picks the mime by extension and shows a blob URL.
 #[tauri::command(async)]
@@ -1233,6 +1275,27 @@ mod tests {
         fn drop(&mut self) {
             let _ = std::fs::remove_dir_all(&self.root);
         }
+    }
+
+    #[test]
+    fn audio_preview_preserves_bytes_and_rejects_invalid_targets() {
+        let dir = TestDir::new();
+        let read = |rel| super::read_audio_in_root(&dir.root, rel);
+        let file = dir.root.join("tone.WAV");
+        std::fs::write(&file, b"RIFF\0\xff").unwrap();
+        assert_eq!(read("tone.WAV").unwrap(), b"RIFF\0\xff");
+        std::fs::write(dir.root.join("other.txt"), "text").unwrap();
+        std::fs::create_dir(dir.root.join("folder.mp3")).unwrap();
+        assert!(read("other.txt").is_err());
+        assert!(read("folder.mp3").is_err());
+        assert!(read("../tone.WAV").is_err());
+        #[cfg(unix)]
+        {
+            std::os::unix::fs::symlink("tone.WAV", dir.root.join("link.wav")).unwrap();
+            assert_eq!(read("link.wav").unwrap_err().code, "fs.symlinkUnsupported");
+        }
+        std::fs::File::create(file).unwrap().set_len(super::MAX_READ_BYTES + 1).unwrap();
+        assert!(read("tone.WAV").is_err());
     }
 
     /// Exercise Git's actual repository and ignore rules in a temporary directory.

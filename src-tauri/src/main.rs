@@ -8,6 +8,7 @@ mod window_cursor;
 
 mod agent;
 mod agent_providers;
+mod voice;
 mod browser;
 mod commands;
 mod error;
@@ -284,6 +285,7 @@ fn new_window(
 #[tauri::command]
 fn hide_application(app: tauri::AppHandle) -> Result<(), String> {
     for window in app.webview_windows().values() {
+        voice::cleanup(Some(window.label()));
         let _ = window.emit("app:hidden", ());
     }
 
@@ -515,6 +517,7 @@ fn main() {
             commands::fs::resolve_dir_chain,
             commands::fs::read_text_file,
             commands::fs::read_image_file,
+            commands::fs::read_audio_file,
             commands::fs::stat_file,
             commands::fs::write_text_file,
             commands::fs::write_binary_file,
@@ -680,6 +683,11 @@ fn main() {
             commands::agent::agent_secret_set,
             commands::agent::agent_secret_delete,
             commands::agent::agent_secret_has,
+            voice::voice_start,
+            voice::voice_cancel,
+            voice::voice_finish,
+            voice::voice_key,
+            voice::voice_privacy,
             commands::agent::agent_provider_test,
             commands::agent::agent_model_window,
             // settings / theme persistence
@@ -734,6 +742,7 @@ fn main() {
                     return;
                 }
                 api.prevent_close();
+                voice::cleanup(Some(window.label()));
                 let _ = window.emit("app:hidden", ());
                 let app = window.app_handle().clone();
                 let label = label.to_string();
@@ -751,6 +760,7 @@ fn main() {
             // grants — the frontend can no longer call close_folder, so not doing it here leaks
             // both directory grants and file watchers.
             if matches!(event, tauri::WindowEvent::Destroyed) {
+                voice::cleanup(Some(label));
                 let state = window.state::<state::AppState>();
                 if is_browser {
                     // Forgetting the window is all that is left: it holds no PTYs or grants.
@@ -838,6 +848,7 @@ fn main() {
             }
             // On exit stop the watchers first, then reap the PTY children
             tauri::RunEvent::Exit => {
+                voice::cleanup(None);
                 let state = app.state::<state::AppState>();
                 state.live.stop_matching(None, None);
                 state.kill_all_watchers();

@@ -1,3 +1,4 @@
+import { signals } from '../editor/signals'
 import { commandDefinition } from './commandRegistry'
 import { isUnmodifiedCloseTarget } from './agentSessionClose'
 import { captureRuntimeCommand, runtimeCommandAvailable, runRuntimeCommand } from './commandRuntime'
@@ -100,6 +101,8 @@ export function buildCommands(includeUnavailable = false, captureSources = true)
     { id: 'folder.new', run: () => newEntry(root?.id ?? null, '', 'dir') },
     { id: 'file.save', run: () => tabs.saveActive() },
     { id: 'file.saveAll', run: () => tabs.saveAll() },
+    { id: 'editor.definition', run: () => signals.navigate(true) },
+    { id: 'editor.findReferences', run: () => signals.navigate(false) },
     { id: 'editor.format', run: () => void tabs.formatActive() },
     { id: 'tab.close', run: () => { if (!closeCommandBlocked('tab.close')) return tabs.closeActive() } },
     { id: 'tab.next', run: () => tabs.activateOffset(1) },
@@ -247,7 +250,7 @@ export function buildCommands(includeUnavailable = false, captureSources = true)
     { id: 'editor.zoomOut', run: () => { const s = useSettings.getState(); s.patch({ fontSize: Math.max(10, s.fontSize - 1) }) } },
     { id: 'panel.show', run: () => { terminal.setVisible(true) } },
   )
-  for (const id of ['view.maxPane', 'editor.find', 'tree.rename', 'tree.delete', 'tree.open', 'terminal.clear', 'context.openOrLatest']) {
+  for (const id of ['view.maxPane', 'editor.find', 'tree.rename', 'tree.delete', 'tree.open', 'terminal.clear', 'agent.voice', 'context.openOrLatest']) {
     const run = captureRuntimeCommand(id)
     actions.push({ id, run: () => run?.() })
   }
@@ -297,7 +300,7 @@ export function commandAvailable(id: string): boolean {
     return useSettings.getState().agentEnabled && Boolean(activeRoot()) && runtimeCommandAvailable(id)
   }
   if (id === 'browser.open') return useSettings.getState().browserEnabled
-  if (['view.maxPane', 'editor.find', 'tree.rename', 'tree.delete', 'tree.open', 'terminal.clear', 'context.openOrLatest', 'view.search', 'view.sidebar'].includes(id)) {
+  if (['view.maxPane', 'editor.find', 'tree.rename', 'tree.delete', 'tree.open', 'terminal.clear', 'agent.voice', 'context.openOrLatest', 'view.search', 'view.sidebar'].includes(id)) {
     return runtimeCommandAvailable(id)
   }
   const definition = commandDefinition(id)
@@ -305,6 +308,9 @@ export function commandAvailable(id: string): boolean {
   if (definition.scope === 'editor') {
     const tabs = useTabs.getState()
     const tab = tabs.tabs?.find(tab => tab.id === tabs.activeId)
+    if (id === 'editor.definition' || id === 'editor.findReferences') {
+      return Boolean(tab?.kind === 'file' && !tab.external && !tab.preview)
+    }
     return Boolean(tab && (tab.kind === 'file' || tab.kind === 'untitled') && !tab.preview)
   }
   if (id === 'panel.show') return !useTerminal.getState().visible

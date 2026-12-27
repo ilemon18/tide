@@ -10,7 +10,12 @@ rust-version = "1.82"
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
 
+[target.'cfg(any(windows, target_os = "macos"))'.dependencies]
+cpal = "0.15.3"
+keyring = {version="3.6", features=["apple-native","windows-native"]}
+
 [dependencies]
+base64 = "0.22"
 tauri = { version = "2", features = [] }
 tauri-plugin-dialog = "2"
 # 编辑器和终端右键菜单的粘贴 / 以 HTML 复制：WKWebView 的 navigator.clipboard 读写都不可靠，走原生剪贴板
@@ -27,8 +32,8 @@ portable-pty = "0.9"
 # 应用内更新（见 src/update.rs）：检查 / 下载都在 Rust 里做，webview 不碰网络。
 # native-tls 在 macOS 走 Security.framework、Windows 走 schannel，两个平台都不需要
 # OpenSSL 头文件（只有 Linux 的 CI 会装 libssl-dev）。
-reqwest = { version = "0.12", default-features = false, features = ["json", "native-tls"] }
-tokio = { version = "1", features = ["fs", "io-util", "rt", "time"] }
+reqwest = { version = "0.12", default-features = false, features = ["json", "native-tls", "multipart"] }
+tokio = { version = "1", features = ["fs", "io-util", "rt", "time", "macros", "sync"] }
 # 下载完成后的完整性校验：SHA-256 来自 release 里的 latest.json
 sha2 = "0.10"
 # 工作区 / .git 文件监听：终端里执行 git 后同步 UI 状态

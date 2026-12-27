@@ -20,8 +20,8 @@ import { readClipboardText } from '../lib/terminalClipboard'
 import { revealEntry } from '../lib/actions'
 import { useBlame } from '../store/blame'
 import { useCommitHover } from '../store/commitHover'
-import { basename } from '../lib/paths'
-import { findReferences, symbolForMenu, type CursorSymbol, type SymbolReference } from '../editor/references'
+import { navigateSymbol } from '../editor/navigation'
+import { symbolForMenu, type CursorSymbol, type SymbolReference } from '../editor/references'
 const GitGraphView = lazy(() => import('./GitGraphView'))
 import {
   applyBlameToView,
@@ -270,8 +270,10 @@ export function EditorHost({ groupId }: { groupId: TabGroupId }) {
    * show it when it is really slow (large file / first language-pack load). */
   const [slowRestore, setSlowRestore] = useState(false)
   const [editorMenu, setEditorMenu] = useState<EditorMenuState | null>(null)
+  const lookup = useRef<AbortController | null>(null)
+  const [lookingUp, setLookingUp] = useState('')
   const [referenceMenu, setReferenceMenu] = useState<{
-    x: number; y: number; name: string; hits: SymbolReference[]; truncated: boolean
+    x: number; y: number; name: string; hits: SymbolReference[]; truncated: boolean; text?: boolean; current: () => boolean
   } | null>(null)
   const formatting = useTabs((s) => s.formatting)
 
@@ -332,6 +334,8 @@ export function EditorHost({ groupId }: { groupId: TabGroupId }) {
       const tab = state.tabs.find((candidate) => candidate.id === id)
       if (!id || !tab || (tab.kind !== 'file' && tab.kind !== 'untitled') || tab.preview) return
       event.preventDefault()
+      lookup.current?.abort()
+      setLookingUp('')
       state.setActiveGroup(groupId)
       const current = view.state.selection.main
       const at = view.posAtCoords({ x: event.clientX, y: event.clientY }) ?? current.head
@@ -346,7 +350,7 @@ export function EditorHost({ groupId }: { groupId: TabGroupId }) {
         to: selection.to,
         doc: view.state.doc,
         hasSelection: !selection.empty,
-        symbol: tab.kind === 'file' ? symbolForMenu(view.state.doc, selection.from, selection.to, at) : null,
+        symbol: tab.kind === 'file' && !tab.external ? symbolForMenu(view.state.doc, selection.from, selection.to, at) : null,
       })
     }
     view.contentDOM.addEventListener('contextmenu', onContextMenu)
@@ -721,25 +725,80 @@ export function EditorHost({ groupId }: { groupId: TabGroupId }) {
     view.focus()
   }
 
-  /** Whole-word project search: show the hits in a menu so the reader can pick the right usage. */
-  const openReferences = () => {
-    const menu = editorMenu
-    if (!menu?.symbol || !activeTab) return
-    const { symbol, x, y } = menu
+  useEffect(() => {
+    setLookingUp('')
+    return () => lookup.current?.abort()
+  }, [activeId, hidden])
+
+  useEffect(() => {
+    const cancel = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape' || event.isComposing) return
+      lookup.current?.abort()
+      setLookingUp('')
+    }
+    window.addEventListener('keydown', cancel)
+    return () => window.removeEventListener('keydown', cancel)
+  }, [])
+
+  const navigate = async (definition: boolean, menu?: EditorMenuState, position?: number) => {
+    const view = viewRef.current
+    const tab = activeTab
+    const tabs = useTabs.getState()
+    if (!view || hidden || tab?.kind !== 'file' || tab.external || tab.preview ||
+      shownIdRef.current !== tab.id || tabs.activeGroupId !== groupId ||
+      (menu && (menu.doc !== view.state.doc || menu.tabId !== tab.id))) return
+    const state = view.state
+    const selection = state.selection.main
+    const symbol = menu?.symbol ?? symbolForMenu(state.doc, position ?? selection.from,
+      position ?? selection.to, position ?? selection.head)
+    lookup.current?.abort()
     setEditorMenu(null)
-    void (async () => {
-      try {
-        const { hits, truncated } = await findReferences(activeTab.root, symbol.name, activeTab.rel)
-        if (hits.length === 0) {
-          useUi.getState().toast(t('references.none', { name: symbol.name }), 'info')
-          return
-        }
-        setReferenceMenu({ x, y, name: symbol.name, hits, truncated })
-      } catch (e) {
-        useUi.getState().toast(errorText(e), 'error')
+    setReferenceMenu(null)
+    setLookingUp('')
+    if (!symbol) {
+      useUi.getState().toast(t('editor.referencesNoSymbol'), 'info')
+      return
+    }
+    const controller = new AbortController()
+    lookup.current = controller
+    const current = () => {
+      const live = useTabs.getState()
+      return !controller.signal.aborted && viewRef.current === view && shownIdRef.current === tab.id &&
+        live.activeGroupId === groupId && live.activeId === tab.id &&
+        view.state.doc === state.doc && view.state.selection.eq(state.selection)
+    }
+    const coords = view.coordsAtPos(symbol.from) ?? view.dom.getBoundingClientRect()
+    const x = menu?.x ?? coords.left
+    const y = menu?.y ?? coords.bottom
+    const buffers = new Map<string, EditorState['doc']>()
+    for (const file of tabs.tabs) {
+      if (file.kind !== 'file' || file.external || file.root !== tab.root || !file.dirty) continue
+      const doc = getEditorState(file.id)?.doc
+      if (doc) buffers.set(file.rel, doc)
+    }
+    const timer = setTimeout(() => { if (current()) setLookingUp(symbol.name) }, 180)
+    try {
+      const result = await navigateSymbol(tab.root, tab.rel, state, symbol, definition, buffers, controller.signal)
+      if (!current()) return
+      const [first] = result.hits
+      if (!first) {
+        useUi.getState().toast(t(definition ? 'definition.none' : 'references.none', { name: symbol.name }), 'info')
+      } else if (definition && result.hits.length === 1 && !result.truncated) {
+        await useTabs.getState().openAt(first.root, first.rel, first.line, first.column, first.length)
+      } else {
+        setReferenceMenu({ x, y, name: symbol.name, current, ...result })
       }
-    })()
+    } catch (error) {
+      if (current()) useUi.getState().toast(errorText(error), 'error')
+    } finally {
+      clearTimeout(timer)
+      if (lookup.current === controller && viewRef.current === view) setLookingUp('')
+    }
   }
+
+  useEffect(() => signals.subscribeNavigation((definition, source, position) => {
+    if (!source || source === viewRef.current) void navigate(definition, undefined, position)
+  }))
 
   const ratio = markdownPreviewRatio ?? 0.5
   const editorStyle = markdownPreviewOpen
@@ -849,39 +908,45 @@ export function EditorHost({ groupId }: { groupId: TabGroupId }) {
               if (!activeTab.root) return
               void revealEntry(activeTab.root, activeTab.external ? '' : activeTab.rel)
             }}
-            onFindReferences={openReferences}
+            onDefinition={() => void navigate(true, editorMenu)}
+            onFindReferences={() => void navigate(false, editorMenu)}
             onFormat={() => {
               setEditorMenu(null)
               void useTabs.getState().formatActive(activeTab.id)
             }}
           />
         ) : null}
+        {lookingUp && (
+          <div role="status" className="pointer-events-none absolute right-3 top-3 rounded bg-popup px-3 py-1 text-xs text-muted shadow-popup">
+            {t('references.loading', { name: lookingUp })}
+          </div>
+        )}
         {referenceMenu ? (
           <ContextMenu
             x={referenceMenu.x}
             y={referenceMenu.y}
             maxHeight={320}
             minWidth={300}
+            searchLabel={referenceMenu.hits.length > 8 ? t('search.placeholder') : undefined}
             onClose={() => setReferenceMenu(null)}
-            items={[
-              ...referenceMenu.hits.map((hit): MenuItem => ({
-                label: `${basename(hit.rel)}:${hit.line}`,
+            footer={referenceMenu.text || referenceMenu.truncated ? (
+              <span className="text-xs text-muted">
+                {[referenceMenu.text && t('references.text'), referenceMenu.truncated && t('references.truncated')].filter(Boolean).join(' · ')}
+              </span>
+            ) : undefined}
+            items={
+              referenceMenu.hits.map((hit): MenuItem => ({
+                label: `${hit.rel}:${hit.line}:${hit.column}`,
                 description: hit.preview,
                 onClick: () => {
+                  if (!referenceMenu.current()) return
                   void useTabs
                     .getState()
                     .openAt(hit.root, hit.rel, hit.line, hit.column, hit.length)
                     .catch((e) => useUi.getState().toast(errorText(e), 'error'))
                 },
-              })),
-              ...(referenceMenu.truncated
-                ? [{ type: 'separator' as const }, {
-                    label: t('references.truncated'),
-                    disabled: true,
-                    onClick: () => {},
-                  }]
-                : []),
-            ]}
+              }))
+            }
           />
         ) : null}
         {restoring && slowRestore ? (

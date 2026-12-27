@@ -1,3 +1,4 @@
+import { defaultVoice, normalizeVoice } from '../lib/agentVoice'
 import { normalizeOverrides, overridesEqual } from '../lib/shortcuts'
 import { create } from 'zustand'
 import { api, errorText, type MonoFont, type Settings } from '../lib/ipc'
@@ -37,7 +38,7 @@ import previewLimits from '../lib/gitPreviewLimits.json'
 import { normalizeGitPreview } from '../lib/gitPreview'
 import { applyMemoryProfileChange, setMemoryProfile, setGitPreviewLimits } from '../lib/memoryBudget'
 
-export const SETTINGS_SCHEMA_VERSION = 39
+export const SETTINGS_SCHEMA_VERSION = 41
 export const AGENT_COMPOSER_MIN_HEIGHT = 90
 export const AGENT_COMPOSER_MAX_HEIGHT = 480
 export const AGENT_CUSTOM_PROMPT_MAX_CHARS = 8000
@@ -100,9 +101,11 @@ export const DEFAULT_SETTINGS: Settings = {
   agentHistoryEnabled: true,
   notificationCenterEnabled: true,
   agentTaskAlerts: true,
+  agentVoice: defaultVoice,
   agentTaskSounds: false,
   agentCompletedSound: true,
   agentWaitingSound: true,
+  agentPlanSound: true,
   agentFailedSound: true,
   agentRecovery: false,
   agentMenuBarProgress: true,
@@ -251,9 +254,11 @@ const SHARED_KEYS = [
   'agentHistoryEnabled',
   'notificationCenterEnabled',
   'agentTaskAlerts',
+  'agentVoice',
   'agentTaskSounds',
   'agentCompletedSound',
   'agentWaitingSound',
+  'agentPlanSound',
   'agentFailedSound',
   'agentRecovery',
   'agentMenuBarProgress',
@@ -278,6 +283,7 @@ function settingEqual(key: keyof Settings, a: Settings, b: Settings): boolean {
   if (key === 'shortcutOverrides') return overridesEqual(a[key], b[key])
   // Array of objects: `===` would always report a change, defeating the self-echo check that keeps
   // two windows from fighting over the same setting.
+  if (key === 'agentVoice') return JSON.stringify(a[key]) === JSON.stringify(b[key])
   if (key === 'customProviders') return customProvidersEqual(a[key], b[key])
   return a[key] === b[key]
 }
@@ -420,9 +426,12 @@ export function migrateSettings(raw: Settings): Settings {
   // v37 -> v38: keep existing workspace features enabled unless explicitly disabled.
   next.notificationCenterEnabled = raw.notificationCenterEnabled !== false
   // v38 -> v39: sounds require opt-in. Preserve individual mutes while disabled.
+  next.agentVoice = normalizeVoice(raw.agentVoice)
   next.agentTaskSounds = raw.agentTaskSounds === true
   next.agentCompletedSound = raw.agentCompletedSound !== false
   next.agentWaitingSound = raw.agentWaitingSound !== false
+  // v40 -> v41: plan decisions used to share the input sound, including its mute.
+  next.agentPlanSound = version < 41 ? next.agentWaitingSound : raw.agentPlanSound !== false
   next.agentFailedSound = raw.agentFailedSound !== false
   next.shortcutOverrides = normalizeOverrides(next.shortcutOverrides)
   next.schemaVersion = Math.max(SETTINGS_SCHEMA_VERSION, next.schemaVersion)
@@ -652,9 +661,11 @@ export const useSettings = create<SettingsStore>((set, get) => ({
       patch.agentHistoryEnabled !== undefined ||
       patch.notificationCenterEnabled !== undefined ||
       patch.agentTaskAlerts !== undefined ||
+      patch.agentVoice !== undefined ||
       patch.agentTaskSounds !== undefined ||
       patch.agentCompletedSound !== undefined ||
       patch.agentWaitingSound !== undefined ||
+      patch.agentPlanSound !== undefined ||
       patch.agentFailedSound !== undefined ||
       patch.agentRecovery !== undefined ||
       patch.agentMenuBarProgress !== undefined ||

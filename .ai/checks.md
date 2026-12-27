@@ -61,6 +61,11 @@ keywords:
 
 ## Guard map
 
+- Guard [window focus modality](./runtime.md) across pointer-opened [dialogs](./overlays.md) and keyboard navigation.
+
+- Guard [Agent audio](./agent.md) against automatic reads, stale playback, oversized files and path escapes.
+- Guard [chat header](./agent.md) menu dismissal, action availability and project choice state.
+- Guard [editor navigation](./editor.md) across member selection, alias resolution, shadowing, UTF-16 offsets, snapshot limits and stale requests.
 - Guard [tab activation](./editor.md) through assistive input without closing the tab.
 - Guard [file tree](./file-tree.md) focus and horizontal scroll during file drags.
 - Guard [editable diffs](./git.md) against stale themes and draft loss on appearance changes.
@@ -75,7 +80,7 @@ keywords:
 - [Website](./website.md) guards the latest release display across live and archived data.
 
 - Guard [notification center settings](./settings.md) across migration, shared updates, status actions, command availability and history clearing. Drop retired preferences on save and keep obsolete shortcuts inert.
-- Guard [task sounds](./agent.md) across opt-in, per-event muting, background transitions, priority and cooldown.
+- Guard [task sounds](./agent.md) across opt-in, per-event muting, Plan decision routing, background transitions, priority and cooldown.
 - Guard [notification](./runtime.md) deduplication, stale retry rejection, palette ranking, transient pane restoration, [setting resets](./settings.md) and [chat search](./agent.md) across pages and live runs.
 - Guard [terminal](./terminal.md) exit labels, [Git](./git.md) row status, [unsaved markers](./editor.md), [path labels](./file-tree.md), [send hints](./agent-composer.md), [notification copying](./runtime.md) and [settings search](./settings.md) restoration.
 - Guard [shared controls](./overlays.md) during loading, [shortcut hints](./runtime.md) alongside literal paths and [search](./file-tree.md) focus after clearing empty results.
@@ -102,3 +107,5 @@ Keep tests beside owners. Use [Windows compatibility](../docs/windows-compatibil
 - `pnpm docs:sync` updates only the generated table. `pnpm check:docs` enforces metadata, fixtures, index freshness, paths, links, scripts and wrappers. Repetition warns.
 - `scripts/check-ai-docs.mjs` and `scripts/ai-docs-lib.mjs` own context, resident and bundle limits and per-doc/total targets. Preserve safety, compatibility, concurrency, cleanup and recovery over size targets. Cite code/config for limits.
 - Wrappers match the skill directory and canonical description verbatim, with one canonical link and no procedure. `.ai/skills/README.md` indexes skills. `CLAUDE.md` imports `AGENTS.md`, which owns history policy. [tide-release](./skills/tide-release/SKILL.md) stays main-only.
+
+- Guard [voice input](./voice.md) across owner changes, consent, bounded capture, protocol failures and draft edits.

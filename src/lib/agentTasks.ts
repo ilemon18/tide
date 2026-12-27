@@ -61,6 +61,7 @@ export type OpenTask = {
   provider: string
   stage: AgentTaskStage
   waitingFor?: 'approval' | 'question' | 'plan'
+  planDecision?: boolean
   interrupted?: boolean
   hasDraft: boolean
   queued: number
@@ -87,8 +88,10 @@ export function openTask(chat: AgentChat, page: AgentChatPage | undefined, start
   const pending = findPendingQuestion(messages) ??
     (page?.hasPendingQuestion ? null : findPendingPlanAction(messages))
   if (pending || page?.hasPendingQuestion || page?.hasUnhandledPlanAction) {
+    const question = pending?.item.type === 'question' || page?.hasPendingQuestion
     return { ...base, stage: 'waiting', durationMs: pending?.message.durationMs,
-      waitingFor: pending?.item.type === 'question' || page?.hasPendingQuestion ? 'question' : 'plan',
+      planDecision: !question || (pending?.message.planning ?? chat.planning) === true,
+      waitingFor: question ? 'question' : 'plan',
       messageId: pending?.message.id ?? page?.pendingMessageId ?? undefined }
   }
   // Browsing an earlier result must never promote it to the current turn.

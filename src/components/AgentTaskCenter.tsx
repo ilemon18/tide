@@ -1,4 +1,4 @@
-import { playTaskSound } from '../lib/agentTaskSounds'
+import { playTaskSound, type TaskSoundNotice } from '../lib/agentTaskSounds'
 import { TideEmptyState } from './TideMark'
 import { Fragment, memo, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { useShallow } from 'zustand/react/shallow'
@@ -84,13 +84,15 @@ function watchAlerts(select: ReturnType<typeof createTaskSelector>, close: () =>
     const focused = document.hasFocus() && document.visibilityState !== 'hidden'
     const active = useTabs.getState().activeId
     const settings = useSettings.getState()
-    const notices = new Set<NonNullable<ReturnType<typeof taskNotice>>>()
+    const notices = new Set<TaskSoundNotice>()
     let attention = false
     for (const task of tasks) {
       if (focused && active === 'chat:' + task.id) continue
       const notice = taskNotice(before.get(task.id), task)
       if (!notice) continue
-      if (settings.agentTaskSounds && !((notice === 'review' || notice === 'completed') && task.queued)) notices.add(notice)
+      if (settings.agentTaskSounds && !((notice === 'review' || notice === 'completed') && task.queued)) {
+        notices.add(notice === 'waiting' && task.planDecision ? 'plan' : notice)
+      }
       if (!settings.agentTaskAlerts) continue
       attention = true
       useUi.getState().toast(

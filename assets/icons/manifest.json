@@ -6,6 +6,13 @@
   "strokeLinejoin": "round",
   "icons": [
     {
+      "id": "microphone",
+      "description": "Record voice input",
+      "consumers": [
+        "app"
+      ]
+    },
+    {
       "id": "git-pull",
       "description": "Pull remote changes into the current branch",
       "consumers": [

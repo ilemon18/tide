@@ -5,7 +5,7 @@ import { afterEach, expect, it, vi } from 'vitest'
 import type { ComponentProps } from 'react'
 import type { Tab } from '../store/tabs'
 
-vi.mock('../lib/useShortcut', () => ({ useShortcut: () => '⇧⌥F' }))
+vi.mock('../lib/useShortcut', () => ({ useShortcut: (id: string) => id === 'editor.format' ? '⇧⌥F' : id === 'editor.definition' ? 'F12' : '⇧F12' }))
 
 import { EditorContextMenu } from './EditorContextMenu'
 
@@ -45,6 +45,7 @@ function renderMenu(overrides: Partial<ComponentProps<typeof EditorContextMenu>>
       onSaveWithoutFormatting={vi.fn()}
       onSaveAndFormat={vi.fn()}
       onFormat={vi.fn()}
+      onDefinition={vi.fn()}
       onFindReferences={vi.fn()}
       onCopy={vi.fn()}
       onCut={vi.fn()}
@@ -92,6 +93,11 @@ it('offers favorite toggle, save, and save-and-format actions for an opened file
 })
 
 it('offers Go to references for an identifier and invokes the callback', () => {
+  const onDefinition = vi.fn()
+  renderMenu({ onDefinition })
+  fireEvent.click(screen.getByRole('button', { name: /Go to Definition/ }))
+  expect(onDefinition).toHaveBeenCalledOnce()
+  cleanup()
   const onFindReferences = vi.fn()
   renderMenu({ onFindReferences })
   const item = screen.getByRole('button', { name: /Go to references/ })

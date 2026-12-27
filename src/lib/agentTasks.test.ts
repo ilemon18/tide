@@ -71,9 +71,12 @@ describe('open task summaries', () => {
     reply.messages[0].items = [{ id: 'q', text: '', type: 'question', complete: false }]
     expect(openTask(reply, undefined, undefined, 0)?.stage).not.toBe('waiting')
     reply.messages[0].items[0].complete = true
-    expect(openTask(reply, undefined, undefined, 0)).toMatchObject({ stage: 'waiting', waitingFor: 'question', messageId: 'a1' })
+    expect(openTask(reply, undefined, undefined, 0)).toMatchObject({ stage: 'waiting', waitingFor: 'question', messageId: 'a1', planDecision: false })
+    reply.messages[0].planning = true
+    expect(openTask(reply, undefined, undefined, 0)?.planDecision).toBe(true)
+    reply.messages[0].planning = false
     reply.messages[0].items = [{ id: 'p', text: '', type: 'plan', resolved: false }]
-    expect(openTask(reply, undefined, undefined, 0)).toMatchObject({ stage: 'waiting', waitingFor: 'plan' })
+    expect(openTask(reply, undefined, undefined, 0)).toMatchObject({ stage: 'waiting', waitingFor: 'plan', planDecision: true })
     const earlier = { ...page(), hasLater: true, hasPendingQuestion: true, pendingMessageId: 'question' }
     expect(openTask(reply, earlier, undefined, 0)).toMatchObject({ stage: 'waiting', waitingFor: 'question', messageId: 'question' })
     expect(openTask(chat(), { ...page(), hasLater: true }, undefined, 0)).toBeNull()

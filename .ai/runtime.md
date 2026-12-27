@@ -16,6 +16,7 @@ scope:
   - src/lib/ipc.ts
   - src/main.tsx
   - src/lib/contextMenu*.ts
+  - src/lib/focusModality.ts
   - src/components/WorkspaceChrome*.tsx
   - src/components/WindowChrome*.tsx
   - src/components/SidebarChrome*.tsx
@@ -84,6 +85,8 @@ Startup may reveal the shell early. Arm session writes only after restore. Match
 
 ## Shell
 
+- Pointer presses suppress action focus rings across the window, including automatic focus in portals. Keep text field feedback and actual focus intact. Keyboard input restores native focus visibility before shortcuts and Tab handling.
+
 - Only shortcut hints opt into `data-tip-keys`. Preserve literal filenames and paths. Shared icon controls use one tooltip and retain their accessible name while busy.
 
 - Retain hidden nav width/view. Activities and reveal reopen it. Reserve project header for Explorer. Keep rail fixed. Lazy-load Git/Structure. Mount only active chat UI. Drag blank caption/tab/path areas without stealing gestures.
@@ -100,3 +103,5 @@ Startup may reveal the shell early. Arm session writes only after restore. Match
 - Status bar scopes `agent.tasks` and `agent.nextTask` to live window order. Pause toasts on hover/focus. Selecting or copying warning and error text keeps the toast and its action intact. Copy feedback stays local. Dismiss actions on navigation. Only unfocused projects call `api.requestTaskAttention` without chat content.
 - Keep deduplicated notifications (`ui.ts`) and palette recency window-local. Retry only current failures.
 - Bound session verification by memoryBudget. Retain one result per prior turn, command names/outcomes only. Never auto-save logs. Tab changes invalidate dirty roots and stop/forget closed chats. Reject stale run ids.
+
+- [Voice input](./voice.md) owns recording, upload and draft insertion.

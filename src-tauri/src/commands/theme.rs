@@ -137,12 +137,16 @@ pub struct Settings {
     /// Notify the owning window when a background task needs attention or finishes.
     #[serde(default = "default_true", deserialize_with = "deserialize_visibility")]
     pub agent_task_alerts: bool,
+    #[serde(default, deserialize_with = "crate::voice::provider::deserialize")]
+    pub agent_voice: crate::voice::provider::Voice,
     #[serde(default, deserialize_with = "deserialize_default_off")]
     pub agent_task_sounds: bool,
     #[serde(default = "default_true", deserialize_with = "deserialize_visibility")]
     pub agent_completed_sound: bool,
     #[serde(default = "default_true", deserialize_with = "deserialize_visibility")]
     pub agent_waiting_sound: bool,
+    #[serde(default = "default_true", deserialize_with = "deserialize_visibility")]
+    pub agent_plan_sound: bool,
     #[serde(default = "default_true", deserialize_with = "deserialize_visibility")]
     pub agent_failed_sound: bool,
     /// Save unsent drafts and queues in the primary webview only with user consent.
@@ -448,9 +452,11 @@ impl Default for Settings {
             agent_history_enabled: true,
             notification_center_enabled: true,
             agent_task_alerts: true,
+            agent_voice: Default::default(),
             agent_task_sounds: false,
             agent_completed_sound: true,
             agent_waiting_sound: true,
+            agent_plan_sound: true,
             agent_failed_sound: true,
             agent_recovery: false,
             agent_menu_bar_progress: true,
@@ -1194,11 +1200,16 @@ mod compat {
         let legacy: Settings = serde_json::from_value(serde_json::json!({})).unwrap();
         assert!(legacy.agent_task_alerts);
         assert!(!legacy.agent_task_sounds);
-        assert!(legacy.agent_completed_sound && legacy.agent_waiting_sound && legacy.agent_failed_sound);
+        assert!(
+            legacy.agent_completed_sound
+                && legacy.agent_waiting_sound
+                && legacy.agent_plan_sound
+                && legacy.agent_failed_sound
+        );
         let sounds: Settings = serde_json::from_value(serde_json::json!({
-            "agentTaskSounds": true, "agentWaitingSound": false
+            "agentTaskSounds": true, "agentWaitingSound": false, "agentPlanSound": false
         })).unwrap();
-        assert!(sounds.agent_task_sounds && !sounds.agent_waiting_sound);
+        assert!(sounds.agent_task_sounds && !sounds.agent_waiting_sound && !sounds.agent_plan_sound);
         assert!(legacy.notification_center_enabled);
         let disabled: Settings = serde_json::from_value(serde_json::json!({
             "notificationCenterEnabled": false

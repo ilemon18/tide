@@ -3,7 +3,8 @@ import { matchesShortcut, useShortcutTip } from '../lib/useShortcut'
 import { type ComponentProps, lazy, memo, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { listen } from '@tauri-apps/api/event'
 import { api } from '../lib/ipc'
-import { AgentProjectDefaults } from './AgentProjectDefaults'
+import { ContextMenu } from './ContextMenu'
+import { useProjectDefaultsItem } from './AgentProjectDefaults'
 import { latestChangeMessage } from '../lib/agentTurnChanges'
 import { chatTabId, findPendingPlanAction, findPendingQuestion, useAgent } from '../store/agent'
 import { useTabs } from '../store/tabs'
@@ -68,7 +69,6 @@ export function AgentChat({ chatId, visible = true }: { chatId: string; visible?
   const historyEnabled = useSettings((s) => s.agentHistoryEnabled)
   const enabled = useSettings((s) => s.agentEnabled)
   const browserEnabled = useSettings((s) => s.browserEnabled)
-  // The browser button only appears when the feature is on, so an off setting leaves no dead icon.
   const [browserOpen, setBrowserOpen] = useState(false)
   const [dismissedTurn, setDismissedTurn] = useState<string>()
   const [highlightId, setHighlightId] = useState<string | null>(null)
@@ -265,6 +265,14 @@ export function AgentChat({ chatId, visible = true }: { chatId: string; visible?
   }, [nodes])
 
   const running = chat?.status === 'running'
+  const [more, setMore] = useState<{ chatId: string; anchor: HTMLButtonElement; x: number; y: number } | null>(null)
+  const moreOpen = visible && more?.chatId === chatId
+  useEffect(() => {
+    if (!moreOpen) setMore(null)
+  }, [moreOpen])
+  const projectItem = useProjectDefaultsItem({
+    root: moreOpen && chat ? chat.root : '', chatId, disabled: running || !enabled, hasProvider: !!chat?.provider,
+  })
   const [findFor, setFindFor] = useState<string>()
   const findOpen = visible && findFor === chatId
   useEffect(() => {
@@ -281,7 +289,7 @@ export function AgentChat({ chatId, visible = true }: { chatId: string; visible?
   // Escape clears a pending quote first, then stops the turn. Pickers and the context-usage popup
   // handle Escape first and stop propagation, so dismissing them must not cancel either action.
   useEffect(() => {
-    if (!focused || summaryOpen || findOpen || (!running && !replyQuote)) return
+    if (!focused || moreOpen || summaryOpen || findOpen || (!running && !replyQuote)) return
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key !== 'Escape' || e.repeat || e.isComposing || e.defaultPrevented) return
       const ui = useUi.getState()
@@ -296,7 +304,7 @@ export function AgentChat({ chatId, visible = true }: { chatId: string; visible?
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [chatId, focused, running, replyQuote, summaryOpen, findOpen])
+  }, [chatId, focused, running, replyQuote, moreOpen, summaryOpen, findOpen])
 
   useEffect(() => () => {
     if (highlightTimer.current !== null) window.clearTimeout(highlightTimer.current)
@@ -331,7 +339,7 @@ export function AgentChat({ chatId, visible = true }: { chatId: string; visible?
   }, [visible, historyEnabled, chat?.root, running])
 
   useEffect(() => {
-    if (!focused || summaryOpen || findOpen) return
+    if (!focused || moreOpen || summaryOpen || findOpen) return
     const unregister = registerCommandHandlers({
       'editor.find': {
         available: () => !document.activeElement?.closest('[data-history-drawer]') &&
@@ -352,7 +360,7 @@ export function AgentChat({ chatId, visible = true }: { chatId: string; visible?
     }
     window.addEventListener('keydown', handler)
     return () => { unregister(); window.removeEventListener('keydown', handler) }
-  }, [chatId, focused, jumpToLatest, summaryOpen, findOpen])
+  }, [chatId, focused, jumpToLatest, moreOpen, summaryOpen, findOpen])
 
   const chatLoaded = Boolean(chat)
   const last = chat && chat.messages.length > 0 ? chat.messages[chat.messages.length - 1] : undefined
@@ -559,24 +567,9 @@ export function AgentChat({ chatId, visible = true }: { chatId: string; visible?
               <AgentSpinner /><span className="sr-only">{t('agent.loading')}</span>
             </span>
           )}
-          {browserEnabled && (
-            <button type="button" className="toolbar-icon"
-              aria-label={t('browser.read')} data-tip={t('browser.readHint')}
-              disabled={!browserOpen || running || !enabled} onClick={() => void attachBrowserPage(chatId)}>
-              <Icon name="external" size={14} />
-            </button>
-          )}
-          {!!chat.messages.length && <button type="button" aria-haspopup="dialog" className="toolbar-icon"
-            aria-label={t('agent.findChat')} data-tip={t('agent.findChat')} disabled={pageLoading}
-            onClick={() => setFindFor(chatId)}><Icon name="search" size={13} /></button>}
-          <AgentProjectDefaults root={chat.root} chatId={chatId} disabled={running || !enabled} hasProvider={!!chat.provider} />
-          {!!chat.messages.length && (
-            <button type="button" aria-haspopup="dialog" data-tip={t('agent.summary.title')}
-              aria-label={t('agent.summary.title')} disabled={!canSummarize} onClick={() => setSummaryFor(chatId)}
-              className="flex h-6 w-6 items-center justify-center rounded-[var(--r-control)] text-muted enabled:hover:bg-hover enabled:hover:text-fg disabled:opacity-40">
-              <Icon name="list-check" size={14} />
-            </button>
-          )}
+          <button type="button" aria-haspopup="dialog" className="toolbar-icon"
+            aria-label={t('agent.findChat')} data-tip={t('agent.findChat')} disabled={pageLoading || !chat.messages.length}
+            onClick={() => setFindFor(chatId)}><Icon name="search" size={13} /></button>
           {historyEnabled ? (
             <button
               type="button"
@@ -588,7 +581,7 @@ export function AgentChat({ chatId, visible = true }: { chatId: string; visible?
                 useWorkspace.getState().setActiveRoot(chat.root)
                 useUi.getState().openHistory()
               }}
-              className="flex h-6 w-6 items-center justify-center rounded-[var(--r-control)] text-muted transition-colors duration-fast hover:bg-hover hover:text-fg"
+              className="toolbar-icon"
             >
               <Icon name="clock" size={13} />
             </button>
@@ -598,10 +591,34 @@ export function AgentChat({ chatId, visible = true }: { chatId: string; visible?
             data-tip={t('agent.newChat')}
             aria-label={t('agent.newChat')}
             onClick={() => useAgent.getState().newChatFrom(chatId)}
-            className="flex h-6 w-6 items-center justify-center rounded-[var(--r-control)] text-muted transition-colors duration-fast hover:bg-hover hover:text-fg"
+            className="toolbar-icon"
           >
             <Icon name="plus" size={14} />
           </button>
+          <button type="button" className="toolbar-icon aria-expanded:bg-hover aria-expanded:text-fg" aria-haspopup="menu" aria-expanded={moreOpen}
+            aria-label={t('agent.moreActions')} data-tip={t('agent.moreActions')}
+            onClick={event => {
+              const anchor = event.currentTarget
+              const rect = anchor.getBoundingClientRect()
+              setMore(moreOpen ? null : { chatId, anchor, x: rect.right - 200, y: rect.bottom + 4 })
+            }}>
+            <Icon name="more" size={14} />
+          </button>
+          {moreOpen && (
+            <ContextMenu x={more.x} y={more.y} anchor={more.anchor} minWidth={200} onClose={() => setMore(null)}
+              items={[
+                ...(chat.messages.length ? [{
+                  label: t('agent.summary.title'), icon: 'list-check' as const,
+                  disabled: !canSummarize, onClick: () => setSummaryFor(chatId),
+                }] : []),
+                ...(browserEnabled ? [{
+                  label: t('browser.read'), tip: t('browser.readHint'), icon: 'external' as const,
+                  disabled: !browserOpen || running || !enabled, onClick: () => void attachBrowserPage(chatId),
+                }] : []),
+                projectItem,
+              ]}
+            />
+          )}
         </div>
       </div>
 
@@ -789,7 +806,7 @@ export function AgentChat({ chatId, visible = true }: { chatId: string; visible?
                 aria-label={t('agent.reply.replyingTo', {
                   name: t(replyQuote.author === 'assistant' ? 'agent.reply.assistant' : 'agent.you'),
                 })}
-                className="flex items-center gap-2 rounded-[var(--r-row)] border-l-2 border-accent/60 bg-agent-block px-2 py-1 text-2xs text-muted"
+                className="flex items-center gap-2 rounded-[var(--r-row)] bg-agent-block px-2 py-1 text-2xs text-muted"
               >
                 <Icon name="reply" size={12} className="shrink-0 text-accent" />
                 <button

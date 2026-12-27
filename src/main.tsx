@@ -8,9 +8,11 @@ import { setupPtyEvents } from './store/terminal'
 import { setupFsEvents } from './store/watcher'
 import { watchDisplayScale } from './lib/displayScale'
 import { suppressDefaultContextMenu } from './lib/contextMenu'
+import { trackFocusModality } from './lib/focusModality'
 
 // App menus handle the same event; only the webview's default menu is suppressed.
 suppressDefaultContextMenu(document)
+trackFocusModality(window)
 
 // Before the first paint: the editor and terminal pick their glyph weight from the display
 watchDisplayScale()

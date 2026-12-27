@@ -406,7 +406,7 @@ export function ModelReasoningPicker({
                       onClick={() => { if (!selected) onModel(choice.id) }}
                       className={`ui-menu-item h-7 w-full gap-2 px-1.5 text-xs focus-visible:outline-offset-[-2px] ${
                         selected
-                          ? 'picker-current bg-row-selected text-fg'
+                          ? 'bg-row-selected text-fg'
                           : 'text-fg/80 hover:bg-hover hover:text-fg'
                       }`}
                     >

@@ -70,6 +70,10 @@ Tabs own open/save/restore; panes own EditorViews; `stateCache` belongs to tabs.
   views only, before the file save prompt. Cancel or changed ownership preserves the batch. Close Unmodified
   skips chats with drafts or queued items in the store, menu and commands.
 - Selection moves stay off forced parsing: the caret breadcrumb reuses the incremental syntax tree (`outlineFor(..., false)`), and inline blame rebuilds only when the head line changes. When inline blame is on, a file summary block above line 1 shows the latest author and time plus a hover list of distinct authors; it hides while an edited buffer awaits fresh blame.
+- Definition and reference commands belong to the active project editor. Prefer the clicked member and live buffers.
+  JS/TS navigation runs in a disposable worker over bounded snapshots (see `memoryBudget.ts` and `navigation.ts`).
+  Use outline candidates or import bindings for fallback definitions. Label text references and partial results.
+  Ignore obsolete requests after supersession, cancellation, pane, document or selection changes.
 - One EditorView per pane swaps states via `stateCache`; views/states never live in general stores. Mirrors forward ChangeSets; gutter offsets, diff marks, blame and wrap survive swaps and rebuilds preserve undo. Import links use bounded contained scanning and aliases; blame hides on edits and rejects stale rows, while heuristics dim unused imports only for supported safe full-tier cases.
 - Context actions target the selected tab, preserve selection and use the native clipboard so undo/mirrors/dirty state stay connected.
 - Full-tier completions are heuristic unless lightweight; preview/large omit them. Choosing a formatter enables Manual; Prettier uses project/bundled copies and settings install formatters only. Apply only to an unchanged snapshot. Auto-save defaults off, saves named writable tabs after idle and rechecks the switch; `selectionRegistry` rejects hidden/stale views and cleans up on teardown.

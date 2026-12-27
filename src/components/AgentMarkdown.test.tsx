@@ -1,14 +1,16 @@
 // @vitest-environment jsdom
 import React from 'react'
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 
-const { openFile, openAt, openAgentPath, openLinkInBrowser } = vi.hoisted(() => ({
+const { readAudio, openFile, openAt, openAgentPath, openLinkInBrowser } = vi.hoisted(() => ({
+  readAudio: vi.fn(),
   openFile: vi.fn(),
   openAt: vi.fn(),
   openAgentPath: vi.fn(),
   openLinkInBrowser: vi.fn(),
 }))
+vi.mock('../lib/ipc', () => ({ api: { readAudio }, errorText: String }))
 vi.mock('../store/tabs', () => ({ useTabs: { getState: () => ({ openFile, openAt }) } }))
 vi.mock('../lib/actions', () => ({ openAgentPath, openLinkInBrowser }))
 vi.mock('../i18n', () => ({ useT: () => (key: string) => key }))
@@ -16,7 +18,7 @@ vi.mock('./CopyButton', () => ({ CopyButton: ({ text }: { text: string }) => <bu
 import { AgentMarkdown, streamingBlocks } from './AgentMarkdown'
 
 beforeEach(() => { openAgentPath.mockResolvedValue('file') })
-afterEach(() => { cleanup(); vi.clearAllMocks() })
+afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.unstubAllGlobals(); vi.clearAllMocks() })
 
 it('renders semantic GFM tables, nested lists, tasks, headings, quotes and inline formatting', () => {
   const { container } = render(<AgentMarkdown text={'# Summary\n\n| File | Result |\n| :--- | ---: |\n| **app.ts** | ~~old~~ *new* |\n\n- [x] Done\n  - Nested\n\n> Quote\n\n`inline`'} />)
@@ -149,4 +151,43 @@ it('reuses only independent Markdown prefixes and preserves unfinished fences an
   const output = container.textContent
   rerender(<AgentMarkdown text={prose + fence} />)
   expect(container.textContent).toBe(output)
+})
+
+it('plays local sound links on demand and releases the previous clip when switching', async () => {
+  const revoke = vi.fn()
+  vi.stubGlobal('URL', class extends URL {
+    static createObjectURL = vi.fn().mockReturnValueOnce('blob:first').mockReturnValueOnce('blob:second')
+    static revokeObjectURL = revoke
+  })
+  const play = vi.spyOn(HTMLMediaElement.prototype, 'play').mockResolvedValue()
+  vi.spyOn(HTMLMediaElement.prototype, 'pause').mockImplementation(() => {})
+  readAudio.mockResolvedValue(new ArrayBuffer(8))
+  render(<AgentMarkdown root="/repo" text={'[Listen](public/sounds/agent/plan.wav) and `sounds/test.MP3`'} />)
+  expect(readAudio).not.toHaveBeenCalled()
+  fireEvent.click(screen.getByRole('button', { name: 'Listen' }))
+  await waitFor(() => expect(play).toHaveBeenCalledTimes(1))
+  expect(readAudio).toHaveBeenCalledWith('/repo', 'public/sounds/agent/plan.wav')
+  fireEvent.click(screen.getByRole('button', { name: 'sounds/test.MP3' }))
+  await waitFor(() => expect(play).toHaveBeenCalledTimes(2))
+  expect(revoke).toHaveBeenCalledWith('blob:first')
+  fireEvent.click(screen.getByRole('button', { name: 'common.close' }))
+  expect(revoke).toHaveBeenCalledWith('blob:second')
+  expect(openFile).not.toHaveBeenCalled()
+})
+
+it('ignores late audio after closing and never reads web or escaping audio paths', async () => {
+  const play = vi.spyOn(HTMLMediaElement.prototype, 'play').mockResolvedValue()
+  vi.spyOn(HTMLMediaElement.prototype, 'pause').mockImplementation(() => {})
+  let finish!: (bytes: ArrayBuffer) => void
+  readAudio.mockReturnValueOnce(new Promise<ArrayBuffer>(resolve => { finish = resolve }))
+  render(<AgentMarkdown root="/repo" text={'[Web](https://example.org/a.wav) [Outside](../a.wav) [Tone](audio/a.wav)'} />)
+  fireEvent.click(screen.getByRole('link', { name: 'Web' }))
+  fireEvent.click(screen.getByRole('link', { name: 'Outside' }))
+  expect(openLinkInBrowser).toHaveBeenCalledWith('https://example.org/a.wav')
+  fireEvent.click(screen.getByRole('button', { name: 'Tone' }))
+  await waitFor(() => expect(readAudio).toHaveBeenCalledExactlyOnceWith('/repo', 'audio/a.wav'))
+  fireEvent.click(screen.getByRole('button', { name: 'common.close' }))
+  await act(async () => { finish(new ArrayBuffer(4)) })
+  expect(play).not.toHaveBeenCalled()
+  expect(openFile).not.toHaveBeenCalled()
 })

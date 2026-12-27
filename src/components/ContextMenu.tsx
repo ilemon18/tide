@@ -16,6 +16,7 @@ export type MenuItem =
       type?: 'item'
       label: string
       description?: string
+      tip?: string
       shortcut?: string
       danger?: boolean
       tone?: 'accent' | 'warning' | 'success' | 'info'
@@ -295,6 +296,7 @@ export function ContextMenu({
             key={`${item.label}-${i}`}
             ref={element => { rowRefs.current[i] = element }}
             disabled={item.disabled}
+            data-tip={item.tip}
             aria-haspopup={item.submenu?.length ? 'menu' : undefined}
             aria-expanded={item.submenu?.length ? submenu?.index === i : undefined}
             onMouseEnter={event => {

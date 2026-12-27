@@ -29,6 +29,7 @@ UI `src/`; Rust `src-tauri/`; IPC `src/lib/ipc.ts`; caps `src/lib/memoryBudget.t
 | [terminal.md](./terminal.md) | PTY output, keyboard, IME and geometry |
 | [themes.md](./themes.md) | Theme palettes, fonts and first paint |
 | [updates.md](./updates.md) | Update checks, download and install |
+| [voice.md](./voice.md) | Dictation |
 | [website.md](./website.md) | Website, downloads and screenshots |
 <!-- END GENERATED ROUTES -->
 

@@ -32,6 +32,7 @@ it.each([
   ['apps/ds/src/pages/AbnormalManagement/AddOrEditModal/index.service.ts:159', { rel: 'apps/ds/src/pages/AbnormalManagement/AddOrEditModal/index.service.ts', line: 159, col: 1 }],
   ['src/main.ts', { rel: 'src/main.ts' }],
   ['./src/main.ts', { rel: 'src/main.ts' }],
+  ['plan.wav', { rel: 'plan.wav' }],
   ['README.md', { rel: 'README.md' }],
   ['package.json', { rel: 'package.json' }],
   ['Dockerfile', { rel: 'Dockerfile' }],

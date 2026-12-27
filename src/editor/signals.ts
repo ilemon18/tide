@@ -20,11 +20,14 @@ function channel<Args extends unknown[]>() {
   }
 }
 
+const navigation = channel<[definition: boolean, view?: ViewUpdate['view'], position?: number]>()
 const outlineDirty = channel<[string]>()
 const outlineReady = channel<[string]>()
 
 /** One-way callback bridge between the editor and the store. Its own module avoids a store <-> editor cycle. */
 export const signals = {
+  navigate: navigation.emit,
+  subscribeNavigation: navigation.subscribe,
   onDirty: (_id: string) => {},
   /** The buffer is back to the text on disk (undo): nothing is modified any more */
   onClean: (_id: string) => {},

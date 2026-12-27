@@ -24,7 +24,11 @@ it('prioritizes enabled sounds, limits bursts and tolerates blocked playback', (
     now = 4000
     playTaskSound(batch, { ...enabled, agentWaitingSound: false, agentFailedSound: false, agentCompletedSound: false })
     playTaskSound(new Set(['review']), enabled)
-    expect(urls).toEqual(['/sounds/agent/waiting.wav', '/sounds/agent/failed.wav', '/sounds/agent/completed.wav'])
+    now = 6000
+    playTaskSound(new Set(['plan']), { ...enabled, agentPlanSound: false })
+    playTaskSound(new Set(['plan', 'waiting', 'completed']), enabled)
+    expect(urls).toEqual(['/sounds/agent/waiting.wav', '/sounds/agent/failed.wav',
+      '/sounds/agent/completed.wav', '/sounds/agent/plan.wav'])
   } finally {
     vi.restoreAllMocks()
   }

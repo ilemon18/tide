@@ -893,20 +893,22 @@ it('requires explicit opt-in to share Agent recovery preferences', () => {
 
 it('keeps task sounds opt-in and shares individual mutes even while off', async () => {
   expect(migrateSettings({ schemaVersion: 38 } as Settings)).toMatchObject({
-    agentTaskSounds: false, agentCompletedSound: true, agentWaitingSound: true, agentFailedSound: true,
+    agentTaskSounds: false, agentCompletedSound: true, agentWaitingSound: true, agentPlanSound: true, agentFailedSound: true,
   })
-  const saved = { ...DEFAULT_SETTINGS, agentCompletedSound: false, agentWaitingSound: false, agentFailedSound: false }
+  expect(migrateSettings({ ...DEFAULT_SETTINGS, schemaVersion: 40, agentWaitingSound: false }).agentPlanSound).toBe(false)
+  expect(migrateSettings({ ...DEFAULT_SETTINGS, agentWaitingSound: false }).agentPlanSound).toBe(true)
+  const saved = { ...DEFAULT_SETTINGS, agentCompletedSound: false, agentWaitingSound: false, agentPlanSound: false, agentFailedSound: false }
   expect(migrateSettings(saved)).toMatchObject({
-    agentTaskSounds: false, agentCompletedSound: false, agentWaitingSound: false, agentFailedSound: false,
+    agentTaskSounds: false, agentCompletedSound: false, agentWaitingSound: false, agentPlanSound: false, agentFailedSound: false,
   })
   useSettings.getState().applyExternal({ ...saved, agentTaskSounds: true })
   expect(useSettings.getState()).toMatchObject({
-    agentTaskSounds: true, agentCompletedSound: false, agentWaitingSound: false, agentFailedSound: false,
+    agentTaskSounds: true, agentCompletedSound: false, agentWaitingSound: false, agentPlanSound: false, agentFailedSound: false,
   })
   useSettings.getState().patch({ agentTaskSounds: false })
   await vi.advanceTimersByTimeAsync(0)
   expect(api.saveSettings).toHaveBeenLastCalledWith(expect.objectContaining({
-    agentTaskSounds: false, agentCompletedSound: false, agentWaitingSound: false, agentFailedSound: false,
+    agentTaskSounds: false, agentCompletedSound: false, agentWaitingSound: false, agentPlanSound: false, agentFailedSound: false,
   }))
 })
 
