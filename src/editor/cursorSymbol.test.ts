@@ -16,12 +16,12 @@ const text = [
   '',
 ].join('\n')
 
-function mount() {
+function mount(doc = text) {
   const view = new EditorView({ parent: document.body })
   setEditorView('primary', view)
   view.setState(
     EditorState.create({
-      doc: text,
+      doc,
       extensions: [
         javascript({ typescript: true }),
         cursorSymbolExtension({ tabId: 't1', langKey: () => 'ts' }),
@@ -80,10 +80,13 @@ it('re-resolves symbol positions immediately after a document change outside Win
   }
 })
 
-it('batches Windows edits at a fixed deadline, follows explicit caret moves and cancels on destroy', () => {
-  vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue('Windows NT 10.0')
+it.each([
+  ['Windows NT 10.0', text],
+  ['Macintosh', text + '// ' + 'x'.repeat(33_000)],
+])('batches edits on %s, follows explicit caret moves and cancels on destroy', (platform, doc) => {
+  vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue(platform)
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
-  const view = mount()
+  const view = mount(doc)
   const line = () => useCursorSymbol.getState().byGroup.primary?.path[0].line
   const insert = () => view.dispatch({ changes: { from: 0, insert: '// header\n' } })
   try {

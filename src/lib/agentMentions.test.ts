@@ -1,6 +1,9 @@
-import { expect, it } from 'vitest'
+import { expect, it, vi } from 'vitest'
 import type { DirEntryInfo } from './ipc'
-import { mentionDirectory, rankMentionCandidates } from './agentMentions'
+import { mentionDirectory, createMentionIndex } from './agentMentions'
+
+const rankMentionCandidates = (query: string, files: string[], entries: DirEntryInfo[]) =>
+  createMentionIndex(files, [entries])(query).immediate!
 
 const entry = (path: string, isDir = true, isSymlink = false): DirEntryInfo => ({
   path, name: path.split('/').at(-1)!, isDir, isSymlink, ignored: false, size: 0, mtime: 0,
@@ -33,4 +36,24 @@ it.each([
   ['/outside/', null], ['src\\outside', null],
 ])('finds the contained directory for %s', (query, directory) => {
   expect(mentionDirectory(query!)).toBe(directory)
+})
+
+it('resumes preparation after cancellation and only publishes the newest ranked results', () => {
+  vi.useFakeTimers()
+  let now = 0
+  const clock = vi.spyOn(performance, 'now').mockImplementation(() => now += 5)
+  try {
+    const files = Array.from({ length: 900 }, (_, i) => 'src/a' + i + '.ts')
+    const search = createMentionIndex([...files, 'src/needle.ts', 'link/needle.ts'], [[entry('link', true, true)]])
+    const publish = vi.fn()
+    const cancel = search('a').start!(publish)
+    vi.advanceTimersToNextTimer()
+    cancel()
+    search('needle').start!(publish)
+    vi.runAllTimers()
+    expect(publish).toHaveBeenCalledExactlyOnceWith([{ path: 'src/needle.ts', name: 'needle.ts', isDir: false }])
+  } finally {
+    clock.mockRestore()
+    vi.useRealTimers()
+  }
 })

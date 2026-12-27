@@ -1,3 +1,4 @@
+import { useAgentTaskClock } from '../lib/agentTaskClock'
 import { useEffect, useId, useState } from 'react'
 import { useT } from '../i18n'
 import { api } from '../lib/ipc'
@@ -31,12 +32,7 @@ function ownsTurn({ chatId, root, messageId }: VerificationTarget) {
 }
 
 function Duration({ item }: { item: VerificationItem }) {
-  const [now, setNow] = useState(Date.now)
-  useEffect(() => {
-    if (item.status !== 'running') return
-    const timer = setInterval(() => { if (!document.hidden) setNow(Date.now()) }, 1000)
-    return () => clearInterval(timer)
-  }, [item.status])
+  const now = useAgentTaskClock(item.status === 'running')
   if (item.startedAt == null) return null
   const ms = item.durationMs ?? Math.max(0, now - item.startedAt)
   return <span className="tabular-nums text-muted">{ms < 1000 ? ms + ' ms' : formatAgentDuration(ms / 1000)}</span>

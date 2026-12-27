@@ -1,4 +1,4 @@
-//! Bounded, cancellable Git history reads. No repository index or background history cache.
+//! Bounded, cancellable Git history reads with short-lived file page lookahead.
 use super::git::{git_cmd, run_text_with_timeout, GitHooksDisabled};
 use crate::{
     error::{AppError, AppResult},
@@ -66,6 +66,12 @@ pub fn cancel_matching(state: &AppState, owner: Option<&str>, root: Option<&str>
         if matches_read_job(job, owner, root) {
             job.cancel.store(true, Ordering::Relaxed);
         }
+    }
+    let mut pages = state.graph_file_pages.lock();
+    if pages.as_ref().is_some_and(|p| {
+        owner.is_none_or(|o| p.owner == o) && root.is_none_or(|r| p.root == r)
+    }) {
+        *pages = None;
     }
 }
 pub(super) struct ReadGuard<'a> {
@@ -1296,6 +1302,70 @@ pub struct GraphFiles {
     pub files: Vec<super::git::GitFile>,
     pub has_more: bool,
 }
+// One bounded continuation for the most recently paged commit across all windows.
+// Keep first-page latency unchanged. Read ahead only after explicit pagination.
+const FILE_PAGE_TTL: Duration = Duration::from_secs(30);
+const FILE_PAGE_BYTES: usize = 256 * 1024;
+
+pub(crate) struct FilePages {
+    owner: String,
+    root: String,
+    args: Vec<String>,
+    start: usize,
+    files: Vec<super::git::GitFile>,
+    more: bool,
+    created: Instant,
+}
+
+impl FilePages {
+    fn page(&self, owner: &str, root: &str, args: &[String], offset: usize, limit: usize) -> Option<GraphFiles> {
+        if self.owner != owner || self.root != root || self.args.as_slice() != args || self.created.elapsed() >= FILE_PAGE_TTL {
+            return None;
+        }
+        let remaining = self.files.get(offset.checked_sub(self.start)?..)?;
+        if remaining.len() < limit && self.more {
+            return None;
+        }
+        Some(GraphFiles {
+            files: remaining[..limit.min(remaining.len())].to_vec(),
+            has_more: self.more || remaining.len() > limit,
+        })
+    }
+}
+
+fn read_file_pages(
+    mut reader: impl BufRead,
+    offset: usize,
+    limit: usize,
+    done: &AtomicBool,
+) -> std::io::Result<(Vec<super::git::GitFile>, bool)> {
+    let mut files = Vec::new();
+    let mut extra_bytes = 0;
+    // Drain the prefix without allocating path/status buffers for discarded records.
+    for _ in 0..offset {
+        if record(&mut reader, 0, 0)?.is_none() || record(&mut reader, 0, 0)?.is_none() {
+            return Ok((files, false));
+        }
+    }
+    while let Some(status) = record(&mut reader, 0, 32)? {
+        let Some(path) = record(&mut reader, 0, 16 * 1024)? else { break };
+        let file = super::git::GitFile {
+            path: String::from_utf8_lossy(&path).into_owned(),
+            old_path: None,
+            status: String::from_utf8_lossy(&status).into_owned(),
+        };
+        if files.len() >= limit {
+            extra_bytes += file.path.capacity() + file.status.capacity() + std::mem::size_of_val(&file);
+            if offset == 0 || files.len() >= limit * 3 || extra_bytes > FILE_PAGE_BYTES {
+                done.store(true, Ordering::Relaxed);
+                return Ok((files, true));
+            }
+        }
+        files.push(file);
+    }
+    Ok((files, false))
+}
+
 #[tauri::command(async)]
 pub fn git_graph_files(
     state: State<'_, AppState>,
@@ -1331,11 +1401,21 @@ pub fn git_graph_files(
     }
     args.push(sha);
     args.push("--".into());
+    let owner = window.label();
+    if offset > 0 {
+        let cache = state.graph_file_pages.lock();
+        if guard.job.cancel.load(Ordering::Relaxed) {
+            return Err(AppError::c("git.readCancelled"));
+        }
+        if let Some(page) = cache.as_ref().and_then(|p| p.page(owner, &root, &args, offset, limit)) {
+            return Ok(page);
+        }
+    }
     let mut command = git_cmd(&root);
     command.args(&args);
     let enough = Arc::new(AtomicBool::new(false));
     let done = enough.clone();
-    let files = stream(
+    let (mut files, more) = stream(
         &mut command,
         &root,
         &args,
@@ -1343,38 +1423,20 @@ pub fn git_graph_files(
         None,
         limits().read_timeout_seconds,
         enough,
-        move |stdout| {
-            let mut reader = BufReader::new(stdout);
-            let mut files = Vec::new();
-            let mut seen = 0usize;
-            loop {
-                let Some(status) = record(&mut reader, 0, 32)? else {
-                    break;
-                };
-                let Some(path) = record(&mut reader, 0, 16 * 1024)? else {
-                    break;
-                };
-                if seen >= offset {
-                    files.push(super::git::GitFile {
-                        path: String::from_utf8_lossy(&path).into_owned(),
-                        old_path: None,
-                        status: String::from_utf8_lossy(&status).into_owned(),
-                    });
-                }
-                seen += 1;
-                if files.len() > limit {
-                    done.store(true, Ordering::Relaxed);
-                    break;
-                }
-            }
-            Ok(files)
-        },
+        move |stdout| read_file_pages(BufReader::new(stdout), offset, limit, &done),
     )?;
-    let has_more = files.len() > limit;
-    Ok(GraphFiles {
-        files: files.into_iter().take(limit).collect(),
-        has_more,
-    })
+    let has_more = more || files.len() > limit;
+    if files.len() > limit {
+        let mut cache = state.graph_file_pages.lock();
+        if guard.job.cancel.load(Ordering::Relaxed) {
+            return Err(AppError::c("git.readCancelled"));
+        }
+        *cache = Some(FilePages {
+            owner: owner.to_owned(), root, args, start: offset + limit,
+            files: files.split_off(limit), more, created: Instant::now(),
+        });
+    }
+    Ok(GraphFiles { files, has_more })
 }
 
 #[tauri::command(async)]
@@ -1619,6 +1681,50 @@ pub fn git_graph_blame(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn file_page_lookahead_preserves_offsets_and_isolates_revisions() {
+        let input = (0..10).map(|i| format!("M\0file{i}\0")).collect::<String>();
+        let done = AtomicBool::new(false);
+        let (first, more) = read_file_pages(input.as_bytes(), 0, 2, &done).expect("first");
+        assert_eq!(first.len(), 2);
+        assert!(more && done.swap(false, Ordering::Relaxed));
+        let (mut files, more) = read_file_pages(input.as_bytes(), 2, 2, &done).expect("next");
+        assert_eq!(files[0].path, "file2");
+        assert_eq!(files.len(), 6);
+        assert!(more && done.load(Ordering::Relaxed));
+        let args = strings(&["diff-tree", "parent", "commit"]);
+        let mut cache = FilePages {
+            owner: "window".into(), root: "/repo".into(), args: args.clone(),
+            start: 4, files: files.split_off(2), more, created: Instant::now(),
+        };
+        let hit = cache.page("window", "/repo", &args, 6, 2).expect("hit");
+        assert_eq!(hit.files[1].path, "file7");
+        assert!(hit.has_more);
+        assert!(cache.page("window", "/repo", &args, 7, 2).is_none());
+        assert!(cache.page("other", "/repo", &args, 4, 2).is_none());
+        assert!(cache.page("window", "/other", &args, 4, 2).is_none());
+        assert!(cache.page("window", "/repo", &strings(&["diff-tree", "other", "commit"]), 4, 2).is_none());
+        cache.created -= FILE_PAGE_TTL;
+        assert!(cache.page("window", "/repo", &args, 4, 2).is_none());
+    }
+
+    #[test]
+    fn file_page_lookahead_returns_partial_final_pages_and_bounds_long_paths() {
+        let done = AtomicBool::new(false);
+        let (files, more) = read_file_pages(&b"A\0a\0D\0b\0M\0c\0M\0d\0"[..], 1, 2, &done).expect("tail");
+        assert!(!more);
+        let cache = FilePages {
+            owner: "w".into(), root: "r".into(), args: vec![], start: 3,
+            files: files.into_iter().skip(2).collect(), more, created: Instant::now(),
+        };
+        let last = cache.page("w", "r", &[], 3, 2).expect("last");
+        assert_eq!(last.files[0].path, "d");
+        assert!(!last.has_more);
+        let long = format!("M\0{}\0", "x".repeat(16 * 1024)).repeat(80);
+        let (files, more) = read_file_pages(long.as_bytes(), 1, 20, &done).expect("bounded");
+        assert!(more && files.len() >= 20 && files.len() < 36);
+    }
+
     #[test]
     fn read_job_cancellation_scopes_by_owner_and_root_or_matches_all() {
         let job = GitReadJob { owner: "window-a".into(), root: "C:/repo".into(), cancel: AtomicBool::new(false) };

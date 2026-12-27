@@ -551,6 +551,7 @@ fn main() {
             commands::format::prettier_config,
             // search
             commands::search::search_files,
+            commands::search::cancel_search,
             commands::search::replace_in_files,
             commands::search::replace_match,
             // Git blame
@@ -667,6 +668,7 @@ fn main() {
             commands::git::git_turn_revert,
             // terminal
             commands::terminal::pty_open,
+            commands::terminal::pty_ack,
             commands::terminal::pty_write,
             commands::terminal::pty_resize,
             commands::terminal::pty_close,

@@ -54,7 +54,8 @@ beforeEach(() => {
 
 it('opens a folder queued by a Dock drop instead of restoring the last project', async () => {
   loadSession.mockResolvedValue({ recent: [], favoriteFiles: [], lastWorkspace: '/last', roots: ['/last'], activeRoot: '/last' })
-  takePendingOpenWorkspaces.mockResolvedValue(['/dropped'])
+  takePendingOpenWorkspaces.mockResolvedValue(['/dropped', '/extra', '/last-drop'])
+  newWindow.mockRejectedValueOnce(new Error('failed'))
   openFolder.mockResolvedValue({ root: '/dropped', name: 'dropped', isGitRepo: false })
   rememberRecent.mockResolvedValue([{ path: '/dropped', name: 'dropped' }])
 
@@ -62,6 +63,7 @@ it('opens a folder queued by a Dock drop instead of restoring the last project',
 
   expect(openFolder).toHaveBeenCalledTimes(1)
   expect(openFolder).toHaveBeenCalledWith('/dropped')
+  expect(newWindow.mock.calls).toEqual([['/extra'], ['/last-drop']])
   expect(useWorkspace.getState().roots.map((node) => node.id)).toEqual(['/dropped'])
 })
 
@@ -124,4 +126,11 @@ it('preserves a blank main window when another project saved the ordinary sessio
 
   expect(openFolder).not.toHaveBeenCalled()
   expect(newWindow.mock.calls).toEqual([['/other', false, 1], [null, true, 2], [null, true, 3]])
+})
+
+it('leaves queued opens for the drain and skips the saved project on explicit directory launch', async () => {
+  loadSession.mockResolvedValue({ roots: ['/last'] })
+  await useWorkspace.getState().initSession(Promise.resolve({ roots: ['/cli'], file: null }))
+  expect(openFolder).not.toHaveBeenCalled()
+  expect(takePendingOpenWorkspaces).not.toHaveBeenCalled()
 })

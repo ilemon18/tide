@@ -5,6 +5,59 @@ import { useWorkspace } from '../store/workspace'
 import { budget } from '../lib/memoryBudget'
 import { useMemoryProfile } from '../lib/useMemoryProfile'
 
+/** One timer or one outstanding sweep. Visibility changes never start overlapping reads. */
+function scheduleSweep(mode: 'fetch' | 'poll', interval: number, visit: (root: string) => Promise<unknown>) {
+  let disposed = false
+  let running = false
+  let timer: ReturnType<typeof setTimeout> | undefined
+  let due = Date.now() + interval
+  const active = () => !disposed && document.visibilityState === 'visible' &&
+    (mode === 'poll' || document.hasFocus())
+
+  const hide = () => {
+    clearTimeout(timer)
+    timer = undefined
+  }
+  const schedule = () => {
+    if (!active()) return hide()
+    if (running || timer !== undefined) return
+    // Focus recovery already refreshes local status on return. Preserve the remote deadline.
+    timer = setTimeout(run, mode === 'poll' ? interval : Math.max(0, due - Date.now()))
+  }
+
+  const run = async () => {
+    timer = undefined
+    running = true
+    try {
+      for (const root of useWorkspace.getState().roots) {
+        if (!active()) break
+        const git = useGit.getState()
+        const preferences = git.projectPreferences[root.id] ?? git.preferences
+        const enabled = mode === 'fetch' ? preferences.backgroundFetch : preferences.autoRefresh
+        if (root.isGitRepo && enabled && !git.busy && !git.isIndexPending(root.id)) await visit(root.id)
+      }
+    } finally {
+      running = false
+      due = Date.now() + interval
+      schedule()
+    }
+  }
+
+  document.addEventListener('visibilitychange', schedule)
+  if (mode === 'fetch') {
+    window.addEventListener('blur', hide)
+    window.addEventListener('focus', schedule)
+  }
+  schedule()
+  return () => {
+    disposed = true
+    hide()
+    document.removeEventListener('visibilitychange', schedule)
+    window.removeEventListener('blur', hide)
+    window.removeEventListener('focus', schedule)
+  }
+}
+
 /** One lazy serial remote sweep per visible window; no timer when disabled. */
 export function GitBackground() {
   const memoryProfile = useMemoryProfile()
@@ -52,71 +105,31 @@ export function GitBackground() {
   }, [])
   useEffect(() => {
     if (!enabled) return
-    let disposed = false,
-      timer: ReturnType<typeof setTimeout>
+    let disposed = false
     let watcher: typeof import('../store/watcher') | null = null
     void import('../store/watcher')
       .then((mod) => {
         if (!disposed) watcher = mod
       })
       .catch(() => {})
-    const sweep = async () => {
-      if (document.visibilityState === 'visible' && document.hasFocus()) {
-        for (const root of useWorkspace.getState().roots) {
-          if (disposed) break
-          if (
-            !(useGit.getState().projectPreferences[root.id] ?? useGit.getState().preferences)
-              .backgroundFetch
-          )
-            continue
-          if (
-            root.isGitRepo &&
-            !useGit.getState().busy &&
-            !useGit.getState().isIndexPending(root.id)
-          ) {
-            watcher?.beginGitMetadataTransition(root.id)
-            try {
-              await useGit.getState().fetch(root.id, true)
-            } finally {
-              watcher?.endGitMetadataTransition(root.id)
-            }
-          }
-        }
+    const stop = scheduleSweep('fetch', budget.gitFetchInterval(), async root => {
+      const currentWatcher = watcher
+      currentWatcher?.beginGitMetadataTransition(root)
+      try {
+        await useGit.getState().fetch(root, true)
+      } finally {
+        currentWatcher?.endGitMetadataTransition(root)
       }
-      if (!disposed) timer = setTimeout(() => void sweep(), budget.gitFetchInterval())
-    }
-    timer = setTimeout(() => void sweep(), budget.gitFetchInterval())
+    })
     return () => {
       disposed = true
-      clearTimeout(timer)
+      stop()
     }
   }, [enabled, memoryProfile])
   useEffect(() => {
     if (!pollEnabled) return
-    let disposed = false,
-      timer: ReturnType<typeof setTimeout>
-    const interval = () => budget.gitPollInterval?.() ?? 10_000
-    const poll = async () => {
-      // Poll while visible even without window focus so side-by-side terminal/editor edits sync into badges and SCM.
-      if (document.visibilityState === 'visible') {
-        for (const root of useWorkspace.getState().roots) {
-          if (disposed) break
-          if (
-            root.isGitRepo &&
-            !useGit.getState().busy &&
-            !useGit.getState().isIndexPending(root.id)
-          ) {
-            await useGit.getState().refresh(root.id)
-          }
-        }
-      }
-      if (!disposed) timer = setTimeout(() => void poll(), interval())
-    }
-    timer = setTimeout(() => void poll(), interval())
-    return () => {
-      disposed = true
-      clearTimeout(timer)
-    }
+    // Visible unfocused windows still need badges for edits in a side-by-side terminal.
+    return scheduleSweep('poll', budget.gitPollInterval(), root => useGit.getState().refresh(root))
   }, [pollEnabled, memoryProfile])
   return null
 }

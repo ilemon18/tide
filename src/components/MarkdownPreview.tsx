@@ -1,62 +1,109 @@
-import { memo, lazy, Suspense, useEffect, useRef, useState } from 'react'
+import { memo, lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import type { Text } from '@codemirror/state'
 import { api } from '../lib/ipc'
 import { imageMime, isImagePath } from '../lib/media'
+import { hasPathOrAncestor } from '../lib/paths'
 import { resolveMarkdownImage } from '../lib/markdown'
 import { getEditorState } from '../editor/stateCache'
-import { subscribeMarkdownDocs } from '../editor/markdownDocs'
+import { budget } from '../lib/memoryBudget'
+import { subscribeMarkdownDocs, subscribeMarkdownImages } from '../editor/markdownDocs'
 import type { MarkdownImageLoader } from './MarkdownRenderer'
 
 const LazyMarkdownRenderer = lazy(() =>
   import('./MarkdownRenderer').then((module) => ({ default: module.MarkdownRenderer })),
 )
 
-const PREVIEW_THROTTLE_MS = 100
-
-type ImageCache = {
-  load: MarkdownImageLoader
-  dispose: () => void
+export function previewDelay(chars: number) {
+  return chars <= 50 * 1024 ? 80 : chars <= 300 * 1024 ? 150 : chars <= 1024 * 1024 ? 300 : 500
 }
 
-function createImageCache(root: string, docRel: string): ImageCache {
-  const pending = new Map<string, Promise<string | null>>()
-  const urls = new Set<string>()
-  let disposed = false
+type ImageEntry = {
+  result: Promise<string | null>
+  users: Set<() => void>
+  url?: string
+  bytes: number
+}
 
-  const load: MarkdownImageLoader = (src) => {
+export function createImageCache(root: string, docRel: string) {
+  const entries = new Map<string, ImageEntry>()
+  const queue: (() => void)[] = []
+  let active = 0
+  let bytes = 0
+
+  function remove(rel: string, entry: ImageEntry) {
+    if (entries.get(rel) !== entry) return
+    entries.delete(rel)
+    if (entry.url) URL.revokeObjectURL(entry.url)
+    bytes -= entry.bytes
+  }
+
+  function trim() {
+    for (const [rel, entry] of entries) {
+      if (bytes <= budget.markdownImageBytes() && entries.size <= budget.markdownImageEntries()) break
+      if (!entry.users.size) remove(rel, entry)
+    }
+  }
+
+  function drain() {
+    while (active < budget.markdownImageReads() && queue.length) queue.shift()!()
+  }
+
+  const load: MarkdownImageLoader = (src, signal, refresh) => {
     const rel = resolveMarkdownImage(docRel, src)
-    if (!rel || !isImagePath(rel)) return Promise.resolve(null)
-    const cached = pending.get(rel)
-    if (cached) return cached
-
-    const request = api
-      .readImage(root, rel)
-      .then((bytes) => {
-        if (disposed) return null
-        // Binary IPC normally yields ArrayBuffer; some runtime paths yield Uint8Array, cover both.
-        const buffer = bytes instanceof ArrayBuffer ? bytes : new Uint8Array(bytes as unknown as number[])
-        const url = URL.createObjectURL(new Blob([buffer], { type: imageMime(rel) }))
-        if (disposed) {
-          URL.revokeObjectURL(url)
-          return null
-        }
-        urls.add(url)
-        return url
+    if (!rel || !isImagePath(rel) || signal.aborted) return Promise.resolve(null)
+    let entry = entries.get(rel)
+    if (!entry) {
+      let finish!: (url: string | null) => void
+      const result = new Promise<string | null>(resolve => { finish = resolve })
+      const created: ImageEntry = { result, users: new Set(), bytes: 0 }
+      entry = created
+      queue.push(() => {
+        if (entries.get(rel) !== created) return finish(null)
+        active++
+        void api.readImage(root, rel).then(data => {
+          if (entries.get(rel) !== created) return null
+          const buffer = data instanceof ArrayBuffer ? data : new Uint8Array(data as unknown as number[])
+          const blob = new Blob([buffer], { type: imageMime(rel) })
+          created.url = URL.createObjectURL(blob)
+          created.bytes = blob.size
+          bytes += blob.size
+          trim()
+          return created.url
+        }).catch(() => null).then(finish).finally(() => {
+          active--
+          drain()
+        })
       })
-      .catch(() => null)
-    pending.set(rel, request)
-    return request
+    }
+    const current = entry
+    entries.delete(rel)
+    entries.set(rel, current)
+    const notify = () => refresh()
+    current.users.add(notify)
+    signal.addEventListener('abort', () => {
+      current.users.delete(notify)
+      if (!current.users.size && !current.url) remove(rel, current)
+      trim()
+    }, { once: true })
+    drain()
+    return current.result
   }
 
-  return {
-    load,
-    dispose: () => {
-      disposed = true
-      for (const url of urls) URL.revokeObjectURL(url)
-      urls.clear()
-      pending.clear()
-    },
+  function invalidate(changedRoot: string, paths?: readonly string[]) {
+    if (root !== changedRoot || !entries.size) return
+    const changed = paths && new Set(paths)
+    for (const [rel, entry] of entries) {
+      if (changed && !hasPathOrAncestor(rel, changed)) continue
+      remove(rel, entry)
+      for (const refresh of entry.users) refresh()
+    }
   }
+
+  function dispose() {
+    for (const [rel, entry] of entries) remove(rel, entry)
+    for (const cancel of queue.splice(0)) cancel()
+  }
+  return { load, invalidate, dispose }
 }
 
 type Props = {
@@ -67,59 +114,59 @@ type Props = {
   stateEpoch: number
 }
 
-/**
- * The source editor stays mounted beside this pane. Markdown parsing is lazy-loaded, document updates are
- * coalesced to one render per 100ms with a guaranteed trailing render, and preview scrolling is independent.
- */
 export const MarkdownPreview = memo(function MarkdownPreview({ root, rel, tabId, stateKey, stateEpoch }: Props) {
-  const cacheRef = useRef<ImageCache | null>(null)
-  if (!cacheRef.current) cacheRef.current = createImageCache(root, rel)
-
-  const [source, setSource] = useState(() => stateKey ? (getEditorState(stateKey)?.doc.toString() ?? '') : '')
-  const sourceRef = useRef(source)
-
-  useEffect(() => {
-    return () => cacheRef.current?.dispose()
-  }, [])
+  const cache = useMemo(() => createImageCache(root, rel), [root, rel])
+  const pane = useRef<HTMLDivElement>(null)
+  const [source, setSource] = useState('')
+  const lastDoc = useRef<Text | null>(null)
 
   useEffect(() => {
-    const next = stateKey ? (getEditorState(stateKey)?.doc.toString() ?? '') : ''
-    sourceRef.current = next
-    setSource(next)
+    const unsubscribe = subscribeMarkdownImages(cache.invalidate)
+    return () => {
+      unsubscribe()
+      cache.dispose()
+    }
+  }, [cache])
 
-    let timer: number | null = null
-    let pending: Text | null = null
+  useEffect(() => {
+    let timer: number | undefined
+    let pending = stateKey ? getEditorState(stateKey)?.doc ?? null : null
+    let visible = typeof IntersectionObserver === 'undefined'
     const flush = () => {
-      if (!pending) return
-      const text = pending.toString()
-      pending = null
-      if (text === sourceRef.current) return
-      sourceRef.current = text
-      setSource(text)
+      timer = undefined
+      if (!visible || document.hidden || pending === lastDoc.current) return
+      lastDoc.current = pending
+      setSource(pending?.toString() ?? '')
     }
-    const schedule = (doc: Text) => {
-      pending = doc
-      if (timer !== null) return
-      timer = window.setTimeout(() => {
-        timer = null
-        flush()
-      }, PREVIEW_THROTTLE_MS)
+    const sync = () => {
+      window.clearTimeout(timer)
+      flush()
     }
-
+    const observer = visible ? null : new IntersectionObserver(([entry]) => {
+      visible = entry.isIntersecting
+      sync()
+    })
+    if (pane.current) observer?.observe(pane.current)
+    document.addEventListener('visibilitychange', sync)
+    flush()
     const unsubscribe = subscribeMarkdownDocs((id, doc) => {
-      if (id === tabId) schedule(doc)
+      if (id !== tabId) return
+      pending = doc
+      if (visible && !document.hidden && timer === undefined) timer = window.setTimeout(flush, previewDelay(doc.length))
     })
     return () => {
       unsubscribe()
-      if (timer !== null) window.clearTimeout(timer)
+      observer?.disconnect()
+      document.removeEventListener('visibilitychange', sync)
+      window.clearTimeout(timer)
     }
   }, [tabId, stateKey, stateEpoch])
 
   return (
-    <div className="markdown-preview" onPointerDownCapture={() => undefined}>
+    <div ref={pane} className="markdown-preview" onPointerDownCapture={() => undefined}>
       <div className="markdown-preview-inner">
         <Suspense fallback={<div className="markdown-preview-loading" aria-busy="true" />}>
-          <LazyMarkdownRenderer source={source} loadImage={cacheRef.current.load} />
+          <LazyMarkdownRenderer source={source} loadImage={cache.load} />
         </Suspense>
       </div>
     </div>

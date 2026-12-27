@@ -40,6 +40,7 @@ pub enum RootRelease {
 pub struct AppState {
     pub live: crate::live_preview::LiveRegistry,
     grants: Mutex<RootGrants>,
+    pub(crate) dir_pages: Mutex<crate::commands::fs::DirectoryPages>,
     /// Exact external-file grants, per window. A file opened outside every workspace gets its
     /// own entry instead of granting the whole parent directory; reads/writes must match exactly.
     file_grants: Mutex<HashMap<String, HashSet<PathBuf>>>,
@@ -60,6 +61,8 @@ pub struct AppState {
     /// opens one — a project should occupy exactly one window.
     opens: Mutex<()>,
     pub ptys: Mutex<HashMap<String, Arc<PtySession>>>,
+    pub(crate) searches: crate::commands::search::SearchScans,
+    pub(crate) graph_file_pages: Mutex<Option<crate::commands::git_graph::FilePages>>,
     pub git_reads: Mutex<HashMap<String, Arc<crate::commands::git_graph::GitReadJob>>>,
     /// Running agent CLIs, keyed by chat id (one turn per chat)
     pub agent_turns: Mutex<HashMap<String, Arc<AgentTurn>>>,
@@ -233,6 +236,7 @@ impl AppState {
             RootRelease::StillHeld
         };
         drop(grants);
+        if last { self.dir_pages.lock().invalidate(&path); }
         self.live.stop_matching(Some(owner), Some(&path));
         crate::commands::git_graph::cancel_matching(
             self,
@@ -313,6 +317,7 @@ impl AppState {
 
     /// Window destroyed: release every directory it held and stop the watchers nobody uses.
     pub fn release_window(&self, owner: &str) {
+        self.searches.release(owner);
         self.kill_window_git_actions(owner);
         crate::commands::git_graph::cancel_matching(self, Some(owner), None);
         self.live.stop_matching(Some(owner), None);
@@ -352,6 +357,7 @@ impl AppState {
         // grants is released before taking watchers, avoiding a lock-order issue with open_folder
         let mut watchers = self.watchers.lock();
         for path in zero {
+            self.dir_pages.lock().invalidate(&path);
             if let Some(handle) = watchers.remove(&path) {
                 handle.stop();
             }

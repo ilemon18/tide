@@ -264,21 +264,36 @@ export const TerminalView = memo(function TerminalView({ tab, active }: Props) {
           writing = false
           if (disposed) return
           if (windows && canWrite()) writeSize = terminalWriteSize(windows, writeSize, chunk.length, performance.now() - started)
+          output.acknowledge(writeSize)
           tracking.written()
           scheduleFlush()
         })
       } catch {
         writing = false
+        output.acknowledge(writeSize)
+        scheduleFlush()
       }
     }
 
+    const trimHidden = () => {
+      output.trim()
+      output.acknowledge(Infinity)
+    }
+
     /** Trim only hidden output. Visible sessions drain in order. */
-    const enqueue = (data: string) => {
-      if (disposed || !data) return
-      themeReportRef.current = scanThemeReports(themeReportRef.current, data)
-      if (!themeReportRef.current.enabled) pendingThemeReportRef.current = null
-      output.push(data)
-      if (!canWrite()) output.trim()
+    const enqueue = (data: string, acknowledge?: () => void) => {
+      if (disposed) return
+      if (data) {
+        themeReportRef.current = scanThemeReports(themeReportRef.current, data)
+        if (!themeReportRef.current.enabled) pendingThemeReportRef.current = null
+        output.push(data)
+      }
+      if (acknowledge) output.checkpoint(acknowledge)
+      if (!canWrite()) {
+        trimHidden()
+        return
+      }
+      if (!writing && !output.length) output.acknowledge(0)
       scheduleFlush()
     }
 
@@ -295,7 +310,7 @@ export const TerminalView = memo(function TerminalView({ tab, active }: Props) {
     }
 
     flushOutputRef.current = () => {
-      if (!canWrite()) output.trim()
+      if (!canWrite()) trimHidden()
       flush()
       scheduleFlush()
       flushThemeReport()
@@ -582,6 +597,7 @@ export const TerminalView = memo(function TerminalView({ tab, active }: Props) {
       ptyResizeTimer = null
       clearFlushSchedule()
       output.clear()
+      output.acknowledge(0)
       flushOutputRef.current = () => {}
       notifyThemeRef.current = () => {}
       pendingThemeReportRef.current = null

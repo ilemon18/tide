@@ -87,119 +87,137 @@ export function graphEdgePath(edge: GraphEdge, rowHeight: number) {
 
 /** Build each line in one shared vertical coordinate space so row boundaries join exactly. */
 export function graphRowPathsByRow(rows: GraphLayoutRow[], ascending: boolean, rowHeight: number): GraphLinePath[][] {
-  const pathsByRow: GraphLinePath[][] = rows.map(() => [])
-  for (const [rowIndex, row] of rows.entries()) {
-    const paths = pathsByRow[rowIndex]
-    const topY = rowIndex * rowHeight
-    const centerY = topY + graphNodeCenterY(rowHeight)
-    const bottomY = topY + rowHeight
-    const entryY = ascending ? bottomY : topY
-    const exitY = ascending ? topY : bottomY
-    const working = row.commit.sha === '*'
+  return rows.map((_, index) => graphRowPaths(rows, index, ascending, rowHeight))
+}
 
-    if (working) {
-      const connection = row.edges.find(edge => edge.fromNode)
-      if (connection) {
-        const targetIndex = rows.findIndex((candidate, index) =>
-          (ascending ? index < rowIndex : index > rowIndex) && candidate.commit.sha === row.commit.parents[0],
-        )
-        const adjacentTarget = targetIndex >= 0 ? rows[targetIndex] : undefined
-        const endLane = adjacentTarget?.lane ?? connection.to
-        const endY = ascending ? topY : bottomY
-        paths.push({
-          id: `edge:${row.commit.sha}:0`,
-          colorLane: row.colorLane,
-          dashed: false,
-          d: graphTransitionPath(row.lane, endLane, centerY, endY),
-          minY: Math.min(centerY, endY),
-          maxY: Math.max(centerY, endY),
-          working: true,
-          startLane: row.lane,
-          endLane,
-          startY: centerY,
-          endY,
-          fromSha: row.commit.sha,
-          toSha: row.commit.parents[0],
-        })
-      }
-      continue
-    }
+function graphRowPaths(rows: GraphLayoutRow[], rowIndex: number, ascending: boolean, rowHeight: number) {
+  const row = rows[rowIndex]
+  const paths: GraphLinePath[] = []
+  const topY = rowIndex * rowHeight
+  const centerY = topY + graphNodeCenterY(rowHeight)
+  const bottomY = topY + rowHeight
+  const entryY = ascending ? bottomY : topY
+  const exitY = ascending ? topY : bottomY
+  const working = row.commit.sha === '*'
 
-    for (const [parentIndex, edge] of row.edges.filter(item => item.fromNode).entries()) {
-      paths.push({
-        id: `edge:${row.commit.sha}:${parentIndex}`,
-        colorLane: edge.colorLane,
-        dashed: edge.dashed,
-        d: graphTransitionPath(edge.from, edge.to, centerY, exitY),
-        minY: Math.min(centerY, exitY),
-        maxY: Math.max(centerY, exitY),
-        working,
-        startLane: edge.from,
-        endLane: edge.to,
-        startY: centerY,
-        endY: exitY,
-        fromSha: row.commit.sha,
-        toSha: row.commit.parents[parentIndex],
-      })
-    }
-
-    for (const [edgeIndex, edge] of row.edges.filter(item => !item.fromNode).entries()) {
-      const startY = ascending ? bottomY : topY
+  if (working) {
+    const connection = row.edges.find(edge => edge.fromNode)
+    if (connection) {
+      const targetIndex = rows.findIndex((candidate, index) =>
+        (ascending ? index < rowIndex : index > rowIndex) && candidate.commit.sha === row.commit.parents[0],
+      )
+      const adjacentTarget = targetIndex >= 0 ? rows[targetIndex] : undefined
+      const endLane = adjacentTarget?.lane ?? connection.to
       const endY = ascending ? topY : bottomY
       paths.push({
-        id: `through:${row.commit.sha}:${edge.from}:${edgeIndex}`,
-        colorLane: edge.colorLane,
-        dashed: edge.dashed,
-        d: graphTransitionPath(edge.from, edge.to, startY, endY),
-        minY: Math.min(startY, endY),
-        maxY: Math.max(startY, endY),
-        working: edge.working ?? false,
-        startLane: edge.from,
-        endLane: edge.to,
-        startY,
-        endY,
-      })
-    }
-
-    if (row.incoming) {
-      paths.push({
-        id: `incoming:${row.commit.sha}:${row.lane}`,
+        id: `edge:${row.commit.sha}:0`,
         colorLane: row.colorLane,
         dashed: false,
-        d: graphTransitionPath(row.lane, row.lane, entryY, centerY),
-        minY: Math.min(entryY, centerY),
-        maxY: Math.max(entryY, centerY),
-        working: row.incomingWorking ?? false,
+        d: graphTransitionPath(row.lane, endLane, centerY, endY),
+        minY: Math.min(centerY, endY),
+        maxY: Math.max(centerY, endY),
+        working: true,
         startLane: row.lane,
-        endLane: row.lane,
-        startY: entryY,
-        endY: centerY,
-        toSha: row.commit.sha,
+        endLane,
+        startY: centerY,
+        endY,
+        fromSha: row.commit.sha,
+        toSha: row.commit.parents[0],
       })
     }
-
-    for (const edge of row.incomingEdges) {
-      paths.push({
-        id: `incoming:${row.commit.sha}:${edge.from}`,
-        colorLane: edge.colorLane,
-        dashed: edge.dashed,
-        d: graphTransitionPath(edge.from, edge.to, entryY, centerY),
-        minY: Math.min(entryY, centerY),
-        maxY: Math.max(entryY, centerY),
-        working: false,
-        startLane: edge.from,
-        endLane: edge.to,
-        startY: entryY,
-        endY: centerY,
-        toSha: row.commit.sha,
-      })
-    }
+    return paths
   }
-  return pathsByRow
+
+  for (const [parentIndex, edge] of row.edges.filter(item => item.fromNode).entries()) {
+    paths.push({
+      id: `edge:${row.commit.sha}:${parentIndex}`,
+      colorLane: edge.colorLane,
+      dashed: edge.dashed,
+      d: graphTransitionPath(edge.from, edge.to, centerY, exitY),
+      minY: Math.min(centerY, exitY),
+      maxY: Math.max(centerY, exitY),
+      working,
+      startLane: edge.from,
+      endLane: edge.to,
+      startY: centerY,
+      endY: exitY,
+      fromSha: row.commit.sha,
+      toSha: row.commit.parents[parentIndex],
+    })
+  }
+
+  for (const [edgeIndex, edge] of row.edges.filter(item => !item.fromNode).entries()) {
+    const startY = ascending ? bottomY : topY
+    const endY = ascending ? topY : bottomY
+    paths.push({
+      id: `through:${row.commit.sha}:${edge.from}:${edgeIndex}`,
+      colorLane: edge.colorLane,
+      dashed: edge.dashed,
+      d: graphTransitionPath(edge.from, edge.to, startY, endY),
+      minY: Math.min(startY, endY),
+      maxY: Math.max(startY, endY),
+      working: edge.working ?? false,
+      startLane: edge.from,
+      endLane: edge.to,
+      startY,
+      endY,
+    })
+  }
+
+  if (row.incoming) {
+    paths.push({
+      id: `incoming:${row.commit.sha}:${row.lane}`,
+      colorLane: row.colorLane,
+      dashed: false,
+      d: graphTransitionPath(row.lane, row.lane, entryY, centerY),
+      minY: Math.min(entryY, centerY),
+      maxY: Math.max(entryY, centerY),
+      working: row.incomingWorking ?? false,
+      startLane: row.lane,
+      endLane: row.lane,
+      startY: entryY,
+      endY: centerY,
+      toSha: row.commit.sha,
+    })
+  }
+
+  for (const edge of row.incomingEdges) {
+    paths.push({
+      id: `incoming:${row.commit.sha}:${edge.from}`,
+      colorLane: edge.colorLane,
+      dashed: edge.dashed,
+      d: graphTransitionPath(edge.from, edge.to, entryY, centerY),
+      minY: Math.min(entryY, centerY),
+      maxY: Math.max(entryY, centerY),
+      working: false,
+      startLane: edge.from,
+      endLane: edge.to,
+      startY: entryY,
+      endY: centerY,
+      toSha: row.commit.sha,
+    })
+  }
+  return paths
+}
+
+/** Keep only the last viewport's geometry. Absolute row indices preserve joins at both edges. */
+export function createGraphPathWindow(rows: GraphLayoutRow[], ascending: boolean, rowHeight: number) {
+  let cached = new Map<number, GraphLinePath[]>()
+  return (start: number, end: number, working: boolean) => {
+    const next = new Map<number, GraphLinePath[]>()
+    const at = (index: number) => {
+      const paths = cached.get(index) ?? graphRowPaths(rows, index, ascending, rowHeight)
+      next.set(index, paths)
+      return paths
+    }
+    const visible = graphVisiblePaths({ length: rows.length, at }, start, end, rowHeight, working)
+    cached = next
+    return visible
+  }
 }
 
 export function graphVisiblePaths(
-  pathsByRow: GraphLinePath[][],
+  pathsByRow: Pick<GraphLinePath[][], 'length' | 'at'>,
   visibleStart: number,
   visibleEnd: number,
   rowHeight: number,
@@ -209,15 +227,19 @@ export function graphVisiblePaths(
   const afterLastRow = Math.min(pathsByRow.length, visibleEnd + 1)
   const visibleTop = visibleStart * rowHeight
   const visibleBottom = visibleEnd * rowHeight
-  const paths = pathsByRow.slice(firstRow, afterLastRow).flat().filter(path => path.maxY >= visibleTop && path.minY <= visibleBottom)
-  if (includeWorkingConnector && firstRow !== 0 && pathsByRow[0]) {
-    for (const path of pathsByRow[0]) if (path.working && path.maxY >= visibleTop && path.minY <= visibleBottom) paths.push(path)
-  }
-  // Keep the working-tree route as a muted underlay; colored commit paths
-  // should stay visible where they share the same lane geometry.
+  // Draw working-tree routes under the colored commit paths.
   const workingPaths: GraphLinePath[] = []
   const graphPaths: GraphLinePath[] = []
-  for (const path of paths) (path.working ? workingPaths : graphPaths).push(path)
+  const append = (index: number, workingOnly = false) => {
+    for (const path of pathsByRow.at(index) ?? []) {
+      if (workingOnly && !path.working) continue
+      if (path.maxY < visibleTop || path.minY > visibleBottom) continue
+      if (path.working) workingPaths.push(path)
+      else graphPaths.push(path)
+    }
+  }
+  for (let i = firstRow; i < afterLastRow; i++) append(i)
+  if (includeWorkingConnector && firstRow > 0 && pathsByRow.length) append(0, true)
   return [...workingPaths, ...graphPaths]
 }
 

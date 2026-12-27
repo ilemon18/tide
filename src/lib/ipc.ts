@@ -13,6 +13,7 @@ export type FsChanged = {
   root: string
   git: boolean
   worktree: boolean
+  contentOnly?: boolean
   paths: string[]
   rescan: boolean
   ignoreChanged: boolean
@@ -422,6 +423,7 @@ export type Session = {
 }
 
 export type SearchOptions = {
+  scan?: [string, number]
   caseSensitive: boolean
   regex: boolean
   wholeWord: boolean
@@ -820,6 +822,7 @@ export type AgentChatApply = {
   header: AgentChatRecord
   upserts: AgentChatRecord[]
   removeMessageIds: string[]
+  requiredMessageIds?: string[]
 }
 export type AgentTaskStage = 'running' | 'waiting' | 'review' | 'completed' | 'failed' | 'stopped' | 'idle'
 export type AgentHistoryFilter = { body?: boolean; task?: 'all' | AgentTaskStage }
@@ -1111,6 +1114,7 @@ export const api = {
   releaseProjectClaim: (path: string) => invoke<void>('release_project_claim', { path }),
 
   // ---- Search ----
+  cancelSearch: (scan: [string, number]) => invoke<void>('cancel_search', { scan }),
   searchFiles: (root: string, query: string, options: SearchOptions) =>
     invoke<SearchResponse>('search_files', { root, query, options }),
   replaceInFiles: (
@@ -1144,6 +1148,7 @@ export const api = {
   // ---- Terminal ----
   ptyOpen: (root: string | null, rel: string | null, cols: number, rows: number, dark: boolean) =>
     invoke<string>('pty_open', { root, rel, cols, rows, dark }),
+  ptyAck: (id: string, checkpoint: number) => invoke<void>('pty_ack', { id, checkpoint }),
   ptyWrite: (id: string, data: string) => invoke<void>('pty_write', { id, data }),
   ptyResize: (id: string, cols: number, rows: number) => invoke<void>('pty_resize', { id, cols, rows }),
   ptyClose: (id: string) => invoke<void>('pty_close', { id }),
@@ -1224,7 +1229,7 @@ export const api = {
     page: { beforeId?: string | null; afterId?: string | null; limit: number },
   ) => invoke<AgentChatPage | null>('agent_chat_page', { id, ...page }),
   agentChatApply: (id: string, patch: AgentChatApply) =>
-    invoke<AgentChatPage>('agent_chat_apply', { id, patch }),
+    invoke<AgentChatPage | null>('agent_chat_apply', { id, patch }),
   agentChatReset: (id: string, header: AgentChatRecord) =>
     invoke<AgentChatPage>('agent_chat_reset', { id, header }),
   agentChatList: (root: string, request: AgentChatListRequest) =>

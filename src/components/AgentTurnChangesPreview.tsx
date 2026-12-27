@@ -101,6 +101,7 @@ export default function AgentTurnChangesPreview({
   const at = indices.indexOf(index)
   const previous = indices[at - 1]
   const next = indices[at + 1]
+  const outstanding = nextOutstanding(progress.pending, index)
 
   useEffect(() => {
     if (!file || changes.stale) {
@@ -132,7 +133,7 @@ export default function AgentTurnChangesPreview({
     if (!canMark) return
     const value = !reviewed(file.path)
     const changed = useAgent.getState().setFileReviewed(chatId, messageId, file.path, value)
-    if (changed && value) move(nextOutstanding(progress.pending, index) ?? index)
+    if (changed && value) move(outstanding ?? index)
   }
   const keys = (event: KeyboardEvent<HTMLDivElement>) => {
     if (!event.currentTarget.contains(event.target as Node) || !event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || event.nativeEvent.isComposing ||
@@ -176,6 +177,11 @@ export default function AgentTurnChangesPreview({
               aria-keyshortcuts="Alt+ArrowDown" disabled={busy || next == null} onClick={() => move(next)}>
               <Icon name="arrow-down" size={14} />
             </IconButton>
+            {latest && !changes.stale && outstanding != null && (
+              <Button variant="quiet" size="sm" disabled={busy} onClick={() => move(outstanding)}>
+                {t('agent.review.nextPending')}
+              </Button>
+            )}
             {latest && !changes.revertedAt && (
               <div className="ml-auto">
                 <AgentVerificationButton root={root} chatId={chatId} messageId={messageId} disabled={busy} onDraft={onClose} />

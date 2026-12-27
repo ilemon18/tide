@@ -42,6 +42,7 @@ struct FsChanged {
     git: bool,
     /// Worktree file changes
     worktree: bool,
+    content_only: bool,
     /// Worktree-relative paths; the frontend refreshes incrementally by parent directory
     paths: Vec<String>,
     /// Paths were truncated/lost, or the backend requested a rescan.
@@ -205,6 +206,7 @@ fn summarize(
         root: root.to_string_lossy().to_string(),
         git: lost,
         worktree: lost,
+        content_only: false,
         paths: Vec::new(),
         rescan: lost,
         ignore_changed: false,
@@ -237,14 +239,16 @@ fn summarize(
     batch
 }
 
-fn enqueue(tx: &SyncSender<PathBuf>, lost: &AtomicBool, path: PathBuf) {
-    if tx.try_send(path).is_err() {
+type Change = (PathBuf, bool); // path, explicit data modification
+
+fn enqueue(tx: &SyncSender<Change>, lost: &AtomicBool, path: PathBuf, data: bool) {
+    if tx.try_send((path, data)).is_err() {
         lost.store(true, Ordering::Relaxed);
     }
 }
 
 fn enqueue_notification(
-    tx: &SyncSender<PathBuf>,
+    tx: &SyncSender<Change>,
     lost: &AtomicBool,
     root: &Path,
     git_dir: Option<&Path>,
@@ -255,20 +259,21 @@ fn enqueue_notification(
         Ok(event) => event,
         Err(_) => {
             lost.store(true, Ordering::Relaxed);
-            enqueue(tx, lost, root.to_path_buf());
+            enqueue(tx, lost, root.to_path_buf(), false);
             return;
         }
     };
     if event.need_rescan() {
         lost.store(true, Ordering::Relaxed);
-        enqueue(tx, lost, root.to_path_buf());
+        enqueue(tx, lost, root.to_path_buf(), false);
     }
     if matches!(event.kind, notify::EventKind::Access(_)) {
         return;
     }
+    let data = matches!(event.kind, notify::EventKind::Modify(notify::event::ModifyKind::Data(_)));
     for path in event.paths {
         if !ignore_path(&path, root, git_dir, git_common_dir) {
-            enqueue(tx, lost, path);
+            enqueue(tx, lost, path, data);
         }
     }
 }
@@ -279,7 +284,10 @@ fn flush_due(deadline: Option<Instant>, now: Instant) -> bool {
 
 fn emit(app: &AppHandle, batch: FsChanged) {
     if batch.worktree || batch.rescan {
-        if let Some(state) = app.try_state::<crate::state::AppState>() { state.live.notify(&batch.root); }
+        if let Some(state) = app.try_state::<crate::state::AppState>() {
+            state.dir_pages.lock().invalidate(std::path::Path::new(&batch.root));
+            state.live.notify(&batch.root);
+        }
     }
     if batch.git || batch.worktree || batch.rescan {
         let _ = app.emit("fs:changed", batch);
@@ -290,7 +298,7 @@ fn emit(app: &AppHandle, batch: FsChanged) {
 pub fn start(app: AppHandle, root: PathBuf) -> Option<WatchHandle> {
     // Bounded queue: one checkout can fire tens of thousands of path events at once.
     // Overflow requests a full refresh instead of silently losing changes.
-    let (tx, rx) = sync_channel::<PathBuf>(1024);
+    let (tx, rx) = sync_channel::<Change>(1024);
     let lost = Arc::new(AtomicBool::new(false));
     let callback_lost = lost.clone();
     let callback_root = root.clone();
@@ -342,6 +350,7 @@ pub fn start(app: AppHandle, root: PathBuf) -> Option<WatchHandle> {
 
     std::thread::spawn(move || {
         let mut pending: HashSet<PathBuf> = HashSet::new();
+        let mut data_only = true;
         let mut deadline: Option<Instant> = None;
 
         loop {
@@ -350,14 +359,16 @@ pub fn start(app: AppHandle, root: PathBuf) -> Option<WatchHandle> {
             }
             // Check even while events keep arriving: a continuous stream must not starve the flush.
             if flush_due(deadline, Instant::now()) {
-                let batch = summarize(
+                let mut batch = summarize(
                     &root_thread,
                     git_dir.as_deref(),
                     git_common_dir.as_deref(),
                     &pending,
                     lost.swap(false, Ordering::Relaxed),
                 );
+                batch.content_only = data_only && batch.worktree && !batch.rescan && !batch.git;
                 emit(&app_handle, batch);
+                data_only = true;
                 pending.clear();
                 deadline = None;
             }
@@ -366,7 +377,9 @@ pub fn start(app: AppHandle, root: PathBuf) -> Option<WatchHandle> {
                 .unwrap_or(Duration::from_millis(500));
 
             match rx.recv_timeout(timeout) {
-                Ok(path) => {
+                Ok((path, data)) => {
+                    // Preserve structural events even when a later write repeats the same path.
+                    data_only &= data;
                     // Upper bound: in extreme cases (full rebuild of a big repo) keep only the first few
                     if pending.len() < 2048 {
                         pending.insert(path);
@@ -410,18 +423,31 @@ mod tests {
     }
 
     #[test]
+    fn only_explicit_data_changes_can_skip_directory_reads() {
+        use notify::event::{DataChange, ModifyKind};
+        use notify::EventKind::Modify;
+        let (tx, rx) = sync_channel(2);
+        let lost = AtomicBool::new(false);
+        for (kind, data) in [(ModifyKind::Data(DataChange::Content), true), (ModifyKind::Any, false)] {
+            let event = notify::Event::new(Modify(kind)).add_path(PathBuf::from("/repo/file"));
+            enqueue_notification(&tx, &lost, Path::new("/repo"), None, None, Ok(event));
+            assert_eq!(rx.try_recv().ok(), Some((PathBuf::from("/repo/file"), data)));
+        }
+    }
+
+    #[test]
     fn queue_overflow_and_watcher_errors_request_a_full_rescan() {
         let (tx, rx) = sync_channel(1);
         let lost = AtomicBool::new(false);
-        enqueue(&tx, &lost, PathBuf::from("/repo/one"));
-        enqueue(&tx, &lost, PathBuf::from("/repo/two"));
+        enqueue(&tx, &lost, PathBuf::from("/repo/one"), false);
+        enqueue(&tx, &lost, PathBuf::from("/repo/two"), false);
         assert!(lost.load(Ordering::Relaxed));
         let batch = summarize(Path::new("/repo"), None, None, &HashSet::new(), lost.swap(false, Ordering::Relaxed));
         assert!(batch.rescan && batch.git && batch.worktree);
         let _ = rx.try_recv();
         enqueue_notification(&tx, &lost, Path::new("/repo"), None, None, Err(notify::Error::generic("lost watcher")));
         assert!(lost.load(Ordering::Relaxed));
-        assert_eq!(rx.try_recv().ok(), Some(PathBuf::from("/repo")));
+        assert_eq!(rx.try_recv().ok(), Some((PathBuf::from("/repo"), false)));
     }
 
     #[test]

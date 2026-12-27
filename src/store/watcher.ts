@@ -1,3 +1,4 @@
+import { invalidateMarkdownImages } from '../editor/markdownDocs'
 import { listen } from '@tauri-apps/api/event'
 import { useGit } from './git'
 import { useTabs } from './tabs'
@@ -125,6 +126,7 @@ function processFsChanged(payload: FsChanged) {
       const previous = transition.pending
       transition.pending = {
         ...payload,
+        contentOnly: false,
         git: Boolean(previous?.git) || (git && transition.depth === 0),
         worktree: Boolean(previous?.worktree) || worktree,
         paths: [...new Set([...(previous?.paths ?? []), ...paths])],
@@ -148,6 +150,7 @@ function processFsChanged(payload: FsChanged) {
       const previous = metadataTransition.pending
       metadataTransition.pending = {
         ...payload,
+        contentOnly: false,
         git: true,
         worktree: Boolean(previous?.worktree),
         paths: [...new Set([...(previous?.paths ?? []), ...paths])],
@@ -173,7 +176,9 @@ function processFsChanged(payload: FsChanged) {
     // Incomplete event batches and ignore rules require a conservative refresh.
     void workspace.refreshTree(root, { quiet: true })
     useFileIndex.getState().invalidate(root)
-  } else if (worktree) {
+  } else if (worktree && !(payload.contentOnly && paths.every(rel =>
+    node.tree[dirname(rel)]?.entries.some(entry => entry.path === rel && !entry.isDir && !entry.isSymlink)
+  ))) {
     // A checkout can touch many paths at once. Walk cached directories just once, even
     // for directory-only notifications that cover all of their cached descendants.
     const changed = new Set(paths)
@@ -199,6 +204,8 @@ function processFsChanged(payload: FsChanged) {
       })) useFileIndex.getState().invalidate(root)
     })
   }
+
+  if (worktree || rescan) invalidateMarkdownImages(root, rescan || !paths.length ? undefined : paths)
 
   // .git change = stage / commit / branch switch: recompute diff tabs too;
   // a plain file change recomputes only the diff of that file. A fetch is metadata-only.

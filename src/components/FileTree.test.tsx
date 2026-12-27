@@ -488,6 +488,8 @@ it('pages the tree with ⌘/Ctrl arrows without moving the selection', () => {
   expect(tree.scrollLeft).toBe(Math.round(300 * 0.35))
   // The reading viewport moves; the selection stays where the user left it.
   expect(selectedLabel()).toBe('a.ts')
+  fireEvent.keyDown(tree, { key: 'ArrowDown' })
+  expect(selectedLabel()).toBe('b.ts')
 })
 
 it('leaves arrow keys inside the rename input to the input itself', () => {

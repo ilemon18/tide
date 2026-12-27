@@ -143,16 +143,16 @@ export function toolPreview(text: string, lines: number): { text: string; clippe
   const maxChars = lines * 180
   // The card re-renders on every streamed batch; splitting a megabyte of tool output just to show the
   // first lines is wasted work. Count only the leading newlines, then slice a bounded prefix.
+  const prefix = text.slice(0, maxChars * 2)
   let cursor = 0
   let newlines = 0
   while (newlines < lines) {
-    const next = text.indexOf('\n', cursor)
+    const next = prefix.indexOf('\n', cursor)
     if (next < 0) break
     newlines += 1
     cursor = next + 1
   }
-  const end = newlines >= lines ? cursor : text.length
-  const head = text.slice(0, Math.min(end, maxChars * 2))
+  const head = newlines >= lines ? prefix.slice(0, cursor) : prefix
   const chars = Array.from(head)
   const clipped = newlines >= lines || chars.length > maxChars || head.length < text.length
   const shown = chars.slice(0, maxChars).join('')
@@ -170,12 +170,8 @@ function ToolCard({ item, separateOutput = false }: { item: AgentItem; separateO
   const input = useMemo(() => toolPreview(command, 2), [command])
   const outputText = separateOutput ? '' : item.output ?? ''
   const output = useMemo(() => toolPreview(outputText, 3), [outputText])
-  const inputWrapped = useOverflowMeasure(
-    commandRef,
-    !expanded,
-    `${item.title ?? ''}\u0000${item.detail ?? ''}`,
-  )
-  const outputWrapped = useOverflowMeasure(outputRef, !expanded && !separateOutput, item.output ?? '')
+  const inputWrapped = useOverflowMeasure(commandRef, !expanded && !input.clipped, input.text)
+  const outputWrapped = useOverflowMeasure(outputRef, !expanded && !separateOutput && !output.clipped, output.text)
   const canExpand = input.clipped || output.clipped || inputWrapped || outputWrapped ||
     Boolean(item.detail && item.detail !== command)
   return <div className="group/item min-w-0 text-xs">
@@ -183,7 +179,7 @@ function ToolCard({ item, separateOutput = false }: { item: AgentItem; separateO
       <ToolStatus status={item.status} />
       <pre ref={commandRef} className="min-w-0 flex-1 whitespace-pre-wrap break-words font-mono text-2xs text-fg/85"
         style={expanded ? undefined : { display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>{expanded ? command : input.text.replace(/\n…$/, '')}</pre>
-      <CopyButton text={[command, item.detail, item.output].filter(Boolean).join('\n\n')}
+      <CopyButton getText={() => [command, item.detail, item.output].filter(Boolean).join('\n\n')}
         label={t('agent.copy.toolInput')} tip={t('agent.copy.toolInput')} iconOnly className={itemControlClass} />
     </div>
     {!expanded && (input.clipped || inputWrapped) ? <div className="text-muted">…</div> : null}
@@ -201,7 +197,7 @@ function ToolOutputCard({ item, fullOutput }: { item: AgentItem; fullOutput?: st
   const [expanded, setExpanded] = useState(false)
   const ref = useRef<HTMLPreElement>(null)
   const preview = toolPreview(item.text, 3)
-  const wrapped = useOverflowMeasure(ref, !expanded, item.text)
+  const wrapped = useOverflowMeasure(ref, !expanded && !preview.clipped, preview.text)
   if (!item.text) return null
   return <div className="group/item min-w-0 text-xs text-muted">
     <div className="flex items-start gap-2">

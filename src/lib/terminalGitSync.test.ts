@@ -30,6 +30,19 @@ it('debounces command output into one repository reconciliation', () => {
   expect(requestRepoReconcile).toHaveBeenCalledWith('/repo')
 })
 
+it('keeps independent idle deadlines for simultaneous log streams', () => {
+  noteTerminalCommand('pty-one')
+  noteTerminalCommand('pty-two')
+  noteTerminalOutput('pty-two', '/second')
+  for (let i = 0; i < 10; i++) {
+    noteTerminalOutput('pty-one', '/first')
+    vi.advanceTimersByTime(100)
+  }
+  expect(requestRepoReconcile.mock.calls).toEqual([['/second']])
+  vi.advanceTimersByTime(350)
+  expect(requestRepoReconcile.mock.calls).toEqual([['/second'], ['/first']])
+})
+
 it('ignores output that was not preceded by a submitted command', () => {
   noteTerminalOutput('pty-one', '/repo')
   vi.advanceTimersByTime(500)

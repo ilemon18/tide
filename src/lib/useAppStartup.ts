@@ -113,7 +113,8 @@ export function useAppStartup(welcomeSession?: WelcomeSession) {
       .catch((error) => console.error('[Tide] workspace-open listener failed', error))
     void (async () => {
       try {
-        const session = await (welcomeSession ?? useWorkspace.getState().initSession())
+        const launch = IS_PRIMARY_WINDOW ? api.startTarget().catch(() => null) : undefined
+        const session = await (welcomeSession ?? useWorkspace.getState().initSession(launch))
         if (cancelled) return
         // Recents and favorites are ready. Keep draining native opens before arming writes.
         if (welcomeSession) setHydrated(true)
@@ -128,9 +129,9 @@ export function useAppStartup(welcomeSession?: WelcomeSession) {
         if (!IS_PRIMARY_WINDOW) return
         // Command line / Finder launch args take priority over restoring the last session
         try {
-          const started = await api.startTarget()
+          const started = await launch
           if (cancelled) return
-          if (started.roots.length > 0 || started.file) {
+          if (started && (started.roots.length > 0 || started.file)) {
             if (started.roots.length > 0) {
               await useWorkspace.getState().openFolders(started.roots)
             }

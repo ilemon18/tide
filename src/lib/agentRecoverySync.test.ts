@@ -377,3 +377,14 @@ it.each(['forget', 'clear', 'opt-out', 'consumed'] as const)('invalidates failed
   expect(write).toHaveBeenCalledOnce()
   expect(readAgentWork(ref.id, root)).toBeUndefined()
 })
+
+it('keeps the tab chosen while a transcript is loading', async () => {
+  const { useAgent, session } = await setup()
+  mocks.load.mockImplementation(async () => {
+    mocks.active = 'user-choice'
+    useAgent.setState({ chats: { [ref.id]: chat } })
+  })
+  await session.restoreAgentChats()
+  expect(mocks.open).toHaveBeenCalledWith(ref.id, root, chat.title, true)
+  expect(mocks.activate).not.toHaveBeenCalled()
+})

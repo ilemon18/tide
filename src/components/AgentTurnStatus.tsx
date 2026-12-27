@@ -1,4 +1,5 @@
-import { memo, useEffect, useState } from 'react'
+import { useAgentTaskClock } from '../lib/agentTaskClock'
+import { memo } from 'react'
 import type { AgentMessage } from '../store/agent'
 import { useT } from '../i18n'
 import { elapsedSeconds, formatAgentDuration } from '../lib/agentDuration'
@@ -61,17 +62,12 @@ export const AgentTurnStatus = memo(function AgentTurnStatus({
   lastEventAt,
 }: Props) {
   const t = useT()
-  const [, tick] = useState(0)
-  useEffect(() => {
-    if (!running) return
-    const timer = setInterval(() => tick(value => value + 1), 1000)
-    return () => clearInterval(timer)
-  }, [running])
+  const now = useAgentTaskClock(running)
   if (!running && !completion) return null
-  const duration = running ? formatAgentDuration(startedAt ? elapsedSeconds(startedAt) : 0)
+  const duration = running ? formatAgentDuration(startedAt ? elapsedSeconds(startedAt, now) : 0)
     : durationMs === undefined ? null : formatAgentDuration(durationMs / 1000)
   // A model that is thinking emits nothing; saying so turns an apparent freeze into a status.
-  const silent = running && lastEventAt ? Math.floor((Date.now() - lastEventAt) / 1000) : 0
+  const silent = running && lastEventAt ? elapsedSeconds(lastEventAt, now) : 0
   const stalled = silent >= STALL_SECONDS
   const completedAt = !running && completedAtValue !== undefined ? new Date(completedAtValue) : null
   const completionTime = completedAt && Number.isFinite(completedAt.getTime())

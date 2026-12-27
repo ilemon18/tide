@@ -675,10 +675,24 @@ pub fn save_session(app: AppHandle, session: Session) -> AppResult<()> {
     // recent is maintained by remember_recent / remove_recent only:
     // here we store layout fields only, so windows cannot overwrite each other with stale lists.
     let mut stored: Session = read_json(&path);
+    if !merge_layout(&mut stored, session) {
+        return Ok(());
+    }
+    write_json(&path, &stored)
+}
+
+// Compare against the locked disk snapshot. Another window can change the last project.
+fn merge_layout(stored: &mut Session, session: Session) -> bool {
+    if stored.last_workspace == session.last_workspace
+        && stored.roots == session.roots
+        && stored.active_root == session.active_root
+    {
+        return false;
+    }
     stored.last_workspace = session.last_workspace;
     stored.roots = session.roots;
     stored.active_root = session.active_root;
-    write_json(&path, &stored)
+    true
 }
 
 /// Keeps "files open last time" separately: it runs on every cursor move,
@@ -1212,8 +1226,9 @@ mod compat {
         assert!(sounds.agent_task_sounds && !sounds.agent_waiting_sound && !sounds.agent_plan_sound);
         assert!(legacy.notification_center_enabled);
         let disabled: Settings = serde_json::from_value(serde_json::json!({
-            "notificationCenterEnabled": false
+            "notificationCenterEnabled": false, "agentTaskSounds": false
         })).unwrap();
+        assert!(!disabled.agent_task_sounds);
         assert!(!disabled.notification_center_enabled);
         assert!(!legacy.agent_recovery);
         let enabled: Settings = serde_json::from_value(serde_json::json!({ "agentRecovery": true })).unwrap();
@@ -1364,6 +1379,22 @@ mod compat {
     #[test]
     fn broken_settings_are_rejected_not_panicking() {
         assert!(serde_json::from_str::<Settings>("{ not json").is_err());
+    }
+
+    #[test]
+    fn layout_writes_follow_the_last_project_without_replacing_other_session_fields() {
+        let mut stored = Session { active_tab: Some("main.rs".into()), ..Session::default() };
+        let project = |root: &str| Session {
+            last_workspace: Some(root.into()),
+            active_root: Some(root.into()),
+            roots: vec![root.into()],
+            ..Session::default()
+        };
+        assert!(super::merge_layout(&mut stored, project("one")));
+        assert!(!super::merge_layout(&mut stored, project("one")));
+        assert!(super::merge_layout(&mut stored, project("two")));
+        assert!(super::merge_layout(&mut stored, project("one")));
+        assert_eq!(stored.active_tab.as_deref(), Some("main.rs"));
     }
 
     /// Session files must preserve unknown fields too

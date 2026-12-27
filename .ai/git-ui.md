@@ -35,10 +35,10 @@ keywords:
 Status/actions: [git.md](./git.md); controls/graph: [git-extensions.md](./git-extensions.md). Labels distinguish
 global, repository and window-only scope; new copy needs all six locales.
 
+- Suspend Git timers in hidden windows. Visible unfocused windows keep local polling. Remote fetch resumes at its existing deadline on focus. Serialize each sweep across roots.
 - Amend and skip-checks default off and reset after success. Normal commits keep hooks; managed amendments/history
   integrations follow [git.md](./git.md).
-- Temporary identity is window-only for the active project and never enters export or broadcasts. Effective identity
-  reads inherited Git config; saved project identity writes that repo, global writes global config and `git_ui.rs`
+- Temporary identity is window-only for the active project and never enters export or broadcasts. Batch name/email by scope, respect includes and last values, and share concurrent project reads. Forced reloads supersede stale replies. Effective identity reads inherited Git config; saved project identity writes that repo, global writes global config and `git_ui.rs`
   validates overrides without rewriting config.
 - Recent messages load only while open, snapshot atomically and survive input clearing. Limits live in
   `commitMessageLimits.json`; retired templates leave state/export. History failures report separately.

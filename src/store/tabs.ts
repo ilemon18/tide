@@ -1,3 +1,4 @@
+import { invalidateMarkdownImages } from '../editor/markdownDocs'
 import { resolveFileOpenDestination } from '../lib/fileOpen'
 import type { EditorState } from '@codemirror/state'
 import { EditorView } from '@codemirror/view'
@@ -10,6 +11,7 @@ import {
   clearEditorStates,
   createFileState,
   dropEditorState,
+  enforceEditorBudget,
   getEditorState,
   markCleanDoc,
   reconfigureTheme,
@@ -19,7 +21,7 @@ import {
 } from '../editor/stateCache'
 import { getEditorView } from '../editor/viewRef'
 import { createMirrorState, forwardDocChange, getLinkedView } from '../editor/mirror'
-import { mirrorKey, tabIdOfStateKey } from '../editor/stateKeys'
+import { mirrorKey } from '../editor/stateKeys'
 import {
   captureScrollSpot,
   dropScrollRatio,
@@ -275,9 +277,9 @@ export function editorStateKey(tabId: string, groupId: TabGroupId, groups: TabGr
  * A mounted view gets a transaction (undo history and caret mapping work); an unmounted one (background save)
  * replaces the cached EditorState, and each pane restores its viewport from the line anchor on remount.
  */
-function replaceDocText(id: string, next: string) {
+function replaceDocText(id: string, next: string, previous?: string) {
   const state = getEditorState(id)
-  if (!state || state.doc.toString() === next) return
+  if (!state || (previous ?? state.doc.toString()) === next) return
   const changes = { from: 0, to: state.doc.length, insert: next }
   const selection = mapSelectionByLine(state, next)
   const view = getEditorView()
@@ -366,7 +368,7 @@ type TabsStore = {
   /** Activate the most recently opened ordinary file tab for a project; excludes comparison tabs. */
   openRecentFile: (root: string) => boolean
   /** Agent chat tabs: one per conversation; an already open id is activated */
-  openChat: (chatId: string, root: string, title: string) => void
+  openChat: (chatId: string, root: string, title: string, background?: boolean) => void
   /** Open a chat in the active layout: fill an empty editor, otherwise keep files in primary and split */
   openChatInRight: (chatId: string, root: string, title: string) => void
   /** Restore a history chat into the pane that already hosts chats, preserving split and existing tabs. */
@@ -460,7 +462,7 @@ type TabsStore = {
   /** Go to a line in the current file (⌃G / `:42` in quick open; `col` is used by the structure view) */
   jumpToLine: (line: number, col?: number) => void
   /** Restore last session's files at startup (skips deleted / oversized files) */
-  restoreOpenTabs: (root: string, tabs: SavedTab[], activeRel: string | null) => Promise<void>
+  restoreOpenTabs: (root: string, tabs: SavedTab[], activeRel: string | null, treeReady?: Promise<void>) => Promise<void>
   pinTab: (id: string, pinned: boolean) => void
   /** Toggle source vs image preview (SVG only for now); display only, editor state and file untouched */
   togglePreview: (id: string) => void
@@ -487,6 +489,37 @@ type TabsStore = {
 
 const autoSaveTimers = new Map<string, ReturnType<typeof setTimeout>>()
 const suspendedSaves = new Set<string>()
+const diskReads = new WeakMap<Tab, symbol>()
+const DISK_CONCURRENCY = 6
+
+async function forEachDiskTab(tabs: Tab[], visit: (tab: Tab) => Promise<void>) {
+  const active = new Set(useTabs.getState().groups.map(group => group.activeId))
+  tabs.sort((a, b) => Number(active.has(b.id)) - Number(active.has(a.id)))
+  let cursor = 0
+  const worker = async () => {
+    while (cursor < tabs.length) await visit(tabs[cursor++])
+  }
+  await Promise.all(Array.from({ length: Math.min(DISK_CONCURRENCY, tabs.length) }, worker))
+}
+
+function diskPathMatcher(paths: string[] | undefined, force: boolean): (rel: string) => boolean {
+  if (!paths) return () => true
+  const exact = new Set(paths)
+  if (force) return (rel: string) => exact.has(rel)
+  // Keep parents separate so a change to src/a never matches its sibling src/b.
+  const parents = new Set<string>()
+  for (const path of exact) {
+    for (let dir = dirname(path); dir && !parents.has(dir); dir = dirname(dir)) parents.add(dir)
+  }
+  return (rel: string) => {
+    if (parents.has(rel) || exact.has(rel)) return true
+    for (let dir = dirname(rel); dir; dir = dirname(dir)) {
+      if (exact.has(dir)) return true
+    }
+    return false
+  }
+}
+
 const saveVersions = new Map<string, number>()
 const pendingWrites = new Map<string, Set<Promise<unknown>>>()
 
@@ -1499,27 +1532,24 @@ export const useTabs = create<TabsStore>((set, get) => ({
     return true
   },
 
-  openChat: (chatId, root, title) => {
-    const id = `chat:${chatId}`
-    const existing = get().tabs.find((t) => t.id === id)
+  openChat: (chatId, root, title, background = false) => {
+    const tab = chatTab(chatId, root, title)
+    const { id } = tab
+    const state = get()
+    const existing = state.tabs.find((t) => t.id === id)
     if (existing) {
-      get().activate(id)
+      if (!background) get().activate(id)
       if (existing.name !== title) get().setTabName(id, title)
       return
     }
-    const groupId = get().activeGroupId
-    const tab: Tab = {
-      id,
-      root,
-      kind: 'chat',
-      rel: '',
-      name: title,
-      dirty: false,
-      readOnly: true,
-      tier: 'full',
-      pinned: false,
-      temporary: false,
-      mtime: 0,
+    const groupId = state.activeGroupId
+    if (background && state.activeId) {
+      set({
+        tabs: [...state.tabs, tab],
+        groups: state.groups.map(group => group.id === groupId
+          ? { ...group, order: [...group.order, id] } : group),
+      })
+      return
     }
     changeLayout({
       tabs: [...get().tabs, tab],
@@ -2388,7 +2418,8 @@ export const useTabs = create<TabsStore>((set, get) => ({
     }, true)
   },
 
-  restoreOpenTabs: async (root, saved, activeRel) => {
+  restoreOpenTabs: async (root, saved, activeRel, treeReady) => {
+    const owner = useWorkspace.getState().roots.find(node => node.id === root)
     // Saved order, duplicates dropped, bounded by the restore budget (lightweight mode restores fewer)
     const limit = budget.restoredTabs()
     const seen = new Set<string>()
@@ -2398,7 +2429,7 @@ export const useTabs = create<TabsStore>((set, get) => ({
       seen.add(item.rel)
       list.push(item)
     }
-    if (list.length === 0) return
+    if (list.length === 0) return treeReady
     // The active file can fall outside the restore limit, particularly in lightweight mode.
     if (activeRel && !seen.has(activeRel)) {
       const active = saved.find(item => item.rel === activeRel)
@@ -2471,18 +2502,20 @@ export const useTabs = create<TabsStore>((set, get) => ({
         }
       }
     }
-    await Promise.all(
-      Array.from({ length: Math.min(RESTORE_CONCURRENCY, list.length) }, () => worker()),
-    )
-
-    const restored = slots.filter((tab): tab is Tab => tab !== null)
+    await Promise.all([
+      treeReady,
+      ...Array.from({ length: Math.min(RESTORE_CONCURRENCY, list.length) }, () => worker()),
+    ])
+    if (owner && !useWorkspace.getState().roots.some(node => node.id === root && node.lifetime === owner.lifetime)) return
+    const live = get()
+    const restored = slots.filter((tab): tab is Tab => tab !== null && !live.tabs.some(item => item.id === tab.id))
     if (restored.length === 0) return
 
     const targetRel =
       activeRel && restored.some((tab) => tab.rel === activeRel)
         ? activeRel
         : restored[restored.length - 1].rel
-    const targetId = fileTabId(root, targetRel)
+    const targetId = live.activeId ?? fileTabId(root, targetRel)
 
     // One commit: the whole set of tabs is in the group before React paints, so they never appear one by one
     set((state) => {
@@ -2503,6 +2536,7 @@ export const useTabs = create<TabsStore>((set, get) => ({
       return { tabs: [...state.tabs, ...restored], groups, activeId: targetId, cursors }
     })
 
+    if (live.activeId) return
     // One reveal for the file being restored, not one per tab: that repeated scroll / expand is what made the
     // explorer look like it was animating
     useWorkspace.getState().setActiveRoot(root)
@@ -2559,27 +2593,28 @@ export const useTabs = create<TabsStore>((set, get) => ({
     // No status yet / git errored: leave tabs alone
     if (!status || status.error) return
 
-    // Suspect only files the status does not mention at all; the rest are assumed alive
-    const listed = (rel: string) =>
-      [...status.staged, ...status.changes, ...status.untracked, ...status.conflicts].some(
-        (file) => file.path === rel,
-      )
-    const suspects = get().tabs.filter(
-      (tab) =>
-        tab.root === root && tab.kind === 'diff' &&
-        (!paths || paths.includes(tab.rel)) && !listed(tab.rel),
-    )
-    if (suspects.length === 0) return
+    const diffs = get().tabs.filter(tab => tab.root === root && tab.kind === 'diff')
+    if (!diffs.length) return
+    const touched = paths && new Set(paths)
+    const missing = new Set(diffs.filter(tab => !touched || touched.has(tab.rel)).map(tab => tab.rel))
+    for (const files of [status.staged, status.changes, status.untracked, status.conflicts]) {
+      for (const file of files) {
+        if (!missing.size) return
+        missing.delete(file.path)
+      }
+    }
+    if (!missing.size) return
+    const suspects = diffs.filter(tab => missing.has(tab.rel))
 
     // Content change / commit / unstage only make the diff empty and must not close a tab the user is
     // reading; close only when the file really vanished from disk (deleted / renamed)
-    for (const tab of suspects) {
+    await forEachDiskTab(suspects, async tab => {
       try {
         await api.statFile(tab.root, tab.rel)
       } catch {
-        void get().close(tab.id)
+        if (get().tabs.includes(tab)) void get().close(tab.id)
       }
-    }
+    })
   },
 
   flagDiskChanged: (id) => {
@@ -2613,44 +2648,53 @@ export const useTabs = create<TabsStore>((set, get) => ({
   refreshFromDisk: async (root, options) => {
     const { force = false, paths } =
       typeof options === 'boolean' ? { force: options, paths: undefined } : (options ?? {})
-    const matchesPath = (tab: Tab) =>
-      (force || !suspendedSaves.has(fileSaveKey(tab.root, tab.rel))) &&
-      (!paths || paths.some(
-        (path) =>
-          path === tab.rel ||
-          (!force && (tab.rel.startsWith(`${path}/`) || path.startsWith(`${tab.rel}/`))),
-      ))
-    if (force) {
-      for (const tab of get().tabs) {
-        if (tab.root === root && matchesPath(tab)) cancelAutoSave(tab.id)
+    const matchesPath = diskPathMatcher(paths, force)
+    if (force) invalidateMarkdownImages(root, paths)
+    const read = Symbol()
+    const initial = get().tabs.filter(tab => tab.root === root && matchesPath(tab.rel) &&
+      (force || !suspendedSaves.has(fileSaveKey(tab.root, tab.rel))))
+    const drafts = new Map<Tab, EditorState['doc']>()
+    for (const tab of initial) {
+      if (tab.kind !== 'file' && tab.kind !== 'image') continue
+      diskReads.set(tab, read)
+      if (force && tab.dirty) {
+        const doc = getEditorState(tab.id)?.doc
+        if (doc) drafts.set(tab, doc)
       }
+    }
+    let snapshot = get().tabs
+    let liveTabs = new Set(snapshot)
+    const owns = (tab: Tab) => {
+      if (snapshot !== get().tabs) {
+        snapshot = get().tabs
+        liveTabs = new Set(snapshot)
+      }
+      return diskReads.get(tab) === read && liveTabs.has(tab) &&
+        (force || !suspendedSaves.has(fileSaveKey(tab.root, tab.rel))) &&
+        (!drafts.has(tab) || drafts.get(tab) === getEditorState(tab.id)?.doc)
+    }
+    if (force) {
+      for (const tab of initial) cancelAutoSave(tab.id)
     } else {
       // A dirty buffer must win until the user decides: mark the external change and stop auto-save.
-      let newlyChanged = false
-      const dirtyTargets = get().tabs.filter((tab) =>
-        tab.root === root &&
-        (tab.kind === 'file' || tab.kind === 'diff') &&
-        tab.dirty && !tab.diskChanged && matchesPath(tab),
-      )
-      for (const tab of dirtyTargets) {
-        if (await get().checkDiskChanged(tab.id)) newlyChanged = true
+      const dirtyTargets = initial.filter(tab =>
+        (tab.kind === 'file' || tab.kind === 'diff') && tab.dirty && !tab.diskChanged)
+      if (dirtyTargets.length) {
+        let newlyChanged = false
+        await forEachDiskTab(dirtyTargets, async tab => {
+          if (await get().checkDiskChanged(tab.id)) newlyChanged = true
+        })
+        if (newlyChanged) useUi.getState().toast(t('toast.diskChanged'), 'error')
       }
-      if (newlyChanged) useUi.getState().toast(t('toast.diskChanged'), 'error')
     }
 
     // Diff / file / git-graph tabs survive external changes: bump diffEpoch so DiffView, DiffRuler,
     // and GitGraphView refetch. Only touched files match when paths are provided.
-    const hitsDiff = (tab: Tab) => {
-      if (tab.root !== root) return false
-      if (tab.kind !== 'diff' && tab.kind !== 'file' && tab.kind !== 'git-graph') return false
-      // No paths = full refresh (branch switch / stage / commit); with paths only those match
-      return matchesPath(tab)
-    }
-    const affectedTabs = get().tabs.filter((tab) => tab.root === root && matchesPath(tab))
-    if (paths ? affectedTabs.length > 0 : get().tabs.some(hitsDiff)) {
+    if (paths ? initial.length > 0 : initial.some(tab =>
+      tab.kind === 'diff' || tab.kind === 'file' || tab.kind === 'git-graph')) {
       const diffEpoch = { ...get().diffEpoch }
       if (paths) {
-        for (const tab of affectedTabs) diffEpoch[tab.id] = (diffEpoch[tab.id] ?? 0) + 1
+        for (const tab of initial) diffEpoch[tab.id] = (diffEpoch[tab.id] ?? 0) + 1
       } else {
         diffEpoch[root] = (diffEpoch[root] ?? 0) + 1
       }
@@ -2662,46 +2706,33 @@ export const useTabs = create<TabsStore>((set, get) => ({
     await get().syncDiffTabs(
       root,
       useGit.getState().statuses[root],
-      affectedTabs.map((tab) => tab.rel),
+      initial.map((tab) => tab.rel),
     )
 
-    // No reloadable text for image previews: sync mtime into the tab so ImageView rereads
-    for (const tab of get().tabs.filter((t) => t.root === root && t.kind === 'image' && matchesPath(t))) {
-      try {
-        const stat = await api.statFile(tab.root, tab.rel)
-        const current = get().tabs.find((t) => t.id === tab.id)
-        if (!current || current.mtime === stat.mtime) continue
-        set({
-          tabs: get().tabs.map((t) =>
-            t.id === tab.id ? { ...t, mtime: stat.mtime, size: stat.size } : t,
-          ),
-        })
-      } catch {
-        /* Deleted files are handled by onDeleted */
-      }
-    }
-
-    const targets = get().tabs.filter(
-      (t) =>
-        t.root === root && t.kind === 'file' && matchesPath(t) &&
-        (force || !t.dirty) && (!t.readOnly || (force && paths !== undefined)),
-    )
+    const visible = (tab: Tab) => get().groups.some(group => group.activeId === tab.id)
+    const targets = initial.filter(tab => tab.kind === 'image' || (tab.kind === 'file' &&
+      (force || !tab.dirty) && (!tab.readOnly || (force && paths !== undefined))))
+    targets.sort((a, b) => Number(visible(b)) - Number(visible(a)))
+    const background = new Map<Tab, Partial<Tab>>()
 
     // Compare mtime / size with a cheap stat first: unchanged means no work (git add / own save keeps undo
     // history). Only the current file rereads and rebuilds now; background files drop their cache and reread
     // on activation, so a checkout does not pull every big file into memory.
-    const CONCURRENCY = 6
     let cursor = 0
     const worker = async () => {
       while (cursor < targets.length) {
-        const tab = targets[cursor]
-        cursor += 1
+        const tab = targets[cursor++]
+        if (!owns(tab)) continue
+        const original = tab.kind === 'file' && visible(tab) ? getEditorState(tab.id)?.doc : undefined
+        const unchanged = () => owns(tab) && (!original || original === getEditorState(tab.id)?.doc)
         try {
           const stat = await api.statFile(tab.root, tab.rel)
-          const current = get().tabs.find((t) => t.id === tab.id)
-          // Skip if closed, modified or reopened meanwhile, so nothing the user is writing gets overwritten
-          if (!current || (current.readOnly && !(force && paths !== undefined))) continue
-          if (!force && current.dirty) continue
+          if (!unchanged()) continue
+          if (tab.kind === 'image') {
+            if (tab.mtime !== stat.mtime || tab.size !== stat.size) background.set(tab, stat)
+            continue
+          }
+          const current = tab
           if (!force && current.mtime === stat.mtime && current.size === stat.size) continue
           if (force) cancelAutoSave(current.id)
 
@@ -2717,15 +2748,13 @@ export const useTabs = create<TabsStore>((set, get) => ({
           }
           useBlame.getState().invalidate(current.id)
 
-          if (!get().groups.some((g) => g.activeId === current.id)) {
-            dropEditorState(current.id)
-            set({
-              tabs: get().tabs.map((t) => (t.id === current.id ? { ...t, ...meta } : t)),
-            })
+          if (!visible(current)) {
+            background.set(current, meta)
             continue
           }
 
           const payload = await api.readFile(current.root, current.rel)
+          if (!unchanged()) continue
           if (payload.binary) {
             if (force && paths) await closeMany([current.id], true)
             continue
@@ -2733,7 +2762,6 @@ export const useTabs = create<TabsStore>((set, get) => ({
           const settings = useSettings.getState()
           // Disk content changed: line ending / indent may have changed too, detect again
           const textMeta = detectTextMeta(payload.content)
-          dropEditorState(current.id)
           const state = await createFileState({
             id: current.id,
             root: current.root,
@@ -2746,7 +2774,10 @@ export const useTabs = create<TabsStore>((set, get) => ({
             useTabs: textMeta.useTabs,
             wordWrap: current.wordWrap ?? settings.wordWrap,
             inlineBlame: settings.inlineBlame,
-          })
+          }, unchanged)
+          if (!state) continue
+          drafts.delete(current)
+          if (!owns(current) || getEditorState(current.id)?.doc !== state.doc) continue
           // The file being viewed swaps to the new content at once
           applyActiveState(current.id, state)
           set({
@@ -2755,6 +2786,8 @@ export const useTabs = create<TabsStore>((set, get) => ({
                 ? {
                     ...t,
                     ...meta,
+                    mtime: payload.mtime,
+                    size: payload.size,
                     eol: textMeta.eol,
                     indentSize: textMeta.indentSize,
                     useTabs: textMeta.useTabs,
@@ -2766,7 +2799,7 @@ export const useTabs = create<TabsStore>((set, get) => ({
           const updated = get().tabs.find((t) => t.id === current.id)
           if (updated) useBlame.getState().scheduleFetch(updated)
         } catch (error) {
-          if (force && paths) {
+          if (force && paths && tab.kind === 'file' && unchanged()) {
             // Discard already succeeded on disk: an unreadable replacement must never leave
             // the obsolete editor buffer available to a later manual save or autosave.
             await closeMany([tab.id], true)
@@ -2776,9 +2809,25 @@ export const useTabs = create<TabsStore>((set, get) => ({
         }
       }
     }
-    await Promise.all(
-      Array.from({ length: Math.min(CONCURRENCY, targets.length) }, () => worker()),
-    )
+    // A background tab may have become visible during another read. Requeue it
+    // through the same bounded workers instead of dropping the mounted editor.
+    while (cursor < targets.length) {
+      await Promise.all(Array.from({ length: Math.min(DISK_CONCURRENCY, targets.length - cursor) }, worker))
+      const updates = new Map<Tab, Partial<Tab>>()
+      for (const [tab, meta] of background) {
+        if (!owns(tab)) continue
+        if (tab.kind === 'file') {
+          if (visible(tab)) {
+            targets.push(tab)
+            continue
+          }
+          dropEditorState(tab.id)
+        }
+        updates.set(tab, meta)
+      }
+      background.clear()
+      if (updates.size) set({ tabs: get().tabs.map(tab => updates.has(tab) ? { ...tab, ...updates.get(tab) } : tab) })
+    }
 
     // Deliberately no reveal here: applyActiveState already keeps the caret when swapping state, and
     // dispatching from an early snapshot would overwrite what the user typed meanwhile (a caret jump)
@@ -2837,6 +2886,16 @@ export const useTabs = create<TabsStore>((set, get) => ({
     const prepare = !opts?.skipFormatting && !tab.diskChanged && !(tab.dirty && mayEdit && await get().checkDiskChanged(id))
     if (saveCancelled()) return false
 
+    let snapshot = state.doc
+    let serialized: string | undefined
+    const textOf = (doc: EditorState['doc']) => {
+      if (snapshot !== doc) {
+        snapshot = doc
+        serialized = undefined
+      }
+      return serialized ??= doc.toString()
+    }
+
     // Format on save: only for files with a formatter, not too big, not read-only. The backend picks a tool by
     // extension and pipes text through stdin → stdout; a failure just means unformatted. Manual-only mode
     // never rewrites files here.
@@ -2847,7 +2906,7 @@ export const useTabs = create<TabsStore>((set, get) => ({
       state.doc.length <= FORMAT_MAX_CHARS
     ) {
       try {
-        const result = await formatWithSelectedTool(tab.root, tabFileRel(tab), state.doc.toString())
+        const result = await formatWithSelectedTool(tab.root, tabFileRel(tab), textOf(state.doc))
         if (saveCancelled()) return false
         if (result.error && !opts?.quiet) useUi.getState().toast(result.error, 'error')
         // If typing continued while the formatter ran, save the live text unformatted rather
@@ -2855,7 +2914,7 @@ export const useTabs = create<TabsStore>((set, get) => ({
         const live = getEditorState(id)
         if (result.changed && result.text !== null && live?.doc === state.doc &&
             !get().tabs.find(item => item.id === id)?.diskChanged) {
-          replaceDocText(id, result.text)
+          replaceDocText(id, result.text, textOf(state.doc))
         }
       } catch {
         /* Formatting is a bonus: any error must not block the save */
@@ -2865,17 +2924,16 @@ export const useTabs = create<TabsStore>((set, get) => ({
     // Tidy before save (optional in settings): edits the buffer itself,
     // else the trimmed whitespace stays in the editor and the next save writes it back
     if (saveCancelled()) return false
-    if (prepare && !get().tabs.find(item => item.id === id)?.diskChanged) {
-      replaceDocText(
-        id,
-        tidyText((getEditorState(id) ?? state).doc.toString(), {
-          trim: settings.trimTrailingWhitespace,
-          finalNewline: settings.insertFinalNewline,
-        }),
-      )
+    if (prepare && (settings.trimTrailingWhitespace || settings.insertFinalNewline) &&
+        !get().tabs.find(item => item.id === id)?.diskChanged) {
+      const before = textOf((getEditorState(id) ?? state).doc)
+      replaceDocText(id, tidyText(before, {
+        trim: settings.trimTrailingWhitespace,
+        finalNewline: settings.insertFinalNewline,
+      }), before)
     }
-    // Documents are \n internally: CRLF files must be converted back before writing, else the whole file is rewritten
-    const text = (getEditorState(id) ?? state).doc.toString()
+    const written = (getEditorState(id) ?? state).doc
+    const text = textOf(written)
     const content = tab.eol === 'crlf' ? text.replace(/\n/g, '\r\n') : text
     // Re-check immediately before writing: the stat narrows the watcher/auto-save race.
     if ((tab.dirty || tab.diskChanged) && await get().checkDiskChanged(id)) {
@@ -2890,7 +2948,8 @@ export const useTabs = create<TabsStore>((set, get) => ({
         compareTabId: id,
         danger: true,
       })
-      if (!overwrite || getEditorState(id)?.doc.toString() !== text) return false
+      const liveDoc = getEditorState(id)?.doc
+      if (!overwrite || (liveDoc !== written && liveDoc?.toString() !== text)) return false
     }
     if (saveCancelled()) return false
     try {
@@ -2905,7 +2964,7 @@ export const useTabs = create<TabsStore>((set, get) => ({
       // Typing may continue during the write: clean only if the document still equals what was written,
       // otherwise keep dirty so the next auto-save saves the new text (else that input is silently lost)
       const live = getEditorState(id)
-      const unchanged = !live || live.doc.toString() === text
+      const unchanged = !live || live.doc === written || live.doc.toString() === text
       // What is on disk now is the baseline: undoing back to it clears the modification
       if (unchanged && live) markCleanDoc(id, live.doc)
       set({
@@ -2921,6 +2980,7 @@ export const useTabs = create<TabsStore>((set, get) => ({
             : t,
         ),
       })
+      if (unchanged && tab.dirty) enforceEditorBudget()
       signals.onSaved(tab.root, tab.rel)
       // Auto-save skips blame: the content is not committed yet and results barely change,
       // but each run costs a new cache entry + a git subprocess
@@ -3300,12 +3360,10 @@ signals.onOpenImport = (root, rel) =>
     // node_modules is a hidden, non-expandable tree branch: revealing it would end in a false not-found toast.
     revealInTree: !isUnder(rel, 'node_modules'),
   })
-signals.isPinned = (id) => {
-  const state = useTabs.getState()
-  // Mirror-state keys carry a @secondary suffix; pinning follows the tab it represents
-  const tabId = tabIdOfStateKey(id)
-  // Keep whatever each pane is showing (after a split, don't pin only the left side)
-  if (state.groups.some((g) => g.activeId === tabId)) return true
-  const tab = state.tabs.find((t) => t.id === tabId)
-  return Boolean(tab?.dirty || tab?.pinned)
+signals.pinnedEditorTabs = () => {
+  const { groups, tabs } = useTabs.getState()
+  const pinned = new Set<string>()
+  for (const group of groups) if (group.activeId) pinned.add(group.activeId)
+  for (const tab of tabs) if (tab.dirty || tab.pinned) pinned.add(tab.id)
+  return pinned
 }

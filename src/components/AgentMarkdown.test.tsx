@@ -147,6 +147,10 @@ it('reuses only independent Markdown prefixes and preserves unfinished fences an
   const parts = streamingBlocks(prose + fence)
   expect(parts.length).toBeGreaterThan(1)
   expect(parts.join('')).toBe(prose + fence)
+  const prefix = parts.slice(0, -1)
+  const appended = prose + fence + 'more'
+  expect(streamingBlocks(appended, prefix)).toEqual(streamingBlocks(appended))
+  expect(streamingBlocks(linked, prefix)).toEqual([linked])
   const { container, rerender } = render(<AgentMarkdown live text={prose + fence} />)
   const output = container.textContent
   rerender(<AgentMarkdown text={prose + fence} />)

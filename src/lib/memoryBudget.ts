@@ -46,6 +46,9 @@ let preview = previewLimits.defaults
 export function setGitPreviewLimits(bytes: number, lines: number) { preview = normalizeGitPreview(bytes, lines) }
 
 export const budget = {
+  markdownImageEntries: () => lightMemory() ? 16 : 64,
+  markdownImageBytes: () => (lightMemory() ? 4 : 16) * 1024 * 1024,
+  markdownImageReads: () => lightMemory() ? 1 : 3,
   voiceSeconds: () => 300,
   voiceLevels: () => 28,
   gitPreviewBytes: (expanded = false) => Math.floor((expanded ? previewLimits.expanded : preview).bytes / (lightMemory() ? previewLimits.lightDivisor : 1)),

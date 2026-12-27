@@ -1,6 +1,7 @@
 import { AgentVoiceSettings } from './AgentVoiceSettings'
 import { SearchField, Textarea } from './Fields'
 import { useShallow } from 'zustand/react/shallow'
+import { IconButton } from './Button'
 import { playClip } from '../lib/agentTaskSounds'
 import { Row, Card, Toggle, SettingReset } from './SettingsControls'
 import { ReleaseNotes } from './ReleaseNotes'
@@ -112,6 +113,8 @@ const REPOSITORY_URL = 'https://github.com/ilemon18/tide'
 /** Settings page: a normal editor-area tab (`kind: 'settings'`), section nav on the left, items on the right, each scrolling on its own. */
 export function SettingsView() {
   const t = useT()
+  const previewSound = (sound: Parameters<typeof playClip>[0]) =>
+    playClip(sound, () => useUi.getState().toast(t('settings.agent.soundFailed'), 'error'))
   const section = useUi((s) => s.settingsSection)
   const setSection = useUi((s) => s.setSettingsSection)
   const [modified, setModified] = useState(false)
@@ -771,7 +774,7 @@ export function SettingsView() {
               disabled={!settings.agentEnabled}
               onChange={value => {
                 set('agentTaskSounds', value)
-                if (value && useSettings.getState().agentCompletedSound) playClip('completed')
+                if (value && useSettings.getState().agentCompletedSound) previewSound('completed')
               }} />
           </Row>
           {settings.agentTaskSounds && ([
@@ -781,10 +784,15 @@ export function SettingsView() {
             ['agentFailedSound', 'settings.agent.failedSound', 'failed'],
           ] as const).map(([key, label, sound]) => (
             <Row key={key} reset={resetFor(key)} label={t(label)}>
+              <IconButton size="sm" label={t('settings.agent.previewSound', { label: t(label) })}
+                data-tip={t('settings.agent.previewSound', { label: t(label) })}
+                disabled={!settings.agentEnabled} onClick={() => previewSound(sound)}>
+                <Icon name="play" size={13} />
+              </IconButton>
               <Toggle ariaLabel={t(label)} value={settings[key]} disabled={!settings.agentEnabled}
                 onChange={value => {
                   set(key, value)
-                  if (value) playClip(sound)
+                  if (value) previewSound(sound)
                 }} />
             </Row>
           ))}

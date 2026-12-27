@@ -222,6 +222,8 @@ it('disables context-menu closes that would remove a running Agent tab', () => {
   const items = contextMenu.current!.items
   expect(items.find(entry => entry.label === 'tabs.close')?.disabled).toBe(true)
   expect(items.find(entry => entry.label === 'tabs.closeAll')?.disabled).toBe(true)
+  act(() => useAgent.setState({ chats: { one: chat('idle') } }))
+  expect(contextMenu.current!.items.find(entry => entry.label === 'tabs.close')?.disabled).toBe(false)
   expect(items.find(entry => entry.label === 'tabs.closeUnmodified')?.disabled).toBe(true)
 })
 

@@ -383,6 +383,53 @@ it('includes temporary identity in commit options without persisting it', async 
   await useGit.getState().commit('/repo', 'message', { amend: true, skipHooks: true })
   expect(api.gitCommit).toHaveBeenCalledWith('/repo', 'message', { amend: true, skipHooks: true, identity: { name: 'Temp', email: 't@example.invalid' }, resetAuthor: true })
 })
+it('shares identity reads and discards stale replies after a forced reload', async () => {
+  const old = deferred<unknown>()
+  const current = { useGlobal: true, global: {}, effective: {} }
+  api.gitIdentity.mockReturnValueOnce(old.promise).mockResolvedValueOnce(current)
+  const first = useGit.getState().loadIdentity('/repo')
+  const second = useGit.getState().loadIdentity('/repo')
+  expect(api.gitIdentity).toHaveBeenCalledOnce()
+  await useGit.getState().loadIdentity('/repo', true)
+  old.resolve({ useGlobal: false })
+  await Promise.all([first, second])
+  expect(useGit.getState().identities['/repo']).toBe(current)
+})
+
+it('consumes older scheduled edits but preserves changes during a status read', async () => {
+  vi.useFakeTimers()
+  try {
+    const git = useGit.getState()
+    const slow = deferred<GitStatus>()
+    api.gitStatus.mockReturnValueOnce(slow.promise)
+    git.scheduleRefresh('/repo')
+    const first = git.refresh('/repo', true)
+    await vi.advanceTimersByTimeAsync(400)
+    slow.resolve(status())
+    await first
+    expect(api.gitStatus).toHaveBeenCalledOnce()
+    const waiting = deferred<GitStatus>()
+    api.gitStatus.mockReturnValueOnce(waiting.promise)
+    git.scheduleRefresh('/repo')
+    const read = git.refresh('/repo', true)
+    git.scheduleRefresh('/repo')
+    waiting.resolve(status())
+    await read
+    await vi.advanceTimersByTimeAsync(400)
+    expect(api.gitStatus).toHaveBeenCalledTimes(3)
+
+    api.gitStatus.mockRejectedValueOnce(new Error('interrupted'))
+    git.scheduleRefresh('/repo')
+    await git.refresh('/repo', false, true)
+    await vi.advanceTimersByTimeAsync(400)
+    expect(api.gitStatus).toHaveBeenCalledTimes(5)
+    await vi.advanceTimersByTimeAsync(400)
+    expect(api.gitStatus).toHaveBeenCalledTimes(5)
+  } finally {
+    vi.useRealTimers()
+  }
+})
+
 it('skips automatic status refresh when disabled but allows explicit refresh', async () => {
   useGit.setState({ preferences: { ...DEFAULT_GIT_PREFERENCES, autoRefresh: false } })
   await useGit.getState().refresh('/repo')

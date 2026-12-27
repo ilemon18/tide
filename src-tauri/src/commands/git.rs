@@ -4244,6 +4244,12 @@ mod tests {
         assert_eq!(info.effective.email, "included@example.invalid");
         assert!(!info.use_global);
         assert_eq!(repo.read(".git/config"), before);
+
+        repo.write(".git/identity", "[user]\n name = First\n name = Last\n email =\n");
+        let override_info = super::super::git_ui::read_identity(repo.path()).unwrap();
+        assert_eq!(override_info.effective.name, "Last");
+        assert!(override_info.effective.email.is_empty());
+        assert!(!override_info.use_global);
     }
     #[test]
     fn project_preferences_preserve_git_modes_and_ignore_other_apps_config() {

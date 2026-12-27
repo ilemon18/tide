@@ -19,6 +19,9 @@ describe('terminal theme reports', () => {
     expect(first.enabled).toBe(false)
     const second = scanThemeReports(first, '31h')
     expect(second.enabled).toBe(true)
+    const colored = scanThemeReports(second, '\x1b[32mok\x1b[0m')
+    expect(colored.tail).toBe('')
+    expect(scanThemeReports(colored, 'next line')).toBe(colored)
   })
 
   it('leaves the state untouched for plain output', () => {

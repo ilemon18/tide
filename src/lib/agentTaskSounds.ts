@@ -15,18 +15,24 @@ export function playTaskSound(notices: ReadonlySet<TaskSoundNotice>, settings: S
   else if (settings.agentCompletedSound && (notices.has('completed') || notices.has('review'))) sound = 'completed'
   else return
 
-  if (playClip(sound)) nextSoundAt = performance.now() + 2000
+  const deadline = performance.now() + 2000
+  nextSoundAt = deadline
+  playClip(sound, () => {
+    if (nextSoundAt === deadline) nextSoundAt = 0
+  })
 }
 
 /** Local previews should not consume the background notification cooldown. */
-export function playClip(sound: Sound) {
+export function playClip(sound: Sound, onFailure: () => void) {
   try {
     current?.pause()
-    current = new Audio(`/sounds/agent/${sound}.wav`)
-    void current.play().catch(() => {})
-    return true
+    const clip = new Audio(`/sounds/agent/${sound}.wav`)
+    current = clip
+    void clip.play().catch(() => {
+      // Starting another preview intentionally interrupts this one.
+      if (current === clip) onFailure()
+    })
   } catch {
-    // WebView audio may be unavailable. Task notifications must still work.
-    return false
+    onFailure()
   }
 }

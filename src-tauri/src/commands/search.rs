@@ -1,5 +1,9 @@
+use std::collections::HashMap;
 use std::fs;
+use std::io::Read;
 use std::path::Path;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::Arc;
 
 use ignore::overrides::{Override, OverrideBuilder};
 use ignore::WalkBuilder;
@@ -19,6 +23,7 @@ const MAX_PREVIEW_CHARS: usize = 200;
 #[derive(Debug, Clone, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct SearchOptions {
+    pub scan: Option<(String, u64)>,
     pub case_sensitive: bool,
     pub regex: bool,
     pub whole_word: bool,
@@ -33,6 +38,7 @@ pub struct SearchOptions {
 impl Default for SearchOptions {
     fn default() -> Self {
         Self {
+            scan: None,
             case_sensitive: false,
             regex: false,
             whole_word: false,
@@ -63,7 +69,7 @@ pub struct SearchFile {
     pub matches: Vec<SearchMatch>,
 }
 
-#[derive(Serialize)]
+#[derive(Default, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SearchResponse {
     pub files: Vec<SearchFile>,
@@ -103,16 +109,11 @@ fn build_matcher(query: &str, options: &SearchOptions) -> AppResult<Regex> {
 /// The preview trims leading whitespace and turns tabs into spaces, so the offset
 /// must be remapped; if the match falls outside the 200-char window, cut from the
 /// match instead so it is always visible in the replace preview.
-fn preview_of(line: &str, match_byte_start: usize, match_chars: usize) -> (String, usize, usize) {
-    let leading_ws = line.chars().take_while(|c| c.is_whitespace()).count();
-    let match_char_start = line[..match_byte_start].chars().count();
-    let rel = match_char_start.saturating_sub(leading_ws);
-
-    let trimmed = line.trim();
-    let (source, start) = if rel >= MAX_PREVIEW_CHARS {
-        (trimmed.chars().skip(rel).collect::<String>(), 0usize)
+fn preview_of(trimmed: &str, matched: &str, offset: usize, match_chars: usize) -> (String, usize, usize) {
+    let (source, start) = if offset >= MAX_PREVIEW_CHARS {
+        (matched, 0)
     } else {
-        (trimmed.to_string(), rel)
+        (trimmed, offset)
     };
 
     let mut out = String::with_capacity(source.len().min(MAX_PREVIEW_CHARS));
@@ -228,23 +229,124 @@ fn build_overrides(
         .map_err(|e| AppError::p("search.invalidFilter", [("error", e.to_string())]))
 }
 
-#[tauri::command(async)]
-pub fn search_files(
+// A cancellation can reach Rust before its search. Keep the generation high-water
+// mark per webview session so a delayed start cannot displace a newer scan.
+#[derive(Default)]
+pub(crate) struct SearchScans(parking_lot::Mutex<HashMap<(String, String), Arc<AtomicU64>>>);
+
+impl SearchScans {
+    fn advance(&self, owner: &str, session: &str, generation: u64) -> Arc<AtomicU64> {
+        let mut scans = self.0.lock();
+        let latest = scans.entry((owner.into(), session.into())).or_default();
+        latest.fetch_max(generation, Ordering::Relaxed);
+        latest.clone()
+    }
+
+    pub(crate) fn release(&self, owner: &str) {
+        self.0.lock().retain(|(window, _), latest| {
+            if window != owner {
+                return true;
+            }
+            latest.store(u64::MAX, Ordering::Relaxed);
+            false
+        });
+    }
+}
+
+#[tauri::command]
+pub fn cancel_search(state: State<'_, AppState>, window: tauri::Window, scan: (String, u64)) {
+    state
+        .searches
+        .advance(window.label(), &scan.0, scan.1.saturating_add(1));
+}
+
+#[tauri::command]
+pub async fn search_files(
     state: State<'_, AppState>,
+    window: tauri::Window,
     root: String,
     query: String,
     options: SearchOptions,
 ) -> AppResult<SearchResponse> {
     if query.is_empty() {
-        return Ok(SearchResponse {
-            files: Vec::new(),
-            total: 0,
-            scanned: 0,
-            truncated: false,
+        return Ok(SearchResponse::default());
+    }
+    let scan = options
+        .scan
+        .as_ref()
+        .map(|(session, id)| (state.searches.advance(window.label(), session, *id), *id));
+    let root_path = state.authorize(&root)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        let cancelled = || {
+            scan.as_ref()
+                .is_some_and(|(latest, id)| latest.load(Ordering::Relaxed) != *id)
+        };
+        scan_files(root_path, query, options, cancelled)
+    })
+    .await
+    .map_err(|error| AppError::from(std::io::Error::other(error.to_string())))?
+}
+
+fn append_line_matches(
+    matcher: &Regex,
+    line: &str,
+    number: u32,
+    limit: usize,
+    matches: &mut Vec<SearchMatch>,
+) {
+    let mut hits = matcher.find_iter(line).peekable();
+    if hits.peek().is_none() {
+        return;
+    }
+    let without_indent = line.trim_start();
+    let indent_bytes = line.len() - without_indent.len();
+    let indent_chars = line[..indent_bytes].chars().count();
+    let trimmed = without_indent.trim_end();
+    let mut previous = 0;
+    let mut column = 0usize;
+    for m in hits.take(limit.min(20)) {
+        column += line[previous..m.start()].chars().count();
+        previous = m.start();
+        let matched_chars = m.as_str().chars().count();
+        let start = m.start().saturating_sub(indent_bytes).min(trimmed.len());
+        let (preview, preview_start, preview_length) = preview_of(
+            trimmed, &trimmed[start..], column.saturating_sub(indent_chars), matched_chars,
+        );
+        matches.push(SearchMatch {
+            line: number,
+            // Char offset, not byte: frontend slicing and CodeMirror both work in chars.
+            column: (column + 1) as u32,
+            length: matched_chars as u32,
+            preview,
+            preview_start: preview_start as u32,
+            preview_length: preview_length as u32,
         });
     }
+}
 
-    let root_path = state.authorize(&root)?;
+fn read_candidate(mut reader: impl Read, bytes: &mut Vec<u8>) -> std::io::Result<bool> {
+    const PREFIX: u64 = 4096;
+    bytes.clear();
+    reader.by_ref().take(PREFIX).read_to_end(bytes)?;
+    if bytes.contains(&0) {
+        return Ok(false);
+    }
+    if bytes.len() == PREFIX as usize {
+        // A file may grow after metadata was read.
+        reader.take(MAX_FILE_BYTES + 1 - PREFIX).read_to_end(bytes)?;
+    }
+    Ok(bytes.len() <= MAX_FILE_BYTES as usize)
+}
+
+fn scan_files(
+    root_path: std::path::PathBuf,
+    query: String,
+    options: SearchOptions,
+    cancelled: impl Fn() -> bool,
+) -> AppResult<SearchResponse> {
+    if cancelled() {
+        return Ok(SearchResponse::default());
+    }
     let matcher = build_matcher(&query, &options)?;
     let overrides = build_overrides(&root_path, &options.include, &options.exclude)?;
 
@@ -288,8 +390,12 @@ pub fn search_files(
             }
         });
     let walker = walker_builder.build();
+    let mut bytes = Vec::new();
 
     for entry in walker.flatten() {
+        if cancelled() {
+            return Ok(SearchResponse::default());
+        }
         if total >= max_results {
             truncated = true;
             break;
@@ -306,48 +412,30 @@ pub fn search_files(
         }
         scanned += 1;
 
-        let bytes = match fs::read(entry.path()) {
-            Ok(bytes) => bytes,
-            Err(_) => continue,
-        };
-        if bytes.iter().take(4096).any(|b| *b == 0) {
+        let Ok(file) = fs::File::open(entry.path()) else { continue };
+        if !read_candidate(file, &mut bytes).unwrap_or(false) {
             continue;
         }
 
         let text = String::from_utf8_lossy(&bytes);
-        // Result paths stay relative to the workspace root so "open at line" can locate them.
-        let rel = paths::rel_in(&root_path, entry.path())
-            .unwrap_or_else(|| entry.path().to_string_lossy().replace('\\', "/"));
-
         let mut matches: Vec<SearchMatch> = Vec::new();
         for (index, line) in text.lines().enumerate() {
+            if index % 128 == 0 && cancelled() {
+                return Ok(SearchResponse::default());
+            }
             if total >= max_results {
                 truncated = true;
                 break;
             }
-            let mut per_line = 0;
-            for m in matcher.find_iter(line) {
-                let matched_chars = m.as_str().chars().count();
-                let (preview, preview_start, preview_length) =
-                    preview_of(line, m.start(), matched_chars);
-                matches.push(SearchMatch {
-                    line: (index + 1) as u32,
-                    // Char offset, not byte: frontend slicing and CodeMirror both work in chars.
-                    column: (line[..m.start()].chars().count() + 1) as u32,
-                    length: matched_chars as u32,
-                    preview,
-                    preview_start: preview_start as u32,
-                    preview_length: preview_length as u32,
-                });
-                total += 1;
-                per_line += 1;
-                if per_line >= 20 || total >= max_results {
-                    break;
-                }
-            }
+            let before = matches.len();
+            append_line_matches(&matcher, line, (index + 1) as u32, max_results - total, &mut matches);
+            total += matches.len() - before;
         }
 
         if !matches.is_empty() {
+            // Result paths stay relative to the workspace root so "open at line" can locate them.
+            let rel = paths::rel_in(&root_path, entry.path())
+                .unwrap_or_else(|| entry.path().to_string_lossy().replace('\\', "/"));
             files.push(SearchFile { file: rel, matches });
             if files.len() >= max_files {
                 truncated = true;
@@ -481,6 +569,43 @@ pub fn replace_match(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn long_unicode_lines_keep_columns_and_shift_late_previews() {
+        let line = format!("  界x{}x末  ", "界".repeat(MAX_PREVIEW_CHARS));
+        let mut hits = Vec::new();
+        append_line_matches(&Regex::new("x").unwrap(), &line, 1, 20, &mut hits);
+        assert_eq!(hits.len(), 2);
+        assert_eq!((hits[0].column, hits[0].preview_start), (4, 1));
+        assert_eq!(hits[0].preview.chars().count(), MAX_PREVIEW_CHARS + 1);
+        assert_eq!(hits[1].column, MAX_PREVIEW_CHARS as u32 + 5);
+        assert_eq!((hits[1].preview.as_str(), hits[1].preview_start), ("x末", 0));
+    }
+
+    #[test]
+    fn binary_prefix_stops_reads_and_next_file_reuses_the_buffer() {
+        let binary = [0u8; 8192];
+        let mut input = &binary[..];
+        let mut bytes = Vec::new();
+        assert!(!read_candidate(&mut input, &mut bytes).unwrap());
+        assert_eq!(input.len(), 4096);
+        assert!(read_candidate(&b"text"[..], &mut bytes).unwrap());
+        assert_eq!(bytes, b"text");
+    }
+
+    #[test]
+    fn delayed_search_and_cancel_cannot_displace_a_newer_scan() {
+        let scans = SearchScans::default();
+        let first = scans.advance("main", "page", 1);
+        let other = scans.advance("other", "page", 1);
+        let current = scans.advance("main", "page", 3);
+        scans.advance("main", "page", 2);
+        assert_eq!(first.load(Ordering::Relaxed), 3);
+        assert_eq!(current.load(Ordering::Relaxed), 3);
+        scans.release("main");
+        assert_eq!(current.load(Ordering::Relaxed), u64::MAX);
+        assert_eq!(other.load(Ordering::Relaxed), 1);
+    }
 
     #[test]
     fn split_globs_keeps_spaces_inside_folder_paths() {

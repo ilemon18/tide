@@ -11,6 +11,19 @@ export class TerminalOutput {
   private chunks: string[] = []
   private first = 0
   private size = 0
+  private receipt?: () => void
+
+  /** Receipts are cumulative. Defer only the latest until xterm catches up or the view hides. */
+  checkpoint(acknowledge: () => void) {
+    this.receipt = acknowledge
+  }
+
+  acknowledge(limit: number) {
+    if (!this.receipt || this.size > limit) return
+    const receipt = this.receipt
+    this.receipt = undefined
+    receipt()
+  }
 
   get length() { return this.size }
 

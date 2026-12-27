@@ -1,6 +1,6 @@
 import { create } from 'zustand'
 import { getCurrentWindow } from '@tauri-apps/api/window'
-import { api, errorText, type DeleteMode, type DirEntryInfo, type DirPage, type FavoriteFile, type RecentWorkspace, type Session } from '../lib/ipc'
+import { api, errorText, type DeleteMode, type DirEntryInfo, type DirPage, type FavoriteFile, type RecentWorkspace, type Session, type StartTarget } from '../lib/ipc'
 import { errorCode } from '../lib/ipc'
 import { basename, dirname, isUnder, joinRel, parentChain } from '../lib/paths'
 import { useUi } from './ui'
@@ -94,7 +94,7 @@ type WorkspaceStore = {
   /** Explorer reveal request (breadcrumb click) */
   treeReveal: TreeReveal | null
 
-  initSession: () => Promise<Session | undefined>
+  initSession: (launch?: Promise<StartTarget | null>) => Promise<Session | undefined>
   openFolder: (path: string) => Promise<RootNode | null>
   openFolders: (paths: string[]) => Promise<void>
   closeWorkspace: () => Promise<void>
@@ -439,7 +439,7 @@ export const useWorkspace = create<WorkspaceStore>((set, get) => {
     loading: false,
     treeReveal: null,
 
-    initSession: async () => {
+    initSession: async (launch) => {
       try {
         const session = await api.loadSession()
         set({ recent: session.recent ?? [], favoriteFiles: session.favoriteFiles ?? [], lastWorkspace: session.lastWorkspace ?? null })
@@ -447,19 +447,31 @@ export const useWorkspace = create<WorkspaceStore>((set, get) => {
         if (!IS_PRIMARY_WINDOW) return
         // A folder dropped on the Dock icon at launch beats the saved session: open it first so a
         // cold start is one window, not the restored project beside a second project window.
+        // Leave Dock opens queued for the normal drain when the CLI owns the main window.
+        const explicitRoot = (await launch)?.roots.length
         let startupRoots: string[] = []
         try {
-          startupRoots = await api.takePendingOpenWorkspaces()
+          if (!explicitRoot) startupRoots = await api.takePendingOpenWorkspaces()
         } catch {
           /* older backend or no queued drop */
         }
         // Update restarts preserve the main project even if a secondary window saved last.
         // A null entry represents an editor window without a project.
         const windows = await api.takeUpdateWindows().catch(() => [])
-        if (startupRoots.length > 0 && (await get().openFolder(startupRoots[0]))) return session
+        if (startupRoots.length > 0) {
+          const opened = await get().openFolder(startupRoots[0])
+          for (const path of startupRoots.slice(1)) {
+            try {
+              await api.newWindow(path)
+            } catch (error) {
+              useUi.getState().toast(errorText(error), 'error')
+            }
+          }
+          if (opened) return session
+        }
         if (windows.length > 0) {
           const [main, ...others] = windows
-          if (main) await get().openFolder(main)
+          if (main && !explicitRoot) await get().openFolder(main)
           for (const [index, path] of others.entries()) {
             try {
               await api.newWindow(path, path === null, index + 1)
@@ -469,6 +481,7 @@ export const useWorkspace = create<WorkspaceStore>((set, get) => {
           }
           return session
         }
+        if (explicitRoot) return session
         const roots = session.roots ?? []
         if (roots.length > 0) {
           // Old sessions may hold several roots: prefer activeRoot, else the last one

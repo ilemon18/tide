@@ -4,7 +4,9 @@ import { budget } from './memoryBudget'
 const PREFIX = 'tide.editor.recovery.v1:'
 const CHECKPOINT_MS = 1500
 type Copy = { rel: string; text: string }
-type Document = { length: number; toString(): string }
+type Document = string | { length: number; toString(): string }
+// Only retain text for immutable editor snapshots selected by the last bounded checkpoint.
+let previousTexts = new WeakMap<object, string>()
 type Source = { root: string; rel: string }
 
 export function recoverySource(tab: Tab): Source | undefined {
@@ -39,6 +41,7 @@ export function checkpoint(root: string, tabs: readonly Tab[], activeId: string 
   documentFor: (id: string) => Document | undefined): boolean {
   if (!root) return true
   const copies: Copy[] = []
+  const texts = new WeakMap<object, string>()
   const candidates = tabs.filter(tab => recoverySource(tab)?.root === root)
   // Recovered buffers have no other backing file. Preserve them across profile changes.
   const priority = (tab: Tab) => (tab.recoveredFrom ? 2 : 0) + Number(tab.id === activeId)
@@ -50,17 +53,21 @@ export function checkpoint(root: string, tabs: readonly Tab[], activeId: string 
     const doc = documentFor(tab.id)
     if (doc === undefined) return false
     if (doc.length > budget.recoveryFileChars(existing) || used + doc.length > budget.recoveryChars(existing)) continue
-    copies.push({ rel: recoverySource(tab)!.rel, text: doc.toString() })
+    const text = typeof doc === 'string' ? doc : previousTexts.get(doc) ?? doc.toString()
+    if (typeof doc !== 'string') texts.set(doc, text)
+    copies.push({ rel: recoverySource(tab)!.rel, text })
     used += doc.length
   }
   try {
     if (copies.length) localStorage.setItem(PREFIX + root, JSON.stringify(copies))
     else localStorage.removeItem(PREFIX + root)
+    previousTexts = texts
     return candidates.length === copies.length
   } catch { return false }
 }
 
 export function clearRecovery(): boolean {
+  previousTexts = new WeakMap()
   try {
     for (let i = localStorage.length - 1; i >= 0; i--) {
       const key = localStorage.key(i)
@@ -77,6 +84,7 @@ let writer: (() => void) | undefined
 export function setRecoveryWriter(next?: () => void) {
   if (timer !== undefined) clearTimeout(timer)
   timer = undefined
+  previousTexts = new WeakMap()
   writer = next
 }
 

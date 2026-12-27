@@ -81,6 +81,8 @@ for (const file of walk(SRC)) {
     const line = stripLineComment(raw)
     for (const match of line.matchAll(STRING_LITERAL)) {
       const text = match[1] ?? match[2] ?? match[3] ?? ''
+      // PTY output exercises cumulative receipts across CJK and surrogate pairs.
+      if (normalize(rel) === 'src/lib/terminalOutput.test.ts' && text === '日志😀') continue
       // Link text from the README fixture, independent of the app locale.
       if (normalize(rel) === 'src/editor/references.test.ts' && ['对象.方法()', '方法'].includes(text)) continue
       if (normalize(rel) === 'src/components/MarkdownRenderer.test.tsx' && text === '简体中文') continue

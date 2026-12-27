@@ -160,9 +160,15 @@ function CodeBlock({ lang, code }: { lang: string; code: string }) {
 
 // Only split after a blank line in simple prose or a finished table. Once a
 // list, fence, HTML block or reference can cross the boundary, keep the rest intact.
-export function streamingBlocks(text: string): string[] {
+export function streamingBlocks(text: string, completed: readonly string[] = []): string[] {
   const blocks: string[] = []
   let start = 0
+  // Streams can replace an earlier answer. Only reuse exact, independently parsed prefixes.
+  for (const block of completed) {
+    if (!text.startsWith(block, start)) break
+    blocks.push(block)
+    start += block.length
+  }
   for (;;) {
     const at = text.indexOf('\n\n', start + 4096)
     if (at < 0) break
@@ -187,6 +193,16 @@ const MarkdownBlock = memo(function MarkdownBlock({ text, components, root }: {
 export const AgentMarkdown = memo(function AgentMarkdown({ text, root = '', live }: {
   text: string; root?: string; live?: boolean
 }) {
+  const split = useMemo(() => {
+    if (!live) return null
+    let completed: string[] = []
+    return (value: string) => {
+      const blocks = streamingBlocks(value, completed)
+      completed = blocks.slice(0, -1)
+      return blocks
+    }
+  }, [live])
+  const blocks = useMemo(() => split ? split(text) : [text], [split, text])
   const components = useMemo<Components>(() => ({
     a: ({ href, children, title }) => {
       const file = resolveAgentFileLink(root, href ?? '')
@@ -235,7 +251,7 @@ export const AgentMarkdown = memo(function AgentMarkdown({ text, root = '', live
   return (
     <AgentRootContext.Provider value={root}>
       <div className="min-w-0 space-y-2 whitespace-normal break-words text-sm leading-[22px] text-fg/90 [&>:first-child]:mt-0 [&>:last-child]:mb-0 [&_li>p]:my-1 [&_p]:my-2 [&_h1:not(:first-child)]:mt-4 [&_h2:not(:first-child)]:mt-4 [&_h3:not(:first-child)]:mt-3 [&_p]:whitespace-pre-wrap [&_h1]:text-lg [&_h2]:text-base [&_h3]:text-[15px] [&_h4]:text-sm [&_h5]:text-sm [&_h6]:text-xs [&_h1]:font-semibold [&_h2]:font-semibold [&_h3]:font-semibold [&_h4]:font-semibold [&_h5]:font-semibold [&_h6]:font-semibold [&_ul]:list-disc [&_ol]:list-decimal [&_ul]:pl-5 [&_ol]:pl-5 [&_li]:my-1 [&_blockquote]:rounded-[var(--r-row)] [&_blockquote]:bg-agent-block [&_blockquote]:px-3 [&_blockquote]:py-px [&_blockquote]:text-muted [&_hr]:border-line-soft [&_input]:mr-1.5">
-        {(live ? streamingBlocks(text) : [text]).map((block, index) =>
+        {blocks.map((block, index) =>
           <Fragment key={index}>
             {index > 0 && block.trim() ? '\n' : null}
             <MarkdownBlock text={block} components={components} root={root} />

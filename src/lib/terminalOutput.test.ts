@@ -45,6 +45,27 @@ it('keeps visible output in order across repeated compactions and queue reuse', 
   expect(queue.take()).toBe('fresh')
 })
 
+it('coalesces receipts until a write completes or a hidden view trims its queue', () => {
+  const queue = new TerminalOutput()
+  const receipts: number[] = []
+  queue.push('日志😀')
+  queue.checkpoint(() => receipts.push(1))
+  queue.acknowledge(2)
+  expect(receipts).toEqual([])
+  queue.checkpoint(() => receipts.push(2))
+  expect(queue.take()).toBe('日志😀')
+  expect(receipts).toEqual([])
+  queue.acknowledge(2)
+  queue.acknowledge(2)
+  expect(receipts).toEqual([2])
+  queue.push('tail')
+  queue.checkpoint(() => receipts.push(3))
+  queue.trim(2)
+  queue.acknowledge(Infinity)
+  expect(receipts).toEqual([2, 3])
+  expect(queue.take()).toBe('il')
+})
+
 it('reduces slow WebView2 writes within bounds and recovers only on fast full writes', () => {
   const max = budget.terminalFrameChars(true)
   expect(terminalWriteSize(true, max, 1, 50)).toBe(max)

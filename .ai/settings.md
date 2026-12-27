@@ -50,7 +50,7 @@ runtime: [runtime.md](./runtime.md).
   independently of history visibility and macOS menu-bar progress.
 - Schema 37 adds shared `agentRecovery`, off by default. The Agent section controls local recovery and clearing. [Agent storage](./agent-storage.md) owns the copies. Only the preference travels with settings.
 - Schema 38 defaults the shared General preference `notificationCenterEnabled` on. Disabling it removes the status action and command, closes and clears notification history and preserves live toasts and task alerts.
-- Schema 39 adds shared task sounds, off by default. Hide and preserve individual choices while off.
+- Shared task sounds (schema 39) default off when missing. Preserve a saved preference and hide individual choices while off. Explicit previews work for muted events without editing preferences. Report failed previews.
 - Schema 41 splits Plan decisions from input, inheriting the previous input mute once. Preview each sound on local activation. Enabling the master previews completion only when enabled.
 - Build only the selected section outside search and modified filtering. Settings search reads localized Row and Card labels, row hints and categories from SettingsView without mounting inactive content. Query, modified filter, jump and highlight stay local. Arrows select a hit and Enter jumps outside IME composition. Returning restores the query and cursor without editing preferences. Only resettable preferences differing from DEFAULT_SETTINGS appear as modified. Preserve custom records. Reset dependent model and effort with the provider.
 

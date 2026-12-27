@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { api } from '../lib/ipc'
 vi.mock('../lib/ipc', () => ({
-  api: { ptyClose: vi.fn().mockResolvedValue(undefined) },
+  api: { ptyAck: vi.fn().mockResolvedValue(undefined), ptyClose: vi.fn().mockResolvedValue(undefined) },
   errorText: String,
 }))
 vi.mock('./workspace', () => ({
@@ -101,7 +101,8 @@ it('shares scoped listeners, replays early output and discards data after close'
   expect(listen).toHaveBeenCalledTimes(2)
   expect(listen).toHaveBeenNthCalledWith(1, 'pty:data:win-test', expect.any(Function), { target: 'win-test' })
   expect(listen).toHaveBeenNthCalledWith(2, 'pty:exit:win-test', expect.any(Function), { target: 'win-test' })
-  const data = (id: string, text: string) => listen.mock.calls[0][1]({ payload: { id, data: text } })
+  const data = (id: string, text: string, checkpoint?: number) =>
+    listen.mock.calls[0][1]({ payload: { id, data: text, checkpoint } })
   const exit = (id: string) => listen.mock.calls[1][1]({ payload: { id } })
 
   const terminal = useTerminal.getState()
@@ -110,7 +111,8 @@ it('shares scoped listeners, replays early output and discards data after close'
   const finishFirst = beginPtyOpen()
   const finishSecond = beginPtyOpen()
   const write = vi.fn()
-  data('pty-2', 'early error')
+  data('pty-2', 'early error', 1)
+  expect(api.ptyAck).toHaveBeenCalledExactlyOnceWith('pty-2', 1)
   exit('pty-2')
   data('pty-1', 'prompt')
   const active = registerPtyHandler('pty-1', write)
@@ -124,13 +126,17 @@ it('shares scoped listeners, replays early output and discards data after close'
   expect(useTerminal.getState().tabs[1].exited).toBe(true)
   data('pty-1', 'live')
   expect(write).toHaveBeenCalledWith('live')
+  data('pty-1', 'batch', 2)
+  expect(api.ptyAck).toHaveBeenCalledOnce()
+  write.mock.calls[1][1]()
+  expect(api.ptyAck).toHaveBeenLastCalledWith('pty-1', 2)
   exit('pty-1')
   expect(useTerminal.getState().tabs[0].exited).toBe(true)
   terminal.close(first)
   data('pty-1', 'late')
   const detached = registerPtyHandler('pty-1', write)
   expect(detached.backlog).toBe('')
-  expect(write).toHaveBeenCalledTimes(1)
+  expect(write).toHaveBeenCalledTimes(2)
   detached.unregister()
   stopped.unregister()
   active.unregister()

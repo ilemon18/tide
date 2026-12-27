@@ -461,6 +461,7 @@ it('keeps tool previews and public reasoning in source order', () => {
 
 it('extracts command paths and never splits surrogate pairs in previews', () => {
   expect(toolCommand({ id: 't', type: 'tool', text: '', title: 'Read', detail: '{"file_path":"src/main.rs"}' })).toBe('src/main.rs')
+  expect(toolPreview('日志'.repeat(500_000) + '\nend', 2)).toEqual({ text: '日志'.repeat(180) + '\n…', clipped: true })
   const preview = toolPreview('🙂'.repeat(400), 2)
   expect(preview.clipped).toBe(true)
   expect(preview.text).toBe('🙂'.repeat(360) + '\n…')

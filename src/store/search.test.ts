@@ -1,10 +1,10 @@
 import { beforeEach, expect, it, vi } from 'vitest'
 
-const { searchFiles, replaceInFiles, confirm, toast } = vi.hoisted(() => ({
-  searchFiles: vi.fn(), replaceInFiles: vi.fn(), confirm: vi.fn(), toast: vi.fn(),
+const { searchFiles, cancelSearch, replaceInFiles, confirm, toast } = vi.hoisted(() => ({
+  searchFiles: vi.fn(), cancelSearch: vi.fn().mockResolvedValue(undefined), replaceInFiles: vi.fn(), confirm: vi.fn(), toast: vi.fn(),
 }))
 
-vi.mock('../lib/ipc', () => ({ api: { searchFiles, replaceInFiles }, errorText: String }))
+vi.mock('../lib/ipc', () => ({ api: { searchFiles, cancelSearch, replaceInFiles }, errorText: String }))
 vi.mock('../lib/memoryBudget', () => ({ budget: { searchResults: () => 500, searchHistory: () => 3 } }))
 vi.mock('./workspace', () => ({ activeRoot: () => ({ id: '/repo' }) }))
 vi.mock('./ui', () => ({ useUi: { getState: () => ({ toast, confirm }) } }))
@@ -17,6 +17,7 @@ import { useSearch } from './search'
 beforeEach(() => {
   confirm.mockReset().mockResolvedValue(true)
   replaceInFiles.mockReset().mockResolvedValue({ replacedFiles: 1, replacedMatches: 1 })
+  cancelSearch.mockClear()
   searchFiles.mockReset()
   searchFiles.mockResolvedValue({ files: [], total: 0, scanned: 0, truncated: false })
   useSearch.setState({
@@ -43,11 +44,28 @@ it('clears a failed search on retry and ignores late errors from an older query'
   let reject!: (reason: string) => void
   searchFiles.mockImplementationOnce(() => new Promise((_, fail) => { reject = fail }))
   const stale = useSearch.getState().run()
+  const scan = searchFiles.mock.calls.at(-1)![2].scan
+  expect(scan).toEqual([expect.any(String), expect.any(Number)])
   useSearch.getState().clear()
+  expect(cancelSearch).toHaveBeenCalledExactlyOnceWith(scan)
   reject('old failure')
   await stale
   expect(useSearch.getState().searchError).toBeNull()
   expect(toast.mock.calls.some(([text]) => text === 'old failure')).toBe(false)
+})
+
+it('cancels before debounce and ignores results arriving after leaving search', async () => {
+  let finish!: () => void
+  searchFiles.mockImplementationOnce(() => new Promise(resolve => {
+    finish = () => resolve({ files: [], total: 0, scanned: 12, truncated: false })
+  }))
+  const first = useSearch.getState().run()
+  useSearch.getState().setQuery('new')
+  expect(cancelSearch).toHaveBeenCalledExactlyOnceWith(searchFiles.mock.calls[0][2].scan)
+  useSearch.getState().dropResults()
+  finish()
+  await first
+  expect(useSearch.getState()).toMatchObject({ scanned: 0, pending: false, recent: [] })
 })
 
 it('folds a searched folder into the files-to-include input instead of a scope', async () => {

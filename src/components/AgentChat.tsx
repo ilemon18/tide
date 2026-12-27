@@ -6,7 +6,7 @@ import { api } from '../lib/ipc'
 import { ContextMenu } from './ContextMenu'
 import { useProjectDefaultsItem } from './AgentProjectDefaults'
 import { latestChangeMessage } from '../lib/agentTurnChanges'
-import { chatTabId, findPendingPlanAction, findPendingQuestion, useAgent } from '../store/agent'
+import { type AgentMessage, chatTabId, findPendingPlanAction, findPendingQuestion, useAgent } from '../store/agent'
 import { useTabs } from '../store/tabs'
 import { useUi } from '../store/ui'
 import { useWorkspace } from '../store/workspace'
@@ -44,8 +44,8 @@ const SCROLL_INTENT_DELTA = 2
 /** Right-edge gutter that can host a native scrollbar drag. */
 const SCROLLBAR_GUTTER = 12
 
-function endGap(el: HTMLElement) {
-  return el.scrollHeight - el.scrollTop - el.clientHeight
+function endGap(el: HTMLElement, top: number) {
+  return el.scrollHeight - top - el.clientHeight
 }
 
 /** A chat tab: transcript, per-chat options and the composer. */
@@ -113,7 +113,7 @@ export function AgentChat({ chatId, visible = true }: { chatId: string; visible?
   const touchY = useRef<number | null>(null)
   const scrollFrame = useRef<number | null>(null)
   const anchorFrame = useRef<number | null>(null)
-  const settleEpoch = useRef(0)
+  const settleDeadline = useRef(0)
   // Our own end writes can emit scroll events; remember the written offset so they never read as
   // reading intent or as a return to the end.
   const autoScrollTop = useRef<number | null>(null)
@@ -137,34 +137,30 @@ export function AgentChat({ chatId, visible = true }: { chatId: string; visible?
       layoutSettling.current = false
     }, LAYOUT_SETTLE_MS)
   }, [])
-  const writeEnd = useCallback(() => {
+  const scrollToEnd = useCallback((settling = false) => {
     const el = scrollRef.current
-    if (!el) return
+    if (!el || !following.current) return true
     const height = el.scrollHeight
+    lastScrollHeight.current = height
+    // A deferred layout notification often arrives after the synchronous follow already landed.
+    if (settling && height - el.scrollTop - el.clientHeight <= END_EPSILON) {
+      setAtBottom(true)
+      return true
+    }
     el.scrollTop = height
     const top = el.scrollTop
-    lastScrollHeight.current = height
     autoScrollTop.current = top
     lastScrollTop.current = top
-    setAtBottom(endGap(el) <= END_EPSILON)
+    const landed = endGap(el, top) <= END_EPSILON
+    setAtBottom(landed)
+    return landed
   }, [])
-  const scrollToEnd = useCallback(() => {
-    if (!following.current) return
-    writeEnd()
-  }, [writeEnd])
   const settleToEnd = useCallback(() => {
-    if (scrollFrame.current !== null) cancelAnimationFrame(scrollFrame.current)
-    const epoch = ++settleEpoch.current
-    const deadline = performance.now() + SETTLE_BUDGET_MS
+    settleDeadline.current = performance.now() + SETTLE_BUDGET_MS
+    if (scrollFrame.current !== null) return
     const step = () => {
       scrollFrame.current = null
-      if (epoch !== settleEpoch.current || !following.current) return
-      scrollToEnd()
-      const el = scrollRef.current
-      if (!el || !following.current) return
-      const gap = endGap(el)
-      setAtBottom(gap <= END_EPSILON)
-      if (gap > END_EPSILON && performance.now() < deadline) {
+      if (!scrollToEnd(true) && performance.now() < settleDeadline.current) {
         scrollFrame.current = requestAnimationFrame(step)
       }
     }
@@ -385,7 +381,6 @@ export function AgentChat({ chatId, visible = true }: { chatId: string; visible?
       anchorFrame.current = null
       layoutSettleTimer.current = null
       layoutSettling.current = false
-      settleEpoch.current += 1
     }
   }, [chatId, visible, chatLoaded, resumeFollowing])
 
@@ -466,18 +461,29 @@ export function AgentChat({ chatId, visible = true }: { chatId: string; visible?
   const fallbackName = t('agent.noAgents')
   const providerName = useCallback((provider: string) => providers?.find(item => item.id === provider)?.name ||
     (provider === 'codex' ? 'Codex' : provider === 'claude' ? 'Claude Code' : provider) || fallbackName, [providers, fallbackName])
-  const pendingQuestion = useMemo(() => messages ? findPendingQuestion(messages) : null, [messages])
-  const pendingPlan = useMemo(() => messages ? findPendingPlanAction(messages) : null, [messages])
+  // Streaming replaces the tail. Reuse the prefix only while every message identity matches.
+  const selectHistory = useMemo(() => {
+    let prefix: AgentMessage[] = []
+    return (list: AgentMessage[] | undefined) => {
+      if (!list?.length) prefix = []
+      else if (prefix.length !== list.length - 1 || prefix.some((message, i) => message !== list[i])) {
+        prefix = list.slice(0, -1)
+      }
+      return prefix
+    }
+  }, [])
+  const history = useMemo(() => selectHistory(messages), [selectHistory, messages])
+  const historyQuestion = useMemo(() => findPendingQuestion(history), [history])
+  const historyPlan = useMemo(() => findPendingPlanAction(history), [history])
+  const pendingQuestion = useMemo(() => (last && findPendingQuestion([last])) ?? historyQuestion,
+    [last, historyQuestion])
+  const pendingPlan = useMemo(() => (last && findPendingPlanAction([last])) ?? historyPlan,
+    [last, historyPlan])
   const pendingQuestionId = pendingQuestion?.item.id ?? null
   const reviewId = visible && historyTarget?.review ? historyTarget.messageId : undefined
-  const lastId = last?.id
-  // Draft edits and scroll intent changes leave the transcript elements intact.
-  const messageRows = useMemo(() => {
-    if (!messages || root === undefined) return null
-    return messages.map((message) => (
-      // Every loaded row participates in layout: estimated intrinsic sizes made scrollHeight
-      // (and therefore the native scrollbar) jump as history rendered. The store caps the
-      // loaded transcript, so rendering it fully is the stable tradeoff.
+  const renderMessage = useCallback((message: AgentMessage, live: boolean) => {
+    if (root === undefined) return null
+    return (
       <MessageRow
         key={message.id}
         nodes={nodes} id={message.id}
@@ -493,15 +499,21 @@ export function AgentChat({ chatId, visible = true }: { chatId: string; visible?
             message={message}
             provider={message.provider || defaultProvider}
             providerLabel={providerName(message.provider || defaultProvider)}
-            running={running && message.id === lastId}
+            running={live}
             pendingQuestionId={pendingQuestionId}
             latest={message.id === changeOwner}
             openReview={reviewId === message.id}
           />
         )}
       </MessageRow>
-    ))
-  }, [nodes, messages, root, chatId, defaultProvider, providerName, running, lastId, pendingQuestionId, changeOwner, reviewId, highlightId])
+    )
+  }, [nodes, root, chatId, defaultProvider, providerName, pendingQuestionId, changeOwner, reviewId, highlightId])
+  // Keep a flat keyed list so the previous tail retains its DOM and scroll anchor on append.
+  const historyRows = useMemo(() => history.map(message => renderMessage(message, false)), [history, renderMessage])
+  const messageRows = useMemo(() => {
+    const tail = messages?.at(-1)
+    return tail ? [...historyRows, renderMessage(tail, running)] : null
+  }, [historyRows, messages, renderMessage, running])
 
   const restoreRoot = useTabs(s => chat ? undefined : s.tabs.find(tab => tab.id === chatTabId(chatId))?.root)
   if (!chat) {
@@ -672,7 +684,7 @@ export function AgentChat({ chatId, visible = true }: { chatId: string; visible?
               const el = e.currentTarget
               const top = el.scrollTop
               const previousTop = lastScrollTop.current
-              const gap = endGap(el)
+              const gap = endGap(el, top)
               const nearBottom = gap < NEAR_BOTTOM
               // Our own end writes emit scroll events too; consume them before judging intent.
               if (autoScrollTop.current !== null && Math.abs(top - autoScrollTop.current) <= 1) {

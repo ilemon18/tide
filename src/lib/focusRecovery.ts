@@ -6,10 +6,14 @@ import { useWorkspace } from '../store/workspace'
 /** Avoid rebuilding the explorer after a quick focus bounce (dialog, menu, copy/paste). */
 export const FOCUS_RECOVERY_MS = 1500
 
+// DOM, native focus, app:shown and visibility notifications can describe one activation.
+const FOCUS_BURST_MS = 100
+let recoveredAt: number | null = null
 let blurredAt: number | null = null
 
 export function noteWindowBlur(now = Date.now()): void {
-  blurredAt = now
+  recoveredAt = null
+  blurredAt ??= now
 }
 
 /**
@@ -17,6 +21,8 @@ export function noteWindowBlur(now = Date.now()): void {
  * files and the active explorer are reconciled only after the window was really in the background.
  */
 export function recoverAfterFocus(now = Date.now()): void {
+  if (recoveredAt !== null && now >= recoveredAt && now - recoveredAt < FOCUS_BURST_MS) return
+  recoveredAt = now
   const awayFor = blurredAt === null ? 0 : now - blurredAt
   blurredAt = null
   // Ignore the idle-poll opt-out: focus must recover missed local changes.

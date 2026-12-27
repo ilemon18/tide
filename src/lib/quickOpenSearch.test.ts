@@ -1,4 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest'
+import { fuzzyMatch, prepareFuzzyScore } from './fuzzy'
 import { MAX_RESULTS, quickOpenDefaults, rememberFile, quickOpenSearch, type QuickEntry } from './quickOpenSearch'
 
 const source = (files: string[]) => ({ id: '/repo', name: 'repo', files })
@@ -15,17 +16,17 @@ it('shows a bounded initial list immediately', () => {
   expect(empty.map(item => item.path)).toEqual(many.slice(0, MAX_RESULTS))
 })
 
-it('waits 200 ms after the last keystroke even for small indexes', () => {
+it.each([[10, 0], [1400, 30], [10001, 60]])('delays a %i-file scan by %i ms', (size, delay) => {
   vi.useFakeTimers()
-  const sources = [source(['lib/main.ts', 'other.ts'])]
+  vi.spyOn(performance, 'now').mockReturnValue(0)
+  const sources = [source([...Array(size - 1).fill('other.ts'), 'lib/main.ts'])]
   const publish = vi.fn()
   const cancel = quickOpenSearch(sources, 'm').start!(publish)
-  vi.advanceTimersByTime(150)
   cancel()
-  quickOpenSearch(sources, 'main').start!(publish)
-  vi.advanceTimersByTime(199)
+  quickOpenSearch(sources, './LIB/MAIN/').start!(publish)
+  if (delay) vi.advanceTimersByTime(delay - 1)
   expect(publish).not.toHaveBeenCalled()
-  vi.advanceTimersByTime(1)
+  vi.advanceTimersToNextTimer()
   expect(publish).toHaveBeenCalledExactlyOnceWith([{ root: '/repo', rootName: 'repo', path: 'lib/main.ts' }])
 })
 
@@ -62,4 +63,12 @@ it('prioritizes recent files, skips vanished paths and keeps open tabs available
   expect(quickOpenDefaults([source([])], open).map(row => row.path)).toEqual(['b.ts'])
   expect(quickOpenDefaults([source(['a.ts', 'b.ts', 'c.ts', 'z.ts'])], open, [{ path: '/repo/c.ts' }]).map(row => row.path))
     .toEqual(['z.ts', 'b.ts', 'c.ts', 'a.ts'])
+})
+
+it('keeps path highlighting and score-only ranking consistent', () => {
+  const target = { path: 'src/lib/QuickOpen.ts', name: 'QuickOpen.ts' }
+  expect(fuzzyMatch('src qo', target)?.positions).toEqual([0, 1, 2])
+  for (const query of ['src qo', './lib/quick', 'QuickOpen.ts', 'missing']) {
+    expect(prepareFuzzyScore(query)(target.path, target.name)).toBe(fuzzyMatch(query, target)?.score ?? null)
+  }
 })

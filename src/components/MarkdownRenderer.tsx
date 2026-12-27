@@ -1,5 +1,6 @@
 import {
   createContext,
+  memo,
   useContext,
   useEffect,
   useState,
@@ -10,7 +11,7 @@ import rehypeRaw from 'rehype-raw'
 import rehypeSanitize, { defaultSchema, type Options as Schema } from 'rehype-sanitize'
 import remarkGfm from 'remark-gfm'
 
-export type MarkdownImageLoader = (src: string) => Promise<string | null>
+export type MarkdownImageLoader = (src: string, signal: AbortSignal, refresh: () => void) => Promise<string | null>
 
 type Props = {
   source: string
@@ -49,25 +50,44 @@ function MarkdownImage({
   ...props
 }: ComponentPropsWithoutRef<'img'> & ExtraProps) {
   const loadImage = useContext(ImageLoaderContext)
+  const [node, setNode] = useState<HTMLElement | null>(null)
+  const [near, setNear] = useState(typeof IntersectionObserver === 'undefined')
+  const [size, setSize] = useState<{ width: number; height: number }>()
+  const [revision, setRevision] = useState(0)
   const [url, setUrl] = useState<string | null>(null)
   const [failed, setFailed] = useState(false)
 
   useEffect(() => {
-    let alive = true
+    if (!node || typeof IntersectionObserver === 'undefined') return
+    const observer = new IntersectionObserver(([entry]) => {
+      if (!entry.isIntersecting && node instanceof HTMLImageElement && node.complete && node.naturalWidth) {
+        const { width, height } = entry.boundingClientRect
+        if (width && height) setSize({ width, height })
+      }
+      setNear(entry.isIntersecting)
+    }, { rootMargin: '480px 0px' })
+    observer.observe(node)
+    return () => observer.disconnect()
+  }, [node])
+
+  useEffect(() => {
     setUrl(null)
     setFailed(false)
-    void loadImage(src ?? '').then((next) => {
-      if (alive) setUrl(next)
+    if (!near) return
+    const request = new AbortController()
+    void loadImage(src ?? '', request.signal, () => setRevision(value => value + 1)).then(next => {
+      if (!request.signal.aborted) setUrl(next)
     })
-    return () => {
-      alive = false
-    }
-  }, [loadImage, src])
+    return () => request.abort()
+  }, [loadImage, src, near, revision])
 
+  if (!near && size) {
+    return <span ref={setNode} className="markdown-image" style={size} role="img" aria-label={alt || undefined} />
+  }
   if (!url || failed) {
     const fallback = alt || src || ''
     return (
-      <span className="markdown-image-fallback" role="img" aria-label={alt || undefined}>
+      <span ref={setNode} className="markdown-image-fallback" role="img" aria-label={alt || undefined}>
         {fallback}
       </span>
     )
@@ -76,6 +96,7 @@ function MarkdownImage({
   return (
     <img
       {...props}
+      ref={setNode}
       src={url}
       alt={alt ?? ''}
       className="markdown-image"
@@ -106,7 +127,7 @@ const previewSchema: Schema = {
 const htmlPlugins: Options['rehypePlugins'] = [rehypeRaw, [rehypeSanitize, previewSchema]]
 
 /** Statically imports the Markdown renderer and GFM plugin; MarkdownPreview loads this module on first use. */
-export function MarkdownRenderer({ source, loadImage }: Props) {
+export const MarkdownRenderer = memo(function MarkdownRenderer({ source, loadImage }: Props) {
   return (
     <ImageLoaderContext.Provider value={loadImage}>
       <ReactMarkdown
@@ -118,4 +139,4 @@ export function MarkdownRenderer({ source, loadImage }: Props) {
       </ReactMarkdown>
     </ImageLoaderContext.Provider>
   )
-}
+})

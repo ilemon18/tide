@@ -1,8 +1,9 @@
-use std::collections::HashSet;
+use std::collections::{HashSet, VecDeque};
 use std::fs;
 use std::io::Write;
 use std::path::{Path, PathBuf};
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::sync::Arc;
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use serde::Serialize;
 use tauri::{AppHandle, Manager, State};
@@ -53,7 +54,7 @@ pub struct WorkspaceInfo {
     pub is_git_repo: bool,
 }
 
-#[derive(Serialize)]
+#[derive(Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct DirEntryInfo {
     pub name: String,
@@ -321,6 +322,110 @@ pub fn close_folder(window: tauri::Window, state: State<'_, AppState>, root: Str
     }
 }
 
+const DIR_CACHE_BYTES: usize = 8 * 1024 * 1024;
+const DIR_CACHE_TTL: Duration = Duration::from_secs(5);
+
+struct Listing {
+    root: PathBuf,
+    rel: String,
+    modified: Option<SystemTime>,
+    started: Instant,
+    entries: Vec<DirEntryInfo>,
+    truncated: bool,
+    bytes: usize,
+}
+
+#[derive(Default)]
+pub(crate) struct DirectoryPages {
+    epoch: u64,
+    listings: VecDeque<Arc<Listing>>,
+}
+
+impl DirectoryPages {
+    pub(crate) fn invalidate(&mut self, root: &Path) {
+        self.epoch = self.epoch.wrapping_add(1);
+        self.listings.retain(|item| item.root != root);
+    }
+}
+
+// Page zero always rescans. Keep filesystem and Git I/O outside the shared lock.
+fn directory_listing(
+    cache: &parking_lot::Mutex<DirectoryPages>,
+    root: &Path,
+    dir: &Path,
+    rel: &str,
+    modified: Option<SystemTime>,
+    offset: usize,
+    take: usize,
+) -> AppResult<Arc<Listing>> {
+    let epoch = {
+        let mut pages = cache.lock();
+        pages.listings.retain(|item| item.started.elapsed() < DIR_CACHE_TTL);
+        let existing = pages.listings.iter()
+            .position(|item| item.root == root && item.rel == rel)
+            .and_then(|i| pages.listings.remove(i));
+        if let Some(item) = existing.filter(|item| offset > 0 && modified.is_some() && item.modified == modified) {
+            if offset.saturating_add(take) < item.entries.len() {
+                pages.listings.push_back(item.clone());
+            }
+            return Ok(item);
+        }
+        pages.epoch
+    };
+    let started = Instant::now();
+    let mut dirs: Vec<DirEntryInfo> = Vec::new();
+    let mut files: Vec<DirEntryInfo> = Vec::new();
+    let mut scanned = 0usize;
+    let mut truncated = false;
+
+    for entry in fs::read_dir(dir).map_err(|e| AppError::io(dir, e))? {
+        let entry = match entry {
+            Ok(e) => e,
+            Err(_) => continue,
+        };
+        scanned += 1;
+        if scanned > MAX_DIR_SCAN {
+            truncated = true;
+            break;
+        }
+        let Some(item) = dir_entry_info(rel, entry) else {
+            continue;
+        };
+        if item.is_dir {
+            dirs.push(item);
+        } else {
+            files.push(item);
+        }
+    }
+
+    // Directories first, then case-insensitive lexicographic order (sorted here, free for the frontend)
+    dirs.sort_by_cached_key(|a| a.name.to_lowercase());
+    files.sort_by_cached_key(|a| a.name.to_lowercase());
+    dirs.extend(files);
+    let bytes = dirs.capacity() * std::mem::size_of::<DirEntryInfo>()
+        + dirs.iter().map(|entry| entry.name.capacity() + entry.path.capacity()).sum::<usize>()
+        + root.as_os_str().len() + rel.len();
+    let listing = Arc::new(Listing {
+        root: root.to_owned(), rel: rel.to_owned(), modified, started,
+        entries: dirs, truncated, bytes,
+    });
+    if modified.is_some() && offset.saturating_add(take) < listing.entries.len()
+        && bytes <= DIR_CACHE_BYTES && started.elapsed() < DIR_CACHE_TTL
+    {
+        let mut pages = cache.lock();
+        if pages.epoch == epoch {
+            pages.listings.retain(|item| item.root != root || item.rel != rel);
+            while pages.listings.len() >= 8 ||
+                pages.listings.iter().map(|item| item.bytes).sum::<usize>() + bytes > DIR_CACHE_BYTES
+            {
+                pages.listings.pop_front();
+            }
+            pages.listings.push_back(listing.clone());
+        }
+    }
+    Ok(listing)
+}
+
 #[tauri::command(async)]
 pub fn read_dir(
     state: State<'_, AppState>,
@@ -338,42 +443,18 @@ pub fn read_dir(
         return Err(AppError::p("fs.notADirectory", [("path", dir.display().to_string())]));
     }
 
-    let mut dirs: Vec<DirEntryInfo> = Vec::new();
-    let mut files: Vec<DirEntryInfo> = Vec::new();
-    let mut scanned = 0usize;
-    let mut truncated = false;
-
-    for entry in fs::read_dir(&dir).map_err(|e| AppError::io(&dir, e))? {
-        let entry = match entry {
-            Ok(e) => e,
-            Err(_) => continue,
-        };
-        scanned += 1;
-        if scanned > MAX_DIR_SCAN {
-            truncated = true;
-            break;
-        }
-        let Some(item) = dir_entry_info(&rel, entry) else {
-            continue;
-        };
-        if item.is_dir {
-            dirs.push(item);
-        } else {
-            files.push(item);
-        }
-    }
-
-    // Directories first, then case-insensitive lexicographic order (sorted here, free for the frontend)
-    dirs.sort_by_key(|a| a.name.to_lowercase());
-    files.sort_by_key(|a| a.name.to_lowercase());
-    let total = dirs.len() + files.len();
-    let mut all = dirs;
-    all.extend(files);
+    let take = limit.clamp(1, MAX_PAGE);
+    let listing = directory_listing(
+        &state.dir_pages, &root_path, &dir, &rel, meta.modified().ok(), offset, take,
+    )?;
+    let total = listing.entries.len();
+    let truncated = listing.truncated;
+    let start = offset.min(total);
+    let end = (start + take).min(total);
+    let mut page = listing.entries[start..end].to_vec();
+    let has_more = end < total;
 
     // Only gitignore-check the current page, so thousands of entries cost nothing
-    let take = limit.clamp(1, MAX_PAGE);
-    let mut page: Vec<DirEntryInfo> = all.into_iter().skip(offset).take(take).collect();
-    let has_more = offset + page.len() < total;
     if !page.is_empty() {
         let paths: Vec<String> = page.iter().map(|e| e.path.clone()).collect();
         let ignored = ignored_set(&root_path, &paths);
@@ -1230,6 +1311,27 @@ mod tests {
     use std::path::{Path, PathBuf};
     use std::sync::atomic::{AtomicU64, Ordering};
     use std::time::{Duration, SystemTime, UNIX_EPOCH};
+
+    #[test]
+    fn directory_pages_reuse_sorted_entries_until_refresh_or_invalidation() {
+        let dir = TestDir::new();
+        for name in ["z", "B", "a"] {
+            std::fs::write(dir.root.join(name), "x").unwrap();
+        }
+        let cache = parking_lot::Mutex::new(super::DirectoryPages::default());
+        let read = |offset| super::directory_listing(
+            &cache, &dir.root, &dir.root, "", Some(UNIX_EPOCH), offset, 1,
+        ).unwrap();
+        let first = read(0);
+        assert_eq!(first.entries[0].name, "a");
+        assert!(std::sync::Arc::ptr_eq(&first, &read(1)));
+        let fresh = read(0);
+        assert!(!std::sync::Arc::ptr_eq(&first, &fresh));
+        cache.lock().invalidate(&dir.root);
+        assert!(!std::sync::Arc::ptr_eq(&fresh, &read(1)));
+        read(2);
+        assert!(cache.lock().listings.is_empty());
+    }
 
     #[test]
     fn index_stops_after_first_excess_path_and_handles_exact_limit() {

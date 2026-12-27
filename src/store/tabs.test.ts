@@ -19,7 +19,7 @@ vi.mock('../i18n', () => ({
   tp: (key: string) => key,
 }))
 vi.mock('../editor/stateCache', () => ({
-  cacheEditorState: vi.fn(), clearEditorStates: vi.fn(), createFileState: vi.fn(),
+  cacheEditorState: vi.fn(), enforceEditorBudget: vi.fn(), clearEditorStates: vi.fn(), createFileState: vi.fn(),
   dropEditorState: vi.fn(), getEditorState: vi.fn(), markCleanDoc: vi.fn(),
   reconfigureTheme: vi.fn(), rekeyEditorState: vi.fn(), setEditorRel: vi.fn(), setWordWrap: vi.fn(),
 }))
@@ -67,7 +67,7 @@ vi.mock('./ui', () => ({ useUi: { getState: () => ({ confirmUnsaved, confirm, to
 vi.mock('../lib/agentBridge', () => ({ agentBridge: { onTabClosed, isChatRunning, unsentWork } }))
 
 import { save as saveDialog } from '@tauri-apps/plugin-dialog'
-import { cacheEditorState, createFileState, dropEditorState, getEditorState, markCleanDoc } from '../editor/stateCache'
+import { cacheEditorState, createFileState, dropEditorState, enforceEditorBudget, getEditorState, markCleanDoc } from '../editor/stateCache'
 import { signals } from '../editor/signals'
 import { getLinkedView } from '../editor/mirror'
 import { captureScrollSpot } from '../editor/scrollMemory'
@@ -319,6 +319,17 @@ describe('navigation history', () => {
     useWorkspaceCalls.roots = [{ id: '/repo', isGitRepo: true }]
     split([b, a], [chat])
     useTabs.setState({ activeGroupId: 'primary', activeId: a.id })
+  })
+
+  it('restores chats in the background without changing the editor or navigation', () => {
+    const tabs = useTabs.getState()
+    tabs.openChat('restored', '/repo', 'Saved', true)
+    tabs.openChat('restored', '/repo', 'Saved', true)
+    const state = useTabs.getState()
+    expect(state.activeId).toBe(a.id)
+    expect(state.groups[0].order).toEqual([b.id, a.id, 'chat:restored'])
+    expect(state.groups[0].activeId).toBe(a.id)
+    expect(state.navigation).toBe(tabs.navigation)
   })
 
   it('suspends both history directions across focused chats and resumes in the same editor', async () => {
@@ -1217,9 +1228,12 @@ it('saves the buffer verbatim when asked to skip all formatting', async () => {
   Object.assign(testSettings, { formatMode: 'onSave', trimTrailingWhitespace: true, insertFinalNewline: true })
   vi.mocked(api.statFile).mockResolvedValue({ mtime: 10, size: content.length })
   vi.mocked(api.writeFile).mockResolvedValue({ size: content.length, mtime: 11 })
-  vi.mocked(getEditorState).mockReturnValue(editorDoc(content))
+  const serialize = vi.fn(() => content)
+  vi.mocked(getEditorState).mockReturnValue({ doc: { toString: serialize, length: content.length } } as never)
 
   expect(await useTabs.getState().save('dirty', { skipFormatting: true })).toBe(true)
+  expect(enforceEditorBudget).toHaveBeenCalledOnce()
+  expect(serialize).toHaveBeenCalledOnce()
 
   expect(formatWithSelectedTool).not.toHaveBeenCalled()
   expect(api.writeFile).toHaveBeenCalledWith('/repo', 'dirty.ts', content)
@@ -1229,15 +1243,14 @@ it('keeps the saved disk metadata while typing continues during the write', asyn
   const dirty: Tab = { ...tab('dirty'), rel: 'dirty.ts', dirty: true, mtime: 10, size: 3 }
   useTabs.setState({ tabs: [dirty], groups: [{ id: 'primary', order: ['dirty'], activeId: 'dirty' }], activeId: 'dirty', activeGroupId: 'primary' })
   vi.mocked(api.statFile).mockResolvedValue({ mtime: 10, size: 3 })
-  vi.mocked(api.writeFile).mockResolvedValue({ size: 4, mtime: 30 })
-  vi.mocked(getEditorState)
-    .mockReturnValueOnce(editorDoc('one'))
-    .mockReturnValueOnce(editorDoc('one'))
-    .mockReturnValueOnce(editorDoc('one'))
-    .mockReturnValueOnce(editorDoc('one'))
-    .mockReturnValue(editorDoc('two'))
+  vi.mocked(getEditorState).mockReturnValue(editorDoc('one'))
+  vi.mocked(api.writeFile).mockImplementationOnce(async () => {
+    vi.mocked(getEditorState).mockReturnValue(editorDoc('two'))
+    return { size: 4, mtime: 30 }
+  })
 
   expect(await useTabs.getState().save('dirty')).toBe(true)
+  expect(enforceEditorBudget).not.toHaveBeenCalled()
   expect(useTabs.getState().tabs[0]).toMatchObject({ dirty: true, mtime: 30, size: 4 })
 })
 
@@ -1280,14 +1293,42 @@ it('keeps the current position on a manual reload instead of jumping to line 1',
   expect(useTabs.getState().reveal).toBeNull()
 })
 
-it('marks dirty tabs during a watcher refresh and reports the conflict once', async () => {
-  const dirty: Tab = { ...tab('dirty'), rel: 'dirty.ts', dirty: true, mtime: 10, size: 3 }
-  useTabs.setState({ tabs: [dirty], groups: [{ id: 'primary', order: ['dirty'], activeId: 'dirty' }], activeId: 'dirty', activeGroupId: 'primary' })
+it('checks dirty files in bounded batches, prioritizes visible tabs and reports once', async () => {
+  const dirty = Array.from({ length: 9 }, (_, i) => ({
+    ...tab(String(i)), rel: `src/${i}.ts`, dirty: true, mtime: 10, size: 3,
+  }))
+  split(dirty, [])
   vi.mocked(api.statFile).mockResolvedValue({ mtime: 11, size: 4 })
+  const refresh = useTabs.getState().refreshFromDisk('/repo', { paths: ['src'] })
+  expect(api.statFile).toHaveBeenCalledTimes(6)
+  expect(api.statFile).toHaveBeenNthCalledWith(1, '/repo', 'src/8.ts')
+  await refresh
+  expect(useTabs.getState().tabs.every(item => item.diskChanged)).toBe(true)
+  expect(toast).toHaveBeenCalledExactlyOnceWith('toast.diskChanged', 'error')
+})
 
-  await useTabs.getState().refreshFromDisk('/repo', { paths: ['dirty.ts'] })
-  expect(useTabs.getState().tabs[0].diskChanged).toBe(true)
-  expect(toast).toHaveBeenCalledWith('toast.diskChanged', 'error')
+it('matches related paths on segment boundaries and only exact files on forced refresh', async () => {
+  const files = ['src/a', 'src/a/b', 'src/ab', 'src/c'].map(rel => ({ ...tab(rel), rel }))
+  split(files, [])
+  vi.mocked(api.statFile).mockResolvedValue({ mtime: 10, size: 3 })
+  await useTabs.getState().refreshFromDisk('/repo', { paths: ['src/a/b/file'] })
+  expect(vi.mocked(api.statFile).mock.calls.map(call => call[1]).sort()).toEqual(['src/a', 'src/a/b'])
+  vi.mocked(api.statFile).mockClear()
+  await useTabs.getState().refreshFromDisk('/repo', { paths: ['src/a'], force: true })
+  expect(api.statFile).toHaveBeenCalledExactlyOnceWith('/repo', 'src/a')
+})
+
+it('stats only touched diffs absent from all Git status groups', async () => {
+  const paths = ['a', 'b', 'c', 'd', 'e']
+  split([...paths, 'untouched'].map(rel => ({ ...tab(rel, 'diff'), rel })), [])
+  vi.mocked(api.statFile).mockResolvedValue({ mtime: 10, size: 3 })
+  await useTabs.getState().syncDiffTabs('/repo', {
+    isRepo: true, branch: 'main', head: '', ahead: 0, behind: 0,
+    operation: null, pendingMessage: '', error: null,
+    staged: [{ path: 'a', status: 'A' }], changes: [{ path: 'b', status: 'M' }],
+    untracked: [{ path: 'c', status: '?' }], conflicts: [{ path: 'd', status: 'UU' }],
+  }, paths)
+  expect(api.statFile).toHaveBeenCalledExactlyOnceWith('/repo', 'e')
 })
 
 describe('restart and recovery', () => {
@@ -1299,7 +1340,13 @@ describe('restart and recovery', () => {
     }))
     const active = saved.at(-1)!
     vi.mocked(api.statFile).mockResolvedValue({ size: 400, mtime: 3 })
-    await useTabs.getState().restoreOpenTabs('/repo', saved, active.rel)
+    let ready!: () => void
+    const tree = new Promise<void>(resolve => { ready = resolve })
+    const restoring = useTabs.getState().restoreOpenTabs('/repo', saved, active.rel, tree)
+    expect(api.statFile).toHaveBeenCalled()
+    expect(useTabs.getState().tabs).toHaveLength(0)
+    ready()
+    await restoring
     const state = useTabs.getState()
     const id = fileTabId('/repo', active.rel)
     expect(state.activeId).toBe(id)
@@ -1324,4 +1371,47 @@ describe('restart and recovery', () => {
     await useTabs.getState().close(id, true)
     expect(recoveryDocument(id)).toBeUndefined()
   })
+})
+
+it.each(['edit', 'reopen', 'newer refresh'])('ignores a late disk payload after %s', async reason => {
+  split([file], [])
+  const state = EditorState.create({ doc: 'before' })
+  vi.mocked(getEditorState).mockReturnValue(state)
+  vi.mocked(api.statFile).mockResolvedValue({ size: 4, mtime: 8 })
+  vi.mocked(api.readFile).mockImplementationOnce(async () => {
+    if (reason === 'edit') {
+      vi.mocked(getEditorState).mockReturnValue(EditorState.create({ doc: 'mine' }))
+      useTabs.getState().markDirty(file.id)
+    } else if (reason === 'reopen') {
+      split([{ ...file }], [])
+    } else {
+      vi.mocked(api.statFile).mockResolvedValueOnce({ size: 4, mtime: 9 })
+      vi.mocked(api.readFile).mockResolvedValueOnce({ binary: true, content: '', size: 4, mtime: 9 })
+      await useTabs.getState().refreshFromDisk('/repo')
+    }
+    return { content: 'late', size: 4, mtime: 8, binary: false }
+  })
+  await useTabs.getState().refreshFromDisk('/repo')
+  expect(api.readFile).toHaveBeenCalled()
+  expect(createFileState).not.toHaveBeenCalled()
+  expect(dropEditorState).not.toHaveBeenCalled()
+  expect(useTabs.getState().tabs[0]).toMatchObject({ mtime: 0, dirty: reason === 'edit' })
+})
+
+it('publishes changed background tabs together without reading their contents', async () => {
+  const tabs = Array.from({ length: 12 }, (_, i) => tab('item-' + i))
+  split([...tabs, chat], [])
+  vi.mocked(api.statFile).mockResolvedValue({ size: 4, mtime: 8 })
+  const changes = vi.fn()
+  const stop = useTabs.subscribe((next, previous) => {
+    if (next.tabs !== previous.tabs) changes()
+  })
+  try {
+    await useTabs.getState().refreshFromDisk('/repo')
+    expect(changes).toHaveBeenCalledOnce()
+    expect(useTabs.getState().tabs.filter(item => item.mtime === 8)).toHaveLength(tabs.length)
+    expect(api.readFile).not.toHaveBeenCalled()
+  } finally {
+    stop()
+  }
 })

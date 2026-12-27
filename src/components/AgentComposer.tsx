@@ -2,6 +2,7 @@ import { AgentVoiceSettings } from './AgentVoiceSettings'
 import { AgentVoiceInput } from './AgentVoiceInput'
 import { useVoiceInput } from '../lib/useVoiceInput'
 import { registerCommandHandlers } from '../lib/commandRuntime'
+import { useMemoryProfile } from '../lib/useMemoryProfile'
 import { budget } from '../lib/memoryBudget'
 import type { VoiceRange } from './AgentComposerEditor'
 import { type ReactNode, type RefObject, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
@@ -19,7 +20,7 @@ import {
   triggerAt,
 } from '../lib/agentCommand'
 import { basename } from '../lib/paths'
-import { mentionDirectory, rankMentionCandidates, type MentionCandidate } from '../lib/agentMentions'
+import { mentionDirectory, createMentionIndex, type MentionCandidate } from '../lib/agentMentions'
 import { readDirectoryEntries, readWorkspaceEntry } from '../lib/workspaceEntries'
 import { contextBytes } from '../lib/agentContext'
 import { hasAgentDraftContent, topAttachments } from '../lib/agentPaste'
@@ -213,14 +214,19 @@ export function AgentComposer({
   const [highlight, setHighlight] = useState(0)
   const agentComposerHeight = useSettings((s) => s.agentComposerHeight)
   const [maxComposerHeight, setMaxComposerHeight] = useState(composerMaxHeight)
-  const index = useFileIndex((s) => (root ? s.byRoot[root] : undefined))
-  const tree = useWorkspace(s => s.roots.find(node => node.id === root)?.tree)
+  const query = trigger?.kind === 'mention' ? trigger.text : null
+  const directory = query === null ? null : mentionDirectory(query)
+  const picking = directory !== null
+  const files = useFileIndex(s => picking && root ? s.byRoot[root]?.files : undefined)
+  const indexing = useFileIndex(s => picking && !!root && !!s.byRoot[root]?.building)
+  const tree = useWorkspace(s => picking ? s.roots.find(node => node.id === root)?.tree : undefined)
+  const needIndex = useMemoryProfile() !== 'light' || picking
   const skillCatalog = useAgent((s) => (root ? s.skillsByRoot[root] : undefined))
   const skillsLoading = useAgent((s) => (root ? s.skillsLoading[root] : false))
 
   useEffect(() => {
-    if (root) void useFileIndex.getState().ensure(root)
-  }, [root])
+    if (root && needIndex) void useFileIndex.getState().ensure(root)
+  }, [root, needIndex])
 
   // Display-only clamp: a height saved in a larger window is restored when the window grows again.
   useEffect(() => {
@@ -237,24 +243,38 @@ export function AgentComposer({
     if (trigger?.kind === 'skill' && root) void useAgent.getState().loadSkills(root)
   }, [trigger?.kind, root])
 
-  const directory = trigger?.kind === 'mention' ? mentionDirectory(trigger.text) : null
   useEffect(() => {
-    if (!root || directory === null) return
+    if (!root || directory === null) {
+      setDirectoryEntries(null)
+      return
+    }
     let current = true
     void readDirectoryEntries(root, directory, () => current).then(entries => {
       if (current) setDirectoryEntries({ root, rel: directory, entries })
     }).catch(() => {
-      if (current) setDirectoryEntries(null)
+      if (current) setDirectoryEntries({ root, rel: directory, entries: [] })
     })
     return () => { current = false }
   }, [root, directory])
 
-  const mentionHits = useMemo(() => {
-    if (trigger?.kind !== 'mention' || directory === null) return []
-    const entries = Object.values(tree ?? {}).flatMap(state => state.entries)
-    if (directoryEntries?.root === root && directoryEntries.rel === directory) entries.push(...directoryEntries.entries)
-    return rankMentionCandidates(trigger.text, index?.files ?? [], entries)
-  }, [trigger, directory, index, tree, directoryEntries, root])
+  const mentionIndex = useMemo(() => {
+    if (directory === null) return null
+    const groups = Object.values(tree ?? {}).map(state => state.entries)
+    if (directoryEntries?.root === root && directoryEntries.rel === directory) groups.push(directoryEntries.entries)
+    return createMentionIndex(files ?? [], groups)
+  }, [directory, files, tree, directoryEntries, root])
+  const search = useMemo(() => query === null ? null : mentionIndex?.(query), [mentionIndex, query])
+  const [finished, setFinished] = useState<{ token: symbol; hits: MentionCandidate[] }>()
+  useEffect(() => {
+    if (!search?.start) return
+    const { token } = search
+    return search.start(hits => setFinished({ token, hits }))
+  }, [search])
+  const searching = !!search?.start && finished?.token !== search.token
+  const mentionHits = search?.immediate ?? (search?.start && !searching ? finished?.hits ?? [] : [])
+
+  const readingDirectory = picking && !!root && (directoryEntries?.root !== root || directoryEntries.rel !== directory)
+  const waitingForMention = searching || (!mentionHits.length && (indexing || readingDirectory))
 
   const commandHits = useMemo(
     () => (trigger?.kind === 'command' ? matchCommands(trigger.text) : []),
@@ -546,6 +566,7 @@ export function AgentComposer({
         return true
       }
     }
+    if (waitingForMention && event.key === 'Enter' && !event.shiftKey) return true
     if (trigger && popupCount > 0 && event.key === 'Enter' && !event.shiftKey) {
       if (trigger.kind === 'command') {
         const hit = commandHits[Math.min(highlight, commandHits.length - 1)]

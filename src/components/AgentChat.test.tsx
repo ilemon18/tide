@@ -434,12 +434,13 @@ function domRect(top: number, height = 100, width = 800): DOMRect {
 }
 function scrollMetrics(container: HTMLElement) {
   const el = container.querySelector<HTMLDivElement>('.h-full.overflow-y-auto')!
-  const metrics = { height: 1000, viewport: 200, top: 800, growth: 0, extra: 0 }
+  const metrics = { height: 1000, viewport: 200, top: 800, growth: 0, extra: 0, writes: 0 }
   Object.defineProperties(el, {
     scrollHeight: { configurable: true, get: () => metrics.height + metrics.extra },
     clientHeight: { configurable: true, get: () => metrics.viewport },
     scrollTop: { configurable: true, get: () => metrics.top,
       set: (value: number) => {
+        metrics.writes++
         metrics.top = Math.max(0, Math.min(value, metrics.height + metrics.extra - metrics.viewport))
         metrics.extra += metrics.growth
       } },
@@ -688,6 +689,20 @@ it('retries a missing chat only in its tab project', () => {
   expect(actions.loadChat).toHaveBeenCalledWith('chat', '/repo')
 })
 
+it('refreshes just the live reply until an earlier message changes', () => {
+  const tail = initialChat.messages[0]
+  const earlier = { ...tail, id: 'earlier' }
+  state.chats.chat = { ...initialChat, messages: [earlier, tail] }
+  const { rerender } = render(<AgentChat chatId="chat" />)
+  replyRendering.render.mockClear()
+  state.chats.chat = { ...initialChat, messages: [earlier, { ...tail }] }
+  rerender(<AgentChat chatId="chat" />)
+  expect(replyRendering.render).toHaveBeenCalledExactlyOnceWith('reply')
+  state.chats.chat = { ...initialChat, messages: [{ ...earlier }, tail] }
+  rerender(<AgentChat chatId="chat" />)
+  expect(replyRendering.render).toHaveBeenCalledWith('earlier')
+})
+
 it('reuses transcript rows across draft edits and refreshes them on new output', () => {
   const { rerender } = render(<AgentChat chatId="chat" />)
   replyRendering.render.mockClear()
@@ -871,6 +886,25 @@ it('keeps the completed reply at the bottom after its final layout settles', () 
   act(() => observers.find(entry => entry.targets.includes(el))!.callback())
   flushFrames()
   expect(metrics.top).toBe(1600)
+})
+
+it('shares the pending follow frame and skips another write when already pinned', () => {
+  const { container, rerender } = render(<AgentChat chatId="chat" />)
+  const { metrics } = scrollMetrics(container)
+  flushFrames()
+  metrics.height = 1200
+  updateOutput()
+  rerender(<AgentChat chatId="chat" />)
+  const pending = [...frames.keys()]
+  expect(pending.length).toBeGreaterThan(0)
+  metrics.height = 1400
+  updateOutput()
+  rerender(<AgentChat chatId="chat" />)
+  expect([...frames.keys()]).toEqual(pending)
+  const writes = metrics.writes
+  flushFrames()
+  expect(metrics.top).toBe(1200)
+  expect(metrics.writes).toBe(writes)
 })
 
 it('keeps following through repeated completion layout growth', () => {

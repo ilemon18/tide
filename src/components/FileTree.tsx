@@ -347,6 +347,10 @@ export function FileTree() {
     () => buildRows(roots, showHidden, compactFolders, rowChains),
     [roots, showHidden, compactFolders, rowChains, locale],
   )
+  const selectedIndex = useMemo(
+    () => selected ? rows.findIndex(row => row.key === selected) : -1,
+    [rows, selected],
+  )
   const statuses = useGit((s) => s.statuses)
   const marks = useMemo(() => buildGitMarks(statuses), [statuses])
   const scrollFrame = useRef<number | null>(null)
@@ -706,7 +710,7 @@ export function FileTree() {
   // the row that is actually drawn, so the highlight and the scroll-into-view keep working. Only merged rows
   // count, otherwise a selection hidden by a collapsed parent would jump to that parent.
   useEffect(() => {
-    if (!compactFolders || !selected || rows.some((row) => row.key === selected)) return
+    if (!compactFolders || !selected || selectedIndex >= 0) return
     let best: { root: string; rel: string } | null = null
     for (const row of rows) {
       if (row.kind !== 'node' || !row.isDir || row.start === row.rel) continue
@@ -717,7 +721,7 @@ export function FileTree() {
       if (!best || row.rel.length > best.rel.length) best = { root: row.root, rel: row.rel }
     }
     if (best) setSelected(`${best.root}:${best.rel}`)
-  }, [compactFolders, selected, rows])
+  }, [compactFolders, selected, selectedIndex, rows])
 
   // Clamp the window to real rows: a stale offset (list shrank under the cursor) would otherwise place
   // virtual rows past the new content height, and absolutely positioned rows inflate the scroll area —
@@ -727,7 +731,7 @@ export function FileTree() {
   const start = Math.max(0, Math.floor(windowTop / ROW_H) - OVERSCAN)
   const end = Math.min(rows.length, Math.ceil((windowTop + viewportH) / ROW_H) + OVERSCAN)
   const visible = rows.slice(start, end)
-  const selectedRow = visible.find(row => row.key === selected)
+  const selectedRow = selectedIndex >= start && selectedIndex < end ? rows[selectedIndex] : undefined
 
   // Folder chains are resolved only for the rows on screen: an "expand all" tree can hold hundreds of
   // folders, and each probe costs one round-trip even though it never leaves the disk cache
@@ -764,7 +768,7 @@ export function FileTree() {
       followedSelection.current = selected
       return
     }
-    const index = rows.findIndex((r) => r.key === selected)
+    const index = selectedIndex
     if (index === -1) return
     const el = containerRef.current
     if (!el) return
@@ -774,7 +778,7 @@ export function FileTree() {
     else if (top + ROW_H > el.scrollTop + el.clientHeight) {
       scrollTreeTo(el, top + ROW_H - el.clientHeight)
     }
-  }, [selected, rows, scrollTreeTo])
+  }, [selected, selectedIndex, rows, scrollTreeTo])
 
   // With many files open the tree is often scrolled away from the current one: bring the active file back into
   // view. Expansion is left untouched on purpose — only the scroll moves, and once a file was followed the user
@@ -828,7 +832,7 @@ export function FileTree() {
     const target = pendingCenter.current
     if (!target || !selected) return
     if (!selected.startsWith(`${target.root}:`)) return
-    const index = rows.findIndex((row) => row.key === selected)
+    const index = selectedIndex
     if (index === -1) return
     const el = containerRef.current
     if (!el) return
@@ -839,7 +843,7 @@ export function FileTree() {
     if (!target.upper) centerRevealHorizontally()
     if (centerSettleTimer.current !== null) clearTimeout(centerSettleTimer.current)
     centerSettleTimer.current = setTimeout(cancelPendingCenter, REVEAL_CENTER_SETTLE_MS)
-  }, [cancelPendingCenter, centerRevealHorizontally, revealTick, rows, scrollTreeTo, selected])
+  }, [cancelPendingCenter, centerRevealHorizontally, revealTick, rows, scrollTreeTo, selected, selectedIndex])
 
   const openRow = (row: Row) => {
     if (row.kind === 'more') {
@@ -872,7 +876,7 @@ export function FileTree() {
     openRow: (row: Row) => void
   }>({ row: undefined, renaming: null, openRow })
   commandStateRef.current = {
-    row: rows.find((item) => item.key === selected),
+    row: rows[selectedIndex],
     renaming,
     openRow,
   }
@@ -911,7 +915,7 @@ export function FileTree() {
     // The rename input owns its own keys; arrow keys there must not move or scroll the tree.
     if ((e.target as HTMLElement).closest('input, textarea')) return
     cancelPendingCenter()
-    const index = rows.findIndex((r) => r.key === selected)
+    const index = selectedIndex
     const row = index >= 0 ? rows[index] : null
 
     // ⌘/Ctrl + arrows page the viewport without touching the selection; assignment (not scrollBy) keeps

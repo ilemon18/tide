@@ -1,3 +1,4 @@
+import { useAgentTaskClock } from '../lib/agentTaskClock'
 import { playTaskSound, type TaskSoundNotice } from '../lib/agentTaskSounds'
 import { TideEmptyState } from './TideMark'
 import { Fragment, memo, useEffect, useId, useMemo, useRef, useState } from 'react'
@@ -267,24 +268,7 @@ function TaskRows({ rows, busy, listId, selectedId, onSelect, onOpen, onRetry, o
 }) {
   const translate = useT()
   const roots = useWorkspace(s => s.roots)
-  const [now, setNow] = useState(Date.now)
-  const live = rows.some(row => row.task.startedAt != null)
-  useEffect(() => {
-    if (!live) return
-    let timer: ReturnType<typeof setInterval> | undefined
-    const sync = () => {
-      clearInterval(timer)
-      if (document.hidden) return
-      setNow(Date.now())
-      timer = setInterval(() => setNow(Date.now()), 1000)
-    }
-    sync()
-    document.addEventListener('visibilitychange', sync)
-    return () => {
-      clearInterval(timer)
-      document.removeEventListener('visibilitychange', sync)
-    }
-  }, [live])
+  const now = useAgentTaskClock(rows.some(row => row.task.startedAt != null))
 
   return rows.map(({ task, stage, paused, verification, recovery }) => {
     const title = task.title || translate('agent.newChat')

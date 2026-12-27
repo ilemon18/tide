@@ -4,12 +4,14 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { DirEntryInfo, DirPage } from '../lib/ipc'
 import type { AgentPromptCommandId } from '../lib/agentCommand'
+const index = vi.hoisted(() => ({ ensure: vi.fn(), files: ['src/a.ts'], light: false }))
+vi.mock('../lib/useMemoryProfile', () => ({ useMemoryProfile: () => index.light ? 'light' : 'normal' }))
 const { readDir, toast } = vi.hoisted(() => ({ readDir: vi.fn(), toast: vi.fn() }))
 vi.mock('../lib/ipc', () => ({ api: { readDir }, errorText: (error: Error) => error.message, errorCode: (error: { code?: string }) => error.code ?? null }))
 vi.mock('../store/workspace', () => ({ useWorkspace: (select: (state: unknown) => unknown) => select({ roots: [] }) }))
 vi.mock('../store/ui', () => ({ useUi: { getState: () => ({ toast }) } }))
 vi.mock('../store/agent', () => ({ useAgent: Object.assign((select: (state: unknown) => unknown) => select({ skillsByRoot: { '/repo': [{ name: 'audit', path: 'skills/audit', source: 'project', description: 'Inspect' }] }, skillsLoading: {} }), { getState: () => ({ loadSkills: vi.fn() }) }) }))
-vi.mock('../store/fileIndex', () => ({ useFileIndex: Object.assign((select: (state: unknown) => unknown) => select({ byRoot: { '/repo': { files: ['src/a.ts'] } }, indexing: {} }), { getState: () => ({ ensure: vi.fn() }) }) }))
+vi.mock('../store/fileIndex', () => ({ useFileIndex: Object.assign((select: (state: unknown) => unknown) => select({ byRoot: { '/repo': { files: index.files } }, indexing: {} }), { getState: () => index }) }))
 const { settings } = vi.hoisted(() => ({ settings: { agentComposerHeight: 90 } }))
 vi.mock('../store/settings', () => ({
   AGENT_COMPOSER_MAX_HEIGHT: 480, AGENT_COMPOSER_MIN_HEIGHT: 90,
@@ -27,6 +29,9 @@ const dirEntry = (path: string, isDir = true): DirEntryInfo => ({
   path, name: path.split('/').at(-1)!, isDir, isSymlink: false, ignored: false, size: 0, mtime: 0,
 })
 beforeEach(() => {
+  index.light = false
+  index.ensure.mockClear()
+  index.files = ['src/a.ts']
   readDir.mockReset().mockImplementation(async (_root: string, rel: string) => ({
     entries: rel === '' ? [dirEntry('src'), dirEntry('empty')] : [dirEntry('src/a.ts', false), dirEntry('src/empty')],
     hasMore: false,
@@ -423,6 +428,18 @@ it('positions the caret after the selected local command for arguments', () => {
   fireEvent.mouseDown(screen.getByText('/model'))
   expect(onDraft).toHaveBeenCalledWith('/model ')
   expect(editor(view.input).state.selection.main.head).toBe('/model '.length)
+})
+
+it('defers lightweight indexing until a mention and guards Enter during a large scan', async () => {
+  index.light = true
+  index.files = Array.from({ length: 1000 }, (_, i) => 'src/file' + i + '.ts')
+  const { input, onSend } = composer()
+  expect(index.ensure).not.toHaveBeenCalled()
+  query(input, '@file999')
+  expect(index.ensure).toHaveBeenCalledWith('/repo')
+  fireEvent.keyDown(input, { key: 'Enter' })
+  expect(onSend).not.toHaveBeenCalled()
+  await screen.findByText('src/file999.ts')
 })
 
 it.each(['empty', 'src'])('references the %s directory with its directory flag', async path => {

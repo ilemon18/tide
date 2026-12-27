@@ -42,7 +42,7 @@ it('restores tabs from the startup snapshot only for the current project', async
   await restoreEditorSession({ ...session, openRoot: '/other' })
   expect(restore).not.toHaveBeenCalled()
   await restoreEditorSession(session)
-  expect(restore).toHaveBeenCalledExactlyOnceWith('/repo', session.tabs, 'a.ts')
+  expect(restore).toHaveBeenCalledExactlyOnceWith('/repo', session.tabs, 'a.ts', undefined)
 })
 
 it('arms after startup, recovers copies and checkpoints cursor-only changes past the tab limit', () => {

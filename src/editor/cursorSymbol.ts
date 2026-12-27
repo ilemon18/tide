@@ -6,6 +6,7 @@ import { getGroupOfView } from './viewRef'
 import { isWindows } from '../lib/paths'
 
 const EDIT_DELAY_MS = 80
+const SYNC_EDIT_CHARS = 32_000
 
 type CursorSymbolOptions = {
   tabId: string
@@ -36,9 +37,9 @@ export function cursorSymbolExtension(options: CursorSymbolOptions): Extension {
 
       update(update: ViewUpdate) {
         if (!update.selectionSet && !update.docChanged) return
-        // Keep parsing off WebView2's keystroke handler. A fixed deadline updates the
+        // Defer large outlines on all platforms and all edits on WebView2. A fixed deadline updates the
         // breadcrumb even during continuous input, always reading the latest view.
-        if (windows && update.docChanged) {
+        if (update.docChanged && (windows || update.state.doc.length > SYNC_EDIT_CHARS)) {
           this.pending ??= setTimeout(() => {
             this.pending = undefined
             this.publish(true)

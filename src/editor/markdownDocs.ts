@@ -14,3 +14,15 @@ export function subscribeMarkdownDocs(listener: MarkdownDocListener): () => void
 export function publishMarkdownDoc(tabId: string, doc: Text): void {
   for (const listener of listeners) listener(tabId, doc)
 }
+
+type ImageListener = (root: string, paths?: readonly string[]) => void
+const imageListeners = new Set<ImageListener>()
+
+export function subscribeMarkdownImages(listener: ImageListener) {
+  imageListeners.add(listener)
+  return () => { imageListeners.delete(listener) }
+}
+
+export function invalidateMarkdownImages(root: string, paths?: readonly string[]) {
+  for (const listener of imageListeners) listener(root, paths)
+}

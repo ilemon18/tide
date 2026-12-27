@@ -1,4 +1,4 @@
-import { fuzzyMatch } from './fuzzy'
+import { prepareFuzzyScore } from './fuzzy'
 import { basename, relFromAbsolute } from './paths'
 
 export type QuickEntry = { root: string; rootName: string; path: string }
@@ -7,7 +7,6 @@ type QuickSearch =
   | { immediate: QuickEntry[]; token?: undefined; start?: undefined }
   | { immediate?: undefined; token: symbol; start: (publish: (entries: QuickEntry[]) => void) => () => void }
 export const MAX_RESULTS = 60
-const SEARCH_DELAY_MS = 200
 const SLICE_MS = 4
 
 /** Keep only the visible candidates. A job borrows the index and never copies the full path list. */
@@ -16,6 +15,7 @@ function createScan(sources: QuickSource[], query: string) {
   let source = 0
   let offset = 0
   const empty = !query.trim()
+  const match = prepareFuzzyScore(query)
 
   function advance(deadline: number) {
     let processed = 0
@@ -30,11 +30,11 @@ function createScan(sources: QuickSource[], query: string) {
           if (best.length === MAX_RESULTS) return true
           continue
         }
-        const hit = fuzzyMatch(query, { path, name: basename(path) })
-        if (!hit || (best.length === MAX_RESULTS && hit.score <= best[MAX_RESULTS - 1].score)) continue
+        const score = match(path, basename(path))
+        if (score === null || (best.length === MAX_RESULTS && score <= best[MAX_RESULTS - 1].score)) continue
         let at = best.length
-        while (at > 0 && best[at - 1].score < hit.score) at--
-        best.splice(at, 0, { entry: { root: id, rootName: name, path }, score: hit.score })
+        while (at > 0 && best[at - 1].score < score) at--
+        best.splice(at, 0, { entry: { root: id, rootName: name, path }, score })
         if (best.length > MAX_RESULTS) best.pop()
       }
       source++
@@ -55,6 +55,8 @@ export function quickOpenSearch(sources: QuickSource[], query: string): QuickSea
     scan.advance(Infinity)
     return { immediate: scan.results() }
   }
+  const size = sources.reduce((sum, source) => sum + source.files.length, 0)
+  const delay = size <= 1000 ? 0 : size <= 10_000 ? 30 : 60
   return {
     token: Symbol(),
     start(publish: (entries: QuickEntry[]) => void) {
@@ -63,7 +65,7 @@ export function quickOpenSearch(sources: QuickSource[], query: string): QuickSea
         if (scan.advance(performance.now() + SLICE_MS)) publish(scan.results())
         else timer = setTimeout(step, 0)
       }
-      let timer = setTimeout(step, SEARCH_DELAY_MS)
+      let timer = setTimeout(step, delay)
       return () => clearTimeout(timer)
     },
   }

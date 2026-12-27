@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest'
 import {
+  createGraphPathWindow,
   graphColumnWidthForLanes,
   graphEdgePath,
   graphIncomingEdgePath,
@@ -21,6 +22,22 @@ const commit = (sha: string, parents: string[]): GitGraphCommit => ({
   email: '',
   subject: sha,
   time: 0,
+})
+
+it.each([false, true])('reuses overlapping paths while scrolling in ascending=%s order', ascending => {
+  const history = Array.from({ length: 20 }, (_, i) => commit(String(i), i === 19 ? [] : [String(i + 1)]))
+  const rows = layoutGitGraph(ascending ? history.reverse() : history, ascending, false)
+  const all = graphRowPathsByRow(rows, ascending, 28)
+  const visible = createGraphPathWindow(rows, ascending, 28)
+  const first = visible(3, 8, false)
+  const overlap = visible(4, 9, false)
+  expect(overlap).toEqual(graphVisiblePaths(all, 4, 9, 28, false))
+  const shared = first.find(path => path.minY === 5 * 28)!
+  expect(overlap).toContain(shared)
+  expect(visible(17, 20, false)).toEqual(graphVisiblePaths(all, 17, 20, 28, false))
+  const back = visible(3, 8, false)
+  expect(back).toEqual(first)
+  expect(back).not.toContain(shared)
 })
 
 it('keeps real merge parents on separate paths until their shared commit', () => {
@@ -196,6 +213,7 @@ it('continues the working-tree lane through newer refs until checked-out HEAD', 
   expect(middlePath.endLane).toBe(headPath.startLane)
   expect(working.endLane).toBe(rows[headIndex].lane)
   const visiblePaths = graphVisiblePaths(pathsByRow, 1, headIndex + 1, 28, true)
+  expect(createGraphPathWindow(rows, false, 28)(1, headIndex + 1, true)).toEqual(visiblePaths)
   expect(visiblePaths.indexOf(working)).toBeLessThan(visiblePaths.indexOf(tipPath))
 })
 

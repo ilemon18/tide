@@ -776,7 +776,7 @@ pub fn agent_chat_apply(
     app: AppHandle,
     id: String,
     patch: store::AgentChatPatch,
-) -> AppResult<store::AgentChatPage> {
+) -> AppResult<Option<store::AgentChatPage>> {
     store::apply_chat(&app, &id, patch)
 }
 

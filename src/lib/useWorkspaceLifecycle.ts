@@ -1,7 +1,7 @@
 import { useEffect } from 'react'
 import { listen } from '@tauri-apps/api/event'
 import { getCurrentWindow } from '@tauri-apps/api/window'
-import { useAgent } from '../store/agent'
+import { releaseAgentHistory, useAgent } from '../store/agent'
 import { useGit } from '../store/git'
 import { useSearch } from '../store/search'
 import { useSettings } from '../store/settings'
@@ -40,6 +40,7 @@ export function useWorkspaceLifecycle(hydrated: boolean, agentEnabled: boolean) 
       const git = useGit.getState()
       for (const id of ids) if (!next.includes(id)) {
         git.forget(id); forgetGitGraph(id)
+        releaseAgentHistory(id)
         for (const tab of useTabs.getState().tabs) if (tab.kind === 'git-graph' && tab.root === id) void useTabs.getState().close(tab.id)
       }
       const added = next.filter((id) => !ids.includes(id))
@@ -84,6 +85,7 @@ export function useWorkspaceLifecycle(hydrated: boolean, agentEnabled: boolean) 
     }
     const onVisibilityChange = () => {
       if (document.visibilityState === 'visible') reconcileGit()
+      else noteWindowBlur()
     }
     const onBlur = () => {
       paintWindowFocus(false)
@@ -102,6 +104,7 @@ export function useWorkspaceLifecycle(hydrated: boolean, agentEnabled: boolean) 
         .onFocusChanged(({ payload: focused }) => {
           paintWindowFocus(focused)
           if (focused) reconcileGit()
+          else noteWindowBlur()
         })
         .then((fn) => {
           if (disposed) fn()

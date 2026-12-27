@@ -62,6 +62,13 @@ it('keeps a head of the newest message when it alone exceeds the budget', () => 
   expect(prompt.length).toBeLessThanOrEqual(500)
 })
 
+it('counts both newlines between messages and keeps Unicode code points intact', () => {
+  const messages = [user('a'), user('🌊b')]
+  expect(buildCompactPrompt(messages, 17)).toBe('User: a\n\nUser: 🌊b')
+  expect(buildCompactPrompt(messages, 16)).toBe('User: 🌊b')
+  expect(buildCompactPrompt(messages, 7)).toBe('User: 🌊')
+})
+
 it('skips the empty assistant turn this compact run just created', () => {
   const prompt = buildCompactPrompt([user('only turn'), reply([])], 4_000)
   expect(prompt).toBe('User: only turn')

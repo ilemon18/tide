@@ -43,6 +43,6 @@ export const signals = {
   subscribeOutlineReady: outlineReady.subscribe,
   /** ⌘+click on an import path: open the resolved target file */
   onOpenImport: (_root: string, _rel: string) => {},
-  /** Whether the editor state is pinned (active or unsaved), used for LRU eviction */
-  isPinned: (_id: string) => false,
+  /** Snapshot both panes and protected tabs once per cache pass. */
+  pinnedEditorTabs: (): ReadonlySet<string> => new Set<string>(),
 }

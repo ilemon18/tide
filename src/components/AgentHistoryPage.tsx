@@ -1,3 +1,4 @@
+import { useAgentTaskClock } from '../lib/agentTaskClock'
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react'
 import { useT } from '../i18n'
 import { compactAge } from '../lib/format'
@@ -201,7 +202,7 @@ function HistoryList({ root }: { root: string }) {
       changes?.revertedAt, changes?.reviewedPaths?.length].join('/')]
   }).join('\n'))
   const [composing, setComposing] = useState(false)
-  const [now, setNow] = useState(() => Date.now())
+  const now = useAgentTaskClock(true, 30_000)
   const [menu, setMenu] = useState<MenuState | null>(null)
   const searchRef = useRef<HTMLInputElement>(null)
   const listRef = useRef<HTMLDivElement>(null)
@@ -249,11 +250,6 @@ function HistoryList({ root }: { root: string }) {
     searchRef.current?.focus()
     searchRef.current?.select()
   }, [searchFocus])
-
-  useEffect(() => {
-    const timer = setInterval(() => setNow(Date.now()), 30_000)
-    return () => clearInterval(timer)
-  }, [])
 
   useEffect(() => {
     setMenu(null)

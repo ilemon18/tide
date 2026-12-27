@@ -3,7 +3,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use parking_lot::Mutex;
+use parking_lot::{Condvar, Mutex};
 use portable_pty::{native_pty_system, Child, CommandBuilder, MasterPty, PtySize};
 use tauri::{AppHandle, Emitter, Manager, State};
 
@@ -188,8 +188,73 @@ fn has_utf8(value: &str) -> bool {
     lower.contains("utf-8") || lower.contains("utf8")
 }
 
+// Bound both large bursts and streams of tiny events between the PTY and WebView.
+// Only the dedicated emitter waits. Input, resize and other PTYs remain independent.
+const BATCH_BYTES: usize = 128 * 1024;
+const BATCH_EVENTS: usize = 64;
+const IN_FLIGHT: u64 = 2;
+
+#[derive(Default)]
+struct OutputWindow {
+    sent: u64,
+    acknowledged: u64,
+    bytes: usize,
+    events: usize,
+    closed: bool,
+}
+
+#[derive(Default)]
+struct OutputFlow {
+    window: Mutex<OutputWindow>,
+    ready: Condvar,
+}
+
+impl OutputFlow {
+    fn acknowledge(&self, checkpoint: u64) {
+        let mut window = self.window.lock();
+        if checkpoint > window.acknowledged && checkpoint <= window.sent {
+            window.acknowledged = checkpoint;
+            self.ready.notify_one();
+        }
+    }
+
+    fn close(&self) {
+        self.window.lock().closed = true;
+        self.ready.notify_one();
+    }
+
+    fn send(&self, data: String, retry: Duration, mut emit: impl FnMut(String, Option<u64>)) {
+        let mut window = self.window.lock();
+        while !window.closed && window.sent - window.acknowledged >= IN_FLIGHT {
+            if self.ready.wait_for(&mut window, retry).timed_out() {
+                // A lost reply must not stall a live shell. Retry only the receipt request.
+                let checkpoint = window.sent;
+                drop(window);
+                emit(String::new(), Some(checkpoint));
+                window = self.window.lock();
+            }
+        }
+        if window.closed {
+            return;
+        }
+        window.bytes += data.len();
+        window.events += 1;
+        let checkpoint = if window.bytes >= BATCH_BYTES || window.events >= BATCH_EVENTS {
+            window.bytes = 0;
+            window.events = 0;
+            window.sent += 1;
+            Some(window.sent)
+        } else {
+            None
+        };
+        drop(window);
+        emit(data, checkpoint);
+    }
+}
+
 /// The Rust side owns the whole PTY session: master, writer, child
 pub struct PtySession {
+    output: Arc<OutputFlow>,
     master: Mutex<Box<dyn MasterPty + Send>>,
     writer: Mutex<Box<dyn Write + Send>>,
     child: Mutex<Box<dyn Child + Send + Sync>>,
@@ -199,6 +264,7 @@ pub struct PtySession {
 
 impl PtySession {
     pub fn kill(&self) {
+        self.output.close();
         let mut child = self.child.lock();
         let pid = child.process_id();
         #[cfg(unix)]
@@ -232,6 +298,8 @@ impl PtySession {
 #[derive(Clone, serde::Serialize)]
 #[serde(rename_all = "camelCase")]
 struct PtyDataEvent {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    checkpoint: Option<u64>,
     id: String,
     data: String,
 }
@@ -391,7 +459,9 @@ pub fn pty_open(
         .map_err(|e| AppError::p("terminal.writeFailed", [("error", e.to_string())]))?;
 
     let id = format!("pty-{}", NEXT_ID.fetch_add(1, Ordering::Relaxed));
+    let output = Arc::new(OutputFlow::default());
     let session = Arc::new(PtySession {
+        output: output.clone(),
         master: Mutex::new(pair.master),
         writer: Mutex::new(writer),
         child: Mutex::new(child),
@@ -430,14 +500,17 @@ pub fn pty_open(
     std::thread::spawn(move || {
         let data_event = format!("pty:data:{owner}");
         pump_output(rx, |data| {
-            let _ = app_handle.emit_to(
-                owner.as_str(),
-                &data_event,
-                PtyDataEvent {
-                    id: thread_id.clone(),
-                    data,
-                },
-            );
+            output.send(data, Duration::from_secs(5), |data, checkpoint| {
+                let _ = app_handle.emit_to(
+                    owner.as_str(),
+                    &data_event,
+                    PtyDataEvent {
+                        id: thread_id.clone(),
+                        data,
+                        checkpoint,
+                    },
+                );
+            });
         });
         let _ = app_handle.emit_to(
             owner.as_str(),
@@ -459,6 +532,14 @@ pub fn pty_open(
     });
 
     Ok(id)
+}
+
+#[tauri::command]
+pub fn pty_ack(state: State<'_, AppState>, window: tauri::Window, id: String, checkpoint: u64) {
+    let session = state.ptys.lock().get(&id).cloned();
+    if let Some(session) = session.filter(|session| session.owner == window.label()) {
+        session.output.acknowledge(checkpoint);
+    }
 }
 
 #[tauri::command(async)]
@@ -576,9 +657,48 @@ mod color_tests {
 
 #[cfg(test)]
 mod output_tests {
-    use super::{decode_incremental, pump_output};
+    use super::{decode_incremental, pump_output, OutputFlow, BATCH_BYTES, BATCH_EVENTS};
     use std::sync::mpsc;
     use std::time::Duration;
+
+    #[test]
+    fn batches_by_size_or_event_count_and_retries_only_the_receipt() {
+        let flow = OutputFlow::default();
+        let mut checkpoints = Vec::new();
+        for _ in 0..BATCH_EVENTS {
+            flow.send("x".into(), Duration::ZERO, |_, checkpoint| {
+                checkpoints.extend(checkpoint);
+            });
+        }
+        flow.send("y".repeat(BATCH_BYTES), Duration::ZERO, |_, checkpoint| {
+            checkpoints.extend(checkpoint);
+        });
+        assert_eq!(checkpoints, [1, 2]);
+        flow.acknowledge(3); // Cannot grant credit for a future batch.
+        let mut frames = Vec::new();
+        flow.send("next".into(), Duration::ZERO, |data, checkpoint| {
+            assert!(frames.len() < 2);
+            frames.push((data, checkpoint));
+            if let Some(id) = checkpoint {
+                flow.acknowledge(id);
+                flow.acknowledge(1);
+            }
+        });
+        assert_eq!(frames, [(String::new(), Some(2)), ("next".into(), None)]);
+        assert_eq!(flow.window.lock().acknowledged, 2);
+    }
+
+    #[test]
+    fn close_releases_a_full_output_window_without_sending_more_data() {
+        let flow = OutputFlow::default();
+        for _ in 0..super::IN_FLIGHT {
+            flow.send("x".repeat(BATCH_BYTES), Duration::ZERO, |_, _| {});
+        }
+        flow.send("late".into(), Duration::ZERO, |data, _| {
+            assert!(data.is_empty());
+            flow.close();
+        });
+    }
 
     #[test]
     fn incremental_decoder_carries_only_incomplete_bytes() {

@@ -6,12 +6,11 @@ const OUTPUT_IDLE_MS = 450
 const COMMAND_WINDOW_MS = 120_000
 
 const commandAt = new Map<string, number>()
-const ptyRoots = new Map<string, string>()
-const timers = new Map<string, ReturnType<typeof setTimeout>>()
+const timers = new Map<string, { root: string; due: number; timer: ReturnType<typeof setTimeout> }>()
 
 function clearTimer(ptyId: string) {
-  const timer = timers.get(ptyId)
-  if (timer) clearTimeout(timer)
+  const entry = timers.get(ptyId)
+  if (entry) clearTimeout(entry.timer)
   timers.delete(ptyId)
 }
 
@@ -25,35 +24,46 @@ export function noteTerminalCommand(ptyId: string): void {
   if (ptyId) commandAt.set(ptyId, Date.now())
 }
 
-/** A command is producing output; replace its idle timer until the shell becomes quiet. */
+/** A command is producing output; extend its idle deadline until the shell becomes quiet. */
 export function noteTerminalOutput(ptyId: string, root: string | null): void {
   if (!root) return
   const submittedAt = commandAt.get(ptyId)
   if (submittedAt === undefined) return
-  if (Date.now() - submittedAt > COMMAND_WINDOW_MS) {
+  const now = Date.now()
+  if (now - submittedAt > COMMAND_WINDOW_MS) {
     commandAt.delete(ptyId)
-    ptyRoots.delete(ptyId)
     clearTimer(ptyId)
     return
   }
-  clearTimer(ptyId)
-  ptyRoots.set(ptyId, root)
-  timers.set(ptyId, setTimeout(() => {
+  const due = now + OUTPUT_IDLE_MS
+  const pending = timers.get(ptyId)
+  if (pending) {
+    pending.root = root
+    pending.due = due
+    return
+  }
+  // Continuous output only moves the deadline. Rearm once per idle interval.
+  const idle = () => {
+    const remaining = entry.due - Date.now()
+    if (remaining > 0) {
+      entry.timer = setTimeout(idle, remaining)
+      return
+    }
     timers.delete(ptyId)
-    ptyRoots.delete(ptyId)
     const activeAt = commandAt.get(ptyId)
     if (activeAt === undefined || Date.now() - activeAt > COMMAND_WINDOW_MS) {
       commandAt.delete(ptyId)
     }
-    reconcile(root)
-  }, OUTPUT_IDLE_MS))
+    reconcile(entry.root)
+  }
+  const entry = { root, due, timer: setTimeout(idle, OUTPUT_IDLE_MS) }
+  timers.set(ptyId, entry)
 }
 
 /** The shell exited after a submitted command: reconcile immediately instead of waiting for idle. */
 export function flushTerminalGit(ptyId: string, root: string | null): void {
-  const target = root ?? ptyRoots.get(ptyId) ?? null
+  const target = root ?? timers.get(ptyId)?.root ?? null
   clearTimer(ptyId)
-  ptyRoots.delete(ptyId)
   commandAt.delete(ptyId)
   if (target) reconcile(target)
 }
@@ -61,6 +71,5 @@ export function flushTerminalGit(ptyId: string, root: string | null): void {
 /** Terminal teardown/retarget: no callback may retain the old PTY or project. */
 export function forgetTerminalGit(ptyId: string): void {
   clearTimer(ptyId)
-  ptyRoots.delete(ptyId)
   commandAt.delete(ptyId)
 }

@@ -75,8 +75,8 @@ keywords:
 ---
 # Window lifecycle
 
-- Only secondary `?welcome` without `open` may load recents with [settings](./settings.md) and reveal before fonts/pending opens. Keep slow-restore fallback. Drain workspaces before files. Defer writes until restored. Match WebView2 args/data dirs per dev/release config.
-- One window per project. Any can save the last project. Only main restores sessions and [update windows](./updates.md). Recents may overlap Git Actions migration and tree reads. Publish Git roots after migration. Preserve newer events. Exclude open roots. Hover/focus removal clears history only.
+- Only secondary `?welcome` without `open` may load recents with [settings](./settings.md) and reveal before fonts/pending opens. Keep slow-restore fallback. Explicit CLI roots skip saved project opening. Open additional queued Dock projects in separate windows, continuing after failures. Drain workspaces before files. Defer writes until restored. Match WebView2 args/data dirs per dev/release config.
+- One window per project. Any can save the last project. Skip unchanged layout writes only after comparing the locked disk session. Only main restores sessions and [update windows](./updates.md). Recents may overlap Git Actions migration and tree reads. Publish Git roots after migration. Preserve newer events. Exclude open roots. Hover/focus removal clears history only.
 - `openWorkspace` claims before switching and releases on cancel. `actions.ts` `closeProjectTabs` groups dirty files, recovery copies and [unsent work](./agent-storage.md) before switch/close/removal. Remove by root. Recheck owner before teardown. [Compare](./editor.md) interrupts bulk save/close. UI retains only tab ID.
 - Confirm quit (Save/Don't Save/Cancel). Flush windows. Failed saves block close. `RunEvent::Exit` reaps previews, watchers, Git reads, PTYs, Actions and Agent processes. macOS flushes settings/session before hide. `app:hidden` releases memory. Destruction reaps child work. [Browser](./browser.md) skips project flush and PTY/grant cleanup.
 

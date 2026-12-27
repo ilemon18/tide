@@ -133,7 +133,7 @@ it('offers opt-in recovery and confirms clearing unsent copies independently of 
   expect(localStorage.getItem(key)).toBeNull()
 })
 
-it('hides event choices until enabled and previews only on local activation', () => {
+it('hides event choices until enabled and previews without changing muted events', async () => {
   const pause = vi.spyOn(HTMLMediaElement.prototype, 'pause').mockImplementation(() => {})
   const play = vi.spyOn(HTMLMediaElement.prototype, 'play').mockResolvedValue()
   try {
@@ -154,11 +154,16 @@ it('hides event choices until enabled and previews only on local activation', ()
     expect(useSettings.getState().patch).toHaveBeenCalledWith({ agentFailedSound: false })
     act(() => useSettings.setState({ agentFailedSound: false }))
     const label = t('settings.agent.failedSound')
+    const preview = screen.getByRole('button', { name: t('settings.agent.previewSound', { label }) })
+    play.mockRejectedValueOnce(new Error('blocked'))
+    await act(async () => { fireEvent.click(preview) })
+    expect(useUi.getState().toast).toHaveBeenCalledWith(t('settings.agent.soundFailed'), 'error')
+    expect(useSettings.getState().patch).toHaveBeenLastCalledWith({ agentFailedSound: false })
     fireEvent.click(screen.getByRole('button', { name: t('settings.resetOne', { label }) }))
     expect(useSettings.getState().patch).toHaveBeenLastCalledWith({ agentFailedSound: true })
     act(() => useSettings.setState({ agentTaskSounds: false }))
     expect(event()).toBeNull()
-    expect(play).toHaveBeenCalledTimes(2)
+    expect(play).toHaveBeenCalledTimes(3)
   } finally {
     pause.mockRestore()
     play.mockRestore()

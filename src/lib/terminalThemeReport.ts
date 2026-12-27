@@ -21,9 +21,14 @@ export function scanThemeReports(state: ThemeReportState, data: string): ThemeRe
   const scan = state.tail + data
   const on = scan.lastIndexOf(ENABLE)
   const off = scan.lastIndexOf(DISABLE)
+  // Keep only a possible split control sequence. Ordinary text after ANSI colors
+  // can then take the fast path again without retaining the previous log chunk.
+  const end = scan.slice(-TAIL)
+  const escape = end.lastIndexOf('\x1b')
+  const candidate = escape < 0 ? '' : end.slice(escape)
   return {
     enabled: on < 0 && off < 0 ? state.enabled : on > off,
-    tail: scan.slice(-TAIL),
+    tail: ENABLE.startsWith(candidate) || DISABLE.startsWith(candidate) ? candidate : '',
   }
 }
 

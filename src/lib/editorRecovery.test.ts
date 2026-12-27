@@ -32,6 +32,16 @@ it('isolates writable project edits, including empty documents and unmounted cop
   expect(readRecovery(root)).toEqual([])
 })
 
+it('reuses unchanged document snapshots but replaces same-length edits', () => {
+  const tabs = [file('a'), file('b')]
+  const stable = { length: 1, toString: vi.fn(() => 'a') }
+  for (const text of ['b', 'c']) {
+    checkpoint(root, tabs, 'a', id => id === 'a' ? stable : { length: 1, toString: () => text })
+  }
+  expect(stable.toString).toHaveBeenCalledOnce()
+  expect(readRecovery(root)).toEqual([{ rel: 'a', text: 'a' }, { rel: 'b', text: 'c' }])
+})
+
 it('prioritizes the active file within the limit and never truncates a document', () => {
   setMemoryProfile('light')
   const tabs = Array.from({ length: budget.recoveryFiles() + 2 }, (_, i) => file(String(i)))

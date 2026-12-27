@@ -45,6 +45,7 @@ import {
   BLAME_IDLE_DELAY,
   blameField,
   formatBlameText,
+  fileBlameSummary,
   setBlameContentProvider,
   setBlameEffect,
 } from './blame'
@@ -239,6 +240,35 @@ it('refreshes the relative time after a minute of inactivity', async () => {
   expect(view.dom.querySelector('.cm-blame')?.textContent).toBe('Author, just now • Change')
   await vi.advanceTimersByTimeAsync(60_000)
   expect(view.dom.querySelector('.cm-blame')?.textContent).toBe('Author, 1 minute ago • Change')
+})
+
+it('pauses hidden blame clocks and refreshes both timestamps when shown', async () => {
+  const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(false)
+  const view = createView()
+  const data = blame()
+  data.ranges[0].authorTime = Math.floor(NOW / 1000) - 30
+  await showBlame(view, data)
+  hidden.mockReturnValue(true)
+  document.dispatchEvent(new Event('visibilitychange'))
+  const before = view.state
+  await vi.advanceTimersByTimeAsync(60_000)
+  expect(view.state).toBe(before)
+  hidden.mockReturnValue(false)
+  document.dispatchEvent(new Event('visibilitychange'))
+  expect(view.dom.querySelector('.cm-blame-file-latest')?.textContent).toBe('Author, 1 minute ago')
+  expect(view.dom.querySelector('.cm-blame')?.textContent).toContain('1 minute ago')
+})
+
+it('keeps author aggregation across clock ticks and invalidates it for new results', () => {
+  const data = blame()
+  const ranges = vi.spyOn(data.ranges, Symbol.iterator)
+  expect(fileBlameSummary(data)?.authorsList).toBe('Author')
+  ranges.mockClear()
+  fileBlameSummary(data)
+  expect(ranges).not.toHaveBeenCalled()
+  const updated = blame()
+  updated.ranges[0].author = 'Another'
+  expect(fileBlameSummary(updated)?.authorsList).toBe('Another')
 })
 
 it('uses the blame origPath for the hover diff target', async () => {

@@ -23,6 +23,32 @@ export const DEFAULT_GIT_PREFERENCES: GitPreferences = gitPreferenceDefaults
 let preferencesLoaded = false
 let preferencesPromise: Promise<void> | null = null
 
+// Ordinary consumers share a read. Forced reloads after config changes supersede older replies.
+function projectReader<T>(read: (root: string) => Promise<T>) {
+  const pending = new Map<string, Promise<void>>()
+  return {
+    pending,
+    load(root: string, force: boolean, publish: (value: T) => void, report: boolean) {
+      const current = pending.get(root)
+      if (!force && current) return current
+      const active = () => pending.get(root) === job &&
+        useWorkspace.getState().roots.some(node => node.id === root)
+      const job: Promise<void> = read(root).then(value => {
+        if (active()) publish(value)
+      }).catch(error => {
+        if (report && active()) reportGitError(error, root)
+      }).finally(() => {
+        if (pending.get(root) === job) pending.delete(root)
+      })
+      pending.set(root, job)
+      return job
+    },
+  }
+}
+
+const identityReads = projectReader(root => api.gitIdentity(root))
+const preferenceReads = projectReader(root => api.gitProjectPreferences(root))
+
 type CommitSuggestion = { chatId: string; messageId: string; fingerprint: string }
 
 type GitStore = {
@@ -447,12 +473,18 @@ export const useGit = create<GitStore>((set, get) => ({
   projectPreferences: {},
   loadProjectPreferences: async (root, force = false) => {
     if (!force && get().projectPreferences[root]) return
-    try { const preferences = await api.gitProjectPreferences(root); if (useWorkspace.getState().roots.some(node => node.id === root)) set({ projectPreferences: { ...get().projectPreferences, [root]: preferences } }) }
-    catch (error) { if (force) reportGitError(error, root) }
+    return preferenceReads.load(root, force, preferences => {
+      set({ projectPreferences: { ...get().projectPreferences, [root]: preferences } })
+    }, force)
   },
   setProjectPreferences: async (root, patch) => {
-    try { const preferences = await api.gitSetProjectPreferences(root, patch); if (useWorkspace.getState().roots.some(node => node.id === root)) set({ projectPreferences: { ...get().projectPreferences, [root]: preferences } }) }
-    catch (error) { reportGitError(error, root); await get().loadProjectPreferences(root, true) }
+    try {
+      const preferences = await api.gitSetProjectPreferences(root, patch)
+      preferenceReads.pending.delete(root)
+      if (useWorkspace.getState().roots.some(node => node.id === root)) {
+        set({ projectPreferences: { ...get().projectPreferences, [root]: preferences } })
+      }
+    } catch (error) { reportGitError(error, root); await get().loadProjectPreferences(root, true) }
   },
   loadPreferences: async (force = false) => {
     if (preferencesPromise) { await preferencesPromise; if (!force) return }
@@ -471,10 +503,9 @@ export const useGit = create<GitStore>((set, get) => ({
   setTemporaryIdentity: (root, temporaryIdentity) => set({ temporaryIdentity, temporaryIdentityRoot: temporaryIdentity ? root : null }),
   loadIdentity: async (root, force = false) => {
     if (!force && get().identities[root]) return
-    try {
-      const info = await api.gitIdentity(root)
-      if (useWorkspace.getState().roots.some(node => node.id === root)) set({ identities: { ...get().identities, [root]: info } })
-    } catch (error) { reportGitError(error, root) }
+    return identityReads.load(root, force, info => {
+      set({ identities: { ...get().identities, [root]: info } })
+    }, true)
   },
   forcePush: root => branchMutation(root, 'force-push', () => api.gitForcePush(root), false, { condition: 'PUSH' }),
   clearStash: async root => {
@@ -614,6 +645,12 @@ export const useGit = create<GitStore>((set, get) => ({
       // Keep cached rows and the clean-worktree mark stable during focus, watcher and poll reads.
       const showLoading = force || !get().statuses[target]
       if (showLoading) set({ loading: { ...get().loading, [target]: true } })
+      // Only consume the debounce timer that predates this read. Later edits arm their own.
+      const scheduled = timers.get(target)
+      if (scheduled !== undefined) {
+        clearTimeout(scheduled)
+        timers.delete(target)
+      }
       try {
         const status = await api.gitStatus(target)
         // The project was switched away / closed before git status finished: the result belongs to the previous
@@ -697,6 +734,10 @@ export const useGit = create<GitStore>((set, get) => ({
         }
         if (showLoading) set({ loading: { ...get().loading, [target]: false } })
         if (optimisticDiscards.has(target)) continue
+        if (scheduled !== undefined && !timers.has(target)) {
+          if (pendingStatusRefreshes.has(target)) pendingStatusRefreshes.set(target, true)
+          else get().scheduleRefresh(target)
+        }
         if (force) reportGitError(e, root)
       } finally {
         statusRefreshes.delete(target)
@@ -713,6 +754,8 @@ export const useGit = create<GitStore>((set, get) => ({
   isIndexPending: (root) => (get().indexPending[root] ?? 0) > 0,
 
   forget: (root) => {
+    identityReads.pending.delete(root)
+    preferenceReads.pending.delete(root)
     if (get().turnFilter?.root === root) set({ turnFilter: null })
     forgetGitGraph(root)
     pullTickets.delete(root)
@@ -1499,6 +1542,8 @@ export const useGit = create<GitStore>((set, get) => ({
   },
 
   reset: () => {
+    identityReads.pending.clear()
+    preferenceReads.pending.clear()
     for (const timer of timers.values()) clearTimeout(timer)
     timers.clear()
     for (const timer of retryTimers.values()) clearTimeout(timer)

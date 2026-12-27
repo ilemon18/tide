@@ -77,6 +77,9 @@ pub struct AgentChatPatch {
     pub upserts: Vec<Value>,
     #[serde(default)]
     pub remove_message_ids: Vec<String>,
+    /// The writer omitted unchanged records. Request a full patch if the base disappeared.
+    #[serde(default)]
+    pub required_message_ids: Vec<String>,
 }
 
 #[derive(Clone, Debug, Default, Deserialize)]
@@ -433,7 +436,7 @@ fn find_unhandled_plan_action(messages: &[Value]) -> bool {
     })
 }
 
-fn apply_document(mut document: ChatDocument, patch: AgentChatPatch) -> AppResult<ChatDocument> {
+fn apply_document(mut document: ChatDocument, patch: AgentChatPatch) -> Option<ChatDocument> {
     document.header.extend(
         patch
             .header
@@ -456,23 +459,25 @@ fn apply_document(mut document: ChatDocument, patch: AgentChatPatch) -> AppResul
         .enumerate()
         .filter_map(|(index, message)| message_id(message).map(|id| (id.to_string(), index)))
         .collect();
+    if patch.required_message_ids.iter().any(|id| !positions.contains_key(id)) {
+        return None;
+    }
     for message in patch.upserts {
         let Some(id) = message_id(&message).map(str::to_string) else {
             continue;
         };
         if let Some(index) = positions.get(&id).copied() {
-            if let (Some(existing), Some(update)) = (
-                document.messages[index].as_object_mut(),
-                message.as_object(),
-            ) {
-                existing.extend(update.clone());
+            if let (Some(existing), Value::Object(update)) =
+                (document.messages[index].as_object_mut(), message)
+            {
+                existing.extend(update);
             }
         } else {
             positions.insert(id, document.messages.len());
             document.messages.push(message);
         }
     }
-    Ok(document)
+    Some(document)
 }
 
 pub fn open_chat(
@@ -517,19 +522,20 @@ pub fn page_chat(
     cursor_page(&document, before_id, after_id, limit).map(Some)
 }
 
-fn apply_path(path: &Path, patch: AgentChatPatch) -> AppResult<ChatDocument> {
+fn apply_path(path: &Path, patch: AgentChatPatch) -> AppResult<Option<ChatDocument>> {
     let lock = document_lock(path);
     let _guard = lock.lock();
     let existing = read_document(path)?.unwrap_or_default();
-    let document = apply_document(existing, patch)?;
+    let Some(document) = apply_document(existing, patch) else {
+        return Ok(None);
+    };
     write_document(path, &document)?;
-    Ok(document)
+    Ok(Some(document))
 }
 
-pub fn apply_chat(app: &AppHandle, id: &str, patch: AgentChatPatch) -> AppResult<AgentChatPage> {
+pub fn apply_chat(app: &AppHandle, id: &str, patch: AgentChatPatch) -> AppResult<Option<AgentChatPage>> {
     let path = chat_path(app, id)?;
-    let document = apply_path(&path, patch)?;
-    Ok(recent_page(&document, DEFAULT_PAGE_LIMIT))
+    Ok(apply_path(&path, patch)?.map(|document| recent_page(&document, DEFAULT_PAGE_LIMIT)))
 }
 
 /// Reset a chat in place while retaining its id, root, provider and unknown header fields.
@@ -1222,7 +1228,8 @@ mod tests {
                 { "id": "m2", "role": "assistant", "at": 1, "text": "updated", "new": true },
                 { "id": "m4", "role": "user", "at": 2, "text": "four" }
             ],
-            "removeMessageIds": []
+            "removeMessageIds": [],
+            "requiredMessageIds": ["m1", "m3"]
         }))
         .expect("patch");
         let updated = apply_document(document(), patch).expect("apply");
@@ -1371,7 +1378,7 @@ mod tests {
                         json!({"upserts": [message(&format!("new{i}"), "user", "test")]}),
                     )
                     .expect("patch");
-                    apply_path(path, patch).expect("write");
+                    apply_path(path, patch).expect("write").expect("full patch");
                 });
             }
         });
@@ -1384,6 +1391,11 @@ mod tests {
             19
         );
         let original = std::fs::read(&path).expect("bytes");
+        let delta = serde_json::from_value(json!({
+            "requiredMessageIds": ["missing"], "header": {"title": "do not write"}
+        })).expect("delta");
+        assert!(apply_path(&path, delta).expect("missing base").is_none());
+        assert_eq!(std::fs::read(&path).expect("preserved"), original);
         let patch = serde_json::from_value(
             json!({"upserts": [message("oversized", "user", &"x".repeat(MAX_CHAT_BYTES))]}),
         )

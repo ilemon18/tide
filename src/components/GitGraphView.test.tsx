@@ -17,11 +17,12 @@ vi.mock('../store/ui', () => ({ useUi: Object.assign((select: (state: unknown) =
 vi.mock('./GitHistoryDialogs', () => ({ GitHistoryDialogs: () => null }))
 vi.mock('./GitRepositoryDialog', () => ({ GitRepositoryDialog: () => null }))
 vi.mock('./GitDialogs', () => ({ GitDialogs: () => null }))
-vi.mock('./GitAvatar', () => ({ GitAvatar: () => null }))
+vi.mock('./GitAvatar', () => ({ GitAvatar: vi.fn(() => null) }))
 vi.mock('./GitSettings', () => ({ GitSettings: () => null }))
 vi.mock('./FileIcon', () => ({ FileIcon: () => null }))
 vi.mock('./GitPatchPreview', () => ({ GitPatchPreview: ({ patch }: { patch: string }) => patch }))
 vi.mock('./GitBlameView', () => ({ GitBlameView: () => null }))
+import { GitAvatar } from './GitAvatar'
 import { GitGraphView } from './GitGraphView'
 import { openGitGT } from '../lib/gitgt'
 import { gitGraphNavigation, jumpToGitCommit } from '../lib/gitGraphState'
@@ -58,6 +59,23 @@ beforeEach(() => {
   gitState.historyRevisions = {}
 })
 afterEach(() => { cleanup(); vi.unstubAllGlobals() })
+it('moves the virtual history window without rendering the selected commit details again', async () => {
+  const commits = Array.from({ length: 100 }, (_, i) => ({
+    sha: i === 0 ? 'a'.repeat(40) : i.toString(16).padStart(40, '0'),
+    parents: [], subject: `History ${i}`, author: 'User', email: '', time: 2,
+  }))
+  api.gitGraphPage.mockResolvedValue({ commits, refs: [], branches: ['main'], branch: 'main',
+    head: commits[0].sha, snapshot: 'snapshot', offset: 0, hasMore: false, total: commits.length })
+  render(<GitGraphView root="/repo" />)
+  const row = await findRow('History 0')
+  await waitFor(() => expect(GitAvatar).toHaveBeenCalled())
+  const scroller = row.closest('.overflow-auto') as HTMLDivElement
+  vi.mocked(GitAvatar).mockClear()
+  scroller.scrollTop = 56 * 28
+  fireEvent.scroll(scroller)
+  expect(screen.getByText('History 56')).toBeTruthy()
+  expect(GitAvatar).not.toHaveBeenCalled()
+})
 it.each([true, false])('locates a selected local branch tip after deep scrolling (oldest first: %s)', async ascending => {
   const tip = 'd'.repeat(40)
   viewState.gitGraphAscending = ascending

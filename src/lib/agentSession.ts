@@ -96,15 +96,16 @@ export async function restoreAgentChats() {
   if (!IS_PRIMARY_WINDOW) return
   try {
     if (useSettings.getState().agentEnabled) {
+      let expectedFocus = useTabs.getState().activeId
+      let expectedGroup = useTabs.getState().activeGroupId
+      const focusUnchanged = () => useTabs.getState().activeId === expectedFocus &&
+        useTabs.getState().activeGroupId === expectedGroup
       const saved = await api.agentTabsLoad().catch(() => null)
       if (saved && useSettings.getState().agentRecovery) pruneAgentWork(saved.tabs)
       if (saved && saved.tabs.length > 0) {
         const roots = new Map(useWorkspace.getState().roots.map(root => [root.id, root.lifetime]))
         const tabs: AgentTabRef[] = saved.tabs.filter(tab => roots.has(tab.root)).slice(0, budget.agentSessionTabs())
         if (tabs.length > 0) {
-          // Opening a chat activates it; put the file the user was looking at back in front.
-          const previousActive = useTabs.getState().activeId
-          const restored: AgentTabRef[] = []
           let recovered = 0
           const width = budget.restoreConcurrency()
           for (let i = 0; i < tabs.length; i += width) {
@@ -122,14 +123,19 @@ export async function restoreAgentChats() {
               if (!chat || chat.root !== ref.root || !useSettings.getState().agentEnabled ||
                   !useWorkspace.getState().roots.some(root => root.id === ref.root && root.lifetime === roots.get(ref.root))) continue
               if (!existed && restoreAgentWork(ref)) recovered++
-              useTabs.getState().openChat(ref.id, ref.root, chat.title)
-              restored.push(ref)
+              const owned = focusUnchanged()
+              useTabs.getState().openChat(ref.id, ref.root, chat.title, true)
+              // Only an empty pane needs to select the first restored chat.
+              if (owned && !expectedFocus) {
+                expectedFocus = useTabs.getState().activeId
+                expectedGroup = useTabs.getState().activeGroupId
+              }
+              if (ref.id === saved.active && focusUnchanged()) {
+                useTabs.getState().activate(chatTabId(ref.id))
+              }
             }
           }
           if (recovered) useUi.getState().toast(t('agent.recovery.restored', { count: recovered }), 'info')
-          const active = restored.find((tab) => tab.id === saved.active)
-          if (active) useTabs.getState().activate(chatTabId(active.id))
-          else if (previousActive) useTabs.getState().activate(previousActive)
         }
       }
     }

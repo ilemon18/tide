@@ -30,7 +30,7 @@ vi.mock('./ui', () => ({ useUi: { getState: () => ui } }))
 vi.mock('./workspace', () => ({ activeRoot: () => workspace.roots.find(root => root.id === workspace.activeRootId), useWorkspace: { getState: () => workspace } }))
 const { requestRepoReconcile } = vi.hoisted(() => ({ requestRepoReconcile: vi.fn() }))
 vi.mock('../lib/repoReconcile', () => ({ requestRepoReconcile }))
-import { findPendingPlanAction, findPendingQuestion, readTaskPage, reclaimAgentMemory, useAgent, type AgentChat,
+import { findPendingPlanAction, findPendingQuestion, readTaskPage, reclaimAgentMemory, releaseAgentHistory, useAgent, type AgentChat,
   type AgentHistory, type AgentHistorySection } from './agent'
 import { openTask } from '../lib/agentTasks'
 import { projectChoice, saveProjectChoice } from '../lib/agentProjectDefaults'
@@ -41,7 +41,7 @@ import { ja } from '../i18n/messages/ja'
 import { ko } from '../i18n/messages/ko'
 import { zhCN } from '../i18n/messages/zh-CN'
 import { zhTW } from '../i18n/messages/zh-TW'
-import { setMemoryProfile } from '../lib/memoryBudget'
+import { budget, setMemoryProfile } from '../lib/memoryBudget'
 import type { AgentDraft } from '../lib/agentCommand'
 import { pasteToken, referencedPasteIds } from '../lib/agentPaste'
 
@@ -909,6 +909,47 @@ describe('project chat history', () => {
     expect(api.agentChatOpen).toHaveBeenCalledExactlyOnceWith('chat-prefetched', 80, '/tmp/project')
     expect(useAgent.getState().chats['chat-prefetched'].title).toBe('test')
     expect(useAgent.getState().pages['chat-prefetched'].total).toBe(1)
+  })
+
+  it('shares a pending hover read with an explicit open in the same project', async () => {
+    useAgent.setState({ chats: {} })
+    const hover = useAgent.getState().preloadChat('chat-test', '/tmp/project')
+    await Promise.all([hover, useAgent.getState().loadChat('chat-test', '/tmp/project')])
+    expect(api.agentChatOpen).toHaveBeenCalledOnce()
+    expect(useAgent.getState().chats['chat-test'].title).toBe('test')
+  })
+
+  it('falls back to a fresh read when shared preloading fails', async () => {
+    useAgent.setState({ chats: {} })
+    vi.mocked(api.agentChatOpen).mockRejectedValueOnce(new Error('transient'))
+    const hover = useAgent.getState().preloadChat('chat-test', '/tmp/project')
+    await Promise.all([hover, useAgent.getState().loadChat('chat-test', '/tmp/project')])
+    expect(api.agentChatOpen).toHaveBeenCalledTimes(2)
+    expect(useAgent.getState().chats['chat-test'].title).toBe('test')
+  })
+
+  it('keeps a reopened project independent of an older hover read', async () => {
+    const root = '/tmp/project'
+    useAgent.setState({ chats: {}, historyByRoot: { [root]: historyEntry(), '/other': historyEntry() } })
+    let finish!: (value: ReturnType<typeof page>) => void
+    vi.mocked(api.agentChatOpen).mockReturnValueOnce(new Promise(resolve => { finish = resolve }))
+    const old = useAgent.getState().preloadChat('chat-test', root)
+    releaseAgentHistory(root)
+    expect(Object.keys(useAgent.getState().historyByRoot)).toEqual(['/other'])
+    await useAgent.getState().preloadChat('chat-test', root)
+    finish({ ...page(), header: { ...chat(), title: 'stale' } })
+    await old
+    await useAgent.getState().loadChat('chat-test', root)
+    expect(api.agentChatOpen).toHaveBeenCalledTimes(2)
+    expect(useAgent.getState().chats['chat-test'].title).toBe('test')
+  })
+
+  it('expires unused hover reads at the cache deadline', async () => {
+    useAgent.setState({ chats: {} })
+    await useAgent.getState().preloadChat('chat-test', '/tmp/project')
+    await vi.advanceTimersByTimeAsync(30_000)
+    await useAgent.getState().loadChat('chat-test', '/tmp/project')
+    expect(api.agentChatOpen).toHaveBeenCalledTimes(2)
   })
 
   it('passes trimmed search to the backend and rejects an older query response', async () => {
@@ -1831,6 +1872,21 @@ describe('chat protocol state', () => {
     expect(useAgent.getState().pages['chat-test'].hasLater).toBe(false)
     expect(api.agentChatApply).not.toHaveBeenCalled()
   })
+  it.each(['earlier', 'later'] as const)('keeps the requested %s edge when overlapping pages exceed the budget', async direction => {
+    const messages = Array.from({ length: 160 }, (_, i) => ({ id: String(i), role: 'user' as const, at: i, text: 'row' }))
+    useAgent.setState({ chats: { 'chat-test': { ...chat(), messages } } })
+    const extra = { id: 'extra', role: 'user', at: 1, text: 'new' }
+    vi.mocked(api.agentChatPage).mockResolvedValueOnce({ ...page(),
+      messages: direction === 'earlier' ? [extra, messages[0]] : [messages[159], extra] })
+    await useAgent.getState().loadPage('chat-test', direction)
+    const state = useAgent.getState()
+    const ids = state.chats['chat-test'].messages.map(item => item.id)
+    expect(ids).toHaveLength(160)
+    expect(new Set(ids).size).toBe(160)
+    expect(ids.at(direction === 'earlier' ? 0 : -1)).toBe('extra')
+    expect(state.pages['chat-test'][direction === 'earlier' ? 'hasLater' : 'hasEarlier']).toBe(true)
+  })
+
   it('keeps the displayed page on a failed navigation', async () => {
     vi.mocked(api.agentChatPage).mockRejectedValueOnce(new Error('read failed'))
     await useAgent.getState().loadPage('chat-test', 'earlier')
@@ -2483,6 +2539,48 @@ describe('persistent modes, local commands and usage', () => {
     // Let the failed persistence chain settle here: it otherwise lands during the next test and its
     // eviction in flight makes `boundWorkingSet` return early.
     for (let turn = 0; turn < 4; turn++) await Promise.resolve()
+  })
+})
+
+describe('transcript checkpoints', () => {
+  const save = async (model: string) => {
+    useAgent.getState().setChatOptions('chat-test', { model })
+    await vi.advanceTimersByTimeAsync(750)
+  }
+
+  it('uses the save reply for metadata and sends only changed records on the next checkpoint', async () => {
+    const first = chat().messages[0]
+    const second = { ...first, id: 'a2' }
+    const messages = [first, second]
+    useAgent.setState({
+      chats: { 'chat-test': { ...chat(), messages } },
+      pages: { 'chat-test': { ...page(), hasEarlier: true } },
+    })
+    vi.mocked(api.agentChatApply).mockResolvedValueOnce({ ...page(), total: 12 })
+    await save('one')
+    expect(api.agentChatOpen).not.toHaveBeenCalled()
+    const visible = useAgent.getState().pages['chat-test']
+    expect(visible).toMatchObject({ total: 12, hasEarlier: true })
+    expect(visible.messages).toBe(messages)
+    const edited = { ...second, text: 'edited' }
+    useAgent.setState({ chats: { 'chat-test': { ...chat(), messages: [first, edited] } } })
+    await save('two')
+    expect(api.agentChatApply).toHaveBeenLastCalledWith('chat-test', expect.objectContaining({
+      requiredMessageIds: ['a1'], upserts: [edited],
+    }))
+  })
+
+  it('retries missing records in full and never advances the baseline on failure', async () => {
+    const messages = useAgent.getState().chats['chat-test'].messages
+    await save('one')
+    vi.mocked(api.agentChatApply).mockResolvedValueOnce(null).mockRejectedValueOnce(new Error('disk full'))
+    await save('two')
+    const calls = vi.mocked(api.agentChatApply).mock.calls
+    expect(calls[1][1]).toMatchObject({ requiredMessageIds: ['a1'], upserts: [] })
+    expect(calls[2][1].upserts).toEqual(messages)
+    useAgent.getState().flushChats()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(calls[3][1].upserts).toEqual(messages)
   })
 })
 
@@ -3416,6 +3514,24 @@ describe('context exhaustion recovery', () => {
     expect(request.prompt).toContain('conversation below for a fresh context window')
     expect(request.prompt).toContain('fix the parser')
     expect(request.prompt).not.toContain('Previous conversation summary')
+  })
+
+  it('fits a full branch transcript and summary instructions in one compact request', async () => {
+    vi.mocked(api.agentSend).mockResolvedValue(undefined)
+    const limit = budget.agentCompactChars()
+    const text = 'fix the parser ' + 'x'.repeat(limit)
+    useAgent.setState({ chats: { 'chat-test': {
+      ...chat(), sessionId: null, carryContext: text.slice(0, limit),
+      messages: [{ id: 'u1', role: 'user', at: 1, text, mentions: [] }],
+    } } })
+    await useAgent.getState().sendMessage('chat-test', { text: '/compact', mentions: [] })
+    const request = vi.mocked(api.agentSend).mock.calls.at(-1)![0]
+    expect(request.context).toBeNull()
+    expect(request.prompt).toContain('User: fix the parser')
+    expect(request.prompt).toHaveLength(limit)
+    useAgent.getState().applyEvent({ chatId: 'chat-test', runId: request.runId, sequence: 1,
+      event: { kind: 'done', ok: false, cancelled: false, code: null } })
+    expect(useAgent.getState().chats['chat-test'].carryContext).toBe(text.slice(0, limit))
   })
 
   it('hands the old session back when a compact run produces no summary', async () => {

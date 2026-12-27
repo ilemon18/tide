@@ -865,13 +865,13 @@ it('requires explicit opt-in to share Agent recovery preferences', () => {
   expect(useSettings.getState().agentRecovery).toBe(false)
 })
 
-it('keeps task sounds opt-in and shares individual mutes even while off', async () => {
+it('defaults task sounds off and shares individual mutes even while off', async () => {
   expect(migrateSettings({ schemaVersion: 38 } as Settings)).toMatchObject({
     agentTaskSounds: false, agentCompletedSound: true, agentWaitingSound: true, agentPlanSound: true, agentFailedSound: true,
   })
   expect(migrateSettings({ ...DEFAULT_SETTINGS, schemaVersion: 40, agentWaitingSound: false }).agentPlanSound).toBe(false)
   expect(migrateSettings({ ...DEFAULT_SETTINGS, agentWaitingSound: false }).agentPlanSound).toBe(true)
-  const saved = { ...DEFAULT_SETTINGS, agentCompletedSound: false, agentWaitingSound: false, agentPlanSound: false, agentFailedSound: false }
+  const saved = { ...DEFAULT_SETTINGS, agentTaskSounds: false, agentCompletedSound: false, agentWaitingSound: false, agentPlanSound: false, agentFailedSound: false }
   expect(migrateSettings(saved)).toMatchObject({
     agentTaskSounds: false, agentCompletedSound: false, agentWaitingSound: false, agentPlanSound: false, agentFailedSound: false,
   })

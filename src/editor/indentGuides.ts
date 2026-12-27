@@ -1,4 +1,4 @@
-import { type Extension, type Range } from '@codemirror/state'
+import type { Range } from '@codemirror/state'
 import {
   Decoration,
   EditorView,
@@ -45,49 +45,78 @@ function guideFor(levels: number): Decoration {
       class: 'cm-indent-guide',
       attributes: { style: `--cm-indent:${levels}` },
     })
-    guideCache.set(levels, decoration)
+    // Generated whitespace can contain arbitrarily many distinct indentation depths.
+    if (levels <= 128) guideCache.set(levels, decoration)
   }
   return decoration
 }
 
-/** Decorate only visible lines: like syntax highlighting this is viewport based, so long files stay responsive */
-function buildGuides(view: EditorView, tabSize: number): DecorationSet {
-  const ranges: Range<Decoration>[] = []
-  const { doc } = view.state
-  for (const visible of view.visibleRanges) {
-    let line = doc.lineAt(visible.from)
-    for (;;) {
-      const leading = line.text.length - line.text.trimStart().length
-      if (leading > 0) {
-        const columns = indentColumns(line.text.slice(0, leading), tabSize)
-        const levels = Math.floor(columns / tabSize)
-        if (levels > 0) {
-          ranges.push(guideFor(levels).range(line.from))
-        }
-      }
-      if (line.to >= doc.length || line.to > visible.to) break
-      line = doc.line(line.number + 1)
+/** Mapping is safe only if every edit stays after the first non-indent character on its line. */
+function preservesIndent(update: ViewUpdate): boolean {
+  if (update.viewportMoved || update.startState.doc.lines !== update.state.doc.lines) return false
+  let safe = true
+  update.changes.iterChangedRanges((from, to, start, end) => {
+    if (!safe) return
+    const line = update.startState.doc.lineAt(from)
+    if (to > line.to || end > update.state.doc.lineAt(start).to) {
+      safe = false
+      return
     }
-  }
-  return Decoration.set(ranges, true)
+    const first = line.text.search(/[^ \t]/)
+    if (first < 0 || from <= line.from + first) safe = false
+  })
+  return safe
 }
 
-export function indentGuides(tabSize: number): Extension {
+type Guides = Map<number, Range<Decoration> | null>
+
+/** Cache only the previous viewport, including lines that had no guide. */
+function buildGuides(view: EditorView, tabSize: number, previous?: Guides) {
+  const { doc } = view.state
+  const guides: Guides = new Map()
+  const ranges: Range<Decoration>[] = []
+  for (const visible of view.visibleRanges) {
+    const first = doc.lineAt(visible.from)
+    const last = doc.lineAt(visible.to).number
+    for (let number = first.number; number <= last; number++) {
+      if (guides.has(number)) continue
+      let range = previous?.get(number)
+      if (range === undefined) {
+        const line = number === first.number ? first : doc.line(number)
+        const levels = Math.floor(indentColumns(line.text, tabSize) / tabSize)
+        range = levels > 0 ? guideFor(levels).range(line.from) : null
+      }
+      guides.set(number, range)
+      if (range) ranges.push(range)
+    }
+  }
+  return { guides, decorations: Decoration.set(ranges) }
+}
+
+export function indentGuides(tabSize: number) {
   return ViewPlugin.fromClass(
     class {
       decorations: DecorationSet
       private readonly view: EditorView
       private step = -1
+      private guides?: Guides
 
       constructor(view: EditorView) {
         this.view = view
         this.syncStep()
-        this.decorations = buildGuides(view, tabSize)
+        const initial = buildGuides(view, tabSize)
+        this.guides = initial.guides
+        this.decorations = initial.decorations
       }
 
       update(update: ViewUpdate) {
-        if (update.docChanged || update.viewportChanged) {
-          this.decorations = buildGuides(update.view, tabSize)
+        if (update.docChanged && preservesIndent(update)) {
+          this.guides = undefined
+          this.decorations = this.decorations.map(update.changes)
+        } else if (update.docChanged || update.viewportChanged) {
+          const next = buildGuides(update.view, tabSize, update.docChanged ? undefined : this.guides)
+          this.guides = next.guides
+          this.decorations = next.decorations
         }
         if (update.geometryChanged) this.syncStep()
       }

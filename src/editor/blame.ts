@@ -122,11 +122,17 @@ function authorEntry(range: BlameRange, data: BlameResult): AuthorEntry {
   return { key: email ? `mail:${email}` : `name:${range.author}`, label: range.author, you: false }
 }
 
-/** File-level summary shown above line 1: latest update plus a compact distinct-author summary. */
-export function fileBlameSummary(data: BlameResult): { latest: string; authorsLabel: string; authorsList: string } | null {
-  if (data.disabled || data.ranges.length === 0) return null
+// Blame results are immutable. Reuse author aggregation across panes and clock ticks,
+// but always format the relative time against the current clock.
+const summaryCache = new WeakMap<BlameResult, ReturnType<typeof summarizeAuthors>>()
+
+function summarizeAuthors(data: BlameResult) {
+  let latest = data.ranges[0]
+  let uncommitted = false
   const entries = new Map<string, AuthorEntry>()
   for (const range of data.ranges) {
+    if (range.authorTime > latest.authorTime) latest = range
+    if (range.uncommitted) uncommitted = true
     const entry = authorEntry(range, data)
     if (!entries.has(entry.key)) entries.set(entry.key, entry)
   }
@@ -145,11 +151,20 @@ export function fileBlameSummary(data: BlameResult): { latest: string; authorsLa
   const authorsLabel = t('blame.authors', { summary })
   const authorsList = ordered.map(entry => entry.label).join(', ')
 
-  if (data.ranges.some(range => range.uncommitted)) {
+  return { locale: currentLocale(), authorsLabel, authorsList, latest, uncommitted }
+}
+
+export function fileBlameSummary(data: BlameResult) {
+  if (data.disabled || data.ranges.length === 0) return null
+  let cached = summaryCache.get(data)
+  if (!cached || cached.locale !== currentLocale()) {
+    cached = summarizeAuthors(data)
+    summaryCache.set(data, cached)
+  }
+  const { authorsLabel, authorsList, latest, uncommitted } = cached
+  if (uncommitted) {
     return { latest: `${t('blame.you')}, ${t('blame.uncommitted')}`, authorsLabel, authorsList }
   }
-  let latest = data.ranges[0]
-  for (const range of data.ranges) if (range.authorTime > latest.authorTime) latest = range
   const when = relativeTime(latest.authorTime)
   const author = authorLabel(latest, data)
   return { latest: when ? `${author}, ${when}` : author, authorsLabel, authorsList }
@@ -390,7 +405,7 @@ function build(cursor: ReturnType<typeof cursorBlame>): DecorationSet {
 }
 
 /** Forces a redraw for the periodic relative-time refresh */
-const rebuildEffect = StateEffect.define<null>()
+const rebuildEffect = StateEffect.define<'clock' | 'cursor'>()
 
 const blamePlugin = ViewPlugin.fromClass(
   class {
@@ -399,6 +414,7 @@ const blamePlugin = ViewPlugin.fromClass(
     private displayTimer: ReturnType<typeof setTimeout> | null = null
     private ready = false
     private clockTimer: ReturnType<typeof setInterval> | null = null
+    private readonly stopVisibility: () => void
     private unwatch: () => void = () => {}
     private prefetchKey: string | null = null
     private cancelPrefetch: () => void = () => {}
@@ -409,17 +425,36 @@ const blamePlugin = ViewPlugin.fromClass(
       this.refresh(view)
       this.scheduleDisplay(view)
       this.unwatch = watchLocale(view)
-      this.clockTimer = setInterval(() => {
-        try {
-          view.dispatch({ effects: rebuildEffect.of(null) })
-        } catch {
-          /* The view may already be destroyed */
+      const visibilityChanged = () => {
+        this.syncClock(view)
+        if (document.hidden) {
+          this.cancelPrefetch()
+          this.prefetchKey = null
+          this.hideHover()
+        } else if (this.clockTimer !== null) {
+          view.dispatch({ effects: rebuildEffect.of('clock') })
         }
-      }, TIME_REFRESH)
+      }
+      document.addEventListener('visibilitychange', visibilityChanged)
+      this.stopVisibility = () => document.removeEventListener('visibilitychange', visibilityChanged)
+    }
+
+    private syncClock(view: EditorView) {
+      const state = view.state.field(blameField, false)
+      const data = state?.result
+      if (document.hidden || state?.awaiting || !data || data.disabled || !data.ranges.length) {
+        if (this.clockTimer !== null) clearInterval(this.clockTimer)
+        this.clockTimer = null
+      } else if (this.clockTimer === null) {
+        this.clockTimer = setInterval(() => {
+          view.dispatch({ effects: rebuildEffect.of('clock') })
+        }, TIME_REFRESH)
+      }
     }
 
     private refresh(view: EditorView) {
-      const cursor = this.ready ? cursorBlame(view) : null
+      this.syncClock(view)
+      const cursor = this.ready && !document.hidden ? cursorBlame(view) : null
       if (!cursor) this.hideHover()
       const data = view.state.field(blameField, false)?.result ?? null
       this.decorations = build(cursor)
@@ -457,7 +492,7 @@ const blamePlugin = ViewPlugin.fromClass(
       this.displayTimer = setTimeout(() => {
         this.displayTimer = null
         this.ready = true
-        view.dispatch({ effects: rebuildEffect.of(null) })
+        if (!document.hidden && this.clockTimer !== null) view.dispatch({ effects: rebuildEffect.of('cursor') })
       }, BLAME_IDLE_DELAY)
     }
 
@@ -480,16 +515,11 @@ const blamePlugin = ViewPlugin.fromClass(
     }
 
     update(update: ViewUpdate) {
-      const lineChanged = update.selectionSet &&
+      const lineChanged = !update.docChanged && update.selectionSet &&
         update.startState.doc.lineAt(update.startState.selection.main.head).number !==
         update.state.doc.lineAt(update.state.selection.main.head).number
       if (update.docChanged || lineChanged) this.scheduleDisplay(update.view)
-      if (update.docChanged) {
-        // Hide immediately: the old rows describe lines the user may have just shifted.
-        this.decorations = EMPTY
-        this.hideHover()
-        this.scheduleContent(update.view)
-      }
+      if (update.docChanged) this.scheduleContent(update.view)
       const blamed = update.transactions.some((tr) =>
         tr.effects.some((e) => e.is(setBlameEffect) || e.is(rebuildEffect)),
       )
@@ -514,7 +544,8 @@ const blamePlugin = ViewPlugin.fromClass(
     destroy() {
       if (this.contentTimer) clearTimeout(this.contentTimer)
       if (this.displayTimer) clearTimeout(this.displayTimer)
-      if (this.clockTimer) clearInterval(this.clockTimer)
+      this.stopVisibility()
+      if (this.clockTimer !== null) clearInterval(this.clockTimer)
       this.cancelPrefetch()
       this.hideHover()
       this.unwatch()
@@ -533,7 +564,7 @@ const fileBlameDecorations = StateField.define<DecorationSet>({
   update(value, tr) {
     const blameChanged = tr.startState.field(blameField, false) !== tr.state.field(blameField, false)
     const localeChanged = tr.effects.some((effect) => effect.is(localeEffect))
-    const clockTicked = tr.effects.some((effect) => effect.is(rebuildEffect))
+    const clockTicked = tr.effects.some((effect) => effect.is(rebuildEffect) && effect.value === 'clock')
     if (!blameChanged && !localeChanged && !clockTicked) return value
     return buildFileBlame(tr.state)
   },

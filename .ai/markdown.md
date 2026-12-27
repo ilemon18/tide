@@ -21,9 +21,9 @@ keywords:
 `src/editor/markdownDocs.ts` multiplexes updates. Editor: [editor.md](./editor.md).
 
 - Per-pane/tab preview state preserves source ratios on move; close, rename, replacement and merge clear it. Dirty
-  text keeps its source mounted. Updates coalesce with a guaranteed trailing render, lazy-load parsing and never
+  text keeps its source mounted. Coalesce updates by document length (`previewDelay`), retain the latest text while hidden, lazy-load parsing and never
   couple preview/source scrolling.
 - Sanitize embedded HTML before rendering. Preserve README alignment and image dimensions, block scripts,
   styles, event handlers and alternate image sources. Links never replace the editor WebView. Images resolve only to contained relative
   workspace raster paths; remote, absolute, escaping, data/file and SVG sources use alt text.
-  `resolveMarkdownImage` is only lexical; Rust containment is authoritative. Revoke object URLs on disposal.
+  `resolveMarkdownImage` is only lexical; Rust containment is authoritative. Load near the viewport and preserve measured space offscreen. Share reads per preview and bound concurrent reads and idle URLs via `memoryBudget.ts`. Keep in-use URLs until released or invalidated. Revoke URLs on disposal.

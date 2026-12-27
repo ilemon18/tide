@@ -17,7 +17,14 @@ vi.mock('./fileIndex', () => ({
   indexHasFile: (_index: unknown, rel: string) => rel === 'src/one',
 }))
 const workspace = {
-  roots: [{ id: '/repo', isGitRepo: true, tree: { '': { entries: [] }, src: { entries: [] } } }],
+  roots: [{ id: '/repo', isGitRepo: true, tree: {
+    '': { entries: [] },
+    src: { entries: [
+      { path: 'src/one', isDir: false, isSymlink: false },
+      { path: 'src/link', isDir: false, isSymlink: true },
+      { path: 'src/dir', isDir: true, isSymlink: false },
+    ] },
+  } }],
   refreshTree: mocks.refreshTree, refreshDirs: mocks.refreshDirs,
 }
 let emit: (payload: FsChanged) => void
@@ -55,9 +62,35 @@ it('refreshes Git and diff state without touching the tree for add/commit metada
   expect(mocks.refreshFromDisk).toHaveBeenCalledWith('/repo', undefined)
 })
 
-it('keeps worktree-only saves out of the commit-history revision', () => {
-  emit(event({ git: false, worktree: true, paths: ['src/one'] }))
+it('invalidates preview images only for worktree changes and rescans', async () => {
+  const { subscribeMarkdownImages } = await import('../editor/markdownDocs')
+  const refresh = vi.fn()
+  const stop = subscribeMarkdownImages(refresh)
+  try {
+    emit(event())
+    expect(refresh).not.toHaveBeenCalled()
+    emit(event({ worktree: true, paths: ['src/icon.png'] }))
+    expect(refresh).toHaveBeenCalledWith('/repo', ['src/icon.png'])
+    emit(event({ rescan: true }))
+    expect(refresh).toHaveBeenLastCalledWith('/repo', undefined)
+  } finally {
+    stop()
+  }
+})
+
+it('refreshes Git and open files without directory reads for content-only saves', async () => {
+  emit(event({ git: false, worktree: true, contentOnly: true, paths: ['src/one'] }))
+  expect(mocks.refreshDirs).not.toHaveBeenCalled()
+  expect(mocks.refreshTree).not.toHaveBeenCalled()
+  expect(mocks.scheduleRefresh).toHaveBeenCalledWith('/repo')
+  await vi.advanceTimersByTimeAsync(400)
+  expect(mocks.refreshFromDisk).toHaveBeenCalledWith('/repo', { paths: ['src/one'] })
   expect(mocks.touchRepo).toHaveBeenCalledWith('/repo', false)
+})
+
+it.each(['src/new', 'src/link', 'src/dir'])('refreshes uncertain content events for %s', path => {
+  emit(event({ git: false, worktree: true, contentOnly: true, paths: ['src/one', path] }))
+  expect(mocks.refreshDirs).toHaveBeenCalledWith('/repo', ['src'], { quiet: true })
 })
 
 it('skips the duplicate Git status while an optimistic index queue owns the refresh', () => {

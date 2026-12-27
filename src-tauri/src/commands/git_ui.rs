@@ -560,25 +560,34 @@ fn upstream(root: &str, name: &str) -> AppResult<String> {
     Ok(text.trim().to_owned())
 }
 
+fn identity_scope(root: &str, scope: Option<&str>) -> AppResult<(GitIdentity, bool)> {
+    let mut args = vec!["config"];
+    if let Some(scope) = scope {
+        args.push(scope);
+    }
+    args.extend(["--includes", "--null", "--get-regexp", r"^user\.(name|email)$"]);
+    let (ok, output) = run_text_with_timeout(root, &args)?;
+    let mut identity = GitIdentity { name: String::new(), email: String::new() };
+    // Includes may repeat keys. Match --get by keeping the last value, including explicit blanks.
+    if ok {
+        for record in output.split_terminator('\0') {
+            let (key, value) = record.split_once('\n').unwrap_or((record, ""));
+            match key {
+                "user.name" => identity.name = value.trim().to_owned(),
+                "user.email" => identity.email = value.trim().to_owned(),
+                _ => {}
+            }
+        }
+    }
+    Ok((identity, ok))
+}
+
 pub(super) fn read_identity(root: &str) -> AppResult<GitIdentityInfo> {
-    let local_name = run_text_with_timeout(
-        root,
-        &["config", "--local", "--includes", "--get", "user.name"],
-    )?;
-    let local_email = run_text_with_timeout(
-        root,
-        &["config", "--local", "--includes", "--get", "user.email"],
-    )?;
+    let (_, has_local) = identity_scope(root, Some("--local"))?;
     Ok(GitIdentityInfo {
-        global: GitIdentity {
-            name: config(root, "user.name", true)?,
-            email: config(root, "user.email", true)?,
-        },
-        effective: GitIdentity {
-            name: config(root, "user.name", false)?,
-            email: config(root, "user.email", false)?,
-        },
-        use_global: !local_name.0 && !local_email.0,
+        global: identity_scope(root, Some("--global"))?.0,
+        effective: identity_scope(root, None)?.0,
+        use_global: !has_local,
     })
 }
 #[tauri::command(async)]

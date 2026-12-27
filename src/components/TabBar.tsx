@@ -1,3 +1,4 @@
+import { useShallow } from 'zustand/react/shallow'
 import { useShortcut, useShortcutTip } from '../lib/useShortcut'
 import { isUnmodifiedCloseTarget } from '../lib/agentSessionClose'
 import {
@@ -247,11 +248,6 @@ export function TabBar({
   const allTabs = useTabs((s) => s.tabs)
   const formatting = useTabs((s) => s.formatting)
   const favoriteFiles = useWorkspace((s) => s.favoriteFiles)
-  const runningChatKey = useAgent((s) => Object.values(s.chats)
-    .filter((chat) => chat.status === 'running')
-    .map((chat) => chat.id)
-    .sort()
-    .join('\u0000'))
   const activeGroupId = useTabs((s) => s.activeGroupId)
   const splitOrientation = useTabs((s) => s.splitOrientation)
   const group = useTabs((s) => s.groups.find((g) => g.id === groupId))
@@ -471,10 +467,15 @@ export function TabBar({
 
   const index = menu ? tabs.findIndex((t) => t.id === menu.tabId) : -1
   const menuTab = index >= 0 ? tabs[index] : null
-  const isRunningTab = useCallback((tab: Tab | null) =>
-    Boolean(tab?.kind === 'chat' && runningChatKey.split('\u0000').includes(tab.id.slice('chat:'.length))), [runningChatKey])
-  const isRunningTabId = useCallback((id: string) => isRunningTab(allTabs.find((tab) => tab.id === id) ?? null), [allTabs, isRunningTab])
-  const hasRunning = useCallback((items: Tab[]) => items.some((tab) => isRunningTab(tab)), [isRunningTab])
+  // Individual tabs already observe their own chat. Only open menus need group status.
+  const runningIds = useAgent(useShallow(state => menu || tabList
+    ? tabs.filter(tab => tab.kind === 'chat' && state.chats[tab.id.slice(5)]?.status === 'running').map(tab => tab.id)
+    : null))
+  const running = useMemo(() => new Set(runningIds), [runningIds])
+  const isRunningTab = (tab: Tab | null) => !!tab && running.has(tab.id)
+  const isRunningTabId = useCallback((id: string) =>
+    id.startsWith('chat:') && useAgent.getState().chats[id.slice(5)]?.status === 'running', [])
+  const hasRunning = (items: Tab[]) => items.some(isRunningTab)
   const closeOthersTargets = menuTab ? tabs.filter((tab) => tab.id !== menuTab.id && !tab.pinned) : []
   const closeLeftTargets = index > 0 ? tabs.slice(0, index).filter((tab) => !tab.pinned) : []
   const closeRightTargets = index >= 0 ? tabs.slice(index + 1).filter((tab) => !tab.pinned) : []

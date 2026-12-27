@@ -193,15 +193,13 @@ export async function restoreEditorSession(session: Session) {
   const current = useWorkspace.getState().roots[0]
   if (!current || current.id !== root) return
 
-  // Reopen the folders first, in one commit: otherwise the explorer first draws the root level, then the
-  // restored file's chain pops open a moment later
+  // Overlap metadata reads with tree expansion, but reveal only after the tree has committed.
   const expanded = session.expanded?.[root] ?? []
-  if (expanded.length > 0) {
-    await useWorkspace.getState().expandChain(root, expanded, { silent: true })
-  }
-
-  if (!session.tabs || session.tabs.length === 0) return
-  await useTabs.getState().restoreOpenTabs(root, session.tabs, session.activeTab ?? null)
+  const treeReady = expanded.length
+    ? useWorkspace.getState().expandChain(root, expanded, { silent: true })
+    : undefined
+  if (!session.tabs?.length) return treeReady
+  await useTabs.getState().restoreOpenTabs(root, session.tabs, session.activeTab ?? null, treeReady)
 }
 
 /**

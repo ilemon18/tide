@@ -425,8 +425,8 @@ export function migrateSettings(raw: Settings): Settings {
   next.agentRecovery = raw.agentRecovery === true
   // v37 -> v38: keep existing workspace features enabled unless explicitly disabled.
   next.notificationCenterEnabled = raw.notificationCenterEnabled !== false
-  // v38 -> v39: sounds require opt-in. Preserve individual mutes while disabled.
   next.agentVoice = normalizeVoice(raw.agentVoice)
+  // Preserve saved master and event mutes independently.
   next.agentTaskSounds = raw.agentTaskSounds === true
   next.agentCompletedSound = raw.agentCompletedSound !== false
   next.agentWaitingSound = raw.agentWaitingSound !== false

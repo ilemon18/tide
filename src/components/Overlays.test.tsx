@@ -63,7 +63,6 @@ vi.mock('../store/fileIndex', () => ({
       ensure: vi.fn(),
     }),
 }))
-vi.mock('../lib/fuzzy', () => ({ fuzzyMatch: () => ({ score: 1 }) }))
 vi.mock('../lib/commands', () => ({ buildCommands: () => [
   { id: 'one', titleKey: 'First', groupKey: 'Group', run: vi.fn() },
   { id: 'two', titleKey: 'Second', groupKey: 'Group', run: mocks.command },
@@ -140,7 +139,7 @@ it('opens a file and its line as one navigation step', async () => {
 })
 
 it('does not open an old result when Enter is pressed during a new large search', async () => {
-  mocks.byRoot['/repo'].files = Array.from({ length: 1000 }, (_, i) => `src/${i}.ts`)
+  mocks.byRoot['/repo'].files = Array.from({ length: 1000 }, (_, i) => `src/old/${i}.ts`)
   const view = render(<Overlays />)
   const input = screen.getByRole('textbox')
   fireEvent.change(input, { target: { value: 'old' } })

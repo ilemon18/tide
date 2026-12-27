@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent } from 'react'
 import { api, type GitFile } from '../lib/ipc'
-import { gitFileRows } from '../lib/gitGraphFiles'
+import { prepareGitFileRows } from '../lib/gitGraphFiles'
 import { currentLocale, useT } from '../i18n'
 import { useTabs } from '../store/tabs'
 import { copyText } from '../lib/clipboard'
@@ -21,8 +21,9 @@ export function GitGraphFiles({ root, files, tree, selected, onSelect }: { root:
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set()), [viewport, setViewport] = useState({ top: 0, height: 240 })
   const [menu, setMenu] = useState<FileMenu | null>(null)
   const container = useRef<HTMLDivElement>(null), locale = currentLocale(), t = useT(), menuRequest = useRef(0)
-  const rows = useMemo(() => gitFileRows(files, tree, collapsed, locale), [files, tree, collapsed, locale])
-  useEffect(() => { setCollapsed(new Set()); if (container.current) container.current.scrollTop = 0 }, [files, tree])
+  const visibleRows = useMemo(() => prepareGitFileRows(files, tree, locale), [files, tree, locale])
+  const rows = useMemo(() => visibleRows(collapsed), [visibleRows, collapsed])
+  useEffect(() => { setCollapsed(current => current.size ? new Set() : current); if (container.current) container.current.scrollTop = 0 }, [files, tree])
   useEffect(() => { const node = container.current; if (!node) return; const observer = new ResizeObserver(() => setViewport(current => ({ ...current, height: node.clientHeight }))); observer.observe(node); return () => observer.disconnect() }, [])
   useEffect(() => { setMenu(null); menuRequest.current++; return () => { menuRequest.current++ } }, [root, files])
   const toggle = (path: string, closed?: boolean) => setCollapsed(current => { const next = new Set(current); if (closed ?? !next.has(path)) next.add(path); else next.delete(path); return next })

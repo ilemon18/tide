@@ -93,6 +93,15 @@ function entryKey(entry: string): string {
 
 let debounce: ReturnType<typeof setTimeout> | null = null
 let runId = 0
+const searchSession = crypto.randomUUID()
+
+function invalidateScan() {
+  const previous = runId++
+  if (useSearch.getState().running) {
+    void api.cancelSearch([searchSession, previous]).catch(() => {})
+  }
+  return runId
+}
 
 /** Single entry after conditions change: typed input is debounced, toggles re-run at once */
 function scheduleRun() {
@@ -109,7 +118,7 @@ function scheduleRun() {
  * pending = true means another search is queued.
  */
 function clearResults(pending: boolean) {
-  runId += 1
+  invalidateScan()
   if (!pending && debounce) {
     clearTimeout(debounce)
     debounce = null
@@ -254,11 +263,12 @@ export const useSearch = create<SearchStore>((set, get) => ({
       return
     }
 
-    const current = ++runId
+    const current = invalidateScan()
     set({ running: true, pending: false, searchError: null })
 
     try {
       const response = await api.searchFiles(root.id, query, {
+        scan: [searchSession, current],
         caseSensitive,
         regex,
         wholeWord,
@@ -402,7 +412,7 @@ export const useSearch = create<SearchStore>((set, get) => ({
       clearTimeout(debounce)
       debounce = null
     }
-    runId += 1
+    invalidateScan()
     set({
       omitted: [],
       searchError: null,
@@ -419,7 +429,7 @@ export const useSearch = create<SearchStore>((set, get) => ({
   clear: () => {
     if (debounce) clearTimeout(debounce)
     debounce = null
-    runId += 1
+    invalidateScan()
     set({
       omitted: [],
       query: '',

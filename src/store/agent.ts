@@ -396,13 +396,26 @@ const historySummaryOrder = (a: AgentChatSummary, b: AgentChatSummary) =>
   (b.pinned ? 1 : 0) - (a.pinned ? 1 : 0) ||
   b.updatedAt - a.updatedAt || (a.id < b.id ? 1 : a.id > b.id ? -1 : 0)
 
-type PrefetchedChat = { page: AgentChatPage; chat: AgentChat; at: number }
+type PrefetchedChat = { page: AgentChatPage; chat: AgentChat; at: number; expiry: ReturnType<typeof setTimeout> }
 
 /** Prefetched transcripts are not tabs: they stay outside `chats` until a click promotes one. */
 const prefetchedChats = new Map<string, PrefetchedChat>()
-const preloadingChats = new Set<string>()
+const preloadingChats = new Map<string, { root: string; read: Promise<AgentChatPage | null> }>()
+
+function discardPrefetch(id: string) {
+  const entry = prefetchedChats.get(id)
+  if (entry) clearTimeout(entry.expiry)
+  prefetchedChats.delete(id)
+  preloadingChats.delete(id)
+}
+
+function clearPrefetches() {
+  preloadingChats.clear()
+  for (const id of prefetchedChats.keys()) discardPrefetch(id)
+}
+
 /** Deduplicate the idle prefetch and a drawer opening the same first page. */
-const historyReads = new Map<string, Promise<void>>()
+const historyReads = new Map<string, { root: string; task: Promise<void> }>()
 
 export type AgentHistorySection = {
   chats: AgentChatSummary[]
@@ -643,7 +656,7 @@ const dirty = new Set<string>()
 const planActionLocks = new Set<string>()
 const timers = new Map<string, ReturnType<typeof setTimeout>>()
 /** One write chain per chat: two atomic renames of the same file must finish in order */
-const writeQueues = new Map<string, Promise<void>>()
+const writeQueues = new Map<string, Promise<AgentChatPage | undefined>>()
 /** Prevent a new turn from racing an in-place /new reset for the same chat. */
 const resetLocks = new Map<string, Promise<boolean>>()
 /** Catalog requests can overlap on a forced rescan: only the newest response may win */
@@ -655,33 +668,31 @@ let providerTicket = 0
 /** Concurrent callers share one scan; a forced refresh is coalesced and runs afterward. */
 let providerLoadPromise: Promise<void> | null = null
 let providerRefreshPromise: Promise<void> | null = null
-let historyEpoch = 0
 let historyTicket = 0
-const historyRootEpochs = new Map<string, number>()
 const historySectionTickets = new Map<string, number>()
-function historyEpochFor(root: string) {
-  return historyRootEpochs.get(root) ?? historyEpoch
-}
 function nextHistoryTicket(root: string, group: AgentHistoryGroup) {
   const key = `${root}\0${group}`
   const ticket = ++historyTicket
   historySectionTickets.set(key, ticket)
   return ticket
 }
-function invalidateHistoryReads(root?: string) {
-  historyReads.clear()
-  if (root) {
-    historyRootEpochs.set(root, ++historyEpoch)
-  } else {
-    historyEpoch++
-    historyRootEpochs.clear()
-    historySectionTickets.clear()
-  }
-}
 function invalidateHistoryGroupReads(root: string, groups: AgentHistoryGroup[]) {
-  historyReads.clear()
-  for (const group of groups) nextHistoryTicket(root, group)
+  for (const [key, read] of historyReads) if (read.root === root) historyReads.delete(key)
+  for (const group of groups) historySectionTickets.delete(`${root}\0${group}`)
 }
+
+/** Only release rebuildable reads. Tab closure owns live transcripts and pending writes. */
+export function releaseAgentHistory(root: string) {
+  invalidateHistoryGroupReads(root, ['pending', 'archived'])
+  for (const [id, entry] of preloadingChats) if (entry.root === root) preloadingChats.delete(id)
+  for (const [id, entry] of prefetchedChats) if (entry.chat.root === root) discardPrefetch(id)
+  const history = useAgent.getState().historyByRoot
+  if (!history[root]) return
+  const historyByRoot = { ...history }
+  delete historyByRoot[root]
+  useAgent.setState({ historyByRoot })
+}
+
 /** The project and chats protected by an in-flight bulk delete in this window. */
 let bulkDeleteGuard: { root: string; protectedIds: Set<string> } | null = null
 function bulkDeleteInProgress(root: string) {
@@ -694,7 +705,7 @@ function bulkDeleteBlocks(id: string, root?: string) {
 /** Retain failed closing-tab writes for explicit flush/reopen retries. */
 const unsavedClosedChats = new Map<string, AgentChat>()
 /** Invalidate reads and save callbacks when a chat is deleted or leaves memory. */
-const chatEpochs = new Map<string, { deleted: boolean }>()
+const chatEpochs = new Map<string, { deleted: boolean; saved?: WeakSet<AgentMessage> }>()
 function chatEpoch(id: string) {
   let epoch = chatEpochs.get(id)
   if (!epoch) { epoch = { deleted: false }; chatEpochs.set(id, epoch) }
@@ -707,21 +718,43 @@ export async function flushAgentChatWrites() {
   await Promise.all([...writeQueues.values()])
 }
 
-function queueChatSave(chatId: string, chat: AgentChat): Promise<void> {
-  if (useAgent.getState().deletingChats[chatId]) return Promise.resolve()
+function queueChatSave(chatId: string, chat: AgentChat, incremental = false): Promise<AgentChatPage | undefined> {
+  if (useAgent.getState().deletingChats[chatId]) return Promise.resolve(undefined)
   const { messages, lastEventAt: _activity, ...header } = chat
   // Undefined is omitted by JSON IPC; use null to clear known fields in Rust's merge store.
   const persistedHeader = { ...header, customProviderId: header.customProviderId ?? null,
     currentContext: header.currentContext ?? null,
     sessionUsage: header.sessionUsage ?? null, sessionCost: header.sessionCost ?? null, compactSummary: header.compactSummary ?? null,
     carryContext: header.carryContext ?? null }
-  const patch: AgentChatApply = { header: persistedHeader, upserts: messages, removeMessageIds: [] }
+  const epoch = chatEpoch(chatId)
+  const save = async () => {
+    // Compare at the head of the queue, after the previous write has actually succeeded.
+    const saved = incremental && epoch.saved
+    const patch: AgentChatApply = { header: persistedHeader, upserts: messages, removeMessageIds: [] }
+    if (saved) {
+      const requiredMessageIds: string[] = []
+      const upserts: AgentMessage[] = []
+      for (const message of messages) {
+        if (saved.has(message)) requiredMessageIds.push(message.id)
+        else upserts.push(message)
+      }
+      if (requiredMessageIds.length) {
+        patch.requiredMessageIds = requiredMessageIds
+        patch.upserts = upserts
+      }
+    }
+    // A rejected IPC may have committed on disk. Retry from a complete snapshot on uncertainty.
+    epoch.saved = undefined
+    let page = await api.agentChatApply(chatId, patch)
+    if (page === null && patch.requiredMessageIds) {
+      page = await api.agentChatApply(chatId, { header: persistedHeader, upserts: messages, removeMessageIds: [] })
+    }
+    if (!page) throw new Error(t('error.agent.invalidChat'))
+    epoch.saved = new WeakSet(messages)
+    return page
+  }
   const previous = writeQueues.get(chatId) ?? Promise.resolve()
-  // A failed earlier write must not poison the chain for every later transcript
-  const next = previous.then(
-    () => api.agentChatApply(chatId, patch).then(() => {}),
-    () => api.agentChatApply(chatId, patch).then(() => {}),
-  )
+  const next = previous.then(save, save)
   writeQueues.set(chatId, next)
   const cleanup = () => {
     if (writeQueues.get(chatId) === next) writeQueues.delete(chatId)
@@ -744,39 +777,35 @@ function messageSize(message: AgentMessage): number {
   messageSizes.set(message, size)
   return size
 }
-function messageBytes(messages: AgentMessage[]) {
-  let total = 0
-  for (const message of messages) total += messageSize(message)
-  return total
+/** Keep a contiguous window at the requested edge, including one oversized message. */
+function workingCount(messages: AgentMessage[], fromStart: boolean) {
+  const limit = Math.min(messages.length, budget.agentWorkingMessages())
+  if (limit <= 1) return limit
+  const maxBytes = budget.agentWorkingBytes()
+  let bytes = 0
+  for (let count = 0; count < limit; count++) {
+    bytes += messageSize(messages[fromStart ? count : messages.length - 1 - count])
+    if (bytes > maxBytes) return Math.max(1, count)
+  }
+  return limit
 }
 
 /** Only evict a prefix after its complete records have reached the atomic Rust merge store. */
 function boundWorkingSet(chatId: string) {
   const chat = useAgent.getState().chats[chatId]
   if (!chat || evictions.has(chatId) || useAgent.getState().deletingChats[chatId]) return
+  const count = workingCount(chat.messages, false)
+  if (count === chat.messages.length) return
   const epoch = chatEpoch(chatId)
-  const sizes = chat.messages.map((message) => messageSize(message))
-  const maxMessages = budget.agentWorkingMessages()
-  const maxBytes = budget.agentWorkingBytes()
-  let count = 0
-  let bytes = 0
-  for (let index = sizes.length - 1; index >= 0; index--) {
-    if (count && (count >= maxMessages || bytes + sizes[index] > maxBytes)) break
-    count++
-    bytes += sizes[index]
-  }
   const removed = chat.messages.slice(0, chat.messages.length - count)
-  if (!removed.length) return
-  const ids = new Set(removed.map(message => message.id))
   const work = queueChatSave(chatId, chat).then(() => {
     if (chatEpochs.get(chatId) !== epoch) return
     const state = useAgent.getState()
     const current = state.chats[chatId]
     if (!current || state.pages[chatId]?.hasLater) return
     // Do not evict any message edited after the snapshot was captured.
-    const unchanged = removed.every(message => current.messages.find(item => item.id === message.id) === message)
-    if (!unchanged) return
-    const messages = current.messages.filter(message => !ids.has(message.id))
+    if (!removed.every((message, index) => current.messages[index] === message)) return
+    const messages = current.messages.slice(removed.length)
     const page = state.pages[chatId]
     const question = findPendingQuestion(current.messages)
     const plan = findPendingPlanAction(current.messages)
@@ -819,18 +848,15 @@ async function persistChat(chatId: string) {
   const epoch = chatEpoch(chatId)
   dirty.delete(chatId)
   try {
-    await queueChatSave(chatId, chat)
-    if (chatEpochs.get(chatId) !== epoch) return
-    if (useAgent.getState().chats[chatId] === chat && chat.status !== 'running') {
-      const page = await api.agentChatOpen(chatId, 80)
-      if (page && chatEpochs.get(chatId) === epoch && useAgent.getState().chats[chatId] === chat) {
-        const state = useAgent.getState()
-        const visible = state.pages[chatId]
-        useAgent.setState({
-          pages: { ...state.pages, [chatId]: { ...page, messages: chat.messages,
-            hasEarlier: visible?.hasEarlier ?? page.hasEarlier, hasLater: visible?.hasLater ?? false } },
-        })
-      }
+    const page = await queueChatSave(chatId, chat, true)
+    if (!page || chatEpochs.get(chatId) !== epoch) return
+    const state = useAgent.getState()
+    if (state.chats[chatId] === chat && chat.status !== 'running') {
+      const visible = state.pages[chatId]
+      useAgent.setState({
+        pages: { ...state.pages, [chatId]: { ...page, messages: chat.messages,
+          hasEarlier: visible?.hasEarlier ?? page.hasEarlier, hasLater: visible?.hasLater ?? false } },
+      })
     }
   } catch (error) {
     if (epoch.deleted || useAgent.getState().deletingChats[chatId]) return
@@ -1127,7 +1153,15 @@ export const useAgent = create<AgentStore>((set, get) => {
         quote: draft.quote,
       })
     }
-    const carryContext = chat.carryContext || fallbackContext
+    // A branch's carry repeats the cloned messages already used for compaction.
+    const carryContext = compact ? undefined : chat.carryContext || fallbackContext
+    if (compact) {
+      // Build after paging to the latest messages and reserve the summary instructions first.
+      const instruction = compactInstruction('')
+      const transcript = buildCompactPrompt(chat.messages, budget.agentCompactChars() - instruction.length)
+      if (!transcript) throw new Error(t('agent.local.unavailable'))
+      draft = { text: instruction + transcript, mentions: [] }
+    }
     const { planning, readOnly, requestPrompt, requestChars } = prepareAgentRequest({ ...chat, carryContext }, draft, {
       compact, readOnlyOverride, transientContext,
     })
@@ -1224,7 +1258,7 @@ export const useAgent = create<AgentStore>((set, get) => {
           await queueChatSave(chatId, accepted)
         }
       }
-      if (chat.carryContext) {
+      if (!compact && chat.carryContext) {
         const current = get().chats[chatId]
         if (current?.carryContext) {
           const cleared = { ...current, carryContext: undefined, updatedAt: Date.now() }
@@ -1370,6 +1404,7 @@ export const useAgent = create<AgentStore>((set, get) => {
           forkedFrom: null,
           messages: [],
         })
+        chatEpoch(chatId).saved = undefined
         const normalized = normalizeChat({ ...page.header, messages: page.messages }) ?? reset
         const next = options.keepTitle ? { ...normalized, title: reset.title } : normalized
         const pages = { ...get().pages, [chatId]: page }
@@ -1703,9 +1738,9 @@ export const useAgent = create<AgentStore>((set, get) => {
     historyByRoot: {},
     historyTarget: null,
     clearHistory: () => {
-      invalidateHistoryReads()
-      prefetchedChats.clear()
-      preloadingChats.clear()
+      historyReads.clear()
+      historySectionTickets.clear()
+      clearPrefetches()
       set({ historyByRoot: {} })
     },
     prefetchHistory: async (root) => {
@@ -1774,11 +1809,10 @@ export const useAgent = create<AgentStore>((set, get) => {
         ? current![group].nextOffset
         : (cached || silent) ? current?.[group].nextOffset ?? 0 : 0]), limit, append])
       const inFlight = historyReads.get(key)
-      if (inFlight) return inFlight
-      const epoch = historyEpochFor(root)
+      if (inFlight) return inFlight.task
       const tickets = new Map(groups.map(group => [group, nextHistoryTicket(root, group)]))
       const isCurrent = (group: AgentHistoryGroup) => useSettings.getState().agentHistoryEnabled &&
-        historyEpochFor(root) === epoch && historySectionTickets.get(`${root}\0${group}`) === tickets.get(group)
+        historySectionTickets.get(`${root}\0${group}`) === tickets.get(group)
       const task = (async () => {
         try {
           const ids = Object.values(get().chats).filter(chat => chat.root === root && !get().deletingChats[chat.id]).map(chat => chat.id)
@@ -1791,6 +1825,7 @@ export const useAgent = create<AgentStore>((set, get) => {
             })
           await Promise.all([...ids.map(id => persistChat(id)), ...closedWrites])
           await Promise.all(ids.map(id => writeQueues.get(id)))
+          if (!groups.some(isCurrent)) return
           const previousChats = new Map(groups.map(group => [group,
             keepCurrent ? current![group].chats : []]))
           let result = await read()
@@ -1839,9 +1874,9 @@ export const useAgent = create<AgentStore>((set, get) => {
           useUi.getState().toast(errorText(error), 'error')
         }
       })()
-      historyReads.set(key, task)
+      historyReads.set(key, { root, task })
       return task.finally(() => {
-        if (historyReads.get(key) === task) historyReads.delete(key)
+        if (historyReads.get(key)?.task === task) historyReads.delete(key)
       })
     },
     resumingChatId: null,
@@ -2002,8 +2037,7 @@ export const useAgent = create<AgentStore>((set, get) => {
       const originQuery = history?.query
       const originNextOffset = history?.[removedGroup].nextOffset
       if (history) invalidateHistoryGroupReads(root, [removedGroup])
-      prefetchedChats.delete(id)
-      preloadingChats.delete(id)
+      discardPrefetch(id)
       const optimistic = history ? removeHistoryRow(history, id) : undefined
       if (optimistic && (removed || chat)) {
         optimistic.pendingTotal = Math.max(0, optimistic.pendingTotal - (removed?.archived === true || chat?.archived === true ? 0 : 1))
@@ -2116,8 +2150,7 @@ export const useAgent = create<AgentStore>((set, get) => {
       // Wait only for writes belonging to chats the backend may remove. Open and active records stay
       // intact in memory while the backend applies the same protection set to unloaded files.
       for (const id of candidates) {
-        prefetchedChats.delete(id)
-        preloadingChats.delete(id)
+        discardPrefetch(id)
       }
       const deletingChats = { ...state.deletingChats }
       const loadingChats = { ...state.loadingChats }
@@ -2148,8 +2181,7 @@ export const useAgent = create<AgentStore>((set, get) => {
           if (tab.kind === 'chat' && tab.root === root) deletedIds.delete(tab.id.slice('chat:'.length))
         }
         for (const id of deletedIds) {
-          prefetchedChats.delete(id)
-          preloadingChats.delete(id)
+          discardPrefetch(id)
           dirty.delete(id)
           unsavedClosedChats.delete(id)
           get().forgetChat(id)
@@ -2195,7 +2227,7 @@ export const useAgent = create<AgentStore>((set, get) => {
       const history = get().historyByRoot[root]
       const location = historyRowLocation(history, id)
       if (!chat && !location) return false
-      prefetchedChats.delete(id)
+      discardPrefetch(id)
       const previousTitle = location?.item.title ?? chat?.title ?? ''
       const applyRow = (value: string) => {
         const current = get().historyByRoot[root]
@@ -2237,7 +2269,7 @@ export const useAgent = create<AgentStore>((set, get) => {
       const history = get().historyByRoot[root]
       const location = historyRowLocation(history, id)
       if (!chat && !location) return false
-      prefetchedChats.delete(id)
+      discardPrefetch(id)
       const previous = location?.item.pinned === true
       const applyRow = (value: boolean) => {
         const current = get().historyByRoot[root]
@@ -2273,7 +2305,7 @@ export const useAgent = create<AgentStore>((set, get) => {
       if (!chat && !location) return false
       const previous = chat?.archived === true || location?.item.archived === true
       if (previous === archived) return true
-      prefetchedChats.delete(id)
+      discardPrefetch(id)
       const applyRow = (value: boolean) => {
         const current = get().historyByRoot[root]
         if (current) set({ historyByRoot: { ...get().historyByRoot, [root]: moveHistoryRow(current, id, value) } })
@@ -2645,7 +2677,7 @@ export const useAgent = create<AgentStore>((set, get) => {
       if (get().chats[id] || get().loadingChats[id]) return
       const prefetched = prefetchedChats.get(id)
       if (prefetched) {
-        prefetchedChats.delete(id)
+        discardPrefetch(id)
         if (Date.now() - prefetched.at <= AGENT_PREFETCH_CHAT_TTL_MS &&
           get().running[id] === undefined && (!expectedRoot || prefetched.chat.root === expectedRoot)) {
           set({
@@ -2660,7 +2692,14 @@ export const useAgent = create<AgentStore>((set, get) => {
       const epoch = chatEpoch(id)
       set({ loadingChats: { ...get().loadingChats, [id]: true } })
       try {
-        const page = expectedRoot ? await api.agentChatOpen(id, 80, expectedRoot) : await api.agentChatOpen(id, 80)
+        const pending = preloadingChats.get(id)
+        const shared = pending && pending.root === expectedRoot ? pending.read : undefined
+        preloadingChats.delete(id)
+        let page = shared ? await shared.catch(() => null) : null
+        if (chatEpochs.get(id) !== epoch) return
+        if (!page && !bulkDeleteBlocks(id, expectedRoot)) {
+          page = expectedRoot ? await api.agentChatOpen(id, 80, expectedRoot) : await api.agentChatOpen(id, 80)
+        }
         if (chatEpochs.get(id) !== epoch) return
         if (bulkDeleteBlocks(id, expectedRoot)) {
           set({ loadingChats: { ...get().loadingChats, [id]: false } })
@@ -2687,25 +2726,31 @@ export const useAgent = create<AgentStore>((set, get) => {
       if (budget.agentTranscriptPrefetch() <= 0) return
       if (!id || !root || get().deletingChats[id] || bulkDeleteBlocks(id, root) || get().chats[id] || get().loadingChats[id] ||
         get().running[id] !== undefined) return
-      if (prefetchedChats.has(id) || preloadingChats.has(id)) return
-      preloadingChats.add(id)
+      const cached = prefetchedChats.get(id)
+      if (cached && cached.chat.root === root && Date.now() - cached.at <= AGENT_PREFETCH_CHAT_TTL_MS) return
+      if (cached) discardPrefetch(id)
+      if (preloadingChats.has(id) || preloadingChats.size >= budget.agentTranscriptPrefetch()) return
+      const pending = { root, read: api.agentChatOpen(id, 80, root) }
+      preloadingChats.set(id, pending)
       try {
-        const page = await api.agentChatOpen(id, 80, root)
-        if (!page || get().deletingChats[id] || bulkDeleteBlocks(id, root)) return
+        const page = await pending.read
+        if (!page || preloadingChats.get(id) !== pending || get().chats[id] || get().loadingChats[id] ||
+          get().deletingChats[id] || bulkDeleteBlocks(id, root)) return
         const chat = normalizeChat({ ...page.header, messages: page.messages }, true)
         if (!chat || chat.id !== id || chat.root !== root) return
         const limit = budget.agentTranscriptPrefetch()
         if (limit <= 0) return
-        prefetchedChats.set(id, { page, chat, at: Date.now() })
+        const expiry = setTimeout(() => prefetchedChats.delete(id), AGENT_PREFETCH_CHAT_TTL_MS)
+        prefetchedChats.set(id, { page, chat, at: Date.now(), expiry })
         while (prefetchedChats.size > limit) {
           const oldest = prefetchedChats.keys().next().value
           if (typeof oldest !== 'string') break
-          prefetchedChats.delete(oldest)
+          discardPrefetch(oldest)
         }
       } catch {
         // Prefetch is an optimization: a failed read falls back to the normal resume path.
       } finally {
-        preloadingChats.delete(id)
+        if (preloadingChats.get(id) === pending) preloadingChats.delete(id)
       }
     },
 
@@ -2750,17 +2795,16 @@ export const useAgent = create<AgentStore>((set, get) => {
           const current = get().chats[id]
           const oldPage = get().pages[id]
           const combined = direction === 'earlier' ? [...normalized.messages, ...current.messages] : [...current.messages, ...normalized.messages]
-          const unique = combined.filter((message, index) => combined.findIndex(item => item.id === message.id) === index)
-          let trimmed = false
-          const maxMessages = budget.agentWorkingMessages()
-          const maxBytes = budget.agentWorkingBytes()
-          while (unique.length > 1 && (unique.length > maxMessages || messageBytes(unique) > maxBytes)) {
-            if (direction === 'earlier') unique.pop()
-            else unique.shift()
-            trimmed = true
-          }
-          normalized.messages = unique
-          page = { ...page, messages: unique,
+          const seen = new Set<string>()
+          const unique = combined.filter(message => {
+            if (seen.has(message.id)) return false
+            seen.add(message.id)
+            return true
+          })
+          const count = workingCount(unique, direction === 'earlier')
+          const trimmed = count < unique.length
+          normalized.messages = !trimmed ? unique : direction === 'earlier' ? unique.slice(0, count) : unique.slice(-count)
+          page = { ...page, messages: normalized.messages,
             hasEarlier: direction === 'earlier' ? page.hasEarlier : trimmed || !!oldPage?.hasEarlier,
             hasLater: direction === 'later' ? page.hasLater : trimmed || !!oldPage?.hasLater }
         }
@@ -2781,6 +2825,7 @@ export const useAgent = create<AgentStore>((set, get) => {
     },
 
     forgetChat: (id) => {
+      discardPrefetch(id)
       chatEpochs.delete(id)
       const leaving = get().chats[id]
       const chats = { ...get().chats }
@@ -2972,14 +3017,7 @@ export const useAgent = create<AgentStore>((set, get) => {
             return
           }
           if (local.id === 'compact') {
-            // Compacting must work *because* the context is full, so it never resumes the exhausted
-            // session: the transcript tail is sent as a new session instead. Resuming it here was the
-            // deadlock — the one command that could rescue the chat failed on the same oversized
-            // prompt that broke it.
-            const transcript = buildCompactPrompt(chat.messages, budget.agentCompactChars())
-            if (!transcript) throw new Error(t('agent.local.unavailable'))
-            await runTurn(chatId,
-              { text: compactInstruction(transcript), mentions: [] }, false, undefined, true, { compact: true })
+            await runTurn(chatId, { text: '', mentions: [] }, false, undefined, true, { compact: true })
             return
           }
           if (local.id === 'fork') {
@@ -3619,7 +3657,7 @@ export const useAgent = create<AgentStore>((set, get) => {
           if (summary && !last?.items?.some(item => item.type === 'error' || item.type === 'question')) {
             // The banner's condition is gone: the next turn starts from this summary, not the old
             // session, so any earlier "out of context" state must not linger.
-            const compacted = { ...next, compactSummary: summary, sessionId: null, sessionAction: null,
+            const compacted = { ...next, compactSummary: summary, carryContext: undefined, sessionId: null, sessionAction: null,
               currentContext: undefined, sessionUsage: undefined, sessionCost: undefined,
               contextExhausted: undefined, compactFromSession: undefined }
             dirty.delete(chatId)
@@ -4015,7 +4053,7 @@ export const useAgent = create<AgentStore>((set, get) => {
  * older prefix leaves memory; running, queued, drafted and not-yet-persisted chats stay untouched.
  */
 export function reclaimAgentMemory(level: 'profile' | 'idle' | 'hidden') {
-  prefetchedChats.clear()
+  clearPrefetches()
   let state = useAgent.getState()
   if (level === 'profile') {
     // Keep the visible transcript untouched. Only rebuildable history for other roots is trimmed.

@@ -36,8 +36,20 @@ it('always refreshes status but not open files after a quick focus bounce', () =
   expect(workspace.refreshTree).not.toHaveBeenCalled()
 })
 
+it('coalesces native and DOM activation signals but respects a new blur', () => {
+  noteWindowBlur(1000)
+  recoverAfterFocus(1010)
+  recoverAfterFocus(1020)
+  recoverAfterFocus(1030)
+  expect(git.refresh).toHaveBeenCalledOnce()
+  noteWindowBlur(1040)
+  recoverAfterFocus(1050)
+  expect(git.refresh).toHaveBeenCalledTimes(2)
+})
+
 it('recovers open files and the active tree after a real background period', () => {
   noteWindowBlur(1_000)
+  noteWindowBlur(1_200)
   recoverAfterFocus(1_000 + FOCUS_RECOVERY_MS)
   expect(git.refresh).toHaveBeenCalledWith(undefined, false, true)
   expect(git.invalidateBranches).toHaveBeenCalledWith('/repo')

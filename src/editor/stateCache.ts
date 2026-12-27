@@ -184,7 +184,11 @@ export function rekeyEditorState(fromId: string, toId: string) {
       weights.delete(from)
       weights.set(to, weight)
     }
-    lastUsed.set(to, ++clock)
+    if (state) lastUsed.set(to, ++clock)
+    if (pendingBlame.has(from)) {
+      pendingBlame.set(to, pendingBlame.get(from) ?? null)
+      pendingBlame.delete(from)
+    }
     lastUsed.delete(from)
   }
 }
@@ -206,46 +210,46 @@ function isHeavy(id: string): boolean {
   return tier !== undefined && tier !== 'full'
 }
 
-/** Evictable totals (pinned states cannot be evicted, so they are not counted) */
-function evictableTotals(): { heavy: number; chars: number } {
+/** Count each state once. A newly built mirror needs its canonical buffer until both panes mount. */
+export function enforceEditorBudget(keepId?: string) {
+  const maxStates = budget.editorStates()
+  const maxHeavy = budget.heavyEditorStates()
+  const maxChars = budget.editorChars()
+  const protectedTabs = signals.pinnedEditorTabs()
+  const keepTab = keepId && (slots.get(keepId)?.id ?? keepId)
+  const candidates: string[] = []
   let heavy = 0
   let chars = 0
   for (const [id, state] of states) {
-    if (signals.isPinned(id)) continue
-    if (isHeavy(id)) heavy += 1
+    const tab = slots.get(id)?.id ?? id
+    if (protectedTabs.has(tab)) continue
+    if (isHeavy(id)) heavy++
     chars += state.doc.length
+    if (tab !== keepTab) candidates.push(id)
   }
-  return { heavy, chars }
-}
-
-/**
- * Evict by LRU until within budget. Never evict the active state, one with unsaved edits, or a just-created
- * one (keepId): the new tab is not in the tabs store yet, so isPinned cannot see it.
- */
-function evictIfNeeded(keepId?: string) {
-  const candidates = [...states.keys()]
-    .filter((id) => id !== keepId && !signals.isPinned(id))
-    .sort((a, b) => (lastUsed.get(a) ?? 0) - (lastUsed.get(b) ?? 0))
-
+  const withinBudget = () => states.size <= maxStates && heavy <= maxHeavy && chars <= maxChars
+  if (withinBudget()) return
+  candidates.sort((a, b) => (lastUsed.get(a) ?? 0) - (lastUsed.get(b) ?? 0))
   for (const id of candidates) {
-    const totals = evictableTotals()
-    if (
-      states.size <= budget.editorStates() &&
-      totals.heavy <= budget.heavyEditorStates() &&
-      totals.chars <= budget.editorChars()
-    ) {
-      break
+    if (!states.has(id)) continue
+    // Dropping the canonical state also drops its mirror.
+    for (const key of [id, mirrorKey(id)]) {
+      const state = states.get(key)
+      if (!state) continue
+      if (isHeavy(key)) heavy--
+      chars -= state.doc.length
     }
     dropEditorState(id)
+    if (withinBudget()) break
   }
 }
 
-/** Trim to the current tab and tabs with unsaved edits. Called when the window hides or loses focus for a while, to hand docs and syntax trees back to the OS. */
+/** Release inactive, clean, unpinned documents when the window goes idle. */
 export function trimEditorStates(keepId?: string | null) {
-  for (const id of [...states.keys()]) {
-    if (id === keepId) continue
-    if (signals.isPinned(id)) continue
-    dropEditorState(id)
+  const protectedTabs = signals.pinnedEditorTabs()
+  for (const id of states.keys()) {
+    const tab = slots.get(id)?.id ?? id
+    if (tab !== keepId && !protectedTabs.has(tab)) dropEditorState(id)
   }
 }
 
@@ -279,9 +283,13 @@ type CreateFileOpts = {
   cursor?: { line: number; col: number }
 }
 
-export async function createFileState(opts: CreateFileOpts): Promise<EditorState> {
+export function createFileState(opts: CreateFileOpts): Promise<EditorState>
+export function createFileState(opts: CreateFileOpts, replaceIf: () => boolean): Promise<EditorState | null>
+export async function createFileState(opts: CreateFileOpts, replaceIf?: () => boolean): Promise<EditorState | null> {
   const langInfo = resolveLang(opts.rel)
   const lang = opts.tier === 'preview' ? null : await loadLanguage(opts.rel)
+  // The old buffer remains editable while the language chunk loads.
+  if (replaceIf && !replaceIf()) return null
   const smart =
     opts.tier === 'full' && feature.smartCompletion() && supportsSmartCompletion(langInfo?.key)
   // Project files get the change bar by default; external files pass importLinks: false and
@@ -289,8 +297,6 @@ export async function createFileState(opts: CreateFileOpts): Promise<EditorState
   const diffGutter = opts.diffGutter ?? (opts.importLinks !== false)
   const tabId = opts.tabId ?? opts.id
   const slot = { key: opts.id, id: tabId, rel: opts.rel }
-  slots.set(opts.id, slot)
-  weights.set(opts.id, opts.tier)
 
   const state = EditorState.create({
     doc: opts.content,
@@ -386,13 +392,16 @@ export async function createFileState(opts: CreateFileOpts): Promise<EditorState
   // A state always starts its caret at 0: a tab that was just restored from the session (or rebuilt after an
   // LRU eviction) must resume where it was, not at the top
   const placed = opts.cursor ? withCaret(state, opts.cursor) : state
+  if (replaceIf) dropEditorState(opts.id)
+  slots.set(opts.id, slot)
+  weights.set(opts.id, opts.tier)
   states.set(opts.id, placed)
   publishMarkdownDoc(slot.id, placed.doc)
   // A mirror state is built from the other pane's buffer, which may hold unsaved edits: only the primary state
   // (opts.tabId undefined) is known to hold exactly what is on disk, so only it resets the baseline
   if (opts.tabId === undefined) markCleanDoc(slot.id, placed.doc)
   lastUsed.set(opts.id, ++clock)
-  evictIfNeeded(opts.id)
+  enforceEditorBudget(opts.id)
 
   if (opts.blame) {
     // No dispatch during create; the caller sets blame after mount

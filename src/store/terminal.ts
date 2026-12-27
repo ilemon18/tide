@@ -62,7 +62,8 @@ export function terminalFocused(): boolean {
 }
 
 /** One listener pair per window and one handler per mounted PTY. */
-const handlers = new Map<string, (data: string) => void>()
+type PtyHandler = (data: string, acknowledge?: () => void) => void
+const handlers = new Map<string, PtyHandler>()
 let listenersReady: Promise<void> | undefined
 let terminalCounter = 0
 
@@ -104,7 +105,7 @@ function pushBacklog(ptyId: string, data: string) {
 }
 
 /** Register an output handler and take back what accumulated while unmounted (caller writes backlog first) */
-export function registerPtyHandler(ptyId: string, handler: (data: string) => void) {
+export function registerPtyHandler(ptyId: string, handler: PtyHandler) {
   const backlog = backlogs.get(ptyId)
   backlogs.delete(ptyId)
   if (!earlyExits.has(ptyId)) handlers.set(ptyId, handler)
@@ -127,16 +128,25 @@ export function setupPtyEvents() {
 
 async function listenForPtyEvents() {
   const target = getCurrentWindow().label
-  const unlistenData = await listen<{ id: string; data: string }>(`pty:data:${target}`, (event) => {
-    const { id, data } = event.payload
+  const unlistenData = await listen<{ id: string; data: string; checkpoint?: number }>(`pty:data:${target}`, (event) => {
+    const { id, data, checkpoint } = event.payload
     const tab = useTerminal.getState().tabs.find(item => item.ptyId === id)
     if (!tab && !opening) return
-    noteTerminalOutput(id, tab?.root ?? null)
+    if (data) noteTerminalOutput(id, tab?.root ?? null)
     // Write directly when a view owns it; only an unmounted view (restart / panel unmounted) buffers,
     // since the xterm instance stays alive across tab switches and must not keep a second copy
     const handler = handlers.get(id)
-    if (handler) handler(data)
-    else pushBacklog(id, data)
+    const acknowledge = checkpoint === undefined ? undefined : () => {
+      // A failed receipt is retried by the emitter without replaying the data.
+      void api.ptyAck(id, checkpoint).catch(() => {})
+    }
+    if (handler) {
+      if (acknowledge) handler(data, acknowledge)
+      else handler(data)
+    } else {
+      if (data) pushBacklog(id, data)
+      acknowledge?.()
+    }
   }, { target })
   try {
     await listen<{ id: string }>(`pty:exit:${target}`, (event) => {

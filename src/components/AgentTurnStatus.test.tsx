@@ -66,8 +66,20 @@ it('tracks elapsed time through permission changes and stops the timer on comple
   const { rerender } = render(<AgentTurnStatus {...props} />)
   act(() => { vi.advanceTimersByTime(2000) })
   expect(screen.getByRole('status').textContent).toBe('agent.working · Duration 2s')
+  const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(true)
+  try {
+    act(() => { document.dispatchEvent(new Event('visibilitychange')) })
+    expect(vi.getTimerCount()).toBe(0)
+    act(() => { vi.advanceTimersByTime(3000) })
+    expect(screen.getByRole('status').textContent).toBe('agent.working · Duration 2s')
+    hidden.mockReturnValue(false)
+    act(() => { document.dispatchEvent(new Event('visibilitychange')) })
+    expect(screen.getByRole('status').textContent).toBe('agent.working · Duration 5s')
+  } finally {
+    hidden.mockRestore()
+  }
   rerender(<AgentTurnStatus {...props} waiting />)
-  expect(screen.getByRole('status').textContent).toBe('agent.permission.waiting · Duration 2s')
+  expect(screen.getByRole('status').textContent).toBe('agent.permission.waiting · Duration 5s')
   rerender(<AgentTurnStatus {...props} running={false} completion="completed" durationMs={2000} />)
   expect(vi.getTimerCount()).toBe(0)
 })

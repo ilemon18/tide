@@ -49,7 +49,8 @@ function messageText(message: AgentMessage): string {
  */
 export function buildCompactPrompt(messages: readonly AgentMessage[], budget: number): string {
   const lines: string[] = []
-  let used = 0
+  const separator = '\n\n'
+  let remaining = budget
   for (let index = messages.length - 1; index >= 0; index -= 1) {
     const message = messages[index]
     // The pending empty assistant turn is this compact run itself; it has nothing to summarize.
@@ -57,14 +58,22 @@ export function buildCompactPrompt(messages: readonly AgentMessage[], budget: nu
     const text = messageText(message).trim()
     if (!text) continue
     const entry = `${message.role === 'user' ? 'User' : 'Assistant'}: ${text}`
-    if (used + entry.length > budget) {
-      if (lines.length === 0) lines.push(entry.slice(0, budget))
+    if (lines.length) remaining -= separator.length
+    if (remaining <= 0) break
+    // Match the send gate's Unicode code points without allocating an array for large attachments.
+    let end = 0
+    for (const point of entry) {
+      if (remaining === 0) break
+      remaining--
+      end += point.length
+    }
+    if (end < entry.length) {
+      if (!lines.length) lines.push(entry.slice(0, end))
       break
     }
     lines.push(entry)
-    used += entry.length + 1
   }
-  return lines.reverse().join('\n\n')
+  return lines.reverse().join(separator)
 }
 
 /**
