@@ -20,12 +20,6 @@ on:
       WINDOWS_CERTIFICATE_PASSWORD: { required: false }
   # Direct runs only populate dependency caches. They cannot publish or sign.
   workflow_dispatch:
-  push:
-    branches: [main]
-    paths:
-      - src-tauri/Cargo.toml
-      - src-tauri/Cargo.lock
-      - .github/workflows/release-compile.yml
 
 permissions:
   contents: read

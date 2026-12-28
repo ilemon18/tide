@@ -28,8 +28,9 @@ tags.
 
 On tags, CI and Release can restore Rust caches but skip cache writes and disable caching for pnpm. Branch runs retain both caches.
 
-Direct runs of `release-compile.yml` warm caches only. Main pushes touching Cargo inputs or the compile workflow
-trigger warming. Cache hits skip dependency installation only during warming. Each platform compiles and packages
+Only a `v*` tag push starts packaging through `release.yml`. Branch pushes never start compilation.
+Manual runs of `release-compile.yml` warm caches only and skip dependency installation on cache hits.
+Each platform compiles and packages
 independently with the stamped version and shared notes. Publication requires both platforms to succeed.
 Merge and verify both macOS slices before signing. Only installers and notes reach publication.
 

@@ -67,6 +67,9 @@ test('missing, malformed and stale background resources prevent release prefligh
 
 test('cache warming cannot package and each platform finishes before publication', () => {
   const release = readFileSync(new URL('../.github/workflows/release.yml', import.meta.url), 'utf8')
+  const triggers = release.split(/^on:/m)[1].split(/^\S/m)[0]
+  assert.match(triggers, /^\s*push:\s+tags: \["v\*"\]\s*$/)
+  assert.doesNotMatch(workflow, /^\s*push:/m)
   assert.match(release, /platform: \$\{\{ toJSON\(matrix\) \}\}/)
   assert.match(release, /\n  release:\s+name: [^\n]+\s+needs: \[version, build\]/)
   assert.match(workflow, /target: .*fromJSON\(inputs\.platform\)\.rust_targets/)

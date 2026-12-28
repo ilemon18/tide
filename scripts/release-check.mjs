@@ -502,8 +502,6 @@ function checkWorkflows() {
 
   checkWorkflowPatterns(WORKFLOW_RELEASE, releaseCode, [
     [/tags:\s*\["v\*"\]/, 'v* tag trigger', 'restore the tag trigger in release.yml'],
-    [/workflow_dispatch:/, 'workflow_dispatch trigger', 'restore manual dispatch'],
-    [/description:\s*"?Version to build and publish/, 'workflow_dispatch version input', 'restore the version input'],
     [/platform: \$\{\{ toJSON\(matrix\) \}\}/, 'platform input', 'pass each platform to its own workflow call'],
     [/uses: \.\/\.github\/workflows\/release-compile\.yml/, 'compile workflow', 'restore the shared compile job'],
     [/node scripts\/make-latest-json\.mjs/, 'latest.json generation', 'restore manifest generation'],

@@ -79,7 +79,7 @@ For local frontend work, `pnpm test:changed` selects tests affected by uncommitt
 `pnpm test:watch` watches the app suite. `pnpm verify:fast` runs `pnpm check` then changed tests. It omits Rust
 and docs and cannot replace verification or release gates.
 
-`scripts/check-all.mjs` runs frontend guards concurrently. In `pnpm verify`, docs and TypeScript overlap after the guards pass. Rust waits for both to pass. `vite.config.ts` bounds vmThreads with one jsdom per worker. Release runs full `pnpm test:frontend`. Tag/manual CI covers Ubuntu, Windows and macOS. Guard [release](./release.md) cache writes, compile targets, Universal assembly and Finder layout before publication.
+`scripts/check-all.mjs` runs frontend guards concurrently. In `pnpm verify`, docs and TypeScript overlap after the guards pass. Rust waits for both to pass. `vite.config.ts` bounds vmThreads with one jsdom per worker. Release runs full `pnpm test:frontend`. Tag/manual CI covers Ubuntu, Windows and macOS. Guard [release](./release.md) triggers, cache writes, compile targets, Universal assembly and Finder layout before publication.
 
 ## Routing
 
