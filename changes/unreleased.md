@@ -18,3 +18,5 @@
 - 可从开始页移除最近项目和常用文件，磁盘上的文件和文件夹会保留。
 - On macOS, open Settings → Menu Bar to choose whether to show agent progress, open project windows and frequently used files.
 - 在 macOS 上，前往「设置 → 菜单栏」，分别选择是否显示智能体进度、已打开的项目窗口和常用文件。
+- On Windows, you can rename files by changing only the letter case. Git graph operations are faster.
+- 在 Windows 上，重命名文件时可以只改字母大小写。Git 提交图操作也更快了。
