@@ -717,6 +717,7 @@ fn main() {
             commands::theme::reveal_favorite_file,
             // agent browser window
             browser::browser_open,
+            browser::browser_open_external,
             browser::browser_read,
             browser::browser_close,
             browser::browser_state,

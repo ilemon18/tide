@@ -8,11 +8,13 @@ vi.mock('@tauri-apps/plugin-dialog', () => ({ save: vi.fn() }))
 vi.mock('../lib/ipc', () => ({
   api: {
     grantFile: vi.fn(),
+    revealInFinder: vi.fn(),
     readFile: vi.fn(),
     statFile: vi.fn(),
     writeFile: vi.fn(),
     createEntry: vi.fn(),
   },
+  errorCode: (error: { code?: string }) => error?.code ?? null,
   errorText: String,
 }))
 vi.mock('../i18n', () => ({
@@ -443,6 +445,7 @@ describe('navigation history', () => {
     if (reason === 'missing') vi.mocked(api.readFile).mockRejectedValueOnce(new Error('missing'))
     else vi.mocked(api.readFile).mockResolvedValueOnce({ ...payload, binary: true })
     await tabs.navigate('back')
+    expect(api.revealInFinder).not.toHaveBeenCalled()
     expect(useTabs.getState().activeId).toBe(b.id)
     expect(tabs.canNavigate('forward')).toBe(false)
     await tabs.navigate('back')
@@ -769,6 +772,37 @@ describe('restore a history chat without disturbing an existing split', () => {
     expect(useTabs.getState().tabs).toHaveLength(2)
     expect(useTabs.getState().activeId).toBe('chat:one')
     expect(useTabs.getState().tabs.find(tab => tab.id === 'chat:one')?.name).toBe('Conversation')
+  })
+})
+
+describe('unsupported files', () => {
+  const binary = { content: '', binary: true, size: 4, mtime: 7 }
+
+  it.each(['binary', 'oversized'])('reveals a %s workspace file without opening a tab', async kind => {
+    if (kind === 'binary') vi.mocked(api.readFile).mockResolvedValueOnce(binary)
+    else vi.mocked(api.readFile).mockRejectedValueOnce({ code: 'fs.tooLarge' })
+    await useTabs.getState().openFile('/repo', 'build/archive.zip')
+    expect(api.revealInFinder).toHaveBeenCalledExactlyOnceWith('/repo', 'build/archive.zip')
+    expect(createFileState).not.toHaveBeenCalled()
+    expect(toast).not.toHaveBeenCalled()
+  })
+
+  it('reveals only the granted external file and stays silent on restore', async () => {
+    const path = '/tmp/archive.zip'
+    vi.mocked(api.grantFile).mockResolvedValue({ path, exists: true, size: 4, mtime: 7 })
+    vi.mocked(api.readFile).mockResolvedValue(binary)
+    await useTabs.getState().openExternalFile(path, { quiet: true })
+    expect(api.revealInFinder).not.toHaveBeenCalled()
+    await useTabs.getState().openExternalFile(path)
+    expect(api.revealInFinder).toHaveBeenCalledExactlyOnceWith(path, '')
+    expect(toast).not.toHaveBeenCalled()
+  })
+
+  it('reports a failed reveal once', async () => {
+    vi.mocked(api.readFile).mockResolvedValueOnce(binary)
+    vi.mocked(api.revealInFinder).mockRejectedValueOnce(new Error('reveal failed'))
+    await useTabs.getState().openFile('/repo', 'archive.zip')
+    expect(toast).toHaveBeenCalledExactlyOnceWith('Error: reveal failed', 'error')
   })
 })
 

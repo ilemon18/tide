@@ -1,7 +1,8 @@
 import { beforeEach, expect, it, vi } from 'vitest'
 
-const { api, ui } = vi.hoisted(() => ({
-  api: { openAgentPath: vi.fn() },
+const { api, ui, settings } = vi.hoisted(() => ({
+  api: { openAgentPath: vi.fn(), browserOpen: vi.fn(), browserOpenExternal: vi.fn() },
+  settings: { browserEnabled: false },
   ui: { toast: vi.fn() },
 }))
 
@@ -16,7 +17,7 @@ vi.mock('../store/git', () => ({ useGit: { getState: () => ({}) }, waitForIndexQ
 vi.mock('../store/terminal', () => ({ useTerminal: { getState: () => ({}) } }))
 vi.mock('../store/blame', () => ({ useBlame: { getState: () => ({}) } }))
 vi.mock('../store/ui', () => ({ useUi: { getState: () => ui } }))
-vi.mock('../store/settings', () => ({ useSettings: { getState: () => ({}) } }))
+vi.mock('../store/settings', () => ({ useSettings: { getState: () => settings } }))
 vi.mock('../store/agent', () => ({ useAgent: { getState: () => ({}) } }))
 vi.mock('../store/fileIndex', () => ({ useFileIndex: { getState: () => ({}) } }))
 vi.mock('../store/watcher', () => ({
@@ -25,7 +26,7 @@ vi.mock('../store/watcher', () => ({
 }))
 vi.mock('../i18n', () => ({ t: (key: string) => key }))
 
-import { openAgentPath } from './actions'
+import { openAgentPath, openLinkInBrowser } from './actions'
 
 beforeEach(() => { vi.clearAllMocks() })
 
@@ -49,4 +50,26 @@ it('reports one error and blocks the editor fallback when the backend rejects', 
 
   expect(await openAgentPath('/repo', '../secret')).toBeNull()
   expect(ui.toast).toHaveBeenCalledExactlyOnceWith('Error: outside workspace', 'error')
+})
+
+it('routes each clicked link to the currently selected browser without prompting', async () => {
+  const url = 'https://example.org/page?a=1&b=2#section'
+  settings.browserEnabled = true
+  await openLinkInBrowser(url)
+  expect(api.browserOpen).toHaveBeenCalledExactlyOnceWith(url)
+  expect(api.browserOpenExternal).not.toHaveBeenCalled()
+
+  settings.browserEnabled = false
+  await openLinkInBrowser(url)
+  expect(api.browserOpenExternal).toHaveBeenCalledExactlyOnceWith(url)
+  expect(api.browserOpen).toHaveBeenCalledTimes(1)
+  expect(ui.toast).not.toHaveBeenCalled()
+})
+
+it('reports a failed default browser launch once', async () => {
+  settings.browserEnabled = false
+  api.browserOpenExternal.mockRejectedValueOnce(new Error('launch failed'))
+  await openLinkInBrowser('https://example.org')
+  expect(ui.toast).toHaveBeenCalledExactlyOnceWith('Error: launch failed', 'error')
+  expect(api.browserOpen).not.toHaveBeenCalled()
 })

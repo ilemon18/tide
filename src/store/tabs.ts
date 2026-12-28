@@ -4,7 +4,7 @@ import type { EditorState } from '@codemirror/state'
 import { EditorView } from '@codemirror/view'
 import { save as saveDialog } from '@tauri-apps/plugin-dialog'
 import { create } from 'zustand'
-import { api, errorText, type ExternalFileInfo, type FilePayload, type GitStatus, type SavedTab } from '../lib/ipc'
+import { api, errorCode, errorText, type ExternalFileInfo, type FilePayload, type GitStatus, type SavedTab } from '../lib/ipc'
 import { basename, dirname, isUnder } from '../lib/paths'
 import {
   cacheEditorState,
@@ -927,6 +927,12 @@ function isCurrentOpenRequest(request: OpenRequest): boolean {
   )
 }
 
+// Only the editor size limit should take the same path as a binary payload.
+function handleOpenReadError(error: unknown): null {
+  if (errorCode(error) === 'fs.tooLarge') return null
+  throw error
+}
+
 function finishOpenRequest(request: OpenRequest) {
   pendingOpenRequests.delete(request.token)
   const pendingForTab = pendingOpenTokensByTab.get(request.tabId)
@@ -1220,10 +1226,10 @@ export const useTabs = create<TabsStore>((set, get) => ({
         return
       }
 
-      const payload = prepared ?? (await api.readFile(info.path, ''))
+      const payload = prepared ?? (await api.readFile(info.path, '').catch(handleOpenReadError))
       if (!isCurrentOpenRequest(request)) return
-      if (payload.binary) {
-        if (!options?.quiet) useUi.getState().toast(t('toast.binaryFile'), 'error')
+      if (!payload || payload.binary) {
+        if (!options?.quiet) await api.revealInFinder(info.path, '')
         return
       }
       const tier = tierFor(payload.size)
@@ -1352,11 +1358,11 @@ export const useTabs = create<TabsStore>((set, get) => ({
         return
       }
 
-      const payload = await api.readFile(root, rel)
+      const payload = await api.readFile(root, rel).catch(handleOpenReadError)
       if (!isCurrentOpenRequest(request)) return
-      if (payload.binary) {
+      if (!payload || payload.binary) {
         skipFailedPreview()
-        if (!options?.quiet) useUi.getState().toast(t('toast.binaryFile'), 'error')
+        if (!options?.quiet && !options?.navigation) await api.revealInFinder(root, rel)
         return
       }
       const tier = tierFor(payload.size)

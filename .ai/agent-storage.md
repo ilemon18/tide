@@ -7,6 +7,7 @@ scope:
   - src/components/AgentHistoryPage*.tsx
   - src-tauri/src/agent/store.rs
   - src-tauri/src/agent/store/history.rs
+  - src-tauri/src/agent/store/segments.rs
   - src-tauri/src/commands/agent.rs
 keywords:
   - history
@@ -37,6 +38,7 @@ Rust authorizes roots and owns cursors, per-file locks and atomic patch merges. 
 ## Persistence and recovery
 
 - Keep v:1 optional provider attribution, `quote`, `forkedFrom` and one-shot `carryContext` across paging/reopen/clone. `normalizeChat` rejects malformed data. Retain context on retry, clear after first accepted send or `/new`. Preserve sent attachment text/metadata.
+- `store.rs` applies `MAX_CHAT_BYTES` to each legacy file, index or isolated message. Larger transcripts publish immutable chat-local batches before atomically replacing the index. Keep the prior generation readable until publication. Page by indexed message sizes, preserve pending gates outside the page and stream filtered history one batch at a time. Forks own independent batches. Reclaim retired batches only after commit or deletion.
 - Ordinary checkpoints omit only unchanged messages from the last successful write in the same chat lifetime. Validate required IDs under lock before writing. A null apply reply requests a full loaded snapshot. Failures invalidate the baseline. Reuse returned metadata only for the current idle snapshot, preserving visible messages and paging edges.
 - Persist before eviction/navigation. Flush on hide/unload/update. Lightweight may unload persisted idle chats within store and `memoryBudget.ts` limits. Retain active, running, queued, drafted, loading and open-tab work.
 - Only main with `agentRecovery` enabled checkpoints via `agentRecoverySync`. Per restored tab store draft, CodeMirror range, queue, pause flag, attachment snapshots and paths in localStorage. Exclude image bytes and settings. Respect memory and `agent/store.rs` caps. Warn on invalid/oversized work. Never truncate queues.

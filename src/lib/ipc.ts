@@ -1218,6 +1218,7 @@ export const api = {
   agentCancel: (chatId: string) => invoke<void>('agent_cancel', { chatId }),
   /** Open (or navigate) the agent's browser window so the user can sign in */
   browserOpen: (url: string) => invoke<void>('browser_open', { url }),
+  browserOpenExternal: (url: string) => invoke<void>('browser_open_external', { url }),
   /** Read the current page as Markdown: every frame's text plus its tables */
   browserRead: () => invoke<string>('browser_read'),
   browserClose: () => invoke<void>('browser_close'),

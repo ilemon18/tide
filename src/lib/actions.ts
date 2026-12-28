@@ -491,21 +491,11 @@ export function openSettings(section?: SettingsSectionId): void {
   useTabs.getState().openSettings()
 }
 
-/**
- * Open a link in the agent browser instead of Tide's own webview.
- *
- * A reply frequently names a page the agent could not read because it needs a login. Opening it in
- * the dedicated window is the only useful action there: that window keeps the user's session, and
- * the page can then be read back into the chat.
- */
+/** Route clicked web links according to the current agent browser preference. */
 export async function openLinkInBrowser(url: string): Promise<void> {
-  if (!useSettings.getState().browserEnabled) {
-    useUi.getState().toast(t('browser.disabled'), 'info')
-    openSettings('agent')
-    return
-  }
   try {
-    await api.browserOpen(url)
+    if (useSettings.getState().browserEnabled) await api.browserOpen(url)
+    else await api.browserOpenExternal(url)
   } catch (error) {
     useUi.getState().toast(errorText(error), 'error')
   }

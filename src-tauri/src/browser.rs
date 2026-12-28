@@ -356,6 +356,30 @@ pub fn browser_open(app: tauri::AppHandle, url: String) -> AppResult<()> {
     open(&app, &url)
 }
 
+#[tauri::command(async)]
+pub fn browser_open_external(url: String) -> AppResult<()> {
+    let url = validate_url(&url)?;
+    #[cfg(not(windows))]
+    let opened = crate::update::open_in_browser(url.as_str()).map_err(open_failed)?.success();
+    #[cfg(windows)]
+    let opened = {
+        use std::ptr::{null, null_mut};
+        use windows_sys::Win32::UI::{Shell::ShellExecuteW, WindowsAndMessaging::SW_SHOWNORMAL};
+
+        // Pass untrusted links directly to the URL handler, never through cmd.exe.
+        let target: Vec<u16> = url.as_str().encode_utf16().chain([0]).collect();
+        // SAFETY: target is NUL-terminated and lives through the call. Optional pointers are null.
+        let result = unsafe {
+            ShellExecuteW(null_mut(), null(), target.as_ptr(), null(), null(), SW_SHOWNORMAL)
+        };
+        (result as isize) > 32
+    };
+    if !opened {
+        return Err(AppError::c("update.openFailedStatus"));
+    }
+    Ok(())
+}
+
 /// Returns the page snapshot as Markdown; the caller feeds it to the agent as a text attachment.
 #[tauri::command(async)]
 pub fn browser_read(app: tauri::AppHandle) -> AppResult<String> {

@@ -946,12 +946,14 @@ const RepoSection = memo(function RepoSection({
       ]} /> : null}
       <div className="git-panel-tools flex flex-wrap items-center gap-1.5 px-2 py-1.5">
         {status.isRepo ? <ActionButton icon="git-graph" tip={t('git.graph.title')} onClick={() => useTabs.getState().openGitGraph(root.id)} /> : null}
-        <button type="button" style={{ flex: "1 1 5rem" }} aria-label={status.branch} data-tip={status.branch}
-          aria-haspopup="dialog" disabled={busy !== null || !status.head}
-          onClick={() => useUi.getState().openBranchMenu({ root: root.id, localOnly: true })}
-          className="flex min-w-0 cursor-pointer items-center gap-1.5 rounded text-left text-xs font-semibold text-fg/85 hover:bg-hover hover:text-fg disabled:cursor-not-allowed disabled:opacity-40">
-          <span className="min-w-0 truncate">{status.branch}</span>
-        </button>
+        <div className="min-w-0 flex-[1_1_5rem]">
+          <button type="button" aria-label={status.branch} data-tip={status.branch}
+            aria-haspopup="dialog" disabled={busy !== null || !status.head}
+            onClick={() => useUi.getState().openBranchMenu({ root: root.id, localOnly: true })}
+            className="block w-fit max-w-full cursor-pointer truncate rounded px-1 text-left text-xs font-semibold text-fg/85 hover:bg-hover hover:text-fg disabled:cursor-not-allowed disabled:opacity-40">
+            {status.branch}
+          </button>
+        </div>
         <div className="ml-auto flex items-center gap-0.5">
           {status.isRepo && <GitSyncButton root={root.id} status={status} busy={busy} />}
           <ActionButton icon={loading ? 'spinner' : 'refresh'} tip={t('git.refreshTip')} onClick={() => void refresh(root.id, true)} />

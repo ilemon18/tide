@@ -60,6 +60,7 @@ Tabs own open/save/restore and `stateCache`. Each pane mounts one EditorView on 
 
 ## Files and recovery
 
+- Explicit opens reveal binary files and files over `MAX_READ_BYTES` in `commands/fs.rs` in the system file manager. Skip reveal on quiet opens, history replay and stale requests. Preserve other read errors.
 - Restore language, state, caret and scroll. Keep tabs on failed reads. Check containment before rejecting symlinks for Quick Open, mentions and Markdown images. External tabs require exact grants, omit project features and close on project switch. Overlap reads within `memoryBudget.restoreConcurrency`, activate in saved order.
 - Overlap tab metadata reads with tree expansion. Publish once after both, retaining newer tabs and focus. Restore project tabs only for the initial snapshot's matching root. After restore, main persists order, pins, wrap and caret. Keep active file within both caps. Opt-in recovery reuses unchanged document snapshots only across adjacent checkpoints and saves bounded whole unsaved project texts as untitled copies without write targets. Exclude external, read-only and diff tabs. Clear on save/discard/disable.
 - Reuse serialized text only for the same document snapshot within a save. Preserve EOL. Clear dirty only on success. Use a project root for untitled saves. Plain save skips formatting. Save As rechecks after picker and before close. Keep edits during writes open.

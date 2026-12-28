@@ -5,6 +5,8 @@
 //! Unknown header and message fields survive every read/write round trip.
 
 mod history;
+mod segments;
+use segments::Index;
 pub use history::{HistoryFilter, HistoryHit, TaskInfo};
 
 use parking_lot::Mutex;
@@ -19,6 +21,7 @@ use tauri::{AppHandle, Manager};
 use crate::error::{AppError, AppResult};
 use crate::paths;
 
+// Bound one legacy file, index or isolated message, never the aggregate transcript.
 const MAX_CHAT_BYTES: usize = 8 * 1024 * 1024;
 const DEFAULT_PAGE_LIMIT: usize = 80;
 const MAX_PAGE_LIMIT: usize = 500;
@@ -201,9 +204,24 @@ fn read_summary_unlocked(path: &Path) -> AppResult<Option<AgentChatSummary>> {
         Err(error) => return Err(error.into()),
     };
     if file.metadata()?.len() > MAX_CHAT_BYTES as u64 { return Ok(None); }
-    let record: ChatListRecord = match serde_json::from_reader(std::io::BufReader::new(file)) {
-        Ok(record) => record,
-        Err(_) => return Ok(None), // Preserve corrupt files; one bad record must not hide the rest.
+    let mut reader = std::io::BufReader::new(file);
+    let index = match Index::from_reader(&mut reader) {
+        Ok(index) => index,
+        Err(e) if e.code == "agent.invalidChat" => return Ok(None),
+        Err(e) => return Err(e),
+    };
+    let record: ChatListRecord = if let Some(index) = index {
+        let count = index.count();
+        let mut header = index.header;
+        header.insert("messages".into(), Value::Array(Vec::new()));
+        let Ok(mut record) = serde_json::from_value::<ChatListRecord>(Value::Object(header)) else { return Ok(None); };
+        record.messages = count;
+        record
+    } else {
+        match serde_json::from_reader(reader) {
+            Ok(record) => record,
+            Err(_) => return Ok(None), // Preserve corrupt files; one bad record must not hide the rest.
+        }
     };
     let Some(id) = path.file_stem().and_then(|id| id.to_str()).filter(|id| valid_id(id)) else { return Ok(None); };
     Ok(Some(AgentChatSummary { id: id.into(), root: record.root, title: record.title,
@@ -261,12 +279,13 @@ fn parse_document(bytes: &[u8]) -> Option<ChatDocument> {
 }
 
 fn serialize_document(document: &ChatDocument) -> AppResult<Vec<u8>> {
-    let mut root = document.header.clone();
-    root.insert(
-        "messages".to_string(),
-        Value::Array(document.messages.clone()),
-    );
-    serde_json::to_vec_pretty(&root)
+    #[derive(Serialize)]
+    struct Record<'a> {
+        #[serde(flatten)]
+        header: &'a AgentChatRecord,
+        messages: &'a [Value],
+    }
+    serde_json::to_vec(&Record { header: &document.header, messages: &document.messages })
         .map_err(|e| AppError::p("config.serializeFailed", [("error", e.to_string())]))
 }
 
@@ -371,7 +390,10 @@ fn cursor_page(
     Ok(recent_page(document, limit))
 }
 
-fn read_document(path: &Path) -> AppResult<Option<ChatDocument>> {
+fn read_legacy(path: &Path) -> AppResult<Option<ChatDocument>> {
+    if path.metadata().is_ok_and(|m| m.len() > MAX_CHAT_BYTES as u64) {
+        return Err(AppError::c("agent.invalidChat"));
+    }
     match std::fs::read(path) {
         Ok(bytes) => parse_document(&bytes)
             .map(Some)
@@ -383,6 +405,12 @@ fn read_document(path: &Path) -> AppResult<Option<ChatDocument>> {
 
 fn write_document(path: &Path, document: &ChatDocument) -> AppResult<()> {
     let bytes = serialize_document(document)?;
+    if bytes.len() > MAX_CHAT_BYTES && !document.messages.is_empty() {
+        let mut index = Index::default();
+        index.header = document.header.clone();
+        index.append(path, &document.messages)?;
+        return index.publish(path);
+    }
     if bytes.len() > MAX_CHAT_BYTES {
         return Err(AppError::c("agent.chatTooLarge"));
     }
@@ -486,26 +514,11 @@ pub fn open_chat(
     recent_limit: usize,
 ) -> AppResult<Option<AgentChatPage>> {
     let path = chat_path(app, id)?;
-    let Some(document) = read_document(&path)? else {
-        return Ok(None);
-    };
-    let requested = if recent_limit == 0 {
-        DEFAULT_PAGE_LIMIT
-    } else {
-        recent_limit
-    };
-    Ok(Some(recent_page(&document, requested)))
+    read_page(&path, None, None, recent_limit, None)
 }
 
 pub fn open_project_chat(app: &AppHandle, id: &str, limit: usize, root: &str) -> AppResult<Option<AgentChatPage>> {
-    let path = chat_path(app, id)?;
-    let Some(summary) = read_summary(&path)? else { return Ok(None); };
-    if summary.root != root { return Err(AppError::c("agent.invalidId")); }
-    let Some(document) = read_document(&path)? else { return Ok(None); };
-    if document.header.get("root").and_then(Value::as_str) != Some(root) {
-        return Err(AppError::c("agent.invalidId"));
-    }
-    Ok(Some(recent_page(&document, limit)))
+    read_page(&chat_path(app, id)?, None, None, limit, Some(root))
 }
 
 pub fn page_chat(
@@ -515,27 +528,44 @@ pub fn page_chat(
     after_id: Option<&str>,
     limit: usize,
 ) -> AppResult<Option<AgentChatPage>> {
-    let path = chat_path(app, id)?;
-    let Some(document) = read_document(&path)? else {
-        return Ok(None);
-    };
-    cursor_page(&document, before_id, after_id, limit).map(Some)
+    read_page(&chat_path(app, id)?, before_id, after_id, limit, None)
 }
 
-fn apply_path(path: &Path, patch: AgentChatPatch) -> AppResult<Option<ChatDocument>> {
+fn read_page(path: &Path, before: Option<&str>, after: Option<&str>, limit: usize, root: Option<&str>) -> AppResult<Option<AgentChatPage>> {
     let lock = document_lock(path);
     let _guard = lock.lock();
-    let existing = read_document(path)?.unwrap_or_default();
-    let Some(document) = apply_document(existing, patch) else {
-        return Ok(None);
+    let check_root = |header: &AgentChatRecord| {
+        if root.is_some() && header.get("root").and_then(Value::as_str) != root {
+            return Err(AppError::c("agent.invalidId"));
+        }
+        Ok(())
     };
+    if let Some(index) = Index::read(path)? {
+        check_root(&index.header)?;
+        return index.page(path, before, after, limit).map(Some);
+    }
+    if let Some(root) = root {
+        let Some(summary) = read_summary_unlocked(path)? else { return Ok(None); };
+        if summary.root != root { return Err(AppError::c("agent.invalidId")); }
+    }
+    let Some(document) = read_legacy(path)? else { return Ok(None); };
+    check_root(&document.header)?;
+    cursor_page(&document, before, after, limit).map(Some)
+}
+
+fn apply_path(path: &Path, patch: AgentChatPatch) -> AppResult<Option<AgentChatPage>> {
+    let lock = document_lock(path);
+    let _guard = lock.lock();
+    if let Some(index) = Index::read(path)? { return index.apply(path, patch); }
+    let existing = read_legacy(path)?.unwrap_or_default();
+    let Some(document) = apply_document(existing, patch) else { return Ok(None); };
     write_document(path, &document)?;
-    Ok(Some(document))
+    Ok(Some(recent_page(&document, DEFAULT_PAGE_LIMIT)))
 }
 
 pub fn apply_chat(app: &AppHandle, id: &str, patch: AgentChatPatch) -> AppResult<Option<AgentChatPage>> {
     let path = chat_path(app, id)?;
-    Ok(apply_path(&path, patch)?.map(|document| recent_page(&document, DEFAULT_PAGE_LIMIT)))
+    apply_path(&path, patch)
 }
 
 /// Reset a chat in place while retaining its id, root, provider and unknown header fields.
@@ -551,10 +581,14 @@ pub fn reset_chat(
     let path = chat_path(app, id)?;
     let lock = document_lock(&path);
     let _guard = lock.lock();
-    let mut document = read_document(&path)?.unwrap_or_default();
+    let mut document = match Index::read(&path)? {
+        Some(index) => ChatDocument { header: index.header, messages: Vec::new() },
+        None => read_legacy(&path)?.unwrap_or_default(),
+    };
     document.header.extend(header.into_iter().filter(|(key, _)| key != "messages"));
     document.messages.clear();
     write_document(&path, &document)?;
+    Index::default().cleanup(&path);
     Ok(recent_page(&document, DEFAULT_PAGE_LIMIT))
 }
 
@@ -564,7 +598,6 @@ pub fn clone_chat(
     header: AgentChatRecord,
 ) -> AppResult<AgentChatPage> {
     let source_path = chat_path(app, from_id)?;
-    let source = read_document(&source_path)?.ok_or_else(|| AppError::c("agent.invalidId"))?;
     let target_id = header
         .get("id")
         .and_then(Value::as_str)
@@ -573,11 +606,23 @@ pub fn clone_chat(
     if target_path == source_path {
         return Err(AppError::c("agent.invalidId"));
     }
-    let lock = document_lock(&target_path);
-    let _guard = lock.lock();
+    let (first, second) = if source_path < target_path { (&source_path, &target_path) } else { (&target_path, &source_path) };
+    let first = document_lock(first);
+    let second = document_lock(second);
+    let _first = first.lock();
+    let _second = second.lock();
     if target_path.exists() {
         return Err(AppError::c("agent.invalidId"));
     }
+    if let Some(index) = Index::read(&source_path)? {
+        let mut fork = Index::default();
+        fork.header = cloned_chat_header(index.header.clone(), header);
+        index.visit(&source_path, |messages| fork.append(&target_path, &messages))?;
+        let page = fork.page(&target_path, None, None, 0)?;
+        fork.publish(&target_path)?;
+        return Ok(page);
+    }
+    let source = read_legacy(&source_path)?.ok_or_else(|| AppError::c("agent.invalidId"))?;
     let document = ChatDocument {
         header: cloned_chat_header(source.header, header),
         messages: source.messages,
@@ -587,7 +632,7 @@ pub fn clone_chat(
 }
 
 fn cloned_chat_header(mut source: AgentChatRecord, overlay: AgentChatRecord) -> AgentChatRecord {
-    source.extend(overlay);
+    source.extend(overlay.into_iter().filter(|(key, _)| key != "messages"));
     // A fork starts new work in the review list, even when its source is archived.
     source.remove("archived");
     source
@@ -605,7 +650,11 @@ pub fn update_chat_meta(app: &AppHandle, id: &str, root: &str, patch: AgentChatM
 fn update_project_chat_meta(path: &Path, root: &str, patch: AgentChatMetaPatch) -> AppResult<()> {
     let lock = document_lock(path);
     let _guard = lock.lock();
-    let mut document = read_document(path)?.ok_or_else(|| AppError::c("agent.invalidId"))?;
+    let mut index = Index::read(path)?;
+    let mut document = match &mut index {
+        Some(index) => ChatDocument { header: std::mem::take(&mut index.header), messages: Vec::new() },
+        None => read_legacy(path)?.ok_or_else(|| AppError::c("agent.invalidId"))?,
+    };
     if document.header.get("root").and_then(Value::as_str) != Some(root) {
         return Err(AppError::c("agent.invalidId"));
     }
@@ -624,6 +673,10 @@ fn update_project_chat_meta(path: &Path, root: &str, patch: AgentChatMetaPatch) 
     }
     if let Some(archived) = patch.archived {
         document.header.insert("archived".into(), Value::Bool(archived));
+    }
+    if let Some(mut index) = index {
+        index.header = document.header;
+        return index.publish(path);
     }
     write_document(path, &document)
 }
@@ -756,7 +809,7 @@ fn delete_unarchived_project_chat(
         None => return Err(AppError::c("agent.invalidId")),
     }
     match std::fs::remove_file(path) {
-        Ok(()) => Ok(true),
+        Ok(()) => { Index::default().cleanup(path); Ok(true) },
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(false),
         Err(error) => Err(error.into()),
     }
@@ -772,7 +825,7 @@ fn delete_project_chat(path: &Path, root: &str) -> AppResult<()> {
         _ => return Err(AppError::c("agent.invalidId")),
     }
     match std::fs::remove_file(path) {
-        Ok(()) => Ok(()),
+        Ok(()) => { Index::default().cleanup(path); Ok(()) },
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
         Err(e) => Err(e.into()),
     }
@@ -1099,7 +1152,7 @@ mod tests {
         update_project_chat_meta(&path, "/tmp/project", AgentChatMetaPatch {
             title: Some("  Renamed chat  ".into()), pinned: Some(true), archived: Some(true),
         }).expect("update meta");
-        let doc = read_document(&path).expect("read").expect("document");
+        let doc = read_legacy(&path).expect("read").expect("document");
         assert_eq!(doc.header["title"], "Renamed chat");
         assert_eq!(doc.header["pinned"], true);
         assert_eq!(doc.header["archived"], true);
@@ -1358,6 +1411,72 @@ mod tests {
         std::fs::remove_dir_all(dir).expect("cleanup");
     }
     #[test]
+    fn long_chat_migrates_and_keeps_unloaded_history_across_edits() {
+        let dir = std::env::temp_dir().join(format!(
+            "tide-segments-{}-{}", std::process::id(),
+            std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).expect("clock").as_nanos()
+        ));
+        std::fs::create_dir(&dir).expect("directory");
+        let path = dir.join("chat-1.json");
+        let root = "/tmp/project";
+        let mut doc = document();
+        doc.messages[1]["items"] = json!([{"type": "question", "question": "pending"}]);
+        doc.messages[0]["future"] = json!(true);
+        write_document(&path, &doc).expect("legacy");
+        let large = "x".repeat(MAX_CHAT_BYTES / 2);
+        let patch = serde_json::from_value(json!({"upserts": [
+            message("a", "user", &large), message("b", "assistant", &large),
+            message("last", "user", "latest")
+        ]})).expect("patch");
+        let page = apply_path(&path, patch).expect("migration").expect("page");
+        assert_eq!(page.total, 6);
+        assert_eq!(page.messages.len(), 1);
+        assert_eq!(page.pending_message_id.as_deref(), Some("m2"));
+        assert_eq!(read_summary(&path).expect("summary").expect("row").message_count, 6);
+        assert!(read_page(&path, None, None, 1, Some("/other")).is_err());
+        let older = read_page(&path, Some("last"), None, 10, Some(root)).expect("back").expect("page");
+        assert_eq!(older.messages.len(), 1);
+        assert_eq!(message_id(&older.messages[0]), Some("b"));
+        assert!(older.has_earlier && older.has_later);
+        let newer = read_page(&path, None, Some("a"), 1, None).expect("forward").expect("page");
+        assert_eq!(newer.messages, older.messages);
+
+        let patch = serde_json::from_value(json!({
+            "requiredMessageIds": ["b"], "removeMessageIds": ["m3"],
+            "upserts": [{"id":"m1","text":"early keyword"}, message("end", "assistant", "done")]
+        })).expect("patch");
+        let page = apply_path(&path, patch).expect("edit").expect("page");
+        assert_eq!(page.total, 6);
+        assert_eq!(message_id(page.messages.last().expect("last")), Some("end"));
+        let first = read_page(&path, Some("a"), None, 10, None).expect("early").expect("page");
+        assert_eq!(first.messages[0]["future"], true);
+        assert_eq!(first.header["unknownHeader"], true);
+        let filter = serde_json::from_value(json!({"body": true, "task": "waiting"})).expect("filter");
+        let hits = filtered_page_in_dir(&dir, root, 0, 15, "keyword", &filter).expect("search");
+        assert_eq!(hits.chats[0].hit.as_ref().expect("hit").message_id, "m1");
+        update_project_chat_meta(&path, root, AgentChatMetaPatch {
+            pinned: Some(true), ..AgentChatMetaPatch::default()
+        }).expect("pin");
+        assert!(read_summary(&path).expect("summary").expect("row").pinned);
+        let original = std::fs::read(&path).expect("index");
+        let stale = serde_json::from_value(json!({"requiredMessageIds": ["m3"]})).expect("patch");
+        assert!(apply_path(&path, stale).expect("stale").is_none());
+        assert_eq!(std::fs::read(&path).expect("index"), original);
+        // A failed commit after changing one batch cannot replace the published generation.
+        let bad = serde_json::from_value(json!({
+            "header": { "oversized": "x".repeat(MAX_CHAT_BYTES) },
+            "upserts": [{"id":"m1", "text":"uncommitted"}]
+        })).expect("patch");
+        assert_eq!(apply_path(&path, bad).expect_err("index limit").code, "agent.chatTooLarge");
+        assert_eq!(std::fs::read(&path).expect("preserved"), original);
+        let restored = read_page(&path, Some("a"), None, 10, None).expect("read").expect("page");
+        assert_eq!(restored.messages[0]["text"], "early keyword");
+        delete_project_chat(&path, root).expect("delete");
+        assert!(!path.with_extension("parts").exists());
+        std::fs::remove_dir(dir).expect("cleanup");
+    }
+
+    #[test]
     fn concurrent_patches_keep_every_message_and_failed_writes_keep_original() {
         let dir = std::env::temp_dir().join(format!(
             "tide-chat-concurrent-{}-{}",
@@ -1383,7 +1502,7 @@ mod tests {
             }
         });
         assert_eq!(
-            read_document(&path)
+            read_legacy(&path)
                 .expect("read")
                 .expect("exists")
                 .messages
@@ -1400,7 +1519,7 @@ mod tests {
             json!({"upserts": [message("oversized", "user", &"x".repeat(MAX_CHAT_BYTES))]}),
         )
         .expect("patch");
-        assert!(apply_path(&path, patch).is_err());
+        assert_eq!(apply_path(&path, patch).expect_err("message limit").code, "agent.messageTooLargeToSave");
         assert_eq!(std::fs::read(&path).expect("preserved"), original);
         // A directory at the target cannot be replaced by an atomic transcript write.
         let blocked = dir.join("blocked");

@@ -1,7 +1,7 @@
 //! Explicit task or message searches. Ordinary title searches only stream headers.
 use super::{
     document_lock, find_pending_question, find_unhandled_plan_action, message_id,
-    read_document, read_summary_unlocked, AgentChatSummary, AppResult, ChatDocument,
+    read_legacy, Index, read_summary_unlocked, AgentChatSummary, AppResult, ChatDocument,
 };
 use regex::{Regex, RegexBuilder};
 use serde::{Deserialize, Serialize};
@@ -80,6 +80,14 @@ pub(super) fn task_info(doc: &ChatDocument, live: Option<bool>) -> TaskInfo {
         owner = last_turn(&doc.messages[..index - 1]);
     }
     let source = owner.map(|i| &doc.messages[i]).filter(|reply| reply["role"] == "assistant");
+    let pending = doc.messages.iter().rev()
+        .find(|message| find_pending_question(std::slice::from_ref(*message)))
+        .or_else(|| doc.messages.iter().rev()
+            .find(|message| find_unhandled_plan_action(std::slice::from_ref(*message))));
+    describe_task(doc, last, source, pending)
+}
+
+fn describe_task(doc: &ChatDocument, last: Option<&Value>, source: Option<&Value>, pending: Option<&Value>) -> TaskInfo {
     let changes = source.and_then(|message| message.get("changes"));
     let total_files = changes.and_then(|value| value["files"].as_array()).map_or(0, Vec::len);
     let outstanding = changes.filter(|value| value["revertedAt"].is_null());
@@ -91,10 +99,6 @@ pub(super) fn task_info(doc: &ChatDocument, live: Option<bool>) -> TaskInfo {
         changes["files"].as_array().into_iter().flatten()
             .filter_map(|file| file["path"].as_str()).filter(|path| !handled.contains(*path)).count()
     });
-    let pending = doc.messages.iter().rev()
-        .find(|message| find_pending_question(std::slice::from_ref(*message)))
-        .or_else(|| doc.messages.iter().rev()
-            .find(|message| find_unhandled_plan_action(std::slice::from_ref(*message))));
     let status = doc.header.get("status").and_then(Value::as_str);
     let completion = last.and_then(|message| message["completion"].as_str());
     let stage = if pending.is_some() {
@@ -157,6 +161,61 @@ impl<'a> Search<'a> {
         Ok(Self { filter, title: query.to_lowercase(), body })
     }
 
+    // Scan one batch at a time. Keep only the current turn, its change owner and unresolved
+    // cards, even when the /review prompt and reply straddle a batch boundary.
+    fn scan(&self, path: &Path, root: &str, row: &mut AgentChatSummary) -> AppResult<bool> {
+        let live = self.filter.live.get(&row.id).copied();
+        if let Some(index) = Index::read(path)? {
+            if index.header.get("root").and_then(Value::as_str) != Some(root) { return Ok(false); }
+            let mut last: Option<Value> = None;
+            let mut source = None;
+            let mut question = None;
+            let mut plan = None;
+            let mut review = false;
+            let mut seen = 0;
+            index.visit(path, |messages| {
+                let batch = ChatDocument { messages, ..ChatDocument::default() };
+                if let Some(pattern) = &self.body {
+                    if let Some(hit) = body_hit(&batch, pattern) { row.hit = Some(hit); }
+                }
+                if self.filter.task.is_none() || live.is_some() { return Ok(()); }
+                for message in batch.messages {
+                    let one = std::slice::from_ref(&message);
+                    if find_pending_question(one) { question = Some(message.clone()); }
+                    if find_unhandled_plan_action(one) { plan = Some(message.clone()); }
+                    let follows_review = review && seen >= 2 && message["role"] == "assistant"
+                        && message["readOnly"] == true
+                        && !message["changes"]["files"].as_array().is_some_and(|files| !files.is_empty());
+                    review = message["role"] == "user" && message["command"] == "review";
+                    seen += 1;
+                    if last_turn(one).is_none() { continue; }
+                    if !review && !follows_review {
+                        source = (message["role"] == "assistant").then(|| message.clone());
+                    }
+                    last = Some(message);
+                }
+                Ok(())
+            })?;
+            if self.filter.task.is_some() {
+                let doc = ChatDocument { header: index.header, messages: Vec::new() };
+                let reply = last.as_ref().filter(|m| m["role"] == "assistant");
+                let owner = if review { None } else { source.as_ref() };
+                row.task = Some(if live.is_some() { task_info(&doc, live) } else {
+                    describe_task(&doc, reply, owner, question.as_ref().or(plan.as_ref()))
+                });
+            }
+        } else {
+            let Some(doc) = read_legacy(path)? else { return Ok(false); };
+            if doc.header.get("root").and_then(Value::as_str) != Some(root) { return Ok(false); }
+            if self.filter.task.is_some() { row.task = Some(task_info(&doc, live)); }
+            if let Some(pattern) = &self.body { row.hit = body_hit(&doc, pattern); }
+        }
+        if let (Some(stage), Some(task)) = (self.filter.task.as_deref(), &row.task) {
+            if stage != "all" && stage != task.stage { return Ok(false); }
+        }
+        Ok(self.body.is_none() || row.hit.is_some())
+    }
+
     /// Returns the matching summary, plus whether the file is an unarchived chat in this project.
     /// The latter is counted before query/task filters so bulk deletion never depends on the
     /// drawer's current search result.
@@ -171,20 +230,7 @@ impl<'a> Search<'a> {
             return Ok((None, project_pending));
         }
         if self.body.is_none() && self.filter.task.is_none() { return Ok((Some(row), project_pending)); }
-        // Only materialize one bounded, matching-project document, under the same lock as its header.
-        let Ok(Some(doc)) = read_document(path) else { return Ok((None, project_pending)) };
-        if doc.header.get("root").and_then(Value::as_str) != Some(root) {
-            return Ok((None, project_pending));
-        }
-        if let Some(stage) = self.filter.task.as_deref() {
-            let task = task_info(&doc, self.filter.live.get(&row.id).copied());
-            if stage != "all" && stage != task.stage { return Ok((None, project_pending)); }
-            row.task = Some(task);
-        }
-        if let Some(pattern) = &self.body {
-            let Some(hit) = body_hit(&doc, pattern) else { return Ok((None, project_pending)) };
-            row.hit = Some(hit);
-        }
+        if !self.scan(path, root, &mut row).unwrap_or(false) { return Ok((None, project_pending)); }
         Ok((Some(row), project_pending))
     }
 }
