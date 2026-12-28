@@ -137,7 +137,7 @@ const TabItem = memo(function TabItem({
         ) : tab.kind === 'git-graph' ? (
           <Icon name="git-graph" size={14} className="shrink-0 text-accent" />
         ) : tab.kind === 'untitled' ? (
-          <Icon name="pen" size={14} className="shrink-0 text-muted" />
+          <Icon name="files" size={14} className="shrink-0 text-muted" />
         ) : (
           // Use the real relative path so file and diff tabs resolve the same file icon.
           <FileIcon
@@ -771,13 +771,27 @@ export function TabBar({
     if (event.detail === 2) openBlankMenu(event)
   }, [openBlankMenu])
 
+  const newFileLabel = t('tabs.newTextFile')
+  const openUntitled = () => useTabs.getState().openUntitled({ groupId })
+  const newFileButton = (
+    <button
+      type="button"
+      className="toolbar-icon relative ml-1 shrink-0"
+      // Keep the full strip as a drag target and shift the button into unused space.
+      style={{ left: hasTabs && !drag ? Math.min(0, cursor - measurements.viewportWidth) : 0 }}
+      aria-label={newFileLabel}
+      data-tip-keys
+      data-tip={newFileKeys ? `${newFileLabel} (${newFileKeys})` : newFileLabel}
+      onClick={openUntitled}
+    >
+      <Icon name="plus" size={16} />
+    </button>
+  )
   const blankItems: MenuItem[] = [
     {
-      label: t('tabs.newTextFile'),
+      label: newFileLabel,
       shortcut: newFileKeys || undefined,
-      onClick: () => {
-        useTabs.getState().openUntitled({ groupId })
-      },
+      onClick: openUntitled,
     },
     {
       label: t('tabs.openFile'),
@@ -804,6 +818,7 @@ export function TabBar({
           onContextMenu={openBlankMenu}
         >
           {groupId === 'primary' ? <NavigationButtons /> : null}
+          {newFileButton}
           <div data-tab-strip="true" className="h-full min-w-0 flex-1" />
         </WindowCaptionRow>
         {blankMenu ? (
@@ -924,6 +939,8 @@ export function TabBar({
             })}
           </div>
         </div>
+
+        {newFileButton}
 
         {(groupActiveTab?.kind === 'file' && !groupActiveTab.preview) || groupActiveTab?.kind === 'untitled'
           ? <EditorContextActions groupId={groupId} /> : null}
@@ -1051,7 +1068,7 @@ export function TabBar({
                     ) : tab.kind === 'git-graph' ? (
                       <Icon name="git-graph" size={14} className="shrink-0 text-accent" />
                     ) : tab.kind === 'untitled' ? (
-                      <Icon name="pen" size={14} className="shrink-0 text-muted" />
+                      <Icon name="files" size={14} className="shrink-0 text-muted" />
                     ) : (
                       <FileIcon name={basename(tab.rel) || tab.name} size={14} className="shrink-0" />
                     )}

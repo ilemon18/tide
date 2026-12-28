@@ -8,7 +8,6 @@ import { useUi } from '../store/ui'
 import { Icon } from './Icon'
 
 const textAction = 'flex min-w-0 cursor-pointer items-center gap-1 rounded-inline px-1.5 py-1 hover:bg-hover hover:text-fg disabled:cursor-not-allowed disabled:opacity-40'
-const iconAction = 'flex h-6 w-6 shrink-0 cursor-pointer items-center justify-center rounded disabled:cursor-not-allowed disabled:opacity-40'
 const groupIconAction = 'flex h-[18px] w-[18px] shrink-0 cursor-pointer items-center justify-center rounded-inline disabled:cursor-not-allowed disabled:opacity-40'
 
 /** Staged text is read only on request and again before adoption. Never submit a commit here. */
@@ -99,19 +98,6 @@ export function useGitStagedActions({ root, message, onApply, enabled }: {
 }
 
 export type GitStagedActionsController = ReturnType<typeof useGitStagedActions>
-
-export function GitGenerateCommitAction({ controller }: { controller: GitStagedActionsController }) {
-  const t = useT()
-  const busy = controller.generating || controller.pending === 'commit'
-  return (
-    <button type="button" aria-label={t('git.assist.generate')} data-tip={t('git.assist.generateTip')}
-      disabled={controller.locked || !!controller.pending || controller.generating}
-      onClick={() => void controller.run('commit')}
-      className={`${iconAction} text-accent hover:bg-accent/15`}>
-      <Icon name={busy ? 'refresh' : 'agent'} size={13} className={busy ? 'animate-spin' : undefined} />
-    </button>
-  )
-}
 
 export function GitReviewStagedAction({ controller }: { controller: GitStagedActionsController }) {
   const t = useT()

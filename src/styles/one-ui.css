@@ -7,12 +7,6 @@
   --r-control: 12px;
   --r-field: 8px;
 
-  & .tide-commit-actions {
-    gap: 6px;
-    overflow: visible;
-    background-color: transparent;
-  }
-
   & .tide-composer.bg-agent-field {
     border-radius: 16px;
   }

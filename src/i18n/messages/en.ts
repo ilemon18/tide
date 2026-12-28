@@ -367,7 +367,7 @@ export const en = {
   "shortcuts.action.view.commands": "Command palette",
   "shortcuts.action.editor.find": "Find in editor",
   "shortcuts.action.tab.closeCurrent": "Close focused editor or terminal tab",
-  "shortcuts.action.tab.newCurrent": "Open welcome / new terminal in focused terminal",
+  "shortcuts.action.tab.newCurrent": "Open Start page / new terminal in focused terminal",
   "shortcuts.action.app.cycleWindow": "Next Tide window",
   "shortcuts.action.editor.zoomIn": "Increase editor font size",
   "shortcuts.action.editor.zoomOut": "Decrease editor font size",
@@ -512,7 +512,7 @@ export const en = {
   'common.location': 'Location: {path}',
 
   // ---------------------------------------------------------------- App / window
-  'app.welcome': 'Welcome',
+  'app.welcome': 'Start',
   'app.settings': 'Settings',
   'app.imagePreview': 'Image preview',
   'app.svgPreview': 'SVG preview',
@@ -532,7 +532,7 @@ export const en = {
   'activity.terminal': 'Terminal',
   'activity.terminalTip': 'Terminal',
   'activity.settingsTip': 'Settings',
-  'activity.welcomeTip': 'Welcome',
+  'activity.welcomeTip': 'Start',
 
   // ---------------------------------------------------------------- Title bar
   'titlebar.projectAria': 'Project {name}',
@@ -707,7 +707,6 @@ export const en = {
   'settings.agent.history': 'Project chat history',
   'settings.agent.menuBar': 'Show agent progress in menu bar',
   'settings.agent.menuBarHint': 'Click the Tide icon in the menu bar to see tasks.',
-  'settings.agent.menuBarCard': 'Menu Bar',
   'settings.agent.menuBarWindows': 'Show open project windows',
   'settings.agent.menuBarWindowsHint': 'Lists every open project window in the Tide menu so you can switch to it.',
   'settings.agent.menuBarRecentFiles': 'Show frequently used files',
@@ -1164,7 +1163,7 @@ export const en = {
   'commands.tab.close': 'Close editor tab',
   'commands.tab.next': 'Next tab',
   'commands.tab.prev': 'Previous tab',
-  'commands.tab.welcome': 'Open welcome page',
+  'commands.tab.welcome': 'Open Start page',
   'commands.tab.closeOthers': 'Close other tabs',
   'commands.tab.closeLeft': 'Close tabs to the left',
   'commands.tab.closeRight': 'Close tabs to the right',
@@ -1581,6 +1580,7 @@ export const en = {
   'commands.view.goToSymbol': 'Go to symbol in file…',
 
   'settings.section.agent.label': 'Agent',
+  'settings.section.menuBar.label': 'Menu Bar',
   'titlebar.agentTip': 'Ask the agent ({shortcut})',
   'agent.tabLabel': 'Agent',
   'agent.newChat': 'New chat',

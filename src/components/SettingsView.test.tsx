@@ -21,7 +21,8 @@ lightweightMode: false, locale: 'en', appearance: 'light', themeLight: 'tide', t
     terminalFontSize: 13, terminalScrollback: 2000, terminalWebgl: false, agentEnabled: true,
     goLiveEnabled: true, notificationCenterEnabled: true,
     agentCustomPrompt: '', agentDefaultProvider: '', agentDefaultModel: '', agentDefaultEffort: '',
-    agentDefaultPermissionMode: 'workspace-write', agentHistoryEnabled: true, agentTaskAlerts: true, agentRecovery: false, agentMenuBarProgress: true, autoUpdate: false,
+    agentDefaultPermissionMode: 'workspace-write', agentHistoryEnabled: true, agentTaskAlerts: true, agentRecovery: false,
+    agentMenuBarProgress: true, agentMenuBarWindows: true, agentMenuBarRecentFiles: true, autoUpdate: false,
     browserEnabled: false,
     configBackupEnabled: false, configBackupFolder: '', configBackupInterval: 'daily', configBackupMode: 'dated', configBackupLastAt: 0,
     activityBarWelcomeVisible: true, activityBarGitVisible: true, activityBarStructureVisible: true,
@@ -201,9 +202,12 @@ it('allows background task alerts to be muted independently of macOS menu-bar pr
   expect((toggle as HTMLButtonElement).disabled).toBe(true)
 })
 
-it('shows the menu-bar progress preference only on macOS and hides it while the agent is disabled', () => {
+it('groups menu-bar preferences in a macOS-only section and disables them with the agent', () => {
   render(<SettingsView />)
   selectSection('agent')
+  const labels = [t('settings.agent.menuBar'), t('settings.agent.menuBarWindows'), t('settings.agent.menuBarRecentFiles')]
+  for (const name of labels) expect(screen.queryByRole('button', { name })).toBeNull()
+  selectSection('menuBar')
   const toggle = screen.getByRole('button', { name: t('settings.agent.menuBar') })
   expect(toggle.getAttribute('aria-pressed')).toBe('true')
   fireEvent.click(toggle)
@@ -211,10 +215,12 @@ it('shows the menu-bar progress preference only on macOS and hides it while the 
   expect(useSettings.getState().flush).toHaveBeenCalled()
 
   act(() => useSettings.setState({ agentEnabled: false }))
-  expect((screen.getByRole('button', { name: t('settings.agent.menuBar') }) as HTMLButtonElement).disabled).toBe(true)
+  for (const name of labels) expect((screen.getByRole('button', { name }) as HTMLButtonElement).disabled).toBe(true)
   cleanup()
   platform.mac = false
+  useUi.setState({ settingsSection: 'general' })
   render(<SettingsView />)
+  expect(screen.queryByRole('button', { name: t('settings.section.menuBar.label') })).toBeNull()
   selectSection('agent')
   expect(screen.queryByRole('button', { name: t('settings.agent.menuBar') })).toBeNull()
 })

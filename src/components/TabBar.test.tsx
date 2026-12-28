@@ -253,6 +253,21 @@ it('blocks middle-click on a running Agent while keeping ordinary file closes av
   expect(useTabs.getState().closeIn).toHaveBeenCalledWith('example', 'primary')
 })
 
+it('creates an untitled file in the clicked pane even when another pane is active', () => {
+  useTabs.setState({
+    splitOrientation: 'row',
+    groups: [
+      { id: 'primary', activeId: 'chat:one', order: ['chat:one', 'chat:pinned'] },
+      { id: 'secondary', activeId: 'example', order: ['example'] },
+    ],
+  })
+  render(<TabBar groupId="secondary" />)
+  fireEvent.click(screen.getByRole('button', { name: 'tabs.newTextFile' }), { detail: 2 })
+  expect(useTabs.getState().openUntitled).toHaveBeenCalledOnce()
+  expect(useTabs.getState().openUntitled).toHaveBeenCalledWith({ groupId: 'secondary' })
+  expect(contextMenu.current).toBeNull()
+})
+
 it('opens the blank tab-bar menu on an empty-area double-click and creates a grouped Untitled', () => {
   const { container } = render(<TabBar groupId="primary" />)
   const strip = container.querySelector<HTMLElement>('[data-tab-strip="true"]')!
@@ -349,6 +364,8 @@ it('renders the blank strip for an empty project pane when requested', () => {
     activeGroupId: 'primary',
   })
   const { container } = render(<TabBar groupId="primary" showEmptyBar />)
+  fireEvent.click(screen.getByRole('button', { name: 'tabs.newTextFile' }))
+  expect(useTabs.getState().openUntitled).toHaveBeenCalledWith({ groupId: 'primary' })
   const strip = container.querySelector<HTMLElement>('[data-tab-strip="true"]')!
   fireEvent.click(strip, { detail: 2, clientX: 40, clientY: 10 })
   expect(contextMenu.current?.items.map((item) => item.label)).toEqual([

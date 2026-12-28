@@ -8,7 +8,7 @@ const { workspace, ui } = vi.hoisted(() => ({ workspace: {
   recent: [] as { path: string; name: string }[],
   favoriteFiles: [] as { path: string; name: string; addedAt: number }[],
   activeRootId: null as string | null,
-  setActiveRoot: vi.fn(), removeRecent: vi.fn(),
+  setActiveRoot: vi.fn(), removeRecent: vi.fn(), removeFavoriteFile: vi.fn(),
 }, ui: { setOverlay: vi.fn(), openQuickOpen: vi.fn() } }))
 
 vi.mock('../lib/useShortcut', () => ({
@@ -41,14 +41,22 @@ beforeEach(() => { vi.clearAllMocks(); workspace.roots = []; workspace.recent = 
 afterEach(cleanup)
 
 it('opens the native file picker and exposes quick-open bindings', () => {
-  render(<Welcome />)
-  const quickOpen = screen.getByText('welcome.quickOpen').closest('button')!
+  const { rerender } = render(<Welcome />)
+  expect(screen.queryByRole('heading', { name: 'Tide' })).toBeNull()
+  expect(screen.getByRole('heading', { name: 'app.welcome' })).toBeTruthy()
+  const quickOpen = screen.getByRole('button', { name: /welcome\.quickOpen/ })
   expect(within(quickOpen).getByText('⌘P / ⌃G / ⌘G')).toBeTruthy()
-  fireEvent.click(screen.getByText('welcome.openFile'))
+  fireEvent.click(quickOpen)
+  expect(ui.openQuickOpen).not.toHaveBeenCalled()
+  workspace.roots = [{ id: '/current', name: 'Current', isGitRepo: false }]
+  rerender(<Welcome />)
+  fireEvent.click(screen.getByRole('button', { name: /welcome\.quickOpen/ }))
+  expect(ui.openQuickOpen).toHaveBeenCalledTimes(1)
+  fireEvent.click(screen.getByRole('button', { name: 'welcome.openFile' }))
   expect(openFileDialog).toHaveBeenCalledTimes(1)
 })
 
-it('identifies the current project, caps recents at twelve and delegates switching', () => {
+it('identifies the current project, caps other recent projects at eight and delegates switching', () => {
   workspace.roots = [{ id: '/current', name: 'Current', isGitRepo: false }]
   workspace.recent = [{ path: '/current', name: 'Current' },
     ...Array.from({ length: 15 }, (_, index) => ({ path: `/repo-${index}`, name: `Project ${index}` })),
@@ -58,8 +66,8 @@ it('identifies the current project, caps recents at twelve and delegates switchi
   const current = within(region).getByRole('button', { name: 'welcome.currentProject: Current' })
   expect(current.getAttribute('aria-current')).toBe('true')
   const projects = within(region).getAllByRole('button', { name: /^Project / })
-  expect(projects.map(button => button.textContent)).toEqual(Array.from({ length: 12 }, (_, index) => `Project ${index}`))
-  expect(projects[0].getAttribute('data-tip')).toBe('/repo-0')
+  expect(projects.map(button => button.getAttribute('data-tip'))).toEqual(Array.from({ length: 8 }, (_, index) => `/repo-${index}`))
+  expect(workspace.recent).toHaveLength(16)
   fireEvent.click(projects[0])
   expect(openWorkspace).toHaveBeenCalledExactlyOnceWith('/repo-0')
   expect(workspace.setActiveRoot).not.toHaveBeenCalled()
@@ -83,6 +91,9 @@ it('distinguishes same-name projects and favorites by their closest unique paren
   render(<Welcome />)
   expect(screen.getByRole('button', { name: '/one/repo' })).toBeTruthy()
   expect(screen.getByText('two/repo')).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: 'favorites.remove /two/repo/main.ts' }))
+  expect(workspace.removeFavoriteFile).toHaveBeenCalledExactlyOnceWith('/two/repo/main.ts')
+  expect(workspace.removeRecent).not.toHaveBeenCalled()
 })
 
 it('removes only the selected recent folder without opening it', () => {

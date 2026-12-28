@@ -201,12 +201,12 @@ export function diffTabId(root: string, rel: string, staged: boolean) {
 /** The welcome page is a normal tab: only one per window */
 export const WELCOME_TAB_ID = 'welcome:home'
 
-/** Settings is a normal tab too: only one per window */
+/** App settings have an empty root. Git settings use one settings tab per repository. */
 export const SETTINGS_TAB_ID = 'settings:prefs'
 
 /** After open / switch, make the explorer expand and select the file (reveal only, no view switch) */
 function revealInTree(tab: Tab) {
-  if (tab.kind === 'diff' || tab.kind === 'git-graph' || tab.kind === 'welcome' || tab.external || !tab.root) return
+  if (tab.kind === 'diff' || tab.kind === 'git-graph' || tab.kind === 'welcome' || tab.kind === 'settings' || tab.external || !tab.root) return
   useWorkspace.getState().requestTreeReveal({ root: tab.root, rel: tab.rel, isDir: false })
 }
 
@@ -364,6 +364,7 @@ type TabsStore = {
   openWelcome: () => void
   /** Open (or switch to) the settings tab */
   openSettings: () => void
+  openGitSettings: (root: string) => void
   /** One lazy commit graph per project; no editor state or startup history query. */
   openGitGraph: (root: string) => void
   /** Activate the most recently opened ordinary file tab for a project; excludes comparison tabs. */
@@ -1507,6 +1508,16 @@ export const useTabs = create<TabsStore>((set, get) => ({
       activeId: id,
       groups: openInGroup(get().groups, groupId, id),
     })
+  },
+
+  openGitSettings: (root) => {
+    if (!useWorkspace.getState().roots.some(item => item.id === root && item.isGitRepo)) return
+    const id = `git-settings:${root}`
+    if (get().tabs.some(tab => tab.id === id)) { get().activate(id); return }
+    const groupId = resolveGroupId(undefined)
+    const tab: Tab = { id, root, kind: 'settings', rel: '', name: '', dirty: false, readOnly: true,
+      tier: 'full', pinned: false, temporary: false, mtime: 0 }
+    changeLayout({ tabs: [...get().tabs, tab], activeId: id, activeGroupId: groupId, groups: openInGroup(get().groups, groupId, id) })
   },
 
   openGitGraph: (root) => {

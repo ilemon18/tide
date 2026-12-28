@@ -75,6 +75,7 @@ keywords:
 ---
 # Window lifecycle
 
+- Start lists recent projects and favorite files in separate single columns capped by `START_LIST_LIMIT` in `Welcome.tsx`. Exclude open roots before limiting recents. Reveal removal on row hover or keyboard focus and keep it visible on touch-only devices. Fade in only on normal profiles with motion enabled. Remove only the selected list entry, never the file or folder on disk.
 - Only secondary `?welcome` without `open` may load recents with [settings](./settings.md) and reveal before fonts/pending opens. Keep slow-restore fallback. Explicit CLI roots skip saved project opening. Open additional queued Dock projects in separate windows, continuing after failures. Drain workspaces before files. Defer writes until restored. Match WebView2 args/data dirs per dev/release config.
 - One window per project. Any can save the last project. Skip unchanged layout writes only after comparing the locked disk session. Only main restores sessions and [update windows](./updates.md). Recents may overlap Git Actions migration and tree reads. Publish Git roots after migration. Preserve newer events. Exclude open roots. Hover/focus removal clears history only.
 - `openWorkspace` claims before switching and releases on cancel. `actions.ts` `closeProjectTabs` groups dirty files, recovery copies and [unsent work](./agent-storage.md) before switch/close/removal. Remove by root. Recheck owner before teardown. [Compare](./editor.md) interrupts bulk save/close. UI retains only tab ID.

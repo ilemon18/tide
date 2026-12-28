@@ -11,7 +11,6 @@ import type { TFunction } from '../i18n'
 import type { GitDialog } from './GitDialogs'
 import { openGitGT } from '../lib/gitgt'
 
-const GitSettings = lazy(() => import('./GitSettings').then(({ GitSettings }) => ({ default: GitSettings })))
 const GitDialogs = lazy(() => import('./GitDialogs').then(({ GitDialogs }) => ({ default: GitDialogs })))
 const GitTagSyncDialog = lazy(() => import('./GitTagSyncDialog').then(({ GitTagSyncDialog }) => ({ default: GitTagSyncDialog })))
 
@@ -41,7 +40,7 @@ export function GitMenuController() {
   const root = roots.find(root => root.id === active && root.isGitRepo)
   const status = useGit(s => root ? s.statuses[root.id] : undefined), busy = useGit(s => s.busy)
   const revision = useGit(s => root ? s.revisions[root.id] ?? 0 : 0)
-  const [settings, setSettings] = useState<string | null | undefined>(), [dialog, setDialog] = useState<GitDialog | null>(null), [tagSyncRoot, setTagSyncRoot] = useState<string | null>(null), [stashRoot, setStashRoot] = useState<string | null>(null)
+  const [dialog, setDialog] = useState<GitDialog | null>(null), [tagSyncRoot, setTagSyncRoot] = useState<string | null>(null), [stashRoot, setStashRoot] = useState<string | null>(null)
   const hasStash = Boolean(status?.isRepo && stashRoot === root?.id)
   useEffect(() => {
     let alive = true
@@ -64,7 +63,7 @@ export function GitMenuController() {
       const workspace = useWorkspace.getState(), git = useGit.getState()
       const root = workspace.roots.find(root => root.id === workspace.activeRootId && root.isGitRepo)
       if (!root || !git.statuses[root.id]?.isRepo) return
-      if (event.payload === 'settings') { setSettings(root.id); return }
+      if (event.payload === 'settings') { useTabs.getState().openGitSettings(root.id); return }
       if (event.payload === 'about') { void openGitGT(); return }
       const status = git.statuses[root.id]
       if (event.payload === 'graph') { useTabs.getState().openGitGraph(root.id); return }
@@ -88,5 +87,5 @@ export function GitMenuController() {
     }).then(unlisten => { if (disposed) unlisten(); else stop = unlisten }).catch(() => {})
     return () => { disposed = true; stop?.() }
   }, [t])
-  return <Suspense fallback={null}>{settings !== undefined ? <GitSettings root={settings} onClose={() => setSettings(undefined)} /> : null}{dialog ? <GitDialogs dialog={dialog} onClose={() => setDialog(null)} /> : null}{tagSyncRoot ? <GitTagSyncDialog root={tagSyncRoot} onChanged={() => useGit.getState().touchRepo(tagSyncRoot, true)} onClose={() => setTagSyncRoot(null)} /> : null}</Suspense>
+  return <Suspense fallback={null}>{dialog ? <GitDialogs dialog={dialog} onClose={() => setDialog(null)} /> : null}{tagSyncRoot ? <GitTagSyncDialog root={tagSyncRoot} onChanged={() => useGit.getState().touchRepo(tagSyncRoot, true)} onClose={() => setTagSyncRoot(null)} /> : null}</Suspense>
 }

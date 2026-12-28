@@ -92,7 +92,6 @@ export function CommitHoverCard() {
       if (e.key === 'Escape') hide()
     }
     const onScroll = (e: Event) => {
-      // The card may mount after this listener was installed for a pending hover.
       if (e.target instanceof Node && cardRef.current?.contains(e.target)) return
       hide()
     }
@@ -130,7 +129,6 @@ export function CommitHoverCard() {
 
   const fullSha = detail?.sha ?? target.sha
   const shortSha = detail?.shortSha ?? target.sha.slice(0, 7)
-  // Keep the blame metadata while showing the completed diff or error in one paint.
   const author = detail?.author || target.author
   const email = detail?.email || target.authorEmail
   const commitEmail = (detail?.email || target.authorEmail).toLowerCase()
@@ -142,7 +140,7 @@ export function CommitHoverCard() {
   const { source, changed } = targetLineFor(content, target)
   const showNoHead = target.uncommitted && content.workLoaded && content.work === null
   const showNoChange =
-    Boolean(source) && !changed && (!source?.renamedFrom || source.truncated) && !content.loadingDiff && !error
+    Boolean(source) && !changed && (!source?.renamedFrom || source.truncated) && !content.loadingDiff && (!error || !content.expanded)
 
   return (
     <div

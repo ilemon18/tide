@@ -145,7 +145,7 @@ export function StatusBar({ zoomed, onZoom }: {
     : active.kind === 'image'
       ? t('app.imagePreview')
       : active.kind === 'settings'
-        ? t('app.settings')
+        ? t(active.root ? 'git.settings.title' : 'app.settings')
         : active.preview
           ? t('app.svgPreview')
           : active.kind === 'untitled'

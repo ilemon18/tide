@@ -506,7 +506,7 @@ export const ko: Messages = {
   'common.projectRoot': '프로젝트 루트',
   'common.location': '위치: {path}',
 
-  'app.welcome': '환영합니다',
+  'app.welcome': '시작',
   'app.settings': '설정',
   'app.imagePreview': '이미지 미리보기',
   'app.svgPreview': 'SVG 미리보기',
@@ -525,7 +525,7 @@ export const ko: Messages = {
   'activity.terminal': '터미널',
   'activity.terminalTip': '터미널',
   'activity.settingsTip': '설정',
-  'activity.welcomeTip': '환영합니다',
+  'activity.welcomeTip': '시작',
 
   'titlebar.projectAria': '프로젝트 {name}',
   'titlebar.newWindowTip': '새 창',
@@ -687,7 +687,6 @@ export const ko: Messages = {
   'settings.agent.history': '프로젝트 채팅 기록',
   'settings.agent.menuBar': '메뉴 막대에 에이전트 진행 상황 표시',
   'settings.agent.menuBarHint': '메뉴 막대의 Tide 아이콘을 클릭하면 작업을 볼 수 있습니다.',
-  'settings.agent.menuBarCard': '메뉴 막대',
   'settings.agent.menuBarWindows': '열린 프로젝트 창 표시',
   'settings.agent.menuBarWindowsHint': 'Tide 메뉴에 열려 있는 프로젝트 창을 표시하고 클릭하면 전환할 수 있습니다.',
   'settings.agent.menuBarRecentFiles': '자주 쓰는 파일 표시',
@@ -1127,7 +1126,7 @@ export const ko: Messages = {
   'commands.tab.close': '편집기 탭 닫기',
   'commands.tab.next': '다음 탭',
   'commands.tab.prev': '이전 탭',
-  'commands.tab.welcome': '환영 페이지 열기',
+  'commands.tab.welcome': '시작 화면 열기',
   'commands.tab.closeOthers': '다른 탭 닫기',
   'commands.tab.closeLeft': '왼쪽 탭 닫기',
   'commands.tab.closeRight': '오른쪽 탭 닫기',
@@ -1531,6 +1530,7 @@ export const ko: Messages = {
   'commands.view.goToSymbol': '파일 내 심볼로 이동…',
 
   'settings.section.agent.label': '에이전트',
+  'settings.section.menuBar.label': '메뉴 막대',
   'titlebar.agentTip': '에이전트에게 묻기（{shortcut}）',
   'agent.tabLabel': 'Agent',
   'agent.newChat': '새 채팅',

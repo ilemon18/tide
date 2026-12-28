@@ -25,7 +25,7 @@ const { git, workspace, settings, tabs, actions, drag, ui, source, reviewPaths }
   },
   workspace: { roots: [{ id: '/repo', name: 'Repo', isGitRepo: true }] },
   settings: { agentEnabled: true },
-  tabs: { tabs: [] as { root: string; rel: string; kind: string; dirty: boolean }[], activeId: null, openGitGraph: vi.fn(), openDiff: vi.fn(), openFile: vi.fn(), refreshFromDisk: vi.fn() },
+  tabs: { tabs: [] as { root: string; rel: string; kind: string; dirty: boolean }[], activeId: null, openGitGraph: vi.fn(), openGitSettings: vi.fn(), openDiff: vi.fn(), openFile: vi.fn(), refreshFromDisk: vi.fn() },
   actions: { startGitTask: vi.fn(), gitStagedContext: vi.fn(), readDir: vi.fn(), renameEntryFlow: vi.fn(), deleteEntryFlow: vi.fn(), revealEntry: vi.fn(), openRemoteRepository: vi.fn(), copyText: vi.fn(), newChat: vi.fn(), gitStashCount: vi.fn(), gitStashList: vi.fn(), gitCommitHistory: vi.fn(), gitRemotes: vi.fn() },
   ui: { confirm: vi.fn(), openBranchMenu: vi.fn(), toast: vi.fn(), confirmReq: null },
   drag: { finished: false, begin: vi.fn() },
@@ -145,7 +145,9 @@ it('filters both Git lists without replacing the commit draft or staging hidden 
   expect(screen.queryByTitle('other.ts')).toBeNull()
   expect(screen.getByText('git.turn.outside')).toBeTruthy()
   expect(screen.queryByRole('button', { name: 'git.discardAllChanges' })).toBeNull()
+  fireEvent.click(button('git.commitOptions'))
   expect(screen.queryByRole('button', { name: 'git.assist.generate' })).toBeNull()
+  fireEvent.keyDown(document, { key: 'Escape' })
   expect(button('git.commit').disabled).toBe(true)
   expect(git.stage).not.toHaveBeenCalled()
   expect(git.commit).not.toHaveBeenCalled()
@@ -402,8 +404,8 @@ it('offers commit identity, remote repository and Git settings in the more-actio
 
   openMore()
   fireEvent.click(await screen.findByRole('button', { name: 'git.settings.title' }))
-  expect(await screen.findByRole('dialog', { name: 'git.settings.title' })).toBeTruthy()
-  await waitFor(() => expect(actions.gitRemotes).toHaveBeenCalledWith('/repo'))
+  expect(tabs.openGitSettings).toHaveBeenCalledExactlyOnceWith('/repo')
+  expect(screen.queryByRole('dialog', { name: 'git.settings.title' })).toBeNull()
 })
 
 it('shows the temporary identity name and scope in the more-actions menu', async () => {
@@ -664,6 +666,8 @@ it('opens a local-branch picker from the complete branch name', () => {
 it('reads history only on opening and does not requery when the panel rerenders', async () => {
   const { rerender } = render(<GitPanel />)
   expect(actions.gitCommitHistory).not.toHaveBeenCalled()
+  fireEvent.click(button('git.commitOptions'))
+  expect(actions.gitCommitHistory).not.toHaveBeenCalled()
   fireEvent.click(button('git.commitHistory'))
   await screen.findByText('saved message')
   rerender(<GitPanel />)
@@ -678,9 +682,50 @@ it('keeps commit options available beside a disabled commit button', () => {
   render(<GitPanel />)
   const commit = button('git.commit')
   const options = button('git.commitOptions')
-  expect(Array.from(commit.closest('.tide-commit-actions')?.children ?? [])).toEqual([commit, options])
   expect(commit.disabled).toBe(true)
   expect(options.disabled).toBe(false)
+  expect(screen.queryByRole('button', { name: 'git.commitHistory' })).toBeNull()
+  fireEvent.click(options)
+  expect(button('git.commitHistory').disabled).toBe(false)
+  expect(button('git.clearCommitMessage').disabled).toBe(true)
+  fireEvent.click(options)
+  expect(options.getAttribute('aria-expanded')).toBe('false')
+})
+
+it('keeps the focused commit draft and its selection when switching themes', () => {
+  const root = document.documentElement
+  const previous = root.dataset.theme
+  try {
+    root.dataset.theme = 'one-ui-9-light'
+    const { rerender } = render(<GitPanel />)
+    const input = screen.getByPlaceholderText('git.commitPlaceholder') as HTMLTextAreaElement
+    input.focus()
+    fireEvent.change(input, { target: { value: 'subject\nbody' } })
+    input.setSelectionRange(8, 12)
+    for (const theme of ['dark-modern', 'liquid-glass-dark', 'tide']) {
+      root.dataset.theme = theme
+      rerender(<GitPanel />)
+      expect(document.activeElement).toBe(input)
+      expect(input.value.slice(input.selectionStart, input.selectionEnd)).toBe('body')
+      expect(button('git.commitOptions').disabled).toBe(false)
+    }
+  } finally {
+    if (previous === undefined) delete root.dataset.theme
+    else root.dataset.theme = previous
+  }
+})
+
+it('submits the entire draft beyond the visible rows and ignores shortcuts during composition', async () => {
+  git.statuses['/repo'].staged = [{ path: 'a.ts', status: 'M' }]
+  render(<GitPanel />)
+  const input = screen.getByPlaceholderText('git.commitPlaceholder')
+  const message = 'subject\n\nfirst\nsecond\nthird'
+  fireEvent.change(input, { target: { value: message } })
+  fireEvent.keyDown(input, { key: 'Enter' })
+  fireEvent.keyDown(input, { key: 'Enter', ctrlKey: true, isComposing: true })
+  expect(git.commit).not.toHaveBeenCalled()
+  fireEvent.keyDown(input, { key: 'Enter', metaKey: true })
+  await waitFor(() => expect(git.commit).toHaveBeenCalledExactlyOnceWith('/repo', message, { amend: false, skipHooks: false }))
 })
 
 it('marks the skip-check option red and shows its state in the commit button', async () => {
@@ -702,8 +747,8 @@ it('marks the skip-check option red and shows its state in the commit button', a
 it('clears only the commit input and returns focus without modifying history', async () => {
   render(<GitPanel />)
   const input = screen.getByPlaceholderText('git.commitPlaceholder') as HTMLTextAreaElement
-  expect(button('git.clearCommitMessage').disabled).toBe(true)
   fireEvent.change(input, { target: { value: 'draft message' } })
+  fireEvent.click(button('git.commitOptions'))
   fireEvent.click(button('git.clearCommitMessage'))
   expect(input.value).toBe('')
   expect(document.activeElement).toBe(input)
@@ -786,12 +831,16 @@ it('opens Git Graph only through the dedicated action for a repository', () => {
 
 it('offers staged actions only with an enabled agent and staged changes', () => {
   const { rerender } = render(<GitPanel />)
+  fireEvent.click(button('git.commitOptions'))
   expect(screen.queryByRole('button', { name: 'git.assist.generate' })).toBeNull()
+  fireEvent.keyDown(document, { key: 'Escape' })
   expect(screen.queryByRole('button', { name: 'git.assist.review' })).toBeNull()
   git.statuses['/repo'] = { ...git.statuses['/repo'], staged: [{ path: 'a.ts', status: 'M' }] }
   settings.agentEnabled = false
   rerender(<GitPanel key="disabled" />)
+  fireEvent.click(button('git.commitOptions'))
   expect(screen.queryByRole('button', { name: 'git.assist.generate' })).toBeNull()
+  fireEvent.keyDown(document, { key: 'Escape' })
   expect(screen.queryByRole('button', { name: 'git.assist.review' })).toBeNull()
   expect(actions.gitStagedContext).not.toHaveBeenCalled()
 })
@@ -800,7 +849,7 @@ it('disables generate and review together while Git is busy', () => {
   git.statuses['/repo'].staged = [{ path: 'a.ts', status: 'M' }]
   git.busy = 'stage'
   render(<GitPanel />)
-  expect(button('git.assist.generate').disabled).toBe(true)
+  expect(button('git.commitOptions').disabled).toBe(true)
   expect(button('git.assist.review').disabled).toBe(true)
 })
 
@@ -809,7 +858,9 @@ it('shares one pending lock between generate and review', async () => {
   let resolve!: (value: { patch: string; subjects: string[]; fingerprint: string; truncated: boolean }) => void
   actions.gitStagedContext.mockReturnValueOnce(new Promise(resolveStaged => { resolve = resolveStaged }))
   render(<GitPanel />)
+  fireEvent.click(button('git.commitOptions'))
   fireEvent.click(button('git.assist.generate'))
+  fireEvent.click(button('git.commitOptions'))
   await waitFor(() => expect(button('git.assist.generate').disabled).toBe(true))
   expect(button('git.assist.review').disabled).toBe(true)
   fireEvent.click(button('git.assist.review'))
@@ -826,6 +877,7 @@ it.each(['commit', 'review'])('captures the index only on explicit %s and leaves
   const editor = screen.getByPlaceholderText('git.commitPlaceholder') as HTMLTextAreaElement
   fireEvent.change(editor, { target: { value: 'my draft' } })
   expect(actions.gitStagedContext).not.toHaveBeenCalled()
+  if (kind === 'commit') fireEvent.click(button('git.commitOptions'))
   fireEvent.click(button(kind === 'commit' ? 'git.assist.generate' : 'git.assist.review'))
   await waitFor(() => expect(actions.startGitTask).toHaveBeenCalledWith('/repo', {
     kind, staged: expect.objectContaining({ patch: 'staged' }),

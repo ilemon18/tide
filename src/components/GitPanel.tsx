@@ -29,7 +29,6 @@ import { FileIcon } from './FileIcon'
 import { ContextMenu, type MenuItem } from './ContextMenu'
 import {
   GitCommitProposal,
-  GitGenerateCommitAction,
   GitReviewStagedAction,
   useGitStagedActions,
 } from './GitStagedActions'
@@ -37,7 +36,6 @@ import { GitCommitHistory } from './GitCommitHistory'
 import { GitPanelTurnFilter, isCurrentTurn, useGitPanelTurn, useTurnReview, type PanelTurn } from './GitPanelTurnFilter'
 import { fileLabel, VISIBLE_TURN_FILES } from '../lib/agentTurnChanges'
 import { GitDialogs, type GitDialog } from './GitDialogs'
-import { GitSettings } from './GitSettings'
 import { OverlayScrollbar } from './OverlayScrollbar'
 import { api, type DirEntryInfo, type GitFile } from '../lib/ipc'
 import { basename, dirname, distinguishingParents, joinRel } from '../lib/paths'
@@ -74,7 +72,6 @@ const OP_SUBMIT_LABEL: Record<string, MessageKey> = {
   am: 'git.op.am',
 }
 
-const COMMIT_MAX_H = 120
 const FILE_ROW_H = 28
 const FILE_ROW_OVERSCAN = 10
 
@@ -95,13 +92,93 @@ type GitScrollState = {
 
 const GitScrollContext = createContext<GitScrollState | null>(null)
 
-/** Commit message starts at one line, grows with content, scrolls internally past the cap */
+/** Reset to the intrinsic row count before measuring wrapped text. CSS caps the visible height. */
 function resizeCommitBox(el: HTMLTextAreaElement) {
   el.style.height = 'auto'
-  const border = el.offsetHeight - el.clientHeight
-  const full = el.scrollHeight + border
-  el.style.height = `${Math.min(full, COMMIT_MAX_H)}px`
-  el.style.overflowY = full > COMMIT_MAX_H ? 'auto' : 'hidden'
+  el.style.height = `${el.scrollHeight}px`
+}
+
+function GitCommitComposer({
+  textareaRef, message, placeholder, onChange, canSubmit, submitHint, submitLabel,
+  onSubmit, busy, generating, optionsOpen, onOptions,
+}: {
+  textareaRef: React.RefObject<HTMLTextAreaElement | null>
+  message: string
+  placeholder: string
+  onChange: (value: string) => void
+  canSubmit: boolean
+  submitHint: string | undefined
+  submitLabel: string
+  onSubmit: () => void
+  busy: boolean
+  generating: boolean
+  optionsOpen: boolean
+  onOptions: (anchor: HTMLButtonElement) => void
+}) {
+  const t = useT()
+  useLayoutEffect(() => {
+    const el = textareaRef.current
+    if (el) resizeCommitBox(el)
+  }, [message, textareaRef])
+
+  // Resizing the sidebar changes wrapping, so remeasure; react to width only to avoid loops with height
+  useEffect(() => {
+    const el = textareaRef.current
+    if (!el) return
+    let width = el.clientWidth
+    const ro = new ResizeObserver(() => {
+      if (el.clientWidth === width) return
+      width = el.clientWidth
+      resizeCommitBox(el)
+    })
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [textareaRef])
+
+  return (
+    <div className="rounded-[var(--r-control)] border border-line bg-bg p-1.5 focus-within:border-accent">
+      <textarea
+        ref={textareaRef}
+        value={message}
+        onChange={event => onChange(event.target.value)}
+        onKeyDown={(e) => {
+          if (!e.nativeEvent.isComposing && e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
+            e.preventDefault()
+            onSubmit()
+          }
+        }}
+        placeholder={placeholder}
+        rows={2}
+        spellCheck={false}
+        className="block max-h-[4lh] w-full resize-none overflow-y-auto bg-transparent text-sm leading-5 outline-none placeholder:text-muted/60"
+      />
+      <div className="mt-1 flex items-center justify-between gap-2">
+        <button
+          data-tip={submitHint}
+          aria-description={submitHint}
+          disabled={!canSubmit}
+          onClick={onSubmit}
+          className="ui-filled min-w-0 cursor-pointer truncate rounded-inline bg-accent px-3 py-1 text-xs font-medium text-accent-fg enabled:hover:brightness-105 enabled:active:brightness-95 disabled:cursor-not-allowed disabled:opacity-40"
+        >
+          {submitLabel}
+        </button>
+        <button
+          type="button"
+          aria-label={t('git.commitOptions')}
+          data-tip={t('git.commitOptions')}
+          aria-haspopup="menu"
+          aria-expanded={optionsOpen}
+          disabled={busy}
+          onClick={event => onOptions(event.currentTarget)}
+          className="flex h-6 w-6 shrink-0 cursor-pointer items-center justify-center rounded-inline text-muted hover:bg-hover hover:text-fg aria-expanded:bg-hover disabled:cursor-not-allowed disabled:opacity-40"
+        >
+          {generating
+            ? <Icon name="refresh" size={14} className="animate-spin text-accent" />
+            : <Icon name="more" size={16} />}
+        </button>
+      </div>
+    </div>
+  )
 }
 
 function StatusBadge({ status, conflict }: { status: string; conflict?: boolean }) {
@@ -440,10 +517,9 @@ const RepoSection = memo(function RepoSection({
   const [message, setMessage] = useState('')
   const [amend, setAmend] = useState(false)
   const [skipHooks, setSkipHooks] = useState(false)
-  const [commitMenu, setCommitMenu] = useState<{ x: number; y: number } | null>(null)
+  const [commitMenu, setCommitMenu] = useState<{ x: number; y: number; anchor: HTMLButtonElement } | null>(null)
   const [historyMenu, setHistoryMenu] = useState<{ x: number; y: number } | null>(null)
   const [dialog, setDialog] = useState<GitDialog | null>(null)
-  const [settingsOpen, setSettingsOpen] = useState(false)
   useEffect(() => {
     void loadIdentity(root.id)
   }, [loadIdentity, root.id])
@@ -499,7 +575,7 @@ const RepoSection = memo(function RepoSection({
     return () => window.removeEventListener('git:restore-undone-commit', restoreMessage)
   }, [root.id])
   const closeHistory = useCallback((restoreFocus = false) => { setHistoryMenu(null); if (restoreFocus) textareaRef.current?.focus() }, [])
-  const pickHistory = useCallback((value: string) => { touched.current = true; autoFilled.current = ''; setMessage(value); setHistoryMenu(null); textareaRef.current?.focus() }, [])
+  const replaceDraft = useCallback((value: string) => { touched.current = true; autoFilled.current = ''; setMessage(value); setHistoryMenu(null); textareaRef.current?.focus() }, [])
 
   const onFileMenu = useCallback<OpenFileMenu>((file, group, x, y) => {
     setMenu(null)
@@ -559,7 +635,7 @@ const RepoSection = memo(function RepoSection({
   const stagedActions = useGitStagedActions({
     root: root.id,
     message,
-    onApply: pickHistory,
+    onApply: replaceDraft,
     enabled: stagedAssistEnabled,
   })
 
@@ -582,25 +658,6 @@ const RepoSection = memo(function RepoSection({
     // message deliberately not a dep: a status refresh must not wipe what the user just typed
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [opKey])
-
-  useLayoutEffect(() => {
-    const el = textareaRef.current
-    if (el) resizeCommitBox(el)
-  }, [message])
-
-  // Resizing the sidebar changes wrapping, so remeasure; react to width only to avoid loops with height
-  useEffect(() => {
-    const el = textareaRef.current
-    if (!el) return
-    let width = el.clientWidth
-    const ro = new ResizeObserver(() => {
-      if (el.clientWidth === width) return
-      width = el.clientWidth
-      resizeCommitBox(el)
-    })
-    ro.observe(el)
-    return () => ro.disconnect()
-  }, [])
 
   const toggle = (key: string) => setCollapsed((c) => ({ ...c, [key]: !c[key] }))
 
@@ -747,7 +804,7 @@ const RepoSection = memo(function RepoSection({
             <span className="ui-badge ml-1 min-w-4 shrink-0 bg-hover-strong font-medium">{files.length}</span>
           </button>
           {headerAction && <div className="flex w-7 shrink-0 justify-center">{headerAction}</div>}
-          <div className="invisible flex items-center gap-0.5 pr-1 group-hover:visible group-focus-within:visible empty:hidden">
+          <div className="git-group-actions invisible flex items-center gap-0.5 pr-1 group-hover:visible group-focus-within:visible empty:hidden">
             {actions.map((action) => (
               <IconButton size="xs"
                 key={action.label}
@@ -901,7 +958,7 @@ const RepoSection = memo(function RepoSection({
       onClick: () => setDialog({ kind: 'identity', root: root.id }),
     },
     { label: t('git.viewRemote'), onClick: () => void openRemoteRepository(root.id) },
-    { label: t('git.settings.title'), onClick: () => setSettingsOpen(true) },
+    { label: t('git.settings.title'), onClick: () => useTabs.getState().openGitSettings(root.id) },
   ]
   // Once every conflict is resolved the operation card disappears; keep skip / abort reachable here.
   if (operation && status.conflicts.length === 0) {
@@ -937,10 +994,19 @@ const RepoSection = memo(function RepoSection({
 
   return (
     <div className={empty ? 'flex flex-auto flex-col' : undefined}>
-      {historyMenu ? <GitCommitHistory root={root.id} {...historyMenu} onClose={closeHistory} onPick={pickHistory} /> : null}
+      {historyMenu ? <GitCommitHistory root={root.id} {...historyMenu} onClose={closeHistory} onPick={replaceDraft} /> : null}
       {dialog ? <GitDialogs key={`${dialog.kind}:${dialog.root}`} dialog={dialog} onClose={() => setDialog(null)} /> : null}
-      {settingsOpen ? <GitSettings root={root.id} onClose={() => setSettingsOpen(false)} /> : null}
-      {commitMenu ? <ContextMenu x={commitMenu.x} y={commitMenu.y} onClose={() => setCommitMenu(null)} items={[
+      {commitMenu ? <ContextMenu anchor={commitMenu.anchor} x={commitMenu.x - 200} y={commitMenu.y} onClose={() => setCommitMenu(null)} items={[
+        ...(stagedAssistEnabled ? [{
+          label: t('git.assist.generate'), tip: t('git.assist.generateTip'), icon: 'agent' as const,
+          disabled: stagedActions.locked || !!stagedActions.pending || stagedActions.generating,
+          onClick: () => void stagedActions.run('commit'),
+        }] : []),
+        { label: t('git.commitHistory'), icon: 'rotate-ccw', disabled: busy !== null,
+          onClick: () => setHistoryMenu({ x: commitMenu.x, y: commitMenu.y }) },
+        { label: t('git.clearCommitMessage'), icon: 'close', disabled: !message.length || busy !== null,
+          onClick: () => replaceDraft('') },
+        { type: 'separator' },
         { label: t('git.amendOption'), checked: amend, keepOpen: true, disabled: busy !== null || Boolean(operation) || !status.head, onClick: () => setAmend(!amend) },
         { label: t('git.skipHooksOption'), danger: true, checked: skipHooks, keepOpen: true, disabled: busy !== null || Boolean(operation), onClick: () => setSkipHooks(!skipHooks) },
       ]} /> : null}
@@ -1045,53 +1111,29 @@ const RepoSection = memo(function RepoSection({
       </div>}
       <div className="px-2 pb-1.5">
         {stagedAssistEnabled && <GitCommitProposal controller={stagedActions} />}
-        <div className="relative">
-        <textarea
-          ref={textareaRef}
-          value={message}
-          onChange={(e) => {
+        <GitCommitComposer
+          textareaRef={textareaRef}
+          message={message}
+          placeholder={operation ? t('git.commitPlaceholderOp', { label: operation.label }) : t('git.commitPlaceholder')}
+          onChange={value => {
             touched.current = true
-            setMessage(e.target.value)
+            setMessage(value)
           }}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
-              e.preventDefault()
-              doCommit()
-            }
+          canSubmit={canSubmit}
+          submitHint={submitHint}
+          submitLabel={busy === 'commit' || busy === 'continue' ? t('git.processing') : submitLabel}
+          onSubmit={doCommit}
+          busy={busy !== null}
+          generating={stagedAssistEnabled && (stagedActions.generating || stagedActions.pending === 'commit')}
+          optionsOpen={Boolean(commitMenu)}
+          onOptions={anchor => {
+            const rect = anchor.getBoundingClientRect()
+            setMenu(null)
+            setFileMenu(null)
+            setHistoryMenu(null)
+            setCommitMenu(commitMenu ? null : { anchor, x: rect.right, y: rect.bottom + 4 })
           }}
-          placeholder={
-            operation
-              ? t('git.commitPlaceholderOp', { label: operation.label })
-              : t('git.commitPlaceholder')
-          }
-          rows={1}
-          spellCheck={false}
-          className={`block w-full resize-none rounded-[var(--r-control)] border border-line bg-bg pl-2 ${stagedAssistEnabled ? 'pr-[86px]' : 'pr-[60px]'} py-1.5 text-sm outline-none placeholder:text-muted/60 focus:border-accent`}
         />
-        <div className="absolute right-0 top-1 flex items-center gap-0.5">
-        {stagedAssistEnabled && <GitGenerateCommitAction controller={stagedActions} />}
-        <button type="button" aria-label={t('git.commitHistory')} data-tip={t('git.commitHistory')} aria-haspopup="dialog" aria-expanded={Boolean(historyMenu)} disabled={busy !== null}
-          onClick={event => { const rect = event.currentTarget.getBoundingClientRect(); setMenu(null); setCommitMenu(null); setFileMenu(null); setHistoryMenu(previous => previous ? null : { x: rect.right, y: rect.bottom + 6 }) }}
-          className="flex h-6 w-6 cursor-pointer items-center justify-center rounded text-warning hover:bg-warning/15 disabled:cursor-not-allowed disabled:opacity-40"><Icon name="clock" size={13} /></button>
-        <button type="button" aria-label={t('git.clearCommitMessage')} data-tip={t('git.clearCommitMessage')} disabled={!message.length || busy !== null}
-          onClick={() => { touched.current = true; autoFilled.current = ''; setHistoryMenu(null); setMessage(''); textareaRef.current?.focus() }}
-          className="flex h-6 w-7 cursor-pointer items-center justify-center rounded text-muted hover:bg-hover hover:text-fg disabled:cursor-not-allowed disabled:opacity-40"><Icon name="close" size={12} /></button>
-        </div>
-        </div>
-        <div className="tide-commit-actions mt-1 flex items-stretch gap-px overflow-hidden rounded-inline bg-accent/60">
-          <button
-            data-tip={submitHint}
-            aria-description={submitHint}
-            disabled={!canSubmit}
-            onClick={doCommit}
-            className="min-w-0 flex-1 truncate cursor-pointer ui-filled bg-accent px-2 py-1 text-xs font-medium text-accent-fg enabled:hover:brightness-105 enabled:active:brightness-95 disabled:cursor-not-allowed disabled:opacity-40"
-          >
-            {busy === 'commit' || busy === 'continue' ? t('git.processing') : submitLabel}
-          </button>
-          <button type="button" aria-label={t('git.commitOptions')} data-tip={t('git.commitOptions')} disabled={busy !== null || Boolean(operation)}
-            onClick={event => { const rect = event.currentTarget.getBoundingClientRect(); setMenu(null); setFileMenu(null); setCommitMenu({ x: rect.right - 200, y: rect.bottom + 4 }) }}
-            className="flex w-7 shrink-0 cursor-pointer items-center justify-center ui-filled bg-accent text-accent-fg hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-40"><Icon name="chevron-down" size={12} /></button>
-        </div>
       </div>
 
       {empty && <TideEmptyState label={t(turn ? 'git.turn.empty' : 'git.pullSummary.noFiles')} />}

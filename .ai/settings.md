@@ -2,6 +2,7 @@
 summary: Settings page structure and persistence
 scope:
   - .ai/settings.md
+  - src/components/SettingsPage.tsx
   - src/components/SettingsView.tsx
   - src/components/SettingsView.test.tsx
   - src/components/SettingsView.format.test.tsx
@@ -25,14 +26,13 @@ keywords:
 ---
 # Settings page and persistence
 
-`SettingsView` owns layout, `settingsSections` owns navigation, and `store/settings.ts` + Rust `commands/theme.rs`
-own defaults/migration/writes. Transfer: [configuration.md](./configuration.md); themes: [themes.md](./themes.md);
+`SettingsPage` shares layout, search navigation and focus between Settings and [Git settings](./git-ui.md).
+`settingsSections` defines app categories. `store/settings.ts` + Rust `commands/theme.rs` own defaults/migration/writes. Transfer: [configuration.md](./configuration.md); themes: [themes.md](./themes.md);
 runtime: [runtime.md](./runtime.md).
 
 - Settings reuses `SettingsControls`. General owns favorite visibility/lightweight mode; About owns version/repo/
   updates; Configuration names `settings.json`; Appearance owns theme groups, palette slots and mono fonts; Files &
-  Icons writes `iconTheme`; Agent owns the global prompt and macOS menu-bar progress (default on, hidden elsewhere;
-  [menu-bar.md](./menu-bar.md)). Formatting: [editor.md](./editor.md).
+  Icons writes `iconTheme`; Agent owns the global prompt. [Menu Bar](./menu-bar.md) is a separate macOS-only category in navigation and search. Formatting: [editor.md](./editor.md).
 - `DEFAULT_SETTINGS` and Rust `Settings::default` stay identical. Fresh installs write schema-0 defaults, then
   `settings.json` wins. Migrations append, preserve unknown fields and reject invalid dates. Adding a key updates
   types/defaults, migration, UI and `SHARED_KEYS`; retirement removes defaults and records `RETIRED_KEYS`.

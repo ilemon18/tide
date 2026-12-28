@@ -93,9 +93,8 @@ function createView() {
   return view
 }
 
-async function showBlame(view: EditorView, data: BlameResult) {
+function showBlame(view: EditorView, data: BlameResult) {
   view.dispatch({ effects: setBlameEffect.of(data) })
-  await vi.advanceTimersByTimeAsync(BLAME_IDLE_DELAY)
 }
 
 beforeEach(() => {
@@ -136,63 +135,56 @@ afterEach(async () => {
   vi.useRealTimers()
 })
 
-it('renders GitLens current-line blame without a SHA', async () => {
+it('renders GitLens current-line blame without a SHA', () => {
   const view = createView()
-  await showBlame(view, blame())
+  showBlame(view, blame())
   const text = view.dom.querySelector('.cm-blame')?.textContent
   expect(text).toBe('Author, 3 days ago • Change')
   expect(text).not.toContain('aaaaaaa')
 })
 
-it('waits 1 second before showing each new cursor line and cancels rapid switches', async () => {
+it('shows each cursor line immediately and waits to prefetch during rapid switches', () => {
   const view = createView()
   view.dispatch({ effects: setBlameEffect.of(blame()) })
-  expect(BLAME_IDLE_DELAY).toBe(1000)
-  await vi.advanceTimersByTimeAsync(BLAME_IDLE_DELAY - 1)
-  expect(view.dom.querySelector('.cm-blame')).toBeNull()
-  expect(gitCommitDetail).not.toHaveBeenCalled()
-  await vi.advanceTimersByTimeAsync(1)
   expect(view.dom.querySelector('.cm-blame')).not.toBeNull()
   view.dispatch({ selection: { anchor: view.state.doc.line(2).from } })
-  expect(view.dom.querySelector('.cm-blame')).toBeNull()
-  await vi.advanceTimersByTimeAsync(1000)
   view.dispatch({ selection: { anchor: view.state.doc.line(3).from } })
-  await vi.advanceTimersByTimeAsync(BLAME_IDLE_DELAY - 1)
-  expect(view.dom.querySelector('.cm-blame')).toBeNull()
+  expect(gitCommitFileDiff).not.toHaveBeenCalled()
   expect(gitCommitDetail).not.toHaveBeenCalled()
-  await vi.advanceTimersByTimeAsync(1)
   view.dom.querySelector('.cm-blame')!.dispatchEvent(new MouseEvent('mouseenter'))
-  expect(useCommitHover.getState().target?.line).toBe(3)
+  expect(useCommitHover.getState().target).toMatchObject({ line: 3, origLine: 12 })
+  expect(gitCommitFileDiff).toHaveBeenCalledTimes(1)
 })
 
-it('cancels the delayed display and prefetch when the view is destroyed', async () => {
+it('cancels pending prefetch when the view is destroyed', async () => {
   const view = createView()
   view.dispatch({ effects: setBlameEffect.of(blame()) })
   view.destroy()
   views.splice(views.indexOf(view), 1)
   await vi.advanceTimersByTimeAsync(BLAME_IDLE_DELAY * 2)
   expect(document.querySelector('.cm-blame')).toBeNull()
+  expect(gitCommitFileDiff).not.toHaveBeenCalled()
   expect(gitCommitDetail).not.toHaveBeenCalled()
 })
 
-it('renders the current user as You', async () => {
+it('renders the current user as You', () => {
   const view = createView()
   const data = blame()
   data.ranges[0].authorEmail = 'me@example.com'
-  await showBlame(view, data)
+  showBlame(view, data)
   expect(view.dom.querySelector('.cm-blame')?.textContent).toBe('You, 3 days ago • Change')
 })
 
-it('renders uncommitted rows as You, Uncommitted changes', async () => {
+it('renders uncommitted rows as You, Uncommitted changes', () => {
   const view = createView()
   const data = blame()
   data.ranges[0].uncommitted = true
   data.ranges[0].sha = '0'.repeat(40)
-  await showBlame(view, data)
+  showBlame(view, data)
   expect(view.dom.querySelector('.cm-blame')?.textContent).toBe('You, Uncommitted changes')
 })
 
-it('truncates long summaries by grapheme without an ellipsis marker', async () => {
+it('truncates long summaries by grapheme without an ellipsis marker', () => {
   const range = blame().ranges[0]
   range.summary = '😀'.repeat(60)
   const text = formatBlameText(range, blame())
@@ -204,7 +196,7 @@ it('truncates long summaries by grapheme without an ellipsis marker', async () =
 
 it('hides the old rows immediately and only asks for new blame after the idle delay', async () => {
   const view = createView()
-  await showBlame(view, blame())
+  showBlame(view, blame())
   const provider = vi.fn()
   setBlameContentProvider(view, provider)
 
@@ -219,16 +211,15 @@ it('hides the old rows immediately and only asks for new blame after the idle de
   expect(provider).toHaveBeenCalledWith(view.state.doc.toString(), 1)
 })
 
-it('ignores a buffer result from an older document version', async () => {
+it('ignores a buffer result from an older document version', () => {
   const view = createView()
-  await showBlame(view, blame())
+  showBlame(view, blame())
   view.dispatch({ changes: { from: 0, insert: 'x' } })
   // Version 0 (or an older buffer version) must not clear the waiting state.
   view.dispatch({ effects: setBlameEffect.of({ ...blame(), version: 0 }) })
   expect(view.dom.querySelector('.cm-blame')).toBeNull()
   const current = view.state.field(blameField).version
   view.dispatch({ effects: setBlameEffect.of({ ...blame(), version: current }) })
-  await vi.advanceTimersByTimeAsync(BLAME_IDLE_DELAY)
   expect(view.dom.querySelector('.cm-blame')?.textContent).toContain('Change')
 })
 
@@ -236,7 +227,7 @@ it('refreshes the relative time after a minute of inactivity', async () => {
   const view = createView()
   const data = blame()
   data.ranges[0].authorTime = Math.floor(NOW / 1000) - 30
-  await showBlame(view, data)
+  showBlame(view, data)
   expect(view.dom.querySelector('.cm-blame')?.textContent).toBe('Author, just now • Change')
   await vi.advanceTimersByTimeAsync(60_000)
   expect(view.dom.querySelector('.cm-blame')?.textContent).toBe('Author, 1 minute ago • Change')
@@ -247,7 +238,7 @@ it('pauses hidden blame clocks and refreshes both timestamps when shown', async 
   const view = createView()
   const data = blame()
   data.ranges[0].authorTime = Math.floor(NOW / 1000) - 30
-  await showBlame(view, data)
+  showBlame(view, data)
   hidden.mockReturnValue(true)
   document.dispatchEvent(new Event('visibilitychange'))
   const before = view.state
@@ -271,9 +262,9 @@ it('keeps author aggregation across clock ticks and invalidates it for new resul
   expect(fileBlameSummary(updated)?.authorsList).toBe('Another')
 })
 
-it('uses the blame origPath for the hover diff target', async () => {
+it('uses the blame origPath for the hover diff target', () => {
   const view = createView()
-  await showBlame(view, blame())
+  showBlame(view, blame())
   const anchor = view.dom.querySelector('.cm-blame')!
   anchor.dispatchEvent(new MouseEvent('mouseenter'))
   const target = useCommitHover.getState().target
@@ -282,18 +273,18 @@ it('uses the blame origPath for the hover diff target', async () => {
   expect(target?.origLine).toBe(10)
 })
 
-it('opens the card on click as well as hover', async () => {
+it('opens the card on click as well as hover', () => {
   const view = createView()
-  await showBlame(view, blame())
+  showBlame(view, blame())
   const anchor = view.dom.querySelector('.cm-blame')!
   anchor.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }))
   expect(useCommitHover.getState().target).not.toBeNull()
 })
 
-it('anchors empty-line blame outside the text and lets Alt caret gestures pass through', async () => {
+it('anchors empty-line blame outside the text and lets Alt caret gestures pass through', () => {
   const view = new EditorView({ state: EditorState.create({ doc: '\ncode', extensions: blameExtension }), parent: document.body })
   views.push(view)
-  await showBlame(view, blame())
+  showBlame(view, blame())
   const text = view.dom.querySelector('.cm-blame')!
   expect(text.parentElement?.className).toBe('cm-blame-anchor')
   expect(view.state.doc.line(1).length).toBe(0)
@@ -304,7 +295,7 @@ it('anchors empty-line blame outside the text and lets Alt caret gestures pass t
   expect(useCommitHover.getState().target).toBeNull()
 })
 
-it('opens an uncommitted card without a commit sha', async () => {
+it('opens an uncommitted card without a commit sha', () => {
   const view = new EditorView({
     state: EditorState.create({
       doc: 'first\nsecond',
@@ -316,21 +307,21 @@ it('opens an uncommitted card without a commit sha', async () => {
   const data = blame()
   data.ranges[0].uncommitted = true
   data.ranges[0].sha = '0'.repeat(40)
-  await showBlame(view, data)
+  showBlame(view, data)
   view.dom.querySelector('.cm-blame')!.dispatchEvent(new MouseEvent('mouseenter'))
   const target = useCommitHover.getState().target
   expect(target?.uncommitted).toBe(true)
   expect(target?.rel).toBe('a.ts')
 })
 
-it('shows a file blame summary above line 1 with latest author, time and hover authors', async () => {
+it('shows a file blame summary above line 1 with latest author, time and hover authors', () => {
   const view = createView()
   const data = blame()
   data.ranges = [
     { ...data.ranges[0], startLine: 1, lineCount: 1, author: 'You', authorEmail: 'me@example.com', authorTime: 1_700_000_000 },
     { ...data.ranges[0], startLine: 2, lineCount: 2, author: 'Yang', authorEmail: 'yang@example.com', authorTime: threeDaysAgo },
   ]
-  await showBlame(view, data)
+  showBlame(view, data)
   const box = view.dom.querySelector('.cm-blame-file')!
   expect(box).not.toBeNull()
   expect(box.querySelector('.cm-blame-file-latest')?.textContent).toBe('Yang, 3 days ago')
@@ -341,21 +332,21 @@ it('shows a file blame summary above line 1 with latest author, time and hover a
   expect(view.contentDOM.firstElementChild?.classList.contains('cm-blame-file')).toBe(true)
 })
 
-it('hides the file summary while a changed buffer awaits fresh blame', async () => {
+it('hides the file summary while a changed buffer awaits fresh blame', () => {
   const view = createView()
-  await showBlame(view, blame())
+  showBlame(view, blame())
   expect(view.dom.querySelector('.cm-blame-file')).not.toBeNull()
   view.dispatch({ changes: { from: 0, insert: 'x' } })
   expect(view.dom.querySelector('.cm-blame-file')).toBeNull()
 })
 
-it('shows uncommitted file blame for a new file', async () => {
+it('shows uncommitted file blame for a new file', () => {
   const view = createView()
   const data = blame()
   data.ranges[0].uncommitted = true
   data.ranges[0].sha = '0'.repeat(40)
   data.currentUserEmail = 'me@example.com'
-  await showBlame(view, data)
+  showBlame(view, data)
   expect(view.dom.querySelector('.cm-blame-file-latest')?.textContent).toBe('You, Uncommitted changes')
   const authors = view.dom.querySelector('.cm-blame-file-authors')!
   expect(authors.textContent).toBe('Authors (You)')

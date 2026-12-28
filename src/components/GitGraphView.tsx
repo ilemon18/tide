@@ -22,7 +22,6 @@ import { GitRepositoryDialog } from './GitRepositoryDialog'
 import { GitTagsDialog } from './GitTagsDialog'
 import { GitActionsMenuButton } from './GitActionsMenuButton'
 import { GitDialogs, type GitDialog } from './GitDialogs'
-import { GitSettings } from './GitSettings'
 import { GitAvatar } from './GitAvatar'
 import { gitCommitDay } from '../lib/gitGraphFiles'
 import { type GraphLayoutRow } from '../lib/gitGraphLayout'
@@ -240,7 +239,6 @@ export function GitGraphView({ root }: { root: string }) {
   const viewportRef = useRef<ViewportChannel>({ current: { top: 0, height: 300 } }).current
   const [repositoryDialog, setRepositoryDialog] = useState<'push' | 'branches' | null>(null)
   const [workflowDialog, setWorkflowDialog] = useState<GitDialog | null>(null)
-  const [settingsOpen, setSettingsOpen] = useState(false)
   const [resetMenu, setResetMenu] = useState<{ x: number; y: number } | null>(null)
   const [tagsDialog, setTagsDialog] = useState<{ browse: boolean; target?: string } | null>(null)
   const [fileMode, setFileMode] = useState<'list' | 'tree'>(saved?.fileMode ?? 'list')
@@ -1336,7 +1334,7 @@ export function GitGraphView({ root }: { root: string }) {
         maxHeight={Math.max(180, window.innerHeight - 16)}
         items={[
           { label: t('git.openRemote'), onClick: () => void projectTool('remote') },
-          { label: t('git.settings.title'), onClick: () => setSettingsOpen(true) },
+          { label: t('git.settings.title'), onClick: () => useTabs.getState().openGitSettings(root) },
           { type: 'separator' },
           { label: t('git.graph.resetPrimary'), danger: true, disabled: Boolean(busy || !metadata?.head), onClick: () => void resetPrimary() },
           { type: 'separator' },
@@ -1368,7 +1366,6 @@ export function GitGraphView({ root }: { root: string }) {
     {tagsDialog && metadata ? <GitTagsDialog root={root} head={metadata.head} initialTarget={tagsDialog.target} browse={tagsDialog.browse} onClose={() => setTagsDialog(null)} onChanged={() => setReload(value => value + 1)} /> : null}
     {repositoryDialog ? <GitRepositoryDialog root={root} mode={repositoryDialog} onClose={() => setRepositoryDialog(null)} onChanged={() => setReload(value => value + 1)} /> : null}
     {workflowDialog ? <GitDialogs dialog={workflowDialog} onClose={() => setWorkflowDialog(null)} /> : null}
-    {settingsOpen ? <GitSettings root={root} onClose={() => setSettingsOpen(false)} /> : null}
     {dialog ? <GitHistoryDialogs dialog={dialog} onClose={closeDialog} onChanged={() => setReload(value => value + 1)} /> : null}
   </div>
 }

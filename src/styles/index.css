@@ -270,46 +270,22 @@
 .welcome-projects {
   container-type: inline-size;
 }
-.welcome-project-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 6px;
-}
-@container (min-width: 390px) {
-  .welcome-project-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-}
-@container (min-width: 520px) {
-  .welcome-project-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-}
-@container (max-width: 340px) {
-  .welcome-current-label { display: none; }
+
+@media (hover: hover) {
+  .welcome-card:not(:hover, :focus-within) .welcome-remove {
+    opacity: 0;
+    pointer-events: none;
+  }
 }
 
-/* Shortcut cards follow the pane width; keys stack under labels so long or multiple bindings wrap. */
-.welcome-shortcuts {
-  container-type: inline-size;
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  :root[data-memory-profile='normal'] .welcome-card:hover .welcome-remove {
+    transition: opacity var(--dur-fast) var(--ease-islands);
+  }
 }
-.welcome-shortcut-grid > button[data-primary='true'] > span > :first-child {
-  color: var(--c-accent);
-  font-weight: 600;
-}
-.welcome-shortcut-grid > button[data-primary='true'] {
-  background-color: color-mix(in srgb, var(--c-accent) 12%, var(--c-panel));
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--c-accent) 36%, transparent);
-}
-.welcome-shortcut-grid > button[data-primary='true']:hover {
-  background-color: color-mix(in srgb, var(--c-accent) 18%, var(--c-panel));
-}
-.welcome-shortcut-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 6px;
-}
-@container (max-width: 280px) {
-  .welcome-shortcut-grid { grid-template-columns: minmax(0, 1fr); }
-}
-@container (min-width: 560px) {
-  .welcome-shortcut-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+
+@container (max-width: 340px) {
+  .welcome-current-label { display: none; }
 }
 
 /* Semantic color mapping: real values are written into CSS variables at runtime by src/theme/apply.ts */
@@ -1225,6 +1201,18 @@
   }
 
   .git-file-row { container: git-file / inline-size; }
+  /* File actions mount on hover, so a transition has no initial opacity to animate from. */
+  @keyframes git-actions-in {
+    from { opacity: 0; }
+    to { opacity: 1; }
+  }
+
+  @media (hover: hover) and (prefers-reduced-motion: no-preference) {
+    :root[data-memory-profile='normal'] .group:hover:not(:focus-within) > :is(.git-row-actions, .git-group-actions) {
+      animation: git-actions-in var(--dur-fast) var(--ease-islands);
+    }
+  }
+
   @container git-file (max-width: 240px) {
     .git-row-actions > button[data-secondary] { display: none !important; }
   }

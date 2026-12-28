@@ -379,14 +379,13 @@ function cursorBlame(view: EditorView) {
   const line = view.state.doc.lineAt(head)
   const range = rangeFor(data.ranges, line.number)
   if (!range) return null
-  return { data, line, range }
+  const target = hoverTargetFor(data, line.number, { left: 0, top: 0, right: 0, bottom: 0 })
+  return target ? { data, line, range, target } : null
 }
 
 function build(cursor: ReturnType<typeof cursorBlame>): DecorationSet {
   if (!cursor) return EMPTY
-  const { data, line, range } = cursor
-  const target = hoverTargetFor(data, line.number, { left: 0, top: 0, right: 0, bottom: 0 })
-  if (!target) return EMPTY
+  const { data, line, range, target } = cursor
 
   return Decoration.set(
     [
@@ -405,14 +404,12 @@ function build(cursor: ReturnType<typeof cursorBlame>): DecorationSet {
 }
 
 /** Forces a redraw for the periodic relative-time refresh */
-const rebuildEffect = StateEffect.define<'clock' | 'cursor'>()
+const rebuildEffect = StateEffect.define<'clock'>()
 
 const blamePlugin = ViewPlugin.fromClass(
   class {
     decorations: DecorationSet
     private contentTimer: ReturnType<typeof setTimeout> | null = null
-    private displayTimer: ReturnType<typeof setTimeout> | null = null
-    private ready = false
     private clockTimer: ReturnType<typeof setInterval> | null = null
     private readonly stopVisibility: () => void
     private unwatch: () => void = () => {}
@@ -423,7 +420,6 @@ const blamePlugin = ViewPlugin.fromClass(
     constructor(view: EditorView) {
       this.decorations = EMPTY
       this.refresh(view)
-      this.scheduleDisplay(view)
       this.unwatch = watchLocale(view)
       const visibilityChanged = () => {
         this.syncClock(view)
@@ -454,12 +450,12 @@ const blamePlugin = ViewPlugin.fromClass(
 
     private refresh(view: EditorView) {
       this.syncClock(view)
-      const cursor = this.ready && !document.hidden ? cursorBlame(view) : null
+      const cursor = !document.hidden ? cursorBlame(view) : null
       if (!cursor) this.hideHover()
       const data = view.state.field(blameField, false)?.result ?? null
       this.decorations = build(cursor)
 
-      const target = cursor ? hoverTargetFor(cursor.data, cursor.line.number, { left: 0, top: 0, right: 0, bottom: 0 }) : null
+      const target = cursor?.target
       const key = target ? commitHoverKey(target) : null
       if (key !== this.prefetchKey) {
         const hover = useCommitHover.getState().target
@@ -479,21 +475,6 @@ const blamePlugin = ViewPlugin.fromClass(
       if (hover && hover.root === this.source?.root && hover.rel === this.source.rel) {
         useCommitHover.getState().hide()
       }
-    }
-
-    /** A new cursor line stays quiet until idle; no widget or commit prefetch before then. */
-    private scheduleDisplay(view: EditorView) {
-      if (this.displayTimer) clearTimeout(this.displayTimer)
-      this.ready = false
-      this.decorations = EMPTY
-      this.hideHover()
-      this.cancelPrefetch()
-      this.prefetchKey = null
-      this.displayTimer = setTimeout(() => {
-        this.displayTimer = null
-        this.ready = true
-        if (!document.hidden && this.clockTimer !== null) view.dispatch({ effects: rebuildEffect.of('cursor') })
-      }, BLAME_IDLE_DELAY)
     }
 
     /** Debounce buffer blame: one request after the user stops typing, never per keystroke. */
@@ -518,7 +499,6 @@ const blamePlugin = ViewPlugin.fromClass(
       const lineChanged = !update.docChanged && update.selectionSet &&
         update.startState.doc.lineAt(update.startState.selection.main.head).number !==
         update.state.doc.lineAt(update.state.selection.main.head).number
-      if (update.docChanged || lineChanged) this.scheduleDisplay(update.view)
       if (update.docChanged) this.scheduleContent(update.view)
       const blamed = update.transactions.some((tr) =>
         tr.effects.some((e) => e.is(setBlameEffect) || e.is(rebuildEffect)),
@@ -543,7 +523,6 @@ const blamePlugin = ViewPlugin.fromClass(
 
     destroy() {
       if (this.contentTimer) clearTimeout(this.contentTimer)
-      if (this.displayTimer) clearTimeout(this.displayTimer)
       this.stopVisibility()
       if (this.clockTimer !== null) clearInterval(this.clockTimer)
       this.cancelPrefetch()
@@ -555,7 +534,7 @@ const blamePlugin = ViewPlugin.fromClass(
 )
 
 /**
- * File summary sits above line 1 whenever blame data exists; independent of the cursor-line idle delay.
+ * File summary sits above line 1 whenever blame data exists.
  * It is a block widget, so it must come from a StateField: CodeMirror rejects block decorations
  * provided by a ViewPlugin. Rebuild when the blame state, the relative-time clock or the locale changes.
  */

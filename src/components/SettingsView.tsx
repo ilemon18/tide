@@ -1,6 +1,6 @@
 import { setVoiceDraft } from '../lib/agentVoiceDraft'
 import { AgentVoiceSettings } from './AgentVoiceSettings'
-import { SearchField, Textarea } from './Fields'
+import { Textarea } from './Fields'
 import { useShallow } from 'zustand/react/shallow'
 import { IconButton } from './Button'
 import { playClip } from '../lib/agentTaskSounds'
@@ -8,7 +8,7 @@ import { Row, Card, Toggle, SettingReset } from './SettingsControls'
 import { ReleaseNotes } from './ReleaseNotes'
 import { ConfigSettings } from './ConfigSettings'
 import { ShortcutSettings } from './ShortcutSettings'
-import { useEffect, useId, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useUi } from '../store/ui'
 import { AGENT_CUSTOM_PROMPT_MAX_CHARS, DEFAULT_SETTINGS, useSettings } from '../store/settings'
 import { useUpdate } from '../store/update'
@@ -43,8 +43,9 @@ import { Picker, effortLabel } from './AgentPickers'
 import { effortOptions, normalizeEffort } from '../lib/agentModelFallbacks'
 import { AgentProviderIcon } from './AgentProviderIcon'
 import { FONT_WEIGHTS, MONO_FONT_OPTIONS, monoStack, terminalStack } from '../lib/fonts'
-import { settingsSearch, type SettingsHit } from '../lib/settingsSearch'
-import { SETTINGS_SECTIONS, type SettingsSectionId } from '../lib/settingsSections'
+import { SettingsPage, useSettingsFilter } from './SettingsPage'
+import { settingsSearch } from '../lib/settingsSearch'
+import { getSettingsSections, type SettingsSectionId } from '../lib/settingsSections'
 import { ACTIVITY_BAR_ITEMS } from '../lib/activityBar'
 import { AgentProvidersSettings } from './AgentProvidersSettings'
 import { IconThemePicker } from './IconThemePicker'
@@ -52,7 +53,6 @@ import { Icon } from './Icon'
 import type { IconName } from './Icon'
 import { TideMark } from './TideMark'
 import { formatVersion } from '../lib/version'
-import { isMac } from '../lib/paths'
 import {
   LOCALES,
   LOCALE_LABELS,
@@ -116,57 +116,18 @@ export function SettingsView() {
   const t = useT()
   const previewSound = (sound: Parameters<typeof playClip>[0]) =>
     playClip(sound, () => useUi.getState().toast(t('settings.agent.soundFailed'), 'error'))
+  const sections = getSettingsSections()
   const section = useUi((s) => s.settingsSection)
   const setSection = useUi((s) => s.setSettingsSection)
-  const [modified, setModified] = useState(false)
-  const [query, setQuery] = useState('')
-  const [cursor, setCursor] = useState(0)
-  const [previous, setPrevious] = useState<{ query: string; cursor: number }>()
-  const searchRef = useRef<HTMLInputElement>(null)
-  const resultsId = useId()
-  const changeQuery = (value: string) => {
-    setCursor(0)
-    setPrevious(undefined)
-    setQuery(value)
-  }
-  const [destination, setDestination] = useState<SettingsHit | null>(null)
-  const searching = modified || query.trim().length > 0
+  const filter = useSettingsFilter()
+  const { searching, query, modified } = filter
   const settings = useSettings(useShallow(({ sidebarWidth, panelHeight, ...values }) => values))
   const patch = useSettings((s) => s.patch)
   const setThemeFor = useSettings((s) => s.setThemeFor)
-  const contentRef = useRef<HTMLDivElement>(null)
   const [showAllAgents, setShowAllAgents] = useState(false)
   const activeRoot = useWorkspace(s => s.roots.find(root => root.id === s.activeRootId)?.id ?? s.roots[0]?.id ?? null)
   const [toolInfos, setToolInfos] = useState<FormatToolInfos>({})
   const [toolBusy, setToolBusy] = useState<FormatToolIdValue | null>(null)
-
-  // Jump back to the top on section change so the previous page's scroll offset isn't reused
-  useEffect(() => {
-    contentRef.current?.scrollTo({ top: 0 })
-  }, [section])
-
-  useEffect(() => {
-    if (!destination || destination.section !== section) return
-    const container = contentRef.current
-    const target = Array.from(container?.querySelectorAll<HTMLElement>('[data-setting]') ?? [])
-      .find(element => element.dataset.setting === destination.target)
-    if (!target) {
-      container?.scrollTo({ top: 0 })
-      setDestination(null)
-      return
-    }
-    target.scrollIntoView?.({ block: 'center' })
-    // Focus the row itself so holding Enter cannot toggle a preference or run an action.
-    if (!target.matches('input')) target.tabIndex = -1
-    target.focus({ preventScroll: true })
-    target.dataset.highlight = 'true'
-    const timer = setTimeout(() => setDestination(null), 1600)
-    return () => {
-      clearTimeout(timer)
-      delete target.dataset.highlight
-      if (!target.matches('input')) target.removeAttribute('tabindex')
-    }
-  }, [destination, section])
 
   useEffect(() => {
     if (section !== 'editor') return
@@ -277,7 +238,6 @@ export function SettingsView() {
   const detail = updateDetail(updateView)
   const busy = action.kind === 'wait'
 
-  const activeSection = SETTINGS_SECTIONS.find((item) => item.id === section) ?? SETTINGS_SECTIONS[0]
 
   const content: Record<SettingsSectionId, React.ReactNode> = {
     general: (searching || section === 'general') && (
@@ -832,44 +792,6 @@ export function SettingsView() {
           </div>
         </Card>
 
-        {isMac() ? (
-          <Card title={t('settings.agent.menuBarCard')}>
-            <Row reset={resetFor('agentMenuBarProgress')} label={t('settings.agent.menuBar')} hint={t('settings.agent.menuBarHint')}>
-              <Toggle
-                ariaLabel={t('settings.agent.menuBar')}
-                value={settings.agentMenuBarProgress}
-                disabled={!settings.agentEnabled}
-                onChange={(value) => {
-                  set('agentMenuBarProgress', value)
-                  useSettings.getState().flush()
-                }}
-              />
-            </Row>
-            <Row reset={resetFor('agentMenuBarWindows')} label={t('settings.agent.menuBarWindows')} hint={t('settings.agent.menuBarWindowsHint')}>
-              <Toggle
-                ariaLabel={t('settings.agent.menuBarWindows')}
-                value={settings.agentMenuBarWindows}
-                disabled={!settings.agentEnabled}
-                onChange={(value) => {
-                  set('agentMenuBarWindows', value)
-                  useSettings.getState().flush()
-                }}
-              />
-            </Row>
-            <Row reset={resetFor('agentMenuBarRecentFiles')} label={t('settings.agent.menuBarRecentFiles')} hint={t('settings.agent.menuBarRecentFilesHint')}>
-              <Toggle
-                ariaLabel={t('settings.agent.menuBarRecentFiles')}
-                value={settings.agentMenuBarRecentFiles}
-                disabled={!settings.agentEnabled}
-                onChange={(value) => {
-                  set('agentMenuBarRecentFiles', value)
-                  useSettings.getState().flush()
-                }}
-              />
-            </Row>
-          </Card>
-        ) : null}
-
         <Card title={t('voice.title')} reset={resetFor('agentVoice')}>
           <AgentVoiceSettings />
         </Card>
@@ -962,6 +884,43 @@ export function SettingsView() {
       </>
     ),
 
+    menuBar: (searching || section === 'menuBar') && sections.some(item => item.id === 'menuBar') && (
+      <Card>
+        <Row reset={resetFor('agentMenuBarProgress')} label={t('settings.agent.menuBar')} hint={t('settings.agent.menuBarHint')}>
+          <Toggle
+            ariaLabel={t('settings.agent.menuBar')}
+            value={settings.agentMenuBarProgress}
+            disabled={!settings.agentEnabled}
+            onChange={(value) => {
+              set('agentMenuBarProgress', value)
+              useSettings.getState().flush()
+            }}
+          />
+        </Row>
+        <Row reset={resetFor('agentMenuBarWindows')} label={t('settings.agent.menuBarWindows')} hint={t('settings.agent.menuBarWindowsHint')}>
+          <Toggle
+            ariaLabel={t('settings.agent.menuBarWindows')}
+            value={settings.agentMenuBarWindows}
+            disabled={!settings.agentEnabled}
+            onChange={(value) => {
+              set('agentMenuBarWindows', value)
+              useSettings.getState().flush()
+            }}
+          />
+        </Row>
+        <Row reset={resetFor('agentMenuBarRecentFiles')} label={t('settings.agent.menuBarRecentFiles')} hint={t('settings.agent.menuBarRecentFilesHint')}>
+          <Toggle
+            ariaLabel={t('settings.agent.menuBarRecentFiles')}
+            value={settings.agentMenuBarRecentFiles}
+            disabled={!settings.agentEnabled}
+            onChange={(value) => {
+              set('agentMenuBarRecentFiles', value)
+              useSettings.getState().flush()
+            }}
+          />
+        </Row>
+      </Card>
+    ),
     keys: section === 'keys' ? <ShortcutSettings /> : null,
 
     config: (searching || section === 'config') && <ConfigSettings />,
@@ -1044,111 +1003,12 @@ export function SettingsView() {
     ),
   }
 
-  const hits = searching ? settingsSearch(query, SETTINGS_SECTIONS.map(item => ({
+  const hits = searching ? settingsSearch(query, sections.map(item => ({
     section: item.id, category: t(item.labelKey), content: content[item.id],
   })), Row, Card, t, modified) : null
-  const count = hits?.length ?? 0
-  const current = Math.min(cursor, count - 1)
-  const currentId = current >= 0 ? resultsId + '-' + current : undefined
-  useEffect(() => {
-    if (currentId) document.getElementById(currentId)?.scrollIntoView?.({ block: 'nearest' })
-  }, [currentId, query, modified])
-  const jump = (hit: SettingsHit, index: number) => {
-    if (query.trim()) setPrevious({ query, cursor: index })
-    setCursor(0)
-    setSection(hit.section)
-    setDestination(hit)
-    setQuery('')
-  }
-
   return (
-    <div className="tide-settings absolute inset-0 grid overflow-hidden bg-bg">
-      <nav className="settings-nav flex shrink-0 flex-col border-r border-line-soft bg-panel px-2 py-3">
-        <SearchField ref={searchRef} aria-controls={hits ? resultsId : undefined}
-          aria-activedescendant={currentId} className="mb-2 shrink-0"
-          value={query} aria-label={t('settings.search')} placeholder={t('settings.search')}
-          onChange={event => changeQuery(event.target.value)}
-          onKeyDown={event => {
-            if (event.nativeEvent.isComposing || event.keyCode === 229) return
-            if (count && !event.altKey && !event.metaKey && !event.ctrlKey && !event.shiftKey && (event.key === 'ArrowDown' || event.key === 'ArrowUp')) {
-              event.preventDefault()
-              setCursor(Math.max(0, Math.min(count - 1, current + (event.key === 'ArrowDown' ? 1 : -1))))
-            }
-            if (event.key === 'Enter' && hits?.length) {
-              event.preventDefault()
-              if (!event.repeat) jump(hits[current]!, current)
-            }
-            if (event.key === 'Escape' && query) { event.stopPropagation(); changeQuery('') }
-          }} />
-        <button type="button" aria-label={t('settings.modified')} aria-pressed={modified} onClick={() => { setModified(value => !value); setCursor(0); setPrevious(undefined) }}
-          className="mb-2 flex shrink-0 items-center gap-2 rounded-[var(--r-control)] px-2.5 py-1.5 text-xs text-muted hover:bg-hover aria-pressed:bg-accent/10 aria-pressed:text-accent">
-          <Icon name="filter" size={13} />{t('settings.modified')}
-          {modified && <span className="ml-auto tabular-nums">{count}</span>}
-        </button>
-        <div className="settings-links flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto">
-          {previous && <button type="button" className="p-2 text-left text-xs text-accent" onClick={() => {
-            setQuery(previous.query)
-            setCursor(previous.cursor)
-            setPrevious(undefined)
-            searchRef.current?.focus()
-          }}>{t('settings.returnResults')}</button>}
-          {query.trim() && <div className="flex flex-wrap items-center justify-between gap-1 px-2 text-xs text-muted">
-            <button type="button" className="py-1 text-accent" onClick={() => {
-              changeQuery('')
-              searchRef.current?.focus()
-            }}>{t('commands.search.clear')}</button>
-            {!modified && <span role="status" className="tabular-nums">{count}</span>}
-          </div>}
-          {hits?.length === 0 && <span role="status" className="p-2 text-xs text-muted">
-            {t(modified && !query.trim() ? 'settings.noneModified' : 'search.noResults')}
-          </span>}
-          {hits ? <div id={resultsId} role="listbox" aria-label={t('settings.search')} className="flex flex-col gap-0.5">
-            {hits.map((hit, index) => (
-              <button key={hit.section + hit.label} id={resultsId + '-' + index} type="button" role="option" tabIndex={current === index ? 0 : -1}
-                onFocus={() => setCursor(index)}
-                onKeyDown={event => {
-                  if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return
-                  event.preventDefault()
-                  const next = index + (event.key === 'ArrowDown' ? 1 : -1)
-                  document.getElementById(resultsId + '-' + next)?.focus()
-                }}
-                aria-selected={current === index} onClick={() => jump(hit, index)}
-                className="shrink-0 rounded-[var(--r-control)] px-2 py-1.5 text-left text-sm break-words aria-selected:bg-row-selected aria-selected:text-fg aria-[selected=false]:hover:bg-hover">
-                {hit.target && <span className="block text-2xs text-muted">{hit.category}</span>}
-                {hit.label}
-              </button>
-            ))}
-          </div> : SETTINGS_SECTIONS.map((item) => (
-            <button
-              key={item.id}
-              aria-current={section === item.id ? 'page' : undefined}
-              title={t(item.labelKey)}
-              onClick={() => setSection(item.id)}
-              className={`flex items-center gap-2 rounded-[var(--r-control)] px-2.5 py-1.5 text-left text-sm transition-colors duration-fast ${
-                section === item.id
-                  ? 'bg-row-selected text-fg'
-                  : 'text-muted hover:bg-hover hover:text-fg'
-              }`}
-            >
-              <Icon
-                name={item.icon}
-                size={14}
-                className={`shrink-0 ${section === item.id ? 'text-accent' : ''}`}
-              />
-              <span className="truncate">{t(item.labelKey)}</span>
-            </button>
-          ))}
-        </div>
-      </nav>
-
-      <div ref={contentRef} className="min-w-0 flex-1 overflow-y-auto">
-        <div className="mx-auto w-full max-w-[820px] px-[clamp(12px,4%,32px)] py-6">
-          <header className="mb-5">
-            <h2 className="text-lg font-semibold text-fg">{t(activeSection.labelKey)}</h2>
-          </header>
-          {content[section]}
-        </div>
-      </div>
-    </div>
+    <SettingsPage section={section} setSection={setSection} sections={sections} filter={filter} hits={hits}>
+      {content[section]}
+    </SettingsPage>
   )
 }

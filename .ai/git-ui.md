@@ -35,6 +35,7 @@ keywords:
 Status/actions: [git.md](./git.md); controls/graph: [git-extensions.md](./git-extensions.md). Labels distinguish
 global, repository and window-only scope; new copy needs all six locales.
 
+- Open Git settings from the panel, graph and menus in one settings tab per repository. Keep the root fixed and retain identity and remote drafts across tab switches. Share [Settings](./settings.md) navigation. Search translated labels only. Modified compares project preferences, Git language and preview limits with their defaults.
 - Suspend Git timers in hidden windows. Visible unfocused windows keep local polling. Remote fetch resumes at its existing deadline on focus. Serialize each sweep across roots.
 - Amend and skip-checks default off and reset after success. Normal commits keep hooks; managed amendments/history
   integrations follow [git.md](./git.md).

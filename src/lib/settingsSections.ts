@@ -1,3 +1,4 @@
+import { isMac } from './paths'
 import type { IconName } from '../components/Icon'
 import type { MessageKey } from '../i18n'
 
@@ -13,6 +14,7 @@ export type SettingsSectionId =
   | 'files'
   | 'terminal'
   | 'agent'
+  | 'menuBar'
   | 'keys'
   | 'config'
   | 'about'
@@ -23,7 +25,7 @@ export type SettingsSection = {
   icon: IconName
 }
 
-export const SETTINGS_SECTIONS: readonly SettingsSection[] = [
+const SETTINGS_SECTIONS: readonly SettingsSection[] = [
   {
     id: 'general',
     labelKey: 'settings.section.general.label',
@@ -55,6 +57,11 @@ export const SETTINGS_SECTIONS: readonly SettingsSection[] = [
     icon: 'agent',
   },
   {
+    id: 'menuBar',
+    labelKey: 'settings.section.menuBar.label',
+    icon: 'window',
+  },
+  {
     id: 'keys',
     labelKey: 'settings.section.keys.label',
     icon: 'command',
@@ -69,6 +76,12 @@ export const SETTINGS_SECTIONS: readonly SettingsSection[] = [
 
 export const DEFAULT_SETTINGS_SECTION: SettingsSectionId = 'general'
 
+const NON_MAC_SECTIONS = SETTINGS_SECTIONS.filter(section => section.id !== 'menuBar')
+
+export function getSettingsSections(): readonly SettingsSection[] {
+  return isMac() ? SETTINGS_SECTIONS : NON_MAC_SECTIONS
+}
+
 export function isSettingsSectionId(value: string): value is SettingsSectionId {
-  return SETTINGS_SECTIONS.some((section) => section.id === value)
+  return getSettingsSections().some((section) => section.id === value)
 }

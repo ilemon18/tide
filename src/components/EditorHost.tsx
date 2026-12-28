@@ -8,6 +8,7 @@ import {
   type Tab,
   type TabGroupId,
 } from '../store/tabs'
+import { useShallow } from 'zustand/react/shallow'
 import { useSettings } from '../store/settings'
 import { terminalFocused } from '../store/terminal'
 import { useUi } from '../store/ui'
@@ -69,6 +70,7 @@ import { captureEditorContext } from '../editor/agentContext'
 import { editorSelections } from '../editor/selectionRegistry'
 import { activeRoot } from '../store/workspace'
 
+const GitSettings = lazy(() => import('./GitSettings').then(m => ({ default: m.GitSettings })))
 const SettingsView = lazy(() => import('./SettingsView').then(m => ({ default: m.SettingsView })))
 const DiffView = lazy(() => import('./DiffView').then(m => ({ default: m.DiffView })))
 const GitGraphView = lazy(() => import('./GitGraphView'))
@@ -200,6 +202,8 @@ export function EditorHost({ groupId }: { groupId: TabGroupId }) {
 
   const group = useTabs((s) => s.groups.find((g) => g.id === groupId))
   const activeId = group?.activeId ?? null
+  const gitSettingsTabs = useTabs(useShallow(s => s.tabs.filter(tab =>
+    tab.kind === 'settings' && tab.root && group?.order.includes(tab.id))))
   const tabCount = useTabs(s => s.tabs.length)
   const setMarkdownPreviewRatio = useTabs((s) => s.setMarkdownPreviewRatio)
   const reveal = useTabs((s) => s.reveal)
@@ -854,7 +858,12 @@ export function EditorHost({ groupId }: { groupId: TabGroupId }) {
           />
         ) : null}
         {activeTab?.kind === 'welcome' ? <Welcome /> : null}
-        {activeTab?.kind === 'settings' ? <Suspense fallback={<PanelLoading />}><SettingsView /></Suspense> : null}
+        {activeTab?.kind === 'settings' && !activeTab.root ? <Suspense fallback={<PanelLoading />}><SettingsView /></Suspense> : null}
+        {gitSettingsTabs.map(tab => (
+          <Suspense key={tab.id} fallback={tab.id === activeId ? <PanelLoading /> : null}>
+            <GitSettings root={tab.root} active={tab.id === activeId} />
+          </Suspense>
+        ))}
         <ChatPaneHost activeTab={activeTab} openTabIds={group?.order} />
         {activeTab?.kind === 'image' ? <ImageView tab={activeTab} /> : null}
         {activeTab?.kind === 'file' && activeTab.preview ? (

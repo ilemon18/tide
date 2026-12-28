@@ -196,14 +196,15 @@ type Prefetch = { target: CommitHoverTarget; ready: boolean; timer: ReturnType<t
 let queuedPrefetch: Prefetch | null = null
 let prefetchRunning = false
 
-/** Detail first, then the file diff: one serial chain keeps background git work predictable. */
+/** Warm the line diff first and keep background Git reads serial. */
 async function prefetch(target: CommitHoverTarget): Promise<void> {
   if (target.uncommitted) {
     await loadWorkingDiff(target.root, target.rel, target.authorTime)
     return
   }
-  await loadCommitDetail(target.root, target.sha)
+  const epoch = generation
   await loadCommitDiff(target.root, target.sha, target.path)
+  if (generation === epoch) await loadCommitDetail(target.root, target.sha)
 }
 
 function pumpPrefetch() {
@@ -280,7 +281,6 @@ const EMPTY_CONTENT: CommitHoverContent = {
 }
 
 type CommitHoverStore = {
-  /** Hover intent remains available while the card waits for complete content. */
   target: CommitHoverTarget | null
   content: CommitHoverContent | null
   show: (target: CommitHoverTarget) => void
@@ -297,6 +297,13 @@ function clearTimer() {
   if (timer) {
     clearTimeout(timer)
     timer = null
+  }
+}
+
+function updateContent(sequence: number, patch: Partial<CommitHoverContent>) {
+  const { content } = useCommitHover.getState()
+  if (sequence === hoverSequence && content) {
+    useCommitHover.setState({ content: { ...content, ...patch } })
   }
 }
 
@@ -337,63 +344,42 @@ export const useCommitHover = create<CommitHoverStore>((set, get) => ({
     const diffKey = commitDiffKey(target.root, target.sha, target.path)
     const detail = readDetail(detailKey)
     const diff = readDiff(diffKey)
-    if (detail && diff) {
-      set({ target, content: { ...EMPTY_CONTENT, detail, diff } })
-      return
+    // Blame already supplies the header. Publish each read as soon as it arrives.
+    set({
+      target,
+      content: { ...EMPTY_CONTENT, detail: detail ?? null, diff: diff ?? null, loadingDiff: !diff },
+    })
+
+    if (!diff) {
+      void loadCommitDiff(target.root, target.sha, target.path).then(
+        (value) => updateContent(sequence, { diff: value, loadingDiff: false }),
+        (error) => updateContent(sequence, { error: errorText(error), loadingDiff: false }),
+      )
     }
-
-    // Detail cached but the file diff is still loading: show the card at once and fill the hunk.
-    if (detail) {
-      set({ target, content: { ...EMPTY_CONTENT, detail, loadingDiff: true } })
-    } else {
-      set({ target, content: null })
+    if (!detail) {
+      void loadCommitDetail(target.root, target.sha).then(
+        (value) => updateContent(sequence, { detail: value }),
+        (error) => updateContent(sequence, { error: errorText(error) }),
+      )
     }
-
-    const diffRequest = loadCommitDiff(target.root, target.sha, target.path).then(
-      (value) => ({ ok: true as const, value }),
-      (error: unknown) => ({ ok: false as const, error }),
-    )
-    const detailRequest = detail
-      ? Promise.resolve(detail)
-      : loadCommitDetail(target.root, target.sha)
-
-    detailRequest.then(
-      (complete) => {
-        diffRequest.then((outcome) => {
-          if (hoverSequence !== sequence) return
-          set({
-            content: {
-              ...EMPTY_CONTENT,
-              detail: complete,
-              diff: outcome.ok ? outcome.value : null,
-              error: outcome.ok ? null : errorText(outcome.error),
-            },
-          })
-        })
-      },
-      (error) => {
-        if (hoverSequence === sequence) {
-          set({ content: { ...EMPTY_CONTENT, error: errorText(error) } })
-        }
-      },
-    )
   },
 
   loadLine: async () => {
     const { target, content } = get()
     if (!target || !content || content.loadingDiff || content.expanded) return
     const sequence = hoverSequence
-    const next = { ...content, expanded: true }
-    set({ content: { ...next, loadingDiff: true } })
+    set({ content: { ...content, expanded: true, loadingDiff: true } })
     // A single-line response must never replace the shared file cache.
     try {
       const result = target.uncommitted
         ? await api.gitWorkingTreeDiff(target.root, target.rel, target.line)
         : await api.gitCommitFileDiff(target.root, target.sha, target.path, target.origLine)
-      if (sequence !== hoverSequence) return
-      set({ content: target.uncommitted ? { ...next, work: result } : { ...next, diff: result } })
+      updateContent(sequence, {
+        loadingDiff: false,
+        ...(target.uncommitted ? { work: result } : { diff: result }),
+      })
     } catch (error) {
-      if (sequence === hoverSequence) set({ content: { ...next, error: errorText(error) } })
+      updateContent(sequence, { loadingDiff: false, error: errorText(error) })
     }
   },
 

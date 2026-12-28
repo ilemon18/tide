@@ -98,12 +98,14 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
-it('renders no partial card while cold, then subject, body, stats and only the exact changed line', async () => {
+it('shows blame immediately and the exact changed line before commit details arrive', async () => {
   const pending = deferred<CommitDetail>()
   gitCommitDetail.mockReturnValueOnce(pending.promise)
-  const { container } = render(<StrictMode><CommitHoverCard /></StrictMode>)
+  render(<StrictMode><CommitHoverCard /></StrictMode>)
   act(() => useCommitHover.getState().show(target))
-  expect(container.childElementCount).toBe(0)
+  expect(screen.getByText('Change')).toBeTruthy()
+  expect(await screen.findByText('+const value = 1')).toBeTruthy()
+  expect(screen.queryByText('A longer explanation of the change.')).toBeNull()
   await act(async () => {
     pending.resolve(detail)
   })

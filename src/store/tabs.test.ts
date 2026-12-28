@@ -75,6 +75,7 @@ import { signals } from '../editor/signals'
 import { getLinkedView } from '../editor/mirror'
 import { captureScrollSpot } from '../editor/scrollMemory'
 import { budget } from '../lib/memoryBudget'
+import { tabTitle, tabTooltip } from '../lib/tabTitle'
 import { api } from '../lib/ipc'
 import { formatWithSelectedTool } from '../lib/formatting'
 import { diffTabId, fileTabId, loadDiskComparison, recoveryDocument, useTabs } from './tabs'
@@ -146,6 +147,25 @@ describe('recent project file', () => {
     expect(useTabs.getState().openRecentFile('/repo')).toBe(false)
     expect(useTabs.getState().activeId).toBe(activeId)
   })
+})
+
+it('keeps Git settings separate by repository and from application settings', () => {
+  useWorkspaceCalls.roots = ['/repo', '/other'].map(id => ({ id, isGitRepo: true }))
+  const tabs = useTabs.getState()
+  tabs.openGitSettings('/repo')
+  expect(useTabs.getState().activeGroupId).toBe('primary')
+  const first = useTabs.getState().activeId
+  tabs.openSettings()
+  tabs.openGitSettings('/other')
+  tabs.openGitSettings('/repo')
+  expect(useTabs.getState().activeId).toBe(first)
+  const pages = useTabs.getState().tabs.filter(tab => tab.kind === 'settings')
+  expect(pages.map(tab => tab.root).sort()).toEqual(['', '/other', '/repo'])
+  expect(tabTitle(pages.find(tab => !tab.root)!)).toBe('app.settings')
+  const repo = pages.find(tab => tab.id === first)!
+  expect(tabTitle(repo)).toBe('git.settings.title')
+  expect(tabTooltip(repo)).toContain('/repo')
+  expect(useWorkspaceCalls.requestTreeReveal).not.toHaveBeenCalled()
 })
 
 describe('Git graph page', () => {
