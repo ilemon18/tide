@@ -47,10 +47,13 @@ function collectWindows() {
   const bundleDir = join(root, 'src-tauri', 'target', 'debug', 'bundle', 'nsis')
   const target = join(root, 'release', 'tide-debug-setup.exe')
   const setup = existsSync(bundleDir)
-    ? readdirSync(bundleDir).find((name) => name.toLowerCase().endsWith('.exe'))
+    ? readdirSync(bundleDir, { withFileTypes: true })
+        .filter((entry) => entry.isFile() && entry.name.toLowerCase().endsWith('-setup.exe'))
+        .map(({ name }) => ({ name, modified: statSync(join(bundleDir, name)).mtimeMs }))
+        .sort((a, b) => b.modified - a.modified)[0]?.name
     : undefined
   if (!setup) {
-    console.error(`build artifact not found: ${bundleDir}/*.exe`)
+    console.error(`build artifact not found: ${bundleDir}/*-setup.exe`)
     console.error('Run pnpm app:build:win first.')
     process.exit(1)
   }

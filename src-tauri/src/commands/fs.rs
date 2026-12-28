@@ -926,11 +926,38 @@ pub fn rename_entry(
     if !src.exists() {
         return Err(AppError::p("fs.sourceMissing", [("path", src.display().to_string())]));
     }
-    if dst.exists() {
+
+    rename_workspace_entry(&src, &dst)
+}
+
+// A case-insensitive volume can resolve both spellings to the same entry.
+// Never infer identity from folded names alone (case-sensitive NTFS directories).
+fn same_entry_case_change(src: &Path, dst: &Path) -> bool {
+    if !cfg!(windows) || src.parent() != dst.parent() || src == dst {
+        return false;
+    }
+    let (Some(a), Some(b)) = (src.file_name(), dst.file_name()) else {
+        return false;
+    };
+    if a.to_string_lossy().to_lowercase() != b.to_string_lossy().to_lowercase() {
+        return false;
+    }
+    // Canonicalization follows links; distinct links can share a target.
+    for path in [src, dst] {
+        if !fs::symlink_metadata(path).is_ok_and(|m| !m.is_symlink()) {
+            return false;
+        }
+    }
+    matches!((src.canonicalize(), dst.canonicalize()), (Ok(a), Ok(b)) if a == b)
+}
+
+fn rename_workspace_entry(src: &Path, dst: &Path) -> AppResult<()> {
+    if dst.exists() && !same_entry_case_change(src, dst) {
+
         return Err(AppError::p("fs.targetExists", [("path", dst.display().to_string())]));
     }
     // rename can fail transiently on Windows when the file is held (antivirus / indexer); retry
-    paths::rename_retry(&src, &dst).map_err(|e| AppError::io(&dst, e))?;
+    paths::rename_retry(src, dst).map_err(|e| AppError::io(dst, e))?;
     Ok(())
 }
 
@@ -1303,6 +1330,26 @@ pub fn reveal_in_finder(state: State<'_, AppState>, root: String, rel: String) -
 
 #[cfg(test)]
 mod tests {
+
+    #[cfg(windows)]
+    #[test]
+    fn case_only_rename_preserves_bytes_and_rejects_collisions() {
+        let dir = TestDir::new();
+        let src = dir.root.join("QA中文.txt");
+        let dst = dir.root.join("qa中文.txt");
+        let other = dir.root.join("other.txt");
+        std::fs::write(&src, b"original").unwrap();
+        std::fs::write(&other, b"other").unwrap();
+        super::rename_workspace_entry(&src, &dst).unwrap();
+        assert!(std::fs::read_dir(&dir.root)
+            .unwrap()
+            .any(|e| e.unwrap().file_name() == "qa中文.txt"));
+        assert!(super::rename_workspace_entry(&dst, &other).is_err());
+        assert_eq!(std::fs::read(dst).unwrap(), b"original");
+        assert_eq!(std::fs::read(other).unwrap(), b"other");
+    }
+
+
     use super::{
         contained_directory_target, delete_entry_in_root, is_attachment_name, parse_start_args,
         project_bucket, prune_attachment_root, readable_metadata, DeleteMode,

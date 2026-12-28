@@ -254,8 +254,15 @@ pub(super) fn stream<T: Send + 'static>(
             }
         }
     };
-    // A helper must not hold a pipe after its parent exits.
-    kill_group(&mut child);
+    // Keep process-group cleanup for inherited pipes, but avoid spawning
+    // taskkill for an already reaped Windows process with no pending I/O.
+    if !cfg!(windows)
+        || !out.is_finished()
+        || !err.is_finished()
+        || writer.as_ref().is_some_and(|handle| !handle.is_finished())
+    {
+        kill_group(&mut child);
+    }
     let output = out.join().map_err(|_| AppError::c("git.readFailed"))??;
     let error = err.join().map_err(|_| AppError::c("git.readFailed"))??;
     if let Some(writer) = writer {
@@ -2047,21 +2054,17 @@ mod tests {
         let repo = super::super::git_test_repo::TestRepo::new();
         repo.write("a", "one");
         let sha = repo.commit("base");
-        let input = (0..2100)
-            .map(|index| format!("update refs/remotes/origin/branch-{index} {sha}\n"))
+
+        // Avoid thousands of loose ref writes under the Git read timeout on Windows.
+        let packed = (0..2100)
+            .map(|index| format!("{sha} refs/remotes/origin/branch-{index:04}\n"))
             .collect::<String>();
-        let args = strings(&["update-ref", "--stdin"]);
-        let mut command = git_cmd(repo.path());
-        command.args(&args);
-        run_command(
-            &mut command,
-            repo.path(),
-            &args,
-            1024,
-            None,
-            Some(input.as_bytes()),
-        )
-        .unwrap();
+        repo.write(".git/packed-refs", &packed);
+        assert_eq!(
+            repo.git(&["for-each-ref", "refs/remotes/origin"]).lines().count(),
+            2100
+        );
+
         let job = Arc::new(GitReadJob {
             owner: "test".into(),
             root: repo.path().into(),
@@ -2079,24 +2082,12 @@ mod tests {
         let first = repo.commit("base");
         repo.write("a", "two");
         let latest = repo.commit("latest");
-        let input = (0..2100)
-            .map(|index| format!("update refs/tags/old-{index:04} {first}\n"))
-            .chain(std::iter::once(format!(
-                "update refs/tags/z-recent {latest}\n"
-            )))
+        let packed = (0..2100)
+            .map(|index| format!("{first} refs/tags/old-{index:04}\n"))
+            .chain(std::iter::once(format!("{latest} refs/tags/z-recent\n")))
             .collect::<String>();
-        let args = strings(&["update-ref", "--stdin"]);
-        let mut command = git_cmd(repo.path());
-        command.args(&args);
-        run_command(
-            &mut command,
-            repo.path(),
-            &args,
-            1024,
-            None,
-            Some(input.as_bytes()),
-        )
-        .unwrap();
+        repo.write(".git/packed-refs", &packed);
+        assert_eq!(repo.git(&["tag", "-l"]).lines().count(), 2101);
         let job = Arc::new(GitReadJob {
             owner: "test".into(),
             root: repo.path().into(),
