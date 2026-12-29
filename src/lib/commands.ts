@@ -244,6 +244,12 @@ export function buildCommands(includeUnavailable = false, captureSources = true)
 
   actions.push(
     { id: 'view.quickOpen', run: () => ui.openQuickOpen() },
+    {id:'mcp.start',run:()=>import('../components/McpSettings').then(m=>m.mcpAction('start'))},
+    {id:'mcp.stop',run:()=>import('../components/McpSettings').then(m=>m.mcpAction('stop'))},
+    {id:'mcp.copy',run:()=>import('../components/McpSettings').then(m=>m.mcpAction('copy'))},
+    {id:'mcp.clients',run:()=>import('../components/McpSettings').then(m=>m.mcpAction('clients'))},
+    {id:'mcp.review',run:()=>import('../components/McpSettings').then(m=>m.mcpAction('review'))},
+    {id:'mcp.reset',run:()=>import('../components/McpSettings').then(m=>m.mcpAction('reset'))},
     { id: 'view.commands', run: () => ui.setOverlay('commands') },
     { id: 'app.cycleWindow', run: () => api.cycleWindow() },
     { id: 'tab.closeCurrent', run: () => {

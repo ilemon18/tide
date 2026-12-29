@@ -56,3 +56,5 @@ runtime: [runtime.md](./runtime.md).
 - Build only the selected section outside search and modified filtering. Settings search reads localized Row and Card labels, row hints and categories from SettingsView without mounting inactive content. Query, modified filter, jump and highlight stay local. Arrows select a hit and Enter jumps outside IME composition. Returning restores the query and cursor without editing preferences. Only resettable preferences differing from DEFAULT_SETTINGS appear as modified. Preserve custom records. Reset dependent model and effort with the provider.
 
 - Schema 40 shares [voice settings](./voice.md). Schema 43 defaults voice input off, preserving the prior switch for configured providers and standalone services.
+
+[MCP](./mcp.md) has a separate local control section outside shared preferences.

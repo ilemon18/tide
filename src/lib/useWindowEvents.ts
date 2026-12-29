@@ -18,7 +18,24 @@ import { flushEditorSession } from './editorSession'
 import { errorText, type FavoriteFile, type RecentWorkspace, type Settings } from './ipc'
 import { onUpdateFlush } from './update'
 
+import {control,useMcp} from '../store/mcp'
+
 export function useWindowEvents() {
+  useEffect(()=>{
+    let alive=true
+    const changed=listen('mcp:changed',()=>{if(alive) void control()})
+    void changed.then(()=>{if(alive) void control()}).catch(()=>{})
+    return ()=>{alive=false;void changed.then(f=>f()).catch(()=>{})}
+  },[])
+  const running=useMcp(s=>s.status?.running)
+  useEffect(()=>{
+    if(!running)return
+    let alive=true
+    const requests=listen<import('./mcpBridge').Request>('mcp:request',event=>{
+      if(alive) void import('./mcpBridge').then(m=>m.reply(event.payload))
+    },{target:getCurrentWindow().label})
+    return ()=>{alive=false;void requests.then(f=>f()).catch(()=>{})}
+  },[running])
   // After a language switch, CodeMirror's own DOM (fold arrow titles) follows too
   useEffect(() => onLocaleChange(refreshEditorDomLabels), [])
 

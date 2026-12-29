@@ -38,6 +38,7 @@ pub enum RootRelease {
 /// permission boundary); `ptys` is the terminal session table (processes owned by the backend).
 #[derive(Default)]
 pub struct AppState {
+    pub mcp: crate::mcp::Registry,
     pub live: crate::live_preview::LiveRegistry,
     grants: Mutex<RootGrants>,
     pub(crate) dir_pages: Mutex<crate::commands::fs::DirectoryPages>,
@@ -200,6 +201,7 @@ impl AppState {
     /// Only decrement when this window really held it, so a stale / duplicate close cannot drop
     /// another window's reference.
     pub fn unregister_root(&self, owner: &str, root: &str) -> RootRelease {
+        self.mcp.release(owner, Some(root));
         // The frontend sends back the canonical string open_folder gave it, so match exactly.
         // No re-canonicalize: after a delete / rename it fails and the count never drops.
         let path = PathBuf::from(root);
@@ -317,6 +319,7 @@ impl AppState {
 
     /// Window destroyed: release every directory it held and stop the watchers nobody uses.
     pub fn release_window(&self, owner: &str) {
+        self.mcp.release(owner, None);
         self.searches.release(owner);
         self.kill_window_git_actions(owner);
         crate::commands::git_graph::cancel_matching(self, Some(owner), None);

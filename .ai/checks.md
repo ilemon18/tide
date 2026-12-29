@@ -89,3 +89,5 @@ and docs and cannot replace verification or release gates.
 - `pnpm docs:sync` updates only the generated table. `pnpm check:docs` covers metadata, fixtures, index, paths, links, scripts and wrappers. Repetition warns.
 - `scripts/check-ai-docs.mjs` and `scripts/ai-docs-lib.mjs` own size limits and targets. Preserve unique safety, recovery, concurrency, cleanup and compatibility rules. Cite code/config for limits.
 - Wrappers match skill directory and canonical description verbatim with one canonical link and no procedure. See `.ai/skills/README.md`. `CLAUDE.md` imports `AGENTS.md` for history policy. [tide-release](./skills/tide-release/SKILL.md) stays main-only.
+
+- [MCP](./mcp.md) guards loopback authentication, session revocation, workspace isolation and stale edits.

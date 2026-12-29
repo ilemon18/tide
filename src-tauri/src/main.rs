@@ -1,5 +1,6 @@
 #![cfg_attr(windows, windows_subsystem = "windows")]
 
+mod mcp;
 mod live_preview;
 #[cfg(target_os = "macos")]
 mod window_caption;
@@ -501,6 +502,7 @@ fn main() {
         // Holds the downloaded installer until update_install consumes it
         .manage(update::UpdateState::default())
         .invoke_handler(tauri::generate_handler![
+            mcp::mcp_control, mcp::mcp_reply,
             commands::config::config_import_file,
             commands::config::config_import_url,
             commands::config::config_choose_folder,
@@ -795,10 +797,12 @@ fn main() {
                 commands::git_graph::cancel_matching(&state, Some(label), None);
                 state.kill_window_agent_turns(window.app_handle(), label);
                 state.release_window(label);
+                if state.mcp.active() { mcp::changed(window.app_handle()); }
                 menu_bar::forget_focused_window(label);
             }
         })
         .setup(|app| {
+            mcp::restore(app.handle().clone());
             if let Ok(dir) = app.path().app_log_dir() {
                 commands::runtime::install_panic_log(dir);
             }
@@ -875,6 +879,7 @@ fn main() {
             tauri::RunEvent::Exit => {
                 voice::cleanup(None);
                 let state = app.state::<state::AppState>();
+                state.mcp.stop();
                 state.live.stop_matching(None, None);
                 state.kill_all_watchers();
                 commands::git_graph::cancel_matching(&state, None, None);

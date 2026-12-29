@@ -15,6 +15,9 @@ cpal = "0.15.3"
 keyring = {version="3.6", features= ["apple-native", "windows-native"] }
 
 [dependencies]
+hyper = { version = "1", features = ["server", "http1"] }
+hyper-util = { version = "0.1", features = ["tokio"] }
+http-body-util = "0.1"
 uuid = { version = "1", features = ["v4"] }
 base64 = "0.22"
 tauri = { version = "2.13", features = [] }
@@ -34,7 +37,7 @@ portable-pty = "0.9"
 # native-tls 在 macOS 走 Security.framework、Windows 走 schannel，两个平台都不需要
 # OpenSSL 头文件（只有 Linux 的 CI 会装 libssl-dev）。
 reqwest = { version = "0.12", default-features = false, features = ["json", "native-tls", "multipart"] }
-tokio = { version = "1", features = ["fs", "io-util", "rt", "time", "macros", "sync"] }
+tokio = { version = "1", features = ["net", "fs", "io-util", "rt", "time", "macros", "sync"] }
 # 下载完成后的完整性校验：SHA-256 来自 release 里的 latest.json
 sha2 = "0.10"
 # 工作区 / .git 文件监听：终端里执行 git 后同步 UI 状态

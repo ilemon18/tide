@@ -14,6 +14,7 @@ export type SettingsSectionId =
   | 'files'
   | 'terminal'
   | 'agent'
+  | 'mcp'
   | 'menuBar'
   | 'keys'
   | 'config'
@@ -56,6 +57,7 @@ const SETTINGS_SECTIONS: readonly SettingsSection[] = [
     labelKey: 'settings.section.agent.label',
     icon: 'agent',
   },
+  { id: 'mcp', labelKey: 'settings.section.mcp.label', icon: 'terminal' },
   {
     id: 'menuBar',
     labelKey: 'settings.section.menuBar.label',

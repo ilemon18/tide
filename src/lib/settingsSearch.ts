@@ -8,6 +8,7 @@ export type SettingsHit = { section: SettingsSectionId; category: string; label:
 const nested: Partial<Record<SettingsSectionId, MessageKey[]>> = {
   config: ['config.transfer', 'config.export', 'config.importFile', 'config.settingsFile', 'config.url',
     'config.automatic', 'config.folder', 'config.interval', 'config.mode'],
+  mcp: ['mcp.start', 'mcp.permissions', 'mcp.token', 'mcp.clients'],
   agent: ['settings.agent.custom.card'],
   keys: ['shortcuts.search'],
 }

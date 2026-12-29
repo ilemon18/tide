@@ -1,5 +1,8 @@
 # Unreleased
 
+- Enable MCP Server in Settings to share selected projects with local agents, review proposed edits and approve project scripts. The server is off by default.
+- 在设置中启用 MCP 服务后，可向本机智能体共享指定项目、审阅修改建议并确认是否运行项目脚本。服务默认关闭。
+
 - Copy update failure details from notifications or Settings → About on macOS and Windows.
 - macOS 和 Windows 更新失败时，可从通知或「设置 → 关于」复制错误详情。
 - Larger icons make chat and queue actions easier to see. File drops now highlight the composer with a soft background.

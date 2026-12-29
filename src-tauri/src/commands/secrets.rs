@@ -87,6 +87,31 @@ mod backend {
     }
 }
 
+#[cfg(any(windows,target_os="macos"))]
+pub(crate) fn mcp_token(reset: bool) -> AppResult<String> {
+    let error=||AppError::c("agent.secretFailedNoStore");
+    let entry=keyring::Entry::new("app.tide.mcp","local").map_err(|_|error())?;
+    if !reset {
+        match entry.get_password() {
+            Ok(value) if value.len() == 64 && value.bytes().all(|b|b.is_ascii_hexdigit()) => return Ok(value),
+            Ok(_) | Err(keyring::Error::NoEntry) => (),
+            Err(_) => return Err(error()),
+        }
+    }
+    let token=format!("{}{}",uuid::Uuid::new_v4().simple(),uuid::Uuid::new_v4().simple());
+    entry.set_password(&token).map_err(|_|error())?;
+    Ok(token)
+}
+#[cfg(not(any(windows,target_os="macos")))]
+pub(crate) fn mcp_token(reset: bool) -> AppResult<String> {
+    if !reset {
+        if let Some(value) = backend::lookup("app.tide.mcp", "local").filter(|v| v.len() >= 32) { return Ok(value); }
+    }
+    let token = format!("{}{}",uuid::Uuid::new_v4().simple(),uuid::Uuid::new_v4().simple());
+    backend::store("app.tide.mcp", "local", &token)?;
+    Ok(token)
+}
+
 #[cfg(all(unix, not(target_os = "macos")))]
 mod backend {
     use super::{account, SERVICE};
@@ -95,9 +120,12 @@ mod backend {
     use std::process::{Command, Stdio};
 
     pub fn set(provider_id: &str, key: &str) -> AppResult<()> {
-        let account = account(provider_id)?;
+        store(SERVICE, account(provider_id)?, key)
+    }
+
+    pub(super) fn store(service:&str, account:&str, key:&str) -> AppResult<()> {
         let mut child = Command::new("secret-tool")
-            .args(["store", "--label", "Tide agent provider", "service", SERVICE, "account", account])
+            .args(["store", "--label", "Tide", "service", service, "account", account])
             .stdin(Stdio::piped())
             .stdout(Stdio::null())
             .stderr(Stdio::null())
@@ -117,9 +145,12 @@ mod backend {
     }
 
     pub fn get(provider_id: &str) -> Option<String> {
-        let account = account(provider_id).ok()?;
+        lookup(SERVICE, account(provider_id).ok()?)
+    }
+
+    pub(super) fn lookup(service:&str, account:&str)->Option<String>{
         let output = Command::new("secret-tool")
-            .args(["lookup", "service", SERVICE, "account", account])
+            .args(["lookup", "service", service, "account", account])
             .stdin(Stdio::null())
             .output()
             .ok()?;

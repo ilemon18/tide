@@ -1,3 +1,4 @@
+import { useMcp } from '../store/mcp'
 import { useShortcutTip } from '../lib/useShortcut'
 import { lazy, Suspense, useEffect, useState } from 'react'
 import { memoryMegabytes, watchForegroundMemory } from '../lib/memoryDisplay'
@@ -41,6 +42,18 @@ function UnsavedCount() {
   const tabs = useTabs(s => s.tabs)
   const count = tabs.filter(tab => tab.dirty).length
   return count ? <span className="text-warning">{t('status.unsaved', { count })}</span> : null
+}
+
+function McpStatus() {
+  const t = useT()
+  const status = useMcp(s => s.status)
+  const pending = useMcp(s => s.reviews.filter(r => r.state === 'pending').length)
+  if (!status?.config.enabled) return null
+  const label = t(pending ? 'mcp.review' : 'mcp.clients')
+  return <button className="cursor-pointer hover:text-accent" aria-label={label} data-tip={label}
+    onClick={() => openSettings('mcp')}>
+    MCP {status.failed ? '!' : Object.keys(status.clients ?? {}).length}{pending ? ' · ' + pending : ''}
+  </button>
 }
 
 export function StatusBar({ zoomed, onZoom }: {
@@ -281,6 +294,7 @@ export function StatusBar({ zoomed, onZoom }: {
 
       {languageText ? <span className="text-fg/75">{languageText}</span> : null}
       <div className="status-trailing flex shrink-0 items-center gap-1.5">
+        <McpStatus/>
         {onZoom && <button type="button" className="toolbar-icon aria-pressed:bg-accent/10 aria-pressed:text-accent"
           aria-label={t(zoomed ? 'layout.restorePane' : 'layout.maxPane')} aria-pressed={zoomed}
           data-tip={t(zoomed ? 'layout.restorePane' : 'layout.maxPane')} onClick={onZoom}>

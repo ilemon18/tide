@@ -122,6 +122,8 @@ export function registerPtyHandler(ptyId: string, handler: PtyHandler) {
   }
 }
 
+export let mcpOutput: ((tab:TerminalTab,data:string)=>void)|undefined
+export function observeMcpOutput(fn:typeof mcpOutput){ mcpOutput=fn }
 export function setupPtyEvents() {
   listenersReady ??= listenForPtyEvents().catch(error => {
     listenersReady = undefined
@@ -136,6 +138,7 @@ async function listenForPtyEvents() {
     const { id, data, checkpoint } = event.payload
     const tab = useTerminal.getState().tabs.find(item => item.ptyId === id)
     if (!tab && !opening) return
+    if(tab?.service && mcpOutput) mcpOutput(tab,data)
     if (tab?.service && !tab.port) {
       const port = Number(data.slice(0,4096).match(/https?:\/\/(?:localhost|127\.0\.0\.1|0\.0\.0\.0):(\d{1,5})\b/i)?.[1])
       if (port > 0 && port <= 65535) useTerminal.setState(s => ({tabs: s.tabs.map(v => v === tab ? {...v,port} : v)}))

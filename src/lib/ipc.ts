@@ -880,6 +880,8 @@ export type Timeline = { enabled: boolean; excluded: string[]; items: { auto: bo
 export type VariantReport = { provider:string; model:string; running:boolean; dirty:boolean; pending:number; checks:string[][] }
 export type Variant = { report?: VariantReport | null; id: string; path: string; branch: string; base: string; head: string; changes: string; status: string }
 export const api = {
+  mcpControl: <T>(action:string,data:unknown=null)=>invoke<T>('mcp_control',{action,data}),
+  mcpReply: (id:string,value:unknown)=>invoke<void>('mcp_reply',{id,value}),
   timelineCommits: (root: string, rel: string, sha?: string) => invoke<string>('timeline_commits',{root,rel,sha}),
   timeline: (root: string, action = 'list', hash?: string) => invoke<Timeline>('timeline', { root, action, hash }),
   variantReport: (root: string, report: VariantReport) => invoke<void>('variant_report',{root,report}),

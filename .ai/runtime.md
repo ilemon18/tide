@@ -96,3 +96,5 @@ keywords:
 - `memoryBudget.ts` caps caches and verification. Lightweight trims optional analysis. Trim visible rebuildable caches, release idle data after blur and documents/search/index when hidden. Retain active, dirty, running, queued, drafted and open-tab work. Persist Agent prefixes before eviction. Sample visible focused windows only. CSP limits Git avatar hosts.
 - `agent.tasks`/`agent.nextTask` follow live window order. Scope `ui.ts` deduplication and palette recency per window. Pause toasts on hover/focus. Preserve warning/error actions during selection/copy with local feedback. Dismiss on navigation. Retry current failures only. Unfocused projects only, `api.requestTaskAttention` excludes chat content.
 - Keep one result per verified turn (command names/outcomes only). No log auto-save. Tab changes invalidate dirty roots and stop/forget closed chats. Reject stale run ids. [Voice](./voice.md).
+
+Release [MCP](./mcp.md) grants with window roots and stop the listener on exit.

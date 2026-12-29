@@ -8,7 +8,8 @@ import { Row, Card, Toggle, SettingReset } from './SettingsControls'
 import { ReleaseNotes } from './ReleaseNotes'
 import { ConfigSettings } from './ConfigSettings'
 import { ShortcutSettings } from './ShortcutSettings'
-import { useEffect, useState } from 'react'
+import { lazy, Suspense, useEffect, useState } from 'react'
+const McpSettings=lazy(()=>import('./McpSettings'))
 import { useUi } from '../store/ui'
 import { AGENT_CUSTOM_PROMPT_MAX_CHARS, DEFAULT_SETTINGS, useSettings } from '../store/settings'
 import { copyText } from '../lib/clipboard'
@@ -893,6 +894,7 @@ export function SettingsView() {
       </>
     ),
 
+    mcp: section==='mcp' ? <Suspense fallback={null}><McpSettings/></Suspense> : null,
     menuBar: (searching || section === 'menuBar') && sections.some(item => item.id === 'menuBar') && (
       <Card>
         <Row reset={resetFor('agentMenuBarProgress')} label={t('settings.agent.menuBar')} hint={t('settings.agent.menuBarHint')}>

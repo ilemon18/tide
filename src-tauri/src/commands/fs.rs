@@ -300,6 +300,7 @@ pub fn open_folder(
         .unwrap_or_else(|| canon.to_string_lossy().to_string());
     // Windows are told apart by title; macOS hiddenTitle does not affect Mission Control or the menu
     let _ = window.set_title(&format!("{name} — Tide"));
+    if state.mcp.active() { crate::mcp::changed(window.app_handle()); }
     Ok(WorkspaceInfo {
         is_git_repo: looks_like_repo(&canon),
         root: canon.to_string_lossy().to_string(),
@@ -316,6 +317,7 @@ pub fn close_folder(window: tauri::Window, state: State<'_, AppState>, root: Str
             handle.stop();
         }
     }
+    if state.mcp.active() { crate::mcp::changed(window.app_handle()); }
     // Reset the title once every project is closed, so it cannot show a closed project's name
     if !state.window_has_roots(window.label()) {
         let _ = window.set_title("Tide");

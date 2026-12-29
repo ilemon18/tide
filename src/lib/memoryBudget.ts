@@ -46,6 +46,10 @@ let preview = previewLimits.defaults
 export function setGitPreviewLimits(bytes: number, lines: number) { preview = normalizeGitPreview(bytes, lines) }
 
 export const budget = {
+  mcpReviewFiles: () => lightMemory() ? 4 : 10,
+  mcpReviewChars: () => lightMemory() ? 128 * 1024 : 256 * 1024,
+  mcpTerminalChars: () => lightMemory() ? 8192 : 16384,
+  mcpSelectionChars: () => lightMemory() ? 16384 : 32768,
   markdownImageEntries: () => lightMemory() ? 16 : 64,
   markdownImageBytes: () => (lightMemory() ? 4 : 16) * 1024 * 1024,
   markdownImageReads: () => lightMemory() ? 1 : 3,

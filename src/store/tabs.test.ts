@@ -1281,7 +1281,7 @@ describe('external change comparison', () => {
       expect(await snapshot.apply('mine\n')).toBe(true)
       expect(api.writeFile).not.toHaveBeenCalled()
       await vi.advanceTimersByTimeAsync(2000)
-      expect(api.writeFile).toHaveBeenCalledExactlyOnceWith('/repo', 'draft.ts', 'mine\r\n')
+      expect(api.writeFile).toHaveBeenCalledExactlyOnceWith('/repo', 'draft.ts', 'mine\r\n', true)
       expect(useTabs.getState().tabs[0].dirty).toBe(false)
     } finally {
       vi.useRealTimers()

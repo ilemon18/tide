@@ -1,6 +1,6 @@
-# Tide context
+# Tide
 
-UI `src/`; Rust `src-tauri/`; IPC `src/lib/ipc.ts`; caps `src/lib/memoryBudget.ts`. Generators own output.
+UI `src/`; Rust `src-tauri/`; IPC `src/lib/ipc.ts`; caps `src/lib/memoryBudget.ts`. Regenerate outputs.
 
 <!-- BEGIN GENERATED ROUTES -->
 | Doc | Summary |
@@ -21,6 +21,7 @@ UI `src/`; Rust `src-tauri/`; IPC `src/lib/ipc.ts`; caps `src/lib/memoryBudget.t
 | [icons.md](./icons.md) | Functional UI icon masters, prompts and generated consumers |
 | [live-preview.md](./live-preview.md) | HTML preview and local service lifetimes |
 | [markdown.md](./markdown.md) | Markdown editing, preview and image containment |
+| [mcp.md](./mcp.md) | Local MCP |
 | [menu-bar.md](./menu-bar.md) | macOS menu-bar task progress, menu and native ownership |
 | [overlays.md](./overlays.md) | Shared dialogs, overlays and anchored popovers |
 | [release.md](./release.md) | Changelog, versioning and publication |
@@ -33,11 +34,9 @@ UI `src/`; Rust `src-tauri/`; IPC `src/lib/ipc.ts`; caps `src/lib/memoryBudget.t
 | [website.md](./website.md) | Website, downloads and screenshots |
 <!-- END GENERATED ROUTES -->
 
-## Contracts
-
-- IPC: `api.*` only; DTOs match.
-- Paths: `(root, rel)`; authorize/canonicalize, prefix-check, reject traversal/symlink escapes.
+- IPC: only `api.*`, match DTOs.
+- Paths: `(root, rel)`; authorize, canonicalize, check prefix, block traversal/symlink escapes.
 - Writes: atomic sibling-temp flush/rename.
 - Errors: `AppResult<T>`, `AppError::{c,p}`; no input `unwrap()`.
-- Rust reaps PTYs/turns/groups/grants/watchers/browser windows.
+- Rust reaps PTYs/turns/groups/grants/watchers/browsers.
 - Cursors: pointer/text/not-allowed; keep hints; center icons/text.
