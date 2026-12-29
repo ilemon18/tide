@@ -2,6 +2,33 @@
   "schemaVersion": 1,
   "releases": [
     {
+      "version": "0.0.69",
+      "date": "2026-12-29T18:11:57+08:00",
+      "notes": "- Fixed a macOS crash when WebKit cancelled a request as Tide finished responding.\n- 修复了 macOS 上 WebKit 在 Tide 完成响应时取消请求可能导致的闪退。\n\n- Double-tap Shift to search files, current-file symbols, commands, project text, Git commits and chat titles. Select text in the editor to start with that query.\n- 双击 Shift 搜索文件、当前文件符号、命令、项目文本、Git 提交和会话标题。打开全能搜索时可直接使用编辑器中的选中文本。\n\n- Enable language services, diagnostics, tests and run configurations per project in Settings.\n- 在设置中按项目启用语言服务、问题诊断、测试和运行配置。\n\n- Turn off Git integration or new terminal sessions in Settings. Existing terminal sessions stay accessible.\n- 可在设置中关闭 Git 集成或禁止新建终端会话。已有终端会话仍可使用。\n\n- MCP connection URLs no longer contain access tokens. Copied client configurations use an authorization header.\n- MCP 连接地址不再包含访问令牌。复制的客户端配置通过请求头传递令牌。\n\n- The Start page shows parent folders beside recent projects without hover tips. Long paths keep the last folders visible.\n- 开始页在最近项目旁直接显示父目录，不再悬停提示路径。空间不足时优先显示路径末尾。\n\n- Larger status bar text, icons and buttons make controls easier to read and select.\n- 放大状态栏文字、图标和按钮，方便阅读和点击。\n\n- The Start page no longer shows a Git badge beside the current project. The Source Control filter has a clearer focus outline.\n- 开始页不再显示当前项目旁的 Git 标记。源代码管理筛选框获得焦点时，边框更清晰。\n\n- fix: handle WebKit cancellations and preserve prior chats on macOS (fbaf8ff)\n- feat: add Search Everywhere and opt-in project development tools (56a1fb8)\n- fix(ui): show recent project paths inline and enlarge status controls (9ff4938)\n- fix(ui): refine Git panel controls and remove the current project badge (0bfaa88)\n- test(search): expose openAt in the tab store mock (3fb298e)",
+      "commits": [
+        {
+          "sha": "fbaf8ff901236191da78a78d23a07afcf569978f",
+          "subject": "fix: handle WebKit cancellations and preserve prior chats on macOS"
+        },
+        {
+          "sha": "56a1fb8e8aa04b0f0d557511b332dcdb5af21eb5",
+          "subject": "feat: add Search Everywhere and opt-in project development tools"
+        },
+        {
+          "sha": "9ff493820a32355372d2cc089762d04827634367",
+          "subject": "fix(ui): show recent project paths inline and enlarge status controls"
+        },
+        {
+          "sha": "0bfaa8817dea10bbe9e5c09081311f31cf632350",
+          "subject": "fix(ui): refine Git panel controls and remove the current project badge"
+        },
+        {
+          "sha": "3fb298e9cc959309dbb6b5db8634862783dcffdb",
+          "subject": "test(search): expose openAt in the tab store mock"
+        }
+      ]
+    },
+    {
       "version": "0.0.68",
       "date": "2026-12-29T14:59:43+08:00",
       "notes": "- Enable MCP Server in Settings to share selected projects with local agents, review proposed edits and approve project scripts. The server is off by default.\n- 在设置中启用 MCP 服务后，可向本机智能体共享指定项目、审阅修改建议并确认是否运行项目脚本。服务默认关闭。\n\n- Copy update failure details from notifications or Settings → About on macOS and Windows.\n- macOS 和 Windows 更新失败时，可从通知或「设置 → 关于」复制错误详情。\n- Larger icons make chat and queue actions easier to see. File drops now highlight the composer with a soft background.\n- 放大对话和排队消息的操作图标，拖入文件时用浅色背景标示输入区。\n\n- Search open and recent projects by name or path. Quick Open can find open files while indexing and retry a failed index without losing your query.\n- 按名称或路径查找已打开和最近使用的项目。快速打开在索引期间也能搜索已打开文件，索引失败后可保留关键词重试。\n- Closing a tab selects a neighbour. Slow file previews no longer take focus back, and reloading a file keeps edits made during the read.\n- 关闭标签页后就近切换。预览加载较慢时不会抢回焦点，重新加载文件时也会保留读取期间的新编辑。\n- Press Enter or click Search for immediate project results. Replacements follow the same lines and columns as search, including after emoji, and keep the original line endings.\n- 在项目搜索框按回车或点击搜索按钮即可立即搜索。替换与搜索使用相同的行列位置，表情符号后的匹配也能准确定位，并保留原有换行符。\n- Filter Git changes by current or previous path. Stage or unstage matching files together. Tide asks before including hidden staged files in a commit.\n- 按新旧路径筛选 Git 更改，批量暂存或取消暂存匹配文件。提交包含未显示的暂存文件时，Tide 会先请你确认。\n- Switching panels keeps your commit draft until the project closes. Undoing a commit keeps any draft already in progress.\n- 切换面板后仍保留当前项目的提交草稿，关闭项目后清除。撤销提交时会保留已填写的草稿。\n- Git history keeps your search when tracking counts change. Retry failed reads in place and keep the selected merge parent while commit details load.\n- Git 领先或落后数量变化时保留历史搜索。读取失败可就地重试，提交详情加载完成后也会保留所选的合并父提交。\n- Windows updates start the installer directly so the update script no longer opens in the editor.\n- Windows 更新时直接启动安装程序，避免在编辑器中打开更新脚本。\n\n- Enable local history per project, compare saved versions and open a recovery copy. Add review comments across files to an Agent draft.\n- 按项目开启本地历史，比较已保存的版本并打开恢复副本。在 Agent 差异中跨文件批注，选中后一起加入草稿。\n- Start services from Project Commands, inspect local ports and attach selected element styles or console errors from a local page.\n- 在项目命令中启动服务、查询本机端口。从本机页面选取元素样式或控制台错误，预览后加入对话。\n- Create parallel Git worktrees from the same commit. Compare changes and merge a selected branch. Removing a worktree keeps its branch.\n- 从同一提交创建并行 Git 工作树，比较改动后合并选中的分支。移除工作树会保留分支。\n\n- Voice input is off by default. Turn it on in Agent settings to show the microphone. Configured services keep their previous setting.\n- 语音输入默认关闭，在 Agent 设置中开启后显示麦克风。已配置语音服务的用户保留原开关状态。\n\n- Choose VS Code or IntelliJ IDEA shortcuts in Settings. Switching asks for confirmation before replacing custom bindings.\n- 设置中可切换 VS Code 和 IntelliJ IDEA 快捷键方案。切换前如有自定义快捷键，会先提示确认覆盖。\n\n- Improved cleanup of interrupted WebView requests on macOS. Tide keeps local diagnostics for the latest Rust panic.\n- 改进了 macOS 上 WebView 请求中断后的清理。Tide 会在本机保留最近一次 Rust panic 的诊断信息。\n- On Windows, drag the window from empty space in the project bar. The Structure icon is hidden by default. Your saved visibility preference is preserved.\n- 在 Windows 上，可拖动项目栏空白处移动窗口。「结构」图标默认隐藏，已保存的显示设置保持不变。\n\n- fix(windows): launch the update installer directly (a2fdc17)\n- feat: improve editor navigation, search and Git review (4aeceeb)\n- feat: add local history, review notes, service tools and Git worktrees (2386ab3)\n- fix(updates): show copyable failure details on macOS and Windows (97beca8)\n- feat(mcp): add an opt-in local server for agent collaboration (e6099cb)\n- fix(ui): adjust Windows project bar and hide Structure by default (ee46c75)",
