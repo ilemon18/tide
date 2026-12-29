@@ -34,3 +34,28 @@ it('matches literal paths on both sides of a rename and counts staged work outsi
   expect(outsideStaged({ staged: [rename, { path: 'b', status: 'A' }], stagedOutsideRoot: 2 }, scope)).toBe(3)
   expect(turnFileScope({ ...changes, revertedAt: 5 }).files).toEqual([])
 })
+
+it('rejects review notes outside the turn and preserves deletion anchors', async () => {
+  const { validNotes } = await import('./reviewNotes')
+  const row = {oldLine:4, newLine:null, oldText:'remove()', newText:null, changed:true}
+  const note = {path:'a', rows:[row], text:'Why remove this?', resolved:false}
+  expect(validNotes([note], ['a'])).toBe(true)
+  expect(validNotes([note], ['b'])).toBe(false)
+  expect(validNotes([{...note,rows:[]}], ['a'])).toBe(false)
+  expect(validNotes([{...note,rows:[{...row,oldText:'x'.repeat(25000)}]}], ['a'])).toBe(false)
+  expect(validNotes([{...note,rows:[null]}], ['a'])).toBe(false)
+})
+
+it('links sent feedback through a rename without transferring ownership to a later patch', async () => {
+  const { followNotes } = await import('./reviewNotes')
+  const note = {path:'a',rows:[],text:'Review',resolved:false}
+  const rows: import('../store/agent').AgentMessage[] = [
+    {id:'before',role:'assistant',at:1,changes:{...changes,notes:[note]}},
+    {id:'sent',role:'user',at:2,attachments:[{kind:'pasted-text',id:'p',label:'',capturedAt:2,sourceRoot:'/r',
+      text:JSON.stringify({reviewMessageId:'before',notes:[note]})}]},
+    {id:'after',role:'assistant',at:3,changes:{...changes,files:[{...changes.files[0],oldPath:'a',status:'R',path:'z'}]}},
+  ]
+  expect(followNotes(rows,'after')).toEqual([{owner:'before',index:0,path:'z',note,sent:'sent'}])
+  note.resolved = true
+  expect(followNotes(rows,'after')).toEqual([])
+})

@@ -76,6 +76,7 @@ export function useVoiceInput(
   async function start(retry = false) {
     if (!owner || owner !== live.current || (task.current && (!retry || !task.current.timer))) return
     const { agentVoice: config, customProviders, flushAsync } = useSettings.getState()
+    if (!config?.showButton) return
     const base = voiceBase(config, customProviders)
     if (!base) {
       setup()

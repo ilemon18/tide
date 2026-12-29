@@ -538,6 +538,10 @@ export function TabBar({
           ? [
               { type: 'separator' as const },
               {
+                label: t('flow.history'), disabled: !!menuTab.external,
+                onClick: () => useUi.getState().openProjectTool({mode:'history',root:menuTab.root,rel:menuTab.rel}),
+              },
+              {
                 label: t(menuIsFavorite ? 'favorites.remove' : 'favorites.addCurrent'),
                 onClick: () => {
                   if (!menuFilePath) return

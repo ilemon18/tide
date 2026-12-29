@@ -36,9 +36,36 @@ export function toggleBookmark<K extends keyof Lists>(root: string, kind: K, ent
   const next = list.filter(item => JSON.stringify(item) !== JSON.stringify(entry))
   if (list.length === next.length) next.unshift(entry)
   if (next.length > limit) return null
+  if (kind === 'commands' && typeof entry === 'string' && next.length < list.length &&
+      commandAliases(root).has(entry) && !nameCommand(root,entry,'')) return null
   try {
     if (next.length) window.localStorage.setItem(key(root, kind), JSON.stringify(next))
     else window.localStorage.removeItem(key(root, kind))
     return next
   } catch { return null }
+}
+
+/** Store labels only for commands the user explicitly bookmarked. */
+export function commandAliases(root: string): Map<string,string> {
+  try {
+    const saved = new Set(readBookmarks(root,'commands'))
+    const raw = localStorage.getItem('tide.aliases.v1:' + root)
+    if (!raw || raw.length > 65536) return new Map()
+    const pairs = JSON.parse(raw)
+    return new Map(pairs.filter((pair:unknown) => Array.isArray(pair) && saved.has(pair[0]) &&
+      validCommand(pair[1]) && pair[1].length <= 64))
+  } catch { return new Map() }
+}
+
+export function nameCommand(root: string, command: string, alias: string) {
+  const aliases = commandAliases(root)
+  if (!readBookmarks(root,'commands').includes(command)) return false
+  if (alias.trim()) {
+    if (!validCommand(alias) || alias.length > 64) return false
+    aliases.set(command,alias.trim())
+  } else aliases.delete(command)
+  try {
+    localStorage.setItem('tide.aliases.v1:' + root,JSON.stringify([...aliases]))
+    return true
+  } catch { return false }
 }

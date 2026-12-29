@@ -25,8 +25,29 @@ import { QuickOverlay } from './overlay/Overlay'
 
 const FavoriteFilesDialog = lazy(() => import('./FavoriteFilesDialog').then(module => ({ default: module.FavoriteFilesDialog })))
 
+const TimelineDialog = lazy(() => import('./TimelineDialog'))
+const AgentWorkspaceDialog = lazy(() => import('./AgentWorkspaceDialog'))
+const TerminalTools = lazy(() => import('./TerminalTools'))
+
+function ProjectToolDialog() {
+  const tool = useUi(s => s.projectTool)
+  const authorized = useWorkspace(s => s.roots.some(r => r.id === tool?.root))
+  const enabled = useSettings(s => s.agentEnabled)
+  const browser = useSettings(s => s.browserEnabled)
+  const close = () => useUi.getState().setOverlay(null)
+  const allowed = tool && authorized && (tool.mode === 'history' || tool.mode === 'services' ||
+    (enabled && (tool.mode !== 'inspect' || browser)))
+  useEffect(() => { if (!allowed) close() },[allowed])
+  if (!tool || !allowed) return null
+  if (tool.mode === 'history') return <TimelineDialog key={tool.root} root={tool.root} rel={tool.rel} close={close} />
+  if (tool.mode === 'services') return <TerminalTools key={tool.root} root={tool.root} agentEnabled={enabled} startup=""
+    tool={{kind:'commands',services:true}} close={close} />
+  return <AgentWorkspaceDialog key={tool.chatId} mode={tool.mode} root={tool.root} chatId={tool.chatId} close={close} />
+}
+
 export function Overlays() {
   const overlay = useUi((s) => s.overlay)
+  if (overlay === 'projectTool') return <Suspense fallback={null}><ProjectToolDialog /></Suspense>
   if (overlay === 'quickopen') return <QuickOpen />
   if (overlay === 'notifications') return <NotificationCenter />
   if (overlay === 'commands') return <CommandPalette />
@@ -447,8 +468,9 @@ function CommandPalette() {
     const rank = (id: string) => recentCommands.indexOf(id) < 0 ? recentCommands.length : recentCommands.indexOf(id)
     return buildCommands().sort((a, b) => rank(a.id) - rank(b.id))
   }, [])
+  const shortcutPreset = useSettings(state => state.shortcutPreset)
   const shortcutOverrides = useSettings(state => state.shortcutOverrides)
-  const commands = useMemo(() => capturedCommands.map(command => ({ ...command, shortcut: shortcutLabel(command.id) })), [capturedCommands, shortcutOverrides])
+  const commands = useMemo(() => capturedCommands.map(command => ({ ...command, shortcut: shortcutLabel(command.id) })), [capturedCommands, shortcutOverrides, shortcutPreset])
 
   // No result caching: there are few commands, and a cache would have to track locale changes (titles change)
   const q = query.trim()

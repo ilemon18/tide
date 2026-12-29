@@ -1,6 +1,8 @@
 ---
 summary: Remote pages, snapshots
 scope:
+  - src-tauri/src/inspect.js
+  - src/components/AgentWorkspaceDialog*.tsx
   - .ai/browser.md
   - src-tauri/src/browser.rs
 keywords:
@@ -27,3 +29,4 @@ attachments ([agent.md](./agent.md)); settings: [settings.md](./settings.md); li
   absolute HTTP(S) URLs pass; `file:`, `javascript:` and `data:` are rejected on open and navigation.
 - Exclude the window from blank-window reuse, cycling, second-launch focus, Dock reopen, Git targeting, project flush
   and PTY/grant reaping.
+- Local inspection is a separate opt-in action on a loopback top-level page. Scope the session to its window and draft. Keep capture bounded and transient, stop on navigation or dismissal, and re-read before attaching editable text. Never open source paths from page data. Search the authorized root only on request. Limits live in `inspect.js` and `browser.rs`.

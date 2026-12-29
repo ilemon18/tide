@@ -81,13 +81,15 @@ keywords:
 - `openWorkspace` claims before switching and releases on cancel. `actions.ts` `closeProjectTabs` groups dirty files, recovery copies and [unsent work](./agent-storage.md) before switch/close/removal. Remove by root. Recheck owner before teardown. [Compare](./editor.md) interrupts bulk save/close. UI retains only tab ID.
 - Confirm quit (Save/Don't Save/Cancel). Flush windows. Failed saves block close. `RunEvent::Exit` reaps previews, watchers, Git reads, PTYs, Actions and Agent processes. macOS flushes settings/session before hide. `app:hidden` releases memory. Destruction reaps child work. [Browser](./browser.md) skips project flush and PTY/grant cleanup.
 
+- On macOS keep Wry’s custom protocol task cleanup (0.58.2 in `src-tauri/Cargo.lock`). Window flush timing cannot guarantee IPC completion. After setup, replace only the latest Rust panic metadata in the app log directory. Exclude payloads and absolute paths. Native crashes still need the OS report and [release symbols](./release.md).
+
 ## Shell
 
 - Pointer hides action rings even on portal autofocus. Keep focus and field feedback. Keyboard restores rings before shortcuts/Tab. [Dialogs](./overlays.md) share stack and keep primary actions visible. Busy icons keep names and shared tooltips. Reserve `data-tip-keys` for shortcuts. Keep paths literal.
 - Activities/reveal restore nav width/view. Keep Explorer-only header, fixed rail through project row, anchored tools and centered badge. Lazy-load Git/Structure. Mount active chat only. Drag blank caption/tab/path only.
 - macOS `window_caption.rs` aligns controls before show without Wry insets. Hydrate then send per-window `setCaptionNavigation`. Align first light/slot to `--shell-nav-inset` (`index.css`). Fix moves/resets synchronously without nested layout. Pin zoom origin during resize, realign afterward. Release on parent/size/fullscreen changes. Keep spacing/centering. Coalesce frames, pause in fullscreen, clean observers.
 - `displayScale` writes only root `--dpr`, `--hairline` and `--splitter-line-offset` before paint and across displays. Rearm changes, reject stale reads and preserve [fonts](./themes.md).
-- `commandRegistry` owns defaults/scopes/tips/reset. `commandRuntime` dispatches once before editor/terminal. Atomic recording/reset ignores IME/repeat. Escape cancels. Preserve native editing, AltGr and terminal Ctrl+B. `shortcutOverrides` defaults to `{}`. Missing inherits, `[]` unbinds, unknown ids stay inert.
+- `commandRegistry` owns defaults/scopes/tips/reset. `commandRuntime` dispatches once before editor/terminal. Atomic recording/reset ignores IME/repeat. Escape cancels. Preserve native editing, AltGr and terminal Ctrl+B. `shortcutOverrides` defaults to `{}`. Missing inherits the selected preset, `[]` unbinds, unknown ids stay inert.
 - `workspaceLayout.ts` restores per-project nav view/visibility and nav/terminal/history/split sizes. Never spawn PTYs or split. Flush on switch. Inline status items. Theme picker alone controls appearance.
 - Coalesce drags per frame, discard on cancel, prefer native drop coordinates. Local resize/caret updates. Share splitter key/pointer handlers. Double-click resets. Never save viewport caps. Delay PanelState loading.
 

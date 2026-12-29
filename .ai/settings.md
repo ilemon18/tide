@@ -52,6 +52,7 @@ runtime: [runtime.md](./runtime.md).
 - Schema 38 defaults the shared General preference `notificationCenterEnabled` on. Disabling it removes the status action and command, closes and clears notification history and preserves live toasts and task alerts.
 - Shared task sounds (schema 39) default off when missing. Preserve a saved preference and hide individual choices while off. Explicit previews work for muted events without editing preferences. Report failed previews.
 - Schema 41 splits Plan decisions from input, inheriting the previous input mute once. Preview each sound on local activation. Enabling the master previews completion only when enabled.
+- Schema 42 shares `shortcutPreset` (VS Code by default, IntelliJ IDEA optional). Preserve existing overrides on migration. Switching presets clears all overrides atomically after confirmation when any exist. Reset stays on the current preset.
 - Build only the selected section outside search and modified filtering. Settings search reads localized Row and Card labels, row hints and categories from SettingsView without mounting inactive content. Query, modified filter, jump and highlight stay local. Arrows select a hit and Enter jumps outside IME composition. Returning restores the query and cursor without editing preferences. Only resettable preferences differing from DEFAULT_SETTINGS appear as modified. Preserve custom records. Reset dependent model and effort with the provider.
 
-- Schema 40 shares [voice settings](./voice.md) with no service selected by default.
+- Schema 40 shares [voice settings](./voice.md). Schema 43 defaults voice input off, preserving the prior switch for configured providers and standalone services.

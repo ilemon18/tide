@@ -628,6 +628,9 @@ export function AgentChat({ chatId, visible = true }: { chatId: string; visible?
                   label: t('browser.read'), tip: t('browser.readHint'), icon: 'external' as const,
                   disabled: !browserOpen || running || !enabled, onClick: () => void attachBrowserPage(chatId),
                 }] : []),
+                ...(browserEnabled && browserOpen ? [{label:t('flow.inspect'), icon:'external' as const,
+                  disabled:running || !enabled, onClick:() => useUi.getState().openProjectTool({root:chat.root,chatId,mode:'inspect'})}] : []),
+                {label:t('flow.variants'),icon:'git' as const,onClick:() => useUi.getState().openProjectTool({root:chat.root,chatId,mode:'variants'})},
                 projectItem,
               ]}
             />

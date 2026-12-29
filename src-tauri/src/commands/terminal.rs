@@ -308,6 +308,8 @@ struct PtyDataEvent {
 #[serde(rename_all = "camelCase")]
 struct PtyExitEvent {
     id: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    code: Option<u32>,
 }
 
 /// Append the complete UTF-8 prefix. At most three trailing bytes can span reads.
@@ -375,6 +377,53 @@ fn pump_output(rx: std::sync::mpsc::Receiver<Vec<u8>>, mut emit: impl FnMut(Stri
     }
 }
 
+#[derive(serde::Serialize)]
+pub struct Listener {
+    open: bool,
+    owner: Option<String>,
+}
+
+// A displayed PID never authorizes stopping a task.
+fn listener_owner(port: u16) -> Option<String> {
+    #[cfg(target_os="macos")]
+    {
+        let result = crate::proc::command("/usr/sbin/lsof")
+            .args(["-nP", "-a", "-sTCP:LISTEN", "-Fpc", &format!("-iTCP:{port}")]).output().ok()?;
+        let text = String::from_utf8_lossy(&result.stdout);
+        let mut lines = text.lines();
+        let pid = lines.next()?.strip_prefix('p')?.parse::<u32>().ok()?;
+        let process = lines.next()?.strip_prefix('c')?;
+        if lines.any(|line| line.starts_with('p')) { return None }
+        Some(format!("{process} · PID {pid}"))
+    }
+    #[cfg(windows)]
+    {
+        let program = std::path::PathBuf::from(std::env::var_os("SystemRoot")?).join("System32/netstat.exe");
+        let result = crate::proc::command(program).args(["-ano","-p","TCP"]).output().ok()?;
+        let text = String::from_utf8_lossy(&result.stdout);
+        let mut ids = std::collections::BTreeSet::new();
+        for line in text.lines() {
+            let fields: Vec<_> = line.split_whitespace().collect();
+            if fields.len() == 5 && fields[3] == "LISTENING" &&
+                fields[1].rsplit(':').next()?.parse::<u16>().ok() == Some(port) {
+                ids.insert(fields[4].parse::<u32>().ok()?);
+            }
+        }
+        (ids.len() == 1).then(|| format!("PID {}", ids.first().copied().unwrap_or_default()))
+    }
+    #[cfg(not(any(target_os="macos",windows)))]
+    { let _ = port; None }
+}
+
+#[tauri::command(async)]
+pub fn local_port(port: u16) -> Listener {
+    use std::net::{TcpStream, SocketAddr};
+    let timeout = std::time::Duration::from_millis(300);
+    let open = [SocketAddr::from(([127,0,0,1],port)), SocketAddr::from(([0,0,0,0,0,0,0,1],port))]
+        .iter().any(|addr| TcpStream::connect_timeout(addr,timeout).is_ok());
+    Listener { open, owner: if open {listener_owner(port)} else {None} }
+}
+
 #[tauri::command(async)]
 pub fn pty_open(
     app: AppHandle,
@@ -383,6 +432,7 @@ pub fn pty_open(
     root: Option<String>,
     rel: Option<String>,
     shell: Option<String>,
+    service: Option<String>,
     cols: u16,
     rows: u16,
     dark: bool,
@@ -390,7 +440,9 @@ pub fn pty_open(
     // cwd may be "a directory inside the workspace": the frontend sends root + relative dir, and the backend still validates it
     let cwd = match root {
         Some(r) if !r.is_empty() => {
-            let root_path = state.authorize(&r)?;
+            let root_path = if service.is_some() {
+                state.authorize_window(window.label(), &r)?
+            } else { state.authorize(&r)? };
             let sub = rel.unwrap_or_default();
             if sub.is_empty() {
                 Some(root_path)
@@ -422,6 +474,16 @@ pub fn pty_open(
     let mut cmd = CommandBuilder::new(&shell);
     for arg in &shell_args {
         cmd.arg(arg);
+    }
+    if let Some(service) = service {
+        if cwd.is_none() || service.is_empty() || service.len() > 16384 || service.chars().any(char::is_control) {
+            return Err(AppError::c("path.invalidEmpty"));
+        }
+        #[cfg(windows)]
+        cmd.arg(if shell.to_ascii_lowercase().ends_with("cmd.exe") { "/C" } else { "-Command" });
+        #[cfg(not(windows))]
+        cmd.arg("-c");
+        cmd.arg(service);
     }
     cmd.env("TERM", "xterm-256color");
     cmd.env("COLORTERM", "truecolor");
@@ -512,10 +574,13 @@ pub fn pty_open(
                 );
             });
         });
+        let ended = app_handle.state::<AppState>().ptys.lock().get(&thread_id).cloned();
+        let code = ended.and_then(|session| session.child.lock().try_wait().ok().flatten().map(|s| s.exit_code()));
         let _ = app_handle.emit_to(
             owner.as_str(),
             &format!("pty:exit:{owner}"),
             PtyExitEvent {
+                code,
                 id: thread_id.clone(),
             },
         );
@@ -742,3 +807,4 @@ mod output_tests {
         worker.join().unwrap();
     }
 }
+

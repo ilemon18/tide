@@ -68,8 +68,8 @@ export function Welcome() {
   }
   return (
     <div className="tide-welcome absolute inset-0 overflow-y-auto bg-bg" onMouseDown={startWindowDragFromBlank}>
-      <div className="mx-auto flex min-h-full w-[320px] max-w-[88%] flex-col justify-center py-8">
-        <section aria-label={t('app.welcome')} className="flex flex-col text-muted">
+      <div className="mx-auto flex min-h-full w-[664px] max-w-[92%] flex-wrap content-center items-start gap-x-6 gap-y-5 py-8">
+        <section aria-label={t('app.welcome')} className="flex w-full min-w-0 flex-col text-muted">
           <h2 className="mb-3 text-2xs font-medium uppercase tracking-[0.05em]">{t('app.welcome')}</h2>
           {actions.map(({ label, icon, keys, run }) => (
             <button
@@ -91,8 +91,8 @@ export function Welcome() {
         </section>
 
         {currentRoot || recentOnly.length > 0 ? (
-          <section aria-label={t('welcome.recent')} className="welcome-projects mt-5 border-t border-line/60 pt-4">
-            <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+          <section aria-label={t('welcome.recent')} className="welcome-projects min-w-0 grow basis-[236px] border-t border-line/60 pt-4">
+            <div className="mb-3 flex min-h-7 flex-wrap items-center justify-between gap-2">
               <h2 className="shrink-0 text-2xs font-medium uppercase tracking-[0.05em] text-muted">{t('welcome.recent')}</h2>
               {currentRoot ? <div className="flex min-w-0 max-w-[70%] items-center justify-end gap-2">
                 <span className="welcome-current-label shrink-0 text-2xs text-muted">{t('welcome.currentProject')}</span>
@@ -147,8 +147,8 @@ export function Welcome() {
           </section>
         ) : null}
 
-        <section aria-label={t('favorites.title')} className="welcome-projects mt-4 border-t border-line/60 pt-4">
-          <div className="mb-3 flex items-center gap-1.5">
+        <section aria-label={t('favorites.title')} className="welcome-projects min-w-0 grow basis-[236px] border-t border-line/60 pt-4">
+          <div className="mb-3 flex min-h-7 items-center gap-1.5">
             <h2 className="min-w-0 flex-1 truncate text-2xs font-medium uppercase tracking-[0.05em] text-muted">{t('favorites.title')}</h2>
             <button
               type="button"

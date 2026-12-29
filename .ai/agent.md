@@ -1,6 +1,8 @@
 ---
 summary: Providers, turns, events and reply UI
 scope:
+  - src/lib/reviewNotes*.ts
+  - src/components/AgentWorkspaceDialog*.tsx
   - .ai/agent.md
   - src/store/agent.ts
   - src/store/agent.test.ts
@@ -71,7 +73,7 @@ CLIs own auth/models/tools. Rust owns adapters/processes. The store owns queues/
 - Merge GUI/login-shell PATH. Rank supported CLIs by version unless overridden. Opt-in root defaults store only CLI/provider/model/effort. Providers pair endpoints with `cli`. IPC sends `customProviderId`. Rust resolves URLs/secrets, keys stay in OS storage. Merge allowlisted shell auth/proxy/CA into child environments without logging. Apply saved key last. Cap global `agentCustomPrompt` on both sides and exclude from history.
 - Rust authorizes one turn/chat, limits output/stderr and reaps groups on finish/cancel/close/exit. Reject stale run ids/sequences. Flush Unicode batches before completion. Failure wins. FIFO restores owned drafts only. Questions/plans block sends. Queue local reset/restart until successful turn boundary. Failed controls block FIFO. Exclude [menu-bar](./menu-bar.md) metadata from transcripts/adapters.
 - Only explicit changes set permission defaults (`read-only`, `workspace-write`, `full-access`). Preserve across restore/hydration/fallback. Follow-ups read-only. Lock model/effort/permissions during runs. Allow cards verify window/run/request, persist before replying and grant one turn.
-- Validate attachments before setup. Quote as JSON within `src/lib/memoryBudget.ts` caps. Write turns snapshot worktree/index before spawn and after reaping. `turnChanges` requests Git refresh before completion. Undo/review require latest loaded ownership and complete snapshots. Warn on changed HEAD. Never undo commits. Read-only `/review` bounds input and excludes patches from history. Git/terminal requests use separate read-only chats. Preserve drafts.
+- Validate attachments before setup. Quote as JSON within `src/lib/memoryBudget.ts` caps. Write turns snapshot worktree/index before spawn and after reaping. For overlapping writable roots, list only successful provider-reported writes exclusive to that turn, requiring both rename paths. `turnChanges` requests Git refresh before completion. Undo/review require latest loaded ownership and complete snapshots. Warn on changed HEAD. Never undo commits. Read-only `/review` bounds input and excludes patches from history. Git/terminal requests use separate read-only chats. Preserve drafts.
 
 ## Tasks and review
 
@@ -88,3 +90,4 @@ CLIs own auth/models/tools. Rust owns adapters/processes. The store owns queues/
 - GFM allows code copy, rejects HTML/remote images and confines paths to root. Open `path:line` inline. Resolve bare names at root then unique index hit. Open directories silently in system file manager. Web links retain browser routing.
 - Play local audio links/paths on request only. Bound authorized binary reads by `src-tauri/src/commands/fs.rs` `MAX_READ_BYTES`. One preview/window. Revoke blob on replacement/teardown.
 - Fork through message or hand off through reply to idle chat. Carry bounded text once, retain permissions. Hand-off drops source session.
+- Store review notes on the original turn. Validate paths and changed rows on restore, keep resolutions separate from review marks and follow explicit renames across loaded turns. Adding selected feedback to a draft never sends or resolves it. [Inspection](./browser.md) and [parallel worktrees](./git-extensions.md) share the project dialog.

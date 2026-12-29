@@ -152,3 +152,18 @@ it('opens and focuses the first terminal in one store update', () => {
   expect(useTerminal.getState()).toMatchObject({ visible: true, focusSeq: before + 1 })
   expect(useTerminal.getState().tabs).toHaveLength(1)
 })
+
+it('consumes a service launch once and never types it into a second shell', async () => {
+  const { claimService } = await import('./terminal')
+  const store = useTerminal.getState()
+  const id = store.open('/repo', '', 'pnpm dev', true)
+  const source = useTerminal.getState().tabs.find(tab => tab.id === id)!
+  expect(claimService(source)).toBe(true)
+  expect(claimService(source)).toBe(false)
+  expect(store.setPtyId(id, 'service')).toBeUndefined()
+  store.markExited('service', 17)
+  expect(useTerminal.getState().tabs.find(tab => tab.id === id)?.exitCode).toBe(17)
+  store.retarget('/other')
+  expect(claimService(source)).toBe(false)
+  expect(useTerminal.getState().tabs.find(tab => tab.id === id)?.service).toBeUndefined()
+})

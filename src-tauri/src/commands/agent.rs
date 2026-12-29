@@ -48,6 +48,148 @@ impl TurnEvents {
 const MAX_TURNS: usize = 4;
 const MAX_AGENT_DIAGNOSTIC_CHARS: usize = 8192;
 
+// Keep ownership alive through the final snapshot, even when cancellation removes
+// the turn from the process map. Never hold this lock during Git or provider I/O.
+// Bound retained path evidence even when many short turns overlap one long turn.
+const MAX_WRITE_PATHS: usize = 4096;
+static WRITERS: parking_lot::Mutex<Vec<Writer>> = parking_lot::Mutex::new(Vec::new());
+
+struct Writer {
+    id: u64,
+    root: PathBuf,
+    shared: bool,
+    attempted: HashSet<PathBuf>,
+    claimed: HashSet<PathBuf>,
+    excluded: HashSet<PathBuf>,
+    overflow: bool,
+}
+
+impl Writer {
+    fn overlaps(&self, root: &Path) -> bool {
+        crate::paths::is_inside(root, &self.root) || crate::paths::is_inside(&self.root, root)
+    }
+}
+
+struct WriteScope {
+    id: u64,
+    pending: HashMap<String, String>,
+}
+
+impl WriteScope {
+    fn begin(root: &Path) -> Self {
+        static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+        let id = NEXT.fetch_add(1, Ordering::Relaxed);
+        let mut writers = WRITERS.lock();
+        let mut shared = false;
+        for peer in writers.iter_mut().filter(|peer| peer.overlaps(root)) {
+            peer.shared = true;
+            shared = true;
+        }
+        writers.push(Writer {
+            id, root: root.to_owned(), shared, overflow: false,
+            attempted: HashSet::new(), claimed: HashSet::new(), excluded: HashSet::new(),
+        });
+        Self { id, pending: HashMap::new() }
+    }
+
+    fn record(&self, path: &str, completed: bool) {
+        if path.is_empty() || Path::new(path).components().any(|c| c == std::path::Component::ParentDir) {
+            return;
+        }
+        let mut writers = WRITERS.lock();
+        if let Some(writer) = writers.iter_mut().find(|w| w.id == self.id) {
+            let absolute = writer.root.join(path);
+            if crate::paths::is_inside(&writer.root, &absolute) {
+                if writer.attempted.len() >= MAX_WRITE_PATHS && !writer.attempted.contains(&absolute) {
+                    writer.overflow = true;
+                } else {
+                    writer.attempted.insert(absolute.clone());
+                    if completed { writer.claimed.insert(absolute); }
+                }
+            }
+        }
+    }
+
+    // Use structured provider data before display clipping. A tool title, command
+    // string or path mentioned in prose is not evidence of a successful write.
+    fn observe(&mut self, provider: &str, value: &serde_json::Value) {
+        if provider == "codex" {
+            let (item, finished) = match value["method"].as_str() {
+                Some("item/started") => (&value["params"]["item"], false),
+                Some("item/completed") => (&value["params"]["item"], true),
+                None if value["type"] == "item.started" => (&value["item"], false),
+                None if value["type"] == "item.completed" => (&value["item"], true),
+                _ => return,
+            };
+            if !matches!(item["type"].as_str(), Some("fileChange" | "file_change"))
+            { return; }
+            let completed = finished && item["status"] == "completed";
+            if let Some(changes) = item["changes"].as_array() {
+                for change in changes {
+                    if let Some(path) = change["path"].as_str() { self.record(path, completed); }
+                    if let Some(path) = change["kind"]["move_path"].as_str()
+                        .or_else(|| change["kind"]["movePath"].as_str()) {
+                        self.record(path, completed);
+                    }
+                }
+            }
+            return;
+        }
+        let Some(blocks) = value["message"]["content"].as_array() else { return };
+        for block in blocks {
+            match (value["type"].as_str(), block["type"].as_str()) {
+                (Some("assistant"), Some("tool_use")) => {
+                    let field = match block["name"].as_str() {
+                        Some("Write" | "Edit" | "MultiEdit") => "file_path",
+                        Some("NotebookEdit") => "notebook_path",
+                        _ => continue,
+                    };
+                    if let (Some(id), Some(path)) = (block["id"].as_str(), block["input"][field].as_str()) {
+                        self.record(path, false);
+                        if self.pending.len() < MAX_WRITE_PATHS {
+                            self.pending.insert(id.into(), path.into());
+                        }
+                    }
+                }
+                (Some("user"), Some("tool_result")) => {
+                    if let Some(path) = block["tool_use_id"].as_str().and_then(|id| self.pending.remove(id)) {
+                        if block["is_error"] != true { self.record(&path, true); }
+                    }
+                }
+                _ => {}
+            }
+        }
+    }
+
+    fn finish(self) -> Option<HashSet<String>> {
+        let mut writers = WRITERS.lock();
+        let index = writers.iter().position(|w| w.id == self.id)?;
+        let mut writer = writers.swap_remove(index);
+        if !writer.shared { return None; }
+        // A peer may already have written a file before its success event arrives.
+        // Reserve attempted paths in both directions even if the tool never finishes.
+        let mut ambiguous = writer.overflow;
+        for peer in writers.iter_mut().filter(|peer| peer.overlaps(&writer.root)) {
+            ambiguous |= peer.overflow;
+            if writer.overflow || peer.excluded.len() + writer.attempted.len() > MAX_WRITE_PATHS {
+                peer.overflow = true;
+            } else {
+                peer.excluded.extend(writer.attempted.iter().cloned());
+            }
+            writer.claimed.retain(|path| !peer.attempted.contains(path));
+        }
+        if ambiguous { return Some(HashSet::new()); }
+        Some(writer.claimed.difference(&writer.excluded)
+            .filter_map(|path| crate::paths::rel_in(&writer.root, path)).collect())
+    }
+}
+
+impl Drop for WriteScope {
+    fn drop(&mut self) {
+        WRITERS.lock().retain(|w| w.id != self.id);
+    }
+}
+
 fn strip_terminal_controls(input: &str) -> String {
     let mut output = String::with_capacity(input.len());
     let mut chars = input.chars().peekable();
@@ -306,11 +448,9 @@ pub fn agent_send(
     // Baseline for the turn's change card and undo: the worktree tree before the CLI can write.
     // Read-only turns cannot modify files, so they skip the extra `git add -A` entirely.
     let snapshot_root = root.clone();
-    let start_baseline = if request.read_only {
-        None
-    } else {
-        crate::commands::git::turn_snapshot(&snapshot_root)
-    };
+    let mut scope = (request.permission() != agent::AgentPermissionMode::ReadOnly)
+        .then(|| WriteScope::begin(&snapshot_root));
+    let start_baseline = scope.as_ref().and_then(|_| crate::commands::git::turn_snapshot(&snapshot_root));
 
     let mut cmd = providers::build_command(&launch.program, &launch.args);
     cmd.current_dir(&root)
@@ -464,6 +604,7 @@ pub fn agent_send(
     });
     let turn = state.agent_turns.lock().get(&request.chat_id).cloned();
     let cancel_flag = cancelled.clone();
+    let timeline_app = app.clone();
     let stdout_diagnostic_seen = diagnostic_seen.clone();
     std::thread::spawn(move || {
         let mut reader = BufReader::new(stdout);
@@ -484,6 +625,9 @@ pub fn agent_send(
                     }
                     let value = serde_json::from_str::<serde_json::Value>(text).ok();
                     if let Some(value) = value.as_ref() {
+                        if let Some(scope) = scope.as_mut() {
+                            scope.observe(&provider_id, value);
+                        }
                         let control = transport.lock().receive(value);
                         match control {
                             Ok(events) => {
@@ -578,12 +722,14 @@ pub fn agent_send(
         // Snapshot the end state before `Done` is emitted: a queued next turn starts on `Done`
         // and must not leak its writes into this turn's diff. The diff itself is two read-only
         // `git diff` runs against two trees, so `Done` only waits for the snapshot.
-        if let Some(start) = start_baseline.as_ref() {
-            if let Some(end) = crate::commands::git::turn_snapshot(&snapshot_root) {
-                if let Some(changes) =
-                    crate::commands::git::turn_changes(&snapshot_root, start, &end)
-                {
-                    let _ = tx.send(AgentEvent::TurnChanges { changes });
+        let end = start_baseline.as_ref().and_then(|_| crate::commands::git::turn_snapshot(&snapshot_root));
+        let owned = scope.and_then(WriteScope::finish);
+        if let (Some(start), Some(end)) = (start_baseline.as_ref(), end.as_ref()) {
+            if let Some(changes) = crate::commands::git::turn_changes(&snapshot_root, start, end, owned.as_ref()) {
+                let _ = tx.send(AgentEvent::TurnChanges { changes: changes.clone() });
+                if !changes.files.is_empty() {
+                    let history_root = snapshot_root.clone();
+                    std::thread::spawn(move || super::timeline::agent_versions(&timeline_app,&history_root,&changes));
                 }
             }
         }
@@ -1020,6 +1166,56 @@ pub async fn agent_model_window(
         .ok_or_else(|| AppError::c("agent.invalidId"))?;
     let key = secrets::get(&provider.id);
     crate::commands::agent_probe::lookup_window(&provider, key, &model).await
+}
+
+#[cfg(test)]
+mod write_scope_tests {
+    use super::{HashSet, Path, WriteScope};
+    use serde_json::json;
+
+    #[test]
+    fn overlapping_question_never_inherits_edits_after_writer_finishes() {
+        let root = Path::new("scope-question");
+        let mut a = WriteScope::begin(root);
+        let mut b = WriteScope::begin(root);
+        let independent = WriteScope::begin(Path::new("scope-question-other"));
+        a.observe("codex", &json!({"method":"item/completed","params":{"item":{
+            "type":"fileChange","status":"completed","changes":[{"path":"a.txt"}]
+        }}}));
+        b.observe("codex", &json!({"method":"item/completed","params":{"item":{
+            "type":"fileChange","status":"failed","changes":[{"path":"failed.txt"}]
+        }}}));
+        assert_eq!(a.finish(), Some(HashSet::from(["a.txt".into()])));
+        assert_eq!(b.finish(), Some(HashSet::new()));
+        assert_eq!(independent.finish(), None);
+        assert_eq!(WriteScope::begin(root).finish(), None);
+    }
+
+    #[test]
+    fn nested_writers_exclude_disputed_paths_and_unsuccessful_tools() {
+        let mut a = WriteScope::begin(Path::new("scope-edits"));
+        let mut b = WriteScope::begin(Path::new("scope-edits/sub"));
+        a.observe("codex", &json!({"method":"item/completed","params":{"item":{
+            "type":"fileChange","status":"completed","changes":[
+                {"path":"sub/both"}, {"path":"old","kind":{"move_path":"new"}}
+            ]
+        }}}));
+        for (id, tool, failed) in [("both","Edit",false), ("b","Write",false),
+                                    ("read","Read",false), ("fail","Edit",true)] {
+            b.observe("claude", &json!({"type":"assistant","message":{"content":[
+                {"type":"tool_use","id":id,"name":tool,"input":{"file_path":id}}
+            ]}}));
+            b.observe("claude", &json!({"type":"user","message":{"content":[
+                {"type":"tool_result","tool_use_id":id,"is_error":failed}
+            ]}}));
+        }
+        a.observe("codex", &json!({"method":"item/started","params":{"item":{
+            "type":"fileChange","changes":[{"path":"sub/pending"}]
+        }}}));
+        b.record("pending", true);
+        assert_eq!(b.finish(), Some(HashSet::from(["b".into()])));
+        assert_eq!(a.finish(), Some(HashSet::from(["old".into(), "new".into()])));
+    }
 }
 
 #[cfg(test)]

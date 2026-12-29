@@ -18,6 +18,10 @@ export type TerminalTab = {
   generation: number
   /** Explicitly launched command only. Never populated from shell input or output. */
   command?: string
+  service?: boolean
+  claimed?: boolean
+  exitCode?: number
+  port?: number
   failed?: boolean
   /** Context at open time: workspace root + relative dir, used as the shell cwd */
   root: string | null
@@ -34,7 +38,7 @@ type TerminalStore = {
   setMaximized: (maximized: boolean) => void
   requestFocus: () => void
 
-  open: (root?: string | null, rel?: string, command?: string) => string
+  open: (root?: string | null, rel?: string, command?: string, service?: boolean) => string
   reportFailure: (id: string, generation: number, failed: boolean) => void
   /** Close a terminal tab: the UI goes away, shell and its process group end with it */
   close: (id: string) => void
@@ -47,7 +51,7 @@ type TerminalStore = {
   setVisible: (visible: boolean) => void
   toggle: () => void
   setPtyId: (tabId: string, ptyId: string) => string | undefined
-  markExited: (ptyId: string) => void
+  markExited: (ptyId: string, code?: number) => void
   /** Reopen a PTY in the same tab after the shell exits */
   restart: (id: string) => void
   /** Switch project: repoint existing terminals to the new root (kill old shell, reopen in place) */
@@ -72,7 +76,7 @@ let terminalCounter = 0
  * xterm stays mounted and this path is unused; the cap keeps a background dev server from eating memory.
  */
 const backlogs = new Map<string, TerminalOutput>()
-const earlyExits = new Set<string>()
+const earlyExits = new Map<string, number | undefined>()
 let opening = 0
 
 /** Output and even exit can arrive before ptyOpen returns its id. Limit orphan data to this window. */
@@ -132,6 +136,10 @@ async function listenForPtyEvents() {
     const { id, data, checkpoint } = event.payload
     const tab = useTerminal.getState().tabs.find(item => item.ptyId === id)
     if (!tab && !opening) return
+    if (tab?.service && !tab.port) {
+      const port = Number(data.slice(0,4096).match(/https?:\/\/(?:localhost|127\.0\.0\.1|0\.0\.0\.0):(\d{1,5})\b/i)?.[1])
+      if (port > 0 && port <= 65535) useTerminal.setState(s => ({tabs: s.tabs.map(v => v === tab ? {...v,port} : v)}))
+    }
     if (data) noteTerminalOutput(id, tab?.root ?? null)
     // Write directly when a view owns it; only an unmounted view (restart / panel unmounted) buffers,
     // since the xterm instance stays alive across tab switches and must not keep a second copy
@@ -149,15 +157,15 @@ async function listenForPtyEvents() {
     }
   }, { target })
   try {
-    await listen<{ id: string }>(`pty:exit:${target}`, (event) => {
+    await listen<{ id: string; code?: number }>(`pty:exit:${target}`, (event) => {
       const { id } = event.payload
       const state = useTerminal.getState()
       const tab = state.tabs.find(item => item.ptyId === id)
-      if (!tab && opening) earlyExits.add(id)
+      if (!tab && opening) earlyExits.set(id,event.payload.code)
       flushTerminalGit(id, tab?.root ?? null)
       handlers.delete(id)
       // Retain the last output for a remount until the tab closes.
-      state.markExited(id)
+      state.markExited(id,event.payload.code)
     }, { target })
   } catch (error) {
     unlistenData()
@@ -174,7 +182,7 @@ export const useTerminal = create<TerminalStore>((set, get) => ({
   setMaximized: (maximized) => set({ maximized }),
   requestFocus: () => set({ focusSeq: get().focusSeq + 1 }),
 
-  open: (root, rel = '', command) => {
+  open: (root, rel = '', command, service) => {
     // No root means "open in the current project"; only an explicit null means no project
     const targetRoot = root === undefined ? (activeRoot()?.id ?? null) : root
     if (get().tabs.length === 0) terminalCounter = 0
@@ -188,7 +196,7 @@ export const useTerminal = create<TerminalStore>((set, get) => ({
       generation: 0,
       root: targetRoot,
       rel,
-      ...(targetRoot && !rel && validCommand(command) ? { command } : {}),
+      ...(targetRoot && !rel && validCommand(command) ? { command, ...(service ? {service} : {}) } : {}),
     }
     const tabs = [...get().tabs]
     const right = tabs.findIndex(tab => tab.pinned === 'right')
@@ -302,18 +310,19 @@ export const useTerminal = create<TerminalStore>((set, get) => ({
   setPtyId: (tabId, ptyId) => {
     const tab = get().tabs.find(item => item.id === tabId)
     if (!tab || tab.ptyId || tab.exited) return
+    const exitCode = earlyExits.get(ptyId)
     const exited = earlyExits.delete(ptyId)
-    set({ tabs: get().tabs.map(item => item === tab ? { ...item, ptyId, exited } : item) })
-    return exited ? undefined : tab.command
+    set({ tabs: get().tabs.map(item => item === tab ? { ...item, ptyId, exited, exitCode } : item) })
+    return exited || tab.service ? undefined : tab.command
   },
 
-  markExited: (ptyId) => {
+  markExited: (ptyId, exitCode) => {
     const { tabs } = get()
     const target = tabs.find((t) => t.ptyId === ptyId)
     // Idempotent: PTY exit may fire several times, ignore if already marked
     if (!target || target.exited) return
     set({
-      tabs: tabs.map((t) => (t.id === target.id ? { ...t, exited: true } : t)),
+      tabs: tabs.map((t) => (t.id === target.id ? { ...t, exited: true, exitCode } : t)),
     })
   },
 
@@ -331,7 +340,7 @@ export const useTerminal = create<TerminalStore>((set, get) => ({
     }
     set({
       tabs: get().tabs.map((t) =>
-        t.id === id ? { ...t, ptyId: null, exited: false, failed: false, command: undefined, generation: t.generation + 1 } : t,
+        t.id === id ? { ...t, ptyId: null, exited: false, failed: false, command: undefined, service: undefined, claimed: undefined, exitCode: undefined, port: undefined, generation: t.generation + 1 } : t,
       ),
     })
   },
@@ -357,7 +366,7 @@ export const useTerminal = create<TerminalStore>((set, get) => ({
         ptyId: null,
         exited: false,
         failed: false,
-        command: undefined,
+        command: undefined, service: undefined, claimed: undefined, exitCode: undefined, port: undefined,
         // A new generation makes TerminalView rebuild and reopen the shell with the new root
         generation: tab.generation + 1,
         root,
@@ -367,3 +376,11 @@ export const useTerminal = create<TerminalStore>((set, get) => ({
     if (changed) set({ tabs: next })
   },
 }))
+
+/** Consume a service launch once, including while a previous mount is awaiting native startup. */
+export function claimService(tab: TerminalTab) {
+  const live = useTerminal.getState().tabs.find(v => v.id === tab.id)
+  if (!live?.service || live.claimed || !live.command || live.generation !== tab.generation || live.root !== tab.root) return false
+  useTerminal.setState(s => ({tabs:s.tabs.map(v => v === live ? {...v,claimed:true} : v)}))
+  return true
+}

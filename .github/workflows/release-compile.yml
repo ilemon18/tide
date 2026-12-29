@@ -78,9 +78,34 @@ jobs:
         if: inputs.version != '' && matrix.target != 'aarch64-apple-darwin'
         run: pnpm check
 
+      - name: Keep macOS line tables in a separate dSYM
+        if: runner.os == 'macOS'
+        run: |
+          echo 'CARGO_PROFILE_RELEASE_DEBUG=line-tables-only' >> "$GITHUB_ENV"
+          echo 'CARGO_PROFILE_RELEASE_SPLIT_DEBUGINFO=packed' >> "$GITHUB_ENV"
+          echo 'CARGO_PROFILE_RELEASE_STRIP=none' >> "$GITHUB_ENV"
+
       - name: Compile release binary
         if: inputs.version != '' || steps.rust.outputs.cache-hit != 'true'
         run: pnpm tauri build --no-bundle --target ${{ matrix.target }}
+
+      - name: Match symbols to the stripped macOS slice
+        if: inputs.version != '' && runner.os == 'macOS'
+        working-directory: src-tauri/target/${{ matrix.target }}/release
+        run: |
+          set -euo pipefail
+          strip -S -x tide
+          binary_uuid=$(dwarfdump --uuid tide | awk '/^UUID:/ {print $2}')
+          symbols_uuid=$(dwarfdump --uuid tide.dSYM | awk '/^UUID:/ {print $2}')
+          test -n "$binary_uuid" && test "$binary_uuid" = "$symbols_uuid"
+
+      - uses: actions/upload-artifact@v4
+        if: inputs.version != '' && runner.os == 'macOS'
+        with:
+          name: symbols-${{ inputs.version }}-${{ matrix.target }}
+          path: src-tauri/target/${{ matrix.target }}/release/tide.dSYM
+          if-no-files-found: error
+          retention-days: 90
 
       - uses: actions/upload-artifact@v4
         if: inputs.version != ''

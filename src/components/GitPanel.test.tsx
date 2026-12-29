@@ -828,6 +828,25 @@ it('cancels old amend reads on a HEAD change and pins a regular commit to the re
   expect(git.commit).toHaveBeenCalledExactlyOnceWith('/repo', 'ordinary', { amend: false, skipHooks: false, expectedStaged: 'fresh' })
 })
 
+it('remembers the chosen commit height across mounts and limits it to one through three rows', () => {
+  const rows = () => (screen.getByPlaceholderText('git.commitPlaceholder') as HTMLTextAreaElement).rows
+  const handle = () => screen.getByRole('separator', { name: 'layout.resize' })
+  localStorage.removeItem('tide.git.commitRows')
+  const panel = render(<GitPanel />)
+  expect(rows()).toBe(1)
+  fireEvent.keyDown(handle(), { key: 'ArrowDown' })
+  expect(rows()).toBe(2)
+  fireEvent.keyDown(handle(), { key: 'ArrowDown', shiftKey: true })
+  expect(rows()).toBe(3)
+  panel.unmount()
+  render(<GitPanel />)
+  expect(rows()).toBe(3)
+  fireEvent.doubleClick(handle())
+  fireEvent.keyDown(handle(), { key: 'ArrowUp' })
+  expect(rows()).toBe(1)
+  localStorage.removeItem('tide.git.commitRows')
+})
+
 it('submits the entire draft beyond the visible rows and ignores shortcuts during composition', async () => {
   git.statuses['/repo'].staged = [{ path: 'a.ts', status: 'M' }]
   render(<GitPanel />)

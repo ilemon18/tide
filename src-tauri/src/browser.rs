@@ -405,6 +405,46 @@ pub fn browser_state(app: tauri::AppHandle, state: State<'_, crate::state::AppSt
     BrowserState { open: true, url }
 }
 
+fn inspectable(url: &tauri::Url) -> bool {
+    matches!(url.host_str(), Some("127.0.0.1" | "localhost" | "[::1]")) &&
+        matches!(url.scheme(),"http" | "https") && url.username().is_empty() && url.password().is_none()
+}
+
+#[cfg(test)]
+#[test]
+fn inspection_rejects_remote_hosts_and_embedded_credentials() {
+    for url in ["http://localhost:5173","https://127.0.0.1","http://[::1]"] {
+        assert!(inspectable(&tauri::Url::parse(url).unwrap()));
+    }
+    for url in ["http://localhost.example.org","http://user@localhost","file:///etc/passwd"] {
+        assert!(!inspectable(&tauri::Url::parse(url).unwrap()));
+    }
+}
+
+#[tauri::command(async)]
+pub fn browser_inspect(app: tauri::AppHandle, window: tauri::Window, action: String, session: String) -> AppResult<String> {
+    let state = app.state::<crate::state::AppState>();
+    let label = state.browser.label().ok_or_else(|| AppError::c("browser.notOpen"))?;
+    let view = app.get_webview_window(&label).ok_or_else(|| AppError::c("browser.notOpen"))?;
+    let url = view.url().map_err(read_failed)?;
+    if !inspectable(&url) || session.len() > 100 ||
+        !matches!(action.as_str(),"read" | "pick" | "errors" | "stop" | "both") {
+        return Err(AppError::c("browser.invalidUrl"))
+    }
+    let owner = format!("{}:{}",window.label(),session);
+    let script = format!("({})({}, {})", include_str!("inspect.js"), serde_json::json!(action),serde_json::json!(owner));
+    let (tx,rx) = std::sync::mpsc::channel();
+    view.eval_with_callback(script, move |payload| { let _ = tx.send(payload); }).map_err(read_failed)?;
+    let raw = rx.recv_timeout(READ_TIMEOUT).map_err(read_failed)?;
+    let value = serde_json::from_str::<String>(&raw).unwrap_or(raw);
+    if value.len() > 32768 || view.url().map_err(read_failed)? != url {
+        return Err(AppError::c("agent.context.limit"))
+    }
+    if action != "stop" && value.is_empty() { return Err(AppError::c("browser.empty")) }
+    if action != "read" && action != "stop" { view.set_focus().map_err(read_failed)? }
+    Ok(value)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -1475,11 +1475,12 @@ pub(crate) fn turn_changes(
     root: &Path,
     start: &TurnBaseline,
     end: &TurnBaseline,
+    owned: Option<&std::collections::HashSet<String>>,
 ) -> Option<TurnChanges> {
     let root_str = root.to_string_lossy().to_string();
     let from = start.snapshot.worktree.as_str();
     let to = end.snapshot.worktree.as_str();
-    if from == to {
+    if from == to || owned.is_some_and(|paths| paths.is_empty()) {
         return Some(empty_turn_changes(start, end));
     }
 
@@ -1532,6 +1533,12 @@ pub(crate) fn turn_changes(
                 order.push((first.to_string(), None, kind));
             }
         }
+    }
+    // Filter before counting or truncating. Undoing a rename touches both paths.
+    if let Some(paths) = owned {
+        order.retain(|(path, old, _)| {
+            paths.contains(path) && old.as_ref().is_none_or(|source| paths.contains(source))
+        });
     }
     if order.is_empty() {
         return Some(empty_turn_changes(start, end));
@@ -5152,7 +5159,7 @@ mod tests {
         std::fs::remove_file(repo.root.join("gone.txt")).unwrap();
         std::fs::rename(repo.root.join("move.txt"), repo.root.join("moved.txt")).unwrap();
         let end = turn_snapshot(&repo.root).expect("end");
-        let changes = turn_changes(&repo.root, &start, &end).expect("changes");
+        let changes = turn_changes(&repo.root, &start, &end, None).expect("changes");
 
         let find = |path: &str| changes.files.iter().find(|file| file.path == path);
         let edit = find("edit.txt").expect("edit");
@@ -5169,6 +5176,15 @@ mod tests {
         assert_eq!(moved.old_path.as_deref(), Some("move.txt"));
         assert!(find("keep.txt").is_none());
         assert_eq!((changes.additions, changes.deletions), (4, 2));
+
+        let mut owned = std::collections::HashSet::from(["edit.txt".into(), "moved.txt".into()]);
+        let scoped = turn_changes(&repo.root, &start, &end, Some(&owned)).unwrap();
+        assert_eq!(scoped.files.len(), 1);
+        assert_eq!(scoped.files[0].path, "edit.txt");
+        assert_eq!((scoped.additions, scoped.deletions), (2, 1));
+        owned.insert("move.txt".into());
+        let scoped = turn_changes(&repo.root, &start, &end, Some(&owned)).unwrap();
+        assert_eq!(scoped.files.len(), 2);
         assert!(!changes.head_changed);
         assert!(!changes.truncated);
     }
@@ -5189,7 +5205,7 @@ mod tests {
         repo.write("outside.txt", "external change\n");
         repo.commit();
         let end = turn_snapshot(&root).unwrap();
-        let changes = turn_changes(&root, &start, &end).unwrap();
+        let changes = turn_changes(&root, &start, &end, None).unwrap();
         assert_eq!(changes.files.len(), 2);
         let mut files = turn_targets(&changes);
         files.retain(|file| file.path == "[a].txt");
@@ -5227,7 +5243,7 @@ mod tests {
         std::fs::rename(root.join("old"), root.join("new")).unwrap();
         std::fs::remove_file(root.join("delete")).unwrap();
         let end = turn_snapshot(&root).unwrap();
-        let changes = turn_changes(&root, &start, &end).unwrap();
+        let changes = turn_changes(&root, &start, &end, None).unwrap();
         let files = turn_targets(&changes);
         let review = || {
             let mut paths = super::turn_review_paths(&root, &changes.snapshot, &files, true).unwrap();
@@ -5254,7 +5270,7 @@ mod tests {
         repo.write("existing", "updated\n");
         repo.write("added", "new\n");
         let end = turn_snapshot(&repo.root).unwrap();
-        let changes = turn_changes(&repo.root, &start, &end).unwrap();
+        let changes = turn_changes(&repo.root, &start, &end, None).unwrap();
         let files = turn_targets(&changes);
         assert_eq!(super::turn_review_paths(&repo.root, &changes.snapshot, &files, false).unwrap(), vec!["existing"]);
     }
@@ -5268,7 +5284,7 @@ mod tests {
         repo.write("a.txt", "agent\n");
         repo.write("b.txt", "new\n");
         let end = turn_snapshot(&repo.root).unwrap();
-        let changes = turn_changes(&repo.root, &start, &end).unwrap();
+        let changes = turn_changes(&repo.root, &start, &end, None).unwrap();
         let mut files = turn_targets(&changes);
         repo.write("b.txt", "own\n");
         let error = revert_turn(&repo.root, &changes.snapshot, &files).unwrap_err();
@@ -5294,7 +5310,7 @@ mod tests {
         repo.git(&["add", "a.txt"]);
         repo.write("a.txt", "agent\n");
         let end = turn_snapshot(&repo.root).unwrap();
-        let changes = turn_changes(&repo.root, &start, &end).unwrap();
+        let changes = turn_changes(&repo.root, &start, &end, None).unwrap();
         let files = turn_targets(&changes);
         repo.git(&["add", "a.txt"]);
         let error = revert_turn(&repo.root, &changes.snapshot, &files).unwrap_err();
@@ -5317,7 +5333,7 @@ mod tests {
         let start = turn_snapshot(&repo.root).unwrap();
         repo.git(&["mv", "old.txt", "new.txt"]);
         let end = turn_snapshot(&repo.root).unwrap();
-        let changes = turn_changes(&repo.root, &start, &end).unwrap();
+        let changes = turn_changes(&repo.root, &start, &end, None).unwrap();
         let files = turn_targets(&changes);
         assert_eq!(files[0].status, "R");
         repo.write("old.txt", "recreated\n");
@@ -5342,7 +5358,7 @@ mod tests {
         repo.git(&["mv", "Name.txt", "temporary.txt"]);
         repo.git(&["mv", "temporary.txt", "name.txt"]);
         let end = turn_snapshot(&repo.root).unwrap();
-        let changes = turn_changes(&repo.root, &start, &end).unwrap();
+        let changes = turn_changes(&repo.root, &start, &end, None).unwrap();
         let result = revert_turn(&repo.root, &changes.snapshot, &turn_targets(&changes)).unwrap();
         assert!(result.error.is_none());
         let names = std::fs::read_dir(&repo.root)
@@ -5370,7 +5386,7 @@ mod tests {
         std::fs::create_dir_all(repo.root.join("created/deep")).unwrap();
         repo.write("created/deep/new.txt", "new\n");
         let end = turn_snapshot(&repo.root).unwrap();
-        let changes = turn_changes(&repo.root, &start, &end).unwrap();
+        let changes = turn_changes(&repo.root, &start, &end, None).unwrap();
         assert!(changes
             .files
             .iter()
@@ -5398,7 +5414,7 @@ mod tests {
         repo.write("a.txt", "agent\n");
         repo.commit();
         let end = turn_snapshot(&repo.root).unwrap();
-        let changes = turn_changes(&repo.root, &start, &end).unwrap();
+        let changes = turn_changes(&repo.root, &start, &end, None).unwrap();
         assert!(changes.head_changed, "a commit must be reported");
 
         let result = revert_turn(&repo.root, &changes.snapshot, &turn_targets(&changes)).unwrap();
@@ -5417,7 +5433,7 @@ mod tests {
         // Keep the size different so Git cannot reuse a cached stat entry on coarse-timestamp filesystems.
         repo.write("a.txt", "changed contents\n");
         let end = turn_snapshot(&repo.root).unwrap();
-        let changes = turn_changes(&repo.root, &start, &end).unwrap();
+        let changes = turn_changes(&repo.root, &start, &end, None).unwrap();
         assert_eq!(changes.files.len(), 1, "the test needs a captured worktree change");
 
         let pruned = TurnSnapshot {
@@ -5455,7 +5471,7 @@ mod tests {
         std::fs::create_dir(repo.root.join("a.txt")).unwrap();
         repo.write("a.txt/inner.txt", "x\n");
         let end = turn_snapshot(&repo.root).unwrap();
-        let changes = turn_changes(&repo.root, &start, &end).unwrap();
+        let changes = turn_changes(&repo.root, &start, &end, None).unwrap();
 
         let error =
             revert_turn(&repo.root, &changes.snapshot, &turn_targets(&changes)).unwrap_err();

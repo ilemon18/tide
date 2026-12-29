@@ -1,3 +1,4 @@
+import { followNotes } from '../lib/reviewNotes'
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import { api, errorCode, errorText, type AgentTurnChangeFile, type AgentTurnChanges } from '../lib/ipc'
 import { fileLabel, nextOutstanding, reviewProgress } from '../lib/agentTurnChanges'
@@ -37,12 +38,14 @@ type Result = {
 }
 
 /** The selected rows belong to this exact patch. Changing files unmounts them. */
-function ReviewPatch({ expansion, patch, file, chatId, root, busy, onClose }: Pick<Props, 'chatId' | 'root' | 'busy' | 'onClose'> & {
+function ReviewPatch({ onNote, expansion, patch, file, chatId, root, busy, onClose }: Pick<Props, 'chatId' | 'root' | 'busy' | 'onClose'> & {
+  onNote?: (rows: PatchRow[], text: string) => boolean
   expansion: PreviewExpansion
   patch: string
   file: AgentTurnChangeFile
 }) {
   const t = useT()
+  const [note, setNote] = useState('')
   const [rows, setRows] = useState<PatchRow[]>([])
   const ask = (intent: 'explain' | 'refactor') => {
     const state = useAgent.getState()
@@ -59,6 +62,13 @@ function ReviewPatch({ expansion, patch, file, chatId, root, busy, onClose }: Pi
       <div className="flex min-h-10 shrink-0 flex-wrap items-center gap-1 border-t border-line-soft px-3 py-1 text-xs text-muted">
         {rows.length ? (
           <>
+            {onNote && <>
+              <input className="ui-field min-w-24 flex-1" value={note} maxLength={1000} placeholder={t('flow.note')}
+                aria-label={t('flow.note')} onChange={e => setNote(e.target.value)} />
+              <Button size="sm" disabled={busy || !note.trim()} onClick={() => {
+                if (onNote(rows, note.trim())) setNote('')
+              }}>{t('common.save')}</Button>
+            </>}
             <Button size="sm" variant="quiet" disabled={busy} onClick={() => ask('explain')}>
               {t('agent.context.explain')}
             </Button>
@@ -80,6 +90,19 @@ export default function AgentTurnChangesPreview({
   const titleId = useId()
   const panel = useRef<HTMLDivElement>(null)
   const activeRow = useRef<HTMLButtonElement>(null)
+  const notes = changes.notes ?? []
+  const [editing,setEditing] = useState<{index:number; text:string}>()
+  const [omitted,setOmitted] = useState<Set<number>>(new Set())
+  const included = notes.filter((n,i) => !n.resolved && !omitted.has(i))
+  const [revision,setRevision] = useState(0)
+  const prior = useMemo(() => latest ? followNotes(useAgent.getState().chats[chatId]?.messages ?? [], messageId) : [],
+    [latest,chatId,messageId,revision])
+  const [noteError, setNoteError] = useState(false)
+  const saveNotes = (items: typeof notes) => {
+    const ok = useAgent.getState().saveNotes(chatId, messageId, items)
+    setNoteError(!ok)
+    return ok
+  }
   const [cursor, setCursor] = useState(initial)
   const [filtered, setFiltered] = useState(pendingOnly)
   const [result, setResult] = useState<Result>()
@@ -137,7 +160,7 @@ export default function AgentTurnChangesPreview({
   }
   const keys = (event: KeyboardEvent<HTMLDivElement>) => {
     if (!event.currentTarget.contains(event.target as Node) || !event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || event.nativeEvent.isComposing ||
-        event.defaultPrevented || event.target instanceof HTMLSelectElement) return
+        event.defaultPrevented || event.target instanceof HTMLSelectElement || event.target instanceof HTMLInputElement) return
     if (!['ArrowUp', 'ArrowDown', 'Enter'].includes(event.key)) return
     event.preventDefault()
     event.stopPropagation()
@@ -202,6 +225,63 @@ export default function AgentTurnChangesPreview({
               </div>
             )}
           </div>
+          {noteError && <p role="alert">{t('flow.notesLimit')}</p>}
+          {!!prior.length && <details className="max-h-36 overflow-auto px-4 text-xs">
+            <summary className="cursor-pointer">{t('agent.tasks.review')} · {prior.length}</summary>
+            {prior.map(item => <div key={item.owner + ':' + item.index} className="flex flex-wrap items-center gap-2 py-1">
+              <button className="text-accent" onClick={() => {setFiltered(false);move(files.findIndex(f => f.path === item.path))}}>
+                {item.path}
+              </button>
+              <span className="flex-1 break-all">{item.sent && '↩ '}{item.note.text}</span>
+              <Button size="sm" disabled={busy} onClick={() => {
+                const state = useAgent.getState()
+                const saved = state.chats[chatId]?.messages.find(m => m.id === item.owner)?.changes?.notes
+                if (saved?.[item.index] === item.note && state.saveNotes(chatId,item.owner,
+                    saved.map(n => n === item.note ? {...n,resolved:true} : n))) setRevision(r => r+1)
+              }}>{t('flow.resolved')}</Button>
+              <pre className="max-h-20 w-full select-text overflow-auto">{item.note.rows.map(r => r.newText ?? r.oldText).join('\n')}</pre>
+            </div>)}
+          </details>}
+          {!!notes.length && <details className="max-h-40 overflow-auto px-4 py-1 text-xs">
+            <summary className="cursor-pointer">{t('flow.note')} · {notes.filter(n => !n.resolved).length}</summary>
+            {notes.map((n,i) => <div key={i} className="flex flex-wrap items-center gap-2 py-1">
+              <input type="checkbox" aria-label={t('agent.context.add') + ' ' + n.path}
+                checked={!n.resolved && !omitted.has(i)} disabled={n.resolved}
+                onChange={() => {
+                  const next = new Set(omitted)
+                  if (next.has(i)) next.delete(i)
+                  else next.add(i)
+                  setOmitted(next)
+                }} />
+              <button className="text-accent" onClick={() => { setFiltered(false); move(files.findIndex(f => f.path === n.path)) }}>
+                {n.path} · {n.rows[0].newLine ?? n.rows[0].oldLine}
+              </button>
+              {editing?.index === i ? <>
+                <input className="ui-field min-w-0 flex-1" maxLength={1000} aria-label={t('flow.note')}
+                  value={editing.text} onChange={e => setEditing({index:i,text:e.target.value})} />
+                <Button size="sm" disabled={busy || !editing.text.trim()} onClick={() => {
+                  if (saveNotes(notes.map(v => v === n ? {...v,text:editing.text.trim()} : v))) setEditing(undefined)
+                }}>{t('common.save')}</Button>
+                <Button size="sm" onClick={() => setEditing(undefined)}>{t('common.cancel')}</Button>
+              </> : <>
+                <span className="min-w-0 flex-1 break-all">{n.text}</span>
+                <Button size="sm" disabled={busy} onClick={() => setEditing({index:i,text:n.text})}>{t('common.edit')}</Button>
+              </>}
+              <label><input type="checkbox" checked={n.resolved} disabled={busy}
+                onChange={() => saveNotes(notes.map(v => v === n ? {...v, resolved: !v.resolved} : v))} /> {t('flow.resolved')}</label>
+              <Button size="sm" disabled={busy} onClick={() => {
+                if (saveNotes(notes.filter(v => v !== n))) {
+                  setEditing(undefined)
+                  setOmitted(new Set([...omitted].filter(j => j !== i).map(j => j > i ? j - 1 : j)))
+                }
+              }}>{t('common.delete')}</Button>
+            </div>)}
+            <Button size="sm" disabled={busy || !!editing || !included.length} onClick={() => {
+              const state = useAgent.getState()
+              const body = JSON.stringify({reviewMessageId: messageId, snapshot: changes.snapshot, notes: included})
+              if (state.chats[chatId]?.root === root && state.attachContextText(chatId, body, t('flow.note'))) onClose()
+            }}>{t('agent.context.add')}</Button>
+          </details>}
           {changes.truncated && <p role="status" className="shrink-0 px-4 pb-2 text-xs text-warning">
             {t('agent.changes.truncated', { count: files.length })}
           </p>}
@@ -246,7 +326,8 @@ export default function AgentTurnChangesPreview({
                 {info ? <div role="status" className="break-words p-5 text-xs text-muted">{info}</div>
                   : current?.truncated ? <PreviewLimit expansion={expansion} />
                   : current?.patch && /^@@ /m.test(current.patch)
-                    ? <ReviewPatch expansion={expansion} key={file.path} patch={current.patch} file={file} chatId={chatId}
+                    ? <ReviewPatch onNote={!actionable || changes.truncated || current.truncated ? undefined : (rows, text) =>
+                        saveNotes([...notes, {path: file.path, rows, text, resolved: false}])} expansion={expansion} key={file.path} patch={current.patch} file={file} chatId={chatId}
                         root={root} busy={busy} onClose={onClose} />
                     : <pre className="diff-selectable min-h-0 flex-1 overflow-auto p-5 font-mono text-xs">{current?.patch}</pre>}
               </section>

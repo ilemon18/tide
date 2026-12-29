@@ -615,6 +615,17 @@ describe('Agent browser preference', () => {
 })
 
 describe('Agent settings migration', () => {
+  it('hides the old default microphone without discarding configured voice preferences', () => {
+    const agentVoice = { ...DEFAULT_SETTINGS.agentVoice, showButton: true }
+    const legacy = { ...DEFAULT_SETTINGS, schemaVersion: 42, agentVoice }
+    expect(migrateSettings(legacy).agentVoice.showButton).toBe(false)
+    expect(migrateSettings({ ...DEFAULT_SETTINGS, agentVoice }).agentVoice.showButton).toBe(true)
+    for (const showButton of [true, false]) {
+      const configured = { ...agentVoice, providerId: 'custom', model: 'gpt-transcribe', showButton }
+      expect(migrateSettings({ ...legacy, agentVoice: configured }).agentVoice).toEqual(configured)
+    }
+  })
+
   it('defaults the custom prompt to empty and clamps malformed or oversized values', async () => {
     expect(DEFAULT_SETTINGS.agentCustomPrompt).toBe('')
 
@@ -696,21 +707,22 @@ describe('Agent settings migration', () => {
 
 describe('Shortcut settings', () => {
   it('migrates legacy settings to empty overrides without resetting other preferences', async () => {
-    const { shortcutOverrides: _missing, ...legacy } = DEFAULT_SETTINGS
+    const { shortcutPreset: _preset, shortcutOverrides: _missing, ...legacy } = DEFAULT_SETTINGS
     vi.mocked(api.loadSettings).mockResolvedValue({ ...legacy, schemaVersion: 13, fontSize: 19 } as Settings)
     await useSettings.getState().load()
-    expect(useSettings.getState()).toMatchObject({ schemaVersion: SETTINGS_SCHEMA_VERSION, shortcutOverrides: {}, fontSize: 19 })
+    expect(useSettings.getState()).toMatchObject({ schemaVersion: SETTINGS_SCHEMA_VERSION, shortcutPreset: 'vscode', shortcutOverrides: {}, fontSize: 19 })
   })
 
   it('writes transferred ownership immediately and restores explicit unbinding after reload', async () => {
     const shortcutOverrides = { 'agent.ask': ['Mod+Shift+p'], 'view.commands': [], futureCommand: ['Mod+Shift+i'] }
-    useSettings.getState().patch({ shortcutOverrides })
+    useSettings.getState().patch({ shortcutPreset: 'idea', shortcutOverrides })
     await vi.advanceTimersByTimeAsync(0)
     expect(api.saveSettings).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ shortcutOverrides }))
     const saved = structuredClone(vi.mocked(api.saveSettings).mock.calls[0][0])
     vi.mocked(api.loadSettings).mockResolvedValue(saved)
-    useSettings.setState({ shortcutOverrides: {} })
+    useSettings.setState({ shortcutPreset: 'vscode', shortcutOverrides: {} })
     await useSettings.getState().load()
+    expect(useSettings.getState().shortcutPreset).toBe('idea')
     expect(useSettings.getState().shortcutOverrides).toEqual(shortcutOverrides)
   })
 
@@ -722,9 +734,9 @@ describe('Shortcut settings', () => {
     } })
     await vi.advanceTimersByTimeAsync(0)
     expect(api.saveSettings).not.toHaveBeenCalled()
-    useSettings.getState().applyExternal({ ...DEFAULT_SETTINGS, shortcutOverrides: { 'agent.ask': [] } })
+    useSettings.getState().applyExternal({ ...DEFAULT_SETTINGS, shortcutPreset: 'idea', shortcutOverrides: { 'agent.ask': [] } })
     await vi.advanceTimersByTimeAsync(0)
-    expect(useSettings.getState()).toMatchObject({ shortcutOverrides: { 'agent.ask': [] }, sidebarWidth: 333 })
+    expect(useSettings.getState()).toMatchObject({ shortcutPreset: 'idea', shortcutOverrides: { 'agent.ask': [] }, sidebarWidth: 333 })
     expect(api.saveSettings).toHaveBeenCalledTimes(1)
   })
 

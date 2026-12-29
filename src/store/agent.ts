@@ -1,3 +1,4 @@
+import { validNotes, type ReviewNote } from '../lib/reviewNotes'
 import { create } from 'zustand'
 import { gitTaskContext, type GitAgentTask } from '../lib/gitAssist'
 import { findPendingQuestion, findPendingPlanAction, hasPendingApproval, openTask } from '../lib/agentTasks'
@@ -631,6 +632,7 @@ type AgentStore = {
   applyEvent: (payload: AgentEventPayload) => void
   /** Omit paths for a full undo. Partial undos keep the remaining rows actionable. */
   markTurnChangesReverted: (chatId: string, messageId: string, paths?: string[]) => void
+  saveNotes: (chatId: string, messageId: string, notes: ReviewNote[]) => boolean
   markAllReviewed: (chatId: string, root: string, messageId: string) => boolean
   setFileReviewed: (chatId: string, messageId: string, path: string, reviewed: boolean) => boolean
   /** The baseline snapshot was pruned: keep the summary, drop the undo action */
@@ -933,6 +935,7 @@ function normalizeTurnChanges(raw: unknown): AgentTurnChanges | undefined {
       ...(typeof snapshot?.afterIndex === 'string' && snapshot.afterIndex ? { afterIndex: snapshot.afterIndex } : {}),
     },
     ...(revertedPaths.length ? { revertedPaths } : {}),
+    ...(validNotes(value.notes, files.map(file => file.path)) ? { notes: value.notes } : {}),
     ...(reviewedPaths.length ? { reviewedPaths } : {}),
     ...(typeof value.head === 'string' && value.head ? { head: value.head } : {}),
     ...(value.headChanged === true ? { headChanged: true } : {}),
@@ -3298,6 +3301,14 @@ export const useAgent = create<AgentStore>((set, get) => {
 
     continuePlan: async (chatId, itemId, draft) =>
       get().resolvePlanAction(chatId, itemId, 'continue-planning', draft.text, draft),
+
+    saveNotes: (chatId, messageId, notes) => {
+      const chat = editableReviewChat(chatId)
+      const changes = chat?.messages.find(m => m.id === messageId)?.changes
+      if (!changes || !validNotes(notes, changes.files.map(f => f.path))) return false
+      patchMessageChanges(chatId, messageId, { notes })
+      return true
+    },
 
     markAllReviewed: (chatId, root, messageId) => {
       const chat = editableReviewChat(chatId)

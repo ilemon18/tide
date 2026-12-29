@@ -18,6 +18,7 @@ vi.mock('../store/settings', () => ({
     getState: () => ({
       agentVoice: {
         ...defaultVoice,
+        showButton: true,
         model: 'gpt-transcribe',
         service: { id: 'test', baseUrl: 'https://example.org/v1' },
       },

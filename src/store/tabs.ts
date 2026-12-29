@@ -2979,7 +2979,7 @@ export const useTabs = create<TabsStore>((set, get) => ({
     }
     if (saveCancelled()) return false
     try {
-      const write = api.writeFile(tab.root, tab.rel, content)
+      const write = opts?.quiet ? api.writeFile(tab.root, tab.rel, content, true) : api.writeFile(tab.root, tab.rel, content)
       const writes = pendingWrites.get(saveKey) ?? new Set<Promise<unknown>>()
       writes.add(write)
       pendingWrites.set(saveKey, writes)

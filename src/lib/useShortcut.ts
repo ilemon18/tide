@@ -5,20 +5,23 @@ import { formatBinding, resolveShortcuts, shortcutFromEvent, shortcutIdentity, t
 
 export function shortcutLabel(id: string): string {
   const mac = isMac()
-  return (resolveShortcuts(useSettings.getState().shortcutOverrides, mac)[id] ?? [])
+  const { shortcutOverrides, shortcutPreset } = useSettings.getState()
+  return (resolveShortcuts(shortcutOverrides, mac, shortcutPreset)[id] ?? [])
     .map(key => formatBinding(key, mac)).join(' / ')
 }
 
 export function useShortcut(id: string): string {
   const overrides = useSettings(state => state.shortcutOverrides)
   const mac = isMac()
-  return (resolveShortcuts(overrides, mac)[id] ?? []).map(key => formatBinding(key, mac)).join(' / ')
+  const preset = useSettings(state => state.shortcutPreset)
+  return (resolveShortcuts(overrides, mac, preset)[id] ?? []).map(key => formatBinding(key, mac)).join(' / ')
 }
 
 export function matchesShortcut(id: string, event: ShortcutEvent): boolean {
   const mac = isMac()
+  const { shortcutOverrides, shortcutPreset } = useSettings.getState()
   const key = shortcutFromEvent(event, mac)
-  return Boolean(key && (resolveShortcuts(useSettings.getState().shortcutOverrides, mac)[id] ?? [])
+  return Boolean(key && (resolveShortcuts(shortcutOverrides, mac, shortcutPreset)[id] ?? [])
     .some(binding => shortcutIdentity(binding, mac) === shortcutIdentity(key, mac)))
 }
 

@@ -1,6 +1,8 @@
 ---
 summary: Tabs, files, CodeMirror and formatting
 scope:
+  - src/components/TimelineDialog*.tsx
+  - src-tauri/src/commands/timeline.rs
   - .ai/editor.md
   - src/store/tabs.ts
   - src/store/tabNavigation.ts
@@ -82,3 +84,4 @@ Tabs own open/save/restore and `stateCache`. Each pane mounts one EditorView on 
 - Mirrors forward ChangeSets. Preserve gutter offsets, marks, blame and wrap across swaps and undo across rebuilds. Keep Git gutter/ruler marks only for matching buffer, mtime and dirty state. Native clipboard actions target selected tabs and preserve selection, undo, mirrors and dirty tracking. `selectionRegistry` rejects hidden/stale views and cleans up.
 - Caret moves reuse `outlineFor(..., false)` and show available inline blame immediately when the head line changes. File blame shows latest author/time and distinct authors on hover. Share author summaries by result and locale. Pause hidden clocks and refresh on return. Hide on edits until fresh. Reject stale rows.
 - Bound and contain import scans with aliases. Dim unused imports only in safe supported full-tier cases. Heuristic completions require full tier outside lightweight. Choosing a formatter enables Manual. Settings install formatters only. Use project/bundled Prettier and apply to unchanged snapshots only.
+- Local history is project opt-in, separate from unsaved recovery. Restore only into an untitled copy. Preserve the original file, index and current draft. Keep local text outside the project, honor exclusions, skip ignored and private paths, and resolve Git versions relative to the authorized root. Retention and capture limits live in `timeline.rs`.

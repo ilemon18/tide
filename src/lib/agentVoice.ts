@@ -13,7 +13,7 @@ export type VoiceSettings = {
 }
 
 export const defaultVoice: VoiceSettings = {
-  showButton: true,
+  showButton: false,
   providerId: '',
   model: '',
   protocol: 'auto',
@@ -26,7 +26,7 @@ export function normalizeVoice(value?: Partial<VoiceSettings>): VoiceSettings {
   const clean = (v: unknown, max = 200) => (typeof v === 'string' && v.length <= max ? v.trim() : '')
   const service = value?.service
   return {
-    showButton: value?.showButton !== false,
+    showButton: value?.showButton === true,
     providerId: clean(value?.providerId, 80),
     model: clean(value?.model),
     protocol: protocols.find((p) => p === value?.protocol) ?? 'auto',

@@ -38,12 +38,13 @@ import previewLimits from '../lib/gitPreviewLimits.json'
 import { normalizeGitPreview } from '../lib/gitPreview'
 import { applyMemoryProfileChange, setMemoryProfile, setGitPreviewLimits } from '../lib/memoryBudget'
 
-export const SETTINGS_SCHEMA_VERSION = 41
+export const SETTINGS_SCHEMA_VERSION = 43
 export const AGENT_COMPOSER_MIN_HEIGHT = 90
 export const AGENT_COMPOSER_MAX_HEIGHT = 480
 export const AGENT_CUSTOM_PROMPT_MAX_CHARS = 8000
 
 export const DEFAULT_SETTINGS: Settings = {
+  shortcutPreset: 'vscode',
   shortcutOverrides: {},
   schemaVersion: SETTINGS_SCHEMA_VERSION,
   locale: DEFAULT_LOCALE,
@@ -198,6 +199,7 @@ type SettingsStore = Settings & {
  */
 const SHARED_KEYS = [
   'schemaVersion',
+  'shortcutPreset',
   'shortcutOverrides',
   'locale',
   'appearance',
@@ -426,6 +428,10 @@ export function migrateSettings(raw: Settings): Settings {
   // v37 -> v38: keep existing workspace features enabled unless explicitly disabled.
   next.notificationCenterEnabled = raw.notificationCenterEnabled !== false
   next.agentVoice = normalizeVoice(raw.agentVoice)
+  // Older versions saved the visible microphone even when no service was set up.
+  if (version < 43 && !next.agentVoice.providerId && !next.agentVoice.service.id) {
+    next.agentVoice.showButton = false
+  }
   // Preserve saved master and event mutes independently.
   next.agentTaskSounds = raw.agentTaskSounds === true
   next.agentCompletedSound = raw.agentCompletedSound !== false
@@ -433,6 +439,8 @@ export function migrateSettings(raw: Settings): Settings {
   // v40 -> v41: plan decisions used to share the input sound, including its mute.
   next.agentPlanSound = version < 41 ? next.agentWaitingSound : raw.agentPlanSound !== false
   next.agentFailedSound = raw.agentFailedSound !== false
+  // v41 -> v42: retain existing custom bindings on the original keymap.
+  next.shortcutPreset = raw.shortcutPreset === 'idea' ? 'idea' : 'vscode'
   next.shortcutOverrides = normalizeOverrides(next.shortcutOverrides)
   next.schemaVersion = Math.max(SETTINGS_SCHEMA_VERSION, next.schemaVersion)
   next.fontWeight = normalizedFontWeight(next.fontWeight)
@@ -634,6 +642,7 @@ export const useSettings = create<SettingsStore>((set, get) => ({
     if (patch.fontFamily !== undefined) applyMonoFont(monoStack(patch.fontFamily as MonoFont))
     // Appearance and Agent defaults persist at once for new / other windows.
     const immediate =
+      patch.shortcutPreset !== undefined ||
       patch.shortcutOverrides !== undefined ||
       patch.locale !== undefined ||
       patch.gitLocale !== undefined ||

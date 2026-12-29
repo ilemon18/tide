@@ -10,7 +10,37 @@ export type CommandDefinition = {
   macDefaults?: readonly string[]
 }
 
-export function defaultBindings(command: CommandDefinition, mac: boolean): readonly string[] {
+export type ShortcutPreset = 'vscode' | 'idea'
+
+// Only replace commands with a counterpart or a conflicting Tide binding.
+const IDEA: Record<string, { defaults: string[]; macDefaults?: string[] }> = {
+  'view.commands': { defaults: ['Mod+Shift+a'] },
+  'agent.ask': { defaults: ['Mod+Shift+p'] },
+  'view.quickOpen': { defaults: ['Mod+Shift+n'], macDefaults: ['Mod+Shift+o'] },
+  'app.newWindow': { defaults: ['Mod+Alt+n'], macDefaults: ['Mod+Shift+n'] },
+  'view.projects': { defaults: ['Mod+Shift+o'], macDefaults: ['Mod+Alt+p'] },
+  'view.gotoLine': { defaults: ['Mod+g'], macDefaults: ['Mod+l'] },
+  'view.goToSymbol': { defaults: ['Mod+f12'] },
+  'view.explorer': { defaults: ['Alt+1'], macDefaults: ['Mod+1'] },
+  'view.structure': { defaults: ['Alt+7'], macDefaults: ['Mod+7'] },
+  'view.git': { defaults: ['Alt+9'], macDefaults: ['Mod+9'] },
+  'view.panel': { defaults: ['Alt+f12'] },
+  'view.sidebar': { defaults: ['Mod+Shift+b'] },
+  'view.back': { defaults: ['Mod+Alt+arrowleft'], macDefaults: ['Mod+['] },
+  'view.forward': { defaults: ['Mod+Alt+arrowright'], macDefaults: ['Mod+]'] },
+  'tab.next': { defaults: ['Alt+arrowright'], macDefaults: ['Mod+Shift+]'] },
+  'tab.prev': { defaults: ['Alt+arrowleft'], macDefaults: ['Mod+Shift+['] },
+  'tab.closeCurrent': { defaults: ['Mod+f4'], macDefaults: ['Mod+w'] },
+  'editor.definition': { defaults: ['Mod+b'] },
+  'editor.findReferences': { defaults: ['Alt+f7'] },
+  'editor.format': { defaults: ['Mod+Alt+l'] },
+  'tree.rename': { defaults: ['Shift+f6'] },
+  'prefs.open': { defaults: ['Mod+Alt+s'], macDefaults: ['Mod+,'] },
+}
+
+export function defaultBindings(command: CommandDefinition, mac: boolean, preset: ShortcutPreset = 'vscode'): readonly string[] {
+  const idea = preset === 'idea' && IDEA[command.id]
+  if (idea) return mac && idea.macDefaults ? idea.macDefaults : idea.defaults
   return mac && command.macDefaults ? command.macDefaults : command.defaults
 }
 
@@ -35,6 +65,10 @@ export const COMMANDS: readonly CommandDefinition[] = [
   {id: 'agent.ask', groupKey: 'commands.group.agent', titleKey: 'commands.agent.ask', scope: 'app', defaults: ['Mod+Shift+a']},
   {id: 'agent.tasks', groupKey: 'commands.group.agent', titleKey: 'commands.agent.tasks', scope: 'app', defaults: ['Mod+Shift+j']},
   {id: 'agent.nextTask', groupKey: 'commands.group.agent', titleKey: 'commands.agent.nextTask', scope: 'app', defaults: ['Mod+Shift+.']},
+  {id: 'view.timeline', groupKey: 'commands.group.view', titleKey: 'flow.history', scope: 'app', defaults: []},
+  {id: 'terminal.services', groupKey: 'commands.group.terminal', titleKey: 'flow.services', scope: 'app', defaults: []},
+  {id: 'agent.variants', groupKey: 'commands.group.agent', titleKey: 'flow.variants', scope: 'app', defaults: []},
+  {id: 'browser.inspect', groupKey: 'commands.group.agent', titleKey: 'flow.inspect', scope: 'app', defaults: []},
   {id: 'browser.open', groupKey: 'commands.group.agent', titleKey: 'commands.browser.open', scope: 'app', defaults: []},
   {id: 'tab.closeOthers', groupKey: 'commands.group.tabs', titleKey: 'commands.tab.closeOthers', scope: 'app', defaults: []},
   {id: 'tab.closeLeft', groupKey: 'commands.group.tabs', titleKey: 'commands.tab.closeLeft', scope: 'app', defaults: []},

@@ -12,7 +12,8 @@ vi.mock('../lib/paths', async (importOriginal) => ({
 
 vi.mock('../store/settings', async () => {
   const { create } = await import('zustand')
-  return { DEFAULT_SETTINGS: { agentTaskSounds: false, agentFailedSound: true, agentWaitingSound: true, agentPlanSound: true, agentCompletedSound: true, notificationCenterEnabled: true, tabSize: 2, autoSave: false, wordWrap: false }, AGENT_CUSTOM_PROMPT_MAX_CHARS: 8000, useSettings: create(() => ({
+  const { defaultVoice } = await import('../lib/agentVoice')
+  return { DEFAULT_SETTINGS: { agentVoice: defaultVoice, agentTaskSounds: false, agentFailedSound: true, agentWaitingSound: true, agentPlanSound: true, agentCompletedSound: true, notificationCenterEnabled: true, tabSize: 2, autoSave: false, wordWrap: false }, AGENT_CUSTOM_PROMPT_MAX_CHARS: 8000, useSettings: create(() => ({
 lightweightMode: false, locale: 'en', appearance: 'light', themeLight: 'tide', themeDark: 'dark-modern', fontFamily: 'default', uiFontSize: 13,
     fontWeight: 400, fontItalic: false, uiFontWeight: 400, uiFontItalic: false, rainbowBrackets: true, dimUnusedImports: true,
     fontSize: 14, ligatures: false, autoSave: false, editorRecovery: false, wordWrap: true, tabSize: 4, formatMode: 'off',
@@ -60,6 +61,7 @@ vi.mock('./Icon', () => ({ Icon: () => <span /> }))
 vi.mock('./TideMark', () => ({ TideMark: () => <span /> }))
 vi.mock('./AgentProviderIcon', () => ({ AgentProviderIcon: () => <span /> }))
 
+import { defaultVoice } from '../lib/agentVoice'
 import { setVoiceDraft } from '../lib/agentVoiceDraft'
 import { SettingsView } from './SettingsView'
 import { applyLocale, t } from '../i18n'
@@ -73,7 +75,7 @@ beforeEach(() => {
   applyLocale('en')
   useUi.setState({ settingsSection: 'general' })
   useUpdate.setState({ status: 'idle', info: null, percent: 0, error: null, installedTo: '' })
-  useSettings.setState({ iconTheme: 'material', configBackupEnabled: false, configBackupFolder: '', agentEnabled: true, agentTaskAlerts: true, agentRecovery: false,
+  useSettings.setState({ agentVoice: defaultVoice, iconTheme: 'material', configBackupEnabled: false, configBackupFolder: '', agentEnabled: true, agentTaskAlerts: true, agentRecovery: false,
     agentTaskSounds: false, agentCompletedSound: true, agentWaitingSound: true, agentPlanSound: true, agentFailedSound: true })
   vi.clearAllMocks()
   Object.defineProperty(HTMLElement.prototype, 'scrollTo', { configurable: true, value: vi.fn() })
@@ -91,6 +93,14 @@ function selectSection(section: SettingsSectionId) {
 it('keeps unsaved voice fields across settings sections without saving credentials', () => {
   render(<SettingsView />)
   selectSection('agent')
+  const toggle = screen.getByRole('switch', { name: t('voice.title') })
+  expect(toggle.getAttribute('aria-checked')).toBe('false')
+  expect(screen.queryByLabelText(t('settings.agent.custom.modelId'))).toBeNull()
+  fireEvent.click(toggle)
+  const agentVoice = { ...defaultVoice, showButton: true }
+  expect(useSettings.getState().patch).toHaveBeenCalledWith({ agentVoice })
+  vi.mocked(useSettings.getState().patch).mockClear()
+  act(() => useSettings.setState({ agentVoice }))
   const model = () => screen.getByLabelText<HTMLInputElement>(t('settings.agent.custom.modelId'))
   const key = () => screen.getByLabelText<HTMLInputElement>(t('settings.agent.custom.apiKey'))
   fireEvent.change(model(), { target: { value: 'unfinished' } })

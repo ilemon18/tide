@@ -719,6 +719,14 @@ fn main() {
             browser::browser_open,
             browser::browser_open_external,
             browser::browser_read,
+            browser::browser_inspect,
+            commands::timeline::timeline,
+            commands::timeline::timeline_commits,
+            commands::variants::variant,
+            commands::variants::variant_report,
+            commands::variants::variant_list,
+            commands::variants::variant_draft,
+            commands::terminal::local_port,
             browser::browser_close,
             browser::browser_state,
             // in-app update
@@ -791,6 +799,9 @@ fn main() {
             }
         })
         .setup(|app| {
+            if let Ok(dir) = app.path().app_log_dir() {
+                commands::runtime::install_panic_log(dir);
+            }
             update::prepare_startup(app.handle());
             // Expired agent attachments are swept once per launch: no timer, and the cache never
             // grows across sessions the user never pasted anything in.

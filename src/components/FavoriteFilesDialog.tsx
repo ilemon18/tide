@@ -18,7 +18,7 @@ import { QuickOverlay } from './overlay/Overlay'
 
 function Keycap({ children }: { children: React.ReactNode }) {
   return (
-    <kbd className="inline-flex h-5 min-w-5 items-center justify-center rounded-[var(--r-control)] bg-panel px-1 text-2xs leading-none text-muted">
+    <kbd className="inline-flex h-5 min-w-5 items-center justify-center rounded-[4px] border border-fg/10 bg-hover-strong px-1 font-sans text-2xs font-medium leading-none text-fg/80 shadow-[0_1px_0_var(--c-line)]">
       {children}
     </kbd>
   )
@@ -188,7 +188,7 @@ export function FavoriteFilesDialog() {
           ))}
         </div>
 
-        <div aria-hidden="true" className="flex shrink-0 flex-wrap items-center justify-end gap-x-4 gap-y-1 px-3 pb-2.5 pt-1 text-2xs text-muted">
+        <div aria-hidden="true" className="flex shrink-0 flex-wrap items-center justify-start gap-x-4 gap-y-1 px-3 pb-2.5 pt-1 text-2xs text-muted">
           <ShortcutHint label={t('favorites.shortcutNavigate')}>
             <Keycap><Icon name="arrow-up" size={11} /></Keycap>
             <Keycap><Icon name="arrow-down" size={11} /></Keycap>

@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, expect, it, vi } from 'vitest'
-import { readBookmarks, shortcutChars, toggleBookmark, validCommand } from './projectShortcuts'
+import { commandAliases, nameCommand, readBookmarks, shortcutChars, toggleBookmark, validCommand } from './projectShortcuts'
 
 afterEach(() => { vi.restoreAllMocks(); localStorage.clear() })
 
@@ -8,9 +8,13 @@ it('separates projects, filters and commands and removes explicit bookmarks', ()
   const filters = { include: './src', exclude: '*.test.ts' }
   expect(toggleBookmark('/one', 'scopes', filters)).toEqual([filters])
   expect(toggleBookmark('/one', 'commands', 'pnpm dev')).toEqual(['pnpm dev'])
+  expect(nameCommand('/one','pnpm dev','Web')).toBe(true)
+  expect(nameCommand('/two','pnpm dev','Web')).toBe(false)
+  expect(commandAliases('/one').get('pnpm dev')).toBe('Web')
   expect(readBookmarks('/two', 'commands')).toEqual([])
   expect(readBookmarks('/one', 'scopes')).toEqual([filters])
   expect(toggleBookmark('/one', 'commands', 'pnpm dev')).toEqual([])
+  expect(commandAliases('/one').size).toBe(0)
   expect(readBookmarks('/one', 'commands')).toEqual([])
 })
 

@@ -1,6 +1,7 @@
 ---
 summary: PTY output, keyboard, IME and geometry
 scope:
+  - src/components/ServiceList*.tsx
   - .ai/terminal.md
   - src/components/TerminalView.tsx
   - src/components/TerminalDock.tsx
@@ -48,3 +49,4 @@ Rust owns PTY lifetime and reaping; frontend sends input/resize/close and consum
 - `TerminalOutput` trims hidden and unmounted tails to the current profile. Visible writes drain in order, adapting to callback latency on Windows. Coalesce visible fits and wait on resize or drag end for valid geometry.
 - Tab dragging stays within pin boundaries and flushes the last movement on release. Hiding keeps processes alive. Label running tab closure as process termination and exited tab closure as dismissal. TerminalPanel switches header tabs with arrows, Home and End. Enter and Space on a tab focus its terminal. Nested actions own their own keys.
 - Drive-qualified trace locations retain spaces before workspace matching, including Python and JS frames.
+- Claim a service launch once before opening its dedicated PTY. Never replay it as shell input. Reset ownership on retarget/restart. Only explicit local port probes may show listener metadata. Output hints and OS process IDs grant no termination rights. Stop through the owned terminal or [Go Live](./live-preview.md).

@@ -91,6 +91,12 @@ export function buildCommands(includeUnavailable = false, captureSources = true)
   const editorSource = agentEnabled && captureSources ? editorSelections.read(tabs.activeGroupId) : null
   const terminalSource = agentEnabled && captureSources && terminal.activeId ? terminalSelections.read(terminal.activeId) : null
 
+  function openAgentTool(mode:'inspect'|'variants') {
+    if (!root || !agentEnabled) return
+    const tab = tabs.tabs?.find(v => v.id === tabs.activeId && v.root === root.id && v.kind === 'chat')
+    const chatId = tab ? tab.id.slice(5) : useAgent.getState().newChat(root.id)
+    if (chatId) ui.openProjectTool({root:root.id,chatId,mode})
+  }
   const actions: { id: string; run: Command['run'] }[] = [
     { id: 'folder.open', run: () => openFolderDialog() },
     { id: 'file.open', run: () => openFileDialog() },
@@ -115,6 +121,13 @@ export function buildCommands(includeUnavailable = false, captureSources = true)
     { id: 'agent.tasks', run: () => runRuntimeCommand('agent.tasks') },
     // The set of pending tasks can change while the palette is open.
     { id: 'agent.nextTask', run: () => runRuntimeCommand('agent.nextTask') },
+    { id: 'view.timeline', run: () => {
+      const tab = tabs.tabs?.find(v => v.id === tabs.activeId && v.kind === 'file' && v.root === root?.id)
+      if (root) ui.openProjectTool({mode:'history',root:root.id,rel:tab?.rel ?? ''})
+    } },
+    { id: 'terminal.services', run: () => { if (root) ui.openProjectTool({mode:'services',root:root.id}) } },
+    { id: 'agent.variants', run: () => openAgentTool('variants') },
+    { id: 'browser.inspect', run: () => openAgentTool('inspect') },
     { id: 'browser.open', run: () => void openBrowserFlow() },
 
     {
@@ -295,7 +308,9 @@ export function commandAvailable(id: string): boolean {
   if (id === 'view.back' || id === 'view.forward') {
     return useTabs.getState().canNavigate(id === 'view.back' ? 'back' : 'forward')
   }
-  if (id === 'agent.ask') return useSettings.getState().agentEnabled && Boolean(activeRoot())
+  if (id === 'view.timeline' || id === 'terminal.services') return Boolean(activeRoot())
+  if (id === 'browser.inspect') return Boolean(activeRoot() && useSettings.getState().agentEnabled && useSettings.getState().browserEnabled)
+  if (id === 'agent.ask' || id === 'agent.variants') return useSettings.getState().agentEnabled && Boolean(activeRoot())
   if (id === 'agent.tasks' || id === 'agent.nextTask') {
     return useSettings.getState().agentEnabled && Boolean(activeRoot()) && runtimeCommandAvailable(id)
   }

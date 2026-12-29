@@ -158,6 +158,9 @@ export function StatusBar({ zoomed, onZoom }: {
   }
   return (
     <div className="tide-status-bar tide-chrome flex h-[28px] shrink-0 items-center gap-3 overflow-x-auto overflow-y-hidden whitespace-nowrap bg-status-bar px-2.5 text-xs text-muted">
+      {activeRoot && <button className="toolbar-icon" aria-label={t('flow.history')} data-tip={t('flow.history')}
+        onClick={() => useUi.getState().openProjectTool({ mode:'history', root:activeRoot.id,
+          rel:active?.root === activeRoot.id && active.kind === 'file' ? active.rel : '' })}><Icon name="clock" size={13} /></button>}
       {favoriteFilesVisible ? (
         <button
           onClick={() => setOverlay('favorites')}
@@ -278,17 +281,11 @@ export function StatusBar({ zoomed, onZoom }: {
 
       {languageText ? <span className="text-fg/75">{languageText}</span> : null}
       <div className="status-trailing flex shrink-0 items-center gap-1.5">
-        {(onZoom || notificationsEnabled) && <div className="flex items-center gap-0.5">
-          {onZoom && <button type="button" className="toolbar-icon aria-pressed:bg-accent/10 aria-pressed:text-accent"
-            aria-label={t(zoomed ? 'layout.restorePane' : 'layout.maxPane')} aria-pressed={zoomed}
-            data-tip={t(zoomed ? 'layout.restorePane' : 'layout.maxPane')} onClick={onZoom}>
-            <Icon name={zoomed ? 'window-restore' : 'window-maximize'} size={12} />
-          </button>}
-          {notificationsEnabled && <button type="button" className="toolbar-icon" aria-label={t('notifications.title')}
-            data-tip={t('notifications.title')} aria-haspopup="dialog" onClick={() => setOverlay('notifications')}>
-            <Icon name="clock" size={13} />
-          </button>}
-        </div>}
+        {onZoom && <button type="button" className="toolbar-icon aria-pressed:bg-accent/10 aria-pressed:text-accent"
+          aria-label={t(zoomed ? 'layout.restorePane' : 'layout.maxPane')} aria-pressed={zoomed}
+          data-tip={t(zoomed ? 'layout.restorePane' : 'layout.maxPane')} onClick={onZoom}>
+          <Icon name={zoomed ? 'window-restore' : 'window-maximize'} size={12} />
+        </button>}
         <UpdateBadge primary={IS_PRIMARY_WINDOW} />
         <GoLive />
         <button
@@ -315,6 +312,10 @@ export function StatusBar({ zoomed, onZoom }: {
             {memoryLabel}
           </button>
         ) : null}
+        {notificationsEnabled && <button type="button" className="toolbar-icon" aria-label={t('notifications.title')}
+          data-tip={t('notifications.title')} aria-haspopup="dialog" onClick={() => setOverlay('notifications')}>
+          <Icon name="clock" size={13} />
+        </button>}
       </div>
     </div>
   )

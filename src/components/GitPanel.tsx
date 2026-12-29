@@ -1,3 +1,4 @@
+import { Splitter } from './Splitter'
 import { IconButton } from './Button'
 import { PanelError, PanelLoading } from './PanelState'
 import { TideEmptyState } from './TideMark'
@@ -93,10 +94,14 @@ type GitScrollState = {
 
 const GitScrollContext = createContext<GitScrollState | null>(null)
 
-/** Reset to the intrinsic row count before measuring wrapped text. CSS caps the visible height. */
-function resizeCommitBox(el: HTMLTextAreaElement) {
-  el.style.height = 'auto'
-  el.style.height = `${el.scrollHeight}px`
+const COMMIT_ROWS_KEY = 'tide.git.commitRows'
+const COMMIT_LINE_HEIGHT = 20
+
+function readCommitRows() {
+  try {
+    const saved = localStorage.getItem(COMMIT_ROWS_KEY)
+    return saved === '2' || saved === '3' ? Number(saved) : 1
+  } catch { return 1 }
 }
 
 function GitCommitComposer({
@@ -117,27 +122,24 @@ function GitCommitComposer({
   onOptions: (anchor: HTMLButtonElement) => void
 }) {
   const t = useT()
-  useLayoutEffect(() => {
-    const el = textareaRef.current
-    if (el) resizeCommitBox(el)
-  }, [message, textareaRef])
-
-  // Resizing the sidebar changes wrapping, so remeasure; react to width only to avoid loops with height
-  useEffect(() => {
-    const el = textareaRef.current
-    if (!el) return
-    let width = el.clientWidth
-    const ro = new ResizeObserver(() => {
-      if (el.clientWidth === width) return
-      width = el.clientWidth
-      resizeCommitBox(el)
-    })
-    ro.observe(el)
-    return () => ro.disconnect()
-  }, [textareaRef])
+  const [rows, setRows] = useState(readCommitRows)
+  // Keep fractional motion across frames, including the final delta flushed on pointerup.
+  const drag = useRef({ start: rows, delta: 0, next: rows })
+  const resize = (delta: number) => {
+    const state = drag.current
+    state.delta += delta
+    const steps = Math.sign(state.delta) * Math.round(Math.abs(state.delta) / COMMIT_LINE_HEIGHT)
+    state.next = Math.max(1, Math.min(3, state.start + steps))
+    setRows(state.next)
+  }
+  const saveRows = () => {
+    const { next } = drag.current
+    drag.current = { start: next, delta: 0, next }
+    try { localStorage.setItem(COMMIT_ROWS_KEY, String(next)) } catch { /* storage unavailable */ }
+  }
 
   return (
-    <div className="rounded-[var(--r-control)] border border-line bg-bg p-1.5 focus-within:border-accent">
+    <div className="relative flex items-end gap-1 rounded-[var(--r-control)] border border-line bg-bg p-1.5 focus-within:border-accent">
       <textarea
         ref={textareaRef}
         value={message}
@@ -149,20 +151,12 @@ function GitCommitComposer({
           }
         }}
         placeholder={placeholder}
-        rows={2}
+        rows={rows}
+        style={{ lineHeight: `${COMMIT_LINE_HEIGHT}px` }}
         spellCheck={false}
-        className="block max-h-[4lh] w-full resize-none overflow-y-auto bg-transparent text-sm leading-5 outline-none placeholder:text-muted/60"
+        className="my-0.5 min-w-0 flex-1 resize-none overflow-y-auto bg-transparent text-sm outline-none placeholder:text-muted/60"
       />
-      <div className="mt-1 flex items-center justify-between gap-2">
-        <button
-          data-tip={submitHint}
-          aria-description={submitHint}
-          disabled={!canSubmit}
-          onClick={onSubmit}
-          className="ui-filled min-w-0 cursor-pointer truncate rounded-inline bg-accent px-3 py-1 text-xs font-medium text-accent-fg enabled:hover:brightness-105 enabled:active:brightness-95 disabled:cursor-not-allowed disabled:opacity-40"
-        >
-          {submitLabel}
-        </button>
+      <div className="flex max-w-[55%] shrink-0 items-center gap-1">
         <button
           type="button"
           aria-label={t('git.commitOptions')}
@@ -177,6 +171,24 @@ function GitCommitComposer({
             ? <Icon name="refresh" size={14} className="animate-spin text-accent" />
             : <Icon name="more" size={16} />}
         </button>
+        <button
+          data-tip={submitHint}
+          aria-description={submitHint}
+          disabled={!canSubmit}
+          onClick={onSubmit}
+          className="ui-filled min-w-0 cursor-pointer truncate rounded-inline bg-accent px-3 py-1 text-xs font-medium text-accent-fg enabled:hover:brightness-105 enabled:active:brightness-95 disabled:cursor-not-allowed disabled:opacity-40"
+        >
+          {submitLabel}
+        </button>
+      </div>
+      <div className="absolute inset-x-2 -bottom-0.5 touch-none">
+        <Splitter direction="h" onDrag={resize} onCommit={saveRows}
+          resize={{
+            label: t('layout.resize', { panel: t('git.commitPlaceholder') }),
+            value: rows, min: 1, max: 3,
+            reset: () => { drag.current.next = 1; setRows(1) },
+          }}
+        />
       </div>
     </div>
   )

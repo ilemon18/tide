@@ -124,3 +124,53 @@ fn current_resident_bytes() -> Option<u64> {
 fn current_resident_bytes() -> Option<u64> {
     None
 }
+
+pub(crate) fn install_panic_log(dir: std::path::PathBuf) {
+    let previous = std::panic::take_hook();
+    std::panic::set_hook(Box::new(move |info| {
+        // Release builds abort immediately after the hook. Never queue this on Tokio.
+        let thread = std::thread::current();
+        let location = info.location().map(|loc| (loc.file(), loc.line(), loc.column()));
+        let record = panic_record(thread.name(), location);
+        if std::fs::create_dir_all(&dir).is_ok() {
+            let _ = crate::paths::write_atomic(&dir.join("panic.log"), record.as_bytes());
+        }
+        previous(info);
+    }));
+}
+
+fn panic_record(thread: Option<&str>, location: Option<(&str, u32, u32)>) -> String {
+    let timestamp = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_secs();
+    // Panic payloads and arbitrary thread names can contain user data.
+    let worker = match thread {
+        Some("main") => "main",
+        Some("tokio-rt-worker") => "tokio-rt-worker",
+        _ => "other",
+    };
+    let source = match location {
+        Some((file, line, column)) => {
+            let name = file.rsplit(['/', '\\']).next().unwrap_or("unknown");
+            format!("{name}:{line}:{column}")
+        }
+        None => "unknown".to_owned(),
+    };
+    format!(
+        "unix={timestamp} tide={} arch={} thread={worker} panic={source}\n",
+        env!("CARGO_PKG_VERSION"),
+        std::env::consts::ARCH
+    )
+}
+
+#[test]
+fn panic_metadata_omits_build_paths_and_custom_thread_names() {
+    for file in ["/private/user/task.rs", r"C:\private\user\task.rs"] {
+        let record = panic_record(Some("private-job"), Some((file, 288, 12)));
+        assert!(record.contains("thread=other panic=task.rs:288:12"));
+        assert!(!record.contains("private"));
+    }
+    assert!(panic_record(Some("tokio-rt-worker"), None)
+        .contains("thread=tokio-rt-worker panic=unknown"));
+}

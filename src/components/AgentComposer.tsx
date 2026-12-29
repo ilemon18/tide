@@ -410,11 +410,11 @@ export function AgentComposer({
   // A pending plan may only send when the loaded card can be continued and the draft has real content.
   const pending = normalizeAgentDraft({ text: draft, mentions, command, skills, attachments })
   const hasContent = hasAgentDraftContent(pending)
-  const showVoice = useSettings(s => s.agentVoice?.showButton !== false)
+  const showVoice = useSettings(s => s.agentVoice?.showButton === true)
   const range = useRef<VoiceRange | undefined>(undefined)
   const original = useRef<unknown>(undefined)
   const voiceTab = `chat:${dropChatId}`
-  const voice = useVoiceInput(autoFocusKey && !disabled ? JSON.stringify([root,dropChatId]) : '', (text,manual) => {
+  const voice = useVoiceInput(showVoice && autoFocusKey && !disabled ? JSON.stringify([root,dropChatId]) : '', (text,manual) => {
     const state = useAgent.getState()
     const chat = state.chats[dropChatId]
     const current = state.chatDrafts[dropChatId]
@@ -425,8 +425,8 @@ export function AgentComposer({
       prepareAgentRequest(chat,{...current,mentions:current?.mentions ?? [],text:next}).requestChars <= budget.agentCompactChars())
     if (inserted) setTrigger(null)
     return !!inserted
-  }, voiceTab)
-  const phase = voice.state.phase
+  }, showVoice ? voiceTab : undefined)
+  const phase = showVoice ? voice.state.phase : 'idle'
   const activeVoice = phase !== 'idle'
   function record() {
     if (composingRef.current) return

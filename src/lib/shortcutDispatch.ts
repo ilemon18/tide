@@ -13,13 +13,14 @@ export function dispatchShortcut(event: KeyboardEvent): boolean {
   const ui = useUi.getState()
   if (ui.confirmReq || ui.promptReq || ui.unsavedReq || ui.overlay || hasOpenOverlay() || document.querySelector('[data-shortcut-dialog]')) return false
   const mac = isMac()
+  const { shortcutOverrides, shortcutPreset } = useSettings.getState()
   const key = shortcutFromEvent(event, mac)
   if (!key) return false
   // Candidate selection/composition always owns ordinary text. Modified app shortcuts remain usable
   // with WebKit's Process events, just as they were before customization.
   if ((event.isComposing || event.keyCode === 229) && !event.metaKey && !event.ctrlKey) return false
   const identity = shortcutIdentity(key, mac)
-  const resolved = resolveShortcuts(useSettings.getState().shortcutOverrides, mac)
+  const resolved = resolveShortcuts(shortcutOverrides, mac, shortcutPreset)
   const definition = COMMANDS.find(command => resolved[command.id]?.some(binding => shortcutIdentity(binding, mac) === identity))
   if (!definition || !commandAvailable(definition.id)) return false
   if ((definition.id === 'agent.tasks' || definition.id === 'agent.nextTask') &&

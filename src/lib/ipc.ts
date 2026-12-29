@@ -1,4 +1,5 @@
 import type { VoiceSettings } from './agentVoice'
+import type { ShortcutPreset } from './commandRegistry'
 import type { ShortcutOverrides } from './shortcuts'
 import { invoke } from '@tauri-apps/api/core'
 import type { GitLocale, Locale } from '../i18n/types'
@@ -233,6 +234,7 @@ export type GitStatus = {
 export type MonoFont = 'jetbrains' | 'fira' | 'consolas' | 'smiley-sans' | 'ibm-plex' | 'source-code' | 'system'
 
 export type Settings = {
+  shortcutPreset: ShortcutPreset
   shortcutOverrides: ShortcutOverrides
   schemaVersion: number
   /** UI language: en (default) | zh-CN | ja | es */
@@ -772,6 +774,7 @@ export type AgentTurnChangeFile = {
 
 /** Net file changes of one finished turn plus the baseline an undo restores. */
 export type AgentTurnChanges = {
+  notes?: import('./reviewNotes').ReviewNote[]
   /** Unreferenced Git trees: undo works until `git gc` prunes them */
   snapshot: { worktree: string; index?: string; afterWorktree?: string; afterIndex?: string }
   head?: string
@@ -873,7 +876,19 @@ export type AgentChatListResult = {
 
 export type LiveInfo = { id: string; root: string; rel: string; port: number; url: string }
 
+export type Timeline = { enabled: boolean; excluded: string[]; items: { auto: boolean; agent: boolean; rel: string; hash: string; time: number; size: number }[]; text: string | null }
+export type VariantReport = { provider:string; model:string; running:boolean; dirty:boolean; pending:number; checks:string[][] }
+export type Variant = { report?: VariantReport | null; id: string; path: string; branch: string; base: string; head: string; changes: string; status: string }
 export const api = {
+  timelineCommits: (root: string, rel: string, sha?: string) => invoke<string>('timeline_commits',{root,rel,sha}),
+  timeline: (root: string, action = 'list', hash?: string) => invoke<Timeline>('timeline', { root, action, hash }),
+  variantReport: (root: string, report: VariantReport) => invoke<void>('variant_report',{root,report}),
+  variantList: (root: string) => invoke<{id:string; base:string; target:string}[]>('variant_list',{root}),
+  variantDraft: (root: string) => invoke<string | null>('variant_draft',{root}),
+  variant: (root: string, action: 'base' | 'create' | 'read' | 'remove' | 'open' | 'merge' | 'patch', id = '', base = '', prompt?: string, expected?: string[]) =>
+    invoke<Variant>('variant', { root, action, id, base, prompt, expected }),
+  localPort: (port: number) => invoke<{open:boolean; owner:string|null}>('local_port', { port }),
+  browserInspect: (action: string, session: string) => invoke<string>('browser_inspect', { action, session }),
   voiceStart: (id: string, expected: VoiceSettings, base: string, retry = false, preview = false) =>
     invoke<string>('voice_start', { id, expected, base, retry, preview }),
   voicePrivacy: () => invoke<void>('voice_privacy'),
@@ -949,8 +964,8 @@ export const api = {
   readAudio: (root: string, rel: string) =>
     invoke<ArrayBuffer>('read_audio_file', { root, rel }),
   statFile: (root: string, rel: string) => invoke<FileStat>('stat_file', { root, rel }),
-  writeFile: (root: string, rel: string, content: string) =>
-    invoke<SavedFile>('write_text_file', { root, rel, content }),
+  writeFile: (root: string, rel: string, content: string, auto?: boolean) =>
+    invoke<SavedFile>('write_text_file', { root, rel, content, auto }),
   /** Raw bytes of a pasted or dropped image; Tide stores it under its cache and returns the path */
   writeBinaryFile: (root: string, name: string, bytes: Uint8Array) =>
     invoke<StoredAttachment>('write_binary_file', { root, name, bytes: Array.from(bytes) }),
@@ -1146,8 +1161,8 @@ export const api = {
     }),
 
   // ---- Terminal ----
-  ptyOpen: (root: string | null, rel: string | null, cols: number, rows: number, dark: boolean) =>
-    invoke<string>('pty_open', { root, rel, cols, rows, dark }),
+  ptyOpen: (root: string | null, rel: string | null, cols: number, rows: number, dark: boolean, service?: string) =>
+    invoke<string>('pty_open', { root, rel, cols, rows, dark, service }),
   ptyAck: (id: string, checkpoint: number) => invoke<void>('pty_ack', { id, checkpoint }),
   ptyWrite: (id: string, data: string) => invoke<void>('pty_write', { id, data }),
   ptyResize: (id: string, cols: number, rows: number) => invoke<void>('pty_resize', { id, cols, rows }),

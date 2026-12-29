@@ -6,7 +6,7 @@ import type { ShortcutOverrides } from '../lib/shortcuts'
 const { confirm, toast } = vi.hoisted(() => ({ confirm: vi.fn(), toast: vi.fn() }))
 vi.mock('../store/settings', async () => {
   const { create } = await import('zustand')
-  const useSettings = create(() => ({ shortcutOverrides: {} as ShortcutOverrides,
+  const useSettings = create(() => ({ shortcutPreset: 'vscode', shortcutOverrides: {} as ShortcutOverrides,
     patch: (patch: { shortcutOverrides: ShortcutOverrides }) => useSettings.setState(patch) }))
   return { useSettings }
 })
@@ -19,7 +19,7 @@ import { applyLocale, t } from '../i18n'
 
 beforeEach(() => {
   applyLocale('en')
-  useSettings.setState({ shortcutOverrides: {} })
+  useSettings.setState({ shortcutPreset: 'vscode', shortcutOverrides: {} })
   confirm.mockReset().mockResolvedValue(false)
   toast.mockReset()
 })
@@ -78,6 +78,25 @@ it('searches ids and keys, removes a single alias and restores default ownership
   expect(row(container, 'tree.rename').getByText('F2')).toBeTruthy()
 })
 
+it('switches clean keymaps directly and only overwrites custom bindings after confirmation', async () => {
+  render(<ShortcutSettings />)
+  const pick = async (name: string) => {
+    fireEvent.click(screen.getByRole('button', { name: t('shortcuts.preset') }))
+    await act(async () => { fireEvent.click(within(screen.getByRole('menu')).getByText(name)) })
+  }
+  await pick('IntelliJ IDEA')
+  expect(confirm).not.toHaveBeenCalled()
+  expect(useSettings.getState()).toMatchObject({ shortcutPreset: 'idea', shortcutOverrides: {} })
+  const shortcutOverrides = { 'editor.definition': [], 'file.open': ['Mod+b'] }
+  act(() => useSettings.setState({ shortcutOverrides }))
+  await pick('VS Code')
+  expect(confirm).toHaveBeenCalledWith(expect.objectContaining({ danger: true, message: t('shortcuts.switchMessage') }))
+  expect(useSettings.getState()).toMatchObject({ shortcutPreset: 'idea', shortcutOverrides })
+  confirm.mockResolvedValueOnce(true)
+  await pick('VS Code')
+  expect(useSettings.getState()).toMatchObject({ shortcutPreset: 'vscode', shortcutOverrides: {} })
+})
+
 it('requires confirmation before restoring all shortcuts', async () => {
   useSettings.setState({ shortcutOverrides: { 'agent.ask': ['Mod+Shift+i'] } })
   render(<ShortcutSettings />)
@@ -101,6 +120,8 @@ it('updates mounted shortcut hints immediately after external settings changes',
   function Hint() { return <span data-testid="hint">{useShortcut('agent.ask')}</span> }
   render(<Hint />)
   expect(screen.getByTestId('hint').textContent).toBe('⌘⇧A')
+  act(() => useSettings.setState({ shortcutPreset: 'idea' }))
+  expect(screen.getByTestId('hint').textContent).toBe('⌘⇧P')
   act(() => useSettings.setState({ shortcutOverrides: { 'agent.ask': ['Mod+Shift+i'] } }))
   expect(screen.getByTestId('hint').textContent).toBe('⌘⇧I')
   act(() => useSettings.setState({ shortcutOverrides: { 'agent.ask': [] } }))

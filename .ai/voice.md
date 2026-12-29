@@ -15,6 +15,7 @@ keywords:
 ---
 # Voice input
 
+- The shared `agentVoice.showButton` switch gates setup, the composer microphone, shortcut and recording. Turning it off cancels active capture and retains saved configuration.
 - Keep setup open and unsaved fields (including credentials) in memory per tab across focus, visibility
   and section changes. Clear on cancel, successful submission, reset or final tab close.
 - One window owns the in-memory recording and retry. Cancel on owner loss, hide and exit. See

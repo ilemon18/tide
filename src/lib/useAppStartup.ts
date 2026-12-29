@@ -32,6 +32,7 @@ export function useAppStartup(welcomeSession?: WelcomeSession) {
     installEditorSession()
     installAgentEvents()
     installAgentBridge()
+    let stopReport: (() => void) | undefined
     let cancelled = false
     let startupFile: string | null = null
     let startupFinished = false
@@ -148,6 +149,19 @@ export function useAppStartup(welcomeSession?: WelcomeSession) {
         // Chat tabs are restored on every startup path (launch args / saved project / blank):
         // they are filtered by the roots that are actually open.
         if (!cancelled) await restoreAgentChats()
+        const variantRoot = useWorkspace.getState().roots.find(r => /[\\/]tide-[a-f0-9]{32}$/.test(r.id))
+        if (!cancelled && variantRoot) {
+          const { reportVariant } = await import('./variantReport')
+          if (!cancelled) stopReport = reportVariant(variantRoot.id)
+          const prompt = await api.variantDraft(variantRoot.id).catch(() => null)
+          if (prompt && !cancelled) {
+            const { useAgent } = await import('../store/agent')
+            if (!cancelled && useWorkspace.getState().roots.some(r => r.id === variantRoot.id)) {
+              const id = useAgent.getState().newChat(variantRoot.id)
+              if (id) useAgent.getState().setChatDraft(id, {text:prompt})
+            }
+          }
+        }
         if (!cancelled) {
           startupFinished = true
           // A queued workspace opens first so a launch or queued file can land inside it.
@@ -186,6 +200,7 @@ export function useAppStartup(welcomeSession?: WelcomeSession) {
     return () => {
       cancelled = true
       clearTimeout(revealTimer)
+      stopReport?.()
       unsubscribeVerification()
       unlistenOpenFile?.()
       unlistenOpenWorkspace?.()

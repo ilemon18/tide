@@ -26,3 +26,6 @@ pub mod theme;
 pub(super) mod git_test_repo;
 
 pub mod git_tags;
+
+pub mod timeline;
+pub mod variants;

@@ -731,33 +731,6 @@ export function SettingsView() {
               onChange={(value) => set('agentTaskAlerts', value)}
             />
           </Row>
-          <Row reset={resetFor('agentTaskSounds')} label={t('settings.agent.taskSounds')} hint={t('settings.agent.taskSoundsHint')}>
-            <Toggle ariaLabel={t('settings.agent.taskSounds')} value={settings.agentTaskSounds}
-              disabled={!settings.agentEnabled}
-              onChange={value => {
-                set('agentTaskSounds', value)
-                if (value && useSettings.getState().agentCompletedSound) previewSound('completed')
-              }} />
-          </Row>
-          {settings.agentTaskSounds && ([
-            ['agentCompletedSound', 'settings.agent.completedSound', 'completed'],
-            ['agentWaitingSound', 'settings.agent.waitingSound', 'waiting'],
-            ['agentPlanSound', 'settings.agent.planSound', 'plan'],
-            ['agentFailedSound', 'settings.agent.failedSound', 'failed'],
-          ] as const).map(([key, label, sound]) => (
-            <Row key={key} reset={resetFor(key)} label={t(label)}>
-              <IconButton size="sm" label={t('settings.agent.previewSound', { label: t(label) })}
-                data-tip={t('settings.agent.previewSound', { label: t(label) })}
-                disabled={!settings.agentEnabled} onClick={() => previewSound(sound)}>
-                <Icon name="play" size={13} />
-              </IconButton>
-              <Toggle ariaLabel={t(label)} value={settings[key]} disabled={!settings.agentEnabled}
-                onChange={value => {
-                  set(key, value)
-                  if (value) previewSound(sound)
-                }} />
-            </Row>
-          ))}
           <Row reset={resetFor('browserEnabled')} label={t('settings.agent.browser')} hint={t('settings.agent.browserHint')}>
             <Toggle
               ariaLabel={t('settings.agent.browser')}
@@ -792,8 +765,42 @@ export function SettingsView() {
           </div>
         </Card>
 
-        <Card title={t('voice.title')} reset={resetFor('agentVoice')}>
-          <AgentVoiceSettings />
+        <Card>
+          <Row reset={resetFor('agentTaskSounds')} label={t('settings.agent.taskSounds')} hint={t('settings.agent.taskSoundsHint')}>
+            <Toggle ariaLabel={t('settings.agent.taskSounds')} value={settings.agentTaskSounds}
+              disabled={!settings.agentEnabled}
+              onChange={value => {
+                set('agentTaskSounds', value)
+                if (value && useSettings.getState().agentCompletedSound) previewSound('completed')
+              }} />
+          </Row>
+          {settings.agentTaskSounds && ([
+            ['agentCompletedSound', 'settings.agent.completedSound', 'completed'],
+            ['agentWaitingSound', 'settings.agent.waitingSound', 'waiting'],
+            ['agentPlanSound', 'settings.agent.planSound', 'plan'],
+            ['agentFailedSound', 'settings.agent.failedSound', 'failed'],
+          ] as const).map(([key, label, sound]) => (
+            <Row key={key} reset={resetFor(key)} label={t(label)}>
+              <IconButton size="sm" label={t('settings.agent.previewSound', { label: t(label) })}
+                data-tip={t('settings.agent.previewSound', { label: t(label) })}
+                disabled={!settings.agentEnabled} onClick={() => previewSound(sound)}>
+                <Icon name="play" size={13} />
+              </IconButton>
+              <Toggle ariaLabel={t(label)} value={settings[key]} disabled={!settings.agentEnabled}
+                onChange={value => {
+                  set(key, value)
+                  if (value) previewSound(sound)
+                }} />
+            </Row>
+          ))}
+        </Card>
+
+        <Card>
+          <Row label={t('voice.title')} reset={resetFor('agentVoice')}>
+            <Toggle role="switch" ariaLabel={t('voice.title')} value={settings.agentVoice?.showButton === true}
+              onChange={showButton => set('agentVoice', { ...settings.agentVoice, showButton })} />
+          </Row>
+          {settings.agentVoice?.showButton && <AgentVoiceSettings />}
         </Card>
         <AgentProvidersSettings />
 

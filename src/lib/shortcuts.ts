@@ -1,4 +1,4 @@
-import { COMMANDS, commandDefinition, defaultBindings } from './commandRegistry'
+import { COMMANDS, commandDefinition, defaultBindings, type ShortcutPreset } from './commandRegistry'
 import { shortcutKey } from './keys'
 
 /** Canonical single strokes, e.g. Mod+Shift+a. Empty arrays explicitly disable defaults. */
@@ -81,14 +81,14 @@ export function overridesEqual(a: unknown, b: unknown): boolean {
 }
 
 /** Defaults first, explicit overrides last. A malformed file cannot dispatch two actions for one key. */
-export function resolveShortcuts(overrides: ShortcutOverrides = {}, mac = false): Record<string, string[]> {
+export function resolveShortcuts(overrides: ShortcutOverrides = {}, mac = false, preset: ShortcutPreset = 'vscode'): Record<string, string[]> {
   const resolved: Record<string, string[]> = {}
   const owners = new Map<string, string>()
   const commands = [...COMMANDS.filter(c => !Object.prototype.hasOwnProperty.call(overrides, c.id)),
     ...Object.keys(overrides).map(commandDefinition).filter((c): c is NonNullable<typeof c> => Boolean(c))]
   for (const command of commands) {
     resolved[command.id] = []
-    for (const value of overrides[command.id] ?? defaultBindings(command, mac)) {
+    for (const value of overrides[command.id] ?? defaultBindings(command, mac, preset)) {
       const binding = normalizeShortcut(value)
       if (!binding || isReservedShortcut(binding, mac)) continue
       const identity = shortcutIdentity(binding, mac)
@@ -101,20 +101,20 @@ export function resolveShortcuts(overrides: ShortcutOverrides = {}, mac = false)
   return resolved
 }
 
-export function shortcutConflicts(id: string, bindings: readonly string[], overrides: ShortcutOverrides, mac: boolean): string[] {
+export function shortcutConflicts(id: string, bindings: readonly string[], overrides: ShortcutOverrides, mac: boolean, preset: ShortcutPreset = 'vscode'): string[] {
   const identities = new Set(bindings.map(key => shortcutIdentity(key, mac)))
-  return Object.entries(resolveShortcuts(overrides, mac)).filter(([other, keys]) =>
+  return Object.entries(resolveShortcuts(overrides, mac, preset)).filter(([other, keys]) =>
     other !== id && keys.some(key => identities.has(shortcutIdentity(key, mac)))).map(([other]) => other)
 }
 
 /** One immutable settings patch transfers ownership and persists explicit removals atomically. */
-export function assignShortcuts(id: string, bindings: readonly string[], overrides: ShortcutOverrides, mac: boolean): ShortcutOverrides {
+export function assignShortcuts(id: string, bindings: readonly string[], overrides: ShortcutOverrides, mac: boolean, preset: ShortcutPreset = 'vscode'): ShortcutOverrides {
   const next = { ...normalizeOverrides(overrides) }
   const valid = [...new Set(bindings.map(normalizeShortcut).filter((key): key is string =>
     key !== null && !isReservedShortcut(key, mac)))]
   const identities = new Set(valid.map(key => shortcutIdentity(key, mac)))
-  const current = resolveShortcuts(next, mac)
-  for (const other of shortcutConflicts(id, valid, next, mac)) {
+  const current = resolveShortcuts(next, mac, preset)
+  for (const other of shortcutConflicts(id, valid, next, mac, preset)) {
     next[other] = current[other].filter(key => !identities.has(shortcutIdentity(key, mac)))
   }
   // Reinsert so explicit edits also win over malformed/legacy duplicate overrides.

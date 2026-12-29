@@ -22,6 +22,8 @@ static SETTINGS_LOCK: Mutex<()> = Mutex::new(());
 pub struct Settings {
     #[serde(deserialize_with = "deserialize_u32_rounded")]
     pub schema_version: u32,
+    #[serde(deserialize_with = "deserialize_shortcut_preset")]
+    pub shortcut_preset: String,
     /// Per-command key overrides; an empty array explicitly removes the default.
     #[serde(deserialize_with = "deserialize_shortcut_overrides")]
     pub shortcut_overrides: serde_json::Map<String, serde_json::Value>,
@@ -305,6 +307,14 @@ where
     Ok(value.as_bool().unwrap_or(false))
 }
 
+fn deserialize_shortcut_preset<'de, D>(deserializer: D) -> Result<String, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    let value = serde_json::Value::deserialize(deserializer)?;
+    Ok(if value.as_str() == Some("idea") { "idea" } else { "vscode" }.into())
+}
+
 fn deserialize_shortcut_overrides<'de, D>(
     deserializer: D,
 ) -> Result<serde_json::Map<String, serde_json::Value>, D::Error>
@@ -398,6 +408,7 @@ impl Default for Settings {
     fn default() -> Self {
         Self {
             schema_version: 0,
+            shortcut_preset: "vscode".into(),
             shortcut_overrides: serde_json::Map::new(),
             locale: "en".into(),
             appearance: "system".into(),
@@ -1348,18 +1359,21 @@ mod compat {
             serde_json::json!([]),
         ] {
             let settings: Settings = serde_json::from_value(serde_json::json!({
-                "fontSize": 19, "shortcutOverrides": invalid
+                "fontSize": 19, "shortcutPreset": invalid, "shortcutOverrides": invalid
             }))
             .expect("invalid shortcut field must not reset settings");
             assert_eq!(settings.font_size, 19);
+            assert_eq!(settings.shortcut_preset, "vscode");
             assert!(settings.shortcut_overrides.is_empty());
         }
         let settings: Settings = serde_json::from_value(serde_json::json!({
+            "shortcutPreset": "idea",
             "shortcutOverrides": { "agent.ask": ["Mod+Shift+p"], "view.commands": [],
                 "future.command": ["Mod+Shift+i"], "broken": 7, "mixed": [7, "Mod+s"] }
         }))
         .expect("shortcut overrides");
         let out = serde_json::to_value(settings).expect("serialize settings");
+        assert_eq!(out["shortcutPreset"], "idea");
         assert_eq!(
             out["shortcutOverrides"]["view.commands"],
             serde_json::json!([])

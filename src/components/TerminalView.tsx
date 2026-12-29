@@ -1,3 +1,4 @@
+import { claimService } from '../store/terminal'
 import { registerCommandHandlers } from '../lib/commandRuntime'
 import { terminalFocused } from '../store/terminal'
 import { memo, useEffect, useMemo, useRef } from 'react'
@@ -346,10 +347,18 @@ export const TerminalView = memo(function TerminalView({ tab, active }: Props) {
         if (disposed) return
         const cols = term.cols
         const rows = term.rows
-        const id = await api.ptyOpen(tab.root, tab.rel, cols, rows, useSettings.getState().palette.dark)
+        if (tab.service && !claimService(tab)) return
+        const dark = useSettings.getState().palette.dark
+        const id = tab.service && tab.command
+          ? await api.ptyOpen(tab.root, tab.rel, cols, rows, dark, tab.command)
+          : await api.ptyOpen(tab.root, tab.rel, cols, rows, dark)
         const current = useTerminal.getState().tabs.find(item => item.id === tab.id)
-        if (disposed || !current || current.ptyId || current.generation !== tab.generation || current.root !== tab.root) {
+        if ((disposed && !tab.service) || !current || current.ptyId || current.generation !== tab.generation || current.root !== tab.root) {
           void api.ptyClose(id)
+          return
+        }
+        if (disposed) {
+          useTerminal.getState().setPtyId(tab.id,id)
           return
         }
         attach(id)
@@ -360,6 +369,8 @@ export const TerminalView = memo(function TerminalView({ tab, active }: Props) {
           writePty(command + '\r')
         }
       } catch (e) {
+        if (tab.service) useTerminal.setState(s => ({tabs:s.tabs.map(v =>
+          v.id === tab.id && v.generation === tab.generation ? {...v,exited:true,failed:true} : v)}))
         if (!disposed) {
           try {
             term.write(`\r\n\x1b[31m${errorText(e)}\x1b[0m\r\n`)

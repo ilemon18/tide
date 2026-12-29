@@ -14,3 +14,19 @@
 - Git 领先或落后数量变化时保留历史搜索。读取失败可就地重试，提交详情加载完成后也会保留所选的合并父提交。
 - Windows updates start the installer directly so the update script no longer opens in the editor.
 - Windows 更新时直接启动安装程序，避免在编辑器中打开更新脚本。
+
+- Enable local history per project, compare saved versions and open a recovery copy. Add review comments across files to an Agent draft.
+- 按项目开启本地历史，比较已保存的版本并打开恢复副本。在 Agent 差异中跨文件批注，选中后一起加入草稿。
+- Start services from Project Commands, inspect local ports and attach selected element styles or console errors from a local page.
+- 在项目命令中启动服务、查询本机端口。从本机页面选取元素样式或控制台错误，预览后加入对话。
+- Create parallel Git worktrees from the same commit. Compare changes and merge a selected branch. Removing a worktree keeps its branch.
+- 从同一提交创建并行 Git 工作树，比较改动后合并选中的分支。移除工作树会保留分支。
+
+- Voice input is off by default. Turn it on in Agent settings to show the microphone. Configured services keep their previous setting.
+- 语音输入默认关闭，在 Agent 设置中开启后显示麦克风。已配置语音服务的用户保留原开关状态。
+
+- Choose VS Code or IntelliJ IDEA shortcuts in Settings. Switching asks for confirmation before replacing custom bindings.
+- 设置中可切换 VS Code 和 IntelliJ IDEA 快捷键方案。切换前如有自定义快捷键，会先提示确认覆盖。
+
+- Improved cleanup of interrupted WebView requests on macOS. Tide keeps local diagnostics for the latest Rust panic.
+- 改进了 macOS 上 WebView 请求中断后的清理。Tide 会在本机保留最近一次 Rust panic 的诊断信息。

@@ -15,6 +15,18 @@ describe.each([true, false])('shortcut ownership (mac=%s)', mac => {
     expect(new Set(COMMANDS.map(command => command.id)).size).toBe(COMMANDS.length)
   })
 
+  it('uses platform IDEA bindings for lookup, conflicts and overrides', () => {
+    const idea = resolveShortcuts({}, mac, 'idea')
+    expect(idea['view.quickOpen']).toEqual([mac ? 'Mod+Shift+o' : 'Mod+Shift+n'])
+    expect(idea['view.gotoLine']).toEqual([mac ? 'Mod+l' : 'Mod+g'])
+    expect(idea['editor.format']).toEqual(['Mod+Alt+l'])
+    expect(idea['view.commands']).toEqual(['Mod+Shift+a'])
+    expect(shortcutConflicts('file.open', ['Mod+b'], {}, mac, 'idea')).toEqual(['editor.definition'])
+    const overrides = assignShortcuts('file.open', ['Mod+b'], {}, mac, 'idea')
+    expect(overrides).toEqual({ 'editor.definition': [], 'file.open': ['Mod+b'] })
+    expect(resolveShortcuts(overrides, mac, 'idea')['editor.definition']).toEqual([])
+  })
+
   it('exposes both task shortcuts and preserves existing user bindings over the new defaults', () => {
     const resolved = resolveShortcuts({}, mac)
     expect(resolved['agent.tasks']).toEqual(['Mod+Shift+j'])

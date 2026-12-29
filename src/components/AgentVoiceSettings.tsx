@@ -98,19 +98,6 @@ export function AgentVoiceSettings({
     <fieldset disabled={busy} className="min-w-0 p-3 text-xs">
       {onRecord && <div className="mb-2 font-medium text-fg">{t('voice.configure')}</div>}
       <div className={onRecord ? 'grid max-h-[min(36vh,18rem)] gap-3 overflow-y-auto p-0.5' : 'grid gap-3'}>
-        {!onRecord && (
-          <div className="flex items-center justify-between">
-            {t('voice.show')}
-            <Toggle
-              ariaLabel={t('voice.show')}
-              value={saved.showButton}
-              onChange={(showButton) => {
-                useSettings.getState().patch({ agentVoice: { ...saved, showButton } })
-                if (edit) change({ showButton })
-              }}
-            />
-          </div>
-        )}
         <div className="grid min-w-0 gap-2 [grid-template-columns:repeat(auto-fit,minmax(min(100%,10rem),1fr))]">
           <label>
             {t('voice.provider')}

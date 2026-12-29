@@ -16,7 +16,7 @@ keyring = {version="3.6", features= ["apple-native", "windows-native"] }
 
 [dependencies]
 base64 = "0.22"
-tauri = { version = "2", features = [] }
+tauri = { version = "2.13", features = [] }
 tauri-plugin-dialog = "2"
 # 编辑器和终端右键菜单的粘贴 / 以 HTML 复制：WKWebView 的 navigator.clipboard 读写都不可靠，走原生剪贴板
 tauri-plugin-clipboard-manager = "2"

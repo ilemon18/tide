@@ -9,7 +9,10 @@ export type NotificationEntry = Pick<Toast, 'id' | 'text' | 'kind'> & {
   retry?: () => boolean
 }
 export type GitFailure = { message: string; root: string; operation: string; command: string; exitCode: string; truncated: boolean }
-export type OverlayKind = 'quickopen' | 'commands' | 'projects' | 'favorites' | 'notifications' | null
+export type ProjectTool = {root:string} & (
+  {mode:'history'; rel:string} | {mode:'services'} | {mode:'inspect' | 'variants'; chatId:string}
+)
+export type OverlayKind = 'projectTool' | 'quickopen' | 'commands' | 'projects' | 'favorites' | 'notifications' | null
 
 export type ConfirmRequest = {
   title: string
@@ -67,6 +70,8 @@ type UiStore = {
   showGitFailure: (failure: GitFailure) => void
   closeGitFailure: () => void
 
+  projectTool?: ProjectTool
+  openProjectTool: (tool: ProjectTool) => void
   overlay: OverlayKind
   setOverlay: (o: OverlayKind) => void
 
@@ -178,6 +183,7 @@ export const useUi = create<UiStore>((set, get) => ({
   showGitFailure: (gitFailure) => set({ gitFailure }),
   closeGitFailure: () => set({ gitFailure: null }),
 
+  openProjectTool: projectTool => set({projectTool,overlay:'projectTool'}),
   overlay: null,
   setOverlay: (overlay) => {
     if (overlay !== 'notifications' || get().notificationsEnabled) set({ overlay })

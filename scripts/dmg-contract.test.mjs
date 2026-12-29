@@ -75,6 +75,12 @@ test('cache warming cannot package and each platform finishes before publication
   assert.match(workflow, /target: .*fromJSON\(inputs\.platform\)\.rust_targets/)
   assert.match(workflow, /\n  bundle:\s+name: [^\n]+\s+needs: compile\s+if: inputs\.version != ''/)
   const compile = workflow.split('\n  bundle:')[0]
+  const symbols = compile.split(/^      - /m).find(step => step.includes('name: symbols-'))
+  assert.ok(symbols?.includes("if: inputs.version != '' && runner.os == 'macOS'"))
+  assert.ok(symbols.includes('name: symbols-${{ inputs.version }}-${{ matrix.target }}'))
+  assert.ok(symbols.includes('release/tide.dSYM'))
+  assert.ok(compile.includes('test -n "$binary_uuid" && test "$binary_uuid" = "$symbols_uuid"'))
+  assert.ok(release.includes('pattern: "{release-notes,tide-macos-*,tide-win-*}"'))
   for (const command of ['pnpm install --frozen-lockfile', 'pnpm tauri build --no-bundle']) {
     const step = compile.split(/^      - /m).find(block => block.includes(command))
     assert.ok(step?.includes("if: inputs.version != '' || steps.rust.outputs.cache-hit != 'true'"))

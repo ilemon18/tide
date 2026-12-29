@@ -1,3 +1,4 @@
+import { Picker } from './Picker'
 import { SearchField } from './Fields'
 import { useEffect, useId, useRef, useState } from 'react'
 import { useSettings } from '../store/settings'
@@ -25,6 +26,11 @@ const bindingOptions = { spaced: true } as const
 export function ShortcutSettings() {
   const t = useT()
   const mac = isMac()
+  const preset = useSettings(state => state.shortcutPreset) ?? 'vscode'
+  const presets = [
+    { id: 'vscode', label: t('shortcuts.vscode') },
+    { id: 'idea', label: t('shortcuts.idea') },
+  ] as const
   const overrides = useSettings(state => state.shortcutOverrides) ?? {}
   const [query, setQuery] = useState('')
   const [recording, setRecording] = useState<Recording | null>(null)
@@ -33,7 +39,10 @@ export function ShortcutSettings() {
   const recordingTrigger = useRef<HTMLButtonElement | null>(null)
   const titleId = useId()
   const hintId = useId()
-  const resolved = resolveShortcuts(overrides, mac)
+  const resolved = resolveShortcuts(overrides, mac, preset)
+
+  // A different window can switch keymaps while a binding is being recorded.
+  useEffect(() => { setRecording(null) }, [preset])
 
   useEffect(() => {
     if (!recording) return
@@ -79,8 +88,8 @@ export function ShortcutSettings() {
 
   const replace = (id: string, keys: readonly string[], reset = false) => {
     const current = useSettings.getState().shortcutOverrides ?? {}
-    const conflicts = shortcutConflicts(id, keys, current, mac)
-    const next = assignShortcuts(id, keys, current, mac)
+    const conflicts = shortcutConflicts(id, keys, current, mac, preset)
+    const next = assignShortcuts(id, keys, current, mac, preset)
     if (reset) delete next[id]
     useSettings.getState().patch({ shortcutOverrides: next })
     if (conflicts.length) useUi.getState().toast(t('shortcuts.replaced', {
@@ -89,13 +98,31 @@ export function ShortcutSettings() {
   }
   const save = () => {
     if (!recording?.candidate) return
-    const current = resolveShortcuts(useSettings.getState().shortcutOverrides, mac)[recording.id] ?? []
+    const current = resolveShortcuts(useSettings.getState().shortcutOverrides, mac, preset)[recording.id] ?? []
     const next = [...current]
     const index = recording.original ? current.indexOf(recording.original) : -1
     if (index < 0) next.push(recording.candidate)
     else next[index] = recording.candidate
     replace(recording.id, next)
     setRecording(null)
+  }
+  const switchPreset = async (id: string) => {
+    const target = presets.find(option => option.id === id)
+    if (!target || target.id === preset) return
+    const before = useSettings.getState()
+    if (Object.keys(before.shortcutOverrides ?? {}).length) {
+      const confirmed = await useUi.getState().confirm({
+        title: t('shortcuts.switchTitle', { name: target.label }),
+        message: t('shortcuts.switchMessage'),
+        confirmText: t('shortcuts.switchConfirm'),
+        danger: true,
+      })
+      const latest = useSettings.getState()
+      if (!confirmed || latest.shortcutPreset !== before.shortcutPreset ||
+        latest.shortcutOverrides !== before.shortcutOverrides) return
+    }
+    setRecording(null)
+    useSettings.getState().patch({ shortcutPreset: target.id, shortcutOverrides: {} })
   }
   const resetAll = async () => {
     if (Object.keys(useSettings.getState().shortcutOverrides ?? {}).length === 0) return
@@ -119,7 +146,7 @@ export function ShortcutSettings() {
   const gestureHint = t('shortcuts.multicursorHint')
   const showGesture = !q || [gestureTitle, gestureHint, 'alt', 'option', '⌥']
     .some(text => text.toLowerCase().includes(q))
-  const conflicts = recording?.candidate ? shortcutConflicts(recording.id, [recording.candidate], overrides, mac) : []
+  const conflicts = recording?.candidate ? shortcutConflicts(recording.id, [recording.candidate], overrides, mac, preset) : []
   const preview = recording?.candidate
     ? formatBinding(recording.candidate, mac, bindingOptions)
     : formatModifiers(recording?.modifiers ?? [], mac)
@@ -127,6 +154,8 @@ export function ShortcutSettings() {
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center gap-3">
+        <Picker label={t('shortcuts.preset')} value={preset} options={[...presets]}
+          className={buttonClass} onPick={id => void switchPreset(id)} />
         <SearchField type="text" density="standard" data-setting={t('shortcuts.search')} aria-label={t('shortcuts.search')} placeholder={t('shortcuts.search')} value={query}
           onChange={event => setQuery(event.target.value)}
           className="min-w-0 flex-[1_1_10rem] px-3" />
@@ -186,7 +215,7 @@ export function ShortcutSettings() {
                         onClick={() => replace(command.id, keys.filter((_, i) => i !== index))}>×</button>
                     </span>)}
                     <button data-add-binding className={buttonClass} onClick={event => beginRecording(command.id, null, event.currentTarget)}>{t('shortcuts.add')}</button>
-                    {modified && <button className={buttonClass} onClick={() => replace(command.id, defaultBindings(command, mac), true)}>{t('shortcuts.reset')}</button>}
+                    {modified && <button className={buttonClass} onClick={() => replace(command.id, defaultBindings(command, mac, preset), true)}>{t('shortcuts.reset')}</button>}
                   </div>
                 </div>
               )

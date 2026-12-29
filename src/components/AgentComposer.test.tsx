@@ -12,7 +12,7 @@ vi.mock('../store/workspace', () => ({ useWorkspace: (select: (state: unknown) =
 vi.mock('../store/ui', () => ({ useUi: { getState: () => ({ toast }) } }))
 vi.mock('../store/agent', () => ({ useAgent: Object.assign((select: (state: unknown) => unknown) => select({ skillsByRoot: { '/repo': [{ name: 'audit', path: 'skills/audit', source: 'project', description: 'Inspect' }] }, skillsLoading: {} }), { getState: () => ({ loadSkills: vi.fn() }) }) }))
 vi.mock('../store/fileIndex', () => ({ useFileIndex: Object.assign((select: (state: unknown) => unknown) => select({ byRoot: { '/repo': { files: index.files } }, indexing: {} }), { getState: () => index }) }))
-const { settings } = vi.hoisted(() => ({ settings: { agentComposerHeight: 90 } }))
+const { settings } = vi.hoisted(() => ({ settings: { agentComposerHeight: 90, agentVoice: { showButton: false } } }))
 vi.mock('../store/settings', () => ({
   AGENT_COMPOSER_MAX_HEIGHT: 480, AGENT_COMPOSER_MIN_HEIGHT: 90,
   useSettings: (select: (state: unknown) => unknown) => select(settings),
@@ -29,6 +29,7 @@ const dirEntry = (path: string, isDir = true): DirEntryInfo => ({
   path, name: path.split('/').at(-1)!, isDir, isSymlink: false, ignored: false, size: 0, mtime: 0,
 })
 beforeEach(() => {
+  settings.agentVoice.showButton = false
   index.light = false
   index.ensure.mockClear()
   index.files = ['src/a.ts']
@@ -70,6 +71,11 @@ function composer(overrides: Partial<React.ComponentProps<typeof AgentComposer>>
 
 it('opens voice setup directly and allows saving without recording', () => {
   vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} })
+  const hidden = composer()
+  expect(screen.queryByLabelText('voice.title')).toBeNull()
+  expect(screen.queryByLabelText('voice.configure')).toBeNull()
+  hidden.unmount()
+  settings.agentVoice.showButton = true
   composer()
   fireEvent.click(screen.getByLabelText('voice.configure'))
   expect(screen.getByLabelText('settings.agent.custom.modelId')).toBeTruthy()

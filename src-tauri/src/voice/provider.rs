@@ -31,7 +31,7 @@ pub struct Voice {
 impl Default for Voice {
     fn default() -> Self {
         Self {
-            show_button: true,
+            show_button: false,
             provider_id: String::new(),
             service: Service::default(),
             model: String::new(),
@@ -57,6 +57,9 @@ fn invalid() -> AppError {
 }
 pub fn resolve(settings: Settings) -> AppResult<Target> {
     let v = settings.agent_voice;
+    if !v.show_button {
+        return Err(invalid());
+    }
     let (base, keyed) = if v.provider_id.is_empty() {
         if v.service.id.is_empty() {
             return Err(invalid());
@@ -170,9 +173,13 @@ fn require_explicit_protocol_and_safe_endpoint() {
     s.agent_voice.service.id = "local".into();
     s.agent_voice.service.base_url = "http://127.0.0.1:8000/v1".into();
     s.agent_voice.model = "gpt-unknown".into();
+    s.agent_voice.protocol = "chat".into();
+    assert!(resolve(s.clone()).is_err());
+    s.agent_voice.show_button = true;
+    assert_eq!(resolve(s.clone()).unwrap().protocol, "chat");
+    s.agent_voice.protocol = "auto".into();
     assert!(resolve(s.clone()).is_err());
     s.agent_voice.protocol = "chat".into();
-    assert_eq!(resolve(s.clone()).unwrap().protocol, "chat");
     for url in [
         "http://example.org",
         "https://user:key@example.org",

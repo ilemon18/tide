@@ -1,6 +1,9 @@
 ---
 summary: Git graph and environment tools
 scope:
+  - src-tauri/src/commands/variants.rs
+  - src/lib/variantReport*.ts
+  - src/components/AgentWorkspaceDialog*.tsx
   - .ai/git-extensions.md
   - src/components/GitGraph*.tsx
   - src/components/GitRepositoryDialog*.tsx
@@ -61,3 +64,4 @@ Workflow: [git-ui.md](./git-ui.md); mutations: [git.md](./git.md). GitGT is visu
   cancellation by owner and execution id, and return the bounded output tail (`gitActionLimits.json`) to the
   caller only. Never run manifest bodies or terminal output as shell input.
 - Windows rounds virtual row and SVG bounds outwards together. Page by exact offsets. Reuse branch options, defer picker actions until open and deduplicate working files in conflict/staged/modified/untracked order.
+- Parallel worktrees use registered sibling directories and unique local branches from a pinned base. Recheck ownership, common Git directory, branch and tips before mutation. Transfer only draft text to new windows and never auto-send. Show live command outcomes without logs. Merge through the existing branch workflow. Refuse cleanup of open, changed or ignored content. Keep the branch and never force removal.

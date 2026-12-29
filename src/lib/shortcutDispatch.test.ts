@@ -2,7 +2,7 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import { assignShortcuts, startShortcutRecording } from './shortcuts'
 const { state, ui, run, terminal, platform } = vi.hoisted(() => ({
-  state: { shortcutOverrides: {} as Record<string, string[]>, closeBlocked: false },
+  state: { shortcutPreset: 'vscode', shortcutOverrides: {} as Record<string, string[]>, closeBlocked: false },
   ui: { historyOpen: false, overlay: null, confirmReq: null, promptReq: null, unsavedReq: null as object | null },
   run: vi.fn(), terminal: { focused: false }, platform: { mac: true },
 }))
@@ -16,7 +16,7 @@ vi.mock('./commands', () => ({ commandAvailable: (id: string) => !['tab.closeCur
     'editor.find'].map(id => ({ id, run: () => run(id) })) }))
 import { dispatchShortcut } from './shortcutDispatch'
 
-afterEach(() => { state.shortcutOverrides = {}; state.closeBlocked = false; ui.historyOpen = false; ui.overlay = null; ui.confirmReq = null; ui.promptReq = null; ui.unsavedReq = null;
+afterEach(() => { state.shortcutPreset = 'vscode'; state.shortcutOverrides = {}; state.closeBlocked = false; ui.historyOpen = false; ui.overlay = null; ui.confirmReq = null; ui.promptReq = null; ui.unsavedReq = null;
   terminal.focused = false; platform.mac = true; document.body.innerHTML = ''; vi.clearAllMocks() })
 const press = (key: string, options: KeyboardEventInit = {}) => {
   const event = new KeyboardEvent('keydown', { key, metaKey: true, bubbles: true, cancelable: true, ...options })
@@ -25,6 +25,15 @@ const press = (key: string, options: KeyboardEventInit = {}) => {
   element.dispatchEvent(event)
   return event
 }
+
+it('dispatches the active keymap without restarting', () => {
+  state.shortcutPreset = 'idea'
+  press('A', { shiftKey: true })
+  expect(run).toHaveBeenCalledExactlyOnceWith('view.commands')
+  state.shortcutPreset = 'vscode'
+  press('A', { shiftKey: true })
+  expect(run).toHaveBeenLastCalledWith('agent.ask')
+})
 
 it('opens Agent in an input, keeps native select-all, and requires exact modifiers', () => {
   const input = document.createElement('input'); document.body.append(input); input.focus()

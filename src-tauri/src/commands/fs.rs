@@ -212,7 +212,7 @@ fn human_size(bytes: u64) -> String {
     }
 }
 
-fn looks_like_repo(root: &Path) -> bool {
+pub(super) fn looks_like_repo(root: &Path) -> bool {
     let mut probe = Some(root);
     let mut depth = 0;
     while let Some(dir) = probe {
@@ -695,10 +695,12 @@ pub fn read_image_file(
 
 #[tauri::command(async)]
 pub fn write_text_file(
+    app: AppHandle,
     state: State<'_, AppState>,
     root: String,
     rel: String,
     content: String,
+    auto: Option<bool>,
 ) -> AppResult<SavedFile> {
     let root_path = state.authorize(&root)?;
     let path = resolve_in_root(&root_path, &rel)?;
@@ -715,8 +717,10 @@ pub fn write_text_file(
         return Err(AppError::c("fs.targetInvalid"));
     }
 
+    let previous = super::timeline::before(&app, &root_path, &rel, &path);
     // Atomic write: temp file + rename, so a mid-write crash cannot corrupt the source
     paths::write_atomic(&path, content.as_bytes()).map_err(|e| AppError::io(&path, e))?;
+    super::timeline::record(previous, &rel, Some(&content),auto.unwrap_or(false));
 
     let meta = fs::metadata(&path).map_err(|e| AppError::io(&path, e))?;
     Ok(SavedFile {
@@ -909,6 +913,7 @@ pub fn create_entry(
 
 #[tauri::command(async)]
 pub fn rename_entry(
+    app: AppHandle,
     state: State<'_, AppState>,
     root: String,
     from: String,
@@ -927,7 +932,9 @@ pub fn rename_entry(
         return Err(AppError::p("fs.sourceMissing", [("path", src.display().to_string())]));
     }
 
-    rename_workspace_entry(&src, &dst)
+    rename_workspace_entry(&src, &dst)?;
+    super::timeline::renamed(&app,&root_path,&from,&to);
+    Ok(())
 }
 
 // A case-insensitive volume can resolve both spellings to the same entry.
@@ -1012,12 +1019,17 @@ fn delete_entry_in_root(root_path: &Path, rel: &str, mode: DeleteMode) -> AppRes
 
 #[tauri::command(async)]
 pub fn delete_entry(
+    app: AppHandle,
     state: State<'_, AppState>,
     root: String,
     rel: String,
     mode: Option<DeleteMode>,
 ) -> AppResult<()> {
     let root_path = state.authorize(&root)?;
+    let path = resolve_in_root(&root_path, &rel)?;
+    if !path.is_symlink() && path.is_file() && assert_inside(&root_path, &path).is_ok() {
+        super::timeline::record(super::timeline::before(&app, &root_path, &rel, &path),&rel,None,false);
+    }
     delete_entry_in_root(&root_path, &rel, mode.unwrap_or(DeleteMode::Trash))
 }
 
