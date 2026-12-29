@@ -102,7 +102,6 @@ export function Welcome() {
                   className="flex min-w-0 cursor-pointer items-center gap-1.5 rounded-[var(--r-control)] border border-accent/25 bg-accent/10 px-2 py-1 text-xs text-accent hover:bg-accent/15">
                   <Icon name="folder-open" size={12} className="shrink-0" />
                   <span className="min-w-0 truncate">{currentRoot.name}</span>
-                  {currentRoot.isGitRepo ? <span className="shrink-0 text-2xs text-accent/70">git</span> : null}
                 </button>
               </div> : null}
             </div>

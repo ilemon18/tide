@@ -1029,9 +1029,9 @@ const RepoSection = memo(function RepoSection({
         { label: t('git.amendOption'), checked: amend, keepOpen: true, disabled: busy !== null || Boolean(operation) || !status.head, onClick: () => setAmend(!amend) },
         { label: t('git.skipHooksOption'), danger: true, checked: skipHooks, keepOpen: true, disabled: busy !== null || Boolean(operation), onClick: () => setSkipHooks(!skipHooks) },
       ]} /> : null}
-      <div className="git-panel-tools flex flex-wrap items-center gap-1.5 px-2 py-1.5">
+      <div className="git-panel-tools flex flex-wrap items-center gap-y-1.5 px-2 py-1.5">
         {status.isRepo ? <ActionButton icon="git-graph" tip={t('git.graph.title')} onClick={() => useTabs.getState().openGitGraph(root.id)} /> : null}
-        <div className="min-w-0 flex-[1_1_3rem]">
+        <div className="mr-1.5 min-w-0 flex-[1_1_3rem]">
           <button type="button" aria-label={status.branch} data-tip={status.branch}
             aria-haspopup="dialog" disabled={busy !== null || !status.head}
             onClick={() => useUi.getState().openBranchMenu({ root: root.id, localOnly: true })}
@@ -1041,12 +1041,12 @@ const RepoSection = memo(function RepoSection({
         </div>
         <div className="ml-auto flex items-center gap-0.5">
           {status.isRepo && <GitSyncButton root={root.id} status={status} busy={busy} />}
+          <ActionButton icon={loading ? 'spinner' : 'refresh'} tip={t('git.refreshTip')} onClick={() => void refresh(root.id, true)} />
           {!operation && (pathFilter !== null || sourceGroups.staged.length + sourceGroups.changes.length > 0) &&
             <IconButton ref={filterButton} size="compact" label={t('git.filterFiles')} aria-pressed={pathFilter !== null}
               onClick={() => setPathFilter(value => value === null ? '' : null)}>
               <Icon name="filter" size={14} />
             </IconButton>}
-          <ActionButton icon={loading ? 'spinner' : 'refresh'} tip={t('git.refreshTip')} onClick={() => void refresh(root.id, true)} />
           <ActionButton
             icon="more"
             tip={t('git.moreActions')}
@@ -1063,7 +1063,7 @@ const RepoSection = memo(function RepoSection({
       </div>
 
       {pathFilter !== null && (
-        <div className="ui-field-group mx-2 mb-1.5 flex h-7 items-center gap-1.5 pl-2 pr-1">
+        <div className="ui-field-group mx-2 mb-1.5 flex h-7 items-center gap-1.5 pl-2 pr-1 focus-within:outline-1 focus-within:-outline-offset-1">
           <Icon name="search" size={13} className="shrink-0 text-muted" />
           <input ref={filterInput} autoFocus aria-label={t('git.filterFiles')} placeholder={t('git.filterFiles')}
             autoComplete="off" autoCorrect="off" autoCapitalize="none" spellCheck={false}

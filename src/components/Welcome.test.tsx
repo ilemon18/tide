@@ -140,7 +140,9 @@ it('uses the active root for current project status', () => {
   workspace.roots = [{ id: '/first', name: 'First', isGitRepo: false }, { id: '/active', name: 'Active', isGitRepo: true }]
   workspace.activeRootId = '/active'
   render(<Welcome />)
-  fireEvent.click(screen.getByRole('button', { name: 'welcome.currentProject: Active' }))
+  const currentProject = screen.getByRole('button', { name: 'welcome.currentProject: Active' })
+  expect(currentProject.textContent).toBe('Active')
+  fireEvent.click(currentProject)
   expect(workspace.setActiveRoot).toHaveBeenCalledExactlyOnceWith('/active')
   expect(openWorkspace).not.toHaveBeenCalled()
 })

@@ -20,3 +20,6 @@
 
 - Larger status bar text, icons and buttons make controls easier to read and select.
 - 放大状态栏文字、图标和按钮，方便阅读和点击。
+
+- The Start page no longer shows a Git badge beside the current project. The Source Control filter has a clearer focus outline.
+- 开始页不再显示当前项目旁的 Git 标记。源代码管理筛选框获得焦点时，边框更清晰。
