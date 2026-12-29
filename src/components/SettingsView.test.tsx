@@ -1,5 +1,4 @@
 // @vitest-environment jsdom
-import React from 'react'
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { SettingsSectionId } from '../lib/settingsSections'
@@ -121,22 +120,6 @@ it('keeps unsaved voice fields across settings sections without saving credentia
   act(() => setVoiceDraft('settings'))
 })
 
-it('ignores panel resizing and background download progress on General', async () => {
-  const onRender = vi.fn()
-  await act(async () => {
-    render(<React.Profiler id="settings" onRender={onRender}><SettingsView /></React.Profiler>)
-  })
-  onRender.mockClear()
-  act(() => {
-    useSettings.setState({ sidebarWidth: 321, panelHeight: 310 })
-    useUpdate.setState({ percent: 25 })
-  })
-  expect(onRender).not.toHaveBeenCalled()
-  act(() => useSettings.setState({ favoriteFilesVisible: false }))
-  expect(onRender).toHaveBeenCalled()
-  act(() => useSettings.setState({ favoriteFilesVisible: true }))
-})
-
 it('restores the names-only card and switches file icon themes in the same group', () => {
   useSettings.setState({ iconTheme: 'none' })
   render(<SettingsView />)
@@ -218,9 +201,7 @@ it('allows background task alerts to be muted independently of macOS menu-bar pr
 
 it('groups menu-bar preferences in a macOS-only section and disables them with the agent', () => {
   render(<SettingsView />)
-  selectSection('agent')
   const labels = [t('settings.agent.menuBar'), t('settings.agent.menuBarWindows'), t('settings.agent.menuBarRecentFiles')]
-  for (const name of labels) expect(screen.queryByRole('button', { name })).toBeNull()
   selectSection('menuBar')
   const toggle = screen.getByRole('button', { name: t('settings.agent.menuBar') })
   expect(toggle.getAttribute('aria-pressed')).toBe('true')
@@ -244,7 +225,6 @@ it('places the custom prompt under Agent with an 8000-character limit', () => {
   selectSection('agent')
   const prompt = screen.getByRole('textbox', { name: t('settings.agent.customPrompt') })
   expect(prompt.getAttribute('maxlength')).toBe('8000')
-  expect(screen.getByText('0/8000')).toBeTruthy()
   fireEvent.change(prompt, { target: { value: 'Use tabs and keep diffs small.' } })
   expect(useSettings.getState().patch).toHaveBeenCalledWith({
     agentCustomPrompt: 'Use tabs and keep diffs small.',

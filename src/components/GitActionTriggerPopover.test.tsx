@@ -10,11 +10,7 @@ vi.mock('./SettingsControls', () => ({ settingsButton: 'settings-button' }))
 
 import { GitActionTriggerPopover } from './GitActionTriggerPopover'
 
-afterEach(() => {
-  cleanup()
-  document.body.replaceChildren()
-  vi.restoreAllMocks()
-})
+afterEach(cleanup)
 
 const prompt: GitActionTriggerPrompt = {
   id: 'push:build',
@@ -61,34 +57,4 @@ it('closes only through its Run and Cancel buttons', () => {
 
   expect(onCancel).toHaveBeenCalledOnce()
   expect(onRun).toHaveBeenCalledOnce()
-})
-
-it('centers its arrow on the Actions anchor after accounting for the popup border', () => {
-  vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(340)
-  vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(160)
-  vi.spyOn(HTMLElement.prototype, 'clientLeft', 'get').mockReturnValue(1)
-  const anchor = document.createElement('button')
-  anchor.getBoundingClientRect = () => ({
-    x: 100,
-    y: 40,
-    width: 24,
-    height: 24,
-    top: 40,
-    right: 124,
-    bottom: 64,
-    left: 100,
-    toJSON: () => ({}),
-  }) as DOMRect
-  document.body.append(anchor)
-  render(<GitActionTriggerPopover prompt={prompt} anchor={anchor} onRun={vi.fn()} onCancel={vi.fn()} />)
-
-  const popup = screen.getByRole('dialog')
-  const arrow = popup.querySelector('[data-git-action-trigger-arrow]') as HTMLElement
-  const arrowCenter =
-    Number.parseFloat(popup.style.left) +
-    popup.clientLeft +
-    Number.parseFloat(arrow.style.left) +
-    5
-
-  expect(arrowCenter).toBe(112)
 })

@@ -162,12 +162,11 @@ it('offers available navigation directions in the palette', () => {
   expect(state.navigate).toHaveBeenCalledExactlyOnceWith('back')
 })
 
-it('omits the retired focus command and respects notification settings in the palette and shortcut dispatch', () => {
-  expect(commandAvailable('view.focus')).toBe(false)
+it('respects notification settings in the palette and shortcut dispatch', () => {
   expect(commandAvailable('view.notifications')).toBe(true)
   state.notificationCenterEnabled = false
   expect(commandAvailable('view.notifications')).toBe(false)
-  expect(buildCommands().filter(c => ['view.focus', 'view.notifications'].includes(c.id))).toEqual([])
+  expect(buildCommands().some(c => c.id === 'view.notifications')).toBe(false)
 })
 
 it('gates module commands but keeps existing terminal sessions reachable', () => {

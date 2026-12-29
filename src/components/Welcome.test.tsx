@@ -65,8 +65,9 @@ it('identifies the current project, caps other recent projects at eight and dele
   const region = screen.getByRole('region', { name: 'welcome.recent' })
   const current = within(region).getByRole('button', { name: 'welcome.currentProject: Current' })
   expect(current.getAttribute('aria-current')).toBe('true')
+  expect(current.hasAttribute('data-tip')).toBe(false)
   const projects = within(region).getAllByRole('button', { name: /^Project / })
-  expect(projects.map(button => button.getAttribute('data-tip'))).toEqual(Array.from({ length: 8 }, (_, index) => `/repo-${index}`))
+  expect(projects.map(button => button.getAttribute('aria-description'))).toEqual(Array.from({ length: 8 }, (_, index) => `/repo-${index}`))
   expect(workspace.recent).toHaveLength(16)
   fireEvent.click(projects[0])
   expect(openWorkspace).toHaveBeenCalledExactlyOnceWith('/repo-0')
@@ -79,17 +80,24 @@ it('keeps the full project name and path available for long recent entries', () 
   workspace.recent = [{ path, name }]
   render(<Welcome />)
   const project = within(screen.getByRole('region', { name: 'welcome.recent' })).getByRole('button', { name })
-  expect(project.getAttribute('data-tip')).toBe(path)
+  expect(project.hasAttribute('data-tip')).toBe(false)
+  expect(project.getAttribute('aria-description')).toBe(path)
   expect(project.textContent).toContain('/projects/team/development/')
 })
 
-it('distinguishes same-name projects and favorites by their closest unique parents', () => {
+it('keeps Windows parent paths intact when the display name differs from the folder', () => {
+  workspace.recent = [{ path: 'C:\\projects\\team\\repo', name: 'My project' }]
+  render(<Welcome />)
+  expect(screen.getByText('C:\\projects\\team\\')).toBeTruthy()
+})
+
+it('shows full parents for same-name projects and distinguishes favorites by their closest unique parents', () => {
   workspace.recent = ['one', 'two'].map(dir => ({ path: '/' + dir + '/repo', name: 'repo' }))
   workspace.favoriteFiles = workspace.recent.map(item => ({
     path: item.path + '/main.ts', name: 'main.ts', addedAt: 1,
   }))
   render(<Welcome />)
-  expect(screen.getByRole('button', { name: '/one/repo' })).toBeTruthy()
+  expect(screen.getByRole('button', { name: '/one/repo' }).textContent).toContain('/one/')
   expect(screen.getByText('two/repo')).toBeTruthy()
   fireEvent.click(screen.getByRole('button', { name: 'favorites.remove /two/repo/main.ts' }))
   expect(workspace.removeFavoriteFile).toHaveBeenCalledExactlyOnceWith('/two/repo/main.ts')

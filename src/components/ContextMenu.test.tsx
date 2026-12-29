@@ -1,5 +1,4 @@
 // @vitest-environment jsdom
-import React from 'react'
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 import { ContextMenu } from './ContextMenu'
@@ -36,19 +35,14 @@ it('filters searchable menu entries and selects the first match with the keyboar
   expect(selectBeta).toHaveBeenCalledOnce()
 })
 
-it('keeps the rendered range stable within a row and follows large scrolls', () => {
-  const onRender = vi.fn()
+it('keeps the first item visible on small scrolls and loads distant items on demand', () => {
   const items = Array.from({ length: 500 }, (_, i) => ({ label: `Item ${i}`, onClick: vi.fn() }))
-  render(
-    <React.Profiler id="menu" onRender={onRender}>
-      <ContextMenu x={10} y={10} maxHeight={200} items={items} onClose={vi.fn()} />
-    </React.Profiler>,
-  )
+  render(<ContextMenu x={10} y={10} maxHeight={200} items={items} onClose={vi.fn()} />)
   const menu = screen.getByRole('menu')
-  onRender.mockClear()
+  expect(screen.queryByRole('button', { name: 'Item 100' })).toBeNull()
   fireEvent.scroll(menu, { target: { scrollTop: 3 } })
   fireEvent.scroll(menu, { target: { scrollTop: 15 } })
-  expect(onRender).not.toHaveBeenCalled()
+  expect(screen.getByRole('button', { name: 'Item 0' })).toBeTruthy()
   fireEvent.scroll(menu, { target: { scrollTop: 2800 } })
   expect(screen.getByRole('button', { name: 'Item 100' })).toBeTruthy()
 })

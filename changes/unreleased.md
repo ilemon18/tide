@@ -14,3 +14,9 @@
 
 - MCP connection URLs no longer contain access tokens. Copied client configurations use an authorization header.
 - MCP 连接地址不再包含访问令牌。复制的客户端配置通过请求头传递令牌。
+
+- The Start page shows parent folders beside recent projects without hover tips. Long paths keep the last folders visible.
+- 开始页在最近项目旁直接显示父目录，不再悬停提示路径。空间不足时优先显示路径末尾。
+
+- Larger status bar text, icons and buttons make controls easier to read and select.
+- 放大状态栏文字、图标和按钮，方便阅读和点击。

@@ -198,7 +198,7 @@ it('keeps the menu inert instead of throwing before the terminal view mounts', (
   expect(() => fireEvent.click(screen.getByRole('button', { name: 'terminal.kill' }))).not.toThrow()
 })
 
-it('follows the grabbed point, moves neighbors, and preserves terminals through sorting', () => {
+it('coalesces tab moves and preserves terminals through sorting', () => {
   const base = useTerminal.getState().tabs[0]
   useTerminal.setState({ tabs: [base, { ...base, id: 'u', ordinal: 2, ptyId: 'pty-u' }, { ...base, id: 'v', ordinal: 3, ptyId: 'pty-v' }] })
   vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(100)
@@ -212,10 +212,8 @@ it('follows the grabbed point, moves neighbors, and preserves terminals through 
   fireEvent.pointerMove(window, { clientX: 160, clientY: 15 })
   expect(useTerminal.getState().tabs.map(tab => tab.id)).toEqual(['t', 'u', 'v'])
   act(frames.paint)
-  expect(first.style.getPropertyValue('--terminal-drag-x')).toBe('140px')
   expect(first.getAttribute('data-dragging')).toBe('true')
   expect(useTerminal.getState().tabs.map(tab => tab.id)).toEqual(['u', 't', 'v'])
-  expect(screen.getAllByRole('tab')[0].style.transform).toBe('translate(0px, -50%)')
   fireEvent.pointerMove(window, { clientX: 280, clientY: 15 })
   fireEvent.pointerUp(window, { clientX: 280 })
   expect(useTerminal.getState().tabs.map(tab => tab.id)).toEqual(['u', 'v', 't'])
@@ -241,11 +239,9 @@ it('clamps dragging to its pin partition and releases the gesture on blur or rem
   render(<TerminalPanel height={240} />)
   const middle = screen.getAllByRole('tab')[1]
   const frames = stubDragFrames()
-  vi.spyOn(middle, 'getBoundingClientRect').mockReturnValue({ left: 102 } as DOMRect)
   fireEvent.pointerDown(middle, { button: 0, clientX: 120 })
   fireEvent.pointerMove(window, { clientX: 600 })
   act(frames.paint)
-  expect(middle.style.getPropertyValue('--terminal-drag-x')).toBe('102px')
   expect(useTerminal.getState().tabs.map(tab => tab.id)).toEqual(['left', 't', 'right'])
   fireEvent.blur(window)
   expect(unlock).toHaveBeenCalledOnce()

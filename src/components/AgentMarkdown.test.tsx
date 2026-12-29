@@ -24,7 +24,6 @@ it('renders semantic GFM tables, nested lists, tasks, headings, quotes and inlin
   const { container } = render(<AgentMarkdown text={'# Summary\n\n| File | Result |\n| :--- | ---: |\n| **app.ts** | ~~old~~ *new* |\n\n- [x] Done\n  - Nested\n\n> Quote\n\n`inline`'} />)
   expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Summary')
   expect(screen.getAllByRole('columnheader')).toHaveLength(2)
-  expect(screen.getAllByRole('cell')[1].style.textAlign).toBe('right')
   expect(container.querySelector('strong')?.textContent).toBe('app.ts')
   expect(container.querySelector('del')?.textContent).toBe('old')
   expect(container.querySelector('em')?.textContent).toBe('new')

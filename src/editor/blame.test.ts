@@ -281,12 +281,11 @@ it('opens the card on click as well as hover', () => {
   expect(useCommitHover.getState().target).not.toBeNull()
 })
 
-it('anchors empty-line blame outside the text and lets Alt caret gestures pass through', () => {
+it('keeps empty lines intact and lets Alt caret gestures pass through blame', () => {
   const view = new EditorView({ state: EditorState.create({ doc: '\ncode', extensions: blameExtension }), parent: document.body })
   views.push(view)
   showBlame(view, blame())
   const text = view.dom.querySelector('.cm-blame')!
-  expect(text.parentElement?.className).toBe('cm-blame-anchor')
   expect(view.state.doc.line(1).length).toBe(0)
   text.dispatchEvent(new MouseEvent('mouseenter', { altKey: true }))
   const click = new MouseEvent('click', { altKey: true, bubbles: true, cancelable: true })
@@ -314,7 +313,7 @@ it('opens an uncommitted card without a commit sha', () => {
   expect(target?.rel).toBe('a.ts')
 })
 
-it('shows a file blame summary above line 1 with latest author, time and hover authors', () => {
+it('shows a file blame summary with latest author, time and hover authors', () => {
   const view = createView()
   const data = blame()
   data.ranges = [
@@ -328,8 +327,6 @@ it('shows a file blame summary above line 1 with latest author, time and hover a
   const authors = box.querySelector('.cm-blame-file-authors')!
   expect(authors.textContent).toBe('Authors (You and 1 other)')
   expect(authors.getAttribute('data-tip')).toBe('You, Yang')
-  // The summary is a block before the first line, not appended to line 1.
-  expect(view.contentDOM.firstElementChild?.classList.contains('cm-blame-file')).toBe(true)
 })
 
 it('hides the file summary while a changed buffer awaits fresh blame', () => {

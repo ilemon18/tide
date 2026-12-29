@@ -49,9 +49,10 @@ export function Welcome() {
   // Current project status lives in the heading; recents only contain other projects.
   const recentOnly = recent.filter((item) => !roots.some((root) => root.id === item.path))
     .slice(0, START_LIST_LIMIT)
+  const duplicateNames = new Set(recentOnly.filter((item, i) =>
+    recentOnly.findIndex(other => other.name === item.name) !== i).map(item => item.name))
   const favorites = favoriteFiles.slice(0, START_LIST_LIMIT)
   const favoriteParents = distinguishingParents(favorites.map(file => file.path))
-  const recentParents = distinguishingParents(recentOnly.map(item => item.path))
   const setOverlay = useUi((s) => s.setOverlay)
   const openQuickOpen = useUi((s) => s.openQuickOpen)
   const actions = [
@@ -97,7 +98,7 @@ export function Welcome() {
               {currentRoot ? <div className="flex min-w-0 max-w-[70%] items-center justify-end gap-2">
                 <span className="welcome-current-label shrink-0 text-2xs text-muted">{t('welcome.currentProject')}</span>
                 <button type="button" aria-current="true" aria-label={`${t('welcome.currentProject')}: ${currentRoot.name}`}
-                  onClick={() => useWorkspace.getState().setActiveRoot(currentRoot.id)} data-tip={currentRoot.id}
+                  onClick={() => useWorkspace.getState().setActiveRoot(currentRoot.id)} aria-description={currentRoot.id}
                   className="flex min-w-0 cursor-pointer items-center gap-1.5 rounded-[var(--r-control)] border border-accent/25 bg-accent/10 px-2 py-1 text-xs text-accent hover:bg-accent/15">
                   <Icon name="folder-open" size={12} className="shrink-0" />
                   <span className="min-w-0 truncate">{currentRoot.name}</span>
@@ -125,14 +126,14 @@ export function Welcome() {
                       setMenu({ path: item.path, x: rect.left, y: rect.bottom + 4 })
                     }}
                     className={openClass}
-                    aria-label={recentParents.has(item.path) ? item.path : undefined}
-                    data-tip={item.path}
+                    aria-label={duplicateNames.has(item.name) ? item.path : item.name}
+                    aria-description={duplicateNames.has(item.name) ? undefined : item.path}
                   >
                     <FileIcon name={item.name} isDir isOpen={false} size={13} className="shrink-0" />
                     <span className="flex min-w-0 flex-1 items-center gap-2">
-                      <span className="max-w-[calc(100%-1.5rem)] shrink-0 truncate font-medium text-fg">{item.name}</span>
+                      <span className="max-w-[65%] shrink-0 truncate font-medium text-fg">{item.name}</span>
                       <span aria-hidden="true" dir="rtl" className="min-w-0 flex-1 truncate text-right text-2xs">
-                        <bdi dir="ltr">{recentParents.get(item.path) ?? item.path.slice(0, -item.name.length)}</bdi>
+                        <bdi dir="ltr">{item.path.slice(0, Math.max(item.path.lastIndexOf('/'), item.path.lastIndexOf('\\')) + 1)}</bdi>
                       </span>
                     </span>
                   </button>

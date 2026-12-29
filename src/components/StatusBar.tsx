@@ -174,7 +174,8 @@ export function StatusBar({ zoomed, onZoom }: {
       maxHeight: Math.max(200, rect.top - 12) })
   }
   return (
-    <div className="tide-status-bar tide-chrome flex h-[28px] shrink-0 items-center gap-3 overflow-x-auto overflow-y-hidden whitespace-nowrap bg-status-bar px-2.5 text-xs text-muted">
+    <div className="tide-status-bar tide-chrome flex h-[28px] shrink-0 items-center gap-3 overflow-x-auto overflow-y-hidden whitespace-nowrap bg-status-bar px-2.5 text-sm text-muted
+      [&_button]:min-h-6 [&_button]:min-w-6 [&_button>svg]:size-4">
       {activeRoot && <button className="toolbar-icon" aria-label={t('flow.history')} data-tip={t('flow.history')}
         onClick={() => useUi.getState().openProjectTool({ mode:'history', root:activeRoot.id,
           rel:active?.root === activeRoot.id && active.kind === 'file' ? active.rel : '' })}><Icon name="clock" size={13} /></button>}
@@ -183,7 +184,7 @@ export function StatusBar({ zoomed, onZoom }: {
           onClick={() => setOverlay('favorites')}
           aria-label={favoriteFilesTip}
           data-tip-keys data-tip={favoriteFilesTip}
-          className="-mr-[9px] flex h-[20px] w-[20px] items-center justify-center rounded-[var(--r-row)] text-muted transition-colors duration-fast hover:bg-hover hover:text-fg"
+          className="-mr-[9px] flex size-6 items-center justify-center rounded-[var(--r-row)] text-muted transition-colors duration-fast hover:bg-hover hover:text-fg"
         >
           <Icon name="bookmark" size={12} className="text-accent" />
         </button>
@@ -218,7 +219,7 @@ export function StatusBar({ zoomed, onZoom }: {
           </button>
           <GitSyncButton root={activeRoot.id} status={status} busy={busy} />
           <button onClick={() => useTabs.getState().openGitGraph(activeRoot.id)} aria-label={t('git.graph.title')} data-tip={t('git.graph.title')}
-            className="flex h-[22px] w-[22px] items-center justify-center rounded-[var(--r-row)] text-muted transition-colors duration-fast hover:bg-hover hover:text-fg"><Icon name="git-graph" size={14} className="text-accent" /></button>
+            className="flex size-6 items-center justify-center rounded-[var(--r-row)] text-muted transition-colors duration-fast hover:bg-hover hover:text-fg"><Icon name="git-graph" size={14} className="text-accent" /></button>
         </div>
       ) : null}
 
@@ -315,7 +316,7 @@ export function StatusBar({ zoomed, onZoom }: {
           data-tip-keys data-tip={themeTip}
         >
           <span
-            className="h-2.5 w-2.5 shrink-0 rounded-full border border-black/20"
+            className="size-3 shrink-0 rounded-full border border-black/20"
             style={{ background: palette.ui.accent }}
           />
           <span className="truncate">{appearance === 'system' ? t('status.themeSystem') : themeLabel(palette, t)}</span>
@@ -326,7 +327,7 @@ export function StatusBar({ zoomed, onZoom }: {
             aria-label={`${memoryLabel} · ${t('status.openSettingsTip')}`}
             data-tip={t('status.openSettingsTip')}
             onClick={() => openSettings()}
-            className="status-memory-pulse inline-block cursor-pointer px-0.5 text-2xs tabular-nums text-fg/85 hover:text-accent"
+            className="status-memory-pulse inline-block cursor-pointer px-0.5 text-xs tabular-nums text-fg/85 hover:text-accent"
           >
             {memoryLabel}
           </button>

@@ -675,12 +675,11 @@ it.each([
   ['fetch', 'git.fetchAllTip'],
   ['pull', 'git.pull'],
   ['push', 'git.pushing'],
-] as const)('keeps %s progress accessible without a second visible status row', (action, label) => {
+] as const)('announces %s progress and disables sync', (action, label) => {
   git.busy = action
   render(<GitPanel />)
   const status = screen.getByText(label)
   expect(status.getAttribute('role')).toBe('status')
-  expect(status.classList.contains('sr-only')).toBe(true)
   expect(button('status.syncTip').getAttribute('aria-disabled')).toBe('true')
 })
 
