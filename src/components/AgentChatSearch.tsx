@@ -121,7 +121,7 @@ export default function AgentChatSearch({ source, running, onClose }: {
         aria-label={`${t(hit.role === 'user' ? 'agent.you' : 'settings.section.agent.label')} · ${hit.excerpt}`}
         data-active={selected === start + i} onClick={() => void jump(hit)}
         className="flex w-full items-start gap-2.5 rounded-[var(--r-row)] px-3 py-2 text-left hover:bg-hover data-[active=true]:bg-row-selected">
-        <Icon name={hit.role === 'user' ? 'user' : 'sparkle'} size={14} className="mt-1 shrink-0 text-accent" />
+        <Icon name={hit.role === 'user' ? 'user' : 'sparkle'} className="mt-1 shrink-0 text-accent" />
         <span className="min-w-0 flex-1">
           <span className="block text-2xs text-muted">{t(hit.role === 'user' ? 'agent.you' : 'settings.section.agent.label')}</span>
           <span className="line-clamp-2 break-words text-sm text-fg">{highlightedExcerpt(hit.excerpt, result?.query ?? '')}</span>

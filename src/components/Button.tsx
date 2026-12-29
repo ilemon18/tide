@@ -54,7 +54,7 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button
         <span className="relative inline-flex items-center justify-center gap-1.5">
           <span className="inline-flex items-center gap-1.5 opacity-0">{icon}{children}</span>
           <span className="absolute inset-0 flex items-center justify-center" aria-hidden="true">
-            <Icon name="spinner" size={size === 'md' ? 14 : 12} className="animate-spin" />
+            <Icon name="spinner" size={size === 'md' ? 16 : 12} className="animate-spin" />
           </span>
         </span>
       ) : <>{icon}{children}</>}
@@ -87,7 +87,7 @@ export const IconButton = forwardRef<HTMLButtonElement, ButtonHTMLAttributes<HTM
         aria-busy={loading || undefined}
         className={`ui-icon-button ${className}`}
       >
-        {loading ? <Icon name="spinner" size={size === 'xs' ? 12 : 14} className="motion-safe:animate-spin" /> : children}
+        {loading ? <Icon name="spinner" size={size === 'xs' ? 12 : 16} className="motion-safe:animate-spin" /> : children}
       </button>
     )
   },

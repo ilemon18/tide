@@ -326,7 +326,7 @@ export function ContextMenu({
                 : `${highlighted ? 'bg-hover' : 'hover:bg-hover'} ${textTone}`
             }`}
           >
-            <span className="flex min-w-0 items-center gap-2">{item.icon ? <Icon name={item.icon} size={14} className="shrink-0" /> : null}<span className="min-w-0"><span className="block truncate">{item.label}</span>{item.description ? <span className="block whitespace-normal text-xs text-muted">{item.description}</span> : null}</span></span>
+            <span className="flex min-w-0 items-center gap-2">{item.icon ? <Icon name={item.icon} className="shrink-0" /> : null}<span className="min-w-0"><span className="block truncate">{item.label}</span>{item.description ? <span className="block whitespace-normal text-xs text-muted">{item.description}</span> : null}</span></span>
             {item.checked !== undefined ? (
               <span className={`flex h-3 w-3 shrink-0 items-center justify-center ${item.danger ? 'text-danger' : item.tone ? menuToneClasses[item.tone] : 'text-accent'}`}>
                 {item.checked ? <Icon name="check" size={11} /> : null}

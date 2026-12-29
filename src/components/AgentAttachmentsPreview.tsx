@@ -54,7 +54,7 @@ export function AgentAttachmentsPreview({ item, onClose }: {
         onClick={onClose}
         className="absolute right-4 top-4 bg-panel shadow-popup"
       >
-        <Icon name="close" size={14} />
+        <Icon name="close" />
       </IconButton>
       {error ? (
         <div role="alert" className="max-w-md rounded-[var(--r-popup)] bg-popup px-4 py-3 text-center text-xs text-danger shadow-popup">

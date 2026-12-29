@@ -780,7 +780,7 @@ export function AgentChat({ chatId, visible = true }: { chatId: string; visible?
               onClick={() => void jumpToLatest()}
               className="absolute bottom-2 left-1/2 z-10 flex h-8 min-w-8 -translate-x-1/2 items-center justify-center rounded-full border border-line bg-agent-field p-1.5 text-muted shadow-popup transition-colors duration-fast hover:bg-[color-mix(in_srgb,var(--c-agent-field)_95%,var(--c-fg))]"
             >
-              <Icon name="arrow-down" size={14} className="shrink-0" />
+              <Icon name="arrow-down" className="shrink-0" />
               {jumpLabel && <span className="px-1 text-xs">{jumpLabel}</span>}
             </button>
           ) : null}

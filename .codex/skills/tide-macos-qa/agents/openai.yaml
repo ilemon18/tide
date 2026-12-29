@@ -1,0 +1,7 @@
+interface:
+  display_name: "Tide macOS 实机验收"
+  short_description: "用 cua-driver 实测 Tide 性能与界面，修复问题并回归"
+  default_prompt: "执行 $tide-macos-qa，完成本机实测、问题修复、回归和报告。"
+
+policy:
+  allow_implicit_invocation: false

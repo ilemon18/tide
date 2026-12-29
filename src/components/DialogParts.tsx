@@ -35,7 +35,7 @@ export function DialogHeader({
           disabled={closeDisabled}
           onClick={onClose}
         >
-          <Icon name="close" size={14} />
+          <Icon name="close" />
         </IconButton>
       ) : null}
     </div>

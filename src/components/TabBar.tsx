@@ -50,7 +50,7 @@ function favoritePath(tab: Tab): string | null {
 function ChatTabIcon({ tabId }: { tabId: string }) {
   const chatId = tabId.slice('chat:'.length)
   const provider = useAgent((s) => s.chats[chatId]?.provider ?? '')
-  return <AgentProviderIcon provider={provider} size={14} className="shrink-0 text-accent" />
+  return <AgentProviderIcon provider={provider} className="shrink-0 text-accent" />
 }
 
 type DragState = { id: string; floating: boolean }
@@ -131,18 +131,17 @@ const TabItem = memo(function TabItem({
         {tab.kind === 'chat' ? (
           <ChatTabIcon tabId={tab.id} />
         ) : tab.kind === 'welcome' ? (
-          <Icon name="home" size={14} className="shrink-0 text-muted" />
+          <Icon name="home" className="shrink-0 text-muted" />
         ) : tab.kind === 'settings' ? (
-          <Icon name="settings" size={14} className="shrink-0 text-muted" />
+          <Icon name="settings" className="shrink-0 text-muted" />
         ) : tab.kind === 'git-graph' ? (
-          <Icon name="git-graph" size={14} className="shrink-0 text-accent" />
+          <Icon name="git-graph" className="shrink-0 text-accent" />
         ) : tab.kind === 'untitled' ? (
-          <Icon name="files" size={14} className="shrink-0 text-muted" />
+          <Icon name="files" className="shrink-0 text-muted" />
         ) : (
           // Use the real relative path so file and diff tabs resolve the same file icon.
           <FileIcon
             name={basename(tab.rel) || tab.name}
-            size={14}
             className={`shrink-0 ${tab.kind === 'diff' ? 'opacity-70' : ''}`}
           />
         )}
@@ -959,7 +958,7 @@ export function TabBar({
               const rect = anchor.getBoundingClientRect()
               setTabList(tabList ? null : { anchor, x: rect.right - 320, y: rect.bottom + 4 })
             }}>
-            <Icon name="chevron-down" size={14} className={stripFade.left || stripFade.right ? 'text-accent' : ''} />
+            <Icon name="chevron-down" className={stripFade.left || stripFade.right ? 'text-accent' : ''} />
           </button>
         )}
         <div className="tide-tabbar-secondary-actions shrink-0 items-center">
@@ -977,7 +976,7 @@ export function TabBar({
                 markdownPreviewOpen ? 'text-accent' : 'text-muted'
               }`}
             >
-              <Icon name="eye" size={14} />
+              <Icon name="eye" />
             </button>
           ) : null}
 
@@ -989,7 +988,7 @@ export function TabBar({
               data-tip-keys data-tip={splitTip}
               className="ml-1 toolbar-icon"
             >
-              <Icon name="split-right" size={14} />
+              <Icon name="split-right" />
             </button>
           )}
 
@@ -1003,7 +1002,7 @@ export function TabBar({
                 svgTab.preview ? 'text-accent' : 'text-muted'
               }`}
             >
-              <Icon name={svgTab.preview ? 'pen' : 'eye'} size={14} />
+              <Icon name={svgTab.preview ? 'pen' : 'eye'} />
             </button>
           ) : null}
         </div>
@@ -1015,7 +1014,7 @@ export function TabBar({
             onClick={(event) => setSecondaryMenu({ x: event.clientX, y: event.clientY })}
             className="tide-tabbar-action-overflow ml-1 h-6 w-6 shrink-0 items-center justify-center rounded-[var(--r-control)] text-muted transition-colors duration-fast hover:bg-hover hover:text-fg"
           >
-            <Icon name="more" size={14} />
+            <Icon name="more" />
           </button>
         ) : null}
       </WindowCaptionRow>
@@ -1069,15 +1068,15 @@ export function TabBar({
                     {tab.kind === 'chat' ? (
                       <ChatTabIcon tabId={tab.id} />
                     ) : tab.kind === 'welcome' ? (
-                      <Icon name="home" size={14} className="shrink-0 text-muted" />
+                      <Icon name="home" className="shrink-0 text-muted" />
                     ) : tab.kind === 'settings' ? (
-                      <Icon name="settings" size={14} className="shrink-0 text-muted" />
+                      <Icon name="settings" className="shrink-0 text-muted" />
                     ) : tab.kind === 'git-graph' ? (
-                      <Icon name="git-graph" size={14} className="shrink-0 text-accent" />
+                      <Icon name="git-graph" className="shrink-0 text-accent" />
                     ) : tab.kind === 'untitled' ? (
-                      <Icon name="files" size={14} className="shrink-0 text-muted" />
+                      <Icon name="files" className="shrink-0 text-muted" />
                     ) : (
-                      <FileIcon name={basename(tab.rel) || tab.name} size={14} className="shrink-0" />
+                      <FileIcon name={basename(tab.rel) || tab.name} className="shrink-0" />
                     )}
                     <span className="truncate">{tabTitle(tab)}</span>
                     {tab.kind === 'chat' ? <AgentTabStatus chatId={tab.id.slice('chat:'.length)} /> : null}

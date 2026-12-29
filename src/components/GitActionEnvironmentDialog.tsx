@@ -238,7 +238,7 @@ export function GitActionEnvironmentDialog({
                   className="hover:bg-danger/10 hover:text-danger"
                   onClick={() => { setInvalid(false); setDrafts((current) => ({ ...current, [scope]: current[scope].filter((item) => item.key !== variable.key) })) }}
                 >
-                  <Icon name="trash" size={14} />
+                  <Icon name="trash" />
                 </IconButton>
               </div>
             ))}

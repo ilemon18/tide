@@ -62,7 +62,7 @@ keywords:
 
 Keep tests beside owners. Follow their linked contracts.
 
-- [Runtime](./runtime.md) owns Start lists and inline paths, session isolation, shortcuts, focus, window controls, macOS unwind and panic redaction.
+- [Runtime](./runtime.md) owns Start lists and inline paths, session isolation, shortcuts (including native macOS close routing), focus, window controls, macOS unwind and panic redaction.
 - [Editor](./editor.md) owns recovery, splits, search, local history and opt-in project tools. [Tree](./file-tree.md) owns invalidation and replacement. Preserve [Markdown](./markdown.md) containment and [browser](./browser.md) origin, session and URL checks.
 - [Agent](./agent.md) owns turns and reviews. Preserve [storage](./agent-storage.md) migration and paging, [composer](./agent-composer.md) drafts and [voice](./voice.md) consent.
 - [Git](./git.md) owns index safety, commits and blame. Guard [staged actions](./git-ui.md), [diff previews](./git-tools.md) and [graph and worktrees](./git-extensions.md) against drift.
@@ -70,7 +70,7 @@ Keep tests beside owners. Follow their linked contracts.
 - [Overlays](./overlays.md) own modal layers and focus. Reject legacy helpers. Keep empty states accessible outside virtual rows. Share [UI icons](./icons.md) across site and app. Preserve [theme](./themes.md) sprite coverage. Regenerate file icons from `scripts/icon-themes/mappings.mjs` via `node scripts/build-file-icons.mjs`.
 - Guard [release](./release.md) triggers, cache writes, compile targets, macOS symbols, Universal assembly and Finder layout. Preserve [updates](./updates.md) installer isolation and recovery. [Website](./website.md) owns release display.
 
-Native acceptance follows [Windows compatibility](../docs/windows-compatibility-check.md) and [WebView2 responsiveness](../docs/windows-responsiveness-check.md). Include account paths, command discovery/teardown, Taskbar/Dock attention, IME, narrow panes, focus return, cursors and scrolling.
+[macOS acceptance](./skills/tide-macos-qa/SKILL.md) requires explicit invocation. Windows acceptance follows [Windows compatibility](../docs/windows-compatibility-check.md) and [WebView2 responsiveness](../docs/windows-responsiveness-check.md). Include account paths, command discovery/teardown, Taskbar/Dock attention, IME, narrow panes, focus return, cursors and scrolling.
 
 ## Checks
 

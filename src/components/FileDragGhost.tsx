@@ -24,7 +24,7 @@ export function FileDragGhost() {
   if (name === undefined) return null
   return createPortal(
     <div ref={ref} className="tab-drag-ghost" style={{ left: 0, top: 0 }}>
-      <FileIcon name={basename(name)} size={14} className="shrink-0" />
+      <FileIcon name={basename(name)} className="shrink-0" />
       <span className="truncate">{name}</span>
     </div>,
     document.body,

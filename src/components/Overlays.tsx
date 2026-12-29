@@ -384,7 +384,7 @@ function QuickOpen({ everywhere: initial = false }: { everywhere?: boolean }) {
             onClick={() => goToLine(gotoLocation.line, gotoLocation.col)}
             className="flex w-full items-center gap-2 bg-active px-3 py-[5px] text-left text-sm text-fg"
           >
-            <Icon name="arrow-down" size={14} className="shrink-0 text-accent" />
+            <Icon name="arrow-down" className="shrink-0 text-accent" />
             <span className="truncate">{t('quickopen.gotoLine', { line: gotoLocation.line })}</span>
             <span className="ml-auto shrink-0 text-xs text-muted">{t('quickopen.enter')}</span>
           </button>
@@ -690,7 +690,7 @@ function ProjectsPanel() {
               i === index ? 'bg-active text-fg' : 'text-fg/90'
             }`}
           >
-            <Icon name="folder-open" size={14} className="shrink-0 text-accent" />
+            <Icon name="folder-open" className="shrink-0 text-accent" />
             <span className="truncate">{item.name}</span>
             <span className="truncate text-2xs text-muted">{item.path}</span>
             <button
@@ -724,7 +724,7 @@ function ProjectsPanel() {
                 globalIndex === index ? 'bg-active text-fg' : 'text-fg/90'
               }`}
             >
-              <FileIcon name={item.name} isDir isOpen={false} size={14} />
+              <FileIcon name={item.name} isDir isOpen={false} />
               <span className="truncate">{item.name}</span>
               <span className="truncate text-2xs text-muted">{item.path}</span>
               <button
@@ -850,7 +850,7 @@ function Everywhere({ query, change, scope, switchScope, composing, compose, fil
   if (include('commands')) group('commands', commands.filter(c => c.id !== 'view.everywhere' && (!all || q || recentCommands.includes(c.id)))
     .map(command => ({
       id: command.id, title: t(command.titleKey), detail: command.shortcut || t(command.groupKey),
-      icon: <Icon name="command" size={14} />, run: () => runPaletteCommand(command),
+      icon: <Icon name="command" />, run: () => runPaletteCommand(command),
     })))
   group('text', text.rows)
   group('git', commits.rows)
@@ -931,7 +931,7 @@ function Everywhere({ query, change, scope, switchScope, composing, compose, fil
           onMouseDown={event => event.preventDefault()} onMouseMove={() => select(row.key)} onClick={() => run(row)}
           data-tip={row.tooltip ?? [row.title, row.detail].filter(Boolean).join(' · ')}
           className={`flex w-full items-center gap-2 px-4 py-1.5 text-left text-sm ${active === row ? 'bg-active text-fg' : 'text-fg/90'}`}>
-          <span className="shrink-0 text-muted">{row.icon ?? <Icon name={row.kind === 'git' ? 'git-graph' : row.kind === 'chats' ? 'agent' : 'search'} size={14} />}</span>
+          <span className="shrink-0 text-muted">{row.icon ?? <Icon name={row.kind === 'git' ? 'git-graph' : row.kind === 'chats' ? 'agent' : 'search'} />}</span>
           <span className="min-w-0 truncate">{resultTitle(row, q)}</span>
           <span className="ml-auto max-w-[45%] shrink-0 truncate text-xs text-muted">{row.detail}</span>
         </button>

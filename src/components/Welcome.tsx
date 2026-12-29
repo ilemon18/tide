@@ -166,7 +166,7 @@ export function Welcome() {
               onClick={() => setOverlay('favorites')}
               className="flex h-6 w-6 shrink-0 items-center justify-center rounded-[var(--r-control)] text-muted transition-colors duration-fast hover:bg-hover hover:text-fg"
             >
-              <Icon name="more" size={14} />
+              <Icon name="more" />
             </button>
           </div>
           {favoriteFiles.length > 0 ? (

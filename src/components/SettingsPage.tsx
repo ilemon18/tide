@@ -152,7 +152,6 @@ export function SettingsPage<Id extends string>({
               >
                 <Icon
                   name={item.icon}
-                  size={14}
                   className={`shrink-0 ${section === item.id ? 'text-accent' : ''}`}
                 />
                 <span className="truncate">{t(item.labelKey)}</span>

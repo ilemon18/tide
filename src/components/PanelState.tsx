@@ -11,7 +11,7 @@ export function PanelLoading({ label }: { label?: string } = {}) {
   }, [])
   return visible ? (
     <div role="status" className="flex items-center justify-center gap-2 p-3 text-xs text-muted">
-      <Icon name="spinner" size={14} className="motion-safe:animate-spin" />
+      <Icon name="spinner" className="motion-safe:animate-spin" />
       {label ?? t('common.loading')}
     </div>
   ) : null

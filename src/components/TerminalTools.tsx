@@ -127,7 +127,7 @@ function Commands({ root, command, close, tool }: Props) {
             <textarea rows={2} className={input + ' flex-1 resize-none'} placeholder={t('terminal.command')} aria-label={t('terminal.command')}
               spellCheck={false} value={draft} onChange={e => { setDraft(e.target.value); setError(false) }} />
             <Button variant="secondary" onClick={toggle} disabled={!valid} aria-pressed={saved} title={t(saved ? 'terminal.unsave' : 'terminal.save')}>
-              <Icon name="bookmark" size={14} className={saved ? 'text-accent' : ''} />
+              <Icon name="bookmark" className={saved ? 'text-accent' : ''} />
               {t(saved ? 'terminal.unsave' : 'terminal.save')}
             </Button>
           </div>
@@ -159,7 +159,7 @@ function Commands({ root, command, close, tool }: Props) {
           else terminal.open(root, '', draft, true)
         }}>{t('flow.launch')}</Button>
         <Button variant="primary" disabled={!valid} onClick={run}>
-          <Icon name="play" size={14} />{t(command && command === draft ? 'terminal.rerun' : 'terminal.run')}
+          <Icon name="play" />{t(command && command === draft ? 'terminal.rerun' : 'terminal.run')}
         </Button>
       </DialogFooter>
     </>
@@ -199,7 +199,7 @@ function Output({ root, startup, snapshot, agentEnabled, close }: Props & { snap
       <DialogFooter>
         <Button variant="secondary" onClick={close}>{t('common.cancel')}</Button>
         {agentEnabled && <Button variant="primary" disabled={!text.trim()} onClick={analyze}>
-          <Icon name="agent" size={14} />{t('terminal.analyze')}
+          <Icon name="agent" />{t('terminal.analyze')}
         </Button>}
       </DialogFooter>
     </>

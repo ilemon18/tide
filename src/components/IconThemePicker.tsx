@@ -34,7 +34,7 @@ const PREVIEW = Object.fromEntries(
 function PreviewIcon({ setId, icon, isDir }: { setId: IconSetId; icon: string; isDir?: boolean }) {
   const color = ICON_SETS[setId].mono ? (isDir ? 'var(--c-accent)' : 'var(--c-muted)') : undefined
   return (
-    <svg width={14} height={14} viewBox="0 0 16 16" aria-hidden="true" style={{ flex: '0 0 auto', color }}>
+    <svg width={16} height={16} viewBox="0 0 16 16" aria-hidden="true" style={{ flex: '0 0 auto', color }}>
       <use href={`#icon-preview-${setId}-${icon}`} />
     </svg>
   )

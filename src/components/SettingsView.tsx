@@ -880,7 +880,6 @@ export function SettingsView() {
                     <div className="flex min-w-0 items-center gap-2">
                       <AgentProviderIcon
                         provider={provider.id}
-                        size={14}
                         className={provider.installed ? 'shrink-0 text-fg/80' : 'shrink-0 text-subtle'}
                       />
                       <span className="truncate text-sm text-fg/90">{provider.name}</span>

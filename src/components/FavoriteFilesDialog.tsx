@@ -152,7 +152,7 @@ export function FavoriteFilesDialog() {
             data-tip={t('favorites.addFile')}
             onClick={() => void addFavoriteFilesDialog()}
           >
-            <Icon name="plus" size={14} />
+            <Icon name="plus" />
           </IconButton>
         </div>
 

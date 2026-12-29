@@ -24,7 +24,7 @@ export function EditorContextActions({ groupId }: { groupId: TabGroupId }) {
           if (source?.attachments.length) setMenu({ x: event.clientX, y: event.clientY, source })
         }}
         className="ml-1 flex h-6 w-6 shrink-0 items-center justify-center rounded-[var(--r-control)] text-muted transition-colors duration-fast hover:bg-hover hover:text-accent disabled:opacity-40">
-        <Icon name="agent" size={14} />
+        <Icon name="agent" />
       </button>
       {menu ? <ContextMenu x={menu.x} y={menu.y} onClose={() => setMenu(null)} items={[
         ...intents.map(intent => ({

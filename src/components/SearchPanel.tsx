@@ -223,7 +223,7 @@ export function SearchPanel({ focusSeq }: { focusSeq: number }) {
           size={11}
           className="shrink-0 text-muted"
         />
-        <FileIcon name={name} size={14} />
+        <FileIcon name={name} />
         {/* Name first and it keeps the room: the directory suffix shrinks far sooner */}
         <span className="min-w-0 shrink truncate text-fg/90">{name}</span>
         {dir ? (

@@ -112,7 +112,6 @@ export function BreadcrumbMenu({
               name={entry.name}
               isDir={entry.isDir}
               isOpen={expanded.has(entry.path)}
-              size={14}
             />
             <span className="truncate">{entry.name}</span>
           </button>

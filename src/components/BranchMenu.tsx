@@ -468,7 +468,7 @@ export function BranchMenu() {
     <ModalOverlay size="form" height="list" label={t('branch.searchPlaceholder')} initialFocusRef={inputRef} dismissOnBackdrop onRequestClose={reason => composing && reason === 'escape' ? false : undefined} onClose={() => { setContext(null); close() }}>
       <DialogBody padded={false} className="flex min-h-0 flex-col">
         <div className="flex shrink-0 items-center gap-1.5 px-4 py-2">
-          <Icon name="search" size={14} className="text-muted" />
+          <Icon name="search" className="text-muted" />
           <input
             ref={inputRef}
             autoFocus
@@ -507,7 +507,6 @@ export function BranchMenu() {
           >
             <Icon
               name={busy === 'fetch' ? 'spinner' : 'refresh'}
-              size={14}
               className={busy === 'fetch' ? 'animate-spin' : ''}
             />
           </IconButton>

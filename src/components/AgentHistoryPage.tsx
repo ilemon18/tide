@@ -121,7 +121,7 @@ const HistoryRow = memo(function HistoryRow({
             </span>
           ) : null}
           {resuming ? (
-            <Icon name="spinner" size={14} className="shrink-0 animate-spin text-muted" />
+            <Icon name="spinner" className="shrink-0 animate-spin text-muted" />
           ) : (
             <span
               title={formatDate(item.updatedAt)}
@@ -150,7 +150,7 @@ const HistoryRow = memo(function HistoryRow({
             openMenuAt(event.currentTarget)
           }}
         >
-          <Icon name="more" size={14} />
+          <Icon name="more" />
         </button>
       ) : null}
     </div>
@@ -605,7 +605,7 @@ export function AgentHistoryPage() {
             }}
             className="flex h-7 w-7 shrink-0 items-center justify-center rounded-[var(--r-control)] text-muted transition-colors duration-fast hover:bg-hover hover:text-fg disabled:cursor-not-allowed disabled:opacity-40"
           >
-            <Icon name="more" size={14} />
+            <Icon name="more" />
           </button>
           <button
             type="button"
@@ -614,7 +614,7 @@ export function AgentHistoryPage() {
             onClick={() => useUi.getState().closeHistory()}
             className="flex h-7 w-7 shrink-0 items-center justify-center rounded-[var(--r-control)] text-muted transition-colors duration-fast hover:bg-hover hover:text-fg"
           >
-            <Icon name="close" size={14} />
+            <Icon name="close" />
           </button>
         </div>
       </WindowCaptionRow>

@@ -90,7 +90,7 @@ function PullDetails({ root, summary, counts, agentEnabled, onClose }: Props & {
         titleId={titleId}
         actions={agentEnabled ? (
           <Button variant="secondary" size="sm" data-tip={t('git.assist.summarizeTip')} onClick={() => void summarize()}>
-            <Icon name="agent" size={14} />
+            <Icon name="agent" />
             {t('git.assist.summarize')}
           </Button>
         ) : undefined}

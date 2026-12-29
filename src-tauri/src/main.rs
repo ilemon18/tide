@@ -485,6 +485,47 @@ fn handle_second_instance(app: &tauri::AppHandle, argv: Vec<String>) {
     }
 }
 
+// Both File and Window install performClose: by default. Leave the menu actions
+// intact, but let workspace shortcuts (including remaps) reach the webview.
+#[cfg(target_os = "macos")]
+fn sync_close_shortcut(browser: bool) {
+    use objc2::{sel, MainThreadMarker};
+    use objc2_app_kit::NSApplication;
+    use objc2_foundation::NSString;
+
+    let Some(mtm) = MainThreadMarker::new() else { return };
+    let Some(menu) = NSApplication::sharedApplication(mtm).mainMenu() else { return };
+    for top in menu.itemArray().iter() {
+        let Some(submenu) = top.submenu() else { continue };
+        for item in submenu.itemArray().iter() {
+            if item.action() == Some(sel!(performClose:)) {
+                if let Some(key) = close_menu_key(browser, &item.keyEquivalent().to_string()) {
+                    item.setKeyEquivalent(&NSString::from_str(key));
+                }
+            }
+        }
+    }
+}
+
+#[cfg(target_os = "macos")]
+fn close_menu_key(browser: bool, current: &str) -> Option<&'static str> {
+    match (browser, current) {
+        (false, "w") => Some(""),
+        (true, "") => Some("w"),
+        _ => None,
+    }
+}
+
+#[cfg(all(test, target_os = "macos"))]
+#[test]
+fn workspace_owns_cmd_w_but_browser_keeps_native_close() {
+    assert_eq!(close_menu_key(false, "w"), Some(""));
+    assert_eq!(close_menu_key(false, ""), None);
+    assert_eq!(close_menu_key(true, ""), Some("w"));
+    assert_eq!(close_menu_key(true, "w"), None);
+    assert_eq!(close_menu_key(false, "q"), None);
+}
+
 fn main() {
     if let Some(code) = commands::git_environment::credential_askpass() {
         std::process::exit(code);
@@ -749,6 +790,10 @@ fn main() {
             let label = window.label();
             let is_browser = label.starts_with(browser::LABEL_PREFIX);
             #[cfg(target_os = "macos")]
+            if matches!(event, tauri::WindowEvent::Focused(true)) {
+                sync_close_shortcut(is_browser);
+            }
+            #[cfg(target_os = "macos")]
             if !is_browser {
                 window_caption::on_event(window, event);
             }
@@ -838,6 +883,8 @@ fn main() {
             dock_menu::install(app.handle());
             menu_bar::install(app.handle());
             git_menu::install(app.handle())?;
+            #[cfg(target_os = "macos")]
+            sync_close_shortcut(false);
             Ok(())
         })
         .build(tauri::generate_context!())

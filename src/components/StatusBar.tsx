@@ -176,9 +176,6 @@ export function StatusBar({ zoomed, onZoom }: {
   return (
     <div className="tide-status-bar tide-chrome flex h-[28px] shrink-0 items-center gap-3 overflow-x-auto overflow-y-hidden whitespace-nowrap bg-status-bar px-2.5 text-sm text-muted
       [&_button]:min-h-6 [&_button]:min-w-6 [&_button>svg]:size-4">
-      {activeRoot && <button className="toolbar-icon" aria-label={t('flow.history')} data-tip={t('flow.history')}
-        onClick={() => useUi.getState().openProjectTool({ mode:'history', root:activeRoot.id,
-          rel:active?.root === activeRoot.id && active.kind === 'file' ? active.rel : '' })}><Icon name="clock" size={13} /></button>}
       {favoriteFilesVisible ? (
         <button
           onClick={() => setOverlay('favorites')}
@@ -212,14 +209,14 @@ export function StatusBar({ zoomed, onZoom }: {
             className="flex min-w-7 items-center gap-1 rounded-[var(--r-row)] px-1.5 py-0.5 transition-colors duration-fast hover:bg-hover hover:text-fg"
             data-tip={t('status.switchBranchTip')}
           >
-            <Icon name="git" size={14} className="shrink-0" />
+            <Icon name="git" className="shrink-0" />
             <span className="max-w-[130px] truncate text-fg">
               {busy === 'checkout' ? t('status.checkingOut') : status.branch}
             </span>
           </button>
           <GitSyncButton root={activeRoot.id} status={status} busy={busy} />
           <button onClick={() => useTabs.getState().openGitGraph(activeRoot.id)} aria-label={t('git.graph.title')} data-tip={t('git.graph.title')}
-            className="flex size-6 items-center justify-center rounded-[var(--r-row)] text-muted transition-colors duration-fast hover:bg-hover hover:text-fg"><Icon name="git-graph" size={14} className="text-accent" /></button>
+            className="flex size-6 items-center justify-center rounded-[var(--r-row)] text-muted transition-colors duration-fast hover:bg-hover hover:text-fg"><Icon name="git-graph" className="text-accent" /></button>
         </div>
       ) : null}
 

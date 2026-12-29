@@ -294,7 +294,6 @@ const TerminalContents = memo(function TerminalContents() {
                 data-terminal-tab={tab.id}
                 data-tip={terminalTitle(tab, t)}
                 data-exited={tab.exited}
-                data-failed={tab.failed}
                 role="tab"
                 aria-selected={active}
                 tabIndex={active ? 0 : -1}
@@ -447,7 +446,7 @@ const TerminalContents = memo(function TerminalContents() {
         {activeTab?.root && <>
           {terminalEnabled && <button type="button" onMouseDown={e => e.preventDefault()} aria-label={t('terminal.commands')} data-tip={t('terminal.commands')}
             className="toolbar-icon"
-            onClick={() => showTool('commands')}><Icon name="play" size={14} /></button>}
+            onClick={() => showTool('commands')}><Icon name="play" /></button>}
           <button type="button" onMouseDown={e => e.preventDefault()} aria-label={t('terminal.output')} data-tip={t('terminal.output')}
             className={`flex h-6 w-6 shrink-0 cursor-pointer items-center justify-center rounded hover:bg-hover ${activeTab.failed ? 'bg-warning/10 text-warning' : 'text-muted hover:text-fg'}`}
             onClick={() => showTool('output')}><Icon name="alert-circle" size={15} /></button>
@@ -472,7 +471,7 @@ const TerminalContents = memo(function TerminalContents() {
           }}
           className="toolbar-icon"
         >
-          <Icon name={maximized ? 'window-restore' : 'window-maximize'} size={14} />
+          <Icon name={maximized ? 'window-restore' : 'window-maximize'} />
         </button>
         {/* Collapse only: the shells keep running and the xterm instances stay mounted */}
         <button
@@ -486,7 +485,7 @@ const TerminalContents = memo(function TerminalContents() {
           }}
           className="flex h-6 w-6 shrink-0 items-center justify-center rounded-[var(--r-control)] text-muted transition-colors duration-fast hover:bg-hover hover:text-fg"
         >
-          <Icon name="chevron-down" size={14} />
+          <Icon name="chevron-down" />
         </button>
         <span className="mx-0.5 h-4 w-px shrink-0 bg-line" />
         <button
@@ -500,7 +499,7 @@ const TerminalContents = memo(function TerminalContents() {
           data-danger={activeTab?.exited ? undefined : ''}
           className="toolbar-icon"
         >
-          <Icon name="trash" size={14} />
+          <Icon name="trash" />
         </button>
       </WindowCaptionRow>
 
@@ -516,7 +515,7 @@ const TerminalContents = memo(function TerminalContents() {
           <div className="flex h-full flex-col items-center justify-center gap-2 text-sm text-muted">
             <button type="button" className="flex items-center gap-1.5 rounded-[var(--r-control)] ui-filled bg-panel-alt px-3 py-1.5 text-fg hover:bg-hover-strong"
               onClick={() => open()}>
-              <Icon name="plus" size={14} />{t('terminal.newTip')}
+              <Icon name="plus" />{t('terminal.newTip')}
             </button>
           </div>
         ) : null}

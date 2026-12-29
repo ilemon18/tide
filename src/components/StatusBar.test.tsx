@@ -126,6 +126,7 @@ it('keeps branch controls available with Source Control hidden and syncs the act
 
   expect(container.querySelector('[data-tip="status.switchBranchTip"]')).toBeTruthy()
   expect(screen.getByRole('button', { name: 'favorites.openTip' })).toBeTruthy()
+  expect(screen.queryByRole('button', { name: 'flow.history' })).toBeNull()
   fireEvent.click(screen.getByRole('button', { name: 'status.syncTip' }))
 
   expect(sync).toHaveBeenCalledExactlyOnceWith('/repo')

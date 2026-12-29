@@ -23,7 +23,7 @@ export function GitCommitPicker({ root, onPick, onClose }: { root: string; onPic
       <DialogHeader
         title={t('git.tags.pickCommit')}
         titleId={titleId}
-        actions={<IconButton size="sm" label={t('common.close')} onClick={onClose}><Icon name="close" size={14} /></IconButton>}
+        actions={<IconButton size="sm" label={t('common.close')} onClick={onClose}><Icon name="close" /></IconButton>}
       />
       <DialogBody padded={false} className="flex min-h-0 flex-col">
         <div className="px-5 pb-2"><SearchField type="text" density="standard" data-dialog-initial-focus className="px-2.5" aria-label={t('git.graph.search')} placeholder={t('git.graph.search')} value={search} onChange={event => { setOffset(0); setSearch(event.target.value) }} /></div>

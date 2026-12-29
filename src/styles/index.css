@@ -2214,7 +2214,6 @@ html[data-pointer-drag='true'] * { cursor: grabbing !important; }
   .tide-status-bar > div:has([aria-haspopup='dialog']) { flex-shrink: 0; }
 }
 .terminal-tab[data-exited='true']:not([data-active='true']) { color: var(--c-muted); }
-.terminal-tab[data-failed='true'] { box-shadow: inset 0 -2px var(--c-warning); }
 .tide-terminal-header { container: terminal-header / inline-size; }
 @container terminal-header (max-width: 400px) {
   .terminal-tools { gap: 1px; padding-inline: 2px; }

@@ -176,7 +176,7 @@ function TaskList({ rows, checking, onOpen }: {
   return (
     <>
       <div className="mx-5 mt-3 flex h-9 shrink-0 items-center gap-2 rounded-[var(--r-control)] border border-line bg-panel px-3 text-muted focus-within:border-accent">
-        <Icon name="search" size={14} />
+        <Icon name="search" />
         <input ref={searchRef} type="search" value={query} data-dialog-initial-focus=""
           aria-label={translate('agent.tasks.search')} placeholder={translate('agent.tasks.search')}
           aria-controls={listId} aria-activedescendant={activeRow} aria-keyshortcuts="ArrowUp ArrowDown Enter"
@@ -221,7 +221,7 @@ function TaskList({ rows, checking, onOpen }: {
       <DialogBody className="flex flex-col">
         {atCapacity && (
           <div className="mb-1 flex flex-wrap items-center gap-2 border-b border-line-soft px-2 pb-2 text-xs text-warning">
-            <Icon name="alert-circle" size={14} className="shrink-0" />
+            <Icon name="alert-circle" className="shrink-0" />
             <span id={listId + ':capacity'} className="min-w-0 flex-1 basis-48" role="status">
               {translate('agent.recovery.capacity', { count: budget.agentSessionTabs() })}
             </span>
@@ -395,7 +395,7 @@ function AgentTaskCenter() {
       <button type="button" aria-label={label} data-tip-keys data-tip={[tip, ...counts].join(' · ')} aria-haspopup="dialog" aria-expanded={open}
         onClick={() => setOpen(true)}
         className={'flex shrink-0 items-center gap-1 rounded-[var(--r-row)] px-1.5 py-0.5 tabular-nums hover:bg-hover ' + color}>
-        <Icon name={attention ? 'alert-circle' : 'agent'} size={14} />
+        <Icon name={attention ? 'alert-circle' : 'agent'} />
         {active.length > 0 && active.length}
       </button>
       {open && (

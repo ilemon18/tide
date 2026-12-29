@@ -167,7 +167,7 @@ function GitCommitComposer({
           className="flex h-6 w-6 shrink-0 cursor-pointer items-center justify-center rounded-inline text-muted hover:bg-hover hover:text-fg aria-expanded:bg-hover disabled:cursor-not-allowed disabled:opacity-40"
         >
           {generating
-            ? <Icon name="refresh" size={14} className="animate-spin text-accent" />
+            ? <Icon name="refresh" className="animate-spin text-accent" />
             : <Icon name="more" size={16} />}
         </button>
         <button
@@ -226,7 +226,7 @@ function ActionButton({
       onClick={onClick}
       className={icon === 'more' ? 'toolbar-icon w-7' : 'toolbar-icon'}
     >
-      <Icon name={icon} size={14} className={icon === 'spinner' ? 'motion-safe:animate-spin' : undefined} />
+      <Icon name={icon} className={icon === 'spinner' ? 'motion-safe:animate-spin' : undefined} />
     </button>
   )
 }
@@ -331,7 +331,7 @@ const GitFileRow = memo(function GitFileRow({
     >
       <StagingCheckbox checked={group === 'staged'} label={t(group === 'staged' ? 'git.unstageFile' : 'git.stageFile', { path: file.path })} disabled={busy || file.path.endsWith('/')}
         onChange={() => onToggleStaging(file, group)} />
-      <FileIcon name={basename(file.path)} size={14} className="shrink-0" />
+      <FileIcon name={basename(file.path)} className="shrink-0" />
       {needsReview && <span role="img" aria-label={t('git.turn.reviewFile')} data-tip={t('git.turn.reviewFile')}
         className="shrink-0 text-warning"><Icon name="warning" size={12} /></span>}
       {/* The name comes first and keeps priority: the directory only gets leftover room,
@@ -837,7 +837,7 @@ const RepoSection = memo(function RepoSection({
                 onClick={action.run}
                 className={action.danger ? 'text-danger' : undefined}
               >
-                <Icon name={action.icon} size={action.danger ? 14 : 12} />
+                <Icon name={action.icon} size={action.danger ? 16 : 12} />
               </IconButton>
             ))}
           </div>
@@ -1045,7 +1045,7 @@ const RepoSection = memo(function RepoSection({
           {!operation && (pathFilter !== null || sourceGroups.staged.length + sourceGroups.changes.length > 0) &&
             <IconButton ref={filterButton} size="compact" label={t('git.filterFiles')} aria-pressed={pathFilter !== null}
               onClick={() => setPathFilter(value => value === null ? '' : null)}>
-              <Icon name="filter" size={14} />
+              <Icon name="filter" />
             </IconButton>}
           <ActionButton
             icon="more"

@@ -36,7 +36,7 @@ export function AgentVoiceInput({
         {recording ? (
           <span aria-hidden className="size-2 shrink-0 rounded-full bg-danger" />
         ) : (
-          <Icon name={failed || ready ? 'microphone' : 'spinner'} size={14}
+          <Icon name={failed || ready ? 'microphone' : 'spinner'}
             className={failed || ready ? 'text-muted' : 'motion-safe:animate-spin text-accent'} />
         )}
         <span role="status" className="min-w-0 break-words font-medium text-fg">
@@ -92,7 +92,7 @@ export function AgentVoiceInput({
           {s.text && <Button size="sm" variant="outline" onClick={() => void copyText(s.text!, t('voice.title'))}>{t('agent.copy')}</Button>}
           {s.text && !test && <Button size="sm" variant="primary" onClick={manual}>{t('voice.insert')}</Button>}
           {recording && (
-            <Button size="sm" variant="primary" icon={<Icon name="check" size={14} />} onClick={finish}>
+            <Button size="sm" variant="primary" icon={<Icon name="check" />} onClick={finish}>
               {t('voice.finish')}
             </Button>
           )}

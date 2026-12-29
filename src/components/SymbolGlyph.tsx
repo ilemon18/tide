@@ -1,6 +1,6 @@
 import type { OutlineKind } from '../editor/outline'
 
-/** Small letter badges instead of one SVG per symbol kind: compact and readable at 12–14px. */
+/** Small letter badges instead of one SVG per symbol kind: compact and readable at 12–16px. */
 const GLYPHS: Record<OutlineKind, { text: string; className: string }> = {
   class: { text: 'C', className: 'text-accent' },
   interface: { text: 'I', className: 'text-accent' },
@@ -18,7 +18,7 @@ const GLYPHS: Record<OutlineKind, { text: string; className: string }> = {
   key: { text: 'K', className: 'text-warning' },
 }
 
-export function SymbolGlyph({ kind, size = 14 }: { kind: OutlineKind; size?: number }) {
+export function SymbolGlyph({ kind, size = 16 }: { kind: OutlineKind; size?: number }) {
   const glyph = GLYPHS[kind]
   return (
     <span

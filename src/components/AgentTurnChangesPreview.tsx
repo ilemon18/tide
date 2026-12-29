@@ -193,12 +193,12 @@ export default function AgentTurnChangesPreview({
             </Button>
             <IconButton label={t('agent.review.previous')} data-tip={t('agent.review.previous') + ' (Alt+↑)'}
               aria-keyshortcuts="Alt+ArrowUp" disabled={busy || previous == null} onClick={() => move(previous)}>
-              <Icon name="arrow-up" size={14} />
+              <Icon name="arrow-up" />
             </IconButton>
             {file && <span className="text-xs tabular-nums text-muted">{at + 1} / {indices.length}</span>}
             <IconButton label={t('agent.review.next')} data-tip={t('agent.review.next') + ' (Alt+↓)'}
               aria-keyshortcuts="Alt+ArrowDown" disabled={busy || next == null} onClick={() => move(next)}>
-              <Icon name="arrow-down" size={14} />
+              <Icon name="arrow-down" />
             </IconButton>
             {latest && !changes.stale && outstanding != null && (
               <Button variant="quiet" size="sm" disabled={busy} onClick={() => move(outstanding)}>

@@ -367,7 +367,7 @@ function QuestionCard({
       {answered ? (
         <div className="flex items-start gap-2.5 bg-success/5 px-3.5 py-3">
           <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-row bg-success/10 text-success">
-            <Icon name="check-circle" size={14} />
+            <Icon name="check-circle" />
           </span>
           <div className="flex min-w-0 flex-1 flex-col gap-1">
             <div className="text-2xs font-semibold text-success">
