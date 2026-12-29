@@ -77,7 +77,7 @@ CLIs own auth/models/tools. Rust owns adapters/processes. The store owns queues/
 
 ## Tasks and review
 
-- Header keeps search/history (if enabled)/new chat. More holds summary/browser attachment/project defaults. Dismissal keeps turn/quote.
+- Header keeps search and optional history. Plus opens a fresh tab in the same project immediately, leaving the source chat and queue intact. More holds summary/browser attachment/project defaults. Dismissal keeps turn/quote.
 - Tasks use owned tabs without I/O. Cache draft presence only. Reuse typing/streaming rows. Pause display timers for tasks, replies, history and verification in hidden windows. Refresh on visibility without pausing execution or alerts. Filter title/project, count once and select by chat ID. Decisions outrank latest-page results. Flag interruptions, held queues, failed/waiting backups and same-turn check issues. `resumeChat` never sends. Unsent opens composer. Reply jumps reveal dismissed continuation.
 - Page summaries/search in place. Flag gaps/caps. Search loaded text mid-run. Track renames and latest unreverted marks. Diff recorded trees only. Copy bounded excerpts/paths/results locally. Only explicit send passes transient edits to fresh read-only chat.
 - Labeled review icon with tooltip marks only applied files of a complete current turn. Preserve verification. Preview one snapshot file, reject late reads, retain indices, count applied only and wrap after accepted marks. Next unreviewed wraps without changing marks or undo selection. Alt+Up/Down navigates, Alt+Enter toggles. Share undo guards/confirmation. Preserve bulk selection. Append rows/edited failure logs without sending. Latest card resumes review or opens [Git](./git.md) independently.

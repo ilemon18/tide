@@ -87,6 +87,8 @@ jobs:
 
       - name: Compile release binary
         if: inputs.version != '' || steps.rust.outputs.cache-hit != 'true'
+        env:
+          CARGO_PROFILE_RELEASE_PANIC: ${{ runner.os == 'Windows' && 'abort' || 'unwind' }}
         run: pnpm tauri build --no-bundle --target ${{ matrix.target }}
 
       - name: Match symbols to the stripped macOS slice

@@ -34,7 +34,6 @@ import {
   GitReviewStagedAction,
   useGitStagedActions,
 } from './GitStagedActions'
-import { GitCommitHistory } from './GitCommitHistory'
 import { GitPanelTurnFilter, isCurrentTurn, useGitPanelTurn, useTurnReview, type PanelTurn } from './GitPanelTurnFilter'
 import { fileLabel, VISIBLE_TURN_FILES } from '../lib/agentTurnChanges'
 import { GitDialogs, type GitDialog } from './GitDialogs'
@@ -540,7 +539,6 @@ const RepoSection = memo(function RepoSection({
     : draft?.message ?? (amend ? amendMessage : '')
   const [skipHooks, setSkipHooks] = useState(false)
   const [commitMenu, setCommitMenu] = useState<{ x: number; y: number; anchor: HTMLButtonElement } | null>(null)
-  const [historyMenu, setHistoryMenu] = useState<{ x: number; y: number } | null>(null)
   const [dialog, setDialog] = useState<GitDialog | null>(null)
   useEffect(() => {
     void loadIdentity(root.id)
@@ -614,11 +612,9 @@ const RepoSection = memo(function RepoSection({
     setSelection(previous => previous.group ? { group: null, paths: [], anchor: null } : previous)
     if (turn?.target) setCollapsed(previous => Object.keys(previous).length ? {} : previous)
   }, [turn?.target, operation?.kind])
-  const closeHistory = useCallback((restoreFocus = false) => { setHistoryMenu(null); if (restoreFocus) textareaRef.current?.focus() }, [])
   const replaceDraft = useCallback((value: string) => {
     if (!textareaRef.current) return
     setMessage(value)
-    setHistoryMenu(null)
     textareaRef.current.focus()
   }, [setMessage])
 
@@ -1020,7 +1016,6 @@ const RepoSection = memo(function RepoSection({
 
   return (
     <div className={empty ? 'flex flex-auto flex-col' : undefined}>
-      {historyMenu ? <GitCommitHistory root={root.id} {...historyMenu} onClose={closeHistory} onPick={replaceDraft} /> : null}
       {dialog ? <GitDialogs key={`${dialog.kind}:${dialog.root}`} dialog={dialog} onClose={() => setDialog(null)} /> : null}
       {commitMenu ? <ContextMenu anchor={commitMenu.anchor} x={commitMenu.x - 200} y={commitMenu.y} onClose={() => setCommitMenu(null)} items={[
         ...(stagedAssistEnabled ? [{
@@ -1028,8 +1023,6 @@ const RepoSection = memo(function RepoSection({
           disabled: stagedActions.locked || !!stagedActions.pending || stagedActions.generating,
           onClick: () => void stagedActions.run('commit'),
         }] : []),
-        { label: t('git.commitHistory'), icon: 'rotate-ccw', disabled: busy !== null,
-          onClick: () => setHistoryMenu({ x: commitMenu.x, y: commitMenu.y }) },
         { label: t('git.clearCommitMessage'), icon: 'close', disabled: !message.length || busy !== null,
           onClick: () => replaceDraft('') },
         { type: 'separator' },
@@ -1199,7 +1192,6 @@ const RepoSection = memo(function RepoSection({
             const rect = anchor.getBoundingClientRect()
             setMenu(null)
             setFileMenu(null)
-            setHistoryMenu(null)
             setCommitMenu(commitMenu ? null : { anchor, x: rect.right, y: rect.bottom + 4 })
           }}
         />

@@ -128,7 +128,7 @@ fn current_resident_bytes() -> Option<u64> {
 pub(crate) fn install_panic_log(dir: std::path::PathBuf) {
     let previous = std::panic::take_hook();
     std::panic::set_hook(Box::new(move |info| {
-        // Release builds abort immediately after the hook. Never queue this on Tokio.
+        // Aborting builds cannot flush queued writes. Keep this synchronous.
         let thread = std::thread::current();
         let location = info.location().map(|loc| (loc.file(), loc.line(), loc.column()));
         let record = panic_record(thread.name(), location);

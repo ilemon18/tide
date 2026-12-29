@@ -1,5 +1,8 @@
 #![cfg_attr(windows, windows_subsystem = "windows")]
 
+#[cfg(all(target_os = "macos", panic = "abort"))]
+compile_error!("macOS requires panic=unwind so Wry can catch WebKit scheme task exceptions");
+
 mod mcp;
 mod live_preview;
 #[cfg(target_os = "macos")]
@@ -597,7 +600,6 @@ fn main() {
             commands::git::git_ignore_files,
             commands::git_ui::git_identity,
             commands::git_ui::git_last_message,
-            commands::git_history::git_commit_history,
             commands::git_ui::git_force_push,
             commands::git_ui::git_repository_refs,
             commands::git_tags::git_tag_page,

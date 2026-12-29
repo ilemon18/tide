@@ -26,7 +26,7 @@ const { git, workspace, settings, tabs, actions, drag, ui, source, reviewPaths }
   workspace: { roots: [{ id: '/repo', name: 'Repo', isGitRepo: true }] },
   settings: { agentEnabled: true },
   tabs: { tabs: [] as { id?: string; root: string; rel: string; kind: string; dirty: boolean; staged?: boolean }[], activeId: null as string | null, openGitGraph: vi.fn(), openGitSettings: vi.fn(), openDiff: vi.fn(), openFile: vi.fn(), refreshFromDisk: vi.fn() },
-  actions: { startGitTask: vi.fn(), gitStagedContext: vi.fn(), readDir: vi.fn(), renameEntryFlow: vi.fn(), deleteEntryFlow: vi.fn(), revealEntry: vi.fn(), openRemoteRepository: vi.fn(), copyText: vi.fn(), newChat: vi.fn(), gitStashCount: vi.fn(), gitStashList: vi.fn(), gitCommitHistory: vi.fn(), gitRemotes: vi.fn(), gitLastMessage: vi.fn() },
+  actions: { startGitTask: vi.fn(), gitStagedContext: vi.fn(), readDir: vi.fn(), renameEntryFlow: vi.fn(), deleteEntryFlow: vi.fn(), revealEntry: vi.fn(), openRemoteRepository: vi.fn(), copyText: vi.fn(), newChat: vi.fn(), gitStashCount: vi.fn(), gitStashList: vi.fn(), gitRemotes: vi.fn(), gitLastMessage: vi.fn() },
   ui: { confirm: vi.fn(), openBranchMenu: vi.fn(), toast: vi.fn(), confirmReq: null },
   drag: { finished: false, begin: vi.fn() },
 }))
@@ -43,7 +43,7 @@ vi.mock('../store/agent', () => {
   } }
   return { useAgent: Object.assign((select: (state: unknown) => unknown) => select(state), { getState: () => state }) }
 })
-vi.mock('../lib/ipc', () => ({ errorText: String, api: { gitTurnReviewPaths: reviewPaths, gitStagedContext: actions.gitStagedContext, readDir: actions.readDir, gitStashCount: actions.gitStashCount, gitStashList: actions.gitStashList, gitCommitHistory: actions.gitCommitHistory, gitGraphDetail: vi.fn().mockResolvedValue({ parents: ['base'] }), gitGraphFiles: vi.fn().mockResolvedValue({ files: [], hasMore: false }), gitCancelRead: vi.fn().mockResolvedValue(undefined), gitRemotes: actions.gitRemotes, gitLastMessage: actions.gitLastMessage }, errorCode: (error: { code?: string }) => error.code ?? null }))
+vi.mock('../lib/ipc', () => ({ errorText: String, api: { gitTurnReviewPaths: reviewPaths, gitStagedContext: actions.gitStagedContext, readDir: actions.readDir, gitStashCount: actions.gitStashCount, gitStashList: actions.gitStashList, gitGraphDetail: vi.fn().mockResolvedValue({ parents: ['base'] }), gitGraphFiles: vi.fn().mockResolvedValue({ files: [], hasMore: false }), gitCancelRead: vi.fn().mockResolvedValue(undefined), gitRemotes: actions.gitRemotes, gitLastMessage: actions.gitLastMessage }, errorCode: (error: { code?: string }) => error.code ?? null }))
 vi.mock('../lib/actions', () => ({ renameEntryFlow: actions.renameEntryFlow, deleteEntryFlow: actions.deleteEntryFlow, revealEntry: actions.revealEntry, createBranch: vi.fn(), openRemoteRepository: actions.openRemoteRepository }))
 vi.mock('../lib/clipboard', () => ({ copyText: actions.copyText }))
 vi.mock('../lib/fileDragState', () => ({ beginFilePointerDrag: drag.begin, wasFileDragJustFinished: () => drag.finished }))
@@ -85,7 +85,6 @@ beforeEach(() => {
   git.projectPreferences = {}
   git.loadPreferences.mockResolvedValue(undefined)
   git.loadProjectPreferences.mockResolvedValue(undefined)
-  actions.gitCommitHistory.mockResolvedValue({ messages: ['saved message'], limit: 5 })
   git.commit.mockResolvedValue(true)
   git.stashChanges.mockResolvedValue(true)
   git.popStash.mockResolvedValue(true)
@@ -730,18 +729,6 @@ it('opens a local-branch picker from the complete branch name', () => {
   fireEvent.click(branch)
   expect(ui.openBranchMenu).toHaveBeenCalledWith({ root: '/repo', localOnly: true })
 })
-it('reads history only on opening and does not requery when the panel rerenders', async () => {
-  const { rerender } = render(<GitPanel />)
-  expect(actions.gitCommitHistory).not.toHaveBeenCalled()
-  fireEvent.click(button('git.commitOptions'))
-  expect(actions.gitCommitHistory).not.toHaveBeenCalled()
-  fireEvent.click(button('git.commitHistory'))
-  await screen.findByText('saved message')
-  rerender(<GitPanel />)
-  fireEvent.click(screen.getByRole('button', { name: 'saved message' }))
-  expect(actions.gitCommitHistory).toHaveBeenCalledExactlyOnceWith('/repo')
-  expect((screen.getByPlaceholderText('git.commitPlaceholder') as HTMLTextAreaElement).value).toBe('saved message')
-})
 
 it('keeps commit options available beside a disabled commit button', () => {
   git.statuses['/repo'].changes = []
@@ -751,9 +738,9 @@ it('keeps commit options available beside a disabled commit button', () => {
   const options = button('git.commitOptions')
   expect(commit.disabled).toBe(true)
   expect(options.disabled).toBe(false)
-  expect(screen.queryByRole('button', { name: 'git.commitHistory' })).toBeNull()
+  expect(screen.queryByRole('button', { name: 'git.clearCommitMessage' })).toBeNull()
   fireEvent.click(options)
-  expect(button('git.commitHistory').disabled).toBe(false)
+  expect(button('git.skipHooksOption').disabled).toBe(false)
   expect(button('git.clearCommitMessage').disabled).toBe(true)
   fireEvent.click(options)
   expect(options.getAttribute('aria-expanded')).toBe('false')
@@ -876,7 +863,7 @@ it('marks the skip-check option red and shows its state in the commit button', a
   await waitFor(() => expect(git.commit).toHaveBeenCalledWith('/repo', 'message', { amend: false, skipHooks: true }))
 })
 
-it('clears only the commit input and returns focus without modifying history', async () => {
+it('clears only the commit input and returns focus without submitting', async () => {
   render(<GitPanel />)
   const input = screen.getByPlaceholderText('git.commitPlaceholder') as HTMLTextAreaElement
   fireEvent.change(input, { target: { value: 'draft message' } })
@@ -885,7 +872,6 @@ it('clears only the commit input and returns focus without modifying history', a
   expect(input.value).toBe('')
   expect(document.activeElement).toBe(input)
   expect(git.commit).not.toHaveBeenCalled()
-  expect(actions.gitCommitHistory).not.toHaveBeenCalled()
 })
 
 it('uses checkboxes for staging and unstaging while row selection stays independent', () => {

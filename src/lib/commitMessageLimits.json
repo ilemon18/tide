@@ -1,6 +1,4 @@
 {
   "recent": 5,
-  "messageBytes": 65536,
-  "scanCommits": 100,
-  "queryBytes": 1048576
+  "messageBytes": 65536
 }

@@ -681,11 +681,6 @@ it('keeps project preferences isolated and clears them with the closed root', as
   useGit.getState().forget('/repo')
   expect(useGit.getState().projectPreferences['/repo']).toBeUndefined()
 })
-it('keeps a successful commit successful if its message history cannot be written', async () => {
-  api.gitCommit.mockResolvedValue({ output: 'done', historyError: { code: 'io.permissionDenied' } })
-  expect(await useGit.getState().commit('/repo', 'done')).toBe(true)
-  expect(ui.toast).toHaveBeenCalledWith('git.historySaveFailed', 'info')
-})
 
 it('does not let an in-flight status response overwrite optimistic index mutations', async () => {
   const stale = deferred<GitStatus>()

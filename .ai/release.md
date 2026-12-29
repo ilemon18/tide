@@ -32,7 +32,7 @@ Only a `v*` tag push starts packaging through `release.yml`. Branch pushes never
 Manual runs of `release-compile.yml` warm caches only and skip dependency installation on cache hits.
 Each platform compiles and packages
 independently with the stamped version and shared notes. Publication requires both platforms to succeed.
-Merge and verify both macOS slices before signing. Keep UUID-matched macOS dSYMs per architecture as separate CI artifacts. Only installers and notes reach publication.
+Keep the Windows release on panic abort. Merge and verify both macOS slices before signing. Keep UUID-matched macOS dSYMs per architecture as separate CI artifacts. Only installers and notes reach publication.
 
 One version artifact feeds builds and publication. `make-latest-json` carries notes; full history stays archived.
 `scripts/archive-release-history.cjs` performs non-forced retrying updates and preserves concurrent entries.

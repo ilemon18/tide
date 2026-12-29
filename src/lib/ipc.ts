@@ -149,8 +149,6 @@ export type GitActionRunResult = {
   timedOut: boolean
 }
 export type AgentVerificationResult = GitActionRunResult & { output: string; clipped: boolean }
-export type GitCommitResult = { output: string; historyError: CodedError | null }
-export type GitCommitHistory = { messages: string[]; limit: number }
 export type GitCommitOptions = { amend?: boolean; skipHooks?: boolean; identity?: GitIdentity | null; resetAuthor?: boolean; expectedStaged?: string }
 export type GitBranchTarget = { name: string; kind: 'local' | 'remote' }
 export type GitGraphRef = {
@@ -1009,9 +1007,8 @@ export const api = {
     invoke<void>('git_discard', { root, paths, fromIndex }),
   gitRemoveFiles: (root: string, paths: string[]) => invoke<GitRemoveResult>('git_remove_files', { root, paths }),
   gitIgnoreFiles: (root: string, paths: string[]) => invoke<void>('git_ignore_files', { root, paths }),
-  gitCommit: (root: string, message: string, options?: GitCommitOptions) => invoke<GitCommitResult>('git_commit', { root, message, options }),
+  gitCommit: (root: string, message: string, options?: GitCommitOptions) => invoke<string>('git_commit', { root, message, options }),
   gitIdentity: (root: string) => invoke<GitIdentityInfo>('git_identity', { root }),
-  gitCommitHistory: (root: string) => invoke<GitCommitHistory>('git_commit_history', { root }),
   gitLastMessage: (root: string) => invoke<string>('git_last_message', { root }),
   gitProjectPreferences: (root: string) => invoke<GitPreferences>('git_project_preferences', { root }),
   gitSetProjectPreferences: (root: string, changes: Partial<GitPreferences>) => invoke<GitPreferences>('git_set_project_preferences', { root, changes }),
@@ -1100,7 +1097,7 @@ export const api = {
     invoke<string>('git_branch_create', { root, branch, checkout }),
   gitUnmerged: (root: string, rel: string) => invoke<boolean>('git_unmerged', { root, rel }),
   gitContinue: (root: string, message: string | null, expectedStaged: string, identity?: GitIdentity | null) =>
-    invoke<GitCommitResult>('git_continue', { root, message, expectedStaged, identity }),
+    invoke<string>('git_continue', { root, message, expectedStaged, identity }),
   gitAbort: (root: string) => invoke<string>('git_abort', { root }),
   gitSkip: (root: string) => invoke<string>('git_skip', { root }),
   gitConflictReset: (root: string, rel: string) =>

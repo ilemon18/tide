@@ -84,6 +84,9 @@ test('cache warming cannot package and each platform finishes before publication
   for (const command of ['pnpm install --frozen-lockfile', 'pnpm tauri build --no-bundle']) {
     const step = compile.split(/^      - /m).find(block => block.includes(command))
     assert.ok(step?.includes("if: inputs.version != '' || steps.rust.outputs.cache-hit != 'true'"))
+    if (command === 'pnpm tauri build --no-bundle') {
+      assert.ok(step.includes("CARGO_PROFILE_RELEASE_PANIC: ${{ runner.os == 'Windows' && 'abort' || 'unwind' }}"))
+    }
   }
 })
 

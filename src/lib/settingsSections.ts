@@ -57,7 +57,7 @@ const SETTINGS_SECTIONS: readonly SettingsSection[] = [
     labelKey: 'settings.section.agent.label',
     icon: 'agent',
   },
-  { id: 'mcp', labelKey: 'settings.section.mcp.label', icon: 'terminal' },
+  { id: 'mcp', labelKey: 'settings.section.mcp.label', icon: 'structure' },
   {
     id: 'menuBar',
     labelKey: 'settings.section.menuBar.label',

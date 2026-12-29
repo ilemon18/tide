@@ -81,7 +81,7 @@ keywords:
 - `openWorkspace` claims before switching and releases on cancel. `actions.ts` `closeProjectTabs` groups dirty files, recovery copies and [unsent work](./agent-storage.md) before switch/close/removal. Remove by root. Recheck owner before teardown. [Compare](./editor.md) interrupts bulk save/close. UI retains only tab ID.
 - Confirm quit (Save/Don't Save/Cancel). Flush windows. Failed saves block close. `RunEvent::Exit` reaps previews, watchers, Git reads, PTYs, Actions and Agent processes. macOS flushes settings/session before hide. `app:hidden` releases memory. Destruction reaps child work. [Browser](./browser.md) skips project flush and PTY/grant cleanup.
 
-- On macOS keep Wry’s custom protocol task cleanup (0.58.2 in `src-tauri/Cargo.lock`). Window flush timing cannot guarantee IPC completion. After setup, replace only the latest Rust panic metadata in the app log directory. Exclude payloads and absolute paths. Native crashes still need the OS report and [release symbols](./release.md).
+- On macOS keep Wry’s custom protocol task cleanup (0.58.2 in `src-tauri/Cargo.lock`). Keep Rust unwinding enabled so objc2 can catch WebKit exceptions when cancellation races with a response. After setup, replace only the latest Rust panic metadata in the app log directory. Exclude payloads and absolute paths. Native crashes still need the OS report and [release symbols](./release.md).
 
 ## Shell
 

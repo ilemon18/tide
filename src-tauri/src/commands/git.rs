@@ -2681,17 +2681,13 @@ fn preflight_discard(root: &Path, tracked: &[String], untracked: &[String]) -> A
 
 #[tauri::command(async)]
 pub fn git_commit(
-    app: AppHandle,
     state: State<'_, AppState>,
     root: String,
     message: String,
     options: Option<super::git_ui::GitCommitOptions>,
-) -> AppResult<super::git_history::CommitResult> {
+) -> AppResult<String> {
     let root_path = state.authorize(&root)?;
-    let output = commit_with_options(&root_path, &message, &options.unwrap_or_default())?;
-    Ok(super::git_history::committed(
-        &app, &root_path, &message, output,
-    ))
+    commit_with_options(&root_path, &message, &options.unwrap_or_default())
 }
 
 fn check_submodules_enabled(root: &str) -> AppResult<bool> {
@@ -3918,13 +3914,12 @@ pub fn git_unmerged(state: State<'_, AppState>, root: String, rel: String) -> Ap
 /// message file first, so what the user edited becomes the final commit message.
 #[tauri::command(async)]
 pub fn git_continue(
-    app: AppHandle,
     state: State<'_, AppState>,
     root: String,
     message: Option<String>,
     expected_staged: String,
     identity: Option<super::git_ui::GitIdentity>,
-) -> AppResult<super::git_history::CommitResult> {
+) -> AppResult<String> {
     let root_path = state.authorize(&root)?;
     let root_str = root_path.to_string_lossy().to_string();
     let paths = repo_paths(&root_str)?.ok_or_else(|| AppError::c("git.notRepo"))?;
@@ -3985,12 +3980,7 @@ pub fn git_continue(
     );
     super::git_graph_actions::cleanup_rebase_plan(&paths.gitdir);
     let text = String::from_utf8_lossy(&result?).into_owned();
-    Ok(super::git_history::committed(
-        &app,
-        &root_path,
-        message.as_deref().unwrap_or_default(),
-        text.trim().to_string(),
-    ))
+    Ok(text.trim().to_string())
 }
 
 #[tauri::command(async)]

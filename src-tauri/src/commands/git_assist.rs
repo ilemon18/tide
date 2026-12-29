@@ -4,13 +4,25 @@ use super::git::{
     PreviewValues,
 };
 use super::git_graph::valid_sha;
-use super::git_history::limits;
 use crate::error::{AppError, AppResult};
 use crate::state::AppState;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::io::Read;
 use tauri::{AppHandle, State};
+
+#[derive(Deserialize)]
+struct MessageLimits {
+    recent: usize,
+}
+
+fn limits() -> &'static MessageLimits {
+    static LIMITS: std::sync::OnceLock<MessageLimits> = std::sync::OnceLock::new();
+    LIMITS.get_or_init(|| {
+        serde_json::from_str(include_str!("../../../src/lib/commitMessageLimits.json"))
+            .expect("checked-in commit message limits")
+    })
+}
 
 fn bounded(root: &str, args: &[&str], limit: usize) -> AppResult<String> {
     let (ok, out) = run_text_limited(root, args, limit)?;

@@ -1154,13 +1154,19 @@ export const useGit = create<GitStore>((set, get) => ({
     try {
       await waitForIndexQueue(root)
       const identity = options?.identity ?? commitIdentity(root)
-      const result = options || identity ? await api.gitCommit(root, message, { ...options, identity,
-        resetAuthor: options?.resetAuthor ?? Boolean(get().temporaryIdentity && get().temporaryIdentityRoot === root) }) : await api.gitCommit(root, message)
+      if (options || identity) {
+        await api.gitCommit(root, message, {
+          ...options,
+          identity,
+          resetAuthor: options?.resetAuthor ?? Boolean(get().temporaryIdentity && get().temporaryIdentityRoot === root),
+        })
+      } else {
+        await api.gitCommit(root, message)
+      }
       if (draft?.message === message && useGitCommitDraft.getState()[root] === draft) {
         setGitCommitDraft(root, '')
       }
       get().setCommitSuggestion(root, null)
-      if (result?.historyError) useUi.getState().toast(t('git.historySaveFailed', { error: errorText(result.historyError) }), 'info')
       signatures.delete(root)
       await get().refresh(root, true)
       return true
@@ -1403,8 +1409,7 @@ export const useGit = create<GitStore>((set, get) => ({
         if (!confirmed) return false
       }
       if (!useWorkspace.getState().roots.some(item => item.id === root)) return false
-      const result = await api.gitContinue(root, message.trim() ? message : null, snapshot.stagedFingerprint, commitIdentity(root))
-      if (result?.historyError) useUi.getState().toast(t('git.historySaveFailed', { error: errorText(result.historyError) }), 'info')
+      await api.gitContinue(root, message.trim() ? message : null, snapshot.stagedFingerprint, commitIdentity(root))
       signatures.delete(root)
       await get().refresh(root, true)
       return true

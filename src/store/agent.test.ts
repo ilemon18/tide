@@ -1819,11 +1819,27 @@ describe('chat protocol state', () => {
     expect(useAgent.getState().queues['chat-test']).toBeUndefined()
   })
 
-  it('queues header new-chat requests and keeps session controls out of interjection', async () => {
+  it('opens a separate chat tab immediately from a running chat in the same project', () => {
+    const source = { ...useAgent.getState().chats['chat-test'], status: 'running' as const, activeRunId: 'run-1' }
+    useAgent.setState({ chats: { 'chat-test': source } })
+
+    useAgent.getState().newChatFrom('chat-test')
+
+    const { chats, queues } = useAgent.getState()
+    const id = Object.keys(chats).find(key => key !== 'chat-test')!
+    expect(openChatInRight).toHaveBeenCalledWith(id, source.root, '')
+    expect(chats[id]).toMatchObject({ root: source.root, messages: [], sessionId: null, status: 'idle' })
+    expect(chats['chat-test']).toBe(source)
+    expect(queues['chat-test']).toBeUndefined()
+    expect(api.agentCancel).not.toHaveBeenCalled()
+    expect(api.agentChatReset).not.toHaveBeenCalled()
+  })
+
+  it('keeps queued /new commands out of interjection', async () => {
     const current = useAgent.getState().chats['chat-test']
     useAgent.setState({ chats: { 'chat-test': { ...current, status: 'running', activeRunId: 'run-1', eventSequence: 1 } } })
 
-    useAgent.getState().newChatFrom('chat-test')
+    await useAgent.getState().sendMessage('chat-test', { text: '/new', mentions: [] })
     const queued = useAgent.getState().queues['chat-test'][0]
     expect(queued).toMatchObject({ action: 'reset-chat', text: '/new' })
     expect(api.agentCancel).not.toHaveBeenCalled()

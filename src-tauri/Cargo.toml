@@ -71,7 +71,8 @@ objc2-quartz-core = { version = "0.3", default-features = false, features = ["st
 opt-level = "s"
 lto = true
 codegen-units = 1
-panic = "abort"
+# Wry uses objc2::exception::catch when WebKit cancels a scheme task.
+panic = "unwind"
 strip = true
 incremental = false
 

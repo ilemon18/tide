@@ -11,7 +11,6 @@ pub mod git_config;
 pub mod git_environment;
 pub mod git_graph;
 pub mod git_graph_actions;
-pub mod git_history;
 pub mod git_lines;
 pub mod git_repair;
 pub mod git_ui;

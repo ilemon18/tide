@@ -4039,7 +4039,7 @@ export const useAgent = create<AgentStore>((set, get) => {
     newChatFrom: (chatId) => {
       const chat = get().chats[chatId]
       if (!chat) return
-      void get().resetChat(chatId)
+      get().newChat(chat.root)
     },
 
     forkChatFrom: (chatId, messageId) => branchChat(chatId, messageId),
