@@ -13,25 +13,23 @@ export function SettingReset({ label, reset }: { label: string; reset?: () => vo
   </IconButton> : null
 }
 
-export function Row({ label, hint, compactLabel, children, reset, leading }: {
+export function Row({ label, hint, compactLabel, children, reset }: {
   label: ReactNode
   hint?: string
-  leading?: boolean
   compactLabel?: boolean
   reset?: () => void
   children: ReactNode
 }) {
   return (
     <div data-setting={typeof label === 'string' ? label : undefined} className="settings-row flex flex-wrap justify-between gap-x-5 gap-y-2 border-b border-line/60 px-4 py-3 last:border-b-0">
-      {leading && <div className="flex shrink-0 items-start pt-px">{children}</div>}
-      <div className={`min-w-0 [overflow-wrap:anywhere] ${leading ? 'flex-1' : compactLabel ? 'flex-none' : ''}`}>
+      <div className={`min-w-0 text-left [overflow-wrap:anywhere] ${compactLabel ? 'flex-none' : ''}`}>
         <div className="flex min-h-5 items-center gap-1 text-sm text-fg">
           {label}
           {reset && typeof label === 'string' && <SettingReset label={label} reset={reset} />}
         </div>
-        {hint ? <div className="mt-0.5 text-xs leading-relaxed text-muted">{hint}</div> : null}
+        {hint ? <div className="mt-0.5 text-pretty text-xs leading-relaxed text-muted">{hint}</div> : null}
       </div>
-      {!leading && <div className={`flex min-w-0 max-w-full flex-wrap items-center gap-1.5 ${compactLabel ? 'flex-1' : ''}`}>{children}</div>}
+      <div className={`ml-auto flex min-w-0 max-w-full flex-wrap items-center justify-end gap-1.5 ${compactLabel ? 'flex-1' : ''}`}>{children}</div>
     </div>
   )
 }
@@ -73,7 +71,7 @@ export function Toggle({
       type="button"
       role={role}
       aria-label={ariaLabel}
-      className={`cursor-pointer relative h-[18px] w-[32px] shrink-0 rounded-full transition-colors disabled:cursor-not-allowed disabled:opacity-40 ${
+      className={`settings-toggle cursor-pointer relative h-[18px] w-[32px] shrink-0 rounded-full transition-colors disabled:cursor-not-allowed disabled:opacity-40 ${
         value ? 'bg-accent' : 'bg-muted/60'
       }`}
       aria-pressed={role ? undefined : value}

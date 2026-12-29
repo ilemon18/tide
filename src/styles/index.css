@@ -1164,22 +1164,25 @@
   .settings-languages { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .settings-icon-themes { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .settings-model > input { flex: 1 1 0; }
+  .settings-toggle { margin-inline-start: auto; }
   .settings-row { align-items: center; }
   .settings-row > :first-child { flex: 1 1 15rem; }
+  .settings-row:has(> :last-child > .settings-toggle) > :first-child { flex: 1 1 0; }
+  .settings-row > :last-child:has(> .settings-toggle) { max-width: max(32px, 45%); }
 
   @container settings-card (max-width: 28rem) {
     .settings-icon-themes { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .settings-model > input { flex-basis: calc(50% - 0.25rem); }
     .settings-model + .settings-model { border-top: 1px solid var(--c-border); padding-top: 0.5rem; }
 
-    .settings-row {
+    .settings-row:not(:has(> :last-child > .settings-toggle)) {
       flex-direction: column;
       align-items: stretch;
     }
 
-    .settings-row > :first-child { flex: none; }
+    .settings-row:not(:has(> :last-child > .settings-toggle)) > * { flex: none; width: 100%; }
     .settings-row > :last-child > * { max-width: 100%; }
-    .settings-row [role='group'] { justify-content: flex-start; flex-wrap: wrap; }
+    .settings-row > :last-child [role='group'] { justify-content: flex-end; flex-wrap: wrap; }
     .settings-row > :first-child { overflow-wrap: anywhere; }
   }
 

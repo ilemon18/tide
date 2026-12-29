@@ -348,16 +348,15 @@ it('offers the notification center switch in General', () => {
   expect(useSettings.getState().patch).toHaveBeenLastCalledWith({ notificationCenterEnabled: false })
 })
 
-it('toggles modules without navigating and keeps disabled settings reachable', () => {
+it('keeps module switches out of navigation and disabled settings reachable', () => {
   render(<SettingsView />)
   const nav = within(screen.getByRole('navigation'))
-  fireEvent.click(nav.getByRole('switch', { name: t('settings.section.terminal.label'), checked: true }))
-  expect(useSettings.getState().patch).toHaveBeenLastCalledWith({ terminalEnabled: false })
-  expect(useUi.getState().settingsSection).toBe('general')
+  expect(nav.queryByRole('switch')).toBeNull()
   fireEvent.click(screen.getByRole('switch', { name: t('settings.gitIntegration') }))
   expect(useSettings.getState().patch).toHaveBeenLastCalledWith({ gitEnabled: false })
   act(() => useSettings.setState({ terminalEnabled: false }))
   selectSection('terminal')
+  expect(useSettings.getState().patch).toHaveBeenCalledTimes(1)
   fireEvent.click(screen.getByRole('switch', { name: t('settings.terminal.enable'), checked: false }))
   expect(useSettings.getState().patch).toHaveBeenLastCalledWith({ terminalEnabled: true })
 })

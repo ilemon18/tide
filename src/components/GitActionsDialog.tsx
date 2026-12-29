@@ -172,8 +172,8 @@ export function GitActionsDialog({
         titleId={titleId}
         actions={(
           <div className="flex shrink-0 items-center gap-1 text-2xs text-muted">
-            <Toggle value={showOutput} onChange={(value) => void saveShowOutput(value)} disabled={locked} ariaLabel={t('git.actions.showOutput')} role="switch" />
             <span>{t('git.actions.showOutput')}</span>
+            <Toggle value={showOutput} onChange={(value) => void saveShowOutput(value)} disabled={locked} ariaLabel={t('git.actions.showOutput')} role="switch" />
           </div>
         )}
         onClose={onClose}

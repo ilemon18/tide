@@ -90,7 +90,7 @@ export default function McpSettings() {
   return (
     <>
       <Card>
-        <Row leading label={t('mcp.start')} hint={t('mcp.hint')}>
+        <Row label={t('mcp.start')} hint={t('mcp.hint')}>
           <Toggle
             value={enabled}
             role="switch"

@@ -141,6 +141,28 @@ export function GitActionAdvancedSettings({
   return (
     <div className="mt-2 space-y-3 rounded-[var(--r-popup)] border border-line-soft bg-bg/30 p-3">
       <div className="flex min-w-0 items-center gap-2">
+        <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1 [overflow-wrap:anywhere]">
+          <span className="min-w-0 text-xs text-fg">{t('git.actions.showOutput')}</span>
+          <span className="text-2xs text-muted">
+            {action.showOutput === undefined
+              ? t('git.actions.trigger.inheritedOutput')
+              : t(effectiveShowOutput
+                ? 'git.actions.trigger.outputShown'
+                : 'git.actions.trigger.outputHidden')}
+          </span>
+          {action.showOutput !== undefined ? (
+            <button
+              type="button"
+              className="shrink-0 cursor-pointer rounded px-1.5 py-1 text-2xs text-muted hover:bg-hover hover:text-fg disabled:cursor-not-allowed disabled:opacity-40"
+              disabled={disabled}
+              aria-label={t('git.actions.trigger.resetOutput')}
+              data-tip={t('git.actions.trigger.resetOutput')}
+              onClick={() => onActionChange({ ...action, showOutput: undefined })}
+            >
+              {t('git.actions.trigger.resetOutput')}
+            </button>
+          ) : null}
+        </div>
         <Toggle
           value={effectiveShowOutput}
           onChange={(showOutput) =>
@@ -153,30 +175,21 @@ export function GitActionAdvancedSettings({
           ariaLabel={t('git.actions.showOutput')}
           role="switch"
         />
-        <span className="min-w-0 text-xs text-fg">{t('git.actions.showOutput')}</span>
-        <span className="ml-auto text-2xs text-muted">
-          {action.showOutput === undefined
-            ? t('git.actions.trigger.inheritedOutput')
-            : t(effectiveShowOutput
-              ? 'git.actions.trigger.outputShown'
-              : 'git.actions.trigger.outputHidden')}
-        </span>
-        {action.showOutput !== undefined ? (
-          <button
-            type="button"
-            className="shrink-0 cursor-pointer rounded px-1.5 py-1 text-2xs text-muted hover:bg-hover hover:text-fg disabled:cursor-not-allowed disabled:opacity-40"
-            disabled={disabled}
-            aria-label={t('git.actions.trigger.resetOutput')}
-            data-tip={t('git.actions.trigger.resetOutput')}
-            onClick={() => onActionChange({ ...action, showOutput: undefined })}
-          >
-            {t('git.actions.trigger.resetOutput')}
-          </button>
-        ) : null}
       </div>
 
       <div className="border-t border-line-soft pt-3">
         <div className="flex items-center gap-2">
+          <div className="flex min-w-0 flex-1 items-center gap-2">
+            <span className="min-w-0 text-xs text-fg [overflow-wrap:anywhere]">{t('git.actions.trigger.use')}</span>
+            <button
+              type="button"
+              className={`flex h-4 w-4 shrink-0 cursor-pointer items-center justify-center rounded transition-colors duration-fast hover:bg-hover ${triggerConflict ? 'text-danger' : triggerIssue ? 'text-warning' : 'text-muted hover:text-accent'}`}
+              aria-label={t('git.actions.trigger.helpLabel')}
+              data-tip={triggerTip}
+            >
+              <Icon name="message-question" size={13} />
+            </button>
+          </div>
           <Toggle
             value={trigger.enabled}
             onChange={(enabled) => updateTrigger({ enabled })}
@@ -184,15 +197,6 @@ export function GitActionAdvancedSettings({
             ariaLabel={t('git.actions.trigger.use')}
             role="switch"
           />
-          <span className="text-xs text-fg">{t('git.actions.trigger.use')}</span>
-          <button
-            type="button"
-            className={`flex h-4 w-4 shrink-0 cursor-pointer items-center justify-center rounded transition-colors duration-fast hover:bg-hover ${triggerConflict ? 'text-danger' : triggerIssue ? 'text-warning' : 'text-muted hover:text-accent'}`}
-            aria-label={t('git.actions.trigger.helpLabel')}
-            data-tip={triggerTip}
-          >
-            <Icon name="message-question" size={13} />
-          </button>
         </div>
         {trigger.enabled || showTriggerTargets ? (
           <div className="mt-3 space-y-3">
@@ -264,6 +268,29 @@ export function GitActionAdvancedSettings({
           </div>
         ) : null}
         <div className="mt-3 flex min-h-7 min-w-0 flex-nowrap items-center gap-x-3">
+          <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1 [overflow-wrap:anywhere]">
+            <span className="text-xs text-fg">
+              {t('git.actions.trigger.auto')}
+            </span>
+            {trigger.enabled && !trigger.autoRun ? (
+              <label className="flex flex-wrap items-center gap-1.5 text-2xs text-muted">
+                {t('git.actions.trigger.promptSeconds')}
+                <Input
+                  className="w-[88px] px-1 text-center"
+                  type="number"
+                  min={limits.limits.triggerPromptSecondsMin}
+                  max={limits.limits.triggerPromptSecondsMax}
+                  step={1}
+                  value={secondsDraft}
+                  disabled={disabled}
+                  aria-label={t('git.actions.trigger.promptSeconds')}
+                  onChange={(event) => setPromptSeconds(event.target.value)}
+                  onBlur={() => setPromptSeconds(secondsDraft, true)}
+                />
+                <span>{t('git.actions.trigger.seconds')}</span>
+              </label>
+            ) : null}
+          </div>
           <Toggle
             value={trigger.autoRun}
             onChange={(autoRun) => updateTrigger({ autoRun })}
@@ -271,27 +298,6 @@ export function GitActionAdvancedSettings({
             ariaLabel={t('git.actions.trigger.auto')}
             role="switch"
           />
-          <span className="shrink-0 whitespace-nowrap text-xs text-fg">
-            {t('git.actions.trigger.auto')}
-          </span>
-          {trigger.enabled && !trigger.autoRun ? (
-            <label className="flex shrink-0 items-center gap-1.5 whitespace-nowrap text-2xs text-muted">
-              {t('git.actions.trigger.promptSeconds')}
-              <Input
-                className="w-[88px] px-1 text-center"
-                type="number"
-                min={limits.limits.triggerPromptSecondsMin}
-                max={limits.limits.triggerPromptSecondsMax}
-                step={1}
-                value={secondsDraft}
-                disabled={disabled}
-                aria-label={t('git.actions.trigger.promptSeconds')}
-                onChange={(event) => setPromptSeconds(event.target.value)}
-                onBlur={() => setPromptSeconds(secondsDraft, true)}
-              />
-              <span>{t('git.actions.trigger.seconds')}</span>
-            </label>
-          ) : null}
         </div>
       </div>
     </div>

@@ -62,4 +62,4 @@ runtime: [runtime.md](./runtime.md).
 
 General exposes [project tools](./editor.md) only for an open project. These per-project opt-ins stay outside shared settings and configuration exports.
 
-Schema 44 shares Git integration and terminal switches. Missing or invalid values preserve enabled defaults. Section switches change only the preference, never navigate or erase subordinate settings. Retain access to disabled sections and keep activity bar visibility independent.
+Schema 44 shares Git integration and terminal switches. Missing or invalid values preserve enabled defaults. Keep switches in section content only. Align labels and hints left and controls right, including wrapped option rows. Toggling a module preserves subordinate settings. Retain access to disabled sections and keep activity bar visibility independent.

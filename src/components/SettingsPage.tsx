@@ -12,14 +12,13 @@ export function useSettingsFilter() {
 type PageHit<Id> = { section: Id; label: string; category: string; target?: string }
 
 export function SettingsPage<Id extends string>({
-  section, setSection, sections, filter, hits, context, children, sectionControls,
+  section, setSection, sections, filter, hits, context, children,
 }: {
   section: Id
   setSection: (id: Id) => void
   sections: readonly { id: Id; labelKey: MessageKey; icon: IconName }[]
   filter: ReturnType<typeof useSettingsFilter>
   hits: PageHit<Id>[] | null
-  sectionControls?: Partial<Record<Id, React.ReactNode>>
   context?: string
   children: React.ReactNode
 }) {
@@ -138,25 +137,22 @@ export function SettingsPage<Id extends string>({
               </button>
             ))}
           </div> : sections.map((item) => (
-            <div key={item.id} className="flex shrink-0 items-center">
-              {sectionControls?.[item.id]}
-              <button
-                aria-current={section === item.id ? 'page' : undefined}
-                title={t(item.labelKey)}
-                onClick={() => setSection(item.id)}
-                className={`flex min-w-0 flex-1 items-center gap-2 rounded-[var(--r-control)] px-2.5 py-1.5 text-left text-sm transition-colors duration-fast ${
-                  section === item.id
-                    ? 'bg-row-selected text-fg'
-                    : 'text-muted hover:bg-hover hover:text-fg'
-                }`}
-              >
-                <Icon
-                  name={item.icon}
-                  className={`shrink-0 ${section === item.id ? 'text-accent' : ''}`}
-                />
-                <span className="truncate">{t(item.labelKey)}</span>
-              </button>
-            </div>
+            <button key={item.id}
+              aria-current={section === item.id ? 'page' : undefined}
+              title={t(item.labelKey)}
+              onClick={() => setSection(item.id)}
+              className={`flex shrink-0 items-center gap-2 rounded-[var(--r-control)] px-2.5 py-1.5 text-left text-sm transition-colors duration-fast ${
+                section === item.id
+                  ? 'bg-row-selected text-fg'
+                  : 'text-muted hover:bg-hover hover:text-fg'
+              }`}
+            >
+              <Icon
+                name={item.icon}
+                className={`shrink-0 ${section === item.id ? 'text-accent' : ''}`}
+              />
+              <span className="truncate">{t(item.labelKey)}</span>
+            </button>
           ))}
         </div>
       </nav>
