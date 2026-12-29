@@ -1606,9 +1606,8 @@ fn exit_for_install<R: Runtime>(app: &AppHandle<R>) {
 ///   children to vanish. The previous version started the installer in the background and
 ///   immediately reopened the app, so the old executable came back and the installer could not
 ///   swap anything — exactly the "it restarted and is still the old version" case.
-/// * `/D=<dir>` must be the last argument and unquoted, so the installer call goes through a
-///   one-line `.bat` rather than `cmd /c` from PowerShell (whose quoting rules quietly break
-///   paths with spaces).
+/// * Launch the installer executable directly: Windows may open a batch file in Tide.
+///   Pass one raw argument string so NSIS gets `/D=<dir>` last and unquoted, even with spaces.
 ///
 /// Then it checks that the file version really changed, and reopens the app either way: a failed
 /// update must not leave an app that will not start.
@@ -1622,7 +1621,6 @@ $AppImage = @@IMAGE@@
 $Installer = @@INSTALLER@@
 $Expected = @@EXPECTED@@
 $AppPid = @@PID@@
-$BatPath = Join-Path ([IO.Path]::GetTempPath()) ('tide-install-' + [Guid]::NewGuid().ToString('N') + '.bat')
 
 function Write-Log([string]$Message) {
   $line = "$(Get-Date -Format 'yyyy-MM-ddTHH:mm:ss') $Message"
@@ -1675,10 +1673,7 @@ if (-not (Test-Path -LiteralPath $Installer)) {
 $before = Get-AppVersion
 Write-Log "installed version before: $before"
 
-# cmd 按 OEM 代码页读 .bat，而不是 UTF-8
-$oem = [Globalization.CultureInfo]::CurrentCulture.TextInfo.OEMCodePage
-$bat = '@echo off' + "`r`n" + '"' + $Installer + '" /S /D=' + $AppDir + "`r`n"
-[IO.File]::WriteAllText($BatPath, $bat, [Text.Encoding]::GetEncoding($oem))
+$installArgs = "/S /D=$AppDir"
 
 $elevate = -not (Test-Writable $AppDir)
 if ($elevate) { Write-Log 'the program folder is not writable; asking for administrator rights' }
@@ -1689,7 +1684,7 @@ for ($attempt = 1; $attempt -le 3; $attempt++) {
   try {
     if ($elevate) {
       # `-Wait` 和 `-Verb` 一起用会被忽略，所以这里用轮询
-      Start-Process -FilePath $BatPath -Verb RunAs | Out-Null
+      Start-Process -FilePath $Installer -ArgumentList $installArgs -Verb RunAs | Out-Null
       Write-Log "attempt $attempt started elevated; waiting for the installer"
       $saw = $false
       for ($i = 0; $i -lt 600; $i++) {
@@ -1702,7 +1697,7 @@ for ($attempt = 1; $attempt -le 3; $attempt++) {
         Start-Sleep -Milliseconds 200
       }
     } else {
-      $proc = Start-Process -FilePath $BatPath -Wait -PassThru -WindowStyle Hidden
+      $proc = Start-Process -FilePath $Installer -ArgumentList $installArgs -Wait -PassThru -WindowStyle Hidden
       Write-Log "installer attempt $attempt exited with code $($proc.ExitCode)"
     }
     # 静默 NSIS 安装可能在最后一个文件落地前就返回
@@ -1717,8 +1712,6 @@ for ($attempt = 1; $attempt -le 3; $attempt++) {
   }
   Start-Sleep -Milliseconds 500
 }
-
-Remove-Item -LiteralPath $BatPath -Force -ErrorAction SilentlyContinue
 
 $after = Get-AppVersion
 Write-Log "installed version after: $after (expected $Expected)"
