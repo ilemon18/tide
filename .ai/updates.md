@@ -29,7 +29,7 @@ keywords:
 
 Rust `src-tauri/src/update.rs` owns the state machine; store drives it. About and status badge share actions.
 
-- Debug builds never check/download/badge. Release quiet checks/downloads share one `loaded && autoUpdate` gate:
+- Debug builds never check/download/badge. Release automatic checks/downloads share one `loaded && autoUpdate` gate:
   startup waits for the previous-install report (failure wins), hydration or enabling after launch triggers once, and
   unrelated/off states dedupe. Install needs consent and restarts; accept only HTTPS GitHub URLs and verify size
   plus manifest SHA-256. Never commit generated `latest.json`.
@@ -37,8 +37,11 @@ Rust `src-tauri/src/update.rs` owns the state machine; store drives it. About an
   Recheck enabled recovery in the initiating primary window after file saves. Keep the download ready and require a
   new Install click if unsent work lacks a copy or matching chat/root in the last successfully saved session.
   Link to Agent tasks for failed or waiting copies only. A missing session entry requires retrying installation.
-  Automatic downloads stay quiet on success and failure, leaving failures retryable in the badge/About without a
-  toast; manual failures still toast. Missing installer URLs stay a manual release-page action. Retry uses only the
+  Successful automatic downloads stay quiet. Check (including cached fallback), download, install and restart
+  failures share copyable diagnostics in the error toast and About. On macOS and Windows include only
+  allowlisted installer events matching the pending attempt from the bounded local log tail in `update.rs`.
+  Report a failed macOS relaunch separately when the new version is already running.
+  Never copy the raw log or follow a path from the pending marker. Missing installer URLs stay a manual release-page action. Retry uses only the
   new asset, busy states dedupe, timeout returns to Install and failed downloads remove partial files. Storage-full
   errors are localized.
 - Automatic installers atomically record editor windows in cycle order, including blank windows and pending

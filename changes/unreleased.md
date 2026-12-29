@@ -1,5 +1,10 @@
 # Unreleased
 
+- Copy update failure details from notifications or Settings → About on macOS and Windows.
+- macOS 和 Windows 更新失败时，可从通知或「设置 → 关于」复制错误详情。
+- Larger icons make chat and queue actions easier to see. File drops now highlight the composer with a soft background.
+- 放大对话和排队消息的操作图标，拖入文件时用浅色背景标示输入区。
+
 - Search open and recent projects by name or path. Quick Open can find open files while indexing and retry a failed index without losing your query.
 - 按名称或路径查找已打开和最近使用的项目。快速打开在索引期间也能搜索已打开文件，索引失败后可保留关键词重试。
 - Closing a tab selects a neighbour. Slow file previews no longer take focus back, and reloading a file keeps edits made during the read.

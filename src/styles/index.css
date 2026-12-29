@@ -2187,7 +2187,8 @@ html[data-pointer-drag='true'] * { cursor: grabbing !important; }
   .tide-settings > div { grid-area: 2 / 1 / 3 / 3; }
 }
 .agent-input-tools { container: agent-tools / inline-size; }
-.agent-input-tools [data-queued='true'] { box-shadow: 0 0 0 2px var(--c-agent-field), 0 0 0 3px var(--c-accent); }
+.tide-composer[data-drop-active] { background-color: color-mix(in srgb, var(--c-accent) 8%, var(--c-agent-field)); }
+.tide-composer .cm-content:focus { outline: none; }
 @container agent-tools (max-width: 340px) {
   .agent-input-tools > :first-child { flex-basis: 100%; }
   .agent-input-tools > :last-child { max-width: 100%; flex-wrap: wrap; justify-content: end; }

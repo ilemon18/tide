@@ -11,6 +11,7 @@ import { ShortcutSettings } from './ShortcutSettings'
 import { useEffect, useState } from 'react'
 import { useUi } from '../store/ui'
 import { AGENT_CUSTOM_PROMPT_MAX_CHARS, DEFAULT_SETTINGS, useSettings } from '../store/settings'
+import { copyText } from '../lib/clipboard'
 import { useUpdate } from '../store/update'
 import { updateAction, updateDetail, runUpdateAction, type UpdateView } from '../lib/updateView'
 import { updateApi } from '../lib/update'
@@ -223,6 +224,7 @@ export function SettingsView() {
   const updateStatus = useUpdate((s) => s.status)
   const updateInfo = useUpdate((s) => s.info)
   const updatePercent = useUpdate(s => section === 'about' || searching ? s.percent : 0)
+  const diagnostics = useUpdate(s => s.diagnostics)
   const updateError = useUpdate((s) => s.error)
   const installedTo = useUpdate((s) => s.installedTo)
 
@@ -1000,7 +1002,16 @@ export function SettingsView() {
               />
               <span className="tabular-nums">{action.label}</span>
             </button>
-            {detail ? (
+            {diagnostics && (
+              <div className="mt-2 text-xs">
+                <p className="select-text whitespace-pre-wrap text-danger [overflow-wrap:anywhere]">{diagnostics}</p>
+                <button type="button" className="mt-1 text-accent hover:underline"
+                  onClick={() => void copyText(diagnostics, t('settings.about.updates'))}>
+                  {t('agent.copy.error')}
+                </button>
+              </div>
+            )}
+            {detail && (!diagnostics || (updateStatus === 'available' && !updateInfo?.downloadUrl)) ? (
               <p className="mt-2 text-xs leading-relaxed text-muted">{detail}</p>
             ) : null}
           </div>

@@ -49,6 +49,7 @@ vi.mock('../lib/update', () => ({
   onUpdateProgress: mocks.onUpdateProgress,
 }))
 vi.mock('../lib/ipc', () => ({
+  errorCode: () => null,
   errorText: (error: unknown) => String(error),
 }))
 vi.mock('../store/tabs', () => ({
@@ -143,7 +144,7 @@ it('checks once after launch and quietly downloads when automatic updates are en
   expect(mocks.install).not.toHaveBeenCalled()
 })
 
-it('keeps an automatic download failure recoverable without showing a toast', async () => {
+it('reports automatic download failures with the affected installer', async () => {
   const { useUpdate, startUpdateWatcher } = await loadWatcher({ loaded: true, autoUpdate: true })
   mocks.check.mockResolvedValue(availableInfo)
   mocks.download.mockRejectedValueOnce(new Error('offline'))
@@ -152,7 +153,8 @@ it('keeps an automatic download failure recoverable without showing a toast', as
 
   await vi.waitFor(() => expect(useUpdate.getState().status).toBe('error'))
   expect(useUpdate.getState().error).toBe('Error: offline')
-  expect(mocks.toast).not.toHaveBeenCalled()
+  expect(mocks.toast).toHaveBeenCalledWith(useUpdate.getState().diagnostics, 'error')
+  expect(useUpdate.getState().diagnostics).toContain(availableInfo.assetName)
   expect(mocks.install).not.toHaveBeenCalled()
 })
 
@@ -211,21 +213,48 @@ it('waits for settings hydration before checking', async () => {
   expect(mocks.download).toHaveBeenCalledOnce()
 })
 
-it('keeps a failed previous install visible instead of starting a quiet check', async () => {
+it.each([true, false])('keeps a failed previous install visible with settings loaded=%s', async loaded => {
   const { useUpdate, startUpdateWatcher } = await loadWatcher({
-    loaded: true,
+    loaded,
     autoUpdate: true,
   })
-  mocks.startupReport.mockResolvedValue(failedReport)
+  mocks.startupReport.mockResolvedValue({ ...failedReport, installerEvents: ['exit=5'] })
 
   startUpdateWatcher()
 
   await vi.waitFor(() => expect(mocks.subscribeSettings).toHaveBeenCalledOnce())
   expect(useUpdate.getState().status).toBe('error')
+  if (!loaded) mocks.setSettings({ loaded: true })
   expect(useUpdate.getState().error).toBe('update.notEffective')
-  expect(mocks.toast).toHaveBeenCalledWith('update.notEffective', 'error')
+  expect(mocks.toast).toHaveBeenCalledWith(expect.stringContaining('update.notEffective'), 'error')
+  expect(useUpdate.getState().diagnostics).toContain('exit=5')
+  expect(useUpdate.getState().diagnostics).not.toContain(failedReport.logPath)
   expect(mocks.check).not.toHaveBeenCalled()
   expect(mocks.download).not.toHaveBeenCalled()
+})
+
+it('reports the failed macOS install step and exit code after relaunch', async () => {
+  const { useUpdate, startUpdateWatcher } = await loadWatcher({ loaded: true, autoUpdate: true })
+  mocks.startupReport.mockResolvedValue({ ...failedReport, installerEvents: ['mac-mount', 'exit=1'] })
+  startUpdateWatcher()
+  await vi.waitFor(() => expect(useUpdate.getState().status).toBe('error'))
+  expect(useUpdate.getState().error).toContain('update.macMount')
+  expect(useUpdate.getState().diagnostics).toContain('exit=1')
+  expect(mocks.toast).toHaveBeenCalledWith(useUpdate.getState().diagnostics, 'error')
+  expect(mocks.check).not.toHaveBeenCalled()
+})
+
+it('reports a failed automatic reopen without offering to reinstall the running version', async () => {
+  const { useUpdate, startUpdateWatcher } = await loadWatcher({ loaded: true, autoUpdate: true })
+  mocks.startupReport.mockResolvedValue({
+    ...failedReport, current: failedReport.attempted, ok: true, installerEvents: ['mac-reopen'],
+  })
+  startUpdateWatcher()
+  await vi.waitFor(() => expect(mocks.subscribeSettings).toHaveBeenCalledOnce())
+  expect(useUpdate.getState().status).toBe('uptodate')
+  expect(mocks.toast).toHaveBeenCalledWith(expect.stringContaining('update.macReopen'), 'error')
+  expect(useUpdate.getState().diagnostics).not.toContain('update.notEffective')
+  expect(mocks.check).not.toHaveBeenCalled()
 })
 
 it('keeps debug builds on the manual update path', async () => {
@@ -265,7 +294,7 @@ it('dedupes manual actions while an automatic download is in flight', async () =
 
   finishCheck(availableInfo)
   await vi.waitFor(() => expect(mocks.download).toHaveBeenCalledOnce())
-  await useUpdate.getState().download({ quiet: true })
+  await useUpdate.getState().download()
   await useUpdate.getState().install()
   expect(mocks.download).toHaveBeenCalledOnce()
   expect(mocks.install).not.toHaveBeenCalled()

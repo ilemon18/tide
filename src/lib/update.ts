@@ -30,6 +30,7 @@ export type UpdateInfo = {
   checkedAt: number
   /** true = this answer is older than the check that returned it (a fresh one failed) */
   stale: boolean
+  checkError?: unknown
 }
 
 export type UpdateProgress = {
@@ -51,6 +52,7 @@ export type InstallOutcome = {
 }
 
 export type UpdateReport = {
+  installerEvents?: string[]
   attempted: string
   current: string
   /** false = the file swap did not take effect: this launch is still the old build */

@@ -126,6 +126,8 @@ pub struct UpdateInfo {
     /// True = this answer is older than the failed check that returned it, so the UI can say
     /// "this is what we knew a moment ago" instead of pretending it is fresh
     pub stale: bool,
+    #[serde(skip_deserializing, skip_serializing_if = "Option::is_none")]
+    pub check_error: Option<serde_json::Value>,
 }
 
 impl UpdateInfo {
@@ -145,6 +147,7 @@ impl UpdateInfo {
             checksum: String::new(),
             checked_at: 0,
             stale: false,
+            check_error: None,
         }
     }
 }
@@ -178,6 +181,7 @@ pub struct InstallOutcome {
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct UpdateReport {
+    pub installer_events: Vec<String>,
     /// Version the helper was asked to install
     pub attempted: String,
     /// Version actually running now
@@ -354,7 +358,7 @@ fn client() -> AppResult<reqwest::Client> {
         .user_agent(USER_AGENT)
         .timeout(Duration::from_secs(120))
         .build()
-        .map_err(|err| AppError::p("update.network", [("error", err.to_string())]))
+        .map_err(network)
 }
 
 /// Build a version lookup request. Forced checks ask every HTTP cache on the way for a
@@ -373,8 +377,20 @@ fn check_request(
     }
 }
 
-fn network(err: impl std::fmt::Display) -> AppError {
-    AppError::p("update.network", [("error", err.to_string())])
+fn network(err: impl std::error::Error) -> AppError {
+    // HTTP errors often hide the OS socket or TLS failure behind a generic request error.
+    let mut message = err.to_string();
+    let mut source = err.source();
+    for _ in 0..6 {
+        let Some(cause) = source else { break };
+        let detail = cause.to_string();
+        if !message.ends_with(&detail) {
+            message.push_str(": ");
+            message.push_str(&detail);
+        }
+        source = cause.source();
+    }
+    AppError::p("update.network", [("error", message)])
 }
 
 fn percent(received: u64, total: u64) -> u8 {
@@ -748,6 +764,7 @@ pub async fn update_check<R: Runtime>(
                 if let Some(mut cache) = cached {
                     write_log(&app, &format!("update check failed, answering from cache: {err}"));
                     cache.info.stale = true;
+                    cache.info.check_error = serde_json::to_value(&err).ok();
                     return Ok(cache.info);
                 }
             }
@@ -915,6 +932,7 @@ fn info_from_manifest(manifest: Manifest, current: &str, platform: Platform) -> 
         checksum,
         checked_at: 0,
         stale: false,
+        check_error: None,
     }
 }
 
@@ -940,6 +958,7 @@ fn info_from_tag(tag: &str, page_url: &str, current: &str) -> UpdateInfo {
         checksum: String::new(),
         checked_at: 0,
         stale: false,
+        check_error: None,
     }
 }
 
@@ -1168,6 +1187,38 @@ pub async fn update_install<R: Runtime>(
     }
 }
 
+// Never return arbitrary helper output or read a path supplied by the pending marker.
+#[cfg(any(windows, target_os = "macos", test))]
+fn installer_events(log: &str, at: u64) -> Vec<String> {
+    let marker = format!(" tide-install[{at}] ");
+    log.lines()
+        .filter_map(|line| line.split_once(marker.as_str()).map(|(_, event)| event))
+        .filter(|event| {
+            matches!(*event, "started" | "exit-timeout" | "missing-installer" | "elevation"
+                | "not-observed" | "version-unchanged" | "missing-executable"
+                | "mac-exit-timeout" | "mac-mount-point" | "mac-mount" | "mac-bundle"
+                | "mac-copy" | "mac-version" | "mac-backup" | "mac-replace"
+                | "mac-rollback" | "mac-reopen")
+                || event.split_once('=').is_some_and(|(key, value)| {
+                    matches!(key, "exit" | "hresult") && value.parse::<i32>().is_ok()
+                })
+        })
+        .take(16)
+        .map(str::to_owned)
+        .collect()
+}
+
+#[cfg(any(windows, target_os = "macos"))]
+fn read_installer_events(path: &Path, at: u64) -> std::io::Result<Vec<String>> {
+    use std::io::{Read, Seek, SeekFrom};
+    let mut file = std::fs::File::open(path)?;
+    let mut bytes = Vec::new();
+    let start = file.metadata()?.len().saturating_sub(16384);
+    file.seek(SeekFrom::Start(start))?;
+    file.take(16384).read_to_end(&mut bytes)?;
+    Ok(installer_events(&String::from_utf8_lossy(&bytes), at))
+}
+
 /// Consume the report saved during setup so the launch after "restart to install"
 /// can tell the user whether the update actually took effect.
 ///
@@ -1182,6 +1233,14 @@ pub async fn update_startup_report<R: Runtime>(app: AppHandle<R>) -> AppResult<O
 
     let current = app.package_info().version.to_string();
     let ok = versions_equal(&pending.attempted, &current);
+    #[cfg(any(windows, target_os = "macos"))]
+    let installer_events = if ok && cfg!(windows) {
+        Vec::new()
+    } else {
+        read_installer_events(&log_path(&app), pending.at).unwrap_or_default()
+    };
+    #[cfg(not(any(windows, target_os = "macos")))]
+    let installer_events = Vec::new();
     write_log(
         &app,
         &format!(
@@ -1192,6 +1251,7 @@ pub async fn update_startup_report<R: Runtime>(app: AppHandle<R>) -> AppResult<O
     );
 
     Ok(Some(UpdateReport {
+        installer_events,
         attempted: pending.attempted,
         current,
         ok,
@@ -1364,9 +1424,12 @@ BACKUP="$BUNDLE.tide-old"
 
 say() { printf '%s %s\n' "$(date '+%Y-%m-%dT%H:%M:%S')" "$*" >> "$LOG"; }
 
+diagnostic() { say "tide-install[@@AT@@] $1"; }
+
 open_app() {
   if [ -d "$BUNDLE" ] && open "$BUNDLE" >> "$LOG" 2>&1; then return 0; fi
   if [ -d "$SOURCE" ] && open "$SOURCE" >> "$LOG" 2>&1; then return 0; fi
+  diagnostic mac-reopen
   say "could not reopen the app; it has to be started by hand"
   return 1
 }
@@ -1380,7 +1443,9 @@ detach() {
 }
 
 fail() {
-  say "FAILED: $*"
+  diagnostic "$1"
+  if [ -n "${3:-}" ]; then diagnostic "exit=$3"; fi
+  say "FAILED: $2"
   [ -d "$STAGED" ] && rm -rf "$STAGED"
   detach
   open_app
@@ -1392,37 +1457,39 @@ say "--- installing $EXPECTED into $BUNDLE (running from $SOURCE)"
 waited=0
 while kill -0 "$APP_PID" 2>/dev/null; do
   waited=$((waited + 1))
-  if [ "$waited" -gt 900 ]; then fail "the app was still running after three minutes"; fi
+  if [ "$waited" -gt 900 ]; then fail mac-exit-timeout "the app was still running after three minutes"; fi
   sleep 0.2
 done
 say "the app has quit"
 
-MNT=$(mktemp -d /tmp/tide-update.XXXXXX) || fail "no mount point could be created"
+MNT=$(mktemp -d /tmp/tide-update.XXXXXX) || fail mac-mount-point "no mount point could be created" "$?"
 mounted=0
 for attempt in 1 2 3; do
   if hdiutil attach -nobrowse -noverify -quiet -mountpoint "$MNT" "$DMG" >> "$LOG" 2>&1; then
     mounted=1
     break
+  else
+    mount_status=$?
   fi
   say "mounting the downloaded dmg failed (attempt $attempt)"
   sleep 1
 done
-[ "$mounted" = 1 ] || fail "the downloaded dmg could not be mounted"
+[ "$mounted" = 1 ] || fail mac-mount "the downloaded dmg could not be mounted" "$mount_status"
 
 SRC=$(find "$MNT" -maxdepth 1 -name '*.app' -print 2>/dev/null | head -n 1)
-[ -n "${SRC:-}" ] || fail "the dmg contains no .app"
+[ -n "${SRC:-}" ] || fail mac-bundle "the dmg contains no .app"
 
 say "unpacking $SRC"
 rm -rf "$STAGED"
-ditto "$SRC" "$STAGED" >> "$LOG" 2>&1 || fail "the new bundle could not be copied out of the dmg"
+ditto "$SRC" "$STAGED" >> "$LOG" 2>&1 || fail mac-copy "the new bundle could not be copied out of the dmg" "$?"
 detach
 
 VERSION=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' \
   "$STAGED/Contents/Info.plist" 2>/dev/null)
 if [ "${VERSION:-}" != "$EXPECTED" ]; then
-  fail "the dmg holds version '${VERSION:-unknown}', expected '$EXPECTED'"
+  fail mac-version "the dmg holds version '${VERSION:-unknown}', expected '$EXPECTED'"
 fi
-[ -d "$STAGED/Contents/MacOS" ] || fail "the new bundle has no Contents/MacOS"
+[ -d "$STAGED/Contents/MacOS" ] || fail mac-bundle "the new bundle has no Contents/MacOS"
 # 下载来自 release CDN，不是 Safari：没有隔离属性要清
 xattr -dr com.apple.quarantine "$STAGED" >> "$LOG" 2>&1 || true
 
@@ -1430,12 +1497,15 @@ xattr -dr com.apple.quarantine "$STAGED" >> "$LOG" 2>&1 || true
 # 而先删掉它又会在复制失败时让用户什么都没有。
 rm -rf "$BACKUP"
 if [ -d "$BUNDLE" ]; then
-  mv "$BUNDLE" "$BACKUP" >> "$LOG" 2>&1 || fail "the current app could not be moved aside"
+  mv "$BUNDLE" "$BACKUP" >> "$LOG" 2>&1 || fail mac-backup "the current app could not be moved aside" "$?"
 fi
-if ! mv "$STAGED" "$BUNDLE" >> "$LOG" 2>&1; then
-  [ -d "$BACKUP" ] && mv "$BACKUP" "$BUNDLE" >> "$LOG" 2>&1
-  fail "the new app could not be moved into place"
-fi
+mv "$STAGED" "$BUNDLE" >> "$LOG" 2>&1 || {
+  move_status=$?
+  if [ -d "$BACKUP" ]; then
+    mv "$BACKUP" "$BUNDLE" >> "$LOG" 2>&1 || diagnostic mac-rollback
+  fi
+  fail mac-replace "the new app could not be moved into place" "$move_status"
+}
 rm -rf "$BACKUP"
 rm -f "$DMG" >> "$LOG" 2>&1 || true
 say "installed $EXPECTED into $BUNDLE"
@@ -1522,6 +1592,7 @@ fn macos_install<R: Runtime>(
         bundle.to_string_lossy().to_string()
     };
 
+    let at = now_ms();
     write_pending(
         app,
         &PendingUpdate {
@@ -1529,7 +1600,7 @@ fn macos_install<R: Runtime>(
             installed_to: target.to_string_lossy().to_string(),
             previous: previous.clone(),
             log_path: log.to_string(),
-            at: now_ms(),
+            at,
             restart: restart_windows(app),
         },
     )?;
@@ -1537,6 +1608,7 @@ fn macos_install<R: Runtime>(
     let script = fill(
         INSTALL_SCRIPT,
         &[
+            ("@@AT@@", at.to_string()),
             ("@@LOG@@", sh_quote(log)),
             ("@@BUNDLE@@", sh_quote(&target.to_string_lossy())),
             ("@@SOURCE@@", sh_quote(&bundle.to_string_lossy())),
@@ -1627,6 +1699,10 @@ function Write-Log([string]$Message) {
   try { Add-Content -LiteralPath $Log -Value $line -Encoding UTF8 } catch { }
 }
 
+function Write-Diagnostic([string]$EventCode) {
+  Write-Log "tide-install[@@AT@@] $EventCode"
+}
+
 function Start-App {
   if (Test-Path -LiteralPath $AppExe) {
     try { Start-Process -FilePath $AppExe | Out-Null; return $true } catch { }
@@ -1659,12 +1735,14 @@ function Wait-ForExit {
   return $false
 }
 
+Write-Diagnostic 'started'
 Write-Log "--- installing $Expected into $AppDir"
 
-if (-not (Wait-ForExit)) { Write-Log 'the app was still running after three minutes; installing anyway' }
+if (-not (Wait-ForExit)) { Write-Diagnostic 'exit-timeout'; Write-Log 'the app was still running after three minutes; installing anyway' }
 Write-Log 'the app has quit'
 
 if (-not (Test-Path -LiteralPath $Installer)) {
+  Write-Diagnostic 'missing-installer'
   Write-Log "FAILED: the downloaded installer is gone: $Installer"
   Start-App | Out-Null
   exit 1
@@ -1676,7 +1754,7 @@ Write-Log "installed version before: $before"
 $installArgs = "/S /D=$AppDir"
 
 $elevate = -not (Test-Writable $AppDir)
-if ($elevate) { Write-Log 'the program folder is not writable; asking for administrator rights' }
+if ($elevate) { Write-Diagnostic 'elevation'; Write-Log 'the program folder is not writable; asking for administrator rights' }
 
 $installerName = [IO.Path]::GetFileNameWithoutExtension($Installer)
 $installed = $false
@@ -1691,13 +1769,14 @@ for ($attempt = 1; $attempt -le 3; $attempt++) {
         if (Get-Process -Name $installerName -ErrorAction SilentlyContinue) { $saw = $true; break }
         Start-Sleep -Milliseconds 200
       }
-      if (-not $saw) { Write-Log "attempt $attempt never started (administrator prompt refused?)" }
+      if (-not $saw) { Write-Diagnostic 'not-observed'; Write-Log "attempt $attempt never started (administrator prompt refused?)" }
       for ($i = 0; $i -lt 900; $i++) {
         if (-not (Get-Process -Name $installerName -ErrorAction SilentlyContinue)) { break }
         Start-Sleep -Milliseconds 200
       }
     } else {
       $proc = Start-Process -FilePath $Installer -ArgumentList $installArgs -Wait -PassThru -WindowStyle Hidden
+      Write-Diagnostic "exit=$($proc.ExitCode)"
       Write-Log "installer attempt $attempt exited with code $($proc.ExitCode)"
     }
     # 静默 NSIS 安装可能在最后一个文件落地前就返回
@@ -1708,6 +1787,7 @@ for ($attempt = 1; $attempt -le 3; $attempt++) {
     if ($installed) { break }
     Write-Log "attempt $attempt finished but the version is still $before"
   } catch {
+    Write-Diagnostic "hresult=$($_.Exception.HResult)"
     Write-Log "installer attempt $attempt failed: $($_.Exception.Message)"
   }
   Start-Sleep -Milliseconds 500
@@ -1716,8 +1796,10 @@ for ($attempt = 1; $attempt -le 3; $attempt++) {
 $after = Get-AppVersion
 Write-Log "installed version after: $after (expected $Expected)"
 if ($after -eq '') {
+  Write-Diagnostic 'missing-executable'
   Write-Log 'the executable is missing after the install'
 } elseif (-not $after.StartsWith($Expected)) {
+  Write-Diagnostic 'version-unchanged'
   Write-Log 'the installed version does not match the update; the next launch reports it'
 }
 
@@ -1758,6 +1840,7 @@ fn windows_install<R: Runtime>(
             exe.display()
         ),
     );
+    let at = now_ms();
     write_pending(
         app,
         &PendingUpdate {
@@ -1765,7 +1848,7 @@ fn windows_install<R: Runtime>(
             installed_to: install_dir.to_string_lossy().to_string(),
             previous: String::new(),
             log_path: log.to_string(),
-            at: now_ms(),
+            at,
             restart: restart_windows(app),
         },
     )?;
@@ -1774,6 +1857,7 @@ fn windows_install<R: Runtime>(
         INSTALL_SCRIPT_PS1,
         &[
             ("@@LOG@@", ps_quote(log)),
+            ("@@AT@@", at.to_string()),
             ("@@EXE@@", ps_quote(&exe.to_string_lossy())),
             ("@@DIR@@", ps_quote(&install_dir.to_string_lossy())),
             ("@@IMAGE@@", ps_quote(&image)),
@@ -1834,6 +1918,38 @@ fn windows_install<R: Runtime>(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn network_diagnostics_preserve_the_underlying_cause() {
+        #[derive(Debug)]
+        struct Request(std::io::Error);
+        impl std::fmt::Display for Request {
+            fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+                f.write_str("request failed")
+            }
+        }
+        impl std::error::Error for Request {
+            fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+                Some(&self.0)
+            }
+        }
+        let err = network(Request(std::io::Error::other("socket closed")));
+        assert_eq!(err.params["error"], "request failed: socket closed");
+    }
+
+    #[test]
+    fn installer_diagnostics_only_include_this_attempt_and_known_codes() {
+        let mac = "ts tide-install[7] mac-mount\nts tide-install[8] mac-copy\n\
+                   ts tide-install[8] exit=1\nts tide-install[8] mac-copy /Users/private";
+        assert_eq!(installer_events(mac, 8), ["mac-copy", "exit=1"]);
+        let log = "ts tide-install[1] exit=0\nts tide-install[2] exit=5\r\n\
+                   ts tide-install[2] hresult=-2147024891\nts tide-install[2] exit=private\n\
+                   ts tide-install[2] private path\nts tide-install[2] version-unchanged";
+        assert_eq!(
+            installer_events(log, 2),
+            ["exit=5", "hresult=-2147024891", "version-unchanged"]
+        );
+    }
 
     #[test]
     fn restart_marker_is_consumed_once_and_report_does_not_discard_windows() {

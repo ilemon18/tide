@@ -47,10 +47,14 @@ vi.mock('../store/agent', async () => {
     loadProviders: vi.fn().mockResolvedValue(undefined), loadCatalog: vi.fn().mockResolvedValue(undefined),
   })) }
 })
+const copyUpdateError = vi.hoisted(() => vi.fn())
+vi.mock('../lib/clipboard', async importOriginal => ({
+  ...await importOriginal<typeof import('../lib/clipboard')>(), copyText: copyUpdateError,
+}))
 vi.mock('../store/update', async () => {
   const { create } = await import('zustand')
   return { useUpdate: create(() => ({
-    status: 'idle', info: null, percent: 0, error: null, installedTo: '',
+    status: 'idle', info: null, percent: 0, error: null, diagnostics: null, installedTo: '',
     check: vi.fn(), download: vi.fn(), install: vi.fn(), retry: vi.fn(), openPage: vi.fn(),
   })) }
 })
@@ -74,7 +78,7 @@ beforeEach(() => {
   platform.mac = true
   applyLocale('en')
   useUi.setState({ settingsSection: 'general' })
-  useUpdate.setState({ status: 'idle', info: null, percent: 0, error: null, installedTo: '' })
+  useUpdate.setState({ status: 'idle', info: null, percent: 0, error: null, diagnostics: null, installedTo: '' })
   useSettings.setState({ agentVoice: defaultVoice, iconTheme: 'material', configBackupEnabled: false, configBackupFolder: '', agentEnabled: true, agentTaskAlerts: true, agentRecovery: false,
     agentTaskSounds: false, agentCompletedSound: true, agentWaitingSound: true, agentPlanSound: true, agentFailedSound: true })
   vi.clearAllMocks()
@@ -257,6 +261,15 @@ it('locks automatic backup options until automatic sync is enabled', () => {
 
   act(() => useSettings.setState({ configBackupEnabled: true }))
   expect([folder().disabled, daily().disabled, dated().disabled]).toEqual([false, false, false])
+})
+
+it('copies the full update failure from About after the toast expires', () => {
+  const diagnostics = 'Tide v1.0.0 → v1.1.0\nexit=5'
+  useUpdate.setState({ status: 'error', error: 'failed', diagnostics })
+  render(<SettingsView />)
+  selectSection('about')
+  fireEvent.click(screen.getByRole('button', { name: t('agent.copy.error') }))
+  expect(copyUpdateError).toHaveBeenCalledWith(diagnostics, t('settings.about.updates'))
 })
 
 it('shows incoming release notes from the update manifest in About', () => {

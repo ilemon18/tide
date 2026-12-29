@@ -1,5 +1,6 @@
 import { create } from 'zustand'
-import { errorText } from '../lib/ipc'
+import { version } from '../../package.json'
+import { errorCode, errorText } from '../lib/ipc'
 import { onUpdateProgress, updateApi, type UpdateInfo, type UpdateReport } from '../lib/update'
 import { useTabs } from './tabs'
 import { useSettings } from './settings'
@@ -44,6 +45,7 @@ type UpdateStore = {
   /** Download progress 0-100; stays at 100 when done */
   percent: number
   error: string | null
+  diagnostics: string | null
   /** Where install put the app (only set when it differs from the running location) */
   installedTo: string
   /** Internal update log path returned by the native installer; no longer exposed in Settings. */
@@ -53,10 +55,35 @@ type UpdateStore = {
   /** Retry a failed step from a fresh check so a newly published release is downloaded instead. */
   retry: () => Promise<void>
   /** Download and verify through Rust; installation stays a separate explicit action. */
-  download: (options?: { quiet?: boolean }) => Promise<void>
+  download: () => Promise<void>
   install: () => Promise<void>
   /** Opens the release page in the browser (the step after a release without an installer) */
   openPage: () => Promise<void>
+}
+
+// Keep the toast, notification history and About copy identical, even after a retry.
+function reportFailure(
+  stage: 'update.checkFailed' | 'update.downloadFailed' | 'update.installFailed' | 'update.macReopen',
+  message: string,
+  source?: UpdateInfo | UpdateReport | null,
+  cause?: unknown,
+) {
+  const target = source && ('attempted' in source ? source.attempted : source.latest)
+  const platform = typeof navigator === 'undefined' ? '' : navigator.platform
+  const diagnostics = [
+    t(stage),
+    message,
+    [`Tide ${formatVersion(source?.current || version)}`, target && target !== source?.current && '→ ' + formatVersion(target), platform].filter(Boolean).join(' '),
+    source && 'assetName' in source && source.assetName,
+    errorCode(cause),
+    ...(source && 'attempted' in source ? source.installerEvents ?? [] : []),
+    new Date().toISOString(),
+  ].filter(Boolean).join('\n')
+    .replace(/(https?:\/\/[^\s?#]+)[?#]\S*/gi, '$1')
+    .replace(/([\\/](?:Users|home)[\\/])[^\\/\r\n]+/gi, '$1…')
+    .slice(0, 4096)
+  useUpdate.setState({ diagnostics })
+  useUi.getState().toast(diagnostics, 'error')
 }
 
 let progressSubscription: (() => void) | null = null
@@ -106,6 +133,7 @@ export const useUpdate = create<UpdateStore>((set, get) => ({
   info: null,
   percent: 0,
   error: null,
+  diagnostics: null,
   installedTo: '',
   logPath: '',
 
@@ -123,31 +151,31 @@ export const useUpdate = create<UpdateStore>((set, get) => ({
     // A downloaded package beats a fresh check
     if (!manual && state.status === 'available') return
 
-    set({ status: 'checking', manual, error: null })
+    set({ status: 'checking', manual, error: null, diagnostics: null })
     const toast = useUi.getState().toast
     try {
       const info = await updateApi.check(manual, force)
       set({ info })
       // The fresh check failed and the answer came from the cache: say that instead of presenting
       // an older result as today's
-      const stale = info.stale ? t('update.stale') : null
+      if (info.stale) {
+        const reason = info.checkError ? errorText(info.checkError) + '\n' : ''
+        reportFailure('update.checkFailed', reason + t('update.stale'), info, info.checkError)
+      }
       if (info.available) {
         set({ status: 'available' })
         // The button already offers the update: a toast with the same action is a second copy
-        if (manual) toast(stale ?? t('update.available', { version: formatVersion(info.latest) }))
+        if (manual && !info.stale) toast(t('update.available', { version: formatVersion(info.latest) }))
       } else {
         set({ status: 'uptodate' })
-        if (manual) {
-          toast(
-            stale ?? t('settings.about.upToDate', { version: formatVersion(info.current) }),
-          )
+        if (manual && !info.stale) {
+          toast(t('settings.about.upToDate', { version: formatVersion(info.current) }))
         }
       }
     } catch (err) {
       const message = errorText(err)
-      // A failed background check is noise: the next start retries
-      set({ status: manual ? 'error' : 'idle', error: message })
-      if (manual) toast(message, 'error')
+      set({ status: 'error', error: message, info: null })
+      reportFailure('update.checkFailed', message, null, err)
     }
   },
 
@@ -158,11 +186,11 @@ export const useUpdate = create<UpdateStore>((set, get) => ({
     if (get().status === 'available') await get().download()
   },
 
-  download: async (options) => {
+  download: async () => {
     const { info, status } = get()
     // Needs a package for the current platform; the UI only offers this when available, this blocks a double click
     if (!info?.available || !info.downloadUrl || (status !== 'available' && status !== 'error')) return
-    set({ status: 'downloading', percent: 0, error: null })
+    set({ status: 'downloading', percent: 0, error: null, diagnostics: info.stale && status === 'available' ? get().diagnostics : null })
     try {
       await watchProgress()
       await updateApi.download(info.downloadUrl, info.assetName, info.checksum)
@@ -173,7 +201,7 @@ export const useUpdate = create<UpdateStore>((set, get) => ({
     } catch (err) {
       const message = errorText(err)
       set({ status: 'error', error: message })
-      if (!options?.quiet) useUi.getState().toast(message, 'error')
+      reportFailure('update.downloadFailed', message, info, err)
       unwatchProgress()
     }
   },
@@ -181,7 +209,7 @@ export const useUpdate = create<UpdateStore>((set, get) => ({
   install: async () => {
     const { status, info } = get()
     if (status !== 'ready') return
-    set({ status: 'installing', error: null })
+    set({ status: 'installing', error: null, diagnostics: null })
     try {
       // The app exits right after this: the last edit must not be lost
       await flushBeforeInstall()
@@ -220,15 +248,15 @@ export const useUpdate = create<UpdateStore>((set, get) => ({
       installTimer = setTimeout(() => {
         installTimer = null
         if (useUpdate.getState().status !== 'installing') return
-        useUpdate.setState({
-          status: 'ready',
-          error: t('update.didNotRestart'),
-        })
+        const message = t('update.didNotRestart')
+        useUpdate.setState({ status: 'ready', error: message })
+        reportFailure('update.installFailed', message, info)
       }, 15_000)
     } catch (err) {
       clearInstallTimer()
-      set({ status: 'error', error: errorText(err) })
-      useUi.getState().toast(errorText(err), 'error')
+      const message = errorText(err)
+      set({ status: 'error', error: message })
+      reportFailure('update.installFailed', message, info, err)
       unwatchProgress()
     }
   },
@@ -245,6 +273,22 @@ export const useUpdate = create<UpdateStore>((set, get) => ({
 
 }))
 
+function macInstallerReason(event: string) {
+  switch (event) {
+    case 'mac-exit-timeout': return t('update.macExitTimeout')
+    case 'mac-mount-point': return t('update.macMountPoint')
+    case 'mac-mount': return t('update.macMount')
+    case 'mac-bundle': return t('update.macBundle')
+    case 'mac-copy': return t('update.macCopy')
+    case 'mac-version': return t('update.macVersion')
+    case 'mac-backup': return t('update.macBackup')
+    case 'mac-replace': return t('update.macReplace')
+    case 'mac-rollback': return t('update.macRollback')
+    case 'mac-reopen': return t('update.macReopen')
+    default: return null
+  }
+}
+
 /**
  * Report the outcome of the install attempt from the previous launch.
  *
@@ -252,33 +296,35 @@ export const useUpdate = create<UpdateStore>((set, get) => ({
  * says so. The version marker makes it visible — the one case nobody could explain, "it restarted but is
  * still the old version".
  */
-async function reportStartup(): Promise<UpdateReport | null> {
+async function reportStartup(): Promise<boolean> {
   let report: UpdateReport | null = null
   try {
     report = await updateApi.startupReport()
   } catch {
-    return null
+    return false
   }
-  if (!report) return null
+  if (!report) return false
   const toast = useUi.getState().toast
   useUpdate.setState({ logPath: report.logPath })
-  if (report.ok) {
+  const events = report.installerEvents ?? []
+  if (report.ok && !events.includes('mac-reopen')) {
     toast(t('update.updated', { version: formatVersion(report.current) }))
-    return report
+    return false
   }
-  const message = t('update.notEffective', {
+  if (report.ok) {
+    // A manual launch reached the new version. Do not offer to retry a successful install.
+    useUpdate.setState({ status: 'uptodate', info: null, error: null })
+    reportFailure('update.macReopen', t('update.updated', { version: formatVersion(report.current) }), report)
+    return true
+  }
+  const summary = t('update.notEffective', {
     version: formatVersion(report.attempted),
     current: formatVersion(report.current),
   })
-  useUpdate.setState({
-    // Not ready: the downloaded file went away with the old process,
-    // the only useful next step is downloading again
-    status: 'error',
-    info: null,
-    error: message,
-  })
-  toast(message, 'error')
-  return report
+  const message = [summary, ...events.map(macInstallerReason)].filter(Boolean).join('\n')
+  useUpdate.setState({ status: 'error', info: null, error: message })
+  reportFailure('update.installFailed', message, report)
+  return true
 }
 
 async function runAutomaticUpdate() {
@@ -290,20 +336,24 @@ async function runAutomaticUpdate() {
     state.status === 'available' &&
     state.info?.downloadUrl
   ) {
-    await useUpdate.getState().download({ quiet: true })
+    await useUpdate.getState().download()
   }
 }
 
-function watchAutomaticUpdateSetting() {
+function watchAutomaticUpdateSetting(startupFailure: boolean) {
   autoSettingsUnsubscribe?.()
   let wasEnabled = automaticUpdateAllowed(useSettings.getState())
+  let awaitingSettings = !useSettings.getState().loaded
   autoSettingsUnsubscribe = useSettings.subscribe((state) => {
+    const hydrating = awaitingSettings && state.loaded
+    if (hydrating) awaitingSettings = false
     const enabled = automaticUpdateAllowed(state)
     if (!enabled || wasEnabled) {
       wasEnabled = enabled
       return
     }
     wasEnabled = true
+    if (hydrating && startupFailure && useUpdate.getState().diagnostics) return
     void runAutomaticUpdate()
   })
 }
@@ -328,13 +378,13 @@ export function startUpdateWatcher() {
     // startup network/cache read. Manual checks and their download/install flow remain available.
     if (debugBuild) return
 
-    const report = await reportStartup()
+    const startupFailure = await reportStartup()
     // Install the listener after the startup report so a settings toggle during the report cannot
     // start a quiet check that buries it. The baseline still lets hydration itself trigger once.
-    watchAutomaticUpdateSetting()
+    watchAutomaticUpdateSetting(startupFailure)
     // A "last install failed" report is the most important thing on screen:
     // a quiet check would replace it with "new version available" and bury it
-    if (report && !report.ok) return
+    if (startupFailure) return
     if (automaticUpdateAllowed(useSettings.getState())) await runAutomaticUpdate()
   })()
 }

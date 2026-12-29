@@ -35,6 +35,7 @@ vi.mock('../lib/update', () => ({
   onUpdateProgress: mocks.onUpdateProgress,
 }))
 vi.mock('../lib/ipc', () => ({
+  errorCode: () => null,
   errorText: (error: unknown) => String(error),
 }))
 vi.mock('../store/tabs', () => ({
@@ -81,6 +82,7 @@ beforeEach(() => {
     info: null,
     percent: 0,
     error: null,
+    diagnostics: null,
     installedTo: '',
     logPath: '',
   })
@@ -239,7 +241,7 @@ it('completes a quiet download without prompting or toasting, then waits for the
   useUpdate.setState({ status: 'available', info: availableInfo })
   mocks.download.mockResolvedValue('/tmp/Tide.exe')
 
-  await useUpdate.getState().download({ quiet: true })
+  await useUpdate.getState().download()
 
   expect(mocks.toast).not.toHaveBeenCalled()
   expect(mocks.confirm).not.toHaveBeenCalled()
@@ -250,20 +252,39 @@ it('completes a quiet download without prompting or toasting, then waits for the
   expect(mocks.install).toHaveBeenCalledWith(availableInfo.latest)
 })
 
-it('keeps a quiet download failure retryable without showing a toast', async () => {
+it('clears the previous download diagnostics on a successful retry', async () => {
   useUpdate.setState({ status: 'available', info: availableInfo })
   mocks.download.mockRejectedValueOnce(new Error('offline'))
 
-  await useUpdate.getState().download({ quiet: true })
+  await useUpdate.getState().download()
 
   expect(useUpdate.getState().status).toBe('error')
   expect(useUpdate.getState().error).toBe('Error: offline')
-  expect(mocks.toast).not.toHaveBeenCalled()
+  expect(mocks.toast).toHaveBeenCalledWith(useUpdate.getState().diagnostics, 'error')
+  expect(useUpdate.getState().diagnostics).toContain('update.downloadFailed\nError: offline')
   expect(mocks.unlisten).toHaveBeenCalledOnce()
 
   mocks.download.mockResolvedValueOnce('/tmp/Tide.exe')
   await useUpdate.getState().download()
   expect(useUpdate.getState().status).toBe('ready')
+  expect(useUpdate.getState().diagnostics).toBeNull()
+})
+
+it('reports background check failures without sharing signed URLs or account names', async () => {
+  mocks.check.mockRejectedValueOnce(new Error('C:/Users/alice/temp https://github.com/file?token=secret'))
+  await useUpdate.getState().check(false)
+  expect(useUpdate.getState().status).toBe('error')
+  const { diagnostics } = useUpdate.getState()
+  expect(diagnostics).toContain('update.checkFailed')
+  expect(diagnostics).not.toMatch(/alice|secret/)
+  expect(mocks.toast).toHaveBeenCalledWith(diagnostics, 'error')
+})
+
+it('keeps the cached release usable and reports the failed refresh', async () => {
+  mocks.check.mockResolvedValueOnce({ ...availableInfo, stale: true, checkError: 'HTTP 503' })
+  await useUpdate.getState().check(false)
+  expect(useUpdate.getState().status).toBe('available')
+  expect(mocks.toast).toHaveBeenCalledWith(expect.stringContaining('HTTP 503'), 'error')
 })
 
 it('leaves a forced check as an error instead of using an old answer', async () => {
@@ -291,7 +312,7 @@ it.each(['subscription', 'download', 'save', 'install'] as const)(
 
     expect(useUpdate.getState().status).toBe('error')
     expect(useUpdate.getState().error).toBe('Error: ' + stage)
-    expect(mocks.toast).toHaveBeenCalledWith('Error: ' + stage, 'error')
+    expect(mocks.toast).toHaveBeenCalledWith(expect.stringContaining('Error: ' + stage), 'error')
     if (stage !== 'install') expect(mocks.install).not.toHaveBeenCalled()
     if (stage === 'subscription') expect(mocks.download).not.toHaveBeenCalled()
     else expect(mocks.unlisten).toHaveBeenCalledOnce()
@@ -355,6 +376,7 @@ it('offers installation again when the native helper does not restart', async ()
   await vi.advanceTimersByTimeAsync(15_000)
   expect(useUpdate.getState().status).toBe('ready')
   expect(useUpdate.getState().error).toBe('update.didNotRestart')
+  expect(mocks.toast).toHaveBeenCalledWith(expect.stringContaining('update.didNotRestart'), 'error')
   await useUpdate.getState().install()
   expect(mocks.install).toHaveBeenCalledTimes(2)
   expect(mocks.download).toHaveBeenCalledOnce()

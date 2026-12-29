@@ -105,19 +105,19 @@ export const AgentQueue = memo(function AgentQueue({
                     <AgentInlineText text={item.text} attachments={item.attachments}
                       className={item.action ? 'truncate font-medium text-warning' : 'truncate text-fg/80'} />
                   </div>
-                  <div className="ml-auto flex items-center gap-0.5">
+                  <div className="ml-auto flex max-w-full flex-wrap items-center justify-end gap-0.5">
                     {!item.action && (canUp || canDown) && ([-1, 1] as const).map(direction => {
                       const label = t(direction < 0 ? 'agent.queue.up' : 'agent.queue.down')
                       return (
-                        <IconButton key={direction} size="xs" label={label}
+                        <IconButton key={direction} size="compact" label={label}
                           disabled={busy || !(direction < 0 ? canUp : canDown)}
                           onClick={() => useAgent.getState().moveQueued(chatId, item.id, direction)}>
-                          <Icon name={direction < 0 ? 'arrow-up' : 'arrow-down'} size={12} />
+                          <Icon name={direction < 0 ? 'arrow-up' : 'arrow-down'} size={16} strokeWidth={1.8} />
                         </IconButton>
                       )
                     })}
                     {beforeBarrier && (
-                      <button type="button" className={actionButton} disabled={busy || unavailable || waiting}
+                      <button type="button" className={`${actionButton} min-h-6 text-xs font-medium`} disabled={busy || unavailable || waiting}
                         data-tip={t(running ? 'agent.queue.pending' : 'agent.queue.now')}
                         onClick={() => {
                           void useAgent.getState().interjectQueued(chatId, item.id).then(accepted => {
@@ -128,16 +128,16 @@ export const AgentQueue = memo(function AgentQueue({
                       </button>
                     )}
                     <CopyButton getText={() => serializeQueuedMessage(item)} label={t('agent.copy.queued')}
-                      tip={t('agent.copy.queued')} iconOnly className="h-5 w-5" />
+                      tip={t('agent.copy.queued')} iconOnly iconSize={16} className="size-6 [&>svg]:stroke-[1.8]" />
                     {item.action !== 'restart-session' && (
-                      <IconButton size="xs" label={t('agent.queue.edit')}
+                      <IconButton size="compact" label={t('agent.queue.edit')}
                         disabled={busy} onClick={() => useAgent.getState().editQueued(chatId, item.id)}>
-                        <Icon name="edit" size={11} />
+                        <Icon name="edit" size={16} strokeWidth={1.8} />
                       </IconButton>
                     )}
-                    <IconButton size="xs" label={t('agent.queue.remove')}
+                    <IconButton size="compact" danger label={t('agent.queue.remove')}
                       disabled={busy} onClick={() => useAgent.getState().removeQueued(chatId, item.id)}>
-                      <Icon name="close" size={12} />
+                      <Icon name="close" size={18} strokeWidth={1.8} />
                     </IconButton>
                   </div>
                 </div>

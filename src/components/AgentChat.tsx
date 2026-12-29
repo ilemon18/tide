@@ -582,7 +582,9 @@ export function AgentChat({ chatId, visible = true }: { chatId: string; visible?
           )}
           <button type="button" aria-haspopup="dialog" className="toolbar-icon"
             aria-label={t('agent.findChat')} data-tip={t('agent.findChat')} disabled={pageLoading || !chat.messages.length}
-            onClick={() => setFindFor(chatId)}><Icon name="search" size={13} /></button>
+            onClick={() => setFindFor(chatId)}>
+            <Icon name="search" size={18} strokeWidth={1.8} />
+          </button>
           {historyEnabled ? (
             <button
               type="button"
@@ -596,7 +598,7 @@ export function AgentChat({ chatId, visible = true }: { chatId: string; visible?
               }}
               className="toolbar-icon"
             >
-              <Icon name="clock" size={13} />
+              <Icon name="clock" size={17} strokeWidth={1.8} />
             </button>
           ) : null}
           <button
@@ -606,7 +608,7 @@ export function AgentChat({ chatId, visible = true }: { chatId: string; visible?
             onClick={() => useAgent.getState().newChatFrom(chatId)}
             className="toolbar-icon"
           >
-            <Icon name="plus" size={14} />
+            <Icon name="plus" size={20} strokeWidth={1.8} />
           </button>
           <button type="button" className="toolbar-icon aria-expanded:bg-hover aria-expanded:text-fg" aria-haspopup="menu" aria-expanded={moreOpen}
             aria-label={t('agent.moreActions')} data-tip={t('agent.moreActions')}
@@ -615,7 +617,7 @@ export function AgentChat({ chatId, visible = true }: { chatId: string; visible?
               const rect = anchor.getBoundingClientRect()
               setMore(moreOpen ? null : { chatId, anchor, x: rect.right - 200, y: rect.bottom + 4 })
             }}>
-            <Icon name="more" size={14} />
+            <Icon name="more" size={20} />
           </button>
           {moreOpen && (
             <ContextMenu x={more.x} y={more.y} anchor={more.anchor} minWidth={200} onClose={() => setMore(null)}

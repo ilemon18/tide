@@ -2,6 +2,7 @@
 import React from 'react'
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { defaultVoice } from '../lib/agentVoice'
 import type { DirEntryInfo, DirPage } from '../lib/ipc'
 import type { AgentPromptCommandId } from '../lib/agentCommand'
 const index = vi.hoisted(() => ({ ensure: vi.fn(), files: ['src/a.ts'], light: false }))
@@ -12,7 +13,7 @@ vi.mock('../store/workspace', () => ({ useWorkspace: (select: (state: unknown) =
 vi.mock('../store/ui', () => ({ useUi: { getState: () => ({ toast }) } }))
 vi.mock('../store/agent', () => ({ useAgent: Object.assign((select: (state: unknown) => unknown) => select({ skillsByRoot: { '/repo': [{ name: 'audit', path: 'skills/audit', source: 'project', description: 'Inspect' }] }, skillsLoading: {} }), { getState: () => ({ loadSkills: vi.fn() }) }) }))
 vi.mock('../store/fileIndex', () => ({ useFileIndex: Object.assign((select: (state: unknown) => unknown) => select({ byRoot: { '/repo': { files: index.files } }, indexing: {} }), { getState: () => index }) }))
-const { settings } = vi.hoisted(() => ({ settings: { agentComposerHeight: 90, agentVoice: { showButton: false } } }))
+const settings = { agentComposerHeight: 90, agentVoice: { ...defaultVoice } }
 vi.mock('../store/settings', () => ({
   AGENT_COMPOSER_MAX_HEIGHT: 480, AGENT_COMPOSER_MIN_HEIGHT: 90,
   useSettings: (select: (state: unknown) => unknown) => select(settings),
