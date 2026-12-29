@@ -53,7 +53,7 @@ vi.mock('../store/tabs', () => ({
       groups: [],
       tabs: mocks.tabs,
       activeId: mocks.activeId,
-    }), { getState: () => ({ activeId: mocks.activeId }) }),
+    }), { getState: () => ({ activeId: mocks.activeId, openAt: mocks.openAt }) }),
 }))
 vi.mock('../store/ui', () => ({
   useUi: (select: (state: {
