@@ -1,5 +1,5 @@
 import { create } from 'zustand'
-import { api } from '../lib/ipc'
+import { api, errorText } from '../lib/ipc'
 import { budget } from '../lib/memoryBudget'
 
 /**
@@ -20,6 +20,7 @@ export type RootIndex = {
   truncated: boolean
   builtAt: number
   building: boolean
+  error?: string
   /** Directory changed but not rebuilt yet */
   stale: boolean
 }
@@ -77,7 +78,7 @@ export const useFileIndex = create<FileIndexStore>((set, get) => {
 
       const build = { invalidated: false }
       builds.set(root, build)
-      patchRoot(root, { building: true })
+      patchRoot(root, { building: true, error: undefined })
       try {
         const page = await api.listFiles(root, budget.quickOpenFiles())
         if (builds.get(root) !== build) return
@@ -91,9 +92,9 @@ export const useFileIndex = create<FileIndexStore>((set, get) => {
           building: false,
           stale: build.invalidated,
         })
-      } catch {
-        // Index failure stays quiet: keep old results and retry later
-        if (builds.get(root) === build) patchRoot(root, { building: false, stale: true })
+      } catch (error) {
+        // Background consumers stay quiet. Quick Open offers retry without dropping cached paths.
+        if (builds.get(root) === build) patchRoot(root, { building: false, stale: true, error: errorText(error) })
       } finally {
         if (builds.get(root) === build) builds.delete(root)
       }

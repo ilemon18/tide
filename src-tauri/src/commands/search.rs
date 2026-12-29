@@ -53,7 +53,7 @@ impl Default for SearchOptions {
 #[serde(rename_all = "camelCase")]
 pub struct SearchMatch {
     pub line: u32,
-    /// Character offset of the match in this line (1-based); used for jumping and slicing.
+    /// One-based UTF-16 column. Lengths and preview ranges also use WebView/CodeMirror units.
     pub column: u32,
     pub length: u32,
     pub preview: String,
@@ -104,30 +104,21 @@ fn build_matcher(query: &str, options: &SearchOptions) -> AppResult<Regex> {
         .map_err(|e| AppError::p("search.invalidRegex", [("error", e.to_string())]))
 }
 
-/// Build a preview and map the match offset into char range inside the preview.
-///
-/// The preview trims leading whitespace and turns tabs into spaces, so the offset
-/// must be remapped; if the match falls outside the 200-char window, cut from the
-/// match instead so it is always visible in the replace preview.
-fn preview_of(trimmed: &str, matched: &str, offset: usize, match_chars: usize) -> (String, usize, usize) {
-    let (source, start) = if offset >= MAX_PREVIEW_CHARS {
-        (matched, 0)
-    } else {
-        (trimmed, offset)
-    };
-
+/// Bound the preview by scalar count, but report UTF-16 ranges without highlighting the ellipsis.
+fn preview_of(source: &str, start: usize, match_units: usize) -> (String, usize, usize) {
     let mut out = String::with_capacity(source.len().min(MAX_PREVIEW_CHARS));
+    let mut units = 0;
     for (i, ch) in source.chars().enumerate() {
         if i >= MAX_PREVIEW_CHARS {
             out.push('…');
             break;
         }
         out.push(if ch == '\t' { ' ' } else { ch });
+        units += ch.len_utf16();
     }
 
-    let preview_chars = out.chars().count();
-    let start = start.min(preview_chars);
-    let len = match_chars.min(preview_chars.saturating_sub(start));
+    let start = start.min(units);
+    let len = match_units.min(units - start);
     (out, start, len)
 }
 
@@ -287,6 +278,17 @@ pub async fn search_files(
     .map_err(|error| AppError::from(std::io::Error::other(error.to_string())))?
 }
 
+/// Use the editor's visible lines for every operation, retaining raw byte offsets for writes.
+fn search_lines(text: &str) -> impl Iterator<Item = (usize, &str)> {
+    let body = text.strip_prefix('\u{feff}').unwrap_or(text);
+    body.split_inclusive('\n').scan(text.len() - body.len(), |offset, raw| {
+        let start = *offset;
+        *offset += raw.len();
+        let line = raw.strip_suffix("\r\n").or_else(|| raw.strip_suffix('\n')).unwrap_or(raw);
+        Some((start, line))
+    })
+}
+
 fn append_line_matches(
     matcher: &Regex,
     line: &str,
@@ -300,27 +302,32 @@ fn append_line_matches(
     }
     let without_indent = line.trim_start();
     let indent_bytes = line.len() - without_indent.len();
-    let indent_chars = line[..indent_bytes].chars().count();
-    let trimmed = without_indent.trim_end();
+    let indent_units = line[..indent_bytes].encode_utf16().count();
+    let trimmed_end = indent_bytes + without_indent.trim_end().len();
     let mut previous = 0;
     let mut column = 0usize;
     for m in hits.take(limit.min(20)) {
-        column += line[previous..m.start()].chars().count();
-        previous = m.start();
-        let matched_chars = m.as_str().chars().count();
-        let start = m.start().saturating_sub(indent_bytes).min(trimmed.len());
-        let (preview, preview_start, preview_length) = preview_of(
-            trimmed, &trimmed[start..], column.saturating_sub(indent_chars), matched_chars,
-        );
+        column += line[previous..m.start()].encode_utf16().count();
+        let matched_units = m.as_str().encode_utf16().count();
+        let offset = column.saturating_sub(indent_units);
+        // Trim only whitespace outside the match. Shift a late match into the preview.
+        let (from, start) = if offset >= MAX_PREVIEW_CHARS {
+            (m.start(), 0)
+        } else {
+            (indent_bytes.min(m.start()), offset)
+        };
+        let source = &line[from..trimmed_end.max(m.end())];
+        let (preview, preview_start, preview_length) = preview_of(source, start, matched_units);
         matches.push(SearchMatch {
             line: number,
-            // Char offset, not byte: frontend slicing and CodeMirror both work in chars.
             column: (column + 1) as u32,
-            length: matched_chars as u32,
+            length: matched_units as u32,
             preview,
             preview_start: preview_start as u32,
             preview_length: preview_length as u32,
         });
+        previous = m.end();
+        column += matched_units;
     }
 }
 
@@ -419,7 +426,7 @@ fn scan_files(
 
         let text = String::from_utf8_lossy(&bytes);
         let mut matches: Vec<SearchMatch> = Vec::new();
-        for (index, line) in text.lines().enumerate() {
+        for (index, (_, line)) in search_lines(&text).enumerate() {
             if index % 128 == 0 && cancelled() {
                 return Ok(SearchResponse::default());
             }
@@ -452,6 +459,60 @@ fn scan_files(
     })
 }
 
+/// A lossy decode is acceptable for a read-only search, never for a rewrite.
+fn replacement_text<'a>(path: &Path, bytes: &'a [u8]) -> AppResult<&'a str> {
+    std::str::from_utf8(bytes).map_err(|error| {
+        AppError::io(path, std::io::Error::new(std::io::ErrorKind::InvalidData, error))
+    })
+}
+
+/// Re-evaluate matches on the same lines as search. Copy untouched bytes, including BOM and
+/// line endings. Replacement text is literal even when the query uses capture groups.
+fn replace_matches(
+    text: &str,
+    matcher: &Regex,
+    replacement: &str,
+    target: Option<(u32, u32)>,
+) -> Option<(String, usize)> {
+    let mut next = String::new();
+    let mut copied = 0;
+    let mut count = 0;
+    for (index, (offset, line)) in search_lines(text).enumerate() {
+        if target.is_some_and(|(number, _)| number != index as u32 + 1) {
+            continue;
+        }
+        let mut previous = 0;
+        let mut column = 1;
+        for hit in matcher.find_iter(line) {
+            if let Some((_, wanted)) = target {
+                column += line[previous..hit.start()].encode_utf16().count() as u32;
+                previous = hit.start();
+                if column > wanted {
+                    return None;
+                }
+                if column != wanted {
+                    continue;
+                }
+            }
+            next.push_str(&text[copied..offset + hit.start()]);
+            next.push_str(replacement);
+            copied = offset + hit.end();
+            count += 1;
+            if target.is_some() {
+                break;
+            }
+        }
+        if target.is_some() {
+            break;
+        }
+    }
+    if count == 0 {
+        return None;
+    }
+    next.push_str(&text[copied..]);
+    Some((next, count))
+}
+
 /// Batch replace (the frontend confirms first).
 #[tauri::command(async)]
 pub fn replace_in_files(
@@ -478,12 +539,10 @@ pub fn replace_in_files(
         if bytes.iter().take(4096).any(|b| *b == 0) {
             continue;
         }
-        let text = String::from_utf8_lossy(&bytes).to_string();
-        let count = matcher.find_iter(&text).count();
-        if count == 0 {
+        let text = replacement_text(&abs, &bytes)?;
+        let Some((next, count)) = replace_matches(text, &matcher, &replacement, None) else {
             continue;
-        }
-        let next = matcher.replace_all(&text, regex::NoExpand(&replacement)).to_string();
+        };
 
         // Atomic write plus retry on contention (Windows files are briefly opened by
         // indexers / antivirus).
@@ -499,11 +558,10 @@ pub fn replace_in_files(
     })
 }
 /// Replace a single match at a known position: `line` and `column` are 1-based and use the same
-/// character-based convention `search_files` reports, so clicking a result and replacing it always hits
+/// UTF-16 convention `search_files` reports, so clicking a result and replacing it always hits
 /// that occurrence even when several identical matches share a line.
 ///
-/// The match is looked up again instead of trusting the position: if the file changed since the search,
-/// nothing is written and the response reports zero replaced matches.
+/// If the requested position no longer matches, leave the file alone and report zero replacements.
 #[tauri::command(async)]
 pub fn replace_match(
     state: State<'_, AppState>,
@@ -527,37 +585,13 @@ pub fn replace_match(
             replaced_matches: 0,
         });
     }
-    // Byte-exact slicing matters here (the replacement is spliced in), so no lossy conversion yet
-    let text = String::from_utf8_lossy(&bytes).to_string();
-
-    let mut line_start = 0usize;
-    let mut target: Option<(usize, usize)> = None;
-    for (index, raw_line) in text.split('\n').enumerate() {
-        if (index + 1) as u32 == line {
-            for m in matcher.find_iter(raw_line) {
-                let col = raw_line[..m.start()].chars().count() + 1;
-                if col as u32 == column {
-                    target = Some((line_start + m.start(), line_start + m.end()));
-                    break;
-                }
-            }
-            break;
-        }
-        // +1 for the '\n' that split() consumed
-        line_start += raw_line.len() + 1;
-    }
-
-    let Some((start, end)) = target else {
+    let text = replacement_text(&abs, &bytes)?;
+    let Some((next, _)) = replace_matches(text, &matcher, &replacement, Some((line, column))) else {
         return Ok(ReplaceResponse {
             replaced_files: 0,
             replaced_matches: 0,
         });
     };
-
-    let mut next = String::with_capacity(text.len() + replacement.len());
-    next.push_str(&text[..start]);
-    next.push_str(&replacement);
-    next.push_str(&text[end..]);
 
     paths::write_atomic(&abs, next.as_bytes())?;
     Ok(ReplaceResponse {
@@ -580,6 +614,38 @@ mod tests {
         assert_eq!(hits[0].preview.chars().count(), MAX_PREVIEW_CHARS + 1);
         assert_eq!(hits[1].column, MAX_PREVIEW_CHARS as u32 + 5);
         assert_eq!((hits[1].preview.as_str(), hits[1].preview_start), ("x末", 0));
+    }
+
+    #[test]
+    fn preview_editor_and_replacement_share_utf16_positions() {
+        let text = "\u{feff}  🙂x🙂x\r\n";
+        let matcher = Regex::new("🙂x").unwrap();
+        let (_, line) = search_lines(text).next().unwrap();
+        let mut hits = Vec::new();
+        append_line_matches(&matcher, line, 1, 20, &mut hits);
+        let second = &hits[1];
+        assert_eq!((second.column, second.length), (6, 3));
+        assert_eq!((second.preview_start, second.preview_length), (3, 3));
+        assert_eq!(second.preview, "🙂x🙂x");
+        let target = Some((second.line, second.column));
+        assert_eq!(replace_matches(text, &matcher, "!", target), Some(("\u{feff}  🙂x!\r\n".to_owned(), 1)));
+        assert!(replace_matches("🙂x", &matcher, "!", target).is_none());
+    }
+
+    #[test]
+    fn bulk_replacement_preserves_line_endings_and_uses_literal_replacement_text() {
+        let text = "\u{feff}a\r\n\r\nb\n";
+        let matcher = Regex::new("^(.*)$").unwrap();
+        assert_eq!(
+            replace_matches(text, &matcher, "$1", None),
+            Some(("\u{feff}$1\r\n$1\r\n$1\n".to_owned(), 3)),
+        );
+        assert_eq!(
+            replace_matches(text, &Regex::new("a$").unwrap(), "x", Some((1, 1))),
+            Some(("\u{feff}x\r\n\r\nb\n".to_owned(), 1)),
+        );
+        assert!(replace_matches(text, &Regex::new(r"a\s+b").unwrap(), "x", None).is_none());
+        assert!(replacement_text(Path::new("legacy"), b"a\xffb").is_err());
     }
 
     #[test]

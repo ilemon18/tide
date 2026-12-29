@@ -14,6 +14,8 @@ export const gitFr: GitMessages = {
   "git.turn.outside": "Le commit inclura aussi {count} fichier indexé hors du filtre. | Le commit inclura aussi {count} fichiers indexés hors du filtre.",
   "git.turn.outsideRoot": "Le commit inclura {count} fichier indexé hors du dossier ouvert. | Le commit inclura {count} fichiers indexés hors du dossier ouvert.",
   "git.turn.confirm": "Inclure toutes les modifications indexées ?",
+  "git.filterFiles": "Filtrer les modifications par chemin",
+  "git.noMatchingFiles": "Aucun fichier correspondant",
   "git.turn.stage": "Indexer les fichiers de la liste",
   "git.turn.unstage": "Désindexer les fichiers de la liste",
   "git.assist.generate": "Générer le message",

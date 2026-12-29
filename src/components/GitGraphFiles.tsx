@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent } from 'react'
 import { api, type GitFile } from '../lib/ipc'
 import { prepareGitFileRows } from '../lib/gitGraphFiles'
 import { currentLocale, useT } from '../i18n'
@@ -17,13 +17,18 @@ function absolutePath(root: string, rel: string) {
   return `${root.replace(/[\\/]+$/, '')}${separator}${rel.replace(/[\\/]+/g, separator)}`
 }
 
-export function GitGraphFiles({ root, files, tree, selected, onSelect }: { root: string; files: GitFile[]; tree: boolean; selected: string; onSelect: (path: string) => void }) {
+export function GitGraphFiles({ root, revision, files, tree, selected, onSelect }: { root: string; revision?: string; files: GitFile[]; tree: boolean; selected: string; onSelect: (path: string) => void }) {
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set()), [viewport, setViewport] = useState({ top: 0, height: 240 })
   const [menu, setMenu] = useState<FileMenu | null>(null)
   const container = useRef<HTMLDivElement>(null), locale = currentLocale(), t = useT(), menuRequest = useRef(0)
   const visibleRows = useMemo(() => prepareGitFileRows(files, tree, locale), [files, tree, locale])
   const rows = useMemo(() => visibleRows(collapsed), [visibleRows, collapsed])
-  useEffect(() => { setCollapsed(current => current.size ? new Set() : current); if (container.current) container.current.scrollTop = 0 }, [files, tree])
+  // Appending another page of the same revision should not reopen folders or jump to the top.
+  useLayoutEffect(() => {
+    setCollapsed(current => current.size ? new Set() : current)
+    if (container.current) container.current.scrollTop = 0
+    setViewport(current => current.top ? { ...current, top: 0 } : current)
+  }, [root, revision ?? files, tree])
   useEffect(() => { const node = container.current; if (!node) return; const observer = new ResizeObserver(() => setViewport(current => ({ ...current, height: node.clientHeight }))); observer.observe(node); return () => observer.disconnect() }, [])
   useEffect(() => { setMenu(null); menuRequest.current++; return () => { menuRequest.current++ } }, [root, files])
   const toggle = (path: string, closed?: boolean) => setCollapsed(current => { const next = new Set(current); if (closed ?? !next.has(path)) next.add(path); else next.delete(path); return next })

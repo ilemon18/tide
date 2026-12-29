@@ -3,6 +3,7 @@ summary: Git actions, diffs and conflicts
 scope:
   - .ai/git.md
   - src/store/git.ts
+  - src/store/gitCommitDraft.ts
   - src/store/git.test.ts
   - src/store/blame.ts
   - src/store/blame.test.ts
@@ -52,12 +53,15 @@ Store owns status/actions. Rust owns mutations, paths and processes. See [UI](./
 - Ordinary commits retain hooks. Explicit skip-checks uses --no-verify. Managed amend/merge/cherry-pick/revert/rebase use a private empty hooks path throughout, including continue/skip/abort. Never change config.
 - Discard All confirms, snapshots, suspends refresh/save and rejects drift, unsafe paths, conflicts or placeholders before mutation. Check untracked paths first. Restore tracked from index. Stop on failure and restore only unprocessed rows. Stash excludes untitled, Pop omits --index. Confirm soft reset for Undo Last Commit. Reset All confirms tracked loss, preserves untracked and reports git.noCommitToReset without HEAD.
 
+- Keep ordinary commit drafts per root in window memory. Clear on project release or successful submission of the unchanged draft. Undo fills only an empty draft. Keep automatic amend and operation messages separate. Reset transient options when HEAD, branch or operation changes.
+- Intersect path filters with session scope, matching both rename paths. Keep conflicts visible. Batch actions use listed files. Hide bulk discard and block reset under a filter. Unstage both workspace sides of a rename. Count outside deletions and allow the cached removal fallback only on a confirmed unborn branch.
+
 ## Agent changes
 
 - Disposable index snapshots use turn_changes/git_turn_diff. Undo pauses edits/saves, drains index writes, checks full tree IDs, literal paths and rename sides against blob/mode/index. Restore selected worktree/index deltas only. Missing trees fail with git.turnSnapshotMissing. Never commit on undo.
 - Session filter follows latest loaded root/chat/message card. Match both rename paths, omit undone rows, retain conflicts and limit group actions to listed files. File scope grants no line ownership. Preserve diff tabs and line staging.
 - On revisions, git_turn_review_paths compares visible HEAD/disk files with both trees within MAX_TURN_FILES in commands/git.rs. Reject stale results. Separate unsaved/partial staging flags from review.
-- Filtered commits include the full index. Count hidden staged files even outside workspace. Mixed scope requires confirmation and hides staged Agent actions. Recheck HEAD/porcelain fingerprint immediately before commit. Navigation never stages, commits or pushes.
+- Commits include the full index. Confirm hidden staged files, including outside the root on Continue. Hide mixed-scope staged Agent actions. Pin confirmed fingerprints when available, always for filters and Continue. Rust rechecks branch, HEAD, index, operation and pending message before writing. Navigation never stages, commits or pushes.
 
 ## Diff
 

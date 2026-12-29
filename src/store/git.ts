@@ -11,6 +11,7 @@ import {
 } from '../lib/ipc'
 import { useUi } from './ui'
 import { useWorkspace } from './workspace'
+import { setGitCommitDraft, useGitCommitDraft } from './gitCommitDraft'
 import { t } from '../i18n'
 import gitPreferenceDefaults from '../lib/gitPreferenceDefaults.json'
 import { forgetGitGraph } from '../lib/gitGraphState'
@@ -305,6 +306,8 @@ function stageStatus(status: GitStatus, paths: readonly string[]): GitStatus {
   for (const file of [...status.changes, ...status.untracked]) {
     if (!selected.has(file.path)) continue
     const current = existingStaged.get(file.path)
+    // Re-staging edits to a rename must keep its original path for an immediately queued Unstage.
+    if (current?.status === 'R' && file.status !== 'D') continue
     // Staging worktree edits on an already-added (`AM`) file keeps it as `A` in the index.
     const nextStatus = current?.status === 'A' ? 'A' : file.status === '?' ? 'A' : file.status
     staged.push({ path: file.path, status: nextStatus })
@@ -320,16 +323,19 @@ function stageStatus(status: GitStatus, paths: readonly string[]): GitStatus {
 }
 
 /** Predicted status after `git restore --staged`: staged rows move back to worktree changes. */
-function unstageStatus(status: GitStatus, paths: readonly string[]): GitStatus {
-  const selected = new Set(paths)
+function unstageStatus(status: GitStatus, selected: ReadonlySet<string>): GitStatus {
   const unstagedAdded = new Set<string>()
+  const restoredSources = new Set<string>()
   const changes: GitFile[] = []
-  const untracked = [...status.untracked]
+  const untracked: GitFile[] = []
   for (const file of status.staged) {
     if (!selected.has(file.path)) continue
-    if (file.status === 'A') {
+    if (file.status === 'A' || file.status === 'R' || file.status === 'C') {
       unstagedAdded.add(file.path)
-      untracked.push({ path: file.path, status: '?' })
+      if (file.status === 'R' && file.oldPath) {
+        restoredSources.add(file.oldPath)
+        changes.push({ path: file.oldPath, status: 'D' })
+      }
     } else {
       changes.push({ path: file.path, status: file.status })
     }
@@ -338,7 +344,13 @@ function unstageStatus(status: GitStatus, paths: readonly string[]): GitStatus {
     // An `AM` file removed from the index becomes untracked (`?`); drop its tracked-change copy so it
     // never appears in both `changes` and `untracked`.
     if (!unstagedAdded.has(file.path)) changes.push(file)
+    else if (file.status === 'D') unstagedAdded.delete(file.path)
   }
+  for (const file of status.untracked) {
+    if (restoredSources.has(file.path)) changes.push({ path: file.path, status: 'M' })
+    else untracked.push(file)
+  }
+  for (const path of unstagedAdded) untracked.push({ path, status: '?' })
   return {
     ...status,
     stagedFingerprint: undefined,
@@ -697,6 +709,7 @@ export const useGit = create<GitStore>((set, get) => ({
 
         // Not a repo: nothing to show, don't cache an empty state
         if (!status.isRepo) {
+          setGitCommitDraft(target, '')
           if (get().turnFilter?.root === target) set({ turnFilter: null })
           signatures.delete(target)
           if (get().statuses[target]) {
@@ -761,6 +774,7 @@ export const useGit = create<GitStore>((set, get) => ({
     pullTickets.delete(root)
     get().dismissPullSummary(root)
     get().setCommitSuggestion(root, null)
+    setGitCommitDraft(root, '')
     const timer = timers.get(root)
     if (timer) {
       clearTimeout(timer)
@@ -866,12 +880,16 @@ export const useGit = create<GitStore>((set, get) => ({
 
   unstage: async (root, paths) => {
     if (get().busy || paths.length === 0) return
-    const targets = [...new Set(paths)]
+    const targets = new Set(paths)
+    // Git stores a rename as deletion + addition. Only Git-provided, in-workspace R pairs own both paths.
+    for (const file of get().statuses[root]?.staged ?? []) {
+      if (file.status === 'R' && file.oldPath && targets.has(file.path)) targets.add(file.oldPath)
+    }
     applyOptimistic(root, (status) => unstageStatus(status, targets))
     beginIndex(root)
     try {
       await enqueueIndex(root, async () => {
-        await api.gitUnstage(root, targets)
+        await api.gitUnstage(root, [...targets])
       })
     } catch (e) {
       reportGitError(e, root)
@@ -1131,12 +1149,16 @@ export const useGit = create<GitStore>((set, get) => ({
 
   commit: async (root, message, options) => {
     if (get().busy) return false
+    const draft = useGitCommitDraft.getState()[root]
     set({ busy: 'commit' })
     try {
       await waitForIndexQueue(root)
       const identity = options?.identity ?? commitIdentity(root)
       const result = options || identity ? await api.gitCommit(root, message, { ...options, identity,
         resetAuthor: options?.resetAuthor ?? Boolean(get().temporaryIdentity && get().temporaryIdentityRoot === root) }) : await api.gitCommit(root, message)
+      if (draft?.message === message && useGitCommitDraft.getState()[root] === draft) {
+        setGitCommitDraft(root, '')
+      }
       get().setCommitSuggestion(root, null)
       if (result?.historyError) useUi.getState().toast(t('git.historySaveFailed', { error: errorText(result.historyError) }), 'info')
       signatures.delete(root)
@@ -1166,6 +1188,7 @@ export const useGit = create<GitStore>((set, get) => ({
       const result = await api.gitUndoCommit(root)
       signatures.delete(root)
       if (useWorkspace.getState().roots.some((node) => node.id === root)) {
+        if (!useGitCommitDraft.getState()[root]) setGitCommitDraft(root, result.message)
         if (result.status) {
           signatures.set(root, signatureOf(result.status))
           set({ statuses: { ...get().statuses, [root]: result.status } })
@@ -1354,17 +1377,40 @@ export const useGit = create<GitStore>((set, get) => ({
   },
 
   continueOperation: async (root, message) => {
+    const reviewed = get().statuses[root]
+    const ui = useUi.getState()
+    if (get().busy || ui.confirmReq || !reviewed?.operation) return false
     set({ busy: 'continue' })
     try {
       await waitForIndexQueue(root)
-      const identity = commitIdentity(root)
-      const result = identity ? await api.gitContinue(root, message.trim() ? message : null, identity) : await api.gitContinue(root, message.trim() ? message : null)
+      // Optimistic rows have no fingerprint until the queued index write finishes.
+      const snapshot = reviewed.stagedFingerprint ? reviewed : await api.gitStatus(root)
+      if (!snapshot.stagedFingerprint || snapshot.conflicts.length || snapshot.head !== reviewed.head ||
+          snapshot.branch !== reviewed.branch || snapshot.operation?.kind !== reviewed.operation.kind ||
+          snapshot.pendingMessage !== reviewed.pendingMessage) {
+        ui.toast(t(snapshot.conflicts.length ? 'git.needResolve' : 'error.git.stagedChanged'), 'info')
+        await get().refresh(root, true)
+        return false
+      }
+      if (snapshot.stagedOutsideRoot) {
+        if (useUi.getState().confirmReq) return false
+        const confirmed = await ui.confirm({
+          title: t('git.turn.confirm'),
+          message: t('git.turn.outsideRoot', { count: snapshot.stagedOutsideRoot }),
+          confirmText: t('git.menu.continue'),
+          confirmOnEnter: false,
+        })
+        if (!confirmed) return false
+      }
+      if (!useWorkspace.getState().roots.some(item => item.id === root)) return false
+      const result = await api.gitContinue(root, message.trim() ? message : null, snapshot.stagedFingerprint, commitIdentity(root))
       if (result?.historyError) useUi.getState().toast(t('git.historySaveFailed', { error: errorText(result.historyError) }), 'info')
       signatures.delete(root)
       await get().refresh(root, true)
       return true
     } catch (e) {
       reportGitError(e, root)
+      await get().refresh(root, true)
       return false
     } finally {
       get().setBusy(null)
@@ -1555,6 +1601,7 @@ export const useGit = create<GitStore>((set, get) => ({
     optimisticDiscards.clear()
     pendingForceBranches.clear()
     pullTickets.clear()
+    useGitCommitDraft.setState({}, true)
     set({
       pullSummaries: {},
       turnFilter: null,

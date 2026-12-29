@@ -81,6 +81,7 @@ beforeEach(() => {
   useSearch.setState({
     query: 'search',
     recent: [], omitted: [], searchError: null,
+    running: false, pending: false, replacing: null,
     include: '',
     exclude: '',
     showFilters: false,
@@ -111,6 +112,32 @@ it('opens a match at its line and column', () => {
   render(<SearchPanel focusSeq={0} />)
   fireEvent.click(screen.getByText('search'))
   expect(openAt).toHaveBeenCalledWith('/repo', file.file, match.line, match.column, match.length)
+})
+
+it('runs a pending search from the field, filters or button and keeps focus for further input', () => {
+  const run = vi.fn()
+  useSearch.setState({ run, pending: true, showFilters: true })
+  render(<SearchPanel focusSeq={0} />)
+  const query = screen.getByRole('textbox', { name: 'Search' })
+  const submit = screen.getByRole('button', { name: 'Search' })
+  fireEvent.keyDown(query, { key: 'Enter', isComposing: true })
+  fireEvent.keyDown(query, { key: 'Enter', keyCode: 229 })
+  fireEvent.keyDown(query, { key: 'Enter', repeat: true })
+  fireEvent.keyDown(query, { key: 'Enter', ctrlKey: true })
+  expect(run).not.toHaveBeenCalled()
+  fireEvent.keyDown(query, { key: 'Enter' })
+  fireEvent.keyDown(screen.getByLabelText('Include'), { key: 'Enter' })
+  fireEvent.click(submit)
+  expect(run).toHaveBeenCalledTimes(3)
+  expect(document.activeElement).toBe(query)
+  act(() => useSearch.setState({ running: true, pending: false }))
+  expect(submit.getAttribute('aria-busy')).toBe('true')
+  fireEvent.click(submit)
+  fireEvent.keyDown(query, { key: 'Enter' })
+  expect(run).toHaveBeenCalledTimes(3)
+  fireEvent.click(screen.getByRole('button', { name: 'Clear search' }))
+  expect(useSearch.getState().setQuery).toHaveBeenCalledWith('')
+  expect(document.activeElement).toBe(query)
 })
 
 it('shows a folder restriction in the files-to-include input instead of a scope tag', () => {
@@ -199,6 +226,7 @@ it('excludes an individual file without opening its row', () => {
 })
 
 it('opens a keyboard-selected result and returns to its file without triggering replace', () => {
+  useSearch.setState({ showReplace: true })
   const { container } = render(<SearchPanel focusSeq={0} />)
   const list = container.querySelector('.sidebar-scroll')!
   fireEvent.keyDown(list, { key: 'ArrowDown' })
@@ -206,6 +234,12 @@ it('opens a keyboard-selected result and returns to its file without triggering 
   fireEvent.keyDown(list, { key: 'ArrowRight' })
   act(() => useSearch.setState({ running: true }))
   fireEvent.keyDown(list, { key: 'Enter' })
+  fireEvent.click(screen.getByText('search'))
+  fireEvent.click(screen.getByRole('button', { name: 'Replace this match' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Replace all in this file' }))
+  expect(useSearch.getState().replaceMatchInFile).not.toHaveBeenCalled()
+  expect(useSearch.getState().replaceInFile).not.toHaveBeenCalled()
+  expect(toggleExpanded).not.toHaveBeenCalled()
   expect(openAt).not.toHaveBeenCalled()
   act(() => useSearch.setState({ running: false, results: [{ ...file, matches: [{ ...match }] }] }))
   fireEvent.keyDown(list, { key: 'Enter', isComposing: true })

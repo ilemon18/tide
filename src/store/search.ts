@@ -42,8 +42,10 @@ type SearchStore = {
   truncated: boolean
   /** A scan is actually running */
   running: boolean
-  /** Conditions just changed and a debounce is queued: the UI must treat this as "searching", not final */
+  /** A rescan is queued behind typed input or a replacement. */
   pending: boolean
+  /** Keep writes serialized even if the panel is closed and reopened. */
+  replacing: string | null
   expanded: Record<string, boolean>
 
   setQuery: (query: string) => void
@@ -137,6 +139,17 @@ function clearResults(pending: boolean) {
 
 const markStale = () => clearResults(true)
 
+function canReplace(state: SearchStore) {
+  return !state.running && !state.pending && !state.replacing && !state.searchError && !!state.query.trim()
+}
+
+async function finishReplacement(root: string) {
+  useSearch.setState({ replacing: null })
+  // A new query owns its own timer. Closing the panel cancels the pending rescan.
+  const state = useSearch.getState()
+  if (state.pending && !debounce && activeRoot()?.id === root) await state.run()
+}
+
 export const useSearch = create<SearchStore>((set, get) => ({
   recent: [],
   omitted: [],
@@ -181,6 +194,7 @@ export const useSearch = create<SearchStore>((set, get) => ({
   truncated: false,
   running: false,
   pending: false,
+  replacing: null,
   expanded: {},
 
   setQuery: (query) => {
@@ -262,6 +276,10 @@ export const useSearch = create<SearchStore>((set, get) => ({
       set({ searchError: null, results: [], total: 0, scanned: 0, truncated: false, running: false, pending: false })
       return
     }
+    if (root.id === get().replacing) {
+      set({ pending: true })
+      return
+    }
 
     const current = invalidateScan()
     set({ running: true, pending: false, searchError: null })
@@ -310,24 +328,24 @@ export const useSearch = create<SearchStore>((set, get) => ({
 
   replaceAll: async () => {
     const { query, replacement, caseSensitive, regex, wholeWord, results } = get()
-    if (!query.trim() || results.length === 0) return
+    if (!canReplace(get()) || results.length === 0) return
 
     const root = activeRoot()
     if (!root) return
 
-    const partitionDirty = () => {
+    const partitionDirty = (files: string[]) => {
       const openTabs = useTabs.getState().tabs
       const clean: string[] = []
       const dirty: string[] = []
-      for (const file of results) {
-        const tab = openTabs.find((t) => t.kind === 'file' && t.root === root.id && t.rel === file.file)
-        if (tab?.dirty) dirty.push(file.file)
-        else clean.push(file.file)
+      for (const file of files) {
+        const tab = openTabs.find((t) => t.kind === 'file' && t.root === root.id && t.rel === file)
+        if (tab?.dirty) dirty.push(file)
+        else clean.push(file)
       }
       return { clean, dirty }
     }
 
-    const initial = partitionDirty()
+    const initial = partitionDirty(results.map(result => result.file))
     if (initial.clean.length === 0) {
       if (initial.dirty.length > 0) {
         useUi.getState().toast(tp('toast.replacedDirty', initial.dirty.length), 'info')
@@ -345,10 +363,11 @@ export const useSearch = create<SearchStore>((set, get) => ({
       confirmText: t('dialog.replaceAll.confirm'),
       danger: true,
     })
-    if (!ok || get().results !== results || activeRoot()?.id !== root.id || get().replacement !== replacement) return
+    if (!ok || !canReplace(get()) || get().results !== results || activeRoot()?.id !== root.id || get().replacement !== replacement) return
 
-    // Re-check dirty tabs after confirmation so buffers edited while the dialog was open are not overwritten on disk
-    const { clean: targets, dirty } = partitionDirty()
+    // Changes while confirming can shrink the approved file set, never enlarge it.
+    const { clean: targets, dirty } = partitionDirty(initial.clean)
+    dirty.push(...initial.dirty)
     if (targets.length === 0) {
       if (dirty.length > 0) {
         useUi.getState().toast(tp('toast.replacedDirty', dirty.length), 'info')
@@ -357,7 +376,7 @@ export const useSearch = create<SearchStore>((set, get) => ({
     }
 
     // Clear old results now: during write + full rescan the listed line numbers are invalid, no clicking
-    set({ running: true, results: [], total: 0, expanded: {} })
+    set({ replacing: root.id, pending: true, results: [], total: 0, expanded: {} })
 
     try {
       const res = await api.replaceInFiles(
@@ -372,15 +391,12 @@ export const useSearch = create<SearchStore>((set, get) => ({
         replacement,
         targets,
       )
-      // Open files must reload; skip any that became dirty while the write was in flight
+      // Silent reload preserves edits made during the write and pauses auto-save on conflict.
       for (const file of targets) {
         const tab = useTabs
           .getState()
           .tabs.find((t) => t.kind === 'file' && t.root === root.id && t.rel === file)
-        if (tab?.dirty) {
-          dirty.push(file)
-          continue
-        }
+        if (tab?.dirty) dirty.push(file)
         await useTabs.getState().reload(root.id, file, { silent: true })
       }
       // Replace rewrites files: refresh git state / file tree marks too
@@ -395,8 +411,9 @@ export const useSearch = create<SearchStore>((set, get) => ({
       }
     } catch (e) {
       useUi.getState().toast(errorText(e), 'error')
+    } finally {
+      await finishReplacement(root.id)
     }
-    await get().run()
   },
 
   replaceInFile: async (file) => {
@@ -451,9 +468,12 @@ export const useSearch = create<SearchStore>((set, get) => ({
  * instead: the editor buffer would win the next save and silently undo the replacement.
  */
 async function replaceInOneFile(file: string, single?: { line: number; column: number }) {
-  const { query, replacement, caseSensitive, regex, wholeWord } = useSearch.getState()
+  const state = useSearch.getState()
+  const { query, replacement, caseSensitive, regex, wholeWord } = state
   const root = activeRoot()
-  if (!root || !query.trim() || useSearch.getState().omitted.includes(file)) return
+  if (!root || !canReplace(state)) return
+  const result = state.results.find(item => item.file === file)
+  if (!result || (single && !result.matches.some(m => m.line === single.line && m.column === single.column))) return
 
   const open = useTabs
     .getState()
@@ -469,6 +489,7 @@ async function replaceInOneFile(file: string, single?: { line: number; column: n
     wholeWord,
     maxResults: budget.searchResults(),
   }
+  useSearch.setState({ replacing: root.id, pending: true })
   try {
     const res = single
       ? await api.replaceMatch(
@@ -482,16 +503,13 @@ async function replaceInOneFile(file: string, single?: { line: number; column: n
         )
       : await api.replaceInFiles(root.id, query, options, replacement, [file])
 
-    if (res.replacedMatches === 0) {
-      // The file changed since the search: results are stale, rescan instead of pretending it worked
-      await useSearch.getState().run()
-      return
-    }
+    if (res.replacedMatches === 0) return
     // Line numbers below this point moved: reload the tab, refresh git marks, then rescan
     await useTabs.getState().reload(root.id, file, { silent: true })
     useGit.getState().scheduleRefresh(root.id)
-    await useSearch.getState().run()
   } catch (e) {
     useUi.getState().toast(errorText(e), 'error')
+  } finally {
+    await finishReplacement(root.id)
   }
 }

@@ -755,7 +755,6 @@ function groupsWith(groups: TabGroup[], id: string): TabGroupId[] {
   return groups.filter((g) => g.order.includes(id)).map((g) => g.id)
 }
 
-/** After closing, fix group order and the active id (keep it unless removed, else fall back to the last) */
 function withoutMarkdownPreview(group: TabGroup, id: string): TabGroup {
   if (!group.markdownPreview || !Object.hasOwn(group.markdownPreview, id)) return group
   const markdownPreview = { ...group.markdownPreview }
@@ -763,17 +762,23 @@ function withoutMarkdownPreview(group: TabGroup, id: string): TabGroup {
   return { ...group, markdownPreview: Object.keys(markdownPreview).length > 0 ? markdownPreview : undefined }
 }
 
-/** After closing, fix group order and the active id (keep it unless removed, else fall back to the last) */
+/** Keep the tab under the close button selected, falling back to its left neighbour at the end. */
+function remainingGroup(group: TabGroup, removed: Set<string>): TabGroup {
+  const order = group.order.filter(id => !removed.has(id))
+  let activeId = group.activeId
+  if (!activeId || removed.has(activeId)) {
+    const index = group.order.indexOf(activeId ?? '')
+    activeId = group.graphReturnId && order.includes(group.graphReturnId)
+      ? group.graphReturnId
+      : group.order.find((id, i) => i > index && !removed.has(id)) ?? order.at(-1) ?? null
+  }
+  let next = { ...selectInGroup(group, activeId), order }
+  for (const id of removed) next = withoutMarkdownPreview(next, id)
+  return next
+}
+
 function settleGroups(groups: TabGroup[], removed: Set<string>, groupId?: TabGroupId): TabGroup[] {
-  return groups.map((g) => {
-    if (groupId && g.id !== groupId) return g
-    const order = g.order.filter((id) => !removed.has(id))
-    const fallback = g.graphReturnId && order.includes(g.graphReturnId) ? g.graphReturnId : order.at(-1) ?? null
-    const activeId = g.activeId && !removed.has(g.activeId) ? g.activeId : fallback
-    let next = { ...selectInGroup(g, activeId), order }
-    for (const id of removed) next = withoutMarkdownPreview(next, id)
-    return next
-  })
+  return groups.map(group => groupId && group.id !== groupId ? group : remainingGroup(group, removed))
 }
 
 /** Merge panes: secondary-only tabs join the primary, shared ones once; primary preview state wins. */
@@ -893,39 +898,33 @@ function resolveGroupId(groupId: TabGroupId | undefined): TabGroupId {
 type OpenRequest = {
   groupId: TabGroupId
   tabId: string
-  sequence: number
   token: number
-  epoch: number
+  preview: boolean
 }
 
-/** Last ordinary-open request per pane: a slow read must not overwrite a newer tab. */
-const openRequestSequence = new Map<TabGroupId, number>()
+/** Only requests that can still activate a tab should block Back/Forward. */
+const currentOpens = new Map<TabGroupId, OpenRequest>()
 /** The newest request for a file id owns any cache created for that id while requests overlap. */
 const latestOpenTokenByTab = new Map<string, number>()
 /** Requests still reading a tab id: an older request must not release a newer request's cache. */
 const pendingOpenTokensByTab = new Map<string, Set<number>>()
-const pendingOpenRequests = new Set<number>()
 let openRequestToken = 0
-/** Bumped by reset so a request from the old workspace can never become current after sequences restart. */
+/** External grants and ordered restore reads may start before an open request is registered. */
 let openRequestEpoch = 0
 
-function beginOpenRequest(groupId: TabGroupId, tabId: string): OpenRequest {
-  const sequence = (openRequestSequence.get(groupId) ?? 0) + 1
+function beginOpenRequest(groupId: TabGroupId, tabId: string, preview = false): OpenRequest {
   const token = ++openRequestToken
-  openRequestSequence.set(groupId, sequence)
+  const request = { groupId, tabId, token, preview }
+  currentOpens.set(groupId, request)
   latestOpenTokenByTab.set(tabId, token)
   const pendingForTab = pendingOpenTokensByTab.get(tabId) ?? new Set<number>()
   pendingForTab.add(token)
   pendingOpenTokensByTab.set(tabId, pendingForTab)
-  pendingOpenRequests.add(token)
-  return { groupId, tabId, sequence, token, epoch: openRequestEpoch }
+  return request
 }
 
 function isCurrentOpenRequest(request: OpenRequest): boolean {
-  return (
-    request.epoch === openRequestEpoch &&
-    openRequestSequence.get(request.groupId) === request.sequence
-  )
+  return currentOpens.get(request.groupId) === request
 }
 
 // Only the editor size limit should take the same path as a binary payload.
@@ -935,17 +934,17 @@ function handleOpenReadError(error: unknown): null {
 }
 
 function finishOpenRequest(request: OpenRequest) {
-  pendingOpenRequests.delete(request.token)
+  if (isCurrentOpenRequest(request)) currentOpens.delete(request.groupId)
   const pendingForTab = pendingOpenTokensByTab.get(request.tabId)
   pendingForTab?.delete(request.token)
   if (pendingForTab?.size === 0) pendingOpenTokensByTab.delete(request.tabId)
-  // A reset invalidates every in-flight sequence but leaves these per-tab sets intact. Once the final
+  // A reset invalidates every in-flight request but leaves these per-tab sets intact. Once the final
   // same-file request finishes, release any cache that never reached the tab registry and retire the map entry.
   if (!pendingForTab || pendingForTab.size === 0) {
     discardPreparedTab(request.tabId)
     latestOpenTokenByTab.delete(request.tabId)
   }
-  if (pendingOpenRequests.size === 0 && useTabs.getState().opening) {
+  if (currentOpens.size === 0 && useTabs.getState().opening) {
     useTabs.setState({ opening: false })
   }
 }
@@ -1094,6 +1093,14 @@ function changeLayout(patch: Partial<TabsStore> & { activeId: string | null }, a
   const state = useTabs.getState()
   const next = { ...state, ...patch }
   const moved = next.activeId !== state.activeId || next.activeGroupId !== state.activeGroupId
+  // Selecting an existing tab or opening a tool supersedes a slow preview. Parallel file opens
+  // in separate panes still commit independently, and explicit opens (drops, Save As) are preserved.
+  if (currentOpens.size && (moved || action !== 'close') && currentOpens.get(next.activeGroupId)?.tabId !== next.activeId) {
+    for (const [groupId, request] of currentOpens) {
+      if (request.preview) currentOpens.delete(groupId)
+    }
+    next.opening = currentOpens.size > 0
+  }
   if (moved) next.reveal = null
   if (action === 'close') {
     const live = new Set(next.tabs.map(tab => tab.id))
@@ -1252,7 +1259,7 @@ export const useTabs = create<TabsStore>((set, get) => ({
         useTabs: meta.useTabs,
         wordWrap: settings.wordWrap,
         inlineBlame: false,
-      })
+      }, () => isCurrentOpenRequest(request) && !get().tabs.some(tab => tab.id === id))
       if (!isCurrentOpenRequest(request)) {
         discardPreparedTab(id, request.token)
         return
@@ -1290,7 +1297,8 @@ export const useTabs = create<TabsStore>((set, get) => ({
   openFile: async (root, rel, options) => {
     const id = fileTabId(root, rel)
     const groupId = resolveGroupId(options?.groupId)
-    const request = beginOpenRequest(groupId, id)
+    const temporary = options?.temporary ?? true
+    const request = beginOpenRequest(groupId, id, temporary)
     const skipFailedPreview = () => {
       const replay = options?.navigation
       const state = get()
@@ -1330,7 +1338,6 @@ export const useTabs = create<TabsStore>((set, get) => ({
         return
       }
 
-      const temporary = options?.temporary ?? true
       // A new tab starts at line 1: any remembered scroll position for this id is void
       forgetScrollForTab(id)
 
@@ -1371,6 +1378,7 @@ export const useTabs = create<TabsStore>((set, get) => ({
       const readOnly = tier === 'preview'
       const meta = detectTextMeta(payload.content)
       const conflicted = await isConflictedFile(root, rel, payload.content)
+      if (!isCurrentOpenRequest(request)) return
       const state = await createFileState({
         id,
         root,
@@ -1383,7 +1391,7 @@ export const useTabs = create<TabsStore>((set, get) => ({
         useTabs: meta.useTabs,
         wordWrap: settings.wordWrap,
         inlineBlame: settings.inlineBlame,
-      })
+      }, () => isCurrentOpenRequest(request) && !get().tabs.some(tab => tab.id === id))
       if (!isCurrentOpenRequest(request)) {
         discardPreparedTab(id, request.token)
         return
@@ -1413,7 +1421,7 @@ export const useTabs = create<TabsStore>((set, get) => ({
       if (!options?.keepDiffs) await closeDiffsFor(root, rel)
       // Unmerged file: land on the first conflict after opening, the gutter marks the rest
       if (!options?.navigation && conflicted && isCurrentOpenRequest(request) && get().activeId === id) {
-        const blocks = state.field(conflictField, false)
+        const blocks = state?.field(conflictField, false)
         if (blocks && blocks.length > 0) {
           set({
             reveal: { tabId: id, line: blocks[0].startLine, col: 1, nonce: Date.now() },
@@ -1908,22 +1916,29 @@ export const useTabs = create<TabsStore>((set, get) => ({
     await get().close(diffTabId)
   },
 
-  /** Reload file content after search-replace; silent is for batch refresh: no jump, no focus grab */
+  /** Only a confirmed manual reload may replace a dirty buffer. Search replacement is disk-only. */
   reload: async (root, rel, options) => {
     const id = fileTabId(root, rel)
     const tab = get().tabs.find((t) => t.id === id)
     if (!tab || tab.kind !== 'file') return
+    const read = Symbol()
+    const original = getEditorState(id)?.doc
+    const key = fileSaveKey(root, rel)
+    diskReads.set(tab, read)
+    const owns = () => diskReads.get(tab) === read && get().tabs.includes(tab) &&
+      !suspendedSaves.has(key) && !pendingWrites.has(key)
+    const unchanged = () => owns() && getEditorState(id)?.doc === original
     try {
+      if ((options?.silent && tab.dirty) || !owns()) return
       const payload = await api.readFile(root, rel)
-      if (payload.binary) return
-      dropEditorState(id)
+      if (!unchanged() || payload.binary) return
       const settings = useSettings.getState()
       const tier = tierFor(payload.size)
       const meta = detectTextMeta(payload.content)
       const state = await createFileState({
         id,
         root,
-        rel,
+        rel: tabFileRel(tab),
         content: payload.content,
         tier,
         readOnly: tier === 'preview',
@@ -1936,7 +1951,8 @@ export const useTabs = create<TabsStore>((set, get) => ({
         // A background reload never mounts the view, so the rebuilt state must carry the remembered caret
         // itself or the tab snaps back to line 1 before it is next opened.
         cursor: get().cursors[id],
-      })
+      }, unchanged)
+      if (!state || !owns() || getEditorState(id)?.doc !== state.doc) return
       applyActiveState(id, state)
       set({
         tabs: get().tabs.map((t) =>
@@ -1948,6 +1964,7 @@ export const useTabs = create<TabsStore>((set, get) => ({
                 mtime: payload.mtime,
                 size: payload.size,
                 tier,
+                readOnly: tier === 'preview',
                 eol: meta.eol,
                 indentSize: meta.indentSize,
                 useTabs: meta.useTabs,
@@ -1962,7 +1979,16 @@ export const useTabs = create<TabsStore>((set, get) => ({
         useBlame.getState().scheduleFetch({ ...tab, mtime: payload.mtime })
       }
     } catch (e) {
-      useUi.getState().toast(errorText(e), 'error')
+      if (owns()) useUi.getState().toast(errorText(e), 'error')
+    } finally {
+      // A replacement can finish while typing. Pause auto-save before it can undo the disk edit.
+      const live = get().tabs.find(item => item.id === id)
+      if (diskReads.get(tab) === read && live?.dirty && live.mtime === tab.mtime) {
+        if (options?.silent && get().flagDiskChanged(id)) useUi.getState().toast(t('toast.diskChanged'), 'warning')
+        else if (!options?.silent && live === tab && getEditorState(id)?.doc !== original) {
+          useUi.getState().toast(t('diskCompare.stale'), 'warning')
+        }
+      }
     }
   },
 
@@ -2100,11 +2126,7 @@ export const useTabs = create<TabsStore>((set, get) => ({
 
     if (move) {
       if (!targetId) return
-      const order = latestPrimary.order.filter((id) => id !== targetId)
-      nextPrimary = withoutMarkdownPreview(
-        { ...latestPrimary, order, activeId: order.at(-1) ?? null },
-        targetId,
-      )
+      nextPrimary = remainingGroup(latestPrimary, new Set([targetId]))
       secondary.order = [targetId]
       secondary.activeId = targetId
     } else if (targetId) {
@@ -2162,7 +2184,6 @@ export const useTabs = create<TabsStore>((set, get) => ({
     if (dest.order.includes(id) && !source.order.includes(id)) return
     get().promoteTab(id)
 
-    const sourceOrder = source.order.filter((x) => x !== id)
     const destOrder = dest.order.filter((x) => x !== id)
     const at = Math.max(0, Math.min(index ?? destOrder.length, destOrder.length))
     destOrder.splice(at, 0, id)
@@ -2176,11 +2197,7 @@ export const useTabs = create<TabsStore>((set, get) => ({
             : g.markdownPreview
         return { ...g, order: destOrder, activeId: id, markdownPreview }
       }
-      if (g.id === source.id) {
-        const activeId =
-          g.activeId && g.activeId !== id ? g.activeId : (sourceOrder[sourceOrder.length - 1] ?? null)
-        return withoutMarkdownPreview({ ...g, order: sourceOrder, activeId }, id)
-      }
+      if (g.id === source.id) return remainingGroup(g, new Set([id]))
       return g
     })
     // After the move the mirror state is dead if only one pane shows it
@@ -2254,20 +2271,10 @@ export const useTabs = create<TabsStore>((set, get) => ({
     if (!tab) return
     if (tab.kind === 'chat' && agentBridge.isChatRunning(tab.id.slice('chat:'.length))) return
     const owners = groupsWith(state.groups, id)
+    if (!owners.includes(groupId)) return
     // Still open in the other pane: remove only from this one, unsaved content and the other pane untouched
-    if (owners.length > 1 && owners.includes(groupId)) {
-      const groups = state.groups.map((g) => {
-        if (g.id !== groupId) return g
-        const order = g.order.filter((x) => x !== id)
-        const nextActive =
-          g.activeId && g.activeId !== id && order.includes(g.activeId)
-            ? g.activeId
-            : (order[order.length - 1] ?? null)
-        return withoutMarkdownPreview(
-          { ...g, order, activeId: nextActive },
-          id,
-        )
-      })
+    if (owners.length > 1) {
+      const groups = settleGroups(state.groups, new Set([id]), groupId)
       // Only one pane shows it now, so the mirror state is unneeded (the other pane uses the primary state)
       if (groups.filter((g) => g.order.includes(id)).length <= 1) {
         dropEditorState(mirrorKey(id))
@@ -2281,7 +2288,6 @@ export const useTabs = create<TabsStore>((set, get) => ({
       }, 'close')
       return
     }
-    if (tab.kind === 'chat' && !owners.includes(groupId)) return
     if (tab.kind === 'chat') await closeMany([id], false, groupId)
     else await get().close(id)
   },
@@ -2674,6 +2680,8 @@ export const useTabs = create<TabsStore>((set, get) => ({
     const drafts = new Map<Tab, EditorState['doc']>()
     for (const tab of initial) {
       if (tab.kind !== 'file' && tab.kind !== 'image') continue
+      // A metadata check on a dirty buffer must not cancel its confirmed manual reload.
+      if (!force && tab.dirty) continue
       diskReads.set(tab, read)
       if (force && tab.dirty) {
         const doc = getEditorState(tab.id)?.doc
@@ -3098,11 +3106,10 @@ export const useTabs = create<TabsStore>((set, get) => ({
     clearEditorStates()
     untitledSeed.clear()
     useBlame.getState().clear()
-    // Pending reads belong to the old workspace: invalidate their pane sequences, but keep the per-tab request
+    // Pending reads belong to the old workspace: invalidate their pane requests, but keep the per-tab request
     // tracking so the final stale request can release any EditorState it builds after clearEditorStates().
     openRequestEpoch += 1
-    openRequestSequence.clear()
-    pendingOpenRequests.clear()
+    currentOpens.clear()
     set({
       tabs: [],
       activeId: null,

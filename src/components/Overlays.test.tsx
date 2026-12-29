@@ -5,7 +5,12 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 const mocks = vi.hoisted(() => ({
   overlay: 'quickopen' as 'quickopen' | 'projects' | 'commands',
   command: vi.fn(),
-  byRoot: { '/repo': { files: ['src/a.ts'], builtAt: 1, building: false, truncated: false } },
+  byRoot: { '/repo': { files: ['src/a.ts'], builtAt: 1, building: false, truncated: false, error: '' } },
+  ensure: vi.fn(),
+  tabs: [] as { kind: string; rel: string; root: string }[],
+  openWorkspace: vi.fn(),
+  activeId: '/repo/src/a.ts',
+  recent: [] as { name: string; path: string }[],
   openFile: vi.fn().mockResolvedValue(undefined),
   openAt: vi.fn().mockResolvedValue(undefined),
   revealInExplorer: vi.fn(),
@@ -19,20 +24,21 @@ vi.mock('../store/settings', () => ({
     select({ shortcutOverrides: {} }),
 }))
 vi.mock('../store/workspace', () => {
-  const state = { roots: [{ id: '/repo', name: 'Repo' }], recent: [], setActiveRoot: mocks.setActiveRoot }
+  const state = { roots: [{ id: '/repo', name: 'Repo' }], recent: mocks.recent, setActiveRoot: mocks.setActiveRoot }
   return { useWorkspace: Object.assign((select: (value: typeof state) => unknown) => select(state), {
     getState: () => state,
   }) }
 })
 vi.mock('../store/tabs', () => ({
   editorStateKey: () => 'state',
-  useTabs: (select: (state: {
+  fileTabId: (root: string, rel: string) => root + '/' + rel,
+  useTabs: Object.assign((select: (state: {
     openFile: typeof mocks.openFile
     openAt: typeof mocks.openAt
     jumpToLine: () => void
     activeGroupId: string
     groups: never[]
-    tabs: never[]
+    tabs: typeof mocks.tabs
     activeId: null
   }) => unknown) =>
     select({
@@ -41,9 +47,9 @@ vi.mock('../store/tabs', () => ({
       jumpToLine: vi.fn(),
       activeGroupId: 'main',
       groups: [],
-      tabs: [],
+      tabs: mocks.tabs,
       activeId: null,
-    }),
+    }), { getState: () => ({ activeId: mocks.activeId }) }),
 }))
 vi.mock('../store/ui', () => ({
   useUi: (select: (state: {
@@ -60,7 +66,7 @@ vi.mock('../store/fileIndex', () => ({
   }) => unknown) =>
     select({
       byRoot: mocks.byRoot,
-      ensure: vi.fn(),
+      ensure: mocks.ensure,
     }),
 }))
 vi.mock('../lib/commands', () => ({ buildCommands: () => [
@@ -70,7 +76,7 @@ vi.mock('../lib/commands', () => ({ buildCommands: () => [
 vi.mock('../lib/actions', () => ({
   newWindow: vi.fn(),
   openFolderDialog: vi.fn(),
-  openWorkspace: vi.fn(),
+  openWorkspace: mocks.openWorkspace,
   removeRoot: vi.fn(),
   revealInExplorer: mocks.revealInExplorer,
 }))
@@ -93,7 +99,9 @@ beforeEach(() => {
 afterEach(() => {
   cleanup()
   mocks.overlay = 'quickopen'
-  mocks.byRoot['/repo'].files = ['src/a.ts']
+  mocks.activeId = '/repo/src/a.ts'
+  mocks.byRoot['/repo'] = { files: ['src/a.ts'], builtAt: 1, building: false, truncated: false, error: '' }
+  mocks.tabs.length = mocks.recent.length = 0
   vi.clearAllMocks()
   if (originalScrollIntoView) Element.prototype.scrollIntoView = originalScrollIntoView
   else Reflect.deleteProperty(Element.prototype, 'scrollIntoView')
@@ -107,9 +115,44 @@ it('leaves Enter to the focused project action and preserves list navigation', (
   expect(fireEvent.keyDown(action, { key: 'Enter' })).toBe(true)
   expect(mocks.setOverlay).not.toHaveBeenCalled()
   expect(mocks.setActiveRoot).not.toHaveBeenCalled()
+  expect(fireEvent.keyDown(screen.getByRole('button', { name: 'projects.openFolder' }), { key: 'Enter' })).toBe(true)
   fireEvent.keyDown(window, { key: 'Enter' })
   expect(mocks.setActiveRoot).toHaveBeenCalledWith('/repo')
   expect(mocks.setOverlay).toHaveBeenCalledWith(null)
+})
+
+it('filters recent projects by name and Windows path without intercepting composition', () => {
+  mocks.overlay = 'projects'
+  mocks.recent.push({ name: 'Desktop', path: 'C:\\work\\app' }, { name: 'Other', path: '/other/app' })
+  render(<Overlays />)
+  const input = screen.getByRole('textbox', { name: 'projects.search' })
+  fireEvent.change(input, { target: { value: 'desktop' } })
+  expect(screen.getByText('Desktop')).toBeTruthy()
+  expect(screen.queryByText('Other')).toBeNull()
+  fireEvent.change(input, { target: { value: 'work/app' } })
+  fireEvent.keyDown(input, { key: 'Enter', isComposing: true })
+  expect(mocks.openWorkspace).not.toHaveBeenCalled()
+  fireEvent.keyDown(input, { key: 'Enter' })
+  expect(mocks.openWorkspace).toHaveBeenCalledExactlyOnceWith('C:\\work\\app')
+})
+
+it('searches open tabs while indexing, deduplicates indexed files and retries in place', async () => {
+  const tab = { root: '/repo', rel: 'src/active.ts', kind: 'file' }
+  mocks.tabs.push(tab, { ...tab })
+  mocks.byRoot['/repo'] = { files: [], builtAt: 0, building: true, truncated: false, error: '' }
+  const view = render(<Overlays />)
+  const input = screen.getByRole('textbox')
+  fireEvent.change(input, { target: { value: 'active' } })
+  await waitFor(() => expect(screen.queryByText('quickopen.searching')).toBeNull())
+  expect(screen.getAllByText('active.ts')).toHaveLength(1)
+  mocks.byRoot['/repo'] = { files: [tab.rel], builtAt: 1, building: false, truncated: false, error: 'Offline' }
+  view.rerender(<Overlays />)
+  await waitFor(() => expect(screen.queryByText('quickopen.searching')).toBeNull())
+  expect(screen.getAllByText('active.ts')).toHaveLength(1)
+  mocks.ensure.mockClear()
+  fireEvent.click(screen.getByRole('button', { name: 'common.retry' }))
+  expect(mocks.ensure).toHaveBeenCalledExactlyOnceWith('/repo')
+  expect(screen.getByDisplayValue('active')).toBe(document.activeElement)
 })
 
 it('opens a Quick Open file with one centred Explorer reveal', async () => {
@@ -124,6 +167,29 @@ it('opens a Quick Open file with one centred Explorer reveal', async () => {
     expect(mocks.revealInExplorer).toHaveBeenCalledWith('/repo', 'src/a.ts', false, { center: true }),
   )
   expect(mocks.revealInExplorer).toHaveBeenCalledTimes(1)
+})
+
+it('keeps the keyboard selection when indexing adds a higher ranked file', async () => {
+  mocks.tabs.push(...['foo1.ts', 'foo2.ts'].map(rel => ({ kind: 'file', root: '/repo', rel })))
+  mocks.byRoot['/repo'] = { files: [], builtAt: 0, building: true, truncated: false, error: '' }
+  const view = render(<Overlays />)
+  const input = screen.getByRole('textbox')
+  fireEvent.change(input, { target: { value: 'foo' } })
+  await waitFor(() => expect(screen.queryByText('quickopen.searching')).toBeNull())
+  fireEvent.keyDown(input, { key: 'ArrowDown' })
+  mocks.byRoot['/repo'] = { files: ['foo.ts', 'foo1.ts', 'foo2.ts'], builtAt: 1, building: false, truncated: false, error: '' }
+  view.rerender(<Overlays />)
+  await screen.findByText('foo.ts')
+  fireEvent.keyDown(input, { key: 'Enter' })
+  expect(mocks.openFile).toHaveBeenCalledWith('/repo', 'foo2.ts', { revealInTree: false })
+})
+
+it('skips the tree reveal when a late Quick Open read did not activate the file', async () => {
+  render(<Overlays />)
+  fireEvent.click(screen.getByText('a.ts'))
+  mocks.activeId = '/repo/another.ts'
+  await mocks.openFile.mock.results[0].value
+  expect(mocks.revealInExplorer).not.toHaveBeenCalled()
 })
 
 it('opens a file and its line as one navigation step', async () => {

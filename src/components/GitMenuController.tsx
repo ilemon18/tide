@@ -75,9 +75,7 @@ export function GitMenuController() {
         case 'stash': setDialog({ kind: 'popStash', root: root.id, current: status?.branch ?? '' }); break
         case 'sync-tags': setTagSyncRoot(root.id); break
         case 'apply-previous-stash': void git.applyPreviousStash(root.id); break
-        case 'undo-last-commit': void git.undoLastCommit(root.id).then(message => {
-          if (message !== null) window.dispatchEvent(new CustomEvent('git:restore-undone-commit', { detail: { root: root.id, message } }))
-        }); break
+        case 'undo-last-commit': void git.undoLastCommit(root.id); break
         case 'reset-all': void git.resetAll(root.id); break
         case 'continue': void git.continueOperation(root.id, status?.pendingMessage ?? ''); break
         case 'skip': void git.skipOperation(root.id); break

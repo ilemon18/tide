@@ -1,4 +1,5 @@
 import { IconButton } from './Button'
+import { PanelError, PanelLoading } from './PanelState'
 import { TideEmptyState } from './TideMark'
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
@@ -45,6 +46,11 @@ const WINDOWS = isWindows()
 const control = 'ui-field h-7 w-full shrink-0 text-xs'
 const dropdown = 'ui-field ui-picker flex h-7 min-w-0 shrink-0 items-center justify-between gap-2 text-xs enabled:hover:bg-hover'
 type GitGraphPageDirection = 'replace' | 'append' | 'prepend'
+type HistoryFailure = {
+  key: string
+  message: string
+  request?: [number, GitGraphPageDirection, boolean, number, boolean, boolean]
+}
 type GitGraphViewPage = Omit<GitGraphPage, 'layoutLanes'> & {
   layoutLanes?: GraphLaneSlots
   layoutContinuation?: boolean
@@ -229,11 +235,21 @@ export function GitGraphView({ root }: { root: string }) {
   const [branch, setBranch] = useState(saved?.branch ?? ''), [suspended, setSuspended] = useState(false)
   const [info, setInfo] = useState<GitGraphPage | null>(null)
   const [search, setSearch] = useState(saved?.search ?? '')
+  const [composition, setComposition] = useState<string | null>(null)
+  const runPendingQuery = useRef<(() => void) | null>(null)
+  const [displayedQuery, setDisplayedQuery] = useState('')
   const [selected, setSelected] = useState(saved?.selected ?? ''), [pages, setPages] = useState<GitGraphViewPage[]>([])
-  const [loading, setLoading] = useState(false), [error, setError] = useState(''), [reload, setReload] = useState(0)
-  const [detail, setDetail] = useState<GitGraphDetail | null>(null), [files, setFiles] = useState<GitFile[]>([]), [moreFiles, setMoreFiles] = useState(false)
-  const [file, setFile] = useState(''), [parent, setParent] = useState<string | null>(null)
-  const [preview, setPreview] = useState<{ key: string; patch: string; error: string; truncated?: boolean } | null>(null)
+  const [reading, setLoading] = useState(false), [failure, setFailure] = useState<HistoryFailure | null>(null), [reload, setReload] = useState(0)
+  const [loadedDetail, setDetail] = useState<GitGraphDetail | null>(null)
+  const detail = loadedDetail?.sha === selected ? loadedDetail : null
+  const [chosenParent, setParent] = useState<string | null>(null)
+  const parent = chosenParent && detail?.parents.includes(chosenParent) ? chosenParent : detail?.parents[0] ?? null
+  const [filePage, setFilePage] = useState<{ key: string; files: GitFile[]; more: boolean } | null>(null)
+  const [fileError, setFileError] = useState('')
+  const [readingFiles, setReadingFiles] = useState(false)
+  const [chosenFile, setFile] = useState('')
+  const [preview, setPreview] = useState<{ key: string; patch: string; error?: string; binary?: boolean; truncated?: boolean } | null>(null)
+  const [previewRetry, setPreviewRetry] = useState(0)
   const [view, setView] = useState<'unified' | 'split' | 'blame'>('unified'), [height, setHeight] = useState(gitGraphPaneSize('history', saved?.history)), [width, setWidth] = useState(gitGraphPaneSize('detailsWidth', saved?.detailsWidth)), [filesHeight, setFilesHeight] = useState(gitGraphPaneSize('filesHeight', saved?.filesHeight))
   const [menu, setMenu] = useState<{ x: number; y: number; commit: GitGraphCommit } | null>(null)
   const viewportRef = useRef<ViewportChannel>({ current: { top: 0, height: 300 } }).current
@@ -299,6 +315,13 @@ export function GitGraphView({ root }: { root: string }) {
   useEffect(() => setTagModeState(graphTagMode), [graphTagMode])
   const diffEpoch = useTabs(s => s.diffEpoch[root] ?? 0) + useGit(s => s.revisions[root] ?? 0)
   const historyEpoch = useGit(s => s.historyRevisions[root] ?? 0)
+  const graphQuery = [root, scope, branch, remoteMode, tagMode, ascending, search].join('\u0000')
+  const requestKey = JSON.stringify([graphQuery, reload, historyEpoch])
+  const error = failure?.key === requestKey ? failure : null
+  // Keep resident rows visible while typing, but never page a new query with the old snapshot.
+  const outdated = requestKey !== displayedQuery
+  const loading = reading || (!suspended && outdated && !error)
+  const pagingBlocked = loading || !!error || suspended
   const workingDiffEpoch = selected === '*' ? diffEpoch : 0
   const pageSize = budget.gitGraphPage()
   const workingFiles = useMemo(() => status ? gitGraphWorkingFiles(status) : [], [status])
@@ -312,7 +335,11 @@ export function GitGraphView({ root }: { root: string }) {
     const previous = previousGraphState.current
     previousGraphState.current = current
     if (previous.root !== root || previous.head === undefined || current.head === undefined) return
-    if (previous.head === current.head && previous.branch === current.branch && previous.ahead === current.ahead && previous.behind === current.behind) return
+    if (previous.head === current.head && previous.branch === current.branch) {
+      // A fetch may update tracking counts while the user is reviewing an unrelated commit.
+      if (previous.ahead !== current.ahead || previous.behind !== current.behind) preserveGraphPosition(true)
+      return
+    }
     pendingLocateSha.current = current.head
     pendingExplicitLocateSha.current = ''
     pendingJumpRef.current = null
@@ -488,7 +515,7 @@ export function GitGraphView({ root }: { root: string }) {
     if (direction !== 'prepend') pendingPrependRows.current = null
     if (queryId.current) void api.gitCancelRead(queryId.current).catch(() => {})
     const id = `graph:${crypto.randomUUID()}`; queryId.current = id
-    setLoading(true); setError('')
+    setLoading(true); setFailure(null)
     try {
       const extending = direction !== 'replace'
       const includeLayoutSeed = direction === 'replace' || (!ascending && direction === 'prepend') || (ascending && direction === 'append')
@@ -770,7 +797,10 @@ export function GitGraphView({ root }: { root: string }) {
       } else if (includeLayoutSeed) {
         layoutPage = { ...layoutPage, layoutLanes: [], layoutContinuation: layoutSeedCount > 0 }
       }
-      if (direction === 'replace') setInfo({ ...pageWithoutSeed, commits: [], refs: [] })
+      if (direction === 'replace') {
+        setDisplayedQuery(requestKey)
+        setInfo({ ...pageWithoutSeed, commits: [], refs: [] })
+      }
       if (direction === 'prepend') {
         pendingPrependRows.current = { rows: page.commits.length, generation: version }
       }
@@ -790,22 +820,31 @@ export function GitGraphView({ root }: { root: string }) {
         viewportRef.publish?.(next)
       }
       if (page.branch) setReturnBranch(current => current || page.branch)
-    } catch (error) { if (version === generation.current && errorCode(error) !== 'git.readCancelled') setError(errorText(error)); if (version === generation.current && returnToEnd) pendingBottomScroll.current = false }
+    } catch (error) {
+      if (version !== generation.current) return
+      if (returnToEnd) pendingBottomScroll.current = false
+      if (errorCode(error) !== 'git.readCancelled') {
+        setFailure({
+          key: requestKey, message: errorText(error),
+          request: errorCode(error) === 'git.graphChanged' ? undefined : [offset, direction, reset, limit, returnToStart, returnToEnd],
+        })
+      }
+    }
     finally { if (version === generation.current) setLoading(false) }
   }, [root, scope, branch, remote, remoteMode, tags, tagMode, ascending, search, pageSize, pages, residentLayout, displayedSearching, info, suspended, hasWorking, branchState, status?.head, status?.branch, reload, historyEpoch])
   const loadPreviousPage = () => {
     const first = pages[0]
-    if (loading || !first || first.offset <= 0) return
+    if (pagingBlocked || !first || first.offset <= 0) return
     const offset = Math.max(0, first.offset - pageSize)
     void load(offset, 'prepend', false, first.offset - offset)
   }
   useEffect(() => {
     if (suspended) return
-    const graphQuery = [root, scope, branch, remoteMode, tagMode, ascending, search].join('\u0000')
-    const effectKey = JSON.stringify([graphQuery, reload, historyEpoch])
     const reset = graphQueryRef.current !== graphQuery
-    const timer = setTimeout(() => {
-      if (pendingBottomQueryEffect.current === effectKey) {
+    const run = () => {
+      clearTimeout(timer)
+      runPendingQuery.current = null
+      if (pendingBottomQueryEffect.current === requestKey) {
         pendingBottomQueryEffect.current = ''
         graphQueryRef.current = graphQuery
         return
@@ -814,8 +853,10 @@ export function GitGraphView({ root }: { root: string }) {
       graphQueryRef.current = graphQuery
       // Keep the last bounded page visible while a changed query is loading. The result replaces it on success.
       void load(0, 'replace', reset)
-    }, search ? 250 : 0)
-    return () => { clearTimeout(timer); generation.current++; if (queryId.current) void api.gitCancelRead(queryId.current).catch(() => {}) }
+    }
+    const timer = setTimeout(run, search ? 250 : 0)
+    runPendingQuery.current = run
+    return () => { clearTimeout(timer); runPendingQuery.current = null; generation.current++; if (queryId.current) void api.gitCancelRead(queryId.current).catch(() => {}) }
     // Pages are owned by this query; loading a page must not start a new query.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [root, scope, branch, remoteMode, tagMode, ascending, search, reload, historyEpoch, suspended])
@@ -851,7 +892,7 @@ export function GitGraphView({ root }: { root: string }) {
       if (queryId.current) void api.gitCancelRead(queryId.current).catch(() => {})
       if (filesId.current) void api.gitCancelRead(filesId.current).catch(() => {})
       setSuspended(document.visibilityState === 'hidden' || !document.hasFocus());
-      setPages([]); clearExtraRefsTimer(); setExtraRefs(null); setMenu(null); setInfo(null); setDetail(null); setFiles([]); setPreview(null); setMoreFiles(false); setLoading(false);
+      setPages([]); clearExtraRefsTimer(); setExtraRefs(null); setMenu(null); setInfo(null); setDetail(null); setFilePage(null); setPreview(null); setLoading(false);
       if (document.hasFocus()) setReload(value => value + 1);
     });
     const wake = () => { if (document.visibilityState !== 'hidden') setSuspended(false) };
@@ -904,60 +945,66 @@ export function GitGraphView({ root }: { root: string }) {
     return () => observer.disconnect()
   }, [validRoot])
   useEffect(() => {
+    setParent(null)
     if (suspended || !selected || selected === '*') {
       setDetail(null)
-      if (suspended || !selected) { setFiles([]); setFile('') }
       return
     }
     let alive = true; const id = `detail:${crypto.randomUUID()}`
     setDetail(current => current?.sha === selected ? current : null)
-    setFiles([]); setFile(''); setParent(null)
     const timer = setTimeout(() => void api.gitGraphDetail(root, id, selected).then(detail => {
-      if (!alive) return
-      setDetail(current => !current || current.sha === detail.sha ? detail : current)
-      setParent(detail.parents[0] ?? null)
+      if (alive && detail.sha === selected) setDetail(detail)
     }).catch(error => { if (alive && errorCode(error) !== 'git.readCancelled') reportGitError(error, root, t('git.graph.title')) }), 100)
     return () => { alive = false; clearTimeout(timer); void api.gitCancelRead(id).catch(() => {}) }
   }, [root, selected, suspended])
   useEffect(() => {
     if (suspended || !selected || selected === '*' || selectedCommit?.sha !== selected) return
     setDetail(current => current?.sha === selected ? current : { ...selectedCommit, authorTime: selectedCommit.time, body: '' })
-    setParent(selectedCommit.parents[0] ?? null)
   }, [selected, selectedCommit, suspended])
-  useEffect(() => {
-    if (suspended || selected !== '*') return
-    setFiles(workingFiles)
-    setFile(current => (current && workingFiles.some(item => item.path === current) ? current : workingFiles[0]?.path ?? ''))
-  }, [selected, suspended, workingFiles])
+  // Never request the previous file at a new revision while its own list is loading.
+  const fileKey = JSON.stringify([root, selected, parent])
+  const currentPage = filePage?.key === fileKey ? filePage : null
+  const files = selected === '*' ? workingFiles : currentPage?.files ?? []
+  const file = useMemo(() => files.some(item => item.path === chosenFile)
+    ? chosenFile : files[0]?.path ?? '', [files, chosenFile])
   const loadFiles = useCallback(async (append = false) => {
     const sha = detail?.sha
-    if (!sha || suspended) return;
-    const version = ++filesVersion.current;
-    if (filesId.current) void api.gitCancelRead(filesId.current).catch(() => {});
-    const id = `files:${crypto.randomUUID()}`; filesId.current = id;
-    const offset = append ? filesOffset.current : 0;
+    if (!sha || suspended) return
+    const version = ++filesVersion.current
+    if (filesId.current) void api.gitCancelRead(filesId.current).catch(() => {})
+    const id = `files:${crypto.randomUUID()}`
+    filesId.current = id
+    const offset = append ? filesOffset.current : 0
+    setReadingFiles(true)
+    setFileError('')
     try {
-      const page = await api.gitGraphFiles(root, id, sha, parent, offset, pageSize);
-      if (version !== filesVersion.current) return;
-      filesOffset.current = offset + page.files.length;
-      setFiles(current => append ? [...current, ...page.files].slice(-pageSize * budget.gitGraphPages()) : page.files);
-      setMoreFiles(page.hasMore); setFile(current => current || page.files[0]?.path || '');
-    } catch (error) { if (version === filesVersion.current && errorCode(error) !== 'git.readCancelled') reportGitError(error, root, t('git.graph.title')) }
-  }, [root, detail?.sha, parent, pageSize, suspended, t]);
-  useEffect(() => {
-    const sha = detail?.sha
-    if (!sha || selected === '*' || sha !== selected) {
-      if (selected !== '*') { setFiles([]); setFile('') }
-      setMoreFiles(false); filesOffset.current = 0
-      return
+      const page = await api.gitGraphFiles(root, id, sha, parent, offset, pageSize)
+      if (version !== filesVersion.current) return
+      filesOffset.current = offset + page.files.length
+      setFilePage(current => ({
+        key: fileKey, more: page.hasMore,
+        files: append && current?.key === fileKey
+          ? [...current.files, ...page.files].slice(-pageSize * budget.gitGraphPages()) : page.files,
+      }))
+    } catch (error) {
+      if (version === filesVersion.current && errorCode(error) !== 'git.readCancelled') setFileError(errorText(error))
+    } finally {
+      if (version === filesVersion.current) setReadingFiles(false)
     }
-    setFiles([]); setFile(''); setMoreFiles(false); filesOffset.current = 0;
-    void loadFiles();
-    return () => { filesVersion.current++; if (filesId.current) void api.gitCancelRead(filesId.current).catch(() => {}) };
-  }, [detail?.sha, loadFiles, selected]);
+  }, [root, detail?.sha, parent, pageSize, suspended, fileKey])
+  useEffect(() => {
+    setFilePage(null)
+    setFile('')
+    setFileError('')
+    setReadingFiles(false)
+    filesOffset.current = 0
+    if (!detail?.sha || suspended) return
+    void loadFiles()
+    return () => { filesVersion.current++; if (filesId.current) void api.gitCancelRead(filesId.current).catch(() => {}) }
+  }, [detail?.sha, loadFiles, suspended])
   const expansion = usePreviewExpansion(JSON.stringify([root, selected, parent, file, suspended]))
   const previewKey = JSON.stringify([root, selected, parent, file, expansion.expanded])
-  const { patch = '', truncated, error: diffError = '' } = preview?.key === previewKey ? preview : {}
+  const { patch = '', truncated, binary, error: diffError = '' } = preview?.key === previewKey ? preview : {}
   useEffect(() => {
     if (suspended || !file || !selected || view === 'blame') {
       setPreview(null)
@@ -967,15 +1014,14 @@ export function GitGraphView({ root }: { root: string }) {
     const read = selected === '*' ? api.gitDiffFull(root, file, false, true, true, ...expansion.args) : api.gitGraphDiff(root, id, selected, parent, file, ...expansion.args)
     void read.then(diff => {
       if (!alive) return
-      const error = diff.binary ? t('diff.binary') : ''
-      setPreview({ key: previewKey, patch: diff.patch, truncated: diff.truncated, error })
+      setPreview({ key: previewKey, patch: diff.patch, truncated: diff.truncated, binary: diff.binary })
     }).catch(error => {
       if (alive && errorCode(error) !== 'git.readCancelled') {
         setPreview({ key: previewKey, patch: '', error: errorText(error) })
       }
     })
     return () => { alive = false; void api.gitCancelRead(id).catch(() => {}) }
-  }, [root, selected, parent, file, view === 'blame', workingDiffEpoch, suspended, previewKey])
+  }, [root, selected, parent, file, view === 'blame', workingDiffEpoch, suspended, previewKey, previewRetry])
   const openAction = (commit: GitGraphCommit, action: GitHistoryDialog['action']) => {
     if (!metadata || busy) return; if (metadata.branch && action !== 'return') setReturnBranch(metadata.branch);
     if (action === 'tag') { setTagsDialog({ browse: false, target: commit.sha }); setMenu(null); return }
@@ -995,11 +1041,27 @@ export function GitGraphView({ root }: { root: string }) {
     return day ? t(`git.graph.${day}`, { time: labels.time }) : labels.full
   }
   const clearSearchAndLocateHead = () => {
+    setComposition(null)
     beginScopeLocation({
       kind: 'head',
       expandScope: true,
     })
     setSearch('')
+  }
+  const changeSearch = (value: string) => {
+    if (value === search) return
+    if (!value) return clearSearchAndLocateHead()
+    pendingScopeLocation.current = null
+    preserveGraphPosition(true, !value.trim())
+    setSearch(value)
+  }
+  const retryHistory = () => {
+    if (!error) return
+    if (error.request) void load(...error.request)
+    else {
+      preserveGraphPosition(true)
+      setReload(value => value + 1)
+    }
   }
   const locateSearchResult = (sha: string) => {
     pendingScopeLocation.current = null
@@ -1039,8 +1101,7 @@ export function GitGraphView({ root }: { root: string }) {
   const scrollToBottom = () => {
     const node = table.current
     if (!node || loading || suspended) return
-    const graphQuery = [root, scope, branch, remoteMode, tagMode, ascending, search].join('\u0000')
-    pendingBottomQueryEffect.current = JSON.stringify([graphQuery, reload, historyEpoch])
+    pendingBottomQueryEffect.current = requestKey
     graphQueryRef.current = graphQuery
     pendingScopeLocation.current = null
     pendingGraphScroll.current = null
@@ -1051,10 +1112,7 @@ export function GitGraphView({ root }: { root: string }) {
     void load(0, 'replace', true, pageSize, false, true)
   }
   const projectTool = async (action: 'remote' | 'folder' | 'terminal') => { try { if (action === 'remote') await api.gitOpenRemote(root); else if (action === 'folder') await api.gitOpenDirectory(root); else await api.gitOpenTerminal(root) } catch (error) { reportGitError(error, root, t('git.graph.title')) } }
-  const undoLastCommit = async () => {
-    const message = await useGit.getState().undoLastCommit(root)
-    if (message !== null) window.dispatchEvent(new CustomEvent('git:restore-undone-commit', { detail: { root, message } }))
-  }
+  const undoLastCommit = () => useGit.getState().undoLastCommit(root)
   const openResetMenu = (event: MouseEvent<HTMLButtonElement>) => {
     const rect = event.currentTarget.getBoundingClientRect()
     setResetMenu({ x: rect.left, y: rect.bottom + 4 })
@@ -1181,20 +1239,32 @@ export function GitGraphView({ root }: { root: string }) {
     </div>
     <div className="flex min-h-10 shrink-0 items-center gap-2 overflow-x-auto border-b border-line-soft bg-panel px-2 py-1" style={{ containerType: 'inline-size' }}>
       <div className="relative min-w-[120px] max-w-[280px] flex-[0_1_clamp(120px,22cqi,280px)]">
-        <input ref={searchInput} value={search} maxLength={512} onChange={event => {
-          const value = event.target.value
-          if (search && !value) {
-            clearSearchAndLocateHead()
-            return
-          }
-          pendingScopeLocation.current = null
-          preserveGraphPosition(true, !value.trim())
-          setSearch(value)
-        }} placeholder={t('git.graph.search')} aria-label={t('git.graph.search')} data-tip={search || t('git.graph.search')} autoComplete="off" autoCorrect="off" autoCapitalize="none" spellCheck={false} className={`${control} pr-7`} />
+        <input ref={searchInput} value={composition ?? search} maxLength={512}
+          onCompositionStart={event => setComposition(event.currentTarget.value)}
+          onCompositionEnd={event => { setComposition(null); changeSearch(event.currentTarget.value) }}
+          onChange={event => composition !== null ? setComposition(event.target.value) : changeSearch(event.target.value)}
+          onKeyDown={event => {
+            if (event.nativeEvent.isComposing || event.keyCode === 229 || composition !== null) return
+            if (event.key === 'Enter') {
+              event.preventDefault()
+              if (error) retryHistory()
+              else runPendingQuery.current?.()
+            } else if (event.key === 'Escape' && search) {
+              event.preventDefault()
+              event.stopPropagation()
+              clearSearchAndLocateHead()
+            }
+          }}
+          placeholder={t('git.graph.search')} aria-label={t('git.graph.search')} aria-busy={loading}
+          data-tip={search || t('git.graph.search')} autoComplete="off" autoCorrect="off" autoCapitalize="none"
+          spellCheck={false} className={`${control} pr-7 ${loading && search ? 'pl-6' : ''}`} />
+        {loading && search && <span className="pointer-events-none absolute inset-y-0 left-1.5 flex items-center text-accent">
+          <Icon name="spinner" size={13} className="motion-safe:animate-spin" />
+        </span>}
         {search ? <button type="button" aria-label={t('git.graph.clearSearch')} data-tip={t('git.graph.clearSearch')} className="absolute right-1 top-1/2 flex h-5 w-5 -translate-y-1/2 items-center justify-center rounded text-muted hover:bg-hover hover:text-fg" onMouseDown={event => event.preventDefault()} onClick={() => { clearSearchAndLocateHead(); searchInput.current?.focus() }}><Icon name="close" size={12} /></button> : null}
       </div>
       <IconButton size="sm" label={t('git.graph.locateBranch')} disabled={!metadata?.head} onClick={locateCurrentBranch}><Icon name="locate" size={15} /></IconButton>
-      <IconButton size="sm" label={t('git.graph.backToTop')} disabled={loading} onClick={scrollToTop}><Icon name="arrow-up" size={15} /></IconButton>
+      <IconButton size="sm" label={t('git.graph.backToTop')} disabled={pagingBlocked} onClick={scrollToTop}><Icon name="arrow-up" size={15} /></IconButton>
       <div className="ml-auto flex shrink-0 items-center gap-1.5">
         <Picker label={t('git.graph.graph')} hideLabel className={`${dropdown} w-[clamp(120px,16cqi,190px)] !min-w-[120px] !max-w-[190px]`} tip={graphScopeTip} value={graphScopeValue}
           onPick={value => {
@@ -1234,7 +1304,10 @@ export function GitGraphView({ root }: { root: string }) {
       </div>
     </div>
     <div className="flex min-h-[150px] flex-col" style={{ height: `${height * 100}%` }}>
-      <div ref={table} className={`min-h-0 flex-1 overflow-auto ${!rows.length ? 'flex flex-col' : ''}`} onScroll={event => {
+      {error && <div className="max-h-[40%] shrink-0 overflow-auto px-3 py-1">
+        <PanelError message={error.message} onRetry={retryHistory} />
+      </div>}
+      <div ref={table} aria-busy={loading} className={`min-h-0 flex-1 overflow-auto ${!rows.length ? 'flex flex-col' : ''}`} onScroll={event => {
         if (extraRefs) { clearExtraRefsTimer(); setExtraRefs(null) }
         const node = event.currentTarget, next = { top: node.scrollTop, height: node.clientHeight }
         const viewportChanged = gitGraphViewportChanged(viewportRef.current, next, rows.length, ROW_HEIGHT, OVERSCAN, WINDOWS)
@@ -1242,13 +1315,13 @@ export function GitGraphView({ root }: { root: string }) {
         if (viewportChanged) viewportRef.publish?.(next)
         const first = pages[0]
         const last = pages.at(-1)
-        if (!loading && first && first.offset > 0 && next.top <= ROW_HEIGHT * 6) loadPreviousPage()
-        else if (!loading && last?.hasMore && next.top + next.height >= node.scrollHeight - ROW_HEIGHT * 6) void load(last.offset + last.commits.length, 'append')
+        if (!pagingBlocked && first && first.offset > 0 && next.top <= ROW_HEIGHT * 6) loadPreviousPage()
+        else if (!pagingBlocked && last?.hasMore && next.top + next.height >= node.scrollHeight - ROW_HEIGHT * 6) void load(last.offset + last.commits.length, 'append')
       }}>
         <div className="min-w-[820px] shrink-0" style={columnWidths ? { minWidth: Math.max(820, columnWidths.reduce((sum, width) => sum + width, 0)) } : undefined}>
           <div ref={header} role="row" className="sticky top-0 z-10 grid h-7 items-center border-b border-line-soft bg-panel text-2xs font-semibold text-muted" style={{ gridTemplateColumns: columns }}>{[t('git.graph.graph'), t('git.graph.message'), t('git.graph.commitId'), t('git.graph.author'), t('git.graph.date')].map((label, index) => <span key={label} role="columnheader" aria-sort={index === 4 ? (ascending ? 'ascending' : 'descending') : undefined} className={`relative min-w-0 ${index === 4 ? 'h-full p-0' : 'px-2'}`}>{index === 4 ? <button type="button" className="absolute inset-0 flex min-w-0 items-center justify-between gap-1 rounded px-2 text-left text-muted hover:bg-hover hover:text-fg focus-visible:outline focus-visible:outline-1 focus-visible:outline-accent" aria-label={t(ascending ? 'git.graph.oldest' : 'git.graph.newest')} data-tip={t(ascending ? 'git.graph.oldest' : 'git.graph.newest')} onClick={() => setAscending(!ascending)}><span className="min-w-0 truncate" title={label}>{label}</span><Icon name={ascending ? 'arrow-down' : 'arrow-up'} size={14} /></button> : <span className="block truncate">{label}</span>}{index < 4 ? <div role="separator" aria-orientation="vertical" aria-label={t('git.graph.resizeColumn', { column: label })} aria-valuenow={columnWidths?.[index]} aria-valuemin={gitGraphColumnBounds.minWidths[index]} aria-valuemax={gitGraphColumnBounds.maxWidth} tabIndex={0} className="absolute inset-y-0 -right-1 z-20 flex w-2 justify-center outline-none focus-visible:bg-accent/30" onPointerDownCapture={event => event.currentTarget.focus()} onDoubleClick={() => setColumnWidths(null)} onKeyDown={event => { if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') { event.preventDefault(); resizeColumn(index, (event.key === 'ArrowRight' ? 1 : -1) * (event.shiftKey ? 50 : 10)) } }}><Splitter direction="v" tone="editor" onDrag={delta => resizeColumn(index, delta)} /></div> : null}</span>)}</div>
           <div className="relative" style={{ height: (renderWorking ? ROW_HEIGHT : 0) + rows.length * ROW_HEIGHT }}>
-          {renderWorking ? <div data-git-working-row role="row" className={`grid h-7 cursor-pointer items-center text-xs ${selected === '*' ? 'bg-row-selected' : 'hover:bg-hover'}`} style={{ gridTemplateColumns: columns }} onClick={() => { setSelected('*'); setFiles(workingFiles); setFile(current => (current && workingFiles.some(item => item.path === current) ? current : workingFiles[0]?.path ?? '')) }}><GraphCell /><span className="font-semibold">{workingCommit.subject}</span></div> : null}
+          {renderWorking ? <div data-git-working-row role="row" className={`grid h-7 cursor-pointer items-center text-xs ${selected === '*' ? 'bg-row-selected' : 'hover:bg-hover'}`} style={{ gridTemplateColumns: columns }} onClick={() => setSelected('*')}><GraphCell /><span className="font-semibold">{workingCommit.subject}</span></div> : null}
           <GraphWindow channel={viewportRef} count={rows.length}>{({ start, end }) => <>
             <div className="relative" style={{ height: rows.length * ROW_HEIGHT }}><div className="absolute inset-x-0" style={{ top: start * ROW_HEIGHT }}>
               {rows.slice(start, end).map(row => {
@@ -1261,7 +1334,7 @@ export function GitGraphView({ root }: { root: string }) {
                 const { visible: visibleRefs, hiddenBranches, hiddenTags } = graphRefLayout(displayedRefs)
                 return <div key={row.commit.sha} role="row" aria-current={row.commit.sha === metadata?.head ? 'true' : undefined} aria-selected={selected === row.commit.sha} tabIndex={0}
                   className={`grid h-7 cursor-pointer items-center text-xs ${selected === row.commit.sha ? 'bg-row-selected text-fg' : 'text-fg/90 hover:bg-hover'} ${row.commit.sha === metadata?.head ? 'font-semibold' : ''}`} style={{ gridTemplateColumns: columns }}
-                  onClick={() => setSelected(row.commit.sha)} onDoubleClick={() => search.trim() ? locateSearchResult(row.commit.sha) : openAction(row.commit, 'checkout')}
+                  onClick={() => setSelected(row.commit.sha)} onDoubleClick={() => { if (!outdated) displayedSearching ? locateSearchResult(row.commit.sha) : openAction(row.commit, 'checkout') }}
                   onKeyDown={event => {
                     if (event.target !== event.currentTarget || event.nativeEvent.isComposing) return
                     if (event.key === 'Enter' || event.key === ' ') {
@@ -1294,15 +1367,14 @@ export function GitGraphView({ root }: { root: string }) {
             <GraphLayer rows={graphRows} width={columnWidths?.[0] ?? graphWidth} ascending={displayedAscending} head={metadata?.head ?? ''} visibleStart={start + Number(renderWorking)} visibleEnd={end + Number(renderWorking)} showWorkingNode={renderWorking} />
           </>}</GraphWindow>
           </div>
-          {error ? <div className="p-4 text-xs text-danger">{error}</div> : null}
         </div>
         {!error && pages.length > 0 && !rows.length && !renderWorking && (
           <TideEmptyState className="sticky left-0" label={t('git.graph.empty')} />
         )}
       </div>
-      <div className="flex h-7 shrink-0 items-center gap-2 border-t border-line-soft px-3 text-2xs text-muted"><span className="tabular-nums">{pages[0]?.offset ?? 0}–{(pages[0]?.offset ?? 0) + rows.length}</span>
-        {(pages[0]?.offset ?? 0) > 0 ? <button className="hover:text-fg" disabled={loading} onClick={() => { pendingLocateSha.current = ''; pendingExplicitLocateSha.current = ''; pendingJumpRef.current = null; pendingGraphScroll.current = null; setSelected(''); const offset = Math.max(0, pages[0].offset - pageSize); void load(offset, 'replace', true, pages[0].offset - offset) }}>{t('git.graph.previous')}</button> : null}
-        {pages.some(page => page.commits.length > 0) ? <><IconButton size="sm" className="ml-auto" label={t('git.graph.backToBottom')} disabled={loading} onClick={scrollToBottom}><Icon name="arrow-down" size={13} /></IconButton>{pages.at(-1)?.hasMore ? <button className="hover:text-fg" disabled={loading} onClick={() => void load((pages.at(-1)?.offset ?? 0) + (pages.at(-1)?.commits.length ?? 0), 'append')}>{loading ? t('diff.loading') : t('git.graph.more')}</button> : loading ? <span>{t('diff.loading')}</span> : null}</> : loading ? <span className="ml-auto">{t('diff.loading')}</span> : null}
+      <div className="flex h-7 shrink-0 items-center gap-2 border-t border-line-soft px-3 text-2xs text-muted"><span className="tabular-nums">{rows.length ? (pages[0]?.offset ?? 0) + 1 : 0}–{(pages[0]?.offset ?? 0) + rows.length}</span>
+        {(pages[0]?.offset ?? 0) > 0 ? <button className="hover:text-fg" disabled={pagingBlocked} onClick={() => { pendingLocateSha.current = ''; pendingExplicitLocateSha.current = ''; pendingJumpRef.current = null; pendingGraphScroll.current = null; setSelected(''); const offset = Math.max(0, pages[0].offset - pageSize); void load(offset, 'replace', true, pages[0].offset - offset) }}>{t('git.graph.previous')}</button> : null}
+        {pages.some(page => page.commits.length > 0) ? <><IconButton size="sm" className="ml-auto" label={t('git.graph.backToBottom')} disabled={pagingBlocked} onClick={scrollToBottom}><Icon name="arrow-down" size={13} /></IconButton>{pages.at(-1)?.hasMore ? <button className="hover:text-fg" disabled={pagingBlocked} onClick={() => void load((pages.at(-1)?.offset ?? 0) + (pages.at(-1)?.commits.length ?? 0), 'append')}>{loading ? t('diff.loading') : t('git.graph.more')}</button> : loading ? <span>{t('diff.loading')}</span> : null}</> : loading ? <span className="ml-auto">{t('diff.loading')}</span> : null}
       </div>
     </div>
     <Splitter direction="h" tone="editor" resize={{ label: t('layout.resize', { panel: t('git.graph.title') }), value: height * 100, reset: () => setHeight(gitGraphPaneSize('history')) }} onDrag={delta => setHeight(value => gitGraphPaneSize('history', value + delta / (container.current?.clientHeight || 1)))} />
@@ -1310,8 +1382,13 @@ export function GitGraphView({ root }: { root: string }) {
       <div ref={fileDetails} className="flex min-h-0 min-w-[180px] flex-col border-r border-line-soft" style={{ width: `${width * 100}%` }}>
         <div className="flex min-h-[60px] shrink-0 flex-col" style={{ height: `${filesHeight * 100}%` }}>
           <div className="flex h-7 shrink-0 items-center border-b border-line-soft bg-panel px-2"><Picker label={t('git.graph.fileView')} hideLabel value={fileMode} onPick={value => setFileMode(value as typeof fileMode)} options={[{ id: 'list', label: t('git.graph.fileList') }, { id: 'tree', label: t('git.graph.fileTree') }]} /></div>
-          <GitGraphFiles root={root} files={files} tree={fileMode === 'tree'} selected={file} onSelect={setFile} />
-          {moreFiles ? <button className="shrink-0 px-3 py-1 text-left text-xs text-muted hover:text-fg" onClick={() => void loadFiles(true)}>{t('git.graph.more')}</button> : null}
+          <GitGraphFiles root={root} revision={fileKey} files={files} tree={fileMode === 'tree'} selected={file} onSelect={setFile} />
+          {fileError ? <div className="max-h-full overflow-auto px-3 py-1">
+            <PanelError message={fileError} onRetry={() => void loadFiles(!!currentPage)} />
+          </div> : currentPage?.more ? (
+            <button className="shrink-0 px-3 py-1 text-left text-xs text-muted hover:text-fg" disabled={readingFiles}
+              onClick={() => void loadFiles(true)}>{readingFiles ? t('common.loading') : t('git.graph.more')}</button>
+          ) : readingFiles ? <PanelLoading /> : null}
         </div>
         <div role="separator" aria-orientation="horizontal" aria-label={t('git.graph.resizeFileDetails')} aria-valuenow={Math.round(filesHeight * 100)} aria-valuemin={gitGraphPaneBounds.filesHeight.min * 100} aria-valuemax={gitGraphPaneBounds.filesHeight.max * 100} tabIndex={0} className="shrink-0 outline-none focus-visible:bg-accent/30" onPointerDownCapture={event => event.currentTarget.focus()} onDoubleClick={() => setFilesHeight(gitGraphPaneSize('filesHeight'))} onKeyDown={event => { if (event.key === 'ArrowUp' || event.key === 'ArrowDown') { event.preventDefault(); setFilesHeight(value => gitGraphPaneSize('filesHeight', value + (event.key === 'ArrowDown' ? 0.03 : -0.03))) } }}><Splitter direction="h" tone="editor" onDrag={delta => setFilesHeight(value => gitGraphPaneSize('filesHeight', value + delta / (fileDetails.current?.clientHeight || 1)))} /></div>
         <div className="min-h-[40px] flex-1 select-text overflow-auto p-3 text-xs">{detail ? selectedDetails : selected === '*' ? <p className="text-muted">{t('git.graph.working')}</p> : <TideEmptyState className="h-full" label={t('git.graph.select')} />}</div>
@@ -1321,9 +1398,13 @@ export function GitGraphView({ root }: { root: string }) {
         {detail && detail.parents.length > 1 ? <Picker label={t('git.graph.parent')} hideLabel className={dropdown} value={parent ?? ''} onPick={setParent} options={detail.parents.map((sha, index) => ({ id: sha, label: `${index + 1}: ${sha.slice(0, 8)}` }))} /> : null}
         <Picker label={t('diff.view')} hideLabel value={view} onPick={value => setView(value as typeof view)} options={[{ id: 'unified', label: t('diff.unified') }, { id: 'split', label: t('diff.split') }, { id: 'blame', label: t('diff.blame') }]} />
       </div>{!suspended && file && view === 'blame' ? <GitBlameView root={root} rel={file} sha={selected === '*' ? null : files.find(item => item.path === file)?.status === 'D' ? parent : selected} />
-        : expansion.expanded && preview?.key !== previewKey ? <div role="status" className="p-4 text-xs text-muted">{t('diff.loading')}</div>
+        : file && preview?.key !== previewKey ? <PanelLoading label={t('diff.loading')} />
         : truncated ? <PreviewLimit expansion={expansion} />
-        : diffError ? <div className="p-4 text-xs text-danger">{diffError}</div>
+        : binary ? <div className="p-4 text-xs text-muted">{t('diff.binary')}</div>
+        : diffError ? <div className="overflow-auto p-4"><PanelError message={diffError} onRetry={() => {
+          setPreview(null)
+          setPreviewRetry(value => value + 1)
+        }} /></div>
         : <GitPatchPreview patch={patch} expansion={expansion} split={view === 'split'} />}</div>
     </div>
     {extraRefs ? createPortal(<div id={`git-ref-overflow-${extraRefs.id}-${extraRefs.kind}`} role="tooltip" className="fixed z-[var(--z-tooltip)] max-h-[280px] overflow-auto whitespace-pre-wrap break-all rounded-[var(--r-control)] border border-line-soft bg-panel-alt px-2 py-1.5 text-2xs leading-5 text-fg shadow-popup" style={{ left: extraRefs.x, top: extraRefs.y, maxWidth: Math.min(420, window.innerWidth - 16) }} onPointerEnter={clearExtraRefsTimer} onPointerLeave={hideExtraRefsSoon}>{extraRefs.names}</div>, document.body) : null}

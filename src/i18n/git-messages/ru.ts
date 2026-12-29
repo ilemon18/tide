@@ -14,6 +14,8 @@ export const gitRu: GitMessages = {
   "git.turn.outside": "В коммит также войдут файлы из индекса вне фильтра — {count}.",
   "git.turn.outsideRoot": "В коммит войдут файлы из индекса за пределами открытой папки — {count}.",
   "git.turn.confirm": "Включить в коммит все изменения из индекса?",
+  "git.filterFiles": "Фильтр изменений по пути",
+  "git.noMatchingFiles": "Нет подходящих файлов",
   "git.turn.stage": "Добавить в индекс файлы из списка",
   "git.turn.unstage": "Убрать из индекса файлы из списка",
   "git.assist.generate": "Создать сообщение",

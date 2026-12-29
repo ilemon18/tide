@@ -14,7 +14,7 @@ import { createPortal } from 'react-dom'
 import { useWorkspace } from '../store/workspace'
 import { errorText } from '../lib/ipc'
 import { sameFavoritePath } from '../lib/favoriteFiles'
-import { groupTabs, useTabs, type Tab, type TabGroupId } from '../store/tabs'
+import { groupTabs, recoveryDocument, useTabs, type Tab, type TabGroupId } from '../store/tabs'
 import { isSvgPath } from '../lib/media'
 import { basename, distinguishingParents, joinRel } from '../lib/paths'
 import { isMarkdownPath } from '../lib/markdown'
@@ -475,22 +475,25 @@ export function TabBar({
   const isRunningTab = (tab: Tab | null) => !!tab && running.has(tab.id)
   const isRunningTabId = useCallback((id: string) =>
     id.startsWith('chat:') && useAgent.getState().chats[id.slice(5)]?.status === 'running', [])
-  const hasRunning = (items: Tab[]) => items.some(isRunningTab)
+  const cannotClose = (items: Tab[]) => !items.length || items.some(isRunningTab)
   const closeOthersTargets = menuTab ? tabs.filter((tab) => tab.id !== menuTab.id && !tab.pinned) : []
   const closeLeftTargets = index > 0 ? tabs.slice(0, index).filter((tab) => !tab.pinned) : []
   const closeRightTargets = index >= 0 ? tabs.slice(index + 1).filter((tab) => !tab.pinned) : []
   const closeUnmodifiedTargets = menu ? tabs.filter(isUnmodifiedCloseTarget) : []
   const reloadFromDisk = useCallback(async (tab: Tab) => {
+    const original = tab.kind === 'file' ? recoveryDocument(tab.id) : undefined
     const ok = await useUi.getState().confirm({
       title: t('dialog.reloadFromDisk.title'),
       message: t('dialog.reloadFromDisk.message', { name: tab.name }),
       confirmText: t('dialog.reloadFromDisk.confirm'),
       danger: true,
     })
-    if (!ok) return
+    if (!ok || !useTabs.getState().tabs.includes(tab)) return
     if (tab.kind === 'diff') {
       await useTabs.getState().close(tab.id, true)
       await useTabs.getState().openDiff(tab.root, tab.rel, Boolean(tab.staged))
+    } else if (recoveryDocument(tab.id) !== original) {
+      useUi.getState().toast(t('diskCompare.stale'), 'warning')
     } else {
       await useTabs.getState().reload(tab.root, tab.rel)
     }
@@ -506,24 +509,24 @@ export function TabBar({
           disabled: isRunningTab(menuTab),
           onClick: () => void closeIn(menu.tabId, groupId),
         },
-        { label: t('tabs.closeOthers'), disabled: hasRunning(closeOthersTargets), onClick: () => void closeOthers(menu.tabId) },
+        { label: t('tabs.closeOthers'), disabled: cannotClose(closeOthersTargets), onClick: () => void closeOthers(menu.tabId) },
         {
           label: t('tabs.closeLeft'),
-          disabled: index <= 0 || hasRunning(closeLeftTargets),
+          disabled: cannotClose(closeLeftTargets),
           onClick: () => void closeLeft(menu.tabId),
         },
         {
           label: t('tabs.closeRight'),
-          disabled: index < 0 || index >= tabs.length - 1 || hasRunning(closeRightTargets),
+          disabled: cannotClose(closeRightTargets),
           onClick: () => void closeRight(menu.tabId),
         },
         {
           label: t('tabs.closeAll'),
           danger: true,
-          disabled: hasRunning(tabs),
+          disabled: cannotClose(tabs),
           onClick: () => void closeAll(),
         },
-        { label: t('tabs.closeUnmodified'), disabled: !closeUnmodifiedTargets.length || hasRunning(closeUnmodifiedTargets), onClick: () => void closeUnmodified() },
+        { label: t('tabs.closeUnmodified'), disabled: cannotClose(closeUnmodifiedTargets), onClick: () => void closeUnmodified() },
         ...(reloadChangedTab
           ? [
               { type: 'separator' as const },

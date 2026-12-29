@@ -208,3 +208,86 @@ it('anchors a selected commit before the working-tree row when sorting', async (
 
   await waitFor(() => expect(api.gitGraphPage.mock.calls.at(-1)?.[2]).toMatchObject({ ascending: true, locate: selected }))
 })
+
+it('submits the current search once, blocks stale paging, and retries the failed query in place', async () => {
+  const sha = 'a'.repeat(40)
+  const page = {
+    commits: [{ sha, parents: [], subject: 'Original row', author: 'User', email: '', time: 1 }],
+    refs: [], branches: ['main'], branch: 'main', head: sha, snapshot: 'before', offset: 0, hasMore: true, total: 10,
+  }
+  api.gitGraphPage.mockResolvedValueOnce(page).mockRejectedValueOnce(new Error('Offline'))
+  render(<GitGraphView root="/repo" />)
+  const row = await findRow('Original row')
+  const input = screen.getByRole('textbox', { name: 'git.graph.search' })
+  fireEvent.compositionStart(input)
+  fireEvent.change(input, { target: { value: 'partial' } })
+  fireEvent.keyDown(input, { key: 'Enter', isComposing: true })
+  expect(api.gitGraphPage).toHaveBeenCalledTimes(1)
+  fireEvent.compositionEnd(input, { target: { value: 'final' } })
+  expect(input.getAttribute('aria-busy')).toBe('true')
+  fireEvent.scroll(row.closest('.overflow-auto')!)
+  expect(api.gitGraphPage).toHaveBeenCalledTimes(1)
+  fireEvent.keyDown(input, { key: 'Enter' })
+  expect(api.gitGraphPage).toHaveBeenCalledTimes(2)
+  expect(api.gitGraphPage.mock.calls[1][2]).toMatchObject({ search: 'final', snapshot: null, offset: 0 })
+  expect((await screen.findByRole('alert')).textContent).toContain('Offline')
+  expect(row.isConnected).toBe(true)
+  fireEvent.click(screen.getByRole('button', { name: 'common.retry' }))
+  await screen.findByRole('status', { name: 'git.graph.empty' })
+  expect(api.gitGraphPage.mock.calls[2][2]).toEqual(api.gitGraphPage.mock.calls[1][2])
+  fireEvent.keyDown(input, { key: 'Escape' })
+  expect((input as HTMLInputElement).value).toBe('')
+})
+
+it('keeps the search and selected commit when only upstream tracking changes', async () => {
+  const head = 'a'.repeat(40), review = 'b'.repeat(40)
+  const status = { isRepo: true, branch: 'main', head, ahead: 0, behind: 0, staged: [], changes: [], untracked: [], conflicts: [] }
+  gitState.statuses = { '/repo': status }
+  api.gitGraphPage.mockResolvedValue({
+    commits: [head, review].map((sha, index) => ({ sha, parents: [], subject: `Match ${index}`, author: 'User', email: '', time: 1 })),
+    refs: [], branches: ['main'], branch: 'main', head, snapshot: 's', offset: 0, hasMore: false, total: 2,
+  })
+  const view = render(<GitGraphView root="/repo" />)
+  const input = screen.getByRole('textbox', { name: 'git.graph.search' })
+  fireEvent.change(input, { target: { value: 'Match' } })
+  fireEvent.keyDown(input, { key: 'Enter' })
+  fireEvent.click(await findRow('Match 1'))
+  gitState.statuses = { '/repo': { ...status, behind: 1 } }
+  gitState.historyRevisions = { '/repo': 1 }
+  view.rerender(<GitGraphView root="/repo" />)
+  expect((input as HTMLInputElement).value).toBe('Match')
+  await waitFor(() => expect(api.gitGraphPage.mock.calls.at(-1)?.[2]).toMatchObject({ search: 'Match', locate: review }))
+})
+
+it('retries file and diff reads independently and keeps a chosen merge parent after late details', async () => {
+  const sha = 'a'.repeat(40), first = 'b'.repeat(40), second = 'c'.repeat(40)
+  const commit = { sha, parents: [first, second], subject: 'Merge topic', author: 'User', email: '', time: 1 }
+  api.gitGraphPage.mockResolvedValue({
+    commits: [commit], refs: [], branches: ['main'], branch: 'main', head: sha, snapshot: 's', offset: 0, hasMore: false, total: 1,
+  })
+  let finish!: (value: unknown) => void
+  api.gitGraphDetail.mockImplementationOnce(() => new Promise(resolve => { finish = resolve }))
+  api.gitGraphFiles.mockRejectedValueOnce(new Error('Files failed'))
+    .mockImplementation(async (_root, _id, _sha, parent) => ({
+      files: [{ path: parent === first ? 'first.ts' : 'second.ts', status: 'M' }], hasMore: false,
+    }))
+  api.gitGraphDiff.mockRejectedValueOnce(new Error('Preview failed'))
+    .mockResolvedValueOnce({ patch: 'First patch' }).mockResolvedValueOnce({ patch: 'Second patch' })
+  render(<GitGraphView root="/repo" />)
+  await screen.findByText('Error: Files failed')
+  fireEvent.click(screen.getByRole('button', { name: 'common.retry' }))
+  await screen.findByText('Error: Preview failed')
+  fireEvent.click(screen.getByRole('button', { name: 'common.retry' }))
+  await screen.findByText('First patch')
+  expect(api.gitGraphFiles).toHaveBeenCalledTimes(2)
+  fireEvent.click(screen.getByRole('button', { name: 'git.graph.parent' }))
+  fireEvent.click(await screen.findByText(`2: ${second.slice(0, 8)}`))
+  await screen.findByText('Second patch')
+  await waitFor(() => expect(api.gitGraphDetail).toHaveBeenCalledTimes(1))
+  finish({ ...commit, authorTime: 1, body: 'Delayed details' })
+  await screen.findByText('Delayed details')
+  expect(api.gitGraphFiles).toHaveBeenCalledTimes(3)
+  expect(api.gitGraphDiff.mock.calls.map(call => call.slice(2))).toEqual([
+    [sha, first, 'first.ts'], [sha, first, 'first.ts'], [sha, second, 'second.ts'],
+  ])
+})

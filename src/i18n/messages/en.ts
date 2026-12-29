@@ -207,6 +207,8 @@ export const en = {
   "git.turn.outside": "The commit will also include {count} staged file outside this filter. | The commit will also include {count} staged files outside this filter.",
   "git.turn.outsideRoot": "{count} staged file is outside the open folder and will be committed. | {count} staged files are outside the open folder and will be committed.",
   "git.turn.confirm": "Commit all staged changes?",
+  "git.filterFiles": "Filter changes by path",
+  "git.noMatchingFiles": "No matching files",
   "git.turn.stage": "Stage files in this list",
   "git.turn.unstage": "Unstage files in this list",
   "git.assist.generate": "Generate commit message",
@@ -916,7 +918,7 @@ export const en = {
   'error.git.discardStatusChanged': 'The Git status of “{path}” has changed. Refresh and try again.',
   'dialog.gitUndoCommit.title': 'Undo last commit',
   'dialog.gitUndoCommit.message':
-    'The last commit is taken back, its changes stay staged and the message returns to the input. Pushed commits will rewrite remote history.',
+    "Undo the last commit and keep its changes staged. The message returns only if the draft is empty. If already pushed, local history will differ from the remote.",
   'dialog.gitUndoCommit.confirm': 'Undo commit',
   'dialog.gitResetAll.title': 'Reset all changes?',
   'dialog.gitResetAll.message': 'Every staged and unstaged tracked change is discarded and the files return to HEAD. Untracked files are kept. Unsaved editor changes in open files are lost. This cannot be undone.',
@@ -1021,6 +1023,7 @@ export const en = {
   // ---------------------------------------------------------------- Quick open
   'quickopen.placeholder': 'Search files, type @ for symbols, or :line to jump',
   'quickopen.indexing': 'Indexing…',
+  "quickopen.indexFailed": "Could not index {project}. {error}",
   'quickopen.truncated': 'Too many project files; the index was truncated, some files may not appear',
   'quickopen.building': 'Building the file index…',
   'quickopen.noResults': 'No matching files',
@@ -1033,6 +1036,7 @@ export const en = {
 
   // ---------------------------------------------------------------- Project switching
   'projects.title': 'Switch project',
+  "projects.search": "Search projects by name or path",
   'projects.openFolder': 'Open folder',
   'projects.empty': 'No recent projects yet',
   'projects.opened': 'Open',

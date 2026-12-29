@@ -9,6 +9,7 @@ const { api, workspace, ui, tabs } = vi.hoisted(() => ({
     gitUnstage: vi.fn(),
     gitDiscard: vi.fn(),
     gitCommit: vi.fn(),
+    gitContinue: vi.fn(),
     gitBranches: vi.fn(),
     gitFetch: vi.fn(),
     gitPull: vi.fn(), gitPullBranch: vi.fn(), gitPullSummary: vi.fn(),
@@ -65,6 +66,7 @@ vi.mock('./fileIndex', () => ({ useFileIndex: { getState: () => ({ invalidate: v
 vi.mock('../i18n', () => ({ DEFAULT_LOCALE: 'en', DEFAULT_GIT_LOCALE: 'en', t: (key: string) => key }))
 
 import { useGit, commitIdentity, DEFAULT_GIT_PREFERENCES } from './git'
+import { setGitCommitDraft, useGitCommitDraft } from './gitCommitDraft'
 import { dispatchGitActionOperation } from '../lib/gitActionTriggers'
 
 vi.mock('../lib/gitActionTriggers', () => ({ dispatchGitActionOperation: vi.fn() }))
@@ -144,6 +146,34 @@ it('keeps a turn filter local to its root and refreshes identical rows after res
   expect(useGit.getState().turnFilter).toBeNull()
 })
 
+it('confirms staged files outside the workspace and pins the reviewed index when continuing', async () => {
+  const merge = status({
+    operation: { kind: 'merge', canSkip: false, label: 'Merge' },
+    pendingMessage: 'Merge feature', stagedOutsideRoot: 1, stagedFingerprint: 'reviewed',
+  })
+  useGit.setState({ statuses: { '/repo': merge } })
+  const proceed = () => useGit.getState().continueOperation('/repo', 'Edited merge message')
+  ui.confirm.mockResolvedValueOnce(false)
+  expect(await proceed()).toBe(false)
+  expect(ui.confirm).toHaveBeenCalledWith(expect.objectContaining({
+    message: 'git.turn.outsideRoot', confirmOnEnter: false,
+  }))
+  expect(api.gitContinue).not.toHaveBeenCalled()
+  expect(useGit.getState().busy).toBeNull()
+  expect(await proceed()).toBe(true)
+  expect(api.gitContinue).toHaveBeenCalledExactlyOnceWith('/repo', 'Edited merge message', 'reviewed', null)
+})
+
+it('stops if an optimistic index resolves to a different operation', async () => {
+  const merge = status({ operation: { kind: 'merge', canSkip: false, label: 'Merge' } })
+  useGit.setState({ statuses: { '/repo': merge } })
+  api.gitStatus.mockResolvedValueOnce(status({ stagedFingerprint: 'changed' }))
+  expect(await useGit.getState().continueOperation('/repo', 'Merge')).toBe(false)
+  expect(api.gitContinue).not.toHaveBeenCalled()
+  expect(ui.toast).toHaveBeenCalledWith('error.git.stagedChanged', 'info')
+  expect(useGit.getState().busy).toBeNull()
+})
+
 it('moves staged rows optimistically without taking the global busy lock', async () => {
   const write = deferred()
   api.gitStage.mockReturnValue(write.promise)
@@ -169,6 +199,27 @@ it('moves a newly added file back to untracked when unstaged', async () => {
   expect(useGit.getState().statuses['/repo'].staged).toEqual([])
   expect(useGit.getState().statuses['/repo'].untracked).toEqual([{ path: 'new.ts', status: '?' }])
   await pending
+})
+
+it('unstages both sides of a rename after a queued restage, leaving copy sources and unrelated rows alone', async () => {
+  const move = { path: 'new.ts', status: 'R', oldPath: 'old.ts' }
+  const keep = { path: 'keep.ts', status: 'R', oldPath: 'keep-old.ts' }
+  useGit.setState({ statuses: { '/repo': status({
+    staged: [move, keep, { path: 'copied.ts', status: 'C', oldPath: 'source.ts' }],
+    changes: [{ path: 'new.ts', status: 'M' }],
+  }) } })
+  const write = deferred()
+  api.gitStage.mockReturnValueOnce(write.promise)
+  const staging = useGit.getState().stage('/repo', ['new.ts'])
+  const unstaging = useGit.getState().unstage('/repo', ['new.ts', 'copied.ts', 'new.ts'])
+  expect(useGit.getState().statuses['/repo']).toMatchObject({
+    staged: [keep],
+    changes: [{ path: 'old.ts', status: 'D' }],
+    untracked: [{ path: 'copied.ts', status: '?' }, { path: 'new.ts', status: '?' }],
+  })
+  write.resolve()
+  await Promise.all([staging, unstaging])
+  expect(api.gitUnstage).toHaveBeenCalledExactlyOnceWith('/repo', ['new.ts', 'copied.ts', 'old.ts'])
 })
 
 it('serializes rapid index mutations and coalesces their status refresh', async () => {
@@ -297,6 +348,42 @@ it('makes commit wait for queued index work', async () => {
   await stagePromise
   await vi.waitFor(() => expect(api.gitCommit).toHaveBeenCalledOnce())
   await commitPromise
+})
+
+it('clears only the submitted draft on success, preserving subsequent edits even when the text matches', async () => {
+  const { commit } = useGit.getState()
+  const draft = () => useGitCommitDraft.getState()['/repo']
+  setGitCommitDraft('/repo', 'message')
+  const pending = deferred()
+  api.gitCommit.mockReturnValueOnce(pending.promise)
+  const saving = commit('/repo', 'message')
+  await vi.waitFor(() => expect(api.gitCommit).toHaveBeenCalledOnce())
+  setGitCommitDraft('/repo', 'next')
+  setGitCommitDraft('/repo', 'message')
+  const edited = draft()
+  pending.resolve()
+  expect(await saving).toBe(true)
+  expect(draft()).toBe(edited)
+  api.gitCommit.mockRejectedValueOnce(new Error('hook failed'))
+  expect(await commit('/repo', 'message')).toBe(false)
+  expect(draft()?.message).toBe('message')
+  expect(await commit('/repo', 'message')).toBe(true)
+  expect(draft()).toBeUndefined()
+})
+
+it('restores undone messages with the sidebar closed and drops drafts only for closed projects', async () => {
+  const { undoLastCommit, forget, reset } = useGit.getState()
+  api.gitUndoCommit.mockResolvedValue({ status: status(), message: 'undone' })
+  await undoLastCommit('/repo')
+  expect(useGitCommitDraft.getState()['/repo']?.message).toBe('undone')
+  setGitCommitDraft('/repo', 'my draft')
+  await undoLastCommit('/repo')
+  expect(useGitCommitDraft.getState()['/repo']?.message).toBe('my draft')
+  setGitCommitDraft('/other', 'other')
+  forget('/repo')
+  expect(useGitCommitDraft.getState()).toEqual({ '/other': { message: 'other' } })
+  reset()
+  expect(useGitCommitDraft.getState()).toEqual({})
 })
 
 it('reverts a turn by suspending saves, reloading restored files and dropping created ones', async () => {

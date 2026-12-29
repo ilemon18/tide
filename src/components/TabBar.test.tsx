@@ -13,6 +13,7 @@ vi.mock('@tauri-apps/api/window', () => ({ getCurrentWindow: () => ({ startDragg
 vi.mock('../store/tabs', async () => {
   const { create } = await import('zustand')
   return {
+    recoveryDocument: vi.fn(),
     useTabs: create(() => ({
       tabs: [] as Tab[], groups: [] as TabGroup[], activeGroupId: 'primary', splitOrientation: null,
       canNavigate: vi.fn((_direction: string) => false), navigate: vi.fn(),
@@ -42,7 +43,8 @@ vi.mock('../i18n', () => ({ t: (key: string) => key, useT: () => (key: string) =
 vi.mock('./EditorContextActions', () => ({ EditorContextActions: () => null }))
 vi.mock('./AgentProviderIcon', () => ({ AgentProviderIcon: () => <span data-provider-icon /> }))
 vi.mock('./FileIcon', () => ({ FileIcon: () => <span data-file-icon /> }))
-const { contextMenu, confirm, compareDisk } = vi.hoisted(() => ({
+const { contextMenu, confirm, compareDisk, toast } = vi.hoisted(() => ({
+  toast: vi.fn(),
   compareDisk: vi.fn(),
   contextMenu: { current: null as { items: Array<{ type?: string; label?: string; disabled?: boolean; onClick?: () => void }> } | null },
   confirm: vi.fn(),
@@ -51,12 +53,12 @@ vi.mock('./ContextMenu', () => ({ ContextMenu: (props: { items: Array<{ label: s
   contextMenu.current = props
   return null
 } }))
-vi.mock('../store/ui', () => ({ useUi: { getState: () => ({ confirm, compareDisk }) } }))
+vi.mock('../store/ui', () => ({ useUi: { getState: () => ({ confirm, compareDisk, toast }) } }))
 vi.mock('../lib/groupDrop', () => ({ groupUnderPointer: vi.fn(), highlightPane: vi.fn(), insertionIndex: vi.fn() }))
 vi.mock('../lib/actions', () => ({ openFileDialog: vi.fn(), revealInExplorer: vi.fn() }))
 
 import { groupUnderPointer, highlightPane, insertionIndex } from '../lib/groupDrop'
-import { useTabs } from '../store/tabs'
+import { recoveryDocument, useTabs } from '../store/tabs'
 import { useAgent } from '../store/agent'
 import { agentBridge } from '../lib/agentBridge'
 import { TabBar } from './TabBar'
@@ -213,6 +215,16 @@ it('disables Close Unmodified when only an unsent draft is open', () => {
   const items = contextMenu.current!.items
   expect(items.find(entry => entry.label === 'tabs.closeUnmodified')?.disabled).toBe(true)
   expect(items.find(entry => entry.label === 'tabs.close')?.disabled).toBeFalsy()
+})
+
+it('disables bulk close actions when the only neighbours are pinned', () => {
+  const tabs = [tab('left', 'file', true), tab('example', 'file'), tab('right', 'file', true)]
+  useTabs.setState({ tabs, groups: [{ id: 'primary', activeId: 'example', order: tabs.map(item => item.id) }] })
+  const { container } = render(<TabBar groupId="primary" />)
+  fireEvent.contextMenu(container.querySelector<HTMLElement>('[data-tab-id="example"]')!)
+  for (const label of ['tabs.closeLeft', 'tabs.closeRight', 'tabs.closeOthers']) {
+    expect(contextMenu.current!.items.find(entry => entry.label === label)?.disabled).toBe(true)
+  }
 })
 
 it('disables context-menu closes that would remove a running Agent tab', () => {
@@ -421,6 +433,11 @@ it('compares changed tabs from the marker and keeps confirmed reload in the menu
   await act(async () => { contextMenu.current?.items.find(entry => entry.label === 'tabs.reloadFromDisk')?.onClick?.() })
   expect(confirm).toHaveBeenCalled()
   expect(useTabs.getState().reload).toHaveBeenCalledWith('/repo', 'example.ts')
+
+  vi.mocked(recoveryDocument).mockReturnValueOnce('before').mockReturnValueOnce('after')
+  await act(async () => { contextMenu.current?.items.find(entry => entry.label === 'tabs.reloadFromDisk')?.onClick?.() })
+  expect(useTabs.getState().reload).toHaveBeenCalledOnce()
+  expect(toast).toHaveBeenCalledWith('diskCompare.stale', 'warning')
 })
 
 it('keeps history buttons in place and disabled during chat without changing pane focus', () => {

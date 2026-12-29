@@ -42,7 +42,7 @@ global, repository and window-only scope; new copy needs all six locales.
 - Temporary identity is window-only for the active project and never enters export or broadcasts. Batch name/email by scope, respect includes and last values, and share concurrent project reads. Forced reloads supersede stale replies. Effective identity reads inherited Git config; saved project identity writes that repo, global writes global config and `git_ui.rs`
   validates overrides without rewriting config.
 - Recent messages load only while open, snapshot atomically and survive input clearing. Limits live in
-  `commitMessageLimits.json`; retired templates leave state/export. History failures report separately.
+  `commitMessageLimits.json`; retired templates leave state/export. Show matching body lines. Preserve the query on retry. Ignore composition keys and discard history on repository change.
 - Agent drafting/review require no pending operation/conflicts, drain index work, disable external diff conversion
   and bound recent subjects. When the patch exceeds preview or prompt limits, ask the read-only Agent to inspect
   workspace-scoped cached diffs in batches. Exclude marked incomplete replies from proposals. Apply only after

@@ -2,7 +2,7 @@ import { beforeEach, expect, it, vi } from 'vitest'
 import { api, type FileIndexPage } from '../lib/ipc'
 import { indexHasFile, useFileIndex } from './fileIndex'
 
-vi.mock('../lib/ipc', () => ({ api: { listFiles: vi.fn() } }))
+vi.mock('../lib/ipc', () => ({ api: { listFiles: vi.fn() }, errorText: String }))
 
 const root = '/repo'
 const store = useFileIndex.getState()
@@ -41,4 +41,18 @@ it('remembers a watcher invalidation during a build and retries on next use', as
   expect(current().files).toBe(paths)
   expect(current().stale).toBe(false)
   expect(api.listFiles).toHaveBeenCalledTimes(2)
+})
+
+it('retains cached files across a failed refresh and clears the error on retry', async () => {
+  const files = ['cached.ts']
+  vi.mocked(api.listFiles).mockResolvedValueOnce({ files, truncated: false })
+    .mockRejectedValueOnce('Offline').mockResolvedValueOnce({ files: ['fresh.ts'], truncated: false })
+  await store.ensure(root)
+  store.invalidate(root)
+  await store.ensure(root)
+  expect(current()).toMatchObject({ files, error: 'Offline', stale: true, building: false })
+  const retry = store.ensure(root)
+  expect(current().error).toBeUndefined()
+  await retry
+  expect(current()).toMatchObject({ files: ['fresh.ts'], stale: false })
 })

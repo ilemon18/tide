@@ -203,6 +203,8 @@ export const zhTW: Messages = {
   "git.turn.outside": "提交也會包含篩選外的 {count} 個已暫存檔案。",
   "git.turn.outsideRoot": "開啟的資料夾外有 {count} 個已暫存檔案會一併提交。",
   "git.turn.confirm": "提交全部暫存變更？",
+  "git.filterFiles": "依路徑篩選變更",
+  "git.noMatchingFiles": "沒有符合的檔案",
   "git.turn.stage": "暫存清單中的檔案",
   "git.turn.unstage": "取消暫存清單中的檔案",
   "git.assist.generate": "產生提交訊息",
@@ -885,7 +887,7 @@ export const zhTW: Messages = {
   'error.git.discardStatusChanged': '「{path}」的 Git 分類已變更，請重新整理後再試。',
   'dialog.gitUndoCommit.title': '復原上一次提交',
   'dialog.gitUndoCommit.message':
-    '上一次提交會被撤回，變更原樣留在暫存區，提交訊息也會填回輸入框。已推送的提交會影響遠端歷史。',
+    "復原上次提交，變更保留在暫存區。提交欄位空白時會填回上次的提交訊息。如果提交已推送，本機與遠端的歷史將不再一致。",
   'dialog.gitUndoCommit.confirm': '復原提交',
   'dialog.gitResetAll.title': '重設所有變更？',
   'dialog.gitResetAll.message': '已暫存和未暫存的已追蹤變更都會被捨棄，檔案恢復到 HEAD。未追蹤檔案會保留。開啟檔案中未儲存的編輯內容將遺失，且無法復原。',
@@ -982,6 +984,7 @@ export const zhTW: Messages = {
 
   'quickopen.placeholder': '搜尋檔案，輸入 @ 查找符號，或 :行號 跳轉',
   'quickopen.indexing': '索引中…',
+  "quickopen.indexFailed": "無法為 {project} 建立索引。{error}",
   'quickopen.truncated': '專案檔案過多，索引已截斷，部分檔案可能搜不到',
   'quickopen.building': '正在建立檔案索引…',
   'quickopen.noResults': '沒有符合的檔案',
@@ -992,6 +995,7 @@ export const zhTW: Messages = {
   'commands.noResults': '沒有符合的命令',
 
   'projects.title': '切換專案',
+  "projects.search": "依名稱或路徑搜尋專案",
   'projects.openFolder': '開啟資料夾',
   'projects.empty': '還沒有最近開啟的專案',
   'projects.opened': '已開啟',

@@ -203,6 +203,8 @@ export const es: Messages = {
   "git.turn.outside": "Se incluirá también {count} archivo preparado fuera del filtro. | Se incluirán también {count} archivos preparados fuera del filtro.",
   "git.turn.outsideRoot": "Se incluirá {count} archivo preparado fuera de la carpeta abierta. | Se incluirán {count} archivos preparados fuera de la carpeta abierta.",
   "git.turn.confirm": "¿Incluir todos los cambios preparados?",
+  "git.filterFiles": "Filtrar cambios por ruta",
+  "git.noMatchingFiles": "Ningún archivo coincide",
   "git.turn.stage": "Preparar los archivos de la lista",
   "git.turn.unstage": "Retirar de la preparación los archivos de la lista",
   "git.assist.generate": "Generar mensaje",
@@ -894,7 +896,7 @@ export const es: Messages = {
   'error.git.discardStatusChanged': 'El estado de Git de «{path}» ha cambiado. Actualiza y vuelve a intentarlo.',
   'dialog.gitUndoCommit.title': 'Deshacer el último commit',
   'dialog.gitUndoCommit.message':
-    'Se retira el último commit, sus cambios quedan preparados y el mensaje vuelve al campo. Los commits ya publicados reescribirán el historial remoto.',
+    "Se deshará el último commit y los cambios quedarán preparados. El mensaje se restaurará solo si el borrador está vacío. Si ya se subió el commit, el historial local diferirá del remoto.",
   'dialog.gitUndoCommit.confirm': 'Deshacer commit',
   'dialog.gitResetAll.title': '¿Restablecer todos los cambios?',
   'dialog.gitResetAll.message': 'Se descartan todos los cambios rastreados preparados y no preparados, y los archivos vuelven a HEAD. Los archivos sin seguimiento se conservan. Los cambios sin guardar en archivos abiertos se pierden. Esta acción no se puede deshacer.',
@@ -998,6 +1000,7 @@ export const es: Messages = {
 
   'quickopen.placeholder': 'Busca archivos, @ para símbolos o :línea para saltar',
   'quickopen.indexing': 'Indexando…',
+  "quickopen.indexFailed": "No se pudo indexar {project}. {error}",
   'quickopen.truncated':
     'Hay demasiados archivos; el índice se ha truncado y puede que falten archivos',
   'quickopen.building': 'Creando el índice de archivos…',
@@ -1009,6 +1012,7 @@ export const es: Messages = {
   'commands.noResults': 'Ningún comando coincide',
 
   'projects.title': 'Cambiar de proyecto',
+  "projects.search": "Buscar proyectos por nombre o ruta",
   'projects.openFolder': 'Abrir carpeta',
   'projects.empty': 'Todavía no hay proyectos recientes',
   'projects.opened': 'Abiertos',

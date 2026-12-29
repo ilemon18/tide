@@ -491,6 +491,33 @@ describe('navigation history', () => {
     expect(tabs.canNavigate('forward')).toBe(false)
   })
 
+  it('releases Back immediately when a tab click supersedes a slow ordinary preview', async () => {
+    const tabs = useTabs.getState()
+    vi.mocked(api.readFile).mockResolvedValueOnce({ content: 'old', binary: false, size: 3, mtime: 1 })
+    const pending = tabs.openFile('/repo', 'slow.ts')
+    tabs.activate(b.id)
+    expect(tabs.canNavigate('back')).toBe(true)
+    await pending
+    expect(useTabs.getState().activeId).toBe(b.id)
+    expect(createFileState).not.toHaveBeenCalled()
+    expect(useWorkspaceCalls.requestTreeReveal).toHaveBeenCalledOnce()
+    await tabs.navigate('back')
+    expect(useTabs.getState().activeId).toBe(a.id)
+  })
+
+  it('keeps independent preview requests in both panes', async () => {
+    vi.mocked(api.readFile).mockResolvedValue({ content: 'test', binary: false, size: 4, mtime: 1 })
+    const tabs = useTabs.getState()
+    await Promise.all([
+      tabs.openFile('/repo', 'left.ts', { groupId: 'primary' }),
+      tabs.openFile('/repo', 'right.ts', { groupId: 'secondary' }),
+    ])
+    expect(useTabs.getState().groups.map(group => group.activeId)).toEqual([
+      fileTabId('/repo', 'left.ts'), fileTabId('/repo', 'right.ts'),
+    ])
+    expect(useTabs.getState().opening).toBe(false)
+  })
+
   it('follows directory renames, skips deletions and clears history on project change', async () => {
     const tabs = useTabs.getState()
     tabs.activate(b.id)
@@ -506,6 +533,28 @@ describe('navigation history', () => {
 })
 
 describe('collapse empty panes', () => {
+  it('selects the next surviving neighbour after a batch close and falls back left at the end', async () => {
+    split(['a', 'b', 'c', 'd', 'e'].map(id => tab(id)), [chat])
+    const tabs = useTabs.getState()
+    tabs.activate('b')
+    await tabs.closeTabs(['b', 'c'])
+    expect(useTabs.getState().activeId).toBe('d')
+    await tabs.closeActive()
+    expect(useTabs.getState().activeId).toBe('e')
+    await tabs.closeActive()
+    expect(useTabs.getState().activeId).toBe('a')
+  })
+
+  it('keeps the other view after a repeated close request from the original pane', async () => {
+    split([file, tab('next'), tab('last')], [file])
+    const tabs = useTabs.getState()
+    tabs.activate(file.id, 'primary')
+    await tabs.closeIn(file.id, 'primary')
+    await tabs.closeIn(file.id, 'primary')
+    expect(useTabs.getState().groups.map(group => group.activeId)).toEqual(['next', file.id])
+    expect(useTabs.getState().closedTabs).toEqual([])
+  })
+
   it.each(['row', 'column'] as const)('expands a remaining Agent after closing the last primary tab in a %s split', async orientation => {
     split([file], [chat], orientation)
     await useTabs.getState().closeIn(file.id, 'primary')
@@ -1323,6 +1372,43 @@ it('clears the external-change marker when reloading from disk', async () => {
   expect(useTabs.getState().tabs[0]).toMatchObject({ dirty: false, diskChanged: false, mtime: 20, size: 4 })
 })
 
+it.each(['before', 'during'])('protects edits made %s the reload after search replacement', async when => {
+  const id = fileTabId('/repo', 'source.ts')
+  split([{ ...tab(id), rel: 'source.ts', mtime: 10 }], [chat])
+  const edit = () => {
+    vi.mocked(getEditorState).mockReturnValue(editorDoc('mine'))
+    useTabs.getState().markDirty(id)
+  }
+  vi.mocked(api.readFile).mockResolvedValueOnce({ content: 'disk', size: 4, mtime: 20, binary: false })
+  if (when === 'before') edit()
+  const reading = useTabs.getState().reload('/repo', 'source.ts', { silent: true })
+  if (when === 'during') edit()
+  await reading
+  expect(useTabs.getState().tabs[0]).toMatchObject({ dirty: true, diskChanged: true, mtime: 10 })
+  expect(recoveryDocument(id)?.toString()).toBe('mine')
+  expect(createFileState).not.toHaveBeenCalled()
+  expect(dropEditorState).not.toHaveBeenCalled()
+  expect(await useTabs.getState().save(id, { quiet: true })).toBe(false)
+})
+
+it('retains edits made while a confirmed disk reload loads the language', async () => {
+  const id = fileTabId('/repo', 'source.ts')
+  split([{ ...tab(id), rel: 'source.ts', dirty: true, diskChanged: true, mtime: 10 }], [chat])
+  vi.mocked(getEditorState).mockReturnValue(editorDoc('before'))
+  vi.mocked(api.readFile).mockResolvedValueOnce({ content: 'disk', size: 4, mtime: 20, binary: false })
+  vi.mocked(createFileState).mockImplementationOnce(async (_opts, replaceIf) => {
+    expect(replaceIf()).toBe(true)
+    vi.mocked(getEditorState).mockReturnValue(editorDoc('after'))
+    expect(replaceIf()).toBe(false)
+    return null
+  })
+  await useTabs.getState().reload('/repo', 'source.ts')
+  expect(useTabs.getState().tabs[0]).toMatchObject({ dirty: true, diskChanged: true, mtime: 10 })
+  expect(recoveryDocument(id)?.toString()).toBe('after')
+  expect(dropEditorState).not.toHaveBeenCalled()
+  expect(toast).toHaveBeenCalledWith('diskCompare.stale', 'warning')
+})
+
 it('reloads a tab with its remembered cursor so a background state does not snap to line 1', async () => {
   const id = fileTabId('/repo', 'cursor.ts')
   const file: Tab = { ...tab(id), id, rel: 'cursor.ts', dirty: false, mtime: 10, size: 3 }
@@ -1334,7 +1420,7 @@ it('reloads a tab with its remembered cursor so a background state does not snap
   vi.mocked(createFileState).mockResolvedValue({} as never)
 
   await useTabs.getState().reload('/repo', 'cursor.ts')
-  expect(createFileState).toHaveBeenCalledWith(expect.objectContaining({ cursor: { line: 40, col: 7 } }))
+  expect(createFileState).toHaveBeenCalledWith(expect.objectContaining({ cursor: { line: 40, col: 7 } }), expect.any(Function))
 })
 
 it('keeps the current position on a manual reload instead of jumping to line 1', async () => {

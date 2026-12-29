@@ -579,11 +579,17 @@ fn push_pair(
         return;
     };
     if staged {
+        let old_path = original
+            .filter(|_| x == 'R')
+            .and_then(|bytes| to_workspace_rel(&String::from_utf8_lossy(bytes), prefix));
+        // Moving into the workspace also stages a deletion outside it. Count that side
+        // without exposing an out-of-scope path to file actions. Copies leave the source intact.
+        if x == 'R' && original.is_some() && old_path.is_none() {
+            status.staged_outside_root += 1;
+        }
         status.staged.push(GitFile {
             path: rel.clone(),
-            old_path: original
-                .filter(|_| x == 'R')
-                .and_then(|bytes| to_workspace_rel(&String::from_utf8_lossy(bytes), prefix)),
+            old_path,
             status: x.to_string(),
         });
     }
@@ -768,6 +774,14 @@ pub(super) fn read_status(root_path: &Path) -> AppResult<GitStatus> {
         status.branch = "(detached)".to_string();
     }
     staged.update(status.head.as_bytes());
+    staged.update([0]);
+    staged.update(status.branch.as_bytes());
+    if let Some(op) = &status.operation {
+        staged.update([0]);
+        staged.update(op.kind.as_bytes());
+        staged.update([0]);
+        staged.update(status.pending_message.as_bytes());
+    }
     status.staged_fingerprint = format!("{:x}", staged.finalize());
     status.staged.sort_by(|a, b| a.path.cmp(&b.path));
     status.changes.sort_by(|a, b| a.path.cmp(&b.path));
@@ -2164,11 +2178,21 @@ fn unstage_paths(root_path: &Path, paths: &[String]) -> AppResult<()> {
     ];
     args.extend(paths.iter().cloned());
     let refs: Vec<&str> = args.iter().map(|s| s.as_str()).collect();
-    let (ok, text) = run_text(&root_str, &refs)?;
+    let (ok, text) = run_text_with_timeout(&root_str, &refs)?;
     if ok {
         return Ok(());
     }
-    // No HEAD before the first commit; fall back to removing from the index
+    // An index lock, missing path or damaged HEAD must not turn a failed restore into a
+    // staged deletion. Only allow removal when Git positively identifies an unborn branch.
+    const UNBORN: &str = "# branch.oid (initial)\0";
+    let (status_ok, header) = run_text_limited(
+        &root_str,
+        &["status", "--porcelain=v2", "--branch", "-z", "-uno", "--ignore-submodules=all"],
+        UNBORN.len(),
+    )?;
+    if !status_ok || header != UNBORN {
+        return Err(AppError::new(text.trim().to_owned()));
+    }
     let mut fallback: Vec<String> = vec![
         "--literal-pathspecs".into(),
         "rm".into(),
@@ -2179,7 +2203,7 @@ fn unstage_paths(root_path: &Path, paths: &[String]) -> AppResult<()> {
     ];
     fallback.extend(paths.iter().cloned());
     let frefs: Vec<&str> = fallback.iter().map(|s| s.as_str()).collect();
-    let (ok2, text2) = run_text(&root_str, &frefs)?;
+    let (ok2, text2) = run_text_with_timeout(&root_str, &frefs)?;
     if !ok2 {
         return Err(AppError::new(format!("{}\n{}", text.trim(), text2.trim())));
     }
@@ -2713,6 +2737,16 @@ fn check_submodule_worktrees(root: &str) -> AppResult<()> {
     Ok(())
 }
 
+fn reviewed_operation(root_path: &Path, expected: &str) -> AppResult<Option<GitOperation>> {
+    let current = read_status(root_path)?;
+    if !current.is_repo || current.error.is_some() || !current.conflicts.is_empty()
+        || current.staged_fingerprint != expected
+    {
+        return Err(AppError::c("git.stagedChanged"));
+    }
+    Ok(current.operation)
+}
+
 pub(super) fn commit_with_options(
     root_path: &Path,
     message: &str,
@@ -2746,10 +2780,7 @@ pub(super) fn commit_with_options(
             .env("GIT_AUTHOR_EMAIL", &identity.email);
     }
     if let Some(expected) = &options.expected_staged {
-        let current = read_status(root_path)?;
-        if !current.is_repo || current.error.is_some() || current.operation.is_some()
-            || !current.conflicts.is_empty() || &current.staged_fingerprint != expected
-        {
+        if reviewed_operation(root_path, expected)?.is_some() {
             return Err(AppError::c("git.stagedChanged"));
         }
     }
@@ -3884,12 +3915,14 @@ pub fn git_continue(
     state: State<'_, AppState>,
     root: String,
     message: Option<String>,
+    expected_staged: String,
     identity: Option<super::git_ui::GitIdentity>,
 ) -> AppResult<super::git_history::CommitResult> {
     let root_path = state.authorize(&root)?;
     let root_str = root_path.to_string_lossy().to_string();
     let paths = repo_paths(&root_str)?.ok_or_else(|| AppError::c("git.notRepo"))?;
-    let op = detect_operation(&paths.gitdir).ok_or_else(|| AppError::c("git.noOperation"))?;
+    let op = reviewed_operation(&root_path, &expected_staged)?
+        .ok_or_else(|| AppError::c("git.noOperation"))?;
     let hooks = if suppress_history_hooks(&op.kind) {
         Some(GitHooksDisabled::new()?)
     } else {
@@ -4298,6 +4331,36 @@ mod tests {
         super::unstage_paths(&repo.root, &["[ab].txt".into()]).unwrap();
         assert!(repo.git(&["diff", "--cached", "--name-only"]).is_empty());
     }
+
+    #[test]
+    fn unstage_on_an_unborn_branch_keeps_other_entries_and_the_worktree() {
+        let repo = TestRepo::new();
+        repo.write("[ab].txt", "literal");
+        repo.write("a.txt", "other");
+        repo.git(&["add", "--all"]);
+        super::unstage_paths(&repo.root, &["[ab].txt".into()]).unwrap();
+        assert_eq!(repo.git(&["ls-files"]).trim(), "a.txt");
+        assert_eq!(repo.read("[ab].txt"), "literal");
+    }
+
+    #[test]
+    fn unstage_keeps_the_original_restore_error_and_index_when_head_exists() {
+        let repo = TestRepo::new();
+        repo.write("a", "base");
+        repo.commit();
+        repo.write("a", "staged");
+        repo.git(&["add", "a"]);
+        repo.write(".git/index.lock", "busy");
+        let (ok, original) = run_text(
+            repo.path(),
+            &["--literal-pathspecs", "restore", "--staged", "--", "a"],
+        ).unwrap();
+        assert!(!ok);
+        let error = super::unstage_paths(&repo.root, &["a".into()]).unwrap_err();
+        assert_eq!(error.params["message"], original.trim());
+        assert_eq!(repo.git(&["show", ":a"]), "staged");
+    }
+
     #[cfg(unix)]
     #[test]
     fn batch_remove_unlinks_a_symlink_without_touching_its_outside_target() {
@@ -4576,6 +4639,45 @@ mod tests {
         options.expected_staged = Some(super::read_status(&root).unwrap().staged_fingerprint);
         super::commit_with_options(&root, "confirmed", &options).unwrap();
         assert_eq!(repo.git(&["show", "HEAD:other"]), "second version\n");
+    }
+
+    #[test]
+    fn continuing_requires_the_reviewed_operation_message_and_index() {
+        let repo = TestRepo::new();
+        repo.write("a.txt", "base\n");
+        repo.commit();
+        let head = repo.git(&["rev-parse", "HEAD"]);
+        repo.write(".git/MERGE_HEAD", &head);
+        repo.write(".git/MERGE_MSG", "Merge feature\n");
+        let fingerprint = read_status(&repo.root).unwrap().staged_fingerprint;
+        let reviewed = || super::reviewed_operation(&repo.root, &fingerprint);
+        assert_eq!(reviewed().unwrap().unwrap().kind, "merge");
+        repo.write(".git/MERGE_MSG", "Merge other\n");
+        assert_eq!(reviewed().err().unwrap().code, "git.stagedChanged");
+        repo.write(".git/MERGE_MSG", "Merge feature\n");
+        repo.write("a.txt", "changed\n");
+        repo.git(&["add", "a.txt"]);
+        assert_eq!(reviewed().err().unwrap().code, "git.stagedChanged");
+    }
+
+    #[test]
+    fn incoming_rename_counts_the_hidden_deletion_without_exposing_its_path() {
+        let repo = TestRepo::new();
+        let root = repo.root.join("app");
+        std::fs::create_dir(&root).unwrap();
+        repo.git(&["config", "status.renames", "true"]);
+        repo.write("outside.txt", "incoming\n");
+        repo.commit();
+        repo.git(&["mv", "outside.txt", "app/inside.txt"]);
+        let status = read_status(&root).unwrap();
+        assert_eq!(status.staged.len(), 1);
+        assert_eq!(status.staged[0].status, "R");
+        assert_eq!(status.staged[0].path, "inside.txt");
+        assert_eq!(status.staged[0].old_path, None);
+        assert_eq!(status.staged_outside_root, 1);
+        let full = read_status(&repo.root).unwrap();
+        assert_eq!(full.staged_outside_root, 0);
+        assert_eq!(full.staged[0].old_path.as_deref(), Some("outside.txt"));
     }
 
     #[test]

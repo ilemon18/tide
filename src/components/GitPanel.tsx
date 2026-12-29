@@ -19,6 +19,7 @@ import {
 import { useWorkspace } from '../store/workspace'
 import { GitSyncButton } from './GitSyncButton'
 import { useGit } from '../store/git'
+import { setGitCommitDraft, useGitCommitDraft } from '../store/gitCommitDraft'
 import { useTabs } from '../store/tabs'
 import { useBlame } from '../store/blame'
 import { useAgent } from '../store/agent'
@@ -262,7 +263,6 @@ const GitFileRow = memo(function GitFileRow({
   const [focused, setFocused] = useState(false)
   const actionsVisible = hovered || focused
   const hideStatus = hovered && !conflictGroup && file.status === 'M'
-  const actions = rowActions(file)
   const openMore = (event: React.MouseEvent<HTMLButtonElement>) => {
     event.stopPropagation()
     const rect = event.currentTarget.getBoundingClientRect()
@@ -308,6 +308,7 @@ const GitFileRow = memo(function GitFileRow({
       tabIndex={0}
       role="option"
       aria-selected={selected}
+      aria-current={active || undefined}
       data-active={active}
       className={`git-file-row group absolute left-0 right-0 top-0 flex h-7 cursor-pointer items-center gap-1.5 overflow-hidden pl-3 pr-2 text-sm text-fg/90 row-hover ${
         selected ? 'git-file-row-selected' : active ? 'git-file-row-active' : ''
@@ -315,7 +316,7 @@ const GitFileRow = memo(function GitFileRow({
       style={{ transform: `translateY(${index * FILE_ROW_H}px)` }}
       data-focus-path={joinRel(rootId, file.path)}
       aria-description={joinRel(rootId, file.path)}
-      title={file.path}
+      title={fileLabel(file)}
     >
       <StagingCheckbox checked={group === 'staged'} label={t(group === 'staged' ? 'git.unstageFile' : 'git.stageFile', { path: file.path })} disabled={busy || file.path.endsWith('/')}
         onChange={() => onToggleStaging(file, group)} />
@@ -337,11 +338,11 @@ const GitFileRow = memo(function GitFileRow({
       )}
       {actionsVisible ? (
         <span className={`git-row-actions flex shrink-0 items-center gap-0.5 ${hideStatus ? 'ml-auto' : ''}`}>
-          {actions.map((item) => (
+          {rowActions(file).map((item) => (
             <IconButton size="xs"
               key={item.title}
               data-secondary={item.danger || undefined}
-              disabled={busy || item.disabled}
+              disabled={busy || item.disabled || file.path.endsWith('/')}
               danger={item.danger}
               label={item.title}
               onClick={(event) => {
@@ -373,6 +374,7 @@ type VirtualFileRowsProps = {
   rootId: string
   reviewPaths: ReadonlySet<string>
   files: GitFile[]
+  sourceFiles: GitFile[]
   busy: boolean
   conflictGroup: boolean
   rowActions: RowActionFactory
@@ -391,6 +393,7 @@ const VirtualFileRows = memo(function VirtualFileRows({
   rootId,
   reviewPaths,
   files,
+  sourceFiles,
   busy,
   conflictGroup,
   rowActions,
@@ -402,13 +405,14 @@ const VirtualFileRows = memo(function VirtualFileRows({
   onToggleStaging,
   label,
 }: VirtualFileRowsProps) {
-  const parents = useMemo(() => distinguishingParents(files.map(file => file.path)), [files])
+  // Preserve distinguishing suffixes while typing without regrouping the entire list on every key.
+  const parents = useMemo(() => distinguishingParents(sourceFiles.map(file => file.path)), [sourceFiles])
   const scroll = useContext(GitScrollContext)
   const activeRel = useTabs((state) => {
     const active = state.tabs.find((tab) => tab.id === state.activeId)
     return active &&
       active.root === rootId &&
-      (active.kind === 'file' || active.kind === 'diff')
+      (active.kind === 'file' || (active.kind === 'diff' && group === (active.staged ? 'staged' : 'changes')))
       ? active.rel
       : null
   })
@@ -514,8 +518,14 @@ const RepoSection = memo(function RepoSection({
   const temporaryIdentity = useGit((s) => (s.temporaryIdentityRoot === root.id ? s.temporaryIdentity : null))
   const loadIdentity = useGit((s) => s.loadIdentity)
 
-  const [message, setMessage] = useState('')
+  const operation = status?.operation ?? null
+  const draft = useGitCommitDraft(state => state[root.id])
+  const [operationMessage, setOperationMessage] = useState<string | null>(null)
+  const [amendMessage, setAmendMessage] = useState('')
   const [amend, setAmend] = useState(false)
+  const message = operation
+    ? operationMessage ?? status?.pendingMessage.trim() ?? ''
+    : draft?.message ?? (amend ? amendMessage : '')
   const [skipHooks, setSkipHooks] = useState(false)
   const [commitMenu, setCommitMenu] = useState<{ x: number; y: number; anchor: HTMLButtonElement } | null>(null)
   const [historyMenu, setHistoryMenu] = useState<{ x: number; y: number } | null>(null)
@@ -523,30 +533,58 @@ const RepoSection = memo(function RepoSection({
   useEffect(() => {
     void loadIdentity(root.id)
   }, [loadIdentity, root.id])
+  // Automatically supplied operation and amend messages never replace the ordinary draft.
+  const amendRead = useRef<symbol | null>(null)
+  useLayoutEffect(() => {
+    amendRead.current = null
+    setOperationMessage(null)
+    setAmend(false)
+    setSkipHooks(false)
+  }, [operation?.kind, status?.pendingMessage, status?.head, status?.branch])
   useEffect(() => {
-    if (!amend || message.trim()) return
-    let current = true
-    void api.gitLastMessage(root.id).then(value => { if (current && !touched.current) setMessage(previous => previous.trim() ? previous : value) }).catch(() => {})
-    return () => { current = false }
-    // Auto-fill once on enabling Amend, preserving subsequent typing.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    setAmendMessage('')
+    if (!amend || useGitCommitDraft.getState()[root.id]) return
+    const ticket = Symbol()
+    amendRead.current = ticket
+    void api.gitLastMessage(root.id).then(value => {
+      if (amendRead.current === ticket) setAmendMessage(value)
+    }).catch(() => {})
+    return () => { amendRead.current = null }
   }, [amend, root.id])
-  /** Last content auto-filled into the box: only overwrite while it still equals it */
-  const autoFilled = useRef('')
-  /** Whether the user has touched the box */
-  const touched = useRef(false)
+  const setMessage = useCallback((value: string) => {
+    if (operation) {
+      setOperationMessage(value)
+      return
+    }
+    amendRead.current = null
+    setAmendMessage('')
+    setGitCommitDraft(root.id, value)
+  }, [operation, root.id])
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>({})
   const [menu, setMenu] = useState<{ x: number; y: number } | null>(null)
   /** null = not asked yet; only read when the more-actions menu opens */
   const [stashCount, setStashCount] = useState<number | null>(null)
-  const groups = useMemo<Record<FileGroup, GitFile[]>>(() => {
+  const [pathFilter, setPathFilter] = useState<string | null>(null)
+  const filterInput = useRef<HTMLInputElement>(null)
+  const filterButton = useRef<HTMLButtonElement>(null)
+  const query = pathFilter?.trim().replaceAll('\\', '/').toLowerCase() ?? ''
+  const filtered = !!turn || !!query
+  const sourceGroups = useMemo<Record<FileGroup, GitFile[]>>(() => {
     const staged = status?.staged ?? []
     const changes = [...(status?.changes ?? []), ...(status?.untracked ?? [])]
     // Conflicts always remain reachable, including those blocking an operation outside this turn.
     return { conflicts: status?.conflicts ?? [], staged: turn ? staged.filter(turn.includes) : staged,
       changes: turn ? changes.filter(turn.includes) : changes }
-  }, [status, turn])
-  const review = useTurnReview(turn, groups, status?.head)
+  }, [status?.staged, status?.changes, status?.untracked, status?.conflicts, turn])
+  // Searching the current list must not restart the Agent's snapshot comparison on each key.
+  const review = useTurnReview(turn, sourceGroups, status?.head)
+  const groups = useMemo(() => {
+    if (!query) return sourceGroups
+    const matches = (file: GitFile) =>
+      file.path.toLowerCase().includes(query) || file.oldPath?.toLowerCase().includes(query)
+    return { conflicts: sourceGroups.conflicts, staged: sourceGroups.staged.filter(matches),
+      changes: sourceGroups.changes.filter(matches) }
+  }, [query, sourceGroups])
   const hiddenStaged = (status?.staged.length ?? 0) - groups.staged.length
   const outside = hiddenStaged + (status?.stagedOutsideRoot ?? 0)
   const indexPending = useGit(s => !!s.indexPending[root.id])
@@ -558,24 +596,19 @@ const RepoSection = memo(function RepoSection({
   } | null>(null)
   const textareaRef = useRef<HTMLTextAreaElement>(null)
   useLayoutEffect(() => {
+    setPathFilter(null)
     setFileMenu(null)
     setMenu(null)
     setSelection(previous => previous.group ? { group: null, paths: [], anchor: null } : previous)
     if (turn?.target) setCollapsed(previous => Object.keys(previous).length ? {} : previous)
-  }, [turn?.target])
-  useEffect(() => {
-    const restoreMessage = (event: Event) => {
-      const detail = (event as CustomEvent<{ root: string; message: string }>).detail
-      if (detail?.root !== root.id) return
-      setMessage(detail.message)
-      autoFilled.current = detail.message
-      touched.current = false
-    }
-    window.addEventListener('git:restore-undone-commit', restoreMessage)
-    return () => window.removeEventListener('git:restore-undone-commit', restoreMessage)
-  }, [root.id])
+  }, [turn?.target, operation?.kind])
   const closeHistory = useCallback((restoreFocus = false) => { setHistoryMenu(null); if (restoreFocus) textareaRef.current?.focus() }, [])
-  const replaceDraft = useCallback((value: string) => { touched.current = true; autoFilled.current = ''; setMessage(value); setHistoryMenu(null); textareaRef.current?.focus() }, [])
+  const replaceDraft = useCallback((value: string) => {
+    if (!textareaRef.current) return
+    setMessage(value)
+    setHistoryMenu(null)
+    textareaRef.current.focus()
+  }, [setMessage])
 
   const onFileMenu = useCallback<OpenFileMenu>((file, group, x, y) => {
     setMenu(null)
@@ -629,35 +662,13 @@ const RepoSection = memo(function RepoSection({
     if (fileMenu.files.some(target => !files.some(file => file.path === target.path && file.status === target.status))) setFileMenu(null)
   }, [groups, fileMenu])
 
-  const operation = status?.operation ?? null
-  const opKey = operation ? `${operation.kind}\u0000${status?.pendingMessage ?? ''}` : ''
-  const stagedAssistEnabled = Boolean(agentEnabled && (!turn || !outside) && !operation && !status?.conflicts.length && status?.staged.length)
+  const stagedAssistEnabled = Boolean(agentEnabled && !outside && !operation && !status?.conflicts.length && status?.staged.length)
   const stagedActions = useGitStagedActions({
     root: root.id,
     message,
     onApply: replaceDraft,
     enabled: stagedAssistEnabled,
   })
-
-  // A conflict operation is in progress: prefill the commit box with the message it expects.
-  // Only write when the user has not touched it (empty or still the last auto value), so no refresh
-  // overwrites what is being typed.
-  useEffect(() => {
-    if (!opKey) {
-      if (!touched.current && message === autoFilled.current) setMessage('')
-      autoFilled.current = ''
-      touched.current = false
-      return
-    }
-    const next = (status?.pendingMessage ?? '').trim()
-    if (!next) return
-    if (!touched.current && (message.length === 0 || message === autoFilled.current)) {
-      autoFilled.current = next
-      setMessage(next)
-    }
-    // message deliberately not a dep: a status refresh must not wipe what the user just typed
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [opKey])
 
   const toggle = (key: string) => setCollapsed((c) => ({ ...c, [key]: !c[key] }))
 
@@ -671,23 +682,24 @@ const RepoSection = memo(function RepoSection({
   }
 
   const afterCommit = () => {
-    setMessage('')
+    setOperationMessage(null)
     setAmend(false); setSkipHooks(false)
-    autoFilled.current = ''
-    touched.current = false
     refreshBlame()
   }
 
   // Optimistic rows have no confirmed index fingerprint. Never commit only hidden files.
-  const canCommitTurn = !turn || Boolean(status?.stagedFingerprint && !status.conflicts.length &&
-    !indexPending && (groups.staged.length || !outside))
+  // Pin ordinary commits too when a confirmed index is available. A quick Stage + Commit still
+  // drains the queued write, whose resulting fingerprint does not exist yet.
+  const guardIndex = filtered || outside > 0 || Boolean(status?.stagedFingerprint && !indexPending)
+  const canCommitIndex = !guardIndex || Boolean(status?.stagedFingerprint && !indexPending && (groups.staged.length || !outside))
   const canSubmit = operation
     ? !turn && status?.conflicts.length === 0 && status.staged.length > 0 && busy === null
-    : Boolean(status && message.trim() && (status.staged.length > 0 || (amend && status.head)) && busy === null && canCommitTurn)
+    : Boolean(status && !status.conflicts.length && message.trim() && (status.staged.length > 0 || (amend && status.head)) && busy === null && canCommitIndex)
 
   const submitHint = canSubmit || !status ? undefined
     : busy ? undefined
-    : status.conflicts.length && (operation || turn) ? t('git.needResolve')
+    : status.conflicts.length ? t('git.needResolve')
+    : filtered && (operation || (hiddenStaged && !groups.staged.length)) ? t('git.turn.showAllToContinue')
     : !status.staged.length && !(amend && status.head && !operation) ? t('git.needStage')
     : !operation && !message.trim() ? t('git.needMessage') : undefined
   const remoteAction = busy === 'push' ? t('git.pushing')
@@ -705,11 +717,12 @@ const RepoSection = memo(function RepoSection({
       })
       return
     }
-    if (turn) {
+    if (guardIndex) {
       const ui = useUi.getState()
       if (ui.confirmReq) return
       if (outside) {
-        const names = hiddenStaged <= VISIBLE_TURN_FILES ? status.staged.filter(file => !turn.includes(file)).map(fileLabel) : []
+        const visible = new Set(groups.staged)
+        const names = hiddenStaged <= VISIBLE_TURN_FILES ? status.staged.filter(file => !visible.has(file)).map(fileLabel) : []
         const ok = await ui.confirm({
           title: t('git.turn.confirm'),
           message: [hiddenStaged ? t('git.turn.outside', { count: hiddenStaged }) : '', ...names,
@@ -717,17 +730,19 @@ const RepoSection = memo(function RepoSection({
           confirmText: submitLabel,
           confirmOnEnter: false,
         })
-        if (!ok) return
+        if (!ok || !textareaRef.current || (query && filterInput.current?.value !== pathFilter)) return
+        if (useGitCommitDraft.getState()[root.id] !== draft) return textareaRef.current.focus()
       }
       const git = useGit.getState()
-      if (!isCurrentTurn(turn) || git.busy || git.indexPending[root.id] ||
+      if ((turn && !isCurrentTurn(turn)) || git.busy || git.indexPending[root.id] ||
           git.statuses[root.id]?.stagedFingerprint !== status.stagedFingerprint) {
         ui.toast(t('error.git.stagedChanged'), 'info')
         return
       }
     }
-    const ok = await commit(root.id, message, { amend, skipHooks, ...(turn ? { expectedStaged: status.stagedFingerprint } : {}) })
+    const ok = await commit(root.id, message, { amend, skipHooks, ...(guardIndex ? { expectedStaged: status.stagedFingerprint } : {}) })
     if (ok) {
+      setPathFilter(current => current === pathFilter ? null : current)
       afterCommit()
       if (turn && useGit.getState().turnFilter === turn.target) useGit.getState().setTurnFilter(null)
     }
@@ -793,7 +808,7 @@ const RepoSection = memo(function RepoSection({
       <div>
         <div className="group flex items-center gap-1.5 bg-hover pl-3 pr-2 py-[3px]">
           <StagingCheckbox showTip label={t(key === 'conflicts' ? 'git.markResolvedFirst' : key === 'staged'
-            ? turn ? 'git.turn.unstage' : 'git.unstageAll' : turn ? 'git.turn.stage' : 'git.stageAll')}
+            ? filtered ? 'git.turn.unstage' : 'git.unstageAll' : filtered ? 'git.turn.stage' : 'git.stageAll')}
             checked={key === 'staged'} disabled={busy !== null || key === 'conflicts' || files.every(file => file.path.endsWith('/'))}
             onChange={() => { const paths = files.filter(file => !file.path.endsWith('/')).map(file => file.path); if (key === 'staged') void unstage(root.id, paths); else void stage(root.id, paths) }} />
           <button aria-expanded={!isCollapsed} onClick={() => toggle(key)} className={`flex min-w-0 flex-1 items-center gap-1 text-left ${conflictGroup ? 'text-danger' : key === 'staged' ? 'text-accent' : 'text-fg/90'}`}>
@@ -825,6 +840,7 @@ const RepoSection = memo(function RepoSection({
             rootId={root.id}
             reviewPaths={review.paths}
             files={files}
+            sourceFiles={sourceGroups[key]}
             busy={busy !== null}
             conflictGroup={conflictGroup}
             rowActions={rowActions}
@@ -929,10 +945,8 @@ const RepoSection = memo(function RepoSection({
       onClick: () => {
         void undoLastCommit(root.id).then((message) => {
           if (message === null) return
-          // Put the last commit message back into the box so it can be edited and recommitted
-          setMessage(message)
-          autoFilled.current = message
-          touched.current = false
+          setAmend(false)
+          setSkipHooks(false)
           refreshBlame()
         })
       },
@@ -947,7 +961,7 @@ const RepoSection = memo(function RepoSection({
     {
       label: t('git.resetAll'),
       danger: true,
-      disabled: !!turn || busy !== null || Boolean(operation) || !status.head || trackedChanges === 0,
+      disabled: filtered || busy !== null || Boolean(operation) || !status.head || trackedChanges === 0,
       onClick: () => void resetAll(root.id),
     },
     { type: 'separator' },
@@ -1012,7 +1026,7 @@ const RepoSection = memo(function RepoSection({
       ]} /> : null}
       <div className="git-panel-tools flex flex-wrap items-center gap-1.5 px-2 py-1.5">
         {status.isRepo ? <ActionButton icon="git-graph" tip={t('git.graph.title')} onClick={() => useTabs.getState().openGitGraph(root.id)} /> : null}
-        <div className="min-w-0 flex-[1_1_5rem]">
+        <div className="min-w-0 flex-[1_1_3rem]">
           <button type="button" aria-label={status.branch} data-tip={status.branch}
             aria-haspopup="dialog" disabled={busy !== null || !status.head}
             onClick={() => useUi.getState().openBranchMenu({ root: root.id, localOnly: true })}
@@ -1022,6 +1036,11 @@ const RepoSection = memo(function RepoSection({
         </div>
         <div className="ml-auto flex items-center gap-0.5">
           {status.isRepo && <GitSyncButton root={root.id} status={status} busy={busy} />}
+          {!operation && (pathFilter !== null || sourceGroups.staged.length + sourceGroups.changes.length > 0) &&
+            <IconButton ref={filterButton} size="compact" label={t('git.filterFiles')} aria-pressed={pathFilter !== null}
+              onClick={() => setPathFilter(value => value === null ? '' : null)}>
+              <Icon name="filter" size={14} />
+            </IconButton>}
           <ActionButton icon={loading ? 'spinner' : 'refresh'} tip={t('git.refreshTip')} onClick={() => void refresh(root.id, true)} />
           <ActionButton
             icon="more"
@@ -1037,6 +1056,44 @@ const RepoSection = memo(function RepoSection({
           />
         </div>
       </div>
+
+      {pathFilter !== null && (
+        <div className="ui-field-group mx-2 mb-1.5 flex h-7 items-center gap-1.5 pl-2 pr-1">
+          <Icon name="search" size={13} className="shrink-0 text-muted" />
+          <input ref={filterInput} autoFocus aria-label={t('git.filterFiles')} placeholder={t('git.filterFiles')}
+            autoComplete="off" autoCorrect="off" autoCapitalize="none" spellCheck={false}
+            className="min-w-0 flex-1 bg-transparent text-sm outline-none" value={pathFilter}
+            onChange={event => {
+              setPathFilter(event.target.value)
+              setCollapsed(previous => previous.staged || previous.changes ? { conflicts: !!previous.conflicts } : previous)
+            }}
+            onKeyDown={event => {
+              if (event.nativeEvent.isComposing || event.keyCode === 229) return
+              if (event.key === 'Escape') {
+                event.preventDefault()
+                event.stopPropagation()
+                setPathFilter(null)
+                filterButton.current?.focus()
+              } else if (event.key === 'Enter' && query) {
+                event.preventDefault()
+                const group = !collapsed.staged && groups.staged.length ? 'staged' : 'changes'
+                const file = groups[group][0]
+                if (file && !collapsed[group] && !file.path.endsWith('/')) {
+                  setSelection({ group, paths: [file.path], anchor: file.path })
+                  void openDiff(root.id, file.path, group === 'staged')
+                }
+              }
+            }}
+          />
+          {query && <span className="shrink-0 text-2xs tabular-nums text-muted" aria-live="polite">
+            {groups.staged.length + groups.changes.length}/{sourceGroups.staged.length + sourceGroups.changes.length}
+          </span>}
+          {pathFilter && <IconButton size="xs" label={t('git.graph.clearSearch')}
+            onClick={() => { setPathFilter(''); filterInput.current?.focus() }}>
+            <Icon name="close" size={12} />
+          </IconButton>}
+        </div>
+      )}
 
       {menu ? (
         <ContextMenu
@@ -1106,6 +1163,9 @@ const RepoSection = memo(function RepoSection({
         <PullSummary key={pullSummary.range.after} root={root.id} summary={pullSummary} agentEnabled={agentEnabled} />
       </Suspense>}
       {turn && <GitPanelTurnFilter turn={turn} outside={hiddenStaged} review={review} operation={!!operation} />}
+      {!turn && hiddenStaged > 0 && <div aria-live="polite" className="px-2 pb-1.5 text-2xs text-warning">
+        {t('git.turn.outside', { count: hiddenStaged })}
+      </div>}
       {!!status.stagedOutsideRoot && <div className="px-2 pb-1.5 text-2xs text-warning">
         {t('git.turn.outsideRoot', { count: status.stagedOutsideRoot })}
       </div>}
@@ -1115,10 +1175,7 @@ const RepoSection = memo(function RepoSection({
           textareaRef={textareaRef}
           message={message}
           placeholder={operation ? t('git.commitPlaceholderOp', { label: operation.label }) : t('git.commitPlaceholder')}
-          onChange={value => {
-            touched.current = true
-            setMessage(value)
-          }}
+          onChange={setMessage}
           canSubmit={canSubmit}
           submitHint={submitHint}
           submitLabel={busy === 'commit' || busy === 'continue' ? t('git.processing') : submitLabel}
@@ -1136,7 +1193,7 @@ const RepoSection = memo(function RepoSection({
         />
       </div>
 
-      {empty && <TideEmptyState label={t(turn ? 'git.turn.empty' : 'git.pullSummary.noFiles')} />}
+      {empty && <TideEmptyState label={t(query ? 'git.noMatchingFiles' : turn ? 'git.turn.empty' : 'git.pullSummary.noFiles')} />}
 
       {renderGroup(
         'conflicts',
@@ -1167,7 +1224,7 @@ const RepoSection = memo(function RepoSection({
         'changes',
         t('git.section.changes'),
         changes,
-        turn ? [] : [
+        filtered ? [] : [
           {
             label: t('git.discardAllChanges'),
             icon: 'trash',

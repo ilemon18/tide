@@ -203,6 +203,8 @@ export const ja: Messages = {
   "git.turn.outside": "絞り込み対象外のステージ済みファイル {count} 件もコミットされます。",
   "git.turn.outsideRoot": "開いているフォルダー外のステージ済みファイル {count} 件もコミットされます。",
   "git.turn.confirm": "ステージ済みの変更をすべてコミットしますか？",
+  "git.filterFiles": "パスで変更を絞り込む",
+  "git.noMatchingFiles": "一致するファイルがありません",
   "git.turn.stage": "一覧のファイルをステージ",
   "git.turn.unstage": "一覧のファイルのステージを解除",
   "git.assist.generate": "コミット文を生成",
@@ -888,7 +890,7 @@ export const ja: Messages = {
   'error.git.discardStatusChanged': '「{path}」の Git 状態が変わりました。更新してから再試行してください。',
   'dialog.gitUndoCommit.title': '直前のコミットを取り消し',
   'dialog.gitUndoCommit.message':
-    '直前のコミットを取り消し、変更はステージに残したまま、メッセージを入力欄に戻します。プッシュ済みのコミットはリモート履歴を書き換えます。',
+    "直前のコミットを取り消し、変更はステージに残します。入力欄が空の場合のみ、メッセージを戻します。プッシュ済みの場合はローカルとリモートの履歴が異なる状態になります。",
   'dialog.gitUndoCommit.confirm': 'コミットを取り消し',
   'dialog.gitResetAll.title': 'すべての変更をリセットしますか？',
   'dialog.gitResetAll.message': 'ステージ済み・未ステージの追跡変更をすべて破棄し、ファイルを HEAD に戻します。未追跡ファイルは残ります。開いているファイルの未保存の編集内容は失われ、元に戻せません。',
@@ -989,6 +991,7 @@ export const ja: Messages = {
 
   'quickopen.placeholder': 'ファイルを検索、@ でシンボル、:行番号 で移動',
   'quickopen.indexing': 'インデックス作成中…',
+  "quickopen.indexFailed": "{project} のインデックスを作成できませんでした。{error}",
   'quickopen.truncated':
     'プロジェクトのファイルが多すぎるため、インデックスは途中で打ち切られました。一部のファイルは見つからない可能性があります',
   'quickopen.building': 'ファイルインデックスを作成中…',
@@ -1000,6 +1003,7 @@ export const ja: Messages = {
   'commands.noResults': '一致するコマンドがありません',
 
   'projects.title': 'プロジェクトを切り替え',
+  "projects.search": "名前またはパスでプロジェクトを検索",
   'projects.openFolder': 'フォルダーを開く',
   'projects.empty': '最近開いたプロジェクトはありません',
   'projects.opened': '開いている',

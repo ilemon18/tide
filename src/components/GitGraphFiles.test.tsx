@@ -51,6 +51,22 @@ it('opens an existing file in the editor on double-click', async () => {
   await waitFor(() => expect(mocks.openFile).toHaveBeenCalledWith('/repo', 'src/file.ts'))
 })
 
+it('retains scroll and folded folders for more files of one revision only', () => {
+  const files = Array.from({ length: 50 }, (_, i) => ({ path: `src/${i}.ts`, status: 'M' }))
+  const props = { root: '/repo', revision: 'first', files, tree: true, selected: '', onSelect: vi.fn() }
+  const view = render(<GitGraphFiles {...props} />)
+  const list = screen.getByRole('tree')
+  fireEvent.scroll(list, { target: { scrollTop: 480 } })
+  view.rerender(<GitGraphFiles {...props} files={[...files, { path: 'z', status: 'A' }]} />)
+  expect(list.scrollTop).toBe(480)
+  fireEvent.scroll(list, { target: { scrollTop: 0 } })
+  fireEvent.click(screen.getByRole('treeitem', { name: 'src' }))
+  view.rerender(<GitGraphFiles {...props} files={[...files, { path: 'src/b.ts', status: 'M' }]} />)
+  expect(screen.getByRole('treeitem', { name: 'src' }).getAttribute('aria-expanded')).toBe('false')
+  view.rerender(<GitGraphFiles {...props} revision="second" />)
+  expect(screen.getByRole('treeitem', { name: 'src' }).getAttribute('aria-expanded')).toBe('true')
+})
+
 it('keeps open and reveal disabled for a missing file while preserving path copying', async () => {
   mocks.statFile.mockRejectedValue(new Error('missing'))
   render(<GitGraphFiles root="/repo" files={[{ path: 'src/gone.ts', status: 'D' }]} tree={false} selected="" onSelect={vi.fn()} />)

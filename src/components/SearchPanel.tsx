@@ -1,7 +1,7 @@
-import { IconButton } from './Button'
+import { Button, IconButton } from './Button'
 import { PanelError, PanelLoading } from './PanelState'
 import { TideEmptyState } from './TideMark'
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import { useSearch } from '../store/search'
 import { useTabs } from '../store/tabs'
 import { useWorkspace } from '../store/workspace'
@@ -91,6 +91,7 @@ export function SearchPanel({ focusSeq }: { focusSeq: number }) {
   const total = useSearch((s) => s.total)
   const truncated = useSearch((s) => s.truncated)
   const running = useSearch((s) => s.running)
+  const replacing = useSearch(s => s.replacing)
   // The debounce window also counts as searching: old results are stale, so an empty list isn't the final answer
   const pending = useSearch((s) => s.pending)
   const searching = running || pending
@@ -129,6 +130,12 @@ export function SearchPanel({ focusSeq }: { focusSeq: number }) {
 
   const closeHistory = () => { setHistoryRoot(null); queryRef.current?.focus() }
   const historyOpen = !!project && historyRoot === project.id
+  const canSearch = !!project && !!query.trim() && !running && replacing !== project.id
+  const submitSearch = () => {
+    if (!canSearch) return
+    setHistoryRoot(null)
+    void useSearch.getState().run()
+  }
   const listRef = useRef<HTMLDivElement>(null)
   const parents = useMemo(() => distinguishingParents(results.map(file => file.file)), [results])
   const resultRows = useMemo(() => {
@@ -176,6 +183,21 @@ export function SearchPanel({ focusSeq }: { focusSeq: number }) {
     else if (top + RESULT_ROW_HEIGHT > list.scrollTop) list.scrollTop = top + RESULT_ROW_HEIGHT - list.clientHeight
   }
   const current = resultRows[cursor]
+  const handleSearchKey = (event: KeyboardEvent<HTMLInputElement>) => {
+    if (event.nativeEvent.isComposing || event.keyCode === 229 ||
+        event.altKey || event.metaKey || event.ctrlKey || event.shiftKey) return
+    if (event.key === 'Enter') {
+      event.preventDefault()
+      event.stopPropagation()
+      if (!event.repeat) submitSearch()
+    } else if (event.key === 'Escape' && historyOpen) {
+      event.stopPropagation()
+      closeHistory()
+    } else if (event.key === 'ArrowDown' && !historyOpen && !searching && !searchError && resultRows.length) {
+      event.preventDefault()
+      moveTo(0)
+    }
+  }
   const fileRow = (file: SearchFile, rowIndex: number) => {
     if (!project) return null
     const open = expanded[file.file] ?? true
@@ -187,7 +209,8 @@ export function SearchPanel({ focusSeq }: { focusSeq: number }) {
         data-search-row="file"
         data-current={current?.kind === 'file' && current.file === file}
         aria-expanded={open}
-        onClick={() => {
+        onClick={event => {
+          if ((event.target as Element).closest('button')) return
           setCursor(rowIndex)
           toggleExpanded(file.file)
         }}
@@ -217,6 +240,7 @@ export function SearchPanel({ focusSeq }: { focusSeq: number }) {
         {showReplace ? (
           <IconButton size="xs"
             label={t('search.replaceFile')}
+            disabled={searching || !!replacing}
             onClick={(e) => {
               e.stopPropagation()
               void replaceInFile(file.file)
@@ -235,7 +259,7 @@ export function SearchPanel({ focusSeq }: { focusSeq: number }) {
 
   const matchRow = (file: SearchFile, match: SearchMatch, index: number) => {
     if (!project) return null
-    // Both sides give ranges in characters (not bytes), so indent / CJK / tabs never shift
+    // Preview offsets and editor columns both count UTF-16 code units.
     const previewStart = Math.max(0, match.previewStart)
     const length = Math.max(0, match.previewLength)
     const before = match.preview.slice(0, previewStart)
@@ -248,15 +272,17 @@ export function SearchPanel({ focusSeq }: { focusSeq: number }) {
         data-search-row="match"
         data-focus-path={joinRel(project.id, file.file)}
         data-current={current?.kind === 'match' && current.match === match}
-        onClick={() =>
+        aria-disabled={searching}
+        onClick={event => {
+          if (searching || (event.target as Element).closest('button')) return
           void openAt(project.id, file.file, match.line, match.column, match.length)
-        }
+        }}
         // The preview sits under the file icon, so a match is indented by one gutter
         // and never by a nested tree step. The line number moved into the hover tip:
         // a numeric column here cost width the preview needs and pushed it right.
         // Not selectable: a selected row paints over the highlight and hides the match.
         data-tip={t('search.matchTip', { line: match.line, text: match.preview })}
-        className="group flex h-[22px] cursor-pointer select-none items-center gap-2 pl-8 pr-2 text-xs row-hover"
+        className="group flex h-[22px] cursor-pointer select-none items-center gap-2 pl-8 pr-2 text-xs row-hover aria-disabled:cursor-not-allowed"
       >
         <span className="min-w-0 flex-1 truncate text-muted">
           {before}
@@ -282,6 +308,7 @@ export function SearchPanel({ focusSeq }: { focusSeq: number }) {
         {showReplace ? (
           <IconButton size="xs"
             label={t('search.replaceOne')}
+            disabled={searching || !!replacing}
             onClick={(e) => {
               e.stopPropagation()
               void replaceMatchInFile(file.file, match.line, match.column)
@@ -308,32 +335,36 @@ export function SearchPanel({ focusSeq }: { focusSeq: number }) {
           >
             <Icon name={showReplace ? 'chevron-down' : 'chevron-right'} size={12} />
           </button>
-          <div className="flex min-w-0 flex-1 items-center gap-1 ui-field-group px-1.5">
-            <button type="button" disabled={!project} aria-expanded={historyOpen}
-              className={`shrink-0 cursor-pointer rounded p-0.5 hover:bg-hover ${historyOpen ? 'text-accent' : 'text-muted'}`}
-              aria-label={t('search.history')} data-tip={t('search.history')}
-              onClick={() => setHistoryRoot(historyOpen ? null : project?.id ?? null)}>
-              <Icon name="clock" size={13} />
-            </button>
+          <div className="flex min-w-0 flex-1 items-center gap-1 ui-field-group pl-1.5 pr-1">
             <input
               ref={queryRef}
               value={query}
               onChange={(e) => { setHistoryRoot(null); setQuery(e.target.value) }}
-              onKeyDown={event => {
-                if (event.nativeEvent.isComposing || event.keyCode === 229 || event.altKey || event.metaKey || event.ctrlKey || event.shiftKey) return
-                if (event.key === 'ArrowDown' && !historyOpen && !searching && !searchError && resultRows.length) {
-                  event.preventDefault()
-                  moveTo(0)
-                } else if (event.key === 'Escape' && historyOpen) {
-                  event.stopPropagation()
-                  closeHistory()
-                }
-              }}
+              onKeyDown={handleSearchKey}
               aria-label={t('search.placeholder')}
               placeholder={t('search.placeholder')}
               spellCheck={false}
               className="h-[26px] min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-muted"
             />
+            {query && <IconButton size="xs" label={t('commands.search.clear')}
+              onClick={() => { setQuery(''); closeHistory() }}>
+              <Icon name="close" size={12} />
+            </IconButton>}
+          </div>
+          <Button variant="primary" size="sm" className="h-7 w-7 px-0"
+            aria-label={t('search.placeholder')} data-tip={`${t('search.placeholder')} (↵)`} data-tip-keys=""
+            disabled={!canSearch} loading={running || (!!replacing && replacing === project?.id && pending)}
+            onClick={() => { submitSearch(); queryRef.current?.focus() }}>
+            <Icon name="search" size={15} />
+          </Button>
+        </div>
+        <div className="mt-1 flex items-center justify-between gap-1 pl-[22px]">
+          <IconButton size="xs" disabled={!project} aria-expanded={historyOpen} label={t('search.history')}
+            className={historyOpen ? 'text-accent' : undefined}
+            onClick={() => setHistoryRoot(historyOpen ? null : project?.id ?? null)}>
+            <Icon name="clock" size={13} />
+          </IconButton>
+          <div className="flex items-center gap-1">
             <OptionButton
               active={caseSensitive}
               label="Aa"
@@ -362,6 +393,7 @@ export function SearchPanel({ focusSeq }: { focusSeq: number }) {
               <input
                 aria-label={t('search.include')}
                 value={include}
+                onKeyDown={handleSearchKey}
                 onChange={(e) => setInclude(e.target.value)}
                 placeholder={t('search.includePlaceholder')}
                 spellCheck={false}
@@ -373,6 +405,7 @@ export function SearchPanel({ focusSeq }: { focusSeq: number }) {
               <input
                 aria-label={t('search.exclude')}
                 value={exclude}
+                onKeyDown={handleSearchKey}
                 onChange={(e) => setExclude(e.target.value)}
                 placeholder={t('search.excludePlaceholder')}
                 spellCheck={false}
@@ -388,6 +421,7 @@ export function SearchPanel({ focusSeq }: { focusSeq: number }) {
             <div className="flex min-w-0 flex-1 items-center ui-field-group px-1.5">
               <input
                 value={replacement}
+                aria-label={t('search.replacePlaceholder')}
                 onChange={(e) => setReplacement(e.target.value)}
                 placeholder={t('search.replacePlaceholder')}
                 spellCheck={false}
@@ -396,7 +430,7 @@ export function SearchPanel({ focusSeq }: { focusSeq: number }) {
             </div>
             <button
               onClick={() => void replaceAll()}
-              disabled={total === 0 || searching || !!searchError}
+              disabled={total === 0 || searching || !!replacing || !!searchError}
               className="h-[26px] rounded-[var(--r-control)] border border-line px-2 text-xs text-muted enabled:hover:bg-hover enabled:hover:text-fg disabled:opacity-40"
             >
               {t('search.replaceAll')}
@@ -445,11 +479,7 @@ export function SearchPanel({ focusSeq }: { focusSeq: number }) {
           </div>
         ) : null}
         {!searching && project && !searchError && !omitted.length && results.length === 0 ? (
-          <div className="flex h-full flex-col items-center justify-center gap-2">
-            <TideEmptyState className="flex-none" label={query.trim() ? t('search.noResults') : undefined} />
-            {query.trim() && <button type="button" className="rounded-control px-2 py-1 text-xs text-accent hover:bg-hover"
-              onClick={() => { setQuery(''); queryRef.current?.focus() }}>{t('commands.search.clear')}</button>}
-          </div>
+          <TideEmptyState className="h-full" label={query.trim() ? t('search.noResults') : undefined} />
         ) : null}
 
         {project && !searchError && resultRows.length > 0 ? (
@@ -472,9 +502,6 @@ export function SearchPanel({ focusSeq }: { focusSeq: number }) {
           <span className="min-w-0 truncate tabular-nums">
             {tp('search.results', results.length, { matches: total })}
           </span>
-          {searching && <span role="status" className="ml-auto shrink-0" aria-label={t('search.searching')}>
-            <Icon name="spinner" size={12} className="animate-spin" />
-          </span>}
           {truncated ? <span className="text-warning">{t('search.truncated')}</span> : null}
         </div>
       ) : null}

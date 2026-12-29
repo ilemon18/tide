@@ -203,6 +203,8 @@ export const ko: Messages = {
   "git.turn.outside": "필터 밖의 스테이징된 파일 {count}개도 커밋됩니다.",
   "git.turn.outsideRoot": "열린 폴더 밖의 스테이징된 파일 {count}개도 커밋됩니다.",
   "git.turn.confirm": "스테이징된 변경을 모두 커밋할까요?",
+  "git.filterFiles": "경로로 변경 사항 필터링",
+  "git.noMatchingFiles": "일치하는 파일이 없습니다",
   "git.turn.stage": "목록의 파일 스테이징",
   "git.turn.unstage": "목록의 파일 스테이징 해제",
   "git.assist.generate": "커밋 메시지 생성",
@@ -889,7 +891,7 @@ export const ko: Messages = {
   'error.git.discardStatusChanged': '“{path}”의 Git 상태가 변경되었습니다. 새로 고친 후 다시 시도하세요.',
   'dialog.gitUndoCommit.title': '마지막 커밋 되돌리기',
   'dialog.gitUndoCommit.message':
-    '마지막 커밋을 취소하고, 변경 사항은 스테이지에 그대로 두며, 커밋 메시지는 입력란으로 돌려놓습니다. 이미 푸시한 커밋은 원격 기록을 다시 씁니다.',
+    "마지막 커밋을 취소하고 변경 사항은 스테이지에 유지합니다. 입력란이 비어 있을 때만 메시지를 복원합니다. 이미 푸시한 커밋이라면 로컬과 원격 기록이 달라집니다.",
   'dialog.gitUndoCommit.confirm': '커밋 되돌리기',
   'dialog.gitResetAll.title': '모든 변경 사항을 재설정할까요?',
   'dialog.gitResetAll.message': '스테이지된 변경과 스테이지되지 않은 추적 변경을 모두 버리고 파일을 HEAD로 되돌립니다. 추적되지 않은 파일은 유지됩니다. 열린 파일의 저장되지 않은 편집 내용은 사라지며 되돌릴 수 없습니다.',
@@ -990,6 +992,7 @@ export const ko: Messages = {
 
   'quickopen.placeholder': '파일 검색, @로 심볼, :줄번호로 이동',
   'quickopen.indexing': '인덱싱 중…',
+  "quickopen.indexFailed": "{project}의 색인을 만들 수 없습니다. {error}",
   'quickopen.truncated':
     '프로젝트 파일이 너무 많아 인덱스가 잘렸습니다. 일부 파일이 검색되지 않을 수 있습니다',
   'quickopen.building': '파일 인덱스를 만드는 중…',
@@ -1001,6 +1004,7 @@ export const ko: Messages = {
   'commands.noResults': '일치하는 명령이 없습니다',
 
   'projects.title': '프로젝트 전환',
+  "projects.search": "이름 또는 경로로 프로젝트 검색",
   'projects.openFolder': '폴더 열기',
   'projects.empty': '최근에 연 프로젝트가 없습니다',
   'projects.opened': '열림',

@@ -203,6 +203,8 @@ export const zhCN: Messages = {
   "git.turn.outside": "提交也会包含筛选外的 {count} 个已暂存文件。",
   "git.turn.outsideRoot": "当前打开的文件夹外有 {count} 个已暂存文件会一并提交。",
   "git.turn.confirm": "提交全部暂存改动？",
+  "git.filterFiles": "按路径筛选更改",
+  "git.noMatchingFiles": "没有匹配的文件",
   "git.turn.stage": "暂存列表中的文件",
   "git.turn.unstage": "取消暂存列表中的文件",
   "git.assist.generate": "生成提交信息",
@@ -885,7 +887,7 @@ export const zhCN: Messages = {
   'error.git.discardStatusChanged': '“{path}”的 Git 分类已改变，请刷新后重试。',
   'dialog.gitUndoCommit.title': '撤销上一次提交',
   'dialog.gitUndoCommit.message':
-    '上一次提交会被撤回，改动原样留在暂存区，提交信息也会填回提交框。已经推送过的提交会影响远端历史。',
+    "撤销上次提交，改动保留在暂存区。提交框为空时会填回上次的提交说明。如果提交已推送，本地和远端的历史将不再一致。",
   'dialog.gitUndoCommit.confirm': '撤销提交',
   'dialog.gitResetAll.title': '重置所有更改？',
   'dialog.gitResetAll.message': '已暂存和未暂存的已跟踪更改都会被丢弃，文件恢复到 HEAD。未跟踪文件会保留。打开文件中未保存的编辑内容将丢失，且无法撤销。',
@@ -983,6 +985,7 @@ export const zhCN: Messages = {
 
   'quickopen.placeholder': '搜索文件，输入 @ 查找符号，或 :行号 跳转',
   'quickopen.indexing': '索引中…',
+  "quickopen.indexFailed": "无法为 {project} 建立索引。{error}",
   'quickopen.truncated': '项目文件过多，索引已截断，部分文件可能搜不到',
   'quickopen.building': '正在建立文件索引…',
   'quickopen.noResults': '没有匹配的文件',
@@ -993,6 +996,7 @@ export const zhCN: Messages = {
   'commands.noResults': '没有匹配的命令',
 
   'projects.title': '切换项目',
+  "projects.search": "按名称或路径搜索项目",
   'projects.openFolder': '打开文件夹',
   'projects.empty': '还没有最近打开的项目',
   'projects.opened': '已打开',

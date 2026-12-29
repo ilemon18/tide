@@ -1,20 +1,25 @@
 import { beforeEach, expect, it, vi } from 'vitest'
 
-const { searchFiles, cancelSearch, replaceInFiles, confirm, toast } = vi.hoisted(() => ({
-  searchFiles: vi.fn(), cancelSearch: vi.fn().mockResolvedValue(undefined), replaceInFiles: vi.fn(), confirm: vi.fn(), toast: vi.fn(),
+const { searchFiles, cancelSearch, replaceInFiles, replaceMatch, confirm, toast, tabs, reload } = vi.hoisted(() => ({
+  searchFiles: vi.fn(), cancelSearch: vi.fn().mockResolvedValue(undefined), replaceInFiles: vi.fn(), replaceMatch: vi.fn(),
+  reload: vi.fn(),
+  confirm: vi.fn(), toast: vi.fn(), tabs: [] as { kind: string; root: string; rel: string; dirty: boolean }[],
 }))
 
-vi.mock('../lib/ipc', () => ({ api: { searchFiles, cancelSearch, replaceInFiles }, errorText: String }))
+vi.mock('../lib/ipc', () => ({ api: { searchFiles, cancelSearch, replaceInFiles, replaceMatch }, errorText: String }))
 vi.mock('../lib/memoryBudget', () => ({ budget: { searchResults: () => 500, searchHistory: () => 3 } }))
 vi.mock('./workspace', () => ({ activeRoot: () => ({ id: '/repo' }) }))
 vi.mock('./ui', () => ({ useUi: { getState: () => ({ toast, confirm }) } }))
-vi.mock('./tabs', () => ({ useTabs: { getState: () => ({ tabs: [], reload: vi.fn() }) } }))
+vi.mock('./tabs', () => ({ useTabs: { getState: () => ({ tabs, reload }) } }))
 vi.mock('./git', () => ({ useGit: { getState: () => ({ scheduleRefresh: vi.fn() }) } }))
 vi.mock('../i18n', () => ({ t: (key: string) => key, tp: (key: string) => key }))
 
 import { useSearch } from './search'
 
 beforeEach(() => {
+  tabs.length = 0
+  reload.mockClear()
+  replaceMatch.mockReset()
   confirm.mockReset().mockResolvedValue(true)
   replaceInFiles.mockReset().mockResolvedValue({ replacedFiles: 1, replacedMatches: 1 })
   cancelSearch.mockClear()
@@ -27,6 +32,8 @@ beforeEach(() => {
     exclude: '',
     showFilters: false,
     results: [],
+    searchError: null,
+    replacing: null,
     running: false,
     pending: false,
   })
@@ -178,4 +185,60 @@ it('invalidates a replacement confirmation when the visible targets change', asy
   useSearch.getState().omitFile('a')
   await operation
   expect(replaceInFiles).not.toHaveBeenCalled()
+})
+
+it('only shrinks the approved file set and checks for new edits during the write', async () => {
+  const files = ['a', 'b', 'c'].map(file => ({ file, matches: [{ line: 1 }] }))
+  searchFiles.mockResolvedValue({ files, total: 3, scanned: 3, truncated: false })
+  tabs.push(...files.map(({ file }) => ({ kind: 'file', root: '/repo', rel: file, dirty: file === 'a' })))
+  await useSearch.getState().run()
+  replaceInFiles.mockImplementationOnce(async () => {
+    tabs[2].dirty = true
+    return { replacedFiles: 1, replacedMatches: 1 }
+  })
+  const operation = useSearch.getState().replaceAll()
+  tabs[0].dirty = false
+  tabs[1].dirty = true
+  await operation
+  expect(replaceInFiles).toHaveBeenCalledExactlyOnceWith('/repo', 'needle', expect.any(Object), '', ['c'])
+  expect(reload).toHaveBeenCalledExactlyOnceWith('/repo', 'c', { silent: true })
+})
+
+it('serializes result actions, rejects stale positions and only rescans the latest query', async () => {
+  const files = [{ file: 'a', matches: [{ line: 2, column: 3 }] }]
+  searchFiles.mockResolvedValue({ files, total: 1, scanned: 1, truncated: false })
+  const search = useSearch.getState()
+  await search.run()
+  await search.replaceMatchInFile('a', 1, 1)
+  expect(replaceMatch).not.toHaveBeenCalled()
+  let finish!: () => void
+  replaceMatch.mockImplementationOnce(() => new Promise(resolve => {
+    finish = () => resolve({ replacedFiles: 1, replacedMatches: 1 })
+  }))
+  const operation = search.replaceMatchInFile('a', 2, 3)
+  await search.replaceMatchInFile('a', 2, 3)
+  await search.replaceInFile('a')
+  await search.replaceAll()
+  expect(replaceMatch).toHaveBeenCalledOnce()
+  expect(replaceInFiles).not.toHaveBeenCalled()
+  expect(confirm).not.toHaveBeenCalled()
+  search.setQuery('new')
+  await search.run()
+  expect(searchFiles).toHaveBeenCalledOnce()
+  finish()
+  await operation
+  expect(searchFiles).toHaveBeenCalledTimes(2)
+  expect(searchFiles).toHaveBeenLastCalledWith('/repo', 'new', expect.any(Object))
+  expect(useSearch.getState()).toMatchObject({ pending: false, running: false, replacing: null })
+})
+
+it('does not repopulate results after leaving the panel during a write', async () => {
+  const files = [{ file: 'a', matches: [{ line: 2, column: 3 }] }]
+  searchFiles.mockResolvedValue({ files, total: 1, scanned: 1, truncated: false })
+  await useSearch.getState().run()
+  const operation = useSearch.getState().replaceInFile('a')
+  useSearch.getState().dropResults()
+  await operation
+  expect(searchFiles).toHaveBeenCalledOnce()
+  expect(useSearch.getState()).toMatchObject({ pending: false, results: [], replacing: null })
 })

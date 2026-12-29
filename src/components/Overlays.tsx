@@ -2,12 +2,12 @@ import { shortcutLabel } from '../lib/useShortcut'
 import { useSettings } from '../store/settings'
 import { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react'
 import { useWorkspace } from '../store/workspace'
-import { editorStateKey, useTabs } from '../store/tabs'
+import { editorStateKey, fileTabId, useTabs } from '../store/tabs'
 import { useUi } from '../store/ui'
 import { useShallow } from 'zustand/react/shallow'
 import { useFileIndex } from '../store/fileIndex'
-import { fuzzyMatch } from '../lib/fuzzy'
-import { MAX_RESULTS, quickOpenDefaults, quickOpenSearch, type QuickEntry as Entry } from '../lib/quickOpenSearch'
+import { fuzzyMatch, prepareFuzzyScore } from '../lib/fuzzy'
+import { MAX_RESULTS, quickOpenDefaults, quickOpenSearch, quickOpenSources, type QuickEntry as Entry } from '../lib/quickOpenSearch'
 import { buildCommands, type Command } from '../lib/commands'
 import { basename, dirname, joinRel } from '../lib/paths'
 import { newWindow, openFolderDialog, openWorkspace, removeRoot, revealInExplorer } from '../lib/actions'
@@ -87,16 +87,17 @@ function QuickOpen() {
   const groups = useTabs((s) => s.groups)
   const activeTab = useTabs((s) => s.tabs.find((item) => item.id === s.activeId) ?? null)
 
-  const tabs = useTabs(s => s.tabs)
   const favorites = useWorkspace(s => s.favoriteFiles)
-  const openFiles = useMemo(() => tabs.filter(tab => !tab.external && (tab.kind === 'file' || tab.kind === 'image')), [tabs])
+  const openFiles = useTabs(useShallow(s => s.tabs.filter(tab => !tab.external && (tab.kind === 'file' || tab.kind === 'image'))))
   const openPaths = useMemo(() => new Set(openFiles.map(tab => tab.root + '\0' + tab.rel)), [openFiles])
   const paths = useFileIndex(useShallow(s => roots.map(({ id }) => s.byRoot[id]?.files)))
   const ensureIndex = useFileIndex((s) => s.ensure)
 
   const [query, setQuery] = useState(seed)
   const [index, setIndex] = useState(0)
+  const [preferredFile, setPreferredFile] = useState<Entry | null>(null)
   const listRef = useRef<HTMLDivElement>(null)
+  const inputRef = useRef<HTMLInputElement>(null)
 
   /** `@` switches the same panel to the active file's symbols; `:42` still jumps to a line */
   const symbolMode = query.trimStart().startsWith('@')
@@ -138,15 +139,18 @@ function QuickOpen() {
     return !cached || (cached.building && !cached.builtAt)
   }))
   const truncated = useFileIndex(s => fileMode && roots.some(root => s.byRoot[root.id]?.truncated))
-  const defaults = useMemo(() => !fileMode || fileLocation.fileQuery.trim() ? [] :
-    quickOpenDefaults(roots.map(({ id, name }, i) => ({ id, name, files: paths[i] ?? [] })), openFiles, favorites),
-    [fileMode, fileLocation.fileQuery, roots, paths, openFiles, favorites])
-  const search = useMemo(() => {
-    if (!fileMode || indexing || !fileLocation.fileQuery.trim()) return null
-    return quickOpenSearch(roots.map(({ id, name }, i) => ({ id, name, files: paths[i] })), fileLocation.fileQuery)
+  const errors = useFileIndex(useShallow(s => roots.map(root => s.byRoot[root.id]?.error)))
+  const sources = useMemo(() => roots.map(({ id, name }, i) => ({ id, name, files: paths[i] ?? [] })),
     // Tree expansion and unrelated workspace updates must not restart a large scan.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [rootsKey, paths, fileMode, indexing, fileLocation.fileQuery])
+    [rootsKey, paths])
+  const defaults = useMemo(() => !fileMode || fileLocation.fileQuery.trim() ? [] :
+    quickOpenDefaults(sources, openFiles, favorites),
+    [fileMode, fileLocation.fileQuery, sources, openFiles, favorites])
+  const searchable = useMemo(() => quickOpenSources(sources, openFiles), [sources, openFiles])
+  const search = useMemo(() => {
+    if (!fileMode || !fileLocation.fileQuery.trim()) return null
+    return quickOpenSearch(searchable, fileLocation.fileQuery)
+  }, [searchable, fileMode, fileLocation.fileQuery])
   const [finished, setFinished] = useState<{ token: symbol; entries: Entry[] } | null>(null)
   useEffect(() => {
     if (!search?.start) return
@@ -161,6 +165,10 @@ function QuickOpen() {
     if (!pending) lastList.current = fileMode ? { roots: rootsKey, rows: results } : null
   }, [pending, fileMode, rootsKey, results])
   const visibleRows = pending && lastList.current?.roots === rootsKey ? lastList.current.rows : results
+  // Newly indexed paths can outrank the row the user just picked with the arrow keys.
+  const activeIndex = preferredFile
+    ? Math.max(0, results.findIndex(row => row.root === preferredFile.root && row.path === preferredFile.path))
+    : 0
 
   const activePath = activeTab ? (activeTab.external ? activeTab.name : activeTab.rel) : ''
   const activeState = useMemo(() => {
@@ -196,11 +204,11 @@ function QuickOpen() {
           ? t('quickopen.symbolNoResults')
           : t('quickopen.symbolEmpty')
 
-  useEffect(() => setIndex(0), [query])
+  useEffect(() => { setIndex(0); setPreferredFile(null) }, [query, rootsKey])
   useEffect(() => {
     if (pending) return
     listRef.current?.querySelector('[data-active="true"]')?.scrollIntoView({ block: 'nearest' })
-  }, [index, pending])
+  }, [index, activeIndex, pending, query])
 
   const close = () => setOverlay(null)
   const choose = (entry: Entry) => {
@@ -210,6 +218,7 @@ function QuickOpen() {
       return
     }
     void openFile(entry.root, entry.path, { revealInTree: false }).then(() => {
+      if (useTabs.getState().activeId !== fileTabId(entry.root, entry.path)) return
       revealInExplorer(entry.root, entry.path, false, { center: true })
     })
   }
@@ -227,7 +236,7 @@ function QuickOpen() {
       <div className="flex shrink-0 items-center gap-2 px-4">
         <Icon name="search" size={15} className="text-muted" />
         <input
-          autoFocus
+          ref={inputRef}
           value={query}
           onChange={(e) => {
             const next = e.target.value
@@ -255,29 +264,38 @@ function QuickOpen() {
             }
             if (e.key === 'ArrowDown') {
               e.preventDefault()
-              setIndex((i) => stepIndex(i, 1, results.length))
+              if (!pending) setPreferredFile(results[stepIndex(activeIndex, 1, results.length)] ?? null)
             } else if (e.key === 'ArrowUp') {
               e.preventDefault()
-              setIndex((i) => stepIndex(i, -1, results.length))
+              if (!pending) setPreferredFile(results[stepIndex(activeIndex, -1, results.length)] ?? null)
             } else if (e.key === 'Enter') {
               e.preventDefault()
               if (gotoLocation !== null) {
                 goToLine(gotoLocation.line, gotoLocation.col)
                 return
               }
-              const hit = results[index]
+              const hit = results[activeIndex]
               if (hit) choose(hit)
             }
           }}
           placeholder={t('quickopen.placeholder')}
-          className="h-11 flex-1 bg-transparent text-md outline-none placeholder:text-muted/60"
+          className="h-11 min-w-0 flex-1 bg-transparent text-md outline-none placeholder:text-muted/60"
         />
         {pending ? <span role="status" className="text-xs text-muted">{t('quickopen.searching')}</span> : indexing ? (
           <span className="text-xs text-muted">{t('quickopen.indexing')}</span>
         ) : null}
       </div>
 
-      {!symbolMode && truncated ? (
+      {fileMode && errors.some(Boolean) && <div className="max-h-[20dvh] shrink-0 overflow-y-auto">
+        {errors.map((error, i) => error && <div key={roots[i].id} role="status" className="flex items-center gap-2 px-4 py-1 text-xs">
+          <span className="min-w-0 flex-1 select-text break-words text-warning">
+            {t('quickopen.indexFailed', { project: roots[i].name, error })}
+          </span>
+          <button className="shrink-0 rounded px-2 py-1 text-accent hover:bg-hover" data-tip={roots[i].id}
+            onClick={() => { inputRef.current?.focus(); void ensureIndex(roots[i].id) }}>{t('common.retry')}</button>
+        </div>)}
+      </div>}
+      {truncated ? (
         <div className="border-b border-line px-3 py-1 text-2xs text-warning">
           {t('quickopen.truncated')}
         </div>
@@ -326,20 +344,20 @@ function QuickOpen() {
           </button>
         ) : visibleRows.length === 0 ? (
           <div className="grid h-full place-items-center px-3 py-6 text-center text-sm text-muted">
-            {indexing ? t('quickopen.building') : pending ? null : t('quickopen.noResults')}
+            {indexing ? t('quickopen.building') : pending || errors.some(Boolean) ? null : t('quickopen.noResults')}
           </div>
         ) : (
           visibleRows.map((entry, i) => (
             <button
               key={`${entry.root}:${entry.path}`}
-              data-active={!pending && i === index}
-              onMouseMove={() => { if (!pending) setIndex(i) }}
+              data-active={!pending && i === activeIndex}
+              onMouseMove={() => { if (!pending) setPreferredFile(entry) }}
               disabled={pending}
               onClick={() => { if (!pending) choose(entry) }}
               // Same row language as the search panel: the name keeps the room, the path trails it
               data-tip={joinRel(entry.root, entry.path)}
               className={`flex w-full items-center gap-2 px-3 py-[5px] text-left text-sm disabled:cursor-wait ${
-                !pending && i === index ? 'bg-active text-fg' : 'text-fg/90'
+                !pending && i === activeIndex ? 'bg-active text-fg' : 'text-fg/90'
               }`}
             >
               <FileIcon name={basename(entry.path)} size={15} />
@@ -466,7 +484,6 @@ function CommandPalette() {
       <div className="flex shrink-0 items-center gap-2 px-4">
         <Icon name="command" size={15} className="text-muted" />
         <input
-          autoFocus
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           onKeyDown={(e) => {
@@ -524,13 +541,17 @@ function ProjectsPanel() {
   const setOverlay = useUi((s) => s.setOverlay)
   const roots = useWorkspace((s) => s.roots)
   const recent = useWorkspace((s) => s.recent)
-  const setActiveRoot = useWorkspace((s) => s.setActiveRoot)
+  const [query, setQuery] = useState('')
+  const inputRef = useRef<HTMLInputElement>(null)
   const [index, setIndex] = useState(0)
   const listRef = useRef<HTMLDivElement>(null)
 
-  const openItems = roots.map((r) => ({ id: r.id, name: r.name, path: r.id, open: true }))
+  const match = prepareFuzzyScore(query.replaceAll('\\', '/'))
+  const matches = (path: string, name: string) => match(path.replaceAll('\\', '/'), name) !== null
+  const openItems = roots.filter(r => matches(r.id, r.name))
+    .map((r) => ({ id: r.id, name: r.name, path: r.id, open: true }))
   const recentItems = recent
-    .filter((r) => !roots.some((root) => root.id === r.path))
+    .filter((r) => !roots.some((root) => root.id === r.path) && matches(r.path, r.name))
     .map((r) => ({ id: r.path, name: r.name, path: r.path, open: false }))
   const items = [...openItems, ...recentItems]
 
@@ -548,11 +569,12 @@ function ProjectsPanel() {
 
   useEffect(() => {
     listRef.current?.querySelector('[data-active="true"]')?.scrollIntoView({ block: 'nearest' })
-  }, [index])
+  }, [index, query])
 
   useEffect(() => {
     const handler = (e: KeyboardEvent) => {
-      if (e.isComposing || e.keyCode === 229) return
+      if (e.defaultPrevented || e.isComposing || e.keyCode === 229) return
+      if (e.target !== inputRef.current && e.target !== window) return
       if (e.key === 'ArrowDown') {
         e.preventDefault()
         setIndex((i) => stepIndex(i, 1, items.length))
@@ -560,8 +582,6 @@ function ProjectsPanel() {
         e.preventDefault()
         setIndex((i) => stepIndex(i, -1, items.length))
       } else if (e.key === 'Enter') {
-        // A focused row action owns Enter, even if the pointer highlights another project.
-        if (e.target instanceof HTMLButtonElement && listRef.current?.contains(e.target)) return
         e.preventDefault()
         const item = items[index]
         if (item) choose(item)
@@ -576,7 +596,14 @@ function ProjectsPanel() {
     <Shell label={t('projects.title')} onClose={close}>
       <div className="flex shrink-0 items-center gap-2 px-4 py-2">
         <Icon name="files" size={15} className="text-muted" />
-        <span className="flex-1 text-sm font-medium">{t('projects.title')}</span>
+        <input ref={inputRef} value={query} aria-label={t('projects.search')} placeholder={t('projects.search')}
+          autoComplete="off" autoCapitalize="none" spellCheck={false}
+          className="h-7 min-w-0 flex-1 bg-transparent text-md outline-none placeholder:text-muted/60"
+          onChange={event => { setQuery(event.target.value); setIndex(0) }} />
+        {query && <button className="toolbar-icon" aria-label={t('commands.search.clear')} data-tip={t('commands.search.clear')}
+          onClick={() => { setQuery(''); setIndex(0); inputRef.current?.focus() }}>
+          <Icon name="close" size={12} />
+        </button>}
         <button
           onClick={() => {
             close()
@@ -591,7 +618,7 @@ function ProjectsPanel() {
 
       <div ref={listRef} className="grow max-h-[52vh] overflow-y-auto py-1">
         {items.length === 0 ? (
-          <div className="grid h-full place-items-center px-3 py-6 text-center text-sm text-muted">{t('projects.empty')}</div>
+          <div role="status" className="grid h-full place-items-center px-3 py-6 text-center text-sm text-muted">{query.trim() ? t('search.noResults') : t('projects.empty')}</div>
         ) : null}
 
         {openItems.length > 0 ? (
@@ -603,7 +630,7 @@ function ProjectsPanel() {
           <div
             key={item.id}
             data-active={i === index}
-            onMouseEnter={() => setIndex(i)}
+            onMouseMove={() => setIndex(i)}
             onClick={() => choose(item)}
             className={`group flex cursor-pointer items-center gap-2 px-3 py-[6px] text-sm ${
               i === index ? 'bg-active text-fg' : 'text-fg/90'
@@ -637,7 +664,7 @@ function ProjectsPanel() {
             <div
               key={item.id}
               data-active={globalIndex === index}
-              onMouseEnter={() => setIndex(globalIndex)}
+              onMouseMove={() => setIndex(globalIndex)}
               onClick={() => choose(item)}
               className={`group flex cursor-pointer items-center gap-2 px-3 py-[6px] text-sm ${
                 globalIndex === index ? 'bg-active text-fg' : 'text-fg/90'

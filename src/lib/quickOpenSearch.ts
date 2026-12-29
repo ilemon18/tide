@@ -87,6 +87,19 @@ function indexed(files: readonly string[], path: string) {
   return files[low] === path
 }
 
+/** Search open files even when a root is still indexing, truncated or excludes the file. */
+export function quickOpenSources(sources: QuickSource[], open: { root: string; rel: string }[]) {
+  const extras: QuickSource[] = []
+  for (const source of sources) {
+    const missing = new Set<string>()
+    for (const tab of open) {
+      if (tab.root === source.id && !indexed(source.files, tab.rel)) missing.add(tab.rel)
+    }
+    if (missing.size) extras.push({ ...source, files: [...missing] })
+  }
+  return extras.length ? [...extras, ...sources] : sources
+}
+
 export function quickOpenDefaults(sources: QuickSource[], open: { root: string; rel: string }[], favorites: readonly { path: string }[] = []) {
   const rows = new Map<string, QuickEntry>()
   const key = (root: string, path: string) => root + '\0' + path
