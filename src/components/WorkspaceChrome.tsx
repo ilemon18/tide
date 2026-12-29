@@ -1,5 +1,6 @@
 import { useMemo, useState, type ReactNode } from 'react'
 import { openProjectDirectory, revealInExplorer } from '../lib/actions'
+import { startWindowDragFromBlank } from '../lib/windowDrag'
 import { useT } from '../i18n'
 import type { ActivityView } from './ActivityBar'
 import { ProjectMenu } from './ProjectMenu'
@@ -9,6 +10,7 @@ import { projectInitials } from '../lib/projectIdentity'
 
 /** Navigation chrome, activity rail, sidebar slot and its resize boundary in one layout contract. */
 export function WorkspaceNavigation({
+  windows,
   sidebarVisible,
   sidebarWidth,
   activityView,
@@ -18,6 +20,7 @@ export function WorkspaceNavigation({
   sidebar,
   splitter,
 }: {
+  windows: boolean
   sidebarVisible: boolean
   sidebarWidth: number
   activityView: ActivityView
@@ -41,14 +44,16 @@ export function WorkspaceNavigation({
         }`}
       >
         <div className="tide-nav-heading relative shrink-0">
-          <WindowCaptionRow
-            owner="nav"
-            className="tide-nav-caption tide-chrome bg-navigation"
-          >
-            <WindowDragArea />
-          </WindowCaptionRow>
+          {!windows && (
+            <WindowCaptionRow owner="nav" className="tide-nav-caption tide-chrome bg-navigation">
+              <WindowDragArea />
+            </WindowCaptionRow>
+          )}
           {sidebarVisible ? (
-            <div className="tide-project-bar flex h-[var(--shell-project-height)] shrink-0 items-stretch">
+            <div
+              className="tide-project-bar flex h-[var(--shell-project-height)] shrink-0 items-stretch"
+              onMouseDown={windows ? startWindowDragFromBlank : undefined}
+            >
               {/* Continue the activity rail through the project badge. */}
               <div className="tide-project-rail flex w-[var(--shell-rail-width)] shrink-0 items-center justify-center bg-activity-bar">
                 {projectBadge}

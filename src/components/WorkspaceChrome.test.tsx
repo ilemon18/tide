@@ -51,6 +51,7 @@ import {
   WindowCaptionRow,
   WindowCaptionControls,
   WindowChromeProvider,
+  resolveWindowChromeOwners,
   usesCustomWindowControls,
 } from './WindowChrome'
 import { SidebarToggle, useSidebarChrome } from './SidebarChrome'
@@ -100,14 +101,16 @@ it('draws one custom caption group only for a Windows/Linux Tauri window', async
   expect(win.close).toHaveBeenCalledOnce()
 })
 
-function SidebarLayoutHarness({ view = 'explorer' }: { view?: ActivityView }) {
+function SidebarLayoutHarness({ view = 'explorer', windows = false }: { view?: ActivityView; windows?: boolean }) {
   const [visible, setVisible] = useState(true)
   const chrome = useSidebarChrome({ available: true, expanded: visible, onChange: setVisible })
   return (
     <WindowChromeProvider
       slots={{
-        leadingOwner: visible ? 'nav' : 'primary',
-        trailingOwner: null,
+        ...resolveWindowChromeOwners({
+          windows, showNavigation: true, sidebarVisible: visible,
+          terminalHost: false, historyOpen: false, splitOrientation: null,
+        }),
         leading: (
           <SidebarToggle
             ref={chrome.buttonRef}
@@ -117,17 +120,16 @@ function SidebarLayoutHarness({ view = 'explorer' }: { view?: ActivityView }) {
         ),
       }}
     >
-      {!visible ? (
-        <WindowCaptionRow owner="primary" className="bg-tab-bar">
-          <div data-testid="primary-caption" />
-        </WindowCaptionRow>
-      ) : null}
+      <WindowCaptionRow owner="primary" className="bg-tab-bar">
+        <div data-testid="primary-caption" />
+      </WindowCaptionRow>
       <WorkspaceNavigation
+        windows={windows}
         sidebarVisible={visible}
         sidebarWidth={333}
-        projectBadge={<div data-testid="project-badge" />}
+        projectBadge={<button data-testid="project-badge">Badge</button>}
         activityView={view}
-        projectHeader={<div data-testid="project-header" />}
+        projectHeader={<div data-testid="project-header"><button>Project</button></div>}
         activityBar={<div data-testid="activity-bar" />}
         sidebar={<button type="button">Tree item</button>}
         splitter={<div data-testid="sidebar-splitter" />}
@@ -175,6 +177,33 @@ it('hides navigation and moves the toggle to the caption row, restoring focus wi
   expect(document.activeElement).toBe(collapseAgain)
   expect(nav?.getAttribute('aria-hidden')).toBeNull()
   expect(sidebar?.hidden).toBe(false)
+})
+
+it('keeps one Windows toggle on the empty editor caption and drags only blank project space', () => {
+  render(<SidebarLayoutHarness windows />)
+  const toggle = screen.getByRole('button', { name: 'Collapse sidebar' })
+  fireEvent.mouseDown(screen.getByTestId('project-badge'))
+  fireEvent.mouseDown(screen.getByRole('button', { name: 'Project' }))
+  expect(win.startDragging).not.toHaveBeenCalled()
+  fireEvent.mouseDown(screen.getByTestId('project-header'))
+  expect(win.startDragging).toHaveBeenCalledOnce()
+
+  screen.getByRole('button', { name: 'Tree item' }).focus()
+  act(() => { void runRuntimeCommand('view.sidebar') })
+  expect(screen.getByRole('button', { name: 'Expand sidebar' })).toBe(toggle)
+  expect(document.activeElement).toBe(toggle)
+  fireEvent.click(toggle)
+  expect(screen.getByRole('button', { name: 'Collapse sidebar' })).toBe(toggle)
+})
+
+it.each([
+  ['row', false, 'primary', 'secondary'],
+  ['column', false, 'primary', 'primary'],
+  ['row', true, 'terminal', 'terminal'],
+] as const)('routes Windows %s split captions with terminalHost=%s', (splitOrientation, terminalHost, leadingOwner, trailingOwner) => {
+  expect(resolveWindowChromeOwners({
+    windows: true, showNavigation: true, sidebarVisible: true, terminalHost, historyOpen: false, splitOrientation,
+  })).toEqual({ leadingOwner, trailingOwner })
 })
 
 it('keeps the sidebar toggle independently controllable', () => {

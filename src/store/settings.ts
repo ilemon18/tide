@@ -115,7 +115,7 @@ export const DEFAULT_SETTINGS: Settings = {
   agentCustomPrompt: '',
   activityBarWelcomeVisible: true,
   activityBarGitVisible: true,
-  activityBarStructureVisible: true,
+  activityBarStructureVisible: false,
   favoriteFilesVisible: true,
   agentDefaultProvider: '',
   agentDefaultModel: '',
@@ -519,7 +519,7 @@ if (next.gitGraphScope !== 'all' && next.gitGraphScope !== 'current') next.gitGr
   if (typeof next.browserEnabled !== 'boolean') next.browserEnabled = false
   if (typeof next.activityBarWelcomeVisible !== 'boolean') next.activityBarWelcomeVisible = true
   if (typeof next.activityBarGitVisible !== 'boolean') next.activityBarGitVisible = true
-  if (typeof next.activityBarStructureVisible !== 'boolean') next.activityBarStructureVisible = true
+  if (typeof next.activityBarStructureVisible !== 'boolean') next.activityBarStructureVisible = DEFAULT_SETTINGS.activityBarStructureVisible
   if (typeof next.favoriteFilesVisible !== 'boolean') next.favoriteFilesVisible = true
   if (typeof next.autoUpdate !== 'boolean') next.autoUpdate = false
   if (typeof next.agentDefaultProvider !== 'string') next.agentDefaultProvider = ''

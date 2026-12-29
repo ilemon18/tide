@@ -48,7 +48,7 @@ import { useAppStartup, type WelcomeSession } from './lib/useAppStartup'
 import { useWindowEvents } from './lib/useWindowEvents'
 import { useWorkspaceLifecycle } from './lib/useWorkspaceLifecycle'
 import { useT } from './i18n'
-import { isMac } from './lib/paths'
+import { isMac, isWindows } from './lib/paths'
 import { hasTauriWindow } from './lib/windowDrag'
 
 const GitPanel = lazy(() => import('./components/GitPanel').then(({ GitPanel }) => ({ default: GitPanel })))
@@ -272,7 +272,10 @@ export function App({ welcomeSession }: { welcomeSession?: WelcomeSession }) {
       run: () => setZoom(value => !value),
     },
   }), [terminalWorkspaceHost])
+  const mac = isMac()
+  const windows = !mac && isWindows()
   const chrome = resolveWindowChromeOwners({
+    windows,
     showNavigation,
     sidebarVisible,
     terminalHost: terminalWorkspaceHost,
@@ -289,7 +292,6 @@ export function App({ welcomeSession }: { welcomeSession?: WelcomeSession }) {
     },
   })
 
-  const mac = isMac()
   const captionNavigation = leadingOwner === 'nav'
   useLayoutEffect(() => {
     if (!mac || !hydrated || !hasTauriWindow()) return
@@ -317,7 +319,7 @@ export function App({ welcomeSession }: { welcomeSession?: WelcomeSession }) {
     <WindowChromeProvider slots={windowChrome}>
       <div
         data-shell
-        data-platform={mac ? 'mac' : 'other'}
+        data-platform={mac ? 'mac' : windows ? 'windows' : 'other'}
         data-sidebar-collapsed={sidebarVisible ? 'false' : 'true'}
         className="tide-shell flex h-full w-full flex-col overflow-hidden text-fg"
       >
@@ -328,6 +330,7 @@ export function App({ welcomeSession }: { welcomeSession?: WelcomeSession }) {
         <div className="flex min-h-0 min-w-0 flex-1 p-[var(--shell-inset)]">
           {showNavigation ? (
             <ResizableNavigation
+              windows={windows}
               sidebarVisible={sidebarVisible}
               projectBadge={<ProjectBadge />}
               activityView={activityView}

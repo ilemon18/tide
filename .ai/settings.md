@@ -39,6 +39,7 @@ runtime: [runtime.md](./runtime.md).
 - `settings.json`/`session.json` use `app_config_dir` and the Rust theme lock. Sidebar/drawer widths stay
   window-local; chat storage follows [agent-storage.md](./agent-storage.md). Runtime changes write/broadcast
   immediately; update install waits for saves. Numeric values round at IPC.
+- Missing or invalid activity bar preferences hide Structure and show Welcome and Git. Preserve saved booleans.
 - Compatibility: migrate theme slots, Git filters and Boolean defaults without revealing hidden refs or losing
   explicit off values. Providers store only `hasApiKey`; browser access defaults off and repairs to off; temporary
   identity stays window-only. Retired commit templates leave state/export while recent messages remain separate.

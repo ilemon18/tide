@@ -137,11 +137,11 @@ describe('Font styling and rainbow preferences', () => {
 
 
 describe('Activity bar visibility preferences', () => {
-  it('defaults missing and malformed switches on while preserving saved values', async () => {
+  it('restores defaults for missing and malformed switches while preserving saved values', async () => {
     expect(useSettings.getState()).toMatchObject({
       activityBarWelcomeVisible: true,
       activityBarGitVisible: true,
-      activityBarStructureVisible: true,
+      activityBarStructureVisible: false,
     })
     const legacy = { ...DEFAULT_SETTINGS, schemaVersion: 15 } as Partial<Settings>
     delete legacy.activityBarWelcomeVisible
@@ -152,28 +152,29 @@ describe('Activity bar visibility preferences', () => {
     expect(useSettings.getState()).toMatchObject({
       activityBarWelcomeVisible: true,
       activityBarGitVisible: true,
-      activityBarStructureVisible: true,
+      activityBarStructureVisible: false,
       schemaVersion: SETTINGS_SCHEMA_VERSION,
       fontSize: 18,
     })
     vi.mocked(api.loadSettings).mockResolvedValue({
       ...DEFAULT_SETTINGS,
       activityBarGitVisible: 'broken',
+      activityBarStructureVisible: 'broken',
     } as unknown as Settings)
     await useSettings.getState().load()
-    expect(useSettings.getState().activityBarGitVisible).toBe(true)
+    expect(useSettings.getState()).toMatchObject({ activityBarGitVisible: true, activityBarStructureVisible: false })
     vi.mocked(api.loadSettings).mockResolvedValue({ ...DEFAULT_SETTINGS, activityBarGitVisible: false })
     await useSettings.getState().load()
     expect(useSettings.getState().activityBarGitVisible).toBe(false)
   })
 
   it('persists visibility and syncs it across windows without changing local layout', async () => {
-    useSettings.getState().patch({ activityBarStructureVisible: false })
+    useSettings.getState().patch({ activityBarStructureVisible: true })
     await vi.advanceTimersByTimeAsync(400)
-    expect(api.saveSettings).toHaveBeenLastCalledWith(expect.objectContaining({ activityBarStructureVisible: false }))
+    expect(api.saveSettings).toHaveBeenLastCalledWith(expect.objectContaining({ activityBarStructureVisible: true }))
     useSettings.setState({ sidebarWidth: 345 })
-    useSettings.getState().applyExternal({ ...DEFAULT_SETTINGS, activityBarStructureVisible: true })
-    expect(useSettings.getState()).toMatchObject({ activityBarStructureVisible: true, sidebarWidth: 345 })
+    useSettings.getState().applyExternal({ ...DEFAULT_SETTINGS, activityBarStructureVisible: false })
+    expect(useSettings.getState()).toMatchObject({ activityBarStructureVisible: false, sidebarWidth: 345 })
   })
 })
 

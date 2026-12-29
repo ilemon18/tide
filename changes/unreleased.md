@@ -38,3 +38,5 @@
 
 - Improved cleanup of interrupted WebView requests on macOS. Tide keeps local diagnostics for the latest Rust panic.
 - 改进了 macOS 上 WebView 请求中断后的清理。Tide 会在本机保留最近一次 Rust panic 的诊断信息。
+- On Windows, drag the window from empty space in the project bar. The Structure icon is hidden by default. Your saved visibility preference is preserved.
+- 在 Windows 上，可拖动项目栏空白处移动窗口。「结构」图标默认隐藏，已保存的显示设置保持不变。

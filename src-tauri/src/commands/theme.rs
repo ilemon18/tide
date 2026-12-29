@@ -170,7 +170,7 @@ pub struct Settings {
     pub activity_bar_welcome_visible: bool,
     #[serde(default = "default_true", deserialize_with = "deserialize_visibility")]
     pub activity_bar_git_visible: bool,
-    #[serde(default = "default_true", deserialize_with = "deserialize_visibility")]
+    #[serde(default, deserialize_with = "deserialize_default_off")]
     pub activity_bar_structure_visible: bool,
     /// Show the favorite-files entry in the status bar; on by default
     #[serde(default = "default_true", deserialize_with = "deserialize_visibility")]
@@ -476,7 +476,7 @@ impl Default for Settings {
             agent_custom_prompt: String::new(),
             activity_bar_welcome_visible: true,
             activity_bar_git_visible: true,
-            activity_bar_structure_visible: true,
+            activity_bar_structure_visible: false,
             favorite_files_visible: true,
             agent_default_provider: String::new(),
             agent_default_model: String::new(),
@@ -1008,7 +1008,7 @@ mod compat {
         assert!(settings.go_live_enabled);
         assert!(settings.activity_bar_welcome_visible);
         assert!(settings.activity_bar_git_visible);
-        assert!(settings.activity_bar_structure_visible);
+        assert!(!settings.activity_bar_structure_visible);
         assert!(settings.favorite_files_visible);
         assert!(settings.symbol_ruler);
         assert!(!settings.auto_save);
@@ -1263,11 +1263,11 @@ mod compat {
     }
 
     #[test]
-    fn activity_bar_visibility_defaults_on_and_tolerates_invalid_values() {
+    fn activity_bar_visibility_uses_per_icon_defaults_for_missing_and_invalid_values() {
         let legacy: Settings = serde_json::from_str(r#"{"schemaVersion":15}"#).unwrap();
         assert!(legacy.activity_bar_welcome_visible);
         assert!(legacy.activity_bar_git_visible);
-        assert!(legacy.activity_bar_structure_visible);
+        assert!(!legacy.activity_bar_structure_visible);
         for invalid in [
             serde_json::json!(null),
             serde_json::json!(7),
@@ -1282,12 +1282,15 @@ mod compat {
             .unwrap();
             assert!(settings.activity_bar_welcome_visible);
             assert!(settings.activity_bar_git_visible);
-            assert!(settings.activity_bar_structure_visible);
+            assert!(!settings.activity_bar_structure_visible);
             assert_eq!(settings.font_size, 19);
         }
-        let hidden: Settings = serde_json::from_str(r#"{"activityBarGitVisible":false}"#).unwrap();
-        assert!(!hidden.activity_bar_git_visible);
-        let out = serde_json::to_value(hidden).unwrap();
+        let saved: Settings = serde_json::from_str(
+            r#"{"activityBarGitVisible":false,"activityBarStructureVisible":true}"#,
+        )
+        .unwrap();
+        let out = serde_json::to_value(saved).unwrap();
+        assert_eq!(out["activityBarStructureVisible"], true);
         assert_eq!(out["activityBarGitVisible"], false);
     }
 

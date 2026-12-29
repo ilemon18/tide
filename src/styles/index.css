@@ -810,6 +810,10 @@
     app-region: drag;
   }
 
+  .tide-shell[data-platform='windows'] {
+    --shell-project-height: var(--shell-caption-height);
+  }
+
   .tide-shell[data-platform='mac'] {
     /* Native traffic lights plus the borderless sidebar toggle share this leading safe area. */
     --shell-mac-caption-safe-width: 128px;

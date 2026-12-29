@@ -13,7 +13,7 @@ vi.mock('../i18n', () => ({ useT: () => (key: string) => key }))
 vi.mock('./Icon', () => ({ Icon: () => null }))
 vi.mock('./ProjectMenu', () => ({ ProjectMenu: () => null }))
 
-import { WindowCaptionControls, WindowCaptionRow, WindowChromeProvider, WindowDragArea } from './WindowChrome'
+import { resolveWindowChromeOwners, WindowCaptionControls, WindowCaptionRow, WindowChromeProvider, WindowDragArea } from './WindowChrome'
 import capabilities from '../../src-tauri/capabilities/default.json'
 import nativeCaption from '../../src-tauri/src/window_caption.rs?raw'
 import main from '../../src-tauri/src/main.rs?raw'
@@ -40,16 +40,21 @@ it('never mounts DOM caption buttons on macOS', () => {
 })
 
 it('extends the draggable activity rail only into a visible navigation caption', () => {
-  const layout = (owner: 'nav' | 'primary') => (
-    <WindowChromeProvider slots={{ leadingOwner: owner, trailingOwner: null, leading: <button>Sidebar</button> }}>
-      <WindowCaptionRow owner={owner} />
-    </WindowChromeProvider>
-  )
-  const { container, rerender } = render(layout('nav'))
+  const layout = (sidebarVisible: boolean) => {
+    const { leadingOwner: owner } = resolveWindowChromeOwners({
+      windows: false, showNavigation: true, sidebarVisible, terminalHost: false, historyOpen: false, splitOrientation: null,
+    })
+    return (
+      <WindowChromeProvider slots={{ leadingOwner: owner, trailingOwner: null, leading: <button>Sidebar</button> }}>
+        <WindowCaptionRow owner={owner} />
+      </WindowChromeProvider>
+    )
+  }
+  const { container, rerender } = render(layout(true))
   const rail = container.querySelector('.tide-caption-leading .tide-project-rail')
   expect(rail?.getAttribute('data-tauri-drag-region')).toBe('deep')
   expect(rail?.contains(container.querySelector('button'))).toBe(false)
-  rerender(layout('primary'))
+  rerender(layout(false))
   expect(container.querySelector('.tide-project-rail')).toBeNull()
 })
 

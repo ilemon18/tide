@@ -16,19 +16,21 @@ export type WindowChromeOwner = 'nav' | 'primary' | 'secondary' | 'terminal' | '
 
 /** Resolve the single visible caption-row owner at each window edge. */
 export function resolveWindowChromeOwners({
+  windows,
   showNavigation,
   sidebarVisible,
   terminalHost,
   historyOpen,
   splitOrientation,
 }: {
+  windows: boolean
   showNavigation: boolean
   sidebarVisible: boolean
   terminalHost: boolean
   historyOpen: boolean
   splitOrientation: 'row' | 'column' | null
 }): { leadingOwner: WindowChromeOwner; trailingOwner: WindowChromeOwner } {
-  const leadingOwner: WindowChromeOwner = showNavigation && sidebarVisible
+  const leadingOwner: WindowChromeOwner = !windows && showNavigation && sidebarVisible
     ? 'nav'
     : terminalHost
       ? 'terminal'

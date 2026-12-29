@@ -89,7 +89,8 @@
       var(--glass-sheen), var(--glass-surface);
   }
 
-  & .tide-shell[data-platform='mac'] .tide-nav-block {
+  & .tide-shell[data-platform='mac'] .tide-nav-block,
+  & .tide-shell[data-platform='windows'] .tide-nav-block {
     --rail-size: var(--shell-rail-width) 100%;
   }
 
