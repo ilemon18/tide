@@ -2,6 +2,37 @@
   "schemaVersion": 1,
   "releases": [
     {
+      "version": "0.0.68",
+      "date": "2026-12-29T14:59:43+08:00",
+      "notes": "- Enable MCP Server in Settings to share selected projects with local agents, review proposed edits and approve project scripts. The server is off by default.\n- 在设置中启用 MCP 服务后，可向本机智能体共享指定项目、审阅修改建议并确认是否运行项目脚本。服务默认关闭。\n\n- Copy update failure details from notifications or Settings → About on macOS and Windows.\n- macOS 和 Windows 更新失败时，可从通知或「设置 → 关于」复制错误详情。\n- Larger icons make chat and queue actions easier to see. File drops now highlight the composer with a soft background.\n- 放大对话和排队消息的操作图标，拖入文件时用浅色背景标示输入区。\n\n- Search open and recent projects by name or path. Quick Open can find open files while indexing and retry a failed index without losing your query.\n- 按名称或路径查找已打开和最近使用的项目。快速打开在索引期间也能搜索已打开文件，索引失败后可保留关键词重试。\n- Closing a tab selects a neighbour. Slow file previews no longer take focus back, and reloading a file keeps edits made during the read.\n- 关闭标签页后就近切换。预览加载较慢时不会抢回焦点，重新加载文件时也会保留读取期间的新编辑。\n- Press Enter or click Search for immediate project results. Replacements follow the same lines and columns as search, including after emoji, and keep the original line endings.\n- 在项目搜索框按回车或点击搜索按钮即可立即搜索。替换与搜索使用相同的行列位置，表情符号后的匹配也能准确定位，并保留原有换行符。\n- Filter Git changes by current or previous path. Stage or unstage matching files together. Tide asks before including hidden staged files in a commit.\n- 按新旧路径筛选 Git 更改，批量暂存或取消暂存匹配文件。提交包含未显示的暂存文件时，Tide 会先请你确认。\n- Switching panels keeps your commit draft until the project closes. Undoing a commit keeps any draft already in progress.\n- 切换面板后仍保留当前项目的提交草稿，关闭项目后清除。撤销提交时会保留已填写的草稿。\n- Git history keeps your search when tracking counts change. Retry failed reads in place and keep the selected merge parent while commit details load.\n- Git 领先或落后数量变化时保留历史搜索。读取失败可就地重试，提交详情加载完成后也会保留所选的合并父提交。\n- Windows updates start the installer directly so the update script no longer opens in the editor.\n- Windows 更新时直接启动安装程序，避免在编辑器中打开更新脚本。\n\n- Enable local history per project, compare saved versions and open a recovery copy. Add review comments across files to an Agent draft.\n- 按项目开启本地历史，比较已保存的版本并打开恢复副本。在 Agent 差异中跨文件批注，选中后一起加入草稿。\n- Start services from Project Commands, inspect local ports and attach selected element styles or console errors from a local page.\n- 在项目命令中启动服务、查询本机端口。从本机页面选取元素样式或控制台错误，预览后加入对话。\n- Create parallel Git worktrees from the same commit. Compare changes and merge a selected branch. Removing a worktree keeps its branch.\n- 从同一提交创建并行 Git 工作树，比较改动后合并选中的分支。移除工作树会保留分支。\n\n- Voice input is off by default. Turn it on in Agent settings to show the microphone. Configured services keep their previous setting.\n- 语音输入默认关闭，在 Agent 设置中开启后显示麦克风。已配置语音服务的用户保留原开关状态。\n\n- Choose VS Code or IntelliJ IDEA shortcuts in Settings. Switching asks for confirmation before replacing custom bindings.\n- 设置中可切换 VS Code 和 IntelliJ IDEA 快捷键方案。切换前如有自定义快捷键，会先提示确认覆盖。\n\n- Improved cleanup of interrupted WebView requests on macOS. Tide keeps local diagnostics for the latest Rust panic.\n- 改进了 macOS 上 WebView 请求中断后的清理。Tide 会在本机保留最近一次 Rust panic 的诊断信息。\n- On Windows, drag the window from empty space in the project bar. The Structure icon is hidden by default. Your saved visibility preference is preserved.\n- 在 Windows 上，可拖动项目栏空白处移动窗口。「结构」图标默认隐藏，已保存的显示设置保持不变。\n\n- fix(windows): launch the update installer directly (a2fdc17)\n- feat: improve editor navigation, search and Git review (4aeceeb)\n- feat: add local history, review notes, service tools and Git worktrees (2386ab3)\n- fix(updates): show copyable failure details on macOS and Windows (97beca8)\n- feat(mcp): add an opt-in local server for agent collaboration (e6099cb)\n- fix(ui): adjust Windows project bar and hide Structure by default (ee46c75)",
+      "commits": [
+        {
+          "sha": "a2fdc174d27876a0e844406dc12e40b37ca9944c",
+          "subject": "fix(windows): launch the update installer directly"
+        },
+        {
+          "sha": "4aeceeb3f2bcd3252f3add4392eff0f318db74bc",
+          "subject": "feat: improve editor navigation, search and Git review"
+        },
+        {
+          "sha": "2386ab387abfeb1056c8d4ab4cede1fb3b64fc05",
+          "subject": "feat: add local history, review notes, service tools and Git worktrees"
+        },
+        {
+          "sha": "97beca8c390e8a0b6357e446f1c28de57b5de829",
+          "subject": "fix(updates): show copyable failure details on macOS and Windows"
+        },
+        {
+          "sha": "e6099cb14e3d318df75768be1a29ce2b6a6a1027",
+          "subject": "feat(mcp): add an opt-in local server for agent collaboration"
+        },
+        {
+          "sha": "ee46c75c21584a3466223217496cdf36ce325a16",
+          "subject": "fix(ui): adjust Windows project bar and hide Structure by default"
+        }
+      ]
+    },
+    {
       "version": "0.0.67",
       "date": "2026-12-28T18:45:39+08:00",
       "notes": "- Change dictation models from the microphone menu and keep unfinished settings when switching tabs. Optional live previews send audio clips during recording and may cost extra.\n- 从麦克风菜单切换语音转写模型，切换标签页时保留未填完的设置。开启「边说边预览」后，录音期间会分段上传音频，可能产生额外费用。\n- The recording bar shows elapsed time and the active model. After a network error or confirmed rate limit, retry transcription within 60 seconds without recording again.\n- 录音栏显示已录时长和当前模型。遇到网络错误或服务明确提示限流时，60 秒内可用原录音重试转写。\n- Long Agent chats can keep saving beyond 8 MiB. Older Tide versions cannot open a chat once Tide saves it in segments.\n- Agent 长对话超过 8 MiB 后仍可继续保存。对话转为分段存储后，旧版 Tide 无法打开该对话。\n- Chat links open in your default browser when the built-in browser is off. Opening a binary file or a file over the editor’s size limit reveals it in your file manager.\n- 关闭内置浏览器后，聊天链接会用系统默认浏览器打开。打开二进制文件或超过编辑器读取上限的文件时，Tide 会在系统文件管理器中定位该文件。\n- In Source Control, clicking the space beside the branch name no longer opens the branch menu.\n- 在源代码管理中，点击分支名旁的空白区域不再打开分支菜单。\n- Git settings open in a separate tab for each repository. Switching tabs preserves unfinished edits to your identity and remotes.\n- 每个仓库的 Git 设置都在独立标签页中打开。切换标签页时，未保存的身份和远程仓库设置会保留。\n- Find commit history and other commit options under More. Hover over a line to see its author and changes while commit details load.\n- 在「更多」中查看提交历史和其他提交选项。悬停查看行作者和改动时，无需等待提交详情加载完成。\n- Remove recent projects and favorite files from the Start page without deleting anything on disk.\n- 可从开始页移除最近项目和常用文件，磁盘上的文件和文件夹会保留。\n- On macOS, open Settings → Menu Bar to choose whether to show agent progress, open project windows and frequently used files.\n- 在 macOS 上，前往「设置 → 菜单栏」，分别选择是否显示智能体进度、已打开的项目窗口和常用文件。\n- On Windows, you can rename files by changing only the letter case. Git graph operations are faster.\n- 在 Windows 上，重命名文件时可以只改字母大小写。Git 提交图操作也更快了。\n\n- feat(voice): add live previews and improve dictation controls (f98036f)\n- fix: segment long chats and add browser and file manager fallbacks (eff182d)\n- feat(ui): add Git settings tabs and a macOS Menu Bar settings page (8c683cc)\n- ci(release): skip branch builds and package only on version tags (6942b83)\n- fix(windows): collect the latest debug installer, allow case-only renames and speed up Git graph operations (2f287b6)\n- docs(release): note Windows case-only renames and Git graph improvements (a5fd0e7)",
