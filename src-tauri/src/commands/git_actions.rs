@@ -1266,7 +1266,7 @@ impl Drop for ActionProcessJob {
     }
 }
 
-fn kill_process_tree(child: &mut Child) {
+pub(crate) fn kill_process_tree(child: &mut Child) {
     let pid = child.id();
     #[cfg(unix)]
     unsafe {
@@ -1433,7 +1433,7 @@ fn prepare_shell_command(command: &str, root: &Path) -> AppResult<(Command, Opti
     Ok((shell_command(command, root), None))
 }
 
-fn shell_command(command: &str, root: &Path) -> Command {
+pub(crate) fn shell_command(command: &str, root: &Path) -> Command {
     #[cfg(windows)]
     let mut process = {
         let mut process = proc::command("cmd.exe");

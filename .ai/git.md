@@ -71,3 +71,5 @@ Store owns status/actions. Rust owns mutations, paths and processes. See [UI](./
 - Use /dev/null for non-ignored untracked files and indexed files without HEAD. Ignore rules never hide tracked edits. Caps belong to memoryBudget/Rust. Edit only unstaged worktree after-panes. Lock binary, truncated, oversized, deleted and dirty-overlap cases. Refresh epochs on save and guard unsaved closes.
 - DiffView/diffScroll and editor/conflicts preserve top line through edits. Suppress mirror echo. Update both viewports on the same scroll event, committing virtual rows synchronously and requesting CodeMirror measurement before paint.
 - Only the mounted editable diff owns its [disk comparison](./editor.md) draft. Replacing the pane invalidates pending comparisons. Manual saves preserve disk EOL.
+
+When [Git integration](./settings.md) is off, suppress navigation, status polling, background fetch, automatic blame and decorations. Keep open tabs, explicit operation reconciliation and Agent snapshot safety independent.

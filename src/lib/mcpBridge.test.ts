@@ -3,6 +3,7 @@ import { reply, type Request } from './mcpBridge'
 import { control, useMcp } from '../store/mcp'
 
 const mock = vi.hoisted(() => ({
+  settings: { terminalEnabled: true, gitEnabled: true },
   send: vi.fn().mockResolvedValue(undefined),
   check: vi.fn().mockResolvedValue(true),
   open: vi.fn(),
@@ -18,6 +19,7 @@ const mock = vi.hoisted(() => ({
   ],
 }))
 vi.mock('./ipc', () => ({ api: { mcpReply: mock.send, mcpControl: mock.check } }))
+vi.mock('../store/settings', () => ({ useSettings: { getState: () => mock.settings } }))
 vi.mock('../store/workspace', () => ({ useWorkspace: { getState: () => ({ roots: [{ id: '/one' }] }) } }))
 vi.mock('../store/tabs', () => ({ useTabs: { getState: () => ({ tabs: mock.tabs, activeId: '1' }) } }))
 vi.mock('../store/ui', () => ({ useUi: { getState: () => ({ confirm: mock.confirm }) } }))
@@ -41,7 +43,18 @@ async function call(name: string, args: Partial<Request['args']> = {}) {
   })
   return mock.send.mock.calls.at(-1)?.[1]
 }
-beforeEach(() => vi.clearAllMocks())
+beforeEach(() => {
+  vi.clearAllMocks()
+  mock.settings.terminalEnabled = mock.settings.gitEnabled = true
+})
+it('blocks disabled modules before reading scripts or asking to run them', async () => {
+  mock.settings.terminalEnabled = mock.settings.gitEnabled = false
+  expect(await call('run_command', { command: 'npm run test' })).toHaveProperty('error')
+  expect(mock.scripts).not.toHaveBeenCalled()
+  expect(mock.confirm).not.toHaveBeenCalled()
+  expect(await call('git_status')).toHaveProperty('error')
+  expect(await call('list_tabs')).toHaveLength(1)
+})
 it('only lists public editor tabs in the selected project', async () => {
   expect(await call('list_tabs')).toEqual([{ path: 'a.ts', dirty: true, active: true }])
 })

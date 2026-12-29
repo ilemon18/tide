@@ -7,7 +7,8 @@ import { activeRoot } from '../store/workspace'
 import { useUi } from '../store/ui'
 import { api } from '../lib/ipc'
 import { copyText } from '../lib/clipboard'
-import { clientConfig, formats } from '../lib/mcpClientConfig'
+import { copyMcpSecret } from '../lib/mcpClipboard'
+import { clientConfig, connectionInfo, formats } from '../lib/mcpClientConfig'
 import { compareDiskText, editorText } from '../lib/diskComparison'
 import { openSettings } from '../lib/actions'
 
@@ -17,15 +18,12 @@ export async function mcpAction(action: string, format = 'JSON', port?: number) 
   if (action === 'start' && !s?.running)
     return control('start', { port: port ?? s?.config.port ?? 17391, root: activeRoot()?.id })
   if (action === 'stop') return control('stop')
-  if (action === 'copy' && s?.running)
-    return copyText(
-      clientConfig(
-        format,
-        'http://127.0.0.1:' + s.config.port + '/mcp',
-        await api.mcpControl<string>('token'),
-      ),
-      t('mcp.copy'),
-    )
+  if ((action === 'copy' || action === 'copyAll') && s?.running) {
+    const url = 'http://127.0.0.1:' + s.config.port + '/mcp'
+    return action === 'copyAll'
+      ? copyMcpSecret(t('mcp.connection'), (token) => connectionInfo(format, url, token))
+      : copyMcpSecret(format, (token) => clientConfig(format, url, token))
+  }
   if (action === 'reset' && s?.running) {
     if (await useUi.getState().confirm({ title: t('mcp.reset'), message: t('mcp.invalidate'), danger: true }))
       await control('reset')
@@ -92,7 +90,7 @@ export default function McpSettings() {
   return (
     <>
       <Card>
-        <Row label={t('mcp.start')} hint={t('mcp.hint')}>
+        <Row leading label={t('mcp.start')} hint={t('mcp.hint')}>
           <Toggle
             value={enabled}
             role="switch"
@@ -139,7 +137,7 @@ export default function McpSettings() {
               <Button onClick={async () => setToken(token ? '' : await api.mcpControl<string>('token'))}>
                 {token ? t('mcp.hide') : t('agent.activitySummary.show')}
               </Button>
-              <Button onClick={async () => copyText(await api.mcpControl<string>('token'), t('mcp.token'))}>
+              <Button onClick={() => copyMcpSecret(t('mcp.token'), (value) => value)}>
                 {t('agent.copy')}
               </Button>
               <Button
@@ -151,7 +149,7 @@ export default function McpSettings() {
                 {t('settings.agent.custom.resetForm')}
               </Button>
             </Row>
-            <Row label={t('mcp.copy')} hint={t('mcp.private')}>
+            <Row label={t('mcp.connection')} hint={t('mcp.private')}>
               <select
                 className="ui-field ui-picker h-8 cursor-pointer"
                 aria-label={t('mcp.copy')}
@@ -162,7 +160,10 @@ export default function McpSettings() {
                   <option key={f}>{f}</option>
                 ))}
               </select>
-              <Button onClick={() => mcpAction('copy', format)}>{t('agent.copy')}</Button>
+              <Button onClick={() => mcpAction('copy', format)}>{t('mcp.copyConfig')}</Button>
+              <Button variant="primary" onClick={() => mcpAction('copyAll', format)}>
+                {t('mcp.copyAll')}
+              </Button>
             </Row>
           </>
         )}

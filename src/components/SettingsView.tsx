@@ -1,3 +1,4 @@
+import { modules, toggle, useModules } from '../dev/modules'
 import { setVoiceDraft } from '../lib/agentVoiceDraft'
 import { AgentVoiceSettings } from './AgentVoiceSettings'
 import { Textarea } from './Fields'
@@ -128,6 +129,7 @@ export function SettingsView() {
   const setThemeFor = useSettings((s) => s.setThemeFor)
   const [showAllAgents, setShowAllAgents] = useState(false)
   const activeRoot = useWorkspace(s => s.roots.find(root => root.id === s.activeRootId)?.id ?? s.roots[0]?.id ?? null)
+  const selectedTools = useModules(activeRoot)
   const [toolInfos, setToolInfos] = useState<FormatToolInfos>({})
   const [toolBusy, setToolBusy] = useState<FormatToolIdValue | null>(null)
 
@@ -197,13 +199,13 @@ export function SettingsView() {
       .map((provider) => provider.id),
   )
   useEffect(() => {
-    if (section !== 'agent') return
+    if (section !== 'agent' || !settings.agentEnabled) return
     void useAgent.getState().loadProviders()
-  }, [section])
+  }, [section, settings.agentEnabled])
   useEffect(() => {
-    if (section !== 'agent' || !settings.agentDefaultProvider) return
+    if (section !== 'agent' || !settings.agentEnabled || !settings.agentDefaultProvider) return
     void useAgent.getState().loadCatalog(settings.agentDefaultProvider)
-  }, [section, settings.agentDefaultProvider])
+  }, [section, settings.agentEnabled, settings.agentDefaultProvider])
 
   // The version comes from the backend (`app_version` → Cargo version, set by the tag),
   // so the frontend no longer hardcodes one — the old hardcoded 0.2.0 drifted from the tag.
@@ -258,6 +260,7 @@ export function SettingsView() {
           {ACTIVITY_BAR_ITEMS.map((item) => (
             <Row reset={resetFor(item.settingKey)} key={item.id} label={t(item.labelKey)}>
               <Toggle
+                disabled={item.id === 'git' && settings.gitEnabled === false}
                 value={settings[item.settingKey]}
                 onChange={(value) => set(item.settingKey, value)}
                 ariaLabel={t(item.labelKey)}
@@ -267,13 +270,29 @@ export function SettingsView() {
         </Card>
 
         <Card title={t('settings.workspace.tools')}>
-          <Row reset={resetFor('notificationCenterEnabled')} label={t('settings.workspace.notifications')}
+          <Row leading reset={resetFor('gitEnabled')} label={t('settings.gitIntegration')} hint={t('settings.gitIntegrationHint')}>
+            <Toggle role="switch" ariaLabel={t('settings.gitIntegration')} value={settings.gitEnabled !== false}
+              onChange={value => set('gitEnabled', value)} />
+          </Row>
+          <Row leading reset={resetFor('notificationCenterEnabled')} label={t('settings.workspace.notifications')}
             hint={t('settings.workspace.notificationsHint')}>
             <Toggle role="switch" ariaLabel={t('settings.workspace.notifications')} value={settings.notificationCenterEnabled}
               onChange={value => set('notificationCenterEnabled', value)} />
           </Row>
         </Card>
 
+        {activeRoot && <Card title={t('dev.title')}>
+          {modules.map(module => (
+            <Row leading key={module} label={t(`dev.${module}`)} hint={module === 'lsp' ? t('dev.trust') : module === 'problems' ? t('dev.requires') : undefined}>
+              <Toggle role="switch" ariaLabel={t(`dev.${module}`)} value={selectedTools.includes(module)}
+                disabled={module === 'problems' && !selectedTools.includes('lsp')}
+                onChange={on => {
+                  try { toggle(activeRoot, module, on) }
+                  catch (error) { useUi.getState().toast(errorText(error), 'error') }
+                }} />
+            </Row>
+          ))}
+        </Card>}
         <Card title={t('favorites.title')}>
           <Row reset={resetFor('favoriteFilesVisible')}
             label={t('settings.favoriteFiles.visible')}
@@ -288,7 +307,7 @@ export function SettingsView() {
         </Card>
 
         <Card title={t('settings.live.card')}>
-          <Row reset={resetFor('goLiveEnabled')} label={t('settings.live.enabled')} hint={t('settings.live.enabledHint')}>
+          <Row leading reset={resetFor('goLiveEnabled')} label={t('settings.live.enabled')} hint={t('settings.live.enabledHint')}>
             <Toggle
               value={settings.goLiveEnabled}
               onChange={(value) => set('goLiveEnabled', value)}
@@ -560,7 +579,7 @@ export function SettingsView() {
 
         <Card title={t('settings.editor.display')}>
           <Row reset={resetFor('inlineBlame')} label={t('settings.editor.inlineBlame')}>
-            <Toggle ariaLabel={t('settings.editor.inlineBlame')} value={settings.inlineBlame} onChange={(v) => set('inlineBlame', v)} />
+            <Toggle ariaLabel={t('settings.editor.inlineBlame')} disabled={settings.gitEnabled === false} value={settings.inlineBlame} onChange={(v) => set('inlineBlame', v)} />
           </Row>
           <Row reset={resetFor('indentGuides')} label={t('settings.editor.indentGuides')}>
             <Toggle ariaLabel={t('settings.editor.indentGuides')} value={settings.indentGuides} onChange={(v) => set('indentGuides', v)} />
@@ -607,6 +626,10 @@ export function SettingsView() {
 
     terminal: (searching || section === 'terminal') && (
       <Card>
+        <Row leading reset={resetFor('terminalEnabled')} label={t('settings.terminal.enable')} hint={t('settings.terminal.enableHint')}>
+          <Toggle role="switch" ariaLabel={t('settings.terminal.enable')} value={settings.terminalEnabled !== false}
+            onChange={value => set('terminalEnabled', value)} />
+        </Row>
         <Row reset={resetFor('terminalFontSize')} label={t('settings.terminal.fontSize')}>
           <Stepper
             value={settings.terminalFontSize}
@@ -649,7 +672,7 @@ export function SettingsView() {
     agent: showAgent && (
       <>
         <Card title={t('settings.agent.card')}>
-          <Row reset={resetFor('agentEnabled')} label={t('settings.agent.enable')}>
+          <Row leading reset={resetFor('agentEnabled')} label={t('settings.agent.enable')}>
             <Toggle ariaLabel={t('settings.agent.enable')} value={settings.agentEnabled} onChange={(v) => set('agentEnabled', v)} />
           </Row>
           <Row reset={resetFor('agentDefaultProvider')} label={t('settings.agent.defaultAgent')}>
@@ -700,7 +723,7 @@ export function SettingsView() {
               disabled={!settings.agentDefaultProvider}
             />
           </Row>
-          <Row reset={resetFor('agentHistoryEnabled')} label={t('settings.agent.history')}>
+          <Row leading reset={resetFor('agentHistoryEnabled')} label={t('settings.agent.history')}>
             <Toggle
               ariaLabel={t('settings.agent.history')}
               value={settings.agentHistoryEnabled}
@@ -734,7 +757,7 @@ export function SettingsView() {
               onChange={(value) => set('agentTaskAlerts', value)}
             />
           </Row>
-          <Row reset={resetFor('browserEnabled')} label={t('settings.agent.browser')} hint={t('settings.agent.browserHint')}>
+          <Row leading reset={resetFor('browserEnabled')} label={t('settings.agent.browser')} hint={t('settings.agent.browserHint')}>
             <Toggle
               ariaLabel={t('settings.agent.browser')}
               value={settings.browserEnabled}
@@ -769,7 +792,7 @@ export function SettingsView() {
         </Card>
 
         <Card>
-          <Row reset={resetFor('agentTaskSounds')} label={t('settings.agent.taskSounds')} hint={t('settings.agent.taskSoundsHint')}>
+          <Row leading reset={resetFor('agentTaskSounds')} label={t('settings.agent.taskSounds')} hint={t('settings.agent.taskSoundsHint')}>
             <Toggle ariaLabel={t('settings.agent.taskSounds')} value={settings.agentTaskSounds}
               disabled={!settings.agentEnabled}
               onChange={value => {
@@ -897,7 +920,7 @@ export function SettingsView() {
     mcp: section==='mcp' ? <Suspense fallback={null}><McpSettings/></Suspense> : null,
     menuBar: (searching || section === 'menuBar') && sections.some(item => item.id === 'menuBar') && (
       <Card>
-        <Row reset={resetFor('agentMenuBarProgress')} label={t('settings.agent.menuBar')} hint={t('settings.agent.menuBarHint')}>
+        <Row leading reset={resetFor('agentMenuBarProgress')} label={t('settings.agent.menuBar')} hint={t('settings.agent.menuBarHint')}>
           <Toggle
             ariaLabel={t('settings.agent.menuBar')}
             value={settings.agentMenuBarProgress}
@@ -1027,7 +1050,16 @@ export function SettingsView() {
     section: item.id, category: t(item.labelKey), content: content[item.id],
   })), Row, Card, t, modified) : null
   return (
-    <SettingsPage section={section} setSection={setSection} sections={sections} filter={filter} hits={hits}>
+    <SettingsPage section={section} setSection={setSection} sections={sections} filter={filter} hits={hits}
+      sectionControls={{
+        terminal: <Toggle role="switch" ariaLabel={t('settings.section.terminal.label')}
+          value={settings.terminalEnabled !== false} onChange={value => set('terminalEnabled', value)} />,
+        agent: <Toggle role="switch" ariaLabel={t('settings.section.agent.label')}
+          value={settings.agentEnabled} onChange={value => set('agentEnabled', value)} />,
+        menuBar: <Toggle role="switch" ariaLabel={t('settings.section.menuBar.label')}
+          value={settings.agentMenuBarProgress} disabled={!settings.agentEnabled}
+          onChange={value => { set('agentMenuBarProgress', value); useSettings.getState().flush() }} />,
+      }}>
       {content[section]}
     </SettingsPage>
   )

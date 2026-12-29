@@ -1,3 +1,4 @@
+import { languageCompletion } from '../dev/completion'
 import {
   autocompletion,
   completeAnyWord,
@@ -577,7 +578,7 @@ export function createSmartCompletionSources(ctx: SmartCompleteContext): {
 export function smartCompletion(ctx: SmartCompleteContext): Extension {
   const { main, imported } = createSmartCompletionSources(ctx)
   return autocompletion({
-    override: [main, imported],
+    override: [main, imported, languageCompletion],
     activateOnTyping: true,
     activateOnTypingDelay: 120,
   })

@@ -39,6 +39,7 @@ scope:
   - src/lib/commandRegistry.ts
   - src/lib/commandRuntime.ts
   - src/lib/shortcuts*.ts
+  - src/lib/doubleShift*.ts
   - src/lib/shortcutDispatch*.ts
   - src/lib/useShortcut.ts
   - src/components/ShortcutSettings*.tsx
@@ -89,6 +90,7 @@ keywords:
 - Activities/reveal restore nav width/view. Keep Explorer-only header, fixed rail through project row, anchored tools and centered badge. Lazy-load Git/Structure. Mount active chat only. Drag blank caption/tab/path only. Windows replaces the nav caption with a caption-height project row (blank space drags) and keeps the toggle on the visible editor or maximized terminal.
 - macOS `window_caption.rs` aligns controls before show without Wry insets. Hydrate then send per-window `setCaptionNavigation`. Align first light/slot to `--shell-nav-inset` (`index.css`). Fix moves/resets synchronously without nested layout. Pin zoom origin during resize, realign afterward. Release on parent/size/fullscreen changes. Keep spacing/centering. Coalesce frames, pause in fullscreen, clean observers.
 - `displayScale` writes only root `--dpr`, `--hairline` and `--splitter-line-offset` before paint and across displays. Rearm changes, reject stale reads and preserve [fonts](./themes.md).
+- Double Shift opens Search Everywhere only on isolated taps outside dialogs, ordinary fields and terminal input. Preserve modifier chords and composition.
 - `commandRegistry` owns defaults/scopes/tips/reset. `commandRuntime` dispatches once before editor/terminal. Atomic recording/reset ignores IME/repeat. Escape cancels. Preserve native editing, AltGr and terminal Ctrl+B. `shortcutOverrides` defaults to `{}`. Missing inherits the selected preset, `[]` unbinds, unknown ids stay inert.
 - `workspaceLayout.ts` restores per-project nav view/visibility and nav/terminal/history/split sizes. Never spawn PTYs or split. Flush on switch. Inline status items. Theme picker alone controls appearance.
 - Coalesce drags per frame, discard on cancel, prefer native drop coordinates. Local resize/caret updates. Share splitter key/pointer handlers. Double-click resets. Never save viewport caps. Delay PanelState loading.

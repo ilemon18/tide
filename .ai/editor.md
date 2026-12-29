@@ -1,11 +1,14 @@
 ---
 summary: Tabs, files, CodeMirror and formatting
 scope:
+  - src/dev/**
+  - src-tauri/src/dev_tools.rs
   - src/components/TimelineDialog*.tsx
   - src-tauri/src/commands/timeline.rs
   - .ai/editor.md
   - src/store/tabs.ts
   - src/store/tabNavigation.ts
+  - src/components/useEverywhereResults.ts
   - src/components/Overlays*.tsx
   - src/store/tabs.test.ts
   - src/store/diffMarks.ts
@@ -76,6 +79,7 @@ Tabs own open/save/restore and `stateCache`. Each pane mounts one EditorView on 
 - One clean unpinned preview per pane. Edit/pin/drag/split promotes it. Tab selection cancels slow previews without blocking history. Independent pane opens can overlap. Close releases unused state and selects the next surviving neighbour, falling back left. Preserve graph return targets. Disable empty bulk close actions. Maximize the active pane, retaining both mounts and split sizes. Resolve drops on release, preferring valid folder moves.
 - Keep activation, close and disk comparison accessible separately. Show unsaved markers beside controls. Tab search, activation and new files stay in pane. Keep New File visible when tabs overflow. TabBar owns plain arrows/Home/End only on tabs. Children keep their keys.
 - Bounded Back/Forward restores pane/caret/scroll. Exclude chats and disable commands and visible controls there. Returning preserves stacks. Switching files from chat records the prior position.
+- Search Everywhere keeps the query across scopes and selection by result identity. Use current-file symbols and authorized project sources. Debounce bounded reads, isolate text scans from the sidebar, cancel superseded work and ignore stale replies. Hide disabled Git and chat history sources. Empty All uses local defaults and recent commands. Seed from a short single-line project selection. Only All consumes typed `>`, `@` and `#` prefixes. Backspace in an empty category returns to All. Keep full paths for actions and tooltips, shorten duplicate parent labels and highlight only displayed matches.
 - Quick Open prioritizes window recents, open tabs and indexed favorites. Include unindexed open files once. Reveal only the file that became active. Score candidates without collecting highlight positions. Preserve fuzzy ranking and disable stale rows. Scale search delay by index size per `quickOpenSearch.ts` and cancel superseded timers/scans. Completion, crumbs and symbol search share outlines by text/tree/language. Batch breadcrumb edits on Windows and above `SYNC_EDIT_CHARS` in `cursorSymbol.ts`. Keep explicit caret moves immediate. Reuse indent guides only for overlapping visible lines of the same document or mapped edits that preserve indentation and line boundaries.
 - Active project definitions/references prefer clicked members and live buffers. `navigation.ts` uses a disposable JS/TS worker with `memoryBudget` snapshots. Fall back to outlines/import bindings. Label textual and partial results. Reject cancelled, superseded or stale pane/document/selection requests.
 
@@ -85,3 +89,9 @@ Tabs own open/save/restore and `stateCache`. Each pane mounts one EditorView on 
 - Caret moves reuse `outlineFor(..., false)` and show available inline blame immediately when the head line changes. File blame shows latest author/time and distinct authors on hover. Share author summaries by result and locale. Pause hidden clocks and refresh on return. Hide on edits until fresh. Reject stale rows.
 - Bound and contain import scans with aliases. Dim unused imports only in safe supported full-tier cases. Heuristic completions require full tier outside lightweight. Choosing a formatter enables Manual. Settings install formatters only. Use project/bundled Prettier and apply to unchanged snapshots only.
 - Local history is project opt-in, separate from unsaved recovery. Restore only into an untitled copy. Preserve the original file, index and current draft. Keep local text outside the project, honor exclusions, skip ignored and private paths, and resolve Git versions relative to the authorized root. Retention and capture limits live in `timeline.rs`.
+
+## Project tools
+
+- Keep language services, Problems, Tests and Run configurations local to the project and off until opted in. Problems requires language services. Keep existing editor navigation, terminal and verification independent.
+- Launch installed servers only for supported active project buffers. Reject stale replies and out-of-root edits. Preview text edits and recheck every writable buffer before applying. First diagnostics and recent Agent file scope are separate filters.
+- Tests and profiles require an explicit run. Treat reports as data, constrain rerun filters, and review redacted output before adding a repair draft. Never send automatically. Profiles stay on the device. Bound queues and output in `dev_tools.rs` and `RunPanel.tsx`. Scope processes to window, root and launch, reap on disable, project close and exit.

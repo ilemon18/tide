@@ -351,8 +351,10 @@ export function FileTree() {
     () => selected ? rows.findIndex(row => row.key === selected) : -1,
     [rows, selected],
   )
-  const statuses = useGit((s) => s.statuses)
-  const marks = useMemo(() => buildGitMarks(statuses), [statuses])
+  const terminalEnabled = useSettings(s => s.terminalEnabled !== false)
+  const gitEnabled = useSettings(s => s.gitEnabled !== false)
+  const statuses = useGit(s => gitEnabled ? s.statuses : null)
+  const marks = useMemo(() => buildGitMarks(statuses ?? {}), [statuses])
   const scrollFrame = useRef<number | null>(null)
   const scrollIdleTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const scrollbarHideTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -1271,11 +1273,11 @@ export function FileTree() {
                         },
                       ]
                     : []),
-                  ...(menu.isDir ? [{
+                  ...(terminalEnabled && menu.isDir ? [{
                     label: t('explorer.openTerminalHere'),
                     onClick: () => useTerminal.getState().open(menu.root, menu.rel),
                   }] : []),
-                  ...((agentEnabled && !menu.isSymlink) || menu.isDir ? [{ type: 'separator' as const }] : []),
+                  ...((agentEnabled && !menu.isSymlink) || (terminalEnabled && menu.isDir) ? [{ type: 'separator' as const }] : []),
                   ...(menu.isDir
                     ? ([
                         { label: t('explorer.newFile'), onClick: () => void newEntry(menu.root, menu.rel, 'file') },

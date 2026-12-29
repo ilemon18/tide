@@ -351,11 +351,11 @@ export function SearchPanel({ focusSeq }: { focusSeq: number }) {
               <Icon name="close" size={12} />
             </IconButton>}
           </div>
-          <Button variant="primary" size="sm" className="h-7 w-7 px-0"
+          <Button variant="primary" size="sm" className="w-7 px-0!"
             aria-label={t('search.placeholder')} data-tip={`${t('search.placeholder')} (↵)`} data-tip-keys=""
             disabled={!canSearch} loading={running || (!!replacing && replacing === project?.id && pending)}
             onClick={() => { submitSearch(); queryRef.current?.focus() }}>
-            <Icon name="search" size={15} />
+            <Icon name="search" size={20} strokeWidth={2} />
           </Button>
         </div>
         <div className="mt-1 flex items-center justify-between gap-1 pl-[22px]">

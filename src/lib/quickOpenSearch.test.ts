@@ -1,6 +1,6 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import { fuzzyMatch, prepareFuzzyScore } from './fuzzy'
-import { MAX_RESULTS, quickOpenDefaults, rememberFile, quickOpenSearch, type QuickEntry } from './quickOpenSearch'
+import { compactParents, MAX_RESULTS, quickOpenDefaults, rememberFile, quickOpenSearch, type QuickEntry } from './quickOpenSearch'
 
 const source = (files: string[]) => ({ id: '/repo', name: 'repo', files })
 const many = Array.from({ length: 1400 }, (_, i) => `src/other-${i}.ts`)
@@ -71,4 +71,11 @@ it('keeps path highlighting and score-only ranking consistent', () => {
   for (const query of ['src qo', './lib/quick', 'QuickOpen.ts', 'missing']) {
     expect(prepareFuzzyScore(query)(target.path, target.name)).toBe(fuzzyMatch(query, target)?.score ?? null)
   }
+})
+
+it('shortens duplicate names only to the first distinguishing directory', () => {
+  const files = ['src/a/ui/index.ts', 'src/b/ui/index.ts', 'src/lib/index.ts', 'index.ts', 'src/app/main.ts']
+    .map(path => ({ path, root: '/project', rootName: 'project' }))
+  expect(compactParents(files)).toEqual(['a/ui', 'b/ui', 'lib', '.', 'src/app'])
+  expect(compactParents([files[0], { ...files[0], root: '/other', rootName: 'other' }])).toEqual(['project', 'other'])
 })

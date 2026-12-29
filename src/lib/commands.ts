@@ -243,6 +243,7 @@ export function buildCommands(includeUnavailable = false, captureSources = true)
   ]
 
   actions.push(
+    { id: 'view.everywhere', run: () => ui.setOverlay('everywhere') },
     { id: 'view.quickOpen', run: () => ui.openQuickOpen() },
     {id:'mcp.start',run:()=>import('../components/McpSettings').then(m=>m.mcpAction('start'))},
     {id:'mcp.stop',run:()=>import('../components/McpSettings').then(m=>m.mcpAction('stop'))},
@@ -301,6 +302,11 @@ export function buildCommands(includeUnavailable = false, captureSources = true)
 
 /** Availability is shared by the palette and dispatch. Focus-specific runtime actions retain their owners. */
 export function commandAvailable(id: string): boolean {
+  if ((id === 'view.git' || id === 'blame.toggle' || id.startsWith('git.')) && useSettings.getState().gitEnabled === false) return false
+  if (useSettings.getState().terminalEnabled === false) {
+    if (id === 'terminal.new' || id === 'terminal.services') return false
+    if ((id === 'view.panel' || id === 'panel.show') && !useTerminal.getState().tabs.length) return false
+  }
   if (id === 'view.notifications') return useSettings.getState().notificationCenterEnabled
   if (closeCommandBlocked(id)) return false
   if (id.startsWith('agent.context.')) {

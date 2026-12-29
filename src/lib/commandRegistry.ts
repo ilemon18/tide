@@ -117,6 +117,7 @@ export const COMMANDS: readonly CommandDefinition[] = [
   {id: 'git.refresh', groupKey: 'commands.group.git', titleKey: 'commands.git.refresh', scope: 'app', defaults: []},
   {id: 'git.pull', groupKey: 'commands.group.git', titleKey: 'commands.git.pull', scope: 'app', defaults: []},
   {id: 'git.push', groupKey: 'commands.group.git', titleKey: 'commands.git.push', scope: 'app', defaults: []},
+  {id: 'view.everywhere', groupKey: 'commands.group.view', titleKey: 'everywhere.title', scope: 'app', defaults: []},
   {id: 'view.quickOpen', groupKey: 'commands.group.view', titleKey: 'shortcuts.action.view.quickOpen', scope: 'app', defaults: ['Mod+p', 'Ctrl+g', 'Mod+g']},
   {id:'mcp.start', groupKey:'settings.section.mcp.label', titleKey:'mcp.start',scope:'app',defaults:[]},
   {id:'mcp.stop', groupKey:'settings.section.mcp.label', titleKey:'mcp.stop',scope:'app',defaults:[]},

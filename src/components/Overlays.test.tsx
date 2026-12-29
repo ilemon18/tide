@@ -1,13 +1,16 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 
 const mocks = vi.hoisted(() => ({
-  overlay: 'quickopen' as 'quickopen' | 'projects' | 'commands',
+  overlay: 'quickopen' as 'everywhere' | 'quickopen' | 'projects' | 'commands',
   command: vi.fn(),
+  editorState: vi.fn(),
+  searchFiles: vi.fn().mockResolvedValue({ files: [] }),
+  cancelSearch: vi.fn().mockResolvedValue(undefined),
   byRoot: { '/repo': { files: ['src/a.ts'], builtAt: 1, building: false, truncated: false, error: '' } },
   ensure: vi.fn(),
-  tabs: [] as { kind: string; rel: string; root: string }[],
+  tabs: [] as { id?: string; kind: string; rel: string; root: string }[],
   openWorkspace: vi.fn(),
   activeId: '/repo/src/a.ts',
   recent: [] as { name: string; path: string }[],
@@ -18,6 +21,7 @@ const mocks = vi.hoisted(() => ({
   setActiveRoot: vi.fn(),
 }))
 
+vi.mock('../lib/ipc', () => ({ api: { searchFiles: mocks.searchFiles, cancelSearch: mocks.cancelSearch }, errorText: String }))
 vi.mock('../lib/useShortcut', () => ({ shortcutLabel: () => '' }))
 vi.mock('../store/settings', () => ({
   useSettings: (select: (state: { shortcutOverrides: Record<string, never> }) => unknown) =>
@@ -39,7 +43,7 @@ vi.mock('../store/tabs', () => ({
     activeGroupId: string
     groups: never[]
     tabs: typeof mocks.tabs
-    activeId: null
+    activeId: string
   }) => unknown) =>
     select({
       openFile: mocks.openFile,
@@ -48,7 +52,7 @@ vi.mock('../store/tabs', () => ({
       activeGroupId: 'main',
       groups: [],
       tabs: mocks.tabs,
-      activeId: null,
+      activeId: mocks.activeId,
     }), { getState: () => ({ activeId: mocks.activeId }) }),
 }))
 vi.mock('../store/ui', () => ({
@@ -83,7 +87,7 @@ vi.mock('../lib/actions', () => ({
 vi.mock('./Icon', () => ({ Icon: () => null }))
 vi.mock('./FileIcon', () => ({ FileIcon: () => null }))
 vi.mock('./SymbolGlyph', () => ({ SymbolGlyph: () => null }))
-vi.mock('../editor/stateCache', () => ({ getEditorState: () => null }))
+vi.mock('../editor/stateCache', () => ({ getEditorState: mocks.editorState }))
 vi.mock('../editor/languages', () => ({ resolveLang: () => null }))
 vi.mock('../editor/outline', () => ({ outlineFor: () => null, flattenOutline: () => [] }))
 vi.mock('../lib/format', () => ({ relativeTime: () => '' }))
@@ -102,6 +106,7 @@ afterEach(() => {
   mocks.activeId = '/repo/src/a.ts'
   mocks.byRoot['/repo'] = { files: ['src/a.ts'], builtAt: 1, building: false, truncated: false, error: '' }
   mocks.tabs.length = mocks.recent.length = 0
+  mocks.editorState.mockReset()
   vi.clearAllMocks()
   if (originalScrollIntoView) Element.prototype.scrollIntoView = originalScrollIntoView
   else Reflect.deleteProperty(Element.prototype, 'scrollIntoView')
@@ -231,4 +236,75 @@ it('prioritizes recently executed commands when the palette reopens', () => {
   render(<Overlays />)
   fireEvent.keyDown(screen.getByRole('textbox'), { key: 'Enter' })
   expect(mocks.command).toHaveBeenCalledTimes(2)
+})
+
+it('keeps the Quick Open query across search scopes and waits for IME completion', () => {
+  render(<Overlays />)
+  fireEvent.change(screen.getByRole('textbox'), { target: { value: 'second' } })
+  fireEvent.click(screen.getByRole('button', { name: 'everywhere.title' }))
+  const input = screen.getByRole('combobox')
+  fireEvent.click(screen.getByRole('button', { name: 'everywhere.symbols' }))
+  fireEvent.keyDown(input, { key: 'Tab' })
+  expect((input as HTMLInputElement).value).toBe('second')
+  expect(screen.getByRole('option', { name: /Second/ })).toBeTruthy()
+  fireEvent.keyDown(input, { key: 'Enter', isComposing: true })
+  expect(mocks.command).not.toHaveBeenCalled()
+  fireEvent.keyDown(input, { key: 'Enter' })
+  expect(mocks.command).toHaveBeenCalledOnce()
+  expect(mocks.searchFiles).not.toHaveBeenCalled()
+})
+
+it('cancels superseded text reads and opens only a current match', async () => {
+  mocks.overlay = 'everywhere'
+  let release!: (value: unknown) => void
+  mocks.searchFiles.mockReturnValueOnce(new Promise(resolve => { release = resolve }))
+  const result = (file: string) => ({ files: [{ file, matches: [{ line: 5, column: 8, length: 3, preview: "🌊 " + file, previewStart: 3, previewLength: 3 }] }] })
+  mocks.searchFiles.mockResolvedValueOnce(result('new.ts'))
+  render(<Overlays />)
+  fireEvent.click(screen.getByRole('button', { name: 'everywhere.text' }))
+  const input = screen.getByRole('combobox')
+  fireEvent.change(input, { target: { value: 'old' } })
+  await waitFor(() => expect(mocks.searchFiles).toHaveBeenCalledOnce())
+  fireEvent.change(input, { target: { value: 'new' } })
+  expect(mocks.cancelSearch).toHaveBeenCalledWith(mocks.searchFiles.mock.calls[0][2].scan)
+  release(result('old.ts'))
+  fireEvent.keyDown(input, { key: 'Enter' })
+  expect(mocks.openAt).not.toHaveBeenCalled()
+  await screen.findByText('new')
+  expect(screen.queryByRole('option', { name: /old.ts/ })).toBeNull()
+  fireEvent.keyDown(input, { key: 'Enter' })
+  expect(mocks.openAt).toHaveBeenCalledWith('/repo', 'new.ts', 5, 8, 3)
+})
+
+it('uses prefixes only in All and returns on an empty backspace outside composition', () => {
+  mocks.overlay = 'everywhere'
+  render(<Overlays />)
+  const input = screen.getByRole('combobox') as HTMLInputElement
+  for (const [prefix, scope] of [['@', 'symbols'], ['>', 'commands'], ['#', 'text']]) {
+    fireEvent.change(input, { target: { value: prefix + 'abc' } })
+    expect(input.value).toBe('abc')
+    expect(screen.getByRole('listbox', { name: 'everywhere.' + scope })).toBeTruthy()
+    fireEvent.change(input, { target: { value: '#literal' } })
+    expect(input.value).toBe('#literal')
+    fireEvent.change(input, { target: { value: '' } })
+    fireEvent.keyDown(input, { key: 'Backspace', isComposing: true })
+    expect(screen.getByRole('listbox', { name: 'everywhere.' + scope })).toBeTruthy()
+    fireEvent.keyDown(input, { key: 'Backspace' })
+    expect(screen.getByRole('listbox', { name: 'everywhere.all' })).toBeTruthy()
+  }
+})
+
+it('selects the active editor seed and keeps it when narrowing from a group header', async () => {
+  mocks.overlay = 'everywhere'
+  mocks.tabs.push({ id: mocks.activeId, kind: 'file', root: '/repo', rel: 'src/a.ts' })
+  mocks.editorState.mockReturnValue({ selection: { main: { from: 2, to: 6 } }, sliceDoc: () => 'a.ts' })
+  render(<Overlays />)
+  const input = screen.getByRole('combobox') as HTMLInputElement
+  expect(input.value).toBe('a.ts')
+  expect([input.selectionStart, input.selectionEnd]).toEqual([0, 4])
+  const results = screen.getByRole('listbox')
+  fireEvent.click(await within(results).findByRole('button', { name: 'everywhere.files' }))
+  expect(screen.getByRole('listbox', { name: 'everywhere.files' })).toBeTruthy()
+  expect(input.value).toBe('a.ts')
+  expect(document.activeElement).toBe(input)
 })

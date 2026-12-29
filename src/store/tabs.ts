@@ -278,7 +278,7 @@ export function editorStateKey(tabId: string, groupId: TabGroupId, groups: TabGr
  * A mounted view gets a transaction (undo history and caret mapping work); an unmounted one (background save)
  * replaces the cached EditorState, and each pane restores its viewport from the line anchor on remount.
  */
-function replaceDocText(id: string, next: string, previous?: string) {
+export function replaceDocText(id: string, next: string, previous?: string) {
   const state = getEditorState(id)
   if (!state || (previous ?? state.doc.toString()) === next) return
   const changes = { from: 0, to: state.doc.length, insert: next }

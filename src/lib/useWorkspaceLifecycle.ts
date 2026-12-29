@@ -15,6 +15,7 @@ export function useWorkspaceLifecycle(hydrated: boolean, agentEnabled: boolean) 
   // Turning the agent off must not leave a CLI writing into the project behind
   useEffect(() => {
     return useSettings.subscribe((state, previous) => {
+      if (previous.gitEnabled === false && state.gitEnabled) void useGit.getState().refresh(undefined, true)
       if (!previous.agentEnabled || state.agentEnabled) return
       const running = useAgent.getState().running
       for (const chatId of Object.keys(running)) void useAgent.getState().stop(chatId)
@@ -45,7 +46,7 @@ export function useWorkspaceLifecycle(hydrated: boolean, agentEnabled: boolean) 
       }
       const added = next.filter((id) => !ids.includes(id))
       ids = next
-      for (const id of added) void git.refresh(id, true)
+      if (useSettings.getState().gitEnabled !== false) for (const id of added) void git.refresh(id, true)
 
       // The branch menu is bound to a workspace: after a switch its root is unregistered
       const branchMenu = useUi.getState().branchMenu

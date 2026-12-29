@@ -127,6 +127,10 @@ pub struct Settings {
     pub config_backup_interval: String,
     pub config_backup_mode: String,
     pub config_backup_last_at: u64,
+    #[serde(default = "default_true", deserialize_with = "deserialize_visibility")]
+    pub git_enabled: bool,
+    #[serde(default = "default_true", deserialize_with = "deserialize_visibility")]
+    pub terminal_enabled: bool,
     /// Built-in agent service: title-bar entry, explorer double-click entry, chat tabs
     pub agent_enabled: bool,
     /// Show Go Live in the status bar and allow local HTML previews
@@ -458,6 +462,8 @@ impl Default for Settings {
             config_backup_interval: "daily".into(),
             config_backup_mode: "dated".into(),
             config_backup_last_at: 0,
+            git_enabled: true,
+            terminal_enabled: true,
             agent_enabled: true,
             go_live_enabled: true,
             agent_history_enabled: true,

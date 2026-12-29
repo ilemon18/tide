@@ -4,7 +4,7 @@ const { state, addContext } = vi.hoisted(() => ({
   state: {
     canNavigate: vi.fn((_direction: string) => false), navigate: vi.fn(),
     openRecentFile: vi.fn(), setActivityView: vi.fn(), patch: vi.fn(),
-    notificationCenterEnabled: true,
+    notificationCenterEnabled: true, terminalEnabled: true, gitEnabled: true,
     historyOpen: false, agentEnabled: true, activeGroupId: 'primary', activeId: 'terminal', visible: true,
     tabs: [] as Array<{ id: string; kind: string; pinned?: boolean; dirty?: boolean }>,
     chats: {} as Record<string, { status: string }>, shortcutOverrides: {} as Record<string, string[]> }, addContext: vi.fn(),
@@ -29,6 +29,7 @@ const disposers: Array<() => void> = []
 afterEach(() => {
   disposers.splice(0).forEach(dispose => dispose())
   state.canNavigate.mockReturnValue(false)
+  state.terminalEnabled = state.gitEnabled = true
   state.notificationCenterEnabled = true
   state.historyOpen = false
   state.agentEnabled = true
@@ -167,4 +168,14 @@ it('omits the retired focus command and respects notification settings in the pa
   state.notificationCenterEnabled = false
   expect(commandAvailable('view.notifications')).toBe(false)
   expect(buildCommands().filter(c => ['view.focus', 'view.notifications'].includes(c.id))).toEqual([])
+})
+
+it('gates module commands but keeps existing terminal sessions reachable', () => {
+  state.gitEnabled = state.terminalEnabled = false
+  for (const id of ['view.git', 'git.push', 'blame.toggle', 'view.panel', 'terminal.new', 'terminal.services']) {
+    expect(commandAvailable(id)).toBe(false)
+  }
+  state.tabs = [{ id: 'terminal', kind: 'terminal' }]
+  expect(commandAvailable('view.panel')).toBe(true)
+  expect(commandAvailable('terminal.new')).toBe(false)
 })

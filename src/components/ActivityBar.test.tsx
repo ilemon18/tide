@@ -11,9 +11,9 @@ const { state, actions } = vi.hoisted(() => ({
       roots: [{ id: '/repo', name: 'Repo', isGitRepo: true }],
       activeRootId: '/repo' as string | null,
     },
-    terminal: { visible: false },
+    terminal: { visible: false, tabs: [] },
     settings: {
-      agentEnabled: true,
+      agentEnabled: true, terminalEnabled: true, gitEnabled: true,
       patch: vi.fn(),
     },
   },
@@ -83,6 +83,7 @@ beforeEach(() => {
   state.git.statuses = {}
   state.workspace.roots = [{ id: '/repo', name: 'Repo', isGitRepo: true }]
   state.workspace.activeRootId = '/repo'
+  state.settings.terminalEnabled = state.settings.gitEnabled = true
   state.settings.agentEnabled = true
 })
 
@@ -180,4 +181,12 @@ it('hides new chat when the agent setting is off without hiding new window', () 
   renderBar()
   expect(screen.queryByRole('button', { name: 'titlebar.agentTip' })).toBeNull()
   expect(screen.getByRole('button', { name: 'titlebar.newWindowTip' })).toBeTruthy()
+})
+
+it('removes disabled module entries independently of saved activity bar visibility', () => {
+  state.settings.gitEnabled = state.settings.terminalEnabled = false
+  renderBar()
+  expect(screen.queryByRole('button', { name: 'activity.gitTip' })).toBeNull()
+  expect(screen.queryByRole('button', { name: 'activity.terminalTip' })).toBeNull()
+  expect(screen.getByRole('button', { name: 'activity.searchTip' })).toBeTruthy()
 })

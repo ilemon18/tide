@@ -65,7 +65,7 @@ describe('Git interface language', () => {
   })
 })
 
-it.each(['dimUnusedImports', 'symbolRuler', 'agentMenuBarProgress'] as const)(
+it.each(['gitEnabled', 'terminalEnabled', 'dimUnusedImports', 'symbolRuler', 'agentMenuBarProgress'] as const)(
   'defaults missing %s on and preserves an explicit off', async key => {
     const legacy: Partial<Settings> = { ...DEFAULT_SETTINGS }
     if (key === 'agentMenuBarProgress') legacy.schemaVersion = 33

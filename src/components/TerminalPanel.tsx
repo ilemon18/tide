@@ -72,6 +72,7 @@ const TerminalContents = memo(function TerminalContents() {
   const restart = useTerminal((s) => s.restart)
   const maximized = useTerminal((s) => s.maximized)
   const visible = useTerminal((s) => s.visible)
+  const terminalEnabled = useSettings(s => s.terminalEnabled !== false)
   const panelVisible = useSettings((s) => s.panelVisible)
   /** TerminalView must know the panel is collapsed so it can fit + repaint fully on expand */
   const shown = visible && panelVisible
@@ -444,15 +445,15 @@ const TerminalContents = memo(function TerminalContents() {
           </div>
         </div>
         {activeTab?.root && <>
-          <button type="button" onMouseDown={e => e.preventDefault()} aria-label={t('terminal.commands')} data-tip={t('terminal.commands')}
+          {terminalEnabled && <button type="button" onMouseDown={e => e.preventDefault()} aria-label={t('terminal.commands')} data-tip={t('terminal.commands')}
             className="toolbar-icon"
-            onClick={() => showTool('commands')}><Icon name="play" size={14} /></button>
+            onClick={() => showTool('commands')}><Icon name="play" size={14} /></button>}
           <button type="button" onMouseDown={e => e.preventDefault()} aria-label={t('terminal.output')} data-tip={t('terminal.output')}
             className={`flex h-6 w-6 shrink-0 cursor-pointer items-center justify-center rounded hover:bg-hover ${activeTab.failed ? 'bg-warning/10 text-warning' : 'text-muted hover:text-fg'}`}
             onClick={() => showTool('output')}><Icon name="alert-circle" size={15} /></button>
         </>}
         <TerminalContextAction tabId={shownId} />
-        <button
+        {terminalEnabled && <button
           aria-label={t('terminal.newTip')}
           data-tip={t('terminal.newTip')}
           onMouseDown={(e) => e.preventDefault()}
@@ -460,7 +461,7 @@ const TerminalContents = memo(function TerminalContents() {
           className="toolbar-icon"
         >
           <Icon name="plus" size={15} />
-        </button>
+        </button>}
         <button
           aria-label={t(maximized ? 'terminal.restore' : 'terminal.maximize')}
           data-tip={t(maximized ? 'terminal.restore' : 'terminal.maximize')}
@@ -549,13 +550,13 @@ const TerminalContents = memo(function TerminalContents() {
         <div role="status" className="flex shrink-0 items-center gap-2 border-t border-line bg-panel px-2.5 py-1 text-xs text-muted">
           <Icon name="warning" size={12} className="text-warning" />
           <span>{t('terminal.exited')}</span>
-          <button
+          {terminalEnabled && <button
             onClick={() => restart(activeTab.id)}
             className="ml-auto flex items-center gap-1 rounded-inline border border-line px-2 py-[2px] text-muted hover:bg-hover hover:text-fg"
           >
             <Icon name="refresh" size={11} />
             {t('terminal.restart')}
-          </button>
+          </button>}
         </div>
       ) : null}
       {menu && selected ? (

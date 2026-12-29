@@ -12,3 +12,15 @@ export function clientConfig(format: string, url: string, token: string) {
   const server = { type: format === 'Cursor' || format === 'JSON' ? undefined : 'http', url, headers }
   return JSON.stringify({ [format === 'VS Code' ? 'servers' : 'mcpServers']: { tide: server } }, null, 2)
 }
+
+export function connectionInfo(format: string, url: string, token: string) {
+  return [
+    'MCP: tide',
+    'Transport: Streamable HTTP',
+    'URL: ' + url,
+    'Authorization: Bearer ' + token,
+    '',
+    format,
+    clientConfig(format, url, token),
+  ].join('\n')
+}

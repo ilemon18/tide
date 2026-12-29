@@ -12,7 +12,7 @@ export type GitFailure = { message: string; root: string; operation: string; com
 export type ProjectTool = {root:string} & (
   {mode:'history'; rel:string} | {mode:'services'} | {mode:'inspect' | 'variants'; chatId:string}
 )
-export type OverlayKind = 'projectTool' | 'quickopen' | 'commands' | 'projects' | 'favorites' | 'notifications' | null
+export type OverlayKind = 'projectTool' | 'quickopen' | 'everywhere' | 'commands' | 'projects' | 'favorites' | 'notifications' | null
 
 export type ConfirmRequest = {
   title: string

@@ -1,3 +1,4 @@
+import { useSettings } from './settings'
 import { create } from 'zustand'
 import {
   api,
@@ -603,6 +604,7 @@ export const useGit = create<GitStore>((set, get) => ({
 
   /** `local` events (watcher / save / terminal / agent / focus) bypass the background poll preference. */
   refresh: async (root, force = false, local = false) => {
+    if (!force && useSettings.getState().gitEnabled === false) return
     if (!force && !local && root && !(get().projectPreferences[root] ?? get().preferences).autoRefresh) return
     // With a root (watcher callback / single project) refresh just that one; without, probe every root so a
     // git init / rm -rf .git in a terminal is corrected on focus or fallback polling even if the watcher

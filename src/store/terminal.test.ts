@@ -1,6 +1,11 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { api } from '../lib/ipc'
+import { useSettings } from './settings'
+vi.mock('./settings', async () => {
+  const { create } = await import('zustand')
+  return { useSettings: create(() => ({ terminalEnabled: true })) }
+})
 vi.mock('../lib/ipc', () => ({
   api: { ptyAck: vi.fn().mockResolvedValue(undefined), ptyClose: vi.fn().mockResolvedValue(undefined) },
   errorText: String,
@@ -14,6 +19,7 @@ vi.mock('@tauri-apps/api/window', () => ({ getCurrentWindow: () => ({ label: 'wi
 vi.mock('@tauri-apps/api/event', () => ({ listen }))
 import { beginPtyOpen, registerPtyHandler, setupPtyEvents, useTerminal } from './terminal'
 beforeEach(() => {
+  useSettings.setState({ terminalEnabled: true })
   vi.useFakeTimers()
   vi.clearAllMocks()
   useTerminal.getState().closeAll()
@@ -166,4 +172,18 @@ it('consumes a service launch once and never types it into a second shell', asyn
   store.retarget('/other')
   expect(claimService(source)).toBe(false)
   expect(useTerminal.getState().tabs.find(tab => tab.id === id)?.service).toBeUndefined()
+})
+
+it('preserves existing sessions while disabled and never respawns on project switch', () => {
+  const terminal = useTerminal.getState()
+  const id = terminal.open('/one')
+  const existing = useTerminal.getState().tabs[0]
+  useSettings.setState({ terminalEnabled: false })
+  expect(terminal.open('/one', '', 'npm run dev', true)).toBe('')
+  terminal.restart(id)
+  expect(useTerminal.getState().tabs).toEqual([existing])
+  terminal.retarget('/two')
+  expect(useTerminal.getState().tabs).toEqual([])
+  terminal.toggle()
+  expect(useTerminal.getState().visible).toBe(false)
 })

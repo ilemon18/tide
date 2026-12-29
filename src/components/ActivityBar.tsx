@@ -88,6 +88,9 @@ export function ActivityBar({
   const roots = useWorkspace((s) => s.roots)
   const activeRootId = useWorkspace((s) => s.activeRootId)
   const activeRoot = roots.find((root) => root.id === activeRootId)
+  const terminalEnabled = useSettings(s => s.terminalEnabled !== false)
+  const hasTerminals = useTerminal(s => s.tabs.length > 0)
+  const gitEnabled = useSettings(s => s.gitEnabled !== false)
   const terminalVisible = useTerminal((s) => s.visible)
   const [menu, setMenu] = useState<{ x: number; y: number } | null>(null)
   // Count only the currently open projects: if the cache still holds a previous project's status
@@ -104,7 +107,7 @@ export function ActivityBar({
     )
   }, 0)
 
-  const menuItems: MenuItem[] = ACTIVITY_BAR_ITEMS.map((item) => {
+  const menuItems: MenuItem[] = ACTIVITY_BAR_ITEMS.filter(item => gitEnabled || item.id !== 'git').map((item) => {
     const visible = visibility[item.id]
     return {
       label: t(item.labelKey),
@@ -158,7 +161,7 @@ export function ActivityBar({
           active={view === 'search'}
           onClick={() => onChange('search')}
         />
-        {visibility.git && activeRoot ? (
+        {gitEnabled && visibility.git && activeRoot ? (
           <Item
             icon="git-branch"
             label={gitTip}
@@ -187,12 +190,12 @@ export function ActivityBar({
             onClick={() => useAgent.getState().newChat()}
           />
         ) : null}
-        <Item
+        {(terminalEnabled || hasTerminals) && <Item
           icon="terminal-panel"
           label={terminalTip}
           active={terminalVisible}
           onClick={toggleTerminal}
-        />
+        />}
         <Item icon="window" label={windowTip} onClick={() => void newWindow()} />
         <Item icon="settings" label={settingsTip} onClick={onOpenSettings} />
       </div>

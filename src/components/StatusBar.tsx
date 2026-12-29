@@ -1,3 +1,4 @@
+import { useModules } from '../dev/modules'
 import { useMcp } from '../store/mcp'
 import { useShortcutTip } from '../lib/useShortcut'
 import { lazy, Suspense, useEffect, useState } from 'react'
@@ -19,6 +20,7 @@ import { languageLabel } from '../editor/languages'
 import { themeLabel } from '../theme/palettes'
 import { useT } from '../i18n'
 
+const DevTools = lazy(() => import('../dev/DevTools'))
 const AgentTaskCenter = lazy(() => import('./AgentTaskCenter'))
 
 function CursorPosition() {
@@ -148,7 +150,9 @@ export function StatusBar({ zoomed, onZoom }: {
   }, [formatterRoot, formatterRel, resolvedTool, formatMode, formatting])
 
   const activeRoot = roots.find((r) => r.id === activeRootId) ?? roots[0] ?? null
-  const status = useGit(s => activeRoot ? s.statuses[activeRoot.id] : undefined)
+  const tools = useModules(activeRoot?.id ?? null)
+  const gitEnabled = useSettings(s => s.gitEnabled !== false)
+  const status = useGit(s => gitEnabled && activeRoot ? s.statuses[activeRoot.id] : undefined)
   // Welcome, chat, Git Graph and an empty window have no file type to report.
   const languageText = !active ||
     active.kind === 'welcome' ||
@@ -226,6 +230,7 @@ export function StatusBar({ zoomed, onZoom }: {
       )}
       <div className="flex-1" />
 
+      {activeRoot && tools.length > 0 && <Suspense fallback={null}><DevTools key={activeRoot.id} root={activeRoot.id} tools={tools} /></Suspense>}
       <UnsavedCount />
 
       {active && active.kind !== 'image' && !active.preview ? <CursorPosition /> : null}

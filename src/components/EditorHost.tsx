@@ -96,7 +96,7 @@ function swapState(
   reconfigureTheme(view)
   configureRainbowBrackets(view, useSettings.getState().rainbowBrackets)
   configureUnusedImports(view, useSettings.getState().dimUnusedImports)
-  setBlameEnabled(view, useSettings.getState().inlineBlame && feature.inlineBlame() && blameAvailable)
+  setBlameEnabled(view, useSettings.getState().gitEnabled !== false && useSettings.getState().inlineBlame && feature.inlineBlame() && blameAvailable)
   // keepCurrent preserves the spot captured before the reload; a fresh tab starts at the top (no memory yet).
   const currentSpot: ScrollSpot = keepCurrent ? spot : { top: 0, left: 0 }
   restoreScroll(view, id, currentSpot, keepCurrent, ratio, view.state)
@@ -216,7 +216,7 @@ export function EditorHost({ groupId }: { groupId: TabGroupId }) {
   const rainbowBrackets = useSettings((s) => s.rainbowBrackets)
   const dimUnusedImports = useSettings((s) => s.dimUnusedImports)
   const symbolRuler = useSettings((s) => s.symbolRuler)
-  const inlineBlame = useSettings((s) => s.inlineBlame)
+  const inlineBlame = useSettings(s => s.gitEnabled !== false && s.inlineBlame)
   const blameData = useBlame((s) => (activeId ? s.byTab[activeId] : null))
   const blameSource = useBlame((s) => (activeId ? s.source[activeId] : undefined))
   const activeTab = useTabs(s => s.tabs.find(tab => tab.id === activeId) ?? null)
@@ -231,7 +231,8 @@ export function EditorHost({ groupId }: { groupId: TabGroupId }) {
   const isGitRepo = useWorkspace(
     (s) => s.roots.find((root) => root.id === activeTab?.root)?.isGitRepo ?? false,
   )
-  const showRuler = Boolean(activeTab?.kind === 'file' && !activeTab.preview && isGitRepo)
+  const gitEnabled = useSettings(s => s.gitEnabled !== false)
+  const showRuler = Boolean(gitEnabled && activeTab?.kind === 'file' && !activeTab.preview && isGitRepo)
   /** Symbols and find hits need an editor; preview tabs and other kinds have none. */
   const showSymbols = Boolean(symbolRuler && activeTab?.kind === 'file' && !activeTab.preview)
   const diffEpoch = useTabs((s) =>
@@ -442,7 +443,7 @@ export function EditorHost({ groupId }: { groupId: TabGroupId }) {
     // After the switch this view no longer shows the old tab
     if (shown && shown !== activeId) unlinkMirror(shown, groupId)
 
-    const blameAvailable = tab.kind === 'file' && !tab.external
+    const blameAvailable = useSettings.getState().gitEnabled !== false && tab.kind === 'file' && !tab.external
 
     if (cached) {
       const changed = view.state !== cached
@@ -536,7 +537,7 @@ export function EditorHost({ groupId }: { groupId: TabGroupId }) {
       const latest = useBlame.getState().byTab[activeId] ?? null
       const currentTab = useTabs.getState().tabs.find((tab) => tab.id === activeId)
       const canBlame = Boolean(
-        currentTab && currentTab.kind === 'file' && !currentTab.external,
+        useSettings.getState().gitEnabled !== false && currentTab && currentTab.kind === 'file' && !currentTab.external,
       )
       if (canBlame && currentTab?.dirty) {
         // The state may have been swapped away mid-edit: its old rows (disk or an older buffer
@@ -617,7 +618,7 @@ export function EditorHost({ groupId }: { groupId: TabGroupId }) {
   useEffect(() => {
     const view = viewRef.current
     if (!view) return
-    if (!activeTab || activeTab.kind !== 'file' || activeTab.external) {
+    if (!gitEnabled || !activeTab || activeTab.kind !== 'file' || activeTab.external) {
       setDiffGutterBlameProvider(view, null)
       return
     }
@@ -629,7 +630,7 @@ export function EditorHost({ groupId }: { groupId: TabGroupId }) {
       return useBlame.getState().fetchForBuffer(current, contents, 0, false, true)
     })
     return () => setDiffGutterBlameProvider(view, null)
-  }, [activeId, stateEpoch, activeTab?.kind, activeTab?.external])
+  }, [gitEnabled, activeId, stateEpoch, activeTab?.kind, activeTab?.external])
 
   useEffect(() => {
     const view = viewRef.current

@@ -59,3 +59,7 @@ runtime: [runtime.md](./runtime.md).
 - Schema 40 shares [voice settings](./voice.md). Schema 43 defaults voice input off, preserving the prior switch for configured providers and standalone services.
 
 [MCP](./mcp.md) has a separate local control section outside shared preferences.
+
+General exposes [project tools](./editor.md) only for an open project. These per-project opt-ins stay outside shared settings and configuration exports.
+
+Schema 44 shares Git integration and terminal switches. Missing or invalid values preserve enabled defaults. Section switches change only the preference, never navigate or erase subordinate settings. Retain access to disabled sections and keep activity bar visibility independent.

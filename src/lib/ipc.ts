@@ -309,6 +309,8 @@ export type Settings = {
   configBackupInterval: 'daily' | 'threeDays' | 'weekly' | 'monthly'
   configBackupMode: 'overwrite' | 'dated'
   configBackupLastAt: number
+  gitEnabled: boolean
+  terminalEnabled: boolean
   /** Built-in agent service: title-bar entry, explorer context menu, chat tabs */
   agentEnabled: boolean
   /** Show Go Live in the status bar and allow local HTML previews */
@@ -878,6 +880,8 @@ export type Timeline = { enabled: boolean; excluded: string[]; items: { auto: bo
 export type VariantReport = { provider:string; model:string; running:boolean; dirty:boolean; pending:number; checks:string[][] }
 export type Variant = { report?: VariantReport | null; id: string; path: string; branch: string; base: string; head: string; changes: string; status: string }
 export const api = {
+  devTool: (root: string, id: string, action: 'start' | 'send' | 'read' | 'stop', data?: unknown) =>
+    invoke<{ chunks: string[]; done: boolean; code: number | null } | null>('dev_tool', { root, id, action, data: data ?? null }),
   mcpControl: <T>(action:string,data:unknown=null)=>invoke<T>('mcp_control',{action,data}),
   mcpReply: (id:string,value:unknown)=>invoke<void>('mcp_reply',{id,value}),
   timelineCommits: (root: string, rel: string, sha?: string) => invoke<string>('timeline_commits',{root,rel,sha}),

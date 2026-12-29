@@ -7,6 +7,7 @@ import { useAgent } from '../store/agent'
 import { useWorkspace } from '../store/workspace'
 import { useMcp, type Review, type Edit } from '../store/mcp'
 import { useUi } from '../store/ui'
+import { useSettings } from '../store/settings'
 import { useTerminal, observeMcpOutput } from '../store/terminal'
 import { editorText, compareDiskText } from './diskComparison'
 import { projectScripts } from './terminalTools'
@@ -152,6 +153,9 @@ function track(id: string, req: Request) {
 async function execute(req: Request): Promise<unknown> {
   await live(req)
   const { name, root, args: a, session, permissions } = req
+  const { gitEnabled, terminalEnabled } = useSettings.getState()
+  if (name.startsWith('git_') || name === 'show_diff') check(gitEnabled !== false)
+  if (name === 'run_command') check(terminalEnabled !== false)
   const { path, line = 1, column = 1, offset = 0, staged = false } = a
   const limit = Math.min(a.limit ?? 100, 300)
   const active = tabs().tabs.find(
@@ -189,7 +193,7 @@ async function execute(req: Request): Promise<unknown> {
       return {
         root,
         tabs: permissions.includes('editor') ? listed() : undefined,
-        branch: permissions.includes('git') ? (await git()).branch : undefined,
+        branch: gitEnabled !== false && permissions.includes('git') ? (await git()).branch : undefined,
       }
     case 'list_tabs':
       return listed()
@@ -218,7 +222,7 @@ async function execute(req: Request): Promise<unknown> {
           truncated: to - from > budget.mcpSelectionChars(),
         },
         ...(name === 'get_editor' ? await range(text) : { version: await version(text) }),
-        git: name === 'get_context' && permissions.includes('git') ? await git() : undefined,
+        git: name === 'get_context' && gitEnabled !== false && permissions.includes('git') ? await git() : undefined,
       }
     }
     case 'open_file':
@@ -371,6 +375,7 @@ async function execute(req: Request): Promise<unknown> {
       )
       await live(req)
       const id = useTerminal.getState().open(root, '', script.command, true)
+      check(id)
       track(id, req)
       return { id }
     }

@@ -129,3 +129,26 @@ export function quickOpenDefaults(sources: QuickSource[], open: { root: string; 
   }
   return [...rows.values()]
 }
+
+/** Compare only displayed siblings. Include the root when relative paths collide. */
+export function compactParents(files: readonly QuickEntry[]): string[] {
+  const paths = files.map(file => file.path.split('/'))
+  return paths.map((parts, i) => {
+    let depth = 0
+    for (const [j, other] of paths.entries()) {
+      if (i === j || parts.at(-1) !== other.at(-1)) continue
+      let shared = 1
+      while (shared < Math.min(parts.length, other.length) &&
+          parts.at(-1 - shared) === other.at(-1 - shared)) shared++
+      if (shared === parts.length && shared === other.length) {
+        const sameName = files.some((file, k) => k !== i && file.path === files[i].path && file.rootName === files[i].rootName)
+        return sameName ? files[i].root : files[i].rootName
+      }
+      depth = Math.max(depth, shared)
+    }
+    const parent = parts.slice(0, -1)
+    if (!depth) return parent.join('/')
+    if (depth > parent.length) return parent.length ? './' + parent.join('/') : '.'
+    return parent.slice(-depth).join('/')
+  })
+}

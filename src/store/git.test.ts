@@ -47,6 +47,8 @@ vi.mock('../lib/ipc', () => ({
   api,
   errorText: (error: unknown) => String(error),
 }))
+const switches = vi.hoisted(() => ({ gitEnabled: true }))
+vi.mock('./settings', () => ({ useSettings: { getState: () => switches } }))
 vi.mock('./workspace', () => ({ useWorkspace: { getState: () => workspace, subscribe: vi.fn(() => () => {}) } }))
 vi.mock('../editor/stateCache', () => ({ setGitEditLocked: vi.fn(), gitEditCompartment: { reconfigure: vi.fn() }, gitEditLock: vi.fn() }))
 vi.mock('../editor/viewRef', () => ({ getEditorView: () => null }))
@@ -903,4 +905,15 @@ it.each([
   expect(dispatchGitActionOperation).toHaveBeenCalledTimes(upstream ? 1 : 0)
   expect(api.gitPull).not.toHaveBeenCalled()
   expect(api.gitPullSummary).not.toHaveBeenCalled()
+})
+
+it('skips focus and watcher status reads when Git integration is off', async () => {
+  switches.gitEnabled = false
+  try {
+    api.gitStatus.mockClear()
+    await useGit.getState().refresh('/repo', false, true)
+    expect(api.gitStatus).not.toHaveBeenCalled()
+  } finally {
+    switches.gitEnabled = true
+  }
 })

@@ -50,3 +50,5 @@ Rust owns PTY lifetime and reaping; frontend sends input/resize/close and consum
 - Tab dragging stays within pin boundaries and flushes the last movement on release. Hiding keeps processes alive. Label running tab closure as process termination and exited tab closure as dismissal. TerminalPanel switches header tabs with arrows, Home and End. Enter and Space on a tab focus its terminal. Nested actions own their own keys.
 - Drive-qualified trace locations retain spaces before workspace matching, including Python and JS frames.
 - Claim a service launch once before opening its dedicated PTY. Never replay it as shell input. Reset ownership on retarget/restart. Only explicit local port probes may show listener metadata. Output hints and OS process IDs grant no termination rights. Stop through the owned terminal or [Go Live](./live-preview.md).
+
+Disabling the [terminal](./settings.md) denies new sessions and restarts, including MCP requests. Keep existing sessions accessible until closed. Project changes release old sessions without opening replacements.

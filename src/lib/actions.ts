@@ -103,7 +103,7 @@ export async function openWorkspace(path: string): Promise<string | null> {
     opened = true
     // The terminal follows the project: the old root is gone, retarget after openFolder
     useTerminal.getState().retarget(node.id)
-    void useGit.getState().refresh(node.id, true)
+    if (useSettings.getState().gitEnabled !== false) void useGit.getState().refresh(node.id, true)
     return node.id
   } finally {
     // Not opened (cancel / failure / lost the race): hand the claim back

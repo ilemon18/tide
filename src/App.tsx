@@ -1,6 +1,7 @@
 import { useWorkspaceLayout } from './lib/workspaceLayout'
 import { rememberFile } from './lib/quickOpenSearch'
-import { dispatchShortcut } from './lib/shortcutDispatch'
+import { doubleShift } from './lib/doubleShift'
+import { dispatchShortcut, openEverywhere } from './lib/shortcutDispatch'
 import { registerCommandHandlers } from './lib/commandRuntime'
 import { type ComponentProps, type ReactNode, Suspense, lazy, useEffect, useLayoutEffect, useState } from 'react'
 import { WorkspaceNavigation } from './components/WorkspaceChrome'
@@ -142,7 +143,8 @@ export function App({ welcomeSession }: { welcomeSession?: WelcomeSession }) {
   const agentEnabled = useSettings((s) => s.agentEnabled)
   const historyEnabled = useSettings(s => s.agentHistoryEnabled)
   const activityBarWelcomeVisible = useSettings((s) => s.activityBarWelcomeVisible)
-  const activityBarGitVisible = useSettings((s) => s.activityBarGitVisible)
+  const gitEnabled = useSettings(s => s.gitEnabled !== false)
+  const activityBarGitVisible = useSettings(s => s.activityBarGitVisible) && gitEnabled
   const activityBarStructureVisible = useSettings((s) => s.activityBarStructureVisible)
   const historyOpen = useUi(s => s.historyOpen) && historyEnabled
   useEffect(() => {
@@ -159,7 +161,7 @@ export function App({ welcomeSession }: { welcomeSession?: WelcomeSession }) {
   const terminalVisible = useTerminal((s) => s.visible)
   const panelVisible = panelVisibleSetting && terminalVisible
   const terminalCount = useTerminal((s) => s.tabs.length)
-  const activityView = useUi((s) => s.activityView)
+  const activityView = useUi(s => !gitEnabled && s.activityView === 'git' ? 'explorer' : s.activityView)
   const setActivityView = useUi((s) => s.setActivityView)
   const [searchOpen, setSearchOpen] = useState(false)
   const terminalMaximized = useTerminal(state => state.maximized)
@@ -199,7 +201,11 @@ export function App({ welcomeSession }: { welcomeSession?: WelcomeSession }) {
     // Capture before CodeMirror/xterm; recording is handled before all app commands.
     const handler = (event: KeyboardEvent) => { dispatchShortcut(event) }
     window.addEventListener('keydown', handler, true)
-    return () => window.removeEventListener('keydown', handler, true)
+    const stopDoubleShift = doubleShift(openEverywhere)
+    return () => {
+      stopDoubleShift()
+      window.removeEventListener('keydown', handler, true)
+    }
   }, [])
 
   // Esc closes the in-editor search bar
@@ -325,7 +331,7 @@ export function App({ welcomeSession }: { welcomeSession?: WelcomeSession }) {
       >
         <ActiveTabEffects setSearchOpen={setSearchOpen} />
         <FileIconSprite />
-        <GitBackground /><GitMenuController /><GitErrorDialog /><GitActionTriggerHost />
+        {gitEnabled && <GitBackground />}<GitMenuController /><GitErrorDialog /><GitActionTriggerHost />
 
         <div className="flex min-h-0 min-w-0 flex-1 p-[var(--shell-inset)]">
           {showNavigation ? (

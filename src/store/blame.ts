@@ -109,7 +109,7 @@ export const useBlame = create<BlameStore>((set, get) => {
       if (tab.dirty) return
       // Lightweight mode: no per-file `git blame` run, no range data kept in memory
       if (!feature.inlineBlame()) return
-      if (!useSettings.getState().inlineBlame) return
+      if (useSettings.getState().gitEnabled === false || !useSettings.getState().inlineBlame) return
 
       const seq = bump(tab.id)
       clearTimer(tab.id)
@@ -135,7 +135,7 @@ export const useBlame = create<BlameStore>((set, get) => {
 
     fetchNow: async (tab, force = false, attachResult = true) => {
       if (tab.kind !== 'file' || tab.external) return null
-      if (!force && (!feature.inlineBlame() || !useSettings.getState().inlineBlame)) return null
+      if (!force && (!feature.inlineBlame() || useSettings.getState().gitEnabled === false || !useSettings.getState().inlineBlame)) return null
       if (!force && tab.dirty) return null
       clearTimer(tab.id)
       const seq = bump(tab.id)
@@ -166,7 +166,7 @@ export const useBlame = create<BlameStore>((set, get) => {
 
     fetchForBuffer: async (tab, contents, version, attachResult = true, force = false) => {
       if (tab.kind !== 'file' || tab.external) return null
-      if (!force && (!feature.inlineBlame() || !useSettings.getState().inlineBlame)) return null
+      if (!force && (!feature.inlineBlame() || useSettings.getState().gitEnabled === false || !useSettings.getState().inlineBlame)) return null
       // An on-demand read (gutter click) must not disturb the tab's scheduled/attached blame.
       if (!attachResult) {
         try {

@@ -38,7 +38,7 @@ import previewLimits from '../lib/gitPreviewLimits.json'
 import { normalizeGitPreview } from '../lib/gitPreview'
 import { applyMemoryProfileChange, setMemoryProfile, setGitPreviewLimits } from '../lib/memoryBudget'
 
-export const SETTINGS_SCHEMA_VERSION = 43
+export const SETTINGS_SCHEMA_VERSION = 44
 export const AGENT_COMPOSER_MIN_HEIGHT = 90
 export const AGENT_COMPOSER_MAX_HEIGHT = 480
 export const AGENT_CUSTOM_PROMPT_MAX_CHARS = 8000
@@ -97,6 +97,8 @@ export const DEFAULT_SETTINGS: Settings = {
   configBackupInterval: 'daily',
   configBackupMode: 'dated',
   configBackupLastAt: 0,
+  gitEnabled: true,
+  terminalEnabled: true,
   agentEnabled: true,
   goLiveEnabled: true,
   agentHistoryEnabled: true,
@@ -251,6 +253,8 @@ const SHARED_KEYS = [
   'configBackupInterval',
   'configBackupMode',
   'configBackupLastAt',
+  'gitEnabled',
+  'terminalEnabled',
   'agentEnabled',
   'goLiveEnabled',
   'agentHistoryEnabled',
@@ -426,6 +430,9 @@ export function migrateSettings(raw: Settings): Settings {
   // v36 -> v37: unsent prompts and attachment text stay in memory unless explicitly enabled.
   next.agentRecovery = raw.agentRecovery === true
   // v37 -> v38: keep existing workspace features enabled unless explicitly disabled.
+  // Schema 44: existing workspaces keep their Git and terminal integrations.
+  next.gitEnabled = raw.gitEnabled !== false
+  next.terminalEnabled = raw.terminalEnabled !== false
   next.notificationCenterEnabled = raw.notificationCenterEnabled !== false
   next.agentVoice = normalizeVoice(raw.agentVoice)
   // Older versions saved the visible microphone even when no service was set up.
@@ -666,6 +673,9 @@ export const useSettings = create<SettingsStore>((set, get) => ({
       patch.configBackupEnabled !== undefined ||
       patch.configBackupFolder !== undefined ||
       patch.configBackupLastAt !== undefined ||
+      patch.gitEnabled !== undefined ||
+      patch.terminalEnabled !== undefined ||
+      patch.agentEnabled !== undefined ||
       patch.goLiveEnabled !== undefined ||
       patch.agentHistoryEnabled !== undefined ||
       patch.notificationCenterEnabled !== undefined ||

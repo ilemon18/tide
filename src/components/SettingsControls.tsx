@@ -13,23 +13,25 @@ export function SettingReset({ label, reset }: { label: string; reset?: () => vo
   </IconButton> : null
 }
 
-export function Row({ label, hint, compactLabel, children, reset }: {
+export function Row({ label, hint, compactLabel, children, reset, leading }: {
   label: ReactNode
   hint?: string
+  leading?: boolean
   compactLabel?: boolean
   reset?: () => void
   children: ReactNode
 }) {
   return (
     <div data-setting={typeof label === 'string' ? label : undefined} className="settings-row flex flex-wrap justify-between gap-x-5 gap-y-2 border-b border-line/60 px-4 py-3 last:border-b-0">
-      <div className={`min-w-0 [overflow-wrap:anywhere] ${compactLabel ? 'flex-none' : ''}`}>
+      {leading && <div className="flex shrink-0 items-start pt-px">{children}</div>}
+      <div className={`min-w-0 [overflow-wrap:anywhere] ${leading ? 'flex-1' : compactLabel ? 'flex-none' : ''}`}>
         <div className="flex min-h-5 items-center gap-1 text-sm text-fg">
           {label}
           {reset && typeof label === 'string' && <SettingReset label={label} reset={reset} />}
         </div>
         {hint ? <div className="mt-0.5 text-xs leading-relaxed text-muted">{hint}</div> : null}
       </div>
-      <div className={`flex min-w-0 max-w-full flex-wrap items-center gap-1.5 ${compactLabel ? 'flex-1' : ''}`}>{children}</div>
+      {!leading && <div className={`flex min-w-0 max-w-full flex-wrap items-center gap-1.5 ${compactLabel ? 'flex-1' : ''}`}>{children}</div>}
     </div>
   )
 }

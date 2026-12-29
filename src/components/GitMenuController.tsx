@@ -37,7 +37,8 @@ export function buildGitMenuLabels(t: TFunction) {
 export function GitMenuController() {
   const t = useT(), roots = useWorkspace(s => s.roots), active = useWorkspace(s => s.activeRootId)
   const gitLocale = useSettings(s => s.gitLocale)
-  const root = roots.find(root => root.id === active && root.isGitRepo)
+  const gitEnabled = useSettings(s => s.gitEnabled !== false)
+  const root = roots.find(root => gitEnabled && root.id === active && root.isGitRepo)
   const status = useGit(s => root ? s.statuses[root.id] : undefined), busy = useGit(s => s.busy)
   const revision = useGit(s => root ? s.revisions[root.id] ?? 0 : 0)
   const [dialog, setDialog] = useState<GitDialog | null>(null), [tagSyncRoot, setTagSyncRoot] = useState<string | null>(null), [stashRoot, setStashRoot] = useState<string | null>(null)
@@ -62,7 +63,7 @@ export function GitMenuController() {
       const ui = useUi.getState(); if (ui.confirmReq || ui.promptReq || ui.gitFailure || document.querySelector('[data-shortcut-dialog]')) return
       const workspace = useWorkspace.getState(), git = useGit.getState()
       const root = workspace.roots.find(root => root.id === workspace.activeRootId && root.isGitRepo)
-      if (!root || !git.statuses[root.id]?.isRepo) return
+      if (useSettings.getState().gitEnabled === false || !root || !git.statuses[root.id]?.isRepo) return
       if (event.payload === 'settings') { useTabs.getState().openGitSettings(root.id); return }
       if (event.payload === 'about') { void openGitGT(); return }
       const status = git.statuses[root.id]

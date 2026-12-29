@@ -13,7 +13,7 @@ vi.mock('../lib/paths', async (importOriginal) => ({
 vi.mock('../store/settings', async () => {
   const { create } = await import('zustand')
   const { defaultVoice } = await import('../lib/agentVoice')
-  return { DEFAULT_SETTINGS: { agentVoice: defaultVoice, agentTaskSounds: false, agentFailedSound: true, agentWaitingSound: true, agentPlanSound: true, agentCompletedSound: true, notificationCenterEnabled: true, tabSize: 2, autoSave: false, wordWrap: false }, AGENT_CUSTOM_PROMPT_MAX_CHARS: 8000, useSettings: create(() => ({
+  return { DEFAULT_SETTINGS: { terminalEnabled: true, gitEnabled: true, agentVoice: defaultVoice, agentTaskSounds: false, agentFailedSound: true, agentWaitingSound: true, agentPlanSound: true, agentCompletedSound: true, notificationCenterEnabled: true, tabSize: 2, autoSave: false, wordWrap: false }, AGENT_CUSTOM_PROMPT_MAX_CHARS: 8000, useSettings: create(() => ({
 lightweightMode: false, locale: 'en', appearance: 'light', themeLight: 'tide', themeDark: 'dark-modern', fontFamily: 'default', uiFontSize: 13,
     fontWeight: 400, fontItalic: false, uiFontWeight: 400, uiFontItalic: false, rainbowBrackets: true, dimUnusedImports: true,
     fontSize: 14, ligatures: false, autoSave: false, editorRecovery: false, wordWrap: true, tabSize: 4, formatMode: 'off',
@@ -79,7 +79,7 @@ beforeEach(() => {
   applyLocale('en')
   useUi.setState({ settingsSection: 'general' })
   useUpdate.setState({ status: 'idle', info: null, percent: 0, error: null, diagnostics: null, installedTo: '' })
-  useSettings.setState({ agentVoice: defaultVoice, iconTheme: 'material', configBackupEnabled: false, configBackupFolder: '', agentEnabled: true, agentTaskAlerts: true, agentRecovery: false,
+  useSettings.setState({ terminalEnabled: true, gitEnabled: true, agentVoice: defaultVoice, iconTheme: 'material', configBackupEnabled: false, configBackupFolder: '', agentEnabled: true, agentTaskAlerts: true, agentRecovery: false,
     agentTaskSounds: false, agentCompletedSound: true, agentWaitingSound: true, agentPlanSound: true, agentFailedSound: true })
   vi.clearAllMocks()
   Object.defineProperty(HTMLElement.prototype, 'scrollTo', { configurable: true, value: vi.fn() })
@@ -366,4 +366,18 @@ it('offers the notification center switch in General', () => {
   render(<SettingsView />)
   fireEvent.click(screen.getByRole('switch', { name: t('settings.workspace.notifications'), checked: true }))
   expect(useSettings.getState().patch).toHaveBeenLastCalledWith({ notificationCenterEnabled: false })
+})
+
+it('toggles modules without navigating and keeps disabled settings reachable', () => {
+  render(<SettingsView />)
+  const nav = within(screen.getByRole('navigation'))
+  fireEvent.click(nav.getByRole('switch', { name: t('settings.section.terminal.label'), checked: true }))
+  expect(useSettings.getState().patch).toHaveBeenLastCalledWith({ terminalEnabled: false })
+  expect(useUi.getState().settingsSection).toBe('general')
+  fireEvent.click(screen.getByRole('switch', { name: t('settings.gitIntegration') }))
+  expect(useSettings.getState().patch).toHaveBeenLastCalledWith({ gitEnabled: false })
+  act(() => useSettings.setState({ terminalEnabled: false }))
+  selectSection('terminal')
+  fireEvent.click(screen.getByRole('switch', { name: t('settings.terminal.enable'), checked: false }))
+  expect(useSettings.getState().patch).toHaveBeenLastCalledWith({ terminalEnabled: true })
 })

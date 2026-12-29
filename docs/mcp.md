@@ -2,7 +2,7 @@
 
 Open Settings → MCP Server. Choose a free port and enable the server. Check the shared projects and permissions before copying a client configuration. It contains a bearer token. Keep it out of shared files and version control.
 
-Use a local Streamable HTTP client. Merge the copied entry into its MCP configuration, then reconnect. Codex uses TOML. Claude Code, Cursor and VS Code use JSON. For a manual connection use the displayed URL and the Authorization header with Bearer followed by a space and the token. Clients that require stdio or a browser origin cannot connect directly.
+Use a local Streamable HTTP client. Choose **Copy config** for a client entry or **Copy all** for the server name, transport, URL, Authorization header and selected configuration. Merge the configuration entry into its MCP configuration, then reconnect. Codex uses TOML. Claude Code, Cursor and VS Code use JSON. For a manual connection use the displayed URL and the Authorization header with Bearer followed by a space and the token. Clients that require stdio or a browser origin cannot connect directly.
 
 The service restarts with Tide if enabled. Share each project again after reopening. When several projects are shared, call `tide_list_workspaces` and pass the exact root to tools. Paths use forward slashes relative to that root. Lines and columns start at one.
 

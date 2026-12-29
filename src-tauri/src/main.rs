@@ -3,6 +3,7 @@
 #[cfg(all(target_os = "macos", panic = "abort"))]
 compile_error!("macOS requires panic=unwind so Wry can catch WebKit scheme task exceptions");
 
+mod dev_tools;
 mod mcp;
 mod live_preview;
 #[cfg(target_os = "macos")]
@@ -647,6 +648,7 @@ fn main() {
             commands::git_actions::git_action_environment_revisions,
             commands::git_actions::git_import_action_environments,
             commands::git_actions::git_action_run,
+            dev_tools::dev_tool,
             commands::git_actions::agent_verify_run,
             commands::git_actions::agent_verify_stop,
             commands::git::git_reset_all,
@@ -799,6 +801,7 @@ fn main() {
                 commands::git_graph::cancel_matching(&state, Some(label), None);
                 state.kill_window_agent_turns(window.app_handle(), label);
                 state.release_window(label);
+                dev_tools::close(Some(label), None);
                 if state.mcp.active() { mcp::changed(window.app_handle()); }
                 menu_bar::forget_focused_window(label);
             }
@@ -888,6 +891,7 @@ fn main() {
                 state.kill_all_ptys();
                 menu_bar::shutdown(app);
                 state.kill_all_agent_turns(app);
+                dev_tools::close(None, None);
                 state.kill_all_git_actions();
                 state.browser.clear_all();
             }

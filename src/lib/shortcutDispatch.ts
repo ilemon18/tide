@@ -7,6 +7,13 @@ import { isMac } from './paths'
 import { captureShortcutRecording, resolveShortcuts, shortcutFromEvent, shortcutIdentity } from './shortcuts'
 import { hasOpenOverlay } from '../components/overlay/overlayStack'
 
+export function openEverywhere() {
+  const ui = useUi.getState()
+  if (ui.confirmReq || ui.promptReq || ui.unsavedReq || ui.overlay || hasOpenOverlay() ||
+      document.querySelector('[data-shortcut-dialog]') || terminalFocused()) return
+  ui.setOverlay('everywhere')
+}
+
 export function dispatchShortcut(event: KeyboardEvent): boolean {
   if (captureShortcutRecording(event)) return true
   if (event.defaultPrevented || event.key === 'Escape') return false

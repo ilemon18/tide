@@ -317,6 +317,7 @@ pub fn close_folder(window: tauri::Window, state: State<'_, AppState>, root: Str
             handle.stop();
         }
     }
+    crate::dev_tools::close(Some(window.label()), Some(&root));
     if state.mcp.active() { crate::mcp::changed(window.app_handle()); }
     // Reset the title once every project is closed, so it cannot show a closed project's name
     if !state.window_has_roots(window.label()) {

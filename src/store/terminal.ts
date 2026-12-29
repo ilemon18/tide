@@ -1,5 +1,6 @@
 import { listen } from '@tauri-apps/api/event'
 import { getCurrentWindow } from '@tauri-apps/api/window'
+import { useSettings } from './settings'
 import { TerminalOutput } from '../lib/terminalOutput'
 import { create } from 'zustand'
 import { api, errorText } from '../lib/ipc'
@@ -186,6 +187,7 @@ export const useTerminal = create<TerminalStore>((set, get) => ({
   requestFocus: () => set({ focusSeq: get().focusSeq + 1 }),
 
   open: (root, rel = '', command, service) => {
+    if (useSettings.getState().terminalEnabled === false) return ''
     // No root means "open in the current project"; only an explicit null means no project
     const targetRoot = root === undefined ? (activeRoot()?.id ?? null) : root
     if (get().tabs.length === 0) terminalCounter = 0
@@ -281,12 +283,14 @@ export const useTerminal = create<TerminalStore>((set, get) => ({
 
   activate: (id) => { if (get().tabs.some(tab => tab.id === id)) set({ activeId: id }) },
 
-  setVisible: (visible) =>
+  setVisible: (visible) => {
+    if (visible && !get().tabs.length && useSettings.getState().terminalEnabled === false) return
     set(
       visible
         ? { visible: true, focusSeq: get().focusSeq + 1 }
         : { visible: false, maximized: false },
-    ),
+    )
+  },
 
   toggle: () => {
     const state = get()
@@ -330,6 +334,7 @@ export const useTerminal = create<TerminalStore>((set, get) => ({
   },
 
   restart: (id) => {
+    if (useSettings.getState().terminalEnabled === false) return
     const tab = get().tabs.find((t) => t.id === id)
     if (!tab) return
     if (tab.ptyId) {
@@ -350,6 +355,11 @@ export const useTerminal = create<TerminalStore>((set, get) => ({
 
   retarget: (root) => {
     const { tabs } = get()
+    if (useSettings.getState().terminalEnabled === false) {
+      // Preserve the usual cleanup on project switch without starting replacement shells.
+      for (const tab of tabs) if (tab.root !== root) get().close(tab.id)
+      return
+    }
     let changed = false
     const next = tabs.map((tab) => {
       if (tab.root === root && tab.rel === '') return tab
