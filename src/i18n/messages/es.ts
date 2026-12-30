@@ -2,6 +2,17 @@ import type { Messages } from '../types'
 
 /** Español. Las claves deben coincidir exactamente con `en.ts` (lo exige el tipo). */
 export const es: Messages = {
+  "dev.symbol": "Símbolos del proyecto",
+  "dev.impl": "Buscar implementaciones",
+  "dev.incoming": "Llamadas entrantes",
+  "dev.outgoing": "Llamadas salientes",
+  "dev.refactor": "Refactorizar selección",
+  "view.scratch": "Archivos temporales",
+  "view.data": "Ver JSON / CSV / TSV",
+  "view.log": "Archivos grandes y registros en disco",
+  "view.filter": "Filtrar esta página",
+  "view.follow": "Seguir registro",
+  "view.invalid": "Comprueba el formato o abre un documento más pequeño.",
   "dev.ai": "Últimos cambios de IA",
   "dev.batch": "Ejecutar configuraciones seleccionadas",
   "dev.parameters": "Información de parámetros",

@@ -2,6 +2,17 @@ import type { Messages } from '../types'
 
 /** 日本語。キーは `en.ts` と完全に一致している必要があります（型で強制）。 */
 export const ja: Messages = {
+  "dev.symbol": "プロジェクトのシンボル",
+  "dev.impl": "実装を検索",
+  "dev.incoming": "呼び出し元",
+  "dev.outgoing": "呼び出し先",
+  "dev.refactor": "選択範囲をリファクタリング",
+  "view.scratch": "スクラッチファイル",
+  "view.data": "JSON / CSV / TSV を表示",
+  "view.log": "大容量ファイルとログ（ディスク）",
+  "view.filter": "このページを絞り込む",
+  "view.follow": "ログを追跡",
+  "view.invalid": "形式を確認するか、小さいファイルを開いてください。",
   "dev.ai": "AI の直近の変更",
   "dev.batch": "選択した構成を実行",
   "dev.parameters": "パラメーター情報",

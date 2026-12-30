@@ -2,6 +2,17 @@ import type { Messages } from '../types'
 
 /** 简体中文。键必须和 `en.ts` 完全一致（类型会强制检查）。 */
 export const zhCN: Messages = {
+  "dev.symbol": "项目符号搜索",
+  "dev.impl": "查找实现",
+  "dev.incoming": "谁调用了它",
+  "dev.outgoing": "它调用了谁",
+  "dev.refactor": "重构选区",
+  "view.scratch": "临时文件",
+  "view.data": "查看 JSON / CSV / TSV",
+  "view.log": "大文件与日志（磁盘内容）",
+  "view.filter": "筛选当前页",
+  "view.follow": "跟随日志",
+  "view.invalid": "请检查格式或打开较小的文档。",
   "dev.ai": "最近一次 AI 修改的文件",
   "dev.batch": "运行所选配置",
   "dev.parameters": "参数提示",

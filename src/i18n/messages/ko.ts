@@ -2,6 +2,17 @@ import type { Messages } from '../types'
 
 /** 한국어. 키는 `en.ts`와 완전히 일치해야 합니다(타입으로 강제). */
 export const ko: Messages = {
+  "dev.symbol": "프로젝트 심볼",
+  "dev.impl": "구현 찾기",
+  "dev.incoming": "호출한 함수",
+  "dev.outgoing": "호출된 함수",
+  "dev.refactor": "선택 영역 리팩터링",
+  "view.scratch": "임시 파일",
+  "view.data": "JSON / CSV / TSV 보기",
+  "view.log": "대용량 파일 및 로그 (디스크)",
+  "view.filter": "현재 페이지 필터",
+  "view.follow": "로그 추적",
+  "view.invalid": "형식을 확인하거나 더 작은 문서를 여세요.",
   "dev.ai": "최근 AI 변경 사항",
   "dev.batch": "선택한 구성 실행",
   "dev.parameters": "매개변수 정보",

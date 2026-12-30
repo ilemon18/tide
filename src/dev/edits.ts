@@ -2,9 +2,9 @@ import { Text } from '@codemirror/state'
 import { getEditorState, isGitEditLocked } from '../editor/stateCache'
 import { api } from '../lib/ipc'
 import { fileTabId, replaceDocText, useTabs } from '../store/tabs'
-import { edited, relative, type Edit } from './protocol'
+import { edited, offset, relative, type Edit } from './protocol'
 
-export type Preview = { id: string; rel: string; before: string; next: string; edits: Edit[] }
+export type Preview = { id: string; rel: string; before: string; next: string; originals: string[]; edits: Edit[] }
 export async function preview(
   root: string,
   workspace: {
@@ -33,7 +33,9 @@ export async function preview(
     if (size > 2000000) return null
     const next = edited(doc, edits)
     if (next === null) return null
-    result.push({ id, rel, before: doc.toString(), next, edits })
+    const source = doc
+    const originals = edits.map(({ range }) => source.sliceString(offset(source, range.start), offset(source, range.end)))
+    result.push({ id, rel, originals, before: doc.toString(), next, edits })
   }
   return result
 }

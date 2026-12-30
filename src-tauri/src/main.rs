@@ -537,7 +537,15 @@ fn main() {
         // Single instance must register first: a second launch (icon / CLI / file association)
         // is handed to the running process. Otherwise two processes keep separate grant and window
         // tables, and "this project is already open" stops working.
-        .plugin(tauri_plugin_single_instance::init(|app, argv, _cwd| {
+        .plugin(tauri_plugin_single_instance::init(|app, mut argv, cwd| {
+            let base = Path::new(&cwd);
+            if base.is_absolute() {
+                for arg in argv.iter_mut().skip(1) {
+                    if !arg.is_empty() && !arg.starts_with('-') && Path::new(arg).is_relative() {
+                        *arg = base.join(&*arg).to_string_lossy().into_owned();
+                    }
+                }
+            }
             handle_second_instance(app, argv);
         }))
         .plugin(tauri_plugin_dialog::init())
@@ -574,6 +582,7 @@ fn main() {
             commands::fs::read_dir,
             commands::fs::resolve_dir_chain,
             commands::fs::read_text_file,
+            commands::fs::read_text_page,
             commands::fs::read_image_file,
             commands::fs::read_audio_file,
             commands::fs::stat_file,

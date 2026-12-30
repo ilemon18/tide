@@ -1,3 +1,4 @@
+import { useViewer, showViewer } from '../dev/viewerState'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { EditorState } from '@codemirror/state'
 import { setVoiceDraft, useVoiceDrafts } from '../lib/agentVoiceDraft'
@@ -845,6 +846,17 @@ describe('restore a history chat without disturbing an existing split', () => {
 })
 
 describe('unsupported files', () => {
+  it('opens oversized logs in a bounded viewer only for explicit opens', async () => {
+    const failure = { code: 'fs.tooLarge' }
+    vi.mocked(api.readFile).mockRejectedValueOnce(failure).mockRejectedValueOnce(failure)
+    await useTabs.getState().openFile('/repo', 'app.log', { quiet: true })
+    expect(useViewer.getState().current).toBeNull()
+    await useTabs.getState().openFile('/repo', 'app.log')
+    expect(useViewer.getState().current).toEqual({ kind: 'log', root: '/repo', rel: 'app.log' })
+    showViewer(null)
+    expect(api.revealInFinder).not.toHaveBeenCalled()
+  })
+
   const binary = { content: '', binary: true, size: 4, mtime: 7 }
 
   it.each(['binary', 'oversized'])('reveals a %s workspace file without opening a tab', async kind => {

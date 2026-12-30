@@ -1,3 +1,4 @@
+import { showViewer } from '../dev/viewerState'
 import { signals } from '../editor/signals'
 import { commandDefinition } from './commandRegistry'
 import { isUnmodifiedCloseTarget } from './agentSessionClose'
@@ -102,6 +103,12 @@ export function buildCommands(includeUnavailable = false, captureSources = true)
     { id: 'file.open', run: () => openFileDialog() },
     { id: 'app.newWindow', run: () => newWindow() },
     { id: 'folder.close', run: () => closeWorkspaceDialog() },
+    { id: 'file.scratch', run: () => showViewer({ kind: 'scratch' }) },
+    { id: 'file.data', run: () => showViewer({ kind: 'data' }) },
+    { id: 'file.log', run: () => {
+      const tab = tabs.tabs.find(item => item.id === tabs.activeId)
+      if (tab?.kind === 'file') showViewer({ kind: 'log', root: tab.root, rel: tab.rel })
+    } },
     { id: 'file.new', run: () => { useTabs.getState().openUntitled() } },
     { id: 'file.newOnDisk', run: () => newEntry(root?.id ?? null, '', 'file') },
     { id: 'folder.new', run: () => newEntry(root?.id ?? null, '', 'dir') },
@@ -339,6 +346,11 @@ export function commandAvailable(id: string): boolean {
       return Boolean(tab?.kind === 'file' && !tab.external && !tab.preview)
     }
     return Boolean(tab && (tab.kind === 'file' || tab.kind === 'untitled') && !tab.preview)
+  }
+  if (id === 'file.log' || id === 'file.data') {
+    const state = useTabs.getState()
+    const tab = state.tabs?.find(item => item.id === state.activeId)
+    return !!tab && !tab.preview && (tab.kind === 'file' || (id === 'file.data' && tab.kind === 'untitled'))
   }
   if (id === 'panel.show') return !useTerminal.getState().visible
   if (/^(git\.|tree\.|workspace\.|folder\.(close|new)$|file.newOnDisk$|terminal.new$)/.test(id)) return Boolean(activeRoot())

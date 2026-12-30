@@ -1,3 +1,4 @@
+import { useViewer } from './dev/viewerState'
 import { useWorkspaceLayout } from './lib/workspaceLayout'
 import { rememberFile } from './lib/quickOpenSearch'
 import { doubleShift } from './lib/doubleShift'
@@ -51,6 +52,12 @@ import { useWorkspaceLifecycle } from './lib/useWorkspaceLifecycle'
 import { useT } from './i18n'
 import { isMac, isWindows } from './lib/paths'
 import { hasTauriWindow } from './lib/windowDrag'
+
+const ViewerDialog = lazy(() => import('./dev/Viewer'))
+function FileViewer() {
+  const viewer = useViewer(s => s.current)
+  return viewer ? <Suspense fallback={null}><ViewerDialog viewer={viewer} /></Suspense> : null
+}
 
 const GitPanel = lazy(() => import('./components/GitPanel').then(({ GitPanel }) => ({ default: GitPanel })))
 const StructurePanel = lazy(() => import('./components/StructurePanel').then(({ StructurePanel }) => ({ default: StructurePanel })))
@@ -415,6 +422,7 @@ export function App({ welcomeSession }: { welcomeSession?: WelcomeSession }) {
         </div>
 
         <Overlays />
+        <FileViewer />
         <ThemeMenu />
         <BranchMenu />
         <CommitHoverCard />

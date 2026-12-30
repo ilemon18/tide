@@ -6,6 +6,17 @@
  * - Placeholders are written `{name}`; param names must match the call site (a check script verifies).
  */
 export const en = {
+  "dev.symbol": "Project symbols",
+  "dev.impl": "Find implementations",
+  "dev.incoming": "Callers",
+  "dev.outgoing": "Callees",
+  "dev.refactor": "Refactor selection",
+  "view.scratch": "Scratch files",
+  "view.data": "View JSON / CSV / TSV",
+  "view.log": "Large file and log viewer (disk)",
+  "view.filter": "Filter this page",
+  "view.follow": "Follow log",
+  "view.invalid": "Check the format or open a smaller document.",
   "dev.ai": "Latest AI changes",
   "dev.batch": "Run selected configurations",
   "dev.parameters": "Parameter info",

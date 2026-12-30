@@ -123,7 +123,7 @@ pub enum AgentPathAction {
 #[serde(rename_all = "camelCase")]
 pub struct StartTarget {
     pub roots: Vec<String>,
-    /// One canonical absolute file path; it is never converted into its parent workspace.
+    /// Canonical file, optionally followed by NUL-separated line and column.
     pub file: Option<String>,
 }
 
@@ -580,6 +580,42 @@ pub fn stat_file(state: State<'_, AppState>, root: String, rel: String) -> AppRe
     })
 }
 
+const PAGE: u64 = 64 * 1024;
+
+fn text_page(root: &Path, rel: &str, offset: Option<u64>) -> AppResult<(u64, u64, String)> {
+    use std::io::{Read, Seek, SeekFrom};
+    let path = resolve_in_root(root, rel)?;
+    let meta = readable_metadata(root, &path)?;
+    if !meta.is_file() {
+        return Err(AppError::p("fs.folderAsText", [("path", path.display().to_string())]));
+    }
+    let size = meta.len();
+    let start = offset.unwrap_or_else(|| size.saturating_sub(PAGE)).min(size);
+    // Include adjacent bytes so a UTF-8 scalar split across pages belongs to its starting page.
+    let mut file = fs::File::open(&path).map_err(|e| AppError::io(&path, e))?;
+    file.seek(SeekFrom::Start(start)).map_err(|e| AppError::io(&path, e))?;
+    let mut bytes = Vec::new();
+    file.take((size - start).min(PAGE + 3)).read_to_end(&mut bytes)
+        .map_err(|e| AppError::io(&path, e))?;
+    let mut end = bytes.len().min(PAGE as usize);
+    while bytes.get(end).is_some_and(|b| *b & 0xc0 == 0x80) {
+        end += 1;
+    }
+    let begin = bytes[..end].iter().position(|b| *b & 0xc0 != 0x80).unwrap_or(end);
+    Ok((start, size, String::from_utf8_lossy(&bytes[begin..end]).into_owned()))
+}
+
+#[tauri::command(async)]
+pub fn read_text_page(
+    window: tauri::Window,
+    state: State<'_, AppState>,
+    root: String,
+    rel: String,
+    offset: Option<u64>,
+) -> AppResult<(u64, u64, String)> {
+    text_page(&state.authorize_window(window.label(), &root)?, &rel, offset)
+}
+
 #[tauri::command(async)]
 pub fn read_text_file(state: State<'_, AppState>, root: String, rel: String) -> AppResult<FilePayload> {
     let root_path = state.authorize(&root)?;
@@ -595,7 +631,17 @@ pub fn read_text_file(state: State<'_, AppState>, root: String, rel: String) -> 
         ));
     }
 
-    let bytes = fs::read(&path).map_err(|e| AppError::io(&path, e))?;
+    use std::io::Read;
+    let mut bytes = Vec::with_capacity(meta.len() as usize);
+    fs::File::open(&path)
+        .and_then(|file| file.take(MAX_READ_BYTES + 1).read_to_end(&mut bytes))
+        .map_err(|e| AppError::io(&path, e))?;
+    if bytes.len() as u64 > MAX_READ_BYTES {
+        return Err(AppError::p(
+            "fs.tooLarge",
+            [("size", human_size(bytes.len() as u64)), ("limit", "20MB".to_string())],
+        ));
+    }
     let binary = bytes.iter().take(8192).any(|b| *b == 0);
     let content = if binary {
         String::new()
@@ -1175,6 +1221,27 @@ pub fn path_info(path: String) -> AppResult<PathInfo> {
 /// turn its parent directory into a project; the frontend can open it as an external file instead.
 /// Only resolves candidate paths: authorization + watcher registration happen when the window
 /// calls open_folder or grant_file.
+// A NUL cannot occur in a path. Keep the location attached through the single-instance queue.
+fn launch_path(arg: &str) -> (&str, String) {
+    if Path::new(arg).exists() {
+        return (arg, String::new());
+    }
+    let positive = |v: &str| v.parse::<u32>().ok().filter(|n| *n > 0);
+    if let Some((prefix, last)) = arg.rsplit_once(':') {
+        if let Some(n) = positive(last) {
+            if Path::new(prefix).is_file() {
+                return (prefix, format!("\0{n}\x001"));
+            }
+            if let Some((path, line)) = prefix.rsplit_once(':') {
+                if let Some(row) = positive(line) {
+                    return (path, format!("\0{row}\0{n}"));
+                }
+            }
+        }
+    }
+    (arg, String::new())
+}
+
 pub fn parse_start_args(args: impl Iterator<Item = String>) -> StartTarget {
     let mut roots: Vec<String> = Vec::new();
     let mut file: Option<String> = None;
@@ -1183,17 +1250,18 @@ pub fn parse_start_args(args: impl Iterator<Item = String>) -> StartTarget {
         if arg.starts_with('-') {
             continue;
         }
-        let path = std::path::PathBuf::from(&arg);
-        if path.is_dir() {
-            if let Ok(canon) = paths::canon(&path) {
+        let (raw, location) = launch_path(&arg);
+        let path = Path::new(raw);
+        if location.is_empty() && path.is_dir() {
+            if let Ok(canon) = paths::canon(path) {
                 roots.push(canon.to_string_lossy().to_string());
             }
         } else if path.is_file() {
             // File launches intentionally open one selected file, not its containing directory
             // and not every file in a multi-selection.
             if file.is_none() {
-                if let Ok(canon) = paths::canon(&path) {
-                    file = Some(canon.to_string_lossy().to_string());
+                if let Ok(canon) = paths::canon(path) {
+                    file = Some(canon.to_string_lossy().into_owned() + &location);
                 }
             }
         }
@@ -1566,6 +1634,21 @@ mod tests {
     }
 
     #[test]
+    fn pages_keep_split_unicode_and_follow_appends() {
+        let dir = TestDir::new();
+        let path = dir.root.join("app.log");
+        let prefix = "x".repeat(super::PAGE as usize - 1);
+        std::fs::write(&path, format!("{prefix}🌊end")).unwrap();
+        let read = |offset| super::text_page(&dir.root, "app.log", offset).unwrap().2;
+        assert_eq!(read(Some(0)), format!("{prefix}🌊"));
+        assert_eq!(read(Some(super::PAGE)), "end");
+        assert!(read(None).ends_with("🌊end"));
+        std::fs::write(&path, "rotated").unwrap();
+        assert_eq!(read(None), "rotated");
+        assert!(super::text_page(&dir.root, "../notes.md", None).is_err());
+    }
+
+    #[test]
     fn a_single_file_launch_does_not_open_its_parent_as_a_workspace() {
         let dir = TestDir::new();
         let file = dir.root.join("notes.md");
@@ -1575,6 +1658,10 @@ mod tests {
 
         assert!(target.roots.is_empty());
         assert_eq!(target.file.as_deref(), Some(file.to_string_lossy().as_ref()));
+        let at = parse_start_args([format!("{}:12:3", file.display())].into_iter());
+        assert_eq!(at.file, Some(format!("{}\x0012\x003", file.display())));
+        let at = parse_start_args([format!("{}:7", file.display())].into_iter());
+        assert_eq!(at.file, Some(format!("{}\x007\x001", file.display())));
     }
 
     #[cfg(target_os = "macos")]

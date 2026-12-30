@@ -17,11 +17,11 @@ import { useUi } from '../store/ui'
 import { apply, preview, type Preview } from './edits'
 import { connect, type Session } from './language'
 import type { Module } from './modules'
-import { language, position, relative, type Problem } from './protocol'
+import { language, locations, position, type Problem } from './protocol'
 import { RunPanel, useRuns } from './RunPanel'
 
-type Target = { rel: string; line: number; col: number }
-type Action = { title: string; edit?: Parameters<typeof preview>[1] }
+type Target = { rel: string; line: number; col: number; label: string; call?: object }
+type Action = { title: string; data?: unknown; disabled?: unknown; edit?: Parameters<typeof preview>[1] }
 export default function DevTools({ root, tools }: { root: string; tools: Module[] }) {
   const t = useT()
   const title = useId()
@@ -49,6 +49,8 @@ export default function DevTools({ root, tools }: { root: string; tools: Module[
   const [status, setStatus] = useState('')
   const [note, setNote] = useState('')
   const [name, setName] = useState('')
+  const [chain, setChain] = useState<{ method: string; items: object[] }>()
+  const [symbol, setSymbol] = useState('')
   const [targets, setTargets] = useState<Target[]>([])
   const [actions, setActions] = useState<Action[]>([])
   const [edits, setEdits] = useState<Preview[]>([])
@@ -80,6 +82,7 @@ export default function DevTools({ root, tools }: { root: string; tools: Module[
     setNote('')
     setActions([])
     setTargets([])
+    setChain(undefined)
     setEdits([])
     setDraft('')
   }
@@ -166,7 +169,15 @@ export default function DevTools({ root, tools }: { root: string; tools: Module[
       if (request === generation.current) setNote(errorText(e))
     }
   }
-  async function query(method: string) {
+  async function resolveAction(action: Action) {
+    if (action.edit) return show(action.edit)
+    const request = ++generation.current
+    setEdits([])
+    const session = client.current
+    const result = await session?.query('codeAction/resolve', action)
+    if (request === generation.current && session === client.current) await show(result?.edit)
+  }
+  async function query(method: string, path: object[] = []) {
     clear()
     const request = generation.current
     const session = client.current
@@ -176,23 +187,35 @@ export default function DevTools({ root, tools }: { root: string; tools: Module[
       return
     }
     const cursor = position(snap.doc, snap.view.state.selection.main.head)
+    const selection = snap.view.state.selection.main
+    const calls = method.startsWith('callHierarchy/')
     const params =
+      method === 'workspace/symbol' ? { query: symbol.trim() } :
       method === 'rename'
         ? { newName: name }
         : method === 'references'
           ? { context: { includeDeclaration: true } }
-          : method === 'codeAction'
+          : (method === 'codeAction' || method === 'refactor')
             ? {
-                range: { start: cursor, end: cursor },
+                range: { start: position(snap.doc, selection.from), end: position(snap.doc, selection.to) },
                 context: {
                   diagnostics: session
                     .diagnostics()
                     .filter((d) => d.range.start.line <= cursor.line && d.range.end.line >= cursor.line),
-                  only: ['quickfix'],
+                  only: [method === 'refactor' ? 'refactor' : 'quickfix'],
                 },
               }
             : {}
-    const result = await session.query(method, params)
+    const operation = calls ? 'prepareCallHierarchy' : method === 'refactor' ? 'codeAction' : method
+    let result = path.length ? [path[path.length - 1]] : await session.query(operation, params)
+    if (generation.current !== request || session !== client.current) return
+    if (calls) {
+      const item = result?.[0]
+      if (item && locations(root, item).length) {
+        setChain({ method, items: path.length ? path : [item] })
+        result = await session.query(method, { item })
+      } else result = null
+    }
     if (generation.current !== request || session !== client.current) return
     if (!result) {
       setNote(t('search.noResults'))
@@ -204,20 +227,15 @@ export default function DevTools({ root, tools }: { root: string; tools: Module[
       return
     }
     if (method === 'rename') return show(result)
-    if (method === 'codeAction') {
-      const fixes = result.filter((a: Action) => a.edit)
+    if (method === 'codeAction' || method === 'refactor') {
+      const fixes = Array.isArray(result)
+        ? result.filter((a: Action) => a && !a.disabled && (a.edit || a.data != null)).slice(0, 100)
+        : []
       setActions(fixes)
       if (!fixes.length) setNote(t('search.noResults'))
       return
     }
-    const rows = [result]
-      .flat()
-      .slice(0, 300)
-      .flatMap((item) => {
-        const rel = relative(root, item.uri ?? item.targetUri ?? '')
-        const start = (item.range ?? item.targetSelectionRange)?.start
-        return rel && start ? [{ rel, line: start.line + 1, col: start.character + 1 }] : []
-      })
+    const rows = locations(root, result)
     setTargets(rows)
     if (!rows.length) setNote(t('search.noResults'))
   }
@@ -302,9 +320,18 @@ export default function DevTools({ root, tools }: { root: string; tools: Module[
                     <div className="flex flex-wrap gap-2">
                       <Button onClick={() => query('definition')}>{t('commands.editor.definition')}</Button>
                       <Button onClick={() => query('references')}>{t('commands.editor.findReferences')}</Button>
+                      <Button onClick={() => query('implementation')}>{t('dev.impl')}</Button>
+                      <Button onClick={() => query('callHierarchy/incomingCalls')}>{t('dev.incoming')}</Button>
+                      <Button onClick={() => query('callHierarchy/outgoingCalls')}>{t('dev.outgoing')}</Button>
+                      <Button onClick={() => query('refactor')}>{t('dev.refactor')}</Button>
                       <Button onClick={() => query('signatureHelp')}>{t('dev.parameters')}</Button>
                       <Button onClick={() => query('codeAction')}>{t('dev.quick')}</Button>
                     </div>
+                    <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); void query('workspace/symbol') }}>
+                      <Input aria-label={t('dev.symbol')} placeholder={t('dev.symbol')} value={symbol}
+                        onChange={(e) => { clear(); setSymbol(e.target.value) }} />
+                      <Button type="submit">{t('dev.symbol')}</Button>
+                    </form>
                     <div className="flex gap-2">
                       <Input
                         aria-label={t('common.rename')}
@@ -318,13 +345,26 @@ export default function DevTools({ root, tools }: { root: string; tools: Module[
                         {t('common.rename')}…
                       </Button>
                     </div>
-                    {targets.map(({ rel, line, col }, i) => (
-                      <button className="block hover:text-accent" key={i} onClick={() => jump(rel, line, col)}>
-                        {rel}:{line}:{col}
-                      </button>
+                    {chain && (
+                      <div className="flex items-center gap-2">
+                        {chain.items.length > 1 && <Button size="sm"
+                          onClick={() => query(chain.method, chain.items.slice(0, -1))}>{t('commands.view.back')}</Button>}
+                        <span className="break-all">{chain.items.map(item => locations(root, item)[0]?.label).join(' / ')}</span>
+                      </div>
+                    )}
+                    {targets.map(({ rel, line, col, label, call }, i) => (
+                      <div key={i} className="flex items-center justify-between gap-2">
+                        <button className="break-all text-left hover:text-accent" onClick={() => jump(rel, line, col)}>
+                          {label} {rel}:{line}:{col}
+                        </button>
+                        {chain && call && chain.items.length < 20 &&
+                          <Button variant="quiet" size="sm" onClick={() => query(chain.method, [...chain.items, call])}>
+                            {chain.method.endsWith('incomingCalls') ? t('dev.incoming') : t('dev.outgoing')}
+                          </Button>}
+                      </div>
                     ))}
                     {actions.map((a, i) => (
-                      <Button key={i} onClick={() => show(a.edit)}>
+                      <Button key={i} onClick={() => resolveAction(a)}>
                         {a.title}
                       </Button>
                     ))}
@@ -335,7 +375,7 @@ export default function DevTools({ root, tools }: { root: string; tools: Module[
                             <strong>{f.rel}</strong>
                             {f.edits.map((edit, i) => (
                               <pre className="whitespace-pre-wrap" key={i}>
-                                {edit.range.start.line + 1}:{edit.range.start.character + 1} → {edit.newText}
+                                {edit.range.start.line + 1}:{edit.range.start.character + 1} <del className="text-danger">{f.originals[i]}</del> → {edit.newText}
                               </pre>
                             ))}
                           </div>
@@ -343,9 +383,10 @@ export default function DevTools({ root, tools }: { root: string; tools: Module[
                         <Button
                           disabled={busy}
                           onClick={async () => {
+                            const token = generation.current
                             setBusy(true)
                             try {
-                              if (await apply(root, edits, () => alive.current && client.current !== null)) close()
+                              if (await apply(root, edits, () => alive.current && token === generation.current && client.current !== null)) close()
                               else setNote(t('dev.unsupported'))
                             } catch (e) {
                               setNote(errorText(e))

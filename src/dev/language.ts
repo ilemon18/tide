@@ -103,8 +103,17 @@ export function connect(
     rootUri: uri(root),
     workspaceFolders: [{ uri: uri(root), name: root }],
     capabilities: {
-      workspace: { configuration: true },
+      workspace: { configuration: true, symbol: {} },
       textDocument: {
+        implementation: { linkSupport: true },
+        callHierarchy: {},
+        codeAction: {
+          dataSupport: true,
+          resolveSupport: { properties: ['edit'] },
+          codeActionLiteralSupport: {
+            codeActionKind: { valueSet: ['quickfix', 'refactor', 'refactor.extract', 'refactor.inline', 'refactor.rewrite'] },
+          },
+        },
         publishDiagnostics: { versionSupport: true },
         hover: { contentFormat: ['plaintext'] },
         completion: { completionItem: { snippetSupport: false } },
@@ -149,14 +158,17 @@ export function connect(
     const snapshot = current
     if (!snapshot || !ready) return null
     const pos = at ?? snapshot.view.state.selection.main.head
-    const result = await request('textDocument/' + method, {
-      textDocument: { uri: snapshot.url },
-      position: position(snapshot.doc, pos),
-      ...extra,
-    })
+    const selection = snapshot.view.state.selection.main
+    const result = method.includes('/')
+      ? await request(method, extra)
+      : await request('textDocument/' + method, {
+          textDocument: { uri: snapshot.url },
+          position: position(snapshot.doc, pos),
+          ...extra,
+        })
     return snapshot === current &&
       snapshot.doc === active()?.doc &&
-      (at !== undefined || pos === snapshot.view.state.selection.main.head)
+      (at !== undefined || (pos === snapshot.view.state.selection.main.head && selection.anchor === snapshot.view.state.selection.main.anchor))
       ? result
       : null
   }

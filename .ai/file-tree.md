@@ -36,6 +36,8 @@ keywords:
 
 Parent suffixes disambiguate identical names for display only. Actions always use the original path.
 
+Text paging reauthorizes the exact window grant per read and rejects symlinks. Bound bytes including UTF-8 lookahead in `commands/fs.rs` (`PAGE`), assigning split scalars to their first page.
+
 Directory page zero rescans. Later pages may reuse a bounded, short-lived sorted listing with matching root, relative path and directory mtime (limits in `commands/fs.rs`). Reauthorize and check containment per page. Invalidate on worktree changes, rescan or final root release.
 
 FileTree shares one selected index per row set and selection across commands, keyboard navigation and reveal. The visible range owns the accessible label. Workspace and fileIndex own data. `folderChain` owns chains. Rust owns watcher caps; frontend coordinates refresh. `workspaceEntries` pages root-contained reads, keeps symlink metadata and cancels stale reads.

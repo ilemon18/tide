@@ -1,6 +1,6 @@
 <p align="center"><img src="assets/icon.png" width="88" alt="Tide app icon" /></p>
 <h1 align="center">Tide</h1>
-<p align="center"><strong>A lightweight alternative to VS Code.</strong><br />Plan with an AI agent, write code, run tests, and review changes in one workspace.</p>
+<p align="center"><strong>A lightweight IDE for AI-assisted development.</strong><br />Plan with an AI agent, write code, run tests, and review changes in one workspace.</p>
 <p align="center">English · <a href="README.zh-CN.md">简体中文</a></p>
 
 [![Tide light workspace with code, a sample AI chat, and a terminal](site/public/screenshots/workspace-light.webp)](site/public/screenshots/workspace-light.webp)
@@ -24,6 +24,14 @@ Tide automatically detects locally installed **AI agents**.
 - **Themes** — Choose from 20+ editor themes and 8 file icon sets for light and dark workspaces.
 
 For a dedicated Git client, see [GitGT](https://github.com/biugle/gitgt).
+
+## Editing and viewing files
+
+- Enable language services for the project in Settings and open a supported source file. In **Project tools → Language services**, search project symbols, find implementations, follow callers and callees, or refactor a selection. Press F2 to rename. Review the original and replacement text before applying edits to buffers. Available actions depend on the installed server.
+- In the command palette, **Scratch files** creates or switches between untitled drafts. Only the main window restores a limited set of drafts. Save important work to disk.
+- **View JSON / CSV / TSV** filters a read-only snapshot of the active buffer. Limits are 500,000 characters, 100 columns and 50,000 cells.
+- **Large file and log viewer** reads from disk. Filter one page at a time or follow the end of the file. Common text formats such as logs, CSV and JSON open here automatically above the editor read limit.
+- Run `tide src/main.ts:12:5` to jump to line 12, column 5. The column defaults to 1. Existing literal paths take precedence.
 
 ## Download
 

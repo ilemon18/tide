@@ -3,7 +3,7 @@ import { api, errorText } from './ipc'
 import { basename, dirname } from './paths'
 import { resolveFileOpenDestination, routeDroppedPaths } from './fileOpen'
 import { activeRoot, useWorkspace } from '../store/workspace'
-import { useTabs, type TabGroupId } from '../store/tabs'
+import { fileTabId, useTabs, type TabGroupId } from '../store/tabs'
 import { reportGitError } from './gitErrors'
 import { useGit, waitForIndexQueue } from '../store/git'
 import { useTerminal } from '../store/terminal'
@@ -168,7 +168,8 @@ export async function openFilePath(
   path: string,
   options?: { groupId?: TabGroupId },
 ): Promise<void> {
-  const destination = resolveFileOpenDestination(path, useWorkspace.getState().roots)
+  const [file, line, col] = path.split('\0')
+  const destination = resolveFileOpenDestination(file, useWorkspace.getState().roots)
   if (destination.kind === 'workspace') {
     await useTabs.getState().openFile(destination.root, destination.rel, {
       groupId: options?.groupId,
@@ -176,6 +177,13 @@ export async function openFilePath(
     })
   } else {
     await useTabs.getState().openExternalFile(destination.path, { groupId: options?.groupId })
+  }
+  if (line && col) {
+    const id = destination.kind === 'workspace'
+      ? fileTabId(destination.root, destination.rel)
+      : fileTabId(destination.path, '')
+    const state = useTabs.getState()
+    if (state.activeId === id) state.jumpToLine(Number(line), Number(col))
   }
 }
 

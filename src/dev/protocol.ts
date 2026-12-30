@@ -89,3 +89,17 @@ export function edited(doc: Text, edits: Edit[]) {
   }
   return text
 }
+
+export function locations(root: string, result: any) {
+  return [result].flat().slice(0, 300).flatMap((row) => {
+    const item = row?.location ?? row?.from ?? row?.to ?? row
+    const url = item?.uri ?? item?.targetUri
+    const rel = typeof url === 'string' && relative(root, url)
+    const p = (item?.selectionRange ?? item?.targetSelectionRange ?? item?.range)?.start
+    if (!rel || !Number.isSafeInteger(p?.line) || !Number.isSafeInteger(p?.character) ||
+        p.line < 0 || p.character < 0) return []
+    const name = row.name ?? item.name
+    const link = row.from || row.to ? { call: item as object } : {}
+    return [{ rel, line: p.line + 1, col: p.character + 1, label: typeof name === 'string' ? name : '', ...link }]
+  })
+}

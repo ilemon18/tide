@@ -1,7 +1,8 @@
+import { pretty, table } from './table'
 import { Text } from '@codemirror/state'
 import { expect, it, vi } from 'vitest'
 import { enabled } from './modules'
-import { edited, offset, relative, uri } from './protocol'
+import { edited, locations, offset, relative, uri } from './protocol'
 import { environment, filtered, parseResults } from './runners'
 import { api } from '../lib/ipc'
 import { launch } from './process'
@@ -68,4 +69,27 @@ it('reaps a pending launch when the module is disabled before spawn returns', as
   } finally {
     call.mockRestore()
   }
+})
+
+it('maps workspace symbols, links and calls to project locations only', () => {
+  const start = { line: 1, character: 3 }
+  const item = { name: 'run', uri: 'file:///repo/a.ts', range: { start } }
+  const hit = { label: 'run', rel: 'a.ts', line: 2, col: 4 }
+  expect(locations('/repo', [
+    { name: 'run', location: item }, { from: item }, { to: item },
+    { ...item, uri: 'file:///repo/../private' }, { ...item, range: { start: { line: -1, character: 1 } } },
+  ])).toEqual([hit, { ...hit, call: item }, { ...hit, call: item }])
+  expect(locations('/repo', { targetUri: item.uri, targetSelectionRange: { start } })).toEqual([{ ...hit, label: '' }])
+})
+
+it('keeps quoted delimiters, escaped quotes and multiline cells within the table budget', () => {
+  expect(table('a,"b,c",\r\n"x\ny","a""b"\n', ',')).toEqual([['a','b,c',''],['x\ny','a"b']])
+  expect(table('a\tb', '\t')).toEqual([['a','b']])
+  expect(table('"open', ',')).toBeNull()
+  expect(table(','.repeat(100), ',')).toBeNull()
+})
+
+it('formats JSON without rounding IDs or dropping duplicate keys', () => {
+  expect(pretty('{"x":9007199254740993,"x":"a,b"}')).toBe('{\n  "x": 9007199254740993,\n  "x": "a,b"\n}')
+  expect(() => pretty('{')).toThrow()
 })

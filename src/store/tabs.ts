@@ -1,3 +1,4 @@
+import { showViewer } from '../dev/viewerState'
 import { invalidateMarkdownImages } from '../editor/markdownDocs'
 import { resolveFileOpenDestination } from '../lib/fileOpen'
 import type { EditorState } from '@codemirror/state'
@@ -928,6 +929,8 @@ function isCurrentOpenRequest(request: OpenRequest): boolean {
 }
 
 // Only the editor size limit should take the same path as a binary payload.
+const pagedText = /\.(log|txt|jsonl?|ndjson|csv|tsv|xml|sql|md|out|trace)$/i
+
 function handleOpenReadError(error: unknown): null {
   if (errorCode(error) === 'fs.tooLarge') return null
   throw error
@@ -1237,7 +1240,9 @@ export const useTabs = create<TabsStore>((set, get) => ({
       const payload = prepared ?? (await api.readFile(info.path, '').catch(handleOpenReadError))
       if (!isCurrentOpenRequest(request)) return
       if (!payload || payload.binary) {
-        if (!options?.quiet) await api.revealInFinder(info.path, '')
+        if (!payload && !options?.quiet && pagedText.test(info.path))
+          showViewer({ kind: 'log', root: info.path, rel: '' })
+        else if (!options?.quiet) await api.revealInFinder(info.path, '')
         return
       }
       const tier = tierFor(payload.size)
@@ -1368,6 +1373,11 @@ export const useTabs = create<TabsStore>((set, get) => ({
 
       const payload = await api.readFile(root, rel).catch(handleOpenReadError)
       if (!isCurrentOpenRequest(request)) return
+      if (!payload && !options?.quiet && !options?.navigation && pagedText.test(rel)) {
+        skipFailedPreview()
+        showViewer({ kind: 'log', root, rel })
+        return
+      }
       if (!payload || payload.binary) {
         skipFailedPreview()
         if (!options?.quiet && !options?.navigation) await api.revealInFinder(root, rel)

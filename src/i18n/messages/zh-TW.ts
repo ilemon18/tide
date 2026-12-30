@@ -2,6 +2,17 @@ import type { Messages } from '../types'
 
 /** 繁體中文（台灣用語）。鍵必須跟 `en.ts` 完全一致（型別會強制檢查）。 */
 export const zhTW: Messages = {
+  "dev.symbol": "搜尋專案符號",
+  "dev.impl": "尋找實作",
+  "dev.incoming": "呼叫來源",
+  "dev.outgoing": "呼叫目標",
+  "dev.refactor": "重構選取範圍",
+  "view.scratch": "暫存檔",
+  "view.data": "檢視 JSON / CSV / TSV",
+  "view.log": "大型檔案與日誌（磁碟內容）",
+  "view.filter": "篩選此頁",
+  "view.follow": "跟隨日誌",
+  "view.invalid": "請檢查格式或開啟較小的文件。",
   "dev.ai": "最近一次 AI 修改的檔案",
   "dev.batch": "執行所選設定",
   "dev.parameters": "參數提示",

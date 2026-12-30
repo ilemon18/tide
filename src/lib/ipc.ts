@@ -961,6 +961,8 @@ export const api = {
   /** Deepest folder of a single-child chain starting at `rel` (folder compaction in the tree) */
   resolveDirChain: (root: string, rel: string, showHidden: boolean, maxDepth: number) =>
     invoke<string>('resolve_dir_chain', { root, rel, showHidden, maxDepth }),
+  readTextPage: (root: string, rel: string, offset: number | null) =>
+    invoke<[number, number, string]>('read_text_page', { root, rel, offset }),
   readFile: (root: string, rel: string) => invoke<FilePayload>('read_text_file', { root, rel }),
   /** Raw image bytes; the backend returns them over binary IPC straight into a Blob */
   readImage: (root: string, rel: string) =>

@@ -1,6 +1,6 @@
 <p align="center"><img src="assets/icon.png" width="88" alt="Tide 应用图标" /></p>
 <h1 align="center">Tide</h1>
-<p align="center"><strong>轻量级的 VS Code 替代方案</strong><br />与 AI Agent 推敲方案、编写代码。运行测试、审查改动，也无需离开编辑器。</p>
+<p align="center"><strong>轻量、快速、可掌控的 AI 开发环境。</strong><br />与 AI Agent 推敲方案、编写代码。运行测试、审查改动，也无需离开编辑器。</p>
 <p align="center"><a href="README.md">English</a> · 简体中文</p>
 
 [![Tide 浅色工作区示例，展示代码、AI Agent 和终端](site/public/screenshots/workspace-light.webp)](site/public/screenshots/workspace-light.webp)
@@ -24,6 +24,14 @@ Tide 自动识别本机安装的 **AI Agent**。
 - **个性化主题**　内置 20 多套编辑器主题和 8 套文件图标，支持浅色和深色外观。
 
 独立 Git 客户端推荐 [GitGT](https://github.com/biugle/gitgt)。
+
+## 编辑与查看
+
+- 在设置中为项目启用语言服务，打开受支持的源码文件，在状态栏选择「项目工具 → 语言服务」。可以搜索项目符号、跳转到实现、逐层查看调用关系。选中代码请求重构，或按 F2 重命名。先查看各文件的原文和替换内容，再应用到编辑器。可用操作取决于本机语言服务器。
+- 在命令面板搜索「临时文件」可新建或切换未命名草稿。需要长期保留的内容请另存为文件。只有主窗口会恢复有限数量的草稿。
+- 打开文件或草稿，运行「查看 JSON / CSV / TSV」可筛选当前编辑内容的只读快照。文档上限为 50 万字符，表格最多 100 列、5 万个单元格。
+- 「大文件与日志」按页读取磁盘内容，可筛选当前页或跟随文件末尾。超出编辑器读取限制的常见文本文件（如日志、CSV 和 JSON）会自动进入此模式。
+- 命令行可用 `tide src/main.ts:12:5` 打开第 12 行第 5 列，省略列号则定位到行首。实际存在的完整路径优先。
 
 ## 下载
 
