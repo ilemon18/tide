@@ -84,6 +84,7 @@ Tabs own I/O, restore and `stateCache`. One EditorView/pane on first tab, outsid
 
 ## State and tools
 
+- Register syntax packs such as Lua in `languages.ts` for editor, status labels and diffs. Match extensions case-insensitively, load lazily, cache by language key and fall back to plain text.
 - Mirror ChangeSets. Retain gutter offsets/marks/blame/wrap on swap, undo on rebuild. Match Git marks to buffer/mtime/dirtiness. Native clipboard respects selected tabs/selection/undo/mirrors/dirtiness. `selectionRegistry` rejects stale/hidden views and cleans up.
 - Reuse `outlineFor(..., false)` on caret moves. Immediate available line blame, latest author/time and distinct authors on hover. Cache per result/locale. Pause hidden clocks, refresh on return. Hide stale/edited blame.
 - Bound and contain aliased imports. Dim unused only in safe full tier. Heuristic completion full non-lightweight only. Formatter choice enables Manual, Settings only installs. Project/bundled Prettier on unchanged snapshots.

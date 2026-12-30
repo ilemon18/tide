@@ -28,6 +28,7 @@ Rust authorizes roots and owns cursors, per-file locks and atomic patch merges. 
 
 ## History
 
+- Exclude untitled chats with zero messages from history counts, pages and bulk deletion. Keep their transcripts available for tab recovery.
 - Warm root caches on idle/intent, revalidate in place, share open transcript reads. Bound hover reads by `agentTranscriptPrefetch`, expire per `AGENT_PREFETCH_CHAT_TTL_MS`. Root removal invalidates history and late prefetch, preserving writes. Stream summary titles. Search latest prompt/reply excluding thinking/tools/attachments. Stable literal search before filters/sort/paging. Only explicit task/message filters load same-root documents, one per lock. Partition pending/archive once with independent filters/pages and unfiltered pending count.
 - Tasks reflect live runs/approvals, questions, plans and latest reply. Stop orphans. Show remaining/total files, duration and decision/review target. Message hits win. Only visible panes consume one-shot review intent for latest available snapshot. Older targets navigate normally.
 - `changes.reviewedPaths` tracks manual reply acknowledgements independently of undo and `updatedAt`. Count listed unreverted paths only. Skip local notices and trailing read-only `/review` pairs when locating source. Truncation stays pending. Reconcile filtered history after save.

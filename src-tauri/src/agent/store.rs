@@ -111,6 +111,12 @@ pub struct AgentChatSummary {
     pub hit: Option<HistoryHit>,
 }
 
+impl AgentChatSummary {
+    fn is_blank(&self) -> bool {
+        self.message_count == 0 && self.title.trim().is_empty()
+    }
+}
+
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AgentChatListPage {
@@ -776,7 +782,7 @@ fn delete_project_chats_in_dir(
         let Some(summary) = read_summary(&path)? else {
             continue;
         };
-        if summary.root != root || summary.archived || protected.contains(&summary.id) {
+        if summary.root != root || summary.archived || summary.is_blank() || protected.contains(&summary.id) {
             continue;
         }
         candidates.push((summary.id, path));
@@ -803,6 +809,7 @@ fn delete_unarchived_project_chat(
     match read_summary_unlocked(path)? {
         Some(summary) if summary.root == root
             && !summary.archived
+            && !summary.is_blank()
             && !protected.contains(&summary.id) => {},
         None if !path.exists() => return Ok(false),
         Some(_) => return Ok(false),
@@ -1011,6 +1018,12 @@ mod tests {
             std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).expect("clock").as_nanos()
         ));
         std::fs::create_dir_all(&dir).expect("temp dir");
+        let mut blank = document();
+        blank.header.insert("id".into(), json!("chat-blank"));
+        blank.header.insert("title".into(), json!(""));
+        blank.messages.clear();
+        let blank_path = dir.join("chat-blank.json");
+        write_document(&blank_path, &blank).expect("blank seed");
         let mut open = document();
         open.header.insert("id".into(), json!("chat-open"));
         let open_path = dir.join("chat-open.json");
@@ -1044,6 +1057,7 @@ mod tests {
             vec!["chat-closed".to_string()]
         );
         assert!(!closed_path.exists());
+        assert!(blank_path.exists());
         assert!(open_path.exists());
         assert!(active_path.exists());
         assert!(archived_path.exists());
@@ -1087,6 +1101,12 @@ mod tests {
             std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).expect("clock").as_nanos()
         ));
         std::fs::create_dir_all(&dir).expect("temp dir");
+        let blank_path = dir.join("blank.json");
+        let mut blank = document();
+        blank.header.insert("id".into(), json!("blank"));
+        blank.header.insert("title".into(), json!(""));
+        blank.messages.clear();
+        write_document(&blank_path, &blank).expect("blank seed");
         for (id, title, updated_at, pinned, archived) in [
             ("pending-pin", "Pending Needle", 1, true, false),
             ("pending-new", "Pending Other", 3, false, false),
@@ -1124,6 +1144,17 @@ mod tests {
         assert_eq!(searched.pending_total, 2);
         assert_eq!(searched.pending.expect("pending search").chats[0].id, "pending-pin");
         assert_eq!(searched.archived.expect("archived search").chats[0].id, "archived-pin");
+
+        blank.messages.push(message("first", "user", "hello"));
+        write_document(&blank_path, &blank).expect("first message");
+        let page = list_chats_in_dir(&dir, "/tmp/project", 0, 10, "").expect("after first message");
+        assert_eq!(page.total, 3);
+        assert!(page.chats.iter().any(|row| row.id == "blank"));
+
+        blank.messages.clear();
+        blank.header.insert("title".into(), json!("Named chat"));
+        write_document(&blank_path, &blank).expect("renamed chat");
+        assert_eq!(list_chats_in_dir(&dir, "/tmp/project", 0, 10, "Named").expect("named").total, 1);
         std::fs::remove_dir_all(dir).expect("cleanup");
     }
 

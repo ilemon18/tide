@@ -138,6 +138,23 @@ const byExt: Record<string, LangInfo> = {
     label: 'YAML',
     load: async () => (await import('@codemirror/lang-yaml')).yaml(),
   },
+  lua: {
+    key: 'lua',
+    label: 'Lua',
+    load: async () => {
+      const { lua } = await import('@codemirror/legacy-modes/mode/lua')
+      return StreamLanguage.define({
+        ...lua,
+        token(stream, state) {
+          const token = lua.token(stream, state)
+          // The legacy mode also marks globals like math.pi as builtins.
+          return token === 'builtin' && stream.match(/^\s*(?:[({"']|\[=*\[)/, false)
+            ? 'variableName.function'
+            : token
+        },
+      })
+    },
+  },
   toml: {
     key: 'toml',
     label: 'TOML',

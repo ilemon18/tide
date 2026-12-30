@@ -216,14 +216,14 @@ impl<'a> Search<'a> {
         Ok(self.body.is_none() || row.hit.is_some())
     }
 
-    /// Returns the matching summary, plus whether the file is an unarchived chat in this project.
+    /// Returns the matching summary, plus whether the chat belongs to this project’s pending history.
     /// The latter is counted before query/task filters so bulk deletion never depends on the
     /// drawer's current search result.
     pub fn read(&self, path: &Path, root: &str) -> AppResult<(Option<AgentChatSummary>, bool)> {
         let lock = document_lock(path);
         let _guard = lock.lock();
         let Some(mut row) = read_summary_unlocked(path)? else { return Ok((None, false)) };
-        if row.root != root { return Ok((None, false)) }
+        if row.root != root || row.is_blank() { return Ok((None, false)) }
         let project_pending = !row.archived;
         if self.body.is_none() && !self.title.is_empty()
             && !row.title.to_lowercase().contains(&self.title) {
