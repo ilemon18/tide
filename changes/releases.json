@@ -2,6 +2,21 @@
   "schemaVersion": 1,
   "releases": [
     {
+      "version": "0.0.70",
+      "date": "2026-12-29T19:03:43+08:00",
+      "notes": "- On macOS, ⌘W closes the active tab instead of the project window.\n- 在 macOS 上，⌘W 现在会关闭当前标签，保留项目窗口。\n\n- Unified control icon sizes and removed the local history shortcut from the status bar.\n- 统一了控件图标尺寸，移除了状态栏中的本地历史快捷入口。\n\n- Removed duplicate switches from the Settings sidebar. Labels stay on the left and controls align to the right even when options wrap.\n- 移除了设置侧栏中重复的开关。标题和说明靠左，选项换行后仍靠右对齐。\n\n- fix(ui): preserve macOS project windows on Cmd+W and align icon sizes (7cfbff7)\n- fix(settings): remove sidebar switches and right-align wrapped controls (c9beb26)",
+      "commits": [
+        {
+          "sha": "7cfbff7ef3506ef5e6e556d67a9498b5a4b8b472",
+          "subject": "fix(ui): preserve macOS project windows on Cmd+W and align icon sizes"
+        },
+        {
+          "sha": "c9beb26241eb0b8771330bf03f727fa85879ac63",
+          "subject": "fix(settings): remove sidebar switches and right-align wrapped controls"
+        }
+      ]
+    },
+    {
       "version": "0.0.69",
       "date": "2026-12-29T18:11:57+08:00",
       "notes": "- Fixed a macOS crash when WebKit cancelled a request as Tide finished responding.\n- 修复了 macOS 上 WebKit 在 Tide 完成响应时取消请求可能导致的闪退。\n\n- Double-tap Shift to search files, current-file symbols, commands, project text, Git commits and chat titles. Select text in the editor to start with that query.\n- 双击 Shift 搜索文件、当前文件符号、命令、项目文本、Git 提交和会话标题。打开全能搜索时可直接使用编辑器中的选中文本。\n\n- Enable language services, diagnostics, tests and run configurations per project in Settings.\n- 在设置中按项目启用语言服务、问题诊断、测试和运行配置。\n\n- Turn off Git integration or new terminal sessions in Settings. Existing terminal sessions stay accessible.\n- 可在设置中关闭 Git 集成或禁止新建终端会话。已有终端会话仍可使用。\n\n- MCP connection URLs no longer contain access tokens. Copied client configurations use an authorization header.\n- MCP 连接地址不再包含访问令牌。复制的客户端配置通过请求头传递令牌。\n\n- The Start page shows parent folders beside recent projects without hover tips. Long paths keep the last folders visible.\n- 开始页在最近项目旁直接显示父目录，不再悬停提示路径。空间不足时优先显示路径末尾。\n\n- Larger status bar text, icons and buttons make controls easier to read and select.\n- 放大状态栏文字、图标和按钮，方便阅读和点击。\n\n- The Start page no longer shows a Git badge beside the current project. The Source Control filter has a clearer focus outline.\n- 开始页不再显示当前项目旁的 Git 标记。源代码管理筛选框获得焦点时，边框更清晰。\n\n- fix: handle WebKit cancellations and preserve prior chats on macOS (fbaf8ff)\n- feat: add Search Everywhere and opt-in project development tools (56a1fb8)\n- fix(ui): show recent project paths inline and enlarge status controls (9ff4938)\n- fix(ui): refine Git panel controls and remove the current project badge (0bfaa88)\n- test(search): expose openAt in the tab store mock (3fb298e)",
