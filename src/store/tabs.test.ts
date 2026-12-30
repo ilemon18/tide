@@ -918,6 +918,22 @@ describe('external files', () => {
     expect(useTabs.getState().activeId).toBe(fileTabId(path, ''))
   })
 
+  it('reuses free untitled numbers without reusing editor IDs or renaming restored drafts', async () => {
+    const { openUntitled, close } = useTabs.getState()
+    const restored = openUntitled({ seq: 2, text: 'draft' })
+    const first = openUntitled()
+    const third = openUntitled()
+    const find = (id: string) => useTabs.getState().tabs.find(tab => tab.id === id)!
+    expect(tabTitle(find(first))).toBe('tab.untitledBase')
+    expect(tabTitle(find(restored))).toBe('tab.untitledName')
+    expect(find(third).seq).toBe(3)
+    await close(first)
+    const replacement = openUntitled()
+    expect(replacement).not.toBe(first)
+    expect(find(replacement).seq).toBe(1)
+    expect(find(restored).seq).toBe(2)
+  })
+
   it('keeps edits made while Save As writes the previous snapshot', async () => {
     const id = useTabs.getState().openUntitled({ text: 'before' })
     vi.mocked(saveDialog).mockResolvedValue('/tmp/notes.txt')

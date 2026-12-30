@@ -1013,7 +1013,7 @@ export const zhCN: Messages = {
   'toast.replacedDirty': '有 {count} 个未保存的文件未重新载入，保存后再查看',
 
   'tab.untitledName': '未命名-{count}',
-  'tab.untitledFileName': '未命名-{count}',
+  'tab.untitledBase': '未命名',
   'tabs.newTextFile': '新建空文件',
   'tabs.openFile': '打开文件…',
   'tabs.saveAndFormat': '保存并格式化',

@@ -75,6 +75,7 @@ Tabs own I/O, restore and `stateCache`. One EditorView/pane on first tab, outsid
 
 ## Navigation
 
+- Untitled tabs and Save As share the lowest free ordinal across panes. Omit the first suffix. Keep open names stable and editor IDs unique.
 - Pane-local search/activation/creation. Accessible New File on overflow, separate activate/close/compare and dirty marks. TabBar arrows/Home/End on tabs only. One clean unpinned preview/pane. Edit/pin/drag/split promotes. Selection cancels slow previews without blocking history/other panes.
 - Close frees unused state, picks next survivor then left, keeps graph return. Disable empty bulk close. Maximize active pane preserving mounts/sizes. Resolve drops on release, folder moves first. Bounded Back/Forward restores pane/caret/scroll. Disable in chats preserving stacks, record prior position on return to files.
 - Search Everywhere seeds short single-line project selections. All uses local defaults/recent commands, alone consumes `>`/`@`/`#`. Empty Backspace resets scope. Retain query and selected identity. Current-file symbols, authorized sources, respect Git/history switches. Bound/debounce reads, isolate sidebar scans, reject stale replies. Shorten duplicate parents only visually. Highlight visible hits only.

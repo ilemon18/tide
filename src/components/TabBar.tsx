@@ -782,7 +782,8 @@ export function TabBar({
   const newFileButton = (
     <button
       type="button"
-      className="toolbar-icon relative ml-1 shrink-0"
+      // The button moves after insertion. Fade in only, so the hover fill doesn't travel with it.
+      className="toolbar-icon group relative ml-1 shrink-0 text-muted transition-none hover:transition-[background-color] active:bg-hover"
       // Keep the full strip as a drag target and shift the button into unused space.
       style={{ left: hasTabs && !drag ? Math.min(0, cursor - measurements.viewportWidth) : 0 }}
       aria-label={newFileLabel}
@@ -790,7 +791,7 @@ export function TabBar({
       data-tip={newFileKeys ? `${newFileLabel} (${newFileKeys})` : newFileLabel}
       onClick={openUntitled}
     >
-      <Icon name="plus" size={16} />
+      <Icon name="plus" size={16} className="motion-safe:group-active:scale-90" />
     </button>
   )
   const blankItems: MenuItem[] = [

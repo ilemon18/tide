@@ -50,7 +50,7 @@ import { useWorkspace, activeRoot } from './workspace'
 import { useGit } from './git'
 import { useBlame } from './blame'
 import { t, tp } from '../i18n'
-import { tabTitle } from '../lib/tabTitle'
+import { tabTitle, untitledName } from '../lib/tabTitle'
 import { budget } from '../lib/memoryBudget'
 import { noteEditorChange } from '../lib/editorRecovery'
 import { useFileIndex } from './fileIndex'
@@ -113,7 +113,7 @@ export type Tab = {
   temporary: boolean
   /** Per-file word wrap override (⌥Z); undefined follows the global setting */
   wordWrap?: boolean
-  /** Ordinal of an untitled buffer: Untitled-1, Untitled-2 … used for the title and the save dialog default */
+  /** Display ordinal for the title and save dialog. The first buffer has no suffix. */
   seq?: number
   /** Recovery copies have no write target. The project path is only a label and storage scope. */
   recoveredFrom?: { root: string; rel: string }
@@ -630,7 +630,7 @@ export async function suspendFileSaves(
 let lastManualFormat = 0
 /** In-flight mirror-state prewarm before a split, so repeated clicks do not create it twice */
 const mirrorPreheat = new Map<string, Promise<void>>()
-/** Ordinal of the last untitled buffer (Untitled-1, Untitled-2 …): only ever grows within a run */
+/** Never reuse editor IDs, even when a closed buffer releases its display ordinal. */
 let untitledCounter = 0
 
 /**
@@ -1696,14 +1696,11 @@ export const useTabs = create<TabsStore>((set, get) => ({
 
   openUntitled: (options) => {
     const groupId = resolveGroupId(options?.groupId)
-    untitledCounter += 1
-    const seq = options?.seq ?? untitledCounter
-    const id = `untitled:${seq}`
-    const existing = get().tabs.find((t) => t.id === id)
-    if (existing) {
-      get().activate(id)
-      return id
-    }
+    const used = new Set(get().tabs.filter(tab => tab.kind === 'untitled' && !tab.recoveredFrom).map(tab => tab.seq))
+    let seq = options?.seq ?? 1
+    if (!Number.isSafeInteger(seq) || seq < 1 || used.has(seq)) seq = 1
+    while (used.has(seq)) seq++
+    const id = `untitled:${++untitledCounter}`
     const text = options?.text ?? ''
     const tab: Tab = {
       id,
@@ -1745,7 +1742,7 @@ export const useTabs = create<TabsStore>((set, get) => ({
     // The dialog and disk write can outlive the snapshot. Never discard newer edits.
     const unchanged = () => get().tabs.some(item => item.id === id)
       && (recoveryDocument(id)?.toString() ?? '') === text
-    const suggested = t('tab.untitledFileName', { count: tab.seq ?? 1 })
+    const suggested = untitledName(tab.seq)
     const current = activeRoot()
     let picked: string | null = null
     try {
@@ -1803,7 +1800,6 @@ export const useTabs = create<TabsStore>((set, get) => ({
   restoreUntitledDrafts: () => {
     for (const draft of loadUntitledDrafts()) {
       if (!draft.text.trim()) continue
-      untitledCounter = Math.max(untitledCounter, draft.seq)
       get().openUntitled({ text: draft.text, seq: draft.seq })
     }
   },

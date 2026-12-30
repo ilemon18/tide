@@ -63,7 +63,7 @@ keywords:
 Keep tests beside owners. Follow their linked contracts.
 
 - [Runtime](./runtime.md) owns Start lists and inline paths, session isolation, shortcuts (including native macOS close routing), focus, window controls, macOS unwind and panic redaction.
-- [Editor](./editor.md) owns syntax classification, recovery, splits, search, local history and opt-in project tools. [Tree](./file-tree.md) owns invalidation and replacement. Preserve [Markdown](./markdown.md) containment and [browser](./browser.md) origin, session and URL checks.
+- [Editor](./editor.md) owns syntax classification, draft naming, recovery, splits, search, local history and opt-in project tools. [Tree](./file-tree.md) owns invalidation and replacement. Preserve [Markdown](./markdown.md) containment and [browser](./browser.md) origin, session and URL checks.
 - [Agent](./agent.md) owns turns and reviews. Preserve [storage](./agent-storage.md) history visibility, migration and paging, [composer](./agent-composer.md) drafts and [voice](./voice.md) consent.
 - [Git](./git.md) owns index safety, commits and blame. Guard [staged actions](./git-ui.md), [diff previews](./git-tools.md) and [graph and worktrees](./git-extensions.md) against drift.
 - [Settings](./settings.md) owns migrations and module switches. Disabling features must respect [terminal](./terminal.md) session ownership and [MCP](./mcp.md) authorization.

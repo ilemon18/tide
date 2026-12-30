@@ -1019,7 +1019,7 @@ export const ja: Messages = {
     '未保存のファイル {count} 個は再読み込みしていません。保存してから確認してください',
 
   'tab.untitledName': '無題-{count}',
-  'tab.untitledFileName': '無題-{count}',
+  'tab.untitledBase': '無題',
   'tabs.newTextFile': '新しい空のファイル',
   'tabs.openFile': 'ファイルを開く…',
   'tabs.saveAndFormat': '保存してフォーマット',

@@ -1020,7 +1020,7 @@ export const ko: Messages = {
     '저장하지 않은 파일 {count}개는 다시 불러오지 않았습니다. 저장한 후 확인하세요',
 
   'tab.untitledName': '제목 없음-{count}',
-  'tab.untitledFileName': '제목 없음-{count}',
+  'tab.untitledBase': '제목 없음',
   'tabs.newTextFile': '새 빈 파일',
   'tabs.openFile': '파일 열기…',
   'tabs.saveAndFormat': '저장 및 서식 지정',

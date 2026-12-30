@@ -1028,7 +1028,7 @@ export const es: Messages = {
     '{count} archivo sin guardar no se recargó. Guárdalo y vuelve a comprobar. | {count} archivos sin guardar no se recargaron. Guárdalos y vuelve a comprobar.',
 
   'tab.untitledName': 'Sin título-{count}',
-  'tab.untitledFileName': 'Sin título-{count}',
+  'tab.untitledBase': 'Sin título',
   'tabs.newTextFile': 'Nuevo archivo vacío',
   'tabs.openFile': 'Abrir archivo…',
   'tabs.saveAndFormat': 'Guardar y formatear',

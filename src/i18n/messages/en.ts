@@ -1050,7 +1050,7 @@ export const en = {
 
   // ---------------------------------------------------------------- Tabs
   'tab.untitledName': 'Untitled-{count}',
-  'tab.untitledFileName': 'Untitled-{count}',
+  'tab.untitledBase': 'Untitled',
   'tabs.newTextFile': 'New blank file',
   'tabs.openFile': 'Open file…',
   'tabs.saveAndFormat': 'Save and Format',

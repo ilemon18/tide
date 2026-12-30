@@ -601,9 +601,7 @@
     background-clip: content-box;
   }
 
-  /* Search / Structure scrollbar: always visible as a dim capsule so its position is readable, but
-     inset from the panel edge (3px) and painted inside the pane, so it never reads as part of the splitter's
-     draggable hairline. Hovering the pane or the thumb brightens it. Setting scrollbar-width or
+  /* Search / Structure scrollbar: keep the thumb visible and brighten it on hover. Setting scrollbar-width or
      scrollbar-color makes this WebKit ignore ::-webkit-scrollbar entirely (and it paints its native thumb
      regardless of scrollbar-color), so hand the standard properties back to auto inside the sidebar; the
      thumb itself is styled through the container's own pseudo-elements — this WebKit does not match
@@ -627,6 +625,12 @@
     border: 2px solid transparent;
     border-right-width: 3px;
     background-clip: content-box;
+  }
+
+  /* Match the 6px overlay thumbs while keeping the full 10px drag target. */
+  .sidebar-scroll::-webkit-scrollbar-thumb:vertical {
+    border-left-width: 4px;
+    border-right-width: 0;
   }
 
   .sidebar-scroll:hover::-webkit-scrollbar-thumb,
@@ -674,10 +678,9 @@
     opacity: 0;
   }
 
-  /* 3px inset mirrors the scrollbar constants so the thumbs stay clear of the splitter hairline. */
   .tree-scrollbar-y,
   .overlay-scrollbar-y {
-    right: 3px;
+    right: 0;
     width: 6px;
   }
 

@@ -1,6 +1,10 @@
 import type { Tab } from '../store/tabs'
 import { t } from '../i18n'
 
+export function untitledName(seq = 1): string {
+  return seq === 1 ? t('tab.untitledBase') : t('tab.untitledName', { count: seq })
+}
+
 /**
  * Display titles for tabs. Welcome / settings / diff tab titles are **not stored in state** — storing
  * them would pin one language's text onto the tab and leave it there after a language switch. They
@@ -12,7 +16,7 @@ export function tabTitle(tab: Pick<Tab, 'kind' | 'name' | 'seq' | 'recoveredFrom
   if (tab.kind === 'git-graph') return t('git.graph.title')
   if (tab.kind === 'chat') return tab.name || t('agent.newChat')
   if (tab.kind === 'untitled' && tab.recoveredFrom) return t('tab.recovered', { path: tab.recoveredFrom.rel })
-  if (tab.kind === 'untitled') return t('tab.untitledName', { count: tab.seq ?? 1 })
+  if (tab.kind === 'untitled') return untitledName(tab.seq)
   return tab.name
 }
 

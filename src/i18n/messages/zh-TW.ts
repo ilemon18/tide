@@ -1012,7 +1012,7 @@ export const zhTW: Messages = {
   'toast.replacedDirty': '有 {count} 個未儲存的檔案未重新載入，儲存後再查看',
 
   'tab.untitledName': '未命名-{count}',
-  'tab.untitledFileName': '未命名-{count}',
+  'tab.untitledBase': '未命名',
   'tabs.newTextFile': '新增空白檔案',
   'tabs.openFile': '開啟檔案…',
   'tabs.saveAndFormat': '儲存並格式化',
