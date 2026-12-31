@@ -80,7 +80,7 @@ function ImageTile({ item, onRemove }: { item: FileAttachment; onRemove?: (id: s
             <span className="max-w-full truncate px-2 text-2xs">{name}</span>
           </>
         )}
-        <span aria-hidden className="absolute inset-0 rounded-[inherit] border border-line-soft group-hover/photo:bg-black/30 group-focus-within/photo:bg-black/30 motion-safe:transition-colors duration-fast" />
+        <span aria-hidden className="absolute inset-0 rounded-[inherit] border border-line-soft group-hover/photo:bg-[var(--overlay-scrim)] group-focus-within/photo:bg-[var(--overlay-scrim)] motion-safe:transition-colors duration-fast" />
       </button>
       {onRemove && (
         <button
@@ -90,7 +90,7 @@ function ImageTile({ item, onRemove }: { item: FileAttachment; onRemove?: (id: s
           data-tip={t('agent.context.remove')}
           onMouseDown={event => event.preventDefault()}
           onClick={() => onRemove(item.id)}
-          className="pointer-events-none absolute right-1.5 top-1.5 flex size-7 items-center justify-center rounded-full bg-black/65 text-white opacity-0 hover:bg-black/85 group-hover/photo:pointer-events-auto group-hover/photo:opacity-100 group-focus-within/photo:pointer-events-auto group-focus-within/photo:opacity-100 [@media(hover:none)]:pointer-events-auto [@media(hover:none)]:opacity-100 motion-safe:transition-opacity duration-fast"
+          className="pointer-events-none absolute right-1.5 top-1.5 flex size-7 items-center justify-center rounded-full bg-[var(--overlay-scrim-media)]/90 text-white opacity-0 hover:bg-[var(--overlay-scrim-media)] group-hover/photo:pointer-events-auto group-hover/photo:opacity-100 group-focus-within/photo:pointer-events-auto group-focus-within/photo:opacity-100 [@media(hover:none)]:pointer-events-auto [@media(hover:none)]:opacity-100 motion-safe:transition-opacity duration-fast"
         >
           <Icon name="trash" size={16} />
         </button>
