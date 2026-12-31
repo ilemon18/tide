@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { create } from 'zustand'
 import type { AgentChat } from '../store/agent'
 import { readAgentWork, writeAgentWork, type AgentWork } from './agentRecovery'
 import { budget } from './memoryBudget'
@@ -31,27 +32,27 @@ vi.mock('../store/workspace', () => ({
   get IS_PRIMARY_WINDOW() { return mocks.primary },
   useWorkspace: { getState: () => ({ roots: [{ id: '/repo', lifetime: 1 }] }) },
 }))
-vi.mock('../store/settings', async () => {
-  const { create } = await import('zustand')
-  return { useSettings: create(() => ({ agentEnabled: true, agentRecovery: true })) }
-})
 vi.mock('../store/tabs', () => ({ useTabs: {
   getState: () => ({ tabs: mocks.openTabs.map(tab => ({ ...tab, kind: 'chat', id: 'chat:' + tab.id })),
     openChat: mocks.open, activate: mocks.activate, activeId: 'chat:' + mocks.active }),
   subscribe: vi.fn(),
 } }))
-vi.mock('../store/agent', async () => {
-  const { create } = await import('zustand')
-  return { chatTabId: (id: string) => 'chat:' + id, flushAgentChatWrites: vi.fn(), useAgent: create(() => ({
-    loadChat: mocks.load, sendMessage: mocks.send, chats: {}, chatDrafts: {}, queues: {},
-    interjecting: {}, deletingChats: {}, pausedQueues: {},
-  })) }
-})
 
 beforeEach(() => {
   vi.resetModules()
   vi.clearAllMocks()
   vi.useFakeTimers()
+  // Each simulated window needs fresh stores so earlier subscriptions cannot flush its drafts.
+  vi.doMock('../store/settings', () => ({
+    useSettings: create(() => ({ agentEnabled: true, agentRecovery: true })),
+  }))
+  vi.doMock('../store/agent', () => ({
+    chatTabId: (id: string) => 'chat:' + id, flushAgentChatWrites: vi.fn(),
+    useAgent: create(() => ({
+      loadChat: mocks.load, sendMessage: mocks.send, chats: {}, chatDrafts: {}, queues: {},
+      interjecting: {}, deletingChats: {}, pausedQueues: {},
+    })),
+  }))
   mocks.primary = true
   mocks.tabs = [ref]
   mocks.openTabs = [ref]
@@ -60,8 +61,8 @@ beforeEach(() => {
 })
 afterEach(async () => {
   vi.restoreAllMocks()
-  const { watchAgentWork } = await import('./agentRecoverySync')
-  if (mocks.primary) watchAgentWork([])
+  const { detachAgentWork } = await import('./agentRecoverySync')
+  detachAgentWork()
   vi.useRealTimers()
   localStorage.clear()
 })
@@ -69,8 +70,6 @@ afterEach(async () => {
 async function setup() {
   const { useAgent } = await import('../store/agent')
   const { useSettings } = await import('../store/settings')
-  useAgent.setState({ chats: {}, chatDrafts: {}, queues: {}, pausedQueues: {} })
-  useSettings.setState({ agentEnabled: true, agentRecovery: true })
   const session = await import('./agentSession')
   const sync = await import('./agentRecoverySync')
   mocks.load.mockImplementation(async () => useAgent.setState({ chats: { [ref.id]: chat } }))
@@ -413,7 +412,9 @@ it.each(['forget', 'clear', 'opt-out', 'consumed'] as const)('invalidates failed
   expect(sync.retryAgentWork(ref.id, root)).toBeUndefined()
   expect(sync.useAgentRecoveryFailures.getState().size).toBe(0)
   sync.flushAgentWork()
-  expect(write).toHaveBeenCalledOnce()
+  const expectedKeys = ['tide.agent.recovery.v1:' + ref.id]
+  if (action === 'clear' || action === 'opt-out') expectedKeys.push('tide.agent.recovery.clear')
+  expect(write.mock.calls.map(([key]) => key)).toEqual(expectedKeys)
   expect(readAgentWork(ref.id, root)).toBeUndefined()
 })
 

@@ -1341,7 +1341,9 @@ export const useAgent = create<AgentStore>((set, get) => {
         await queueChatSave(chatId, get().chats[chatId])
         if (!ownsLaunch()) return false
         if (cancelledLaunches.has(runId) || !useSettings.getState().agentEnabled) return cancelPending()
-        const conflict = confirmed ? await api.agentSend(request, confirmed) : await api.agentSend(request)
+        const conflict: Awaited<ReturnType<typeof api.agentSend>> = confirmed
+          ? await api.agentSend(request, confirmed)
+          : await api.agentSend(request)
         if (!conflict) break
         if (!ownsLaunch()) return false
         if (cancelledLaunches.has(runId) || !useSettings.getState().agentEnabled) return cancelPending()
