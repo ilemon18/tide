@@ -8,8 +8,9 @@ import { setupFsEvents } from '../store/watcher'
 import { IS_PRIMARY_WINDOW, useWorkspace } from '../store/workspace'
 import { openFilePath, openWorkspace } from './actions'
 import { installAgentEvents } from './agentEvents'
-import { installAgentBridge, restoreAgentChats } from './agentSession'
-import { armEditorSession, installEditorSession, restoreEditorSession, restoreExternalTabs } from './editorSession'
+import { installAgentBridge } from './agentSession'
+import { armEditorSession, installEditorSession } from './editorSession'
+import { installProjectSession, restoreProjectSession } from './editorSessionLifecycle'
 import { api } from './ipc'
 import { installMemoryLifecycle } from './memory'
 
@@ -35,6 +36,7 @@ export function useAppStartup(welcomeSession?: WelcomeSession) {
     let stopReport: (() => void) | undefined
     let cancelled = false
     let startupFile: string | null = null
+    let restoreExternal = false
     let startupFinished = false
     let drainingOpenFiles = false
     let openFilesQueued = false
@@ -115,7 +117,7 @@ export function useAppStartup(welcomeSession?: WelcomeSession) {
     void (async () => {
       try {
         const launch = IS_PRIMARY_WINDOW ? api.startTarget().catch(() => null) : undefined
-        const session = await (welcomeSession ?? useWorkspace.getState().initSession(launch))
+        await (welcomeSession ?? useWorkspace.getState().initSession(launch))
         if (cancelled) return
         // Recents and favorites are ready. Keep draining native opens before arming writes.
         if (welcomeSession) setHydrated(true)
@@ -142,13 +144,15 @@ export function useAppStartup(welcomeSession?: WelcomeSession) {
         } catch {
           /* No launch args */
         }
-        if (!cancelled && session) await restoreEditorSession(session)
-        if (!cancelled) useTabs.getState().restoreUntitledDrafts()
-        if (!cancelled) await restoreExternalTabs()
+        restoreExternal = true
       } finally {
-        // Chat tabs are restored on every startup path (launch args / saved project / blank):
-        // they are filtered by the roots that are actually open.
-        if (!cancelled) await restoreAgentChats()
+        if (cancelled) return
+        const restored = await restoreProjectSession(true, restoreExternal)
+        if (cancelled) return
+        installProjectSession()
+        // The slow-start fallback may already have let the user replace the initial grant.
+        if (!restored) await restoreProjectSession(true)
+        if (cancelled) return
         const variantRoot = useWorkspace.getState().roots.find(r => /[\\/]tide-[a-f0-9]{32}$/.test(r.id))
         if (!cancelled && variantRoot) {
           const { reportVariant } = await import('./variantReport')

@@ -20,7 +20,6 @@ export function GoLive() {
   const [menu, setMenu] = useState<{ right: number; bottom: number } | null>(null)
   const ref = useRef<HTMLDivElement>(null)
   const trigger = useRef<HTMLDivElement>(null)
-  const wasEnabled = useRef(enabled)
   const current = servers.find(
     (server) => server.root === active?.root && server.rel === active?.rel,
   )
@@ -28,13 +27,13 @@ export function GoLive() {
   useEffect(() => {
     if (enabled && servers.length) void useGoLive.getState().refresh()
   }, [enabled, roots])
-  useEffect(() => {
-    if (wasEnabled.current && !enabled) {
-      setMenu(null)
-      if (servers.length) void useGoLive.getState().stopAll()
-    }
-    wasEnabled.current = enabled
-  }, [enabled, servers.length])
+  // Capture even a brief disable while a save or native start is pending.
+  useEffect(() => useSettings.subscribe((next, previous) => {
+    if (next.goLiveEnabled || !previous.goLiveEnabled) return
+    setMenu(null)
+    const live = useGoLive.getState()
+    if (live.busy || live.servers.length) void live.stopAll()
+  }), [])
   useEffect(() => {
     if (!enabled || !menu) return
     void useGoLive.getState().refresh()
@@ -63,7 +62,7 @@ export function GoLive() {
   const start = async () => {
     if (!enabled || !available) return
     const server = await useGoLive.getState().start(active)
-    if (server) await useGoLive.getState().open(server.id)
+    if (server && useSettings.getState().goLiveEnabled) await useGoLive.getState().open(server.id)
   }
   if (!enabled) return null
   return (

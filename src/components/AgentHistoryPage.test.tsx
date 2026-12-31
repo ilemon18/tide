@@ -570,12 +570,12 @@ it('opens all project tasks from an existing drawer and jumps to the review sour
   expect(actions.resumeChat).toHaveBeenCalledWith('saved', '/repo', 'source', 'review')
 })
 
-it('batches rapid review changes behind a read-only review reply into one filtered reload', async () => {
+it.each([true, false])('batches earlier review marks into one reload, read-only follow-up %s', async readOnly => {
   ui.historyTasks = true
   const saved = (paths: string[]) => ({ id: 'saved', root: '/repo', status: 'idle', messages: [
     { id: 'source', role: 'assistant', changes: { files: [{ path: 'a' }, { path: 'b' }], reviewedPaths: paths } },
-    { id: 'request', role: 'user', command: 'review' },
-    { id: 'answer', role: 'assistant', readOnly: true, completion: 'completed' },
+    { id: 'request', role: 'user', command: readOnly ? 'review' : undefined },
+    { id: 'answer', role: 'assistant', readOnly, completion: 'completed' },
   ] })
   state.chats.saved = saved([])
   const view = render(<AgentHistoryPage />)

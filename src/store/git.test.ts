@@ -19,6 +19,7 @@ const { api, workspace, ui, tabs } = vi.hoisted(() => ({
     gitStashPop: vi.fn(),
     gitResetAll: vi.fn(),
     gitTurnRevert: vi.fn(),
+    gitTaskRevert: vi.fn(),
     gitProjectPreferences: vi.fn(), gitSetProjectPreferences: vi.fn(),
     gitRemoveFiles: vi.fn(), gitIgnoreFiles: vi.fn(), gitForcePush: vi.fn(), gitIdentity: vi.fn(), gitPreferences: vi.fn(), gitSetPreferences: vi.fn(),
   },
@@ -844,6 +845,22 @@ it('rechecks turn ownership after save suspension and requires both snapshots', 
   expect(await revert('/repo', { ...renameTurn, snapshot: { worktree: 'old' } })).toBe('stale')
   expect(api.gitTurnRevert).not.toHaveBeenCalled()
   expect(useGit.getState().busy).toBeNull()
+})
+
+it('pins task ownership through save suspension and reconciles only the selected restored file', async () => {
+  const file = { path: 'a.ts', status: 'M' as const, additions: 1, deletions: 1, binary: false }
+  const range = { turns: [renameTurn, { ...renameTurn, files: [file] }] }
+  const restore = useGit.getState().revertTaskChanges
+  const changed = vi.fn().mockReturnValueOnce(true).mockReturnValue(false)
+  expect(await restore('/repo', range, file, changed, undefined, 'preview')).toBe('error')
+  expect(await restore('/repo', { ...range, incomplete: true }, file, () => true, undefined, 'preview')).toBe('error')
+  expect(await restore('/repo', range, file, () => true, [0], '')).toBe('error')
+  expect(api.gitTaskRevert).not.toHaveBeenCalled()
+  api.gitTaskRevert.mockResolvedValueOnce({ restored: ['a.ts'], deleted: [], skipped: [], error: null })
+  expect(await restore('/repo', range, file, () => true, [0, 2], 'preview')).toBe('ok')
+  expect(api.gitTaskRevert).toHaveBeenCalledWith('/repo', range, file, [0, 2], 'preview')
+  expect(tabs.refreshFromDisk).toHaveBeenCalledWith('/repo', { force: true, paths: ['a.ts'] })
+  expect(api.gitTurnRevert).not.toHaveBeenCalled()
 })
 
 const pullRange = { before: 'before', after: 'after', upstream: 'incoming', branch: 'main' }

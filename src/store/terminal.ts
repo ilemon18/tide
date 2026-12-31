@@ -15,6 +15,8 @@ export type TerminalTab = {
   pinned?: 'left' | 'right' | null
   ptyId: string | null
   exited: boolean
+  /** A saved launch directory. No PTY exists until the user opens a fresh shell. */
+  restored?: boolean
   /** +1 on every restart, forces TerminalView to rebuild the xterm instance */
   generation: number
   /** Explicitly launched command only. Never populated from shell input or output. */
@@ -348,7 +350,7 @@ export const useTerminal = create<TerminalStore>((set, get) => ({
     }
     set({
       tabs: get().tabs.map((t) =>
-        t.id === id ? { ...t, ptyId: null, exited: false, failed: false, command: undefined, service: undefined, claimed: undefined, exitCode: undefined, port: undefined, generation: t.generation + 1 } : t,
+        t.id === id ? { ...t, ptyId: null, restored: false, exited: false, failed: false, command: undefined, service: undefined, claimed: undefined, exitCode: undefined, port: undefined, generation: t.generation + 1 } : t,
       ),
     })
   },

@@ -18,6 +18,22 @@ it('shows a detached HEAD badge and preserves local tracking counts on graph ref
   expect(screen.getByText('↓2')).toBeTruthy()
 })
 
+it('keeps the open graph available but blocks sidebar navigation while Git is disabled', async () => {
+  const view = render(<GitGraphView root="/repo" />)
+  await waitFor(() => expect(api.gitGraphPage).toHaveBeenCalled())
+  viewState.gitEnabled = false
+  view.rerender(<GitGraphView root="/repo" />)
+  const commit = screen.getByRole('button', { name: 'git.graph.commitLabel' })
+  expect(commit.hasAttribute('disabled')).toBe(true)
+  fireEvent.click(commit)
+  expect(viewState.activityView).toBe('explorer')
+  expect(screen.getByRole('textbox', { name: 'git.graph.search' })).toBeTruthy()
+  viewState.gitEnabled = true
+  view.rerender(<GitGraphView root="/repo" />)
+  fireEvent.click(screen.getByRole('button', { name: 'git.graph.commitLabel' }))
+  expect(viewState.activityView).toBe('git')
+})
+
 it('toggles tag decorations without reloading history', async () => {
   render(<GitGraphView root="/repo" />)
   await waitFor(() => expect(api.gitGraphPage).toHaveBeenCalled())

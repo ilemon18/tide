@@ -5,6 +5,7 @@ import { IconButton } from './Button'
 export function DialogHeader({
   title,
   titleId,
+  leading,
   icon,
   actions,
   onClose,
@@ -14,6 +15,8 @@ export function DialogHeader({
 }: {
   title: ReactNode
   titleId?: string
+  /** Interactive navigation belongs outside the decorative icon. */
+  leading?: ReactNode
   icon?: ReactNode
   actions?: ReactNode
   onClose?: () => void
@@ -23,6 +26,7 @@ export function DialogHeader({
 }) {
   return (
     <div className="overlay-dialog-header">
+      {leading}
       {icon ? <span className="shrink-0" aria-hidden="true">{icon}</span> : null}
       <h2 id={titleId} className="overlay-dialog-title" data-tip={typeof title === 'string' ? title : undefined}>{title}</h2>
       {actions ? <div className="overlay-dialog-header-actions">{actions}</div> : null}

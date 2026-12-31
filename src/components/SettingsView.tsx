@@ -40,7 +40,7 @@ import {
 } from '../lib/formatterActions'
 import { DEFAULT_ICON_THEME, isIconThemeId } from '../lib/iconTheme'
 import { useAgent } from '../store/agent'
-import { IS_PRIMARY_WINDOW, useWorkspace } from '../store/workspace'
+import { useWorkspace } from '../store/workspace'
 import { budget } from '../lib/memoryBudget'
 import { clearSavedAgentWork } from '../lib/agentRecoverySync'
 import { Picker, effortLabel } from './AgentPickers'
@@ -763,10 +763,7 @@ export function SettingsView() {
             <Picker
               label=""
               value={settings.agentDefaultEffort}
-              options={[
-                { id: '', label: t('agent.picker.defaultEffort') },
-                ...agentEfforts.map((level) => ({ id: level, label: effortLabel(level, level) })),
-              ]}
+              options={['', ...agentEfforts].map((id) => ({ id, label: effortLabel(id) }))}
               onPick={(id) => set('agentDefaultEffort', id)}
               disabled={!settings.agentDefaultProvider}
             />
@@ -779,7 +776,7 @@ export function SettingsView() {
             />
           </Row>
           <Row reset={resetFor('agentRecovery')} label={t('settings.agent.recovery')} hint={t('settings.agent.recoveryHint', { count: budget.agentSessionTabs() })}>
-            {settings.agentRecovery && IS_PRIMARY_WINDOW && (
+            {settings.agentRecovery && (
               <button type="button" className="mr-3 rounded-[var(--r-control)] px-2 py-1 text-xs text-danger hover:bg-danger/10"
                 onClick={async () => {
                   const confirmed = await useUi.getState().confirm({

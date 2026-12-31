@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { patchRows, selectDiffRows, type GitLineSelection, type PatchRow } from '../lib/gitLineSelection'
 import { PreviewLimit, usePreviewExpansion, type PreviewExpansion } from './GitPreviewExpansion'
 import { budget } from '../lib/memoryBudget'
@@ -9,8 +9,10 @@ import { nearestLineAtOffset, sliceForViewport } from './virtualRows'
 import { useRafViewport } from './useRafViewport'
 
 /** A single bounded diff model and a viewport of DOM rows; no CodeMirror state for history. */
-export function GitPatchPreview({ patch, split = false, onSelection, onSelectedRows, onViewportLine, skipped = false, expansion, small = true, reveal }: {
+export function GitPatchPreview({ patch, renderHunk, split = false, onSelection, onSelectedRows, onViewportLine, skipped = false, expansion, small = true, reveal }: {
   patch: string; skipped?: boolean; expansion?: PreviewExpansion; small?: boolean; split?: boolean; onSelection?: (lines: GitLineSelection[]) => void
+  /** Header controls use patch order, independent of virtualization or paired rows. */
+  renderHunk?: (index: number) => ReactNode
   /** Only explicit selection exposes changed text to the turn review draft. */
   onSelectedRows?: (rows: PatchRow[]) => void
   /** Reports the worktree line at the viewport top so Open File can land in the same region. */
@@ -25,6 +27,12 @@ export function GitPatchPreview({ patch, split = false, onSelection, onSelectedR
   const expanded = small && mode.expanded
   const limited = useMemo(() => skipped || small && gitPreviewTooLarge(patch, budget.gitPreviewBytes(expanded), budget.gitPreviewLines(expanded)), [patch, skipped, small, expanded, limitKey])
   const rows = useMemo(() => limited ? [] : patchRows(patch, expanded ? budget.gitPreviewLines(true) : budget.diffRows()), [patch, limited, expanded, limitKey])
+  const hasHunks = !!renderHunk
+  const hunkAt = useMemo(() => {
+    if (!hasHunks) return
+    let hunk = 0
+    return rows.map(row => row.header ? hunk++ : -1)
+  }, [rows, hasHunks])
   const offsets = useMemo(() => { const offsets = [0]; for (const row of rows) offsets.push(offsets[offsets.length - 1] + (!split && row.changed && row.oldText !== null && row.newText !== null ? rowHeight * 2 : rowHeight)); return offsets }, [rows, split, rowHeight])
   const ref = useRef<HTMLDivElement>(null)
   const { viewport, setTop } = useRafViewport(ref, [rows, rowHeight])
@@ -92,7 +100,8 @@ export function GitPatchPreview({ patch, split = false, onSelection, onSelectedR
             className={`flex w-max min-w-full ${selectable && row.changed ? 'cursor-text' : ''}`}
             onMouseDown={event => { if (selectable && (event.ctrlKey || event.metaKey || event.shiftKey)) event.preventDefault() }}
             onClick={event => choose(index, event)} onKeyDown={event => { if (selectable && !event.altKey && (event.key === ' ' || event.key === 'Enter')) { event.preventDefault(); choose(index, event) } }}>
-            {row.header ? <span className="w-full select-none bg-panel-alt/60 px-3 text-muted">{row.header}</span>
+            {row.header ? <span className="flex w-full select-none items-center gap-2 bg-panel-alt/60 px-3 text-muted">
+              {renderHunk && hunkAt && renderHunk(hunkAt[index])}{row.header}</span>
               : split ? <>{cell(index, 'old')}<div className="w-px shrink-0 bg-line" />{cell(index, 'new')}</>
                 : <div className={`w-full ${selected.has(index) ? 'bg-row-selected text-fg' : ''}`}>
                     {row.changed && row.oldText !== null ? <div className={`flex ${selected.has(index) ? '' : 'bg-diff-del text-danger'}`}>

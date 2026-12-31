@@ -3,10 +3,9 @@ import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useStat
 import { useT } from '../i18n'
 import { compactAge } from '../lib/format'
 import { hasPendingApproval, taskStages as stages } from '../lib/agentTasks'
-import { latestChangeMessage } from '../lib/agentTurnChanges'
 import { formatAgentDuration } from '../lib/agentDuration'
 import type { AgentChatSummary, AgentHistoryFilter, AgentHistoryGroup } from '../lib/ipc'
-import { useAgent } from '../store/agent'
+import { useAgent, type AgentMessage } from '../store/agent'
 import { useUi } from '../store/ui'
 import { useWorkspace } from '../store/workspace'
 import { AgentProviderIcon } from './AgentProviderIcon'
@@ -20,6 +19,20 @@ import { WindowCaptionRow } from './WindowChrome'
 
 // This page owns the search debounce; composing input is never submitted midway through an IME candidate.
 const SEARCH_DELAY_MS = 250
+// Task reviews can update an earlier reply while the last message stays the same.
+const reviewKeys = new WeakMap<AgentMessage[], string>()
+function reviewKey(messages: AgentMessage[]) {
+  const cached = reviewKeys.get(messages)
+  if (cached !== undefined) return cached
+  const key = messages.flatMap(message => {
+    const changes = message.changes
+    if (!changes && !message.changeWarning) return []
+    return [[message.id, changes?.revertedPaths?.length, changes?.revertedAt, changes?.reviewedPaths?.length,
+      changes?.notes?.filter(note => !note.resolved).length, message.changeWarning, message.changeAcknowledged].join('/')]
+  }).join('|')
+  reviewKeys.set(messages, key)
+  return key
+}
 /** A swept pointer should not start transcript reads for every row it crosses. */
 const PREFETCH_DELAY_MS = 180
 /** Must match HistoryRow's h-[30px] and the fixed rows below. */
@@ -197,9 +210,8 @@ function HistoryList({ root }: { root: string }) {
     if (chat.root !== root) return []
     const last = chat.messages.at(-1)
     const pending = hasPendingApproval(chat)
-    const changes = chat.status === 'running' ? undefined : latestChangeMessage(chat.messages)?.changes
-    return [[chat.id, chat.status, pending, last?.id, last?.completion, changes?.revertedPaths?.length,
-      changes?.revertedAt, changes?.reviewedPaths?.length].join('/')]
+    const review = chat.status === 'running' ? '' : reviewKey(chat.messages)
+    return [[chat.id, chat.status, pending, last?.id, last?.completion, review].join('/')]
   }).join('\n'))
   const [composing, setComposing] = useState(false)
   const now = useAgentTaskClock(true, 30_000)

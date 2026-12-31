@@ -55,8 +55,9 @@ const MAX_WRITE_PATHS: usize = 4096;
 static WRITERS: parking_lot::Mutex<Vec<Writer>> = parking_lot::Mutex::new(Vec::new());
 
 struct Writer {
-    id: u64,
+    id: uuid::Uuid,
     root: PathBuf,
+    exclusive: bool,
     shared: bool,
     attempted: HashSet<PathBuf>,
     claimed: HashSet<PathBuf>,
@@ -71,25 +72,50 @@ impl Writer {
 }
 
 struct WriteScope {
-    id: u64,
+    id: uuid::Uuid,
     pending: HashMap<String, String>,
 }
 
+/// A retry may only acknowledge the writers present at the time of the decision.
+/// A short Git restore is exclusive, so it never offers an override.
+#[derive(Debug, serde::Serialize)]
+pub struct WriteConflict {
+    token: Option<String>,
+}
+
+pub(crate) fn exclusive_worktree(root: &Path) -> Option<impl Drop> {
+    WriteScope::begin(root, true, None).ok()
+}
+
 impl WriteScope {
-    fn begin(root: &Path) -> Self {
-        static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
-        let id = NEXT.fetch_add(1, Ordering::Relaxed);
+    fn begin(root: &Path, exclusive: bool, confirmed: Option<&str>) -> Result<Self, WriteConflict> {
         let mut writers = WRITERS.lock();
-        let mut shared = false;
+        let mut ids = Vec::new();
+        for peer in writers.iter().filter(|peer| peer.overlaps(root)) {
+            if exclusive || peer.exclusive {
+                return Err(WriteConflict { token: None });
+            }
+            ids.push(peer.id.to_string());
+        }
+        let shared = !ids.is_empty();
+        if shared {
+            ids.sort_unstable();
+            let token = ids.join(",");
+            if confirmed != Some(token.as_str()) {
+                return Err(WriteConflict { token: Some(token) });
+            }
+        }
+        // Reserve under the same lock as the comparison. A denied attempt must not
+        // taint the existing turn's attribution or open a check-then-spawn race.
         for peer in writers.iter_mut().filter(|peer| peer.overlaps(root)) {
             peer.shared = true;
-            shared = true;
         }
+        let id = uuid::Uuid::new_v4();
         writers.push(Writer {
-            id, root: root.to_owned(), shared, overflow: false,
+            id, root: root.to_owned(), shared, exclusive, overflow: false,
             attempted: HashSet::new(), claimed: HashSet::new(), excluded: HashSet::new(),
         });
-        Self { id, pending: HashMap::new() }
+        Ok(Self { id, pending: HashMap::new() })
     }
 
     fn record(&self, path: &str, completed: bool) {
@@ -355,12 +381,24 @@ pub fn agent_skills(
 }
 
 #[tauri::command(async)]
+pub fn agent_write_blocked(
+    window: tauri::Window,
+    state: State<'_, AppState>,
+    root: String,
+) -> AppResult<bool> {
+    let root = state.authorize_window(window.label(), &root)?;
+    let full = state.agent_turns.lock().len() >= MAX_TURNS;
+    Ok(full || WRITERS.lock().iter().any(|peer| peer.overlaps(&root)))
+}
+
+#[tauri::command(async)]
 pub fn agent_send(
     app: AppHandle,
     window: tauri::Window,
     state: State<'_, AppState>,
     mut request: AgentTurnRequest,
-) -> AppResult<()> {
+    confirmed_writers: Option<String>,
+) -> AppResult<Option<WriteConflict>> {
     // The window comes from the saved endpoint, never from the request: same rule as the URL and key.
     let settings = crate::commands::theme::read_settings(&app);
     if !settings.agent_enabled {
@@ -374,7 +412,7 @@ pub fn agent_send(
         return Err(AppError::c("agent.emptyPrompt"));
     }
     // The workspace allow-list is the permission boundary: never spawn outside a granted root.
-    let root = state.authorize(&request.root)?;
+    let root = state.authorize_window(window.label(), &request.root)?;
     agent::validate_context(&root, &request.attachments)?;
 
     let info = providers::scan(false)
@@ -448,8 +486,15 @@ pub fn agent_send(
     // Baseline for the turn's change card and undo: the worktree tree before the CLI can write.
     // Read-only turns cannot modify files, so they skip the extra `git add -A` entirely.
     let snapshot_root = root.clone();
-    let mut scope = (request.permission() != agent::AgentPermissionMode::ReadOnly)
-        .then(|| WriteScope::begin(&snapshot_root));
+    let writable = request.permission() != agent::AgentPermissionMode::ReadOnly;
+    let mut scope = if writable {
+        match WriteScope::begin(&snapshot_root, false, confirmed_writers.as_deref()) {
+            Ok(scope) => Some(scope),
+            Err(conflict) => return Ok(Some(conflict)),
+        }
+    } else {
+        None
+    };
     let start_baseline = scope.as_ref().and_then(|_| crate::commands::git::turn_snapshot(&snapshot_root));
 
     let mut cmd = providers::build_command(&launch.program, &launch.args);
@@ -724,14 +769,23 @@ pub fn agent_send(
         // `git diff` runs against two trees, so `Done` only waits for the snapshot.
         let end = start_baseline.as_ref().and_then(|_| crate::commands::git::turn_snapshot(&snapshot_root));
         let owned = scope.and_then(WriteScope::finish);
+        let mut warning = writable.then_some("unavailable");
         if let (Some(start), Some(end)) = (start_baseline.as_ref(), end.as_ref()) {
             if let Some(changes) = crate::commands::git::turn_changes(&snapshot_root, start, end, owned.as_ref()) {
+                warning = if owned.is_some() && start.snapshot.worktree != end.snapshot.worktree {
+                    Some("overlap")
+                } else if start.snapshot.index.is_none() || end.snapshot.index.is_none() {
+                    Some("unavailable")
+                } else { None };
                 let _ = tx.send(AgentEvent::TurnChanges { changes: changes.clone() });
                 if !changes.files.is_empty() {
                     let history_root = snapshot_root.clone();
                     std::thread::spawn(move || super::timeline::agent_versions(&timeline_app,&history_root,&changes));
                 }
             }
+        }
+        if let Some(reason) = warning {
+            let _ = tx.send(AgentEvent::ChangeWarning { reason });
         }
         let _ = tx.send(AgentEvent::Done {
             ok: native_result == Some(true) && !cancelled,
@@ -799,6 +853,7 @@ pub fn agent_send(
         if !saw_done {
             let duration_ms = started.elapsed().as_millis().min(u64::MAX as u128) as u64;
             finish_turn(&app_for_events, &chat_id, &events.run_id, MenuBarTaskOutcome::Failed, Some(duration_ms));
+            if writable { events.emit(AgentEvent::ChangeWarning { reason: "unavailable" }); }
             events.emit(AgentEvent::Done {
                 ok: false,
                 cancelled: false,
@@ -810,7 +865,7 @@ pub fn agent_send(
         // Done already released this turn before notifying the view. Never remove a newer turn.
     });
 
-    Ok(())
+    Ok(None)
 }
 
 #[tauri::command]
@@ -1104,15 +1159,25 @@ fn resolve_custom_provider(
 #[tauri::command(async)]
 pub fn agent_tabs_save(
     app: AppHandle,
+    window: tauri::Window,
+    state: State<'_, AppState>,
+    root: String,
     tabs: Vec<store::AgentTabRef>,
     active: Option<String>,
 ) -> AppResult<()> {
-    store::save_tabs(&app, &store::AgentTabs { tabs, active })
+    let dir = crate::commands::theme::project_session_dir(&app, &state, window.label(), &root)?;
+    store::save_tabs(&dir, &root, store::AgentTabs { tabs, active })
 }
 
 #[tauri::command(async)]
-pub fn agent_tabs_load(app: AppHandle) -> store::AgentTabs {
-    store::load_tabs(&app)
+pub fn agent_tabs_load(
+    app: AppHandle,
+    window: tauri::Window,
+    state: State<'_, AppState>,
+    root: String,
+) -> AppResult<store::AgentTabs> {
+    let dir = crate::commands::theme::project_session_dir(&app, &state, window.label(), &root)?;
+    store::load_tabs(&app, &dir, &root)
 }
 
 /// Store a provider key in the OS secret store. The key never enters settings.json.
@@ -1170,15 +1235,42 @@ pub async fn agent_model_window(
 
 #[cfg(test)]
 mod write_scope_tests {
-    use super::{HashSet, Path, WriteScope};
+    use super::{exclusive_worktree, HashSet, Path, WriteScope};
     use serde_json::json;
+
+    fn begin(root: &Path) -> WriteScope {
+        WriteScope::begin(root, false, None).expect("uncontested write")
+    }
+
+    fn parallel(root: &Path) -> WriteScope {
+        let conflict = WriteScope::begin(root, false, None).err().expect("requires confirmation");
+        WriteScope::begin(root, false, conflict.token.as_deref()).expect("same peers")
+    }
+
+    #[test]
+    fn conflicting_attempts_reserve_nothing_and_consent_expires_with_the_writers() {
+        let root = Path::new("scope-gate");
+        let child = root.join("sub");
+        let first = begin(&child);
+        let challenge = WriteScope::begin(root, false, None).err().expect("blocked");
+        assert!(exclusive_worktree(root).is_none());
+        assert_eq!(first.finish(), None);
+        let replacement = begin(root);
+        assert!(WriteScope::begin(&child, false, challenge.token.as_deref()).is_err());
+        assert_eq!(replacement.finish(), None);
+        let guard = exclusive_worktree(&child).expect("restore");
+        let conflict = WriteScope::begin(root, false, challenge.token.as_deref()).err().expect("exclusive");
+        assert!(conflict.token.is_none());
+        drop(guard);
+        assert_eq!(begin(root).finish(), None);
+    }
 
     #[test]
     fn overlapping_question_never_inherits_edits_after_writer_finishes() {
         let root = Path::new("scope-question");
-        let mut a = WriteScope::begin(root);
-        let mut b = WriteScope::begin(root);
-        let independent = WriteScope::begin(Path::new("scope-question-other"));
+        let mut a = begin(root);
+        let mut b = parallel(root);
+        let independent = begin(Path::new("scope-question-other"));
         a.observe("codex", &json!({"method":"item/completed","params":{"item":{
             "type":"fileChange","status":"completed","changes":[{"path":"a.txt"}]
         }}}));
@@ -1188,13 +1280,13 @@ mod write_scope_tests {
         assert_eq!(a.finish(), Some(HashSet::from(["a.txt".into()])));
         assert_eq!(b.finish(), Some(HashSet::new()));
         assert_eq!(independent.finish(), None);
-        assert_eq!(WriteScope::begin(root).finish(), None);
+        assert_eq!(begin(root).finish(), None);
     }
 
     #[test]
     fn nested_writers_exclude_disputed_paths_and_unsuccessful_tools() {
-        let mut a = WriteScope::begin(Path::new("scope-edits"));
-        let mut b = WriteScope::begin(Path::new("scope-edits/sub"));
+        let mut a = begin(Path::new("scope-edits"));
+        let mut b = parallel(Path::new("scope-edits/sub"));
         a.observe("codex", &json!({"method":"item/completed","params":{"item":{
             "type":"fileChange","status":"completed","changes":[
                 {"path":"sub/both"}, {"path":"old","kind":{"move_path":"new"}}

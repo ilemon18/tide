@@ -106,6 +106,19 @@ it('distinguishes new, hide and terminate controls by accessible name', () => {
   }
 })
 
+it('keeps a restored directory dormant until explicitly opening a fresh terminal', () => {
+  useTerminal.setState({ tabs: [
+    { id: 't', ordinal: 1, ptyId: null, exited: true, restored: true, generation: 0, root: '/repo', rel: 'src' },
+  ] })
+  render(<TerminalPanel height={240} />)
+  expect(mounts).not.toHaveBeenCalled()
+  fireEvent.click(screen.getByRole('button', { name: 'terminal.restoreDirectory' }))
+  expect(mounts).toHaveBeenCalledOnce()
+  expect(useTerminal.getState().tabs[0]).toMatchObject({
+    root: '/repo', rel: 'src', generation: 1, exited: false, restored: false, command: undefined,
+  })
+})
+
 it('starts a terminal from the empty panel only after the user clicks', () => {
   useTerminal.setState({ tabs: [], activeId: null })
   const open = vi.spyOn(useTerminal.getState(), 'open').mockReturnValue('new')

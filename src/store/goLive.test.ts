@@ -54,6 +54,25 @@ it('does not start when saving fails or the target is untitled', async () => {
   expect(api.liveStart).not.toHaveBeenCalled()
   expect(canGoLive({ ...file, kind: 'untitled' })).toBe(false)
 })
+it('cancels a pending start when disabled during the HTML save', async () => {
+  save.mockResolvedValue(true)
+  const start = useGoLive.getState().start(file)
+  void useGoLive.getState().stopAll()
+  expect(await start).toBeNull()
+  expect(api.liveStart).not.toHaveBeenCalled()
+  expect(useGoLive.getState().busy).toBe(false)
+})
+it('shuts down after an in-flight native start and never returns that preview for opening', async () => {
+  let finish!: (value: LiveInfo) => void
+  vi.mocked(api.liveStart).mockImplementationOnce(() => new Promise(resolve => { finish = resolve }))
+  const start = useGoLive.getState().start({ ...file, dirty: false })
+  void useGoLive.getState().stopAll()
+  expect(api.liveStopAll).not.toHaveBeenCalled()
+  finish(server)
+  expect(await start).toBeNull()
+  expect(api.liveStopAll).toHaveBeenCalledTimes(1)
+  expect(useGoLive.getState()).toMatchObject({ busy: false, servers: [] })
+})
 it('does not restore a stopped server from an obsolete list request', async () => {
   let resolve!: (value: LiveInfo[]) => void
   vi.mocked(api.liveList).mockImplementationOnce(

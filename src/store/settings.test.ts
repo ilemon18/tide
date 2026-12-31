@@ -85,6 +85,25 @@ it('syncs menu-bar agent progress across windows', () => {
   expect(useSettings.getState().agentMenuBarProgress).toBe(false)
 })
 
+it('applies rapid module switches from a differently sized window without broadcasting them back', async () => {
+  const { applyExternal } = useSettings.getState()
+  const other = { ...DEFAULT_SETTINGS, sidebarWidth: 345, panelVisible: true, browserEnabled: true }
+  const disabled = { ...other, terminalEnabled: false, gitEnabled: false, agentEnabled: false,
+    browserEnabled: false, notificationCenterEnabled: false, goLiveEnabled: false }
+  const changes: boolean[] = []
+  const unsubscribe = useSettings.subscribe(s => changes.push(s.terminalEnabled))
+  try {
+    for (const next of [disabled, other, disabled, structuredClone(disabled)]) applyExternal(next)
+    await useSettings.getState().flushAsync()
+    expect(changes).toEqual([false, true, false])
+    expect(useSettings.getState()).toMatchObject({ ...disabled,
+      sidebarWidth: DEFAULT_SETTINGS.sidebarWidth, panelVisible: DEFAULT_SETTINGS.panelVisible })
+    expect(api.saveSettings).not.toHaveBeenCalled()
+  } finally {
+    unsubscribe()
+  }
+})
+
 describe('Font styling and rainbow preferences', () => {
   it('adds normal styling to legacy settings without resetting other fields', async () => {
     const raw = { ...DEFAULT_SETTINGS, schemaVersion: 17, fontFamily: 'fira', fontSize: 19 } as Partial<Settings>
@@ -322,16 +341,20 @@ describe('Agent preference persistence', () => {
 
   it('syncs Agent preferences across windows while keeping local layout', async () => {
     useSettings.setState({ sidebarWidth: 333 })
-    useSettings.getState().patch({ panelHeight: 444 })
+    useSettings.getState().patch({ panelHeight: 444, activityBarGitVisible: false })
     const next: Settings = { ...DEFAULT_SETTINGS, agentDefaultProvider: 'claude',
-      agentDefaultModel: 'claude-model', agentDefaultEffort: 'high', agentDefaultPermissionMode: 'read-only' }
+      agentDefaultModel: 'claude-model', agentDefaultEffort: 'high', agentDefaultPermissionMode: 'read-only', terminalEnabled: false }
     useSettings.getState().applyExternal(next)
     await vi.advanceTimersByTimeAsync(0)
+    expect(api.saveSettings).not.toHaveBeenCalled()
     expect(useSettings.getState()).toMatchObject({ agentDefaultProvider: 'claude', agentDefaultModel: 'claude-model',
-      agentDefaultEffort: 'high', agentDefaultPermissionMode: 'read-only', sidebarWidth: 333, panelHeight: 444 })
+      agentDefaultEffort: 'high', agentDefaultPermissionMode: 'read-only', sidebarWidth: 333, panelHeight: 444,
+      activityBarGitVisible: false, terminalEnabled: false })
     await vi.advanceTimersByTimeAsync(400)
     expect(api.saveSettings).toHaveBeenCalledTimes(1)
-    expect(api.saveSettings).toHaveBeenCalledWith(expect.objectContaining({ ...next, sidebarWidth: 333, panelHeight: 444 }))
+    expect(api.saveSettings).toHaveBeenCalledWith(expect.objectContaining({
+      ...next, sidebarWidth: 333, panelHeight: 444, activityBarGitVisible: false,
+    }))
   })
 
   it('flushes the latest sidebar width immediately after a drag commit', async () => {
@@ -727,7 +750,7 @@ describe('Shortcut settings', () => {
     expect(useSettings.getState().shortcutOverrides).toEqual(shortcutOverrides)
   })
 
-  it('syncs key content without rewriting equivalent objects or resetting local geometry', async () => {
+  it('applies external key changes without saving them again or resetting local geometry', async () => {
     const shortcutOverrides = { 'view.commands': [], 'agent.ask': ['Mod+Shift+p'] }
     useSettings.setState({ shortcutOverrides, sidebarWidth: 333 })
     useSettings.getState().applyExternal({ ...DEFAULT_SETTINGS, shortcutOverrides: {
@@ -738,7 +761,7 @@ describe('Shortcut settings', () => {
     useSettings.getState().applyExternal({ ...DEFAULT_SETTINGS, shortcutPreset: 'idea', shortcutOverrides: { 'agent.ask': [] } })
     await vi.advanceTimersByTimeAsync(0)
     expect(useSettings.getState()).toMatchObject({ shortcutPreset: 'idea', shortcutOverrides: { 'agent.ask': [] }, sidebarWidth: 333 })
-    expect(api.saveSettings).toHaveBeenCalledTimes(1)
+    expect(api.saveSettings).not.toHaveBeenCalled()
   })
 
   it('ignores a cloned echo of a recent write without rolling back a newer binding', async () => {

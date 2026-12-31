@@ -7,6 +7,8 @@ use tauri::{AppHandle, Emitter, Manager};
 
 use crate::error::{AppError, AppResult};
 use crate::paths;
+use crate::state::AppState;
+use sha2::{Digest, Sha256};
 
 /// Read-modify-write lock for session.json: windows may open projects / drop recents together.
 static SESSION_LOCK: Mutex<()> = Mutex::new(());
@@ -679,9 +681,39 @@ fn is_light_theme(theme: &str) -> bool {
     )
 }
 
+/// Worktrees share Git metadata but never a window or editing session. Use the actual
+/// granted directory as identity. Neither the root nor any saved path becomes a filename.
+pub(crate) fn project_session_dir(
+    app: &AppHandle,
+    state: &AppState,
+    owner: &str,
+    root: &str,
+) -> AppResult<PathBuf> {
+    let path = state.authorize_window(owner, root)?;
+    if !path.is_dir() || path.to_string_lossy() != root {
+        return Err(AppError::c("workspace.notAuthorized"));
+    }
+    let key = format!("{:x}", Sha256::digest(root.as_bytes()));
+    Ok(config_dir(app)?.join("project-sessions").join(key))
+}
+
 #[tauri::command(async)]
-pub fn load_session(app: AppHandle) -> Session {
-    read_session(&app)
+pub fn load_session(
+    app: AppHandle,
+    window: tauri::Window,
+    state: tauri::State<'_, AppState>,
+    root: Option<String>,
+) -> AppResult<Session> {
+    let Some(root) = root else { return Ok(read_session(&app)); };
+    let path = project_session_dir(&app, &state, window.label(), &root)?.join("editor.json");
+    let _guard = SESSION_LOCK.lock();
+    let session = match fs::metadata(&path) {
+        Ok(meta) if meta.len() <= MAX_EDITOR_SESSION_BYTES => read_json(&path),
+        Ok(_) => return Err(AppError::c("config.invalidPath")),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => read_session(&app),
+        Err(e) => return Err(e.into()),
+    };
+    Ok(if session.open_root.as_deref() == Some(root.as_str()) { session } else { Session::default() })
 }
 
 #[tauri::command(async)]
@@ -712,23 +744,80 @@ fn merge_layout(stored: &mut Session, session: Session) -> bool {
     true
 }
 
-/// Keeps "files open last time" separately: it runs on every cursor move,
-/// so it cannot share a write with layout fields or the two writes clobber each other.
+const MAX_EDITOR_SESSION_BYTES: u64 = 256 * 1024;
+
+#[derive(Debug, Default, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct ProjectLayout {
+    panes: Vec<SavedPane>,
+    focus: String,
+    orientation: Option<String>,
+    ratio: f64,
+    expanded: Vec<String>,
+    terminal_visible: bool,
+    terminals: Vec<SavedTerminal>,
+}
+
+#[derive(Debug, Default, Deserialize, Serialize)]
+#[serde(default)]
+struct SavedPane {
+    order: Vec<String>,
+    active: Option<String>,
+    scroll: Vec<SavedScroll>,
+}
+
+#[derive(Debug, Default, Deserialize, Serialize)]
+#[serde(default)]
+struct SavedScroll {
+    #[serde(rename = "ref")]
+    reference: String,
+    top: f64,
+    left: f64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    line: Option<u32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    offset: Option<f64>,
+}
+
+#[derive(Debug, Default, Deserialize, Serialize)]
+#[serde(default)]
+struct SavedTerminal {
+    rel: String,
+    pinned: Option<String>,
+    selected: bool,
+}
+
+/// Only presentation metadata goes into the session. Recovery text and chat transcripts
+/// have separate storage, consent and cleanup policies.
 #[tauri::command(async)]
 pub fn save_open_tabs(
     app: AppHandle,
-    root: Option<String>,
+    window: tauri::Window,
+    state: tauri::State<'_, AppState>,
+    root: String,
     tabs: Vec<SavedTab>,
     active: Option<String>,
+    layout: ProjectLayout,
 ) -> AppResult<()> {
+    let path = project_session_dir(&app, &state, window.label(), &root)?.join("editor.json");
+    let mut stored = Session {
+        open_root: Some(root),
+        tabs: tabs.into_iter().take(20).collect(),
+        active_tab: active,
+        ..Session::default()
+    };
+    let layout = serde_json::to_value(layout)
+        .map_err(|e| AppError::p("config.serializeFailed", [("error", e.to_string())]))?;
+    stored.extra.insert("projectLayout".into(), layout);
+    let text = serde_json::to_vec(&stored)
+        .map_err(|e| AppError::p("config.serializeFailed", [("error", e.to_string())]))?;
+    if text.len() as u64 > MAX_EDITOR_SESSION_BYTES {
+        return Err(AppError::c("config.invalidPath"));
+    }
     let _guard = SESSION_LOCK.lock();
-    let dir = config_dir(&app)?;
-    let path = dir.join("session.json");
-    let mut stored: Session = read_json(&path);
-    stored.open_root = root;
-    stored.tabs = tabs;
-    stored.active_tab = active;
-    write_json(&path, &stored)
+    fs::create_dir_all(path.parent().ok_or_else(|| AppError::c("config.invalidPath"))?)?;
+    paths::write_atomic(&path, &text)?;
+    Ok(())
 }
 
 fn now_millis() -> i64 {
@@ -889,6 +978,24 @@ mod compat {
     //! Config compatibility: upgrades / downgrades / field changes must never "reset" user settings.
 
     use super::{is_favorite_path, FavoriteFile, Session, Settings};
+
+    #[test]
+    fn workspace_layout_retains_placement_without_terminal_or_draft_payloads() {
+        let layout: super::ProjectLayout = serde_json::from_value(serde_json::json!({
+            "panes": [{"order":["file:lib.rs", "chat:a"], "active":"chat:a", "draft":"private"}],
+            "orientation": "column", "focus": "secondary", "ratio": 0.6,
+            "terminalVisible": true,
+            "terminals": [{"rel": "src", "pinned": "left", "selected": true,
+                "command": "run", "ptyId": "process", "output": "private"}],
+        })).expect("workspace metadata");
+        let stored = serde_json::to_value(layout).expect("saved layout");
+        assert_eq!(stored["panes"][0]["active"], "chat:a");
+        assert!(stored["panes"][0].get("draft").is_none());
+        assert_eq!(stored["terminalVisible"], true);
+        assert_eq!(stored["terminals"][0], serde_json::json!({
+            "rel":"src", "selected":true, "pinned":"left"
+        }));
+    }
 
     #[test]
     fn saved_tabs_preserve_explicit_wrap_and_accept_older_sessions() {

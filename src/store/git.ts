@@ -3,7 +3,7 @@ import { create } from 'zustand'
 import {
   api,
   errorText,
-  type AgentTurnChanges,
+  type AgentTurnChanges, type AgentTurnChangeFile, type GitTaskRange, type GitTurnRevertResult,
   type GitBranches,
   type GitPullOutcome, type GitPullSummary,
   type GitFile,
@@ -56,6 +56,8 @@ type CommitSuggestion = { chatId: string; messageId: string; fingerprint: string
 type GitStore = {
   turnFilter: TurnFilter | null
   setTurnFilter: (filter: TurnFilter | null) => void
+  showAllRevision: number
+  showAllChanges: () => void
   pullSummaries: Record<string, GitPullSummary>
   dismissPullSummary: (root: string) => void
   commitSuggestions: Record<string, CommitSuggestion>
@@ -124,6 +126,8 @@ type GitStore = {
    * baseline snapshot is gone (pruned by `git gc`); `error` already toasted.
    */
   revertTurnChanges: (root: string, changes: AgentTurnChanges, stillCurrent?: () => boolean) => Promise<'ok' | 'stale' | 'error'>
+  revertTaskChanges: (root: string, range: GitTaskRange, file: AgentTurnChangeFile, stillCurrent: () => boolean,
+    hunks: number | number[] | undefined, patch: string) => Promise<'ok' | 'stale' | 'error'>
   commit: (root: string, message: string, options?: GitCommitOptions) => Promise<boolean>
   /** Undo the last commit (soft reset): changes stay staged, returns the previous commit message */
   undoLastCommit: (root: string) => Promise<string | null>
@@ -453,9 +457,67 @@ async function integratePull(root: string, run: () => Promise<GitPullOutcome>, b
   return true
 }
 
+async function restoreAgentFiles(
+  root: string, files: AgentTurnChangeFile[], stillCurrent: (() => boolean) | undefined,
+  apply: () => Promise<GitTurnRevertResult>,
+): Promise<'ok' | 'error' | 'stale'> {
+  if (useGit.getState().busy || useUi.getState().confirmReq) return 'error'
+  useGit.setState({ busy: 'turn-revert' })
+  const targets = [...new Set(files.flatMap((file) =>
+    file.oldPath ? [file.path, file.oldPath] : [file.path]))]
+  let resumeSaves: ((reschedule?: boolean | readonly string[]) => void) | undefined
+  let restored: string[] = []
+  let deleted: string[] = []
+  let resumeEdits: (() => void) | undefined
+  try {
+    await waitForIndexQueue(root)
+    const { useTabs, suspendFileSaves } = await import('./tabs')
+    resumeEdits = await suspendRootEdits(root)
+    resumeSaves = await suspendFileSaves(root, targets)
+    if (stillCurrent && !stillCurrent()) return 'error'
+    const unsaved = useTabs.getState().tabs.find(tab => tab.root === root && tab.dirty && targets.includes(tab.rel))
+    if (unsaved) {
+      useUi.getState().toast(t('agent.changes.unsaved', { path: unsaved.rel }), 'error')
+      return 'error'
+    }
+    const result = await apply()
+    restored = result.restored
+    deleted = result.deleted
+    // Remove buffers for files the turn created before refreshing diffs
+    for (const path of deleted) useTabs.getState().onDeleted(root, path)
+    if (restored.length > 0) {
+      await useTabs.getState().refreshFromDisk(root, { force: true, paths: restored })
+    }
+    if (result.error) {
+      reportGitError(result.error, root)
+    } else if (result.skipped.length > 0) {
+      useUi.getState().toast(t('toast.agentChangesSkipped', { count: result.skipped.length }), 'error')
+    }
+    return result.error || result.skipped.length ? 'error' : 'ok'
+  } catch (error) {
+    // The baseline tree is gone: the card hides the action instead of offering a dead one
+    if ((error as { code?: unknown } | null)?.code === 'git.turnSnapshotMissing') return 'stale'
+    reportGitError(error, root)
+    return 'error'
+  } finally {
+    // Never reschedule a successfully reverted buffer, even if the disk reload failed
+    const keep = new Set([...restored, ...deleted])
+    resumeSaves?.(targets.filter((path) => !keep.has(path)))
+    resumeEdits?.()
+    signatures.delete(root)
+    try {
+      await useGit.getState().refresh(root, true)
+    } finally {
+      useGit.getState().setBusy(null)
+    }
+  }
+}
+
 export const useGit = create<GitStore>((set, get) => ({
   turnFilter: null,
   setTurnFilter: turnFilter => set({ turnFilter }),
+  showAllRevision: 0,
+  showAllChanges: () => set(state => ({ turnFilter: null, showAllRevision: state.showAllRevision + 1 })),
   pullSummaries: {},
   dismissPullSummary: root => {
     const pullSummaries = { ...get().pullSummaries }
@@ -1095,58 +1157,19 @@ export const useGit = create<GitStore>((set, get) => ({
   },
 
   revertTurnChanges: async (root, changes, stillCurrent) => {
-    if (get().busy || useUi.getState().confirmReq || changes.truncated || changes.revertedAt ||
+    if (changes.truncated || changes.revertedAt ||
       !changes.files.length || changes.files.some(file => changes.revertedPaths?.includes(file.path))) return 'error'
     if (changes.stale || !changes.snapshot.afterWorktree || !changes.snapshot.index || !changes.snapshot.afterIndex) return 'stale'
-    set({ busy: 'turn-revert' })
-    const targets = [...new Set(changes.files.flatMap((file) =>
-      file.oldPath ? [file.path, file.oldPath] : [file.path]))]
-    let resumeSaves: ((reschedule?: boolean | readonly string[]) => void) | undefined
-    let restored: string[] = []
-    let deleted: string[] = []
-    let resumeEdits: (() => void) | undefined
-    try {
-      await waitForIndexQueue(root)
-      const { useTabs, suspendFileSaves } = await import('./tabs')
-      resumeEdits = await suspendRootEdits(root)
-      resumeSaves = await suspendFileSaves(root, targets)
-      if (stillCurrent && !stillCurrent()) return 'error'
-      const unsaved = useTabs.getState().tabs.find(tab => tab.root === root && tab.dirty && targets.includes(tab.rel))
-      if (unsaved) {
-        useUi.getState().toast(t('agent.changes.unsaved', { path: unsaved.rel }), 'error')
-        return 'error'
-      }
-      const result = await api.gitTurnRevert(root, changes.snapshot, changes.files)
-      restored = result.restored
-      deleted = result.deleted
-      // Remove buffers for files the turn created before refreshing diffs
-      for (const path of deleted) useTabs.getState().onDeleted(root, path)
-      if (restored.length > 0) {
-        await useTabs.getState().refreshFromDisk(root, { force: true, paths: restored })
-      }
-      if (result.error) {
-        reportGitError(result.error, root)
-      } else if (result.skipped.length > 0) {
-        useUi.getState().toast(t('toast.agentChangesSkipped', { count: result.skipped.length }), 'error')
-      }
-      return result.error || result.skipped.length ? 'error' : 'ok'
-    } catch (error) {
-      // The baseline tree is gone: the card hides the action instead of offering a dead one
-      if ((error as { code?: unknown } | null)?.code === 'git.turnSnapshotMissing') return 'stale'
-      reportGitError(error, root)
-      return 'error'
-    } finally {
-      // Never reschedule a successfully reverted buffer, even if the disk reload failed
-      const keep = new Set([...restored, ...deleted])
-      resumeSaves?.(targets.filter((path) => !keep.has(path)))
-      resumeEdits?.()
-      signatures.delete(root)
-      try {
-        await get().refresh(root, true)
-      } finally {
-        get().setBusy(null)
-      }
-    }
+    return restoreAgentFiles(root, changes.files, stillCurrent, () => api.gitTurnRevert(root, changes.snapshot, changes.files))
+  },
+
+  revertTaskChanges: async (root, range, file, stillCurrent, hunks, patch) => {
+    if (range.incomplete || !range.turns.length || range.turns.some(turn => turn.truncated || turn.stale) ||
+        !stillCurrent() || get().gitActionRunning) return 'error'
+    const selection = typeof hunks === 'number' ? [hunks] : hunks
+    if (!patch || (selection && (!selection.length || file.status !== 'M'))) return 'error'
+    return restoreAgentFiles(root, [file], () => !get().gitActionRunning && stillCurrent(),
+      () => api.gitTaskRevert(root, range, file, selection, patch))
   },
 
   commit: async (root, message, options) => {

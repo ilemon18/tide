@@ -15,7 +15,7 @@ export type AgentWork = {
   paused: boolean
 }
 
-function validDraft(value: unknown, root: string): value is AgentDraft {
+export function validDraft(value: unknown, root: string): value is AgentDraft {
   if (!value || typeof value !== 'object') return false
   const draft = value as AgentDraft
   if (typeof draft.text !== 'string' || draft.text.length > budget.agentRecoveryChars(true) ||

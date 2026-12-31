@@ -1,7 +1,7 @@
 import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest'
 import { api, type AgentChatListPage, type AgentChatSummary, type AgentContextAttachment, type AgentPlanAction,
   type AgentPermissionMode, type AgentProviderInfo } from '../lib/ipc'
-vi.mock('../lib/ipc', () => ({ api: { gitTurnDiff: vi.fn(), agentChatOpen: vi.fn(), agentChatApply: vi.fn(), agentSend: vi.fn(),
+vi.mock('../lib/ipc', () => ({ api: { gitTurnDiff: vi.fn(), agentChatOpen: vi.fn(), agentChatApply: vi.fn(), agentSend: vi.fn(), agentWriteBlocked: vi.fn(),
   agentChatPage: vi.fn(), agentChatList: vi.fn(), agentChatDelete: vi.fn(), agentChatDeleteAll: vi.fn(), agentChatUpdateMeta: vi.fn(), agentChatClone: vi.fn(), agentChatReset: vi.fn(), agentMenuBarQueue: vi.fn().mockResolvedValue(undefined), agentMenuBarUnqueue: vi.fn().mockResolvedValue(undefined), agentMenuBarRemove: vi.fn().mockResolvedValue(undefined), agentCancel: vi.fn(), agentPermissionRespond: vi.fn(), agentModels: vi.fn(), agentProviders: vi.fn() }, errorCode: (error: unknown) => (error as { code?: string } | null)?.code ?? null, errorText: (error: unknown) => {
     // Mirrors the real `errorText`: a coded error carries its text in `params.message`, and the
     // overflow detection reads exactly that text.
@@ -21,7 +21,7 @@ vi.mock('./settings', () => ({ useSettings: { getState: () => ({ ...settings, pa
 const { setTabName, openChat, openChatInRight, openChatForHistory, replaceChatTab, closeTab, closeTabs, contextTabs, ui, workspace } = vi.hoisted(() => ({
   setTabName: vi.fn(), openChat: vi.fn(), openChatInRight: vi.fn(), openChatForHistory: vi.fn(), replaceChatTab: vi.fn(), closeTab: vi.fn(), closeTabs: vi.fn(),
   contextTabs: { activeId: null as string | null, tabs: [] as Array<{ id: string; kind: string; root: string }>, groups: [] as Array<{ activeId: string }> },
-  ui: { historyOpen: false, historyEpoch: 0, openHistory: vi.fn(), closeHistory: vi.fn(), toast: vi.fn(), confirm: vi.fn() },
+  ui: { historyOpen: false, historyEpoch: 0, openHistory: vi.fn(), closeHistory: vi.fn(), toast: vi.fn(), confirm: vi.fn(), openProjectTool: vi.fn() },
   workspace: { activeRootId: '/tmp/project', roots: [{ id: '/tmp/project', lifetime: 1 }] as Array<{ id: string; name?: string; lifetime: number; isGitRepo?: boolean }>, setActiveRoot: vi.fn() },
 }))
 vi.mock('./tabs', () => ({ useTabs: { getState: () => ({ ...contextTabs, setTabName, openChat, openChatInRight, openChatForHistory, replaceChatTab, close: closeTab, closeTabs }) } }))
@@ -439,6 +439,7 @@ beforeEach(() => {
   vi.mocked(api.agentChatDeleteAll).mockResolvedValue([])
   vi.mocked(api.agentChatUpdateMeta).mockResolvedValue(undefined)
   vi.mocked(api.agentSend).mockResolvedValue(undefined)
+  vi.mocked(api.agentWriteBlocked).mockReset().mockResolvedValue(false)
   vi.mocked(api.agentMenuBarQueue).mockResolvedValue(undefined)
   vi.mocked(api.agentMenuBarUnqueue).mockResolvedValue(undefined)
   vi.mocked(api.agentMenuBarRemove).mockResolvedValue(undefined)
@@ -1443,6 +1444,121 @@ describe('remembered Agent choices', () => {
   })
 })
 
+describe('overlapping writable launches', () => {
+  const id = 'chat-test'
+  const draft = { text: 'Make changes', mentions: [], attachments: [contextAttachment()] }
+  function blocked() {
+    vi.mocked(api.agentSend).mockResolvedValueOnce({ token: 'writer-a' })
+    useAgent.getState().setChatDraft(id, draft)
+    return useAgent.getState().sendMessage(id, useAgent.getState().chatDrafts[id])
+  }
+
+  it('confirms only the current writers and rebuilds a read-only retry without changing defaults', async () => {
+    const pending = blocked()
+    vi.mocked(api.agentSend).mockResolvedValueOnce({ token: 'writer-b' })
+    await vi.advanceTimersByTimeAsync(0)
+    const first = useAgent.getState().writeDecisions[id]
+    expect(first.waiting).toBe(false)
+    first.decide('parallel')
+    await vi.advanceTimersByTimeAsync(0)
+    expect(api.agentSend).toHaveBeenLastCalledWith(expect.objectContaining({ readOnly: false }), 'writer-a')
+    first.decide('parallel')
+    useAgent.getState().writeDecisions[id].decide('read-only')
+    await pending
+    expect(api.agentSend).toHaveBeenCalledTimes(3)
+    expect(api.agentSend).toHaveBeenLastCalledWith(expect.objectContaining({
+      runId: first.runId, readOnly: true, permissionMode: 'read-only',
+      prompt: expect.stringContaining('Read-only mode:'), attachments: draft.attachments,
+    }))
+    expect(useAgent.getState().chats[id].messages).toHaveLength(3)
+    expect(useAgent.getState().chats[id].messages.at(-1)).toMatchObject({ readOnly: true, writePending: false })
+    expect(useAgent.getState().writeDecisions[id]).toBeUndefined()
+    expect(patchSettings).not.toHaveBeenCalled()
+  })
+
+  it('waits on a lightweight probe, then retries without overriding a race at launch', async () => {
+    const pending = blocked()
+    vi.mocked(api.agentWriteBlocked).mockResolvedValueOnce(true)
+    await vi.advanceTimersByTimeAsync(0)
+    useAgent.getState().writeDecisions[id].decide('wait')
+    await vi.advanceTimersByTimeAsync(0)
+    expect(useAgent.getState().writeDecisions[id].waiting).toBe(true)
+    expect(api.agentSend).toHaveBeenCalledTimes(1)
+    vi.mocked(api.agentSend).mockResolvedValueOnce({ token: 'another' })
+    await vi.advanceTimersByTimeAsync(2000)
+    await pending
+    expect(api.agentSend).toHaveBeenCalledTimes(3)
+    expect(vi.mocked(api.agentSend).mock.calls.every(args => args.length === 1)).toBe(true)
+    expect(useAgent.getState().writeDecisions[id]).toBeUndefined()
+  })
+
+  it('opens worktrees with text only, rolls back the unsent pair and keeps newer input', async () => {
+    const pending = blocked()
+    await vi.advanceTimersByTimeAsync(0)
+    useAgent.getState().setChatDraft(id, { text: 'New thought' })
+    useAgent.getState().writeDecisions[id].decide('variants')
+    await pending
+    await vi.advanceTimersByTimeAsync(0)
+    expect(ui.openProjectTool).toHaveBeenCalledExactlyOnceWith({
+      root: '/tmp/project', chatId: id, mode: 'variants', prompt: draft.text,
+    })
+    expect(useAgent.getState().chatDrafts[id].text).toBe('New thought')
+    expect(useAgent.getState().queues[id][0]).toMatchObject(draft)
+    expect(useAgent.getState().pausedQueues[id]).toBe(true)
+    expect(useAgent.getState().chats[id].messages).toEqual(chat().messages)
+    expect(vi.mocked(api.agentChatApply).mock.calls.at(-1)?.[1].removeMessageIds).toHaveLength(2)
+    expect(api.agentSend).toHaveBeenCalledTimes(1)
+  })
+
+  it('restores a cancelled FIFO head and never starts a delayed retry after stop', async () => {
+    const first = { id: 'q1', ...draft }
+    const second = { id: 'q2', text: 'Later', mentions: [] }
+    useAgent.setState({ queues: { [id]: [first, second] }, pausedQueues: { [id]: true } })
+    vi.mocked(api.agentSend).mockResolvedValueOnce({ token: null })
+    vi.mocked(api.agentWriteBlocked).mockResolvedValueOnce(true)
+    useAgent.getState().setQueuePaused(id, first.id, false)
+    await vi.advanceTimersByTimeAsync(0)
+    const decision = useAgent.getState().writeDecisions[id]
+    expect(decision.canOverride).toBe(false)
+    decision.decide('parallel')
+    decision.decide('wait')
+    await useAgent.getState().stop(id)
+    await vi.advanceTimersByTimeAsync(3000)
+    expect(useAgent.getState().queues[id]).toEqual([first, second])
+    expect(useAgent.getState().pausedQueues[id]).toBe(true)
+    expect(api.agentSend).toHaveBeenCalledTimes(1)
+    expect(api.agentCancel).not.toHaveBeenCalled()
+  })
+
+  it('recovers a prompt held before launch only by explicit edit and preserves other drafts', async () => {
+    const saved: AgentChat = { ...chat(), status: 'running', messages: [
+      { id: 'input', at: 1, role: 'user', ...draft },
+      { id: 'held', at: 1, role: 'assistant', writePending: true, items: [] },
+    ] }
+    useAgent.setState({ chats: {}, chatDrafts: { [id]: { text: 'Newer draft', mentions: [] } } })
+    vi.mocked(api.agentChatOpen).mockResolvedValueOnce({ ...page(), header: saved, messages: saved.messages })
+    await useAgent.getState().loadChat(id)
+    expect(useAgent.getState().chats[id].messages.at(-1)?.completion).toBe('stopped')
+    expect(useAgent.getState().restoreWriteDraft(id, 'held')).toBe(false)
+    useAgent.getState().setChatDraft(id, { text: '' })
+    expect(useAgent.getState().restoreWriteDraft(id, 'held')).toBe(true)
+    expect(useAgent.getState().chatDrafts[id]).toMatchObject(draft)
+    expect(api.agentSend).not.toHaveBeenCalled()
+  })
+
+  it.each(['overlap', 'unavailable'] as const)('retains %s without a change card across reload', async reason => {
+    await useAgent.getState().sendMessage(id, draft)
+    const runId = useAgent.getState().chats[id].activeRunId!
+    useAgent.getState().applyEvent({ chatId: id, runId, sequence: 1, event: { kind: 'changeWarning', reason } })
+    finishTurn()
+    const saved = useAgent.getState().chats[id]
+    useAgent.setState({ chats: {} })
+    vi.mocked(api.agentChatOpen).mockResolvedValueOnce({ ...page(), header: saved, messages: saved.messages })
+    await useAgent.getState().loadChat(id)
+    expect(useAgent.getState().chats[id].messages.at(-1)?.changeWarning).toBe(reason)
+  })
+})
+
 describe('chat protocol state', () => {
   it.each(['save', 'launch'] as const)('clears the first draft with the transcript update before a slow %s', async stage => {
     useAgent.setState({ chats: { 'chat-test': { ...chat(), title: '', sessionId: null, messages: [] } } })
@@ -2257,6 +2373,57 @@ describe('persistent modes, local commands and usage', () => {
       expect(useAgent.getState().chats[id].messages[0].changes?.reviewedPaths)
         .toEqual(truncated ? undefined : ['a.ts', 'b.ts'])
     }
+  })
+
+  it('pins task edits to a single transcript version and persists all owners together with the checkpoint', async () => {
+    const first = { ...chat().messages[0], changes: turn() }
+    const initial = { ...chat(), messages: [first, { ...first, id: 'a2' }, { ...chat().messages[0], id: 'followup' }] }
+    const { id } = initial
+    const read = () => useAgent.getState().chats[id]
+    const { setTaskCheckpoints, updateTaskFiles } = useAgent.getState()
+    const points = [{ name: 'Base', afterId: 'a1', point: { snapshot: { worktree: 'a'.repeat(40), index: 'b'.repeat(40) } } }]
+    const owners = ['a1', 'a2'].map(messageId => ({ messageId, path: 'a.ts' }))
+    useAgent.setState({ chats: { [id]: initial }, queues: { [id]: [{ id: 'q', text: 'pending', mentions: [] }] } })
+    expect(setTaskCheckpoints(initial, points)).toBe(false)
+    expect(updateTaskFiles(initial, owners, 'restore')).toBe(false)
+    useAgent.setState({ queues: {} })
+    expect(openTask(initial, undefined, undefined, 0)).toMatchObject({ stage: 'review', remaining: 2, messageId: 'a2' })
+    expect(setTaskCheckpoints(initial, points)).toBe(true)
+    expect(updateTaskFiles(initial, owners, 'restore')).toBe(false)
+    expect(updateTaskFiles(read(), [...owners, { messageId: 'missing', path: 'a.ts' }], 'restore')).toBe(false)
+    expect(read().messages).toBe(initial.messages)
+    expect(updateTaskFiles(read(), [owners[1]], 'mark')).toBe(true)
+    expect(openTask(read(), undefined, undefined, 0)?.remaining).toBe(1)
+    expect(updateTaskFiles(read(), owners, 'restore')).toBe(true)
+    expect(read().messages.map(m => m.changes?.revertedPaths)).toEqual([['a.ts'], ['a.ts'], undefined])
+    expect(read().messages[1].changes?.reviewedPaths).toEqual([])
+    expect(read().updatedAt).toBe(initial.updatedAt)
+    await vi.advanceTimersByTimeAsync(1000)
+    expect(api.agentChatApply).toHaveBeenCalledWith(id, expect.objectContaining({
+      header: expect.objectContaining({ taskCheckpoints: points }),
+      upserts: expect.arrayContaining(owners.map(({ messageId }) => expect.objectContaining({
+        id: messageId, changes: expect.objectContaining({ revertedPaths: ['a.ts'] }),
+      }))),
+    }))
+    expect(api.agentSend).not.toHaveBeenCalled()
+  })
+
+  it('accepts manual workspace review without turning incomplete evidence into undo authority', () => {
+    const source: AgentChat = { ...chat(), messages: [
+      { ...chat().messages[0], changeWarning: 'overlap', changes: { ...turn(), truncated: true } },
+      { ...chat().messages[0], id: 'later' },
+    ] }
+    const { id } = source
+    useAgent.setState({ chats: { [id]: source }, pages: { [id]: { ...page(), hasEarlier: true } } })
+    expect(useAgent.getState().acknowledgeTask(source)).toBe(false)
+    useAgent.setState({ pages: {} })
+    expect(openTask(source, undefined, undefined, 0)?.stage).toBe('review')
+    expect(useAgent.getState().acknowledgeTask(source)).toBe(true)
+    const current = useAgent.getState().chats[id]
+    expect(openTask(current, undefined, undefined, 0)).toMatchObject({ stage: 'completed', remaining: 0 })
+    expect(current.messages[0]).toMatchObject({ changeWarning: 'overlap', changeAcknowledged: true,
+      changes: { reviewedPaths: ['a.ts', 'b.ts'], truncated: true } })
+    expect(useAgent.getState().updateTaskFiles(current, [{ messageId: 'a1', path: 'a.ts' }], 'restore')).toBe(false)
   })
 
   it('persists manual review independently of undo, without reordering history or launching a turn', async () => {

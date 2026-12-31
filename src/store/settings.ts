@@ -284,12 +284,15 @@ const SHARED_KEYS = [
   'browserEnabled',
 ] as const satisfies readonly (keyof Settings)[]
 
+// Rust serializes these fields in a different order than the UI. Compare both levels in one order.
+const VOICE_KEYS = [...Object.keys(defaultVoice), ...Object.keys(defaultVoice.service)]
+
 /** Compare content, including cloned arrays in native cross-window broadcasts. */
 function settingEqual(key: keyof Settings, a: Settings, b: Settings): boolean {
   if (key === 'shortcutOverrides') return overridesEqual(a[key], b[key])
+  if (key === 'agentVoice') return JSON.stringify(a[key], VOICE_KEYS) === JSON.stringify(b[key], VOICE_KEYS)
   // Array of objects: `===` would always report a change, defeating the self-echo check that keeps
   // two windows from fighting over the same setting.
-  if (key === 'agentVoice') return JSON.stringify(a[key]) === JSON.stringify(b[key])
   if (key === 'customProviders') return customProvidersEqual(a[key], b[key])
   return a[key] === b[key]
 }
@@ -317,6 +320,8 @@ function pickUnknownFields(raw: Settings): Record<string, unknown> {
 }
 
 let saveTimer: ReturnType<typeof setTimeout> | null = null
+/** Local edits still waiting for the debounce must survive an unrelated window's full snapshot. */
+const pendingKeys = new Set<keyof Settings>()
 /** Serial write queue: IPC commands run concurrently, two quick theme clicks can land out of order, chaining keeps it ordered */
 let saveChain: Promise<unknown> = Promise.resolve()
 let saveError: unknown = null
@@ -342,6 +347,7 @@ function isSelfEcho(next: Settings): boolean {
 }
 
 function writeSettings(settings: Settings) {
+  pendingKeys.clear()
   rememberWrite(settings)
   saveChain = saveChain
     .then(async () => { await api.saveSettings(settings); saveError = null })
@@ -698,6 +704,9 @@ export const useSettings = create<SettingsStore>((set, get) => ({
       patch.customProviders !== undefined ||
       patch.agentDefaultEffort !== undefined ||
       patch.agentDefaultPermissionMode !== undefined
+    if (!immediate) {
+      for (const key of Object.keys(patch) as (keyof Settings)[]) pendingKeys.add(key)
+    }
     persist(get, immediate ? 0 : 400)
   },
 
@@ -725,9 +734,10 @@ export const useSettings = create<SettingsStore>((set, get) => ({
     if (isSelfEcho(next)) return
     unknownFields = extras
     const current = get()
-    // Follow all shared fields, else this window's stale value writes the other side's change back on next save
+    // Never echo a broadcast. A pending local save reads the merged state when its timer fires.
     const patch: Partial<SettingsStore> = {}
     for (const key of SHARED_KEYS) {
+      if (pendingKeys.has(key)) continue
       if (!settingEqual(key, next, current)) (patch as Record<string, unknown>)[key] = next[key]
     }
     // Layout fields (sidebar width, panel height, ...) are per window, leave them alone
@@ -748,14 +758,6 @@ export const useSettings = create<SettingsStore>((set, get) => ({
     if (patch.fontWeight !== undefined || patch.fontItalic !== undefined) applyCodeFontStyle(get().fontWeight, get().fontItalic)
     if (patch.ligatures !== undefined) applyLigatures(patch.ligatures)
     if (patch.fontFamily !== undefined) applyMonoFont(monoStack(patch.fontFamily as MonoFont))
-
-    // This window may still have a debounced save pending: it holds the pre-merge snapshot and must be dropped
-    // here, otherwise it writes the other window's theme change back to the old value
-    if (saveTimer) {
-      clearTimeout(saveTimer)
-      saveTimer = null
-    }
-    writeSettings(snapshot(get()))
   },
 
   flush: () => {

@@ -1,3 +1,4 @@
+import { acknowledgeTask, readTaskCheckpoints, updateTaskFiles, type TaskCheckpoint, type TaskFileOwner } from '../lib/agentTaskReview'
 import { validNotes, type ReviewNote } from '../lib/reviewNotes'
 import { create } from 'zustand'
 import { gitTaskContext, type GitAgentTask } from '../lib/gitAssist'
@@ -25,6 +26,7 @@ import {
   type AgentReplyQuote,
   type AgentTurnChangeFile,
   type AgentTurnChanges,
+  type AgentTurnRequest,
   type AgentUsage,
 } from '../lib/ipc'
 import {
@@ -39,7 +41,7 @@ import {
   type AgentDraft,
   type AgentSkillInfo,
 } from '../lib/agentCommand'
-import { hasUnsentDraft, interruptedTurn } from '../lib/agentRecovery'
+import { hasUnsentDraft, interruptedTurn, validDraft } from '../lib/agentRecovery'
 import { isContextFull, isContextOverflow } from '../lib/agentContextLimit'
 import { buildCompactPrompt, compactInstruction } from '../lib/agentCompact'
 import { t } from '../i18n'
@@ -141,6 +143,18 @@ export type AgentMessage = {
   durationMs?: number
   /** Net file changes and snapshot references for this turn */
   changes?: AgentTurnChanges
+  changeWarning?: 'overlap' | 'unavailable'
+  changeAcknowledged?: boolean
+  /** Set only while a writable launch is held before the CLI has started. */
+  writePending?: boolean
+}
+
+type WriteChoice = 'wait' | 'read-only' | 'parallel' | 'variants' | 'cancel'
+type WriteDecision = {
+  runId: string
+  waiting: boolean
+  canOverride: boolean
+  decide: (choice: WriteChoice) => void
 }
 
 export type AgentChatStatus = 'idle' | 'running' | 'error' | 'cancelled'
@@ -151,6 +165,7 @@ export type AgentChat = {
   id: string
   root: string
   title: string
+  taskCheckpoints?: TaskCheckpoint[]
   /** Pinned chats stay at the top of project history; stored in the transcript header. */
   pinned?: boolean
   /** Archived chats stay out of the pending-review list; stored in the transcript header. */
@@ -303,6 +318,9 @@ function cloneMessageForBranch(message: AgentMessage, ids: Map<string, string>):
     items: message.items?.map(item => ({ ...item, id: agentUid('i'), targetChatId: undefined })),
     // Undo baselines belong to the source worktree state and must not become actionable here.
     changes: undefined,
+    changeWarning: undefined,
+    changeAcknowledged: undefined,
+    writePending: undefined,
   }
 }
 
@@ -539,6 +557,7 @@ type AgentStore = {
   skillsLoading: Record<string, boolean>
   /** Messages queued behind the running turn, in send order */
   queues: Record<string, AgentQueuedMessage[]>
+  writeDecisions: Record<string, WriteDecision>
   /** Per-chat opt-out from automatic dispatch, scoped to a nonempty in-memory queue. */
   pausedQueues: Record<string, true>
   setQueuePaused: (chatId: string, headId: string, paused: boolean) => boolean
@@ -602,6 +621,7 @@ type AgentStore = {
   summarizeTask: (root: string, report: string) => Promise<string | null>
   loadSkills: (root: string) => Promise<void>
   sendMessage: (chatId: string, draft: AgentDraft) => Promise<void>
+  restoreWriteDraft: (chatId: string, messageId: string) => boolean
   /** Start a read-only follow-up that reviews the files changed by the latest reply. */
   continueInterrupted: (chatId: string, messageId: string) => Promise<boolean>
   reviewTurnChanges: (chatId: string, messageId: string) => Promise<boolean>
@@ -617,6 +637,9 @@ type AgentStore = {
   /** Omit paths for a full undo. Partial undos keep the remaining rows actionable. */
   markTurnChangesReverted: (chatId: string, messageId: string, paths?: string[]) => void
   saveNotes: (chatId: string, messageId: string, notes: ReviewNote[]) => boolean
+  setTaskCheckpoints: (source: AgentChat, points: TaskCheckpoint[]) => boolean
+  acknowledgeTask: (source: AgentChat) => boolean
+  updateTaskFiles: (source: AgentChat, targets: TaskFileOwner[], action: 'mark' | 'unmark' | 'restore') => boolean
   markAllReviewed: (chatId: string, root: string, messageId: string) => boolean
   setFileReviewed: (chatId: string, messageId: string, path: string, reviewed: boolean) => boolean
   /** The baseline snapshot was pruned: keep the summary, drop the undo action */
@@ -704,7 +727,7 @@ export async function flushAgentChatWrites() {
   await Promise.all([...writeQueues.values()])
 }
 
-function queueChatSave(chatId: string, chat: AgentChat, incremental = false): Promise<AgentChatPage | undefined> {
+function queueChatSave(chatId: string, chat: AgentChat, incremental = false, removeMessageIds: string[] = []): Promise<AgentChatPage | undefined> {
   if (useAgent.getState().deletingChats[chatId]) return Promise.resolve(undefined)
   const { messages, lastEventAt: _activity, ...header } = chat
   // Undefined is omitted by JSON IPC; use null to clear known fields in Rust's merge store.
@@ -716,7 +739,7 @@ function queueChatSave(chatId: string, chat: AgentChat, incremental = false): Pr
   const save = async () => {
     // Compare at the head of the queue, after the previous write has actually succeeded.
     const saved = incremental && epoch.saved
-    const patch: AgentChatApply = { header: persistedHeader, upserts: messages, removeMessageIds: [] }
+    const patch: AgentChatApply = { header: persistedHeader, upserts: messages, removeMessageIds }
     if (saved) {
       const requiredMessageIds: string[] = []
       const upserts: AgentMessage[] = []
@@ -956,7 +979,13 @@ function normalizeChat(raw: unknown, recover = false): AgentChat | null {
         const readOnly = message.readOnly === true ? true : undefined
         const provider = typeof message.provider === 'string' && message.provider.trim() ? message.provider : undefined
         const changes = normalizeTurnChanges(message.changes)
-        message = { ...message, provider, changes, quote: undefined, items: message.items?.map(item => recover && item.type === 'plan' && item.actionState === 'launching'
+        const changeWarning = message.changeWarning === 'overlap' || message.changeWarning === 'unavailable' ? message.changeWarning : undefined
+        // Never continue a prompt that was only waiting for a writer, or replay its consent.
+        if (recover && message.writePending === true && !message.completion) {
+          message = { ...message, completion: 'stopped' }
+        }
+        message = { ...message, provider, changes, changeWarning, changeAcknowledged: message.changeAcknowledged === true || undefined,
+          quote: undefined, items: message.items?.map(item => recover && item.type === 'plan' && item.actionState === 'launching'
           ? { ...item, resolved: false, actionState: 'failed' as const } : recover && item.type === 'permission' && ['pending', 'submitting'].includes(item.permissionState ?? '') ? { ...item, permissionState: 'expired' as const } : item) }
         return usage ? { ...message, usage, readOnly } : { ...message, usage: undefined, readOnly }
       }
@@ -979,6 +1008,7 @@ function normalizeChat(raw: unknown, recover = false): AgentChat | null {
     id: value.id,
     root: value.root,
     title: typeof value.title === 'string' ? value.title : '',
+    taskCheckpoints: readTaskCheckpoints(value.taskCheckpoints),
     pinned: value.pinned === true ? true : value.pinned === false ? false : undefined,
     archived: value.archived === true ? true : value.archived === false ? false : undefined,
     provider: typeof value.provider === 'string' ? value.provider : '',
@@ -1033,6 +1063,45 @@ const hasDraftContent = hasAgentDraftContent
 export const useAgent = create<AgentStore>((set, get) => {
   // Cancellation must wait until agentSend has actually registered the old run in Rust.
   const launches = new Map<string, Promise<void>>()
+  const cancelledLaunches = new Set<string>()
+  // The chat stays claimed, so queue drains, replies to questions and plan actions
+  // all use the same decision. Only an explicit wait starts a lightweight native probe.
+  const decideWrite = (chatId: string, runId: string, root: string, canOverride: boolean, autoWait: boolean) =>
+    new Promise<WriteChoice>((resolve, reject) => {
+      let timer: ReturnType<typeof setTimeout> | undefined
+      const decision: WriteDecision = { runId, waiting: autoWait, canOverride, decide }
+      function clear() {
+        if (get().writeDecisions[chatId]?.decide !== decide) return false
+        clearTimeout(timer)
+        const writeDecisions = { ...get().writeDecisions }
+        delete writeDecisions[chatId]
+        set({ writeDecisions })
+        return true
+      }
+      async function poll() {
+        if (get().writeDecisions[chatId]?.decide !== decide) return
+        if (!useSettings.getState().agentEnabled) return decide('cancel')
+        try {
+          const blocked = await api.agentWriteBlocked(root)
+          if (get().writeDecisions[chatId]?.decide !== decide) return
+          if (blocked) timer = setTimeout(poll, 1200)
+          else if (clear()) resolve('wait')
+        } catch (error) {
+          if (clear()) reject(error)
+        }
+      }
+      function decide(choice: WriteChoice) {
+        const current = get().writeDecisions[chatId]
+        if (current?.decide !== decide || (choice === 'parallel' && !canOverride)) return
+        if (choice === 'wait') {
+          if (current.waiting) return
+          set({ writeDecisions: { ...get().writeDecisions, [chatId]: { ...current, waiting: true } } })
+          void poll()
+        } else if (clear()) resolve(choice)
+      }
+      set({ writeDecisions: { ...get().writeDecisions, [chatId]: decision } })
+      if (autoWait) void poll()
+    })
   const repairCatalogEfforts = (provider: string, catalog: AgentCatalog) => {
     const defaults = get().chatDefaults
     const customDefault = (model: string) => (useSettings.getState().customProviders ?? []).some((custom) =>
@@ -1213,9 +1282,9 @@ export const useAgent = create<AgentStore>((set, get) => {
     if (title) useTabs.getState().setTabName(chatTabId(chatId), title)
     schedulePersist(chatId)
 
+    let held = false
     try {
-      await queueChatSave(chatId, get().chats[chatId])
-      await api.agentSend({
+      const request: AgentTurnRequest = {
         chatId,
         runId,
         root: chat.root,
@@ -1237,7 +1306,71 @@ export const useAgent = create<AgentStore>((set, get) => {
         readOnly,
         permissionMode: readOnly ? 'read-only' : chat.permissionMode === 'full-access' ? 'full-access' : 'workspace-write',
         menuBarTask,
-      })
+      }
+      const ownsLaunch = () => get().chats[chatId]?.activeRunId === runId &&
+        get().chats[chatId]?.status === 'running' && !get().deletingChats[chatId]
+      const cancelPending = (variants = false) => {
+        if (!ownsLaunch()) return false
+        // Remove only this unsent pair from the merge store. A newer composer edit
+        // stays in place, with the original input held at the front of the queue.
+        const running = { ...get().running }
+        delete running[chatId]
+        const current = get().chats[chatId]
+        const original = { ...chat, pinned: current.pinned, archived: current.archived }
+        const restore = recoverDraft && get().chatDrafts[chatId] === clearedDraft
+        const retained = recoverDraft && !restore
+          ? [{ ...recoverDraft, id: taskId }, ...(get().queues[chatId] ?? [])] : undefined
+        set({
+          running, chats: { ...get().chats, [chatId]: original },
+          ...(restore ? { chatDrafts: { ...get().chatDrafts, [chatId]: recoverDraft! } } : {}),
+          ...(retained ? { queues: { ...get().queues, [chatId]: retained } } : {}),
+          ...(retained || menuBarTaskId || get().queues[chatId]?.length
+            ? { pausedQueues: { ...get().pausedQueues, [chatId]: true } } : {}),
+        })
+        if (retained) queueMenuBarTask(original, taskId, retained[0], title)
+        useTabs.getState().setTabName(chatTabId(chatId), original.title)
+        const removed = messages.slice(original.messages.length).map(message => message.id)
+        void queueChatSave(chatId, original, false, removed).catch(error =>
+          useUi.getState().toast(errorText(error), 'error'))
+        if (variants) useUi.getState().openProjectTool({ root: original.root, chatId, mode: 'variants', prompt: draft.text })
+        return false
+      }
+      let confirmed: string | null = null
+      let waiting = false
+      for (;;) {
+        await queueChatSave(chatId, get().chats[chatId])
+        if (!ownsLaunch()) return false
+        if (cancelledLaunches.has(runId) || !useSettings.getState().agentEnabled) return cancelPending()
+        const conflict = confirmed ? await api.agentSend(request, confirmed) : await api.agentSend(request)
+        if (!conflict) break
+        if (!ownsLaunch()) return false
+        if (cancelledLaunches.has(runId) || !useSettings.getState().agentEnabled) return cancelPending()
+        held = true
+        const pending = patchLastAssistantMessage(get().chats[chatId], message => ({ ...message, writePending: true }))
+        set({ chats: { ...get().chats, [chatId]: pending } })
+        schedulePersist(chatId)
+        const choice = await decideWrite(chatId, runId, chat.root, !!conflict.token, waiting)
+        if (!ownsLaunch()) return false
+        if (choice === 'cancel' || choice === 'variants') return cancelPending(choice === 'variants')
+        waiting = choice === 'wait'
+        confirmed = choice === 'parallel' ? conflict.token : null
+        if (choice === 'read-only') {
+          const prepared = prepareAgentRequest({ ...chat, carryContext, planning: false }, draft, { readOnlyOverride: true })
+          if (prepared.requestChars > budget.agentCompactChars()) {
+            useUi.getState().toast(t('error.agent.requestTooLarge'), 'error')
+            return cancelPending()
+          }
+          request.prompt = prepared.requestPrompt
+          request.readOnly = true
+          request.permissionMode = 'read-only'
+        }
+        const resumed = patchLastAssistantMessage(get().chats[chatId], message => ({
+          ...message, writePending: false, readOnly: request.readOnly || undefined,
+        }))
+        const started = Date.now()
+        set({ chats: { ...get().chats, [chatId]: { ...resumed, lastEventAt: started } },
+          running: { ...get().running, [chatId]: started } })
+      }
       if (actionItemId) {
         const current = get().chats[chatId]
         if (current) {
@@ -1264,6 +1397,7 @@ export const useAgent = create<AgentStore>((set, get) => {
       if (last && last.role === 'assistant' && last.id === assistantId) {
         nextMessages[nextMessages.length - 1] = {
           ...last,
+          ...(held ? { writePending: false } : {}),
           completion: 'failed',
           completedAt: Date.now(),
           items: [
@@ -1295,6 +1429,7 @@ export const useAgent = create<AgentStore>((set, get) => {
       return false
     } finally {
       launches.delete(runId)
+      cancelledLaunches.delete(runId)
       finishLaunch()
     }
   }
@@ -1373,6 +1508,7 @@ export const useAgent = create<AgentStore>((set, get) => {
         sessionAction: null,
         carryContext: undefined,
         forkedFrom: undefined,
+        taskCheckpoints: [],
         planning: false,
         messages: [],
         status: 'idle',
@@ -2492,6 +2628,7 @@ export const useAgent = create<AgentStore>((set, get) => {
     },
     chatDrafts: {},
     queues: {},
+    writeDecisions: {},
     pausedQueues: {},
     interjecting: {},
     skillsByRoot: {},
@@ -2811,6 +2948,7 @@ export const useAgent = create<AgentStore>((set, get) => {
     },
 
     forgetChat: (id) => {
+      get().writeDecisions[id]?.decide('cancel')
       discardPrefetch(id)
       chatEpochs.delete(id)
       const leaving = get().chats[id]
@@ -3065,6 +3203,36 @@ export const useAgent = create<AgentStore>((set, get) => {
       await runTurn(chatId, next, true, composerDraft)
     },
 
+    restoreWriteDraft: (chatId, messageId) => {
+      const state = get()
+      const chat = state.chats[chatId]
+      if (!chat || chat.status === 'running' || state.deletingChats[chatId] || state.pageLoading[chatId] ||
+          state.interjecting[chatId] || resetLocks.has(chatId) || hasUnsentDraft(state.chatDrafts[chatId])) return false
+      const index = chat.messages.findIndex(m => m.id === messageId && m.role === 'assistant' &&
+        m.writePending === true && m.completion === 'stopped')
+      const source = chat.messages[index - 1]
+      if (!source || source.role !== 'user') return false
+      const draft = { text: source.text ?? '', mentions: source.mentions ?? [], command: source.command,
+        commandOption: source.commandOption, attachments: source.attachments, skills: source.skills, quote: source.quote }
+      if (!validDraft(draft, chat.root) || !hasDraftContent(draft)) {
+        useUi.getState().toast(t('agent.context.invalid'), 'error')
+        return false
+      }
+      if (unsentAttachmentBytes(state.chatDrafts, state.queues) + attachmentBytes(draft.attachments) > budget.agentUnsentAttachmentBytes()) {
+        useUi.getState().toast(t('agent.context.memory'), 'error')
+        return false
+      }
+      const messages = chat.messages.slice()
+      messages[index] = { ...messages[index], writePending: false }
+      set({
+        chats: { ...state.chats, [chatId]: { ...chat, messages } },
+        chatDrafts: { ...state.chatDrafts, [chatId]: snapshotAgentDraft(draft) },
+        focusRequests: { ...state.focusRequests, [chatId]: (state.focusRequests[chatId] ?? 0) + 1 },
+      })
+      schedulePersist(chatId)
+      return true
+    },
+
     continueInterrupted: async (chatId, messageId) => {
       const chat = get().chats[chatId]
       const source = chat && interruptedTurn(chat, get().pages[chatId])
@@ -3293,6 +3461,33 @@ export const useAgent = create<AgentStore>((set, get) => {
       return true
     },
 
+    setTaskCheckpoints: (source, points) => {
+      if (editableReviewChat(source.id) !== source) return false
+      const taskCheckpoints = readTaskCheckpoints(points)
+      if (!taskCheckpoints || taskCheckpoints.length !== points.length) return false
+      set({ chats: { ...get().chats, [source.id]: { ...source, taskCheckpoints } } })
+      schedulePersist(source.id)
+      return true
+    },
+
+    acknowledgeTask: source => {
+      if (editableReviewChat(source.id) !== source || get().pages[source.id]?.hasEarlier) return false
+      const next = acknowledgeTask(source)
+      if (!next) return false
+      set({ chats: { ...get().chats, [source.id]: next } })
+      schedulePersist(source.id)
+      return true
+    },
+
+    updateTaskFiles: (source, targets, action) => {
+      if (editableReviewChat(source.id) !== source) return false
+      const next = updateTaskFiles(source, targets, action)
+      if (!next) return false
+      set({ chats: { ...get().chats, [source.id]: next } })
+      schedulePersist(source.id)
+      return true
+    },
+
     markAllReviewed: (chatId, root, messageId) => {
       const chat = editableReviewChat(chatId)
       if (!chat || chat.root !== root) return false
@@ -3438,7 +3633,7 @@ export const useAgent = create<AgentStore>((set, get) => {
     interjectQueued: async (chatId, id) => {
       const blocked = () => {
         const chat = get().chats[chatId]
-        return !chat || get().deletingChats[chatId] || !useSettings.getState().agentEnabled || get().pageLoading[chatId] ||
+        return !chat || get().writeDecisions[chatId] || get().deletingChats[chatId] || !useSettings.getState().agentEnabled || get().pageLoading[chatId] ||
           !!findPendingQuestion(chat.messages) || !!findPendingPlanAction(chat.messages) ||
           get().pages[chatId]?.hasPendingQuestion || get().pages[chatId]?.hasUnhandledPlanAction ||
           [...planActionLocks].some(key => key.startsWith(`${chatId}:`))
@@ -3508,6 +3703,14 @@ export const useAgent = create<AgentStore>((set, get) => {
     },
 
     stop: async (chatId) => {
+      const runId = get().chats[chatId]?.activeRunId
+      if (runId && launches.has(runId)) {
+        cancelledLaunches.add(runId)
+        get().writeDecisions[chatId]?.decide('cancel')
+        await launches.get(runId)
+        const current = get().chats[chatId]
+        if (current?.activeRunId !== runId || current.status !== 'running') return
+      }
       try {
         await api.agentCancel(chatId)
       } catch {
@@ -3567,8 +3770,9 @@ export const useAgent = create<AgentStore>((set, get) => {
         return
       }
 
-      if (event.kind === 'turnChanges') {
-        const next = patchLastAssistantMessage(chat, message => ({ ...message, changes: event.changes }))
+      if (event.kind === 'turnChanges' || event.kind === 'changeWarning') {
+        const next = patchLastAssistantMessage(chat, message => event.kind === 'changeWarning'
+          ? { ...message, changeWarning: event.reason } : { ...message, changes: event.changes })
         if (next === chat) return
         set({ chats: { ...get().chats, [chatId]: next } })
         schedulePersist(chatId)

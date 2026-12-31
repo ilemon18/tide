@@ -22,6 +22,8 @@ import {
 import type { SettingsSectionId } from './settingsSections'
 import { contextBytes } from './agentContext'
 import { captureAgentClose } from './agentSessionClose'
+import { agentBridge } from './agentBridge'
+import { projectSession } from './editorSessionProject'
 import { budget } from './memoryBudget'
 import { t } from '../i18n'
 
@@ -30,23 +32,32 @@ async function closeProjectTabs(copy: { title: string; message: string; confirmT
   // A recovery copy has no write target but still belongs to its original project.
   const targets = () => useTabs.getState().tabs.filter(tab =>
     rootId === undefined || tab.root === rootId || tab.recoveredFrom?.root === rootId)
-  let tabs = targets()
+  const tabs = targets()
+  const roots = useWorkspace.getState().roots
+  const root = roots.find(node => rootId === undefined || node.id === rootId)
   const dirty = new Set(tabs.filter(tab => tab.dirty))
   const work = captureAgentClose(tabs)
-  const message = [dirty.size ? copy.message : '', work.message].filter(Boolean).join('\n\n')
-  if (message) {
-    const ui = useUi.getState()
-    const roots = useWorkspace.getState().roots
-    if (ui.confirmReq || ui.unsavedReq || !(await ui.confirm({ ...copy, message, danger: true }))) return false
-    tabs = targets()
+  const ui = useUi.getState()
+  if (ui.confirmReq || ui.unsavedReq || ui.diskCompareId) return false
+  const exit = root && projectSession.prepare
+    ? await projectSession.prepare(root.id, [...dirty], !!work.message, rootId !== undefined)
+    : undefined
+  if (exit === null) return false
+  const message = [dirty.size && !exit?.keepFiles ? copy.message : '', !exit?.keepChats && work.message].filter(Boolean).join('\n\n')
+  const ready = useUi.getState()
+  if (ready.confirmReq || ready.unsavedReq || ready.diskCompareId) return false
+  if (message && !(await ready.confirm({ ...copy, message, danger: true }))) return false
+  if (message || exit) {
+    const current = targets()
     const latest = useWorkspace.getState().roots
-    const changed = latest.length !== roots.length || roots.some((root, index) =>
-      root.id !== latest[index].id || root.lifetime !== latest[index].lifetime)
-    if (changed || !work.matches(tabs) || tabs.some(tab => tab.dirty && !dirty.has(tab))) {
+    const changed = latest.length !== roots.length || roots.some((node, index) =>
+      node.id !== latest[index].id || node.lifetime !== latest[index].lifetime)
+    if (changed || !work.matches(current) || current.some(tab => tab.dirty && !dirty.has(tab)) || (exit && !exit.unchanged())) {
       ui.toast(t('agent.close.changed'), 'warning')
       return false
     }
   }
+  exit?.detach()
   if (rootId === undefined) await useTabs.getState().closeEverything({ force: true })
   else await useTabs.getState().closeTabs(tabs.map(tab => tab.id), { force: true })
   return true
@@ -82,6 +93,18 @@ export async function openWorkspace(path: string): Promise<string | null> {
     return path
   }
 
+  // Keep the grant of a running provider intact. The native window manager also handles
+  // targets that are already open or were claimed concurrently by another window.
+  if (workspace.roots.length && useTabs.getState().tabs.some(tab =>
+    tab.kind === 'chat' && agentBridge.isChatRunning(tab.id.slice('chat:'.length)))) {
+    try {
+      const focused = await api.newWindow(path)
+      useUi.getState().toast(t(focused ? 'toast.projectInOtherWindow' : 'editor.session.separateWindow'), 'info')
+    } catch (error) {
+      useUi.getState().toast(errorText(error), 'error')
+    }
+    return null
+  }
   // Claim before touching the current project: on failure there is nothing to clean up here
   if (await claimProject(path)) return null
 
@@ -100,10 +123,15 @@ export async function openWorkspace(path: string): Promise<string | null> {
     }
 
     const node = await workspace.openFolder(path)
-    if (!node) return null
+    if (!node) {
+      if (!useWorkspace.getState().roots.length) await projectSession.reopen?.()
+      return null
+    }
     opened = true
-    // The terminal follows the project: the old root is gone, retarget after openFolder
-    useTerminal.getState().retarget(node.id)
+    if (!useWorkspace.getState().roots.some(item => item.id === node.id && item.lifetime === node.lifetime)) return null
+    if (workspace.roots.length === 0) useTerminal.getState().retarget(node.id)
+    await projectSession.reopen?.()
+    if (!useWorkspace.getState().roots.some(item => item.id === node.id && item.lifetime === node.lifetime)) return null
     if (useSettings.getState().gitEnabled !== false) void useGit.getState().refresh(node.id, true)
     return node.id
   } finally {
@@ -338,8 +366,7 @@ export async function closeWorkspaceDialog(): Promise<void> {
   if (!closed) return
   await useWorkspace.getState().closeWorkspace()
   useGit.getState().reset()
-  // The old root is no longer authorized; the terminal goes back to no-project (shell reopens in home)
-  useTerminal.getState().retarget(null)
+  await projectSession.reopen?.()
 }
 
 export async function removeRoot(rootId: string): Promise<void> {
@@ -351,8 +378,7 @@ export async function removeRoot(rootId: string): Promise<void> {
   if (!closed) return
   useTabs.getState().forgetNavigation(rootId)
   await useWorkspace.getState().removeRoot(rootId)
-  // Project list is empty: reset the terminal, otherwise the shell sits in a removed workspace
-  if (useWorkspace.getState().roots.length === 0) useTerminal.getState().retarget(null)
+  if (useWorkspace.getState().roots.length === 0) await projectSession.reopen?.()
 }
 
 export async function newEntry(rootId: string | null, dir: string, kind: 'file' | 'dir'): Promise<void> {

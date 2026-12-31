@@ -10,7 +10,7 @@ import { Button } from './Button'
 import { DialogBody, DialogHeader } from './DialogParts'
 import { ModalOverlay } from './overlay/Overlay'
 
-type Props = { root: string; chatId: string; close: () => void; mode: 'inspect' | 'variants' }
+type Props = { root: string; chatId: string; close: () => void; mode: 'inspect' | 'variants'; prompt?: string }
 
 export default function AgentWorkspaceDialog(props: Props) {
   const t = useT()
@@ -94,7 +94,7 @@ function Inspect({chatId, root, close}: Props) {
 }
 
 type Saved = Pick<Variant,'id'|'base'> & { target: string }
-function Variants({root, chatId}: Props) {
+function Variants({root, chatId, prompt: initialPrompt}: Props) {
   const t = useT()
   const [base,setBase] = useState<Variant>()
   const [limit,setLimit] = useState(6)
@@ -103,7 +103,7 @@ function Variants({root, chatId}: Props) {
   const [busy,setBusy] = useState(false)
   const [patches,setPatches] = useState<Record<string,string>>({})
   const [error,setError] = useState('')
-  const [prompt,setPrompt] = useState(() => useAgent.getState().chatDrafts[chatId]?.text ?? '')
+  const [prompt,setPrompt] = useState(() => initialPrompt ?? useAgent.getState().chatDrafts[chatId]?.text ?? '')
   const mounted = useRef(true)
   async function refresh() {
     setPatches({})

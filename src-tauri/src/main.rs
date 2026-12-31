@@ -724,6 +724,9 @@ fn main() {
             commands::git::git_turn_diff,
             commands::git::git_turn_review_paths,
             commands::git::git_turn_revert,
+            commands::git::task::git_task_checkpoint,
+            commands::git::task::git_task_review,
+            commands::git::task::git_task_revert,
             // terminal
             commands::terminal::pty_open,
             commands::terminal::pty_ack,
@@ -735,6 +738,7 @@ fn main() {
             commands::agent::agent_models,
             commands::agent::agent_skills,
             commands::agent::agent_send,
+            commands::agent::agent_write_blocked,
             commands::agent::agent_menu_bar_queue,
             commands::agent::agent_menu_bar_unqueue,
             commands::agent::agent_menu_bar_remove,

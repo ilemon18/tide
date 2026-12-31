@@ -1,11 +1,14 @@
 import type { TFunction } from '../i18n'
 import type { AgentMessage, readTaskPage } from '../store/agent'
-import type { AgentTurnChangeFile, AgentTurnChanges } from './ipc'
+import type { AgentTurnChanges } from './ipc'
+import { groupTaskFiles, taskChanges, type TaskChange } from './agentTaskFiles'
 import { findPendingPlanAction, findPendingQuestion } from './agentTasks'
 import { clipReplyText } from './agentReplyContext'
 import { lastTurnIndex } from './agentTurnChanges'
 import { verificationLabels, verificationStatus, type VerificationBatch, type VerificationRecord } from './agentVerification'
 import { budget } from './memoryBudget'
+
+export type { TaskChange, TaskFile } from './agentTaskFiles'
 
 export type SummarySource = {
   id: string
@@ -16,27 +19,15 @@ export type SummarySource = {
   interruptedId?: string
 }
 
-export type TaskChange = {
-  turn: number
-  file: AgentTurnChangeFile
-  snapshot?: AgentTurnChanges['snapshot']
-  reverted: boolean
-  reviewed: boolean
-}
-
 type TaskTurn = {
   id: string
   number: number
   excerpt: string
   issue?: 'agent.tasks.question' | 'agent.tasks.plan' | 'agent.tasks.failed' | 'agent.tasks.stopped' | 'agent.tasks.interrupted'
   changes: TaskChange[]
+  baseline?: Pick<AgentTurnChanges, 'head' | 'headChanged' | 'snapshot' | 'stale'>
+  warning?: AgentMessage['changeWarning']
   truncated: boolean
-}
-
-export type TaskFile = {
-  path: string
-  history: TaskChange[]
-  latest?: TaskChange
 }
 
 function excerpt(message: AgentMessage, decision?: string) {
@@ -64,17 +55,13 @@ function project(messages: AgentMessage[], interruptedId: string | undefined, re
       : message.completion === 'failed' ? 'agent.tasks.failed'
       : message.completion === 'stopped' ? 'agent.tasks.stopped' : undefined
     const record = message.changes
-    const files = record?.files.slice(0, remaining.changes) ?? []
-    remaining.changes -= files.length
-    const undone = new Set(record?.revertedPaths)
-    const reviewed = new Set(record?.reviewedPaths)
+    const changes = taskChanges(record, 0, remaining.changes)
+    remaining.changes -= changes.length
     turns.push({
       id: message.id, number: 0, excerpt: excerpt(message, question?.question || question?.header || plan?.text), issue,
-      truncated: !!record && (record.truncated || files.length < record.files.length),
-      changes: files.map(file => ({
-        turn: 0, file, snapshot: record?.stale ? undefined : record?.snapshot,
-        reverted: record?.revertedAt != null || undone.has(file.path), reviewed: reviewed.has(file.path),
-      })),
+      truncated: !!record && (record.truncated || changes.length < record.files.length),
+      changes, warning: message.changeWarning,
+      baseline: record && { snapshot: record.snapshot, head: record.head, headChanged: record.headChanged, stale: record.stale },
     })
   }
   return turns
@@ -133,37 +120,18 @@ export async function loadTaskSummary(source: SummarySource, read: typeof readTa
   const { chunks, incomplete, capped } = pages
   const { id, root } = source
   const turns = chunks.flat()
-  const byPath = new Map<string, TaskFile>()
-  const files: TaskFile[] = []
   turns.forEach((turn, index) => {
     turn.number = index + 1
-    // Resolve all rename sources before publishing destinations, including path swaps in one turn.
-    const entries = turn.changes.map(change => {
-      change.turn = turn.number
-      const { file } = change
-      const path = file.oldPath ?? file.path
-      let group = byPath.get(path)
-      if (!group) {
-        group = { path, history: [] }
-        files.push(group)
-      }
-      group.history.push(change)
-      if (!change.reverted) {
-        group.path = file.path
-        group.latest = change
-      }
-      return { path, group }
-    })
-    for (const { path } of entries) byPath.delete(path)
-    for (const { group } of entries) byPath.set(group.path, group)
+    for (const change of turn.changes) change.turn = turn.number
   })
+  const files = groupTaskFiles(turns)
   const active = files.filter(group => group.latest)
   const reviewed = active.filter(group => group.latest?.reviewed).length
   // An earlier failure may have been resolved by a later reply. Decisions stay open until answered.
   const attention = turns.filter(turn => turn.issue && (turn.issue === 'agent.tasks.question' ||
     turn.issue === 'agent.tasks.plan' || turn === turns.at(-1))).reverse()
-  return { id, root, turns, attention, files, active: active.length, reviewed, incomplete,
-    partial: incomplete || capped || turns.some(turn => turn.truncated) }
+  return { id, root, turns, attention, files, active: active.length, reviewed, incomplete, capped,
+    partial: incomplete || capped || turns.some(turn => turn.truncated || turn.warning) }
 }
 
 export type TaskSummary = NonNullable<Awaited<ReturnType<typeof loadTaskSummary>>>

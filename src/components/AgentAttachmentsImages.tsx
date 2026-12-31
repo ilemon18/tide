@@ -72,7 +72,7 @@ function ImageTile({ item, onRemove }: { item: FileAttachment; onRemove?: (id: s
         }}
         className="relative flex size-full flex-col items-center justify-center gap-1 overflow-hidden rounded-[10px] bg-agent-block text-muted focus-visible:outline-offset-[-2px]"
       >
-        <canvas ref={canvas} aria-hidden className="absolute inset-0 size-full group-hover/photo:grayscale group-focus-within/photo:grayscale motion-safe:transition-[filter] duration-fast" />
+        <canvas ref={canvas} aria-hidden className="absolute inset-0 size-full" />
         {status === 'loading' && <Icon name="spinner" size={16} className="motion-safe:animate-spin" />}
         {status === 'failed' && (
           <>
@@ -80,7 +80,7 @@ function ImageTile({ item, onRemove }: { item: FileAttachment; onRemove?: (id: s
             <span className="max-w-full truncate px-2 text-2xs">{name}</span>
           </>
         )}
-        <span aria-hidden className="absolute inset-0 rounded-[inherit] border border-line-soft group-hover/photo:bg-[var(--overlay-scrim)] group-focus-within/photo:bg-[var(--overlay-scrim)] motion-safe:transition-colors duration-fast" />
+        <span aria-hidden className="absolute inset-0 rounded-[inherit] border border-line-soft group-hover/photo:bg-[var(--overlay-scrim-media)]/10 group-focus-within/photo:bg-[var(--overlay-scrim-media)]/10 motion-safe:transition-colors duration-fast" />
       </button>
       {onRemove && (
         <button

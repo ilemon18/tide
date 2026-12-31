@@ -21,6 +21,7 @@ const { state, initialChat, actions, settings } = vi.hoisted(() => {
     pageLoading: {} as Record<string, boolean>, loadingChats: {} as Record<string, boolean>, deletingChats: {} as Record<string, boolean>,
     running: { chat: Date.now() } as Record<string, number>, chatDrafts: {} as Record<string, AgentDraft>,
     pausedQueues: {} as Record<string, true>,
+    writeDecisions: {} as Record<string, { runId: string; waiting: boolean; canOverride: boolean; decide: (choice: string) => void }>,
     queues: {} as Record<string, AgentQueuedMessage[]>, interjecting: {} as Record<string, string>,
     historyTarget: null as { chatId: string; messageId: string; review?: true } | null,
     focusRequests: {}, localPicker: null, historyByRoot: {} as Record<string, import('../store/agent').AgentHistory>,
@@ -118,6 +119,7 @@ beforeEach(() => {
   state.chatDrafts = {}
   state.queues = {}
   state.pausedQueues = {}
+  state.writeDecisions = {}
   state.interjecting = {}
   actions.moveQueued.mockClear()
   actions.setQueuePaused.mockClear()
@@ -139,6 +141,27 @@ afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.useRealTimers() })
 function openMore() {
   fireEvent.click(screen.getByRole('button', { name: 'agent.moreActions' }))
 }
+
+it('offers explicit parallel writes only for overridable conflicts and keeps waiting cancellable', () => {
+  const decide = vi.fn()
+  state.writeDecisions.chat = { runId: 'run', waiting: false, canOverride: true, decide }
+  const { rerender } = render(<AgentChat chatId="chat" />)
+  expect(screen.getByText('agent.write.risk')).toBeTruthy()
+  for (const [key, action] of [['agent.write.wait', 'wait'], ['agent.write.readOnly', 'read-only'],
+    ['flow.variants', 'variants'], ['agent.write.parallel', 'parallel']]) {
+    fireEvent.click(screen.getByRole('button', { name: key }))
+    expect(decide).toHaveBeenLastCalledWith(action)
+  }
+  state.writeDecisions.chat = { ...state.writeDecisions.chat, canOverride: false }
+  rerender(<AgentChat chatId="chat" />)
+  expect(screen.queryByText('agent.write.parallel')).toBeNull()
+  expect(screen.getByText('agent.write.exclusive')).toBeTruthy()
+  state.writeDecisions.chat = { ...state.writeDecisions.chat, waiting: true }
+  rerender(<AgentChat chatId="chat" />)
+  expect(screen.getByText('agent.write.waiting')).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: 'common.cancel' }))
+  expect(decide).toHaveBeenLastCalledWith('cancel')
+})
 
 it('keeps frequent actions visible and dismisses extra actions before stopping a turn', () => {
   render(<AgentChat chatId="chat" />)

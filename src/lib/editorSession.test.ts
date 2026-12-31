@@ -13,6 +13,10 @@ vi.mock('../store/workspace', () => ({
   IS_PRIMARY_WINDOW: true,
   useWorkspace: { getState: () => ({ roots: [{ id: '/repo' }] }), subscribe: vi.fn() },
 }))
+vi.mock('../store/terminal', async () => {
+  const { createStore } = await import('zustand/vanilla')
+  return { useTerminal: createStore(() => ({ tabs: [], activeId: null })) }
+})
 vi.mock('../store/settings', async () => {
   const { createStore } = await import('zustand/vanilla')
   return { useSettings: createStore(() => ({ editorRecovery: true })) }
@@ -20,6 +24,7 @@ vi.mock('../store/settings', async () => {
 vi.mock('../store/tabs', async () => {
   const { createStore } = await import('zustand/vanilla')
   return {
+    collectUntitledDrafts: () => [],
     recoveryDocument: () => 'current text',
     useTabs: createStore(() => ({
       tabs: [], groups: [], activeId: null, cursors: {}, openUntitled: vi.fn(), activate: vi.fn(), restoreOpenTabs: vi.fn(),
@@ -72,7 +77,7 @@ it('arms after startup, recovers copies and checkpoints cursor-only changes past
   vi.advanceTimersByTime(200)
   expect(api.saveOpenTabs).toHaveBeenCalledExactlyOnceWith(root, expect.arrayContaining([
     { rel: selected.rel, line: 9, col: 3, pinned: false, wordWrap: false },
-  ]), selected.rel)
+  ]), selected.rel, expect.objectContaining({ panes: expect.any(Array) }))
   const saved = vi.mocked(api.saveOpenTabs).mock.calls[0][1]
   expect(saved.slice(0, 3).map(tab => tab.rel)).toEqual(['22.ts', '2.ts', '1.ts'])
   expect(saved[0].pinned).toBe(true)

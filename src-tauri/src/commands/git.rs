@@ -14,6 +14,8 @@ use crate::paths;
 use crate::proc;
 use crate::state::AppState;
 
+pub mod task;
+
 /// Timeout for network operations (pull / push / fetch)
 pub(super) const NET_TIMEOUT: Duration = Duration::from_secs(180);
 /// Read-only probes must never leave the status bar or branch menu spinning forever on Windows.
@@ -1318,8 +1320,10 @@ impl TurnSnapshot {
 }
 
 /// Git trees plus the HEAD used for the commit warning.
-pub(crate) struct TurnBaseline {
+#[derive(Clone, Serialize, Deserialize)]
+pub struct TurnBaseline {
     pub snapshot: TurnSnapshot,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub head: Option<String>,
 }
 
@@ -2009,6 +2013,15 @@ fn revert_turn(
     snapshot: &TurnSnapshot,
     files: &[TurnRevertTarget],
 ) -> AppResult<GitTurnRevertResult> {
+    revert_turn_with(root, snapshot, files, |_, _| Ok(()))
+}
+
+fn revert_turn_with(
+    root: &Path,
+    snapshot: &TurnSnapshot,
+    files: &[TurnRevertTarget],
+    prepare: impl FnOnce(&mut [Vec<u8>], &[&str]) -> AppResult<()>,
+) -> AppResult<GitTurnRevertResult> {
     let paths = turn_paths(root, files)?;
     let cwd = root.to_string_lossy();
     let from = turn_tree(&cwd, Some(&snapshot.worktree))?;
@@ -2033,7 +2046,7 @@ fn revert_turn(
         .iter()
         .filter_map(|&path| entries[path].before.as_deref().map(|sha| (path, sha)))
         .unzip();
-    let blobs = read_blobs(&cwd, &shas)?;
+    let mut blobs = read_blobs(&cwd, &shas)?;
     let index_diff = |revisions: &[&str]| {
         let mut args = vec![
             "--literal-pathspecs", "diff", "--relative", "--name-only", "--no-renames",
@@ -2058,6 +2071,7 @@ fn revert_turn(
         Ok(())
     };
     check_turn_files(root, &paths, files, &mut entries, |rel| Err(turn_conflict(rel)))?;
+    prepare(&mut blobs, &index_paths)?;
     check_index()?;
     let checked_path = |rel: &str| {
         let abs = crate::state::resolve_in_root(root, rel)?;
@@ -2095,10 +2109,16 @@ fn revert_turn(
             {
                 use std::os::unix::fs::PermissionsExt;
                 let mut perms = std::fs::metadata(&abs).map_err(|e| AppError::io(&abs, e))?.permissions();
-                let mode = if entries[*rel].executable {
-                    perms.mode() | 0o111
+                // Git records only the executable bit. Keep the actual access permissions
+                // of an edited file rather than inheriting the replacement temp file's umask.
+                let entry = &entries[*rel];
+                let existing = entry.checked.as_ref().map_or(perms.mode(), |stamp| stamp.mode) & 0o777;
+                let mode = if entry.executable == entry.after_executable && entry.checked.is_some() {
+                    existing
+                } else if entry.executable {
+                    existing | ((existing & 0o444) >> 2) | 0o100
                 } else {
-                    perms.mode() & !0o111
+                    existing & !0o111
                 };
                 perms.set_mode(mode);
                 std::fs::set_permissions(&abs, perms).map_err(|e| AppError::io(&abs, e))?;
@@ -2129,6 +2149,7 @@ pub fn git_turn_revert(
     files: Vec<TurnRevertTarget>,
 ) -> AppResult<GitTurnRevertResult> {
     let root_path = state.authorize(&root)?;
+    let _guard = super::agent::exclusive_worktree(&root_path).ok_or_else(|| AppError::c("git.taskBusy"))?;
     revert_turn(&root_path, &snapshot, &files)
 }
 

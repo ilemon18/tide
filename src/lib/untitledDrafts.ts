@@ -1,62 +1,56 @@
-/**
- * Hot exit for untitled buffers.
- *
- * An untitled buffer (⌘N) exists only in memory, so quitting used to lose it silently. The text is
- * mirrored into localStorage, which costs nothing on the Rust side and survives a crash too.
- *
- * Only the main window keeps drafts: several windows would otherwise overwrite each other's list.
- * The cap is small on purpose — a draft is a scratch buffer, not a document store.
- */
-
+/** Scratch text is kept separately from opt-in backups of project files. Only the primary
+ * window may read the legacy unscoped list. Each project owns one key across window changes. */
 export type UntitledDraft = { seq: number; text: string }
 
-/** Above this, the draft is not stored: localStorage is synchronous and shared with the theme boot script */
 const MAX_DRAFT_CHARS = 200_000
 const MAX_DRAFTS = 10
 const KEY = 'tide.untitledDrafts'
 const SAVE_DELAY = 800
-
+let key: string | null = KEY
 let timer: ReturnType<typeof setTimeout> | null = null
 
-function enabled(): boolean {
-  return typeof window !== 'undefined' && Boolean(window.localStorage)
+export function selectUntitledOwner(root: string | null, primary: boolean, migrate = false) {
+  if (timer) clearTimeout(timer)
+  timer = null
+  key = root ? KEY + ':' + root : primary ? KEY : null
+  if (key && root && primary && migrate) {
+    try {
+      const previous = localStorage.getItem(KEY)
+      if (previous && !localStorage.getItem(key)) {
+        localStorage.setItem(key, previous)
+        localStorage.removeItem(KEY)
+      }
+    } catch { /* Keep the old list if migration fails. */ }
+  }
 }
 
 export function loadUntitledDrafts(): UntitledDraft[] {
-  if (!enabled()) return []
+  if (!key) return []
   try {
-    const raw = window.localStorage.getItem(KEY)
+    const raw = localStorage.getItem(key)
     if (!raw) return []
     const parsed: unknown = JSON.parse(raw)
     if (!Array.isArray(parsed)) return []
-    return parsed
-      .filter(
-        (item): item is UntitledDraft =>
-          Boolean(item) &&
-          typeof (item as UntitledDraft).text === 'string' &&
-          typeof (item as UntitledDraft).seq === 'number',
-      )
-      .slice(0, MAX_DRAFTS)
+    return parsed.filter((item): item is UntitledDraft =>
+      typeof item?.text === 'string' && item.text.length <= MAX_DRAFT_CHARS &&
+      Number.isSafeInteger(item.seq) && item.seq > 0).slice(0, MAX_DRAFTS)
   } catch {
     return []
   }
 }
 
 function write(drafts: UntitledDraft[]) {
-  if (!enabled()) return
+  if (!key) return !drafts.length
   try {
-    const kept = drafts
-      .filter((draft) => draft.text.length <= MAX_DRAFT_CHARS)
-      .slice(-MAX_DRAFTS)
-    if (kept.length === 0) window.localStorage.removeItem(KEY)
-    else window.localStorage.setItem(KEY, JSON.stringify(kept))
-  } catch {
-    /* Quota exceeded or storage disabled: a draft is a convenience, never fail the editor */
-  }
+    const kept = drafts.filter(draft => draft.text.length <= MAX_DRAFT_CHARS).slice(-MAX_DRAFTS)
+    if (kept.length === 0) localStorage.removeItem(key)
+    else localStorage.setItem(key, JSON.stringify(kept))
+    return kept.length === drafts.length
+  } catch { return false }
 }
 
-/** Debounced write: typing in a scratch buffer must not touch localStorage per keystroke */
 export function saveUntitledDrafts(drafts: UntitledDraft[]) {
+  if (!key) return
   if (timer) clearTimeout(timer)
   timer = setTimeout(() => {
     timer = null
@@ -64,11 +58,8 @@ export function saveUntitledDrafts(drafts: UntitledDraft[]) {
   }, SAVE_DELAY)
 }
 
-/** Write now (before quitting / when a draft is saved to disk) */
 export function flushUntitledDrafts(drafts: UntitledDraft[]) {
-  if (timer) {
-    clearTimeout(timer)
-    timer = null
-  }
-  write(drafts)
+  if (timer) clearTimeout(timer)
+  timer = null
+  return write(drafts)
 }

@@ -664,7 +664,7 @@ function applyWordWrap(id: string, enabled: boolean) {
 }
 
 /** Untitled buffers as they are in memory right now (hot exit drafts) */
-function collectUntitledDrafts(): UntitledDraft[] {
+export function collectUntitledDrafts(): UntitledDraft[] {
   return useTabs
     .getState()
     .tabs.filter((tab) => tab.kind === 'untitled' && !tab.recoveredFrom)
@@ -1809,7 +1809,7 @@ export const useTabs = create<TabsStore>((set, get) => ({
 
   restoreUntitledDrafts: () => {
     for (const draft of loadUntitledDrafts()) {
-      if (!draft.text.trim()) continue
+      if (!draft.text) continue
       get().openUntitled({ text: draft.text, seq: draft.seq })
     }
   },

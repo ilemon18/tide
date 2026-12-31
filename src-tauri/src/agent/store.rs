@@ -592,6 +592,7 @@ pub fn reset_chat(
         None => read_legacy(&path)?.unwrap_or_default(),
     };
     document.header.extend(header.into_iter().filter(|(key, _)| key != "messages"));
+    document.header.remove("taskCheckpoints");
     document.messages.clear();
     write_document(&path, &document)?;
     Index::default().cleanup(&path);
@@ -623,12 +624,16 @@ pub fn clone_chat(
     if let Some(index) = Index::read(&source_path)? {
         let mut fork = Index::default();
         fork.header = cloned_chat_header(index.header.clone(), header);
-        index.visit(&source_path, |messages| fork.append(&target_path, &messages))?;
+        index.visit(&source_path, |mut messages| {
+            detach_task_changes(&mut messages);
+            fork.append(&target_path, &messages)
+        })?;
         let page = fork.page(&target_path, None, None, 0)?;
         fork.publish(&target_path)?;
         return Ok(page);
     }
-    let source = read_legacy(&source_path)?.ok_or_else(|| AppError::c("agent.invalidId"))?;
+    let mut source = read_legacy(&source_path)?.ok_or_else(|| AppError::c("agent.invalidId"))?;
+    detach_task_changes(&mut source.messages);
     let document = ChatDocument {
         header: cloned_chat_header(source.header, header),
         messages: source.messages,
@@ -637,10 +642,22 @@ pub fn clone_chat(
     Ok(recent_page(&document, DEFAULT_PAGE_LIMIT))
 }
 
+// A copied transcript is context. The source task remains the owner of its snapshots and review marks.
+fn detach_task_changes(messages: &mut [Value]) {
+    for message in messages {
+        if let Some(record) = message.as_object_mut() {
+            for field in ["changes", "changeWarning", "changeAcknowledged", "writePending"] {
+                record.remove(field);
+            }
+        }
+    }
+}
+
 fn cloned_chat_header(mut source: AgentChatRecord, overlay: AgentChatRecord) -> AgentChatRecord {
     source.extend(overlay.into_iter().filter(|(key, _)| key != "messages"));
     // A fork starts new work in the review list, even when its source is archived.
     source.remove("archived");
+    source.remove("taskCheckpoints");
     source
 }
 
@@ -838,42 +855,66 @@ fn delete_project_chat(path: &Path, root: &str) -> AppResult<()> {
     }
 }
 
-fn tabs_path(app: &AppHandle) -> AppResult<PathBuf> {
-    Ok(agent_dir(app)?.join("tabs.json"))
-}
-
-pub fn save_tabs(app: &AppHandle, tabs: &AgentTabs) -> AppResult<()> {
+fn project_tabs(root: &str, tabs: AgentTabs) -> AgentTabs {
+    let mut seen = HashSet::new();
     let mut trimmed = AgentTabs {
-        tabs: tabs.tabs.iter().take(8).cloned().collect(),
-        active: tabs.active.clone(),
+        tabs: tabs.tabs.into_iter()
+            .filter(|tab| tab.root == root && valid_id(&tab.id) && seen.insert(tab.id.clone()))
+            .take(8)
+            .collect(),
+        active: tabs.active,
     };
-    if trimmed
-        .active
-        .as_ref()
-        .is_some_and(|active| !trimmed.tabs.iter().any(|tab| &tab.id == active))
-    {
+    if trimmed.active.as_ref().is_some_and(|id| !trimmed.tabs.iter().any(|tab| &tab.id == id)) {
         trimmed.active = None;
     }
-    let text = serde_json::to_vec_pretty(&trimmed)
+    trimmed
+}
+
+pub fn save_tabs(dir: &Path, root: &str, tabs: AgentTabs) -> AppResult<()> {
+    if tabs.tabs.iter().any(|tab| tab.root != root || !valid_id(&tab.id)) {
+        return Err(AppError::c("agent.invalidId"));
+    }
+    let text = serde_json::to_vec(&project_tabs(root, tabs))
         .map_err(|e| AppError::p("config.serializeFailed", [("error", e.to_string())]))?;
-    paths::write_atomic(&tabs_path(app)?, &text)?;
+    std::fs::create_dir_all(dir)?;
+    let path = dir.join("chats.json");
+    let lock = document_lock(&path);
+    let _guard = lock.lock();
+    paths::write_atomic(&path, &text)?;
     Ok(())
 }
 
-pub fn load_tabs(app: &AppHandle) -> AgentTabs {
-    let Ok(path) = tabs_path(app) else {
-        return AgentTabs::default();
-    };
-    std::fs::read(path)
-        .ok()
-        .and_then(|bytes| serde_json::from_slice(&bytes).ok())
-        .unwrap_or_default()
+pub fn load_tabs(app: &AppHandle, dir: &Path, root: &str) -> AppResult<AgentTabs> {
+    let path = dir.join("chats.json");
+    let lock = document_lock(&path);
+    let _guard = lock.lock();
+    // A deliberately empty project record supersedes its legacy tabs as well.
+    let path = if path.try_exists()? { path } else { agent_dir(app)?.join("tabs.json") };
+    if !path.try_exists()? { return Ok(AgentTabs::default()); }
+    if path.metadata()?.len() > 256 * 1024 { return Err(AppError::c("config.invalidPath")); }
+    let tabs: AgentTabs = serde_json::from_slice(&std::fs::read(path)?)
+        .map_err(|_| AppError::c("config.invalidPath"))?;
+    Ok(project_tabs(root, tabs))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn project_tabs_isolate_worktrees_and_clear_foreign_focus() {
+        let tabs = AgentTabs {
+            tabs: [("/repo", "one"), ("/repo", "one"), ("/repo-two", "two"), ("/repo", "../x")]
+                .into_iter().map(|(root, id)| AgentTabRef { root: root.into(), id: id.into() }).collect(),
+            active: Some("two".into()),
+        };
+        let first = project_tabs("/repo", tabs.clone());
+        assert_eq!(first.tabs.len(), 1);
+        assert_eq!(first.tabs[0].id, "one");
+        assert_eq!(first.active, None);
+        assert_eq!(project_tabs("/repo-two", tabs).active.as_deref(), Some("two"));
+    }
 
     fn message(id: &str, role: &str, text: &str) -> Value {
         json!({ "id": id, "role": role, "at": 1, "text": text })
@@ -1203,7 +1244,8 @@ mod tests {
     #[test]
     fn fork_header_drops_archive_but_keeps_unknown_fields() {
         let source: AgentChatRecord = serde_json::from_value(json!({
-            "id": "source", "root": "/tmp/project", "archived": true, "future": 7
+            "id": "source", "root": "/tmp/project", "archived": true, "future": 7,
+            "taskCheckpoints": [{"name": "base"}]
         })).expect("source header");
         let overlay: AgentChatRecord = serde_json::from_value(json!({
             "id": "fork", "pinned": false
@@ -1212,6 +1254,11 @@ mod tests {
         assert_eq!(header["id"], "fork");
         assert_eq!(header["future"], 7);
         assert!(!header.contains_key("archived"));
+        assert!(!header.contains_key("taskCheckpoints"));
+        let mut rows = [json!({"id":"a", "text":"answer", "changes":{}, "changeWarning":"overlap",
+            "changeAcknowledged":true, "writePending":true})];
+        detach_task_changes(&mut rows);
+        assert_eq!(rows[0], json!({"id":"a", "text":"answer"}));
     }
 
     #[test]

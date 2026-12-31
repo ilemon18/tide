@@ -4,6 +4,7 @@ import type { AgentTurnChangeFile, AgentTurnChanges } from './ipc'
 import type { VerificationBatch } from './agentVerification'
 import { budget } from './memoryBudget'
 import { loadTaskSummary, taskChecks, taskReport, type SummarySource } from './agentTaskSummary'
+import { readTaskCheckpoints, reviewRange, taskOwners } from './agentTaskReview'
 
 const file = (path: string, oldPath?: string): AgentTurnChangeFile => ({
   path, oldPath, status: oldPath ? 'R' : 'M', additions: 2, deletions: 1, binary: false,
@@ -42,6 +43,33 @@ it('does not move an undone rename, merge a reused path, or lose either side of 
   expect(summary.files.map(group => [group.path, group.history.length])).toEqual([['b', 4], ['a', 2]])
   const reused = await load([reply('a', [file('a')]), reply('b', [file('b', 'a')]), reply('c', [file('a')])])
   expect(reused.files.map(group => group.path)).toEqual(['b', 'a'])
+})
+
+it('compares from a turn or strictly after a checkpoint, preserving original rename owners', async () => {
+  const summary = await load([
+    { ...reply('before', [file('other')]), changeWarning: 'overlap' },
+    reply('one', [file('a')]), reply('two', [file('b', 'a')]),
+    reply('three', [file('a')]), reply('four', [file('b')], { revertedAt: 9 }),
+  ])
+  const point = { snapshot: { worktree: 'a'.repeat(40), index: 'b'.repeat(40) }, head: 'c'.repeat(40) }
+  const saved = { name: 'Base', afterId: 'before', point }
+  const points = readTaskCheckpoints([
+    { ...saved, point: { snapshot: { worktree: 'HEAD' } } },
+    { ...saved, point: { ...point, patch: 'private text' } }, saved,
+  ])!
+  expect(points).toEqual([saved])
+  expect(reviewRange(summary, '', points)).toMatchObject({ warning: 'overlap', range: { incomplete: true } })
+  const selected = reviewRange(summary, 'point:Base', points)!
+  expect(selected.range.checkpoint).toEqual(point)
+  expect(selected.range.incomplete).toBe(false)
+  expect(selected.range.turns.map(turn => turn.snapshot.worktree)).toEqual(['one', 'two', 'three', 'four'])
+  expect(taskOwners(summary, selected.groups[0])).toEqual([
+    { messageId: 'one', path: 'a' }, { messageId: 'two', path: 'b' },
+  ])
+  expect(reviewRange(summary, 'turn:two', points)?.range.turns[0].snapshot.worktree).toBe('two')
+  expect(reviewRange(summary, 'point:Base', [{ ...saved, afterId: 'gone' }])).toBeUndefined()
+  expect(reviewRange(summary, 'point:deleted', points)).toBeUndefined()
+  expect(reviewRange({ ...summary, capped: true }, 'turn:two', points)?.range.incomplete).toBe(true)
 })
 
 it('reads both sides of a live window in order, skips compaction and local notices, and keeps pending decisions', async () => {

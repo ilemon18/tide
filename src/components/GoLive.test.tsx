@@ -57,8 +57,11 @@ it('opens and closes the running list without starting another server, with sepa
   expect(actions.start).not.toHaveBeenCalled()
 })
 
-it('hides the entry and stops running previews when disabled', () => {
-  useGoLive.setState({ servers: [server] })
+it.each([
+  { servers: [server], busy: false },
+  { servers: [], busy: true },
+])('hides the entry and requests shutdown on disable (busy=$busy)', state => {
+  useGoLive.setState(state)
   render(<GoLive />)
   act(() => useSettings.setState({ goLiveEnabled: false }))
   expect(screen.queryByRole('button', { name: t('live.button') })).toBeNull()

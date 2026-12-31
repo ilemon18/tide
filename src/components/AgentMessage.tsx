@@ -1,6 +1,7 @@
 import { AgentAttachments } from './AgentAttachments'
 import { AgentProviderIcon } from './AgentProviderIcon'
 import { serializeInlineAttachments } from '../lib/agentContext'
+import { hasUnsentDraft } from '../lib/agentRecovery'
 import { expandPasteTokens, topAttachments } from '../lib/agentPaste'
 import { memo, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react'
 import type { AgentItem, AgentMessage as Message } from '../store/agent'
@@ -15,7 +16,7 @@ import { errorText } from '../lib/ipc'
 import { AgentStreamText } from './AgentStreamText'
 import { AgentInlineText } from './AgentInlineText'
 import { AgentTurnStatus, formatMessageDateTime } from './AgentTurnStatus'
-import { AgentTurnChanges } from './AgentTurnChanges'
+import { AgentChangeWarning, AgentTurnChanges } from './AgentTurnChanges'
 import { AgentReplyActions } from './AgentReplyActions'
 import { AgentSpinner } from './AgentSpinner'
 import { CommandChip, SkillChip, commandOptionLabel } from './AgentTags'
@@ -951,6 +952,15 @@ const LiveTurnStatus = memo(function LiveTurnStatus({ chatId, waiting }: { chatI
   return <AgentTurnStatus running waiting={waiting} startedAt={startedAt} lastEventAt={lastEventAt} />
 })
 
+function UnsentWrite({ chatId, messageId }: { chatId: string; messageId: string }) {
+  const t = useT()
+  const busy = useAgent(s => hasUnsentDraft(s.chatDrafts[chatId]) || s.chats[chatId]?.status === 'running')
+  return <button type="button" className="self-start text-xs text-accent hover:underline disabled:text-muted"
+    disabled={busy} onClick={() => useAgent.getState().restoreWriteDraft(chatId, messageId)}>
+    {t(busy ? 'agent.write.restoreBusy' : 'agent.write.restore')}
+  </button>
+}
+
 export const AssistantMessage = memo(function AssistantMessage({
   chatId,
   provider = '',
@@ -986,6 +996,7 @@ export const AssistantMessage = memo(function AssistantMessage({
   const hasActionRow = items.length > 0 || Boolean(message.text)
   const footerTime = hasActionRow && !running && message.completion === 'completed' &&
     message.completedAt !== undefined && Number.isFinite(message.completedAt)
+  if (running && message.writePending) return null
   return (
     <div className="group/reply flex gap-2">
       {/* 22px box = one 22px reply line: the avatar centre and the first line centre coincide */}
@@ -1002,17 +1013,21 @@ export const AssistantMessage = memo(function AssistantMessage({
             running={running} pendingQuestionId={pendingQuestionId} separateOutput={group.row.separateOutput}
             outputOf={group.row.outputOf} />
         ))}
+        {message.changeWarning && <AgentChangeWarning root={root} reason={message.changeWarning} />}
         {message.changes ? (
           <AgentTurnChanges
             chatId={chatId}
             root={root}
             messageId={message.id}
             changes={message.changes}
+            incomplete={!!message.changeWarning}
             latest={latest && !running}
             openReview={openReview}
           />
         ) : null}
-        {running ? (
+        {message.writePending && message.completion === 'stopped' ? (
+          <UnsentWrite chatId={chatId} messageId={message.id} />
+        ) : running ? (
           <LiveTurnStatus chatId={chatId} waiting={waiting} />
         ) : footerTime ? null : (
           <AgentTurnStatus

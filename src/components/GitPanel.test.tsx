@@ -9,7 +9,7 @@ const { git, workspace, settings, tabs, actions, drag, ui, source, reviewPaths }
   source: { root: '/repo', status: 'idle', messages: [] as { id: string; role: string; changes: AgentTurnChanges }[] },
   reviewPaths: vi.fn(),
   git: {
-    revisions: {} as Record<string, number>, turnFilter: null as TurnFilter | null, setTurnFilter: vi.fn(),
+    revisions: {} as Record<string, number>, turnFilter: null as TurnFilter | null, setTurnFilter: vi.fn(), showAllRevision: 0,
     statuses: {} as Record<string, GitStatus>, busy: null as string | null,
     pullSummaries: {}, indexPending: {},
     commitSuggestions: {} as Record<string, { chatId: string; messageId: string; fingerprint: string }>,
@@ -164,6 +164,16 @@ it('filters both rename paths and limits bulk staging without hiding conflicts o
   expect(screen.getByTitle('docs/a.md')).toBeTruthy()
   fireEvent.keyDown(input, { key: 'Escape' })
   expect(document.activeElement).toBe(button('git.filterFiles'))
+})
+
+it('clears a path search when opening full Git without an active turn filter', () => {
+  const { rerender } = render(<GitPanel />)
+  filterChanges('absent')
+  expect(screen.queryByTitle('src/a.ts')).toBeNull()
+  git.showAllRevision++
+  refreshRepo(rerender)
+  expect(screen.getByTitle('src/a.ts')).toBeTruthy()
+  expect(git.stage).not.toHaveBeenCalled()
 })
 
 it('protects the full index in a path search, including hidden-only and mixed selections', async () => {

@@ -21,6 +21,7 @@ import { AgentComposer } from './AgentComposer'
 import { AgentProviderIcon } from './AgentProviderIcon'
 import { AssistantMessage, UserMessage } from './AgentMessage'
 import { AgentSpinner } from './AgentSpinner'
+import { Button } from './Button'
 import { Icon } from './Icon'
 import { ModelPicker } from './AgentPickers'
 import { AgentContextUsage } from './AgentContextUsage'
@@ -64,6 +65,7 @@ export function AgentChat({ chatId, visible = true }: { chatId: string; visible?
   const replyQuote = useAgent(s => s.chatDrafts[chatId]?.quote)
   const queued = useAgent((s) => s.queues[chatId])
   const queuePaused = useAgent(s => !!s.pausedQueues[chatId])
+  const writeDecision = useAgent(s => s.writeDecisions[chatId])
   const interjecting = useAgent(s => s.interjecting[chatId])
   const providers = useAgent((s) => s.providers)
   const historyEnabled = useSettings((s) => s.agentHistoryEnabled)
@@ -795,6 +797,30 @@ export function AgentChat({ chatId, visible = true }: { chatId: string; visible?
               </div>
             ) : null}
             {initialConversation && errorNotice}
+            {writeDecision && (
+              <div className="flex flex-col gap-2 rounded-[var(--r-row)] bg-warning/10 px-2.5 py-2 text-xs">
+                <p role="status" className="flex items-start gap-1.5">
+                  <Icon name="alert-circle" className="shrink-0 text-warning" />
+                  {t(writeDecision.waiting ? 'agent.write.waiting'
+                    : writeDecision.canOverride ? 'agent.write.risk' : 'agent.write.exclusive')}
+                </p>
+                <div className="flex flex-wrap gap-1.5">
+                  {!writeDecision.waiting && <>
+                    <Button size="sm" variant="primary" disabled={!enabled}
+                      onClick={() => writeDecision.decide('wait')}>{t('agent.write.wait')}</Button>
+                    <Button size="sm" disabled={!enabled}
+                      onClick={() => writeDecision.decide('read-only')}>{t('agent.write.readOnly')}</Button>
+                    {writeDecision.canOverride && <>
+                      <Button size="sm" disabled={!enabled}
+                        onClick={() => writeDecision.decide('variants')}>{t('flow.variants')}</Button>
+                      <Button size="sm" variant="dangerQuiet" disabled={!enabled}
+                        onClick={() => writeDecision.decide('parallel')}>{t('agent.write.parallel')}</Button>
+                    </>}
+                  </>}
+                  <Button size="sm" variant="quiet" onClick={() => writeDecision.decide('cancel')}>{t('common.cancel')}</Button>
+                </div>
+              </div>
+            )}
             {interrupted && interrupted.id !== dismissedTurn && !contextFull && !pendingQuestion && !pendingPlan &&
               !page?.hasPendingQuestion && !page?.hasUnhandledPlanAction && (
               <div role="status" className="flex flex-wrap items-center gap-2 rounded-[var(--r-row)] bg-warning/10 px-2 py-1.5 text-xs">
@@ -814,7 +840,7 @@ export function AgentChat({ chatId, visible = true }: { chatId: string; visible?
             )}
             {queued?.length ? (
               <AgentQueue key={chatId} chatId={chatId} items={queued} paused={queuePaused} running={running}
-                busy={!!interjecting} unavailable={!enabled || !!providerMissing || !!pageLoading}
+                busy={!!interjecting || !!writeDecision} unavailable={!enabled || !!providerMissing || !!pageLoading}
                 waiting={!!pendingQuestion || !!pendingPlan || !!page?.hasPendingQuestion || !!page?.hasUnhandledPlanAction}
                 onFollow={followQueue} />
             ) : null}

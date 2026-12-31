@@ -10,6 +10,7 @@ import { useGit } from '../store/git'
 import { useSettings } from '../store/settings'
 import { useTabs } from '../store/tabs'
 import { useUi } from '../store/ui'
+import { useWorkspace } from '../store/workspace'
 import { useT } from '../i18n'
 import { basename } from '../lib/paths'
 import { FileIcon } from './FileIcon'
@@ -31,9 +32,31 @@ type Props = {
   root: string
   messageId: string
   changes: TurnChanges
+  incomplete?: boolean
   /** The latest editable turn remains available through read-only reviews */
   latest: boolean
   openReview?: boolean
+}
+
+/** A missing baseline can leave no file card at all. Offer the unfiltered repository when available. */
+export function AgentChangeWarning({ root, reason }: { root: string; reason: 'overlap' | 'unavailable' }) {
+  const t = useT()
+  const gitEnabled = useSettings(s => s.gitEnabled !== false)
+  const openAll = () => {
+    const settings = useSettings.getState()
+    if (settings.gitEnabled === false) return
+    useWorkspace.getState().setActiveRoot(root)
+    useGit.getState().showAllChanges()
+    useUi.getState().setActivityView('git')
+    if (!settings.sidebarVisible) settings.patch({ sidebarVisible: true })
+  }
+  return (
+    <div role="status" className="flex flex-wrap items-center gap-2 rounded-[var(--r-row)] bg-warning/10 px-2.5 py-2 text-xs">
+      <span className="min-w-36 flex-1">{t(reason === 'overlap' ? 'agent.write.overlap' : 'agent.write.unavailable')}</span>
+      {gitEnabled &&
+        <button type="button" className={actionClass} onClick={openAll}>{t('agent.write.openAll')}</button>}
+    </div>
+  )
 }
 
 /** What one finished agent turn changed, with per-file line counts, undo and review. */
@@ -42,6 +65,7 @@ export const AgentTurnChanges = memo(function AgentTurnChanges({
   root,
   messageId,
   changes,
+  incomplete,
   latest,
   openReview,
 }: Props) {
@@ -57,6 +81,7 @@ export const AgentTurnChanges = memo(function AgentTurnChanges({
   }, [openReview, latest, canPreview, changes])
   const [excluded, setExcluded] = useState<Set<string>>(() => new Set())
   const [reviewing, setReviewing] = useState(false)
+  const gitEnabled = useSettings(s => s.gitEnabled !== false)
   const busy = useGit((s) => s.busy !== null)
   const checking = useVerification(state => {
     const batch = state.batches[chatId]
@@ -85,16 +110,17 @@ export const AgentTurnChanges = memo(function AgentTurnChanges({
   const remaining = scope.files
   const selected = remaining.filter(file => !excluded.has(file.path))
   const allSelected = selected.length > 0 && selected.length === remaining.length
-  const unavailable = !canPreview || changes.truncated || !changes.snapshot.index || !changes.snapshot.afterIndex
+  const unavailable = incomplete || !canPreview || changes.truncated || !changes.snapshot.index || !changes.snapshot.afterIndex
   const selectable = latest && !changes.revertedAt && !unavailable
   const canUndoFile = selectable && !pending && !reviewing && !busy && !checking
   const canUndo = canUndoFile && selected.length > 0
   const canReview = latest && !changes.revertedAt && !pending && !reviewing && !busy
 
   const openGit = () => {
+    const settings = useSettings.getState()
+    if (settings.gitEnabled === false) return
     useGit.getState().setTurnFilter({ root, chatId, messageId })
     useUi.getState().setActivityView('git')
-    const settings = useSettings.getState()
     if (!settings.sidebarVisible) settings.patch({ sidebarVisible: true })
   }
 
@@ -319,7 +345,7 @@ export const AgentTurnChanges = memo(function AgentTurnChanges({
       {changes.truncated ? (
         <span className="px-1 text-muted">{t('agent.changes.truncated', { count: changes.files.length })}</span>
       ) : null}
-      {latest && remaining.length > 0 && (
+      {latest && remaining.length > 0 && (canPreview || outside > 0 || gitEnabled) && (
         <div className="mt-0.5 flex flex-wrap items-center gap-1.5 border-t border-line-soft pt-1.5">
           {canPreview && <span className="tabular-nums text-muted">
             {t('agent.review.progress', { reviewed: progress.reviewed, total: progress.total })}
@@ -331,10 +357,10 @@ export const AgentTurnChanges = memo(function AgentTurnChanges({
             </button>
           )}
           {outside > 0 && <span className="text-warning">{t('agent.changes.outsideStaged', { count: outside })}</span>}
-          <button type="button" className={actionClass + ' ml-auto'} disabled={pending} onClick={openGit}>
+          {gitEnabled && <button type="button" className={actionClass + ' ml-auto'} disabled={pending} onClick={openGit}>
             <Icon name="git" size={11} />
             {t('agent.changes.openGit')}
-          </button>
+          </button>}
         </div>
       )}
     </div>

@@ -17,13 +17,31 @@ type GoLiveStore = {
   open: (id: string) => Promise<void>
 }
 let listRevision = 0
+let stopAllRequested = false
 const report = (error: unknown) => useUi.getState().toast(errorText(error), 'error')
+
+// A native start may register a listener after an earlier stop-all would have returned.
+// Keep the operation locked until any shutdown requested during it has finished.
+async function finishOperation() {
+  if (stopAllRequested) {
+    try {
+      await api.liveStopAll()
+      useGoLive.setState({ servers: [] })
+    } catch (error) {
+      report(error)
+    } finally {
+      stopAllRequested = false
+    }
+  }
+  useGoLive.setState({ busy: false })
+}
 
 /** No native calls or subscriptions until the user starts a preview or opens its list. */
 export const useGoLive = create<GoLiveStore>((set, get) => ({
   servers: [],
   busy: false,
   refresh: async () => {
+    if (stopAllRequested) return
     const revision = ++listRevision
     try {
       const servers = await api.liveList()
@@ -39,15 +57,16 @@ export const useGoLive = create<GoLiveStore>((set, get) => ({
     try {
       if (tab.dirty && !(await useTabs.getState().save(tab.id))) return null
       const current = useTabs.getState().tabs.find((current) => current.id === tab.id)
-      if (!canGoLive(current)) return null
+      if (stopAllRequested || !canGoLive(current)) return null
       const server = await api.liveStart(current.root, current.rel)
+      if (stopAllRequested) return null
       await get().refresh()
-      return server
+      return stopAllRequested ? null : server
     } catch (error) {
       report(error)
       return null
     } finally {
-      set({ busy: false })
+      await finishOperation()
     }
   },
   stop: async (id) => {
@@ -61,21 +80,15 @@ export const useGoLive = create<GoLiveStore>((set, get) => ({
       report(error)
       await get().refresh()
     } finally {
-      set({ busy: false })
+      await finishOperation()
     }
   },
   stopAll: async () => {
-    if (get().busy) return
     listRevision += 1
+    stopAllRequested = true
+    if (get().busy) return
     set({ busy: true })
-    try {
-      await api.liveStopAll()
-      set({ servers: [] })
-    } catch (error) {
-      report(error)
-    } finally {
-      set({ busy: false })
-    }
+    await finishOperation()
   },
   open: async (id) => {
     try {

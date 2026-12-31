@@ -12,7 +12,7 @@ import {
   clearAgentWork, discardAgentWork, hasUnsentDraft, readAgentWork, writeAgentWork, type AgentRecoveryError, type ComposerRange,
 } from './agentRecovery'
 
-// Installed only by primary-window session restore, after loading the saved tabs.
+// The active project owns the watched set in each window.
 let installed = false
 let opened = new Map<string, string>()
 let watched = new Map<string, string>()
@@ -170,11 +170,34 @@ export function forgetAgentWork(id: string) {
   releaseCopy(id)
 }
 
-export function pruneAgentWork(saved: AgentTabRef[]) {
-  if (!clearAgentWork(new Set(saved.map(tab => tab.id)))) warn()
+/** A project handoff releases observers, not the saved work of other projects or windows. */
+export function detachAgentWork() {
+  clearTimeout(timer)
+  timer = undefined
+  opened.clear()
+  watched.clear()
+  dirty.clear()
+  ranges.clear()
+  cleared.clear()
+  warned = false
+  if (useAgentRecoveryFailures.getState().size) useAgentRecoveryFailures.setState(new Map(), true)
 }
 
-export function clearSavedAgentWork() {
+export function canRestoreAgentWork(saved: ReadonlyMap<string, string>) {
+  if (!enabled() || restartBlocker(saved)) return false
+  const state = useAgent.getState()
+  for (const [id, root] of opened) {
+    if (!hasWork(state, id)) continue
+    if (cleared.has(id) || saved.get(id) !== root) return false
+    try {
+      if (!readAgentWork(id, root)) return false
+    } catch { return false }
+  }
+  return true
+}
+
+const CLEAR_SIGNAL = 'tide.agent.recovery.clear'
+function suppressCurrentCopies() {
   clearTimeout(timer)
   timer = undefined
   dirty.clear()
@@ -182,7 +205,16 @@ export function clearSavedAgentWork() {
   if (useAgentRecoveryFailures.getState().size) useAgentRecoveryFailures.setState(new Map(), true)
   for (const id of opened.keys()) cleared.add(id)
   warned = false
-  return clearAgentWork()
+}
+
+export function clearSavedAgentWork() {
+  suppressCurrentCopies()
+  const removed = clearAgentWork()
+  try {
+    localStorage.setItem(CLEAR_SIGNAL, String(Date.now()))
+    localStorage.removeItem(CLEAR_SIGNAL)
+  } catch { return false }
+  return removed
 }
 
 /** Restore before mounting the composer. An old snapshot never replaces live edits or starts a turn. */
@@ -252,6 +284,9 @@ export function watchAgentWork(tabs: AgentTabRef[], active: string | null = null
 
 function installWorkSync(reselect?: () => void) {
   installed = true
+  if (typeof window !== 'undefined') window.addEventListener('storage', event => {
+    if (event.key === CLEAR_SIGNAL && event.newValue) suppressCurrentCopies()
+  })
   useAgent.subscribe((current, previous) => {
     if (current.chatDrafts === previous.chatDrafts && current.queues === previous.queues &&
         current.pausedQueues === previous.pausedQueues) return

@@ -1,7 +1,7 @@
 import { useAgentTaskClock } from '../lib/agentTaskClock'
 import { playTaskSound, type TaskSoundNotice } from '../lib/agentTaskSounds'
 import { TideEmptyState } from './TideMark'
-import { Fragment, memo, useEffect, useId, useMemo, useRef, useState } from 'react'
+import { Fragment, lazy, Suspense, memo, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { useShallow } from 'zustand/react/shallow'
 import { t, useT } from '../i18n'
 import { elapsedSeconds, formatAgentDuration } from '../lib/agentDuration'
@@ -24,6 +24,8 @@ import { DialogBody, DialogFooter, DialogHeader } from './DialogParts'
 import { Icon } from './Icon'
 import { ModalOverlay } from './overlay/Overlay'
 
+const TaskReview = lazy(() => import('./AgentTaskReview'))
+
 const stages = {
   ...taskStages,
   interrupted: { label: 'agent.tasks.interrupted', color: 'text-warning' },
@@ -39,12 +41,13 @@ const order: (keyof typeof stages)[] = ['waiting', 'failed', 'interrupted', 'rev
 const filters = [
   { id: 'all', label: 'agent.tasks.all' },
   { id: 'attention', label: 'agent.tasks.attention' },
+  { id: 'changes', label: 'agent.taskDiff.title' },
   { id: 'unsent', label: 'agent.tasks.unsent' },
 ] as const
 type Filter = typeof filters[number]['id']
 
-function taskRow(task: OpenTask, paused: boolean, batch?: VerificationBatch, failure?: RecoveryIssue) {
-  const stage: keyof typeof stages = task.interrupted ? 'interrupted'
+function taskRow(task: OpenTask, paused: boolean, batch?: VerificationBatch, failure?: RecoveryIssue, write?: { waiting: boolean }) {
+  const stage: keyof typeof stages = write ? 'waiting' : task.interrupted ? 'interrupted'
     : task.stage === 'idle' && task.hasDraft ? 'draft' : task.stage
   const verification = batch && task.changeMessageId && sameTurn(batch, {
     chatId: task.id, root: task.root, messageId: task.changeMessageId,
@@ -52,9 +55,10 @@ function taskRow(task: OpenTask, paused: boolean, batch?: VerificationBatch, fai
   const held = task.queued > 0 && (paused || stage === 'stopped')
   const unsent = task.hasDraft || task.queued > 0
   const recovery = unsent ? failure : undefined
-  const attention = !!recovery || held || stage === 'waiting' || stage === 'interrupted' || stage === 'failed' || stage === 'review' ||
+  const attention = !!write || !!recovery || held || stage === 'waiting' || stage === 'interrupted' || stage === 'failed' || stage === 'review' ||
     verification === 'failed' || verification === 'stale' || verification === 'unknown'
-  return { task, stage, paused, verification, attention, unsent, recovery }
+  const changes = !!(task.files || task.changeWarning || task.hasHistory || task.truncated)
+  return { task, stage, paused, verification, attention, unsent, recovery, changes, write }
 }
 type TaskRow = ReturnType<typeof taskRow>
 
@@ -107,10 +111,11 @@ function watchAlerts(select: ReturnType<typeof createTaskSelector>, close: () =>
   })
 }
 
-function TaskList({ rows, checking, onOpen }: {
+function TaskList({ rows, checking, onOpen, onReview }: {
   rows: TaskRow[]
   checking?: VerificationBatch
   onOpen: (task: OpenTask, filter: Filter) => void
+  onReview: (task: OpenTask) => void
 }) {
   const translate = useT()
   const roots = useWorkspace(s => s.roots)
@@ -142,6 +147,7 @@ function TaskList({ rows, checking, onOpen }: {
   const groups = {
     all: scoped,
     attention: scoped.filter(row => row.attention),
+    changes: scoped.filter(row => row.changes),
     unsent: scoped.filter(row => row.unsent),
   }
   const results = groups[filter]
@@ -189,7 +195,10 @@ function TaskList({ rows, checking, onOpen }: {
                 event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return
             if (event.key === 'Enter') {
               event.preventDefault()
-              if (selected && !busy && !event.repeat) onOpen(selected, filter)
+              if (selected && !busy && !event.repeat) {
+                if (filter === 'changes') onReview(selected)
+                else onOpen(selected, filter)
+              }
             } else if (results.length && (event.key === 'ArrowUp' || event.key === 'ArrowDown')) {
               event.preventDefault()
               const step = event.key === 'ArrowUp' ? -1 : 1
@@ -201,7 +210,7 @@ function TaskList({ rows, checking, onOpen }: {
           <Icon name="arrow-up" size={12} /><Icon name="arrow-down" size={12} /><Icon name="enter" size={13} />
         </span>
       </div>
-      <div className="mx-5 mt-2 flex shrink-0 flex-wrap items-center gap-1" role="group" aria-label={translate('agent.tasks.filter')}>
+      <div className="mx-5 mt-2 flex shrink-0 flex-wrap items-center gap-1 border-b border-line-soft pb-2" role="group" aria-label={translate('agent.tasks.filter')}>
         {filters.map(({ id, label }) => (
           <Button key={id} size="sm" variant={filter === id ? 'secondary' : 'quiet'}
             aria-label={`${translate(label)} ${groups[id].length}`}
@@ -246,8 +255,8 @@ function TaskList({ rows, checking, onOpen }: {
         )}
         <div id={listId} className={results.length ? undefined : 'flex flex-auto flex-col'} role="group" aria-label={translate('agent.tasks.center')}>
           {results.length
-            ? <TaskRows rows={results} busy={busy} listId={listId} selectedId={selected?.id}
-                onSelect={setSelectedId} onOpen={task => onOpen(task, filter)} onRetry={retry}
+            ? <TaskRows rows={results} busy={busy} listId={listId} selectedId={selected?.id} reviewFirst={filter === 'changes'}
+                onSelect={setSelectedId} onOpen={task => onOpen(task, filter)} onReview={onReview} onRetry={retry}
                 onReviewed={() => searchRef.current?.focus()} />
             : <TideEmptyState label={translate('search.noResults')} />}
         </div>
@@ -256,13 +265,15 @@ function TaskList({ rows, checking, onOpen }: {
   )
 }
 
-function TaskRows({ rows, busy, listId, selectedId, onSelect, onOpen, onRetry, onReviewed }: {
+function TaskRows({ rows, busy, listId, selectedId, reviewFirst, onSelect, onOpen, onReview, onRetry, onReviewed }: {
   rows: TaskRow[]
   busy: boolean
+  reviewFirst: boolean
   listId: string
   selectedId?: string
   onSelect: (id: string) => void
   onOpen: (task: OpenTask) => void
+  onReview: (task: OpenTask) => void
   onRetry: (task: OpenTask) => void
   onReviewed: () => void
 }) {
@@ -270,7 +281,7 @@ function TaskRows({ rows, busy, listId, selectedId, onSelect, onOpen, onRetry, o
   const roots = useWorkspace(s => s.roots)
   const now = useAgentTaskClock(rows.some(row => row.task.startedAt != null))
 
-  return rows.map(({ task, stage, paused, verification, recovery }) => {
+  return rows.map(({ task, stage, paused, verification, recovery, changes, write }) => {
     const title = task.title || translate('agent.newChat')
     const rowId = listId + '-' + task.id
     const reviewId = task.reviewAllMessageId
@@ -284,24 +295,31 @@ function TaskRows({ rows, busy, listId, selectedId, onSelect, onOpen, onRetry, o
       seconds != null && translate('agent.completion.duration', { duration: formatAgentDuration(seconds) }),
       task.truncated ? translate('agent.changes.truncated', { count: task.files })
         : task.files > 0 && translate('agent.tasks.files', { count: task.files }),
+      !!task.notes && translate('flow.note') + ' ' + task.notes,
       task.remaining > 0 && translate('agent.tasks.remaining', { count: task.remaining }),
-      task.changeMessageId && !task.remaining && !task.truncated && translate('agent.review.reviewed'),
+      task.changeMessageId && !task.changeWarning && !task.remaining && !task.truncated && translate('agent.review.reviewed'),
     ].filter(Boolean).join(' · ')
     return (
       <Fragment key={task.id}>
         <div data-active={selectedId === task.id}
-          className="flex items-center rounded-[var(--r-row)] pr-2 hover:bg-hover data-[active=true]:bg-row-selected">
+          className="mb-1 flex flex-wrap items-center gap-1 rounded-[var(--r-row)] pr-2 hover:bg-hover data-[active=true]:bg-row-selected">
           <button id={rowId} type="button" disabled={busy}
             aria-describedby={recovery === 'capacity' ? listId + ':capacity' : recovery ? rowId + ':error' : undefined}
-            onFocus={() => onSelect(task.id)} onClick={() => onOpen(task)}
-            className="flex min-w-0 flex-1 items-center gap-3 rounded-[var(--r-row)] py-3 pl-3 pr-1 text-left focus-visible:outline-accent disabled:opacity-40">
-            <AgentProviderIcon provider={task.provider} size={16} className="shrink-0 text-accent" />
+            onFocus={() => onSelect(task.id)} onClick={() => reviewFirst ? onReview(task) : onOpen(task)}
+            className="flex min-w-0 flex-1 basis-60 items-center gap-3 rounded-[var(--r-row)] py-3 pl-3 pr-1 text-left focus-visible:outline-accent disabled:opacity-40">
+            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[var(--r-control)] border border-line-soft bg-panel-alt">
+              <AgentProviderIcon provider={task.provider} size={17} className="text-fg/80" />
+            </span>
             <span className="min-w-0 flex-1">
               <span id={rowId + ':title'} data-tip={title} className="block truncate text-sm font-medium text-fg">{title}</span>
               <span className="mt-1 block truncate text-xs tabular-nums text-muted" data-tip={details}>{details}</span>
             </span>
             <span className="flex max-w-[36%] shrink-0 flex-col items-end gap-1 text-right text-xs">
-              <span className={stages[stage].color}>{translate(task.waitingFor ? waitingLabels[task.waitingFor] : stages[stage].label)}</span>
+              <span className={write ? 'text-warning' : stages[stage].color}>
+                {translate(write ? write.waiting ? 'agent.write.waiting' : 'agent.write.choose'
+                  : task.waitingFor ? waitingLabels[task.waitingFor] : stages[stage].label)}
+              </span>
+              {task.pendingEvidence && <span className="text-warning">{translate('agent.taskDiff.check')}</span>}
               {recovery === 'capacity' && <span className="text-warning">{translate('agent.recovery.waiting')}</span>}
               {task.changeMessageId && <span className={verification === 'failed' ? 'text-danger'
                 : verification === 'passed' ? 'text-success' : verification === 'stale' || verification === 'unknown' ? 'text-warning' : 'text-muted'}>
@@ -309,6 +327,14 @@ function TaskRows({ rows, busy, listId, selectedId, onSelect, onOpen, onRetry, o
               </span>}
             </span>
           </button>
+          {(changes || (task.messageId && !task.startedAt && !task.waitingFor)) && (
+            <Button size="sm" variant={changes ? 'outline' : 'quiet'} disabled={busy}
+              aria-describedby={rowId + ':title'} className="ml-auto" onFocus={() => onSelect(task.id)}
+              onClick={() => reviewFirst ? onOpen(task) : onReview(task)}>
+              {!reviewFirst && <Icon name={changes ? 'files' : 'bookmark'} size={14} />}
+              {translate(reviewFirst ? 'agent.tasks.open' : changes ? 'agent.taskDiff.title' : 'agent.taskDiff.points')}
+            </Button>
+          )}
           {reviewId && (
             <button type="button" className="toolbar-icon ml-2 shrink-0" disabled={busy}
               aria-label={translate('agent.tasks.markAllReviewed')} data-tip={translate('agent.tasks.markAllReviewed')}
@@ -337,6 +363,18 @@ function TaskRows({ rows, busy, listId, selectedId, onSelect, onOpen, onRetry, o
 function AgentTaskCenter() {
   const translate = useT()
   const [open, setOpen] = useState(false)
+  const [review, setReview] = useState<OpenTask>()
+  const [working, setWorking] = useState(false)
+  const list = useRef<HTMLDivElement>(null)
+  const trigger = useRef<HTMLElement | null>(null)
+  const back = () => {
+    setReview(undefined)
+    requestAnimationFrame(() => {
+      if (trigger.current?.isConnected) trigger.current.focus()
+      else list.current?.querySelector('input')?.focus()
+    })
+  }
+  const close = () => { setOpen(false); setReview(undefined); setWorking(false) }
   const tabs = useTabs(useShallow(s => s.tabs.filter(tab => tab.kind === 'chat')))
   const history = useSettings(s => s.agentHistoryEnabled)
   const alerts = useSettings(s => s.agentTaskAlerts || s.agentTaskSounds)
@@ -345,20 +383,21 @@ function AgentTaskCenter() {
   ), [tabs])
   const tasks = useAgent(select)
   const pausedQueues = useAgent(s => s.pausedQueues)
+  const decisions = useAgent(s => s.writeDecisions)
   const failures = useAgentRecoveryFailures()
   const batches = useVerification(s => s.batches)
   const checking = Object.values(batches).find(batch => verificationStatus(batch) === 'running')
   useEffect(() => {
-    if (alerts) return watchAlerts(select, () => setOpen(false))
+    if (alerts) return watchAlerts(select, close)
   }, [alerts, select])
 
   const rows = useMemo(() => tasks
     .map(task => {
       const failure = failures.get(task.id)
-      return taskRow(task, !!pausedQueues[task.id], batches[task.id], failure?.root === task.root ? failure.reason : undefined)
+      return taskRow(task, !!pausedQueues[task.id], batches[task.id], failure?.root === task.root ? failure.reason : undefined, decisions?.[task.id])
     })
     .sort((a, b) => Number(b.attention) - Number(a.attention) || order.indexOf(a.stage) - order.indexOf(b.stage)),
-    [tasks, pausedQueues, batches, failures])
+    [tasks, pausedQueues, batches, failures, decisions])
   const pending = useMemo(() => rows.filter(row => row.attention), [rows])
   useEffect(() => registerCommandHandlers({
     'agent.tasks': { run: () => setOpen(true) },
@@ -399,16 +438,27 @@ function AgentTaskCenter() {
         {active.length > 0 && active.length}
       </button>
       {open && (
-        <ModalOverlay label={title} onClose={() => setOpen(false)} dismissOnBackdrop size="standard">
-          <DialogHeader title={title} onClose={() => setOpen(false)} closeLabel={translate('common.close')} />
-          <TaskList rows={rows} checking={checking} onOpen={(task, filter) => { setOpen(false); void openChat(task, filter) }} />
-          {history && (
-            <DialogFooter>
-              <Button variant="secondary" onClick={() => { setOpen(false); useUi.getState().openTaskHistory() }}>
-                {translate('agent.tasks.project')}
-              </Button>
-            </DialogFooter>
-          )}
+        <ModalOverlay label={review ? translate('agent.taskDiff.title') : title}
+          onClose={review ? back : close} canDismiss={!working} dismissOnBackdrop
+          size={review ? 'workspace' : 'wide'} height={review ? 'workspace' : 'list'}>
+          <div ref={list} inert={!!review} className={review ? 'hidden' : 'contents'}>
+            <DialogHeader title={title} onClose={close} closeLabel={translate('common.close')} />
+            <TaskList rows={rows} checking={checking} onReview={task => {
+              trigger.current = document.activeElement as HTMLElement | null
+              setReview(task)
+            }} onOpen={(task, filter) => { close(); void openChat(task, filter) }} />
+            {history && (
+              <DialogFooter>
+                <Button variant="secondary" onClick={() => { close(); useUi.getState().openTaskHistory() }}>
+                  {translate('agent.tasks.project')}
+                </Button>
+              </DialogFooter>
+            )}
+          </div>
+          {review && <Suspense fallback={<DialogBody><span role="status">{translate('common.loading')}</span></DialogBody>}>
+            <TaskReview id={review.id} root={review.root} onBack={back} onClose={close}
+              working={working} setWorking={setWorking} onChat={() => { close(); void openChat(review, 'unsent') }} />
+          </Suspense>}
         </ModalOverlay>
       )}
     </>

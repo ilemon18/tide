@@ -51,7 +51,7 @@ export function useWorkspaceLayout(root: string | null) {
     const { sidebarWidth, sidebarVisible, panelHeight } = settings
     baseline.current ??= { sidebarWidth, sidebarVisible, panelHeight, historyWidth: 380, activity: 'explorer' }
     const layout = readLayout(root, baseline.current)
-    if ((layout.activity === 'git' && !settings.activityBarGitVisible) ||
+    if ((layout.activity === 'git' && (settings.gitEnabled === false || !settings.activityBarGitVisible)) ||
         (layout.activity === 'structure' && !settings.activityBarStructureVisible)) layout.activity = 'explorer'
     if (sidebarWidth !== layout.sidebarWidth || sidebarVisible !== layout.sidebarVisible || panelHeight !== layout.panelHeight) {
       useSettings.setState({ sidebarWidth: layout.sidebarWidth, sidebarVisible: layout.sidebarVisible, panelHeight: layout.panelHeight })

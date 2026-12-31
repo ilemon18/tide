@@ -43,7 +43,7 @@ function ProjectToolDialog() {
   if (tool.mode === 'history') return <TimelineDialog key={tool.root} root={tool.root} rel={tool.rel} close={close} />
   if (tool.mode === 'services') return <TerminalTools key={tool.root} root={tool.root} agentEnabled={enabled} startup=""
     tool={{kind:'commands',services:true}} close={close} />
-  return <AgentWorkspaceDialog key={tool.chatId} mode={tool.mode} root={tool.root} chatId={tool.chatId} close={close} />
+  return <AgentWorkspaceDialog key={tool.chatId} mode={tool.mode} root={tool.root} chatId={tool.chatId} prompt={tool.prompt} close={close} />
 }
 
 export function Overlays() {

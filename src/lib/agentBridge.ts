@@ -3,7 +3,7 @@
  * `store/tabs` would import `store/agent` while the agent store imports `store/tabs`.
  */
 export const agentBridge = {
-  /** Bound by the primary session so the updater does not need to import the chat store. */
+  /** Bound by each project session so the updater does not need to import the chat store. */
   flushBeforeInstall: async (): Promise<void> => {},
   /** Recheck local recovery after any file save prompts and before starting the installer. */
   restartBlocker: (): 'work' | 'session' | null => null,

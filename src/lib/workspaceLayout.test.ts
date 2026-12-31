@@ -21,7 +21,10 @@ vi.mock('../store/ui', async () => {
     setActivityView: (activityView: string) => set({ activityView }) })) }
 })
 
-afterEach(() => localStorage.clear())
+afterEach(() => {
+  localStorage.clear()
+  useSettings.setState({ gitEnabled: true })
+})
 
 it('flushes pending geometry to the previous project and restores a later split', () => {
   const view = renderHook((root: string) => useWorkspaceLayout(root), { initialProps: '/a' })
@@ -42,6 +45,15 @@ it('flushes pending geometry to the previous project and restores a later split'
   expect(view.result.current[0]).toBe(480)
   useTabs.setState({ splitOrientation: 'row', splitRatio: 0.5 })
   expect(useTabs.getState().splitRatio).toBe(0.65)
+  view.unmount()
+})
+
+it('restores the explorer instead of disabled Git while keeping the activity bar preference', () => {
+  saveLayout('/repo', { sidebarWidth: 220, sidebarVisible: true, panelHeight: 240, historyWidth: 380, activity: 'git' })
+  useSettings.setState({ gitEnabled: false, activityBarGitVisible: true })
+  const view = renderHook(() => useWorkspaceLayout('/repo'))
+  expect(useUi.getState().activityView).toBe('explorer')
+  expect(useSettings.getState().activityBarGitVisible).toBe(true)
   view.unmount()
 })
 

@@ -447,9 +447,9 @@ const TerminalContents = memo(function TerminalContents() {
           {terminalEnabled && <button type="button" onMouseDown={e => e.preventDefault()} aria-label={t('terminal.commands')} data-tip={t('terminal.commands')}
             className="toolbar-icon"
             onClick={() => showTool('commands')}><Icon name="play" /></button>}
-          <button type="button" onMouseDown={e => e.preventDefault()} aria-label={t('terminal.output')} data-tip={t('terminal.output')}
+          {!activeTab.restored && <button type="button" onMouseDown={e => e.preventDefault()} aria-label={t('terminal.output')} data-tip={t('terminal.output')}
             className={`flex h-6 w-6 shrink-0 cursor-pointer items-center justify-center rounded hover:bg-hover ${activeTab.failed ? 'bg-warning/10 text-warning' : 'text-muted hover:text-fg'}`}
-            onClick={() => showTool('output')}><Icon name="alert-circle" size={15} /></button>
+            onClick={() => showTool('output')}><Icon name="alert-circle" size={15} /></button>}
         </>}
         <TerminalContextAction tabId={shownId} />
         {terminalEnabled && <button
@@ -506,7 +506,7 @@ const TerminalContents = memo(function TerminalContents() {
       <div
         className="relative min-h-0 flex-1"
         onContextMenu={(event) => {
-          if (!shownId) return
+          if (!shownId || activeTab?.restored) return
           event.preventDefault()
           setMenu({ id: shownId, kind: 'body', x: event.clientX, y: event.clientY })
         }}
@@ -533,7 +533,16 @@ const TerminalContents = memo(function TerminalContents() {
               aria-hidden={!active}
             >
               <ErrorBoundary label={t('activity.terminal')}>
-                <TerminalView tab={tab} active={active && shown} />
+                {tab.restored ? (
+                  <div className="flex h-full flex-col items-center justify-center gap-2 px-4 text-xs">
+                    <code dir="ltr" className="max-w-full truncate text-muted">{tab.rel || tab.root}</code>
+                    {terminalEnabled && <button type="button"
+                      className="inline-flex items-center gap-1.5 rounded-[var(--r-control)] bg-panel-alt px-3 py-1.5 text-fg hover:bg-hover-strong"
+                      onClick={() => restart(tab.id)}>
+                      <Icon name="terminal" size={13} />{t('terminal.restoreDirectory')}
+                    </button>}
+                  </div>
+                ) : <TerminalView tab={tab} active={active && shown} />}
               </ErrorBoundary>
             </div>
           )
@@ -545,7 +554,7 @@ const TerminalContents = memo(function TerminalContents() {
           <TerminalTools root={activeTab.root} startup={activeTab.rel} command={activeTab.command}
             agentEnabled={agentEnabled} tool={tool.value} close={() => setTool(null)} />
         </Suspense>}
-      {activeTab?.exited ? (
+      {activeTab?.exited && !activeTab.restored ? (
         <div role="status" className="flex shrink-0 items-center gap-2 border-t border-line bg-panel px-2.5 py-1 text-xs text-muted">
           <Icon name="warning" size={12} className="text-warning" />
           <span>{t('terminal.exited')}</span>

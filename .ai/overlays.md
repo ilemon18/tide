@@ -21,7 +21,7 @@ keywords:
 ---
 # Dialogs and overlays
 
-Compose `DialogParts` and `Button` with primitives from `src/components/overlay`. Only the shared layer owns scrims, modal stacking, focus traps and global Escape. Use [theme](./themes.md) tokens and fixed size presets from `src/styles/overlays.css` across loading, errors and results. Keep alerts, confirmations, simple prompts and shortcut recording compact. One primary action per view. Busy buttons retain size and accessible names.
+Compose `DialogParts` and `Button` with primitives from `src/components/overlay`. Place header navigation in `leading`, outside the decorative icon. Only the shared layer owns scrims, modal stacking, focus traps and global Escape. Use [theme](./themes.md) tokens and fixed size presets from `src/styles/overlays.css` across loading, errors and results. Keep alerts, confirmations, simple prompts and shortcut recording compact. One primary action per view. Busy buttons retain size and accessible names.
 
 - `ModalOverlay` uses dialog semantics, traps focus and scrolls only the body.
 - `AlertOverlay` uses alertdialog semantics and explains consequences. Focus Cancel for destructive actions. Enter shortcuts never confirm danger.

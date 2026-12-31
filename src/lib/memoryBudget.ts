@@ -62,7 +62,7 @@ export const budget = {
   /** Mirror MAX_IMAGE_BYTES in commands/fs.rs before copying clipboard data into IPC. */
   agentImageBytes: () => 32 * 1024 * 1024,
   agentThumbnailPixels: () => lightMemory() ? 120 : 240,
-  /** Primary-window Agent session, matching the tab cap in agent/store.rs. */
+  /** Per-project Agent session, matching the tab cap in agent/store.rs. */
   agentSessionTabs: () => 8,
   agentRecoveryChars: (existing = false) => !existing && lightMemory() ? 256_000 : 512_000,
   agentRecoveryQueue: () => 64,
@@ -80,6 +80,9 @@ export const budget = {
   agentSummaryPages: () => lightMemory() ? 20 : 40,
   agentSummaryChanges: () => lightMemory() ? 1000 : 3000,
   agentSummaryChars: () => lightMemory() ? 8_000 : 16_000,
+  /** Persisted header limits never shrink when switching memory profiles. */
+  agentTaskCheckpoints: () => 12,
+  agentCheckpointName: () => 64,
   /** Project history list caches retained across drawer closes. */
   agentHistoryRoots: () => (lightMemory() ? 1 : 2),
   /** Hovered history transcripts prefetched before a click; lightweight mode reads only when opened. */
@@ -119,6 +122,7 @@ export const budget = {
   /** Concurrent startup reads of external documents or chat transcripts. */
   restoreConcurrency: () => (lightMemory() ? 1 : 2),
   /** Files restored into tabs at startup */
+  restoredTerminals: () => lightMemory() ? 4 : 8,
   restoredTabs: () => (lightMemory() ? 4 : 12),
   /** Bounded project recovery snapshots in the primary webview's local storage. */
   // Previously recovered copies remain readable even after switching to the smaller profile.

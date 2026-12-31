@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import React from 'react'
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { AgentTurnChanges as TurnChanges, GitStatus } from '../lib/ipc'
 
@@ -15,13 +15,14 @@ const { agent, git, tabs, ui, settings, gitTurnDiff } = vi.hoisted(() => ({
     chats: { chat: { status: 'idle', root: '/repo', messages: [] as Array<{ id: string; changes: TurnChanges }> } },
     pages: {}, pageLoading: {}, deletingChats: {}, queues: {}, interjecting: {},
   },
-  git: { busy: null as string | null, statuses: {} as Record<string, Partial<GitStatus>>, revertTurnChanges: vi.fn(), setTurnFilter: vi.fn() },
+  git: { busy: null as string | null, statuses: {} as Record<string, Partial<GitStatus>>, revertTurnChanges: vi.fn(), setTurnFilter: vi.fn(), showAllChanges: vi.fn() },
   tabs: { openDiff: vi.fn() },
   settings: { sidebarVisible: false, patch: vi.fn() },
   ui: { confirm: vi.fn(), toast: vi.fn(), setActivityView: vi.fn() },
 }))
 
 vi.mock('../store/agent', () => ({ useAgent: { getState: () => agent } }))
+vi.mock('../store/workspace', () => ({ useWorkspace: { getState: () => ({ setActiveRoot: vi.fn() }) } }))
 vi.mock('../store/git', () => ({
   useGit: Object.assign(
     (select: (state: { busy: string | null; statuses: Record<string, { head?: string }> }) => unknown) => select({ busy: git.busy, statuses: git.statuses }),
@@ -29,7 +30,10 @@ vi.mock('../store/git', () => ({
   ),
 }))
 vi.mock('../store/tabs', () => ({ useTabs: { getState: () => tabs } }))
-vi.mock('../store/settings', () => ({ useSettings: { getState: () => settings } }))
+vi.mock('../store/settings', async () => {
+  const { create } = await import('zustand')
+  return { useSettings: create(() => ({ ...settings, gitEnabled: true })) }
+})
 vi.mock('../store/ui', () => ({ useUi: { getState: () => ui } }))
 vi.mock('../i18n', () => ({ useT: () => (key: string) => key }))
 vi.mock('../lib/ipc', () => ({ api: { gitTurnDiff }, errorCode: (error: { code?: string }) => error.code, errorText: String }))
@@ -39,7 +43,8 @@ vi.mock('./GitPatchPreview', () => ({
 }))
 vi.mock('./FileIcon', () => ({ FileIcon: () => null }))
 vi.mock('./Icon', () => ({ Icon: () => null }))
-import { AgentTurnChanges } from './AgentTurnChanges'
+import { AgentChangeWarning, AgentTurnChanges } from './AgentTurnChanges'
+import { useSettings } from '../store/settings'
 
 const changes = (overrides: Partial<TurnChanges> = {}): TurnChanges => ({
   snapshot: { worktree: 'tree-start', index: 'tree-index', afterWorktree: 'tree-end', afterIndex: 'index-end' },
@@ -63,6 +68,7 @@ const nativeDialog = { showModal: dialogPrototype.showModal, close: dialogProtot
 
 beforeEach(() => {
   vi.clearAllMocks()
+  useSettings.setState({ gitEnabled: true })
   dialogPrototype.showModal = function (this: HTMLDialogElement) { this.open = true }
   dialogPrototype.close = function (this: HTMLDialogElement) { this.open = false }
   gitTurnDiff.mockResolvedValue({ patch: '@@ -1 +1 @@\n-old\n+new', binary: false, truncated: false })
@@ -78,6 +84,16 @@ beforeEach(() => {
 afterEach(() => {
   cleanup()
   Object.assign(dialogPrototype, nativeDialog)
+})
+
+it('links missing evidence to unfiltered Git and withholds undo for an incomplete attribution', () => {
+  const { rerender } = render(<AgentChangeWarning root="/repo" reason="unavailable" />)
+  fireEvent.click(screen.getByRole('button', { name: 'agent.write.openAll' }))
+  expect(git.showAllChanges).toHaveBeenCalledOnce()
+  expect(ui.setActivityView).toHaveBeenCalledWith('git')
+  rerender(<AgentTurnChanges chatId="chat" root="/repo" messageId="m1" changes={changes()} latest incomplete />)
+  expect(screen.queryByText('agent.changes.revert')).toBeNull()
+  expect(screen.getByText('agent.changes.diff')).toBeTruthy()
 })
 
 it('shows totals and requests only the clicked file from the two turn trees', async () => {
@@ -109,6 +125,18 @@ it('omits zero totals and zero per-file counts', () => {
   expect(container.querySelector('[data-changes-deletions]')).toBeNull()
   expect(screen.queryByText('+0')).toBeNull()
   expect(screen.queryByText('−0')).toBeNull()
+})
+
+it('updates both Git entry points on mounted cards without removing the warning or snapshot review', () => {
+  render(<><AgentChangeWarning root="/repo" reason="overlap" />{view()}</>)
+  act(() => useSettings.setState({ gitEnabled: false }))
+  expect(screen.queryByText('agent.write.openAll')).toBeNull()
+  expect(screen.queryByText('agent.changes.openGit')).toBeNull()
+  expect(screen.getByText('agent.write.overlap')).toBeTruthy()
+  expect(screen.getByText('agent.changes.diff')).toBeTruthy()
+  act(() => useSettings.setState({ gitEnabled: true }))
+  expect(screen.getByText('agent.write.openAll')).toBeTruthy()
+  expect(screen.getByText('agent.changes.openGit')).toBeTruthy()
 })
 
 it('opens the Git sidebar with the turn identity independently of undo selection', () => {

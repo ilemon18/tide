@@ -30,6 +30,7 @@ scope:
   - src/editor/conflicts.ts
   - src-tauri/src/commands/blame.rs
   - src-tauri/src/commands/git.rs
+  - src-tauri/src/commands/git/task.rs
   - src-tauri/src/paths.rs
   - src-tauri/src/proc.rs
 keywords:
@@ -59,7 +60,8 @@ Store owns status/actions. Rust owns mutations, paths and processes. See [UI](./
 ## Agent changes
 
 - Disposable index snapshots use turn_changes/git_turn_diff. Undo pauses edits/saves, drains index writes, checks full tree IDs, literal paths and rename sides against blob/mode/index. Restore selected worktree/index deltas only. Missing trees fail with git.turnSnapshotMissing. Never commit on undo.
-- Scope Agent files to latest loaded root/chat/message card. Omit undone rows. File scope grants no line ownership. Preserve diff tabs and line staging.
+- Task review scopes a selected turn or checkpoint through disk to recorded paths. Keep preexisting edits in the baseline. Only restore a file or selected text hunks with exclusive writer access and complete, continuous evidence. Block intervening edits across rename chains, staged changes, HEAD changes and disk drift. Rebuild patches from the trees, match the preview and leave the index intact. Limits live in `commands/git/task.rs` and `commands/git.rs`.
+- Scope Agent files to latest loaded root/chat/message card. Omit undone rows. File scope grants no line ownership. Preserve diff tabs and line staging. Explicit full Git from incomplete turn evidence clears turn and path filters without staging.
 - On revisions, git_turn_review_paths compares visible HEAD/disk files with both trees within MAX_TURN_FILES in commands/git.rs. Reject stale results. Separate unsaved/partial staging flags from review.
 - Commits include the full index. Confirm hidden staged files, including outside the root on Continue. Hide mixed-scope staged Agent actions. Pin confirmed fingerprints when available, always for filters and Continue. Rust rechecks branch, HEAD, index, operation and pending message before writing. Navigation never stages, commits or pushes.
 

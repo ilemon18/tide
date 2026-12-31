@@ -100,7 +100,7 @@ it('keeps full recovery slots stable on focus changes, then saves waiting work w
   const { first, extra, drafts, session, sync, useAgent, agentBridge } = await fullSession()
   mocks.active = extra.id
   await session.flushAgentTabs()
-  expect(mocks.saveTabs).toHaveBeenLastCalledWith(first, null)
+  expect(mocks.saveTabs).toHaveBeenLastCalledWith(root, first, null)
   const draft = { text: 'private', mentions: [] }
   useAgent.setState({ chatDrafts: { ...drafts, [extra.id]: draft } })
   sync.rememberComposerRange(extra.id, draft.text, 5, 1)
@@ -119,7 +119,7 @@ it('keeps full recovery slots stable on focus changes, then saves waiting work w
   delete remaining[first[0].id]
   useAgent.setState({ chatDrafts: { ...remaining, [extra.id]: draft } })
   await vi.advanceTimersByTimeAsync(500)
-  expect(mocks.saveTabs).toHaveBeenLastCalledWith([...first.slice(1), extra], extra.id)
+  expect(mocks.saveTabs).toHaveBeenLastCalledWith(root, [...first.slice(1), extra], extra.id)
   expect(readAgentWork(first[0].id, root)).toBeUndefined()
   expect(readAgentWork(extra.id, root)).toEqual({
     draft, selection: { anchor: 5, head: 1 }, queue: work.queue, paused: true,
@@ -176,7 +176,7 @@ it('does not recreate manually cleared copies on focus, and restores ordinary ta
   for (const { id } of first) expect(readAgentWork(id, root)).toBeUndefined()
   useSettings.setState({ agentRecovery: false })
   await session.flushAgentTabs()
-  expect(mocks.saveTabs).toHaveBeenLastCalledWith(first, first[0].id)
+  expect(mocks.saveTabs).toHaveBeenLastCalledWith(root, first, first[0].id)
   expect(readAgentWork(extra.id, root)).toBeUndefined()
   expect(useAgent.getState().chatDrafts[extra.id].text).toBe('edited')
 })
@@ -234,12 +234,51 @@ it('does not replace live edits and skips missing, foreign or inactive workspace
   expect(mocks.open).toHaveBeenCalledOnce()
 })
 
-it('keeps recovery confined to the primary window', async () => {
+it('recovers the secondary window project without pruning another project’s saved work', async () => {
   mocks.primary = false
-  const { session } = await setup()
+  writeAgentWork('another', '/worktree', work)
+  const { session, useAgent, sync } = await setup()
   await session.restoreAgentChats()
-  session.flushAgentTabs()
-  expect(mocks.load).not.toHaveBeenCalled()
+  await session.flushAgentTabs()
+  expect(mocks.load).toHaveBeenCalledWith(ref.id, root)
+  expect(mocks.saveTabs).toHaveBeenLastCalledWith(root, [ref], ref.id)
+  expect(readAgentWork('another', '/worktree')).toEqual(work)
+  expect(useAgent.getState().pausedQueues[ref.id]).toBe(true)
+  expect(session.agentWorkProtected()).toBe(true)
+  sync.clearSavedAgentWork()
+  expect(session.agentWorkProtected()).toBe(false)
+  expect(mocks.send).not.toHaveBeenCalled()
+})
+
+it('preserves queued work during a project handoff and restores it paused with a cached transcript', async () => {
+  const { session, useAgent } = await setup()
+  await session.restoreAgentChats()
+  await session.flushAgentTabs()
+  session.suspendAgentSession(true)
+  useAgent.setState({ chatDrafts: {}, queues: {}, pausedQueues: {} })
+  await vi.advanceTimersByTimeAsync(1500)
+  expect(readAgentWork(ref.id, root)).toEqual(work)
+  await session.restoreAgentChats()
+  expect(useAgent.getState().chatDrafts[ref.id]).toEqual(work.draft)
+  expect(useAgent.getState().pausedQueues[ref.id]).toBe(true)
+  expect(mocks.send).not.toHaveBeenCalled()
+})
+
+it('rejects late transcripts from a previous project lifetime', async () => {
+  const { session, useAgent } = await setup()
+  let finish!: () => void
+  const wait = new Promise<void>(resolve => { finish = resolve })
+  mocks.load.mockImplementationOnce(async () => {
+    await wait
+    useAgent.setState({ chats: { [ref.id]: chat } })
+  })
+  const restoring = session.restoreAgentChats()
+  await vi.advanceTimersByTimeAsync(0)
+  session.suspendAgentSession(true)
+  finish()
+  await restoring
+  expect(mocks.open).not.toHaveBeenCalled()
+  expect(useAgent.getState().chatDrafts[ref.id]).toBeUndefined()
   expect(readAgentWork(ref.id, root)).toEqual(work)
 })
 

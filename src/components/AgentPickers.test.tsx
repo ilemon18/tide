@@ -1,10 +1,10 @@
 // @vitest-environment jsdom
 import React from 'react'
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { CustomProvider } from '../lib/customProviders'
 import type { AgentCatalog, AgentPermissionMode } from '../lib/ipc'
-import { applyLocale, t } from '../i18n'
+import { applyLocale, awaitCatalog, t } from '../i18n'
 
 const { agentState, settingsState, ui } = vi.hoisted(() => ({
   agentState: {
@@ -113,10 +113,10 @@ function renderModelReasoning(overrides: Partial<React.ComponentProps<typeof Mod
 it('shows the model and effort as one trigger and omits an unsupported effort', () => {
   const { view } = renderModelReasoning({ effort: 'high' })
   const trigger = screen.getByRole('button', {
-    name: `${t('agent.picker.modelReasoning')}: Model A · ${t('agent.effort.high')}`,
+    name: `${t('agent.picker.modelReasoning')}: Model A · High`,
   })
   expect(within(trigger).getByText('Model A')).toBeTruthy()
-  expect(within(trigger).getByText(t('agent.effort.high'))).toBeTruthy()
+  expect(within(trigger).getByText('High')).toBeTruthy()
   expect(trigger.getAttribute('aria-haspopup')).toBe('dialog')
   expect(trigger.getAttribute('aria-expanded')).toBe('false')
 
@@ -198,25 +198,33 @@ it('maps every slider stop to an exact effort value without inventing intermedia
   expect(onEffort.mock.calls).toEqual([['low'], ['high'], ['']])
 })
 
-it('offers the official default model persistent effort and keeps the exact protocol value', () => {
+it('keeps the default model’s effort names and protocol values across locale changes', async () => {
+  await awaitCatalog('zh-CN')
   const previous = agentState.catalogs.codex
   agentState.catalogs.codex = {
     ...previous, defaultModel: 'astra',
     models: [{ id: 'astra', label: 'Astra', efforts: ['low', 'medium', 'high', 'xhigh', 'max', 'ultra', 'persistent'], defaultEffort: 'medium' }],
   }
   try {
-    const { onEffort } = renderModelReasoning({ model: '', effort: 'persistent' })
+    const { view, ...props } = renderModelReasoning({ model: '', effort: 'persistent' })
     fireEvent.click(screen.getByRole('button', {
-      name: name => name.includes(t('agent.effort.persistent')),
+      name: `${t('agent.picker.modelReasoning')}: ${t('agent.picker.defaultModel')} · Persistent`,
     }))
+    act(() => applyLocale('zh-CN'))
     const slider = screen.getByRole('slider', { name: t('agent.picker.reasoning') }) as HTMLInputElement
     expect(slider.max).toBe('7')
     expect(slider.value).toBe('7')
-    expect(slider.getAttribute('aria-valuetext')).toBe(t('agent.effort.persistent'))
+    expect(slider.getAttribute('aria-valuetext')).toBe('Persistent')
     const costHint = screen.getByText(t('agent.effort.costHint'))
     expect(slider.getAttribute('aria-describedby')).toBe(costHint.id)
-    fireEvent.change(slider, { target: { value: '6' } })
-    expect(onEffort).toHaveBeenCalledWith('ultra')
+    const dialog = within(screen.getByRole('dialog'))
+    for (const [value, effort, label] of [['6', 'ultra', 'Ultra'], ['5', 'max', 'Max'], ['4', 'xhigh', 'Extra High']]) {
+      fireEvent.change(slider, { target: { value } })
+      expect(props.onEffort).toHaveBeenLastCalledWith(effort)
+      view.rerender(<ModelReasoningPicker {...props} effort={effort} />)
+      expect(dialog.getByText(label)).toBeTruthy()
+      expect(slider.getAttribute('aria-valuetext')).toBe(label)
+    }
   } finally {
     agentState.catalogs.codex = previous
   }
@@ -240,9 +248,9 @@ it('uses a custom endpoint model and its configured reasoning levels', () => {
     baseUrl: '',
     hasApiKey: false,
     wireApi: 'responses',
-    models: [{ id: 'proxy-model', label: 'Proxy Model', efforts: ['max', 'low'], enabled: true }],
+    models: [{ id: 'proxy-model', label: 'Proxy Model', efforts: ['pro', 'low', 'Vendor-tier'], enabled: true }],
   }]
-  const { onEffort } = renderModelReasoning({
+  const { view, ...props } = renderModelReasoning({
     customProviderId: 'proxy',
     model: 'proxy-model',
   })
@@ -256,10 +264,15 @@ it('uses a custom endpoint model and its configured reasoning levels', () => {
   )
 
   const slider = screen.getByRole('slider', { name: t('agent.picker.reasoning') }) as HTMLInputElement
-  expect(slider.max).toBe('2')
+  expect(slider.max).toBe('3')
   fireEvent.change(slider, { target: { value: '1' } })
+  view.rerender(<ModelReasoningPicker {...props} effort="pro" />)
+  expect(slider.getAttribute('aria-valuetext')).toBe('Pro')
   fireEvent.change(slider, { target: { value: '2' } })
-  expect(onEffort.mock.calls).toEqual([['max'], ['low']])
+  fireEvent.change(slider, { target: { value: '3' } })
+  view.rerender(<ModelReasoningPicker {...props} effort="Vendor-tier" />)
+  expect(slider.getAttribute('aria-valuetext')).toBe('Vendor-tier')
+  expect(props.onEffort.mock.calls).toEqual([['pro'], ['low'], ['Vendor-tier']])
 })
 
 it('closes before opening the custom-model prompt and applies the trimmed id', async () => {

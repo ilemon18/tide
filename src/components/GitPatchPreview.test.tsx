@@ -32,6 +32,15 @@ function paint() {
   })
 }
 afterEach(() => { cleanup(); vi.unstubAllGlobals() })
+it('keeps hunk indices independent of paired rows and viewport position', () => {
+  const patch = '@@ -1,1 +1,1 @@\n-a\n+b\n@@ -20,1 +20,1 @@\n-x\n+y'
+  const controls = (index: number) => <button>{'hunk-' + index}</button>
+  const view = render(<GitPatchPreview patch={patch} renderHunk={controls} />)
+  expect(screen.getAllByRole('button').map(node => node.textContent)).toEqual(['hunk-0', 'hunk-1'])
+  view.rerender(<GitPatchPreview patch={patch} renderHunk={controls} split />)
+  expect(screen.getAllByRole('button').map(node => node.textContent)).toEqual(['hunk-0', 'hunk-1'])
+})
+
 it('expands virtual rows past the automatic cap and resets for a different patch', () => {
   const patch = '@@ -0,0 +1,4000 @@\n' + '+same\n'.repeat(3999) + '+last\n'
   const view = render(<GitPatchPreview patch={patch} />)

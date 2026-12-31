@@ -2,7 +2,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { Tab } from '../store/tabs'
 
 const { workspace, tabs, git, ui, api } = vi.hoisted(() => ({
-  api: { claimProject: vi.fn(), releaseProjectClaim: vi.fn() },
+  api: { claimProject: vi.fn(), releaseProjectClaim: vi.fn(), newWindow: vi.fn() },
   workspace: { deleteEntry: vi.fn(), removeRoot: vi.fn(), closeWorkspace: vi.fn(), roots: [{ id: '/other' }] },
   tabs: {
     onDeleted: vi.fn(), closeTabs: vi.fn(), closeEverything: vi.fn(), forgetNavigation: vi.fn(),
@@ -165,4 +165,17 @@ it('aborts a project close when a new draft appears during the file prompt', asy
   expect(tabs.closeEverything).not.toHaveBeenCalled()
   expect(workspace.closeWorkspace).not.toHaveBeenCalled()
   expect(ui.toast).toHaveBeenCalledWith('agent.close.changed', 'warning')
+})
+
+
+it('opens a separate project window instead of interrupting an active provider on switch', async () => {
+  tabs.tabs = [{ id: 'chat:one', kind: 'chat', root: '/other' }]
+  vi.spyOn(agentBridge, 'isChatRunning').mockReturnValue(true)
+  api.newWindow.mockResolvedValueOnce(false)
+  expect(await openWorkspace('/next')).toBeNull()
+  expect(api.newWindow).toHaveBeenCalledWith('/next')
+  expect(api.claimProject).not.toHaveBeenCalled()
+  expect(tabs.closeEverything).not.toHaveBeenCalled()
+  expect(workspace.closeWorkspace).not.toHaveBeenCalled()
+  expect(ui.toast).toHaveBeenCalledWith('editor.session.separateWindow', 'info')
 })

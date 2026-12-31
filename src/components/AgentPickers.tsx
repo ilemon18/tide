@@ -15,18 +15,24 @@ import { Picker, type PickerOption } from './Picker'
 export { Picker } from './Picker'
 export type { PickerOption } from './Picker'
 
-/** Reasoning-level ids are the CLIs' own vocabulary; translate the levels we know. */
-const EFFORT_KEYS = {
-  none: 'agent.effort.none',
-  minimal: 'agent.effort.minimal',
-  low: 'agent.effort.low',
-  medium: 'agent.effort.medium',
-  high: 'agent.effort.high',
-  xhigh: 'agent.effort.xhigh',
-  max: 'agent.effort.max',
-  ultra: 'agent.effort.ultra',
-  persistent: 'agent.effort.persistent',
-} as const
+/** Provider names stay the same in every locale. The model decides which IDs are available. */
+const EFFORT_LABELS = new Map([
+  ['none', 'None'],
+  ['minimal', 'Minimal'],
+  ['low', 'Low'],
+  ['medium', 'Medium'],
+  ['high', 'High'],
+  ['xhigh', 'Extra High'],
+  ['max', 'Max'],
+  ['pro', 'Pro'],
+  ['ultra', 'Ultra'],
+  ['persistent', 'Persistent'],
+])
+
+export function effortLabel(id: string): string {
+  if (!id) return t('agent.picker.defaultEffort')
+  return EFFORT_LABELS.get(id) ?? id
+}
 
 type ModelChoice = { id: string; label: string }
 
@@ -81,12 +87,6 @@ function askCustomModel(value: string, onPick: (id: string) => void) {
       const id = next?.trim()
       if (id) onPick(id)
     })
-}
-
-export function effortLabel(id: string, fallback: string): string {
-  if (!id) return fallback
-  const key = EFFORT_KEYS[id as keyof typeof EFFORT_KEYS]
-  return key ? t(key) : id
 }
 
 export function AgentPicker({
@@ -239,8 +239,7 @@ export function ModelReasoningPicker({
   const effortChoices = ['', ...levels]
   const selectedEffort = effortChoices.includes(effort) ? effort : ''
   const selectedIndex = effortChoices.indexOf(selectedEffort)
-  const defaultEffortLabel = t('agent.picker.defaultEffort')
-  const effortText = effortLabel(selectedEffort, defaultEffortLabel)
+  const effortText = effortLabel(selectedEffort)
   const showEffortCost = ['high', 'xhigh', 'max', 'ultra', 'persistent'].includes(selectedEffort)
   const modelLabel = choices.find((choice) => choice.id === model)?.label ?? model
   const showEffort = levels.length > 0 && (model !== '' || selectedEffort !== '' || Boolean(catalog?.defaultModel))

@@ -408,8 +408,8 @@ export const useWorkspace = create<WorkspaceStore>((set, get) => {
 
   const saveSession = () => {
     // One project per window. Every project window may write the project-layout session, so the last
-    // focused project survives even when the main window was closed first. Editor/chat sessions stay
-    // primary-only; recent entries are ignored by the backend save_session command.
+    // focused project survives even when the main window was closed first. The editor and chat lists
+    // belong to separate per-project files. The backend ignores recent entries here.
     const { roots, recent, activeRootId } = get()
     // Which folders are open, per root: the explorer comes back in its previous shape. Bounded, since each
     // entry costs a directory read on the next start

@@ -1,7 +1,8 @@
 import { shallow } from 'zustand/shallow'
 import type { AgentChat, AgentMessage, AgentItem, useAgent } from '../store/agent'
 import { hasUnsentDraft, interruptedTurn } from './agentRecovery'
-import { lastTurnIndex, latestChangeMessage, reviewProgress } from './agentTurnChanges'
+import { lastTurnIndex, latestChangeMessage } from './agentTurnChanges'
+import { taskProgress } from './agentTaskFiles'
 import type { AgentChatPage, AgentTaskStage } from './ipc'
 
 export const taskStages = {
@@ -70,6 +71,10 @@ export type OpenTask = {
   messageId?: string
   changeMessageId?: string
   reviewAllMessageId?: string
+  changeWarning?: AgentMessage['changeWarning']
+  pendingEvidence?: boolean
+  notes?: number
+  hasHistory?: boolean
   files: number
   remaining: number
   truncated: boolean
@@ -98,21 +103,23 @@ export function openTask(chat: AgentChat, page: AgentChatPage | undefined, start
   const last = page?.hasLater ? undefined : messages[lastTurnIndex(messages)]
   const owner = last?.role === 'assistant' ? latestChangeMessage(messages) : undefined
   const changes = owner?.changes
-  const files = changes?.files.length ?? 0
-  const remaining = changes ? reviewProgress(changes).pending.length : 0
-  const truncated = !!changes?.truncated && !changes.revertedAt
+  const { groups, pending: outstanding, truncated, notes, cards, warning, pendingEvidence, attentionId } = taskProgress(last ? messages : [])
+  const files = groups.length
+  const remaining = outstanding.length
+  const target = outstanding.at(-1)?.latest
+  const targetId = target && messages[target.turn]?.id
   const stage = chat.status === 'error' || last?.completion === 'failed' ? 'failed'
     : chat.status === 'cancelled' || last?.completion === 'stopped' ? 'stopped'
-    : remaining || truncated ? 'review'
+    : remaining || pendingEvidence || notes ? 'review'
     : last?.role === 'assistant' ? 'completed' : 'idle'
   if (stage === 'idle' && !queued && !hasDraft) return null
   const interrupted = interruptedTurn(chat, page)
   return { ...base, stage, files, remaining, truncated, durationMs: last?.durationMs,
-    interrupted: !!interrupted,
-    reviewAllMessageId: stage === 'review' && !interrupted && !queued && !truncated &&
+    interrupted: !!interrupted, notes, changeWarning: warning, pendingEvidence, hasHistory: !!page?.hasEarlier,
+    reviewAllMessageId: remaining && targetId === owner?.id && cards === 1 && !warning && !page?.hasEarlier && stage === 'review' && !interrupted && !queued && !truncated &&
       changes?.snapshot.afterWorktree && !changes.stale ? owner?.id : undefined,
-    changeMessageId: files && !changes?.revertedAt ? owner?.id : undefined,
-    messageId: interrupted?.id ?? (stage === 'review' ? owner?.id : last?.id) }
+    changeMessageId: changes?.files.length && !changes.revertedAt ? owner?.id : undefined,
+    messageId: interrupted?.id ?? (stage === 'review' ? targetId ?? attentionId ?? owner?.id : last?.id) }
 }
 
 type TaskState = Pick<ReturnType<typeof useAgent.getState>, 'chats' | 'running' | 'queues' | 'chatDrafts' | 'pages' | 'deletingChats'>

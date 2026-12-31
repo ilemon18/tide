@@ -1,7 +1,10 @@
 import { budget } from './memoryBudget'
-import { api, type SavedTab, type Session } from './ipc'
+import { api, type ProjectLayout, type SavedTab, type Session } from './ipc'
+import { restorePanes, restoredTerminals, savePanes, saveTerminals, sessionPath } from './editorSessionProject'
+import { useTerminal } from '../store/terminal'
+import { flushUntitledDrafts, selectUntitledOwner } from './untitledDrafts'
 import { IS_PRIMARY_WINDOW, useWorkspace } from '../store/workspace'
-import { recoveryDocument, useTabs, type Tab } from '../store/tabs'
+import { collectUntitledDrafts, recoveryDocument, useTabs, type Tab } from '../store/tabs'
 import { useSettings } from '../store/settings'
 import { useUi } from '../store/ui'
 import { t } from '../i18n'
@@ -30,12 +33,19 @@ let lastWritten = ''
 let installed = false
 /** Do not write before startup restore finishes: an empty tab set would wipe the saved session */
 let armed = false
+let owner: { id: string; lifetime?: symbol } | undefined
+
+function ownsEditor() {
+  const current = useWorkspace.getState().roots[0]
+  return armed && owner?.id === current?.id && owner?.lifetime === current?.lifetime
+}
 
 type EditorSessionPayload = {
   root: string | null
   tabs: SavedTab[]
   active: string | null
   external: ExternalTabEntry[]
+  layout: ProjectLayout
 }
 
 function keepActive<T extends { id: string }>(tabs: T[], active: string | null, limit: number) {
@@ -58,17 +68,27 @@ function collect(): EditorSessionPayload {
     }
   }
   for (const tab of remaining.values()) ordered.push(tab)
+  const project = useWorkspace.getState().roots[0]
+  const root = project?.id ?? null
   const docTabs = ordered.filter(tab =>
-    (tab.kind === 'file' || tab.kind === 'image') && tab.root && !tab.external)
+    (tab.kind === 'file' || tab.kind === 'image') && tab.root === root && !tab.external)
     .sort((a, b) => Number(b.pinned) - Number(a.pinned))
   const active = docTabs.find(tab => tab.id === state.activeId)
-  const root = active?.root ?? docTabs[0]?.root ?? null
-  const tabs = keepActive(docTabs.filter(tab => tab.root === root), state.activeId, MAX_SAVE)
-    .map((tab) => {
-      const cursor = state.cursors[tab.id]
-      return { rel: tab.rel, line: cursor?.line ?? 1, col: cursor?.col ?? 1,
-        pinned: tab.pinned, wordWrap: tab.wordWrap }
-    })
+  const visible = new Set(state.groups.map(group => group.activeId))
+  const kept = keepActive(docTabs, state.activeId, MAX_SAVE)
+  for (const tab of docTabs) {
+    if (!visible.has(tab.id) || kept.includes(tab)) continue
+    for (let i = kept.length - 1; i >= 0; i--) {
+      if (visible.has(kept[i].id)) continue
+      kept[i] = tab
+      break
+    }
+  }
+  const tabs = kept.map((tab) => {
+    const cursor = state.cursors[tab.id]
+    return { rel: tab.rel, line: cursor?.line ?? 1, col: cursor?.col ?? 1,
+      pinned: tab.pinned, wordWrap: tab.wordWrap }
+  })
   const external = keepActive(ordered.filter(tab =>
     tab.external && (tab.kind === 'file' || tab.kind === 'image')), state.activeId, MAX_EXTERNAL_TABS)
     .map((tab) => {
@@ -80,34 +100,60 @@ function collect(): EditorSessionPayload {
         active: tab.id === state.activeId,
       }
     })
-  return { root, tabs, active: active?.rel ?? null, external }
+  const terminal = useTerminal.getState()
+  const files = new Set(tabs.map(tab => tab.rel))
+  const layout: ProjectLayout = {
+    panes: savePanes(root ?? '', ordered.filter(tab => files.has(tab.rel) || tab.kind === 'chat' || tab.kind === 'untitled'), state.groups),
+    orientation: state.splitOrientation, focus: state.activeGroupId, ratio: state.splitRatio,
+    expanded: Object.keys(project?.expanded ?? {}).filter(Boolean).slice(0, budget.treeSavedExpanded()),
+    terminalVisible: terminal.visible,
+    terminals: root ? saveTerminals(root, terminal.tabs, terminal.activeId) : [],
+  }
+  return { root, tabs, active: active?.rel ?? null, external, layout }
 }
 
-/** Write now (window hidden / unmounting): cursor positions go along */
+let saving: Promise<boolean> | undefined
+let failed = false
+
+/** Every window flushes its own project. The global list of external files remains primary-only. */
 export function flushEditorSession() {
-  if (!IS_PRIMARY_WINDOW || !armed) return
+  if (!ownsEditor()) return
   flushRecovery()
-  writeSession()
+  const scratch = collectUntitledDrafts()
+  if (scratch.length) flushUntitledDrafts(scratch)
+  return writeSession()
 }
 
 function writeSession() {
-  if (installTimer) {
-    clearTimeout(installTimer)
-    installTimer = null
-  }
+  if (installTimer) clearTimeout(installTimer)
+  installTimer = null
+  if (!ownsEditor()) return
   const payload = collect()
   const key = JSON.stringify(payload)
-  if (key === lastWritten) return
+  if (key === lastWritten) return saving
   lastWritten = key
-  saveExternalTabs(payload.external)
-  void api.saveOpenTabs(payload.root, payload.tabs, payload.active).catch(() => {
+  if (IS_PRIMARY_WINDOW) saveExternalTabs(payload.external)
+  const { root, tabs, active, layout } = payload
+  if (!root) return
+  // The last checkpoint must finish after any older write for this window.
+  const save = () => api.saveOpenTabs(root, tabs, active, layout)
+  const result = (saving ? saving.then(save) : save()).then(() => {
+    failed = false
+    return true
+  }).catch(() => {
     if (lastWritten === key) lastWritten = ''
+    if (!failed) useUi.getState().toast(t('editor.session.saveFailed'), 'warning')
+    failed = true
+    return false
   })
+  saving = result
+  void result.then(() => { if (saving === result) saving = undefined })
+  return result
 }
 
 function schedule() {
   // A timer owns the next checkpoint. Cursor movement does no tab traversal or serialization.
-  if (!armed || installTimer !== null) return
+  if (!ownsEditor() || installTimer !== null) return
   installTimer = setTimeout(writeSession, SAVE_DELAY)
 }
 
@@ -125,7 +171,7 @@ function persistCopies() {
 
 /** One owner per project. Restoring a copy never reads or writes the original path. */
 function syncRecovery() {
-  if (!armed || !IS_PRIMARY_WINDOW) return
+  if (!ownsEditor()) return
   const enabled = useSettings.getState().editorRecovery
   const root = enabled ? useWorkspace.getState().roots[0]?.id ?? null : null
   if (root === recoveryRoot) return
@@ -147,15 +193,20 @@ function syncRecovery() {
   if (useTabs.getState().tabs.some(tab => !tab.recoveredFrom && recoverySource(tab)?.root === root)) noteEditorChange()
 }
 
-/** Subscribe to tab changes (only the primary window saves) */
+/** Install once. A pending checkpoint is always stopped before project teardown. */
 export function installEditorSession() {
-  if (installed || !IS_PRIMARY_WINDOW) return
+  if (installed) return
   installed = true
+  selectUntitledOwner(null, IS_PRIMARY_WINDOW)
+  useTerminal.subscribe((state, previous) => {
+    if (state.tabs !== previous.tabs || state.activeId !== previous.activeId || state.visible !== previous.visible) schedule()
+  })
   useTabs.subscribe((state, previous) => {
-    if (!armed) return
+    if (!ownsEditor()) return
     const changed = state.tabs !== previous.tabs
     if (changed || state.groups !== previous.groups || state.activeId !== previous.activeId ||
-      state.cursors !== previous.cursors) schedule()
+      state.cursors !== previous.cursors || state.activeGroupId !== previous.activeGroupId ||
+      state.splitRatio !== previous.splitRatio) schedule()
     if (!changed || !recoveryRoot || restoring) return
     // Invalidate stale copies on save, discard, undo to clean, close and rename.
     const remaining = new Map<string, string>()
@@ -169,7 +220,7 @@ export function installEditorSession() {
     })) flushRecovery()
   })
   useWorkspace.subscribe((state, previous) => {
-    if (state.roots[0]?.id !== previous.roots[0]?.id) syncRecovery()
+    if (state.roots[0]?.expanded !== previous.roots[0]?.expanded) schedule()
   })
   useSettings.subscribe((state, previous) => {
     if (state.editorRecovery === previous.editorRecovery) return
@@ -178,28 +229,78 @@ export function installEditorSession() {
   })
 }
 
-/** Startup (including restore) is done: write from now on */
+/** Start writing only after the matching snapshot and transcript reads have settled. */
 export function armEditorSession() {
-  if (!IS_PRIMARY_WINDOW) return
+  const root = useWorkspace.getState().roots[0]
+  owner = root && { id: root.id, lifetime: root.lifetime }
   armed = true
   syncRecovery()
 }
 
-/** Restore on startup: only when the current project equals the recorded one, to avoid mismatches */
-export async function restoreEditorSession(session: Session) {
-  if (!IS_PRIMARY_WINDOW) return
-  const root = session.openRoot
-  if (!root) return
-  const current = useWorkspace.getState().roots[0]
-  if (!current || current.id !== root) return
+export function suspendEditorSession(keepFiles: boolean) {
+  armed = false
+  owner = undefined
+  if (installTimer) clearTimeout(installTimer)
+  installTimer = null
+  lastWritten = ''
+  setRecoveryWriter()
+  if (!keepFiles) {
+    const dirty = useTabs.getState().tabs.filter(tab => tab.dirty)
+    if (recoveryRoot && dirty.some(tab => recoverySource(tab)?.root === recoveryRoot)) {
+      checkpoint(recoveryRoot, [], null, recoveryDocument)
+    }
+    if (dirty.some(tab => tab.kind === 'untitled' && !tab.recoveredFrom)) flushUntitledDrafts([])
+  }
+  if (IS_PRIMARY_WINDOW) saveExternalTabs([])
+  recoveryRoot = null
+  selectUntitledOwner(null, false)
+}
 
-  // Overlap metadata reads with tree expansion, but reveal only after the tree has committed.
-  const expanded = session.expanded?.[root] ?? []
+/** Only skip a discard prompt when every modified buffer has a complete restorable copy. */
+export function protectEditors(root: string, dirty: Tab[]) {
+  if (!ownsEditor() || !dirty.length) return false
+  const named = dirty.filter(tab => tab.kind !== 'untitled' || tab.recoveredFrom)
+  if (named.length && (recoveryRoot !== root || !useSettings.getState().editorRecovery ||
+    !named.every(tab => recoverySource(tab)?.root === root))) return false
+  if (dirty.some(tab => recoveryDocument(tab.id) === undefined)) return false
+  if (!flushUntitledDrafts(collectUntitledDrafts())) return false
+  return !named.length || checkpoint(root, dirty, useTabs.getState().activeId, recoveryDocument)
+}
+
+export async function restoreEditorSession(session: Session) {
+  const root = session.openRoot
+  const current = useWorkspace.getState().roots[0]
+  if (!root || !current || current.id !== root) return
+  const saved = session.projectLayout?.expanded ?? session.expanded?.[root]
+  const expanded = Array.isArray(saved) ? saved.filter(sessionPath).slice(0, budget.treeSavedExpanded()) : []
   const treeReady = expanded.length
     ? useWorkspace.getState().expandChain(root, expanded, { silent: true })
     : undefined
   if (!session.tabs?.length) return treeReady
-  await useTabs.getState().restoreOpenTabs(root, session.tabs, session.activeTab ?? null, treeReady)
+  const tabs = session.tabs.filter(tab => sessionPath(tab.rel))
+  const panes = session.projectLayout?.panes
+  if (Array.isArray(panes)) {
+    // Keep both visible files even under the lightweight restore limit. The pane metadata
+    // restores the original visual order after loading.
+    const active = new Set(panes.slice(0, 2).map(pane => pane?.active))
+    tabs.sort((a, b) => Number(active.has('file:' + b.rel)) - Number(active.has('file:' + a.rel)))
+  }
+  await useTabs.getState().restoreOpenTabs(root, tabs, session.activeTab ?? null, treeReady)
+}
+
+export function applyProjectLayout(root: string, layout: ProjectLayout, focusOwned: boolean) {
+  const state = useTabs.getState()
+  if (focusOwned && state.groups.length === 1) {
+    const restored = restorePanes(root, layout, state.tabs, state.groups)
+    if (restored) {
+      useTabs.setState(restored)
+      if (restored.splitOrientation && Number.isFinite(layout.ratio)) state.setSplitRatio(layout.ratio)
+    }
+  }
+  if (!useTerminal.getState().tabs.length && useSettings.getState().terminalEnabled) {
+    const terminals = restoredTerminals(root, layout)
+    if (terminals) useTerminal.setState({ ...terminals, visible: layout.terminalVisible === true })
+  }
 }
 
 /**

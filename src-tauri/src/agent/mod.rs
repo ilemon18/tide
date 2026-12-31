@@ -338,6 +338,8 @@ pub enum AgentEvent {
     TurnChanges {
         changes: crate::commands::git::TurnChanges,
     },
+    /// A writable turn could not produce a complete, independently attributable change list.
+    ChangeWarning { reason: &'static str },
     Done {
         ok: bool,
         cancelled: bool,

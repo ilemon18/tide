@@ -575,6 +575,7 @@ const RepoSection = memo(function RepoSection({
   /** null = not asked yet; only read when the more-actions menu opens */
   const [stashCount, setStashCount] = useState<number | null>(null)
   const [pathFilter, setPathFilter] = useState<string | null>(null)
+  const showAllRevision = useGit(s => s.showAllRevision)
   const filterInput = useRef<HTMLInputElement>(null)
   const filterButton = useRef<HTMLButtonElement>(null)
   const query = pathFilter?.trim().replaceAll('\\', '/').toLowerCase() ?? ''
@@ -611,7 +612,7 @@ const RepoSection = memo(function RepoSection({
     setMenu(null)
     setSelection(previous => previous.group ? { group: null, paths: [], anchor: null } : previous)
     if (turn?.target) setCollapsed(previous => Object.keys(previous).length ? {} : previous)
-  }, [turn?.target, operation?.kind])
+  }, [turn?.target, operation?.kind, showAllRevision])
   const replaceDraft = useCallback((value: string) => {
     if (!textareaRef.current) return
     setMessage(value)

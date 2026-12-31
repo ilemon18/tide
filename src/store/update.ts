@@ -121,8 +121,7 @@ function clearInstallTimer() {
  */
 export async function flushBeforeInstall() {
   await useSettings.getState().flushAsync()
-  flushEditorSession()
-  await agentBridge.flushBeforeInstall()
+  await Promise.all([flushEditorSession(), agentBridge.flushBeforeInstall()])
   await useTabs.getState().saveAll()
 }
 

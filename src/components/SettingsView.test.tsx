@@ -69,7 +69,7 @@ import { defaultVoice } from '../lib/agentVoice'
 import { api } from '../lib/ipc'
 import { setVoiceDraft } from '../lib/agentVoiceDraft'
 import { SettingsView } from './SettingsView'
-import { applyLocale, t } from '../i18n'
+import { applyLocale, awaitCatalog, t } from '../i18n'
 import { useUi } from '../store/ui'
 import { useSettings } from '../store/settings'
 import { useUpdate } from '../store/update'
@@ -82,6 +82,7 @@ beforeEach(() => {
   useUi.setState({ settingsSection: 'general' })
   useUpdate.setState({ status: 'idle', info: null, percent: 0, error: null, diagnostics: null, installedTo: '' })
   useSettings.setState({ terminalEnabled: true, gitEnabled: true, agentVoice: defaultVoice, iconTheme: 'material', configBackupEnabled: false, configBackupFolder: '', agentEnabled: true, agentTaskAlerts: true, agentRecovery: false,
+    agentDefaultProvider: '', agentDefaultEffort: '',
     agentTaskSounds: false, agentCompletedSound: true, agentWaitingSound: true, agentPlanSound: true, agentFailedSound: true })
   vi.clearAllMocks()
   Object.defineProperty(HTMLElement.prototype, 'scrollTo', { configurable: true, value: vi.fn() })
@@ -193,6 +194,19 @@ it('retries a failed status read without applying a guessed default', async () =
   } finally {
     associations.mockRestore()
   }
+})
+
+it('shows Claude effort names in localized settings and saves the selected ID', async () => {
+  await awaitCatalog('ja')
+  applyLocale('ja')
+  useSettings.setState({ agentDefaultProvider: 'claude', agentDefaultEffort: 'max' })
+  render(<SettingsView />)
+  selectSection('agent')
+  fireEvent.click(screen.getByRole('button', { name: 'Max' }))
+  const menu = within(screen.getByRole('menu'))
+  expect(menu.getByRole('button', { name: t('agent.picker.defaultEffort') })).toBeTruthy()
+  fireEvent.click(menu.getByRole('button', { name: 'High' }))
+  expect(useSettings.getState().patch).toHaveBeenCalledWith({ agentDefaultEffort: 'high' })
 })
 
 it('offers opt-in recovery and confirms clearing unsent copies independently of history', async () => {

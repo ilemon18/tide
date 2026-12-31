@@ -77,7 +77,7 @@ export function clearRecovery(): boolean {
   } catch { return false }
 }
 
-// A fixed deadline also covers continuous typing. Only the primary session installs a writer.
+// A fixed deadline also covers continuous typing. The writer follows the current project grant.
 let timer: ReturnType<typeof setTimeout> | undefined
 let writer: (() => void) | undefined
 

@@ -406,7 +406,21 @@ export type RecentWorkspace = { path: string; name: string; openedAt: number }
 export type FavoriteFile = { path: string; name: string; addedAt: number }
 /** Last opened files; restores the editing session after a restart */
 export type SavedTab = { rel: string; line: number; col: number; pinned?: boolean; wordWrap?: boolean | null }
+export type ProjectLayout = {
+  panes: {
+    order: string[]
+    active: string | null
+    scroll?: { ref: string; top: number; left: number; line?: number; offset?: number }[]
+  }[]
+  focus: 'primary' | 'secondary'
+  orientation: 'row' | 'column' | null
+  ratio: number
+  expanded: string[]
+  terminalVisible?: boolean
+  terminals?: { rel: string; pinned?: 'left' | 'right' | null; selected: boolean }[]
+}
 export type Session = {
+  projectLayout?: ProjectLayout
   recent: RecentWorkspace[]
   favoriteFiles?: FavoriteFile[]
   lastWorkspace: string | null
@@ -761,6 +775,7 @@ export type AgentEvent =
   | { kind: 'stderr'; text: string }
   | { kind: 'usage'; usage: AgentUsage; sessionUsage?: AgentUsage }
   | { kind: 'turnChanges'; changes: AgentTurnChanges }
+  | { kind: 'changeWarning'; reason: 'overlap' | 'unavailable' }
   | { kind: 'done'; ok: boolean; cancelled: boolean; code: number | null; durationMs?: number; completedAt?: number }
 
 /** One file changed by an agent turn; `path` is workspace-relative. */
@@ -795,6 +810,29 @@ export type AgentTurnChanges = {
   revertedAt?: number
   /** The baseline snapshot is gone (e.g. pruned by `git gc`); undo is unavailable */
   stale?: boolean
+}
+
+export type GitTaskPoint = Pick<AgentTurnChanges, 'snapshot' | 'head'>
+export type GitTaskRange = { checkpoint?: GitTaskPoint; turns: AgentTurnChanges[]; incomplete?: boolean }
+export type GitTaskReview = {
+  changes: AgentTurnChanges
+  /** Baseline or between-turn edits, and changes after the last turn, keyed by new path. */
+  mixed: string[]
+  drifted: string[]
+  blocked: string[]
+  incomplete: boolean
+}
+
+// Never copy review notes or conversation data into a repository request.
+function taskRangeInput(range: GitTaskRange) {
+  return {
+    checkpoint: range.checkpoint && { snapshot: range.checkpoint.snapshot, head: range.checkpoint.head },
+    incomplete: range.incomplete,
+    turns: range.turns.map(({ snapshot, head, headChanged, files, truncated, stale }) => ({
+      snapshot, head, headChanged, truncated, stale,
+      files: files.map(({ path, oldPath, status }) => ({ path, oldPath, status })),
+    })),
+  }
 }
 
 export type AgentEventPayload = { chatId: string; runId: string; sequence: number; event: AgentEvent }
@@ -1119,6 +1157,11 @@ export const api = {
   /** Restore one agent turn's files (and their index entries) to the recorded baseline */
   gitTurnRevert: (root: string, snapshot: AgentTurnChanges['snapshot'], files: AgentTurnChangeFile[]) =>
     invoke<GitTurnRevertResult>('git_turn_revert', { root, snapshot, files }),
+  gitTaskCheckpoint: (root: string) => invoke<GitTaskPoint>('git_task_checkpoint', { root }),
+  gitTaskReview: (root: string, range: GitTaskRange) =>
+    invoke<GitTaskReview>('git_task_review', { root, range: taskRangeInput(range) }),
+  gitTaskRevert: (root: string, range: GitTaskRange, file: AgentTurnChangeFile, hunks: number[] | undefined, patch: string) =>
+    invoke<GitTurnRevertResult>('git_task_revert', { root, range: taskRangeInput(range), file, hunks, patch }),
 
   // ---- Window ----
   /** Focus the next Tide window in label order, wrapping at the end */
@@ -1186,7 +1229,7 @@ export const api = {
   configRecovery: (settings: Settings) => invoke<void>('config_recovery', { settings }),
   loadSettings: () => invoke<Settings>('load_settings'),
   saveSettings: (settings: Settings) => invoke<void>('save_settings', { settings }),
-  loadSession: () => invoke<Session>('load_session'),
+  loadSession: (root?: string) => invoke<Session>('load_session', { root }),
   saveSession: (session: Session) => invoke<void>('save_session', { session }),
   /** Whether the selected tool handles the current file and which copy it uses (status bar) */
   formatToolStatus: (root: string, rel: string, tool: string) =>
@@ -1205,8 +1248,8 @@ export const api = {
   prettierConfig: (root: string, rel: string) =>
     invoke<unknown | null>('prettier_config', { root, rel }),
   /** Update only the last opened files, not layout fields (avoids clobbering saveSession) */
-  saveOpenTabs: (root: string | null, tabs: SavedTab[], active: string | null) =>
-    invoke<void>('save_open_tabs', { root, tabs, active }),
+  saveOpenTabs: (root: string, tabs: SavedTab[], active: string | null, layout: ProjectLayout) =>
+    invoke<void>('save_open_tabs', { root, tabs, active, layout }),
   rememberRecent: (path: string, name: string) =>
     invoke<RecentWorkspace[]>('remember_recent', { path, name }),
   removeRecent: (path: string) => invoke<RecentWorkspace[]>('remove_recent', { path }),
@@ -1232,7 +1275,9 @@ export const api = {
   /** Query the CLI catalog or provider metadata for one model's context window */
   agentModelWindow: (providerId: string, model: string) =>
     invoke<AgentModelWindowResult>('agent_model_window', { providerId, model }),
-  agentSend: (request: AgentTurnRequest) => invoke<void>('agent_send', { request }),
+  agentSend: (request: AgentTurnRequest, confirmedWriters?: string) =>
+    invoke<{ token: string | null } | null | void>('agent_send', { request, confirmedWriters: confirmedWriters ?? null }),
+  agentWriteBlocked: (root: string) => invoke<boolean>('agent_write_blocked', { root }),
   agentMenuBarQueue: (request: AgentMenuBarQueuedTaskRequest) =>
     invoke<void>('agent_menu_bar_queue', { request }),
   agentMenuBarUnqueue: (chatId: string, taskId: string) =>
@@ -1266,7 +1311,7 @@ export const api = {
     invoke<string[]>('agent_chat_delete_all', { root, protectedIds }),
   agentChatUpdateMeta: (id: string, root: string, patch: AgentChatMetaPatch) =>
     invoke<void>('agent_chat_update_meta', { id, root, patch }),
-  agentTabsSave: (tabs: AgentTabRef[], active: string | null) =>
-    invoke<void>('agent_tabs_save', { tabs, active }),
-  agentTabsLoad: () => invoke<AgentTabs>('agent_tabs_load'),
+  agentTabsSave: (root: string, tabs: AgentTabRef[], active: string | null) =>
+    invoke<void>('agent_tabs_save', { root, tabs, active }),
+  agentTabsLoad: (root: string) => invoke<AgentTabs>('agent_tabs_load', { root }),
 }
