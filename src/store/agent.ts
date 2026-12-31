@@ -4,6 +4,7 @@ import { gitTaskContext, type GitAgentTask } from '../lib/gitAssist'
 import { findPendingQuestion, findPendingPlanAction, hasPendingApproval, openTask } from '../lib/agentTasks'
 import { latestChangeMessage } from '../lib/agentTurnChanges'
 import { fallbackEfforts, normalizeEffort } from '../lib/agentModelFallbacks'
+import { customEffortOptions } from '../lib/modelEffortProfiles'
 import {
   api,
   errorCode,
@@ -47,7 +48,7 @@ import { attachmentBytes, isContextAttachment, snapshotAgentDraft, unsentAttachm
 import { hasAgentDraftContent, insertPasteToken, pasteToken, referencedPasteIds, removePasteToken, stripPasteTokens } from '../lib/agentPaste'
 import { budget } from '../lib/memoryBudget'
 import { projectChoice, saveProjectChoice, type ProjectAgentChoice } from '../lib/agentProjectDefaults'
-import { enabledCustomModels, findCustomProvider, type CustomModel } from '../lib/customProviders'
+import { findCustomProvider } from '../lib/customProviders'
 import { useSettings } from './settings'
 import { requestRepoReconcile } from '../lib/repoReconcile'
 import { useTabs } from './tabs'
@@ -212,27 +213,10 @@ function rememberProjectChoice(chat: AgentChat) {
 
 const emptyDefaults: ChatDefaults = { provider: '', model: '', effort: '' }
 
-/**
- * Every model id a chat on this provider can legitimately have.
- *
- * A saved custom provider adds its own ids on top of the CLI catalog. Without this, the stale-model
- * repair in `loadCatalog` would treat a hand-typed model (`deepseek-…`) as removed and silently
- * rewrite it back to the first built-in every time a tab opens.
- */
-function knownModelIds(cli: string, customProviderId: string | undefined): Set<string> {
-  const ids = new Set<string>()
+/** Resolve the same endpoint capability for UI, persistence and the actual turn. */
+function customEffortsFor(cli: string, customProviderId: string | undefined, model: string): string[] | undefined {
   const custom = findCustomProvider(useSettings.getState().customProviders, customProviderId)
-  if (custom && custom.cli === cli) {
-    for (const model of custom.models) ids.add(model.id)
-  }
-  return ids
-}
-
-/** Custom models that should appear in a picker for this CLI + endpoint. */
-function customModelsFor(cli: string, customProviderId: string | undefined): CustomModel[] {
-  const custom = findCustomProvider(useSettings.getState().customProviders, customProviderId)
-  if (!custom || custom.cli !== cli || !custom.enabled) return []
-  return enabledCustomModels(custom)
+  return customEffortOptions(custom?.enabled && custom.cli === cli ? custom : undefined, model)
 }
 
 /** Local control actions run at a turn boundary without ever reaching a provider. */
@@ -1051,7 +1035,9 @@ export const useAgent = create<AgentStore>((set, get) => {
   const launches = new Map<string, Promise<void>>()
   const repairCatalogEfforts = (provider: string, catalog: AgentCatalog) => {
     const defaults = get().chatDefaults
-    const defaultEffort = defaults.provider === provider
+    const customDefault = (model: string) => (useSettings.getState().customProviders ?? []).some((custom) =>
+      custom.enabled && custom.cli === provider && custom.models.some((item) => item.id === model))
+    const defaultEffort = defaults.provider === provider && !customDefault(defaults.model)
       ? normalizeEffort(provider, defaults.model, catalog, defaults.effort)
       : defaults.effort
     const chats = { ...get().chats }
@@ -1080,7 +1066,7 @@ export const useAgent = create<AgentStore>((set, get) => {
     }
 
     const settings = useSettings.getState()
-    if (settings.agentDefaultProvider === provider) {
+    if (settings.agentDefaultProvider === provider && !customDefault(settings.agentDefaultModel)) {
       const effort = normalizeEffort(provider, settings.agentDefaultModel, catalog, settings.agentDefaultEffort)
       if (effort !== settings.agentDefaultEffort) settings.patch({ agentDefaultEffort: effort })
     }
@@ -1105,8 +1091,7 @@ export const useAgent = create<AgentStore>((set, get) => {
     if (get().pages[chatId]?.hasLater) return false
     if (!chat || chat.status === 'running' || resetLocks.has(chatId) || get().deletingChats[chatId] || !useSettings.getState().agentEnabled) return false
     const currentEffort = chat.effort
-    const customEfforts = customModelsFor(chat.provider, chat.customProviderId)
-      .find((model) => model.id === chat.model)?.efforts
+    const customEfforts = customEffortsFor(chat.provider, chat.customProviderId, chat.model)
     const safeEffort = normalizeEffort(chat.provider, chat.model, get().catalogs[chat.provider], currentEffort, customEfforts)
     if (safeEffort !== currentEffort) {
       chat = { ...chat, effort: safeEffort, updatedAt: Date.now() }
@@ -2583,10 +2568,8 @@ export const useAgent = create<AgentStore>((set, get) => {
         // catalog is trustworthy (non-empty); a failed CLI probe must not wipe the user's choice.
         const defaults = get().chatDefaults
         // The saved endpoint also owns the model list, so a custom id counts as known there.
-        const defaultChat = Object.values(get().chats).find(
-          (chat) => chat.provider === provider && chat.customProviderId,
-        )
-        const known = knownModelIds(provider, defaultChat?.customProviderId)
+        const known = new Set((useSettings.getState().customProviders ?? []).filter((custom) => custom.enabled && custom.cli === provider)
+          .flatMap((custom) => custom.models.map((model) => model.id)))
         if (
           defaults.provider === provider &&
           defaults.model &&
@@ -3933,8 +3916,7 @@ export const useAgent = create<AgentStore>((set, get) => {
       if (!chat || get().deletingChats[chatId] || chat.status === 'running') return
       const catalog = get().catalogs[chat.provider]
       const modelId = patch.model ?? chat.model
-      const customEfforts = customModelsFor(chat.provider, chat.customProviderId)
-        .find((item) => item.id === modelId)?.efforts
+      const customEfforts = customEffortsFor(chat.provider, chat.customProviderId, modelId)
       const effort = normalizeEffort(
         chat.provider,
         modelId,
@@ -3973,7 +3955,7 @@ export const useAgent = create<AgentStore>((set, get) => {
       // Only a provider bound to this chat's CLI can take it over; anything else returns the chat
       // to the CLI's own endpoint instead of silently driving a different binary.
       const next = provider && provider.cli === chat.provider ? provider : null
-      const model = next?.models[0]?.id ?? ''
+      const model = next?.models.find((item) => item.enabled !== false)?.id ?? ''
       set({
         chats: {
           ...get().chats,

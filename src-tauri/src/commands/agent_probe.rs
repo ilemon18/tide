@@ -36,6 +36,9 @@ pub struct ProbeResult {
 pub struct ModelWindowResult {
     /// Raw context window in tokens, when a trusted source reported a usable value.
     pub context_window: Option<u64>,
+    /// Explicit endpoint capability; absent differs from an empty list (no effort control).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub efforts: Option<Vec<String>>,
     /// `catalog` for Codex's CLI catalog, `endpoint` for provider metadata.
     pub source: Option<String>,
     /// Empty on success or when a successful response simply lacked the field; transport/HTTP
@@ -72,14 +75,6 @@ fn error_detail(body: &str) -> String {
         }
     }
     one_line(body)
-}
-
-fn found_window(window: u64, source: &str) -> ModelWindowResult {
-    ModelWindowResult {
-        context_window: Some(window),
-        source: Some(source.to_string()),
-        detail: String::new(),
-    }
 }
 
 fn numeric(value: &Value) -> Option<u64> {
@@ -122,7 +117,8 @@ fn item_matches(item: &Value, model: &str) -> bool {
         })
 }
 
-fn find_model_window(body: &Value, model: &str) -> Option<u64> {
+fn find_model_item<'a>(body: &'a Value, model: &str) -> Option<&'a Value> {
+    if item_matches(body, model) { return Some(body); }
     let groups = [
         body.as_array(),
         body.get("data").and_then(Value::as_array),
@@ -130,12 +126,38 @@ fn find_model_window(body: &Value, model: &str) -> Option<u64> {
         body.pointer("/data/models").and_then(Value::as_array),
         body.pointer("/output/models").and_then(Value::as_array),
     ];
-    groups
-        .into_iter()
-        .flatten()
-        .flatten()
-        .find(|item| item_matches(item, model))
-        .and_then(context_window_of)
+    groups.into_iter().flatten().flatten().find(|item| item_matches(item, model))
+}
+
+#[cfg(test)]
+fn find_model_window(body: &Value, model: &str) -> Option<u64> {
+    find_model_item(body, model).and_then(context_window_of)
+}
+
+// A boolean or ordered array must explicitly describe this model; never infer a level from a
+// model name, pricing, or "supports_reasoning". The CLI must also be able to send the value.
+fn model_efforts_of(item: &Value, cli: &str) -> Option<Vec<String>> {
+    if ["/supportsEffort", "/supports_effort"].iter().any(|key| item.pointer(key).and_then(Value::as_bool) == Some(false)) {
+        return Some(Vec::new());
+    }
+    let declared = [
+        "/effort/supported_levels", "/reasoning_efforts", "/supported_reasoning_efforts",
+        "/supportedReasoningEfforts", "/supportedEffortLevels", "/model_info/reasoning_efforts",
+        "/capabilities/supported_reasoning_efforts",
+    ].iter().find_map(|path| item.pointer(path).and_then(Value::as_array))?;
+    // Codex's app-server ReasoningEffort is an open string. Claude's --effort CLI
+    // accepts only these values; only forward explicitly advertised Codex levels.
+    let claude_allowed = ["low", "medium", "high", "xhigh", "max"];
+    let mut levels = Vec::new();
+    for item in declared {
+        let Some(level) = item.as_str().or_else(|| item["reasoningEffort"].as_str())
+            .or_else(|| item["effort"].as_str()) else { continue; };
+        if !level.is_empty() && level.len() <= 64 && (cli != "claude" || claude_allowed.contains(&level))
+            && !levels.iter().any(|known| known == level) {
+            levels.push(level.to_string());
+        }
+    }
+    Some(levels)
 }
 
 /// Metadata endpoints to try, most standard first. Provider-specific paths are appended because
@@ -215,24 +237,19 @@ pub async fn lookup_window(
     if model.is_empty() {
         return Err(AppError::c("agent.probeNoModel"));
     }
-    if provider.cli == "codex" {
-        let wanted = model.to_string();
-        let catalog_window = tauri::async_runtime::spawn_blocking(move || {
-            crate::agent::providers::catalog("codex", false)
-                .models
-                .into_iter()
-                .find(|item| item.id == wanted)
-                .and_then(|item| item.context_window)
-                .filter(|window| crate::agent_providers::valid_context_window(*window))
-        })
-        .await
-        .ok()
-        .flatten();
-        if let Some(window) = catalog_window {
-            return Ok(found_window(window, "catalog"));
-        }
-    }
     if provider.base_url.trim().is_empty() {
+        let provider_id = provider.cli.clone();
+        let wanted = model.to_string();
+        let catalog_model = tauri::async_runtime::spawn_blocking(move || {
+            crate::agent::providers::catalog(&provider_id, false).models.into_iter().find(|item| item.id == wanted)
+        }).await.ok().flatten();
+        if let Some(item) = catalog_model {
+            return Ok(ModelWindowResult {
+                context_window: item.context_window,
+                efforts: Some(item.efforts),
+                source: Some("catalog".into()), detail: String::new(),
+            });
+        }
         return Err(AppError::c("agent.probeNoUrl"));
     }
     if !provider.base_url.trim().to_ascii_lowercase().starts_with("https://") {
@@ -245,6 +262,7 @@ pub async fn lookup_window(
     }
     let client = reqwest::Client::builder()
         .timeout(Duration::from_secs(MODEL_LOOKUP_TIMEOUT_SECS))
+        .redirect(reqwest::redirect::Policy::none())
         .build()
         .map_err(|e| AppError::p("agent.probeFailed", [("error", e.to_string())]))?;
     let mut saw_success = false;
@@ -258,6 +276,7 @@ pub async fn lookup_window(
                 // A transport failure repeats for every URL on the same host.
                 return Ok(ModelWindowResult {
                     context_window: None,
+                    efforts: None,
                     source: None,
                     detail: one_line(&error.to_string()),
                 });
@@ -268,8 +287,17 @@ pub async fn lookup_window(
         if status.is_success() {
             saw_success = true;
             if let Ok(value) = serde_json::from_str::<Value>(&body) {
-                if let Some(window) = find_model_window(&value, model) {
-                    return Ok(found_window(window, "endpoint"));
+                if let Some(item) = find_model_item(&value, model) {
+                    let discovered_window = context_window_of(item);
+                    let discovered_efforts = model_efforts_of(item, &provider.cli);
+                    // A successfully matched model supplies authoritative reported fields.
+                    // Do not issue unnecessary probes when either field is present.
+                    if discovered_window.is_some() || discovered_efforts.is_some() {
+                        return Ok(ModelWindowResult {
+                            context_window: discovered_window, efforts: discovered_efforts,
+                            source: Some("endpoint".into()), detail: String::new(),
+                        });
+                    }
                 }
             }
             continue;
@@ -284,6 +312,7 @@ pub async fn lookup_window(
     }
     Ok(ModelWindowResult {
         context_window: None,
+        efforts: None,
         source: None,
         detail: if saw_success {
             String::new()
@@ -381,9 +410,21 @@ pub async fn probe(
 
 #[cfg(test)]
 mod tests {
-    use super::{endpoint, error_detail, find_model_window, metadata_urls, one_line};
+    use super::{endpoint, error_detail, find_model_window, find_model_item, model_efforts_of, metadata_urls, one_line};
     use crate::agent_providers::base_for_cli as normalize_base_for_cli;
     use serde_json::json;
+
+    #[test]
+    fn reads_only_exact_model_reported_effort_and_respects_cli_vocabulary() {
+        let body = json!({"data":[{"id":"other","effort":{"supported_levels":["ultra"]}},
+            {"id":"deepseek","effort":{"supported_levels":["low","high","max","persistent"]}},
+            {"id":"mistral","reasoning_efforts":[]},{"id":"unknown","reasoning":true}]});
+        let model = find_model_item(&body, "deepseek").unwrap();
+        assert_eq!(model_efforts_of(model, "claude").unwrap(), ["low","high","max"]);
+        assert_eq!(model_efforts_of(model, "codex").unwrap(), ["low","high","max","persistent"]);
+        assert_eq!(model_efforts_of(find_model_item(&body, "mistral").unwrap(), "codex"), Some(vec![]));
+        assert_eq!(model_efforts_of(find_model_item(&body, "unknown").unwrap(), "codex"), None);
+    }
 
     #[test]
     fn claude_bases_lose_a_pasted_v1_while_codex_keeps_it() {

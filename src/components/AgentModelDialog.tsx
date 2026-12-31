@@ -43,6 +43,7 @@ export function AgentModelDialog({
   const [label, setLabel] = useState(model.label ?? '')
   const [windowText, setWindowText] = useState(model.contextWindow ? String(model.contextWindow) : '')
   const [outputText, setOutputText] = useState(model.maxOutputTokens ? String(model.maxOutputTokens) : '')
+  const [effortText, setEffortText] = useState(model.efforts === undefined ? '' : model.efforts.length ? model.efforts.join(', ') : '-')
   const [lookupBusy, setLookupBusy] = useState(false)
   const [lookupError, setLookupError] = useState('')
   const idRef = useRef<HTMLInputElement>(null)
@@ -64,6 +65,8 @@ export function AgentModelDialog({
     else delete next.contextWindow
     if (maxOutputTokens) next.maxOutputTokens = maxOutputTokens
     else delete next.maxOutputTokens
+    if (!effortText.trim()) next.efforts = undefined
+    else next.efforts = effortText.trim() === '-' ? [] : [...new Set(effortText.split(',').map((level) => level.trim()).filter(Boolean))]
     onSave(next)
     onClose()
   }
@@ -74,6 +77,7 @@ export function AgentModelDialog({
     lookupSeq.current += 1
     setLookupBusy(false)
     setLookupError('')
+    if (value.trim() !== id.trim()) setEffortText('')
     setId(value)
   }
 
@@ -89,10 +93,11 @@ export function AgentModelDialog({
       const found = result.contextWindow === null
         ? undefined
         : normalizeContextWindow(result.contextWindow)
-      if (found) {
-        setWindowText(String(found))
-        return
+      if (found) setWindowText(String(found))
+      if (result.efforts !== undefined) {
+        setEffortText(result.efforts.length ? result.efforts.join(', ') : '-')
       }
+      if (found || result.efforts !== undefined) return
       const detail = result.detail.trim()
       setLookupError(detail
         ? t('settings.agent.custom.lookupWindowFailed', { detail })
@@ -153,6 +158,15 @@ export function AgentModelDialog({
           </span>
           {lookupError ? <span role="alert" className="text-2xs text-danger">{lookupError}</span> : null}
         </div>
+        <label className="flex flex-col gap-1">
+          <span className="text-xs text-muted">{t('settings.agent.custom.editEfforts')}</span>
+          <Input value={effortText} onChange={(event) => {
+            lookupSeq.current += 1
+            setLookupBusy(false)
+            setEffortText(event.target.value)
+          }} className="px-2.5 font-mono" />
+          <span className="text-2xs text-muted">{t('settings.agent.custom.effortsHint')}</span>
+        </label>
         {cli === 'claude' ? (
           <label className="flex flex-col gap-1">
             <span className="text-xs text-muted">{t('settings.agent.custom.maxOutput')}</span>
@@ -167,7 +181,7 @@ export function AgentModelDialog({
           </label>
         ) : null}
       </DialogBody>
-      <DialogFooter leading={<Button variant="quiet" onClick={onReset}>{t('settings.agent.custom.resetForm')}</Button>}>
+      <DialogFooter leading={<Button variant="quiet" onClick={() => { setEffortText(''); onReset() }}>{t('settings.agent.custom.resetForm')}</Button>}>
         <Button variant="secondary" onClick={onClose}>{t('common.cancel')}</Button>
         <Button variant="primary" onClick={save} disabled={!id.trim()}>{t('common.save')}</Button>
       </DialogFooter>

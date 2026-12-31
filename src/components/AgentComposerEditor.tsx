@@ -13,6 +13,7 @@ import {
 import { defaultKeymap, history, historyKeymap, isolateHistory } from '@codemirror/commands'
 import { UI_ICONS, type IconName } from '../assets/uiIcons.generated'
 import { composerRange, rememberComposerRange } from '../lib/agentRecoverySync'
+import type { VoiceInsertResult } from '../lib/agentVoice'
 import type { AgentContextAttachment } from '../lib/ipc'
 import { expandPasteTokens, pastedTextLineCount, pasteToken } from '../lib/agentPaste'
 import { useLocale, useT } from '../i18n'
@@ -20,7 +21,7 @@ import { useLocale, useT } from '../i18n'
 export type VoiceRange = { from: number; to: number; doc: EditorState['doc'] }
 export type AgentComposerEditorHandle = {
   voiceRange: () => VoiceRange | undefined
-  insertVoice: (range: VoiceRange, text: string, fits: (next: string) => boolean) => boolean
+  insertVoice: (range: VoiceRange, text: string, fits: (next: string) => boolean) => VoiceInsertResult
   focus: () => void
   setValue: (text: string, caret?: number) => void
   /** Re-run selection callbacks with the current text/caret after an IME composition ends. */
@@ -302,16 +303,17 @@ export const AgentComposerEditor = forwardRef<AgentComposerEditorHandle, Props>(
       const state = viewRef.current?.state
       if (state) return { from: state.selection.main.from, to: state.selection.main.to, doc: state.doc }
     },
-    insertVoice: ({from,to,doc}, text, fits) => {
+    insertVoice: ({from,to,doc}, text, fits): VoiceInsertResult => {
       const view = viewRef.current
-      if (!view || view.state.readOnly || view.compositionStarted || view.state.doc !== doc) return false
-      if (text.includes('{{tide-paste:')) return false
+      if (!view || view.state.readOnly || view.state.doc !== doc) return false
+      if (view.compositionStarted) return 'voice.composing'
+      if (text.includes('{{tide-paste:')) return 'voice.reservedText'
       const current = doc.toString()
       for (const token of current.matchAll(/\{\{tide-paste:[A-Za-z0-9_-]+\}\}/g)) {
-        if (from < token.index + token[0].length && to > token.index) return false
+        if (from < token.index + token[0].length && to > token.index) return 'voice.pasteSelection'
       }
       const insert = text.replace(/\r\n?/g, '\n')
-      if (!fits(current.slice(0,from) + insert + current.slice(to))) return false
+      if (!fits(current.slice(0,from) + insert + current.slice(to))) return 'error.agent.requestTooLarge'
       view.dispatch({ changes: {from,to,insert}, selection: {anchor:from + insert.length},
         annotations: isolateHistory.of('full'), scrollIntoView:true })
       view.focus()
@@ -397,12 +399,17 @@ export const AgentComposerEditor = forwardRef<AgentComposerEditorHandle, Props>(
             // An image on the clipboard is a File, not text: hand it to the attachment path. Done
             // before the text branch because the old code returned early on any file, silently
             // dropping screenshots.
-            const image = [...clipboard.files].find(item => item.type.startsWith('image/'))
-            if (image) {
+            const images = [...clipboard.files].filter(item => item.type.startsWith('image/'))
+            if (images.length) {
               const store = onAttachFileRef.current
               if (!store) return false
               event.preventDefault()
-              void store(image)
+              // Keep clipboard order and stop at the first failed write or attachment limit.
+              void (async () => {
+                for (const image of images) {
+                  if (!await store(image)) break
+                }
+              })()
               return true
             }
             if (clipboard.files.length > 0) return false

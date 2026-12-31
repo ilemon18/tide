@@ -1909,55 +1909,139 @@
   opacity: 1;
 }
 
-/* ---- Agent model + reasoning picker ---- */
-.agent-reasoning-range {
+/* ---- Agent model + reasoning picker ----
+   Visual track never captures input; the native range owns drag, discrete stops, keyboard and AT.
+   Inset the rail by half the thumb width so its fill ends precisely at the thumb centre. */
+.agent-reasoning-slider {
   --agent-range-progress: 0%;
+  --agent-range-thumb: 26px;
+  --agent-range-height: 22px;
+  position: relative;
+  height: 32px;
+  border-radius: 999px;
+}
+
+.agent-reasoning-track {
+  position: absolute;
+  top: 50%;
+  inset-inline: calc(var(--agent-range-thumb) / 2);
+  height: var(--agent-range-height);
+  overflow: hidden;
+  border-radius: 999px;
+  transform: translateY(-50%);
+  background: color-mix(in srgb, var(--c-border) 58%, var(--c-panel-alt));
+  pointer-events: none;
+}
+
+.agent-reasoning-fill {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: linear-gradient(100deg, #2045df 0%, #6454ee 46%, #a65bf9 78%, #b58aff 100%);
+  clip-path: inset(0 calc(100% - var(--agent-range-progress)) 0 0 round 999px);
+  transition: clip-path var(--dur-fast) var(--ease-islands);
+}
+
+/* Sparse, low-contrast points of light, clipped with the actual active portion of the rail. */
+.agent-reasoning-fill::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background-image:
+    radial-gradient(circle at 13px 6px, #fff9 0.7px, transparent 1.5px),
+    radial-gradient(circle at 25px 16px, #fff6 0.8px, transparent 1.7px),
+    radial-gradient(circle at 41px 9px, #fffc 0.6px, transparent 1.4px),
+    radial-gradient(circle at 58px 18px, #fff8 0.6px, transparent 1.4px),
+    radial-gradient(circle at 72px 5px, #fff7 0.8px, transparent 1.8px),
+    radial-gradient(circle at 88px 13px, #fffa 0.6px, transparent 1.5px),
+    radial-gradient(circle at 104px 7px, #fff6 0.6px, transparent 1.2px),
+    radial-gradient(circle at 119px 16px, #fffa 0.8px, transparent 1.7px);
+  background-size: 136px var(--agent-range-height);
+  opacity: 0.75;
+  animation: agent-reasoning-glimmer 4.5s ease-in-out infinite alternate;
+}
+
+@keyframes agent-reasoning-glimmer {
+  from { opacity: 0.42; }
+  to { opacity: 0.85; }
+}
+
+.agent-reasoning-range {
+  position: relative;
+  display: block;
   width: 100%;
-  height: 20px;
+  height: 32px;
   margin: 0;
+  padding: 0;
   -webkit-appearance: none;
   appearance: none;
   background: transparent;
+  border: 0;
   border-radius: 999px;
   cursor: pointer;
 }
 
 .agent-reasoning-range::-webkit-slider-runnable-track {
-  height: 4px;
-  border-radius: 999px;
-  background: linear-gradient(
-    to right,
-    var(--c-accent) 0,
-    var(--c-accent) var(--agent-range-progress),
-    var(--c-border) var(--agent-range-progress),
-    var(--c-border) 100%
-  );
+  height: var(--agent-range-thumb);
+  border: 0;
+  background: transparent;
 }
 
 .agent-reasoning-range::-webkit-slider-thumb {
   -webkit-appearance: none;
-  width: 14px;
-  height: 14px;
-  margin-top: -5px;
-  border: 2px solid var(--c-accent);
+  width: var(--agent-range-thumb);
+  height: var(--agent-range-thumb);
+  border: 1px solid color-mix(in srgb, var(--c-border) 80%, #fff);
   border-radius: 50%;
-  background: var(--c-popup);
-  box-shadow: 0 1px 2px color-mix(in srgb, var(--c-shadow) 45%, transparent);
+  background: #fff;
+  box-shadow: 0 1px 4px #18203a26;
   transition: transform var(--dur-fast) var(--ease-islands);
 }
 
-.agent-reasoning-range:hover::-webkit-slider-thumb {
-  transform: scale(1.08);
+.agent-reasoning-range::-moz-range-track {
+  height: var(--agent-range-thumb);
+  border: 0;
+  background: transparent;
 }
 
+.agent-reasoning-range::-moz-range-thumb {
+  width: var(--agent-range-thumb);
+  height: var(--agent-range-thumb);
+  box-sizing: border-box;
+  border: 1px solid color-mix(in srgb, var(--c-border) 80%, #fff);
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 1px 4px #18203a26;
+  transition: transform var(--dur-fast) var(--ease-islands);
+}
+
+.agent-reasoning-range:enabled:hover::-webkit-slider-thumb { transform: scale(1.04); }
+.agent-reasoning-range:enabled:active::-webkit-slider-thumb { transform: scale(1.08); }
+.agent-reasoning-range:enabled:hover::-moz-range-thumb { transform: scale(1.04); }
+.agent-reasoning-range:enabled:active::-moz-range-thumb { transform: scale(1.08); }
+
 .agent-reasoning-range:focus-visible {
-  outline: 2px solid color-mix(in srgb, var(--c-accent) 55%, transparent);
-  outline-offset: 3px;
+  outline: 2px solid var(--c-accent);
+  outline-offset: 2px;
 }
 
 .agent-reasoning-range:disabled {
   cursor: not-allowed;
+}
+
+.agent-reasoning-slider:has(.agent-reasoning-range:disabled) {
   opacity: 0.5;
+}
+
+:root[data-scheme="dark"] .agent-reasoning-track {
+  background: color-mix(in srgb, var(--c-border) 50%, var(--c-panel-alt));
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .agent-reasoning-fill { transition: none; }
+  .agent-reasoning-fill::after { animation: none; }
+  .agent-reasoning-range::-webkit-slider-thumb { transition: none; }
+  .agent-reasoning-range::-moz-range-thumb { transition: none; }
 }
 
 /* ---- Agent context usage ---- */

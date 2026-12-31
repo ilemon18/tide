@@ -87,6 +87,9 @@ impl Encoder {
         }
     }
 }
+fn interrupted() -> AppError {
+    AppError::c("voice.interrupted")
+}
 fn device() -> AppError {
     AppError::c("voice.device")
 }
@@ -106,7 +109,7 @@ pub fn record(
     let rate = config.sample_rate().0;
     let channels = config.channels() as usize;
     if channels == 0 || !(8000..=384000).contains(&rate) {
-        return Err(device());
+        return Err(interrupted());
     }
     let (tx, rx) = mpsc::sync_channel(16);
     let failed = Arc::new(AtomicBool::new(false));
@@ -139,7 +142,7 @@ pub fn record(
         cpal::SampleFormat::I16 => input!(i16),
         cpal::SampleFormat::I32 => input!(i32),
         cpal::SampleFormat::U16 => input!(u16),
-        _ => return Err(device()),
+        _ => return Err(interrupted()),
     }
     .map_err(|_| device())?;
     if signal.load(Ordering::Acquire) != 0 {
@@ -153,7 +156,7 @@ pub fn record(
     let mut received = start;
     loop {
         if failed.load(Ordering::Acquire) || received.elapsed() > Duration::from_secs(3) {
-            return Err(device());
+            return Err(interrupted());
         }
         match signal.load(Ordering::Acquire) {
             2 => return Err(device()),
@@ -172,7 +175,7 @@ pub fn record(
         if last.elapsed() >= Duration::from_millis(100) {
             last = Instant::now();
             if !window.is_focused().unwrap_or(false) || !window.is_visible().unwrap_or(false) {
-                return Err(device());
+                return Err(AppError::c("voice.focusLost"));
             }
             if let Some(tx) = &previews {
                 if let Some(wav) = enc.preview(&mut offset) {
@@ -185,7 +188,7 @@ pub fn record(
             });
             window
                 .emit_to(window.label(), "voice:progress", progress)
-                .map_err(|_| device())?;
+                .map_err(|_| interrupted())?;
             enc.peak = 0.;
         }
         if start.elapsed().as_secs() >= 300 || enc.bytes.len() == MAX {

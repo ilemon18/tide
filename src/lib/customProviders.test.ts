@@ -72,6 +72,11 @@ describe('normalizeCustomProvider', () => {
     expect(provider?.models[1]).toEqual({ id: 'b', label: 'B' })
   })
 
+  it('distinguishes no explicit effort support from automatic capability lookup', () => {
+    expect(normalizeCustomModel({ id: 'm', efforts: [] })?.efforts).toEqual([])
+    expect(normalizeCustomModel({ id: 'm' })?.efforts).toBeUndefined()
+  })
+
   it('keeps declared efforts trimmed and unique', () => {
     expect(normalizeCustomModel({ id: 'm', efforts: [' low', 'low', 'high', 7] })).toEqual({
       id: 'm',

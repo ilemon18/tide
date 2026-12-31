@@ -20,3 +20,12 @@
 
 - Open a file at a specific line and column with `tide path:line:column`. Relative paths now resolve from the calling directory even when Tide is already running.
 - 用 `tide 路径:行:列` 打开指定位置。即使 Tide 已在运行，相对路径也会按执行命令的目录解析。
+
+- Paste multiple images into a chat and review thumbnails above the draft. Click a thumbnail to open the full image or hover to remove it.
+- 聊天框支持一次粘贴多张图片。缩略图显示在草稿上方，点击可查看大图，悬浮可移除。
+
+- The reasoning slider now shows the levels available for the selected model. For custom providers, look up supported levels or enter them manually.
+- 推理强度滑块会按所选模型显示可用档位。使用自定义服务时，可查询支持的档位或手动填写。
+
+- Fixed inconsistent voice settings after failed key changes and blocked recordings after a failed retry. If a transcript cannot be inserted, it stays available to copy or insert later.
+- 修复了密钥修改失败后语音设置不一致、转写重试失败后无法再次录音的问题。转写文本插入受阻时会保留，可复制或稍后插入。

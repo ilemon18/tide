@@ -4,6 +4,7 @@ import { useT } from '../i18n'
 import { useSettings } from '../store/settings'
 import {
   defaultVoice,
+  disabledVoiceModel,
   modes,
   normalizeVoice,
   protocols,
@@ -67,16 +68,27 @@ export function AgentVoiceSettings({
     })
     const base = voiceBase(next, providers)
     if (!base) {
-      setVoiceDraft(tabId, { ...draft, error: t('error.voice.config') })
+      setVoiceDraft(tabId, { ...draft, error: disabledVoiceModel(next, providers) ? t('voice.disabledModel') : t('error.voice.config') })
       return
     }
     const pending = { edit: v, key, busy: true }
     setVoiceDraft(tabId, pending)
     try {
       const store = useSettings.getState()
+      const previous = store.agentVoice
       store.patch({ agentVoice: next })
-      await store.flushAsync()
-      if (custom && (key.trim() || clear)) await api.voiceKey(next, base, clear ? '' : key.trim())
+      try {
+        // Rust checks the persisted target before touching the keychain.
+        await store.flushAsync()
+        if (custom && (key.trim() || clear)) await api.voiceKey(next, base, clear ? '' : key.trim())
+      } catch (error) {
+        // A newer local or synchronized edit owns its own save.
+        if (useSettings.getState().agentVoice === next) {
+          store.patch({ agentVoice: previous })
+          await store.flushAsync()
+        }
+        throw error
+      }
       if (useVoiceDrafts.getState().get(tabId) !== pending) return
       setVoiceDraft(tabId, clear && onRecord ? {} : undefined)
       if (record) {

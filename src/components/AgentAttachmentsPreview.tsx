@@ -6,35 +6,41 @@ import { Icon } from './Icon'
 import { IconButton } from './Button'
 import { MediaOverlay } from './overlay/Overlay'
 
-type FileAttachment = Extract<AgentContextAttachment, { kind: 'file' }>
+export type FileAttachment = Extract<AgentContextAttachment, { kind: 'file' }>
 
-/** Load an image attachment only after it is opened, and keep its bytes out of the prompt. */
-export function AgentAttachmentsPreview({ item, onClose }: {
+export function attachmentName(item: FileAttachment) {
+  return item.label && item.label !== item.path ? item.label : item.path.split(/[\\/]/).pop() || item.path
+}
+
+/** Read through an existing exact-file grant. Only an explicit preview can request a new grant. */
+export async function readAttachmentImage(path: string) {
+  const bytes = await api.readImage(path, '')
+  // Binary IPC normally yields ArrayBuffer; some runtime paths yield Uint8Array.
+  const buffer = bytes instanceof ArrayBuffer ? bytes : new Uint8Array(bytes as unknown as number[])
+  return new Blob([buffer], { type: imageMime(path) })
+}
+
+export function AgentAttachmentsPreview({ item, onClose, onLoad }: {
   item: FileAttachment
   onClose: () => void
+  onLoad?: (image: HTMLImageElement) => void
 }) {
   const t = useT()
   const [url, setUrl] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const closeRef = useRef<HTMLButtonElement>(null)
-  const name = item.label && item.label !== item.path ? item.label : item.path.split(/[\\/]/).pop() || item.path
+  const name = attachmentName(item)
 
   useEffect(() => {
     let alive = true
     let objectUrl: string | null = null
-    let mime = imageMime(item.path)
     setUrl(null)
     setError(null)
     void api.grantFile(item.path)
-      .then(grant => {
-        mime = imageMime(grant.path)
-        return api.readImage(grant.path, '')
-      })
-      .then(bytes => {
-        if (!alive) return
-        // Binary IPC normally yields ArrayBuffer; some runtime paths yield Uint8Array, cover both.
-        const buffer = bytes instanceof ArrayBuffer ? bytes : new Uint8Array(bytes as unknown as number[])
-        objectUrl = URL.createObjectURL(new Blob([buffer], { type: mime }))
+      .then(grant => alive ? readAttachmentImage(grant.path) : null)
+      .then(blob => {
+        if (!alive || !blob) return
+        objectUrl = URL.createObjectURL(blob)
         setUrl(objectUrl)
       })
       .catch(caught => {
@@ -64,6 +70,7 @@ export function AgentAttachmentsPreview({ item, onClose }: {
         <img
           src={url}
           alt={name}
+          onLoad={event => onLoad?.(event.currentTarget)}
           className="block h-auto max-h-[calc(100dvh-64px)] w-auto max-w-[calc(100dvw-64px)] object-contain"
           onError={() => {
             setUrl(null)

@@ -5,7 +5,7 @@ import { useUi } from '../store/ui'
 import { t } from '../i18n'
 import { api, errorCode, errorText } from './ipc'
 import { setVoiceDraft, useVoiceDrafts, useVoicePreview } from './agentVoiceDraft'
-import { voiceBase } from './agentVoice'
+import { voiceBase, type VoiceInsertResult } from './agentVoice'
 import { budget } from './memoryBudget'
 
 type Progress = { id: string } & (
@@ -31,7 +31,7 @@ let approved = ''
 
 export function useVoiceInput(
   owner: string,
-  insert?: (text: string, manual: boolean) => boolean,
+  insert?: (text: string, manual: boolean) => VoiceInsertResult,
   setupTab?: string,
 ) {
   const editing = useVoiceDrafts((drafts) => !!setupTab && drafts.has(setupTab))
@@ -88,6 +88,7 @@ export function useVoiceInput(
     const valid = () => task.current === current && owner === live.current
     const model = config.model
     set({ phase: retry ? 'processing' : 'waiting', model })
+    let submitted = false
     try {
       const preview = useVoicePreview.getState().enabled
       const identity = JSON.stringify([base, config, preview])
@@ -132,15 +133,18 @@ export function useVoiceInput(
       })
       if (!valid()) return stop()
       current.stop = stop
+      submitted = true
       const text = await api.voiceStart(current.id, config, base, retry, preview && !retry)
       if (!valid()) return
       const applied = apply.current?.(text, false)
       task.current = null
-      set(applied ? { phase: 'idle' } : { phase: 'ready', text, model })
+      set(applied === true ? { phase: 'idle' } : {
+        phase: 'ready', text, model, error: typeof applied === 'string' ? t(applied) : undefined,
+      })
     } catch (e) {
       if (!valid()) return
       const code = errorCode(e)
-      const again = ['voice.network', 'voice.timeout', 'voice.rateLimit'].includes(code ?? '')
+      const again = submitted && ['voice.network', 'voice.timeout', 'voice.rateLimit'].includes(code ?? '')
       if (again)
         current.timer = window.setTimeout(() => {
           if (valid()) {
@@ -148,11 +152,15 @@ export function useVoiceInput(
             set((prev) => ({ ...prev, retry: false, recordAgain: true }))
           }
         }, 60000)
-      else task.current = null
+      else {
+        if (retry) void api.voiceCancel(current.id).catch(() => {})
+        task.current = null
+      }
       set({
         phase: 'failed', model, error: errorText(e), retry: again,
         device: code === 'voice.device',
-        recordAgain: code === 'voice.short' || code === 'voice.silent' || code === 'voice.missing',
+        recordAgain: code === 'voice.short' || code === 'voice.silent' || code === 'voice.missing' ||
+          code === 'voice.focusLost' || code === 'voice.interrupted',
       })
     } finally {
       current.stop?.()
@@ -168,8 +176,10 @@ export function useVoiceInput(
     })
   }
   function manual() {
-    if (state.text && apply.current?.(state.text, true)) cancel()
-    else set({ ...state, error: t('error.agent.requestTooLarge') })
+    if (!state.text) return
+    const result = apply.current?.(state.text, true)
+    if (result === true) cancel()
+    else set({ ...state, error: typeof result === 'string' ? t(result) : undefined })
   }
   const visibleState: State = editing ? { phase: 'setup' } : state
   return {

@@ -88,8 +88,7 @@ fn normalize_model(value: &Value) -> Option<CustomModel> {
                 }
             }
             list
-        })
-        .filter(|list| !list.is_empty());
+        });
     Some(CustomModel {
         id,
         label: (!label.is_empty()).then_some(label),

@@ -186,6 +186,23 @@ it('looks up the model window from the saved provider and fills the field', asyn
   expect(await screen.findByDisplayValue('1000000')).toBeTruthy()
 })
 
+it('looks up provider-specific strength and keeps an explicitly empty capability list', async () => {
+  const { useSettings } = await import('../store/settings')
+  const list = [provider({ cli: 'codex', models: [{ id: 'model-a' }] })]
+  settingsState.customProviders = list
+  useSettings.setState({ customProviders: list })
+  const { api } = await import('../lib/ipc')
+  vi.mocked(api.agentModelWindow).mockResolvedValueOnce({ contextWindow: null, efforts: [], source: 'endpoint', detail: '' })
+  render(<AgentProvidersSettings />)
+  fireEvent.click(screen.getByRole('button', { name: `${t('settings.agent.custom.modelLimits')} model-a` }))
+  fireEvent.click(screen.getByRole('button', { name: t('settings.agent.custom.lookupWindow') }))
+  expect(await screen.findByDisplayValue('-')).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: t('common.save') }))
+  expect(settingsState.patch).toHaveBeenLastCalledWith(expect.objectContaining({
+    customProviders: [expect.objectContaining({ models: [expect.objectContaining({ id: 'model-a', efforts: [] })] })],
+  }))
+})
+
 it('keeps manual entry when the endpoint does not report a window', async () => {
   const { useSettings } = await import('../store/settings')
   const list = [provider({ cli: 'codex', models: [{ id: 'm' }] })]

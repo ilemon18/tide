@@ -226,6 +226,23 @@ mod tests {
     }
 
     #[test]
+    fn sends_the_selected_codex_effort_without_mapping_or_clamping() {
+        for effort in ["max", "ultra", "persistent", ""] {
+            let mut r = request(AgentPermissionMode::WorkspaceWrite, "codex");
+            r.effort = Some(effort.into());
+            let mut t = Transport::new(Vec::new(), r, "hello".into());
+            t.receive(&json!({"id":"tide-thread","result":{"thread":{"id":"child"}}})).unwrap();
+            let output = String::from_utf8(t.stdin.clone().unwrap()).unwrap();
+            let turn: Value = serde_json::from_str(output.trim()).unwrap();
+            if effort.is_empty() {
+                assert!(turn["params"].get("effort").is_none());
+            } else {
+                assert_eq!(turn["params"]["effort"], effort);
+            }
+        }
+    }
+
+    #[test]
     fn pending_approvals_are_single_use_and_expire_on_stop() {
         let mut t = Transport::new(Vec::new(), request(AgentPermissionMode::WorkspaceWrite, "codex"), "hi".into());
         let raw = json!({"id":12,"method":"item/commandExecution/requestApproval","params":{"command":"pwd"}});

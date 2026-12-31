@@ -28,6 +28,32 @@ describe('agent model fallback efforts', () => {
     expect(effortOptions('codex', 'codex-unspecified', codexCatalog)).toEqual([])
   })
 
+  it('uses the official default model capability rather than the four-level fallback', () => {
+    const catalog: AgentCatalog = {
+      ...codexCatalog,
+      defaultModel: 'astra',
+      models: [...codexCatalog.models, {
+        id: 'astra', label: 'Astra', efforts: ['low', 'medium', 'high', 'xhigh', 'max', 'ultra', 'persistent'], defaultEffort: 'medium',
+      }],
+    }
+    expect(effortOptions('codex', '', catalog)).toEqual(catalog.models[3].efforts)
+    expect(normalizeEffort('codex', '', catalog, 'persistent')).toBe('persistent')
+    expect(normalizeEffort('codex', 'codex-standard', catalog, 'persistent')).toBe('high')
+    expect(normalizeEffort('codex', '', catalog, 'unsupported')).toBe('medium')
+    expect(normalizeEffort('codex', '', catalog, '')).toBe('')
+  })
+
+  it('uses Claude initialization capabilities independently for each alias and default', () => {
+    const claude: AgentCatalog = {
+      provider: 'claude', defaultModel: 'opus', efforts: ['low', 'high'],
+      models: [{ id: 'opus', label: 'Opus', efforts: ['low', 'high', 'max'], defaultEffort: '' },
+        { id: 'haiku', label: 'Haiku', efforts: [], defaultEffort: '' }],
+    }
+    expect(effortOptions('claude', '', claude)).toEqual(['low', 'high'])
+    expect(effortOptions('claude', 'haiku', claude)).toEqual([])
+    expect(normalizeEffort('claude', 'haiku', claude, 'max')).toBe('')
+  })
+
   it('repairs stale Codex values to that model default or the CLI default', () => {
     expect(normalizeEffort('codex', 'codex-standard', codexCatalog, 'max')).toBe('high')
     expect(normalizeEffort('codex', 'custom-model', codexCatalog, 'max')).toBe('')

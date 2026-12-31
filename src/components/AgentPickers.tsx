@@ -5,6 +5,7 @@ import { useAgent } from '../store/agent'
 import { useSettings } from '../store/settings'
 import { enabledCustomModels, findCustomProvider, type CustomProvider } from '../lib/customProviders'
 import { effortOptions } from '../lib/agentModelFallbacks'
+import { customEffortOptions } from '../lib/modelEffortProfiles'
 import { useUi } from '../store/ui'
 import { t, useT } from '../i18n'
 import { AgentProviderIcon } from './AgentProviderIcon'
@@ -16,6 +17,7 @@ export type { PickerOption } from './Picker'
 
 /** Reasoning-level ids are the CLIs' own vocabulary; translate the levels we know. */
 const EFFORT_KEYS = {
+  none: 'agent.effort.none',
   minimal: 'agent.effort.minimal',
   low: 'agent.effort.low',
   medium: 'agent.effort.medium',
@@ -23,6 +25,7 @@ const EFFORT_KEYS = {
   xhigh: 'agent.effort.xhigh',
   max: 'agent.effort.max',
   ultra: 'agent.effort.ultra',
+  persistent: 'agent.effort.persistent',
 } as const
 
 type ModelChoice = { id: string; label: string }
@@ -42,7 +45,7 @@ function modelChoices(
   const customModels = custom && custom.cli === provider ? enabledCustomModels(custom) : []
   const choices: ModelChoice[] = [
     { id: '', label: defaultLabel },
-    ...(customModels.length > 0
+    ...(custom && custom.cli === provider
       ? customModels.map((model) => ({ id: model.id, label: model.label || model.id }))
       : (catalog?.models ?? []).map((model) => ({ id: model.id, label: model.label }))),
   ]
@@ -61,9 +64,8 @@ function modelEfforts(
   customProviders: readonly CustomProvider[],
 ): string[] {
   const custom = findCustomProvider(customProviders, customProviderId)
-  const customModel =
-    custom && custom.cli === provider ? custom.models.find((item) => item.id === model) : undefined
-  return [...new Set(effortOptions(provider, model, catalog, customModel?.efforts).filter(Boolean))]
+  const customEfforts = customEffortOptions(custom?.cli === provider ? custom : undefined, model)
+  return [...new Set(effortOptions(provider, model, catalog, customEfforts).filter(Boolean))]
 }
 
 function askCustomModel(value: string, onPick: (id: string) => void) {
@@ -239,8 +241,9 @@ export function ModelReasoningPicker({
   const selectedIndex = effortChoices.indexOf(selectedEffort)
   const defaultEffortLabel = t('agent.picker.defaultEffort')
   const effortText = effortLabel(selectedEffort, defaultEffortLabel)
+  const showEffortCost = ['high', 'xhigh', 'max', 'ultra', 'persistent'].includes(selectedEffort)
   const modelLabel = choices.find((choice) => choice.id === model)?.label ?? model
-  const showEffort = levels.length > 0 && (model !== '' || selectedEffort !== '')
+  const showEffort = levels.length > 0 && (model !== '' || selectedEffort !== '' || Boolean(catalog?.defaultModel))
   const accessibleLabel = showEffort
     ? `${t('agent.picker.modelReasoning')}: ${modelLabel} · ${effortText}`
     : `${t('agent.picker.modelReasoning')}: ${modelLabel}`
@@ -250,6 +253,7 @@ export function ModelReasoningPicker({
   const panelRef = useRef<HTMLDivElement>(null)
   const keyboardOpen = useRef(false)
   const panelId = useId()
+  const effortCostId = useId()
 
   useEffect(() => {
     if (disabled) setOpen(false)
@@ -435,32 +439,32 @@ export function ModelReasoningPicker({
                 </div>
                 {levels.length > 0 ? (
                   <>
-                    <input
-                      type="range"
-                      min={0}
-                      max={effortChoices.length - 1}
-                      step={1}
-                      value={selectedIndex}
-                      disabled={disabled}
-                      aria-label={t('agent.picker.reasoning')}
-                      aria-valuetext={effortText}
-                      onChange={(event) => {
-                        const next = effortChoices[Number(event.currentTarget.value)]
-                        if (next !== undefined) onEffort(next)
-                      }}
-                      className="agent-reasoning-range mt-2"
-                      style={sliderStyle}
-                    />
-                    <div aria-hidden="true" className="mt-1 flex items-center justify-between px-[5px]">
-                      {effortChoices.map((choice, index) => (
-                        <span
-                          key={choice || '__default'}
-                          className={`h-1 w-1 rounded-full ${
-                            index <= selectedIndex ? 'bg-accent' : 'bg-line'
-                          }`}
-                        />
-                      ))}
+                    <div className="agent-reasoning-slider mt-2" style={sliderStyle}>
+                      <div className="agent-reasoning-track" aria-hidden="true">
+                        <div className="agent-reasoning-fill" />
+                      </div>
+                      <input
+                        type="range"
+                        min={0}
+                        max={effortChoices.length - 1}
+                        step={1}
+                        value={selectedIndex}
+                        disabled={disabled}
+                        aria-label={t('agent.picker.reasoning')}
+                        aria-valuetext={effortText}
+                        aria-describedby={showEffortCost ? effortCostId : undefined}
+                        onChange={(event) => {
+                          const next = effortChoices[Number(event.currentTarget.value)]
+                          if (next !== undefined) onEffort(next)
+                        }}
+                        className="agent-reasoning-range"
+                      />
                     </div>
+                    {showEffortCost ? (
+                      <p id={effortCostId} className="mt-1 text-center text-2xs leading-4 text-muted">
+                        {t('agent.effort.costHint')}
+                      </p>
+                    ) : null}
                   </>
                 ) : null}
               </div>

@@ -711,13 +711,20 @@ fn read_audio_in_root(root: &Path, rel: &str) -> AppResult<Vec<u8>> {
 /// saving a third of the payload; the frontend picks the mime by extension and shows a blob URL.
 #[tauri::command(async)]
 pub fn read_image_file(
+    window: tauri::Window,
     state: State<'_, AppState>,
     root: String,
     rel: String,
 ) -> AppResult<tauri::ipc::Response> {
-    let root_path = state.authorize(&root)?;
-    let path = resolve_in_root(&root_path, &rel)?;
-    let meta = readable_metadata(&root_path, &path)?;
+    let root_path = state.authorize_window(window.label(), &root)?;
+    read_image_in_root(&root_path, &rel).map(tauri::ipc::Response::new)
+}
+
+fn read_image_in_root(root: &Path, rel: &str) -> AppResult<Vec<u8>> {
+    use std::io::Read;
+
+    let path = resolve_in_root(root, rel)?;
+    let meta = readable_metadata(root, &path)?;
 
     let ext = path
         .extension()
@@ -727,19 +734,24 @@ pub fn read_image_file(
         return Err(AppError::p("fs.unsupportedImage", [("ext", ext.clone())]));
     }
 
-    if meta.is_dir() {
+    if !meta.is_file() {
         return Err(AppError::p("fs.folderAsImage", [("path", path.display().to_string())]));
     }
+    let too_large = |size| AppError::p(
+        "fs.imageTooLarge",
+        [("size", human_size(size)), ("limit", "32MB".to_string())],
+    );
     if meta.len() > MAX_IMAGE_BYTES {
-        return Err(AppError::p(
-            "fs.imageTooLarge",
-            [("size", human_size(meta.len())), ("limit", "32MB".to_string())],
-        ));
+        return Err(too_large(meta.len()));
     }
-
-    Ok(tauri::ipc::Response::new(
-        fs::read(&path).map_err(|e| AppError::io(&path, e))?,
-    ))
+    let mut bytes = Vec::with_capacity(meta.len() as usize);
+    fs::File::open(&path)
+        .and_then(|file| file.take(MAX_IMAGE_BYTES + 1).read_to_end(&mut bytes))
+        .map_err(|e| AppError::io(&path, e))?;
+    if bytes.len() as u64 > MAX_IMAGE_BYTES {
+        return Err(too_large(bytes.len() as u64));
+    }
+    Ok(bytes)
 }
 
 #[tauri::command(async)]
@@ -887,6 +899,7 @@ pub struct StoredAttachment {
 #[tauri::command(async)]
 pub fn write_binary_file(
     app: AppHandle,
+    window: tauri::Window,
     state: State<'_, AppState>,
     root: String,
     name: String,
@@ -894,7 +907,7 @@ pub fn write_binary_file(
 ) -> AppResult<StoredAttachment> {
     // Still authorizes the workspace: attachments belong to a project, and a request for a project
     // this window does not hold must fail even though nothing is written inside it.
-    let root_path = state.authorize(&root)?;
+    let root_path = state.authorize_window(window.label(), &root)?;
     let ext = Path::new(&name)
         .extension()
         .map(|e| e.to_string_lossy().to_ascii_lowercase())
@@ -921,6 +934,8 @@ pub fn write_binary_file(
     let path = dir.join(file_name);
     paths::write_atomic(&path, &bytes).map_err(|e| AppError::io(&path, e))?;
     prune_attachments(&app);
+    // Authorize only the image this window just pasted, never its cache directory.
+    let path = state.register_file(window.label(), &path)?;
     let meta = fs::metadata(&path).map_err(|e| AppError::io(&path, e))?;
     Ok(StoredAttachment {
         size: meta.len(),
@@ -1507,6 +1522,19 @@ mod tests {
         fn drop(&mut self) {
             let _ = std::fs::remove_dir_all(&self.root);
         }
+    }
+
+    #[test]
+    fn image_preview_accepts_exact_files_and_bounds_the_read() {
+        let dir = TestDir::new();
+        let file = dir.root.join("shot.PNG");
+        std::fs::write(&file, b"\x89PNG\0").unwrap();
+        assert_eq!(super::read_image_in_root(&file, "").unwrap(), b"\x89PNG\0");
+        assert!(super::read_image_in_root(&dir.root, "../shot.PNG").is_err());
+        std::fs::write(dir.root.join("text.svg"), "<svg/>").unwrap();
+        assert!(super::read_image_in_root(&dir.root, "text.svg").is_err());
+        std::fs::File::create(&file).unwrap().set_len(super::MAX_IMAGE_BYTES + 1).unwrap();
+        assert_eq!(super::read_image_in_root(&file, "").unwrap_err().code, "fs.imageTooLarge");
     }
 
     #[test]

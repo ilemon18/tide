@@ -36,7 +36,7 @@ keywords:
 
 Parent suffixes disambiguate identical names for display only. Actions always use the original path.
 
-Text paging reauthorizes the exact window grant per read and rejects symlinks. Bound bytes including UTF-8 lookahead in `commands/fs.rs` (`PAGE`), assigning split scalars to their first page.
+Text pages and images reauthorize the window grant per read and reject symlinks. Bound transfers in `commands/fs.rs` (`MAX_IMAGE_BYTES`, `PAGE` plus UTF-8 lookahead). Assign split scalars to their first page.
 
 Directory page zero rescans. Later pages may reuse a bounded, short-lived sorted listing with matching root, relative path and directory mtime (limits in `commands/fs.rs`). Reauthorize and check containment per page. Invalidate on worktree changes, rescan or final root release.
 

@@ -38,6 +38,9 @@ scope:
   - src/components/ContextMenu*.tsx
   - src-tauri/src/commands/agent.rs
   - src-tauri/src/agent/mod.rs
+  - src/lib/agentModelFallbacks*.ts
+  - src/lib/modelEffortProfiles*.ts
+  - src/components/AgentProvidersSettings*.tsx
   - src-tauri/src/agent/providers.rs
   - src-tauri/src/agent_providers.rs
   - src-tauri/src/commands/secrets.rs
@@ -71,6 +74,7 @@ keywords:
 CLI auth/models/tools, Rust adapters/processes, store queues/transcripts/UI. [Input](./agent-composer.md), [history](./agent-storage.md), [voice](./voice.md).
 
 - Merge GUI/login PATH. Prefer newer supported CLIs unless overridden. Root opt-in only CLI/provider/model/effort. Pair endpoints with `cli`. Send `customProviderId`. Rust resolves URLs/OS secrets. Silently merge allowlisted shell auth/proxy/CA, saved key last. Cap `agentCustomPrompt` both sides, omit from history.
+- Codex capabilities follow the installed CLI app-server model/list, including the official default model and ordered per-model efforts. debug/models supplies context windows and serves as an older-CLI fallback; hidden models stay out. Probe without starting a turn; bound and reap the child. Claude Code uses its initialize model capability list (including aliases, Fable and per-model effort support), with no hooks, MCP or saved session during probing. Unavailable native catalogs retain conservative CLI defaults without inventing removed models. Custom endpoints use explicit discovered or configured efforts, then documented host/model/protocol profiles in modelEffortProfiles.ts; unknown relays use default-only. Empty capability means no strength control, absent means automatic. Gemini Chat-only APIs require compatible relays, not native Codex Responses. Model capability lookup reads only the saved endpoint, never a turn or another provider. Preserve raw Codex effort strings; Claude accepts its CLI vocabulary.
 - Rust authorizes one turn/chat. Cap output/stderr, reap groups on finish/cancel/close/exit. Reject stale IDs/sequences. Flush Unicode before completion. Failure wins. FIFO restores owned drafts only. Plans/questions block sends. Reset/restart after turn success. Failed controls block FIFO. Exclude [menu-bar](./menu-bar.md) metadata from transcripts/adapters.
 - Explicit permission defaults survive restore/hydration/fallback. Read-only follow-ups. Lock model/effort/permissions during runs. Allow cards validate window/run/request, persist before reply and grant one turn.
 - Validate attachments before setup. Quote JSON within `src/lib/memoryBudget.ts`. Snapshot worktree/index before write spawn and after reaping. Overlapping writable roots require successful provider-reported exclusive writes including both rename paths. `turnChanges` requests Git refresh before completion. Undo/review require latest loaded ownership and complete snapshots. Warn on HEAD change. Never undo commits. Bound read-only `/review`, omit patches from history. Separate read-only Git/terminal chats preserve drafts.

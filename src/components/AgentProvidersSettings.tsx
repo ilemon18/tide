@@ -7,6 +7,7 @@ import { api, errorText } from '../lib/ipc'
 import { Icon } from './Icon'
 import { Card, Row, Toggle } from './SettingsControls'
 import { AgentModelDialog } from './AgentModelDialog'
+import { suggestedEffortProfile } from '../lib/modelEffortProfiles'
 import { useT, type MessageKey } from '../i18n'
 import {
   CUSTOM_PROVIDER_CLIS,
@@ -183,14 +184,12 @@ export function AgentProvidersSettings() {
     const next = await useUi.getState().askText({
       title: t('settings.agent.custom.editEfforts'),
       message: t('settings.agent.custom.effortsHint'),
-      value: (model.efforts ?? []).join(', '),
+      value: model.efforts !== undefined ? (model.efforts.length ? model.efforts.join(', ') : '-') : (suggestedEffortProfile(provider, model.id) ?? []).join(', '),
       confirmText: t('common.continue'),
     })
     if (next === null) return
-    const efforts = next
-      .split(',')
-      .map((level) => level.trim())
-      .filter(Boolean)
+    const text = next.trim()
+    const efforts = text === '-' ? [] : text ? [...new Set(text.split(',').map((level) => level.trim()).filter(Boolean))] : undefined
     commitModels(
       provider.id,
       draftModels.map((item, at) => (at === index ? { ...item, efforts } : item)),
@@ -378,7 +377,7 @@ export function AgentProvidersSettings() {
                         value={model.id}
                         maxLength={PROVIDER_LIMITS.modelIdChars}
                         placeholder={t('settings.agent.custom.modelId')}
-                        onChange={(e) => setModel(current, index, { id: e.target.value })}
+                        onChange={(e) => setModel(current, index, { id: e.target.value, efforts: undefined })}
                         className="min-w-0 font-mono"
                       />
                       <Input density="compact"
@@ -408,7 +407,7 @@ export function AgentProvidersSettings() {
                         data-tip={t('settings.agent.custom.editEfforts')}
                         onClick={() => void editEfforts(current, index, model)}
                         className={`ml-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-[var(--r-control)] hover:bg-hover ${
-                          model.efforts?.length ? 'text-accent' : 'text-muted'
+                          model.efforts !== undefined ? 'text-accent' : 'text-muted'
                         }`}
                       >
                         <Icon name="edit" size={12} />
@@ -506,7 +505,7 @@ export function AgentProvidersSettings() {
           onClose={() => setEditingModel(null)}
           onReset={() => setModel(current, editingModel, {
             id: draftModels[editingModel].id, label: undefined,
-            contextWindow: undefined, maxOutputTokens: undefined,
+            contextWindow: undefined, maxOutputTokens: undefined, efforts: undefined,
           })}
         />
       ) : null}

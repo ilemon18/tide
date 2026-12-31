@@ -5,7 +5,7 @@
 
 use std::collections::HashMap;
 use std::ffi::OsString;
-use std::io::Read;
+use std::io::{BufRead, BufReader, Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::mpsc;
@@ -68,7 +68,7 @@ pub struct AgentModelInfo {
 pub struct AgentCatalog {
     pub provider: String,
     pub models: Vec<AgentModelInfo>,
-    /// Levels offered for the CLI default model (and for custom ids)
+    /// Levels reported for the CLI default model, or provider fallback if unknown.
     pub efforts: Vec<String>,
     pub default_model: String,
 }
@@ -570,31 +570,77 @@ pub fn installed(id: &str) -> Option<AgentProviderInfo> {
     scan(false).into_iter().find(|p| p.id == id && p.installed)
 }
 
-fn claude_catalog() -> AgentCatalog {
-    let efforts: Vec<String> = ["low", "medium", "high", "xhigh", "max"]
-        .iter()
-        .map(|s| s.to_string())
-        .collect();
-    let models = [
-        ("sonnet", "Claude Sonnet"),
-        ("opus", "Claude Opus"),
-        ("haiku", "Claude Haiku"),
-    ]
-    .iter()
-    .map(|(id, label)| AgentModelInfo {
-        id: (*id).to_string(),
-        label: (*label).to_string(),
-        efforts: efforts.clone(),
-        default_effort: String::new(),
-        context_window: None,
-    })
-    .collect();
-    AgentCatalog {
-        provider: "claude".into(),
-        models,
-        efforts,
-        default_model: String::new(),
+const CLAUDE_FALLBACK_EFFORTS: &[&str] = &["low", "medium", "high", "xhigh", "max"];
+
+fn claude_fallback() -> AgentCatalog {
+    // An unavailable catalog must not look like a successful discovery that removed models.
+    let efforts = CLAUDE_FALLBACK_EFFORTS.iter().map(|s| s.to_string()).collect();
+    AgentCatalog { provider: "claude".into(), models: Vec::new(), efforts, default_model: String::new() }
+}
+
+#[derive(serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct ClaudeModelCapability {
+    value: String,
+    display_name: String,
+    #[serde(default)]
+    resolved_model: String,
+    #[serde(default)]
+    supports_effort: Option<bool>,
+    #[serde(default)]
+    supported_effort_levels: Option<Vec<String>>,
+}
+
+fn claude_model_efforts(model: &ClaudeModelCapability) -> Vec<String> {
+    if model.supports_effort == Some(false) { return Vec::new(); }
+    let mut levels = Vec::new();
+    if let Some(reported) = &model.supported_effort_levels {
+        for level in reported {
+            if !level.is_empty() && !levels.contains(level) { levels.push(level.clone()); }
+        }
+    } else if model.supports_effort == Some(true) {
+        levels = CLAUDE_FALLBACK_EFFORTS.iter().map(|s| s.to_string()).collect();
     }
+    levels
+}
+
+fn catalog_from_claude(capabilities: Vec<ClaudeModelCapability>) -> Option<AgentCatalog> {
+    let default = capabilities.iter().find(|model| model.value == "default");
+    let efforts = default.map(claude_model_efforts).unwrap_or_default();
+    let default_model = default.and_then(|entry| {
+        capabilities.iter().find(|model| model.value != "default"
+            && !entry.resolved_model.is_empty() && model.resolved_model == entry.resolved_model)
+    }).map(|entry| entry.value.clone()).unwrap_or_default();
+    let models: Vec<_> = capabilities.into_iter().filter(|model| model.value != "default" && !model.value.is_empty())
+        .map(|model| {
+            let efforts = claude_model_efforts(&model);
+            AgentModelInfo { id: model.value, label: model.display_name, efforts,
+                default_effort: String::new(), context_window: None }
+        }).collect();
+    if models.is_empty() { return None; }
+    Some(AgentCatalog { provider: "claude".into(), models, efforts, default_model })
+}
+
+fn claude_catalog() -> AgentCatalog {
+    let Some(command) = installed("claude").and_then(|info| info.command) else { return claude_fallback(); };
+    let args: Vec<String> = ["-p", "--verbose", "--input-format", "stream-json", "--output-format",
+        "stream-json", "--no-session-persistence", "--setting-sources", "user",
+        "--strict-mcp-config", "--mcp-config", r#"{"mcpServers":{}}"#,
+        "--settings", r#"{"disableAllHooks":true}"#, "--tools", ""].iter().map(|arg| (*arg).into()).collect();
+    probe_agent_json(Path::new(&command), &args, |mut input, mut reader| {
+        send_json(&mut input, serde_json::json!({"type":"control_request","request_id":"tide-catalog",
+            "request":{"subtype":"initialize","hooks":null}}))?;
+        let mut line = String::new();
+        loop {
+            line.clear();
+            if reader.read_line(&mut line).ok()? == 0 { return None; }
+            let Ok(value) = serde_json::from_str::<serde_json::Value>(&line) else { continue; };
+            if value["type"] == "control_response" && value["response"]["request_id"] == "tide-catalog" {
+                if value["response"]["subtype"] != "success" { return None; }
+                return serde_json::from_value(value["response"]["response"]["models"].clone()).ok();
+            }
+        }
+    }).and_then(catalog_from_claude).unwrap_or_else(claude_fallback)
 }
 
 #[derive(serde::Deserialize)]
@@ -621,8 +667,116 @@ struct DebugModel {
 
 #[derive(serde::Deserialize)]
 struct DebugCatalog {
-    #[serde(default)]
     models: Vec<DebugModel>,
+}
+
+#[derive(serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct ServerModel {
+    id: String,
+    display_name: String,
+    #[serde(default)]
+    hidden: bool,
+    #[serde(default)]
+    is_default: bool,
+    supported_reasoning_efforts: Vec<ServerEffort>,
+    default_reasoning_effort: String,
+}
+
+#[derive(serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct ServerEffort {
+    reasoning_effort: String,
+}
+
+#[derive(serde::Deserialize)]
+struct ServerModelPage {
+    data: Vec<ServerModel>,
+}
+
+// Run a catalog-only handshake; never send a user prompt or start a turn.
+// Bound total output, elapsed time and the child process tree lifetime.
+fn probe_agent_json<T: Send + 'static>(
+    program: &Path, args: &[String],
+    probe: impl FnOnce(std::process::ChildStdin, BufReader<std::io::Take<std::process::ChildStdout>>) -> Option<T> + Send + 'static,
+) -> Option<T> {
+    let mut command = build_command(program, args);
+    configure_agent_environment(&mut command);
+    #[cfg(unix)]
+    {
+        use std::os::unix::process::CommandExt;
+        command.process_group(0);
+    }
+    let mut child = command.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn().ok()?;
+    let result = (|| {
+        let input = child.stdin.take()?;
+        let output = child.stdout.take()?;
+        let (tx, rx) = mpsc::channel();
+        std::thread::spawn(move || {
+            let _ = tx.send(probe(input, BufReader::new(output.take(MAX_CATALOG_BYTES as u64))));
+        });
+        rx.recv_timeout(Duration::from_secs(15)).ok().flatten()
+    })();
+    crate::commands::git_actions::kill_process_tree(&mut child);
+    result
+}
+
+fn send_json(input: &mut impl Write, value: serde_json::Value) -> Option<()> {
+    writeln!(input, "{value}").ok()?;
+    input.flush().ok()
+}
+
+fn read_server_catalog(program: &Path) -> Option<ServerModelPage> {
+    let args = ["app-server".into(), "--listen".into(), "stdio://".into()];
+    probe_agent_json(program, &args, |mut input, mut reader| {
+        send_json(&mut input, serde_json::json!({"id":1,"method":"initialize","params":{
+            "clientInfo":{"name":"tide-model-catalog","title":"Tide","version":env!("CARGO_PKG_VERSION")},
+            "capabilities":{"experimentalApi":true}}}))?;
+        read_rpc_result(&mut reader, 1)?;
+        send_json(&mut input, serde_json::json!({"method":"initialized"}))?;
+        send_json(&mut input, serde_json::json!({"id":2,"method":"model/list","params":{"limit":100,"includeHidden":false}}))?;
+        serde_json::from_value(read_rpc_result(&mut reader, 2)?).ok()
+    })
+}
+
+fn read_rpc_result(reader: &mut impl BufRead, id: u64) -> Option<serde_json::Value> {
+    let mut line = String::new();
+    loop {
+        line.clear();
+        if reader.read_line(&mut line).ok()? == 0 { return None; }
+        let Ok(value) = serde_json::from_str::<serde_json::Value>(&line) else { continue; };
+        if value["id"].as_u64() == Some(id) {
+            return value.get("result").cloned();
+        }
+    }
+}
+
+fn catalog_from_server(page: ServerModelPage, debug: Option<&DebugCatalog>) -> Option<AgentCatalog> {
+    let mut default_model = String::new();
+    let mut models = Vec::new();
+    for model in page.data {
+        if model.id.is_empty() || model.hidden { continue; }
+        if model.is_default { default_model = model.id.clone(); }
+        let context_window = debug.and_then(|catalog| catalog.models.iter()
+            .find(|item| item.slug == model.id)).and_then(|item| catalog_context_window(item.context_window));
+        let mut efforts = Vec::new();
+        for level in model.supported_reasoning_efforts {
+            if !level.reasoning_effort.is_empty() && !efforts.contains(&level.reasoning_effort) {
+                efforts.push(level.reasoning_effort);
+            }
+        }
+        models.push(AgentModelInfo {
+            label: if model.display_name.is_empty() { model.id.clone() } else { model.display_name },
+            id: model.id,
+            efforts,
+            default_effort: model.default_reasoning_effort,
+            context_window,
+        });
+    }
+    if models.is_empty() { return None; }
+    let efforts = models.iter().find(|model| model.id == default_model)
+        .map(|model| model.efforts.clone()).unwrap_or_else(|| codex_fallback().efforts);
+    Some(AgentCatalog { provider: "codex".into(), models, efforts, default_model })
 }
 
 const CODEX_FALLBACK_EFFORTS: &[&str] = &["low", "medium", "high", "xhigh"];
@@ -651,20 +805,26 @@ fn codex_catalog() -> AgentCatalog {
         &["debug".to_string(), "models".to_string()],
         Duration::from_secs(15),
     );
-    let Some(parsed) = output
+    let parsed = output
         .filter(|output| output.success)
-        .and_then(|output| parse_debug_catalog(&output.stdout).or_else(|| parse_debug_catalog(&output.stderr)))
-    else {
-        return codex_fallback();
-    };
+        .and_then(|output| parse_debug_catalog(&output.stdout).or_else(|| parse_debug_catalog(&output.stderr)));
+    // debug/models exposes context windows but not the desktop's default model.
+    if let Some(catalog) = read_server_catalog(Path::new(&command))
+        .and_then(|page| catalog_from_server(page, parsed.as_ref())) {
+        return catalog;
+    }
+    let Some(parsed) = parsed else { return codex_fallback(); };
+    catalog_from_debug(parsed)
+}
 
+fn catalog_from_debug(parsed: DebugCatalog) -> AgentCatalog {
     let mut models = Vec::new();
     let mut union: Vec<String> = Vec::new();
     for model in parsed.models {
         if model.slug.is_empty() {
             continue;
         }
-        if matches!(model.visibility.as_deref(), Some("hidden") | Some("none")) {
+        if matches!(model.visibility.as_deref(), Some("hide") | Some("hidden") | Some("none")) {
             continue;
         }
         let mut efforts = Vec::new();
@@ -694,7 +854,7 @@ fn codex_catalog() -> AgentCatalog {
     }
 
     // A stable, intuitive order: cheap to expensive, unknown levels last.
-    let order = ["minimal", "low", "medium", "high", "xhigh", "max", "ultra"];
+    let order = ["minimal", "low", "medium", "high", "xhigh", "max", "ultra", "persistent"];
     union.sort_by_key(|level| {
         order
             .iter()
@@ -778,7 +938,7 @@ fn catalog_context_window(window: Option<u64>) -> Option<u64> {
 #[cfg(test)]
 mod capability_tests {
     use super::{
-        catalog_context_window, codex_fallback, fork_help_supported, parse_debug_catalog,
+        catalog_context_window, catalog_from_claude, catalog_from_debug, catalog_from_server, codex_fallback, fork_help_supported, parse_debug_catalog, ServerModelPage,
         parse_login_shell_environment, parse_version, newest_versioned_candidate, DebugCatalog,
         LOGIN_ENV_END, LOGIN_ENV_FIELDS, LOGIN_ENV_SCRIPT, LOGIN_ENV_START,
     };
@@ -799,6 +959,46 @@ mod capability_tests {
         .expect("catalog");
         assert_eq!(catalog_context_window(parsed.models[0].context_window), Some(1_000_000));
         assert_eq!(catalog_context_window(parsed.models[1].context_window), None);
+    }
+
+    #[test]
+    fn claude_initialize_keeps_new_models_aliases_and_model_specific_levels() {
+        let models = serde_json::from_str(r#"[
+          {"value":"default","displayName":"Default","resolvedModel":"opus-new","supportsEffort":true,"supportedEffortLevels":["low","max"]},
+          {"value":"opus","displayName":"Opus","resolvedModel":"opus-new","supportsEffort":true,"supportedEffortLevels":["low","max"]},
+          {"value":"fable","displayName":"Fable","supportsEffort":true,"supportedEffortLevels":["medium","high","xhigh"]},
+          {"value":"haiku","displayName":"Haiku","supportsEffort":false}
+        ]"#).unwrap();
+        let catalog = catalog_from_claude(models).unwrap();
+        assert_eq!(catalog.default_model, "opus");
+        assert_eq!(catalog.efforts, ["low", "max"]);
+        assert_eq!(catalog.models.len(), 3);
+        assert_eq!(catalog.models[1].id, "fable");
+        assert_eq!(catalog.models[1].efforts, ["medium", "high", "xhigh"]);
+        assert!(catalog.models[2].efforts.is_empty());
+    }
+
+    #[test]
+    fn server_catalog_preserves_the_official_model_specific_levels_and_default() {
+        let page: ServerModelPage = serde_json::from_str(r#"{"data":[
+          {"id":"astra","displayName":"Astra","isDefault":true,"hidden":false,
+           "supportedReasoningEfforts":[{"reasoningEffort":"low"},{"reasoningEffort":"max"},{"reasoningEffort":"ultra"},{"reasoningEffort":"persistent"}],"defaultReasoningEffort":"low"},
+          {"id":"luna","displayName":"Luna","supportedReasoningEfforts":[{"reasoningEffort":"low"},{"reasoningEffort":"max"}],"defaultReasoningEffort":"low"},
+          {"id":"internal","displayName":"Internal","hidden":true,"supportedReasoningEfforts":[],"defaultReasoningEffort":"low"}
+        ]}"#).expect("model/list");
+        let debug = parse_debug_catalog(r#"{"models":[{"slug":"astra","context_window":1000000}]}"#).unwrap();
+        let catalog = catalog_from_server(page, Some(&debug)).unwrap();
+        assert_eq!(catalog.default_model, "astra");
+        assert_eq!(catalog.models.len(), 2);
+        assert_eq!(catalog.efforts, ["low", "max", "ultra", "persistent"]);
+        assert_eq!(catalog.models[0].context_window, Some(1_000_000));
+        assert_eq!(catalog.models[1].efforts, ["low", "max"]);
+    }
+
+    #[test]
+    fn debug_fallback_hides_internal_models() {
+        let parsed = parse_debug_catalog(r#"{"models":[{"slug":"internal","visibility":"hide"},{"slug":"public","visibility":"list"}]}"#).unwrap();
+        assert_eq!(catalog_from_debug(parsed).models[0].id, "public");
     }
 
     #[test]

@@ -5,6 +5,7 @@ import { useVoicePreview } from './agentVoiceDraft'
 import { defaultVoice } from './agentVoice'
 import { useVoiceInput } from './useVoiceInput'
 
+const flushAsync = vi.fn(async () => {})
 const api = vi.hoisted(() => ({
   voiceStart: vi.fn(),
   voiceFinish: vi.fn().mockResolvedValue(undefined),
@@ -23,7 +24,7 @@ vi.mock('../store/settings', () => ({
         service: { id: 'test', baseUrl: 'https://example.org/v1' },
       },
       customProviders: [],
-      flushAsync: async () => {},
+      flushAsync,
     }),
   },
 }))
@@ -131,5 +132,39 @@ it('keeps model context and offers no retry of discarded audio on billing failur
   expect(hook.result.current.state).toMatchObject({
     phase: 'failed', model: 'gpt-transcribe', retry: false, recordAgain: false,
   })
+  hook.unmount()
+})
+
+it('releases retained audio when retry setup fails before IPC', async () => {
+  api.voiceStart.mockClear().mockRejectedValueOnce({ code: 'voice.network' })
+  api.voiceCancel.mockClear()
+  const hook = renderHook(() => useVoiceInput('chat'))
+  await act(async () => hook.result.current.start())
+  flushAsync.mockRejectedValueOnce({ code: 'io.other' })
+  await act(async () => hook.result.current.start(true))
+  expect(api.voiceStart).toHaveBeenCalledOnce()
+  expect(api.voiceCancel).toHaveBeenCalledWith(api.voiceStart.mock.calls[0][0])
+  expect(hook.result.current.state.retry).toBe(false)
+  hook.unmount()
+})
+
+it.each(['voice.focusLost', 'voice.interrupted'])('offers another recording for %s without permission prompts', async code => {
+  api.voiceStart.mockRejectedValueOnce({ code })
+  const hook = renderHook(() => useVoiceInput('chat'))
+  await act(async () => hook.result.current.start())
+  expect(hook.result.current.state).toMatchObject({ device: false, recordAgain: true, retry: false })
+  hook.unmount()
+})
+
+it('keeps the transcript and updates the reason until insertion succeeds', async () => {
+  api.voiceStart.mockResolvedValueOnce('words')
+  const insert = vi.fn().mockReturnValueOnce('voice.composing').mockReturnValueOnce('voice.pasteSelection').mockReturnValueOnce(true)
+  const hook = renderHook(() => useVoiceInput('chat', insert))
+  await act(async () => hook.result.current.start())
+  expect(hook.result.current.state).toMatchObject({ text: 'words', error: 'voice.composing' })
+  act(() => hook.result.current.manual())
+  expect(hook.result.current.state).toMatchObject({ text: 'words', error: 'voice.pasteSelection' })
+  act(() => hook.result.current.manual())
+  expect(hook.result.current.state.phase).toBe('idle')
   hook.unmount()
 })

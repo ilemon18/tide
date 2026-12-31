@@ -59,6 +59,9 @@ export const budget = {
   gitPreviewLines: (expanded = false) => Math.floor((expanded ? previewLimits.expanded : preview).lines / (lightMemory() ? previewLimits.lightDivisor : 1)),
   /** Context snapshot limits; request hard limits mirror agent/mod.rs. */
   agentAttachments: () => 8,
+  /** Mirror MAX_IMAGE_BYTES in commands/fs.rs before copying clipboard data into IPC. */
+  agentImageBytes: () => 32 * 1024 * 1024,
+  agentThumbnailPixels: () => lightMemory() ? 120 : 240,
   /** Primary-window Agent session, matching the tab cap in agent/store.rs. */
   agentSessionTabs: () => 8,
   agentRecoveryChars: (existing = false) => !existing && lightMemory() ? 256_000 : 512_000,

@@ -20,7 +20,7 @@ export type CustomModel = {
   id: string
   /** Display name; the id when empty */
   label?: string
-  /** Reasoning levels this model accepts; empty inherits the catalog's list */
+  /** Reasoning levels this model accepts; absent auto-detects, empty disables explicit control */
   efforts?: string[]
   /**
    * Tokens this model holds. Both CLIs under-report a model they do not know: Codex falls back to
@@ -149,7 +149,7 @@ export function normalizeCustomModel(value: unknown): CustomModel | null {
   return {
     id,
     ...(label ? { label } : {}),
-    ...(efforts.length > 0 ? { efforts } : {}),
+    ...(Array.isArray(raw.efforts) ? { efforts } : {}),
     ...(contextWindow ? { contextWindow } : {}),
     ...(maxOutputTokens ? { maxOutputTokens } : {}),
     // Only an explicit `false` disables the entry; anything else stays selectable.
@@ -269,6 +269,7 @@ export function customProvidersEqual(
         (model.enabled !== false) === (other.enabled !== false) &&
         (model.contextWindow ?? 0) === (other.contextWindow ?? 0) &&
         (model.maxOutputTokens ?? 0) === (other.maxOutputTokens ?? 0) &&
+        (model.efforts === undefined) === (other.efforts === undefined) &&
         leftEfforts.length === rightEfforts.length &&
         leftEfforts.every((effort, effortIndex) => effort === rightEfforts[effortIndex])
       )

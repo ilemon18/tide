@@ -21,3 +21,13 @@ it('allows only explicit formats for unknown models and never imports credential
     expect(voiceBase({ ...voice, protocol: 'chat', service: { ...voice.service, baseUrl } }, [])).toBe('')
   }
 })
+
+it('rejects a disabled model even when typed directly', () => {
+  const provider = {
+    id: 'p', name: 'p', cli: 'codex', enabled: true, hasApiKey: false, wireApi: 'responses',
+    baseUrl: 'https://example.org', models: [{ id: 'whisper-1', enabled: false }],
+  } satisfies import('./customProviders').CustomProvider
+  const voice = { ...defaultVoice, providerId: 'p', model: 'whisper-1' }
+  expect(voiceBase(voice, [provider])).toBe('')
+  expect(voiceBase(voice, [{ ...provider, models: [] }])).toBe(provider.baseUrl)
+})

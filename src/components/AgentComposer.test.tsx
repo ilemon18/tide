@@ -281,6 +281,18 @@ it('uses the same send action to enqueue while running', () => {
   expect(onSend).toHaveBeenCalledOnce()
 })
 
+it('pastes images in clipboard order and stops at the first rejection without editing or sending text', async () => {
+  const onAttachFile = vi.fn<(file: File) => Promise<boolean>>().mockResolvedValueOnce(true).mockResolvedValueOnce(false)
+  const { input, onDraft, onSend } = composer({ onAttachFile })
+  const files = ['one', 'two', 'three'].map(name => new File([name], name + '.png', { type: 'image/png' }))
+  await act(async () => {
+    expect(fireEvent.paste(input, { clipboardData: { files, getData: () => 'ignored' } })).toBe(false)
+  })
+  expect(onAttachFile.mock.calls.map(([file]) => file.name)).toEqual(['one.png', 'two.png'])
+  expect(onDraft).not.toHaveBeenCalled()
+  expect(onSend).not.toHaveBeenCalled()
+})
+
 it('turns multi-line and long pastes into inline chips while keeping short one-line paste native', () => {
   const onPasteText = vi.fn((text: string) => text === 'rejected\npaste' ? null : { token: '{{tide-paste:new}}', text: 'hello{{tide-paste:new}}' })
   const { input } = composer({ onPasteText })
@@ -568,11 +580,16 @@ it('inserts dictation as one undoable edit and rejects stale selections', () => 
   act(()=>view.dispatch({selection:{anchor:1,head:4}}))
   const selection = ref.current!.voiceRange()!
   act(()=>{
-    expect(ref.current!.insertVoice(selection,'i',()=>false)).toBe(false)
+    expect(ref.current!.insertVoice(selection,'i',()=>false)).toBe('error.agent.requestTooLarge')
+    expect(ref.current!.insertVoice(selection,'{{tide-paste:x}}',()=>true)).toBe('voice.reservedText')
     expect(ref.current!.insertVoice(selection,'i',()=>true)).toBe(true)
     expect(ref.current!.insertVoice(selection,'late',()=>true)).toBe(false)
   })
   expect(view.state.doc.toString()).toBe('hio')
   act(()=>{undo(view)})
   expect(view.state.doc.toString()).toBe('hello')
+  act(() => {
+    ref.current!.setValue('{{tide-paste:x}}', 4)
+    expect(ref.current!.insertVoice(ref.current!.voiceRange()!, 'x', () => true)).toBe('voice.pasteSelection')
+  })
 })

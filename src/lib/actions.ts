@@ -1,6 +1,7 @@
 import { open as openDialog } from '@tauri-apps/plugin-dialog'
 import { api, errorText } from './ipc'
-import { basename, dirname } from './paths'
+import { basename, dirname, humanSize } from './paths'
+import { isImagePath } from './media'
 import { resolveFileOpenDestination, routeDroppedPaths } from './fileOpen'
 import { activeRoot, useWorkspace } from '../store/workspace'
 import { fileTabId, useTabs, type TabGroupId } from '../store/tabs'
@@ -555,14 +556,20 @@ function attachmentName(name: string, type: string): string {
  */
 export async function attachDroppedFile(chatId: string, root: string, file: File): Promise<boolean> {
   try {
-    const name = attachmentName(file.name, file.type)
-    const bytes = new Uint8Array(await file.arrayBuffer())
-    const stored = await api.writeBinaryFile(root, name, bytes)
-    if (!useAgent.getState().attachFile(chatId, stored.path, file.name || name)) {
+    const limit = budget.agentImageBytes()
+    if (file.size > limit) {
+      useUi.getState().toast(t('error.fs.imageTooLarge', { size: humanSize(file.size), limit: humanSize(limit) }), 'error')
+      return false
+    }
+    const draft = useAgent.getState().chatDrafts[chatId]
+    if ((draft?.attachments?.length ?? 0) >= budget.agentAttachments()) {
       useUi.getState().toast(t('agent.context.limit'), 'error')
       return false
     }
-    return true
+    const name = attachmentName(file.name, file.type)
+    const bytes = new Uint8Array(await file.arrayBuffer())
+    const stored = await api.writeBinaryFile(root, name, bytes)
+    return useAgent.getState().attachFile(chatId, stored.path, file.name || name)
   } catch (error) {
     useUi.getState().toast(errorText(error), 'error')
     return false
@@ -602,6 +609,7 @@ async function readDroppedFile(path: string): Promise<{ path: string; label: str
   const label = basename(path) || path
   try {
     const grant = await api.grantFile(path)
+    if (isImagePath(grant.path)) return { path: grant.path, label, text: '' }
     const payload = await api.readFile(grant.path, '')
     const text = payload.binary || !payload.content ? '' : payload.content
     return {

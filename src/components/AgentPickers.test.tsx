@@ -188,6 +188,7 @@ it('maps every slider stop to an exact effort value without inventing intermedia
   expect(slider.max).toBe('2')
   expect(slider.value).toBe('0')
   expect(slider.getAttribute('aria-valuetext')).toBe(t('agent.picker.defaultEffort'))
+  expect(screen.queryByText(t('agent.effort.costHint'))).toBeNull()
 
   fireEvent.change(slider, { target: { value: '1' } })
   view.rerender(<ModelReasoningPicker {...props} onEffort={onEffort} effort="low" />)
@@ -195,6 +196,30 @@ it('maps every slider stop to an exact effort value without inventing intermedia
   view.rerender(<ModelReasoningPicker {...props} onEffort={onEffort} effort="high" />)
   fireEvent.change(slider, { target: { value: '0' } })
   expect(onEffort.mock.calls).toEqual([['low'], ['high'], ['']])
+})
+
+it('offers the official default model persistent effort and keeps the exact protocol value', () => {
+  const previous = agentState.catalogs.codex
+  agentState.catalogs.codex = {
+    ...previous, defaultModel: 'astra',
+    models: [{ id: 'astra', label: 'Astra', efforts: ['low', 'medium', 'high', 'xhigh', 'max', 'ultra', 'persistent'], defaultEffort: 'medium' }],
+  }
+  try {
+    const { onEffort } = renderModelReasoning({ model: '', effort: 'persistent' })
+    fireEvent.click(screen.getByRole('button', {
+      name: name => name.includes(t('agent.effort.persistent')),
+    }))
+    const slider = screen.getByRole('slider', { name: t('agent.picker.reasoning') }) as HTMLInputElement
+    expect(slider.max).toBe('7')
+    expect(slider.value).toBe('7')
+    expect(slider.getAttribute('aria-valuetext')).toBe(t('agent.effort.persistent'))
+    const costHint = screen.getByText(t('agent.effort.costHint'))
+    expect(slider.getAttribute('aria-describedby')).toBe(costHint.id)
+    fireEvent.change(slider, { target: { value: '6' } })
+    expect(onEffort).toHaveBeenCalledWith('ultra')
+  } finally {
+    agentState.catalogs.codex = previous
+  }
 })
 
 it('does not render a slider when the selected model reports no reasoning levels', () => {

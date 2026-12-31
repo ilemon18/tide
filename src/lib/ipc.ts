@@ -613,6 +613,8 @@ export type AgentProbeResult = {
 /** A model's context window resolved from the CLI catalog or the provider's metadata endpoint */
 export type AgentModelWindowResult = {
   contextWindow: number | null
+  /** Reported reasoning levels. Empty means the endpoint does not accept explicit levels. */
+  efforts?: string[]
   source: 'catalog' | 'endpoint' | null
   /** Empty on success or when a successful response lacked the field; error detail otherwise */
   detail: string
@@ -621,7 +623,7 @@ export type AgentModelWindowResult = {
 export type AgentCatalog = {
   provider: string
   models: AgentModelInfo[]
-  /** Union of reported levels; model-specific entries take precedence */
+  /** Reported default-model levels, or provider fallback when the default is unknown. */
   efforts: string[]
   defaultModel: string
 }

@@ -8,7 +8,7 @@ import type { VoiceRange } from './AgentComposerEditor'
 import { type ReactNode, type RefObject, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { AgentComposerEditor, type AgentComposerEditorHandle } from './AgentComposerEditor'
 import { errorText, type AgentContextAttachment, type AgentMention, type AgentPermissionMode, type DirEntryInfo } from '../lib/ipc'
-import { AgentAttachments } from './AgentAttachments'
+import { AgentAttachments, isImageAttachment } from './AgentAttachments'
 import type { AgentCommandId, AgentCommandOption, AgentPromptCommandId, AgentSkillRef, ComposerTrigger } from '../lib/agentCommand'
 import {
   prepareAgentRequest,
@@ -423,8 +423,8 @@ export function AgentComposer({
       target.doc.toString() !== (current?.text ?? '')) return false
     const inserted = editorRef.current?.insertVoice(target,text,next =>
       prepareAgentRequest(chat,{...current,mentions:current?.mentions ?? [],text:next}).requestChars <= budget.agentCompactChars())
-    if (inserted) setTrigger(null)
-    return !!inserted
+    if (inserted === true) setTrigger(null)
+    return inserted ?? false
   }, showVoice ? voiceTab : undefined)
   const phase = showVoice ? voice.state.phase : 'idle'
   const activeVoice = phase !== 'idle'
@@ -602,14 +602,21 @@ export function AgentComposer({
     return false
   }
 
+  const top = topAttachments(draft, attachments)
+  // Existing conversations are bottom-aligned. Balance the extra row in a centered new chat
+  // so its editor and send button also stay put while the top edge moves up.
+  const balanceImages = outlined && top.some(isImageAttachment)
   return (
     // `data-agent-drop` belongs to the whole chat panel (see AgentChat): one marker per chat, so a
     // nested one here would let the hit test disagree with itself. This frame only renders the
     // highlight for a drop the panel already claimed.
     <div ref={composerRef}
       data-drop-active={dropActive ? 'true' : undefined}
-      className={`tide-composer relative flex min-w-0 flex-col gap-1.5 ${outlined ? 'rounded-[var(--r-popup)] border border-line bg-agent-field p-3' : ''}`}>
-      <AgentAttachments attachments={topAttachments(draft, attachments)} onRemove={onRemoveAttachment} previewImages />
+      className={`tide-composer relative flex min-w-0 flex-col gap-1.5 [--photo-size:clamp(64px,14vh,120px)] ${outlined ? 'rounded-[var(--r-popup)] border border-line bg-agent-field p-3' : ''} ${balanceImages ? 'mb-[calc(var(--photo-size)+0.75rem)]' : ''}`}>
+      <AgentAttachments attachments={top} previewImages onRemove={onRemoveAttachment && (id => {
+        onRemoveAttachment(id)
+        editorRef.current?.focus()
+      })} />
       {command || skills.length > 0 || mentions.length > 0 ? (
         <div className="flex flex-wrap gap-1">
           {command ? (

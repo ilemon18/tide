@@ -948,11 +948,12 @@ const ChatComposer = memo(function ChatComposer({
       mentions={draft.mentions}
       attachments={draft.attachments}
       onRemoveAttachment={id => {
-        const item = draft.attachments?.find(attachment => attachment.id === id)
-        if (item?.kind === 'pasted-text') useAgent.getState().removePastedText(chatId, id)
-        else useAgent.getState().setChatDraft(chatId, {
-          attachments: draft.attachments?.filter(attachment => attachment.id !== id),
-        })
+        const state = useAgent.getState()
+        const attachments = state.chatDrafts[chatId]?.attachments
+        const item = attachments?.find(attachment => attachment.id === id)
+        if (!item) return
+        if (item.kind === 'pasted-text') state.removePastedText(chatId, id)
+        else state.setChatDraft(chatId, { attachments: attachments?.filter(attachment => attachment.id !== id) })
       }}
       onRemovePastedText={id => useAgent.getState().removePastedText(chatId, id)}
       command={draft.command}

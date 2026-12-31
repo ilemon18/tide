@@ -2,13 +2,16 @@ import { beforeEach, expect, it, vi } from 'vitest'
 
 const { api, agent, ui } = vi.hoisted(() => ({
   api: { grantFile: vi.fn(), readFile: vi.fn() },
-  agent: { attachFile: vi.fn<(chatId: string, path: string, label?: string, text?: string) => boolean>(() => true) },
+  agent: {
+    chatDrafts: { chat: { attachments: [] as unknown[] } },
+    attachFile: vi.fn<(chatId: string, path: string, label?: string, text?: string) => boolean>(() => true),
+  },
   ui: { toast: vi.fn() },
 }))
 
 vi.mock('@tauri-apps/plugin-dialog', () => ({ open: vi.fn() }))
 vi.mock('./ipc', () => ({ api, errorText: (error: unknown) => String(error) }))
-vi.mock('./paths', () => ({ basename: (path: string) => path.split('/').pop() ?? path }))
+vi.mock('./paths', () => ({ basename: (path: string) => path.split('/').pop() ?? path, humanSize: String }))
 vi.mock('./fileOpen', () => ({ resolveFileOpenDestination: vi.fn(), routeDroppedPaths: vi.fn() }))
 vi.mock('../store/workspace', () => ({ activeRoot: vi.fn(), useWorkspace: { getState: () => ({}) } }))
 vi.mock('../store/tabs', () => ({ useTabs: { getState: () => ({}) } }))
@@ -26,12 +29,14 @@ vi.mock('../store/watcher', () => ({
 }))
 vi.mock('../i18n', () => ({ t: (key: string) => key }))
 
-import { attachDroppedPaths } from './actions'
+import { attachDroppedFile, attachDroppedPaths } from './actions'
+import { budget } from './memoryBudget'
 
 const granted = (path: string) => ({ path, size: 10, mtime: 0, exists: true })
 
 beforeEach(() => {
   vi.clearAllMocks()
+  agent.chatDrafts.chat.attachments = []
   api.grantFile.mockImplementation(async (path: string) => granted(path))
   api.readFile.mockResolvedValue({ content: '# Spec\nbody', size: 10, mtime: 0, binary: false })
   agent.attachFile.mockReturnValue(true)
@@ -45,10 +50,32 @@ it('carries a dropped text file inline, so the model can read it outside its san
   )
 })
 
+it('rejects oversized and excess clipboard images before copying their bytes', async () => {
+  const arrayBuffer = vi.fn()
+  const paste = (size: number) => {
+    const file = new File([], 'shot.png', { type: 'image/png' })
+    Object.defineProperties(file, { size: { value: size }, arrayBuffer: { value: arrayBuffer } })
+    return attachDroppedFile('chat', '/repo', file)
+  }
+  expect(await paste(budget.agentImageBytes() + 1)).toBe(false)
+  expect(ui.toast).toHaveBeenCalledWith('error.fs.imageTooLarge', 'error')
+  agent.chatDrafts.chat.attachments = Array(budget.agentAttachments()).fill({})
+  expect(await paste(10)).toBe(false)
+  expect(ui.toast).toHaveBeenCalledWith('agent.context.limit', 'error')
+  expect(arrayBuffer).not.toHaveBeenCalled()
+})
+
+it('uses the granted image path directly without a text read', async () => {
+  api.grantFile.mockResolvedValue(granted('/canonical/shot.PNG'))
+  await attachDroppedPaths('chat', ['/external/shot.PNG'])
+  expect(api.readFile).not.toHaveBeenCalled()
+  expect(agent.attachFile).toHaveBeenCalledWith('chat', '/canonical/shot.PNG', 'shot.PNG', '')
+})
+
 it('keeps the path form for a binary file, which has no text to inline', async () => {
   api.readFile.mockResolvedValue({ content: '', size: 10, mtime: 0, binary: true })
-  await attachDroppedPaths('chat', ['/Users/me/Downloads/shot.png'])
-  expect(agent.attachFile).toHaveBeenCalledWith('chat', '/Users/me/Downloads/shot.png', 'shot.png', '')
+  await attachDroppedPaths('chat', ['/Users/me/Downloads/data.bin'])
+  expect(agent.attachFile).toHaveBeenCalledWith('chat', '/Users/me/Downloads/data.bin', 'data.bin', '')
 })
 
 it('keeps the path form when the file exceeds the inline limit instead of truncating it', async () => {

@@ -48,9 +48,16 @@ export function voiceProtocol(v: VoiceSettings) {
     return 'transcriptions'
 }
 
+export type VoiceInsertResult = boolean | 'voice.composing' | 'voice.pasteSelection' | 'voice.reservedText' | 'error.agent.requestTooLarge'
+
+export function disabledVoiceModel(v: VoiceSettings, providers: CustomProvider[]) {
+  return !!v.providerId && providers.find(p => p.enabled && p.id === v.providerId)
+    ?.models.some(m => m.id === v.model && m.enabled === false) === true
+}
+
 export function voiceBase(v: VoiceSettings, providers: CustomProvider[]) {
   const source = v.providerId ? providers.find((p) => p.enabled && p.id === v.providerId) : v.service
-  if (!source?.id || !v.model || !voiceProtocol(v) || !/^[a-z-]{1,16}$/i.test(v.language)) return ''
+  if (disabledVoiceModel(v, providers) || !source?.id || !v.model || !voiceProtocol(v) || !/^[a-z-]{1,16}$/i.test(v.language)) return ''
   const base = source.baseUrl.trim().replace(/\/+$/, '')
   try {
     const u = new URL(base)
