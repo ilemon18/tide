@@ -6,11 +6,13 @@ import {
   useMemo,
   useRef,
   useState,
+  type CSSProperties,
   type ReactNode,
   type RefObject,
 } from 'react'
 import { flushSync } from 'react-dom'
 import { EditorState } from '@codemirror/state'
+import { foldedRanges } from '@codemirror/language'
 import { EditorView, keymap } from '@codemirror/view'
 import { api, errorText } from '../lib/ipc'
 import type { Tab } from '../store/tabs'
@@ -53,10 +55,12 @@ import { detectEol } from '../lib/textMeta'
 import { Picker } from './Picker'
 import { diffChangeLinesEffect, diffChangeLinesExtension, type DiffChangeLine } from './diffLines'
 
-/** Match the patch rows: no top padding and no browser scroll anchoring in the editable after pane. */
+/** Use the same line box as the virtual rows, even when the browser rounds fractional line heights. */
 const diffEditorChrome = EditorView.theme({
-  '.cm-content': { paddingTop: '0', paddingBottom: '0' },
-  '.cm-scroller': { lineHeight: String(EDITOR_LINE_HEIGHT), overflowAnchor: 'none' },
+  '.cm-scroller': { overflowAnchor: 'none' },
+  '.cm-scroller .cm-content': { paddingTop: '0', paddingBottom: '0', lineHeight: 'var(--diff-line-height)' },
+  '.cm-scroller .cm-line': { height: 'var(--diff-line-height)' },
+  '.cm-scroller .cm-lineNumbers .cm-gutterElement': { lineHeight: 'var(--diff-line-height)' },
 })
 
 /**
@@ -291,6 +295,30 @@ export function worktreeDiffLines(rows: readonly Row[]): DiffChangeLine[] {
   return out
 }
 
+type LineFold = { from: number; to: number }
+
+/** A fold keeps its first line. Deleted rows take space before the next surviving worktree line. */
+export function worktreeAlignment(rows: readonly Row[], lineHeight: number, folds: readonly LineFold[]) {
+  const hidden = new Set<Row>()
+  const spacers: DiffChangeLine[] = []
+  let nextLine = 1
+  let index = 0
+  for (const row of rows) {
+    if (row.kind === 'gap') continue
+    const line = row.right?.no ?? nextLine
+    if (row.right) nextLine = line + 1
+    while (index < folds.length && folds[index].to < line) index++
+    if (index < folds.length && line > folds[index].from) {
+      hidden.add(row)
+    } else if (!row.right) {
+      const last = spacers.at(-1)
+      if (last?.kind === 'spacer' && last.line === line) last.height += lineHeight
+      else spacers.push({ kind: 'spacer', line, height: lineHeight })
+    }
+  }
+  return { hidden, spacers }
+}
+
 type Props = { tab: Tab }
 
 export function DiffView({ tab }: Props) {
@@ -323,6 +351,7 @@ export function DiffView({ tab }: Props) {
   useEffect(() => { setSelection([]); setSelectedRows(new Set()); selectionAnchor.current = null }, [patch, view, tab.id])
   /** Start (row index) of each folded unchanged region */
   const [collapsed, setCollapsed] = useState<Set<number>>(new Set())
+  const [worktreeFolds, setWorktreeFolds] = useState<LineFold[]>([])
   /** Syntax segments for both sides: plain text first, colors after parsing */
   const [tokens, setTokens] = useState<{ left: LineTokens | null; right: LineTokens | null }>({
     left: null,
@@ -503,9 +532,20 @@ export function DiffView({ tab }: Props) {
     () => (patch !== null ? parsePatch(patch, maxRows) : null),
     [patch, maxRows],
   )
-  const runs = useMemo(() => (parsed ? foldRuns(parsed.rows) : new Map<number, number>()), [parsed])
-  /** Changed rows for the editable "after" pane; a new array only when the patch itself changed. */
-  const worktreeLines = useMemo(() => worktreeDiffLines(parsed?.rows ?? []), [parsed])
+  const goneInWorktree = useGit((s) =>
+    Boolean(s.statuses[tab.root]?.changes.some((f) => f.path === tab.rel && f.status.includes('D'))),
+  )
+  const canEditWorktree = !tab.staged && !binary && !truncated && !error &&
+    !parsed?.overLimit && !goneInWorktree && !dirtyFileOpen
+  // Use the final layout while the worktree read is pending so a late editor joins the same anchor.
+  const worktreeLayout = canEditWorktree && (worktreeText !== null || !editError)
+  const lineHeight = diffLineHeight(fontSize, EDITOR_LINE_HEIGHT, worktreeLayout)
+  const alignment = useMemo(() => parsed && worktreeLayout
+    ? worktreeAlignment(parsed.rows, lineHeight, worktreeFolds)
+    : null, [parsed, worktreeLayout, lineHeight, worktreeFolds])
+  const worktreeLines = useMemo(() => parsed && alignment
+    ? worktreeDiffLines(parsed.rows).concat(alignment.spacers)
+    : [], [parsed, alignment])
   const langPath = useMemo(
     () => (patch ? (PATCH_PATH.exec(patch)?.[1] ?? tab.rel) : tab.rel),
     [patch, tab.rel],
@@ -516,14 +556,17 @@ export function DiffView({ tab }: Props) {
     if (!parsed) return []
     const out: DisplayRow[] = []
     const rows = parsed.rows
+    // Only two patch panes share the fold bars. An editable pane owns folding in its gutter.
+    const runs = alignment ? null : foldRuns(rows)
     for (let i = 0; i < rows.length; i += 1) {
       const row = rows[i]
+      if (alignment?.hidden.has(row)) continue
       if (row.kind === 'gap') {
         out.push({ kind: 'gap', id: i, count: row.count })
         continue
       }
 
-      const runEnd = runs.get(i)
+      const runEnd = runs?.get(i)
       if (runEnd !== undefined) {
         const count = runEnd - i + 1
         const folded = collapsed.has(i)
@@ -546,11 +589,12 @@ export function DiffView({ tab }: Props) {
       })
     }
     return out
-  }, [parsed, runs, collapsed])
+  }, [parsed, alignment, collapsed])
 
   /** One fixed-height model drives the rendered window and the first-change anchor. */
-  const lineHeight = diffLineHeight(fontSize, EDITOR_LINE_HEIGHT)
   const offsets = useMemo(() => buildRowOffsets(display, lineHeight), [display, lineHeight])
+  // Git omits the final empty caret line. Match the editor's scroll limit without drawing a patch row.
+  const trailingHeight = worktreeLayout && (worktreeText === '' || worktreeText?.endsWith('\n')) ? lineHeight : 0
   const { viewport, setTop } = useRafViewport(leftRef, [display, offsets, view])
   useLayoutEffect(() => { setViewportTop.current = setTop }, [setTop])
   const { start, end } = useMemo(
@@ -590,7 +634,7 @@ export function DiffView({ tab }: Props) {
   useLayoutEffect(() => {
     scroll.reset()
     scroll.refreshMetrics()
-  }, [display, offsets, scroll])
+  }, [display, offsets, scroll, trailingHeight])
 
   /** Opening the same tab again from Git lists asks for a fresh anchor, even if it kept its old position */
   useLayoutEffect(() => {
@@ -766,12 +810,6 @@ export function DiffView({ tab }: Props) {
   const before = tab.staged ? 'HEAD' : t('diff.index')
   const after = tab.staged ? t('diff.index') : t('diff.worktree')
 
-  /** Deleted from the worktree, so do not offer "open file" (it would only error). Only unstaged D. */
-  const goneInWorktree = useGit((s) =>
-    Boolean(s.statuses[tab.root]?.changes.some((f) => f.path === tab.rel && f.status.includes('D'))),
-  )
-  const canEditWorktree = !tab.staged && !binary && !truncated && !error &&
-    !parsed?.overLimit && !goneInWorktree && !dirtyFileOpen
   const isWorktreeDirty = worktreeText !== null && worktreeText !== savedWorktreeText
 
   /** The right pane is the worktree file itself: load it once per tab/epoch, never over live edits. */
@@ -995,6 +1033,7 @@ export function DiffView({ tab }: Props) {
         data-diff-row="line"
         data-diff-change={row.changed ? '1' : undefined}
         role="row" aria-selected={selectedRows.has(row.id)}
+        style={{ height: lineHeight }}
         className={`flex w-full ${selectedRows.has(row.id) ? 'bg-row-selected' : 'hover:bg-hover'}`}
         onMouseDown={event => { if (event.ctrlKey || event.metaKey || event.shiftKey) event.preventDefault() }}
         onClick={event => {
@@ -1048,20 +1087,20 @@ export function DiffView({ tab }: Props) {
             <div
               ref={isLeft ? leftPaneRef : rightPaneRef}
               className="diff-selectable min-h-0 min-w-0 flex-1 overflow-auto font-mono"
-              style={{ fontSize, lineHeight: EDITOR_LINE_HEIGHT }}
+              style={{ fontSize, lineHeight: `${lineHeight}px` }}
             >
               {/* Windowed rows over a fixed-height model: only the visible slice exists in the DOM.
                   The probe keeps the horizontal scroll width at the pane's longest line. */}
               <div
                 data-diff-virtual-total
                 className="relative"
-                style={{ height: offsets[display.length] || 0, minWidth: paneWidth(side) }}
+                style={{ height: offsets[display.length] + trailingHeight, minWidth: paneWidth(side) }}
               >
                 <span
                   ref={isLeft ? leftProbeRef : rightProbeRef}
                   aria-hidden="true"
                   className="invisible pointer-events-none absolute left-0 top-0 whitespace-pre"
-                  style={{ fontSize, lineHeight }}
+                  style={{ fontSize, lineHeight: `${lineHeight}px` }}
                 >
                   {isLeft ? longestLines.left : longestLines.right}
                 </span>
@@ -1168,6 +1207,8 @@ export function DiffView({ tab }: Props) {
           {canEditWorktree && worktreeText !== null ? renderPane('right', (
             <WorktreeEditor
               tab={tab}
+              lineHeight={lineHeight}
+              onFolds={setWorktreeFolds}
               diffLines={worktreeLines}
               value={worktreeText ?? ''}
               onChange={(text) => setWorktreeText(text)}
@@ -1185,6 +1226,8 @@ export function DiffView({ tab }: Props) {
 /** Full worktree text in the "after" pane: editing a whole file is clearer than editing patch lines. */
 function WorktreeEditor({
   tab,
+  lineHeight,
+  onFolds,
   diffLines,
   value,
   onChange,
@@ -1193,7 +1236,8 @@ function WorktreeEditor({
   onScrollerChange,
 }: {
   tab: Tab
-  /** Added / replaced worktree lines: the pane is a plain buffer, so the diff tint must be drawn here. */
+  lineHeight: number
+  onFolds: (folds: LineFold[]) => void
   diffLines: readonly DiffChangeLine[]
   value: string
   onChange: (text: string) => void
@@ -1250,6 +1294,15 @@ function WorktreeEditor({
           EditorView.contentAttributes.of({ 'aria-label': t('diff.editWorktree') }),
           EditorView.updateListener.of((update) => {
             if (update.docChanged && !syncingRef.current) onChangeRef.current(update.state.doc.toString())
+            const folds = foldedRanges(update.state)
+            if (folds !== foldedRanges(update.startState)) {
+              const ranges: LineFold[] = []
+              const doc = update.state.doc
+              for (const cursor = folds.iter(); cursor.value; cursor.next()) {
+                ranges.push({ from: doc.lineAt(cursor.from).number, to: doc.lineAt(cursor.to).number })
+              }
+              onFolds(ranges)
+            }
           }),
           keymap.of([{ key: 'Mod-s', run: () => { onSaveRef.current(); return true } }]),
           diffChangeLinesExtension,
@@ -1267,6 +1320,7 @@ function WorktreeEditor({
     return () => {
       alive = false
       if (view) {
+        if (foldedRanges(view.state).size) onFolds([])
         view.destroy()
         view = null
         viewRef.current = null
@@ -1278,10 +1332,10 @@ function WorktreeEditor({
     }
     // The document is the initial seed; later edits live in the view. Recreate only when the target file changes.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [tab.id, tab.root, tab.rel])
+  }, [tab.id, tab.root, tab.rel, onFolds])
 
   // A refetch (staging, external edit, save) replaces the patch: redraw the line tints in place.
-  useEffect(() => {
+  useLayoutEffect(() => {
     const view = viewRef.current
     if (!view) return
     view.dispatch({ effects: diffChangeLinesEffect(diffLines) })
@@ -1319,7 +1373,8 @@ function WorktreeEditor({
     <div className="flex h-full min-h-0 w-full flex-col bg-bg">
       {/* No inner header: the shared pane header already labels the after side, so both content boxes start
           at the same height and the synced scroll positions describe the same line. */}
-      <div ref={hostRef} className="min-h-0 flex-1 overflow-hidden" />
+      <div ref={hostRef} className="min-h-0 flex-1 overflow-hidden"
+        style={{ '--diff-line-height': `${lineHeight}px` } as CSSProperties} />
       {error ? <div className="shrink-0 px-2 py-1 text-2xs text-danger">{error}</div> : null}
     </div>
   )

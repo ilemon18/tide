@@ -1,15 +1,27 @@
 import { StateEffect, StateField, type Extension, type Range, type Text } from '@codemirror/state'
-import { Decoration, EditorView, type DecorationSet } from '@codemirror/view'
+import { Decoration, EditorView, WidgetType, type DecorationSet } from '@codemirror/view'
 
 /**
- * One changed line of the "after" side, as the patch sees it: `line` is the 1-based line number in the
- * worktree file, `from`/`to` an optional character range that differs inside a replaced line.
+ * A tint on a worktree line, or space before that line for a run of deleted lines on the left.
+ * A spacer past the last worktree line belongs at the end of the document.
  */
-export type DiffChangeLine = {
-  line: number
-  kind: 'add' | 'mod'
-  from?: number
-  to?: number
+export type DiffChangeLine =
+  | { line: number; kind: 'add' | 'mod'; from?: number; to?: number }
+  | { line: number; kind: 'spacer'; height: number }
+
+class DeletionSpacer extends WidgetType {
+  constructor(readonly height: number) { super() }
+
+  get estimatedHeight() { return this.height }
+
+  eq(other: DeletionSpacer) { return this.height === other.height }
+
+  toDOM() {
+    const space = document.createElement('div')
+    space.setAttribute('aria-hidden', 'true')
+    space.style.height = `${this.height}px`
+    return space
+  }
 }
 
 export const setDiffChangeLines = StateEffect.define<readonly DiffChangeLine[]>()
@@ -33,6 +45,16 @@ export function buildDiffLineDecorations(doc: Text, lines: readonly DiffChangeLi
   if (!lines.length || doc.lines === 0) return Decoration.none
   const ranges: Range<Decoration>[] = []
   for (const entry of lines) {
+    if (entry.kind === 'spacer') {
+      const atEnd = entry.line > doc.lines
+      const pos = atEnd ? doc.length : doc.line(entry.line).from
+      ranges.push(Decoration.widget({
+        widget: new DeletionSpacer(entry.height),
+        block: true,
+        side: atEnd ? 1 : -1,
+      }).range(pos))
+      continue
+    }
     const lineNo = Math.min(Math.max(1, Math.trunc(entry.line)), doc.lines)
     const line = doc.line(lineNo)
     ranges.push(Decoration.line({ class: entry.kind === 'mod' ? 'cm-diff-line-mod' : 'cm-diff-line-add' }).range(line.from))

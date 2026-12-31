@@ -17,6 +17,8 @@ const lineHeight = diffLineHeight(14, 1.55)
 
 it('builds exact fractional line offsets and fixed chrome rows', () => {
   expect(lineHeight).toBeCloseTo(21.7)
+  expect(diffLineHeight(13, 1.55, true)).toBe(20)
+  expect(diffLineHeight(14, 1.55, true)).toBe(22)
   const offsets = buildRowOffsets([
     { kind: 'line' },
     { kind: 'gap' },

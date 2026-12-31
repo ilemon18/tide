@@ -71,6 +71,7 @@ Store owns status/actions. Rust owns mutations, paths and processes. See [UI](./
 
 - Blame disk or dirty buffers (`blame --contents -`). Reject stale rows, retain rename/previous paths. Attribute untracked lines to current user, uncommitted. Serialize silent prefetch, diff first. Show hover blame immediately, independently merge active diff/details. Keep explicit line reads outside file cache.
 - Use /dev/null for non-ignored untracked files and indexed files without HEAD. Ignore rules never hide tracked edits. Caps belong to memoryBudget/Rust. Edit only unstaged worktree after-panes. Lock binary, truncated, oversized, deleted and dirty-overlap cases. Refresh epochs on save and guard unsaved closes.
+- Editable split diffs share one line height and follow worktree folds. Reserve deleted rows visually without changing draft text. Only paired patch panes insert fold bars.
 - DiffView/diffScroll and editor/conflicts retain top line through edits. Suppress echo. Sync both viewports and virtual rows on scroll, request CodeMirror measurement before paint.
 - Only the mounted editable diff owns its [disk comparison](./editor.md) draft. Replacing the pane invalidates pending comparisons. Manual saves preserve disk EOL.
 

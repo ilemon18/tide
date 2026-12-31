@@ -5,9 +5,10 @@ export const DEFAULT_OVERSCAN = 24
 
 export type RowShape = { kind: 'line' | 'gap' | 'fold'; changed?: boolean }
 
-/** Exact line box used by both plain diff panes and the worktree CodeMirror pane. Do not round. */
-export function diffLineHeight(fontSize: number, lineHeight: number): number {
-  return fontSize * lineHeight
+/** Two virtual panes keep fractional offsets. With a live editor, use a whole CSS pixel height on both sides. */
+export function diffLineHeight(fontSize: number, lineHeight: number, editable = false): number {
+  const height = fontSize * lineHeight
+  return editable ? Math.round(height) : height
 }
 
 /** Prefix offsets for a flattened display list; offsets[n] is the scrollable content height. */

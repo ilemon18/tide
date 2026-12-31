@@ -3,6 +3,7 @@ import React from 'react'
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { Tab } from '../store/tabs'
+import { foldEffect, unfoldEffect } from '@codemirror/language'
 import { EditorView } from '@codemirror/view'
 import { paletteForId } from '../theme/palettes'
 import { setEditorLook } from '../editor/stateCache'
@@ -48,7 +49,7 @@ vi.mock('./FileIcon', () => ({ FileIcon: () => null }))
 vi.mock('./diffHighlight', () => ({ HIGHLIGHT_MAX_LINES: 4000, highlightSide: async () => null }))
 // Keep the worktree editor's language load synchronous so the pane mounts within one microtask flush.
 vi.mock('../editor/languages', () => ({ loadLanguage: async () => null }))
-import { DiffView, firstChangeLine, worktreeDiffLines, type Row } from './DiffView'
+import { DiffView, firstChangeLine, worktreeAlignment, worktreeDiffLines, type Row } from './DiffView'
 
 const tab: Tab = {
   id: 'diff:one', root: '/repo', rel: 'one.ts', name: 'one.ts', kind: 'diff', staged: true,
@@ -217,13 +218,44 @@ it('keeps the first-change anchor when the worktree editor mounts and measures i
   const content = screen.getByRole('textbox', { name: 'diff.editWorktree' })
   const view = EditorView.findFromDOM(content)!
   expect(panes().length).toBe(1)
-  expect(panes()[0].scrollTop).toBeCloseTo(392.9)
+  // The editable layout has no extra fold bar and uses the same 22px line box on both sides.
+  const anchor = 17 * 22
+  expect(panes()[0].scrollTop).toBe(anchor)
 
   // A browser fires a scroll event when CodeMirror anchors its scroller on the first measure. The new pane
   // follows the patch anchor instead of dragging it to the top.
   move(view.scrollDOM, 0)
-  expect(panes()[0].scrollTop).toBeCloseTo(392.9)
-  expect(view.scrollDOM.scrollTop).toBeCloseTo(392.9)
+  expect(panes()[0].scrollTop).toBe(anchor)
+  expect(view.scrollDOM.scrollTop).toBe(anchor)
+})
+
+it('keeps the next line directly below a deep replacement and mirrors worktree folds', async () => {
+  const before = Array.from({ length: 1345 }, (_, i) => `before ${i}`)
+  const after = Array.from({ length: 20 }, (_, i) => `after ${i}`)
+  const content = [...before, 'new', ...after].join('\n')
+  contentHeight = 1366 * 22
+  gitDiffFull.mockResolvedValueOnce({
+    ...result(),
+    patch: ['@@ -1,1366 +1,1366 @@', ...before.map(s => ' ' + s), '-old', '+new', ...after.map(s => ' ' + s), ''].join('\n'),
+  })
+  readFile.mockResolvedValueOnce({ content, size: content.length, mtime: 1, binary: false })
+  const { panes } = await open({ ...tab, staged: false })
+  const view = EditorView.findFromDOM(screen.getByRole('textbox', { name: 'diff.editWorktree' }))!
+  fireEvent.scroll(view.scrollDOM)
+  expect(panes()[0].scrollTop).toBe(1342 * 22)
+  expect(view.scrollDOM.scrollTop).toBe(1342 * 22)
+  const revealNext = (line: number) => {
+    move(panes()[0], 1346 * 22)
+    fireEvent.click(screen.getByRole('button', { name: 'diff.openFile' }))
+    expect(openAt).toHaveBeenLastCalledWith('/repo', 'one.ts', line, 1, undefined, expect.anything())
+  }
+  revealNext(1347)
+  const range = { from: view.state.doc.line(1346).to, to: view.state.doc.line(1349).to }
+  act(() => view.dispatch({ effects: foldEffect.of(range) }))
+  revealNext(1350)
+  act(() => view.dispatch({ effects: unfoldEffect.of(range) }))
+  revealNext(1347)
+  expect(view.state.doc.toString()).toBe(content)
 })
 
 it('asks the worktree editor to measure in the same scroll event when the patch pane drives it', async () => {
@@ -590,6 +622,8 @@ it('maps the first changed row and the worktree tint lines', () => {
   ]
   expect(firstChangeLine(deletion)).toBe(2)
   expect(worktreeDiffLines(deletion)).toEqual([])
+  expect(worktreeAlignment(rows, 20, []).spacers).toEqual([])
+  expect(worktreeAlignment(deletion, 20, []).spacers).toEqual([{ kind: 'spacer', line: 2, height: 20 }])
 
   // A deletion at the end of the file falls back to the line above.
   expect(firstChangeLine([
@@ -597,4 +631,18 @@ it('maps the first changed row and the worktree tint lines', () => {
     { kind: 'change', left: { no: 8, text: 'gone' }, right: null },
   ])).toBe(7)
   expect(firstChangeLine([])).toBe(1)
+})
+
+it('groups deleted rows before the next worktree line and skips only those inside a fold', () => {
+  const rows: Row[] = [
+    { kind: 'context', left: { no: 1, text: 'a' }, right: { no: 1, text: 'a' } },
+    { kind: 'change', left: { no: 2, text: 'gone' }, right: null },
+    { kind: 'context', left: { no: 3, text: '' }, right: { no: 2, text: '' } },
+    { kind: 'change', left: { no: 4, text: 'x' }, right: null },
+    { kind: 'change', left: { no: 5, text: 'y' }, right: null },
+    { kind: 'context', left: { no: 6, text: 'b' }, right: { no: 3, text: 'b' } },
+  ]
+  const { hidden, spacers } = worktreeAlignment(rows, 22, [{ from: 1, to: 2 }])
+  expect(hidden).toEqual(new Set([rows[1], rows[2]]))
+  expect(spacers).toEqual([{ kind: 'spacer', line: 3, height: 44 }])
 })

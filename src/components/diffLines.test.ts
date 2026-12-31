@@ -36,3 +36,18 @@ it('clamps stale line numbers and skips empty slices', () => {
   expect(collect(set).map((range) => range.cls)).toEqual(['cm-diff-line-mod', 'cm-diff-line-add'])
   expect(buildDiffLineDecorations(doc, []).size).toBe(0)
 })
+
+it('reserves deleted lines before a survivor or at EOF without inserting any text', () => {
+  const doc = Text.of(['one', 'two'])
+  const result = buildDiffLineDecorations(doc, [
+    { kind: 'spacer', line: 1, height: 20 },
+    { kind: 'spacer', line: 2, height: 40 },
+    { kind: 'spacer', line: 3, height: 20 },
+  ])
+  const spaces = []
+  for (const cursor = result.iter(); cursor.value; cursor.next()) {
+    const { block, side, widget } = cursor.value.spec
+    spaces.push([cursor.from, cursor.to, block, side, widget.estimatedHeight])
+  }
+  expect(spaces).toEqual([[0, 0, true, -1, 20], [4, 4, true, -1, 40], [7, 7, true, 1, 20]])
+})

@@ -1343,7 +1343,7 @@
   .tree-row::before {
     content: '';
     position: absolute;
-    inset: 0 6px 0 0;
+    inset: 0 6px 0 4px;
     z-index: -1;
     pointer-events: none;
     border-radius: inherit;
