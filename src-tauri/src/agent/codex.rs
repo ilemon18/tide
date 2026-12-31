@@ -620,6 +620,7 @@ mod tests {
             custom_provider_id: None,
             session_action: AgentSessionAction::New,
             session_id: None,
+            thread_name: None,
             model: None,
             context_window: None,
             effort: None,

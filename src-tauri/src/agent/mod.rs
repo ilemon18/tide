@@ -176,6 +176,9 @@ pub struct AgentTurnRequest {
     pub session_action: AgentSessionAction,
     /// CLI session to resume; absent on the first turn
     pub session_id: Option<String>,
+    /// Display metadata for Codex, never part of the model input.
+    #[serde(default)]
+    pub thread_name: Option<String>,
     pub model: Option<String>,
     /// Context window this model really holds.
     ///
@@ -352,9 +355,11 @@ pub enum AgentEvent {
     },
 }
 
+const WORKSPACE_NOTE_PREFIX: &str = "Tide workspace root:";
+
 pub fn workspace_note(root: &Path) -> String {
     format!(
-        "Tide workspace root: {}. Keep file changes inside it unless the user explicitly asks \
+        "{WORKSPACE_NOTE_PREFIX} {}. Keep file changes inside it unless the user explicitly asks \
          otherwise. Prefer reading workspace files over guessing.",
         root.display()
     )

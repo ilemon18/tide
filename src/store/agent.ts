@@ -1210,6 +1210,11 @@ export const useAgent = create<AgentStore>((set, get) => {
         quote: draft.quote,
       })
     }
+    // Derive the title before compaction replaces the draft with model instructions.
+    const title = turnTitleFor(chat, draft)
+    const threadName = chat.provider === 'codex'
+      ? title || titleFromPrompt(draft.attachments?.[0]?.label.split(/[/\\]/).pop() ?? '')
+      : undefined
     // A branch's carry repeats the cloned messages already used for compaction.
     const carryContext = compact ? undefined : chat.carryContext || fallbackContext
     if (compact) {
@@ -1242,7 +1247,6 @@ export const useAgent = create<AgentStore>((set, get) => {
       compact,
       ...(actionItemId ? { planActionId: actionItemId } : {}),
     })
-    const title = turnTitleFor(chat, draft)
     const projectName = menuBarProjectName(chat.root)
     const menuBarTask = isMenuBarTabOpen(chatId)
       ? agentMenuBarTaskDisplay(
@@ -1294,6 +1298,7 @@ export const useAgent = create<AgentStore>((set, get) => {
         // the command fail exactly when it was needed. The summary is what the next session inherits.
         sessionAction: compact ? 'new' : chat.sessionAction ?? (chat.sessionId ? 'resume' : 'new'),
         sessionId: compact ? null : chat.sessionId,
+        ...(threadName ? { threadName } : {}),
         model: chat.model || null,
         effort: chat.effort || null,
         context: carryContext ?? null,

@@ -26,7 +26,7 @@ const MAX_CHAT_BYTES: usize = 8 * 1024 * 1024;
 const DEFAULT_PAGE_LIMIT: usize = 80;
 const MAX_PAGE_LIMIT: usize = 500;
 // Mirrors AGENT_CHAT_TITLE_MAX in src/store/agent.ts.
-const MAX_CHAT_TITLE_CHARS: usize = 120;
+pub(super) const MAX_CHAT_TITLE_CHARS: usize = 120;
 const RECENT_TEXT_BUDGET: usize = 512 * 1024;
 
 // Shared by all windows; weak entries do not retain deleted chats forever.

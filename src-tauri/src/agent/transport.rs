@@ -5,8 +5,11 @@ use std::collections::{HashMap, HashSet};
 use std::io::Write;
 use std::process::ChildStdin;
 use serde_json::{json, Value};
+use super::store::MAX_CHAT_TITLE_CHARS;
 use super::{AgentEvent, AgentPermissionMode, AgentSessionAction, AgentTurnRequest};
 use crate::error::{AppError, AppResult};
+
+const THREAD_NAME_REQUEST: &str = "tide-thread-name";
 
 pub struct Transport<W: Write = ChildStdin> {
     stdin: Option<W>,
@@ -35,6 +38,19 @@ pub fn thread_request(request: &AgentTurnRequest) -> Value {
     };
     if !matches!(request.session_action, AgentSessionAction::New) { params["threadId"] = json!(request.session_id); }
     json!({"id":"tide-thread", "method":method, "params":params})
+}
+
+fn codex_thread_name(request: &AgentTurnRequest, thread: &Value) -> Option<String> {
+    // Older Tide threads may show the workspace note as their first-message preview.
+    // Preserve any other name set in Codex when continuing a conversation.
+    if matches!(request.session_action, AgentSessionAction::Resume) {
+        let current = thread["name"].as_str().unwrap_or_default().trim();
+        if !current.is_empty() && !current.starts_with(super::WORKSPACE_NOTE_PREFIX) {
+            return None;
+        }
+    }
+    let line = request.thread_name.as_deref()?.trim().lines().next()?;
+    Some(line.trim_end().chars().take(MAX_CHAT_TITLE_CHARS).collect())
 }
 
 impl<W: Write> Transport<W> {
@@ -80,6 +96,8 @@ impl<W: Write> Transport<W> {
         let mut out = Vec::new();
         if self.request.provider == "codex" {
             if value.get("method").is_none() {
+                // Naming is optional, including on CLIs that reject thread/name/set.
+                if value["id"] == THREAD_NAME_REQUEST { return Ok(out); }
                 if let Some(error) = value.get("error") {
                     return Err(if matches!(error["code"].as_i64(), Some(-32601 | -32602)) {
                         AppError::p("agent.protocolUpgrade", [("provider", "Codex".into()), ("detail", error.to_string())])
@@ -91,12 +109,17 @@ impl<W: Write> Transport<W> {
                         self.write(&thread_request(&self.request))?;
                     }
                     Some("tide-thread") => {
-                        let id = value["result"]["thread"]["id"].as_str().ok_or_else(|| AppError::c("agent.protocolInvalid"))?;
+                        let thread = &value["result"]["thread"];
+                        let id = thread["id"].as_str().ok_or_else(|| AppError::c("agent.protocolInvalid"))?;
                         self.thread_id = Some(id.into());
                         out.push(AgentEvent::Session { session_id: id.into() });
                         let mut params = json!({"threadId":id, "input":[{"type":"text", "text":self.prompt, "text_elements":[]}]});
                         if let Some(effort) = self.request.effort.as_ref().filter(|value| !value.is_empty()) { params["effort"] = json!(effort); }
                         self.write(&json!({"id":"tide-turn", "method":"turn/start", "params":params}))?;
+                        if let Some(name) = codex_thread_name(&self.request, thread) {
+                            let _ = self.write(&json!({"id":THREAD_NAME_REQUEST, "method":"thread/name/set",
+                                "params":{"threadId":id, "name":name}}));
+                        }
                     }
                     Some("tide-turn") => { self.ready = true; self.turn_id = value["result"]["turn"]["id"].as_str().map(str::to_string); }
                     _ => {}
@@ -191,7 +214,7 @@ mod tests {
     fn request(mode: AgentPermissionMode, provider: &str) -> AgentTurnRequest {
         AgentTurnRequest { chat_id: "chat".into(), run_id: "run".into(), root: "/tmp".into(), provider: provider.into(),
             custom_provider_id: None,
-            session_action: AgentSessionAction::New, session_id: None, model: None, context_window: None, effort: None,
+            session_action: AgentSessionAction::New, session_id: None, thread_name: None, model: None, context_window: None, effort: None,
             prompt: "hello".into(), context: None, quote: None, mentions: Vec::new(), attachments: Vec::new(), read_only: false, permission_mode: mode, menu_bar_task: None }
     }
 
@@ -214,15 +237,45 @@ mod tests {
             (AgentSessionAction::Resume, "thread/resume"), (AgentSessionAction::Fork, "thread/fork")] {
             let mut r = request(AgentPermissionMode::WorkspaceWrite, "codex");
             r.session_action = action; r.session_id = Some("parent".into());
+            r.thread_name = Some("  Fix login  \nmore details".into());
             let mut t = Transport::new(Vec::new(), r, "private prompt".into());
             t.start().unwrap();
             assert!(!String::from_utf8(t.stdin.clone().unwrap()).unwrap().contains("private prompt"));
             t.receive(&json!({"id":"tide-init","result":{}})).unwrap();
             let lines = String::from_utf8(t.stdin.clone().unwrap()).unwrap();
             assert!(lines.contains(method));
+            assert!(!lines.contains("Fix login"));
+            t.stdin.as_mut().unwrap().clear();
             t.receive(&json!({"id":"tide-thread","result":{"thread":{"id":"child"}}})).unwrap();
-            assert!(String::from_utf8(t.stdin.clone().unwrap()).unwrap().contains("private prompt"));
+            let output = String::from_utf8(t.stdin.unwrap()).unwrap();
+            let calls: Vec<Value> = output.lines().map(|line| serde_json::from_str(line).unwrap()).collect();
+            assert_eq!(calls.len(), 2);
+            assert_eq!(calls[0]["method"], "turn/start");
+            assert_eq!(calls[0]["params"]["input"][0]["text"], "private prompt");
+            assert_eq!(calls[1], json!({"id":THREAD_NAME_REQUEST, "method":"thread/name/set",
+                "params":{"threadId":"child", "name":"Fix login"}}));
         }
+    }
+
+    #[test]
+    fn resume_repairs_workspace_titles_and_preserves_codex_names() {
+        let mut r = request(AgentPermissionMode::ReadOnly, "codex");
+        r.session_action = AgentSessionAction::Resume;
+        r.thread_name = Some("🚀".repeat(MAX_CHAT_TITLE_CHARS + 1));
+        let legacy = json!({"name":"Tide workspace root: /tmp. Keep file changes inside it"});
+        assert_eq!(codex_thread_name(&r, &legacy), Some("🚀".repeat(MAX_CHAT_TITLE_CHARS)));
+        assert_eq!(codex_thread_name(&r, &json!({"name":"My title"})), None);
+        r.thread_name = Some("  \n ".into());
+        assert_eq!(codex_thread_name(&r, &legacy), None);
+    }
+
+    #[test]
+    fn unsupported_naming_does_not_mask_turn_errors() {
+        let mut t = Transport::new(Vec::new(), request(AgentPermissionMode::ReadOnly, "codex"), "hi".into());
+        let error = json!({"code":-32601, "message":"Unknown method"});
+        assert!(t.receive(&json!({"id":THREAD_NAME_REQUEST, "error":error})).unwrap().is_empty());
+        assert!(!t.ready && t.finished.is_none());
+        assert!(t.receive(&json!({"id":"tide-turn", "error":error})).is_err());
     }
 
     #[test]

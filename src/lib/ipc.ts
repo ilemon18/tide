@@ -695,6 +695,8 @@ export type AgentTurnRequest = {
   sessionAction: AgentSessionAction
   /** CLI session to resume or fork; null for a new session */
   sessionId: string | null
+  /** Short display title for Codex, separate from the model input. */
+  threadName?: string
   model: string | null
   effort: string | null
   prompt: string

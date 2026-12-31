@@ -1663,6 +1663,7 @@ describe('chat protocol state', () => {
     finishTurn(true, false)
     useAgent.getState().setChatProvider('chat-test', 'claude')
     await useAgent.getState().sendMessage('chat-test', { text: 'Second provider', mentions: [] })
+    expect(vi.mocked(api.agentSend).mock.calls.at(-1)?.[0]).not.toHaveProperty('threadName')
     finishTurn(true, false)
     const current = useAgent.getState().chats['chat-test']
     expect(current.messages.filter(message => message.role === 'assistant' && message.provider).map(message => message.provider))
@@ -1685,7 +1686,7 @@ describe('chat protocol state', () => {
     { name: 'exactly 48 characters', text: 'x'.repeat(48), title: 'x'.repeat(48) },
     { name: 'over 48 characters', text: 'x'.repeat(49), title: `${'x'.repeat(48)}…` },
     { name: 'Unicode code points', text: '\u{1f680}'.repeat(49), title: `${'\u{1f680}'.repeat(48)}…` },
-  ])('uses the first prompt for the conversation and tab title: $name', async ({ text, title }) => {
+  ])('uses the first prompt for the conversation, tab and Codex thread title: $name', async ({ text, title }) => {
     useAgent.setState({ chats: { 'chat-test': { ...chat(), title: '', sessionId: null, messages: [] } } })
 
     await useAgent.getState().sendMessage('chat-test', { text, mentions: [] })
@@ -1696,6 +1697,16 @@ describe('chat protocol state', () => {
       header: expect.objectContaining({ title }),
     }))
     expect(api.agentSend).toHaveBeenCalledTimes(1)
+    expect(api.agentSend).toHaveBeenCalledWith(expect.objectContaining({ threadName: title }))
+  })
+
+  it('uses the attachment basename for a Codex thread without a text title', async () => {
+    useAgent.setState({ chats: { 'chat-test': { ...chat(), title: '', sessionId: null, messages: [] } } })
+    const path = '/tmp/private/screenshot.png'
+    await useAgent.getState().sendMessage('chat-test', { text: '', mentions: [], attachments: [
+      { id: 'file-1', kind: 'file', sourceRoot: '/tmp/project', capturedAt: 1, label: path, path, text: '' },
+    ] })
+    expect(api.agentSend).toHaveBeenCalledWith(expect.objectContaining({ threadName: 'screenshot.png' }))
   })
 
   it.each([
@@ -1727,7 +1738,9 @@ describe('chat protocol state', () => {
     useAgent.getState().setChatDraft('chat-test', { text: 'next thought' })
     finish()
     await pending
-    expect(api.agentSend).toHaveBeenCalledWith(expect.objectContaining({ sessionAction: 'resume', sessionId: 'session-1' }))
+    expect(api.agentSend).toHaveBeenCalledWith(expect.objectContaining({
+      sessionAction: 'resume', sessionId: 'session-1', threadName: 'test',
+    }))
     expect(useAgent.getState().chatDrafts['chat-test'].text).toBe('next thought')
   })
   it('preserves the draft when launch fails', async () => {
