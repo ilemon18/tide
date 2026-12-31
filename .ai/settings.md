@@ -13,6 +13,7 @@ scope:
   - src/store/settings.ts
   - src/store/settings.test.ts
   - src-tauri/src/commands/theme.rs
+  - src-tauri/src/commands/file_associations.rs
 keywords:
   - settings
   - preferences
@@ -32,7 +33,8 @@ runtime: [runtime.md](./runtime.md).
 
 - Settings reuses `SettingsControls`. General owns favorite visibility/lightweight mode; About owns version/repo/
   updates; Configuration names `settings.json`; Appearance owns theme groups, palette slots and mono fonts; Files &
-  Icons writes `iconTheme`; Agent owns the global prompt. [Menu Bar](./menu-bar.md) is a separate macOS-only category in navigation and search. Formatting: [editor.md](./editor.md).
+  Icons writes `iconTheme`. Agent owns the global prompt. [Menu Bar](./menu-bar.md) is a separate macOS-only category in navigation and search. Formatting: [editor.md](./editor.md).
+- Windows file associations default off. Read the current user's registration on mount and focus. Only the switch may publish or withdraw Tide's Default apps listing, outside settings sync. Preserve explicit defaults and isolate Tide Dev. Rust owns extensions, command and settings URI.
 - `DEFAULT_SETTINGS` and Rust `Settings::default` stay identical. Fresh installs write schema-0 defaults, then
   `settings.json` wins. Migrations append, preserve unknown fields and reject invalid dates. Adding a key updates
   types/defaults, migration, UI and `SHARED_KEYS`; retirement removes defaults and records `RETIRED_KEYS`.

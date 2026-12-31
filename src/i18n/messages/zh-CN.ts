@@ -729,6 +729,11 @@ export const zhCN: Messages = {
   'settings.files.iconTheme': '文件图标',
   'settings.files.showHidden': '显示隐藏文件',
   'settings.files.compactFolders': '折叠空文件夹',
+  'settings.files.associations': '文件关联',
+  'settings.files.associationsHint': '开启后，可在 Windows「默认应用」中为文本和代码文件选择 Tide。现有打开方式不变。',
+  'error.settings.fileAssociations': '无法访问 Windows 文件关联设置。{error}',
+  'settings.files.openDefaultApps': '打开默认应用设置',
+  'error.settings.openDefaultApps': '无法打开默认应用设置。请前往 Windows 设置 → 应用 → 默认应用。',
 
   'settings.terminal.fontSize': '终端字号',
   'settings.terminal.scrollback': '终端回滚',

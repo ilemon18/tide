@@ -729,6 +729,11 @@ export const ja: Messages = {
   'settings.files.iconTheme': 'ファイルアイコン',
   'settings.files.showHidden': '隠しファイルを表示',
   'settings.files.compactFolders': '空のフォルダーを折りたたむ',
+  'settings.files.associations': 'ファイルの関連付け',
+  'settings.files.associationsHint': 'Windows の「既定のアプリ」でテキストやソースファイルに Tide を選べるようにします。現在の既定のアプリは変わりません。',
+  'error.settings.fileAssociations': 'Windows のファイルの関連付け設定にアクセスできません。{error}',
+  'settings.files.openDefaultApps': '既定のアプリを開く',
+  'error.settings.openDefaultApps': '既定のアプリを開けませんでした。Windows の設定で「アプリ」→「既定のアプリ」を選んでください。',
 
   'settings.terminal.fontSize': 'ターミナルの文字サイズ',
   'settings.terminal.scrollback': 'スクロールバック',

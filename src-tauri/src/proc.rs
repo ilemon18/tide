@@ -30,3 +30,17 @@ pub fn hide_console(cmd: &mut Command) {
         let _ = cmd;
     }
 }
+
+/// Callers supply a fixed system URI or a validated URL. Never pass it through cmd.exe.
+#[cfg(windows)]
+pub(crate) fn open_uri(uri: &str) -> bool {
+    use std::ptr::{null, null_mut};
+    use windows_sys::Win32::UI::{Shell::ShellExecuteW, WindowsAndMessaging::SW_SHOWNORMAL};
+
+    let target: Vec<u16> = uri.encode_utf16().chain([0]).collect();
+    // SAFETY: target is NUL-terminated and lives through the call. Optional pointers are null.
+    let result = unsafe {
+        ShellExecuteW(null_mut(), null(), target.as_ptr(), null(), null(), SW_SHOWNORMAL)
+    };
+    (result as isize) > 32
+}

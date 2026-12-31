@@ -907,6 +907,8 @@ export const api = {
     if (!document.hasFocus()) await getCurrentWindow().requestUserAttention(UserAttentionType.Informational)
   },
   appMemoryBytes: () => invoke<number | null>('app_memory_bytes'),
+  fileAssociations: (enabled: boolean | null = null) => invoke<boolean>('file_associations', { enabled }),
+  openDefaultApps: () => invoke<void>('open_default_apps'),
   gitGlobalConfiguration: (requestId: string) => invoke<GitGlobalConfiguration>('git_global_configuration', { requestId }),
   gitEditGlobalEntry: (key: string, value: string, remove = false) => invoke<void>('git_edit_global_entry', { key, value, remove }),
   gitGlobalOptions: () => invoke<Record<string, string>>('git_global_options'),

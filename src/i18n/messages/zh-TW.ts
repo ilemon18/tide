@@ -729,6 +729,11 @@ export const zhTW: Messages = {
   'settings.files.iconTheme': '檔案圖示',
   'settings.files.showHidden': '顯示隱藏檔案',
   'settings.files.compactFolders': '折疊空資料夾',
+  'settings.files.associations': '檔案關聯',
+  'settings.files.associationsHint': '開啟後，可在 Windows「預設應用程式」中為文字和程式碼檔案選擇 Tide。現有開啟方式不變。',
+  'error.settings.fileAssociations': '無法存取 Windows 檔案關聯設定。{error}',
+  'settings.files.openDefaultApps': '開啟預設應用程式設定',
+  'error.settings.openDefaultApps': '無法開啟預設應用程式設定。請前往 Windows 設定 → 應用程式 → 預設應用程式。',
 
   'settings.terminal.fontSize': '終端機字級',
   'settings.terminal.scrollback': '回捲',

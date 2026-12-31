@@ -62,11 +62,11 @@ keywords:
 
 Keep tests beside owners. Follow their linked contracts.
 
-- [Runtime](./runtime.md) owns Start lists and inline paths, session isolation, shortcuts (including native macOS close routing), focus, window controls, macOS unwind and panic redaction.
+- [Runtime](./runtime.md) owns file association defaults, Windows migration, Dock drops, Start lists and inline paths, session isolation, shortcuts (including native macOS close routing), focus, window controls, macOS unwind and panic redaction.
 - [Editor](./editor.md) owns syntax classification, draft naming, recovery, splits, search, local history and opt-in project tools. Keep LSP targets project-local, structured previews bounded and log pages window-authorized. Preserve literal launch paths before parsing positions. [Tree](./file-tree.md) owns invalidation and replacement. Preserve [Markdown](./markdown.md) containment and [browser](./browser.md) origin, session and URL checks.
 - [Agent](./agent.md) owns turns, reviews, live native/endpoint capabilities and compatibility profiles. Preserve [storage](./agent-storage.md) history visibility, migration and paging, [composer](./agent-composer.md) drafts, thumbnail authorization and cleanup, and [voice](./voice.md) consent, credential consistency, retry cleanup and insertion recovery.
 - [Git](./git.md) owns index safety, commits and blame. Guard [staged actions](./git-ui.md), [diff previews](./git-tools.md) and [graph and worktrees](./git-extensions.md) against drift.
-- [Settings](./settings.md) owns migrations and module switches. Disabling features must respect [terminal](./terminal.md) session ownership and [MCP](./mcp.md) authorization.
+- [Settings](./settings.md) owns migrations, opt-in Windows file registration and module switches. Disabling features must respect [terminal](./terminal.md) session ownership and [MCP](./mcp.md) authorization.
 - [Overlays](./overlays.md) own modal layers and focus. Reject legacy helpers. Keep empty states accessible outside virtual rows. Share [UI icons](./icons.md) across site and app. Preserve [theme](./themes.md) sprite coverage. Regenerate file icons from `scripts/icon-themes/mappings.mjs` via `node scripts/build-file-icons.mjs`.
 - Guard [release](./release.md) triggers, cache writes, compile targets, macOS symbols, Universal assembly and Finder layout. Preserve [updates](./updates.md) installer isolation and recovery. [Website](./website.md) owns release display.
 

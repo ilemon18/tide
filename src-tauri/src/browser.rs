@@ -362,18 +362,7 @@ pub fn browser_open_external(url: String) -> AppResult<()> {
     #[cfg(not(windows))]
     let opened = crate::update::open_in_browser(url.as_str()).map_err(open_failed)?.success();
     #[cfg(windows)]
-    let opened = {
-        use std::ptr::{null, null_mut};
-        use windows_sys::Win32::UI::{Shell::ShellExecuteW, WindowsAndMessaging::SW_SHOWNORMAL};
-
-        // Pass untrusted links directly to the URL handler, never through cmd.exe.
-        let target: Vec<u16> = url.as_str().encode_utf16().chain([0]).collect();
-        // SAFETY: target is NUL-terminated and lives through the call. Optional pointers are null.
-        let result = unsafe {
-            ShellExecuteW(null_mut(), null(), target.as_ptr(), null(), null(), SW_SHOWNORMAL)
-        };
-        (result as isize) > 32
-    };
+    let opened = crate::proc::open_uri(url.as_str());
     if !opened {
         return Err(AppError::c("update.openFailedStatus"));
     }

@@ -748,6 +748,11 @@ export const en = {
   'settings.files.iconTheme': 'File icons',
   'settings.files.showHidden': 'Show hidden files',
   'settings.files.compactFolders': 'Compact empty folders',
+  'settings.files.associations': 'File associations',
+  'settings.files.associationsHint': 'List Tide in Windows Default apps for text and source files. Your current defaults stay the same.',
+  'error.settings.fileAssociations': 'Couldn’t access Windows file associations. {error}',
+  'settings.files.openDefaultApps': 'Open Default apps',
+  'error.settings.openDefaultApps': 'Couldn’t open Default apps. Go to Windows Settings → Apps → Default apps.',
 
   // ---------------------------------------------------------------- Settings: terminal
   'settings.terminal.fontSize': 'Terminal font size',

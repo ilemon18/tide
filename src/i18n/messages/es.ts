@@ -730,6 +730,11 @@ export const es: Messages = {
   'settings.files.iconTheme': 'Iconos de archivo',
   'settings.files.showHidden': 'Mostrar archivos ocultos',
   'settings.files.compactFolders': 'Compactar carpetas vacías',
+  'settings.files.associations': 'Asociaciones de archivos',
+  'settings.files.associationsHint': 'Incluye Tide en las aplicaciones predeterminadas de Windows para archivos de texto y código sin cambiar las opciones actuales.',
+  'error.settings.fileAssociations': 'No se pudo acceder a las asociaciones de archivos de Windows. {error}',
+  'settings.files.openDefaultApps': 'Abrir aplicaciones predeterminadas',
+  'error.settings.openDefaultApps': 'No se pudo abrir la página. Ve a Configuración de Windows → Aplicaciones → Aplicaciones predeterminadas.',
 
   'settings.terminal.fontSize': 'Tamaño de letra',
   'settings.terminal.scrollback': 'Desplazamiento',

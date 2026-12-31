@@ -5,11 +5,11 @@ import { Textarea } from './Fields'
 import { useShallow } from 'zustand/react/shallow'
 import { IconButton } from './Button'
 import { playClip } from '../lib/agentTaskSounds'
-import { Row, Card, Toggle, SettingReset } from './SettingsControls'
+import { Row, Card, Toggle, SettingReset, settingsButton } from './SettingsControls'
 import { ReleaseNotes } from './ReleaseNotes'
 import { ConfigSettings } from './ConfigSettings'
 import { ShortcutSettings } from './ShortcutSettings'
-import { lazy, Suspense, useEffect, useState } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
 const McpSettings=lazy(()=>import('./McpSettings'))
 import { useUi } from '../store/ui'
 import { AGENT_CUSTOM_PROMPT_MAX_CHARS, DEFAULT_SETTINGS, useSettings } from '../store/settings'
@@ -18,6 +18,7 @@ import { useUpdate } from '../store/update'
 import { updateAction, updateDetail, runUpdateAction, type UpdateView } from '../lib/updateView'
 import { updateApi } from '../lib/update'
 import { api, errorText, type Settings } from '../lib/ipc'
+import { isWindows } from '../lib/paths'
 import {
   APPEARANCE_MODES,
   THEME_GROUPS,
@@ -62,6 +63,48 @@ import {
   useT,
   type MessageKey,
 } from '../i18n'
+
+function FileAssociationControls() {
+  const t = useT()
+  const [enabled, setEnabled] = useState<boolean | null>(null)
+  const [busy, setBusy] = useState(true)
+  const pending = useRef(false)
+  const sync = useCallback(async (next?: boolean) => {
+    if (pending.current) return
+    pending.current = true
+    setBusy(true)
+    try {
+      setEnabled(await api.fileAssociations(next))
+    } catch (error) {
+      if (next === undefined) setEnabled(null)
+      useUi.getState().toast(errorText(error), 'error')
+    } finally {
+      pending.current = false
+      setBusy(false)
+    }
+  }, [])
+
+  useEffect(() => {
+    const refresh = () => void sync()
+    refresh()
+    window.addEventListener('focus', refresh)
+    return () => window.removeEventListener('focus', refresh)
+  }, [sync])
+
+  return (
+    <>
+      <button type="button" className={settingsButton} disabled={busy} onClick={() => {
+        void api.openDefaultApps().catch(e => useUi.getState().toast(errorText(e), 'error'))
+      }}>
+        {t('settings.files.openDefaultApps')}
+      </button>
+      {enabled === null && !busy
+        ? <button type="button" className={settingsButton} onClick={() => void sync()}>{t('common.retry')}</button>
+        : <Toggle role="switch" ariaLabel={t('settings.files.associations')} value={enabled ?? false}
+            disabled={busy} onChange={next => void sync(next)} />}
+    </>
+  )
+}
 
 function Stepper({
   value,
@@ -621,6 +664,11 @@ export function SettingsView() {
         <Row reset={resetFor('compactFolders')} label={t('settings.files.compactFolders')}>
           <Toggle ariaLabel={t('settings.files.compactFolders')} value={settings.compactFolders} onChange={(v) => set('compactFolders', v)} />
         </Row>
+        {isWindows() && (
+          <Row label={t('settings.files.associations')} hint={t('settings.files.associationsHint')}>
+            <FileAssociationControls />
+          </Row>
+        )}
       </Card>
     ),
 

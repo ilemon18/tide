@@ -3,10 +3,11 @@ import { act, cleanup, fireEvent, render, screen, within } from '@testing-librar
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { SettingsSectionId } from '../lib/settingsSections'
 
-const platform = vi.hoisted(() => ({ mac: true }))
+const platform = vi.hoisted(() => ({ mac: true, windows: false }))
 vi.mock('../lib/paths', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../lib/paths')>()),
   isMac: () => platform.mac,
+  isWindows: () => platform.windows,
 }))
 
 vi.mock('../store/settings', async () => {
@@ -65,6 +66,7 @@ vi.mock('./TideMark', () => ({ TideMark: () => <span /> }))
 vi.mock('./AgentProviderIcon', () => ({ AgentProviderIcon: () => <span /> }))
 
 import { defaultVoice } from '../lib/agentVoice'
+import { api } from '../lib/ipc'
 import { setVoiceDraft } from '../lib/agentVoiceDraft'
 import { SettingsView } from './SettingsView'
 import { applyLocale, t } from '../i18n'
@@ -75,6 +77,7 @@ import { useUpdate } from '../store/update'
 const originalScrollTo = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'scrollTo')
 beforeEach(() => {
   platform.mac = true
+  platform.windows = false
   applyLocale('en')
   useUi.setState({ settingsSection: 'general' })
   useUpdate.setState({ status: 'idle', info: null, percent: 0, error: null, diagnostics: null, installedTo: '' })
@@ -124,6 +127,7 @@ it('restores the names-only card and switches file icon themes in the same group
   useSettings.setState({ iconTheme: 'none' })
   render(<SettingsView />)
   selectSection('files')
+  expect(screen.queryByText(t('settings.files.associations'))).toBeNull()
   const themes = within(screen.getByRole('group', { name: t('settings.files.iconTheme') }))
   expect(themes.getByRole('button', { pressed: true }).getAttribute('aria-label')).toBe(t('icons.none'))
   for (const iconTheme of ['classic', 'pastel', 'none'] as const) {
@@ -132,6 +136,62 @@ it('restores the names-only card and switches file icon themes in the same group
     expect(useSettings.getState().patch).toHaveBeenLastCalledWith({ iconTheme })
     act(() => useSettings.setState({ iconTheme }))
     expect(themes.getByRole('button', { pressed: true })).toBe(card)
+  }
+})
+
+it('only registers Tide on an explicit Windows toggle and keeps the default app choice separate', async () => {
+  platform.mac = false
+  platform.windows = true
+  const associations = vi.spyOn(api, 'fileAssociations').mockImplementation(async enabled => enabled ?? false)
+  const open = vi.spyOn(api, 'openDefaultApps').mockRejectedValue({ code: 'settings.openDefaultApps' })
+  try {
+    render(<SettingsView />)
+    const search = screen.getByRole('searchbox', { name: t('settings.search') })
+    fireEvent.change(search, { target: { value: t('settings.files.associations') } })
+    expect(associations).not.toHaveBeenCalled()
+    await act(async () => { fireEvent.keyDown(search, { key: 'Enter' }) })
+    expect(useUi.getState().settingsSection).toBe('files')
+    const toggle = (checked: boolean) => screen.getByRole('switch', { name: t('settings.files.associations'), checked })
+    expect(associations).toHaveBeenCalledExactlyOnceWith(undefined)
+    await act(async () => { fireEvent.click(toggle(false)) })
+    expect(associations).toHaveBeenLastCalledWith(true)
+    expect(open).not.toHaveBeenCalled()
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: t('settings.files.openDefaultApps') }))
+    })
+    expect(open).toHaveBeenCalledExactlyOnceWith()
+    expect(useUi.getState().toast).toHaveBeenCalledWith(t('error.settings.openDefaultApps'), 'error')
+    associations.mockRejectedValueOnce({ code: 'settings.fileAssociations', params: { error: 'denied' } })
+    await act(async () => { fireEvent.click(toggle(true)) })
+    expect(useUi.getState().toast).toHaveBeenCalledWith(t('error.settings.fileAssociations', { error: 'denied' }), 'error')
+    await act(async () => { fireEvent.click(toggle(true)) })
+    expect(associations.mock.calls.map(([enabled]) => enabled)).toEqual([undefined, true, false, false])
+    expect(toggle(false)).toBeTruthy()
+    expect(useSettings.getState().patch).not.toHaveBeenCalled()
+  } finally {
+    associations.mockRestore()
+    open.mockRestore()
+  }
+})
+
+it('retries a failed status read without applying a guessed default', async () => {
+  platform.mac = false
+  platform.windows = true
+  const associations = vi.spyOn(api, 'fileAssociations')
+    .mockRejectedValueOnce(new Error('unavailable'))
+    .mockResolvedValueOnce(true)
+    .mockResolvedValueOnce(false)
+  try {
+    render(<SettingsView />)
+    await act(async () => { selectSection('files') })
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: t('common.retry') })) })
+    const name = t('settings.files.associations')
+    expect(screen.getByRole('switch', { name, checked: true })).toBeTruthy()
+    await act(async () => { window.dispatchEvent(new Event('focus')) })
+    expect(screen.getByRole('switch', { name, checked: false })).toBeTruthy()
+    expect(associations.mock.calls.every(([enabled]) => enabled === undefined)).toBe(true)
+  } finally {
+    associations.mockRestore()
   }
 })
 

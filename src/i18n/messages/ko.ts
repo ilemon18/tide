@@ -729,6 +729,11 @@ export const ko: Messages = {
   'settings.files.iconTheme': '파일 아이콘',
   'settings.files.showHidden': '숨김 파일 표시',
   'settings.files.compactFolders': '빈 폴더 접기',
+  'settings.files.associations': '파일 연결',
+  'settings.files.associationsHint': 'Windows 기본 앱에서 텍스트 및 소스 파일에 Tide를 선택할 수 있습니다. 기존 기본 앱은 변경되지 않습니다.',
+  'error.settings.fileAssociations': 'Windows 파일 연결 설정에 액세스할 수 없습니다. {error}',
+  'settings.files.openDefaultApps': '기본 앱 설정 열기',
+  'error.settings.openDefaultApps': '기본 앱 설정을 열 수 없습니다. Windows 설정 → 앱 → 기본 앱으로 이동하세요.',
 
   'settings.terminal.fontSize': '터미널 글꼴 크기',
   'settings.terminal.scrollback': '스크롤백',

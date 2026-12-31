@@ -63,12 +63,15 @@ scope:
   - src-tauri/capabilities/**
   - vite.config.ts
   - src-tauri/tauri*.conf.json
+  - src-tauri/windows/installer-hooks.nsh
 keywords:
   - runtime
   - window
   - lifecycle
   - memory
   - shortcut
+  - file associations
+  - 文件关联
   - 窗口
   - 生命周期
   - 内存
@@ -76,6 +79,7 @@ keywords:
 ---
 # Window lifecycle
 
+- No bundle claims file types. macOS accepts text and folder drops with rank `None`. Windows release installs undo only legacy defaults marked by Tide's backup. Uninstall removes only its own [registration](./settings.md). Preserve other handlers and UserChoice.
 - Start columns cap at `Welcome.tsx` `START_LIST_LIMIT` excluding open roots first. Inline recent parents, left ellipsis, no folder tips. Entry-only removal visible on hover/focus or touch.
 - Only secondary `?welcome` without `open` overlaps recents/[settings](./settings.md) and reveals before fonts/opens. Slow fallback. CLI skips saved roots. Resolve second launches against sender cwd. Existing paths precede positive :line[:column] suffixes. Strip queued NUL-delimited coordinates before routing and jump only on matching active file. Drain projects before files, extra Dock roots in separate windows despite failures. Match WebView2 args/data dirs per build.
 - One window/project. Main alone restores sessions/[updates](./updates.md). Defer writes until restored. Any window saves last project. Compare locked disk before deduplication. Recents overlap tree/Git Actions migration. Publish Git roots afterward preserving newer events.

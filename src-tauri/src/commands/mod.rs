@@ -2,6 +2,7 @@ pub mod agent;
 pub mod agent_probe;
 pub mod blame;
 pub mod config;
+pub mod file_associations;
 pub mod format;
 pub mod fs;
 pub mod git;
