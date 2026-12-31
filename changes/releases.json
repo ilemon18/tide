@@ -2,6 +2,25 @@
   "schemaVersion": 1,
   "releases": [
     {
+      "version": "0.0.72",
+      "date": "2026-12-31T16:01:01+08:00",
+      "notes": "- File associations are off by default. On Windows, turn them on in Settings → Files & Icons to list Tide in Default apps. Choose file types there. Upgrades restore previous defaults from available backups.\n- 文件关联默认关闭。Windows 用户可在「设置 → 文件与图标」中开启，再到系统「默认应用」中选择用 Tide 打开的文件类型。升级时会根据旧版备份恢复原来的打开方式。\n- Tide prompts before agents write to overlapping folders. Wait, make one turn read-only, use a separate worktree, or allow concurrent writes.\n- 多个 Agent 要写入重叠目录时，Tide 会先提示。可等待、本轮只读、改用独立工作树或确认并行写入。\n- Reopen a project or worktree to resume its panes, tabs, reading positions and terminal launch folders. Recovered queues stay paused and terminals wait for a manual restart.\n- 切换或重开项目、工作树时恢复各自的分屏、标签、阅读位置和终端启动目录。恢复的队列保持暂停，终端需手动启动。\n- In the Agent task center, compare changes across turns, save checkpoints, and restore a file or selected hunks without changing the index. Tide blocks recovery when it cannot confirm the file history.\n- 在 Agent 任务中心查看跨轮净差异、创建检查点，按文件或代码块恢复，保留暂存内容。无法确认文件变更记录时会阻止自动恢复。\n\n- fix(windows): make file associations opt-in and undo legacy defaults (6046423)\n- feat: guard agent writes, add task review and restore project sessions (4645965)\n- fix(agent): type write conflicts and isolate recovery test state (8502fb4)",
+      "commits": [
+        {
+          "sha": "6046423ca9a42f151dd2cd7a27e26fdcdb579398",
+          "subject": "fix(windows): make file associations opt-in and undo legacy defaults"
+        },
+        {
+          "sha": "4645965c846dd4e5887972a3fefac7eafaf5dcc8",
+          "subject": "feat: guard agent writes, add task review and restore project sessions"
+        },
+        {
+          "sha": "8502fb48d2ae5522c3a22431f080f263520335a9",
+          "subject": "fix(agent): type write conflicts and isolate recovery test state"
+        }
+      ]
+    },
+    {
       "version": "0.0.71",
       "date": "2026-12-31T14:25:27+08:00",
       "notes": "- Added Lua syntax highlighting in the editor and Git diffs.\n- 编辑器和 Git 差异视图新增 Lua 语法高亮。\n\n- Chat history now hides untitled chats with no messages and skips them during bulk deletion.\n- 历史会话列表会隐藏没有标题和消息的空会话，批量删除时也会跳过这些会话。\n\n- Vertical scrollbars now sit flush with the right edge of sidebar lists.\n- 侧边栏列表的纵向滚动条现在贴齐右边缘。\n\n- The New File button keeps its color when clicked. The first untitled tab has no number, and new tabs reuse available numbers.\n- 点击新建文件按钮时，加号颜色保持不变。第一个未命名标签不带序号，后续新建标签会复用空闲序号。\n\n- Search project symbols, find implementations, follow call chains and preview refactors with a supported language server.\n- 使用支持这些功能的语言服务器，可搜索项目符号、查找实现、追踪调用链并预览重构。\n\n- Switch between scratch files, filter JSON and CSV previews, and follow large logs without loading the entire file.\n- 可切换临时文件、筛选 JSON 和 CSV 预览内容，或跟随大日志的最新输出，无需加载整个文件。\n\n- Open a file at a specific line and column with `tide path:line:column`. Relative paths now resolve from the calling directory even when Tide is already running.\n- 用 `tide 路径:行:列` 打开指定位置。即使 Tide 已在运行，相对路径也会按执行命令的目录解析。\n\n- Paste multiple images into a chat and review thumbnails above the draft. Click a thumbnail to open the full image or hover to remove it.\n- 聊天框支持一次粘贴多张图片。缩略图显示在草稿上方，点击可查看大图，悬浮可移除。\n\n- The reasoning slider now shows the levels available for the selected model. For custom providers, look up supported levels or enter them manually.\n- 推理强度滑块会按所选模型显示可用档位。使用自定义服务时，可查询支持的档位或手动填写。\n\n- Fixed inconsistent voice settings after failed key changes and blocked recordings after a failed retry. If a transcript cannot be inserted, it stays available to copy or insert later.\n- 修复了密钥修改失败后语音设置不一致、转写重试失败后无法再次录音的问题。转写文本插入受阻时会保留，可复制或稍后插入。\n\n- feat: highlight Lua syntax and hide blank chats from history (3d2003a)\n- fix(ui): align sidebar scrollbars and refine untitled tab creation (ddf2eee)\n- feat(editor): expand code navigation and add data and log viewers (1374f95)\n- feat(agent): add thumbnails, detect reasoning levels and fix dictation (e4d3f9d)\n- fix(agent): use theme scrims for image attachment thumbnails (295640d)",
