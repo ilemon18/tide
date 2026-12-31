@@ -2,6 +2,33 @@
   "schemaVersion": 1,
   "releases": [
     {
+      "version": "0.0.71",
+      "date": "2026-12-31T14:25:27+08:00",
+      "notes": "- Added Lua syntax highlighting in the editor and Git diffs.\n- 编辑器和 Git 差异视图新增 Lua 语法高亮。\n\n- Chat history now hides untitled chats with no messages and skips them during bulk deletion.\n- 历史会话列表会隐藏没有标题和消息的空会话，批量删除时也会跳过这些会话。\n\n- Vertical scrollbars now sit flush with the right edge of sidebar lists.\n- 侧边栏列表的纵向滚动条现在贴齐右边缘。\n\n- The New File button keeps its color when clicked. The first untitled tab has no number, and new tabs reuse available numbers.\n- 点击新建文件按钮时，加号颜色保持不变。第一个未命名标签不带序号，后续新建标签会复用空闲序号。\n\n- Search project symbols, find implementations, follow call chains and preview refactors with a supported language server.\n- 使用支持这些功能的语言服务器，可搜索项目符号、查找实现、追踪调用链并预览重构。\n\n- Switch between scratch files, filter JSON and CSV previews, and follow large logs without loading the entire file.\n- 可切换临时文件、筛选 JSON 和 CSV 预览内容，或跟随大日志的最新输出，无需加载整个文件。\n\n- Open a file at a specific line and column with `tide path:line:column`. Relative paths now resolve from the calling directory even when Tide is already running.\n- 用 `tide 路径:行:列` 打开指定位置。即使 Tide 已在运行，相对路径也会按执行命令的目录解析。\n\n- Paste multiple images into a chat and review thumbnails above the draft. Click a thumbnail to open the full image or hover to remove it.\n- 聊天框支持一次粘贴多张图片。缩略图显示在草稿上方，点击可查看大图，悬浮可移除。\n\n- The reasoning slider now shows the levels available for the selected model. For custom providers, look up supported levels or enter them manually.\n- 推理强度滑块会按所选模型显示可用档位。使用自定义服务时，可查询支持的档位或手动填写。\n\n- Fixed inconsistent voice settings after failed key changes and blocked recordings after a failed retry. If a transcript cannot be inserted, it stays available to copy or insert later.\n- 修复了密钥修改失败后语音设置不一致、转写重试失败后无法再次录音的问题。转写文本插入受阻时会保留，可复制或稍后插入。\n\n- feat: highlight Lua syntax and hide blank chats from history (3d2003a)\n- fix(ui): align sidebar scrollbars and refine untitled tab creation (ddf2eee)\n- feat(editor): expand code navigation and add data and log viewers (1374f95)\n- feat(agent): add thumbnails, detect reasoning levels and fix dictation (e4d3f9d)\n- fix(agent): use theme scrims for image attachment thumbnails (295640d)",
+      "commits": [
+        {
+          "sha": "3d2003a7a557555d35f2aa4af5233abf872ae646",
+          "subject": "feat: highlight Lua syntax and hide blank chats from history"
+        },
+        {
+          "sha": "ddf2eee48d2bd5e8ecf5fc2a64c50ae02f42590b",
+          "subject": "fix(ui): align sidebar scrollbars and refine untitled tab creation"
+        },
+        {
+          "sha": "1374f9534196fdafa4835e5934dd3ada843d861e",
+          "subject": "feat(editor): expand code navigation and add data and log viewers"
+        },
+        {
+          "sha": "e4d3f9dbd9e8617ef99e8280e69afaaaf744c528",
+          "subject": "feat(agent): add thumbnails, detect reasoning levels and fix dictation"
+        },
+        {
+          "sha": "295640d9ec668c93614ad3400c5d3a64a0bb6c0e",
+          "subject": "fix(agent): use theme scrims for image attachment thumbnails"
+        }
+      ]
+    },
+    {
       "version": "0.0.70",
       "date": "2026-12-29T19:03:43+08:00",
       "notes": "- On macOS, ⌘W closes the active tab instead of the project window.\n- 在 macOS 上，⌘W 现在会关闭当前标签，保留项目窗口。\n\n- Unified control icon sizes and removed the local history shortcut from the status bar.\n- 统一了控件图标尺寸，移除了状态栏中的本地历史快捷入口。\n\n- Removed duplicate switches from the Settings sidebar. Labels stay on the left and controls align to the right even when options wrap.\n- 移除了设置侧栏中重复的开关。标题和说明靠左，选项换行后仍靠右对齐。\n\n- fix(ui): preserve macOS project windows on Cmd+W and align icon sizes (7cfbff7)\n- fix(settings): remove sidebar switches and right-align wrapped controls (c9beb26)",
